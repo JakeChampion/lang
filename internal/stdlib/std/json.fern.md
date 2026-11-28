@@ -836,7 +836,8 @@ function __json_hex_value(c: i32): i32 {
 function __json_number_end(s: string, start: i32): (i32, boolean) {
   let n = s.len();
   let i = start;
-  if (i < n && s[i] == 45) {
+  // The caller has already read a minus sign or a digit at start.
+  if (s[i] == 45) {
     i += 1;
   }
   let intStart = i;
@@ -856,7 +857,7 @@ function __json_number_end(s: string, start: i32): (i32, boolean) {
     }
     whole = false;
   }
-  if (i < n && (s[i] == 101 || s[i] == 69)) {
+  if (i < n && (s[i] | 32u8) == b'e') {
     i += 1;
     if (i < n && (s[i] == 43 || s[i] == 45)) {
       i += 1;
