@@ -48,12 +48,29 @@ function qoa_reference(): test.TestOutcome {
     if (sum(decoded.samples) != v.decoded_crc || decoded.format != format) {
       return test.fail("QOA reference decoder");
     }
-    let Ok(frame) = qoa.decode_frame_into(encoded, 8, pcm.zeros(5120 * v.channels), pcm.default_limits()) else {
-      return test.fail("QOA buffer reuse");
-    };
-    let count = frame.frames * v.channels;
-    if (sum(frame.samples[:count]) != sum(decoded.samples[:count])) {
-      return test.fail("QOA frame output");
+    // Full static frames have 256 slices per channel and 16 bytes of LMS
+    // state per channel. Seek backwards so no prior decoder state is available.
+    let full_bytes = 8 + (16 + 256 * 8) * v.channels;
+    let index = (v.frames - 1) / qoa.FRAME_LEN;
+    let buffer = pcm.zeros(qoa.FRAME_LEN * v.channels);
+    while (index >= 0) {
+      let start = index * qoa.FRAME_LEN;
+      let at = 8 + index * full_bytes;
+      let Ok(frame) = qoa.decode_frame_into(encoded, at, buffer, pcm.default_limits()) else {
+        return test.fail("QOA seek to frame");
+      };
+      let frames = (v.frames - start).min(qoa.FRAME_LEN);
+      let end = if (start + frames == v.frames) { encoded.len() } else { at + full_bytes };
+      if (frame.format != format || frame.frames != frames || at + frame.bytes_read != end) {
+        return test.fail("QOA frame extent");
+      }
+      buffer = frame.samples;
+      for i in 0..frames * v.channels {
+        if (buffer[i] != decoded.samples[start * v.channels + i]) {
+          return test.fail("QOA independent frame samples");
+        }
+      }
+      index -= 1;
     }
   }
   return test.assert_true(true);

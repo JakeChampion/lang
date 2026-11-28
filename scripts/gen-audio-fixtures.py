@@ -219,7 +219,7 @@ def main():
         shutil.copy(ROOT / 'scripts/audio-reference/qoa.c', tmp / 'qoa.c')
         subprocess.run(['cc', '-O3', '-fwrapv', '-o', str(tmp / 'qoa'), str(tmp / 'qoa.c')], check=True)
         qoas = []
-        for frames, cc in [(1, 1), (19, 2), (20, 8), (21, 2), (5121, 1)]:
+        for frames, cc in [(1, 1), (19, 2), (20, 8), (21, 2), (5121, 1), (5141, 6), (10241, 2)]:
             samples = sample_signal(frames, cc)
             path = tmp / 'input.wav'
             raw = struct.pack('<' + 'h' * len(samples), *samples)
