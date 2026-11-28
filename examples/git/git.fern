@@ -3087,9 +3087,7 @@ function read_mailmap(r: refs.Repo, s: store.Store): mailmap.Mailmap {
       Err(_) => true,
     };
     if (!link) {
-      if let Ok(text) = read_file(path) {
-        m = mailmap.add_text(m, text);
-      }
+      m = mailmap.add_file(m, path);
     }
   }
   let blob = match (r.config.get("mailmap.blob")) {
@@ -3102,16 +3100,14 @@ function read_mailmap(r: refs.Repo, s: store.Store): mailmap.Mailmap {
       let got = store.read(named.store, named.hash);
       if let Ok(o) = got.object {
         if (o.kind == "blob") {
-          m = mailmap.add_text(m, unsafe { string_from_bytes_unchecked(o.body) });
+          m = mailmap.add_bytes(m, o.body, false);
         }
       }
     }
   }
   if let Some(file) = r.config.get("mailmap.file") {
     let path = if (file.starts_with("~/")) { env("HOME").unwrap_or("") + objects.part(file, 1, file.len()) } else if (file.starts_with("/") || r.top.len() == 0) { file } else { r.top + "/" + file };
-    if let Ok(text) = read_file(path) {
-      m = mailmap.add_text(m, text);
-    }
+    m = mailmap.add_file(m, path);
   }
   return m;
 }

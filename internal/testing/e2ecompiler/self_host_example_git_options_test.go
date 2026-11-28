@@ -122,7 +122,7 @@ func gitOptionsFixture(t *testing.T, oracle gitTool, dir string, hash gitRun) {
 	write("f", "4\v\n")
 	commit("four\f\v\n\nbody\f\v")
 	run("checkout", "-q", "main")
-	write(".mailmap", "# comment line\nNew Name <new@example.com> Old Name <old@example.com>\nCommitter Proper <c@example.com>\n"+
+	write(".mailmap", "# comment \xff\nNew Name <new@example.com> Old Name <old@example.com>\nCommitter Proper <c@example.com>\n"+
 		"Joe Real <joe@home.com>\n<other-new@example.com> <other@example.com>\nSide Person <side@new.com> <side@example.com>\n"+
 		"\vTab Name\f <tab@example.com>\n")
 }
@@ -149,7 +149,7 @@ func TestSelfHostExampleGitOptions(t *testing.T) {
 			}
 			// A mailmap of mailmap.file overrides .mailmap, and one of
 			// mailmap.blob comes between them.
-			if err := os.WriteFile(filepath.Join(dir, "other.map"), []byte("File Name <file@example.com> <old@example.com>\n"), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "other.map"), []byte(strings.Repeat("#", 1023) + "File Name <file@example.com> <old@example.com>\x00\xff\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			// With GIT_DIR, the current directory is the worktree, unless
