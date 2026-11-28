@@ -10,6 +10,7 @@ import "std/string";
 import "std/unicode";
 import "std/utf8";
 import "./logs";
+import "./paths";
 import "./types";
 
 // The answer of a matcher for a path.
@@ -679,30 +680,6 @@ pub function level(cfg: Config, dir: string, absolute: boolean): (Level, string)
   return (l, message_of(errors));
 }
 
-// `path` made absolute and without "." and ".." parts, or "" when it does
-// not exist.
-pub function canonical(path: string): string {
-  if (!exists(path)) {
-    return "";
-  }
-  let full = path;
-  if (!path.starts_with("/")) {
-    let Ok(cwd) = getcwd() else {
-      return "";
-    };
-    full = join(cwd, path);
-  }
-  let parts: string[] = [];
-  for part in full.split("/") {
-    if (part == "..") {
-      parts = parts.take(if (parts.len() > 0) { parts.len() - 1 } else { 0 });
-    } else if (part != "" && part != ".") {
-      parts = parts.append(part);
-    }
-  }
-  return "/" + parts.join("/");
-}
-
 // The stack for a walk from `root`: the levels of its parents, outermost
 // first, and the message of their ignore files ("" for none).
 pub function parents(cfg: Config, root: string): (Stack, string) {
@@ -710,7 +687,7 @@ pub function parents(cfg: Config, root: string): (Stack, string) {
   if (!cfg.parents && !cfg.vcs && !cfg.exclude && !cfg.global) {
     return (Stack { levels: none, base: "" }, "");
   }
-  let base = canonical(root);
+  let base = paths.canonical(root);
   if (base == "") {
     return (Stack { levels: none, base: "" }, "");
   }

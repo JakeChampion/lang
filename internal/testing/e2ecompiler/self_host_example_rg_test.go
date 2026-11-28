@@ -675,6 +675,9 @@ func rgTree(t *testing.T, dir string) {
 	if err := os.Symlink(".target\xff", filepath.Join(dir, ".link-test", "byte-link")); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Symlink("../tree/sub", filepath.Join(dir, ".link-test", "sub")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink("a.txt", filepath.Join(dir, "tree", "link.txt")); err != nil {
 		t.Fatal(err)
 	}
@@ -690,6 +693,8 @@ func rgTree(t *testing.T, dir string) {
 func rgWalkCases() []rgCase {
 	in := func(dir, line string) rgCase { return rgCase{args: rgArgs(line), dir: dir, noStdin: true} }
 	return []rgCase{
+		in(".link-test", "--files --sort path sub"),
+		in(".link-test", "--files --sort path sub/../sub"),
 		in("tree", "-j1 foo"),
 		in("tree", "--sort path foo"),
 		in("tree", "--sort path -n foo ."),
