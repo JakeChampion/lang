@@ -2331,26 +2331,21 @@ function parse_struct_lit_body(p: Par, type_name: string, sline: i32, scol: i32)
   return (e_struct_lit(type_name, fnames, flines, fcols, fvals, sline, scol), p);
 }
 
-function scan_written_type_args(p: Par): (string, i32, Par) {
-  let out = "";
-  let n = 0;
+function scan_written_type_args(p: Par): (string[], Par) {
+  let args: string[] = [];
   while (true) {
     let tn = p.peek_const_arg();
     if (tn.len() > 0) {
       p = p.advance();
     } else {
-      let (written, written_fnret, written_p) = parse_type_name(p);
+      let (written, _, written_p) = parse_type_name(p);
       if (written.len() == 0) {
-        return ("", 0, p);
+        return ([], p);
       }
       tn = written;
       p = written_p;
     }
-    if (n > 0) {
-      out += ", ";
-    }
-    out += tn;
-    n += 1;
+    args = args.append(tn);
     if (p.peek_punct() == ",") {
       p = p.advance();
       if (p.peek_punct() == "]") {
@@ -2361,14 +2356,14 @@ function scan_written_type_args(p: Par): (string, i32, Par) {
     break;
   }
   if (p.peek_punct() != "]") {
-    return ("", 0, p);
+    return ([], p);
   }
-  return (out, n, p);
+  return (args, p);
 }
 
-function written_type_arg_list(text: string, scanned: i32, count: i32): string[] {
-  if (scanned == count) {
-    return split_top_commas(text);
+function written_type_arg_list(scanned: string[], count: i32): string[] {
+  if (scanned.len() == count) {
+    return scanned;
   }
   let out: string[] = [];
   for i in 0..count {
@@ -2548,14 +2543,10 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
         idx_p = p;
       }
       if (idx_p.pos == idxStart) {
-        let (wta_text, wta_n, wta_p) = scan_written_type_args(p);
-        let written_args = "";
-        if (wta_n > 0) {
-          written_args = wta_text;
-        }
-        if (p.verbatim && wta_n > 0) {
-          pending_type_args = wta_text;
-          pending_type_arg_list = split_top_commas(wta_text);
+        let (written_args, wta_p) = scan_written_type_args(p);
+        if (p.verbatim && written_args.len() > 0) {
+          pending_type_args = written_args.join(", ");
+          pending_type_arg_list = written_args;
           pending_type_line = bline;
           pending_type_col = bcol;
           p = wta_p;
@@ -2588,7 +2579,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
           ta_commas -= 1;
         }
         if (ta_saw) {
-          pending_type_arg_list = written_type_arg_list(wta_text, wta_n, ta_commas + 1);
+          pending_type_arg_list = written_type_arg_list(written_args, ta_commas + 1);
           pending_type_line = bline;
           pending_type_col = bcol;
         }
@@ -2614,7 +2605,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
               base = glit_expr;
               if let ast.ExprStructLit(gsl) = glit_expr {
                 if (written_args.len() > 0) {
-                  base = ast.ExprStructLit { ...gsl, written: bid.name + "[" + written_args + "]" };
+                  base = ast.ExprStructLit { ...gsl, written: bid.name + "[" + written_args.join(", ") + "]" };
                 }
               }
               pending_type_arg_list = [];
