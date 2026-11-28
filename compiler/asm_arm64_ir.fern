@@ -4943,6 +4943,12 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     s = s.write("    " + ssa_sum_load(ins.str, d) + ", " + at + "\n");
     return ssa_store(reg_of, ins.result, d, s);
   }
+  if (k == ssa.ST_IDX) {
+    let fp = ssa_fhome(reg_of, ins.args[2]);
+    if (fp != "") {
+      return s.write("    str " + fp + ", " + at + "\n");
+    }
+  }
   let c = ssa_src(reg_of, ins.args[2], "x6");
   s = ssa_load(reg_of, ins.args[2], c, s);
   if (k == ssa.ST_IDX) {

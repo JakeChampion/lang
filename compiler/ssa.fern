@@ -1750,8 +1750,10 @@ pub function float_values(f: SFunc, fcalls: boolean[], tolerant: boolean): boole
     for blk in f.blocks {
       for ins in blk.insts {
         let keeps = float_use(ins) || ins.kind_tag == PHI && fl[ins.result] || tolerant && float_tolerant(ins);
-        for a in ins.args {
-          if (!keeps && a >= 0 && a < f.nvals && fl[a]) {
+        for pos in 0..ins.args.len() {
+          let a = ins.args[pos];
+          let stored_word = tolerant && ins.kind_tag == ST_IDX && pos == 2;
+          if (!keeps && !stored_word && a >= 0 && a < f.nvals && fl[a]) {
             fl = fl.with(a, false);
             changed = true;
           }
