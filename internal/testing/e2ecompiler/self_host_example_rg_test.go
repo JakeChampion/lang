@@ -460,6 +460,7 @@ func rgLateCases() []rgCase {
 	}
 	return append(cases,
 		config("foo a.txt", "rgconfig"),
+		rgCase{args: rgArgs("--files --sort path tree"), env: []string{"HOME=DIR/.global-ignore-home"}},
 		config("--no-config foo a.txt", "rgconfig"),
 		config("-N --colors match:fg:red foo a.txt", "rgconfig"),
 		config("foo a.txt", "badconfig"),
@@ -616,6 +617,9 @@ func rgTree(t *testing.T, dir string) {
 	}
 	big.WriteString("abc\x00def foo\nfoo after the NUL byte\n")
 	files := map[string]string{
+		".global-ignore-home/.gitconfig": "[core]\n excludesFile\n = \" ~/ignore \"\n#\xff\n",
+		".global-ignore-home/ignore":     "a.txt\n",
+
 		"home/.keep":             "",
 		"tree/.git/info/exclude": "excluded.txt\n",
 		"tree/.gitignore":        "*.log\n/build/\n!keep.log\nsub/deep/\n# a comment\n\\#hash.txt\n",
