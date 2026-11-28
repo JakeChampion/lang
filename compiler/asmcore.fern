@@ -6209,7 +6209,7 @@ pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begi
 }
 
 pub function ssa_host_bare(op: string): boolean {
-  return op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "priority";
+  return op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "priority" || op == "timer_fd" || op == "clock_resolution";
 }
 
 pub function ssa_host_kind(op: string): boolean {
@@ -6222,7 +6222,7 @@ pub function ssa_host_need(op: string): string {
   }
   let fs: string[] = [
     "pipe", "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec", "remove_dir_all", "remove_file",
-    "create_dir_all", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "env", "stat", "lstat", "subprocess", "writer_write",
+    "create_dir_all", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "clock_set",
   ];
   for x in fs {
     if (x == op) {

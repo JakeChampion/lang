@@ -13498,9 +13498,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    call __fn___fern_poll\n    addq $16, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need("poll");
-  } else if (o.kind_tag == ir.K_TIMER_FD) {
-    s = s.write("    call __fn___fern_timer_fd\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("timer_fd");
   } else if (o.kind_tag == ir.K_TERMIOS_GET) {
     s = s.write("    call __fn___fern_termios_get\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");
@@ -13547,14 +13544,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    call __fn___fern_set_priority\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need("set_priority");
-  } else if (o.kind_tag == ir.K_CLOCK_SET) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_clock_set\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("clock_set");
-  } else if (o.kind_tag == ir.K_CLOCK_RESOLUTION) {
-    s = s.write("    call __fn___fern_clock_resolution\n    pushq %rax\n");
-    s = s.need("clock_resolution");
   } else if (o.kind_tag == ir.K_RLIMIT_NOFILE) {
     s = s.write("    call __fn___fern_rlimit_nofile\n    pushq %rax\n");
     s = s.need("rlimit_nofile");
