@@ -1070,7 +1070,15 @@ function test_binary_buffers(): test.TestOutcome {
   let read = search.Source { mapped: false, detect: search.DETECT_CONVERT, cap: search.BUFFER };
   let walked = search.Source { mapped: false, detect: search.DETECT_QUIT, cap: search.BUFFER };
   let grown = search.Source { ...walked, cap: search.BUFFER * 3 };
+  // The match at the first buffer boundary consumes its last context line.
+  // A NUL in the next fill stops the sink before the second match.
+  let boundary = "q".repeat(63) + "\n";
+  let matched = "XYZ" + "q".repeat(60) + "\n";
+  let next_fill = boundary.repeat(1023) + matched + boundary.repeat(70) + matched + boundary.repeat(950) + "\x00\n";
+  let want_context = boundary.repeat(2) + matched + "binary file matches (found \"\\0\" byte around offset " + (next_fill.len() - 2).to_string() + ")\n0";
   let got = [
+    run_from(["-U", "-C2", "XYZ[^q]*", "a"], next_fill, read),
+    run_from(["-C2", "XYZ", "a"], next_fill, read),
     run(["foo", "a"], text),
     run_from(["foo", "a"], text, read),
     run_from(["foo", "a"], text, walked),
@@ -1081,6 +1089,8 @@ function test_binary_buffers(): test.TestOutcome {
   ];
   let at = (text.len() - 12).to_string();
   return test.assert_eq_array(got, [
+    boundary.repeat(2) + matched + boundary.repeat(2) + "--\n" + boundary.repeat(2) + matched + boundary.repeat(2) + "0",
+    want_context,
     "foo first\nfoo last\n0",
     "foo first\nbinary file matches (found \"\\0\" byte around offset " + at + ")\n0",
     "foo first\nWARNING: stopped searching binary file after match (found \"\\0\" byte around offset " + at + ")\n0",

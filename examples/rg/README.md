@@ -233,12 +233,6 @@ order of the walk.
   a program of more than 100,000 instructions. Then the message is that of
   `std/regex`.
 
-- **Context and the buffers.** With context lines, ripgrep keeps the lines
-  of the context in its buffer when it reads more. The count of these lines
-  also depends on the last line that it wrote. The port keeps only the
-  context lines. Thus, in a file with a NUL byte after the first 64 KiB,
-  the buffer that holds it can start at a different offset.
-
 - **Times.** `--stats` and `--json` write times, and the times of two runs
   are not the same.
 

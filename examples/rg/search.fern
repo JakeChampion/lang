@@ -761,17 +761,17 @@ function plain(text: string, term: i32): Scan {
 // The start of the line `count` lines before the line that ends at `end`,
 // as lines::preceding in grep-searcher finds it. `floor` is the start of
 // the buffer.
-function preceding(text: string, floor: i32, end: i32, count: i32): i32 {
+function preceding(text: string, floor: i32, end: i32, count: i32, term: i32): i32 {
   let pos = end;
   if (pos == floor) {
     return floor;
   }
-  if (text[pos - 1] == b'\n') {
+  if (text[pos - 1] as i32 == term) {
     pos -= 1;
   }
   let n = count;
   loop {
-    let i = if (pos > floor) { __rmemchr(text, 10, pos - 1) } else { -1 };
+    let i = if (pos > floor) { __rmemchr(text, term, pos - 1) } else { -1 };
     if (i < floor) {
       return floor;
     }
@@ -787,6 +787,33 @@ function preceding(text: string, floor: i32, end: i32, count: i32): i32 {
   return floor;
 }
 
+// The buffer can discard the later of its context boundary and the last
+// line visited by the sink. Only matches close enough to that boundary
+// can affect it, including a match whose after-context reaches across it.
+function roll_start(text: string, start: i32, last: i32, keep: i32, p: Printer, re: matcher.Matcher): i32 {
+  if (keep == 0 || p.passthru) {
+    return last;
+  }
+  let retained = preceding(text, start, last, keep, p.term);
+  let floor = preceding(text, 0, retained, p.after, p.term);
+  let end = last;
+  while (end > floor) {
+    let from = previous_line(text, end, p.term);
+    if (re.is_match(slice_unchecked(text, from, end - 1)) != p.invert) {
+      let visited = end;
+      for _ in 0..p.after {
+        if (visited == last) {
+          break;
+        }
+        visited = line_end(text, visited, last, p.term) + 1;
+      }
+      return retained.max(visited);
+    }
+    end = from;
+  }
+  return retained;
+}
+
 // A read of ripgrep's line buffer: its offset in the file, and the
 // capacity of the buffer.
 struct Fill { at: i32, cap: i32 }
@@ -795,7 +822,7 @@ struct Fill { at: i32, cap: i32 }
 // the end of the file. Each fill keeps the last line when it is not
 // complete, and `keep` lines more for the context. When a line does not
 // fit, the buffer grows to three times its size.
-function fill_to(text: string, upto: i32, keep: i32, cap0: i32): Fill {
+function fill_to(text: string, upto: i32, keep: i32, cap0: i32, p: Printer, re: matcher.Matcher): Fill {
   let cap = cap0;
   let start = 0;
   let end = 0;
@@ -812,13 +839,13 @@ function fill_to(text: string, upto: i32, keep: i32, cap0: i32): Fill {
       if (upto < end + n || n == 0) {
         return Fill { at: end, cap: cap };
       }
-      let nl = __rmemchr(text, 10, end + n - 1);
+      let nl = __rmemchr(text, p.term, end + n - 1);
       if (nl >= end) {
         last = nl + 1;
       }
       end += n;
     }
-    start = if (keep == 0) { last } else { preceding(text, start, last, keep) };
+    start = roll_start(text, start, last, keep, p, re);
   }
   return Fill { at: end, cap: cap };
 }
@@ -851,11 +878,12 @@ function first_nul(text: string, mapped: boolean): i32 {
 }
 
 // The scan of a file read from `src`.
-function scan(text: string, src: Source, keep: i32, term: i32): Scan {
-  let nul = if (src.detect == DETECT_NONE) { -1 } else { first_nul(text, src.mapped) };
-  let s = plain(text, term);
+function scan(text: string, src: Source, keep: i32, p: Printer, re: matcher.Matcher): Scan {
+  let whole = src.mapped || p.multiline;
+  let nul = if (src.detect == DETECT_NONE) { -1 } else { first_nul(text, whole) };
+  let s = plain(text, p.term);
   let quit = src.detect == DETECT_QUIT;
-  if (src.mapped) {
+  if (whole) {
     if (nul >= 0 && nul < BUFFER) {
       let end = if (quit) { 0 } else { text.len() };
       return Scan { ...s, end: end, known_from: 0, offset: nul, quit: quit };
@@ -865,7 +893,7 @@ function scan(text: string, src: Source, keep: i32, term: i32): Scan {
   if (nul < 0) {
     return s;
   }
-  let at = fill_to(text, nul, keep, src.cap).at;
+  let at = fill_to(text, nul, keep, src.cap, p, re).at;
   let line = after_line(text, at);
   if (quit) {
     return Scan { ...s, end: line, known_at_end: true, offset: nul, quit: true };
@@ -1090,6 +1118,10 @@ function push_group(p: Printer, re: matcher.Matcher, h: usize, name: string, s: 
     first = g0.last + 1;
   }
   let g = g0;
+  if (s.known_from >= 0 && start >= s.known_from) {
+    // The match and its before-context are delivered from the same fill.
+    g = Group { ...g, known: true };
+  }
   if (first < ln) {
     push_separator(p, h, g, first);
     g = push_before(p, re, h, name, s, start, ln, first, g);
@@ -1105,7 +1137,7 @@ function push_group(p: Printer, re: matcher.Matcher, h: usize, name: string, s: 
   if (first == ln) {
     push_separator(p, h, g, first);
   }
-  if (g.known || s.known_from >= 0 && start >= s.known_from) {
+  if (g.known) {
     return Group { ...g, count: g.count + 1, known: true, stopped: true };
   }
   push_first(p, h, name, g);
@@ -1296,6 +1328,9 @@ function search_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: string, h
   let k = 0;
   while (k < bs.len() && !g.stopped) {
     g = push_between(p, re, h, name, s, pos, bs[k], ln, g);
+    if (g.stopped) {
+      break;
+    }
     ln += lines_in(s, pos, bs[k]);
     g = push_block_group(p, re, h, name, s, bs[k], bs[k + 1], ln, ms, g);
     let n = lines_in(s, bs[k], bs[k + 1]);
@@ -1342,12 +1377,25 @@ function push_block_group(p: Printer, re: matcher.Matcher, h: usize, name: strin
     first = g0.last + 1;
   }
   let g = g0;
-  push_separator(p, h, g, first);
   if (first < ln) {
+    push_separator(p, h, g, first);
     g = push_before(p, re, h, name, s, lo, ln, first, g);
+    if (g.stopped) {
+      return g;
+    }
+  }
+  g = stops_match(s, g, lo, hi);
+  if (g.stopped) {
+    return g;
+  }
+  if (first == ln) {
+    push_separator(p, h, g, first);
+  }
+  let found = block_matches(ms, lo, hi);
+  if (g.known || s.known_from >= 0 && lo >= s.known_from) {
+    return Group { ...g, count: g.count + found.len() / 2, known: true, stopped: true };
   }
   push_first(p, h, name, g);
-  let found = block_matches(ms, lo, hi);
   push_block(p, re, h, name, s, lo, hi, ln, found);
   let count = g.count + found.len() / 2;
   let last = ln + lines_in(s, lo, hi) - 1;
@@ -1629,7 +1677,10 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   let p = if (p0.multiline) { Printer { ...p0, multiline: re.can_match_byte(p0.term as u8) } } else { p0 };
   let before = buf_len(h);
   let keep = if (p.after > p.before) { p.after } else { p.before };
-  let s = scan(text, src, keep, p.term);
+  // Replaying a buffered boundary must not report a PCRE error from
+  // a line after the real search stops (for example with -m1).
+  let probe = if (keep > 0 && !src.mapped && re.pc.is_some()) { matcher.Matcher { ...re, error: cell_new("") } } else { re };
+  let s = scan(text, src, keep, p, probe);
   let lines = p.mode == flags.Lines && !p.quiet;
   let out = if (lines) { search_any(p, re, s, name, h, written) } else { summary(p, re, s, name, h, written) };
   let printed = if (lines) { (buf_len(h) - before) as i64 } else { 0i64 };
@@ -1637,17 +1688,17 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   if (p.json && printed > 0i64) {
     push_json_end(h, name, s, done, monotonic_ns() - t0);
   }
-  return with_cap(Outcome { ...done, binary_at: if (s.quit && s.offset >= 0) { s.offset } else { -1 } }, s, src, keep);
+  return with_cap(Outcome { ...done, binary_at: if (s.quit && s.offset >= 0) { s.offset } else { -1 } }, s, src, keep, p, probe);
 }
 
 // The outcome with the capacity of the line buffer after the search.
-function with_cap(out: Outcome, s: Scan, src: Source, keep: i32): Outcome {
-  if (src.mapped) {
+function with_cap(out: Outcome, s: Scan, src: Source, keep: i32, p: Printer, re: matcher.Matcher): Outcome {
+  if (src.mapped || p.multiline) {
     return Outcome { ...out, cap: src.cap };
   }
   let upto = out.upto;
   if (s.quit && s.offset >= 0 && s.offset < upto) {
     upto = s.offset;
   }
-  return Outcome { ...out, cap: fill_to(s.text, upto, keep, src.cap).cap };
+  return Outcome { ...out, cap: fill_to(s.text, upto, keep, src.cap, p, re).cap };
 }
