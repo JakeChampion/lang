@@ -36,6 +36,15 @@ function fr_sub_imm(s: asmcore.EmitState, dst: string, base: string, imm: i32): 
   return s;
 }
 
+// Positive frame-pointer offsets fit in the compact frame. Large
+// negative offsets still use the register form in fr_sub_imm.
+function fr_address(s: asmcore.EmitState, dst: string, offset: i32): asmcore.EmitState {
+  if (offset > 0) {
+    return ssa_addsub_imm(s, false, dst, "x29", offset);
+  }
+  return fr_sub_imm(s, dst, "x29", -offset);
+}
+
 function arm64_copy_words(s: asmcore.EmitState, src: string, dst: string, n: i32): asmcore.EmitState {
   let lo = asmcore.fresh_label(s);
   let lbl = lo.name;
@@ -2582,7 +2591,7 @@ function ssa_fr_q(s: asmcore.EmitState, load: boolean, q: string, first: i32, pu
     s = ssa_addsub_imm(s, false, "x16", "sp", pos);
   } else {
     let disp = off - s.ssa_save;
-    s = if (disp > 0) { ssa_addsub_imm(s, false, "x16", "x29", disp) } else { fr_sub_imm(s, "x16", "x29", -disp) };
+    s = fr_address(s, "x16", disp);
   }
   return s.write(m + q + ", [x16]\n");
 }
@@ -4418,7 +4427,7 @@ function ssa_str_view(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.E
   s = ssa_ldst0(s, true, "x3", "x0");
   s = ssa_addsub_rr(s, false, "x1", "x3", "x1");
   if (ins.imm == 1) {
-    s = fr_sub_imm(s, "x0", "x29", -base_off);
+    s = fr_address(s, "x0", base_off);
     s = ssa_mov_imm(s, "x3", "-1");
     s = ssa_ldst0(s, false, "x3", "x0");
   } else {
@@ -4439,7 +4448,7 @@ function ssa_str_view(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.E
 
 function ssa_frame_box(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.EmitState): asmcore.EmitState {
   s = ssa_load_abi_args(reg_of, ins.args, 2, s);
-  s = fr_sub_imm(s, "x2", "x29", -base_off);
+  s = fr_address(s, "x2", base_off);
   s = ssa_mov_imm(s, "x3", "-1");
   s = ssa_ldst0(s, false, "x3", "x2");
   s = ssa_ldst(s, false, "x0", "x2", 8);
@@ -4891,7 +4900,7 @@ function ssa_select_load(reg_of: i32[], v: i32, at: string, s: asmcore.EmitState
 
 function ssa_view_off(fr: SsaFrame, v: i32): i32 {
   let first = fr.nspill + 3 * fr.views[v];
-  return 0 - 8 * (first + 3) - fr.nsave;
+  return fr.compact - 8 * (first + 3) - fr.nsave;
 }
 
 function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
@@ -5089,7 +5098,7 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, lp: string, r: ir
   }
   if (k == ssa.FRAME_CELL) {
     let d = ssa_dst(reg_of, ins.result);
-    s = fr_sub_imm(s, d, "x29", ssa.cell_offset(ins) - ssa_view_off(fr, ins.result));
+    s = fr_address(s, d, ssa_view_off(fr, ins.result) - ssa.cell_offset(ins));
     return ssa_store(reg_of, ins.result, d, s);
   }
   if (k == ssa.BOUND) {
@@ -6058,10 +6067,9 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     drop = frame + 16;
   }
   // Keep the frame record below spill slots and saved registers when the
-  // paired post-index can release them together. Views and cold saves
-  // still address their frame through the original x29.
+  // paired post-index can release them together.
   let total = frame + save + 16;
-  if (total > 16 && total <= 504 && canary == 0 && s.profile == 0 && !cold.any && ssa.view_count(views) == 0) {
+  if (total > 16 && total <= 504 && canary == 0 && s.profile == 0) {
     fr = SsaFrame { ...fr, compact: total };
   }
   let fp_save = save - fr.compact;

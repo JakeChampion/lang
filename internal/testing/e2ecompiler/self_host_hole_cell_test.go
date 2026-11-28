@@ -136,7 +136,7 @@ func TestSelfHostHoleStartsAtAFrameCell(t *testing.T) {
 	}
 	cells := map[string]*regexp.Regexp{
 		"x86-64-linux": regexp.MustCompile(`(?m)^\s+leaq -\d+\(%rbp\), %r`),
-		"arm64-linux":  regexp.MustCompile(`(?m)^\s+sub x\d+, x29, #\d+$`),
+		"arm64-linux":  regexp.MustCompile(`(?m)^\s+add x\d+, x29, #[1-9]\d*$`),
 	}
 	nulls := map[string]*regexp.Regexp{
 		"x86-64-linux": regexp.MustCompile(`(?m)^\s+cmpq \$0, %r`),
