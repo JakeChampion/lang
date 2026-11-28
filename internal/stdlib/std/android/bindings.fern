@@ -2059,18 +2059,30 @@ pub function (x: CharSequence) object(): jni.Object {
 }
 
 // The class java.lang.CharSequence and the IDs of its members.
-pub struct CharSequenceClass { class: usize }
+pub struct CharSequenceClass { class: usize, id_to_string: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function char_sequence_class(e: usize): Result[CharSequenceClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/CharSequence")?;
-  return Ok(CharSequenceClass { class: class });
+  let id_to_string = jni.checked_id(e, class, jni.get_method_id(e, class, "toString", "()Ljava/lang/String;"))?;
+  return Ok(CharSequenceClass { class: class, id_to_string: id_to_string });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: CharSequenceClass) release(e: usize): void {
   jni.delete_global_ref(e, c.class);
+}
+
+// java.lang.CharSequence.toString()Ljava/lang/String;
+pub function (c: CharSequenceClass) to_string(e: usize, self: CharSequence): Result[string, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_to_string, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, got);
+  jni.delete_local_ref(e, got);
+  return Ok(text);
 }
 
 // The struct of IDs of each class of this module.
