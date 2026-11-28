@@ -1613,6 +1613,7 @@ function read_inputs(k: (json.JsonValue, own St) => own St, own st: St): own St 
       return s;
     }
   }
+  return s;
 }
 
 // ---- Functions of values ----
