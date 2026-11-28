@@ -22922,13 +22922,10 @@ function lu_fresh_init(fx: LuFn, name: string): boolean {
 // The fresh locals of the function, decided once.
 function lu_fresh_names(fx: LuFn): string[] {
   let out: string[] = [];
-  let done: string[] = [];
-  for v in fx.facts.vars {
-    if (!util.has_str(done, v.name)) {
-      done = done.append(v.name);
-      if (lu_fresh_init_in(fx, v.name, [])) {
-        out = out.append(v.name);
-      }
+  for i in 0..fx.decls.names.len() {
+    let name = fx.decls.names[i];
+    if (fx.decls.find(name) == i && lu_fresh_init_in(fx, name, [])) {
+      out = out.append(name);
     }
   }
   return out;
