@@ -1117,6 +1117,10 @@ It also records the percentiles of the time for each frame decode, in a second p
 The [2026-11-26 report](benchmarks/qoa-decode-2026-11-26/README.md) measures 2.12 to 2.40 times the C time on x86-64.
 The [2026-11-27 report](benchmarks/qoa-frame-latency-2026-11-27/README.md) measures 1.8 to 2.8 times the C time for one frame at the 99th percentile.
 
+`scripts/bench-aac` compares AAC-LC ADTS frame decode with the libavcodec AAC decoder.
+It decodes the same five signals, encoded by FFmpeg, and stops if one sample differs by more than 1e-5.
+The [2026-11-28 report](benchmarks/aac-decode-2026-11-28/README.md) measures 25 to 54 times the libavcodec time on x86-64.
+
 The MP3 benchmark uses a one-second, 48 kHz stereo track and normalized float output.
 Each process decodes the complete track 100 times. Five trials alternate implementation order.
 The C builds use `cc -O3 -ffp-contract=off` and the pinned minimp3 source.

@@ -1,0 +1,187 @@
+import "std/audio/aac";
+import "std/audio/aac/config";
+import "std/audio/aac/dsp";
+import "std/audio/pcm";
+import "std/bench";
+import "std/io";
+import "std/i32";
+import "core/cmp";
+
+struct Pass { decoder: aac.Decoder, output: f32[], frames: i64, packets: i32, observed: i32 }
+
+// Decodes every ADTS frame of the file into the reusable output of the state.
+function pass(own state: Pass, input: [u8]): Result[Pass, pcm.AudioError] {
+  let Pass { decoder, output, frames, packets, observed } = state;
+  let limits = pcm.default_limits();
+  let at = 0;
+  while (at < input.len()) {
+    let (next, frame) = decoder.decode_adts_into(input, at, output, limits)?;
+    decoder = next;
+    output = frame.samples;
+    frames += frame.frames as i64;
+    packets += 1;
+    observed ^= f32_bits(output[0]);
+    at += frame.bytes_read;
+  }
+  return Ok(Pass { decoder: decoder, output: output, frames: frames, packets: packets, observed: observed });
+}
+
+struct Timed { state: Pass, times: i64[] }
+
+// Decodes every frame of the file in each round and records the time of each frame decode.
+function time_frames(own state: Pass, input: [u8], rounds: i32, count: i32): Result[Timed, pcm.AudioError] {
+  let Pass { decoder, output, frames, packets, observed } = state;
+  let limits = pcm.default_limits();
+  let times: i64[] = [];
+  for _ in 0..count {
+    times = times.append(0i64);
+  }
+  let index = 0;
+  for _ in 0..rounds {
+    let at = 0;
+    while (at < input.len()) {
+      let started = monotonic_ns();
+      let (next, frame) = decoder.decode_adts_into(input, at, output, limits)?;
+      let elapsed = monotonic_ns() - started;
+      decoder = next;
+      output = frame.samples;
+      if (index < count) {
+        times = times.with(index, elapsed);
+      }
+      index += 1;
+      frames += frame.frames as i64;
+      packets += 1;
+      observed ^= f32_bits(output[0]);
+      at += frame.bytes_read;
+    }
+  }
+  return Ok(Timed { state: Pass { decoder: decoder, output: output, frames: frames, packets: packets, observed: observed }, times: cmp.sort(times) });
+}
+
+// Decodes the file once with a fresh decoder and returns its interleaved PCM as little-endian f32 bytes.
+function dump(input: [u8], c: config.Config): Result[u8[], pcm.AudioError] {
+  let limits = pcm.default_limits();
+  let decoder = aac.create(c, limits)?;
+  let bytes: u8[] = [];
+  let at = 0;
+  while (at < input.len()) {
+    let (next, frame) = decoder.decode_adts(input, at, limits)?;
+    decoder = next;
+    for i in 0..frame.frames * frame.channels {
+      let bits = f32_bits(frame.samples[i]);
+      bytes = bytes.append(bits as u8).append((bits >> 8) as u8).append((bits >> 16) as u8).append((bits >> 24) as u8);
+    }
+    at += frame.bytes_read;
+  }
+  return Ok(bytes);
+}
+
+// Returns the nearest-rank value at per_mille thousandths of the sorted times.
+function rank(sorted: i64[], per_mille: i32): i64 {
+  let at = (sorted.len() * per_mille + 999) / 1000 - 1;
+  if (at < 0) {
+    at = 0;
+  }
+  return sorted[at];
+}
+
+function peak_rss(): i32 {
+  let Ok(status) = read_file("/proc/self/status") else {
+    return 0;
+  };
+  for line in status.split("\n") {
+    if (line.starts_with("VmHWM:")) {
+      for part in line.split(" ") {
+        let value = i32.parse_i32_radix(part, 10).unwrap_or(0);
+        if (value > 0) {
+          return value;
+        }
+      }
+    }
+  }
+  return 0;
+}
+
+// Usage: aac_decode FILE ROUNDS [PCM]. With PCM, it writes one decode of FILE as f32 and measures nothing.
+// Returns the round count of the arguments, or zero when they are not valid.
+function rounds_of(argv: [string]): i32 {
+  if (argv.len() != 3 && argv.len() != 4) {
+    return 0;
+  }
+  let rounds = i32.parse_i32_radix(argv[2], 10).unwrap_or(0);
+  return if (rounds < 1 || rounds > 100000) { 0 } else { rounds };
+}
+
+function main(): i32 {
+  let argv = args();
+  let rounds = rounds_of(argv);
+  if (rounds == 0) {
+    return 1;
+  }
+  let Ok(input) = io.read_input_bytes(argv[1]) else {
+    return 2;
+  };
+  let limits = pcm.default_limits();
+  let Ok(header) = config.adts(input, 0, limits) else {
+    return 3;
+  };
+  if (argv.len() == 4) {
+    let Ok(bytes) = dump(input, header.config) else {
+      return 4;
+    };
+    return match (write_file_bytes(argv[3], bytes)) { Ok(_) => 0, Err(_) => 6 };
+  }
+  return measure(input, header.config, rounds);
+}
+
+// Times rounds decodes of every frame after four warmup passes, then prints the measurements.
+function measure(input: [u8], c: config.Config, rounds: i32): i32 {
+  let Ok(decoder) = aac.create(c, pcm.default_limits()) else {
+    return 3;
+  };
+  let channels = c.channels;
+  let state = Pass { decoder: decoder, output: dsp.zeros(1024 * 4 * channels), frames: 0i64, packets: 0, observed: 0 };
+  for _ in 0..4 {
+    let Ok(next) = pass(state, input) else {
+      return 4;
+    };
+    state = next;
+  }
+  let expected = state.frames / 4i64;
+  let packets = state.packets / 4;
+  state = Pass { ...state, frames: 0i64 };
+  let allocs = bench.alloc_count();
+  let fresh = bench.bump_bytes();
+  let started = monotonic_ns();
+  for _ in 0..rounds {
+    let Ok(next) = pass(state, input) else {
+      return 4;
+    };
+    state = next;
+  }
+  let elapsed = monotonic_ns() - started;
+  let allocated = bench.allocs_after(allocs);
+  let bytes = bench.fresh_bytes_after(fresh);
+  if (state.frames != expected * (rounds as i64)) {
+    return 5;
+  }
+  let samples = state.frames * (channels as i64);
+  let count = packets * rounds;
+  let Ok(timed) = time_frames(state, input, rounds, count) else {
+    return 4;
+  };
+  let times = timed.times;
+  print("samples=" + samples.to_string());
+  print("frames=" + expected.to_string());
+  print("packets=" + packets.to_string());
+  print("wall_ns=" + elapsed.to_string());
+  print("allocs=" + allocated.to_string());
+  print("fresh_bytes=" + bytes.to_string());
+  print("frame_p50_ns=" + rank(times, 500).to_string());
+  print("frame_p90_ns=" + rank(times, 900).to_string());
+  print("frame_p99_ns=" + rank(times, 990).to_string());
+  print("frame_max_ns=" + rank(times, 1000).to_string());
+  print("peak_rss_kb=" + peak_rss().to_string());
+  print("observed=" + timed.state.observed.to_string());
+  return 0;
+}
