@@ -2787,16 +2787,27 @@ function exec_list(p: Prog, own r0: Run, cmd: Cmd): Run {
   let h = r.outs[cur].h;
   let col = 0;
   for b in r.ps {
-    let esc = list_escape(b as i32);
-    if (width > 0 && col + esc.len() > width - 1) {
+    let len = list_width(b);
+    if (width > 0 && col + len > width - 1) {
       buf_push_byte(h, 92);
       buf_push_byte(h, p.delim);
       noted(r, cur, 2, true);
       col = 0;
     }
-    buf_push(h, esc);
-    noted(r, cur, esc.len(), true);
-    col += esc.len();
+    if (len == 1) {
+      buf_push_byte(h, b as i32);
+    } else if (len == 2) {
+      buf_push_byte(h, 92);
+      buf_push_byte(h, list_letter(b));
+    } else {
+      let n = b as i32;
+      buf_push_byte(h, 92);
+      buf_push_byte(h, 48 + (n >> 6));
+      buf_push_byte(h, 48 + (n >> 3 & 7));
+      buf_push_byte(h, 48 + (n & 7));
+    }
+    noted(r, cur, len, true);
+    col += len;
   }
   put_byte(r, cur, 36);
   noted(r, cur, 1, true);
@@ -2806,23 +2817,18 @@ function exec_list(p: Prog, own r0: Run, cmd: Cmd): Run {
   return r;
 }
 
-function list_escape(b: i32): string {
+function list_width(b: u8): i32 {
+  if (b >= 32 && b < 127 && b != 92) {
+    return 1;
+  }
+  return if (b == 92 || b >= 7 && b <= 13) { 2 } else { 4 };
+}
+
+function list_letter(b: u8): i32 {
   if (b == 92) {
-    return "\\\\";
+    return 92;
   }
-  if (b >= 32 && b < 127) {
-    return unsafe { string_from_bytes_unchecked([b as u8]) };
-  }
-  return match (b) {
-    7 => "\\a",
-    8 => "\\b",
-    12 => "\\f",
-    10 => "\\n",
-    13 => "\\r",
-    9 => "\\t",
-    11 => "\\v",
-    _ => "\\" + octal3(b),
-  };
+  return "abtnvfr"[b as i32 - 7] as i32;
 }
 
 // A C char is unsigned on arm64 Linux and Android, and signed on the other targets.
