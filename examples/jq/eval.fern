@@ -1166,7 +1166,16 @@ function finish_quantifier(decided: boolean, id: i32, k: (json.JsonValue, own St
 // `v`, and then the same for each output of `f` on `v`. With a condition,
 // an output goes on one time for each true value of the condition.
 function recurse_to(v: json.JsonValue, f: filter.Ast, conds: filter.Ast[], e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  let s = drive(k(v, st));
+  if (st.calls >= BOUNCE_EVERY) {
+    return bounce(st, (own s: St): own St => recurse_to(v, f, conds, e, k, s));
+  }
+  return recurse_children(v, f, conds, e, k, k(v, St { ...st, calls: st.calls + 1 }));
+}
+
+function recurse_children(v: json.JsonValue, f: filter.Ast, conds: filter.Ast[], e: Env, k: (json.JsonValue, own St) => own St, own s: St): own St {
+  if (s.sig == BOUNCE) {
+    return St { ...s, next: s.next.append((own t: St): own St => recurse_children(v, f, conds, e, k, t)) };
+  }
   if (s.sig != OK) {
     return s;
   }
