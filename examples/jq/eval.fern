@@ -1597,13 +1597,13 @@ function read_input(k: (json.JsonValue, own St) => own St, own st: St): own St {
 
 function read_inputs(k: (json.JsonValue, own St) => own St, own st: St): own St {
   let s = st;
-  while (true) {
+  while (s.sig == OK) {
     let (io, next) = s.io.next();
     s = St { ...s, io: io };
     if (next.kind == stream.VALUE) {
-      s = drive(k(next.value, s));
-      if (s.sig != OK) {
-        return s;
+      s = k(next.value, s);
+      if (s.sig == BOUNCE) {
+        return St { ...s, next: s.next.append((own t: St): own St => read_inputs(k, t)) };
       }
     } else if (next.kind == stream.FAILED) {
       return failed_with(s, next.message);
