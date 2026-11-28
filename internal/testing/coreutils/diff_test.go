@@ -131,6 +131,8 @@ func diffCases(t *testing.T) []invocation {
 	w("raw2/X\xff", "right\n")
 	w("raw1/common\x80", "one\n")
 	w("raw2/common\x80", "two\n")
+	w("raw1/sp ace\x81", "one\n")
+	w("raw2/sp ace\x81", "two\n")
 	w("e1/x", "same\n")
 	w("e2/x", "same\n")
 
