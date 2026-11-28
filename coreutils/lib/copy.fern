@@ -947,14 +947,12 @@ function dirent_cmp(a: DirEntry, b: DirEntry): i32 {
   return 0;
 }
 
-function walk_order(dir: string, entries: DirEntry[]): DirEntry[] {
+function walk_order(dir: string, entries: DirEntryBytes[]): DirEntry[] {
   let es: DirEntry[] = [];
   for e in entries {
-    if (e.ino == 0) {
-      es = es.append(DirEntry { ...e, ino: lstat_of(gnu.join_path(dir, e.name)).ino });
-    } else {
-      es = es.append(e);
-    }
+    let name = unsafe { string_from_bytes_unchecked(e.name) };
+    let ino = if (e.ino == 0) { lstat_of(gnu.join_path(dir, name)).ino } else { e.ino };
+    es = es.append(DirEntry { name: name, ino: ino, kind: e.kind });
   }
   return cmp.sort_by(es, dirent_cmp);
 }
@@ -986,9 +984,9 @@ function copy_dir(cfg: Cfg, s: State, src_path: string, dest: string, src: Info,
     let mi = lstat_of(dest);
     st = State { ...st, made_dev: st.made_dev.append(mi.dev), made_ino: st.made_ino.append(mi.ino) };
   }
-  let entries: DirEntry[] = [];
+  let entries: DirEntryBytes[] = [];
   let readable = true;
-  match (read_dir_ino(src_path)) {
+  match (read_dir_ino_bytes(src_path)) {
     Err(e2) => {
       st = fail(st, "cannot read directory " + gnu.quotea(src_path) + ": " + gnu.io_error_text(e2));
       readable = false;
