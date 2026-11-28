@@ -27,20 +27,21 @@ pub function category_name(category: string): string {
 // Whether the locale reads text as UTF-8: the codeset of LC_CTYPE is UTF-8
 // and each category loads. The libc of WASI and of Android reads no files
 // for a locale, so there the codeset decides.
-pub function utf8(): boolean {
+// A caller that sets only LC_CTYPE loads that category independently.
+pub function utf8(ctype_only: boolean = false): boolean {
   let ctype = category_name("LC_CTYPE");
   if (target_os() == "darwin") {
-    return ctype != "C" && ctype != "POSIX" && all_load_darwin();
+    return ctype != "C" && ctype != "POSIX" && load_darwin(ctype_only);
   }
   let parts = explode(ctype);
   if (target_os() == "linux" && !parts.has_codeset) {
-    return ctype != "C" && ctype != "POSIX" && all_load_glibc();
+    return ctype != "C" && ctype != "POSIX" && load_glibc(ctype_only);
   }
   if (!parts.has_codeset || !utf8_codeset(parts.codeset)) {
     return false;
   }
   if (target_os() == "linux") {
-    return all_load_glibc();
+    return load_glibc(ctype_only);
   }
   return true;
 }
@@ -335,13 +336,14 @@ function directory_loads_glibc(p: Parts, category: string, dirs: string[]): bool
   return false;
 }
 
-function all_load_glibc(): boolean {
+function load_glibc(ctype_only: boolean): boolean {
+  let categories = if (ctype_only) { ["LC_CTYPE"] } else { glibc_categories() };
   let (dirs, from_env) = glibc_dirs();
   let archive: ArchiveLocale[] = [];
   if (!from_env) {
     archive = archive_locales(GLIBC_ARCHIVE);
   }
-  for category in glibc_categories() {
+  for category in categories {
     if (!loads_glibc(category_name(category), category, dirs, archive)) {
       return false;
     }
@@ -428,9 +430,10 @@ function darwin_file(dirs: string[], file: string, ctype: boolean): boolean {
   return false;
 }
 
-function all_load_darwin(): boolean {
+function load_darwin(ctype_only: boolean): boolean {
+  let categories = if (ctype_only) { ["LC_CTYPE"] } else { darwin_categories() };
   let dirs = darwin_dirs(env("PATH_LOCALE"));
-  for category in darwin_categories() {
+  for category in categories {
     let need = darwin_need(category_name(category), category);
     if (need.refused || dirs.len() == 0) {
       return false;
