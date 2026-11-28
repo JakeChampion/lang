@@ -9888,7 +9888,7 @@ function def_at(f: SFunc, def_b: i32[], def_k: i32[], v: i32): SInst {
 }
 
 function low_wrap(ins: SInst): boolean {
-  return signed_extension(ins) || ins.kind_tag == UNARY && ins.args.len() == 1 && (ins.ir_kind == ir.K_U32_WRAP || cast_target(ins) == "u32" || cast_target(ins) == "u8" || cast_target(ins) == "u16" || cast_target(ins) == "i16");
+  return signed_extension(ins) || unsigned_extension(ins) || ins.kind_tag == UNARY && ins.args.len() == 1 && (cast_target(ins) == "u8" || cast_target(ins) == "u16" || cast_target(ins) == "i16");
 }
 
 function low_half_binary(kind: i32): boolean {
