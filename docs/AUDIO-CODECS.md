@@ -1050,6 +1050,7 @@ scripts/bench-audio
 The checked-in vectors need no external decoder during normal tests.
 The generator independently verifies its synthetic FLAC vectors with FFmpeg.
 It also produces FLAC vectors through FFmpeg and QOA vectors through the pinned C reference.
+The QOA tests seek backwards through stereo and six-channel frames and compare every interleaved sample with the checked whole-file decode.
 The vectors cover frame boundaries, signed extrema, predictor orders, residual methods, and stereo reconstruction.
 The suites also cover truncated input, invalid headers, checksums, forbidden subframes, and allocation limits.
 The standard compiler differential suite includes the audio, Opus, MP3, and AAC test programs.
