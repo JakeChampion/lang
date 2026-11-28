@@ -323,7 +323,7 @@ impl fetch.Transport for Net {
   function random_bytes(self: Net, n: i32): u8[] {
     let out: u8[] = [];
     while (out.len() < n) {
-      out = out.append((self.drv.random_i32() & 255) as u8);
+      out = out.append((self.drv.next_i32() & 255) as u8);
     }
     return out;
   }
@@ -559,7 +559,7 @@ function __endpoint_at(n: Net, addr: string, port: i32): i32 {
 function __sim_bytes(n: Net, count: i32): u8[] {
   let out: u8[] = [];
   while (out.len() < count) {
-    out = out.append((n.drv.random_i32() & 255) as u8);
+    out = out.append((n.drv.next_i32() & 255) as u8);
   }
   return out;
 }
@@ -1084,7 +1084,7 @@ function __flaked(n: Net, addr: string, port: i32, target: string): i32 {
   while (k < n.flakes.len()) {
     let f = n.flakes[k];
     if (f.addr == addr && f.port == port && (f.path == target || f.path == "*")) {
-      if ((n.drv.random_i32() & 2147483647) % 100 < f.percent) {
+      if ((n.drv.next_i32() & 2147483647) % 100 < f.percent) {
         return -1 - k;
       }
     }

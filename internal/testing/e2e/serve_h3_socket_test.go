@@ -76,7 +76,7 @@ func TestServeH3SocketX86_64(t *testing.T) {
 		src = src[:start] + `function worker(id: string, req: HttpRequest, plat: platform.Host): (string, HttpResponse) {
   let key: string = id;
   if (key == "") {
-    key = plat.random_i32().to_string() + ":" + plat.random_i32().to_string() + ":" + plat.random_i32().to_string() + ":" + plat.random_i32().to_string();
+    key = plat.next_i32().to_string() + ":" + plat.next_i32().to_string() + ":" + plat.next_i32().to_string() + ":" + plat.next_i32().to_string();
   }
   return (key, http.ok(key));
 }

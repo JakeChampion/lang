@@ -20,7 +20,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     None => {}
   }
   let upstream = __fetched(plat, "http://10.0.0.1:8080/health");
-  return http.ok(region + " " + plat.now().unix_millis().to_string() + " " + plat.random_i32().to_string() + " " + upstream);
+  return http.ok(region + " " + plat.now().unix_millis().to_string() + " " + plat.next_i32().to_string() + " " + upstream);
 }
 
 function __fetched(plat: platform.Platform, url: string): string {
@@ -109,7 +109,7 @@ function test_the_last_answer_wins(): test.TestOutcome {
 function test_a_builder_leaves_its_receiver_unchanged(): test.TestOutcome {
   let base = mock_platform.new().with_env("REGION", "one");
   let other = base.with_env("REGION", "two").with_random(9);
-  let got = base.env("REGION").unwrap_or("None") + " " + base.random_i32().to_string() + " | " + other.env("REGION").unwrap_or("None") + " " + other.random_i32().to_string();
+  let got = base.env("REGION").unwrap_or("None") + " " + base.next_i32().to_string() + " | " + other.env("REGION").unwrap_or("None") + " " + other.next_i32().to_string();
   return test.assert_eq(got, "one 0 | two 9");
 }
 

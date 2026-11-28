@@ -161,7 +161,7 @@ import "std/serve";
 import "std/platform";
 
 function stamped(req: HttpRequest, plat: platform.Host, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
-    let id: string = plat.random_i32().to_string();
+    let id: string = plat.next_i32().to_string();
     let resp: HttpResponse = http.respond(next(req.with_header("x-request-id", id)));
     return Ok(resp.with_header("x-request-id", id));
 }

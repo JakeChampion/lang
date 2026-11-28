@@ -152,7 +152,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 | `log(msg)` | A line on the host's log (stderr natively) |
 | `now()` / `instant()` | Wall clock (a `time.Timestamp`) / monotonic clock (an `Instant`) |
 | `config(name)` / `secret(name)` / `env(name)` | Configuration; `config` reads the environment natively and `wasi:config/store` under wasi-http |
-| `random_i32()` | A CSPRNG value |
+| `next_i32()` | A CSPRNG value |
 | `sleep(d)` | Wait; parks the handler under the server loop |
 | `http(req)` | An outgoing request — [Calling other services](../client/) |
 | `stat(path)` | File metadata |
@@ -164,7 +164,7 @@ Two rules make this useful. A function given a platform that reaches
 around it for an ambient effect is a check error (E080), so everything a
 handler does is visible in its signature. And a method the target cannot
 provide is a build error (E066) rather than a runtime surprise: a
-`wasm32-wasi-http` handler has `log`, clocks, `random_i32`, `http` and
+`wasm32-wasi-http` handler has `log`, clocks, `next_i32`, `http` and
 `config`, but no `env` or `stat`.
 
 Because effects go through `plat`, a test passes a mock or a simulated

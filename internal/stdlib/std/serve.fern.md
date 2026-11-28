@@ -4241,7 +4241,7 @@ function __request_host(plat: platform.Host, req: HttpRequest, opts: Config): (p
   }
   if (opts.trace) {
     let host: platform.Host = plat;
-    plat = plat.with_trace(trace.continue_from(req.headers, (): i32 => host.random_i32()));
+    plat = plat.with_trace(trace.continue_from(req.headers, (): i32 => host.next_i32()));
   }
   return (plat, ends);
 }

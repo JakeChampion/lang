@@ -193,8 +193,8 @@ impl platform.Platform for MockPlatform {
     return self.secrets.get(name);
   }
 
-  function random_i32(self: MockPlatform): i32 {
-    self.record("random_i32", "");
+  function next_i32(self: MockPlatform): i32 {
+    self.record("next_i32", "");
     return self.random;
   }
 

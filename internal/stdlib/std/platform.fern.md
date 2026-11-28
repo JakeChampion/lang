@@ -65,7 +65,7 @@ pub trait Platform {
 
   function secret(self: Self, name: string): Option[string];
 
-  function random_i32(self: Self): i32;
+  function next_i32(self: Self): i32;
 
   function sleep(self: Self, d: Duration): void;
 
@@ -178,7 +178,7 @@ impl Platform for Host {
     return config_get(name);
   }
 
-  function random_i32(self: Host): i32 {
+  function next_i32(self: Host): i32 {
     return random_i32();
   }
 

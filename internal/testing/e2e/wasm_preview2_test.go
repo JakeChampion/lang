@@ -1678,7 +1678,7 @@ import "std/serve";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let t: i64 = plat.now().unix_millis();
     let m: Instant = plat.instant();
-    let r: i32 = plat.random_i32();
+    let r: i32 = plat.next_i32();
     if (t > 0) { return http.ok("clock-ok"); }
     return http.ok("no-clock");
 }
@@ -1907,7 +1907,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     if (plat.instant().sec < 0) {
         return http.text(500, "monotonic");
     }
-    if (plat.random_i32() == 0 && plat.random_i32() == 0 && plat.random_i32() == 0) {
+    if (plat.next_i32() == 0 && plat.next_i32() == 0 && plat.next_i32() == 0) {
         return http.text(500, "random");
     }
     return http.ok("caps-ok");

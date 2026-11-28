@@ -145,9 +145,9 @@ impl platform.Platform for SimPlatform {
     return self.mock.secrets.get(name);
   }
 
-  function random_i32(self: SimPlatform): i32 {
-    self.mock.record("random_i32", "");
-    return self.drv.random_i32();
+  function next_i32(self: SimPlatform): i32 {
+    self.mock.record("next_i32", "");
+    return self.drv.next_i32();
   }
 
   function sleep(self: SimPlatform, d: Duration): void {
@@ -160,7 +160,7 @@ impl platform.Platform for SimPlatform {
     let drv = self.drv;
     let e = self.mock.envs;
     let proxies = fetch.proxy_env_from(e.get("http_proxy"), e.get("https_proxy"), e.get("HTTPS_PROXY"), e.get("no_proxy"), e.get("NO_PROXY"), e.get("REQUEST_METHOD"));
-    return fetch.send_on(self.net, platform.traced(req, self.trace, (): i32 => drv.random_i32()), fetch.Policy { ...fetch.public_policy_via(proxies), jar: self.jar, allow: self.allow });
+    return fetch.send_on(self.net, platform.traced(req, self.trace, (): i32 => drv.next_i32()), fetch.Policy { ...fetch.public_policy_via(proxies), jar: self.jar, allow: self.allow });
   }
 
   function stat(self: SimPlatform, path: string): Result[FileStat, IoError] {
