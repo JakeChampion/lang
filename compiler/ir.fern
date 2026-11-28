@@ -1002,6 +1002,19 @@ pub function op_call_scalar_word(slot: i32): Op {
   return Op { ...op_call_word(), width: 64, i32_imm: slot };
 }
 
+// A scalar word that moves a reference and its count.
+pub function op_ret_counted_word(slot: i32): Op {
+  return Op { ...op_ret_scalar_word(slot), i64_imm: 1 };
+}
+
+pub function op_call_counted_word(slot: i32): Op {
+  return Op { ...op_call_scalar_word(slot), i64_imm: 1 };
+}
+
+pub function counted_word(o: Op): boolean {
+  return (o.kind_tag == K_RET_WORD || o.kind_tag == K_CALL_WORD) && o.width == 64 && o.i64_imm == 1;
+}
+
 pub function op_scale_f64_in_place(): Op {
   return Op { ...op_scale_f64(), i32_imm: 1 };
 }
