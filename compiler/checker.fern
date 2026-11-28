@@ -2420,7 +2420,7 @@ function method_table(methods: MethodSig[]): MethodTable {
   let bases: string[] = [];
   for m in methods {
     names = names.append(m.name);
-    simple = simple.append(method_simple_name(m.name));
+    simple = simple.append(last_name_segment(m.name));
     bases = bases.append(method_base(m.receiver_type));
   }
   return MethodTable { methods: methods, names: util.name_index(names), simple: util.name_index(simple), bases: bases };
@@ -2439,7 +2439,7 @@ function (s: Scope) trait_providers(name: string, recv_type: string): MethodSig[
   let i = s.methods.simple.chain(name);
   while (i >= 0) {
     let m = s.methods.methods[i];
-    if (m.impl_trait.len() > 0 && method_simple_name(m.name) == name && (m.receiver_type == recv_type || s.methods.bases[i] == recv_type)) {
+    if (m.impl_trait.len() > 0 && last_name_segment(m.name) == name && (m.receiver_type == recv_type || s.methods.bases[i] == recv_type)) {
       out = out.append(m);
     }
     i = s.methods.simple.next[i];
@@ -2449,7 +2449,7 @@ function (s: Scope) trait_providers(name: string, recv_type: string): MethodSig[
 
 function trait_visible_from(s: Scope, tname: string, from: string): boolean {
   for tr in s.trait_reqs {
-    if (tr.trait_name == tname || method_simple_name(tr.trait_name) == method_simple_name(tname)) {
+    if (tr.trait_name == tname || last_name_segment(tr.trait_name) == last_name_segment(tname)) {
       return trait_req_visible(tr, from);
     }
   }
@@ -2472,7 +2472,7 @@ function ambiguous_call_diags(fa: ast.ExprFieldAccess, recv_type: string, s: Sco
   }
   if (s.default_trait.len() > 0 && recv_type == s.default_recv) {
     for m in cands {
-      if (method_simple_name(m.impl_trait) == s.default_trait) {
+      if (last_name_segment(m.impl_trait) == s.default_trait) {
         return out;
       }
     }
@@ -2507,7 +2507,7 @@ function finalizer_call_diags(fa: ast.ExprFieldAccess, recv_type: string, s: Sco
     return out;
   }
   for m in s.trait_providers("drop", recv_type) {
-    if (method_simple_name(m.impl_trait) == "Drop") {
+    if (last_name_segment(m.impl_trait) == "Drop") {
       let msg = "`drop` is a finalizer, not a method to call: the runtime runs " + util.demangle(recv_type) + "'s `drop` when the value's last reference goes away, so calling it here runs the body a second time on a value that will still be finalized";
       return out.append(dg_at("E073", msg, fa.line, fa.col + 1));
     }
@@ -3891,7 +3891,7 @@ function (s: Scope) nearest_inherent(field: string, recv_type: string, view: i32
   let i = s.methods.simple.chain(field);
   while (i >= 0) {
     let m = s.methods.methods[i];
-    if (m.impl_trait.len() == 0 && method_simple_name(m.name) == field && s.inherent_receives(i, recv_type, view)) {
+    if (m.impl_trait.len() == 0 && last_name_segment(m.name) == field && s.inherent_receives(i, recv_type, view)) {
       cands = cands.append(m);
     }
     i = s.methods.simple.next[i];
@@ -3982,12 +3982,12 @@ function (s: Scope) trait_spelled_method(name: string, recv_type: string): i32 {
   if (dot <= 0) {
     return -1;
   }
-  let tname = method_simple_name(slice_unchecked(name, 0, dot).to_owned());
+  let tname = last_name_segment(slice_unchecked(name, 0, dot).to_owned());
   let simple = slice_unchecked(name, dot + 1, name.len()).to_owned();
   let i = s.methods.simple.chain(simple);
   while (i >= 0) {
     let m = s.methods.methods[i];
-    if (method_simple_name(m.impl_trait) == tname && method_simple_name(m.name) == simple && (m.receiver_type == recv_type || s.methods.bases[i] == recv_type)) {
+    if (last_name_segment(m.impl_trait) == tname && last_name_segment(m.name) == simple && (m.receiver_type == recv_type || s.methods.bases[i] == recv_type)) {
       return i;
     }
     i = s.methods.simple.next[i];
@@ -19642,7 +19642,7 @@ function decl_key(fd: parser.FuncDecl): string {
   if (fd.receiver_type.len() == 0) {
     return fd.name;
   }
-  return method_simple_name(fd.name);
+  return last_name_segment(fd.name);
 }
 
 function same_method_decl(pe: parser.FuncDecl, f2: parser.FuncDecl): boolean {
@@ -19657,7 +19657,7 @@ function same_method_decl(pe: parser.FuncDecl, f2: parser.FuncDecl): boolean {
 
 // Map's iteration protocol method stays one per program, like a built-in method.
 function iteration_protocol(fd: parser.FuncDecl): boolean {
-  return parser.receiver_namespace(fd.receiver_type) == "Map" && method_simple_name(fd.name) == "__iterator";
+  return parser.receiver_namespace(fd.receiver_type) == "Map" && last_name_segment(fd.name) == "__iterator";
 }
 
 function method_ambiguity_diags(mod: parser.Module): util.Diag[] {
@@ -19676,7 +19676,7 @@ function method_ambiguity_diags(mod: parser.Module): util.Diag[] {
   let out: util.Diag[] = [];
   for fi in order {
     let fd = mod.funcs[fi];
-    let key = parser.receiver_namespace(fd.receiver_type) + "." + method_simple_name(fd.name);
+    let key = parser.receiver_namespace(fd.receiver_type) + "." + last_name_segment(fd.name);
     let k = util.index_of_str(keys, key);
     if (k < 0) {
       k = keys.len();
@@ -19699,12 +19699,11 @@ function method_ambiguity_diags(mod: parser.Module): util.Diag[] {
   return out;
 }
 
-function method_simple_name(name: string): string {
-  let i = name.len() - 1;
-  while (i >= 0 && name[i] != b'.') {
-    i -= 1;
+function last_name_segment(name: string): string {
+  if let Some(dot) = name.last_index_of(".") {
+    return slice_unchecked(name, dot + 1, name.len()).to_owned();
   }
-  return slice_unchecked(name, i + 1, name.len()).to_owned();
+  return name;
 }
 
 function ambiguous_method_diag(mod: parser.Module, pending: parser.FuncDecl, other: parser.FuncDecl): util.Diag {
@@ -19713,7 +19712,7 @@ function ambiguous_method_diag(mod: parser.Module, pending: parser.FuncDecl, oth
     at = other;
   }
   let typ = util.demangle(parser.receiver_namespace(pending.receiver_type));
-  let msg = "ambiguous method \"" + method_simple_name(pending.name) + "\" on " + typ + ": provided by " + method_provider(mod, pending) + " and " + method_provider(mod, other);
+  let msg = "ambiguous method \"" + last_name_segment(pending.name) + "\" on " + typ + ": provided by " + method_provider(mod, pending) + " and " + method_provider(mod, other);
   return dg_at("E074", msg, at.line, at.col);
 }
 
@@ -29063,7 +29062,7 @@ function ow_arm_payload_ctx(ctx: OwnCtx, pat: ast.Pattern, whole: typeinfo.Type)
     }
   }
   if let ast.PatVariant(pv) = pat {
-    let vname = ow_last_segment(util.base_type_name(pv.type_name));
+    let vname = last_name_segment(util.base_type_name(pv.type_name));
     let binds: string[] = [];
     if (pv.binding.len() > 0) {
       binds = binds.append(pv.binding);
@@ -29104,19 +29103,6 @@ function ow_arm_payload_ctx(ctx: OwnCtx, pat: ast.Pattern, whole: typeinfo.Type)
     return OwnCtx { ...ctx, owned: names };
   }
   return ctx;
-}
-
-function ow_last_segment(name: string): string {
-  let dot: i32 = -1;
-  for i in 0..name.len() {
-    if (name[i] == b'.') {
-      dot = i;
-    }
-  }
-  if (dot < 0) {
-    return name;
-  }
-  return slice_unchecked(name, dot + 1, name.len()).to_owned();
 }
 
 // The enum the scrutinee's type names for the arm's variant, which a same-named variant elsewhere must not stand in for.
