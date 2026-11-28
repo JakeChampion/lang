@@ -382,7 +382,37 @@ function __der_int(sig: [u8], at: i32, max: i32): Option[(bigint.BigInt, i32)] {
   return Some((__from_be(sig, at + 2, len), at + 2 + len));
 }
 
-function __verify_rs(c: Params, key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u8], r: bigint.BigInt, s: bigint.BigInt): boolean {
+// The integer that `__der_int` reads, as `width` big-endian bytes, or None
+// when it does not fit in them. A value that does not fit is above n.
+function __der_bytes(sig: [u8], at: i32, width: i32): Option[(u8[], i32)] {
+  if (at + 2 > sig.len() || sig[at] != 2 as u8) {
+    return None;
+  }
+  let len = sig[at + 1] as i32;
+  if (len == 0 || len > width + 1 || at + 2 + len > sig.len()) {
+    return None;
+  }
+  if (sig[at + 2] as i32 >= 128) {
+    return None;
+  }
+  if (len > 1 && sig[at + 2] == 0 as u8 && sig[at + 3] as i32 < 128) {
+    return None;
+  }
+  let skip = 0;
+  if (len == width + 1) {
+    if (sig[at + 2] != 0 as u8) {
+      return None;
+    }
+    skip = 1;
+  }
+  let out = __alloc_u8(width);
+  for i in skip..len {
+    out = out.with(width - len + i, sig[at + 2 + i]);
+  }
+  return Some((out, at + 2 + len));
+}
+
+function __verify_rs(c: Params, key: PublicKey, hash: sha2.Hash, msg: [u8], r: bigint.BigInt, s: bigint.BigInt): boolean {
   let n = c.n;
   if (r.is_zero() || s.is_zero() || r.cmp(n) >= 0 || s.cmp(n) >= 0) {
     return false;
@@ -391,19 +421,6 @@ function __verify_rs(c: Params, key: PublicKey, table: Option[u64[]], hash: sha2
   let take = d.len();
   if (take > c.bytes) {
     take = c.bytes;
-  }
-  match (key.curve) {
-    P256 => {
-      match (table) {
-        Some(t) => {
-          return p256.verify_rs_table(t, d[0:take], __be(r, 32), __be(s, 32));
-        },
-        None => {
-          return p256.verify_rs(__point_of(key), d[0:take], __be(r, 32), __be(s, 32));
-        }
-      }
-    },
-    _ => {}
   }
   let e = __from_be(d, 0, take);
   let w = __inv(s, n);
@@ -457,12 +474,18 @@ function __verify(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u
   if (sig.len() < 8 || sig.len() > 129 || sig[0] != 48 as u8 || sig[1] as i32 != sig.len() - 2) {
     return false;
   }
+  match (key.curve) {
+    P256 => {
+      return __verify_p256(key, table, hash, msg, sig);
+    },
+    _ => {}
+  }
   let c = __params(key.curve);
   match (__der_int(sig, 2, c.bytes + 1)) {
     Some(r) => {
       match (__der_int(sig, r.1, c.bytes + 1)) {
         Some(s) => {
-          return s.1 == sig.len() && __verify_rs(c, key, table, hash, msg, r.0, s.0);
+          return s.1 == sig.len() && __verify_rs(c, key, hash, msg, r.0, s.0);
         },
         None => {
           return false;
@@ -474,6 +497,30 @@ function __verify(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u
     }
   }
   return false;
+}
+
+// P-256 reads r and s as bytes and tests them against n with
+// `p256.in_scalar_range`, with no curve parameters to build.
+function __verify_p256(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u8], sig: [u8]): boolean {
+  let Some(r) = __der_bytes(sig, 2, 32) else {
+    return false;
+  };
+  let Some(s) = __der_bytes(sig, r.1, 32) else {
+    return false;
+  };
+  if (s.1 != sig.len() || p256.in_scalar_range(r.0) == 0 || p256.in_scalar_range(s.0) == 0) {
+    return false;
+  }
+  let d = hash.digest(msg);
+  let take = if (d.len() > 32) { 32 } else { d.len() };
+  match (table) {
+    Some(t) => {
+      return p256.verify_rs_table(t, d[0:take], r.0, s.0);
+    },
+    None => {
+      return p256.verify_rs(__point_of(key), d[0:take], r.0, s.0);
+    }
+  }
 }
 ```
 
