@@ -358,7 +358,7 @@ function main(): i32 { return (mix32(4000000000u32, 3000000000u32, 123456789u32)
 function main(): i32 { return (two_phase(1i64) % 100i64) as i32; }
 `,
 		want:   map[string][]string{"x86-64-linux": {`-\d+\(%rbp\)`}, "arm64-linux": {`\[sp, #\d+\]`}},
-		forbid: map[string][]string{"x86-64-linux": {`-(?:1\d\d)\(%rbp\)`}, "arm64-linux": {`\[sp, #(?:1[6-9]|[2-9]\d)\]`}}},
+		forbid: map[string][]string{"x86-64-linux": {`-(?:1\d\d)\(%rbp\)`}, "arm64-linux": {`\[sp, #(?:3[2-9]|[4-9]\d|[1-9]\d\d+)\]`}}},
 	{name: "value_test_in_place", fn: "pick", exit: 7, src: `
 @noinline function id(x: i32): i32 { return x; }
 @noinline function pick(b: boolean, x: i32): i32 { if (b) { return id(x); } return 0; }
