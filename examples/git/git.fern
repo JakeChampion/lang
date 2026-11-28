@@ -248,6 +248,14 @@ function cat_one(r: refs.Repo, mode: string, name: string): i32 {
   if (hash.len() == 0) {
     return fatal(if (found.message.len() > 0) { found.message } else { "Not a valid object name " + name });
   }
+  if (mode == "-t" || mode == "-s") {
+    let meta = store.info(found.store, hash);
+    if (meta.why.len() == 0) {
+      put_line(if (mode == "-t") { meta.kind } else { meta.size.to_string() });
+      return 0;
+    }
+    return fatal(if (meta.why == "missing") { "git cat-file: could not get object info" } else { meta.why });
+  }
   let o = match (store.read(found.store, hash).object) {
     Ok(found) => found,
     Err(message) => {
@@ -257,17 +265,10 @@ function cat_one(r: refs.Repo, mode: string, name: string): i32 {
       if (message != "missing") {
         return fatal(message);
       }
-      if (mode == "-p") {
-        return fatal("Not a valid object name " + name);
-      }
-      return fatal("git cat-file: could not get object info");
+      return fatal("Not a valid object name " + name);
     },
   };
-  if (mode == "-t") {
-    put_line(o.kind);
-  } else if (mode == "-s") {
-    put_line(o.body.len().to_string());
-  } else if (mode == "-p") {
+  if (mode == "-p") {
     match (pretty(r.width, o)) {
       Ok(text) => {
         put(text);
