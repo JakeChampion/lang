@@ -198,6 +198,9 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			for _, mode := range []string{"--batch", "--batch-check"} {
+				t.Run(mode, func(t *testing.T) { gitInteractiveBatch(t, oracle, port, top, blob, mode) })
+			}
 			t.Run("byte directory records", func(t *testing.T) {
 				for _, file := range []string{".git", ".git/commondir"} {
 					work := t.TempDir()
@@ -221,9 +224,6 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					gitCompare(t, oracle, port, work, "", "cat-file", "-p", blob)
 				}
 			})
-			for _, mode := range []string{"--batch", "--batch-check"} {
-				t.Run(mode, func(t *testing.T) { gitInteractiveBatch(t, oracle, port, top, blob, mode) })
-			}
 			zero := strings.Repeat("0", len(commit))
 			cases := []struct {
 				stdin string
