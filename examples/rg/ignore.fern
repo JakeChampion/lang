@@ -686,7 +686,9 @@ pub function level(cfg: Config, dir: string, absolute: boolean): (Level, string)
         ex = x.m;
         errors = array_concat(errors, x.errors);
       },
-      Err(why) => { errors = errors.append(why); },
+      Err(why) => {
+        errors = errors.append(why);
+      },
       _ => {}
     }
   }
