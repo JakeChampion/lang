@@ -320,14 +320,14 @@ func TestHeadParity(t *testing.T) {
 	requireParity(t, "head", headCases(t))
 }
 
-func TestHeadElideStdinOffset(t *testing.T) {
+func TestHeadStdinOffset(t *testing.T) {
 	gnu, _ := gnuDir(t)
 	bins := []string{filepath.Join(gnu, "head"), fernBin(t, "head")}
 	dir := t.TempDir()
-	for _, content := range []string{seqLines(5000), strings.Repeat("x\n", 131073), strings.Repeat("x", 9000)} {
+	for _, content := range []string{"a\nb\nc", seqLines(5000), strings.Repeat("x\n", 131073), strings.Repeat("x", 9000)} {
 		path := headFile(t, dir, "offset", content)
 		for _, start := range []int64{0, 13} {
-			for _, count := range []string{"-0", "-1", "-5000", "-65536", "-999999", "-18446744073709551615"} {
+			for _, args := range [][]string{{"-n", "-0"}, {"-n", "-1"}, {"-n", "-5000"}, {"-n", "-65536"}, {"-n", "-999999"}, {"-n", "-18446744073709551615"}, {"-c", "-2"}, {"-c", "2", "-", "-"}, {"-n", "1", "-", "-"}} {
 				var wantOut, wantErr []byte
 				var wantPos int64
 				for i, bin := range bins {
@@ -339,7 +339,7 @@ func TestHeadElideStdinOffset(t *testing.T) {
 						f.Close()
 						t.Fatal(err)
 					}
-					cmd := exec.Command(bin, "-n", count)
+					cmd := exec.Command(bin, args...)
 					cmd.Args[0] = "head"
 					cmd.Env = append(os.Environ(), "LC_ALL=C")
 					cmd.Stdin = f
@@ -349,12 +349,12 @@ func TestHeadElideStdinOffset(t *testing.T) {
 					pos, seekErr := f.Seek(0, io.SeekCurrent)
 					f.Close()
 					if runErr != nil || seekErr != nil {
-						t.Fatalf("head -n %s: run=%v seek=%v stderr=%q", count, runErr, seekErr, diagnostic.Bytes())
+						t.Fatalf("head %v: run=%v seek=%v stderr=%q", args, runErr, seekErr, diagnostic.Bytes())
 					}
 					if i == 0 {
 						wantOut, wantErr, wantPos = out.Bytes(), diagnostic.Bytes(), pos
 					} else if !bytes.Equal(out.Bytes(), wantOut) || !bytes.Equal(diagnostic.Bytes(), wantErr) || pos != wantPos {
-						t.Errorf("head -n %s from %d: stdout equal=%t stderr equal=%t offset=%d, GNU offset=%d", count, start, bytes.Equal(out.Bytes(), wantOut), bytes.Equal(diagnostic.Bytes(), wantErr), pos, wantPos)
+						t.Errorf("head %v from %d: stdout equal=%t stderr equal=%t offset=%d, GNU offset=%d", args, start, bytes.Equal(out.Bytes(), wantOut), bytes.Equal(diagnostic.Bytes(), wantErr), pos, wantPos)
 					}
 				}
 			}
