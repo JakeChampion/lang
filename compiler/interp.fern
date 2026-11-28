@@ -10738,12 +10738,14 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
       for bk in 0..bind_names.len() {
         bodyEnv = bodyEnv.bind_decl(bind_names[bk], bind_values[bk], bind_types[bk]);
       }
-      for st in arm.body {
-        bodyEnv = cellify_captures(bodyEnv, st, arm.body);
-      }
-      if (arm.has_guard) {
-        let guard_stmt: ast.Stmt = ast.StmtExpr { value: arm.guard, line: arm.line, op: "" };
-        bodyEnv = cellify_captures(bodyEnv, guard_stmt, arm.body);
+      if (bodyEnv.cells) {
+        for st in arm.body {
+          bodyEnv = cellify_captures(bodyEnv, st, arm.body);
+        }
+        if (arm.has_guard) {
+          let guard_stmt: ast.Stmt = ast.StmtExpr { value: arm.guard, line: arm.line, op: "" };
+          bodyEnv = cellify_captures(bodyEnv, guard_stmt, arm.body);
+        }
       }
       let pass = true;
       if (arm.has_guard) {
