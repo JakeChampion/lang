@@ -74,6 +74,7 @@ costs a silent failure on the first target that lacks it.
 | `signal` | `signal_ignore`, `signal_default`, `signal_catch`, `signal_catch_interrupting`, `signal_taken`, `signal_raise` | a host that can deliver a signal to a process; a no-op on WASI, which cannot |
 | `cabi` | `__c_call0..4` (+ `_f32` / `_f64`) | a C calling convention to call a function pointer through |
 | `tcp` | `tcp_*`, `udp_*` | a network stack |
+| `namelookup` | `wasm_name_lookup` | the addresses of a host name from `wasi:sockets/ip-name-lookup`. Granted by `wasi-cli` alone, because a wasi program cannot read `/etc/hosts` or `/etc/resolv.conf`. std/dns reaches it under a `target_os()` branch |
 | `unix` | `unix_listen`, `unix_connect` | Unix-domain sockets: a filesystem namespace for socket endpoints, which no WASI world has |
 | `vsock` | `vsock_connect` | VSOCK stream sockets between a virtual machine and its host (`AF_VSOCK`). Granted by `hosted-linux` and `hosted-android`. std/net reaches it under a `target_os()` branch |
 | `reactor` | `reactor_new`, `reactor_ctl`, `reactor_wait` | a readiness set the host keeps between waits: epoll, kqueue, or on wasm a table of wasi:io pollables |
@@ -81,7 +82,7 @@ costs a silent failure on the first target that lacks it.
 | `ktls` | `tcp_ktls` | the kernel's TLS record layer under a socket: Linux's `tls` ULP. Granted by `hosted-linux` and `hosted-android`. std/tls/ktls reaches it under a `target_os()` branch |
 | `mmsg` | `udp_sendmmsg`, `udp_recvmmsg` | many datagrams in one system call: Linux's `sendmmsg`, with `UDP_SEGMENT` for a run of datagrams of one size to one peer, and `recvmmsg`, with `UDP_GRO` reporting the segment size of a run the kernel coalesced. Granted by `hosted-linux` and `hosted-android`; std/net reaches it under a `target_os()` branch |
 | `proc` | `proc_fork`, `proc_exec`, `proc_exec_as`, `pipe`, `reader_from_fd`, `proc_waitpid`, `proc_waitpid_nohang`, `proc_waitpid_status`, `proc_wait_any`, `__worker_region`, `__worker_exit`, `__worker_reap`, `__worker_unmap`, `process_alive`, `signal_send`, `set_process_group` | processes |
-| `rlimit` | `rlimit_nofile`, `disable_core_dumps` | a kernel that enforces ceilings on this process's resources |
+| `rlimit` | `rlimit_nofile`, `disable_core_dumps`, `secret_map`, `secret_lock`, `secret_unmap` | a kernel that enforces ceilings on this process's resources, the locked-memory ceiling included |
 | `sched` | `priority`, `set_priority` | a scheduler knob: a nice value this process competes for the CPU by |
 | `subprocess` | `subprocess` | spawning a child and collecting its output; the hosted natives only |
 | `arena` | `__heap_mark`, `__heap_release_to`, `__heap_adopt` | native-only cursor rewind and region adoption. The `kernel` profile grants it too, so a kernel can put the heap on frames of its own (`std/frames`) |
@@ -772,8 +773,10 @@ backend exports
 __fern_heap_init(base, len)     // rdi/rsi on System V, x0/x1 on AAPCS64
 ```
 
-which seeds `__fern_heap_ptr` (cursor), `__fern_heap_base` (high-water reference) and
-`__fern_heap_end` (`base + len`). **Only the seeding moves.** The 16-byte rounding, the
+which puts the raw-free bitmap at `base` and seeds `__fern_heap_ptr` (cursor),
+`__fern_heap_base` (high-water reference) and `__fern_heap_end` (`base + len`) over the
+rest. The bitmap takes 1/64 of `len` when the program calls `__alloc`, and nothing
+otherwise (`docs/security/ALLOCATOR-AUDIT.md`). **Only the seeding moves.** The 16-byte rounding, the
 RC header and the two-tier segregated freelist all work against a region regardless of
 where it came from — `docs/ARENA-DECISION.md` is why there is exactly one cursor pair to
 reseed. Hosted targets keep the lazy `mmap` and do *not* get this symbol; one allocator

@@ -1,1 +1,2 @@
-callback "read" uses captured owned parameter "h" after it was consumed
+E050
+"read" borrows from "h", and is used after "h" was consumed

@@ -160,7 +160,8 @@ function copy_head(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Str
     return out;
   }
   while (true) {
-    match (r.read_chunk_bytes(read_size())) {
+    let want = if (s.lines) { bufsiz() as i32 } else if (left < read_size() as u64) { left as i32 } else { read_size() };
+    match (r.read_chunk_bytes(want)) {
       Ok(chunk) => {
         if (chunk.len() == 0) {
           return out;
@@ -183,8 +184,17 @@ function copy_head(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Str
               i = __memchr_bytes(chunk, s.term, i) + 1;
               left = left - 1 as u64;
             }
-            out = gnu.stream_put_bytes_range(out, chunk, 0, i);
-            return out;
+            let back = (i - chunk.len()) as i64;
+            if (back < 0) {
+              if let Err(e) = r.seek(back, 1) {
+                if let Ok(st) = r.stat() {
+                  if (st.is_file) {
+                    gnu.error(gnu.quotef(name) + ": cannot seek to relative offset " + back.to_string() + ": " + gnu.io_error_text(e));
+                  }
+                }
+              }
+            }
+            return gnu.stream_put_bytes_range(out, chunk, 0, i);
           }
         }
       },
@@ -193,13 +203,12 @@ function copy_head(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Str
       }
     }
   }
-  return out;
 }
 
 struct Region { ok: boolean, start: i64, end: i64 }
 
 function no_region(): Region {
-  return Region { ok: false, start: 0 as i64, end: 0 as i64 };
+  return Region { ok: false, start: -1, end: 0 };
 }
 
 function seekable_region(r: Reader, s: Settings): Region {
@@ -223,9 +232,6 @@ function seekable_region(r: Reader, s: Settings): Region {
   if (blk <= 0 as i64) {
     blk = 512 as i64;
   }
-  if (size <= blk) {
-    return no_region();
-  }
   let cur = 0 as i64;
   match (r.seek(0 as i64, 1)) {
     Ok(p) => {
@@ -235,10 +241,7 @@ function seekable_region(r: Reader, s: Settings): Region {
       return no_region();
     }
   }
-  if (cur >= size) {
-    return no_region();
-  }
-  return Region { ok: true, start: cur, end: size };
+  return Region { ok: size > blk, start: cur, end: size };
 }
 
 function copy_span(r: Reader, o: gnu.Stream, name: string, at: i64, n: i64): gnu.Stream {
@@ -315,7 +318,7 @@ function read_at(r: Reader, o: gnu.Stream, name: string, at: i64, n: i32): (gnu.
 
 function elide_bytes_seekable(r: Reader, o: gnu.Stream, s: Settings, name: string, reg: Region): gnu.Stream {
   let span = reg.end - reg.start;
-  if (s.count.n >= span as u64) {
+  if (span <= 0 || s.count.n >= span as u64) {
     return o;
   }
   return copy_span(r, o, name, reg.start, span - s.count.n as i64);
@@ -334,6 +337,9 @@ function bufsiz(): i64 {
 function elide_lines_seekable(r: Reader, o: gnu.Stream, s: Settings, name: string, reg: Region): gnu.Stream {
   let out = o;
   let span = reg.end - reg.start;
+  if (span <= 0) {
+    return out;
+  }
   if (s.count.n == 0 as u64) {
     return copy_span(r, out, name, reg.start, span);
   }
@@ -381,21 +387,33 @@ function elide_lines_seekable(r: Reader, o: gnu.Stream, s: Settings, name: strin
     pos -= block;
     want = block;
   }
+}
+
+// Leave a buffered regular input at the first byte omitted from the output.
+function finish_elided(r: Reader, out: gnu.Stream, name: string, start: i64, emitted: i64): gnu.Stream {
+  if (start >= 0) {
+    let pos = start + emitted;
+    if let Err(e) = r.seek(pos, 0) {
+      return gnu.stream_fail(out, gnu.quotef(name) + ": cannot seek to offset " + pos.to_string() + ": " + gnu.io_error_text(e));
+    }
+  }
   return out;
 }
 
-function copy_elide_bytes(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Stream {
+function copy_elide_bytes(r: Reader, o: gnu.Stream, s: Settings, name: string, start: i64): gnu.Stream {
   let out = o;
+  let emitted: i64 = 0;
   let hold = lines.hold_empty();
   while (true) {
     match (r.read_chunk_bytes(read_size())) {
       Ok(chunk) => {
         if (chunk.len() == 0) {
-          return out;
+          return finish_elided(r, out, name, start, emitted);
         }
         hold = lines.hold_push(hold, chunk);
         if (hold.n > s.count.n) {
           let keep = hold.n - s.count.n;
+          emitted += keep as i64;
           out = lines.hold_write(hold, out, keep);
           hold = lines.hold_drop(hold, keep);
         }
@@ -405,11 +423,11 @@ function copy_elide_bytes(r: Reader, o: gnu.Stream, s: Settings, name: string): 
       }
     }
   }
-  return out;
 }
 
-function copy_elide_lines(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Stream {
+function copy_elide_lines(r: Reader, o: gnu.Stream, s: Settings, name: string, start: i64): gnu.Stream {
   let out = o;
+  let emitted: i64 = 0;
   let hold = lines.hold_empty();
   let pending = 0 as u64;
   while (true) {
@@ -421,9 +439,11 @@ function copy_elide_lines(r: Reader, o: gnu.Stream, s: Settings, name: string): 
             total = total + 1 as u64;
           }
           if (total > s.count.n) {
-            out = lines.hold_write(hold, out, lines.hold_cut(hold, total - s.count.n, s.term));
+            let cut = lines.hold_cut(hold, total - s.count.n, s.term);
+            emitted += cut as i64;
+            out = lines.hold_write(hold, out, cut);
           }
-          return out;
+          return finish_elided(r, out, name, start, emitted);
         }
         let here = __count_byte_bytes(chunk, s.term) as u64;
         let start = -1;
@@ -431,6 +451,7 @@ function copy_elide_lines(r: Reader, o: gnu.Stream, s: Settings, name: string): 
           start = lines.tail_start(chunk, s.count.n, s.term);
         }
         if (start >= 0) {
+          emitted += hold.n as i64 + start as i64;
           out = lines.hold_write(hold, out, hold.n);
           out = gnu.stream_put_bytes_range(out, chunk, 0, start);
           hold = lines.hold_from(chunk, start);
@@ -440,6 +461,7 @@ function copy_elide_lines(r: Reader, o: gnu.Stream, s: Settings, name: string): 
           pending += here;
           if (pending > s.count.n) {
             let cut = lines.hold_cut(hold, pending - s.count.n, s.term);
+            emitted += cut as i64;
             out = lines.hold_write(hold, out, cut);
             hold = lines.hold_drop(hold, cut);
             pending = s.count.n;
@@ -451,7 +473,6 @@ function copy_elide_lines(r: Reader, o: gnu.Stream, s: Settings, name: string): 
       }
     }
   }
-  return out;
 }
 
 function copy_elided(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Stream {
@@ -466,9 +487,9 @@ function copy_elided(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.S
     return elide_bytes_seekable(r, o, s, name, reg);
   }
   if (s.lines) {
-    return copy_elide_lines(r, o, s, name);
+    return copy_elide_lines(r, o, s, name, reg.start);
   }
-  return copy_elide_bytes(r, o, s, name);
+  return copy_elide_bytes(r, o, s, name, reg.start);
 }
 
 function head_file(path: string, o: gnu.Stream, s: Settings, show: boolean): gnu.Stream {

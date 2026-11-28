@@ -39,8 +39,9 @@ pub struct VFloat32 { v: f64 }
 // shares its box: a builtin that fills an array the caller owns, or sets its
 // length, writes there. Empty until that first write, and from then on
 // [length, each slot of the capacity] and read in place of `items`. A view
-// keeps its own length and reads its parent's store from `offset`.
-pub struct VArr { items: Value[], elem: string, view: boolean, store: interpheap.Root, offset: i32 }
+// keeps its own length and reads its parent's store from `offset`. A packed
+// array holds its elements in `bytes`, one byte each, and `items` is empty.
+pub struct VArr { items: Value[], bytes: u8[], packed: boolean, elem: string, elem_code: i32, view: boolean, store: interpheap.Root, offset: i32 }
 
 // A tuple, a map or a record that the program builds has a key that no other
 // value has. A shared value is then stored and copied one time. The key is
@@ -185,7 +186,7 @@ function zero_value_of(heap: interpheap.Heap, type_name: string): Value {
   if (parser.spelling_is_view(type_name)) {
     return v_view_of(heap, [], parser.array_method_element(type_name));
   }
-  if (name_ends_with(type_name, "[]")) {
+  if (type_name.ends_with("[]")) {
     return v_arr_of(heap, [], slice_unchecked(type_name, 0, type_name.len() - 2).to_owned());
   }
   if (type_name == "f64" || type_name == "f32") {
@@ -210,9 +211,13 @@ function coerce_int_width(val: Value, type_name: string): Value {
   if (type_name.len() == 0) {
     return val;
   }
-  let k = scalar_code(type_name);
+  return coerce_scalar(val, scalar_code(type_name), type_name);
+}
+
+// coerce_scalar is coerce_int_width with the scalar code `k` of `type_name`.
+function coerce_scalar(val: Value, k: i32, type_name: string): Value {
   if (k == SC_OTHER) {
-    return coerce_to_declared(val, type_name);
+    return if (type_name.len() == 0) { val } else { coerce_to_declared(val, type_name) };
   }
   if (k == SC_CHAR) {
     return char_value(val);
@@ -237,8 +242,13 @@ function coerce_int_width(val: Value, type_name: string): Value {
       }
     }
   }
-  if (k == SC_I32 && is_int_like(val)) {
-    return v_int(vint_as_i64(val) as i32);
+  if (k == SC_I32) {
+    if let VInt(_) = val {
+      return val;
+    }
+    if (is_int_like(val)) {
+      return v_int(vint_as_i64(val) as i32);
+    }
   }
   if (k == SC_U8 && is_int_like(val)) {
     return v_byte(vint_as_i64(val) as i32);
@@ -312,6 +322,11 @@ const SC_I16: i32 = 8;
 
 const SC_U32: i32 = 9;
 
+// The integer codes are the range SC_USIZE to SC_U32.
+const SC_FIRST_INT: i32 = SC_USIZE;
+
+const SC_LAST_INT: i32 = SC_U32;
+
 const SC_F64: i32 = 10;
 
 const SC_F32: i32 = 11;
@@ -354,7 +369,7 @@ function coerce_to_declared(val: Value, type_name: string): Value {
     },
     VArr(a) => {
       if (a.elem.len() > 0) {
-        if (!a.view && name_ends_with(type_name, "[]")) {
+        if (!a.view && type_name.ends_with("[]")) {
           return val;
         }
         if (parser.spelling_is_view(type_name)) {
@@ -363,7 +378,7 @@ function coerce_to_declared(val: Value, type_name: string): Value {
       }
       let ty = parser.parse_type_ref(type_name);
       let is_view = ty.is_view && ty.array_depth == 0;
-      if (ty.base == "Cell" || !(name_ends_with(type_name, "[]") || is_view)) {
+      if (ty.base == "Cell" || !(type_name.ends_with("[]") || is_view)) {
         return val;
       }
       let elem = a.elem;
@@ -656,17 +671,25 @@ function v_arr(heap: interpheap.Heap, elements: Value[]): Value {
 
 function v_arr_of(heap: interpheap.Heap, elements: Value[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr { items: elements, elem: elem, view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 };
+  return VArr { items: elements, bytes: [], packed: false, elem: elem, elem_code: scalar_code(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 };
+}
+
+function v_bytes_of(heap: interpheap.Heap, b: u8[], elem: string): Value {
+  let unwritten: i64[] = [];
+  return VArr { items: [], bytes: b, packed: true, elem: elem, elem_code: scalar_code(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 };
 }
 
 function v_view_of(heap: interpheap.Heap, elements: Value[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr { items: elements, elem: elem, view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 };
+  return VArr { items: elements, bytes: [], packed: false, elem: elem, elem_code: scalar_code(elem), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 };
 }
 
 function arr_len(a: VArr): i32 {
   let st = interpheap.get(a.store).words;
   if (st.len() == 0 || a.view) {
+    if (a.packed) {
+      return a.bytes.len();
+    }
     return a.items.len();
   }
   return st[0] as i32;
@@ -675,15 +698,18 @@ function arr_len(a: VArr): i32 {
 function arr_at(a: VArr, i: i32): Value {
   let st = interpheap.get(a.store).words;
   if (st.len() == 0) {
-    return coerce_int_width(a.items[i], a.elem);
+    if (a.packed) {
+      return coerce_scalar(v_int(a.bytes[i] as i32), a.elem_code, a.elem);
+    }
+    return coerce_scalar(a.items[i], a.elem_code, a.elem);
   }
-  return coerce_int_width(v_int(st[1 + a.offset + i] as i32), a.elem);
+  return coerce_scalar(v_int(st[1 + a.offset + i] as i32), a.elem_code, a.elem);
 }
 
 // The elements of an array the caller hands over, moved out when nothing
 // else holds them.
 function arr_take_els(own a: VArr): Value[] {
-  if (interpheap.get(a.store).words.len() > 0) {
+  if (a.packed || interpheap.get(a.store).words.len() > 0) {
     return arr_els(a);
   }
   return a.items;
@@ -692,7 +718,7 @@ function arr_take_els(own a: VArr): Value[] {
 function arr_els(a: VArr): Value[] {
   let st = interpheap.get(a.store).words;
   if (st.len() == 0) {
-    return a.items;
+    return arr_items(a);
   }
   let out: Value[] = [];
   let n = arr_len(a);
@@ -702,20 +728,38 @@ function arr_els(a: VArr): Value[] {
   return out;
 }
 
+// The elements an array holds apart from its store.
+function arr_items(a: VArr): Value[] {
+  if (!a.packed) {
+    return a.items;
+  }
+  let out: Value[] = [];
+  for b in a.bytes {
+    out = out.append(v_int(b as i32));
+  }
+  return out;
+}
+
 // The same array under a declared type. An array taken as a view keeps the
 // length it has now; a view taken as an array is a copy.
 function arr_retyped(a: VArr, elem: string, view: boolean): Value {
   if (view == a.view) {
-    return VArr { ...a, elem: elem };
+    return VArr { ...a, elem: elem, elem_code: scalar_code(elem) };
   }
   if (view) {
-    return arr_view(VArr { ...a, elem: elem }, 0, arr_len(a));
+    return arr_view(VArr { ...a, elem: elem, elem_code: scalar_code(elem) }, 0, arr_len(a));
+  }
+  if (a.packed && interpheap.get(a.store).words.len() == 0) {
+    return v_bytes_of(a.store.heap, a.bytes, elem);
   }
   return v_arr_of(a.store.heap, arr_els(a), elem);
 }
 
 // A view of a[from:to], reading what a builtin later writes into `a`.
 function arr_view(a: VArr, from: i32, to: i32): Value {
+  if (a.packed && interpheap.get(a.store).words.len() == 0) {
+    return VArr { ...a, bytes: sub_bytes(a.bytes, from, to - from), view: true, offset: a.offset + from };
+  }
   let els = arr_els(a);
   let items = els;
   if (from != 0 || to != els.len()) {
@@ -724,7 +768,7 @@ function arr_view(a: VArr, from: i32, to: i32): Value {
       items = items.append(els[i]);
     }
   }
-  return VArr { items: items, elem: a.elem, view: true, store: a.store, offset: a.offset + from };
+  return VArr { items: items, bytes: [], packed: false, elem: a.elem, elem_code: a.elem_code, view: true, store: a.store, offset: a.offset + from };
 }
 
 // Every slot of the array's capacity, as the integers a builtin writes.
@@ -734,6 +778,12 @@ function arr_slots(a: VArr): i64[] {
   if (st.len() > 0) {
     for i in 1..st.len() {
       out = out.append(st[i]);
+    }
+    return out;
+  }
+  if (a.packed) {
+    for b in a.bytes {
+      out = out.append(b as i64);
     }
     return out;
   }
@@ -834,7 +884,7 @@ function send_copy_array(heap: interpheap.Heap, a: VArr, own c: SendCopies): Sen
   if let Some(done) = send_copied(c, key) {
     if let VArr(d) = done {
       if (d.elem != a.elem) {
-        return Sent { value: VArr { ...d, elem: a.elem }, copies: c };
+        return Sent { value: VArr { ...d, elem: a.elem, elem_code: a.elem_code }, copies: c };
       }
     }
     return Sent { value: done, copies: c };
@@ -1033,12 +1083,7 @@ function variant_arity(name: string, decls: parser.StructDecl[]): i32 {
 }
 
 function user_func_exists(name: string, funcs: Funcs): boolean {
-  for at in funcs.named(name) {
-    if (funcs.decls[at].name == name && funcs.decls[at].receiver_type.len() == 0) {
-      return true;
-    }
-  }
-  return false;
+  return declared_at(funcs, name) >= 0;
 }
 
 function v_variant(name: string, args: Value[]): Value {
@@ -1103,24 +1148,52 @@ function interp_char_boundary(s: string, i: i32): boolean {
 
 pub struct Env { outer: Option[Env], depth: i32, names: string[], values: Value[], types: string[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: parser.StructDecl[], ret: string, try_cleanup: ast.Stmt[], heap: interpheap.Heap, cells: boolean, tynames: boolean }
 
+pub struct CallParams { names: string[], types: string[], codes: i32[], result_code: i32 }
+
 // The program's functions in declaration order, indexed by the name a call
 // uses: the declared name, except that a Map `__iterator` is `iter`.
 // `iterator_decls` keeps every declaration spelled `__iterator` in source order.
-// `receivers` holds the runtime_receiver_name of each declaration, `cells`
-// its body_needs_cells, and `cleanups` the actions for a try exit.
+// `receivers` holds each runtime receiver name and `cleanups` the actions for a try exit.
+// `captures` lists the names to cellify at each statement, or is empty for a body without cells.
+// `receiver_refs` holds the parsed receiver type of each declaration.
 // `receiver_args` holds the receiver argument names to check for const bindings.
 // `plain` is true for a function with no receiver whose name no builtin takes.
-pub struct Funcs { decls: parser.FuncDecl[], runtime_names: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], cells: boolean[], cleanups: ast.Stmt[][], plain: boolean[] }
+pub struct Funcs { params: CallParams[], decls: parser.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[] }
+
+function param_layout(fd: parser.FuncDecl): CallParams {
+  let names: string[] = [];
+  let types: string[] = [];
+  let codes: i32[] = [];
+  if (fd.receiver_name.len() > 0) {
+    codes = codes.append(SC_OTHER);
+    names = names.append(fd.receiver_name);
+    types = types.append("");
+  }
+  for p in fd.params {
+    names = names.append(p.name);
+    types = types.append(p.type_name);
+    codes = codes.append(scalar_code(p.type_name));
+  }
+  return CallParams { names: names, types: types, codes: codes, result_code: scalar_code(fd.ret_type) };
+}
 
 function funcs_of(decls: parser.FuncDecl[]): Funcs {
+  let params: CallParams[] = [];
   let names: string[] = [];
   let iterator_decls: i32[] = [];
   let receivers: string[] = [];
   let receiver_args: string[][] = [];
+  let receiver_refs: parser.TypeRef[] = [];
   let cleanups: ast.Stmt[][] = [];
-  let cells: boolean[] = [];
+  let captures: string[][][] = [];
   let plain: boolean[] = [];
+  let qualifiers = util.name_index([]);
   for fd in decls {
+    params = params.append(param_layout(fd));
+    let qualifier = name_qualifier(fd.name);
+    if (qualifier.len() > 0 && fd.receiver_type.len() == 0 && !qualifiers.has(qualifier)) {
+      qualifiers = qualifiers.added(qualifier);
+    }
     let receiver = runtime_receiver_name(fd.receiver_type);
     let name = fd.name;
     if (name == "__iterator") {
@@ -1131,29 +1204,63 @@ function funcs_of(decls: parser.FuncDecl[]): Funcs {
     }
     names = names.append(name);
     receivers = receivers.append(receiver);
-    receiver_args = receiver_args.append(receiver_arg_names(fd));
-    cells = cells.append(body_needs_cells(fd.body));
+    let receiver_ref = parser.parse_type_ref(fd.receiver_type);
+    receiver_args = receiver_args.append(receiver_arg_names(fd, receiver_ref));
+    receiver_refs = receiver_refs.append(receiver_ref);
+    let names_by_stmt: string[][] = if (body_needs_cells(fd.body)) { block_capture_names(fd.body) } else { [] };
+    captures = captures.append(names_by_stmt);
     cleanups = cleanups.append(deferlower.try_cleanup(fd.body));
     plain = plain.append(fd.receiver_type.len() == 0 && !builtin_takes_name(fd.name));
   }
-  return Funcs { decls: decls, runtime_names: util.name_index(names), iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, cells: cells, cleanups: cleanups, plain: plain };
+  return Funcs { params: params, decls: decls, runtime_names: util.name_index(names), qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain };
 }
 
-// The positions of the functions that a call of `name` can reach, in
-// declaration order: those declared or called as `name`.
-function (f: Funcs) named(name: string): i32[] {
-  if (name == "__iterator") {
-    return f.iterator_decls;
+// The part of a function name before its first dot, or "" for a name with no
+// dot.
+function name_qualifier(name: string): string {
+  for i in 0..name.len() {
+    if (name[i] == b'.') {
+      return slice_unchecked(name, 0, i).to_owned();
+    }
   }
-  let out: i32[] = [];
-  let i = f.runtime_names.chain(name);
+  return "";
+}
+
+// The first position of the functions that a call of `name` can reach, in
+// declaration order, or -1. With `after_named`, a walk of the positions.
+function (f: Funcs) first_named(name: string): i32 {
+  if (name == "__iterator") {
+    return f.iterator_after(-1);
+  }
+  return f.named_from(name, f.runtime_names.chain(name));
+}
+
+// The position of a function that a call of `name` can reach after `at`, or -1.
+function (f: Funcs) after_named(name: string, at: i32): i32 {
+  if (name == "__iterator") {
+    return f.iterator_after(at);
+  }
+  return f.named_from(name, f.runtime_names.next[at]);
+}
+
+function (f: Funcs) named_from(name: string, start: i32): i32 {
+  let i = start;
   while (i >= 0) {
     if (f.runtime_names.names[i] == name) {
-      out = out.append(i);
+      return i;
     }
     i = f.runtime_names.next[i];
   }
-  return out;
+  return -1;
+}
+
+function (f: Funcs) iterator_after(at: i32): i32 {
+  for i in f.iterator_decls {
+    if (i > at) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 pub function new_env(heap: interpheap.Heap): Env {
@@ -1189,6 +1296,40 @@ function (e: Env) bind_decl(name: string, v: Value, decl_ty: string): Env {
   return Env { ...e, names: ns, values: vs, types: ts };
 }
 
+// Each call supplies new values. The parameter names and types belong to
+// the declaration and can be shared by frames without earlier bindings.
+function (e: Env) bind_params(at: i32, args: Value[], recv: Value, has_recv: boolean): Env {
+  if (args.len() == 0 && !has_recv) {
+    return e;
+  }
+  let layout = e.funcs.params[at];
+  let vs = e.values;
+  let offset = 0;
+  if (has_recv) {
+    vs = vs.append(recv);
+    offset = 1;
+  }
+  if (layout.names.len() != offset + args.len()) {
+    // A declaration called through an associated name has no bound receiver.
+    let fd = e.funcs.decls[at];
+    let frame = e;
+    if (has_recv) {
+      frame = frame.bind(fd.receiver_name, recv);
+    }
+    for i in 0..args.len() {
+      frame = frame.bind_decl(fd.params[i].name, args[i], fd.params[i].type_name);
+    }
+    return frame;
+  }
+  for i in 0..args.len() {
+    vs = vs.append(coerce_scalar(args[i], layout.codes[offset + i], layout.types[offset + i]));
+  }
+  if (e.names.len() == 0) {
+    return Env { ...e, names: layout.names, types: layout.types, values: vs };
+  }
+  return Env { ...e, names: e.names.concat(layout.names), types: e.types.concat(layout.types), values: vs };
+}
+
 function (e: Env) decl_type(name: string): string {
   let i = e.names.len() - 1;
   while (i >= 0) {
@@ -1207,7 +1348,7 @@ function (e: Env) static_type_of(x: ast.Expr): string {
     },
     ast.ExprIndex(ix) => {
       let at = e.static_type_of(ix.array);
-      if (name_ends_with(at, "[]")) {
+      if (at.ends_with("[]")) {
         return slice_unchecked(at, 0, at.len() - 2).to_owned();
       }
       return "";
@@ -1218,6 +1359,9 @@ function (e: Env) static_type_of(x: ast.Expr): string {
         return "";
       }
       return struct_field_type(e.type_decls, ot, fa.field);
+    },
+    ast.ExprStructLit(st) => {
+      return st.written;
     },
     ast.ExprCall(c) => {
       match (c.callee) {
@@ -1248,31 +1392,31 @@ function (e: Env) static_type_of(x: ast.Expr): string {
 function method_ret_type(funcs: Funcs, recv_ty: string, name: string): string {
   let found = "";
   let seen = false;
-  for at in funcs.named(name) {
+  let at = funcs.first_named(name);
+  while (at >= 0) {
     let fd = funcs.decls[at];
-    if (fd.name != name) {
-      continue;
-    }
-    if let Some(rt) = matched_method_result(fd, recv_ty) {
-      if (seen && rt != found) {
-        return "";
+    if (fd.name == name) {
+      if let Some(rt) = matched_method_result(fd, funcs.receiver_refs[at], recv_ty) {
+        if (seen && rt != found) {
+          return "";
+        }
+        found = rt;
+        seen = true;
       }
-      found = rt;
-      seen = true;
     }
+    at = funcs.after_named(name, at);
   }
   return found;
 }
 
 // Match the static receiver and substitute its arguments into the result
 // using the same parsed types. An empty result can itself be a match.
-function matched_method_result(fd: parser.FuncDecl, recv_ty: string): Option[string] {
-  if (parser.plain_type_spelling(fd.receiver_type)) {
-    return if (fd.receiver_type == recv_ty) { Some(fd.ret_type) } else { None };
-  }
-  let d = parser.parse_type_ref(fd.receiver_type);
+function matched_method_result(fd: parser.FuncDecl, d: parser.TypeRef, recv_ty: string): Option[string] {
   if (d.args.len() == 0) {
     return if (fd.receiver_type == recv_ty) { Some(fd.ret_type) } else { None };
+  }
+  if (d.base.len() > 0 && !generic_spelling_of(recv_ty, d.base)) {
+    return None;
   }
   let r = parser.parse_type_ref(recv_ty);
   if (d.base != r.base || d.args.len() != r.args.len()) {
@@ -1285,6 +1429,13 @@ function matched_method_result(fd: parser.FuncDecl, recv_ty: string): Option[str
     cts = cts.append(parser.render_type_ref(r.args[i]));
   }
   return Some(parser.subst_ty(fd.ret_type, vars, cts));
+}
+
+// Reports a spelling that starts `base[`, the only shape whose parsed base is
+// `base` with type arguments.
+function generic_spelling_of(spelling: string, base: string): boolean {
+  let n = base.len();
+  return spelling.len() > n && spelling[n] == b'[' && spelling.starts_with(base);
 }
 
 function (e: Env) binds_name(name: string): boolean {
@@ -1301,33 +1452,38 @@ function (e: Env) binds_name(name: string): boolean {
 // func_ret_type is the declared result type of function `name`, with the
 // call's written type arguments put in.
 function func_ret_type(funcs: Funcs, name: string, targs: string[]): string {
-  for at in funcs.named(name) {
-    let fd = funcs.decls[at];
-    if (fd.name == name && fd.receiver_type.len() == 0) {
-      if (targs.len() == 0 || targs.len() != fd.all_type_params.len()) {
-        return fd.ret_type;
-      }
-      let concrete = targs;
-      for i in 0..targs.len() {
-        if (!parser.plain_type_spelling(targs[i])) {
-          concrete = concrete.with(i, parser.render_type_ref(parser.parse_type_ref(targs[i])));
-        }
-      }
-      return parser.subst_ty(fd.ret_type, fd.all_type_params, concrete);
+  let at = declared_at(funcs, name);
+  if (at < 0) {
+    return "";
+  }
+  let fd = funcs.decls[at];
+  if (targs.len() == 0 || targs.len() != fd.all_type_params.len()) {
+    return fd.ret_type;
+  }
+  let concrete = targs;
+  for i in 0..targs.len() {
+    if (!parser.plain_type_spelling(targs[i])) {
+      concrete = concrete.with(i, parser.render_type_ref(parser.parse_type_ref(targs[i])));
     }
   }
-  return "";
+  return parser.subst_ty(fd.ret_type, fd.all_type_params, concrete);
 }
 
 function (e: Env) lookup(name: string): Value {
+  return deref_cell(e.slot_named(name));
+}
+
+// The slot of `name`, a cell included. It hands no part of `e` to a callee,
+// so the walk borrows each scope.
+function (e: Env) slot_named(name: string): Value {
   let i = e.names.len() - 1;
   while (i >= 0) {
     if (e.names[i] == name) {
-      return deref_cell(e.values[i]);
+      return e.values[i];
     }
     i -= 1;
   }
-  return match (e.outer) { Some(parent) => parent.lookup(name), None => v_err("undefined identifier: " + name) };
+  return match (e.outer) { Some(parent) => parent.slot_named(name), None => v_err("undefined identifier: " + name) };
 }
 
 function deref_cell(v: Value): Value {
@@ -1419,16 +1575,25 @@ pub function cellify_captures(own env: Env, st: ast.Stmt, body: ast.Stmt[]): Env
     return out;
   }
   let reassigned = body_assign_names(body, []);
-  let hit: string[] = [];
-  for i in 0..reads.len() {
-    if (util.index_of_str(reassigned, reads[i]) >= 0) {
-      hit = hit.append(reads[i]);
+  return cellify_env(out, captured_reassignments(reads, reassigned, []));
+}
+
+function captured_reassignments(reads: string[], reassigned: string[], own names: string[]): string[] {
+  for name in reads {
+    if (util.index_of_str(reassigned, name) >= 0) {
+      names = names.append(name);
     }
   }
-  if (hit.len() == 0) {
-    return out;
+  return names;
+}
+
+function block_capture_names(body: ast.Stmt[]): string[][] {
+  let assigned = body_assign_names(body, []);
+  let plan: string[][] = [];
+  for st in body {
+    plan = plan.append(captured_reassignments(lam_read_names(st), assigned, stmt_lambda_writes(st)));
   }
-  return cellify_env(Env { ...out }, hit);
+  return plan;
 }
 
 // False when cellify_captures changes nothing for each statement of `body`
@@ -1789,7 +1954,7 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
       cell_name_text(h, a.elem);
       let store = a.store;
       edges = unsafe { share_unchecked(edges.append(store)) };
-      return cell_parts_text(h, a.items, edges, heap, captures, seen);
+      return cell_parts_text(h, arr_items(a), edges, heap, captures, seen);
     },
     VTuple(t) => {
       buf_push_byte(h, 116);
@@ -1944,7 +2109,7 @@ function cell_any_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap
     let elem = cell_name_value(s, at);
     if let VArr(a) = first {
       if (a.elem != elem) {
-        return Got { value: VArr { ...a, elem: elem }, seen: seen };
+        return Got { value: VArr { ...a, elem: elem, elem_code: scalar_code(elem) }, seen: seen };
       }
     }
     return Got { value: first, seen: seen };
@@ -1973,7 +2138,7 @@ function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[],
     let view = cell_hex_value(s, at) != 0i64;
     let elem = cell_name_value(s, at);
     let items = cell_parts_value(s, at, edges, heap, seen);
-    return Got { value: VArr { items: items.values, elem: elem, view: view, store: edges[edge], offset: offset }, seen: items.seen };
+    return Got { value: VArr { items: items.values, bytes: [], packed: false, elem: elem, elem_code: scalar_code(elem), view: view, store: edges[edge], offset: offset }, seen: items.seen };
   }
   if (tag == 116) {
     let els = cell_parts_value(s, at, edges, heap, seen);
@@ -2058,6 +2223,17 @@ function cell_method(c: VCell, name: string, args: Value[]): Value {
       return v_err("Cell.set takes exactly 1 argument");
     }
     return cell_set_value(c, args[0]);
+  }
+  if (name == "replace") {
+    if (args.len() != 1) {
+      return v_err("Cell.replace takes exactly 1 argument");
+    }
+    let old = managed_cell_value(c.root);
+    let stored = cell_set_value(c, args[0]);
+    if (is_err(stored)) {
+      return stored;
+    }
+    return old;
   }
   return v_err("undefined method `" + name + "` on `Cell`");
 }
@@ -2917,6 +3093,38 @@ function integer_lanes_memory(heap: interpheap.Heap, verb: string, width: i32, k
   return v_err("lane load: expected an array");
 }
 
+// The 16 bytes at an address as an integer lane value, or a lane value
+// written to them.
+function integer_lanes_raw(verb: string, width: i32, kind: i32, args: Value[]): Value {
+  let address = vint_as_i64(args[0]) as usize;
+  let size = width / 8;
+  if (verb == "load_ptr") {
+    let bits: i64[] = [];
+    unsafe {
+      for i in 0..128 / width {
+        let x = 0i64;
+        for k in 0..size {
+          x = x | __load_u8(address + (i * size + k) as usize) as i64 << (8 * k) as i64;
+        }
+        bits = bits.append(x);
+      }
+    }
+    return VLanes { width: width, kind: kind, bits: bits };
+  }
+  let ls = lane_args([args[1]]);
+  if (ls.len() != 1 || ls[0].width != width) {
+    return v_err("lane store: expected a lane value");
+  }
+  unsafe {
+    for i in 0..ls[0].bits.len() {
+      for k in 0..size {
+        __store_u8(address + (i * size + k) as usize, (ls[0].bits[i] >> (8 * k) as i64) as i32);
+      }
+    }
+  }
+  return v_void();
+}
+
 // A builtin of one integer lane value: `lane`, a shift, `abs` or `bitmask`.
 function integer_lanes_single(verb: string, l: VLanes, args: Value[]): Value {
   if (verb == "lane") {
@@ -2945,6 +3153,9 @@ function call_integer_lane_builtin(heap: interpheap.Heap, name: string, args: Va
   if (verb == "load" || verb == "load_view" || verb == "with") {
     return integer_lanes_memory(heap, verb, width, kind, args);
   }
+  if (verb == "load_ptr" || verb == "store") {
+    return integer_lanes_raw(verb, width, kind, args);
+  }
   if (util.has_str(["widen_lo", "widen_hi", "narrow", "narrow_u", "swizzle"], verb)) {
     return integer_lanes_shape(verb, lane_args(args));
   }
@@ -2966,7 +3177,8 @@ function call_integer_lane_builtin(heap: interpheap.Heap, name: string, args: Va
   return integer_lanes_map(ls[0], ls[1], verb);
 }
 
-function lanes_binary(op: string, a: VLanes, rv: Value): Value {
+function lanes_binary(code: i32, a: VLanes, rv: Value): Value {
+  let op = ast.binary_text(code);
   if let VLanes(b) = rv {
     if (a.kind != typeinfo.LANE_FLOAT && (op == "+" || op == "-" || op == "*")) {
       return integer_lanes_map(a, b, op);
@@ -3006,7 +3218,7 @@ function lane_args(args: Value[]): VLanes[] {
 
 function lane_fn(verb: string, width: i32, xs: f64[]): f64 {
   if (verb == "sqrt" || verb == "floor" || verb == "round") {
-    return f64_primitive("__" + verb + "_f64", xs[0]);
+    return f64_primitive(util.reserved_name(verb + "_f64"), xs[0]);
   }
   if (verb == "mul_add" && width == 64) {
     return xs[0].fma(xs[1], xs[2]);
@@ -3382,7 +3594,7 @@ function call_host_contract(heap: interpheap.Heap, name: string, args: Value[]):
   if (util.has_str(["proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any"], name)) {
     return no_child(name);
   }
-  if (util.has_str(["ring_new", "ring_ctl", "ring_wait", "ring_recv", "ring_send_zc", "tcp_ktls", "vsock_connect"], name)) {
+  if (util.has_str(["ring_new", "ring_ctl", "ring_wait", "ring_recv", "ring_send_zc", "tcp_ktls", "vsock_connect", "wasm_name_lookup"], name)) {
     return host_enosys();
   }
   return call_host_stub(name);
@@ -3870,6 +4082,9 @@ function call_host_native(heap: interpheap.Heap, name: string, cap: string, args
   if (cap == "tty") {
     return call_host_tty(heap, name, args);
   }
+  if (util.has_str(["secret_map", "secret_lock", "secret_unmap"], name)) {
+    return call_secret_pages(heap, name, args);
+  }
   if (util.has_str(["proc", "rlimit", "sched", "subprocess"], cap)) {
     return call_host_proc(name, args);
   }
@@ -3960,6 +4175,35 @@ function call_host_system(heap: interpheap.Heap, name: string, args: Value[]): V
     "sysctl" => call_host_sysctl(heap, arg_i32s(args, 0)),
     _ => v_err("undefined function: " + name),
   };
+}
+
+// The interpreter serves secret pages from its own heap, as the Go oracle
+// does. It cannot lock them, so secret_lock answers ENOSYS.
+function call_secret_pages(heap: interpheap.Heap, name: string, args: Value[]): Value {
+  if (name == "secret_lock") {
+    return v_int64(0i64 - 38i64);
+  }
+  let addr = arg_i64(args, 0);
+  if (name == "secret_map") {
+    if (addr <= 0i64 || addr > 2147483647i64) {
+      return v_int64(0i64 - 22i64);
+    }
+    unsafe {
+      let fresh = __alloc(addr as i32);
+      __memset(fresh, 0, addr as i32);
+      interpheap.raw_record(heap, fresh as i64, addr as i32);
+      return v_int64(fresh as i64);
+    }
+  }
+  let size = arg_i64(args, 1);
+  if (interpheap.raw_release(heap, addr) != 1) {
+    return v_abort(aborts.free_range(), "secret_unmap: address " + util.i64_to_string(addr) + " is not a live secret block");
+  }
+  unsafe {
+    __memset(addr as usize, 0, size as i32);
+    __free(addr as usize, size as i32);
+  }
+  return v_int64(0i64);
 }
 
 function call_host_sysctl(heap: interpheap.Heap, mib: i32[]): Value {
@@ -4297,14 +4541,42 @@ function (own e: Env) update(name: string, v: Value): Env {
   return match (e.outer) { Some(parent) => Env { ...e, outer: Some(unsafe { share_unchecked(parent) }.update(name, v)) }, None => e };
 }
 
-function sat_exact(op: string, a: i64, b: i64): i64 {
-  if (op == "+|") {
+// Where the binding `name` is: the scope, counted out from e, and the index
+// there, which is -1 when no scope binds it. True when the slot holds a cell.
+function (e: Env) slot_of(name: string, depth: i32): (i32, i32, boolean) {
+  let i = e.names.len() - 1;
+  while (i >= 0) {
+    if (e.names[i] == name) {
+      return (depth, i, is_cell(e.values[i]));
+    }
+    i -= 1;
+  }
+  return match (e.outer) { Some(parent) => parent.slot_of(name, depth + 1), None => (depth, -1, false) };
+}
+
+function (e: Env) slot_at(depth: i32, i: i32): Value {
+  if (depth == 0) {
+    return e.values[i];
+  }
+  return match (e.outer) { Some(parent) => parent.slot_at(depth - 1, i), None => v_err("no scope at depth") };
+}
+
+// Puts v in slot i of the scope `depth` out from e.
+function (own e: Env) write_slot(depth: i32, i: i32, v: Value): Env {
+  if (depth == 0) {
+    return Env { ...e, values: e.values.with(i, v) };
+  }
+  return match (e.outer) { Some(parent) => Env { ...e, outer: Some(unsafe { share_unchecked(parent) }.write_slot(depth - 1, i, v)) }, None => e };
+}
+
+function sat_exact(code: i32, a: i64, b: i64): i64 {
+  if (code == ast.OP_SAT_ADD) {
     return a + b;
   }
-  if (op == "-|") {
+  if (code == ast.OP_SAT_SUB) {
     return a - b;
   }
-  if (op == "<<|") {
+  if (code == ast.OP_SAT_SHL) {
     if (b < 0 || b >= 32) {
       return sat_shl_oor(a);
     }
@@ -4338,10 +4610,10 @@ function sat_clamp(v: i64, minv: i64, maxv: i64): i64 {
   return v;
 }
 
-function sat_i64(op: string, a: i64, b: i64): i64 {
+function sat_i64(code: i32, a: i64, b: i64): i64 {
   let maxv: i64 = 9223372036854775807;
   let minv: i64 = -9223372036854775807 - 1;
-  if (op == "+|") {
+  if (code == ast.OP_SAT_ADD) {
     if (b > 0 && a > maxv - b) {
       return maxv;
     }
@@ -4350,7 +4622,7 @@ function sat_i64(op: string, a: i64, b: i64): i64 {
     }
     return a + b;
   }
-  if (op == "-|") {
+  if (code == ast.OP_SAT_SUB) {
     if (b < 0 && a > maxv + b) {
       return maxv;
     }
@@ -4359,7 +4631,7 @@ function sat_i64(op: string, a: i64, b: i64): i64 {
     }
     return a - b;
   }
-  if (op == "<<|") {
+  if (code == ast.OP_SAT_SHL) {
     if (b >= 0 && b < 64) {
       let sh = a << b;
       if (sh >> b == a) {
@@ -4397,24 +4669,24 @@ function sat_i64(op: string, a: i64, b: i64): i64 {
   return prod;
 }
 
-function sat_u64(op: string, a: u64, b: u64): i64 {
+function sat_u64(code: i32, a: u64, b: u64): i64 {
   let one = 1 as u64;
   let maxv = 0 as u64 - one;
-  if (op == "+|") {
+  if (code == ast.OP_SAT_ADD) {
     let s = a + b;
     if (s < a) {
       return maxv as i64;
     }
     return s as i64;
   }
-  if (op == "-|") {
+  if (code == ast.OP_SAT_SUB) {
     if (a < b) {
       return 0;
     }
     let d = a - b;
     return d as i64;
   }
-  if (op == "<<|") {
+  if (code == ast.OP_SAT_SHL) {
     if (b < 64 as u64) {
       let sh = a << b;
       if (sh >> b == a) {
@@ -4433,36 +4705,40 @@ function sat_u64(op: string, a: u64, b: u64): i64 {
   return prod as i64;
 }
 
-function eval_usize_binary(op: string, a: u64, b: u64): Value {
+function eval_usize_binary(code: i32, a: u64, b: u64): Value {
   let sh = b & (ptr_bits() - 1) as u64;
-  if (op == "+") {
+  if (code == ast.OP_ADD) {
     return v_usize((a + b) as i64);
   }
-  if (op == "-") {
+  if (code == ast.OP_SUB) {
     return v_usize((a - b) as i64);
   }
-  if (op == "*") {
+  if (code == ast.OP_MUL) {
     return v_usize((a * b) as i64);
   }
-  if (op == "/" || op == "%") {
-    return usize_divide(op == "/", a, b);
+  if (code == ast.OP_DIV || code == ast.OP_REM) {
+    return usize_divide(code == ast.OP_DIV, a, b);
   }
-  if (op == "<<") {
+  if (code == ast.OP_SHL) {
     return v_usize((a << sh) as i64);
   }
-  if (op == ">>") {
+  if (code == ast.OP_SHR) {
     return v_usize((a >> sh) as i64);
   }
-  return usize_bitwise(op, a, b);
+  return usize_bitwise(code, a, b);
 }
 
-function usize_bitwise(op: string, a: u64, b: u64): Value {
-  return match (op) {
-    "&" => v_usize((a & b) as i64),
-    "|" => v_usize((a | b) as i64),
-    "^" => v_usize((a ^ b) as i64),
-    _ => usize_compare(op, a, b),
-  };
+function usize_bitwise(code: i32, a: u64, b: u64): Value {
+  if (code == ast.OP_AND) {
+    return v_usize((a & b) as i64);
+  }
+  if (code == ast.OP_OR) {
+    return v_usize((a | b) as i64);
+  }
+  if (code == ast.OP_XOR) {
+    return v_usize((a ^ b) as i64);
+  }
+  return usize_compare(code, a, b);
 }
 
 function usize_divide(quotient: boolean, a: u64, b: u64): Value {
@@ -4478,60 +4754,75 @@ function usize_divide(quotient: boolean, a: u64, b: u64): Value {
   return v_usize((a % b) as i64);
 }
 
-function usize_compare(op: string, a: u64, b: u64): Value {
-  return match (op) {
-    "==" => v_bool(a == b),
-    "!=" => v_bool(a != b),
-    "<" => v_bool(a < b),
-    "<=" => v_bool(a <= b),
-    ">" => v_bool(a > b),
-    ">=" => v_bool(a >= b),
-    _ => v_err("operator `" + op + "` is not defined on usize"),
-  };
+function usize_compare(code: i32, a: u64, b: u64): Value {
+  if (code == ast.OP_EQ) {
+    return v_bool(a == b);
+  }
+  if (code == ast.OP_NE) {
+    return v_bool(a != b);
+  }
+  if (code == ast.OP_LT) {
+    return v_bool(a < b);
+  }
+  if (code == ast.OP_LE) {
+    return v_bool(a <= b);
+  }
+  if (code == ast.OP_GT) {
+    return v_bool(a > b);
+  }
+  if (code == ast.OP_GE) {
+    return v_bool(a >= b);
+  }
+  return v_err("operator `" + ast.binary_text(code) + "` is not defined on usize");
 }
 
-function strings_ordered(op: string, a: string, b: string): boolean {
-  return match (op) {
-    "<" => a < b,
-    "<=" => a <= b,
-    ">" => a > b,
-    _ => a >= b,
-  };
+function strings_ordered(code: i32, a: string, b: string): boolean {
+  if (code == ast.OP_LT) {
+    return a < b;
+  }
+  if (code == ast.OP_LE) {
+    return a <= b;
+  }
+  if (code == ast.OP_GT) {
+    return a > b;
+  }
+  return a >= b;
 }
 
-function is_checked_op(op: string): boolean {
-  return op.len() >= 2 && op[op.len() - 1] == b'?' && util.has_str(["+?", "-?", "*?", "/?", "%?", "<<?", ">>?"], op);
+function checked_operand_tag(side: ast.Expr): string {
+  let tag = match (side) {
+    ast.ExprNumber(n) => n.suffix,
+    _ => ast.expr_ty(side),
+  };
+  let k = scalar_code(tag);
+  return if (k > SC_USIZE && k <= SC_LAST_INT) { tag } else { "" };
 }
 
 function checked_operand_type(b: ast.ExprBinary, lv: Value): string {
-  let ints: string[] = ["u8", "u16", "i16", "i32", "u32", "i64", "u64"];
-  for side in [b.left, b.right] {
-    let tag = ast.expr_ty(side);
-    if let ast.ExprNumber(n) = side {
-      tag = n.suffix;
-    }
-    if (util.has_str(ints, tag)) {
-      return tag;
-    }
+  let left = checked_operand_tag(b.left);
+  if (left.len() > 0) {
+    return left;
   }
-  return value_type_name(lv);
+  let right = checked_operand_tag(b.right);
+  return if (right.len() > 0) { right } else { value_type_name(lv) };
 }
 
 function eval_checked(op: string, lv: Value, rv: Value, ty: string): Value {
   if (!is_int_like(lv) || !is_int_like(rv)) {
     return v_err("checked operator `" + op + "` on a non-integer");
   }
-  let signed = ty == "i16" || ty == "i32" || ty == "i64";
+  let k = scalar_code(ty);
+  let signed = k == SC_I16 || k == SC_I32 || k == SC_I64;
   let width: i64 = 32;
-  if (ty == "u8") {
+  if (k == SC_U8) {
     width = 8;
-  } else if (ty == "u16" || ty == "i16") {
+  } else if (k == SC_U16 || k == SC_I16) {
     width = 16;
-  } else if (ty == "i64" || ty == "u64") {
+  } else if (k == SC_I64 || k == SC_U64) {
     width = 64;
   }
-  let a = vint_as_i64(coerce_int_width(lv, ty));
-  let b = vint_as_i64(coerce_int_width(rv, ty));
+  let a = vint_as_i64(coerce_scalar(lv, k, ty));
+  let b = vint_as_i64(coerce_scalar(rv, k, ty));
   let none_args: Value[] = [];
   if (op == "<<?" || op == ">>?") {
     if (b < 0 || b >= width) {
@@ -4545,7 +4836,7 @@ function eval_checked(op: string, lv: Value, rv: Value, ty: string): Value {
     r = checked_narrow(op, a, b, signed, width);
   }
   if let Some(v) = r {
-    return v_variant("Some", [coerce_int_width(v_int64(v), ty)]);
+    return v_variant("Some", [coerce_scalar(v_int64(v), k, ty)]);
   }
   return v_variant("None", none_args);
 }
@@ -4644,29 +4935,32 @@ function checked_64(op: string, a: i64, b: i64, signed: boolean): Option[i64] {
   return Some((a as u64 >> b as u64) as i64);
 }
 
-function eval_typed_binary(op: string, lv: Value, rv: Value, ty: string): Value {
-  if (ty == "u8" && lexer.is_saturating_op(op) && is_int_like(lv) && is_int_like(rv)) {
-    return v_int(sat_clamp(sat_exact(op, vint_as_i64(lv), vint_as_i64(rv)), 0, 255) as i32);
+function eval_typed_binary(code: i32, lv: Value, rv: Value, ty: string): Value {
+  let k = scalar_code(ty);
+  if (ast.is_saturating_code(code) && is_int_like(lv) && is_int_like(rv)) {
+    if (k == SC_U8) {
+      return v_int(sat_clamp(sat_exact(code, vint_as_i64(lv), vint_as_i64(rv)), 0, 255) as i32);
+    }
+    if (k == SC_U16) {
+      return v_int(sat_clamp(sat_exact(code, vint_as_i64(lv), vint_as_i64(rv)), 0, 65535) as i32);
+    }
+    if (k == SC_I16) {
+      return v_int(sat_clamp(sat_exact(code, vint_as_i64(lv), vint_as_i64(rv)), -32768, 32767) as i32);
+    }
   }
-  if (ty == "u16" && lexer.is_saturating_op(op) && is_int_like(lv) && is_int_like(rv)) {
-    return v_int(sat_clamp(sat_exact(op, vint_as_i64(lv), vint_as_i64(rv)), 0, 65535) as i32);
-  }
-  if (ty == "i16" && lexer.is_saturating_op(op) && is_int_like(lv) && is_int_like(rv)) {
-    return v_int(sat_clamp(sat_exact(op, vint_as_i64(lv), vint_as_i64(rv)), -32768, 32767) as i32);
-  }
-  let v = eval_binary(op, lv, rv);
-  if (ty == "i32" || ty == "u8" || ty == "i64" || ty == "u32" || ty == "u64" || ty == "usize" || ty == "u16" || ty == "i16") {
-    return coerce_int_width(v, ty);
+  let v = eval_binary(code, lv, rv);
+  if (k >= SC_FIRST_INT && k <= SC_LAST_INT) {
+    return coerce_scalar(v, k, ty);
   }
   return v;
 }
 
-function eval_binary_saturating(op: string, lv: Value, rv: Value): Value {
+function eval_binary_saturating(code: i32, lv: Value, rv: Value): Value {
   match (lv) {
     VInt(li) => {
       match (rv) {
         VInt(ri) => {
-          let sv = sat_exact(op, li.v as i64, ri.v as i64);
+          let sv = sat_exact(code, li.v as i64, ri.v as i64);
           return v_int(sat_clamp(sv, -2147483647 - 1, 2147483647) as i32);
         },
         _ => {
@@ -4718,194 +5012,194 @@ function eval_binary_plus(lv: Value, rv: Value): Value {
   }
 }
 
-function eval_binary_i64(op: string, lv: Value, rv: Value): Value {
+function eval_binary_i64(code: i32, lv: Value, rv: Value): Value {
   let a = vint_as_i64(lv);
   let b = vint_as_i64(rv);
   let uns = is_vuint64(lv) || is_vuint64(rv);
-  if (op == "+") {
+  if (code == ast.OP_ADD) {
     return v_wide(a + b, uns);
   }
-  if (op == "-") {
+  if (code == ast.OP_SUB) {
     return v_wide(a - b, uns);
   }
-  if (op == "*") {
+  if (code == ast.OP_MUL) {
     return v_wide(a * b, uns);
   }
-  if (op == "&") {
+  if (code == ast.OP_AND) {
     return v_wide(a & b, uns);
   }
-  if (op == "|") {
+  if (code == ast.OP_OR) {
     return v_wide(a | b, uns);
   }
-  if (op == "^") {
+  if (code == ast.OP_XOR) {
     return v_wide(a ^ b, uns);
   }
-  if (op == "<<") {
+  if (code == ast.OP_SHL) {
     return v_wide(a << b, uns);
   }
-  if (op == "==") {
+  if (code == ast.OP_EQ) {
     return v_bool(a == b);
   }
-  if (op == "!=") {
+  if (code == ast.OP_NE) {
     return v_bool(a != b);
   }
   if (uns) {
     let ua = a as u64;
     let ub = b as u64;
     let uzero = 0 as u64;
-    if (lexer.is_saturating_op(op)) {
-      return v_uint64(sat_u64(op, ua, ub));
+    if (ast.is_saturating_code(code)) {
+      return v_uint64(sat_u64(code, ua, ub));
     }
-    if (op == "/") {
+    if (code == ast.OP_DIV) {
       if (ub == uzero) {
         return v_uint64(0);
       }
       let uq = ua / ub;
       return v_uint64(uq as i64);
     }
-    if (op == "%") {
+    if (code == ast.OP_REM) {
       if (ub == uzero) {
         return v_uint64(a);
       }
       let ur = ua % ub;
       return v_uint64(ur as i64);
     }
-    if (op == ">>") {
+    if (code == ast.OP_SHR) {
       let ush = ua >> ub;
       return v_uint64(ush as i64);
     }
-    if (op == "<") {
+    if (code == ast.OP_LT) {
       return v_bool(ua < ub);
     }
-    if (op == "<=") {
+    if (code == ast.OP_LE) {
       return v_bool(ua <= ub);
     }
-    if (op == ">") {
+    if (code == ast.OP_GT) {
       return v_bool(ua > ub);
     }
-    if (op == ">=") {
+    if (code == ast.OP_GE) {
       return v_bool(ua >= ub);
     }
   }
-  if (lexer.is_saturating_op(op)) {
-    return v_int64(sat_i64(op, a, b));
+  if (ast.is_saturating_code(code)) {
+    return v_int64(sat_i64(code, a, b));
   }
-  if (op == "/") {
+  if (code == ast.OP_DIV) {
     if (b == 0) {
       return v_int64(0);
     }
     let q64 = a / b;
     return v_int64(q64);
   }
-  if (op == "%") {
+  if (code == ast.OP_REM) {
     if (b == 0) {
       return v_int64(a);
     }
     let r64 = a % b;
     return v_int64(r64);
   }
-  if (op == "<") {
+  if (code == ast.OP_LT) {
     return v_bool(a < b);
   }
-  if (op == "<=") {
+  if (code == ast.OP_LE) {
     return v_bool(a <= b);
   }
-  if (op == ">") {
+  if (code == ast.OP_GT) {
     return v_bool(a > b);
   }
-  if (op == ">=") {
+  if (code == ast.OP_GE) {
     return v_bool(a >= b);
   }
-  if (op == ">>") {
+  if (code == ast.OP_SHR) {
     return v_int64(a >> b);
   }
-  return eval_binary_after_i64(op, lv, rv);
+  return eval_binary_after_i64(code, lv, rv);
 }
 
-function eval_binary_after_i64(op: string, lv: Value, rv: Value): Value {
+function eval_binary_after_i64(code: i32, lv: Value, rv: Value): Value {
   if (is_int_like(lv) && is_int_like(rv) && (is_vuint(lv) || is_vuint(rv))) {
-    return eval_binary_u32(op, lv, rv);
+    return eval_binary_u32(code, lv, rv);
   }
-  return eval_binary_after_u32(op, lv, rv);
+  return eval_binary_after_u32(code, lv, rv);
 }
 
-function eval_binary_u32(op: string, lv: Value, rv: Value): Value {
+function eval_binary_u32(code: i32, lv: Value, rv: Value): Value {
   let la = vint_bits(lv);
   let rb = vint_bits(rv);
-  if (op == "+") {
+  if (code == ast.OP_ADD) {
     return v_uint(la + rb);
   }
-  if (op == "-") {
+  if (code == ast.OP_SUB) {
     return v_uint(la - rb);
   }
-  if (op == "*") {
+  if (code == ast.OP_MUL) {
     return v_uint(la * rb);
   }
-  if (lexer.is_saturating_op(op)) {
-    return v_uint(sat_clamp(sat_exact(op, uint_zext(la), uint_zext(rb)), 0, 4294967295) as i32);
+  if (ast.is_saturating_code(code)) {
+    return v_uint(sat_clamp(sat_exact(code, uint_zext(la), uint_zext(rb)), 0, 4294967295) as i32);
   }
-  if (op == "&") {
+  if (code == ast.OP_AND) {
     return v_uint(la & rb);
   }
-  if (op == "|") {
+  if (code == ast.OP_OR) {
     return v_uint(la | rb);
   }
-  if (op == "^") {
+  if (code == ast.OP_XOR) {
     return v_uint(la ^ rb);
   }
-  if (op == "<<") {
+  if (code == ast.OP_SHL) {
     return v_uint(la << (rb & 31));
   }
   let ua = uint_zext(la);
   let ub = uint_zext(rb);
-  if (op == ">>") {
+  if (code == ast.OP_SHR) {
     let sc = (rb & 31) as i64;
     let shifted = ua >> sc;
     return v_uint(shifted as i32);
   }
-  if (op == "/") {
+  if (code == ast.OP_DIV) {
     if (ub == 0) {
       return v_uint(0);
     }
     let uq = ua / ub;
     return v_uint(uq as i32);
   }
-  if (op == "%") {
+  if (code == ast.OP_REM) {
     if (ub == 0) {
       return v_uint(la);
     }
     let ur = ua % ub;
     return v_uint(ur as i32);
   }
-  if (op == "<") {
+  if (code == ast.OP_LT) {
     return v_bool(ua < ub);
   }
-  if (op == "<=") {
+  if (code == ast.OP_LE) {
     return v_bool(ua <= ub);
   }
-  if (op == ">") {
+  if (code == ast.OP_GT) {
     return v_bool(ua > ub);
   }
-  if (op == ">=") {
+  if (code == ast.OP_GE) {
     return v_bool(ua >= ub);
   }
-  if (op == "==") {
+  if (code == ast.OP_EQ) {
     return v_bool(la == rb);
   }
-  if (op == "!=") {
+  if (code == ast.OP_NE) {
     return v_bool(la != rb);
   }
-  return eval_binary_after_u32(op, lv, rv);
+  return eval_binary_after_u32(code, lv, rv);
 }
 
-function eval_binary_after_u32(op: string, lv: Value, rv: Value): Value {
+function eval_binary_after_u32(code: i32, lv: Value, rv: Value): Value {
   if ((is_vfloat32(lv) || is_vfloat32(rv)) && (is_float_like(lv) || is_int_like(lv)) && (is_float_like(rv) || is_int_like(rv))) {
-    return eval_binary_f32(op, lv, rv);
+    return eval_binary_f32(code, lv, rv);
   }
-  return eval_binary_after_f32(op, lv, rv);
+  return eval_binary_after_f32(code, lv, rv);
 }
 
-function eval_binary_f32(op: string, lv: Value, rv: Value): Value {
+function eval_binary_f32(code: i32, lv: Value, rv: Value): Value {
   let fa = vfloat_as_f64(lv);
   if (is_int_like(lv)) {
     fa = vint_as_i64(lv) as f64;
@@ -4914,77 +5208,82 @@ function eval_binary_f32(op: string, lv: Value, rv: Value): Value {
   if (is_int_like(rv)) {
     fb = vint_as_i64(rv) as f64;
   }
-  if (op == "+") {
+  if (code == ast.OP_ADD) {
     return v_float32(fa + fb);
   }
-  if (op == "-") {
+  if (code == ast.OP_SUB) {
     return v_float32(fa - fb);
   }
-  if (op == "*") {
+  if (code == ast.OP_MUL) {
     return v_float32(fa * fb);
   }
-  if (op == "/") {
+  if (code == ast.OP_DIV) {
     return v_float32(fa / fb);
   }
-  if (op == "%") {
+  if (code == ast.OP_REM) {
     return v_err("`%` on f32 is unsupported");
   }
-  if (op == "<") {
+  if (code == ast.OP_LT) {
     return v_bool(fa < fb);
   }
-  if (op == "<=") {
+  if (code == ast.OP_LE) {
     return v_bool(fa <= fb);
   }
-  if (op == ">") {
+  if (code == ast.OP_GT) {
     return v_bool(fa > fb);
   }
-  if (op == ">=") {
+  if (code == ast.OP_GE) {
     return v_bool(fa >= fb);
   }
-  if (op == "==") {
+  if (code == ast.OP_EQ) {
     return v_bool(fa == fb);
   }
-  if (op == "!=") {
+  if (code == ast.OP_NE) {
     return v_bool(fa != fb);
   }
-  return eval_binary_after_f32(op, lv, rv);
+  return eval_binary_after_f32(code, lv, rv);
 }
 
-function eval_binary_after_f32(op: string, lv: Value, rv: Value): Value {
-  if (lexer.is_saturating_op(op)) {
-    return eval_binary_saturating(op, lv, rv);
+function eval_binary_after_f32(code: i32, lv: Value, rv: Value): Value {
+  if (ast.is_saturating_code(code)) {
+    return eval_binary_saturating(code, lv, rv);
   }
-  if (op == "+") {
+  if (code == ast.OP_ADD) {
     return eval_binary_plus(lv, rv);
   }
-  return eval_binary_arith(op, lv, rv);
+  return eval_binary_arith(code, lv, rv);
 }
 
-function eval_binary(op: string, lv: Value, rv: Value): Value {
+function eval_binary(code: i32, lv: Value, rv: Value): Value {
+  if let VInt(_) = lv {
+    if let VInt(_) = rv {
+      return eval_binary_after_f32(code, lv, rv);
+    }
+  }
   if let VLanes(a) = lv {
-    return lanes_binary(op, a, rv);
+    return lanes_binary(code, a, rv);
   }
   if (is_int_like(lv) && is_int_like(rv) && (is_vusize(lv) || is_vusize(rv))) {
-    return eval_usize_binary(op, vint_as_i64(lv) as u64, vint_as_i64(rv) as u64);
+    return eval_usize_binary(code, vint_as_i64(lv) as u64, vint_as_i64(rv) as u64);
   }
   if (is_int_like(lv) && is_int_like(rv) && (is_vint64(lv) || is_vint64(rv))) {
-    return eval_binary_i64(op, lv, rv);
+    return eval_binary_i64(code, lv, rv);
   }
-  return eval_binary_after_i64(op, lv, rv);
+  return eval_binary_after_i64(code, lv, rv);
 }
 
-function eval_binary_arith_sub_mul_div(op: string, lv: Value, rv: Value): Value {
+function eval_binary_arith_sub_mul_div(code: i32, lv: Value, rv: Value): Value {
   match (lv) {
     VInt(li) => {
       match (rv) {
         VInt(ri) => {
-          if (op == "-") {
+          if (code == ast.OP_SUB) {
             return v_int(li.v - ri.v);
           }
-          if (op == "*") {
+          if (code == ast.OP_MUL) {
             return v_int(li.v * ri.v);
           }
-          if (op == "/") {
+          if (code == ast.OP_DIV) {
             if (ri.v == 0) {
               return v_int(0);
             }
@@ -5003,12 +5302,16 @@ function eval_binary_arith_sub_mul_div(op: string, lv: Value, rv: Value): Value 
     VFloat(lf) => {
       match (rv) {
         VFloat(rf) => {
-          return match (op) {
-            "-" => v_float(lf.v - rf.v),
-            "*" => v_float(lf.v * rf.v),
-            "/" => v_float(lf.v / rf.v),
-            _ => v_err("`%` on f64 is unsupported"),
-          };
+          if (code == ast.OP_SUB) {
+            return v_float(lf.v - rf.v);
+          }
+          if (code == ast.OP_MUL) {
+            return v_float(lf.v * rf.v);
+          }
+          if (code == ast.OP_DIV) {
+            return v_float(lf.v / rf.v);
+          }
+          return v_err("`%` on f64 is unsupported");
         },
         _ => {
           return v_err("arithmetic rhs not f64");
@@ -5019,20 +5322,23 @@ function eval_binary_arith_sub_mul_div(op: string, lv: Value, rv: Value): Value 
       return v_err("arithmetic lhs not i32 or f64");
     }
   }
-  return unknown_binary_op(op);
 }
 
-function eval_binary_arith_compare(op: string, lv: Value, rv: Value): Value {
+function eval_binary_arith_compare(code: i32, lv: Value, rv: Value): Value {
   match (lv) {
     VInt(li) => {
       match (rv) {
         VInt(ri) => {
-          return match (op) {
-            "<" => v_bool(li.v < ri.v),
-            "<=" => v_bool(li.v <= ri.v),
-            ">" => v_bool(li.v > ri.v),
-            _ => v_bool(li.v >= ri.v),
-          };
+          if (code == ast.OP_LT) {
+            return v_bool(li.v < ri.v);
+          }
+          if (code == ast.OP_LE) {
+            return v_bool(li.v <= ri.v);
+          }
+          if (code == ast.OP_GT) {
+            return v_bool(li.v > ri.v);
+          }
+          return v_bool(li.v >= ri.v);
         },
         _ => {
           return v_err("comparison rhs not i32");
@@ -5042,12 +5348,16 @@ function eval_binary_arith_compare(op: string, lv: Value, rv: Value): Value {
     VFloat(lf) => {
       match (rv) {
         VFloat(rf) => {
-          return match (op) {
-            "<" => v_bool(lf.v < rf.v),
-            "<=" => v_bool(lf.v <= rf.v),
-            ">" => v_bool(lf.v > rf.v),
-            _ => v_bool(lf.v >= rf.v),
-          };
+          if (code == ast.OP_LT) {
+            return v_bool(lf.v < rf.v);
+          }
+          if (code == ast.OP_LE) {
+            return v_bool(lf.v <= rf.v);
+          }
+          if (code == ast.OP_GT) {
+            return v_bool(lf.v > rf.v);
+          }
+          return v_bool(lf.v >= rf.v);
         },
         _ => {
           return v_err("comparison rhs not f64");
@@ -5056,7 +5366,7 @@ function eval_binary_arith_compare(op: string, lv: Value, rv: Value): Value {
     },
     VString(ls) => {
       if let VString(rs) = rv {
-        return v_bool(strings_ordered(op, ls.v, rs.v));
+        return v_bool(strings_ordered(code, ls.v, rs.v));
       }
       return v_err("comparison rhs not a string");
     },
@@ -5064,24 +5374,22 @@ function eval_binary_arith_compare(op: string, lv: Value, rv: Value): Value {
       return v_err("comparison lhs not i32, f64 or string");
     }
   }
-  return unknown_binary_op(op);
 }
 
-function eval_binary_arith_equal(op: string, lv: Value, rv: Value): Value {
+function eval_binary_arith_equal(code: i32, lv: Value, rv: Value): Value {
   let eq = value_eq(lv, rv);
-  if (op == "==") {
+  if (code == ast.OP_EQ) {
     return v_bool(eq);
   }
   return v_bool(!eq);
-  return unknown_binary_op(op);
 }
 
-function eval_binary_arith_logic(op: string, lv: Value, rv: Value): Value {
+function eval_binary_arith_logic(code: i32, lv: Value, rv: Value): Value {
   match (lv) {
     VBool(lb) => {
       match (rv) {
         VBool(rb) => {
-          if (op == "&&") {
+          if (code == ast.OP_LAND) {
             return v_bool(lb.v && rb.v);
           }
           return v_bool(lb.v || rb.v);
@@ -5095,21 +5403,26 @@ function eval_binary_arith_logic(op: string, lv: Value, rv: Value): Value {
       return v_err("logical lhs not bool");
     }
   }
-  return unknown_binary_op(op);
 }
 
-function eval_binary_arith_bits(op: string, lv: Value, rv: Value): Value {
+function eval_binary_arith_bits(code: i32, lv: Value, rv: Value): Value {
   match (lv) {
     VInt(li) => {
       match (rv) {
         VInt(ri) => {
-          return match (op) {
-            "&" => v_int(li.v & ri.v),
-            "|" => v_int(li.v | ri.v),
-            "^" => v_int(li.v ^ ri.v),
-            "<<" => v_int(li.v << ri.v),
-            _ => v_int(li.v >> ri.v),
-          };
+          if (code == ast.OP_AND) {
+            return v_int(li.v & ri.v);
+          }
+          if (code == ast.OP_OR) {
+            return v_int(li.v | ri.v);
+          }
+          if (code == ast.OP_XOR) {
+            return v_int(li.v ^ ri.v);
+          }
+          if (code == ast.OP_SHL) {
+            return v_int(li.v << ri.v);
+          }
+          return v_int(li.v >> ri.v);
         },
         _ => {
           return v_err("bitwise rhs not i32");
@@ -5120,30 +5433,29 @@ function eval_binary_arith_bits(op: string, lv: Value, rv: Value): Value {
       return v_err("bitwise lhs not i32");
     }
   }
-  return unknown_binary_op(op);
 }
 
-function unknown_binary_op(op: string): Value {
-  return v_err("unknown binary op: " + op);
+function unknown_binary_op(code: i32): Value {
+  return v_err("unknown binary op: " + ast.binary_text(code));
 }
 
-function eval_binary_arith(op: string, lv: Value, rv: Value): Value {
-  if (op == "-" || op == "*" || op == "/" || op == "%") {
-    return eval_binary_arith_sub_mul_div(op, lv, rv);
+function eval_binary_arith(code: i32, lv: Value, rv: Value): Value {
+  if (code >= ast.OP_SUB && code <= ast.OP_REM) {
+    return eval_binary_arith_sub_mul_div(code, lv, rv);
   }
-  if (op == "<" || op == "<=" || op == ">" || op == ">=") {
-    return eval_binary_arith_compare(op, lv, rv);
+  if (code >= ast.OP_AND && code <= ast.OP_SHR) {
+    return eval_binary_arith_bits(code, lv, rv);
   }
-  if (op == "==" || op == "!=") {
-    return eval_binary_arith_equal(op, lv, rv);
+  if (ast.is_order_code(code)) {
+    return eval_binary_arith_compare(code, lv, rv);
   }
-  if (op == "&&" || op == "||") {
-    return eval_binary_arith_logic(op, lv, rv);
+  if (code == ast.OP_EQ || code == ast.OP_NE) {
+    return eval_binary_arith_equal(code, lv, rv);
   }
-  if (op == "&" || op == "|" || op == "^" || op == "<<" || op == ">>") {
-    return eval_binary_arith_bits(op, lv, rv);
+  if (code == ast.OP_LAND || code == ast.OP_LOR) {
+    return eval_binary_arith_logic(code, lv, rv);
   }
-  return unknown_binary_op(op);
+  return unknown_binary_op(code);
 }
 
 function f64_trunc_u32(v: f64): i32 {
@@ -5511,18 +5823,21 @@ function eval_number_literal(n: ast.ExprNumber): Value {
 function resolve_ident_value(name: string, env: Env): Value {
   let idv = env.lookup(name);
   if (is_err(idv)) {
-    for ci in env.funcs.named(name) {
+    let ci = env.funcs.first_named(name);
+    while (ci >= 0) {
       let cfd = env.funcs.decls[ci];
       if (cfd.name == name && cfd.receiver_type.len() == 0 && cfd.params.len() == 0 && cfd.is_const) {
         let no_args: Value[] = [];
         return call_func(env.heap, name, no_args, env.funcs, env.aliases, env.type_decls);
       }
+      ci = env.funcs.after_named(name, ci);
     }
     if (!user_func_exists(name, env.funcs) && variant_arity(name, env.type_decls) == 0) {
       let none_args: Value[] = [];
       return v_variant_of(variant_owner(name, env.type_decls), name, none_args);
     }
-    for vfi in env.funcs.named(name) {
+    let vfi = env.funcs.first_named(name);
+    while (vfi >= 0) {
       let vfd = env.funcs.decls[vfi];
       if (vfd.name == name && vfd.receiver_type.len() == 0) {
         let no_names: string[] = [];
@@ -5542,10 +5857,11 @@ function resolve_ident_value(name: string, env: Env): Value {
           generic_name: generic_name,
           self_name: "",
           peers: 0,
-          cells: env.funcs.cells[vfi],
+          cells: env.funcs.captures[vfi].len() > 0,
           tynames: false,
         };
       }
+      vfi = env.funcs.after_named(name, vfi);
     }
   }
   return idv;
@@ -5557,13 +5873,13 @@ function eval_binary_expr(b: ast.ExprBinary, env: Env): Value {
   if (is_err(lv)) {
     return lv;
   }
-  if (b.op == "&&" || b.op == "||") {
+  if (b.code == ast.OP_LAND || b.code == ast.OP_LOR) {
     match (lv) {
       VBool(lb) => {
-        if (b.op == "&&" && !lb.v) {
+        if (b.code == ast.OP_LAND && !lb.v) {
           return v_bool(false);
         }
-        if (b.op == "||" && lb.v) {
+        if (b.code == ast.OP_LOR && lb.v) {
           return v_bool(true);
         }
       },
@@ -5574,33 +5890,33 @@ function eval_binary_expr(b: ast.ExprBinary, env: Env): Value {
   if (is_err(rv)) {
     return rv;
   }
-  if (ast.is_unsettled_int_literal(b.left)) {
+  if (float_width(rv).len() > 0 && ast.is_unsettled_int_literal(b.left)) {
     lv = eval_expr(float_operand(b.left, b.right, rv), env);
   }
   let overload = struct_op_method(b.op, lv);
   if (overload.len() > 0) {
     return call_method(env.heap, lv, overload, [rv], env.funcs, env.aliases, env.type_decls);
   }
-  if (is_checked_op(b.op)) {
+  if (ast.is_checked_code(b.code)) {
     return eval_checked(b.op, lv, rv, checked_operand_type(b, lv));
   }
-  if ((b.op == "==" || b.op == "!=") && has_eq_method(lv, env.funcs, env.aliases)) {
+  if ((b.code == ast.OP_EQ || b.code == ast.OP_NE) && has_eq_method(lv, env.funcs, env.aliases)) {
     let e = call_method(env.heap, lv, "eq", [rv], env.funcs, env.aliases, env.type_decls);
     if let VBool(eb) = e {
-      if (b.op == "!=") {
+      if (b.code == ast.OP_NE) {
         return v_bool(!eb.v);
       }
     }
     return e;
   }
-  if ((b.op == "<" || b.op == "<=" || b.op == ">" || b.op == ">=") && orders_by_cmp(lv)) {
+  if (ast.is_order_code(b.code) && orders_by_cmp(lv)) {
     let c = call_method(env.heap, lv, "cmp", [rv], env.funcs, env.aliases, env.type_decls);
     if (is_err(c)) {
       return c;
     }
-    return eval_binary(b.op, c, v_int(0));
+    return eval_binary(b.code, c, v_int(0));
   }
-  return eval_typed_binary(b.op, lv, rv, b.ty);
+  return eval_typed_binary(b.code, lv, rv, b.ty);
 }
 
 // orders_by_cmp says whether an order on v calls its `cmp` method.
@@ -5621,20 +5937,26 @@ function orders_by_cmp(v: Value): boolean {
   }
 }
 
+// The float type of a float value, or "" for any other value.
+function float_width(v: Value): string {
+  if let VFloat(_) = v {
+    return "f64";
+  }
+  if let VFloat32(_) = v {
+    return "f32";
+  }
+  return "";
+}
+
 // An integer literal beside a typed float operand is a float of its width, as
 // the checker settles it. Beside a float literal it keeps its integer type,
 // and the mixed operation is the error the checker reports.
 function float_operand(e: ast.Expr, other: ast.Expr, value: Value): ast.Expr {
-  if (!ast.is_unsettled_int_literal(e) || ast.float_literal_tree(other)) {
+  let width = float_width(value);
+  if (width.len() == 0 || !ast.is_unsettled_int_literal(e) || ast.float_literal_tree(other)) {
     return e;
   }
-  if let VFloat(_) = value {
-    return parser.settle_int_tree(e, "f64");
-  }
-  if let VFloat32(_) = value {
-    return parser.settle_int_tree(e, "f32");
-  }
-  return e;
+  return parser.settle_int_tree(e, width);
 }
 
 function struct_op_method(op: string, lv: Value): string {
@@ -5824,10 +6146,12 @@ function eval_expr_call_expect(c: ast.ExprCall, env: Env, expect: string): Value
       let qualified_handled = false;
       match (fa.obj) {
         ast.ExprIdent(ns_id) => {
-          let qname = ns_id.name + "." + fa.field;
-          if (user_func_exists(qname, env.funcs)) {
-            name = qname;
-            qualified_handled = true;
+          if (env.funcs.qualifiers.has(ns_id.name)) {
+            let qname = ns_id.name + "." + fa.field;
+            if (user_func_exists(qname, env.funcs)) {
+              name = qname;
+              qualified_handled = true;
+            }
           }
         },
         _ => {}
@@ -5835,6 +6159,7 @@ function eval_expr_call_expect(c: ast.ExprCall, env: Env, expect: string): Value
       if (!qualified_handled) {
         let variant_call = false;
         let static_type = "";
+        let recv_read = false;
         match (fa.obj) {
           ast.ExprIdent(oid) => {
             let probe = resolve_ident_value(oid.name, env);
@@ -5844,6 +6169,9 @@ function eval_expr_call_expect(c: ast.ExprCall, env: Env, expect: string): Value
                 variant_call = false;
                 static_type = oid.name;
               }
+            } else {
+              recv = probe;
+              recv_read = true;
             }
           },
           _ => {}
@@ -5864,9 +6192,11 @@ function eval_expr_call_expect(c: ast.ExprCall, env: Env, expect: string): Value
             }
             recv = v_type(static_type);
           } else {
-            recv = eval_expr(fa.obj, env);
-            if (is_err(recv)) {
-              return recv;
+            if (!recv_read) {
+              recv = eval_expr(fa.obj, env);
+              if (is_err(recv)) {
+                return recv;
+              }
             }
             recv_static = bound_type_spelling(env.static_type_of(fa.obj), env);
             name = dyn_method_name(name, recv_static, recv, env.funcs);
@@ -5890,11 +6220,23 @@ function eval_expr_call_expect(c: ast.ExprCall, env: Env, expect: string): Value
       }
     }
   }
+  if (name == "__memcpy" && !is_method && !is_closure && c.args.len() == 3) {
+    if let ast.ExprCall(src) = c.args[1] {
+      if let ast.ExprIdent(id) = src.callee {
+        if (id.name == "__bytes_data" && src.args.len() == 1 && is_err(env.lookup(id.name)) && !user_func_exists(id.name, env.funcs) && !user_func_exists(name, env.funcs)) {
+          return eval_memcpy_from_view(c, src.args[0], env);
+        }
+      }
+    }
+  }
   let targs = bound_type_args(c.type_args, env);
-  let (callee_fd, callee_known) = call_target(name, is_method, is_closure, recv, env);
+  let target = -1;
+  if (!is_method || has_call_arg(c.args)) {
+    target = call_target(name, is_method, is_closure, recv, env);
+  }
   let arg_vals: Value[] = [];
   for i in 0..c.args.len() {
-    let av = eval_pinned_arg(c, i, callee_fd, callee_known, is_method && !is_type_value(recv), recv, arg_vals, targs, env);
+    let av = eval_pinned_arg(c, i, target, is_method && !is_type_value(recv), recv, arg_vals, targs, env);
     if (is_err(av)) {
       return av;
     }
@@ -5907,8 +6249,8 @@ function eval_expr_call_expect(c: ast.ExprCall, env: Env, expect: string): Value
     env.heap.call_at.set((c.line, c.col));
     return call_method_targs(env.heap, recv, recv_static, name, arg_vals, targs, env.funcs, env.aliases, env.type_decls);
   }
-  if (targs.len() == 0 && callee_known && !is_closure) {
-    targs = static_type_args(callee_fd, c.args, arg_vals, env);
+  if (targs.len() == 0 && target >= 0 && !is_closure) {
+    targs = static_type_args(env.funcs.decls[target], c.args, arg_vals, env);
   }
   if (is_closure) {
     let inline_value = false;
@@ -5922,7 +6264,7 @@ function eval_expr_call_expect(c: ast.ExprCall, env: Env, expect: string): Value
     env.heap.call_at.set((c.line, c.col));
     return call_closure_mode(env.heap, closure_val, arg_vals, env.funcs, env.aliases, env.type_decls, inline_value);
   }
-  if (!callee_known) {
+  if (target < 0) {
     if let Some(member) = union_member_value(name, arg_vals, env.aliases) {
       return member;
     }
@@ -5986,49 +6328,62 @@ function static_type_args(fd: parser.FuncDecl, args: ast.Expr[], vals: Value[], 
   return out;
 }
 
-function eval_pinned_arg(c: ast.ExprCall, i: i32, fd: parser.FuncDecl, known: boolean, has_recv: boolean, recv: Value, earlier: Value[], targs: string[], env: Env): Value {
-  if (known && i < fd.params.len() && fd.type_params.len() > 0) {
-    if let ast.ExprCall(ac) = c.args[i] {
-      let pinned = bind_tyargs(env, fd, has_recv, recv, earlier, targs, "");
-      let arg_expect = bound_type_spelling(fd.params[i].type_name, pinned);
-      if (arg_expect.len() > 0) {
-        return eval_expr_call_expect(ac, env, arg_expect);
-      }
+// A method call uses its target only to pin the type of an argument that is
+// a call.
+function has_call_arg(args: ast.Expr[]): boolean {
+  for a in args {
+    if let ast.ExprCall(_) = a {
+      return true;
+    }
+  }
+  return false;
+}
+
+function eval_pinned_arg(c: ast.ExprCall, i: i32, target: i32, has_recv: boolean, recv: Value, earlier: Value[], targs: string[], env: Env): Value {
+  let ast.ExprCall(ac) = c.args[i] else {
+    return eval_expr(c.args[i], env);
+  };
+  if (target < 0) {
+    return eval_expr(c.args[i], env);
+  }
+  let fd = env.funcs.decls[target];
+  if (i < fd.params.len() && fd.type_params.len() > 0) {
+    let pinned = bind_tyargs(env, fd, has_recv, recv, earlier, targs, "");
+    let arg_expect = bound_type_spelling(fd.params[i].type_name, pinned);
+    if (arg_expect.len() > 0) {
+      return eval_expr_call_expect(ac, env, arg_expect);
     }
   }
   return eval_expr(c.args[i], env);
 }
 
-function call_target(name: string, is_method: boolean, is_closure: boolean, recv: Value, env: Env): (parser.FuncDecl, boolean) {
-  let none = parser.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: [], ret_own: false, ret_type: "", body: [], line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: "", is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
+// The position of the function that the call reaches, or -1 where no
+// declaration decides it.
+function call_target(name: string, is_method: boolean, is_closure: boolean, recv: Value, env: Env): i32 {
   if (is_closure) {
-    return (none, false);
+    return -1;
   }
-  let idx: i32 = -1;
   if (is_method) {
-    idx = method_target_index(name, recv, env);
-  } else {
-    idx = free_target_index(name, env);
+    return method_target_index(name, recv, env);
   }
-  if (idx < 0) {
-    return (none, false);
-  }
-  return (env.funcs.decls[idx], true);
+  return free_target_index(name, env);
 }
 
 function method_target_index(name: string, recv: Value, env: Env): i32 {
   if let VType(tv) = recv {
     return assoc_index(env.funcs, tv.name, name);
   }
-  return receiver_method_index(env.funcs, env.funcs.named(name), value_type_name(recv));
+  return receiver_method_index(env.funcs, name, value_type_name(recv));
 }
 
 function free_target_index(name: string, env: Env): i32 {
-  for at in env.funcs.named(name) {
+  let at = env.funcs.first_named(name);
+  while (at >= 0) {
     let fd = env.funcs.decls[at];
     if (fd.name == name && fd.receiver_name.len() == 0 && fd.receiver_type.len() == 0) {
       return at;
     }
+    at = env.funcs.after_named(name, at);
   }
   return -1;
 }
@@ -6057,11 +6412,13 @@ function type_binding(name: string, env: Env): Value {
       return bound;
     }
   }
-  for ci in env.funcs.named(name) {
+  let ci = env.funcs.first_named(name);
+  while (ci >= 0) {
     let cfd = env.funcs.decls[ci];
     if (cfd.name == name && cfd.receiver_type.len() == 0 && cfd.params.len() == 0 && cfd.is_const) {
       return call_func(env.heap, name, [], env.funcs, env.aliases, env.type_decls);
     }
+    ci = env.funcs.after_named(name, ci);
   }
   return v_absent();
 }
@@ -6079,7 +6436,12 @@ function bound_type_spelling(spelling: string, env: Env): string {
   if (spelling.len() == 0 || !env.tynames && closed_spelling(spelling, env.funcs)) {
     return spelling;
   }
-  let ref = parser.parse_type_ref(spelling);
+  return bound_ref_spelling(parser.parse_type_ref(spelling), spelling, env);
+}
+
+// Children already have a parsed type. Keep the original spelling at the
+// outermost level, where the caller can observe its spelling directly.
+function bound_ref_spelling(ref: parser.TypeRef, original: string, env: Env): string {
   let base = ref.base;
   match (type_binding(base, env)) {
     VType(tv) => {
@@ -6093,11 +6455,15 @@ function bound_type_spelling(spelling: string, env: Env): string {
     _ => {}
   }
   if (ref.args.len() == 0 && base == ref.base) {
-    return spelling;
+    return if (original.len() > 0) { original } else { parser.render_type_ref(ref) };
   }
   let args: parser.TypeRef[] = [];
   for a in ref.args {
-    args = args.append(parser.parse_type_ref(bound_type_spelling(parser.render_type_ref(a), env)));
+    if (!env.tynames && a.args.len() == 0 && (a.array_depth > 0 || env.funcs.runtime_names.chain(a.base) < 0)) {
+      args = args.append(a);
+    } else {
+      args = args.append(parser.parse_type_ref(bound_ref_spelling(a, "", env)));
+    }
   }
   return parser.render_type_ref(parser.TypeRef { ...ref, base: base, args: args });
 }
@@ -6205,6 +6571,7 @@ function eval_expr_slice(sl: ast.ExprSlice, env: Env): Value {
 }
 
 function eval_expr_struct_lit(sl: ast.ExprStructLit, env: Env): Value {
+  let decl = literal_decl(sl, env);
   if (sl.has_base) {
     let bv = eval_expr(sl.base, env);
     if (is_err(bv)) {
@@ -6216,7 +6583,7 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, env: Env): Value {
         let bvals = sv.field_values;
         for oi in 0..sl.field_values.len() {
           let oname = sl.field_names[oi];
-          let ov2 = settled_field(sl.type_name, oname, eval_expr(sl.field_values[oi], env), env);
+          let ov2 = settled_field(decl, oname, eval_expr(sl.field_values[oi], env));
           if (is_err(ov2)) {
             return ov2;
           }
@@ -6241,31 +6608,68 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, env: Env): Value {
   }
   let fvs: Value[] = [];
   for i in 0..sl.field_values.len() {
-    let fv = settled_field(sl.type_name, sl.field_names[i], eval_expr(sl.field_values[i], env), env);
+    let fv = settled_field(decl, sl.field_names[i], eval_expr(sl.field_values[i], env));
     if (is_err(fv)) {
       return fv;
     }
     fvs = fvs.append(fv);
   }
-  return v_struct_at(env.heap, sl.type_name, sl.field_names, fvs, struct_targs(sl.type_name, env));
+  let (names, values) = declared_field_order(decl, sl.field_names, fvs);
+  return v_struct_at(env.heap, sl.type_name, names, values, struct_targs(sl.type_name, env));
+}
+
+// A literal evaluates its fields in written order, and the value keeps them in
+// declared order, as a variant constructor does.
+function declared_field_order(decl: Option[parser.StructDecl], names: string[], values: Value[]): (string[], Value[]) {
+  let Some(sd) = decl else {
+    return (names, values);
+  };
+  if (sd.fields.len() != names.len()) {
+    return (names, values);
+  }
+  let out_names: string[] = [];
+  let out_values: Value[] = [];
+  for fd in sd.fields {
+    let at = util.index_of_str(names, fd.name);
+    if (at < 0) {
+      return (names, values);
+    }
+    out_names = out_names.append(fd.name);
+    out_values = out_values.append(values[at]);
+  }
+  return (out_names, out_values);
+}
+
+// The declaration of the struct or the variant that a literal builds: of the
+// enum the literal names, if a declaration has it.
+function literal_decl(sl: ast.ExprStructLit, env: Env): Option[parser.StructDecl] {
+  let base = util.base_type_name(sl.type_name);
+  let first: Option[parser.StructDecl] = None;
+  for sd in env.type_decls {
+    if (sd.name == base) {
+      if (sl.enum_owner.len() == 0 || sd.enum_owner == sl.enum_owner) {
+        return Some(sd);
+      }
+      if (first.is_none()) {
+        first = Some(sd);
+      }
+    }
+  }
+  return first;
 }
 
 // A field value settles to the declared type of the field, as a let settles
 // its initializer: a literal takes the declared width, and a cell the
 // declared element type.
-function settled_field(type_name: string, field: string, fv: Value, env: Env): Value {
+function settled_field(decl: Option[parser.StructDecl], field: string, fv: Value): Value {
   if (is_err(fv)) {
     return fv;
   }
-  let base = util.base_type_name(type_name);
-  for sd in env.type_decls {
-    if (sd.name == base) {
-      for fd in sd.fields {
-        if (fd.name == field) {
-          return coerce_int_width(fv, fd.type_name);
-        }
+  if let Some(sd) = decl {
+    for fd in sd.fields {
+      if (fd.name == field) {
+        return coerce_int_width(fv, fd.type_name);
       }
-      return fv;
     }
   }
   return fv;
@@ -6281,13 +6685,15 @@ function eval_var_init(v: ast.StmtVar, env: Env): Value {
 }
 
 function struct_targs(type_name: string, env: Env): string[] {
-  let written = parser.parse_type_ref(type_name);
   let out: string[] = [];
-  if (written.args.len() > 0) {
-    for a in written.args {
-      out = out.append(parser.render_type_ref(a));
+  if (!parser.plain_type_spelling(type_name)) {
+    let written = parser.parse_type_ref(type_name);
+    if (written.args.len() > 0) {
+      for a in written.args {
+        out = out.append(parser.render_type_ref(a));
+      }
+      return out;
     }
-    return out;
   }
   for sd in env.type_decls {
     if (sd.name == type_name) {
@@ -6395,16 +6801,6 @@ function is_array_recv_type(t: string): boolean {
   return true;
 }
 
-function name_ends_with(nm: string, suffix: string): boolean {
-  if (nm == suffix) {
-    return true;
-  }
-  if (nm.len() <= suffix.len()) {
-    return false;
-  }
-  return nm.ends_with(suffix);
-}
-
 function enum_type_params(enums: parser.EnumDecl[], name: string): string[] {
   for ed in enums {
     if (ed.name == name) {
@@ -6449,13 +6845,13 @@ function too_deep(heap: interpheap.Heap): Option[Value] {
 }
 
 // Runs the body of a call, which is one more active call while it runs.
-function call_block(heap: interpheap.Heap, body: ast.Stmt[], own env: Env): StepResult {
+function call_block(heap: interpheap.Heap, body: ast.Stmt[], own env: Env, captures: string[][]): StepResult {
   if let Some(abort) = too_deep(heap) {
     return StepResult { env: env, ret: abort, sig: 1 };
   }
   let depth = heap.depth.get();
   heap.depth.set(depth + 1i64);
-  let step = eval_block(body, env);
+  let step = eval_block_with_captures(body, env, captures);
   heap.depth.set(depth);
   return step;
 }
@@ -6510,7 +6906,7 @@ function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], func
     let tail = eval_stmt(fv.body[fv.body.len() - 1], leading.env);
     return coerce_int_width(tail.ret, fv.ret_type);
   }
-  let step = call_block(heap, fv.body, unsafe { share_unchecked(env) });
+  let step = call_block(heap, fv.body, unsafe { share_unchecked(env) }, []);
   if (step.sig != 1) {
     return v_void();
   }
@@ -6519,11 +6915,13 @@ function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], func
 
 function assoc_index(funcs: Funcs, type_name: string, name: string): i32 {
   let base = util.base_type_name(type_name);
-  for at in funcs.named(name) {
+  let at = funcs.first_named(name);
+  while (at >= 0) {
     let fd = funcs.decls[at];
     if (fd.name == name && fd.receiver_name.len() == 0 && util.base_type_name(fd.receiver_type) == base) {
       return at;
     }
+    at = funcs.after_named(name, at);
   }
   return -1;
 }
@@ -6572,7 +6970,8 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
   if (args.len() != fd.params.len()) {
     return v_err("arity mismatch calling `" + type_name + "." + name + "`");
   }
-  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: funcs.cells[ai] };
+  let captures = funcs.captures[ai];
+  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: captures.len() > 0 };
   if (!parser.plain_type_spelling(type_name)) {
     let targs = parser.parse_type_ref(type_name).args;
     let tps = fd.type_params;
@@ -6585,14 +6984,12 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
       t += 1;
     }
   }
-  for j in 0..fd.params.len() {
-    env = env.bind_decl(fd.params[j].name, args[j], fd.params[j].type_name);
-  }
-  let step = call_block(heap, fd.body, unsafe { share_unchecked(env) });
+  env = env.bind_params(ai, args, v_absent(), false);
+  let step = call_block(heap, fd.body, unsafe { share_unchecked(env) }, captures);
   if (step.sig != 1) {
     return v_void();
   }
-  return coerce_int_width(unwrap_try(step.ret), fd.ret_type);
+  return coerce_scalar(unwrap_try(step.ret), funcs.params[ai].result_code, fd.ret_type);
 }
 
 function tyarg_of_value(v: Value): string {
@@ -6735,10 +7132,10 @@ function bind_tyargs(env: Env, fd: parser.FuncDecl, has_recv: boolean, recv: Val
 }
 
 // A receiver method can bind its simple type arguments to constants at a call.
-function receiver_arg_names(fd: parser.FuncDecl): string[] {
+function receiver_arg_names(fd: parser.FuncDecl, receiver: parser.TypeRef): string[] {
   let names: string[] = [];
   if (fd.receiver_name.len() > 0) {
-    for a in parser.parse_type_ref(fd.receiver_type).args {
+    for a in receiver.args {
       if (a.args.len() == 0) {
         names = names.append(a.base);
       }
@@ -6834,11 +7231,13 @@ function value_type_name(v: Value): string {
   }
 }
 
-function receiver_method_index(funcs: Funcs, candidates: i32[], recv_type: string): i32 {
-  for at in candidates {
+function receiver_method_index(funcs: Funcs, name: string, recv_type: string): i32 {
+  let at = funcs.first_named(name);
+  while (at >= 0) {
     if (funcs.receivers[at] == recv_type && funcs.decls[at].receiver_name.len() > 0) {
       return at;
     }
+    at = funcs.after_named(name, at);
   }
   return -1;
 }
@@ -6900,12 +7299,14 @@ function map_key_index(heap: interpheap.Heap, m: VMap, k: Value, funcs: Funcs, a
 // the compiled code does, whether an impl declares it or the type itself.
 function has_eq_method(v: Value, funcs: Funcs, aliases: parser.TypeAlias[]): boolean {
   if let VStruct(sv) = v {
-    for at in funcs.named("eq") {
+    let at = funcs.first_named("eq");
+    while (at >= 0) {
       let fd = funcs.decls[at];
       let base = util.base_type_name(fd.receiver_type);
       if (fd.name == "eq" && (base == sv.type_name || variant_of_enum(v, base, aliases))) {
         return true;
       }
+      at = funcs.after_named("eq", at);
     }
   }
   return false;
@@ -6913,12 +7314,14 @@ function has_eq_method(v: Value, funcs: Funcs, aliases: parser.TypeAlias[]): boo
 
 function has_key_eq(k: Value, funcs: Funcs, aliases: parser.TypeAlias[]): boolean {
   if let VStruct(sv) = k {
-    for at in funcs.named("eq") {
+    let at = funcs.first_named("eq");
+    while (at >= 0) {
       let fd = funcs.decls[at];
       let base = util.base_type_name(fd.receiver_type);
       if (fd.name == "eq" && fd.impl_trait == "Eq" && (base == sv.type_name || variant_of_enum(k, base, aliases))) {
         return true;
       }
+      at = funcs.after_named("eq", at);
     }
   }
   return false;
@@ -6965,6 +7368,10 @@ function array_with(heap: interpheap.Heap, own av: VArr, args: Value[]): Value {
   }
   let elem = av.elem;
   let reserve = interpheap.get(av.store).words;
+  if (av.packed && reserve.len() == 0 && is_int_like(args[1])) {
+    let b = (vint_as_i64(args[1]) & 255i64) as u8;
+    return v_bytes_of(heap, av.bytes.with(wi, b), elem);
+  }
   let items = arr_take_els(av);
   return arr_reserved(heap, reserve, items.with(wi, args[1]), elem);
 }
@@ -6976,6 +7383,12 @@ function array_truncate(heap: interpheap.Heap, own av: VArr, args: Value[]): Val
   let n = vint_bits(args[0]);
   let elem = av.elem;
   let reserve = interpheap.get(av.store).words;
+  if (av.packed && reserve.len() == 0) {
+    if (n < av.bytes.len()) {
+      return v_bytes_of(heap, sub_bytes(av.bytes, 0, if (n < 0) { 0 } else { n }), elem);
+    }
+    return v_bytes_of(heap, av.bytes, elem);
+  }
   let items = arr_take_els(av);
   let keep = n;
   if (keep > items.len()) {
@@ -7005,7 +7418,7 @@ function arr_reserved(heap: interpheap.Heap, reserve: i64[], items: Value[], ele
   for i in items.len()..cap {
     words = words.append(reserve[1 + i]);
   }
-  return VArr { items: items, elem: elem, view: false, store: interpheap.allocate(heap, "", words, []), offset: 0 };
+  return VArr { items: items, bytes: [], packed: false, elem: elem, elem_code: scalar_code(elem), view: false, store: interpheap.allocate(heap, "", words, []), offset: 0 };
 }
 
 // .len, .with, .truncate, .append and a reserved .concat on an array; None for
@@ -7032,6 +7445,10 @@ function array_method(heap: interpheap.Heap, own av: VArr, name: string, args: V
     }
     let elem = av.elem;
     let reserve = interpheap.get(av.store).words;
+    if (av.packed && reserve.len() == 0 && is_int_like(args[0])) {
+      let b = (vint_as_i64(args[0]) & 255i64) as u8;
+      return Some(v_bytes_of(heap, av.bytes.append(b), elem));
+    }
     let items = arr_take_els(av);
     return Some(arr_reserved(heap, reserve, items.append(args[0]), elem));
   }
@@ -7179,43 +7596,74 @@ function call_method_targs(heap: interpheap.Heap, recv: Value, recv_static: stri
   return call_declared_method(heap, recv, recv_static, name, args, type_args, funcs, aliases, type_decls);
 }
 
+// The declaration that a call of method `name` on `recv` runs, or -1. A
+// method of the receiver's own type wins over a method of the enum that holds
+// the variant. An array receiver takes the first method of an array type.
+function method_target(funcs: Funcs, name: string, recv: Value, recv_type: string, aliases: parser.TypeAlias[]): i32 {
+  let first_array = -1;
+  let fallback = -1;
+  let at = funcs.first_named(name);
+  while (at >= 0) {
+    if (funcs.decls[at].receiver_name.len() > 0) {
+      if (funcs.receivers[at] == recv_type) {
+        if (first_array >= 0) {
+          return first_array;
+        }
+        return at;
+      }
+      let array_hit = recv_type == "Array" && is_array_recv_type(funcs.decls[at].receiver_type);
+      if (array_hit && first_array < 0) {
+        first_array = at;
+      }
+      if (fallback < 0 && (array_hit || variant_of_enum(recv, funcs.receivers[at], aliases))) {
+        fallback = at;
+      }
+    }
+    at = funcs.after_named(name, at);
+  }
+  return fallback;
+}
+
+// A method of the static union type wins over a method of the member that the
+// value holds, as in compiled code. -1 when the static type has no such method.
+function static_union_method(funcs: Funcs, name: string, recv: Value, recv_static: string, aliases: parser.TypeAlias[]): i32 {
+  if (recv_static.len() == 0) {
+    return -1;
+  }
+  let owner = runtime_receiver_name(recv_static);
+  if (owner == dispatch_type_name(recv) || !variant_of_enum(recv, owner, aliases)) {
+    return -1;
+  }
+  return receiver_method_index(funcs, name, owner);
+}
+
 function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: parser.StructDecl[]): Value {
   let recv_type = dispatch_type_name(recv);
   if (recv_type.len() == 0) {
     return v_err("method `" + name + "`: receiver has no type name to dispatch on");
   }
-  let candidates = funcs.named(name);
-  let own_method = receiver_method_index(funcs, candidates, recv_type) >= 0;
-  for at in candidates {
+  let at = static_union_method(funcs, name, recv, recv_static, aliases);
+  if (at < 0) {
+    at = method_target(funcs, name, recv, recv_type, aliases);
+  }
+  if (at >= 0) {
     let fd = funcs.decls[at];
-    let receiver_base = funcs.receivers[at];
-    let rt_match = receiver_base == recv_type;
-    if (!rt_match && !own_method && variant_of_enum(recv, receiver_base, aliases)) {
-      rt_match = true;
+    if (args.len() != fd.params.len()) {
+      return v_err("arity mismatch calling method `" + name + "`");
     }
-    if (!rt_match && recv_type == "Array" && is_array_recv_type(fd.receiver_type)) {
-      rt_match = true;
+    let captures = funcs.captures[at];
+    let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: captures.len() > 0 };
+    env = bind_tyargs(env, fd, true, recv, args, type_args, "");
+    let receiver_args = funcs.receiver_args[at];
+    if (receiver_args.len() > 0) {
+      env = bind_receiver_consts(env, fd.receiver_type, recv_static, receiver_args);
     }
-    if (fd.receiver_name.len() > 0 && rt_match) {
-      if (args.len() != fd.params.len()) {
-        return v_err("arity mismatch calling method `" + name + "`");
-      }
-      let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: funcs.cells[at] };
-      env = bind_tyargs(env, fd, true, recv, args, type_args, "");
-      let receiver_args = funcs.receiver_args[at];
-      if (receiver_args.len() > 0) {
-        env = bind_receiver_consts(env, fd.receiver_type, recv_static, receiver_args);
-      }
-      env = env.bind(fd.receiver_name, recv);
-      for j in 0..fd.params.len() {
-        env = env.bind_decl(fd.params[j].name, args[j], fd.params[j].type_name);
-      }
-      let step = call_block(heap, fd.body, unsafe { share_unchecked(env) });
-      if (step.sig != 1) {
-        return v_void();
-      }
-      return coerce_int_width(unwrap_try(step.ret), fd.ret_type);
+    env = env.bind_params(at, args, recv, true);
+    let step = call_block(heap, fd.body, unsafe { share_unchecked(env) }, captures);
+    if (step.sig != 1) {
+      return v_void();
     }
+    return coerce_scalar(unwrap_try(step.ret), funcs.params[at].result_code, fd.ret_type);
   }
   if (name == "to_string" && args.len() == 0) {
     match (recv) {
@@ -7350,6 +7798,10 @@ function byte_args(args: Value[]): u8[][] {
   let out: u8[][] = [];
   for a in args {
     if let VArr(av) = a {
+      if (av.packed && interpheap.get(av.store).words.len() == 0) {
+        out = out.append(av.bytes);
+        continue;
+      }
       let b = __alloc_u8(arr_len(av));
       let i = 0;
       while (i < arr_len(av)) {
@@ -7369,22 +7821,22 @@ function byte_args(args: Value[]): u8[][] {
 }
 
 function byte_value(heap: interpheap.Heap, b: u8[]): Value {
-  let out: Value[] = [];
-  for x in b {
-    out = out.append(v_int(x as i32));
-  }
-  return v_arr(heap, out);
+  return v_bytes_of(heap, b, "");
 }
 
 // A builtin that writes into its destination returns the destination, so a
 // raw-backed one keeps its reserved slots.
 function written_bytes(heap: interpheap.Heap, dest: Value, b: u8[]): Value {
   if let VArr(a) = dest {
+    let reserve = interpheap.get(a.store).words;
+    if (reserve.len() == 0) {
+      return v_bytes_of(heap, b, a.elem);
+    }
     let out: Value[] = [];
     for x in b {
       out = out.append(v_int(x as i32));
     }
-    return arr_reserved(heap, interpheap.get(a.store).words, out, a.elem);
+    return arr_reserved(heap, reserve, out, a.elem);
   }
   return byte_value(heap, b);
 }
@@ -8827,6 +9279,42 @@ function raw_mmio(name: string, w: i64[]): Value {
   return v_void();
 }
 
+// A byte view can have boxed elements in the interpreter. Copy the bytes
+// of that value while the enclosing call holds it.
+function eval_memcpy_from_view(c: ast.ExprCall, src: ast.Expr, env: Env): Value {
+  let to = eval_expr(c.args[0], env);
+  if (is_err(to)) {
+    return to;
+  }
+  let source = eval_expr(src, env);
+  if (is_err(source)) {
+    return source;
+  }
+  let count = eval_expr(c.args[2], env);
+  if (is_err(count)) {
+    return count;
+  }
+  env.heap.call_at.set((c.line, c.col));
+  if (!is_int_like(to) || !is_int_like(count)) {
+    return v_err("__memcpy: destination and length must be integers");
+  }
+  let VArr(view) = source else {
+    return v_err("__memcpy: expected a byte view");
+  };
+  let n = vint_as_i64(count);
+  if (n < 0i64 || n > arr_len(view) as i64) {
+    return v_err("__memcpy: length exceeds source view bounds");
+  }
+  let p = vint_as_i64(to) as usize;
+  for i in 0..n as i32 {
+    let b = vint_as_i64(arr_at(view, i)) as i32;
+    unsafe {
+      __store_u8(p + i as usize, b);
+    }
+  }
+  return v_void();
+}
+
 function raw_mem_load(name: string, p: usize): Value {
   unsafe {
     return match (name) {
@@ -8922,7 +9410,7 @@ function str_hash_word(s: string, at: i32, n: i32): i64 {
 }
 
 function is_sha_blocks_name(name: string): boolean {
-  return name == "__sha256_hw_blocks" || name == "__sha1_hw_blocks" || name == "__sha1x8_hw_blocks";
+  return name == "__sha256_hw_blocks" || name == "__sha1_hw_blocks" || name == "__sha1x8_hw_blocks" || name == "__sha256x8_hw_blocks";
 }
 
 function str_hash_low32(h: i64): i32 {
@@ -9019,6 +9507,9 @@ function builtin_call_func_targs_set(heap: interpheap.Heap, name: string, args: 
   let an = vint_bits(args[0]);
   if (an < 0) {
     return v_abort(aborts.alloc_size(), name + " length " + util.i32_to_string(an));
+  }
+  if (name == "__alloc_u8" || name == "__alloc_u8_uninit") {
+    return v_bytes_of(heap, __alloc_u8(an), "");
   }
   let zero = v_int(0);
   if (name == "__alloc_i64") {
@@ -9631,7 +10122,7 @@ function builtin_takes_name(name: string): boolean {
   if (is_buf_builtin(name) || is_raw_mem_builtin(name) || aes_gcm_arity(name) > 0 || is_byte_into_kernel(name) || is_limb_kernel(name)) {
     return true;
   }
-  if (checker.is_sha_hw_builtin(name) || is_sha_blocks_name(name)) {
+  if (name == "__sha256_hw_digest_block" || checker.is_sha_hw_builtin(name) || is_sha_blocks_name(name)) {
     return true;
   }
   if (util.has_str(BUILTIN_GROUP_PRINT_NAMES, name) || util.has_str(CALL_FUNC_TARGS_SET, name) || util.has_str(BUILTIN_GROUP_STRING_FROM_BYTES_UNCHECKED_NAMES, name)) {
@@ -9664,35 +10155,38 @@ function call_func_targs(heap: interpheap.Heap, name: string, args: Value[], typ
   if (fd.import_iface.len() > 0 && fd.import_iface != parser.CALLBACK_IFACE) {
     return v_err(import_refusal(name, fd.import_wit, fd.import_iface));
   }
-  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: funcs.cells[at] };
+  let captures = funcs.captures[at];
+  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: captures.len() > 0 };
   let no_recv = v_absent();
   env = bind_tyargs(env, fd, false, no_recv, args, type_args, expect);
-  for j in 0..fd.params.len() {
-    env = env.bind_decl(fd.params[j].name, args[j], fd.params[j].type_name);
-  }
-  let step = call_block(heap, fd.body, unsafe { share_unchecked(env) });
+  env = env.bind_params(at, args, no_recv, false);
+  let step = call_block(heap, fd.body, unsafe { share_unchecked(env) }, captures);
   if (step.sig != 1) {
     return v_void();
   }
-  return coerce_int_width(unwrap_try(step.ret), fd.ret_type);
+  return coerce_scalar(unwrap_try(step.ret), funcs.params[at].result_code, fd.ret_type);
 }
 
 // The function with no receiver whose name no builtin takes, or -1.
 function plain_at(funcs: Funcs, name: string): i32 {
-  for at in funcs.named(name) {
+  let at = funcs.first_named(name);
+  while (at >= 0) {
     if (funcs.plain[at] && funcs.decls[at].name == name) {
       return at;
     }
+    at = funcs.after_named(name, at);
   }
   return -1;
 }
 
 // The function with no receiver that `name` declares, or -1.
 function declared_at(funcs: Funcs, name: string): i32 {
-  for at in funcs.named(name) {
+  let at = funcs.first_named(name);
+  while (at >= 0) {
     if (funcs.decls[at].name == name && funcs.decls[at].receiver_type.len() == 0) {
       return at;
     }
+    at = funcs.after_named(name, at);
   }
   return -1;
 }
@@ -9766,6 +10260,9 @@ function call_builtin(heap: interpheap.Heap, name: string, args: Value[], funcs:
   }
   if (args.len() == 0 && checker.is_sha_hw_builtin(name)) {
     return (true, v_bool(false));
+  }
+  if (args.len() == 2 && name == "__sha256_hw_digest_block") {
+    return (true, args[0]);
   }
   if (args.len() == 2 && is_sha_blocks_name(name)) {
     return (true, byte_value(heap, []));
@@ -10054,6 +10551,7 @@ function eval_while_stmt(w: ast.StmtWhile, own env: Env): StepResult {
   let base = env.depth;
   let cur = env;
   let scoped = body_binds(w.body);
+  let captures: string[][] = [];
   while (true) {
     let cv = eval_expr(w.cond, cur);
     if (is_err(cv)) {
@@ -10069,7 +10567,10 @@ function eval_while_stmt(w: ast.StmtWhile, own env: Env): StepResult {
         return step_stop(cur, v_err("while cond not bool"));
       }
     }
-    let step = eval_block(w.body, scope_env(Env { ...cur }, scoped));
+    if (cur.cells && captures.len() == 0 && w.body.len() > 0) {
+      captures = block_capture_names(w.body);
+    }
+    let step = eval_block_with_captures(w.body, scope_env(Env { ...cur }, scoped), captures);
     if (step.sig == 2) {
       return step_none(trim_env(unsafe { share_unchecked(step.env) }, base));
     }
@@ -10148,14 +10649,14 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
         if (is_err(low)) {
           return step_stop(env, low);
         }
-        matched = match_test_passes(eval_binary("==", sv, low));
+        matched = match_test_passes(eval_binary(ast.OP_EQ, sv, low));
         if (literal.has_range) {
           let high = eval_expr(literal.range_hi, env);
           if (is_err(high)) {
             return step_stop(env, high);
           }
-          let upper: string = if (literal.range_inclusive) { "<=" } else { "<" };
-          matched = match_test_passes(eval_binary(">=", sv, low)) && match_test_passes(eval_binary(upper, sv, high));
+          let upper = if (literal.range_inclusive) { ast.OP_LE } else { ast.OP_LT };
+          matched = match_test_passes(eval_binary(ast.OP_GE, sv, low)) && match_test_passes(eval_binary(upper, sv, high));
         }
         if (matched && literal.at_binding.len() > 0) {
           bind_names = bind_names.append(literal.at_binding);
@@ -10237,12 +10738,14 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
       for bk in 0..bind_names.len() {
         bodyEnv = bodyEnv.bind_decl(bind_names[bk], bind_values[bk], bind_types[bk]);
       }
-      for st in arm.body {
-        bodyEnv = cellify_captures(bodyEnv, st, arm.body);
-      }
-      if (arm.has_guard) {
-        let guard_stmt: ast.Stmt = ast.StmtExpr { value: arm.guard, line: arm.line, op: "" };
-        bodyEnv = cellify_captures(bodyEnv, guard_stmt, arm.body);
+      if (bodyEnv.cells) {
+        for st in arm.body {
+          bodyEnv = cellify_captures(bodyEnv, st, arm.body);
+        }
+        if (arm.has_guard) {
+          let guard_stmt: ast.Stmt = ast.StmtExpr { value: arm.guard, line: arm.line, op: "" };
+          bodyEnv = cellify_captures(bodyEnv, guard_stmt, arm.body);
+        }
       }
       let pass = true;
       if (arm.has_guard) {
@@ -10275,17 +10778,27 @@ function eval_for_stmt(f: ast.StmtFor, own env: Env): StepResult {
     return step_stop(env, iv);
   }
   let elems: Value[] = [];
-  match (for_elements(iv)) {
-    Some(walked) => {
-      elems = walked;
+  let packed = packed_array(iv);
+  let n = 0;
+  match (packed) {
+    Some(pa) => {
+      n = arr_len(pa);
     },
     None => {
-      return eval_iterator_for(f, iv, env);
+      match (for_elements(iv)) {
+        Some(walked) => {
+          elems = walked;
+          n = elems.len();
+        },
+        None => {
+          return eval_iterator_for(f, iv, env);
+        }
+      }
     }
   }
   let elem_ty = "";
   let iter_ty = env.static_type_of(f.iter);
-  if (name_ends_with(iter_ty, "[]")) {
+  if (iter_ty.ends_with("[]")) {
     elem_ty = slice_unchecked(iter_ty, 0, iter_ty.len() - 2).to_owned();
   }
   if (elem_ty.len() == 0) {
@@ -10297,11 +10810,13 @@ function eval_for_stmt(f: ast.StmtFor, own env: Env): StepResult {
     }
   }
   let base = env.depth;
+  let captures: string[][] = if (n > 0 && env.cells) { block_capture_names(f.body) } else { [] };
   let cur = env;
   let i = 0;
-  while (i < elems.len()) {
-    let iter_env = bind_element(scope_env(Env { ...cur }, true), f, elems[i], elem_ty);
-    let step = eval_block(f.body, unsafe { share_unchecked(iter_env) });
+  while (i < n) {
+    let elem = match (packed) { Some(pa) => arr_at(pa, i), None => elems[i] };
+    let iter_env = bind_element(scope_env(Env { ...cur }, true), f, elem, elem_ty);
+    let step = eval_block_with_captures(f.body, unsafe { share_unchecked(iter_env) }, captures);
     if (step.sig == 2) {
       return step_none(trim_env(unsafe { share_unchecked(step.env) }, base));
     }
@@ -10422,18 +10937,14 @@ function eval_assign_stmt(a: ast.StmtAssign, own env: Env): StepResult {
   if (is_err(av)) {
     return step_stop(env, av);
   }
-  if (!env.binds_name(a.target)) {
+  let (depth, i, cell) = env.slot_of(a.target, 0);
+  if (i < 0) {
     return step_stop(env, v_err("assign to undefined `" + a.target + "`"));
   }
-  match (env.raw_value(a.target)) {
-    Some(value) => {
-      if (cell_slot_set(value, av)) {
-        return step_none(env);
-      }
-    },
-    None => {}
+  if (cell && cell_slot_set(env.slot_at(depth, i), av)) {
+    return step_none(env);
   }
-  return step_none(env.update(a.target, av));
+  return step_none(env.write_slot(depth, i, av));
 }
 
 // `x = x.with(i, v)` and `x = x.append(v)`, or a chain of them on x, release
@@ -10451,9 +10962,7 @@ function in_place_array_write(a: ast.StmtAssign, env: Env): boolean {
   if (av.view || interpheap.get(av.store).words.len() > 0) {
     return false;
   }
-  let (fd, known) = call_target("with", true, false, value, env);
-  let (fd2, known2) = call_target("append", true, false, value, env);
-  return !known && !known2;
+  return call_target("with", true, false, value, env) < 0 && call_target("append", true, false, value, env) < 0;
 }
 
 // The `.with` and `.append` calls of e, innermost first, when e chains them on
@@ -10501,8 +11010,8 @@ function write_array_in_place(a: ast.StmtAssign, own env: Env): StepResult {
     args = args.append(vs);
   }
   let cur = match (env.raw_value(a.target)) { Some(v) => v, None => { return step_stop(env, v_err("in-place write: missing binding")); } };
-  let heap = env.heap;
   let released = env.update(a.target, v_int(0));
+  let heap = released.heap;
   for i in 0..names.len() {
     let VArr(av) = cur else {
       return step_stop(released, v_err("in-place write: not an array"));
@@ -10516,6 +11025,16 @@ function write_array_in_place(a: ast.StmtAssign, own env: Env): StepResult {
     cur = out;
   }
   return step_none(released.update(a.target, cur));
+}
+
+// A packed array, which a loop reads in place rather than as a list of values.
+function packed_array(v: Value): Option[VArr] {
+  if let VArr(a) = v {
+    if (a.packed) {
+      return Some(a);
+    }
+  }
+  return None;
 }
 
 function for_elements(iv: Value): Option[Value[]] {
@@ -10567,7 +11086,7 @@ function eval_iterator_for(f: ast.StmtFor, iv: Value, own env: Env): StepResult 
 }
 
 function receiver_has_method(funcs: Funcs, recv: Value, name: string): boolean {
-  return receiver_method_index(funcs, funcs.named(name), value_type_name(recv)) >= 0;
+  return receiver_method_index(funcs, name, value_type_name(recv)) >= 0;
 }
 
 function body_binds(body: ast.Stmt[]): boolean {
@@ -10701,9 +11220,15 @@ function bind_peers(own env: Env, fv: VFunc): Env {
 }
 
 function eval_block(body: ast.Stmt[], own env: Env): StepResult {
+  return eval_block_with_captures(body, env, []);
+}
+
+function eval_block_with_captures(body: ast.Stmt[], own env: Env, captures: string[][]): StepResult {
   let cur = env;
   for i in 0..body.len() {
-    cur = cellify_captures(cur, body[i], body);
+    if (cur.cells) {
+      cur = if (captures.len() > 0) { cellify_env(cur, captures[i]) } else { cellify_captures(cur, body[i], body) };
+    }
     let r = block_stmt(body, i, cur);
     cur = r.env;
     if (r.sig != 0) {
@@ -10765,7 +11290,7 @@ pub function eval_module_argv(raw_mod: parser.Module, argv: string[]): Value {
   let all_variants = module_type_decls(mod.structs);
   let all_aliases = aliases_with_enums(mod.aliases, all_variants, mod.enums);
   let funcs = funcs_of(mod.funcs);
-  if (funcs.named("main").len() > 0) {
+  if (funcs.first_named("main") >= 0) {
     let empty_args: Value[] = [];
     return call_func(heap, "main", empty_args, funcs, all_aliases, all_variants);
   }

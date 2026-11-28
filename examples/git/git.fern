@@ -3,9 +3,9 @@
 //
 //   $ git hash-object [-w] [-t KIND] [--stdin] [FILE...]
 //   $ git cat-file (-t | -s | -p | -e) NAME
-//   $ git cat-file (--batch | --batch-check)       # names on the standard input
+//   $ git cat-file (--batch | --batch-check) [-z | -Z]
 //   $ git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...
-//   $ git verify-pack [-v] FILE.idx...
+//   $ git verify-pack [-v] [--object-format=HASH] FILE.idx...
 //   $ git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE
 //
 // The port reads loose objects and packfiles, and writes loose objects.
@@ -14,6 +14,7 @@ import "./attr";
 import "std/process";
 import "std/errno";
 import "std/io";
+import "std/io_buffered";
 import "std/string";
 import "std/u64";
 import "std/worker";
@@ -21,6 +22,7 @@ import "core/cmp";
 import "core/map";
 import "std/crypto";
 import "std/hex";
+import "std/hash/crc32";
 import "std/linediff";
 import "./color";
 import "./combine";
@@ -33,11 +35,13 @@ import "./graph";
 import "./index";
 import "./log";
 import "./mailmap";
+import "./merge";
 import "./notes";
 import "./moved";
 import "./objects";
 import "./pack";
 import "./patch";
+import "../../coreutils/lib/locale";
 import "./refs";
 import "./rev";
 import "./revwalk";
@@ -51,7 +55,7 @@ import "./store";
 import "./walk";
 import "./ws";
 
-const USAGE: string = "usage: git hash-object [-w] [-t KIND] [--stdin] [FILE...]\n   or: git cat-file (-t | -s | -p | -e) NAME\n   or: git cat-file (--batch | --batch-check)\n   or: git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...\n   or: git verify-pack [-v] FILE.idx...\n   or: git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE\n   or: git log [-n N] [--oneline] [--format=FORMAT] [NAME]\n   or: git index-pack [-o FILE.idx] FILE.pack";
+const USAGE: string = "usage: git hash-object [-w] [-t KIND] [--stdin] [FILE...]\n   or: git cat-file (-t | -s | -p | -e) NAME\n   or: git cat-file (--batch | --batch-check)\n   or: git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...\n   or: git verify-pack [-v] [--object-format=HASH] FILE.idx...\n   or: git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE\n   or: git log [-n N] [--oneline] [--format=FORMAT] [NAME]\n   or: git index-pack [-o FILE.idx] FILE.pack";
 
 function fatal(message: string): i32 {
   eprint("fatal: " + message);
@@ -89,7 +93,13 @@ function put_line(text: string): void {
 // The repository, or the exit status after its message.
 function repo_or_fail(): (refs.Repo[], i32) {
   return match (refs.find()) {
-    Ok(r) => ([r], 0),
+    Ok(r) => match (r.abbrev) {
+      Ok(_) => ([r], 0),
+      Err(message) => {
+        eprint(message);
+        ([], 128)
+      },
+    },
     Err(message) => {
       eprint(message);
       ([], 128)
@@ -173,6 +183,10 @@ function hash_object(argv: string[]): i32 {
     }
     repo = found;
   } else if let Ok(r) = refs.find() {
+    if let Err(message) = r.abbrev {
+      eprint(message);
+      return 128;
+    }
     repo = [r];
   }
   if (a.stdin) {
@@ -234,53 +248,67 @@ function cat_one(r: refs.Repo, mode: string, name: string): i32 {
   if (hash.len() == 0) {
     return fatal(if (found.message.len() > 0) { found.message } else { "Not a valid object name " + name });
   }
+  if (mode == "-e") {
+    return if (store.exists(found.store, hash)) { 0 } else { 1 };
+  }
+  if (mode == "-t" || mode == "-s") {
+    let meta = store.info(found.store, hash);
+    if (meta.why.len() == 0) {
+      put_line(if (mode == "-t") { meta.kind } else { meta.size.to_string() });
+      return 0;
+    }
+    return fatal(if (meta.why == "missing") { "git cat-file: could not get object info" } else { meta.why });
+  }
   let o = match (store.read(found.store, hash).object) {
     Ok(found) => found,
     Err(message) => {
-      if (mode == "-e") {
-        return 1;
-      }
       if (message != "missing") {
         return fatal(message);
       }
-      if (mode == "-p") {
-        return fatal("Not a valid object name " + name);
-      }
-      return fatal("git cat-file: could not get object info");
+      return fatal("Not a valid object name " + name);
     },
   };
-  if (mode == "-t") {
-    put_line(o.kind);
-  } else if (mode == "-s") {
-    put_line(o.body.len().to_string());
-  } else if (mode == "-p") {
-    match (pretty(r.width, o)) {
-      Ok(text) => {
-        put(text);
-      },
-      Err(message) => {
-        return fatal(message);
-      }
+  match (pretty(r.width, o)) {
+    Ok(text) => {
+      put(text);
+    },
+    Err(message) => {
+      return fatal(message);
     }
   }
   return 0;
 }
 
-// `--batch` and `--batch-check`: one name for each line of the standard
-// input.
-function cat_batch(r: refs.Repo, contents: boolean): i32 {
-  let input = match (io.read_all_stdin()) {
-    Ok(text) => text,
-    Err(e) => {
-      return fatal("unable to read the standard input: " + e.message());
-    },
-  };
-  let lines = input.split("\n");
-  let count = if (input.ends_with("\n") || input.len() == 0) { lines.len() - 1 } else { lines.len() };
+// Batch names may contain arbitrary path bytes. In newline mode Git reads
+// through the line ending and treats its first NUL as the end of the name.
+function cat_batch(r: refs.Repo, contents: boolean, input_term: u8, output_term: string): i32 {
+  let reader = io_buffered.byte_line_reader_new(stdin(), input_term as i32, 65536);
   let s = r.store();
-  let buf: u8[] = [];
-  for i in 0..count {
-    let name = lines[i];
+  loop {
+    let (record, next) = match (reader.next_line_bytes()) {
+      Ok(pair) => pair,
+      Err(e) => {
+        return fatal("unable to read the standard input: " + e.message());
+      },
+    };
+    reader = next;
+    let Some(bytes) = record else {
+      return 0;
+    };
+    let end = bytes.len();
+    if (end > 0 && bytes[end - 1] == input_term) {
+      end -= 1;
+      if (input_term == 10 && end > 0 && bytes[end - 1] == 13) {
+        end -= 1;
+      }
+    }
+    if (input_term == 10) {
+      let nul = __memchr_bytes(bytes, 0, 0);
+      if (nul >= 0 && nul < end) {
+        end = nul;
+      }
+    }
+    let name = unsafe { string_from_bytes_unchecked(bytes.truncate(end)) };
     // A full name needs no search: git does not look for a ref of that
     // name in a batch.
     let low = name.to_ascii_lower();
@@ -311,25 +339,20 @@ function cat_batch(r: refs.Repo, contents: boolean): i32 {
         line = hash + " " + got.kind + " " + got.size.to_string();
       }
     }
-    buf = buf.concat(line.bytes()).append(b'\n');
+    put((line + output_term).bytes());
     if (has) {
-      put(buf);
       put(body);
-      buf = [b'\n'];
-    } else if (buf.len() > 65536) {
-      put(buf);
-      buf = [];
+      put(output_term.bytes());
     }
   }
-  put(buf);
-  return 0;
 }
 
-// The status of git when the configuration has a key of a driver of the
-// attribute `diff` with no value, after its two lines. 0 for a sound
-// configuration.
+// Report a missing driver value or an invalid binary setting.
 function driver_config_status(r: refs.Repo): i32 {
   if let Some(e) = userdiff.bad_entry(r.config) {
+    if (!e.bare) {
+      return fatal("bad boolean config value '" + e.value + "' for '" + e.name + "'");
+    }
     eprint("error: " + config.missing_value(e));
     return fatal(r.config.bad(e));
   }
@@ -341,10 +364,34 @@ function cat_file(argv: string[]): i32 {
     return usage();
   }
   let mode = argv[0];
-  let batch = mode == "--batch" || mode == "--batch-check";
   let single = mode == "-t" || mode == "-s" || mode == "-p" || mode == "-e";
-  if (!(batch && argv.len() == 1) && !(single && argv.len() == 2)) {
-    return usage();
+  let input_term: u8 = 10;
+  let output_term = "\n";
+  if (single) {
+    if (argv.len() != 2) {
+      return usage();
+    }
+  } else {
+    mode = "";
+    for arg in argv {
+      if ((arg == "--batch" || arg == "--batch-check") && mode.len() == 0) {
+        mode = arg;
+      } else if (arg.len() > 1 && arg[0] == b'-') {
+        for i in 1..arg.len() {
+          if (arg[i] == b'Z') {
+            output_term = "\x00";
+          } else if (arg[i] != b'z') {
+            return usage();
+          }
+          input_term = 0;
+        }
+      } else {
+        return usage();
+      }
+    }
+    if (mode.len() == 0) {
+      return usage();
+    }
   }
   let (repo, status) = repo_or_fail();
   if (status != 0) {
@@ -353,8 +400,8 @@ function cat_file(argv: string[]): i32 {
   if (driver_config_status(repo[0]) != 0) {
     return 128;
   }
-  if (batch) {
-    return cat_batch(repo[0], mode == "--batch");
+  if (!single) {
+    return cat_batch(repo[0], mode == "--batch", input_term, output_term);
   }
   return cat_one(repo[0], mode, argv[1]);
 }
@@ -1069,7 +1116,7 @@ function log_limit(text: string): i32 {
 // "name-only" or "name-status", and `patch` holds the other forms of the
 // diff. `no_output` is `-s`. `full_diff` shows each path of a commit that
 // the pathspec selects, and `renames` finds the renames of the diff.
-struct LogOpts { lines: string[], hi: log.Highlight, gpg: sig.Programs, show_signature: boolean, notes: notes.Tree[], notes_given: boolean, show_notes: boolean, notes_default: i32, notes_extra: string[], find: treediff.Detect, moved_default: i32, word_regex: string, merges: string, merges_need: boolean, imply_patch: boolean, pick: patch.Pickaxe, follow: boolean, walk_reflogs: boolean, reflog_names: string[], date_explicit: boolean, left_right: boolean, ancestry_names: string[], mm: mailmap.Mailmap, use_mailmap: boolean, limit: i32, skip: i32, form: string, format: string, terminator: boolean, abbrev_commit: boolean, dates: date.Mode, reverse: boolean, parents: boolean, graph: boolean, diff: string, patch: patch.Opts, no_output: boolean, names_twice: boolean, full_diff: boolean, renames: boolean, decorate: i32, decorate_filter: DecorationFilter, walk: revwalk.Opts, bad: string }
+struct LogOpts { lines: string[], hi: log.Highlight, gpg: sig.Programs, show_signature: boolean, notes: notes.Tree[], notes_given: boolean, show_notes: boolean, notes_default: i32, notes_extra: string[], find: treediff.Detect, moved_default: i32, word_regex: Option[string], merges: string, merges_default: string, merges_need: boolean, imply_patch: boolean, remerge: merge.Configured[], pick: patch.Pickaxe, follow: boolean, walk_reflogs: boolean, reflog_names: string[], date_explicit: boolean, left_right: boolean, ancestry_names: string[], mm: mailmap.Mailmap, use_mailmap: boolean, limit: i32, skip: i32, form: string, format: string, terminator: boolean, abbrev_commit: boolean, dates: date.Mode, reverse: boolean, parents: boolean, graph: boolean, diff: string, patch: patch.Opts, no_output: boolean, names_twice: boolean, full_diff: boolean, renames: boolean, decorate: i32, decorate_filter: DecorationFilter, walk: revwalk.Opts, bad: string }
 
 // The patterns of grep as the options give them.
 struct GrepArgs { authors: string[], committers: string[], body: string[], all_match: boolean, invert: boolean, icase: boolean, kind: string }
@@ -1150,17 +1197,18 @@ function diff_option(o: LogOpts, argv: string[], i: i32): (LogOpts, i32) {
     let n = if (x == "--abbrev") { -1 } else if (x == "--no-abbrev") { 0 } else { log_digits(objects.part(x, 9, x.len())).max(4) };
     return (LogOpts { ...o, patch: patch.Opts { ...d, abbrev: n } }, 1);
   }
-  if (x == "-m" || x == "-c" || x == "--cc" || x == "--dd" || x == "--no-diff-merges") {
-    let m = if (x == "-m") { "separate" } else if (x == "-c") { "combined" } else if (x == "--cc") { "dense-combined" } else if (x == "--dd") { "first-parent" } else { "off" };
-    return (LogOpts { ...o, merges: m, merges_need: false, imply_patch: o.imply_patch || x == "-c" || x == "--cc" || x == "--dd" }, 1);
+  if (x == "-m" || x == "-c" || x == "--cc" || x == "--dd" || x == "--remerge-diff" || x == "--no-diff-merges") {
+    let m = if (x == "-m") { o.merges_default } else if (x == "-c") { "combined" } else if (x == "--cc") { "dense-combined" } else if (x == "--dd") { "first-parent" } else if (x == "--remerge-diff") { "remerge" } else { "off" };
+    let patch = x != "-m" && x != "--no-diff-merges";
+    return (with_merges(o, m, patch, patch), 1);
   }
   let (dm, dm_taken) = option_value(argv, i, "--diff-merges");
   if (dm_taken > 0) {
-    let m = merges_value(dm);
+    let m = merges_value(dm, o.merges_default);
     if (m.len() == 0) {
       return (LogOpts { ...o, bad: "invalid value for '--diff-merges': '" + dm + "'" }, dm_taken);
     }
-    return (LogOpts { ...o, merges: m, merges_need: m != "off" }, dm_taken);
+    return (with_merges(o, m, m != "off", false), dm_taken);
   }
   if (x == "--word-diff" || x.starts_with("--word-diff=")) {
     if (x == "--word-diff") {
@@ -1176,12 +1224,12 @@ function diff_option(o: LogOpts, argv: string[], i: i32): (LogOpts, i32) {
     return (LogOpts { ...o, bad: "error: bad --word-diff argument: " + v }, 1);
   }
   if (x == "--color-words" || x.starts_with("--color-words=")) {
-    let re = if (x == "--color-words") { "" } else { objects.part(x, 14, x.len()) };
+    let re = if (x == "--color-words") { None } else { Some(objects.part(x, 14, x.len())) };
     return (LogOpts { ...o, word_regex: re, patch: patch.Opts { ...d, word_diff: patch.WORDS_COLOR, color: true } }, 1);
   }
   let (wr, wr_taken) = option_value(argv, i, "--word-diff-regex");
   if (wr_taken > 0) {
-    return (LogOpts { ...o, word_regex: wr, patch: patch.Opts { ...d, word_diff: if (d.word_diff == patch.WORDS_NONE) { patch.WORDS_PLAIN } else { d.word_diff } } }, wr_taken);
+    return (LogOpts { ...o, word_regex: Some(wr), patch: patch.Opts { ...d, word_diff: if (d.word_diff == patch.WORDS_NONE) { patch.WORDS_PLAIN } else { d.word_diff } } }, wr_taken);
   }
   if (x == "--color-moved" || x == "--no-color-moved" || x.starts_with("--color-moved=")) {
     let form = if (x == "--no-color-moved") { moved.NO } else if (x == "--color-moved") { if (o.moved_default != moved.NO) { o.moved_default } else { moved.ZEBRA } } else { moved.parse(objects.part(x, 14, x.len())) };
@@ -1211,8 +1259,8 @@ function diff_option(o: LogOpts, argv: string[], i: i32): (LogOpts, i32) {
   if (x == "--show-signature" || x == "--no-show-signature") {
     return (LogOpts { ...o, show_signature: x == "--show-signature" }, 1);
   }
-  if (x == "--raw") {
-    return (with_form(o, patch.Opts { ...d, raw: true }), 1);
+  if (x == "--raw" || x == "--patch-with-raw") {
+    return (with_form(o, patch.Opts { ...d, raw: true, patch: d.patch || x == "--patch-with-raw" }), 1);
   }
   if (x == "-p" || x == "-u" || x == "--patch") {
     return (with_form(o, patch.Opts { ...d, patch: true }), 1);
@@ -1502,11 +1550,15 @@ function notes_of(r: refs.Repo, s_in: store.Store, o: LogOpts): (store.Store, no
 }
 
 // The diff of a merge that a value of `--diff-merges=` names, or "".
-function merges_value(v: string): string {
+// `usual` is the diff of `-m`, which `log.diffMerges` sets.
+function merges_value(v: string, usual: string): string {
   if (v == "off" || v == "none") {
     return "off";
   }
-  if (v == "on" || v == "m" || v == "separate") {
+  if (v == "on" || v == "m") {
+    return usual;
+  }
+  if (v == "separate") {
     return "separate";
   }
   if (v == "first-parent" || v == "1") {
@@ -1518,7 +1570,19 @@ function merges_value(v: string): string {
   if (v == "dense-combined" || v == "cc") {
     return "dense-combined";
   }
+  if (v == "remerge" || v == "r") {
+    return "remerge";
+  }
   return "";
+}
+
+// The options with the diff `m` of a merge (diff-merges.c of git). With
+// `need`, a merge has a diff, and with `imply`, each commit has a patch.
+// A diff from each parent and a diff of the parents merged again keep
+// each merge in a walk with paths.
+function with_merges(o: LogOpts, m: string, need: boolean, imply: boolean): LogOpts {
+  let full = m == "separate" || m == "first-parent" || m == "remerge";
+  return LogOpts { ...o, merges: m, merges_need: need, imply_patch: imply, walk: revwalk.Opts { ...o.walk, full_history: o.walk.full_history || full } };
 }
 
 // The options of the diff that the configuration sets.
@@ -1955,7 +2019,8 @@ function commit_changes(st: store.Store, c: log.Commit, parent: string, o: LogOp
 }
 
 // The diff of a merge that the options select (`--diff-merges=` of git):
-// "off", "first-parent", "separate", "combined" or "dense-combined".
+// "off", "first-parent", "separate", "combined", "dense-combined" or
+// "remerge".
 // `--first-parent` gives the diff from the first parent, unless an option
 // selects another diff.
 function merge_mode(o: LogOpts): string {
@@ -1966,8 +2031,16 @@ function merge_mode(o: LogOpts): string {
 }
 
 // The changes of a commit from a parent, and the parent of `-m` for the
-// line `commit HASH (from PARENT)`, or "".
-struct Diff { from: string, changes: treediff.Change[] }
+// line `commit HASH (from PARENT)`, or "". For `--remerge-diff`, the
+// changes are from the merge of the two parents: `remerge` is true,
+// `headers` holds the messages of the conflicts of each path, and
+// `header_pairs` is true when a path with a message and no change has a
+// patch. `note` is the line of git for a merge of more than two parents.
+struct Diff { from: string, changes: treediff.Change[], headers: Map[string, string[]], remerge: boolean, header_pairs: boolean, note: string }
+
+function diff_of(from: string, changes: treediff.Change[]): Diff {
+  return Diff { from: from, changes: changes, headers: Map { }, remerge: false, header_pairs: false, note: "" };
+}
 
 // The diffs of the commit `c`: one for a commit with one parent or none,
 // and for a merge none, one from the first parent, or one from each
@@ -1976,7 +2049,7 @@ function commit_diffs(st: store.Store, c: log.Commit, parents: string[], o: LogO
   let mode = merge_mode(o);
   if (parents.len() <= 1 || mode == "first-parent") {
     let (s1, changes, path) = commit_changes(st, c, if (parents.len() > 0) { parents[0] } else { "" }, o, follow);
-    return (s1, [Diff { from: "", changes: changes }], path);
+    return (s1, [diff_of("", changes)], path);
   }
   if (mode != "separate") {
     return (st, [], follow);
@@ -1988,14 +2061,14 @@ function commit_diffs(st: store.Store, c: log.Commit, parents: string[], o: LogO
     let (s2, changes, path2) = commit_changes(s, c, p, o, follow);
     s = s2;
     path = path2;
-    out = out.append(Diff { from: p, changes: changes });
+    out = out.append(diff_of(p, changes));
   }
   return (s, out, path);
 }
 
-// True when a diff has a change.
+// True when a diff has a change, or a line that git shows with no change.
 function any_change(diffs: Diff[]): boolean {
-  return diffs.any((d: Diff): boolean => d.changes.len() > 0);
+  return diffs.any((d: Diff): boolean => d.changes.len() > 0 || d.header_pairs || d.note.len() > 0);
 }
 
 // The source of the file `path` that the commit adds, as `--follow` finds
@@ -2042,6 +2115,12 @@ function commit_diff(st: store.Store, c: log.Commit, parent: string, o: LogOpts,
       base = log.commit_of(parent, p.body).tree;
     }
   }
+  return tree_diff(s, base, c, o, follow);
+}
+
+// The changes of the commit `c` against the tree `base`, or against no
+// tree for "", with the renames.
+function tree_diff(s: store.Store, base: string, c: log.Commit, o: LogOpts, follow: string): (store.Store, treediff.Change[], string) {
   if (o.follow) {
     let (after, found) = treediff.changes(s, base, c.tree, [follow]);
     // git looks for the source only of a path that is the pathspec.
@@ -2065,6 +2144,86 @@ function commit_diff(st: store.Store, c: log.Commit, parent: string, o: LogOpts,
   }
   let (s4, renamed) = treediff.detect(after, found, o.find, base, items);
   return (s4, renamed, follow);
+}
+
+// The graph of the merge bases of `--remerge-diff` after the walk shows
+// the commit `h`, or nothing when the walk changes no parents. git finds
+// the merge bases with the parents that the walk gave to each commit:
+// each commit before the first one with `--simplify-merges`, and each
+// shown commit with the other walks.
+function bases_graph(w: revwalk.Walk, bases: walk.Graph[], h: string): walk.Graph[] {
+  if (w.parents.is_empty()) {
+    return bases;
+  }
+  let with_parents = (g: walk.Graph, c: string, ps: string[]): walk.Graph => {
+    let (g1, n) = walk.node(g, c);
+    return walk.Graph { ...g1, nodes: g1.nodes.insert(c, walk.Node { ...n, parents: ps }) };
+  };
+  if (bases.len() == 0 && w.opts.simplify_merges) {
+    let g = w.g;
+    for e in w.parents.entries() {
+      let (c, ps) = e;
+      g = with_parents(g, c, ps);
+    }
+    return [g];
+  }
+  let Some(ps) = w.parents.get(h) else {
+    return bases;
+  };
+  return [with_parents(if (bases.len() > 0) { bases[0] } else { w.g }, h, ps)];
+}
+
+// The diff of the merge `c` of the two commits `parents` against the
+// merge of the two in memory (`do_remerge_diff` of git), and the reason
+// why the merge stops, or "". Each merge shows the line of git for a
+// value of the configuration that git refuses. With `wanted` false, no
+// option reads the diff of the merge, and the port does not do it.
+// `bases` holds the graph of the merge bases when it is not `g_in`.
+function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, parents: string[], o: LogOpts, least: i32, wanted: boolean, follow: string): (walk.Graph, Diff, string, string) {
+  let none = Diff { ...diff_of("", []), remerge: true };
+  let read = if (o.remerge.len() > 0) { o.remerge[0] } else { merge.Configured { o: merge.defaults(), error: "", fatal: "" } };
+  if (read.fatal.len() > 0) {
+    if (read.error.len() > 0) {
+      eprint(read.error);
+    }
+    return (g_in, none, follow, read.fatal);
+  }
+  if (!wanted) {
+    return (g_in, none, follow, "");
+  }
+  let g = g_in;
+  let labels: string[] = [];
+  for p in parents {
+    let (g1, pc) = walk.commit(g, p);
+    g = g1;
+    labels = labels.append(refs.short_of(g.store, p, least) + " (" + log.subject(pc.message) + ")");
+  }
+  let history = if (bases.len() > 0) { walk.Graph { ...bases[0], store: g.store } } else { g };
+  let (g2, found_bases) = walk.merge_bases(history, parents[0], [parents[1]]);
+  let merged = merge.merge_commits(g2, merge.Options { ...read.o, abbrev: least, attrs: o.patch.attrs, patch_headers: o.patch.patch }, found_bases, parents[0], parents[1], labels[0], labels[1]);
+  g = walk.Graph { ...g, store: merged.store };
+  for w in merged.warnings {
+    eprint(w);
+  }
+  if (merged.fatal.len() > 0) {
+    return (g, none, follow, merged.fatal);
+  }
+  let (s1, found, path) = tree_diff(g.store, merged.tree, c, o, follow);
+  let changes = found;
+  if (o.pick.kind != 0) {
+    let (s2, kept) = patch.pickaxe(s1, found, o.pick, o.patch);
+    s1 = s2;
+    changes = kept;
+  }
+  let items = if (o.full_diff) { [] } else { o.walk.items };
+  let headers: Map[string, string[]] = Map { };
+  for m in merged.messages {
+    if (items.len() == 0 || treediff.interesting(items, m.path.bytes(), false) > 0) {
+      headers = headers.insert(m.path, m.lines);
+    }
+  }
+  let d = Diff { from: "", changes: changes, headers: headers, remerge: items.len() == 0 || !headers.is_empty(), header_pairs: !headers.is_empty() && o.pick.kind == 0, note: "" };
+  return (walk.Graph { ...g, store: s1 }, d, path, "");
 }
 
 // The lines of `--name-only` or `--name-status`.
@@ -2297,7 +2456,10 @@ function line_log_init(r: refs.Repo, w_in: revwalk.Walk, args: string[]): (revwa
 // and its text had no line end at its end.
 // `follow` is the path that `--follow` follows now.
 // `hidden` is true when the last commit gave no text.
-struct Shown { graph: graph.Graph, any: boolean, missing: boolean, follow: string, hidden: boolean, failed: boolean, fatal: string }
+// `bases` holds the graph of the merge bases of `--remerge-diff` when the
+// walk changes the parents of its commits: git finds the merge bases
+// with the changed parents of each commit that it showed.
+struct Shown { graph: graph.Graph, any: boolean, missing: boolean, follow: string, hidden: boolean, failed: boolean, fatal: string, bases: walk.Graph[] }
 
 // The padding of the graph before a line, or "" with no graph.
 function graph_pad(o: LogOpts, sh: Shown): (Shown, string) {
@@ -2393,7 +2555,7 @@ function entry_text(st: store.Store, c: log.Commit, o: LogOpts, ctx: log.Context
     out += "\n";
   }
   sh = Shown { ...sh, missing: missing };
-  if (changes.len() == 0) {
+  if (changes.len() == 0 && !o.patch.header_pairs) {
     return (s, out, sh);
   }
   if (o.form != "oneline" && !empty) {
@@ -2471,8 +2633,16 @@ function log_entry(st: store.Store, c: log.Commit, o_in: LogOpts, ctx: log.Conte
   let merge = ctx.parents.len() > 1;
   let o = merge_forms(o_in, merge);
   let mode = merge_mode(o);
-  let wanted = o.diff.len() > 0 || !o.no_output && patch.any(o.patch);
-  if (!wanted) {
+  if (known.len() > 0 && known[0].len() == 1 && known[0][0].note.len() > 0) {
+    let (s0, text0, sh0) = entry_text(st, c, o, ctx, least, sh_in, []);
+    return (s0, text0 + known[0][0].note, sh0);
+  }
+  let wanted = diff_wanted(o);
+  // With no form of the diff, git still reads the diff from each parent
+  // when an option asks for a diff, and shows the merge one time for each
+  // parent with a change.
+  let each_parent = merge && mode == "separate" && (o.merges_need || o.pick.kind != 0 || o.follow);
+  if (!wanted && !each_parent) {
     return entry_text(st, c, o, ctx, least, sh_in, []);
   }
   if (merge && (mode == "combined" || mode == "dense-combined")) {
@@ -2491,8 +2661,9 @@ function log_entry(st: store.Store, c: log.Commit, o_in: LogOpts, ctx: log.Conte
   }
   let out = "";
   for d in diffs {
-    if (d.changes.len() > 0) {
-      let (s2, text, sh2) = entry_text(s, c, o, log.Context { ...ctx, from: d.from }, least, sh, d.changes);
+    if (d.changes.len() > 0 || d.header_pairs) {
+      let shown = LogOpts { ...o, patch: patch.Opts { ...o.patch, headers: d.headers, remerge: d.remerge, header_pairs: d.header_pairs } };
+      let (s2, text, sh2) = entry_text(s, c, shown, log.Context { ...ctx, from: d.from }, least, sh, if (wanted) { d.changes } else { [] });
       s = s2;
       sh = sh2;
       out += text;
@@ -2502,6 +2673,11 @@ function log_entry(st: store.Store, c: log.Commit, o_in: LogOpts, ctx: log.Conte
     return (s, out, sh);
   }
   return entry_text(s, c, o, ctx, least, sh, []);
+}
+
+// True when a form of the diff shows the changes of a commit.
+function diff_wanted(o: LogOpts): boolean {
+  return o.diff.len() > 0 || !o.no_output && patch.any(o.patch);
 }
 
 // The text of a merge with its combined diff (`diff_tree_combined` of
@@ -2736,7 +2912,7 @@ function reflog_walk(r: refs.Repo, w_in: revwalk.Walk, o: LogOpts, names: string
     w = revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s2 } };
     decorations = by;
   }
-  let sh = Shown { graph: graph.graph_new(o.patch.color), any: false, missing: false, follow: "", hidden: false, failed: false, fatal: "" };
+  let sh = Shown { graph: graph.graph_new(o.patch.color), any: false, missing: false, follow: "", hidden: false, failed: false, fatal: "", bases: [] };
   let buf: u8[] = [];
   let count = 0;
   let skipped = 0;
@@ -2855,13 +3031,41 @@ function log_show(w_in: revwalk.Walk, item: LogItem, o: LogOpts, decorations: Ma
     let (s7, text2, after2) = entry_text(w.g.store, c, LogOpts { ...o, patch: patch.Opts { ...o.patch, line_ranges: ranges } }, ctx, least, sh, changes);
     return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s7 } }, text2, after2);
   }
+  if (merge_mode(o) == "remerge") {
+    sh = Shown { ...sh, bases: bases_graph(w, sh.bases, h) };
+  }
+  // git looks at the diff of a merge when an option asks for a diff of
+  // each commit or of each merge.
+  let asked = o.merges_need || diff_wanted(o) || o.pick.kind != 0 || o.follow;
+  if (ps.len() > 1 && asked && merge_mode(o) == "remerge") {
+    let forms = merge_forms(o, true);
+    let diffs = [Diff { ...diff_of("", []), note: "diff: warning: Skipping remerge-diff for octopus merges.\n" }];
+    if (ps.len() == 2) {
+      let (g5, d, path, died) = remerge_diff(w.g, sh.bases, c, ps, forms, least, diff_wanted(forms) || o.pick.kind != 0 || o.follow, sh.follow);
+      w = revwalk.Walk { ...w, g: g5 };
+      if (died.len() > 0) {
+        return (w, "", Shown { ...sh, fatal: died });
+      }
+      sh = Shown { ...sh, follow: path };
+      diffs = [d];
+    }
+    if ((o.pick.kind != 0 || o.follow) && !any_change(diffs)) {
+      store.release(w.g.store);
+      return (w, "", Shown { ...sh, hidden: true });
+    }
+    let (s8, text3, after3) = log_entry(w.g.store, c, o, ctx, least, sh, [diffs]);
+    store.release(s8);
+    return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s8 } }, text3, after3);
+  }
   // With the pickaxe and with --follow, a commit with no changes is not
   // shown, but the graph still takes it.
   if (o.pick.kind != 0 || o.follow) {
     let (s4, diffs, path) = commit_diffs(w.g.store, c, ps, merge_forms(o, ps.len() > 1), sh.follow);
     w = revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s4 } };
     sh = Shown { ...sh, follow: path };
-    if (!any_change(diffs)) {
+    // git shows a merge before its combined diff, with or without paths.
+    let combined = ps.len() > 1 && (merge_mode(o) == "combined" || merge_mode(o) == "dense-combined");
+    if (!any_change(diffs) && !combined) {
       return (w, "", Shown { ...sh, hidden: true });
     }
     let (s5, text1, after1) = log_entry(w.g.store, c, o, ctx, least, sh, [diffs]);
@@ -2940,11 +3144,40 @@ function log_command(argv: string[]): i32 {
   if (driver_config_status(r) != 0) {
     return 128;
   }
-  let o = LogOpts { lines: [], hi: log.no_highlight(), gpg: gpg_programs(r), show_signature: r.config.flag("log.showsignature", false), notes: [], notes_given: false, show_notes: false, notes_default: -1, notes_extra: [], find: treediff.detect_default(), moved_default: moved.NO, word_regex: r.config.get("diff.wordregex").unwrap_or(""), merges: "", merges_need: false, imply_patch: false, pick: patch.no_pickaxe(), follow: false, walk_reflogs: argv.any((a: string): boolean => a == "-g" || a == "--walk-reflogs"), reflog_names: [], date_explicit: false, left_right: false, ancestry_names: [], mm: mailmap.empty(), use_mailmap: r.config.flag("log.mailmap", true), limit: -1, skip: 0, form: "medium", format: "", terminator: false, abbrev_commit: false, dates: date.normal_mode(), reverse: false, parents: false, graph: false, diff: "", patch: patch.defaults(), no_output: false, names_twice: false, full_diff: false, renames: true, decorate: 0, decorate_filter: DecorationFilter { include: [], exclude: [], config_exclude: r.config.all("log.excludedecoration").map((p: string): string => ref_pattern(p)), clear: r.config.get("log.initialdecorationset").unwrap_or("") == "all" }, walk: revwalk.options(), bad: "" };
+  let o = LogOpts { lines: [], hi: log.no_highlight(), gpg: gpg_programs(r), show_signature: r.config.flag("log.showsignature", false), notes: [], notes_given: false, show_notes: false, notes_default: -1, notes_extra: [], find: treediff.detect_default(), moved_default: moved.NO, word_regex: None, merges: "", merges_default: "separate", merges_need: false, imply_patch: false, remerge: [], pick: patch.no_pickaxe(), follow: false, walk_reflogs: argv.any((a: string): boolean => a == "-g" || a == "--walk-reflogs"), reflog_names: [], date_explicit: false, left_right: false, ancestry_names: [], mm: mailmap.empty(), use_mailmap: r.config.flag("log.mailmap", true), limit: -1, skip: 0, form: "medium", format: "", terminator: false, abbrev_commit: false, dates: date.normal_mode(), reverse: false, parents: false, graph: false, diff: "", patch: patch.defaults(), no_output: false, names_twice: false, full_diff: false, renames: true, decorate: 0, decorate_filter: DecorationFilter { include: [], exclude: [], config_exclude: r.config.all("log.excludedecoration").map((p: string): string => ref_pattern(p)), clear: r.config.get("log.initialdecorationset").unwrap_or("") == "all" }, walk: revwalk.options(), bad: "" };
   let g = GrepArgs { authors: [], committers: [], body: [], all_match: false, invert: false, icase: false, kind: "basic" };
-  let renames_value = r.config.get("diff.renames").unwrap_or("true").to_ascii_lower();
-  let copies = renames_value == "copies" || renames_value == "copy";
-  o = LogOpts { ...o, patch: diff_config(r, o.patch), renames: copies || r.config.flag("diff.renames", true), find: treediff.Detect { ...o.find, copies: copies }, walk: revwalk.Opts { ...o.walk, reflog_walk: o.walk_reflogs } };
+  for e in r.config.entries {
+    if (e.name == "diff.renames") {
+      let low = e.value.to_ascii_lower();
+      let copies = low == "copies" || low == "copy";
+      let enabled = if (copies) { 1 } else { e.maybe_bool() };
+      if (enabled < 0) {
+        return fatal("bad boolean config value '" + e.value + "' for 'diff.renames'");
+      }
+      o = LogOpts { ...o, renames: enabled == 1, find: treediff.Detect { ...o.find, copies: copies } };
+    }
+    if (e.name == "diff.algorithm") {
+      if (e.bare) {
+        eprint("error: " + config.missing_value(e));
+        return fatal(r.config.bad(e));
+      }
+      if (diff_algorithm(o.patch.algo, e.value).algorithm < 0) {
+        eprint("error: unknown value for config 'diff.algorithm': " + e.value);
+        return fatal(r.config.bad(e));
+      }
+    }
+    if (e.name == "log.diffmerges") {
+      let m = merges_value(e.value, "separate");
+      if (e.bare || m.len() == 0) {
+        if (e.bare) {
+          eprint("error: " + config.missing_value(e));
+        }
+        return fatal(r.config.bad(e));
+      }
+      o = LogOpts { ...o, merges_default: m };
+    }
+  }
+  o = LogOpts { ...o, patch: diff_config(r, o.patch), walk: revwalk.Opts { ...o.walk, reflog_walk: o.walk_reflogs } };
   if let Some(v) = r.config.get("diff.colormoved") {
     let form = moved.parse(v);
     if (form >= 0) {
@@ -3094,10 +3327,13 @@ function log_command(argv: string[]): i32 {
   if (o.names_twice) {
     return fatal("options '--name-only', '--name-status', '--check', and '-s' cannot be used together");
   }
-  if (o.word_regex.len() > 0 && o.patch.word_diff != patch.WORDS_NONE) {
-    let re = bre.bre_compile_syntax(o.word_regex, bre.Syntax { ...bre.posix_basic(), extended: true, newline_anchor: true, multiline: true });
-    let d = if (re.err.len() > 0) { patch.Opts { ...o.patch, word_regex_error: o.word_regex } } else { patch.Opts { ...o.patch, word_regex: [re] } };
-    o = LogOpts { ...o, patch: d };
+  if (o.patch.word_diff != patch.WORDS_NONE) {
+    o = LogOpts { ...o, patch: patch.Opts { ...o.patch, word_utf8: locale.utf8(true) } };
+    if let Some(explicit) = o.word_regex {
+      o = LogOpts { ...o, patch: patch.with_word_pattern(patch.Opts { ...o.patch, driver_words: false }, explicit.bytes()) };
+    } else if let Some(fallback) = r.config.get("diff.wordregex") {
+      o = LogOpts { ...o, patch: patch.with_word_pattern(o.patch, fallback.bytes()) };
+    }
   }
   let pretty_given = args.any((a: string): boolean => a == "--oneline" || a.starts_with("--pretty") || a.starts_with("--format"));
   if (!o.notes_given && (!pretty_given || o.form == "format" && o.format.contains("%N"))) {
@@ -3111,7 +3347,10 @@ function log_command(argv: string[]): i32 {
   if (o.imply_patch && o.diff.len() == 0 && !o.no_output && !patch.any(o.patch)) {
     o = LogOpts { ...o, patch: patch.Opts { ...o.patch, patch: true } };
   }
-  if (o.patch.patch || o.patch.color || o.diff == "check" || o.lines.len() > 0) {
+  if (o.merges == "remerge") {
+    o = LogOpts { ...o, remerge: [merge.configured(r.config, merge.Options { ...merge.defaults(), repo: Some(r) }, env("GIT_MERGE_VERBOSITY").unwrap_or(""))] };
+  }
+  if (o.patch.patch || o.patch.stat || o.patch.numstat || o.patch.shortstat || o.pick.kind == 2 || o.walk.cherry_pick || o.walk.cherry_mark || o.patch.color || o.diff == "check" || o.lines.len() > 0 || o.merges == "remerge") {
     o = LogOpts { ...o, patch: patch.Opts { ...o.patch, attrs: [attr.load(r)], drivers: userdiff.from_config(r.config) } };
   }
   o = LogOpts { ...o, patch: patch.Opts { ...o.patch, abbrev: o.patch.abbrev.min(2 * st0.width) } };
@@ -3185,7 +3424,7 @@ function log_command(argv: string[]): i32 {
     }
     o = LogOpts { ...o, walk: revwalk.Opts { ...o.walk, ancestry_of: o.walk.ancestry_of.append(at) } };
   }
-  w = revwalk.Walk { ...w, opts: o.walk };
+  w = revwalk.Walk { ...w, opts: o.walk, patch_opts: o.patch };
   if (o.walk_reflogs) {
     if (o.reverse) {
       return fatal("options '--reverse' and '--walk-reflogs' cannot be used together");
@@ -3240,7 +3479,7 @@ function log_command(argv: string[]): i32 {
   }
   let shown: string[] = [];
   let buf: u8[] = [];
-  let sh = Shown { graph: graph.graph_new(o.patch.color), any: false, missing: false, follow: if (o.follow) { items[0] } else { "" }, hidden: false, failed: false, fatal: "" };
+  let sh = Shown { graph: graph.graph_new(o.patch.color), any: false, missing: false, follow: if (o.follow) { items[0] } else { "" }, hidden: false, failed: false, fatal: "", bases: [] };
   let p = Pull { w: w, skipped: 0, count: 0, candidates: [] };
   // The boundary commits to show after the walk (`get_revision_internal`),
   // and the commits after the current one, for the visual roots of the
@@ -3360,7 +3599,16 @@ function index_names(data: string, offsets: i64[], raw: i32): string[][] {
 
 const INDEX_PACK_USAGE: string = "usage: git index-pack [-v] [-o <index-file>] [--keep | --keep=<msg>] [--[no-]rev-index] [--verify] [--strict[=<msg-id>=<severity>...]] [--fsck-objects[=<msg-id>=<severity>...]] (<pack-file> | --stdin [--fix-thin] [<pack-file>])";
 
-struct PackArgs { verbose: boolean, verify: boolean, stdin: boolean, thin: boolean, rev: boolean, out: string, file: string, keep: string, keeps: boolean, version: i32, limit: i64, format: string, bad: string, checking: checkpack.Policy, failure: string }
+// An explicit --object-format must name a hash, even in a repository.
+function pack_hash_width(name: string): Result[i32, string] {
+  let width = objects.width_of(name);
+  if (width == 0 || name == "") {
+    return Err("unknown hash algorithm '" + name + "'");
+  }
+  return Ok(width);
+}
+
+struct PackArgs { verbose: boolean, verify: boolean, stdin: boolean, thin: boolean, rev: boolean, out: string, file: string, keep: string, keeps: boolean, version: i32, limit: i64, width: i32, bad: string, checking: checkpack.Policy, failure: string }
 
 // The number at the start of `text` in base 10, or in the base that the C
 // function `strtoul` gives for base 0 when `c` is true: 0x for 16 and 0
@@ -3388,7 +3636,7 @@ function number_of(text: string, c: boolean): (i64, i32) {
 }
 
 function pack_args(argv: string[]): PackArgs {
-  let a = PackArgs { verbose: false, verify: false, stdin: false, thin: false, rev: true, out: "", file: "", keep: "", keeps: false, version: 2, limit: 2147483647, format: "", bad: "", checking: checkpack.policy(), failure: "" };
+  let a = PackArgs { verbose: false, verify: false, stdin: false, thin: false, rev: true, out: "", file: "", keep: "", keeps: false, version: 2, limit: 2147483647, width: 0, bad: "", checking: checkpack.policy(), failure: "" };
   let i = 0;
   while (i < argv.len()) {
     let x = argv[i];
@@ -3441,7 +3689,14 @@ function pack_args(argv: string[]): PackArgs {
         return PackArgs { ...a, bad: x };
       }
     } else if (x.starts_with("--object-format=")) {
-      a = PackArgs { ...a, format: objects.part(x, 16, x.len()) };
+      match (pack_hash_width(objects.part(x, 16, x.len()))) {
+        Ok(width) => {
+          a = PackArgs { ...a, width: width };
+        },
+        Err(message) => {
+          return PackArgs { ...a, failure: message };
+        }
+      }
     } else if (x.starts_with("-") || a.file.len() > 0) {
       return PackArgs { ...a, bad: "usage" };
     } else {
@@ -3555,6 +3810,10 @@ function index_pack(argv: string[]): i32 {
   let repo: refs.Repo[] = [];
   let level = 1;
   if let Ok(r) = refs.find() {
+    if let Err(message) = r.abbrev {
+      eprint(message);
+      return 128;
+    }
     repo = [r];
     match (zlib_level(r)) {
       Ok(v) => {
@@ -3575,23 +3834,14 @@ function index_pack(argv: string[]): i32 {
     eprint(INDEX_PACK_USAGE);
     return 129;
   }
-  let algo = objects.SHA1;
-  if (a.format.len() > 0) {
-    algo = objects.width_of(a.format);
-    if (algo == 0) {
-      return fatal("unknown hash algorithm '" + a.format + "'");
-    }
-  }
-  if (repo.len() > 0 && a.format.len() == 0) {
-    algo = repo[0].width;
-  }
+  let algo = if (a.width > 0) { a.width } else if (repo.len() > 0) { repo[0].width } else { objects.SHA1 };
   if (a.thin && !a.stdin) {
     return fatal("the option '--fix-thin' requires '--stdin'");
   }
   if (a.stdin && repo.len() == 0) {
     return fatal("--stdin requires a git repository");
   }
-  if (a.stdin && a.format.len() > 0) {
+  if (a.stdin && a.width > 0) {
     return fatal("options '--object-format' and '--stdin' cannot be used together");
   }
   if (a.verify && a.file.len() == 0) {
@@ -3832,7 +4082,7 @@ function pack_path(file: string): string {
   if (file.ends_with(".idx")) {
     return objects.part(file, 0, file.len() - 4) + ".pack";
   }
-  return file;
+  return if (file.ends_with(".pack")) { file } else { file + ".pack" };
 }
 
 // The places of the index in the order of the offsets in the packfile.
@@ -3863,21 +4113,122 @@ function at_offset(ix: pack.Index, order: i32[], offset: i64): i32 {
   return -1;
 }
 
-// True if the two checksums of the files hold: the hash of the packfile at
-// its end and in the index, and the hash of the index at its end.
-function checksums_ok(a: i32, data: string, idx: u8[]): boolean {
+// Check the pack before reading its objects. Git checks the index trailer
+// after reporting the objects and the chain lengths.
+function pack_checksum_ok(width: i32, data: string): boolean {
   let n = data.len();
-  let m = idx.len();
-  let raw = a;
-  if (n < 12 + raw || data[0] != b'P' || data[1] != b'A' || data[2] != b'C' || data[3] != b'K') {
+  if (n < 12 + width) {
     return false;
   }
   let view = data.as_bytes();
-  let sum = hex.encode(objects.digest(a, view[0:n - raw]));
-  if (sum != hex.encode(view[n - raw:n]) || sum != hex.encode(array.slice(idx, m - 2 * raw, m - raw))) {
-    return false;
+  return hex.encode(objects.digest(width, view[0:n - width])) == hex.encode(view[n - width:n]);
+}
+
+// None means the index could not locate or identify the packed objects.
+// Buffer the listing until all entries are known to belong to this pack.
+function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean): Option[boolean] {
+  let order = by_offset(ix);
+  let text = data;
+  let src = pack.memory(text, (name: u8[]): i64 => pack.offset_of(ix, name), a);
+  let cache = pack.cache_new();
+  let bytes = data.as_bytes();
+  let pack_end = (data.len() - a) as i64;
+  let crcs_ok = true;
+  let chains: i32[] = [];
+  let out: u8[] = [];
+  for k in 0..order.len() {
+    let name = pack.hex_name_at(ix, order[k]);
+    let offset = pack.offset_at(ix, order[k]);
+    let end = if (k + 1 < order.len()) { pack.offset_at(ix, order[k + 1]) } else { pack_end };
+    if (offset < 12 || offset >= end || end > pack_end) {
+      return None;
+    }
+    if (ix.version == 2 && crc32.of(bytes[offset as i32:end as i32]) as i64 != pack.crc_at(ix, order[k])) {
+      crcs_ok = false;
+    }
+    let (made, kept) = pack.object_cached(src, offset, cache);
+    cache = kept;
+    let Ok(o) = made else {
+      return None;
+    };
+    if (objects.hash_of(a, o.kind, o.body) != name) {
+      return None;
+    }
+    if (!verbose) {
+      continue;
+    }
+    let Ok(chain) = pack.chain_in(src, offset) else {
+      return None;
+    };
+    let depth = chain.len() - 1;
+    while (chains.len() <= depth) {
+      chains = chains.append(0);
+    }
+    chains = chains.with(depth, chains[depth] + 1);
+    let line = name + " " + (o.kind + "      ").take(6) + " " + pack.entry_in(pack.whole(text, a), offset).size.to_string() + " " + (end - offset).to_string() + " " + offset.to_string();
+    if (depth > 0) {
+      let base = at_offset(ix, order, chain[1]);
+      if (base < 0) {
+        return None;
+      }
+      line = line + " " + depth.to_string() + " " + pack.hex_name_at(ix, base);
+    }
+    out = out.concat((line + "\n").bytes());
   }
-  return hex.encode(objects.digest(a, array.slice(idx, 0, m - raw))) == hex.encode(array.slice(idx, m - raw, m));
+  if (verbose) {
+    put(out);
+    if (chains.len() > 0) {
+      put_line("non delta: " + chains[0].to_string() + plural(chains[0]));
+    }
+    for d in 1..chains.len() {
+      if (chains[d] > 0) {
+        put_line("chain length = " + d.to_string() + ": " + chains[d].to_string() + plural(chains[d]));
+      }
+    }
+  }
+  return Some(crcs_ok);
+}
+
+// index-pack compares packed objects with existing objects of the same
+// name in the current repository before it reports index differences.
+function existing_pack_error(a: i32, data: string, actual: pack.Index): string {
+  let Ok(repo) = refs.find() else {
+    return "";
+  };
+  if (repo.width != a) {
+    return "";
+  }
+  let st = repo.store();
+  let src = pack.memory(data, (name: u8[]): i64 => pack.offset_of(actual, name), a);
+  let cache = pack.cache_new();
+  for i in by_offset(actual) {
+    let name = pack.hex_name_at(actual, i);
+    let info = store.info(st, name);
+    st = info.store;
+    if (info.why == "missing") {
+      continue;
+    }
+    if (info.why != "") {
+      return "fatal: cannot read existing object info " + name;
+    }
+    let (entry, kept) = pack.object_cached(src, pack.offset_at(actual, i), cache);
+    cache = kept;
+    let Ok(packed) = entry else {
+      return "fatal: cannot read packed object " + name;
+    };
+    if (packed.kind == info.kind && packed.body.len() as i64 == info.size) {
+      let found = store.read(st, name);
+      st = found.store;
+      let Ok(obj) = found.object else {
+        return "fatal: cannot read existing object " + name;
+      };
+      if (obj.kind == packed.kind && obj.body == packed.body) {
+        continue;
+      }
+    }
+    return "fatal: SHA1 COLLISION FOUND WITH " + name + " !";
+  }
+  return "";
 }
 
 // Checks each object of one packfile: its chain of deltas gives an object
@@ -3885,90 +4236,127 @@ function checksums_ok(a: i32, data: string, idx: u8[]): boolean {
 // each object in the order of the packfile, and the lengths of the chains.
 function verify_one(a: i32, file: string, verbose: boolean): boolean {
   let path = pack_path(file);
-  let Ok(data) = unsafe { map_file_unchecked(path) } else {
-    eprint("fatal: Cannot open existing pack file '" + file + "'");
-    return false;
-  };
   let idx_path = objects.part(path, 0, path.len() - 5) + ".idx";
+  let Ok(data) = unsafe { map_file_unchecked(path) } else {
+    eprint("fatal: Cannot open existing pack file '" + idx_path + "'");
+    return false;
+  };
   let Ok(idx) = read_file_bytes(idx_path) else {
-    eprint("fatal: Cannot open existing pack idx file for '" + file + "'");
+    eprint("fatal: Cannot open existing pack idx file for '" + idx_path + "'");
     return false;
   };
-  let Ok(ix) = pack.index_of(idx, a, idx_path) else {
+  let ix = match (pack.index_of(idx, a, idx_path)) {
+    Ok(found) => found,
+    Err(message) => {
+      eprint("error: " + message);
+      eprint("fatal: Cannot open existing pack idx file for '" + idx_path + "'");
+      return false;
+    },
+  };
+  let count = match (index.header_count(data)) {
+    Ok(n) => n,
+    Err(message) => {
+      eprint(message);
+      return false;
+    },
+  };
+  if (!pack_checksum_ok(a, data)) {
+    // Read the streams to distinguish a bad object from a damaged trailer.
+    if let Err(message) = index.checked_offsets(data, count, a) {
+      eprint(message);
+    }
+    return false;
+  }
+  let checked = if (count == ix.count) { verify_listing(a, data, ix, verbose) } else { None };
+  let Some(crcs_ok) = checked else {
+    // Git lists the objects found in the pack even when its index is wrong.
+    if let Ok(built) = index.build(data, index.options(a)) {
+      if let Ok(actual) = pack.index_of(built.idx, a, idx_path) {
+        let error = existing_pack_error(a, data, actual);
+        if (error != "") {
+          eprint(error);
+          return false;
+        }
+        if (verbose) {
+          verify_listing(a, data, actual, true);
+        }
+      }
+    }
+    eprint("fatal: sha1 file '" + idx_path + "' validation error");
     return false;
   };
-  if (!checksums_ok(a, data, idx)) {
+  let end = idx.len();
+  let pack_sum = hex.encode(data.as_bytes()[data.len() - a:data.len()]);
+  let recorded_pack = hex.encode(array.slice(idx, end - 2 * a, end - a));
+  let index_sum = objects.digest(a, array.slice(idx, 0, end - a));
+  if (!crcs_ok || pack_sum != recorded_pack || index_sum != array.slice(idx, end - a, end)) {
+    eprint("fatal: sha1 file '" + idx_path + "' validation error");
     return false;
   }
-  let order = by_offset(ix);
-  let text = data;
-  let src = pack.memory(text, (name: u8[]): i64 => pack.offset_of(ix, name), a);
-  let cache = pack.cache_new();
-  let chains: i32[] = [];
-  let out: u8[] = [];
-  for k in 0..order.len() {
-    let name = pack.hex_name_at(ix, order[k]);
-    let offset = pack.offset_at(ix, order[k]);
-    let Ok(chain) = pack.chain_in(src, offset) else {
-      return false;
-    };
-    let (made, kept) = pack.object_cached(src, offset, cache);
-    cache = kept;
-    let Ok(o) = made else {
-      return false;
-    };
-    if (objects.hash_of(a, o.kind, o.body) != name) {
-      return false;
-    }
-    let depth = chain.len() - 1;
-    while (chains.len() <= depth) {
-      chains = chains.append(0);
-    }
-    chains = chains.with(depth, chains[depth] + 1);
-    let end = if (k + 1 < order.len()) { pack.offset_at(ix, order[k + 1]) } else { (data.len() - a) as i64 };
-    let line = name + " " + (o.kind + "      ").take(6) + " " + pack.entry_in(pack.whole(text, a), offset).size.to_string() + " " + (end - offset).to_string() + " " + offset.to_string();
-    if (depth > 0) {
-      let base = at_offset(ix, order, chain[1]);
-      line = line + " " + depth.to_string() + " " + pack.hex_name_at(ix, base);
-    }
-    out = out.concat((line + "\n").bytes());
+  if (verbose) {
+    put_line(path + ": ok");
   }
-  if (!verbose) {
-    return true;
-  }
-  put(out);
-  put_line("non delta: " + chains[0].to_string() + plural(chains[0]));
-  for d in 1..chains.len() {
-    if (chains[d] > 0) {
-      put_line("chain length = " + d.to_string() + ": " + chains[d].to_string() + plural(chains[d]));
-    }
-  }
-  put_line(path + ": ok");
   return true;
 }
 
 function verify_pack(argv: string[]): i32 {
   let verbose = false;
   let files: string[] = [];
-  for x in argv {
-    if (x == "-v" || x == "--verbose") {
+  let format: Option[string] = None;
+  let i = 0;
+  while (i < argv.len()) {
+    let x = argv[i];
+    i += 1;
+    if (x == "--") {
+      files = files.concat(array.slice(argv, i, argv.len()));
+      break;
+    } else if (x == "-v" || x == "--verbose") {
       verbose = true;
-    } else if (x.starts_with("-") && x != "--") {
+    } else if (x == "--object-format") {
+      if (i == argv.len()) {
+        eprint("error: option `object-format' requires a value");
+        return 129;
+      }
+      format = Some(argv[i]);
+      i += 1;
+    } else if (x.starts_with("--object-format=")) {
+      format = Some(objects.part(x, 16, x.len()));
+    } else if (x == "--no-object-format") {
+      format = None;
+    } else if (x.starts_with("--no-object-format=")) {
+      eprint("error: option `no-object-format' takes no value");
+      return 129;
+    } else if (x.starts_with("-")) {
       return usage();
-    } else if (x != "--") {
+    } else {
       files = files.append(x);
     }
   }
   if (files.len() == 0) {
     return usage();
   }
-  let algo = match (refs.find()) {
-    Ok(r) => r.width,
-    Err(_) => objects.SHA1,
+  let (algo, error) = match (refs.find()) {
+    Ok(r) => (r.width, match (r.abbrev) { Ok(_) => "", Err(msg) => msg }),
+    Err(_) => (objects.SHA1, ""),
   };
+  if let Some(name) = format {
+    match (pack_hash_width(name)) {
+      Ok(width) => {
+        algo = width;
+      },
+      Err(message) => {
+        if (error == "") {
+          error = "fatal: " + message;
+        }
+      }
+    }
+  }
   let status = 0;
   for file in files {
-    if (!verify_one(algo, file, verbose)) {
+    if (error != "") {
+      eprint(error);
+    }
+    if (error != "" || !verify_one(algo, file, verbose)) {
       if (verbose) {
         put_line(pack_path(file) + ": bad");
       }

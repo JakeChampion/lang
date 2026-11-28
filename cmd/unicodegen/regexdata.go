@@ -95,6 +95,28 @@ var binaryAliases = map[string][]string{
 	"XID_Continue": {"xidc"}, "XID_Start": {"xids"},
 }
 
+// gcbValues are the names of each Grapheme_Cluster_Break class of
+// gcbdata.txt, as regex-syntax 0.8.2 knows them.
+var gcbValues = map[string][]string{
+	"CONTROL": {"Control", "cn"}, "CR": {"CR"}, "EXTEND": {"Extend", "ex"}, "L": {"L"}, "LF": {"LF"},
+	"LV": {"LV"}, "LVT": {"LVT"}, "PREPEND": {"Prepend", "pp"},
+	"REGIONAL_INDICATOR": {"Regional_Indicator", "ri"}, "SPACINGMARK": {"SpacingMark", "sm"},
+	"T": {"T"}, "V": {"V"}, "ZWJ": {"ZWJ"},
+}
+
+// wbValues are the names of each Word_Break class of wbdata.txt, as
+// regex-syntax 0.8.2 knows them. "ex" is ExtendNumLet, and Extend has no
+// short name.
+var wbValues = map[string][]string{
+	"ALETTER": {"ALetter", "le"}, "CR": {"CR"}, "DOUBLE_QUOTE": {"Double_Quote", "dq"},
+	"EXTEND": {"Extend"}, "EXTENDNUMLET": {"ExtendNumLet", "ex"}, "FORMAT": {"Format", "fo"},
+	"HEBREW_LETTER": {"Hebrew_Letter", "hl"}, "KATAKANA": {"Katakana", "ka"}, "LF": {"LF"},
+	"MIDLETTER": {"MidLetter", "ml"}, "MIDNUM": {"MidNum", "mn"}, "MIDNUMLET": {"MidNumLet", "mb"},
+	"NEWLINE": {"Newline", "nl"}, "NUMERIC": {"Numeric", "nu"},
+	"REGIONAL_INDICATOR": {"Regional_Indicator", "ri"}, "SINGLE_QUOTE": {"Single_Quote", "sq"},
+	"WSEGSPACE": {"WSegSpace"}, "ZWJ": {"ZWJ"},
+}
+
 // gcGroups are the categories of one letter and LC, as unions of the
 // categories of two letters.
 var gcGroups = map[string]string{
@@ -160,17 +182,34 @@ func gcPred(name string) func(rune) bool {
 	return func(r rune) bool { return unicode.Is(t, r) }
 }
 
+// UAX #31 derives the identifier classes from general categories and the
+// Other_ID properties, excluding pattern syntax and pattern whitespace.
+func idStart(r rune) bool {
+	return unicode.In(r, unicode.L, unicode.Nl, unicode.Other_ID_Start) &&
+		!unicode.In(r, unicode.Pattern_Syntax, unicode.Pattern_White_Space)
+}
+
+func idContinue(r rune) bool {
+	return idStart(r) || (unicode.In(r, unicode.Mn, unicode.Mc, unicode.Nd, unicode.Pc, unicode.Other_ID_Continue) &&
+		!unicode.In(r, unicode.Pattern_Syntax, unicode.Pattern_White_Space))
+}
+
 // binaryProps are the binary properties of \p{...}: those of Go's unicode
-// package that UTS #18 names, and four that UCD derives from them.
+// package that UTS #18 names, and properties that UCD derives from them.
 func binaryProps() map[string]func(rune) bool {
 	props := map[string]func(rune) bool{
-		"Alphabetic": isAlphabetic,
-		"Lowercase":  func(r rune) bool { return unicode.In(r, unicode.Ll, unicode.Other_Lowercase) },
-		"Uppercase":  func(r rune) bool { return unicode.In(r, unicode.Lu, unicode.Other_Uppercase) },
-		"Math":       func(r rune) bool { return unicode.In(r, unicode.Sm, unicode.Other_Math) },
-		"Any":        func(r rune) bool { return true },
-		"ASCII":      func(r rune) bool { return r < 128 },
-		"Assigned":   isAssigned,
+		"Alphabetic":    isAlphabetic,
+		"ID_Start":      idStart,
+		"ID_Continue":   idContinue,
+		"XID_Start":     func(r rune) bool { return idStart(r) && !inRuneRanges(xidStartExcluded, r) },
+		"XID_Continue":  func(r rune) bool { return idContinue(r) && !inRuneRanges(xidContinueExcluded, r) },
+		"Bidi_Mirrored": func(r rune) bool { return inRuneRanges(bidiMirrored, r) },
+		"Lowercase":     func(r rune) bool { return unicode.In(r, unicode.Ll, unicode.Other_Lowercase) },
+		"Uppercase":     func(r rune) bool { return unicode.In(r, unicode.Lu, unicode.Other_Uppercase) },
+		"Math":          func(r rune) bool { return unicode.In(r, unicode.Sm, unicode.Other_Math) },
+		"Any":           func(r rune) bool { return true },
+		"ASCII":         func(r rune) bool { return r < 128 },
+		"Assigned":      isAssigned,
 	}
 	for name, t := range unicode.Properties {
 		if name == "STerm" {
@@ -178,6 +217,16 @@ func binaryProps() map[string]func(rune) bool {
 		}
 		t := t
 		props[name] = func(r rune) bool { return unicode.Is(t, r) }
+	}
+	lower := func(r rune) bool { return (unicode.ToLower(r) != r) != inRuneRanges(changesLowercasedDelta, r) }
+	upper := func(r rune) bool { return (unicode.ToUpper(r) != r) != inRuneRanges(changesUppercasedDelta, r) }
+	title := func(r rune) bool { return (unicode.ToTitle(r) != r) != inRuneRanges(changesTitlecasedDelta, r) }
+	props["Changes_When_Lowercased"] = lower
+	props["Changes_When_Uppercased"] = upper
+	props["Changes_When_Titlecased"] = title
+	props["Changes_When_Casemapped"] = func(r rune) bool { return lower(r) || upper(r) || title(r) }
+	props["Changes_When_Casefolded"] = func(r rune) bool {
+		return (unicode.ToLower(r) != r) != inRuneRanges(changesCasefoldedDelta, r)
 	}
 	props["Cased"] = isCased
 	props["Case_Ignorable"] = isCaseIgnorable
@@ -212,8 +261,21 @@ type propTable struct {
 	rs   [][2]rune
 }
 
+// breakClasses gives the class of each code point from the runs of a break
+// property. The class is 0 for a code point that no run holds.
+func breakClasses(each func(yield func(lo, hi rune, class int))) []uint8 {
+	out := make([]uint8, unicode.MaxRune+1)
+	each(func(lo, hi rune, class int) {
+		for r := lo; r <= hi; r++ {
+			out[r] = uint8(class)
+		}
+	})
+	return out
+}
+
 // propTables gives each table of ranges and the keys that name it. A key is
-// "gc:", "sc:" or "bp:" and the loose name, or "pw:word" for \w.
+// "gc:", "sc:", "bp:", "gcb:", "wb:", "sb:" or "scx:" and the loose name, or "pw:word" for
+// \w.
 func propTables() []propTable {
 	var out []propTable
 	seen := map[string]bool{}
@@ -245,7 +307,48 @@ func propTables() []propTable {
 	for _, name := range scripts {
 		t := unicode.Scripts[name]
 		add("sc", name, scriptAliases[name], func(r rune) bool { return unicode.Is(t, r) })
+		// Scripts without overrides share their encoded ranges with scx.
+		base := &out[len(out)-1]
+		var keys []string
+		for _, key := range base.keys {
+			keys = append(keys, "scx:"+strings.TrimPrefix(key, "sc:"))
+		}
+		if ranges, ok := scriptExtensionRanges[name]; ok {
+			out = append(out, propTable{keys: keys, rs: ranges})
+		} else {
+			base.keys = append(base.keys, keys...)
+		}
 	}
+	addBreak := func(kind string, values map[string][]string, classes map[string]int, of []uint8) {
+		if len(values) != len(classes) {
+			panic("unicodegen: the values of " + kind + " are not the classes of its data")
+		}
+		var names []string
+		for name := range values {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			class, ok := classes[name]
+			if !ok {
+				panic("unicodegen: " + kind + " has no class " + name)
+			}
+			add(kind, values[name][0], values[name][1:], func(r rune) bool { return int(of[r]) == class })
+		}
+	}
+	gcbs, _, _ := parseGCBData()
+	addBreak("gcb", gcbValues, gcbNames, breakClasses(func(yield func(lo, hi rune, class int)) {
+		for _, g := range gcbs {
+			yield(g.lo, g.hi, g.class)
+		}
+	}))
+	wbs, _ := parseWBData()
+	addBreak("wb", wbValues, wbNames, breakClasses(func(yield func(lo, hi rune, class int)) {
+		for _, w := range wbs {
+			yield(w.lo, w.hi, w.class)
+		}
+	}))
+	out = append(out, sentenceBreakTables...)
 	props := binaryProps()
 	var names []string
 	for name := range props {
@@ -381,6 +484,24 @@ func encodePropNames(index map[string][2]int) string {
 	return b.String()
 }
 
+// Each interval records its first release once. A query includes every
+// interval up to the requested release, in code point order.
+func emitAge(b *strings.Builder) int {
+	var table strings.Builder
+	for _, span := range ageRanges {
+		encField(&table, span[0])
+		encField(&table, span[1])
+		table.WriteByte(enc6(span[2]))
+	}
+	emitTable(b, "_age_table", table.String())
+	b.WriteString("function _age_rank(value: string): i32 {\n    return match (value) {\n")
+	for rank, names := range ageVersions {
+		fmt.Fprintf(b, "        %q => %d,\n        %q => %d,\n", names[0], enc6(rank), names[1], enc6(rank))
+	}
+	b.WriteString("        _ => -1,\n    };\n}\n\n")
+	return table.Len()
+}
+
 // regexData writes the tables and the functions of std/unicode that
 // std/regex uses.
 func regexData(b *strings.Builder) int {
@@ -393,7 +514,8 @@ func regexData(b *strings.Builder) int {
 	namesT := encodePropNames(index)
 	emitTable(b, "_prop_names_table", namesT)
 	b.WriteString(regexFunctions)
-	return len(propT) + len(foldT) + len(namesT)
+	ageBytes := emitAge(b)
+	return len(propT) + len(foldT) + len(namesT) + ageBytes
 }
 
 const regexFunctions = `// _prop_kept says whether a byte of a name counts: not a space, an
@@ -462,19 +584,47 @@ function _prop_decode(span: (i32, i32)): Option[i32[]] {
     return Some(out);
 }
 
-// property_ranges gives the code points of a general category, a script or a
-// binary property, as pairs of the first and the last code point of each
-// range in order. The name is that of ` + "`\\p{...}`" + ` in a regular expression, as
-// regex-syntax reads it: case, spaces, underscores, hyphens and an "is" at
-// the start do not count. ` + "`gc=`" + `, ` + "`sc=`" + `, ` + "`General_Category=`" + ` and ` + "`Script=`" + `, or the
-// same names with ` + "`:`" + ` or ` + "`!=`" + `, select the kind of property. Without a kind, a
-// binary property comes first, then a general category, then a script.
-// An unknown name gives None.
+// Age matches characters first assigned in the named release or earlier.
+function _age_ranges(value: string): Option[i32[]] {
+    let rank = _age_rank(value);
+    if (rank < 0) { return None; }
+    let t = _age_table();
+    let out: i32[] = [];
+    for j in 0..t.len() / 9 {
+        let at = j * 9;
+        if (t[at + 8] as i32 <= rank) {
+            let lo = _fld(t, at);
+            let hi = _fld(t, at + 4);
+            let n = out.len();
+            if (n > 0 && out[n - 1] + 1 == lo) {
+                out = out.with(n - 1, hi);
+            } else {
+                out = out.append(lo).append(hi);
+            }
+        }
+    }
+    return Some(out);
+}
+
+// property_ranges gives the code points of a general category, a script, a
+// binary property or a break class, as pairs of the first and the last code
+// point of each range in order. The name is that of ` + "`\\p{...}`" + ` in a regular
+// expression, as regex-syntax reads it: case, spaces, underscores, hyphens
+// and an "is" at the start do not count. ` + "`gc=`" + `, ` + "`sc=`" + `, ` + "`gcb=`" + ` and ` + "`wb=`" + `, their long
+// names ` + "`General_Category=`" + `, ` + "`Script=`" + `, ` + "`Grapheme_Cluster_Break=`" + ` and
+// ` + "`Word_Break=`" + `, or the same names with ` + "`:`" + ` or ` + "`!=`" + `, select the kind of
+// property. Script_Extensions (scx) selects the scripts a character is used with.
+// Sentence_Break takes the same operators and the short name sb.
+// A break class always needs its kind. Without a kind, a binary
+// property comes first, then a general category, then a script. An unknown
+// name gives None.
 pub function property_ranges(name: string): Option[i32[]] {
     let (op, width) = _prop_op(name);
     if (op >= 0) {
         let kind = _prop_key(slice_unchecked(name, 0, op) + "");
-        return _prop_decode(_prop_valued(kind, _prop_key(slice_unchecked(name, op + width, name.len()) + "")));
+        let value = _prop_key(slice_unchecked(name, op + width, name.len()) + "");
+        if (kind == "age") { return _age_ranges(value); }
+        return _prop_decode(_prop_valued(kind, value));
     }
     let key = _prop_key(name);
     let span = if (key != "cf" && key != "sc" && key != "lc") { _prop_index("bp:" + key) } else { (-1, 0) };
@@ -484,9 +634,14 @@ pub function property_ranges(name: string): Option[i32[]] {
 }
 
 // _prop_valued gives the span of the ranges of a value of the property
-// kind: a general category, Any, Assigned and ASCII for gc, or a script.
+// kind: a general category, Any, Assigned and ASCII for gc, a script, or a
+// class of Grapheme_Cluster_Break, Word_Break or Sentence_Break other than Other.
 function _prop_valued(kind: string, value: string): (i32, i32) {
+    if (kind == "scx" || kind == "scriptextensions") { return _prop_index("scx:" + value); }
     if (kind == "sc" || kind == "script") { return _prop_index("sc:" + value); }
+    if (kind == "gcb" || kind == "graphemeclusterbreak") { return _prop_index("gcb:" + value); }
+    if (kind == "sb" || kind == "sentencebreak") { return _prop_index("sb:" + value); }
+    if (kind == "wb" || kind == "wordbreak") { return _prop_index("wb:" + value); }
     if (kind != "gc" && kind != "generalcategory") { return (-1, 0); }
     let span = _prop_index("gc:" + value);
     if (span.0 < 0 && (value == "any" || value == "assigned" || value == "ascii")) { return _prop_index("bp:" + value); }

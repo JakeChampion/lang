@@ -1,3 +1,4 @@
+import "./ir";
 import "./util";
 import "./ssa";
 
@@ -110,7 +111,7 @@ function with_test(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], site: Loop, bi: i
 
 // Whether ins compares the index i with a constant and b branches on it.
 function index_test(defs: ssa.SInst[], b: ssa.SBlock, ins: ssa.SInst, i: i32): boolean {
-  if (ins.kind_tag != ssa.BINARY || ins.str != "eq" || ins.args[0] != i || defs[ins.args[1]].kind_tag != ssa.CONST_INT) {
+  if (ins.kind_tag != ssa.BINARY || ins.ir_kind != ir.K_EQ || ins.args[0] != i || defs[ins.args[1]].kind_tag != ssa.CONST_INT) {
     return false;
   }
   return b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == ins.result && b.term.t != b.term.f;
@@ -192,7 +193,7 @@ function results(b: ssa.SBlock): i32[] {
 }
 
 function null_test(defs: ssa.SInst[], ins: ssa.SInst, h: i32): boolean {
-  if (ins.kind_tag != ssa.BINARY || ins.str != "eq" && ins.str != "ne" || ins.args.len() != 2 || ins.args[0] != h) {
+  if (ins.kind_tag != ssa.BINARY || ins.ir_kind != ir.K_EQ && ins.ir_kind != ir.K_NE || ins.args.len() != 2 || ins.args[0] != h) {
     return false;
   }
   let z = defs[ins.args[1]];
@@ -269,7 +270,7 @@ function with_phi(b: ssa.SBlock, defs: ssa.SInst[], site: Loop, addr: i32): ssa.
   for s in 0..b.preds.len() {
     args = args.append(edge_address(defs, site, addr, s));
   }
-  let insts: ssa.SInst[] = [ssa.SInst { kind_tag: ssa.PHI, result: addr, args: args, imm: 0, str: "" }];
+  let insts: ssa.SInst[] = [ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: addr, args: args, imm: 0, str: "" }];
   for ins in b.insts {
     insts = insts.append(ins);
   }
@@ -288,7 +289,7 @@ function with_edge(b: ssa.SBlock, defs: ssa.SInst[], head: ssa.SBlock, site: Loo
     offset = site.when_eq;
   }
   let at = addr + 1 + 2 * s;
-  let insts = b.insts.append(ssa.SInst { kind_tag: ssa.CONST_INT, result: at, args: [], imm: offset, str: "" });
-  insts = insts.append(ssa.SInst { kind_tag: ssa.BINARY, result: at + 1, args: [defs[site.h].args[s], at], imm: 64, str: "add" });
+  let insts = b.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: at, args: [], imm: offset, str: "" });
+  insts = insts.append(ssa.binary_inst(at + 1, [defs[site.h].args[s], at], 64, ir.K_ADD));
   return ssa.SBlock { ...b, insts: insts };
 }

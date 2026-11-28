@@ -20,7 +20,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<dependencies 2>>
 
-<<3 function __recv_deadline_default(): Duration>>
+<<3 function __recv_deadline_default(): time.Duration>>
 
 <<4 pub struct Config>>
 
@@ -58,9 +58,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<21 function __file_measured(resp: HttpResponse, path: string, ranges: i64[], seams: u8[][]): HttpResponse>>
 
-<<22 struct __FileBody>>
-
-<<23 function __file_chunk(f: __FileBody, i: i32): Option[u8[]]>>
+<<23 function __wire_chunks(out: usize, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...>>
 
 <<24 function __tail_left(c: __Conns, at: i32): i32>>
 
@@ -219,11 +217,11 @@ import "std/quic/packet";
 import "std/http/h2/frame";
 ```
 
-### `3 function __recv_deadline_default(): Duration`
+### `3 function __recv_deadline_default(): time.Duration`
 
 ```fern
-<<3 function __recv_deadline_default(): Duration>>=
-function __recv_deadline_default(): Duration {
+<<3 function __recv_deadline_default(): time.Duration>>=
+function __recv_deadline_default(): time.Duration {
   return time.duration_seconds(10 as i64);
 }
 ```
@@ -235,28 +233,28 @@ function __recv_deadline_default(): Duration {
 pub struct Config {
   backlog: i32,
   reuse_port: boolean,
-  recv_deadline: Duration,
+  recv_deadline: time.Duration,
   min_data_rate: i32,
-  data_rate_grace: Duration,
+  data_rate_grace: time.Duration,
   response_min_data_rate: i32,
-  response_data_rate_grace: Duration,
-  keep_alive_idle: Duration,
+  response_data_rate_grace: time.Duration,
+  keep_alive_idle: time.Duration,
   keep_alive_requests: i32,
   max_connections: i32,
   max_connections_per_ip: i32,
   max_in_flight: i32,
   workers: i32,
-  shutdown_grace: Duration,
+  shutdown_grace: time.Duration,
   readiness_path: string,
-  drain_deadline: Duration,
+  drain_deadline: time.Duration,
   limits: http.HttpLimits,
   stop_with_parent: boolean,
   stream_bodies: boolean,
   tls: Option[server.Config],
   cookie_jar: boolean,
   http_allow: Option[fetch.Allow],
-  handler_deadline: Duration,
-  background_deadline: Duration,
+  handler_deadline: time.Duration,
+  background_deadline: time.Duration,
   trace: boolean,
   proxy_protocol: boolean,
   metrics: metrics.Registry,
@@ -283,8 +281,9 @@ pub function config(): Config {
   return Config { backlog: 65535, reuse_port: false, recv_deadline: __recv_deadline_default(), min_data_rate: 240, data_rate_grace: time.duration_seconds(5 as i64), response_min_data_rate: 240, response_data_rate_grace: time.duration_seconds(5 as i64), keep_alive_idle: time.duration_seconds(130 as i64), keep_alive_requests: 1000, max_connections: 1024, max_connections_per_ip: 100, max_in_flight: 1024, workers: 0, shutdown_grace: time.duration_seconds(2 as i64), readiness_path: "", drain_deadline: time.duration_seconds(30 as i64), limits: http.limits(), stop_with_parent: false, stream_bodies: false, tls: None, cookie_jar: false, http_allow: None, handler_deadline: time.duration_seconds(0 as i64), background_deadline: time.duration_seconds(30 as i64), trace: false, proxy_protocol: false, metrics: metrics.registry(), metrics_port: 0, on_metrics_listen: None, h2: false, io_uring: false, io_uring_zc_bytes: 3072, ktls: false, h3: false, h3_sock: 0 - 1, h3_retry_above: 32, loopback: false };
 }
 
-pub function (c: Config) with_tls(cfg: server.Config): Config {
-  return Config { ...c, tls: Some(cfg.with_alpn(["http/1.1"])) };
+pub function (c: Config) with_tls(cfg: server.Config): Result[Config, tls.TlsError] {
+  cfg.validate_ticket_key()?;
+  return Ok(Config { ...c, tls: Some(cfg.with_alpn(["http/1.1"])) });
 }
 
 pub function (c: Config) with_loopback(): Config {
@@ -343,6 +342,7 @@ pub function run(port: i32, opts: Config, handler: (HttpRequest, platform.Host) 
 }
 
 pub function run_shutdown(port: i32, opts: Config, handler: (HttpRequest, platform.Host) => HttpResponse, shutdown: (string) => void): Result[i32, ListenError] {
+  __validate_tls(port, opts)?;
   let l = __serve_listener(port, opts);
   if (l.sock.fd < 0) {
     return Err(__listen_error(port, l.sock.fd));
@@ -403,17 +403,20 @@ function __shut(sock: Socket): i32 {
 
 ### `12 pub struct ListenError`
 
-A port the server could not bind: the server's own, or `metrics_port`.
+The port and cause of a startup failure. For a TLS configuration error, `tls_error` carries the TLS cause and `error` reports an invalid argument.
 
 ```fern
 <<12 pub struct ListenError>>=
-pub struct ListenError { port: i32, error: net.NetError }
+pub struct ListenError { port: i32, error: net.NetError, tls_error: Option[tls.TlsError] }
 
 impl cmp.Display for ListenError {}
 
 impl error.Error for ListenError {}
 
 pub function (e: ListenError) message(): string {
+  if let Some(cause) = e.tls_error {
+    return "cannot listen on port " + e.port.to_string() + ": " + cause.message();
+  }
   return "cannot listen on port " + e.port.to_string() + ": " + e.error.message();
 }
 
@@ -433,11 +436,19 @@ pub function exit_code(r: Result[i32, ListenError]): i32 {
       return 98;
     }
   }
-  return 98;
 }
 
 function __listen_error(port: i32, code: i32): ListenError {
-  return ListenError { port: port, error: net.error_from_host(code) };
+  return ListenError { port: port, error: net.error_from_host(code), tls_error: None };
+}
+
+function __validate_tls(port: i32, opts: Config): Result[void, ListenError] {
+  if let Some(cfg) = opts.tls {
+    if let Err(cause) = cfg.validate_ticket_key() {
+      return Err(ListenError { port: port, error: net.error_from_host(-22), tls_error: Some(cause) });
+    }
+  }
+  return Ok(());
 }
 
 function __listener_of(port: i32, opts: Config): __Listen {
@@ -476,6 +487,7 @@ pub function run_with[S](port: i32, opts: Config, init: S, handler: (S, HttpRequ
 }
 
 pub function run_with_shutdown[S](port: i32, opts: Config, init: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), shutdown: (string, S) => void): Result[i32, ListenError] {
+  __validate_tls(port, opts)?;
   let l = __serve_listener(port, opts);
   if (l.sock.fd < 0) {
     return Err(__listen_error(port, l.sock.fd));
@@ -564,7 +576,6 @@ function __pulling(c: __Conns, at: i32): Option[__Body] {
       return None;
     }
   }
-  return None;
 }
 ```
 
@@ -607,7 +618,6 @@ function __range_tail(own r: Reader, sp: __Spans): Option[__Tail] {
       return None;
     }
   }
-  return None;
 }
 
 function __from[T](xs: T[], from: i32): T[] {
@@ -687,7 +697,6 @@ function __serve_wire(out: usize, method: string, version: string, answer: HttpR
       return NoTail;
     }
   }
-  return NoTail;
 }
 
 function __wire_missing_file(out: usize, method: string, version: string, keep_alive: boolean, clk: __Clock): own __Tail {
@@ -701,7 +710,7 @@ function __wire_file(out: usize, method: string, version: string, resp: HttpResp
       let ranges: i64[] = [];
       match (r.stat()) {
         Ok(st) => {
-          ranges = __ranges_held(st.size, body.ranges);
+          ranges = http.file_ranges_held(st.size, body.ranges);
         },
         Err(e) => {}
       }
@@ -730,22 +739,6 @@ function __wire_file(out: usize, method: string, version: string, resp: HttpResp
       return __wire_missing_file(out, method, version, keep_alive, clk);
     }
   }
-  return NoTail;
-}
-
-function __ranges_held(size: i64, ranges: i64[]): i64[] {
-  let none: i64[] = [];
-  if (ranges.len() == 0) {
-    return [0 as i64, size];
-  }
-  let i = 0;
-  while (i + 1 < ranges.len()) {
-    if (ranges[i] + ranges[i + 1] > size) {
-      return none;
-    }
-    i += 2;
-  }
-  return ranges;
 }
 
 function __file_chunks(resp: HttpResponse): HttpResponse {
@@ -765,7 +758,6 @@ function __file_chunks(resp: HttpResponse): HttpResponse {
       return resp;
     }
   }
-  return resp;
 }
 ```
 
@@ -774,150 +766,27 @@ function __file_chunks(resp: HttpResponse): HttpResponse {
 ```fern
 <<21 function __file_measured(resp: HttpResponse, path: string, ranges: i64[], seams: u8[][]): HttpResponse>>=
 function __file_measured(resp: HttpResponse, path: string, ranges: i64[], seams: u8[][]): HttpResponse {
-  match (__file_stat(path)) {
-    Some(st) => {
-      let held: i64[] = __ranges_held(st.size, ranges);
-      if (held.len() == 0) {
-        return http.not_found();
-      }
-      let f: __FileBody = __FileBody { path: path, id: st, ranges: held, seams: seams };
+  match (http.file_body(path, ranges, seams)) {
+    Some(f) => {
       let fields: HeaderMap = resp.headers;
       if (!http.bodiless(resp.status)) {
-        fields = fields.set("content-length", http.file_ranges_len(held, seams).to_string());
+        fields = fields.set("content-length", f.len().to_string());
       }
       let none: u8[] = [];
-      let producer: ChunkProducer = ChunkProducer { next: (i: i32): Option[u8[]] => __file_chunk(f, i), idle_ms: 0, filler: none, trailers: (): HeaderMap => HeaderMap { names: [], values: [] } };
+      let producer: ChunkProducer = ChunkProducer { next: (i: i32): Option[u8[]] => f.piece(i), idle_ms: 0, filler: none, trailers: (): HeaderMap => HeaderMap { names: [], values: [] } };
       return HttpResponse { ...resp, body: BodyChunks(producer), headers: fields };
     },
     None => {
       return http.not_found();
     }
   }
-  return http.not_found();
-}
-
-function __file_stat(path: string): Option[FileStat] {
-  match (open_reader(path)) {
-    Ok(r) => {
-      let measured: Result[FileStat, IoError] = r.stat();
-      r.close();
-      match (measured) {
-        Ok(st) => {
-          return Some(st);
-        },
-        Err(e) => {
-          return None;
-        }
-      }
-    },
-    Err(e) => {
-      return None;
-    }
-  }
-  return None;
 }
 ```
 
-### `22 struct __FileBody`
+### `23 function __wire_chunks(out: usize, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...`
 
 ```fern
-<<22 struct __FileBody>>=
-struct __FileBody { path: string, id: FileStat, ranges: i64[], seams: u8[][] }
-```
-
-### `23 function __file_chunk(f: __FileBody, i: i32): Option[u8[]]`
-
-```fern
-<<23 function __file_chunk(f: __FileBody, i: i32): Option[u8[]]>>=
-function __file_chunk(f: __FileBody, i: i32): Option[u8[]] {
-  let piece: i64 = 65536 as i64;
-  let at: i64 = i as i64;
-  let k: i32 = 0;
-  while (true) {
-    if (f.seams[k].len() > 0) {
-      if (at == 0 as i64) {
-        return Some(f.seams[k]);
-      }
-      at = at - 1 as i64;
-    }
-    if (2 * k >= f.ranges.len()) {
-      return None;
-    }
-    let len: i64 = f.ranges[2 * k + 1];
-    let pieces: i64 = (len + piece - 1 as i64) / piece;
-    if (at < pieces) {
-      let from: i64 = at * piece;
-      let want: i64 = len - from;
-      if (want > piece) {
-        want = piece;
-      }
-      return __file_read(f, f.ranges[2 * k] + from, want as i32);
-    }
-    at = at - pieces;
-    k = k + 1;
-  }
-  return None;
-}
-
-function __file_read(f: __FileBody, offset: i64, n: i32): Option[u8[]] {
-  match (open_reader(f.path)) {
-    Ok(r) => {
-      let got: Option[u8[]] = __read_from(r, f.id, offset, n);
-      r.close();
-      return got;
-    },
-    Err(e) => {
-      return None;
-    }
-  }
-  return None;
-}
-
-function __read_from(r: Reader, id: FileStat, offset: i64, n: i32): Option[u8[]] {
-  if (!__same_file(r, id)) {
-    return None;
-  }
-  match (r.seek(offset, 0)) {
-    Ok(at) => {
-      return __read_n(r, n);
-    },
-    Err(e) => {
-      return None;
-    }
-  }
-  return None;
-}
-
-function __same_file(r: Reader, id: FileStat): boolean {
-  match (r.stat()) {
-    Ok(st) => {
-      return st.dev == id.dev && st.ino == id.ino && st.size == id.size && st.mtime == id.mtime && st.mtime_nsec == id.mtime_nsec;
-    },
-    Err(e) => {
-      return false;
-    }
-  }
-  return false;
-}
-
-function __read_n(r: Reader, n: i32): Option[u8[]] {
-  let out: u8[] = [];
-  while (out.len() < n) {
-    match (r.read_chunk_bytes(n - out.len())) {
-      Ok(bytes) => {
-        if (bytes.len() == 0) {
-          return None;
-        }
-        out = __joined(out, bytes);
-      },
-      Err(e) => {
-        return None;
-      }
-    }
-  }
-  return Some(out);
-}
-
+<<23 function __wire_chunks(out: usize, version: string, resp: HttpResponse, producer: ChunkProducer, headless: ...>>=
 function __wire_chunks(out: usize, version: string, resp: HttpResponse, producer: ChunkProducer, headless: boolean, keep_alive: boolean, date: string): __Tail {
   if (headless) {
     http.serialize_response_head_into(out, version, resp, keep_alive, date);
@@ -947,7 +816,6 @@ function __in_flight(c: __Conns, at: i32): boolean {
       return true;
     }
   }
-  return true;
 }
 ```
 
@@ -1034,7 +902,6 @@ function __tail_piece[D: async.Driver](drv: D, own c: __Conns, at: i32): (__Conn
       return __chunk_piece(drv, c, at, producer, index, end);
     }
   }
-  return (c, none, true);
 }
 
 function __file_piece(own c: __Conns, at: i32, r: Reader, left: i64, after: __Spans): (__Conns, u8[], boolean) {
@@ -1058,7 +925,6 @@ function __file_piece(own c: __Conns, at: i32, r: Reader, left: i64, after: __Sp
       return (__tail_drop(c, at), none, false);
     }
   }
-  return (c, none, false);
 }
 
 function __tail_then(c: __Conns, at: i32, next: Option[__Tail], piece: u8[]): (__Conns, u8[], boolean) {
@@ -1070,7 +936,6 @@ function __tail_then(c: __Conns, at: i32, next: Option[__Tail], piece: u8[]): (_
       return (__Conns { ...c, tails: c.tails.with(at, NoTail) }, piece, false);
     }
   }
-  return (c, piece, false);
 }
 
 function __chunk_piece[D: async.Driver](drv: D, own c: __Conns, at: i32, producer: ChunkProducer, index: i32, end: string): (__Conns, u8[], boolean) {
@@ -1092,7 +957,6 @@ function __chunk_piece[D: async.Driver](drv: D, own c: __Conns, at: i32, produce
     }
     i += 1;
   }
-  return (c, none, true);
 }
 ```
 
@@ -1113,7 +977,6 @@ function __chunk_step(producer: ChunkProducer, index: i32, end: string, chunk: O
       return (NoTail, __chunk_end(producer, end), true);
     }
   }
-  return (NoTail, __chunk_end(producer, end), true);
 }
 
 function __chunk_end(producer: ChunkProducer, end: string): u8[] {
@@ -1166,7 +1029,6 @@ function __flight_filler[D: async.Driver](drv: D, own c: __Conns, fls: __Flights
       return (sent_c, fls);
     }
   }
-  return (sent_c, fls);
 }
 
 function __tail_park[D: async.Driver](drv: D, own c: __Conns, at: i32, producer: ChunkProducer, index: i32, end: string, t: async.Task[Option[u8[]]], w: async.Wait): __Conns {
@@ -1286,7 +1148,6 @@ function __stage_background(own c: __Conns, resp: HttpResponse): own __Conns {
       return c;
     }
   }
-  return c;
 }
 
 function __parked_taken(c: __Conns, fls: __Flights): (__Conns, __Flights) {
@@ -1595,7 +1456,6 @@ function __peer_key_of(addr: Option[net.SocketAddr]): i32 {
       return key;
     }
   }
-  return 0;
 }
 
 function __peer_of(sock: Socket): Option[net.SocketAddr] {
@@ -1607,7 +1467,6 @@ function __peer_of(sock: Socket): Option[net.SocketAddr] {
       return None;
     }
   }
-  return None;
 }
 
 function __tls_session(opts: Config): Result[__Tls, tls.TlsError] {
@@ -1624,7 +1483,6 @@ function __tls_session(opts: Config): Result[__Tls, tls.TlsError] {
       return Ok(Plain);
     }
   }
-  return Ok(Plain);
 }
 
 function __serve_close[D: async.Driver](drv: D, own c: __Conns, at: i32): own __Conns {
@@ -1662,7 +1520,6 @@ function __serve_read[D: async.Driver](drv: D, own c: __Conns, at: i32, scratch:
       return __serve_read_plain(drv, c, at, scratch, opts);
     }
   }
-  return __serve_read_plain(drv, c, at, scratch, opts);
 }
 
 function __awaiting(own t: __Tls): own __Tls {
@@ -1675,7 +1532,6 @@ function __awaiting(own t: __Tls): own __Tls {
       return Awaiting(None, none);
     }
   }
-  return Awaiting(None, none);
 }
 ```
 
@@ -1704,7 +1560,6 @@ function __serve_read_proxy[D: async.Driver](drv: D, own c: __Conns, at: i32, ne
       return (c, true);
     }
   }
-  return (c, true);
 }
 
 function __proxied[D: async.Driver](drv: D, own c: __Conns, at: i32, next: Option[server.Session], src: Option[net.SocketAddr], rest: u8[], opts: Config, done: boolean): (__Conns, boolean) {
@@ -1723,7 +1578,6 @@ function __proxied[D: async.Driver](drv: D, own c: __Conns, at: i32, next: Optio
       return (__Conns { ...c, bufs: c.bufs.with(at, rest), tls: c.tls.with(at, Plain) }, done);
     }
   }
-  return (c, done);
 }
 
 function __serve_read_plain[D: async.Driver](drv: D, c: __Conns, at: i32, scratch: u8[], opts: Config): (__Conns, boolean) {
@@ -1972,7 +1826,6 @@ function __serve_behind(fr: http.HttpFraming, none: http.HttpFramed): (__Behind,
       return (Illformed(status), none);
     }
   }
-  return (Idle, none);
 }
 
 function __tail_persists(behind: __Behind, eof: boolean): boolean {
@@ -1990,7 +1843,6 @@ function __tail_persists(behind: __Behind, eof: boolean): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __serve_took(c: __Conns, at: i32, f: http.HttpFramed, opts: Config, eof: boolean, stop: __Stop): (__Conns, boolean, __Behind, http.HttpFramed) {
@@ -2071,7 +1923,6 @@ function __serve_ready[D: async.Driver](drv: D, own c: __Conns, at: i32, opts: C
       return (__serve_refuse(drv, c, at, status, opts, clk), false);
     }
   }
-  return (c, false);
 }
 ```
 
@@ -2097,7 +1948,6 @@ function __serve_continue[D: async.Driver](drv: D, own c: __Conns, at: i32, opts
       return __serve_next(sent_c, at, opts);
     }
   }
-  return sent_c;
 }
 
 function __serve_refuse[D: async.Driver](drv: D, own c: __Conns, at: i32, status: i32, opts: Config, clk: __Clock): own __Conns {
@@ -2115,7 +1965,6 @@ function __serve_refuse[D: async.Driver](drv: D, own c: __Conns, at: i32, status
       return __serve_close(drv, sent_c, at);
     }
   }
-  return sent_c;
 }
 
 function __serve_respond[D: async.Driver](drv: D, own c: __Conns, at: i32, method: string, version: string, resp: HttpResponse, keep_alive: boolean, opts: Config, answered: i32, behind: __Behind, clk: __Clock): (__Conns, boolean) {
@@ -2183,7 +2032,6 @@ function __corks(rest: __Tail, persists: boolean, answered: i32, behind: __Behin
       return false;
     }
   }
-  return false;
 }
 
 function __drain_pending[D: async.Driver](drv: D, own c: __Conns, at: i32, opts: Config): own (__Conns, __Sent) {
@@ -2293,7 +2141,6 @@ function __alpn_h2(c: __Conns, at: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __h2_config(opts: Config, streaming: boolean): h2.Config {
@@ -2365,7 +2212,6 @@ function __is_producer(fl: __Flight): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __flight_on_stream(fls: __Flights, fd: i32, stream: i32, producer: boolean): i32 {
@@ -2401,7 +2247,6 @@ function __h2_after_pulls[D: async.Driver](drv: D, own c: __Conns, own fls: __Fl
       return (c, fls);
     }
   }
-  return (c, fls);
 }
 
 function __h2_fed(c: __Conns, at: i32): h2.Step {
@@ -2532,7 +2377,6 @@ function __h2_framed(c: __Conns, fd: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __flight_event[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, fd: i32, readiness: i32, scratch: u8[], opts: Config, clk: __Clock, pool: fetch.Idle): (__Conns, __Flights, boolean) {
@@ -2675,7 +2519,6 @@ function __h2_body_next(body: __H2Body, fd: i32): Option[u8[]] {
     let set: i32[] = [fd, 1];
     let woke: async.Wake = async.wait_any(set, None);
   }
-  return None;
 }
 
 function __h2_arrived(own c: __Conns, fd: i32, sid: i32, bytes: u8[]): own __Conns {
@@ -2772,7 +2615,6 @@ function __h2_respond[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid
       return __h2_responded(__H2Answered { ...a, conn: step.conn, out: __joined(a.out, step.output) }, at, sid);
     }
   }
-  return a;
 }
 
 function __h2_produce[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid: i32): __H2Answered {
@@ -2806,7 +2648,6 @@ function __h2_produce[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid
       }
     }
   }
-  return a;
 }
 
 function __h2_chunk(own a: __H2Answered, at: i32, pi: i32, chunk: Option[u8[]]): own (__H2Answered, boolean) {
@@ -2822,7 +2663,6 @@ function __h2_chunk(own a: __H2Answered, at: i32, pi: i32, chunk: Option[u8[]]):
       return (__h2_responded(__H2Answered { ...a, conn: step.conn, conns: __Conns { ...a.conns, producers: __producer_removed(a.conns.producers, pi) }, out: a.out.concat(step.output) }, at, p.stream), true);
     }
   }
-  return (a, true);
 }
 
 function __h2_producer_failed(own a: __H2Answered, at: i32, pi: i32): own __H2Answered {
@@ -2935,7 +2775,6 @@ function __h2_request[D: async.Driver](drv: D, lent: __Lent, own a: __H2Answered
       return __H2Answered { ...a, conns: conns, fls: __flights_add(a.fls, __flight_watch(drv, parked)) };
     }
   }
-  return __H2Answered { ...a, conns: conns };
 }
 
 function __h2_answer[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, at: i32, fl: __Flight, resp: HttpResponse, opts: Config): (__Conns, __Flights) {
@@ -2948,7 +2787,6 @@ function __h2_answer[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights
       return (c, fls);
     }
   }
-  return (c, fls);
 }
 
 function __serve_eof[D: async.Driver](drv: D, own c: __Conns, at: i32, opts: Config, clk: __Clock): own __Conns {
@@ -3118,7 +2956,6 @@ function __lent_sealed(c: __Conns, at: i32, payload: u8[]): Option[u8[]] {
       return Some(payload);
     }
   }
-  return None;
 }
 
 function __serve_send_raw[D: async.Driver](drv: D, own c: __Conns, at: i32, payload: u8[], opts: Config): own (__Conns, __Sent) {
@@ -3133,7 +2970,6 @@ function __serve_send_raw[D: async.Driver](drv: D, own c: __Conns, at: i32, payl
       return (c, Failed);
     }
   }
-  return (c, Failed);
 }
 
 // The out buffer keeps OUT_HEAD bytes ahead of what is written to it, so a TLS response is sealed as a record in
@@ -3200,7 +3036,6 @@ function __pending_interest(c: __Conns, at: i32): i32 {
       return 2;
     }
   }
-  return 2;
 }
 
 function __read_interest(c: __Conns, tls: __Tls): i32 {
@@ -3405,7 +3240,6 @@ function __tail_parked(c: __Conns, at: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __file_tail_send[D: async.Driver](drv: D, own c: __Conns, at: i32, opts: Config): (__Conns, __Sent, boolean) {
@@ -3443,7 +3277,6 @@ function __file_tail_send[D: async.Driver](drv: D, own c: __Conns, at: i32, opts
       return (c, Whole, false);
     }
   }
-  return (c, Whole, false);
 }
 
 // Takes the tail out of its slot when its file range is sent, and starts
@@ -3478,7 +3311,6 @@ function __sent_range[D: async.Driver](drv: D, c: __Conns, at: i32, next: Option
       return (__Conns { ...c, tails: c.tails.with(at, NoTail) }, Failed, true);
     }
   }
-  return (c, Failed, true);
 }
 
 function __drain_deadline(own c: __Conns, at: i32, opts: Config, first: boolean): own __Conns {
@@ -3753,7 +3585,7 @@ function __pull_write(p: __Pull, bytes: u8[]): i32 {
 }
 
 // The instant `ms` milliseconds from now on the monotonic clock, which is the clock this loop schedules by.
-function __within_ms(ms: i32): Option[Instant] {
+function __within_ms(ms: i32): Option[time.Instant] {
   return Some(time.instant_from_nanos(monotonic_ns() + ms as i64 * 1000000i64));
 }
 
@@ -3817,7 +3649,6 @@ function __body_take(p: __Pull): u8[] {
       None => {}
     }
   }
-  return none;
 }
 
 function __pull_chunk(p: __Pull): Option[u8[]] {
@@ -3858,7 +3689,6 @@ function __pull_read(p: __Pull, raw: u8[]): u8[] {
       return raw;
     }
   }
-  return raw;
 }
 
 function __pull_opened(p: __Pull, sess: server.Session, raw: u8[]): Option[u8[]] {
@@ -3878,7 +3708,6 @@ function __pull_opened(p: __Pull, sess: server.Session, raw: u8[]): Option[u8[]]
       return None;
     }
   }
-  return None;
 }
 
 function __pull_send(p: __Pull, bytes: u8[]): void {
@@ -3966,7 +3795,6 @@ function __body_decode_chunked(p: __Pull, bytes: u8[]): u8[] {
       return __body_fault(p, __chunk_fault(status));
     }
   }
-  return __body_fault(p, StreamMalformed);
 }
 
 function __chunk_fault(status: i32): StreamFault {
@@ -4000,7 +3828,6 @@ function __body_live(fl: __Flight): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __body_settled[D: async.Driver](drv: D, own c: __Conns, at: i32, body: __Body): __Conns {
@@ -4026,7 +3853,6 @@ function __tls_back(own c: __Conns, at: i32, body: __Body): __Conns {
       return c;
     }
   }
-  return c;
 }
 
 function __tls_regained(own c: __Conns, at: i32, fl: __Flight): __Conns {
@@ -4038,7 +3864,6 @@ function __tls_regained(own c: __Conns, at: i32, fl: __Flight): __Conns {
       return c;
     }
   }
-  return c;
 }
 
 function __expecting(behind: __Behind): boolean {
@@ -4074,7 +3899,6 @@ function __serve_unframed[D: async.Driver](drv: D, lent: __Lent, own c: __Conns,
       return (__serve_refuse(drv, c, at, status, opts, clk), fls, false, Idle, last);
     }
   }
-  return (c, fls, false, Idle, last);
 }
 
 function __upgrade_head(f: http.HttpFramed): http.HttpHead {
@@ -4124,8 +3948,6 @@ function __serve_stream[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, f
       return (parked.0, parked.1, false, Idle, last);
     }
   }
-  let last = c.last;
-  return (c, fls, false, Idle, last);
 }
 ```
 
@@ -4160,7 +3982,6 @@ function __started_again(s: __Started): __Started {
       return HandlerParked(fl);
     }
   }
-  return s;
 }
 
 function __serve_start(handler: (HttpRequest, platform.Host) => HttpResponse, plat: platform.Host, req: HttpRequest, version: string, kept: boolean, behind: __Behind, opts: Config, stop: __Stop): __Started {
@@ -4179,10 +4000,9 @@ function __serve_start(handler: (HttpRequest, platform.Host) => HttpResponse, pl
       return HandlerParked(__Flight { job: Handler(call), wait: w, fd: 0, set: none, due: -1i64, method: req.method, version: version, kept: kept, behind: behind, body: None, idle: -1i64, ends: ends, stream: 0, since: -1i64, grpc: grpc.is_grpc(req), quic: 0 });
     }
   }
-  return HandlerDone(http.text(503, ""));
 }
 
-function __bound_ends(bound: Duration, now: i64): i64 {
+function __bound_ends(bound: time.Duration, now: i64): i64 {
   let span: i64 = bound.as_nanos();
   if (span <= 0 as i64) {
     return 0 - 1 as i64;
@@ -4231,7 +4051,6 @@ function __request_ends(req: HttpRequest, opts: Config, now: i64): i64 {
       return ends;
     }
   }
-  return ends;
 }
 
 function __request_host(plat: platform.Host, req: HttpRequest, opts: Config): (platform.Host, i64) {
@@ -4344,7 +4163,6 @@ function __flight_wake[D: async.Driver](drv: D, own c: __Conns, own fls: __Fligh
       return (c, __background_wake(drv, fls, fl, t, wake));
     }
   }
-  return (c, fls);
 }
 
 function __handler_wake[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, fl: __Flight, call: async.Call[HttpRequest, platform.Host, HttpResponse], wake: async.Wake, opts: Config, clk: __Clock): (__Conns, __Flights) {
@@ -4356,7 +4174,6 @@ function __handler_wake[D: async.Driver](drv: D, own c: __Conns, own fls: __Flig
       return (c, __flights_add(fls, __flight_watch(drv, __Flight { ...fl, wait: w })));
     }
   }
-  return (c, fls);
 }
 
 function __background_wake[D: async.Driver](drv: D, fls: __Flights, fl: __Flight, t: async.Task[i32], wake: async.Wake): __Flights {
@@ -4413,7 +4230,6 @@ function __upgrading(resp: HttpResponse): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __upgrade_request(req: HttpRequest): boolean {
@@ -4895,7 +4711,6 @@ function __upstream_busy(pool: fetch.Idle): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __upstream_owned(pool: fetch.Idle, fd: i32): boolean {
@@ -4907,12 +4722,11 @@ function __upstream_owned(pool: fetch.Idle, fd: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __shared_turn[D: async.Driver](drv: D, pool: fetch.Idle, own c: __Conns, own fls: __Flights, opts: Config): (__Conns, __Flights) {
   let s: fetch.Shared = fetch.shared_of(pool);
-  let idle: Duration = pool.idle;
+  let idle: time.Duration = pool.idle;
   let woken: (__Conns, __Flights) = __shared_woken(drv, s, c, fls, opts);
   c = woken.0;
   fls = woken.1;
@@ -5081,15 +4895,6 @@ function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host) => Http
       return Ok(__stop_code(stop));
     }
   }
-  if (accepting) {
-    drv.unwatch(listener.fd);
-  }
-  __quic_close(drv, conns.quic);
-  __shared_close(drv, lent.host.pool);
-  __exporter_close(drv, ex);
-  drv.close();
-  buf_free(conns.out);
-  return Ok(0);
 }
 ```
 
@@ -5318,14 +5123,6 @@ function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, pl
       return Ok(__stop_code(stop));
     }
   }
-  if (accepting) {
-    drv.unwatch(listener.fd);
-  }
-  __quic_close(drv, conns.quic);
-  __exporter_close(drv, ex);
-  drv.close();
-  buf_free(conns.out);
-  return Ok(0);
 }
 ```
 
@@ -5355,6 +5152,7 @@ pub function supervise_with_shutdown[S](port: i32, opts: Config, init: S, handle
 ```fern
 <<67 function __supervise(port: i32, opts: Config, worker: (__Listen, Config, Option[Writer])>>=
 function __supervise(port: i32, opts: Config, worker: (__Listen, Config, Option[Writer]) => Result[i32, ListenError]): Result[i32, ListenError] {
+  __validate_tls(port, opts)?;
   let workers = opts.workers;
   if (workers < 1) {
     workers = cpu_count();
@@ -5443,7 +5241,6 @@ function __supervise(port: i32, opts: Config, worker: (__Listen, Config, Option[
       return Ok(sup.crashed);
     }
   }
-  return Ok(0);
 }
 
 function __supervisor_events(sup: __Supervisor, events: i32[]): __Supervisor {
@@ -5592,7 +5389,6 @@ function __snapshot_pipe(opts: Config): Option[Pipe] {
       return None;
     }
   }
-  return None;
 }
 
 function __snapshot_writer(own snap: Option[Pipe]): Option[Writer] {
@@ -5605,7 +5401,6 @@ function __snapshot_writer(own snap: Option[Pipe]): Option[Writer] {
       return None;
     }
   }
-  return None;
 }
 
 function __snapshot_pipe_close(own snap: Option[Pipe]): void {
@@ -5627,7 +5422,6 @@ function __snapshot_timeout(snap: Option[Writer], timeout: i32): i32 {
       return timeout;
     }
   }
-  return timeout;
 }
 
 function __snapshot_send(snap: Option[Writer], m: metrics.ServerMetrics, opts: Config): void {
@@ -5664,10 +5458,9 @@ function __exporter(drv: async.RealDriver, opts: Config, snap: Option[Writer]): 
       return Ok(Some(e));
     },
     Err(e) => {
-      return Err(ListenError { port: opts.metrics_port, error: e });
+      return Err(ListenError { port: opts.metrics_port, error: e, tls_error: None });
     }
   }
-  return Ok(None);
 }
 
 // __loop_exporter closes the loop's driver, and releases its listener,
@@ -5683,7 +5476,6 @@ function __loop_exporter(drv: async.RealDriver, l: __Listen, opts: Config, snap:
       return Err(e);
     }
   }
-  return Ok(None);
 }
 ```
 
@@ -5700,7 +5492,6 @@ function __exporter_up(ex: Option[metrics.Exporter]): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __exporter_owns(ex: Option[metrics.Exporter], fd: i32): boolean {
@@ -5712,7 +5503,6 @@ function __exporter_owns(ex: Option[metrics.Exporter], fd: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __scrape_wake(drv: async.RealDriver, ex: Option[metrics.Exporter], fd: i32, text: () => string, ready: boolean): Option[metrics.Exporter] {
@@ -5724,7 +5514,6 @@ function __scrape_wake(drv: async.RealDriver, ex: Option[metrics.Exporter], fd: 
       return None;
     }
   }
-  return None;
 }
 
 function __exporter_close(drv: async.RealDriver, ex: Option[metrics.Exporter]): void {
@@ -6061,6 +5850,9 @@ function __quic_open[D: async.Driver](drv: D, l: __Listen, opts: Config): __Quic
   if (!opts.h3) {
     return __quic_none();
   }
+  let Ok(tickets) = quic.config([]).server_side(t.identity).with_tickets(l.h3_key) else {
+    return __quic_none();
+  };
   let port = tcp_local_port(l.sock);
   let sock = __adopt(opts.h3_sock);
   if (sock.fd < 0) {
@@ -6076,7 +5868,7 @@ function __quic_open[D: async.Driver](drv: D, l: __Listen, opts: Config): __Quic
     let closed = net.close(sock);
     return __quic_none();
   }
-  return __Quic { ...__quic_none(), sock: Some(sock), port: port, cfg: __h3_marked(h3q.transport(quic.config([]).server_side(t.identity).with_tickets(l.h3_key).with_early_data())), key: l.h3_key, inbox: net.inbox(__h3_slots(), 65536) };
+  return __Quic { ...__quic_none(), sock: Some(sock), port: port, cfg: __h3_marked(h3q.transport(tickets.with_early_data())), key: l.h3_key, inbox: net.inbox(__h3_slots(), 65536) };
 }
 
 function __quic_on(c: __Conns): boolean {
@@ -6098,7 +5890,7 @@ function __quic_close[D: async.Driver](drv: D, q: __Quic): void {
     return;
   };
   let pending = q.out.send(sock);
-  let now: Instant = clock.instant();
+  let now: time.Instant = clock.instant();
   let i: i32 = 0;
   while (i < q.conns.len()) {
     let closing: h3q.Conn = q.conns[i].close(now).transmit(now);
@@ -6498,7 +6290,6 @@ function __h3_request[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, s
       return (c, __flights_add(fls, __flight_watch(drv, parked)));
     }
   }
-  return (c, fls);
 }
 
 function __h3_at(q: __Quic, serial: i32): i32 {
@@ -6536,7 +6327,6 @@ function __h3_respond[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, s
       return (__Conns { ...cur, quic: __Quic { ...q, conns: q.conns.with(i, q.conns[i].with_date(cur.date).respond(id, resp)) } }, fls);
     }
   }
-  return (cur, fls);
 }
 
 function __h3_produce[D: async.Driver](drv: D, c: __Conns, fls: __Flights, pi: i32): (__Conns, __Flights) {
@@ -6591,7 +6381,6 @@ function __h3_chunk(c: __Conns, pi: i32, chunk: Option[u8[]]): (__Conns, boolean
       return (__Conns { ...c, quic: __Quic { ...q, conns: q.conns.with(i, q.conns[i].end(p.stream, p.trailers.concat(p.producer.trailers()))), producers: __h3_producers_without(q.producers, pi) } }, true);
     }
   }
-  return (c, true);
 }
 
 function __h3_producer_failed(own c: __Conns, pi: i32): __Conns {
@@ -6676,7 +6465,6 @@ function __h3_producer_wake[D: async.Driver](drv: D, own c: __Conns, fls: __Flig
       return (c, __flights_add(fls, __flight_watch(drv, __Flight { ...fl, wait: w })));
     }
   }
-  return (c, fls);
 }
 
 function __h3_answer[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, fl: __Flight, resp: HttpResponse): (__Conns, __Flights) {

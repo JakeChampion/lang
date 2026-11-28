@@ -99,6 +99,10 @@ func tailCases(t *testing.T) []invocation {
 		{name: "stdin big last 5", args: []string{"-n", "5"}, stdin: bigStdin},
 		{name: "stdin big across blocks", args: []string{"-n", "20000"}, stdin: bigStdin},
 		{name: "stdin big all", args: []string{"-n", "200000"}, stdin: bigStdin},
+		{name: "seek beyond filesystem offset range", args: []string{"-c", "+4611686018427387904", f}},
+		{name: "maximum starting line skips missing file", args: []string{"-n", "+9223372036854775807", missing}},
+		{name: "oversized starting byte skips file headers", args: []string{"-v", "-c", "+9223372036854775808", f, missing}},
+		{name: "zero suffix skips missing file", args: []string{"-c0", missing}},
 		{name: "stdin from start", args: []string{"-n", "+2"}, stdin: "1\n2\n3\n"},
 		{name: "stdin big from 50000", args: []string{"-n", "+50000"}, stdin: bigStdin},
 		{name: "stdin c 2", args: []string{"-c", "2"}, stdin: "abcde"},
@@ -312,6 +316,14 @@ func seqLines(n int) string {
 		b.WriteByte('\n')
 	}
 	return b.String()
+}
+
+func TestTailByteSuffixVirtualFile(t *testing.T) {
+	for _, path := range []string{"/proc/version", "/sys/devices/system/cpu/online"} {
+		if _, err := os.ReadFile(path); err == nil {
+			requireParity(t, "tail", []invocation{{name: path, args: []string{"-c", "3", path}}})
+		}
+	}
 }
 
 func TestTailParity(t *testing.T) {

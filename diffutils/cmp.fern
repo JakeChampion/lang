@@ -1,4 +1,7 @@
+import "std/i64";
+import "std/option";
 import "std/string";
+import "../coreutils/lib/filetype";
 import "../coreutils/lib/gnu";
 
 const OPT_PRINT_BYTES: i32 = 1;
@@ -16,8 +19,6 @@ const OPT_PRINT_CHARS: i32 = 6;
 const EXIT_DIFFER: i32 = 1;
 
 const EXIT_TROUBLE: i32 = 2;
-
-const CHUNK: i32 = 65536;
 
 const OFF_MAX: u64 = 9223372036854775807;
 
@@ -49,33 +50,32 @@ function help_text(): string {
   return out;
 }
 
-struct Cfg { print_bytes: boolean, verbose: boolean, quiet: boolean, limit: u64, skip: u64[] }
+struct Cfg { print_bytes: boolean, verbose: boolean, quiet: boolean, null_output: boolean, limit: u64, skip: u64[] }
 
 function usage_error(msg: string): void {
   gnu.error(msg);
   gnu.try_help_in("diffutils", EXIT_TROUBLE);
 }
 
-// A number with an optional suffix, as xstrtoumax reads it with the suffixes
-// "kKMGTPEZY0": base 0, then k or K for 1024 (1000 when "B" follows, 1024
-// when "iB" follows), M, G, and so on. It gives the value and the index after
-// it. A negative index means the text is not a number.
+// Read a number in base zero and an optional size suffix. A suffix alone
+// means one unit. Return the value and the index after it, or -1 on error.
 function parse_size(s: string, from: i32): (u64, i32) {
   let i = from;
   while (i < s.len() && gnu.is_blank(s[i] as i32)) {
     i += 1;
   }
-  if (i < s.len() && s[i] == b'+') {
+  let negative = i < s.len() && s[i] == b'-';
+  if (negative || i < s.len() && s[i] == b'+') {
     i += 1;
   }
   let digits = parse_digits(s, i);
   let value = digits.0;
   let end = digits.1;
-  if (end < 0) {
+  if (end < 0 || negative && value != 0) {
     return (0 as u64, -1);
   }
   if (end == i) {
-    if (end >= s.len() || suffix_power(s[end]) < 0) {
+    if (i != from || end >= s.len() || suffix_power(s[end]) < 0) {
       return (0 as u64, -1);
     }
     value = 1 as u64;
@@ -86,16 +86,24 @@ function parse_size(s: string, from: i32): (u64, i32) {
   return (value, end);
 }
 
-// The digits at `i`, with a 0x prefix for hexadecimal and a leading 0 for
-// octal. The index is -1 on overflow.
+// The Linux oracle accepts a 0b prefix in base zero. Both hosts accept hexadecimal
+// after 0x and octal after a leading zero.
 function parse_digits(s: string, i: i32): (u64, i32) {
   let base = 10 as u64;
   let j = i;
-  if (j + 1 < s.len() && s[j] == b'0' && (s[j + 1] == b'x' || s[j + 1] == b'X') && j + 2 < s.len() && digit_value(s[j + 2], 16 as u64) >= 0) {
-    base = 16 as u64;
-    j += 2;
-  } else if (j < s.len() && s[j] == b'0') {
+  if (j < s.len() && s[j] == b'0') {
     base = 8 as u64;
+    if (j + 2 < s.len()) {
+      let radix: u64 = match (s[j + 1]) {
+        b'x' | b'X' => 16,
+        b'b' | b'B' => if (target_os() == "linux") { 2 } else { 0 },
+        _ => 0,
+      };
+      if (digit_value(s[j + 2], radix) >= 0) {
+        base = radix;
+        j += 2;
+      }
+    }
   }
   let value = 0 as u64;
   while (j < s.len() && digit_value(s[j], base) >= 0) {
@@ -187,10 +195,10 @@ function ignore_option(cfg: Cfg, v: string): Cfg {
 
 function bytes_option(cfg: Cfg, v: string): Cfg {
   let r = parse_size(v, 0);
-  if (r.1 != v.len()) {
+  if (r.1 != v.len() || r.0 > OFF_MAX) {
     usage_error("invalid --bytes value '" + v + "'");
   }
-  return Cfg { ...cfg, limit: r.0 };
+  return if (r.0 < cfg.limit) { Cfg { ...cfg, limit: r.0 } } else { cfg };
 }
 
 function parse(argv: string[]): (Cfg, string[]) {
@@ -200,7 +208,7 @@ function parse(argv: string[]): (Cfg, string[]) {
     gnu.flag("", "silent", OPT_QUIET), gnu.flag("v", "", gnu.version_id()),
   ];
   let skip: u64[] = [0 as u64, 0 as u64];
-  let cfg = Cfg { print_bytes: false, verbose: false, quiet: false, limit: 18446744073709551615 as u64, skip: skip };
+  let cfg = Cfg { print_bytes: false, verbose: false, quiet: false, null_output: false, limit: 18446744073709551615 as u64, skip: skip };
   let g = gnu.getopt_new(argv, opts, "cmp", help_text(), EXIT_TROUBLE).in_package("diffutils");
   while (true) {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
@@ -209,9 +217,9 @@ function parse(argv: string[]): (Cfg, string[]) {
       break;
     };
     cfg = apply(cfg, m);
-  }
-  if (cfg.verbose && cfg.quiet) {
-    usage_error("options -l and -s are incompatible");
+    if (cfg.verbose && cfg.quiet) {
+      usage_error("options -l and -s are incompatible");
+    }
   }
   return (cfg, g.operands());
 }
@@ -226,75 +234,119 @@ function apply(cfg: Cfg, m: gnu.OptMatch): Cfg {
   };
 }
 
-// One input: its name, its reader, its buffered bytes and the read position.
-struct Input { name: string, r: Reader, buf: u8[], pos: i32, eof: boolean }
+struct Input { name: string, r: Reader }
 
-function trouble(cfg: Cfg, msg: string): void {
-  if (!cfg.quiet) {
-    gnu.error(msg);
-  }
+function trouble(msg: string): void {
+  gnu.error(msg);
   exit(EXIT_TROUBLE);
 }
 
 function open_input(cfg: Cfg, name: string): Input {
-  let empty: u8[] = [];
   if (name == "-") {
-    return Input { name: name, r: stdin(), buf: empty, pos: 0, eof: false };
+    return Input { name: name, r: stdin() };
   }
   match (open_reader(name)) {
     Ok(r) => {
-      return Input { name: name, r: r, buf: empty, pos: 0, eof: false };
+      return Input { name: name, r: r };
     },
     Err(e) => {
-      trouble(cfg, name + ": " + gnu.io_error_text(e));
-      return Input { name: name, r: stdin(), buf: empty, pos: 0, eof: true };
+      if (cfg.quiet) {
+        exit(EXIT_TROUBLE);
+      }
+      trouble(name + ": " + gnu.io_error_text(e));
+      return Input { name: name, r: stdin() };
     }
   }
 }
 
-function fill(cfg: Cfg, inp: Input): Input {
-  if (inp.eof || inp.pos < inp.buf.len()) {
-    return inp;
-  }
-  match (inp.r.read_chunk_bytes(CHUNK)) {
-    Ok(chunk) => {
-      return Input { ...inp, buf: chunk, pos: 0, eof: chunk.len() == 0 };
-    },
-    Err(e) => {
-      trouble(cfg, inp.name + ": " + gnu.io_error_text(e));
-      return inp;
+function preferred_block(st: Option[FileStat]): i64 {
+  if let Some(s) = st {
+    if (s.blksize >= 0 && s.blksize <= 2147483647) {
+      return s.blksize;
     }
   }
+  return 8192;
 }
 
-// skip_input drops the first `n` bytes: a seek on a regular file, else reads.
-function skip_input(cfg: Cfg, inp: Input, n: u64, st: Option[FileStat]): Input {
-  if (n == 0 as u64) {
-    return inp;
+// GNU cmp reads a common multiple of the two preferred I/O sizes at a time.
+// The read-ahead is visible when the caller uses stdin again after cmp.
+function input_block_size(stats: Option[FileStat][]): i32 {
+  let a = preferred_block(stats[0]);
+  let b = preferred_block(stats[1]);
+  if (a == 0) {
+    return if (b == 0) { 8192 } else { b as i32 };
   }
-  if let Some(info) = st {
-    if (info.is_file) {
-      match (inp.r.seek(n as i64, 1)) {
-        Ok(_) => {
-          return inp;
-        },
-        Err(_) => {}
+  if (b == 0 || a == b) {
+    return a as i32;
+  }
+  let size = a / a.gcd(b) * b;
+  return if (size <= 2147483647) { size as i32 } else { a as i32 };
+}
+
+function read_block(r: Reader, n: i32): Result[u8[], IoError] {
+  let first = r.read_chunk_bytes(n)?;
+  if (first.len() == 0 || first.len() == n) {
+    return Ok(first);
+  }
+  let h = buf_new(n);
+  buf_push_bytes_range(h, first, 0, first.len());
+  while (buf_len(h) < n) {
+    match (r.read_chunk_bytes(n - buf_len(h))) {
+      Ok(chunk) => {
+        if (chunk.len() == 0) {
+          break;
+        }
+        buf_push_bytes_range(h, chunk, 0, chunk.len());
+      },
+      Err(e) => {
+        buf_free(h);
+        return Err(e);
       }
     }
   }
-  let left = n;
-  let i = inp;
-  while (left > 0 as u64) {
-    i = fill(cfg, i);
-    if (i.eof) {
-      return i;
+  let bytes = buf_take_bytes(h);
+  buf_free(h);
+  return Ok(bytes);
+}
+
+function block_length(left: u64, block_size: i32): i32 {
+  return if (left < block_size as u64) { left as i32 } else { block_size };
+}
+
+function input_bytes(inp: Input, n: i32): u8[] {
+  match (read_block(inp.r, n)) {
+    Ok(chunk) => {
+      return chunk;
+    },
+    Err(e) => {
+      trouble(inp.name + ": " + gnu.io_error_text(e));
+      return [];
     }
-    let have = (i.buf.len() - i.pos) as u64;
-    let take = if (have < left) { have } else { left };
-    i = Input { ...i, pos: i.pos + take as i32 };
-    left -= take;
   }
-  return i;
+}
+
+// Save each seek result before positioning the other operand. Two "-" operands
+// share one descriptor, so a later seek can move the position of both.
+function position(inp: Input, skip: u64, needed: boolean): Option[i64] {
+  if (skip == 0u64 && !needed) {
+    return None;
+  }
+  return match (inp.r.seek(skip as i64, 1)) {
+    Ok(pos) => Some(pos),
+    Err(_) => None,
+  };
+}
+
+// A non-seekable input consumes its skip by reading.
+function skip_bytes(inp: Input, n: u64, block_size: i32): void {
+  let left = n;
+  while (left > 0u64) {
+    let want = block_length(left, block_size);
+    if (input_bytes(inp, want).len() < want) {
+      return;
+    }
+    left -= want as u64;
+  }
 }
 
 function input_stat(inp: Input): Option[FileStat] {
@@ -304,39 +356,91 @@ function input_stat(inp: Input): Option[FileStat] {
   };
 }
 
+// An opened regular file may already be positioned partway through its data.
+function remaining_size(position: Option[i64], stat: Option[FileStat]): Option[u64] {
+  if let Some(st) = stat {
+    if (st.is_file && st.size >= 0i64) {
+      if let Some(pos) = position {
+        return Some(if (pos < st.size) { (st.size - pos) as u64 } else { 0u64 });
+      }
+    }
+  }
+  return None;
+}
+
 // The width of the byte numbers of -l: the digits of the largest offset that
 // the comparison can reach.
-function offset_width(cfg: Cfg, stats: Option[FileStat][]): i32 {
-  let max = if (cfg.limit <= OFF_MAX) { cfg.limit as i64 } else { OFF_MAX as i64 };
-  for f in 0..2 {
-    if let Some(st) = stats[f] {
-      if (st.is_file) {
-        let left = st.size - cfg.skip[f] as i64;
-        if (left < max) {
-          max = left;
-        }
+function offset_width(limit: u64, first: Option[u64], second: Option[u64]): i32 {
+  let max = if (limit < OFF_MAX) { limit } else { OFF_MAX };
+  for size in [first, second] {
+    if let Some(left) = size {
+      if (left < max) {
+        max = left;
       }
     }
   }
   let width = 1;
-  while (max / (10 as i64) != 0 as i64) {
-    max = max / (10 as i64);
+  while (max / 10u64 != 0u64) {
+    max = max / 10u64;
     width += 1;
   }
   return width;
 }
 
-struct Run { inputs: Input[], at: u64, lines: u64, last: u8, differ: boolean, out: usize }
+struct Run { inputs: Input[], at: u64, lines: u64, last: u8, differ: boolean, out: usize, output_size: i32, write_failed: boolean }
 
-function run_output_flush(cfg: Cfg, run: Run, force: boolean): Run {
-  if (!force && buf_len(run.out) < CHUNK) {
+function shared_stdin(inputs: Input[]): boolean {
+  return inputs[0].name == "-" && inputs[1].name == "-";
+}
+
+// stdio flushes a terminal at the newline and other outputs when a block fills.
+function output_block_size(): i32 {
+  if (isatty(1)) {
+    return 0;
+  }
+  if let Ok(st) = stdout().stat() {
+    if (st.blksize > 0 && st.blksize <= 2147483647) {
+      if (target_os() == "linux" && st.blksize > 8192) {
+        return 8192;
+      }
+      return st.blksize as i32;
+    }
+  }
+  return if (target_os() == "darwin") { 1024 } else { 8192 };
+}
+
+function output_line(run: Run, line: string): Run {
+  buf_push(run.out, line);
+  let n = buf_len(run.out);
+  if (n <= run.output_size) {
     return run;
   }
-  let text = buf_take_bytes(run.out);
-  if let Err(e) = stdout().write_bytes(text) {
-    trouble(Cfg { ...cfg, quiet: false }, "standard output: " + gnu.io_error_text(e));
+  let bytes = buf_take_bytes(run.out);
+  let count = n;
+  if (run.output_size > 0) {
+    count = (n - 1) / run.output_size * run.output_size;
+    buf_push_bytes_range(run.out, bytes, count, n);
+  }
+  if let Err(_) = stdout().write_bytes(bytes[:count]) {
+    return Run { ...run, write_failed: true };
   }
   return run;
+}
+
+function finish_output(run: Run): void {
+  let bytes = buf_take_bytes(run.out);
+  buf_free(run.out);
+  if (bytes.len() > 0) {
+    if let Err(e) = stdout().write_bytes(bytes) {
+      if (!run.write_failed && !shared_stdin(run.inputs)) {
+        trouble("standard output: " + gnu.io_error_text(e));
+      }
+    }
+  }
+  // GNU checks input closes before diagnosing a failed output stream.
+  if (run.write_failed && !shared_stdin(run.inputs)) {
+    trouble("write failed");
+  }
 }
 
 function visible(c: u8): string {
@@ -360,16 +464,9 @@ function char_text(v: i32): string {
 }
 
 function octal3(c: u8): string {
-  let v = c as i32;
-  let s = "";
-  while (v > 0) {
-    s = char_text(48 + v % 8) + s;
-    v /= 8;
-  }
-  if (s.len() == 0) {
-    s = "0";
-  }
-  return " ".repeat(3 - s.len()) + s;
+  let high = if (c >= 64u8) { b'0' + (c >> 6u8) } else { b' ' };
+  let middle = if (c >= 8u8) { b'0' + (c >> 3u8 & 7u8) } else { b' ' };
+  return unsafe { string_from_bytes_unchecked([high, middle, b'0' + (c & 7u8)]) };
 }
 
 function pad_left(s: string, width: i32): string {
@@ -387,18 +484,13 @@ function pad_right(s: string, width: i32): string {
 }
 
 // report gives the first difference, at byte `at` of line `line`.
-function report(cfg: Cfg, run: Run, a: u8, b: u8, at: u64, line: u64): void {
-  if (cfg.quiet) {
-    exit(EXIT_DIFFER);
-  }
+function report(cfg: Cfg, run: Run, a: u8, b: u8, at: u64, line: u64): Run {
   let names = run.inputs[0].name + " " + run.inputs[1].name;
   let text = names + " differ: char " + f"{at}" + ", line " + f"{line}" + "\n";
   if (cfg.print_bytes) {
     text = names + " differ: byte " + f"{at}" + ", line " + f"{line}" + " is " + octal3(a) + " " + visible(a) + " " + octal3(b) + " " + visible(b) + "\n";
   }
-  buf_push(run.out, text);
-  run_output_flush(cfg, run, true);
-  exit(EXIT_DIFFER);
+  return output_line(run, text);
 }
 
 function verbose_line(cfg: Cfg, run: Run, width: i32, a: u8, b: u8, at: u64): Run {
@@ -408,8 +500,7 @@ function verbose_line(cfg: Cfg, run: Run, width: i32, a: u8, b: u8, at: u64): Ru
   } else {
     line = line + " " + octal3(b) + "\n";
   }
-  buf_push(run.out, line);
-  return run_output_flush(cfg, run, false);
+  return output_line(run, line);
 }
 
 // The number of newlines in buf[lo..hi].
@@ -428,81 +519,77 @@ function newlines(buf: u8[], lo: i32, hi: i32): u64 {
 
 // compare_span compares `n` bytes of the two buffers. It reports the first
 // difference, or with -l lists each one.
-function compare_span(cfg: Cfg, run: Run, width: i32, n: i32): Run {
-  let a = run.inputs[0];
-  let b = run.inputs[1];
+function compare_span(cfg: Cfg, run: Run, width: i32, a: u8[], b: u8[], n: i32): Run {
   let done = 0;
   while (done < n) {
-    let k = __mismatch_bytes(a.buf, a.pos + done, b.buf, b.pos + done, n - done);
+    let k = __mismatch_bytes(a, done, b, done, n - done);
     if (k >= n - done) {
       break;
     }
     let off = done + k;
-    let ca = a.buf[a.pos + off];
-    let cb = b.buf[b.pos + off];
+    let ca = a[off];
+    let cb = b[off];
+    run = Run { ...run, differ: true };
     if (!cfg.verbose) {
-      let lines = run.lines + newlines(a.buf, a.pos, a.pos + off);
-      report(cfg, run, ca, cb, run.at + off as u64 + 1 as u64, lines + 1 as u64);
+      if (!cfg.quiet && !cfg.null_output) {
+        let lines = run.lines + newlines(a, 0, off);
+        run = report(cfg, run, ca, cb, run.at + off as u64 + 1 as u64, lines + 1 as u64);
+      }
+      return run;
     }
-    run = verbose_line(cfg, Run { ...run, differ: true }, width, ca, cb, run.at + off as u64 + 1 as u64);
+    run = verbose_line(cfg, run, width, ca, cb, run.at + off as u64 + 1 as u64);
     done = off + 1;
   }
   let lines = run.lines;
-  if (!cfg.verbose) {
-    lines += newlines(a.buf, a.pos, a.pos + n);
+  if (!cfg.verbose && !cfg.quiet && !cfg.null_output) {
+    lines += newlines(a, 0, n);
   }
-  let last = if (n > 0) { a.buf[a.pos + n - 1] } else { run.last };
-  let inputs: Input[] = [Input { ...a, pos: a.pos + n }, Input { ...b, pos: b.pos + n }];
-  return Run { ...run, inputs: inputs, at: run.at + n as u64, lines: lines, last: last };
+  let last = if (n > 0) { a[n - 1] } else { run.last };
+  return Run { ...run, at: run.at + n as u64, lines: lines, last: last };
 }
 
-// at_eof reports the input that ended first. Both ending together is equal.
-function at_eof(cfg: Cfg, run: Run): i32 {
-  let a = run.inputs[0];
-  let b = run.inputs[1];
-  let status = if (run.differ) { EXIT_DIFFER } else { 0 };
-  run_output_flush(cfg, run, true);
-  buf_free(run.out);
-  if (a.eof && b.eof) {
-    return status;
-  }
+function at_eof(cfg: Cfg, run: Run, name: string): i32 {
   if (!cfg.quiet) {
-    let name = if (a.eof) { a.name } else { b.name };
     if (run.at == 0 as u64) {
-      gnu.error("EOF on " + name + " which is empty");
-    } else if (cfg.verbose) {
-      gnu.error("EOF on " + name + " after byte " + f"{run.at}");
+      eprint("cmp: EOF on " + name + " which is empty");
+    } else if (cfg.verbose || cfg.null_output) {
+      eprint("cmp: EOF on " + name + " after byte " + f"{run.at}");
     } else if (run.last == b'\n') {
-      gnu.error("EOF on " + name + " after byte " + f"{run.at}" + ", line " + f"{run.lines}");
+      eprint("cmp: EOF on " + name + " after byte " + f"{run.at}" + ", line " + f"{run.lines}");
     } else {
-      gnu.error("EOF on " + name + " after byte " + f"{run.at}" + ", in line " + f"{run.lines + 1 as u64}");
+      eprint("cmp: EOF on " + name + " after byte " + f"{run.at}" + ", in line " + f"{run.lines + 1 as u64}");
     }
   }
   return EXIT_DIFFER;
 }
 
-function compare(cfg: Cfg, inputs: Input[], width: i32): i32 {
-  let run = Run { inputs: inputs, at: 0 as u64, lines: 0 as u64, last: 0 as u8, differ: false, out: buf_new(CHUNK) };
-  while (run.at < cfg.limit) {
-    let a = fill(cfg, run.inputs[0]);
-    let b = fill(cfg, run.inputs[1]);
-    run = Run { ...run, inputs: [a, b] };
-    if (a.eof || b.eof) {
-      return at_eof(cfg, run);
+function compare(cfg: Cfg, inputs: Input[], width: i32, block_size: i32): i32 {
+  let output_size = output_block_size();
+  let run = Run { inputs: inputs, at: 0 as u64, lines: 0 as u64, last: 0 as u8, differ: false, out: buf_new(0), output_size: output_size, write_failed: false };
+  let status = 0;
+  // Even a zero-byte read can report an input error.
+  while (true) {
+    let want = block_length(cfg.limit - run.at, block_size);
+    let a = input_bytes(inputs[0], want);
+    let b = input_bytes(inputs[1], want);
+    let n = if (a.len() < b.len()) { a.len() } else { b.len() };
+    run = compare_span(cfg, run, width, a, b, n);
+    if (run.differ && !cfg.verbose) {
+      status = EXIT_DIFFER;
+      break;
     }
-    let n = a.buf.len() - a.pos;
-    if (b.buf.len() - b.pos < n) {
-      n = b.buf.len() - b.pos;
+    if (a.len() != b.len()) {
+      let shorter = if (a.len() < b.len()) { inputs[0] } else { inputs[1] };
+      status = at_eof(cfg, run, shorter.name);
+      break;
     }
-    let left = cfg.limit - run.at;
-    if (left < n as u64) {
-      n = left as i32;
+    if (n < want || run.at >= cfg.limit) {
+      status = if (run.differ) { EXIT_DIFFER } else { 0 };
+      break;
     }
-    run = compare_span(cfg, run, width, n);
   }
-  run_output_flush(cfg, run, true);
-  buf_free(run.out);
-  return if (run.differ) { EXIT_DIFFER } else { 0 };
+  finish_output(run);
+  return status;
 }
 
 function same_file(s0: Option[FileStat], s1: Option[FileStat]): boolean {
@@ -514,6 +601,19 @@ function same_file(s0: Option[FileStat], s1: Option[FileStat]): boolean {
   };
   // WASI gives no inode numbers, and a zero is not the identity of a file.
   return a.ino != 0i64 && a.dev == b.dev && a.ino == b.ino;
+}
+
+function stdout_is_null(): boolean {
+  let Ok(out) = stdout().stat() else {
+    return false;
+  };
+  if (!filetype.is_chr(out.mode)) {
+    return false;
+  }
+  let Ok(device) = stat("/dev/null") else {
+    return false;
+  };
+  return same_file(Some(out), Some(device));
 }
 
 function main(): i32 {
@@ -531,12 +631,48 @@ function main(): i32 {
     }
     cfg = specify_skip(cfg, k - 2, ops[k], 0, 0 as u8).0;
   }
-  let inputs: Input[] = [open_input(cfg, names[0]), open_input(cfg, names[1])];
-  let stats: Option[FileStat][] = [input_stat(inputs[0]), input_stat(inputs[1])];
-  if (same_file(stats[0], stats[1]) && cfg.skip[0] == cfg.skip[1]) {
+  let first = open_input(cfg, names[0]);
+  if (names[0] == names[1] && cfg.skip[0] == cfg.skip[1]) {
     return 0;
   }
-  let width = if (cfg.verbose) { offset_width(cfg, stats) } else { 1 };
-  inputs = [skip_input(cfg, inputs[0], cfg.skip[0], stats[0]), skip_input(cfg, inputs[1], cfg.skip[1], stats[1])];
-  return compare(cfg, inputs, width);
+  let inputs: Input[] = [first, open_input(cfg, names[1])];
+  let stats: Option[FileStat][] = [input_stat(inputs[0]), input_stat(inputs[1])];
+  let same = same_file(stats[0], stats[1]);
+  if (!cfg.quiet && stdout_is_null()) {
+    cfg = Cfg { ...cfg, null_output: true, verbose: false };
+  }
+  let need_position = same || cfg.verbose || cfg.quiet;
+  let pos0 = position(inputs[0], cfg.skip[0], need_position);
+  let pos1 = position(inputs[1], cfg.skip[1], need_position);
+  if (same && pos0 == pos1) {
+    return 0;
+  }
+  let width = 1;
+  if (cfg.verbose || cfg.quiet) {
+    let first = remaining_size(pos0, stats[0]);
+    let second = remaining_size(pos1, stats[1]);
+    if (cfg.verbose) {
+      width = offset_width(cfg.limit, first, second);
+    } else if let Some(a) = first {
+      if let Some(b) = second {
+        if (a != b && (a < cfg.limit || b < cfg.limit)) {
+          return EXIT_DIFFER;
+        }
+      }
+    }
+  }
+  let block_size = input_block_size(stats);
+  if (pos0.is_none() && cfg.skip[0] > 0u64) {
+    skip_bytes(inputs[0], cfg.skip[0], block_size);
+  }
+  if (pos1.is_none() && cfg.skip[1] > 0u64) {
+    skip_bytes(inputs[1], cfg.skip[1], block_size);
+  }
+  let status = compare(cfg, inputs, width, block_size);
+  if (shared_stdin(inputs)) {
+    // GNU closes each compared operand. Both names refer to fd 0, so its
+    // second close reports EBADF. Keep the observable diagnostic here.
+    trouble("-: Bad file descriptor");
+  }
+  return status;
 }

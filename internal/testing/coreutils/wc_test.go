@@ -58,7 +58,7 @@ func wcCases(t *testing.T) []invocation {
 	namesMissing := wcFile(t, dir, "nmiss", missing+"\x00"+f1+"\x00")
 	namesDir := wcFile(t, dir, "ndir", d+"\x00")
 
-	return []invocation{
+	cases := []invocation{
 		{name: "default", args: []string{f1}},
 		{name: "bytes", args: []string{"-c", f1}},
 		{name: "lines", args: []string{"-l", f1}},
@@ -176,6 +176,8 @@ func wcCases(t *testing.T) []invocation {
 		{name: "files0 directory name", args: []string{"--files0-from=" + namesDir}},
 		{name: "files0 a dash name from a file", args: []string{"--files0-from=" + namesDash}, stdin: "a\n"},
 		{name: "files0 from stdin", args: []string{"--files0-from=-"}, stdin: f1 + "\x00"},
+		{name: "files0 stdin continues after dash", args: []string{"--files0-from=-"}, stdin: f1 + "\x00-\x00" + big + "\x00"},
+		{name: "files0 stdin keeps errors in list order", args: []string{"--files0-from=-", "--total=only"}, stdin: missing + "\x00-\x00" + f1 + "\x00"},
 		{name: "files0 a dash name from stdin", args: []string{"--files0-from=-"}, stdin: "-\x00"},
 		{name: "files0 with an operand", args: []string{"--files0-from=" + names2, f1}},
 		{name: "files0 missing list", args: []string{"--files0-from=" + missing}},
@@ -226,6 +228,12 @@ func wcCases(t *testing.T) []invocation {
 		{name: "redirected directory stdin", stdinPath: d},
 		{name: "dash on a redirected directory stdin and a file", args: []string{"-", f1}, stdinPath: d},
 	}
+	for _, path := range []string{"/proc/sys/kernel/ostype", "/sys/devices/system/cpu/kernel_max"} {
+		if _, err := os.ReadFile(path); err == nil {
+			cases = append(cases, invocation{name: "bytes of " + path, args: []string{"-c", path}})
+		}
+	}
+	return cases
 }
 
 func TestWcParity(t *testing.T) {

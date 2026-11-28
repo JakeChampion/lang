@@ -185,15 +185,56 @@ The conformance cases `a_once_closure_owns_its_captures`, `a_once_function_type_
 
 A callback must finish its resource reads before the owner consumes the resource.
 Both checkers report E050 for direct local callbacks and simple aliases after a captured owner moves.
-The guard requires one lexical definition for each binding it follows.
 An argument cannot consume a captured owner that the call still needs.
 This rule also covers callback literals and their captured callback aliases.
 Selected callback values retain the captures of their `if`, `match`, and block results.
 A local that holds a callback, such as a record with a callback field or the task of `async.spawn`, keeps the loans of that callback.
 It is E050 as a call argument after the captured owner moves.
 The captured owner can be an `own` parameter or a fresh local, and the local can get its callback from a function.
-A fresh local that is assigned again is not such an owner, because the guard follows a binding with one definition only.
 The cases `diag_e050_record_callback_uses_consumed_capture`, `diag_e050_spawned_task_uses_consumed_capture`, `diag_e050_factory_holder_uses_consumed_local` and `diag_e050_task_from_function_uses_consumed_local` cover this rule.
+
+The callback loan is one case of a general rule.
+A local that is not plain value data keeps a loan of each lender that its value reads.
+The value can be a field path, an element, the result of a declared method, a wrapper literal or a match binder.
+For a method result, the lenders are the receiver and the borrowed arguments.
+A use of the local after the consume of a lender is E050: `"h" borrows from "p", and is used after "p" was consumed`.
+The use can be a receiver, an argument, a returned value or a field read.
+The consume of a field path ends only the loans that read that field.
+A copy of plain value data has no lender, and a read before the consume stays valid.
+A read of a plain data field of the local is a copy also.
+
+A local that takes the lender keeps the loan alive.
+`let q = p;`, a literal that holds `p`, a for-each loop over `p` and a match that takes the payloads of `p` each move the value.
+The loan then ends at the consume of that local.
+`q = q.step();` keeps the value in `q`.
+An assignment of a different value to a consumed `q` does not.
+The call that consumes the lender can read the local in another argument, because the call has not started.
+`unsafe { share_unchecked(v) }` gives an alias that has no loan.
+The cases `diag_e050_borrowed_local_after_consume`, `diag_e050_method_result_after_consume` and `borrowed_local_loans`, and `internal/check/checker/testdata/borrowed_local_loans_cases.json`, cover this rule.
+The rule has two limits.
+A loan does not follow the lender through a call result, so `let q = p.step();` ends the loans of `p`.
+A consume in a loop pass does not refuse a use that comes earlier in the next pass.
+
+A fresh local can go to an `own` parameter after a callback has finished borrowing it.
+Both checkers recognize a local callback whose uses are direct calls in its declaring block before the next access to the captured owner.
+For example, after `let n = g();`, the assignment `h = renew(h);` can consume and replace `h` when this was the last call to `g`.
+A callback declared inside a loop can meet this rule on each iteration.
+
+An assignment can give a consumed owner a new value.
+A callback or a holder that is declared before the assignment keeps the consumed value.
+A use of it after the assignment is E050.
+A new definition of the callback, or a declaration after the assignment, holds the new value.
+A loop body that declares its callback makes the callback again in each pass.
+So that loop can consume and assign the owner in each pass.
+The reassignment cases of `internal/check/checker/testdata/callback_result_loans_cases.json` cover this rule.
+
+A second proof lets the function read the owner between the lambda and its last call.
+It applies to a function body of declarations, assignments, expression statements and returns, where each lambda is the value of a `let`.
+Each use of the lambda must be a direct call before the first occurrence, after the lambda, that can end a value of the owner.
+These occurrences are each assignment to the owner, the last occurrence before an assignment whose value does not read the owner, and the last occurrence of the owner.
+For example, after `let n = read(h); let t = g();`, the assignment `h = renew(h);` can consume and replace `h`.
+The `owner read` cases of `internal/check/checker/testdata/callback_result_loans_cases.json` cover this proof.
+
 Reads that only evaluate a condition or a block statement do not extend the returned callback's captures.
 It preserves repeated reads before cleanup and immutable data copies.
 The cases `diag_e050_callback_uses_consumed_capture` and `callback_capture_lifetimes` cover this guard.
@@ -207,7 +248,8 @@ The case `diag_e051_callback_result_holds_a_capture` covers this rule.
 
 This guard does not establish complete capture lifetimes.
 Callback factories and aggregate fields need a broader loan analysis.
-Mutable and shadowed bindings, deferred callbacks, and resource field paths have the same limit.
+A factory summary follows a binding with one definition only.
+Shadowed bindings, deferred callbacks, and resource field paths have the same limit.
 Issue #15328 tracks that remaining work.
 
 ## Cross-compiler parity

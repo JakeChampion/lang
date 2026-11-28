@@ -294,6 +294,5 @@ function __lz4_count(input: [u8], at: i32, end: i32, n: i32): (i32, i32) {
       return (count, pos);
     }
   }
-  return (0, -1);
 }
 ```

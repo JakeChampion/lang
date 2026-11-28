@@ -15,10 +15,10 @@ The Opus packet API reuses the Fern CELT implementation.
 | ULC2 | Yes | Yes | Example library under `examples/ulc`, with block APIs, transient windows, and VBR/CBR/ABR encoding. |
 | Opus | Yes | Partial | SILK, hybrid, and CELT packets, multistream channel maps, loss concealment, and forward error correction. Ogg files decode at 48 kHz with gain and exact sample boundaries. The CELT encoder uses 48 kHz fullband mono or stereo. |
 | Ogg | Pages | No | Incremental pages and packets, checksums, interleaved streams, and chained streams. The Opus and Vorbis layers supply file playback. |
-| MP3 | Yes | No | Indexed-bitrate and free-format MPEG-1/2/2.5 Layer III, mono/stereo, long/short/mixed blocks, bit reservoir, and recognized Xing/LAME gapless metadata. |
+| MP3 | Yes | Partial | Indexed-bitrate and free-format MPEG-1/2/2.5 Layer III, mono/stereo, long/short/mixed blocks, bit reservoir, and recognized Xing/LAME gapless metadata. The encoder writes MPEG-1 constant-bitrate long-block frames, with mid-side stereo, after an Info frame with gapless fields. |
 | MP1 | Yes | No | Indexed-bitrate and free-format MPEG-1/2 Layer I raw streams, all six sample rates and four channel modes, with protected-frame CRC checks. |
 | MP2 | Yes | No | Indexed-bitrate and free-format MPEG-1/2 Layer II at all six sample rates. Mono, stereo, dual channel, joint stereo, and protected frames. Raw frames and complete compatible streams. |
-| AAC-LC | Yes | No | Raw access units and unprotected ADTS, 1024 samples per block, all 13 ADTS rates, and declared channel configurations 1 through 7. |
+| AAC-LC | Yes | No | Raw access units and ADTS with or without CRC protection, 1024 samples per block, all 13 ADTS rates, and declared channel configurations 1 through 7. |
 | MP4/M4A | AAC-LC, ALAC | No | Self-contained audio tracks, sample tables, decoder configuration, track selection, and edit-list trimming. Byte-view playback and indexed packet reads from seekable files. |
 | Vorbis | Yes | No | Version one, one through eight channels, both floor types, all residue types, and standard block sizes. Incremental Ogg files and borrowed readers apply initial and final sample boundaries. |
 | ALAC | Yes | No | Version zero, 16/20/24/32-bit integer PCM, one through eight channels, raw and compressed packets, and standard layouts. CAF and M4A supply file playback. Compressed stereo requires at most 32 predictor bits. |
@@ -111,12 +111,14 @@ FFmpeg independently checks the supported packet cases after channel-order norma
 The bank also covers short-packet sequences, exact edit trimming, fast-start files, version-one entries, wide offsets, and duplicate identical descriptions.
 The manifest identifies cases outside the FFmpeg decoder's packet support.
 
-Fragmented files, encryption, external references, configuration changes, and the ALAC decoder's 33-bit compressed-stereo gap remain unsupported.
+Both the byte-view and seekable-file indexes accept ALAC packets from movie fragments on a continuous decode timeline.
+Encryption, external references, configuration changes, and ALAC compressed stereo with 33 predictor bits remain unsupported.
 For packet playback from a seekable Reader, call `std/audio/mp4/file.inspect_alac`,
 open the selected track with `index.stream`, and pass its packet number and an owned
 PCM buffer to `read_alac_packet_into`. Each call reads only that packet under the
 file, byte-window, and operation limits. The returned frame gives the valid sample
 count as `frames * channels`. Packet numbers refer to media before presentation edits.
+For edited seeks on the same immutable Reader, pass the file index to `file.alac_seek_index`, then call `file.read_alac_range_into` with a position and count in presentation frames. Index construction reads each packet into a bounded window to determine its exact decoded length. Later calls read only packets needed by the requested range.
 For byte-view input, `seek_index` and `read_into` provide sample-accurate seeks on the edited presentation. The index locates the first requested edit and packet by binary search.
 
 ## Native FLAC encoding
@@ -129,8 +131,13 @@ It writes frame checksums, the total sample count, and the PCM MD5.
 
 The default block size is 4096 frames. The encoded byte budget is `max_input_bytes`.
 `encode_frame` bounds each block and accepts a fixed frame number or a variable sample position.
-For incremental output, the caller supplies STREAMINFO and maintains the stream count and PCM digest.
-The complete-stream API requires at least one frame and computes that metadata itself.
+For incremental output, `encoder.writer` returns a `Writer` and a STREAMINFO block with no total count and no PCM MD5.
+`push` takes PCM in chunks of whole frames. It appends the frames of each complete block to an output buffer.
+The writer keeps less than one block of PCM between calls.
+`finish` appends the final short block and returns the STREAMINFO block with the total count and PCM MD5.
+To complete the stream, write that block over the first 42 bytes. A stream with the first STREAMINFO block also decodes.
+`max_samples` bounds each chunk, and `max_input_bytes` bounds the complete stream.
+The complete-stream API uses the same writer. It requires at least one frame.
 
 The default `max_lpc_order` is zero and preserves fixed-only output.
 An explicit order from 1 through 32 enables Welch-window autocorrelation and stable Levinson-Durbin analysis.
@@ -271,6 +278,10 @@ Apple's pinned ALAC decoder supplies exact PCM. FFmpeg supplies a second referen
 The reference adapters explicitly reorder surround channels to the documented WAVE speaker order.
 Source provenance and licenses are in `licenses/alac/NOTICE.txt`.
 
+`scripts/bench-alac` compares packet decode with Apple's pinned decoder on the same packets.
+The [2026-11-25 report](benchmarks/alac-decode-2026-11-25/README.md) measures x86-64.
+Fern takes 0.61–0.85 times the time of Apple's decoder on its six inputs.
+
 The reference build verifies pinned Git blob hashes before compilation:
 
 ```sh
@@ -278,9 +289,14 @@ python3 scripts/build-alac-reference.py --source-dir /tmp/apple-alac --output /t
 python3 scripts/gen-alac-vectors.py --apple-reference /tmp/alac-reference --check
 ```
 
-Compressed stereo with 33 predictor bits remains unsupported.
+Compressed stereo with 33 predictor bits returns `Unsupported`.
+The two references do not decode this case, so no independent PCM can verify it.
+FFmpeg refuses a packet with more than 32 bits.
+Apple's decoder reads at most 32 residual bits.
+Apple's encoder shifts two bytes from each 32-bit stereo sample, so it does not write this case.
+
 The byte-view M4A decoder in `std/audio/mp4/alac` supports sample-accurate reads on the edited presentation timeline. Build a `seek_index` once from the file, then use `read_into` with the same file bytes and a caller-owned interleaved PCM buffer.
-A seekable Reader supports packet playback. Edited presentation reads from a Reader remain open under [#14685](https://github.com/JakeChampion/lang/issues/14685).
+A seekable Reader supports packet playback and edited presentation reads, as "Lossless M4A playback" describes.
 Native, WASI, and Android compilation checks do not establish physical Android performance or power use.
 
 `std/audio/caf` supplies CAF playback and exact byte-view seeks for ALAC.
@@ -397,9 +413,10 @@ It also supports mid-side stereo, intensity stereo, noise substitution, and temp
 Packet errors consume the decoder. The caller can create a new one from its retained configuration.
 `Decoder.reset` clears overlap and noise state while retaining transform storage.
 
-HE-AAC/SBR/PS, coupling-channel elements, program configurations, and 960-sample frames return `Unsupported`.
-Protected ADTS frame decode also returns `Unsupported` until CRC verification is implemented.
-Header inspection still exposes protection and raw-block counts.
+HE-AAC/SBR/PS, coupling-channel elements, a program configuration that sets the layout, and 960-sample frames return `Unsupported`.
+The decoder accepts a program configuration element in a raw data block when it describes the declared layout and its element tags.
+Protected ADTS frames verify the header CRC and the CRC of each raw data block. A mismatch returns `Checksum`.
+FDK AAC writes the protected test frames and their CRCs (`scripts/gen-aac-crc-vectors.py`).
 These remaining AAC tasks stay open under [#14517](https://github.com/JakeChampion/lang/issues/14517).
 
 The AAC implementation derives from pinned Symphonia source under MPL-2.0.
@@ -433,12 +450,13 @@ The packet-record budget applies across all audio tracks.
 Defaults permit 65,536 boxes, 32 tracks, 1,048,576 packet records, 64 descriptions per track, and 64 edits per track.
 The audio limits also bound each decoded AAC frame and the complete presentation output.
 
-Fragmented media, encryption, external data references, other audio codecs, format-changing descriptions, and nonzero composition offsets return `Unsupported`.
+AAC tracks can also use movie fragments with explicit or movie-fragment-relative data offsets.
+Encryption, external data references, other audio codecs, format-changing descriptions, and nonzero composition offsets return `Unsupported`.
 For a seekable AAC file, use `std/audio/mp4/file.inspect(reader, limits)` to index the metadata, then pass the index and track number to `std/audio/mp4/cursor.create`.
 Call `cursor.seek(position)` with a presentation frame offset and pass the same reader to `cursor.step_into` to read PCM. Keep the reader open while stepping the cursor.
-Fragmented MP4 support remains open under [#14518](https://github.com/JakeChampion/lang/issues/14518).
+Decode timeline gaps and nonzero composition offsets remain open under [#14518](https://github.com/JakeChampion/lang/issues/14518).
 
-Fifteen independent fixtures compare complete trimmed PCM with FFmpeg at an absolute tolerance of 0.000001.
+Eighteen independent fixtures compare complete trimmed PCM with FFmpeg at an absolute tolerance of 0.000001.
 They cover fast-start files, multiple audio tracks, a video track, compact sizes, extended boxes, and 64-bit chunk offsets.
 The reference generator uses the independently reported container duration to exclude final codec padding from FFmpeg output.
 Boundary tests cover incomplete prefixes, malformed tables, media ranges, budgets, track selection, and edit-clock rounding.
@@ -474,6 +492,8 @@ Fern output matches pinned scalar minimp3 bit for bit.
 The generator also checks that each Layer II stream decodes in minimp3 to the same PCM as its indexed original.
 
 `std/audio/mp1.decode_raw` decodes consecutive indexed Layer I frames. The MPEG-1 and MPEG-2 fixtures cover mono, stereo, dual channel and all four joint-stereo boundaries. Each fixture mixes protected and unprotected frames and compares the complete interleaved output with pinned scalar minimp3. The incremental Layer I API accepts one frame at a time with a reusable PCM buffer and preserves its synthesis history on input or buffer errors. The Layer I API accepts raw frames and does not apply de-emphasis filtering.
+
+For sequential Layer I and II playback, construct a bounded reader with `std/audio/mpeg/input.layer1` or `layer2`. Call `next` with a borrowed Reader and a reusable PCM buffer until it returns `None`. Both codecs also expose `seek_index` over a byte view. Its `read_into` method reconstructs synthesis history before the requested sample and writes the requested range.
 
 The independent reference bank contains 66 streams from FFmpeg and TwoLAME.
 It covers tones, transients, deterministic noise, silence, all rates and channel modes, and 24 protected streams.
@@ -525,9 +545,42 @@ A result with `needs_history` consumes the frame and retains reservoir data but 
 Use that result for decoder warmup after a seek. A decode error resets decoder state.
 
 Decoder history contains at most 511 reservoir bytes, 576 overlap floats, and 960 synthesis floats.
-MPEG-1 shares synthesis scratch across both granules in a frame. The [synthesis comparison](benchmarks/mp3-synthesis-2026-11-21/README.md) records the allocation savings and peak memory cost.
+MPEG-1 shares synthesis scratch across both granules in a frame. The decoder keeps that scratch, the spectrum and the transform array between frames. The [synthesis comparison](benchmarks/mp3-synthesis-2026-11-21/README.md) records the allocation savings and peak memory cost.
 Frame decode still allocates bounded scratch arrays. It is not an allocation-free audio callback.
 The frame API does not scan damaged input for synchronization.
+
+## Native MP3 encoding
+
+`std/audio/mp3/encoder` encodes normalized `f32` PCM as MPEG-1 Layer III frames at a constant bitrate.
+It accepts 32000, 44100 and 48000 Hz, one or two channels, and the MPEG-1 bitrates from 32 to 320 kbit/s.
+`encode` codes a complete input. `encoder` creates bounded state, and `push` appends each complete frame to an output buffer.
+The state keeps less than one frame of PCM. `finish` codes the remaining PCM and the silence that flushes the codec delay.
+
+The encoder uses the ISO 11172-3 analysis filterbank and the long-block MDCT.
+The window comes from public-domain PDMP3 through `scripts/gen-mp3-window.py`.
+The Huffman codes come from the decoder trees of `std/audio/mp3/tables`, so the encoder and the decoder share one source.
+For each granule, a binary search selects the smallest global gain whose code fits the granule's bits.
+The table and region selection compares the exact bit cost of each region split.
+
+This is a first encoder with a limited scope:
+
+- No psychoacoustic model, scalefactors, or short blocks. The quantization noise follows the spectrum, and a transient can spread before its attack.
+- No bit reservoir. Each frame holds its own main data. The granules of one frame share its bytes.
+- No intensity stereo. A stereo frame uses mid-side stereo when that halves the product of the two channel energies. Otherwise it uses left and right.
+- No ID3 tag.
+
+The stream starts with an Info frame. Its LAME tag gives the encoder delay (`encoder.DELAY`, 1057 samples) and the final padding.
+`std/audio/mp3.decode` and FFmpeg then give exactly the input samples.
+`decode_raw` decodes the Info frame as 1152 samples of silence, before the delay.
+`tag` gives the Info frame of a streamed encode after `finish`. The tag also holds the frame count, the byte count, and the CRC-16 of the audio frames.
+
+`tests/stdlib/mp3_encoder_test.fern` decodes each supported rate with `std/audio/mp3`.
+It checks the frame headers, the frame sizes, the signal-to-noise ratio of two tones, and the bit counts of the Huffman plan.
+`scripts/check-mp3-encoder-interop` decodes the same streams and two mid-side streams with FFmpeg 6.1. Both decoders give each input sample and no other, and they agree to better than 120 dB.
+
+On x86-64, 30 seconds of 44.1 kHz stereo at 128 kbit/s encode in 1.3 s.
+FFmpeg 6.1 takes 0.5 s with libmp3lame and 0.24 s with libshine for the same input.
+No quality or speed lead is claimed. The remaining encoder work is in #14688.
 
 ## Sequential MP3 input
 
@@ -943,6 +996,12 @@ Decoder output can exceed that interval. A device conversion must apply clipping
 The CELT encoder has a 120-sample delay at 48 kHz.
 A container must account for the delay and final padding.
 
+Before CELT, the encoder removes DC with the 3 Hz filter of `opus_encode` in libopus 1.4.
+
+`scripts/bench-opus` compares 48 kHz mono voice at 24 kbit/s with the system libopus.
+The [2026-11-24 report](benchmarks/opus-2026-11-24/README.md) measures encode at 21.0 times and decode at 10.7 times the libopus time.
+It also checks that 478 of 500 packets are the same as the libopus packets.
+
 These modules compile for `arm64-android`, as shared libraries.
 The tests verify that build. They do not measure an Android device or its audio callback.
 The `std/android/audio` stream currently accepts mono, signed 16-bit samples stored in `i32` values.
@@ -963,8 +1022,15 @@ scripts/check-mp3-interop --iso
 python3 scripts/gen-mp3-vectors.py
 scripts/bench-mp3
 
+# Requires cc and libopus. Compares Opus voice encode and decode with libopus.
+scripts/bench-opus
+
+# Requires FFmpeg. Decodes native MP3 encoder output with FFmpeg and std/audio/mp3.
+scripts/check-mp3-encoder-interop
+
 # Offline table checks use the exact pinned source file.
 python3 scripts/gen-mp3-tables.py --check --source /path/to/minimp3.h
+python3 scripts/gen-mp3-window.py --check --source /path/to/pdmp3.c
 python3 -m unittest discover -s scripts -p test_gen_mp3_tables.py
 
 # AAC reference packets and complete decoded PCM use FFmpeg.
@@ -984,6 +1050,7 @@ scripts/bench-audio
 The checked-in vectors need no external decoder during normal tests.
 The generator independently verifies its synthetic FLAC vectors with FFmpeg.
 It also produces FLAC vectors through FFmpeg and QOA vectors through the pinned C reference.
+The QOA tests seek backwards through stereo and six-channel frames and compare every interleaved sample with the checked whole-file decode.
 The vectors cover frame boundaries, signed extrema, predictor orders, residual methods, and stereo reconstruction.
 The suites also cover truncated input, invalid headers, checksums, forbidden subframes, and allocation limits.
 The standard compiler differential suite includes the audio, Opus, MP3, and AAC test programs.
@@ -1043,20 +1110,18 @@ These tests establish the measured conformance scope. They do not establish comp
 
 ## Performance baseline
 
-The first whole-file QOA benchmark used x86-64 Linux and the pinned stage0 compiler from `bootstrap/stage0.lock`.
-Each process decoded a 10,004-frame stereo file 1,000 times.
-Five trials alternated Fern and C process order and checked equal output sums.
+`scripts/bench-audio` compares QOA frame decode with the pinned C reference.
+Both decoders write each frame into one reusable buffer. The timed region excludes the process start and the file read.
+The script measures silence, impulse, speech, music, and noise inputs, and records time, allocations per frame, and peak RSS.
+It also records the percentiles of the time for each frame decode, in a second pass after the throughput region.
 
-| Decoder | Median elapsed time |
-| --- | ---: |
-| Fern | 0.1691 s |
-| QOA C reference, `cc -O3 -fwrapv` | 0.06444 s |
+The [2026-11-26 report](benchmarks/qoa-decode-2026-11-26/README.md) measures 2.12 to 2.40 times the C time on x86-64.
+The [2026-11-27 report](benchmarks/qoa-frame-latency-2026-11-27/README.md) measures 1.8 to 2.8 times the C time for one frame at the 99th percentile.
+The [multichannel measurements](benchmarks/qoa-multichannel-2026-11-28/README.md) compare complete stereo, six-channel and eight-channel music against the same C decoder.
 
-Fern took approximately 2.62 times the reference time on this workload.
-Fern writes `i32` samples and validates the static frame chain. The reference writes 16-bit samples.
-
-The benchmark includes process startup and allocation. It does not isolate the decode kernel.
-Use `scripts/bench-audio` to reproduce the comparison. Its report identifies the compiler by SHA-256.
+`scripts/bench-aac` compares AAC-LC ADTS frame decode with the libavcodec AAC decoder.
+It decodes the same five signals, encoded by FFmpeg, and stops if one sample differs by more than 1e-5.
+The [2026-11-28 report](benchmarks/aac-decode-2026-11-28/README.md) measures 25 to 54 times the libavcodec time on x86-64.
 
 The MP3 benchmark uses a one-second, 48 kHz stereo track and normalized float output.
 Each process decodes the complete track 100 times. Five trials alternate implementation order.
@@ -1094,12 +1159,12 @@ These results preserve exact scalar-reference PCM and do not establish world-lea
 
 Each line names the issue that owns the work.
 
-- MPEG Layers I and II: source readers and seek indexes ([#14689](https://github.com/JakeChampion/lang/issues/14689)).
+- MPEG Layers I and II: decoder CPU performance ([#14689](https://github.com/JakeChampion/lang/issues/14689)).
 - MP3: damaged-stream synchronization and more tag formats. No issue owns this work.
-- AAC: HE-AAC/SBR/PS, protected ADTS verification, coupling-channel elements, program configurations, and 960-sample frames ([#14517](https://github.com/JakeChampion/lang/issues/14517)).
-- MP4/M4A: fragmented media and further codecs ([#14518](https://github.com/JakeChampion/lang/issues/14518)).
-- ALAC: edited presentation reads from a Reader and compressed stereo with 33 predictor bits ([#14685](https://github.com/JakeChampion/lang/issues/14685)).
-- Encoders: MP3, AAC, and Vorbis have no encoder, the Opus encoder is partial, and further FLAC encoder work remains ([#14688](https://github.com/JakeChampion/lang/issues/14688)).
+- AAC: HE-AAC/SBR/PS, coupling-channel elements, a program configuration that sets the layout (channel configuration 0), and 960-sample frames ([#14517](https://github.com/JakeChampion/lang/issues/14517)).
+- MP4/M4A: decode timeline gaps, composition offsets, and further codecs ([#14518](https://github.com/JakeChampion/lang/issues/14518)).
+- ALAC: native ARM64 and Android measurements, and ARM64 Android qualification ([#14685](https://github.com/JakeChampion/lang/issues/14685)).
+- Encoders: AAC and Vorbis have no encoder. The MP3 encoder has no psychoacoustic model, short blocks, bit reservoir, or intensity stereo. The Opus encoder is partial, and further FLAC encoder work remains ([#14688](https://github.com/JakeChampion/lang/issues/14688)).
 - Conformance: independent corpora and malformed-stream qualification for each decoder ([#14520](https://github.com/JakeChampion/lang/issues/14520)).
 - Performance: reference baselines ([#14515](https://github.com/JakeChampion/lang/issues/14515)) and the measured CPU and allocation gaps ([#14516](https://github.com/JakeChampion/lang/issues/14516), [#16437](https://github.com/JakeChampion/lang/issues/16437)).
 - Android: the playback and measurement harness, with physical-device memory, power, thermal, and sustained-playback measurements ([#14514](https://github.com/JakeChampion/lang/issues/14514)).

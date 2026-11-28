@@ -220,23 +220,37 @@ func jqSuiteCase(t *testing.T, bin, ref, modules string, c jqCase) bool {
 func TestSelfHostExampleJqDeepRecursion(t *testing.T) {
 	bin := buildJq(t)
 	for _, c := range []struct{ program, want string }{
+		{`[0 | while(. < 25000; . + 1)] | length`, "25000"},
+		{`def f: if . == 0 then . else .-1 | f end; first(0 | while(true; error("unused")) | 25001 | f)`, "0"},
 		{"def f: if . == 0 then 0 else (. - 1 | f) end; 3000000 | f", "0"},
+		{`def f: if . == 0 then true else until((. - 1 | f); .) | true end; 25001 | f`, "true"},
+		{`def f: if . <= 0 then 0 else until(. <= 0; . - 1 | f) end; 25001 | f`, "0"},
 		{"def f: if . == 0 then 0 else (. - 1 | f) + 1 end; 3000000 | f", "3000000"},
 		{"def f($n): if $n == 0 then . else f($n - 1) end; 7 | f(1000000)", "7"},
 		{"def f: ., (. + 1 | f); first(0 | f | select(. >= 3000000))", "3000000"},
 		{"def f(g): if . == 0 then g else (. - 1 | f(g)) end; 100000 | f(5)", "5"},
 		{"def f: if . == 0 then empty else ., (. - 1 | f) end; [5000 | f] | length", "5000"},
-		{"def f: if . == 0 then 0 else try (. - 1 | f) catch . end; 5000 | f", "0"},
+		{"def f: if . == 0 then 0 else try (. - 1 | f) catch . end; 25000 | f", "0"},
 		{"def f: if . == 0 then error(\"x\") else (. - 1 | f) end; try (5000 | f) catch .", "\"x\""},
-		{"def f: if . == 0 then error(\"x\") else (. - 1 | f)? end; [5000 | f]", "[]"},
+		{"def f: if . == 0 then error(\"x\") else (. - 1 | f)? end; [25000 | f]", "[]"},
+		{`def f: if .==0 then . else . as $v | [0] | path(.[]) | $v-1 | f end; 5000|f`, `0`},
+		{`def f: if .==0 then . else . as $v | null | path(recurse(.[]?)) | $v-1 | f end; 5000|f`, `0`},
+		{`def f($n): if $n == 0 then .a else try f($n-1) catch empty end; path(f(25000))`, `["a"]`},
+		{`def f: if . == 0 then error("consumer") else . - 1 | f end; try (try 1 catch "body" | 25000 | f) catch .`, `"consumer"`},
 		{"def f: if . == 0 then 0 else [. - 1 | f] | .[0] + 1 end; 5000 | f", "5000"},
+		{`def f: if .==0 then 0 else [.-1] | walk(if type=="number" then f else . end) | .[0] end; 5000|f`, `0`},
+		{`def f: if .==0 then 0 else {a:(.-1)} | walk(if type=="number" then f else . end) | .a end; 5000|f`, `0`},
 		{"def f: if . == 0 then 0 else {a: (. - 1 | f)} | .a + 1 end; 5000 | f", "5000"},
 		{"def f: if . == 0 then null else (. - 1 | f) // 1 end; 5000 | f", "1"},
+		{"def f: if . == 0 then 0 else range(.-1;.) | f end; 5000 | f", "0"},
+		{"def f: if . == 0 then 0 else range(.-1;.-2;-1) | f end; 5000 | f", "0"},
 		{"def f: if . == 0 then 0 else reduce (. - 1 | f) as $x (1; . + $x) end; 5000 | f", "5000"},
 		{"def f: if . == 0 then 0 else foreach (. - 1 | f) as $x (1; . + $x) end; 5000 | f", "5000"},
 		{"def f: if . == 0 then 0 else (. - 1 | f) as $x | $x + 1 end; 5000 | f", "5000"},
-		{"def f: if . == 0 then 0 else first(. - 1 | f) + 1 end; 5000 | f", "5000"},
-		{"def f: if . == 0 then 0 else label $l | (. - 1 | f), break $l end; 5000 | f", "0"},
+		{"def f: if . == 0 then 0 else first(. - 1 | f) + 1 end; 25000 | f", "25000"},
+		{"def f: if . == 0 then 0 else label $l | (. - 1 | f), break $l end; 25000 | f", "0"},
+		{`def f($n): if $n == 0 then .a else label $e | f($n-1), break $e end; path(f(25000))`, `["a"]`},
+		{`def f($n): if $n == 0 then .a else first(f($n-1), .b) end; path(f(25000))`, `["a"]`},
 		{"def f: if . == 0 then \"\" else \"\\(. - 1 | f)\" end; 5000 | f", "\"\""},
 		{"def f: ., (. + 1 | f); [label $out | 0 | f | if . == 5000 then break $out else . end] | length", "5000"},
 		{"def f: ., (. + 1 | f); first(0 | f | select(. >= 5000))", "5000"},
@@ -248,6 +262,8 @@ func TestSelfHostExampleJqDeepRecursion(t *testing.T) {
 		{"def g: if . == 0 then 0 else (. - 1 | g) end; def f: if . == 0 then 0 else (2000 | g | empty), (. - 1 | f) end; 3000 | f", "0"},
 		{"def f(g): g; def h: if . >= 5000 then . else ., (. + 1 | f(h)) end; [0 | h] | length", "5001"},
 		{"def loop(f): if . >= 3000 then . else f | loop(f) end; 0 | loop(. + 1)", "3000"},
+		{`def f: if .==0 then error("done") else repeat(.-1|f) end; try (25000|f) catch .`, `"done"`},
+		{`def f: if .==0 then . else first(repeat(.-1|f)) end; 25000|f`, `0`},
 		{"def f($x): $x; def g: if . == 0 then 0 else f(. - 1 | g) + 1 end; 5000 | g", "5000"},
 		{"def f: def g: if . == 0 then 0 else (. - 1 | f) end; g; 5000 | f", "0"},
 		{"def f: if . == 0 then 0 else (. - 1 | f) end; reduce range(3000) as $i (0; . + ($i | f))", "0"},
@@ -273,6 +289,9 @@ func TestSelfHostExampleJqAgainstJq(t *testing.T) {
 		args  []string
 		input string
 	}{
+		{[]string{"-nc", `try until((true, error("late")); .) catch .`}, ""},
+		{[]string{"-nc", `first(until((true, error("late")); .))`}, ""},
+		{[]string{"-nc", `try until(. > 0; (1, error("later"))) catch .`}, ""},
 		{[]string{"."}, "{\"b\":[1,{}],\"a\":[],\"c\":\"x\\u0001\\u007f\u00e9/\"}"},
 		{[]string{"-c", "."}, "1 2 {\"a\":1}[3]"},
 		{[]string{"-c", ".[]"}, "1\n2\n"},
@@ -296,10 +315,14 @@ func TestSelfHostExampleJqAgainstJq(t *testing.T) {
 		{[]string{"-cn", "1 % 0"}, ""},
 		{[]string{"-c", "keys, has(\"a\"), (.a | has(0)), has(0)"}, "{\"b\":1,\"a\":[2]}"},
 		{[]string{"-r", "map(tostring) | add"}, "[1,\"a\",[1.0],null]"},
+		{[]string{"-c", `try walk(if type=="number" then (.,error("late")) else . end) catch .`}, "{\"a\":1}\n[1]\n"},
+		{[]string{"-c", `walk(if type=="number" then (.+1,.+2) else . end)`}, "{\"a\":[1],\"b\":2}\n"},
 		{[]string{"-c", "if . == 1 then error({\"a\": .}) elif . == 2 then error(\"two\") else try error(\"x\") catch . end"}, "1\n2\n3\n"},
 		{[]string{"-c", "reduce .[] as $x (0; . + $x), [foreach .[] as $x (0; . + $x; [$x, .])]"}, "[1,2,3]\n"},
 		{[]string{"-c", "[.. | numbers] | sort, unique, min, max, (map(tostring) | join(\",\")), [limit(2; .[])]"}, "{\"a\":[3,{\"b\":[1,3.0]}],\"c\":2}\n"},
 		{[]string{"-c", "flatten(1), any, all, reverse, first, last, [range(length)]"}, "[[1,[2]],null,\"a\"]\n"},
+		{[]string{"-c", "[sort_by(.k), group_by(.k), unique_by(.k), min_by(.k), max_by(.k)]"}, `[null,{},{"k":1},{"k":1.0},{"k":[1]},{"k":[1,0]},{"k":{"a":1}}]`},
+		{[]string{"-c", "group_by(.k)"}, `[{"k":1},7]`},
 		{[]string{"-c", "sort"}, "{\"a\":1}\n[2,1]\n"},
 		{[]string{"-c", "."}, "1 2\n[1,\n]"},
 		{[]string{"-c", "."}, "1,2"},
@@ -331,6 +354,7 @@ func TestSelfHostExampleJqAgainstJq(t *testing.T) {
 		{[]string{"-R", "-s", "."}, "a\nb\n"},
 		{[]string{"-sn", "-c", "[inputs]"}, "1 2"},
 		{[]string{"-n", "-c", "[inputs]"}, "1 2 3"},
+		{[]string{"-nc", "def f: inputs | if . == 0 then . else f end; f"}, strings.Repeat("1\n", 4999) + "0\n"},
 		{[]string{"-c", "[., input]"}, "1 2 3"},
 		{[]string{"-n", "input"}, ""},
 		{[]string{"-j", ".[]"}, "[\"a\", 1, \"b\"]"},
@@ -452,6 +476,24 @@ func TestSelfHostExampleJqAgainstJq(t *testing.T) {
 		{[]string{"--seq", "-c", "."}, []string{"\x1e1", "2\n\x1e3\n"}},
 	}
 	jqSymlinks(t, compare)
+	t.Run("relative library without PWD", func(t *testing.T) {
+		t.Setenv("PWD", "")
+		compare([]string{"-cn", "-L", "../../../examples/jq/tests/modules", `import "c" as foo; foo::c`}, "", "")
+	})
+	t.Run("relative library with stale PWD", func(t *testing.T) {
+		actual, stale := t.TempDir(), t.TempDir()
+		for dir, value := range map[string]string{actual: "actual", stale: "stale"} {
+			if err := os.Mkdir(filepath.Join(dir, "lib"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "lib", "m.jq"), []byte("def value: "+strconv.Quote(value)+";"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Chdir(actual)
+		t.Setenv("PWD", stale)
+		compare([]string{"-nc", "-L", "lib", `include "m"; value`}, "", "")
+	})
 	for _, c := range fileCases {
 		dir := t.TempDir()
 		args := append([]string{}, c.args...)

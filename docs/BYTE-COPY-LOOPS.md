@@ -103,6 +103,13 @@ move inside one array. Each read sees the writes before it, as in the loop.
 The offsets of both shapes are values from before the loop or constants. The
 pass computes a constant of the body before the call.
 
+When the two offsets of a move are constants, `ssabounds.grouped_accesses`
+puts one probe in the body in place of the two checks. The probe checks the
+indices `lo` and `lo + span`. These can be the write index and the read
+index of the move. The pass then removes the probe with the loop, because
+the kernel checks both ranges. `std/deflate/zlib` slides its window with such a
+loop, `w.with(i, w[i + WSIZE])`.
+
 Each shape becomes a call to `__fern_arr_fill_u8`, `_u16`, `_u32` or `_u64`,
 or to `__fern_arr_move_u8`, `_u16`, `_u32` or `_u64`, by the size of the
 element. The kernel checks the complete range once. When the receiver is
@@ -110,6 +117,12 @@ not unique, the kernel copies it first.
 
 A fill of zero, or a fill of bytes, uses `memset`. On native targets, a fill
 of 2-byte elements writes 8 bytes at a time.
+
+A fill of zero over a new array does nothing, and the pass removes the loop.
+`__alloc_u8`, `__alloc_i32` and `__alloc_i64` make each element zero. The
+rule applies when the loop starts at element 0 and its count is the value
+that the allocation takes. With that count the loop cannot leave the array,
+so no abort is lost.
 
 A move copies in parts that are not longer than the distance between the
 two ranges. Thus each part reads only elements that hold their final values.

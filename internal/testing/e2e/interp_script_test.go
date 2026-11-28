@@ -691,7 +691,7 @@ function main(): i32 {
 			name: "Date struct fields round-trip",
 			source: `import "std/time";
 function main(): i32 {
-    let d: Date = time.date_of(2026, 5, 19);
+    let d: time.Date = time.date_of(2026, 5, 19);
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
     return d.day;
 }`,
@@ -702,7 +702,7 @@ function main(): i32 {
 			name: "Time at second precision (nsec zero)",
 			source: `import "std/time";
 function main(): i32 {
-    let t: Time = time.time_of(14, 30, 45);
+    let t: time.Time = time.time_of(14, 30, 45);
     print(t.hour.to_string() + ":" + t.minute.to_string() + ":" + t.second.to_string());
     return t.nsec;
 }`,
@@ -712,7 +712,7 @@ function main(): i32 {
 			name: "DateTime composes Date + Time",
 			source: `import "std/time";
 function main(): i32 {
-    let dt: DateTime = time.datetime_of(time.date_of(2026, 1, 1), time.time_of(0, 0, 0));
+    let dt: time.DateTime = time.datetime_of(time.date_of(2026, 1, 1), time.time_of(0, 0, 0));
     print((dt.date.year - dt.time.hour).to_string());
     return 0;
 }`,
@@ -724,7 +724,7 @@ function main(): i32 {
 import "std/i64";
 import "std/time";
 function main(): i32 {
-    let d: Duration = time.duration_millis(2500 as i64);
+    let d: time.Duration = time.duration_millis(2500 as i64);
     print(d.sec.to_string());
     print(d.nsec.to_string());
     return 0;
@@ -735,8 +735,8 @@ function main(): i32 {
 			name: "Span days vs hours are distinct fields",
 			source: `import "std/time";
 function main(): i32 {
-    let dz: Span = time.span_days(7);
-    let hr: Span = time.span_hours(24);
+    let dz: time.Span = time.span_days(7);
+    let hr: time.Span = time.span_hours(24);
     print((dz.days * 100 + hr.hours).to_string());
     return 0;
 }`,
@@ -850,7 +850,7 @@ func TestInterpScriptCivilDateArith(t *testing.T) {
 		{
 			name: "add_days crosses month + year boundaries",
 			source: `import "std/time";
-function show(d: Date): void {
+function show(d: time.Date): void {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
@@ -864,7 +864,7 @@ function main(): i32 {
 		{
 			name: "add_days respects leap years",
 			source: `import "std/time";
-function show(d: Date): void {
+function show(d: time.Date): void {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
@@ -925,7 +925,7 @@ function main(): i32 {
 		{
 			name: "is_valid rejects bad month/day/feb-30",
 			source: `import "std/time";
-function show_v(d: Date): void {
+function show_v(d: time.Date): void {
     if (d.is_valid()) { print("valid"); } else { print("invalid"); }
 }
 function main(): i32 {
@@ -961,7 +961,7 @@ function main(): i32 {
 		{
 			name: "pre-epoch dates round-trip through add_days",
 			source: `import "std/time";
-function show(d: Date): void {
+function show(d: time.Date): void {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
@@ -1019,7 +1019,7 @@ function main(): i32 {
 		{
 			name: "date_parse_iso accepts canonical form",
 			source: `import "std/time";
-function show(r: Result[Date, time.TimeParseError]): void {
+function show(r: Result[time.Date, time.TimeParseError]): void {
     match (r) {
         Ok(d) => { print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string()); },
         Err(_) => { print("none"); }
@@ -1312,7 +1312,7 @@ func TestInterpScriptSpanDurationArith(t *testing.T) {
 		{
 			name: "add_span months clamps day-end overflow",
 			source: `import "std/time";
-function show(d: Date): void {
+function show(d: time.Date): void {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
@@ -1331,7 +1331,7 @@ function main(): i32 {
 		{
 			name: "add_span years clamps Feb 29 in non-leap target",
 			source: `import "std/time";
-function show(d: Date): void {
+function show(d: time.Date): void {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
@@ -1349,18 +1349,18 @@ function main(): i32 {
 		{
 			name: "add_span composes months + days",
 			source: `import "std/time";
-function show(d: Date): void {
+function show(d: time.Date): void {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
-    show(time.date_of(2026, 1, 15).add_span(Span {
+    show(time.date_of(2026, 1, 15).add_span(time.Span {
         years: 1, months: 2, weeks: 0, days: 5,
         hours: 0, minutes: 0, seconds: 0, nanos: 0,
     }));
     // Weeks + days add as serial-day offset (no clamping).
     show(time.date_of(2026, 3, 30).add_span(time.span_weeks(2)));
     // Mixed weeks + days.
-    show(time.date_of(2026, 1, 1).add_span(Span {
+    show(time.date_of(2026, 1, 1).add_span(time.Span {
         years: 0, months: 0, weeks: 1, days: 3,
         hours: 0, minutes: 0, seconds: 0, nanos: 0,
     }));
@@ -1371,7 +1371,7 @@ function main(): i32 {
 		{
 			name: "add_span with negative months walks backward",
 			source: `import "std/time";
-function show(d: Date): void {
+function show(d: time.Date): void {
     print(d.year.to_string() + "-" + d.month.to_string() + "-" + d.day.to_string());
 }
 function main(): i32 {
@@ -1390,11 +1390,11 @@ import "std/time";
 function main(): i32 {
     // 1000.5 + 5.75 = 1006.25 (carry: 500e6 + 750e6 = 1.25e9 → +1 sec, 250e6 ns).
     let t1: time.Timestamp = time.Timestamp { sec: 1000 as i64, nsec: 500000000 };
-    let sum: time.Timestamp = t1.add(Duration { sec: 5 as i64, nsec: 750000000 });
+    let sum: time.Timestamp = t1.add(time.Duration { sec: 5 as i64, nsec: 750000000 });
     print(sum.sec.to_string() + "." + sum.nsec.to_string());
 
     // Exact 1-second carry: 999_999_999 + 1 = 1_000_000_000 → +1 sec.
-    let edge: time.Timestamp = (time.Timestamp { sec: 0 as i64, nsec: 999999999 }).add(Duration { sec: 0 as i64, nsec: 1 });
+    let edge: time.Timestamp = (time.Timestamp { sec: 0 as i64, nsec: 999999999 }).add(time.Duration { sec: 0 as i64, nsec: 1 });
     print(edge.sec.to_string() + "." + edge.nsec.to_string());
     return 0;
 }`,
@@ -1407,7 +1407,7 @@ import "std/i64";
 import "std/time";
 function main(): i32 {
     let t: time.Timestamp = time.Timestamp { sec: 1000 as i64, nsec: 0 };
-    let back: time.Timestamp = t.add(Duration { sec: (0 as i64) - (10 as i64), nsec: 0 });
+    let back: time.Timestamp = t.add(time.Duration { sec: (0 as i64) - (10 as i64), nsec: 0 });
     print(back.sec.to_string());
     return 0;
 }`,
@@ -1422,11 +1422,11 @@ function main(): i32 {
     let a: time.Timestamp = time.Timestamp { sec: 1000 as i64, nsec: 200000000 };
     let b: time.Timestamp = time.Timestamp { sec: 1005 as i64, nsec: 700000000 };
     // b - a = 5.5s
-    let fwd: Duration = b.since(a);
+    let fwd: time.Duration = b.since(a);
     print(fwd.sec.to_string() + "+" + fwd.nsec.to_string());
     // Borrow case: a - b should produce nsec >= 0 by adjustment.
     // a.nsec(200M) - b.nsec(700M) = -500M → borrow 1 sec, nsec = 500M.
-    let rev: Duration = a.since(b);
+    let rev: time.Duration = a.since(b);
     print(rev.sec.to_string() + "+" + rev.nsec.to_string());
     return 0;
 }`,
@@ -1436,9 +1436,9 @@ function main(): i32 {
 			name: "days_until is the Span counterpart to days_since",
 			source: `import "std/time";
 function main(): i32 {
-    let a: Date = time.date_of(2026, 1, 1);
-    let b: Date = time.date_of(2026, 12, 31);
-    let s: Span = a.days_until(b);
+    let a: time.Date = time.date_of(2026, 1, 1);
+    let b: time.Date = time.date_of(2026, 12, 31);
+    let s: time.Span = a.days_until(b);
     print(s.days.to_string());          // 364
     print(b.days_until(a).days.to_string());  // -364
     return 0;
@@ -1729,16 +1729,16 @@ func TestInterpScriptJsonGetters(t *testing.T) {
 		name, source, wantStdout string
 	}{
 		{
-			name: "json.get_string returns Some on match, None on miss",
+			name: "json.get[string] returns Some on match, None on miss",
 			source: `import "std/json";
 function main(): i32 {
     match (json.parse("{\"name\":\"Alice\"}")) {
         Ok(v) => {
-            match (json.get_string(v, "name")) {
+            match (json.get[string](v, "name")) {
                 Some(n) => { print(n); },
                 None => { print("none"); }
             }
-            match (json.get_string(v, "missing")) {
+            match (json.get[string](v, "missing")) {
                 Some(_) => { print("FOUND"); },
                 None => { print("absent"); }
             }
@@ -1751,14 +1751,14 @@ function main(): i32 {
 			wantStdout: "Alice\nabsent\n",
 		},
 		{
-			name: "json.get_i32 parses positive + negative integers",
+			name: "json.get[i32] parses positive + negative integers",
 			source: `import "std/json";
 function main(): i32 {
     match (json.parse("{\"a\":42,\"b\":-7,\"c\":0}")) {
         Ok(v) => {
-            match (json.get_i32(v, "a")) { Some(n) => { print(n.to_string()); }, None => { print("none"); } }
-            match (json.get_i32(v, "b")) { Some(n) => { print(n.to_string()); }, None => { print("none"); } }
-            match (json.get_i32(v, "c")) { Some(n) => { print(n.to_string()); }, None => { print("none"); } }
+            match (json.get[i32](v, "a")) { Some(n) => { print(n.to_string()); }, None => { print("none"); } }
+            match (json.get[i32](v, "b")) { Some(n) => { print(n.to_string()); }, None => { print("none"); } }
+            match (json.get[i32](v, "c")) { Some(n) => { print(n.to_string()); }, None => { print("none"); } }
             return 0;
         },
         Err(_) => { return 1; }
@@ -1768,16 +1768,16 @@ function main(): i32 {
 			wantStdout: "42\n-7\n0\n",
 		},
 		{
-			name: "json.get_bool extracts true / false correctly",
+			name: "json.get[boolean] extracts true / false correctly",
 			source: `import "std/json";
 function main(): i32 {
     match (json.parse("{\"yes\":true,\"no\":false}")) {
         Ok(v) => {
-            match (json.get_bool(v, "yes")) {
+            match (json.get[boolean](v, "yes")) {
                 Some(b) => { if (b) { print("YES"); } else { print("no"); } },
                 None => { print("none"); }
             }
-            match (json.get_bool(v, "no")) {
+            match (json.get[boolean](v, "no")) {
                 Some(b) => { if (b) { print("YES"); } else { print("no"); } },
                 None => { print("none"); }
             }
@@ -1815,7 +1815,7 @@ function main(): i32 {
         Ok(v) => {
             match (json.get_object(v, "user")) {
                 Some(inner) => {
-                    match (json.get_string(inner, "name")) {
+                    match (json.get[string](inner, "name")) {
                         Some(n) => { print(n); },
                         None => { print("none"); }
                     }
@@ -1836,8 +1836,8 @@ function main(): i32 {
 function main(): i32 {
     match (json.parse("{\"age\":\"forty\"}")) {
         Ok(v) => {
-            // age is a string in the JSON; json.get_i32 must return None.
-            match (json.get_i32(v, "age")) {
+            // age is a string in the JSON; json.get[i32] must return None.
+            match (json.get[i32](v, "age")) {
                 Some(_) => { print("WRONG"); },
                 None => { print("rejected"); }
             }
@@ -1855,11 +1855,11 @@ function main(): i32 {
 function main(): i32 {
     match (json.parse("{\"x\":null,\"y\":1}")) {
         Ok(v) => {
-            match (json.get(v, "x")) {
+            match (json.get[json.JsonValue](v, "x")) {
                 Some(xv) => { if (json.is_null(xv)) { print("null"); } else { print("not null"); } },
                 None => { print("missing"); }
             }
-            match (json.get(v, "y")) {
+            match (json.get[json.JsonValue](v, "y")) {
                 Some(yv) => { if (json.is_null(yv)) { print("null"); } else { print("not null"); } },
                 None => { print("missing"); }
             }

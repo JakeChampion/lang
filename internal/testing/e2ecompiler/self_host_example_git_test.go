@@ -2,12 +2,15 @@ package e2ecompiler
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSelfHostExampleGitUnit(t *testing.T) {
@@ -131,6 +134,58 @@ func gitFixture(t *testing.T, oracle gitTool, dir string, run gitRun) (commit, t
 	return must("", "rev-parse", "HEAD"), must("", "rev-parse", "HEAD^{tree}"), must("", "rev-parse", "HEAD:a.txt")
 }
 
+// A batch client reads each complete response before it sends the next name.
+func gitInteractiveBatch(t *testing.T, oracle, port gitTool, dir, blob, mode string) {
+	t.Helper()
+	cmd := port.cmd("cat-file", mode)
+	cmd.Dir = dir
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	output, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	defer writer.Close()
+	cmd.Stdout = writer
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if cmd.ProcessState == nil {
+			cmd.Process.Kill()
+			cmd.Wait()
+		}
+	}()
+	writer.Close()
+	for _, name := range []string{blob, "missing-name", blob + "\r", "HEAD:a.txt"} {
+		want, stderr, code := oracle.run(t, dir, name+"\n", "cat-file", mode)
+		if code != 0 {
+			t.Fatalf("git %s: %s", mode, stderr)
+		}
+		if _, err := io.WriteString(input, name+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		if err := output.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		got := make([]byte, len(want))
+		if _, err := io.ReadFull(output, got); err != nil {
+			t.Fatalf("%s reply for %q with stdin open: %v", mode, name, err)
+		}
+		if string(got) != want {
+			t.Fatalf("%s reply for %q = %q, want %q", mode, name, got, want)
+		}
+	}
+	input.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestSelfHostExampleGitAgainstGit runs each command with git and with the
 // port in one repository, at the top and in a directory below it. The
 // standard output, the standard error output and the exit status are those
@@ -143,6 +198,9 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			for _, mode := range []string{"--batch", "--batch-check"} {
+				t.Run(mode, func(t *testing.T) { gitInteractiveBatch(t, oracle, port, top, blob, mode) })
+			}
 			zero := strings.Repeat("0", len(commit))
 			cases := []struct {
 				stdin string
@@ -190,6 +248,8 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-e", zero}},
 				{"HEAD\nnosuch\n" + tree + "\n\nv1\n" + blob + "\n", []string{"cat-file", "--batch-check"}},
 				{"HEAD\nnosuch\n" + blob + "\nv1", []string{"cat-file", "--batch"}},
+				{"HEAD\x00line\nbreak\x00" + blob, []string{"cat-file", "--batch-check", "-z"}},
+				{blob + "\x00bad\xffname\x00\x00HEAD:a.txt", []string{"cat-file", "-Z", "--batch"}},
 				{"", []string{"cat-file", "--batch-check"}},
 				{"", []string{"rev-parse", "HEAD^{tree}", "HEAD:", "HEAD:d", "HEAD:d/e/f.bin", "v1^{commit}", "v1^{}", "v1^{tag}", "v1^{tree}", "HEAD^0", "HEAD~0"}},
 				{"", []string{"rev-parse", "HEAD^"}},
@@ -309,6 +369,17 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 				}
 			}
+			for _, value := range []string{"010", "0x10", "false", "auto", "3", "08"} {
+				if _, stderr, code := oracle.run(t, top, "", "config", "core.abbrev", value); code != 0 {
+					t.Fatal(stderr)
+				}
+				gitCompare(t, oracle, port, top, "", "rev-parse", "--short", "HEAD")
+				gitCompare(t, oracle, port, top, "", "rev-parse", "--short=5", "HEAD")
+				gitCompare(t, oracle, port, top, "", "log", "-1", "--format=%h")
+			}
+			if _, stderr, code := oracle.run(t, top, "", "config", "--unset", "core.abbrev"); code != 0 {
+				t.Fatal(stderr)
+			}
 			// The port writes a loose object, and git reads it and finds the store sound.
 			text := "written by the port\n" + strings.Repeat("line\n", 4000)
 			name, stderr, code := port.run(t, top, text, "hash-object", "-w", "--stdin")
@@ -324,12 +395,46 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			if out, stderr, code := oracle.run(t, top, "", "fsck", "--strict", "--no-dangling"); code != 0 {
 				t.Errorf("git fsck after the write: exit %d\n%s%s", code, out, stderr)
 			}
+			emptyTree, _, code := oracle.run(t, top, "", "hash-object", "-t", "tree", "--stdin")
+			if code != 0 {
+				t.Fatal("hashing the empty tree")
+			}
+			for _, flag := range []string{"-e", "-t", "-s", "-p"} {
+				gitCompare(t, oracle, port, top, "", "cat-file", flag, strings.TrimSpace(emptyTree))
+			}
+			gitCompare(t, oracle, port, top, emptyTree, "cat-file", "--batch")
+			// A loose directory entry suffices for an existence query.
+			absent := strings.Repeat("1", run.digits)
+			path := filepath.Join(top, ".git", "objects", absent[:2], absent[2:])
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("missing", path); err != nil {
+				t.Fatal(err)
+			}
+			gitCompare(t, oracle, port, top, "", "cat-file", "-e", absent)
 			// The port reads the object that it wrote, and writes it one time only.
 			if back, _, _ := port.run(t, top, "", "cat-file", "-p", strings.TrimSpace(name)); back != text {
 				t.Errorf("the port reads %d bytes from its own object, want %d", len(back), len(text))
 			}
 			if again, _, code := port.run(t, top, text, "hash-object", "-w", "--stdin"); code != 0 || again != name {
 				t.Errorf("the second write: exit %d, name %q", code, again)
+			}
+			branch := "refs/heads/sub\xfe/raw\xff"
+			for _, args := range [][]string{{"update-ref", "-m", "set raw\xff ref", branch, commit}, {"symbolic-ref", "HEAD", branch}} {
+				if _, stderr, code := oracle.run(t, top, "", args...); code != 0 {
+					t.Fatal(stderr)
+				}
+			}
+			for _, packed := range []bool{false, true} {
+				if packed {
+					if _, stderr, code := oracle.run(t, top, "", "pack-refs", "--all"); code != 0 {
+						t.Fatal(stderr)
+					}
+				}
+				gitCompare(t, oracle, port, top, "", "rev-parse", "HEAD", "main", branch, branch+"@{0}")
+				gitCompare(t, oracle, port, top, "", "log", "--all", "--format=%H")
+				gitCompare(t, oracle, port, top, "HEAD\nmain\n"+branch+"\n", "cat-file", "--batch-check")
 			}
 		})
 	}
@@ -431,6 +536,13 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			idx := gitPackedFixture(t, oracle, top, run)
+			outside := t.TempDir()
+			gitCompare(t, oracle, port, outside, "", "index-pack", "--object-format=")
+			gitCompare(t, oracle, port, outside, "", "index-pack", "--object-format=unknown", "--object-format="+run.format, "p.pack")
+			gitCompare(t, oracle, port, outside, "", "verify-pack", "-v", "--object-format", run.format, idx)
+			gitCompare(t, oracle, port, outside, "", "verify-pack", "--object-format="+run.format, idx)
+			gitCompare(t, oracle, port, outside, "", "verify-pack", "-v", "--object-format=unknown", idx, idx)
+			gitCompare(t, oracle, port, top, "", "verify-pack", "--object-format=unknown", "--no-object-format", idx)
 			compare := func(stdin string, args ...string) string {
 				t.Helper()
 				wantOut, wantErr, wantCode := oracle.run(t, top, stdin, args...)
@@ -448,6 +560,7 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 				}
 				compare("", "verify-pack", idx)
 				compare("", "verify-pack", "-v", strings.TrimSuffix(idx, ".idx")+".pack")
+				compare("", "verify-pack", "-v", strings.TrimSuffix(idx, ".idx"))
 				var names strings.Builder
 				for _, line := range strings.Split(listing, "\n") {
 					if f := strings.Fields(line); len(f) >= 5 && len(f[0]) == run.digits {
@@ -518,6 +631,14 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 			idx = gitPackIndex(t, top)
 			check(idx)
 			compare("", "verify-pack", "-v", "nosuch.idx")
+			emptyHash, stderr, code := oracle.run(t, top, "", "pack-objects", "empty")
+			if code != 0 {
+				t.Fatalf("creating empty pack: %s", stderr)
+			}
+			emptyIndex := "empty-" + strings.TrimSpace(emptyHash) + ".idx"
+			compare("", "verify-pack", "-v", "--", emptyIndex)
+			compare("", "verify-pack", "--", emptyIndex)
+			compare("", "verify-pack", "-v", "--", emptyIndex, "nosuch.idx")
 
 			// Without the reverse index of git, the port sorts the offsets of the index.
 			revs, err := filepath.Glob(filepath.Join(top, ".git", "objects", "pack", "*.rev"))
@@ -598,18 +719,73 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 				}
 			}
 
-			// One changed byte in the middle of the packfile: git and the port refuse it.
+			// Git prints the object listing before reporting a bad index trailer.
+			originalIndex := fileBytes(t, idx)
+			changedIndex := bytes.Clone(originalIndex)
+			changedIndex[len(changedIndex)-1] ^= 1
+			rewriteFile(t, idx, changedIndex)
+			compare("", "verify-pack", idx)
+			compare("", "verify-pack", "-v", idx)
+			rewriteFile(t, idx, originalIndex)
+
+			// A valid index checksum must not hide a bad CRC for an object.
+			width := run.digits / 2
+			count := int(binary.BigEndian.Uint32(originalIndex[1028:1032]))
+			badCRC := bytes.Clone(originalIndex)
+			badCRC[1032+count*width] ^= 1
+			trailer := len(badCRC) - width
+			copy(badCRC[trailer:], gitValidationHash(run.format, badCRC[:trailer]))
+			rewriteFile(t, idx, badCRC)
+			compare("", "verify-pack", idx)
+			compare("", "verify-pack", "-v", idx)
+			rewriteFile(t, idx, originalIndex)
+
+			// Git reconstructs the listing from packed data when the index points
+			// at the wrong object or one byte past the start of an entry.
+			for _, at := range []int{1032 + width - 1, 1032 + count*(width+4) + 3} {
+				badEntry := bytes.Clone(originalIndex)
+				badEntry[at] ^= 1
+				copy(badEntry[trailer:], gitValidationHash(run.format, badEntry[:trailer]))
+				rewriteFile(t, idx, badEntry)
+				compare("", "verify-pack", idx)
+				compare("", "verify-pack", "-v", idx)
+				gitCompare(t, oracle, port, outside, "", "verify-pack", "--object-format="+run.format, idx)
+				gitCompare(t, oracle, port, outside, "", "verify-pack", "-v", "--object-format="+run.format, idx)
+			}
+			rewriteFile(t, idx, originalIndex)
+
+			// Match the diagnostic for damage to the header, an object, or the trailer.
 			packed := strings.TrimSuffix(idx, ".idx") + ".pack"
 			data, err := os.ReadFile(packed)
 			if err != nil {
 				t.Fatal(err)
 			}
+			for _, offset := range []int{0, 6} {
+				changed := bytes.Clone(data)
+				changed[offset] ^= 1
+				rewriteFile(t, packed, changed)
+				compare("", "verify-pack", "-v", idx)
+			}
+			rewriteFile(t, packed, data)
+
+			// Verify the damaged copy while the repository still has a sound pack.
+			copyBase := filepath.Join(t.TempDir(), "copy")
+			if err := os.WriteFile(copyBase+".idx", fileBytes(t, idx), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			badSum := bytes.Clone(data)
+			badSum[len(badSum)-1] ^= 0x40
+			for _, changed := range [][]byte{data[:len(data)-1], append(bytes.Clone(data), 0), badSum} {
+				if err := os.WriteFile(copyBase+".pack", changed, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				compare("", "verify-pack", copyBase+".idx")
+				compare("", "verify-pack", "-v", copyBase+".idx")
+			}
 			data[len(data)/2] ^= 0x40
 			rewriteFile(t, packed, data)
-			_, _, wantCode := oracle.run(t, top, "", "verify-pack", idx)
-			if _, _, gotCode := port.run(t, top, "", "verify-pack", idx); wantCode == 0 || gotCode != wantCode {
-				t.Errorf("verify-pack of a changed packfile: the port gives exit %d and git gives %d", gotCode, wantCode)
-			}
+			compare("", "verify-pack", idx)
+			compare("", "verify-pack", "-v", idx)
 		})
 	}
 }

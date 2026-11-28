@@ -1,8 +1,11 @@
 // Tests of the parts of the file explorer that do not need a screen: the
 // hashes and the messages of the SMB sign-in, the paths, and the texts.
+import "std/base64";
 import "std/hex";
+import "std/kv";
 import "std/net";
 import "std/test";
+import "./dav";
 import "./docs";
 import "./files";
 import "./md4";
@@ -295,7 +298,7 @@ function shown(v: docs.Value): string {
 // The rows that the file picker of the system gets for a server and for
 // its files, and the IDs of its documents.
 function test_documents(): test.TestOutcome {
-  let nas = files.Saved { name: "Films", server: smb.Server { host: "nas", port: 445, share: "media", user: "", password: "", domain: "" } };
+  let nas = files.Saved { name: "Films", link: store.Smb(smb.Server { host: "nas", port: 445, share: "media", user: "", password: "", domain: "" }) };
   let file = smb.Entry { name: "a b.mkv", dir: false, size: 77i64, modified: 1000i64 };
   let folder = smb.Entry { name: "x", dir: true, size: 0i64, modified: 0i64 };
   let root = ["root_id", "title", "summary", "document_id", "icon", "flags", "other"].map((c: string): string => shown(docs.root_value(c, 2, nas, 9))).join("|");
@@ -303,11 +306,44 @@ function test_documents(): test.TestOutcome {
   let dir = ["mime_type", "last_modified", "_size"].map((c: string): string => shown(docs.document_value(c, 2, "x", folder))).join("|");
   let (at, path) = docs.document_of("2:dir/a:b.mkv").unwrap_or((-1, ""));
   return all([
-    test.assert_eq(root, "2|Films|smb://nas/media|2:|9|0|-"),
-    test.assert_eq(one, "2:dir/a b.mkv|a b.mkv|video/x-matroska|1000000|77|0"),
+    test.assert_eq(root, "2|Films|smb://nas/media|2:|9|1|-"),
+    test.assert_eq(one, "2:dir/a b.mkv|a b.mkv|video/x-matroska|1000000|77|6"),
     test.assert_eq(dir, docs.DIRECTORY + "|-|-"),
     test.assert_eq(at.to_string() + " " + path, "2 dir/a:b.mkv"),
     holds(docs.document_of("x:1").is_none() && docs.document_of("nothing").is_none() && docs.document_of("-1:a").is_none(), "a bad ID gave a document"),
+  ]);
+}
+
+// How the mode `mode` of openDocument writes, as a word.
+function mode_word(mode: string): string {
+  let Ok(how) = docs.write_mode(mode) else {
+    return "bad";
+  };
+  let Some(keep) = how else {
+    return "read";
+  };
+  return if (keep) { "keep" } else { "empty" };
+}
+
+// What the picker may do with a document, where a new document goes, how
+// a mode of openDocument writes, and the record of an upload.
+function test_document_writes(): test.TestOutcome {
+  let modes = ["r", "w", "wt", "rwt", "wa", "rw"].map(mode_word).join(",");
+  let u = docs.Upload { saved_dir: "/data/user/0/dev.fern.files/no_backup", server: 3, path: "Films/new film.mkv", copy: "/data/user/0/dev.fern.files/cache/documents/3-new film.mkv" };
+  let back = docs.upload_of(docs.upload_text(u)).map((b: docs.Upload): string => b.saved_dir + "|" + b.server.to_string() + "|" + b.path + "|" + b.copy).unwrap_or("none");
+  return all([
+    test.assert_eq(docs.document_flags("", true), 8i64),
+    test.assert_eq(docs.document_flags("Films", true), 12i64),
+    test.assert_eq(docs.document_flags("Films/a.mkv", false), 6i64),
+    test.assert_eq(docs.created_path("Films", ["a.mkv", "b.txt"], "c.txt"), "Films/c.txt"),
+    test.assert_eq(docs.created_path("Films", ["a.mkv", "b.txt"], "b.txt"), "Films/b (2).txt"),
+    test.assert_eq(docs.created_path("", [], "../x.txt"), "x.txt"),
+    test.assert_eq(modes, "read,empty,empty,empty,keep,keep"),
+    test.assert_eq(docs.partial_path("Films/a.mkv"), "Films/.a.mkv.fern-upload"),
+    test.assert_eq(docs.partial_path("a.mkv"), ".a.mkv.fern-upload"),
+    holds(docs.write_mode("x").is_err(), "an unknown mode must be an error"),
+    test.assert_eq(back, u.saved_dir + "|3|" + u.path + "|" + u.copy),
+    holds(docs.upload_of("").is_none() && docs.upload_of("a\nb\nc\nd").is_none() && docs.upload_of("a\n1\nc").is_none(), "a bad record gave an upload"),
   ]);
 }
 
@@ -377,17 +413,34 @@ function test_copy(): test.TestOutcome {
   ]);
 }
 
+// The smb.Server of a saved server, or an empty one for a WebDAV server.
+function smb_of(s: files.Saved): smb.Server {
+  return match (s.link) {
+    store.Smb(x) => x,
+    store.Dav(_) => smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" },
+  };
+}
+
 function test_vault(): test.TestOutcome {
   let server = smb.Server { host: "nas.local", port: 4450, share: "media", user: "jo", password: "p=1\n\"é#", domain: "HOME" };
-  let back = vault.decode(vault.encode([files.Saved { name: "Films = here", server: server }, files.Saved { name: "", server: smb.Server { ...server, host: "" } }]));
-  if (back.len() != 1) {
+  let web = dav.Server { url: "https://cloud.example/remote.php/dav/files/jo", user: "jo", password: "a b=c", pin: "0aff" };
+  let back = vault.decode(vault.encode([files.Saved { name: "Films = here", link: store.Smb(server) }, files.Saved { name: "", link: store.Smb(smb.Server { ...server, host: "" }) }, files.Saved { name: "Cloud", link: store.Dav(web) }]));
+  if (back.len() != 2) {
     return test.fail("the vault gave " + back.len().to_string() + " servers");
   }
+  let cloud = match (back[1].link) {
+    store.Dav(x) => x.url + "|" + x.user + "|" + x.password + "|" + x.pin,
+    store.Smb(_) => "smb",
+  };
+  // A server that an older Fern Files saved has no kind and is SMB.
+  let old = vault.decode(kv.empty("").set("count", "1").set("0.name", base64.encode("NAS".bytes())).set("0.host", base64.encode("nas".bytes())).set("0.share", base64.encode("media".bytes())).set("0.port", "445").encode());
   return all([
     test.assert_eq(back[0].name, "Films = here"),
-    test.assert_eq(back[0].server.password, "p=1\n\"é#"),
-    test.assert_eq(back[0].server.port, 4450),
-    test.assert_eq(back[0].server.domain, "HOME"),
+    test.assert_eq(smb_of(back[0]).password, "p=1\n\"é#"),
+    test.assert_eq(smb_of(back[0]).port, 4450),
+    test.assert_eq(smb_of(back[0]).domain, "HOME"),
+    test.assert_eq(back[1].name + "|" + cloud, "Cloud|https://cloud.example/remote.php/dav/files/jo|jo|a b=c|0aff"),
+    test.assert_eq(old.len() == 1 && smb_of(old[0]).share == "media" && smb_of(old[0]).port == 445, true),
     test.assert_eq(vault.decode("not a store").len(), 0),
   ]);
 }
@@ -411,6 +464,7 @@ function main(): i32 {
   r = r.it("an archive name stays below its folder", test_archive_names);
   r = r.it("a range request names the bytes of a file", test_ranges);
   r = r.it("the file picker gets rows for servers and files", test_documents);
+  r = r.it("the file picker may make, write and delete documents", test_document_writes);
   r = r.it("an item of the trash keeps its folder and its name", test_trash_names);
   r = r.it("sizes and days read well", test_texts);
   r = r.it("a copy in steps keeps each byte", test_copy);

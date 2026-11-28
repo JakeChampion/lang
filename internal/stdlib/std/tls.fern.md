@@ -49,6 +49,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "std/dns";
 import "std/net";
 import "std/tls/handshake";
+import "std/tls/ocsp";
 import "std/tls/verify";
 import "core/error";
 import "core/cmp";
@@ -61,6 +62,7 @@ import "core/cmp";
 pub enum TlsError {
   HandshakeFailed(handshake.HandshakeError),
   Untrusted(verify.VerifyError),
+  Revocation(ocsp.OcspError),
   CertificateMissing,
   SignatureInvalid,
   SchemeMismatch,
@@ -75,6 +77,7 @@ pub enum TlsError {
   OffloadRefused(i32),
   KeysRefused(i32),
   KernelReadFailed(i32),
+  InvalidTicketKey,
 }
 ```
 
@@ -102,11 +105,17 @@ impl cmp.Display for TlsError {}
 <<6 pub function (e: TlsError) message(): string>>=
 pub function (e: TlsError) message(): string {
   match (e) {
+    InvalidTicketKey => {
+      return "session tickets require a key derived from at least 32 bytes of secret material";
+    },
     HandshakeFailed(h) => {
       return h.message();
     },
     Untrusted(v) => {
       return "the peer's certificate is not trusted: " + v.message();
+    },
+    Revocation(o) => {
+      return "the revocation check of the peer's certificate failed: " + o.message();
     },
     CertificateMissing => {
       return "the peer sent no certificate";
@@ -124,7 +133,6 @@ pub function (e: TlsError) message(): string {
       return __later_message(e);
     }
   }
-  return "";
 }
 ```
 
@@ -159,7 +167,6 @@ function __later_message(e: TlsError): string {
       return __kernel_message(e);
     }
   }
-  return "";
 }
 
 function __kernel_message(e: TlsError): string {
@@ -177,7 +184,6 @@ function __kernel_message(e: TlsError): string {
       return "";
     }
   }
-  return "";
 }
 ```
 

@@ -447,7 +447,6 @@ function choose(name: string, prompt: string, yes: string, no: string): Result[b
     }
     eprint(f"age: warning: reading value for age-plugin-{name}: invalid selection {text.quote_rune(c as i32)}");
   }
-  return Ok(false);
 }
 
 // The index argument of a stanza from the plugin: 0, as Go's strconv.Atoi
@@ -579,7 +578,6 @@ function converse(own c: Conn, wrapping: boolean): (Conn, Machine, Option[string
       }
     }
   }
-  return (c, m, None);
 }
 
 // age's plugin Recipient.WrapWithLabels. identity is true for the recipient

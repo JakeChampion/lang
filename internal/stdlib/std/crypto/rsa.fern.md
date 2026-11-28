@@ -137,7 +137,6 @@ pub function (e: RsaError) message(): string {
       return "rsa: decryption error";
     }
   }
-  return "";
 }
 ```
 
@@ -249,7 +248,6 @@ function __digest_info(h: sha2.Hash): string {
       return "3051300d060960864801650304020305000440";
     }
   }
-  return "";
 }
 
 function __unhex(s: string): u8[] {
@@ -341,7 +339,6 @@ pub function (key: PublicKey) verify_pkcs1v15(hash: sha2.Hash, msg: [u8], sig: [
       return false;
     }
   }
-  return false;
 }
 ```
 
@@ -444,7 +441,6 @@ pub function (key: PublicKey) verify_pss(hash: sha2.Hash, msg: [u8], sig: [u8]):
       return false;
     }
   }
-  return false;
 }
 ```
 
@@ -847,6 +843,7 @@ function __oaep_unpad(em: [u8], l_hash: [u8]): (boolean, i32) {
   while (i < em.len()) {
     let zero = __zero_mask(em[i]);
     let one = __zero_mask(em[i] ^ 1 as u8);
+    good &= looking ^ 1 as i64 | zero | one;
     index |= 0 as i64 - (looking & one) & i as i64;
     looking &= zero;
     i += 1;

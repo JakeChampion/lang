@@ -50,7 +50,6 @@ function verdict(path: string): string {
       return "unreadable " + path;
     }
   }
-  return "";
 }
 
 function main(): i32 {

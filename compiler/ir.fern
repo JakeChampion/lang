@@ -150,6 +150,10 @@ pub function op_f32_from_bits(): Op {
   return op0(K_F32_FROM_BITS);
 }
 
+pub function op_f32_round(): Op {
+  return op0(K_F32_ROUND);
+}
+
 pub const K_VSPLAT: i32 = 447;
 
 pub const K_VEXTRACT: i32 = 448;
@@ -341,6 +345,10 @@ function lane_kind_pops(): i32[] {
 
 pub function lane_writes(id: i32): boolean {
   return id == K_VSTORE || id == K_VSET;
+}
+
+pub function is_int_cmp_kind(id: i32): boolean {
+  return id >= K_EQ && id <= K_GE_U;
 }
 
 pub function is_lane_kind(id: i32): boolean {
@@ -746,6 +754,10 @@ pub function op_raw_store_ptr(): Op {
 }
 
 // The count word of the array on the stack.
+pub function op_storage_bytes(): Op {
+  return op0(K_STORAGE_BYTES);
+}
+
 pub function op_arr_rc(): Op {
   return op0(K_ARR_RC);
 }
@@ -846,6 +858,22 @@ pub function op_count_below_u64(): Op {
 // A read-only prctl query: the kernel's answer, or the negated errno.
 pub function op_prctl_query(): Op {
   return op0(K_PRCTL_QUERY);
+}
+
+// `secret_map` takes [size] and pushes the address of fresh pages that a core
+// dump leaves out, or the negated errno.
+pub function op_secret_map(): Op {
+  return op0(K_SECRET_MAP);
+}
+
+// `secret_lock` takes [address, size] and pushes 0 or the negated errno of mlock.
+pub function op_secret_lock(): Op {
+  return op0(K_SECRET_LOCK);
+}
+
+// `secret_unmap` takes [address, size], zeroes the pages and unmaps them.
+pub function op_secret_unmap(): Op {
+  return op0(K_SECRET_UNMAP);
 }
 
 pub function op_sum_bytes_array(): Op {
@@ -972,6 +1000,19 @@ pub function op_ret_scalar_word(slot: i32): Op {
 
 pub function op_call_scalar_word(slot: i32): Op {
   return Op { ...op_call_word(), width: 64, i32_imm: slot };
+}
+
+// A scalar word that moves a reference and its count.
+pub function op_ret_counted_word(slot: i32): Op {
+  return Op { ...op_ret_scalar_word(slot), i64_imm: 1 };
+}
+
+pub function op_call_counted_word(slot: i32): Op {
+  return Op { ...op_call_scalar_word(slot), i64_imm: 1 };
+}
+
+pub function counted_word(o: Op): boolean {
+  return (o.kind_tag == K_RET_WORD || o.kind_tag == K_CALL_WORD) && o.width == 64 && o.i64_imm == 1;
 }
 
 pub function op_scale_f64_in_place(): Op {
@@ -1446,6 +1487,10 @@ pub function op_tcp_addr_into(): Op {
   return op0(K_TCP_ADDR_INTO);
 }
 
+pub function op_wasm_name_lookup(): Op {
+  return op0(K_WASM_NAME_LOOKUP);
+}
+
 pub function op_tcp_ktls(): Op {
   return op0(K_TCP_KTLS);
 }
@@ -1539,6 +1584,12 @@ pub const K_SEND_ROOT: i32 = 497;
 
 pub function op_send_root(): Op {
   return op0(K_SEND_ROOT);
+}
+
+// These operations give the native result the same word as their input.
+// Their IR tags keep their separate ownership and type meanings.
+pub function native_word_identity(t: i32): boolean {
+  return t == K_TCP_POLLABLE || t == K_SEND_ADOPT || t == K_SEND_ROOT;
 }
 
 function worker_pops1(t: i32): boolean {
@@ -1708,6 +1759,10 @@ pub const K_OPT_SET_PAYLOAD: i32 = 124;
 
 pub function op_opt_set_payload(): Op {
   return op0(K_OPT_SET_PAYLOAD);
+}
+
+pub function op_opt_set_payload_w(width: i32, is_i64: boolean): Op {
+  return Op { source: 0, decl: -1, kind_tag: K_OPT_SET_PAYLOAD, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" };
 }
 
 pub function op_print_str(): Op {
@@ -2109,6 +2164,10 @@ pub function op_sha256_hw(): Op {
   return op0(K_SHA256_HW);
 }
 
+pub function op_sha256_hw_digest_block(): Op {
+  return op0(K_SHA256_HW_DIGEST_BLOCK);
+}
+
 pub function op_sha256_hw_blocks(): Op {
   return op0(K_SHA256_HW_BLOCKS);
 }
@@ -2127,6 +2186,14 @@ pub function op_sha1x8_hw(): Op {
 
 pub function op_sha1x8_hw_blocks(): Op {
   return op0(K_SHA1X8_HW_BLOCKS);
+}
+
+pub function op_sha256x8_hw(): Op {
+  return op0(K_SHA256X8_HW);
+}
+
+pub function op_sha256x8_hw_blocks(): Op {
+  return op0(K_SHA256X8_HW_BLOCKS);
 }
 
 pub function op_chacha20_xor_into(): Op {
@@ -2160,13 +2227,13 @@ pub function op_scrypt_block_mix(): Op {
 // The builtins that each backend runs in a hand-written kernel. kernel_builtin_ops gives the op of each.
 const KERNEL_BUILTINS: string[] = [
   "__aes_expand_key", "__aes_ctr32", "__ghash", "__aes_gcm_seal_into", "__aes_gcm_open_into", "__chacha20_xor_into", "__poly1305_blocks",
-  "__chacha20_poly1305_seal_into", "__chacha20_poly1305_open_into", "__mont_mul", "__scrypt_block_mix", "__aes_dec_blocks",
+  "__chacha20_poly1305_seal_into", "__chacha20_poly1305_open_into", "__mont_mul", "__scrypt_block_mix", "__aes_dec_blocks", "__sha256_hw_digest_block",
 ];
 
 function kernel_builtin_ops(): Op[] {
   return [
     op_aes_expand_key(), op_aes_ctr32(), op_ghash(), op_aes_gcm_seal_into(), op_aes_gcm_open_into(), op_chacha20_xor_into(), op_poly1305_blocks(),
-    op_chacha20_poly1305_seal_into(), op_chacha20_poly1305_open_into(), op_mont_mul(), op_scrypt_block_mix(), op_aes_dec_blocks(),
+    op_chacha20_poly1305_seal_into(), op_chacha20_poly1305_open_into(), op_mont_mul(), op_scrypt_block_mix(), op_aes_dec_blocks(), op_sha256_hw_digest_block(),
   ];
 }
 
@@ -2182,15 +2249,15 @@ pub function kernel_builtin_op(name: string): Option[Op] {
 
 // An op that a hand-written kernel of each backend runs over byte arrays.
 pub function is_byte_kernel_op(tag: i32): boolean {
-  return is_aes_gcm_op(tag) || is_sha_blocks_op(tag) || tag == K_CHACHA20_XOR_INTO || tag == K_POLY1305_BLOCKS || is_chacha20_poly1305_op(tag) || tag == K_MONT_MUL || tag == K_SCRYPT_BLOCK_MIX;
+  return tag == K_SHA256_HW_DIGEST_BLOCK || is_aes_gcm_op(tag) || is_sha_blocks_op(tag) || tag == K_CHACHA20_XOR_INTO || tag == K_POLY1305_BLOCKS || is_chacha20_poly1305_op(tag) || tag == K_MONT_MUL || tag == K_SCRYPT_BLOCK_MIX;
 }
 
 pub function is_sha_hw_op(tag: i32): boolean {
-  return tag == K_SHA256_HW || tag == K_SHA1_HW || tag == K_SHA1X8_HW;
+  return tag == K_SHA256_HW || tag == K_SHA1_HW || tag == K_SHA1X8_HW || tag == K_SHA256X8_HW;
 }
 
 pub function is_sha_blocks_op(tag: i32): boolean {
-  return tag == K_SHA256_HW_BLOCKS || tag == K_SHA1_HW_BLOCKS || tag == K_SHA1X8_HW_BLOCKS;
+  return tag == K_SHA256_HW_BLOCKS || tag == K_SHA1_HW_BLOCKS || tag == K_SHA1X8_HW_BLOCKS || tag == K_SHA256X8_HW_BLOCKS;
 }
 
 // The runtime need of a byte kernel that each native backend calls by
@@ -2198,6 +2265,8 @@ pub function is_sha_blocks_op(tag: i32): boolean {
 pub function kernel_need(tag: i32): string {
   return match (tag) {
     410 => "sha256",
+    441 => "sha1",
+    579 => "sha256",
     553 => "sha1x8",
     554 => "chacha20",
     555 => "poly1305",
@@ -2205,11 +2274,15 @@ pub function kernel_need(tag: i32): string {
     557 => "chacha20poly1305_open",
     558 => "mont_mul",
     559 => "scrypt",
+    578 => "sha256x8",
     _ => "",
   };
 }
 
 pub function kernel_symbol(tag: i32): string {
+  if (tag == K_SHA256_HW_DIGEST_BLOCK) {
+    return "__fern_sha256_hw_digest_block";
+  }
   if (tag == K_CHACHA20_XOR_INTO) {
     return "__fern_chacha20_xor_into";
   }
@@ -2263,6 +2336,8 @@ pub function sha_builtin_tag(name: string): i32 {
     "__sha1_hw_blocks" => 441,
     "__sha1x8_hw" => 552,
     "__sha1x8_hw_blocks" => 553,
+    "__sha256x8_hw" => 577,
+    "__sha256x8_hw_blocks" => 578,
     _ => 0,
   };
 }
@@ -2272,8 +2347,10 @@ pub function sha_builtin_op(tag: i32): Op {
     409 => op_sha256_hw(),
     440 => op_sha1_hw(),
     552 => op_sha1x8_hw(),
+    577 => op_sha256x8_hw(),
     410 => packed(op_sha256_hw_blocks()),
     553 => packed(op_sha1x8_hw_blocks()),
+    578 => packed(op_sha256x8_hw_blocks()),
     _ => packed(op_sha1_hw_blocks()),
   };
 }
@@ -2573,7 +2650,8 @@ pub function op_call_indirect(argc: i32): Op {
 
 // The contract of a call through a function value, in the width of its op:
 // one bit says that the contract is known, one that the result holds a unit,
-// and bit j that operand j hands its unit to the callee. A raw call has none.
+// one for each pair word of the result that holds a unit, and bit j that
+// operand j hands its unit to the callee. A raw call has none.
 pub function call_units_known(): i32 {
   return 1 << 29;
 }
@@ -2582,9 +2660,13 @@ pub function call_units_result(): i32 {
   return 1 << 28;
 }
 
+pub function call_units_word(slot: i32): i32 {
+  return 1 << 27 - slot;
+}
+
 // The most operands whose units the contract can name.
 pub function call_units_operands(): i32 {
-  return 28;
+  return 26;
 }
 
 pub function with_call_units(o: Op, units: i32): Op {
@@ -2864,6 +2946,9 @@ pub const K_F32_BITS: i32 = 14;
 
 pub const K_F32_FROM_BITS: i32 = 15;
 
+// The f64 nearest to the f32 nearest to an f64: the rounding of each f32 result.
+pub const K_F32_ROUND: i32 = 585;
+
 pub const K_F64_BITS: i32 = 16;
 
 pub const K_F64_FROM_BITS: i32 = 17;
@@ -2917,6 +3002,10 @@ pub const K_FFMA32: i32 = 574;
 // The AES inverse cipher over each whole block of a view.
 pub const K_AES_DEC_BLOCKS: i32 = 575;
 
+// `wasm_name_lookup` [name, out] -> the count of 17-byte address records
+// written into out, or -errno: one wasi:sockets/ip-name-lookup resolution.
+pub const K_WASM_NAME_LOOKUP: i32 = 576;
+
 pub const K_LOAD: i32 = 67;
 
 pub const K_STORE: i32 = 68;
@@ -2960,6 +3049,8 @@ pub const K_ARR_SET: i32 = 89;
 pub const K_ARR_LEN: i32 = 90;
 
 pub const K_ARR_RC: i32 = 91;
+
+pub const K_STORAGE_BYTES: i32 = 580;
 
 pub const K_ARR_PUSH: i32 = 92;
 
@@ -3490,6 +3581,13 @@ pub const K_SHA1X8_HW: i32 = 552;
 
 pub const K_SHA1X8_HW_BLOCKS: i32 = 553;
 
+// SHA-256 on eight messages at once: the gate, and the block kernel.
+pub const K_SHA256X8_HW: i32 = 577;
+
+pub const K_SHA256X8_HW_BLOCKS: i32 = 578;
+
+pub const K_SHA256_HW_DIGEST_BLOCK: i32 = 579;
+
 // ChaCha20 XORs its key stream over a range of a byte array in place.
 pub const K_CHACHA20_XOR_INTO: i32 = 554;
 
@@ -3528,7 +3626,19 @@ pub const K_COUNT_BELOW_U64: i32 = 482;
 
 pub const K_PRCTL_QUERY: i32 = 483;
 
+pub const K_SECRET_MAP: i32 = 581;
+
+pub const K_SECRET_LOCK: i32 = 582;
+
+pub const K_SECRET_UNMAP: i32 = 583;
+
 pub const K_MULHI_S: i32 = 484;
+
+// `and_not a b` is `a & ~b`. Only the SSA fusion of `and` with a `not` makes it.
+pub const K_AND_NOT: i32 = 584;
+
+// `rotr:W:N` rotates a W-bit word right by N bits. Only the SSA fusion of two shifts with an `or` makes it.
+pub const K_ROTR: i32 = 586;
 
 pub const K_BUF_PUSH_DECIMAL: i32 = 485;
 
@@ -4144,10 +4254,21 @@ const KIND_NAMES: string[] = [
   "reader_from_fd",  // 573
   "ffma32",  // 574
   "aes_dec_blocks",  // 575
+  "wasm_name_lookup",  // 576
+  "sha256x8_hw",  // 577
+  "sha256x8_hw_blocks",  // 578
+  "sha256_hw_digest_block",  // 579
+  "storage_bytes",  // 580
+  "secret_map",  // 581
+  "secret_lock",  // 582
+  "secret_unmap",  // 583
+  "and_not",  // 584
+  "f32_round",  // 585
+  "rotr",  // 586
 ];
 
 // BEGIN GENERATED KIND ORDER (cmd/irkindgen) — do not edit by hand.
-const KIND_ORDER: i32[] = [237, 21, 403, 575, 402, 445, 444, 76, 77, 515, 28, 180, 88, 90, 87, 92, 95, 94, 93, 303, 302, 217, 216, 91, 383, 89, 96, 227, 524, 523, 521, 522, 152, 499, 157, 506, 158, 329, 369, 411, 386, 489, 297, 295, 291, 292, 488, 487, 294, 372, 371, 370, 351, 485, 328, 326, 325, 293, 306, 296, 347, 502, 503, 519, 151, 149, 150, 385, 557, 556, 554, 277, 268, 321, 275, 316, 389, 388, 405, 219, 4, 6, 1, 2, 3, 5, 218, 482, 235, 359, 327, 379, 252, 309, 373, 480, 481, 260, 231, 262, 263, 399, 220, 424, 426, 427, 422, 421, 428, 423, 425, 396, 24, 25, 159, 146, 147, 155, 156, 176, 249, 164, 35, 166, 14, 15, 16, 17, 12, 13, 56, 45, 58, 366, 311, 300, 307, 299, 241, 301, 48, 414, 49, 59, 572, 574, 54, 53, 52, 51, 47, 50, 55, 78, 61, 57, 46, 60, 40, 44, 251, 239, 238, 247, 248, 246, 362, 374, 404, 39, 43, 491, 315, 80, 229, 230, 240, 416, 11, 154, 382, 9, 7, 8, 507, 510, 508, 509, 232, 38, 42, 363, 375, 288, 67, 69, 70, 18, 71, 153, 365, 377, 236, 37, 41, 568, 222, 225, 358, 74, 75, 245, 378, 446, 274, 412, 413, 182, 558, 398, 23, 484, 430, 36, 34, 183, 184, 420, 203, 304, 305, 120, 123, 124, 122, 29, 381, 408, 187, 555, 221, 418, 419, 483, 163, 282, 213, 280, 211, 560, 212, 286, 397, 271, 79, 165, 185, 186, 223, 81, 224, 287, 207, 83, 85, 205, 331, 82, 84, 86, 367, 443, 342, 341, 343, 178, 348, 171, 310, 391, 432, 169, 233, 264, 179, 407, 573, 242, 330, 26, 27, 261, 172, 173, 267, 357, 356, 384, 160, 435, 434, 438, 439, 436, 272, 234, 360, 322, 569, 571, 324, 361, 559, 525, 495, 497, 406, 269, 283, 284, 314, 318, 319, 317, 364, 376, 440, 441, 552, 553, 409, 410, 31, 32, 33, 392, 394, 244, 279, 243, 278, 395, 285, 393, 181, 266, 417, 175, 270, 68, 72, 199, 19, 73, 104, 100, 98, 345, 99, 103, 380, 390, 101, 97, 113, 108, 111, 102, 105, 107, 106, 109, 139, 138, 140, 141, 22, 177, 253, 368, 298, 204, 206, 228, 323, 401, 500, 501, 201, 511, 486, 116, 338, 437, 200, 332, 320, 112, 344, 387, 353, 346, 333, 20, 174, 312, 313, 188, 504, 505, 273, 143, 142, 144, 10, 334, 442, 335, 337, 517, 516, 336, 355, 265, 250, 340, 339, 518, 433, 458, 450, 470, 473, 145, 479, 461, 453, 464, 448, 514, 460, 456, 400, 469, 477, 468, 542, 526, 528, 529, 536, 546, 537, 544, 545, 539, 540, 534, 535, 532, 533, 548, 565, 566, 538, 541, 547, 549, 550, 551, 543, 527, 530, 531, 567, 563, 564, 561, 562, 467, 475, 520, 466, 455, 454, 452, 465, 459, 471, 512, 513, 449, 463, 474, 478, 570, 447, 457, 476, 451, 462, 472, 162, 167, 161, 148, 415, 276, 493, 494, 492, 496, 349, 170, 352, 226, 308, 350, 490, 498, 431, 281, 202, 30];
+const KIND_ORDER: i32[] = [237, 21, 403, 575, 402, 445, 444, 76, 77, 515, 28, 584, 180, 88, 90, 87, 92, 95, 94, 93, 303, 302, 217, 216, 91, 383, 89, 96, 227, 524, 523, 521, 522, 152, 499, 157, 506, 158, 329, 369, 411, 386, 489, 297, 295, 291, 292, 488, 487, 294, 372, 371, 370, 351, 485, 328, 326, 325, 293, 306, 296, 347, 502, 503, 519, 151, 149, 150, 385, 557, 556, 554, 277, 268, 321, 275, 316, 389, 388, 405, 219, 4, 6, 1, 2, 3, 5, 218, 482, 235, 359, 327, 379, 252, 309, 373, 480, 481, 260, 231, 262, 263, 399, 220, 424, 426, 427, 422, 421, 428, 423, 425, 396, 24, 25, 159, 146, 147, 155, 156, 176, 249, 164, 35, 166, 14, 15, 585, 16, 17, 12, 13, 56, 45, 58, 366, 311, 300, 307, 299, 241, 301, 48, 414, 49, 59, 572, 574, 54, 53, 52, 51, 47, 50, 55, 78, 61, 57, 46, 60, 40, 44, 251, 239, 238, 247, 248, 246, 362, 374, 404, 39, 43, 491, 315, 80, 229, 230, 240, 416, 11, 154, 382, 9, 7, 8, 507, 510, 508, 509, 232, 38, 42, 363, 375, 288, 67, 69, 70, 18, 71, 153, 365, 377, 236, 37, 41, 568, 222, 225, 358, 74, 75, 245, 378, 446, 274, 412, 413, 182, 558, 398, 23, 484, 430, 36, 34, 183, 184, 420, 203, 304, 305, 120, 123, 124, 122, 29, 381, 408, 187, 555, 221, 418, 419, 483, 163, 282, 213, 280, 211, 560, 212, 286, 397, 271, 79, 165, 185, 186, 223, 81, 224, 287, 207, 83, 85, 205, 331, 82, 84, 86, 367, 443, 342, 341, 343, 178, 348, 171, 310, 391, 432, 169, 233, 264, 179, 407, 573, 242, 330, 26, 27, 261, 172, 173, 267, 357, 356, 384, 160, 435, 434, 438, 439, 436, 272, 234, 360, 586, 322, 569, 571, 324, 361, 559, 525, 582, 581, 583, 495, 497, 406, 269, 283, 284, 314, 318, 319, 317, 364, 376, 440, 441, 552, 553, 409, 410, 579, 577, 578, 31, 32, 33, 392, 394, 244, 279, 243, 278, 395, 285, 393, 181, 266, 417, 175, 270, 580, 68, 72, 199, 19, 73, 104, 100, 98, 345, 99, 103, 380, 390, 101, 97, 113, 108, 111, 102, 105, 107, 106, 109, 139, 138, 140, 141, 22, 177, 253, 368, 298, 204, 206, 228, 323, 401, 500, 501, 201, 511, 486, 116, 338, 437, 200, 332, 320, 112, 344, 387, 353, 346, 333, 20, 174, 312, 313, 188, 504, 505, 273, 143, 142, 144, 10, 334, 442, 335, 337, 517, 516, 336, 355, 265, 250, 340, 339, 518, 433, 458, 450, 470, 473, 145, 479, 461, 453, 464, 448, 514, 460, 456, 400, 469, 477, 468, 542, 526, 528, 529, 536, 546, 537, 544, 545, 539, 540, 534, 535, 532, 533, 548, 565, 566, 538, 541, 547, 549, 550, 551, 543, 527, 530, 531, 567, 563, 564, 561, 562, 467, 475, 520, 466, 455, 454, 452, 465, 459, 471, 512, 513, 449, 463, 474, 478, 570, 447, 457, 476, 451, 462, 472, 162, 576, 167, 161, 148, 415, 276, 493, 494, 492, 496, 349, 170, 352, 226, 308, 350, 490, 498, 431, 281, 202, 30];
 
 // END GENERATED KIND ORDER
 
@@ -4224,16 +4345,16 @@ function pops1_conv(t: i32): boolean {
     || t == K_F32_BITS || t == K_F32_FROM_BITS || t == K_F64_BITS || t == K_F64_FROM_BITS
     || t == K_STORE_LOCAL || t == K_TEE_LOCAL
     || t == K_NOT
-    || t >= K_FNEG && t <= K_FROUND
+    || t >= K_FNEG && t <= K_FROUND || t == K_F32_ROUND
     || t == K_CLZ || t == K_CTZ || t == K_POPCOUNT
-    || t == K_BSWAP;
+    || t == K_BSWAP || t == K_ROTR;
 }
 
 function pops1_mem(t: i32): boolean {
   return t == K_LOAD || t == K_LOAD_I32 || t == K_LOAD_I64 || t == K_LOAD_PTR
     || t == K_ALLOC || t == K_ALLOC_U8
     || t == K_RAW_ALLOC || t == K_RAW_SCRATCH || t == K_RAW_ARR_BOX || t == K_ARR_RESERVE
-    || t == K_ARR_LEN || t == K_ARR_RC
+    || t == K_ARR_LEN || t == K_ARR_RC || t == K_STORAGE_BYTES
     || t == K_STR_LEN || t == K_STR_FROM_BYTES || t == K_STR_BYTES || t == K_STR_DATA
     || t == K_SUM_BYTES || t == K_SUM_BYTES_ARRAY
     || t == K_STR_TO_UPPER || t == K_STR_TO_LOWER || t == K_STR_TRIM
@@ -4258,7 +4379,7 @@ function pops1_io(t: i32): boolean {
     || t == K_SIGNAL_CATCH || t == K_SIGNAL_TAKEN || t == K_SIGNAL_CATCH_INTERRUPTING
     || t == K_SIGNAL_RAISE
     || t == K_CHDIR || t == K_SIGNAL_DISPOSITION
-    || t == K_FD_STAT || t == K_UNAME_FIELD || t == K_FD_FLAGS || t == K_PRCTL_QUERY || t == K_READER_FROM_FD
+    || t == K_FD_STAT || t == K_UNAME_FIELD || t == K_FD_FLAGS || t == K_PRCTL_QUERY || t == K_SECRET_MAP || t == K_READER_FROM_FD
     || t == K_FD_FSYNC || t == K_FD_FDATASYNC || t == K_FD_SYNCFS
     || t == K_REMOVE_DIR || t == K_READ_LINK || t == K_UMASK || t == K_MAP_FILE
     || t == K_SET_PRIORITY
@@ -4278,14 +4399,14 @@ function pops1_io(t: i32): boolean {
 }
 
 function pops2_arith(t: i32): boolean {
-  return t >= K_ADD && t <= K_SHR_U || t >= K_EQ && t <= K_FGE || t == K_MULHI_U || t == K_MULHI_S;
+  return t >= K_ADD && t <= K_SHR_U || t >= K_EQ && t <= K_FGE || t == K_MULHI_U || t == K_MULHI_S || t == K_AND_NOT;
 }
 
 function pops2_kernel(t: i32): boolean {
   return t == K_ASCII_RUN || t == K_COUNT_BYTE
     || t == K_BSD_SUM || t == K_BSD_SUM_BYTES
     || t == K_STR_HASH
-    || t == K_AES_DEC_BLOCKS
+    || t == K_AES_DEC_BLOCKS || t == K_SHA256_HW_DIGEST_BLOCK
     || is_crc32_op(t)
     || t == K_SCALE_F64 || t == K_OUTER_MUL_F64
     || is_sha_blocks_op(t);
@@ -4317,8 +4438,9 @@ function pops2_io(t: i32): boolean {
     || t == K_SIGNAL_SEND
     || t == K_SET_PROCESS_GROUP
     || t == K_FD_DUP_ONTO
+    || t == K_SECRET_LOCK || t == K_SECRET_UNMAP
     || t == K_READ_CHUNK || t == K_READ_CHUNK_BYTES || t == K_WRITE_BYTES || t == K_WRITE_SOME_BYTES || t == K_POLL
-    || t == K_TCP_SEND_BYTES || t == K_UDP_BIND || t == K_UNIX_LISTEN || t == K_VSOCK_CONNECT
+    || t == K_TCP_SEND_BYTES || t == K_UDP_BIND || t == K_UNIX_LISTEN || t == K_VSOCK_CONNECT || t == K_WASM_NAME_LOOKUP
     || t == K_TCP_RECV_INTO
     || t == K_WRITER_WRITE || t == K_PROC_EXEC || t == K_WRITE_SOME || t == K_WRITER_SPLICE_FOREVER
     || t == K_SIGNAL_MASK
@@ -4631,6 +4753,7 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
   let k_str_eq = K_STR_EQ;
   let k_const_f64 = K_CONST_F64;
   let k_fneg = K_FNEG;
+  let k_f32_round = K_F32_ROUND;
   let cur = ops;
   let changed = true;
   while (changed) {
@@ -4656,6 +4779,16 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
         i += 2;
         changed = true;
         folded = true;
+      }
+      if (!folded && i + 1 < cur.len() && cur[i].kind_tag == k_const_f64 && cur[i + 1].kind_tag == k_f32_round) {
+        let wide = f64_from_bits(const_f64_bits(cur[i]));
+        // A NaN keeps its runtime rounding, which sets the quiet bit of its payload.
+        if (wide == wide) {
+          out = out.append(op_const_f64((wide as f32) as f64));
+          i += 2;
+          changed = true;
+          folded = true;
+        }
       }
       if (r32 && i + 2 < cur.len()) {
         let b = cur[i + 1];
@@ -5303,6 +5436,17 @@ pub function reduce_strength_ex(ops: Op[]): StrengthResult {
       i += 3;
       continue;
     }
+    // The bits of an f32 and a value from f32 bits each need no rounding of their own.
+    if (i + 1 < ops.len() && (kt == K_F32_ROUND && (ops[i + 1].kind_tag == K_F32_BITS || ops[i + 1].kind_tag == K_F32_ROUND)
+      || kt == K_F32_FROM_BITS && ops[i + 1].kind_tag == K_F32_ROUND)) {
+      if (!changed) {
+        out = fold_prefixed(ops, i, []);
+      }
+      out = out.append(if (kt == K_F32_ROUND) { ops[i + 1] } else { ops[i] });
+      changed = true;
+      i += 2;
+      continue;
+    }
     if ((kt == k_i32 || kt == k_i32_text) && i + 1 < ops.len() && const_i32_readable(ops[i]) && ops[i + 1].width == 0) {
       match (strength_rewrite(ks, const_i32_value(ops[i]), ops[i + 1])) {
         Some(repl) => {
@@ -5494,7 +5638,7 @@ function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
   let i = 0;
   while (i < ops.len()) {
     let t = ops[i].kind_tag;
-    while (t == k_drop && top > 0 && (ops[kept[top - 1]].kind_tag == K_F32_BITS || ops[kept[top - 1]].kind_tag == K_F32_FROM_BITS)) {
+    while (t == k_drop && top > 0 && (ops[kept[top - 1]].kind_tag == K_F32_BITS || ops[kept[top - 1]].kind_tag == K_F32_FROM_BITS || ops[kept[top - 1]].kind_tag == K_F32_ROUND)) {
       // These conversions cannot trap. Keep the drop for their input.
       top -= 1;
       gone = gone.with(kept[top], true);

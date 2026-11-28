@@ -89,6 +89,13 @@ func (c *checker) funcResultBorrowsWith(fn *ast.FuncDecl, ownedResult bool) bool
 	if ownedResult {
 		defer distinctBindings(fn)()
 	}
+	b, ok := c.paramBorrowScope(fn, ownedResult)
+	return ok && c.resultBlockBorrows(fn.Body, b)
+}
+
+// paramBorrowScope is the scope of the parameters of fn that can lend, and of
+// the locals that borrow from them. It is false when no parameter can lend.
+func (c *checker) paramBorrowScope(fn *ast.FuncDecl, ownedResult bool) (borrowScope, bool) {
 	b := borrowScope{borrowed: map[string]bool{}, values: map[string]bool{}, handlesOnly: !c.holdsNoHandle(fn.ReturnType), ownedResult: ownedResult}
 	for _, p := range fn.Params {
 		if c.callbackCanLend(p.Type) || !p.Own && p.Type != nil && mayRetainBorrow(p.Type) {
@@ -99,10 +106,10 @@ func (c *checker) funcResultBorrowsWith(fn *ast.FuncDecl, ownedResult bool) bool
 		}
 	}
 	if len(b.borrowed) == 0 {
-		return false
+		return b, false
 	}
 	b.locals = c.borrowedLocals(fn, b)
-	return c.resultBlockBorrows(fn.Body, b)
+	return b, true
 }
 
 func (c *checker) resultBlockBorrows(body *ast.Block, b borrowScope) bool {
@@ -144,7 +151,7 @@ func (c *checker) borrowedLocals(fn *ast.FuncDecl, b borrowScope) map[string]boo
 		b.locals = map[string]bool{}
 	}
 	mark := func(name string, init ast.Expr) bool {
-		if name == "" || b.locals[name] || init == nil {
+		if name == "" || b.locals[name] || b.owned[name] || init == nil {
 			return false
 		}
 		if !c.exprBorrows(init, b) {
@@ -161,9 +168,15 @@ func (c *checker) borrowedLocals(fn *ast.FuncDecl, b borrowScope) map[string]boo
 				return false
 			case *ast.Var:
 				changed = mark(s.Name, s.Init) || changed
+				changed = markCellSource(mark, s.Name, s.Type, s.Init, b.locals) || changed
 			case *ast.Assign:
 				if id, ok := s.Target.(*ast.Ident); ok {
 					changed = mark(id.Name, s.Value) || changed
+				}
+			case *ast.Call:
+				// A cell that stores a borrowed payload lends it to each holder of the cell.
+				if cell, payload := cellSet(s); cell != "" {
+					changed = mark(cell, payload) || changed
 				}
 			case *ast.ForEach:
 				changed = markForEach(mark, s, b.values) || changed
@@ -179,6 +192,29 @@ func (c *checker) borrowedLocals(fn *ast.FuncDecl, b borrowScope) map[string]boo
 		})
 	}
 	return b.locals
+}
+
+// cellSet is the cell name and the payload of a call `cell.set(payload)`.
+func cellSet(x *ast.Call) (string, ast.Expr) {
+	id, ok := x.Callee.(*ast.Ident)
+	if !ok || id.Name != "__method_Cell_set" || x.Method == nil || len(x.Args) != 2 {
+		return "", nil
+	}
+	if recv, ok := x.Args[0].(*ast.Ident); ok {
+		return recv.Name, x.Args[1]
+	}
+	return "", nil
+}
+
+// markCellSource marks the source of `let name = source` when both name one
+// cell and name already borrows: a payload set through either name is in both.
+func markCellSource(mark func(string, ast.Expr) bool, name string, t ast.Type, init ast.Expr, locals map[string]bool) bool {
+	st, isStruct := t.(ast.StructType)
+	src, isIdent := init.(*ast.Ident)
+	if !isStruct || st.Name != "Cell" || !isIdent || !locals[name] {
+		return false
+	}
+	return mark(src.Name, &ast.Ident{P: src.P, Name: name})
 }
 
 // Scalar array elements are copies. Other elements retain the iterable borrow.
@@ -201,8 +237,10 @@ func valueElementIterable(e ast.Expr, values map[string]bool) bool {
 
 type borrowScope struct {
 	borrowed, locals, values map[string]bool
-	handlesOnly              bool
-	ownedResult              bool
+	// owned names the bindings that borrowedLocals leaves out.
+	owned       map[string]bool
+	handlesOnly bool
+	ownedResult bool
 }
 
 // binding is the scope inside a pattern that binds names. They shadow the
@@ -301,6 +339,9 @@ func (c *checker) exprBorrows(e ast.Expr, b borrowScope) bool {
 		}
 	}
 	switch x := e.(type) {
+	case *ast.TryOp:
+		// Both the unwrapped value and the propagated error come from inner.
+		return c.exprBorrows(x.Inner, b)
 	case nil:
 		return false
 	case *ast.Lambda:
@@ -544,38 +585,6 @@ func (c *checker) lambdaRetainsCapture(lm *ast.Lambda, b borrowScope) bool {
 	return found
 }
 
-// An actual callback that returns its own input or a fresh value cannot lend
-// a capture. Keep other borrowed arguments conservative at direct own calls.
-func (c *checker) callbacksReturnOwned(call *ast.Call) bool {
-	id, ok := call.Callee.(*ast.Ident)
-	if !ok {
-		return false
-	}
-	sig := c.info.FuncSigs[id.Name]
-	if sig == nil {
-		return false
-	}
-	flags := c.ownFuncs[id.Name]
-	found := false
-	for i, arg := range call.Args {
-		if !c.paramCanLend(sig, flags, i) {
-			continue
-		}
-		if i >= len(sig.Params) {
-			return false
-		}
-		if _, callback := sig.Params[i].(*ast.FuncType); !callback {
-			return false
-		}
-		lm, literal := arg.(*ast.Lambda)
-		if !literal || c.argMayBorrow(lm) {
-			return false
-		}
-		found = true
-	}
-	return found
-}
-
 func (c *checker) argMayBorrow(e ast.Expr) bool {
 	// A variant that no call gives payloads to holds nothing to lend.
 	if v, ok := c.info.EnumConstructions[e]; ok && len(v.Payloads) == 0 {
@@ -615,6 +624,9 @@ func freshAssociatedResult(call *ast.Call) bool {
 // method the program declares has the same name. The name decides, so the
 // answer is the same before and after the checker resolves the receiver.
 func (c *checker) freshMethodResult(x *ast.Call) bool {
+	if id, ok := x.Callee.(*ast.Ident); ok && x.Method != nil && id.Name == "__method_Cell_replace" {
+		return true
+	}
 	field := ""
 	if x.Method != nil {
 		field = x.Method.Field
@@ -631,7 +643,7 @@ var freshBuiltinMethods = map[string]bool{"open_dir": true, "open_reader": true,
 var freshResultBuiltins = map[string]bool{
 	"share_unchecked": true,
 	"__bytes_owned":   true, "__bytes_range": true, "__bytes_into": true, "__aes_expand_key": true, "__aes_ctr32": true, "__aes_dec_blocks": true,
-	"__ghash": true, "__aes_gcm_seal_into": true, "__aes_gcm_open_into": true, "__sha256_hw_blocks": true, "__sha1_hw_blocks": true, "__sha1x8_hw_blocks": true, "__chacha20_xor_into": true, "__poly1305_blocks": true,
+	"__ghash": true, "__aes_gcm_seal_into": true, "__aes_gcm_open_into": true, "__sha256_hw_digest_block": true, "__sha256_hw_blocks": true, "__sha1_hw_blocks": true, "__sha1x8_hw_blocks": true, "__sha256x8_hw_blocks": true, "__chacha20_xor_into": true, "__poly1305_blocks": true,
 	"__chacha20_poly1305_seal_into": true, "__chacha20_poly1305_open_into": true, "__mont_mul": true, "__scrypt_block_mix": true,
 	"open_reader": true, "open_writer": true, "open_appender": true, "open_exclusive": true,
 	"open_reader_with": true, "open_writer_with": true, "open_dir": true, "reader_from_fd": true,
@@ -685,42 +697,6 @@ func (c *checker) scopedCallFresh(call *ast.Call) bool {
 		}
 	}
 	return true
-}
-
-// A call scrutinee is owned when its result is fresh: a variant, a fresh
-// method, a function with no borrowed parameter that can hold a
-// handle, or a function whose body returns a handle-bearing value with no borrow.
-func (c *checker) isOwnedScrutinee(tag ast.Expr, inferred func(ast.Expr) bool) bool {
-	if call, ok := tag.(*ast.Call); ok {
-		if c.callValueCallees[call] {
-			return inferred(tag)
-		}
-		if freshAssociatedResult(call) {
-			return true
-		}
-		if _, isVariant := c.info.EnumConstructions[call]; isVariant {
-			return true
-		}
-		id, isIdent := call.Callee.(*ast.Ident)
-		if !isIdent {
-			return c.freshMethodResult(call)
-		}
-		sig, known := c.info.FuncSigs[id.Name]
-		if !known || sig.Result == nil || !ast.IsPointerType(sig.Result) {
-			return false
-		}
-		if call.Method != nil {
-			return c.freshMethodResult(call) || !c.signatureResultBorrows(id.Name)
-		}
-		return !c.signatureResultBorrows(id.Name) || c.resultAnalysed[id.Name] && !c.resultBorrows[id.Name] && !c.holdsNoHandle(sig.Result)
-	}
-	return inferred(tag)
-}
-
-// isOnceFunc reports a `once` function type.
-func isOnceFunc(t ast.Type) bool {
-	ft, ok := t.(*ast.FuncType)
-	return ok && ft.Once
 }
 
 // holdsNoHandle reports a type that cannot hold a handle: a number, a
@@ -801,116 +777,6 @@ func (c *checker) structLitOwned(sl *ast.StructLit, owned func(ast.Expr) bool) b
 		}
 	}
 	return true
-}
-
-// arrayUpdateOwned says call is `with`, `append` or `truncate` on an array,
-// and the result owns its elements: they hold no handle, or the receiver
-// and the new element are owned.
-func (c *checker) arrayUpdateOwned(call *ast.Call, recvOwned, owned func(ast.Expr) bool) bool {
-	id, ok := call.Callee.(*ast.Ident)
-	if !ok || call.Method == nil || len(call.Args) == 0 {
-		return false
-	}
-	elem := -1
-	switch id.Name {
-	case "__method_Array_set":
-		elem = 2
-	case "__method_Array_push":
-		elem = 1
-	case "__method_Array_truncate":
-	default:
-		return false
-	}
-	array, ok := call.Method.Receiver.(ast.ArrayType)
-	if !ok {
-		return false
-	}
-	if c.holdsNoHandle(array.Elem) {
-		return true
-	}
-	return recvOwned(call.Args[0]) && (elem < 0 || elem < len(call.Args) && owned(call.Args[elem]))
-}
-
-// replacedReads maps a read `b.f` to the literal `S { ...b, f: v }` that
-// holds it in v. It does this only when v names the root of b in that read
-// alone. The literal drops b.f, so the read takes what b held there: it is
-// owned when b is. Inside v, the reads that an inner literal with base b.f
-// replaces belong to the inner literal.
-func replacedReads(body ast.Node) map[*ast.FieldAccess]*ast.StructLit {
-	var lits []*ast.StructLit
-	ast.Walk(body, func(n ast.Node) bool {
-		if sl, ok := n.(*ast.StructLit); ok && sl.Base != nil {
-			lits = append(lits, sl)
-		}
-		return true
-	})
-	out := map[*ast.FieldAccess]*ast.StructLit{}
-	for i := len(lits) - 1; i >= 0; i-- {
-		sl := lits[i]
-		root := accessRoot(sl.Base)
-		if root == "" {
-			continue
-		}
-		for _, f := range sl.Fields {
-			var read *ast.FieldAccess
-			mentions := 0
-			ast.Walk(f.Value, func(n ast.Node) bool {
-				switch x := n.(type) {
-				case *ast.Lambda:
-					// A lambda can run later, so it takes no field.
-					ast.Walk(x, func(m ast.Node) bool {
-						if id, ok := m.(*ast.Ident); ok && id.Name == root {
-							mentions += 2
-						}
-						return true
-					})
-					return false
-				case *ast.FieldAccess:
-					if inner := out[x]; inner != nil && sameAccess(x.Target, inner.Base) {
-						return false
-					}
-					if x.Field == f.Name && sameAccess(x.Target, sl.Base) {
-						read = x
-						mentions++
-						return false
-					}
-				case *ast.Ident:
-					if x.Name == root {
-						mentions++
-					}
-				}
-				return true
-			})
-			if read != nil && mentions == 1 {
-				out[read] = sl
-			}
-		}
-	}
-	return out
-}
-
-// accessRoot is the local that a name or a field path of it starts from.
-func accessRoot(e ast.Expr) string {
-	switch x := e.(type) {
-	case *ast.Ident:
-		return x.Name
-	case *ast.FieldAccess:
-		return accessRoot(x.Target)
-	}
-	return ""
-}
-
-// sameAccess says a and b name the same local or the same field path of it.
-func sameAccess(a, b ast.Expr) bool {
-	switch x := a.(type) {
-	case *ast.Ident:
-		y, ok := b.(*ast.Ident)
-		return ok && x.Name == y.Name
-	case *ast.FieldAccess:
-		y, ok := b.(*ast.FieldAccess)
-		return ok && x.Field == y.Field && sameAccess(x.Target, y.Target)
-	}
-	return false
 }
 
 // noHandleIn decides t inside a declaration whose type parameters in free

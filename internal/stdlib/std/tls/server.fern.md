@@ -6,6 +6,8 @@ This module provides TLS 1.3 server sessions and connections.
 
 Server configuration combines an identity, ALPN policy, ticket policy, and optional client trust roots. Session state manages handshake and application records.
 
+`with_ocsp_response` gives a DER OCSP response for the leaf. The server staples it to the leaf's `CertificateEntry` when the ClientHello asks for an OCSP status. The server does not get or refresh the response. Give a new configuration before the `nextUpdate` of the response.
+
 ## Contracts
 
 A session draws no randomness of its own: `start` takes exactly `entropy(config)` bytes from the caller, covering the handshake's random and key share and the ticket it issues, so a session given the same bytes and clock writes the same records. `accept` draws those bytes from the platform's random source. The configuration shares the supplied identity. The caller can release its own key holder while the configured identity continues to sign. For session tickets, `config` borrows the supplied secret bytes and stores a derived key. Servers configured with the same secret can resume each other's tickets.
@@ -24,7 +26,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<3 pub struct Config>>
 
-<<4 pub function config(id: identity.Identity, ticket_key: [u8]): Config>>
+<<4 pub function config(id: identity.Identity, ticket_key: [u8]): Result[Config, tls.TlsError]>>
 
 <<5 pub struct Session>>
 
@@ -44,13 +46,13 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<13 const TICKET_AAD: string>>
 
-<<14 pub function issue_ticket(key: [u8], lifetime: Duration, srv: handshake.Server, entropy: [u8], now: i64, early: boolean): message.NewSessionTicket>>
+<<14 pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Server, entropy: [u8], now: i64, early: boolean): message.NewSessionTicket>>
 
 <<15 function __same(a: [u8], b: [u8]): boolean>>
 
 <<16 pub struct Connection>>
 
-<<17 pub function accept(own sock: Socket, config: Config, timeout: Duration): Result[Connection, tls.TlsError]>>
+<<17 pub function accept(own sock: Socket, config: Config, timeout: time.Duration): Result[Connection, tls.TlsError]>>
 
 <<18 function __handshake_on(sock: Socket, config: Config, deadline: i64): Result[Shook, tls.TlsError]>>
 
@@ -101,17 +103,32 @@ import "std/utf8";
 
 ```fern
 <<3 pub struct Config>>=
-pub struct Config { identity: identity.Identity, alpn: string[], tickets: boolean, ticket_lifetime: Duration, ticket_key: u8[], client_roots: Option[verify.Roots] }
+pub struct Config { identity: identity.Identity, alpn: string[], tickets: boolean, ticket_lifetime: time.Duration, ticket_key: u8[], client_roots: Option[verify.Roots], ocsp_response: u8[] }
 ```
 
-### `4 pub function config(id: identity.Identity, ticket_key: [u8]): Config`
+### `4 pub function config(id: identity.Identity, ticket_key: [u8]): Result[Config, tls.TlsError]`
 
 ```fern
-<<4 pub function config(id: identity.Identity, ticket_key: [u8]): Config>>=
+<<4 pub function config(id: identity.Identity, ticket_key: [u8]): Result[Config, tls.TlsError]>>=
+// Construct a configuration that never issues or accepts session tickets.
+pub function config_without_tickets(id: identity.Identity): Config {
+  return Config { identity: id, alpn: [], tickets: false, ticket_lifetime: time.duration_seconds(7200 as i64), ticket_key: [], client_roots: None, ocsp_response: [] };
+}
+
 // Supply at least 32 bytes from a cryptographic random source for session tickets.
-// A shorter secret is accepted at startup only with without_tickets().
-pub function config(id: identity.Identity, ticket_key: [u8]): Config {
-  return Config { identity: id, alpn: [], tickets: true, ticket_lifetime: time.duration_seconds(7200 as i64), ticket_key: ticket_key_of(ticket_key), client_roots: None };
+pub function config(id: identity.Identity, ticket_key: [u8]): Result[Config, tls.TlsError] {
+  let key = ticket_key_of(ticket_key);
+  if (key.len() != 32) {
+    return Err(tls.InvalidTicketKey);
+  }
+  return Ok(Config { ...config_without_tickets(id), tickets: true, ticket_key: key });
+}
+
+pub function (c: Config) validate_ticket_key(): Result[void, tls.TlsError] {
+  if (c.tickets && c.ticket_key.len() != 32) {
+    return Err(tls.InvalidTicketKey);
+  }
+  return Ok(());
 }
 
 // Derives a ticket key from at least 32 bytes of secret material. A shorter
@@ -127,7 +144,7 @@ pub function (c: Config) with_alpn(protocols: string[]): Config {
   return Config { ...c, alpn: protocols };
 }
 
-pub function (c: Config) with_ticket_lifetime(d: Duration): Config {
+pub function (c: Config) with_ticket_lifetime(d: time.Duration): Config {
   return Config { ...c, ticket_lifetime: d };
 }
 
@@ -137,6 +154,12 @@ pub function (c: Config) without_tickets(): Config {
 
 pub function (c: Config) with_client_roots(roots: verify.Roots): Config {
   return Config { ...c, client_roots: Some(roots) };
+}
+
+// Staple a DER OCSP response for the leaf to each handshake whose client asks
+// for one. Give a new response before the nextUpdate of the old one.
+pub function (c: Config) with_ocsp_response(response: [u8]): Config {
+  return Config { ...c, ocsp_response: __bytes_owned(response) };
 }
 ```
 
@@ -154,9 +177,7 @@ pub struct Step { session: Session, output: u8[], data: u8[], closed: boolean, r
 ```fern
 <<6 pub function start(config: Config, entropy: [u8]): Result[Step, tls.TlsError]>>=
 pub function start(config: Config, entropy: [u8]): Result[Step, tls.TlsError] {
-  if (config.tickets && config.ticket_key.len() != 32) {
-    return Err(tls.HandshakeFailed(handshake.Misuse("session tickets require a secret of at least 32 bytes")));
-  }
+  config.validate_ticket_key()?;
   let sc = __handshake_config(config);
   let n = handshake.server_entropy(sc);
   if (entropy.len() != n + TICKET_ENTROPY) {
@@ -170,7 +191,6 @@ pub function start(config: Config, entropy: [u8]): Result[Step, tls.TlsError] {
       return Err(tls.HandshakeFailed(e));
     }
   }
-  return Err(tls.ClosedEarly);
 }
 
 pub function entropy(config: Config): i32 {
@@ -185,7 +205,7 @@ function __handshake_config(config: Config): handshake.ServerConfig {
     },
     None => {}
   }
-  return handshake.ServerConfig { ...handshake.server_config(config.identity.chain, [config.identity.key.scheme()]), alpn: config.alpn, request_client_certificate: asks };
+  return handshake.ServerConfig { ...handshake.server_config(config.identity.chain, [config.identity.key.scheme()]), alpn: config.alpn, request_client_certificate: asks, ocsp_response: config.ocsp_response };
 }
 
 pub function (s: Session) read(input: [u8], now: time.Timestamp): Result[Step, tls.Failure] {
@@ -246,7 +266,6 @@ function __record(s: Session, record: [u8], now: i64): Result[Step, tls.Failure]
       return Err(tls.Failure { error: tls.HandshakeFailed(r.error), alert: r.alert });
     }
   }
-  return Err(tls.Failure { error: tls.ClosedEarly, alert: [] });
 }
 ```
 
@@ -338,7 +357,6 @@ function __step(r: Result[handshake.ServerStep, handshake.HandshakeError]): Resu
       return Err(tls.HandshakeFailed(e));
     }
   }
-  return Err(tls.ClosedEarly);
 }
 
 function __failed(srv: handshake.Server, r: Result[handshake.ServerStep, handshake.HandshakeError]): Result[handshake.ServerStep, tls.Failure] {
@@ -350,7 +368,6 @@ function __failed(srv: handshake.Server, r: Result[handshake.ServerStep, handsha
       return Err(tls.Failure { error: tls.HandshakeFailed(e), alert: srv.alert(e) });
     }
   }
-  return Err(tls.Failure { error: tls.ClosedEarly, alert: [] });
 }
 
 function __signed(s: Session, first: handshake.ServerStep, now: i64): Result[Step, tls.Failure] {
@@ -385,7 +402,6 @@ function __peer_closed(e: handshake.Event): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __answered(s: Session, srv: handshake.Server, e: handshake.Event, now: i64): Result[handshake.ServerStep, tls.Failure] {
@@ -470,7 +486,6 @@ function __client_trusted(config: Config, v: handshake.Verification, now: i64): 
       return Err(tls.Untrusted(e));
     }
   }
-  return Err(tls.SignatureInvalid);
 }
 ```
 
@@ -493,7 +508,6 @@ function __client_alert(e: tls.TlsError): handshake.HandshakeError {
       return handshake.BadCertificate;
     }
   }
-  return handshake.BadCertificate;
 }
 ```
 
@@ -515,11 +529,11 @@ const TICKET_CHAIN_MAX: i32 = 16384;
 pub const TICKET_ENTROPY: i32 = 16;
 ```
 
-### `14 pub function issue_ticket(key: [u8], lifetime: Duration, srv: handshake.Server, entropy: [u8], now: i64, early: boolean): message.NewSessionTicket`
+### `14 pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Server, entropy: [u8], now: i64, early: boolean): message.NewSessionTicket`
 
 ```fern
-<<14 pub function issue_ticket(key: [u8], lifetime: Duration, srv: handshake.Server, entropy: [u8], now: i64, early: boolean): message.NewSessionTicket>>=
-pub function issue_ticket(key: [u8], lifetime: Duration, srv: handshake.Server, entropy: [u8], now: i64, early: boolean): message.NewSessionTicket {
+<<14 pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Server, entropy: [u8], now: i64, early: boolean): message.NewSessionTicket>>=
+pub function issue_ticket(key: [u8], lifetime: time.Duration, srv: handshake.Server, entropy: [u8], now: i64, early: boolean): message.NewSessionTicket {
   let nonce = [0 as u8];
   let seconds = lifetime.as_millis() / (1000 as i64);
   if (seconds > TICKET_LIFETIME_MAX) {
@@ -600,7 +614,6 @@ function __open_ticket(key: [u8], offer: handshake.Offer, id: [u8], now: i64): O
       return None;
     }
   }
-  return None;
 }
 
 // Appends the client's chain: a count, then each certificate behind its
@@ -770,11 +783,11 @@ pub struct Connection { sock: Socket, session: Session, pending: u8[], ended: bo
 pub struct Received { conn: Connection, data: u8[], ended: boolean }
 ```
 
-### `17 pub function accept(own sock: Socket, config: Config, timeout: Duration): Result[Connection, tls.TlsError]`
+### `17 pub function accept(own sock: Socket, config: Config, timeout: time.Duration): Result[Connection, tls.TlsError]`
 
 ```fern
-<<17 pub function accept(own sock: Socket, config: Config, timeout: Duration): Result[Connection, tls.TlsError]>>=
-pub function accept(own sock: Socket, config: Config, timeout: Duration): Result[Connection, tls.TlsError] {
+<<17 pub function accept(own sock: Socket, config: Config, timeout: time.Duration): Result[Connection, tls.TlsError]>>=
+pub function accept(own sock: Socket, config: Config, timeout: time.Duration): Result[Connection, tls.TlsError] {
   match (__handshake_on(sock, config, monotonic_ns() + timeout.as_nanos())) {
     Ok(shook) => {
       return Ok(Connection { sock: sock, session: shook.session, pending: shook.pending, ended: shook.ended, open: cell_new(true) });
@@ -784,7 +797,6 @@ pub function accept(own sock: Socket, config: Config, timeout: Duration): Result
       return Err(e);
     }
   }
-  return Err(tls.ClosedEarly);
 }
 
 struct Shook { session: Session, pending: u8[], ended: boolean }
@@ -876,7 +888,7 @@ pub function (c: Connection) update_keys(request: boolean): Result[Connection, t
   return Ok(Connection { ...c, session: step.session });
 }
 
-pub function (c: Connection) read(wait: Duration): Result[Received, tls.TlsError] {
+pub function (c: Connection) read(wait: time.Duration): Result[Received, tls.TlsError] {
   if (!c.open.get()) {
     return Err(tls.NetFailed(net.ConnectionAborted));
   }
@@ -907,7 +919,6 @@ function __read_kernel(c: Connection, deadline: i64): Result[Received, tls.TlsEr
       return Ok(next.got);
     }
   }
-  return Ok(__received(c, s, [], true));
 }
 ```
 
@@ -945,7 +956,6 @@ function __kernel_next(c: Connection, s: Session, read: ktls.Read): Result[Kerne
       return Err(__kernel_failed(c, e));
     }
   }
-  return Err(tls.ClosedEarly);
 }
 
 function __kernel_failed(c: Connection, errno: i32): tls.TlsError {
@@ -983,7 +993,6 @@ function __read_until(c: Connection, deadline: i64): Result[Received, tls.TlsErr
       return Ok(__received(c, s, step.data, step.closed));
     }
   }
-  return Ok(__received(c, c.session, [], true));
 }
 
 function __received(c: Connection, s: Session, data: u8[], ended: boolean): Received {
@@ -1008,7 +1017,6 @@ function __exchange(c: Connection, s: Session, input: [u8]): Result[Step, tls.Tl
       return Err(e);
     }
   }
-  return Err(tls.ClosedEarly);
 }
 
 function __exchange_fd(sock: Socket, s: Session, input: [u8]): Result[Step, tls.TlsError] {
@@ -1026,7 +1034,6 @@ function __exchange_fd(sock: Socket, s: Session, input: [u8]): Result[Step, tls.
       return Err(f.error);
     }
   }
-  return Err(tls.ClosedEarly);
 }
 
 function __send_out(sock: Socket, s: Session, out: [u8]): Result[void, tls.TlsError] {
@@ -1098,7 +1105,7 @@ function __await(sock: Socket, deadline: i64): Result[Option[u8[]], tls.TlsError
   return __recv_fd(sock, time.duration_nanos(left));
 }
 
-function __recv_fd(sock: Socket, wait: Duration): Result[Option[u8[]], tls.TlsError] {
+function __recv_fd(sock: Socket, wait: time.Duration): Result[Option[u8[]], tls.TlsError] {
   match (net.read_deadline(sock, 65536, wait)) {
     Ok(net.Chunk(b)) => {
       return Ok(Some(b));
@@ -1113,6 +1120,5 @@ function __recv_fd(sock: Socket, wait: Duration): Result[Option[u8[]], tls.TlsEr
       return Err(tls.NetFailed(e));
     }
   }
-  return Ok(None);
 }
 ```

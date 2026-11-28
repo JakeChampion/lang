@@ -208,6 +208,16 @@ func truncateCases(t *testing.T) []invocation {
 	add(invocation{name: "an invalid size with a high byte", args: []string{"-s", "\xff", "f"}, seedTree: truncateHello})
 	add(invocation{name: "an invalid size with a newline", args: []string{"-s", "a\nb", "f"}, seedTree: truncateHello})
 
+	special := func(t *testing.T, dir string) {
+		truncateHello(t, dir)
+		seedFifo(t, filepath.Join(dir, "fifo"))
+		seedSocket(t, filepath.Join(dir, "socket"))
+	}
+	for _, name := range []string{"fifo", "socket"} {
+		add(invocation{name: "reference " + name, args: []string{"-r", name, "f"}, seedTree: special})
+		add(invocation{name: "relative size of " + name, args: []string{"-s", "+2", name, "f"}, seedTree: special})
+	}
+
 	add(invocation{name: "a closed stdout", args: []string{"-s", "5", "f"}, seedTree: truncateHello, stdout: stdoutClosed})
 	add(invocation{name: "a closed stdout with a diagnostic", args: []string{"-s", "5", "d"}, seedTree: truncateShapes, stdout: stdoutClosed})
 	add(invocation{name: "a full stdout", args: []string{"-s", "5", "f"}, seedTree: truncateHello, stdout: stdoutFull})

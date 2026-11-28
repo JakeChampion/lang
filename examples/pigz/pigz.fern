@@ -80,7 +80,6 @@ function error_text(e: IoError): string {
       return e.message();
     }
   }
-  return e.message();
 }
 
 function fatal(what: string, name: string, e: IoError): gz.Fail {
@@ -97,15 +96,6 @@ function procs(o: gz.Options): i32 {
     return 8;
   }
   return n;
-}
-
-// The input bytes of one job of parallel_compress: whole blocks, about
-// 1 MiB, so that the start of a worker is a small part of the time of a job.
-function job_size(block: i32): i32 {
-  if (block >= 1048576) {
-    return block;
-  }
-  return 1048576 / block * block;
 }
 
 // readn(): up to `n` bytes, fewer only at the end of the input.
@@ -145,7 +135,7 @@ function new_check(zlib: boolean): Check {
 }
 
 // The check of one chunk of the input alone.
-function chunk_check(zlib: boolean, chunk: u8[]): u32 {
+function chunk_check(zlib: boolean, chunk: [u8]): u32 {
   if (zlib) {
     return deflate.adler32(chunk);
   }
@@ -199,7 +189,6 @@ function put(w: Writer, bytes: u8[], outf: string): Result[void, gz.Fail] {
       return Err(fatal("write", outf, e));
     }
   }
-  return Ok(());
 }
 
 // What a compression has written: the check of the input and the length of
@@ -293,48 +282,98 @@ function take(own f: Feed, rd: Reader, size: i32, setdict: boolean, path: string
   return Taken { feed: feed, dict: f.dict, cur: cur, more: more };
 }
 
+// A job as the bytes that a worker of the pool reads: the dictionary, the
+// input, then the length of the dictionary in 4 bytes and 1 when more input
+// follows. The trailer is at the end, so the dictionary stays at the start.
+function job_bytes(t: Taken): u8[] {
+  let n = t.dict.len();
+  let trailer: u8[] = [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8, if (t.more) { 1 as u8 } else { 0 as u8 }];
+  return t.dict.concat(t.cur).concat(trailer);
+}
+
 // A worker compresses the job and takes the check of its input, so the
-// parent only reads, starts, joins and writes.
-function start_job(s: layout.Settings, zlib: boolean, t: Taken): worker.Worker[JobOut] {
-  let dict = t.dict;
-  let cur = t.cur;
-  let more = t.more;
-  return worker.spawn((): JobOut => {
-    let input = if (dict.len() == 0) { cur } else { dict.concat(cur) };
-    return JobOut { bytes: layout.blocks(s, input, dict.len(), more), len: cur.len(), check: chunk_check(zlib, cur) };
-  });
+// parent only reads, gives, waits and writes. It gives back the deflate
+// data, then the check and the length of the input in 4 bytes each.
+function run_job(s: layout.Settings, zlib: boolean, job: u8[]): u8[] {
+  let end = job.len() - 5;
+  let dlen = gz.le32_of(job, end) as i32;
+  let more = job[end + 4] == 1 as u8;
+  let check = chunk_check(zlib, job[dlen:end]);
+  let out = layout.blocks(s, job, dlen, end, more);
+  let len = end - dlen;
+  let c = check as i64;
+  return out.concat([(c & 255i64) as u8, (c >> 8i64 & 255i64) as u8, (c >> 16i64 & 255i64) as u8, (c >> 24i64 & 255i64) as u8, (len & 255) as u8, (len >> 8 & 255) as u8, (len >> 16 & 255) as u8, (len >> 24 & 255) as u8]);
 }
 
-function drain(own jobs: worker.Worker[JobOut][]): void {
-  for job in jobs {
-    let _ = job.join();
+// The output of run_job as a JobOut.
+function job_out(own raw: u8[]): JobOut {
+  let end = raw.len() - 8;
+  let check = gz.le32_of(raw, end);
+  let len = gz.le32_of(raw, end + 4) as i32;
+  return JobOut { bytes: raw.truncate(end), len: len, check: check };
+}
+
+function index_of(xs: i32[], x: i32): i32 {
+  for k in 0..xs.len() {
+    if (xs[k] == x) {
+      return k;
+    }
   }
+  return -1;
 }
 
-// parallel_compress: a job for each `job_size` bytes of the input, each with
+function without[T](xs: T[], at: i32): T[] {
+  return array.slice(xs, 0, at).concat(array.slice(xs, at + 1, xs.len()));
+}
+
+// parallel_compress: a job for each `layout.job_size` bytes of the input, each with
 // the 32 KiB before it as its dictionary. Up to `procs` jobs run in workers
-// at a time. The parent reads the input, starts a job when one ends, and
-// writes the output of the jobs in order, as pigz does.
-function parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer, path: string, outf: string, c0: Check): Result[Written, gz.Fail] {
-  let size = job_size(s.block);
+// at a time. The parent reads the input and starts a job when any job ends.
+// It writes the output of the jobs in order, as pigz does, and keeps at most
+// 2 * procs jobs between the next one to write and the last one started.
+// `total` is the size of the input, or -1 when it is not known.
+// fern-lint: allow cyclomatic-complexity
+function parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer, path: string, outf: string, c0: Check, total: i64): Result[Written, gz.Fail] {
+  let size = layout.job_size(s.block);
   let first = readn(rd, size, path)?;
+  let read = first.len() as i64;
   let none: Option[gz.Fail] = None;
   let feed = Feed { next: first, dict: [], ended: false, failed: none };
   let check = c0;
   let clen = 0i64;
   let failed: Option[gz.Fail] = None;
-  let queue: worker.Worker[JobOut][] = [];
-  while (!feed.ended && queue.len() < procs) {
-    let t = take(feed, rd, size, s.setdict, path);
-    feed = t.feed;
-    if (feed.failed.is_none()) {
-      queue = queue.append(start_job(s, c0.zlib, t));
-    }
-  }
+  let zlib = c0.zlib;
+  let pool = worker.pool(procs, (job: u8[]): u8[] => run_job(s, zlib, job));
+  // The outputs that wait for their turn, by the ticket of their job.
+  let done_numbers: i32[] = [];
+  let done: JobOut[] = [];
+  let started = 0;
+  let written = 0;
   loop {
-    let later: worker.Worker[JobOut][] = [];
-    for job in queue {
-      let out = job.join();
+    while (!feed.ended && failed.is_none() && pool.idle() > 0 && started - written < 2 * procs) {
+      if (started >= procs) {
+        size = layout.grown(size);
+      }
+      let left = if (total < 0i64) { -1i64 } else { total - read };
+      let t = take(feed, rd, layout.fitted(size, s.block, procs, left), s.setdict, path);
+      feed = t.feed;
+      read += feed.next.len() as i64;
+      if (feed.failed.is_none()) {
+        let (p2, _) = worker.submit(pool, job_bytes(t));
+        pool = p2;
+        started += 1;
+      }
+    }
+    if (pool.pending() == 0) {
+      break;
+    }
+    let (p3, ticket, raw) = worker.wait_pool(pool);
+    pool = p3;
+    done_numbers = done_numbers.append(ticket);
+    done = done.append(job_out(raw));
+    let at = index_of(done_numbers, written);
+    while (at >= 0) {
+      let out = done[at];
       check = check_add(check, out.check, out.len);
       if (failed.is_none()) {
         if let Err(e) = put(w, out.bytes, outf) {
@@ -342,20 +381,13 @@ function parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer, path
         }
         clen += out.bytes.len() as i64;
       }
-      if (!feed.ended && failed.is_none()) {
-        let t = take(feed, rd, size, s.setdict, path);
-        feed = t.feed;
-        if (feed.failed.is_none()) {
-          later = later.append(start_job(s, c0.zlib, t));
-        }
-      }
+      done_numbers = without(done_numbers, at);
+      done = without(done, at);
+      written += 1;
+      at = index_of(done_numbers, written);
     }
-    if (later.len() == 0) {
-      drain(later);
-      break;
-    }
-    queue = later;
   }
+  worker.close(pool);
   if let Some(e) = failed {
     return Err(e);
   }
@@ -481,41 +513,51 @@ function rsync_parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer
   let (g0, l0) = layout.rsync_start(s, layout.lazy_reader((n: i32): u8[] => rsync_read(rd, n, path, inp)));
   let g = g0;
   let l = l0;
-  let size = job_size(s.block);
+  let size = layout.job_size(s.block);
   let ended = false;
   let clen = 0i64;
   let failed: Option[gz.Fail] = None;
-  let queue: worker.Worker[u8[]][] = [];
-  while (!ended && queue.len() < procs) {
-    let (g1, l1, grp) = rsync_group(s, g, l, size);
-    g = g1;
-    l = l1;
-    ended = grp.last;
-    queue = queue.append(start_group(s, grp));
-  }
+  let running: worker.Worker[u8[]][] = [];
+  let numbers: i32[] = [];
+  let done_numbers: i32[] = [];
+  let done: u8[][] = [];
+  let started = 0;
+  let written = 0;
   loop {
-    let later: worker.Worker[u8[]][] = [];
-    for job in queue {
-      let bytes = job.join();
+    while (!ended && failed.is_none() && inp.err.get().is_none() && running.len() < procs && started - written < 2 * procs) {
+      if (started >= procs) {
+        size = layout.grown(size);
+      }
+      let (g1, l1, grp) = rsync_group(s, g, l, size);
+      g = g1;
+      l = l1;
+      ended = grp.last;
+      running = running.append(start_group(s, grp));
+      numbers = numbers.append(started);
+      started += 1;
+    }
+    if (running.len() == 0) {
+      break;
+    }
+    let got = worker.wait_any(running);
+    running = got.rest;
+    done_numbers = done_numbers.append(numbers[got.index]);
+    done = done.append(got.value);
+    numbers = without(numbers, got.index);
+    let at = index_of(done_numbers, written);
+    while (at >= 0) {
+      let bytes = done[at];
       if (failed.is_none() && inp.err.get().is_none()) {
         if let Err(e) = put(w, bytes, outf) {
           failed = Some(e);
         }
         clen += bytes.len() as i64;
       }
-      if (!ended && failed.is_none() && inp.err.get().is_none()) {
-        let (g1, l1, grp) = rsync_group(s, g, l, size);
-        g = g1;
-        l = l1;
-        ended = grp.last;
-        later = later.append(start_group(s, grp));
-      }
+      done_numbers = without(done_numbers, at);
+      done = without(done, at);
+      written += 1;
+      at = index_of(done_numbers, written);
     }
-    if (later.len() == 0) {
-      drain_groups(later);
-      break;
-    }
-    queue = later;
   }
   if let Some(e) = inp.err.get() {
     return Err(e);
@@ -524,12 +566,6 @@ function rsync_parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer
     return Err(e);
   }
   return Ok(Written { check: inp.check.get(), clen: clen });
-}
-
-function drain_groups(own jobs: worker.Worker[u8[]][]): void {
-  for job in jobs {
-    let _ = job.join();
-  }
 }
 
 // The name in the header: the name of a file without its directory, for -N
@@ -559,7 +595,7 @@ function compress_to(r0: Run, src: Source, rd: Reader, w: Writer, outf: string):
   } else if (s.rsync) {
     rsync_single_to(s, rd, w, src.path, outf, c)?
   } else if (n > 1) {
-    parallel_to(s, n, rd, w, src.path, outf, c)?
+    parallel_to(s, n, rd, w, src.path, outf, c, input_size(src))?
   } else {
     single_to(s, rd, w, src.path, outf, c)?
   };
@@ -599,7 +635,6 @@ function streamed(r: Run, src: Source, own rd: Reader, to_stdout: boolean, outf:
       return Err(fatal("write", outf, e));
     }
   }
-  return Ok(r);
 }
 
 function zip_name(o: gz.Options, name: Option[string]): string {
@@ -611,7 +646,6 @@ function zip_name(o: gz.Options, name: Option[string]): string {
       return o.alias;
     }
   }
-  return o.alias;
 }
 
 // The input and its name in the messages.
@@ -625,6 +659,16 @@ struct Source {
   mtime: i64,
 }
 
+// The size of a regular file, or -1 for the standard input and a link.
+function input_size(src: Source): i64 {
+  if let Some(st) = src.st {
+    if (st.is_file) {
+      return st.size;
+    }
+  }
+  return -1i64;
+}
+
 function write_stdout(bytes: u8[]): Result[void, gz.Fail] {
   match (stdout().write_bytes(bytes)) {
     Ok(_) => {
@@ -634,7 +678,6 @@ function write_stdout(bytes: u8[]): Result[void, gz.Fail] {
       return Err(fatal("write", "<stdout>", e));
     }
   }
-  return Ok(());
 }
 
 function print_listing(r: Run): Result[Run, gz.Fail] {
@@ -654,8 +697,7 @@ function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Ru
   }
   let o = r.o;
   if (h.form > 1) {
-    let all = if (o.verbosity >= 2) { gz.fill_all(f)? } else { f };
-    let (_, comment) = gz.zip_comment(all.buf, h.next, 0u32, o.verbosity >= 2);
+    let comment = if (o.verbosity >= 2) { gz.zip_entries(gz.Feed { ...f, at: h.next }, 0u32, true)?.1 } else { None };
     r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, h.form, h.method, h.zip_crc as u32, h.zip_clen, h.zip_ulen, false, comment) };
     return print_listing(r);
   }
@@ -803,7 +845,6 @@ function open_source(r: Run, path: string): Result[Opened, gz.Fail] {
       return Err(fatal("read", inf, e));
     }
   }
-  return Ok(Skip(r));
 }
 
 function is_missing(looked: Result[FileStat, IoError]): boolean {
@@ -815,7 +856,6 @@ function is_missing(looked: Result[FileStat, IoError]): boolean {
       return false;
     }
   }
-  return false;
 }
 
 // process(): one file, or the standard input for "".
@@ -832,7 +872,6 @@ function process(r0: Run, path: string): Result[Run, gz.Fail] {
       return convert(r, src);
     }
   }
-  return Ok(r0);
 }
 
 // The input of `src` as a feed, read in parts.
@@ -845,7 +884,6 @@ function feed_of(path: string, reader: Option[Reader]): gz.Feed {
       return gz.memory_feed([]);
     }
   }
-  return gz.memory_feed([]);
 }
 
 function read_part(rd: Reader, n: i32, path: string): Result[u8[], gz.Fail] {
@@ -857,7 +895,6 @@ function read_part(rd: Reader, n: i32, path: string): Result[u8[], gz.Fail] {
       return Err(fatal("read", path, e));
     }
   }
-  return Ok([]);
 }
 
 // The input of process(): a listing, a test, or an output. A decompression,
@@ -1110,11 +1147,12 @@ function copymeta(from: string, to: string): void {
 // The entries of a directory for -r, in the order of readdir().
 function recurse(r0: Run, dir: string): Result[Run, gz.Fail] {
   let r = r0;
-  let Ok(names) = read_dir(dir) else {
+  let Ok(names) = read_dir_bytes(dir) else {
     return Ok(r);
   };
   let base = if (dir.len() > 0 && !dir.ends_with("/")) { dir + "/" } else { dir };
-  for name in names {
+  for bytes in names {
+    let name = unsafe { string_from_bytes_unchecked(bytes) };
     r = process(r, base + name)?;
   }
   return Ok(r);
@@ -1175,7 +1213,6 @@ function stopped(p: gz.Parsed, prog: string): i32 {
       return 0;
     }
   }
-  return 0;
 }
 
 // It keeps the branches of main() of pigz in their order, to check against it.
@@ -1217,5 +1254,4 @@ function main(): i32 {
       return f.code;
     }
   }
-  return 0;
 }

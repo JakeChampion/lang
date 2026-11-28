@@ -58,6 +58,24 @@ func sedUTF8Cases() []invocation {
 		{"a\xc3b\n", []string{"s/./X/g"}},
 		{"éÉ\n", []string{"s/é/x/Ig"}},
 		{"aéz\n", []string{"s/[à-ê]/R/g"}},
+		{"aé\n", []string{"s\xa9é\xa9X\xa9"}},
+		{"aé\n", []string{"s\xa9a\xa9é\xa9"}},
+		{"aé\n", []string{"y\xa9é\xa9X\xa9"}},
+		{"aé\n", []string{"y\xa9a\xa9é\xa9"}},
+		{"aé\n", []string{"-n", "\\\xa9é\xa9p"}},
+		{"a\n", []string{"s\xa9a\xa9\xe2\xa9x\xa9"}},
+		{"a\n", []string{"s\xa9a\xa9\xc3\xc3\xa9"}},
+		{"a\n", []string{"séaébé"}},
+		{"a\n", []string{"y界a界b界"}},
+		{"a\n", []string{"\\💡a💡p"}},
+		{"s\x00a\x00b\x00", []string{"-f", "-"}},
+		{"s\xffa\xffb\xff", []string{"-f", "-"}},
+		{"s\xc3a\xc3b\xc3", []string{"-f", "-"}},
+		{"aé\n", []string{"s\xa9\\\xc3\xa9\xa9X\xa9"}},
+		{"a\n", []string{"s\xa9\xc3\xa9X\xa9"}},
+		{"a\n", []string{"s\xa9\xe2\x82\xa9X\xa9"}},
+		{"a\n", []string{"s\xa9\xc3[\xa9]\xa9X\xa9g"}},
+		{"aé]\n", []string{"s\xa9[\xc3\xa9]\xa9X\xa9"}},
 		{"éa\n", []string{"y/éa/eb/"}},
 		{"éa\n", []string{"s/.*/\\U&/"}},
 		{"ÉA\n", []string{"s/.*/\\L&/;s/^./\\u&/"}},
@@ -97,6 +115,8 @@ func sedUTF8Cases() []invocation {
 		{"ÉΣ\n", []string{"s/.*/\\L&/"}},
 		{"éaé\n", []string{"y/éa/EÀ/"}},
 		{"éa\n", []string{"y/éa/E/"}},
+		{"éa\n", []string{"y/éa/E/J"}},
+		{"éa\n", []string{"y/éa/E/ ; p"}},
 		{"aéa\n", []string{"s/./X/2"}},
 		{"éé\n", []string{"s/\\(.\\)\\1/X/"}},
 		{"a\xff\n", []string{"s/[\\xff]/X/"}},
@@ -243,7 +263,7 @@ func sedUTF8Cases() []invocation {
 		}
 	}
 	for _, env := range [][]string{
-		{"LC_ALL=C.utf8"}, {"LC_ALL=", "LC_CTYPE=C.UTF-8"}, {"LC_ALL=", "LANG=C.UTF-8"}, {"LC_ALL=", "LC_CTYPE=C", "LANG=C.UTF-8"}, {"LC_ALL=C", "LC_CTYPE=C.UTF-8"},
+		{"LC_ALL=hi_IN"}, {"LC_ALL=en_US"}, {"LC_ALL=C.utf8"}, {"LC_ALL=", "LC_CTYPE=C.UTF-8"}, {"LC_ALL=", "LANG=C.UTF-8"}, {"LC_ALL=", "LC_CTYPE=C", "LANG=C.UTF-8"}, {"LC_ALL=C", "LC_CTYPE=C.UTF-8"},
 		// A locale that is not on the system gives the C locale, and so
 		// does a category of the locale that does not load.
 		{"LC_ALL=xx_YY.UTF-8"}, {"LC_ALL=", "LANG=C.UTF-8", "LC_TIME=xx_YY.UTF-8"}, {"LC_ALL=", "LANG=C.UTF-8", "LC_MESSAGES=xx_YY"},
@@ -254,6 +274,31 @@ func sedUTF8Cases() []invocation {
 		{"LC_ALL=../C.utf8"}, {"LC_ALL=C.UTF-8", "LOCPATH=/nonexistent"},
 	} {
 		cases = append(cases, invocation{name: "locale from " + strings.Join(env, " "), args: []string{"s/./X/g;y/é/e/"}, stdin: "aé\xff\n", env: env})
+	}
+	cases = append(cases, invocation{
+		name: "codeset from LC_CTYPE in LOCPATH", args: []string{"s/./X/g"}, stdin: "é\n",
+		env: []string{"LC_ALL=", "LANG=C", "LC_CTYPE=fern", "LOCPATH=."},
+		seedTree: func(t *testing.T, dir string) {
+			if err := os.Symlink("/usr/lib/locale/C.utf8", filepath.Join(dir, "fern")); err != nil {
+				t.Fatal(err)
+			}
+		},
+	})
+	for _, tc := range []struct{ locale, name, data string }{
+		{"fern.UTF-8", "fern", "C.utf8"},
+		{"fern_XX.utf8@euro", "fern", "C.utf8"},
+		{"fern.UTF-8", "fern.UTF-8", "de_DE"},
+	} {
+		cases = append(cases, invocation{
+			name: "UTF-8 category files " + tc.locale + " in " + tc.data,
+			args: []string{"s/./X/g"}, stdin: "é\n",
+			env: []string{"LC_ALL=" + tc.locale, "LOCPATH=."},
+			seedTree: func(t *testing.T, dir string) {
+				if err := os.Symlink(filepath.Join("/usr/lib/locale", tc.data), filepath.Join(dir, tc.name)); err != nil {
+					t.Fatal(err)
+				}
+			},
+		})
 	}
 	return cases
 }

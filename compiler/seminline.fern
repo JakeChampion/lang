@@ -83,7 +83,7 @@ pub struct Inlined { funcs: ssasem.Func[], rewritten: boolean[], spliced: boolea
 struct Rewrite { f: ssasem.Func, changed: boolean }
 
 // roots[i] is the function that funcs0[i] is a copy of, or i.
-pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], uncalled: boolean[], always: boolean[], size: boolean, roots: i32[]): Inlined {
+pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], uncalled: boolean[], always: boolean[], size: boolean, whole: boolean, roots: i32[]): Inlined {
   let ix = util.name_index(names);
   let calls = call_counts_by_root(funcs0, ix, roots);
   let sp = splice_plan(funcs0, ix, calls, inlinable, unnamed, always, size);
@@ -93,7 +93,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   let ctors = constructor_leaves(rounds.funcs, sp);
   let scalars = scalar_all(rounds, names, rewrite, uncalled, modes);
   let laid = fields_all(scalars.out, names, rewrite);
-  let out = scrutinee_reads_all(split_all(paired_all(laid, names, rewrite, uncalled), rewrite, scalars.modes));
+  let out = scrutinee_reads_all(split_all(paired_all(laid, names, rewrite, uncalled, whole), rewrite, scalars.modes));
   dump_wanted(out.funcs);
   return Inlined { ...out, modes: scalars.modes, spliced: spliced_away(sp, ctors, calls, call_counts(out.funcs, ix)) };
 }
@@ -360,6 +360,15 @@ function owns_resource(t: typeinfo.Type, owners: ResourceOwners): boolean {
   if let typeinfo.TypeUnknown(_) = t {
     return true;
   }
+  if let typeinfo.TypeVar(_) = t {
+    return true;
+  }
+  if let typeinfo.TypeUnbound(_) = t {
+    return true;
+  }
+  if let typeinfo.TypePending(_) = t {
+    return true;
+  }
   return false;
 }
 
@@ -367,7 +376,7 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
   let owners = ResourceOwners { names: util.name_index([]), types: util.name_index([]) };
   for f in funcs {
     for finalizer in f.finalizers {
-      // A `@secret` row runs no code: its wipe only touches arrays that the drop frees.
+      // A `@secret` row runs no code: its wipe only touches the record and the arrays that the drop frees.
       if (finalizer.symbol.len() > 0 && !owners.names.has(finalizer.receiver)) {
         owners = ResourceOwners { ...owners, names: owners.names.added(finalizer.receiver) };
       }
@@ -499,7 +508,7 @@ function may_have_word_seed(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameI
 }
 
 function numeric_load(ins: ssa.SInst, f: ssasem.Func): boolean {
-  return ins.kind_tag == ssasem.call() && (ins.str == "__load_i32" || ins.str == "__load_i64") && !util.has_str(f.shadows, ins.str)
+  return ins.kind_tag == ssasem.call() && (ins.str == "__load_u16" || ins.str == "__load_i32" || ins.str == "__load_i64") && !util.has_str(f.shadows, ins.str)
     && ins.args.len() > 0 && !ssasem.is_usize(f.values[ins.result]);
 }
 
@@ -822,9 +831,21 @@ function calls_with_read_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.Nam
   if (read.len() == 0) {
     return false;
   }
+  let managed: u8[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ((ins.kind_tag == ssasem.call() && (!ssasem.scalar_primitive(ins.str) || util.has_str(f.shadows, ins.str)) || ins.kind_tag == ssasem.call_value()) && reads_any(ins.args, read)) {
+      if (!(ins.kind_tag == ssasem.call() && (!ssasem.scalar_primitive(ins.str) || util.has_str(f.shadows, ins.str)) || ins.kind_tag == ssasem.call_value()) || !reads_any(ins.args, read)) {
+        continue;
+      }
+      // A number loaded from managed storage reads its owner at once, as an
+      // element read does, and keeps no word.
+      if (!numeric_load(ins, f)) {
+        return true;
+      }
+      if (managed.len() == 0) {
+        managed = managed_addresses(f);
+      }
+      if (!marked_address(managed, ins.args[0])) {
         return true;
       }
     }
@@ -834,7 +855,7 @@ function calls_with_read_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.Nam
 
 function memory_read(ins: ssa.SInst, f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners): boolean {
   let k = ins.kind_tag;
-  if (k == ssasem.call() && raw_word_read(ins.str)) {
+  if (k == ssasem.call() && ssabytes.raw_word_read(ins.str)) {
     return true;
   }
   // Pair operations transfer their input dependency without a new memory read.
@@ -867,7 +888,7 @@ function memory_read(ins: ssa.SInst, f: ssasem.Func, funcs: ssasem.Func[], ix: u
 
 // These kernels return counts, indices, or hashes, not borrowed addresses.
 function copied_scalar_result(name: string): boolean {
-  return name == ssabytes.word_name(4) || name == ssabytes.word_name(8) || name == ssabytes.swap_name(4) || name == ssabytes.swap_name(8)
+  return ssabytes.word_bytes(name) > 0 || name == ssabytes.swap_name(4) || name == ssabytes.swap_name(8)
     || name == "__sum_bytes" || name == "__crc32_cksum" || name == "__crc32_cksum_array"
     || name == "__crc32_ieee_array" || name == "__ascii_run" || name == "__scan_set" || name == "__scan_masks" || name == "__scan_masks_bytes"
     || name == "__scan_set_bytes" || name == "__bsd_sum" || name == "__str_hash"
@@ -1104,7 +1125,8 @@ function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: i32[][]
     alone = alone.append(sp.once[i] && !sp.shared[i]);
   }
   let once = alone;
-  let sizes = sizes_of(funcs0);
+  let planned = sizes_of(funcs0);
+  let sizes = planned;
   let callees = callees_of_all(funcs0, sp.ix);
   let words = unknown_words(funcs0.len());
   let tries = no_tries(funcs0.len());
@@ -1129,7 +1151,7 @@ function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: i32[][]
       ready = ready.append(s.leaves[j] || ctors[j] || once[j] && !awaits(out.funcs[j], s.ix, once, settled, s.shared, s.small, j));
       j += 1;
     }
-    let next = splice_round(out, sizes, callees, rewrite, modes, s.ix, s.owners, ready, ctors, if (folded) { s.shared } else { none_of(s.shared.len()) }, s.small, words, tries);
+    let next = splice_round(out, sizes, planned, callees, rewrite, modes, s.ix, s.owners, ready, ctors, if (folded) { s.shared } else { none_of(s.shared.len()) }, s.small, words, tries);
     tries = next.tries;
     more = next.changed;
     sizes = next.sizes;
@@ -1157,7 +1179,7 @@ function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: i32[][]
   while (tiny_more && tiny_rounds < 4) {
     let grown = grown_tiny(out, s, tiny, words);
     tiny = grown.tiny;
-    let next = splice_round(out, sizes, callees, rewrite, modes, s.ix, s.owners, tiny, none, none, s.small, grown.words, tries);
+    let next = splice_round(out, sizes, planned, callees, rewrite, modes, s.ix, s.owners, tiny, none, none, s.small, grown.words, tries);
     tries = next.tries;
     sizes = next.sizes;
     callees = next.callees;
@@ -1279,7 +1301,7 @@ function tried_at(own t: Tries, i: i32, changed: boolean): Tries {
   return Tries { ...t, tried: t.tried.with(i, t.event), event: t.event + 1 };
 }
 
-function splice_round(prev: Inlined, own sizes: i32[], own callees: i32[][], rewrite: boolean[], modes: i32[][], ix: util.NameIndex, owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], own w: Words, own t0: Tries): Round {
+function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own callees: i32[][], rewrite: boolean[], modes: i32[][], ix: util.NameIndex, owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], own w: Words, own t0: Tries): Round {
   let funcs = prev.funcs;
   let state = current_words(w, funcs, ix, owners);
   let words = state.found;
@@ -1288,8 +1310,8 @@ function splice_round(prev: Inlined, own sizes: i32[], own callees: i32[][], rew
   let changed = false;
   let i = 0;
   while (i < funcs.len()) {
-    if (rewrite[i] && (sizes[i] <= max_caller_insts() || sizes[i] <= max_box_saving_caller_insts() && any_box_saving(funcs, sizes, callees[i], ready, shared)) && any_ready(callees[i], ready) && !tried_already(t, i, callees[i], state)) {
-      let spliced = splice_calls(funcs[i], sizes[i], i, funcs, sizes, ix, words, owners, ready, ctors, shared, small, false);
+    if (rewrite[i] && (sizes[i] <= max_caller_insts() || sizes[i] <= max_box_saving_caller_insts() && any_box_saving(funcs, sizes, planned, callees[i], ready, shared)) && any_ready(callees[i], ready) && !tried_already(t, i, callees[i], state)) {
+      let spliced = splice_calls(funcs[i], sizes[i], i, funcs, sizes, planned, ix, words, owners, ready, ctors, shared, small, false);
       if (spliced.changed) {
         spliced = Rewrite { ...spliced, f: semdead.prune(split_constructions(spliced.f, modes[i]).f).f };
       }
@@ -1336,8 +1358,8 @@ function fields_all(prev: Inlined, names: string[], rewrite: boolean[]): Inlined
   return Inlined { ...prev, funcs: funcs, rewritten: rewritten, laid: l.records };
 }
 
-function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[]): Inlined {
-  let p = sempair.pair_returns(prev.funcs, names, rewrite, unnamed);
+function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean): Inlined {
+  let p = sempair.pair_returns(prev.funcs, names, rewrite, unnamed, whole);
   let funcs = p.funcs;
   let rewritten = prev.rewritten;
   let i = 0;
@@ -1544,12 +1566,12 @@ pub function inline_closures(funcs: ssasem.Func[], names: string[], modes: i32[]
     return funcs;
   }
   let ix = util.name_index(names);
-  let candidates = inline_leaves(funcs, names, modes, inlinable, inlinable, inlinable, inlinable, none_of(funcs.len()), false, own_roots(funcs.len())).funcs;
+  let candidates = inline_leaves(funcs, names, modes, inlinable, inlinable, inlinable, inlinable, none_of(funcs.len()), false, false, own_roots(funcs.len())).funcs;
   let callbacks: boolean[] = [];
   for ci in 0..candidates.len() {
     callbacks = callbacks.append(inlinable[ci] && unused_environment(candidates[ci]) >= 0);
   }
-  candidates = inline_leaves(candidates, names, modes, inlinable, callbacks, inlinable, inlinable, none_of(funcs.len()), false, own_roots(funcs.len())).funcs;
+  candidates = inline_leaves(candidates, names, modes, inlinable, callbacks, inlinable, inlinable, none_of(funcs.len()), false, false, own_roots(funcs.len())).funcs;
   return splice_closures(funcs, candidates, ix, inlinable, rewrite);
 }
 
@@ -1633,7 +1655,7 @@ pub function splice_closures(funcs: ssasem.Func[], candidates: ssasem.Func[], ix
     let f = funcs[i];
     let size = count_insts(f.graph);
     if (rewrite[i] && size <= max_caller_insts()) {
-      f = drop_unread(splice_calls(f, size, i, candidates, sizes, ix, words, owners, leaves, none_of(candidates.len()), none_of(candidates.len()), none_of(candidates.len()), true).f).f;
+      f = drop_unread(splice_calls(f, size, i, candidates, sizes, sizes, ix, words, owners, leaves, none_of(candidates.len()), none_of(candidates.len()), none_of(candidates.len()), true).f).f;
     }
     out = out.append(f);
   }
@@ -1783,19 +1805,19 @@ function leaf_array_op(f: ssasem.Func, ins: ssa.SInst): boolean {
   return false;
 }
 
-// A scalar element or word read, or a length, borrows its array or view and
-// carries no ownership units.
+// A scalar element or word read, or a length, borrows its array, string or
+// view and carries no ownership units.
 function leaf_element_read(f: ssasem.Func, ins: ssa.SInst): boolean {
   if (ins.result < 0 || !ssasem.is_scalar(f.values[ins.result]) && !ssasem.is_usize(f.values[ins.result])) {
     return false;
   }
-  if (ins.kind_tag == ssasem.array_get()) {
+  if (ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index()) {
     return ins.args.len() == 2;
   }
   if (ins.kind_tag == ssasem.length()) {
     return ins.args.len() == 1;
   }
-  return ins.kind_tag == ssasem.call() && word_read(ins.str);
+  return ins.kind_tag == ssasem.call() && ssabytes.word_read(ins.str);
 }
 
 // A byte kernel reads its arguments and returns a count, an index or a hash.
@@ -1845,15 +1867,6 @@ function read_view_param(f: ssasem.Func, ins: ssa.SInst): boolean {
 
 function term_reads(t: ssa.STerm, v: i32): boolean {
   return t.value == v && t.kind_tag == ssa.TERM_RET || t.cond == v && t.kind_tag == ssa.TERM_BRIF;
-}
-
-function raw_word_read(name: string): boolean {
-  return name == "__raw_arr_ptr" || name == "__load_i32" || name == "__load_i64";
-}
-
-function word_read(name: string): boolean {
-  return name == ssabytes.word_name(4) || name == ssabytes.word_name(8) || name == ssabytes.swap_name(4) || name == ssabytes.swap_name(8)
-    || raw_word_read(name);
 }
 
 // Scalar fields carry no ownership units. Keep finalizers out of this rule.
@@ -2155,7 +2168,7 @@ function closure_callee(f: ssasem.Func, ins: ssa.SInst, ix: util.NameIndex): i32
   return -1;
 }
 
-function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[], sizes: i32[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], closures: boolean): Rewrite {
+function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[], sizes: i32[], planned: i32[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], closures: boolean): Rewrite {
   let f = f0;
   let fsize = size;
   let done = 0;
@@ -2167,14 +2180,14 @@ function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[
     while (k < f.graph.blocks[bi].insts.len() && !spliced && done < max_splices()) {
       let at = ready_callee(f, f.graph.blocks[bi].insts[k], ix, ready, closures);
       if (at >= 0 && ctors[at] && !shared[at] && !literal_args(f.graph.blocks[bi], k)) {
-        f = renamed(f, swap);
+        f = ssasem.renamed_values(f, swap);
         swap = [];
         if (!only_taken_apart(f.graph, f.graph.blocks[bi].insts[k].result)) {
           at = -1;
         }
       }
       if (at >= 0 && shared[at] && !small_branch_body(funcs[at])) {
-        f = renamed(f, swap);
+        f = ssasem.renamed_values(f, swap);
         swap = [];
         let r = f.graph.blocks[bi].insts[k].result;
         if (!shared_call_saves_box(f, funcs[at], r, small[at], ix, shared)) {
@@ -2184,7 +2197,7 @@ function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[
       // Every splice path must keep an owner alive through a borrowed-word call.
       if (at >= 0 && at != self && !calls_with_read_word(funcs[at], funcs, ix, words, owners)
         && (fsize + sizes[at] <= max_caller_insts() || ctors[at] && funcs[at].params.len() == 0
-        || fsize + sizes[at] <= max_box_saving_caller_insts() && saves_box(funcs, sizes, at, shared))) {
+        || fsize + sizes[at] <= max_box_saving_caller_insts() && saves_box(funcs, sizes, planned, at, shared))) {
         done += 1;
         if (straight(funcs[at])) {
           let ip = splice_in_place(f, bi, k, funcs[at]);
@@ -2198,7 +2211,7 @@ function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[
           fsize = count_insts(f.graph);
           continue;
         }
-        f = splice(renamed(f, swap), bi, k, funcs[at]);
+        f = splice(ssasem.renamed_values(f, swap), bi, k, funcs[at]);
         swap = [];
         fsize = count_insts(f.graph);
         spliced = true;
@@ -2207,7 +2220,7 @@ function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[
     }
     bi += 1;
   }
-  return Rewrite { f: renamed(f, swap), changed: done > 0 };
+  return Rewrite { f: ssasem.renamed_values(f, swap), changed: done > 0 };
 }
 
 function shared_call_saves_box(f: ssasem.Func, callee: ssasem.Func, r: i32, small: boolean, ix: util.NameIndex, shared: boolean[]): boolean {
@@ -2363,7 +2376,7 @@ function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func): ssase
     kind = 7;
   }
   if (call.result >= 0 && ret_vals.len() > 0 && swap.len() == 0) {
-    tail = tail.append(ssa.SInst { kind_tag: kind, result: call.result, args: ret_vals, imm: 0, str: "" });
+    tail = tail.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: call.result, args: ret_vals, imm: 0, str: "" });
   }
   for p in 0..b.insts.len() {
     if (p < k) {
@@ -2397,7 +2410,7 @@ function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func): ssase
   }
   blocks = blocks.append(ssa.SBlock { id: cont, insts: tail, term: b.term, preds: rets });
   let joined = with_tables(f, callee, vmap);
-  return with_values(ssasem.Func { ...joined, graph: ssa.SFunc { ...g, blocks: swapped_blocks(blocks, swap), nvals: base + callee.graph.nvals }, dbg_vals: swapped_all(swap, joined.dbg_vals), source_positions: renamed_source(sourcepos.continued(joined.source_positions, b.id, cont), swap) }, callee.values);
+  return with_values(ssasem.Func { ...joined, graph: ssa.SFunc { ...g, blocks: ssasem.swapped_blocks(blocks, swap), nvals: base + callee.graph.nvals }, dbg_vals: ssasem.swapped_all(swap, joined.dbg_vals), source_positions: ssasem.renamed_source(sourcepos.continued(joined.source_positions, b.id, cont), swap) }, callee.values);
 }
 
 function straight(f: ssasem.Func): boolean {
@@ -2439,7 +2452,7 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
   }
   let swap = result_swap(call, [0], ret_vals, f.values, callee.values);
   if (call.result >= 0 && ret_vals.len() > 0 && swap.len() == 0) {
-    insts = insts.append(ssa.SInst { kind_tag: ssa.COPY, result: call.result, args: ret_vals, imm: 0, str: "" });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: call.result, args: ret_vals, imm: 0, str: "" });
   }
   for p in k + 1..b.insts.len() {
     insts = insts.append(b.insts[p]);
@@ -2451,10 +2464,6 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
     return InPlace { f: out, from: -1, to: -1 };
   }
   return InPlace { f: out, from: call.result, to: ret_vals[0] };
-}
-
-function renamed(own f: ssasem.Func, swap: i32[]): ssasem.Func {
-  return ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: swapped_blocks(f.graph.blocks, swap) }, dbg_vals: swapped_all(swap, f.dbg_vals), source_positions: renamed_source(f.source_positions, swap) };
 }
 
 function with_tables(f: ssasem.Func, callee: ssasem.Func, vmap: i32[]): ssasem.Func {
@@ -2589,6 +2598,20 @@ struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry
 
 function value_type(e: Edits, v: i32): typeinfo.Type {
   return e.added[v - e.base];
+}
+
+// Some(f) when f reads a part of a construction off the construction itself.
+pub function split_reads(f0: ssasem.Func, modes: i32[]): Option[ssasem.Func] {
+  let r = split_constructions(f0, modes);
+  if (r.changed) {
+    return Some(r.f);
+  }
+  return None;
+}
+
+// The function after split_constructions.
+pub function split_records(f: ssasem.Func, modes: i32[]): ssasem.Func {
+  return split_constructions(f, modes).f;
 }
 
 function split_constructions(f0: ssasem.Func, modes: i32[]): Rewrite {
@@ -2798,7 +2821,7 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
     cur = part_of(f, cur, read, a, depth + 1);
     args = args.append(cur.value);
   }
-  let ins = ssa.SInst { kind_tag: ssa.PHI, result: nv, args: args, imm: 0, str: "" };
+  let ins = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: nv, args: args, imm: 0, str: "" };
   let e1 = cur.e;
   let d1 = e1.defs;
   return Walk { ...cur, e: Edits { ...e1, defs: Defs { ...d1, insts: d1.insts.with(nv, ins) }, heads: e1.heads.append(Head { block: pb, ins: ins, of: x, read: read }) }, value: nv };
@@ -2866,9 +2889,9 @@ function part_value(own w: Walk, p: Part, ty: typeinfo.Type): Walk {
   let e0 = w.e;
   let d0 = e0.defs;
   let nv = e0.base + e0.added.len();
-  let ins = ssa.SInst { kind_tag: ssa.CONST_BOOL, result: nv, args: [], imm: p.flag, str: "" };
+  let ins = ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: nv, args: [], imm: p.flag, str: "" };
   if (p.filler) {
-    ins = ssa.SInst { kind_tag: ssasem.zero(), result: nv, args: [], imm: 0, str: "" };
+    ins = ssa.SInst { ir_kind: 0, kind_tag: ssasem.zero(), result: nv, args: [], imm: 0, str: "" };
   }
   return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), entry: e0.entry.append(ins) }, value: nv };
 }
@@ -2881,7 +2904,7 @@ function applied(f: ssasem.Func, e: Edits): ssasem.Func {
     let insts: ssa.SInst[] = [];
     for h in e.heads {
       if (h.block == bi) {
-        insts = insts.append(swapped_inst(e.swap, h.ins));
+        insts = insts.append(ssasem.swapped_inst(e.swap, h.ins));
       }
     }
     let entry: ssa.SInst[] = [];
@@ -2890,7 +2913,7 @@ function applied(f: ssasem.Func, e: Edits): ssasem.Func {
     }
     insts = util.append_all(insts, block_insts(b, entry, e.swap));
     let t = b.term;
-    blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: ssa.STerm { ...t, cond: swapped(e.swap, t.cond), value: swapped(e.swap, t.value) } });
+    blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: ssa.STerm { ...t, cond: ssasem.swapped(e.swap, t.cond), value: ssasem.swapped(e.swap, t.value) } });
   }
   let values = util.append_all(f.values, e.added);
   return ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks, nvals: values.len() }, values: values };
@@ -2905,25 +2928,15 @@ function block_insts(b: ssa.SBlock, entry: ssa.SInst[], swap: i32[]): ssa.SInst[
       placed = true;
     }
     if (ins.result >= 0 && ins.result < swap.len() && swap[ins.result] >= 0) {
-      insts = insts.append(ssa.SInst { kind_tag: ssa.COPY, result: ins.result, args: [swapped(swap, ins.result)], imm: 0, str: "" });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ssasem.swapped(swap, ins.result)], imm: 0, str: "" });
     } else {
-      insts = insts.append(swapped_inst(swap, ins));
+      insts = insts.append(ssasem.swapped_inst(swap, ins));
     }
   }
   if (!placed) {
     insts = util.append_all(insts, entry);
   }
   return insts;
-}
-
-function swapped(swap: i32[], v: i32): i32 {
-  let x = v;
-  let steps = 0;
-  while (x >= 0 && x < swap.len() && swap[x] >= 0 && steps < swap.len()) {
-    x = swap[x];
-    steps += 1;
-  }
-  return x;
 }
 
 // with_values is f with the values of a spliced callee after its own.
@@ -2958,67 +2971,6 @@ function result_swap(call: ssa.SInst, rets: i32[], ret_vals: i32[], first: typei
   return swap.with(call.result, ret_vals[0]);
 }
 
-function swapped_blocks(blocks: ssa.SBlock[], swap: i32[]): ssa.SBlock[] {
-  if (swap.len() == 0) {
-    return blocks;
-  }
-  let out: ssa.SBlock[] = [];
-  for b in blocks {
-    if (!block_swaps_any(swap, b)) {
-      out = out.append(b);
-      continue;
-    }
-    let insts: ssa.SInst[] = [];
-    for ins in b.insts {
-      insts = insts.append(swapped_inst(swap, ins));
-    }
-    let t = b.term;
-    out = out.append(ssa.SBlock { ...b, insts: insts, term: ssa.STerm { ...t, cond: swapped(swap, t.cond), value: swapped(swap, t.value) } });
-  }
-  return out;
-}
-
-function swapped_inst(swap: i32[], ins: ssa.SInst): ssa.SInst {
-  let base = ssasem.update_base(ins);
-  if (base >= 0) {
-    return ssa.SInst { ...ins, args: swapped_all(swap, ins.args), imm: swapped(swap, base) + 1 };
-  }
-  return ssa.SInst { ...ins, args: swapped_all(swap, ins.args) };
-}
-
-function swaps_any(swap: i32[], args: i32[]): boolean {
-  for a in args {
-    if (swaps_one(swap, a)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function swaps_one(swap: i32[], v: i32): boolean {
-  return v >= 0 && v < swap.len() && swap[v] >= 0;
-}
-
-function block_swaps_any(swap: i32[], b: ssa.SBlock): boolean {
-  for ins in b.insts {
-    if (swaps_any(swap, ins.args) || swaps_one(swap, ssasem.update_base(ins))) {
-      return true;
-    }
-  }
-  return swaps_one(swap, b.term.cond) || swaps_one(swap, b.term.value);
-}
-
-function swapped_all(swap: i32[], args: i32[]): i32[] {
-  if (!swaps_any(swap, args)) {
-    return args;
-  }
-  let out: i32[] = [];
-  for a in args {
-    out = out.append(swapped(swap, a));
-  }
-  return out;
-}
-
 function built_type(f: ssasem.Func, built: typeinfo.Type[], t: typeinfo.Type): boolean {
   for b in built {
     if (semtypes.equal(b, t)) {
@@ -3049,16 +3001,18 @@ function callees_of_all(funcs: ssasem.Func[], ix: util.NameIndex): i32[][] {
   return out;
 }
 
-function saves_box(funcs: ssasem.Func[], sizes: i32[], at: i32, shared: boolean[]): boolean {
+// planned[at] is the size at which the splice plan admitted the callee, before
+// the splices of its own callees made it larger.
+function saves_box(funcs: ssasem.Func[], sizes: i32[], planned: i32[], at: i32, shared: boolean[]): boolean {
   if (shared[at]) {
     return sizes[at] <= max_reuse_shared_insts();
   }
-  return sizes[at] <= max_once_insts() && returns_boxes(funcs[at]);
+  return (sizes[at] <= max_once_insts() || planned[at] <= max_once_insts()) && returns_boxes(funcs[at]);
 }
 
-function any_box_saving(funcs: ssasem.Func[], sizes: i32[], callees: i32[], ready: boolean[], shared: boolean[]): boolean {
+function any_box_saving(funcs: ssasem.Func[], sizes: i32[], planned: i32[], callees: i32[], ready: boolean[], shared: boolean[]): boolean {
   for j in callees {
-    if (ready[j] && saves_box(funcs, sizes, j, shared)) {
+    if (ready[j] && saves_box(funcs, sizes, planned, j, shared)) {
       return true;
     }
   }
@@ -3322,15 +3276,4 @@ function unread_build(f: ssasem.Func, built: typeinfo.Type[], reads: i32[], ins:
     return false;
   }
   return built_type(f, built, f.values[ins.result]) && !ssasem.has_finalizer(f, f.values[ins.result]);
-}
-
-function renamed_source(source: sourcepos.SourceInfo, swap: i32[]): sourcepos.SourceInfo {
-  if (source.entry.line == 0 || swap.len() == 0) {
-    return source;
-  }
-  let map: i32[] = [];
-  for i in 0..source.values.len() {
-    map = map.append(swapped(swap, i));
-  }
-  return sourcepos.renamed(source, map);
 }

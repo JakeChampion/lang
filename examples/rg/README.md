@@ -220,11 +220,10 @@ order of the walk.
   Go's `unicode` package, and ripgrep 14.1.0 uses Unicode 15.0 through
   regex-syntax 0.8.2. A script takes its long name or its short name, as
   `\p{Greek}` and `\p{Grek}`, and the properties of emoji are there. As in
-  ripgrep, `\p{sc!=Greek}` is `\p{Greek}`. Some properties are not in
-  `std/regex`, and a pattern with one of them gives an error of
-  `std/regex`. They are Script_Extensions, Age, Grapheme_Cluster_Break,
-  Word_Break and Sentence_Break. The binary properties that are not in Go's
-  tables are also not there, such as ID_Start, XID_Start and Bidi_Mirrored.
+  ripgrep, `\p{sc!=Greek}` is `\p{Greek}`. Script_Extensions uses the Unicode 17 script sets. Age matches characters
+  assigned by the selected release, including earlier releases. The
+  binary properties include ID_Start, ID_Continue, XID_Start, XID_Continue,
+  Bidi_Mirrored and the five Changes_When case properties.
 
 - **Pattern errors.** `regex.check` reports each error of regex-syntax
   0.8.2 with its text and its span, and ripgrep's hint about PCRE2. `-P`
@@ -233,12 +232,6 @@ order of the walk.
   a count of a repetition above 1000, groups nested more than 128 deep, or
   a program of more than 100,000 instructions. Then the message is that of
   `std/regex`.
-
-- **Context and the buffers.** With context lines, ripgrep keeps the lines
-  of the context in its buffer when it reads more. The count of these lines
-  also depends on the last line that it wrote. The port keeps only the
-  context lines. Thus, in a file with a NUL byte after the first 64 KiB,
-  the buffer that holds it can start at a different offset.
 
 - **Times.** `--stats` and `--json` write times, and the times of two runs
   are not the same.
@@ -297,7 +290,7 @@ order of the walk.
   with the leak census.
 
 - `TestSelfHostExampleRgAgainstRipgrep` runs the port and `/usr/bin/rg`
-  14.1.0 with 670 command lines on the same files, on x86-64 and on arm64.
+  14.1.0 with 681 command lines on the same files, on x86-64 and on arm64.
   The stdout, the stderr and the exit status must be the same. The files
   include an empty file and a file with no last line terminator. They also
   include CRLF lines, NUL lines, a line of 209,008 bytes, UTF-8 text,

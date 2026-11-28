@@ -212,6 +212,7 @@ func diffOptionCases(t *testing.T) []invocation {
 	w("blank2", "a\nb\n\t\nc\nd\n")
 	w("re1", "a\nbb\nc\n# x\n")
 	w("re2", "a\nb+\nc\n# y\n")
+	w("ex-nul", "m*\x00ignored\nx\nMixed\x00suffix")
 	w("ex", "x\n  \nm*\n")
 	w("bin1", "\x00a\n")
 	w("bin2", "\x00b\n")
@@ -224,6 +225,10 @@ func diffOptionCases(t *testing.T) []invocation {
 		w(d+"/same", "s\n")
 	}
 	w("dA/only", "only\n")
+	diffMkdir(t, dir, "variants", "exact")
+	w("variants/FILE", "other\n")
+	w("variants/File", "same\n")
+	w("exact/File", "same\n")
 	w("cA/Foo", "1\n")
 	w("cB/foo", "2\n")
 	w("cA/bar", "3\n")
@@ -312,6 +317,9 @@ func diffOptionCases(t *testing.T) []invocation {
 		c("color no newline, side by side", "--color=always", "-y", "nonl", "nonl2"),
 		c("color directories", "--color=always", "-r", "dA", "dB"),
 		c("color auto to a pipe", "--color", "a", "b"),
+		c("color auto to a presumed terminal", "---presume-output-tty", "--color", "a", "b"),
+		{name: "color auto to a dumb terminal", dir: dir, env: []string{"TERM=dumb"}, args: []string{"---presume-output-tty", "--color", "a", "b"}},
+		paged("color auto to a presumed terminal through pr", "---presume-output-tty", "--color", "-l", "a", "b"),
 		c("color never", "--color=never", "a", "b"),
 		c("color last option wins", "--color=always", "--color=never", "a", "b"),
 		c("invalid color", "--color=bad", "a", "b"),
@@ -323,6 +331,9 @@ func diffOptionCases(t *testing.T) []invocation {
 		c("palette empty codes", "--color=always", "--palette=hd=:ad=", "-u", "a", "b"),
 		c("palette twice", "--color=always", "--palette=ad=1", "--palette=de=2", "a", "b"),
 		c("palette colons", "--color=always", "--palette=:::", "a", "b"),
+		c("invalid palette with equal files", "--color=always", "--palette=xx=3", "a", "a"),
+		c("invalid palette with brief output", "--color=always", "--palette=xx=3", "-q", "a", "b"),
+		c("invalid palette with recursive output", "--color=always", "--palette=xx=3", "-r", "dA", "dB"),
 		c("palette unknown prefix", "--color=always", "--palette=ad=1:xx=3", "a", "b"),
 		c("palette without a value", "--color=always", "--palette=ad", "a", "b"),
 		c("palette one letter", "--color=always", "--palette=a", "a", "b"),
@@ -368,12 +379,23 @@ func diffOptionCases(t *testing.T) []invocation {
 		c("exclude", "-r", "-x", "m*", "dA", "dB"),
 		c("exclude the operand", "-r", "-x", "dA", "dA", "dB"),
 		c("exclude a directory", "-r", "--exclude=sub", "dA", "dB"),
+		c("exclude before enabling file name case folding", "-q", "-x", "mixed", "--ignore-file-name-case", "dA", "dB"),
+		c("exclude file before disabling file name case folding", "-q", "--ignore-file-name-case", "-X", "ex", "--no-ignore-file-name-case", "dA", "dB"),
+		c("exclude uppercase class with case folding", "-q", "--ignore-file-name-case", "-x", "[[:upper:]]*", "dA", "dB"),
+		c("exclude lowercase class beside folded literal", "-q", "--ignore-file-name-case", "-x", "[[:lower:]m]*", "dA", "dB"),
+		c("exclude uppercase class name with case folding", "-q", "--ignore-file-name-case", "-x", "[[:UPPER:]]*", "dA", "dB"),
+		c("exclude patterns with different case modes", "-q", "-x", "X", "--ignore-file-name-case", "-x", "MIXED", "--no-ignore-file-name-case", "dA", "dB"),
 		c("exclude twice", "-r", "-x", "x", "-x", "y", "dA", "dB"),
 		c("exclude all", "-r", "--exclude=*", "dA", "dB"),
 		c("exclude a file operand", "-x", "a", "a", "b"),
 		c("exclude an invalid pattern", "-x", "[", "a", "b"),
 		c("exclude from a file", "-r", "-X", "ex", "dA", "dB"),
+		c("exclude patterns with embedded NULs", "-r", "-X", "ex-nul", "dA", "dB"),
+		in("exclude wildcard before NUL", "*\x00suffix\n", "-r", "-X", "-", "dA", "dB"),
 		c("exclude from a file twice", "-r", "--exclude-from=ex", "-X", "ex", "dA", "dB"),
+		in("exclude from standard input", "*", "-r", "-X", "-", "dA", "dB"),
+		in("exclude from standard input twice", "x\nm*\n", "-r", "--exclude-from=-", "-X", "-", "dA", "dB"),
+		in("exclude from standard input before a stdin operand", "pattern\n", "-X", "-", "-", "a"),
 		c("exclude from a missing file", "-X", "nosuch", "a", "b"),
 		c("starting file", "-r", "-S", "m", "sA", "sB"),
 		c("starting file with a suffix", "-r", "--starting-file=m.txt", "sA", "sB"),
@@ -394,8 +416,13 @@ func diffOptionCases(t *testing.T) []invocation {
 		c("from file and to file", "--from-file=a", "--to-file=b"),
 		c("no dereference", "--no-dereference", "lA", "lB"),
 		c("no dereference recursive", "-r", "--no-dereference", "lA", "lB"),
+		c("no dereference directory with identical link", "--no-dereference", "-s", "lA/same", "lB"),
+		c("no dereference directory with dangling link", "--no-dereference", "lB", "lA/dang"),
+		c("no dereference directory with link and regular file", "--no-dereference", "lA", "lB/mixed"),
 		c("no dereference links", "--no-dereference", "ka", "kb"),
 		c("no dereference same links", "--no-dereference", "ka", "ka2"),
+		c("no dereference differing links with labels", "--no-dereference", "-L", "left", "-L", "right", "ka", "kb"),
+		c("no dereference identical links with labels", "--no-dereference", "-s", "-L", "left", "-L", "right", "ka", "ka2"),
 		c("no dereference brief", "--no-dereference", "-q", "ka", "kb"),
 		c("no dereference link and file", "--no-dereference", "ka", "b"),
 		c("no dereference file and link", "--no-dereference", "a", "kb"),
@@ -403,6 +430,11 @@ func diffOptionCases(t *testing.T) []invocation {
 		c("ignore file name case", "--ignore-file-name-case", "cA", "cB"),
 		c("ignore file name case off again", "--ignore-file-name-case", "--no-ignore-file-name-case", "cA", "cB"),
 		c("file name case", "cA", "cB"),
+		c("ignore file name case with directory on right", "-q", "--ignore-file-name-case", "cA/Foo", "cB"),
+		c("ignore file name case with directory on left", "-q", "--ignore-file-name-case", "cB", "cA/Foo"),
+		c("ignore file name case with excluded directory entry", "-q", "--ignore-file-name-case", "-x", "foo", "cA/Foo", "cB"),
+		c("prefer exact case in left directory", "-qs", "--ignore-file-name-case", "variants", "exact"),
+		c("prefer exact case in right directory", "-qs", "--ignore-file-name-case", "exact", "variants"),
 		c("ignore file name case and exclude", "-r", "--ignore-file-name-case", "-x", "f*", "cA", "cB"),
 		c("ignore file name case and exclude upper", "--ignore-file-name-case", "-x", "B*", "cA", "cB"),
 		c("ignore file name case and starting file", "--ignore-file-name-case", "-r", "-S", "MIXED", "dA", "dB"),

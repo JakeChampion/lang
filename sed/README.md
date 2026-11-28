@@ -67,7 +67,9 @@ port finds a locale as the libc does:
   LOCPATH and in `/usr/lib/locale`. A name can lose its territory and its
   modifier, so `C_XX.UTF-8@euro` finds `C.utf8`.
 - For glibc, the codeset must be a name of UTF-8 for gconv: `UTF-8` or
-  `UTF8`, in upper or lower case.
+  `UTF8`, in upper or lower case. For a directory lookup it checks the
+  encoding stored in each requested UTF-8 category, including when the
+  directory name omits the codeset.
 - Darwin looks for the name as it is, in PATH_LOCALE, `/usr/share/locale`
   and `/usr/local/share/locale`. A name that starts with `C.` needs only
   its file of LC_CTYPE, such as `C.UTF-8/LC_CTYPE`.
@@ -146,9 +148,9 @@ not standard output, and with `e`, `=` or `F`.
 
 This difference remains in a UTF-8 locale:
 
-- The port does not read the aliases of `locale.alias`, and it does not
-  read the codeset in the files of a locale. It takes the codeset from the
-  name.
+- The port does not read the aliases of `locale.alias`. On Linux, a locale
+  name without a codeset gets its encoding from the LC_CTYPE file in the
+  locale directory or archive. On Darwin the port takes it from the name.
 
 These differences come from faults of the regex of glibc. The port gives
 the result that POSIX gives:
@@ -215,8 +217,16 @@ programs give the same output for each script.
 
 The port is faster on eight scripts. On `y`, on `d` and on the regex
 `[0-9]x\|q[a-z]*z` it is not. callgrind counts the instructions on the
-first 10 MB of the input. For `y`, GNU sed runs 213 million and the port
-259 million. For `d`, GNU sed runs 71 million and the port 86 million.
+first 10 MB of the input, 2026-11-24. For `y`, GNU sed runs 224 million and
+the port 248 million. For `d`, GNU sed runs 77 million and the port 89
+million.
+
+On x86-64, the map of `y` reads a line of fewer than 256 bytes four bytes at
+a time. That takes the `y` script from 268 million to 248 million
+instructions. The port now reuses one translation buffer across lines and
+`y` commands. On 25,000 lines of 45 bytes each, an ASCII lowercase-to-uppercase
+translation took 25.0 million x86-64 instructions, down from 27.4 million.
+The pattern space receives an independent byte array after each translation.
 
 Thus the port spends more on each line before the script runs: about 400
 instructions for `d`. Half of that is the copy of the line into the

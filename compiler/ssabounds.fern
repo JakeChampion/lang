@@ -1,6 +1,9 @@
 import "./ssa";
+import "./rtbytecopy";
 import "./ssadeps";
 import "./ssasem";
+import "./semrecords";
+import "./semtypes";
 import "./typeinfo";
 import "./util";
 
@@ -9,22 +12,64 @@ struct Rel { lo: i32, hi: i32, strict: boolean, nonnegative: boolean }
 // `sure[v]` is true when every caller gives the parameter v a value that is
 // not negative. `under[v]` is the parameter whose length each caller gives
 // the parameter v a value below, or -1.
-struct Graph { defs: ssa.SInst[], home: i32[], i32s: boolean[], i64s: boolean[], unsigned_max: i64[], sure: boolean[], under: i32[], widens: i32[], rels: Rel[], first: i32[], count: i32[], up: i32[], above: i32[], preds: i32[][] }
+// `lens[v]` is the fewest elements that each caller gives the parameter v,
+// or -1.
+struct Graph { defs: ssa.SInst[], values: typeinfo.Type[], shadows: string[], home: i32[], i32s: boolean[], i64s: boolean[], unsigned_max: i64[], sure: boolean[], under: i32[], lens: i32[], elem_max: i64[], known: Known, widens: i32[], rels: Rel[], first: i32[], count: i32[], up: i32[], above: i32[], preds: i32[][] }
 
 pub struct SignTested { func: ssasem.Func, changed: boolean }
 
 // What every caller gives each parameter of a function: `nonneg[k]` is
 // true when each argument is not negative, and `max[k]` is a bound that
 // each argument stays at or below, or -1. `below[k]` is the parameter
-// whose argument has a length above each argument k, or -1.
-pub struct ParamFacts { nonneg: boolean[], max: i64[], below: i32[] }
+// whose argument has a length above each argument k, or -1. `lens[k]` is the
+// fewest elements of each argument k, or -1. `known` holds the facts of the
+// whole program.
+pub struct ParamFacts { nonneg: boolean[], max: i64[], below: i32[], lens: i32[], elems: i64[], known: Known }
+
+// The facts of the whole program: the fields that each record fills with an
+// array of a known length or of small elements, and the length and the
+// elements of what each function in `ix` gives back. `bodies[j]` is true
+// when the program has the body of function j.
+pub struct Known { fields: FieldLen[], rets: RetLen[], elem_rets: ElemMax[], ix: util.NameIndex, bodies: boolean[] }
+
+// Each element of an array is at least 0 and at most `max`, and at most the
+// value of the parameter `k` when `k` is not -1. A `max` of -1 gives no
+// bound. A `max` of ELEMS_NONE adds no bound of its own.
+pub struct ElemMax { max: i64, k: i32 }
+
+const ELEMS_NONE: i64 = -2i64;
+
+// The length of the array that a function gives back: at least `n` elements
+// (RET_CONST), the value of the parameter `k` (RET_PARAM), or the length of
+// the array parameter `k` (RET_LEN_OF).
+pub struct RetLen { kind: i32, k: i32, n: i32 }
+
+const RET_NONE: i32 = 0;
+
+const RET_CONST: i32 = 1;
+
+const RET_PARAM: i32 = 2;
+
+const RET_LEN_OF: i32 = 3;
+
+// A phi input that comes back to the phi.
+const RET_SAME: i32 = 4;
+
+pub function no_known(): Known {
+  return Known { fields: [], rets: [], elem_rets: [], ix: util.name_index([]), bodies: [] };
+}
+
+// Each record of type `ty` in the program holds an array of at least `len`
+// elements in its field `slot`, or -1, and each element of that array is at
+// least 0 and at most `elems`, or -1.
+pub struct FieldLen { ty: typeinfo.Type, slot: i32, len: i32, elems: i64 }
 
 pub function no_facts(): ParamFacts {
-  return ParamFacts { nonneg: [], max: [], below: [] };
+  return ParamFacts { nonneg: [], max: [], below: [], lens: [], elems: [], known: no_known() };
 }
 
 pub function (p: ParamFacts) known(): boolean {
-  return p.nonneg.filter((b: boolean): boolean => b).len() > 0 || p.below.filter((j: i32): boolean => j >= 0).len() > 0;
+  return p.nonneg.filter((b: boolean): boolean => b).len() > 0 || p.below.filter((j: i32): boolean => j >= 0).len() > 0 || p.lens.filter((n: i32): boolean => n >= 0).len() > 0 || p.elems.filter((m: i64): boolean => m >= 0i64).len() > 0;
 }
 
 pub function proven_indices(f: ssasem.Func): ssasem.Func {
@@ -114,21 +159,73 @@ pub function sign_tested_reads_with(f: ssasem.Func, facts: ParamFacts): SignTest
 // length, so the root of a chain of `with` names the array. Only a
 // write uses these proofs: semhoist moves a read above a write, but it does
 // not move a write, and an access that it moves runs earlier.
-struct Seen { arr: i32[], block: i32[], pos: i32[], next: i32[], head: i32[] }
+struct Seen { arr: i32[], block: i32[], pos: i32[], next: i32[], head: i32[], keys: i32[] }
 
 function accesses(f: ssasem.Func, g: Graph): Seen {
-  let s = Seen { arr: [], block: [], pos: [], next: [], head: util.minus_ones(f.values.len()) };
+  let s = Seen { arr: [], block: [], pos: [], next: [], head: util.minus_ones(f.values.len()), keys: index_keys(g) };
   for b in 0..f.graph.blocks.len() {
     let insts = f.graph.blocks[b].insts;
     for k in 0..insts.len() {
       let ins = insts[k];
       if (element_access(ins)) {
-        let idx = ssa.copy_root(g.defs, ins.args[1]);
-        s = Seen { arr: s.arr.append(array_root(g, ins.args[0])), block: s.block.append(b), pos: s.pos.append(k), next: s.next.append(s.head[idx]), head: s.head.with(idx, s.arr.len()) };
+        let idx = s.keys[ins.args[1]];
+        s = Seen { ...s, arr: s.arr.append(array_root(g, ins.args[0])), block: s.block.append(b), pos: s.pos.append(k), next: s.next.append(s.head[idx]), head: s.head.with(idx, s.arr.len()) };
       }
     }
   }
   return s;
+}
+
+// keys[v] is the first value that computes what v computes: v itself, an
+// earlier i32 constant of the same value, or an earlier value with the same
+// operator on operands of the same keys. Thus `j + 1` that a loop computes
+// for a read and again for a write is one index.
+struct Keys { key: i32[], kids: i32[][], consts: util.NameIndex, first: i32[] }
+
+function index_keys(g: Graph): i32[] {
+  let n = g.defs.len();
+  let kids: i32[][] = [];
+  for v in 0..n {
+    kids = kids.append([]);
+  }
+  let k = Keys { key: util.minus_ones(n), kids: kids, consts: util.name_index([]), first: [] };
+  for v in 0..n {
+    k = key_into(g, k, v, 0);
+  }
+  return k.key;
+}
+
+function key_into(g: Graph, own k: Keys, v: i32, depth: i32): Keys {
+  if (k.key[v] >= 0) {
+    return k;
+  }
+  let r = ssa.copy_root(g.defs, v);
+  if (r != v && r >= 0 && r < k.key.len()) {
+    k = key_into(g, k, r, depth + 1);
+    return Keys { ...k, key: k.key.with(v, k.key[r]) };
+  }
+  let d = g.defs[v];
+  if (d.result == v && d.kind_tag == ssa.CONST_INT && d.str == "" && g.i32s[v]) {
+    let name = d.imm.to_string();
+    let at = k.consts.find(name);
+    if (at >= 0) {
+      return Keys { ...k, key: k.key.with(v, k.first[at]) };
+    }
+    return Keys { ...k, key: k.key.with(v, v), consts: k.consts.added(name), first: k.first.append(v) };
+  }
+  if (depth > 32 || d.result != v || d.kind_tag != ssa.BINARY || d.args.len() != 2 || d.args[0] < 0 || d.args[0] >= k.key.len() || d.args[1] < 0 || d.args[1] >= k.key.len()) {
+    return Keys { ...k, key: k.key.with(v, v) };
+  }
+  k = key_into(g, k, d.args[0], depth + 1);
+  k = key_into(g, k, d.args[1], depth + 1);
+  let a = k.key[d.args[0]];
+  let b = k.key[d.args[1]];
+  for c in k.kids[a] {
+    if (g.defs[c].str == d.str && g.defs[c].imm == d.imm && k.key[g.defs[c].args[1]] == b) {
+      return Keys { ...k, key: k.key.with(v, c) };
+    }
+  }
+  return Keys { ...k, key: k.key.with(v, v), kids: k.kids.with(a, k.kids[a].append(v)) };
 }
 
 function element_access(ins: ssa.SInst): boolean {
@@ -152,7 +249,7 @@ function array_root(g: Graph, v: i32): i32 {
 // position k of block b: earlier in b, or in a block that dominates b.
 function accessed_before(g: Graph, s: Seen, dom: ssadeps.Dom, b: i32, k: i32, ins: ssa.SInst): boolean {
   let arr = array_root(g, ins.args[0]);
-  let e = s.head[ssa.copy_root(g.defs, ins.args[1])];
+  let e = s.head[s.keys[ins.args[1]]];
   while (e >= 0) {
     if (s.arr[e] == arr && (s.block[e] == b && s.pos[e] < k || s.block[e] != b && ssadeps.dom_holds(dom, b, s.block[e]))) {
       return true;
@@ -174,7 +271,7 @@ const PROOF_LANE_SPAN: i32 = 3;
 function proof_of(g: Graph, b: i32, ins: ssa.SInst): i32 {
   if (byte_lane_read(ins) || byte_lane_write(ins)) {
     let high = small_max(g, ins.args[1]);
-    let length = literal_len(g, ins.args[0]);
+    let length = known_len(g, ins.args[0]);
     if (high >= 0 && length >= 16 && high <= length - 16) {
       return PROOF_LANE_SPAN;
     }
@@ -237,13 +334,19 @@ function lane_nonneg(g: Graph, b: i32, idx: i32): boolean {
   return nonneg(g, b, idx, [], depth()) || nonneg(g, b, constant_offset(g, idx).root, [], depth());
 }
 
-// Whether a dominating fact holds `lo <= hi` or `lo < hi`.
+// Whether a dominating fact holds `lo <= hi` or `lo < hi`, or holds
+// `lo < h` where `hi` is `h - 1`. That `h` is above `lo`, so `h - 1` cannot wrap.
 function at_most(g: Graph, b: i32, lo: i32, hi: i32): boolean {
+  let dh = def_of(g, hi);
+  let h = -1;
+  if (binary(dh, "-") && is_const(g, dh.args[1]) && const_value(g, dh.args[1]) == 1) {
+    h = dh.args[0];
+  }
   let c = g.up[b];
   while (c >= 0) {
     for i in g.first[c]..g.first[c] + g.count[c] {
       let r = g.rels[i];
-      if (same(g, r.lo, lo) && same(g, r.hi, hi)) {
+      if (same(g, r.lo, lo) && (same(g, r.hi, hi) || r.strict && h >= 0 && same(g, r.hi, h))) {
         return true;
       }
     }
@@ -392,6 +495,18 @@ function graph_with(f: ssasem.Func, facts: ParamFacts): Graph {
     }
     b += 1;
   }
+  let lens = util.minus_ones(n);
+  for k in 0..facts.lens.len() {
+    if (k < params.len() && params[k] >= 0 && facts.lens[k] >= 0) {
+      lens = lens.with(params[k], facts.lens[k]);
+    }
+  }
+  let elem_max = util.minus_ones(n).map((m: i32): i64 => m as i64);
+  for k in 0..facts.elems.len() {
+    if (k < params.len() && params[k] >= 0 && facts.elems[k] >= 0i64) {
+      elem_max = elem_max.with(params[k], facts.elems[k]);
+    }
+  }
   let under = util.minus_ones(n);
   for k in 0..facts.below.len() {
     let j = facts.below[k];
@@ -400,7 +515,7 @@ function graph_with(f: ssasem.Func, facts: ParamFacts): Graph {
     }
   }
   let at = ssa.block_positions(f.graph);
-  let g = Graph { defs: defs, home: home, i32s: i32s, i64s: i64s, unsigned_max: unsigned_max, sure: sure, under: under, widens: widens, rels: [], first: [], count: [], up: [], above: [], preds: pred_positions(f.graph, at) };
+  let g = Graph { defs: defs, values: f.values, shadows: f.shadows, home: home, i32s: i32s, i64s: i64s, unsigned_max: unsigned_max, sure: sure, under: under, lens: lens, elem_max: elem_max, known: facts.known, widens: widens, rels: [], first: [], count: [], up: [], above: [], preds: pred_positions(f.graph, at) };
   for b in 0..nb {
     let blk = f.graph.blocks[b];
     let before = g.rels.len();
@@ -611,7 +726,7 @@ function length_root(g: Graph, base: i32, assume: i32[], steps: i32): i32 {
     return base;
   }
   let d = g.defs[base];
-  if (d.kind_tag == ssasem.with() && d.args.len() == 3) {
+  if (d.kind_tag == ssasem.with() && d.args.len() == 3 || keeps_length(d)) {
     return length_root(g, d.args[0], assume, steps - 1);
   }
   if (d.kind_tag != ssa.PHI || d.args.len() == 0) {
@@ -654,7 +769,7 @@ function built_len(g: Graph, base: i32, assume: i32[], steps: i32): i32 {
   if (d.kind_tag == ssasem.call() && d.args.len() == 1 && ssasem.sized_alloc(d.str)) {
     return d.args[0];
   }
-  if (d.kind_tag == ssasem.with() && d.args.len() == 3) {
+  if (d.kind_tag == ssasem.with() && d.args.len() == 3 || keeps_length(d)) {
     return built_len(g, d.args[0], assume, steps - 1);
   }
   if (d.kind_tag != ssa.PHI || d.args.len() == 0) {
@@ -747,6 +862,126 @@ function literal_len(g: Graph, base: i32): i32 {
   return -1;
 }
 
+// The fewest elements that `base` holds, or -1: a literal, a sized
+// allocation, a parameter that each caller gives a known length, or a field
+// that each record fills with a known length, through `with` writes, the
+// kernels that keep the length, and the inputs of a phi.
+function known_len(g: Graph, base: i32): i32 {
+  let n = len_bound(g, base, typeinfo.unchecked(), -1, [], 24);
+  return if (n >= 0) { n } else { -1 };
+}
+
+// As `known_len`, and SAME_FIELD for a read of the field `slot` of a record
+// of type `ty`, which a phi input does not count.
+function len_bound(g: Graph, v: i32, ty: typeinfo.Type, slot: i32, assume: i32[], steps: i32): i32 {
+  v = ssa.copy_root(g.defs, v);
+  if (steps <= 0 || v < 0 || v >= g.defs.len()) {
+    return -1;
+  }
+  let d = g.defs[v];
+  if (d.kind_tag == ssasem.with() && d.args.len() == 3 || keeps_length(d)) {
+    return len_bound(g, d.args[0], ty, slot, assume, steps - 1);
+  }
+  if (d.kind_tag == ssa.PHI && d.args.len() > 0) {
+    if (assumed(assume, v)) {
+      return SAME_FIELD;
+    }
+    let inner = assume.append(v);
+    let n = SAME_FIELD;
+    for o in d.args {
+      let m = len_bound(g, o, ty, slot, inner, steps - 1);
+      if (m == -1) {
+        return -1;
+      }
+      if (m != SAME_FIELD && (n == SAME_FIELD || m < n)) {
+        n = m;
+      }
+    }
+    return n;
+  }
+  if (d.kind_tag == ssasem.call() && d.args.len() == 1 && ssasem.sized_alloc(d.str)) {
+    return count_bound(g, d.args[0]);
+  }
+  if (d.kind_tag == ssasem.call()) {
+    let r = ret_of(g, d);
+    if (r.kind == RET_CONST) {
+      return r.n;
+    }
+    if (r.kind == RET_PARAM && r.k < d.args.len()) {
+      return count_bound(g, d.args[r.k]);
+    }
+    if (r.kind == RET_LEN_OF && r.k < d.args.len()) {
+      return len_bound(g, d.args[r.k], ty, slot, assume, steps - 1);
+    }
+  }
+  if (d.kind_tag == ssa.PARAM) {
+    return if (v < g.lens.len()) { g.lens[v] } else { -1 };
+  }
+  if (d.kind_tag == ssasem.record_get() && d.args.len() == 1) {
+    let c = ssa.copy_root(g.defs, d.args[0]);
+    if (slot >= 0 && d.imm == slot && same_type(g, c, ty)) {
+      return SAME_FIELD;
+    }
+    return if (c >= 0 && c < g.values.len()) { field_len(g.known.fields, g.values[c], d.imm) } else { -1 };
+  }
+  return literal_len(g, v);
+}
+
+// The least value of the element count `v`: a constant, or the length of an
+// array.
+function count_bound(g: Graph, v: i32): i32 {
+  v = ssa.copy_root(g.defs, v);
+  if (v < 0 || v >= g.defs.len()) {
+    return -1;
+  }
+  if (is_const(g, v)) {
+    let n = const_value(g, v);
+    return if (n >= 0) { n } else { -1 };
+  }
+  let d = g.defs[v];
+  if (d.kind_tag == ssasem.length() && d.args.len() == 1) {
+    return known_len(g, d.args[0]);
+  }
+  return -1;
+}
+
+// What the function that `d` calls gives back.
+function ret_of(g: Graph, d: ssa.SInst): RetLen {
+  let j = if (util.has_str(g.shadows, d.str)) { -1 } else { g.known.ix.find(d.str) };
+  if (j < 0 || j >= g.known.rets.len() || j >= g.known.bodies.len() || !g.known.bodies[j]) {
+    return no_ret();
+  }
+  return g.known.rets[j];
+}
+
+function no_ret(): RetLen {
+  return RetLen { kind: RET_NONE, k: -1, n: -1 };
+}
+
+// A call that gives back its first argument, or a copy of it, with the same
+// length.
+function keeps_length(d: ssa.SInst): boolean {
+  return d.kind_tag == ssasem.call() && d.args.len() >= 1 && (ssasem.is_unique_check(d.str) || util.has_str(rtbytecopy.kernel_names(), d.str));
+}
+
+function field_len(fields: FieldLen[], ty: typeinfo.Type, slot: i32): i32 {
+  for fl in fields {
+    if (fl.slot == slot && semtypes.equal(fl.ty, ty)) {
+      return fl.len;
+    }
+  }
+  return -1;
+}
+
+function field_elems(fields: FieldLen[], ty: typeinfo.Type, slot: i32): i64 {
+  for fl in fields {
+    if (fl.slot == slot && semtypes.equal(fl.ty, ty)) {
+      return fl.elems;
+    }
+  }
+  return -1i64;
+}
+
 function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): boolean {
   if (steps <= 0) {
     return false;
@@ -767,13 +1002,25 @@ function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): 
   if (binary(d, "+") && plus_fits(g, b, d, base, 0)) {
     return true;
   }
+  // Each phi in `assume` is assumed below or at most the length.
+  let hi = midpoint_hi(g, b, x, [], depth() + 1);
+  if (hi >= 0 && (assumed(assume, ssa.copy_root(g.defs, hi)) || is_length_of(g, hi, base) || phi_at_most_length(g, hi, base, assume, steps - 1) || below(g, b, hi, base, assume, steps - 1))) {
+    return true;
+  }
   if (binary(d, "-") && is_const(g, d.args[1])) {
     let c = const_value(g, d.args[1]);
-    if (c >= 1 && is_length_of(g, d.args[0], base)) {
+    if (c >= 1 && (is_length_of(g, d.args[0], base) || phi_at_most_length(g, d.args[0], base, assume, steps - 1))) {
       return true;
     }
     let at = g.home[x];
     if (c >= 0 && below(g, at, d.args[0], base, assume, steps - 1) && nonneg(g, at, d.args[0], [], steps - 1)) {
+      return true;
+    }
+  }
+  // x - y <= x when y is nonneg, and x >= -1 keeps the difference from wrapping.
+  if (binary(d, "-") && !is_const(g, d.args[1])) {
+    let at = g.home[x];
+    if (nonneg(g, at, d.args[1], [], steps - 1) && at_least_minus_one(g, at, d.args[0], steps - 1) && below(g, at, d.args[0], base, assume, steps - 1)) {
       return true;
     }
   }
@@ -816,6 +1063,50 @@ function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): 
   return false;
 }
 
+// `hi` when `x` is `lo + (hi - lo) / 2` and a dominating fact holds
+// `lo < hi`, or -1. A nonneg `lo` keeps `hi - lo` and the sum from wrapping,
+// so `x` is in `lo..hi`. `assume` holds only phis assumed nonneg.
+function midpoint_hi(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): i32 {
+  let d = def_of(g, x);
+  if (b < 0 || steps <= 0 || !binary(d, "+")) {
+    return -1;
+  }
+  for k in 0..2 {
+    let lo = d.args[k];
+    let dh = def_of(g, d.args[1 - k]);
+    if (binary(dh, "/") && is_const(g, dh.args[1]) && const_value(g, dh.args[1]) == 2 || binary(dh, ">>") && is_const(g, dh.args[1]) && const_value(g, dh.args[1]) == 1) {
+      let dd = def_of(g, dh.args[0]);
+      if (binary(dd, "-") && same(g, dd.args[1], lo) && strictly_below(g, b, lo, dd.args[0]) && nonneg(g, b, lo, assume, steps - 1)) {
+        return dd.args[0];
+      }
+    }
+  }
+  return -1;
+}
+
+// Whether a dominating fact holds `lo < hi`.
+function strictly_below(g: Graph, b: i32, lo: i32, hi: i32): boolean {
+  let c = g.up[b];
+  while (c >= 0) {
+    for i in g.first[c]..g.first[c] + g.count[c] {
+      let r = g.rels[i];
+      if (r.strict && same(g, r.lo, lo) && same(g, r.hi, hi)) {
+        return true;
+      }
+    }
+    c = g.above[c];
+  }
+  return false;
+}
+
+function at_least_minus_one(g: Graph, b: i32, x: i32, steps: i32): boolean {
+  let d = def_of(g, x);
+  if (binary(d, "-") && is_const(g, d.args[1]) && const_value(g, d.args[1]) == 1 && nonneg(g, b, d.args[0], [], steps - 1)) {
+    return true;
+  }
+  return nonneg(g, b, x, [], steps);
+}
+
 function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): boolean {
   if (steps <= 0) {
     return false;
@@ -845,7 +1136,10 @@ function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): boolean {
     } else if (is_const(g, d.args[0]) && const_value(g, d.args[0]) == 1) {
       y = d.args[1];
     }
-    if (y >= 0 && nonneg(g, at, y, assume, steps - 1) && below_a_length(g, at, y)) {
+    if (y >= 0 && nonneg(g, at, y, assume, steps - 1) && (below_a_length(g, at, y) || midpoint_hi(g, at, y, assume, steps - 1) >= 0)) {
+      return true;
+    }
+    if (midpoint_hi(g, b, x, assume, steps) >= 0) {
       return true;
     }
     if (y >= 0 && counts_up_from(g, x, y, assume, steps - 1)) {
@@ -855,10 +1149,14 @@ function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): boolean {
       return true;
     }
   }
-  if (binary(d, "-") && is_const(g, d.args[1]) && is_length(g, d.args[0])) {
-    if (at_least(g, at, d.args[0], const_value(g, d.args[1]))) {
+  if (binary(d, "-") && is_const(g, d.args[1])) {
+    let c = const_value(g, d.args[1]);
+    if (is_length(g, d.args[0]) && at_least(g, at, d.args[0], c) || c >= 0 && at_least(g, b, d.args[0], c)) {
       return true;
     }
+  }
+  if (binary(d, "-") && is_const(g, d.args[1]) && const_value(g, d.args[1]) > 0 && phi_at_least(g, d.args[0], const_value(g, d.args[1]), assume, steps - 1)) {
+    return true;
   }
   if (d.kind_tag == ssa.PHI && g.i32s[x]) {
     if (assumed(assume, x)) {
@@ -932,6 +1230,64 @@ function counts_up_from(g: Graph, x: i32, y: i32, assume: i32[], steps: i32): bo
   return true;
 }
 
+// The phi y is at least n: each operand is a constant of at least n, or y + 1
+// below a length, which cannot wrap. A counter of `for i in n..hi` is such a phi.
+function phi_at_least(g: Graph, y: i32, n: i32, assume: i32[], steps: i32): boolean {
+  y = ssa.copy_root(g.defs, y);
+  let d = g.defs[y];
+  if (steps <= 0 || d.kind_tag != ssa.PHI || !g.i32s[y] || d.args.len() == 0 || assumed(assume, y)) {
+    return false;
+  }
+  for k in 0..d.args.len() {
+    let a = ssa.copy_root(g.defs, d.args[k]);
+    let start = folded(g, a, steps);
+    if (start != NOT_FOLDED) {
+      if (start < n as i64) {
+        return false;
+      }
+      continue;
+    }
+    let step = g.defs[a];
+    let base = -1;
+    if (binary(step, "+") && is_const(g, step.args[1]) && const_value(g, step.args[1]) == 1) {
+      base = ssa.copy_root(g.defs, step.args[0]);
+    } else if (binary(step, "+") && is_const(g, step.args[0]) && const_value(g, step.args[0]) == 1) {
+      base = ssa.copy_root(g.defs, step.args[1]);
+    }
+    if (base != y || !below_a_length(g, g.home[a], y)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The phi y is at most the length of `base`: each operand is that length, a
+// value below it, or y minus a constant where y is not negative, which
+// cannot wrap. A counter that starts at the length and steps down while it
+// is above 0 is such a phi.
+function phi_at_most_length(g: Graph, y: i32, base: i32, assume: i32[], steps: i32): boolean {
+  y = ssa.copy_root(g.defs, y);
+  let d = g.defs[y];
+  if (steps <= 0 || d.kind_tag != ssa.PHI || !g.i32s[y] || d.args.len() == 0 || assumed(assume, y)) {
+    return false;
+  }
+  let inner = assume.append(y);
+  for k in 0..d.args.len() {
+    let a = ssa.copy_root(g.defs, d.args[k]);
+    if (is_length_of(g, a, base)) {
+      continue;
+    }
+    let step = g.defs[a];
+    if (binary(step, "-") && ssa.copy_root(g.defs, step.args[0]) == y && is_const(g, step.args[1]) && const_value(g, step.args[1]) >= 0 && nonneg(g, g.home[a], y, [], steps - 1)) {
+      continue;
+    }
+    if (!below(g, edge_block(g, y, k, d.args[k]), d.args[k], base, inner, steps - 1)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function nonneg_call(name: string): boolean {
   return name == "__scan_set" || name == "__scan_set_bytes" || name == "__clz32" || name == "__ctz32" || name == "__popcount32"
     || name == "__clz64" || name == "__ctz64" || name == "__popcount64";
@@ -972,6 +1328,12 @@ function bounded_max(g: Graph, v: i32, steps: i32): i64 {
   if (d.kind_tag == ssasem.cast() && d.args.len() == 1 && g.i32s[v]) {
     let a = bounded_max(g, d.args[0], steps - 1);
     return if (a >= 0i64 && a <= 2147483647i64) { a } else { -1i64 };
+  }
+  if (d.kind_tag == ssasem.array_get() && d.args.len() == 2 && d.str == "" && g.i32s[v]) {
+    let e = elems(g, d.args[0], typeinfo.unchecked(), -1, [], steps - 1, false);
+    if (e.max >= 0i64 && e.k < 0 && (fallback < 0i64 || e.max < fallback)) {
+      return e.max;
+    }
   }
   if (d.kind_tag != ssa.BINARY || d.args.len() != 2) {
     return fallback;
@@ -1139,7 +1501,7 @@ function fold_op(op: string, a: i64, b: i64): i64 {
 // A constant or a mask below a literal's length or a length a fact bounds.
 function small_below(g: Graph, b: i32, x: i32, base: i32): boolean {
   let m = small_max(g, x);
-  return m >= 0 && (m < literal_len(g, base) || length_at_least(g, b, base, m + 1));
+  return m >= 0 && (m < known_len(g, base) || length_at_least(g, b, base, m + 1));
 }
 
 // Whether a dominating fact holds `base.len() >= n`.
@@ -1259,9 +1621,9 @@ function small_const(g: Graph, v: i32): i32 {
 
 function int_const(t: typeinfo.Type, result: i32, n: i32): ssa.SInst {
   if (ssasem.text_constant(t)) {
-    return ssa.SInst { kind_tag: ssa.CONST_INT, result: result, args: [], imm: 0, str: util.i32_to_string(n) };
+    return ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: result, args: [], imm: 0, str: util.i32_to_string(n) };
   }
-  return ssa.SInst { kind_tag: ssa.CONST_INT, result: result, args: [], imm: n, str: "" };
+  return ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: result, args: [], imm: n, str: "" };
 }
 
 function widening(f: ssasem.Func, ins: ssa.SInst): i32 {
@@ -1328,27 +1690,27 @@ pub function grouped_accesses(f: ssasem.Func): ssasem.Func {
           if (plan.lo[p] < 0) {
             c = -1;
           }
-          insts = insts.append(ssa.SInst { kind_tag: ssa.CONST_INT, result: v, args: [], imm: c, str: "" });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: c, str: "" });
           values = values.append(t);
         } else {
           let lo = plan.x[p];
           if (plan.lo[p] != 0) {
-            insts = insts.append(ssa.SInst { kind_tag: ssa.CONST_INT, result: v, args: [], imm: plan.lo[p], str: "" });
-            insts = insts.append(ssa.SInst { kind_tag: ssa.BINARY, result: v + 1, args: [lo, v], imm: 0, str: "+" });
+            insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: plan.lo[p], str: "" });
+            insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 1, args: [lo, v], imm: 0, str: "+" });
             values = values.append(t).append(t);
             lo = v + 1;
             v += 2;
           }
-          insts = insts.append(ssa.SInst { kind_tag: ssa.CONST_INT, result: v, args: [], imm: plan.span[p], str: "" });
-          insts = insts.append(ssa.SInst { kind_tag: ssa.BINARY, result: v + 1, args: [lo, v], imm: 0, str: "+" });
-          insts = insts.append(ssa.SInst { kind_tag: ssa.CONST_INT, result: v + 2, args: [], imm: 31, str: "" });
-          insts = insts.append(ssa.SInst { kind_tag: ssa.BINARY, result: v + 3, args: [lo, v + 2], imm: 0, str: ">>" });
-          insts = insts.append(ssa.SInst { kind_tag: ssa.BINARY, result: v + 4, args: [v + 1, v + 3], imm: 0, str: "|" });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: plan.span[p], str: "" });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 1, args: [lo, v], imm: 0, str: "+" });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 2, args: [], imm: 31, str: "" });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 3, args: [lo, v + 2], imm: 0, str: ">>" });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 4, args: [v + 1, v + 3], imm: 0, str: "|" });
           values = values.append(t).append(t).append(t).append(t).append(t);
           idx = v + 4;
         }
         if (scalar_write(f, ins)) {
-          insts = insts.append(ssa.SInst { kind_tag: ssasem.array_get(), result: values.len(), args: [ins.args[0], idx], imm: ssasem.check_only(), str: "" });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.array_get(), result: values.len(), args: [ins.args[0], idx], imm: ssasem.check_only(), str: "" });
           values = values.append(typeinfo.array_elem(f.values[ins.args[0]]));
         } else {
           insts = insts.append(ssa.SInst { ...ins, result: values.len(), args: [ins.args[0], idx], imm: ssasem.check_only() });
@@ -1377,7 +1739,7 @@ function any_pair(f: ssasem.Func): boolean {
   for blk in f.graph.blocks {
     let one = false;
     for ins in blk.insts {
-      if (checked_index(ins) && scalar(f, ins.result) || scalar_write(f, ins) && ins.imm == 0) {
+      if (checked_index(ins) && element(f, ins.result) || scalar_write(f, ins) && ins.imm == 0) {
         if (one) {
           return true;
         }
@@ -1408,7 +1770,7 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
   let reads: i32[] = [];
   for k in start..end {
     let ins = insts[k];
-    let read = checked_index(ins) && scalar(f, ins.result) && !accessed_before(before.g, before.seen, before.dom, b, k, ins);
+    let read = checked_index(ins) && element(f, ins.result) && !accessed_before(before.g, before.seen, before.dom, b, k, ins);
     if ((read || scalar_write(f, ins) && ins.imm == 0) && ssasem.is_i32(f.values[ins.args[1]])) {
       reads = reads.append(k);
     }
@@ -1428,7 +1790,7 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
     let members: i32[] = [reads[i]];
     for j in i + 1..reads.len() {
       let r = insts[reads[j]];
-      if (!done[j] && written_root(f, defs, r.args[0]) == arr && offset_base(f, defs, r.args[1]) == x) {
+      if (!done[j] && written_root(f, defs, r.args[0]) == arr && same_value(f, defs, offset_base(f, defs, r.args[1]), x, 3)) {
         done = done.with(j, true);
         let c = offset_of(f, defs, r.args[1]);
         if (c < low) {
@@ -1441,14 +1803,11 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
       }
     }
     if (members.len() >= 2) {
-      let m = 1;
       if (high > low) {
         out = Probes { ...out, at: out.at.append(reads[i]), x: out.x.append(x), lo: out.lo.append(low), span: out.span.append(high - low) };
-        m = 0;
       }
-      while (m < members.len()) {
+      for m in if (high > low) { 0 } else { 1 }..members.len() {
         out = Probes { ...out, unchecked: out.unchecked.with(members[m], true), any: true };
-        m += 1;
       }
     }
     i += 1;
@@ -1484,6 +1843,29 @@ function offset_base(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
   return defs[v].args[1 - c];
 }
 
+// Two values that the same operation makes from the same operands, as the
+// copies of an unrolled loop make them.
+function same_value(f: ssasem.Func, defs: ssa.SInst[], a: i32, b: i32, depth: i32): boolean {
+  if (a == b) {
+    return true;
+  }
+  if (a < 0 || b < 0 || depth == 0) {
+    return false;
+  }
+  let x = defs[ssa.copy_root(defs, a)];
+  let y = defs[ssa.copy_root(defs, b)];
+  if (x.result == y.result) {
+    return true;
+  }
+  if (x.kind_tag == ssa.CONST_INT && y.kind_tag == ssa.CONST_INT) {
+    return x.imm == y.imm && x.str == y.str;
+  }
+  if (x.kind_tag != ssa.BINARY || y.kind_tag != ssa.BINARY || x.str != y.str || x.args.len() != 2 || y.args.len() != 2 || !silent(f, x) || !silent(f, y)) {
+    return false;
+  }
+  return same_value(f, defs, x.args[0], y.args[0], depth - 1) && same_value(f, defs, x.args[1], y.args[1], depth - 1);
+}
+
 function offset_of(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
   if (constant_index(f, defs, v)) {
     return defs[v].imm;
@@ -1516,6 +1898,11 @@ function scalar(f: ssasem.Func, v: i32): boolean {
   return ssasem.is_integer(f.values[v]) || ssasem.is_bool(f.values[v]);
 }
 
+// A value of one element: a scalar or a float, and not a lane value.
+function element(f: ssasem.Func, v: i32): boolean {
+  return scalar(f, v) || ssasem.is_float(f.values[v]);
+}
+
 function silent(f: ssasem.Func, ins: ssa.SInst): boolean {
   let k = ins.kind_tag;
   if (k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_I64 || k == ssa.COPY || k == ssa.PHI || k == ssa.LINE || k == ssasem.param()) {
@@ -1528,11 +1915,12 @@ function silent(f: ssasem.Func, ins: ssa.SInst): boolean {
     return false;
   }
   let t = f.values[ins.result];
+  // A float operation does not trap, and an integer division can.
   if (k == ssa.BINARY) {
-    return ins.str != "/" && ins.str != "%" && scalar(f, ins.result);
+    return ins.str != "/" && ins.str != "%" && scalar(f, ins.result) || ssasem.is_float(t) && ssasem.is_float(f.values[ins.args[0]]);
   }
   if (k == ssa.UNARY) {
-    return scalar(f, ins.result);
+    return element(f, ins.result);
   }
   if (k == ssasem.cast()) {
     return ins.args.len() == 1 && ssasem.is_integer(t) && ssasem.is_integer(f.values[ins.args[0]]);
@@ -1557,11 +1945,11 @@ pub function word_loads(f: ssasem.Func, contracts: ssasem.Contract[], view_words
       parts = word_parts(defs, ins.args, w, parts);
       let v = values.len();
       let i32_t: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false };
-      insts = insts.append(ssa.SInst { kind_tag: ssa.CONST_INT, result: v, args: [], imm: w.off, str: "" });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: w.off, str: "" });
       if (w.x < 0) {
-        insts = insts.append(ssa.SInst { kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: w.off, str: "" });
+        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: w.off, str: "" });
       } else {
-        insts = insts.append(ssa.SInst { kind_tag: ssa.BINARY, result: v + 1, args: [w.x, v], imm: 0, str: "+" });
+        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 1, args: [w.x, v], imm: 0, str: "+" });
       }
       values = values.append(i32_t).append(i32_t);
       fused = true;
@@ -1598,7 +1986,7 @@ function load_word(own l: Load, t: typeinfo.Type, w: Word, first: i32, result: i
   let v = values.len();
   let word = v;
   if (ssasem.is_byte_view(t)) {
-    insts = insts.append(ssa.SInst { kind_tag: ssasem.call(), result: v, args: [w.arr, first], imm: 0, str: view_words[w.bytes / 8] });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [w.arr, first], imm: 0, str: view_words[word_slot(w.bytes)] });
   } else {
     let base = v;
     if (ssasem.is_text(t)) {
@@ -1607,16 +1995,16 @@ function load_word(own l: Load, t: typeinfo.Type, w: Word, first: i32, result: i
       values = d.values;
       base = values.len() - 1;
     } else {
-      insts = insts.append(ssa.SInst { kind_tag: ssasem.call(), result: v, args: [w.arr], imm: 0, str: "__raw_arr_ptr" });
-      insts = insts.append(ssa.SInst { kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: 8, str: "" });
-      insts = insts.append(ssa.SInst { kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "+" });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [w.arr], imm: 0, str: "__raw_arr_ptr" });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: 8, str: "" });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "+" });
       values = values.append(addr_t).append(addr_t).append(addr_t);
       base = v + 2;
     }
     let at = values.len();
-    insts = insts.append(ssa.SInst { kind_tag: ssasem.cast(), result: at, args: [first], imm: 0, str: "" });
-    insts = insts.append(ssa.SInst { kind_tag: ssa.BINARY, result: at + 1, args: [base, at], imm: 0, str: "+" });
-    insts = insts.append(ssa.SInst { kind_tag: ssasem.call(), result: at + 2, args: [at + 1], imm: 0, str: word_loader(w.bytes) });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: at, args: [first], imm: 0, str: "" });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: at + 1, args: [base, at], imm: 0, str: "+" });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: at + 2, args: [at + 1], imm: 0, str: word_loader(w.bytes) });
     values = values.append(addr_t).append(addr_t);
     word = at + 2;
   }
@@ -1625,10 +2013,19 @@ function load_word(own l: Load, t: typeinfo.Type, w: Word, first: i32, result: i
   if (w.big) {
     values = values.append(wide);
   }
+  if (w.big && w.bytes == 2) {
+    values = values.append(wide).append(wide);
+  }
   return Load { insts: insts, values: values };
 }
 
-function word_loader(bytes: i32): string {
+// The index of the loader of a word of `bytes` in the lists of
+// `word_loads`: 2, 4 and 8 bytes in turn.
+function word_slot(bytes: i32): i32 {
+  return if (bytes == 2) { 0 } else if (bytes == 4) { 1 } else { 2 };
+}
+
+pub function word_loader(bytes: i32): string {
   if (bytes == 2) {
     return "__load_u16";
   }
@@ -1641,13 +2038,15 @@ function text_data(own l: Load, t: typeinfo.Type, arr: i32, addr_t: typeinfo.Typ
   let s = arr;
   if (ssasem.is_view(t)) {
     s = values.len();
-    insts = insts.append(ssa.SInst { kind_tag: ssasem.str_as(), result: s, args: [arr], imm: 0, str: "" });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.str_as(), result: s, args: [arr], imm: 0, str: "" });
     values = values.append(typeinfo.TypeString { tag: 0 });
   }
-  insts = insts.append(ssa.SInst { kind_tag: ssasem.call(), result: values.len(), args: [s], imm: 0, str: "__raw_data" });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: values.len(), args: [s], imm: 0, str: "__raw_data" });
   return Load { insts: insts, values: values.append(addr_t) };
 }
 
+// A big-endian word of two bytes moves to the high half of 32 bits, so
+// the swap of 32 bits gives it with zeros above.
 function in_order(own insts: ssa.SInst[], w: Word, swaps: string[], loaded: i32, result: i32): ssa.SInst[] {
   let v = loaded;
   if (w.big) {
@@ -1655,10 +2054,16 @@ function in_order(own insts: ssa.SInst[], w: Word, swaps: string[], loaded: i32,
     if (w.bytes == 8) {
       name = swaps[1];
     }
-    v = loaded + 1;
-    insts = insts.append(ssa.SInst { kind_tag: ssasem.call(), result: v, args: [loaded], imm: 0, str: name });
+    let word = loaded;
+    if (w.bytes == 2) {
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: loaded + 1, args: [], imm: 16, str: "" });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: loaded + 2, args: [loaded, loaded + 1], imm: 0, str: "<<" });
+      word = loaded + 2;
+    }
+    v = word + 1;
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [word], imm: 0, str: name });
   }
-  return insts.append(ssa.SInst { kind_tag: ssasem.cast(), result: result, args: [v], imm: 0, str: "" });
+  return insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: result, args: [v], imm: 0, str: "" });
 }
 
 function word_parts(defs: ssa.SInst[], args: i32[], w: Word, acc: i32[]): i32[] {
@@ -1733,6 +2138,310 @@ function has_contract(calls: ssasem.Contract[], name: string): boolean {
   return false;
 }
 
+// Writes the 4 or 8 bytes of one integer into a byte array as one word
+// store. The writes are a chain of `with(a, x + k, byte k of v)` in one
+// block, low byte first or high byte first, each in range already. The
+// first write of the chain stays: it makes the array unique, or copies it.
+// The word store then writes all the bytes, and the first array of the
+// chain replaces the last.
+pub function word_stores(f: ssasem.Func, contracts: ssasem.Contract[], swaps: string[]): ssasem.Func {
+  if (!any_byte_run(f)) {
+    return f;
+  }
+  let defs = ssa.inst_defs(f.graph);
+  let uses = ssa.use_counts(f.graph);
+  let next = byte_write_links(f, defs, uses);
+  let values = f.values;
+  let blocks: ssa.SBlock[] = [];
+  let parts: i32[] = [];
+  let swap: i32[] = [];
+  for blk in f.graph.blocks {
+    let insts = blk.insts;
+    let gone = __alloc_bool(insts.len());
+    let fused: FusedStore[] = [];
+    for pos in 0..insts.len() {
+      if (!byte_write(f, insts[pos]) || linked_write(f, defs, uses, insts[pos].args[0])) {
+        continue;
+      }
+      let chain = write_chain(next, insts, pos);
+      let i = 0;
+      while (i < chain.len()) {
+        let n = 0;
+        let w = WordWrite { bytes: 0, src: -1, index: -1, big: false };
+        for bytes in [8, 4] {
+          if (n == 0 && i + bytes <= chain.len()) {
+            w = word_write(f, defs, insts, chain, i, bytes);
+            n = w.bytes;
+          }
+        }
+        for k in i + 1..i + n {
+          let ins = insts[chain[k]];
+          gone = gone.with(chain[k], true);
+          parts = store_parts(defs, [ins.args[1], ins.args[2]], [w.src, w.index], parts);
+        }
+        if (n > 0) {
+          fused = fused.append(FusedStore { at: chain[i + n - 1], first: insts[chain[i]].result, w: w });
+        }
+        i += if (n > 0) { n } else { 1 };
+      }
+    }
+    if (fused.len() == 0) {
+      blocks = blocks.append(blk);
+      continue;
+    }
+    let run_at = __alloc_i32(insts.len());
+    for k in 0..fused.len() {
+      run_at = run_at.with(fused[k].at, k + 1);
+    }
+    let out: ssa.SInst[] = [];
+    for pos in 0..insts.len() {
+      if (run_at[pos] > 0) {
+        let run = fused[run_at[pos] - 1];
+        let l = store_word(Load { insts: out, values: values }, run, swaps);
+        out = l.insts;
+        values = l.values;
+        while (swap.len() <= insts[pos].result) {
+          swap = swap.append(-1);
+        }
+        swap = swap.with(insts[pos].result, run.first);
+      } else if (!gone[pos]) {
+        out = out.append(insts[pos]);
+      }
+    }
+    blocks = blocks.append(ssa.SBlock { ...blk, insts: out });
+  }
+  if (swap.len() == 0) {
+    return f;
+  }
+  blocks = without_unused(ssasem.swapped_blocks(blocks, swap), parts, values.len());
+  let calls = f.calls;
+  for c in contracts {
+    if (!has_contract(calls, c.name)) {
+      calls = calls.append(c);
+    }
+  }
+  let g = ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() };
+  return ssasem.Func { ...f, values: values, calls: calls, graph: g, dbg_vals: ssasem.swapped_all(swap, f.dbg_vals), source_positions: ssasem.renamed_source(f.source_positions, swap) };
+}
+
+// The word that a run of byte writes stores: `src` low byte first, or
+// high byte first when `big`, at the index value `index`.
+struct WordWrite { bytes: i32, src: i32, index: i32, big: boolean }
+
+// A run that ends with the write at position `at`, and starts with the
+// write whose result is `first`.
+struct FusedStore { at: i32, first: i32, w: WordWrite }
+
+struct WordByteOf { src: i32, shift: i32 }
+
+// Whether a block has a byte write into the result of the byte write before it.
+function any_byte_run(f: ssasem.Func): boolean {
+  for blk in f.graph.blocks {
+    let last = -1;
+    for ins in blk.insts {
+      if (byte_write(f, ins)) {
+        if (ins.args[0] == last) {
+          return true;
+        }
+        last = ins.result;
+      }
+    }
+  }
+  return false;
+}
+
+// A write of a byte into an array of bytes that an earlier step proved or
+// checked to be in range.
+function byte_write(f: ssasem.Func, ins: ssa.SInst): boolean {
+  return scalar_write(f, ins) && ins.imm == 1 && ssasem.is_byte_array(f.values[ins.args[0]]) && ssasem.is_i32(f.values[ins.args[1]]);
+}
+
+// Whether `v` is the result of a byte write that only the next write reads.
+function linked_write(f: ssasem.Func, defs: ssa.SInst[], uses: i32[], v: i32): boolean {
+  return v >= 0 && v < defs.len() && uses[v] == 1 && byte_write(f, defs[v]);
+}
+
+// `next[v]` is one more than the position of the byte write that reads the
+// array `v`, for each `v` that a linked write gives, or 0.
+function byte_write_links(f: ssasem.Func, defs: ssa.SInst[], uses: i32[]): i32[] {
+  let next = __alloc_i32(f.graph.nvals);
+  for blk in f.graph.blocks {
+    for pos in 0..blk.insts.len() {
+      let ins = blk.insts[pos];
+      if (byte_write(f, ins) && linked_write(f, defs, uses, ins.args[0])) {
+        next = next.with(ins.args[0], pos + 1);
+      }
+    }
+  }
+  return next;
+}
+
+// The positions of the writes of a chain that starts at `pos`. A link
+// stays in the block, because the next write of a link comes after it.
+function write_chain(next: i32[], insts: ssa.SInst[], pos: i32): i32[] {
+  let chain = [pos];
+  let cur = pos;
+  while (chain.len() < 4096) {
+    let r = insts[cur].result;
+    let to = next[r] - 1;
+    if (to <= cur || to >= insts.len() || insts[to].args[0] != r) {
+      break;
+    }
+    chain = chain.append(to);
+    cur = to;
+  }
+  return chain;
+}
+
+// The word that the writes chain[i] to chain[i + n - 1] store, or a word of
+// 0 bytes when they do not store all the bytes of one word in order.
+function word_write(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], chain: i32[], i: i32, n: i32): WordWrite {
+  let none = WordWrite { bytes: 0, src: -1, index: -1, big: false };
+  let first = insts[chain[i]];
+  let Some(b0) = byte_of_word(f, defs, first.args[2]) else {
+    return none;
+  };
+  let w = word_width(f.values[b0.src]);
+  if (n > w) {
+    return none;
+  }
+  let x = offset_base(f, defs, first.args[1]);
+  let lo = offset_of(f, defs, first.args[1]);
+  let index = first.args[1];
+  for k in i..i + n {
+    let ins = insts[chain[k]];
+    let off = offset_of(f, defs, ins.args[1]);
+    if (offset_base(f, defs, ins.args[1]) != x) {
+      return none;
+    }
+    if (off < lo) {
+      lo = off;
+      index = ins.args[1];
+    }
+  }
+  let seen = __alloc_bool(n);
+  let le = true;
+  let be = true;
+  for k in i..i + n {
+    let ins = insts[chain[k]];
+    let Some(b) = byte_of_word(f, defs, ins.args[2]) else {
+      return none;
+    };
+    let at = offset_of(f, defs, ins.args[1]) - lo;
+    if (b.src != b0.src || at >= n || seen[at]) {
+      return none;
+    }
+    le = le && b.shift == at * 8;
+    be = be && b.shift == (n - 1 - at) * 8;
+    seen = seen.with(at, true);
+  }
+  if (!le && !be) {
+    return none;
+  }
+  return WordWrite { bytes: n, src: b0.src, index: index, big: !le };
+}
+
+// The value `v` as byte `shift / 8` of an integer of 4 or 8 bytes:
+// `(src >> shift & mask) as u8`, where the shift and the mask are optional
+// and the mask keeps the low byte.
+function byte_of_word(f: ssasem.Func, defs: ssa.SInst[], v: i32): Option[WordByteOf] {
+  let d = defs[v];
+  if (d.kind_tag != ssasem.cast() || d.args.len() != 1 || !ssasem.is_u8(f.values[v])) {
+    return None;
+  }
+  let t = d.args[0];
+  let m = defs[t];
+  if (m.kind_tag == ssa.BINARY && m.str == "&" && m.args.len() == 2) {
+    if (low_byte_mask(defs, m.args[1])) {
+      t = m.args[0];
+    } else if (low_byte_mask(defs, m.args[0])) {
+      t = m.args[1];
+    } else {
+      return None;
+    }
+  }
+  let shift = 0;
+  let s = defs[t];
+  if (s.kind_tag == ssa.BINARY && s.str == ">>" && s.args.len() == 2) {
+    let c = constant_through_cast(defs, s.args[1]);
+    if (c < 0i64 || c % 8i64 != 0i64 || c >= 64i64) {
+      return None;
+    }
+    shift = c as i32;
+    t = s.args[0];
+  }
+  let w = word_width(f.values[t]);
+  if (w == 0 || shift >= w * 8) {
+    return None;
+  }
+  return Some(WordByteOf { src: t, shift: shift });
+}
+
+function low_byte_mask(defs: ssa.SInst[], v: i32): boolean {
+  let c = constant_through_cast(defs, v);
+  return c >= 0i64 && (c & 255i64) == 255i64;
+}
+
+// The integer constant `v`, through one cast, or -1.
+function constant_through_cast(defs: ssa.SInst[], v: i32): i64 {
+  let d = defs[v];
+  if (d.kind_tag == ssasem.cast() && d.args.len() == 1) {
+    d = defs[d.args[0]];
+  }
+  if ((d.kind_tag == ssa.CONST_INT || d.kind_tag == ssa.CONST_I64) && d.str.len() > 0) {
+    return util.lit_to_i64(d.str);
+  }
+  if (d.kind_tag == ssa.CONST_INT) {
+    return d.imm as i64;
+  }
+  return -1i64;
+}
+
+// The store of a fused run: the address of the element `index` of the
+// array `first`, the word in the order of memory, and the store.
+function store_word(own l: Load, s: FusedStore, swaps: string[]): Load {
+  let addr_t: typeinfo.Type = typeinfo.TypeI32 { width: typeinfo.width_ptr(), unsigned: true, is_char: false, polymorphic: false };
+  let wide: typeinfo.Type = typeinfo.TypeI32 { width: if (s.w.bytes == 8) { 64 } else { 32 }, unsigned: false, is_char: false, polymorphic: false };
+  let insts = l.insts;
+  let values = l.values;
+  let v = values.len();
+  // The constant comes last, so that the store can take it as its offset.
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [s.first], imm: 0, str: "__raw_arr_ptr" });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: v + 1, args: [s.w.index], imm: 0, str: "" });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "+" });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 3, args: [], imm: 8, str: "" });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 4, args: [v + 2, v + 3], imm: 0, str: "+" });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: v + 5, args: [s.w.src], imm: 0, str: "" });
+  values = values.append(addr_t).append(addr_t).append(addr_t).append(addr_t).append(addr_t).append(wide);
+  let word = v + 5;
+  if (s.w.big) {
+    word = v + 6;
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: word, args: [v + 5], imm: 0, str: swaps[if (s.w.bytes == 8) { 1 } else { 0 }] });
+    values = values.append(wide);
+  }
+  let store = if (s.w.bytes == 8) { "__store_i64" } else { "__store_i32" };
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: values.len(), args: [v + 4, word], imm: 0, str: store });
+  values = values.append(typeinfo.t_void());
+  return Load { insts: insts, values: values };
+}
+
+// The values that only compute the index or the byte of a dropped write.
+// The values in `keep` stay.
+function store_parts(defs: ssa.SInst[], args: i32[], keep: i32[], acc: i32[]): i32[] {
+  for v in args {
+    if (v < 0 || v >= defs.len() || util.has_i32(keep, v) || util.has_i32(acc, v)) {
+      continue;
+    }
+    let d = defs[v];
+    let part: boolean = d.kind_tag == ssa.CONST_INT || d.kind_tag == ssa.CONST_I64 || d.kind_tag == ssasem.cast()
+      || d.kind_tag == ssa.BINARY && (d.str == ">>" || d.str == "&" || d.str == "+");
+    if (part) {
+      acc = store_parts(defs, d.args, keep, acc.append(v));
+    }
+  }
+  return acc;
+}
+
 struct Word { bytes: i32, arr: i32, x: i32, off: i32, big: boolean }
 
 struct WordByte { arr: i32, x: i32, off: i32, shift: i32 }
@@ -1782,7 +2491,7 @@ function word_of(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): Option[Word
     be = be && p.shift == (n - 1 - at) * 8;
     seen = seen.with(at, true);
   }
-  if (!le && !be || n == 2 && !two_byte_word(f, parts[0].arr, le)) {
+  if (!le && !be) {
     return None;
   }
   return Some(Word { bytes: n, arr: parts[0].arr, x: parts[0].x, off: lo, big: !le });
@@ -1792,11 +2501,6 @@ function word_of(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): Option[Word
 function word_terms(t: typeinfo.Type, n: i32): boolean {
   let w = word_width(t);
   return n == w || w == 4 && n == 2;
-}
-
-// A two-byte word is a 16-bit load, which only an array or a string has, in little-endian order.
-function two_byte_word(f: ssasem.Func, arr: i32, le: boolean): boolean {
-  return le && !ssasem.is_byte_view(f.values[arr]);
 }
 
 // The bytes in a word an OR of byte reads can build, or 0.
@@ -1869,14 +2573,440 @@ function const_through_cast(defs: ssa.SInst[], v: i32): i32 {
   return -1;
 }
 
+// The facts of the whole program. `ix` names `funcs`, `bodies[j]` is true
+// when the program has the body of function j, and `host[j]` when the host
+// gives the parameters of function j.
+pub function known_facts(funcs: ssasem.Func[], ix: util.NameIndex, bodies: boolean[], host: boolean[]): Known {
+  let known = Known { fields: [], rets: funcs.map((f: ssasem.Func): RetLen => no_ret()), elem_rets: funcs.map((f: ssasem.Func): ElemMax => no_elems()), ix: ix, bodies: bodies };
+  for round in 0..4 {
+    let rets = result_lens(funcs, known);
+    let elem_rets = result_elems(funcs, known);
+    if (same_rets(rets, known.rets) && same_elems(elem_rets, known.elem_rets)) {
+      break;
+    }
+    known = Known { ...known, rets: rets, elem_rets: elem_rets };
+  }
+  return Known { ...known, fields: field_lens(funcs, known, host) };
+}
+
+// The elements of what each function gives back, with the summaries of
+// `known` at its calls.
+function result_elems(funcs: ssasem.Func[], known: Known): ElemMax[] {
+  let out: ElemMax[] = [];
+  for c in 0..funcs.len() {
+    let f = funcs[c];
+    if (!known.bodies[c] || !typeinfo.is_array(f.result)) {
+      out = out.append(no_elems());
+      continue;
+    }
+    let g = defs_graph(f, known);
+    let e = ElemMax { max: ELEMS_NONE, k: -1 };
+    for blk in f.graph.blocks {
+      if (blk.term.kind_tag == ssa.TERM_RET) {
+        e = joined_elems(e, elems(g, blk.term.value, typeinfo.unchecked(), -1, [], 24, false));
+      }
+    }
+    out = out.append(if (e.max == ELEMS_NONE && e.k < 0) { no_elems() } else { e });
+  }
+  return out;
+}
+
+function no_elems(): ElemMax {
+  return ElemMax { max: -1i64, k: -1 };
+}
+
+function joined_elems(a: ElemMax, b: ElemMax): ElemMax {
+  if (a.max == -1i64 || b.max == -1i64 || a.k >= 0 && b.k >= 0 && a.k != b.k) {
+    return no_elems();
+  }
+  return ElemMax { max: if (a.max > b.max) { a.max } else { b.max }, k: if (a.k >= 0) { a.k } else { b.k } };
+}
+
+function same_elems(a: ElemMax[], b: ElemMax[]): boolean {
+  for i in 0..a.len() {
+    if (a[i].max != b[i].max || a[i].k != b[i].k) {
+      return false;
+    }
+  }
+  return a.len() == b.len();
+}
+
+// The elements of the array `v`: a literal, a zeroed allocation, `with`
+// writes, appends and fill kernels of bounded values, a move kernel, the
+// inputs of a phi, a call that `known` sums up, and a field of `known`. A read of the field `slot` of a
+// record of type `ty` adds no bound, as with `len_bound`.
+function elems(g: Graph, v: i32, ty: typeinfo.Type, slot: i32, assume: i32[], steps: i32, ranged: boolean): ElemMax {
+  v = ssa.copy_root(g.defs, v);
+  if (steps <= 0 || v < 0 || v >= g.defs.len()) {
+    return no_elems();
+  }
+  let d = g.defs[v];
+  let at = if (v < g.home.len()) { g.home[v] } else { -1 };
+  if (d.kind_tag == ssasem.with() && d.args.len() == 3 && d.str == "") {
+    return joined_elems(elems(g, d.args[0], ty, slot, assume, steps - 1, ranged), value_elems(g, at, d.args[2], steps - 1, ranged));
+  }
+  if (d.kind_tag == ssasem.append() && d.args.len() == 2) {
+    return joined_elems(elems(g, d.args[0], ty, slot, assume, steps - 1, ranged), value_elems(g, at, d.args[1], steps - 1, ranged));
+  }
+  if (d.kind_tag == ssasem.call() && d.args.len() >= 1 && (ssasem.is_unique_check(d.str) || d.str.starts_with("__fern_arr_move_"))) {
+    return elems(g, d.args[0], ty, slot, assume, steps - 1, ranged);
+  }
+  if (d.kind_tag == ssasem.call() && d.args.len() == 4 && d.str.starts_with("__fern_arr_fill_")) {
+    return joined_elems(elems(g, d.args[0], ty, slot, assume, steps - 1, ranged), value_elems(g, at, d.args[3], steps - 1, ranged));
+  }
+  if (d.kind_tag == ssa.PHI && d.args.len() > 0) {
+    if (assumed(assume, v)) {
+      return ElemMax { max: ELEMS_NONE, k: -1 };
+    }
+    let inner = assume.append(v);
+    let e = ElemMax { max: ELEMS_NONE, k: -1 };
+    for o in d.args {
+      e = joined_elems(e, elems(g, o, ty, slot, inner, steps - 1, ranged));
+    }
+    return e;
+  }
+  if (d.kind_tag == ssasem.array_new()) {
+    let e = ElemMax { max: ELEMS_NONE, k: -1 };
+    for o in d.args {
+      e = joined_elems(e, value_elems(g, at, o, steps - 1, ranged));
+    }
+    return e;
+  }
+  if (d.kind_tag == ssasem.call() && ssasem.sized_alloc(d.str)) {
+    return if (d.str == "__alloc_u8_uninit") { no_elems() } else { ElemMax { max: 0i64, k: -1 } };
+  }
+  if (d.kind_tag == ssasem.call()) {
+    let e = ret_elems(g, d);
+    if (e.k < 0 || e.max == -1i64) {
+      return e;
+    }
+    let m = if (e.k < d.args.len()) { value_max(g, at, d.args[e.k], steps - 1, ranged) } else { -1i64 };
+    return if (m < 0i64) { no_elems() } else { joined_elems(ElemMax { max: e.max, k: -1 }, ElemMax { max: m, k: -1 }) };
+  }
+  if (d.kind_tag == ssa.PARAM && v < g.elem_max.len() && g.elem_max[v] >= 0i64) {
+    return ElemMax { max: g.elem_max[v], k: -1 };
+  }
+  if (d.kind_tag == ssasem.record_get() && d.args.len() == 1) {
+    let c = ssa.copy_root(g.defs, d.args[0]);
+    if (slot >= 0 && d.imm == slot && same_type(g, c, ty)) {
+      return ElemMax { max: ELEMS_NONE, k: -1 };
+    }
+    return if (c >= 0 && c < g.values.len()) { ElemMax { max: field_elems(g.known.fields, g.values[c], d.imm), k: -1 } } else { no_elems() };
+  }
+  return no_elems();
+}
+
+// The bound of a value that an array stores at the block `b`: an integer
+// parameter, or a value with a bound.
+function value_elems(g: Graph, b: i32, x: i32, steps: i32, ranged: boolean): ElemMax {
+  x = ssa.copy_root(g.defs, x);
+  if (x >= 0 && x < g.defs.len() && g.defs[x].kind_tag == ssa.PARAM && g.i32s[x]) {
+    return ElemMax { max: ELEMS_NONE, k: g.defs[x].imm };
+  }
+  let m = value_max(g, b, x, steps, ranged);
+  return if (m >= 0i64) { ElemMax { max: m, k: -1 } } else { no_elems() };
+}
+
+// A bound of the value `x` at the block `b`, or -1: the bound of
+// `bounded_max`, or a constant that a dominating fact holds `x` at or
+// below, when `x` is not negative and `ranged` holds. The graph of
+// `defs_graph` gives only constants. `bounded_max` reads elements with
+// `ranged` false, because `nonneg` starts its own `bounded_max`.
+function value_max(g: Graph, b: i32, x: i32, steps: i32, ranged: boolean): i64 {
+  if (steps <= 0 || x < 0 || x >= g.defs.len()) {
+    return -1i64;
+  }
+  if (g.unsigned_max.len() != g.defs.len()) {
+    return if (is_const(g, x) && const_value(g, x) >= 0) { const_value(g, x) as i64 } else { -1i64 };
+  }
+  let m = bounded_max(g, x, if (steps < depth()) { steps } else { depth() });
+  if (m >= 0i64 || !ranged || b < 0 || b >= g.up.len() || !nonneg(g, b, x, [], depth())) {
+    return m;
+  }
+  let best = -1i64;
+  let c = g.up[b];
+  while (c >= 0) {
+    for k in g.first[c]..g.first[c] + g.count[c] {
+      let r = g.rels[k];
+      if (same(g, r.lo, x) && is_const(g, r.hi)) {
+        let top = const_value(g, r.hi) as i64 - (if (r.strict) { 1i64 } else { 0i64 });
+        if (top >= 0i64 && (best < 0i64 || top < best)) {
+          best = top;
+        }
+      }
+    }
+    c = g.above[c];
+  }
+  return best;
+}
+
+// The elements of what the function that `d` calls gives back.
+function ret_elems(g: Graph, d: ssa.SInst): ElemMax {
+  let j = if (util.has_str(g.shadows, d.str)) { -1 } else { g.known.ix.find(d.str) };
+  if (j < 0 || j >= g.known.elem_rets.len() || j >= g.known.bodies.len() || !g.known.bodies[j]) {
+    return no_elems();
+  }
+  return g.known.elem_rets[j];
+}
+
+// What each function gives back, with the summaries of `known` at its calls.
+function result_lens(funcs: ssasem.Func[], known: Known): RetLen[] {
+  let out: RetLen[] = [];
+  for c in 0..funcs.len() {
+    let f = funcs[c];
+    if (!known.bodies[c] || !typeinfo.is_array(f.result)) {
+      out = out.append(no_ret());
+      continue;
+    }
+    let g = defs_graph(f, known);
+    let r = RetLen { kind: RET_SAME, k: -1, n: -1 };
+    for blk in f.graph.blocks {
+      if (blk.term.kind_tag == ssa.TERM_RET) {
+        r = joined(r, sym_len(g, blk.term.value, [], 24));
+      }
+    }
+    out = out.append(if (r.kind == RET_SAME) { no_ret() } else { r });
+  }
+  return out;
+}
+
+// The length of the array `v` in terms of the parameters of its function.
+function sym_len(g: Graph, v: i32, assume: i32[], steps: i32): RetLen {
+  v = ssa.copy_root(g.defs, v);
+  if (steps <= 0 || v < 0 || v >= g.defs.len()) {
+    return no_ret();
+  }
+  let d = g.defs[v];
+  if (d.kind_tag == ssasem.with() && d.args.len() == 3 || keeps_length(d)) {
+    return sym_len(g, d.args[0], assume, steps - 1);
+  }
+  if (d.kind_tag == ssa.PHI && d.args.len() > 0) {
+    if (assumed(assume, v)) {
+      return RetLen { kind: RET_SAME, k: -1, n: -1 };
+    }
+    let inner = assume.append(v);
+    let r = RetLen { kind: RET_SAME, k: -1, n: -1 };
+    for o in d.args {
+      r = joined(r, sym_len(g, o, inner, steps - 1));
+    }
+    return r;
+  }
+  if (d.kind_tag == ssa.PARAM && typeinfo.is_array(g.values[v])) {
+    return RetLen { kind: RET_LEN_OF, k: d.imm, n: -1 };
+  }
+  if (d.kind_tag == ssasem.call() && d.args.len() == 1 && ssasem.sized_alloc(d.str)) {
+    return sym_count(g, d.args[0], steps - 1);
+  }
+  if (d.kind_tag == ssasem.call()) {
+    let r = ret_of(g, d);
+    if (r.kind == RET_PARAM && r.k < d.args.len()) {
+      return sym_count(g, d.args[r.k], steps - 1);
+    }
+    if (r.kind == RET_LEN_OF && r.k < d.args.len()) {
+      return sym_len(g, d.args[r.k], assume, steps - 1);
+    }
+  }
+  let n = known_len(g, v);
+  return if (n >= 0) { RetLen { kind: RET_CONST, k: -1, n: n } } else { no_ret() };
+}
+
+// The element count `v` in terms of the parameters of its function.
+function sym_count(g: Graph, v: i32, steps: i32): RetLen {
+  v = ssa.copy_root(g.defs, v);
+  if (steps <= 0 || v < 0 || v >= g.defs.len()) {
+    return no_ret();
+  }
+  let d = g.defs[v];
+  if (d.kind_tag == ssa.PARAM && g.i32s[v]) {
+    return RetLen { kind: RET_PARAM, k: d.imm, n: -1 };
+  }
+  if (d.kind_tag == ssasem.length() && d.args.len() == 1) {
+    return sym_len(g, d.args[0], [], steps - 1);
+  }
+  let n = count_bound(g, v);
+  return if (n >= 0) { RetLen { kind: RET_CONST, k: -1, n: n } } else { no_ret() };
+}
+
+// What holds on each of two paths.
+function joined(a: RetLen, b: RetLen): RetLen {
+  if (a.kind == RET_SAME) {
+    return b;
+  }
+  if (b.kind == RET_SAME) {
+    return a;
+  }
+  if (a.kind == RET_CONST && b.kind == RET_CONST) {
+    return if (a.n < b.n) { a } else { b };
+  }
+  if (a.kind != RET_NONE && a.kind == b.kind && a.k == b.k) {
+    return a;
+  }
+  return no_ret();
+}
+
+function same_rets(a: RetLen[], b: RetLen[]): boolean {
+  for i in 0..a.len() {
+    if (a[i].kind != b[i].kind || a[i].k != b[i].k || a[i].n != b[i].n) {
+      return false;
+    }
+  }
+  return a.len() == b.len();
+}
+
+// The array fields that each record of the program fills with at least a
+// known number of elements, or with elements below a known bound. A record
+// keeps the length of its field when it stores the same field of a record
+// of its own type, after `with` writes. It keeps the bound of the elements
+// when those writes store values below the bound.
+// A type has no facts when a value of it can come from outside the records
+// that the program builds: a zero value, a call to a body that the program
+// does not have, a parameter that the host gives, or an unknown op.
+function field_lens(funcs: ssasem.Func[], known: Known, host: boolean[]): FieldLen[] {
+  let ix = known.ix;
+  let bodies = known.bodies;
+  let rows: FieldLen[] = [];
+  let lost: string[] = [];
+  for c in 0..funcs.len() {
+    if (!bodies[c]) {
+      continue;
+    }
+    let f = funcs[c];
+    let g = defs_graph(f, known);
+    let ranged = false;
+    for blk in f.graph.blocks {
+      for ins in blk.insts {
+        if (ins.kind_tag == ssasem.hole_fill() && (ins.args.len() < 3 || !has_value(f, ins.args[2]) || typeinfo.is_array(f.values[ins.args[2]]))) {
+          return [];
+        }
+        if (ins.result < 0 || ins.result >= f.values.len()) {
+          continue;
+        }
+        let t = f.values[ins.result];
+        if (ins.kind_tag == ssasem.record_new() && typeinfo.is_record(t)) {
+          for k in 0..ins.args.len() {
+            if (!has_value(f, ins.args[k])) {
+              lost = record_names(t, lost, 16);
+            } else if (typeinfo.is_array(f.values[ins.args[k]])) {
+              if (!ranged) {
+                g = graph_with(f, ParamFacts { ...no_facts(), known: known });
+                ranged = true;
+              }
+              rows = stored(rows, t, k, len_bound(g, ins.args[k], t, k, [], 24), elems(g, ins.args[k], t, k, [], 24, true));
+            }
+          }
+        } else if (ins.kind_tag == ssa.PARAM && host[c] || !carries(ins, ix, bodies, f.shadows)) {
+          lost = record_names(t, lost, 16);
+        }
+      }
+    }
+  }
+  let kept = rows.filter((r: FieldLen): boolean => (r.len >= 0 || r.elems >= 0i64) && !util.has_str(lost, semrecords.name_of(r.ty)));
+  return kept.map((r: FieldLen): FieldLen => FieldLen { ...r, len: if (r.len < 0) { -1 } else { r.len }, elems: if (r.elems < 0i64) { -1i64 } else { r.elems } });
+}
+
+// Whether `f` reads a field of `known`, or calls a function whose result
+// `known` sums up.
+pub function uses_known(f: ssasem.Func, known: Known): boolean {
+  for blk in f.graph.blocks {
+    for ins in blk.insts {
+      if (ins.kind_tag == ssasem.record_get() && ins.args.len() == 1 && has_value(f, ins.args[0]) && (field_len(known.fields, f.values[ins.args[0]], ins.imm) >= 0 || field_elems(known.fields, f.values[ins.args[0]], ins.imm) >= 0i64)) {
+        return true;
+      }
+      if (ins.kind_tag == ssasem.call() && !util.has_str(f.shadows, ins.str)) {
+        let j = known.ix.find(ins.str);
+        if (j >= 0 && j < known.rets.len() && (known.rets[j].kind != RET_NONE || j < known.elem_rets.len() && known.elem_rets[j].max >= 0i64)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+// A store of the field `slot` of a record of type `ty` back into a record of
+// the same type.
+const SAME_FIELD: i32 = -3;
+
+function defs_graph(f: ssasem.Func, known: Known): Graph {
+  let none = ssa.no_inst();
+  let defs: ssa.SInst[] = [];
+  for v in 0..f.values.len() {
+    defs = defs.append(none);
+  }
+  for blk in f.graph.blocks {
+    for ins in blk.insts {
+      if (ins.result >= 0 && ins.result < defs.len()) {
+        defs = defs.with(ins.result, ins);
+      }
+    }
+  }
+  return Graph { defs: defs, values: f.values, shadows: f.shadows, home: [], i32s: f.values.map((t: typeinfo.Type): boolean => ssasem.is_i32(t)), i64s: [], unsigned_max: [], sure: [], under: [], lens: [], elem_max: [], known: known, widens: [], rels: [], first: [], count: [], up: [], above: [], preds: [] };
+}
+
+function has_value(f: ssasem.Func, v: i32): boolean {
+  return v >= 0 && v < f.values.len();
+}
+
+function same_type(g: Graph, v: i32, ty: typeinfo.Type): boolean {
+  return v >= 0 && v < g.values.len() && semtypes.equal(g.values[v], ty);
+}
+
+// A row holds SAME_FIELD and ELEMS_NONE until a store gives it a value.
+function stored(rows: FieldLen[], ty: typeinfo.Type, slot: i32, n: i32, e: ElemMax): FieldLen[] {
+  let top = if (e.k >= 0) { -1i64 } else { e.max };
+  for i in 0..rows.len() {
+    let r = rows[i];
+    if (r.slot == slot && semtypes.equal(r.ty, ty)) {
+      let len = if (n == SAME_FIELD) { r.len } else if (r.len == SAME_FIELD) { n } else if (n < 0 || r.len < 0) { -1 } else if (n < r.len) { n } else { r.len };
+      return rows.with(i, FieldLen { ...r, len: len, elems: joined_elems(ElemMax { max: r.elems, k: -1 }, ElemMax { max: top, k: -1 }).max });
+    }
+  }
+  return rows.append(FieldLen { ty: ty, slot: slot, len: n, elems: top });
+}
+
+// Whether `ins` only moves values that the program built: it makes no record
+// of its own.
+function carries(ins: ssa.SInst, ix: util.NameIndex, bodies: boolean[], shadows: string[]): boolean {
+  let k = ins.kind_tag;
+  if (k == ssasem.call()) {
+    let j = if (util.has_str(shadows, ins.str)) { -1 } else { ix.find(ins.str) };
+    return j >= 0 && bodies[j];
+  }
+  return k == ssa.PHI || k == ssa.COPY || k == ssa.PARAM || k == ssa.SELECT || k == ssa.BINARY || k == ssa.UNARY || k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_FLOAT || k == ssa.CONST_STR
+    || k == ssasem.record_new() || k == ssasem.record_get() || k == ssasem.tuple_new() || k == ssasem.tuple_get()
+    || k == ssasem.variant_new() || k == ssasem.variant_get() || k == ssasem.variant_is() || k == ssasem.variant_as() || k == ssasem.variant_up()
+    || k == ssasem.array_new() || k == ssasem.bytes_new() || k == ssasem.array_get() || k == ssasem.array_reserve() || k == ssasem.length() || k == ssasem.with()
+    || k == ssasem.append() || k == ssasem.slice() || k == ssasem.arr_slice() || k == ssasem.arr_concat() || k == ssasem.append_range() || k == ssasem.truncate() || k == ssasem.array_lend()
+    || k == ssasem.map_new() || k == ssasem.map_insert() || k == ssasem.map_has() || k == ssasem.map_get() || k == ssasem.map_get_or() || k == ssasem.map_len()
+    || k == ssasem.map_keys() || k == ssasem.map_values() || k == ssasem.map_delete() || k == ssasem.map_cleared()
+    || k == ssasem.cell_new() || k == ssasem.cell_get() || k == ssasem.cell_set() || k == ssasem.closure_new()
+    || k == ssasem.dyn_box() || k == ssasem.dyn_up() || k == ssasem.dyn_is() || k == ssasem.dyn_as() || k == ssasem.hole_at() || k == ssasem.hole_fill();
+}
+
+// The names of the records in `t`, added to `acc`.
+function record_names(t: typeinfo.Type, acc: string[], steps: i32): string[] {
+  if (steps <= 0) {
+    return acc;
+  }
+  let name = semrecords.name_of(t);
+  if (name.len() > 0 && !util.has_str(acc, name)) {
+    acc = acc.append(name);
+  }
+  for c in typeinfo.children(t) {
+    acc = record_names(c, acc, steps - 1);
+  }
+  return acc;
+}
+
 // What every caller gives the parameters of each function in `funcs`. A
 // function takes part when `direct[i]` holds: only direct calls reach it.
 // Each round uses the facts of the round before, so each fact holds for
 // each call. The rounds stop when no fact changes.
-pub function caller_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: boolean[]): ParamFacts[] {
-  let facts = funcs.map((f: ssasem.Func): ParamFacts => no_facts());
+pub function caller_facts(funcs: ssasem.Func[], direct: boolean[], known: Known): ParamFacts[] {
+  let ix = known.ix;
+  let facts = funcs.map((f: ssasem.Func): ParamFacts => ParamFacts { ...no_facts(), known: known });
   for round in 0..3 {
-    let next = round_facts(funcs, ix, direct, facts);
+    let next = round_facts(funcs, ix, direct, facts, known);
     if (same_facts(next, facts)) {
       return next;
     }
@@ -1885,15 +3015,19 @@ pub function caller_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: bool
   return facts;
 }
 
-function round_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: boolean[], facts: ParamFacts[]): ParamFacts[] {
+function round_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: boolean[], facts: ParamFacts[], known: Known): ParamFacts[] {
   let seen = __alloc_bool(funcs.len());
   let nonneg_at: boolean[][] = [];
   let max_at: i64[][] = [];
   let below_at: i32[][] = [];
+  let lens_at: i32[][] = [];
+  let elems_at: i64[][] = [];
   for f in funcs {
     nonneg_at = nonneg_at.append(f.params.map((t: typeinfo.Type): boolean => ssasem.is_i32(t)));
     max_at = max_at.append(f.params.map((t: typeinfo.Type): i64 => 0i64));
     below_at = below_at.append(f.params.map((t: typeinfo.Type): i32 => if (ssasem.is_i32(t)) { UNSEEN } else { -1 }));
+    lens_at = lens_at.append(f.params.map((t: typeinfo.Type): i32 => if (typeinfo.is_array(t)) { UNSEEN } else { -1 }));
+    elems_at = elems_at.append(f.params.map((t: typeinfo.Type): i64 => if (typeinfo.is_array(t)) { UNSEEN as i64 } else { -1i64 }));
   }
   for c in 0..funcs.len() {
     let f = funcs[c];
@@ -1919,15 +3053,17 @@ function round_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: boolean[]
         nonneg_at = nonneg_at.with(j, row);
         max_at = max_at.with(j, top);
         below_at = below_at.with(j, call_below(g, b, ins, below_at[j]));
+        lens_at = lens_at.with(j, call_lens(g, ins, lens_at[j]));
+        elems_at = elems_at.with(j, call_elems(g, ins, elems_at[j]));
       }
     }
   }
   let out: ParamFacts[] = [];
   for j in 0..funcs.len() {
     if (seen[j]) {
-      out = out.append(ParamFacts { nonneg: nonneg_at[j], max: max_at[j], below: below_at[j].map((m: i32): i32 => if (m == UNSEEN) { -1 } else { m }) });
+      out = out.append(ParamFacts { nonneg: nonneg_at[j], max: max_at[j], below: below_at[j].map((m: i32): i32 => if (m == UNSEEN) { -1 } else { m }), lens: lens_at[j].map((m: i32): i32 => if (m == UNSEEN) { -1 } else { m }), elems: elems_at[j].map((m: i64): i64 => if (m == UNSEEN as i64) { -1i64 } else { m }), known: known });
     } else {
-      out = out.append(no_facts());
+      out = out.append(ParamFacts { ...no_facts(), known: known });
     }
   }
   return out;
@@ -1952,6 +3088,37 @@ function call_below(g: Graph, b: i32, ins: ssa.SInst, before: i32[]): i32[] {
     } else {
       out = out.with(k, first_below(g, b, ins, k));
     }
+  }
+  return out;
+}
+
+// The fewest elements of each array argument of `ins` and of each call
+// before it.
+function call_lens(g: Graph, ins: ssa.SInst, before: i32[]): i32[] {
+  let out = before;
+  for k in 0..before.len() {
+    let m = before[k];
+    if (m == -1) {
+      continue;
+    }
+    let n = if (k < ins.args.len()) { known_len(g, ins.args[k]) } else { -1 };
+    out = out.with(k, if (n < 0) { -1 } else if (m == UNSEEN || n < m) { n } else { m });
+  }
+  return out;
+}
+
+// The bound of the elements of each array argument at the call `ins` as well
+// as at each call before, or -1.
+function call_elems(g: Graph, ins: ssa.SInst, before: i64[]): i64[] {
+  let out = before;
+  for k in 0..before.len() {
+    let m = before[k];
+    if (m == -1i64) {
+      continue;
+    }
+    let e = if (k < ins.args.len()) { elems(g, ins.args[k], g.values[ins.args[k]], -1, [], depth(), true) } else { no_elems() };
+    let n = if (e.k >= 0 || e.max < 0i64) { -1i64 } else { e.max };
+    out = out.with(k, if (n < 0i64) { -1i64 } else if (m == UNSEEN as i64 || n > m) { n } else { m });
   }
   return out;
 }
@@ -1996,6 +3163,19 @@ function same_facts(a: ParamFacts[], b: ParamFacts[]): boolean {
     }
     for k in 0..a[i].below.len() {
       if (a[i].below[k] != b[i].below[k]) {
+        return false;
+      }
+    }
+    if (a[i].lens.len() != b[i].lens.len() || a[i].elems.len() != b[i].elems.len()) {
+      return false;
+    }
+    for k in 0..a[i].elems.len() {
+      if (a[i].elems[k] != b[i].elems[k]) {
+        return false;
+      }
+    }
+    for k in 0..a[i].lens.len() {
+      if (a[i].lens[k] != b[i].lens[k]) {
         return false;
       }
     }

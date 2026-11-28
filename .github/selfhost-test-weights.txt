@@ -186,6 +186,7 @@ TestSelfHostArm64LitPoolGas 6
 TestSelfHostArm64LitPoolPerFunction 2
 TestSelfHostArm64LitPoolRange 5
 TestSelfHostArm64LoadStore 6
+TestSelfHostArm64LogicalImmediate 104
 TestSelfHostArm64MemOffsetsMatchGas 5
 TestSelfHostArm64ModloadNativeBuild 128
 TestSelfHostArm64MovWideConstants 6
@@ -569,6 +570,7 @@ TestSelfHostCLIBuildsForEveryNativeTarget 218
 TestSelfHostCLIByteViewEscape 7
 TestSelfHostCLIFileEntryIsolation 4
 TestSelfHostCLIFlagRules 4
+TestSelfHostCLIMessageForm 132
 TestSelfHostCLIPrunesStdlibImportClosureX86_64 3
 TestSelfHostCLIStage2X86_64 67
 TestSelfHostCLIStderrIsOneLine 3
@@ -583,7 +585,6 @@ TestSelfHostCPUProfileRefusals 3
 TestSelfHostCPUProfileSamplerHasNoCalls 4
 TestSelfHostCRC32Array 7
 TestSelfHostCRC32ArrayInterpAndComponent 5
-TestSelfHostCStyleForIR 2
 TestSelfHostCafFileReader 5
 TestSelfHostCallBoundEnumReclaimX86_64 3
 TestSelfHostCallBoundStrPayloadReclaimX86_64 3
@@ -1166,6 +1167,7 @@ TestSelfHostExampleGitMultiPackIndex 47
 TestSelfHostExampleGitOptions 83
 TestSelfHostExampleGitPacked 124
 TestSelfHostExampleGitPush 58
+TestSelfHostExampleGitRemerge 242
 TestSelfHostExampleGitRevisions 58
 TestSelfHostExampleGitSignatures 91
 TestSelfHostExampleGitThinValidation 33
@@ -1380,7 +1382,6 @@ TestSelfHostFmtBytes 7
 TestSelfHostFmtCorpusParityX86_64 26
 TestSelfHostFmtDiffCorpusParityX86_64 16
 TestSelfHostFmtEscapesHiddenScalars 4
-TestSelfHostFmtKeepsCStyleFor 4
 TestSelfHostFmtKeepsLambdaAsWritten 4
 TestSelfHostFmtLambdaListGroups 4
 TestSelfHostFmtLambdaListLayouts 3
@@ -1614,7 +1615,6 @@ TestSelfHostHardenAndroid 57
 TestSelfHostHardenArm64 13
 TestSelfHostHardenFreeListRoundTrip 4
 TestSelfHostHardenFreeListStringBoxes 5
-TestSelfHostHardenRawInterleavedDoubleFree 4
 TestSelfHostHardenScrubsReleasedBlocks 3
 TestSelfHostHeadTailBytes 11
 TestSelfHostHeadersIR 3
@@ -1858,6 +1858,7 @@ TestSelfHostKVConfigDriver 8
 TestSelfHostKVConfigDriverArguments 5
 TestSelfHostKVConfigModel 16
 TestSelfHostKVConfigOrdinaryBoundaries 7
+TestSelfHostKeepGateBeforeRetain 9
 TestSelfHostKeptCallHolderX86_64 3
 TestSelfHostKeptReadPastUpdate 3
 TestSelfHostKernelIRQOps 3
@@ -2319,6 +2320,7 @@ TestSelfHostNestedPatternX86_64 3
 TestSelfHostNestedRecvFlattenIRX86_64 3
 TestSelfHostNestedRowLifetime 4
 TestSelfHostNestedStructFieldHazardsX86_64 3
+TestSelfHostNestedStructFieldPatterns 3
 TestSelfHostNestedStructFieldReclaimX86_64 2
 TestSelfHostNestedTupleCaptureIRX86_64 3
 TestSelfHostNestedTupleDestructureIRX86_64 4
@@ -2700,7 +2702,7 @@ TestSelfHostRangePatternX86_64 2
 TestSelfHostRangeProofsOff 57
 TestSelfHostRangeValueIR 6
 TestSelfHostRatchetIncludesLiterateSources 12
-TestSelfHostRawDoubleFree 4
+TestSelfHostRawDoubleFree 60
 TestSelfHostRawFree 4
 TestSelfHostRawFreeInWorkerChild 4
 TestSelfHostRawFreeOutsideHeap 4
@@ -2856,7 +2858,7 @@ TestSelfHostResultTupleIR 5
 TestSelfHostResultTuplePayloadIR 4
 TestSelfHostRetArrEnumIR 3
 TestSelfHostRetStructFieldIR 3
-TestSelfHostRetainedNativeBodies 847
+TestSelfHostRetainedNativeBodies 1200
 TestSelfHostRetainedWideHelperControls 163
 TestSelfHostRetiredArgvBuiltinsUndefined 4
 TestSelfHostReturnClosureContainerIRArm64 2
@@ -3003,7 +3005,6 @@ TestSelfHostSanitizeFlag 3
 TestSelfHostSanitizeLeakVerdictX86_64 3
 TestSelfHostSanitizeOffEmitsNoSymbolsX86_64 3
 TestSelfHostSanitizeQuarantineGrowth 3
-TestSelfHostSanitizeRawDoubleFree 4
 TestSelfHostSanitizeReportCarriesBacktrace 4
 TestSelfHostSaturatingWasmIR 4
 TestSelfHostSaturatingX86IR 3
@@ -3364,6 +3365,7 @@ TestSelfHostStrBinopOperandBorrowWasmIR 2
 TestSelfHostStrBlockScopeSweepIRArm64 3
 TestSelfHostStrBlockScopeSweepWasmIR 2
 TestSelfHostStrBlockScopeSweepX86_64 3
+TestSelfHostStrBytesEveryTarget 72
 TestSelfHostStrChainReceiverIRArm64 3
 TestSelfHostStrChainReceiverIRX86_64 3
 TestSelfHostStrChainReceiverWasmIR 2
@@ -4186,7 +4188,7 @@ TestSelfHostWriterIRArm64 2
 TestSelfHostWriterIRX86_64 2
 TestSelfHostWrittenLiteralImage 3
 TestSelfHostWrittenLiteralIsHeapX86_64 3
-TestSelfHostWycheproofEcdsaP256 6
+TestSelfHostWycheproofNative 55
 TestSelfHostX25519Iterated1000 5
 TestSelfHostX86AlignHoldsForAddresses 2
 TestSelfHostX86AtomicsStringMiscGas 2
@@ -4249,7 +4251,7 @@ TestSelfHostZeroArgFnValueIRX86_64 2
 TestSelfHostZeroDropsNoCall 2
 TestSelfHostZeroSlotsPaired 2
 TestShippedFernAddURL 135
-TestShippedFernFetch 3
+TestShippedFernFetch 118
 TestShippedFernFetchFlatArchive 72
 TestShippedFernFetchRefusals 127
 TestShippedFernLiterateTakesOneDocument 92

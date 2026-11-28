@@ -262,7 +262,7 @@ function parent(path: string): string {
 
 // A copy of the bytes of `e`.
 pub function (a: Archive) read(e: Entry): u8[] {
-  return array.slice(a.bytes, e.start, e.start + e.size);
+  return a.bytes.slice(e.start, e.start + e.size);
 }
 
 // A copy of the bytes of the regular file at `path`, or None when the archive
@@ -341,7 +341,6 @@ pub function parse(bytes: u8[]): Result[Archive, CpioError] {
     entries = entries.append(e);
     at = next;
   }
-  return Err(CpioError { offset: at, reason: "the archive has no trailer" });
 }
 
 // The entry whose header starts at `at`, and the offset of the next header.

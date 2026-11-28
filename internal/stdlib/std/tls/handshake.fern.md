@@ -191,6 +191,8 @@ pub enum HandshakeError {
   HandshakeFailure(string),
   NoApplicationProtocol,
   BadCertificate,
+  CertificateRevoked,
+  BadCertificateStatus,
   CertificateRequired,
   DecryptError,
   PeerAlert(i32),
@@ -240,7 +242,6 @@ function __record_alert(e: record.RecordError): i32 {
       return 10;
     }
   }
-  return 10;
 }
 
 function __message_alert(e: message.MsgError): i32 {
@@ -258,7 +259,6 @@ function __message_alert(e: message.MsgError): i32 {
       return 10;
     }
   }
-  return 10;
 }
 ```
 
@@ -308,6 +308,12 @@ pub function (e: HandshakeError) alert(): i32 {
     BadCertificate => {
       return 42;
     },
+    CertificateRevoked => {
+      return 44;
+    },
+    BadCertificateStatus => {
+      return 113;
+    },
     CertificateRequired => {
       return 116;
     },
@@ -327,7 +333,6 @@ pub function (e: HandshakeError) alert(): i32 {
       return 80;
     }
   }
-  return 80;
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -372,6 +377,12 @@ pub function (e: HandshakeError) message(): string {
     BadCertificate => {
       return "tls handshake: the peer's certificate was refused";
     },
+    CertificateRevoked => {
+      return "tls handshake: the peer's certificate is revoked";
+    },
+    BadCertificateStatus => {
+      return "tls handshake: the peer's OCSP response was refused";
+    },
     CertificateRequired => {
       return "tls handshake: a client certificate is required";
     },
@@ -391,7 +402,6 @@ pub function (e: HandshakeError) message(): string {
       return "tls handshake: " + w + " called out of turn";
     }
   }
-  return "";
 }
 ```
 
@@ -440,7 +450,8 @@ pub const EARLY_REJECTED: i32 = 3;
 pub struct Resumption { identity: u8[], psk: u8[], suite: keyschedule.CipherSuite, obfuscated_age: u32 }
 
 // tls12 marks the signature of a TLS 1.2 ServerKeyExchange, whose schemes allow RSA-PKCS1 and any ECDSA curve.
-pub struct Verification { chain: u8[][], scheme: i32, signed: u8[], signature: u8[], tls12: boolean }
+// stapled is the DER OCSP response that the server stapled, empty when it stapled none.
+pub struct Verification { chain: u8[][], scheme: i32, signed: u8[], signature: u8[], tls12: boolean, stapled: u8[] }
 
 pub struct Signing { scheme: i32, signed: u8[] }
 ```
@@ -743,7 +754,6 @@ function __absorb(c: Conn, own r: record.Record, ccs: boolean, app: boolean, out
       return Err(Record(e));
     }
   }
-  return Err(UnexpectedRecord(23));
 }
 
 // A TLS 1.2 record. The server's ChangeCipherSpec turns on the read protection that the client's flight armed,
@@ -772,7 +782,6 @@ function __absorb12(c: Conn, own r: record.Record, app: boolean, out: Out): Resu
       return Err(Record(e));
     }
   }
-  return Err(UnexpectedRecord(23));
 }
 
 function __opened(c: Conn, o: record.Opened, app: boolean, out: Out): Result[Absorbed, HandshakeError] {
@@ -845,7 +854,6 @@ function __next(c: Conn): Result[Next, HandshakeError] {
       return Err(Message(e));
     }
   }
-  return Err(Misuse("head"));
 }
 
 function __decode(raw: message.Raw): Result[message.Message, HandshakeError] {
@@ -857,7 +865,6 @@ function __decode(raw: message.Raw): Result[message.Message, HandshakeError] {
       return Err(Message(e));
     }
   }
-  return Err(OutOfOrder(raw.kind));
 }
 
 function __at_key_change(c: Conn): Result[boolean, HandshakeError] {
@@ -972,7 +979,6 @@ function __sealed_alert(p: record.Protection, plain: boolean, quic: boolean, leg
       return [];
     }
   }
-  return [];
 }
 
 function __has(v: i32[], x: i32): boolean {
@@ -1012,7 +1018,7 @@ pub struct ClientConfig { server_name: string, alpn: string[], suites: keyschedu
 pub function client_config(server_name: string): ClientConfig {
   // RFC 6066 section 3 permits only DNS names in the host_name entry.
   let sni = server_name;
-  if let Ok(_) = net.ip_parse(__sni(server_name)) {
+  if (__sni(server_name).len() == 0) {
     sni = "";
   }
   return ClientConfig { server_name: sni, alpn: [], suites: [keyschedule.Aes128GcmSha256, keyschedule.Aes256GcmSha384, keyschedule.ChaCha20Poly1305Sha256], groups: [keyshare.X25519MlKem768, keyshare.X25519, keyshare.Secp256r1, keyshare.Secp256r1MlKem768], shares: 1, schemes: [0x0403, 0x0503, 0x0807, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601], resume: None, chain: [], sign_schemes: [], quic: false, extensions: [], tls12: false, early_data: false };
@@ -1089,6 +1095,7 @@ pub struct Client {
   key_exchange: tls12.KeyExchange,
   master12: u8[],
   early: i32,
+  stapled: u8[],
 }
 
 pub struct ClientStep { client: Client, output: u8[], data: u8[], events: Event[] }
@@ -1167,15 +1174,20 @@ function __shares(config: ClientConfig): i32 {
 
 // RFC 6066 section 3: the name goes on the wire with no trailing dot.
 function __sni(name: string): string {
-  match (name.strip_suffix(".")) {
-    Some(bare) => {
-      return bare;
-    },
-    None => {
-      return name;
+  let bare = name.strip_suffix(".").unwrap_or(name);
+  let address = bare;
+  if (address.starts_with("[") && address.ends_with("]")) {
+    address = slice_unchecked(address, 1, address.len() - 1).to_owned();
+  }
+  if (address.contains(":")) {
+    if let Some(zone) = address.index_of("%") {
+      address = slice_unchecked(address, 0, zone).to_owned();
     }
   }
-  return name;
+  if let Ok(_) = net.ip_parse(address) {
+    return "";
+  }
+  return bare;
 }
 
 function __hello_extensions(config: ClientConfig, shares: keyshare.ClientShare[]): message.Extension[] {
@@ -1184,8 +1196,9 @@ function __hello_extensions(config: ClientConfig, shares: keyshare.ClientShare[]
     entries = entries.append(message.KeyShareEntry { group: sh.group.code(), key: sh.public });
   }
   let exts: message.Extension[] = [];
-  if (config.server_name.len() > 0) {
-    exts = exts.append(message.ext_server_name(__sni(config.server_name)));
+  let sni = __sni(config.server_name);
+  if (sni.len() > 0) {
+    exts = exts.append(message.ext_server_name(sni));
   }
   let versions = [message.TLS13];
   if (config.tls12) {
@@ -1273,7 +1286,6 @@ function __offering(hello: message.ClientHello, resume: Option[Resumption]): Res
       return Ok(hello);
     }
   }
-  return Ok(hello);
 }
 
 // __early_offered adds early_data to a QUIC ClientHello that resumes a
@@ -1316,7 +1328,7 @@ function __client_from_hello(hello: message.ClientHello, share: keyshare.ClientS
   let bytes = message.encode(message.ClientHelloMsg(hello));
   let w = __plain_out(Conn { ...__conn_for(config.quic), transcript: bytes }, 0x0301, bytes);
   let hs = keyschedule.HandshakeSecret { hash: keyschedule.Sha256, secret: [] };
-  let c = Client { conn: w.conn, state: C_WAIT_SERVER_HELLO, hello: hello, alpn_offered: alpn, share: share, more_shares: [], spare: __copy(spare), retry_suite: 0, hs: hs, client_hs: [], server_hs: [], chain: [], alpn: "", requested: false, request_context: [], resume: config.resume, resumed: false, res_master: [], own_chain: config.chain, sign_schemes: config.sign_schemes, request_schemes: [], own_scheme: 0, flight: [], client_ap: [], server_ap: [], peer_extensions: [], tls12: config.tls12, suite12: 0, server_random: [], key_exchange: __no_key_exchange(), master12: [], early: EARLY_NONE };
+  let c = Client { conn: w.conn, state: C_WAIT_SERVER_HELLO, hello: hello, alpn_offered: alpn, share: share, more_shares: [], spare: __copy(spare), retry_suite: 0, hs: hs, client_hs: [], server_hs: [], chain: [], alpn: "", requested: false, request_context: [], resume: config.resume, resumed: false, res_master: [], own_chain: config.chain, sign_schemes: config.sign_schemes, request_schemes: [], own_scheme: 0, flight: [], client_ap: [], server_ap: [], peer_extensions: [], tls12: config.tls12, suite12: 0, server_random: [], key_exchange: __no_key_exchange(), master12: [], early: EARLY_NONE, stapled: [] };
   match (config.resume) {
     Some(r) => {
       if (message.find(hello.extensions, message.EXT_EARLY_DATA).is_some()) {
@@ -1396,7 +1408,6 @@ function __selected_psk(c: Client, h: message.ServerHello, suite: keyschedule.Ci
       return Ok([]);
     }
   }
-  return Ok([]);
 }
 
 function __code(r: Result[i32, message.MsgError]): Result[i32, HandshakeError] {
@@ -1408,7 +1419,6 @@ function __code(r: Result[i32, message.MsgError]): Result[i32, HandshakeError] {
       return Err(Message(e));
     }
   }
-  return Ok(0);
 }
 
 function __check_server_hello(c: Client, h: message.ServerHello): Result[keyschedule.CipherSuite, HandshakeError] {
@@ -1476,7 +1486,6 @@ function __retry_share(c: Client, h: message.ServerHello): Result[keyshare.Clien
       return Err(HandshakeFailure("the server asks for a group this client cannot make"));
     }
   }
-  return Err(Illegal("HelloRetryRequest group"));
 }
 ```
 
@@ -1497,7 +1506,6 @@ function __retry_group(c: Client, h: message.ServerHello): Result[i32, Handshake
       return Err(Message(e));
     }
   }
-  return Err(Illegal("HelloRetryRequest group"));
 }
 
 function __retry_extensions(first: message.Extension[], retry: message.Extension[], share: keyshare.ClientShare): message.Extension[] {
@@ -1557,7 +1565,6 @@ function __version(d: u8[]): Result[i32, HandshakeError] {
       return Err(Message(e));
     }
   }
-  return Err(NotTls13);
 }
 
 function __sent_share(c: Client, code: i32): Option[keyshare.ClientShare] {
@@ -1602,7 +1609,6 @@ function __agree(c: Client, h: message.ServerHello): Result[u8[], HandshakeError
       return Err(Message(e));
     }
   }
-  return Err(MissingExtension("key_share"));
 }
 
 // RFC 8446 section 4.2: the extensions of this client that a server must
@@ -1656,7 +1662,7 @@ function __encrypted_extensions(c: Client, exts: message.Extension[]): Result[Cl
   let i = 0;
   while (i < exts.len()) {
     let k = exts[i].kind;
-    if (__not_encrypted(k) || k == message.EXT_SERVER_NAME && exts[i].data.len() > 0) {
+    if (!__encrypted_ok(exts[i])) {
       return Err(Illegal("extension in EncryptedExtensions"));
     }
     if (!__has(offered, k)) {
@@ -1675,6 +1681,11 @@ function __encrypted_extensions(c: Client, exts: message.Extension[]): Result[Cl
     return Ok(Client { ...c, alpn: alpn, peer_extensions: exts, state: C_WAIT_FINISHED, early: early });
   }
   return Ok(Client { ...c, alpn: alpn, peer_extensions: exts, state: C_WAIT_CERTIFICATE_OR_REQUEST, early: early });
+}
+
+// RFC 8446 section 4.4.2.1: a TLS 1.3 server staples in the CertificateEntry.
+function __encrypted_ok(e: message.Extension): boolean {
+  return !__not_encrypted(e.kind) && !(e.kind == message.EXT_SERVER_NAME && e.data.len() > 0) && e.kind != message.EXT_STATUS_REQUEST;
 }
 
 // __early_in reads whether EncryptedExtensions accepts the early data. Only
@@ -1722,7 +1733,6 @@ function __chosen_alpn(c: Client, d: u8[]): Result[string, HandshakeError] {
       return Err(Message(e));
     }
   }
-  return Err(Illegal("application protocol"));
 }
 
 function __offered_schemes(c: Client): i32[] {
@@ -1741,7 +1751,6 @@ function __offered_schemes(c: Client): i32[] {
       return [];
     }
   }
-  return [];
 }
 
 function __server_finished(c: Client, raw: message.Raw, verify_data: u8[], out: Out): Result[ClientRun, HandshakeError] {
@@ -1848,7 +1857,6 @@ function __on_encrypted_extensions(c: Client, kind: i32, m: message.Message, out
       return Err(OutOfOrder(kind));
     }
   }
-  return Err(OutOfOrder(kind));
 }
 
 function __on_certificate(c: Client, kind: i32, m: message.Message, out: Out): Result[ClientRun, HandshakeError] {
@@ -1863,7 +1871,8 @@ function __on_certificate(c: Client, kind: i32, m: message.Message, out: Out): R
       }
     },
     message.CertificateMsg(cert) => {
-      return Ok(ClientRun { client: Client { ...c, chain: __chain(cert)?, state: C_WAIT_CERTIFICATE_VERIFY }, out: out });
+      let (chain, stapled) = __chain(c, cert)?;
+      return Ok(ClientRun { client: Client { ...c, chain: chain, stapled: stapled, state: C_WAIT_CERTIFICATE_VERIFY }, out: out });
     },
     _ => {
       return Err(OutOfOrder(kind));
@@ -1872,25 +1881,45 @@ function __on_certificate(c: Client, kind: i32, m: message.Message, out: Out): R
   return Err(OutOfOrder(kind));
 }
 
-function __chain(cert: message.Certificate): Result[u8[][], HandshakeError] {
+// The chain of a Certificate and the OCSP response stapled to its leaf.
+function __chain(c: Client, cert: message.Certificate): Result[(u8[][], u8[]), HandshakeError] {
   if (cert.context.len() != 0) {
     return Err(Illegal("certificate_request_context"));
   }
   if (cert.entries.len() == 0) {
     return Err(Message(message.DecodeError("certificate_list")));
   }
+  let asked = __has_extension(c.hello.extensions, message.EXT_STATUS_REQUEST);
   let chain: u8[][] = [];
+  let stapled: u8[] = [];
   let i = 0;
   while (i < cert.entries.len()) {
     // RFC 8446 section 4.4.2: an entry has only the extensions that the
-    // ClientHello asked for, and this client asks for none.
-    if (cert.entries[i].extensions.len() != 0) {
-      return Err(Illegal("certificate entry extension"));
+    // ClientHello asked for. This client can ask only for status_request.
+    for e in cert.entries[i].extensions {
+      if (e.kind != message.EXT_STATUS_REQUEST || !asked) {
+        return Err(Illegal("certificate entry extension"));
+      }
+      let response = __status(message.ocsp_response(e.data))?;
+      if (i == 0) {
+        stapled = response;
+      }
     }
     chain = chain.append(cert.entries[i].data);
     i += 1;
   }
-  return Ok(chain);
+  return Ok((chain, stapled));
+}
+
+function __status(r: Result[u8[], message.MsgError]): Result[u8[], HandshakeError] {
+  match (r) {
+    Ok(b) => {
+      return Ok(b);
+    },
+    Err(e) => {
+      return Err(Message(e));
+    }
+  }
 }
 
 function __on_certificate_verify(c: Client, next: Client, kind: i32, m: message.Message, out: Out): Result[ClientRun, HandshakeError] {
@@ -1900,14 +1929,13 @@ function __on_certificate_verify(c: Client, next: Client, kind: i32, m: message.
         return Err(Illegal("signature scheme"));
       }
       let signed = certificate_verify_content(true, __hash(c.conn));
-      let ev = VerifyServer(Verification { chain: c.chain, scheme: v.scheme, signed: signed, signature: v.signature, tls12: false });
+      let ev = VerifyServer(Verification { chain: c.chain, scheme: v.scheme, signed: signed, signature: v.signature, tls12: false, stapled: c.stapled });
       return Ok(ClientRun { client: Client { ...next, state: C_WAIT_VERDICT }, out: Out { ...out, events: out.events.append(ev) } });
     },
     _ => {
       return Err(OutOfOrder(kind));
     }
   }
-  return Err(OutOfOrder(kind));
 }
 
 function __client_after(c: Client, kind: i32, m: message.Message, out: Out): Result[ClientRun, HandshakeError] {
@@ -1926,7 +1954,6 @@ function __client_after(c: Client, kind: i32, m: message.Message, out: Out): Res
       return Err(OutOfOrder(kind));
     }
   }
-  return Err(OutOfOrder(kind));
 }
 
 function __client_parked(state: i32): boolean {
@@ -1967,7 +1994,6 @@ function __has_extension(exts: message.Extension[], kind: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 // A HelloRetryRequest commits the server to TLS 1.3, and a server that speaks TLS 1.3 marks a downgrade in its random.
@@ -2005,6 +2031,11 @@ function __server_hello12(c: Client, raw: message.Raw, h: message.ServerHello, o
       if (e.data.len() != 0 || !__has_extension(c.hello.extensions, message.EXT_SERVER_NAME)) {
         return Err(UnsupportedExtension(e.kind));
       }
+    } else if (e.kind == message.EXT_STATUS_REQUEST) {
+      // RFC 6066 section 8: an empty status_request says that a CertificateStatus can follow the Certificate.
+      if (e.data.len() != 0 || !__has_extension(c.hello.extensions, message.EXT_STATUS_REQUEST)) {
+        return Err(UnsupportedExtension(e.kind));
+      }
     } else if (e.kind != tls12.EXT_EC_POINT_FORMATS) {
       return Err(UnsupportedExtension(e.kind));
     }
@@ -2038,6 +2069,10 @@ function __client_message12(c: Client, raw: message.Raw, out: Out): Result[Clien
         return Err(Message(e));
       }
     }
+  }
+  // A server can omit the CertificateStatus that its ServerHello announced.
+  if (c.state == C12_WAIT_KEY_EXCHANGE && raw.kind == message.CERTIFICATE_STATUS && c.stapled.len() == 0 && __has_extension(c.peer_extensions, message.EXT_STATUS_REQUEST)) {
+    return Ok(ClientRun { client: Client { ...next, stapled: __status(tls12.certificate_status(raw.bytes))? }, out: out });
   }
   if (c.state == C12_WAIT_KEY_EXCHANGE && raw.kind == message.SERVER_KEY_EXCHANGE) {
     return __key_exchange12(next, raw, out);
@@ -2080,7 +2115,7 @@ function __key_exchange12(c: Client, raw: message.Raw, out: Out): Result[ClientR
     return Err(Illegal("signature scheme"));
   }
   let signed = __cat(__join(c.hello.random, c.server_random), kx.params);
-  let ev = VerifyServer(Verification { chain: c.chain, scheme: kx.scheme, signed: signed, signature: kx.signature, tls12: true });
+  let ev = VerifyServer(Verification { chain: c.chain, scheme: kx.scheme, signed: signed, signature: kx.signature, tls12: true, stapled: c.stapled });
   return Ok(ClientRun { client: Client { ...c, key_exchange: kx, state: C12_WAIT_VERDICT }, out: Out { ...out, events: out.events.append(ev) } });
 }
 
@@ -2109,7 +2144,6 @@ function __share12(c: Client): Result[keyshare.ClientShare, HandshakeError] {
       return Err(KeyShare(e));
     }
   }
-  return Err(Illegal("named_curve"));
 }
 
 // After the ServerHelloDone: the client's certificate when the server asked for one, the ClientKeyExchange, a
@@ -2224,7 +2258,6 @@ function __next_record(records: record.Record[], i: i32, wire: [u8], at: i32): R
       return Err(Record(e));
     }
   }
-  return Err(Misuse("deframe"));
 }
 
 function __rest(records: record.Record[], from: i32): record.Record[] {
@@ -2246,7 +2279,6 @@ function __whole(wire: [u8]): Result[i32, HandshakeError] {
       return Err(Record(e));
     }
   }
-  return Err(Misuse("deframe"));
 }
 
 struct Held { held: record.Record[], inbox: u8[] }
@@ -2272,7 +2304,6 @@ function __held(inbox: u8[], rest: record.Record[], wire: [u8], at: i32): Result
       return Err(Record(e));
     }
   }
-  return Err(Misuse("deframe"));
 }
 
 // The bytes a read runs: the partial record already held, then the input.
@@ -2478,7 +2509,7 @@ pub function client_restore(saved: [u8]): Result[Client, HandshakeError] {
       return Err(Misuse("client_restore"));
     }
   }
-  return Ok(Client { conn: conn, state: C_CONNECTED, hello: none, alpn_offered: [], share: share, more_shares: [], spare: [], retry_suite: 0, hs: hs, client_hs: [], server_hs: [], chain: [], alpn: alpn, requested: false, request_context: [], resume: None, resumed: false, res_master: [], own_chain: [], sign_schemes: [], request_schemes: [], own_scheme: 0, flight: [], client_ap: [], server_ap: [], peer_extensions: [], tls12: false, suite12: 0, server_random: [], key_exchange: __no_key_exchange(), master12: [], early: EARLY_NONE });
+  return Ok(Client { conn: conn, state: C_CONNECTED, hello: none, alpn_offered: [], share: share, more_shares: [], spare: [], retry_suite: 0, hs: hs, client_hs: [], server_hs: [], chain: [], alpn: alpn, requested: false, request_context: [], resume: None, resumed: false, res_master: [], own_chain: [], sign_schemes: [], request_schemes: [], own_scheme: 0, flight: [], client_ap: [], server_ap: [], peer_extensions: [], tls12: false, suite12: 0, server_random: [], key_exchange: __no_key_exchange(), master12: [], early: EARLY_NONE, stapled: [] });
 }
 ```
 
@@ -2541,7 +2572,7 @@ function __saved_fields(saved: [u8], from: i32): Result[u8[][], HandshakeError] 
 
 ```fern
 <<46 pub struct ServerConfig>>=
-pub struct ServerConfig { chain: u8[][], schemes: i32[], suites: keyschedule.CipherSuite[], groups: keyshare.Group[], alpn: string[], request_client_certificate: boolean, quic: boolean, extensions: message.Extension[], early_data: boolean, entry_extensions: message.Extension[] }
+pub struct ServerConfig { chain: u8[][], schemes: i32[], suites: keyschedule.CipherSuite[], groups: keyshare.Group[], alpn: string[], request_client_certificate: boolean, quic: boolean, extensions: message.Extension[], early_data: boolean, ocsp_response: u8[] }
 ```
 
 ### `47 pub function server_config(chain: u8[][], schemes: i32[]): ServerConfig`
@@ -2549,7 +2580,7 @@ pub struct ServerConfig { chain: u8[][], schemes: i32[], suites: keyschedule.Cip
 ```fern
 <<47 pub function server_config(chain: u8[][], schemes: i32[]): ServerConfig>>=
 pub function server_config(chain: u8[][], schemes: i32[]): ServerConfig {
-  return ServerConfig { chain: chain, schemes: schemes, suites: [keyschedule.Aes128GcmSha256, keyschedule.Aes256GcmSha384, keyschedule.ChaCha20Poly1305Sha256], groups: [keyshare.X25519MlKem768, keyshare.X25519, keyshare.Secp256r1, keyshare.Secp256r1MlKem768], alpn: [], request_client_certificate: false, quic: false, extensions: [], early_data: false, entry_extensions: [] };
+  return ServerConfig { chain: chain, schemes: schemes, suites: [keyschedule.Aes128GcmSha256, keyschedule.Aes256GcmSha384, keyschedule.ChaCha20Poly1305Sha256], groups: [keyshare.X25519MlKem768, keyshare.X25519, keyshare.Secp256r1, keyshare.Secp256r1MlKem768], alpn: [], request_client_certificate: false, quic: false, extensions: [], early_data: false, ocsp_response: [] };
 }
 ```
 
@@ -2669,7 +2700,6 @@ function __ext(exts: message.Extension[], kind: i32, what: string): Result[u8[],
       return Err(MissingExtension(what));
     }
   }
-  return Err(MissingExtension(what));
 }
 
 function __codes(r: Result[i32[], message.MsgError]): Result[i32[], HandshakeError] {
@@ -2681,7 +2711,6 @@ function __codes(r: Result[i32[], message.MsgError]): Result[i32[], HandshakeErr
       return Err(Message(e));
     }
   }
-  return Ok([]);
 }
 ```
 
@@ -2705,7 +2734,6 @@ function __client_shares(h: message.ClientHello): Result[message.KeyShareEntry[]
       return Err(Message(e));
     }
   }
-  return Err(MissingExtension("key_share"));
 }
 
 function __choose_share(s: Server, h: message.ClientHello): Result[Choice, HandshakeError] {
@@ -2767,7 +2795,6 @@ function __choose_alpn(s: Server, h: message.ClientHello): Result[string, Handsh
       return Ok("");
     }
   }
-  return Ok("");
 }
 
 function __server_name(h: message.ClientHello): Result[string, HandshakeError] {
@@ -2786,7 +2813,6 @@ function __server_name(h: message.ClientHello): Result[string, HandshakeError] {
       return Ok("");
     }
   }
-  return Ok("");
 }
 
 function __as_client_hello(raw: message.Raw): Result[message.ClientHello, HandshakeError] {
@@ -2798,7 +2824,6 @@ function __as_client_hello(raw: message.Raw): Result[message.ClientHello, Handsh
       return Err(OutOfOrder(raw.kind));
     }
   }
-  return Err(OutOfOrder(raw.kind));
 }
 
 function __offers_tls13(h: message.ClientHello): Result[boolean, HandshakeError] {
@@ -2852,7 +2877,6 @@ function __answer_share(s: Server, choice: Choice): Result[keyshare.ServerShare,
       return Err(KeyShare(e));
     }
   }
-  return Err(HandshakeFailure("key share"));
 }
 
 function __encrypted_extensions_msg(s: Server, alpn: string): u8[] {
@@ -2877,11 +2901,10 @@ function __server_flight(s: Server, alpn: string): u8[] {
   let entries: message.CertificateEntry[] = [];
   let i = 0;
   while (i < s.config.chain.len()) {
-    // The extensions of the entry of the leaf, such as a stapled status.
-    // The caller gives them only when the ClientHello asked for them.
+    // The leaf has the stapled OCSP response when the ClientHello asks for one.
     let exts: message.Extension[] = [];
-    if (i == 0) {
-      exts = s.config.entry_extensions;
+    if (i == 0 && s.config.ocsp_response.len() > 0 && message.asks_ocsp(message.find(s.peer_extensions, message.EXT_STATUS_REQUEST).unwrap_or([]))) {
+      exts = [message.ext_certificate_status(s.config.ocsp_response)];
     }
     entries = entries.append(message.CertificateEntry { data: s.config.chain[i], extensions: exts });
     i += 1;
@@ -2956,7 +2979,6 @@ function __offered_psks(h: message.ClientHello): Result[Option[message.OfferedPs
       return Ok(None);
     }
   }
-  return Ok(None);
 }
 
 function __serve_hello(s: Server, raw: message.Raw, h: message.ClientHello, n: Negotiated, psk: [u8], index: i32, early: boolean, out: Out): Result[ServerRun, HandshakeError] {
@@ -3087,7 +3109,7 @@ function __client_certificate(s: Server, raw: message.Raw, cert: message.Certifi
   }
   let conn = Conn { ...s.conn, transcript: __join(s.conn.transcript, raw.bytes) };
   if (cert.entries.len() == 0) {
-    let ev = VerifyClient(Verification { chain: [], scheme: 0, signed: [], signature: [], tls12: false });
+    let ev = VerifyClient(Verification { chain: [], scheme: 0, signed: [], signature: [], tls12: false, stapled: [] });
     return Ok(ServerRun { server: Server { ...s, conn: conn, state: S_WAIT_CLIENT_VERDICT }, out: Out { ...out, events: out.events.append(ev) } });
   }
   let chain: u8[][] = [];
@@ -3103,7 +3125,7 @@ function __client_verify(s: Server, raw: message.Raw, v: message.CertificateVeri
   }
   let signed = certificate_verify_content(false, __hash(s.conn));
   let conn = Conn { ...s.conn, transcript: __join(s.conn.transcript, raw.bytes) };
-  let ev = VerifyClient(Verification { chain: s.client_chain, scheme: v.scheme, signed: signed, signature: v.signature, tls12: false });
+  let ev = VerifyClient(Verification { chain: s.client_chain, scheme: v.scheme, signed: signed, signature: v.signature, tls12: false, stapled: [] });
   return Ok(ServerRun { server: Server { ...s, conn: conn, state: S_WAIT_CLIENT_VERDICT }, out: Out { ...out, events: out.events.append(ev) } });
 }
 
@@ -3228,7 +3250,6 @@ pub function (s: Server) read_alerting(input: [u8]): Result[ServerStep, Refusal]
       return Err(Refusal { error: e, alert: alert });
     }
   }
-  return Err(Refusal { error: Misuse("read"), alert: [] });
 }
 
 // The error of a record header that no record can have: a type that is not one, or a length over the limit.
@@ -3242,7 +3263,6 @@ pub function header_error(header: [u8]): Option[HandshakeError] {
       return Some(Record(e));
     }
   }
-  return None;
 }
 
 // header_error for a server, with the alert that it sends.
@@ -3312,7 +3332,6 @@ pub function (s: Server) resume(choice: Option[Resumed]): Result[ServerStep, Han
       return __server_run(r.server, [], r.out);
     }
   }
-  return Err(Misuse("resume"));
 }
 
 // __takes_early says the server takes the early data the client offers:
@@ -3393,7 +3412,6 @@ function __write_framed(c: Conn, own buf: u8[]): Result[Wrote, HandshakeError] {
       return Err(Record(e));
     }
   }
-  return Err(Misuse("write"));
 }
 
 pub function (s: Server) write(data: [u8]): Result[ServerStep, HandshakeError] {

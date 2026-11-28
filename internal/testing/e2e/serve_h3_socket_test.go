@@ -81,9 +81,12 @@ func TestServeH3SocketX86_64(t *testing.T) {
   return (key, http.ok(key));
 }
 ` + src[end:]
-		src = strings.Replace(src, "serve.run(0, serve.config().with_tls(server.config(id, rand.bytes(32))).with_h3(), handle)", "serve.supervise_with(0, serve.Config { ...serve.config().with_tls(server.config(id, rand.bytes(32))).with_h3(), workers: 2 }, \"\", worker)", 1)
+		src = strings.Replace(src, "serve.run(0, secure.with_h3(), handle)", "serve.supervise_with(0, serve.Config { ...secure.with_h3(), workers: 2 }, \"\", worker)", 1)
 		bin := build(t, "socket_workers", src)
 		addr, _ := e2eharness.StartInheritedServer(t, runX86Bin(w.qemu, bin))
+		// The supervisor binds its UDP pool before a worker can accept TCP.
+		// Start the QUIC client deadline after that pool is listening.
+		e2eharness.WaitServerReady(t, addr)
 		_, port, _ := net.SplitHostPort(addr)
 		seen := map[string]bool{}
 		for i := 0; i < 32 && len(seen) < 2; i++ {
@@ -133,9 +136,9 @@ function main(): i32 {
   let out_count: i32 = 0;
   let in_count: i32 = 0;
   let first: string = "";
-  let started: Instant = clock.instant();
+  let started: time.Instant = clock.instant();
   while (!c.done() && clock.elapsed(started).cmp(time.duration_seconds(15)) < 0) {
-    let now: Instant = clock.instant();
+    let now: time.Instant = clock.instant();
     let next: h3q.Conn = c.transmit(now);
     let out: u8[][] = next.datagrams();
     next = next.sent();

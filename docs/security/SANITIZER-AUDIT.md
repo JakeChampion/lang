@@ -32,9 +32,10 @@ The suites that pin the detectors run on both native targets and under the sanit
 ## What the detectors do not see
 
 - A raw read after free. `__load_*` through a dangling raw pointer touches no count, so the quarantine never sees it. The quarantine fills the payload with the poison pattern, so the read returns the pattern and not the bytes the block held ([QUARANTINE.md](QUARANTINE.md)).
-- A write more than 16 bytes past a block, or a write past a block that is never released. The redzone after each block is 16 bytes, and the release of the block reads it. A write beyond it lands in the next block's header or payload. The next release or increment of that block then reports an over-release or nothing at all.
+- A write more than 16 bytes past a block. The redzone after each block is 16 bytes, and the release of the block reads it. A write beyond it lands in the next block's header or payload. The next release or increment of that block then reports an over-release or nothing at all.
+- A write in the class past the request of a block that is never released. The leak census at exit reads the redzone after the class of each live block, on the native targets and on wasm. It does not read the words of the class past the request, because a string grows into those words.
 - An uninitialised raw read. `__alloc` does not zero its block, and the sanitizer has no shadow memory to tell a written byte from an unwritten one.
-- A misaligned ordinary raw access. The native targets accept a misaligned `__load_*` and `__store_*`. Under `-sanitize` on a hosted target, each `__atomic_*` builtin checks that its address is a multiple of 8. A misaligned address reports `fern-sanitizer: misaligned atomic` with exit 124 (`TestSelfHostSanitizeMisalignedAtomic`). A kernel image has no check, because the report needs a host.
+- A misaligned ordinary raw access. The native targets accept a misaligned `__load_*` and `__store_*`. Under `-sanitize` on a hosted target, each `__atomic_*` builtin checks that its address is a multiple of 8. A misaligned address reports `fern-sanitizer: misaligned atomic` with exit 124 (`TestSelfHostSanitizeMisalignedAtomic`, and `TestArm64DarwinSanitize` on Apple Silicon). A kernel image has no check, because the report needs a host.
 - A reference cycle. The census reports it as live bytes without attribution.
 - A stale reference that is only read through raw builtins, which is the first case again.
 
@@ -46,4 +47,5 @@ Shadow memory costs one bit to one byte per arena byte and a check on every raw 
 
 - The count detectors cover reference-counted misuse only. Raw memory misuse through the raw builtins is the unsafe surface of [UNSAFE-INVENTORY.md](UNSAFE-INVENTORY.md). Its detectors are the arena-bounds check of `__free` and, under `-sanitize`, three more. The first is the abort on a second `__free` of a quarantined block. The second is the redzone check at every `__free` ([ALLOCATOR-AUDIT.md](ALLOCATOR-AUDIT.md)). The third is the alignment check of each atomic.
 - The quarantine holds a byte budget, 64 MiB unless `-quarantine SIZE` gives another. A use after free older than the budget is a silent reuse again ([QUARANTINE.md](QUARANTINE.md)).
+- `docs/SANITIZER.md` ("Combinations with other switches") lists the switches that change a sanitized build and the targets that refuse one. A kernel image or a freestanding library has no host for a report, so the compiler refuses `-sanitize` there.
 - There is no source-span attribution beyond the backtrace. A report names the function, not the line, unless `-g` and `addr2line` resolve it.

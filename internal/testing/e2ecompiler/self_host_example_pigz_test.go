@@ -463,6 +463,35 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 				bin := pigzNamed(t, cli.arm64Binary(t, src))
 				port = func(args ...string) *exec.Cmd { return runArm64Bin(qemu, bin, args...) }
 			}
+			t.Run("recursive byte paths", func(t *testing.T) {
+				dir := t.TempDir()
+				paths := []string{"plain", "bad\xff", "dir\xfe/nested\x80"}
+				for _, path := range paths {
+					pigzWrite(t, filepath.Join(dir, path), []byte(path), 0o644)
+				}
+				cmd := port("-r", "-p1", ".")
+				cmd.Dir = dir
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("compress: %v: %s", err, out)
+				}
+				for _, path := range paths {
+					data, err := os.ReadFile(filepath.Join(dir, path+".gz"))
+					if err != nil || len(data) < 10 || !bytes.HasPrefix(data[10:], append([]byte(filepath.Base(path)), 0)) {
+						t.Fatalf("missing gzip member or wrong header name for %q: %v", path, err)
+					}
+				}
+				cmd = port("-dr", ".")
+				cmd.Dir = dir
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("decompress: %v: %s", err, out)
+				}
+				for _, path := range paths {
+					got, err := os.ReadFile(filepath.Join(dir, path))
+					if err != nil || string(got) != path {
+						t.Errorf("round trip of %q: got %q, err %v", path, got, err)
+					}
+				}
+			})
 			files := pigzInputs(t, func(dir string, args ...string) []byte {
 				cmd := port(args...)
 				cmd.Dir = dir

@@ -105,9 +105,35 @@ A `Socket` held as a `Socket` is refused the same way.
 | A local read out of a borrowed structure, passed to an `own` parameter at its last use, when its type cannot hold a handle | accepted | `local_read_from_borrowed_struct_moves_at_last_use` |
 | A handle read out of a borrowed structure, passed to an `own` parameter at its last use | `E051` | `diag_e051_handle_local_read_from_borrowed_struct` |
 | A fresh local that an assignment gives a borrowed handle, or an alias of a borrowed parameter, passed to an `own` parameter or consumed by a method | `E051` | `diag_e051_fresh_local_reassigned_from_a_borrow` |
+| A record that a function makes from its borrowed `Writer`, used after the close of the `Writer` | `E050` | `diag_e050_handle_kept_by_borrowing_call` |
+| The result of a function that returns its borrowed `Reader`, read after the close of the `Reader` | `E050` | `diag_e050_handle_returned_by_borrowing_call` |
+| A result that holds a handle of another kind than the borrowed argument or receiver, used after the close of the argument | accepted | `handle_lent_only_to_a_result_of_its_kind` |
+| A handle moved into the literal argument of a call, and a later call that borrows the local that the first call initialized | accepted | `owner_moved_into_an_argument_lends_through_its_holder` |
+| A local that borrows a handle directly, used after the handle moved into another local | `E050` | `diag_e050_direct_borrow_after_owner_moved_into_holder` |
+| A map that `insert` returns, or an array that `append` returns, used after the close of the handle it holds | `E050` | `diag_e050_handle_kept_by_builtin_map_insert`, `diag_e050_handle_kept_by_builtin_array_append` |
+| A built-in method result that cannot hold a handle, used after the close, and a close after the last use of the map that holds the handle | accepted | `builtin_method_lends_only_to_a_holder_of_its_kind` |
+| An array that an assignment replaces after the close of its handle, used after the assignment | accepted | `handle_holder_reassigned_after_close` |
+| A holder that an assignment replaces on one branch only, used after the branches join | `E050` | `diag_e050_handle_holder_reassigned_on_one_branch` |
 
 The rows for `diag_e051_variant_result_borrows_its_payload` and `diag_e051_local_from_borrowing_call` close two holes that the consuming close exposed.
+
+A declared function lends each borrowed argument to its result, and a declared method also lends its receiver.
+An argument lends only when the result type can hold a handle of a kind that the argument type can hold.
+A type parameter, a callback and a type with no declaration can hold every kind.
+Before this rule, a function could keep a borrowed `Writer` in the record that it returned.
+A write through the record after the close went to the next file that took the descriptor number.
 A variant constructor carries its payload, so its result borrows what the payload borrows.
+A built-in method, such as `Map.insert` or the array `append`, has no declaration.
+It lends its receiver and each argument to a result that can hold a handle of their kind.
+The methods that open a file or a directory under a `Dir` are fresh.
+
+A local that an assignment gives a value keeps the loans of each of its definitions.
+This applies when its declared container names a callback or a built-in handle.
+A record with a handle field does not keep its loans across an assignment yet (#17537).
+An assignment that does not read the holder replaces its whole value.
+When a lender was consumed before such an assignment, and the new value does not borrow from it, the holder no longer borrows from that lender.
+This end holds after a join only when each branch that runs on makes it.
+A loop drops it for each holder that the loop body assigns or declares.
 
 A generic type parameter can hold a handle after substitution.
 An identity function retains that borrow in its result.
@@ -220,6 +246,7 @@ The proof uses an unchanged parameter, no whole-owner read, and one read of that
 | A payload taken in a loop from a field of an unpacked local | accepted | `handle_payload_closes_in_loop_from_unpack` |
 | A field closed by a call that reads other fields of its owner | accepted | `handle_field_closes_beside_other_field_reads` |
 | A field moved by a call that reads the same field in another argument | `E051` | `diag_e051_handle_field_moved_beside_same_field` |
+| A field of an `own` parameter closed by a call in a match tag whose arms all leave the statement | accepted | `owned_field_moves_in_match_tag` |
 | An own parameter closed each round of a loop | `E050` | `diag_e050_owned_handle_consumed_inside_loop` |
 
 Both checkers report the same code at the same position for each row.
@@ -287,3 +314,14 @@ This proof does not copy a borrowed Cell or callback payload.
 Local and parameter names that shadow `cell_new` keep their resolved callable contracts.
 
 The `diag_e051_cell_constructor_*` cases and `cell_constructor_result_ownership` check these rules.
+
+A call `slot.set(payload)` gives the borrow of its payload to the cell.
+A helper that returns the cell after that call retains the borrow.
+A local cell that gets a borrowed payload is not an owned value at its last use.
+The rule also applies through an alias `let alias = slot`, because both names refer to one cell.
+A fresh payload, an own input, or a local at its last use keeps the cell owned.
+An own Cell parameter that gets a borrowed payload is borrowed.
+It cannot go to an own parameter or to an `own` result.
+A borrowed snapshot that the function only reads is still valid.
+
+The `diag_e051_cell_setter_*` cases and `cell_setter_owned_payloads` check these rules.

@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"sort"
+
+	"github.com/jakechampion/lang/internal/syntax/ast"
 )
 
 // rawMemory is the byte arena behind __alloc. A value's own memory has no
@@ -137,6 +139,46 @@ func builtinRawFree(ip *Interp, args []Value) (Value, error) {
 	return Void{}, ip.raw.release("__free", a[0], a[1])
 }
 
+func (i *Interp) bytesDataArgument(expr ast.Expr, env *env) ast.Expr {
+	call, ok := expr.(*ast.Call)
+	if !ok || len(call.Args) != 1 {
+		return nil
+	}
+	id, ok := call.Callee.(*ast.Ident)
+	if !ok || id.Name != "__bytes_data" {
+		return nil
+	}
+	if _, bound := env.get(id.Name); bound && !id.Builtin {
+		return nil
+	}
+	if _, defined := i.Funcs[id.Name]; defined {
+		return nil
+	}
+	return call.Args[0]
+}
+
+func builtinRawMemcpyFromView(ip *Interp, args []Value) (Value, error) {
+	const name = "__memcpy"
+	dst, ok := args[0].(Number)
+	n, sizeOK := args[2].(Number)
+	if !ok || !sizeOK {
+		return nil, fmt.Errorf("%s: destination and length must be numbers", name)
+	}
+	b, err := byteView(name, args[1])
+	if err != nil {
+		return nil, err
+	}
+	if n < 0 || int64(n) > int64(len(b)) {
+		return nil, fmt.Errorf("%s: length %d exceeds source view bounds [0, %d]", name, n, len(b))
+	}
+	span, err := ip.raw.span(name, int64(dst), int64(n))
+	if err != nil {
+		return nil, err
+	}
+	copy(span, b[:n])
+	return Void{}, nil
+}
+
 func builtinRawMemcpy(ip *Interp, args []Value) (Value, error) {
 	a, err := rawArgs("__memcpy", args, 3)
 	if err != nil {
@@ -170,6 +212,42 @@ func builtinRawMemset(ip *Interp, args []Value) (Value, error) {
 		dst[k] = byte(a[1])
 	}
 	return Void{}, nil
+}
+
+// The oracle serves secret pages from the raw arena. The arena is a Go slice
+// that can move, so the oracle cannot lock it and answers ENOSYS.
+func builtinSecretMap(ip *Interp, args []Value) (Value, error) {
+	a, err := rawArgs("secret_map", args, 1)
+	if err != nil {
+		return nil, err
+	}
+	if a[0] <= 0 {
+		return Number(-22), nil
+	}
+	return Number(ip.raw.alloc(a[0])), nil
+}
+
+func builtinSecretLock(_ *Interp, args []Value) (Value, error) {
+	if _, err := rawArgs("secret_lock", args, 2); err != nil {
+		return nil, err
+	}
+	return Number(-38), nil
+}
+
+func builtinSecretUnmap(ip *Interp, args []Value) (Value, error) {
+	a, err := rawArgs("secret_unmap", args, 2)
+	if err != nil {
+		return nil, err
+	}
+	dst, err := ip.raw.span("secret_unmap", a[0], a[1])
+	if err != nil {
+		return nil, err
+	}
+	clear(dst)
+	if err := ip.raw.release("secret_unmap", a[0], a[1]); err != nil {
+		return nil, err
+	}
+	return Number(0), nil
 }
 
 func rawLoad(name string, width int64, decode func([]byte) int64) func(*Interp, []Value) (Value, error) {
@@ -230,6 +308,9 @@ func registerRawMemory(i *Interp) {
 	}
 	i.Builtins["__alloc"] = &Builtin{Fn: builtinRawAlloc}
 	i.Builtins["__free"] = &Builtin{Fn: builtinRawFree}
+	i.Builtins["secret_map"] = &Builtin{Fn: builtinSecretMap}
+	i.Builtins["secret_lock"] = &Builtin{Fn: builtinSecretLock}
+	i.Builtins["secret_unmap"] = &Builtin{Fn: builtinSecretUnmap}
 	i.Builtins["__memcpy"] = &Builtin{Fn: builtinRawMemcpy}
 	i.Builtins["__memset"] = &Builtin{Fn: builtinRawMemset}
 	i.Builtins["__load_u8"] = &Builtin{Fn: rawLoad("__load_u8", 1, func(b []byte) int64 { return int64(b[0]) })}

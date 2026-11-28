@@ -100,7 +100,9 @@ function test_would_substitute(): test.TestOutcome {
   };
   let (ra, ka, virama) = (f.glyph(0x930), f.glyph(0x915), f.glyph(0x94D));
   let got = [f.has_script("dev2", false), f.has_script("dev2", true), f.has_script("mlm2", false), f.has_feature("dev2", "rphf"), f.has_feature("dev2", "pref"), f.would_substitute("dev2", "rphf", [ra, virama], true), f.would_substitute("dev2", "rphf", [ka, virama], true), f.would_substitute("dev2", "rphf", [ra], true), f.would_substitute("dev2", "blwf", [virama, ra], true)];
-  return test.assert_eq(got.map((b: boolean): string => if (b) { "1" } else { "0" }).join(""), "110101001");
+  let rphf = f.prepared_substitutions("dev2", "rphf");
+  let prepared = [truetype.would_substitute_lookups(rphf, [ra, virama], true), truetype.would_substitute_lookups(rphf, [ka, virama], true), truetype.would_substitute_lookups(rphf, [], true), truetype.would_substitute_lookups([], [ra, virama], true)];
+  return test.assert_eq(got.concat(prepared).map((b: boolean): string => if (b) { "1" } else { "0" }).join(""), "1101010011000");
 }
 
 // Each type and format of GSUB lookup, the flags that skip marks and
@@ -203,6 +205,56 @@ function test_prepared_coverage_range(): test.TestOutcome {
   return test.assert_eq(got + " " + joined(wide_ordinary.glyphs) + " " + idle_got, "63,64,65,66,126,12 0 101,401,401,99,4196 0 101,401,401,99,4196 12,13,200 2 0");
 }
 
+// `apply_each` gives the glyphs of one `apply` for each lookup, and takes
+// the same attempts. The first run has no glyph of the coverage 62..=65, so
+// the digest of the run tells that: the masks 1, 1 and 2 try 2, 2 and 1
+// glyphs. In the second run the lookup applies two times. In the third run
+// glyph 126 has the bit of 62 in the first word of the digest and glyph 48
+// has the bit of 62 in the second word, so the digest of the run holds the
+// coverage and each glyph does not. The last two runs put the first lookup
+// between two of a second lookup, with the coverage 66..=67. Glyph 32830 has
+// each bit of 62, so the first lookup tries it and does not apply. The
+// second lookup holds no glyph each time. Glyph 65 becomes 66, which the
+// second lookup holds only after that.
+function sequence_result(input: truetype.Run, each: truetype.Run, one: truetype.Run): string {
+  return joined(each.glyphs) + " " + (input.ops - each.ops).to_string() + " " + (one.ops - each.ops).to_string() + " " + (joined(one.glyphs) == joined(each.glyphs)).to_string() + ";";
+}
+
+function test_prepared_lookups_in_sequence(): test.TestOutcome {
+  let Some(base) = devanagari() else {
+    return test.fail("the font did not parse");
+  };
+  let data: u8[] = [
+    0, 1, 0, 0, 0, 0, 0, 0, 0, 10,  // GSUB header
+    0, 2, 0, 6, 0, 14,  // two lookups
+    0, 1, 0, 0, 0, 1, 0, 16,  // a substitution lookup
+    0, 1, 0, 0, 0, 1, 0, 24,  // a substitution lookup
+    0, 1, 0, 6, 0, 1,  // single substitution, delta +1
+    0, 2, 0, 1, 0, 62, 0, 65, 0, 0,  // coverage range 62..=65
+    0, 1, 0, 6, 0, 1,  // single substitution, delta +1
+    0, 2, 0, 1, 0, 66, 0, 67, 0, 0,  // coverage range 66..=67
+  ];
+  let font = truetype.Font { ...base, data: data, gsub: 0, gdef: -1 };
+  let p = font.prepare_lookup(0, false);
+  let q = font.prepare_lookup(1, false);
+  let inputs = [
+    truetype.run_of([12, 13, 200], [0, 1, 2], [1, 0, 3]),
+    truetype.run_of([62, 12, 200], [0, 1, 2], [1, 1, 1]),
+    truetype.run_of([126, 48], [0, 1], [1, 1]),
+  ];
+  let got = "";
+  for input in inputs {
+    let each = truetype.apply_each([p, p, p], input, [1, 1, 2], [0, 0, 0]);
+    let one = p.apply(p.apply(p.apply(input, 1, 0), 1, 0), 2, 0);
+    got = got + sequence_result(input, each, one);
+  }
+  for input in [truetype.run_of([32830, 12], [0, 1], [1, 1]), truetype.run_of([65, 12], [0, 1], [1, 1])] {
+    let each = truetype.apply_each([q, p, q], input, [1, 1, 1], [0, 0, 0]);
+    got = got + sequence_result(input, each, q.apply(p.apply(q.apply(input, 1, 0), 1, 0), 1, 0));
+  }
+  return test.assert_eq(got, "12,13,200 5 0 true;64,12,200 6 0 true;126,48 4 0 true;32830,12 6 0 true;67,12 6 0 true;");
+}
+
 // A reverse chaining substitution inside an extension lookup replaces 7
 // with 8 only before another 7. Scanning from the right skips the first 7.
 function test_prepared_reverse_extension(): test.TestOutcome {
@@ -235,6 +287,89 @@ function gsub_of_subtables(kind: i32, n: i32, sub: u8[]): u8[] {
     data = data.append((at >> 8) as u8).append((at & 255) as u8);
   }
   return data.concat(sub);
+}
+
+// A GSUB table with two lookups. Lookup 0 has the type `kind` and the one
+// subtable `sub`. Lookup 1 adds 100 to each glyph from 1 to 50.
+function gsub_of_context(kind: i32, sub: u8[]): u8[] {
+  let data: u8[] = [
+    0, 1, 0, 0, 0, 0, 0, 0, 0, 10,  // GSUB header
+    0, 2, 0, 6, 0, 14,  // two lookups
+    0, kind as u8, 0, 0, 0, 1, 0, 32,  // lookup 0, with its subtable last
+    0, 1, 0, 0, 0, 1, 0, 8,  // lookup 1
+    0, 1, 0, 6, 0, 100,  // single substitution, delta +100
+    0, 2, 0, 1, 0, 1, 0, 50, 0, 0,  // coverage range 1..=50
+  ];
+  return data.concat(sub);
+}
+
+// The glyphs of `input` after lookup 0 of a table of `gsub_of_context`,
+// when `substitute` and a prepared lookup give the same glyphs.
+function context_glyphs(base: truetype.Font, kind: i32, sub: u8[], input: i32[]): string {
+  let font = truetype.Font { ...base, data: gsub_of_context(kind, sub), gsub: 0, gdef: -1 };
+  let clusters: i32[] = [];
+  let masks: i32[] = [];
+  for k in 0..input.len() {
+    clusters = clusters.append(k);
+    masks = masks.append(1);
+  }
+  let run = truetype.run_of(input, clusters, masks);
+  let plain = joined(font.substitute(run, 0, 1, 0).glyphs);
+  let prepared = joined(font.prepare_lookup(0, false).apply(run, 1, 0).glyphs);
+  return if (plain == prepared) { plain } else { plain + " != " + prepared };
+}
+
+// A context and a chaining context find the parts of a rule in each format.
+// Each rule applies lookup 1 at one glyph of its input. A rule does not
+// apply when its input, the glyph before it or the glyph after it is not
+// there.
+function test_context_formats(): test.TestOutcome {
+  let Some(base) = devanagari() else {
+    return test.fail("the font did not parse");
+  };
+  // Format 1: glyph 5 then glyph 6, and lookup 1 at the second glyph.
+  let glyphs: u8[] = [
+    0, 1, 0, 8, 0, 1, 0, 14,
+    0, 1, 0, 1, 0, 5,  // coverage: 5
+    0, 1, 0, 4,  // one rule
+    0, 2, 0, 1, 0, 6, 0, 1, 0, 1,
+  ];
+  // Format 3: a coverage of 5 then a coverage of 6, and lookup 1 at the
+  // first glyph.
+  let coverages: u8[] = [
+    0, 3, 0, 2, 0, 1, 0, 14, 0, 20, 0, 0, 0, 1,
+    0, 1, 0, 1, 0, 5,
+    0, 1, 0, 1, 0, 6,
+  ];
+  // Chaining format 3: glyph 5 after glyph 8 and before glyph 6.
+  let chained_coverages: u8[] = [
+    0, 3, 0, 1, 0, 20, 0, 1, 0, 26, 0, 1, 0, 32, 0, 1, 0, 0, 0, 1,
+    0, 1, 0, 1, 0, 8,
+    0, 1, 0, 1, 0, 5,
+    0, 1, 0, 1, 0, 6,
+  ];
+  // Chaining format 1: glyphs 5 and 6 after glyph 8 and before glyph 7, and
+  // lookup 1 at the second glyph.
+  let chained_glyphs: u8[] = [
+    0, 1, 0, 8, 0, 1, 0, 14,
+    0, 1, 0, 1, 0, 5,  // coverage: 5
+    0, 1, 0, 4,  // one rule
+    0, 1, 0, 8, 0, 2, 0, 6, 0, 1, 0, 7, 0, 1, 0, 1, 0, 1,
+  ];
+  // Chaining format 2: the same rule with the classes 1 to 4 for the glyphs
+  // 5 to 8.
+  let chained_classes: u8[] = [
+    0, 2, 0, 16, 0, 22, 0, 22, 0, 22, 0, 2, 0, 0, 0, 36,
+    0, 1, 0, 1, 0, 5,  // coverage: 5
+    0, 1, 0, 5, 0, 4, 0, 1, 0, 2, 0, 3, 0, 4,  // classes
+    0, 1, 0, 4,  // one rule for class 1
+    0, 1, 0, 4, 0, 2, 0, 2, 0, 1, 0, 3, 0, 1, 0, 1, 0, 1,
+  ];
+  let got = context_glyphs(base, 5, glyphs, [5, 6, 5, 7, 5]) + " " + context_glyphs(base, 5, coverages, [5, 6, 5, 7, 5]);
+  got = got + " " + context_glyphs(base, 6, chained_coverages, [5, 6, 8, 5, 6, 8, 5, 7, 8, 5]);
+  got = got + " " + context_glyphs(base, 6, chained_glyphs, [5, 6, 7, 8, 5, 6, 7, 8, 5, 6, 6, 8, 5, 6]);
+  got = got + " " + context_glyphs(base, 6, chained_classes, [5, 6, 7, 8, 5, 6, 7, 8, 5, 6, 6, 8, 5, 6]);
+  return test.assert_eq(got, "5,106,5,7,5 105,6,5,7,5 5,6,8,105,6,8,5,7,8,5 5,6,7,8,5,106,7,8,5,6,6,8,5,6 5,6,7,8,5,106,7,8,5,6,6,8,5,6");
 }
 
 // A lookup can declare 65535 subtables. Each 64 subtables that a glyph
@@ -273,13 +408,13 @@ function test_a_cut_font_does_not_crash(): test.TestOutcome {
   return test.assert_eq(shaped > 0, true);
 }
 
-// The class table of a prepared lookup holds the class that GDEF gives each
-// glyph, and a font with no GDEF table has no class table.
+// The class table of `with_glyph_classes` holds the class that GDEF gives
+// each glyph, and a font with no GDEF table has no class table.
 function test_glyph_classes_match_gdef(): test.TestOutcome {
   let Some(f) = devanagari() else {
     return test.fail("the font did not parse");
   };
-  let classes = f.glyph_classes();
+  let classes = f.with_glyph_classes().classes;
   let seen = [0, 0, 0, 0];
   let wrong = 0;
   for g in 0..classes.len() {
@@ -292,7 +427,7 @@ function test_glyph_classes_match_gdef(): test.TestOutcome {
     }
   }
   let bare = truetype.Font { ...f, gdef: -1 };
-  let got = [classes.len() == f.glyphs, wrong == 0, seen[1] > 0, seen[3] > 0, bare.glyph_classes().len() == 0];
+  let got = [classes.len() == f.glyphs, wrong == 0, seen[1] > 0, seen[3] > 0, bare.with_glyph_classes().classes.len() == 0];
   return test.assert_eq(got.map((b: boolean): string => if (b) { "1" } else { "0" }).join(""), "11111");
 }
 
@@ -313,8 +448,10 @@ function main(): i32 {
   r = r.it("a font with no GSUB table gives one glyph for each character", test_no_gsub);
   r = r.it("a cut font does not crash", test_a_cut_font_does_not_crash);
   r = r.it("prepared extension lookups preserve reverse chaining order", test_prepared_reverse_extension);
+  r = r.it("a context finds the parts of a rule in each format", test_context_formats);
   r = r.it("the subtables of a lookup take from the attempts of the run", test_subtables_take_from_the_attempts);
+  r = r.it("prepared lookups in sequence take the attempts of each one alone", test_prepared_lookups_in_sequence);
   r = r.it("prepared coverage preserves matches, collisions and the operation budget", test_prepared_coverage_range);
-  r = r.it("glyph_classes gives the class of each glyph in GDEF", test_glyph_classes_match_gdef);
+  r = r.it("with_glyph_classes gives the class of each glyph in GDEF", test_glyph_classes_match_gdef);
   return r.finish();
 }

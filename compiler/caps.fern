@@ -26,6 +26,7 @@ pub function builtin_caps(): BuiltinCap[] {
     BuiltinCap { builtin: "tcp_listen_with", capability: "net" },
     BuiltinCap { builtin: "tcp_socket_ctl", capability: "net" },
     BuiltinCap { builtin: "tcp_addr_into", capability: "net" },
+    BuiltinCap { builtin: "wasm_name_lookup", capability: "net" },
     BuiltinCap { builtin: "tcp_sendfile", capability: "net" },
     BuiltinCap { builtin: "tcp_send_buf", capability: "net" },
     BuiltinCap { builtin: "udp_bind", capability: "net" },
@@ -199,10 +200,10 @@ pub function ungated(): string[] {
     "priority", "set_priority",
     "geteuid", "getegid", "getuid", "getgid", "getgroups",
     "__account_entry", "__alloc_len",
-    "rlimit_nofile", "disable_core_dumps",
+    "rlimit_nofile", "disable_core_dumps", "secret_map", "secret_lock", "secret_unmap",
     "__ct_secret", "__ct_public",
     "__bytes_owned", "__bytes_range", "__bytes_into",
-    "__aes_expand_key", "__aes_ctr32", "__aes_dec_blocks", "__ghash", "__aes_gcm_seal_into", "__aes_gcm_open_into", "__sha256_hw", "__sha256_hw_blocks", "__sha1_hw", "__sha1_hw_blocks", "__sha1x8_hw", "__sha1x8_hw_blocks", "__chacha20_xor_into", "__poly1305_blocks",
+    "__aes_expand_key", "__aes_ctr32", "__aes_dec_blocks", "__ghash", "__aes_gcm_seal_into", "__aes_gcm_open_into", "__sha256_hw", "__sha256_hw_blocks", "__sha256_hw_digest_block", "__sha1_hw", "__sha1_hw_blocks", "__sha1x8_hw", "__sha1x8_hw_blocks", "__sha256x8_hw", "__sha256x8_hw_blocks", "__chacha20_xor_into", "__poly1305_blocks",
     "__chacha20_poly1305_seal_into", "__chacha20_poly1305_open_into", "__mont_mul", "__scrypt_block_mix",
     "buf_new", "buf_push", "buf_push_range", "buf_push_bytes_range", "buf_push_mapped", "buf_push_filtered", "buf_push_expanded", "buf_push_bytes_mapped", "buf_push_bytes_filtered", "buf_push_bytes_expanded", "buf_push_byte", "buf_push_u64", "buf_push_decimal", "buf_push_base64", "buf_push_base32", "buf_decode_base32",
     "buf_len", "buf_take", "buf_take_bytes", "buf_clear", "buf_free",
@@ -230,7 +231,9 @@ pub function direct_privileged(): string[] {
     "__f32x4_store", "__f64x2_load_f32_ptr", "__f64x2_load_ptr", "__f64x2_store",
     "__fern_arr_dec", "__fern_box_free", "__fern_drop_arr_ptr", "__fern_rc_dec",
     "__fern_rc_inc", "__fern_str_dec", "__free", "__heap_adopt",
-    "__heap_mark", "__heap_release_to", "__load_i32", "__load_i64",
+    "__heap_mark", "__heap_release_to",
+    "__i16x8_load_ptr", "__i16x8_store", "__i32x4_load_ptr", "__i32x4_store",
+    "__i8x16_load_ptr", "__i8x16_store", "__load_i32", "__load_i64",
     "__load_ptr", "__load_u8", "__memcpy", "__memset",
     "__rc_dec", "__rc_get", "__rc_inc", "__store_i32",
     "__store_i64", "__store_ptr", "__store_u8", "__str_bytes",
@@ -239,6 +242,8 @@ pub function direct_privileged(): string[] {
     "__task_leave", "__task_new", "__task_park", "__task_park_until",
     "__task_set_cancelled", "__task_set_ready", "__task_timeout", "__task_until",
     "__task_wait",
+    "__u16x8_load_ptr", "__u16x8_store", "__u32x4_load_ptr", "__u32x4_store",
+    "__u8x16_load_ptr", "__u8x16_store",
   ];
 }
 
@@ -292,13 +297,32 @@ pub function pkg_of(pkgs: Pkg[], module: string): string {
   return "";
 }
 
-function pkg_index(pkgs: Pkg[], dir: string): i32 {
+function pkg_index(pkgs: Pkg[], dir: string): Option[i32] {
   for i in 0..pkgs.len() {
     if (pkgs[i].dir == dir) {
-      return i;
+      return Some(i);
     }
   }
-  return -1;
+  return None;
+}
+
+// The first entry of the package that holds `module`: the entry that
+// `pkg_index` finds for the directory that `pkg_of` gives.
+function pkg_head(pkgs: Pkg[], module: string): Option[i32] {
+  for i in 0..pkgs.len() {
+    if (pkgs[i].module == module) {
+      if (pkgs[i].dir.len() == 0) {
+        return None;
+      }
+      for j in 0..i {
+        if (pkgs[j].dir == pkgs[i].dir) {
+          return Some(j);
+        }
+      }
+      return Some(i);
+    }
+  }
+  return None;
 }
 
 pub function enforceable(mod: parser.Module, pkgs: Pkg[]): boolean {
@@ -311,11 +335,9 @@ pub function enforceable(mod: parser.Module, pkgs: Pkg[]): boolean {
   if (!non_root) {
     return false;
   }
-  for i in 0..mod.funcs.len() {
-    let p = pkg_of(pkgs, mod.funcs[i].module);
-    if (p.len() > 0) {
-      let k = pkg_index(pkgs, p);
-      if (k >= 0 && !pkgs[k].root) {
+  for f in mod.funcs {
+    if let Some(k) = pkg_head(pkgs, f.module) {
+      if (!pkgs[k].root) {
         return true;
       }
     }
@@ -336,13 +358,13 @@ function has_i32(xs: i32[], v: i32): boolean {
   return false;
 }
 
-pub function func_index(mod: parser.Module, name: string): i32 {
+pub function func_index(mod: parser.Module, name: string): Option[i32] {
   for i in 0..mod.funcs.len() {
     if (mod.funcs[i].name == name) {
-      return i;
+      return Some(i);
     }
   }
-  return -1;
+  return None;
 }
 
 function analysis_want(): string[] {
@@ -448,35 +470,35 @@ function sort_rows(rows: Row[]): Row[] {
 
 pub function analyze(mod: parser.Module, pkgs: Pkg[]): Row[] {
   let want = util.name_index(analysis_want());
-  let names: string[] = [];
-  for fi in 0..mod.funcs.len() {
-    let p = pkg_of(pkgs, mod.funcs[fi].module);
-    if (p.len() > 0 && !util.has_str(names, p)) {
-      names = names.append(p);
+  let heads: i32[] = [];
+  for f in mod.funcs {
+    if let Some(k) = pkg_head(pkgs, f.module) {
+      if (!has_i32(heads, k)) {
+        heads = heads.append(k);
+      }
     }
   }
 
   let rows: Row[] = [];
-  for pi in 0..names.len() {
+  for k in heads {
+    let dir = pkgs[k].dir;
     let roots: i32[] = [];
     for fj in 0..mod.funcs.len() {
-      if (pkg_of(pkgs, mod.funcs[fj].module) == names[pi]) {
+      if (pkg_of(pkgs, mod.funcs[fj].module) == dir) {
         roots = roots.append(fj);
       }
     }
-    let k = pkg_index(pkgs, names[pi]);
     let label = pkgs[k].name;
     let duplicate = false;
-    for other in names {
-      let oi = pkg_index(pkgs, other);
-      if (other != names[pi] && pkgs[oi].name == label) {
+    for other in heads {
+      if (other != k && pkgs[other].name == label) {
         duplicate = true;
       }
     }
     if (duplicate) {
-      label = label + " (" + names[pi] + ")";
+      label = label + " (" + dir + ")";
     }
-    rows = rows.append(Row { key: names[pi], pkg: label, uses: walk(mod, pkgs, roots, want) });
+    rows = rows.append(Row { key: dir, pkg: label, uses: walk(mod, pkgs, roots, want) });
   }
   return sort_rows(rows);
 }
@@ -523,18 +545,18 @@ pub struct Violation {
 pub function enforce(rows: Row[], pkgs: Pkg[]): Violation[] {
   let out: Violation[] = [];
   for ri in 0..rows.len() {
-    let k = pkg_index(pkgs, rows[ri].key);
-    let is_root = k >= 0 && pkgs[k].root;
+    let entry = pkg_index(pkgs, rows[ri].key);
+    let is_root = false;
+    let governed = false;
+    let grants: string[] = [];
+    if let Some(k) = entry {
+      is_root = pkgs[k].root;
+      governed = pkgs[k].governed;
+      grants = pkgs[k].grants;
+    }
     if (!is_root) {
-      let governed = k >= 0 && pkgs[k].governed;
-      let ui = 0;
-      while (ui < rows[ri].uses.len()) {
-        let u = rows[ri].uses[ui];
-        let granted = false;
-        if (governed) {
-          granted = util.has_str(pkgs[k].grants, u.capability);
-        }
-        if (!granted) {
+      for u in rows[ri].uses {
+        if (!(governed && util.has_str(grants, u.capability))) {
           out = out.append(Violation {
             pkg: rows[ri].pkg,
             capability: u.capability,
@@ -542,7 +564,6 @@ pub function enforce(rows: Row[], pkgs: Pkg[]): Violation[] {
             governed: governed,
           });
         }
-        ui += 1;
       }
     }
   }
@@ -553,12 +574,8 @@ pub function source_chain(mod: parser.Module, chain: string[]): string[] {
   let out: string[] = [];
   for name in chain {
     let shown = name;
-    let fi = func_index(mod, name);
-    if (fi >= 0) {
-      let pre = mod.funcs[fi].module + "__";
-      if (mod.funcs[fi].module.len() > 0 && name.starts_with(pre)) {
-        shown = slice_unchecked(name, pre.len(), name.len()).to_owned();
-      }
+    if let Some(fi) = func_index(mod, name) {
+      shown = util.unqualified(name, mod.funcs[fi].module);
     }
     out = out.append(shown);
   }

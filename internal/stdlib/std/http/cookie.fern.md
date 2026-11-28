@@ -117,10 +117,10 @@ import "std/option";
 <<3 pub enum SameSite>>=
 pub enum SameSite { Unset, Strict, Lax, CrossSite }
 
-pub struct SetCookie { name: string, value: string, path: string, domain: string, max_age: Option[Duration], expires: Option[time.Timestamp], secure: boolean, http_only: boolean, same_site: SameSite, partitioned: boolean }
+pub struct SetCookie { name: string, value: string, path: string, domain: string, max_age: Option[time.Duration], expires: Option[time.Timestamp], secure: boolean, http_only: boolean, same_site: SameSite, partitioned: boolean }
 
 // 400 days, the longest lifetime a browser keeps.
-pub const MAX_AGE_CAP: Duration = Duration { sec: 34560000, nsec: 0 };
+pub const MAX_AGE_CAP: time.Duration = time.Duration { sec: 34560000, nsec: 0 };
 
 pub const PAIR_CAP: i32 = 4096;
 
@@ -149,7 +149,7 @@ pub enum CookieError {
   BadValueByte(string),
   BadAttribute(string),
   TooLong(i32),
-  Lifetime(Duration),
+  Lifetime(time.Duration),
   Prefix(string),
 }
 ```
@@ -197,7 +197,6 @@ pub function (e: CookieError) message(): string {
       return "cookie " + name + " lacks what its prefix requires";
     }
   }
-  return "";
 }
 ```
 
@@ -274,7 +273,6 @@ function __same_site(s: SameSite): string {
       return "None";
     }
   }
-  return "";
 }
 
 function __pair_ok(c: SetCookie): Result[boolean, CookieError] {
@@ -438,7 +436,6 @@ pub function (i: Ignored) message(): string {
       return "Partitioned without Secure";
     }
   }
-  return "";
 }
 ```
 
@@ -543,7 +540,6 @@ function __alive(c: Cookie, at: time.Timestamp): boolean {
       return true;
     }
   }
-  return true;
 }
 
 pub function (j: Jar) clear(): void {
@@ -574,7 +570,6 @@ function __url(request_url: string): Result[url.Url, Ignored] {
       return Err(NotACookie);
     }
   }
-  return Err(NotACookie);
 }
 
 function __parse(s: string, now: i64): Result[__Parsed, Ignored] {
@@ -676,7 +671,6 @@ function __lifetime(p: __Parsed, key: string, value: string, now: i64): __Parsed
       return p;
     }
   }
-  return p;
 }
 ```
 
@@ -706,7 +700,6 @@ function __max_age(v: string): Option[i32] {
       return Some(MAX_AGE_CAP.as_seconds() as i32);
     }
   }
-  return None;
 }
 
 function __min(a: i64, b: i64): i64 {
@@ -984,7 +977,7 @@ function __without_oldest(all: Cookie[], domain: string): Cookie[] {
   if (pick < 0) {
     return all;
   }
-  return array.slice(all, 0, pick).concat(array.slice(all, pick + 1, all.len()));
+  return all.slice(0, pick).concat(all.slice(pick + 1, all.len()));
 }
 
 function __reaches(c: Cookie, host: string, path: string, secure: boolean): boolean {
@@ -1002,7 +995,7 @@ function __ordered(picked: Cookie[], c: Cookie): Cookie[] {
   while (k < picked.len() && (picked[k].path.len() > c.path.len() || picked[k].path.len() == c.path.len() && picked[k].created.cmp(c.created) <= 0)) {
     k += 1;
   }
-  return array.slice(picked, 0, k).append(c).concat(array.slice(picked, k, picked.len()));
+  return picked.slice(0, k).append(c).concat(picked.slice(k, picked.len()));
 }
 
 function __pairs(picked: Cookie[]): string {
@@ -1123,7 +1116,6 @@ function __expiry_ms(expires: Option[time.Timestamp]): i64 {
       return -1;
     }
   }
-  return -1;
 }
 
 function __i64_string(n: i64): string {

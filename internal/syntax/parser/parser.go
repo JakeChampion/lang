@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -360,48 +361,27 @@ func (p *parser) parseProgram() *ast.Program {
 			}
 			continue
 		}
-		var derives []string
-		var importIface, importWIT string
-		importWeak := false
-		var exportIface, exportWIT string
-		var jniClass, jniDecl string
-		mustConsume := false
-		tryMarker := false
-		inlineHint := ast.InlineHintNone
-		attrName := ""
-		provides := ""
-		noRC := false
-		interrupt := ""
-		early := false
-		secondary := false
-		if p.match(lexer.Punct, "@") {
-			attr, err := p.parseAttribute()
-			if err != nil {
-				p.errors = append(p.errors, err)
-				p.syncToTopLevel()
-				if p.i == before {
-					p.advance()
-				}
-				continue
+		attr, attrNames, err := p.parseAttributes()
+		if err != nil {
+			p.errors = append(p.errors, err)
+			p.syncToTopLevel()
+			if p.i == before {
+				p.advance()
 			}
-			derives = attr.derives
-			importIface = attr.importIface
-			importWIT = attr.importWIT
-			importWeak = attr.importWeak
-			exportIface = attr.exportIface
-			exportWIT = attr.exportWIT
-			jniClass = attr.jniClass
-			jniDecl = attr.jniDecl
-			mustConsume = attr.mustConsume
-			tryMarker = attr.tryMarker
-			inlineHint = attr.inlineHint
-			attrName = attr.name
-			provides = attr.provides
-			noRC = attr.noRC
-			interrupt = attr.interrupt
-			early = attr.early
-			secondary = attr.secondary
+			continue
 		}
+		derives := attr.derives
+		importIface, importWIT, importWeak := attr.importIface, attr.importWIT, attr.importWeak
+		exportIface, exportWIT := attr.exportIface, attr.exportWIT
+		jniClass, jniDecl := attr.jniClass, attr.jniDecl
+		mustConsume := attr.mustConsume
+		tryMarker := attr.tryMarker
+		inlineHint := attr.inlineHint
+		provides := attr.provides
+		noRC := attr.noRC
+		interrupt := attr.interrupt
+		early := attr.early
+		secondary := attr.secondary
 		isPub := false
 		isPackage := false
 		if p.match(lexer.Keyword, "pub") {
@@ -426,8 +406,8 @@ func (p *parser) parseProgram() *ast.Program {
 				isPackage = true
 			}
 			if p.match(lexer.Keyword, "use") {
-				if attrName != "" {
-					p.errors = append(p.errors, p.errorfCode(p.peek().Pos, "P001", "%s", attrMisplaced(attrName)))
+				if len(attrNames) > 0 {
+					p.errors = append(p.errors, p.errorfCode(p.peek().Pos, "P001", "%s", attrMisplaced(attrNames[0])))
 					p.syncToTopLevel()
 					continue
 				}
@@ -513,8 +493,8 @@ func (p *parser) parseProgram() *ast.Program {
 		} else if p.peek().Kind == lexer.Keyword {
 			declKind = p.peek().Text
 		}
-		if !attrFits(attrName, declKind) {
-			p.errors = append(p.errors, p.errorfCode(p.peek().Pos, "P001", "%s", attrMisplaced(attrName)))
+		if misfit := firstMisfit(attrNames, declKind); misfit != "" {
+			p.errors = append(p.errors, p.errorfCode(p.peek().Pos, "P001", "%s", attrMisplaced(misfit)))
 			p.syncToTopLevel()
 			if p.i == before {
 				p.advance()
@@ -553,8 +533,8 @@ func (p *parser) parseProgram() *ast.Program {
 				sd.PackageScoped = isPackage
 				sd.Derives = derives
 				sd.MustConsume = mustConsume
-				sd.ValueType = attrName == "value"
-				sd.Secret = attrName == "secret"
+				sd.ValueType = slices.Contains(attrNames, "value")
+				sd.Secret = slices.Contains(attrNames, "secret")
 				sd.Opaque = isOpaque
 				prog.Structs = append(prog.Structs, sd)
 			}
@@ -813,6 +793,22 @@ func (p *parser) skipBraced() {
 			depth--
 		case depth == 0:
 			return
+		}
+		p.advance()
+		if depth == 0 {
+			return
+		}
+	}
+}
+
+func (p *parser) skipParenthesized() {
+	depth := 0
+	for !p.match(lexer.EOF, "") {
+		switch {
+		case p.match(lexer.Punct, "("):
+			depth++
+		case p.match(lexer.Punct, ")"):
+			depth--
 		}
 		p.advance()
 		if depth == 0 {
@@ -1195,6 +1191,114 @@ type declAttr struct {
 	interrupt   string
 	early       bool
 	secondary   bool
+}
+
+// parseAttributes reads the attributes before a declaration. It returns them
+// merged into one declAttr, with their names in source order.
+func (p *parser) parseAttributes() (declAttr, []string, error) {
+	var merged declAttr
+	var names []string
+	for p.match(lexer.Punct, "@") {
+		at := p.peek()
+		attr, err := p.parseAttribute()
+		if err != nil {
+			return declAttr{}, nil, err
+		}
+		if msg := attrConflict(names, merged.derives, attr); msg != "" {
+			return declAttr{}, nil, p.errorfCode(at.Pos, "P001", "%s", msg)
+		}
+		names = append(names, attr.name)
+		merged = mergeAttr(merged, attr)
+	}
+	return merged, names, nil
+}
+
+// attrConflictGroups lists sets of attributes. Two attributes of one set
+// cannot apply to one declaration together.
+var attrConflictGroups = [][]string{
+	{"import", "export", "jni", "callback"},
+	{"inline", "noinline"},
+	{"value", "must_consume"},
+	{"norc", "interrupt", "early", "secondary"},
+}
+
+// attrConflict returns the P001 message when the attribute next cannot follow
+// the attributes in names and the derives already read, or an empty string.
+func attrConflict(names, derives []string, nextAttr declAttr) string {
+	next := nextAttr.name
+	var marked []string
+	if next == "must_consume" {
+		marked = derives
+	} else if next == "derive" && slices.Contains(names, "must_consume") {
+		marked = nextAttr.derives
+	}
+	for _, d := range marked {
+		if derivedMethodReadsValue(d) {
+			return "@must_consume and @derive(" + d + ") cannot apply to one declaration, because the derived method reads a value that it does not consume"
+		}
+	}
+	for _, n := range names {
+		if n == next {
+			return "@" + next + " appears twice on one declaration"
+		}
+		for _, group := range attrConflictGroups {
+			if slices.Contains(group, n) && slices.Contains(group, next) {
+				return "@" + n + " and @" + next + " cannot apply to one declaration"
+			}
+		}
+	}
+	return ""
+}
+
+// derivedMethodReadsValue reports whether the derive d makes a method that
+// takes a value of the type without `own`.
+func derivedMethodReadsValue(d string) bool {
+	switch d[strings.LastIndex(d, ".")+1:] {
+	case "Default", "FromJson":
+		return false
+	}
+	return true
+}
+
+func mergeAttr(acc, a declAttr) declAttr {
+	if a.derives != nil {
+		acc.derives = a.derives
+	}
+	if a.importIface != "" {
+		acc.importIface, acc.importWIT, acc.importWeak = a.importIface, a.importWIT, a.importWeak
+	}
+	if a.exportIface != "" {
+		acc.exportIface, acc.exportWIT = a.exportIface, a.exportWIT
+	}
+	if a.jniClass != "" {
+		acc.jniClass, acc.jniDecl = a.jniClass, a.jniDecl
+	}
+	if a.inlineHint != ast.InlineHintNone {
+		acc.inlineHint = a.inlineHint
+	}
+	if a.provides != "" {
+		acc.provides = a.provides
+	}
+	if a.interrupt != "" {
+		acc.interrupt = a.interrupt
+	}
+	acc.mustConsume = acc.mustConsume || a.mustConsume
+	acc.tryMarker = acc.tryMarker || a.tryMarker
+	acc.noRC = acc.noRC || a.noRC
+	acc.early = acc.early || a.early
+	acc.secondary = acc.secondary || a.secondary
+	return acc
+}
+
+// firstMisfit returns the first attribute in names that does not apply to a
+// declaration of kind, or an empty string.
+func firstMisfit(names []string, kind string) string {
+	for _, n := range names {
+		if !attrFits(n, kind) {
+			return n
+		}
+	}
+	return ""
 }
 
 func (p *parser) parseAttribute() (declAttr, error) {
@@ -2238,7 +2342,9 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 	case t.Kind == lexer.Keyword && integerLanes(t.Text):
 		p.advance()
 		base, _ = ast.IntegerLanesNamed(t.Text)
-	case t.Kind == lexer.Keyword && t.Text == "boolean":
+	case t.Kind == lexer.Keyword && t.Text == "boolean",
+		t.Kind == lexer.Ident && t.Text == "bool" &&
+			!(p.i+1 < len(p.tokens) && p.tokens[p.i+1].Kind == lexer.Punct && p.tokens[p.i+1].Text == "."):
 		p.advance()
 		base = ast.BoolType{}
 	case t.Kind == lexer.Keyword && t.Text == "void":
@@ -2287,7 +2393,7 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 		} else if len(elems) == 1 {
 			base = elems[0]
 		} else {
-			return nil, p.errorfCode(t.Pos, "P001", "`()` is not a type; the unit type is written `void`")
+			base = ast.VoidType{}
 		}
 	case t.Kind == lexer.Keyword && t.Text == "dyn":
 		p.advance()
@@ -2469,7 +2575,14 @@ func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, s
 			return
 		}
 		if p.match(lexer.Keyword, "let") {
-			s, err := p.parseLet(true)
+			rest := letRestStmts
+			if tailValue && !discardTail {
+				rest = letRestLambda
+				if statementBranches {
+					rest = letRestLambdaVoidBranches
+				}
+			}
+			s, err := p.parseLet(rest)
 			if err != nil {
 				p.errors = append(p.errors, err)
 				p.syncToStmt()
@@ -2615,7 +2728,7 @@ func (p *parser) parseStmt() (ast.Stmt, error) {
 		case "defer", "errdefer":
 			return p.parseDefer()
 		case "let":
-			return p.parseLet(false)
+			return p.parseLet(letRestNone)
 		case "match":
 			return p.parseMatch()
 		case "function":
@@ -2958,14 +3071,31 @@ func (p *parser) parseIfLetExpr(pos ast.Position) (ast.Expr, error) {
 }
 
 func (p *parser) parseBranchBody() (ast.Expr, error) {
-	if err := p.enter(); err != nil {
-		return nil, err
-	}
-	defer p.leave()
 	open, err := p.expect(lexer.Punct, "{")
 	if err != nil {
 		return nil, err
 	}
+	stmts, tail, err := p.parseBranchItems()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := p.expect(lexer.Punct, "}"); err != nil {
+		return nil, err
+	}
+	if len(stmts) == 0 && tail != nil && !isLetElseValue(tail) {
+		return tail, nil
+	}
+	return &ast.BlockExpr{P: open.Pos, Stmts: stmts, Tail: tail}, nil
+}
+
+// parseBranchItems reads the items of a value branch up to its close: the
+// statements, and the trailing expression if there is one. A let-else gives
+// the trailing expression.
+func (p *parser) parseBranchItems() ([]ast.Stmt, ast.Expr, error) {
+	if err := p.enter(); err != nil {
+		return nil, nil, err
+	}
+	defer p.leave()
 	var stmts []ast.Stmt
 	var tail ast.Expr
 	for !p.match(lexer.Punct, "}") && !p.match(lexer.EOF, "") {
@@ -2975,10 +3105,23 @@ func (p *parser) parseBranchBody() (ast.Expr, error) {
 				continue
 			}
 		}
+		if p.match(lexer.Keyword, "let") {
+			s, err := p.parseLet(letRestValue)
+			if err != nil {
+				return nil, nil, err
+			}
+			if m, ok := letElseValueStmt(s); ok {
+				return stmts, m, nil
+			}
+			if s != nil {
+				stmts = append(stmts, s)
+			}
+			continue
+		}
 		if p.branchStmtStart() && !p.nestedBlockTail() {
 			s, err := p.parseStmt()
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if s != nil {
 				stmts = append(stmts, s)
@@ -2988,7 +3131,7 @@ func (p *parser) parseBranchBody() (ast.Expr, error) {
 		mark, nRefs, nTodo, nErr := p.i, len(p.typeRefs), len(p.todoSites), len(p.errors)
 		e, err := p.parseExpr()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if _, ok := p.accept(lexer.Punct, ";"); ok {
 			stmts = append(stmts, &ast.ExprStmt{P: e.Pos(), Expr: e})
@@ -2999,7 +3142,7 @@ func (p *parser) parseBranchBody() (ast.Expr, error) {
 			p.typeRefs, p.todoSites, p.errors = p.typeRefs[:nRefs], p.todoSites[:nTodo], p.errors[:nErr]
 			s, serr := p.parseStmt()
 			if serr != nil {
-				return nil, serr
+				return nil, nil, serr
 			}
 			if s != nil {
 				stmts = append(stmts, s)
@@ -3009,13 +3152,7 @@ func (p *parser) parseBranchBody() (ast.Expr, error) {
 		tail = e
 		break
 	}
-	if _, err := p.expect(lexer.Punct, "}"); err != nil {
-		return nil, err
-	}
-	if len(stmts) == 0 && tail != nil {
-		return tail, nil
-	}
-	return &ast.BlockExpr{P: open.Pos, Stmts: stmts, Tail: tail}, nil
+	return stmts, tail, nil
 }
 
 // unsafeBlockAt reports `unsafe {` at the cursor.
@@ -3218,58 +3355,20 @@ func (p *parser) parseFor(label string) (ast.Stmt, error) {
 		return p.parseForEachPattern(kw, label)
 	}
 
-	if _, err := p.expect(lexer.Punct, "("); err != nil {
-		return nil, err
+	if p.match(lexer.Punct, "(") {
+		p.errors = append(p.errors, p.errorfCode(p.peek().Pos, "P001", "%s", threePartForMessage))
+		p.skipParenthesized()
+		p.skipBraced()
+		return &ast.Block{P: kw.Pos}, nil
 	}
-
-	var init ast.Stmt
-	if p.match(lexer.Keyword, "let") {
-		kw := p.advance()
-		v, err := p.parseLetBinding(kw.Pos)
-		if err != nil {
-			return nil, err
-		}
-		init = v
-	} else if p.match(lexer.Punct, ";") {
+	if p.match(lexer.Ident, "") {
 		p.advance()
-	} else {
-		e, err := p.parseAssign()
-		if err != nil {
-			return nil, err
-		}
-		if _, err := p.expect(lexer.Punct, ";"); err != nil {
-			return nil, err
-		}
-		init = &ast.ExprStmt{P: e.Pos(), Expr: e}
+		return nil, p.errorfCode(p.peek().Pos, "P001", "expected \"in\" after the `for` pattern")
 	}
-
-	cond, err := p.parseExpr()
-	if err != nil {
-		return nil, err
-	}
-	if _, err := p.expect(lexer.Punct, ";"); err != nil {
-		return nil, err
-	}
-
-	var step ast.Stmt
-	if !p.match(lexer.Punct, ")") {
-		stepExpr, err := p.parseAssign()
-		if err != nil {
-			return nil, err
-		}
-		step = &ast.ExprStmt{P: stepExpr.Pos(), Expr: stepExpr}
-	}
-	if _, err := p.expect(lexer.Punct, ")"); err != nil {
-		return nil, err
-	}
-
-	body, err := p.parseBlock()
-	if err != nil {
-		return nil, err
-	}
-
-	return &ast.For{P: kw.Pos, Init: init, Cond: cond, Step: step, Body: body, Label: label}, nil
+	return nil, p.errorfCode(p.peek().Pos, "P001", "expected a name or a pattern after \"for\"")
 }
+
+const threePartForMessage = "Fern has no three-part `for (init; cond; step)`. Write `for i in lo..hi { … }` or a `while` loop"
 
 func (p *parser) nextForeachID() int {
 	p.foreachN++
@@ -4456,7 +4555,20 @@ func (p *parser) parseUse(parent *ast.Block) error {
 	return nil
 }
 
-func (p *parser) parseLet(captureRest bool) (ast.Stmt, error) {
+// letRest says what a let-else takes as the success path: nothing, the
+// statements to the end of the block, those statements and the value of a
+// value branch, or the rest of a lambda body that can end in a tail.
+type letRest int
+
+const (
+	letRestNone letRest = iota
+	letRestStmts
+	letRestValue
+	letRestLambda
+	letRestLambdaVoidBranches
+)
+
+func (p *parser) parseLet(rest letRest) (ast.Stmt, error) {
 	kw := p.advance()
 	patternHead := p.atPatternHead()
 	if p.atLetBindingHead() && !patternHead {
@@ -4501,6 +4613,9 @@ func (p *parser) parseLet(captureRest bool) (ast.Stmt, error) {
 	if _, err := p.expect(lexer.Keyword, "else"); err != nil {
 		return nil, err
 	}
+	if rest == letRestValue {
+		return p.letElseValue(kw.Pos, pats, src)
+	}
 	elseBlk, err := p.parseBlock()
 	if err != nil {
 		return nil, err
@@ -4509,11 +4624,59 @@ func (p *parser) parseLet(captureRest bool) (ast.Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	rest := &ast.Block{P: semi.Pos}
-	if captureRest {
-		p.parseBlockStmts(rest, false)
+	success := &ast.Block{P: semi.Pos}
+	switch rest {
+	case letRestStmts:
+		p.parseBlockStmts(success, false)
+	case letRestLambda, letRestLambdaVoidBranches:
+		p.parseBlockStmtsMode(success, true, false, rest == letRestLambdaVoidBranches)
 	}
-	return p.buildPatternBindingMatch(kw.Pos, pats, src, rest, elseBlk, ast.OriginLetElse), nil
+	return p.buildPatternBindingMatch(kw.Pos, pats, src, success, elseBlk, ast.OriginLetElse), nil
+}
+
+// letElseValue reads the else branch and the rest of a value branch after a
+// let-else. The rest ends in the value of the branch, so the let-else is a
+// value match, the same as `if let`. The statement holds that match.
+func (p *parser) letElseValue(pos ast.Position, pats []matchPattern, src ast.Expr) (ast.Stmt, error) {
+	elseOpen := p.peek().Pos
+	els, err := p.parseBranchBody()
+	if err != nil {
+		return nil, err
+	}
+	semi, err := p.expect(lexer.Punct, ";")
+	if err != nil {
+		return nil, err
+	}
+	stmts, tail, err := p.parseBranchItems()
+	if err != nil {
+		return nil, err
+	}
+	then := &ast.BlockExpr{P: pos, Stmts: stmts, Tail: tail}
+	raw := make([]exprRawArm, len(pats))
+	for i, pat := range pats {
+		var body ast.Expr = then
+		if i > 0 {
+			body = ast.CloneExpr(then)
+		}
+		raw[i] = exprRawArm{pat: pat, body: body, altCont: i > 0}
+	}
+	arms := append(flatExprArms(raw), &ast.MatchExprArm{P: pos, IsWildcard: true, Body: els})
+	m := &ast.MatchExpr{P: pos, Tag: src, Arms: arms, Origin: ast.OriginLetElse, ThenOpen: semi.Pos, ElseOpen: elseOpen}
+	return &ast.ExprStmt{P: pos, Expr: m}, nil
+}
+
+// letElseValueStmt is the value match of a let-else that letElseValue read.
+func letElseValueStmt(s ast.Stmt) (ast.Expr, bool) {
+	x, ok := s.(*ast.ExprStmt)
+	if !ok || !isLetElseValue(x.Expr) {
+		return nil, false
+	}
+	return x.Expr, true
+}
+
+func isLetElseValue(e ast.Expr) bool {
+	m, ok := e.(*ast.MatchExpr)
+	return ok && m.Origin == ast.OriginLetElse
 }
 
 func (p *parser) atLetBindingHead() bool {

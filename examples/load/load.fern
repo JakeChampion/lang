@@ -196,7 +196,6 @@ function main(): i32 {
       return 1;
     }
   }
-  return 2;
 }
 
 // The first address of `host` in the family of --ipv4 or --ipv6.
@@ -239,7 +238,7 @@ function trust(o: options.Options, tls: boolean, required: boolean): Result[veri
   if (o.cacert.len() > 0) {
     match (verify.roots_from_file(o.cacert)) {
       Ok(more) => {
-        roots = verify.Roots { certs: roots.certs.concat(more.certs), distrust_after: roots.distrust_after.concat(more.distrust_after) };
+        roots = verify.Roots { ...roots, certs: roots.certs.concat(more.certs), distrust_after: roots.distrust_after.concat(more.distrust_after) };
       },
       Err(e) => {
         return Err(f"--cacert {o.cacert}: {e.message()}");
@@ -281,7 +280,6 @@ function identity_of(chain: string, key: string): Result[Option[identity.Identit
       return Err(f"--cert and --key: {e.message()}");
     }
   }
-  return Ok(None);
 }
 
 function nowhere(): options.Origin {
@@ -488,7 +486,6 @@ function finish(o: options.Options, tally: report.Tally, elapsed: i64, run: i64)
       return 1;
     }
   }
-  return 0;
 }
 
 // The rows of --db-url: one for each response, with the start of the run
@@ -650,7 +647,6 @@ function keys(own r: Run): Run {
       return r;
     }
   }
-  return r;
 }
 
 // Runs the requests until none is left in flight and none is left to send.
@@ -693,7 +689,6 @@ function drive(own r: Run): Run {
     let events = r.drv.wait(r.conns.len() + 1, wait_for);
     r = dispatch(r, events);
   }
-  return r;
 }
 
 // The earlier of two times, where 0 is none.
@@ -706,10 +701,10 @@ function earlier(a: i64, b: i64): i64 {
 
 // The wait of the reactor: to the end of -z, to the next timeout, or to the
 // next request of -q when a connection waits for it.
-function timeout(r: Run): Option[Duration] {
+function timeout(r: Run): Option[time.Duration] {
   let now = monotonic_ns();
   let until = earlier(r.deadline, r.check);
-  let left: Option[Duration] = None;
+  let left: Option[time.Duration] = None;
   if (until > 0) {
     left = Some(time.duration_nanos(until - now));
   }
@@ -783,7 +778,6 @@ function start_ready(own r: Run): Run {
       r = begin(r, i);
     }
   }
-  return r;
 }
 
 function wake(own r: Run): Run {
@@ -979,7 +973,6 @@ function address(own r: Run, at: options.Origin, pick: i32): (Run, Result[net.So
       return (r, Err(why));
     }
   }
-  return (r, Err(key));
 }
 
 // The socket of a new connection to `at`: a Unix socket of --unix-socket or a
@@ -1025,7 +1018,6 @@ function open_socket(own r: Run, at: options.Origin, pick: i32): (Run, Result[So
       return (r, Err(os_error(e)), false, looked);
     }
   }
-  return (r, Err("no socket"), false, looked);
 }
 
 // Opens a connection to the host of the request of connection `i`.
@@ -1225,7 +1217,6 @@ function start_tls(own r: Run, i: i32, host: string, alpn: string[], proxy: bool
       return lost(r, i, e.message());
     }
   }
-  return r;
 }
 
 // Writes `data` and then goes to phase `then`. What the socket does not take
@@ -1263,7 +1254,6 @@ function write_out(own r: Run, i: i32, out: u8[], then: i32): Run {
       return lost(r, i, os_error(e));
     }
   }
-  return r;
 }
 
 // Sends `data` below the TLS session with the host: on the stream of the
@@ -1294,7 +1284,6 @@ function hop(own r: Run, i: i32, data: u8[], then: i32): Run {
       return lost(r, i, e.message());
     }
   }
-  return r;
 }
 
 // Sends `data` on the open connection `i`, through its TLS session with the
@@ -1313,7 +1302,6 @@ function seal(own r: Run, i: i32, data: u8[], then: i32): Run {
       return lost(r, i, e.message());
     }
   }
-  return r;
 }
 
 // Reads once. The reactor reports the socket again while bytes wait.
@@ -1332,7 +1320,6 @@ function read(own r: Run, i: i32, sock: Socket): Run {
       return lost(r, i, os_error(e));
     }
   }
-  return r;
 }
 
 function closed_by_peer(own r: Run, i: i32): Run {
@@ -1375,7 +1362,6 @@ function inbound(own r: Run, i: i32, sock: Socket, got: u8[]): Run {
       return lost(r, i, f.message());
     }
   }
-  return r;
 }
 
 // A step of the TLS handshake with an https proxy.
@@ -1565,7 +1551,6 @@ function decrypt(own r: Run, i: i32, sock: Socket, got: u8[]): Run {
       return lost(r, i, f.message());
     }
   }
-  return r;
 }
 
 // The phase of `c` after the bytes that it sends now.
@@ -1642,7 +1627,6 @@ function received(own r: Run, i: i32, got: u8[]): Run {
       return fail(r, i, why);
     }
   }
-  return r;
 }
 
 // The response in `buf` has a byte after its head: the first data of its
@@ -1667,7 +1651,6 @@ function ended(own r: Run, i: i32): Run {
       return fail(r, i, why);
     }
   }
-  return r;
 }
 
 // The record of a response that the tally counts.
@@ -1944,7 +1927,6 @@ function h2_event(own r: Run, i: i32, e: h2.Event, now: i64): Run {
       return r;
     }
   }
-  return r;
 }
 
 // The name of an error code of HTTP/2, as the h2 crate writes it.
@@ -2121,7 +2103,6 @@ function open_h3(own r: Run, i: i32): Run {
       return lost(r, i, "HTTP/3: " + why);
     }
   }
-  return r;
 }
 
 // Reads the datagrams that wait on the socket of connection `i` of HTTP/3.
@@ -2213,7 +2194,6 @@ function h3_event(own r: Run, i: i32, e: h3q.Event, now: i64): Run {
       return r;
     }
   }
-  return r;
 }
 
 // Starts requests on the open connection `i` of HTTP/3 until -p are in
@@ -2270,7 +2250,6 @@ function h3_request(own r: Run, i: i32, due: i64): (Run, boolean) {
       return (Run { ...r, issued: r.issued - 1 }, false);
     }
   }
-  return (r, false);
 }
 
 // Runs the timers of QUIC that are due, and gives the time of the next one,
@@ -2333,7 +2312,6 @@ function seen_h1(own r: Run, buf: u8[], eof: boolean): Run {
       return r;
     }
   }
-  return r;
 }
 
 // --debug: writes the request, sends it on one connection, and writes the

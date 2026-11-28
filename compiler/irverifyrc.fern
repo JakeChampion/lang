@@ -169,6 +169,8 @@ function sole_decline(ops: ir.Op[], from: i32, to: i32): DeclineRead {
   return found;
 }
 
+// The reuse path is the ops after unique_at up to the select's else_at, and
+// the ops after the select's end_at up to the reuse call.
 struct Site {
   ok: boolean,
   why: string,
@@ -179,10 +181,13 @@ struct Site {
   gate_at: i32,
   token_at: i32,
   dec_at: i32,
+  unique_at: i32,
+  else_at: i32,
+  end_at: i32,
 }
 
 function site_skip(why: string): Site {
-  return Site { ok: false, why: why, have_dec: false, gate: 0, token: 0, dec: 0, gate_at: 0, token_at: 0, dec_at: 0 };
+  return Site { ok: false, why: why, have_dec: false, gate: 0, token: 0, dec: 0, gate_at: 0, token_at: 0, dec_at: 0, unique_at: 0, else_at: 0, end_at: 0 };
 }
 
 function token_arg_slot(ops: ir.Op[], call: i32): i32 {
@@ -208,20 +213,20 @@ function select_end_at(ops: ir.Op[], token_at: i32): i32 {
   return k;
 }
 
-struct GateRead { code: i32, slot: i32 }
+struct GateRead { code: i32, slot: i32, at: i32 }
 
 function gate_slot(ops: ir.Op[], if_at: i32): GateRead {
   let at = flag_source(ops, if_at);
   if (at < 0) {
-    return GateRead { code: 2, slot: 0 };
+    return GateRead { code: 2, slot: 0, at: 0 };
   }
   if (at < 1 || !is_is_unique(ops[at])) {
-    return GateRead { code: 1, slot: 0 };
+    return GateRead { code: 1, slot: 0, at: 0 };
   }
   if (ops[at - 1].kind_tag != ir.K_LOAD_LOCAL && ops[at - 1].kind_tag != ir.K_TEE_LOCAL) {
-    return GateRead { code: 1, slot: 0 };
+    return GateRead { code: 1, slot: 0, at: 0 };
   }
-  return GateRead { code: 0, slot: ops[at - 1].i32_imm };
+  return GateRead { code: 0, slot: ops[at - 1].i32_imm, at: at };
 }
 
 function flag_source(ops: ir.Op[], if_at: i32): i32 {
@@ -243,7 +248,7 @@ function flag_source(ops: ir.Op[], if_at: i32): i32 {
 }
 
 function no_keep(): Site {
-  return Site { ok: false, why: "", have_dec: false, gate: 0, token: 0, dec: 0, gate_at: 0, token_at: 0, dec_at: 0 };
+  return site_skip("");
 }
 
 function read_keep_site(ops: ir.Op[], call: i32, token_slot: i32): Site {
@@ -308,6 +313,7 @@ function read_keep_site(ops: ir.Op[], call: i32, token_slot: i32): Site {
       return Site {
         ok: true, why: "", have_dec: dec.found, gate: gate.slot, token: tok.slot, dec: dec.slot,
         gate_at: sel.if_at - 3, token_at: tok.at, dec_at: dec.at,
+        unique_at: gate.at, else_at: sel.else_at, end_at: sel.end_at,
       };
     }
     k -= 1;
@@ -385,7 +391,130 @@ function read_site(ops: ir.Op[], call: i32): Site {
     gate_at: span.if_at - 3,
     token_at: tok.at,
     dec_at: dec.at,
+    unique_at: gate.at,
+    else_at: span.else_at,
+    end_at: end_at,
   };
+}
+
+// The local that argument k of the call at i reads directly, or -1. The
+// arguments after k must be straight-line ops.
+function arg_local(ops: ir.Op[], i: i32, k: i32): i32 {
+  let after = ops[i].i32_imm - 1 - k;
+  let net = 0;
+  let j = i - 1;
+  while (net != after) {
+    if (j < 0 || net > after || ir.op_pops(ops[j]) < 0 || is_flow_kind(ops[j].kind_tag)) {
+      return -1;
+    }
+    net += ir.op_pushes(ops[j]) - ir.op_pops(ops[j]);
+    j -= 1;
+  }
+  if (j < 0 || ops[j].kind_tag != ir.K_LOAD_LOCAL && ops[j].kind_tag != ir.K_TEE_LOCAL) {
+    return -1;
+  }
+  return ops[j].i32_imm;
+}
+
+function is_flow_kind(t: i32): boolean {
+  return t == ir.K_BLOCK || t == ir.K_LOOP || t == ir.K_IF || t == ir.K_ELSE || t == ir.K_END
+    || t == ir.K_BR || t == ir.K_BRIF || t == ir.K_RETURN;
+}
+
+// True when the call at i retains, releases or moves one of the locals in
+// held through one of its arguments.
+function changes_count_of(ops: ir.Op[], i: i32, held: i32[], sigs: rcsigs.Table): boolean {
+  if (ops[i].kind_tag != ir.K_CALL_DIRECT) {
+    return false;
+  }
+  let sig = sigs.lookup(ops[i].str);
+  if (!sig.known) {
+    return false;
+  }
+  let counts = sig.effect == rcsigs.effect_retain() || sig.effect == rcsigs.effect_release() || sig.effect == rcsigs.effect_move();
+  if (counts && sig.arg >= 0 && sig.arg < ops[i].i32_imm && util.index_of_i32(held, arg_local(ops, i, sig.arg)) >= 0) {
+    return true;
+  }
+  for a in sig.also {
+    if (a >= 0 && a < ops[i].i32_imm && util.index_of_i32(held, arg_local(ops, i, a)) >= 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// True when no scope that is open at i closes before to, so each path from
+// i reaches to.
+function stays_open(ops: ir.Op[], i: i32, to: i32): boolean {
+  let depth = 0;
+  for j in i + 1..to {
+    depth += scope_delta(ops[j]);
+    if (depth < 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The locals that hold the donor's box: the donor, and each local that a
+// copy of one of them writes. A store of anything else ends a copy when
+// each path from the store reaches to.
+function held_after(ops: ir.Op[], i: i32, to: i32, own held: i32[]): i32[] {
+  let k = ops[i].kind_tag;
+  if (k != ir.K_STORE_LOCAL && k != ir.K_TEE_LOCAL) {
+    return held;
+  }
+  let dst = ops[i].i32_imm;
+  let copied = i >= 1 && ops[i - 1].kind_tag == ir.K_LOAD_LOCAL && util.index_of_i32(held, ops[i - 1].i32_imm) >= 0;
+  let at = util.index_of_i32(held, dst);
+  if (copied && at < 0) {
+    return held.append(dst);
+  }
+  if (!copied && at > 0 && stays_open(ops, i, to)) {
+    let out: i32[] = [];
+    for j in 0..held.len() {
+      if (j != at) {
+        out = out.append(held[j]);
+      }
+    }
+    return out;
+  }
+  return held;
+}
+
+struct CountScan { at: i32, held: i32[] }
+
+function first_count_change(ops: ir.Op[], from: i32, to: i32, own held: i32[], sigs: rcsigs.Table): CountScan {
+  let i = from;
+  while (i < to) {
+    if (changes_count_of(ops, i, held, sigs)) {
+      return CountScan { at: i, held: held };
+    }
+    held = held_after(ops, i, to, held);
+    i += 1;
+  }
+  return CountScan { at: -1, held: held };
+}
+
+function count_problems(fn_name: string, ops: ir.Op[], call: i32, s: Site, sigs: rcsigs.Table): irverify.Problem[] {
+  let out: irverify.Problem[] = [];
+  let scan = first_count_change(ops, s.unique_at + 1, s.else_at, [s.gate], sigs);
+  let at = scan.at;
+  if (at < 0) {
+    at = first_count_change(ops, s.end_at + 1, call, scan.held, sigs).at;
+  }
+  if (at >= 0) {
+    out = out.append(irverify.Problem {
+      fn_name: fn_name,
+      op: call,
+      kind: "call_direct",
+      msg: "reuse site's donor local " + util.i32_to_string(s.gate)
+        + " goes to " + ops[at].str + " at op " + util.i32_to_string(at)
+        + ", after the uniqueness gate at op " + util.i32_to_string(s.unique_at)
+        + " and before the reuse call: the count that the gate tested is not the count at the reuse",
+    });
+  }
+  return out;
 }
 
 function site_problems(fn_name: string, call: i32, s: Site): irverify.Problem[] {
@@ -415,6 +544,139 @@ function site_problems(fn_name: string, call: i32, s: Site): irverify.Problem[] 
     });
   }
   return out;
+}
+
+// A held token: the donor's own local carries the box from its gate to the
+// reuse call, and a move into the token local clears it there. These are the
+// states of the donor's local on the paths into an op.
+const H_NULL: i32 = 1;
+
+const H_GATED: i32 = 2;
+
+const H_OTHER: i32 = 4;
+
+const H_CHANGED: i32 = 8;
+
+struct Held { ok: boolean, why: string, donor: i32, problems: irverify.Problem[] }
+
+function held_skip(why: string): Held {
+  let none: irverify.Problem[] = [];
+  return Held { ok: false, why: why, donor: -1, problems: none };
+}
+
+// The gate of donor d at the if at i: `load d; is_unique; if`, with a decline
+// arm that ends with `const 0; store d`.
+function hold_gate(ops: ir.Op[], i: i32, d: i32): IfSpan {
+  let none = IfSpan { ok: false, if_at: 0, else_at: -1, end_at: -1 };
+  if (ops[i].kind_tag != ir.K_IF || i < 2 || !is_is_unique(ops[i - 1]) || ops[i - 2].i32_imm != d) {
+    return none;
+  }
+  if (ops[i - 2].kind_tag != ir.K_LOAD_LOCAL && ops[i - 2].kind_tag != ir.K_TEE_LOCAL) {
+    return none;
+  }
+  let span = match_if_forwards(ops, i);
+  if (!span.ok || span.else_at < 0 || span.end_at - 2 <= span.else_at) {
+    return none;
+  }
+  let z = span.end_at;
+  if (ops[z - 1].kind_tag != ir.K_STORE_LOCAL || ops[z - 1].i32_imm != d
+    || ops[z - 2].kind_tag != ir.K_CONST_I32 || ops[z - 2].i32_imm != 0) {
+    return none;
+  }
+  return span;
+}
+
+function held_step(ops: ir.Op[], i: i32, d: i32, s: i32, sigs: rcsigs.Table): i32 {
+  let k = ops[i].kind_tag;
+  if ((k == ir.K_STORE_LOCAL || k == ir.K_TEE_LOCAL) && ops[i].i32_imm == d) {
+    if (i >= 1 && ops[i - 1].kind_tag == ir.K_CONST_I32 && ops[i - 1].i32_imm == 0) {
+      return H_NULL;
+    }
+    return H_OTHER;
+  }
+  if ((s & H_GATED) != 0 && changes_count_of(ops, i, [d], sigs)) {
+    return s - H_GATED | H_CHANGED;
+  }
+  return s;
+}
+
+struct HeldFlow { into: i32[], work: i32[] }
+
+function held_merge(f: HeldFlow, j: i32, v: i32): HeldFlow {
+  if (j >= f.into.len() || (f.into[j] | v) == f.into[j]) {
+    return f;
+  }
+  return HeldFlow { into: f.into.with(j, f.into[j] | v), work: f.work.append(j) };
+}
+
+function held_check(fn_name: string, ops: ir.Op[], call: i32, tok_at: i32, d: i32, sigs: rcsigs.Table, flow: Flow): Held {
+  let zeros: i32[] = [];
+  for z in 0..ops.len() {
+    zeros = zeros.append(0);
+  }
+  let f = held_merge(HeldFlow { into: zeros, work: [] }, 0, H_OTHER);
+  let gates: i32[] = [];
+  let change = -1;
+  let at = 0;
+  while (at < f.work.len()) {
+    let i = f.work[at];
+    at += 1;
+    let s = f.into[i];
+    let gate = hold_gate(ops, i, d);
+    if (gate.ok) {
+      if (util.index_of_i32(gates, i) < 0) {
+        gates = gates.append(i);
+      }
+      f = held_merge(f, i + 1, H_GATED);
+      f = held_merge(f, flow.other[i], s);
+      continue;
+    }
+    let out = held_step(ops, i, d, s, sigs);
+    if ((out & H_CHANGED) != 0 && (s & H_CHANGED) == 0 && change < 0) {
+      change = i;
+    }
+    f = held_merge(f, flow.next[i], out);
+    if (flow.other[i] < ops.len()) {
+      f = held_merge(f, flow.other[i], out);
+    }
+  }
+  let s = f.into[tok_at - 4];
+  if ((s & H_OTHER) != 0) {
+    return held_skip("a path brings the held token from no uniqueness gate");
+  }
+  if ((s & (H_GATED | H_CHANGED)) == 0) {
+    return held_skip("no uniqueness gate reaches the held token");
+  }
+  let out: irverify.Problem[] = [];
+  for g in gates {
+    let span = match_if_forwards(ops, g);
+    let dec = sole_decline(ops, span.else_at + 1, span.end_at - 2);
+    if (!dec.ok) {
+      return held_skip("decline arm releases more than one local");
+    }
+    if (dec.found && dec.slot != d) {
+      out = out.append(irverify.Problem {
+        fn_name: fn_name,
+        op: call,
+        kind: "call_direct",
+        msg: "reuse site's decline arm releases local " + util.i32_to_string(dec.slot)
+          + ", but the uniqueness gate at op " + util.i32_to_string(g - 1)
+          + " tested the held donor local " + util.i32_to_string(d)
+          + ": the tested donor leaks on the decline path",
+      });
+    }
+  }
+  if ((s & H_CHANGED) != 0) {
+    out = out.append(irverify.Problem {
+      fn_name: fn_name,
+      op: call,
+      kind: "call_direct",
+      msg: "reuse site's held donor local " + util.i32_to_string(d)
+        + " goes to " + ops[change].str + " at op " + util.i32_to_string(change)
+        + ", after its uniqueness gate and before the reuse call: the count that the gate tested is not the count at the reuse",
+    });
+  }
+  return Held { ok: true, why: "", donor: d, problems: out };
 }
 
 // from is the op after which the donor still holds the claimed box: the call,
@@ -515,6 +777,188 @@ function reaches(ops: ir.Op[], flow: Flow, from: i32, to: i32, donor: i32): bool
   return false;
 }
 
+// A carried site moves its donor into the token local just before the call:
+// load D, store T, const 0, store D, load T. The gate of D is in an earlier
+// block, so each path back from the move must reach it.
+function carried_donor(ops: ir.Op[], call: i32): i32 {
+  let tok = token_arg_slot(ops, call);
+  if (tok < 4) {
+    return -1;
+  }
+  let t = ops[tok].i32_imm;
+  let d = ops[tok - 4].i32_imm;
+  if (ops[tok - 4].kind_tag != ir.K_LOAD_LOCAL || ops[tok - 3].kind_tag != ir.K_STORE_LOCAL || ops[tok - 3].i32_imm != t
+    || ops[tok - 2].kind_tag != ir.K_CONST_I32 || ops[tok - 2].i32_imm != 0
+    || ops[tok - 1].kind_tag != ir.K_STORE_LOCAL || ops[tok - 1].i32_imm != d || d == t) {
+    return -1;
+  }
+  return tok - 4;
+}
+
+// The predecessors of each op, as offsets into one list.
+struct Preds { start: i32[], list: i32[] }
+
+function preds_of(ops: ir.Op[], flow: Flow): Preds {
+  let n = ops.len();
+  let count = __alloc_i32(n + 1);
+  for i in 0..n {
+    if (flow.next[i] < n) {
+      count = count.with(flow.next[i], count[flow.next[i]] + 1);
+    }
+    if (flow.other[i] < n) {
+      count = count.with(flow.other[i], count[flow.other[i]] + 1);
+    }
+  }
+  let start = __alloc_i32(n + 1);
+  for i in 0..n {
+    start = start.with(i + 1, start[i] + count[i]);
+  }
+  let fill = __alloc_i32(n);
+  let list = __alloc_i32(start[n]);
+  for i in 0..n {
+    for t in [flow.next[i], flow.other[i]] {
+      if (t < n) {
+        list = list.with(start[t] + fill[t], i);
+        fill = fill.with(t, fill[t] + 1);
+      }
+    }
+  }
+  return Preds { start: start, list: list };
+}
+
+function tests_unique(ops: ir.Op[], if_at: i32, donor: i32): boolean {
+  return if_at >= 2 && is_is_unique(ops[if_at - 1])
+    && ops[if_at - 2].kind_tag == ir.K_LOAD_LOCAL && ops[if_at - 2].i32_imm == donor;
+}
+
+function writes_local(op: ir.Op, slot: i32): boolean {
+  return (op.kind_tag == ir.K_STORE_LOCAL || op.kind_tag == ir.K_TEE_LOCAL) && op.i32_imm == slot;
+}
+
+// The flag local of an if on `flag != 0`, or -1.
+function nonzero_flag(ops: ir.Op[], if_at: i32): i32 {
+  if (if_at < 3 || ops[if_at - 1].kind_tag != ir.K_NE || ops[if_at - 2].kind_tag != ir.K_CONST_I32
+    || ops[if_at - 2].i32_imm != 0 || ops[if_at - 3].kind_tag != ir.K_LOAD_LOCAL) {
+    return -1;
+  }
+  return ops[if_at - 3].i32_imm;
+}
+
+// The end of the select that sets flag to the donor when the donor is unique
+// and to 0 otherwise, the last op before at that writes flag, or -1.
+function keep_select_end(ops: ir.Op[], at: i32, flag: i32, donor: i32): i32 {
+  let k = at - 1;
+  while (k >= 0 && !writes_local(ops[k], flag)) {
+    k -= 1;
+  }
+  if (k < 2 || k + 1 >= ops.len() || ops[k + 1].kind_tag != ir.K_END) {
+    return -1;
+  }
+  let sel = match_if_backwards(ops, k + 1);
+  if (!sel.ok || sel.else_at != sel.if_at + 3 || k != sel.else_at + 2 || !tests_unique(ops, sel.if_at, donor)
+    || ops[sel.if_at + 1].kind_tag != ir.K_LOAD_LOCAL || ops[sel.if_at + 1].i32_imm != donor
+    || !writes_local(ops[sel.if_at + 2], flag) || ops[sel.if_at + 2].kind_tag != ir.K_STORE_LOCAL
+    || ops[k - 1].kind_tag != ir.K_CONST_I32 || ops[k - 1].i32_imm != 0) {
+    return -1;
+  }
+  return k + 1;
+}
+
+// True when the ops after from and before to are structured code with no
+// exit and no write of the donor or the flag.
+function plain_span(ops: ir.Op[], from: i32, to: i32, donor: i32, flag: i32): boolean {
+  let depth = 0;
+  for j in from + 1..to {
+    let t = ops[j].kind_tag;
+    if (t == ir.K_LOOP || t == ir.K_BR || t == ir.K_BRIF || t == ir.K_RETURN
+      || writes_local(ops[j], donor) || writes_local(ops[j], flag)) {
+      return false;
+    }
+    depth += scope_delta(ops[j]);
+    if (depth < 0) {
+      return false;
+    }
+  }
+  return depth == 0;
+}
+
+struct Carried { ok: boolean, why: string, donor: i32, at: i32 }
+
+// Walks back from the move at `from`. A path ends at a clear of the donor or
+// at the reuse arm of a uniqueness gate on it. Each other path is a skip. The
+// first op on a path that changes the donor's count is at.
+function read_carried(ops: ir.Op[], from: i32, preds: Preds, sigs: rcsigs.Table): Carried {
+  let donor = ops[from].i32_imm;
+  let held = [donor];
+  let change: i32 = -1;
+  let gated = false;
+  let seen = __alloc_bool(ops.len());
+  let work: i32[] = [from];
+  while (work.len() > 0) {
+    let j = work[work.len() - 1];
+    work = work.truncate(work.len() - 1);
+    for q in preds.start[j]..preds.start[j + 1] {
+      let p = preds.list[q];
+      let op = ops[p];
+      if (op.kind_tag == ir.K_IF && j == p + 1) {
+        if (tests_unique(ops, p, donor)) {
+          gated = true;
+          continue;
+        }
+        let flag = nonzero_flag(ops, p);
+        let e: i32 = -1;
+        if (flag >= 0 && flag != donor) {
+          e = keep_select_end(ops, p - 3, flag, donor);
+        }
+        if (e >= 0 && plain_span(ops, e, p - 3, donor, flag)) {
+          let scan = first_count_change(ops, e + 1, p - 3, [donor], sigs);
+          if (change < 0 && scan.at >= 0) {
+            change = scan.at;
+          }
+          gated = true;
+          continue;
+        }
+      }
+      if (seen[p]) {
+        continue;
+      }
+      seen = seen.with(p, true);
+      if (writes_local(op, donor)) {
+        if (op.kind_tag == ir.K_STORE_LOCAL && p >= 1 && ops[p - 1].kind_tag == ir.K_CONST_I32 && ops[p - 1].i32_imm == 0) {
+          continue;
+        }
+        return Carried { ok: false, why: "carried donor is written before the reuse call", donor: donor, at: -1 };
+      }
+      if (change < 0 && changes_count_of(ops, p, held, sigs)) {
+        change = p;
+      }
+      if (p == 0) {
+        return Carried { ok: false, why: "a path to the carried reuse has no uniqueness gate", donor: donor, at: -1 };
+      }
+      work = work.append(p);
+    }
+  }
+  if (!gated) {
+    return Carried { ok: false, why: "a path to the carried reuse has no uniqueness gate", donor: donor, at: -1 };
+  }
+  return Carried { ok: true, why: "", donor: donor, at: change };
+}
+
+function carried_problems(fn_name: string, ops: ir.Op[], call: i32, c: Carried): irverify.Problem[] {
+  let out: irverify.Problem[] = [];
+  if (c.at >= 0) {
+    out = out.append(irverify.Problem {
+      fn_name: fn_name,
+      op: call,
+      kind: "call_direct",
+      msg: "carried reuse site's donor local " + util.i32_to_string(c.donor)
+        + " goes to " + ops[c.at].str + " at op " + util.i32_to_string(c.at)
+        + ", on a path from its uniqueness gate to the reuse call: the count that the gate tested is not the count at the reuse",
+    });
+  }
+  return out;
+}
+
 function double_claim_problems(fn_name: string, ops: ir.Op[], claims: Claim[]): irverify.Problem[] {
   let out: irverify.Problem[] = [];
   if (claims.len() < 2) {
@@ -539,35 +983,76 @@ function double_claim_problems(fn_name: string, ops: ir.Op[], claims: Claim[]): 
   return out;
 }
 
-pub function verify_rc_fn(fn_name: string, ops: ir.Op[]): RcResult {
+pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): RcResult {
   let r = rc_result_new();
   let claims: Claim[] = [];
   let k_calld = ir.K_CALL_DIRECT;
+  let flow = Flow { next: [], other: [] };
+  let preds = Preds { start: [], list: [] };
+  let have_preds = false;
   for i in 0..ops.len() {
     if (is_reuse_alloc(ops[i], k_calld)) {
       r = RcResult { ...r, sites: r.sites + 1 };
       let s = read_site(ops, i);
+      let tok_at = token_arg_slot(ops, i);
+      let mv = if (s.ok) { -1 } else { carried_donor(ops, i) };
+      let d = if (mv >= 0) { ops[mv].i32_imm } else { -1 };
+      if (d >= 0) {
+        if (flow.next.len() == 0) {
+          flow = flow_graph(ops);
+        }
+        let h = held_check(fn_name, ops, i, tok_at, d, sigs, flow);
+        if (h.ok) {
+          let acc = r.problems;
+          for p in h.problems {
+            acc = acc.append(p);
+          }
+          r = RcResult { ...r, checked: r.checked + 1, problems: acc };
+          claims = claims.append(claim_of(ops, i, d));
+          continue;
+        }
+      }
       if (s.ok) {
         let ps = site_problems(fn_name, i, s);
-        let j = 0;
+        let cs = count_problems(fn_name, ops, i, s, sigs);
         let acc = r.problems;
-        while (j < ps.len()) {
-          acc = acc.append(ps[j]);
-          j += 1;
+        for p in ps {
+          acc = acc.append(p);
+        }
+        for c in cs {
+          acc = acc.append(c);
         }
         r = RcResult { ...r, checked: r.checked + 1, problems: acc };
         claims = claims.append(claim_of(ops, i, s.gate));
       } else {
-        r = RcResult { ...r, skips: r.skips.append(s.why) };
+        let why = s.why;
+        if (mv >= 0) {
+          if (!have_preds) {
+            if (flow.next.len() == 0) {
+              flow = flow_graph(ops);
+            }
+            preds = preds_of(ops, flow);
+            have_preds = true;
+          }
+          let c = read_carried(ops, mv, preds, sigs);
+          if (c.ok) {
+            let acc = r.problems;
+            for p in carried_problems(fn_name, ops, i, c) {
+              acc = acc.append(p);
+            }
+            r = RcResult { ...r, checked: r.checked + 1, problems: acc };
+            claims = claims.append(claim_of(ops, i, c.donor));
+            continue;
+          }
+          why = c.why;
+        }
+        r = RcResult { ...r, skips: r.skips.append(why) };
       }
     }
   }
-  let dp = double_claim_problems(fn_name, ops, claims);
-  let k = 0;
   let all = r.problems;
-  while (k < dp.len()) {
-    all = all.append(dp[k]);
-    k += 1;
+  for p in double_claim_problems(fn_name, ops, claims) {
+    all = all.append(p);
   }
   return RcResult { ...r, problems: all };
 }

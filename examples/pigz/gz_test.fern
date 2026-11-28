@@ -60,7 +60,6 @@ function describe(p: gz.Parsed): string {
       return "stop " + out.len().to_string() + " " + err.len().to_string();
     }
   }
-  return "";
 }
 
 function parsed(args: string[]): string {
@@ -210,6 +209,22 @@ function test_headers(): test.TestOutcome {
 function test_zip_trailer(): test.TestOutcome {
   let tail = gz.zip_trailer("h.txt", 1614834367i64, 1382295748i64, None, 190416896u32, 24i64, 11i64, 64i64);
   return test.assert_eq(hex.encode(tail), "504b07080088590b0b000000000000001800000000000000504b01022dff2d0008000800c42864520088590b0b00000018000000050009000000000000000000000000000000682e7478745554050001bf6a4060504b050600000000010001003c000000630000000000");
+}
+
+// Split the central-directory signature across reads, then return its comment.
+function test_split_zip_comment(): test.TestOutcome {
+  let record = __alloc_u8(42).with(28, 3u8);
+  let rest = cell_new([2u8].concat(record).concat([b'a', 0u8, b'b']));
+  let stream = gz.feed_of((n: i32): Result[u8[], gz.Fail] => {
+    let bytes = rest.get();
+    rest.set([]);
+    return Ok(bytes);
+  });
+  let found = gz.zip_entries(gz.Feed { ...stream, buf: [0u8, 0u8, 0u8, 0u8, 80u8, 75u8, 1u8] }, 0u32, true);
+  let Ok(entries) = found else {
+    return test.assert_eq("read error", "a b");
+  };
+  return test.assert_eq(hex.encode(entries.1.unwrap_or([])), "612062");
 }
 
 function small(): u8[] {
@@ -366,7 +381,6 @@ function decode(data: u8[]): string {
       return "abort: " + e.why;
     }
   }
-  return "";
 }
 
 function collect(got: Cell[u8[]], b: u8[]): Result[void, gz.Fail] {
@@ -478,7 +492,29 @@ function test_combine(): test.TestOutcome {
   let b = "xyz".repeat(77).bytes();
   let crc = gz.crc_combine(crc32.of(a), crc32.of(b), b.len() as i64, false);
   let adler = gz.crc_combine(deflate.adler32(a), deflate.adler32(b), b.len() as i64, true);
-  return test.assert_eq_array([crc.to_string(), adler.to_string()], ["373007178", "2881871880"]);
+  // zlib crc32_combine64 at the largest signed length exercises every table entry.
+  let long_crc = gz.crc_combine(0x12345678u32, 0xabcdef01u32, 0x7fffffffffffffffi64, false);
+  return test.assert_eq_array([crc, adler, long_crc], [373007178u32, 2881871880u32, 0x53f98ec0u32]);
+}
+
+function test_fitted(): test.TestOutcome {
+  let mib = 1048576i64;
+  let block = 131072;
+  let big = 8388608;
+  let sizes = [
+    layout.fitted(big, block, 4, -1i64),
+    layout.fitted(big, block, 4, 1024i64 * mib),
+    layout.fitted(big, block, 4, 40i64 * mib),
+    layout.fitted(big, block, 4, 40i64 * mib + 100000i64),
+    layout.fitted(2097152, block, 4, 40i64 * mib),
+    layout.fitted(big, block, 4, 4i64 * mib),
+    layout.fitted(big, 2097152, 4, 60i64 * mib),
+  ];
+  let got: string[] = [];
+  for n in sizes {
+    got = got.append(n.to_string());
+  }
+  return test.assert_eq_array(got, ["8388608", "8388608", "5242880", "5242880", "2097152", "1048576", "6291456"]);
 }
 
 function main(): i32 {
@@ -489,6 +525,7 @@ function main(): i32 {
   r = r.it("the names of the output files", test_names);
   r = r.it("the gzip, zip and zlib headers", test_headers);
   r = r.it("the zip data descriptor and central directory", test_zip_trailer);
+  r = r.it("a central-directory signature split across reads", test_split_zip_comment);
   r = r.it("deflate gives the bytes of zlib 1.3 at each level", test_zlib);
   r = r.it("the block layouts give the bytes of pigz", test_layout);
   r = r.it("zopfli and level 11 give the bytes of pigz", test_zopfli);
@@ -496,5 +533,6 @@ function main(): i32 {
   r = r.it("the lines of a listing", test_list);
   r = r.it("a zip header gives its name and its time as pigz does", test_zip_header);
   r = r.it("the checks of two runs combine", test_combine);
+  r = r.it("the jobs near the end of a known input are small", test_fitted);
   return r.finish();
 }

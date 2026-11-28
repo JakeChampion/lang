@@ -1,1 +1,2 @@
-callback "run" uses captured owned parameter "other" after it was consumed
+E050
+"run" borrows from "other", and is used after "other" was consumed

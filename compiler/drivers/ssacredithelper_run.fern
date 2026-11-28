@@ -57,7 +57,8 @@ function duplicate_call(r: irtables.LowerResult, name: string): irtables.LowerRe
 }
 
 function target_checks(target: string): void {
-  let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { child: Leaf }\n@noinline\nfunction extract(own p: Parent): Leaf { return p.child; }\nfunction main(): i32 { let p = Parent { child: Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 } }; return extract(p).n; }\n";
+  // Pass the whole parent through a function value to exercise its release helper.
+  let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { child: Leaf }\n@noinline\nfunction extract(own p: Parent): Leaf { return p.child; }\nfunction main(): i32 { let p = Parent { child: Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 } }; let take: (own Parent) => Leaf = extract; return take(p).n; }\n";
   let driven = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let drops: irtables.LowerResult[] = [];
   let releases: irtables.LowerResult[] = [];
@@ -108,7 +109,7 @@ function target_checks(target: string): void {
   expect(proof.release_body(r, d, proof.FlatChild { offset: -8 }), false, d.name, 21);
   let renamed = lift(rename_call(release, drop.name, "audited_child_drop"));
   expect(proof.release_body(renamed, ssa.SFunc { ...d, name: "audited_child_drop" }, layout), true, r.name, 22);
-  expect(proof.release_body(ssa.register_form(renamed).f, ssa.register_form(ssa.SFunc { ...d, name: "audited_child_drop" }).f, layout), true, r.name, 82);
+  expect(proof.release_body(ssa.form(renamed).f, ssa.form(ssa.SFunc { ...d, name: "audited_child_drop" }).f, layout), true, r.name, 82);
   let reordered: ssa.SBlock[] = [];
   let i = r.blocks.len();
   while (i > 0) {
@@ -142,7 +143,8 @@ function many_expect(p: proof.Proof, ok: boolean, name: string, why: string, id:
 }
 
 function many_checks(target: string): void {
-  let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, marker: i32, right: Leaf }\n@noinline\nfunction extract(own p: Parent): Leaf { return p.left; }\nfunction main(): i32 { let p = Parent { left: Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }, marker: 9, right: Leaf { n: 8, a: 0, b: 0, c: 0, d: 0 } }; return extract(p).n; }\n";
+  // Pass the whole parent through a function value to exercise its release helper.
+  let source = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 }\nstruct Parent { left: Leaf, marker: i32, right: Leaf }\n@noinline\nfunction extract(own p: Parent): Leaf { return p.left; }\nfunction main(): i32 { let p = Parent { left: Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }, marker: 9, right: Leaf { n: 8, a: 0, b: 0, c: 0, d: 0 } }; let take: (own Parent) => Leaf = extract; return take(p).n; }\n";
   let driven = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let drops: irtables.LowerResult[] = [];
   let releases: irtables.LowerResult[] = [];
@@ -363,8 +365,8 @@ function optimized_release(r: ssa.SFunc, d: ssa.SFunc, layout: proof.FlatChildre
 }
 
 function optimized_checks(d: ssa.SFunc, r: ssa.SFunc, layout: proof.FlatChildren): void {
-  let final_drop = ssa.register_form(d).f;
-  let final_release = ssa.register_form(r).f;
+  let final_drop = ssa.form(d).f;
+  let final_release = ssa.form(r).f;
   expect(proof.drop_body_many(final_drop, layout), true, d.name, 76);
   expect(proof.release_body_many(final_release, final_drop, layout), true, r.name, 77);
   expect(proof.release_body_many(r, final_drop, layout), true, r.name, 78);

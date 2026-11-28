@@ -101,7 +101,6 @@ pub function (e: AeadError) message(): string {
       return "aead: the additional data overlaps the text or its tag";
     }
   }
-  return "";
 }
 
 // An in-place call writes the text and the 16-byte tag over buf[at:at + n + 16].

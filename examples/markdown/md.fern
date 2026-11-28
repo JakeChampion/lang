@@ -270,7 +270,6 @@ function strerror(e: IoError): string {
       return e.message();
     }
   }
-  return "";
 }
 
 function main(): i32 {

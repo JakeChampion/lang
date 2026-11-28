@@ -70,7 +70,28 @@ lowered function it:
    body writes), then sends each arm of a boolean phi that only a branch
    reads to that branch's targets, on the arm's own comparison or to the side
    its constant picks (`ssa.thread_bool_joins`: a predicate spliced into its
-   caller brings its `&&` or `||` as such a phi), and prunes again;
+   caller brings its `&&` or `||` as such a phi), and prunes again; then
+   maps a multiply, divide or remainder onto the same operation in a block
+   that dominates it (`ssa.merge_duplicates` with `across`). A cheaper
+   operation stays, because it costs less to compute again than to keep live
+   across blocks. Then it
+   moves each pure integer computation in a loop whose operands do not
+   change in the loop to the one block that enters the loop
+   (`ssa.hoisted_invariants`). A computation of constants only stays. A
+   constant stays in the loop, where a target can use it as an immediate,
+   and the moved computation reads a copy of it. The arm64 backend then
+   moves a constant that costs an instruction in each trip
+   (`ssa.hoisted_constants`): a value outside 0 to 4095, which is not the
+   immediate of an add or a compare, or an operand of a multiplication,
+   which takes no immediate. It moves out of a loop that makes no call that
+   returns. In a loop with such a call it stays, because it then goes to a
+   frame slot and each read makes it again. x86-64 takes these constants as
+   immediates, and there a constant in a register costs the split of a
+   spilled value around an inner loop, so x86-64 does not run the pass.
+   Inner loops go first.
+   A loop with a second way in keeps its instructions. A division moves
+   only when its divisor is a constant other than 0 and -1. Equal
+   computations that move to the same block become one value;
 4. once the certifier has read that form, gives each side of a uniqueness
    test its own copy of the blocks that test the reuse token again, with
    each of those tests decided (`ssa.split_tokens`), gives each other reuse
@@ -118,10 +139,26 @@ lowered function it:
    gives each member a role, and the emitters keep the carry in the flags
    from one member to the next, so a multi-word add is one `add` and then
    `adc` for each word (`adds` and `adcs` on arm64). A carry gets a
-   register only when a reader outside the chain uses it (#15728). The step
+   register only when a reader outside the chain uses it (#15728). Two
+   constants of one value match as one operand, and a word whose constant
+   is 0 matches in its folded form `x - c` or `x + c`. The constants that a
+   carry reads go to the start of the block, so the subtract of a modulus
+   is one chain too (#17029). On x86-64, `a * b` directly before
+   `__mulhi_u64(a, b)` is one `mulxq` for both halves. The `mulxq` reads
+   one factor from `%rdx` and the other from its register or its slot.
+   It writes each half into its home register. A low half in a slot goes
+   through `%r11` and a high half in a slot through `%rdx`. The `mulxq`
+   does not change `%rax`, so a value in `%rax` stays live across it. A
+   lone `__mulhi_u64` is a `mulq`, which writes `%rax`. The step
    then lets a call return from its own block when its result reaches the
    return only through joins (`ssa.return_calls`): the last operand of an
-   `&&` or an `||` that the function returns is then a tail call;
+   `&&` or an `||` that the function returns is then a tail call. Last,
+   a chain of byte appends in one block, where only the next append reads
+   each result, becomes appends of up to four bytes (`ssa.fuse_byte_pushes`).
+   A fused append checks the room one time, stores the bytes with one move
+   and adds their count to the length. When the bytes are the low bytes of
+   one value in order, it stores that value. The slow path is one call to
+   `__fern_arr_pushn_owned_u8`, which appends the bytes one at a time;
 5. allocates registers with `ssa.regalloc_linear` over two pools: the
    caller-saved registers (x0 and x9 to x15 on arm64; rax, rsi, rdi and r8
    to r10 on x86-64) and, for a value live across a call, the callee-saved
@@ -321,7 +358,7 @@ the second fits a word: the first element is its result, which may be as
 wide as any result (an i64, a u64, a float), and the second the word. A caller rebuilds the pair from the two, and split reads
 its projections off the construction, so the pair is never built; a return
 that is not a construction (a join of two, a parameter) is projected in the
-callee. A tuple of three or four scalars returns in scalar lanes, as a record of scalars does. A pair of scalars whose second element is wider than a word also returns in scalar lanes. A tuple of five or more elements stays boxed. A tuple of three or four that holds a reference also stays boxed. Wasm spells a paired function's result from its lowered body, not its declaration. `TestSelfHostPairReturn` covers the shapes on the three targets, a pair and a Result returned across a park among them, and its `split` program pins a loop of three-word returns at no allocations.
+callee. A tuple of three or four scalars returns in scalar lanes, as a record of scalars does. A record of three or four fields whose counted fields are references that are not views returns in scalar lanes too. A lane with a reference carries its count: `ir.op_ret_counted_word` spends the reference in the callee, and `ir.op_call_counted_word` gives the caller a fresh one (`TestSelfHostCountedResultLanes`). A pair of scalars whose second element is wider than a word also returns in scalar lanes. A tuple of five or more elements stays boxed. A tuple of three or four elements that holds a reference returns in words in three shapes (`sempair.pair_type`). The shapes are three references, two references and one scalar, and two references and two booleans. Each other such tuple stays boxed. Wasm spells a paired function's result from its lowered body, not its declaration. `TestSelfHostPairReturn` covers the shapes on the three targets, a pair and a Result returned across a park among them, and its `split` program pins a loop of three-word returns at no allocations.
 
 `sempair`, which `seminline` runs once nothing more is spliced, chooses the
 functions: nothing outside the bodies names one and every body that names
@@ -344,6 +381,30 @@ words, and the callee builds no box. The other callers get the words. One
 `Some(now.add(d))` in `std/fetch` kept `Duration.add` boxed for every caller,
 the reactor's wait among them.
 
+A call through a function value follows the same convention for a tuple
+result. The caller cannot see the body. Thus each function that a closure of
+one type names must return in the same way. `sempair.valued` selects a
+function type only in a whole-program build. Each closure of the type, and
+each call through a value of the type, must be in these bodies. A closure
+names a wrapper (`$wrap`) or a lifted lambda, and that function is the paired
+callee.
+
+A type is not selected when a value of it can reach code outside these bodies.
+Such code is a callee with no body here, a map, a dynamic value, or a
+construction hole. The signature of a function that code outside can call has
+the same effect. The rule for a caller that keeps the result whole applies to
+the type as a unit. The type stays boxed unless each function of the type
+builds each value that it returns. Thus a fold that hands its tuple back to
+the function keeps the box that the function uses again.
+
+The call keeps its kind (`ssasem.call_value`). Its immediate names the values
+that take the words, as the immediate of a direct call does. The contract of
+the indirect call has one bit for each pair word that holds a unit
+(`ir.call_units_word`). The certifier reads the origin of a pair word from
+that bit. The `value` and `value-outside` programs of `TestSelfHostPairReturn`
+cover the shapes, a result kept whole, and a park inside the function value.
+They also cover the values that reach a task, a map and the loop of `map`.
+
 The same rule holds one level down. A function returns a payload in two words
 only while every caller takes the payload apart as well
 (`sempair.payloads_whole`): a payload a caller keeps whole, by storing it,
@@ -358,9 +419,11 @@ mask from the split form.
 
 ## A record or an Option passed as its parts
 
-A parameter that is a record of one to four scalar fields travels as its
-fields, and an Option of such a record, or of a scalar, as a Some flag
-followed by the payload's parts (`sempair.scalar_params`, run before the
+A parameter that is a record of one to four fields travels as its fields.
+Each field is a scalar or a reference that is not a view, and not a field
+that is laid out in the box of its record. An Option of a
+record of scalars, or of a scalar, travels as a Some flag followed by the
+payload's parts (`sempair.scalar_params`, run before the
 return pairing so the two compose). The rewrite happens on the semantic
 form, before any backend sees the function, so the three targets need
 nothing of their own: the body simply has more parameters, and each
@@ -371,8 +434,11 @@ count over the declaration's).
 A parameter is passed in parts when every reference to the function is a
 direct call, as for a paired return, and the body only reads it apart: a
 field read, a variant test, a payload read, or handing it on to another
-parameter passed in parts. Inside the body each read becomes a copy of the
-part (a payload record is rebuilt from its fields, which `split_constructions`
+parameter passed in parts. A record with a reference field also stays
+whole when the result of the function is a record of as many fields, because
+the plan can reuse its box for the result. A reference part keeps the mode
+and the `own` of the record. Inside the body each read becomes a copy of the
+part, and a copy of a reference part is then replaced by the part (a payload record is rebuilt from its fields, which `split_constructions`
 then takes apart again). At a call, a record or a Some built for the call
 hands on its arguments and a None hands on a false flag and zeros. Any other
 record is read field by field before the call. Any other Option is taken
@@ -385,6 +451,10 @@ its parts, so a chain of wrappers passes the parts straight through.
 `TestSelfHostScalarParams` pins a `Duration`, an `Option[Duration]` and an
 `Option[i64]` crossing a module boundary, a method and a trait impl reached
 through a generic at no allocations on the three targets.
+`TestSelfHostCountedRecordParams` pins a record with an array field. An
+array part keeps the bounds facts of its field: `ssabounds.caller_facts`
+gives each array parameter the length and the bound of the elements that its
+callers give it.
 
 ## A record's field laid out as its parts
 
@@ -485,7 +555,11 @@ add, subtract, multiply, and, or, xor and the compares compute into the
 home with only a spilled operand passing through a scratch
 (`ssa_bin_in_place`; on x86-64 the operands swap, or a comparison flips,
 when the right one lives in the destination, and a spilled right operand
-is read from its frame slot rather than a scratch). A spilled operand the
+is read from its frame slot rather than a scratch). A subtract cannot swap,
+so on x86-64 it computes into %r11 and moves the result. The allocator
+prevents this case: on a two-address ISA (`SpillCosts.two_address`) a
+subtract gets the register of its dying right operand only when no other
+register is free. A spilled operand the
 scratch still holds, because the op before computed it there and stored
 it, is read from the scratch (%r11, x4) instead of from the slot it was
 just stored to, which would put a store-to-load forward on the dependency
@@ -519,6 +593,40 @@ read weighted 8 per enclosing loop (`ssa.cheapest_active`): a value that sits
 across a whole loop body frees more by leaving than a temporary read on the
 next line, and taking that rule instead of the lowest raw weight made the
 `std/crypto` digests 1.3x to 4x faster (#10615).
+
+A result in a frame slot can compute in the register of an operand that
+dies at the operation (`ssa_spilled_dst`). The store follows. For a
+commutative operation, that operand can be the right one. The operands
+then swap (`dying_right`). The chi step of Keccak, `x ^ (~y & z)`, has
+that shape. Each of its 25 lanes then takes 3 instructions, not 4.
+
+On x86-64 the weight gives no cost to an ALU right operand: add, subtract,
+and, or and xor read it from its frame slot (`SpillCosts.fold_alu_rhs`).
+That holds only when the left operand has a register. When both operands
+are in slots, the emitter loads the right operand into %r11 first.
+
+So when an allocation leaves 4 or more such reads, `ssa_allocate` allocates
+again with those reads counted (`SpillCosts.spilled`, `ssa.unfolded_reads`).
+It keeps the allocation with the lower spill cost. Each allocation counts
+the reads by its own slots. This comparison distinguishes up to four nested loops
+and discounts slot operands folded into a single-use integer branch comparison. In the theta step of Keccak, each `d` value is the
+right operand of 5 reads beside lanes in slots. With the
+second allocation the `d` values keep registers. The round body goes from
+283 to 256 instructions, and SHA3-256 runs 9% fewer instructions.
+
+The weight also gives no cost to the factors of a product and its high
+half. `mulxq` moves one factor into `%rdx` from a register or a slot, and
+reads the other factor from memory. In `__fp_mul` of std/crypto/p256, the
+factors of the second operand then go to slots. The sums of the rows keep
+registers, and the frame reads go from 32 to 15.
+
+The arguments after the sixth arrive in the frame of the caller
+(`SpillCosts.stack_params`). The definition of such an argument costs
+nothing, because its slot is that place. An argument with no other cost
+keeps no register. Each such argument takes a slot of its own after the
+other slots (`ssa.assign_spill_slots`). The emitter reads the argument
+where the caller put it, and the entry does not copy it
+(`ssa_arg_homes`). The frame does not hold these slots.
 
 The live positions come from the block liveness (`ssalive.lives`), not from
 the interval. An interval runs from the first position to the last in block
@@ -730,8 +838,9 @@ A phi that joins a lane value and a copy of one are lane values too
 (`inline_leaves`).
 
 A lane value lives in the float class, `%xmm3`-`%xmm15` or `v16`-`v31`, and
-never leaves it. It takes none of `v8`-`v15`: AAPCS64 saves only their low
-64 bits across a call, so `lanes_off_saved` spills it instead. `float_values`
+never leaves it. AAPCS64 saves only the low 64 bits of `v8`-`v15` across a
+call, so `lanes_off_saved` spills a lane value that a call crosses. A lane
+value that no call crosses can stay in one of them. `float_values`
 adds the lane values after it prunes the class, because no instruction
 outside the class reads one.
 

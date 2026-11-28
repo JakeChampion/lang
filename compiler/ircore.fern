@@ -241,10 +241,6 @@ function defined_reg(mod: parser.Module, extra: irtables.LowerResult[]): irtable
   return irtables.sig_reg_of(rows);
 }
 
-pub function is_int_cmp_kind(id: i32): boolean {
-  return id >= 35 && id <= 44;
-}
-
 pub function flip_int_cmp_kind(id: i32): i32 {
   return match (id) {
     37 => 39,
@@ -370,7 +366,7 @@ function with_builtin_enums(lifted: parser.Module): parser.Module {
 // The fill and move kernels are needs by their own names (asmcore.need_array_helper).
 pub function all_runtime_need_roots(): string[] {
   return util.append_all(rtbytecopy.kernel_names(), [
-    "alloc_u8", "alloc_bytes_uninit", "args", "set_args", "arr_push", "arr_push_owned", "arr_slice",
+    "alloc_u8", "alloc_bytes_uninit", "raw_alloc", "args", "set_args", "arr_push", "arr_push_owned", "arr_slice",
     "arr_str_join", "arr_concat", "bytes_owned", "bytes_range", "bytes_into", "byte_append", "byte_write", "byte_back", "arr_inc_elems", "arr_own_elems", "str_own", "str_borrow", "str_grow", "account", "env", "eprint", "heap", "heap_adopt", "box_free",
     "i32_to_string", "u32_to_string", "monotonic_ns", "now_ns", "now_unix_ms",
     "map_hash_seed", "san_misaligned",
@@ -393,8 +389,8 @@ pub function all_runtime_need_roots(): string[] {
     "termios_get", "termios_set", "set_extproc",
     "temp_dir", "open_file", "open_with", "reader", "fd_stat", "reader_seek", "reader_splice", "reader_copy_range", "fd_flags", "reader_from_fd",
     "read_chunk_bytes", "read_chunk_bytes_u8", "write_bytes", "write_bytes_u8", "write_some_bytes", "write_some_bytes_u8",
-    "writer_write", "write_some", "splice_forever", "writer_truncate", "writer_nonblocking", "writer_set_times", "subprocess", "crc32_cksum", "crc32_ieee", "sum_bytes", "utf8_blocks", "scan_set", "aes_gcm", "sha256", "sha1", "sha1x8", "chacha20", "poly1305", "chacha20poly1305_seal", "chacha20poly1305_open", "mont_mul", "scrypt",
-    "alloc_bytes", "arr_push_u8", "buf_take_bytes", "buf_take_bytes_u8", "str_bytes_u8", "str_from_bytes_u8", "arr_slice_u8",
+    "writer_write", "write_some", "splice_forever", "writer_truncate", "writer_nonblocking", "writer_set_times", "subprocess", "crc32_cksum", "crc32_ieee", "sum_bytes", "utf8_blocks", "scan_set", "aes_gcm", "sha256", "sha1", "sha1x8", "sha256x8", "chacha20", "poly1305", "chacha20poly1305_seal", "chacha20poly1305_open", "mont_mul", "scrypt",
+    "alloc_bytes", "arr_push_u8", "arr_pushn_u8", "buf_take_bytes", "buf_take_bytes_u8", "str_bytes_u8", "str_from_bytes_u8", "arr_slice_u8",
     "alloc_u16", "arr_push_u16", "arr_slice_u16",
     "alloc_u32", "arr_push_u32", "arr_slice_u32",
     "str_from_bytes_range", "str_from_bytes_range_u8",
@@ -408,7 +404,7 @@ pub function all_runtime_need_roots(): string[] {
     "signal_catch", "signal_taken", "signal_raise",
     "trap_stubs", "abort_134",
     "process_alive", "signal_send", "set_process_group", "rlimit_nofile",
-    "disable_core_dumps", "prctl_query", "proc_wait_any", "worker_region", "worker_exit", "worker_unmap", "worker_regions",
+    "disable_core_dumps", "prctl_query", "secret_map", "secret_lock", "secret_unmap", "proc_wait_any", "worker_region", "worker_exit", "worker_unmap", "worker_regions",
     "ct_mark",
     "priority", "set_priority",
     "clock_resolution", "clock_set",
@@ -416,7 +412,7 @@ pub function all_runtime_need_roots(): string[] {
     "udp_sendto_bytes", "udp_sendto_bytes_u8", "udp_sendmmsg", "udp_sendmmsg_u8", "udp_recvmmsg", "udp_recvmmsg_u8",
     "tcp_listen_with", "tcp_socket_ctl", "tcp_addr_into", "udp_bind", "udp_bind_with", "udp_connect", "udp_sendto", "udp_recvfrom", "tcp_connect_with", "unix_listen", "unix_connect", "vsock_connect", "reactor_new", "reactor_ctl", "reactor_wait", "ring_new", "ring_ctl", "ring_wait", "ring_recv", "ring_send_zc", "tcp_recv_into", "tcp_ktls", "tcp_sendfile", "tcp_send_buf",
     "tcp_close", "tcp_pollable", "poll", "timer_fd",
-    "wasm_timer_pollable", "wasm_pollable_drop", "wasm_block", "wasm_poll",
+    "wasm_timer_pollable", "wasm_pollable_drop", "wasm_block", "wasm_poll", "wasm_name_lookup",
     "i64_to_string", "u64_to_string",
     "alloc_count", "relro_protect",
     "secondary_start",
@@ -450,6 +446,11 @@ pub function unsupported_op_refuse(tag: i32, backend: string): string {
   eprint("fern: error: no instruction selection for IR op " + ir.kind_name(tag) + " (kind " + util.i32_to_string(tag) + ") on the " + backend + " backend — refusing to emit a silently dropped operation (#6917)");
   exit(3);
   return "";
+}
+
+pub function ssa_inst_refuse(kind: string, what: string, backend: string): void {
+  eprint("fern: error: no instruction selection for SSA instruction " + kind + " " + what + " on the " + backend + " backend — refusing to emit it as a unary");
+  exit(3);
 }
 
 pub function lower_failed_refuse(name: string, r: irtables.LowerResult): i32 {
@@ -704,7 +705,7 @@ pub function unit_cache_key(parts: flatten.PerModule[], u: Units, k: UnitKeys, i
   if (key.len() == 0) {
     return "";
   }
-  return key + "|ir" + lowered_digest(u.caches[idx]) + ":" + k.view + "|runtime=counted-string-views-1,wasm-string-align4-1,tagged-array-views-1,writer-byte-views-1,byte-consumer-ops-379-3,xattr-bytes-377-1,fsstat-type-name-1";
+  return key + "|ir" + lowered_digest(u.caches[idx]) + ":" + k.view + "|runtime=counted-string-views-2,wasm-string-box-1,tagged-array-views-1,writer-byte-views-1,byte-consumer-ops-379-3,xattr-bytes-377-1,fsstat-type-name-1";
 }
 
 function struct_table_text(structs: parser.StructDecl[]): string {
@@ -720,7 +721,7 @@ function struct_table_text(structs: parser.StructDecl[]): string {
     }
     parts = parts.append("{");
     for f in sd.fields {
-      parts = parts.append(f.name + ":" + f.type_name + "/" + f.fn_ret + "/" + f.fn_param_types + ",");
+      parts = parts.append(f.name + ":" + f.type_name + "/" + f.fn_ret + "/" + f.fn_param_types.join(",") + ",");
     }
     parts = parts.append("}");
   }
@@ -829,7 +830,7 @@ function cull_spliced_leaves(mod: parser.Module, cache: irtables.LowerResult[], 
   let k = 0;
   while (k < names.len()) {
     let fd = mod.funcs[at[k]];
-    dead = dead.append(fd.receiver_type.len() == 0 && fd.name != "main" && !fd.name.starts_with("__") && fd.import_iface == "" && !parser.decl_named_outside(mod, fd));
+    dead = dead.append(fd.receiver_type.len() == 0 && fd.name != "main" && !util.is_reserved_name(fd.name) && fd.import_iface == "" && !parser.decl_named_outside(mod, fd));
     k += 1;
   }
   let reg = irtables.sig_reg_of(names);

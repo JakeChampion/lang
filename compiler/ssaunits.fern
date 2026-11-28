@@ -1178,6 +1178,9 @@ function option_word(f: ssasem.Func, defs: ssa.SInst[], v: i32): string {
   if (e < 0 || f.enums[e].layout != semrecords.layout_option()) {
     return "";
   }
+  if (ssasem.niche_option(f, f.values[d.result])) {
+    return "0";
+  }
   return ir.const_option_ref(semrecords.find_variant(f.enums[e], d.str));
 }
 
@@ -1700,17 +1703,21 @@ function wide_literal(f: ssasem.Func, defs: ssa.SInst[], d: ssa.SInst): ssa.SIns
 
 function negated_word(defs: ssa.SInst[], d: ssa.SInst): string {
   let k = defs[d.args[d.args.len() - 1]];
-  if (k.kind_tag != ssa.CONST_INT || k.imm < 0) {
+  if (k.kind_tag != ssa.CONST_INT) {
     return "";
   }
+  // The negation wraps, as it does when the program runs: the literal
+  // 2147483648 is the least i32, and its negation is that same value.
+  let value = if (k.str != "") { util.lit_to_i64(k.str) } else { k.imm as i64 };
+  let word = util.i64_to_string(((0i64 - value) as i32) as i64);
   if (d.kind_tag == ssa.UNARY) {
-    return util.i32_to_string(0 - k.imm);
+    return word;
   }
   let zero = defs[d.args[0]];
   if (d.kind_tag != ssa.BINARY || zero.kind_tag != ssa.CONST_INT || zero.imm != 0) {
     return "";
   }
-  return util.i32_to_string(0 - k.imm);
+  return word;
 }
 
 // Constant fields have the same wrapped representation as runtime integer casts.
@@ -3294,16 +3301,16 @@ struct Receivers { unique: boolean[], linked: boolean[] }
 
 function receivers_of(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, defs: ssa.SInst[], owned: boolean[], kept: boolean[]): Receivers {
   let lent = lent_withs(f, defs, owned, kept);
-  let unique = unique_receivers(f, steps, consts, fresh, loans, lent);
+  let unique = unique_receivers(f, steps, consts, fresh, loans, lent, owned);
   if (!util.any_true(lent)) {
     return Receivers { unique: unique, linked: unique };
   }
-  return Receivers { unique: unique, linked: unique_receivers(f, steps, consts, fresh, loans, __alloc_bool(f.graph.nvals)) };
+  return Receivers { unique: unique, linked: unique_receivers(f, steps, consts, fresh, loans, __alloc_bool(f.graph.nvals), owned) };
 }
 
-function unique_receivers(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, lent: boolean[]): boolean[] {
+function unique_receivers(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, lent: boolean[], owned: boolean[]): boolean[] {
   let out = __alloc_bool(f.graph.nvals);
-  let sole = sole_boxes(f, steps, consts, fresh, loans, -1, lent);
+  let sole = sole_boxes(f, steps, consts, fresh, loans, -1, lent, owned);
   let at = ssa.block_positions(f.graph);
   for st in steps {
     if (st.point >= 0) {
@@ -3365,11 +3372,11 @@ pub function fresh_rows(keys: string[], funcs: ssasem.Func[], plans: Plan[], loa
 
 function sole_result(f: ssasem.Func, p: Plan, fresh: FreshRows, loans: LoanRows): i32 {
   let lent = lent_withs(f, p.defs, p.owned, p.kept);
-  if (returns_sole(f, sole_boxes(f, p.steps, p.constants, fresh, loans, -1, lent))) {
+  if (returns_sole(f, sole_boxes(f, p.steps, p.constants, fresh, loans, -1, lent, p.owned))) {
     return -1;
   }
   for k in 0..f.graph.nparams {
-    if (typeinfo.is_array(f.values[k]) && p.modes[k] == counted_mode() && returns_sole(f, sole_boxes(f, p.steps, p.constants, fresh, loans, k, lent))) {
+    if (typeinfo.is_array(f.values[k]) && p.modes[k] == counted_mode() && returns_sole(f, sole_boxes(f, p.steps, p.constants, fresh, loans, k, lent, p.owned))) {
       return k;
     }
   }
@@ -3460,13 +3467,15 @@ function passed_slot(ins: ssa.SInst, fresh: FreshRows): i32 {
   return -1;
 }
 
-function sole_boxes(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, seed: i32, lent: boolean[]): boolean[] {
+function sole_boxes(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, seed: i32, lent: boolean[], owned: boolean[]): boolean[] {
   let sole = __alloc_bool(f.graph.nvals);
   if (seed >= 0) {
     sole = sole.with(seed, true);
   }
   let pass = util.minus_ones(f.graph.nvals);
   let links = SoleLinks { from: [], to: [] };
+  let linkable = linkable_values(f, owned);
+  let own_push = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.result < 0) {
@@ -3507,9 +3516,55 @@ function sole_boxes(f: ssasem.Func, steps: Step[], consts: string[], fresh: Fres
       if (ins.result >= 0 && pass[ins.result] >= 0 && !moved_at(st, ins.args[pass[ins.result]], pass[ins.result])) {
         sole = sole.with(ins.result, false);
       }
+      if (ins.kind_tag == ssasem.append() && moved_at(st, ins.args[0], 0) && !linkable[ins.args[0]]) {
+        own_push = own_push.with(ins.result, true);
+      }
     }
   }
-  return settled(sole, links);
+  return settled(sole, unlinked(links, own_push));
+}
+
+// A push that takes its receiver tests the receiver and copies it when the
+// receiver has another holder, so its result is sole whatever the receiver
+// is. A receiver that can be the box of a borrowed array parameter is
+// excluded, because a linked push can keep that box.
+function unlinked(links: SoleLinks, cut: boolean[]): SoleLinks {
+  let out = SoleLinks { from: [], to: [] };
+  for i in 0..links.from.len() {
+    if (!cut[links.to[i]]) {
+      out = SoleLinks { from: out.from.append(links.from[i]), to: out.to.append(links.to[i]) };
+    }
+  }
+  return out;
+}
+
+// The values that can hold the box of an array parameter that is not owned.
+function linkable_values(f: ssasem.Func, owned: boolean[]): boolean[] {
+  let out = __alloc_bool(f.graph.nvals);
+  for v in 0..f.graph.nparams {
+    if (typeinfo.is_array(f.values[v]) && !(v < owned.len() && owned[v])) {
+      out = out.with(v, true);
+    }
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        if (ins.result < 0 || out[ins.result] || !typeinfo.is_array(f.values[ins.result])) {
+          continue;
+        }
+        for a in ins.args {
+          if (a >= 0 && out[a]) {
+            out = out.with(ins.result, true);
+            changed = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+  return out;
 }
 
 // LoanRows has one row for each function of the module, with one flag for
@@ -4904,7 +4959,7 @@ function dying_unclaimed(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], vr
       for d in p.steps[si].drops {
         let slots = donor_slots(f, vr, b, d);
         if (slots >= 0 && (d >= links.len() || links[d] < 0) && !static_box(p, d)
-          && first_claim_of(f, p, f.graph.blocks[vr.at[target]], slots) >= 0) {
+          && claim_ahead(f, p, vr, b.id, target, slots)) {
           at = at.append(b.insts.len());
           values = values.append(d);
           edges = edges.append(target);
@@ -4916,6 +4971,34 @@ function dying_unclaimed(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], vr
     return Dying { at: [], values: [], edges: [] };
   }
   return Dying { at: at, values: values, edges: edges };
+}
+
+// Whether each path from block `id` reaches a block that builds a value of
+// `slots` slots. A path that leaves the function or returns to block `from`,
+// where the value died, does not.
+function claim_ahead(f: ssasem.Func, p: Plan, vr: VariantReads, from: i32, id: i32, slots: i32): boolean {
+  let seen = __alloc_bool(f.graph.blocks.len());
+  let work = [id];
+  while (work.len() > 0) {
+    let at = work[work.len() - 1];
+    work = util.drop_last_i32(work);
+    let k = vr.at[at];
+    if (seen[k]) {
+      continue;
+    }
+    seen = seen.with(k, true);
+    let b = f.graph.blocks[k];
+    if (first_claim_of(f, p, b, slots) >= 0) {
+      continue;
+    }
+    if (at == from || ssa.successor_count(b.term) == 0) {
+      return false;
+    }
+    for which in 0..ssa.successor_count(b.term) {
+      work = work.append(ssa.successor_id(b.term, which));
+    }
+  }
+  return true;
 }
 
 function claimed_from(c: Claims, slots: i32, pos: i32): boolean {
@@ -5243,7 +5326,7 @@ function keep_slots(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, ins: s
   if (start < 0 && scalars) {
     start = taken;
   }
-  if (start < 0) {
+  if (start < 0 || counts_donor(p, idx, b, donor, start, taken - 1)) {
     return none;
   }
   return Keeps { donors: [donor], slots: [slots], values: [values], late: [late], moved: [moved], freed: [freed], start: [start], taken: [taken], built: [], lives: [false] };
@@ -5304,6 +5387,23 @@ function slot_reads(b: ssa.SBlock, v: i32, slot: i32, to: i32): i32 {
     pos += 1;
   }
   return n;
+}
+
+// A step from `from` to `to` retains, moves or releases `donor`, so the count
+// that a gate at `from` reads is not the count at the reuse.
+function counts_donor(p: Plan, idx: i32[][], b: ssa.SBlock, donor: i32, from: i32, to: i32): boolean {
+  for pos in from..=to {
+    let step = step_of(p, idx, b.id, pos, -1);
+    if (util.index_of_i32(step.drops, donor) >= 0) {
+      return true;
+    }
+    for supply in step.supplies {
+      if (supply.value == donor) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 function only_read(b: ssa.SBlock, v: i32, from: i32, to: i32): boolean {

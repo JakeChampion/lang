@@ -24,7 +24,7 @@ function emit(single: boolean): ssaprepare.Output {
   let m = parser.parse_module(lexer.tokenize(record + " function main(): i32 { return 0; }"));
   m = parser.Module { ...m, exports: [parser.ExportBinding { func_name: "parent", iface: "", wit: "", c_abi: true, method: false, jni: false }] };
   let g = semlower.program(semlower.driven(m, "x86-64-linux"));
-  let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false };
+  let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false };
   return asm_ir.emit_module_ir_unit_prepared(g.im, true, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true);
 }
 
@@ -92,7 +92,7 @@ function aliases(output: ssaprepare.Output, f: ssa.SFunc): void {
     }
     ops = ops.append(ssa.SInst { ...op, args: args });
     if (op.result == root) {
-      ops = ops.append(ssa.SInst { kind_tag: ssa.COPY, result: f.nvals, args: [root], imm: 0, str: "" });
+      ops = ops.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: f.nvals, args: [root], imm: 0, str: "" });
     }
   }
   let copied = ssa.SFunc { ...with_ops(f, ops), nvals: f.nvals + 1 };
@@ -143,7 +143,7 @@ function relations(output: ssaprepare.Output, f: ssa.SFunc, single: boolean): vo
   let relation = flow.derive(replaced(output, with_ops(f, reordered)), "caller", "parent");
   require(relation.error == "" && relation.events[1].kind == 0 && relation.events[2].kind == 1, "overlapping live allocations");
   let b = f.blocks[0];
-  let literal = ssa.SInst { kind_tag: ssa.CONST_INT, result: f.nvals, args: [], imm: -2147483647 - 1, str: "" };
+  let literal = ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: f.nvals, args: [], imm: -2147483647 - 1, str: "" };
   let constant = ssa.SFunc { ...f, nvals: f.nvals + 1, blocks: [ssa.SBlock { ...b, insts: ops.append(literal), term: ssa.STerm { ...b.term, value: f.nvals } }] };
   relation = flow.derive(replaced(output, constant), "caller", "parent");
   require(relation.error == "" && relation.result.kind == 0 && relation.result.identity == -2147483647 - 1, "literal result");

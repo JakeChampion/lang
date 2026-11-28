@@ -39,6 +39,8 @@ pub function qoas(): Qoa[] {
     Qoa { frames: 20, channels: 8, encoded_crc: 1252437431u32, decoded_crc: 570616340u32 },
     Qoa { frames: 21, channels: 2, encoded_crc: 2437797558u32, decoded_crc: 153795773u32 },
     Qoa { frames: 5121, channels: 1, encoded_crc: 2520266040u32, decoded_crc: 2243443688u32 },
+    Qoa { frames: 5141, channels: 6, encoded_crc: 119420259u32, decoded_crc: 2294972312u32 },
+    Qoa { frames: 10241, channels: 2, encoded_crc: 1842182828u32, decoded_crc: 3642282646u32 },
   ];
 }
 

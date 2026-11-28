@@ -156,7 +156,6 @@ function remove_parents(o0: Out, dir0: string, verbose: boolean, ignore: boolean
       }
     }
   }
-  return o;
 }
 
 pub function main(): i32 {

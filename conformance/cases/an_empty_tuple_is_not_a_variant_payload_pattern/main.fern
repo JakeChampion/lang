@@ -1,0 +1,8 @@
+function main(): i32 {
+    let r: Result[i32, string] = Ok(5);
+    match (r) {
+        Ok(()) => print("unit"),
+        Err(e) => print(e),
+    }
+    return 0;
+}

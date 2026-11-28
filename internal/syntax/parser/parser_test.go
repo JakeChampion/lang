@@ -3,6 +3,7 @@ package parser
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
@@ -257,23 +258,29 @@ func TestIfElse(t *testing.T) {
 	}
 }
 
-func TestForProducesForNode(t *testing.T) {
-	prog, err := Parse(`function f(): i32 {
-		for (let i = 0; i < 3; i = i + 1) { i; }
-		return 0;
-	}`)
-	if err != nil {
-		t.Fatal(err)
+func TestThreePartForIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		src string
+		col int
+	}{
+		{"function f(): i32 { for (let i = 0; i < 3; i = i + 1) { i; } return 0; }", 25},
+		{"function f(): i32 { let i = 0; for (i = 0; i < 3; i = i + 1) {} return 0; }", 36},
+		{"function f(): i32 { let i = 0; for (; i < 3 ;) { i = i + 1; } return i; }", 36},
+		{"function f(): i32 { for (;;) {} return 0; }", 25},
+	} {
+		_, err := Parse(tc.src)
+		want := fmt.Sprintf("parse error at 1:%d: %s", tc.col, threePartForMessage)
+		if err == nil || err.Error() != want {
+			t.Errorf("%s:\ngot  %v\nwant %s", tc.src, err, want)
+		}
 	}
-	loop, ok := prog.Funcs[0].Body.Stmts[0].(*ast.For)
-	if !ok {
-		t.Fatalf("expected For, got %T", prog.Funcs[0].Body.Stmts[0])
-	}
-	if _, ok := loop.Init.(*ast.Var); !ok {
-		t.Errorf("Init should be Var, got %T", loop.Init)
-	}
-	if loop.Step == nil {
-		t.Errorf("Step should be set")
+	for _, tc := range []struct{ src, want string }{
+		{"function f(xs: i32[]): i32 { for x xs { } return 0; }", `expected "in" after the ` + "`for`" + ` pattern`},
+		{"function f(): i32 { for 1 in xs { } return 0; }", `expected a name or a pattern after "for"`},
+	} {
+		if _, err := Parse(tc.src); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: got %v, want %q", tc.src, err, tc.want)
+		}
 	}
 }
 
@@ -554,45 +561,10 @@ func TestForEachPatternHeaderParses(t *testing.T) {
 }
 
 func TestForHeaderParenDisambiguation(t *testing.T) {
-	prog, err := Parse(`function f(): i32 {
-		let sum: i32 = 0;
-		for (let i: i32 = 0; i < 3; i = i + 1) { sum = sum + i; }
-		return sum;
-	}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := prog.Funcs[0].Body.Stmts[1].(*ast.For); !ok {
-		t.Errorf("C-style for should still parse to *ast.For, got %T", prog.Funcs[0].Body.Stmts[1])
-	}
-	_, err = Parse(`function f(): i32 { for (x) in xs { } return 0; }`)
+	_, err := Parse(`function f(): i32 { for (x) in xs { } return 0; }`)
 	if err == nil || !strings.Contains(err.Error(), "tuple pattern needs at least 2 elements") {
 		t.Errorf("for (x) in xs should report the shared tuple-pattern error, got %v", err)
 	}
-}
-
-func TestForWithExprInit(t *testing.T) {
-	prog, err := Parse(`function f(): i32 {
-		let i = 0;
-		for (i = 0; i < 3; i = i + 1) {}
-		return 0;
-	}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = prog
-}
-
-func TestForEmptyInitAndStep(t *testing.T) {
-	prog, err := Parse(`function f(): i32 {
-		let i = 0;
-		for (; i < 3 ;) { i = i + 1; }
-		return i;
-	}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = prog
 }
 
 func TestFunctionTypeAnnotation(t *testing.T) {
@@ -679,8 +651,6 @@ func TestRefusedTypeSpellings(t *testing.T) {
 	for _, tc := range []struct{ src, want string }{
 		{`function f(x: float): i32 { return 0; }`, "written `f64`"},
 		{`function f(): Option[float] { return None; }`, "written `f64`"},
-		{`function f(): Result[(), string] { return Ok(()); }`, "written `void`"},
-		{`function f(u: ()): i32 { return 0; }`, "written `void`"},
 	} {
 		_, err := Parse(tc.src)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -694,6 +664,28 @@ func TestRefusedTypeSpellings(t *testing.T) {
 	st, ok := prog.Funcs[0].Params[0].Type.(ast.StructType)
 	if !ok || st.Name != "float.Vec" {
 		t.Errorf("qualified type = %#v, want StructType{Name:\"float.Vec\"}", prog.Funcs[0].Params[0].Type)
+	}
+}
+
+func TestBoolAndUnitTypeSpellings(t *testing.T) {
+	prog, err := Parse(`function f(x: bool, u: ()): Result[(), bool] { return Ok(()); }
+function g(b: bool.Flag): void { b.bool(); }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := prog.Funcs[0]
+	if _, ok := f.Params[0].Type.(ast.BoolType); !ok {
+		t.Errorf("`bool` param = %T, want BoolType", f.Params[0].Type)
+	}
+	if _, ok := f.Params[1].Type.(ast.VoidType); !ok {
+		t.Errorf("`()` param = %T, want VoidType", f.Params[1].Type)
+	}
+	if got := f.ReturnType.String(); got != "Result[void, boolean]" {
+		t.Errorf("return type = %s, want Result[void, boolean]", got)
+	}
+	st, ok := prog.Funcs[1].Params[0].Type.(ast.StructType)
+	if !ok || st.Name != "bool.Flag" {
+		t.Errorf("qualified type = %#v, want StructType{Name:\"bool.Flag\"}", prog.Funcs[1].Params[0].Type)
 	}
 }
 
@@ -808,7 +800,6 @@ func TestAssignmentIsAStatement(t *testing.T) {
 	}
 	for _, src := range []string{
 		`function f(): i32 { let r = 0; let s = 0; r = s = 3; return r; }`,
-		`function f(): i32 { let r = 0; for (r = 1; r < 3; r += 1) { } return r; }`,
 		`function f(): i32 { let r = 0; defer r = 9; return r; }`,
 	} {
 		if _, err := Parse(src); err != nil {

@@ -39,8 +39,8 @@ The caller must prove that the address is valid, aligned, owned, and in range fo
 | `__alloc_reuse(p, old, new)` | `usize, i32, i32 -> usize` | `p` must be a live block of size `old`. |
 | `__free(p, n)` | `usize, i32 -> void` | `p` must be a live block of size `n` with no other reference. |
 | `__load_u8(p)`, `__load_i32(p)`, `__load_i64(p)`, `__load_ptr(p)` | `usize -> value` | `p` must point at initialized memory of the loaded width. |
-| `__f32x4_load_ptr(p)`, `__f64x2_load_ptr(p)` | address | `p` names 16 readable bytes. The range stays live through the load. Unaligned addresses are valid. |
-| `__f32x4_store(p, v)`, `__f64x2_store(p, v)` | address, vector | `p` names 16 writable bytes. The range stays live through the store. Unaligned addresses are valid. |
+| `__f32x4_load_ptr(p)`, `__f64x2_load_ptr(p)`, and `__T_load_ptr(p)` for each integer lane type `T` | address | `p` names 16 readable bytes. The range stays live through the load. Unaligned addresses are valid. |
+| `__f32x4_store(p, v)`, `__f64x2_store(p, v)`, and `__T_store(p, v)` for each integer lane type `T` | address, vector | `p` names 16 writable bytes. The range stays live through the store. Unaligned addresses are valid. |
 | `__store_u8(p, v)`, `__store_i32(p, v)`, `__store_i64(p, v)`, `__store_ptr(p, v)` | `usize, value -> void` | `p` must point at writable memory that no live value aliases. |
 | `__mmio_load8(p)`, `__mmio_load16(p)`, `__mmio_load32(p)`, `__mmio_load64(p)` | `usize -> i32 or i64` | `p` must be a device register or memory of the loaded width, aligned to that width. No pass removes, merges or moves the load. The `mmio` capability gates it: a kernel or a freestanding target. |
 | `__mmio_store8(p, v)`, `__mmio_store16(p, v)`, `__mmio_store32(p, v)`, `__mmio_store64(p, v)` | `usize, i32 or i64 -> void` | `p` must be a writable device register or memory of the stored width, aligned to that width. No pass removes, merges or moves the store. The `mmio` capability gates it: a kernel or a freestanding target. |
@@ -53,6 +53,7 @@ The caller must prove that the address is valid, aligned, owned, and in range fo
 | `__bytes_data(b)` | `[u8] -> usize` | The address of the bytes of the view `b`. Both checkers accept the call only as an argument of the call that uses the address (E095), so a program cannot keep the address in a local, a field or a result. A later use of `b` must keep it alive while that call runs. Nothing may write the bytes through the address while another value can read them. |
 | `__account_entry(k, p)` | `i32, usize -> usize` | `p` must be an allocator block header. |
 | `string_from_bytes_unchecked(b)`, `string_from_bytes_range_unchecked(b, from, end)` | `u8[] -> string`, `u8[], i32, i32 -> string` | The bytes must be well-formed UTF-8. A `string` is always valid UTF-8, and `std/utf8.from_bytes` is the safe constructor. |
+| `secret_map(n)`, `secret_lock(p, n)`, `secret_unmap(p, n)` | `i64 -> i64`, `i64, i64 -> i64` | `secret_map` gives the address of `n` fresh bytes in pages of their own, or the negated errno. `secret_lock` and `secret_unmap` must get an address and a size that one `secret_map` gave, and `secret_unmap` must get them once. `secret_unmap` writes zeroes over the bytes and unmaps the pages, so no value may use the address after it. `std/crypto/secret` is their surface. |
 | `share_unchecked(v)` | `T -> T` | The result shares what `v` holds, and an own parameter accepts it through local aliases and helper returns. The caller must prevent use of a handle after a holder closes it. |
 | `__fern_rc_inc(p)`, `__fern_arr_dec(p, n)`, `__fern_box_free(p, n)`, `__fern_drop_arr_ptr(p, n)`, `__fern_str_dec(s)` | box pointer and count | `p` must be a live box with a correct count. A wrong count double-frees or leaks. |
 
@@ -77,7 +78,8 @@ Copies of that array share the root boxes until the last native holder releases 
 The Go oracle runs `__alloc`, `__free`, the loads, the stores, `__memcpy` and `__memset` on a byte arena (`internal/oracle/interp/rawmem.go`).
 The arena checks each obligation above, and a broken obligation stops the run with an error.
 The arena holds only `__alloc` blocks, so it cannot read the layout of a value.
-Thus the oracle does not run `__alloc_reuse`, `__str_bytes`, `__bytes_data`, `__account_entry` or the box helpers.
+For `__memcpy(dst, __bytes_data(view), n)`, both interpreters copy from the byte view directly and check its length.
+Other uses of `__bytes_data`, as well as `__alloc_reuse`, `__str_bytes`, `__account_entry` and the box helpers, have no Go oracle implementation.
 `fern -interp` sends these calls to the runtime of its own process, and it does no checks.
 
 ## Group B: release, count, layout, FFI, and runtime hooks
@@ -134,7 +136,7 @@ The audit of their internal range checks belongs to SEC-005 and SEC-035.
 - Typed allocations: `__alloc_bool`, `__alloc_i32`, `__alloc_i64`, `__alloc_f64`, `__alloc_u8`. Every payload word is zero at allocation ([ERASURE-AND-QUOTAS.md](ERASURE-AND-QUOTAS.md)), so a fresh array carries no obligation.
 - Arithmetic and text conversion: `__abs_f64`, `__ceil_f64`, `__floor_f64`, `__fma_f32`, `__fma_f64`, `__round_f64`, `__sqrt_f64`, `__trunc_f64`, `__scale_f64`, `__outer_mul_f64`, `__inner_mul_add_f64`, `__clz32`, `__clz64`, `__ctz32`, `__ctz64`, `__popcount32`, `__popcount64`, `__mulhi_u64`, `__ptr_width`, the `__primitive_*_to_string` family.
 - Lanes: the `__f64x2_*` and `__f32x4_*` families.
-- Cryptographic kernels: `__aes_expand_key`, `__aes_ctr32`, `__aes_dec_blocks`, `__aes_gcm_seal_into`, `__aes_gcm_open_into`, `__ghash`, `__sha1_hw`, `__sha1_hw_blocks`, `__sha1x8_hw`, `__sha1x8_hw_blocks`, `__sha256_hw`, `__sha256_hw_blocks`, `__chacha20_xor_into`, `__poly1305_blocks`, `__chacha20_poly1305_seal_into`, `__chacha20_poly1305_open_into`, `__mont_mul`, `__scrypt_block_mix`. Their buffer contracts belong to SEC-037.
+- Cryptographic kernels: `__aes_expand_key`, `__aes_ctr32`, `__aes_dec_blocks`, `__aes_gcm_seal_into`, `__aes_gcm_open_into`, `__ghash`, `__sha1_hw`, `__sha1_hw_blocks`, `__sha1x8_hw`, `__sha1x8_hw_blocks`, `__sha256_hw`, `__sha256_hw_blocks`, `__sha256x8_hw`, `__sha256x8_hw_blocks`, `__chacha20_xor_into`, `__poly1305_blocks`, `__chacha20_poly1305_seal_into`, `__chacha20_poly1305_open_into`, `__mont_mul`, `__scrypt_block_mix`. Their buffer contracts belong to SEC-037.
 - Diagnostics: `__ct_secret`, `__ct_public`, `__heap_alloc_count`, `__heap_bump_bytes`, `__rc_underflow_count`, `__map_hash_seed`.
 
 ## Raw floor

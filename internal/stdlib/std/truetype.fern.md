@@ -128,6 +128,8 @@ pub struct Font {
   hvar: i32,
   coords: f64[],
   cff: Cff,
+  // The class of each glyph from `with_glyph_classes`, or empty.
+  classes: u8[],
 }
 
 // The parts of a CFF or a CFF2 table: the offsets of the INDEX of the
@@ -227,7 +229,7 @@ pub function parse_index(data: u8[], index: i32): Option[Font] {
     return None;
   }
   let pairs = kern_subtables(b, table(b, base, "GPOS"));
-  return Some(Font { data: b, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[4], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), coords: [], cff: cff });
+  return Some(Font { data: b, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[4], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), coords: [], cff: cff, classes: [] });
 }
 
 // The offset of the table directory of the font `index` of a collection,
@@ -619,10 +621,15 @@ pub const MANUAL_ZWJ: i32 = 4;
 pub struct Positions { advances: i32[], dx: i32[], dy: i32[], chain: i32[], attach: i32[], rtl: boolean }
 
 // A GSUB or GPOS lookup: its type, its flags, its offset, its count of
-// subtables, its mark filtering set or -1, and the offset of its table.
-// `opts` holds the flags of `substitute`, and `base` the count of glyphs
-// before the lookup. `classes` is the result of `glyph_classes`, or empty.
-struct Lookup { kind: i32, flag: i32, at: i32, count: i32, set: i32, table: i32, gpos: boolean, opts: i32, base: i32, classes: u8[] }
+// subtables, the offset of the coverage of its mark filtering set or -1,
+// and the offset of its table. A prepared lookup has the facts of
+// `subtable_facts` in `subs`, and another lookup has none.
+struct Lookup { kind: i32, flag: i32, at: i32, count: i32, set: i32, table: i32, gpos: boolean, subs: i32[] }
+
+// How one application of a lookup runs: the mask that a glyph must have a
+// bit of, the flags of `substitute`, and the count of glyphs before the
+// lookup.
+struct Apply { mask: i32, opts: i32, base: i32 }
 
 // How a search for the next glyph matches, as in HarfBuzz. A glyph matches
 // only when its mask has a bit of `mask` and, when `syllable` is not 0, it
@@ -634,11 +641,6 @@ struct Matcher { mask: i32, syllable: i32, zwnj: boolean, zwj: boolean }
 // glyph, of 1 a class of the class definition at `table`, and of 2 the
 // offset of a coverage table from `table`.
 struct Seq { kind: i32, table: i32, at: i32, n: i32 }
-
-// A rule of a context: the glyphs before the input, the input, the glyphs
-// after it, and `count` lookup records at `records`. The input sequence
-// starts after the glyph already matched by the first coverage table.
-struct Rule { back: Seq, input: Seq, ahead: Seq, records: i32, count: i32 }
 
 // The most glyphs that a run can grow to.
 const MAX_GLYPHS: i32 = 65536;
@@ -767,19 +769,34 @@ function feature_tables(b: [u8], t: i32, script: string, feature: string): i32[]
 // `zero_context` a chain context with glyphs before or after its input does
 // not apply.
 pub function (f: Font) would_substitute(script: string, feature: string, gs: i32[], zero_context: boolean): boolean {
-  return f.would_substitute_lookups(f.feature_lookups(script, feature), gs, zero_context);
+  return would_substitute_lookups(f.prepared_substitutions(script, feature), gs, zero_context);
 }
 
-// Test GSUB lookup indices already selected for a font and script.
-pub function (f: Font) would_substitute_lookups(lookups: i32[], gs: i32[], zero_context: boolean): boolean {
+// A prepared lookup for each GSUB lookup of the feature `feature` for the
+// script `script`.
+pub function (f: Font) prepared_substitutions(script: string, feature: string): PreparedLookup[] {
+  let out: PreparedLookup[] = [];
+  for li in f.feature_lookups(script, feature) {
+    out = out.append(f.prepare_lookup(li, false));
+  }
+  return out;
+}
+
+// Whether one of the prepared GSUB lookups `ps` applies to the glyphs `gs`,
+// as `would_substitute` tells it.
+pub function would_substitute_lookups(ps: PreparedLookup[], gs: i32[], zero_context: boolean): boolean {
   if (gs.len() == 0) {
     return false;
   }
-  for li in lookups {
-    let l = lookup_of(f, f.gsub, false, li);
-    for s in 0..l.count {
-      let (st, kind) = subtable(f.data, l, s);
-      if (would_apply(f.data, st, kind, gs, zero_context)) {
+  let g = gs[0];
+  for p in ps {
+    let ds = p.digests;
+    if (!digest_has(ds, 0, g)) {
+      continue;
+    }
+    let subs = p.lookup.subs;
+    for s in 0..p.lookup.count {
+      if (digest_has(ds, 3 + 3 * s, g) && would_apply(p.font.data, subs[3 * s], subs[3 * s + 1], subs[3 * s + 2], gs, zero_context)) {
         return true;
       }
     }
@@ -787,9 +804,10 @@ pub function (f: Font) would_substitute_lookups(lookups: i32[], gs: i32[], zero_
   return false;
 }
 
-// Whether the GSUB subtable `st` of type `kind` applies to the glyphs `gs`.
-function would_apply(b: [u8], st: i32, kind: i32, gs: i32[], zero_context: boolean): boolean {
-  let cov = first_coverage(b, st, kind, gs[0]);
+// Whether the GSUB subtable `st` of type `kind`, with its first coverage
+// table at `table`, applies to the glyphs `gs`.
+function would_apply(b: [u8], st: i32, kind: i32, table: i32, gs: i32[], zero_context: boolean): boolean {
+  let cov = if (table < 0) { -1 } else { coverage(b, table, gs[0]) };
   if (cov < 0) {
     return false;
   }
@@ -822,10 +840,15 @@ function ligature_would_apply(b: [u8], st: i32, cov: i32, gs: i32[]): boolean {
 function context_would_apply(b: [u8], st: i32, kind: i32, cov: i32, gs: i32[], zero_context: boolean): boolean {
   let format = u16_at(b, st);
   let set = rule_set(b, st, kind, cov, gs[0], format);
+  let chain = kind - 5;
   for k in 0..rule_count(b, set, format) {
-    let rule = context_rule(b, st, set, kind, format, k);
-    let bare = rule.back.n == 0 && rule.ahead.n == 0;
-    if ((bare || !zero_context) && rule.input.n + 1 == gs.len() && seq_matches(b, rule.input, gs, 1)) {
+    let at = rule_at(b, st, set, format, k);
+    let nb = chain * u16_at(b, at);
+    let input_count = at + chain * (2 + 2 * nb);
+    let n = u16_at(b, input_count) - 1;
+    let first = input_count + first_input(chain, format);
+    let bare = nb + chain * u16_at(b, first + 2 * n) == 0;
+    if ((bare || !zero_context) && n + 1 == gs.len() && seq_matches(b, Seq { kind: (format - 1).min(2), table: rule_table(b, st, format, 4 + 2 * chain), at: first, n: n }, gs, 1)) {
       return true;
     }
   }
@@ -869,13 +892,13 @@ function lookup_of(f: Font, t: i32, gpos: boolean, li: i32): Lookup {
   let b = f.data;
   let list = t + u16_at(b, t + 8);
   if (t < 0 || li < 0 || li >= u16_at(b, list)) {
-    return Lookup { kind: 0, flag: 0, at: 0, count: 0, set: -1, table: t, gpos: gpos, opts: 0, base: 0, classes: [] };
+    return Lookup { kind: 0, flag: 0, at: 0, count: 0, set: -1, table: t, gpos: gpos, subs: [] };
   }
   let lk = list + u16_at(b, list + 2 + 2 * li);
   let n = u16_at(b, lk + 4);
   let flag = u16_at(b, lk + 2);
-  let set = if ((flag & 16) != 0) { u16_at(b, lk + 6 + 2 * n) } else { -1 };
-  return Lookup { kind: u16_at(b, lk), flag: flag, at: lk, count: n, set: set, table: t, gpos: gpos, opts: 0, base: 0, classes: [] };
+  let set = if ((flag & 16) != 0) { mark_set(f, u16_at(b, lk + 6 + 2 * n)) } else { -1 };
+  return Lookup { kind: u16_at(b, lk), flag: flag, at: lk, count: n, set: set, table: t, gpos: gpos, subs: [] };
 }
 
 // The offset and the type of subtable `i` of `l`. An extension subtable,
@@ -911,18 +934,14 @@ function mark_sets(f: Font): i32 {
   return if (at == 0) { -1 } else { f.gdef + at };
 }
 
-// Whether GDEF has the mark glyph set `set`. A lookup whose set is not
-// there does not filter the marks, as in HarfBuzz.
-function has_mark_set(f: Font, set: i32): boolean {
+// The offset of the coverage of the mark glyph set `set` of GDEF, or -1. A
+// lookup whose set is not there does not filter the marks, as in HarfBuzz.
+function mark_set(f: Font, set: i32): i32 {
   let sets = mark_sets(f);
-  return sets >= 0 && set < u16_at(f.data, sets + 2);
-}
-
-// Whether glyph `g` is in the mark glyph set `set` of GDEF, which
-// `has_mark_set` holds.
-function in_mark_set(f: Font, set: i32, g: i32): boolean {
-  let sets = mark_sets(f);
-  return coverage(f.data, sets + u32_at(f.data, sets + 4 + 4 * set), g) >= 0;
+  if (sets < 0 || set >= u16_at(f.data, sets + 2)) {
+    return -1;
+  }
+  return sets + u32_at(f.data, sets + 4 + 4 * set);
 }
 
 // Whether the GDEF table gives the glyph classes.
@@ -934,23 +953,28 @@ pub function (f: Font) has_glyph_classes(): boolean {
 // with no glyph classes takes the class in the properties of the glyph,
 // which the shaper gives and the lookups change as HarfBuzz changes them.
 pub function (f: Font) class_at(r: Run, i: i32): i32 {
+  let g = r.glyphs[i];
+  if (g >= 0 && g < f.classes.len()) {
+    return f.classes[g] as i32;
+  }
   let at = gdef_offset(f, 4);
-  return if (at == 0) { r.props[i] >> CLASS_SHIFT & 3 } else { class_of(f.data, f.gdef + at, r.glyphs[i]) };
+  return if (at == 0) { r.props[i] >> CLASS_SHIFT & 3 } else { class_of(f.data, f.gdef + at, g) };
 }
 
-// The class of each glyph of the font as `glyph_class` gives it, for a
-// prepared lookup. A class above 255 becomes 255, which no lookup flag
-// names. The result is empty for a font with no glyph classes.
-pub function (f: Font) glyph_classes(): u8[] {
+// `f` with the class of each glyph as `glyph_class` gives it in a table of
+// one byte for each glyph, so that `class_at` does not search GDEF. A class
+// above 255 becomes 255, which no lookup flag names. A font with no glyph
+// classes is unchanged.
+pub function (f: Font) with_glyph_classes(): Font {
   let at = gdef_offset(f, 4);
   if (at == 0) {
-    return [];
+    return f;
   }
   let out = __alloc_u8(f.glyphs.max(0));
   for g in 0..out.len() {
     out = out.with(g, class_of(f.data, f.gdef + at, g).min(255) as u8);
   }
-  return out;
+  return Font { ...f, classes: out };
 }
 
 // The properties `p` with the class `c`.
@@ -970,7 +994,7 @@ function skipped(f: Font, l: Lookup, r: Run, i: i32): boolean {
 
 function skipped_class(f: Font, l: Lookup, r: Run, i: i32): boolean {
   let g = r.glyphs[i];
-  let c = if (g >= 0 && g < l.classes.len()) { l.classes[g] as i32 } else { f.class_at(r, i) };
+  let c = f.class_at(r, i);
   if (c == 1 && (l.flag & 2) != 0 || c == 2 && (l.flag & 4) != 0) {
     return true;
   }
@@ -980,29 +1004,29 @@ function skipped_class(f: Font, l: Lookup, r: Run, i: i32): boolean {
   if ((l.flag & 8) != 0) {
     return true;
   }
-  if (l.set >= 0 && has_mark_set(f, l.set)) {
-    return !in_mark_set(f, l.set, g);
+  if (l.set >= 0) {
+    return coverage(f.data, l.set, g) < 0;
   }
   let kind = l.flag >> 8;
   return kind != 0 && gdef_class(f, 10, g) != kind;
 }
 
 // The matcher of the input of `l` from the glyph at `i`, with the mask
-// `mask`.
-function input_matcher(r: Run, l: Lookup, mask: i32, i: i32): Matcher {
-  return Matcher { mask: mask, syllable: syllable_at(r, l, i), zwnj: l.gpos, zwj: (l.opts & MANUAL_ZWJ) == 0 };
+// and the flags of `a`.
+function input_matcher(r: Run, l: Lookup, a: Apply, i: i32): Matcher {
+  return Matcher { mask: a.mask, syllable: syllable_at(r, l, a, i), zwnj: l.gpos, zwj: (a.opts & MANUAL_ZWJ) == 0 };
 }
 
 // The matcher of the glyphs before or after the input of `l` at `i`. They
 // stay in the syllable of `i` only with `same_syllable`.
-function context_matcher(r: Run, l: Lookup, i: i32, same_syllable: boolean): Matcher {
-  let syllable = if (same_syllable) { syllable_at(r, l, i) } else { 0 };
-  return Matcher { mask: -1, syllable: syllable, zwnj: l.gpos || (l.opts & MANUAL_ZWNJ) == 0, zwj: true };
+function context_matcher(r: Run, l: Lookup, a: Apply, i: i32, same_syllable: boolean): Matcher {
+  let syllable = if (same_syllable) { syllable_at(r, l, a, i) } else { 0 };
+  return Matcher { mask: -1, syllable: syllable, zwnj: l.gpos || (a.opts & MANUAL_ZWNJ) == 0, zwj: true };
 }
 
 // The syllable that a GSUB lookup with PER_SYLLABLE keeps to at `i`, or 0.
-function syllable_at(r: Run, l: Lookup, i: i32): i32 {
-  return if (!l.gpos && (l.opts & PER_SYLLABLE) != 0) { r.props[i] >> SYLLABLE_SHIFT } else { 0 };
+function syllable_at(r: Run, l: Lookup, a: Apply, i: i32): i32 {
+  return if (!l.gpos && (a.opts & PER_SYLLABLE) != 0) { r.props[i] >> SYLLABLE_SHIFT } else { 0 };
 }
 
 // The index of the glyph after `i` in the direction `step` that `m` takes,
@@ -1065,26 +1089,35 @@ function seq_has(b: [u8], s: Seq, k: i32, g: i32): boolean {
   return coverage(b, s.table + v, g) >= 0;
 }
 
-// The positions of the input glyphs that match `s` from the glyph at `i`,
-// or an empty list. The glyph at `i` matched already, and `s`
-// holds the glyphs after it. As in HarfBuzz, the input does not join marks
-// on different parts of an earlier ligature.
-function matched_input(f: Font, r: Run, l: Lookup, mask: i32, i: i32, s: Seq): i32[] {
-  let none: i32[] = [];
-  let m = input_matcher(r, l, mask, i);
-  let out = [i];
+// The position of the last input glyph when the input matches `s` from the
+// glyph at `i`, or -1. The glyph at `i` matched already, and `s` holds the
+// glyphs after it. As in HarfBuzz, the input does not join marks on
+// different parts of an earlier ligature.
+function input_end(f: Font, r: Run, l: Lookup, a: Apply, i: i32, s: Seq): i32 {
+  let m = input_matcher(r, l, a, i);
   let j = i;
   let base = 0;
   for k in 0..s.n {
     j = next_match(f, r, l, m, j, 1, s, k);
     if (j < 0) {
-      return none;
+      return -1;
     }
     let (fits, b) = same_ligature(f, r, l, i, j, base);
     if (!fits) {
-      return none;
+      return -1;
     }
     base = b;
+  }
+  return j;
+}
+
+// The positions of the input glyphs of an input that `input_end` matched.
+function input_positions(f: Font, r: Run, l: Lookup, a: Apply, i: i32, s: Seq): i32[] {
+  let m = input_matcher(r, l, a, i);
+  let out = [i];
+  let j = i;
+  for k in 0..s.n {
+    j = next_match(f, r, l, m, j, 1, s, k);
     out = out.append(j);
   }
   return out;
@@ -1124,8 +1157,8 @@ function ligature_base(f: Font, r: Run, l: Lookup, i: i32, id: i32): i32 {
 
 // Whether the glyphs from `i` in the direction `step` match `s`. With
 // `same_syllable` they must be in the syllable of `i`.
-function matched_context(f: Font, r: Run, l: Lookup, i: i32, s: Seq, step: i32, same_syllable: boolean): boolean {
-  let m = context_matcher(r, l, i, same_syllable);
+function matched_context(f: Font, r: Run, l: Lookup, a: Apply, i: i32, s: Seq, step: i32, same_syllable: boolean): boolean {
+  let m = context_matcher(r, l, a, i, same_syllable);
   let j = i;
   for k in 0..s.n {
     j = next_match(f, r, l, m, j, step, s, k);
@@ -1140,7 +1173,7 @@ function matched_context(f: Font, r: Run, l: Lookup, i: i32, s: Seq, step: i32, 
 // try next, or -1 when no subtable applies. Each lookup that a context
 // applies takes one from `budget`, and so does each SUBTABLES_PER_ATTEMPT
 // subtables that the attempt examines. The budget that is left comes last.
-function applied(f: Font, own r: Run, l: Lookup, i: i32, mask: i32, budget: i32, digests: [u64]): (Run, i32, i32) {
+function applied(f: Font, own r: Run, l: Lookup, i: i32, a: Apply, budget: i32, digests: [u64]): (Run, i32, i32) {
   let b = f.data;
   for s in 0..l.count {
     if (s / SUBTABLES_PER_ATTEMPT > budget) {
@@ -1149,21 +1182,22 @@ function applied(f: Font, own r: Run, l: Lookup, i: i32, mask: i32, budget: i32,
     if (!digest_has(digests, 3 + 3 * s, r.glyphs[i])) {
       continue;
     }
-    let (st, kind) = subtable(b, l, s);
+    let prepared = l.subs.len() > 0;
+    let (st, kind) = if (prepared) { (l.subs[3 * s], l.subs[3 * s + 1]) } else { subtable(b, l, s) };
     let ctx = context_kind(l, kind);
-    let cov = first_coverage(b, st, ctx, r.glyphs[i]);
+    let cov = if (!prepared) { first_coverage(b, st, ctx, r.glyphs[i]) } else if (l.subs[3 * s + 2] < 0) { -1 } else { coverage(b, l.subs[3 * s + 2], r.glyphs[i]) };
     if (cov < 0) {
       continue;
     }
     if (ctx != 0) {
-      let (next, at, left) = contextual(f, r, l, st, ctx, cov, i, mask, budget);
+      let (next, at, left) = contextual(f, r, l, st, ctx, cov, i, a, budget);
       if (at >= 0) {
         return (next, at, left - s / SUBTABLES_PER_ATTEMPT);
       }
       r = next;
       continue;
     }
-    let (next, at) = if (l.gpos) { positioned(f, r, l, st, kind, cov, i, mask) } else { substituted(f, r, l, st, kind, cov, i, mask) };
+    let (next, at) = if (l.gpos) { positioned(f, r, l, st, kind, cov, i, a) } else { substituted(f, r, l, st, kind, cov, i, a) };
     if (at >= 0) {
       return (next, at, budget - s / SUBTABLES_PER_ATTEMPT);
     }
@@ -1202,8 +1236,8 @@ function first_coverage(b: [u8], st: i32, kind: i32, g: i32): i32 {
 
 // `r` after the subtable `st` of type 1 to 4 at the glyph at `i`, and the
 // index of the glyph to try next, or -1 when the subtable does not apply.
-function substituted(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i32, i: i32, mask: i32): (Run, i32) {
-  let (to, used) = substitution(f, r, l, st, kind, cov, i, mask);
+function substituted(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i32, i: i32, a: Apply): (Run, i32) {
+  let (to, used) = substitution(f, r, l, st, kind, cov, i, a);
   if (used == 0) {
     return (r, -1);
   }
@@ -1227,7 +1261,7 @@ function substituted(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i3
 // coverage index is `cov`. Types 1 to 3 give the new glyphs and 1. Type 4
 // gives the positions of the parts of the ligature and the offset of the
 // ligature. It gives 0 when the subtable does not apply.
-function substitution(f: Font, r: Run, l: Lookup, st: i32, kind: i32, cov: i32, i: i32, mask: i32): (i32[], i32) {
+function substitution(f: Font, r: Run, l: Lookup, st: i32, kind: i32, cov: i32, i: i32, a: Apply): (i32[], i32) {
   let b = f.data;
   let g = r.glyphs[i];
   let format = u16_at(b, st);
@@ -1251,7 +1285,7 @@ function substitution(f: Font, r: Run, l: Lookup, st: i32, kind: i32, cov: i32, 
     return (values(b, at), 1);
   }
   if (kind == 4) {
-    return ligature_parts(f, r, l, at, i, mask);
+    return ligature_parts(f, r, l, at, i, a);
   }
   return if (u16_at(b, at) > 0) { ([u16_at(b, at + 2)], 1) } else { (none, 0) };
 }
@@ -1267,13 +1301,13 @@ function values(b: [u8], at: i32): i32[] {
 
 // The positions of the parts of the first ligature of the set at `at`
 // that matches from the glyph at `i`, and the offset of that ligature.
-function ligature_parts(f: Font, r: Run, l: Lookup, at: i32, i: i32, mask: i32): (i32[], i32) {
+function ligature_parts(f: Font, r: Run, l: Lookup, at: i32, i: i32, a: Apply): (i32[], i32) {
   let b = f.data;
   for k in 0..u16_at(b, at) {
     let lig = at + u16_at(b, at + 2 + 2 * k);
-    let ps = matched_input(f, r, l, mask, i, Seq { kind: 0, table: 0, at: lig + 4, n: u16_at(b, lig + 2) - 1 });
-    if (ps.len() > 0) {
-      return (ps, lig);
+    let parts = Seq { kind: 0, table: 0, at: lig + 4, n: u16_at(b, lig + 2) - 1 };
+    if (input_end(f, r, l, a, i, parts) >= 0) {
+      return (input_positions(f, r, l, a, i, parts), lig);
     }
   }
   let none: i32[] = [];
@@ -1488,28 +1522,47 @@ function following_parts(out: i32[], ls: i32[], from: i32, last_id: i32, id: i32
 }
 
 // `r` after the first rule of the context subtable at `st` that matches at
-// `i`, and the index of the glyph after its input, or -1.
-function contextual(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i32, i: i32, mask: i32, budget: i32): (Run, i32, i32) {
-  let format = u16_at(f.data, st);
-  let set = rule_set(f.data, st, kind, cov, r.glyphs[i], format);
-  for k in 0..rule_count(f.data, set, format) {
-    // Each part of a rule needs one glyph for each of its values.
-    let after = r.glyphs.len() - 1 - i;
-    if (!rule_has_room(f.data, set, kind, format, k, i, after)) {
-      continue;
-    }
-    let rule = context_rule(f.data, st, set, kind, format, k);
-    if (rule.back.n > i || rule.input.n + rule.ahead.n > after) {
-      continue;
-    }
-    let ps = matched_input(f, r, l, mask, i, rule.input);
+// `i`, and the index of the glyph after its input, or -1. It reads each part
+// of a rule only when the parts before it match. `chain` is 1 in a chaining
+// context, of `kind` 6, and 0 in a context, which has its input only.
+function contextual(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i32, i: i32, a: Apply, budget: i32): (Run, i32, i32) {
+  let b = f.data;
+  let format = u16_at(b, st);
+  let set = rule_set(b, st, kind, cov, r.glyphs[i], format);
+  let chain = kind - 5;
+  let values = (format - 1).min(2);
+  let first = first_input(chain, format);
+  // Each part of a rule needs one glyph for each of its values.
+  let after = r.glyphs.len() - 1 - i;
+  for k in 0..rule_count(b, set, format) {
+    let at = rule_at(b, st, set, format, k);
+    let nb = chain * u16_at(b, at);
+    let input_count = at + chain * (2 + 2 * nb);
+    let n = u16_at(b, input_count) - 1;
+    // A chaining context has the count of the glyphs after the input here.
+    // A context has its lookup records here.
+    let end = input_count + first + 2 * n;
+    let na = chain * u16_at(b, end);
     // HarfBuzz keeps the glyphs before the input in the syllable only while
     // the lookup has not changed the count of glyphs, and the glyphs after
     // it only after an input of one glyph.
-    if (ps.len() == 0 || !matched_context(f, r, l, i, rule.back, -1, r.glyphs.len() == l.base) || !matched_context(f, r, l, ps[ps.len() - 1], rule.ahead, 1, ps.len() == 1)) {
+    if (nb > i || n + na > after || nb > 0 && !matched_context(f, r, l, a, i, Seq { kind: values, table: rule_table(b, st, format, 4), at: at + 2, n: nb }, -1, r.glyphs.len() == a.base)) {
       continue;
     }
-    return records_applied(f, r, l, ps, rule, mask, budget);
+    let ahead = Seq { kind: values, table: rule_table(b, st, format, 8), at: end + 2, n: na };
+    // An input of one glyph is the glyph at `i`, so the glyphs after it can
+    // refuse the rule before the input makes its list of positions.
+    if (n == 0 && na > 0 && !matched_context(f, r, l, a, i, ahead, 1, true)) {
+      continue;
+    }
+    let input = Seq { kind: values, table: rule_table(b, st, format, 4 + 2 * chain), at: input_count + first, n: n };
+    let last = input_end(f, r, l, a, i, input);
+    if (last < 0 || n > 0 && na > 0 && !matched_context(f, r, l, a, last, ahead, 1, false)) {
+      continue;
+    }
+    let ps = input_positions(f, r, l, a, i, input);
+    let records = end + chain * (4 + 2 * na);
+    return records_applied(f, r, l, ps, records, u16_at(b, if (chain == 1) { records - 2 } else { at + 2 }), a, budget);
   }
   return (r, -1, budget);
 }
@@ -1540,71 +1593,38 @@ function rule_count(b: [u8], set: i32, format: i32): i32 {
   return if (set == 0) { 0 } else { u16_at(b, set) };
 }
 
-// Whether rule `k` of the set at `set` can fit `before` glyphs before the
-// position and `after` glyphs after it. It reads the counts of the rule
-// only. A subtable of format 3 has its counts in its one rule, so it fits.
-function rule_has_room(b: [u8], set: i32, kind: i32, format: i32, k: i32, before: i32, after: i32): boolean {
-  if (format == 3) {
-    return true;
-  }
-  let at = set + u16_at(b, set + 2 + 2 * k);
-  if (kind == 5) {
-    return u16_at(b, at) - 1 <= after;
-  }
-  let nb = u16_at(b, at);
-  if (nb > before) {
-    return false;
-  }
-  let ni = at + 2 + 2 * nb;
-  let n = u16_at(b, ni);
-  return n - 1 + u16_at(b, ni + 2 * n) <= after;
+// The offset of the first count of rule `k` of the set at `set`. A subtable
+// of format 3 is its one rule.
+function rule_at(b: [u8], st: i32, set: i32, format: i32, k: i32): i32 {
+  return if (format == 3) { st + 2 } else { set + u16_at(b, set + 2 + 2 * k) };
 }
 
-function context_rule(b: [u8], st: i32, set: i32, kind: i32, format: i32, k: i32): Rule {
-  if (format == 3) {
-    return format3_rule(b, st, kind);
-  }
-  let at = set + u16_at(b, set + 2 + 2 * k);
-  let values = format - 1;
-  let input_class = if (format == 2) { st + u16_at(b, st + (if (kind == 5) { 4 } else { 6 })) } else { 0 };
-  let empty = Seq { kind: 0, table: 0, at: 0, n: 0 };
-  if (kind == 5) {
-    let n = u16_at(b, at);
-    return Rule { back: empty, input: Seq { kind: values, table: input_class, at: at + 4, n: n - 1 }, ahead: empty, records: at + 4 + 2 * (n - 1), count: u16_at(b, at + 2) };
-  }
-  let nb = u16_at(b, at);
-  let ni = at + 2 + 2 * nb;
-  let n = u16_at(b, ni);
-  let na = ni + 2 * n;
-  let rc = na + 2 + 2 * u16_at(b, na);
-  return Rule { back: Seq { kind: values, table: if (format == 2) { st + u16_at(b, st + 4) } else { 0 }, at: at + 2, n: nb }, input: Seq { kind: values, table: input_class, at: ni + 2, n: n - 1 }, ahead: Seq { kind: values, table: if (format == 2) { st + u16_at(b, st + 8) } else { 0 }, at: na + 2, n: u16_at(b, na) }, records: rc + 2, count: u16_at(b, rc) };
+// How far the first input value of a rule is after the count of its input.
+// A context has the count of its lookup records between them. Format 3 has
+// the coverage of the first glyph, which matched already.
+function first_input(chain: i32, format: i32): i32 {
+  return 4 - 2 * chain + (if (format == 3) { 2 } else { 0 });
 }
 
-// The rule of the subtable of format 3 at `st`, with coverage tables.
-function format3_rule(b: [u8], st: i32, kind: i32): Rule {
-  if (kind == 5) {
-    let n = u16_at(b, st + 2);
-    let empty = Seq { kind: 2, table: st, at: 0, n: 0 };
-    return Rule { back: empty, input: Seq { kind: 2, table: st, at: st + 8, n: n - 1 }, ahead: empty, records: st + 6 + 2 * n, count: u16_at(b, st + 4) };
-  }
-  let nb = u16_at(b, st + 2);
-  let ni = st + 4 + 2 * nb;
-  let na = ni + 2 + 2 * u16_at(b, ni);
-  let rc = na + 2 + 2 * u16_at(b, na);
-  return Rule { back: Seq { kind: 2, table: st, at: st + 4, n: nb }, input: Seq { kind: 2, table: st, at: ni + 4, n: u16_at(b, ni) - 1 }, ahead: Seq { kind: 2, table: st, at: na + 2, n: u16_at(b, na) }, records: rc + 2, count: u16_at(b, rc) };
+// The table that the values of a rule of the subtable `st` refer to: the
+// class definition whose offset is at `field` in format 2, and the subtable
+// in format 3.
+function rule_table(b: [u8], st: i32, format: i32, field: i32): i32 {
+  return if (format == 2) { st + u16_at(b, st + field) } else if (format == 3) { st } else { 0 };
 }
 
-// `r` after the lookup records of `rule`, at the input positions `ps`.
+// `r` after the `count` lookup records at `records`, at the input positions
+// `ps`.
 // When a lookup changes the count of glyphs, the positions after it move,
 // as HarfBuzz moves them. The index is that of the glyph after the input.
-function records_applied(f: Font, own r: Run, l: Lookup, ps0: i32[], rule: Rule, mask: i32, budget: i32): (Run, i32, i32) {
+function records_applied(f: Font, own r: Run, l: Lookup, ps0: i32[], records: i32, count: i32, a: Apply, budget: i32): (Run, i32, i32) {
   let b = f.data;
   let ps = ps0;
   let end = ps[ps.len() - 1] + 1;
   let run = r;
   let left = budget;
-  for k in 0..rule.count {
-    let idx = u16_at(b, rule.records + 4 * k);
+  for k in 0..count {
+    let idx = u16_at(b, records + 4 * k);
     if (left <= 0) {
       break;
     }
@@ -1612,8 +1632,8 @@ function records_applied(f: Font, own r: Run, l: Lookup, ps0: i32[], rule: Rule,
       continue;
     }
     let before = run.glyphs.len();
-    let nested = Lookup { ...lookup_of(f, l.table, l.gpos, u16_at(b, rule.records + 4 * k + 2)), opts: l.opts, base: l.base, classes: l.classes };
-    let (next, at, rest) = applied(f, run, nested, ps[idx], mask, left - 1, []);
+    let nested = lookup_of(f, l.table, l.gpos, u16_at(b, records + 4 * k + 2));
+    let (next, at, rest) = applied(f, run, nested, ps[idx], a, left - 1, []);
     run = next;
     left = rest;
     let delta = run.glyphs.len() - before;
@@ -1654,7 +1674,20 @@ pub function (f: Font) prepare_lookup(li: i32, gpos: boolean): PreparedLookup {
   let table = if (gpos) { f.gpos } else { f.gsub };
   let l = lookup_of(f, table, gpos, li);
   let reverse = !gpos && l.count > 0 && subtable(f.data, l, 0).1 == 8;
-  return PreparedLookup { font: f, lookup: l, reverse: reverse, digests: lookup_digests(f.data, l) };
+  let facts = Lookup { ...l, subs: subtable_facts(f.data, l) };
+  return PreparedLookup { font: f, lookup: facts, reverse: reverse, digests: lookup_digests(f.data, facts) };
+}
+
+// Three values for each subtable of `l`: its offset, its type, and the
+// offset of its first coverage table, or -1 when it has none.
+function subtable_facts(b: [u8], l: Lookup): i32[] {
+  let out: i32[] = [];
+  for s in 0..l.count {
+    let (st, kind) = subtable(b, l, s);
+    let cov = match (first_coverage_table(b, st, context_kind(l, kind))) { Some(c) => c, None => -1 };
+    out = out.append(st).append(kind).append(cov);
+  }
+  return out;
 }
 
 // A digest is three words. Each word has one bit for each value of six bits
@@ -1666,7 +1699,8 @@ pub function (f: Font) prepare_lookup(li: i32, gpos: boolean): PreparedLookup {
 // The first digest is for the whole lookup. For a lookup with several
 // subtables, one digest for each subtable scanned within the shared budget
 // comes after it. If the budget runs out, the first digest holds each glyph
-// and the remaining subtables use exact coverage checks.
+// and the remaining subtables use exact coverage checks. `l` has the facts
+// of `subtable_facts`.
 function lookup_digests(b: [u8], l: Lookup): u64[] {
   let full = 0xffffffffffffffffu64;
   let out: u64[] = [0u64, 0u64, 0u64];
@@ -1675,9 +1709,9 @@ function lookup_digests(b: [u8], l: Lookup): u64[] {
     return [full, full, full];
   }
   for sub in 0..l.count {
-    let (st, kind) = subtable(b, l, sub);
     let bits: u64[] = [0u64, 0u64, 0u64];
-    if let Some(cov) = first_coverage_table(b, st, context_kind(l, kind)) {
+    let cov = l.subs[3 * sub + 2];
+    if (cov >= 0) {
       let fmt = u16_at(b, cov);
       let n = u16_at(b, cov + 2);
       if (fmt != 1 && fmt != 2 || n > left) {
@@ -1719,6 +1753,7 @@ function digest_bits(lo: i32, hi: i32, shift: i32): u64 {
 
 // Whether the digest at `at` of `ds` can hold the glyph `g`. A digest that
 // `ds` does not have holds each glyph.
+@inline
 function digest_has(ds: [u64], at: i32, g: i32): boolean {
   if (at + 2 >= ds.len()) {
     return true;
@@ -1726,48 +1761,110 @@ function digest_has(ds: [u64], at: i32, g: i32): boolean {
   return (ds[at] & 1u64 << (g & 63) as u64) != 0u64 && (ds[at + 1] & 1u64 << (g >> 4 & 63) as u64) != 0u64 && (ds[at + 2] & 1u64 << (g >> 9 & 63) as u64) != 0u64;
 }
 
-// `p` with the classes of `glyph_classes` for its font, so that a class
-// filter reads a byte for each glyph.
-pub function (p: PreparedLookup) with_classes(classes: u8[]): PreparedLookup {
-  return PreparedLookup { ...p, lookup: Lookup { ...p.lookup, classes: classes } };
-}
-
 pub function (p: PreparedLookup) apply(r: Run, mask: i32, opts: i32): Run {
-  if (!p.reverse) {
-    let tried = idle_attempts(p, r, mask);
-    if (tried == 0 || tried > 0 && r.ops <= 0) {
-      return r;
-    }
-    if (tried > 0) {
-      return Run { ...r, ops: (r.ops - tried).max(0) };
-    }
+  if (!p.reverse && p.digests.len() >= 3 && !holds_tried(p, r, mask, p.digests[0], p.digests[1], p.digests[2])) {
+    return with_attempts_taken(r, attempts(p, r, mask));
   }
-  let l = Lookup { ...p.lookup, opts: opts, base: r.glyphs.len() };
-  if (p.reverse) {
-    return reverse_substituted(p.font, r, l, mask);
-  }
-  return applied_to_each(p.font, r, l, mask, p.digests);
+  return applied_prepared(p, r, mask, opts).0;
 }
 
-// The attempts that `applied_to_each` takes from the run when the digest of
-// `p` holds no glyph that the lookup tries, or -1 when it holds one. Each
-// glyph that the lookup tries takes one attempt there.
-function idle_attempts(p: PreparedLookup, r: Run, mask: i32): i32 {
-  if (p.digests.len() < 3) {
-    return -1;
-  }
-  let filter = filters_classes(p.lookup);
-  let (d0, d4, d9) = (p.digests[0], p.digests[1], p.digests[2]);
-  let tried = 0;
-  for i in 0..r.glyphs.len() {
-    if ((r.masks[i] & mask) == 0 || filter && skipped_class(p.font, p.lookup, r, i)) {
+// `r` after each lookup of `ps` in turn, with the mask `masks[k]` and the
+// flags `opts[k]`, as `apply` gives it. A digest of the glyphs of the run
+// tells that a lookup holds none of them with no look at each glyph. Such a
+// lookup still takes its attempts, and lookups in sequence with one mask and
+// one class filter take the same count. The digest and the count stay until
+// a lookup changes the run.
+pub function apply_each(ps: PreparedLookup[], r: Run, masks: i32[], opts: i32[]): Run {
+  let run = r;
+  let known = false;
+  let (r0, r4, r9) = (0u64, 0u64, 0u64);
+  let (of_mask, of_flag, of_set, counted) = (0, 0, 0, -1);
+  let owed = 0;
+  for k in 0..ps.len() {
+    let p = ps[k];
+    let ds = p.digests;
+    let tried = -1;
+    if (ds.len() >= 3 && !p.reverse) {
+      if (!known) {
+        r0 = 0u64;
+        r4 = 0u64;
+        r9 = 0u64;
+        for g in run.glyphs {
+          r0 |= 1u64 << (g & 63) as u64;
+          r4 |= 1u64 << (g >> 4 & 63) as u64;
+          r9 |= 1u64 << (g >> 9 & 63) as u64;
+        }
+        known = true;
+        counted = -1;
+      }
+      let shared = (r0 & ds[0]) != 0u64 && (r4 & ds[1]) != 0u64 && (r9 & ds[2]) != 0u64;
+      if (!shared || !holds_tried(p, run, masks[k], ds[0], ds[1], ds[2])) {
+        let flag = p.lookup.flag;
+        let set = p.lookup.set;
+        if (counted < 0 || of_mask != masks[k] || of_flag != flag || of_set != set) {
+          of_mask = masks[k];
+          of_flag = flag;
+          of_set = set;
+          counted = attempts(p, run, of_mask);
+        }
+        tried = counted;
+      }
+    }
+    if (tried >= 0) {
+      owed += tried;
       continue;
     }
+    let (next, changed) = applied_prepared(p, with_attempts_taken(run, owed), masks[k], opts[k]);
+    run = next;
+    owed = 0;
+    known = known && !changed;
+  }
+  return with_attempts_taken(run, owed);
+}
+
+// `r` after `p` at each glyph that it tries, and whether `p` applied at one
+// of them. A lookup that did not apply changed only the attempts of the run.
+function applied_prepared(p: PreparedLookup, r: Run, mask: i32, opts: i32): (Run, boolean) {
+  let a = Apply { mask: mask, opts: opts, base: r.glyphs.len() };
+  if (p.reverse) {
+    return (reverse_substituted(p.font, r, p.lookup, a), true);
+  }
+  return applied_to_each(p.font, r, p.lookup, a, p.digests);
+}
+
+// `r` after a lookup that applied at no glyph took `tried` attempts.
+function with_attempts_taken(r: Run, tried: i32): Run {
+  if (tried == 0 || r.ops <= 0) {
+    return r;
+  }
+  return Run { ...r, ops: (r.ops - tried).max(0) };
+}
+
+// Whether the digest `d0`, `d4`, `d9` holds a glyph of `r` that the lookup
+// of `p` tries with the mask `mask`.
+function holds_tried(p: PreparedLookup, r: Run, mask: i32, d0: u64, d4: u64, d9: u64): boolean {
+  let filter = filters_classes(p.lookup);
+  for i in 0..r.glyphs.len() {
     let g = r.glyphs[i];
-    if ((d0 >> (g & 63) as u64 & d4 >> (g >> 4 & 63) as u64 & d9 >> (g >> 9 & 63) as u64 & 1u64) != 0u64) {
-      return -1;
+    if ((d0 >> (g & 63) as u64 & d4 >> (g >> 4 & 63) as u64 & d9 >> (g >> 9 & 63) as u64 & 1u64) == 0u64) {
+      continue;
     }
-    tried += 1;
+    if ((r.masks[i] & mask) != 0 && !(filter && skipped_class(p.font, p.lookup, r, i))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The attempts that `applied_to_each` takes from the run when the lookup of
+// `p` applies at no glyph. Each glyph that the lookup tries takes one.
+function attempts(p: PreparedLookup, r: Run, mask: i32): i32 {
+  let filter = filters_classes(p.lookup);
+  let tried = 0;
+  for i in 0..r.glyphs.len() {
+    if ((r.masks[i] & mask) != 0 && !(filter && skipped_class(p.font, p.lookup, r, i))) {
+      tried += 1;
+    }
   }
   return tried;
 }
@@ -1775,29 +1872,32 @@ function idle_attempts(p: PreparedLookup, r: Run, mask: i32): i32 {
 // `r` after the GSUB lookup `li` at each glyph whose mask has a bit of
 // `mask`, with the flags `opts`.
 pub function (f: Font) substitute(r: Run, li: i32, mask: i32, opts: i32): Run {
-  let l = Lookup { ...lookup_of(f, f.gsub, false, li), opts: opts, base: r.glyphs.len() };
+  let l = lookup_of(f, f.gsub, false, li);
+  let a = Apply { mask: mask, opts: opts, base: r.glyphs.len() };
   if (l.count > 0 && subtable(f.data, l, 0).1 == 8) {
-    return reverse_substituted(f, r, l, mask);
+    return reverse_substituted(f, r, l, a);
   }
-  return applied_to_each(f, r, l, mask, []);
+  return applied_to_each(f, r, l, a, []).0;
 }
 
 // `r` after the GPOS lookup `li` at each glyph whose mask has a bit of
 // `mask`, with the flags `opts`. `r` has its advances from `with_advances`.
 pub function (f: Font) position(r: Run, li: i32, mask: i32, opts: i32): Run {
-  return applied_to_each(f, r, Lookup { ...lookup_of(f, f.gpos, true, li), opts: opts, base: r.glyphs.len() }, mask, []);
+  return applied_to_each(f, r, lookup_of(f, f.gpos, true, li), Apply { mask: mask, opts: opts, base: r.glyphs.len() }, []).0;
 }
 
-// `r` after `l` at each glyph whose mask has a bit of `mask`, from the first
-// glyph to the last. Each glyph that `l` tries takes one from the attempts of
-// the run, and the lookup stops when none are left.
-function applied_to_each(f: Font, r: Run, l: Lookup, mask: i32, digests: [u64]): Run {
+// `r` after `l` at each glyph whose mask has a bit of `a.mask`, from the first
+// glyph to the last, and whether `l` applied at one of them. Each glyph that
+// `l` tries takes one from the attempts of the run, and the lookup stops when
+// none are left.
+function applied_to_each(f: Font, r: Run, l: Lookup, a: Apply, digests: [u64]): (Run, boolean) {
   let run = r;
   let budget = r.ops;
   let filter = filters_classes(l);
+  let changed = false;
   let i = 0;
   while (i < run.glyphs.len() && budget > 0) {
-    if ((run.masks[i] & mask) == 0 || filter && skipped_class(f, l, run, i)) {
+    if ((run.masks[i] & a.mask) == 0 || filter && skipped_class(f, l, run, i)) {
       i += 1;
       continue;
     }
@@ -1806,12 +1906,13 @@ function applied_to_each(f: Font, r: Run, l: Lookup, mask: i32, digests: [u64]):
       i += 1;
       continue;
     }
-    let (next, at, left) = applied(f, run, l, i, mask, budget - 1, digests);
+    let (next, at, left) = applied(f, run, l, i, a, budget - 1, digests);
     run = next;
     budget = left;
+    changed = changed || at >= 0;
     i = if (at < 0) { i + 1 } else { at };
   }
-  return Run { ...run, ops: budget };
+  return (Run { ...run, ops: budget }, changed);
 }
 
 // `r` after a lookup of type 8. It goes from the last glyph to the first,
@@ -1819,14 +1920,14 @@ function applied_to_each(f: Font, r: Run, l: Lookup, mask: i32, digests: [u64]):
 // one from the attempts of the run, and one more for each
 // SUBTABLES_PER_ATTEMPT subtables that it examines. The lookup stops when
 // none are left.
-function reverse_substituted(f: Font, r: Run, l: Lookup, mask: i32): Run {
+function reverse_substituted(f: Font, r: Run, l: Lookup, a: Apply): Run {
   let b = f.data;
   let run = r;
   let budget = r.ops;
   let i = run.glyphs.len() - 1;
   while (i >= 0 && budget > 0) {
     let g = run.glyphs[i];
-    if ((run.masks[i] & mask) != 0 && !skipped(f, l, run, i)) {
+    if ((run.masks[i] & a.mask) != 0 && !skipped(f, l, run, i)) {
       let examined = l.count;
       for s in 0..l.count {
         if (s / SUBTABLES_PER_ATTEMPT > budget) {
@@ -1840,7 +1941,7 @@ function reverse_substituted(f: Font, r: Run, l: Lookup, mask: i32): Run {
         let subs = na + 2 + 2 * u16_at(b, na);
         let back = Seq { kind: 2, table: st, at: st + 6, n: nb };
         let ahead = Seq { kind: 2, table: st, at: na + 2, n: u16_at(b, na) };
-        if (cov >= 0 && cov < u16_at(b, subs) && matched_context(f, run, l, i, back, -1, true) && matched_context(f, run, l, i, ahead, 1, true)) {
+        if (cov >= 0 && cov < u16_at(b, subs) && matched_context(f, run, l, a, i, back, -1, true) && matched_context(f, run, l, a, i, ahead, 1, true)) {
           run = replaced(run, i, [u16_at(b, subs + 2 + 2 * cov)], false);
           examined = s;
           break;
@@ -1876,18 +1977,18 @@ pub function (f: Font) with_advances(r: Run, rtl: boolean): Run {
 // `r` after the GPOS subtable `st` of type 1 to 6 at the glyph at `i`, whose
 // coverage index is `cov`, and the index of the glyph to try next, or -1
 // when the subtable does not apply.
-function positioned(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i32, i: i32, mask: i32): (Run, i32) {
+function positioned(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i32, i: i32, a: Apply): (Run, i32) {
   if (kind == 1) {
     return single_placed(f, r, st, cov, i);
   }
   if (kind == 2) {
-    return pair_placed(f, r, l, st, cov, i, mask);
+    return pair_placed(f, r, l, st, cov, i, a);
   }
   if (kind == 3) {
-    return cursive_placed(f, r, l, st, cov, i, mask);
+    return cursive_placed(f, r, l, st, cov, i, a);
   }
   if (kind >= 4 && kind <= 6) {
-    return mark_placed(f, r, l, st, kind, cov, i, mask);
+    return mark_placed(f, r, l, st, kind, cov, i, a);
   }
   return (r, -1);
 }
@@ -1914,9 +2015,9 @@ function single_placed(f: Font, own r: Run, st: i32, cov: i32, i: i32): (Run, i3
 // A pair adjustment of the glyph at `i` and the next glyph that `l` does
 // not skip. The next glyph to try is the second one, or the glyph after
 // it when the second one has a value record.
-function pair_placed(f: Font, own r: Run, l: Lookup, st: i32, cov: i32, i: i32, mask: i32): (Run, i32) {
+function pair_placed(f: Font, own r: Run, l: Lookup, st: i32, cov: i32, i: i32, a: Apply): (Run, i32) {
   let b = f.data;
-  let j = next_any(f, r, l, input_matcher(r, l, mask, i), i, 1);
+  let j = next_any(f, r, l, input_matcher(r, l, a, i), i, 1);
   if (j < 0) {
     return (r, -1);
   }
@@ -1949,9 +2050,9 @@ function cursive_anchor(b: [u8], st: i32, k: i32, field: i32): i32 {
 
 // A cursive attachment: the entry of the glyph at `i` joins the exit of the
 // glyph before it, as HarfBuzz joins them.
-function cursive_placed(f: Font, own r: Run, l: Lookup, st: i32, cov: i32, i: i32, mask: i32): (Run, i32) {
+function cursive_placed(f: Font, own r: Run, l: Lookup, st: i32, cov: i32, i: i32, a: Apply): (Run, i32) {
   let b = f.data;
-  let h = next_any(f, r, l, input_matcher(r, l, mask, i), i, -1);
+  let h = next_any(f, r, l, input_matcher(r, l, a, i), i, -1);
   let entry = cursive_anchor(b, st, cov, 0);
   let exit = if (h < 0) { -1 } else { cursive_anchor(b, st, coverage(b, st + u16_at(b, st + 2), r.glyphs[h]), 2) };
   if (entry < 0 || exit < 0) {
@@ -1997,9 +2098,9 @@ function reversed_cursive(own p: Positions, i: i32, parent: i32): Positions {
 
 // A mark attachment of the mark at `i`: of type 4 to a base, of type 5 to a
 // part of a ligature, and of type 6 to the mark before it.
-function mark_placed(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i32, i: i32, mask: i32): (Run, i32) {
+function mark_placed(f: Font, own r: Run, l: Lookup, st: i32, kind: i32, cov: i32, i: i32, a: Apply): (Run, i32) {
   let b = f.data;
-  let k = mark_target(f, r, l, st, kind, i, input_matcher(r, l, mask, i));
+  let k = mark_target(f, r, l, st, kind, i, input_matcher(r, l, a, i));
   let idx = if (k < 0) { -1 } else { coverage(b, st + u16_at(b, st + 4), r.glyphs[k]) };
   let classes = u16_at(b, st + 6);
   let marks = st + u16_at(b, st + 8);
@@ -2305,7 +2406,7 @@ function kern_class(b: [u8], at: i32, g: i32): i32 {
 // mark and not default ignorable.
 function kerned_by(f: Font, r: Run, order: i32[], sub: i32[], cross: boolean): Positions {
   let p = r.pos;
-  let marks = Lookup { kind: 0, flag: 8, at: 0, count: 0, set: -1, table: 0, gpos: true, opts: 0, base: 0, classes: [] };
+  let marks = Lookup { kind: 0, flag: 8, at: 0, count: 0, set: -1, table: 0, gpos: true, subs: [] };
   let idx = 0;
   while (idx < order.len()) {
     let j = idx + 1;

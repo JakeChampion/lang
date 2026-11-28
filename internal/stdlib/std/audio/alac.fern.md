@@ -6,7 +6,7 @@ Samples use WAVE speaker order and retain their declared right-aligned depth.
 The information record includes the speaker mask.
 
 Create a decoder from a 24-byte configuration or a 48-byte configuration with a channel-layout extension.
-Decoder state retains two channel scratch arrays. Packets need no history from earlier packets.
+Decoder state retains two channel scratch arrays and two arrays of predictor taps. Packets need no history from earlier packets.
 The reusable-output method preserves buffer entries after the valid prefix.
 The valid prefix contains `frame.frames * frame.format.channels` samples.
 
@@ -32,17 +32,22 @@ import "std/audio/alac/entropy";
 import "std/audio/alac/predict";
 import "std/audio/pcm";
 
-pub opaque struct Decoder { info: config.Info, first: i32[], second: i32[] }
+pub opaque struct Decoder { info: config.Info, work: Work }
 
 pub struct Frame { format: pcm.Format, frames: i32, bytes_read: i32, samples: i32[] }
 
-struct Work { first: i32[], second: i32[] }
+struct Work { first: i32[], second: i32[], first_taps: i32[], second_taps: i32[] }
+
+// The coefficient count is a 5-bit field.
+const MAX_TAPS: i32 = 31;
 
 struct ElementHeader { at: i64, frames: i32, shift: i32, raw: boolean }
 
 pub function create(configuration: [u8], limits: pcm.Limits): Result[Decoder, pcm.AudioError] {
   let info = config.read(configuration, limits)?;
-  return Ok(Decoder { info: info, first: pcm.zeros(info.frame_length), second: if (info.format.channels > 1) { pcm.zeros(info.frame_length) } else { [] } });
+  let stereo = info.format.channels > 1;
+  let work = Work { first: pcm.zeros(info.frame_length), second: if (stereo) { pcm.zeros(info.frame_length) } else { [] }, first_taps: pcm.zeros(MAX_TAPS), second_taps: if (stereo) { pcm.zeros(MAX_TAPS) } else { [] } };
+  return Ok(Decoder { info: info, work: work });
 }
 
 pub function (value: Decoder) information(): config.Info {
@@ -118,26 +123,31 @@ function packet_frame_count(input: [u8], info: config.Info, limits: pcm.Limits):
   }
 }
 
+// Raw samples already carry their signed PCM width. Write them in channel order.
+function raw_element(input: [u8], info: config.Info, fields: ElementHeader, count: i32, first_channel: i32, second_channel: i32, own output: i32[]): Result[(i64, i32[]), pcm.AudioError] {
+  let at = fields.at;
+  let width = info.format.bits_per_sample as i64;
+  let end = bits.skip(input, at, fields.frames as i64 * (count as i64) * width)?;
+  let unused = 64i64 - width;
+  for i in 0..fields.frames {
+    let start = i * info.format.channels;
+    output = output.with(start + first_channel, (bits.window_prefix(input, at) as i64 >> unused) as i32);
+    at += width;
+    if (count == 2) {
+      output = output.with(start + second_channel, (bits.window_prefix(input, at) as i64 >> unused) as i32);
+      at += width;
+    }
+  }
+  return Ok((end, output));
+}
+
 // Residuals, prediction, and low bits share one checked element extent.
 // fern-lint: allow cyclomatic-complexity
-function element(input: [u8], info: config.Info, paired: boolean, fields: ElementHeader, own work: Work): Result[(i64, Work), pcm.AudioError] {
+function compressed_element(input: [u8], info: config.Info, paired: boolean, fields: ElementHeader, own work: Work): Result[(i64, Work), pcm.AudioError] {
   let at = fields.at;
   let count = fields.frames;
   let shift = fields.shift;
-  let Work { first, second } = work;
-  if (fields.raw) {
-    for i in 0..count {
-      let (next, sample) = bits.signed(input, at, info.format.bits_per_sample)?;
-      at = next;
-      first = first.with(i, sample);
-      if (paired) {
-        let (next_pair, other) = bits.signed(input, at, info.format.bits_per_sample)?;
-        at = next_pair;
-        second = second.with(i, other);
-      }
-    }
-    return Ok((at, Work { first: first, second: second }));
-  }
+  let Work { first, second, first_taps, second_taps } = work;
   let depth = info.format.bits_per_sample - shift + (if (paired) { 1 } else { 0 });
   let (p4, mid_shift) = bits.read(input, at, 8)?;
   let (p5, weight) = bits.signed(input, p4, 8)?;
@@ -145,23 +155,31 @@ function element(input: [u8], info: config.Info, paired: boolean, fields: Elemen
     return Err(pcm.Header);
   }
   let (p6, parameters) = entropy.parameters(input, p5, info, depth)?;
-  at = p6;
+  let (p7, read_taps) = entropy.coefficients(input, p6, parameters, first_taps)?;
+  first_taps = read_taps;
+  at = p7;
   let other_parameters: Option[entropy.Parameters] = None;
   if (paired) {
-    let (p7, other) = entropy.parameters(input, at, info, depth)?;
-    at = p7;
+    let (p8, other) = entropy.parameters(input, at, info, depth)?;
+    let (p9, other_taps) = entropy.coefficients(input, p8, other, second_taps)?;
+    second_taps = other_taps;
+    at = p9;
     other_parameters = Some(other);
   }
   let tail = at;
   let channels = if (paired) { 2 } else { 1 };
   at = bits.skip(input, at, count as i64 * (channels as i64) * (shift as i64))?;
-  let (p8, residuals) = entropy.residuals(input, at, info, parameters, first, count)?;
-  first = predict.restore(residuals, count, parameters)?;
-  at = p8;
+  let (p10, residuals) = entropy.residuals(input, at, info, parameters, first, count)?;
+  let (restored, used_taps) = predict.restore(residuals, count, parameters, first_taps)?;
+  first = restored;
+  first_taps = used_taps;
+  at = p10;
   if let Some(other) = other_parameters {
-    let (p9, residual_pair) = entropy.residuals(input, at, info, other, second, count)?;
-    second = predict.restore(residual_pair, count, other)?;
-    at = p9;
+    let (p11, residual_pair) = entropy.residuals(input, at, info, other, second, count)?;
+    let (restored_pair, used_pair_taps) = predict.restore(residual_pair, count, other, second_taps)?;
+    second = restored_pair;
+    second_taps = used_pair_taps;
+    at = p11;
     if (weight != 0) {
       for i in 0..count {
         let left = first[i] + second[i] - (second[i] * weight >> mid_shift as i32);
@@ -172,26 +190,20 @@ function element(input: [u8], info: config.Info, paired: boolean, fields: Elemen
     }
   }
   if (shift > 0) {
+    // The skip above checked every low bit. Both channel fields fit in one window.
     let low = tail;
+    let stride = (channels * shift) as i64;
+    let high = (64 - shift) as u64;
     for i in 0..count {
-      let (next_low, value) = bits.read(input, low, shift)?;
-      low = next_low;
-      first = first.with(i, first[i] << shift | value as i32);
+      let pair = bits.window_prefix(input, low);
+      first = first.with(i, first[i] << shift | (pair >> high) as i32);
       if (paired) {
-        let (next_pair_low, other) = bits.read(input, low, shift)?;
-        low = next_pair_low;
-        second = second.with(i, second[i] << shift | other as i32);
+        second = second.with(i, second[i] << shift | (pair << shift as u64 >> high) as i32);
       }
+      low += stride;
     }
   }
-  let clip = 32 - info.format.bits_per_sample;
-  for i in 0..count {
-    first = first.with(i, first[i] << clip >> clip);
-    if (paired) {
-      second = second.with(i, second[i] << clip >> clip);
-    }
-  }
-  return Ok((at, Work { first: first, second: second }));
+  return Ok((at, Work { first: first, second: second, first_taps: first_taps, second_taps: second_taps }));
 }
 
 // Data and fill elements have distinct bounded length and alignment fields.
@@ -237,8 +249,7 @@ function ended(input: [u8], at: i64): Result[void, pcm.AudioError] {
 // fern-lint: allow cyclomatic-complexity
 pub function (own value: Decoder) decode_packet_into(input: [u8], own output: i32[], limits: pcm.Limits): Result[(Decoder, Frame), pcm.AudioError] {
   check_input(input, value.info, limits)?;
-  let Decoder { info, first, second } = value;
-  let work = Work { first: first, second: second };
+  let Decoder { info, work } = value;
   let at = 0i64;
   let channel = 0;
   let frames = 0;
@@ -250,9 +261,7 @@ pub function (own value: Decoder) decode_packet_into(input: [u8], own output: i3
         return Err(pcm.Header);
       }
       ended(input, at)?;
-      let Work { first: a, second: b } = work;
-      let decoder = Decoder { info: info, first: a, second: b };
-      return Ok((decoder, Frame { format: info.format, frames: frames, bytes_read: input.len(), samples: output }));
+      return Ok((Decoder { info: info, work: work }, Frame { format: info.format, frames: frames, bytes_read: input.len(), samples: output }));
     }
     if (tag == 4u32 || tag == 6u32) {
       at = ancillary(input, at, tag)?;
@@ -268,18 +277,29 @@ pub function (own value: Decoder) decode_packet_into(input: [u8], own output: i3
     if (needed > output.len()) {
       return Err(pcm.Buffer);
     }
-    let (after_element, next_work) = element(input, info, paired, fields, work)?;
-    work = next_work;
-    at = after_element;
     frames = fields.frames;
     let first_channel = config.channel(info.format.channels, channel)?;
-    for i in 0..frames {
-      output = output.with(i * info.format.channels + first_channel, work.first[i]);
+    let second_channel = if (paired) { config.channel(info.format.channels, channel + 1)? } else { first_channel };
+    if (fields.raw) {
+      let (next_at, samples) = raw_element(input, info, fields, count, first_channel, second_channel, output)?;
+      output = samples;
+      at = next_at;
+      channel += count;
+      continue;
     }
+    let (after_element, next_work) = compressed_element(input, info, paired, fields, work)?;
+    work = next_work;
+    at = after_element;
+    let clip = 32 - info.format.bits_per_sample;
     if (paired) {
-      let second_channel = config.channel(info.format.channels, channel + 1)?;
       for i in 0..frames {
-        output = output.with(i * info.format.channels + second_channel, work.second[i]);
+        let start = i * info.format.channels;
+        output = output.with(start + first_channel, work.first[i] << clip >> clip);
+        output = output.with(start + second_channel, work.second[i] << clip >> clip);
+      }
+    } else {
+      for i in 0..frames {
+        output = output.with(i * info.format.channels + first_channel, work.first[i] << clip >> clip);
       }
     }
     channel += count;

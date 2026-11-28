@@ -70,10 +70,11 @@ Each codec documents its metadata policy and resource limits.
 A [native QOI benchmark pipeline](docs/benchmarks.md) checks exact pixels before native time and memory observations.
 JPEG XL and wider PNG/JPEG compatibility are active roadmap items.
 The [AVIF feasibility decision](docs/decisions/0002-avif.md) defers pixel coding and records the evidence required to revisit it.
+The [ICC destination decision](docs/decisions/0003-icc-srgb-destination.md) defines the first managed sRGB color transform before its implementation.
 
 ## Build and test
 
-Use Linux x86-64 with the Fern CPU baseline: x86-64-v3 plus AES-NI.
+Use Linux x86-64 with the Fern CPU baseline: x86-64-v3 plus AES-NI and the SHA extensions.
 The scripts require Bash, make, curl, tar, gzip, sha256sum, and grep.
 Run these commands from this directory:
 
@@ -179,6 +180,7 @@ The [ICC matrix kernel](docs/icc-matrix-evaluation.md) applies signed fixed-poin
 The [restricted forward model selector](docs/icc-matrix-model.md) returns owned columns and qualified curve data without LUT fallback or transform eligibility.
 The [scalar matrix/TRC composition](docs/icc-matrix-trc.md) returns a linear RGB trace and explicit unclipped relative D50 XYZ.
 The [bounded inverse matrix kernel](docs/icc-matrix-solve.md) returns explicit unclipped linear RGB with independent Gaussian reference observations.
+The [scalar sRGB destination kernel](docs/icc-srgb-destination.md) converts relative D50 XYZ to clipped, encoded sRGB bytes under decision 0003.
 The [standalone curve inverses](docs/icc-curve-inverses.md) apply explicit monotonic curve policies with independent mathematical observations.
 The [function-zero power inverses](docs/icc-power-inverses.md) qualify the full positive fixed-point exponent domain separately from affine and piecewise inverses.
 The [bounded affine inverses](docs/icc-affine-inverses.md) preserve continuous curve policies and the exact range phase within their declared subset.

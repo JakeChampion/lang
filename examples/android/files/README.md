@@ -24,8 +24,9 @@ saved server. The headings are words of round dots.
   recent files from one start to the next (`prefs.fern`).
 
 - A folder shows as a list or as a grid of tiles. An image file of the
-  phone shows a small picture of itself. An image file of a server does
-  not, because each small picture is a whole download.
+  phone shows a small picture of itself. Each small picture of a server
+  is a whole download, so a server folder gets them only in the grid. It
+  gets at most 24, from files of 4 MiB or less.
 
 A long press starts a selection:
 
@@ -94,6 +95,34 @@ picks one or types its name. The password field shows dots. The app keeps
 the servers in a file that a key of the Android Keystore seals
 (`vault.fern`).
 
+## WebDAV
+
+`dav.fern` is a WebDAV client, for Nextcloud and for the WebDAV service of
+a NAS. A PROPFIND lists a folder, and a GET with a range reads a part of a
+file. A PUT writes a file whole, from memory or from a file of the phone.
+MKCOL makes a folder, DELETE deletes an item, and MOVE renames one. A
+rename does not replace an item that has the new name.
+
+The form of a server has a choice between SMB and WebDAV. A WebDAV server
+has an address with `https://` or `http://`, a user and a password.
+`store.Link` holds either kind, so each screen, each copy, the stream of a
+video and the file picker of the system work with both. A copy to a
+WebDAV server sends each file whole in one step, from a file of the phone.
+The client holds the whole file in memory for that step, because
+`std/fetch` sends a body from memory only.
+
+A NAS often has a certificate of its own, which the phone does not trust.
+The folder then shows the SHA-256 fingerprint of that certificate, and a
+button that trusts it. The saved server keeps the fingerprint as its pin,
+and the client then trusts only a certificate with that fingerprint
+(`verify.pinned` and `fetch.send_trusting`).
+
+The client reads the XML of a list with a small reader of its own. The
+reader keeps the local name of each tag, so each prefix of a namespace
+works. `dav_test.fern` checks it with the replies of RFC 4918, Nextcloud
+and Apache. `scripts/files-dav-check` runs `dav_live.fern` against the
+WebDAV server wsgidav, and the Android lane of CI runs that script.
+
 ## Other apps
 
 Android lets another app read a file only through a content provider.
@@ -120,11 +149,18 @@ server of the stream before it.
 
 `docs.fern` is a documents provider: the file picker of Android shows
 each saved server, so each app of the phone can open a file of a server.
-`fern -apk` puts a @jni class that extends `DocumentsProvider` in the
-manifest as a provider that only the picker can ask.
+Another app can also save a new file to a server, change a file, and
+delete a file or a folder. `fern -apk` puts a @jni class that extends
+`DocumentsProvider` in the manifest as a provider that only the picker
+can ask.
 
-The provider gives documents for reading only. A file goes to the cache
-of the app in full before the other app gets it.
+A file goes to the cache of the app in full before the other app reads
+it. A file that the other app writes goes to the cache first. When the
+other app closes it, a thread sends it to the server under a hidden
+name. A rename that replaces the old file ends the upload, so a lost
+connection does not leave a part of a file. The listener of
+that close is a @jni class that extends `java.util.Properties`, which
+keeps the server and the path of the file.
 
 ## Tests
 
@@ -146,8 +182,13 @@ Android lane of CI runs it.
 
 The lane also starts Samba with `scripts/files-samba-serve`. The check
 then adds that server in the app, reads a file of the share, and copies a
-file in each direction.
+file in each direction. Last, it reads the server through the provider of
+documents, as the file picker of the system does.
+It then starts wsgidav with `scripts/files-dav-serve`, adds that WebDAV
+server in the app, and does the same read and copies with it.
 
 ```sh
 fern -apk files.apk examples/android/files/app.fern
 ```
+
+The [nightly release](https://github.com/JakeChampion/lang/releases/tag/nightly) has a signed `fern-files.apk` from `main`. Each nightly uses the same key, so it installs over the one before it.

@@ -232,7 +232,6 @@ function parse_options(f: ld.Format): (Cfg, string[]) {
       }
     }
   }
-  return (cfg, g.operands());
 }
 
 function apply_option(f: ld.Format, cfg: Cfg, m: gnu.OptMatch): Cfg {
@@ -338,7 +337,6 @@ function supervise(f: ld.Format, cfg: Cfg, wait_for: ld.LD, cmd: string, cpid: i
     }
     return finish(cfg, w, status);
   }
-  return status_canceled();
 }
 
 function take_signals(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: i32[], w0: Watch): Watch {

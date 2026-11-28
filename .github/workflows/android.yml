@@ -40,11 +40,17 @@ name: Android
 # wrappers again from the android.jar of the SDK, and they must be the
 # committed bindings.fern. It does the same for the bindings.fern of
 # examples/android/paper.
+# tests/android/keystore runs the device app of std/android/keystore two
+# times: the second run must open the envelopes of the first. Its README.md
+# is the procedure for a phone with a TEE and StrongBox.
 # examples/android/counter is an app of std/android/ui: its check taps the
 # button that the GPU painter draws, and reads the count when the back key
 # closes the app.
 # examples/android/todo has a text field of std/android/ui: its check types
 # two items with key events, and reads them when the back key closes the app.
+# examples/android/press makes images smaller: its check taps the button
+# that opens the document picker of Android, and requires the empty result
+# of the picker in the app when the back key closes the picker.
 # examples/android/fluid is a fluid simulation in OpenGL ES shaders: its
 # check puts dye on the screen with a swipe, pauses the fluid from the
 # dialog, and saves a picture to the gallery.
@@ -64,7 +70,8 @@ name: Android
 # Android's app filter.
 # The files-samba job runs the SMB client of examples/android/files against
 # Samba, with each set of dialects and signature rules that the client has
-# code for. The emulator job has a Samba server too, for the app itself.
+# code for, and its WebDAV client against wsgidav. The emulator job has a
+# Samba server too, for the app itself.
 
 # Called from ci.yml rather than triggered: that is the one workflow a pull
 # request or a push to main launches. It decides from the changed files
@@ -133,6 +140,8 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-native-compressed.apk -apk-compress -apk-package dev.fern.nativez -apk-label "Fern Native Z" examples/android/native/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-native-hardened.apk -harden -apk-package dev.fern.nativeh -apk-label "Fern Native H" examples/android/native/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-dextest.apk -apk-package dev.fern.dextest tests/android/dex/app.fern
+          ./bin/fern -o build/android-stopwatch/audio-tone-test tests/android/audio/tone_test.fern
+          build/android-stopwatch/audio-tone-test
           ./bin/fern -apk build/android-stopwatch/fern-audiotest.apk -apk-package dev.fern.audiotest -apk-min-sdk 28 -apk-permission RECORD_AUDIO tests/android/audio/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-videotest.apk -apk-package dev.fern.videotest -apk-label "Fern Video Test" -apk-min-sdk 29 -apk-permission READ_MEDIA_VIDEO,READ_EXTERNAL_STORAGE -apk-debuggable tests/android/video/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-playertest.apk -apk-package dev.fern.playertest -apk-min-sdk 26 -apk-permission INTERNET,READ_MEDIA_VIDEO,READ_EXTERNAL_STORAGE -apk-cleartext tests/android/player/app.fern
@@ -145,9 +154,11 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-dnstest.apk -apk-package dev.fern.dnstest -apk-permission INTERNET tests/android/dns/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-workertest.apk -apk-package dev.fern.workertest -apk-permission INTERNET tests/android/worker/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-jnibindtest.apk -apk-package dev.fern.jnibindtest tests/android/jnibind/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-keystoretest.apk -apk-package dev.fern.keystoretest -apk-backup tests/android/keystore/app.fern
           ./bin/fern -target x86-64-linux -o build/android-stopwatch/jnibind tools/jnibind/jnibind.fern
           ./bin/fern -apk build/android-stopwatch/fern-counter.apk examples/android/counter/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-todo.apk examples/android/todo/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-press.apk examples/android/press/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-fluid.apk examples/android/fluid/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-tune.apk examples/android/tune/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-paper.apk examples/android/paper/app.fern
@@ -167,7 +178,7 @@ jobs:
           keytool -genkeypair -keystore build/bundle.p12 -storetype PKCS12 -storepass android -alias bundle -keyalg EC -groupname secp256r1 -dname CN=bundle -validity 3650
           java -jar build/bundletool.jar build-apks --bundle=build/android-stopwatch/fern-counter.aab --output=build/counter.apks --mode=universal --ks=build/bundle.p12 --ks-pass=pass:android --ks-key-alias=bundle --key-pass=pass:android
           unzip -p build/counter.apks universal.apk > build/android-stopwatch/fern-counter-bundle.apk
-      - uses: ./.github/actions/disable-chrome-apt
+      - uses: ./.github/actions/disable-runner-apt-feeds
       - name: Check native video packets and the QTRLE comparison harness
         run: |
           sudo apt-get update
@@ -218,10 +229,12 @@ jobs:
             build/android-stopwatch/fern-dnstest.apk
             build/android-stopwatch/fern-workertest.apk
             build/android-stopwatch/fern-jnibindtest.apk
+            build/android-stopwatch/fern-keystoretest.apk
             build/android-stopwatch/jnibind
             build/android-stopwatch/fern-counter.apk
             build/android-stopwatch/fern-counter-bundle.apk
             build/android-stopwatch/fern-todo.apk
+            build/android-stopwatch/fern-press.apk
             build/android-stopwatch/fern-fluid.apk
             build/android-stopwatch/fern-tune.apk
             build/android-stopwatch/fern-paper.apk
@@ -242,13 +255,17 @@ jobs:
         with:
           name: fern-stopwatch-apk
           path: build/android-stopwatch
-      - uses: ./.github/actions/disable-chrome-apt
+      - uses: ./.github/actions/disable-runner-apt-feeds
       - name: Install the video reference tools and Samba
         run: sudo apt-get update && sudo apt-get install -y ffmpeg && sudo apt-get install -y --no-install-recommends samba
       # The check of Fern Files uses this server from the emulator, which
       # reaches the 127.0.0.1 of this computer at 10.0.2.2.
       - name: Start the SMB server of the Fern Files check
         run: sudo scripts/files-samba-serve start "$PWD/build/files-smb" 44450
+      - name: Start the WebDAV server of the Fern Files check
+        run: |
+          pipx install wsgidav==4.4.1 && pipx inject wsgidav cheroot
+          scripts/files-dav-serve start "$PWD/build/files-dav" 44480
       - name: Check the Plex video screen assertion
         run: python3 -B -m unittest discover -s examples/android/plex -p 'test_*.py'
       # The Plex check plays an H.264 test pattern, which ffmpeg writes. Each
@@ -312,17 +329,24 @@ jobs:
             python3 tests/android/dns/emulator_check.py build/android-stopwatch/fern-dnstest.apk build/android-stopwatch/emulator/dns || echo "tests/android/dns" >> build/android-stopwatch/emulator/failed
             python3 tests/android/worker/emulator_check.py build/android-stopwatch/fern-workertest.apk build/android-stopwatch/emulator/worker || echo "tests/android/worker" >> build/android-stopwatch/emulator/failed
             python3 tests/android/jnibind/emulator_check.py build/android-stopwatch/fern-jnibindtest.apk build/android-stopwatch/emulator/jnibind || echo "tests/android/jnibind" >> build/android-stopwatch/emulator/failed
+            python3 tests/android/keystore/emulator_check.py build/android-stopwatch/fern-keystoretest.apk build/android-stopwatch/emulator/keystore || echo "tests/android/keystore" >> build/android-stopwatch/emulator/failed
             chmod +x build/android-stopwatch/jnibind
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" tests/android/jnibind/bindings.spec | diff -u tests/android/jnibind/bindings.fern - || echo "bindings of tests/android/jnibind" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" examples/android/paper/bindings.spec | diff -u examples/android/paper/bindings.fern - || echo "bindings of examples/android/paper" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/bindings.spec | diff -u internal/stdlib/std/android/bindings.fern - || echo "bindings of std/android" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/focus/bindings.spec | diff -u internal/stdlib/std/android/focus/bindings.fern - || echo "bindings of std/android/focus" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/media/bindings.spec | diff -u internal/stdlib/std/android/media/bindings.fern - || echo "bindings of std/android/media" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/noisy/bindings.spec | diff -u internal/stdlib/std/android/noisy/bindings.fern - || echo "bindings of std/android/noisy" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/notify/bindings.spec | diff -u internal/stdlib/std/android/notify/bindings.fern - || echo "bindings of std/android/notify" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/p2p/bindings.spec | diff -u internal/stdlib/std/android/p2p/bindings.fern - || echo "bindings of std/android/p2p" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/player/bindings.spec | diff -u internal/stdlib/std/android/player/bindings.fern - || echo "bindings of std/android/player" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/widget/bindings.spec | diff -u internal/stdlib/std/android/widget/bindings.fern - || echo "bindings of std/android/widget" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/location/bindings.spec | diff -u internal/stdlib/std/android/location/bindings.fern - || echo "bindings of std/android/location" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/video/source/bindings.spec | diff -u internal/stdlib/std/android/video/source/bindings.fern - || echo "bindings of std/android/video/source" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/video/capabilities/bindings.spec | diff -u internal/stdlib/std/android/video/capabilities/bindings.fern - || echo "bindings of std/android/video/capabilities" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/sensors/bindings.spec | diff -u internal/stdlib/std/android/sensors/bindings.fern - || echo "bindings of std/android/sensors" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/service/bindings.spec | diff -u internal/stdlib/std/android/service/bindings.fern - || echo "bindings of std/android/service" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/session/bindings.spec | diff -u internal/stdlib/std/android/session/bindings.fern - || echo "bindings of std/android/session" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/shortcuts/bindings.spec | diff -u internal/stdlib/std/android/shortcuts/bindings.fern - || echo "bindings of std/android/shortcuts" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/watchnext/bindings.spec | diff -u internal/stdlib/std/android/watchnext/bindings.fern - || echo "bindings of std/android/watchnext" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/download/bindings.spec | diff -u internal/stdlib/std/android/download/bindings.fern - || echo "bindings of std/android/download" >> build/android-stopwatch/emulator/failed
@@ -334,11 +358,12 @@ jobs:
             adb uninstall dev.fern.counter || true
             python3 examples/android/counter/emulator_check.py build/android-stopwatch/fern-counter-bundle.apk build/android-stopwatch/emulator/counter-bundle || echo "examples/android/counter from its bundle" >> build/android-stopwatch/emulator/failed
             python3 examples/android/todo/emulator_check.py build/android-stopwatch/fern-todo.apk build/android-stopwatch/emulator/todo || echo "examples/android/todo" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/press/emulator_check.py build/android-stopwatch/fern-press.apk build/android-stopwatch/emulator/press || echo "examples/android/press" >> build/android-stopwatch/emulator/failed
             python3 examples/android/fluid/emulator_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid || echo "examples/android/fluid" >> build/android-stopwatch/emulator/failed
             python3 examples/android/tune/emulator_check.py build/android-stopwatch/fern-tune.apk build/android-stopwatch/emulator/tune || echo "examples/android/tune" >> build/android-stopwatch/emulator/failed
             python3 examples/android/paper/emulator_check.py build/android-stopwatch/fern-paper.apk build/android-stopwatch/fern-notifytest.apk build/android-stopwatch/emulator/paper || echo "examples/android/paper" >> build/android-stopwatch/emulator/failed
             python3 examples/android/plex/emulator_check.py build/android-stopwatch/fern-plex.apk build/android-stopwatch/emulator/plex build/android-stopwatch/pattern.mp4 || echo "examples/android/plex" >> build/android-stopwatch/emulator/failed
-            python3 examples/android/files/emulator_check.py build/android-stopwatch/fern-files.apk build/android-stopwatch/emulator/files build/files-smb/share 44450 || echo "examples/android/files" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/files/emulator_check.py build/android-stopwatch/fern-files.apk build/android-stopwatch/emulator/files build/files-smb/share 44450 build/files-dav/share 44480 || echo "examples/android/files" >> build/android-stopwatch/emulator/failed
             python3 tests/android/tz/emulator_check.py build/android-stopwatch/zone build/android-stopwatch/emulator/tz || echo "tests/android/tz" >> build/android-stopwatch/emulator/failed
             python3 examples/android/walkie/emulator_check.py build/android-stopwatch/fern-walkie.apk build/android-stopwatch/fern-walkie2.apk build/android-stopwatch/emulator/walkie || echo "examples/android/walkie" >> build/android-stopwatch/emulator/failed
             ! test -s build/android-stopwatch/emulator/failed || { echo "failed checks:"; cat build/android-stopwatch/emulator/failed; exit 1; }
@@ -359,7 +384,7 @@ jobs:
         with:
           name: fern-stopwatch-apk
           path: build/android-stopwatch
-      - uses: ./.github/actions/disable-chrome-apt
+      - uses: ./.github/actions/disable-runner-apt-feeds
       - name: Prepare the test APKs and video
         run: |
           tests/android/plex_tv/build build/android-stopwatch/fern-plex.apk build/android-tv
@@ -371,15 +396,12 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Check the Plex preview channel and Watch Next row
-        uses: reactivecircus/android-emulator-runner@v2
+        run: tests/android/plex_tv/emulator build/android-tv/emulator.log python3 examples/android/plex/tv_emulator_check.py build/android-tv
+      - uses: actions/upload-artifact@v7
+        if: failure()
         with:
-          api-level: 36
-          target: android-tv
-          arch: x86_64
-          profile: tv_720p
-          ram-size: 2048M
-          disable-animations: true
-          script: python3 examples/android/plex/tv_emulator_check.py build/android-tv
+          name: fern-plex-tv-emulator
+          path: build/android-tv/emulator.log
 
   # Each syscall that an Android image of a fixture can make, against the app
   # seccomp filter that bionic generates at the AOSP tag in
@@ -400,6 +422,10 @@ jobs:
         run: |
           make bin/fern
           sudo scripts/files-samba-check "$PWD/bin/fern"
+      - name: Install wsgidav
+        run: pipx install wsgidav==4.4.1 && pipx inject wsgidav cheroot
+      - name: Check the WebDAV client of Fern Files against wsgidav
+        run: scripts/files-dav-check "$PWD/bin/fern"
   seccomp:
     name: android-seccomp-corpus
     runs-on: ubuntu-24.04

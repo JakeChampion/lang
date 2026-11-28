@@ -60,6 +60,10 @@ pub struct Allocation {
   saved: i32[],
   save_bytes: i32,
   frame_bytes: i32,
+  // Incoming x86-64 arguments that supply storage for a spill slot.
+  arg_homes: i32[],
+  // Bytes claimed by the ARM64 frame-record store, zero for other targets.
+  frame_record_bytes: i32,
   framed: boolean,
   views: i32[],
   block_positions: i32[],
@@ -96,7 +100,7 @@ pub struct Output {
 }
 
 pub function finish(lowered: irtables.Lowered, selected: physicalbody.Selected, lifted: ssa_lift.Lifted, leaves: ssa.Leaves): Body {
-  return finish_formed(lowered, selected, lifted, ssa.register_form(ssa.inline_leaves(lifted.func, leaves)));
+  return finish_formed(lowered, selected, lifted, ssa.form(ssa.inline_leaves(lifted.func, leaves)));
 }
 
 pub function finish_formed(lowered: irtables.Lowered, selected: physicalbody.Selected, lifted: ssa_lift.Lifted, formed: ssa.Formed): Body {
@@ -114,7 +118,7 @@ pub function with_selects(b: Body): Body {
       terms = terms.with(to[k], terms[from[k]]);
     }
   }
-  return Body { ...b, formed: ssa.Formed { ...b.formed, f: ssa.fuse_and_not(ssa.fuse_carries(returned.f)) }, source: SourceLines { ...b.source, terms: terms } };
+  return Body { ...b, formed: ssa.Formed { ...b.formed, f: ssa.fuse_byte_pushes(ssa.fuse_and_not(ssa.fold_and_identities(ssa.fuse_carries(returned.f)))) }, source: SourceLines { ...b.source, terms: terms } };
 }
 
 pub struct SourceLines { values: sourcepos.SourcePos[], terms: sourcepos.SourcePos[] }

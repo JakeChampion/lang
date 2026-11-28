@@ -4,6 +4,7 @@ import "std/audio/mp3/spectral";
 import "std/test";
 import "aac_kernel_check" as ref;
 import "mp1_vectors";
+import "mpeg12_freeformat_vectors" as free_vectors;
 import "mp2_check";
 
 function incremental(input: [u8], expected: [u8], rate: i32, channels: i32): Result[void, string] {
@@ -146,11 +147,201 @@ function sample_extent(): test.TestOutcome {
   return test.assert_true(audio.samples.len() == 384);
 }
 
+function seek_case(encoded: string, reference: string, channels: i32): Result[void, string] {
+  let input = ref.unpack(encoded)?;
+  let expected = ref.unpack(reference)?;
+  let limits = pcm.default_limits();
+  let Ok(index) = mp1.seek_index(input, 1024, limits) else {
+    return Err("index");
+  };
+  let frames = expected.len() / 4 / channels;
+  if (index.frames() != frames as i64) {
+    return Err("length");
+  }
+  let count = 17 * channels;
+  let output = spectral.zeros(count + 1).with(count, -123.5f32);
+  for at in [frames - 17, 380, 1, 0] {
+    let Ok(samples) = index.read_into(input, at as i64, 17, output) else {
+      return Err("seek");
+    };
+    mp2_check.samples(samples, count, expected, at * channels)?;
+    if (samples[count] != -123.5f32) {
+      return Err("suffix");
+    }
+    output = samples;
+  }
+  seek_bounds(index, input, output, limits)?;
+  return check_preroll(input, count, limits);
+}
+
+function seek_bounds(index: mp1.SeekIndex, input: [u8], own output: f32[], limits: pcm.Limits): Result[void, string] {
+  if let Err(pcm.Limit) = mp1.seek_index(input, 1, limits) {} else {
+    return Err("index limit");
+  }
+  if let Err(pcm.Buffer) = index.read_into(input, 0i64, 2, []) {} else {
+    return Err("output size");
+  }
+  if let Err(pcm.Header) = index.read_into(input, index.frames(), 1, []) {} else {
+    return Err("read past end");
+  }
+  let Ok(empty) = index.read_into(input, index.frames(), 0, output) else {
+    return Err("empty end read");
+  };
+  if (empty[empty.len() - 1] != -123.5f32) {
+    return Err("empty suffix");
+  }
+  return Ok(());
+}
+
+function check_preroll(input: u8[], count: i32, limits: pcm.Limits): Result[void, string] {
+  // Start well beyond the first two frames to exercise bounded preroll.
+  let twice = input;
+  for byte in input {
+    twice = twice.append(byte);
+  }
+  let Ok(long) = mp1.seek_index(twice, 2048, limits) else {
+    return Err("long index");
+  };
+  let Ok(linear) = mp1.decode_raw(twice, limits) else {
+    return Err("long stream");
+  };
+  let end = linear.samples.len() - count;
+  let Ok(last) = long.read_into(twice, long.frames() - 17i64, 17, spectral.zeros(count)) else {
+    return Err("end seek");
+  };
+  for i in 0..count {
+    if (f32_bits(last[i]) != f32_bits(linear.samples[end + i])) {
+      return Err("preroll");
+    }
+  }
+  return Ok(());
+}
+
+function seeks(): test.TestOutcome {
+  for v in mp1_vectors.vectors() {
+    if let Err(e) = seek_case(v.encoded, v.pcm, v.channels) {
+      return test.fail(e);
+    }
+  }
+  for v in free_vectors.vectors() {
+    if (v.layer == 1) {
+      if let Err(e) = seek_case(v.encoded, v.pcm, v.channels) {
+        return test.fail(e);
+      }
+    }
+  }
+  return test.pass();
+}
+
+function frame_allocations(input: [u8], channels: i32, passes: i32): i64 {
+  let state = mp1.decoder();
+  let output = spectral.zeros(384 * channels);
+  let before = 0i64;
+  for pass in 0..passes {
+    if (pass == 1) {
+      before = __heap_alloc_count();
+    }
+    let at = 0;
+    while (at < input.len()) {
+      let (next, result) = state.decode_frame_into(input[at:], output, pcm.default_limits());
+      let Ok(audio) = result else {
+        return -1i64;
+      };
+      at += audio.bytes_read;
+      output = audio.samples;
+      state = next;
+    }
+  }
+  return __heap_alloc_count() - before;
+}
+
+function steady_state(): test.TestOutcome {
+  for v in mp1_vectors.vectors() {
+    let Ok(input) = ref.unpack(v.encoded) else {
+      return test.fail("fixture");
+    };
+    // Interpreters return zero for the allocator counters. The scratch arrays
+    // stay in the decoder, so a frame allocates only its returned records.
+    let allocations = frame_allocations(input, v.channels, 5);
+    if (allocations < 0i64 || allocations > 3i64 * 3i64 * 4i64) {
+      return test.fail("allocations for 12 steady-state frames: " + allocations.to_string());
+    }
+  }
+  return test.pass();
+}
+
+function failed_stereo_then_mono(): test.TestOutcome {
+  let stereo = mp1_vectors.vectors()[1];
+  let mono = mp1_vectors.vectors()[0];
+  let Ok(first) = ref.unpack(stereo.encoded) else {
+    return test.fail("stereo fixture");
+  };
+  let Ok(input) = ref.unpack(mono.encoded) else {
+    return test.fail("mono fixture");
+  };
+  let Ok(expected) = ref.unpack(mono.pcm) else {
+    return test.fail("mono reference");
+  };
+  // The CRC fails after the stereo allocation table is read.
+  let (state, rejected) = mp1.decoder().decode_frame_into(first.with(4, first[4] ^ 1u8), spectral.zeros(768), pcm.default_limits());
+  if let Err(pcm.Checksum) = rejected {} else {
+    return test.fail("stereo CRC");
+  }
+  let (_, result) = state.decode_frame_into(input, spectral.zeros(384), pcm.default_limits());
+  let Ok(audio) = result else {
+    return test.fail("mono frame after a failed stereo frame");
+  };
+  if let Err(e) = mp2_check.samples(audio.samples, 384, expected, 0) {
+    return test.fail(e);
+  }
+  return test.pass();
+}
+
+// A flipped bit in the first Layer I frame can decode. Each result must keep
+// its format, fill only its frame of the output and give finite samples.
+function mutations(): test.TestOutcome {
+  let limits = pcm.Limits { max_input_bytes: 65536, max_samples: 4608 };
+  let state = mp1.decoder();
+  for v in mp1_vectors.vectors() {
+    let Ok(input) = ref.unpack(v.encoded) else {
+      return test.fail("fixture");
+    };
+    let span = match (mp1.frame_bytes(input, 0, limits.max_input_bytes)) {
+      Ok(n) => if (n > 0 && n <= input.len()) { n } else { input.len() },
+      Err(_) => input.len(),
+    };
+    let seed = 4127u32 + input.len() as u32;
+    for _ in 0..32 {
+      seed = seed * 1664525u32 + 1013904223u32;
+      let at = (seed >> 8) as i32 % span;
+      let bytes = input.with(at, input[at] ^ 1u8 << (seed & 7u32) as u8);
+      let (next, result) = state.decode_frame_into(bytes, spectral.zeros(769).with(768, 321.5f32), limits);
+      state = next;
+      if let Ok(frame) = result {
+        let count = 384 * frame.channels;
+        if (frame.channels < 1 || frame.channels > 2 || frame.bytes_read > bytes.len() || frame.samples[768] != 321.5f32) {
+          return test.fail("mutated frame bounds");
+        }
+        for sample in frame.samples[:count] {
+          if (!sample.is_finite()) {
+            return test.fail("nonfinite mutated frame");
+          }
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let runner = test.new("MPEG Layer I");
   runner = runner.it("every sample matches independent scalar minimp3", references);
   runner = runner.it("frame grammar, CRC, truncation and output limits", boundaries);
+  runner = runner.it("seeded bit mutations stay finite and in the limits", mutations);
   runner = runner.it("format changes preserve the previous stream history", format_changes);
   runner = runner.it("sample fields exactly fill or exceed the frame", sample_extent);
+  runner = runner.it("sample-accurate seeks in indexed and free-format streams", seeks);
+  runner = runner.it("steady-state frames reuse the decoder scratch arrays", steady_state);
+  runner = runner.it("a failed stereo frame leaves no width for a mono stream", failed_stereo_then_mono);
   return runner.finish();
 }

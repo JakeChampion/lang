@@ -87,7 +87,7 @@ function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.Param
 }
 
 function irt_bind_param(params: ast.ParamDecl[], name: string, ty: string): ast.ParamDecl[] {
-  let binding = ast.ParamDecl { name: name, type_name: ty, own: false, send: false, has_default: false, default_value: parser.e_unknown(""), fn_ret: "", fn_param_types: "", line: 0, col: 0 };
+  let binding = ast.ParamDecl { name: name, type_name: ty, own: false, send: false, has_default: false, default_value: parser.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
   for i in 0..params.len() {
     if (params[i].name == name) {
       return params.with(i, binding);
@@ -126,7 +126,7 @@ pub function infer_func_returns(mod: parser.Module, widen_lambdas: boolean): par
       if (fd.body.len() == 0 || fd.receiver_type.len() > 0 || fd.all_type_params.len() > 0) {
         continue;
       }
-      if (fd.ret_type != "" && !(widen_lambdas && fd.ret_type == "i32" && fd.name.len() > 6 && fd.name.starts_with("__lam_"))) {
+      if (fd.ret_type != "" && !(widen_lambdas && fd.ret_type == "i32" && parser.is_lambda_name(fd.name))) {
         continue;
       }
       let inferred = irt_infer_func(fd, parser.Module { ...mod, funcs: funcs });

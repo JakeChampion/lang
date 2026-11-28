@@ -4,7 +4,7 @@ This module reads TLS certificates and private keys.
 
 ## Model
 
-An identity combines a certificate chain with a private key. Parsers accept supported PEM and DER key representations.
+An identity combines a certificate chain with a private key. Parsers accept supported PEM and DER key representations. An ECDSA key of an identity is an `ecdsa.SigningKey`, so the self-check of each signature uses the table of the public point.
 
 ## Contracts
 
@@ -83,7 +83,7 @@ import "core/cmp";
 ```fern
 <<3 pub enum PrivateKey>>=
 pub enum PrivateKey {
-  EcdsaKey(ecdsa.PrivateKey),
+  EcdsaKey(ecdsa.SigningKey),
   Ed25519Seed(u8[]),
 }
 
@@ -163,7 +163,6 @@ pub function (e: KeyError) message(): string {
       return "tls identity: the key does not make signature scheme " + scheme.to_string();
     }
   }
-  return "";
 }
 ```
 
@@ -180,7 +179,6 @@ function __d[T](r: Result[T, der.DerError]): Result[T, KeyError] {
       return Err(BadDer(e));
     }
   }
-  return Err(BadKey("der"));
 }
 ```
 
@@ -216,7 +214,6 @@ function __scalar_size(c: ecdsa.Curve): i32 {
       return 48;
     }
   }
-  return 32;
 }
 
 function __same_curve(a: ecdsa.Curve, b: ecdsa.Curve): boolean {
@@ -324,13 +321,12 @@ function __ec_private_key(b: [u8], known: Option[ecdsa.Curve]): Result[PrivateKe
   let curve = __ec_curve(b, parts, known)?;
   match (ecdsa.private_key(curve, __padded(der.bytes(b, parts[1]), __scalar_size(curve)))) {
     Ok(k) => {
-      return Ok(EcdsaKey(k));
+      return Ok(EcdsaKey(k.signing_key()));
     },
     Err(e) => {
       return Err(Scalar(e));
     }
   }
-  return Err(BadKey("ECPrivateKey"));
 }
 
 function __padded(d: u8[], size: i32): u8[] {
@@ -366,7 +362,6 @@ function __ec_curve(b: [u8], parts: der.Element[], known: Option[ecdsa.Curve]): 
       }
     }
   }
-  return Err(BadKey("ECPrivateKey parameters"));
 }
 
 function __ec_params(b: [u8], parts: der.Element[]): Result[Option[ecdsa.Curve], KeyError] {
@@ -393,7 +388,6 @@ function __ed25519_seed(seed: u8[]): Result[PrivateKey, KeyError] {
       return Err(Seed(e));
     }
   }
-  return Err(BadKey("Ed25519 seed"));
 }
 ```
 
@@ -428,7 +422,6 @@ pub function from_pem(chain_text: string, key_text: string): Result[Identity, Ke
       return Err(Pem(e));
     }
   }
-  return Err(NoCertificate);
 }
 ```
 
@@ -441,7 +434,7 @@ function __key_matches(public: x509.PublicKey, key: PrivateKey): boolean {
     EcdsaKey(k) => {
       match (public) {
         x509.EcKey(curve, point) => {
-          return __same_curve(curve, k.curve) && __same(point, k.public_point());
+          return __same_curve(curve, k.key.curve) && __same(point, k.public_point());
         },
         _ => {
           return false;
@@ -466,7 +459,6 @@ function __key_matches(public: x509.PublicKey, key: PrivateKey): boolean {
       }
     }
   }
-  return false;
 }
 ```
 
@@ -477,7 +469,7 @@ function __key_matches(public: x509.PublicKey, key: PrivateKey): boolean {
 pub function (key: PrivateKey) scheme(): i32 {
   match (key) {
     EcdsaKey(k) => {
-      match (k.curve) {
+      match (k.key.curve) {
         ecdsa.P256 => {
           return 0x0403;
         },
@@ -490,7 +482,6 @@ pub function (key: PrivateKey) scheme(): i32 {
       return 0x0807;
     }
   }
-  return 0;
 }
 
 pub function (key: PrivateKey) sign(scheme: i32, content: [u8]): Result[u8[], KeyError] {
@@ -523,7 +514,6 @@ pub function (key: PrivateKey) sign(scheme: i32, content: [u8]): Result[u8[], Ke
       }
     }
   }
-  return Err(CannotSign(scheme));
 }
 ```
 

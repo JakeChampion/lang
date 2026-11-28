@@ -1677,66 +1677,130 @@ pub function usable_suffix(s: string): boolean {
   return s.len() > 0 && last_component_start(s) == 0;
 }
 
-function numbered_index(entry: string, name: string): i32 {
+// GNU backup versions are positive decimal strings without leading zeroes.
+function highest_numbered(dir: string, name: string): string {
+  let best = "";
   let head = name + ".~";
-  if (!entry.starts_with(head) || !entry.ends_with("~")) {
-    return -1;
-  }
-  let start = head.len();
-  let end = entry.len() - 1;
-  if (end <= start) {
-    return -1;
-  }
-  if (entry[start] as i32 == 48 && end - start > 1) {
-    return -1;
-  }
-  let n = 0;
-  let i = start;
-  while (i < end) {
-    if (!is_digit(entry[i] as i32)) {
-      return -1;
+  let Ok(entries) = read_dir_bytes(dir) else {
+    return best;
+  };
+  for bytes in entries {
+    let entry = unsafe { string_from_bytes_unchecked(bytes) };
+    let end = entry.len() - 1;
+    if (end <= head.len() || !entry.starts_with(head) || entry[end] != b'~' || entry[head.len()] == b'0') {
+      continue;
     }
-    n = n * 10 + (entry[i] as i32 - 48);
-    i += 1;
-  }
-  return n;
-}
-
-function highest_numbered(dir: string, name: string): i32 {
-  let best: i32 = -1;
-  match (read_dir(dir)) {
-    Ok(entries) => {
-      let i = 0;
-      while (i < entries.len()) {
-        let n = numbered_index(entries[i], name);
-        if (n > best) {
-          best = n;
-        }
-        i += 1;
+    let i = head.len();
+    while (i < end && is_digit(entry[i] as i32)) {
+      i += 1;
+    }
+    if (i == end) {
+      let digits = slice_unchecked(entry, head.len(), end);
+      if (digits.len() > best.len() || digits.len() == best.len() && digits > best) {
+        best = digits.to_owned();
       }
-    },
-    Err(_) => {}
+    }
   }
   return best;
 }
 
+function next_version(digits: string): string {
+  let next = digits.bytes();
+  let i = next.len();
+  while (i > 0) {
+    i -= 1;
+    if (next[i] != b'9') {
+      next = next.with(i, next[i] + 1);
+      return unsafe { string_from_bytes_unchecked(next) };
+    }
+    next = next.with(i, b'0');
+  }
+  return "1" + unsafe { string_from_bytes_unchecked(next) };
+}
+
+struct BackupName { path: string, numbered: boolean, shortened: boolean }
+
+function backup_for(dest: string, control: i32, suffix: string): BackupName {
+  if (control != backup_existing() && control != backup_numbered()) {
+    return BackupName { path: dest + suffix, numbered: false, shortened: false };
+  }
+  let dir = dir_name(dest);
+  let base = base_name(dest);
+  let digits = highest_numbered(dir, base);
+  let numbered = digits.len() > 0 || control == backup_numbered();
+  let ending = suffix;
+  if (numbered) {
+    let next = next_version(digits);
+    ending = ".~" + next + "~";
+    // A sibling of this length already fits.
+    if (next.len() == digits.len()) {
+      return BackupName { path: dest + ending, numbered: true, shortened: false };
+    }
+  }
+  // GNU leaves one byte for the terminator in the component limit.
+  if (base.len() + ending.len() > 14) {
+    if let Ok(fs) = statfs(dir) {
+      let limit = fs.name_max - 1;
+      if (limit > 0 && base.len() as i64 + ending.len() as i64 > limit) {
+        let keep = if (base.len() as i64 < limit) { base.len() } else { (limit - 1) as i32 };
+        let end = last_component_start(dest) + keep;
+        return BackupName { path: slice_unchecked(dest, 0, end) + "~", numbered: numbered, shortened: true };
+      }
+    }
+  }
+  return BackupName { path: dest + ending, numbered: numbered, shortened: false };
+}
+
 pub function backup_name(dest: string, control: i32, suffix: string): string {
-  let c = control;
-  if (c == backup_existing()) {
-    if (highest_numbered(dir_name(dest), base_name(dest)) >= 0) {
-      c = backup_numbered();
-    } else {
-      c = backup_simple();
+  return backup_for(dest, control, suffix).path;
+}
+
+// Filesystems without an exclusive rename use the same existence check
+// as GNU's rename fallback.
+function numbered_rename(path: string, target: string): Result[void, IoError] {
+  match (rename_noreplace(path, target)) {
+    Ok(_) => { return Ok(()); },
+    Err(e) => {
+      let n = errno.of(e);
+      if (n != errno.ENOTSUP && n != errno.EINVAL && n != errno.ENOSYS) {
+        return Err(e);
+      }
     }
   }
-  if (c == backup_numbered()) {
-    let n = highest_numbered(dir_name(dest), base_name(dest));
-    if (n < 0) {
-      n = 0;
+  match (lstat(target)) {
+    Ok(_) => { return Err(AlreadyExists(target)); },
+    Err(e) => {
+      if (errno.of(e) != errno.ENOENT) {
+        return Err(e);
+      }
     }
-    return dest + ".~" + (n + 1).to_string() + "~";
   }
-  return dest + suffix;
+  return rename(path, target);
+}
+
+// Move the old destination aside. A concurrently created numbered backup
+// takes its version, so select the next one. A shortened name is final.
+pub function move_to_backup(path: string, dest: string, control: i32, suffix: string): Result[string, IoError] {
+  let backup = backup_for(dest, control, suffix);
+  if (!backup.numbered) {
+    rename(path, backup.path)?;
+    return Ok(backup.path);
+  }
+  loop {
+    match (numbered_rename(path, backup.path)) {
+      Ok(_) => { return Ok(backup.path); },
+      Err(e) => {
+        if (errno.of(e) != errno.EEXIST || backup.shortened) {
+          return Err(e);
+        }
+        let next = backup_for(dest, control, suffix);
+        if (next.path == backup.path || !next.numbered) {
+          return Err(e);
+        }
+        backup = next;
+      }
+    }
+  }
 }
 
 pub function prompt(msg: string): boolean {

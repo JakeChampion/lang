@@ -148,6 +148,7 @@ pub struct Pcre {
   nl: i32,
   anchored: boolean,
   first: u8[],
+  first_byte: i32,
   req: i32,
   minlen: i32,
   word: PSet,
@@ -1979,7 +1980,6 @@ function __pc_property_ranges(name: string): i32[] {
       return [-1];
     }
   }
-  return [-1];
 }
 
 function __pc_prop(name: string): i32[] {
@@ -2536,7 +2536,6 @@ function __pc_length(cx: PCtx, x: PNode): i32 {
       return 0;
     }
   }
-  return 0;
 }
 
 // The opcodes. Each instruction has three words: the opcode and two operands.
@@ -2658,13 +2657,22 @@ function __pc_build(cx: PCtx, root: PNode, s: PStart): Result[Pcre, CompileError
   let first = if (s.no_start) { none } else { __pc_start_bytes(cx, root) };
   return Ok(Pcre {
     code: g.code, subs: g.subs, calls: calls, sets: cx.sets.get(), ngroups: ngroups, names: cx.names.get(), name_groups: cx.name_groups.get(),
-    nslots: 2 * (ngroups + 1) + g.regs, utf: s.utf, fold: s.utf || s.ucp, nl: s.nl, anchored: __pc_anchored(root), first: first,
+    nslots: 2 * (ngroups + 1) + g.regs, utf: s.utf, fold: s.utf || s.ucp, nl: s.nl, anchored: __pc_anchored(root), first: first, first_byte: __pc_single_first(first),
     req: if (s.no_start || cx.accept.get()) { -1 } else { __pc_req(root) },
     minlen: if (s.no_start || cx.accept.get() || !__pc_takes_char(root)) { 0 } else { __pc_min_len(cx, root) },
     word: __pc_set_of(cx, if (s.ucp) { __pc_property_ranges("Xwd") } else { [48, 57, 65, 90, 95, 95, 97, 122] }, false, false),
     limit: s.limit, depth_limit: s.depth, heap_limit: s.heap, notempty: s.notempty, has_then: cx.has_then, crlf_lit: cx.crlf_lit.get(),
     alts: g.alts, verbs: __pc_has_op(g.code, OP_VERB), plain: __pc_plain(g.code),
   });
+}
+
+// The only marked start byte, or -1 when the membership table is needed.
+function __pc_single_first(marks: u8[]): i32 {
+  let first = __memchr_bytes(marks, 1, 0);
+  if (first < 0 || __memchr_bytes(marks, 1, first + 1) >= 0) {
+    return -1;
+  }
+  return first;
 }
 
 // Whether the program has an instruction of `op`.
@@ -2752,7 +2760,6 @@ function __pc_called(cx: PCtx, x: PNode, out: i32[]): i32[] {
       return out;
     }
   }
-  return out;
 }
 
 // One arm for each kind of node.
@@ -2830,7 +2837,6 @@ function __pc_gen(own g: PGen, x: PNode): PGen {
       return g;
     }
   }
-  return g;
 }
 
 // An alternation: a choice before each branch but the last. When the
@@ -3061,7 +3067,6 @@ function __pc_nullable(x: PNode): boolean {
       return true;
     }
   }
-  return true;
 }
 
 // Whether each match starts at the start of the text: each alternative
@@ -3092,7 +3097,6 @@ function __pc_anchored(x: PNode): boolean {
       return false;
     }
   }
-  return false;
 }
 
 // The bytes that can start a match of a node that cannot match an empty
@@ -3168,7 +3172,6 @@ function __pc_first_into(cx: PCtx, x: PNode, m: u8[]): u8[] {
       return none;
     }
   }
-  return none;
 }
 
 function __pc_lead_byte(c: i32, utf: boolean): i32 {
@@ -3264,7 +3267,6 @@ function __pc_takes_char(x: PNode): boolean {
       return false;
     }
   }
-  return false;
 }
 
 // The least count of characters of a match, as PCRE2 finds it.
@@ -3342,7 +3344,6 @@ function __pc_min_item(cx: PCtx, x: PNode, open: i32[]): (i32, boolean) {
       return (0, false);
     }
   }
-  return (0, false);
 }
 
 function __pc_min_group(cx: PCtx, n: i32, open: i32[]): (i32, boolean) {
@@ -3447,7 +3448,6 @@ function __pc_first_cu(cx: PCtx, x: PNode): i32 {
       return FC_NONE;
     }
   }
-  return FC_NONE;
 }
 
 // The one character of a set, or an ASCII letter and its other case, or
@@ -3515,7 +3515,6 @@ function __pc_req(x: PNode): i32 {
       return -1;
     }
   }
-  return -1;
 }
 ```
 
@@ -3686,8 +3685,8 @@ function __pc_attempt(re: Pcre, text: string, at: i32): i32 {
   let n = text.len();
   let next = at;
   if (re.first.len() > 0 && next <= n) {
-    next = __scan_set(text, next, re.first);
-    if (next >= n) {
+    next = if (re.first_byte >= 0) { __memchr(text, re.first_byte, next) } else { __scan_set(text, next, re.first) };
+    if (next < 0 || next >= n) {
       return -1;
     }
   }
@@ -3861,7 +3860,6 @@ function __pc_plain_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32
       }
     }
   }
-  return (R_NOMATCH, pos, slots);
 }
 
 function __pc_match_error(code: i32): MatchError {
@@ -4193,7 +4191,6 @@ function __pc_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32, fram
       }
     }
   }
-  return (R_NOMATCH, pos, slots, frames);
 }
 
 // Whether the condition `a` of a conditional group holds: a call, a call of

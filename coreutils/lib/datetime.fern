@@ -871,7 +871,6 @@ function lex(s: [u8], lt: LocalTable): (Tok[], string) {
     out = out.append(with_end(tok(t_char(), c as i64), i + 1));
     i += 1;
   }
-  return (out, "");
 }
 
 struct Pc { ok: boolean, next: i32, year: i64, year_digits: i32, month: i64, day: i64, hour: i64, minutes: i64, sec: i64, nsec: i64, meridian: i32, time_zone: i64, local_isdst: i32, day_ordinal: i64, day_number: i32, rels_seen: boolean, timespec_seen: boolean, ts_sec: i64, ts_nsec: i64, dates_seen: i32, days_seen: i32, times_seen: i32, local_zones_seen: i32, zones_seen: i32, j_zones_seen: i32, dsts_seen: i32, year_seen: boolean, rel: Rel, la: boolean, debug: boolean, dbg: string, d_dates: boolean, d_days: boolean, d_times: boolean, d_local: boolean, d_zones: boolean, d_year: boolean, d_ordinal: boolean }
@@ -2253,7 +2252,6 @@ pub function posixtime(s: string, bits: i32, z: tz.Zone, now: i64, hint: i64): (
     sec = 59;
     leap = 1;
   }
-  return (false, 0, h);
 }
 
 function posix_year(pairs: i32[], at: i32, count: i32, bits: i32, z: tz.Zone, now: i64): (boolean, i64) {

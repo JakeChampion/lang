@@ -258,7 +258,6 @@ function find_leaf[K: cmp.Ord, V](root: Node[K, V], k: K): (Node[K, V], i32) {
       }
     }
   }
-  return (cur, -1);
 }
 ```
 
@@ -544,7 +543,6 @@ function node_height[K, V](n: Node[K, V]): i32 {
       }
     }
   }
-  return h;
 }
 
 // The smallest key of a nonempty node.
@@ -560,7 +558,6 @@ function first_key[K, V](n: Node[K, V]): K {
       }
     }
   }
-  return first_key(cur);
 }
 
 // Join r, of height hr, below the last child of l, of height hl > hr.
@@ -821,7 +818,6 @@ function node_at[K, V](n: Node[K, V], i: i32): (Node[K, V], i32) {
       }
     }
   }
-  return (cur, want);
 }
 
 function node_rank[K: cmp.Ord, V](n: Node[K, V], k: K): i32 {
@@ -847,7 +843,6 @@ function node_rank[K: cmp.Ord, V](n: Node[K, V], k: K): i32 {
       }
     }
   }
-  return -1;
 }
 
 // The leaf at the end of the tree: the last leaf when last is true, else the first.
@@ -867,7 +862,6 @@ function edge_leaf[K, V](n: Node[K, V], last: boolean): Node[K, V] {
       }
     }
   }
-  return cur;
 }
 ```
 
@@ -991,7 +985,6 @@ function iter_down[K, V](path: Node[K, V][], at: i32[], n: Node[K, V]): OrdIter[
       }
     }
   }
-  return OrdIter { path: path, at: at, leaf: cur, i: 0 };
 }
 
 // The iterator at the first entry of the leaf after the current one.

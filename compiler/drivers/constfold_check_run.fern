@@ -1,0 +1,192 @@
+import "../ast";
+import "../constfold";
+import "../lexer";
+import "../parser";
+import "std/test";
+
+struct FoldCase { src: string, at: i32, want: string }
+
+function fold_source(src: string): parser.Module {
+  return constfold.fold_module(parser.parse_module(lexer.tokenize(src)));
+}
+
+function elided(src: string): parser.Module {
+  return constfold.elide_asserts(fold_source(src));
+}
+
+function shape(e: ast.Expr): string {
+  match (e) {
+    ast.ExprNumber(n) => {
+      return "number " + n.text + n.suffix;
+    },
+    ast.ExprBool(b) => {
+      if (b.value) {
+        return "true";
+      }
+      return "false";
+    },
+    ast.ExprString(s) => {
+      return "string " + s.value;
+    },
+    ast.ExprBinary(b) => {
+      return "binary " + b.op;
+    },
+    ast.ExprUnary(u) => {
+      return "unary " + u.op + " " + shape(u.operand);
+    },
+    _ => {
+      return "another expression";
+    }
+  }
+}
+
+function top_init(mod: parser.Module, at: i32): ast.Expr {
+  if let ast.StmtVar(v) = mod.top_stmts[at] {
+    return v.init;
+  }
+  return ast.ExprString { value: "not a let statement", line: 0, col: 0 };
+}
+
+function test_top_level_initialisers(): test.TestOutcome {
+  let cases: FoldCase[] = [
+    FoldCase { src: "let a = 1 + 2 * 3; return a;", at: 0, want: "number 7" },
+    FoldCase { src: "let a = (1 + 2) * 3; return a;", at: 0, want: "number 9" },
+    FoldCase { src: "let a = (2 + 3) * (4 + 5); return 0;", at: 0, want: "number 45" },
+    FoldCase { src: "let a = 1024 * 1024; return 0;", at: 0, want: "number 1048576" },
+    FoldCase { src: "let b = 5 < 10; return 0;", at: 0, want: "true" },
+    FoldCase { src: "let a = true && false; let b = !true; return 0;", at: 0, want: "false" },
+    FoldCase { src: "let a = true && false; let b = !true; return 0;", at: 1, want: "false" },
+    FoldCase { src: "let s = \"hi \" + \"there\"; return 0;", at: 0, want: "string hi there" },
+    FoldCase { src: "let a = 2147484527u32 % 861u32; return 0;", at: 0, want: "number 713u32" },
+    FoldCase { src: "let a = 0i32 - 2147483647i32 - 1i32; return 0;", at: 0, want: "unary - number 2147483648i32" },
+    FoldCase { src: "let a = -1; return 0;", at: 0, want: "unary - number 1" },
+    FoldCase { src: "let a = 1 + x; return 0;", at: 0, want: "binary +" },
+    FoldCase { src: "let a = 1 / 0; return 0;", at: 0, want: "binary /" },
+    FoldCase { src: "let a = 5u32 - 10u32; return 0;", at: 0, want: "binary -" },
+    FoldCase { src: "let a = 2000000000 + 2000000000; return 0;", at: 0, want: "binary +" },
+    FoldCase { src: "let a = 5u32 + 5; return 0;", at: 0, want: "binary +" },
+    FoldCase { src: "let a = 0 - 2147483647 - 1; return 0;", at: 0, want: "binary -" },
+    FoldCase { src: "let a = 0 - 1; return 0;", at: 0, want: "binary -" },
+    FoldCase { src: "let a = (255 + 1) / 2; return 0;", at: 0, want: "binary /" },
+    FoldCase { src: "let a = 16 * 16; return 0;", at: 0, want: "binary *" },
+  ];
+  for c in cases {
+    let got = shape(top_init(fold_source(c.src), c.at));
+    if (got != c.want) {
+      return test.fail("statement " + c.at.to_string() + " of \"" + c.src + "\" folds to \"" + got + "\", want \"" + c.want + "\"");
+    }
+  }
+  return test.pass();
+}
+
+function test_function_bodies(): test.TestOutcome {
+  let mod = fold_source("function add(): i32 { return 1 + 2; } function main(): i32 { return add(); }");
+  if (mod.funcs.len() != 2) {
+    return test.fail("the module has " + mod.funcs.len().to_string() + " functions, want 2");
+  }
+  if let ast.StmtReturn(r) = mod.funcs[0].body[0] {
+    return test.assert_eq(shape(r.value), "number 3");
+  }
+  return test.fail("the body of add does not start with a return");
+}
+
+function test_trait_bounds(): test.TestOutcome {
+  let mod = fold_source("function pick[T: Ord](a: T, b: T): T { if (a < b) { return a; } return b; }");
+  let bounds = mod.funcs[0].bound_traits;
+  if (bounds.len() != 1) {
+    return test.fail("pick has " + bounds.len().to_string() + " trait bounds, want 1");
+  }
+  return test.assert_eq(bounds[0], "Ord");
+}
+
+function test_positions(): test.TestOutcome {
+  let mod = fold_source("let a = 1 + x; let b = !y; return 0;");
+  if let ast.ExprBinary(b) = top_init(mod, 0) {
+    if (b.line != 1 || b.col != 11) {
+      return test.fail("the binary is at " + b.line.to_string() + ":" + b.col.to_string() + ", want 1:11");
+    }
+  } else {
+    return test.fail("the first initialiser is not a binary");
+  }
+  if let ast.ExprUnary(u) = top_init(mod, 1) {
+    if (u.line != 1 || u.col != 24) {
+      return test.fail("the unary is at " + u.line.to_string() + ":" + u.col.to_string() + ", want 1:24");
+    }
+    return test.pass();
+  }
+  return test.fail("the second initialiser is not a unary");
+}
+
+function test_elide_top_level_assert(): test.TestOutcome {
+  let body = elided("function main(): i32 { assert(1 > 2); return 0; }").funcs[0].body;
+  if (body.len() != 1) {
+    return test.fail("main keeps " + body.len().to_string() + " statements, want 1");
+  }
+  if let ast.StmtReturn(_) = body[0] {
+    return test.pass();
+  }
+  return test.fail("the statement that remains is not the return");
+}
+
+function test_elide_keeps_other_statements(): test.TestOutcome {
+  let body = elided("function main(): i32 { if (1 > 2) { return 3; } return 0; }").funcs[0].body;
+  return test.assert_eq(body.len(), 2);
+}
+
+function test_elide_in_loop(): test.TestOutcome {
+  let body = elided("function main(): i32 { while (false) { assert(1 > 2); } return 0; }").funcs[0].body;
+  if let ast.StmtWhile(w) = body[0] {
+    return test.assert_eq(w.body.len(), 0);
+  }
+  return test.fail("the first statement is not the while loop");
+}
+
+function lambda_body(s: ast.Stmt): ast.Stmt[] {
+  if let ast.StmtVar(v) = s {
+    if let ast.ExprLambda(lm) = v.init {
+      return lm.body;
+    }
+  }
+  return [];
+}
+
+function test_elide_in_lambda(): test.TestOutcome {
+  let body = elided("function main(): i32 { let f = (): i32 => { assert(1 > 2); return 1; }; return 0; }").funcs[0].body;
+  return test.assert_eq(lambda_body(body[0]).len(), 1);
+}
+
+function test_elide_in_nested_lambda(): test.TestOutcome {
+  let body = elided(
+    "function main(): i32 { let f = (): i32 => { let g = (): i32 => { assert(1 > 2); return 1; }; return 2; }; return 0; }",
+  ).funcs[0].body;
+  let outer = lambda_body(body[0]);
+  if (outer.len() != 2) {
+    return test.fail("the outer lambda keeps " + outer.len().to_string() + " statements, want 2");
+  }
+  return test.assert_eq(lambda_body(outer[0]).len(), 1);
+}
+
+function test_elide_in_match_arm(): test.TestOutcome {
+  let body = elided(
+    "enum E { A(i32) } function main(): i32 { let e: E = E.A(1); match (e) { E.A(v) => { assert(v > 2); }, _ => { return 9; } } return 0; }",
+  ).funcs[0].body;
+  if let ast.StmtMatch(mt) = body[1] {
+    return test.assert_eq(mt.arms[0].body.len(), 0);
+  }
+  return test.fail("the second statement is not the match");
+}
+
+function main(): i32 {
+  let r = test.new("constfold");
+  r = r.it("top-level initialisers", test_top_level_initialisers);
+  r = r.it("function bodies", test_function_bodies);
+  r = r.it("trait bounds", test_trait_bounds);
+  r = r.it("source positions", test_positions);
+  r = r.it("elide a top-level assert", test_elide_top_level_assert);
+  r = r.it("elide keeps other statements", test_elide_keeps_other_statements);
+  r = r.it("elide in a loop", test_elide_in_loop);
+  r = r.it("elide in a lambda", test_elide_in_lambda);
+  r = r.it("elide in a nested lambda", test_elide_in_nested_lambda);
+  r = r.it("elide in a match arm", test_elide_in_match_arm);
+  return r.finish();
+}

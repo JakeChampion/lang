@@ -351,8 +351,9 @@ of them. No PR leaves a type on main that a backend refuses.
     vector register for one.
   - A direct call passes lane parameter p in the float class's location p
     (`%xmm3` up on x86-64, `q<p>` on arm64) and returns a lane result in
-    `%xmm3` / `q0`. A lane value never takes a callee-saved float register,
-    because AAPCS64 saves only the low 64 bits of `v8`-`v15`.
+    `%xmm3` / `q0`. A lane value that a call crosses never takes a
+    callee-saved float register, because AAPCS64 saves only the low 64 bits
+    of `v8`-`v15`. A lane value that no call crosses can take one.
 
 ### Array fusion (slice 5b)
 
@@ -541,6 +542,12 @@ Slice 7g also adds the other five types. Each one is a keyword.
 | `i16x8` | 8 | `i32` |
 | `u32x4` | 4 | `u32` |
 | `i32x4` | 4 | `i32` |
+
+The three lanes with matching scalar types also have `Vec` spellings.
+`Vec[16, u8]` is `u8x16`, `Vec[4, i32]` is `i32x4`, and `Vec[4, u32]`
+is `u32x4`. A kernel or trait implementation can keep the lane count
+generic, for example `Vec[N, u8]`. The existing `Vec[N, T]` kernels with
+an unconstrained element retain their floating-point operations.
 
 Fern has no scalar type of 8 bits with a sign, and none of 16 bits. The
 element of those lane types is `i32`. `splat` and `of` keep the low bits of

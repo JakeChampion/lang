@@ -1432,7 +1432,6 @@ function run_stdin(o: Opts, out0: Out): Out {
       }
     }
   }
-  return out;
 }
 
 function finish_stdin(carry: usize, term: i32, line: i32, o: Opts, out: Out): Out {

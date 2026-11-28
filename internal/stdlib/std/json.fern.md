@@ -110,14 +110,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<38 function __json_t_elements(d: Document, n: i32): JsonValue[]>>
 
-<<39 pub function get(obj: JsonValue, key: string): Option[JsonValue]>>
-
-
-<<41 pub function get_i64(obj: JsonValue, key: string): Option[i64]>>
+<<39 pub function get[T: FromJson](obj: JsonValue, key: string): Option[T]>>
 
 <<42 function __json_number_i64(s: string): Option[i64]>>
 
-<<43 pub function get_f64(obj: JsonValue, key: string): Option[f64]>>
+<<43 pub function get_array(obj: JsonValue, key: string): Option[JsonValue[]]>>
 
 <<44 function __json_ptr_unescape(tok: string): string>>
 
@@ -277,7 +274,6 @@ function __json_index_slot(index: i32[], keys: string[], key: string, seed: i32)
     }
     h = h + 1 & mask;
   }
-  return h;
 }
 
 function __json_index_of(keys: string[], n: i32): i32[] {
@@ -781,14 +777,34 @@ const JSON_NOT_WS: u8[] = [
 
 ```fern
 <<17 function __json_ws(s: string, i: i32): i32>>=
+// JSON whitespace is tab, LF, CR or space (bytes 9, 10, 13 and 32).
+// Bound the shift before testing the corresponding bit.
+@inline
+function __json_is_ws(b: i32): boolean {
+  return b <= 32 && (0x100002600u64 >> b as u64 & 1u64) != 0u64;
+}
+
+@inline
 function __json_ws(s: string, i: i32): i32 {
   if (i < s.len()) {
     let b = s[i] as i32;
-    if (b == 32 || b == 9 || b == 10 || b == 13) {
-      return __scan_set(s, i + 1, JSON_NOT_WS);
+    if (__json_is_ws(b)) {
+      return __json_ws_run(s, i + 1);
     }
   }
   return i;
+}
+
+// The end of a run of whitespace that starts before `i`.
+function __json_ws_run(s: string, i: i32): i32 {
+  // Most runs are one space, after a colon or a comma.
+  if (i < s.len()) {
+    let c = s[i] as i32;
+    if (!__json_is_ws(c)) {
+      return i;
+    }
+  }
+  return __scan_set(s, i, JSON_NOT_WS);
 }
 
 function __json_byte(s: string, i: i32): i32 {
@@ -820,7 +836,8 @@ function __json_hex_value(c: i32): i32 {
 function __json_number_end(s: string, start: i32): (i32, boolean) {
   let n = s.len();
   let i = start;
-  if (i < n && s[i] == 45) {
+  // The caller has already read a minus sign or a digit at start.
+  if (s[i] == 45) {
     i += 1;
   }
   let intStart = i;
@@ -840,7 +857,7 @@ function __json_number_end(s: string, start: i32): (i32, boolean) {
     }
     whole = false;
   }
-  if (i < n && (s[i] == 101 || s[i] == 69)) {
+  if (i < n && (s[i] | 32u8) == b'e') {
     i += 1;
     if (i < n && (s[i] == 43 || s[i] == 45)) {
       i += 1;
@@ -1045,7 +1062,6 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
       i = stop;
     }
   }
-  return "";
 }
 ```
 
@@ -1116,7 +1132,6 @@ function __json_p_array(s: string, start: i32, at: Cell[i32], depth: i32): JsonV
     __json_fail(at, i);
     return JNull;
   }
-  return JNull;
 }
 
 function __json_p_object(s: string, start: i32, at: Cell[i32], depth: i32): JsonValue {
@@ -1159,7 +1174,6 @@ function __json_p_object(s: string, start: i32, at: Cell[i32], depth: i32): Json
     __json_fail(at, i);
     return JNull;
   }
-  return JNull;
 }
 
 function __json_p_value(s: string, at: Cell[i32], depth: i32): JsonValue {
@@ -1362,7 +1376,6 @@ function __json_string_end(s: string, plain: i32): i32 {
       return i;
     }
   }
-  return -1;
 }
 
 function __json_short_escape(esc: i32): boolean {
@@ -1497,7 +1510,6 @@ function __json_t_array(s: string, start: i32, own tape: u64[], depth: i32): (u6
     }
     i = __json_ws(s, i + 1);
   }
-  return (tape, -1);
 }
 
 function __json_t_object(s: string, start: i32, own tape: u64[], depth: i32): (u64[], i32) {
@@ -1530,7 +1542,6 @@ function __json_t_object(s: string, start: i32, own tape: u64[], depth: i32): (u
     }
     i = __json_ws(s, i + 1);
   }
-  return (tape, -1);
 }
 ```
 
@@ -1817,92 +1828,36 @@ function __json_t_members(d: Document, n: i32): JsonObject {
 }
 ```
 
-### `39 pub function get(obj: JsonValue, key: string): Option[JsonValue]`
+### `39 pub function get[T: FromJson](obj: JsonValue, key: string): Option[T]`
 
 ```fern
-<<39 pub function get(obj: JsonValue, key: string): Option[JsonValue]>>=
-pub function get(obj: JsonValue, key: string): Option[JsonValue] {
+<<39 pub function get[T: FromJson](obj: JsonValue, key: string): Option[T]>>=
+// The member of obj that key names, or None when obj is not an object.
+function __json_member(obj: JsonValue, key: string): Option[JsonValue] {
   match (obj) {
     JObject(m) => {
-      match (m.get(key)) {
-        Some(v) => {
-          return Some(v);
-        },
-        None => {
-          return None;
-        }
-      }
+      return m.get(key);
     },
     _ => {
       return None;
     }
   }
-  return None;
 }
 
-pub function get_string(obj: JsonValue, key: string): Option[string] {
-  match (get(obj, key)) {
+// The member of obj that key names, decoded as T. A member that is
+// missing or that T cannot decode gives None.
+pub function get[T: FromJson](obj: JsonValue, key: string): Option[T] {
+  match (__json_member(obj, key)) {
     Some(v) => {
-      match (v) {
-        JString(s) => {
-          return Some(s);
-        },
-        _ => {
-          return None;
-        }
-      }
+      return T.from_json_value(v).ok();
     },
     None => {
       return None;
     }
   }
-  return None;
-}
-
-pub function get_i32(obj: JsonValue, key: string): Option[i32] {
-  match (get(obj, key)) {
-    Some(v) => {
-      match (v) {
-        JNumber(s) => {
-          return i32.parse_i32(s).ok();
-        },
-        _ => {
-          return None;
-        }
-      }
-    },
-    None => {
-      return None;
-    }
-  }
-  return None;
 }
 ```
 
-
-### `41 pub function get_i64(obj: JsonValue, key: string): Option[i64]`
-
-```fern
-<<41 pub function get_i64(obj: JsonValue, key: string): Option[i64]>>=
-pub function get_i64(obj: JsonValue, key: string): Option[i64] {
-  match (get(obj, key)) {
-    Some(v) => {
-      match (v) {
-        JNumber(s) => {
-          return i64.parse_i64(s).ok();
-        },
-        _ => {
-          return None;
-        }
-      }
-    },
-    None => {
-      return None;
-    }
-  }
-  return None;
-}
-```
 
 ### `42 function __json_number_i64(s: string): Option[i64]`
 
@@ -1942,50 +1897,12 @@ function __json_range_i64(s: string, start: i32, end: i32): Option[i64] {
 }
 ```
 
-### `43 pub function get_f64(obj: JsonValue, key: string): Option[f64]`
+### `43 pub function get_array(obj: JsonValue, key: string): Option[JsonValue[]]`
 
 ```fern
-<<43 pub function get_f64(obj: JsonValue, key: string): Option[f64]>>=
-pub function get_f64(obj: JsonValue, key: string): Option[f64] {
-  match (get(obj, key)) {
-    Some(v) => {
-      match (v) {
-        JNumber(s) => {
-          return f64.parse_f64(s).ok();
-        },
-        _ => {
-          return None;
-        }
-      }
-    },
-    None => {
-      return None;
-    }
-  }
-  return None;
-}
-
-pub function get_bool(obj: JsonValue, key: string): Option[boolean] {
-  match (get(obj, key)) {
-    Some(v) => {
-      match (v) {
-        JBool(b) => {
-          return Some(b);
-        },
-        _ => {
-          return None;
-        }
-      }
-    },
-    None => {
-      return None;
-    }
-  }
-  return None;
-}
-
+<<43 pub function get_array(obj: JsonValue, key: string): Option[JsonValue[]]>>=
 pub function get_array(obj: JsonValue, key: string): Option[JsonValue[]] {
-  match (get(obj, key)) {
+  match (__json_member(obj, key)) {
     Some(v) => {
       match (v) {
         JArray(arr) => {
@@ -2000,11 +1917,10 @@ pub function get_array(obj: JsonValue, key: string): Option[JsonValue[]] {
       return None;
     }
   }
-  return None;
 }
 
 pub function get_object(obj: JsonValue, key: string): Option[JsonValue] {
-  match (get(obj, key)) {
+  match (__json_member(obj, key)) {
     Some(v) => {
       match (v) {
         JObject(_) => {
@@ -2019,7 +1935,6 @@ pub function get_object(obj: JsonValue, key: string): Option[JsonValue] {
       return None;
     }
   }
-  return None;
 }
 ```
 
@@ -2149,7 +2064,6 @@ pub function is_null(v: JsonValue): boolean {
       return false;
     }
   }
-  return false;
 }
 ```
 
@@ -2296,7 +2210,6 @@ pub function kind(v: JsonValue): string {
       return "an object";
     }
   }
-  return "";
 }
 ```
 
@@ -2321,7 +2234,6 @@ impl FromJson for i32 {
         return Err(error("expected an integer, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 
@@ -2342,7 +2254,6 @@ impl FromJson for i64 {
         return Err(error("expected an integer, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 
@@ -2363,7 +2274,6 @@ impl FromJson for u32 {
         return Err(error("expected an integer, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 
@@ -2384,7 +2294,6 @@ impl FromJson for u64 {
         return Err(error("expected an integer, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 
@@ -2405,7 +2314,6 @@ impl FromJson for f64 {
         return Err(error("expected a number, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 
@@ -2426,7 +2334,6 @@ impl FromJson for f32 {
         return Err(error("expected a number, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 ```
@@ -2445,7 +2352,12 @@ impl FromJson for boolean {
         return Err(error("expected a boolean, got " + kind(v)));
       }
     }
-    return Err(error(""));
+  }
+}
+
+impl FromJson for JsonValue {
+  function from_json_value(v: JsonValue): Result[JsonValue, JsonError] {
+    return Ok(v);
   }
 }
 
@@ -2459,7 +2371,6 @@ impl FromJson for string {
         return Err(error("expected a string, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 ```
@@ -2483,7 +2394,6 @@ pub function decode_with_depth[T: FromJson](text: string, depth: i32): Result[T,
       return Err(e);
     }
   }
-  return Err(error(""));
 }
 
 pub(package) function from_json_elem[T: FromJson](v: JsonValue): Result[T, JsonError] {
@@ -2512,7 +2422,6 @@ pub(package) function from_json_array[T: FromJson](v: JsonValue): Result[T[], Js
       return Err(error("expected an array, got " + kind(v)));
     }
   }
-  return Err(error(""));
 }
 
 pub(package) function from_json_option[T: FromJson](v: Option[JsonValue]): Result[Option[T], JsonError] {
@@ -2534,7 +2443,6 @@ pub(package) function from_json_option[T: FromJson](v: Option[JsonValue]): Resul
       return Ok(None);
     }
   }
-  return Err(error(""));
 }
 
 pub(package) function from_json_field(v: JsonValue, name: string): Result[JsonValue, JsonError] {
@@ -2553,7 +2461,6 @@ pub(package) function from_json_field(v: JsonValue, name: string): Result[JsonVa
       return Err(error("expected an object, got " + kind(v)));
     }
   }
-  return Err(error(""));
 }
 
 pub(package) function from_json_optional_field(v: JsonValue, name: string): Result[Option[JsonValue], JsonError] {
@@ -2579,7 +2486,6 @@ pub(package) function from_json_optional_field(v: JsonValue, name: string): Resu
       return Err(error("expected an object, got " + kind(v)));
     }
   }
-  return Err(error(""));
 }
 
 pub(package) function from_json_at(name: string, why: JsonError): JsonError {
@@ -2605,7 +2511,6 @@ pub(package) function from_json_variant(v: JsonValue): Result[string, JsonError]
       return Err(error("expected a variant name or a one-key object, got " + kind(v)));
     }
   }
-  return Err(error(""));
 }
 ```
 
@@ -2648,7 +2553,6 @@ pub(package) function from_json_item(p: JsonValue, i: i32, n: i32): Result[JsonV
       return Err(error("expected an array, got " + kind(p)));
     }
   }
-  return Err(error(""));
 }
 
 pub(package) function from_json_optional_item(p: JsonValue, i: i32, n: i32): Result[Option[JsonValue], JsonError] {
@@ -2667,7 +2571,6 @@ pub(package) function from_json_optional_item(p: JsonValue, i: i32, n: i32): Res
       return Err(why);
     }
   }
-  return Err(error(""));
 }
 ```
 
@@ -2770,7 +2673,6 @@ pub function decode_array_with_depth[T: FromJson](text: string, depth: i32): Res
       return Err(e);
     }
   }
-  return Err(error(""));
 }
 
 impl[T: FromJson] FromJson for Option[T] {
@@ -2790,7 +2692,6 @@ impl[T: FromJson] FromJson for Option[T] {
         }
       }
     }
-    return Err(error(""));
   }
 }
 ```
@@ -2858,7 +2759,6 @@ impl cmp.Eq for JsonValue {
         }
       }
     }
-    return false;
   }
 }
 
@@ -2916,7 +2816,6 @@ impl cmp.Hash for JsonValue {
         return o.hash();
       }
     }
-    return 0;
   }
 }
 

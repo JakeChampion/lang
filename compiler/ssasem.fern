@@ -15,7 +15,7 @@ import "std/option";
 // (mark_cell_writers).
 // A type whose drop has an effect: a call of its finalizer `symbol`, or for
 // a `@secret` struct with no finalizer an empty symbol and the wipe of its
-// arrays. Such a type keeps its box, so its drop helper runs.
+// arrays and scalar fields. Such a type keeps its box, so its drop helper runs.
 pub struct Finalizer { receiver: string, symbol: string, writes: boolean }
 
 pub function finalizer_index(rows: Finalizer[], receiver: string): Option[i32] {
@@ -409,7 +409,7 @@ pub function is_env_take(name: string): boolean {
 
 const FRESH_RESULT_BUILTINS: string[] = [
   "__bytes_owned", "__bytes_range", "__bytes_into", "__aes_expand_key", "__aes_ctr32", "__aes_dec_blocks", "__ghash",
-  "__aes_gcm_seal_into", "__aes_gcm_open_into", "__sha256_hw_blocks", "__sha1_hw_blocks", "__sha1x8_hw_blocks",
+  "__aes_gcm_seal_into", "__aes_gcm_open_into", "__sha256_hw_blocks", "__sha256_hw_digest_block", "__sha1_hw_blocks", "__sha1x8_hw_blocks", "__sha256x8_hw_blocks",
   "__chacha20_xor_into", "__poly1305_blocks", "__chacha20_poly1305_seal_into", "__chacha20_poly1305_open_into", "__mont_mul", "__scrypt_block_mix",
 ];
 
@@ -465,6 +465,10 @@ pub function variant_up(): i32 {
 
 pub function variant_as(): i32 {
   return ssa.SEM_VARIANT_AS;
+}
+
+pub function storage_bytes(): i32 {
+  return ssa.SEM_STORAGE_BYTES;
 }
 
 pub function length(): i32 {
@@ -815,6 +819,39 @@ pub function immediate_enum(f: Func, t: typeinfo.Type): boolean {
   return false;
 }
 
+// A value of `Option[T]` whose `T` is a box that is never null is that box,
+// and null is `None` (docs/RC-DESIGN.md, "The runtime contract").
+pub function niche_option(f: Func, t: typeinfo.Type): boolean {
+  let at = semrecords.find_enum(f.enums, t);
+  if (at < 0 || f.enums[at].layout != semrecords.layout_option() || f.enums[at].variants.len() != 2) {
+    return false;
+  }
+  let some = f.enums[at].variants[0];
+  let none = f.enums[at].variants[1];
+  return some.name == "Some" && none.name == "None" && some.fields.len() == 1 && none.fields.len() == 0
+    && never_null(f, some.fields[0].ty);
+}
+
+// The payload type of a `niche_option` type.
+pub function niche_payload(f: Func, t: typeinfo.Type): typeinfo.Type {
+  return f.enums[semrecords.find_enum(f.enums, t)].variants[0].fields[0].ty;
+}
+
+function never_null(f: Func, t: typeinfo.Type): boolean {
+  if (is_string(t) || typeinfo.is_owned_array(t)) {
+    return true;
+  }
+  if (typeinfo.is_cell(t) || semtypes.is_handle(t) || semtypes.is_env(t)) {
+    return false;
+  }
+  if let typeinfo.TypeUnion(_) = t {
+    let at = semrecords.find_enum(f.enums, t);
+    return at >= 0 && !f.enums[at].views && !immediate_enum(f, t)
+      && (f.enums[at].layout == semrecords.layout_variant() || f.enums[at].layout == semrecords.layout_member());
+  }
+  return semrecords.find(f.records, t) >= 0;
+}
+
 // A dyn value is a box that holds a tag. A value of an immediate enum has
 // no tag, so its widening to a dyn value makes a box.
 pub function boxed_enum_dyns(f: Func): Func {
@@ -987,6 +1024,15 @@ pub function can_hold(f: Func, outer: typeinfo.Type, inner: typeinfo.Type): bool
         return true;
       },
       typeinfo.TypeUnknown(_) => {
+        return true;
+      },
+      typeinfo.TypeVar(_) => {
+        return true;
+      },
+      typeinfo.TypeUnbound(_) => {
+        return true;
+      },
+      typeinfo.TypePending(_) => {
         return true;
       },
       typeinfo.TypeErased(_) => {
@@ -1162,7 +1208,7 @@ function structural_key_element(e: typeinfo.Type): boolean {
 
 pub function keyed_map_key_fn(k: typeinfo.Type, which: string): string {
   if (structural_map_key(k)) {
-    return keyed_map_key_name(k) + "__" + which;
+    return util.mangled(keyed_map_key_name(k), which);
   }
   return keyed_map_key_name(k) + "." + which;
 }
@@ -1663,6 +1709,9 @@ function widening_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string 
   if (ins.args.len() != 1) {
     return "variant widening arity";
   }
+  if (niche_option(f, result)) {
+    return if (ins.str == "Some" && semtypes.equal(f.values[ins.args[0]], niche_payload(f, result))) { "" } else { "niche widening type" };
+  }
   if (!member_layout(f, result)) {
     return "variant widening layout";
   }
@@ -1764,6 +1813,9 @@ function narrowing_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
     return "variant narrowing arity";
   }
   let whole = f.values[ins.args[0]];
+  if (niche_option(f, whole)) {
+    return if (ins.str == "Some" && semtypes.equal(result, niche_payload(f, whole))) { "" } else { "niche narrowing type" };
+  }
   if (!member_layout(f, whole)) {
     return "variant narrowing layout";
   }
@@ -1833,6 +1885,12 @@ function call_value_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
     if (!semtypes.equal(params[i], f.values[ins.args[i + 1]])) {
       return "indirect call argument type";
     }
+  }
+  if (ins.imm != 0) {
+    if (!call_capture_valid(f, ins)) {
+      return "indirect call immediate";
+    }
+    return "";
   }
   if (!semtypes.equal(func_result(sig), result)) {
     return "indirect call result type";
@@ -2007,7 +2065,7 @@ function str_index_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
 }
 
 function is_builtin_op(kind: i32): boolean {
-  return kind == length() || kind == append() || kind == with() || kind == slice() || kind == str_index()
+  return kind == storage_bytes() || kind == length() || kind == append() || kind == with() || kind == slice() || kind == str_index()
     || kind == append_range() || kind == str_bytes() || kind == str_byte_view() || kind == arr_slice() || kind == truncate() || is_arr_helper_op(kind) || is_cell_op(kind) || is_map_op(kind);
 }
 
@@ -2063,6 +2121,12 @@ function builtin_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   }
   if (ins.kind_tag == truncate()) {
     return truncate_error(ins, f, result);
+  }
+  if (ins.kind_tag == storage_bytes()) {
+    if (ins.args.len() != 1 || !typeinfo.is_owned_array(f.values[ins.args[0]]) || !is_i32(result)) {
+      return "storage size type";
+    }
+    return "";
   }
   if (ins.kind_tag == length()) {
     return length_error(ins, f, result);
@@ -3641,6 +3705,12 @@ function settled(f: Func, value: i32, bi: i32, g: Guards): Known {
 }
 
 function settled_ways(f: Func, value: i32, g: Guards): Known[] {
+  return flowed(f, value, g, g.at[f.graph.entry], Known { held: [], gone: [] });
+}
+
+// What holds of `value` in each block that the block at position `start`
+// dominates, when `seed` holds of it at the start of that block.
+function flowed(f: Func, value: i32, g: Guards, start: i32, seed: Known): Known[] {
   let n = f.graph.blocks.len();
   let known: Known[] = [];
   let seen = __alloc_bool(n);
@@ -3649,14 +3719,17 @@ function settled_ways(f: Func, value: i32, g: Guards): Known[] {
     known = known.append(Known { held: [], gone: [] });
     i += 1;
   }
-  let entry = g.at[f.graph.entry];
-  seen = seen.with(entry, true);
+  known = known.with(start, seed);
+  seen = seen.with(start, true);
   let changed = true;
   while (changed) {
     changed = false;
     for i in 0..n {
+      if (i == start || !ssadeps.dom_holds(g.dom, i, start)) {
+        continue;
+      }
       let m = met_at(f, value, g, known, seen, i);
-      if (i != entry && m.any && (!seen[i] || !same_known(m.known, known[i]))) {
+      if (m.any && (!seen[i] || !same_known(m.known, known[i]))) {
         known = known.with(i, m.known);
         seen = seen.with(i, true);
         changed = true;
@@ -3760,15 +3833,23 @@ function twin_into(defs: ssa.SInst[], own t: Twins, v: i32): Twins {
   t = twin_into(defs, t, d.args[0]);
   let p = t.same[d.args[0]];
   for k in t.kids[p] {
-    if (defs[k].kind_tag == d.kind_tag && defs[k].imm == d.imm && defs[k].str == d.str && (d.args.len() == 1 || defs[k].args[1] == d.args[1])) {
+    if (defs[k].kind_tag == d.kind_tag && twin_imm(defs[k]) == twin_imm(d) && defs[k].str == d.str && (d.args.len() == 1 || defs[k].args[1] == d.args[1])) {
       return Twins { ...t, same: t.same.with(v, k) };
     }
   }
   return Twins { same: t.same.with(v, v), kids: t.kids.with(p, t.kids[p].append(v)) };
 }
 
+// A checked read and a proven read of one element read the same value.
+function twin_imm(d: ssa.SInst): i32 {
+  if (d.kind_tag == array_get() && (d.imm == 1 || d.imm == below_proven())) {
+    return 0;
+  }
+  return d.imm;
+}
+
 function twin_arity(kind: i32): i32 {
-  if (kind == variant_get() || kind == record_get() || kind == tuple_get()) {
+  if (kind == variant_get() || kind == variant_as() || kind == record_get() || kind == tuple_get()) {
     return 1;
   }
   if (kind == array_get()) {
@@ -3817,7 +3898,154 @@ function guarded(f: Func, ins: ssa.SInst, bi: i32, g: Guards): boolean {
   if (guarded_by(f, ins, settled(f, ins.args[0], bi, g))) {
     return true;
   }
-  return guarded_by(f, ins, settled_ways(f, ins.args[0], g)[bi]);
+  if (guarded_by(f, ins, settled_ways(f, ins.args[0], g)[bi])) {
+    return true;
+  }
+  let joined = joined_ways(f, ins.args[0], g, 3);
+  return joined.len() > 0 && guarded_by(f, ins, joined[bi]);
+}
+
+// A value read through a phi holds a variant when, on each edge into the
+// block of the phi, its twin with the operand of that edge in place of the
+// phi holds it. Loop versioning joins the two versions of a tested value, or
+// of the counter of a read, in such a phi. `depth` bounds the phis of phis it
+// follows. The result is empty when no phi is in the reads of `value`.
+function joined_ways(f: Func, value: i32, g: Guards, depth: i32): Known[] {
+  let m = read_phi(g, value);
+  if (depth == 0 || m < 0) {
+    return [];
+  }
+  let phi = g.defs[m];
+  let at = -1;
+  for pos in 0..f.graph.blocks.len() {
+    if (at < 0 && f.graph.blocks[pos].insts.any((ins: ssa.SInst): boolean => ins.kind_tag == ssa.PHI && ins.result == m)) {
+      at = pos;
+    }
+  }
+  if (at < 0 || phi.args.len() != f.graph.blocks[at].preds.len()) {
+    return [];
+  }
+  let b = f.graph.blocks[at];
+  let homes = value_homes(f, g.defs.len());
+  let met = Met { any: false, known: Known { held: [], gone: [] } };
+  for k in 0..b.preds.len() {
+    let p = b.preds[k];
+    let pi: i32 = -1;
+    if (p >= 0 && p < g.at.len()) {
+      pi = g.at[p];
+    }
+    if (pi < 0) {
+      return [];
+    }
+    let w = incoming(Edge { g: g, homes: homes, phi: m, join: at, operand: phi.args[k], pred: pi }, value);
+    if (w < 0) {
+      return [];
+    }
+    let out = edge_known(f, w, g, pi, known_ways(f, w, g, depth - 1)[pi], b.id);
+    if (met.any) {
+      met = Met { any: true, known: Known { held: common(met.known.held, out.held), gone: common(met.known.gone, out.gone) } };
+    } else {
+      met = Met { any: true, known: out };
+    }
+  }
+  return flowed(f, value, g, at, met.known);
+}
+
+// The first phi in the reads that make `value`, or -1.
+function read_phi(g: Guards, value: i32): i32 {
+  if (value < 0 || value >= g.defs.len()) {
+    return -1;
+  }
+  let d = g.defs[value];
+  if (d.kind_tag == ssa.PHI && d.result == value) {
+    return value;
+  }
+  if (d.result != value || twin_arity(d.kind_tag) == 0 || d.args.len() != twin_arity(d.kind_tag)) {
+    return -1;
+  }
+  for a in d.args {
+    let m = read_phi(g, a);
+    if (m >= 0) {
+      return m;
+    }
+  }
+  return -1;
+}
+
+// The edge from the block at position `pred` into the block at position
+// `join`, where the phi `phi` takes `operand`.
+struct Edge { g: Guards, homes: i32[], phi: i32, join: i32, operand: i32, pred: i32 }
+
+// A read on the edge that computes `value` with the operand of the edge in
+// place of the phi, or -1. Each other value of the read is defined before the
+// join, and the read on the edge is defined before its end, so the two read
+// the same values.
+function incoming(e: Edge, value: i32): i32 {
+  if (value == e.phi) {
+    return e.operand;
+  }
+  let g = e.g;
+  let d = g.defs[value];
+  if (d.result != value || twin_arity(d.kind_tag) == 0 || d.args.len() != twin_arity(d.kind_tag) || read_phi(g, value) < 0) {
+    let home = e.homes[value];
+    if (home < 0 || home == e.join || !ssadeps.dom_holds(g.dom, e.join, home)) {
+      return -1;
+    }
+    return value;
+  }
+  let args: i32[] = [];
+  for x in d.args {
+    let y = incoming(e, x);
+    if (y < 0) {
+      return -1;
+    }
+    args = args.append(y);
+  }
+  for u in 0..g.defs.len() {
+    let c = g.defs[u];
+    if (c.result == u && c.kind_tag == d.kind_tag && twin_imm(c) == twin_imm(d) && c.str == d.str && c.args.len() == args.len()
+      && twin_of(g, c.args[0]) == twin_of(g, args[0]) && (args.len() == 1 || c.args[1] == args[1])
+      && e.homes[u] >= 0 && ssadeps.dom_holds(g.dom, e.pred, e.homes[u])) {
+      return u;
+    }
+  }
+  return -1;
+}
+
+// The position of the block that defines each value, or -1.
+function value_homes(f: Func, n: i32): i32[] {
+  let homes = util.minus_ones(n);
+  for pos in 0..f.graph.blocks.len() {
+    for ins in f.graph.blocks[pos].insts {
+      if (ins.result >= 0 && ins.result < n) {
+        homes = homes.with(ins.result, pos);
+      }
+    }
+  }
+  return homes;
+}
+
+function known_ways(f: Func, value: i32, g: Guards, depth: i32): Known[] {
+  let ways = settled_ways(f, value, g);
+  let joined = joined_ways(f, value, g, depth);
+  if (joined.len() == 0) {
+    return ways;
+  }
+  let out: Known[] = [];
+  for i in 0..ways.len() {
+    out = out.append(Known { held: union_str(ways[i].held, joined[i].held), gone: union_str(ways[i].gone, joined[i].gone) });
+  }
+  return out;
+}
+
+function union_str(a: string[], b: string[]): string[] {
+  let out = a;
+  for n in b {
+    if (!util.has_str(out, n)) {
+      out = out.append(n);
+    }
+  }
+  return out;
 }
 
 function guarded_by(f: Func, ins: ssa.SInst, known: Known): boolean {
@@ -4278,6 +4506,15 @@ function passes_code(f: Func, args: i32[]): boolean {
       typeinfo.TypeUnknown(_) => {
         return true;
       },
+      typeinfo.TypeVar(_) => {
+        return true;
+      },
+      typeinfo.TypeUnbound(_) => {
+        return true;
+      },
+      typeinfo.TypePending(_) => {
+        return true;
+      },
       typeinfo.TypeErased(_) => {
         return true;
       },
@@ -4578,9 +4815,9 @@ pub function analyze(f: Func): Analysis {
 
 pub function view_copy(first: i32, v: i32): ssa.SInst[] {
   return [
-    ssa.SInst { kind_tag: ssa.CONST_STR, result: first, args: [], imm: 0, str: "" },
-    ssa.SInst { kind_tag: ssa.BINARY, result: first + 1, args: [v, first], imm: 0, str: "+" },
-    ssa.SInst { kind_tag: str_as(), result: first + 2, args: [first + 1], imm: 0, str: "" },
+    ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_STR, result: first, args: [], imm: 0, str: "" },
+    ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: first + 1, args: [v, first], imm: 0, str: "+" },
+    ssa.SInst { ir_kind: 0, kind_tag: str_as(), result: first + 2, args: [first + 1], imm: 0, str: "" },
   ];
 }
 
@@ -4675,7 +4912,7 @@ struct Copied { s: CopySplice, value: i32 }
 
 function sp_emit(s: CopySplice, kind: i32, t: typeinfo.Type, args: i32[], imm: i32, str: string): Copied {
   let v = s.values.len();
-  let ins = ssa.SInst { kind_tag: kind, result: v, args: args, imm: imm, str: str };
+  let ins = ssa.SInst { ir_kind: 0, kind_tag: kind, result: v, args: args, imm: imm, str: str };
   return Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(ins) }, value: v };
 }
 
@@ -4967,9 +5204,9 @@ function loop_leave(l: CopyLoop, s: CopySplice, acc1: i32): Copied {
   let latch = s.id;
   s = sp_close(s, ssa.t_br(l.head));
   let header: ssa.SBlock = ssa.SBlock { id: l.head, preds: [l.pre, latch], term: ssa.t_brif(l.cond, l.head + 1, l.exit), insts: [
-    ssa.SInst { kind_tag: ssa.PHI, result: l.i, args: [l.zero, i1.value], imm: 0, str: "" },
-    ssa.SInst { kind_tag: ssa.PHI, result: l.acc, args: [l.acc0, acc1], imm: 0, str: "" },
-    ssa.SInst { kind_tag: ssa.BINARY, result: l.cond, args: [l.i, l.n], imm: 0, str: "<" },
+    ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.i, args: [l.zero, i1.value], imm: 0, str: "" },
+    ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.acc, args: [l.acc0, acc1], imm: 0, str: "" },
+    ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: l.cond, args: [l.i, l.n], imm: 0, str: "<" },
   ] };
   s = CopySplice { ...s, done: inserted(s.done, l.head_at, header) };
   s = sp_open(s, l.exit, [l.head]);
@@ -5017,7 +5254,7 @@ function copy_enum(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   }
   s = sp_open(s, join, froms);
   let out = s.values.len();
-  let phi = ssa.SInst { kind_tag: ssa.PHI, result: out, args: built, imm: 0, str: "" };
+  let phi = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: out, args: built, imm: 0, str: "" };
   return Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(phi) }, value: out };
 }
 
@@ -5056,7 +5293,7 @@ function copy_dyn(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   built = built.append(kept.value);
   s = sp_open(sp_close(kept.s, ssa.t_br(join)), join, froms);
   let out = s.values.len();
-  let phi = ssa.SInst { kind_tag: ssa.PHI, result: out, args: built, imm: 0, str: "" };
+  let phi = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: out, args: built, imm: 0, str: "" };
   return Copied { s: CopySplice { ...s, values: s.values.append(t), insts: s.insts.append(phi) }, value: out };
 }
 
@@ -5075,7 +5312,7 @@ pub function copy_helpers_called(f: Func): typeinfo.Type[] {
 }
 
 pub function copy_helper_func(f: Func, t: typeinfo.Type): Func {
-  let param = ssa.SInst { kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "" };
+  let param = ssa.SInst { ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "" };
   let s = CopySplice { values: [t], done: [], id: 0, preds: [], insts: [param], next_block: 1, unfold: true, helpers: [] };
   let c = deep_copy(f, s, 0);
   s = sp_close(c.s, ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: c.value });
@@ -5309,6 +5546,17 @@ pub function rebuilt_variants(own f: Func): Func {
   }
   if (!found) {
     return f;
+  }
+  // A reconstructed variant can itself be the source of another one.
+  // Resolve the chain before removing its intermediate definitions.
+  for v in 0..map.len() {
+    let source = map[v];
+    while (map[source] != source) {
+      source = map[source];
+    }
+    if (source != map[v]) {
+      map = map.with(v, source);
+    }
   }
   let blocks: ssa.SBlock[] = [];
   for b in f.graph.blocks {
@@ -5833,20 +6081,20 @@ function chain_values(own values: typeinfo.Type[], result: typeinfo.Type, ch: Ch
 
 function chain_starts(own insts: ssa.SInst[], ch: Chain): ssa.SInst[] {
   if (ch.holes.len() > 0) {
-    insts = insts.append(ssa.SInst { kind_tag: zero(), result: ch.r0, args: [], imm: 0, str: "" });
-    insts = insts.append(ssa.SInst { kind_tag: zero(), result: ch.h0, args: [], imm: 0, str: "" });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: zero(), result: ch.r0, args: [], imm: 0, str: "" });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: zero(), result: ch.h0, args: [], imm: 0, str: "" });
   }
   if (ch.i >= 0) {
-    insts = insts.append(ssa.SInst { kind_tag: ssa.CONST_INT, result: ch.i0, args: [], imm: 0, str: "" });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: ch.i0, args: [], imm: 0, str: "" });
   }
   return insts;
 }
 
 function fill(ch: Chain, result: i32, value: i32): ssa.SInst {
   if (ch.i < 0) {
-    return ssa.SInst { kind_tag: hole_fill(), result: result, args: [ch.r, ch.h, value], imm: ch.holes[0], str: "" };
+    return ssa.SInst { ir_kind: 0, kind_tag: hole_fill(), result: result, args: [ch.r, ch.h, value], imm: ch.holes[0], str: "" };
   }
-  return ssa.SInst { kind_tag: hole_fill(), result: result, args: [ch.r, ch.h, value, ch.i], imm: 0, str: hole_list(ch.holes) };
+  return ssa.SInst { ir_kind: 0, kind_tag: hole_fill(), result: result, args: [ch.r, ch.h, value, ch.i], imm: 0, str: hole_list(ch.holes) };
 }
 
 function address(): typeinfo.Type {
@@ -5878,9 +6126,9 @@ function spliced(own f: Func, kinds: i32[], nparams: i32, sites: i32[], name: st
     firsts = firsts.append(p);
     if (sliced_on_back_edge(f, s.rows, p)) {
       let at = s.values.len();
-      entry_insts = entry_insts.append(ssa.SInst { kind_tag: ssa.CONST_INT, result: at, args: [], imm: 0, str: "" });
-      entry_insts = entry_insts.append(ssa.SInst { kind_tag: length(), result: at + 1, args: [p], imm: 0, str: "" });
-      entry_insts = entry_insts.append(ssa.SInst { kind_tag: view_slice_kind(f.values[p]), result: at + 2, args: [p, at, at + 1], imm: 0, str: "" });
+      entry_insts = entry_insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: at, args: [], imm: 0, str: "" });
+      entry_insts = entry_insts.append(ssa.SInst { ir_kind: 0, kind_tag: length(), result: at + 1, args: [p], imm: 0, str: "" });
+      entry_insts = entry_insts.append(ssa.SInst { ir_kind: 0, kind_tag: view_slice_kind(f.values[p]), result: at + 2, args: [p, at, at + 1], imm: 0, str: "" });
       s = Splice { ...s, values: s.values.append(i32_type()).append(i32_type()).append(f.values[p]) };
       firsts = firsts.with(p, at + 2);
     }
@@ -5969,19 +6217,19 @@ function linked(own s: Splice, f: Func, b: ssa.SBlock, map: i32[], header: i32, 
     let ins = b.insts[i];
     if (i == called) {
       row = mapped_list(map, ins.args);
-      insts = insts.append(ssa.SInst { kind_tag: zero(), result: ins.result, args: [], imm: 0, str: "" });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: zero(), result: ins.result, args: [], imm: 0, str: "" });
     } else {
       insts = insts.append(mapped_inst(map, ins));
     }
     if (i == box) {
-      insts = insts.append(ssa.SInst { kind_tag: hole_at(), result: at, args: [ins.result], imm: 0, str: "" });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: hole_at(), result: at, args: [ins.result], imm: 0, str: "" });
     }
   }
   insts = insts.append(fill(ch, chain, cons.result));
   row = row.append(chain).append(at);
   let values = s.values.append(address()).append(f.result);
   if (ch.i >= 0) {
-    insts = insts.append(ssa.SInst { kind_tag: ssa.CONST_INT, result: at + 2, args: [], imm: hole, str: "" });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: at + 2, args: [], imm: hole, str: "" });
     row = row.append(at + 2);
     values = values.append(i32_type());
   }
@@ -6049,5 +6297,92 @@ function phi_over(result: i32, first: i32, rows: i32[][], at: i32): ssa.SInst {
   for row in rows {
     ops = ops.append(row[at]);
   }
-  return ssa.SInst { kind_tag: ssa.PHI, result: result, args: ops, imm: 0, str: "" };
+  return ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: result, args: ops, imm: 0, str: "" };
+}
+
+// The renames of `swap` in f: `swap[v]` is the value that replaces v, or -1.
+pub function renamed_values(own f: Func, swap: i32[]): Func {
+  return Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: swapped_blocks(f.graph.blocks, swap) }, dbg_vals: swapped_all(swap, f.dbg_vals), source_positions: renamed_source(f.source_positions, swap) };
+}
+
+pub function swapped(swap: i32[], v: i32): i32 {
+  let x = v;
+  let steps = 0;
+  while (x >= 0 && x < swap.len() && swap[x] >= 0 && steps < swap.len()) {
+    x = swap[x];
+    steps += 1;
+  }
+  return x;
+}
+
+pub function swapped_blocks(blocks: ssa.SBlock[], swap: i32[]): ssa.SBlock[] {
+  if (swap.len() == 0) {
+    return blocks;
+  }
+  let out: ssa.SBlock[] = [];
+  for b in blocks {
+    if (!block_swaps_any(swap, b)) {
+      out = out.append(b);
+      continue;
+    }
+    let insts: ssa.SInst[] = [];
+    for ins in b.insts {
+      insts = insts.append(swapped_inst(swap, ins));
+    }
+    let t = b.term;
+    out = out.append(ssa.SBlock { ...b, insts: insts, term: ssa.STerm { ...t, cond: swapped(swap, t.cond), value: swapped(swap, t.value) } });
+  }
+  return out;
+}
+
+pub function swapped_inst(swap: i32[], ins: ssa.SInst): ssa.SInst {
+  let base = update_base(ins);
+  if (base >= 0) {
+    return ssa.SInst { ...ins, args: swapped_all(swap, ins.args), imm: swapped(swap, base) + 1 };
+  }
+  return ssa.SInst { ...ins, args: swapped_all(swap, ins.args) };
+}
+
+function swaps_any(swap: i32[], args: i32[]): boolean {
+  for a in args {
+    if (swaps_one(swap, a)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function swaps_one(swap: i32[], v: i32): boolean {
+  return v >= 0 && v < swap.len() && swap[v] >= 0;
+}
+
+function block_swaps_any(swap: i32[], b: ssa.SBlock): boolean {
+  for ins in b.insts {
+    if (swaps_any(swap, ins.args) || swaps_one(swap, update_base(ins))) {
+      return true;
+    }
+  }
+  return swaps_one(swap, b.term.cond) || swaps_one(swap, b.term.value);
+}
+
+pub function swapped_all(swap: i32[], args: i32[]): i32[] {
+  if (!swaps_any(swap, args)) {
+    return args;
+  }
+  let out: i32[] = [];
+  for a in args {
+    out = out.append(swapped(swap, a));
+  }
+  return out;
+}
+
+pub function renamed_source(source: sourcepos.SourceInfo, swap: i32[]): sourcepos.SourceInfo {
+  if (source.entry.line == 0 || swap.len() == 0) {
+    return source;
+  }
+  let map: i32[] = [];
+  for i in 0..source.values.len() {
+    map = map.append(swapped(swap, i));
+  }
+  return sourcepos.renamed(source, map);
 }

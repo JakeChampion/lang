@@ -12,7 +12,14 @@ func rccertifyCasesSource() string {
 	return `import "./rccertify"; import "./rcsigs"; import "./ssa"; import "./ir"; import "./util";
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-    return ssa.SInst { kind_tag: kind, result: result, args: args, imm: imm, str: str };
+    return ssa.SInst { ir_kind: binary_kind(kind, str), kind_tag: kind, result: result, args: args, imm: imm, str: str };
+}
+function binary_kind(kind: i32, str: string): i32 {
+    if (kind != 9) { return 0; }
+    if (str == "eq") { return ir.K_EQ; }
+    if (str == "ne") { return ir.K_NE; }
+    if (str == "add") { return ir.K_ADD; }
+    return 0;
 }
 function call(result: i32, name: string, args: i32[]): ssa.SInst { return inst(11, result, args, 0, name); }
 function param(i: i32): ssa.SInst { return inst(6, i, [], i, ""); }
@@ -96,6 +103,19 @@ function pick(name: string): Case {
     let value: i32 = rccertify.value_mode();
     let borrow: i32 = rccertify.borrow_mode();
     let counted: i32 = rccertify.counted_mode();
+    if (name == "children-slot-read-twice-released-once" || name == "children-slot-released-twice" || name == "children-slot-read-again-after-a-store") {
+        // #17136: an inlined finalizer reads a field of a children-only
+        // drop's box, and the drop reads the field again to release it.
+        let insts: ssa.SInst[] = [param(0), counted_load(1, 0, 8)];
+        if (name == "children-slot-released-twice") {
+            insts = insts.append(call(4, "__fern_rc_dec", [1]));
+        }
+        if (name == "children-slot-read-again-after-a-store") {
+            insts = insts.append(call(4, "__fern_rc_dec", [1])).append(fresh_box(5)).append(store(0, 8, 5));
+        }
+        insts = insts.append(counted_load(2, 0, 8)).append(call(3, "__fern_rc_dec", [2])).append(const_int(6, 0));
+        return Case { f: one_block(1, 7, insts, ret(6)), modes: [rccertify.children_mode()], returns_unit: false };
+    }
     if (name == "balanced") {
         return Case { f: one_block(0, 3, [fresh_box(0), call(1, "__fern_rc_dec", [0]), const_int(2, 0)], ret(2)), modes: [], returns_unit: false };
     }
@@ -233,6 +253,25 @@ function pick(name: string): Case {
         let b1: ssa.SBlock = block(1, [0], [call(4, "__fern_rc_dec", [1]), call(5, "__fern_rc_dec", [0]), const_int(6, 0)], ret(6));
         return Case { f: func(1, 7, [b0, b1]), modes: [counted], returns_unit: false };
     }
+    if (name == "take-after-a-retained-spend") {
+        // The first load is retained into a new box. The second is retained
+        // for a call that spends the retained unit, and then taken where the
+        // parent is unique. Each load keeps its own unit, so the null store
+        // is a take for the second load.
+        let b0: ssa.SBlock = block(0, [], [param(0), counted_load(1, 0, 8), call(2, "__fern_rc_inc", [1]), fresh_box(3), store(3, 8, 1)], br(1));
+        let b1: ssa.SBlock = block(1, [0], [counted_load(4, 0, 8), call(5, "__fern_rc_inc", [4]), call(6, "__fern_rc_dec", [4]), call(7, "__fern_rc_is_unique", [0])], brif(7, 2, 3));
+        let b2: ssa.SBlock = block(2, [1], [const_int(8, 0), store(0, 8, 8)], br(4));
+        let b3: ssa.SBlock = block(3, [1], [call(9, "__fern_rc_inc", [4])], br(4));
+        let b4: ssa.SBlock = block(4, [2, 3], [call(10, "__fern_rc_dec", [4]), call(11, "__fern_rc_dec", [0])], ret(3));
+        return Case { f: func(1, 12, [b0, b1, b2, b3, b4]), modes: [counted], returns_unit: true };
+    }
+    if (name == "null-overwrites-a-released-slot") {
+        // The load is released before the null store, so the null is a None
+        // that overwrites the slot and not a take.
+        let b0: ssa.SBlock = block(0, [], [param(0), counted_load(1, 0, 8), call(2, "__fern_rc_dec", [1]), const_int(3, 0), store(0, 8, 3)], br(1));
+        let b1: ssa.SBlock = block(1, [0], [call(4, "__fern_rc_dec", [0]), const_int(5, 0)], ret(5));
+        return Case { f: func(1, 6, [b0, b1]), modes: [counted], returns_unit: false };
+    }
     if (name == "resumed-frame-refused") {
         // A body that re-enters through the task stack is left alone, leak
         // and all: its tokens come back as popped words.
@@ -274,6 +313,24 @@ function pick(name: string): Case {
         if (name == "literal-phi-returned") { r = 4; }
         let b3: ssa.SBlock = block(3, [1, 2], tail, ret(r));
         return Case { f: func(2, 8, [b0, b1, b2, b3]), modes: [borrow, rccertify.value_mode()], returns_unit: name == "literal-phi-returned" };
+    }
+    if (name == "literal-phi-of-literals-returned" || name == "literal-phi-of-literals-leaked") {
+        // v4 is a fresh box on one path, and on the other the phi v6 of two
+        // literals, which is a literal too.
+        let b0: ssa.SBlock = block(0, [], [param(0), param(1)], brif(1, 1, 2));
+        let b1: ssa.SBlock = block(1, [0], [fresh_box(2)], br(5));
+        let b2: ssa.SBlock = block(2, [0], [], brif(1, 3, 4));
+        let b3: ssa.SBlock = block(3, [2], [inst(57, 3, [], 0, "&arr|")], br(6));
+        let b4: ssa.SBlock = block(4, [2], [inst(57, 5, [], 0, "&arr|")], br(6));
+        let b6: ssa.SBlock = block(6, [3, 4], [inst(8, 6, [3, 5], 0, "")], br(5));
+        let r: i32 = 4;
+        let tail: ssa.SInst[] = [inst(8, 4, [2, 6], 0, "")];
+        if (name == "literal-phi-of-literals-leaked") {
+            tail = tail.append(const_int(7, 0));
+            r = 7;
+        }
+        let b5: ssa.SBlock = block(5, [1, 6], tail, ret(r));
+        return Case { f: func(2, 8, [b0, b1, b2, b3, b4, b6, b5]), modes: [borrow, rccertify.value_mode()], returns_unit: name == "literal-phi-of-literals-returned" };
     }
     if (name == "pair-word-released-on-each-payload-tag") {
         // A paired callee whose payload is a reference under tags 0 and 1:
@@ -356,6 +413,26 @@ function pick(name: string): Case {
         let b14: ssa.SBlock = block(14, [12, 13], [inst(8, 15, [0, 12], 0, "")], br(11));
         let b11: ssa.SBlock = block(11, [8, 9, 14], [inst(8, 16, [4, 4, 15], 0, ""), const_int(17, 2), call(18, "__fern_alloc_reuse", [16, 17]), fresh_box(19), store(18, 8, 19)], ret(18));
         return Case { f: func(2, 20, [b0, b1, b3, b4, b5, b6, b7, b8, b9, b2, b12, b13, b14, b11]), modes: [counted, value], returns_unit: true };
+    }
+    if (name == "reuse-through-a-phi-of-two-tokens" || name == "reuse-through-a-phi-of-two-tokens-leaked") {
+        // Each arm makes a token of the box, and a block that only branches
+        // on joins the two tokens. The construction after it reuses the box
+        // through that phi, so the phi is a token of the box.
+        let b0: ssa.SBlock = block(0, [], [param(0), param(1)], brif(1, 1, 2));
+        let b1: ssa.SBlock = block(1, [0], [call(2, "__fern_rc_is_unique", [0]), const_int(3, 0)], brif(2, 3, 4));
+        let b3: ssa.SBlock = block(3, [1], [call(4, "__sem_drop_T", [0])], br(5));
+        let b4: ssa.SBlock = block(4, [1], [call(5, "__fern_rc_dec", [0])], br(5));
+        let b5: ssa.SBlock = block(5, [3, 4], [inst(8, 6, [0, 3], 0, "")], br(10));
+        let b2: ssa.SBlock = block(2, [0], [call(7, "__fern_rc_is_unique", [0]), const_int(8, 0)], brif(7, 6, 7));
+        let b6: ssa.SBlock = block(6, [2], [call(9, "__sem_drop_T", [0])], br(8));
+        let b7: ssa.SBlock = block(7, [2], [call(10, "__fern_rc_dec", [0])], br(8));
+        if (name == "reuse-through-a-phi-of-two-tokens-leaked") {
+            b7 = block(7, [2], [], br(8));
+        }
+        let b8: ssa.SBlock = block(8, [6, 7], [inst(8, 11, [0, 8], 0, "")], br(10));
+        let b10: ssa.SBlock = block(10, [5, 8], [inst(8, 12, [6, 11], 0, "")], br(11));
+        let b11: ssa.SBlock = block(11, [10], [const_int(13, 2), call(14, "__fern_alloc_reuse", [12, 13]), fresh_box(15), store(14, 8, 15)], ret(14));
+        return Case { f: func(2, 16, [b0, b1, b3, b4, b5, b2, b6, b7, b8, b10, b11]), modes: [counted, value], returns_unit: true };
     }
     if (name == "token-reuse-through-a-phi-an-outside-arm-nulls") {
         // #12334: a match's arm reads the payload off the box under its
@@ -511,6 +588,91 @@ function pick(name: string): Case {
         let b12: ssa.SBlock = block(12, [1], [], ret(2));
         return Case { f: func(2, 19, [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12]), modes: [counted, value], returns_unit: true };
     }
+    if (name == "unique-test-of-a-literal-phi-feeds-a-reuse" || name == "unique-test-of-a-literal-phi-feeds-a-reuse-unreleased") {
+        // v5 is a literal on one path and a fresh box on the other. A literal
+        // is never unique, so where the test is true v5 holds 1 unit. Where it
+        // is false, v5 is released, and the token v9 is null. The reuse takes
+        // the token. Without the release, v5 keeps its unit on that path.
+        let shared: ssa.SInst[] = [call(7, "__fern_rc_dec", [5]), const_int(8, 0)];
+        if (name == "unique-test-of-a-literal-phi-feeds-a-reuse-unreleased") { shared = [const_int(8, 0)]; }
+        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 0), inst(9, 2, [0, 1], 0, "eq")], brif(2, 1, 2));
+        let b1: ssa.SBlock = block(1, [0], [inst(57, 3, [], 0, "&arr|")], br(3));
+        let b2: ssa.SBlock = block(2, [0], [fresh_box(4)], br(3));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 5, [3, 4], 0, ""), call(6, "__fern_rc_is_unique", [5])], brif(6, 4, 5));
+        let b4: ssa.SBlock = block(4, [3], [], br(6));
+        let b5: ssa.SBlock = block(5, [3], shared, br(6));
+        let b6: ssa.SBlock = block(6, [4, 5], [inst(8, 9, [5, 8], 0, ""), const_int(10, 2), call(11, "__fern_alloc_reuse", [9, 10])], ret(11));
+        return Case { f: func(1, 12, [b0, b1, b2, b3, b4, b5, b6]), modes: [rccertify.value_mode()], returns_unit: true };
+    }
+    if (name == "loop-takes-a-field-under-each-arms-token" || name == "loop-takes-a-field-under-each-arms-token-unretained") {
+        // The loop carries v2. Each arm gives v2 to take, then reads the
+        // field of a fresh record under the record's reuse token: retained
+        // where the token is null, and the record's shell released where the
+        // token is the box. The field goes round the loop as the next v2.
+        // Each arm has its own token, so no walk under one token proves v2.
+        let retain_b: ssa.SInst[] = [call(29, "__fern_rc_inc", [26])];
+        if (name == "loop-takes-a-field-under-each-arms-token-unretained") { retain_b = []; }
+        let b0: ssa.SBlock = block(0, [], [param(0), fresh_box(1)], br(1));
+        let b1: ssa.SBlock = block(1, [0, 21, 18], [inst(8, 2, [1, 12, 26], 0, ""), const_int(3, 0), inst(9, 4, [0, 3], 0, "eq")], brif(4, 2, 19));
+        let b19: ssa.SBlock = block(19, [1], [const_int(6, 1), inst(9, 7, [0, 6], 0, "eq")], brif(7, 10, 20));
+        let b20: ssa.SBlock = block(20, [19], [], ret(2));
+        let b2: ssa.SBlock = block(2, [1], [call(33, "take", [2]), fresh_box(8), call(9, "__fern_rc_is_unique", [8])], brif(9, 3, 4));
+        let b3: ssa.SBlock = block(3, [2], [], br(5));
+        let b4: ssa.SBlock = block(4, [2], [const_int(10, 0)], br(5));
+        let b5: ssa.SBlock = block(5, [3, 4], [inst(8, 11, [8, 10], 0, ""), counted_load(12, 8, 8), const_int(13, 0), inst(9, 14, [11, 13], 0, "eq")], brif(14, 6, 7));
+        let b6: ssa.SBlock = block(6, [5], [call(15, "__fern_rc_inc", [12])], br(7));
+        let b7: ssa.SBlock = block(7, [5, 6], [inst(9, 16, [11, 13], 0, "ne")], brif(16, 8, 9));
+        let b8: ssa.SBlock = block(8, [7], [call(17, "__fern_rc_dec", [8])], br(21));
+        let b9: ssa.SBlock = block(9, [7], [call(18, "__sem_release_T", [8])], br(21));
+        let b21: ssa.SBlock = block(21, [8, 9], [], br(1));
+        let b10: ssa.SBlock = block(10, [19], [call(34, "take", [2]), fresh_box(22), call(23, "__fern_rc_is_unique", [22])], brif(23, 11, 12));
+        let b11: ssa.SBlock = block(11, [10], [], br(13));
+        let b12: ssa.SBlock = block(12, [10], [const_int(24, 0)], br(13));
+        let b13: ssa.SBlock = block(13, [11, 12], [inst(8, 25, [22, 24], 0, ""), counted_load(26, 22, 8), const_int(27, 0), inst(9, 28, [25, 27], 0, "eq")], brif(28, 14, 15));
+        let b14: ssa.SBlock = block(14, [13], retain_b, br(15));
+        let b15: ssa.SBlock = block(15, [13, 14], [inst(9, 30, [25, 27], 0, "ne")], brif(30, 16, 17));
+        let b16: ssa.SBlock = block(16, [15], [call(31, "__fern_rc_dec", [22])], br(18));
+        let b17: ssa.SBlock = block(17, [15], [call(32, "__sem_release_T", [22])], br(18));
+        let b18: ssa.SBlock = block(18, [16, 17], [], br(1));
+        return Case { f: func(1, 35, [b0, b1, b19, b20, b2, b3, b4, b5, b6, b7, b8, b9, b21, b10, b11, b12, b13, b14, b15, b16, b17, b18]), modes: [rccertify.value_mode()], returns_unit: true };
+    }
+    if (name == "concat-onto-its-parameter" || name == "concat-onto-its-parameter-unreleased") {
+        // v5 is a push onto the borrowed v0. Where v5 is v0, a concat gives
+        // v0 or a new box (v8). Where it is not, a concat gives v5 or a new
+        // box (v10), and v5 is released where v10 is new. The join v13 is
+        // retained where it is still v0. Without the release of v5, v5 keeps
+        // its unit where v10 is new.
+        let release: ssa.SInst[] = [call(12, "__fern_rc_dec", [5])];
+        if (name == "concat-onto-its-parameter-unreleased") { release = []; }
+        let b0: ssa.SBlock = block(0, [], [param(0), param(1), const_int(2, 1), const_int(3, 8), const_int(4, 7), inst(50, 5, [0, 4], 0, "arr_push_u32"), inst(9, 6, [5, 0], 0, "eq")], brif(6, 1, 2));
+        let b1: ssa.SBlock = block(1, [0], [inst(11, 8, [2, 3, 4, 5], 0, "__fern_arr_concat")], br(5));
+        let b2: ssa.SBlock = block(2, [0], [inst(11, 10, [2, 3, 4, 5], 1, "__fern_arr_concat"), inst(9, 11, [10, 5], 0, "ne")], brif(11, 3, 4));
+        let b3: ssa.SBlock = block(3, [2], release, br(4));
+        let b4: ssa.SBlock = block(4, [2, 3], [], br(5));
+        let b5: ssa.SBlock = block(5, [1, 4], [inst(8, 13, [8, 10], 0, ""), inst(9, 14, [13, 0], 0, "eq")], brif(14, 6, 7));
+        let b6: ssa.SBlock = block(6, [5], [call(15, "__fern_rc_inc", [13])], br(7));
+        let b7: ssa.SBlock = block(7, [5, 6], [], ret(13));
+        return Case { f: func(2, 16, [b0, b1, b2, b3, b4, b5, b6, b7]), modes: [borrow, value], returns_unit: true };
+    }
+    if (name == "loop-pushes-onto-its-parameter" || name == "loop-pushes-onto-its-parameter-unretained") {
+        // The loop carries v5, which starts as the borrowed v0. A test
+        // against v0 selects the push: a copy where v5 is v0, and an owned
+        // push where it is not. After the loop, the result is retained where
+        // it is still v0. Without that retain, the result holds no unit
+        // where it is v0.
+        let back: ssa.SInst[] = [call(12, "__fern_rc_inc", [5])];
+        if (name == "loop-pushes-onto-its-parameter-unretained") { back = []; }
+        let b0: ssa.SBlock = block(0, [], [param(0), param(1), const_int(4, 7)], br(1));
+        let b1: ssa.SBlock = block(1, [0, 5], [inst(8, 5, [0, 9], 0, "")], brif(1, 2, 6));
+        let b2: ssa.SBlock = block(2, [1], [inst(9, 7, [5, 0], 0, "eq")], brif(7, 3, 4));
+        let b3: ssa.SBlock = block(3, [2], [inst(50, 8, [5, 4], 0, "arr_push_u32")], br(5));
+        let b4: ssa.SBlock = block(4, [2], [inst(50, 10, [5, 4], 0, "arr_push_owned_u32")], br(5));
+        let b5: ssa.SBlock = block(5, [3, 4], [inst(8, 9, [8, 10], 0, "")], br(1));
+        let b6: ssa.SBlock = block(6, [1], [inst(9, 11, [5, 0], 0, "eq")], brif(11, 7, 8));
+        let b7: ssa.SBlock = block(7, [6], back, br(8));
+        let b8: ssa.SBlock = block(8, [6, 7], [], ret(5));
+        return Case { f: func(2, 13, [b0, b1, b2, b3, b4, b5, b6, b7, b8]), modes: [borrow, value], returns_unit: true };
+    }
     if (name == "push-joins-its-parameter" || name == "push-joins-its-parameter-unretained") {
         // One arm pushes onto the borrowed v0, and the join v7 meets the push
         // with v0 itself. A test of v7 against v0 then decides whether the
@@ -531,6 +693,19 @@ function pick(name: string): Case {
         let b9: ssa.SBlock = block(9, [8], back, br(10));
         let b10: ssa.SBlock = block(10, [8, 9], [], ret(11));
         return Case { f: func(2, 14, [b0, b1, b3, b4, b2, b5, b6, b7, b8, b9, b10]), modes: [borrow, value], returns_unit: true };
+    }
+    if (name == "element-taken-through-a-second-constant" || name == "element-taken-through-a-second-constant-other-slot") {
+        // v2 is element 1 of the counted v0. Where v0 is unique, a store of
+        // null clears that slot, so v2 takes its unit. The store writes the
+        // index as a second constant v4. Where v0 is shared, v2 is retained.
+        // A store into slot 2 leaves v2 with no unit where v0 is unique.
+        let slot: i32 = 1;
+        if (name == "element-taken-through-a-second-constant-other-slot") { slot = 2; }
+        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 1), inst(42, 2, [0, 1], 0, "rc"), call(3, "__fern_rc_is_unique", [0])], brif(3, 1, 2));
+        let b1: ssa.SBlock = block(1, [0], [const_int(4, slot), const_int(5, 0), inst(43, 0 - 1, [0, 4, 5], 0, "")], br(3));
+        let b2: ssa.SBlock = block(2, [0], [call(6, "__fern_rc_inc", [2])], br(3));
+        let b3: ssa.SBlock = block(3, [1, 2], [call(7, "__fern_rc_dec", [0])], ret(2));
+        return Case { f: func(1, 8, [b0, b1, b2, b3]), modes: [counted], returns_unit: true };
     }
     if (name == "push-onto-a-field-clears-its-slot" || name == "push-onto-a-field-keeps-its-slot") {
         // A push onto the field v11 of the borrowed v0, retained and released
@@ -657,14 +832,10 @@ function pick(name: string): Case {
         let insts: ssa.SInst[] = [param(0), call(1, "__fern_rc_dec", [0]), const_int(2, 1), inst(50, 3, [2], 0, "exit"), const_int(4, 0)];
         return Case { f: one_block(1, 5, insts, ret(4)), modes: [borrow], returns_unit: false };
     }
-    if (name == "frame-view-kept" || name == "wasm-frame-view-kept") {
+    if (name == "frame-view-kept") {
         // A view of a borrowed string in the frame, with no release.
         let insts: ssa.SInst[] = [param(0), inst(51, 1, [0], 1, ""), const_int(2, 0)];
         return Case { f: one_block(1, 3, insts, ret(2)), modes: [borrow], returns_unit: false };
-    }
-    if (name == "wasm-frame-view-released") {
-        let insts: ssa.SInst[] = [param(0), inst(51, 1, [0], 1, ""), call(2, "__fern_rc_dec", [1]), const_int(3, 0)];
-        return Case { f: one_block(1, 4, insts, ret(3)), modes: [borrow], returns_unit: false };
     }
     if (name == "loop-phi-borrows-a-held-box" || name == "loop-phi-borrows-a-box-never-released" || name == "loop-phi-released-with-its-box") {
         // The phi walks from the box to its children. Nothing spends the
@@ -789,11 +960,7 @@ function main(): i32 {
     // A case's call_word names op 0, the first pair word, or op 1, the
     // first slot's lane.
     let irops: ir.Op[] = [ir.op_call_pair_word(0), ir.op_call_scalar_word(0), ir.op_ret_pair_word(0), ir.op_ret_scalar_word(0)];
-    // On wasm a view in the frame is a copy on the heap, which holds a unit.
     let ops: rcsigs.OpTable = rcsigs.op_table();
-    if (av[1] == "wasm-frame-view-kept" || av[1] == "wasm-frame-view-released") {
-        ops = rcsigs.with_owned_frame_views(ops);
-    }
     let own_abi = if (av[1] == "unknown-contract-returns-a-phi-of-a-fresh-box") { abis.lookup("no such function") } else { abis.lookup("case") };
     let r: rccertify.Report = rccertify.certify(c.f, irops, own_abi, abis, rcsigs.table(), ops);
     for x in r.findings {
@@ -831,12 +998,15 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"scalar-lanes-leaked-primary", []string{"leaked at return of v0"}, 0},
 		{"scalar-lanes-call-owned-primary", nil, 0},
 		{"balanced", nil, 0},
+		{"children-slot-read-twice-released-once", nil, 0},
+		{"children-slot-released-twice", []string{"spent without a unit of v1"}, 0},
+		{"children-slot-read-again-after-a-store", nil, 0},
 		{"leak", []string{"leaked at return of v0"}, 0},
 		{"sparse-leak", []string{"leaked at return of v256"}, 0},
 		{"sparse-unused-terminator-field", nil, 0},
 		{"sparse-counted-param", []string{"leaked at return of v0"}, 0},
 		{"sparse-token", []string{"spent without a unit of v268"}, 0},
-		{"sparse-null-phi", nil, 1},
+		{"sparse-null-phi", nil, 0},
 		{"sparse-loop-leak", []string{"leaked where it dies of v259"}, 0},
 		{"double-release", []string{"spent without a unit of v0"}, 0},
 		{"fresh-returned", nil, 0},
@@ -859,8 +1029,12 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"null-guarded-release", nil, 0},
 		{"take-from-a-dominating-load", nil, 0},
 		{"take-for-the-load-read-after", nil, 0},
+		{"take-after-a-retained-spend", nil, 0},
+		{"null-overwrites-a-released-slot", nil, 0},
 		{"released-on-one-arm", []string{"leaked where it dies of v1"}, 0},
 		{"retained-on-one-arm-released-on-another", nil, 0},
+		{"element-taken-through-a-second-constant", nil, 0},
+		{"element-taken-through-a-second-constant-other-slot", nil, 1},
 		{"push-onto-a-field-clears-its-slot", nil, 0},
 		{"push-onto-a-field-keeps-its-slot", nil, 1},
 		{"retained-on-one-arm-released-on-the-other-side", []string{"leaked where it dies of v0", "spent without a unit of v0"}, 0},
@@ -868,6 +1042,8 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"literal-phi-returned", nil, 0},
 		{"literal-phi-leaked", []string{"leaked where it dies of v2"}, 0},
 		{"literal-phi-released-twice", []string{"spent without a unit of v4"}, 0},
+		{"literal-phi-of-literals-returned", nil, 0},
+		{"literal-phi-of-literals-leaked", []string{"leaked where it dies of v2"}, 0},
 		{"borrow-phi-released", nil, 1},
 		{"resumed-frame-refused", []string{"cannot be certified: resumes from a task frame, which the certifier does not model"}, 0},
 		{"pair-word-released-on-each-payload-tag", nil, 0},
@@ -882,18 +1058,28 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"token-reuse-nulls-the-slot-read", []string{"spent without a unit of v4"}, 0},
 		{"token-reuse-puts-back-and-stores-elsewhere", nil, 0},
 		{"token-reuse-puts-back-and-stores-elsewhere-unretained", []string{"spent without a unit of v4"}, 0},
-		{"token-reuse-through-a-phi-an-outside-arm-nulls", nil, 1},
+		{"reuse-through-a-phi-of-two-tokens", nil, 0},
+		{"reuse-through-a-phi-of-two-tokens-leaked", []string{"leaked where it dies of v0"}, 2},
+		{"token-reuse-through-a-phi-an-outside-arm-nulls", nil, 0},
 		{"reuse-of-a-loop-box-through-its-token", nil, 0},
 		{"pair-word-settled-past-its-token-test", nil, 0},
 		{"loop-box-copied-under-its-null-token", nil, 0},
 		{"loop-reuses-its-carried-box", nil, 0},
+		{"unique-test-of-a-literal-phi-feeds-a-reuse", nil, 0},
+		{"unique-test-of-a-literal-phi-feeds-a-reuse-unreleased", []string{"leaked where it dies of v5"}, 1},
+		{"loop-takes-a-field-under-each-arms-token", nil, 0},
+		{"loop-takes-a-field-under-each-arms-token-unretained", nil, 1},
+		{"concat-onto-its-parameter", nil, 0},
+		{"concat-onto-its-parameter-unreleased", []string{"leaked where it dies of v5"}, 0},
+		{"loop-pushes-onto-its-parameter", nil, 0},
+		{"loop-pushes-onto-its-parameter-unretained", nil, 1},
 		{"push-joins-its-parameter", nil, 0},
 		{"push-joins-its-parameter-unretained", nil, 1},
 		{"loop-reuses-its-carried-box-leaked", []string{"leaked where it dies of v2"}, 0},
 		{"loop-reuses-its-carried-box-released-twice", []string{"spent without a unit of v2"}, 0},
 		{"token-box-copied-before-its-test", nil, 0},
-		{"reuse-past-a-join-null-first", nil, 1},
-		{"null-tested-against-an-outside-null", nil, 1},
+		{"reuse-past-a-join-null-first", nil, 0},
+		{"null-tested-against-an-outside-null", nil, 0},
 		{"leak-in-a-loop-body", []string{"leaked where it dies of v1"}, 0},
 		{"exit-ends-the-path", nil, 0},
 		{"unit-held-into-an-exit", nil, 0},
@@ -920,8 +1106,6 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"loop-phi-borrows-a-box-never-released", []string{"of v1"}, 0},
 		{"loop-phi-released-with-its-box", []string{"spent without a unit of v1"}, 1},
 		{"frame-view-kept", nil, 0},
-		{"wasm-frame-view-kept", []string{"leaked at return of v1"}, 0},
-		{"wasm-frame-view-released", nil, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -55,7 +55,6 @@ type Info struct {
 	Target           string
 	IntrinsicCalls   map[*ast.Call]IntrinsicCall
 	StatefulHandler  bool
-	BoxedCells       map[string]bool
 	Locals           map[*ast.FuncDecl][]*ast.Var
 	FuncSigs         map[string]*ast.FuncType
 	OwnFuncs         map[string][]bool
@@ -72,17 +71,9 @@ type Info struct {
 	// CallScopedFresh checks each input that can lend in a compound result.
 	CallScopedFresh   func(*ast.Call) bool
 	TypeHoldsNoHandle func(ast.Type) bool
-	// CallBorrowsBeside reports a plain call whose result can borrow from
-	// an argument other than the plain name given.
-	CallBorrowsBeside func(*ast.Call, string) bool
-	// CallOwnFlags reports which arguments of a call go to own parameters.
-	CallOwnFlags func(*ast.Call) []bool
 	// StructLitOwned reports a struct literal whose field values are each
 	// owned, as owned decides, or hold no handle.
 	StructLitOwned func(*ast.StructLit, func(ast.Expr) bool) bool
-	// NoReturn names the calls that never return: the builtin exit, and each
-	// function whose body never returns.
-	NoReturn map[string]bool
 	// LocalCallees holds each direct call whose callee is a local.
 	LocalCallees    map[*ast.Call]bool
 	Structs         map[string]*ast.StructDecl
@@ -368,57 +359,6 @@ func builtinStructDecls() []*ast.StructDecl {
 				{Name: "idle_ms", Type: ast.NumberType{}},
 				{Name: "filler", Type: ast.ArrayType{Elem: ast.NumberType{Width: 8, Signed: false}}},
 				{Name: "trailers", Type: &ast.FuncType{Params: []ast.Type{}, Result: ast.StructType{Name: "HeaderMap"}}},
-			},
-		},
-		{
-			Name: "Instant",
-			Fields: []ast.Param{
-				{Name: "sec", Type: ast.NumberType{Width: 64, Signed: true}},
-				{Name: "nsec", Type: ast.NumberType{}},
-			},
-		},
-		{
-			Name: "Date",
-			Fields: []ast.Param{
-				{Name: "year", Type: ast.NumberType{}},
-				{Name: "month", Type: ast.NumberType{}},
-				{Name: "day", Type: ast.NumberType{}},
-			},
-		},
-		{
-			Name: "Time",
-			Fields: []ast.Param{
-				{Name: "hour", Type: ast.NumberType{}},
-				{Name: "minute", Type: ast.NumberType{}},
-				{Name: "second", Type: ast.NumberType{}},
-				{Name: "nsec", Type: ast.NumberType{}},
-			},
-		},
-		{
-			Name: "DateTime",
-			Fields: []ast.Param{
-				{Name: "date", Type: ast.StructType{Name: "Date"}},
-				{Name: "time", Type: ast.StructType{Name: "Time"}},
-			},
-		},
-		{
-			Name: "Span",
-			Fields: []ast.Param{
-				{Name: "years", Type: ast.NumberType{}},
-				{Name: "months", Type: ast.NumberType{}},
-				{Name: "weeks", Type: ast.NumberType{}},
-				{Name: "days", Type: ast.NumberType{}},
-				{Name: "hours", Type: ast.NumberType{}},
-				{Name: "minutes", Type: ast.NumberType{}},
-				{Name: "seconds", Type: ast.NumberType{}},
-				{Name: "nanos", Type: ast.NumberType{}},
-			},
-		},
-		{
-			Name: "Duration",
-			Fields: []ast.Param{
-				{Name: "sec", Type: ast.NumberType{Width: 64, Signed: true}},
-				{Name: "nsec", Type: ast.NumberType{}},
 			},
 		},
 		{
@@ -1033,6 +973,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		c.info.FuncSigs[n] = &ast.FuncType{Params: []ast.Type{u8View, u8View, u8View, u64, u8Arr, rangeBound, rangeBound, rangeBound, rangeBound}, Result: u8Arr}
 	}
 	c.info.FuncSigs["__chacha20_xor_into"] = &ast.FuncType{Params: []ast.Type{u8View, u8View, u8Arr, rangeBound, rangeBound}, Result: u8Arr}
+	c.info.FuncSigs["__sha256_hw_digest_block"] = &ast.FuncType{Params: []ast.Type{u8Arr, u8View}, Result: u8Arr}
 	c.info.FuncSigs["__poly1305_blocks"] = &ast.FuncType{Params: []ast.Type{u8Arr, u8View, rangeBound, rangeBound}, Result: u8Arr}
 	for _, n := range []string{"__chacha20_poly1305_seal_into", "__chacha20_poly1305_open_into"} {
 		c.info.FuncSigs[n] = &ast.FuncType{Params: []ast.Type{u8View, u8View, u8Arr, rangeBound, rangeBound, rangeBound, rangeBound}, Result: u8Arr}
@@ -1047,6 +988,8 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	c.info.FuncSigs["__sha1_hw_blocks"] = &ast.FuncType{Params: []ast.Type{u8View, u8View}, Result: u8Arr}
 	c.info.FuncSigs["__sha1x8_hw"] = &ast.FuncType{Params: []ast.Type{}, Result: ast.BoolType{}}
 	c.info.FuncSigs["__sha1x8_hw_blocks"] = &ast.FuncType{Params: []ast.Type{u8View, u8View}, Result: u8Arr}
+	c.info.FuncSigs["__sha256x8_hw"] = &ast.FuncType{Params: []ast.Type{}, Result: ast.BoolType{}}
+	c.info.FuncSigs["__sha256x8_hw_blocks"] = &ast.FuncType{Params: []ast.Type{u8View, u8View}, Result: u8Arr}
 	for _, n := range []string{"__clz32", "__ctz32", "__popcount32"} {
 		c.info.FuncSigs[n] = &ast.FuncType{
 			Params: []ast.Type{ast.NumberType{Width: 32, Signed: false}},
@@ -1355,6 +1298,13 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	c.info.FuncSigs["tcp_addr_into"] = &ast.FuncType{
 		Params: []ast.Type{sock, ast.BoolType{}, u8s},
 		Result: ast.NumberType{},
+	}
+	// wasm_name_lookup(name, out): i32 — the addresses of name from
+	// wasi:sockets/ip-name-lookup, as 17-byte records in out: the family
+	// (4 or 6), then 16 address bytes in network order. The count, or -errno.
+	c.info.FuncSigs["wasm_name_lookup"] = &ast.FuncType{
+		Params: []ast.Type{u8s, u8s},
+		Result: ast.NumberType{Width: 32, Signed: true},
 	}
 	c.info.FuncSigs["tcp_sendfile"] = &ast.FuncType{
 		Params: []ast.Type{sock, ast.NumberType{}, ast.NumberType{}},
@@ -1669,6 +1619,10 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Params: []ast.Type{ast.NumberType{}},
 		Result: ast.NumberType{Width: 64, Signed: true},
 	}
+	i64 := ast.NumberType{Width: 64, Signed: true}
+	c.info.FuncSigs["secret_map"] = &ast.FuncType{Params: []ast.Type{i64}, Result: i64}
+	c.info.FuncSigs["secret_lock"] = &ast.FuncType{Params: []ast.Type{i64, i64}, Result: i64}
+	c.info.FuncSigs["secret_unmap"] = &ast.FuncType{Params: []ast.Type{i64, i64}, Result: i64}
 	c.info.FuncSigs["process_alive"] = &ast.FuncType{
 		Params: []ast.Type{ast.NumberType{}},
 		Result: ast.BoolType{},
@@ -2358,6 +2312,13 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	c.info.FuncSigs["__method_Cell_set"] = &ast.FuncType{
 		Params: []ast.Type{cellT, cellParam},
 		Result: ast.VoidType{},
+	}
+	// Cell.replace stores its argument and gives the old payload to the caller.
+	c.info.Methods["Cell.replace"] = "__method_Cell_replace"
+	c.info.FuncSigs["__method_Cell_replace"] = &ast.FuncType{
+		Params:    []ast.Type{cellT, cellParam},
+		Result:    cellParam,
+		ResultOwn: true,
 	}
 
 	registerStringMethod := func(methodName string, params []ast.Type, result ast.Type) {
@@ -3203,10 +3164,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	}
 	c.info.TypeHoldsNoHandle = c.holdsNoHandle
 	c.info.CallScopedFresh = c.scopedCallFresh
-	c.info.CallBorrowsBeside = c.callSiteBorrowsBeside
-	c.info.CallOwnFlags = c.ownFlagsOf
 	c.info.StructLitOwned = c.structLitOwned
-	c.info.NoReturn = NoReturnFuncs(prog)
 
 	c.rewriteAssocConstReads(prog)
 	c.checkConsts(prog)
@@ -3216,19 +3174,6 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		}
 		c.checkFunction(fn)
 	}
-	// Method calls now have their resolved receiver arguments. Analyse the
-	// complete typed program before the owned-argument checks use its results.
-	c.computeResultBorrows(prog)
-	c.callbackFactoryFuncs = map[string]*ast.FuncDecl{}
-	for _, fn := range prog.Funcs {
-		c.callbackFactoryFuncs[fn.Name] = fn
-	}
-	for _, fn := range prog.Funcs {
-		c.current = fn
-		c.checkOwnedParams(fn)
-	}
-	c.current = nil
-
 	c.checkEscapes(prog)
 	c.checkFipFunctions(prog)
 	c.checkNoRCFunctions(prog)
@@ -3543,6 +3488,13 @@ func (c *checker) methodDeclConflict(typeName, name, trait string) (int, methodC
 		return declDup, methodCand{}
 	}
 	return declOK, methodCand{}
+}
+
+// errAssocOnValue refuses `v.f()` where f is an associated function of v's
+// type: only a first parameter named `self` makes an impl function a method.
+func (c *checker) errAssocOnValue(pos ast.Position, typeName, name string) {
+	t := demangle(typeName)
+	c.errfCode(pos, "E043", "%s.%s is an associated function, not a method: its first parameter is not `self`, so call it as %s.%s(...)", t, name, t, name)
 }
 
 func (c *checker) errAmbiguousMethod(pos ast.Position, typeName, name string, cands []methodCand) {
@@ -6022,9 +5974,12 @@ type checker struct {
 	overLimit      map[ast.Expr]bool
 	noRCIdentTypes map[*ast.Ident]ast.Type
 	// litTypes holds the type each struct literal checked to.
-	litTypes    map[*ast.StructLit]ast.Type
-	callee      ast.Expr
-	funcSources map[string]string
+	litTypes map[*ast.StructLit]ast.Type
+	// variantLitFields holds the declared field names of the constructor call
+	// that checks a variant literal.
+	variantLitFields map[*ast.Call][]string
+	callee           ast.Expr
+	funcSources      map[string]string
 	// publicFreeFuncs lists the public free functions under the name their
 	// module declares, so a method call can name a function of that name.
 	publicFreeFuncs map[string][]publicFreeFunc
@@ -6078,12 +6033,10 @@ type checker struct {
 
 	// sendFuncs holds, per function with a `send` parameter, which parameter
 	// slots are worker boundaries; sendParamNames holds their names.
-	sendFuncs            map[string][]bool
-	sendParamNames       map[string][]string
-	callbackFactoryFuncs map[string]*ast.FuncDecl
-	callbackFactories    map[string][]callbackLoan
-	callbackResultCalls  map[*ast.Call]bool
-	callbackValues       map[ast.Expr]bool
+	sendFuncs           map[string][]bool
+	sendParamNames      map[string][]string
+	callbackResultCalls map[*ast.Call]bool
+	callbackValues      map[ast.Expr]bool
 	// localUseTypes has the type of each use of a local.
 	localUseTypes  map[*ast.Ident]ast.Type
 	resultBorrows  map[string]bool
@@ -6755,7 +6708,7 @@ func (c *checker) checkTypeKnown(t ast.Type, params map[string]bool, pos ast.Pos
 	case ast.StructType:
 		if c.isBuiltinVec(x.Name, x.Args) {
 			if len(vecLaneTypes(x.Args)) == 0 {
-				c.errfCode(pos, "E096", "%s names no lane type: the portable tier has Vec[2, f64] and Vec[4, f32]", x)
+				c.errfCode(pos, "E096", "%s names no lane type: supported pairs are Vec[2, f64], Vec[4, f32], Vec[16, u8], Vec[4, i32] and Vec[4, u32]", x)
 				return
 			}
 			for _, a := range x.Args {
@@ -6818,8 +6771,6 @@ func (c *checker) unknownTypeHint(name string) string {
 		return fmt.Sprintf(" (`%s` is a trait: a parameter of trait type makes the function generic over it; anywhere else write `dyn %s`)", demangle(name), demangle(name))
 	}
 	switch name {
-	case "bool":
-		return " (did you mean `boolean`?)"
 	case "int", "long":
 		return " (did you mean `i32`?)"
 	case "uint":
@@ -6943,6 +6894,81 @@ func (c *checker) variantEnumList(name string) string {
 		b.WriteString(c.enumHintName(vr.enumName))
 	}
 	return b.String()
+}
+
+// checkVariantLit checks a literal of a named-field variant as its constructor
+// call, with the payloads in declared order. The literal still evaluates them
+// in written order. It reports false when the name is not a variant.
+func (c *checker) checkVariantLit(n *ast.StructLit, s *scope) (ast.Type, bool) {
+	if dot := strings.LastIndexByte(n.TypeName, '.'); dot >= 0 && n.EnumName == "" {
+		if _, ok := c.info.Enums[n.TypeName[:dot]]; ok {
+			n.EnumName, n.TypeName = n.TypeName[:dot], n.TypeName[dot+1:]
+		}
+	}
+	enumName := n.EnumName
+	if enumName == "" {
+		if en := c.expectedEnumName(c.expectedType); en != "" {
+			if _, ok, _ := c.resolveVariant(n.TypeName, en); ok {
+				enumName = en
+			}
+		}
+	}
+	vr, ok, multi := c.resolveVariant(n.TypeName, enumName)
+	if !ok {
+		if !multi {
+			return nil, false
+		}
+		c.errfCode(n.P, "E036", "variant %q is declared in multiple enums (%s) — qualify the reference, e.g. %s",
+			n.TypeName, c.variantEnumList(n.TypeName), c.variantQualifierHint(n.TypeName, " { ... }"))
+		return nil, true
+	}
+	n.EnumName = vr.enumName
+	v := c.info.Enums[vr.enumName].Variants[vr.index]
+	if len(v.FieldNames) == 0 {
+		how := n.TypeName
+		if len(v.Payloads) > 0 {
+			how += "(...)"
+		}
+		c.errfCode(n.P, "E043", "variant %s has no named fields: build it as %s", n.TypeName, how)
+		return nil, true
+	}
+	if n.Base != nil {
+		c.errfCode(n.P, "E043", "a %s literal cannot take a base: write each field", n.TypeName)
+		return nil, true
+	}
+	args := make([]ast.Expr, len(v.FieldNames))
+	complete := true
+	for _, f := range n.Fields {
+		at := slices.Index(v.FieldNames, f.Name)
+		switch {
+		case at < 0:
+			c.errfCode(n.P, "E043", "variant %s has no field %q", n.TypeName, f.Name)
+			complete = false
+		case args[at] != nil:
+			c.errfCode(n.P, "E007", "duplicate field %q in variant literal", f.Name)
+			complete = false
+		default:
+			args[at] = f.Value
+		}
+	}
+	for i, name := range v.FieldNames {
+		if args[i] == nil {
+			c.errfCode(n.P, "E005", "missing field %q in this %s literal", name, n.TypeName)
+			complete = false
+		}
+	}
+	if !complete {
+		for _, f := range n.Fields {
+			c.checkExpr(f.Value, s)
+		}
+		return nil, true
+	}
+	call := &ast.Call{P: n.P, Callee: &ast.Ident{P: n.P, Name: n.TypeName, EnumName: vr.enumName}, Args: args}
+	if c.variantLitFields == nil {
+		c.variantLitFields = map[*ast.Call][]string{}
+	}
+	c.variantLitFields[call] = v.FieldNames
+	return c.checkExprInner(call, s), true
 }
 
 func (c *checker) variantQualifierHint(name, suffix string) string {
@@ -8473,7 +8499,7 @@ func storesArgument(name string, i int) bool {
 		return i == 2
 	case "__method_Map_set":
 		return i == 1 || i == 2
-	case "__method_Cell_set":
+	case "__method_Cell_set", "__method_Cell_replace":
 		return i == 1
 	}
 	return false
@@ -8758,14 +8784,6 @@ func arityMsg(subject string, want, got int, unit string) string {
 
 func (c *checker) errfCode(pos ast.Position, code, format string, args ...any) {
 	c.report(c.currentModule(), pos, code, fmt.Sprintf(format, args...))
-}
-
-// movedErr reports an E050 at pos, with the note `note` at `at`, the place
-// where the value moved.
-func (c *checker) movedErr(pos, at ast.Position, note, format string, args ...any) {
-	if err := c.report(c.currentModule(), pos, "E050", fmt.Sprintf(format, args...)); err != nil {
-		err.Related = []diag.Label{{Pos: at, Message: note, Kind: diag.LabelSecondary}}
-	}
 }
 
 func firstTryOp(e ast.Expr) (ast.Position, bool) {
@@ -9733,6 +9751,9 @@ var UnsafeIntrinsics = map[string]bool{
 	"__alloc": true, "__alloc_reuse": true, "__alloc_u8_uninit": true, "__free": true,
 	"__load_u8": true, "__load_i32": true, "__load_i64": true, "__load_ptr": true,
 	"__store_u8": true, "__store_i32": true, "__f32x4_store": true, "__f64x2_store": true, "__f32x4_load_ptr": true, "__f64x2_load_ptr": true, "__f64x2_load_f32_ptr": true, "__store_i64": true, "__store_ptr": true,
+	"__u8x16_load_ptr": true, "__u8x16_store": true, "__i8x16_load_ptr": true, "__i8x16_store": true,
+	"__u16x8_load_ptr": true, "__u16x8_store": true, "__i16x8_load_ptr": true, "__i16x8_store": true,
+	"__u32x4_load_ptr": true, "__u32x4_store": true, "__i32x4_load_ptr": true, "__i32x4_store": true,
 	"__mmio_load8": true, "__mmio_load16": true, "__mmio_load32": true, "__mmio_load64": true,
 	"__mmio_store8": true, "__mmio_store16": true, "__mmio_store32": true, "__mmio_store64": true,
 	"__mem_load8": true, "__mem_load16": true, "__mem_load32": true, "__mem_load64": true,
@@ -9743,6 +9764,7 @@ var UnsafeIntrinsics = map[string]bool{
 	"__port_in8": true, "__port_in16": true, "__port_in32": true, "__port_out8": true, "__port_out16": true, "__port_out32": true,
 	"__memcpy": true, "__memset": true, "__str_bytes": true, "__bytes_data": true, "__account_entry": true,
 	"string_from_bytes_unchecked": true, "string_from_bytes_range_unchecked": true, "share_unchecked": true, "map_file_unchecked": true,
+	"secret_map": true, "secret_lock": true, "secret_unmap": true,
 	"__fd_close": true, "__tcp_close_unchecked": true, "__socket_from_fd": true,
 	"__fern_rc_inc": true, "__fern_arr_dec": true, "__fern_box_free": true, "__fern_drop_arr_ptr": true, "__fern_str_dec": true,
 	"__rc_inc": true, "__rc_dec": true, "__rc_get": true, "__fern_rc_dec": true,
@@ -9930,6 +9952,7 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	c.checkBlock(fn.Body, root)
 	c.settleLitLocals(fn.Body)
 	c.finishOpenEnumLocals()
+	c.errOpenTypeArgs(fn.Body)
 	if infer {
 		c.inferReturnType(fn, rets)
 	}
@@ -11065,1213 +11088,6 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 	return a, false
 }
 
-func (c *checker) methodConsumesReceiver(m *ast.MethodCallSite) bool {
-	if m == nil {
-		return false
-	}
-	if dt, ok := m.Receiver.(ast.DynTraitType); ok {
-		if m.OwnerTrait != "" {
-			return c.dynMethodConsumes(m.OwnerTrait, m.Field)
-		}
-		for _, tr := range dt.Traits {
-			td, ok := c.info.Traits[tr]
-			if !ok {
-				continue
-			}
-			for i := range td.Methods {
-				if td.Methods[i].Name == m.Field {
-					return traitSelfIsOwn(td.Methods[i])
-				}
-			}
-		}
-		return false
-	}
-	typeName, ok := methodTypeName(m.Receiver)
-	if !ok {
-		return false
-	}
-	if mangled, _, ok := c.resolveMethod(typeName, m.Field, []string{m.OwnerTrait}); ok {
-		flags := c.ownFuncs[mangled]
-		return len(flags) > 0 && flags[0]
-	}
-	return false
-}
-
-func (c *checker) dynMethodConsumes(trait, field string) bool {
-	td, ok := c.info.Traits[trait]
-	if !ok {
-		return false
-	}
-	for i := range td.Methods {
-		if td.Methods[i].Name == field {
-			return traitSelfIsOwn(td.Methods[i])
-		}
-	}
-	return false
-}
-
-func traitSelfIsOwn(m ast.TraitMethod) bool {
-	return !m.Assoc && len(m.Params) > 0 && m.Params[0].Own
-}
-
-// selfReassignCall is the call of x = f(x) or x = f(x)?: on the error path of
-// the second the function returns, so x is not read again either way.
-func selfReassignCall(asn *ast.Assign) (*ast.Call, bool) {
-	v := asn.Value
-	if try, ok := v.(*ast.TryOp); ok {
-		v = try.Inner
-	}
-	call, ok := v.(*ast.Call)
-	return call, ok
-}
-
-func SelfReassignOwnMoveArg(asn *ast.Assign, ownFuncs map[string][]bool) *ast.Ident {
-	call, ok := selfReassignCall(asn)
-	if !ok {
-		return nil
-	}
-	cid, isID := call.Callee.(*ast.Ident)
-	if !isID {
-		return nil
-	}
-	return selfReassignOwnMoveArgWith(asn, ownFuncs[cid.Name])
-}
-
-func selfReassignOwnMoveArgWith(asn *ast.Assign, flags []bool) *ast.Ident {
-	if len(flags) == 0 {
-		return nil
-	}
-	tid, ok := asn.Target.(*ast.Ident)
-	if !ok {
-		return nil
-	}
-	call, ok := selfReassignCall(asn)
-	if !ok {
-		return nil
-	}
-	cid, ok := call.Callee.(*ast.Ident)
-	if !ok {
-		return nil
-	}
-	count := 0
-	ast.Walk(call, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok && id != cid && id.Name == tid.Name {
-			count++
-		}
-		return true
-	})
-	if count != 1 {
-		return nil
-	}
-	for i, a := range call.Args {
-		if id, ok := a.(*ast.Ident); ok && id.Name == tid.Name {
-			if i < len(flags) && flags[i] {
-				return id
-			}
-			return nil
-		}
-	}
-	return nil
-}
-
-func (c *checker) selfReassignOwnMoveArg(asn *ast.Assign) *ast.Ident {
-	if arg := SelfReassignOwnMoveArg(asn, c.ownFuncs); arg != nil {
-		return arg
-	}
-	call, ok := selfReassignCall(asn)
-	if !ok {
-		return nil
-	}
-	return selfReassignOwnMoveArgWith(asn, c.callOwnFlags[call])
-}
-
-func FieldMoveLiteral(e ast.Expr) *ast.StructLit {
-	if sl, ok := e.(*ast.StructLit); ok {
-		return sl
-	}
-	if call, ok := e.(*ast.Call); ok && call.IsVariantCall && len(call.Args) == 1 {
-		if sl, ok := call.Args[0].(*ast.StructLit); ok {
-			return sl
-		}
-	}
-	return nil
-}
-
-func SupersededFieldOwnMoveArgs(sl *ast.StructLit, target string, ownFuncs map[string][]bool) []*ast.FieldAccess {
-	if len(ownFuncs) == 0 {
-		return nil
-	}
-	return SupersededFieldMoves(sl, target, func(field string, value ast.Expr) *ast.FieldAccess {
-		var found *ast.FieldAccess
-		callsOutsideLambdas(value, func(call *ast.Call) bool {
-			cid, ok := call.Callee.(*ast.Ident)
-			if !ok {
-				return false
-			}
-			flags := ownFuncs[cid.Name]
-			for i, a := range call.Args {
-				if fa, ok := a.(*ast.FieldAccess); ok && i < len(flags) && flags[i] && fa.Field == field {
-					found = fa
-					return true
-				}
-			}
-			return false
-		})
-		return found
-	})
-}
-
-// callsOutsideLambdas calls visit on each call in e that no lambda holds,
-// until visit returns true. A superseded field can move into a call at any
-// depth of the field's value.
-func callsOutsideLambdas(e ast.Expr, visit func(*ast.Call) bool) {
-	done := false
-	ast.Walk(e, func(n ast.Node) bool {
-		if _, ok := n.(*ast.Lambda); ok || done {
-			return false
-		}
-		if c, ok := n.(*ast.Call); ok {
-			done = visit(c)
-		}
-		return !done
-	})
-}
-
-func SupersededFieldMoves(sl *ast.StructLit, target string, consumed func(field string, value ast.Expr) *ast.FieldAccess) []*ast.FieldAccess {
-	if sl.Base == nil {
-		return nil
-	}
-	if bid, ok := sl.Base.(*ast.Ident); !ok || bid.Name != target {
-		return nil
-	}
-	fieldTargets := map[*ast.Ident]bool{}
-	fieldReads := map[string]int{}
-	ast.Walk(sl, func(n ast.Node) bool {
-		if fa, ok := n.(*ast.FieldAccess); ok {
-			if id, ok := fa.Target.(*ast.Ident); ok && id.Name == target {
-				fieldTargets[id] = true
-				fieldReads[fa.Field]++
-			}
-		}
-		return true
-	})
-	bare := 0
-	ast.Walk(sl, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok && id.Name == target && !fieldTargets[id] {
-			bare++
-		}
-		return true
-	})
-	if bare != 1 {
-		return nil
-	}
-	var out []*ast.FieldAccess
-	for _, f := range sl.Fields {
-		if fieldReads[f.Name] != 1 {
-			continue
-		}
-		fa := consumed(f.Name, f.Value)
-		if fa == nil || fa.Field != f.Name {
-			continue
-		}
-		if id, ok := fa.Target.(*ast.Ident); ok && id.Name == target {
-			out = append(out, fa)
-		}
-	}
-	return out
-}
-
-func (c *checker) checkOwnedParams(fn *ast.FuncDecl) {
-	if fn.Body == nil {
-		return
-	}
-	c.computeCallbackFactories()
-	defer c.distinctOwnedBindings(fn)()
-	if fn.ReturnOwn && c.funcResultBorrowsWith(fn, true) {
-		c.errfCode(fn.Pos(), "E051", "an `own` result must not borrow a parameter")
-	}
-	owned := map[string]bool{}
-	borrowedParam := map[string]bool{}
-	for _, p := range fn.Params {
-		if p.Own && !definitelyScalar(p.Type) {
-			owned[p.Name] = true
-		} else {
-			borrowedParam[p.Name] = true
-		}
-	}
-	if fn.Body == nil {
-		return
-	}
-
-	selfMoveArgs := map[ast.Expr]bool{}
-	var lastUse, looseUse map[ast.Expr]bool
-	atLastUse := func(e ast.Expr) bool {
-		if lastUse == nil {
-			lastUse, looseUse = lastUseArgs(fn, c.info, c.holdsNoHandle, c.scalarArgs)
-		}
-		return lastUse[e]
-	}
-	replaced := replacedReads(fn.Body)
-	var isOwnedExpr func(e ast.Expr) bool
-	isOwnedExpr = func(e ast.Expr) bool {
-		if c.scalarArgs[e] || c.valueArgs[e] {
-			return true
-		}
-		switch x := e.(type) {
-		case *ast.StructLit:
-			return c.structLitOwned(x, isOwnedExpr)
-		case *ast.TupleLit, *ast.ArrayLit, *ast.MapLit, *ast.Lambda, *ast.StringLit:
-			return true
-		case *ast.Binary:
-			return x.IsStringConcat
-		case *ast.TryOp:
-			return isOwnedExpr(x.Inner)
-		case *ast.IfExpr:
-			return isOwnedExpr(x.Then) && isOwnedExpr(x.Else)
-		case *ast.MatchExpr:
-			payloadOwned := c.isOwnedScrutinee(x.Tag, isOwnedExpr)
-			for _, arm := range x.Arms {
-				saved := shadowOwnedBindings(arm.Binders(), owned, borrowedParam, nil, nil)
-				for _, name := range arm.Binders() {
-					owned[name] = payloadOwned
-					borrowedParam[name] = !payloadOwned
-				}
-				ok := isOwnedExpr(arm.Body)
-				saved.restore()
-				if !ok {
-					return false
-				}
-			}
-			return true
-		case *ast.BlockExpr:
-			return x.Unsafe && len(x.Stmts) == 0 && x.Tail != nil && isOwnedExpr(x.Tail)
-		case *ast.Ident:
-			if _, isVariant := c.info.EnumConstructions[x]; isVariant {
-				return true
-			}
-			if owned[x.Name] && borrowedParam[x.Name] {
-				return false
-			}
-			return owned[x.Name] || selfMoveArgs[e] || !borrowedParam[x.Name] && atLastUse(e) && (!looseUse[e] || c.handleFreeArgs[e]) || c.scalarArgs[e]
-		case *ast.FieldAccess:
-			if _, isVariant := c.info.EnumConstructions[x]; isVariant {
-				return true
-			}
-			// An element of a value that no name holds is owned as that value is.
-			switch root := projectionRoot(x).(type) {
-			case *ast.Ident, *ast.FieldAccess:
-			default:
-				if isOwnedExpr(root) {
-					return true
-				}
-			}
-			if id, ok := enclosingField(x).Target.(*ast.Ident); ok && !borrowedParam[id.Name] && atLastUse(e) {
-				return true
-			}
-			if lit := replaced[x]; lit != nil && isOwnedExpr(lit.Base) {
-				return true
-			}
-			return selfMoveArgs[e] || c.scalarArgs[e]
-		case *ast.Call:
-			if c.callOwnResults[x] {
-				return true
-			}
-			// An associated call has no captured environment or receiver.
-			// With no arguments, its result has no source for a loan.
-			if freshAssociatedResult(x) {
-				return true
-			}
-			if c.callValueCallees[x] {
-				return false
-			}
-			if id, ok := x.Callee.(*ast.Ident); ok {
-				if c.arrayUpdateOwned(x, isOwnedExpr, isOwnedExpr) {
-					return true
-				}
-				if _, isVariant := c.info.EnumConstructions[x]; isVariant {
-					return variantOwned(c.info, x, isOwnedExpr)
-				}
-				if id.Name == "share_unchecked" {
-					return true
-				}
-				if sig, ok := c.info.FuncSigs[id.Name]; ok && sig.Result != nil && mayRetainBorrow(sig.Result) {
-					if !c.calleeResultBorrows(x) || c.callbacksReturnOwned(x) {
-						return true
-					}
-				}
-			}
-			return false
-		}
-		return false
-	}
-	frames := newBodyFrames(fn.Body)
-	guardCallArgs := func(x *ast.Call) {
-		if c.onceCalls[x] && !isOwnedExpr(x.Callee) {
-			c.errfCode(x.Callee.Pos(), "E051", "a call of a `once` function consumes it: call an owned value (an `own` parameter, or a local at its last use), not a borrowed one")
-		}
-		flags, isOwn := c.callOwnFlags[x]
-		if !isOwn {
-			id, idOK := x.Callee.(*ast.Ident)
-			if !idOK {
-				return
-			}
-			if flags, isOwn = c.ownFuncs[id.Name]; !isOwn {
-				return
-			}
-		}
-		for i := 0; i < len(x.Args) && i < len(flags); i++ {
-			if flags[i] && !isOwnedExpr(x.Args[i]) {
-				arg := x.Args[i]
-				value := arg
-				if id, ok := arg.(*ast.Ident); ok && len(frames.assignsTo(id.Name)) == 0 {
-					value = initOf(bindingVar(frames, x, id.Name))
-				}
-				if sl, ok := value.(*ast.StructLit); ok {
-					if src, field := spreadSourceRead(c.info, c.scalarArgs, sl); field != "" {
-						c.errfCode(arg.Pos(), "E051", "argument to owned parameter cannot take the spread: field %q uses spread source %q beyond a borrow or copy", field, src.Name)
-						continue
-					}
-				}
-				c.errfCode(x.Args[i].Pos(), "E051", "argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one")
-			}
-		}
-	}
-
-	type movedSet = map[string]ast.Position
-	var callbackCaptures map[string][]ast.Param
-	var inlineCaptures map[ast.Expr][]ast.Param
-	var holderCaptures map[string][]ast.Param
-	var heldOwners map[string]bool
-	callbackCapturesKnown := false
-	ensureCallbackCaptures := func() {
-		if !callbackCapturesKnown {
-			callbackCaptures, inlineCaptures, holderCaptures, heldOwners = c.localCallbackCaptures(fn)
-			callbackCapturesKnown = true
-		}
-	}
-	localCaptureOwner := func(name string) bool {
-		ensureCallbackCaptures()
-		for _, captures := range callbackCaptures {
-			for _, capture := range captures {
-				if capture.Name == name {
-					return true
-				}
-			}
-		}
-		for _, captures := range inlineCaptures {
-			for _, capture := range captures {
-				if capture.Name == name {
-					return true
-				}
-			}
-		}
-		return heldOwners[name]
-	}
-	// A call argument that holds a callback, such as a record with a callback
-	// field, takes the loans of that callback into the callee.
-	checkHolderCaptures := func(value ast.Expr, moved movedSet) {
-		id, ok := value.(*ast.Ident)
-		if !ok || len(moved) == 0 || c.callbackValues[value] || id.Builtin || !id.Local || owned[id.Name] {
-			return
-		}
-		if t := c.localUseTypes[id]; t == nil || c.copyableCallResult(t) {
-			return
-		}
-		ensureCallbackCaptures()
-		for _, capture := range holderCaptures[id.Name] {
-			if at, consumed := moved[capture.Name]; consumed {
-				c.movedErr(value.Pos(), at, "moved here", "%q holds a callback that uses captured owned parameter %q after it was consumed", id.Name, capture.Name)
-			}
-		}
-	}
-	checkCallbackCaptures := func(value ast.Expr, moved movedSet) {
-		if value == nil || len(moved) == 0 || !c.callbackValues[value] {
-			return
-		}
-		name := "lambda"
-		switch v := value.(type) {
-		case *ast.Ident:
-			if v.Builtin || !v.Local || owned[v.Name] {
-				return
-			}
-			name = v.Name
-		case *ast.Lambda:
-		case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr, *ast.Call, *ast.FieldAccess, *ast.Index:
-			name = "value"
-		default:
-			return
-		}
-		ensureCallbackCaptures()
-		captures := callbackCaptures[name]
-		if _, named := value.(*ast.Ident); !named {
-			captures = inlineCaptures[value]
-		}
-		for _, capture := range captures {
-			if at, consumed := moved[capture.Name]; consumed {
-				c.movedErr(value.Pos(), at, "moved here", "callback %q uses captured owned parameter %q after it was consumed", name, capture.Name)
-			}
-		}
-	}
-
-	// A deferred call consumes its arguments at the function's exit, after
-	// every other use. deferMoved holds those names and field paths.
-	deferMoved := movedSet{}
-	loopDepth := 0
-	// A loop frame holds the moved sets at the jumps that target the loop.
-	type loopFrame struct {
-		label     string
-		scopes    int
-		continues []movedSet
-		breaks    []movedSet
-	}
-	var loops []*loopFrame
-	// scopes holds the match-arm scopes open at this point of the walk.
-	var scopes []*ownedBindingScope
-	// jumpState is the moved set that a jump to label takes to its loop:
-	// the arm scopes that the jump leaves end, as at the end of each arm.
-	jumpState := func(label string, moved movedSet) (*loopFrame, movedSet) {
-		for i := len(loops) - 1; i >= 0; i-- {
-			if label != "" && loops[i].label != label {
-				continue
-			}
-			at := make(movedSet, len(moved))
-			for path, pos := range moved {
-				at[path] = pos
-			}
-			for k := len(scopes) - 1; k >= loops[i].scopes; k-- {
-				scopes[k].settle(at)
-			}
-			return loops[i], at
-		}
-		return nil, nil
-	}
-	// replaced names the fields an update literal writes over, which the
-	// literal does not read from its base.
-	movedPrefix := func(moved movedSet, name string, replaced map[string]bool) (string, ast.Position, bool) {
-		for k, at := range moved {
-			if len(k) > len(name) && k[:len(name)] == name && k[len(name)] == '.' && !replaced[k[len(name)+1:]] {
-				return k, at, true
-			}
-		}
-		return "", ast.Position{}, false
-	}
-	updates := UpdateBases(fn.Body)
-	var walkStmt func(st ast.Stmt, moved movedSet)
-	var walkStmts func(stmts []ast.Stmt, moved movedSet)
-	resultOwn := fn.ReturnOwn
-	resultType := fn.ReturnType
-
-	walkNested := func(params, captures []ast.Param, body *ast.Block, retOwn bool, retType ast.Type, moved movedSet) {
-		if body == nil {
-			return
-		}
-		captured := map[string]bool{}
-		for _, capture := range captures {
-			if owned[capture.Name] && !c.copyableCallResult(capture.Type) {
-				captured[capture.Name] = borrowedParam[capture.Name]
-				borrowedParam[capture.Name] = true
-			}
-		}
-		type binding struct {
-			wasOwned    bool
-			wasBorrowed bool
-			wasMoved    ast.Position
-			hadMoved    bool
-		}
-		shadowed := map[string]binding{}
-		for _, p := range params {
-			if _, dup := shadowed[p.Name]; dup {
-				continue
-			}
-			b := binding{wasOwned: owned[p.Name], wasBorrowed: borrowedParam[p.Name]}
-			b.wasMoved, b.hadMoved = moved[p.Name]
-			shadowed[p.Name] = b
-			if p.Own && !definitelyScalar(p.Type) {
-				owned[p.Name] = true
-				delete(borrowedParam, p.Name)
-			} else {
-				delete(owned, p.Name)
-				borrowedParam[p.Name] = true
-			}
-			delete(moved, p.Name)
-		}
-		outer := loops
-		loops = nil
-		outerOwn, outerType := resultOwn, resultType
-		resultOwn, resultType = retOwn, retType
-		walkStmts(body.Stmts, moved)
-		resultOwn, resultType = outerOwn, outerType
-		loops = outer
-		for name, b := range shadowed {
-			if b.wasOwned {
-				owned[name] = true
-			} else {
-				delete(owned, name)
-			}
-			if b.wasBorrowed {
-				borrowedParam[name] = true
-			} else {
-				delete(borrowedParam, name)
-			}
-			if b.hadMoved {
-				moved[name] = b.wasMoved
-			} else {
-				delete(moved, name)
-			}
-		}
-		for name, wasBorrowed := range captured {
-			if wasBorrowed {
-				borrowedParam[name] = true
-			} else {
-				delete(borrowedParam, name)
-			}
-		}
-	}
-
-	joinInto := func(dst, branch movedSet, diverges bool) {
-		if diverges {
-			return
-		}
-		for k, v := range branch {
-			if _, ok := dst[k]; !ok {
-				dst[k] = v
-			}
-		}
-	}
-	cloneMoved := func(m movedSet) movedSet {
-		n := make(movedSet, len(m))
-		for k, v := range m {
-			n[k] = v
-		}
-		return n
-	}
-	// settleBranches makes moved the union of the branches that run on to
-	// the next statement, so a branch that gives a name a new value clears
-	// its move. When no branch runs on, moved stays as it is.
-	settleBranches := func(moved movedSet, branches []movedSet, continues []bool) {
-		var joined movedSet
-		for i, b := range branches {
-			if !continues[i] {
-				continue
-			}
-			if joined == nil {
-				joined = cloneMoved(b)
-			} else {
-				joinInto(joined, b, false)
-			}
-		}
-		if joined == nil {
-			return
-		}
-		for k := range moved {
-			delete(moved, k)
-		}
-		for k, v := range joined {
-			moved[k] = v
-		}
-	}
-	// restoreTag gives an arm that binds nothing the scrutinee as it was
-	// before the match: the pattern did not take its payload.
-	restoreTag := func(armMoved, whole movedSet, tag ast.Expr) {
-		key := ""
-		switch t := tag.(type) {
-		case *ast.Ident:
-			key = t.Name
-		case *ast.FieldAccess:
-			if id, ok := t.Target.(*ast.Ident); ok {
-				key = id.Name + "." + t.Field
-			}
-		}
-		if key == "" {
-			return
-		}
-		if at, had := whole[key]; had {
-			armMoved[key] = at
-		} else {
-			delete(armMoved, key)
-		}
-	}
-	joinGuardInto := func(dst, guard movedSet, scope *ownedBindingScope) {
-		guard = cloneMoved(guard)
-		scope.hideMoves(guard)
-		joinInto(dst, guard, false)
-	}
-
-	// takesTag reports a scrutinee that is a local or a field path at its
-	// last use: its payloads leave it, and each binding is a fresh local,
-	// neither owned nor lent.
-	takesTag := func(tag ast.Expr) bool {
-		switch t := tag.(type) {
-		case *ast.Ident:
-			return !owned[t.Name] && atLastUse(tag)
-		case *ast.FieldAccess:
-			return atLastUse(tag)
-		}
-		return false
-	}
-	// A call result is a temporary. Its handle-free bindings are fresh locals.
-	// The names that a tuple payload binds take the same rule as a field.
-	bindArm := func(bindings []string, types []ast.Type, scrutOwned bool, tag ast.Expr, armMoved movedSet) *ownedBindingScope {
-		taken := takesTag(tag)
-		_, temporary := tag.(*ast.Call)
-		fieldOwner := originalOwnedFieldSource(fn, tag)
-		ownedField := owned[fieldOwner] && !borrowedParam[fieldOwner]
-		scope := shadowOwnedBindings(bindings, owned, borrowedParam, armMoved, deferMoved)
-		scopes = append(scopes, scope)
-		for i, bname := range bindings {
-			if taken || bname == "" || bname == "_" || i >= len(types) || types[i] == nil || !ast.IsPointerType(types[i]) || temporary && c.holdsNoHandle(types[i]) {
-				continue
-			}
-			// A copyable payload is a local value. A payload that can hold
-			// a handle keeps its linear ownership, and so does a `once`
-			// function, which a call consumes.
-			if (scrutOwned || ownedField && ownershipBindingUnchanged(fn, bname)) && c.holdsNoHandle(types[i]) && !isOnceFunc(types[i]) {
-				continue
-			}
-			if scrutOwned {
-				owned[bname] = true
-			} else {
-				borrowedParam[bname] = true
-			}
-		}
-		return scope
-	}
-
-	var recordExprUses func(e ast.Expr, moved movedSet)
-	walkMatchExpr := func(m *ast.MatchExpr, moved movedSet) {
-		scrutOwned := c.isOwnedScrutinee(m.Tag, isOwnedExpr)
-		whole := cloneMoved(moved)
-		if id, ok := m.Tag.(*ast.Ident); ok && !ast.MatchExprTakesPointerPayload(m.Arms) {
-			prev, had := moved[id.Name]
-			recordExprUses(m.Tag, moved)
-			if had {
-				moved[id.Name] = prev
-			} else {
-				delete(moved, id.Name)
-			}
-		} else {
-			recordExprUses(m.Tag, moved)
-		}
-		baseline := cloneMoved(moved)
-		var branches []movedSet
-		var continues []bool
-		for _, arm := range m.Arms {
-			armMoved := cloneMoved(baseline)
-			if len(arm.Binders()) == 0 {
-				restoreTag(armMoved, whole, m.Tag)
-			}
-			names, types := arm.OwnBindings()
-			scope := bindArm(names, types, scrutOwned, m.Tag, armMoved)
-			recordExprUses(arm.Guard, armMoved)
-			if arm.Guard != nil {
-				joinGuardInto(baseline, armMoved, scope)
-			}
-			recordExprUses(arm.Body, armMoved)
-			scope.restore()
-			scopes = scopes[:len(scopes)-1]
-			branches = append(branches, armMoved)
-			continues = append(continues, !c.ownedExprDiverges(arm.Body))
-		}
-		settleBranches(moved, branches, continues)
-	}
-	walkIfExpr := func(x *ast.IfExpr, moved movedSet) {
-		recordExprUses(x.Cond, moved)
-		thenMoved, elseMoved := cloneMoved(moved), cloneMoved(moved)
-		recordExprUses(x.Then, thenMoved)
-		recordExprUses(x.Else, elseMoved)
-		settleBranches(moved, []movedSet{thenMoved, elseMoved}, []bool{!c.ownedExprDiverges(x.Then), !c.ownedExprDiverges(x.Else)})
-	}
-	recordExprUses = func(e ast.Expr, moved movedSet) {
-		if e == nil {
-			return
-		}
-		borrow := map[*ast.Ident]bool{}
-		dynConsumed := map[*ast.Ident]bool{}
-		fieldTarget := map[*ast.Ident]bool{}
-		fieldMoves := map[*ast.FieldAccess]bool{}
-		localConsumes := map[*ast.Ident]bool{}
-		immediate := map[*ast.Lambda]bool{}
-		ast.Walk(e, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.Lambda:
-				return false
-			case *ast.MatchExpr, *ast.IfExpr, *ast.BlockExpr:
-				return false
-			case *ast.FieldAccess:
-				if id, ok := x.Target.(*ast.Ident); ok {
-					borrow[id] = true
-					fieldTarget[id] = true
-				}
-			case *ast.Index:
-				if id, ok := x.Array.(*ast.Ident); ok {
-					borrow[id] = true
-				}
-				if id, ok := x.Idx.(*ast.Ident); ok {
-					borrow[id] = true
-				}
-			case *ast.CastExpr:
-				if id, ok := x.Inner.(*ast.Ident); ok {
-					borrow[id] = true
-				}
-			case *ast.DowncastExpr:
-				if id, ok := x.Inner.(*ast.Ident); ok {
-					borrow[id] = true
-				}
-			case *ast.Binary:
-				if id, ok := x.Left.(*ast.Ident); ok {
-					borrow[id] = true
-				}
-				if id, ok := x.Right.(*ast.Ident); ok {
-					borrow[id] = true
-				}
-			case *ast.Unary:
-				if id, ok := x.Operand.(*ast.Ident); ok {
-					borrow[id] = true
-				}
-			case *ast.SliceExpr:
-				if id, ok := x.Source.(*ast.Ident); ok {
-					borrow[id] = true
-				}
-				if id, ok := x.Low.(*ast.Ident); ok {
-					borrow[id] = true
-				}
-				if id, ok := x.High.(*ast.Ident); ok {
-					borrow[id] = true
-				}
-			case *ast.StructLit:
-				if x.Base != nil {
-					if id, ok := x.Base.(*ast.Ident); ok {
-						borrow[id] = true
-					}
-				}
-			case *ast.Call:
-				if lm, ok := x.Callee.(*ast.Lambda); ok {
-					immediate[lm] = true
-				}
-				guardCallArgs(x)
-				if id, ok := x.Callee.(*ast.Ident); ok && !c.onceCalls[x] {
-					borrow[id] = true
-				} else if ok && id.Local && !borrowedParam[id.Name] {
-					localConsumes[id] = true
-				}
-				flags, isOwn := c.callOwnFlags[x]
-				if id, named := x.Callee.(*ast.Ident); named && !isOwn {
-					flags = c.ownFuncs[id.Name]
-				}
-				for ai, arg := range x.Args {
-					if x.Method != nil && ai == 0 {
-						continue
-					}
-					if ai < len(flags) && flags[ai] {
-						if id, ok := arg.(*ast.Ident); ok && id.Local && !borrowedParam[id.Name] {
-							localConsumes[id] = true
-						}
-						if fa, ok := arg.(*ast.FieldAccess); ok && isOwnedExpr(fa) {
-							if id, ok := fa.Target.(*ast.Ident); ok && owned[id.Name] {
-								fieldMoves[fa] = true
-							}
-						}
-						continue
-					}
-					if aid, ok := arg.(*ast.Ident); ok {
-						borrow[aid] = true
-					}
-				}
-				if x.Method != nil && len(x.Args) > 0 {
-					consumes := c.methodConsumesReceiver(x.Method)
-					if id, ok := x.Args[0].(*ast.Ident); ok && consumes && id.Local && !borrowedParam[id.Name] {
-						localConsumes[id] = true
-					}
-					if id, ok := x.Args[0].(*ast.Ident); ok && !consumes {
-						borrow[id] = true
-					}
-					if fa, ok := x.Args[0].(*ast.FieldAccess); ok && consumes && isOwnedExpr(fa) {
-						if id, ok := fa.Target.(*ast.Ident); ok && owned[id.Name] {
-							fieldMoves[fa] = true
-						}
-					}
-				}
-				if x.DynTrait != "" {
-					if fa, ok := x.Callee.(*ast.FieldAccess); ok {
-						if rid, ok := fa.Target.(*ast.Ident); ok && c.dynMethodConsumes(x.DynTrait, fa.Field) {
-							dynConsumed[rid] = true
-						}
-					}
-				}
-			}
-			return true
-		})
-		for id := range dynConsumed {
-			delete(borrow, id)
-		}
-		operands := map[*ast.Ident]bool{}
-		walkLambda := func(lam *ast.Lambda, called bool) {
-			if lam.ReturnOwn {
-				synth := &ast.FuncDecl{Params: append(append([]ast.Param(nil), lam.Captures...), lam.Params...), ReturnType: lam.ReturnType, Body: lam.Body}
-				if c.funcResultBorrowsWith(synth, true) {
-					c.errfCode(lam.Pos(), "E051", "an `own` result must not borrow a closure capture or parameter")
-				}
-			}
-			captures := lam.Captures
-			if called || lam.Once {
-				captures = nil
-			}
-			walkNested(lam.Params, captures, lam.Body, lam.ReturnOwn, lam.ReturnType, moved)
-		}
-		var recordUse func(ast.Node) bool
-		walkOperand := func(value ast.Expr) {
-			id, direct := value.(*ast.Ident)
-			if direct {
-				operands[id] = true
-			}
-			ast.Walk(value, recordUse)
-			if direct {
-				delete(operands, id)
-			}
-		}
-		recordUse = func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.Call:
-				walkOperand(x.Callee)
-				for _, arg := range x.Args {
-					walkOperand(arg)
-				}
-				checkCallbackCaptures(x.Callee, moved)
-				for _, arg := range x.Args {
-					checkCallbackCaptures(arg, moved)
-					checkHolderCaptures(arg, moved)
-				}
-				if lambda, ok := x.Callee.(*ast.Lambda); ok {
-					walkLambda(lambda, true)
-				}
-				return false
-
-			case *ast.Lambda:
-				if !immediate[x] {
-					walkLambda(x, false)
-				}
-				return false
-			case *ast.MatchExpr:
-				walkMatchExpr(x, moved)
-				return false
-			case *ast.IfExpr:
-				walkIfExpr(x, moved)
-				return false
-			case *ast.BlockExpr:
-				walkStmts(x.Stmts, moved)
-				recordExprUses(x.Tail, moved)
-				return false
-			case *ast.FieldAccess:
-				id, ok := x.Target.(*ast.Ident)
-				if !ok || id.Builtin || !owned[id.Name] {
-					return true
-				}
-				path := id.Name + "." + x.Field
-				if at, isMoved := moved[path]; isMoved {
-					c.movedErr(x.Pos(), at, "moved here", "use of owned parameter %q after its field %q was consumed", id.Name, x.Field)
-					return true
-				}
-				if !fieldMoves[x] {
-					return true
-				}
-				if _, isMoved := moved[id.Name]; isMoved {
-					return true
-				}
-				if at, isDeferred := deferMoved[path]; isDeferred {
-					c.movedErr(x.Pos(), at, "the deferred call is here", "field %q of owned parameter %q is consumed twice: a deferred call consumes it", x.Field, id.Name)
-					return true
-				}
-				if at, isDeferred := deferMoved[id.Name]; isDeferred {
-					c.movedErr(x.Pos(), at, "the deferred call is here", "owned parameter %q is consumed twice: a deferred call consumes it", id.Name)
-					return true
-				}
-				moved[path] = x.Pos()
-				return true
-			}
-			id, ok := n.(*ast.Ident)
-			if !ok || id.Builtin {
-				return true
-			}
-			if !operands[id] {
-				checkCallbackCaptures(id, moved)
-			}
-			if !owned[id.Name] {
-				if localConsumes[id] && localCaptureOwner(id.Name) {
-					moved[id.Name] = id.Pos()
-				}
-				return true
-			}
-			if at, isMoved := moved[id.Name]; isMoved {
-				c.movedErr(id.Pos(), at, "moved here", "use of owned parameter %q after it was consumed", id.Name)
-				return true
-			}
-			if !fieldTarget[id] {
-				if path, at, isMoved := movedPrefix(moved, id.Name, updates[id]); isMoved {
-					c.movedErr(id.Pos(), at, "moved here", "use of owned parameter %q after its field %q was consumed", id.Name, path[len(id.Name)+1:])
-					return true
-				}
-			}
-			if !borrow[id] {
-				if at, isDeferred := deferMoved[id.Name]; isDeferred {
-					c.movedErr(id.Pos(), at, "the deferred call is here", "owned parameter %q is consumed twice: a deferred call consumes it", id.Name)
-					return true
-				}
-				if path, at, isDeferred := movedPrefix(deferMoved, id.Name, nil); isDeferred {
-					c.movedErr(id.Pos(), at, "the deferred call is here", "owned parameter %q is consumed twice: a deferred call consumes its field %q", id.Name, path[len(id.Name)+1:])
-					return true
-				}
-				moved[id.Name] = id.Pos()
-			}
-			return true
-		}
-		ast.Walk(e, recordUse)
-	}
-
-	// A later iteration starts from the end of the body, when the end is
-	// reachable, and from each continue. Each break joins the state after
-	// the loop.
-	loopBody := func(label string, body ast.Stmt, step ast.Stmt, moved movedSet) {
-		frame := &loopFrame{label: label, scopes: len(scopes)}
-		loops = append(loops, frame)
-		inner := cloneMoved(moved)
-		loopDepth++
-		if body != nil {
-			walkStmt(body, inner)
-		}
-		loops = loops[:len(loops)-1]
-		var back movedSet
-		if body == nil || !c.stmtLeaves(body, c.info.NoReturn) {
-			back = inner
-		}
-		for _, at := range frame.continues {
-			if back == nil {
-				back = cloneMoved(at)
-			} else {
-				joinInto(back, at, false)
-			}
-		}
-		if back != nil && step != nil {
-			walkStmt(step, back)
-		}
-		loopDepth--
-		for name, at := range back {
-			if _, wasLive := moved[name]; !wasLive {
-				c.errfCode(at, "E050", "owned parameter %q is consumed inside a loop; a later iteration would use it after move", name)
-			}
-		}
-		for _, at := range frame.breaks {
-			joinInto(moved, at, false)
-		}
-	}
-
-	// A literal based on q that replaces q.f moves q.f into an own
-	// parameter in the literal. A literal in a local's initializer, an
-	// expression statement or a returned value, outside a lambda, takes it
-	// from an owned q, whose later reads the walk refuses. A returned literal
-	// can take it from any q that is not borrowed.
-	admitSupersededFields := func(value ast.Expr, returned bool) {
-		if value == nil {
-			return
-		}
-		top := FieldMoveLiteral(value)
-		if returned {
-			for _, arg := range nestedFieldOwnMoveArgs(fn, value, owned, borrowedParam, c.ownFuncs) {
-				selfMoveArgs[arg] = true
-			}
-		}
-		ast.Walk(value, func(n ast.Node) bool {
-			if _, ok := n.(*ast.Lambda); ok {
-				return false
-			}
-			sl, ok := n.(*ast.StructLit)
-			if !ok || sl.Base == nil {
-				return true
-			}
-			if bid, ok := sl.Base.(*ast.Ident); ok && !borrowedParam[bid.Name] && (owned[bid.Name] || returned && sl == top) {
-				for _, arg := range SupersededFieldOwnMoveArgs(sl, bid.Name, c.ownFuncs) {
-					selfMoveArgs[arg] = true
-				}
-			}
-			return true
-		})
-	}
-
-	walkStmt = func(st ast.Stmt, moved movedSet) {
-		switch x := st.(type) {
-		case *ast.Block:
-			walkStmts(x.Stmts, moved)
-		case *ast.FuncDecl:
-			walkNested(x.Params, x.Captures, x.Body, x.ReturnOwn, x.ReturnType, moved)
-		case *ast.Var:
-			// A for-each over an owned array takes it at its last use, and
-			// borrows it when the array is read again after the loop.
-			if strings.HasPrefix(x.Name, ast.ForEachIterPrefix) {
-				if id, ok := x.Init.(*ast.Ident); ok && owned[id.Name] {
-					if !atLastUse(x.Init) {
-						if at, isMoved := moved[id.Name]; isMoved {
-							c.movedErr(id.Pos(), at, "moved here", "use of owned parameter %q after it was consumed", id.Name)
-						}
-						return
-					}
-					recordExprUses(x.Init, moved)
-					moved[id.Name] = id.Pos()
-					return
-				}
-			}
-			admitSupersededFields(x.Init, false)
-			recordExprUses(x.Init, moved)
-		case *ast.ExprStmt:
-			if asn, ok := x.Expr.(*ast.Assign); ok {
-				if id, ok := asn.Target.(*ast.Ident); ok && !owned[id.Name] {
-					if arg := c.selfReassignOwnMoveArg(asn); arg != nil {
-						selfMoveArgs[arg] = true
-					}
-				}
-				if id, ok := asn.Target.(*ast.Ident); ok && !borrowedParam[id.Name] {
-					if sl := FieldMoveLiteral(asn.Value); sl != nil {
-						for _, arg := range SupersededFieldOwnMoveArgs(sl, id.Name, c.ownFuncs) {
-							selfMoveArgs[arg] = true
-						}
-					}
-				}
-				recordExprUses(asn.Value, moved)
-				if id, ok := asn.Target.(*ast.Ident); ok && owned[id.Name] {
-					delete(moved, id.Name)
-					for path := range moved {
-						if len(path) > len(id.Name) && path[:len(id.Name)] == id.Name && path[len(id.Name)] == '.' {
-							delete(moved, path)
-						}
-					}
-				} else {
-					recordExprUses(asn.Target, moved)
-				}
-				return
-			}
-			admitSupersededFields(x.Expr, false)
-			recordExprUses(x.Expr, moved)
-		case *ast.Defer:
-			// The action runs at the function's exit: a name it consumes is
-			// still readable after the statement, and consumed nowhere else.
-			if loopDepth > 0 {
-				recordExprUses(x.Expr, moved)
-				return
-			}
-			scratch := cloneMoved(moved)
-			recordExprUses(x.Expr, scratch)
-			for name, at := range scratch {
-				if _, had := moved[name]; had {
-					continue
-				}
-				if prev, dup := deferMoved[name]; dup {
-					c.movedErr(at, prev, "the deferred call is here", "owned parameter %q is consumed twice: a deferred call consumes it", name)
-					continue
-				}
-				deferMoved[name] = at
-			}
-		case *ast.Return:
-			admitSupersededFields(x.Value, true)
-			if resultOwn && x.Value != nil && !c.valueData(resultType, map[string]bool{}) && (!isOwnedExpr(x.Value) || c.resultPendingCleanup(x.Value, deferMoved)) {
-				c.errfCode(x.Pos(), "E051", "an `own` result must return an owned value")
-			}
-			recordExprUses(x.Value, moved)
-		case *ast.If:
-			recordExprUses(x.Cond, moved)
-			thenMoved := cloneMoved(moved)
-			walkStmt(x.Then, thenMoved)
-			elseMoved := cloneMoved(moved)
-			if x.Else != nil {
-				walkStmt(x.Else, elseMoved)
-			}
-			settleBranches(moved, []movedSet{thenMoved, elseMoved}, []bool{!c.stmtLeaves(x.Then, c.info.NoReturn), x.Else == nil || !c.stmtLeaves(x.Else, c.info.NoReturn)})
-		case *ast.While:
-			recordExprUses(x.Cond, moved)
-			loopBody(x.Label, x.Body, nil, moved)
-		case *ast.Loop:
-			loopBody(x.Label, x.Body, nil, moved)
-		case *ast.For:
-			if x.Init != nil {
-				walkStmt(x.Init, moved)
-			}
-			recordExprUses(x.Cond, moved)
-			loopBody(x.Label, x.Body, x.Step, moved)
-		case *ast.Continue:
-			if frame, at := jumpState(x.Label, moved); frame != nil {
-				frame.continues = append(frame.continues, at)
-			}
-		case *ast.Break:
-			if frame, at := jumpState(x.Label, moved); frame != nil {
-				frame.breaks = append(frame.breaks, at)
-			}
-		case *ast.Match:
-			scrutOwned := c.isOwnedScrutinee(x.Tag, isOwnedExpr)
-			whole := cloneMoved(moved)
-			if id, ok := x.Tag.(*ast.Ident); ok && !ast.MatchTakesPointerPayload(x.Arms) {
-				prev, had := moved[id.Name]
-				recordExprUses(x.Tag, moved)
-				if had {
-					moved[id.Name] = prev
-				} else {
-					delete(moved, id.Name)
-				}
-			} else {
-				recordExprUses(x.Tag, moved)
-			}
-			baseline := cloneMoved(moved)
-			var branches []movedSet
-			var continues []bool
-			for _, arm := range x.Arms {
-				armMoved := cloneMoved(baseline)
-				if len(arm.Binders()) == 0 {
-					restoreTag(armMoved, whole, x.Tag)
-				}
-				names, types := arm.OwnBindings()
-				scope := bindArm(names, types, scrutOwned, x.Tag, armMoved)
-				recordExprUses(arm.Guard, armMoved)
-				if arm.Guard != nil {
-					joinGuardInto(baseline, armMoved, scope)
-				}
-				if arm.Body != nil {
-					walkStmts(arm.Body.Stmts, armMoved)
-				}
-				scope.restore()
-				scopes = scopes[:len(scopes)-1]
-				branches = append(branches, armMoved)
-				continues = append(continues, !(arm.Body != nil && c.blockLeaves(arm.Body, c.info.NoReturn)))
-			}
-			settleBranches(moved, branches, continues)
-		default:
-			ast.Walk(st, func(n ast.Node) bool {
-				if fd, ok := n.(*ast.FuncDecl); ok {
-					walkNested(fd.Params, fd.Captures, fd.Body, fd.ReturnOwn, fd.ReturnType, moved)
-					return false
-				}
-				if e, ok := n.(ast.Expr); ok {
-					recordExprUses(e, moved)
-					return false
-				}
-				return true
-			})
-		}
-	}
-	walkStmts = func(stmts []ast.Stmt, moved movedSet) {
-		var locals []*ownedBindingScope
-		for _, st := range stmts {
-			walkStmt(st, moved)
-			if local, ok := st.(*ast.Var); ok && (owned[local.Name] || borrowedParam[local.Name]) {
-				scope := shadowOwnedBindings([]string{local.Name}, owned, borrowedParam, moved, deferMoved)
-				locals = append(locals, scope)
-				scopes = append(scopes, scope)
-			}
-		}
-		for i := len(locals) - 1; i >= 0; i-- {
-			locals[i].restore()
-			scopes = scopes[:len(scopes)-1]
-		}
-	}
-
-	walkStmts(fn.Body.Stmts, movedSet{})
-}
-
 func (c *checker) ownedExprDiverges(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.BlockExpr:
@@ -12339,6 +11155,9 @@ func (c *checker) checkBlockExprAt(n *ast.BlockExpr, parent *scope, want ast.Typ
 		c.unsafeDepth++
 		defer func() { c.unsafeDepth-- }()
 	}
+	// The statements of the block set their own expected types, and the
+	// tail gets the type that the block is expected to have.
+	expected := c.expectedType
 	s := newScope(parent)
 	prevMutualRec := c.mutualRecSiblings
 	c.mutualRecSiblings = nil
@@ -12350,13 +11169,13 @@ func (c *checker) checkBlockExprAt(n *ast.BlockExpr, parent *scope, want ast.Typ
 		if c.stmtsDiverge(n.Stmts) {
 			return ast.NeverType{}
 		}
-		c.errfCode(n.P, "E061", "block-expression has no trailing value (its last element is a `;`-terminated statement); a value is required here — drop the trailing `;` to make the final expression the block's value")
+		c.errfCode(n.P, "E061", "block-expression has no trailing value; a value is required here — end the block with an expression that has no `;` after it")
 		return nil
 	}
 	if want != nil {
 		return c.checkArmAt(&n.Tail, s, want)
 	}
-	return c.checkExpr(n.Tail, s)
+	return c.checkExprAt(n.Tail, s, expected)
 }
 
 // checkArmAt checks a branch of a value `if` or `match` where want is
@@ -14402,7 +13221,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 		c.errfCode(p, "E031", "match arms have incompatible types: %s vs %s", result, armT)
 	}
 	for i, arm := range n.Arms {
-		if sawIrrefutable && !(n.Origin == ast.OriginIfLet && i == len(n.Arms)-1 && arm.IsWildcard) {
+		if sawIrrefutable && !(n.Origin != "" && i == len(n.Arms)-1 && arm.IsWildcard) {
 			c.errfCode(arm.P, "E026", "arm is unreachable — a preceding arm matches every value")
 		}
 		if arm.IsWildcard {
@@ -14502,7 +13321,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		}
 	}
 	for i, arm := range n.Arms {
-		if sawIrrefutable && !(n.Origin == ast.OriginIfLet && i == len(n.Arms)-1 && arm.IsWildcard) {
+		if sawIrrefutable && !(n.Origin != "" && i == len(n.Arms)-1 && arm.IsWildcard) {
 			c.errfCode(arm.P, "E026", "arm is unreachable — a preceding arm matches every value")
 		}
 		if arm.IsWildcard {
@@ -14601,7 +13420,18 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 	return result
 }
 
+// A value let-else is checked as the match it is, and then as a let-else.
 func (c *checker) checkMatchExpr(n *ast.MatchExpr, s *scope, want ast.Type) ast.Type {
+	t := c.checkMatchExprArms(n, s, want)
+	if n.Origin == ast.OriginLetElse && len(n.Arms) >= 2 {
+		if els := n.Arms[len(n.Arms)-1].Body; !c.ownedExprDiverges(els) {
+			c.errfCode(n.P, "E022", "let-else: else branch must diverge (return / break / continue / exit)")
+		}
+	}
+	return t
+}
+
+func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) ast.Type {
 	tagT := c.checkExpr(n.Tag, s)
 	if tagT == nil {
 		for _, arm := range n.Arms {
@@ -16133,8 +14963,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 					}
 					if !c.unifyType(vr.payloads[i], at, sub) && !dynPayloadOK {
-						c.errfCode(a.Pos(), "E036", "variant %s payload %d type %s, expected %s",
-							id.Name, i, at, substituteType(vr.payloads[i], sub))
+						if fields := c.variantLitFields[n]; i < len(fields) {
+							c.errfCode(a.Pos(), "E036", "variant %s field %q type %s, expected %s",
+								id.Name, fields[i], at, substituteType(vr.payloads[i], sub))
+						} else {
+							c.errfCode(a.Pos(), "E036", "variant %s payload %d type %s, expected %s",
+								id.Name, i, at, substituteType(vr.payloads[i], sub))
+						}
 					}
 				}
 				resolvedPayloads := make([]ast.Type, len(vr.payloads))
@@ -16304,6 +15139,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					prefer = []string{c.current.TraitDefault}
 				}
 				if mangled, ownerTrait, tied, ok := c.resolveMethodFrom(typeName, fa.Field, prefer); ok && (c.methodVisibleHere(mangled) || c.methodImplementsTrait(typeName, fa.Field)) {
+					if strings.HasPrefix(mangled, "__assoc_") {
+						c.errAssocOnValue(fa.P, typeName, fa.Field)
+						for _, arg := range n.Args {
+							c.checkExpr(arg, s)
+						}
+						return nil
+					}
 					if len(tied) > 0 {
 						c.errAmbiguousMethod(fa.FieldPos, typeName, fa.Field, tied)
 					}
@@ -16560,10 +15402,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		for i := range n.Args {
 			if i < len(ft.Params) {
-				hp := ft.Params[i]
-				if hintSub != nil {
-					hp = substituteType(hp, hintSub)
-				}
+				hp := c.argHint(ft.Params[i], genericFn, hintSub)
 				if !containsParamType(hp) {
 					c.setElemHintFor(n.Args[i], hp)
 				} else {
@@ -16573,10 +15412,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			at := recvType
 			if !(recvIsArg0 && i == 0) {
 				if i < len(ft.Params) {
-					pt := ft.Params[i]
-					if hintSub != nil {
-						pt = substituteType(pt, hintSub)
-					}
+					pt := c.argHint(ft.Params[i], genericFn, hintSub)
 					if _, isEnum := pt.(ast.EnumType); isEnum {
 						c.expectedType = pt
 					} else if st, isStruct := pt.(ast.StructType); isStruct && len(st.Args) > 0 {
@@ -16589,10 +15425,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if _, isName := n.Args[i].(*ast.Ident); isName {
 							// A function value binds its result. The
 							// expected type of the call does not.
-							c.expectedType = ft.Params[i]
-							if sub != nil {
-								c.expectedType = substituteType(ft.Params[i], sub)
-							}
+							c.expectedType = c.argHint(ft.Params[i], genericFn, sub)
 						}
 					}
 				}
@@ -16744,6 +15577,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			if complete {
+				resolveFuncValueHints(n.Args, sub)
 				c.checkTypeArgBounds(genericFn, args, sub, tpSet, n.P)
 				n.TypeArgs = args
 				return c.resolveProj(substituteType(ft.Result, sub))
@@ -17398,6 +16232,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 	case *ast.StructLit:
 		sd, ok := c.info.Structs[n.TypeName]
 		if !ok {
+			if t, variant := c.checkVariantLit(n, s); variant {
+				return t
+			}
 			c.errfCode(n.P, "E043", "cannot find struct %q in this scope", demangle(n.TypeName))
 			return nil
 		}
@@ -19267,7 +18104,7 @@ func (c *checker) registerLaneBuiltins() {
 // integerLaneVerbs are the verbs of the builtins of an integer lane type,
 // in the order of the self-hosted checker.
 func integerLaneVerbs(lt ast.LanesType) []string {
-	verbs := []string{"splat", "of", "lane", "bitmask", "min", "max", "eq", "ne", "lt", "and", "or", "xor", "select", "load", "load_view", "with", "shl", "shr"}
+	verbs := []string{"splat", "of", "lane", "bitmask", "min", "max", "eq", "ne", "lt", "and", "or", "xor", "select", "load", "load_view", "with", "load_ptr", "store", "shl", "shr"}
 	if lt.Width <= 16 {
 		verbs = append(verbs, "add_sat", "sub_sat")
 		if lt.Kind == ast.LaneUnsigned {
@@ -19294,6 +18131,7 @@ func integerLaneVerbs(lt ast.LanesType) []string {
 
 func (c *checker) registerIntegerLaneBuiltins() {
 	i32 := ast.NumberType{}
+	addr := ast.NumberType{Width: ast.WidthPtr, Signed: false}
 	bytes := ast.ArrayType{Elem: ast.NumberType{Width: 8, Signed: false}}
 	for _, lt := range ast.IntegerLanes {
 		e := lt.Elem()
@@ -19310,6 +18148,8 @@ func (c *checker) registerIntegerLaneBuiltins() {
 			"load":      {Params: []ast.Type{bytes, i32}, Result: lt},
 			"load_view": {Params: []ast.Type{ast.SliceType{Elem: ast.NumberType{Width: 8, Signed: false}}, i32}, Result: lt},
 			"with":      {Params: []ast.Type{bytes, i32, lt}, Result: bytes},
+			"load_ptr":  {Params: []ast.Type{addr}, Result: lt},
+			"store":     {Params: []ast.Type{addr, lt}, Result: ast.VoidType{}},
 			"shl":       {Params: []ast.Type{lt, i32}, Result: lt},
 			"shr":       {Params: []ast.Type{lt, i32}, Result: lt},
 			"abs":       {Params: []ast.Type{lt}, Result: lt},

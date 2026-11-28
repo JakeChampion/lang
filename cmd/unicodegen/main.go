@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -597,6 +598,190 @@ func encodeFull(fs []fullCase) string {
 	return b.String()
 }
 
+// pageShift gives pages of 128 code points. pageLimit is the most pages that
+// an index holds. The rows above the last page are one span.
+const (
+	pageShift = 7
+	pageLimit = 0x20000 >> pageShift
+)
+
+// pageIndex gives the index of the table t, whose rows have rowChars digits
+// and are in order. hiField is the field that holds the last code point of a
+// row. Entry p is the first row whose last code point is not below page p,
+// as two digits. The index stops one page after the last row, so a code
+// point above its pages starts at the last entry.
+func pageIndex(t string, rowChars, hiField int) string {
+	n := len(t) / rowChars
+	if n == 0 || n >= 1<<12 {
+		panic(fmt.Sprintf("unicodegen: a page index needs 1 to 4095 rows, got %d", n))
+	}
+	hi := func(r int) int { return decField(t, r*rowChars+hiField*fieldChars) }
+	pages := min(pageLimit, hi(n-1)>>pageShift+1)
+	var b strings.Builder
+	row := 0
+	for p := 0; p <= pages; p++ {
+		for row < n && hi(row) < p<<pageShift {
+			row++
+		}
+		b.WriteByte(enc6(row >> 6))
+		b.WriteByte(enc6(row & 63))
+	}
+	return b.String()
+}
+
+// pageRows mirrors _rows of the generated module.
+func pageRows(x string, n, cp int) (lo, hi int) {
+	last := len(x)/2 - 1
+	p := min(cp>>pageShift, last)
+	entry := func(p int) int { return dec6(x[2*p])<<6 | dec6(x[2*p+1]) }
+	if p == last {
+		return entry(p), n - 1
+	}
+	return entry(p), min(entry(p+1), n-1)
+}
+
+// verifyPageIndex checks that the rows the index gives for each code point
+// of a row hold that row, and that the index gives rows of the table for
+// each other code point.
+func verifyPageIndex(name, t, x string, rowChars, hiField int) {
+	n := len(t) / rowChars
+	holds := func(cp, r int) {
+		lo, hi := pageRows(x, n, cp)
+		if lo < 0 || hi >= n || r >= 0 && (r < lo || r > hi) {
+			panic(fmt.Sprintf("unicodegen: %s: the index gives rows %d to %d of %d for U+%04X of row %d", name, lo, hi, n, cp, r))
+		}
+	}
+	for r := 0; r < n; r++ {
+		for cp := decField(t, r*rowChars); cp <= decField(t, r*rowChars+hiField*fieldChars); cp++ {
+			holds(cp, r)
+		}
+	}
+	for cp := 0; cp <= unicode.MaxRune; cp++ {
+		holds(cp, -1)
+	}
+}
+
+// emitIndexed writes the table and its page index.
+func emitIndexed(b *strings.Builder, name, index, table string, rowChars, hiField int) int {
+	x := pageIndex(table, rowChars, hiField)
+	verifyPageIndex(name, table, x, rowChars, hiField)
+	emitTable(b, name, table)
+	emitTable(b, index, x)
+	return len(x)
+}
+
+// A staged table holds a value for each code point in three stages, as
+// _staged and _staged_bit of the generated module read it. The index has two
+// digits for each superpage of 4096 code points: the number of its chunk of
+// pages. A chunk has two digits for each of its 32 pages: the number of the
+// block of that page. Chunks and blocks that are the same are stored one
+// time. A block of values has one digit, from 0 to 63, for each code point
+// of its page. A block of bits has one digit, from 0 to 15, for each four
+// code points, with the first in the low bit. The index stops after the last
+// superpage with a value that is not 0, and each code point above it has the
+// value 0.
+type staged struct {
+	index, chunks, blocks string
+	bits                  bool
+}
+
+const (
+	superShift = 12
+	chunkPages = 1 << (superShift - pageShift)
+)
+
+func stageTable(name string, bits bool, value func(rune) int) staged {
+	supers := 0
+	for cp := rune(0); cp <= unicode.MaxRune; cp++ {
+		if value(cp) != 0 {
+			supers = int(cp)>>superShift + 1
+		}
+	}
+	var x, y, t strings.Builder
+	blocks, chunks := map[string]int{}, map[string]int{}
+	id := func(seen map[string]int, out *strings.Builder, s string) int {
+		n, ok := seen[s]
+		if !ok {
+			n = len(seen)
+			seen[s] = n
+			out.WriteString(s)
+		}
+		if n >= 1<<12 {
+			panic(fmt.Sprintf("unicodegen: %s: more than 4096 blocks or chunks", name))
+		}
+		return n
+	}
+	digits := func(b *strings.Builder, n int) {
+		b.WriteByte(enc6(n >> 6))
+		b.WriteByte(enc6(n & 63))
+	}
+	for sp := 0; sp < supers; sp++ {
+		var chunk strings.Builder
+		for p := sp * chunkPages; p < (sp+1)*chunkPages; p++ {
+			var blk strings.Builder
+			for k := 0; k < 1<<pageShift; k++ {
+				v := value(rune(p<<pageShift + k))
+				if v < 0 || v >= 64 || bits && v > 1 {
+					panic(fmt.Sprintf("unicodegen: %s: value %d of U+%04X does not fit", name, v, p<<pageShift+k))
+				}
+				switch {
+				case !bits:
+					blk.WriteByte(enc6(v))
+				case k%4 == 3:
+					d := 0
+					for j := 0; j < 4; j++ {
+						d |= value(rune(p<<pageShift+k-3+j)) << j
+					}
+					blk.WriteByte(enc6(d))
+				}
+			}
+			digits(&chunk, id(blocks, &t, blk.String()))
+		}
+		digits(&x, id(chunks, &y, chunk.String()))
+	}
+	st := staged{index: x.String(), chunks: y.String(), blocks: t.String(), bits: bits}
+	for cp := rune(0); cp <= unicode.MaxRune; cp++ {
+		if got, want := st.at(int(cp)), value(cp); got != want {
+			panic(fmt.Sprintf("unicodegen: %s(U+%04X) = %d, want %d", name, cp, got, want))
+		}
+	}
+	return st
+}
+
+// at mirrors _staged and _staged_bit of the generated module.
+func (st staged) at(cp int) int {
+	sp := cp >> superShift
+	if sp >= len(st.index)/2 {
+		return 0
+	}
+	two := func(t string, i int) int { return dec6(t[i])<<6 | dec6(t[i+1]) }
+	b := two(st.chunks, two(st.index, 2*sp)*2*chunkPages+2*(cp>>pageShift&(chunkPages-1)))
+	k := cp & (1<<pageShift - 1)
+	if st.bits {
+		return dec6(st.blocks[b<<(pageShift-2)+k>>2]) >> (k & 3) & 1
+	}
+	return dec6(st.blocks[b<<pageShift+k])
+}
+
+// stageBits is stageTable for a set of code points.
+func stageBits(name string, in func(rune) bool) staged {
+	return stageTable(name, true, func(r rune) int {
+		if in(r) {
+			return 1
+		}
+		return 0
+	})
+}
+
+// emitStaged writes the blocks, the chunks and the index of st as the
+// tables of name.
+func emitStaged(b *strings.Builder, name string, st staged) int {
+	emitTable(b, name+"_table", st.blocks)
+	emitTable(b, name+"_pages", st.chunks)
+	emitTable(b, name+"_index", st.index)
+	return len(st.blocks) + len(st.chunks) + len(st.index)
+}
+
 func inRanges(t string, cp int) bool {
 	lo, hi := 0, len(t)/rangeChars-1
 	for lo <= hi {
@@ -721,7 +906,6 @@ type primary struct {
 }
 
 const (
-	cccChars     = 3 * fieldChars
 	decompChars  = 5 * fieldChars
 	composeChars = 3 * fieldChars
 )
@@ -905,14 +1089,37 @@ func mustHex(s string) int64 {
 	return v
 }
 
-func encodeCCC(rs []cccRun) string {
-	var b strings.Builder
+// A cccTable gives each code point the index of its combining class in
+// values, which has two digits for each class.
+type cccTable struct {
+	staged
+	values string
+}
+
+func encodeCCC(rs []cccRun) cccTable {
+	class := map[rune]int{}
+	classes := []int{0}
 	for _, r := range rs {
-		encField(&b, int(r.lo))
-		encField(&b, int(r.hi))
-		encField(&b, r.ccc)
+		for cp := r.lo; cp <= r.hi; cp++ {
+			class[cp] = r.ccc
+		}
+		if !slices.Contains(classes, r.ccc) {
+			classes = append(classes, r.ccc)
+		}
 	}
-	return b.String()
+	slices.Sort(classes)
+	if len(classes) > 64 {
+		panic(fmt.Sprintf("unicodegen: %d combining classes do not fit one digit", len(classes)))
+	}
+	at := map[int]int{}
+	var v strings.Builder
+	for i, c := range classes {
+		at[c] = i
+		v.WriteByte(enc6(c >> 6))
+		v.WriteByte(enc6(c & 63))
+	}
+	st := stageTable("ccc", false, func(cp rune) int { return at[class[cp]] })
+	return cccTable{staged: st, values: v.String()}
 }
 
 func encodeDecomp(ds []decomp) string {
@@ -936,7 +1143,7 @@ func encodeCompose(ps []primary) string {
 	return b.String()
 }
 
-func verifyNorm(cccT, decompT, composeT string, cccs []cccRun, decomps []decomp, prims []primary) {
+func verifyNorm(cccT cccTable, decompT, composeT string, cccs []cccRun, decomps []decomp, prims []primary) {
 	classOf := func(cp rune) int {
 		for _, r := range cccs {
 			if cp >= r.lo && cp <= r.hi {
@@ -971,21 +1178,9 @@ func verifyNorm(cccT, decompT, composeT string, cccs []cccRun, decomps []decomp,
 	}
 }
 
-func decodeCCC(t string, cp int) int {
-	lo, hi := 0, len(t)/cccChars-1
-	for lo <= hi {
-		mid := lo + (hi-lo)/2
-		base := mid * cccChars
-		switch {
-		case cp < decField(t, base):
-			hi = mid - 1
-		case cp > decField(t, base+fieldChars):
-			lo = mid + 1
-		default:
-			return decField(t, base+2*fieldChars)
-		}
-	}
-	return 0
+func decodeCCC(t cccTable, cp int) int {
+	k := t.at(cp)
+	return dec6(t.values[2*k])<<6 | dec6(t.values[2*k+1])
 }
 
 func decodeDecomp(t string, cp int) ([4]rune, bool) {
@@ -1503,8 +1698,10 @@ func graphemeScanner(signature, setup, empty, boundary, finish string) string {
 func generate() (string, genStats) {
 	caseT, runs, classes := tables()
 	stats := genStats{runs: len(runs), tableBytes: len(caseT)}
-	for _, c := range classes {
-		stats.tableBytes += len(c.table)
+	for name, c := range classes {
+		if name != "mark" {
+			stats.tableBytes += len(c.table)
+		}
 	}
 
 	cccs, decomps, prims := parseNormData()
@@ -1523,17 +1720,16 @@ func generate() (string, genStats) {
 		recomposes[p.cp] = true
 	}
 	isHangul := func(r rune) bool { return r >= hangulSBase && r < hangulSBase+hangulSCount }
-	nfdNo := coalesce(func(r rune) bool { return decomposes[r] || isHangul(r) })
-	nfcNo := coalesce(func(r rune) bool { return decomposes[r] && !recomposes[r] })
+	nfdNo := stageBits("nfd_no", func(r rune) bool { return decomposes[r] || isHangul(r) })
+	nfcNo := stageBits("nfc_no", func(r rune) bool { return decomposes[r] && !recomposes[r] })
 
 	combinesLeft := make(map[rune]bool, len(prims))
 	for _, p := range prims {
 		combinesLeft[p.b] = true
 	}
-	nfcMaybe := coalesce(func(r rune) bool { return combinesLeft[r] })
+	nfcMaybe := stageBits("nfc_maybe", func(r rune) bool { return combinesLeft[r] })
 
-	stats.tableBytes += len(cccT) + len(decompT) + len(stepT) + len(composeT) +
-		len(encodeRanges(nfcNo)) + len(encodeRanges(nfcMaybe)) + len(encodeRanges(nfdNo))
+	stats.tableBytes += len(cccT.values) + len(decompT) + len(stepT) + len(composeT)
 
 	gcbs, extPict, gcbVersion := parseGCBData()
 	gcbTable, extT := encodeGCB(gcbs), encodeRanges(extPict)
@@ -1566,21 +1762,23 @@ import "std/utf8" as utf8;
 `, unicode.Version, normDataVersion(), strings.Fields(gcbVersion)[0], strings.Fields(wbVersion)[0], strings.Fields(bidiVersion)[0])
 
 	emitTable(&b, "_case_table", caseT)
-	for _, name := range []string{"letter", "digit", "space", "upper", "lower", "cased", "caseignorable", "mark"} {
+	for _, name := range []string{"letter", "digit", "space", "upper", "lower", "cased", "caseignorable"} {
 		c := classes[name]
 		emitTable(&b, "_"+name+"_ranges", c.table)
 	}
+	stats.tableBytes += emitStaged(&b, "_mark", stageBits("mark", unicode.IsMark))
 	emitTable(&b, "_full_upper_table", encodeFull(fullUpper))
 	emitTable(&b, "_full_lower_table", encodeFull(fullLower))
 	emitTable(&b, "_fold_table", encodeFull(foldExceptions))
 
-	emitTable(&b, "_ccc_ranges", cccT)
-	emitTable(&b, "_decomp_table", decompT)
-	emitTable(&b, "_decomp_step_table", stepT)
-	emitTable(&b, "_compose_table", composeT)
-	emitTable(&b, "_nfc_no_ranges", encodeRanges(nfcNo))
-	emitTable(&b, "_nfc_maybe_ranges", encodeRanges(nfcMaybe))
-	emitTable(&b, "_nfd_no_ranges", encodeRanges(nfdNo))
+	stats.tableBytes += emitStaged(&b, "_ccc", cccT.staged)
+	emitTable(&b, "_ccc_value_table", cccT.values)
+	stats.tableBytes += emitIndexed(&b, "_decomp_table", "_decomp_index", decompT, 5*fieldChars, 0)
+	stats.tableBytes += emitIndexed(&b, "_decomp_step_table", "_decomp_step_index", stepT, 3*fieldChars, 0)
+	stats.tableBytes += emitIndexed(&b, "_compose_table", "_compose_index", composeT, 3*fieldChars, 0)
+	stats.tableBytes += emitStaged(&b, "_nfc_no", nfcNo)
+	stats.tableBytes += emitStaged(&b, "_nfc_maybe", nfcMaybe)
+	stats.tableBytes += emitStaged(&b, "_nfd_no", nfdNo)
 
 	emitTable(&b, "_gcb_ranges", gcbTable)
 	emitTable(&b, "_extpict_ranges", extT)
@@ -1600,6 +1798,49 @@ function _fld(t: string, i: i32): i32 {
     let v = (t[i] as i32 << 24) | (t[i + 1] as i32 << 16) | (t[i + 2] as i32 << 8) | t[i + 3] as i32;
     let w = v - 0x30303030 - (((v + 0x23232323) >> 7) & 0x01010101);
     return (w & 63) | ((w >> 2) & 0xfc0) | ((w >> 4) & 0x3f000) | ((w >> 6) & 0xfc0000);
+}
+
+// The two digits at i as one number.
+function _fld2(t: string, i: i32): i32 {
+    let v = (t[i] as i32 << 8) | t[i + 1] as i32;
+    let w = v - 0x3030 - (((v + 0x2323) >> 7) & 0x0101);
+    return (w & 63) | ((w >> 2) & 0xfc0);
+}
+
+// The block of cp in the staged table of the index x and the chunks y. Entry
+// s of x is the chunk of the superpage s of 4096 code points, and entry p of
+// a chunk is the block of its page p of 128 code points.
+function _staged_block(x: string, y: string, cp: i32): i32 {
+    return _fld2(y, _fld2(x, 2 * (cp >> 12)) * 64 + ((cp >> 6) & 62));
+}
+
+// The value of cp in the staged table of x, y and the blocks t, where a
+// block has one digit for each code point. Each code point above the
+// superpages of x has the value 0.
+function _staged(x: string, y: string, t: string, cp: i32): i32 {
+    if (cp >> 12 >= x.len() / 2) { return 0; }
+    let c = t[_staged_block(x, y, cp) * 128 + (cp & 127)] as i32;
+    return c - 48 - ((c + 35) >> 7);
+}
+
+// The bit of cp in the staged table of x, y and the blocks t, where a block
+// has one digit for each four code points.
+function _staged_bit(x: string, y: string, t: string, cp: i32): boolean {
+    if (cp >> 12 >= x.len() / 2) { return false; }
+    let c = t[_staged_block(x, y, cp) * 32 + ((cp >> 2) & 31)] as i32;
+    return (((c - 48) >> (cp & 3)) & 1) != 0;
+}
+
+// The first and the last row that can hold cp in a table of n rows with the
+// page index x. Entry p of x is the first row whose last code point is not
+// below page p, and a page is 128 code points. The rows from the last entry
+// hold each code point above the pages of x.
+function _rows(x: string, n: i32, cp: i32): (i32, i32) {
+    let last = x.len() / 2 - 1;
+    let p = (cp >> 7).min(last);
+    let lo = _fld2(x, 2 * p);
+    if (p == last) { return (lo, n - 1); }
+    return (lo, _fld2(x, 2 * p + 2).min(n - 1));
 }
 
 function _case_apply(cp: i32, want_upper: boolean): i32 {
@@ -1959,8 +2200,13 @@ pub function (s: string) title_case(): string {
 }
 
 function _in_ranges(t: string, cp: i32): boolean {
-    let lo = 0;
-    let hi = t.len() / 8 - 1;
+    return _in_rows(t, 0, t.len() / 8 - 1, cp);
+}
+
+// Whether a range of the rows from first to last of t holds cp.
+function _in_rows(t: string, first: i32, last: i32, cp: i32): boolean {
+    let lo = first;
+    let hi = last;
     while (lo <= hi) {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 8;
@@ -2037,7 +2283,7 @@ pub function (c: char) is_lower(): boolean {
 
 // A mark: of the general category Mn, Mc or Me.
 pub function (c: char) is_mark(): boolean {
-    return c as i32 >= 768 && _in_ranges(_mark_ranges(), c as i32);
+    return _staged_bit(_mark_index(), _mark_pages(), _mark_table(), c as i32);
 }
 
 function _all_cp(s: string, kind: i32): boolean {
@@ -2079,23 +2325,22 @@ pub function (s: string) is_digits(): boolean {
 }
 
 function _ccc_of(cp: char): i32 {
-    let n = cp as i32;
-    if (n < 768) { return 0; }
-    let t = _ccc_ranges();
-    let lo = 0;
-    let hi = t.len() / 12 - 1;
-    while (lo <= hi) {
-        let mid = lo + (hi - lo) / 2;
-        let base = mid * 12;
-        if (n < _fld(t, base)) { hi = mid - 1; }
-        else if (n > _fld(t, base + 4)) { lo = mid + 1; }
-        else { return _fld(t, base + 8); }
-    }
-    return 0;
+    return _fld2(_ccc_value_table(), 2 * _staged(_ccc_index(), _ccc_pages(), _ccc_table(), cp as i32));
+}
+
+// A character that has a canonical decomposition, Hangul syllables included.
+function _decomposes(n: i32): boolean {
+    return _staged_bit(_nfd_no_index(), _nfd_no_pages(), _nfd_no_table(), n);
+}
+
+// A character that is the second of the pair of a primary composite.
+function _combines_left(n: i32): boolean {
+    return _staged_bit(_nfc_maybe_index(), _nfc_maybe_pages(), _nfc_maybe_table(), n);
 }
 
 function _decomp_append(out: char[], cp: char): char[] {
     let n = cp as i32;
+    if (!_decomposes(n)) { return out.append(cp); }
     if (n >= 44032 && n < 55204) {
         let si = n - 44032;
         out = out.append((4352 + si / 588) as char);
@@ -2105,8 +2350,7 @@ function _decomp_append(out: char[], cp: char): char[] {
         return out;
     }
     let t = _decomp_table();
-    let lo = 0;
-    let hi = t.len() / 20 - 1;
+    let (lo, hi) = _rows(_decomp_index(), t.len() / 20, n);
     while (lo <= hi) {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 20;
@@ -2159,9 +2403,9 @@ function _compose_pair(a: char, b: char): i32 {
         if ((x - 44032) % 28 == 0) { return x + (y - 4519); }
         return 0;
     }
+    if (!_combines_left(y)) { return 0; }
     let t = _compose_table();
-    let lo = 0;
-    let hi = t.len() / 12 - 1;
+    let (lo, hi) = _rows(_compose_index(), t.len() / 12, x);
     while (lo <= hi) {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 12;
@@ -2236,7 +2480,7 @@ pub function is_nfd(s: string): boolean {
     let i = 0;
     while (i < cps.len()) {
         let cp = cps[i];
-        if (_in_ranges(_nfd_no_ranges(), cp as i32)) { return false; }
+        if (_decomposes(cp as i32)) { return false; }
         let cc = _ccc_of(cp);
         if (cc != 0 && prev_cc > cc) { return false; }
         prev_cc = cc;
@@ -2255,8 +2499,8 @@ pub function is_nfc(s: string): boolean {
         let n = cp as i32;
         let cc = _ccc_of(cp);
         if (cc != 0 && prev_cc > cc) { return false; }
-        if (_in_ranges(_nfc_no_ranges(), n)) { return false; }
-        if (_in_ranges(_nfc_maybe_ranges(), n)) { return nfc(s) == s; }
+        if (_staged_bit(_nfc_no_index(), _nfc_no_pages(), _nfc_no_table(), n)) { return false; }
+        if (_combines_left(n)) { return nfc(s) == s; }
         prev_cc = cc;
         i += 1;
     }
@@ -2425,12 +2669,12 @@ pub function decomposition(c: char): char[] {
 // gives the syllable without it, then the final consonant.
 pub function decomposition_step(c: char): char[] {
     let n = c as i32;
+    if (!_decomposes(n)) { return [c]; }
     if (n >= 44032 && n < 55204 && (n - 44032) % 28 != 0) {
         return [(n - (n - 44032) % 28) as char, (4519 + (n - 44032) % 28) as char];
     }
     let t = _decomp_step_table();
-    let lo = 0;
-    let hi = t.len() / 12 - 1;
+    let (lo, hi) = _rows(_decomp_step_index(), t.len() / 12, n);
     while (lo <= hi) {
         let mid = lo + (hi - lo) / 2;
         let base = mid * 12;

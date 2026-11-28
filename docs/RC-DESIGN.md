@@ -96,12 +96,15 @@ a re-read never holds a parent longer than the plan already does. An
 ancestor of the parent counts too (`ancestor_spent_past`). It does not
 re-read a value while a read off its first read lives into the block and is
 not read again there (`child_kept_across`). The plan holds that old read
-across the new one, and an update of it then copies. Before
-that, it merges a repeated read into a read of the same slot in a block that
-dominates it, when a read off the first is spent or is live out of the
-repeat's block. A `length` does not spend. A record field read used only in
-its own block stays apart, because the plan can take it there
-(`twin_holds`).
+across the new one, and an update of it then copies. It does not re-read a
+record that another block updates (`updated_elsewhere`): that block can
+take the first read only when no block reads the slot again. A `length`
+does not spend. A child that lives out of the block can still let a
+re-read occur (`child_held_out`). This is so when a block below spends
+that child, because the plan then takes it. A spliced chain needs this:
+its payload lives past the block that stores the element back. A
+projection that the block only measures gives the plan nothing to take.
+So its parent is not read again for it (`used_through`).
 `semcse.fern` then merges a block's repeated reads of one slot of one value,
 which the re-reads at a block's head most often make, so the slot has one
 holder for the plan to hold or take where its box is consumed. Last,
@@ -110,8 +113,24 @@ builtin that reads only its operands. `ssasem`'s guard check
 treats two reads of one slot of one box (an array's at one index) as one
 value, so a test of the first read settles the re-read.
 
-After ownership inference, `semsink.sink_past_lent` re-reads a projection
-below a call that only borrows its parent. It then runs `semlatehold.fern`.
+Before its first re-read, `semsink.sink` merges repeated projections when
+a child of the dominating read lives out of the repeat’s block and the
+field rule below permits the merge. That liveness is independent of call
+modes. This keeps a spliced record update from holding a second copy of
+its list field across the join.
+
+After ownership inference, `semsink.sink_past_lent` first merges a repeated
+read into an earlier read of the same slot in a dominant block (`reuse`).
+It merges when a read off the earlier read is spent or is live out of the
+repeat's block. A call spends only the arguments that its callee's inferred
+modes count. A record field read that only its own block uses stays apart
+(`field_kept_apart`), unless its parent is a read. The plan takes such a
+read past the live reads off its twin only for a parent that it owns
+(`twin_holds`).
+
+A merge can undo a re-read, so the re-reads of `semsink.sink` run again on
+a function that `reuse` changed. The pass then re-reads a projection below a
+call that only borrows its parent. It then runs `semlatehold.fern`.
 That pass finds a read off a value that a later call consumes. The read is
 used past the call, and the call is in a lower block. The pass reads the
 value again just before the call, and the uses that the call dominates take
@@ -184,8 +203,10 @@ that the frame does not own cannot. A caller that keeps such a value pays a
 retain, and the callee then finds each box shared and copies. It is a greatest fixpoint over the
 module's produced graphs: every parameter starts consumed and is demoted when
 a round finds no escaping use, so a recursive traversal that rebuilds keeps
-its parameter counted and a quiet cycle (functions returning no reference)
-does not. A declared `own` stays counted whatever the analysis says, since
+its parameter counted and a quiet cycle does not. Each reference parameter of
+a cycle is a quiet slot (`semsource.quiet_slots`), also when the result type
+can hold it. A call of the cycle is then no reason to count the slot. Only an
+escape outside the cycle counts it. A declared `own` stays counted whatever the analysis says, since
 the checker's affine discipline (E050) and call sites rely on it. A row holds the
 mode each parameter ends with (`mode_bits`), not the raw escape, so a caller
 handing a field to a parameter its callee can never count keeps its own
@@ -563,18 +584,18 @@ locals sit above `nvals`. It emits:
   on the heap (`__fern_str_borrow`). The frame descriptor has an immortal
   count on the register backends, so they emit no release for it
   (`ssa.drop_inert_counts`). A call that reads it is not a tail call
-  (`ssa.tails_of`), because a tail call ends the frame. On the register backends both are
-  native string boxes, which carry a data pointer. On wasm a string is an
-  inline `{len, bytes}` block, and a callee cannot address its caller's
-  locals, so there the frame form is a window: `{data, len}` in eight bytes
-  of the call's shadow-stack frame (`$__fern_shadow_sp`, between the free
-  lists and the heap), handed on tagged 3, which the release skips as it
-  skips any odd address (`TestSelfHostLentWindowConsumers`). The heap form
-  is a counted `{len | 1 << 31, data}` box, told from a string by the top
-  bit of its length. The view's string-arm reads (`ir.view_string`) and the
-  wasm kernels that take a string or a view decode all three. A string
-  slice still copies its bytes on wasm (`$__fern_substr`), so there its
-  release stays.
+  (`ssa.tails_of`), because a tail call ends the frame. Each target gives both forms the string
+  box `[data, len]`, which carries a data pointer (`docs/WASM-STRING-BOX.md`). On
+  wasm a callee cannot address its caller's locals, so there the frame form
+  is a window: `[data, len]` in eight bytes of the call's shadow-stack frame
+  (`$__fern_shadow_sp`, between the free lists and the heap), handed on
+  tagged 3, which the release skips as it skips any odd address
+  (`TestSelfHostLentWindowConsumers`). The heap form is a counted box
+  `[data, len]` whose data is in the source. The view's string-arm reads
+  (`ir.view_string`) and the wasm kernels that take a string or a view
+  remove the tag and read the two words. A string slice is a view on each
+  target. On wasm its frame form is a window and its heap form is a borrowed
+  box (`str_slice_wat`).
 
 What the lowering may assume: the plan verified; it re-derives the semantic
 facts it needs from the graph rather than trusting a sidecar. It refuses the
@@ -591,30 +612,46 @@ edge into it. Thus the certifier walks no edge that no run takes. It accounts pe
 allocation or owned call result is a fresh unit, a counted parameter a unit
 handed in, a load, a borrowed parameter or an address into a box nothing; a retain adds one; a
 release, a move into a callee or container and a return each spend one. A
-string or aggregate literal is free: it holds no unit, and a retain or a
+string or aggregate literal is free, and so is a phi of literals: it holds
+no unit, and a retain or a
 release of it does nothing, because every retain and release skips an
 immortal box. At a join the counts are met per value. A count met with free
 is that count on some paths and free on the others: a spend of the free part
-does nothing, and a unit still held on the counted part is a leak. A null
-constant and a borrow are not free. Any other disagreement is unproved rather
+does nothing, and a unit still held on the counted part is a leak. A
+uniqueness test skips an immortal box, so a literal is never unique. On the
+edge where `__fern_rc_is_unique` is true, a count met with free is that count
+(`unique_on_edge`). This applies only where the other edge releases the box,
+and a token of the box reads such a released box as 0. Thus both arms of the
+token hold a plain count. A null constant and a borrow are not free. Any other disagreement is unproved rather
 than a finding. A call that returns its operand or a fresh box
 (`__fern_arr_concat`, `rcsigs.effect_kept_or_same`) leaves the operand its
 unit and gives the result a fresh one. On the edge where a test finds the two
-are one box, the result takes the operand's units and the fresh unit goes. A
+are one box, the result takes the operand's units and the fresh unit goes.
+Where the operand is not the box of a key, the result is not that box either.
+The lowering leaves such a call unmarked where the operand may be a box that
+the frame does not hold (`concat_borrowed`). The result of an unmarked call
+is then a twin of the operand's box, as for a push, and it is unproved where
+no key names the box (`kept_or_same_twin`). A
 push (`arr_push`) also grows its array in place or returns a new box. A push
 onto a box, or onto a value that a test found to be that box, gives a twin
 of that box. A store of null can clear the slot that the box was read from.
-Then the unit of the slot goes to the value that is the box on that path. A twin holds no unit if it is the
+Then the unit of the slot goes to the value that is the box on that path. A
+load and a store name one array slot when their indices are one value, or
+two constants that are equal (`index_key`). A twin holds no unit if it is the
 box of the parameter, and one unit if it is a new box. A test of the twin
 against the parameter decides the side on each edge, and a join meets the
-two sides apart. A test of any value with a plain count against a parameter
+two sides apart. An edge where the test selects a side that the twin does
+not have carries no path. The walk does not hand on such an edge, and a
+block that only such edges reach does not run in that round
+(`twin_dead_on_edge`, `reached`). A test of any value with a plain count against a parameter
 also gives a twin with one side: the box of the parameter on the equal edge,
 and another box on the other edge. A retain or a release of a twin with one
 side changes the count of that side. A parameter is its own box, so as a phi
 input it is a twin of itself with one side. A twin with one side meets a twin
 of another key as its count. Another use that a twin cannot describe
-reads the twin as one count. A reuse token is a phi whose inputs are one box
-or null, and it gives that box a twin of the token. Where the token is the
+reads the twin as one count. A reuse token is a phi whose inputs are one box,
+null, or a token of that box. It gives that box a twin of the token. On the
+edge of a token input, the twins keyed on that input take the key of the phi. Where the token is the
 box, the token takes the unit of the box. Where the token is null, the box
 keeps its unit. A test of the token against null decides the side on each
 edge. A block that defines the token again reads each twin of the token as
@@ -645,7 +682,14 @@ that value selects, from the token's block on, with the token and every phi
 the pruning fixes as the box or null, the box's reuse as the box and its
 shallow release as a shell where it was unique, seeded with the rows the
 walk without an assumption settled; what both walks settle is proved, and
-either walk's finding is one. A finding is a definite violation: a unit
+either walk's finding is one. Before those walks, a load in a block that the
+token's block dominates can have a different origin under each value of the
+token. Such a load starts as a twin of the token, with the count of its
+origin under each value (`token_loads`), and the walk without an assumption
+runs again. Thus a field taken under one token decides its count at the
+tests of that token. A walk under one token cannot prove a loop phi that
+several arms feed, each arm with its own token. The twins of each arm's
+loads can. A finding is a definite violation: a unit
 spent that the frame does not hold, or a unit it holds when it returns.
 
 Every compile certifies every function it emits, through a memo keyed by a
@@ -691,6 +735,16 @@ pointer that flows through the program points past the header.
 - An **array** box has its capacity at `data-16`, its count at `data-8`, its
   length at `data+0` and element `i` at `data+(i+1)*8`
   (`__fern_arr_box`).
+- An array of a record whose fields are all integers holds `k` slots for each
+  element, where `k` is the number of fields (`semflat`). Slot `i*k+j` holds
+  field `j` of element `i`. Each slot is an i32 when each field fits in 32 bits,
+  and an i64 when a field does not. The length at `data+0` counts the slots, so
+  `len()` divides it by `k`. The slots hold no counted value, so the drop of
+  the array frees only its buffer.
+
+  A record keeps this layout in each function of the program, or in none. An
+  array of it inside another type, or an operation that the pass does not
+  rewrite, keeps the boxes. `FERN_DEBUG_FLAT_ARRAYS` names the cause.
 - On the native targets a **record**, a declared **enum variant** and a
   **tuple** have a header of one word at `data-8` (`__fern_rec_box`): the
   count in the low half and a tag in the high half. Field `i` is at
@@ -729,6 +783,19 @@ pointer that flows through the program points past the header.
   enum has a mark (`ssa.PAIRED_BOX`), and a value that is not that box has the
   shape of the other variant. The reuse pass reads this as the proof of the
   shape of a token (`ssatokenkeep.proves_shape`). wasm32 loads the shape.
+- A value of an **`Option[T]` whose `T` is a box** that is never null is the
+  box of its payload, and null is `None` (`ssasem.niche_option`: a record, an
+  owned array, a string or an enum of boxes). `semoption.niche`
+  changes `Some(x)` and the read of its payload to identity ops before the
+  unit plan, so the plan sees one unit. The release and the drop of the value
+  are those of `T`, and they skip null. A map read of such a value gives the
+  value or null (`__map_get_ref_impl`). Each other `Option` and each `Result`
+  is a box of two words: the tag and the payload.
+- The certifier reads a **store of null** into a slot as a take of the load
+  of that slot. When each path from the load to the store spends the load
+  more times than it retains it, the null is a `None` that overwrites the
+  slot (`rccertify.spent_before`). Then the load gets the unit of the slot,
+  and the store takes no load if that load is the nearest load of the slot.
 - On a native target the **narrow fields of a variant share one word** when
   two or more of them fit in 64 bits (`semsource.packing`). A narrow field is
   a boolean, a `u8`, an `i32`, a `u32` or such an enum. The fields of one
@@ -809,6 +876,20 @@ that holds the turn (`SANITIZER.md`, "One context per heap").
 An abort or `exit` ends the process with `exit_group`, not `exit`, so a
 report inside a host's thread takes the whole host down rather than one
 thread (#12169).
+
+After a fork, each block of the heap below the bump cursor shares its pages
+with the other process. A write to a shared page copies it, 4 KiB at a time,
+also inside a huge page. Thus each process that `proc_fork` gives records
+that cursor in `__fern_fork_mark`.
+
+A large block is a block of 512 KiB or more. When `__fern_alloc` takes a large
+block below the mark from its free list, it calls `__fern_large_reclaim`.
+That routine gives back the whole pages of the block after its first page
+with `MADV_DONTNEED`. A write then takes a fault for a zero page, which can be
+a huge page. `__heap_adopt` sets the mark to zero.
+
+A program that does not fork has no such code, and macOS keeps no mark.
+`TestSelfHostForkGivesBackSharedLargeBlocks` counts the faults.
 
 A new boundary (`spawn`, an `interrupt` attribute) lands with its own check,
 never as a convention.

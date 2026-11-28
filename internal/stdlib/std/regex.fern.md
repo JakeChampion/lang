@@ -28,7 +28,7 @@ The syntax is that of the Rust `regex` crate:
 
 - A literal character, `.`, `^` and `$`, groups `(...)`, `(?:...)`, `(?<name>...)` and `(?P<name>...)`, alternatives `|`, and the repetitions `*`, `+`, `?`, `{n}`, `{n,}` and `{n,m}`. A `?` after a repetition makes it lazy: it prefers one fewer repeat to one more.
 - The classes `\d`, `\s` and `\w`, and their complements `\D`, `\S` and `\W`.
-- A general category, a script or a binary property of Unicode: `\p{...}` or `\pL`, and `\P{...}` or `\PL` for the complement. Examples are `\p{Greek}`, `\p{Lu}`, `\p{sc=Cyrillic}` and `\p{White_Space}`.
+- A general category, a script, a binary property or a break class of Unicode: `\p{...}` or `\pL`, and `\P{...}` or `\PL` for the complement. Examples are `\p{Greek}`, `\p{Lu}`, `\p{sc=Cyrillic}` and `\p{White_Space}`. A class of Grapheme_Cluster_Break, Word_Break or Sentence_Break needs the name of its property, as `\p{gcb=Extend}`, `\p{wb=ALetter}` or `\p{sb=STerm}`.
 - Bracket classes such as `[a-z\d]` and `[^\p{L}]`. They can hold nested classes and the ASCII classes such as `[:alpha:]`. `&&`, `--` and `~~` give the intersection, the difference and the symmetric difference.
 - The assertions `\b`, `\B`, `\<`, `\>`, `\A`, `\z`, `\b{start}`, `\b{end}`, `\b{start-half}` and `\b{end-half}`.
 - The escapes `\n`, `\t`, `\r`, `\f`, `\v` and `\a`, and an escaped ASCII mark that is not a letter or a digit.
@@ -462,7 +462,6 @@ function __rx_quant(cx: RCtx, depth: i32, i: i32, g: i32, f: i32): RParse {
     let node = if (cx.reps) { RRep(RRepData { node: r.node, n: b.n, m: if (b.inf) { -1 } else { b.m } }) } else { __rx_repeat(r.node, b, lazy) };
     r = RParse { ...r, node: node, pos: end };
   }
-  return r;
 }
 
 // The offset of the next byte of the pattern at or after `i`. Under `(?x)`,
@@ -3107,7 +3106,6 @@ function __rx_class_list(cx: RCtx, open: i32, start: i32, f: i32): RItem {
     rs = rs.concat(item.rs);
     pos = item.pos;
   }
-  return __rx_bad_item();
 }
 
 // `&&`, `--` or `~~` at `pos`: 1, 2 or 3, else 0.
@@ -3629,7 +3627,6 @@ function __rx_text(bytes: u8[]): Result[string, TextError] {
       return Err(InvalidUtf8Output);
     }
   }
-  return Err(InvalidUtf8Output);
 }
 
 pub function (prog: Regex) captures(text: string): Option[Captures] {
@@ -3786,7 +3783,6 @@ pub function (prog: Regex) next_candidate(text: string, from: i32): i32 {
     }
     ti += 1;
   }
-  return -1;
 }
 
 // The next start at or after `from` where a literal of the starts can be,
@@ -3803,7 +3799,6 @@ function __rx_probed_candidate(prog: Regex, text: string, from: i32): i32 {
     }
     ti = at + 1;
   }
-  return -1;
 }
 
 // The next start at or after `from` where the prefix is, from each place of
@@ -4085,7 +4080,6 @@ pub function (prog: Regex) next_inner(text: string, from: i32): i32 {
     }
     ti = at + 1;
   }
-  return -1;
 }
 
 // The next copy of the bytes of `inner`, from each place of their rarest byte.
@@ -4817,7 +4811,6 @@ function __sx_alt(cx: SxCtx, i0: i32, open: i32, ws0: boolean, u0: boolean, dept
       return -1;
     }
   }
-  return -1;
 }
 
 // The end of an alternation at `i`: the end of the pattern, or a `)`. The
@@ -5514,10 +5507,7 @@ function __sx_property(text: string): string {
 // not find.
 function __sx_known_value(canon: string, value: string): boolean {
   return match (canon) {
-    "Age" => __sx_has(SX_AGES, value),
-    "Grapheme_Cluster_Break" => __sx_has(SX_GCB, value),
     "Sentence_Break" => __sx_has(SX_SB, value),
-    "Word_Break" => __sx_has(SX_WB, value),
     "Script_Extensions" => unicode.property_ranges("sc=" + value) != None,
     _ => false,
   };
@@ -5714,17 +5704,8 @@ const SX_PROPERTIES: string = "age=Age;ahex=ASCII_Hex_Digit;alpha=Alphabetic;alp
 // The canonical names of the binary properties of regex-syntax 0.8.2.
 const SX_BOOLS: string = "ASCII_Hex_Digit Alphabetic Bidi_Control Bidi_Mirrored Case_Ignorable Cased Changes_When_Casefolded Changes_When_Casemapped Changes_When_Lowercased Changes_When_Titlecased Changes_When_Uppercased Dash Default_Ignorable_Code_Point Deprecated Diacritic Emoji Emoji_Component Emoji_Modifier Emoji_Modifier_Base Emoji_Presentation Extended_Pictographic Extender Grapheme_Base Grapheme_Extend Grapheme_Link Hex_Digit Hyphen IDS_Binary_Operator IDS_Trinary_Operator ID_Continue ID_Start Ideographic Join_Control Logical_Order_Exception Lowercase Math Noncharacter_Code_Point Other_Alphabetic Other_Default_Ignorable_Code_Point Other_Grapheme_Extend Other_ID_Continue Other_ID_Start Other_Lowercase Other_Math Other_Uppercase Pattern_Syntax Pattern_White_Space Prepended_Concatenation_Mark Quotation_Mark Radical Regional_Indicator Sentence_Terminal Soft_Dotted Terminal_Punctuation Unified_Ideograph Uppercase Variation_Selector White_Space XID_Continue XID_Start";
 
-// The loose values of Age in regex-syntax 0.8.2 that select code points.
-const SX_AGES: string = "1.1 10.0 11.0 12.0 12.1 13.0 14.0 15.0 2.0 2.1 3.0 3.1 3.2 4.0 4.1 5.0 5.1 5.2 6.0 6.1 6.2 6.3 7.0 8.0 9.0 v100 v11 v110 v120 v121 v130 v140 v150 v20 v21 v30 v31 v32 v40 v41 v50 v51 v52 v60 v61 v62 v63 v70 v80 v90";
-
-// The loose values of Grapheme_Cluster_Break in regex-syntax 0.8.2 other than Other.
-const SX_GCB: string = "cn control cr eb ebase ebasegaz ebg em emodifier ex extend gaz glueafterzwj l lf lv lvt pp prepend regionalindicator ri sm spacingmark t v zwj";
-
 // The loose values of Sentence_Break in regex-syntax 0.8.2 other than Other.
 const SX_SB: string = "at aterm cl close cr ex extend fo format le lf lo lower nu numeric oletter sc scontinue se sep sp st sterm up upper";
-
-// The loose values of Word_Break in regex-syntax 0.8.2 other than Other.
-const SX_WB: string = "aletter cr doublequote dq eb ebase ebasegaz ebg em emodifier ex extend extendnumlet fo format gaz glueafterzwj hebrewletter hl ka katakana le lf mb midletter midnum midnumlet ml mn newline nl nu numeric regionalindicator ri singlequote sq wsegspace zwj";
 ```
 
 ### Module introduction

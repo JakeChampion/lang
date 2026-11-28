@@ -13,14 +13,14 @@ import "./rcmemo";
 import "std/envflag";
 import "std/string";
 
-pub struct Gate { sigs: irverify.NameIndex, seen: usize, modelled: usize, abis: rccertify.Abis, rc: rcsigs.Table, rcops: rcsigs.OpTable, kinds: ssa_lift.KindTable, census: usize, memo: rcmemo.Memo, verify: boolean, certify: i32 }
+pub struct Gate { sigs: irverify.NameIndex, seen: usize, abis: rccertify.Abis, rc: rcsigs.Table, rcops: rcsigs.OpTable, kinds: ssa_lift.KindTable, census: usize, memo: rcmemo.Memo, verify: boolean, certify: i32 }
 
 pub function gate(sigs: irverify.NameIndex, kinds: ssa_lift.KindTable, abis: rccertify.Abis): Gate {
   let g = gate_unreported(sigs, kinds, abis);
   if (!report_on()) {
     return g;
   }
-  return Gate { ...g, seen: buf_new(64), modelled: buf_new(64) };
+  return Gate { ...g, seen: buf_new(64) };
 }
 
 pub function gate_unreported(sigs: irverify.NameIndex, kinds: ssa_lift.KindTable, abis: rccertify.Abis): Gate {
@@ -29,7 +29,7 @@ pub function gate_unreported(sigs: irverify.NameIndex, kinds: ssa_lift.KindTable
   if (certify == 1 || certify == 3) {
     census = buf_new(256);
   }
-  return Gate { sigs: physical_signatures(sigs, abis), seen: 0 as usize, modelled: 0 as usize, abis: abis, rc: rcsigs.table(), rcops: rcsigs.op_table(), kinds: kinds, census: census, memo: rcmemo.off(), verify: util.verify_on(), certify: certify };
+  return Gate { sigs: physical_signatures(sigs, abis), seen: 0 as usize, abis: abis, rc: rcsigs.table(), rcops: rcsigs.op_table(), kinds: kinds, census: census, memo: rcmemo.off(), verify: util.verify_on(), certify: certify };
 }
 
 // External declarations keep their source arity when a unit has no lowered body.
@@ -42,10 +42,6 @@ function physical_signatures(sigs: irverify.NameIndex, abis: rccertify.Abis): ir
     }
   }
   return irverify.NameIndex { ...sigs, params: params };
-}
-
-pub function with_owned_frame_views(g: Gate): Gate {
-  return Gate { ...g, rcops: rcsigs.with_owned_frame_views(g.rcops) };
 }
 
 pub function with_memo(g: Gate, m: rcmemo.Memo): Gate {
@@ -96,45 +92,39 @@ pub function report(g: Gate): void {
   if (!report_on()) {
     return;
   }
-  let seen = buf_len(g.seen);
-  let modelled = buf_len(g.modelled);
-  eprint("FERN_IR_VERIFY: " + util.i32_to_string(seen) + " functions verified, " + util.i32_to_string(modelled)
-    + " modelled by the stack verifier, " + util.i32_to_string(seen - modelled) + " skipped");
+  eprint("FERN_IR_VERIFY: " + util.i32_to_string(buf_len(g.seen)) + " functions verified");
   buf_free(g.seen);
-  buf_free(g.modelled);
 }
 
-pub struct Verdict { problems: irverify.Problem[], modelled: boolean }
-
+// A body that the stack pass cannot model is a problem. A malformed body that the
+// structure pass reports also stops the stack pass, so that stop adds no problem.
 pub function verify_problems(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, g: Gate): irverify.Problem[] {
-  return verdict(fn_name, ops, n_params, n_locals, g).problems;
-}
-
-pub function verdict(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, g: Gate): Verdict {
   let out = irverify.verify_fn(fn_name, ops, n_params, n_locals, g.sigs);
   let sr = irverifystack.verify_stack_fn(fn_name, ops, g.kinds.pops);
+  if (sr.bail.len() > 0 && out.len() == 0) {
+    out = out.append(irverify.Problem {
+      fn_name: fn_name, op: 0, kind: "stack",
+      msg: "the stack verifier cannot model this body: " + sr.bail,
+    });
+  }
   for i in 0..sr.problems.len() {
     out = out.append(sr.problems[i]);
   }
-  let rr = irverifyrc.verify_rc_fn(fn_name, ops);
+  let rr = irverifyrc.verify_rc_fn(fn_name, ops, g.rc);
   for j in 0..rr.problems.len() {
     out = out.append(rr.problems[j]);
   }
-  return Verdict { problems: out, modelled: sr.bail.len() == 0 };
+  return out;
 }
 
 pub function verify_or_refuse(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, g: Gate): i32 {
   if (!g.verify) {
     return 0;
   }
-  let v = verdict(fn_name, ops, n_params, n_locals, g);
   if (g.seen != 0 as usize) {
     buf_push_byte(g.seen, 1);
-    if (v.modelled) {
-      buf_push_byte(g.modelled, 1);
-    }
   }
-  let ps = v.problems;
+  let ps = verify_problems(fn_name, ops, n_params, n_locals, g);
   if (ps.len() == 0) {
     return 0;
   }
@@ -223,7 +213,7 @@ pub function certify_ops_or_refuse(fn_name: string, ops: ir.Op[], n_params: i32,
   }
   match (ssa_lift.lift_from_ir_prod(g.kinds, fn_name, n_params, n_locals, ops, false)) {
     Ok(lifted) => {
-      return certify_or_refuse(fn_name, ssa.form(lifted.func, g.rcops.owned_frame_views).f, ops, g);
+      return certify_or_refuse(fn_name, ssa.form(lifted.func).f, ops, g);
     },
     Err(message) => {
       if (g.census != 0 as usize) {
@@ -294,14 +284,14 @@ function branch_taken(defs: ssa.SInst[], t: ssa.STerm): i32 {
   }
   let holds = -1;
   if (c.args[0] == c.args[1]) {
-    holds = compared_with_itself(c.str);
+    holds = compared_with_itself(c.ir_kind);
   } else {
     let a = defs[c.args[0]];
     let b = defs[c.args[1]];
     if (a.kind_tag != ssa.CONST_INT || b.kind_tag != ssa.CONST_INT || a.str != "" || b.str != "") {
       return -1;
     }
-    holds = compared(c.str, c.imm, a.imm, b.imm);
+    holds = compared(c.ir_kind, c.imm, a.imm, b.imm);
   }
   if (holds < 0) {
     return -1;
@@ -312,33 +302,35 @@ function branch_taken(defs: ssa.SInst[], t: ssa.STerm): i32 {
   return t.f;
 }
 
-// 1 when the comparison `op` holds of a value and itself, 0 when it fails,
-// -1 when `op` is not a comparison.
-function compared_with_itself(op: string): i32 {
-  if (op == "eq" || op == "le_s" || op == "le_u" || op == "ge_s" || op == "ge_u") {
+// 1 when the comparison of IR kind `op` holds of a value and itself, 0 when
+// it fails, -1 when `op` is not a comparison.
+function compared_with_itself(op: i32): i32 {
+  if (op == ir.K_EQ || op == ir.K_LE_S || op == ir.K_LE_U || op == ir.K_GE_S || op == ir.K_GE_U) {
     return 1;
   }
-  if (op == "ne" || op == "lt_s" || op == "lt_u" || op == "gt_s" || op == "gt_u") {
+  if (op == ir.K_NE || op == ir.K_LT_S || op == ir.K_LT_U || op == ir.K_GT_S || op == ir.K_GT_U) {
     return 0;
   }
   return -1;
 }
 
-// 1 when the comparison `op` of `width` bits holds of the constants `a` and
-// `b`, 0 when it fails, -1 when it is not a comparison of 32 or 64 bits.
-function compared(op: string, width: i32, a: i32, b: i32): i32 {
-  if (op == "eq") {
+// 1 when the comparison of IR kind `op` and `width` bits holds of the
+// constants `a` and `b`, 0 when it fails, -1 when it is not a comparison of 32
+// or 64 bits.
+function compared(op: i32, width: i32, a: i32, b: i32): i32 {
+  if (op == ir.K_EQ) {
     return if (a == b) { 1 } else { 0 };
   }
-  if (op == "ne") {
+  if (op == ir.K_NE) {
     return if (a != b) { 1 } else { 0 };
   }
-  if (width != 32 && width != 64) {
+  if (width != 32 && width != 64 || !ir.is_int_cmp_kind(op)) {
     return -1;
   }
   let x = a as i64;
   let y = b as i64;
-  if (op.ends_with("_u")) {
+  let unsigned = op >= ir.K_LT_U;
+  if (unsigned) {
     if (width == 32) {
       x = x & 4294967295i64;
       y = y & 4294967295i64;
@@ -348,21 +340,16 @@ function compared(op: string, width: i32, a: i32, b: i32): i32 {
       x = x ^ sign;
       y = y ^ sign;
     }
-  } else if (!op.ends_with("_s")) {
-    return -1;
   }
-  let base = slice_unchecked(op, 0, op.len() - 2);
   let holds = false;
-  if (base == "lt") {
+  if (op == ir.K_LT_S || op == ir.K_LT_U) {
     holds = x < y;
-  } else if (base == "le") {
+  } else if (op == ir.K_LE_S || op == ir.K_LE_U) {
     holds = x <= y;
-  } else if (base == "gt") {
+  } else if (op == ir.K_GT_S || op == ir.K_GT_U) {
     holds = x > y;
-  } else if (base == "ge") {
-    holds = x >= y;
   } else {
-    return -1;
+    holds = x >= y;
   }
   return if (holds) { 1 } else { 0 };
 }
@@ -424,7 +411,7 @@ function mutant(f: ssa.SFunc, g: Gate, kind: i32): ssa.SFunc {
       insts = insts.append(b.insts[j]);
     } else if (kind == 1 && ins.result >= 0) {
       // A retain's result names its operand, so the copy keeps each later read.
-      insts = insts.append(ssa.SInst { kind_tag: ssa.COPY, result: ins.result, args: [ins.args[0]], imm: 0, str: "" });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ins.args[0]], imm: 0, str: "" });
     } else if (kind == 2) {
       insts = insts.append(ins);
       insts = insts.append(ssa.SInst { ...ins, result: -1 });

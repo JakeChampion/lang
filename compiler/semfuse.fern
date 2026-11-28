@@ -6,6 +6,7 @@ import "./util";
 import "./semarrayreport";
 import "./semreserve";
 import "./optbisect";
+import "./ssabytes";
 import "std/string";
 
 pub struct Fused { funcs: ssasem.Func[], rewritten: boolean[], pipelines: boolean[], sites: semarrayreport.Site[], reserves: semarrayreport.Site[] }
@@ -100,7 +101,7 @@ function fn_verb(usable: boolean, name: string, trusted: util.NameIndex, iter_tr
 }
 
 function verb_of(name: string): string {
-  if (!name.starts_with("__arrm_") && !name.starts_with("array__")) {
+  if (!name.starts_with("__arrm_")) {
     return "";
   }
   let v = slice_unchecked(name, 7, suffix_at(name, 7)).to_owned();
@@ -112,18 +113,21 @@ function verb_of(name: string): string {
 
 function iter_verb_of(name: string): string {
   let verbs: string[] = ["map", "filter", "take", "flat_map", "skip", "enumerate", "zip", "fold", "len", "collect", "find", "any", "all"];
-  let n = slice_unchecked(name, 0, dollar_at(name)).to_owned();
-  if (n == "iter__range") {
+  let n = name;
+  if let Some(end) = name.index_of("$") {
+    n = slice_unchecked(name, 0, end).to_owned();
+  }
+  if (n == util.mangled("iter", "range")) {
     return "range";
   }
-  if (n.starts_with("iter__of")) {
-    if (n.len() == 8 || slice_unchecked(n, 8, n.len()).to_owned().starts_with("__")) {
+  let of = util.mangled("iter", "of");
+  if (n.starts_with(of)) {
+    if (n == of || util.has_mangled_head(n, of)) {
       return "of";
     }
     return "";
   }
-  let dot = last_dot(n);
-  if (dot >= 0) {
+  if let Some(dot) = n.last_index_of(".") {
     let m = slice_unchecked(n, dot + 1, n.len()).to_owned();
     if (util.has_str(verbs, m)) {
       return m;
@@ -159,22 +163,6 @@ function verb_end(n: string, tag: string): i32 {
     at += 1;
   }
   return -1;
-}
-
-function last_dot(n: string): i32 {
-  let i = n.len() - 1;
-  while (i >= 0 && n[i] != b'.') {
-    i -= 1;
-  }
-  return i;
-}
-
-function dollar_at(name: string): i32 {
-  let i = 0;
-  while (i < name.len() && name[i] != b'$') {
-    i += 1;
-  }
-  return i;
 }
 
 function suffix_at(name: string, from: i32): i32 {
@@ -280,7 +268,7 @@ function calls_bad(f: ssasem.Func, bad: boolean[], index: util.NameIndex): boole
     for ins in b.insts {
       if (ins.kind_tag == ssasem.call()) {
         let at = index.find(ins.str);
-        if (at < 0 || bad[at]) {
+        if (at < 0 && !ssabytes.word_read(ins.str) || at >= 0 && bad[at]) {
           return true;
         }
       }
@@ -643,12 +631,12 @@ struct Emitted { s: Build, v: i32 }
 
 function emit(s: Build, kind: i32, t: typeinfo.Type, args: i32[], imm: i32, str: string): Emitted {
   let v = s.values.len();
-  let ins = ssa.SInst { kind_tag: kind, result: v, args: args, imm: imm, str: str };
+  let ins = ssa.SInst { ir_kind: 0, kind_tag: kind, result: v, args: args, imm: imm, str: str };
   return Emitted { s: Build { ...s, values: s.values.append(t), insts: s.insts.append(ins) }, v: v };
 }
 
 function emit_at(s: Build, kind: i32, args: i32[], result: i32): Build {
-  return Build { ...s, insts: s.insts.append(ssa.SInst { kind_tag: kind, result: result, args: args, imm: 0, str: "" }) };
+  return Build { ...s, insts: s.insts.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: 0, str: "" }) };
 }
 
 function close(s: Build, term: ssa.STerm): Build {
@@ -852,14 +840,14 @@ function header(s: Build, l: Loop): Build {
   for _ in l.backs {
     is = is.append(l.next_i);
   }
-  let phis: ssa.SInst[] = [ssa.SInst { kind_tag: ssa.PHI, result: l.i, args: is, imm: 0, str: "" }];
+  let phis: ssa.SInst[] = [ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.i, args: is, imm: 0, str: "" }];
   let w = l.vars.len();
   for v in 0..w {
     let args: i32[] = [l.inits[v]];
     for b in 0..l.backs.len() {
       args = args.append(l.rows[b * w + v]);
     }
-    phis = phis.append(ssa.SInst { kind_tag: ssa.PHI, result: l.vars[v], args: args, imm: 0, str: "" });
+    phis = phis.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.vars[v], args: args, imm: 0, str: "" });
   }
   for ins in h.insts {
     phis = phis.append(ins);

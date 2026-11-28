@@ -67,7 +67,7 @@ import "std/array";
 ```fern
 <<3 pub struct Event>>=
 // `retry` is the reconnection delay the event asks for, sent in milliseconds.
-pub struct Event { data: string, name: string, id: string, retry: Option[Duration] }
+pub struct Event { data: string, name: string, id: string, retry: Option[time.Duration] }
 ```
 
 ### `4 pub function event(data: string): Event`
@@ -86,7 +86,7 @@ pub function (e: Event) with_id(id: string): Event {
   return Event { ...e, id: id };
 }
 
-pub function (e: Event) with_retry(delay: Duration): Event {
+pub function (e: Event) with_retry(delay: time.Duration): Event {
   return Event { ...e, retry: Some(delay) };
 }
 
@@ -115,7 +115,7 @@ pub function respond(next: (i32) => Option[Event]): HttpResponse {
   return __headed(http.chunks(200, (i: i32): Option[u8[]] => __encoded(next(i))));
 }
 
-pub function respond_with(keep_alive: Duration, next: (i32) => Option[Event]): HttpResponse {
+pub function respond_with(keep_alive: time.Duration, next: (i32) => Option[Event]): HttpResponse {
   return __headed(http.chunks_idle(200, (i: i32): Option[u8[]] => __encoded(next(i)), keep_alive, comment("keep-alive").bytes()));
 }
 
@@ -141,7 +141,6 @@ function __encoded(e: Option[Event]): Option[u8[]] {
       return None;
     }
   }
-  return None;
 }
 
 function __one_line(s: string): string {
@@ -159,7 +158,7 @@ function __lines(s: string): string[] {
   let i = 0;
   while (i < bs.len()) {
     if (bs[i] == 10 || bs[i] == 13) {
-      out = out.append(utf8.from_bytes_lossy(array.slice(bs, start, i)));
+      out = out.append(utf8.from_bytes_lossy(bs.slice(start, i)));
       if (bs[i] == 13 && i + 1 < bs.len() && bs[i + 1] == 10) {
         i += 1;
       }
@@ -167,7 +166,7 @@ function __lines(s: string): string[] {
     }
     i += 1;
   }
-  return out.append(utf8.from_bytes_lossy(array.slice(bs, start, bs.len())));
+  return out.append(utf8.from_bytes_lossy(bs.slice(start, bs.len())));
 }
 ```
 
@@ -175,7 +174,7 @@ function __lines(s: string): string[] {
 
 ```fern
 <<6 pub struct Decoder>>=
-pub struct Decoder { buf: u8[], data: string, name: string, last_id: string, retry: Option[Duration], started: boolean }
+pub struct Decoder { buf: u8[], data: string, name: string, last_id: string, retry: Option[time.Duration], started: boolean }
 ```
 
 ### `7 pub function decoder(): Decoder`
@@ -200,7 +199,7 @@ pub function (d: Decoder) feed(bytes: u8[]): (Decoder, Event[]) {
       break;
     }
     if (brk > 0) {
-      let lined = __line(d, utf8.from_bytes_lossy(array.slice(buf, start, i)));
+      let lined = __line(d, utf8.from_bytes_lossy(buf.slice(start, i)));
       d = lined.0;
       match (lined.1) {
         Some(e) => {
@@ -213,7 +212,7 @@ pub function (d: Decoder) feed(bytes: u8[]): (Decoder, Event[]) {
     }
     i += 1;
   }
-  return (Decoder { ...d, buf: array.slice(buf, start, buf.len()) }, out);
+  return (Decoder { ...d, buf: buf.slice(start, buf.len()) }, out);
 }
 ```
 
@@ -227,7 +226,7 @@ function __unmarked(d: Decoder, buf: u8[]): (Decoder, u8[]) {
   }
   d = Decoder { ...d, started: true };
   if (buf[0] == 239 && buf[1] == 187 && buf[2] == 191) {
-    return (d, array.slice(buf, 3, buf.len()));
+    return (d, buf.slice(3, buf.len()));
   }
   return (d, buf);
 }

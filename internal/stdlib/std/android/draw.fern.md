@@ -43,6 +43,7 @@ The pixels of a frame are valid until the window is posted. A rectangle or text 
 // Android window.
 import "std/android/font";
 import "std/f64";
+import "std/i64";
 import "std/string";
 import "std/utf8";
 ```
@@ -97,11 +98,42 @@ pub function (f: Frame) fill(x: i32, y: i32, w: i32, h: i32, color: i32): void {
     f.store(x, y, w, h, color);
     return;
   }
+  let x0 = clamp(x, 0, f.width);
+  let x1 = clamp(x + w, 0, f.width);
   for row in clamp(y, 0, f.height)..clamp(y + h, 0, f.height) {
-    for col in clamp(x, 0, f.width)..clamp(x + w, 0, f.width) {
-      put(f, col, row, color, 15);
+    cover_row(f.bits + ((row * f.stride + x0) * 4) as usize, x1 - x0, color);
+  }
+}
+
+// `blend` of `color` over each of the `n` pixels at `to`, with the alpha of
+// `color` as the weight w. A step does 4 pixels on lanes of 16 bits: each
+// channel is `(s * w + d * (255 - w)) / 255`, with the alpha of `color` as
+// 255.
+function cover_row(to: usize, n: i32, color: i32): void {
+  let w = alpha_of(color);
+  let r = (color & 255) * w;
+  let g = (color >> 8 & 255) * w;
+  let b = (color >> 16 & 255) * w;
+  let part = __u16x8_of(r, g, b, 255 * w, r, g, b, 255 * w);
+  let keep = __u16x8_splat(255 - w);
+  unsafe {
+    for i in 0..n / 4 {
+      let at = to + (i * 16) as usize;
+      let d = __u8x16_load_ptr(at);
+      let lo = by_255(__u8x16_widen_lo(d) * keep + part);
+      let hi = by_255(__u8x16_widen_hi(d) * keep + part);
+      __u8x16_store(at, __u16x8_narrow(lo, hi));
+    }
+    for i in n / 4 * 4..n {
+      let at = to + (i * 4) as usize;
+      __store_i32(at, blend(color, __load_i32(at), w));
     }
   }
+}
+
+// Each lane of `x` divided by 255, for a lane up to 255 * 255.
+function by_255(x: u16x8): u16x8 {
+  return __u16x8_shr(x + __u16x8_shr(x, 8) + __u16x8_splat(1), 8);
 }
 
 // Writes the pixel word `color` into each pixel of the rectangle at x and y,
@@ -192,6 +224,29 @@ function mix_word(src: i32, dst: i32, w: i32): i32 {
   return a << 24 | rb as i32 | g;
 }
 
+// `mix_word` for each of the `n` pixels from `from` over the pixels at `to`.
+// A step does 4 pixels on lanes of 16 bits: each channel is
+// `(s * w + d * (256 - w)) >> 8`, with the alpha of `src` as 255.
+function mix_row(to: usize, from: usize, n: i32, w: i32): void {
+  let opaque = __u16x8_of(0, 0, 0, 255, 0, 0, 0, 255);
+  let k = __u16x8_splat(w);
+  let keep = __u16x8_splat(256 - w);
+  unsafe {
+    for i in 0..n / 4 {
+      let at = (i * 16) as usize;
+      let s = __u8x16_load_ptr(from + at);
+      let d = __u8x16_load_ptr(to + at);
+      let lo = __u16x8_or(__u8x16_widen_lo(s), opaque) * k + __u8x16_widen_lo(d) * keep;
+      let hi = __u16x8_or(__u8x16_widen_hi(s), opaque) * k + __u8x16_widen_hi(d) * keep;
+      __u8x16_store(to + at, __u16x8_narrow(__u16x8_shr(lo, 8), __u16x8_shr(hi, 8)));
+    }
+    for i in n / 4 * 4..n {
+      let at = (i * 4) as usize;
+      __store_i32(to + at, mix_word(__load_i32(from + at), __load_i32(to + at), w));
+    }
+  }
+}
+
 // Blends `src` over the frame with its top left corner at x and y, with the
 // weight `alpha` from 0 to 255 for each pixel.
 pub function (f: Frame) blend_frame(src: Frame, x: i32, y: i32, alpha: i32): void {
@@ -208,15 +263,10 @@ pub function (f: Frame) blend_frame(src: Frame, x: i32, y: i32, alpha: i32): voi
   if (x1 <= x0 || y1 <= y0 || w == 0) {
     return;
   }
-  unsafe {
-    for row in y0..y1 {
-      let to = f.bits + ((row * f.stride + x0) * 4) as usize;
-      let from = src.bits + (((row - y) * src.stride + x0 - x) * 4) as usize;
-      for i in 0..x1 - x0 {
-        let at = (i * 4) as usize;
-        __store_i32(to + at, mix_word(__load_i32(from + at), __load_i32(to + at), w));
-      }
-    }
+  for row in y0..y1 {
+    let to = f.bits + ((row * f.stride + x0) * 4) as usize;
+    let from = src.bits + (((row - y) * src.stride + x0 - x) * 4) as usize;
+    mix_row(to, from, x1 - x0, w);
   }
 }
 
@@ -232,28 +282,55 @@ pub function (f: Frame) mask(x: i32, y: i32, w: i32, h: i32, cov: [u8], color: i
   if (x1 <= x0 || y1 <= y0 || cov.len() < w * h || ca == 0) {
     return;
   }
-  let solid = -16777216 | color;
+  for row in y0..y1 {
+    mask_row(f.bits + ((row * f.stride + x0) * 4) as usize, cov, (row - y) * w + x0 - x, x1 - x0, color);
+  }
+}
+
+// `mix_word` of `color` over each of the `n` pixels at `to`, by the coverage
+// in `cov` from the index `from`. The weight of a coverage a is k + (k >> 7),
+// with k = (a * ca * 257 + 32768) >> 16 for the alpha ca of `color`. It is
+// 256 for a k of 255, so the pixel takes `color`. A step does 16 pixels on
+// lanes of 16 bits, and k is (p + (p >> 8) + 128) >> 8 for p = a * ca.
+function mask_row(to: usize, cov: [u8], from: i32, n: i32, color: i32): void {
+  let ca = alpha_of(color);
+  let r = color & 255;
+  let g = color >> 8 & 255;
+  let b = color >> 16 & 255;
+  let part = __u16x8_of(r, g, b, 255, r, g, b, 255);
+  let alpha = __u16x8_splat(ca);
+  let half = __u16x8_splat(128);
+  let all = __u16x8_splat(256);
+  let four = __u8x16_splat(4 as u8);
+  let first = __u8x16_of(0 as u8, 0 as u8, 0 as u8, 0 as u8, 1 as u8, 1 as u8, 1 as u8, 1 as u8, 2 as u8, 2 as u8, 2 as u8, 2 as u8, 3 as u8, 3 as u8, 3 as u8, 3 as u8);
   unsafe {
-    for row in y0..y1 {
-      let to = f.bits + (row * f.stride * 4) as usize;
-      let from = (row - y) * w - x;
-      for col in x0..x1 {
-        let a = cov[from + col] as i32;
-        if (a != 0) {
-          let at = to + (col * 4) as usize;
-          let k = a * ca * 257 + 32768 >> 16;
-          if (k >= 255) {
-            __store_i32(at, solid);
-          } else {
-            __store_i32(at, mix_word(color, __load_i32(at), k + (k >> 7)));
-          }
-        }
+    for j in 0..n / 16 {
+      let c = __u8x16_load_view(cov, from + j * 16);
+      let pick = first;
+      for q in 0..4 {
+        let at = to + (j * 64 + q * 16) as usize;
+        let a = __u8x16_swizzle(c, pick);
+        pick += four;
+        let d = __u8x16_load_ptr(at);
+        let p = __u8x16_widen_lo(a) * alpha;
+        let k = __u16x8_shr(p + __u16x8_shr(p, 8) + half, 8);
+        let w = k + __u16x8_shr(k, 7);
+        let lo = __u16x8_shr(part * w + __u8x16_widen_lo(d) * (all - w), 8);
+        p = __u8x16_widen_hi(a) * alpha;
+        k = __u16x8_shr(p + __u16x8_shr(p, 8) + half, 8);
+        w = k + __u16x8_shr(k, 7);
+        let hi = __u16x8_shr(part * w + __u8x16_widen_hi(d) * (all - w), 8);
+        __u8x16_store(at, __u16x8_narrow(lo, hi));
       }
+    }
+    for i in n / 16 * 16..n {
+      let at = to + (i * 4) as usize;
+      let k = cov[from + i] as i32 * ca * 257 + 32768 >> 16;
+      __store_i32(at, mix_word(color, __load_i32(at), k + (k >> 7)));
     }
   }
 }
 
-// The pixel word at x and y, or 0 outside the frame.
 // Draws the `w` by `h` premultiplied RGBA pixels of `rgba` over the frame,
 // with their top left at (x, y).
 pub function (f: Frame) blend(x: i32, y: i32, w: i32, h: i32, rgba: [u8]): void {
@@ -264,16 +341,37 @@ pub function (f: Frame) blend(x: i32, y: i32, w: i32, h: i32, rgba: [u8]): void 
   if (x1 <= x0 || y1 <= y0 || rgba.len() < 4 * w * h) {
     return;
   }
+  for row in y0..y1 {
+    blend_row(f.bits + ((row * f.stride + x0) * 4) as usize, rgba, 4 * ((row - y) * w + x0 - x), x1 - x0);
+  }
+}
+
+// `premultiplied_over` of each of the `n` pixels of `rgba` from the index
+// `from` over the pixels at `to`. A pixel with an alpha of 0 leaves the pixel
+// under it. A step does 4 pixels on lanes of 16 bits: each channel is
+// `v + (d * (255 - a) + 127) / 255`, held to 255.
+function blend_row(to: usize, rgba: [u8], from: i32, n: i32): void {
+  let alphas = __u8x16_of(3 as u8, 3 as u8, 3 as u8, 3 as u8, 7 as u8, 7 as u8, 7 as u8, 7 as u8, 11 as u8, 11 as u8, 11 as u8, 11 as u8, 15 as u8, 15 as u8, 15 as u8, 15 as u8);
+  let full = __u8x16_splat(255 as u8);
+  let none = __u8x16_splat(0 as u8);
+  let half = __u16x8_splat(127);
   unsafe {
-    for row in y0..y1 {
-      let to = f.bits + (row * f.stride * 4) as usize;
-      for col in x0..x1 {
-        let k = 4 * ((row - y) * w + col - x);
-        let a = rgba[k + 3] as i32;
-        if (a != 0) {
-          let at = to + (col * 4) as usize;
-          __store_i32(at, premultiplied_over(rgba[k] as i32, rgba[k + 1] as i32, rgba[k + 2] as i32, a, __load_i32(at)));
-        }
+    for i in 0..n / 4 {
+      let at = to + (i * 16) as usize;
+      let v = __u8x16_load_view(rgba, from + i * 16);
+      let a = __u8x16_swizzle(v, alphas);
+      let keep = full - a;
+      let d = __u8x16_load_ptr(at);
+      let lo = by_255(__u8x16_widen_lo(d) * __u8x16_widen_lo(keep) + half) + __u8x16_widen_lo(v);
+      let hi = by_255(__u8x16_widen_hi(d) * __u8x16_widen_hi(keep) + half) + __u8x16_widen_hi(v);
+      __u8x16_store(at, __u8x16_select(d, __u16x8_narrow(lo, hi), __u8x16_eq(a, none)));
+    }
+    for i in n / 4 * 4..n {
+      let k = from + 4 * i;
+      let a = rgba[k + 3] as i32;
+      if (a != 0) {
+        let at = to + (i * 4) as usize;
+        __store_i32(at, premultiplied_over(rgba[k] as i32, rgba[k + 1] as i32, rgba[k + 2] as i32, a, __load_i32(at)));
       }
     }
   }
@@ -286,6 +384,7 @@ function premultiplied_over(r: i32, g: i32, b: i32, a: i32, under: i32): i32 {
   return rgba(part(r, 0), part(g, 8), part(b, 16), part(a, 24));
 }
 
+// The pixel word at x and y, or 0 outside the frame.
 pub function (f: Frame) pixel(x: i32, y: i32): i32 {
   if (x < 0 || y < 0 || x >= f.width || y >= f.height) {
     return 0;
@@ -319,31 +418,102 @@ function put(f: Frame, x: i32, y: i32, color: i32, a: i32): void {
   }
 }
 
-function dist(x: i32, y: i32, cx: f64, cy: f64): f64 {
-  let dx = x as f64 + 0.5 - cx;
-  let dy = y as f64 + 0.5 - cy;
-  return (dx * dx + dy * dy).sqrt();
-}
-
 // Fills the disc of radius `r` around cx and cy. Each pixel of the edge
 // takes the part of `color` that the disc covers.
 pub function (f: Frame) disc(cx: i32, cy: i32, r: i32, color: i32): void {
-  f.ring(cx, cy, r, r + 1, color);
+  f.ring(cx, cy, r, r, color);
 }
 
 // Fills the band of `width` pixels inside the circle of radius `r` around cx
 // and cy, with smooth edges.
 pub function (f: Frame) ring(cx: i32, cy: i32, r: i32, width: i32, color: i32): void {
-  let ox = cx as f64;
-  let oy = cy as f64;
+  if (r <= 0 || width <= 0 || alpha_of(color) == 0) {
+    return;
+  }
   let outer = r as f64;
-  let inner = (r - width) as f64;
-  for y in cy - r - 1..cy + r + 1 {
-    for x in cx - r - 1..cx + r + 1 {
-      let d = dist(x, y, ox, oy);
-      let a = cover(d, outer) - cover(d, inner);
-      put(f, x, y, color, a);
+  let inner = outer - width as f64;
+  // Squared radii separate the solid runs from the two antialiased edges.
+  let full = (outer - 0.5) * (outer - 0.5);
+  let hole = if (inner < 0.5) { -1.0 } else { (inner - 0.5) * (inner - 0.5) };
+  let band = if (inner < 0.0) { -1.0 } else { (inner + 0.5) * (inner + 0.5) };
+  let edge = (outer + 0.5) * (outer + 0.5);
+  let x0 = (cx as i64 - r as i64).clamp(0i64, f.width as i64) as i32;
+  let x1 = (cx as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
+  let y0 = (cy as i64 - r as i64).clamp(0i64, f.height as i64) as i32;
+  let y1 = (cy as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
+  for y in y0..y1 {
+    let dy = y as f64 + 0.5 - cy as f64;
+    let dy2 = dy * dy;
+    // A pixel is solid from `full` to `band`, and an edge out to `edge` and
+    // in to `hole`.
+    let (f0, f1) = span(cx, dy2, full, false, x0, x1);
+    let (b0, b1) = if (band < 0.0) { (f0, f0) } else { span(cx, dy2, band, true, x0, x1) };
+    let (e0, e1) = span(cx, dy2, edge, true, x0, x1);
+    let (h0, h1) = if (hole < 0.0) { (b0, b0) } else { span(cx, dy2, hole, false, x0, x1) };
+    if (b0 >= b1) {
+      solid(f, f0, f1, y, color);
+    } else {
+      solid(f, f0, b0, y, color);
+      solid(f, b1, f1, y, color);
+      ring_edge(f, b0, if (h0 >= h1) { b1 } else { h0 }, y, cx, dy2, outer, inner, color);
+      ring_edge(f, if (h0 >= h1) { b1 } else { h1 }, b1, y, cx, dy2, outer, inner, color);
     }
+    ring_edge(f, e0, f0, y, cx, dy2, outer, inner, color);
+    ring_edge(f, f1, e1, y, cx, dy2, outer, inner, color);
+  }
+}
+
+// The distance squared from the centre `cx` of pixel x of a row whose
+// distance squared from the centre is `dy2`.
+function squared_at(x: i32, cx: i32, dy2: f64): f64 {
+  let dx = x as f64 + 0.5 - cx as f64;
+  return dx * dx + dy2;
+}
+
+// The span [a, b) of the pixels within [lo, hi) of a row whose distance
+// squared from the centre is at most `t`, or below `t` when `strict`. The
+// distance falls to the pixel `cx` and rises after it, so the pixels are one
+// span, and the ends of the span have the same distance. An empty span is at
+// `cx` clamped to [lo, hi], which each span of the row reaches.
+function span(cx: i32, dy2: f64, t: f64, strict: boolean, lo: i32, hi: i32): (i32, i32) {
+  let mid = clamp(cx, lo, hi);
+  if (!within(squared_at(cx, cx, dy2), t, strict)) {
+    return (mid, mid);
+  }
+  let room = t - dy2;
+  let s = if (room > 0.0) { room.sqrt() } else { 0.0 };
+  let b = (cx as f64 - 0.5 + s).floor() as i64;
+  if (b < cx as i64) {
+    b = cx as i64;
+  }
+  while (b > cx as i64 && !within(squared_at(b as i32, cx, dy2), t, strict)) {
+    b -= 1i64;
+  }
+  while (within(squared_at((b + 1i64) as i32, cx, dy2), t, strict)) {
+    b += 1i64;
+  }
+  let a = 2i64 * (cx as i64) - 1i64 - b;
+  let first = a.clamp(lo as i64, hi as i64) as i32;
+  let end = (b + 1i64).clamp(lo as i64, hi as i64) as i32;
+  return if (first < end) { (first, end) } else { (mid, mid) };
+}
+
+function within(v: f64, t: f64, strict: boolean): boolean {
+  return if (strict) { v < t } else { v <= t };
+}
+
+function solid(f: Frame, a: i32, b: i32, y: i32, color: i32): void {
+  if (a < b) {
+    f.fill(a, y, b - a, 1, color);
+  }
+}
+
+// The pixels [a, b) of the edge of a ring, each with the part of `color` that
+// the ring covers.
+function ring_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, outer: f64, inner: f64, color: i32): void {
+  for x in a..b {
+    let d = squared_at(x, cx, dy2).sqrt();
+    put(f, x, y, color, cover(d, outer) - cover(d, inner));
   }
 }
 
@@ -351,6 +521,9 @@ pub function (f: Frame) ring(cx: i32, cy: i32, r: i32, width: i32, color: i32): 
 // rounded to radius `r` and smooth edges. A radius of half the height makes
 // a pill.
 pub function (f: Frame) round_rect(x: i32, y: i32, w: i32, h: i32, r0: i32, color: i32): void {
+  if (alpha_of(color) == 0) {
+    return;
+  }
   let r = r0;
   if (r > w / 2) {
     r = w / 2;
@@ -361,19 +534,47 @@ pub function (f: Frame) round_rect(x: i32, y: i32, w: i32, h: i32, r0: i32, colo
   f.fill(x + r, y, w - 2 * r, h, color);
   f.fill(x, y + r, r, h - 2 * r, color);
   f.fill(x + w - r, y + r, r, h - 2 * r, color);
-  corner(f, x + r, y + r, x, y, r, color);
-  corner(f, x + w - r, y + r, x + w - r, y, r, color);
-  corner(f, x + r, y + h - r, x, y + h - r, r, color);
-  corner(f, x + w - r, y + h - r, x + w - r, y + h - r, r, color);
+  corner(f, x + r, y + r, x, y, r, color, false);
+  corner(f, x + w - r, y + r, x + w - r, y, r, color, false);
+  corner(f, x + r, y + h - r, x, y + h - r, r, color, false);
+  corner(f, x + w - r, y + h - r, x + w - r, y + h - r, r, color, false);
 }
 
-// The square of side `r` at x0 and y0, covered by the circle of radius `r`
-// around cx and cy.
-function corner(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32): void {
-  for y in y0..y0 + r {
-    for x in x0..x0 + r {
-      put(f, x, y, color, cover(dist(x, y, cx as f64, cy as f64), r as f64));
+// Paints the part inside a quarter circle, or its complement for clipping
+// an image. Each row has at most one solid span and one antialiased edge.
+function corner(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32, outside: boolean): void {
+  let x1 = (x0 as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
+  let y1 = (y0 as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
+  let left = clamp(x0, 0, f.width);
+  if (left >= x1) {
+    return;
+  }
+  let radius = r as f64;
+  let inner = (radius - 0.5) * (radius - 0.5);
+  let outer = (radius + 0.5) * (radius + 0.5);
+  for y in clamp(y0, 0, f.height)..y1 {
+    let dy = y as f64 + 0.5 - cy as f64;
+    let dy2 = dy * dy;
+    // A pixel is inside to `inner`, an edge to `outer`, and outside after it.
+    let (i0, i1) = span(cx, dy2, inner, false, left, x1);
+    let (o0, o1) = span(cx, dy2, outer, true, left, x1);
+    if (outside) {
+      solid(f, left, o0, y, color);
+      solid(f, o1, x1, y, color);
+    } else {
+      solid(f, i0, i1, y, color);
     }
+    corner_edge(f, o0, i0, y, cx, dy2, radius, color, outside);
+    corner_edge(f, i1, o1, y, cx, dy2, radius, color, outside);
+  }
+}
+
+// The pixels [a, b) of the edge of a corner, each with the part of `color`
+// that the corner covers, or that it leaves when `outside`.
+function corner_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, radius: f64, color: i32, outside: boolean): void {
+  for x in a..b {
+    let c = cover(squared_at(x, cx, dy2).sqrt(), radius);
+    put(f, x, y, color, if (outside) { 15 - c } else { c });
   }
 }
 ```
@@ -406,19 +607,38 @@ pub function (img: Image) scaled(w: i32, h: i32): Image {
   let px = img.pixels;
   let sx = img.width as f64 / (w as f64);
   let sy = img.height as f64 / (h as f64);
-  let out: u8[] = [];
+  let cols = __alloc_i32(2 * w);
+  let weights = __alloc_f64(w);
+  for x in 0..w {
+    let (x0, x1, tx) = nearest(x, sx, img.width);
+    cols = cols.with(2 * x, x0 * 4).with(2 * x + 1, x1 * 4);
+    weights = weights.with(x, tx);
+  }
+  let half = __f64x2_splat(0.5);
+  // 2^52: a whole number from 0 to 255 plus it has that number in its low byte.
+  let point = __f64x2_splat(4503599627370496.0);
+  let out = __alloc_u8(w * h * 4);
   for y in 0..h {
     let (y0, y1, ty) = nearest(y, sy, img.height);
+    let up = y0 * img.width * 4;
+    let down = y1 * img.width * 4;
+    let tyv = __f64x2_splat(ty);
     for x in 0..w {
-      let (x0, x1, tx) = nearest(x, sx, img.width);
-      let a = (y0 * img.width + x0) * 4;
-      let b = (y0 * img.width + x1) * 4;
-      let c = (y1 * img.width + x0) * 4;
-      let d = (y1 * img.width + x1) * 4;
-      for k in 0..4 {
-        let top = px[a + k] as f64 + (px[b + k] as f64 - px[a + k] as f64) * tx;
-        let bottom = px[c + k] as f64 + (px[d + k] as f64 - px[c + k] as f64) * tx;
-        out = out.append((top + (bottom - top) * ty + 0.5) as u8);
+      let txv = __f64x2_splat(weights[x]);
+      let a = up + cols[2 * x];
+      let b = up + cols[2 * x + 1];
+      let c = down + cols[2 * x];
+      let d = down + cols[2 * x + 1];
+      // Two channels in each step, each lane with the operations of one.
+      // A channel is from 0 to 255.5, so its floor is the cast to u8.
+      for k in [0, 2] {
+        let pa = __f64x2_of(px[a + k] as f64, px[a + k + 1] as f64);
+        let pc = __f64x2_of(px[c + k] as f64, px[c + k + 1] as f64);
+        let top = pa + (__f64x2_of(px[b + k] as f64, px[b + k + 1] as f64) - pa) * txv;
+        let bottom = pc + (__f64x2_of(px[d + k] as f64, px[d + k + 1] as f64) - pc) * txv;
+        let v = __f64x2_floor(top + (bottom - top) * tyv + half) + point;
+        let at = (y * w + x) * 4 + k;
+        out = out.with(at, (__f64x2_lane_bits(v, 0) & 255u64) as u8).with(at + 1, (__f64x2_lane_bits(v, 1) & 255u64) as u8);
       }
     }
   }
@@ -467,18 +687,21 @@ pub function (f: Frame) image(x: i32, y: i32, w: i32, h: i32, img: Image): void 
   let x1 = clamp(dx + cw, 0, f.width);
   let y0 = clamp(dy, 0, f.height);
   let y1 = clamp(dy + ch, 0, f.height);
-  if (x1 <= x0 || y1 <= y0 || img.pixels.len() < img.width * img.height * 4) {
+  if (x1 <= x0 || y1 <= y0 || img.width as i64 * (img.height as i64) > (img.pixels.len() / 4) as i64) {
     return;
   }
-  let px = img.pixels;
-  for row in y0..y1 {
+  // Copy full contiguous rows in one pass. Clipped or padded rows each
+  // need their own copy.
+  let n = (x1 - x0) * 4;
+  let end = y1;
+  if (x1 - x0 == img.width && x1 - x0 == f.stride) {
+    n *= y1 - y0;
+    end = y0 + 1;
+  }
+  for row in y0..end {
     let from = ((sy + row - dy) * img.width + sx + x0 - dx) * 4;
     unsafe {
-      let to = f.bits + ((row * f.stride + x0) * 4) as usize;
-      for i in 0..x1 - x0 {
-        let k = from + i * 4;
-        __store_i32(to + (i * 4) as usize, rgba(px[k] as i32, px[k + 1] as i32, px[k + 2] as i32, px[k + 3] as i32));
-      }
+      __memcpy(f.bits + ((row * f.stride + x0) * 4) as usize, __bytes_data(img.pixels[from:from + n]), n);
     }
   }
 }
@@ -487,18 +710,13 @@ pub function (f: Frame) image(x: i32, y: i32, w: i32, h: i32, img: Image): void 
 // h, outside the quarter circles of radius `r`, with smooth edges. Over an
 // opaque image it gives the image rounded corners.
 pub function (f: Frame) clip_corners(x: i32, y: i32, w: i32, h: i32, r: i32, bg: i32): void {
-  outside(f, x + r, y + r, x, y, r, bg);
-  outside(f, x + w - r, y + r, x + w - r, y, r, bg);
-  outside(f, x + r, y + h - r, x, y + h - r, r, bg);
-  outside(f, x + w - r, y + h - r, x + w - r, y + h - r, r, bg);
-}
-
-function outside(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32): void {
-  for y in y0..y0 + r {
-    for x in x0..x0 + r {
-      put(f, x, y, color, 15 - cover(dist(x, y, cx as f64, cy as f64), r as f64));
-    }
+  if (alpha_of(bg) == 0) {
+    return;
   }
+  corner(f, x + r, y + r, x, y, r, bg, true);
+  corner(f, x + w - r, y + r, x + w - r, y, r, bg, true);
+  corner(f, x + r, y + h - r, x, y + h - r, r, bg, true);
+  corner(f, x + w - r, y + h - r, x + w - r, y + h - r, r, bg, true);
 }
 ```
 
@@ -698,12 +916,27 @@ function dot(f: Frame, x: i32, y: i32, scale: i32, color: i32, a: i32): void {
 }
 
 function glyph(f: Frame, x: i32, y: i32, c: i32, scale: i32, color: i32): void {
+  let right = x as i64 + font.CELL_W as i64 * (scale as i64);
+  let bottom = y as i64 + font.CELL_H as i64 * (scale as i64);
+  if (scale <= 0 || right <= 0 || bottom <= 0 || x >= f.width || y >= f.height) {
+    return;
+  }
+  let x0 = if (x < 0) { (-(x as i64) / (scale as i64)) as i32 } else { 0 };
+  let y0 = if (y < 0) { (-(y as i64) / (scale as i64)) as i32 } else { 0 };
+  let x1 = if (right > f.width as i64) { ((f.width as i64 - x as i64 - 1i64) / (scale as i64) + 1i64) as i32 } else { font.CELL_W };
+  let y1 = if (bottom > f.height as i64) { ((f.height as i64 - y as i64 - 1i64) / (scale as i64) + 1i64) as i32 } else { font.CELL_H };
   let g = font.glyph_index(c);
-  for gy in 0..font.CELL_H {
-    for gx in 0..font.CELL_W {
+  for gy in y0..y1 {
+    for gx in x0..x1 {
       let a = font.glyph_coverage(g, gx, gy);
       if (a > 0) {
-        dot(f, x + gx * scale, y + gy * scale, scale, color, a);
+        let px = x + gx * scale;
+        let py = y + gy * scale;
+        if (scale >= 4) {
+          f.fill(px, py, scale, scale, with_alpha(color, weight(color, a)));
+        } else {
+          dot(f, px, py, scale, color, a);
+        }
       }
     }
   }
@@ -712,12 +945,16 @@ function glyph(f: Frame, x: i32, y: i32, c: i32, scale: i32, color: i32): void {
 // Draws `s` with the top-left corner of its first cell at x and y, in the
 // pixel word `color`, at `scale`.
 pub function (f: Frame) text(x: i32, y: i32, s: string, scale: i32, color: i32): void {
-  let at = x;
+  if (scale <= 0 || y >= f.height || y as i64 + font.CELL_H as i64 * (scale as i64) <= 0) {
+    return;
+  }
+  let advance = font.CELL_W as i64 * (scale as i64);
+  let at = x as i64;
   let i = 0;
-  while (i < s.len()) {
+  while (i < s.len() && at < f.width as i64) {
     let (c, n) = code_point(s, i);
-    glyph(f, at, y, c, scale, color);
-    at += font.CELL_W * scale;
+    glyph(f, at as i32, y, c, scale, color);
+    at += advance;
     i += n;
   }
 }

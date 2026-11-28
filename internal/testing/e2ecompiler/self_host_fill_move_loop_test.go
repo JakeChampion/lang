@@ -41,6 +41,15 @@ const fillMoveLoopFunctions = `@noinline function fill8(own a: u8[], at: i32, n:
   while (i < n) { w = w.with(i, w[i + 7]); i += 1; }
   return w;
 }
+@noinline function ahead8(own w: u8[], n: i32): u8[] {
+  let i = 0;
+  while (i < n) { w = w.with(i + 7, w[i]); i += 1; }
+  return w;
+}
+@noinline function shift8(own w: u8[], n: i32): u8[] {
+  for i in 0..n { w = w.with(i + 2, w[i + 9]); }
+  return w;
+}
 @noinline function move8(own w: u8[], at: i32, from: i32, n: i32): u8[] {
   let i = 0;
   while (i < n) { w = w.with(at + i, w[from + i]); i += 1; }
@@ -211,6 +220,8 @@ const fillMoveLoopMain = `function main(): i32 {
   }
   let s = slide8(seq8(64), 50);
   if (!same8(s, rmove8(seq8(64), 0, 7, 50))) { return 4; }
+  if (!same8(ahead8(seq8(64), 50), rmove8(seq8(64), 7, 0, 50))) { return 20; }
+  if (!same8(shift8(seq8(64), 50), rmove8(seq8(64), 2, 9, 50))) { return 21; }
   let f = fill8(seq8(50), 3, 9, 200u8);
   if (f.len() != 50 || f[2] != seq8(50)[2] || f[3] != 200u8 || f[11] != 200u8 || f[12] != seq8(50)[12]) { return 5; }
   let z = zero32(seq32(40), 40);
@@ -288,6 +299,23 @@ func TestSelfHostFillMoveLoops(t *testing.T) {
 					t.Errorf("no loop became a call to %s", name)
 				}
 			}
+			// The checks of these loops are grouped into one probe, which the
+			// move kernel replaces.
+			for _, fn := range []string{"slide8", "ahead8", "shift8"} {
+				body := asmFunction(string(assembly), "__fn_"+fn+":")
+				call := regexp.MustCompile(`(?m)^\s+(?:call|bl|jmp|b) L?__fn___fern_arr_move_u8(?:\.r)?\s*$`)
+				if target == "wasm32-wasi" {
+					bodies := wasmFuncBodies(string(assembly), "$"+fn+" ")
+					body = strings.Join(bodies, "\n")
+					call = regexp.MustCompile(`(?m)call \$__fern_arr_move_u8\b`)
+				}
+				if body == "" {
+					t.Fatalf("no function %s in the assembly", fn)
+				}
+				if !call.MatchString(body) {
+					t.Errorf("the loop of %s did not become a call to __fern_arr_move_u8:\n%s", fn, body)
+				}
+			}
 			if target == "wasm32-wasi" {
 				bin := cli.wasmComponent(t, src, "FERN_SANITIZE=1", "FERN_LEAKCHECK=1")
 				out, err := exec.Command(e2eharness.Wasmtime(t), "run", bin).CombinedOutput()
@@ -305,14 +333,16 @@ func TestSelfHostFillMoveLoops(t *testing.T) {
 func TestSelfHostFillMoveLoopBounds(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	calls := map[string]string{
-		"fill-end":   "fill8(seq8(10), 5, 6, 1u8)",
-		"fill-start": "fill8(seq8(10), 0 - 1, 2, 1u8)",
-		"move-read":  "move8(seq8(10), 0, 5, 6)",
-		"move-write": "move8(seq8(10), 5, 0, 6)",
-		"fill-wide":  "fill32(seq32(10), 9, 2, 3)",
-		"move-wide":  "move32(seq32(10), 0, 9, 2)",
-		"fill-half":  "fill16(seq16(10), 9, 2, 1 as u16)",
-		"move-half":  "movei16(seqi16(10), 0, 9, 2)",
+		"fill-end":    "fill8(seq8(10), 5, 6, 1u8)",
+		"fill-start":  "fill8(seq8(10), 0 - 1, 2, 1u8)",
+		"move-read":   "move8(seq8(10), 0, 5, 6)",
+		"move-write":  "move8(seq8(10), 5, 0, 6)",
+		"fill-wide":   "fill32(seq32(10), 9, 2, 3)",
+		"move-wide":   "move32(seq32(10), 0, 9, 2)",
+		"fill-half":   "fill16(seq16(10), 9, 2, 1 as u16)",
+		"move-half":   "movei16(seqi16(10), 0, 9, 2)",
+		"slide-read":  "slide8(seq8(10), 4)",
+		"ahead-write": "ahead8(seq8(10), 4)",
 	}
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 		for name, call := range calls {
@@ -404,5 +434,96 @@ func TestSelfHostFillMoveKeepsOtherElements(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// zeros fills each element of a new array with zero. The other functions
+// have a fill that must stay: past writes one element more than the array
+// has, ones writes a value that is not zero, tail starts at element 1, and
+// again fills an array that it did not make.
+const zeroFillOfNewArray = `@noinline function zeros(n: i32): i32[] {
+  let a = __alloc_i32(n);
+  for i in 0..n { a = a.with(i, 0); }
+  return a;
+}
+@noinline function past(n: i32): i32[] {
+  let a = __alloc_i32(n);
+  for i in 0..n + 1 { a = a.with(i, 0); }
+  return a;
+}
+@noinline function ones(n: i32): i32[] {
+  let a = __alloc_i32(n);
+  for i in 0..n { a = a.with(i, 1); }
+  return a;
+}
+@noinline function tail(n: i32): i32[] {
+  let a = __alloc_i32(n);
+  for i in 1..n { a = a.with(i, 0); }
+  return a;
+}
+@noinline function again(own a: i32[], n: i32): i32[] {
+  for i in 0..n { a = a.with(i, 0); }
+  return a;
+}
+@noinline function sum(a: i32[]): i32 {
+  let s = 0;
+  for v in a { s += v; }
+  return s;
+}
+`
+
+const zeroFillOfNewArrayMain = `function main(): i32 {
+  let z = zeros(300);
+  if (z.len() != 300 || sum(z) != 0) { return 1; }
+  if (zeros(0).len() != 0) { return 2; }
+  let o = ones(6);
+  if (sum(o) != 6) { return 3; }
+  let cleared = again(o, 6);
+  if (cleared.len() != 6 || sum(cleared) != 0) { return 4; }
+  if (sum(again(ones(6), 4)) != 2) { return 5; }
+  if (sum(tail(5)) != 0) { return 6; }
+  return 0;
+}`
+
+// A typed allocation makes each element zero, so a loop that then writes zero
+// to each element of the new array does nothing, and the compiler removes it.
+// The allocation and the loop must take the same count, or the loop can leave
+// the array and must abort.
+func TestSelfHostZeroFillOfNewArrayIsRemoved(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	program := zeroFillOfNewArray + zeroFillOfNewArrayMain
+	src := filepath.Join(t.TempDir(), "zeros.fern")
+	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		asm, err := os.ReadFile(cli.emit(t, src, target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		const fill = "__fern_arr_fill_u32"
+		if body := tailCallBody(t, string(asm), "zeros"); strings.Contains(body, fill) {
+			t.Errorf("%s: zeros fills the array that its allocation zeroed:\n%s", target, body)
+		}
+		for _, name := range []string{"ones", "again"} {
+			if body := tailCallBody(t, string(asm), name); !strings.Contains(body, fill) {
+				t.Errorf("%s: %s has no call of %s, so the test does not see the fill that zeros must not have:\n%s", target, name, fill, body)
+			}
+		}
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		if stderr, code := cli.exitOf(t, program, target, "FERN_LEAKCHECK=1", "FERN_SANITIZE=1"); code != 0 {
+			t.Errorf("%s: exit %d, want 0\n%s", target, code, stderr)
+		}
+		stderr, code := cli.exitOf(t, zeroFillOfNewArray+"function main(): i32 { return past(3).len(); }", target)
+		if target == "wasm32-wasi" {
+			if code == 0 {
+				t.Errorf("%s: a loop one past the new array exits 0, want a trap\n%s", target, stderr)
+			}
+			continue
+		}
+		if code != 134 || !strings.Contains(stderr, "fern: array index out of range") {
+			t.Errorf("%s: a loop one past the new array exits %d, want array abort 134\n%s", target, code, stderr)
+		}
 	}
 }

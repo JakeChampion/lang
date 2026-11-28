@@ -101,9 +101,6 @@ Two cases keep more:
 - `-R` reads the input in blocks, as pigz does. The port keeps the input
   from the start of the current block, because the block ends at a hit of
   the hash. Level 11 also keeps the 32 KiB before the block.
-- With `-lv`, the port keeps all of a zip file in memory, for the comment
-  of its central directory.
-
 When data does not decode, the standard output has the output before the
 error, as in pigz. For deflate data, that is the output of each symbol
 before the error. For compress data, it is each full buffer of 32 KiB. A
@@ -143,14 +140,27 @@ two parts:
   compressed length. So the zip entry of `-11 -K -p 1` has a compressed
   length of zero, and the port writes the same bytes.
 
-The output does not depend on the count of processes above 1. As in
-pigz, the compression is a queue of jobs. A job is about 1 MiB of whole
-blocks, and a `std/worker` worker compresses it. Up to n jobs run at a
-time.
+The output does not depend on the count of processes above 1, or on the
+size of the jobs. As in pigz, the compression is a queue of jobs, and a
+`std/worker` worker compresses each job. The first n jobs are about 1 MiB
+of whole blocks, so a small input still runs on each process. Each later
+job is two times as large as the job before it, up to 2 MiB.
 
-The parent reads the input and writes the output of each job in
-order. After it writes the output of a job, it starts the next job. So the
-other jobs do not wait for the slowest one.
+When the input is a regular file, its size is known. Then a job is at most
+the rest of the input divided by 2n, in whole blocks, and at least the size
+of a first job. So the last jobs are small, and no process waits at the end
+for one large job. The standard input and a symbolic link keep the jobs
+above.
+
+A `worker.pool` of n processes compresses the jobs. Each process stays up
+for the whole run, and it gets each job and gives back its output through
+a pipe. So a job does not start a process. The parent gives a job to an
+idle process when any job ends, and it writes the output of each job in
+order. At most 2n jobs are between the next job to write and the last job
+that started. So a slow job does not stop the other processes.
+
+With `-R`, a worker of `worker.spawn` compresses each group of jobs, and
+the parent starts a group when any group ends (`worker.wait_any`).
 
 On macOS and on wasm32-wasi, `std/worker` runs the workers inline
 (#15584).
@@ -313,9 +323,6 @@ The messages and the exit codes are those of pigz 2.8. Some examples:
 - Speed: compression is not yet as fast as pigz (see the table). The
   causes that "Speed" gives are not fixed. Level 11 is about 1.5 times
   slower than pigz.
-
-- With `-lv`, the port keeps all of a zip file in memory, for the comment
-  of its central directory.
 
 - With `-N`, a header name that is not UTF-8 gives another output name.
   pigz uses the bytes of the name. A Fern path is a `string`, which is

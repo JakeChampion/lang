@@ -89,7 +89,9 @@ function long_pair(own samples: f32[], own overlap: f32[], at: i32, other: i32, 
 function long_output(value: f32x4, own samples: f32[], own overlap: f32[], at: i32, other: i32, ov: i32, ov_other: i32, window: i32, i: i32): (f32[], f32[]) {
   let co = __f32x4_of(__f32x4_lane(value, 0), __f32x4_lane(value, 2), 0.0f32, 0.0f32);
   let si = __f32x4_of(__f32x4_lane(value, 1), __f32x4_lane(value, 3), 0.0f32, 0.0f32);
-  if ((i & 1) != 0) { si = -si; }
+  if ((i & 1) != 0) {
+    si = -si;
+  }
   let old = __f32x4_of(overlap[ov + i], overlap[ov_other + i], 0.0f32, 0.0f32);
   let sum = co * __f32x4_splat(tables.G_TWID9[9 + i]) + si * __f32x4_splat(tables.G_TWID9[i]);
   let next = co * __f32x4_splat(tables.G_TWID9[i]) - si * __f32x4_splat(tables.G_TWID9[9 + i]);
@@ -148,18 +150,15 @@ function short_blocks(own samples: f32[], own overlap: f32[], base: i32, ov_at: 
   for block in 0..count {
     let at = base + block * 18;
     let ov = ov_at + block * 9;
-    let tmp: f32[] = [];
-    for i in 0..18 {
-      tmp = tmp.append(samples[at + i]);
-    }
+    // The three windows read the block before the first store writes it.
+    let a = short_values(samples, at, overlap[ov + 6], overlap[ov + 7], overlap[ov + 8]);
+    let b = short_values(samples, at + 1, a.o0, a.o1, a.o2);
+    let c = short_values(samples, at + 2, b.o0, b.o1, b.o2);
     for i in 0..6 {
       samples = samples.with(at + i, overlap[ov + i]);
     }
-    let a = short_values(tmp, 0, overlap[ov + 6], overlap[ov + 7], overlap[ov + 8]);
     samples = store_short(samples, at + 6, a);
-    let b = short_values(tmp, 1, a.o0, a.o1, a.o2);
     samples = store_short(samples, at + 12, b);
-    let c = short_values(tmp, 2, b.o0, b.o1, b.o2);
     overlap = store_short(overlap, ov, c).with(ov + 6, c.o0).with(ov + 7, c.o1).with(ov + 8, c.o2);
   }
   return (samples, overlap);
@@ -225,12 +224,6 @@ function butterfly8(own t: f32[], at: i32): f32[] {
   x0 = xt - x6;
   xt += x6;
   return t.with(at + 1, (xt + x7) * 0.50979561f32).with(at + 2, (x4 + x3) * 0.54119611f32).with(at + 3, (x0 - x5) * 0.60134488f32).with(at + 5, (x0 + x5) * 0.89997619f32).with(at + 6, (x4 - x3) * 1.30656302f32).with(at + 7, (xt - x7) * 2.56291556f32);
-}
-
-function dct32_tail(own samples: f32[], base: i32): f32[] {
-  let t = spectral.zeros(32);
-  let (result, _) = dct32_tail_into(samples, base, t);
-  return result;
 }
 
 function dct32_tail_into(own samples: f32[], base: i32, own t: f32[]): (f32[], f32[]) {
@@ -304,14 +297,47 @@ function butterfly8x4(own t: f32[], at: i32): f32[] {
   return __f32x4_with(t, at + 28, (xt - x7) * __f32x4_splat(2.56291556f32));
 }
 
-function dct32x4(own samples: f32[], base: i32, groups: i32): f32[] {
-  let t = spectral.zeros(128);
-<<four-lane DCT body>>
-  return samples;
-}
-
 function dct32x4_into(own samples: f32[], base: i32, groups: i32, own t: f32[]): (f32[], f32[]) {
-<<four-lane DCT body>>
+  for group in 0..groups {
+    let k = group * 4;
+    for i in 0..8 {
+      let x0 = __f32x4_load(samples, base + k + i * 18);
+      let x1 = __f32x4_load(samples, base + k + (15 - i) * 18);
+      let x2 = __f32x4_load(samples, base + k + (16 + i) * 18);
+      let x3 = __f32x4_load(samples, base + k + (31 - i) * 18);
+      let t0 = x0 + x3;
+      let t1 = x1 + x2;
+      let t2 = (x1 - x2) * __f32x4_splat(tables.G_SEC[3 * i]);
+      let t3 = (x0 - x3) * __f32x4_splat(tables.G_SEC[3 * i + 1]);
+      let factor = __f32x4_splat(tables.G_SEC[3 * i + 2]);
+      t = __f32x4_with(t, i * 4, t0 + t1);
+      t = __f32x4_with(t, (8 + i) * 4, (t0 - t1) * factor);
+      t = __f32x4_with(t, (16 + i) * 4, t3 + t2);
+      t = __f32x4_with(t, (24 + i) * 4, (t3 - t2) * factor);
+    }
+    for i in 0..4 {
+      t = butterfly8x4(t, i * 32);
+    }
+    for i in 0..8 {
+      let at = base + k + i * 4 * 18;
+      let y0 = __f32x4_load(t, i * 4);
+      let a = __f32x4_load(t, (16 + i) * 4);
+      let b = __f32x4_load(t, (24 + i) * 4);
+      let y1 = a + b;
+      let y2 = __f32x4_load(t, (8 + i) * 4);
+      let y3 = b;
+      if (i < 7) {
+        let c = __f32x4_load(t, (24 + i + 1) * 4);
+        y1 += c;
+        y2 += __f32x4_load(t, (8 + i + 1) * 4);
+        y3 = __f32x4_load(t, (16 + i + 1) * 4) + b + c;
+      }
+      samples = __f32x4_with(samples, at, y0);
+      samples = __f32x4_with(samples, at + 18, y1);
+      samples = __f32x4_with(samples, at + 36, y2);
+      samples = __f32x4_with(samples, at + 54, y3);
+    }
+  }
   return (samples, t);
 }
 
@@ -388,51 +414,36 @@ function synth(samples: [f32], base: i32, channels: i32, own lines: f32[], offse
   return (lines, output);
 }
 
-pub function granule(own qmf: f32[], own samples: f32[], channels: i32, own output: f32[], out_at: i32): (f32[], f32[]) {
-  return granule_columns(qmf, samples, channels, 18, output, out_at);
-}
+// Seed 15 history columns followed by space for two granules.
+// An MPEG-2 frame uses the space of one granule.
+pub const FRAME_LINES: i32 = 960 + 36 * 64;
 
-// Layer II supplies twelve columns with the same 18-column subband stride.
-pub function granule12(own qmf: f32[], own samples: f32[], channels: i32, own output: f32[], out_at: i32): (f32[], f32[]) {
-  return granule_columns(qmf, samples, channels, 12, output, out_at);
-}
-
-function granule_columns(own qmf: f32[], own samples: f32[], channels: i32, columns: i32, own output: f32[], out_at: i32): (f32[], f32[]) {
-  for ch in 0..channels {
-    samples = dct32x4(samples, ch * 576, columns / 4);
-    if (columns == 18) {
-      samples = dct32_tail(samples, ch * 576);
-    }
+// The caller keeps `lines` between frames. Only the history is copied, because `synth`
+// writes each new line before it reads it. An array of another length is replaced.
+pub function frame_lines_into(own lines: f32[], history: [f32]): f32[] {
+  if (lines.len() != FRAME_LINES) {
+    lines = spectral.zeros(FRAME_LINES);
   }
-  let lines = spectral.zeros((15 + columns) * 64);
-<<polyphase synthesis body>>
-  return (qmf, output);
-}
-
-// Seed 15 history columns followed by space for two MPEG-1 granules.
-pub function frame_lines(history: [f32]): f32[] {
-  let lines: f32[] = [];
-  for sample in history {
-    lines = lines.append(sample);
-  }
-  for _ in 0..36 * 64 {
-    lines = lines.append(0.0f32);
+  for i in 0..960 {
+    lines = lines.with(i, history[i]);
   }
   return lines;
 }
 
-pub function frame_history(own history: f32[], lines: [f32], channels: i32): f32[] {
+// The new history is the 15 columns after the last of `granules` granules.
+pub function frame_history(own history: f32[], lines: [f32], channels: i32, granules: i32): f32[] {
   for i in 0..960 {
     if (channels == 2 || (i & 1) == 0) {
-      history = history.with(i, lines[36 * 64 + i]);
+      history = history.with(i, lines[granules * 18 * 64 + i]);
     }
   }
   return history;
 }
 
-// The caller seeds the first 960 lines with history once per Layer III frame.
+// The caller seeds the first 960 lines with history once for each Layer III frame.
 // Adjacent granules share the trailing 15 columns directly.
-pub function granule_at(own lines: f32[], offset: i32, own samples: f32[], channels: i32, own output: f32[], out_at: i32, own transform: f32[]): (f32[], f32[], f32[]) {
+// It gives back the spectrum, which the transform overwrote, for the next granule.
+pub function granule_at(own lines: f32[], offset: i32, own samples: f32[], channels: i32, own output: f32[], out_at: i32, own transform: f32[]): (f32[], f32[], f32[], f32[]) {
   for ch in 0..channels {
     let (four, scratch) = dct32x4_into(samples, ch * 576, 4, transform);
     let (tail, next) = dct32_tail_into(four, ch * 576, scratch);
@@ -445,11 +456,24 @@ pub function granule_at(own lines: f32[], offset: i32, own samples: f32[], chann
     lines = next;
     output = pcm;
   }
-  return (lines, output, transform);
+  return (lines, output, transform, samples);
 }
 
 function synthesize(own qmf: f32[], samples: [f32], channels: i32, columns: i32, own output: f32[], out_at: i32, own lines: f32[]): (f32[], f32[], f32[]) {
-<<polyphase synthesis body>>
+  for i in 0..15 * 64 {
+    lines = lines.with(i, qmf[i]);
+  }
+  for block in 0..columns / 2 {
+    let i = block * 2;
+    let (next, pcm) = synth(samples, i, channels, lines, i * 64, output, out_at + 32 * channels * i);
+    lines = next;
+    output = pcm;
+  }
+  for i in 0..15 * 64 {
+    if (channels == 2 || (i & 1) == 0) {
+      qmf = qmf.with(i, lines[columns * 64 + i]);
+    }
+  }
   return (qmf, output, lines);
 }
 
@@ -463,77 +487,5 @@ pub function granule12_into(own qmf: f32[], own samples: f32[], channels: i32, o
   }
   let (history, pcm, scratch) = synthesize(qmf, samples, channels, 12, output, out_at, lines);
   return (history, pcm, samples, scratch, transform);
-}
-```
-
-## Shared transform body
-
-Both transform entry points use the same arithmetic.
-The MP3 entry point keeps its original allocation and return path.
-
-```fern
-<<four-lane DCT body>>=
-for group in 0..groups {
-  let k = group * 4;
-  for i in 0..8 {
-    let x0 = __f32x4_load(samples, base + k + i * 18);
-    let x1 = __f32x4_load(samples, base + k + (15 - i) * 18);
-    let x2 = __f32x4_load(samples, base + k + (16 + i) * 18);
-    let x3 = __f32x4_load(samples, base + k + (31 - i) * 18);
-    let t0 = x0 + x3;
-    let t1 = x1 + x2;
-    let t2 = (x1 - x2) * __f32x4_splat(tables.G_SEC[3 * i]);
-    let t3 = (x0 - x3) * __f32x4_splat(tables.G_SEC[3 * i + 1]);
-    let factor = __f32x4_splat(tables.G_SEC[3 * i + 2]);
-    t = __f32x4_with(t, i * 4, t0 + t1);
-    t = __f32x4_with(t, (8 + i) * 4, (t0 - t1) * factor);
-    t = __f32x4_with(t, (16 + i) * 4, t3 + t2);
-    t = __f32x4_with(t, (24 + i) * 4, (t3 - t2) * factor);
-  }
-  for i in 0..4 {
-    t = butterfly8x4(t, i * 32);
-  }
-  for i in 0..8 {
-    let at = base + k + i * 4 * 18;
-    let y0 = __f32x4_load(t, i * 4);
-    let a = __f32x4_load(t, (16 + i) * 4);
-    let b = __f32x4_load(t, (24 + i) * 4);
-    let y1 = a + b;
-    let y2 = __f32x4_load(t, (8 + i) * 4);
-    let y3 = b;
-    if (i < 7) {
-      let c = __f32x4_load(t, (24 + i + 1) * 4);
-      y1 += c;
-      y2 += __f32x4_load(t, (8 + i + 1) * 4);
-      y3 = __f32x4_load(t, (16 + i + 1) * 4) + b + c;
-    }
-    samples = __f32x4_with(samples, at, y0);
-    samples = __f32x4_with(samples, at + 18, y1);
-    samples = __f32x4_with(samples, at + 36, y2);
-    samples = __f32x4_with(samples, at + 54, y3);
-  }
-}
-```
-
-## Shared synthesis body
-
-Both synthesis entry points use the same arithmetic and history update.
-The Layer II entry point returns its temporary arrays for reuse within one frame.
-
-```fern
-<<polyphase synthesis body>>=
-for i in 0..15 * 64 {
-  lines = lines.with(i, qmf[i]);
-}
-for block in 0..columns / 2 {
-  let i = block * 2;
-  let (next, pcm) = synth(samples, i, channels, lines, i * 64, output, out_at + 32 * channels * i);
-  lines = next;
-  output = pcm;
-}
-for i in 0..15 * 64 {
-  if (channels == 2 || (i & 1) == 0) {
-    qmf = qmf.with(i, lines[columns * 64 + i]);
-  }
 }
 ```

@@ -601,6 +601,17 @@ is the number of slots it leaves.
 | `reader_from_fd` | 573 | 1 | 1 |
 | `ffma32` | 574 | 3 | 1 |
 | `aes_dec_blocks` | 575 | 2 | 1 |
+| `wasm_name_lookup` | 576 | 2 | 1 |
+| `sha256x8_hw` | 577 | 0 | 1 |
+| `sha256x8_hw_blocks` | 578 | 2 | 1 |
+| `sha256_hw_digest_block` | 579 | 2 | 1 |
+| `storage_bytes` | 580 | 1 | 1 |
+| `secret_map` | 581 | 1 | 1 |
+| `secret_lock` | 582 | 2 | 1 |
+| `secret_unmap` | 583 | 2 | 1 |
+| `and_not` | 584 | 2 | 1 |
+| `f32_round` | 585 | 1 | 1 |
+| `rotr` | 586 | 1 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

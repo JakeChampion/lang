@@ -344,20 +344,88 @@ function read_label(c0: Comp): (Comp, string) {
   return (savchar(c), label);
 }
 
+// glibc accepts the historical five-byte and six-byte encodings.
+function script_char_width(lead: i32): i32 {
+  if (lead < 0xc2) {
+    return 1;
+  }
+  if (lead < 0xe0) {
+    return 2;
+  }
+  if (lead < 0xf0) {
+    return 3;
+  }
+  if (lead <= 0xf4) {
+    return 4;
+  }
+  if (target_os() != "linux" || lead > 0xfd) {
+    return 1;
+  }
+  return if (lead < 0xf8) { 4 } else if (lead < 0xfc) { 5 } else { 6 };
+}
+
+// A prefix can still be incomplete when the script ends. glibc checks for
+// overlong encodings and surrogates when the final byte arrives.
+function script_second_byte_ok(lead: i32, second: i32): boolean {
+  return match (lead) {
+    0xe0 => second >= 0xa0,
+    0xed => second < 0xa0,
+    0xf0 => second >= 0x90,
+    0xf4 => target_os() == "linux" || second < 0x90,
+    0xf8 => second >= 0x88,
+    0xfc => second >= 0x84,
+    _ => true,
+  };
+}
+
+// Return the end of the bytes that the reader must copy literally. A lead
+// byte that interrupts a pending character resets the decoder.
+function script_char_end(src: u8[], at: i32, width: i32): i32 {
+  let hi = at + 1;
+  while (hi < src.len() && hi - at < width) {
+    let b = src[hi] as i32;
+    if (b < 0x80 || b >= 0xc0) {
+      return if (script_char_width(b) > 1) { hi + 1 } else { hi };
+    }
+    if ((target_os() != "linux" || hi - at == width - 1) && !script_second_byte_ok(src[at] as i32, src[at + 1] as i32)) {
+      break;
+    }
+    hi += 1;
+  }
+  return hi;
+}
+
+// GNU sed tests the first delimiter byte by itself. In a UTF-8 locale,
+// NUL and an incomplete character cannot delimit a command. glibc also
+// accepts the lead bytes of five-byte and six-byte encodings.
+function check_delimiter(c: Comp, slash: i32): void {
+  if (c.o.utf8 && (slash == 0 || script_char_width(slash) > 1)) {
+    bad_prog(c, "delimiter character is not a single-byte character");
+  }
+}
+
 // match_slash reads up to the closing delimiter. A regex turns \n into a
 // newline. An escaped delimiter loses its backslash, but \& keeps it in a
 // replacement whose delimiter is &. In a regex, a bracket expression is
 // copied as it is: the delimiter does not end it, and a backslash in it is
 // a literal character.
 function match_slash(c0: Comp, slash: i32, regex: boolean): (Comp, u8[], boolean) {
+  check_delimiter(c0, slash);
   let c = c0;
   let h = buf_new(32);
   let found = false;
+  let continuation_delim = c.o.utf8 && slash >= 0x80 && slash < 0xc0;
   while (true) {
     c = inchar(c);
     let ch = c.ch;
     if (ch == EOF || ch == 10) {
       break;
+    }
+    if (continuation_delim && ch >= 0xc2) {
+      let end = script_char_end(c.src, c.pos - 1, script_char_width(ch));
+      buf_push_bytes_range(h, c.src, c.pos - 1, end);
+      c = Comp { ...c, pos: end };
+      continue;
     }
     if (ch == slash) {
       found = true;
@@ -1266,7 +1334,7 @@ function compile_translate(c0: Comp, cmd: Cmd): Comp {
   let src = y_text(c, m1.1);
   let dst = y_text(c, m2.1);
   if (c.o.utf8) {
-    return compile_translate_utf8(read_end_of_cmd(c), cmd, chars_of(src), chars_of(dst));
+    return compile_translate_utf8(c, cmd, chars_of(src), chars_of(dst));
   }
   if (src.len() != dst.len()) {
     bad_prog(c, "strings for `y' command are different lengths");
@@ -1305,7 +1373,7 @@ function compile_translate_utf8(c: Comp, cmd: Cmd, src: u8[][], dst: u8[][]): Co
       k -= 1;
     }
   }
-  return push_cmd(c, Cmd { ...cmd, table: table, ymap: pairs });
+  return push_cmd(read_end_of_cmd(c), Cmd { ...cmd, table: table, ymap: pairs });
 }
 
 // chars_of splits UTF-8 text into its characters. A byte that starts no
@@ -1321,8 +1389,7 @@ function chars_of(t: u8[]): u8[][] {
   return out;
 }
 
-function translate_chars(ps: u8[], pairs: u8[][]): u8[] {
-  let h = buf_new(ps.len() + 1);
+function translate_chars(h: usize, ps: u8[], pairs: u8[][]): u8[] {
   let k = 0;
   while (k < ps.len()) {
     let n = bre.utf8_decode(ps, k).1;
@@ -1337,9 +1404,7 @@ function translate_chars(ps: u8[], pairs: u8[][]): u8[] {
     }
     k += n;
   }
-  let out = buf_take_bytes(h);
-  buf_free(h);
-  return out;
+  return buf_take_bytes(h);
 }
 
 // A pair of y matches a character of the text when its first n bytes are
@@ -1362,7 +1427,7 @@ function same_bytes(a: u8[], t: u8[], at: i32, n: i32): boolean {
 // blocks in the trace, and a mark for each e command that ran.
 struct Debug { cmds: u8[][], level: Cell[i32], ran: Cell[boolean[]] }
 
-struct Prog { cmds: Cmd[], rxs: Rx[], subs: Sub[], o: Opts, wfiles: WFile[], rnames: string[], where: string, delim: i32, debug: boolean, dbg: Debug }
+struct Prog { translation: usize, cmds: Cmd[], rxs: Rx[], subs: Sub[], o: Opts, wfiles: WFile[], rnames: string[], where: string, delim: i32, debug: boolean, dbg: Debug }
 
 function finish_program(c0: Comp): Prog {
   let c = c0;
@@ -1372,8 +1437,10 @@ function finish_program(c0: Comp): Prog {
     exit(EXIT_BAD_USAGE);
   }
   let cmds = c.cmds;
+  let needs_translation = false;
   for k in 0..cmds.len() {
     let op = cmds[k].op;
+    needs_translation = needs_translation || op == b'y';
     if (op == b'b' || op == b't' || op == b'T') {
       let name = cmds[k].name;
       let target = cmds.len();
@@ -1390,7 +1457,8 @@ function finish_program(c0: Comp): Prog {
   }
   let delim = if (o.zero) { 0 } else { 10 };
   let none: u8[][] = [];
-  let p = Prog { cmds: cmds, rxs: c.rxs, subs: c.subs, o: o, wfiles: c.wfiles, rnames: c.rnames, where: where, delim: delim, debug: o.debug, dbg: Debug { cmds: none, level: cell_new(0), ran: cell_new(falses(0)) } };
+  let translation = if (needs_translation) { buf_new(64) } else { 0 as usize };
+  let p = Prog { translation: translation, cmds: cmds, rxs: c.rxs, subs: c.subs, o: o, wfiles: c.wfiles, rnames: c.rnames, where: where, delim: delim, debug: o.debug, dbg: Debug { cmds: none, level: cell_new(0), ran: cell_new(falses(0)) } };
   if (!o.debug) {
     return p;
   }
@@ -2587,7 +2655,7 @@ function exec_cmd(p: Prog, own r: Run, pc: i32, cmd: Cmd): (Run, i32) {
     b'w' => (output_ps(p, r, cmd.out + 3), next),
     b'W' => (output_first(p, r, cmd.out + 3), next),
     b'x' => (Run { ...r, ps: r.hold, chomped: r.hchomped, hold: r.ps, hchomped: r.chomped }, next),
-    b'y' => (Run { ...r, ps: if (cmd.table.len() > 0 || !p.o.utf8) { translate(r.ps, cmd.table) } else { translate_chars(r.ps, cmd.ymap) } }, next),
+    b'y' => (Run { ...r, ps: if (cmd.table.len() > 0 || !p.o.utf8) { translate(p.translation, r.ps, cmd.table) } else { translate_chars(p.translation, r.ps, cmd.ymap) } }, next),
     b'z' => (Run { ...r, ps: [] }, next),
     _ => (r, next),
   };
@@ -2607,12 +2675,9 @@ function exit_code(cmd: Cmd): i32 {
   return cmd.num as i32;
 }
 
-function translate(ps: u8[], table: u8[]): u8[] {
-  let h = buf_new(ps.len() + 1);
+function translate(h: usize, ps: u8[], table: u8[]): u8[] {
   buf_push_bytes_mapped(h, ps, table);
-  let out = buf_take_bytes(h);
-  buf_free(h);
-  return out;
+  return buf_take_bytes(h);
 }
 
 // c writes its text at the end of a range, and on every line without one.
@@ -2722,16 +2787,27 @@ function exec_list(p: Prog, own r0: Run, cmd: Cmd): Run {
   let h = r.outs[cur].h;
   let col = 0;
   for b in r.ps {
-    let esc = list_escape(b as i32);
-    if (width > 0 && col + esc.len() > width - 1) {
+    let len = list_width(b);
+    if (width > 0 && col + len > width - 1) {
       buf_push_byte(h, 92);
       buf_push_byte(h, p.delim);
       noted(r, cur, 2, true);
       col = 0;
     }
-    buf_push(h, esc);
-    noted(r, cur, esc.len(), true);
-    col += esc.len();
+    if (len == 1) {
+      buf_push_byte(h, b as i32);
+    } else if (len == 2) {
+      buf_push_byte(h, 92);
+      buf_push_byte(h, list_letter(b));
+    } else {
+      let n = b as i32;
+      buf_push_byte(h, 92);
+      buf_push_byte(h, 48 + (n >> 6));
+      buf_push_byte(h, 48 + (n >> 3 & 7));
+      buf_push_byte(h, 48 + (n & 7));
+    }
+    noted(r, cur, len, true);
+    col += len;
   }
   put_byte(r, cur, 36);
   noted(r, cur, 1, true);
@@ -2741,23 +2817,18 @@ function exec_list(p: Prog, own r0: Run, cmd: Cmd): Run {
   return r;
 }
 
-function list_escape(b: i32): string {
+function list_width(b: u8): i32 {
+  if (b >= 32 && b < 127 && b != 92) {
+    return 1;
+  }
+  return if (b == 92 || b >= 7 && b <= 13) { 2 } else { 4 };
+}
+
+function list_letter(b: u8): i32 {
   if (b == 92) {
-    return "\\\\";
+    return 92;
   }
-  if (b >= 32 && b < 127) {
-    return unsafe { string_from_bytes_unchecked([b as u8]) };
-  }
-  return match (b) {
-    7 => "\\a",
-    8 => "\\b",
-    12 => "\\f",
-    10 => "\\n",
-    13 => "\\r",
-    9 => "\\t",
-    11 => "\\v",
-    _ => "\\" + octal3(b),
-  };
+  return "abtnvfr"[b as i32 - 7] as i32;
 }
 
 // A C char is unsigned on arm64 Linux and Android, and signed on the other targets.
@@ -3613,6 +3684,9 @@ function main(): i32 {
   r = process(p, r);
   close_all(r);
   close_outputs(r);
+  if (p.translation != 0 as usize) {
+    buf_free(p.translation);
+  }
   if (r.bad) {
     return EXIT_BAD_INPUT;
   }

@@ -433,12 +433,84 @@ function move_loop(f: ssasem.Func, ix: Index, l: Loop, update: ssa.SInst): Loop 
   }
   let lifted = lifted_consts(ix, l, [from, at]);
   let allowed = [update.result, read.result, read.args[1], update.args[1], inc.result, inc.args[1]];
-  if (!pure_body(f, ix, l, util.append_all(allowed, lifted))) {
+  let probes = group_probes(ix, f.graph.blocks[ix.blocks[l.body]], l, update.args[1], read.args[1]);
+  if (!pure_body(f, ix, l, util.append_all(util.append_all(allowed, lifted), probes))) {
     return no;
   }
   let out = Loop { ...l, update: update, src: -1, from: from, at: at, kind: MOVE, lifted: lifted };
   if (!closed_body(f, ix, out)) {
     return no;
+  }
+  return out;
+}
+
+struct Offset { ok: boolean, c: i32 }
+
+// `v` as the counter plus an integer literal.
+function counter_offset(ix: Index, v: i32, counter: i32): Offset {
+  if (v == counter) {
+    return Offset { ok: true, c: 0 };
+  }
+  let d = ix.defs[v];
+  if (!addition(d)) {
+    return Offset { ok: false, c: 0 };
+  }
+  let k = if (d.args[0] == counter) { d.args[1] } else if (d.args[1] == counter) { d.args[0] } else { -1 };
+  if (k < 0 || ix.defs[k].kind_tag != ssa.CONST_INT) {
+    return Offset { ok: false, c: 0 };
+  }
+  return Offset { ok: true, c: ix.defs[k].imm };
+}
+
+// The values of the check-only probes of the receiver in `body` that
+// ssabounds.grouped_accesses makes for the write at `at` and the read at
+// `from`. A probe tests `(lo + span) | (lo >> 31)`, so it checks the indices
+// lo and lo + span, and these must be the two indices of the move. The move
+// kernel checks both complete ranges, so the probes go with the loop.
+function group_probes(ix: Index, body: ssa.SBlock, l: Loop, at: i32, from: i32): i32[] {
+  let out: i32[] = [];
+  let counter = l.counter.result;
+  let w = counter_offset(ix, at, counter);
+  let r = counter_offset(ix, from, counter);
+  if (!w.ok || !r.ok) {
+    return out;
+  }
+  for ins in body.insts {
+    if (ins.kind_tag == ssasem.array_get() && ins.imm == ssasem.check_only() && ins.args.len() == 2 && ins.args[0] == l.array.result) {
+      out = util.append_all(out, group_probe(ix, ins, counter, w.c, r.c));
+    }
+  }
+  return out;
+}
+
+function group_probe(ix: Index, probe: ssa.SInst, counter: i32, w: i32, r: i32): i32[] {
+  let none: i32[] = [];
+  let idx = ix.defs[probe.args[1]];
+  if (idx.kind_tag != ssa.BINARY || idx.str != "|" || idx.args.len() != 2) {
+    return none;
+  }
+  let top = ix.defs[idx.args[0]];
+  let sign = ix.defs[idx.args[1]];
+  if (!addition(top) || sign.kind_tag != ssa.BINARY || sign.str != ">>" || sign.args.len() != 2 || sign.args[0] != top.args[0]) {
+    return none;
+  }
+  let span = ix.defs[top.args[1]];
+  if (span.kind_tag != ssa.CONST_INT || !literal(ix, sign.args[1], 31)) {
+    return none;
+  }
+  let lo = top.args[0];
+  let start = counter_offset(ix, lo, counter);
+  if (!start.ok) {
+    return none;
+  }
+  let end = start.c + span.imm;
+  if (!(start.c == w && end == r || start.c == r && end == w)) {
+    return none;
+  }
+  let out = [probe.result, idx.result, top.result, span.result, sign.result, sign.args[1], lo];
+  let base = ix.defs[lo];
+  if (lo != counter) {
+    out = out.append(if (base.args[0] == counter) { base.args[1] } else { base.args[0] });
   }
   return out;
 }
@@ -692,7 +764,7 @@ function may_have_copy_loop(g: ssa.SFunc): boolean {
 }
 
 function copy(result: i32, v: i32): ssa.SInst {
-  return ssa.SInst { kind_tag: ssa.COPY, result: result, args: [v], imm: 0, str: "" };
+  return ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: result, args: [v], imm: 0, str: "" };
 }
 
 function replacement(v: i32, l: Loop, fresh: i32): i32 {
@@ -737,7 +809,7 @@ function wide(): typeinfo.Type {
 }
 
 function emit(sp: Span, kind: i32, args: i32[], text: string, t: typeinfo.Type, next: i32): Span {
-  let ins = ssa.SInst { kind_tag: kind, result: next + sp.insts.len(), args: args, imm: 0, str: text };
+  let ins = ssa.SInst { ir_kind: 0, kind_tag: kind, result: next + sp.insts.len(), args: args, imm: 0, str: text };
   return Span { ...sp, insts: sp.insts.append(ins), types: sp.types.append(t) };
 }
 
@@ -810,7 +882,7 @@ function replace(f: ssasem.Func, ix: Index, l: Loop, contracts: ssasem.Contract[
     if (!ssasem.is_byte_view(values[src])) {
       src = values.len();
       values = values.append(contracts[1].params[2]);
-      distance = distance.append(ssa.SInst { kind_tag: ssasem.array_lend(), result: src, args: [l.src], imm: 0, str: "" });
+      distance = distance.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.array_lend(), result: src, args: [l.src], imm: 0, str: "" });
     }
     args = [receiver, at, src, from, sp.count];
     ci = 1;
@@ -819,9 +891,12 @@ function replace(f: ssasem.Func, ix: Index, l: Loop, contracts: ssasem.Contract[
   if (l.kind != COPY) {
     contract = kernel_contract(f, l);
   }
+  let zeroed = l.kind == FILL && refills_zeros(ix, l, receiver, zero, sp.count);
   let copied = values.len();
-  values = values.append(f.values[l.array.result]);
-  let call = copy_call(l, copied, args, contract.name);
+  if (!zeroed) {
+    values = values.append(f.values[l.array.result]);
+  }
+  let written = if (zeroed) { [] } else { [copy_call(l, copied, args, contract.name)] };
   let blocks: ssa.SBlock[] = [];
   for old in f.graph.blocks {
     let b = old;
@@ -831,21 +906,50 @@ function replace(f: ssasem.Func, ix: Index, l: Loop, contracts: ssasem.Contract[
     if (b.id == l.head) {
       b = replaced_header(b, l, zero);
     } else if (b.id == l.body) {
-      b = ssa.SBlock { ...b, insts: util.append_all(util.append_all(lifted_defs(ix, l), distance), [call]), term: ssa.STerm { ...b.term, kind_tag: ssa.TERM_BR, target: l.exit } };
+      b = ssa.SBlock { ...b, insts: util.append_all(util.append_all(lifted_defs(ix, l), distance), written), term: ssa.STerm { ...b.term, kind_tag: ssa.TERM_BR, target: l.exit } };
     } else {
       b = outside(b, l, fresh);
       if (b.id == l.exit) {
-        let phis = [
-          ssa.SInst { kind_tag: ssa.PHI, result: l.array.result, args: [receiver, copied], imm: 0, str: "" },
-          ssa.SInst { kind_tag: ssa.PHI, result: fresh, args: [zero, l.count], imm: 0, str: "" },
-        ];
+        let joined = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.array.result, args: [receiver, copied], imm: 0, str: "" };
+        let counted = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: fresh, args: [zero, l.count], imm: 0, str: "" };
+        let phis = if (zeroed) { [counted] } else { [joined, counted] };
         b = ssa.SBlock { ...b, preds: [l.head, l.body], insts: util.append_all(phis, b.insts) };
       }
     }
     blocks = blocks.append(b);
   }
+  if (zeroed) {
+    return ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: renamed(blocks, l.array.result, receiver) } };
+  }
   let calls = called(f.calls, l, contract);
   return ssasem.Func { ...f, source_positions: replaced_source(f.source_positions, l, copied), calls: calls, values: values, graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks } };
+}
+
+// Each read of `from` in `blocks` reads `to`.
+function renamed(blocks: ssa.SBlock[], from: i32, to: i32): ssa.SBlock[] {
+  let out: ssa.SBlock[] = [];
+  for b in blocks {
+    let insts: ssa.SInst[] = [];
+    for ins in b.insts {
+      insts = insts.append(ssa.SInst { ...ins, args: ins.args.map((v: i32): i32 => if (v == from) { to } else { v }) });
+    }
+    let cond = if (b.term.cond == from) { to } else { b.term.cond };
+    let value = if (b.term.value == from) { to } else { b.term.value };
+    out = out.append(ssa.SBlock { ...b, insts: insts, term: ssa.STerm { ...b.term, cond: cond, value: value } });
+  }
+  return out;
+}
+
+// The allocations that make each element zero.
+const ZEROED_ALLOCS: string[] = ["__alloc_u8", "__alloc_i32", "__alloc_i64"];
+
+// A fill of zeros over each element of a new array whose allocation made
+// each element zero. The allocation and the fill take the same count, so the
+// fill cannot abort.
+function refills_zeros(ix: Index, l: Loop, receiver: i32, start: i32, count: i32): boolean {
+  let made = ix.defs[receiver];
+  return made.kind_tag == ssasem.call() && util.has_str(ZEROED_ALLOCS, made.str) && made.args.len() == 1 && made.args[0] == count
+    && l.at < 0 && literal(ix, start, 0) && literal(ix, l.value, 0);
 }
 
 // A byte helper call, or a range concat with the same operands.
@@ -899,11 +1003,11 @@ function rebased_distance(l: Loop, receiver: i32, next: i32): ssa.SInst[] {
   if (!l.rebased) {
     return [];
   }
-  let len = ssa.SInst { kind_tag: ssasem.length(), result: next, args: [receiver], imm: 0, str: "" };
+  let len = ssa.SInst { ir_kind: 0, kind_tag: ssasem.length(), result: next, args: [receiver], imm: 0, str: "" };
   if (l.from < 0) {
     return [len];
   }
-  return [len, ssa.SInst { kind_tag: ssa.BINARY, result: next + 1, args: [next, l.from], imm: 0, str: "-" }];
+  return [len, ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: next + 1, args: [next, l.from], imm: 0, str: "-" }];
 }
 
 // The header keeps its test, so an empty range makes no call. The

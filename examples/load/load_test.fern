@@ -44,7 +44,6 @@ function shown(args: string[]): string {
       return "failed: " + why;
     }
   }
-  return "";
 }
 
 function text(b: u8[]): string {
@@ -56,7 +55,6 @@ function text(b: u8[]): string {
       return "not UTF-8";
     }
   }
-  return "";
 }
 
 function test_options(): test.TestOutcome {
@@ -203,7 +201,6 @@ function more_shown(args: string[]): string {
       return "failed: " + why;
     }
   }
-  return "";
 }
 
 function test_more_options(): test.TestOutcome {
@@ -279,7 +276,6 @@ function rate_shown(args: string[]): string {
       return "failed: " + why;
     }
   }
-  return "";
 }
 
 function test_rate_options(): test.TestOutcome {
@@ -391,7 +387,6 @@ function request_of(args: string[]): string {
       return "not parsed";
     }
   }
-  return "";
 }
 
 // The request bytes as oha's hyper writes them, from the captures of a test
@@ -448,7 +443,6 @@ function run_options(args: string[]): Result[options.Options, string] {
       return Err("not parsed");
     }
   }
-  return Err("not parsed");
 }
 
 // A percentile is the value at index floor(p / 100 * N) in f64, as in oha:
@@ -499,7 +493,6 @@ function framed(raw: string, method: string, eof: boolean): string {
       return "bad: " + why;
     }
   }
-  return "";
 }
 
 function test_framing(): test.TestOutcome {

@@ -91,6 +91,20 @@ pub struct TypeVoid { tag: i32 }
 
 pub struct TypeUnknown { reason: string }
 
+// TypeVar is a type variable: a type parameter when `declared`, and a type
+// name that no declaration resolves when not.
+pub struct TypeVar { name: string, declared: boolean }
+
+// TypeUnbound is an argument of a generic enum that inference did not bind,
+// such as the argument of `Option.None`. `param` names the type parameter,
+// and it is "" when the name is not known.
+pub struct TypeUnbound { param: string }
+
+// TypePending is a placeholder of the literal inference of the checker: an
+// unannotated local, an open enum local, or a struct literal, by `kind`. `id`
+// numbers a local, and `name` and `ids` give a struct and its field locals.
+pub struct TypePending { kind: i32, id: i32, name: string, ids: i32[] }
+
 pub struct TypeErased { name: string }
 
 pub struct TypeNever { tag: i32 }
@@ -99,7 +113,7 @@ pub struct TypeNever { tag: i32 }
 // as its decimal digits. It is a type argument, and no value has it.
 pub struct TypeConst { value: string }
 
-pub type Type = TypeI32 | TypeBool | TypeString | TypeFloat | TypeLanes | TypeArray | TypeStruct | TypeTuple | TypeFunc | TypeMap | TypeUnion | TypeDyn | TypeHandle | TypeVoid | TypeUnknown | TypeErased | TypeNever | TypeConst;
+pub type Type = TypeI32 | TypeBool | TypeString | TypeFloat | TypeLanes | TypeArray | TypeStruct | TypeTuple | TypeFunc | TypeMap | TypeUnion | TypeDyn | TypeHandle | TypeVoid | TypeUnknown | TypeVar | TypeUnbound | TypePending | TypeErased | TypeNever | TypeConst;
 
 pub function t_i32(): Type {
   return TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false };
@@ -530,7 +544,7 @@ pub function lane_builtin_kind(name: string): i32 {
 // vec_lanes is the lane type spelled `Vec[n, elem]`, or "" when the portable
 // tier has none.
 pub function vec_lanes(n: string, elem: string): string {
-  for lanes in lane_types() {
+  for lanes in vec_candidates(elem) {
     let pair = lane_vec_spellings(lanes);
     if (pair[0] == n && pair[1] == elem) {
       return lanes;
@@ -539,8 +553,18 @@ pub function vec_lanes(n: string, elem: string): string {
   return "";
 }
 
-// lane_types are the lane types of the portable tier.
-pub function lane_types(): string[] {
+// An unconstrained element keeps the float lane family used by generic
+// floating-point kernels. A concrete integer element selects its own family.
+pub function vec_candidates(elem: string): string[] {
+  if (elem == "u8") {
+    return ["u8x16"];
+  }
+  if (elem == "i32") {
+    return ["i32x4"];
+  }
+  if (elem == "u32") {
+    return ["u32x4"];
+  }
   return ["f64x2", "f32x4"];
 }
 
@@ -552,6 +576,15 @@ pub function lane_vec_spellings(lanes: string): string[] {
   if (lanes == "f32x4") {
     return ["4", "f32"];
   }
+  if (lanes == "u8x16") {
+    return ["16", "u8"];
+  }
+  if (lanes == "i32x4") {
+    return ["4", "i32"];
+  }
+  if (lanes == "u32x4") {
+    return ["4", "u32"];
+  }
   return [];
 }
 
@@ -561,6 +594,9 @@ pub function lane_vec_args(t: Type): Type[] {
     return [];
   };
   let nt = lane_vec_spellings(lanes_spelling(l.width, l.kind));
+  if (nt.len() == 0) {
+    return [];
+  }
   return [TypeConst { value: nt[0] }, lane_elem(l)];
 }
 
@@ -800,6 +836,15 @@ pub function spelling(t: Type): string {
       return c.value;
     },
     TypeUnknown(_) => {
+      return "";
+    },
+    TypeVar(_) => {
+      return "";
+    },
+    TypeUnbound(_) => {
+      return "";
+    },
+    TypePending(_) => {
       return "";
     },
     TypeErased(_) => {

@@ -71,6 +71,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 2>>=
 import "std/headers";
+import "std/time";
 import "std/http";
 import "std/i64";
 import "std/platform";
@@ -321,7 +322,6 @@ function method_name(m: WasiHttpMethod): string {
       return s;
     }
   }
-  return "";
 }
 ```
 
@@ -378,7 +378,6 @@ function read_stream(stream: i32, cap: Option[i32]): (u8[], i32) {
       }
     }
   }
-  return (data, READ_WHOLE);
 }
 
 function past(n: i32, cap: Option[i32]): boolean {
@@ -390,7 +389,6 @@ function past(n: i32, cap: Option[i32]): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function headers_of(fields: i32): HeaderMap {
@@ -631,7 +629,7 @@ function response_drop(resp: i32): void;
 
 ```fern
 <<13 pub struct Limits>>=
-pub struct Limits { connect: Duration, inactivity: Duration, body_cap: i32 }
+pub struct Limits { connect: time.Duration, inactivity: time.Duration, body_cap: i32 }
 
 pub enum ErrorCode {
   DnsTimeout,
@@ -719,7 +717,6 @@ pub function (c: ErrorCode) name(): string {
       return __name_connect(c);
     }
   }
-  return "";
 }
 ```
 
@@ -757,7 +754,6 @@ function __name_connect(c: ErrorCode): string {
       return __name_request(c);
     }
   }
-  return "";
 }
 
 function __name_request(c: ErrorCode): string {
@@ -790,7 +786,6 @@ function __name_request(c: ErrorCode): string {
       return __name_response(c);
     }
   }
-  return "";
 }
 
 function __name_response(c: ErrorCode): string {
@@ -823,7 +818,6 @@ function __name_response(c: ErrorCode): string {
       return __name_late(c);
     }
   }
-  return "";
 }
 
 function __name_late(c: ErrorCode): string {
@@ -856,7 +850,6 @@ function __name_late(c: ErrorCode): string {
       return "";
     }
   }
-  return "";
 }
 ```
 
@@ -889,7 +882,6 @@ pub function (e: OutgoingError) message(): string {
       return "outgoing HTTP response is unavailable";
     }
   }
-  return "";
 }
 
 pub function (e: OutgoingError) to_string(): string {

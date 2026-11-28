@@ -77,17 +77,53 @@ makes into `a`, because `with` does not change the length. Only a write uses
 this proof. `semhoist` can move a read above a write, but it does not move a
 write, and a read that it moves runs earlier.
 
-`compiler/semversion.fern` makes two versions of a counted loop. The header
-of the loop tests `i < hi`, each pass adds 1 to `i`, and the loop leaves only
-from its header. A checked access `a[i + c]` in the loop is a candidate when
-the length of `a` cannot change in the loop. Before the loop, one test
-computes `lo + c` and `a.len() - hi - c` in 64 bits for each candidate.
+The index of the earlier access can be another value that computes the same
+thing: the same i32 constant, or the same operator on operands that compute
+the same things. Thus a loop that reads `a[j + len]` and then writes
+`a.with(j + len, v)` checks the index one time.
+
+`compiler/semversion.fern` makes two versions of a loop with one entry and
+one latch. A counter of the loop is a header phi that the latch changes by a
+constant step, up or down. A test of the counter with `<`, `<=`, `>` or `>=`
+against a value from before the loop bounds the counter. Each path to the
+latch and to the access must go through the true edge of that test. Then
+the test holds at each access, and a step cannot move the counter out of the
+i32 range unseen. A loop can have more than one counter, and it can leave
+from any block.
+
+The test of a `while` loop is in the header, so the header computes a bound
+such as `start + len` on each pass. Before the search for counters, pure
+integer work of the header moves to the end of the block that enters the loop.
+That work is a constant, or an add, subtract, multiply, shift, and, or or xor
+of values from before the loop. The bound is then a value from before the loop.
+A divide or a remainder stays, because it can trap.
+
+A checked access is a candidate when its index is a counter, or a counter
+times a constant, plus constants and values from before the loop. Such a value
+can also be times a constant, and the test makes that product again. The one
+check of a group of reads is a candidate for each element from the lowest
+index of the group to the highest, and the copy of the loop has no such check. The length
+of its array also must not change in the loop. The array can be a view, and
+then the test reads the length of the view. An access in the header is not
+a candidate, because the header runs before the test. A lane access reads or
+writes more than one element: 2 for `f64x2`, 4 for `f32x4`, and 16 for an
+integer lane type or a `_bytes` access. Before the loop, one test computes in
+64 bits the lowest index of each candidate and the room between the length
+and the highest element that the candidate reads or writes. When a step can move a counter out of the i32 range, the test also
+computes the room that the range leaves.
 
 When the OR of these values is not negative, the copy of the loop runs, and
 its candidates have no checks. Otherwise the loop with the checks runs, so a
-loop that leaves the array aborts at the same access. The copy doubles the
-code of the loop. Thus a loop of more than 160 instructions keeps one version,
-and so does each loop of a `-size` build.
+loop that leaves the array aborts at the same access. Each exit of the loop
+joins the values of the two versions.
+
+The copy doubles the code of the loop. Thus a loop of more than 160
+instructions keeps one version, and so does each loop of a `-size` build. The
+copies of one function add at most as many instructions as the function has.
+A block after the loop can project a variant that a test in the loop
+guards. The guard verifier follows that test through the phi of the exit:
+on each edge into the exit, the read with the operand of that edge in place
+of the phi must hold the variant.
 
 ## Allocation size (#8457)
 

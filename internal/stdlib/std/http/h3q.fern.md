@@ -10,6 +10,8 @@ The adapter owns a QUIC connection and an HTTP/3 session. It translates their pr
 
 The caller supplies datagrams and time progress and sends the returned datagrams. Body limits bound collected request or response data.
 
+A client sends a body in parts with `request_producing`. Each call to `write` gives a part, and `end` closes the body.
+
 `read(datagram, now)` processes the datagram and transmits at the supplied instant. It returns the next connection, outgoing datagrams, HTTP events, session tickets, and the ECN codepoint for those datagrams together in a `Step`. Use `read_from` when the transport supplies the peer address and received ECN codepoint. Other transitions can be collected with `step()`, for example `c.tick(now).transmit(now).step()`. Continue with `step.conn` after dispatching the results.
 
 ## Module assembly
@@ -26,7 +28,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<4 pub function transport(c: conn.Config): conn.Config>>
 
-<<5 function (c: Conn) __stepped(now: Instant): Conn>>
+<<5 function (c: Conn) __stepped(now: time.Instant): Conn>>
 
 <<6 function (c: Conn) __session_event(e: h3.Event): Conn>>
 
@@ -120,7 +122,7 @@ pub function (c: Conn) quic(): conn.Conn {
   return c.quic;
 }
 
-pub function (c: Conn) deadline(): Option[Instant] {
+pub function (c: Conn) deadline(): Option[time.Instant] {
   return c.quic.deadline();
 }
 
@@ -192,29 +194,29 @@ pub function (c: Conn) step(): Step {
   return Step { conn: c.sent().events_taken().tickets_taken(), output: c.datagrams(), events: c.events, tickets: c.tickets(), ecn: c.ecn_codepoint() };
 }
 
-pub function (c: Conn) read(datagram: [u8], now: Instant): Step {
+pub function (c: Conn) read(datagram: [u8], now: time.Instant): Step {
   return c.receive(datagram, now).transmit(now).step();
 }
 
-pub function (c: Conn) read_from(datagram: [u8], path: [u8], ecn: i32, now: Instant): Step {
+pub function (c: Conn) read_from(datagram: [u8], path: [u8], ecn: i32, now: time.Instant): Step {
   return c.receive_from(datagram, path, ecn, now).transmit(now).step();
 }
 
-pub function (c: Conn) receive(datagram: [u8], now: Instant): Conn {
+pub function (c: Conn) receive(datagram: [u8], now: time.Instant): Conn {
   return Conn { ...c, quic: c.quic.receive(datagram, now) }.__stepped(now);
 }
 
 // receive_from is receive with the address the datagram came from, for a
 // server that follows a client to a new address (conn.Conn.receive_from).
-pub function (c: Conn) receive_from(datagram: [u8], path: [u8], ecn: i32, now: Instant): Conn {
+pub function (c: Conn) receive_from(datagram: [u8], path: [u8], ecn: i32, now: time.Instant): Conn {
   return Conn { ...c, quic: c.quic.receive_from(datagram, path, ecn, now) }.__stepped(now);
 }
 
-pub function (c: Conn) tick(now: Instant): Conn {
+pub function (c: Conn) tick(now: time.Instant): Conn {
   return Conn { ...c, quic: c.quic.tick(now) }.__stepped(now);
 }
 
-pub function (c: Conn) transmit(now: Instant): Conn {
+pub function (c: Conn) transmit(now: time.Instant): Conn {
   return Conn { ...c, quic: c.quic.transmit(now) };
 }
 
@@ -225,16 +227,16 @@ pub function (c: Conn) shutdown(): Conn {
   return Conn { ...c, session: c.session.send_goaway(c.next), stopping: true }.__applied(time.instant_from_nanos(0));
 }
 
-pub function (c: Conn) close(now: Instant): Conn {
+pub function (c: Conn) close(now: time.Instant): Conn {
   return Conn { ...c, quic: c.quic.close(h3.H3_NO_ERROR, "", true, now) };
 }
 ```
 
-### `5 function (c: Conn) __stepped(now: Instant): Conn`
+### `5 function (c: Conn) __stepped(now: time.Instant): Conn`
 
 ```fern
-<<5 function (c: Conn) __stepped(now: Instant): Conn>>=
-function (c: Conn) __stepped(now: Instant): Conn {
+<<5 function (c: Conn) __stepped(now: time.Instant): Conn>>=
+function (c: Conn) __stepped(now: time.Instant): Conn {
   let evs = c.quic.events;
   let notes = c.quic.stream_events();
   if (evs.len() == 0 && notes.len() == 0) {
@@ -323,7 +325,7 @@ function (c: Conn) __unparked(): Conn {
   return c;
 }
 
-function (c: Conn) __applied(now: Instant): Conn {
+function (c: Conn) __applied(now: time.Instant): Conn {
   let cur = c;
   while (true) {
     let acts = cur.session.actions;
@@ -344,7 +346,6 @@ function (c: Conn) __applied(now: Instant): Conn {
       }
     }
   }
-  return cur;
 }
 
 // __ended_by is the stream whose header section at evs[k] the next event
@@ -378,7 +379,7 @@ function __headers_of(e: h3.Event): Option[i64] {
   return None;
 }
 
-function __acts(q: conn.Conn, acts: h3.Action[], now: Instant): conn.Conn {
+function __acts(q: conn.Conn, acts: h3.Action[], now: time.Instant): conn.Conn {
   let cur = q;
   for a in acts {
     cur = __act(cur, a, now);
@@ -386,7 +387,7 @@ function __acts(q: conn.Conn, acts: h3.Action[], now: Instant): conn.Conn {
   return cur;
 }
 
-function __act(q: conn.Conn, a: h3.Action, now: Instant): conn.Conn {
+function __act(q: conn.Conn, a: h3.Action, now: time.Instant): conn.Conn {
   match (a) {
     h3.Write(id, bytes, fin) => {
       return q.written(id, bytes, fin);
@@ -681,16 +682,27 @@ pub function (c: Conn) abort(id: i64, code: i64): Conn {
 }
 
 pub function (c: Conn) request(out: http.Outgoing): Result[(Conn, i64), string] {
+  let whole = out.body.len() == 0 && out.trailers.names.len() == 0;
+  let (cur, id) = c.__asked(out, whole)?;
+  if (!whole) {
+    cur = cur.write(id, out.body).end(id, out.trailers);
+  }
+  return Ok((cur.__applied(time.instant_from_nanos(0)), id));
+}
+
+// Opens a request whose body comes after it, in calls to `write` that a call
+// to `end` follows. `out` has no body.
+pub function (c: Conn) request_producing(out: http.Outgoing): Result[(Conn, i64), string] {
+  let (cur, id) = c.__asked(out, false)?;
+  return Ok((cur.__applied(time.instant_from_nanos(0)), id));
+}
+
+function (c: Conn) __asked(out: http.Outgoing, whole: boolean): Result[(Conn, i64), string] {
   if (!c.ready() && !c.early()) {
     return Err("h3: the connection takes no requests");
   }
   let (q, id) = c.quic.open_stream(false)?;
-  let s = c.session.send_headers(id, __request_fields(out), out.body.len() == 0 && out.trailers.names.len() == 0);
-  let cur = Conn { ...c, quic: q, session: s };
-  if (out.body.len() > 0 || out.trailers.names.len() > 0) {
-    cur = cur.write(id, out.body).end(id, out.trailers);
-  }
-  return Ok((cur.__applied(time.instant_from_nanos(0)), id));
+  return Ok((Conn { ...c, quic: q, session: c.session.send_headers(id, __request_fields(out), whole) }, id));
 }
 ```
 

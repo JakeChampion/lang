@@ -517,6 +517,15 @@ pub function has_str(xs: string[], s: string): boolean {
   return false;
 }
 
+pub function any_str(xs: string[], pred: (string) => boolean): boolean {
+  for x in xs {
+    if (pred(x)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 pub function base_type_name(t: string): string {
   for i in 0..t.len() {
     if (t[i] == b'[') {
@@ -714,13 +723,10 @@ pub function hex_digits(text: string, from: i32): boolean {
 
 // path_base is the part of path after its last slash.
 pub function path_base(path: string): string {
-  let start = 0;
-  for i in 0..path.len() {
-    if (path[i] == b'/') {
-      start = i + 1;
-    }
+  if let Some(slash) = path.last_index_of("/") {
+    return slice_unchecked(path, slash + 1, path.len()).to_owned();
   }
-  return slice_unchecked(path, start, path.len()).to_owned();
+  return path;
 }
 
 pub function same_i32s(a: i32[], b: i32[]): boolean {
@@ -1349,6 +1355,55 @@ pub function dunder_at(name: string): i32 {
   return -1;
 }
 
+// The separator of a mangled name. It joins a module prefix to a name, and a
+// generic name to the key of its instance.
+pub const NAME_SEP: string = "__";
+
+// The prefix of a name that the compiler reserves.
+pub const RESERVED_PREFIX: string = "__";
+
+pub function mangled(head: string, tail: string): string {
+  return head + NAME_SEP + tail;
+}
+
+pub function is_mangled(name: string): boolean {
+  return contains(name, NAME_SEP);
+}
+
+pub function has_mangled_head(name: string, head: string): boolean {
+  return name.starts_with(head) && str_eq_at(name, head.len(), NAME_SEP);
+}
+
+pub function has_mangled_tail(name: string, tail: string): boolean {
+  return name.ends_with(tail) && str_eq_at(name, name.len() - tail.len() - NAME_SEP.len(), NAME_SEP);
+}
+
+// The part of `name` before its first separator, or `name` when it has none.
+pub function mangled_base(name: string): string {
+  let cut = dunder_at(name);
+  if (cut < 0) {
+    return name;
+  }
+  return slice_unchecked(name, 0, cut).to_owned();
+}
+
+// The part of `name` after `head` and the separator. An empty `head`, or a
+// name that is not `head`, the separator and more text, gives `name`.
+pub function unqualified(name: string, head: string): string {
+  if (head.len() > 0 && name.len() > head.len() + NAME_SEP.len() && has_mangled_head(name, head)) {
+    return slice_unchecked(name, head.len() + NAME_SEP.len(), name.len()).to_owned();
+  }
+  return name;
+}
+
+pub function reserved_name(rest: string): string {
+  return RESERVED_PREFIX + rest;
+}
+
+pub function is_reserved_name(name: string): boolean {
+  return name.starts_with(RESERVED_PREFIX);
+}
+
 pub function show_type_vars(text: string): string {
   let out = "";
   let start = 0;
@@ -1467,33 +1522,15 @@ pub function derive_hint(tn: string, derive: string, trait_name: string): string
   return "add " + routes + " in module `" + slice_unchecked(tn, 0, cut) + "`, which declares it and needs `import \"core/cmp\";` there" + orphan;
 }
 
-pub function last_slash(p: string): i32 {
-  let i = 0;
-  let last: i32 = -1;
-  while (i < p.len()) {
-    if (p[i] == b'/') {
-      last = i;
-    }
-    i += 1;
-  }
-  return last;
-}
-
 pub function dir_of(p: string): string {
-  let ls = last_slash(p);
-  if (ls < 0) {
-    return "";
+  if let Some(slash) = p.last_index_of("/") {
+    return slice_unchecked(p, 0, slash).to_owned();
   }
-  return slice_unchecked(p, 0, ls).to_owned();
+  return "";
 }
 
 pub function module_name(import_path: string): string {
-  let path = without_fern_ext(import_path);
-  let ls = last_slash(path);
-  if (ls >= 0) {
-    return slice_unchecked(path, ls + 1, path.len()).to_owned();
-  }
-  return path;
+  return path_base(without_fern_ext(import_path));
 }
 
 pub function without_fern_ext(path: string): string {

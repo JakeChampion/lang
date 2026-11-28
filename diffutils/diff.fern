@@ -1,8 +1,10 @@
 import "core/cmp";
 import "std/tz";
+import "std/io";
 import "std/errno";
 import "std/linediff";
 import "../coreutils/lib/gnu";
+import "../coreutils/lib/canon";
 import "../coreutils/lib/timefmt";
 import "../coreutils/lib/filetype";
 import "../coreutils/lib/bre";
@@ -150,6 +152,8 @@ const OPT_MERGE_ASSIST: i32 = 70;
 
 const OPT_NO_DIRECTORY: i32 = 71;
 
+const OPT_PRESUME_OUTPUT_TTY: i32 = 72;
+
 const OPT_DIGIT: i32 = 100;
 
 // The kinds of a group: the bits of a change, as GNU diff numbers them.
@@ -293,6 +297,8 @@ function help_text(): string {
   return out;
 }
 
+struct Exclude { pattern: string, fold_case: boolean }
+
 struct Cfg {
   style: i32,
   context: i64,
@@ -332,7 +338,7 @@ struct Cfg {
   paginate: boolean,
   color: i32,
   palette: string,
-  excludes: string[],
+  excludes: Exclude[],
   starting_file: string[],
   from_file: string[],
   to_file: string[],
@@ -342,6 +348,7 @@ struct Cfg {
   inhibit_merge: boolean,
   merge_assist: boolean,
   no_directory: boolean,
+  presume_output_tty: boolean,
 }
 
 // The options of GNU diff in the order of its table, which is the order of
@@ -363,7 +370,7 @@ function options(): gnu.Opt[] {
     gnu.valued("S", "starting-file", OPT_STARTING_FILE), gnu.flag("", "strip-trailing-cr", OPT_STRIP_CR), gnu.flag("", "suppress-blank-empty", OPT_SUPPRESS_BLANK), gnu.flag("", "suppress-common-lines", OPT_SUPPRESS_COMMON),
     gnu.valued("", "tabsize", OPT_TABSIZE), gnu.flag("a", "text", OPT_TEXT), gnu.valued("", "to-file", OPT_TO_FILE), gnu.valued("", "unchanged-group-format", OPT_GROUP_FORMAT + G_UNCHANGED),
     gnu.valued("", "unchanged-line-format", OPT_LINE_FORMAT + G_UNCHANGED), gnu.flag("P", "unidirectional-new-file", OPT_UNIDIRECTIONAL), gnu.valued_optional_long("U", "unified", OPT_UNIFIED),
-    gnu.flag("v", "version", gnu.version_id()), gnu.valued("W", "width", OPT_WIDTH), gnu.flag("", "-no-directory", OPT_NO_DIRECTORY), gnu.flag("c", "", OPT_C), gnu.flag("u", "", OPT_U),
+    gnu.flag("v", "version", gnu.version_id()), gnu.valued("W", "width", OPT_WIDTH), gnu.flag("", "-no-directory", OPT_NO_DIRECTORY), gnu.flag("", "-presume-output-tty", OPT_PRESUME_OUTPUT_TTY), gnu.flag("c", "", OPT_C), gnu.flag("u", "", OPT_U),
     gnu.flag("h", "", OPT_NO_EFFECT + 1),
   ];
   for d in 0..10 {
@@ -379,6 +386,12 @@ function digit_text(d: i32): string {
 function usage_error(msg: string): void {
   gnu.error(msg);
   gnu.try_help_in("diffutils", EXIT_TROUBLE);
+}
+
+// GNU getopt moves operands after options before diffutils names argv[argc - 1].
+pub function missing_operand(argv: string[], ops: string[]): void {
+  let last = if (ops.len() > 0) { ops[ops.len() - 1] } else { argv[argv.len() - 1] };
+  usage_error("missing operand after '" + last + "'");
 }
 
 function is_space(c: i32): boolean {
@@ -565,9 +578,16 @@ function diff_syntax(): bre.Syntax {
   return bre.posix_basic();
 }
 
+// GNU records the filename case mode when each exclusion is added.
+function add_exclude(cfg: Cfg, pattern: string): Cfg {
+  let rule = Exclude { pattern: pattern, fold_case: cfg.name_case };
+  return Cfg { ...cfg, excludes: cfg.excludes.append(rule) };
+}
+
 // -X FILE: each line of FILE is a pattern.
 function exclude_from(cfg: Cfg, name: string): Cfg {
-  let bytes = match (read_file_bytes(name)) {
+  let patterns = if (name == "-") { io.read_all_bytes(stdin()) } else { read_file_bytes(name) };
+  let bytes = match (patterns) {
     Ok(b) => b,
     Err(e) => {
       gnu.error(name + ": " + gnu.io_error_text(e));
@@ -587,7 +607,12 @@ function exclude_from(cfg: Cfg, name: string): Cfg {
       last -= 1;
     }
     if (last > at) {
-      c = Cfg { ...c, excludes: c.excludes.append(slice_unchecked(text, at, last) + "") };
+      let pattern = slice_unchecked(text, at, last);
+      // GNU consumes the whole line and passes its pattern as a C string.
+      if let Some(nul) = pattern.index_of("\x00") {
+        pattern = slice_unchecked(pattern, 0, nul);
+      }
+      c = add_exclude(c, pattern + "");
     }
     at = end + 1;
   }
@@ -648,7 +673,7 @@ function apply(cfg: Cfg, m: gnu.OptMatch): Cfg {
     OPT_PAGINATE => Cfg { ...cfg, paginate: true },
     OPT_COLOR => color_option(cfg, m),
     OPT_PALETTE => Cfg { ...cfg, palette: m.value },
-    OPT_EXCLUDE => Cfg { ...cfg, excludes: cfg.excludes.append(m.value) },
+    OPT_EXCLUDE => add_exclude(cfg, m.value),
     OPT_EXCLUDE_FROM => exclude_from(cfg, m.value),
     OPT_STARTING_FILE => Cfg { ...cfg, starting_file: file_option(cfg.starting_file, m.value, "-S") },
     OPT_FROM_FILE => Cfg { ...cfg, from_file: file_option(cfg.from_file, m.value, "--from-file") },
@@ -660,6 +685,7 @@ function apply(cfg: Cfg, m: gnu.OptMatch): Cfg {
     OPT_TRAILING_SPACE => Cfg { ...cfg, white: if (cfg.white < WS_CHANGE) { cfg.white | WS_TRAILING } else { cfg.white } },
     OPT_STRIP_CR => Cfg { ...cfg, strip_cr: true },
     OPT_INHIBIT_MERGE => Cfg { ...cfg, inhibit_merge: true },
+    OPT_PRESUME_OUTPUT_TTY => Cfg { ...cfg, presume_output_tty: true },
     OPT_NO_DIRECTORY => Cfg { ...cfg, no_directory: true },
     _ => cfg,
   };
@@ -697,7 +723,7 @@ function mark_taken(own taken: boolean[], from: i32, to: i32, operands: i32): bo
 
 function parse(argv: string[]): (Cfg, string[]) {
   let empty: string[] = [];
-  let cfg = Cfg { style: STYLE_NONE, context: 0i64, explicit_context: false, ocontext: -1i64, prev: -1, horizon: 0i64, brief: false, identical: false, ignore_case: false, white: WS_NONE, blank: false, text: false, new_file: false, unidirectional: false, recursive: false, minimal: false, speed: false, labels: empty, switches: "", width: 0i64, left_column: false, suppress_common: false, groups: ["", "", "", ""], groups_set: [false, false, false, false], lines: ["", "", ""], lines_set: [false, false, false], show_c_function: false, function_res: [], ignore_res: [], expand_tabs: false, initial_tab: false, tabsize: 0i64, suppress_blank: false, paginate: false, color: COLOR_NEVER, palette: "", excludes: empty, starting_file: empty, from_file: empty, to_file: empty, no_dereference: false, name_case: false, strip_cr: false, inhibit_merge: false, merge_assist: false, no_directory: false };
+  let cfg = Cfg { style: STYLE_NONE, context: 0i64, explicit_context: false, ocontext: -1i64, prev: -1, horizon: 0i64, brief: false, identical: false, ignore_case: false, white: WS_NONE, blank: false, text: false, new_file: false, unidirectional: false, recursive: false, minimal: false, speed: false, labels: empty, switches: "", width: 0i64, left_column: false, suppress_common: false, groups: ["", "", "", ""], groups_set: [false, false, false, false], lines: ["", "", ""], lines_set: [false, false, false], show_c_function: false, function_res: [], ignore_res: [], expand_tabs: false, initial_tab: false, tabsize: 0i64, suppress_blank: false, paginate: false, color: COLOR_NEVER, palette: "", excludes: [], starting_file: empty, from_file: empty, to_file: empty, no_dereference: false, name_case: false, strip_cr: false, inhibit_merge: false, merge_assist: false, no_directory: false, presume_output_tty: false };
   let g = gnu.getopt_new(argv, options(), "diff", help_text(), EXIT_TROUBLE).in_package("diffutils");
   let taken: boolean[] = [];
   for _ in 0..argv.len() {
@@ -773,7 +799,7 @@ function finish_options(cfg: Cfg): Cfg {
 // output. Under -l, `pager` holds the header of the comparison whose output
 // waits for 'pr', and `queue` the messages that wait for the end. When
 // `capture` is set, the output stays in the buffer for diff3.
-struct Run { cfg: Cfg, out: usize, zone: tz.Zone, colors: boolean, palette: string[], context: Cell[i32], pager: Cell[string], paging: Cell[boolean], queue: usize, capture: boolean }
+struct Run { cfg: Cfg, out: usize, zone: tz.Zone, colors: boolean, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[boolean], queue: usize, capture: boolean }
 
 function flush_out(run: Run): void {
   if (buf_len(run.out) == 0 || run.paging.get() || run.capture) {
@@ -822,9 +848,13 @@ function message(run: Run, s: string): void {
 
 function set_color(run: Run, ctx: i32): void {
   if (run.colors && run.context.get() != ctx) {
-    buf_push(run.out, run.palette[0]);
-    buf_push(run.out, run.palette[ctx]);
-    buf_push(run.out, run.palette[1]);
+    let palette = run.palette.get();
+    if (palette.len() == 0) {
+      return;
+    }
+    buf_push(run.out, palette[0]);
+    buf_push(run.out, palette[ctx]);
+    buf_push(run.out, palette[1]);
     run.context.set(ctx);
   }
 }
@@ -1048,14 +1078,38 @@ function dir_and_file(run: Run, sides: Side[]): (Side[], i32) {
   if (sides[fnm].name == "-") {
     fatal(run, "cannot compare '-' to a directory");
   }
-  let name = file_name_concat(sides[dir].name, last_component(sides[fnm].name));
-  return match (stat(name)) {
-    Ok(st) => (sides.with(dir, Side { ...sides[dir], name: name, st: st }), 0),
-    Err(e) => {
-      fail(run, name + ": " + gnu.io_error_text(e));
-      (sides.with(dir, Side { ...sides[dir], name: name }), EXIT_TROUBLE)
-    },
+  let base = last_component(sides[fnm].name);
+  let name = file_name_concat(sides[dir].name, directory_match(run.cfg, sides[dir].name, base));
+  let entry = stat_side(name, !run.cfg.no_dereference);
+  let result = sides.with(dir, entry);
+  if (entry.kind == K_ERROR) {
+    fail(run, name + ": " + entry.err_text);
+    return (result, EXIT_TROUBLE);
+  }
+  return (result, 0);
+}
+
+// Prefer the exact basename, then the first case-insensitive match.
+function directory_match(cfg: Cfg, dir: string, base: string): string {
+  if (!cfg.name_case) {
+    return base;
+  }
+  let Ok(names) = canon.byte_dir_names(read_dir_bytes(dir)) else {
+    return base;
   };
+  let found = base;
+  for name in names {
+    if (excluded(cfg, name)) {
+      continue;
+    }
+    if (name == base) {
+      return base;
+    }
+    if (found == base && compare_names(cfg, name, base) == 0) {
+      found = name;
+    }
+  }
+  return found;
 }
 
 function regular_or_link(s: Side): boolean {
@@ -1156,7 +1210,7 @@ function compare_links(run: Run, sides: Side[]): i32 {
   if (n == targets[1].len() && __mismatch_bytes(targets[0], 0, targets[1], 0, n) >= n) {
     return 0;
   }
-  message(run, "Symbolic links " + label_or(run, 0, a.name) + " and " + label_or(run, 1, b.name) + " differ\n");
+  message(run, "Symbolic links " + a.name + " and " + b.name + " differ\n");
   return EXIT_DIFFER;
 }
 
@@ -1269,7 +1323,7 @@ function diff_dirs(run: Run, parent: Option[Parent], sides: Side[]): i32 {
     let none: string[] = [];
     let names = none;
     if (sides[f].kind != K_NONEXISTENT) {
-      match (read_dir(sides[f].name)) {
+      match (canon.byte_dir_names(read_dir_bytes(sides[f].name))) {
         Ok(ns) => {
           names = dir_names(run.cfg, ns, parent);
         },
@@ -1292,6 +1346,13 @@ function diff_dirs(run: Run, parent: Option[Parent], sides: Side[]): i32 {
   let val = 0;
   while (i < a.len() || j < b.len()) {
     let order = if (i >= a.len()) { 1 } else if (j >= b.len()) { -1 } else { compare_names(run.cfg, a[i], b[j]) };
+    if (order == 0 && run.cfg.name_case) {
+      if (a[i] < b[j]) {
+        a = prefer_exact_name(a, i, b[j]);
+      } else if (b[j] < a[i]) {
+        b = prefer_exact_name(b, j, a[i]);
+      }
+    }
     let n0: Option[string] = None;
     let n1: Option[string] = None;
     if (order <= 0) {
@@ -1308,6 +1369,25 @@ function diff_dirs(run: Run, parent: Option[Parent], sides: Side[]): i32 {
     }
   }
   return val;
+}
+
+// Within a group of case variants, move an exact match to the front and
+// preserve the order of the remaining entries for subsequent comparisons.
+function prefer_exact_name(own names: string[], start: i32, target: string): string[] {
+  for i in start + 1..names.len() {
+    if (names[i] > target || !names[i].eq_ignore_ascii_case(target)) {
+      break;
+    }
+    if (names[i] == target) {
+      let j = i;
+      while (j > start) {
+        names = names.with(j, names[j - 1]);
+        j -= 1;
+      }
+      return names.with(start, target);
+    }
+  }
+  return names;
 }
 
 // The entries of a directory to compare, in order: not those that -x or -X
@@ -1336,31 +1416,17 @@ function dir_names(cfg: Cfg, ns: string[], parent: Option[Parent]): string[] {
   });
 }
 
-function lower(s: string): string {
-  let h = buf_new(s.len());
-  for i in 0..s.len() {
-    let c = s[i] as i32;
-    buf_push_byte(h, if (c >= 65 && c <= 90) { c + 32 } else { c });
-  }
-  let out = buf_take(h);
-  buf_free(h);
-  return out;
-}
-
 // The order of two names, without case under --ignore-file-name-case.
 function compare_names(cfg: Cfg, a: string, b: string): i32 {
-  let x = a;
-  let y = b;
   if (cfg.name_case) {
-    x = lower(a);
-    y = lower(b);
+    return a.cmp_ignore_ascii_case(b);
   }
-  return if (x < y) { -1 } else if (x > y) { 1 } else { 0 };
+  return if (a < b) { -1 } else if (a > b) { 1 } else { 0 };
 }
 
 function excluded(cfg: Cfg, name: string): boolean {
-  for pat in cfg.excludes {
-    if (cfg.name_case && fnmatch.fnmatch(lower(pat), lower(name)) || !cfg.name_case && fnmatch.fnmatch(pat, name)) {
+  for rule in cfg.excludes {
+    if (fnmatch.fnmatch(rule.pattern, name, rule.fold_case)) {
       return true;
     }
   }
@@ -1521,6 +1587,9 @@ function identical_ends(a: Text, b: Text, horizon: i64): (i32, i32, i32) {
     let p0 = n0;
     let p1 = n1;
     let beg0 = prefix_end + (if (n0 < n1) { 0 } else { n0 - n1 });
+    let matched = linediff.common_tail_blocks(a.buf, b.buf, p0 - beg0);
+    p0 -= matched;
+    p1 -= matched;
     while (p0 != beg0) {
       if (a.buf[p0 - 1] != b.buf[p1 - 1]) {
         beg0 = p0;
@@ -2145,7 +2214,7 @@ function diff_texts(cfg: Cfg, a: Text, b: Text): (Script, i32) {
 // part, the names for the header and the status of each file. `searched`
 // is the line where the last search for a function line of -F started, and
 // `found` the line that it found, or -1.
-struct Pair { a: Text, b: Text, first: i32, names: string[], labels: string[], stats: FileStat[], nested: boolean, searched: Cell[i32], found: Cell[i32] }
+struct Pair { a: Text, b: Text, first: i32, names: string[], stats: FileStat[], nested: boolean, searched: Cell[i32], found: Cell[i32] }
 
 // A hunk: the kinds of change in it (1 deletes, 2 inserts, 3 both, 0 when
 // each line is one that -B or -I ignores) and its bounds in each file,
@@ -2353,8 +2422,8 @@ function time_text(run: Run, st: FileStat): string {
 
 function header_line(run: Run, p: Pair, f: i32, mark: string): void {
   set_color(run, C_HEADER);
-  if (p.labels[f].len() > 0) {
-    buf_push(run.out, mark + " " + p.labels[f]);
+  if (f < run.cfg.labels.len()) {
+    buf_push(run.out, mark + " " + run.cfg.labels[f]);
   } else {
     buf_push(run.out, mark + " " + p.names[f] + "\t" + time_text(run, p.stats[f]));
   }
@@ -2366,6 +2435,10 @@ function header_line(run: Run, p: Pair, f: i32, mark: string): void {
 // Under -l the output of the comparison waits for 'pr', with the line that
 // names the comparison as the page header.
 function begin_output(run: Run, p: Pair): void {
+  // GNU diagnoses an invalid palette once for each comparison that starts output.
+  if (run.colors && run.palette.get().len() == 0) {
+    run.palette.set(parse_palette(run.cfg.palette));
+  }
   let name = "diff" + run.cfg.switches + " " + p.names[0] + " " + p.names[1];
   if (run.cfg.paginate) {
     flush_out(run);
@@ -3341,7 +3414,7 @@ function report_differ(run: Run, sides: Side[], what: string): void {
   message(run, what + label_or(run, 0, sides[0].name) + " and " + label_or(run, 1, sides[1].name) + " differ\n");
 }
 
-function binary_differ(sides: Side[], c0: Contents, c1: Contents): boolean {
+function contents_differ(sides: Side[], c0: Contents, c1: Contents): boolean {
   let a = sides[0];
   let b = sides[1];
   let sized = (a.kind == K_NONEXISTENT || is_reg(a)) && (b.kind == K_NONEXISTENT || is_reg(b));
@@ -3356,16 +3429,21 @@ function diff_2_files(run: Run, nested: boolean, sides: Side[], c0: Contents, c1
   let cfg = run.cfg;
   let binary = pretend_binary(cfg) || !cfg.text && (looks_binary(c0) || looks_binary(c1));
   if (binary) {
-    if (!binary_differ(sides, c0, c1)) {
+    if (!contents_differ(sides, c0, c1)) {
       return 0;
     }
     report_differ(run, sides, if (cfg.brief) { "Files " } else { "Binary files " });
     return EXIT_DIFFER;
   }
+  // Ed formats still diagnose a missing final newline in identical inputs.
+  let ed = cfg.style == STYLE_ED || cfg.style == STYLE_FORWARD_ED;
+  if (!ed && silent_when_same(cfg) && !contents_differ(sides, c0, c1)) {
+    return 0;
+  }
   let a = prepare(cfg, c0.bytes);
   let b = prepare(cfg, c1.bytes);
   let status = 0;
-  if (cfg.style == STYLE_ED || cfg.style == STYLE_FORWARD_ED) {
+  if (ed) {
     for f in 0..2 {
       if ((if (f == 0) { a } else { b }).missing) {
         fail(run, label_or(run, f, sides[f].name) + ": No newline at end of file\n");
@@ -3377,9 +3455,8 @@ function diff_2_files(run: Run, nested: boolean, sides: Side[], c0: Contents, c1
   }
   let r = diff_texts(cfg, a, b);
   let s = r.0;
-  let labels: string[] = [if (cfg.labels.len() > 0) { cfg.labels[0] } else { "" }, if (cfg.labels.len() > 1) { cfg.labels[1] } else { "" }];
   let names: string[] = [c_escape(label_or(run, 0, sides[0].name)), c_escape(label_or(run, 1, sides[1].name))];
-  let p = Pair { a: a, b: b, first: r.1, names: names, labels: labels, stats: [sides[0].st, sides[1].st], nested: nested, searched: cell_new(0), found: cell_new(-1) };
+  let p = Pair { a: a, b: b, first: r.1, names: names, stats: [sides[0].st, sides[1].st], nested: nested, searched: cell_new(0), found: cell_new(-1) };
   let changed = any_change(cfg, p, s);
   if (cfg.brief) {
     if (changed) {
@@ -3419,12 +3496,12 @@ function colors_on(cfg: Cfg): boolean {
   if (cfg.color == COLOR_ALWAYS) {
     return true;
   }
-  if (cfg.color != COLOR_AUTO || !isatty(1)) {
+  if (cfg.color != COLOR_AUTO || !cfg.presume_output_tty && (cfg.paginate || !isatty(1))) {
     return false;
   }
   return match (env("TERM")) {
     Some(t) => t != "dumb",
-    None => false,
+    None => true,
   };
 }
 
@@ -3621,19 +3698,14 @@ function run_with(argv: string[], capture: boolean): (i32, u8[]) {
   }
   if (cfg.from_file.len() == 0 && cfg.to_file.len() == 0) {
     if (ops.len() < 2) {
-      usage_error("missing operand after '" + argv[argv.len() - 1] + "'");
+      missing_operand(argv, ops);
     }
     if (ops.len() > 2) {
       usage_error("extra operand '" + ops[2] + "'");
     }
   }
-  let colors = colors_on(cfg);
-  let palette: string[] = [];
-  if (colors) {
-    palette = parse_palette(cfg.palette);
-    colors = palette.len() > 0;
-  }
-  let run = Run { cfg: cfg, out: buf_new(2 * OUT_CHUNK), zone: tz.local_zone(), colors: colors, palette: palette, context: cell_new(C_RESET), pager: cell_new(""), paging: cell_new(false), queue: buf_new(256), capture: capture };
+  let palette: Cell[string[]] = cell_new([]);
+  let run = Run { cfg: cfg, out: buf_new(2 * OUT_CHUNK), zone: tz.local_zone(), colors: colors_on(cfg), palette: palette, context: cell_new(C_RESET), pager: cell_new(""), paging: cell_new(false), queue: buf_new(256), capture: capture };
   let status = compare_operands(run, ops);
   let queued = buf_take_bytes(run.queue);
   buf_push_bytes_range(run.out, queued, 0, queued.len());

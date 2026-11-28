@@ -132,7 +132,6 @@ pub function (e: EcdsaError) message(): string {
       return "ecdsa: the generated signature failed verification";
     }
   }
-  return "";
 }
 ```
 
@@ -195,7 +194,6 @@ function __curve_data(c: Curve): CurveData {
       return CurveData { p: "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff", n: "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973", b: [179 as u8, 49 as u8, 47 as u8, 167 as u8, 226 as u8, 62 as u8, 231 as u8, 228 as u8, 152 as u8, 142 as u8, 5 as u8, 107 as u8, 227 as u8, 248 as u8, 45 as u8, 25 as u8, 24 as u8, 29 as u8, 156 as u8, 110 as u8, 254 as u8, 129 as u8, 65 as u8, 18 as u8, 3 as u8, 20 as u8, 8 as u8, 143 as u8, 80 as u8, 19 as u8, 135 as u8, 90 as u8, 198 as u8, 86 as u8, 57 as u8, 141 as u8, 138 as u8, 46 as u8, 209 as u8, 157 as u8, 42 as u8, 133 as u8, 200 as u8, 237 as u8, 211 as u8, 236 as u8, 42 as u8, 239 as u8], gx: [170 as u8, 135 as u8, 202 as u8, 34 as u8, 190 as u8, 139 as u8, 5 as u8, 55 as u8, 142 as u8, 177 as u8, 199 as u8, 30 as u8, 243 as u8, 32 as u8, 173 as u8, 116 as u8, 110 as u8, 29 as u8, 59 as u8, 98 as u8, 139 as u8, 167 as u8, 155 as u8, 152 as u8, 89 as u8, 247 as u8, 65 as u8, 224 as u8, 130 as u8, 84 as u8, 42 as u8, 56 as u8, 85 as u8, 2 as u8, 242 as u8, 93 as u8, 191 as u8, 85 as u8, 41 as u8, 108 as u8, 58 as u8, 84 as u8, 94 as u8, 56 as u8, 114 as u8, 118 as u8, 10 as u8, 183 as u8], gy: [54 as u8, 23 as u8, 222 as u8, 74 as u8, 150 as u8, 38 as u8, 44 as u8, 111 as u8, 93 as u8, 158 as u8, 152 as u8, 191 as u8, 146 as u8, 146 as u8, 220 as u8, 41 as u8, 248 as u8, 244 as u8, 29 as u8, 189 as u8, 40 as u8, 154 as u8, 20 as u8, 124 as u8, 233 as u8, 218 as u8, 49 as u8, 19 as u8, 181 as u8, 240 as u8, 184 as u8, 192 as u8, 10 as u8, 96 as u8, 177 as u8, 206 as u8, 29 as u8, 126 as u8, 129 as u8, 157 as u8, 122 as u8, 67 as u8, 29 as u8, 124 as u8, 144 as u8, 234 as u8, 14 as u8, 95 as u8], bytes: 48 };
     }
   }
-  return __curve_data(P256);
 }
 
 function __params(c: Curve): Params {
@@ -254,8 +252,8 @@ function __be(x: bigint.BigInt, len: i32): u8[] {
 
 // The uncompressed point of `key`: 4, then x and y.
 function __point_of(key: PublicKey): u8[] {
-  let c = __params(key.curve);
-  return [4 as u8].concat(__be(key.x, c.bytes)).concat(__be(key.y, c.bytes));
+  let width = __curve_data(key.curve).bytes;
+  return [4 as u8].concat(__be(key.x, width)).concat(__be(key.y, width));
 }
 
 function __from_be(b: [u8], from: i32, len: i32): bigint.BigInt {
@@ -382,6 +380,36 @@ function __der_int(sig: [u8], at: i32, max: i32): Option[(bigint.BigInt, i32)] {
   return Some((__from_be(sig, at + 2, len), at + 2 + len));
 }
 
+// The integer that `__der_int` reads, as `width` big-endian bytes, or None
+// when it does not fit in them. A value that does not fit is above n.
+function __der_bytes(sig: [u8], at: i32, width: i32): Option[(u8[], i32)] {
+  if (at + 2 > sig.len() || sig[at] != 2 as u8) {
+    return None;
+  }
+  let len = sig[at + 1] as i32;
+  if (len == 0 || len > width + 1 || at + 2 + len > sig.len()) {
+    return None;
+  }
+  if (sig[at + 2] as i32 >= 128) {
+    return None;
+  }
+  if (len > 1 && sig[at + 2] == 0 as u8 && sig[at + 3] as i32 < 128) {
+    return None;
+  }
+  let skip = 0;
+  if (len == width + 1) {
+    if (sig[at + 2] != 0 as u8) {
+      return None;
+    }
+    skip = 1;
+  }
+  let out = __alloc_u8(width);
+  for i in skip..len {
+    out = out.with(width - len + i, sig[at + 2 + i]);
+  }
+  return Some((out, at + 2 + len));
+}
+
 function __verify_rs(c: Params, key: PublicKey, hash: sha2.Hash, msg: [u8], r: bigint.BigInt, s: bigint.BigInt): boolean {
   let n = c.n;
   if (r.is_zero() || s.is_zero() || r.cmp(n) >= 0 || s.cmp(n) >= 0) {
@@ -392,12 +420,6 @@ function __verify_rs(c: Params, key: PublicKey, hash: sha2.Hash, msg: [u8], r: b
   if (take > c.bytes) {
     take = c.bytes;
   }
-  match (key.curve) {
-    P256 => {
-      return p256.verify_rs(__point_of(key), d[0:take], __be(r, 32), __be(s, 32));
-    },
-    _ => {}
-  }
   let e = __from_be(d, 0, take);
   let w = __inv(s, n);
   let u1 = __mul(e, w, n);
@@ -407,9 +429,14 @@ function __verify_rs(c: Params, key: PublicKey, hash: sha2.Hash, msg: [u8], r: b
     return false;
   }
   let p = c.p;
-  let zinv = __inv(x.z, p);
-  let ax = __mul(x.x, __mul(zinv, zinv, p), p);
-  return __mod(ax, n).eq(r);
+  // In Jacobian coordinates the affine x is X/Z². Since p < 2n,
+  // its only representatives congruent to r are r and possibly r + n.
+  let z2 = __mul(x.z, x.z, p);
+  if (x.x.eq(__mul(r, z2, p))) {
+    return true;
+  }
+  let other = r.add(n);
+  return other.cmp(p) < 0 && x.x.eq(__mul(other, z2, p));
 }
 ```
 
@@ -418,8 +445,38 @@ function __verify_rs(c: Params, key: PublicKey, hash: sha2.Hash, msg: [u8], r: b
 ```fern
 <<12 pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean>>=
 pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean {
+  return __verify(key, None, hash, msg, sig);
+}
+
+// A public key with the multiples of its point that `p256.public_table`
+// makes. Its `verify` gives the result of `PublicKey.verify` in less time.
+// Only a P-256 key has a table.
+@value
+pub struct VerifyingKey { public: PublicKey, table: u64[] }
+
+pub function (key: PublicKey) verifying_key(): VerifyingKey {
+  match (key.curve) {
+    P256 => {
+      return VerifyingKey { public: key, table: p256.public_table(__point_of(key)) };
+    },
+    _ => {}
+  }
+  return VerifyingKey { public: key, table: [] };
+}
+
+pub function (key: VerifyingKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): boolean {
+  return __verify(key.public, Some(key.table), hash, msg, sig);
+}
+
+function __verify(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u8], sig: [u8]): boolean {
   if (sig.len() < 8 || sig.len() > 129 || sig[0] != 48 as u8 || sig[1] as i32 != sig.len() - 2) {
     return false;
+  }
+  match (key.curve) {
+    P256 => {
+      return __verify_p256(key, table, hash, msg, sig);
+    },
+    _ => {}
   }
   let c = __params(key.curve);
   match (__der_int(sig, 2, c.bytes + 1)) {
@@ -437,7 +494,30 @@ pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): boo
       return false;
     }
   }
-  return false;
+}
+
+// P-256 reads r and s as bytes and tests them against n with
+// `p256.in_scalar_range`, with no curve parameters to build.
+function __verify_p256(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u8], sig: [u8]): boolean {
+  let Some(r) = __der_bytes(sig, 2, 32) else {
+    return false;
+  };
+  let Some(s) = __der_bytes(sig, r.1, 32) else {
+    return false;
+  };
+  if (s.1 != sig.len() || p256.in_scalar_range(r.0) == 0 || p256.in_scalar_range(s.0) == 0) {
+    return false;
+  }
+  let d = hash.digest(msg);
+  let take = if (d.len() > 32) { 32 } else { d.len() };
+  match (table) {
+    Some(t) => {
+      return p256.verify_rs_table(t, d[0:take], r.0, s.0);
+    },
+    None => {
+      return p256.verify_rs(__point_of(key), d[0:take], r.0, s.0);
+    }
+  }
 }
 ```
 
@@ -446,7 +526,8 @@ pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): boo
 ```fern
 <<13 pub struct PrivateKey>>=
 @value
-pub struct PrivateKey { curve: Curve, d: u8[] }
+@secret
+pub struct PrivateKey { curve: Curve, d: u8[], public: PublicKey }
 
 struct Proj { x: i64[], y: i64[], z: i64[] }
 
@@ -479,7 +560,10 @@ pub function private_key(curve: Curve, d: [u8]): Result[PrivateKey, EcdsaError] 
   if (!__scalar_ok(curve, d)) {
     return Err(ScalarRange);
   }
-  return Ok(PrivateKey { curve: curve, d: __bytes_owned(d) });
+  let point = __public_point(curve, d);
+  __ct_public(point);
+  let public = public_key(curve, point)?;
+  return Ok(PrivateKey { curve: curve, d: __bytes_owned(d), public: public });
 }
 
 // Consumes this key holder. Zeroes uniquely held secret arrays before release.
@@ -510,14 +594,18 @@ function __scalar_ok(curve: Curve, d: [u8]): boolean {
 ```fern
 <<17 pub function (k: PrivateKey) public_point(): u8[]>>=
 pub function (k: PrivateKey) public_point(): u8[] {
-  match (k.curve) {
+  return __point_of(k.public);
+}
+
+function __public_point(curve: Curve, d: [u8]): u8[] {
+  match (curve) {
     P256 => {
-      return p256.base_point(k.d);
+      return p256.base_point(d);
     },
     _ => {}
   }
-  let s = __signer(k.curve);
-  let xy = __affine(s, __base_mul(s, k.d));
+  let s = __signer(curve);
+  let xy = __affine(s, __base_mul(s, d));
   let out = [4 as u8];
   for b in xy.0 {
     out = out.append(b);
@@ -550,6 +638,35 @@ pub function (key: PrivateKey) ecdh(peer: [u8]): Result[u8[], EcdsaError] {
 }
 
 pub function (key: PrivateKey) sign(hash: sha2.Hash, msg: [u8]): Result[u8[], EcdsaError] {
+  let sig = __unchecked_signature(key, hash, msg)?;
+  return __checked_signature(key.public, None, hash, msg, sig);
+}
+
+// A private key with the verifying key of its public point. The self-check
+// of its `sign` uses the table of that key. Make one for a key that signs
+// many messages, such as the key of a TLS certificate.
+@value
+pub struct SigningKey { key: PrivateKey, check: VerifyingKey }
+
+pub function (key: PrivateKey) signing_key(): SigningKey {
+  return SigningKey { key: key, check: key.public.verifying_key() };
+}
+
+pub function (k: SigningKey) public_point(): u8[] {
+  return k.key.public_point();
+}
+
+// Consumes this key holder, as `PrivateKey.erase` does.
+pub function (own k: SigningKey) erase(): void {
+  k.key.erase();
+}
+
+pub function (k: SigningKey) sign(hash: sha2.Hash, msg: [u8]): Result[u8[], EcdsaError] {
+  let sig = __unchecked_signature(k.key, hash, msg)?;
+  return __checked_signature(k.check.public, Some(k.check.table), hash, msg, sig);
+}
+
+function __unchecked_signature(key: PrivateKey, hash: sha2.Hash, msg: [u8]): Result[u8[], EcdsaError] {
   match (hash) {
     sha2.Sha512 => {
       return Err(SigningHash);
@@ -574,17 +691,11 @@ pub function (key: PrivateKey) sign(hash: sha2.Hash, msg: [u8]): Result[u8[], Ec
       sig = __sign_loop(hash, key.d, mont.to_bytes(s.fn, e), (k: u8[]): i64 => mont.in_range(s.fn, k), (k: u8[]): (u8[], u8[]) => __sign_with(s, key.d, e, k), n);
     }
   }
-  let point = key.public_point();
-  __ct_public(point);
-  return __checked_signature(key.curve, point, hash, msg, sig);
+  return Ok(sig);
 }
 
-function __checked_signature(curve: Curve, point: [u8], hash: sha2.Hash, msg: [u8], own sig: u8[]): Result[u8[], EcdsaError] {
-  let Ok(public) = public_key(curve, point) else {
-    crypto.erase(sig);
-    return Err(SignatureCheck);
-  };
-  if (!public.verify(hash, msg, sig)) {
+function __checked_signature(public: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u8], own sig: u8[]): Result[u8[], EcdsaError] {
+  if (!__verify(public, table, hash, msg, sig)) {
     crypto.erase(sig);
     return Err(SignatureCheck);
   }
@@ -592,7 +703,7 @@ function __checked_signature(curve: Curve, point: [u8], hash: sha2.Hash, msg: [u
 }
 ```
 
-The signer normalizes `s` to the low half of the group order. It verifies the final DER signature against the original message and its derived public point before returning it. A failed self-check returns `SignatureCheck`.
+The signer normalizes `s` to the low half of the group order. It verifies the final DER signature against the original message and the public key retained at construction before returning it. A failed self-check returns `SignatureCheck`. A `SigningKey` makes the same check with its `VerifyingKey`. For P-256 that check uses a table of the public point, so it takes about half the time.
 
 ```fern test name=std-crypto-ecdsa-signature-check
 <<*>>
@@ -600,7 +711,7 @@ The signer normalizes `s` to the low half of the group order. It verifies the fi
 function main(): i32 {
   let Ok(key) = private_key(P256, __alloc_u8(32).with(31, 1u8)) else { return 1; };
   let Ok(sig) = key.sign(sha2.Sha256, "first".as_bytes()) else { return 2; };
-  match (__checked_signature(P256, key.public_point(), sha2.Sha256, "second".as_bytes(), sig)) {
+  match (__checked_signature(key.public, None, sha2.Sha256, "second".as_bytes(), sig)) {
     Err(SignatureCheck()) => { return 0; },
     _ => { return 3; }
   }
@@ -641,7 +752,6 @@ function __sign_loop(hash: sha2.Hash, d: [u8], e: [u8], in_range: (u8[]) => i64,
     crypto.erase(k);
     drbg = __drbg_reseed(drbg);
   }
-  return [];
 }
 
 // s, or n - s when s is above n / 2, so that each signature has one form. s
@@ -848,7 +958,6 @@ function __mac(h: sha2.Hash, key: [u8], msg: [u8]): u8[] {
       return crypto.hmac_sha256(key, msg);
     }
   }
-  return [];
 }
 
 function __cat3(a: [u8], tag: i32, b: [u8], c: [u8]): u8[] {

@@ -311,11 +311,16 @@ sh = Show { ...sh, lines: true };
 ### Use the standard library
 
 Use `std/array` (`map`, `filter`, `fold`, `any`, `find`, …) and `std/string`
-in place of a loop that does the same work. Use `|>` to chain the calls.
+in place of a loop that does the same work. Each operation of `std/array` is
+a method. Call it on the array.
 
 ```fern
-let doubled = xs |> array.map((v: i32) => v * 2);
+let doubled = xs.map((v: i32) => v * 2);
 ```
+
+`|>` reaches the same methods. When a module has a method `f` and no other
+member `f`, the call `m.f(x, …)` is the method call `x.f(…)`. Thus
+`xs |> array.sum()` and `xs.sum()` are the same call.
 
 Write the loop when the body does more than one thing. Also write it when a
 measurement shows that the loop is faster. A combinator that is slower than its loop is a
@@ -333,8 +338,8 @@ compiler bug. Report it.
    that uses one of them moves the pin in the same commit, and the commit
    message says why.
 3. **The lint ratchets.** `scripts/check-ratchets` compares the complexity and
-   the modern-form findings of a change with its base commit. The pre-push
-   hook runs it.
+   the modern-form findings of a change with its base commit. It also fails
+   on any `unreachable-code` finding. The pre-push hook runs it.
 4. **Gates.** The fixpoint cannot find a stable miscompile. A change to
    `compiler/` passes `internal/testing/e2ecompiler` first, then the fixpoint
    (`docs/TEST-GATES.md`).

@@ -82,7 +82,7 @@ jobs:
       # valgrind carries the dynamic half. If it cannot be installed the run
       # still reports the static half and says which half is missing, rather
       # than reporting a green it did not earn.
-      - uses: ./.github/actions/disable-chrome-apt
+      - uses: ./.github/actions/disable-runner-apt-feeds
       - name: Install valgrind
         run: sudo apt-get update && sudo apt-get install -y valgrind
 
@@ -284,12 +284,12 @@ jobs:
       - name: Record the reports in refs/notes/perf
         if: ${{ !cancelled() && github.event_name == 'push' && matrix.host == 'x86_64' }}
         run: |
-          set -euo pipefail
-          scripts/perf-history record append-cliff-x86_64 "${{ runner.temp }}/cliff-report.txt"
-          scripts/perf-history record selfhost-size-x86_64 "${{ runner.temp }}/selfhost-size-report.txt"
-          scripts/perf-history record selfhost-alloc-x86_64 "${{ runner.temp }}/alloc-report.txt"
-          scripts/perf-history record profile-costs-x86_64 "${{ runner.temp }}/profile-costs-report.txt"
-          scripts/perf-history record certify-census-x86_64 "${{ runner.temp }}/certify-report.txt"
+          scripts/perf-history record \
+            append-cliff-x86_64 "${{ runner.temp }}/cliff-report.txt" \
+            selfhost-size-x86_64 "${{ runner.temp }}/selfhost-size-report.txt" \
+            selfhost-alloc-x86_64 "${{ runner.temp }}/alloc-report.txt" \
+            profile-costs-x86_64 "${{ runner.temp }}/profile-costs-report.txt" \
+            certify-census-x86_64 "${{ runner.temp }}/certify-report.txt"
 
       - name: Upload the reports
         if: ${{ always() && matrix.host == 'x86_64' }}
@@ -375,7 +375,7 @@ jobs:
         with:
           ref: ${{ inputs.audio_baseline }}
           path: baseline
-      - uses: ./candidate/.github/actions/disable-chrome-apt
+      - uses: ./candidate/.github/actions/disable-runner-apt-feeds
       - name: Install the reference encoder
         run: |
           if ! command -v ffmpeg >/dev/null; then

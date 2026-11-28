@@ -1,6 +1,10 @@
 package checker
 
-import "github.com/jakechampion/lang/internal/syntax/ast"
+import (
+	"maps"
+
+	"github.com/jakechampion/lang/internal/syntax/ast"
+)
 
 // An open generic call is the value of a `let` with no type, such as
 // `let m = ordmap.new();`, whose call leaves type parameters unbound. The
@@ -329,7 +333,8 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 	sub := map[string]ast.Type{}
 	bindOpenParams(ft.Result, expected, tpSet, sub)
 	if len(sub) == len(tpSet) {
-		if want := substituteType(ft.Params[0], sub); !containsParamType(want) {
+		want := substituteType(ft.Params[0], sub)
+		if _, escaped := paramTypeNotIn(want, c.typeParamsInScope()); !escaped {
 			return want
 		}
 	}
@@ -408,4 +413,135 @@ func typeMentionsAny(t ast.Type, tpSet map[string]bool) bool {
 		}
 	}
 	return false
+}
+
+// errOpenTypeArgs reports an outermost generic call of body whose type
+// arguments still name a type parameter that the function does not declare.
+// Monomorph gives an inner call the type arguments of the call around it, so
+// only the outermost call of a chain must settle. When it does not, as in
+// `row([leaf()])`, nothing gave the chain a type. The E040 goes to the
+// innermost open call, where the self-hosted checker reports it.
+func (c *checker) errOpenTypeArgs(body *ast.Block) {
+	inScope := c.typeParamsInScope()
+	var visit func(n ast.Node) bool
+	visit = func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncDecl:
+			return false
+		case *ast.Call:
+			if c.genericCallOf(x) == nil {
+				return true
+			}
+			if c.openTypeArg(x, inScope) >= 0 {
+				c.errInnermostOpenCall(x, inScope)
+			}
+			return false
+		}
+		return true
+	}
+	ast.Walk(body, visit)
+}
+
+// genericCallOf gives the generic function that call names, or nil.
+func (c *checker) genericCallOf(call *ast.Call) *ast.FuncDecl {
+	id, ok := call.Callee.(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	fn := c.info.GenericFuncs[id.Name]
+	if fn == nil || len(fn.TypeParams) != len(call.TypeArgs) {
+		return nil
+	}
+	return fn
+}
+
+// openTypeArg gives the index of the first type argument of call that names
+// a type parameter outside inScope, or -1.
+func (c *checker) openTypeArg(call *ast.Call, inScope map[string]bool) int {
+	for k, arg := range call.TypeArgs {
+		if _, open := paramTypeNotIn(arg, inScope); open {
+			return k
+		}
+	}
+	return -1
+}
+
+func (c *checker) errInnermostOpenCall(call *ast.Call, inScope map[string]bool) {
+	inner := call
+	ast.Walk(call, func(n ast.Node) bool {
+		if x, ok := n.(*ast.Call); ok && x != call && c.genericCallOf(x) != nil && c.openTypeArg(x, inScope) >= 0 {
+			inner = x
+		}
+		_, nested := n.(*ast.FuncDecl)
+		return !nested
+	})
+	if c.failedExprs[inner] {
+		return
+	}
+	fn := c.genericCallOf(inner)
+	display, spelling := callSiteName(fn)
+	c.errfCode(inner.P, "E040", "could not infer type parameter %s for %s — supply it explicitly at the call site (e.g. %s[i32](...)) or annotate the binding", fn.TypeParams[c.openTypeArg(inner, inScope)], display, spelling)
+}
+
+// argHint gives the expected type for an argument of a call to fn from its
+// parameter type pt. A type parameter of fn that sub leaves unbound gets a
+// name that no source type parameter can have when the call site has a type
+// parameter of the same name. The argument then cannot bind it to the
+// caller's parameter.
+func (c *checker) argHint(pt ast.Type, fn *ast.FuncDecl, sub map[string]ast.Type) ast.Type {
+	if fn == nil || len(fn.TypeParams) == 0 {
+		if sub == nil {
+			return pt
+		}
+		return substituteType(pt, sub)
+	}
+	inScope := c.typeParamsInScope()
+	hint := sub
+	cloned := false
+	for _, tp := range fn.TypeParams {
+		if _, bound := sub[tp]; bound || !inScope[tp] {
+			continue
+		}
+		if !cloned {
+			hint = maps.Clone(sub)
+			if hint == nil {
+				hint = map[string]ast.Type{}
+			}
+			cloned = true
+		}
+		hint[tp] = ast.ParamType{Name: unboundHintName(tp)}
+	}
+	if hint == nil {
+		return pt
+	}
+	return substituteType(pt, hint)
+}
+
+func unboundHintName(param string) string {
+	return param + "'"
+}
+
+// A named generic function can receive its expected signature before a later
+// argument binds the callee's parameters. Resolve the temporary names left in
+// that function value so its instantiation survives monomorphization.
+func resolveFuncValueHints(args []ast.Expr, sub map[string]ast.Type) {
+	var bindings map[string]ast.Type
+	for _, arg := range args {
+		id, ok := arg.(*ast.Ident)
+		if !ok {
+			continue
+		}
+		for i, typ := range id.TypeArgs {
+			if !containsParamType(typ) {
+				continue
+			}
+			if bindings == nil {
+				bindings = make(map[string]ast.Type, len(sub))
+				for name, bound := range sub {
+					bindings[unboundHintName(name)] = bound
+				}
+			}
+			id.TypeArgs[i] = substituteType(typ, bindings)
+		}
+	}
 }

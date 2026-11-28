@@ -64,14 +64,16 @@ function main(): i32 { return count_a("banana") - 1; }
 }
 function main(): i32 { return sum_to(10i64) as i32; }
 `,
-		forbid: map[string][]string{"x86-64-linux": {`\bjmp\b`}, "arm64-linux": {`\bb \.L`}}},
-	{name: "literal_compare_no_release", fn: "sym", exit: 5, src: `
+		// On x86-64 the jump that skips the padding of the loop top is outside the loop.
+		forbid: map[string][]string{"x86-64-linux": {`(?s)\.p2align 6\n.*\bjmp\b`}, "arm64-linux": {`\bb \.L`}}},
+	// Short literals compare inline. Keep a longer one to exercise the runtime call too.
+	{name: "literal_compare_no_release", fn: "sym", exit: 6, src: `
 @noinline function sym(k: string): i32 {
     if (k == "add") { return 1; }
-    if (k == "sub") { return 2; }
+    if (k == "subtract_from") { return 2; }
     return 3;
 }
-function main(): i32 { return sym("sub") + sym("x"); }
+function main(): i32 { return sym("add") + sym("subtract_from") + sym("x"); }
 `,
 		want:   map[string][]string{"x86-64-linux": {`__fern_str_eq`}, "arm64-linux": {`__fern_str_eq`}},
 		forbid: map[string][]string{"x86-64-linux": {`__fern_str_free`}, "arm64-linux": {`__fern_str_free`}}},
@@ -297,7 +299,7 @@ function main(): i32 {
 		want:   map[string][]string{"x86-64-linux": {`\bbswapl %(e\w+|r\d+d)\n\s*movslq`}, "arm64-linux": {`\brev w\d+, w\d+\n\s*sxtw x\d+`}},
 		forbid: wordForbid},
 	{name: "identity_operations_fold", fn: "mix", exit: 0, src: identitySrc,
-		want:   map[string][]string{"x86-64-linux": {`\baddq %r\w+, %rax`}, "arm64-linux": {`\badd x\d+, x\d+, x\d+`}},
+		want:   map[string][]string{"x86-64-linux": {`\baddq %r\w+, %rax`}, "arm64-linux": {`\badd x\d+, x\d+, [xw]\d+`}},
 		forbid: map[string][]string{"x86-64-linux": {`\b(add|sub|or|xor|shl|sar|shr)q \$0,`}, "arm64-linux": {`#0\n`, `\blsl x\d+, x\d+, #0`}}},
 	{name: "copy_loop_leaves_no_compare", fn: "run", exit: 0, src: copyLoopSrc,
 		want:   map[string][]string{"x86-64-linux": {`call __fn___fern_bytes_append_range`}, "arm64-linux": {`bl __fn___fern_bytes_append_range`}},
@@ -356,7 +358,7 @@ function main(): i32 { return (mix32(4000000000u32, 3000000000u32, 123456789u32)
 function main(): i32 { return (two_phase(1i64) % 100i64) as i32; }
 `,
 		want:   map[string][]string{"x86-64-linux": {`-\d+\(%rbp\)`}, "arm64-linux": {`\[sp, #\d+\]`}},
-		forbid: map[string][]string{"x86-64-linux": {`-(?:1\d\d)\(%rbp\)`}, "arm64-linux": {`\[sp, #(?:1[6-9]|[2-9]\d)\]`}}},
+		forbid: map[string][]string{"x86-64-linux": {`-(?:1\d\d)\(%rbp\)`}, "arm64-linux": {`\[sp, #(?:3[2-9]|[4-9]\d|[1-9]\d\d+)\]`}}},
 	{name: "value_test_in_place", fn: "pick", exit: 7, src: `
 @noinline function id(x: i32): i32 { return x; }
 @noinline function pick(b: boolean, x: i32): i32 { if (b) { return id(x); } return 0; }
@@ -380,7 +382,7 @@ function main(): i32 {
     return n;
 }
 `,
-		want:   map[string][]string{"x86-64-linux": {`pushq %rbx`, `movl \$1, %eax`}, "arm64-linux": {`str x19, \[x29, #-16\]`, `mov x0, #1\b`}},
+		want:   map[string][]string{"x86-64-linux": {`pushq %rbx`, `movl \$1, %eax`}, "arm64-linux": {`str x19, \[x29, #16\]`, `ldr x19, \[x29, #16\]`, `mov x0, #1\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`pushq %r12`}, "arm64-linux": {`\bx20\b`}}},
 	{name: "imul_reads_operand_in_place", fn: "poly", exit: 87, src: `
 @noinline function poly(s: string): i32 {

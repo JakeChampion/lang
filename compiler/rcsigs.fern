@@ -125,7 +125,7 @@ pub function table(): Table {
   rows = add(rows, ["__map_set_impl", "__map_set_keyed_impl"], sig_also(0, effect_move(), result_fresh(), [2], [1]));
   rows = add(rows, ["__map_put_impl", "__map_put_keyed"], sig_also(2, effect_release(), result_unknown(), [], [1]));
   rows = add(rows, ["__map_cow_inplace"], sig(0, effect_unsure(), result_fresh()));
-  rows = add(rows, ["__map_get_or_impl", "__map_get_or_keyed_impl"], inert(result_marked()));
+  rows = add(rows, ["__map_get_or_impl", "__map_get_or_keyed_impl", "__map_get_ref_impl", "__map_get_ref_keyed_impl"], inert(result_marked()));
   rows = add(rows, ["__map_has_impl", "__map_has_keyed_impl", "__map_len_impl", "__map_hash_seed", "__map_cell_load", "__map_delete_impl", "__map_delete_keyed_impl"], inert(result_none()));
   rows = add(rows, ["__map_lookup_val", "__map_lookup_val_keyed", "__map_key_of", "__map_key_of_keyed", "__map_get_cell_impl", "__map_get_cell_keyed_impl", "__map_get_cell_f64_impl", "__map_get_cell_f64_keyed_impl"], inert(result_unknown()));
   return Table { names: util.name_index(rows.names), sigs: rows.sigs };
@@ -175,7 +175,7 @@ function release_names(): string[] {
 }
 
 pub function releases_operand(name: string): boolean {
-  if (!name.starts_with("__")) {
+  if (!util.is_reserved_name(name)) {
     return false;
   }
   return util.index_of_str(release_helpers(), name) >= 0 || util.index_of_str(move_helpers(), name) >= 0 || is_generated_release(name);
@@ -246,10 +246,7 @@ function sealing_ops(): string[] {
   return ["aes_gcm_seal_into", "aes_gcm_open_into"];
 }
 
-// owned_frame_views: a view in the frame of its function holds a unit. It
-// does on wasm, where a string slice is a copy on the heap. On the register
-// backends the count of such a view is immortal.
-pub struct OpTable { names: util.NameIndex, sigs: Sig[], owned_frame_views: boolean }
+pub struct OpTable { names: util.NameIndex, sigs: Sig[] }
 
 pub function op_table(): OpTable {
   let rows = Rows { names: [], sigs: [] };
@@ -258,7 +255,7 @@ pub function op_table(): OpTable {
   rows = add(rows, handing_ops(), sig(0, effect_move(), result_none()));
   rows = add(rows, sealing_ops(), sig(4, effect_move(), result_fresh()));
   rows = add(rows, ["chacha20_xor_into"], sig(2, effect_move(), result_fresh()));
-  rows = add(rows, ["poly1305_blocks"], sig(0, effect_move(), result_fresh()));
+  rows = add(rows, ["poly1305_blocks", "sha256_hw_digest_block"], sig(0, effect_move(), result_fresh()));
   rows = add(rows, ["chacha20_poly1305_seal_into", "chacha20_poly1305_open_into"], sig(2, effect_move(), result_fresh()));
   rows = add(rows, ["mont_mul"], inert(result_fresh()));
   rows = add(rows, ["scrypt_block_mix"], sig(0, effect_move(), result_fresh()));
@@ -270,11 +267,7 @@ pub function op_table(): OpTable {
   rows = add(rows, ["opt_make_w", "arr_make_i64", "const_option", "const_struct", "const_closure"], inert(result_none()));
   rows = add(rows, ["args", "environ"], inert(result_unknown()));
   rows = add(rows, ["alloc", "raw_alloc"], inert(result_unknown()));
-  return OpTable { names: util.name_index(rows.names), sigs: rows.sigs, owned_frame_views: false };
-}
-
-pub function with_owned_frame_views(t: OpTable): OpTable {
-  return OpTable { ...t, owned_frame_views: true };
+  return OpTable { names: util.name_index(rows.names), sigs: rows.sigs };
 }
 
 pub function (t: OpTable) op_lookup(kind: string): Sig {

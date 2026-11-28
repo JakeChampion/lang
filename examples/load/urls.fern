@@ -80,5 +80,4 @@ pub function (s: Source) draw(state: i64): (i64, Result[options.Origin, string])
       return (next, Err(f"{why}, generated url: {text}"));
     }
   }
-  return (next, Err(text));
 }

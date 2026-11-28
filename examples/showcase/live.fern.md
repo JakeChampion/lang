@@ -108,11 +108,11 @@ pub function wait(subscription: Subscription): boolean {
   return wait_for(subscription, None);
 }
 
-pub function wait_for(subscription: Subscription, timeout: Option[Duration]): boolean {
+pub function wait_for(subscription: Subscription, timeout: Option[time.Duration]): boolean {
   if (!subscription.alive.get() || async.task_cancelled()) {
     return false;
   }
-  let until = timeout.map((d: Duration): Instant => clock.instant().add(d));
+  let until = timeout.map((d: time.Duration): time.Instant => clock.instant().add(d));
   let ready = async.wait_any([subscription.listener.sock.fd, 1], until);
   if (!subscription.alive.get() || async.task_cancelled()) {
     return false;
@@ -142,9 +142,7 @@ pub function cancel(subscription: Subscription): void {
 
 pub function dispose(subscription: Subscription): void {
   cancel(subscription);
-  let held = subscription.held.get();
-  subscription.held.set(None);
-  if let Some(sock) = held {
+  if let Some(sock) = subscription.held.replace(None) {
     let closed = net.close(sock);
   }
 }

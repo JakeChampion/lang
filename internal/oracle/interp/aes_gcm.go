@@ -15,10 +15,16 @@ func registerAESGCM(i *Interp) {
 	i.Builtins["__ghash"] = &Builtin{Fn: builtinGHASH}
 	i.Builtins["__aes_gcm_seal_into"] = &Builtin{Fn: func(_ *Interp, args []Value) (Value, error) { return aesGCMInto("__aes_gcm_seal_into", args, true) }}
 	i.Builtins["__aes_gcm_open_into"] = &Builtin{Fn: func(_ *Interp, args []Value) (Value, error) { return aesGCMInto("__aes_gcm_open_into", args, false) }}
-	for _, name := range []string{"__sha256_hw", "__sha1_hw", "__sha1x8_hw"} {
+	for _, name := range []string{"__sha256_hw", "__sha1_hw", "__sha1x8_hw", "__sha256x8_hw"} {
 		i.Builtins[name] = &Builtin{Fn: func(_ *Interp, _ []Value) (Value, error) { return Bool(false), nil }}
 	}
-	for _, name := range []string{"__sha256_hw_blocks", "__sha1_hw_blocks", "__sha1x8_hw_blocks"} {
+	i.Builtins["__sha256_hw_digest_block"] = &Builtin{Fn: func(_ *Interp, args []Value) (Value, error) {
+		if _, err := byteViews("__sha256_hw_digest_block", args, 2); err != nil {
+			return nil, err
+		}
+		return args[0], nil
+	}}
+	for _, name := range []string{"__sha256_hw_blocks", "__sha1_hw_blocks", "__sha1x8_hw_blocks", "__sha256x8_hw_blocks"} {
 		i.Builtins[name] = &Builtin{Fn: func(_ *Interp, args []Value) (Value, error) {
 			if _, err := byteViews(name, args, 2); err != nil {
 				return nil, err
@@ -33,6 +39,9 @@ func byteView(name string, v Value) ([]byte, error) {
 	case String:
 		return []byte(string(x)), nil
 	case Array:
+		if b, ok := x.Bytes(); ok {
+			return append([]byte(nil), b...), nil
+		}
 		out := make([]byte, len(x.Elems()))
 		for at, e := range x.Elems() {
 			b, ok := e.(Number)
@@ -47,11 +56,7 @@ func byteView(name string, v Value) ([]byte, error) {
 }
 
 func byteArray(b []byte) Array {
-	out := newArray(len(b))
-	for at, c := range b {
-		out.Elems()[at] = Number(c)
-	}
-	return out
+	return bytesBox(append(make([]byte, 0, len(b)), b...))
 }
 
 func byteViews(name string, args []Value, n int) ([][]byte, error) {

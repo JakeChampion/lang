@@ -128,7 +128,6 @@ pub function (e: CeltError) message(): string {
       return "the CELT frame read past the end of its packet";
     }
   }
-  return "";
 }
 
 pub function (e: CeltError) to_string(): string {

@@ -186,7 +186,6 @@ function __enc_number(tokens: string, at: i32): (i32, i32) {
       return (v, i);
     }
   }
-  return (v, i);
 }
 
 // decode gives the text of `bytes` in the encoding of the decoder, as

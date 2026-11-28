@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Generate the regex property ranges absent from Go's Unicode tables."""
+import argparse
+from itertools import groupby
+
+from gen_bididata import ucd_file
+
+
+def properties(text, names):
+    values = {name: set() for name in names}
+    for line in text.splitlines():
+        fields = line.partition("#")[0].strip().split(";")
+        if len(fields) != 2 or fields[1].strip() not in values:
+            continue
+        limits = fields[0].strip().split("..")
+        lo, hi = int(limits[0], 16), int(limits[-1], 16)
+        values[fields[1].strip()].update(range(lo, hi + 1))
+    if not all(values.values()):
+        raise ValueError("missing Unicode property")
+    return values
+
+
+def ranges(points):
+    for _, group in groupby(enumerate(sorted(points)), lambda pair: pair[1] - pair[0]):
+        span = [cp for _, cp in group]
+        yield span[0], span[-1]
+
+
+def emit(name, points):
+    if not points:
+        print(f"\nvar {name} = [][2]rune{{}}")
+        return
+    print(f"\nvar {name} = [][2]rune{{")
+    for lo, hi in ranges(points):
+        print(f"\t{{0x{lo:04X}, 0x{hi:04X}}},")
+    print("}")
+
+
+def emit_sentence_break(version, ucd):
+    aliases = {}
+    for line in ucd_file(version, ucd, "PropertyValueAliases.txt").splitlines():
+        fields = [part.strip() for part in line.partition("#")[0].split(";")]
+        if fields[0] == "SB" and fields[2] != "Other":
+            short, name = fields[1:3]
+            aliases[name] = list(dict.fromkeys((name.lower(), short.lower())))
+    classes = properties(ucd_file(version, ucd, "auxiliary/SentenceBreakProperty.txt"), aliases)
+    print("\nvar sentenceBreakTables = []propTable{")
+    for name, keys in sorted(aliases.items()):
+        names = ", ".join(f'"sb:{key}"' for key in keys)
+        print(f"\t{{keys: []string{{{names}}}, rs: [][2]rune{{")
+        for lo, hi in ranges(classes[name]):
+            print(f"\t\t{{0x{lo:04X}, 0x{hi:04X}}},")
+        print("\t}},")
+    print("}")
+
+
+def emit_script_extensions(version, ucd):
+    aliases = {}
+    for line in ucd_file(version, ucd, "PropertyValueAliases.txt").splitlines():
+        fields = [part.strip() for part in line.partition("#")[0].split(";")]
+        if fields[0] == "sc":
+            aliases[fields[1]] = fields[2]
+    scripts = properties(ucd_file(version, ucd, "Scripts.txt"),
+                         set(aliases.values()) - {"Unknown", "Katakana_Or_Hiragana"})
+    # Explicit entries replace the Script value. The remaining characters
+    # keep their ordinary script, including Common and Inherited.
+    replaced = set()
+    added = {}
+    for line in ucd_file(version, ucd, "ScriptExtensions.txt").splitlines():
+        body = line.partition("#")[0].strip()
+        if not body:
+            continue
+        interval, names = body.split(";")
+        limits = interval.strip().split("..")
+        points = range(int(limits[0], 16), int(limits[-1], 16) + 1)
+        replaced.update(points)
+        for short in names.split():
+            added.setdefault(aliases[short], set()).update(points)
+    print("\nvar scriptExtensionRanges = map[string][][2]rune{")
+    for name, base in sorted(scripts.items()):
+        extended = (base - replaced) | added.get(name, set())
+        if extended != base:
+            print(f'\t"{name}": {{')
+            for lo, hi in ranges(extended):
+                print(f"\t\t{{0x{lo:04X}, 0x{hi:04X}}},")
+            print("\t},")
+    print("}")
+
+
+def emit_age(version, ucd):
+    versions = {}
+    for line in ucd_file(version, ucd, "PropertyValueAliases.txt").splitlines():
+        fields = [part.strip() for part in line.partition("#")[0].split(";")]
+        if fields[0] == "age" and fields[1] != "NA":
+            versions[fields[1]] = fields[2].lower().replace("_", "")
+    order = sorted(versions, key=lambda v: tuple(map(int, v.split("."))))
+    classes = properties(ucd_file(version, ucd, "DerivedAge.txt"), order)
+    print("\nvar ageVersions = [][2]string{")
+    records = []
+    for rank, name in enumerate(order):
+        print(f'\t{{"{name}", "{versions[name]}"}},')
+        records.extend((lo, hi, rank) for lo, hi in ranges(classes[name]))
+    print("}")
+    print("\nvar ageRanges = [][3]int{")
+    last = -1
+    for lo, hi, rank in sorted(records):
+        if lo <= last:
+            raise ValueError("overlapping Unicode age intervals")
+        print(f"\t{{0x{lo:04X}, 0x{hi:04X}, {rank}}},")
+        last = hi
+    print("}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("version")
+    parser.add_argument("--ucd", help="read UCD files from a local directory")
+    args = parser.parse_args()
+    core = ucd_file(args.version, args.ucd, "DerivedCoreProperties.txt")
+    ids = properties(core, ("ID_Start", "ID_Continue", "XID_Start", "XID_Continue"))
+    bidi = properties(ucd_file(args.version, args.ucd, "extracted/DerivedBinaryProperties.txt"),
+                      ("Bidi_Mirrored",))
+    print(f"// Code generated by gen_regexprops.py from Unicode {args.version}. DO NOT EDIT.")
+    print("\npackage main")
+    for prop, table in (("Start", "xidStartExcluded"), ("Continue", "xidContinueExcluded")):
+        regular, normalized = ids["ID_" + prop], ids["XID_" + prop]
+        if not normalized <= regular:
+            raise ValueError("XID_" + prop + " exceeds ID_" + prop)
+        emit(table, regular - normalized)
+    emit("bidiMirrored", bidi["Bidi_Mirrored"])
+    # Go supplies the simple mappings from UnicodeData. Keep only the
+    # differences for the full case properties defined on decomposed text.
+    rows = [line.split(";") for line in ucd_file(args.version, args.ucd, "UnicodeData.txt").splitlines()]
+    mappings = (("Lowercased", 13), ("Uppercased", 12), ("Titlecased", 14), ("Casefolded", 13))
+    changes = properties(core, ["Changes_When_" + op for op, _ in mappings] + ["Changes_When_Casemapped"])
+    for op, field in mappings:
+        simple = {int(row[0], 16) for row in rows if row[field] and row[field] != row[0]}
+        emit("changes" + op + "Delta", changes["Changes_When_" + op] ^ simple)
+    mapped = changes["Changes_When_Lowercased"] | changes["Changes_When_Uppercased"] | changes["Changes_When_Titlecased"]
+    if changes["Changes_When_Casemapped"] != mapped:
+        raise ValueError("unexpected Changes_When_Casemapped definition")
+    emit_sentence_break(args.version, args.ucd)
+    emit_script_extensions(args.version, args.ucd)
+    emit_age(args.version, args.ucd)
+
+
+if __name__ == "__main__":
+    main()

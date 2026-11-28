@@ -1459,6 +1459,49 @@ func (r *rewriter) checkPublicFunc(mod *module, fn string, pos ast.Position) {
 	r.refuse(pos, "%s.%s is not exported (declare it as `pub function %s …` to make it accessible from other modules)", mod.name, fn, fn)
 }
 
+// isMethodPath reports whether a call `m.name(a, …)` is the method call
+// `a.name(…)`: m has a public method name and no other member name. Then
+// `xs |> m.name()` reaches a method.
+func (m *module) isMethodPath(name string) bool {
+	if !m.publicMethods[name] || m.allConsts[name] {
+		return false
+	}
+	for _, fn := range m.prog.Funcs {
+		if fn.Receiver == nil && fn.DeclName == name {
+			return false
+		}
+	}
+	for _, sd := range m.prog.Structs {
+		if sd.Name == name {
+			return false
+		}
+	}
+	for _, ed := range m.prog.Enums {
+		if ed.Name == name {
+			return false
+		}
+	}
+	for _, ud := range m.prog.Unions {
+		if ud.Name == name {
+			return false
+		}
+	}
+	_, rx := m.reexports[name]
+	_, rt := m.reexportTypes[name]
+	return !rx && !rt
+}
+
+// rewriteMethodPath makes the call `m.f(a, …)` the method call `a.f(…)`.
+func rewriteMethodPath(x *ast.Call, fa *ast.FieldAccess) {
+	x.Callee = &ast.FieldAccess{P: fa.P, Target: x.Args[0], Field: fa.Field, FieldPos: fa.FieldPos}
+	x.Args = x.Args[1:]
+	if len(x.ArgNames) > 0 {
+		x.ArgNames = x.ArgNames[1:]
+	}
+	x.IsPipe = false
+	x.PipeHole = 0
+}
+
 func (m *module) hasPlainFunction(name string) bool {
 	for _, fn := range m.prog.Funcs {
 		if fn.Receiver == nil && fn.AssocType == "" && fn.DeclName == name {
@@ -1701,6 +1744,11 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 						}
 						return
 					}
+					if len(x.Args) > 0 && (len(x.ArgNames) == 0 || x.ArgNames[0] == "") && mod.isMethodPath(fa.Field) {
+						rewriteMethodPath(x, fa)
+						r.rewriteExpr(slot)
+						return
+					}
 					r.checkPublicFunc(mod, fa.Field, fa.P)
 					mangled := prefix + fa.Field
 					if strings.HasPrefix(fa.Field, "__primitive_") {
@@ -1855,7 +1903,11 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 			}
 		})
 	case *ast.StructLit:
-		x.TypeName = r.rewriteStructNameAt(x.TypeName, x.P)
+		if variant, enum, ok := r.qualifiedVariantLit(x.TypeName, x.P); ok {
+			x.TypeName, x.EnumName = variant, enum
+		} else {
+			x.TypeName = r.rewriteStructNameAt(x.TypeName, x.P)
+		}
 		if args := r.rewriteTypeArgs(x.TypeArgs); args != nil {
 			x.TypeArgs = args
 		}
@@ -1966,6 +2018,26 @@ func (r *rewriter) wrapsOwnStruct(name string) bool {
 	}
 	_, enumVariant := r.ownVariants[name]
 	return r.ownStructs[name] && !enumVariant
+}
+
+// qualifiedVariantLit resolves `Enum.Variant { … }`, a literal of a variant of
+// an enum that the module declares, and `mod.Variant { … }`, a literal of a
+// variant that an imported module exports. A struct of the same name wins.
+func (r *rewriter) qualifiedVariantLit(name string, pos ast.Position) (string, string, bool) {
+	dot := indexByte(name, '.')
+	if dot < 0 {
+		return "", "", false
+	}
+	modName, variant := name[:dot], name[dot+1:]
+	if r.ownEnums[modName] && !r.localVars[modName] {
+		return variant, r.selfPrefix + modName, true
+	}
+	mod, prefix, ok := r.importedModule(modName)
+	if !ok || mod.publicStructs[variant] {
+		return "", "", false
+	}
+	enum, ok := r.qualifiedVariant(mod, prefix, variant, pos)
+	return variant, enum, ok
 }
 
 func (r *rewriter) qualifiedVariant(mod *module, prefix, name string, pos ast.Position) (string, bool) {

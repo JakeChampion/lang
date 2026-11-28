@@ -3,6 +3,7 @@
 // `--summary`. The hunks come from the xdiff engine of std/linediff.
 import "std/array";
 import "std/linediff";
+import "core/cmp";
 import "core/map";
 import "./attr";
 import "./color";
@@ -31,10 +32,15 @@ import "../../coreutils/lib/bre";
 // `pal` holds the colors of `color.diff.SLOT`. `line_ranges` holds the
 // ranges of lines of `-L` of each path of the new side: the patch of such
 // a path shows only the lines in its ranges.
-pub struct Opts { line_ranges: Map[string, i32[]], pal: color.Palette, attrs: attr.Attrs[], drivers: userdiff.Drivers, color_moved: i32, color_moved_ws: i32, word_diff: i32, word_regex: bre.Bre[], word_regex_error: string, ws_rule: i32, abbrev: i32, raw: boolean, patch: boolean, stat: boolean, numstat: boolean, shortstat: boolean, summary: boolean, context: i32, interhunk: i32, src: string, dst: string, algo: linediff.Options, full_index: boolean, text: boolean, stat_width: i32, stat_name_width: i32, stat_graph_width: i32, stat_count: i32, color: boolean }
+// `headers` holds more header lines for the patch of a path: the
+// messages of the conflicts of `--remerge-diff`. With `remerge`, the
+// patches are in the order of their old paths, as git gives them with
+// such lines. With `header_pairs`, a path with header lines and no
+// change has a patch of its header.
+pub struct Opts { headers: Map[string, string[]], remerge: boolean, header_pairs: boolean, line_ranges: Map[string, i32[]], pal: color.Palette, attrs: attr.Attrs[], drivers: userdiff.Drivers, color_moved: i32, color_moved_ws: i32, word_diff: i32, word_regex: bre.Bre[], word_regex_error: string, word_utf8: boolean, driver_words: boolean, ws_rule: i32, abbrev: i32, raw: boolean, patch: boolean, stat: boolean, numstat: boolean, shortstat: boolean, summary: boolean, context: i32, interhunk: i32, src: string, dst: string, algo: linediff.Options, full_index: boolean, text: boolean, stat_width: i32, stat_name_width: i32, stat_graph_width: i32, stat_count: i32, color: boolean }
 
 pub function defaults(): Opts {
-  return Opts { line_ranges: Map { }, pal: color.palette_default(), attrs: [], drivers: userdiff.none(), color_moved: moved.NO, color_moved_ws: 0, word_diff: WORDS_NONE, word_regex: [], word_regex_error: "", ws_rule: ws.DEFAULT_RULE, abbrev: -1, raw: false, patch: false, stat: false, numstat: false, shortstat: false, summary: false, context: 3, interhunk: 0, src: "a/", dst: "b/", algo: linediff.defaults(), full_index: false, text: false, stat_width: -1, stat_name_width: 0, stat_graph_width: 0, stat_count: 0, color: false };
+  return Opts { headers: Map { }, remerge: false, header_pairs: false, line_ranges: Map { }, pal: color.palette_default(), attrs: [], drivers: userdiff.none(), color_moved: moved.NO, color_moved_ws: 0, word_diff: WORDS_NONE, word_regex: [], word_regex_error: "", word_utf8: false, driver_words: true, ws_rule: ws.DEFAULT_RULE, abbrev: -1, raw: false, patch: false, stat: false, numstat: false, shortstat: false, summary: false, context: 3, interhunk: 0, src: "a/", dst: "b/", algo: linediff.defaults(), full_index: false, text: false, stat_width: -1, stat_name_width: 0, stat_graph_width: 0, stat_count: 0, color: false };
 }
 
 // True when the options print a diff.
@@ -190,6 +196,15 @@ pub function is_binary(data: u8[]): boolean {
 
 function is_regular(mode: string): boolean {
   return mode == "100644" || mode == "100755";
+}
+
+pub function binary_mode(o: Opts, path: u8[], regular: boolean): i32 {
+  return o.drivers.binary_mode(o.attrs, text(path), regular);
+}
+
+function side_is_binary(o: Opts, side: Side, data: u8[]): boolean {
+  let mode = binary_mode(o, side.path, is_regular(side.mode));
+  return if (mode < 0) { is_binary(data) } else { mode == 1 };
 }
 
 function kind_of(mode: string): i32 {
@@ -684,14 +699,20 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
   let name_b = p.two.path;
   let a_one = quote_two(o.src, name_a);
   let b_two = quote_two(o.dst, name_b);
-  let lbl0 = if (one.valid) { a_one } else { "/dev/null" };
-  let lbl1 = if (two.valid) { b_two } else { "/dev/null" };
+  // A pair with no side holds only the header lines of its path.
+  let phoney = !one.valid && !two.valid;
+  let lbl0 = if (one.valid || phoney) { a_one } else { "/dev/null" };
+  let lbl1 = if (two.valid || phoney) { b_two } else { "/dev/null" };
   let meta = "";
   if (p.status == b'R' || p.status == b'C') {
     let word = if (p.status == b'R') { "rename" } else { "copy" };
     meta += "similarity index " + (p.score * 100 / 60000).to_string() + "%\n";
     meta += word + " from " + quoted(name_a) + "\n";
     meta += word + " to " + quoted(name_b) + "\n";
+  }
+  let more = o.headers.get_or(text(name_a), []);
+  for line in more {
+    meta += line + "\n";
   }
   if (one.hash != two.hash) {
     let full = o.full_index;
@@ -704,6 +725,9 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
   }
   meta = meta_lines(o, meta);
   t = add(t, head_use, meta_line(o, "diff --git " + a_one + " " + b_two));
+  if (phoney) {
+    return (s, add(t, meta_use, meta));
+  }
   if (!one.valid) {
     t = add(add(t, head_use, meta_line(o, "new file mode " + mode6(two.mode))), meta_use, meta);
   } else if (!two.valid) {
@@ -720,7 +744,7 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
   let (s3, a) = content(s, one);
   let (s4, b) = content(s3, two);
   s = s4;
-  if (!o.text && (is_binary(a) || is_binary(b))) {
+  if (!o.text && (side_is_binary(o, one, a) || side_is_binary(o, two, b))) {
     if (one.hash == two.hash && one.valid && two.valid) {
       return (s, t);
     }
@@ -730,7 +754,7 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
   let (body, died) = hunks(o, a, b, p.one.path, p.two.path);
   // git writes the header of a change of content with its first line of
   // the patch. It writes the header of each other pair before the diff.
-  let must_show = !one.valid || !two.valid || one.mode != two.mode || p.status == b'R' || p.status == b'C';
+  let must_show = !one.valid || !two.valid || one.mode != two.mode || p.status == b'R' || p.status == b'C' || more.len() > 0;
   if (died.len() > 0) {
     return (s, Text { ...if (must_show) { t } else { t_in }, fatal: died });
   }
@@ -740,6 +764,15 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
   }
   let tab0 = if (lbl0.contains(" ")) { "\t" } else { "" };
   let tab1 = if (lbl1.contains(" ")) { "\t" } else { "" };
+  if (o.word_diff != WORDS_NONE && o.driver_words) {
+    let pattern = o.drivers.word_pattern(o.attrs, text(name_a), is_regular(one.mode), o.word_utf8);
+    if (pattern == None) {
+      pattern = o.drivers.word_pattern(o.attrs, text(name_b), is_regular(two.mode), o.word_utf8);
+    }
+    if let Some(word) = pattern {
+      o = with_word_pattern(o, word);
+    }
+  }
   if (o.word_diff != WORDS_NONE && o.word_regex_error.len() > 0) {
     return (s, Text { ...t_in, fatal: "invalid regular expression: " + o.word_regex_error });
   }
@@ -756,6 +789,14 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
 }
 
 // ---- The diff of words (`--word-diff`, diff_words_show of git) ----
+
+pub function with_word_pattern(o: Opts, word: u8[]): Opts {
+  let re = bre.bre_compile_bytes_syntax(word, bre.Syntax { ...bre.posix_basic(), extended: true, newline_anchor: true, multiline: true, utf8: o.word_utf8 });
+  if (re.err.len() > 0) {
+    return Opts { ...o, word_regex_error: text(word), word_regex: [] };
+  }
+  return Opts { ...o, word_regex_error: "", word_regex: [re] };
+}
 
 // The forms of `--word-diff`.
 pub const WORDS_NONE: i32 = 0;
@@ -987,6 +1028,42 @@ function word_body(t_in: Text, o: Opts, body: string): Text {
   return t;
 }
 
+// The pairs in the order of their old paths, with a pair of no side for
+// each path that has header lines and no pair
+// (`create_filepairs_for_header_only_notifications` of git).
+function with_header_pairs(o: Opts, pairs: Pair[]): Pair[] {
+  let all = pairs;
+  if (o.header_pairs) {
+    let present: Map[string, boolean] = Map { };
+    for p in pairs {
+      present = present.insert(text(p.one.path), true);
+    }
+    for e in o.headers.entries() {
+      let (path, _) = e;
+      if (!present.contains(path)) {
+        let none = Side { valid: false, path: path.bytes(), mode: "", hash: "" };
+        all = all.append(Pair { status: b'M', score: 0, one: none, two: none });
+      }
+    }
+  }
+  let places: i32[] = [];
+  for k in 0..all.len() {
+    places = places.append(k);
+  }
+  let order = cmp.sort_by(places, (a: i32, b: i32): i32 => if (path_cmp(all[a].one.path, all[b].one.path) != 0) { path_cmp(all[a].one.path, all[b].one.path) } else { a - b });
+  return order.map((k: i32): Pair => all[k]);
+}
+
+function path_cmp(a: u8[], b: u8[]): i32 {
+  let n = a.len().min(b.len());
+  for i in 0..n {
+    if (a[i] != b[i]) {
+      return a[i] as i32 - b[i] as i32;
+    }
+  }
+  return a.len() - b.len();
+}
+
 // The patch of one pair. A change between a file and a link is a deletion
 // and an addition.
 function patch_pair(s: store.Store, o: Opts, p: Pair, least: i32, t: Text): (store.Store, Text) {
@@ -1077,7 +1154,7 @@ function stat_of(s_in: store.Store, o: Opts, p: Pair): (store.Store, Stat) {
   let name = if (renamed) { pprint_rename(p.one.path, p.two.path) } else { quoted(p.two.path) };
   let st = Stat { name: quoted(p.two.path), print_name: name, added: 0, deleted: 0, binary: false, renamed: renamed };
   let same = p.one.valid && p.two.valid && p.one.hash == p.two.hash;
-  if (!o.text && (is_binary(a) || is_binary(b))) {
+  if (side_is_binary(o, p.one, a) || side_is_binary(o, p.two, b)) {
     if (same) {
       return (s2, Stat { ...st, binary: true });
     }
@@ -1309,7 +1386,7 @@ pub function check(s_in: store.Store, changes: treediff.Change[], o: Opts): (sto
     let (s1, a) = content(s, p.one);
     let (s2, b) = content(s1, p.two);
     s = s2;
-    if (is_binary(b)) {
+    if (side_is_binary(o, p.two, b)) {
       continue;
     }
     let rule = link_rule(rule_of(o, if (p.one.path != p.two.path) { p.two.path } else { p.one.path }), p.two.mode);
@@ -1397,7 +1474,7 @@ function raw_line(s: store.Store, o: Opts, p: Pair, least: i32): string {
 pub function render(s_in: store.Store, changes: treediff.Change[], o: Opts, least: i32, prefix_width: (i32) => i32): (store.Store, Text) {
   let s = s_in;
   let t = text_new();
-  if (changes.len() == 0) {
+  if (changes.len() == 0 && !o.remerge) {
     return (s, t);
   }
   let pairs = changes.map((c: treediff.Change): Pair => pair_of(c));
@@ -1420,11 +1497,11 @@ pub function render(s_in: store.Store, changes: treediff.Change[], o: Opts, leas
     if (o.numstat) {
       t = add_each(t, show_numstat(stats));
     }
-    if (o.stat) {
+    if (o.stat && stats.len() > 0) {
       let (t1, at_call) = call(t);
       t = add_each(t1, show_stats(stats, o, prefix_width(at_call)));
     }
-    if (o.shortstat) {
+    if (o.shortstat && stats.len() > 0) {
       t = add_each(t, show_shortstat(stats));
     }
     separator = true;
@@ -1444,7 +1521,7 @@ pub function render(s_in: store.Store, changes: treediff.Change[], o: Opts, leas
       let (t2, at_call) = call(t);
       t = push(t2, at_call, "", true);
     }
-    for p in pairs {
+    for p in if (o.remerge) { with_header_pairs(o, pairs) } else { pairs } {
       if (t.fatal.len() > 0) {
         return (s, t);
       }
@@ -1475,7 +1552,7 @@ function without_space(b: u8[]): u8[] {
 // modes, and the lines of the patch with three lines of context and no
 // white space, or the names of the objects of a binary file. Two commits
 // with the same text have the same patch id.
-pub function patch_id_text(s_in: store.Store, changes: treediff.Change[]): (store.Store, u8[]) {
+pub function patch_id_text(s_in: store.Store, changes: treediff.Change[], o: Opts): (store.Store, u8[]) {
   let s = s_in;
   let out = buf_new(1024);
   for c in changes {
@@ -1496,7 +1573,7 @@ pub function patch_id_text(s_in: store.Store, changes: treediff.Change[]): (stor
     let (s1, a) = content(s, p.one);
     let (s2, b) = content(s1, p.two);
     s = s2;
-    if (is_binary(a) || is_binary(b)) {
+    if (side_is_binary(o, p.one, a) || side_is_binary(o, p.two, b)) {
       buf_push(out, p.one.hash + p.two.hash);
       continue;
     }
@@ -1634,7 +1711,7 @@ function pickaxe_match(s_in: store.Store, p: Pickaxe, o: Opts, c: treediff.Chang
   let (s1, a) = content(s_in, pair.one);
   let (s2, b) = content(s1, pair.two);
   if (p.kind == 2) {
-    if (!o.text && (is_binary(a) || is_binary(b))) {
+    if (!o.text && (side_is_binary(o, pair.one, a) || side_is_binary(o, pair.two, b))) {
       return (s2, false);
     }
     return (s2, grep_lines(p, o, a, b));

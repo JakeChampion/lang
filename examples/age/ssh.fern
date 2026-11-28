@@ -7,7 +7,7 @@ import "std/bigint";
 import "std/crypto";
 import "std/crypto/aes";
 import "std/crypto/chacha20poly1305";
-import "std/crypto/des";
+import "std/crypto/legacy/des";
 import "std/crypto/ed25519";
 import "std/crypto/rsa";
 import "std/crypto/sha2";
@@ -830,7 +830,6 @@ pub function recipient_of(k: Public): Result[Recipient, string] {
       return Err(f"unknown SSH recipient type: {text.quote(t.as_bytes())}");
     }
   }
-  return Err("");
 }
 
 // age's agessh.ParseRecipient.
@@ -968,7 +967,6 @@ pub function identity_of(k: Private): Result[Identity, string] {
       return Ok(RsaId(wire, key));
     }
   }
-  return Err("");
 }
 
 // The recipient of an identity, for -e -i.
@@ -1877,7 +1875,6 @@ function dsa_private(der: [u8]): Parsed {
       return Bad("ssh: failed to parse DSA key: " + e.message());
     }
   }
-  return Unsupported("*dsa.PrivateKey");
 }
 
 // The OBJECT IDENTIFIERs of the key algorithms of x509's PKCS#8 parser.

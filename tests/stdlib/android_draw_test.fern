@@ -54,6 +54,15 @@ function test_ring(): test.TestOutcome {
   return test.assert_eq(middle.to_string() + " " + band.to_string(), "true true");
 }
 
+function test_large_disc_clips(): test.TestOutcome {
+  let f = frame(7, 5);
+  defer free_frame(f);
+  let white = draw.rgb(255, 255, 255);
+  f.disc(0, 0, 2147483647, white);
+  f.ring(2147483647, 0, 4, 2, draw.rgb(255, 0, 0));
+  return test.assert_eq(count(f, white), 35);
+}
+
 // A rounded rectangle fills its middle and its sides, and not the tips of
 // its corners.
 function test_round_rect(): test.TestOutcome {
@@ -65,6 +74,15 @@ function test_round_rect(): test.TestOutcome {
   let tips: boolean = f.pixel(5, 5) == draw.rgb(0, 0, 0) && f.pixel(54, 24) == draw.rgb(0, 0, 0);
   let outside: boolean = f.pixel(4, 15) == draw.rgb(0, 0, 0) && f.pixel(55, 15) == draw.rgb(0, 0, 0);
   return test.assert_eq(inside.to_string() + " " + tips.to_string() + " " + outside.to_string(), "true true true");
+}
+
+function test_large_round_rect_clips(): test.TestOutcome {
+  let f = frame(7, 5);
+  defer free_frame(f);
+  let white = draw.rgb(255, 255, 255);
+  f.round_rect(-1000000, -1000000, 2000000, 2000000, 1000000, white);
+  f.clip_corners(-1000000, -1000000, 2000000, 2000000, 1000000, draw.rgb(255, 0, 0));
+  return test.assert_eq(count(f, white), 35);
 }
 
 // Over a transparent pixel, a blend and a mask give the premultiplied
@@ -165,6 +183,27 @@ function test_scale_grows_the_text(): test.TestOutcome {
   return test.assert_eq(count(big, white) >= 3 * count(small, white), true);
 }
 
+function test_scaled_text_preserves_coverage(): test.TestOutcome {
+  let small = frame(20, 29);
+  let big = frame(67, 49);
+  defer free_frame(small);
+  defer free_frame(big);
+  let bg = draw.rgba(27, 59, 83, 99);
+  let ink = draw.rgba(171, 43, 12, 191);
+  small.store(0, 0, small.width, small.height, bg);
+  big.store(0, 0, big.width, big.height, bg);
+  small.text(0, 0, "8", 1, ink);
+  big.text(-3, -7, "8", 4, ink);
+  for y in 0..big.height {
+    for x in 0..big.width {
+      if (big.pixel(x, y) != small.pixel((x + 3) / 4, (y + 7) / 4)) {
+        return test.assert_eq(false, true);
+      }
+    }
+  }
+  return test.assert_eq(true, true);
+}
+
 function test_width_counts_characters(): test.TestOutcome {
   return test.assert_eq(draw.text_width("abc", 2).to_string() + " " + draw.text_width("é", 1).to_string(), (3 * 2 * draw.text_width("a", 1)).to_string() + " " + draw.text_width("a", 1).to_string());
 }
@@ -172,6 +211,12 @@ function test_width_counts_characters(): test.TestOutcome {
 function test_text_outside_is_clipped(): test.TestOutcome {
   let f = frame(20, 20);
   defer free_frame(f);
+  let black = draw.rgb(0, 0, 0);
+  // The second cell starts beyond i32, and cannot return to this frame.
+  f.text(16, -2147483640, " W", 214748364, draw.rgb(255, 255, 255));
+  if (count(f, black) != f.width * f.height) {
+    return test.fail("scaled text wrapped back into the frame");
+  }
   f.text(-200, -200, "W", 3, draw.rgb(255, 255, 255));
   f.text(15, 15, "W", 3, draw.rgb(255, 255, 255));
   return test.assert_eq(f.pixel(19, 19) != 0, true);
@@ -272,6 +317,59 @@ function test_image_copies_the_middle(): test.TestOutcome {
   return test.assert_eq(f.pixel(0, 29).to_string(), draw.rgb(3, 1, 7).to_string());
 }
 
+// Each pixel of the box is the pixel of the image at its place, alpha
+// also, with the middle of the image in the box and a clip on the left. The
+// other pixels do not change.
+function test_image_every_pixel(): test.TestOutcome {
+  let px: u8[] = [];
+  for k in 0..23 * 17 {
+    let p = noise(1300 + k);
+    px = px.append((p & 255) as u8).append((p >> 8 & 255) as u8).append((p >> 16 & 255) as u8).append((p >> 24 & 255) as u8);
+  }
+  let img = draw.Image { width: 23, height: 17, pixels: px };
+  let f = frame(40, 30);
+  for y in 0..30 {
+    for x in 0..40 {
+      f.store(x, y, 1, 1, noise(1700 + y * 40 + x));
+    }
+  }
+  f.image(-4, 3, 20, 12, img);
+  let bad: string[] = [];
+  for y in 0..30 {
+    for x in 0..40 {
+      let want = noise(1700 + y * 40 + x);
+      if (y >= 3 && y < 15 && x < 16) {
+        want = img.pixel(x + 4 + 1, y - 3 + 2);
+      }
+      if (f.pixel(x, y) != want) {
+        bad = bad.append(x.to_string() + "," + y.to_string());
+      }
+    }
+  }
+  free_frame(f);
+  return test.assert_eq(bad.join(" "), "");
+}
+
+function test_image_full_width(): test.TestOutcome {
+  let img = ramp(8, 11);
+  let f = draw.offscreen(8, 6);
+  defer draw.release(f);
+  let background = draw.rgb(73, 64, 55);
+  for offset in [-2, 0, 3] {
+    f.store(0, 0, 8, 6, background);
+    f.image(0, offset, 8, 5, img);
+    for y in 0..6 {
+      for x in 0..8 {
+        let want = if (y >= offset && y < offset + 5) { img.pixel(x, y - offset + 3) } else { background };
+        if (f.pixel(x, y) != want) {
+          return test.fail("full-width image crop or clip");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
 function test_clip_corners(): test.TestOutcome {
   let f = frame(30, 30);
   defer free_frame(f);
@@ -336,6 +434,186 @@ function test_blend_frame(): test.TestOutcome {
   draw.release(layer);
   free_frame(f);
   return test.assert_eq(got, "128 255 255");
+}
+
+// A pixel word from the seed `s`, with each of its four bytes set.
+function noise(s: i32): i32 {
+  let x = s * 1103515245 + 12345;
+  return draw.rgba(x >> 7, x >> 13, x >> 19, x >> 3);
+}
+
+// One channel at `shift` of the opaque `src` over `dst` with the weight w
+// from 0 to 256.
+function channel(src: i32, dst: i32, shift: i32, w: i32): i32 {
+  let s = if (shift == 24) { 255 } else { src >> shift & 255 };
+  return s * w + (dst >> shift & 255) * (256 - w) >> 8 << shift;
+}
+
+// A wide layer blends over each pixel it covers as each channel gives, at
+// each alpha, through the steps of 4 pixels and the pixels after them. The
+// other pixels do not change.
+function test_blend_frame_wide(): test.TestOutcome {
+  let bad: string[] = [];
+  let layer = draw.offscreen(13, 2);
+  for y in 0..2 {
+    for x in 0..13 {
+      layer.store(x, y, 1, 1, noise(y * 13 + x + 1));
+    }
+  }
+  for alpha in [1, 77, 128, 200, 254] {
+    for left in [-2, 10] {
+      let f = frame(19, 3);
+      for y in 0..3 {
+        for x in 0..19 {
+          f.store(x, y, 1, 1, noise(100 + y * 19 + x));
+        }
+      }
+      f.blend_frame(layer, left, 1, alpha);
+      let w = alpha + (alpha >> 7);
+      for y in 0..3 {
+        for x in 0..19 {
+          let under = noise(100 + y * 19 + x);
+          let want = under;
+          if (y >= 1 && x >= left && x < left + 13) {
+            let src = layer.pixel(x - left, y - 1);
+            want = channel(src, under, 0, w) | channel(src, under, 8, w) | channel(src, under, 16, w) | channel(src, under, 24, w);
+          }
+          if (f.pixel(x, y) != want) {
+            bad = bad.append("alpha " + alpha.to_string() + " at " + left.to_string() + ": " + x.to_string() + "," + y.to_string());
+          }
+        }
+      }
+      free_frame(f);
+    }
+  }
+  draw.release(layer);
+  return test.assert_eq(bad.join(" "), "");
+}
+
+// One channel at `shift` of `color` over `under` with the weight w from 0
+// to 255.
+function covered(color: i32, under: i32, shift: i32, w: i32): i32 {
+  let s = if (shift == 24) { 255 } else { color >> shift & 255 };
+  return (s * w + (under >> shift & 255) * (255 - w)) / 255 << shift;
+}
+
+// A translucent fill blends its color over each pixel it covers as each
+// channel gives, at each alpha, through the steps of 4 pixels and the pixels
+// after them. The other pixels do not change.
+function test_fill_wide(): test.TestOutcome {
+  let bad: string[] = [];
+  for alpha in [1, 77, 128, 200, 254] {
+    for left in [-1, 6] {
+      let color = draw.rgba(200, 31, 97, alpha);
+      let f = frame(19, 3);
+      for y in 0..3 {
+        for x in 0..19 {
+          f.store(x, y, 1, 1, noise(300 + y * 19 + x));
+        }
+      }
+      f.fill(left, 1, 14, 2, color);
+      for y in 0..3 {
+        for x in 0..19 {
+          let under = noise(300 + y * 19 + x);
+          let want = under;
+          if (y >= 1 && x >= left && x < left + 14) {
+            want = covered(color, under, 0, alpha) | covered(color, under, 8, alpha) | covered(color, under, 16, alpha) | covered(color, under, 24, alpha);
+          }
+          if (f.pixel(x, y) != want) {
+            bad = bad.append("alpha " + alpha.to_string() + " at " + left.to_string() + ": " + x.to_string() + "," + y.to_string());
+          }
+        }
+      }
+      free_frame(f);
+    }
+  }
+  return test.assert_eq(bad.join(" "), "");
+}
+
+// One premultiplied channel `v` with the alpha `a` over the channel at
+// `shift` of `under`.
+function over_channel(v: i32, a: i32, under: i32, shift: i32): i32 {
+  let c = v + ((under >> shift & 255) * (255 - a) + 127) / 255;
+  return (if (c > 255) { 255 } else { c }) << shift;
+}
+
+// Wide premultiplied pixels blend over each pixel they cover as each channel
+// gives, through the steps of 4 pixels and the pixels after them. A pixel
+// with an alpha of 0 leaves the pixel under it, also with color bytes.
+function test_blend_wide(): test.TestOutcome {
+  let rgba: u8[] = [];
+  for k in 0..14 * 2 {
+    let p = noise(500 + k);
+    let a = if (k % 5 == 2) { 0 } else { p >> 24 & 255 };
+    rgba = rgba.append((p & 255) as u8).append((p >> 8 & 255) as u8).append((p >> 16 & 255) as u8).append(a as u8);
+  }
+  let bad: string[] = [];
+  for left in [-1, 6] {
+    let f = frame(19, 3);
+    for y in 0..3 {
+      for x in 0..19 {
+        f.store(x, y, 1, 1, noise(700 + y * 19 + x));
+      }
+    }
+    f.blend(left, 1, 14, 2, rgba);
+    for y in 0..3 {
+      for x in 0..19 {
+        let under = noise(700 + y * 19 + x);
+        let want = under;
+        if (y >= 1 && x >= left && x < left + 14) {
+          let k = 4 * ((y - 1) * 14 + x - left);
+          let a = rgba[k + 3] as i32;
+          if (a != 0) {
+            want = over_channel(rgba[k] as i32, a, under, 0) | over_channel(rgba[k + 1] as i32, a, under, 8) | over_channel(rgba[k + 2] as i32, a, under, 16) | over_channel(a, a, under, 24);
+          }
+        }
+        if (f.pixel(x, y) != want) {
+          bad = bad.append("at " + left.to_string() + ": " + x.to_string() + "," + y.to_string());
+        }
+      }
+    }
+    free_frame(f);
+  }
+  return test.assert_eq(bad.join(" "), "");
+}
+
+// A wide coverage map blends its color over each pixel as each channel
+// gives, through the steps of 16 pixels and the pixels after them, with
+// coverages of 0 and 255 among them. The other pixels do not change.
+function test_mask_wide(): test.TestOutcome {
+  let cov: u8[] = [];
+  for k in 0..37 * 2 {
+    let c = if (k % 7 == 3) { 0 } else if (k % 7 == 5) { 255 } else { noise(900 + k) >> 5 & 255 };
+    cov = cov.append(c as u8);
+  }
+  let bad: string[] = [];
+  for color in [draw.rgb(200, 31, 97), draw.rgba(12, 250, 77, 128)] {
+    for left in [-2, 1] {
+      let f = frame(40, 3);
+      for y in 0..3 {
+        for x in 0..40 {
+          f.store(x, y, 1, 1, noise(1100 + y * 40 + x));
+        }
+      }
+      f.mask(left, 1, 37, 2, cov, color);
+      for y in 0..3 {
+        for x in 0..40 {
+          let under = noise(1100 + y * 40 + x);
+          let want = under;
+          if (y >= 1 && x >= left && x < left + 37) {
+            let k = cov[(y - 1) * 37 + x - left] as i32 * (color >> 24 & 255) * 257 + 32768 >> 16;
+            let w = k + (k >> 7);
+            want = channel(color, under, 0, w) | channel(color, under, 8, w) | channel(color, under, 16, w) | channel(color, under, 24, w);
+          }
+          if (f.pixel(x, y) != want) {
+            bad = bad.append("at " + left.to_string() + ": " + x.to_string() + "," + y.to_string());
+          }
+        }
+      }
+      free_frame(f);
+    }
+  }
+  return test.assert_eq(bad.join(" "), "");
 }
 
 function test_mask(): test.TestOutcome {
@@ -427,16 +705,204 @@ function test_key_color(): test.TestOutcome {
   return test.assert_eq(got, "0 true true");
 }
 
+// The shapes as one test for each pixel of their box, the way that the
+// module drew them before it drew each row as spans. `cover(.., a * 17)`
+// gives the weight that the module gives a coverage `a` from 0 to 15.
+function ref_cover(d: f64, r: f64): i32 {
+  let c = r - d + 0.5;
+  if (c <= 0.0) {
+    return 0;
+  }
+  if (c >= 1.0) {
+    return 15;
+  }
+  return (c * 15.0) as i32;
+}
+
+function ref_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, width: i32, color: i32): void {
+  if (r <= 0 || width <= 0 || (color >> 24 & 255) == 0) {
+    return;
+  }
+  let outer = r as f64;
+  let inner = outer - width as f64;
+  let full = (outer - 0.5) * (outer - 0.5);
+  let hole = if (inner < 0.5) { -1.0 } else { (inner - 0.5) * (inner - 0.5) };
+  let band = if (inner < 0.0) { -1.0 } else { (inner + 0.5) * (inner + 0.5) };
+  let edge = (outer + 0.5) * (outer + 0.5);
+  let x0 = (cx as i64 - r as i64).clamp(0i64, f.width as i64) as i32;
+  let x1 = (cx as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
+  let y0 = (cy as i64 - r as i64).clamp(0i64, f.height as i64) as i32;
+  let y1 = (cy as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
+  for y in y0..y1 {
+    let dy = y as f64 + 0.5 - cy as f64;
+    let start = x0;
+    for x in x0..x1 {
+      let dx = x as f64 + 0.5 - cx as f64;
+      let squared = dx * dx + dy * dy;
+      if (squared < band || squared > full) {
+        if (x > start) {
+          f.fill(start, y, x - start, 1, color);
+        }
+        if (squared > hole && squared < edge) {
+          let d = squared.sqrt();
+          f.cover(x, y, color, (ref_cover(d, outer) - ref_cover(d, inner)) * 17);
+        }
+        start = x + 1;
+      }
+    }
+    if (x1 > start) {
+      f.fill(start, y, x1 - start, 1, color);
+    }
+  }
+}
+
+function ref_corner(f: draw.Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32, outside: boolean): void {
+  let x1 = (x0 as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
+  let y1 = (y0 as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
+  let left = x0.clamp(0, f.width);
+  if (left >= x1) {
+    return;
+  }
+  let radius = r as f64;
+  let inner = (radius - 0.5) * (radius - 0.5);
+  let outer = (radius + 0.5) * (radius + 0.5);
+  for y in y0.clamp(0, f.height)..y1 {
+    let dy = y as f64 + 0.5 - cy as f64;
+    let start = left;
+    for x in left..x1 {
+      let dx = x as f64 + 0.5 - cx as f64;
+      let squared = dx * dx + dy * dy;
+      let solid = if (outside) { squared >= outer } else { squared <= inner };
+      if (!solid) {
+        if (start < x) {
+          f.fill(start, y, x - start, 1, color);
+        }
+        if (squared > inner && squared < outer) {
+          let a = ref_cover(squared.sqrt(), radius);
+          f.cover(x, y, color, (if (outside) { 15 - a } else { a }) * 17);
+        }
+        start = x + 1;
+      }
+    }
+    if (start < x1) {
+      f.fill(start, y, x1 - start, 1, color);
+    }
+  }
+}
+
+function ref_round_rect(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r0: i32, color: i32): void {
+  if ((color >> 24 & 255) == 0) {
+    return;
+  }
+  let r = r0;
+  if (r > w / 2) {
+    r = w / 2;
+  }
+  if (r > h / 2) {
+    r = h / 2;
+  }
+  f.fill(x + r, y, w - 2 * r, h, color);
+  f.fill(x, y + r, r, h - 2 * r, color);
+  f.fill(x + w - r, y + r, r, h - 2 * r, color);
+  ref_corner(f, x + r, y + r, x, y, r, color, false);
+  ref_corner(f, x + w - r, y + r, x + w - r, y, r, color, false);
+  ref_corner(f, x + r, y + h - r, x, y + h - r, r, color, false);
+  ref_corner(f, x + w - r, y + h - r, x + w - r, y + h - r, r, color, false);
+}
+
+function ref_clip_corners(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r: i32, bg: i32): void {
+  if ((bg >> 24 & 255) == 0) {
+    return;
+  }
+  ref_corner(f, x + r, y + r, x, y, r, bg, true);
+  ref_corner(f, x + w - r, y + r, x + w - r, y, r, bg, true);
+  ref_corner(f, x + r, y + h - r, x, y + h - r, r, bg, true);
+  ref_corner(f, x + w - r, y + h - r, x + w - r, y + h - r, r, bg, true);
+}
+
+// The pixels that differ between two frames of one size.
+function differences(a: draw.Frame, b: draw.Frame): i32 {
+  let n = 0;
+  for y in 0..a.height {
+    for x in 0..a.width {
+      if (a.pixel(x, y) != b.pixel(x, y)) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+// Each pixel of a disc, a ring, a rounded rectangle and a clipped corner is
+// the pixel of a test for each pixel of its box, also past the frame.
+function test_shapes_every_pixel(): test.TestOutcome {
+  let w = 97;
+  let h = 61;
+  let bad = 0;
+  let s = 11;
+  for round in 0..200 {
+    let got = frame(w, h);
+    let want = frame(w, h);
+    let base = draw.rgb(round % 256, 40, 200 - round % 200);
+    got.fill(0, 0, w, h, base);
+    want.fill(0, 0, w, h, base);
+    for k in 0..4 {
+      s = s * 1103515245 + 12345 & 2147483647;
+      let cx = s % 140 - 20;
+      s = s * 1103515245 + 12345 & 2147483647;
+      let cy = s % 100 - 20;
+      s = s * 1103515245 + 12345 & 2147483647;
+      let r = s % 45;
+      s = s * 1103515245 + 12345 & 2147483647;
+      let width = s % 12 + 1;
+      s = s * 1103515245 + 12345 & 2147483647;
+      let color = draw.rgba(s % 256, s / 256 % 256, s / 65536 % 256, if (k == 0) { 255 } else { s / 7 % 256 });
+      let kind = (round + k) % 4;
+      if (kind == 0) {
+        got.disc(cx, cy, r, color);
+        ref_ring(want, cx, cy, r, r, color);
+      } else if (kind == 1) {
+        got.ring(cx, cy, r, width, color);
+        ref_ring(want, cx, cy, r, width, color);
+      } else if (kind == 2) {
+        got.round_rect(cx - r, cy - r / 2, r * 2 + width, r + width, width * 2, color);
+        ref_round_rect(want, cx - r, cy - r / 2, r * 2 + width, r + width, width * 2, color);
+      } else {
+        got.clip_corners(cx - r, cy - r, r * 2 + 3, r * 2 + 1, width + r / 3, color);
+        ref_clip_corners(want, cx - r, cy - r, r * 2 + 3, r * 2 + 1, width + r / 3, color);
+      }
+    }
+    bad += differences(got, want);
+    free_frame(got);
+    free_frame(want);
+  }
+  let got = frame(40, 30);
+  let want = frame(40, 30);
+  got.ring(2147483647, 0, 4, 2, draw.rgb(255, 0, 0));
+  ref_ring(want, 2147483647, 0, 4, 2, draw.rgb(255, 0, 0));
+  got.ring(10, 10, 2147483647, 2147483000, draw.rgba(9, 200, 9, 120));
+  ref_ring(want, 10, 10, 2147483647, 2147483000, draw.rgba(9, 200, 9, 120));
+  got.clip_corners(-1000, -1000, 2000, 2000, 1000, draw.rgba(255, 0, 0, 90));
+  ref_clip_corners(want, -1000, -1000, 2000, 2000, 1000, draw.rgba(255, 0, 0, 90));
+  bad += differences(got, want);
+  free_frame(got);
+  free_frame(want);
+  return test.assert_eq(bad, 0);
+}
+
 function main(): i32 {
   let r = test.new("std/android/draw");
   r = r.it("rgb packs red, green and blue", test_rgb);
   r = r.it("a disc has a smooth edge", test_disc);
+  r = r.it("a large disc clips to the frame", test_large_disc_clips);
   r = r.it("a ring leaves its middle alone", test_ring);
   r = r.it("a rounded rectangle rounds its corners", test_round_rect);
+  r = r.it("large rounded corners clip to the frame", test_large_round_rect_clips);
   r = r.it("fill clips to the frame", test_fill_clips);
   r = r.it("text draws inside its cells", test_text_draws_inside_its_cells);
   r = r.it("a space draws nothing", test_space_draws_nothing);
   r = r.it("scale grows the text", test_scale_grows_the_text);
+  r = r.it("clipped scaled text preserves coverage", test_scaled_text_preserves_coverage);
   r = r.it("the width counts characters, not bytes", test_width_counts_characters);
   r = r.it("text outside the frame is clipped", test_text_outside_is_clipped);
   r = r.it("rgba carries an alpha", test_rgba);
@@ -446,12 +912,19 @@ function main(): i32 {
   r = r.it("an unknown code point draws as a question mark", test_unknown_code_points_draw_as_question_marks);
   r = r.it("cover_size keeps the shape of an image", test_cover_size_keeps_the_shape);
   r = r.it("an image shows its middle in its box", test_image_copies_the_middle);
+  r = r.it("an image copies each pixel of its box", test_image_every_pixel);
+  r = r.it("full-width image copies keep the vertical crop and clip", test_image_full_width);
   r = r.it("clip_corners rounds the corners of a box", test_clip_corners);
   r = r.it("cover blends a colour by the part of a pixel it covers", test_cover);
   r = r.it("scaled blends the four nearest pixels", test_scaled);
   r = r.it("blit copies an offscreen frame", test_offscreen_blit);
   r = r.it("blend_frame blends a frame by an alpha", test_blend_frame);
+  r = r.it("blend_frame blends a wide frame as each channel gives", test_blend_frame_wide);
+  r = r.it("a translucent fill blends as each channel gives", test_fill_wide);
+  r = r.it("blend puts wide premultiplied pixels over the frame", test_blend_wide);
+  r = r.it("each pixel of a shape is the pixel of a test for each pixel", test_shapes_every_pixel);
   r = r.it("mask blends a colour by a coverage map", test_mask);
+  r = r.it("mask blends a wide coverage map as each channel gives", test_mask_wide);
   r = r.it("blend puts premultiplied colors over the frame", test_blend);
   r = r.it("a blend over a transparent pixel is premultiplied", test_premultiplied);
   r = r.it("a color goes to OKLCH and back", test_lch_round_trip);

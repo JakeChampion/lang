@@ -69,7 +69,6 @@ pub function of(req: HttpRequest): string {
       return "";
     }
   }
-  return "";
 }
 
 pub function incoming(req: HttpRequest): Option[string] {

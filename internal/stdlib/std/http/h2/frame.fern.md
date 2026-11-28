@@ -507,7 +507,6 @@ pub function encode(f: Frame): u8[] {
       return __encode_rest(f);
     }
   }
-  return [];
 }
 ```
 
@@ -539,7 +538,6 @@ function __encode_rest(f: Frame): u8[] {
       return [];
     }
   }
-  return [];
 }
 
 function __encode_headers(h: HeadersFrame): u8[] {
@@ -552,7 +550,6 @@ function __encode_headers(h: HeadersFrame): u8[] {
       return __framed(HEADERS, flags, h.stream, h.block);
     }
   }
-  return [];
 }
 
 function __flag(on: boolean, bit: i32): i32 {

@@ -326,7 +326,6 @@ function rm_entry(st0: St, s: Settings, ent: Ent, top: boolean, cl_dev: i64): (S
       }
     }
   }
-  return (st, res_ok());
 }
 
 function refuse_dir(st: St, s: Settings, path: string, top: boolean, cl_dev: i64, info: FileStat): Option[St] {
@@ -404,7 +403,6 @@ function rm_open(s: Settings, ent: Ent): (Option[Dir], string[], Option[IoError]
       return (None, none, Some(e));
     }
   }
-  return (None, none, None);
 }
 
 function rm_dir(st0: St, s: Settings, ent: Ent, top: boolean, cl_dev: i64, info: FileStat): (St, i32) {
@@ -461,7 +459,6 @@ function rm_dir(st0: St, s: Settings, ent: Ent, top: boolean, cl_dev: i64, info:
       return (cannot_remove(st, path, e), res_mark());
     }
   }
-  return (st, res_ok());
 }
 
 function release(own held: Option[Dir]): void {

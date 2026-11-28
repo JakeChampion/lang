@@ -34,9 +34,11 @@ import "./semcse";
 import "./semthread";
 import "./semunroll";
 import "./semfuse";
+import "./semflat";
 import "./semreserve";
 import "./semoption";
 import "./semndarray";
+import "./semndlayout";
 import "./semarrayreport";
 import "./optbisect";
 import "./semreach";
@@ -157,7 +159,7 @@ function prefix_names(xs: string[], n: i32): string[] {
 }
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-  return ssa.SInst { kind_tag: kind, result: result, args: args, imm: imm, str: str };
+  return ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str };
 }
 
 function t_none(): ssa.STerm {
@@ -255,11 +257,11 @@ function generic_decl(fd: parser.FuncDecl): boolean {
   if (fd.type_params.len() > 0 || fd.all_type_params.len() > 0) {
     return true;
   }
-  if (spelled_typevar(fd.ret_type) || spelled_typevar(fd.ret_fn_ret) || spelled_typevar(fd.ret_fn_param_types)) {
+  if (spelled_typevar(fd.ret_type) || spelled_typevar(fd.ret_fn_ret) || util.any_str(fd.ret_fn_param_types, (t: string): boolean => spelled_typevar(t))) {
     return true;
   }
   for p in fd.params {
-    if (spelled_typevar(p.type_name) || spelled_typevar(p.fn_ret) || spelled_typevar(p.fn_param_types)) {
+    if (spelled_typevar(p.type_name) || spelled_typevar(p.fn_ret) || util.any_str(p.fn_param_types, (t: string): boolean => spelled_typevar(t))) {
       return true;
     }
   }
@@ -312,11 +314,11 @@ function resolved_checked(t: typeinfo.Type, template: boolean, b: ssasem.Binding
   if (!template) {
     return runtime_callable_type(t);
   }
-  if let typeinfo.TypeUnknown(u) = t {
-    let name = checker.typevar_reason_name(u.reason);
-    if (parser.looks_type_var(name)) {
-      return ssasem.substitute(typeinfo.TypeErased { name: name }, b);
-    }
+  let name = checker.tvar_name(t);
+  if (name.len() > 0) {
+    return ssasem.substitute(typeinfo.TypeErased { name: name }, b);
+  }
+  if (checker.is_unknown(t)) {
     return t;
   }
   if let typeinfo.TypeErased(_) = t {
@@ -445,6 +447,9 @@ function resolved_list(ts: typeinfo.Type[], b: ssasem.Binding, scope: checker.Sc
 }
 
 function resolved_types(ts: typeinfo.Type[], scope: checker.Scope): typeinfo.Type[] {
+  if (!runtime_callable_list_changes(ts) && !any_names_argless_enum(ts, scope)) {
+    return ts;
+  }
   let out: typeinfo.Type[] = [];
   for t in ts {
     out = out.append(resolved(t, false, ssasem.unbound(), scope));
@@ -539,7 +544,7 @@ function any_names_argless_enum(ts: typeinfo.Type[], scope: checker.Scope): bool
 }
 
 function record_variables(name: string, scope: checker.Scope, seen: string[]): string[] {
-  if (!util.contains(name, "__")) {
+  if (!util.is_mangled(name)) {
     return [];
   }
   let Some(sig) = checker.struct_sig(scope, name) else {
@@ -556,10 +561,7 @@ function record_variables(name: string, scope: checker.Scope, seen: string[]): s
 }
 
 function spelled_variables(t: typeinfo.Type, scope: checker.Scope, seen: string[], out: string[]): string[] {
-  let name = "";
-  if let typeinfo.TypeUnknown(u) = t {
-    name = checker.typevar_reason_name(u.reason);
-  }
+  let name = checker.tvar_name(t);
   if let typeinfo.TypeErased(e) = t {
     name = e.name;
   }
@@ -1319,27 +1321,28 @@ function field(e: ast.Expr, fa: ast.ExprFieldAccess, s: State, expected: typeinf
   return define(s, ssasem.tuple_get(), [container.id], at, "", elem);
 }
 
-function record_schema(name: string, s: State): Option[checker.StructSig] {
+function record_declaration(name: string, s: State): Option[checker.StructSig] {
   let Some(sig) = checker.struct_sig(s.scope, name) else {
     return None;
   };
   if (sig.type_params.len() > 0 || sig.enum_owner.len() > 0) {
     return None;
   }
-  return Some(checker.StructSig { ...sig, field_types: resolved_types(sig.field_types, s.scope) });
+  return Some(sig);
 }
 
 function has_record_schema(name: string, s: State): boolean {
-  return match (record_schema(name, s)) { Some(_) => true, None => false };
+  return match (record_declaration(name, s)) { Some(_) => true, None => false };
 }
 
 function record_sig(t: typeinfo.Type, s: State): Option[checker.StructSig] {
   if let typeinfo.TypeStruct(r) = t {
-    let Some(sig) = record_schema(r.name, s) else {
+    let Some(sig) = record_declaration(r.name, s) else {
       return None;
     };
+    let fields = resolved_types(sig.field_types, s.scope);
     if (r.args.len() == 0) {
-      return Some(sig);
+      return Some(checker.StructSig { ...sig, field_types: fields });
     }
     let vars = record_variables(r.name, s.scope, []);
     if (vars.len() != r.args.len()) {
@@ -1347,7 +1350,7 @@ function record_sig(t: typeinfo.Type, s: State): Option[checker.StructSig] {
     }
     let b = ssasem.Binding { ok: true, why: "", names: vars, types: r.args };
     let fts: typeinfo.Type[] = [];
-    for ft in sig.field_types {
+    for ft in fields {
       fts = fts.append(resolved(ft, true, b, s.scope));
     }
     return Some(checker.StructSig { ...sig, field_types: fts });
@@ -1450,7 +1453,11 @@ function record_update(e: ast.Expr, sl: ast.ExprStructLit, s: State): Value {
   return built_record(place_fields(written_fields(sl, sig, s), sig, base.id), ty, base.id + 1);
 }
 
-function record(e: ast.Expr, sl: ast.ExprStructLit, s: State): Value {
+function record(e: ast.Expr, sl: ast.ExprStructLit, s: State, expected: typeinfo.Type): Value {
+  let whole = literal_union(e, s, expected);
+  if (names_variant(s, whole, sl.type_name)) {
+    return variant_record(sl, whole, s);
+  }
   if (sl.has_base) {
     return record_update(e, sl, s);
   }
@@ -1467,7 +1474,7 @@ function record(e: ast.Expr, sl: ast.ExprStructLit, s: State): Value {
 }
 
 function record_type(name: string, s: State): Option[typeinfo.Type] {
-  let Some(sig) = record_schema(name, s) else {
+  let Some(sig) = record_declaration(name, s) else {
     return None;
   };
   return Some(resolved(typeinfo.TypeStruct { name: sig.name, args: [] }, s.template, s.binding, s.scope));
@@ -1496,24 +1503,70 @@ function variant(name: string, whole: typeinfo.Type, written: ast.Expr[], s: Sta
   }
   let ids: i32[] = [];
   for i in 0..args.len() {
-    let v = expr(args[i], s, shape.types[i]);
+    let v = payload_value(args[i], shape.types[i], s);
     s = v.s;
     if (!s.ok) {
       return v;
     }
-    // Convert the payload before the constructor stores it.
-    if (typeinfo.lossless_widen(s.values[v.id], shape.types[i])) {
-      v = define(s, ssasem.cast(), [v.id], 0, "", shape.types[i]);
-      s = v.s;
-    }
-    if (!semtypes.equal(s.values[v.id], shape.types[i])) {
-      return refused(s, "variant field type");
-    }
-    v = kept_view(unaliased_view(v));
-    s = v.s;
     ids = ids.append(v.id);
   }
   return variant_built(s, ids, shape.types, name, whole, layout);
+}
+
+function payload_value(arg: ast.Expr, ty: typeinfo.Type, s: State): Value {
+  let v = expr(arg, s, ty);
+  s = v.s;
+  if (!s.ok) {
+    return v;
+  }
+  // Convert the payload before the constructor stores it.
+  if (typeinfo.lossless_widen(s.values[v.id], ty)) {
+    v = define(s, ssasem.cast(), [v.id], 0, "", ty);
+    s = v.s;
+  }
+  if (!semtypes.equal(s.values[v.id], ty)) {
+    return refused(s, "variant field type");
+  }
+  return kept_view(unaliased_view(v));
+}
+
+// A variant literal evaluates its fields in written order, and the
+// constructor takes them in declared order.
+function variant_record(sl: ast.ExprStructLit, whole: typeinfo.Type, s: State): Value {
+  let name = literal_variant_name(s, whole, sl.type_name);
+  let layout = union_layout(s, typeinfo.union_name(whole));
+  if (layout != semrecords.layout_variant() || sl.has_base || !semtypes.concrete(whole, false)) {
+    return refused(s, "unsupported variant literal");
+  }
+  let Some(shape) = literal_payloads(s, whole, name, layout) else {
+    return refused(s, "unsupported variant literal");
+  };
+  let Some(sig) = checker.variant_sig(s.scope, name, typeinfo.union_name(whole)) else {
+    return refused(s, "unsupported variant literal");
+  };
+  if (sl.field_names.len() != shape.types.len() || sig.field_names.len() != shape.types.len()) {
+    return refused(s, "unsupported variant literal");
+  }
+  let ids: i32[] = [];
+  let at: i32[] = [];
+  for i in 0..sl.field_values.len() {
+    let slot = util.index_of_str(sig.field_names, sl.field_names[i]);
+    if (slot < 0 || util.index_of_i32(at, slot) >= 0) {
+      return refused(s, "unsupported variant literal");
+    }
+    let v = payload_value(sl.field_values[i], shape.types[slot], s);
+    s = v.s;
+    if (!s.ok) {
+      return v;
+    }
+    ids = ids.append(v.id);
+    at = at.append(slot);
+  }
+  let placed: i32[] = [];
+  for d in 0..shape.types.len() {
+    placed = placed.append(ids[util.index_of_i32(at, d)]);
+  }
+  return variant_built(s, placed, shape.types, name, whole, layout);
 }
 
 function width_bearing(e: ast.Expr): boolean {
@@ -1914,6 +1967,20 @@ function method_owner(t: typeinfo.Type): string {
   return owner;
 }
 
+// The contract key of method `name` on struct `member`. A struct with no method
+// of that name takes the method of a union that holds it.
+function member_method_key(member: string, name: string, s: State): string {
+  for u in s.scope.unions.unions {
+    if (util.has_str(u.variants, member)) {
+      let key = u.name + "." + name;
+      if (ssasem.find_contract(s.contracts, key) >= 0) {
+        return key;
+      }
+    }
+  }
+  return member + "." + name;
+}
+
 function nominal_method_key(verb: string, t: typeinfo.Type, s: State): string {
   if (verb == "") {
     return "";
@@ -2203,7 +2270,7 @@ function armed_cleanup(s: State): ast.Stmt[] {
   for st in s.try_cleanup {
     if let ast.StmtIf(f) = st {
       if let ast.ExprIdent(id) = f.cond {
-        if (deferlower.defer_flag(id.name) >= s.armed) {
+        if (deferlower.armed_after_flag(id.name, s.armed) != s.armed) {
           continue;
         }
       }
@@ -2333,8 +2400,8 @@ function try_layout(layout: i32): boolean {
 }
 
 function type_detail(t: typeinfo.Type): string {
-  if let typeinfo.TypeUnknown(u) = t {
-    return u.reason;
+  if (checker.is_unknown(t)) {
+    return checker.unknown_reason(t);
   }
   return typeinfo.spelling(t);
 }
@@ -2535,10 +2602,9 @@ function is_string_array(t: typeinfo.Type): boolean {
   return false;
 }
 
-// The concat method of std/array, or its free function: `xs.concat(b)` or
-// `array.concat(xs, b)`.
+// The concat method of std/array: `xs.concat(b)`.
 function concat_kernel(name: string, c: ast.ExprCall, s: State): boolean {
-  if (c.args.len() != 2 || !name.starts_with("__arrm_concat__") && !std_array_function(name, "concat", s)) {
+  if (c.args.len() != 2 || !name.starts_with("__arrm_concat__")) {
     return false;
   }
   let t = checked(c.args[0], s);
@@ -2546,16 +2612,6 @@ function concat_kernel(name: string, c: ast.ExprCall, s: State): boolean {
     return !a.view && !ssasem.is_view(a.elem) && semtypes.concrete(a.elem, false) && ssasem.same_elements(checked(c.args[1], s), t);
   }
   return false;
-}
-
-// A generic function of std/array, or one of its instances (`array__concat__u8`).
-function std_array_function(name: string, base: string, s: State): boolean {
-  let module = util.mangle_prefix("array");
-  let whole = module + "__" + base;
-  if (name != whole && !name.starts_with(whole + "__")) {
-    return false;
-  }
-  return match (s.scope.lookup_sig(name)) { Some(sig) => sig.module == module, None => false };
 }
 
 // The second operand is an array or a view of one; a view is read in place.
@@ -2609,10 +2665,11 @@ function cell_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Sta
   if (fa.field == "get" && c.args.len() == 0) {
     return define(s, ssasem.cell_get(), [recv], 0, "", elem);
   }
-  if (fa.field != "set" || c.args.len() != 1) {
+  let replace = fa.field == "replace";
+  if (!replace && fa.field != "set" || c.args.len() != 1) {
     return refused(s, "unsupported call target");
   }
-  if (!statement) {
+  if (!replace && !statement) {
     return refused(s, "unsupported void call");
   }
   let v = expr(c.args[0], s, elem);
@@ -2626,7 +2683,14 @@ function cell_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Sta
   if (!semtypes.equal(s.values[v.id], elem)) {
     return refused(s, "cell element type");
   }
-  return define(s, ssasem.cell_set(), [recv, v.id], 0, "", typeinfo.t_void());
+  if (!replace) {
+    return define(s, ssasem.cell_set(), [recv, v.id], 0, "", typeinfo.t_void());
+  }
+  // The read takes a reference to the old payload, and the store releases the
+  // reference of the cell, so the caller is the one holder of the old payload.
+  let old = define(s, ssasem.cell_get(), [recv], 0, "", elem);
+  let stored = define(old.s, ssasem.cell_set(), [recv, v.id], 0, "", typeinfo.t_void());
+  return Value { s: stored.s, id: old.id };
 }
 
 function map_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State): Value {
@@ -2972,6 +3036,10 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
   }
   let key = owner + "." + fa.field;
   let at = ssasem.find_contract(s.contracts, key);
+  if (at < 0 && struct_name(s.values[recv]) != "") {
+    key = member_method_key(owner, fa.field, s);
+    at = ssasem.find_contract(s.contracts, key);
+  }
   if (missing_string_display(at, owner, c, fa)) {
     return primitive_method(c, fa, recv, s, statement);
   }
@@ -3784,6 +3852,29 @@ function free_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, stateme
   if (lane_memory_call(name, c)) {
     return lane_memory(name, c, s);
   }
+  return declared_call(e, name, c, s, statement, expected);
+}
+
+function from_stdlib(name: string, module: string, s: State): boolean {
+  for fd in s.funcs {
+    if (fd.name == name) {
+      return fd.stdlib == module;
+    }
+  }
+  return false;
+}
+
+function declared_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, statement: boolean, expected: typeinfo.Type): Value {
+  if ((name == "array__storage_bytes" || util.has_mangled_head(name, "array__storage_bytes")) && from_stdlib(name, "std/array", s) && c.args.len() == 1) {
+    let xs = expr(c.args[0], s, checked(c.args[0], s));
+    if (!xs.s.ok) {
+      return xs;
+    }
+    return define(xs.s, ssasem.storage_bytes(), [xs.id], 0, "", typeinfo.t_i32());
+  }
+  if (name == "crypto____pbkdf2_hw_block" && from_stdlib(name, "std/crypto", s)) {
+    name = "__sha256_hw_digest_block";
+  }
   let at = ssasem.find_contract(s.contracts, name);
   if (at < 0) {
     return variant_call(e, name, c, s, expected);
@@ -4217,7 +4308,7 @@ function widen(v: Value, expected: typeinfo.Type): Value {
   }
   if (layout == semrecords.layout_variant()) {
     for vn in union_variants(s, owner) {
-      if (clone_base(vn) != clone_base(member)) {
+      if (util.mangled_base(vn) != util.mangled_base(member)) {
         continue;
       }
       if let Some(shape) = literal_payloads(s, expected, vn, layout) {
@@ -4229,17 +4320,6 @@ function widen(v: Value, expected: typeinfo.Type): Value {
     }
   }
   return v;
-}
-
-function clone_base(name: string): string {
-  let i = 1;
-  while (i + 1 < name.len()) {
-    if (name[i] == b'_' && name[i + 1] == b'_') {
-      return slice_unchecked(name, 0, i).to_owned();
-    }
-    i += 1;
-  }
-  return name;
 }
 
 function expr(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
@@ -4286,7 +4366,7 @@ function produce(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
       return ident(e, id, s, expected);
     },
     ast.ExprStructLit(sl) => {
-      return record(e, sl, s);
+      return record(e, sl, s, expected);
     },
     ast.ExprArray(a) => {
       return array(e, a, s, expected);
@@ -4324,9 +4404,10 @@ function produce(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
   }
 }
 
-function declare_tuple(st: ast.Stmt, v: ast.StmtVar, s: State): State {
-  let ty = checked(v.init, s);
-  let after = checker.bind_stmt(st, s.scope);
+function declare_tuple(v: ast.StmtVar, s: State): State {
+  let bound = checker.expr_type(v.init, s.scope);
+  let ty = settled_in(bound, s);
+  let after = checker.bind_destructure_names(s.scope, v, bound);
   let whole = expr(v.init, s, ty);
   s = whole.s;
   if (!s.ok) {
@@ -4416,9 +4497,9 @@ function mismatch(name: string, declared: typeinfo.Type, value: typeinfo.Type): 
   return "binding " + name + " declared " + typeinfo.spelling(declared) + " holds a semantic value of " + typeinfo.spelling(value);
 }
 
-function declare(st: ast.Stmt, v: ast.StmtVar, s: State): State {
+function declare(v: ast.StmtVar, s: State): State {
   if (ast.destructures(v)) {
-    return declare_tuple(st, v, s);
+    return declare_tuple(v, s);
   }
   let bound = checker.local_bind_type(v, s.scope);
   let ty = settled(resolved(bound, s.template, s.binding, s.scope));
@@ -4569,9 +4650,9 @@ function declare_from_call(v: ast.StmtVar, s: State, bound: typeinfo.Type): Stat
 }
 
 function assign(a: ast.StmtAssign, s: State): State {
-  let ax = deferlower.defer_armed(a);
-  if (ax >= s.armed) {
-    s = State { ...s, armed: ax + 1 };
+  let armed = deferlower.armed_after_assign(a, s.armed);
+  if (armed != s.armed) {
+    s = State { ...s, armed: armed };
   }
   let old = lookup(s, a.target);
   if (old < 0) {
@@ -5590,7 +5671,7 @@ function stmt(st: ast.Stmt, s: State): State {
   }
   match (st) {
     ast.StmtVar(v) => {
-      return declare(st, v, s);
+      return declare(v, s);
     },
     ast.StmtExpr(e) => {
       return discard(e.value, s);
@@ -5967,7 +6048,7 @@ function synthesised(fd: parser.FuncDecl): boolean {
 }
 
 function synthesised_name(name: string): boolean {
-  return name.starts_with("__lam_") || util.contains(name, "$iife");
+  return parser.is_lambda_name(name) || parser.is_iife_name(name);
 }
 
 function result_type(fd: parser.FuncDecl, scope: checker.Scope, b: ssasem.Binding, contracts: ssasem.Contract[]): typeinfo.Type {
@@ -6262,16 +6343,13 @@ function tryall_decl(st: ast.Stmt, own acc: boolean): boolean {
   return acc;
 }
 
-function view_types(scope: checker.Scope, impls: parser.ImplInfo[], contracts: ssasem.Contracts): string[] {
+function view_types(scope: checker.Scope, impls: parser.ImplInfo[], envs: EnvContract[]): string[] {
   let names: string[] = [];
   let fn_keys: string[] = [];
   let fn_captures: typeinfo.Type[][] = [];
-  for c in contracts.list {
-    if (c.params.len() == 0 || !semtypes.is_env(c.params[0])) {
-      continue;
-    }
-    fn_keys = fn_keys.append(func_view_key(ssasem.closure_type(c)));
-    fn_captures = fn_captures.append(semtypes.env_captures(c.params[0]));
+  for env in envs {
+    fn_keys = fn_keys.append(func_view_key(env.fn_ty));
+    fn_captures = fn_captures.append(semtypes.env_captures(env.contract.params[0]));
   }
   let changed = true;
   while (changed) {
@@ -6439,21 +6517,18 @@ function named_by_schemas(out: Schemas, nr: i32, ne: i32, pending: typeinfo.Type
   return pending;
 }
 
-struct Roots { types: typeinfo.Type[], at: i32[], ix: util.NameIndex }
-
-function with_distinct_root(r: Roots, t: typeinfo.Type): Roots {
+function with_distinct_root(roots: TypeSet, t: typeinfo.Type): TypeSet {
   if (!names_schema(t) && !typeinfo.is_dyn(t)) {
-    return r;
+    return roots;
   }
-  let sp = typeinfo.spelling(t);
-  if (sp.len() == 0) {
-    return Roots { ...r, types: r.types.append(t) };
+  let key = typeinfo.spelling(t);
+  if (key.len() > 0) {
+    let id = roots.by_spelling.find(key);
+    if (id >= 0 && semtypes.equal(roots.types[id], t)) {
+      return roots;
+    }
   }
-  let j = r.ix.find(sp);
-  if (j >= 0 && semtypes.equal(r.types[r.at[j]], t)) {
-    return r;
-  }
-  return Roots { types: r.types.append(t), at: r.at.append(r.types.len()), ix: r.ix.added(sp) };
+  return roots.added_type(key, t);
 }
 
 function names_schema(t: typeinfo.Type): boolean {
@@ -7048,16 +7123,25 @@ function builtin_enum_entry(t: typeinfo.Type, s: State, out: Schemas): Schemas {
   return with_new_enum(out, semrecords.Enum { ty: t, variants: variants, layout: semrecords.layout_option(), views: views, nests_func: variants_nest_func(variants) });
 }
 
+struct EnvContract { contract: ssasem.Contract, fn_ty: typeinfo.Type, vars: string[] }
+
+// These signatures belong to the source contracts used to lower this module.
+function env_contracts(contracts: ssasem.Contract[]): EnvContract[] {
+  let out: EnvContract[] = [];
+  for c in contracts {
+    out = out.append(EnvContract { contract: c, fn_ty: ssasem.closure_type(c), vars: ssasem.contract_variables(c) });
+  }
+  return out;
+}
+
 struct EnvCandidate { row: ssasem.EnvRow, request: Option[Request] }
 
-function env_rows(named: typeinfo.Type[], envs: ssasem.Contract[]): EnvCandidate[] {
+function env_rows(functions: typeinfo.Type[], first: i32, envs: EnvContract[]): EnvCandidate[] {
   let out: EnvCandidate[] = [];
-  for t in named {
-    if (!ssasem.is_func(t)) {
-      continue;
-    }
-    for c in envs {
-      if let Some(candidate) = env_serving(c, t) {
+  for id in first..functions.len() {
+    let t = functions[id];
+    for env in envs {
+      if let Some(candidate) = env_serving(env, t) {
         out = out.append(candidate);
       }
     }
@@ -7065,15 +7149,16 @@ function env_rows(named: typeinfo.Type[], envs: ssasem.Contract[]): EnvCandidate
   return out;
 }
 
-function env_serving(c: ssasem.Contract, t: typeinfo.Type): Option[EnvCandidate] {
-  if (semtypes.equal(ssasem.closure_type(c), t)) {
+function env_serving(env: EnvContract, t: typeinfo.Type): Option[EnvCandidate] {
+  let c = env.contract;
+  if (semtypes.equal(env.fn_ty, t)) {
     return Some(EnvCandidate { row: ssasem.EnvRow { fn_ty: t, env_ty: c.params[0] }, request: None });
   }
-  let vars = ssasem.contract_variables(c);
+  let vars = env.vars;
   if (vars.len() == 0) {
     return None;
   }
-  let b = ssasem.bind_type(ssasem.unbound(), ssasem.closure_type(c), t);
+  let b = ssasem.bind_type(ssasem.unbound(), env.fn_ty, t);
   if (!b.ok || !ssasem.binds_all(b, vars)) {
     return None;
   }
@@ -7086,46 +7171,41 @@ function env_serving(c: ssasem.Contract, t: typeinfo.Type): Option[EnvCandidate]
 
 struct Closed { rows: ssasem.EnvRow[], dyns: ssasem.EnvRow[], table: Schemas, requests: Request[] }
 
-// Types with an index by their spelling.
+// Each index identifies a type within this discovery table.
+// Spelling selects a bucket. Structural equality resolves its collisions.
 struct TypeSet { types: typeinfo.Type[], by_spelling: util.NameIndex }
 
-function (ts: TypeSet) has(t: typeinfo.Type): boolean {
+function (ts: TypeSet) intern(t: typeinfo.Type): TypeSet {
   let key = typeinfo.spelling(t);
   let i = ts.by_spelling.chain(key);
   while (i >= 0) {
     if (ts.by_spelling.names[i] == key && semtypes.equal(ts.types[i], t)) {
-      return true;
+      return ts;
     }
     i = ts.by_spelling.next[i];
   }
-  return false;
+  return ts.added_type(key, t);
 }
 
-function (ts: TypeSet) added(t: typeinfo.Type): TypeSet {
-  return TypeSet { types: ts.types.append(t), by_spelling: ts.by_spelling.added(typeinfo.spelling(t)) };
+function (ts: TypeSet) added_type(key: string, t: typeinfo.Type): TypeSet {
+  return TypeSet { types: ts.types.append(t), by_spelling: ts.by_spelling.added(key) };
 }
 
-function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo): Closed {
+function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, envs: EnvContract[]): Closed {
   let rows = ssasem.no_env_rows();
   let drows = ssasem.no_env_rows();
   let requests: Request[] = [];
   let table = schemas(named, s, memo);
   let no_names: string[] = [];
-  // The rows of a function type do not change between the rounds, so each
-  // function type gives its candidates one time.
-  let served = TypeSet { types: [], by_spelling: util.name_index(no_names) };
+  // The contracts, scope and implementations are fixed for this discovery.
+  let empty = TypeSet { types: [], by_spelling: util.name_index(no_names) };
+  let reached = Reach { fns: empty, dyns: empty };
   while (table.ok) {
-    let r = table_reach(table, named);
-    let reach: typeinfo.Type[] = [];
-    for t in r.fns {
-      if (!served.has(t)) {
-        served = served.added(t);
-        reach = reach.append(t);
-      }
-    }
-    let dreach = r.dyns;
+    let first_fn = reached.fns.types.len();
+    let first_dyn = reached.dyns.types.len();
+    reached = table_reach(table, named, reached);
     let grown = false;
-    for candidate in env_rows(reach, s.contracts.envs) {
+    for candidate in env_rows(reached.fns.types, first_fn, envs) {
       let row = candidate.row;
       if (!semtypes.is_env(row.env_ty) || rows.has(row.fn_ty, row.env_ty)) {
         continue;
@@ -7137,7 +7217,8 @@ function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo): Cl
       named = named.append(row.env_ty);
       grown = true;
     }
-    for t in dreach {
+    for id in first_dyn..reached.dyns.types.len() {
+      let t = reached.dyns.types[id];
       for c in dyn_concretes(t, s) {
         if (drows.has(t, c)) {
           continue;
@@ -7155,10 +7236,9 @@ function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo): Cl
   return Closed { rows: rows.rows, dyns: drows.rows, table: table, requests: requests };
 }
 
-struct Reach { fns: typeinfo.Type[], dyns: typeinfo.Type[] }
+struct Reach { fns: TypeSet, dyns: TypeSet }
 
-function table_reach(table: Schemas, named: typeinfo.Type[]): Reach {
-  let r = Reach { fns: [], dyns: [] };
+function table_reach(table: Schemas, named: typeinfo.Type[], own r: Reach): Reach {
   for t in named {
     r = reach_in(t, r, true);
   }
@@ -7183,10 +7263,10 @@ function table_reach(table: Schemas, named: typeinfo.Type[]): Reach {
 
 function reach_in(t: typeinfo.Type, own r: Reach, fns: boolean): Reach {
   if (fns && ssasem.is_func(t)) {
-    return Reach { ...r, fns: r.fns.append(t) };
+    return Reach { ...r, fns: r.fns.intern(t) };
   }
   if (typeinfo.is_dyn(t)) {
-    return Reach { ...r, dyns: r.dyns.append(t) };
+    return Reach { ...r, dyns: r.dyns.intern(t) };
   }
   if let typeinfo.TypeArray(a) = t {
     return reach_in(a.elem, r, fns);
@@ -7427,7 +7507,7 @@ function self_call_name(fd: parser.FuncDecl, name: string): string {
   return name;
 }
 
-function complete(fd: parser.FuncDecl, s: State, name: string, memo: SchemaMemo, finalizers: ssasem.Finalizer[]): Made {
+function complete(fd: parser.FuncDecl, s: State, name: string, memo: SchemaMemo, finalizers: ssasem.Finalizer[], envs: EnvContract[]): Made {
   if (!s.ok) {
     return Made { p: refuse(s.why), memo: memo };
   }
@@ -7446,7 +7526,7 @@ function complete(fd: parser.FuncDecl, s: State, name: string, memo: SchemaMemo,
     params = params.append(f.values[at]);
     at += 1;
   }
-  let roots = Roots { types: [], at: [], ix: util.name_index([]) };
+  let roots = TypeSet { types: [], by_spelling: util.name_index([]) };
   for t in f.values {
     roots = with_distinct_root(roots, t);
   }
@@ -7454,7 +7534,7 @@ function complete(fd: parser.FuncDecl, s: State, name: string, memo: SchemaMemo,
   for t in contract_types(s.calls) {
     roots = with_distinct_root(roots, t);
   }
-  let closed = env_rows_closed(roots.types, s, memo);
+  let closed = env_rows_closed(roots.types, s, memo, envs);
   let table = closed.table;
   if (!table.ok) {
     return Made { p: refuse(table.why), memo: table.memo };
@@ -7463,8 +7543,7 @@ function complete(fd: parser.FuncDecl, s: State, name: string, memo: SchemaMemo,
   f = ssasem.Func { ...f, graph: graph, params: params, result: s.result, records: semrecords.records_of(table.records), enums: table.enums, schema_checked: false, calls: s.calls, envs: closed.rows, dyns: closed.dyns, shadows: s.shadows, finalizers: finalizers, map_module: s.scope.module_imported("core/map") };
   f = ssasem.tail_recursion(ssasem.rebuilt_variants(ssasem.boxed_enum_dyns(f)), self_call_name(fd, name));
   if (s.range_proofs) {
-    f = ssabounds.word_loads(ssabounds.grouped_accesses(ssabounds.proven_indices(f)), word_load_contracts(), [ssabytes.word_name(4), ssabytes.word_name(8)], [ssabytes.swap_name(4), ssabytes.swap_name(8)]);
-    f = ssabounds.nonneg_quotients(f);
+    f = range_rewrites(f);
   }
   f = ssaquotient.shared_quotients(f);
   return Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: 0, dropped: false }, memo: table.memo };
@@ -7481,7 +7560,7 @@ function unresolved_result_spelling(fd: parser.FuncDecl, s: State): string {
   return "inferred from the first returned value";
 }
 
-function build(fd: parser.FuncDecl, scope: checker.Scope, contracts: ssasem.Contracts, binding: ssasem.Binding, name: string, handers: Handers, shadows: string[], views: string[], funcs: parser.FuncDecl[], impls: parser.ImplInfo[], finalizers: ssasem.Finalizer[], memo: SchemaMemo, layout: Layout): Made {
+function build(fd: parser.FuncDecl, scope: checker.Scope, contracts: ssasem.Contracts, binding: ssasem.Binding, name: string, handers: Handers, shadows: string[], views: string[], funcs: parser.FuncDecl[], impls: parser.ImplInfo[], finalizers: ssasem.Finalizer[], memo: SchemaMemo, layout: Layout, envs: EnvContract[]): Made {
   if (fd.import_iface.len() > 0) {
     return Made { p: external_entry(), memo: memo };
   }
@@ -7492,7 +7571,7 @@ function build(fd: parser.FuncDecl, scope: checker.Scope, contracts: ssasem.Cont
   let body = lenelide.elide_len_bounded_body(fd.body);
   s = learn_body(fd, body, s);
   s = stmts(body, prebind(parameters(fd, s)));
-  return complete(fd, s, name, memo, finalizers);
+  return complete(fd, s, name, memo, finalizers, envs);
 }
 
 function learn_body(fd: parser.FuncDecl, body: ast.Stmt[], s: State): State {
@@ -7862,7 +7941,7 @@ function call_exprs(e: ast.Expr, own acc: ast.ExprCall[]): ast.ExprCall[] {
 // a call of a closure, and the positions that the callee stores.
 function stored_params(call: ast.ExprCall, c: Carried, known: Handers): i64 {
   if let ast.ExprIdent(id) = call.callee {
-    if (id.name.starts_with("__mkclo$") || c.values.has(id.name)) {
+    if (parser.is_mkclo_name(id.name) || c.values.has(id.name)) {
       return every_param();
     }
     return known.stored(id.name);
@@ -7879,7 +7958,8 @@ function stored_params(call: ast.ExprCall, c: Carried, known: Handers): i64 {
 
 // The parts of a body that the analysis reads: the names of the parameters,
 // each binding, each returned value and each call.
-struct FlowBody { key: string, names: string[], binds: Bound[], outs: ast.Expr[], calls: ast.ExprCall[], receiver: boolean }
+// `values` names each parameter and each local that the body binds.
+struct FlowBody { key: string, names: string[], binds: Bound[], outs: ast.Expr[], calls: ast.ExprCall[], receiver: boolean, values: util.NameIndex }
 
 function body_of(fd: parser.FuncDecl): FlowBody {
   let binds: Bound[] = [];
@@ -7890,7 +7970,12 @@ function body_of(fd: parser.FuncDecl): FlowBody {
     outs = astwalk.fold_stmt_spine(st, outs, return_exprs);
     calls = astwalk.fold_stmt(st, calls, call_exprs);
   }
-  return FlowBody { key: parser.decl_key(fd), names: decl_param_names(fd), binds: binds, outs: outs, calls: calls, receiver: has_receiver(fd) };
+  let names = decl_param_names(fd);
+  let values = names;
+  for b in binds {
+    values = values.append(b.name);
+  }
+  return FlowBody { key: parser.decl_key(fd), names: names, binds: binds, outs: outs, calls: calls, receiver: has_receiver(fd), values: util.name_index(values) };
 }
 
 // The parameters that a call of the body stores.
@@ -7909,12 +7994,8 @@ function hands_back(body: FlowBody, known: Handers): Kept {
   for i in 0..body.names.len() {
     sets = sets.append(param_bit(i));
   }
-  let values = body.names;
-  for b in body.binds {
-    values = values.append(b.name);
-  }
   let none: string[] = [];
-  let c = Carried { params: body.names, locals: util.name_index(none), sets: sets, values: util.name_index(values) };
+  let c = Carried { params: body.names, locals: util.name_index(none), sets: sets, values: body.values };
   let grew = true;
   while (grew) {
     grew = false;
@@ -8136,6 +8217,9 @@ function os_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "rlimit_nofile", params: [], modes: [], result: typeinfo.t_i64() },
     ssasem.Contract { name: "disable_core_dumps", params: [], modes: [], result: typeinfo.t_bool() },
     ssasem.Contract { name: "prctl_query", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "secret_map", params: [typeinfo.t_i64()], modes: [v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "secret_lock", params: [typeinfo.t_i64(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "secret_unmap", params: [typeinfo.t_i64(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_i64() },
     ssasem.Contract { name: "uname_field", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_string() },
     ssasem.Contract { name: "umask", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "proc_waitpid", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
@@ -8208,6 +8292,7 @@ function os_floor_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Co
     ssasem.Contract { name: "ring_send_zc", params: [typeinfo.t_i64(), typeinfo.t_i32(), bytes, typeinfo.t_i32()], modes: [v, v, b, v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "tcp_recv_into", params: [typeinfo.t_i32(), bytes], modes: [v, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "tcp_addr_into", params: [typeinfo.t_i32(), typeinfo.t_bool(), bytes], modes: [v, v, b], result: typeinfo.t_i32() },
+    ssasem.Contract { name: "wasm_name_lookup", params: [bytes, bytes], modes: [b, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "tcp_ktls", params: [typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32(), bytes], modes: [v, v, v, b], result: typeinfo.t_i32() },
     ssasem.Contract { name: "signal_ignore", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "signal_default", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
@@ -8400,6 +8485,9 @@ function intrinsic_contracts(): ssasem.Contract[] {
   for c in lane_contracts() {
     out = out.append(c);
   }
+  for c in word_load_contracts() {
+    out = out.append(c);
+  }
   return out;
 }
 
@@ -8411,12 +8499,12 @@ function lane_contracts(): ssasem.Contract[] {
     "__f32x4_swap_halves", "__f32x4_reverse", "__f32x4_zip_lo", "__f32x4_zip_hi", "__f32x4_splat", "__f32x4_of", "__f32x4_lane_bits", "__f32x4_lane", "__f32x4_bitmask", "__f32x4_mul_add", "__f32x4_sqrt",
     "__f32x4_abs", "__f32x4_floor", "__f32x4_round", "__f32x4_min", "__f32x4_max",
     "__f32x4_lt", "__f32x4_ne", "__f32x4_select", "__f32x4_load", "__f32x4_with", "__f32x4_load_bytes", "__f32x4_with_bytes", "__f32x4_store", "__f32x4_load_ptr", "__f32x4_pack",
-    "__u8x16_splat", "__u8x16_of", "__u8x16_lane", "__u8x16_bitmask", "__u8x16_min", "__u8x16_max", "__u8x16_eq", "__u8x16_ne", "__u8x16_lt", "__u8x16_and", "__u8x16_or", "__u8x16_xor", "__u8x16_select", "__u8x16_load", "__u8x16_load_view", "__u8x16_with", "__u8x16_shl", "__u8x16_shr", "__u8x16_add_sat", "__u8x16_sub_sat", "__u8x16_avg", "__u8x16_widen_lo", "__u8x16_widen_hi", "__u8x16_swizzle",
-    "__i8x16_splat", "__i8x16_of", "__i8x16_lane", "__i8x16_bitmask", "__i8x16_min", "__i8x16_max", "__i8x16_eq", "__i8x16_ne", "__i8x16_lt", "__i8x16_and", "__i8x16_or", "__i8x16_xor", "__i8x16_select", "__i8x16_load", "__i8x16_load_view", "__i8x16_with", "__i8x16_shl", "__i8x16_shr", "__i8x16_add_sat", "__i8x16_sub_sat", "__i8x16_abs", "__i8x16_widen_lo", "__i8x16_widen_hi",
-    "__u16x8_splat", "__u16x8_of", "__u16x8_lane", "__u16x8_bitmask", "__u16x8_min", "__u16x8_max", "__u16x8_eq", "__u16x8_ne", "__u16x8_lt", "__u16x8_and", "__u16x8_or", "__u16x8_xor", "__u16x8_select", "__u16x8_load", "__u16x8_load_view", "__u16x8_with", "__u16x8_shl", "__u16x8_shr", "__u16x8_add_sat", "__u16x8_sub_sat", "__u16x8_avg", "__u16x8_widen_lo", "__u16x8_widen_hi", "__u16x8_narrow",
-    "__i16x8_splat", "__i16x8_of", "__i16x8_lane", "__i16x8_bitmask", "__i16x8_min", "__i16x8_max", "__i16x8_eq", "__i16x8_ne", "__i16x8_lt", "__i16x8_and", "__i16x8_or", "__i16x8_xor", "__i16x8_select", "__i16x8_load", "__i16x8_load_view", "__i16x8_with", "__i16x8_shl", "__i16x8_shr", "__i16x8_add_sat", "__i16x8_sub_sat", "__i16x8_abs", "__i16x8_widen_lo", "__i16x8_widen_hi", "__i16x8_narrow", "__i16x8_narrow_u",
-    "__u32x4_splat", "__u32x4_of", "__u32x4_lane", "__u32x4_bitmask", "__u32x4_min", "__u32x4_max", "__u32x4_eq", "__u32x4_ne", "__u32x4_lt", "__u32x4_and", "__u32x4_or", "__u32x4_xor", "__u32x4_select", "__u32x4_load", "__u32x4_load_view", "__u32x4_with", "__u32x4_shl", "__u32x4_shr", "__u32x4_narrow",
-    "__i32x4_splat", "__i32x4_of", "__i32x4_lane", "__i32x4_bitmask", "__i32x4_min", "__i32x4_max", "__i32x4_eq", "__i32x4_ne", "__i32x4_lt", "__i32x4_and", "__i32x4_or", "__i32x4_xor", "__i32x4_select", "__i32x4_load", "__i32x4_load_view", "__i32x4_with", "__i32x4_shl", "__i32x4_shr", "__i32x4_abs", "__i32x4_narrow", "__i32x4_narrow_u",
+    "__u8x16_splat", "__u8x16_of", "__u8x16_lane", "__u8x16_bitmask", "__u8x16_min", "__u8x16_max", "__u8x16_eq", "__u8x16_ne", "__u8x16_lt", "__u8x16_and", "__u8x16_or", "__u8x16_xor", "__u8x16_select", "__u8x16_load", "__u8x16_load_view", "__u8x16_with", "__u8x16_load_ptr", "__u8x16_store", "__u8x16_shl", "__u8x16_shr", "__u8x16_add_sat", "__u8x16_sub_sat", "__u8x16_avg", "__u8x16_widen_lo", "__u8x16_widen_hi", "__u8x16_swizzle",
+    "__i8x16_splat", "__i8x16_of", "__i8x16_lane", "__i8x16_bitmask", "__i8x16_min", "__i8x16_max", "__i8x16_eq", "__i8x16_ne", "__i8x16_lt", "__i8x16_and", "__i8x16_or", "__i8x16_xor", "__i8x16_select", "__i8x16_load", "__i8x16_load_view", "__i8x16_with", "__i8x16_load_ptr", "__i8x16_store", "__i8x16_shl", "__i8x16_shr", "__i8x16_add_sat", "__i8x16_sub_sat", "__i8x16_abs", "__i8x16_widen_lo", "__i8x16_widen_hi",
+    "__u16x8_splat", "__u16x8_of", "__u16x8_lane", "__u16x8_bitmask", "__u16x8_min", "__u16x8_max", "__u16x8_eq", "__u16x8_ne", "__u16x8_lt", "__u16x8_and", "__u16x8_or", "__u16x8_xor", "__u16x8_select", "__u16x8_load", "__u16x8_load_view", "__u16x8_with", "__u16x8_load_ptr", "__u16x8_store", "__u16x8_shl", "__u16x8_shr", "__u16x8_add_sat", "__u16x8_sub_sat", "__u16x8_avg", "__u16x8_widen_lo", "__u16x8_widen_hi", "__u16x8_narrow",
+    "__i16x8_splat", "__i16x8_of", "__i16x8_lane", "__i16x8_bitmask", "__i16x8_min", "__i16x8_max", "__i16x8_eq", "__i16x8_ne", "__i16x8_lt", "__i16x8_and", "__i16x8_or", "__i16x8_xor", "__i16x8_select", "__i16x8_load", "__i16x8_load_view", "__i16x8_with", "__i16x8_load_ptr", "__i16x8_store", "__i16x8_shl", "__i16x8_shr", "__i16x8_add_sat", "__i16x8_sub_sat", "__i16x8_abs", "__i16x8_widen_lo", "__i16x8_widen_hi", "__i16x8_narrow", "__i16x8_narrow_u",
+    "__u32x4_splat", "__u32x4_of", "__u32x4_lane", "__u32x4_bitmask", "__u32x4_min", "__u32x4_max", "__u32x4_eq", "__u32x4_ne", "__u32x4_lt", "__u32x4_and", "__u32x4_or", "__u32x4_xor", "__u32x4_select", "__u32x4_load", "__u32x4_load_view", "__u32x4_with", "__u32x4_load_ptr", "__u32x4_store", "__u32x4_shl", "__u32x4_shr", "__u32x4_narrow",
+    "__i32x4_splat", "__i32x4_of", "__i32x4_lane", "__i32x4_bitmask", "__i32x4_min", "__i32x4_max", "__i32x4_eq", "__i32x4_ne", "__i32x4_lt", "__i32x4_and", "__i32x4_or", "__i32x4_xor", "__i32x4_select", "__i32x4_load", "__i32x4_load_view", "__i32x4_with", "__i32x4_load_ptr", "__i32x4_store", "__i32x4_shl", "__i32x4_shr", "__i32x4_abs", "__i32x4_narrow", "__i32x4_narrow_u",
   ];
   let out: ssasem.Contract[] = [];
   for n in names {
@@ -8460,6 +8548,15 @@ function c_call_contracts(): ssasem.Contract[] {
   return out;
 }
 
+// The rewrites that a proof of an index range permits: one check for a group
+// of accesses, and one word for the bytes of a word.
+function range_rewrites(f: ssasem.Func): ssasem.Func {
+  let swaps = [ssabytes.swap_name(4), ssabytes.swap_name(8)];
+  f = ssabounds.word_loads(ssabounds.grouped_accesses(ssabounds.proven_indices(f)), word_load_contracts(), [ssabytes.word_name(2), ssabytes.word_name(4), ssabytes.word_name(8)], swaps);
+  f = ssabounds.word_stores(f, word_store_contracts(), swaps);
+  return ssabounds.nonneg_quotients(f);
+}
+
 function word_load_contracts(): ssasem.Contract[] {
   let v = ssaunits.value_mode();
   let b = ssaunits.borrow_mode();
@@ -8470,8 +8567,20 @@ function word_load_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "__load_u16", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__load_i32", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "__load_i64", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: ssabytes.word_name(2), params: [view, typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_i32() },
     ssasem.Contract { name: ssabytes.word_name(4), params: [view, typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_i32() },
     ssasem.Contract { name: ssabytes.word_name(8), params: [view, typeinfo.t_i32()], modes: [b, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: ssabytes.swap_name(4), params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
+    ssasem.Contract { name: ssabytes.swap_name(8), params: [typeinfo.t_i64()], modes: [v], result: typeinfo.t_i64() },
+  ];
+}
+
+function word_store_contracts(): ssasem.Contract[] {
+  let v = ssaunits.value_mode();
+  return [
+    ssasem.Contract { name: "__raw_arr_ptr", params: [typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }], modes: [ssaunits.borrow_mode()], result: typeinfo.t_usize() },
+    ssasem.Contract { name: "__store_i32", params: [typeinfo.t_usize(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_void() },
+    ssasem.Contract { name: "__store_i64", params: [typeinfo.t_usize(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_void() },
     ssasem.Contract { name: ssabytes.swap_name(4), params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: ssabytes.swap_name(8), params: [typeinfo.t_i64()], modes: [v], result: typeinfo.t_i64() },
   ];
@@ -8678,11 +8787,14 @@ function aes_gcm_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "__aes_gcm_seal_into", params: aes_gcm_into_params(), modes: aes_gcm_into_modes(), result: bytes },
     ssasem.Contract { name: "__aes_gcm_open_into", params: aes_gcm_into_params(), modes: aes_gcm_into_modes(), result: bytes },
     ssasem.Contract { name: "__sha256_hw", params: [], modes: [], result: typeinfo.t_bool() },
+    ssasem.Contract { name: "__sha256_hw_digest_block", params: [bytes, view], modes: [ssaunits.counted_mode(), b], result: bytes },
     ssasem.Contract { name: "__sha256_hw_blocks", params: [view, view], modes: [b, b], result: bytes },
     ssasem.Contract { name: "__sha1_hw", params: [], modes: [], result: typeinfo.t_bool() },
     ssasem.Contract { name: "__sha1_hw_blocks", params: [view, view], modes: [b, b], result: bytes },
     ssasem.Contract { name: "__sha1x8_hw", params: [], modes: [], result: typeinfo.t_bool() },
     ssasem.Contract { name: "__sha1x8_hw_blocks", params: [view, view], modes: [b, b], result: bytes },
+    ssasem.Contract { name: "__sha256x8_hw", params: [], modes: [], result: typeinfo.t_bool() },
+    ssasem.Contract { name: "__sha256x8_hw_blocks", params: [view, view], modes: [b, b], result: bytes },
     ssasem.Contract {
       name: "__chacha20_xor_into", params: [view, view, bytes, typeinfo.t_i32(), typeinfo.t_i32()],
       modes: [b, b, ssaunits.counted_mode(), ssaunits.value_mode(), ssaunits.value_mode()], result: bytes,
@@ -9275,9 +9387,8 @@ function quiet_cycles(rows: ownership.Escapes[], ix: ownership.Index, all: Produ
 
 function quiet_slots(f: ssasem.Func): boolean[] {
   let out: boolean[] = [];
-  let holds = reference(f.result);
   for t in f.params {
-    out = out.append(reference(t) && (!holds || !ssasem.can_hold(f, f.result, t)));
+    out = out.append(reference(t));
   }
   return out;
 }
@@ -9465,7 +9576,7 @@ function infer_ownership(all: Produced[], names: string[], table: ssasem.Contrac
 // once, where the build options are made.
 // range_proofs covers each rewrite that a proof of a range permits: a check
 // that is removed or grouped, a word load, a loop version, a quotient.
-pub struct PassSwitches { reach: boolean, inline: boolean, scale_kernel: boolean, product_kernel: boolean, fusion: boolean, range_proofs: boolean }
+pub struct PassSwitches { reach: boolean, inline: boolean, scale_kernel: boolean, product_kernel: boolean, fusion: boolean, range_proofs: boolean, flat_arrays: boolean }
 
 pub function env_passes(): PassSwitches {
   let inline = true;
@@ -9482,6 +9593,7 @@ pub function env_passes(): PassSwitches {
     product_kernel: !util.debug_flag("FERN_DEBUG_NO_PRODUCT_KERNEL", "FERN_NO_PRODUCT_KERNEL"),
     fusion: !util.debug_flag("FERN_DEBUG_NO_ARRAY_FUSION", "FERN_NO_ARRAY_FUSION"),
     range_proofs: !util.debug_flag("FERN_DEBUG_NO_RANGE_PROOFS", "FERN_NO_RANGE_PROOFS"),
+    flat_arrays: !util.debug_flag("FERN_DEBUG_NO_FLAT_ARRAYS", "FERN_NO_FLAT_ARRAYS"),
   };
 }
 
@@ -9506,14 +9618,16 @@ pub function check_views(mod: parser.Module): util.Diag[] {
 }
 
 function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): Built {
+  let impls = parser.impls_with_derives(mod);
   let finalizers = finalized_types(mod);
   let scopes = checker.module_scopes(mod);
   let table = contracts(mod, scopes);
+  let envs = env_contracts(table.envs);
   let handed_back = handers(mod);
   let shadows = shadowed_builtins(mod);
   let views: string[] = [];
   if (scopes.len() > 0) {
-    views = view_types(scopes[0], mod.impls, table);
+    views = view_types(scopes[0], impls, envs);
   }
   let decls: Produced[] = [];
   let names: string[] = [];
@@ -9524,7 +9638,7 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
     let fd = mod.funcs[i];
     let p = template_entry(parser.decl_key(fd), false, "uninstantiated generic", true);
     if (!generic_decl(fd)) {
-      let made = build(fd, scopes[i], table, ssasem.unbound(), fd.name, handed_back, shadows, views, mod.funcs, mod.impls, finalizers, memo, layout_of(opts, finalizers));
+      let made = build(fd, scopes[i], table, ssasem.unbound(), fd.name, handed_back, shadows, views, mod.funcs, impls, finalizers, memo, layout_of(opts, finalizers), envs);
       p = made.p;
       memo = made.memo;
     }
@@ -9545,7 +9659,7 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
     }
     let p = refuse("unbounded instantiation");
     if (at < instance_limit()) {
-      let made = build(mod.funcs[di], scopes[di], table, r.binding, r.name, handed_back, shadows, views, mod.funcs, mod.impls, finalizers, memo, layout_of(opts, finalizers));
+      let made = build(mod.funcs[di], scopes[di], table, r.binding, r.name, handed_back, shadows, views, mod.funcs, impls, finalizers, memo, layout_of(opts, finalizers), envs);
       p = made.p;
       memo = made.memo;
     }
@@ -9565,17 +9679,22 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
   names = anchored.names;
   let laid: semrecords.Record[] = [];
   if (verify) {
-    let sp = specialize_calls(fuse_pipelines(unroll_loops(reach_module(all, names, mod, opts, false), names), names, mod.funcs, opts.array_report, opts.passes), names, table, mod, opts.passes);
+    let sp = specialize_calls(fuse_pipelines(unroll_loops(reach_module(all, names, mod, opts, false), names, opts.passes.range_proofs), names, mod.funcs, opts.array_report, opts.passes), names, table, mod, opts.passes);
     names = sp.names;
     table = sp.table;
     let inlined = inline_leaves(sp.all, names, mod, opts, sp.roots);
     table = split_contracts(table, inlined.all, names);
     laid = inlined.laid;
-    all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(without_unnamed(inlined.all, names, inlined.spliced, mod))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
+    all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(without_unnamed(inlined.all, names, inlined.spliced, mod), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
     if (opts.passes.range_proofs) {
       all = sign_tested_reads(caller_ranges(all, names, mod));
     }
+    let flat = flat_arrays(all, names, table, opts.passes);
+    all = flat.all;
+    table = flat.table;
+    instance_contracts = flat_contracts(flat.plan, instance_contracts);
   }
+  all = niche_options(all);
   if (opts.shape_slot) {
     all = with_shape_slots(all);
   }
@@ -9673,6 +9792,58 @@ pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
 struct Spliced { all: Produced[], spliced: boolean[], laid: semrecords.Record[] }
 
 // A callee that takes a record parameter as its fields declares the fields.
+struct Flattened { all: Produced[], table: ssasem.Contracts, plan: semflat.Plan }
+
+// An array of a record of integer fields keeps its elements as slots in its
+// own buffer, for each function of the module (semflat).
+function flat_arrays(all: Produced[], names: string[], table: ssasem.Contracts, passes: PassSwitches): Flattened {
+  if (!passes.flat_arrays) {
+    return Flattened { all: all, table: table, plan: semflat.no_plan() };
+  }
+  let funcs: ssasem.Func[] = [];
+  let live: boolean[] = [];
+  let closed: boolean[] = [];
+  for p in all {
+    funcs = funcs.append(p.func);
+    live = live.append(p.ok && !p.template && !p.bodyless);
+    closed = closed.append(!p.template && !p.dropped && (!p.ok || p.bodyless));
+  }
+  let plan = semflat.plan(funcs, live, closed, names);
+  if (util.debug_flag("FERN_DEBUG_FLAT_ARRAYS", "FERN_FLAT_ARRAYS")) {
+    for r in plan.refused {
+      eprint("flat arrays: boxed " + r + "\n");
+    }
+  }
+  if (semflat.is_empty(plan)) {
+    return Flattened { all: all, table: table, plan: plan };
+  }
+  let out: Produced[] = [];
+  for i in 0..all.len() {
+    let r = if (live[i]) { semflat.rewrite(plan, all[i].func) } else { semflat.Rewritten { f: all[i].func, changed: false } };
+    if (r.changed) {
+      out = out.append(Produced { ...all[i], func: seminline.split_records(r.f, all[i].modes), analysis: None });
+    } else {
+      out = out.append(all[i]);
+    }
+  }
+  let envs: ssasem.Contract[] = [];
+  for c in table.envs {
+    envs = envs.append(semflat.retype_contract(plan, c));
+  }
+  return Flattened { all: out, table: ssasem.Contracts { ...table, list: flat_contracts(plan, table.list), envs: envs }, plan: plan };
+}
+
+function flat_contracts(plan: semflat.Plan, list: ssasem.Contract[]): ssasem.Contract[] {
+  if (semflat.is_empty(plan)) {
+    return list;
+  }
+  let out: ssasem.Contract[] = [];
+  for c in list {
+    out = out.append(semflat.retype_contract(plan, c));
+  }
+  return out;
+}
+
 function split_contracts(table: ssasem.Contracts, all: Produced[], names: string[]): ssasem.Contracts {
   let list = table.list;
   for i in 0..names.len() {
@@ -9734,23 +9905,31 @@ function version_loops(all: Produced[], one: boolean): Produced[] {
 }
 
 // A private function that only direct calls reach knows what every caller
-// gives its parameters, and its checks use that.
+// gives its parameters, and its checks use that. Each function knows the
+// length of an array field that each record of the program fills alike, and
+// the length of the array that a call gives back.
 function caller_ranges(all: Produced[], names: string[], mod: parser.Module): Produced[] {
   let funcs: ssasem.Func[] = [];
   let direct: boolean[] = [];
+  let bodies: boolean[] = [];
+  let host: boolean[] = [];
   for i in 0..all.len() {
     let p = all[i];
     funcs = funcs.append(p.func);
     direct = direct.append(p.ok && outside_unnamed(p, names[i], i, mod));
+    bodies = bodies.append(p.ok && !p.template && !p.bodyless);
+    host = host.append(i < mod.funcs.len() && (parser.decl_named_outside(mod, mod.funcs[i]) || mod.funcs[i].import_iface != ""));
   }
-  let facts = ssabounds.caller_facts(funcs, util.name_index(names), direct);
+  let known = ssabounds.known_facts(funcs, util.name_index(names), bodies, host);
+  let facts = ssabounds.caller_facts(funcs, direct, known);
   let sw = optbisect.switches();
   let out: Produced[] = [];
   for i in 0..all.len() {
     let p = all[i];
-    if (direct[i] && facts[i].known() && optbisect.allowed_by(sw, "caller-range", p.func.graph.name)) {
-      let proven = ssabounds.proven_indices_with(p.func, facts[i]);
-      p = Produced { ...p, func: ssabounds.sign_tested_reads_with(proven, facts[i]).func, analysis: None };
+    let f = if (direct[i]) { facts[i] } else { ssabounds.ParamFacts { ...ssabounds.no_facts(), known: known } };
+    if (bodies[i] && (direct[i] && f.known() || ssabounds.uses_known(p.func, known)) && optbisect.allowed_by(sw, "caller-range", p.func.graph.name)) {
+      let proven = ssabounds.proven_indices_with(p.func, f);
+      p = Produced { ...p, func: ssabounds.sign_tested_reads_with(proven, f).func, analysis: None };
     }
     out = out.append(p);
   }
@@ -9790,6 +9969,20 @@ function byte_copy_loops(all: Produced[]): Produced[] {
   return out;
 }
 
+function niche_options(all: Produced[]): Produced[] {
+  let out: Produced[] = [];
+  for p in all {
+    if (p.ok && !p.template && !p.bodyless) {
+      let n = semoption.niche(p.func);
+      if (n.changed) {
+        p = Produced { ...p, func: n.f, analysis: None };
+      }
+    }
+    out = out.append(p);
+  }
+  return out;
+}
+
 function with_shape_slots(all: Produced[]): Produced[] {
   let out: Produced[] = [];
   for p in all {
@@ -9813,6 +10006,7 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
   let keys = decl_keys(mod.funcs);
   let lowered = lowered_names();
   let sw = optbisect.switches();
+  let layouts = util.name_index(stdlib_names(all, names, mod.funcs, "std/ndarray"));
   let i = 0;
   while (i < all.len()) {
     let p = all[i];
@@ -9823,11 +10017,11 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
     rewrite = rewrite.append(usable);
     inlinable = inlinable.append(usable && d >= 0 && inlinable_decl(mod.funcs[d]) && !lowered.has(names[i]) && optbisect.allowed_by(sw, "inline", names[i]));
     uncalled = uncalled.append(outside_uncalled(p, names[i], i, mod, late));
-    unnamed = unnamed.append(uncalled[i] && spliceable_body(p, names[i], i, mod));
+    unnamed = unnamed.append(uncalled[i] && !(layouts.has(names[i]) && semndlayout.names_layout(names[i])));
     always = always.append(d >= 0 && mod.funcs[d].always_inline);
     i += 1;
   }
-  let out = seminline.inline_leaves(funcs, names, modes, inlinable, rewrite, unnamed, uncalled, always, opts.size, roots);
+  let out = seminline.inline_leaves(funcs, names, modes, inlinable, rewrite, unnamed, uncalled, always, opts.size, opts.whole, roots);
   let result: Produced[] = [];
   for i in 0..all.len() {
     let p = Produced { ...all[i], func: out.funcs[i], modes: out.modes[i] };
@@ -9978,6 +10172,7 @@ function entry_decl(fd: parser.FuncDecl, mod: parser.Module): boolean {
   return parser.decl_named_outside(mod, fd) || fd.import_iface != "";
 }
 
+// A Drop finalizer: the release glue calls it, and no body names it.
 function rooted_method(fd: parser.FuncDecl, mod: parser.Module): boolean {
   if (fd.receiver_type == "") {
     return false;
@@ -9985,17 +10180,6 @@ function rooted_method(fd: parser.FuncDecl, mod: parser.Module): boolean {
   for im in mod.impls {
     if (im.trait_name == "Drop" && util.index_of_str(im.method_names, fd.name) >= 0) {
       return true;
-    }
-  }
-  for sd in mod.structs {
-    if (sd.derives.len() > 0) {
-      let owner = sd.name;
-      if (sd.enum_owner.len() > 0) {
-        owner = sd.enum_owner;
-      }
-      if (fd.receiver_type == owner) {
-        return true;
-      }
     }
   }
   return false;
@@ -10007,7 +10191,7 @@ function unnamed(all: Produced[], names: string[], spliced: boolean[], mod: pars
   let out: boolean[] = [];
   let late = util.name_index(late_named(all));
   for i in 0..all.len() {
-    let candidate = i < spliced.len() && spliced[i] && outside_uncalled(all[i], names[i], i, mod, late) && spliceable_body(all[i], names[i], i, mod);
+    let candidate = i < spliced.len() && spliced[i] && outside_uncalled(all[i], names[i], i, mod, late);
     if (candidate) {
       candidates = candidates.append(names[i]);
       at = at.append(i);
@@ -10060,7 +10244,7 @@ pub function lowered_names(): util.NameIndex {
 }
 
 function outside_unnamed(p: Produced, name: string, i: i32, mod: parser.Module): boolean {
-  if (p.template || p.bodyless || !p.ok || name == "main" || name.starts_with("__") && !parser.reached_directly(mod, name) || util.contains(name, ".")) {
+  if (p.template || p.bodyless || !p.ok || name == "main" || util.is_reserved_name(name) && !parser.reached_directly(mod, name) || util.contains(name, ".")) {
     return false;
   }
   return i >= mod.funcs.len() || decl_unnamed(mod.funcs[i], mod);
@@ -10078,17 +10262,6 @@ function outside_uncalled(p: Produced, name: string, i: i32, mod: parser.Module,
   }
   let fd = mod.funcs[i];
   return fd.receiver_type.len() > 0 && fd.import_iface == "" && !parser.decl_named_outside(mod, fd) && !rooted_method(fd, mod);
-}
-
-// A method's body joins the once set only when it is one block. A branch in
-// the spliced body puts the caller's store-back after a join, and the plan
-// takes an element out of its slot only within the block that reads it
-// (#13990).
-function spliceable_body(p: Produced, name: string, i: i32, mod: parser.Module): boolean {
-  if (i >= mod.funcs.len() || mod.funcs[i].receiver_type.len() == 0) {
-    return true;
-  }
-  return p.func.graph.blocks.len() == 1;
 }
 
 function decl_unnamed(fd: parser.FuncDecl, mod: parser.Module): boolean {
@@ -10201,7 +10374,9 @@ function fuse_pipelines(all: Produced[], names: string[], decls: parser.FuncDecl
   return result;
 }
 
-function unroll_loops(all: Produced[], names: string[]): Produced[] {
+// An unrolled loop is straight-line code, so its accesses get the range
+// rewrites that the loop did not.
+function unroll_loops(all: Produced[], names: string[], range_proofs: boolean): Produced[] {
   let sw = optbisect.switches();
   let out: Produced[] = [];
   for i in 0..all.len() {
@@ -10209,7 +10384,23 @@ function unroll_loops(all: Produced[], names: string[]): Produced[] {
     if (p.ok && !p.template && !p.bodyless && optbisect.allowed_by(sw, "unroll", names[i])) {
       let u = semunroll.unroll(p.func);
       if (u.loops > 0) {
-        p = Produced { ...p, func: u.f, analysis: None };
+        p = Produced { ...p, func: if (range_proofs) { range_rewrites(u.f) } else { u.f }, analysis: None };
+      }
+    }
+    out = out.append(p);
+  }
+  return out;
+}
+
+function unroll_bounded_loops(all: Produced[], range_proofs: boolean): Produced[] {
+  let sw = optbisect.switches();
+  let out: Produced[] = [];
+  for old in all {
+    let p = old;
+    if (p.ok && !p.template && !p.bodyless && optbisect.allowed_by(sw, "unroll", p.func.graph.name)) {
+      let u = semunroll.unroll_bounded(p.func);
+      if (u.loops > 0) {
+        p = Produced { ...p, func: if (range_proofs) { range_rewrites(u.f) } else { u.f }, analysis: None };
       }
     }
     out = out.append(p);
@@ -10237,6 +10428,12 @@ function prune_dead_constructions(all: Produced[], stack_phi_joins: boolean): Pr
       let th = semthread.thread(p.func, stack_phi_joins);
       if (th.changed > 0 && optbisect.allowed_by(sw, "thread", name)) {
         p = Produced { ...p, func: th.f, analysis: None };
+        // A threaded branch can leave a part read off its construction, not off a phi.
+        if (optbisect.allowed_by(sw, "split-threaded", name)) {
+          if let Some(split) = seminline.split_reads(p.func, p.modes) {
+            p = Produced { ...p, func: split, analysis: None };
+          }
+        }
       }
       let ho = semhoist.hoist(p.func);
       if (ho.moved > 0 && optbisect.allowed_by(sw, "hoist", name)) {
@@ -10249,6 +10446,15 @@ function prune_dead_constructions(all: Produced[], stack_phi_joins: boolean): Pr
       let cs = semcse.merge(p.func);
       if (cs.merged > 0 && optbisect.allowed_by(sw, "cse", name)) {
         p = Produced { ...p, func: cs.f, analysis: None };
+        // A merged read can be the value that an earlier write consumed.
+        let again = semhoist.hoist(p.func);
+        if (again.moved > 0 && optbisect.allowed_by(sw, "hoist-merged", name)) {
+          p = Produced { ...p, func: again.f, analysis: None };
+        }
+      }
+      let su = semsink.sink_to_uses(p.func);
+      if (su.reread > 0 && optbisect.allowed_by(sw, "sink-to-uses", name)) {
+        p = Produced { ...p, func: su.f, analysis: None };
       }
       let pr = semdead.prune(p.func);
       if (pr.removed > 0 && optbisect.allowed_by(sw, "prune", name)) {

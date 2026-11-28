@@ -537,14 +537,16 @@ function x86_sse_any_rr(own buf: i32[], pfx: i32, opcode: i32, reg: i32, rm: i32
 }
 
 function x86_sse_3a_imm(own buf: i32[], w: i32, opcode: i32, reg: i32, rm: i32, imm: i32): i32[] {
-  buf = buf.append(102);
+  if (opcode < NO_66) {
+    buf = buf.append(102);
+  }
   let rex = x86_rex(w, reg, 0, rm);
   if (w == 1 || rex != 64) {
     buf = buf.append(rex);
   }
   buf = buf.append(15);
   buf = buf.append(58);
-  buf = buf.append(opcode);
+  buf = buf.append(opcode & 255);
   buf = buf.append(x86_modrm(3, reg, rm));
   return buf.append(imm & 255);
 }
@@ -1912,45 +1914,29 @@ function x86_gas_is_xmm(tok: string): boolean {
 }
 
 function x86_gas_xmm(tok: string): i32 {
-  let s = tok;
-  if (s.len() > 0 && s[0] == b'%') {
-    s = slice_unchecked(s, 1, s.len()).to_owned();
-  }
-  if (s.len() < 4) {
-    return -1;
-  }
-  if (s[0] != b'x' || s[1] != b'm' || s[2] != b'm') {
-    return -1;
-  }
-  let v = 0;
-  for i in 3..s.len() {
-    let c = s[i] as i32;
-    if (c >= 48 && c <= 57) {
-      v = v * 10 + (c - 48);
-    }
-  }
-  return v;
+  return x86_gas_vec_index(tok, b'x');
 }
 
 function x86_gas_ymm(tok: string): i32 {
-  let s = tok;
-  if (s.len() > 0 && s[0] == b'%') {
-    s = slice_unchecked(s, 1, s.len()).to_owned();
-  }
-  if (s.len() < 4) {
-    return -1;
-  }
-  if (s[0] != b'y' || s[1] != b'm' || s[2] != b'm') {
+  return x86_gas_vec_index(tok, b'y');
+}
+
+// The index of the register %xmmN or %ymmN for the letter x or y, or -1 if
+// tok is not one of the 16 registers.
+function x86_gas_vec_index(tok: string, letter: u8): i32 {
+  let at = if (tok.len() > 0 && tok[0] == b'%') { 1 } else { 0 };
+  if (tok.len() < at + 4 || tok.len() > at + 5 || tok[at] != letter || tok[at + 1] != b'm' || tok[at + 2] != b'm') {
     return -1;
   }
   let v = 0;
-  for i in 3..s.len() {
-    let c = s[i] as i32;
-    if (c >= 48 && c <= 57) {
-      v = v * 10 + (c - 48);
+  for i in at + 3..tok.len() {
+    let c = tok[i] as i32;
+    if (c < 48 || c > 57) {
+      return -1;
     }
+    v = v * 10 + (c - 48);
   }
-  return v;
+  return if (v > 15) { -1 } else { v };
 }
 
 function x86_gas_vreg(tok: string): i32 {
@@ -2238,6 +2224,10 @@ function x86_gas_top_comma(s: string): i32 {
   }
   return -1;
 }
+
+// A row of the 0F 38 or 0F 3A table at NO_66 or above has no 66 prefix, as
+// the SHA extensions have none.
+const NO_66: i32 = 256;
 
 // BEGIN GENERATED NAMED VOCABULARY (cmd/x86tblgen) — do not edit by hand.
 function x86_gas_rep_pfx(mnem: string): Option[i32] {
@@ -2613,6 +2603,8 @@ function x86_gas_cvt2si(mnem: string): Option[i32] {
   }
 }
 
+// fern-lint: allow cyclomatic-complexity
+// Each table row has one match arm.
 function x86_gas_imm3a_op(mnem: string): Option[i32] {
   match (mnem) {
     "roundss" => {
@@ -2641,6 +2633,12 @@ function x86_gas_imm3a_op(mnem: string): Option[i32] {
     },
     "palignr" => {
       return Some(15);
+    },
+    "pblendw" => {
+      return Some(14);
+    },
+    "sha1rnds4" => {
+      return Some(460);
     },
     _ => {
       return None;
@@ -2787,6 +2785,24 @@ function x86_gas_sse38_op(mnem: string): Option[i32] {
     },
     "aesimc" => {
       return Some(219);
+    },
+    "sha1nexte" => {
+      return Some(456);
+    },
+    "sha1msg1" => {
+      return Some(457);
+    },
+    "sha1msg2" => {
+      return Some(458);
+    },
+    "sha256rnds2" => {
+      return Some(459);
+    },
+    "sha256msg1" => {
+      return Some(460);
+    },
+    "sha256msg2" => {
+      return Some(461);
     },
     _ => {
       return None;
@@ -3533,6 +3549,14 @@ function x86_gas_vex_rm(own a: X86Asm, mnem: string, mmmmm: i32, pp: i32, vvvv: 
 }
 
 function x86_gas_vex_two(own a: X86Asm, mnem: string, src: string, dst: string): X86Asm {
+  let ext = x86_vex_extend_op(mnem);
+  if (ext >= 0) {
+    let xd = x86_gas_xmm(dst);
+    if (xd < 0) {
+      return x86_gas_bad(a, mnem + " " + src + ", " + dst);
+    }
+    return x86_gas_vex_rm(a, mnem, 2, 1, 0, ext, xd, src, false, false);
+  }
   if (mnem == "vmovupd" || mnem == "vmovdqu") {
     return x86_gas_vex_move(a, mnem, src, dst);
   }
@@ -3554,12 +3578,12 @@ function x86_gas_vex_two(own a: X86Asm, mnem: string, src: string, dst: string):
     }
     return x86_gas_vex_rm(a, mnem, 2, 1, 0, 90, id, src, true, false);
   }
-  if (mnem == "vpbroadcastb" && x86_gas_has_paren(src)) {
+  if ((mnem == "vpbroadcastb" || mnem == "vpbroadcastd") && x86_gas_has_paren(src)) {
     let md = x86_gas_ymm(dst);
     if (md < 0) {
       return x86_gas_bad(a, mnem + " " + src + ", " + dst);
     }
-    return x86_gas_vex_rm(a, mnem, 2, 1, 0, 120, md, src, true, false);
+    return x86_gas_vex_rm(a, mnem, 2, 1, 0, x86_broadcast_op(mnem), md, src, true, false);
   }
   if (mnem == "vpbroadcastb" || mnem == "vpbroadcastd" || mnem == "vbroadcastsd") {
     let bv = x86_gas_vreg(dst);
@@ -3590,7 +3614,7 @@ function x86_gas_vex_two(own a: X86Asm, mnem: string, src: string, dst: string):
   return a;
 }
 
-// The 0F38 opcode of each broadcast from an xmm register.
+// The 0F38 opcode of each broadcast.
 function x86_broadcast_op(mnem: string): i32 {
   if (mnem == "vbroadcastsd") {
     return 25;
@@ -3637,7 +3661,25 @@ function x86_vex_store_delta(mnem: string): i32 {
 }
 
 function x86_gas_is_vex_two(mnem: string): boolean {
-  return mnem == "vmovdqu" || mnem == "vmovupd" || mnem == "vpbroadcastb" || mnem == "vpbroadcastd" || mnem == "vbroadcastsd" || mnem == "vbroadcasti128" || mnem == "vpmovmskb" || mnem == "vmovmskpd" || mnem == "vmovq";
+  return mnem == "vmovdqu" || mnem == "vmovupd" || mnem == "vpbroadcastb" || mnem == "vpbroadcastd" || mnem == "vbroadcastsd" || mnem == "vbroadcasti128" || mnem == "vpmovmskb" || mnem == "vmovmskpd" || mnem == "vmovq"
+    || x86_vex_extend_op(mnem) >= 0;
+}
+
+// The 0F38 opcode of each widening move of the low lanes, or -1.
+function x86_vex_extend_op(mnem: string): i32 {
+  if (mnem == "vpmovsxbw") {
+    return 32;
+  }
+  if (mnem == "vpmovsxwd") {
+    return 35;
+  }
+  if (mnem == "vpmovzxbw") {
+    return 48;
+  }
+  if (mnem == "vpmovzxwd") {
+    return 51;
+  }
+  return -1;
 }
 
 // The opcode of each VEX three-operand integer and FMA instruction: 256 plus
@@ -5247,25 +5289,29 @@ function x86_gas_sse38(own a: X86Asm, mnem: string, op: i32, src: string, dst: s
     if (!x86_gas_mem_ok(m)) {
       return x86_gas_bad(a, mnem + " " + src);
     }
-    buf_push_byte(a.code, 102);
+    if (op < NO_66) {
+      buf_push_byte(a.code, 102);
+    }
     util.push_bytes(a.code, x86_gas_mem_rex([], 32, xd, m, false));
     buf_push_byte(a.code, 15);
     buf_push_byte(a.code, 56);
-    buf_push_byte(a.code, op);
+    buf_push_byte(a.code, op & 255);
     return x86_gas_membytes(a, xd, m, 0);
   }
   let xs = x86_gas_xmm(src);
   if (xs < 0) {
     return x86_gas_bad(a, mnem + " " + src + ", " + dst);
   }
-  buf_push_byte(a.code, 102);
+  if (op < NO_66) {
+    buf_push_byte(a.code, 102);
+  }
   let rex = x86_rex(0, xd, 0, xs);
   if (rex != 64) {
     buf_push_byte(a.code, rex);
   }
   buf_push_byte(a.code, 15);
   buf_push_byte(a.code, 56);
-  buf_push_byte(a.code, op);
+  buf_push_byte(a.code, op & 255);
   buf_push_byte(a.code, x86_modrm(3, xd, xs));
   return a;
 }

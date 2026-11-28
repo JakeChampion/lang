@@ -126,6 +126,11 @@ func diffCases(t *testing.T) []invocation {
 	w("d2/s p", "two\n")
 	w("dd/a", "a\nb\nc\nd\ne\n")
 	w("dd/b", "other\n")
+	diffMkdir(t, dir, "raw1", "raw2")
+	w("raw1/x\xff", "left\n")
+	w("raw2/X\xff", "right\n")
+	w("raw1/common\x80", "one\n")
+	w("raw2/common\x80", "two\n")
 	w("e1/x", "same\n")
 	w("e2/x", "same\n")
 
@@ -136,6 +141,9 @@ func diffCases(t *testing.T) []invocation {
 		return invocation{name: name, args: args, dir: dir, stdin: stdin}
 	}
 	cases := []invocation{
+		c("directory entries with raw bytes", "-r", "raw1", "raw2"),
+		c("exclude raw directory entries", "-rx", "common*", "raw1", "raw2"),
+		c("case-insensitive raw basename", "--ignore-file-name-case", "raw1/x\xff", "raw2"),
 		c("normal change and append", "a", "b"),
 		c("normal reversed", "b", "a"),
 		c("identical files", "a", "a2"),
@@ -170,6 +178,8 @@ func diffCases(t *testing.T) []invocation {
 		c("unified empty context value", "-U", "", "a", "b"),
 		c("unified context with a sign and blanks", "-U", " +2", "a", "b"),
 		c("unified with labels", "-u", "--label", "old", "--label=new", "a", "b"),
+		c("unified with one empty label", "-u", "--label=", "a", "b"),
+		c("unified with two empty labels", "-u", "-L", "", "-L", "", "a", "b"),
 		c("unified with one label", "-u", "-L", "only one", "a", "b"),
 		c("unified names that need quotes", "-u", "s p", "t\tq"),
 		c("unified horizon lines", "-u", "--horizon-lines=4", "s30", "s30ends"),
@@ -183,6 +193,7 @@ func diffCases(t *testing.T) []invocation {
 		c("context from an empty file", "-c", "empty", "a"),
 		c("context to an empty file", "-c", "a", "empty"),
 		c("context only deletions", "-c", "b", "a2"),
+		c("context with empty second label", "-c", "-L", "old", "--label=", "a", "b"),
 		c("context with labels", "-c", "--label", "x y", "--label", "z", "a", "b"),
 		c("context names that need quotes", "-c", "s p", "t\tq"),
 
@@ -293,6 +304,8 @@ func diffCases(t *testing.T) []invocation {
 
 		c("no operands"),
 		c("one operand", "a"),
+		c("one operand before an option", "a", "-u"),
+		c("one operand before double dash", "a", "--"),
 		c("extra operand", "a", "b", "c"),
 		c("conflicting styles", "-c", "-u", "a", "b"),
 		c("conflicting with normal", "-u", "--normal", "a", "b"),

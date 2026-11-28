@@ -11,9 +11,9 @@ revisions, and seven commands.
 ```
 git hash-object [-w] [-t KIND] [--literally] [--stdin] [FILE...]
 git cat-file (-t | -s | -p | -e) NAME
-git cat-file (--batch | --batch-check)
+git cat-file (--batch | --batch-check) [-z | -Z]
 git rev-parse [--verify] [-q] [--short[=N]] [--git-dir] [--not] [--end-of-options] ARG...
-git verify-pack [-v] FILE.idx...
+git verify-pack [-v] [--object-format=HASH] FILE.idx...
 git ls-tree [-r] [-t] [-d] [-l] [-z] [--name-only] [--object-only]
             [--full-name] [--full-tree] [--abbrev[=N]] TREE [PATH...]
 git log [OPTION...] [REVISION...] [-- PATH...]
@@ -131,26 +131,43 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   a message take the columns that git gives them.
 
   The diff of each commit is `-p`, `--raw`, `--stat`, `--numstat`,
-  `--shortstat`, `--summary` or `--patch-with-stat`, with the bytes of
+  `--shortstat`, `--summary`, `--patch-with-stat` or `--patch-with-raw`, with the bytes of
   git. `--check` shows the errors of white space of the added lines, with
   the rules of `core.whitespace`. It gives the exit status 2 for an
   error, as git does. `--abbrev=N` and `--no-abbrev` set the length of the
   short names.
 
   The diff of a merge is that of `-m`, `-c`, `--cc`, `--dd`,
-  `--no-diff-merges` and `--diff-merges=` with each value of git but
-  `remerge`. `-m` shows the diff from each parent, with
-  `(from PARENT)` after the name of the commit. `-c` and `--cc` show the
-  combined diff of the paths that change from each parent, with the
-  hunks and the stat of git.
+  `--remerge-diff`, `--no-diff-merges` and `--diff-merges=` with each
+  value of git. `log.diffMerges` sets the diff of `-m`. `-m` shows the
+  diff from each parent, with `(from PARENT)` after the name of the
+  commit. `-c` and `--cc` show the combined diff of the paths that change
+  from each parent, with the hunks and the stat of git.
+
+  `--remerge-diff` merges the two parents of a merge again in memory,
+  as merge-ort of git does. It shows the diff from that merge to the
+  merge commit. A file with a conflict has the conflict markers of git,
+  with the style of `merge.conflictStyle`. The message of each conflict
+  is a header line of the diff of its path. A merge of more than two
+  parents shows the line of git for it, and no diff.
+
+  The merge finds the renames of files and of directories, with
+  `merge.renames`, `merge.renameLimit` and `merge.directoryRenames`. It
+  merges two or more merge bases first, and that merge is the base. The
+  attributes `merge` and `conflict-marker-size` select the built-in
+  driver and the size of the markers of a path.
 
   `--word-diff` with each of its forms, `--word-diff-regex=`,
   `--color-words` and `diff.wordRegex` show the patch as a diff of
-  words. `--color-moved` with each of its forms, `--color-moved-ws=`,
+  words. The diff driver named in `.gitattributes` supplies its built-in
+  or configured word pattern. An explicit `--word-diff-regex` takes
+  precedence over the driver, and the driver takes precedence over
+  `diff.wordRegex`. `--color-moved` with each of its forms, `--color-moved-ws=`,
   `diff.colorMoved` and `diff.colorMovedWS` give the moved lines the
   colors of git. The patch
   has the header lines of git, the renames with their similarity, the
-  changes of mode, and the line for a binary file. The hunks come from
+  changes of mode, and the line for a binary file. The `diff` attribute and
+  `diff.NAME.binary` determine whether to treat a file as text or binary. The hunks come from
   `std/linediff`. It has the Myers diff of xdiff with its heuristics and
   the indent heuristic, `--minimal`, `--patience`, `--histogram` and
   `--diff-algorithm=`. The other options are `-U<n>`,
@@ -189,7 +206,8 @@ The port reads and writes repositories with SHA-1 names and with SHA-256
 names (`git init --object-format=sha256`). The key
 `extensions.objectformat` of the `config` file gives the hash. With no
 repository, `hash-object`, `index-pack` and `verify-pack` use SHA-1, as
-git does.
+git does. Use `verify-pack --object-format=sha256` to check a SHA-256
+pack outside its repository.
 
 A packfile can be larger than 4 GiB. The port finds an object through the
 multi-pack index first, as git does. The port maps a packfile of 1 GiB
@@ -262,6 +280,26 @@ git 2.43 is also different in these things:
   group of changes that the compaction moved.
 - the rule `incomplete-line` of white space. git 2.43 does not have it.
 
+With git 2.43, these things of `--remerge-diff` are different:
+
+- the merge bases of a merge that comes after one of its ancestors in
+  the output, as with `--reverse`. git 2.43 drops the parents of each
+  commit that it showed.
+- the conflicts of a file with lines that come two times, because the
+  merge uses the histogram diff.
+- `merge.renames` or `diff.renames` set to false. git 2.56.1 finds no
+  renames, and git 2.43 finds them.
+
+With git 2.43, these settings, messages and merges are also different:
+
+- `diff.algorithm`. git 2.56.1 merges with that search, and git 2.43
+  always merges with the histogram search.
+- the message for a `merge.conflictStyle` that git does not know.
+- the message for a `conflict-marker-size` that is not an integer.
+- a merge where a file is in the way of the new place of a renamed
+  directory, or where a file and a directory have one path. git 2.56.1
+  corrects some of these merges of git 2.43.
+
 ## Files
 
 - `objects.fern`: the hash algorithms, the name of an object, the loose
@@ -289,6 +327,7 @@ git 2.43 is also different in these things:
 - `patch.fern`: the diff of a commit: the patch, `--stat`, `--numstat`,
   `--shortstat` and `--summary`, `--raw`, `--check` and `--word-diff`.
 - `combine.fern`: the combined diff of a merge (`-c` and `--cc`).
+- `merge.fern`: the merge of two commits for `--remerge-diff`.
 - `moved.fern`: the colors of the moved lines (`--color-moved`).
 - `ws.fern`: the rules of `core.whitespace` and their errors.
 - `attr.fern`: the attributes of `.gitattributes`.
@@ -305,11 +344,31 @@ git 2.43 is also different in these things:
 
 ## What it does not have yet
 
-- The option `--remerge-diff` of `log`.
+- Three parts of the merge of `--remerge-diff`. They are the merge of a
+  submodule that the two parents changed when its history cannot be fully
+  read or the patch needs a header listing possible merge resolutions.
+  Raw, name and stat formats can show the remerged tree without this header. When the submodule
+  checkout is a linked worktree with shared refs and a detached HEAD, the
+  search uses that checkout’s HEAD and its private refs under `refs/bisect`,
+  `refs/worktree`, and `refs/rewritten`. A primary or linked worktree
+  can use its own named module store through its worktree, staged, or
+  committed `.gitmodules`. Configured gitdirs can use absolute or worktree-relative
+  paths. A worktree-specific gitdir setting overrides the shared one.
+  The second part is a merge driver of the
+  configuration (`merge.NAME.driver`). The third is
+  `merge.renormalize` for a three-way blob merge or a modify/delete
+  comparison that may convert content. With no root attribute file in the
+  merge, no active conversion attributes for the path, and automatic CRLF
+  conversion disabled, the port uses the original blob bytes. Explicit
+  text conversion (`text`, legacy `crlf` or `eol=lf/crlf`) normalizes CRLF to LF for blob merges and modify/delete
+  comparisons. An explicit `-text` keeps the bytes even with automatic
+  CRLF conversion enabled. Gitlink
+  merges and one-sided changes need no conversion.
+  For a merge that needs one of them, the port stops with a message
+  that names the part. It also stops at a state of the renames that
+  git takes for an internal error.
 
-- The other parts of a driver of the attribute `diff`: `-diff` and
-  `diff.NAME.binary` for a binary file, the regex of words of a driver
-  for `--word-diff`, and `textconv`.
+- The `textconv` setting for a driver of the attribute `diff`.
 
 - The pager. `--color=auto` and `color.ui=auto` give colors only to a
   terminal, as git does without a pager.
@@ -360,12 +419,25 @@ port has a worker for each CPU in `index-pack`, and one thread in
 32.3 s for the port. For `verify-pack`, it is 29.6 s and 46.0 s.
 At its peak, git uses 248 MB and the port uses 1.7 GB.
 
-The port uses less CPU time than git only in `index-pack` and
-`verify-pack`. The inflate of `std/deflate` is most of the gap in the
-other commands: it is half of the instructions of
-`cat-file --batch-check`. For each small stream, the decoder fills a
-table of 1,024 entries for the literals and 256 for the distances. zlib
-fills fewer entries.
+In the table, the port uses less CPU time than git only in `index-pack`
+and `verify-pack`. The table is older than the change below.
+
+`cat-file --batch-check` and `ls-tree -r -l` need the size of each object,
+and the size of a delta is in the first bytes of its stream. The port
+reads them with `deflate.inflate_start`, which builds no decode table.
+A name of the input is checked and changed to bytes with a table of the
+hexadecimal digits. On 2026-11-24, on a clone of Fern with 28,778 objects
+in one packfile, x86-64 with 4 CPUs, git 2.43, the best time of seven runs:
+
+| Command | git | The port before | The port |
+|---|---|---|---|
+| `cat-file --batch-check` (all objects) | 0.037 s | 0.064 s | 0.037 s |
+| `ls-tree -r -l HEAD` | 0.046 s | 0.055 s | 0.047 s |
+
+callgrind counts 183.6 M instructions for git in `cat-file --batch-check`.
+The port ran 301.5 M, and it runs 188.5 M now. What is left of the gap is
+the read of the code lengths of a dynamic block (30.8 M) and the search of
+the pack index (18.6 M).
 
 The port inflates each commit one time: the graph of the walk keeps the
 commit for the text of `log`. It does not inflate a packed object for its
@@ -482,6 +554,15 @@ The corpus was a single-branch clone of facebook/zstd at
   random history of merges with conflicts. It runs the diffs of words
   and the moved lines, also of random edits. It runs the copies, also in
   a random history, the notes, and the signatures of two keys of gpg.
+
+- `TestSelfHostExampleGitRemerge` runs 100 forms of `log` for the diff
+  of a merge, most of them with `--remerge-diff`. The repository has
+  each kind of merge: clean merges, each kind of conflict, renamed files
+  and directories, two merge bases, and a merge of three parents. The
+  test runs them with each style of conflict and with the other
+  settings of a merge. It runs them with the attributes of a merge. It
+  also runs random histories of merges, and the merges that the port
+  refuses.
 
 - `TestSelfHostExampleGitSignatures` runs the signatures of ssh-keygen,
   gpgsm and gpg: the keys of the allowed signers, an unknown key, a

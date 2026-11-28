@@ -15,6 +15,7 @@ import "./interp";
 import "./printer";
 import "./watbin";
 import "./wit_compose";
+import "./wit_decode";
 import "./constfold";
 import "./embed";
 import "./platforms";
@@ -1491,7 +1492,7 @@ function jni_java_class(class: string, library: string, methods: JniMethod[]): s
 // The library name that System.loadLibrary takes for `out_path`, such as
 // "fern" for "lib/arm64-v8a/libfern.so".
 function jni_library(out_path: string): string {
-  let base = slice_unchecked(out_path, util.last_slash(out_path) + 1, out_path.len()).to_owned();
+  let base = util.path_base(out_path);
   if (base.starts_with("lib")) {
     base = slice_unchecked(base, 3, base.len()).to_owned();
   }
@@ -1515,7 +1516,7 @@ function write_jni_java(dir: string, out_path: string, methods: JniMethod[]): st
   }
   for class in classes {
     let path = dir + "/" + class.replace(".", "/") + ".java";
-    let parent = slice_unchecked(path, 0, util.last_slash(path)).to_owned();
+    let parent = util.dir_of(path);
     match (create_dir_all(parent)) {
       Err(e) => {
         return "-jni-java: cannot make " + parent + ": " + e.message();
@@ -2025,17 +2026,12 @@ function is_native_target(t: string): boolean {
   return t == "x86-64-linux" || t == "arm64-linux" || t == "x86-64-android" || t == "arm64-android" || t == "arm64-darwin";
 }
 
+// A target with no host refuses the build in the backend instead.
 function sanitize_warning(target: string): string {
-  if (is_native_target(target)) {
-    return "";
-  }
-  if (target == "wasm32-wasi") {
-    return "";
-  }
   if (target == "wasm32-wasi-http") {
     return "fern: warning: -sanitize on -target " + target + " prints the leak census at process exit, which a request handler never reaches";
   }
-  return "fern: warning: -sanitize has no effect on -target " + target + " (the detectors are native x86-64 and arm64 and wasm); this build carries no checks";
+  return "";
 }
 
 function dw_file_table(entry: string, files: string[], remaps: PathRemap[]): string {
@@ -2153,11 +2149,16 @@ function heap_limit_bytes(text: string, target: string): i64 {
   if (text.len() == 0) {
     return 0i64;
   }
-  if (!is_native_target(target)) {
-    eprint("fern: -heap-limit is only supported for the native targets (got \"" + target + "\")");
+  let wasm = target.starts_with("wasm32-");
+  if (!is_native_target(target) && !wasm) {
+    eprint("fern: -heap-limit is only supported for the native and wasm targets (got \"" + target + "\")");
     return 0i64 - 1i64;
   }
   let value = size_bytes(text);
+  if (wasm && (value < 1048576i64 || value > 4294967296i64)) {
+    eprint("fern: -heap-limit takes a size from 1M to 4G for a wasm target, as digits with an optional K, M or G suffix (got \"" + text + "\")");
+    return 0i64 - 1i64;
+  }
   if (value < 1048576i64 || value > 17179869184i64) {
     eprint("fern: -heap-limit takes a size from 1M to 16G, as digits with an optional K, M or G suffix (got \"" + text + "\")");
     return 0i64 - 1i64;
@@ -2287,11 +2288,11 @@ function size_bytes(text: string): i64 {
   return value * scale;
 }
 
-function bti_property_text(on: boolean): string {
+function branch_protection_text(on: boolean): string {
   if (!on) {
     return "";
   }
-  return "    .section .note.gnu.property,\"a\"\n    .p2align 3\n    .word 4\n    .word 16\n    .word 5\n    .asciz \"GNU\"\n    .word 0xc0000000\n    .word 4\n    .word 1\n    .word 0\n    .text\n";
+  return "    .section .note.gnu.property,\"a\"\n    .p2align 3\n    .word 4\n    .word 16\n    .word 5\n    .asciz \"GNU\"\n    .word 0xc0000000\n    .word 4\n    .word 3\n    .word 0\n    .text\n";
 }
 
 function flag_after_entry(a: string, embedded: boolean): i32 {
@@ -2338,6 +2339,7 @@ function flag_groups(): FlagGroup[] {
       cli_flag("-backend", "NAME", "name the target's emitter: ssa on the native ISAs, flat on wasm"),
       cli_flag("-stdlib", "DIR", "compile against the standard library in DIR, not the one that this binary embeds"),
       cli_flag("-embed", "DIR", "the asset directory __fern_asset, __fern_asset_bytes, __fern_assets and __fern_assets_bytes read"),
+      cli_flag("-wit", "FILE", "with -target wasm32-wasi: compose the component against the WIT world in FILE, not the fern world; FILE is the output of wasm-tools component embed --dummy -w WORLD"),
       cli_flag("-O", "", "release build: elide every assert() check"),
       cli_flag("-shared", "", "a shared object exporting the -export functions, not an executable"),
       cli_flag("-export", "NAMES", "with -shared or a freestanding -target: the comma-separated functions to export, besides the @jni ones (default main)"),
@@ -2369,7 +2371,7 @@ function flag_groups(): FlagGroup[] {
       cli_flag("-pie", "", "x86-64-linux and arm64-linux executables: a position-independent image, loaded at a random base"),
       cli_flag("-ram", "BASE,SIZE", "arm64-kernel and x86-64-kernel: the RAM that the loader puts the image in; the image starts at BASE, and the stack top is BASE + SIZE; each number is decimal or 0x hex, with an optional K, M or G suffix"),
       cli_flag("-cpu-limit", "SECONDS", "Linux and Android executables: the processor time of the process, 1 to 31536000 seconds; the kernel stops a process that passes it"),
-      cli_flag("-heap-limit", "SIZE", "native executables: the heap arena size, 1M to 16G with a K, M or G suffix (default 16G); a full arena exits 125"),
+      cli_flag("-heap-limit", "SIZE", "the heap quota with a K, M or G suffix: the arena of a native executable, 1M to 16G (default 16G), exits 125 when full; the memory maximum of a wasm module, 1M to 4G"),
       cli_flag("-quarantine", "SIZE", "with -sanitize: the byte budget of released blocks held before reuse, 1M to 16G with a K, M or G suffix, or 0 for no bound (default 64M)"),
       cli_flag("-profile", "NAME", "a flag set: safe (the defaults), hardened (-harden -pie), diagnostic (-sanitize -backtrace -g) or minimal (-size)"),
     ] },
@@ -3697,10 +3699,10 @@ function entry_sources(path: string, src: string): (Sources, string) {
     return multi_file_sources(path, src);
   }
   match (literate.tangle(src)) {
-    literate.TangleOk(o) => {
+    Ok(o) => {
       return (Sources { ...plain, srcs: [o.code], maps: [util.LineMap { doc: path, lits: o.lits, shifts: o.shifts }] }, "");
     },
-    literate.TangleErr(e) => {
+    Err(e) => {
       return (plain, tangle_error(path, e.line, e.col, e.msg));
     }
   }
@@ -3710,10 +3712,10 @@ function multi_file_sources(path: string, src: string): (Sources, string) {
   let none = Sources { paths: [], srcs: [], maps: [], open: modloader.no_buffers() };
   let files: literate.FileResult[] = [];
   match (literate.tangle_files(src)) {
-    literate.FileTangleOk(o) => {
-      files = o.files;
+    Ok(fs) => {
+      files = fs;
     },
-    literate.FileTangleErr(e) => {
+    Err(e) => {
       return (none, tangle_error(path, e.line, e.col, e.msg));
     }
   }
@@ -4234,10 +4236,10 @@ function run_doctests(path: string, root: string, target: string, embed_dir: str
   }
   let tests: literate.Doctest[] = [];
   match (literate.doctests(src)) {
-    literate.DoctestsOk(o) => {
-      tests = o.tests;
+    Ok(ts) => {
+      tests = ts;
     },
-    literate.DoctestsErr(e) => {
+    Err(e) => {
       eprint_tangle_error(path, e.line, e.col, e.msg);
       return 1;
     }
@@ -4333,10 +4335,10 @@ function run_tangle(path: string, out_path: string, chunk: string, weave_it: boo
   }
   if (chunk.len() > 0) {
     match (literate.tangle_chunk(src, chunk)) {
-      literate.TangleOk(o) => {
+      Ok(o) => {
         return write_generated(end_with_newline(o.code), out_path);
       },
-      literate.TangleErr(e) => {
+      Err(e) => {
         eprint_tangle_error(path, e.line, e.col, e.msg);
         return 1;
       }
@@ -4345,30 +4347,30 @@ function run_tangle(path: string, out_path: string, chunk: string, weave_it: boo
   let files = literate.parse_file_pieces(src);
   if (files.len() > 0) {
     match (literate.tangle_files(src)) {
-      literate.FileTangleOk(o) => {
+      Ok(fs) => {
         if (out_path.len() > 0) {
-          return tangle_write_files(o.files, out_path);
+          return tangle_write_files(fs, out_path);
         }
         let out = "";
-        for i in 0..o.files.len() {
+        for i in 0..fs.len() {
           if (i > 0) {
             out += "\n";
           }
-          out = out + "// ==> " + o.files[i].path + " <==\n" + end_with_newline(o.files[i].code);
+          out = out + "// ==> " + fs[i].path + " <==\n" + end_with_newline(fs[i].code);
         }
         return write_generated(out, "");
       },
-      literate.FileTangleErr(e) => {
+      Err(e) => {
         eprint_tangle_error(path, e.line, e.col, e.msg);
         return 1;
       }
     }
   }
   match (literate.tangle(src)) {
-    literate.TangleOk(o) => {
+    Ok(o) => {
       return write_generated(end_with_newline(o.code), out_path);
     },
-    literate.TangleErr(e) => {
+    Err(e) => {
       eprint_tangle_error(path, e.line, e.col, e.msg);
       return 1;
     }
@@ -5273,8 +5275,7 @@ function violation_diag(merged: parser.Module, v: caps.Violation): util.Diag {
   let line = 0;
   let col = 0;
   if (v.chain.len() > 0) {
-    let fi = caps.func_index(merged, v.chain[0]);
-    if (fi >= 0) {
+    if let Some(fi) = caps.func_index(merged, v.chain[0]) {
       line = merged.funcs[fi].line;
       col = merged.funcs[fi].col;
     }
@@ -5352,7 +5353,7 @@ function run_built(target: string, out: string, prog_args: string[], qemu: strin
     emu = "qemu-x86_64";
   }
   let emu_path = emu;
-  if (util.last_slash(emu) < 0) {
+  if (!emu.contains("/")) {
     emu_path = find_on_path(emu);
   }
   if (emu_path.len() == 0) {
@@ -5603,6 +5604,40 @@ pub function target_refusal(target: string): string {
     msg = msg + " " + t;
   }
   return msg + ")";
+}
+
+// The world of a wasm32-wasi component: the fern world, or the world in the
+// file that -wit names. The string is the refusal, or "".
+function component_world(wit_path: string, target: string, emit: string): (emitforms.World, string) {
+  let fern_world = emitforms.fern_world();
+  if (wit_path.len() == 0) {
+    return (fern_world, "");
+  }
+  if (target != "wasm32-wasi") {
+    return (fern_world, "fern: -wit gives the world of a wasm32-wasi component; -target " + target + " composes no component");
+  }
+  if (emit.len() > 0) {
+    return (fern_world, "fern: -wit gives the world of a component; -emit " + emit + " writes no component");
+  }
+  match (read_file_bytes(wit_path)) {
+    Ok(b) => {
+      let file: i32[] = [];
+      for x in b {
+        file = file.append(x as i32);
+      }
+      match (wit_decode.wit_world_payload(file)) {
+        Ok(payload) => {
+          return (emitforms.World { payload: payload, name: "the world in " + wit_path, embedded: false }, "");
+        },
+        Err(why) => {
+          return (fern_world, "fern: -wit " + wit_path + ": " + why);
+        }
+      }
+    },
+    Err(e) => {
+      return (fern_world, "fern: cannot read " + wit_path + ": " + e.message());
+    }
+  }
 }
 
 pub function emit_refusal(target: string, emit: string): string {
@@ -6879,6 +6914,7 @@ struct CliFlags {
   pos: string[],
   backend: string,
   embed_dir: string,
+  wit_path: string,
   optimize: boolean,
   emit_syms: boolean,
   backtrace: boolean,
@@ -6913,7 +6949,7 @@ const CLI_FLAGS_4: string[] = ["-profile", "-manifest", "-sign-index", "-index-k
 
 const CLI_FLAGS_5: string[] = ["-capabilities", "-effects", "-array-report", "-tangle", "-doc", "-doc-source", "-add", "-fetch", "-vendor"];
 
-const CLI_FLAGS_6: string[] = ["-lsp", "-resolve", "-targets", "-chunk", "-grant", "-emit", "-O", "-target", "-embed"];
+const CLI_FLAGS_6: string[] = ["-lsp", "-resolve", "-targets", "-chunk", "-grant", "-emit", "-O", "-target", "-embed", "-wit"];
 
 const CLI_FLAGS_7: string[] = ["-o", "-stdlib"];
 
@@ -7073,6 +7109,9 @@ function cli_flags_6(o: CliFlags, f: CliArg): CliFlags {
   if (f.name == "-embed") {
     return CliFlags { ...o, embed_dir: f.value };
   }
+  if (f.name == "-wit") {
+    return CliFlags { ...o, wit_path: f.value };
+  }
   return o;
 }
 
@@ -7125,6 +7164,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     pos: [],
     backend: "",
     embed_dir: "",
+    wit_path: "",
     optimize: false,
     emit_syms: false,
     backtrace: asmcore.backtrace_on(),
@@ -7260,6 +7300,7 @@ function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, ga
   let pos = o.pos;
   let backend = o.backend;
   let embed_dir = o.embed_dir;
+  let wit_path = o.wit_path;
   let optimize = o.optimize;
   let emit_syms = o.emit_syms;
   let backtrace = o.backtrace;
@@ -7403,6 +7444,11 @@ function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, ga
   let bad_emit = emit_refusal(target, emit);
   if (bad_emit.len() > 0) {
     eprint(bad_emit);
+    return 2;
+  }
+  let (world, bad_wit) = component_world(wit_path, target, emit);
+  if (bad_wit.len() > 0) {
+    eprint(bad_wit);
     return 2;
   }
   let run_dir = "";
@@ -7574,7 +7620,7 @@ function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, ga
   let typed = astpasses.module_with_builtins_typed(merged);
   let full = viewerase.erase_view_module(typed);
   let debug_lines = emit_syms && (target == "x86-64-linux" || target == "arm64-linux" || target == "arm64-android" || target == "arm64-darwin");
-  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, semlower.build_opts(debug_lines, size, true, array_report)), switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), var_rows: debug_lines && emit != "asm", shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: target, line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged) } };
+  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, semlower.build_opts(debug_lines, size, true, array_report)), switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug_lines && emit != "asm", shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: target, line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged) } };
   if (array_report == semarrayreport.to_stdout()) {
     return 0;
   }
@@ -7597,9 +7643,9 @@ function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, ga
     if (shared) {
       out_asm = export_entries(merged, entry_names(merged, shared_roots), true, harden) + import_entries(merged, true) + out_asm;
     }
-    out_asm += bti_property_text(emit_text && harden);
+    out_asm += branch_protection_text(emit_text && harden);
     if (!emit_text && shared) {
-      image = arm64_elf_shared(out_asm, words_of(recs), shared_roots, slice_unchecked(out_path, util.last_slash(out_path) + 1, out_path.len()).to_owned(), target, merged, harden);
+      image = arm64_elf_shared(out_asm, words_of(recs), shared_roots, util.path_base(out_path), target, merged, harden);
       if (image.len() == 0) {
         return 2;
       }
@@ -7658,9 +7704,9 @@ function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, ga
     if (shared) {
       out_asm = export_entries(merged, entry_names(merged, shared_roots), true, harden) + import_entries(merged, true) + out_asm;
     }
-    out_asm += bti_property_text(emit_text && harden);
+    out_asm += branch_protection_text(emit_text && harden);
     if (!emit_text && shared) {
-      image = arm64_elf_shared(out_asm, words_of(recs), shared_roots, slice_unchecked(out_path, util.last_slash(out_path) + 1, out_path.len()).to_owned(), target, merged, harden);
+      image = arm64_elf_shared(out_asm, words_of(recs), shared_roots, util.path_base(out_path), target, merged, harden);
       if (image.len() == 0) {
         return 2;
       }
@@ -7720,7 +7766,7 @@ function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, ga
   } else if (target == "wasm32-wasi" && emit == "core-module") {
     image = util.to_u8(emitforms.stamped_core(watbin.wat_to_binary(wasm_ir.emit_module_mode_or_error_sub(full, false, false, sub)), sub.switches));
   } else if (target == "wasm32-wasi") {
-    let comp = emitforms.wasm_component(full, sub);
+    let comp = emitforms.wasm_component(full, sub, world);
     if (comp.bytes.len() == 0) {
       if (comp.refused.len() > 0) {
         eprint(comp.refused);
@@ -7761,7 +7807,7 @@ function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, ga
       out_asm = export_entries(merged, entry_names(merged, shared_roots), false, harden) + import_entries(merged, false) + out_asm;
     }
     if (!emit_text && shared) {
-      image = x86_elf_shared(out_asm, words_of(recs), shared_roots, slice_unchecked(out_path, util.last_slash(out_path) + 1, out_path.len()).to_owned(), target, merged);
+      image = x86_elf_shared(out_asm, words_of(recs), shared_roots, util.path_base(out_path), target, merged);
       if (image.len() == 0) {
         return 2;
       }

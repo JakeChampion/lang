@@ -406,7 +406,6 @@ function hfs_char(name: u8[], at: i32): (i32, i32) {
       return (c, i);
     }
   }
-  return (0, i);
 }
 
 function lower(c: i32): i32 {
@@ -452,7 +451,6 @@ function spaces_and_dots(name: u8[], from: i32): boolean {
     }
     i += 1;
   }
-  return false;
 }
 
 function is_ntfs_dotgit(name: u8[]): boolean {
@@ -480,7 +478,6 @@ function is_ntfs_dotgit(name: u8[]): boolean {
     }
     i += 1;
   }
-  return false;
 }
 
 // True if NTFS reads `name` as `.` and `needle`, or as its short name.

@@ -83,7 +83,6 @@ function rest_size(own s: source.Src): (source.Src, Result[i64, string]) {
       return (s, Err("failed to read rest of file: " + e.message()));
     }
   }
-  return (s, Ok(n));
 }
 
 // age's inspect.Inspect. size is the size of a regular file, or -1.
@@ -256,5 +255,4 @@ function main(): i32 {
       return run(json, rest);
     }
   }
-  return 0;
 }

@@ -1461,14 +1461,14 @@ function mirrored(f: truetype.Font, cs: Chars): Chars {
 // `r` after the lookups of the features `features`, in the order of their
 // indices: those of GPOS with `gpos`, else those of GSUB.
 function applied_stage(f: truetype.Font, r: truetype.Run, script: string, features: Feature[], gpos: boolean): truetype.Run {
-  return apply_lookups(f, r, stage_lookups(f, script, features, gpos, None), gpos);
+  return apply_lookups(f, r, stage_lookups(f, script, features, gpos, false), gpos);
 }
 
 struct Stage { lookups: i32[], masks: i32[], opts: i32[], prepared: truetype.PreparedLookup[] }
 
-// `cache` holds the glyph classes of `f` for a plan that keeps the stage, and
-// the stage then has a prepared lookup for each of its lookups.
-function stage_lookups(f: truetype.Font, script: string, features: Feature[], gpos: boolean, cache: Option[u8[]]): Stage {
+// With `prepare`, for a plan that keeps the stage, the stage has a prepared
+// lookup for each of its lookups.
+function stage_lookups(f: truetype.Font, script: string, features: Feature[], gpos: boolean, prepare: boolean): Stage {
   let lookups: i32[] = [];
   let masks: i32[] = [];
   let opts: i32[] = [];
@@ -1489,22 +1489,19 @@ function stage_lookups(f: truetype.Font, script: string, features: Feature[], gp
     }
   }
   let prepared: truetype.PreparedLookup[] = [];
-  if let Some(classes) = cache {
+  if (prepare) {
     for li in lookups {
-      prepared = prepared.append(f.prepare_lookup(li, gpos).with_classes(classes));
+      prepared = prepared.append(f.prepare_lookup(li, gpos));
     }
   }
   return Stage { lookups: lookups, masks: masks, opts: opts, prepared: prepared };
 }
 
 function apply_lookups(f: truetype.Font, r: truetype.Run, stage: Stage, gpos: boolean): truetype.Run {
-  let run = r;
-  for k in 0..stage.prepared.len() {
-    run = stage.prepared[k].apply(run, stage.masks[k], stage.opts[k]);
-  }
   if (stage.prepared.len() > 0) {
-    return run;
+    return truetype.apply_each(stage.prepared, r, stage.masks, stage.opts);
   }
+  let run = r;
   for k in 0..stage.lookups.len() {
     run = if (gpos) { f.position(run, stage.lookups[k], stage.masks[k], stage.opts[k]) } else { f.substitute(run, stage.lookups[k], stage.masks[k], stage.opts[k]) };
   }
@@ -1672,7 +1669,7 @@ function syllable_from(cats: i32[], i: i32): (i32, i32) {
 function step(cats: i32[], xs: i32[], set: i64): i32[] {
   let out: i32[] = [];
   for x in xs {
-    if (x < cats.len() && (set >> cats[x] as i64 & 1i64) != 0i64) {
+    if (steps_at(cats, x, set)) {
       out = out.append(x + 1);
     }
   }
@@ -1684,8 +1681,11 @@ function either(xs: i32[], ys: i32[]): i32[] {
   if (xs.len() == 0) {
     return ys;
   }
-  if (ys.len() == 0) {
+  if (ys.len() == 0 || holds_all(xs, ys)) {
     return xs;
+  }
+  if (holds_all(ys, xs)) {
+    return ys;
   }
   let out: i32[] = [];
   let (i, j) = (0, 0);
@@ -1704,13 +1704,59 @@ function either(xs: i32[], ys: i32[]): i32[] {
   return out;
 }
 
+// Whether each position of `ys` is in `xs`. Both are in order, each one time.
+function holds_all(xs: i32[], ys: i32[]): boolean {
+  if (ys.len() > xs.len()) {
+    return false;
+  }
+  let i = 0;
+  for y in ys {
+    while (i < xs.len() && xs[i] < y) {
+      i += 1;
+    }
+    if (i == xs.len() || xs[i] != y) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // The positions of `xs`, and those after one character of `set`.
 function optional(cats: i32[], xs: i32[], set: i64): i32[] {
-  return either(xs, step(cats, xs, set));
+  let first = 0;
+  while (first < xs.len() && !steps_at(cats, xs[first], set)) {
+    first += 1;
+  }
+  if (first == xs.len()) {
+    return xs;
+  }
+  let out: i32[] = [];
+  for k in 0..xs.len() {
+    let x = xs[k];
+    if (out.len() == 0 || out[out.len() - 1] != x) {
+      out = out.append(x);
+    }
+    if (k >= first && steps_at(cats, x, set)) {
+      out = out.append(x + 1);
+    }
+  }
+  return out;
+}
+
+// Whether the character at `x` is of a category of `set`.
+function steps_at(cats: i32[], x: i32, set: i64): boolean {
+  return x < cats.len() && (set >> cats[x] as i64 & 1i64) != 0i64;
 }
 
 // The positions after any count of characters of `set`.
 function any_of(cats: i32[], xs: i32[], set: i64): i32[] {
+  let first = 0;
+  while (first < xs.len() && !steps_at(cats, xs[first], set)) {
+    first += 1;
+  }
+  if (first == xs.len()) {
+    return xs;
+  }
   let out: i32[] = [];
   let end = -1;
   for start in xs {
@@ -1895,7 +1941,9 @@ const KEPT_WHOLE: i32[] = [0x931, 0x9DC, 0x9DD, 0xB94];
 // the script tags of its GSUB and GPOS tables, whether the rules of the old
 // specification apply, whether a context with glyphs around its input is
 // left out when the shaper asks which lookups apply, the glyph of the
-// virama, and whether the font has the features rphf and pref.
+// virama, whether the font has the features rphf and pref, and the
+// position of each consonant glyph that a prepared plan knows. That table
+// is indexed by glyph, and 0 in it is a glyph that the plan does not know.
 struct Plan {
   config: Config,
   gsub: string,
@@ -1905,11 +1953,12 @@ struct Plan {
   virama: i32,
   rphf: boolean,
   pref: boolean,
-  blwf_lookups: i32[],
-  vatu_lookups: i32[],
-  pstf_lookups: i32[],
-  pref_lookups: i32[],
-  rphf_lookups: i32[],
+  blwf_lookups: truetype.PreparedLookup[],
+  vatu_lookups: truetype.PreparedLookup[],
+  pstf_lookups: truetype.PreparedLookup[],
+  pref_lookups: truetype.PreparedLookup[],
+  rphf_lookups: truetype.PreparedLookup[],
+  consonants: i32[],
 }
 
 // A glyph of a run, with its fields of the run. `key` holds the place of
@@ -1946,9 +1995,9 @@ function indic_plan(f: truetype.Font, c: Config): Option[Plan] {
   return Some(Plan {
     config: c, gsub: gsub, gpos: gpos, old_spec: old_spec, zero: !old_spec && c.script != "mlym",
     virama: f.glyph(c.virama), rphf: f.has_feature(gsub, "rphf"), pref: f.has_feature(gsub, "pref"),
-    blwf_lookups: f.feature_lookups(gsub, "blwf"), vatu_lookups: f.feature_lookups(gsub, "vatu"),
-    pstf_lookups: f.feature_lookups(gsub, "pstf"), pref_lookups: f.feature_lookups(gsub, "pref"),
-    rphf_lookups: f.feature_lookups(gsub, "rphf"),
+    blwf_lookups: f.prepared_substitutions(gsub, "blwf"), vatu_lookups: f.prepared_substitutions(gsub, "vatu"),
+    pstf_lookups: f.prepared_substitutions(gsub, "pstf"), pref_lookups: f.prepared_substitutions(gsub, "pref"),
+    rphf_lookups: f.prepared_substitutions(gsub, "rphf"), consonants: [],
   });
 }
 
@@ -1994,22 +2043,23 @@ pub function prepare_indic(f: truetype.Font, script: string): Option[IndicPlan] 
   return make_indic_plan(f, script, true);
 }
 
-function make_indic_plan(f: truetype.Font, script: string, prepared: boolean): Option[IndicPlan] {
+function make_indic_plan(font: truetype.Font, script: string, prepared: boolean): Option[IndicPlan] {
   let c = indic_config(script)?;
-  let p = indic_plan(f, c)?;
-  let cache: Option[u8[]] = if (prepared) { Some(f.glyph_classes()) } else { None };
+  let f = if (prepared) { font.with_glyph_classes() } else { font };
+  let p0 = indic_plan(f, c)?;
+  let p = if (prepared) { Plan { ...p0, consonants: consonant_table(f, p0) } } else { p0 };
   let basic: Stage[] = [];
   for ft in basic_features() {
-    basic = basic.append(stage_lookups(f, p.gsub, [ft], false, cache));
+    basic = basic.append(stage_lookups(f, p.gsub, [ft], false, prepared));
   }
   let per = truetype.PER_SYLLABLE;
   return Some(IndicPlan {
     font: f, indic: p, basic: basic,
-    variation: stage_lookups(f, p.gsub, [feature("rvrn", GLOBAL, 0)], false, cache),
-    direction: stage_lookups(f, p.gsub, direction_features(false), false, cache),
-    composition: stage_lookups(f, p.gsub, [feature("locl", GLOBAL, per), feature("ccmp", GLOBAL, per)], false, cache),
-    final: stage_lookups(f, p.gsub, final_features(), false, cache),
-    positioning: stage_lookups(f, p.gpos, position_features(), true, cache),
+    variation: stage_lookups(f, p.gsub, [feature("rvrn", GLOBAL, 0)], false, prepared),
+    direction: stage_lookups(f, p.gsub, direction_features(false), false, prepared),
+    composition: stage_lookups(f, p.gsub, [feature("locl", GLOBAL, per), feature("ccmp", GLOBAL, per)], false, prepared),
+    final: stage_lookups(f, p.gsub, final_features(), false, prepared),
+    positioning: stage_lookups(f, p.gpos, position_features(), true, prepared),
   });
 }
 
@@ -2194,13 +2244,13 @@ function reversed(gs: Glyph[], start: i32, end: i32): Glyph[] {
 
 // The glyphs `gs` after the initial reordering of each syllable.
 function initially_reordered(f: truetype.Font, p: Plan, gs0: Glyph[]): Glyph[] {
-  let gs = with_dotted_circles(f, with_consonant_positions(f, p, gs0), SYL_BROKEN, INDIC_CIRCLE, CAT_REPHA);
+  let gs = with_dotted_circles(f, with_consonant_positions(p, gs0), SYL_BROKEN, INDIC_CIRCLE, CAT_REPHA);
   let start = 0;
   while (start < gs.len()) {
     let end = syllable_end(gs, start);
     let kind = syllable_of(gs[start]) & 15;
     if (kind <= SYL_BROKEN && kind != SYL_SYMBOL) {
-      gs = reordered_syllable(f, p, gs, start, end);
+      gs = reordered_syllable(p, gs, start, end);
     }
     start = end;
   }
@@ -2210,7 +2260,7 @@ function initially_reordered(f: truetype.Font, p: Plan, gs0: Glyph[]): Glyph[] {
 // `gs` with the position of each consonant from the font: below the base
 // when the lookups of blwf or vatu join it with the virama, and after the
 // base when those of pstf or pref do.
-function with_consonant_positions(f: truetype.Font, p: Plan, gs0: Glyph[]): Glyph[] {
+function with_consonant_positions(p: Plan, gs0: Glyph[]): Glyph[] {
   if (p.virama == 0) {
     return gs0;
   }
@@ -2221,24 +2271,55 @@ function with_consonant_positions(f: truetype.Font, p: Plan, gs0: Glyph[]): Glyp
     if (pos_of(gs[i]) != POS_BASE_C) {
       continue;
     }
+    let id = gs[i].id;
+    if (id >= 0 && id < p.consonants.len() && p.consonants[id] != 0) {
+      gs = gs.with(i, with_pos(gs[i], p.consonants[id]));
+      continue;
+    }
     let k = 0;
     while (k < known.len() && known[k] != gs[i].id) {
       k += 1;
     }
     if (k == known.len()) {
       known = known.append(gs[i].id);
-      found = found.append(consonant_position(f, p, gs[i].id));
+      found = found.append(consonant_position(p, gs[i].id));
     }
     gs = gs.with(i, with_pos(gs[i], found[k]));
   }
   return gs;
 }
 
-function consonant_position(f: truetype.Font, p: Plan, g: i32): i32 {
-  if (with_virama(f, p, p.blwf_lookups, g) || with_virama(f, p, p.vatu_lookups, g)) {
+// The position of the glyph of each base consonant of the block of the
+// script of `p`, by glyph, as `consonant_position` gives it.
+function consonant_table(f: truetype.Font, p: Plan): i32[] {
+  if (p.virama == 0) {
+    return [];
+  }
+  let block = p.config.virama & ~127;
+  let ids: i32[] = [];
+  for c in block..block + 128 {
+    let g = f.glyph(c);
+    if (g > 0 && (indic.properties(c) >> POS_SHIFT & 15) == POS_BASE_C) {
+      ids = ids.append(g);
+    }
+  }
+  let table: i32[] = [];
+  for g in ids {
+    while (table.len() <= g) {
+      table = table.append(0);
+    }
+  }
+  for g in ids {
+    table = table.with(g, consonant_position(p, g));
+  }
+  return table;
+}
+
+function consonant_position(p: Plan, g: i32): i32 {
+  if (with_virama(p, p.blwf_lookups, g) || with_virama(p, p.vatu_lookups, g)) {
     return POS_BELOW_C;
   }
-  if (with_virama(f, p, p.pstf_lookups, g) || with_virama(f, p, p.pref_lookups, g)) {
+  if (with_virama(p, p.pstf_lookups, g) || with_virama(p, p.pref_lookups, g)) {
     return POS_POST_C;
   }
   return POS_BASE_C;
@@ -2246,11 +2327,11 @@ function consonant_position(f: truetype.Font, p: Plan, g: i32): i32 {
 
 // Whether one of the lookups joins the virama and the glyph `g`, in either
 // order: some fonts have the order of the old specification in new tables.
-function with_virama(f: truetype.Font, p: Plan, lookups: i32[], g: i32): boolean {
+function with_virama(p: Plan, lookups: truetype.PreparedLookup[], g: i32): boolean {
   if (lookups.len() == 0) {
     return false;
   }
-  return f.would_substitute_lookups(lookups, [p.virama, g], p.zero) || f.would_substitute_lookups(lookups, [g, p.virama], p.zero);
+  return truetype.would_substitute_lookups(lookups, [p.virama, g], p.zero) || truetype.would_substitute_lookups(lookups, [g, p.virama], p.zero);
 }
 
 // `gs` with a dotted circle at the start of each syllable of the type
@@ -2295,8 +2376,8 @@ function with_dotted_circles(f: truetype.Font, gs: Glyph[], broken: i32, value: 
 // The index of the base of the syllable from `start` to `end`, the last
 // consonant that has no below-base or post-base form, and whether a reph
 // forms at the start.
-function base_of(f: truetype.Font, p: Plan, gs: Glyph[], start: i32, end: i32): (i32, boolean) {
-  let limit = reph_limit(f, p, gs, start, end);
+function base_of(p: Plan, gs: Glyph[], start: i32, end: i32): (i32, boolean) {
+  let limit = reph_limit(p, gs, start, end);
   let reph = limit > start;
   let base = base_search(gs, start, end, limit, if (reph) { start } else { end });
   // A Ra and a virama with no other consonant do not form a reph.
@@ -2305,9 +2386,9 @@ function base_of(f: truetype.Font, p: Plan, gs: Glyph[], start: i32, end: i32): 
 
 // The index after the reph at `start` and the joiners after it, or `start`
 // when no reph forms there. In Malayalam the reph is a repha character.
-function reph_limit(f: truetype.Font, p: Plan, gs: Glyph[], start: i32, end: i32): i32 {
+function reph_limit(p: Plan, gs: Glyph[], start: i32, end: i32): i32 {
   let logical = p.config.reph_mode == MODE_LOG_REPHA;
-  if (logical && cat_of(gs[start]) != CAT_REPHA || !logical && (!p.rphf || start + 3 > end || !reph_formed(f, p, gs, start))) {
+  if (logical && cat_of(gs[start]) != CAT_REPHA || !logical && (!p.rphf || start + 3 > end || !reph_formed(p, gs, start))) {
     return start;
   }
   let limit = start + (if (logical) { 1 } else { 2 });
@@ -2319,12 +2400,12 @@ function reph_limit(f: truetype.Font, p: Plan, gs: Glyph[], start: i32, end: i32
 
 // Whether a Ra and a virama at `start` form a reph by rphf. In Telugu a ZWJ
 // must follow them.
-function reph_formed(f: truetype.Font, p: Plan, gs: Glyph[], start: i32): boolean {
+function reph_formed(p: Plan, gs: Glyph[], start: i32): boolean {
   let two = [gs[start].id, gs[start + 1].id];
   if (p.config.reph_mode == MODE_IMPLICIT) {
-    return !is_one_of(gs[start + 2], joiner_bits()) && f.would_substitute_lookups(p.rphf_lookups, two, p.zero);
+    return !is_one_of(gs[start + 2], joiner_bits()) && truetype.would_substitute_lookups(p.rphf_lookups, two, p.zero);
   }
-  return cat_of(gs[start + 2]) == CAT_ZWJ && (f.would_substitute_lookups(p.rphf_lookups, two, p.zero) || f.would_substitute_lookups(p.rphf_lookups, two.append(gs[start + 2].id), p.zero));
+  return cat_of(gs[start + 2]) == CAT_ZWJ && (truetype.would_substitute_lookups(p.rphf_lookups, two, p.zero) || truetype.would_substitute_lookups(p.rphf_lookups, two.append(gs[start + 2].id), p.zero));
 }
 
 // The base from the end of the syllable back to `limit`: the last consonant
@@ -2364,9 +2445,9 @@ function half_requested(gs: Glyph[], start: i32, i: i32): boolean {
 }
 
 // `gs` after the initial reordering of the syllable from `start` to `end`.
-function reordered_syllable(f: truetype.Font, p: Plan, gs0: Glyph[], start: i32, end: i32): Glyph[] {
+function reordered_syllable(p: Plan, gs0: Glyph[], start: i32, end: i32): Glyph[] {
   let gs = kannada_swapped(p, gs0, start, end);
-  let (base, reph) = base_of(f, p, gs, start, end);
+  let (base, reph) = base_of(p, gs, start, end);
   for i in start..base {
     gs = gs.with(i, with_pos(gs[i], pos_of(gs[i]).min(POS_PRE_C)));
   }
@@ -2388,7 +2469,7 @@ function reordered_syllable(f: truetype.Font, p: Plan, gs0: Glyph[], start: i32,
       break;
     }
   }
-  return with_initial_masks(f, p, gs, start, end, new_base);
+  return with_initial_masks(p, gs, start, end, new_base);
 }
 
 // In Kannada a Ra, a halant and a ZWJ at the start of a syllable act as a
@@ -2564,13 +2645,13 @@ function cycles_merged(gs0: Glyph[], start: i32, end: i32, base: i32): Glyph[] {
 
 // `gs` with the masks of the features that apply to each glyph of the
 // syllable from `start` to `end` with the base at `base`.
-function with_initial_masks(f: truetype.Font, p: Plan, gs0: Glyph[], start: i32, end: i32, base: i32): Glyph[] {
+function with_initial_masks(p: Plan, gs0: Glyph[], start: i32, end: i32, base: i32): Glyph[] {
   let gs = side_masked(p, gs0, start, end, base);
   if (p.old_spec && p.config.script == "deva") {
     gs = eyelash_masked(gs, start, base);
   }
   if (p.pref && base + 2 < end) {
-    gs = pref_masked(f, p, gs, base, end);
+    gs = pref_masked(p, gs, base, end);
   }
   return zwnj_masked(gs, start, end);
 }
@@ -2614,9 +2695,9 @@ function eyelash_masked(gs0: Glyph[], start: i32, base: i32): Glyph[] {
 }
 
 // `gs` with pref on the first two glyphs after the base that pref joins.
-function pref_masked(f: truetype.Font, p: Plan, gs: Glyph[], base: i32, end: i32): Glyph[] {
+function pref_masked(p: Plan, gs: Glyph[], base: i32, end: i32): Glyph[] {
   for k in base + 1..end - 1 {
-    if (f.would_substitute_lookups(p.pref_lookups, [gs[k].id, gs[k + 1].id], p.zero)) {
+    if (truetype.would_substitute_lookups(p.pref_lookups, [gs[k].id, gs[k + 1].id], p.zero)) {
       return with_mask(with_mask(gs, k, PREF), k + 1, PREF);
     }
   }
@@ -2849,7 +2930,6 @@ function pre_matra_target(p: Plan, gs: Glyph[], start: i32, end: i32, base: i32)
     }
     at -= 1;
   }
-  return start;
 }
 
 // Whether the script has no half forms or explicit viramas: what half forms

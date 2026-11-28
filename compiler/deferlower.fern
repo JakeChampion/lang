@@ -150,7 +150,7 @@ function dl_while(w: ast.StmtWhile, body: ast.Stmt[]): ast.Stmt {
 }
 
 function dl_for(fr: ast.StmtFor, body: ast.Stmt[]): ast.Stmt {
-  return ast.StmtFor { var_name: fr.var_name, iter: fr.iter, body: body, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
+  return ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: body, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
 }
 
 function dl_iter_cleanup(actions: ast.Stmt[], flags: i32[], start: i32, end: i32): ast.Stmt[] {
@@ -172,24 +172,26 @@ function dl_iter_cleanup(actions: ast.Stmt[], flags: i32[], start: i32, end: i32
 
 struct DeferEdges { stmts: ast.Stmt[], armed: i32 }
 
-pub function defer_flag(name: string): i32 {
+// A generated defer flag numbered n arms the first n + 1 actions.
+pub function armed_after_flag(name: string, armed: i32): i32 {
   if (name.len() < 6 || !name.starts_with("__dfa")) {
-    return -1;
+    return armed;
   }
   let digits = slice_unchecked(name, 5, name.len()).to_owned();
   if (!util.is_all_digits(digits)) {
-    return -1;
+    return armed;
   }
-  return util.digits_to_i32(digits);
+  let flag = util.digits_to_i32(digits);
+  return if (flag >= armed) { flag + 1 } else { armed };
 }
 
-pub function defer_armed(a: ast.StmtAssign): i32 {
+pub function armed_after_assign(a: ast.StmtAssign, armed: i32): i32 {
   if let ast.ExprBool(b) = a.value {
     if (b.value) {
-      return defer_flag(a.target);
+      return armed_after_flag(a.target, armed);
     }
   }
-  return -1;
+  return armed;
 }
 
 struct DeferEdgeExpr { expr: ast.Expr, armed: i32 }
@@ -232,16 +234,13 @@ function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32
         let ave = dl_edges_expr(a.value, actions, flags, start, armed, label, own_level);
         armed = ave.armed;
         let ast = ast.StmtAssign { ...a, value: ave.expr };
-        let ax = defer_armed(ast);
-        if (ax >= armed) {
-          armed = ax + 1;
-        }
+        armed = armed_after_assign(ast, armed);
         out = out.append(ast);
       },
       ast.StmtVar(v) => {
         let vve = dl_edges_expr(v.init, actions, flags, start, armed, label, own_level);
         armed = vve.armed;
-        out = out.append(ast.StmtVar { name: v.name, type_name: v.type_name, init: vve.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header });
+        out = out.append(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: vve.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header });
       },
       ast.StmtExpr(x) => {
         let xve = dl_edges_expr(x.value, actions, flags, start, armed, label, own_level);
@@ -315,7 +314,7 @@ function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32
       ast.StmtFor(fr) => {
         let fie = dl_edges_expr(fr.iter, actions, flags, start, armed, label, own_level);
         armed = fie.armed;
-        let fl = ast.StmtFor { var_name: fr.var_name, iter: fie.expr, body: fr.body, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
+        let fl = ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fie.expr, body: fr.body, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
         let fr2 = dl_expand_loop_edges(fr.body, actions, flags, start, armed, label, false);
         if (fr2.armed > armed) {
           armed = fr2.armed;
@@ -405,7 +404,7 @@ function dl_collect_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[]): Defer
     },
     ast.StmtVar(v) => {
       let ir = dl_collect_expr(v.init, actions, flags);
-      let one: ast.Stmt[] = [ast.StmtVar { name: v.name, type_name: v.type_name, init: ir.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }];
+      let one: ast.Stmt[] = [ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: ir.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }];
       return DeferAcc { stmts: one, actions: ir.actions, flags: ir.flags };
     },
     ast.StmtReturn(r) => {
@@ -442,7 +441,7 @@ function dl_collect_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[]): Defer
       let itr = dl_collect_expr(fr.iter, actions, flags);
       let fstart = itr.actions.len();
       let br = dl_collect_stmts(fr.body, itr.actions, itr.flags);
-      let fl = ast.StmtFor { var_name: fr.var_name, iter: itr.expr, body: fr.body, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
+      let fl = ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: itr.expr, body: fr.body, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
       let one: ast.Stmt[] = [dl_for(fl, dl_loop_body(br.stmts, br.actions, br.flags, fstart, fr.label))];
       return DeferAcc { stmts: one, actions: br.actions, flags: br.flags };
     },
@@ -523,10 +522,7 @@ function dl_armed_after_expr(e: ast.Expr, armed: i32): i32 {
 
 function dl_arm_stmt(st: ast.Stmt, own acc: i32): i32 {
   if let ast.StmtAssign(a) = st {
-    let ax = defer_armed(a);
-    if (ax >= acc) {
-      return ax + 1;
-    }
+    return armed_after_assign(a, acc);
   }
   return acc;
 }
@@ -641,7 +637,7 @@ function dl_expand_return_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[], 
       return dl_expand_return(r, actions, flags, armed);
     },
     ast.StmtVar(v) => {
-      let one: ast.Stmt[] = [ast.StmtVar { name: v.name, type_name: v.type_name, init: dl_return_expr(v.init, actions, flags, armed), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }];
+      let one: ast.Stmt[] = [ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: dl_return_expr(v.init, actions, flags, armed), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }];
       return one;
     },
     ast.StmtExpr(x) => {
@@ -663,7 +659,7 @@ function dl_expand_return_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[], 
       return one;
     },
     ast.StmtFor(fr) => {
-      let fl = ast.StmtFor { var_name: fr.var_name, iter: dl_return_expr(fr.iter, actions, flags, armed), body: fr.body, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
+      let fl = ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: dl_return_expr(fr.iter, actions, flags, armed), body: fr.body, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
       let one: ast.Stmt[] = [dl_for(fl, dl_expand_returns(fr.body, actions, flags, dl_armed_after_expr(fr.iter, armed)))];
       return one;
     },
@@ -831,11 +827,11 @@ function dl_hoist_expr(e: ast.Expr, want: string[]): DeferHoistExpr {
   return DeferHoistExpr { expr: parser.dl_expr_with_kids(e, out), decls: decls };
 }
 
-function dl_defret_decl(ret: string, fn_ret: string, fn_param_types: string): ast.Stmt {
+function dl_defret_decl(ret: string, fn_ret: string, fn_param_types: string[]): ast.Stmt {
   if (!dl_zeroable(ret)) {
     return parser.s_var("__defret", "", parser.e_number("0", "", false));
   }
-  return ast.StmtVar { name: "__defret", type_name: ret, init: dl_zero_of(ret), line: 0, col: 0, fn_ret: fn_ret, fn_param_types: fn_param_types, destr: ast.no_destr(), header: false };
+  return ast.StmtVar { decl_id: 0, name: "__defret", type_name: ret, init: dl_zero_of(ret), line: 0, col: 0, fn_ret: fn_ret, fn_param_types: fn_param_types, destr: ast.no_destr(), header: false };
 }
 
 function dl_hoistable(want: string[], src: ast.Stmt[], params: string[]): string[] {
@@ -887,7 +883,7 @@ pub function lower_defers_func(fn: parser.FuncDecl): parser.FuncDecl {
   return parser.FuncDecl { ...fn, body: lower_defers_body(fn.body, pnames, fn.ret_type, fn.ret_fn_ret, fn.ret_fn_param_types) };
 }
 
-function lower_defers_body(body0: ast.Stmt[], params: string[], ret: string, fn_ret: string, fn_param_types: string): ast.Stmt[] {
+function lower_defers_body(body0: ast.Stmt[], params: string[], ret: string, fn_ret: string, fn_param_types: string[]): ast.Stmt[] {
   let src = dl_lower_lambda_bodies(body0);
   if (!dl_stmts_have_defer(src)) {
     return src;

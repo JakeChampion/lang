@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drives the Fern Files APK on a running Android device or emulator.
 
-Usage: emulator_check.py APK OUT_DIR [SHARE_DIR PORT]
+Usage: emulator_check.py APK OUT_DIR [SHARE_DIR PORT [DAV_DIR DAV_PORT]]
 
 It installs the APK, gives it access to all files, and puts a text file
 and a picture in the Download folder of the device. It then uses the
@@ -24,6 +24,13 @@ share. The emulator reaches the computer at 10.0.2.2.
 - The folder of the server shows a file of the share, and its text.
 - A copy of that file arrives in the Download folder with the same bytes.
 - A copy of the picture arrives on the share with the same bytes.
+- As root, the provider of documents gives the saved server as a root,
+  the file of the share as a child of that root, and the text of the file.
+  A write to that file through the provider reaches the share.
+
+With DAV_DIR and DAV_PORT, it also adds the WebDAV server on this computer
+that scripts/files-dav-serve starts, and does the same read and copies
+with it. DAV_DIR is the directory of its folder.
 
 It fails on a crash in logcat. OUT_DIR gets the frames, the trees and
 logcat.
@@ -37,6 +44,7 @@ import struct
 import subprocess
 import sys
 import time
+import urllib.parse
 import xml.etree.ElementTree as ET
 import zlib
 
@@ -56,6 +64,11 @@ SMB_USER = os.environ.get("FILES_SMB_USER", "fernfiles")
 SMB_PASSWORD = os.environ.get("FILES_SMB_PASSWORD", "live-check-1")
 SMB_NOTE = "smb-check.txt"
 SMB_TEXT = "The share of the emulator check has this line."
+CHANGED_TEXT = "Another app changed this file through the file picker.\n"
+DAV_USER = os.environ.get("FILES_DAV_USER", "fernfiles")
+DAV_PASSWORD = os.environ.get("FILES_DAV_PASSWORD", "live-check-1")
+DAV_NOTE = "dav-check.txt"
+DAV_TEXT = "The WebDAV folder of the emulator check has this line."
 
 
 def png(width, height, rgb):
@@ -91,6 +104,12 @@ def nodes(xml):
     return out
 
 
+def preview_shows(xml, text):
+    """Fern Files exposes each rendered line of a text preview as a separate node."""
+    lines = (name.strip() for name, _, _ in nodes(xml))
+    return text in " ".join(lines)
+
+
 def point_of(xml, label):
     """The middle of the first node with the name `label`, or None."""
     for name, x, y in nodes(xml):
@@ -102,18 +121,54 @@ def point_of(xml, label):
 def field_point(xml, hint):
     """The middle of the text field with the hint `hint`, or None. The name
     of an empty field is its hint, and the name of a field with text starts
-    with the hint and a comma. A label with the same words is before the
-    field, so the last node is the field."""
-    found = None
-    for name, x, y in nodes(xml):
-        if name == hint or name.startswith(hint + ", "):
-            found = x, y
-    return found
+    with the hint and a comma. A label can have the same words, so only a
+    node that takes a tap is a field."""
+    try:
+        tree = ET.fromstring(xml)
+    except ET.ParseError:
+        return None
+    for node in tree.iter("node"):
+        name = node.get("content-desc") or node.get("text") or ""
+        if node.get("package") != PACKAGE or node.get("clickable") != "true":
+            continue
+        if name != hint and not name.startswith(hint + ", "):
+            continue
+        bounds = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
+        if bounds:
+            x, y, right, bottom = map(int, bounds.groups())
+            if right > x and bottom > y:
+                return (x + right) // 2, (y + bottom) // 2
+    return None
+
+
+def crash_blocks(log):
+    """Each crash in `log`: the line of the fatal exception and the lines of
+    the same process after it, which name the process and give the stack."""
+    lines = log.splitlines()
+    blocks = []
+    for at, line in enumerate(lines):
+        if not re.match(r"E/AndroidRuntime\(\s*\d+\): FATAL EXCEPTION", line):
+            continue
+        tag = line[:line.index(")") + 1]
+        block = [line]
+        for after in lines[at + 1:at + 40]:
+            if not after.startswith(tag):
+                break
+            block.append(after)
+        blocks.append("\n".join(block))
+    return blocks
 
 
 def keyboard_shown(dumpsys):
     """True when `dumpsys input_method` shows the keyboard on the screen."""
     return "mInputShown=true" in dumpsys
+
+
+def document_uri(document_id, children=False):
+    """The URI of a document of the provider of documents, as
+    DocumentsContract builds it: the ID is one encoded part of the path."""
+    uri = f"content://{PACKAGE}.Documents/document/{urllib.parse.quote(document_id, safe='')}"
+    return uri + "/children" if children else uri
 
 
 def trash_entry(listing, name):
@@ -128,7 +183,9 @@ def trash_entry(listing, name):
 
 def swipe_up(xml):
     """The two points of a swipe that moves the screen of a uiautomator dump
-    up by half its height, or None when the dump has no screen."""
+    up by two fifths of its height, or None when the dump has no screen. The
+    swipe starts above the middle, because the bars of a task and of the
+    clipboard can cover the bottom of the screen, and they do not scroll."""
     try:
         top = ET.fromstring(xml).find("node")
     except ET.ParseError:
@@ -140,7 +197,7 @@ def swipe_up(xml):
     if right <= x or bottom <= y:
         return None
     middle, height = (x + right) // 2, bottom - y
-    return (middle, y + height * 3 // 4), (middle, y + height // 4)
+    return (middle, y + height * 11 // 20), (middle, y + height * 3 // 20)
 
 
 def digest(text):
@@ -161,8 +218,14 @@ def dump(out, step):
 
 def find(out, step, label, timeout=30, scroll=False):
     """The middle of the node `label`, when it shows in `timeout` seconds.
-    With `scroll`, each dump that does not show it scrolls the screen down."""
-    deadline = time.monotonic() + timeout
+    With `scroll`, each dump that does not show it scrolls the screen down,
+    and the time is 60 seconds at least. When two scrolls in a row do not
+    change the names on the screen, the list is at its end, and the next
+    scrolls go the other way."""
+    deadline = time.monotonic() + (max(timeout, 60) if scroll else timeout)
+    down = True
+    before = None
+    still = 0
     while time.monotonic() < deadline:
         xml = dump(out, step)
         point = point_of(xml, label)
@@ -170,12 +233,31 @@ def find(out, step, label, timeout=30, scroll=False):
             return point
         swipe = swipe_up(xml) if scroll else None
         if swipe:
-            (x, y), (x2, y2) = swipe
+            names = sorted(name for name, _, _ in nodes(xml))
+            still = still + 1 if names == before else 0
+            if still >= 2:
+                down = not down
+                still = 0
+            before = names
+            print(f"{step}: no {label}, scroll {'down' if down else 'up'} from {names[:2]} … {names[-2:]}", flush=True)
+            (x, y), (x2, y2) = swipe if down else reversed(swipe)
             # A slow drag scrolls the list and does not fling it.
-            adb("shell", "input", "swipe", str(x), str(y), str(x2), str(y2), "1500")
+            adb("shell", "input", "swipe", str(x), str(y), str(x2), str(y2), "800")
             time.sleep(1)
-        time.sleep(0.5)
+        else:
+            time.sleep(0.5)
     return None
+
+
+def focused_window(dumpsys):
+    """The window that has the focus in a dump of `dumpsys window`: its
+    component, or the word that the dump gives, or "" for no such line."""
+    m = re.search(r"mCurrentFocus=Window\{\S+ \S+ ([^}]+)\}", dumpsys) or re.search(r"mCurrentFocus=(\S+)", dumpsys)
+    return m.group(1) if m else ""
+
+
+def front_window():
+    return focused_window(adb("shell", "dumpsys", "window", "windows", check=False))
 
 
 def tap(out, step, label, hold=False, scroll=False):
@@ -184,7 +266,7 @@ def tap(out, step, label, hold=False, scroll=False):
     if not point:
         screen(out, step)
         shown = sorted({name for name, _, _ in nodes(dump(out, step))})
-        fail(f"{step}: the screen does not show {label}. It shows {shown}")
+        fail(f"{step}: the screen does not show {label}. It shows {shown}, and the window in front is {front_window()!r}")
         return False
     x, y = map(str, point)
     if hold:
@@ -196,7 +278,7 @@ def tap(out, step, label, hold=False, scroll=False):
 
 
 def taps(out, step, labels):
-    return all(tap(out, f"{step}-{at}", label) for at, label in enumerate(labels))
+    return all(tap(out, f"{step}-{at}", label, scroll=True) for at, label in enumerate(labels))
 
 
 def type_in(out, step, hint, text):
@@ -258,7 +340,7 @@ def check_home(out):
 def check_text(out):
     if not taps(out, "text", ["Downloads", NOTE, "Preview as text"]):
         return
-    if not until(lambda: any(NOTE_TEXT in name for name, _, _ in nodes(dump(out, "text-shown")))):
+    if not until(lambda: preview_shows(dump(out, "text-shown"), NOTE_TEXT)):
         screen(out, "text-shown")
         fail("the text file does not show its text")
     screen(out, "text-shown")
@@ -341,40 +423,98 @@ def check_server(out, share_dir, port):
     if not (tap(out, "server-shares", "Find shares", scroll=True) and tap(out, "server-share", "Share share", scroll=True)
             and tap(out, "server-save", "Save", scroll=True)):
         return
-    if not tap(out, "server-open", server, scroll=True) or not taps(out, "server-text", [SMB_NOTE, "Preview as text"]):
-        return
-    if not until(lambda: any(SMB_TEXT in name for name, _, _ in nodes(dump(out, "server-text-shown")))):
-        screen(out, "server-text-shown")
-        fail("the file of the share does not show its text")
-    screen(out, "server-text-shown")
+    round_trip(out, "smb", server, SMB_NOTE, SMB_TEXT, share_dir)
 
-    # From the share to the phone. A new start reads the saved server again.
+
+def round_trip(out, kind, server, note, text, share_dir):
+    """Opens the saved server `server` and shows the text of its file
+    `note`, copies that file to the Download folder, and copies the picture
+    to the server. `share_dir` is the directory of the server on this
+    computer. The names of the steps start with `kind`."""
+    if not tap(out, f"{kind}-open", server, scroll=True) or not taps(out, f"{kind}-text", [note, "Preview as text"]):
+        return
+    if not until(lambda: preview_shows(dump(out, f"{kind}-text-shown"), text)):
+        screen(out, f"{kind}-text-shown")
+        fail(f"{kind}: the file of the server does not show its text")
+    screen(out, f"{kind}-text-shown")
+
+    # From the server to the phone. A new start reads the saved server again.
     start()
-    if not tap(out, "download-open", server, scroll=True) or not taps(out, "download", [SMB_NOTE, "Copy", "Home", "Downloads", "Paste here"]):
+    if not tap(out, f"{kind}-download-open", server, scroll=True) or not taps(out, f"{kind}-download", [note, "Copy", "Home", "Downloads", "Paste here"]):
         return
-    want = hashlib.sha256((SMB_TEXT + "\n").encode()).hexdigest()
-    target = f"{STORAGE}/Download/{SMB_NOTE}"
+    want = hashlib.sha256((text + "\n").encode()).hexdigest()
+    target = f"{STORAGE}/Download/{note}"
     if not until(lambda: sum_of(target) == want):
-        screen(out, "download-done")
-        fail(f"the copy from the share has the digest {sum_of(target) or 'of no file'}, not {want}")
+        screen(out, f"{kind}-download-done")
+        fail(f"{kind}: the copy from the server has the digest {sum_of(target) or 'of no file'}, not {want}")
 
-    # From the phone to the share.
-    if not taps(out, "upload", [PICTURE, "Copy", "Home"]) or not tap(out, "upload-open", server, scroll=True) or not tap(out, "upload-paste", "Paste here"):
+    # From the phone to the server.
+    if not taps(out, f"{kind}-upload", [PICTURE, "Copy", "Home"]) or not tap(out, f"{kind}-upload-open", server, scroll=True) or not tap(out, f"{kind}-upload-paste", "Paste here"):
         return
     sent = Path(share_dir, PICTURE)
     picture = Path(out, PICTURE).read_bytes()
     if not until(lambda: sent.exists() and sent.read_bytes() == picture):
-        screen(out, "upload-done")
-        fail("the copy of the picture did not arrive on the share with the same bytes")
+        screen(out, f"{kind}-upload-done")
+        fail(f"{kind}: the copy of the picture did not arrive on the server with the same bytes")
 
 
-def main(apk, out, share_dir=None, port=None):
+def check_dav(out, dav_dir, port):
+    """Adds the WebDAV server on this computer in the form, and does the
+    round trip with it."""
+    server = f"files on {HOST}"
+    Path(dav_dir, DAV_NOTE).write_text(DAV_TEXT + "\n")
+    start()
+    if not tap(out, "dav-add", "Add a server", scroll=True) or not tap(out, "dav-kind", "WebDAV server"):
+        return
+    if not (type_in(out, "dav-address", "https://nas.local:5006/home", f"http://{HOST}:{port}/files")
+            and type_in(out, "dav-user", "Leave empty for no user", DAV_USER)
+            and type_in(out, "dav-password", "Password", DAV_PASSWORD)
+            and tap(out, "dav-save", "Save", scroll=True)):
+        return
+    round_trip(out, "dav", server, DAV_NOTE, DAV_TEXT, dav_dir)
+
+
+def check_documents(out, share_dir):
+    """Reads the saved server through the provider of documents, which the
+    file picker of the system uses, and writes a file of it. The first
+    server has the ID 0."""
+    if not root():
+        return print("the device refuses root: the provider of documents is not read", flush=True)
+    queries = {
+        "roots": ["query", "--uri", f"content://{PACKAGE}.Documents/root"],
+        "children": ["query", "--uri", document_uri("0:", children=True)],
+        "text": ["read", "--uri", document_uri("0:" + SMB_NOTE)],
+    }
+    got = {name: subprocess.run(["adb", "shell", "content", *args], capture_output=True, text=True) for name, args in queries.items()}
+    with open(f"{out}/documents.txt", "w") as f:
+        for name, done in got.items():
+            f.write(f"== {name}\n{done.stdout}{done.stderr}")
+    if f"smb://{HOST}/share" not in got["roots"].stdout:
+        fail(f"the provider of documents does not give the saved server as a root: {got['roots'].stdout!r} {got['roots'].stderr!r}")
+    if f"_display_name={SMB_NOTE}" not in got["children"].stdout:
+        fail(f"the provider of documents does not give the file of the share: {got['children'].stdout!r} {got['children'].stderr!r}")
+    if SMB_TEXT not in got["text"].stdout:
+        fail(f"the provider of documents does not give the text of the file: {got['text'].stdout!r} {got['text'].stderr!r}")
+    # A write goes to the cache of the app, and to the server when the
+    # writer closes the file.
+    wrote = subprocess.run(["adb", "shell", "content", "write", "--uri", document_uri("0:" + SMB_NOTE)],
+                           input=CHANGED_TEXT, capture_output=True, text=True)
+    target = Path(share_dir, SMB_NOTE)
+    if not until(lambda: target.exists() and target.read_text() == CHANGED_TEXT):
+        now = target.read_text() if target.exists() else "no file"
+        fail(f"a write through the provider of documents did not reach the share: it holds {now!r}, and the write gave {wrote.stdout!r} {wrote.stderr!r}")
+
+
+def main(apk, out, share_dir=None, port=None, dav_dir=None, dav_port=None):
     subprocess.run(["mkdir", "-p", out], check=True)
     picture = png(48, 48, (215, 25, 33))
     Path(out, NOTE).write_text(NOTE_TEXT + "\n")
     Path(out, PICTURE).write_bytes(picture)
     adb("install", "-r", apk)
     adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
+    # A copy shows a notification. Without this permission the first copy
+    # asks for it, and the dialog of Android covers the app.
+    adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS", check=False)
     adb("shell", "rm", "-rf", f"{STORAGE}/.FernTrash", f"{STORAGE}/Pictures/{PICTURE}", check=False)
     adb("shell", "mkdir", "-p", f"{STORAGE}/Download", f"{STORAGE}/Pictures")
     adb("push", f"{out}/{NOTE}", f"{STORAGE}/Download/{NOTE}")
@@ -390,12 +530,17 @@ def main(apk, out, share_dir=None, port=None):
         check_open(out)
         if share_dir:
             check_server(out, share_dir, port)
+            check_documents(out, share_dir)
+        if dav_dir:
+            check_dav(out, dav_dir, dav_port)
 
     log = logcat()
     with open(f"{out}/logcat.txt", "w") as f:
         f.write(log)
     for line in crashes(log):
         fail("logcat: " + line)
+    for block in crash_blocks(log):
+        print(block, flush=True)
     save_log(out, "logcat-all.txt")
     adb("shell", "am", "force-stop", PACKAGE, check=False)
     if failures:
@@ -404,6 +549,6 @@ def main(apk, out, share_dir=None, port=None):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (3, 5):
+    if len(sys.argv) not in (3, 5, 7):
         sys.exit(__doc__)
     main(*sys.argv[1:])

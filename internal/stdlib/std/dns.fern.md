@@ -111,7 +111,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<39 function zero_bytes(n: i32): u8[]>>
 
-<<40 pub function exchange(ns: net.SocketAddr, q: Message, timeout: Duration): Result[Message, DnsError]>>
+<<40 pub function exchange(ns: net.SocketAddr, q: Message, timeout: time.Duration): Result[Message, DnsError]>>
 
 <<41 struct Slot>>
 
@@ -119,7 +119,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<43 function take_reply(sock: Socket, q: Message): Result[Option[Message], DnsError]>>
 
-<<44 pub function exchange_tcp(ns: net.SocketAddr, q: Message, timeout: Duration): Result[Message, DnsError]>>
+<<44 pub function exchange_tcp(ns: net.SocketAddr, q: Message, timeout: time.Duration): Result[Message, DnsError]>>
 
 <<45 function send_tcp(ns: net.SocketAddr, framed: u8[]): Result[Socket, DnsError]>>
 
@@ -283,7 +283,6 @@ pub function (e: DnsError) message(): string {
       return ne.message();
     }
   }
-  return "";
 }
 ```
 
@@ -538,8 +537,6 @@ function encode_rdata(d: RData): Result[u8[], DnsError] {
       return Ok(bytes);
     }
   }
-  let none: u8[] = [];
-  return Ok(none);
 }
 
 function encode_record(b: u8[], r: Record): Result[u8[], DnsError] {
@@ -979,7 +976,6 @@ function cname_target(d: RData): string {
       return "";
     }
   }
-  return "";
 }
 ```
 
@@ -1092,7 +1088,7 @@ pub struct ResolvConf {
   nameservers: net.SocketAddr[],
   search: string[],
   ndots: i32,
-  timeout: Duration,
+  timeout: time.Duration,
   attempts: i32,
   rotate: boolean,
 }
@@ -1156,7 +1152,6 @@ function with_nameserver(ns: net.SocketAddr[], text: string): net.SocketAddr[] {
       return ns;
     }
   }
-  return ns;
 }
 
 function search_domains(f: string[]): string[] {
@@ -1213,7 +1208,6 @@ function option_value(o: string, at: i32, lo: i32, hi: i32, current: i32): i32 {
       return current;
     }
   }
-  return current;
 }
 
 function host_domain(host: string): string[] {
@@ -1302,7 +1296,7 @@ function now_ms(): i64 {
 }
 
 // The instant `wait_ms` from now on the monotonic clock. None when `wait_ms` is negative.
-function within(wait_ms: i32): Option[Instant] {
+function within(wait_ms: i32): Option[time.Instant] {
   if (wait_ms < 0) {
     return None;
   }
@@ -1325,15 +1319,15 @@ function local_for(ns: net.SocketAddr): net.SocketAddr {
 }
 ```
 
-### `40 pub function exchange(ns: net.SocketAddr, q: Message, timeout: Duration): Result[Message, DnsError]`
+### `40 pub function exchange(ns: net.SocketAddr, q: Message, timeout: time.Duration): Result[Message, DnsError]`
 
 ```fern
-<<40 pub function exchange(ns: net.SocketAddr, q: Message, timeout: Duration): Result[Message, DnsError]>>=
-pub function exchange(ns: net.SocketAddr, q: Message, timeout: Duration): Result[Message, DnsError] {
+<<40 pub function exchange(ns: net.SocketAddr, q: Message, timeout: time.Duration): Result[Message, DnsError]>>=
+pub function exchange(ns: net.SocketAddr, q: Message, timeout: time.Duration): Result[Message, DnsError] {
   return exchange_many(ns, [q], timeout)[0];
 }
 
-pub function exchange_many(ns: net.SocketAddr, qs: Message[], timeout: Duration): Result[Message, DnsError][] {
+pub function exchange_many(ns: net.SocketAddr, qs: Message[], timeout: time.Duration): Result[Message, DnsError][] {
   let deadline = now_ms() + timeout.as_millis();
   let slots: Slot[] = [];
   let i = 0;
@@ -1378,7 +1372,6 @@ function waiting(s: Slot): boolean {
       return true;
     }
   }
-  return true;
 }
 
 function opened_slot(ns: net.SocketAddr, q: Message): Slot {
@@ -1399,7 +1392,6 @@ function opened_slot(ns: net.SocketAddr, q: Message): Slot {
       return Slot { q: q, sock: None, reply: None, err: e };
     }
   }
-  return Slot { q: q, sock: None, reply: None, err: NoReply };
 }
 
 function slot_result(ns: net.SocketAddr, s: Slot, deadline: i64): Result[Message, DnsError] {
@@ -1414,7 +1406,6 @@ function slot_result(ns: net.SocketAddr, s: Slot, deadline: i64): Result[Message
       return Err(s.err);
     }
   }
-  return Err(s.err);
 }
 
 function send_udp(ns: net.SocketAddr, bytes: u8[]): Result[Socket, DnsError] {
@@ -1434,7 +1425,6 @@ function send_udp(ns: net.SocketAddr, bytes: u8[]): Result[Socket, DnsError] {
       return Err(NetFailed(e));
     }
   }
-  return Err(NoReply);
 }
 
 function slot_fd(s: Slot): i32 {
@@ -1562,15 +1552,14 @@ function take_reply(sock: Socket, q: Message): Result[Option[Message], DnsError]
       return Ok(None);
     }
   }
-  return Ok(None);
 }
 ```
 
-### `44 pub function exchange_tcp(ns: net.SocketAddr, q: Message, timeout: Duration): Result[Message, DnsError]`
+### `44 pub function exchange_tcp(ns: net.SocketAddr, q: Message, timeout: time.Duration): Result[Message, DnsError]`
 
 ```fern
-<<44 pub function exchange_tcp(ns: net.SocketAddr, q: Message, timeout: Duration): Result[Message, DnsError]>>=
-pub function exchange_tcp(ns: net.SocketAddr, q: Message, timeout: Duration): Result[Message, DnsError] {
+<<44 pub function exchange_tcp(ns: net.SocketAddr, q: Message, timeout: time.Duration): Result[Message, DnsError]>>=
+pub function exchange_tcp(ns: net.SocketAddr, q: Message, timeout: time.Duration): Result[Message, DnsError] {
   let bytes = encode(q)?;
   let framed: u8[] = [];
   framed = put16(framed, bytes.len());
@@ -1598,7 +1587,6 @@ function send_tcp(ns: net.SocketAddr, framed: u8[]): Result[Socket, DnsError] {
       return Err(NetFailed(e));
     }
   }
-  return Err(NoReply);
 }
 
 function sent_all(own sock: Socket, framed: u8[]): Result[Socket, DnsError] {
@@ -1619,7 +1607,7 @@ function sent_all(own sock: Socket, framed: u8[]): Result[Socket, DnsError] {
       if (sent == remaining.len()) {
         return Ok(sock);
       }
-      remaining = array.drop(remaining, sent);
+      remaining = remaining.drop(sent);
     }
   }
   return Ok(sock);
@@ -1657,7 +1645,6 @@ function read_some(sock: Socket): Result[u8[], DnsError] {
       return Err(NetFailed(e));
     }
   }
-  return Err(Malformed);
 }
 ```
 
@@ -1722,7 +1709,6 @@ function asked_result(a: Asked): Result[Message, DnsError] {
       return Err(tally_error(a.tally));
     }
   }
-  return Err(tally_error(a.tally));
 }
 
 function unanswered(a: Asked): boolean {
@@ -1734,10 +1720,9 @@ function unanswered(a: Asked): boolean {
       return true;
     }
   }
-  return true;
 }
 
-function ask_server(ns: net.SocketAddr, qs: Message[], asked: Asked[], timeout: Duration): Asked[] {
+function ask_server(ns: net.SocketAddr, qs: Message[], asked: Asked[], timeout: time.Duration): Asked[] {
   let open: i32[] = [];
   let open_qs: Message[] = [];
   let i = 0;
@@ -1773,7 +1758,6 @@ function noted(a: Asked, r: Result[Message, DnsError]): Asked {
       return Asked { ...a, tally: noted_failure(a.tally, e) };
     }
   }
-  return a;
 }
 ```
 
@@ -1804,7 +1788,6 @@ function noted_failure(t: Tally, e: DnsError): Tally {
       return Tally { ...t, last: e };
     }
   }
-  return t;
 }
 
 function tally_error(t: Tally): DnsError {
@@ -1946,7 +1929,6 @@ function suffix_failed(out: Suffixes, e: DnsError): Suffixes {
       return Suffixes { ...out, last: e };
     }
   }
-  return out;
 }
 
 function continues_search(e: DnsError): boolean {
@@ -1964,7 +1946,6 @@ function continues_search(e: DnsError): boolean {
       return false;
     }
   }
-  return false;
 }
 ```
 
@@ -2059,7 +2040,6 @@ pub function combine_pair(a: Result[Answer, DnsError], aaaa: Result[Answer, DnsE
       }
     }
   }
-  return a;
 }
 ```
 
@@ -2092,7 +2072,6 @@ function passes_over(e: DnsError): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function is_no_such_name(e: DnsError): boolean {
@@ -2104,7 +2083,6 @@ function is_no_such_name(e: DnsError): boolean {
       return false;
     }
   }
-  return false;
 }
 ```
 
@@ -2345,7 +2323,6 @@ function prefers(a: net.IpAddr, sa: Option[net.IpAddr], b: net.IpAddr, sb: Optio
       }
     }
   }
-  return 0;
 }
 
 function prefers_routed(a: net.IpAddr, sa: net.IpAddr, b: net.IpAddr, sb: net.IpAddr): i32 {
@@ -2385,7 +2362,7 @@ function prefer_true(for_a: boolean, for_b: boolean): i32 {
 
 ```fern
 <<68 pub struct DialOptions>>=
-pub struct DialOptions { fallback: Duration, timeout: Duration }
+pub struct DialOptions { fallback: time.Duration, timeout: time.Duration }
 ```
 
 ### `69 pub function dial_options(): DialOptions`
@@ -2459,7 +2436,6 @@ pub function connect_race(addrs: net.IpAddr[], port: i32, opts: DialOptions): Re
       None => {}
     }
   }
-  return Err(TimedOut);
 }
 
 function abandoned(own race: Race, e: net.NetError): Result[Socket, net.NetError] {
@@ -2527,7 +2503,6 @@ function started(own race: Race, addr: net.SocketAddr, opts: DialOptions): Race 
       return Race { open: race.open, next: next, due: now_ms(), last: e };
     }
   }
-  return Race { open: race.open, next: next, due: race.due, last: race.last };
 }
 
 function settled(own race: Race): (Option[Socket], Race) {
@@ -2601,7 +2576,6 @@ pub function dial(name: string, port: i32, opts: DialOptions): Result[Socket, Dn
       return Err(NetFailed(e));
     }
   }
-  return Err(NoNameserver);
 }
 ```
 
@@ -2674,7 +2648,6 @@ pub function synthesize(prefix: Nat64Prefix, v4: net.IpAddr): net.IpAddr {
       return v4;
     }
   }
-  return v4;
 }
 
 pub function nat64_prefixes(conf: ResolvConf): Nat64Prefix[] {
@@ -2811,8 +2784,6 @@ pub function system_hosts(): HostsEntry[] {
       return none;
     }
   }
-  let none2: HostsEntry[] = [];
-  return none2;
 }
 
 pub function resolve(name: string): Result[net.IpAddr[], DnsError] {
@@ -2958,6 +2929,11 @@ pub function (r: Resolver) nat64_carried(addr: net.IpAddr): Option[net.IpAddr] {
 
 ### `89 function resolve_with(conf: ResolvConf, name: string): Result[net.IpAddr[], DnsError]`
 
+A wasi program cannot read `/etc/hosts` or `/etc/resolv.conf`. The host
+resolves the name through `wasi:sockets/ip-name-lookup` instead. The
+`wasm_name_lookup` builtin writes one 17-byte record for each address: the
+family (4 or 6), then 16 address bytes in network order.
+
 ```fern
 <<89 function resolve_with(conf: ResolvConf, name: string): Result[net.IpAddr[], DnsError]>>=
 function resolve_with(conf: ResolvConf, name: string): Result[net.IpAddr[], DnsError] {
@@ -2971,6 +2947,11 @@ function resolve_in(conf: ResolvConf, hosts_of: () => HostsEntry[], name: string
     },
     Err(_) => {}
   }
+  if (target_os() == "wasi") {
+    let out = __alloc_u8(LOOKUP_KEPT * LOOKUP_RECORD);
+    let n = wasm_name_lookup(name.bytes(), out);
+    return wasi_lookup_result(out, n);
+  }
   let hosts = hosts_lookup(hosts_of(), name);
   if (hosts.len() > 0) {
     return Ok(hosts);
@@ -2979,6 +2960,52 @@ function resolve_in(conf: ResolvConf, hosts_of: () => HostsEntry[], name: string
     return netd_lookup(name);
   }
   return found_addresses(conf, name);
+}
+
+const LOOKUP_RECORD: i32 = 17;
+
+const LOOKUP_KEPT: i32 = 64;
+
+function wasi_lookup_result(out: u8[], n: i32): Result[net.IpAddr[], DnsError] {
+  if (n < 0) {
+    return Err(lookup_error(n));
+  }
+  let found: net.IpAddr[] = [];
+  for k in 0..n {
+    if let Some(ip) = lookup_record(out, k * LOOKUP_RECORD) {
+      found = found.append(ip);
+    }
+  }
+  if (found.len() == 0) {
+    return Err(NoData);
+  }
+  return Ok(found);
+}
+
+// The wasi errno of a name-unresolvable, a temporary-resolver-failure and a
+// permanent-resolver-failure error code.
+function lookup_error(n: i32): DnsError {
+  if (n == -44) {
+    return NoSuchName;
+  }
+  if (n == -6) {
+    return NoReply;
+  }
+  if (n == -29) {
+    return ServerFailure;
+  }
+  return NetFailed(net.error_from_host(n));
+}
+
+function lookup_record(b: u8[], at: i32): Option[net.IpAddr] {
+  if (b[at] == 4u8) {
+    return Some(net.ipv4(b[at + 1] as i32, b[at + 2] as i32, b[at + 3] as i32, b[at + 4] as i32));
+  }
+  let v6: u8[] = [];
+  for k in 1..17 {
+    v6 = v6.append(b[at + k]);
+  }
+  return net.ipv6(v6);
 }
 ```
 
@@ -3162,7 +3189,6 @@ function netd_lookup(name: string): Result[net.IpAddr[], DnsError] {
       return Err(NetFailed(e));
     }
   }
-  return Err(NoReply);
 }
 
 function netd_exchange(sock: Socket, request: u8[]): Result[net.IpAddr[], DnsError] {

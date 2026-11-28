@@ -30,7 +30,7 @@ pub function sanitize_label(name: string): string {
   let out = "";
   let start = 0;
   while (dot >= 0) {
-    out = out + slice_unchecked(name, start, dot) + "__";
+    out = out + slice_unchecked(name, start, dot) + util.NAME_SEP;
     start = dot + 1;
     dot = __memchr(name, 46, start);
   }
@@ -90,6 +90,9 @@ pub struct EmitState {
   const_agg_ix: util.NameIndex,
   ssa_frame: i32,
   ssa_save: i32,
+  // For each frame slot of an SSA function, the %rbp offset of the stack
+  // argument that has the slot as its home, or 0.
+  ssa_arg_homes: i32[],
   lane_consts: boolean,
   shuffle_masks: string[],
   ssa_lane_slots: boolean[],
@@ -102,6 +105,10 @@ pub struct EmitState {
   slot_load_disp: i32,
   ssa_boxed: boolean[],
   ssa_even: boolean[],
+  // The integer constants of the function and their values. A read of a
+  // spilled constant writes the value again and does not load its slot.
+  ssa_konst: boolean[],
+  ssa_konst_value: i64[],
   reg_entries: irtables.SigReg,
   float_abi: irtables.SigReg,
   float_abi_masks: string[],
@@ -120,6 +127,8 @@ pub struct EmitState {
   runtime_target: string,
   named: string[],
   rc_free_debug: boolean,
+  rc_trace: boolean,
+  rc_trace_deep: boolean,
   sanitize: boolean,
   sandbox: boolean,
   leak_check: boolean,
@@ -127,6 +136,9 @@ pub struct EmitState {
   profile: i32,
   // The bit of each register that the SSA allocator does not use.
   ssa_deny: i64,
+  // False when x86-64 SHA-256 and SHA-1 take std/crypto's rounds in place of
+  // the SHA extensions, which valgrind cannot decode.
+  sha_ext: boolean,
   cover: boolean,
   symbols: boolean,
   optimize: boolean,
@@ -549,7 +561,7 @@ pub function unit_leaves(mod: parser.Module, lo: i32, hi: i32, cache: irtables.L
         name = parser.decl_key(mod.funcs[fi]);
       }
       if let Ok(lifted) = ssa_lift.lift_with_lanes(kt, name, cache[fi].n_params, cache[fi].n_locals, cache[fi].ops, false, cache[fi].v128_slots) {
-        let f = ssa.register_form(lifted.func);
+        let f = ssa.form(lifted.func);
         for leaf in ssa.leaf_of(name, f.f) {
           out = out.append(leaf);
         }
@@ -645,6 +657,7 @@ pub function new_state(): EmitState {
     const_agg_ix: util.name_index([]),
     ssa_frame: 0,
     ssa_save: 0,
+    ssa_arg_homes: [],
     lane_consts: false,
     shuffle_masks: [],
     ssa_lane_slots: [],
@@ -655,6 +668,8 @@ pub function new_state(): EmitState {
     slot_load_disp: 0,
     ssa_boxed: [],
     ssa_even: [],
+    ssa_konst: [],
+    ssa_konst_value: [],
     reg_entries: irtables.sig_reg_of([]),
     float_abi: irtables.sig_reg_of([]),
     float_abi_masks: [],
@@ -673,12 +688,15 @@ pub function new_state(): EmitState {
     runtime_target: "arm64-linux",
     named: [],
     rc_free_debug: false,
+    rc_trace: false,
+    rc_trace_deep: false,
     sanitize: false,
     sandbox: false,
     leak_check: false,
     backtrace: false,
     profile: rtprofile.mode(),
     ssa_deny: ssa_deny_env(),
+    sha_ext: !util.debug_flag("FERN_DEBUG_NO_SHA_EXT", "FERN_NO_SHA_EXT"),
     cover: false,
     symbols: false,
     optimize: false,
@@ -780,7 +798,7 @@ pub function leak_check_on(): boolean {
   return envflag.on("FERN_LEAKCHECK");
 }
 
-pub struct Switches { backtrace: boolean, sanitize: boolean, sandbox: boolean, cover: boolean, symbols: boolean, optimize: boolean, leak_check: boolean, rc_free_debug: boolean, var_rows: boolean, shared: boolean, size: boolean, harden: boolean, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: boolean, profile: string, target: string, line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: boolean }
+pub struct Switches { backtrace: boolean, sanitize: boolean, sandbox: boolean, cover: boolean, symbols: boolean, optimize: boolean, leak_check: boolean, rc_free_debug: boolean, rc_trace: boolean, rc_trace_deep: boolean, var_rows: boolean, shared: boolean, size: boolean, harden: boolean, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: boolean, profile: string, target: string, line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: boolean }
 
 // The -sanitize quarantine budget in bytes when no -quarantine was given: 64 MiB.
 pub function quarantine_default(): i64 {
@@ -796,11 +814,11 @@ pub function arena_bytes(limit: i64): i64 {
 }
 
 pub function env_switches(): Switches {
-  return Switches { backtrace: backtrace_on(), sanitize: sanitize_on(), sandbox: sandbox_on(), cover: false, symbols: false, optimize: false, leak_check: leak_check_on(), rc_free_debug: rc_free_debug_on(), var_rows: false, shared: false, size: size_on(), harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false };
+  return Switches { backtrace: backtrace_on(), sanitize: sanitize_on(), sandbox: sandbox_on(), cover: false, symbols: false, optimize: false, leak_check: leak_check_on(), rc_free_debug: rc_free_debug_on(), rc_trace: rc_trace_on(), rc_trace_deep: rc_trace_deep_on(), var_rows: false, shared: false, size: size_on(), harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false };
 }
 
 pub function with_switches(s: EmitState, sw: Switches): EmitState {
-  return EmitState { ...s, backtrace: sw.backtrace, var_rows: sw.var_rows, shared: sw.shared, size: sw.size, harden: sw.harden, pie: sw.pie, heap_limit: arena_bytes(sw.heap_limit), cpu_limit: sw.cpu_limit, quarantine: sw.quarantine, build_profile: sw.profile, build_target: sw.target, ram_base: sw.ram_base, ram_size: sw.ram_size, interrupts: sw.interrupts, early: sw.early, secondary: sw.secondary, user_mode: sw.user_mode, line_maps: sw.line_maps, sanitize: sw.sanitize, sandbox: sw.sandbox, cover: sw.cover, symbols: sw.symbols, optimize: sw.optimize, leak_check: sw.sanitize || sw.leak_check, rc_free_debug: sw.sanitize || sw.rc_free_debug };
+  return EmitState { ...s, backtrace: sw.backtrace, var_rows: sw.var_rows, shared: sw.shared, size: sw.size, harden: sw.harden, pie: sw.pie, heap_limit: arena_bytes(sw.heap_limit), cpu_limit: sw.cpu_limit, quarantine: sw.quarantine, build_profile: sw.profile, build_target: sw.target, ram_base: sw.ram_base, ram_size: sw.ram_size, interrupts: sw.interrupts, early: sw.early, secondary: sw.secondary, user_mode: sw.user_mode, line_maps: sw.line_maps, sanitize: sw.sanitize, sandbox: sw.sandbox, cover: sw.cover, symbols: sw.symbols, optimize: sw.optimize, leak_check: sw.sanitize || sw.leak_check, rc_free_debug: sw.sanitize || sw.rc_free_debug, rc_trace: sw.rc_trace, rc_trace_deep: sw.rc_trace_deep };
 }
 
 // A `.loc` row names the document line of a literate module, not its tangled line.
@@ -822,10 +840,10 @@ pub function build_manifest(s: EmitState): string {
   return manifest_line(s.build_target, s.build_profile, [s.harden, s.pie, s.sanitize, s.backtrace, s.size, s.shared, s.sandbox, s.cover, s.symbols, s.optimize], s.heap_limit, s.quarantine, s.cpu_limit, s.profile);
 }
 
-// The manifest of a wasm module, from the switches its build took. A wasm
-// module has no arena, so its heap_limit is 0.
+// The manifest of a wasm module, from the switches its build took. Its
+// heap_limit is the -heap-limit value, or 0 for a memory without a maximum.
 pub function switches_manifest(sw: Switches): string {
-  return manifest_line(sw.target, sw.profile, [sw.harden, sw.pie, sw.sanitize, sw.backtrace, sw.size, sw.shared, sw.sandbox, sw.cover, sw.symbols, sw.optimize], 0i64, sw.quarantine, sw.cpu_limit, rtprofile.mode());
+  return manifest_line(sw.target, sw.profile, [sw.harden, sw.pie, sw.sanitize, sw.backtrace, sw.size, sw.shared, sw.sandbox, sw.cover, sw.symbols, sw.optimize], sw.heap_limit, sw.quarantine, sw.cpu_limit, rtprofile.mode());
 }
 
 // flags: harden, pie, sanitize, backtrace, size, shared, sandbox, cover,
@@ -845,6 +863,14 @@ pub function emit_build_manifest(s: EmitState): EmitState {
 
 pub function rc_free_debug_on(): boolean {
   return util.debug_flag("FERN_DEBUG_RC_FREE", "FERN_RC_FREE_DEBUG");
+}
+
+pub function rc_trace_on(): boolean {
+  return util.debug_flag("FERN_DEBUG_RC_TRACE", "FERN_RC_TRACE");
+}
+
+pub function rc_trace_deep_on(): boolean {
+  return util.debug_flag("FERN_DEBUG_RC_TRACE_DEEP", "FERN_RC_TRACE_DEEP");
 }
 
 pub function with_funcs(s: EmitState, funcs: parser.FuncDecl[]): EmitState {
@@ -1722,7 +1748,7 @@ pub function hostless_syscall_refusal(s: EmitState): string {
     return "fern: -target " + s.build_target + " has no host, but the program reaches " + s.raw_syscall + ", which makes a syscall";
   }
   if (s.syscalls.len() > 0) {
-    return "fern: -target " + s.build_target + " has no host, but this build needs syscall " + util.i32_to_string(s.syscalls[0]) + ". A runtime switch such as FERN_SANITIZE or FERN_LEAKCHECK needs a host";
+    return "fern: -target " + s.build_target + " has no host, but this build needs syscall " + util.i32_to_string(s.syscalls[0]) + ". A switch that writes a report, such as -sanitize, FERN_SANITIZE or FERN_LEAKCHECK, needs a host";
   }
   return "";
 }
@@ -3195,6 +3221,9 @@ function builtin_i32_names(): string[] {
     "rlimit_nofile",
     "disable_core_dumps",
     "prctl_query",
+    "secret_map",
+    "secret_lock",
+    "secret_unmap",
     "clock_resolution",
     "priority",
     "geteuid",
@@ -3205,6 +3234,7 @@ function builtin_i32_names(): string[] {
     "wasm_pollable_drop",
     "wasm_block",
     "wasm_poll",
+    "wasm_name_lookup",
     "tcp_listen",
     "tcp_accept",
     "tcp_accept_with",
@@ -4140,6 +4170,9 @@ function direct_need_deps(name: string): string[] {
     || name == "poll" || name == "task" || name == "set_args") {
     return heap;
   }
+  if (name == "termios_get") {
+    return ["heap", "arr_push_owned"];
+  }
   if (name == "str_trim") {
     let dtrim: string[] = ["heap", "str_concat"];
     return dtrim;
@@ -4147,6 +4180,10 @@ function direct_need_deps(name: string): string[] {
   if (name == "arr_push_u8" || name == "arr_push_u16" || name == "arr_push_u32") {
     let du8: string[] = ["heap"];
     return du8;
+  }
+  if (name == "arr_pushn_u8") {
+    let dn8: string[] = ["heap", "arr_push_u8"];
+    return dn8;
   }
   if (name == "buf") {
     let dbuf: string[] = ["heap", "memcpy"];
@@ -4461,7 +4498,7 @@ pub function synth_script_main(mod: parser.Module): parser.Module {
     import_iface: "", import_wit: "", import_weak: false, all_type_params: [],
     bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
     is_pub: true,
-    is_const: false, ret_fn_ret: "", ret_fn_param_types: "", is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [],
+    is_const: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [],
   };
   return parser.Module { ...mod, funcs: mod.funcs.append(entry), top_stmts: [] };
 }
@@ -4767,7 +4804,7 @@ pub function check_stmt(st: ast.Stmt, want: Ty, fname: string, ctx: CheckCtx): C
       return ctx;
     },
     ast.StmtVar(v) => {
-      if (v.name.len() >= 2 && v.name.starts_with("__")) {
+      if (util.is_reserved_name(v.name)) {
         return CheckCtx { st: ctx.st.bind_local_typed(v.name, ty_unknown()), diags: ctx.diags };
       }
       let got = infer_expr_type(v.init, ctx.st);
@@ -5205,25 +5242,19 @@ function callgate_known_names(mod: parser.Module): string[] {
 }
 
 function callgate_module_ns(name: string, names: string[], known: string[]): string {
-  let i = 1;
-  while (i + 1 < name.len()) {
-    if (name[i] == b'_' && name[i + 1] == b'_') {
-      let ns = slice_unchecked(name, 0, i).to_owned();
-      let pfx = ns + "__";
-      if (callgate_ns_present(pfx, names) || callgate_ns_present(pfx, known)) {
-        return "";
-      }
-      return ns;
-    }
-    i += 1;
+  if (util.dunder_at(name) < 0) {
+    return "";
   }
-  return "";
+  let ns = util.mangled_base(name);
+  if (callgate_ns_present(ns, names) || callgate_ns_present(ns, known)) {
+    return "";
+  }
+  return ns;
 }
 
-function callgate_ns_present(pfx: string, names: string[]): boolean {
-  for i in 0..names.len() {
-    let nm = names[i];
-    if (nm.len() > pfx.len() && nm.starts_with(pfx)) {
+function callgate_ns_present(ns: string, names: string[]): boolean {
+  for nm in names {
+    if (parser.is_clone_of(nm, ns)) {
       return true;
     }
   }
@@ -5335,7 +5366,7 @@ function callgate_known_callee(name: string, known: string[]): boolean {
   if (name.len() == 0) {
     return true;
   }
-  if (name.len() >= 2 && name.starts_with("__")) {
+  if (util.is_reserved_name(name)) {
     return true;
   }
   return callgate_name_in(known, name);
@@ -5913,10 +5944,10 @@ pub function emit_runtime_globls(s: EmitState): EmitState {
     "__fern_slice_abort",
     "__fern_alloc_size_abort",
     "__fern_arr_push_owned",
-    "__fern_alloc_bytes", "__fern_arr_push_u8", "__fern_arr_push_owned_u8",
+    "__fern_alloc_bytes", "__fern_arr_push_u8", "__fern_arr_push_owned_u8", "__fern_arr_pushn_owned_u8",
     "__fern_alloc_u16", "__fern_arr_push_u16", "__fern_arr_push_owned_u16",
     "__fern_alloc_u32", "__fern_arr_push_u32", "__fern_arr_push_owned_u32",
-    "__fn___fern_str_view_free", "__fern_raw_free", "__fern_map_hash_seed",
+    "__fn___fern_str_view_free", "__fern_raw_alloc", "__fern_raw_free", "__fern_map_hash_seed",
     "__fern_buf_new", "__fern_buf_push", "__fern_buf_push_range", "__fern_buf_push_mapped", "__fern_buf_push_bytes_mapped", "__fern_buf_push_bytes_filtered", "__fern_buf_push_filtered", "__fern_buf_push_expanded", "__fern_buf_push_bytes_expanded",
     "__fern_buf_push_byte", "__fern_buf_push_u64", "__fern_buf_push_decimal", "__fern_buf_push_base64", "__fern_buf_push_base32", "__fern_buf_decode_base32", "__fern_buf_len", "__fern_buf_clear", "__fern_buf_take",
     "__fern_buf_free",
@@ -6155,29 +6186,19 @@ pub function runtime_sync_roots(s: EmitState): string {
   return out;
 }
 
-// Under -sanitize the user `__alloc` goes through the wrapper that fills the
-// block with the poison pattern.
-pub function raw_alloc_sym(s: EmitState): string {
-  if (s.sanitize) {
-    return "__fern_raw_alloc_san";
-  }
-  return "__fern_alloc";
-}
-
 // The kernel image's stack holds the top 1 MiB of the RAM, and the heap holds
 // the rest above the image.
 pub function reset_stack_bytes(): i64 {
   return 1048576i64;
 }
 
-pub function ssa_funary_known(what: string): boolean {
-  let un: string[] = ["fsqrt", "ffloor", "fceil", "ftrunc", "fabs", "fround", "fneg", "f64_to_i32", "f64_to_i64", "f32_bits", "f32_from_bits", "f64_bits", "f64_from_bits"];
-  for x in un {
-    if (x == what) {
-      return true;
-    }
+pub function ssa_funary_known(ins: ssa.SInst): boolean {
+  let k = ins.ir_kind;
+  if (k == ir.K_I32_TO_F64) {
+    return ssa.op_width(ins) != 0;
   }
-  return what == "i32_to_f64:32" || what == "i32_to_f64:64";
+  let un: i32[] = [ir.K_FSQRT, ir.K_FFLOOR, ir.K_FCEIL, ir.K_FTRUNC, ir.K_FABS, ir.K_FROUND, ir.K_FNEG, ir.K_F64_TO_I32, ir.K_F64_TO_I64, ir.K_F32_BITS, ir.K_F32_FROM_BITS, ir.K_F32_ROUND, ir.K_F64_BITS, ir.K_F64_FROM_BITS];
+  return util.index_of_i32(un, k) >= 0;
 }
 
 pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begin: i32, tailed: boolean, s: EmitState): EmitState {
@@ -6191,7 +6212,7 @@ pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begi
 }
 
 pub function ssa_host_bare(op: string): boolean {
-  return op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms";
+  return op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
 }
 
 pub function ssa_host_kind(op: string): boolean {
@@ -6203,8 +6224,10 @@ pub function ssa_host_need(op: string): string {
     return op;
   }
   let fs: string[] = [
-    "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec", "remove_dir_all", "remove_file",
-    "create_dir_all", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "env", "stat", "lstat", "subprocess", "writer_write",
+    "pipe", "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec", "remove_dir_all", "remove_file",
+    "create_dir_all", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "clock_set",
+    "hostname", "uname_field", "getcwd", "cpu_count", "getgroups", "environ",
+    "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc",
   ];
   for x in fs {
     if (x == op) {
@@ -6293,11 +6316,11 @@ pub function ssa_prepared_loc(rows: sourcepos.SourcePos[], id: i32, s: EmitState
     return s;
   }
   let pos = rows[id];
-  return ssa_line_loc(ssa.SInst { kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col }, s);
+  return ssa_line_loc(ssa.SInst { ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col }, s);
 }
 
-pub function ssa_sext32(what: string, unsigned: boolean): boolean {
-  return what == "int_cast:i32" || (what == "int_extend" || what == "int_wrap") && !unsigned;
+pub function ssa_sext32(ins: ssa.SInst): boolean {
+  return ssa.cast_target(ins) == "i32" || (ins.ir_kind == ir.K_INT_EXTEND || ins.ir_kind == ir.K_INT_WRAP) && ins.imm != 1;
 }
 
 pub function ssa_shift_tag(tag: i32): boolean {
@@ -6403,7 +6426,7 @@ function lone_wrap(uses: i32[], imm: ssa.Imms, ins: ssa.SInst): boolean {
   if (ins.kind_tag != ssa.UNARY || ins.args.len() != 1 || ins.imm != 0 || uses[ins.result] != 1) {
     return false;
   }
-  return (ins.str == "int_cast:i32" || ins.str == "int_wrap") && !imm.is_imm[ins.args[0]];
+  return (ssa.cast_target(ins) == "i32" || ins.ir_kind == ir.K_INT_WRAP) && !imm.is_imm[ins.args[0]];
 }
 
 function signed_order(tag: i32): boolean {

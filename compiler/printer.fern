@@ -436,7 +436,7 @@ function print_block_expr(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt)
       if (print_return_only([last], depth).len() == 0) {
         return ("", f);
       }
-      if (lm.body.len() == 1) {
+      if (lm.body.len() == 1 && !is_value_let_else(tail_expr(last))) {
         return print_expr_c(tail_expr(last), parent_prec, depth, f);
       }
       return print_value_block(lm.body, tail_expr(last), true, depth, f);
@@ -881,7 +881,7 @@ function arm_expr_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32, 
   if (print_return_only([last], depth).len() == 0) {
     return ("", f);
   }
-  if (bare && body.len() == 1) {
+  if (bare && body.len() == 1 && !is_value_let_else(tail_expr(last))) {
     return print_expr_c(tail_expr(last), prec_lowest(), depth, f);
   }
   return print_value_block(body, tail_expr(last), true, depth, f);
@@ -896,7 +896,7 @@ function local_arm_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32,
       if (print_expr(set.value, depth).len() == 0) {
         return ("", f);
       }
-      if (bare && body.len() == 1) {
+      if (bare && body.len() == 1 && !is_value_let_else(set.value)) {
         return print_expr_c(set.value, prec_lowest(), depth, f);
       }
       return print_value_block(body, set.value, true, depth, f);
@@ -924,7 +924,7 @@ function print_value_block(body: ast.Stmt[], tail: ast.Expr, show_tail: boolean,
     first = ast.stmt_line(body[0]);
   }
   let (open, _, g) = take_span(f, first);
-  if (keep_list_lines(g, open, last)) {
+  if (keep_list_lines(g, open, last) || show_tail && is_value_let_else(tail)) {
     return print_value_block_lines(body, n, tail, show_tail, depth, g);
   }
   let out = "{ ";
@@ -946,28 +946,121 @@ function print_value_block(body: ast.Stmt[], tail: ast.Expr, show_tail: boolean,
 }
 
 function print_value_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: boolean, depth: i32, f: Fmt): (string, Fmt) {
-  let out = "{\n";
-  let g = f;
+  let (content, g) = print_block_lines(body, n, tail, show_tail, 0, depth + 1, f);
+  return ("{\n" + content + indent_str(depth) + "}", g);
+}
+
+// print_block_lines prints the first n statements of body and then tail, one
+// on each line at depth, after the line prev. A let-else that gives the tail
+// is a statement, and the rest of its block follows it.
+function print_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: boolean, prev: i32, depth: i32, f: Fmt): (string, Fmt) {
+  let le = value_let_else(tail);
+  let stmts: ast.Stmt[] = [];
   for i in 0..n {
-    let ln = ast.stmt_line(body[i]);
-    if (i > 0 && ln > 0 && ln != ast.stmt_line(body[i - 1]) && g.blank_before(ln)) {
+    stmts = stmts.append(body[i]);
+  }
+  if (show_tail && le.stmts.len() > 0) {
+    stmts = stmts.append(le.stmts[0]);
+  }
+  let out = "";
+  let g = f;
+  let before = prev;
+  for i in 0..stmts.len() {
+    let ln = ast.stmt_line(stmts[i]);
+    if (before > 0 && ln > 0 && ln != before && g.blank_before(ln)) {
       out += "\n";
     }
+    before = ln;
     if (ln > 0) {
-      let (lead, g1) = drain_leading(g, ln, depth + 1);
+      let (lead, g1) = drain_leading(g, ln, depth);
       out += lead;
       g = g1;
     }
-    let (text, g2) = print_stmt(body[i], depth + 1, g);
+    let (text, g2) = print_stmt(stmts[i], depth, g);
     out += text;
     g = g2;
   }
-  if (show_tail) {
-    let (tv, g3) = print_value_tail(tail, n > 0 && first_line(tail) != ast.stmt_line(body[n - 1]), depth + 1, g);
-    out += tv;
-    g = g3;
+  if (!show_tail) {
+    return (out, g);
   }
-  return (out + indent_str(depth) + "}", g);
+  if (le.stmts.len() > 0) {
+    let (rest, g3) = print_let_else_rest(le.rest, le.v, before, depth, g);
+    return (out + rest, g3);
+  }
+  let (tv, g4) = print_value_tail(tail, before > 0 && first_line(tail) != before, depth, g);
+  return (out + tv, g4);
+}
+
+// print_let_else_rest prints the rest of the block of a value let-else: its
+// statements, then the value it gives to the local v.
+function print_let_else_rest(rest: ast.Stmt[], v: string, prev: i32, depth: i32, f: Fmt): (string, Fmt) {
+  if (rest.len() == 0) {
+    return ("", f);
+  }
+  let last = rest[rest.len() - 1];
+  if let Some(set) = assign_parts(last) {
+    if (print_expr(set.place, depth) == v) {
+      return print_block_lines(rest, rest.len() - 1, set.value, true, prev, depth, f);
+    }
+  }
+  if (parser.is_missing_tail(last)) {
+    return print_block_lines(rest, rest.len() - 1, last_tail_unknown(), false, prev, depth, f);
+  }
+  return print_block_lines(rest, rest.len(), last_tail_unknown(), false, prev, depth, f);
+}
+
+function last_tail_unknown(): ast.Expr {
+  return parser.e_unknown("block tail");
+}
+
+// The let-else of a value branch, without the rest of its block (`stmts` is
+// empty when e is not one), the rest of the block, and the value local.
+struct ValueLetElse { stmts: ast.Stmt[], rest: ast.Stmt[], v: string }
+
+function is_value_let_else(e: ast.Expr): boolean {
+  return value_let_else(e).stmts.len() > 0;
+}
+
+function value_let_else(e: ast.Expr): ValueLetElse {
+  let none = ValueLetElse { stmts: [], rest: [], v: "" };
+  let ast.ExprCall(c) = e else {
+    return none;
+  };
+  let ast.ExprLambda(lm) = c.callee else {
+    return none;
+  };
+  if (c.args.len() != 0 || lm.params.len() != 0 || lm.origin != parser.ORIGIN_IF_EXPR || lm.body.len() != 3) {
+    return none;
+  }
+  let v = value_local_name(lm.body[0], lm.body[2]);
+  if (v.len() == 0) {
+    return none;
+  }
+  if let ast.StmtMatch(m) = lm.body[1] {
+    if (m.origin != "let_else" || m.arms.len() < 2) {
+      return none;
+    }
+    if (m.sugar.len() > 0) {
+      return ValueLetElse { stmts: [ast.StmtMatch { ...m, sugar: m.sugar.with(0, ast.MatchArm { ...m.sugar[0], body: [] }) }], rest: m.sugar[0].body, v: v };
+    }
+    return ValueLetElse { stmts: [ast.StmtMatch { ...m, arms: m.arms.with(0, ast.MatchArm { ...m.arms[0], body: [] }) }], rest: m.arms[0].body, v: v };
+  }
+  let ast.StmtIf(f) = lm.body[1] else {
+    return none;
+  };
+  let sg = f.sugar;
+  if (sg.origin != "let_else" || sugar_written_arms(sg).len() < 2) {
+    return none;
+  }
+  let rest = sugar_written_arms(sg)[0].body;
+  if (sg.arms.len() > 0) {
+    sg = ast.MatchSugar { ...sg, arms: sg.arms.with(0, ast.MatchArm { ...sg.arms[0], body: [] }) };
+  } else if (sg.tup.len() > 0) {
+    sg = ast.MatchSugar { ...sg, tup: sg.tup.with(0, ast.TupArm { ...sg.tup[0], body: [] }) };
+  } else {
+    sg = ast.MatchSugar { ...sg, lits: sg.lits.with(0, ast.LitArm { ...sg.lits[0], body: [] }) };
+  }
+  return ValueLetElse { stmts: [ast.StmtIf { ...f, sugar: sg }], rest: rest, v: v };
 }
 
 function print_value_tail(tail: ast.Expr, after_stmt: boolean, depth: i32, f: Fmt): (string, Fmt) {
@@ -1071,7 +1164,19 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
         gap = tr + "\n" + lead + indent_str(depth + 1);
         bf = tf;
       }
-      let (br, bf2) = print_expr_c(b.right, operand_prec(b.op, b.right, p + 1), depth, bf);
+      let right = b.right;
+      if (b.op == "|>") {
+        if let ast.ExprCall(c) = right {
+          if (c.args.len() == 0 && c.type_args.len() == 0) {
+            if let ast.ExprIdent(_) = c.callee {
+              right = c.callee;
+            } else if let ast.ExprFieldAccess(_) = c.callee {
+              right = c.callee;
+            }
+          }
+        }
+      }
+      let (br, bf2) = print_expr_c(right, operand_prec(b.op, right, p + 1), depth, bf);
       let inner = bl + gap + b.op + " " + br;
       if (p < parent_prec) {
         return ("(" + inner + ")", bf2);
@@ -1705,7 +1810,7 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: boolean): string {
           if (ni > 0) {
             np += ", ";
           }
-          if (pv_pattern_name(pv.nested[ni]).len() > 0) {
+          if (parser.pattern_needs_probe(pv.nested[ni])) {
             np += print_pattern_ctx(pv.nested[ni], true);
           } else {
             np += payload_slot(pv, parser.payload_binder(pv, ni));
@@ -1714,7 +1819,8 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: boolean): string {
         return np + ")";
       }
       if (pv.tup_kinds.len() > 0) {
-        return head + "(" + print_tuple_elems(pv.tup_kinds, pv.tup_binds, pv.tup_lits, pv.tup_pats) + ")";
+        let tuple = print_tuple_elems(pv.tup_kinds, pv.tup_binds, pv.tup_lits, pv.tup_pats);
+        return if (pv.type_name.len() == 0) { tuple } else { head + "(" + tuple + ")" };
       }
       if (pv.binding.len() == 0) {
         if (always_parens && !pv.type_name.contains(".")) {
@@ -1727,20 +1833,6 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: boolean): string {
         out = out + ", " + payload_slot(pv, pv.extra_bindings[i]);
       }
       return out + ")";
-    }
-  }
-}
-
-function pv_pattern_name(pat: ast.Pattern): string {
-  match (pat) {
-    ast.PatLiteral(_) => {
-      return "";
-    },
-    ast.PatVariant(v) => {
-      return v.type_name;
-    },
-    ast.PatWildcard(_) => {
-      return "";
     }
   }
 }
@@ -1906,7 +1998,7 @@ function print_record_fields(pv: ast.PatVariant): string {
     }
     let field = pv.field_names[i];
     let slot = payload_slot(pv, parser.payload_binder(pv, i));
-    if (i < pv.nested.len() && pv_pattern_name(pv.nested[i]).len() > 0) {
+    if (i < pv.nested.len() && parser.pattern_needs_probe(pv.nested[i])) {
       slot = print_pattern_ctx(pv.nested[i], true);
     }
     out += field;
@@ -1927,35 +2019,6 @@ function rest_suffix(rest_written: boolean, n: i32): string {
   return "..";
 }
 
-function print_struct_arm(a: ast.StructArm): string {
-  if (a.is_wild) {
-    if (a.at_binding.len() > 0) {
-      return a.at_binding + " @ _";
-    }
-    return "_";
-  }
-  let out = a.type_name + " { ";
-  for i in 0..a.fields.len() {
-    if (i > 0) {
-      out += ", ";
-    }
-    out += a.fields[i];
-    if (a.field_kinds[i] == 2) {
-      out = out + ": " + print_lit(a.field_lits[i]);
-    } else if (a.field_kinds[i] == 3) {
-      out = out + ": " + print_pattern_ctx(a.field_pats[i], true);
-    } else if (a.binds[i] != a.fields[i]) {
-      out = out + ": " + a.binds[i];
-    }
-  }
-  out += rest_suffix(a.rest_written, a.fields.len());
-  out += " }";
-  if (a.at_binding.len() > 0) {
-    return a.at_binding + " @ " + out;
-  }
-  return out;
-}
-
 struct WrittenArm { head: string, body: ast.Stmt[], guard: ast.Expr, has_guard: boolean, line: i32 }
 
 function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
@@ -1974,7 +2037,7 @@ function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
     }
     return out;
   }
-  let n = sg.tup.len() + sg.strct.len() + sg.lits.len();
+  let n = sg.tup.len() + sg.lits.len();
   while (i < n) {
     let head = "";
     let body: ast.Stmt[] = [];
@@ -1992,22 +2055,14 @@ function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
         head = head + " | " + print_tup_arm(sg.tup[i]);
       }
     } else {
-      if (sg.strct.len() > 0) {
-        head = print_struct_arm(sg.strct[i]);
-        body = sg.strct[i].body;
-        line = sg.strct[i].line;
-        guard = sg.strct[i].guard;
-        has_guard = sg.strct[i].has_guard;
-      } else {
-        head = print_lit_pat(sg.lits[i]);
-        body = sg.lits[i].body;
-        line = sg.lits[i].line;
-        guard = sg.lits[i].guard;
-        has_guard = sg.lits[i].has_guard;
-        while (i + 1 < n && sg.lits[i + 1].alt_cont) {
-          i += 1;
-          head = head + " | " + print_lit_pat(sg.lits[i]);
-        }
+      head = print_lit_pat(sg.lits[i]);
+      body = sg.lits[i].body;
+      line = sg.lits[i].line;
+      guard = sg.lits[i].guard;
+      has_guard = sg.lits[i].has_guard;
+      while (i + 1 < n && sg.lits[i + 1].alt_cont) {
+        i += 1;
+        head = head + " | " + print_lit_pat(sg.lits[i]);
       }
     }
     out = out.append(WrittenArm { head: head, body: body, guard: guard, has_guard: has_guard, line: line });
@@ -2455,171 +2510,6 @@ function print_stmt_inline(st: ast.Stmt, depth: i32): string {
   return text;
 }
 
-pub struct ForCSugar { init: ast.Stmt[], cond: ast.Expr, step: ast.Stmt[], body: ast.Stmt[], label: string }
-
-pub function as_c_for(ifs: ast.StmtIf): Option[ForCSugar] {
-  if (!ast.is_true_literal(ifs.cond) || ifs.else_body.len() != 0) {
-    return None;
-  }
-  let outer = ifs.then_body;
-  if (outer.len() < 2) {
-    return None;
-  }
-  let flag = "";
-  match (outer[outer.len() - 2]) {
-    ast.StmtVar(v) => {
-      if (is_forc_name(v.name) && ast.is_true_literal(v.init)) {
-        flag = v.name;
-      }
-    },
-    _ => {}
-  }
-  if (flag.len() == 0) {
-    return None;
-  }
-  let wbody: ast.Stmt[] = [];
-  let label = "";
-  let have_while = false;
-  match (outer[outer.len() - 1]) {
-    ast.StmtWhile(w) => {
-      if (ast.is_true_literal(w.cond)) {
-        wbody = w.body;
-        label = w.label;
-        have_while = true;
-      }
-    },
-    _ => {}
-  }
-  if (!have_while || wbody.len() < 3) {
-    return None;
-  }
-
-  let step: ast.Stmt[] = [];
-  let step_ok = false;
-  match (wbody[0]) {
-    ast.StmtIf(s) => {
-      if (is_not_of_ident(s.cond, flag) && s.else_body.len() == 0) {
-        step = s.then_body;
-        step_ok = true;
-      }
-    },
-    _ => {}
-  }
-  if (!step_ok) {
-    return None;
-  }
-
-  let assign_ok = false;
-  match (wbody[1]) {
-    ast.StmtAssign(a) => {
-      if (a.target == flag && expr_is_false(a.value)) {
-        assign_ok = true;
-      }
-    },
-    _ => {}
-  }
-  if (!assign_ok) {
-    return None;
-  }
-
-  let cond: ast.Expr = ast.ExprBool { value: true, line: 0, col: 0 };
-  let cond_ok = false;
-  match (wbody[2]) {
-    ast.StmtIf(c) => {
-      if (c.else_body.len() == 0 && c.then_body.len() == 1) {
-        match (c.then_body[0]) {
-          ast.StmtBreak(b) => {
-            if (b.label.len() == 0) {
-              match (c.cond) {
-                ast.ExprUnary(u) => {
-                  if (u.op == "!") {
-                    cond = u.operand;
-                    cond_ok = true;
-                  }
-                },
-                _ => {}
-              }
-            }
-          },
-          _ => {}
-        }
-      }
-    },
-    _ => {}
-  }
-  if (!cond_ok) {
-    return None;
-  }
-
-  let init: ast.Stmt[] = [];
-  let ii = 0;
-  while (ii + 2 < outer.len()) {
-    init = init.append(outer[ii]);
-    ii += 1;
-  }
-  let body: ast.Stmt[] = [];
-  for bi in 3..wbody.len() {
-    body = body.append(wbody[bi]);
-  }
-  return Some(ForCSugar { init: init, cond: cond, step: step, body: body, label: label });
-}
-
-function is_forc_name(name: string): boolean {
-  return name.len() > 7 && name.starts_with("__forc_");
-}
-
-function expr_is_false(e: ast.Expr): boolean {
-  match (e) {
-    ast.ExprBool(b) => {
-      return !b.value;
-    },
-    _ => {
-      return false;
-    }
-  }
-}
-
-function is_not_of_ident(e: ast.Expr, name: string): boolean {
-  match (e) {
-    ast.ExprUnary(u) => {
-      if (u.op != "!") {
-        return false;
-      }
-      match (u.operand) {
-        ast.ExprIdent(id) => {
-          return id.name == name;
-        },
-        _ => {
-          return false;
-        }
-      }
-    },
-    _ => {
-      return false;
-    }
-  }
-}
-
-function print_c_for(fc: ForCSugar, depth: i32, f: Fmt): (string, Fmt) {
-  let init = "";
-  if (fc.init.len() == 1) {
-    init = strip_semi(print_stmt_inline(fc.init[0], depth));
-  }
-  let step = "";
-  if (fc.step.len() == 1) {
-    step = strip_semi(print_stmt_inline(fc.step[0], depth));
-  }
-  let (body, g) = print_block(fc.body, depth, f);
-  return (loop_label(fc.label) + "for (" + init + "; " + print_expr(fc.cond, depth) + "; " + step + ") " + body, g);
-}
-
-function strip_semi(s: string): string {
-  if (s.len() > 0 && s[s.len() - 1] == b';') {
-    return slice_unchecked(s, 0, s.len() - 1).to_owned();
-  }
-  return s;
-}
-
 function print_if_chain(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
   let (cond_text, cf) = print_expr_c(ifs.cond, prec_lowest(), depth, f);
   let (then_text, g) = print_block(ifs.then_body, depth, cf);
@@ -2945,13 +2835,7 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
       return (xv + ";", xf);
     },
     ast.StmtIf(ifs) => {
-      match (as_c_for(ifs)) {
-        Some(fc) => {
-          return print_c_for(fc, depth, f);
-        },
-        None => {}
-      }
-      if (ifs.sugar.tup.len() > 0 || ifs.sugar.strct.len() > 0 || ifs.sugar.lits.len() > 0 || ifs.sugar.arms.len() > 0) {
+      if (ifs.sugar.tup.len() > 0 || ifs.sugar.lits.len() > 0 || ifs.sugar.arms.len() > 0) {
         if (ifs.sugar.origin == "if_let") {
           return print_sugared_if_let(ifs.sugar, depth, f);
         }
@@ -3595,7 +3479,7 @@ function print_type_alias(a: parser.TypeAlias): string {
     }
     out += a.variants[i];
     if (i < a.variant_args.len() && a.variant_args[i].len() > 0) {
-      out = out + "[" + a.variant_args[i] + "]";
+      out = out + "[" + a.variant_args[i].join(", ") + "]";
     }
   }
   return out + ";\n";

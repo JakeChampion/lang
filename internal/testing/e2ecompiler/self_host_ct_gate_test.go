@@ -356,6 +356,37 @@ function main(): i32 {
   return 6;
 }
 `, false},
+	{"mldsa", `import "std/crypto/mldsa";
+
+function filled(n: i32, seed: i32): u8[] {
+  let b: u8[] = __alloc_u8(n);
+  let i: i32 = 0;
+  while (i < n) {
+    b = b.with(i, ((i * 29 + seed) & 255) as u8);
+    i = i + 1;
+  }
+  return b;
+}
+
+function main(): i32 {
+  let seed: u8[] = filled(32, 3);
+  let rnd: u8[] = filled(32, 5);
+  let message: u8[] = filled(40, 9);
+  __ct_secret(seed);
+  __ct_secret(rnd);
+  let Ok(k) = mldsa.keygen_derand(seed) else { return 1; };
+  __ct_public(k.public_key);
+  let Ok(hedged) = mldsa.sign_derand(k.private_key, message, [], rnd) else { return 2; };
+  let Ok(fixed) = mldsa.sign_deterministic(k.private_key, message, []) else { return 3; };
+  if (!mldsa.verify(k.public_key, message, [], hedged)) {
+    return 4;
+  }
+  if (!mldsa.verify(k.public_key, message, [], fixed)) {
+    return 5;
+  }
+  return 0;
+}
+`, false},
 	{"hpke", `import "std/crypto/hpke";
 
 function filled(n: i32, seed: i32): u8[] {
@@ -745,6 +776,74 @@ function main(): i32 {
   return 0;
 }
 `, false},
+	{"xchacha20poly1305", `import "std/crypto/chacha20poly1305";
+
+function filled(n: i32, seed: i32): u8[] {
+  let b: u8[] = __alloc_u8(n);
+  for i in 0..n {
+    b = b.with(i, (i * 31 + seed) as u8);
+  }
+  return b;
+}
+
+function main(): i32 {
+  let key = filled(32, 7);
+  let plain = filled(100, 3);
+  __ct_secret(key);
+  __ct_secret(plain);
+  let Ok(k) = chacha20poly1305.key(key) else { return 2; };
+  let nonce = filled(24, 9);
+  let Ok(sealed) = k.seal_xchacha(nonce, plain, filled(5, 1)) else { return 3; };
+  __ct_public(sealed);
+  let Ok(opened) = k.open_xchacha(nonce, sealed, filled(5, 1)) else { return 4; };
+  let bad = sealed.with(0, sealed[0] ^ 1u8);
+  if let Ok(_) = k.open_xchacha(nonce, bad, filled(5, 1)) { return 5; }
+  __ct_public(opened);
+  if (opened.len() != 100 || opened[99] != filled(100, 3)[99]) { return 1; }
+  return 0;
+}
+`, false},
+	{"sha256", `import "std/crypto";
+
+function filled(n: i32, seed: i32): u8[] {
+  let b: u8[] = __alloc_u8(n);
+  for i in 0..n {
+    b = b.with(i, (i * 13 + seed) as u8);
+  }
+  return b;
+}
+
+function main(): i32 {
+  let msg = filled(200, 5);
+  let long_key = filled(100, 11);
+  __ct_secret(msg);
+  __ct_secret(long_key);
+  let digest = crypto.sha256(msg);
+  let streamed = crypto.sha256_new().update(msg[0:70]).update(msg[70:200]).finish();
+  let mac = crypto.hmac_sha256(long_key, msg);
+  let lanes = crypto.sha256_new().x8().blocks(filled(512, 1));
+  __ct_public(digest);
+  __ct_public(streamed);
+  __ct_public(mac);
+  if (digest.len() != 32 || mac.len() != 32 || digest[0] != streamed[0] || lanes.word(0, 0) == 0u32 && lanes.word(1, 0) == 0u32) { return 1; }
+  return 0;
+}
+`, false},
+	{"argon2id", `import "std/crypto/argon2id";
+
+function main(): i32 {
+  let password: u8[] = __alloc_u8(21);
+  for i in 0..21 {
+    password = password.with(i, (i * 17 + 3) as u8);
+  }
+  __ct_secret(password);
+  let p = argon2id.Params { ...argon2id.defaults(), memory_kib: 32, passes: 2, lanes: 1 };
+  let Ok(tag) = argon2id.key(password, "somesalt".as_bytes(), p) else { return 2; };
+  __ct_public(tag);
+  if (tag.len() != 32) { return 1; }
+  return 0;
+}
+`, false},
 	{"hotp", `import "std/crypto";
 
 function main(): i32 {
@@ -780,6 +879,7 @@ func ctCompile(t *testing.T, runner []string, cli, stdlib, target string) map[st
 		}
 		bin := filepath.Join(dir, c.name)
 		cmd := runX86_64Bin(runner, cli, "-target", target, "-o", bin, src, stdlib)
+		cmd.Env = ctBuildEnv()
 		if msg, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("self-host CLI -target %s %s: %v\n%s", target, c.name, err, msg)
 		}
@@ -789,6 +889,12 @@ func ctCompile(t *testing.T, runner []string, cli, stdlib, target string) map[st
 		bins[c.name] = bin
 	}
 	return bins
+}
+
+// valgrind decodes no SHA extension instruction on x86-64, so a gate binary
+// takes the SHA rounds of std/crypto there.
+func ctBuildEnv() []string {
+	return append(childEnv(), "FERN_DEBUG_NO_SHA_EXT=1")
 }
 
 func exitOf(t *testing.T, cmd *exec.Cmd) (int, string) {

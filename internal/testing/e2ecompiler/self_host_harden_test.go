@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"debug/elf"
 	"encoding/binary"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -133,6 +134,8 @@ function main(): i32 {
   buf_push(b, " ");
   buf_push_decimal(b, (crypto.sha1_new().x8().blocks(__alloc_u8(512)).word(0, 7) & 255 as u32) as u64);
   buf_push(b, " ");
+  buf_push_decimal(b, __sha256x8_hw_blocks(__alloc_u8(256), __alloc_u8(512))[0] as u64);
+  buf_push(b, " ");
   buf_push_decimal(b, sealed_len());
   buf_push(b, " ");
   buf_push_decimal(b, stream_byte());
@@ -149,7 +152,7 @@ function main(): i32 {
 }
 `
 
-const hardenFramesWant = "1219131554 891568578 186 169 229 31 98 31 framed"
+const hardenFramesWant = "1219131554 891568578 186 169 229 20 31 98 31 framed"
 
 // hardenFrameHelpers are the hand-written runtime helpers that hardenFramesSrc
 // links. The ones it also runs have a PAC control each.
@@ -169,11 +172,23 @@ var hardenFrameHelpers = []struct {
 	{"__fern_sha256_hw_blocks:", true},
 	{"__fern_sha1_hw_blocks:", true},
 	{"__fern_sha1x8_hw_blocks:", true},
+	{"__fern_sha256x8_hw_blocks:", true},
 	{"__fern_chacha20_xor_into:", true},
 	{"__fern_chacha20_poly1305_seal_into:", true},
 	{"__fn___fern_subprocess:", false},
 	{"__fern_oob_abort_leaf:", false},
 }
+
+const hardenTaskSrc = `import "std/async";
+function main(): i32 {
+    let f: async.Future[i32] = async.spawn((): i32 => 41 + 1);
+    match (async.block_on(f)) {
+        Some(v) => { print("task " + v.to_string() + "\n"); },
+        None => { print("task failed\n"); },
+    }
+    return 0;
+}
+`
 
 const hardenAbortSrc = `@noinline
 function pick(xs: i32[], i: i32): i32 {
@@ -236,6 +251,9 @@ func TestSelfHostHardenArm64(t *testing.T) {
 		if !btiNote(t, hard) {
 			t.Fatal("the -harden image has no PT_GNU_PROPERTY asking for BTI")
 		}
+		if noteFeatures(t, hard)&2 == 0 {
+			t.Error("the -harden image signs its return addresses, but its PT_GNU_PROPERTY has no PAC bit")
+		}
 		for _, bin := range []string{plain, hard} {
 			if out := runHardened(t, qemu, bin); out != hardenWant {
 				t.Errorf("%s printed %q, want %q", filepath.Base(bin), out, hardenWant)
@@ -253,6 +271,24 @@ func TestSelfHostHardenArm64(t *testing.T) {
 		auth := binary.LittleEndian.AppendUint32(nil, 0xd50323bf)
 		if bytes.Count(img, sign) == 0 || bytes.Count(img, auth) < bytes.Count(img, sign) {
 			t.Fatalf("the -harden image has %d paciasp and %d autiasp, want every framed function to sign and each of its exits to authenticate", bytes.Count(img, sign), bytes.Count(img, auth))
+		}
+		if n, faults := signedStateRows(t, plain); n != 0 || len(faults) != 0 {
+			t.Errorf("an image built without -harden has %d signed-state unwind rows: %v", n, faults)
+		}
+		n, faults := signedStateRows(t, hard)
+		if n == 0 {
+			t.Fatal("the -harden image has no signed-state unwind row, so an unwinder reads each signed return address as a plain one")
+		}
+		for _, fault := range faults {
+			t.Error(fault)
+		}
+		// The control proves that the walk reports a row with no signature.
+		unpaired := filepath.Join(dir, "unpaired-rows")
+		if err := os.WriteFile(unpaired, bytes.ReplaceAll(img, auth, binary.LittleEndian.AppendUint32(nil, 0xd503201f)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, faults := signedStateRows(t, unpaired); len(faults) == 0 {
+			t.Fatal("the unwind row check accepts an image whose signed-state rows follow no autiasp")
 		}
 		if authenticated {
 			// PACIASP is also a BTI target, so the control keeps a pad in its place.
@@ -316,6 +352,9 @@ func TestSelfHostHardenArm64(t *testing.T) {
 		linked := link("linked", text)
 		if !btiNote(t, linked) {
 			t.Fatal("the linked -harden image has no PT_GNU_PROPERTY asking for BTI")
+		}
+		if noteFeatures(t, linked)&2 == 0 {
+			t.Error("the linked -harden image has no PAC bit in its PT_GNU_PROPERTY")
 		}
 		if out := runHardened(t, qemu, linked); out != hardenWant {
 			t.Errorf("printed %q, want %q", out, hardenWant)
@@ -504,6 +543,50 @@ func TestSelfHostHardenArm64(t *testing.T) {
 		t.Logf("PAC runtime frame controls passed (%s)", mode)
 	})
 
+	t.Run("profile-frames", func(t *testing.T) {
+		// The task, leak-check and sanitizer helpers are hand-written frames too.
+		task := filepath.Join(dir, "task.fern")
+		if err := os.WriteFile(task, []byte(hardenTaskSrc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct {
+			name, src, helper, want string
+			flags, env              []string
+		}{
+			{"task", task, "__fern_task_close_drop:", "task 42", nil, nil},
+			{"leak-check", src, "__fern_lc_report:", hardenWant, nil, []string{"FERN_LEAKCHECK=1"}},
+			{"sanitize", src, "__fern_san_class:", hardenWant, []string{"-sanitize"}, nil},
+		} {
+			build := func(out string, extra ...string) {
+				t.Helper()
+				args := append(append(append([]string{"-harden"}, tc.flags...), extra...), "-target", "arm64-linux", "-o", out, tc.src, stdlib)
+				cmd := exec.Command(cli, args...)
+				cmd.Env = append(os.Environ(), tc.env...)
+				if msg, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("%s: compile: %v\n%s", tc.name, err, msg)
+				}
+			}
+			asm := filepath.Join(dir, tc.name+".s")
+			bin := filepath.Join(dir, tc.name)
+			build(asm, "-emit", "asm")
+			build(bin)
+			raw, err := os.ReadFile(asm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(raw), "\n"+tc.helper+"\n") {
+				t.Fatalf("%s: the program does not link %s", tc.name, strings.TrimSuffix(tc.helper, ":"))
+			}
+			for _, fault := range unsignedFrames(string(raw)) {
+				t.Errorf("%s: -harden frame without a signature: %s", tc.name, fault)
+			}
+			out, _ := runArm64Bin(qemu, bin).CombinedOutput()
+			if got := strings.TrimSpace(string(out)); !strings.HasPrefix(got, tc.want) {
+				t.Errorf("%s: printed %q, want it to start with %q", tc.name, got, tc.want)
+			}
+		}
+	})
+
 	t.Run("refusals", func(t *testing.T) {
 		for _, args := range [][]string{
 			{"-harden", "-target", "arm64-darwin", "-emit", "asm", "-o", filepath.Join(dir, "x.s"), src, stdlib},
@@ -634,6 +717,13 @@ func cpuEnforces(qemu, flag string) bool {
 
 func btiNote(t *testing.T, path string) bool {
 	t.Helper()
+	return noteFeatures(t, path)&1 != 0
+}
+
+// noteFeatures is the GNU_PROPERTY_AARCH64_FEATURE_1_AND word of the image's
+// PT_GNU_PROPERTY note: bit 0 is BTI and bit 1 is PAC. It is 0 with no note.
+func noteFeatures(t *testing.T, path string) uint32 {
+	t.Helper()
 	f, err := elf.Open(path)
 	if err != nil {
 		t.Fatal(err)
@@ -648,12 +738,12 @@ func btiNote(t *testing.T, path string) bool {
 			t.Fatal(err)
 		}
 		for off := 16; off+12 <= len(b); off += 8 + int((binary.LittleEndian.Uint32(b[off+4:])+7)&^7) {
-			if binary.LittleEndian.Uint32(b[off:]) == 0xc0000000 && binary.LittleEndian.Uint32(b[off+8:])&1 != 0 {
-				return true
+			if binary.LittleEndian.Uint32(b[off:]) == 0xc0000000 {
+				return binary.LittleEndian.Uint32(b[off+8:])
 			}
 		}
 	}
-	return false
+	return 0
 }
 
 func runHardened(t *testing.T, qemu, bin string) string {
@@ -705,4 +795,135 @@ func signalOf(err error) syscall.Signal {
 		return 0
 	}
 	return ws.Signal()
+}
+
+// signedStateRows walks the call frame instructions of the image's .eh_frame
+// and counts the DW_CFA_AARCH64_negate_ra_state rows. A fault is a paciasp
+// or an autiasp that an FDE covers with no such row directly after it, or a
+// row at any other address.
+func signedStateRows(t *testing.T, path string) (rows int, faults []string) {
+	t.Helper()
+	name := filepath.Base(path)
+	fault := func(format string, args ...any) {
+		faults = append(faults, name+": "+fmt.Sprintf(format, args...))
+	}
+	img, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := elf.NewFile(bytes.NewReader(img))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileOff := func(vaddr uint64) uint64 {
+		for _, p := range f.Progs {
+			if p.Type == elf.PT_LOAD && vaddr >= p.Vaddr && vaddr < p.Vaddr+p.Filesz {
+				return vaddr - p.Vaddr + p.Off
+			}
+		}
+		t.Fatalf("%s: no PT_LOAD holds %#x", name, vaddr)
+		return 0
+	}
+	var hdr *elf.Prog
+	for _, p := range f.Progs {
+		if p.Type == elf.PT_GNU_EH_FRAME {
+			hdr = p
+		}
+	}
+	if hdr == nil {
+		t.Fatalf("%s has no PT_GNU_EH_FRAME", name)
+	}
+	// The second header field is the pc-relative address of .eh_frame.
+	ehVAddr := uint64(int64(hdr.Vaddr+4) + int64(int32(binary.LittleEndian.Uint32(img[hdr.Off+4:]))))
+	uleb := func(b []byte) (uint64, []byte) {
+		var v uint64
+		for shift := 0; ; shift += 7 {
+			c := b[0]
+			b = b[1:]
+			v |= uint64(c&0x7f) << shift
+			if c&0x80 == 0 {
+				return v, b
+			}
+		}
+	}
+	codeAlign := map[uint64]uint64{}
+	flips := map[uint64]bool{}
+	for vaddr := ehVAddr; ; {
+		off := fileOff(vaddr)
+		ln := uint64(binary.LittleEndian.Uint32(img[off:]))
+		if ln == 0 {
+			break
+		}
+		body := img[off+4 : off+4+ln]
+		cie := binary.LittleEndian.Uint32(body)
+		if cie == 0 {
+			aug, rest, ok := bytes.Cut(body[5:], []byte{0})
+			if !ok || string(aug) != "zR" {
+				t.Fatalf("%s: a CIE with the augmentation %q, want zR", name, aug)
+			}
+			codeAlign[vaddr], _ = uleb(rest)
+			vaddr += 4 + ln
+			continue
+		}
+		caf, ok := codeAlign[vaddr+4-uint64(cie)]
+		if !ok {
+			t.Fatalf("%s: the FDE at %#x names no CIE", name, vaddr)
+		}
+		start := uint64(int64(vaddr+8) + int64(int32(binary.LittleEndian.Uint32(body[4:]))))
+		end := start + uint64(binary.LittleEndian.Uint32(body[8:]))
+		augLen, ins := uleb(body[12:])
+		ins = ins[augLen:]
+		loc := start
+		for len(ins) > 0 {
+			op := ins[0]
+			ins = ins[1:]
+			operands := 0
+			switch {
+			case op>>6 == 1:
+				loc += uint64(op&0x3f) * caf
+			case op>>6 == 2:
+				operands = 1
+			case op>>6 == 3, op == 0x00, op == 0x0a, op == 0x0b:
+			case op == 0x02:
+				loc += uint64(ins[0]) * caf
+				ins = ins[1:]
+			case op == 0x03:
+				loc += uint64(binary.LittleEndian.Uint16(ins)) * caf
+				ins = ins[2:]
+			case op == 0x04:
+				loc += uint64(binary.LittleEndian.Uint32(ins)) * caf
+				ins = ins[4:]
+			case op == 0x0c:
+				operands = 2
+			case op == 0x0d, op == 0x0e:
+				operands = 1
+			case op == 0x2d:
+				if flips[loc] {
+					fault("two signed-state rows at %#x", loc)
+				}
+				flips[loc] = true
+				rows++
+			default:
+				t.Fatalf("%s: the FDE of %#x has the call frame instruction %#x, which this walk does not read", name, start, op)
+			}
+			for ; operands > 0; operands-- {
+				_, ins = uleb(ins)
+			}
+		}
+		for pc := start; pc+4 <= end; pc += 4 {
+			w := binary.LittleEndian.Uint32(img[fileOff(pc):])
+			if w != 0xd503233f && w != 0xd50323bf {
+				continue
+			}
+			if !flips[pc+4] {
+				fault("no signed-state row follows the paciasp or autiasp at %#x", pc)
+			}
+			delete(flips, pc+4)
+		}
+		vaddr += 4 + ln
+	}
+	for pc := range flips {
+		fault("a signed-state row at %#x follows no paciasp or autiasp", pc)
+	}
+	return rows, faults
 }

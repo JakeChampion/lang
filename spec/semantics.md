@@ -54,7 +54,7 @@ The cases themselves are run by `TestFernFixtures` like any other, so
 "pinned" means the behaviour is checked on every backend the case opts
 into, not merely that a file exists.
 
-**162 of 165** claims are pinned by a conformance case. The remaining
+**181 of 184** claims are pinned by a conformance case. The remaining
 **three are freedoms** — see below. There are no gaps left.
 
 ## Freedoms are not gaps
@@ -151,6 +151,7 @@ of them.
 | `ML-08` | `docs/MODE-LATTICE.md` | An `if` or `match` expression whose arms build fresh arrays can be lent as a view, and the chosen arm's storage lives until the view's last use | `view_of_branch_value` |
 | `ML-09` | `docs/MODE-LATTICE.md` | A local array view accepts a matching owned array, literal, or temporary and preserves its contents across owner updates | `local_array_views_keep_their_storage` |
 | `ML-10` | `docs/MODE-LATTICE.md` | A `[T]` view of the storage of an inner block may not be stored in a variable of an outer block (`E063`), on its own, inside an aggregate, or through a container method such as `append` | `diag_e063_view_stored_past_its_block` |
+| `ML-11` | `docs/MODE-LATTICE.md` | A `for` loop over an `own` parameter borrows the parameter, so the function can use the parameter after the loop | `own_param_iterated_then_used` |
 | `EO-01` | `docs/EVALUATION-ORDER.md` | A call evaluates its callee or receiver before arguments, then evaluates positional arguments from left to right | `evaluation_order_effects` |
 | `EO-02` | `docs/EVALUATION-ORDER.md` | Named arguments evaluate in parameter declaration order, and omitted arguments use constant defaults | `evaluation_order_effects` |
 | `EO-03` | `docs/EVALUATION-ORDER.md` | Operands, indices, slices, and aggregate contents follow the specified evaluation order | `evaluation_order_effects` |
@@ -169,8 +170,14 @@ of them.
 | `MC-08` | `docs/MUST-CONSUME.md` | A value that the statements after a `let ... else` consume, and that its else arm consumes, is consumed | `must_consume_let_else` |
 | `MC-09` | `docs/MUST-CONSUME.md` | An else arm of a `let ... else` that leaves the function before it consumes a `@must_consume` value is rejected (`E067`) | `diag_e067_let_else_return` |
 | `MC-10` | `docs/MUST-CONSUME.md` | A match on a struct pattern consumes its subject | `must_consume_struct_pattern` |
+| `MC-11` | `docs/MUST-CONSUME.md` | A receiver without `own` of a `@must_consume` type carries the obligation, so a method that only reads it is rejected (`E067`) | `diag_e067_borrowed_receiver` |
+| `MC-12` | `docs/MUST-CONSUME.md` | `@must_consume` with a derive whose method reads a value without `own` is `P001`, and `cmp.Default` can apply | `diag_must_consume_derive` |
 | `SE-01` | `docs/SECRET-TYPES.md` | A `@secret` record reads its fields like any other record, and an array that another value still holds keeps its elements after the record goes away | `secret_record_keeps_a_shared_array` |
 | `SE-02` | `docs/SECRET-TYPES.md` | `@secret` applies only to a `struct` declaration (`P001`) | `diag_secret_on_a_function` |
+| `SE-03` | `docs/SECRET-TYPES.md` | A struct can have both `@value` and `@secret`, and a value record that another binding holds keeps its bytes after an `own` call releases one holder | `secret_value_record` |
+| `SE-04` | `docs/SECRET-TYPES.md` | An attribute that occurs two times on one declaration is `P001` | `diag_secret_twice` |
+| `SE-05` | `docs/SECRET-TYPES.md` | A nested record or tuple that another value still holds keeps its fields after the `@secret` record that held it goes away | `secret_record_keeps_a_shared_nested_record` |
+| `SE-06` | `docs/SECRET-TYPES.md` | An enum value that another value still holds keeps its fields after the `@secret` record that held it goes away | `secret_record_keeps_a_shared_enum` |
 | `WK-01` | `docs/WORKERS.md` | A `send` parameter admits only a send-safe argument; a closure written at the call crosses with send-safe captures and result, and a function value does not (`E100`) | `diag_e100` |
 | `WK-02` | `docs/WORKERS.md` | `worker.spawn` runs its closure once and `join` returns the result, with the same contents on every engine | `worker_spawn_join` |
 | `WK-03` | `docs/WORKERS.md` | A `Worker` is `@must_consume`, so a spawned worker that is not joined is rejected (`E067`) | `diag_e067_worker_unjoined` |
@@ -197,6 +204,7 @@ of them.
 | `ST-04` | `docs/STRINGS-SOTA.md` | `slice_unchecked(s, a, b)` aborts when its bounds are out of range | `slice_unchecked_oob` |
 | `SC-01` | `docs/SAFETY-CONTRACT.md` | A call to an unsafe function is accepted only inside an `unsafe` block, through a direct call, a method, a trait object, a bound type parameter, an import, or a closure that holds its own block (`E095` otherwise) | `unsafe_block_accepts_obligations` |
 | `SC-02` | `docs/SAFETY-CONTRACT.md` | A call to a raw builtin (the raw allocation, load, store, copy, fill and release builtins, the box count helpers, `__arr_set_len`, the heap checkpoints, the `__c_call` forms, the task hooks and the syscall floor) is accepted only inside an `unsafe` block, in a function body or in a closure (`E095` otherwise) | `unsafe_block_accepts_raw_builtins` |
+| `SC-03` | `docs/SAFETY-CONTRACT.md` | A byte count that passes the largest `i32` stops the program before the raw allocation or copy; the count is not narrowed first, so a product that wraps to a small `i32` is refused too | `alloc_size_wrapped_product_stops` |
 | `RH-01` | `docs/security/HANDLE-AUDIT.md` | A handle whose `close` consumes its receiver cannot be closed twice; the first close is not the local's last use (`E051`) | `diag_e051_handle_closed_twice` |
 | `RH-02` | `docs/security/HANDLE-AUDIT.md` | A handle is not read after a consuming close (`E051`) | `diag_e051_handle_read_after_close` |
 | `RH-03` | `docs/security/HANDLE-AUDIT.md` | A handle passed to an `own` parameter is not used after the transfer (`E051`) | `diag_e051_handle_used_after_transfer` |
@@ -237,6 +245,17 @@ of them.
 | `RH-38` | `docs/security/HANDLE-AUDIT.md` | A local holder and a global callee with the same name keep separate identities in the ownership analysis | `field_holder_shadows_callee` |
 | `RH-39` | `docs/security/HANDLE-AUDIT.md` | A for-each binding of a borrowed array passes to an `own` parameter at its last use when its type cannot hold a handle, and the array keeps its elements | `own_for_element_of_borrowed_array` |
 | `RH-40` | `docs/security/HANDLE-AUDIT.md` | An empty None is fresh, so a match that consumes an owned source can retain its owned result as a field of an owned literal | `owned_match_results_rebuild_literal` |
+| `RH-41` | `docs/security/HANDLE-AUDIT.md` | A declared function lends each borrowed argument to its result, so a use of a record that holds the argument after its close is refused (`E050`) | `diag_e050_handle_kept_by_borrowing_call` |
+| `RH-42` | `docs/security/HANDLE-AUDIT.md` | A function that returns its borrowed handle lends the handle to its result, so a read of the result after the close is refused (`E050`) | `diag_e050_handle_returned_by_borrowing_call` |
+| `RH-43` | `docs/security/HANDLE-AUDIT.md` | A borrowed argument or receiver lends only to a result that can hold a handle of its kind | `handle_lent_only_to_a_result_of_its_kind` |
+| `RH-44` | `docs/security/HANDLE-AUDIT.md` | A field of an `own` parameter moves to an `own` parameter in a match tag when every arm leaves the statement | `owned_field_moves_in_match_tag` |
+| `RH-45` | `docs/security/HANDLE-AUDIT.md` | A handle that moves into the literal argument of a call belongs to the local that the call initializes, and a later borrow of that local is not a loan of the handle | `owner_moved_into_an_argument_lends_through_its_holder` |
+| `RH-46` | `docs/security/HANDLE-AUDIT.md` | A local that borrows a handle directly keeps the loan after the handle moves into another local (`E050`) | `diag_e050_direct_borrow_after_owner_moved_into_holder` |
+| `RH-47` | `docs/security/HANDLE-AUDIT.md` | A built-in method lends each argument to a result that can hold a handle of its kind, so a use of the map that `insert` returns after the close of its handle is refused (`E050`) | `diag_e050_handle_kept_by_builtin_map_insert` |
+| `RH-48` | `docs/security/HANDLE-AUDIT.md` | The array that `append` returns holds its argument, so a use of it after the close of the handle is refused (`E050`) | `diag_e050_handle_kept_by_builtin_array_append` |
+| `RH-49` | `docs/security/HANDLE-AUDIT.md` | A built-in method result that cannot hold a handle lends nothing, and a close after the last use of the holder is accepted | `builtin_method_lends_only_to_a_holder_of_its_kind` |
+| `RH-50` | `docs/security/HANDLE-AUDIT.md` | An assignment that does not read the holder, after the close of a handle, ends the loan of that handle on each path that makes it | `handle_holder_reassigned_after_close` |
+| `RH-51` | `docs/security/HANDLE-AUDIT.md` | An assignment on one branch ends the loan on that branch only, so a use after the join is refused (`E050`) | `diag_e050_handle_holder_reassigned_on_one_branch` |
 
 | `OR-01` | `docs/OWNED-RESULTS.md` | A checked owned result remains available through generic callbacks, function-valued fields, and nested fields of named locals. `checked_owned_nested_results` covers scalar copies before a field transfer | `checked_owned_results` |
 | `OR-02` | `docs/OWNED-RESULTS.md` | An owned generic result cannot transfer a borrowed parameter without a copy contract (`E051`) | `diag_e051_checked_result_borrows` |

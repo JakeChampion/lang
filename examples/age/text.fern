@@ -384,7 +384,6 @@ pub function errno_text(e: IoError): string {
       return e.message();
     }
   }
-  return e.message();
 }
 
 // Go's bytes.TrimSpace(b) is empty, for ASCII white space.

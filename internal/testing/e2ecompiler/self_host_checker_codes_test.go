@@ -57,7 +57,7 @@ func goCheckerDiagCodes(t *testing.T, dir, src string) []string {
 	if err == nil {
 		return nil
 	}
-	return sortedCodes(diag.Format(p, src, err))
+	return e2eharness.SharedCodes(sortedCodes(diag.Format(p, src, err)))
 }
 
 // sortedCodes returns every diagnostic code in out, repeats kept, sorted.
@@ -212,6 +212,70 @@ function eatw(own w: W): i32 { return w.k; }
 // tupleProjection puts main last, where wrapMainBodyInLambda finds it.
 func tupleProjection(body string) string {
 	return tupleProjectionPrelude + body + "\nfunction main(): i32 { return 0; }\n"
+}
+
+const ownReplacementPrelude = `struct Handle { fd: i32 }
+function (own h: Handle) close(): i32 { return h.fd; }
+struct Holder { value: Handle, n: i32 }
+function consume(own h: Holder): i32 { return h.value.close(); }
+function fresh(): Holder { return Holder { value: Handle { fd: 1 }, n: 0 }; }
+function same(h: Holder): Holder { return h; }
+function bump(own h: Holder): Holder { return Holder { ...h, n: h.n + 1 }; }
+struct Step { h: Holder, err: string }
+function step(own h: Holder): Step { return Step { h: bump(h), err: "" }; }
+enum Box { Full(Handle), Empty }
+`
+
+func ownReplacement(body string) string {
+	return ownReplacementPrelude + body + "\nfunction main(): i32 { return 0; }\n"
+}
+
+// An own parameter that an assignment replaces must take an owned value.
+var ownReplacementCases = []struct {
+	name string
+	src  string
+	want []string
+}{
+	{"own-replacement-borrowed-field", ownReplacement(`function f(own value: Holder, borrowed: Handle): i32 { value = Holder { value: borrowed, n: 0 }; return consume(value); }`), []string{"E051"}},
+	{"own-replacement-borrowed-read-only", ownReplacement(`function f(own value: Holder, borrowed: Handle): i32 { value = Holder { value: borrowed, n: 0 }; return value.n; }`), []string{"E051"}},
+	{"own-replacement-borrowed-alias", ownReplacement(`function f(own value: Holder, other: Holder): i32 { value = other; return consume(value); }`), []string{"E051"}},
+	{"own-replacement-borrowed-helper", ownReplacement(`function f(own value: Holder, other: Holder): i32 { value = same(other); return consume(value); }`), []string{"E051"}},
+	{"own-replacement-borrowed-match-binder", ownReplacement(`function f(own b: Box, other: Handle): i32 { match (b) { Full(h) => { h = other; return h.fd; }, Empty => { return 0; } } return 0; }`), []string{"E051"}},
+	{"own-replacement-borrowed-beside-self", ownReplacement(`function f(own value: Holder, borrowed: Handle): i32 { value = Holder { value: borrowed, n: value.n }; return consume(value); }`), []string{"E051"}},
+	{"own-replacement-borrowed-spread-self", ownReplacement(`function f(own value: Holder, borrowed: Handle): i32 { value = Holder { ...value, value: borrowed }; return consume(value); }`), []string{"E051"}},
+	{"own-replacement-spread-self", ownReplacement(`function f(own value: Holder): i32 { value = Holder { ...value, n: value.n + 1 }; return consume(value); }`), nil},
+	{"own-replacement-let-else-binder-self-update", ownReplacement(`struct Prog { h: Holder, n: i32 }
+function (own h: Holder) step(r: Handle): Result[Prog, string] { return Ok(Prog { h: h, n: r.fd }); }
+function f(own value: Holder, r: Handle): i32 { let Ok(p) = value.step(r) else { return 0; }; value = p.h; return consume(value); }`), nil},
+	{"own-replacement-match-binder-self-update", ownReplacement(`function (own h: Holder) step(r: Handle): Result[(Holder, i32), string] { return Ok((h, r.fd)); }
+function f(own value: Holder, r: Handle): i32 { match (value.step(r)) { Ok((next, n)) => { value = next; return consume(value) + n; }, Err(_) => { return 0; } } return 0; }`), nil},
+	{"own-replacement-fresh-literal", ownReplacement(`function f(own value: Holder): i32 { value = Holder { value: Handle { fd: 2 }, n: 0 }; return consume(value); }`), nil},
+	{"own-replacement-fresh-call", ownReplacement(`function f(own value: Holder): i32 { let n = value.n; value = fresh(); return consume(value) + n; }`), nil},
+	{"own-replacement-self-update", ownReplacement(`function f(own value: Holder): i32 { value = bump(value); return consume(value); }`), nil},
+	{"own-replacement-other-own-parameter", ownReplacement(`function f(own value: Holder, own other: Holder): i32 { let n = consume(value); value = other; return consume(value) + n; }`), nil},
+	{"own-replacement-local-last-use", ownReplacement(`function f(own value: Holder): i32 { let n = consume(value); let next = fresh(); value = next; return consume(value) + n; }`), nil},
+	{"own-replacement-owned-sibling-field", ownReplacement(`function f(own value: Holder): i32 { let s = step(value); value = s.h; if (s.err.len() > 0) { return 1; } return consume(value); }`), nil},
+	{"own-replacement-handle-free", ownReplacement(`struct P { xs: i32[] }
+function g(own p: P, q: P): i32 { p = q; return p.xs.len(); }`), nil},
+	{"spread-field-path-replaced-read-argument", ownReplacement(`struct Hs { hs: Handle[], xs: i32[], n: i32 }
+struct Rd { c: Hs, ok: boolean }
+function rd(own c: Hs): Rd { let ok = c.n > 0; return Rd { c: c, ok: ok }; }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs): i32 { let r = rd(c); return eat(Hs { ...r.c, xs: r.c.xs.with(0, 1) }); }`), nil},
+	{"spread-field-path-replaced-read-result", ownReplacement(`struct Hs { hs: Handle[], xs: i32[], n: i32 }
+struct Rd { c: Hs, ok: boolean }
+function rd(own c: Hs): Rd { let ok = c.n > 0; return Rd { c: c, ok: ok }; }
+function g(own c: Hs): own Hs { let r = rd(c); return Hs { ...r.c, xs: r.c.xs.with(0, 1) }; }`), nil},
+	{"spread-field-path-replaced-read-assignment", ownReplacement(`struct Hs { hs: Handle[], xs: i32[], n: i32 }
+struct Rd { c: Hs, ok: boolean }
+function rd(own c: Hs): Rd { let ok = c.n > 0; return Rd { c: c, ok: ok }; }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs): i32 { let r = rd(c); c = Hs { ...r.c, xs: r.c.xs.with(0, 1) }; if (r.ok) { return 1; } return eat(c); }`), nil},
+	{"spread-field-path-read-again", ownReplacement(`struct Hs { hs: Handle[], xs: i32[], n: i32 }
+struct Rd { c: Hs, ok: boolean }
+function rd(own c: Hs): Rd { let ok = c.n > 0; return Rd { c: c, ok: ok }; }
+function eat(own c: Hs): i32 { return c.n; }
+function g(own c: Hs): i32 { let r = rd(c); let n = eat(Hs { ...r.c, xs: r.c.xs.with(0, 1) }); return n + r.c.n; }`), []string{"E051"}},
 }
 
 var tupleProjectionCases = []struct {
@@ -867,6 +931,20 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"open-generic-call-settled-in-a-range-loop", "struct Pairs[K, V] { ks: K[], vs: V[] }\nfunction pairs[K, V](): Pairs[K, V] { return Pairs { ks: [], vs: [] }; }\nfunction (p: Pairs[K, V]) put(k: K, v: V): Pairs[K, V] { return Pairs { ks: p.ks.append(k), vs: p.vs.append(v) }; }\nfunction (p: Pairs[K, V]) size(): i32 { return p.ks.len(); }\nfunction main(): i32 { let p = pairs(); for i in 0..4 { p = p.put(i * 7, i); } return p.size(); }\n", nil},
 		{"open-generic-call-enum-settled-by-a-method", "enum Bag[T] { Nothing, One(T) }\nfunction bag[T](): Bag[T] { return Nothing; }\nfunction (b: Bag[T]) with(x: T): Bag[T] { return One(x); }\nfunction main(): i32 { let b = bag(); b = b.with(\"x\"); return 0; }\n", nil},
 		{"open-map-settled-by-insert-in-a-range-loop", "import \"core/map\";\nfunction main(): i32 { let m = Map { }; for i in 0..4 { m = m.insert(i * 7, i); } return m.len(); }\n", nil},
+		{"e040-nested-call-in-generic-call", "struct El[M] { kids: El[M][], tap: Option[M] }\nenum Msg { A, B }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction tapped[M](m: M): El[M] { return El { kids: [], tap: Some(m) }; }\nfunction wrap[M](e: El[M]): El[M] { return e; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction main(): i32 { let head = row([leaf()]); return head.kids.len(); }\n", []string{"E040"}},
+		{"e040-nested-call-argument", "struct El[M] { kids: El[M][], tap: Option[M] }\nenum Msg { A, B }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction tapped[M](m: M): El[M] { return El { kids: [], tap: Some(m) }; }\nfunction wrap[M](e: El[M]): El[M] { return e; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction main(): i32 { let head = wrap(leaf()); return head.kids.len(); }\n", []string{"E040"}},
+		{"nested-call-bound-by-a-sibling", "struct El[M] { kids: El[M][], tap: Option[M] }\nenum Msg { A, B }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction tapped[M](m: M): El[M] { return El { kids: [], tap: Some(m) }; }\nfunction wrap[M](e: El[M]): El[M] { return e; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction main(): i32 { let head = row([leaf(), tapped(Msg.A)]); return head.kids.len(); }\n", nil},
+		{"nested-call-bound-by-the-binding", "struct El[M] { kids: El[M][], tap: Option[M] }\nenum Msg { A, B }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction tapped[M](m: M): El[M] { return El { kids: [], tap: Some(m) }; }\nfunction wrap[M](e: El[M]): El[M] { return e; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction main(): i32 { let head: El[Msg] = wrap(row([leaf()])); return head.kids.len(); }\n", nil},
+		{"block-tail-bound-by-the-binding", "struct El[M] { kids: El[M][], tap: Option[M] }\nenum Msg { A, B }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction main(): i32 {\n  let o: Option[i32] = Some(1);\n  let e: El[Msg] = match (o) { Some(n) => { let k = n + 1; leaf() }, None => leaf() };\n  let f: El[Msg] = if (true) { let k = 1; leaf() } else { leaf() };\n  return e.kids.len() + f.kids.len();\n}\n", nil},
+		{"e040-open-call-in-an-argument-settled-by-a-later-use", "struct El[M] { kids: El[M][], tap: Option[M] }\nenum Msg { A, B }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction build(): El[Msg] { let head = row([leaf()]); return row([head, El { kids: [], tap: Some(Msg.A) }]); }\nfunction main(): i32 { return build().kids.len(); }\n", []string{"E040"}},
+		{"open-call-in-an-argument-settled-by-an-outer-sibling", "struct El[M] { kids: El[M][], tap: Option[M] }\nenum Msg { A, B }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction main(): i32 { let t = row([El { kids: [], tap: Some(Msg.A) }, row([leaf()])]); return t.kids.len(); }\n", nil},
+		{"e040-open-call-two-calls-deep", "struct El[M] { kids: El[M][], tap: Option[M] }\nenum Msg { A, B }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction main(): i32 { let t = row([row([leaf()])]); return 0; }\n", []string{"E040"}},
+		{"open-call-in-an-argument-of-a-generic-function", "struct El[M] { kids: El[M][], tap: Option[M] }\nenum Msg { A, B }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction wrap[M](): El[M] { return row([leaf()]); }\nfunction main(): i32 { let e: El[Msg] = wrap(); return e.kids.len(); }\n", nil},
+		{"e040-open-call-in-a-generic-function-with-a-parameter-of-the-same-name", "struct El[M] { kids: El[M][], tap: Option[M] }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction tapped[M](m: M): El[M] { return El { kids: [], tap: Some(m) }; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction pair[M](a: El[M][], m: M): El[M] { return El { kids: a, tap: Some(m) }; }\nfunction f[M](): i32 { let h = row([leaf()]); return h.kids.len(); }\nfunction main(): i32 { return f[i32](); }\n", []string{"E040"}},
+		{"e040-open-call-in-a-generic-function-with-a-parameter-of-another-name", "struct El[M] { kids: El[M][], tap: Option[M] }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction tapped[M](m: M): El[M] { return El { kids: [], tap: Some(m) }; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction pair[M](a: El[M][], m: M): El[M] { return El { kids: a, tap: Some(m) }; }\nfunction f[T](): i32 { let h = row([leaf()]); return h.kids.len(); }\nfunction main(): i32 { return f[i32](); }\n", []string{"E040"}},
+		{"callee-parameter-of-the-callers-name-bound-by-a-sibling", "struct El[M] { kids: El[M][], tap: Option[M] }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction tapped[M](m: M): El[M] { return El { kids: [], tap: Some(m) }; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction pair[M](a: El[M][], m: M): El[M] { return El { kids: a, tap: Some(m) }; }\nfunction f[M](m: M): El[M] { return row([leaf(), tapped(m)]); }\nfunction main(): i32 { return f(1).kids.len(); }\n", nil},
+		{"callee-parameter-of-the-callers-name-bound-by-a-later-argument", "struct El[M] { kids: El[M][], tap: Option[M] }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction tapped[M](m: M): El[M] { return El { kids: [], tap: Some(m) }; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction pair[M](a: El[M][], m: M): El[M] { return El { kids: a, tap: Some(m) }; }\nfunction f[M](m: M): El[M] { return pair([leaf()], m); }\nfunction main(): i32 { return f(1).kids.len(); }\n", nil},
+		{"return-type-binds-a-receiver-chain-in-a-generic-function", "struct El[M] { kids: El[M][], tap: Option[M] }\nfunction leaf[M](): El[M] { return El { kids: [], tap: None }; }\nfunction row[M](kids: El[M][]): El[M] { return El { kids: kids, tap: None }; }\nfunction (e: El[M]) padded(): El[M] { return e; }\nfunction wide[T](): El[T] { return row([leaf()]).padded().padded(); }\nfunction main(): i32 { return wide[i32]().kids.len(); }\n", nil},
 		{"e040-open-generic-call-no-use", "struct Pairs[K, V] { ks: K[], vs: V[] }\nfunction pairs[K, V](): Pairs[K, V] { return Pairs { ks: [], vs: [] }; }\nfunction (p: Pairs[K, V]) put(k: K, v: V): Pairs[K, V] { return Pairs { ks: p.ks.append(k), vs: p.vs.append(v) }; }\nfunction (p: Pairs[K, V]) size(): i32 { return p.ks.len(); }\nfunction main(): i32 { let p = pairs(); return 0; }\n", []string{"E040"}},
 		{"e038-open-generic-call-method-at-a-second-type", "struct Pairs[K, V] { ks: K[], vs: V[] }\nfunction pairs[K, V](): Pairs[K, V] { return Pairs { ks: [], vs: [] }; }\nfunction (p: Pairs[K, V]) put(k: K, v: V): Pairs[K, V] { return Pairs { ks: p.ks.append(k), vs: p.vs.append(v) }; }\nfunction (p: Pairs[K, V]) size(): i32 { return p.ks.len(); }\nfunction main(): i32 { let p = pairs(); p = p.put(1, 2); p = p.put(\"a\", 3); return p.size(); }\n", []string{"E038"}},
 		{"e003-open-unit-variant-used-at-two-types", "function a(p: Option[i64]): i32 { return 0; }\nfunction main(): i32 { let o = None; let n: i32 = a(o); let p: Option[string] = o; return n; }\n", []string{"E003"}},
@@ -1743,6 +1821,7 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"struct-redeclared", "struct P { x: i32 }\nstruct P { y: i32 }\nfunction main(): i32 { return 0; }\n", []string{"E006"}},
 		{"struct-beside-enum-payloads-ok", "enum A { X(i32) }\nenum B { Y(i32) }\nstruct S { n: i32 }\nfunction main(): i32 { return 0; }\n", nil},
 		{"variant-multi-enum-ref", "enum A { X, Y }\nenum B { X, Z }\nfunction main(): i32 { let a = X; return 0; }\n", []string{"E036"}},
+		{"variant-multi-enum-generic-arg", "enum A { X(i32), Y }\nenum B { X(i32), Z }\nfunction id[M](m: M): M { return m; }\nfunction main(): i32 { let a = id(X(1)); return 0; }\n", []string{"E036"}},
 		{"variant-multi-enum-unref-ok", "enum A { X, Y }\nenum B { X, Z }\nfunction main(): i32 { return 0; }\n", nil},
 		{"variant-disjoint-ref-ok", "enum A { P, Q }\nenum B { R, S }\nfunction main(): i32 { let a: A = P; return 0; }\n", nil},
 		{"variant-builtin-collide-none", "enum O { Some(i32), None }\nfunction get(): i32 { let o = None; return 0; }\nfunction main(): i32 { return 0; }\n", []string{"E036"}},
@@ -2080,7 +2159,7 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"value-if-literal-arms-widen", "function main(): i32 {\n  let r: i64 = 5;\n  let p = if (r > 0) { (2, 4611686018427387905) } else { (3, 4) };\n  let q = if (r > 0) { 4 } else { 4611686018427387905 };\n  return p.0;\n}\n", nil},
 		{"value-if-typed-arm-pins-a-tuple-literal", "function main(): i32 {\n  let r: i64 = 5;\n  let n: i32 = 4;\n  let p = if (r > 0) { (2, n) } else { (3, 4611686018427387905) };\n  return p.0;\n}\n", []string{"E047"}},
 		{"value-match-typed-arm-pins-a-literal", "function main(): i32 {\n  let n: i32 = 4;\n  let q = match (n) { 4 => { n }, _ => { 4611686018427387905 } };\n  return q;\n}\n", []string{"E047"}},
-		{"enum-takes-builtin-struct-name", "import \"std/string\";\nenum Span { Empty, Wide(f64, string) }\nfunction f(s: Span): i32 {\n  match (s) { Wide(d, t) => { return (d * 4.0) as i32 + t.len(); }, Empty => { return 0; } }\n}\nfunction main(): i32 { return f(Wide(1.0, \"ab\")); }\n", []string{"E010"}},
+		{"enum-takes-builtin-struct-name", "import \"std/string\";\nenum Socket { Empty, Wide(f64, string) }\nfunction f(s: Socket): i32 {\n  match (s) { Wide(d, t) => { return (d * 4.0) as i32 + t.len(); }, Empty => { return 0; } }\n}\nfunction main(): i32 { return f(Wide(1.0, \"ab\")); }\n", []string{"E010"}},
 		{"struct-takes-builtin-enum-name", "struct Option { n: i32 }\nfunction main(): i32 { return 0; }\n", []string{"E010"}},
 		{"ctor-shadowed-by-function-arg", "function Some(n: i32): i32 { return n; }\nfunction takes(o: Option[i64]): i32 { return 0; }\nfunction main(): i32 { return takes(Some(5)); }\n", []string{"E038"}},
 		{"ctor-shadowed-by-local-arg", "function takes(r: Result[i64, i32]): i32 { return 0; }\nfunction main(): i32 { let Err: (i64) => i32 = (v: i64) => 1; return takes(Err(5)); }\n", []string{"E038"}},
@@ -2290,6 +2369,10 @@ function main(): i32 { return 0; }
 		{"owned-fresh-spread-read-later", freshSpreadOwnedPrelude + "function main(): i32 { let value = Buffer { ...fresh(), tag: 5 }; let n = value.consume(); return n + value.tag; }", []string{"E051"}},
 		{"own-arg-spread-of-borrowed-param", "struct A { sock: Option[Socket], d: string }\nfunction take(own a: A): A { return a; }\nfunction f(s: A): A {\n  let t: A = A { ...s, d: \"x\" };\n  return take(t);\n}\nfunction main(): i32 { return 0; }\n", []string{"E051"}},
 		{"own-arg-spread-then-base-read", "struct A { sock: Option[Socket], d: string }\nfunction take(own a: A): A { return a; }\nfunction f(own s: A): A {\n  let t: A = A { ...s, d: \"x\" };\n  print(s.d);\n  return take(t);\n}\nfunction main(): i32 { return 0; }\n", []string{"E051"}},
+		{"own-arg-spread-of-fresh-local-field", "struct Handle { fd: i32 }\nfunction (own h: Handle) close(): i32 { return h.fd; }\nstruct Conns { hs: Handle[], bufs: i32[], n: i32 }\nfunction rd(own c: Conns, at: i32): (Conns, boolean) { return (c, at > 0); }\nfunction eat(own c: Conns): i32 { return c.n; }\nfunction f(own c: Conns, at: i32): i32 {\n  let read: (Conns, boolean) = rd(c, at);\n  let n = read.0.n;\n  let d = Conns { ...read.0, bufs: read.0.bufs.with(0, 1), n: n };\n  if (read.1) { return 1; }\n  return eat(d);\n}\nfunction main(): i32 { return 0; }\n", nil},
+		{"own-arg-spread-of-fresh-local-field-read-after", "struct Handle { fd: i32 }\nfunction (own h: Handle) close(): i32 { return h.fd; }\nstruct Conns { hs: Handle[], bufs: i32[], n: i32 }\nfunction rd(own c: Conns, at: i32): (Conns, boolean) { return (c, at > 0); }\nfunction eat(own c: Conns): i32 { return c.n; }\nfunction f(own c: Conns, at: i32): i32 {\n  let read: (Conns, boolean) = rd(c, at);\n  let d = Conns { ...read.0, n: 1 };\n  let m = read.0.n;\n  return eat(d) + m;\n}\nfunction main(): i32 { return 0; }\n", []string{"E051"}},
+		{"own-arg-spread-of-fresh-local-field-twice", "struct Handle { fd: i32 }\nfunction (own h: Handle) close(): i32 { return h.fd; }\nstruct Conns { hs: Handle[], bufs: i32[], n: i32 }\nfunction rd(own c: Conns, at: i32): (Conns, boolean) { return (c, at > 0); }\nfunction eat(own c: Conns): i32 { return c.n; }\nfunction f(own c: Conns, at: i32): i32 {\n  let read: (Conns, boolean) = rd(c, at);\n  let d = Conns { ...read.0, n: 1 };\n  let e = Conns { ...read.0, n: 2 };\n  return eat(d) + eat(e);\n}\nfunction main(): i32 { return 0; }\n", []string{"E051"}},
+		{"own-arg-spread-of-fresh-local-field-borrowed-before", "struct Handle { fd: i32 }\nfunction (own h: Handle) close(): i32 { return h.fd; }\nstruct Conns { hs: Handle[], bufs: i32[], n: i32 }\nfunction rd(own c: Conns, at: i32): (Conns, boolean) { return (c, at > 0); }\nfunction eat(own c: Conns): i32 { return c.n; }\nfunction f(own c: Conns, at: i32): i32 {\n  let read: (Conns, boolean) = rd(c, at);\n  let h = read.0.hs;\n  let d = Conns { ...read.0, n: 1 };\n  return eat(d) + h.len() as i32;\n}\nfunction main(): i32 { return 0; }\n", []string{"E051"}},
 		{"own-arg-spread-reads-replaced-field", "struct A { sock: Option[Socket], d: string }\nfunction take(own a: A): A { return a; }\nfunction f(own s: A): A {\n  let t: A = A { ...s, d: s.d };\n  return take(t);\n}\nfunction main(): i32 { return 0; }\n", nil},
 		{"own-arg-spread-field-borrows-whole-base", "struct A { sock: Option[Socket], d: string }\nfunction take(own a: A): A { return a; }\nfunction name(a: A): string { return a.d; }\nfunction f(own s: A): A {\n  let t: A = A { ...s, d: name(s) };\n  return take(t);\n}\nfunction main(): i32 { return 0; }\n", nil},
 		{"own-arg-spread-reads-kept-field", "struct A { sock: Option[Socket], d: string, n: i32 }\nfunction take(own a: A): A { return a; }\nfunction f(own s: A): A {\n  let t: A = A { ...s, n: s.d.len() };\n  return take(t);\n}\nfunction main(): i32 { return 0; }\n", nil},
@@ -3028,7 +3111,7 @@ function main(): i32 { return 0; }
 		{"e108-name-that-the-function-declares-ok", "function main(): i32 {\n  function a(n: i32): i32 { if (n == 0) { return 0; } return b(n - 1); }\n  let k = 5;\n  function b(n: i32): i32 { let k = 2; if (n == 0) { return k; } return a(n - 1); }\n  return a(3) + k;\n}\n", nil},
 	}
 	// The symbol of each generic builtin method (#15210).
-	for _, name := range []string{"Array_len", "Array_push", "Array_set", "Array_truncate", "Cell_get", "Cell_set", "Map_clear", "Map_contains", "Map_get", "Map_get_or", "Map_keys", "Map_len", "Map_remove", "Map_set", "Map_values", "slice_len"} {
+	for _, name := range []string{"Array_len", "Array_push", "Array_set", "Array_truncate", "Cell_get", "Cell_replace", "Cell_set", "Map_clear", "Map_contains", "Map_get", "Map_get_or", "Map_keys", "Map_len", "Map_remove", "Map_set", "Map_values", "slice_len"} {
 		fn := "__method_" + name
 		cases = append(cases, struct {
 			name string
@@ -3064,6 +3147,7 @@ function main(): i32 { return 0; }
 		}
 	}
 	cases = append(cases, tupleProjectionCases...)
+	cases = append(cases, ownReplacementCases...)
 	cases = append(cases, exitResolutionCases...)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -3082,7 +3166,7 @@ function main(): i32 { return 0; }
 				t.Errorf("%s: self-host codes = %v, want %v", tc.name, got, want)
 			}
 			goCodes := goCheckerCodes(t, dir, tc.src)
-			if !equalStrings(got, goCodes) {
+			if !equalStrings(e2eharness.SharedCodes(got), goCodes) {
 				t.Errorf("%s: self-host codes %v disagree with Go checker %v (unfiltered)", tc.name, got, goCodes)
 			}
 		})
@@ -3104,6 +3188,7 @@ function main(): i32 { return 0; }
 			}
 			cmd.Stdin = bytes.NewReader([]byte(wrapped))
 			got := driverCodes(runCheckerDriver(t, cmd, tc.name))
+			got = e2eharness.SharedCodes(got)
 			want := goCheckerCodes(t, dir, wrapped)
 			why, listed := lambdaBodyDivergences[tc.name]
 			switch {
@@ -3504,6 +3589,10 @@ function main(): i32 { return 0; }`},
 		{"sha1-hw-arity", "function main(): i32 { let s: u8[] = __alloc_u8(20); let out: u8[] = __sha1_hw_blocks(s); return 0; }\n"},
 		{"sha1-hw-wrong-element", "function main(): i32 { let s: i32[] = [1, 2]; let out: u8[] = __sha1_hw_blocks(s, s); return 0; }\n"},
 		{"sha1-hw-result", "function main(): i32 { let r: i32 = __sha1_hw(); return r; }\n"},
+		{"sha256x8-hw-kernel", "function main(): i32 { let s: u8[] = __alloc_u8(256); let d: [u8] = s[0:16]; let out: u8[] = __sha256x8_hw_blocks(s, d); if (__sha256x8_hw()) { return out.len(); } return 0; }\n"},
+		{"sha256x8-hw-arity", "function main(): i32 { let s: u8[] = __alloc_u8(256); let out: u8[] = __sha256x8_hw_blocks(s); return 0; }\n"},
+		{"sha256x8-hw-wrong-element", "function main(): i32 { let s: i32[] = [1, 2]; let out: u8[] = __sha256x8_hw_blocks(s, s); return 0; }\n"},
+		{"sha256x8-hw-result", "function main(): i32 { let r: i32 = __sha256x8_hw(); return r; }\n"},
 		{"tuple-var-annot", "function main(): i32 { let t: (i32, string) = (1, \"a\"); return t.0; }\n"},
 		{"tuple-array-annot", "function main(): i32 { let out: (i32, string)[] = []; return 0; }\n"},
 		{"tuple-nested", "function main(): i32 { let t: (i32, (string, i32)) = (1, (\"a\", 2)); return t.0; }\n"},
@@ -3863,6 +3952,9 @@ function main(): i32 { return 0; }`},
 	for _, tc := range tupleProjectionCases {
 		progs = append(progs, struct{ name, src string }{tc.name, tc.src})
 	}
+	for _, tc := range ownReplacementCases {
+		progs = append(progs, struct{ name, src string }{tc.name, tc.src})
+	}
 	for _, tc := range exitResolutionCases {
 		progs = append(progs, struct{ name, src string }{tc.name, tc.src})
 	}
@@ -3877,7 +3969,7 @@ function main(): i32 { return 0; }`},
 			}
 			cmd.Stdin = bytes.NewReader([]byte(tc.src))
 			out := runCheckerDriver(t, cmd, tc.name)
-			got := driverCodes(out)
+			got := e2eharness.SharedCodes(driverCodes(out))
 			want := goCheckerCodes(t, dir, tc.src)
 			if !equalStrings(got, want) {
 				t.Errorf("%s: self-host codes %v disagree with Go checker %v (unfiltered)\nsrc: %s", tc.name, got, want, tc.src+"\nself-host output:\n"+out)
@@ -3940,7 +4032,7 @@ func TestSelfHostCheckerBundleDifferentialX86_64(t *testing.T) {
 		{"derive-aliased-bound-ok", "import \"core/cmp\" as c;\n@derive(c.Eq)\nstruct P { n: i32 }\nfunction same[T: c.Eq](a: T, b: T): boolean { return a.eq(b); }\nfunction main(): i32 { let p: P = P { n: 1 }; if (same(p, p)) { return 3; } return 0; }\n"},
 		{"derive-unknown-qualifier", "@derive(cmp.Eq)\nstruct P { n: i32 }\nfunction main(): i32 { return 0; }\n"},
 		{"orphan-impl-imported-trait-builtin-type", "import \"core/cmp\";\nimpl cmp.Display for i32 {}\nfunction main(): i32 { return 0; }\n"},
-		{"orphan-impl-imported-trait-builtin-struct", "import \"core/cmp\";\nimpl cmp.Hash for Duration { function hash(self: Duration): i32 { return 0; } }\nfunction main(): i32 { return 0; }\n"},
+		{"orphan-impl-imported-trait-builtin-struct", "import \"core/cmp\";\nimpl cmp.Hash for FileStat { function hash(self: FileStat): i32 { return 0; } }\nfunction main(): i32 { return 0; }\n"},
 		{"orphan-impl-imported-trait-builtin-enum", "import \"core/cmp\";\nimpl cmp.Debug for IoError { function to_debug(self: IoError): string { return \"e\"; } }\nfunction main(): i32 { return 0; }\n"},
 		{"orphan-impl-clashing-with-builtin-inherent", "import \"core/cmp\";\nimpl cmp.Display for i32 { function to_string(self: i32): string { return \"x\"; } }\nfunction main(): i32 { return 0; }\n"},
 		{"e074-imported-trait-then-inherent", "import \"core/cmp\";\nstruct P { a: i32 }\nimpl cmp.Display for P { function to_string(self: P): string { return \"t\"; } }\nfunction (p: P) to_string(): string { return \"i\"; }\nfunction main(): i32 { return 0; }\n"},
@@ -4116,7 +4208,7 @@ func TestSelfHostCheckerBundleDifferentialX86_64(t *testing.T) {
 	for _, tc := range progs {
 		t.Run(tc.name, func(t *testing.T) {
 			out := checkSourceModload(t, runner, driverBin, tc.src)
-			got := driverCodes(out)
+			got := e2eharness.SharedCodes(driverCodes(out))
 			want := goCheckerCodes(t, t.TempDir(), tc.src)
 			if !equalStrings(got, want) {
 				t.Errorf("%s: self-host file-loader codes %v disagree with Go checker %v (unfiltered)\nsrc: %s", tc.name, got, want, tc.src+"\nself-host output:\n"+out)
@@ -4185,7 +4277,7 @@ func TestSelfHostCheckerVariantScopeDifferentialX86_64(t *testing.T) {
 				t.Fatal(err)
 			}
 			goCodes := goCheckerCodes(t, dir, tc.main)
-			if !equalStrings(goCodes, tc.want) {
+			if !equalStrings(goCodes, e2eharness.SharedCodes(tc.want)) {
 				t.Errorf("Go checker codes %v, want %v\nsrc: %s", goCodes, tc.want, tc.main)
 			}
 			shCodes := driverCodes(checkFileModload(t, runner, driverBin, entry))

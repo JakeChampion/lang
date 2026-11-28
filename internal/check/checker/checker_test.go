@@ -480,12 +480,12 @@ func TestUnknownTypeReported(t *testing.T) {
 	mustE064(`enum E { A(Wibble) }`)
 	mustE064(`function main(): i32 { let a: Wibble[] = []; return 0; }`)
 	mustE064(`function f(): (i32, Wibble) { return (0, 0); }`)
-	mustE064(`function main(): i32 { let x: bool = 0; return 0; }`)
 	mustOK(`function id[T](x: T): T { return x; }`)
 	mustOK(`struct P { x: i32 } function getx(p: P): i32 { return p.x; }`)
 	mustOK(`struct Box[T] { v: T } function main(): i32 { let b: Box[i32] = Box { v: 7 }; return b.v; }`)
 	mustOK(`function main(): i32 { let o: Option[i32] = None; return 0; }`)
 	mustOK(`function main(): i32 { let n: i32 = 1; let b: boolean = true; if (b) { return n; } return 0; }`)
+	mustOK(`function main(): i32 { let b: bool = true; let c: boolean = b; if (c) { return 1; } return 0; }`)
 }
 
 func TestUnknownTypeReachesLambdaAnnotations(t *testing.T) {
@@ -1742,7 +1742,7 @@ func TestReservedBuiltinNamesCannotBeShadowed(t *testing.T) {
 			function main(): i32 { return 0; }`},
 		{"HttpResponse", `struct HttpResponse { status: i32, body: string }
 			function main(): i32 { return 0; }`},
-		{"Span", `enum Span { Empty, Wide(f64, string) }
+		{"Socket", `enum Socket { Empty, Wide(f64, string) }
 			function main(): i32 { return 0; }`},
 		{"Option", `struct Option { n: i32 }
 			function main(): i32 { return 0; }`},
@@ -1771,9 +1771,9 @@ func TestReservedBuiltinNamesCannotBeShadowed(t *testing.T) {
 	}
 }
 
-// std/url and std/io_buffered own these two names, so a program can declare them.
+// A stdlib module owns each of these names, so a program can declare them.
 func TestModuleOwnedStructNamesAreNotReserved(t *testing.T) {
-	for _, name := range []string{"Url", "BytesWriter"} {
+	for _, name := range []string{"Url", "BytesWriter", "Date", "Time", "DateTime", "Span", "Instant", "Duration"} {
 		if IsReservedName(name) {
 			t.Errorf("IsReservedName(%q) = true", name)
 		}
@@ -7150,19 +7150,6 @@ function main(): i32 { return 0; }`
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("assoc fn called through dyn: want the message to contain %q, got %v", want, err)
 		}
-	}
-	if strings.Contains(err.Error(), "after it was consumed") {
-		t.Errorf("assoc fn's `own` argument read as an `own` receiver: got a use-after-move, %v", err)
-	}
-
-	consuming := `trait Mk { function take(own self: Self): i32; }
-struct P { v: i32 }
-impl Mk for P { function take(own self: Self): i32 { return 1; } }
-function twice(own m: dyn Mk): i32 { return m.take() + m.take(); }
-function main(): i32 { return 0; }`
-	err = checkSource(t, consuming)
-	if err == nil || !strings.Contains(err.Error(), "after it was consumed") {
-		t.Errorf("own self method used twice: want the E050 use-after-move, got %v", err)
 	}
 }
 

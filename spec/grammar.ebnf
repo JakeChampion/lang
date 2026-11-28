@@ -20,6 +20,9 @@ UseNames    = IDENT { ',' IDENT } [ ',' ] ;
 
 # @value has no arguments and applies only to a struct declaration.
 # The checked field and copyability rules are in docs/VALUE-TYPES.md.
+# A declaration can have several attributes. The parser refuses a repeated
+# attribute and the conflicting sets that
+# site/src/content/docs/reference/syntax.md lists.
 Attribute   = '@' ( 'import' | IDENT ) [ '(' [ AttrArgs ] ')' ] ;
 AttrArgs    = AttrArg { ',' AttrArg } [ ',' ] ;
 AttrArg     = STRING | NUMBER | QualName ;
@@ -132,10 +135,12 @@ DynType     = 'dyn' Bound { '+' Bound }
 # `once` is a word only here and before a lambda, so it stays a name.
 OnceFnType  = 'once' '(' [ FnParam { ',' FnParam } [ ',' ] ] ')' '=>' FnResult ;
 
-# `(A, B) => C` is a function type; `(A, B)` a tuple; `(A)` a grouping.
+# `(A, B) => C` is a function type; `(A, B)` a tuple; `(A)` a grouping; `()`
+# the unit type `void`.
 FnOrTupleType
             = '(' [ FnParam { ',' FnParam } [ ',' ] ] ')' '=>' FnResult
             | '(' TypeSlot { ',' TypeSlot } [ ',' ] ')' { TypeSuffix }
+            | '(' ')' { TypeSuffix }
             | SliceType
             ;
 TypeSlot    = RecvBound | Type ;
@@ -161,7 +166,8 @@ PrimitiveType
             | 'f32' | 'f64' | 'f64x2' | 'f32x4' | 'boolean' | 'void' | 'string'
             | 'u8x16' | 'i8x16' | 'u16x8' | 'i16x8' | 'u32x4' | 'i32x4'
             ;
-# `str`, `char`, `Self` are contextual type names, not keywords.
+# `str`, `char`, `Self` are contextual type names, not keywords. `bool` is a
+# contextual name of `boolean`.
 NamedType   = IDENT [ '.' IDENT ] [ TypeArgs ] ;
 TypeArgs    = '[' TypeArg { ',' TypeArg } [ ',' ] ']' ;
 TypeArg     = IDENT '=' Type | TypeSlot | NUMBER ;
@@ -206,18 +212,13 @@ IfStmt      = 'if' 'let' ArmPatterns '=' NoStructExpr Stmt [ 'else' Stmt ] [ ';'
 WhileStmt   = 'while' '(' Expr ')' Block ;
 LoopStmt    = 'loop' Block ;
 
-ForStmt     = 'for' '(' [ ForInit ] ';' Expr ';' [ Assign ] ')' Block
-            | 'for' ForBinding 'in' NoStructExpr Block
-            ;
-ForInit     = LetNoSemi | Assign ;
+ForStmt     = 'for' ForBinding 'in' NoStructExpr Block ;
 # A shape binder is a BindPattern, the same production `let (a, b) = e;` and a
 # destructuring parameter take, and irrefutable for the same reason: a loop
 # body has no else branch. Which loop it lowers to is a typing question, not a
 # grammar one — over an array it binds against each element, over a Map against
 # each entry. A Map binds its key and value separately, so there is no whole
 # value for an `@` binding to name and one is rejected there.
-# A `for` header's '(' also opens the three-part form, decided by whether the
-# token after the matching ')' is `in`.
 ForBinding  = BindPattern | IDENT ;
 
 MatchStmt   = 'match' '(' Expr ')' '{' [ MatchArm { ',' MatchArm } [ ',' ] ] '}' [ ';' ] ;

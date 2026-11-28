@@ -12,7 +12,7 @@ When `timeout` gives 0, `run` gives `Tick` after the event that is ready, if one
 
 The two threads take turns in the Fern code of the library: `__fern_busy` is a lock, and a C call gives it back. A thread that waits for the lock gets the next turn, so a loop thread that is busy does not keep the UI thread out.
 
-The app draws the pixels itself: `lock` gives the frame of the window, `std/android/draw` draws rectangles and text on it, and `post` shows it. `request_frame` asks the display for its next frame, and the loop then gives `Vsync` to `step` at that vsync, so an app draws each frame of an animation at the time the display shows it. The window covers the whole screen, and `ContentRect` gives the part of it that the system bars and the keyboard leave free. `asset` reads a file that `fern -apk -apk-asset` put in the APK.
+The app draws the pixels itself: `lock` gives the frame of the window, `std/android/draw` draws rectangles and text on it, and `post` shows it. `request_frame` asks the display for its next frame, and the loop then gives `Vsync` to `step` at that vsync, so an app draws each frame of an animation at the time the display shows it. The window covers the whole screen, and `Insets` gives the parts at its edges that the system bars and the keyboard cover. `asset` reads a file that `fern -apk -apk-asset` put in the APK.
 
 Other modules send their own events to the loop thread with `tell`, and the loop gives them to `step` as `Posted` events. `tell` sends to the live loop of the process, which `live_loop` names. `std/android/service` runs a foreground service, `std/android/p2p` uses Wi-Fi Direct, `std/android/focus` asks for the audio focus, and `std/android/noisy` tells when the headphones come out. Each one decodes its `Posted` events. A module whose Java object takes each call on the main thread sends its commands there with `std/android/handler`. An app that uses none of them does not carry their code.
 
@@ -25,6 +25,8 @@ When the loop has no activity and the app does not keep it alive, `step` gets a 
 A module that makes more than one Java object of one listener class can tell their events apart with senders. `add_sender` keeps a number that names an object, such as the audio session of a media player, and gives it a slot from 0 to 7. In a callback, `sender_slot` gives the slot of the number of the object. The module puts that slot in its event. `drop_sender` frees the slot. The loop thread writes the slots, and a callback reads them with atomic loads. Thus neither one waits for a lock.
 
 A lock of the process guards the live loop. `start`, `tell` and the end of a loop with no activity take it, so a new activity does not take over a loop that ends.
+
+The module calls Java for the directories, the permissions, the Intent of the activity, the volume, the time zone, the languages and the font scale through `std/android/bindings`, which `jnibind` writes from `bindings.spec`. The calls for the system bars, the display mode, the orientation, the brightness of the window, picture-in-picture, the system properties and the API level go through it also. The other Java calls of the module are JNI calls that name each class and each method as text.
 
 ## Contracts
 
@@ -58,6 +60,7 @@ The context `ctx` that `start` gives to the loop thread is valid until `run` ret
 ```fern
 <<module introduction>>=
 // This module runs an Android app with no Java code, through NativeActivity.
+import "std/android/bindings";
 import "std/android/draw";
 import "std/android/trace";
 import "std/ffi";
@@ -251,9 +254,9 @@ From Android 13 the system gives the back key and the back gesture to a callback
 
 `Vsync` comes at the vsync after a call to `request_frame`, with the time of the frame on the monotonic clock in nanoseconds. Draw the frame of an animation for that time. A step can call `request_frame` at each time: a call between a vsync and its `Vsync` event asks for the frame after it. Before the step of a `Vsync`, the loop gives the input events that wait, so the frame has the newest places of the fingers. A display with more than one rate can stay at its low rate, and `prefer_fast_display` asks for the mode with the most frames in a second. The step of each `Vsync` is a section named `frame` in the system trace, through `std/android/trace`.
 
-`ContentRect` has the left, top, right and bottom edges, in pixels of the window, of the part of the window that the status bar, the navigation bar and the keyboard leave free. It comes after the window shows and each time that part changes, for example when the keyboard opens.
+`Insets` has the widths, in pixels, of the parts at the left, top, right and bottom edges of the window that the status bar, the navigation bar and the keyboard cover. It comes after the window shows and each time those parts change, for example when the keyboard opens or the screen turns. When the screen turns, the insets can come before `WindowResized`. The widths do not depend on the size of the window, so the order does not change what the app shows.
 
-Before Android 15, the keyboard counts only for an activity with `android:windowSoftInputMode` set to adjust its size, as `fern -apk` sets it. From Android 15 the window goes under the bars and the keyboard. Then the rectangle comes from their insets and from the cutout of the display.
+Before Android 15, the keyboard counts only for an activity with `android:windowSoftInputMode` set to adjust its size, as `fern -apk` sets it. From Android 15 the window goes under the bars and the keyboard. Then the insets come from the bars, the keyboard and the cutout of the display.
 
 `Ready` has the ident of a source that another module added to the looper of the loop thread, when that source has data. The module reads the data when it gets the event, so the looper does not give the same data again. `std/android/sensors` adds its queue with the ident `IDENT_SENSORS`, and `std/android/camera` adds a pipe with the ident `IDENT_CAMERA`.
 
@@ -274,7 +277,7 @@ pub enum Event {
   WindowResized(Window),
   WindowRedraw(Window),
   WindowDestroyed(Window),
-  ContentRect(i32, i32, i32, i32),
+  Insets(i32, i32, i32, i32),
   Vsync(i64),
   Touch(i32, f32, f32),
   Key(i32, i32),
@@ -311,7 +314,7 @@ const INPUT_CREATED: i32 = 11;
 
 const INPUT_DESTROYED: i32 = 12;
 
-const CONTENT_RECT: i32 = 24;
+const INSETS: i32 = 24;
 
 const TEXT: i32 = 25;
 
@@ -350,16 +353,16 @@ function window_event(kind: i32, w: Window): Event {
   return WindowDestroyed(w);
 }
 
-// The event of a message from the UI thread. For CONTENT_RECT, `arg` is the
-// ARect of the UI thread, which waits for the reply.
+// The event of a message from the UI thread. For INSETS, `arg` is a Rect of
+// the insets on the UI thread, which waits for the reply.
 function message_event(kind: i32, arg: usize): Event {
   if (kind == FOCUS) {
     return Focus(arg != 0 as usize);
   }
-  if (kind == CONTENT_RECT) {
+  if (kind == INSETS) {
     unsafe {
       let r = Rect.c_load(arg);
-      return ContentRect(r.left, r.top, r.right, r.bottom);
+      return Insets(r.left, r.top, r.right, r.bottom);
     }
   }
   if (kind >= WINDOW_CREATED && kind <= WINDOW_DESTROYED) {
@@ -479,27 +482,26 @@ const KEPT_REPLY: i32 = 2;
 
 // Sets the property `key` to `value`, or clears it when `value` is "".
 function set_property(e: usize, key: string, value: string): void {
-  let class: usize = jni.find_class(e, "java/lang/System");
-  let name: usize = jni.new_string(e, key);
+  let Ok(systems) = bindings.system_class(e) else {
+    return;
+  };
+  defer systems.release(e);
   if (value.len() == 0) {
-    let args: usize = jni.jvalues([name]);
-    let old: usize = jni.call_static_object_method_a(e, class, jni.get_static_method_id(e, class, "clearProperty", "(Ljava/lang/String;)Ljava/lang/String;"), args);
-    jni.free_buffer(args);
+    let old = systems.clear_property(e, key);
   } else {
-    let args: usize = jni.jvalues([name, jni.new_string(e, value)]);
-    let old: usize = jni.call_static_object_method_a(e, class, jni.get_static_method_id(e, class, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"), args);
-    jni.free_buffer(args);
+    let old = systems.set_property(e, key, value);
   }
-  let cleared: usize = jni.exception_clear(e);
 }
 
 // The number in the property `key`, or 0 when it has none.
 function number_property(e: usize, key: string): usize {
-  let class: usize = jni.find_class(e, "java/lang/System");
-  let args: usize = jni.jvalues([jni.new_string(e, key)]);
-  let got: usize = jni.call_static_object_method_a(e, class, jni.get_static_method_id(e, class, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;"), args);
-  jni.free_buffer(args);
-  let text: string = jni.string_of(e, got);
+  let Ok(systems) = bindings.system_class(e) else {
+    return 0 as usize;
+  };
+  defer systems.release(e);
+  let Ok(text) = systems.get_property(e, key) else {
+    return 0 as usize;
+  };
   let v = 0 as usize;
   for c in text.as_bytes() {
     if (c < 48u8 || c > 57u8) {
@@ -790,23 +792,37 @@ pub(package) function hold_loop(e: usize, on: boolean): void {
   }
 }
 
+// Ends the local frame of `jni.push_local_frame`.
+function end_frame(e: usize): void {
+  let _ = jni.pop_local_frame(e, 0 as usize);
+}
+
 // The API level of the device.
 function sdk_level(e: usize): i32 {
-  let version = jni.find_class(e, "android/os/Build$VERSION");
-  let level = jni.get_static_int_field(e, version, jni.get_static_field_id(e, version, "SDK_INT", "I"));
-  let dropped: usize = jni.delete_local_ref(e, version);
-  return level;
+  let Ok(versions) = bindings.build_version_class(e) else {
+    return 0;
+  };
+  defer versions.release(e);
+  return match (versions.sdk_int(e)) {
+    Ok(level) => level,
+    Err(_) => 0,
+  };
 }
 
 // A global reference to the Application of the Context `context`, or 0.
 function application_of(e: usize, context: usize): usize {
-  let app: usize = jni.call_object(e, context, "getApplicationContext", "()Landroid/content/Context;", []);
-  if (jni.exception_occurred(e) != 0 as usize || app == 0 as usize) {
-    let cleared: usize = jni.exception_clear(e);
+  let Ok(contexts) = bindings.context_class(e) else {
+    return 0 as usize;
+  };
+  defer contexts.release(e);
+  let Ok(app) = contexts.get_application_context(e, bindings.Context { ref: context }) else {
+    return 0 as usize;
+  };
+  if (app.is_null()) {
     return 0 as usize;
   }
-  let global: usize = jni.new_global_ref(e, app);
-  let local: usize = jni.delete_local_ref(e, app);
+  let global: usize = jni.new_global_ref(e, app.ref);
+  let local: usize = jni.delete_local_ref(e, app.ref);
   return global;
 }
 
@@ -901,36 +917,43 @@ function apply_system_bars(activity: usize): void {
     let fullscreen = 0;
     if ((Context.c_load_flags(ctx) & FLAG_IMMERSIVE) != 0) {
       ui = IMMERSIVE_UI;
-      fullscreen = 1024;
+      fullscreen = bindings.WINDOW_MANAGER_LAYOUT_PARAMS_FLAG_FULLSCREEN;
     }
     let e: usize = NativeActivity.c_load_env(activity);
-    let obj: usize = NativeActivity.c_load_clazz(activity);
-    let activity_class: usize = jni.get_object_class(e, obj);
-    let none: usize = jni.jvalue_alloc(0);
-    let window: usize = jni.call_object_method_a(e, obj, jni.get_method_id(e, activity_class, "getWindow", "()Landroid/view/Window;"), none);
-    let window_class: usize = jni.get_object_class(e, window);
-    let decor: usize = jni.call_object_method_a(e, window, jni.get_method_id(e, window_class, "getDecorView", "()Landroid/view/View;"), none);
-    jni.free_buffer(none);
-    let window_args: usize = jni.jvalues([fullscreen as usize, 1024 as usize]);
-    let changed: usize = jni.call_void_method_a(e, window, jni.get_method_id(e, window_class, "setFlags", "(II)V"), window_args);
-    jni.free_buffer(window_args);
-    let decor_class: usize = jni.get_object_class(e, decor);
-    let args: usize = jni.jvalues([ui as usize]);
-    let ignored: usize = jni.call_void_method_a(e, decor, jni.get_method_id(e, decor_class, "setSystemUiVisibility", "(I)V"), args);
-    jni.free_buffer(args);
-    if (jni.exception_occurred(e) != 0 as usize) {
-      let cleared: usize = jni.exception_clear(e);
-    }
-    let a: usize = jni.delete_local_ref(e, decor);
-    let b: usize = jni.delete_local_ref(e, window);
-    let c: usize = jni.delete_local_ref(e, decor_class);
-    let d: usize = jni.delete_local_ref(e, window_class);
-    let f: usize = jni.delete_local_ref(e, activity_class);
+    let shown = show_bars(e, bindings.Activity { ref: NativeActivity.c_load_clazz(activity) }, fullscreen, ui);
   }
 }
 
+// The Window of an activity and its decor view, as local references.
+struct Decor { window: bindings.Window, view: bindings.View }
+
+function decor_of(e: usize, activity: bindings.Activity): Result[Decor, jni.JavaError] {
+  let activities = bindings.activity_class(e)?;
+  defer activities.release(e);
+  let windows = bindings.window_class(e)?;
+  defer windows.release(e);
+  let window = activities.get_window(e, activity)?;
+  return Ok(Decor { window: window, view: windows.get_decor_view(e, window)? });
+}
+
+// Sets the fullscreen flag of the window to `fullscreen` and the
+// visibility of the system bars to `ui`.
+function show_bars(e: usize, activity: bindings.Activity, fullscreen: i32, ui: i32): Result[void, jni.JavaError] {
+  if (!jni.push_local_frame(e, 8)) {
+    return Ok(());
+  }
+  defer end_frame(e);
+  let windows = bindings.window_class(e)?;
+  defer windows.release(e);
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  let decor = decor_of(e, activity)?;
+  windows.set_flags(e, decor.window, fullscreen, bindings.WINDOW_MANAGER_LAYOUT_PARAMS_FLAG_FULLSCREEN)?;
+  return views.set_system_ui_visibility(e, decor.view, ui);
+}
+
 // From Android 15 the insets ask again once the window is there, so the
-// ContentRect of the insets comes after WindowCreated.
+// Insets event comes after WindowCreated.
 function on_window_created(activity: usize, window: usize): void {
   send(activity, WINDOW_CREATED, window);
   unsafe {
@@ -971,15 +994,22 @@ function on_input_destroyed(activity: usize, queue: usize): void {
 }
 
 // From Android 15 the content view covers the whole window, and the insets
-// listener sends the rectangle instead.
+// listener sends the insets instead.
 function on_content_rect(activity: usize, rect: usize): void {
   unsafe {
     let ctx: usize = NativeActivity.c_load_instance(activity);
-    if (ctx != 0 as usize && Context.c_load_insets_class(ctx) != 0 as usize) {
+    if (ctx == 0 as usize || Context.c_load_insets_class(ctx) != 0 as usize) {
       return;
     }
+    let Ok((w, h)) = decor_size(ui_env(activity), bindings.Activity { ref: NativeActivity.c_load_clazz(activity) }) else {
+      return;
+    };
+    if (w <= 0 || h <= 0) {
+      return;
+    }
+    let r = Rect.c_load(rect);
+    deliver_insets(ctx, Rect { left: r.left.max(0), top: r.top.max(0), right: (w - r.right).max(0), bottom: (h - r.bottom).max(0) });
   }
-  send(activity, CONTENT_RECT, rect);
 }
 ```
 
@@ -1383,25 +1413,24 @@ function new_back(ctx: usize, from: i32, now: i64): boolean {
 // top bit for a dead key, which types nothing alone.
 function key_char(ctx: usize, device: i32, code: i32, meta: i32): i32 {
   let e: usize = env(ctx);
-  let class: usize = jni.find_class(e, "android/view/KeyCharacterMap");
-  let args: usize = jni.jvalues([device as usize]);
-  let map: usize = jni.call_static_object_method_a(e, class, jni.get_static_method_id(e, class, "load", "(I)Landroid/view/KeyCharacterMap;"), args);
-  jni.free_buffer(args);
-  if (jni.exception_occurred(e) != 0 as usize || map == 0 as usize) {
-    let cleared: usize = jni.exception_clear(e);
-    let gone: usize = jni.delete_local_ref(e, class);
+  if (!jni.push_local_frame(e, 8)) {
     return 0;
   }
-  let get_args: usize = jni.jvalues([code as usize, meta as usize]);
-  let c: i32 = jni.call_int_method_a(e, map, jni.get_method_id(e, class, "get", "(II)I"), get_args);
-  jni.free_buffer(get_args);
-  if (jni.exception_occurred(e) != 0 as usize) {
-    let cleared: usize = jni.exception_clear(e);
-    c = 0;
+  defer end_frame(e);
+  let Ok(maps) = bindings.key_character_map_class(e) else {
+    return 0;
+  };
+  defer maps.release(e);
+  let Ok(map) = maps.load(e, device) else {
+    return 0;
+  };
+  if (map.is_null()) {
+    return 0;
   }
-  let a: usize = jni.delete_local_ref(e, map);
-  let b: usize = jni.delete_local_ref(e, class);
-  return c;
+  return match (maps.get(e, map, code, meta)) {
+    Ok(c) => c,
+    Err(_) => 0,
+  };
 }
 
 // The keys that the system handles after the app: the volume keys, the
@@ -1467,7 +1496,14 @@ pub function detached(ctx: usize): boolean {
 
 // The action of the Java Intent `intent`.
 pub function intent_action(e: usize, intent: usize): string {
-  return jni.string_of(e, jni.call_object(e, intent, "getAction", "()Ljava/lang/String;", []));
+  let Ok(intents) = bindings.intent_class(e) else {
+    return "";
+  };
+  defer intents.release(e);
+  return match (intents.get_action(e, bindings.Intent { ref: intent })) {
+    Ok(action) => action,
+    Err(_) => "",
+  };
 }
 
 // The string extra `name` of the Intent that started the activity, or ""
@@ -1478,23 +1514,28 @@ pub function intent_extra(ctx: usize, name: string): string {
     return "";
   }
   let e: usize = env(ctx);
-  let intent: usize = jni.call_object(e, activity_object(ctx), "getIntent", "()Landroid/content/Intent;", []);
-  if (jni.exception_occurred(e) != 0 as usize || intent == 0 as usize) {
-    let cleared: usize = jni.exception_clear(e);
+  if (!jni.push_local_frame(e, 8)) {
     return "";
   }
-  let value: usize = jni.call_object(e, intent, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;", [jni.new_string(e, name)]);
-  if (jni.exception_occurred(e) != 0 as usize) {
-    let cleared: usize = jni.exception_clear(e);
-    value = 0 as usize;
+  defer end_frame(e);
+  let Ok(activities) = bindings.activity_class(e) else {
+    return "";
+  };
+  defer activities.release(e);
+  let Ok(intents) = bindings.intent_class(e) else {
+    return "";
+  };
+  defer intents.release(e);
+  let Ok(intent) = activities.get_intent(e, bindings.Activity { ref: activity_object(ctx) }) else {
+    return "";
+  };
+  if (intent.is_null()) {
+    return "";
   }
-  let out = "";
-  if (value != 0 as usize) {
-    out = jni.string_of(e, value);
-    let a: usize = jni.delete_local_ref(e, value);
-  }
-  let b: usize = jni.delete_local_ref(e, intent);
-  return out;
+  return match (intents.get_string_extra(e, intent, name)) {
+    Ok(value) => value,
+    Err(_) => "",
+  };
 }
 
 // The API level of the device.
@@ -1531,44 +1572,65 @@ pub function data_dir(ctx: usize): string {
 // to a backup or to a new device, or "" when there is none. Keep keys here.
 // Call it on the loop thread.
 pub function no_backup_dir(ctx: usize): string {
-  return context_dir(ctx, "getNoBackupFilesDir");
+  return context_dir(ctx, NoBackup);
 }
 
 // The directory for files that the app can make again, such as images from
 // the network, or "". Android deletes files in it when storage runs low,
 // and does not back it up.
 pub function cache_dir(ctx: usize): string {
-  return context_dir(ctx, "getCacheDir");
+  return context_dir(ctx, Cache);
 }
 
-// The absolute path of the directory that the Context method `method`
-// gives, or "" when it throws or gives none.
-function context_dir(ctx: usize, method: string): string {
+// A directory of the app that a Context gives.
+enum AppDir { NoBackup, Cache, Files }
+
+// The absolute path of the directory `which` of the app, or "" when the
+// Context throws or gives none.
+function context_dir(ctx: usize, which: AppDir): string {
   let e: usize = env(ctx);
-  let dir: usize = jni.call_object(e, activity_object(ctx), method, "()Ljava/io/File;", []);
-  if (jni.exception_occurred(e) != 0 as usize || dir == 0 as usize) {
-    let cleared: usize = jni.exception_clear(e);
+  if (!jni.push_local_frame(e, 8)) {
     return "";
   }
-  let path: usize = jni.call_object(e, dir, "getAbsolutePath", "()Ljava/lang/String;", []);
-  let out: string = jni.string_of(e, path);
-  let a: usize = jni.delete_local_ref(e, path);
-  let b: usize = jni.delete_local_ref(e, dir);
-  return out;
+  defer end_frame(e);
+  let Ok(contexts) = bindings.context_class(e) else {
+    return "";
+  };
+  defer contexts.release(e);
+  let Ok(files) = bindings.file_class(e) else {
+    return "";
+  };
+  defer files.release(e);
+  let context = bindings.Context { ref: activity_object(ctx) };
+  let got = match (which) {
+    NoBackup => contexts.get_no_backup_files_dir(e, context),
+    Cache => contexts.get_cache_dir(e, context),
+    Files => contexts.get_files_dir(e, context),
+  };
+  let Ok(dir) = got else {
+    return "";
+  };
+  if (dir.is_null()) {
+    return "";
+  }
+  return match (files.get_absolute_path(e, dir)) {
+    Ok(path) => path,
+    Err(_) => "",
+  };
 }
 
 // The app has permission `name`, such as "android.permission.RECORD_AUDIO".
 // Call it on the loop thread.
 pub function has_permission(ctx: usize, name: string): boolean {
   let e: usize = env(ctx);
-  let obj: usize = activity_object(ctx);
-  let check: usize = jni.get_method_id(e, jni.get_object_class(e, obj), "checkSelfPermission", "(Ljava/lang/String;)I");
-  let s: usize = jni.new_string(e, name);
-  let args: usize = jni.jvalues([s]);
-  let granted: i32 = jni.call_int_method_a(e, obj, check, args);
-  jni.free_buffer(args);
-  let deleted: usize = jni.delete_local_ref(e, s);
-  return granted == 0;
+  let Ok(contexts) = bindings.context_class(e) else {
+    return false;
+  };
+  defer contexts.release(e);
+  return match (contexts.check_self_permission(e, bindings.Context { ref: activity_object(ctx) }, name)) {
+    Ok(granted) => granted == bindings.PACKAGE_MANAGER_PERMISSION_GRANTED,
+    Err(_) => false,
+  };
 }
 
 // Asks the user for the permissions `names`. The activity pauses while the
@@ -1576,13 +1638,16 @@ pub function has_permission(ctx: usize, name: string): boolean {
 // the loop thread.
 pub function request_permissions(ctx: usize, names: string[]): void {
   let e: usize = env(ctx);
-  let obj: usize = activity_object(ctx);
-  let request: usize = jni.get_method_id(e, jni.get_object_class(e, obj), "requestPermissions", "([Ljava/lang/String;I)V");
+  if (!jni.push_local_frame(e, 8)) {
+    return;
+  }
+  defer end_frame(e);
+  let Ok(activities) = bindings.activity_class(e) else {
+    return;
+  };
+  defer activities.release(e);
   let array: usize = jni.string_array(e, names);
-  let args: usize = jni.jvalues([array, 1 as usize]);
-  let ignored: usize = jni.call_void_method_a(e, obj, request, args);
-  jni.free_buffer(args);
-  let deleted: usize = jni.delete_local_ref(e, array);
+  let asked = activities.request_permissions(e, bindings.Activity { ref: activity_object(ctx) }, jni.Object { ref: array }, 1);
 }
 
 // Asks the activity to finish. The Destroy event follows.
@@ -1597,7 +1662,7 @@ pub function finish(ctx: usize): void {
 
 // The directory of the private files of the Application Context.
 function files_dir(ctx: usize): string {
-  return context_dir(ctx, "getFilesDir");
+  return context_dir(ctx, Files);
 }
 
 // Keeps the screen on while the window shows, or stops that.
@@ -1641,9 +1706,6 @@ pub function unbatched_touch(ctx: usize, on: boolean): void {
   ui_request(ctx, UiRequest { op: TOUCH_AT_ONCE, a: a, b: 0, data: 0 as usize });
 }
 
-// InputDevice.SOURCE_CLASS_POINTER: touch screens, pens and mice.
-const SOURCE_CLASS_POINTER: i32 = 2;
-
 // Does the request of `unbatched_touch` on the UI thread.
 function touch_at_once(ctx: usize, on: boolean): void {
   unsafe {
@@ -1652,16 +1714,21 @@ function touch_at_once(ctx: usize, on: boolean): void {
     }
     let activity: usize = Context.c_load_activity(ctx);
     let e: usize = NativeActivity.c_load_env(activity);
-    let window: usize = jni.call_object(e, NativeActivity.c_load_clazz(activity), "getWindow", "()Landroid/view/Window;", []);
-    let decor: usize = jni.call_object(e, window, "getDecorView", "()Landroid/view/View;", []);
-    let source = 0;
-    if (on) {
-      source = SOURCE_CLASS_POINTER;
-    }
-    let asked = jni.call_void(e, decor, "requestUnbufferedDispatch", "(I)V", [source as usize]);
-    let a: usize = jni.delete_local_ref(e, decor);
-    let b: usize = jni.delete_local_ref(e, window);
+    // SOURCE_CLASS_POINTER is touch screens, pens and mice.
+    let source = if (on) { bindings.INPUT_DEVICE_SOURCE_CLASS_POINTER } else { 0 };
+    let asked = dispatch_at_once(e, bindings.Activity { ref: NativeActivity.c_load_clazz(activity) }, source);
   }
+}
+
+function dispatch_at_once(e: usize, activity: bindings.Activity, source: i32): Result[void, jni.JavaError] {
+  if (!jni.push_local_frame(e, 8)) {
+    return Ok(());
+  }
+  defer end_frame(e);
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  let decor = decor_of(e, activity)?;
+  return views.request_unbuffered_dispatch(e, decor.view, source);
 }
 
 // Asks Android for the mode of the display with the most refreshes in a
@@ -1675,54 +1742,81 @@ pub function prefer_fast_display(ctx: usize): void {
 function fast_display(activity: usize): void {
   unsafe {
     let e: usize = NativeActivity.c_load_env(activity);
-    let obj: usize = NativeActivity.c_load_clazz(activity);
-    let window: usize = jni.call_object(e, obj, "getWindow", "()Landroid/view/Window;", []);
-    let manager: usize = jni.call_object(e, obj, "getWindowManager", "()Landroid/view/WindowManager;", []);
-    let display: usize = jni.call_object(e, manager, "getDefaultDisplay", "()Landroid/view/Display;", []);
-    let now: usize = jni.call_object(e, display, "getMode", "()Landroid/view/Display$Mode;", []);
-    let modes: usize = jni.call_object(e, display, "getSupportedModes", "()[Landroid/view/Display$Mode;", []);
-    let class: usize = jni.get_object_class(e, now);
-    let width_of: usize = jni.get_method_id(e, class, "getPhysicalWidth", "()I");
-    let height_of: usize = jni.get_method_id(e, class, "getPhysicalHeight", "()I");
-    let rate_of: usize = jni.get_method_id(e, class, "getRefreshRate", "()F");
-    let id_of: usize = jni.get_method_id(e, class, "getModeId", "()I");
-    let none: usize = jni.jvalue_alloc(0);
-    let width: i32 = jni.call_int_method_a(e, now, width_of, none);
-    let height: i32 = jni.call_int_method_a(e, now, height_of, none);
-    let best: i32 = jni.call_int_method_a(e, now, id_of, none);
-    let rate: f32 = jni.call_float_method_a(e, now, rate_of, none);
-    for i in 0..jni.get_array_length(e, modes) {
-      let mode: usize = jni.get_object_array_element(e, modes, i);
-      if (jni.call_int_method_a(e, mode, width_of, none) == width && jni.call_int_method_a(e, mode, height_of, none) == height) {
-        let r: f32 = jni.call_float_method_a(e, mode, rate_of, none);
-        if (r > rate + 0.5 as f32) {
-          rate = r;
-          best = jni.call_int_method_a(e, mode, id_of, none);
-        }
-      }
-      let dropped: usize = jni.delete_local_ref(e, mode);
+    let obj = bindings.Activity { ref: NativeActivity.c_load_clazz(activity) };
+    if (!jni.push_local_frame(e, 16)) {
+      return;
     }
-    jni.free_buffer(none);
-    let attrs: usize = jni.call_object(e, window, "getAttributes", "()Landroid/view/WindowManager$LayoutParams;", []);
-    let attrs_class: usize = jni.get_object_class(e, attrs);
-    let set: usize = jni.set_int_field(e, attrs, jni.get_field_id(e, attrs_class, "preferredDisplayModeId", "I"), best as usize);
-    let applied = jni.call_void(e, window, "setAttributes", "(Landroid/view/WindowManager$LayoutParams;)V", [attrs]);
-    for r in [attrs_class, attrs, class, modes, now, display, manager, window] {
-      let dropped: usize = jni.delete_local_ref(e, r);
-    }
+    defer end_frame(e);
+    let Ok(modes) = bindings.display_mode_class(e) else {
+      return;
+    };
+    defer modes.release(e);
+    let asked = match (fastest_mode(e, modes, obj)) {
+      Ok(best) => prefer_mode(e, obj, best),
+      Err(err) => Err(err),
+    };
   }
+}
+
+// The size, the rate and the ID of a mode of a display.
+struct ModeFacts { width: i32, height: i32, rate: f32, id: i32 }
+
+function mode_facts(e: usize, modes: bindings.Display_ModeClass, mode: bindings.Display_Mode): Result[ModeFacts, jni.JavaError] {
+  let width = modes.get_physical_width(e, mode)?;
+  let height = modes.get_physical_height(e, mode)?;
+  let rate = modes.get_refresh_rate(e, mode)?;
+  return Ok(ModeFacts { width: width, height: height, rate: rate, id: modes.get_mode_id(e, mode)? });
+}
+
+// The ID of the mode of the display of `activity` with the most refreshes
+// in a second, at the size that the display has now.
+function fastest_mode(e: usize, modes: bindings.Display_ModeClass, activity: bindings.Activity): Result[i32, jni.JavaError] {
+  let activities = bindings.activity_class(e)?;
+  defer activities.release(e);
+  let managers = bindings.window_manager_class(e)?;
+  defer managers.release(e);
+  let displays = bindings.display_class(e)?;
+  defer displays.release(e);
+  let display = managers.get_default_display(e, activities.get_window_manager(e, activity)?)?;
+  let now = mode_facts(e, modes, displays.get_mode(e, display)?)?;
+  let all = displays.get_supported_modes(e, display)?;
+  let best = now.id;
+  let rate = now.rate;
+  for i in 0..jni.get_array_length(e, all.ref) {
+    let mode = bindings.Display_Mode { ref: jni.get_object_array_element(e, all.ref, i) };
+    let facts = mode_facts(e, modes, mode)?;
+    if (facts.width == now.width && facts.height == now.height && facts.rate > rate + 0.5 as f32) {
+      rate = facts.rate;
+      best = facts.id;
+    }
+    let dropped: usize = jni.delete_local_ref(e, mode.ref);
+  }
+  return Ok(best);
+}
+
+// Asks the window of `activity` for the display mode with the ID `mode`.
+function prefer_mode(e: usize, activity: bindings.Activity, mode: i32): Result[void, jni.JavaError] {
+  let activities = bindings.activity_class(e)?;
+  defer activities.release(e);
+  let windows = bindings.window_class(e)?;
+  defer windows.release(e);
+  let params = bindings.window_manager_layout_params_class(e)?;
+  defer params.release(e);
+  let window = activities.get_window(e, activity)?;
+  let attrs = windows.get_attributes(e, window)?;
+  params.set_preferred_display_mode_id(e, attrs, mode)?;
+  return windows.set_attributes(e, window, attrs);
 }
 
 // The audio stream that the volume keys change while the window shows, as
 // an android.media.AudioManager stream: 3 music, 4 alarm and 5 notification.
 pub function volume_stream(ctx: usize, stream: i32): void {
   let e: usize = env(ctx);
-  let obj: usize = activity_object(ctx);
-  let class: usize = jni.get_object_class(e, obj);
-  let args: usize = jni.jvalues([stream as usize]);
-  let ignored: usize = jni.call_void_method_a(e, obj, jni.get_method_id(e, class, "setVolumeControlStream", "(I)V"), args);
-  jni.free_buffer(args);
-  let deleted: usize = jni.delete_local_ref(e, class);
+  let Ok(activities) = bindings.activity_class(e) else {
+    return;
+  };
+  defer activities.release(e);
+  let set = activities.set_volume_control_stream(e, bindings.Activity { ref: activity_object(ctx) }, stream);
 }
 
 // Sets the brightness of the window while it shows, from 0.0 to 1.0. A
@@ -1760,9 +1854,11 @@ function apply_orientation(ctx: usize, which: i32): void {
   unsafe {
     let activity: usize = Context.c_load_activity(ctx);
     let e: usize = NativeActivity.c_load_env(activity);
-    let obj: usize = NativeActivity.c_load_clazz(activity);
-    let set = jni.call_void(e, obj, "setRequestedOrientation", "(I)V", [which as usize]);
-    let cleared: usize = jni.exception_clear(e);
+    let Ok(activities) = bindings.activity_class(e) else {
+      return;
+    };
+    defer activities.release(e);
+    let set = activities.set_requested_orientation(e, bindings.Activity { ref: NativeActivity.c_load_clazz(activity) }, which);
   }
 }
 
@@ -1774,16 +1870,17 @@ pub function in_pip(ctx: usize): boolean {
   let e = env(ctx);
   unsafe {
     let activity: usize = Context.c_load_activity(ctx);
-    let obj: usize = NativeActivity.c_load_clazz(activity);
-    let class: usize = jni.get_object_class(e, obj);
-    let id: usize = jni.get_method_id(e, class, "isInPictureInPictureMode", "()Z");
-    let on = false;
-    if (id != 0 as usize) {
-      on = jni.call_boolean_method_a(e, obj, id, 0 as usize) != 0;
+    let Ok(activities) = bindings.activity_class(e) else {
+      return false;
+    };
+    defer activities.release(e);
+    if (!activities.has_is_in_picture_in_picture_mode()) {
+      return false;
     }
-    let d: usize = jni.delete_local_ref(e, class);
-    let cleared: usize = jni.exception_clear(e);
-    return on;
+    return match (activities.is_in_picture_in_picture_mode(e, bindings.Activity { ref: NativeActivity.c_load_clazz(activity) })) {
+      Ok(on) => on,
+      Err(_) => false,
+    };
   }
 }
 
@@ -1792,34 +1889,49 @@ pub function in_pip(ctx: usize): boolean {
 // thread.
 pub function system_brightness(ctx: usize): f32 {
   let e: usize = env(ctx);
-  let cr: usize = jni.call_object(e, activity_object(ctx), "getContentResolver", "()Landroid/content/ContentResolver;", []);
-  if (cr == 0 as usize) {
-    let none: usize = jni.exception_clear(e);
+  if (!jni.push_local_frame(e, 8)) {
     return 0.5f32;
   }
-  let class: usize = jni.find_class(e, "android/provider/Settings$System");
-  let name: usize = jni.new_string(e, "screen_brightness");
-  let args: usize = jni.jvalues([cr, name, 128 as usize]);
-  let got: i32 = jni.call_static_int_method_a(e, class, jni.get_static_method_id(e, class, "getInt", "(Landroid/content/ContentResolver;Ljava/lang/String;I)I"), args);
-  jni.free_buffer(args);
-  let a: usize = jni.delete_local_ref(e, name);
-  let b: usize = jni.delete_local_ref(e, class);
-  let c: usize = jni.delete_local_ref(e, cr);
-  let cleared: usize = jni.exception_clear(e);
-  return got.max(0).min(255) as f32 / 255.0f32;
+  defer end_frame(e);
+  let Ok(contexts) = bindings.context_class(e) else {
+    return 0.5f32;
+  };
+  defer contexts.release(e);
+  let Ok(settings) = bindings.settings_system_class(e) else {
+    return 0.5f32;
+  };
+  defer settings.release(e);
+  let Ok(resolver) = contexts.get_content_resolver(e, bindings.Context { ref: activity_object(ctx) }) else {
+    return 0.5f32;
+  };
+  if (resolver.is_null()) {
+    return 0.5f32;
+  }
+  // 128 is the level when the system has no setting.
+  let level = match (settings.get_int(e, resolver, bindings.SETTINGS_SYSTEM_SCREEN_BRIGHTNESS, 128)) {
+    Ok(got) => got,
+    Err(_) => 128,
+  };
+  return level.max(0).min(255) as f32 / 255.0f32;
 }
 
 // The volume of the music stream, and its greatest value. Call it on the
 // loop thread.
 pub function volume(ctx: usize): (i32, i32) {
   let e: usize = env(ctx);
-  let am: usize = audio_manager(e, activity_object(ctx));
-  if (am == 0 as usize) {
+  if (!jni.push_local_frame(e, 8)) {
     return (0, 0);
   }
-  let level = call_int(e, am, "getStreamVolume", "(I)I", [STREAM_MUSIC as usize]);
-  let max = call_int(e, am, "getStreamMaxVolume", "(I)I", [STREAM_MUSIC as usize]);
-  let a: usize = jni.delete_local_ref(e, am);
+  defer end_frame(e);
+  let Ok(managers) = bindings.audio_manager_class(e) else {
+    return (0, 0);
+  };
+  defer managers.release(e);
+  let Some(am) = audio_manager(e, activity_object(ctx)) else {
+    return (0, 0);
+  };
+  let level = match (managers.get_stream_volume(e, am, bindings.AUDIO_MANAGER_STREAM_MUSIC)) { Ok(v) => v, Err(_) => 0 };
+  let max = match (managers.get_stream_max_volume(e, am, bindings.AUDIO_MANAGER_STREAM_MUSIC)) { Ok(v) => v, Err(_) => 0 };
   return (level, max);
 }
 
@@ -1828,47 +1940,33 @@ pub function volume(ctx: usize): (i32, i32) {
 // thread.
 pub function set_volume(ctx: usize, level: i32): void {
   let e: usize = env(ctx);
-  let am: usize = audio_manager(e, activity_object(ctx));
-  if (am == 0 as usize) {
+  if (!jni.push_local_frame(e, 8)) {
     return;
   }
-  let set = jni.call_void(e, am, "setStreamVolume", "(III)V", [STREAM_MUSIC as usize, level.max(0) as usize, 0 as usize]);
-  let a: usize = jni.delete_local_ref(e, am);
-  let cleared: usize = jni.exception_clear(e);
+  defer end_frame(e);
+  let Ok(managers) = bindings.audio_manager_class(e) else {
+    return;
+  };
+  defer managers.release(e);
+  let Some(am) = audio_manager(e, activity_object(ctx)) else {
+    return;
+  };
+  let set = managers.set_stream_volume(e, am, bindings.AUDIO_MANAGER_STREAM_MUSIC, level.max(0), 0);
 }
 
-// AudioManager.STREAM_MUSIC.
-const STREAM_MUSIC: i32 = 3;
-
-// The AudioManager of the activity `obj` as a local reference, or 0.
-function audio_manager(e: usize, obj: usize): usize {
-  let service: usize = jni.new_string(e, "audio");
-  let am: usize = jni.call_object(e, obj, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", [service]);
-  let a: usize = jni.delete_local_ref(e, service);
-  let cleared: usize = jni.exception_clear(e);
-  return am;
-}
-
-function call_int(e: usize, obj: usize, name: string, sig: string, values: usize[]): i32 {
-  let class: usize = jni.get_object_class(e, obj);
-  let args: usize = jni.jvalues(values);
-  let got: i32 = jni.call_int_method_a(e, obj, jni.get_method_id(e, class, name, sig), args);
-  jni.free_buffer(args);
-  let a: usize = jni.delete_local_ref(e, class);
-  let cleared: usize = jni.exception_clear(e);
-  return got;
-}
-
-// The result of the boolean method `name` of `obj`, or false when it throws.
-function call_boolean(e: usize, obj: usize, name: string, sig: string, values: usize[]): boolean {
-  let class: usize = jni.get_object_class(e, obj);
-  let args: usize = jni.jvalues(values);
-  let got: i32 = jni.call_boolean_method_a(e, obj, jni.get_method_id(e, class, name, sig), args);
-  jni.free_buffer(args);
-  let a: usize = jni.delete_local_ref(e, class);
-  let threw = jni.exception_occurred(e) != 0 as usize;
-  let cleared: usize = jni.exception_clear(e);
-  return !threw && got != 0;
+// The AudioManager of the activity `obj` as a local reference, or None.
+function audio_manager(e: usize, obj: usize): Option[bindings.AudioManager] {
+  let Ok(contexts) = bindings.context_class(e) else {
+    return None;
+  };
+  defer contexts.release(e);
+  let Ok(am) = contexts.get_system_service(e, bindings.Context { ref: obj }, bindings.CONTEXT_AUDIO_SERVICE) else {
+    return None;
+  };
+  if (am.is_null()) {
+    return None;
+  }
+  return Some(bindings.AudioManager { ref: am.ref });
 }
 
 // The offset of the local time of the device from UTC, in milliseconds, at
@@ -1876,20 +1974,24 @@ function call_boolean(e: usize, obj: usize, name: string, sig: string, values: u
 // and the zone data of the device. Call it on the loop thread.
 pub function utc_offset_ms(ctx: usize, unix_ms: i64): i32 {
   let e: usize = env(ctx);
-  let class: usize = jni.find_class(e, "java/util/TimeZone");
-  let none: usize = jni.jvalue_alloc(0);
-  let zone: usize = jni.call_static_object_method_a(e, class, jni.get_static_method_id(e, class, "getDefault", "()Ljava/util/TimeZone;"), none);
-  jni.free_buffer(none);
-  let args: usize = jni.jvalues([unix_ms as usize]);
-  let offset: i32 = jni.call_int_method_a(e, zone, jni.get_method_id(e, class, "getOffset", "(J)I"), args);
-  jni.free_buffer(args);
-  if (jni.exception_occurred(e) != 0 as usize) {
-    let cleared: usize = jni.exception_clear(e);
-    offset = 0;
+  if (!jni.push_local_frame(e, 8)) {
+    return 0;
   }
-  let a: usize = jni.delete_local_ref(e, zone);
-  let b: usize = jni.delete_local_ref(e, class);
-  return offset;
+  defer end_frame(e);
+  let Ok(zones) = bindings.time_zone_class(e) else {
+    return 0;
+  };
+  defer zones.release(e);
+  let Ok(zone) = zones.get_default(e) else {
+    return 0;
+  };
+  if (zone.is_null()) {
+    return 0;
+  }
+  return match (zones.get_offset(e, zone, unix_ms)) {
+    Ok(offset) => offset,
+    Err(_) => 0,
+  };
 }
 
 // The file `name` under assets/ in the APK, or None when the APK has no
@@ -1980,17 +2082,44 @@ pub function rtl_layout(ctx: usize): boolean {
 // in sp by the scale and by the pixels of one dp.
 pub function font_scale(ctx: usize): f64 {
   let e: usize = env(ctx);
-  let resources: usize = jni.call_object(e, activity_object(ctx), "getResources", "()Landroid/content/res/Resources;", []);
-  let config: usize = jni.call_object(e, resources, "getConfiguration", "()Landroid/content/res/Configuration;", []);
-  let class: usize = jni.get_object_class(e, config);
-  let scale: f32 = jni.get_float_field(e, config, jni.get_field_id(e, class, "fontScale", "F"));
-  let c: usize = jni.delete_local_ref(e, class);
-  let b: usize = jni.delete_local_ref(e, config);
-  let a: usize = jni.delete_local_ref(e, resources);
+  if (!jni.push_local_frame(e, 8)) {
+    return 1.0;
+  }
+  defer end_frame(e);
+  let Ok(scale) = configured_scale(e, bindings.Context { ref: activity_object(ctx) }) else {
+    return 1.0;
+  };
   if (scale <= 0.0 as f32) {
     return 1.0;
   }
   return scale as f64;
+}
+
+// The Configuration of the resources of `context`, and its class. Release
+// the class before the local frame ends.
+struct Configured { class: bindings.ConfigurationClass, config: bindings.Configuration }
+
+function configured(e: usize, context: bindings.Context): Result[Configured, jni.JavaError] {
+  let contexts = bindings.context_class(e)?;
+  defer contexts.release(e);
+  let resources = bindings.resources_class(e)?;
+  defer resources.release(e);
+  let config = resources.get_configuration(e, contexts.get_resources(e, context)?)?;
+  return Ok(Configured { class: bindings.configuration_class(e)?, config: config });
+}
+
+function configured_scale(e: usize, context: bindings.Context): Result[f32, jni.JavaError] {
+  let c = configured(e, context)?;
+  defer c.class.release(e);
+  return c.class.font_scale(e, c.config);
+}
+
+function configured_tags(e: usize, context: bindings.Context): Result[string, jni.JavaError] {
+  let c = configured(e, context)?;
+  defer c.class.release(e);
+  let lists = bindings.locale_list_class(e)?;
+  defer lists.release(e);
+  return lists.to_language_tags(e, c.class.get_locales(e, c.config)?);
 }
 
 // The system uses the dark theme. Android starts an activity again when the
@@ -2013,14 +2142,13 @@ pub function night_mode(ctx: usize): boolean {
 // such as "en-US". `std/i18n` chooses the texts of a language from them.
 pub function languages(ctx: usize): string[] {
   let e = env(ctx);
-  let res: usize = jni.call_object(e, activity_object(ctx), "getResources", "()Landroid/content/res/Resources;", []);
-  let config: usize = jni.call_object(e, res, "getConfiguration", "()Landroid/content/res/Configuration;", []);
-  let list: usize = jni.call_object(e, config, "getLocales", "()Landroid/os/LocaleList;", []);
-  let tags: usize = jni.call_object(e, list, "toLanguageTags", "()Ljava/lang/String;", []);
-  if (tags == 0 as usize) {
+  if (!jni.push_local_frame(e, 8)) {
     return [];
   }
-  let text = jni.string_of(e, tags);
+  defer end_frame(e);
+  let Ok(text) = configured_tags(e, bindings.Context { ref: activity_object(ctx) }) else {
+    return [];
+  };
   if (text.len() == 0) {
     return [];
   }
@@ -2034,10 +2162,11 @@ pub function to_background(ctx: usize): void {
     return;
   }
   let e: usize = env(ctx);
-  let obj: usize = activity_object(ctx);
-  let args: usize = jni.jvalues([1 as usize]);
-  let moved: i32 = jni.call_boolean_method_a(e, obj, jni.get_method_id(e, jni.get_object_class(e, obj), "moveTaskToBack", "(Z)Z"), args);
-  jni.free_buffer(args);
+  let Ok(activities) = bindings.activity_class(e) else {
+    return;
+  };
+  defer activities.release(e);
+  let moved = activities.move_task_to_back(e, bindings.Activity { ref: activity_object(ctx) }, true);
 }
 ```
 
@@ -2233,36 +2362,40 @@ function do_request(ctx: usize, r: UiRequest): boolean {
 }
 
 // Sets WindowManager.LayoutParams.screenBrightness to `permille` / 1000, or
-// to BRIGHTNESS_OVERRIDE_NONE (-1) for a negative `permille`.
+// to BRIGHTNESS_OVERRIDE_NONE for a negative `permille`.
 function apply_brightness(ctx: usize, permille: i32): void {
-  let level = -1.0f32;
+  let level = bindings.WINDOW_MANAGER_LAYOUT_PARAMS_BRIGHTNESS_OVERRIDE_NONE;
   if (permille >= 0) {
     level = permille as f32 / 1000.0f32;
   }
   unsafe {
     let activity: usize = Context.c_load_activity(ctx);
     let e: usize = NativeActivity.c_load_env(activity);
-    let obj: usize = NativeActivity.c_load_clazz(activity);
-    let window: usize = jni.call_object(e, obj, "getWindow", "()Landroid/view/Window;", []);
-    let lp = 0 as usize;
-    if (window != 0 as usize) {
-      lp = jni.call_object(e, window, "getAttributes", "()Landroid/view/WindowManager$LayoutParams;", []);
-    }
-    if (lp != 0 as usize) {
-      let class: usize = jni.get_object_class(e, lp);
-      let field: usize = jni.get_field_id(e, class, "screenBrightness", "F");
-      if (field != 0 as usize) {
-        jni.set_float_field(e, lp, field, level);
-        let applied = jni.call_void(e, window, "setAttributes", "(Landroid/view/WindowManager$LayoutParams;)V", [lp]);
-      }
-      let d: usize = jni.delete_local_ref(e, class);
-      let f: usize = jni.delete_local_ref(e, lp);
-    }
-    if (window != 0 as usize) {
-      let g: usize = jni.delete_local_ref(e, window);
-    }
-    let cleared: usize = jni.exception_clear(e);
+    let lit = light_window(e, bindings.Activity { ref: NativeActivity.c_load_clazz(activity) }, level);
   }
+}
+
+function light_window(e: usize, activity: bindings.Activity, level: f32): Result[void, jni.JavaError] {
+  if (!jni.push_local_frame(e, 8)) {
+    return Ok(());
+  }
+  defer end_frame(e);
+  let activities = bindings.activity_class(e)?;
+  defer activities.release(e);
+  let windows = bindings.window_class(e)?;
+  defer windows.release(e);
+  let params = bindings.window_manager_layout_params_class(e)?;
+  defer params.release(e);
+  let window = activities.get_window(e, activity)?;
+  if (window.is_null()) {
+    return Ok(());
+  }
+  let attrs = windows.get_attributes(e, window)?;
+  if (attrs.is_null()) {
+    return Ok(());
+  }
+  params.set_screen_brightness(e, attrs, level)?;
+  return windows.set_attributes(e, window, attrs);
 }
 
 // Activity.setPictureInPictureParams with the shape of a w by h video,
@@ -2283,44 +2416,34 @@ function apply_pip(ctx: usize, on: boolean, w: i32, h: i32): void {
   unsafe {
     let activity: usize = Context.c_load_activity(ctx);
     let e: usize = NativeActivity.c_load_env(activity);
-    let obj: usize = NativeActivity.c_load_clazz(activity);
-    let builder_class: usize = jni.find_class(e, "android/app/PictureInPictureParams$Builder");
-    let rational_class: usize = jni.find_class(e, "android/util/Rational");
-    if (builder_class != 0 as usize && rational_class != 0 as usize) {
-      let builder_args: usize = jni.jvalues([]);
-      let builder: usize = jni.new_object_a(e, builder_class, jni.get_method_id(e, builder_class, "<init>", "()V"), builder_args);
-      jni.free_buffer(builder_args);
-      let ratio_args: usize = jni.jvalues([width as usize, height as usize]);
-      let ratio: usize = jni.new_object_a(e, rational_class, jni.get_method_id(e, rational_class, "<init>", "(II)V"), ratio_args);
-      jni.free_buffer(ratio_args);
-      if (builder != 0 as usize && ratio != 0 as usize) {
-        let shaped: usize = jni.call_object(e, builder, "setAspectRatio", "(Landroid/util/Rational;)Landroid/app/PictureInPictureParams$Builder;", [ratio]);
-        if (sdk_version(ctx) >= 31) {
-          let auto_on = 0 as usize;
-          if (on) {
-            auto_on = 1 as usize;
-          }
-          let entered: usize = jni.call_object(e, builder, "setAutoEnterEnabled", "(Z)Landroid/app/PictureInPictureParams$Builder;", [auto_on]);
-          let gone_entered: usize = jni.delete_local_ref(e, entered);
-        }
-        let params: usize = jni.call_object(e, builder, "build", "()Landroid/app/PictureInPictureParams;", []);
-        if (params != 0 as usize) {
-          let set = jni.call_void(e, obj, "setPictureInPictureParams", "(Landroid/app/PictureInPictureParams;)V", [params]);
-          let gone_params: usize = jni.delete_local_ref(e, params);
-        }
-        let gone_shaped: usize = jni.delete_local_ref(e, shaped);
-      }
-      let gone_builder: usize = jni.delete_local_ref(e, builder);
-      let gone_ratio: usize = jni.delete_local_ref(e, ratio);
-    }
-    if (builder_class != 0 as usize) {
-      let gb: usize = jni.delete_local_ref(e, builder_class);
-    }
-    if (rational_class != 0 as usize) {
-      let gr: usize = jni.delete_local_ref(e, rational_class);
-    }
-    let cleared: usize = jni.exception_clear(e);
+    let shaped = shape_pip(e, bindings.Activity { ref: NativeActivity.c_load_clazz(activity) }, on, sdk_version(ctx) >= 31, width, height);
   }
+}
+
+// Gives `activity` the picture-in-picture shape of `width` by `height`.
+// With `auto`, it also sets if Android starts the mode when the app goes
+// to the background.
+function shape_pip(e: usize, activity: bindings.Activity, on: boolean, auto: boolean, width: i32, height: i32): Result[void, jni.JavaError] {
+  if (!jni.push_local_frame(e, 8)) {
+    return Ok(());
+  }
+  defer end_frame(e);
+  let builders = bindings.picture_in_picture_params_builder_class(e)?;
+  defer builders.release(e);
+  let rationals = bindings.rational_class(e)?;
+  defer rationals.release(e);
+  let activities = bindings.activity_class(e)?;
+  defer activities.release(e);
+  let builder = builders.new(e)?;
+  let shaped = builders.set_aspect_ratio(e, builder, rationals.new(e, width, height)?)?;
+  if (auto && builders.has_set_auto_enter_enabled()) {
+    let entered = builders.set_auto_enter_enabled(e, builder, on)?;
+  }
+  let params = builders.build(e, builder)?;
+  if (params.is_null()) {
+    return Ok(());
+  }
+  return activities.set_picture_in_picture_params(e, activity, params);
 }
 
 function field_request(ctx: usize, r: UiRequest): void {
@@ -2337,10 +2460,7 @@ function field_request(ctx: usize, r: UiRequest): void {
     }
     if (r.op == FIELD_SHOW) {
       // TYPE_TEXT_FLAG_MULTI_LINE is 131072.
-      let lines = 1 - (r.a >> 17 & 1);
-      let single = jni.call_void(e, field, "setSingleLine", "(Z)V", [lines as usize]);
-      let typed = jni.call_void(e, field, "setInputType", "(I)V", [r.a as usize]);
-      let options = jni.call_void(e, field, "setImeOptions", "(I)V", [(r.b | NO_EXTRACT_UI) as usize]);
+      let kind = set_field_kind(e, bindings.TextView { ref: field }, (r.a >> 17 & 1) == 0, r.a, r.b | NO_EXTRACT_UI);
     }
     if (r.data != 0 as usize) {
       let cursor = -1;
@@ -2350,68 +2470,100 @@ function field_request(ctx: usize, r: UiRequest): void {
       field_text(ctx, e, field, text_of_buffer(r.data), cursor);
     }
     if (r.op == FIELD_SHOW) {
-      let focused = call_bool(e, field, "requestFocus", "()Z", []);
-      input_method(e, obj, "showSoftInput", "(Landroid/view/View;I)Z", field);
+      let shown = show_input(e, bindings.Activity { ref: obj }, bindings.View { ref: field });
     } else if (r.op == FIELD_HIDE) {
-      let token: usize = jni.call_object(e, field, "getWindowToken", "()Landroid/os/IBinder;", []);
-      input_method(e, obj, "hideSoftInputFromWindow", "(Landroid/os/IBinder;I)Z", token);
-      let cleared = jni.call_void(e, field, "clearFocus", "()V", []);
-      let a: usize = jni.delete_local_ref(e, token);
+      let hidden = hide_input(e, bindings.Activity { ref: obj }, bindings.View { ref: field });
     }
-    let cleared: usize = jni.exception_clear(e);
   }
 }
 
-// Calls the method `name` of the InputMethodManager with `target` and the
-// flags 0.
-function input_method(e: usize, obj: usize, name: string, sig: string, target: usize): void {
-  let service: usize = jni.new_string(e, "input_method");
-  let imm: usize = jni.call_object(e, obj, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", [service]);
-  if (imm != 0 as usize) {
-    let done = call_bool(e, imm, name, sig, [target, 0 as usize]);
+// Sets the field to one line or to more, with the input type `kind` and the
+// IME options `options`.
+function set_field_kind(e: usize, field: bindings.TextView, one_line: boolean, kind: i32, options: i32): Result[void, jni.JavaError] {
+  let texts = bindings.text_view_class(e)?;
+  defer texts.release(e);
+  texts.set_single_line(e, field, one_line)?;
+  texts.set_input_type(e, field, kind)?;
+  return texts.set_ime_options(e, field, options);
+}
+
+// Gives the focus to the field and shows the keyboard on it.
+function show_input(e: usize, activity: bindings.Activity, field: bindings.View): Result[void, jni.JavaError] {
+  if (!jni.push_local_frame(e, 8)) {
+    return Err(jni.JavaError { text: "no local frame" });
   }
-  let a: usize = jni.delete_local_ref(e, imm);
-  let b: usize = jni.delete_local_ref(e, service);
+  defer end_frame(e);
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  let managers = bindings.input_method_manager_class(e)?;
+  defer managers.release(e);
+  let focused = views.request_focus(e, field)?;
+  let shown = managers.show_soft_input(e, input_methods(e, activity)?, field, 0)?;
+  return Ok(());
+}
+
+// Hides the keyboard of the window of the field, and takes the focus from the
+// field.
+function hide_input(e: usize, activity: bindings.Activity, field: bindings.View): Result[void, jni.JavaError] {
+  if (!jni.push_local_frame(e, 8)) {
+    return Err(jni.JavaError { text: "no local frame" });
+  }
+  defer end_frame(e);
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  let managers = bindings.input_method_manager_class(e)?;
+  defer managers.release(e);
+  let hidden = managers.hide_soft_input_from_window(e, input_methods(e, activity)?, views.get_window_token(e, field)?, 0)?;
+  return views.clear_focus(e, field);
+}
+
+// The InputMethodManager of the activity `activity`.
+function input_methods(e: usize, activity: bindings.Activity): Result[bindings.InputMethodManager, jni.JavaError] {
+  let contexts = bindings.context_class(e)?;
+  defer contexts.release(e);
+  let service = contexts.get_system_service(e, bindings.Context { ref: activity.ref }, bindings.CONTEXT_INPUT_METHOD_SERVICE)?;
+  if (service.is_null()) {
+    return Err(jni.JavaError { text: "no input method service" });
+  }
+  return Ok(bindings.InputMethodManager { ref: service.ref });
 }
 
 // The hidden EditText of the activity, as a global reference, or 0. It is one
 // pixel, and NativeActivity draws no view, so it shows nothing.
 function new_field(ctx: usize, e: usize, obj: usize): usize {
-  let class: usize = jni.find_class(e, "android/widget/EditText");
-  let args: usize = jni.jvalues([obj]);
-  let edit: usize = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;)V"), args);
-  jni.free_buffer(args);
-  let a: usize = jni.delete_local_ref(e, class);
-  if (edit == 0 as usize) {
-    let cleared: usize = jni.exception_clear(e);
+  if (!jni.push_local_frame(e, 16)) {
     return 0 as usize;
   }
-  let lp_class: usize = jni.find_class(e, "android/view/ViewGroup$LayoutParams");
-  let lp_args: usize = jni.jvalues([1 as usize, 1 as usize]);
-  let lp: usize = jni.new_object_a(e, lp_class, jni.get_method_id(e, lp_class, "<init>", "(II)V"), lp_args);
-  jni.free_buffer(lp_args);
-  let single = jni.call_void(e, edit, "setSingleLine", "(Z)V", [1 as usize]);
-  let added = jni.call_void(e, obj, "addContentView", "(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V", [edit, lp]);
-  let watcher_class: usize = jni.load_class(e, obj, "dev.fern.android.TextField");
-  let out = 0 as usize;
-  if (added && watcher_class != 0 as usize) {
-    let none: usize = jni.jvalue_alloc(0);
-    let watcher: usize = jni.new_object_a(e, watcher_class, jni.get_method_id(e, watcher_class, "<init>", "()V"), none);
-    jni.free_buffer(none);
-    let set: usize = jni.set_static_long_field(e, watcher_class, jni.get_static_field_id(e, watcher_class, "fern", "J"), ctx);
-    let watching = jni.call_void(e, edit, "addTextChangedListener", "(Landroid/text/TextWatcher;)V", [watcher]);
-    let listening = jni.call_void(e, edit, "setOnEditorActionListener", "(Landroid/widget/TextView$OnEditorActionListener;)V", [watcher]);
-    out = jni.new_global_ref(e, edit);
-    unsafe {
-      Context.c_store_watcher(ctx, jni.new_global_ref(e, watcher_class));
-    }
-    let w: usize = jni.delete_local_ref(e, watcher);
+  defer end_frame(e);
+  return match (made_field(ctx, e, bindings.Activity { ref: obj })) {
+    Ok(field) => field,
+    Err(_) => 0 as usize,
+  };
+}
+
+function made_field(ctx: usize, e: usize, activity: bindings.Activity): Result[usize, jni.JavaError] {
+  let edits = bindings.edit_text_class(e)?;
+  defer edits.release(e);
+  let texts = bindings.text_view_class(e)?;
+  defer texts.release(e);
+  let params = bindings.view_group_layout_params_class(e)?;
+  defer params.release(e);
+  let activities = bindings.activity_class(e)?;
+  defer activities.release(e);
+  let edit = edits.new(e, bindings.Context { ref: activity.ref })?;
+  let text = bindings.TextView { ref: edit.ref };
+  texts.set_single_line(e, text, true)?;
+  activities.add_content_view(e, activity, bindings.View { ref: edit.ref }, params.new(e, 1, 1)?)?;
+  let (watcher, class) = context_object(e, activity.ref, "dev.fern.android.TextField", ctx);
+  if (class == 0 as usize) {
+    return Err(jni.JavaError { text: "the APK has no dev.fern.android.TextField" });
   }
-  let cleared: usize = jni.exception_clear(e);
-  for r in [watcher_class, lp, lp_class, edit] {
-    let d: usize = jni.delete_local_ref(e, r);
+  unsafe {
+    Context.c_store_watcher(ctx, class);
   }
-  return out;
+  texts.add_text_changed_listener(e, text, bindings.TextWatcher { ref: watcher })?;
+  texts.set_on_editor_action_listener(e, text, bindings.TextView_OnEditorActionListener { ref: watcher })?;
+  return Ok(jni.new_global_ref(e, edit.ref));
 }
 
 // Gives the field the text `text` with the cursor before the UTF-16 code
@@ -2420,40 +2572,50 @@ function new_field(ctx: usize, e: usize, obj: usize): usize {
 function field_text(ctx: usize, e: usize, field: usize, text: string, cursor: i32): void {
   unsafe {
     Context.c_store_quiet(ctx, 1);
-    let s: usize = jni.new_string(e, text);
-    let class: usize = jni.get_object_class(e, field);
-    let none: usize = jni.jvalue_alloc(0);
-    let length = jni.get_method_id(e, class, "length", "()I");
-    let replaced = false;
-    if (cursor >= 0) {
-      // Keep the editable object that the keyboard uses during a key repeat.
-      let editable = jni.call_object(e, field, "getText", "()Landroid/text/Editable;", []);
-      if (editable != 0 as usize) {
-        let before = jni.call_int_method_a(e, field, length, none);
-        let updated = jni.call_object(e, editable, "replace", "(IILjava/lang/CharSequence;)Landroid/text/Editable;", [0 as usize, before as usize, s]);
-        if let Ok(_) = jni.check(e) {
-          replaced = updated != 0 as usize;
-        }
-        let drop_updated = jni.delete_local_ref(e, updated);
-        let drop_editable = jni.delete_local_ref(e, editable);
-      } else {
-        let cleared = jni.check(e);
-      }
-    }
-    if (!replaced) {
-      let set = jni.call_void(e, field, "setText", "(Ljava/lang/CharSequence;)V", [s]);
-    }
-    let n = jni.call_int_method_a(e, field, length, none);
-    jni.free_buffer(none);
-    let at = n;
-    if (cursor >= 0 && cursor < n) {
-      at = cursor;
-    }
-    let moved = jni.call_void(e, field, "setSelection", "(I)V", [at as usize]);
-    let a: usize = jni.delete_local_ref(e, class);
-    let b: usize = jni.delete_local_ref(e, s);
+  }
+  if (jni.push_local_frame(e, 8)) {
+    let set = set_field_text(e, bindings.EditText { ref: field }, text, cursor);
+    end_frame(e);
+  }
+  unsafe {
     Context.c_store_quiet(ctx, 0);
   }
+}
+
+function set_field_text(e: usize, field: bindings.EditText, text: string, cursor: i32): Result[void, jni.JavaError] {
+  let edits = bindings.edit_text_class(e)?;
+  defer edits.release(e);
+  let texts = bindings.text_view_class(e)?;
+  defer texts.release(e);
+  let view = bindings.TextView { ref: field.ref };
+  let s = bindings.CharSequence { ref: jni.new_string(e, text) };
+  let replaced = false;
+  if (cursor >= 0) {
+    replaced = match (replaced_text(e, edits, texts, field, s)) {
+      Ok(done) => done,
+      Err(_) => false,
+    };
+  }
+  if (!replaced) {
+    texts.set_text(e, view, s)?;
+  }
+  let n = texts.length(e, view)?;
+  let at = if (cursor >= 0 && cursor < n) { cursor } else { n };
+  return edits.set_selection(e, field, at);
+}
+
+// Puts `s` in the Editable of the field, which the keyboard keeps during a
+// key repeat. It tells whether the Editable took the text.
+function replaced_text(e: usize, edits: bindings.EditTextClass, texts: bindings.TextViewClass, field: bindings.EditText, s: bindings.CharSequence): Result[boolean, jni.JavaError] {
+  let editable = edits.get_text(e, field)?;
+  if (editable.ref == 0 as usize) {
+    return Ok(false);
+  }
+  let editables = bindings.editable_class(e)?;
+  defer editables.release(e);
+  let before = texts.length(e, bindings.TextView { ref: field.ref })?;
+  let updated = editables.replace(e, editable, 0, before, s)?;
+  return Ok(updated.ref != 0 as usize);
 }
 
 function call_bool(e: usize, obj: usize, name: string, sig: string, values: usize[]): boolean {
@@ -2529,9 +2691,13 @@ pub(package) function text_changed(env: usize, thiz: usize, editable: usize): vo
     if (Context.c_load_quiet(ctx) != 0) {
       return;
     }
-    let s: usize = jni.call_object(env, editable, "toString", "()Ljava/lang/String;", []);
-    let text = jni.string_of(env, s);
-    let a: usize = jni.delete_local_ref(env, s);
+    let Ok(sequences) = bindings.char_sequence_class(env) else {
+      return;
+    };
+    defer sequences.release(env);
+    let Ok(text) = sequences.to_string(env, bindings.CharSequence { ref: editable }) else {
+      return;
+    };
     let got = deliver(ctx, TEXT, text_buffer(text));
   }
 }
@@ -2593,9 +2759,11 @@ function text_of_buffer(buf: usize): string {
 
 An app that targets Android 16 does not get the back key as a key event from Android 13. The system gives it to the `OnBackInvokedCallback` of the activity, and the manifest of `fern -apk` asks for that from Android 13. `hook_views` registers the class `dev.fern.android.Back` of `std/android/launch` as that callback. Its callback calls `back_invoked`, which sends `BACK` to the loop thread. On Android 16 the input queue still gives the back key too, and a key of the keyboard that hides itself comes there also. So while the callback is registered, the loop drops the back key of the input queue and marks it handled.
 
-From Android 15 the window of an app that targets API 35 or later goes under the system bars, the keyboard and the display cutout. The content view of NativeActivity then covers the whole window, and so does its content rectangle. `hook_views` sets the class `dev.fern.android.Insets` of `std/android/launch` as the listener of the insets of the decor view. Its callback calls `insets_applied`, which sends the part of the window that the insets leave free as `CONTENT_RECT`. `on_content_rect` then sends nothing. The listener then calls the method of the view, so the view handles the insets as before.
+From Android 15 the window of an app that targets API 35 or later goes under the system bars, the keyboard and the display cutout. The content view of NativeActivity then covers the whole window, and so does its content rectangle. `hook_views` sets the class `dev.fern.android.Insets` of `std/android/launch` as the listener of the insets of the decor view. Its callback calls `insets_applied`, which sends the insets of the system bars, the keyboard and the cutout as `INSETS`. `on_content_rect` then sends nothing. The listener then calls the method of the view, so the view handles the insets as before.
 
-The first insets come before the window, so `insets_applied` sends nothing while the activity has no window. After `WindowCreated`, `on_window_created` asks for the insets again. The size comes from the metrics of the window, because the insets can come before the layout of the view.
+The first insets come before the window, so `insets_applied` sends nothing while the activity has no window. After `WindowCreated`, `on_window_created` asks for the insets again.
+
+Before Android 15, `on_content_rect` gets the edges of the content view, after the layout of the view. It sends the insets between those edges and the edges of the decor view, which covers the window.
 
 `hook_views` runs on the UI thread after the loop thread starts, because a callback waits for the reply of the loop thread.
 
@@ -2649,17 +2817,26 @@ function back_callback(e: usize, obj: usize, ctx: usize): usize {
   if (class == 0 as usize) {
     return class;
   }
-  let dispatcher: usize = jni.call_object(e, obj, "getOnBackInvokedDispatcher", "()Landroid/window/OnBackInvokedDispatcher;", []);
-  let registered = dispatcher != 0 as usize && jni.call_void(e, dispatcher, "registerOnBackInvokedCallback", "(ILandroid/window/OnBackInvokedCallback;)V", [BACK_PRIORITY as usize, callback]);
-  let cleared: usize = jni.exception_clear(e);
-  for r in [dispatcher, callback] {
-    let d: usize = jni.delete_local_ref(e, r);
-  }
-  if (!registered) {
+  let registered = register_back(e, bindings.Activity { ref: obj }, bindings.OnBackInvokedCallback { ref: callback });
+  let d: usize = jni.delete_local_ref(e, callback);
+  let Ok(_) = registered else {
     let g: usize = jni.delete_global_ref(e, class);
     return 0 as usize;
-  }
+  };
   return class;
+}
+
+function register_back(e: usize, activity: bindings.Activity, callback: bindings.OnBackInvokedCallback): Result[void, jni.JavaError] {
+  if (!jni.push_local_frame(e, 4)) {
+    return Err(jni.JavaError { text: "no local frame" });
+  }
+  defer end_frame(e);
+  let activities = bindings.activity_class(e)?;
+  defer activities.release(e);
+  let dispatchers = bindings.on_back_invoked_dispatcher_class(e)?;
+  defer dispatchers.release(e);
+  let dispatcher = activities.get_on_back_invoked_dispatcher(e, activity)?;
+  return dispatchers.register_on_back_invoked_callback(e, dispatcher, BACK_PRIORITY, callback);
 }
 
 // Sets an `Insets` as the insets listener of the decor view of the activity
@@ -2669,18 +2846,24 @@ function insets_listener(e: usize, obj: usize, ctx: usize): usize {
   if (class == 0 as usize) {
     return class;
   }
-  let window: usize = jni.call_object(e, obj, "getWindow", "()Landroid/view/Window;", []);
-  let decor: usize = jni.call_object(e, window, "getDecorView", "()Landroid/view/View;", []);
-  let set = decor != 0 as usize && jni.call_void(e, decor, "setOnApplyWindowInsetsListener", "(Landroid/view/View$OnApplyWindowInsetsListener;)V", [listener]);
-  let cleared: usize = jni.exception_clear(e);
-  for r in [decor, window, listener] {
-    let d: usize = jni.delete_local_ref(e, r);
-  }
-  if (!set) {
+  let set = listen_insets(e, bindings.Activity { ref: obj }, bindings.View_OnApplyWindowInsetsListener { ref: listener });
+  let d: usize = jni.delete_local_ref(e, listener);
+  let Ok(_) = set else {
     let g: usize = jni.delete_global_ref(e, class);
     return 0 as usize;
-  }
+  };
   return class;
+}
+
+function listen_insets(e: usize, activity: bindings.Activity, listener: bindings.View_OnApplyWindowInsetsListener): Result[void, jni.JavaError] {
+  if (!jni.push_local_frame(e, 8)) {
+    return Err(jni.JavaError { text: "no local frame" });
+  }
+  defer end_frame(e);
+  let decor = decor_of(e, activity)?;
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  return views.set_on_apply_window_insets_listener(e, decor.view, listener);
 }
 
 // The back callback, on the UI thread.
@@ -2698,87 +2881,94 @@ pub(package) function insets_applied(env: usize, thiz: usize, view: usize, inset
   if (ctx != 0 as usize) {
     send_insets(env, ctx, insets);
   }
-  let out: usize = jni.call_object(env, view, "onApplyWindowInsets", "(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;", [insets]);
-  if (out == 0 as usize) {
-    let cleared: usize = jni.exception_clear(env);
-    return insets;
-  }
-  return out;
+  return match (view_insets(env, bindings.View { ref: view }, bindings.WindowInsets { ref: insets })) {
+    Ok(out) => if (out.ref == 0 as usize) { insets } else { out.ref },
+    Err(_) => insets,
+  };
+}
+
+// What the method of the view `view` makes of `insets`, as a local reference
+// for the listener to give back.
+function view_insets(e: usize, view: bindings.View, insets: bindings.WindowInsets): Result[bindings.WindowInsets, jni.JavaError] {
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  return views.on_apply_window_insets(e, view, insets);
 }
 
 // Asks the decor view of the activity `obj` for its insets again.
 function ask_insets(e: usize, obj: usize): void {
-  let window: usize = jni.call_object(e, obj, "getWindow", "()Landroid/view/Window;", []);
-  let decor: usize = jni.call_object(e, window, "getDecorView", "()Landroid/view/View;", []);
-  let asked = decor != 0 as usize && jni.call_void(e, decor, "requestApplyInsets", "()V", []);
-  let cleared: usize = jni.exception_clear(e);
-  for r in [decor, window] {
-    let d: usize = jni.delete_local_ref(e, r);
+  let asked = request_insets(e, bindings.Activity { ref: obj });
+}
+
+function request_insets(e: usize, activity: bindings.Activity): Result[void, jni.JavaError] {
+  if (!jni.push_local_frame(e, 8)) {
+    return Err(jni.JavaError { text: "no local frame" });
   }
+  defer end_frame(e);
+  let decor = decor_of(e, activity)?;
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  return views.request_apply_insets(e, decor.view);
 }
 
 // Keeps whether the keyboard of the system shows in `insets`. Then it sends
-// the part of the window that `insets` leave free to the loop thread, while
-// the activity has a window.
+// the insets of the bars, the keyboard and the cutout to the loop thread,
+// while the activity has a window.
 function send_insets(e: usize, ctx: usize, insets: usize): void {
-  let type_class: usize = jni.find_class(e, "android/view/WindowInsets$Type");
-  let none: usize = jni.jvalue_alloc(0);
-  let keyboard = jni.call_static_int_method_a(e, type_class, jni.get_static_method_id(e, type_class, "ime", "()I"), none);
-  let shows = call_boolean(e, insets, "isVisible", "(I)Z", [keyboard as usize]);
+  let Ok(seen) = seen_insets(e, bindings.WindowInsets { ref: insets }) else {
+    return;
+  };
   unsafe {
-    Context.c_store_ime(ctx, if (shows) { 1 } else { 0 });
+    Context.c_store_ime(ctx, if (seen.ime) { 1 } else { 0 });
     if (Context.c_load_windowed(ctx) == 0) {
-      jni.free_buffer(none);
-      let cleared: usize = jni.exception_clear(e);
-      let d: usize = jni.delete_local_ref(e, type_class);
       return;
     }
   }
-  let types = 0;
-  for name in ["systemBars", "ime", "displayCutout"] {
-    types |= jni.call_static_int_method_a(e, type_class, jni.get_static_method_id(e, type_class, name, "()I"), none);
+  deliver_insets(ctx, seen.edges);
+}
+
+// Whether the keyboard shows in a WindowInsets, and the insets of the bars,
+// the keyboard and the cutout.
+struct Seen { ime: boolean, edges: Rect }
+
+function seen_insets(e: usize, insets: bindings.WindowInsets): Result[Seen, jni.JavaError] {
+  if (!jni.push_local_frame(e, 4)) {
+    return Err(jni.JavaError { text: "no local frame" });
   }
-  jni.free_buffer(none);
-  let edges: usize = jni.call_object(e, insets, "getInsets", "(I)Landroid/graphics/Insets;", [types as usize]);
+  defer end_frame(e);
+  let types = bindings.window_insets_type_class(e)?;
+  defer types.release(e);
+  let all = bindings.window_insets_class(e)?;
+  defer all.release(e);
+  let sides = bindings.insets_class(e)?;
+  defer sides.release(e);
+  let ime = types.ime(e)?;
+  let shows = all.is_visible(e, insets, ime)?;
+  let edges = all.get_insets(e, insets, types.system_bars(e)? | ime | types.display_cutout(e)?)?;
+  let r = Rect { left: sides.left(e, edges)?, top: sides.top(e, edges)?, right: sides.right(e, edges)?, bottom: sides.bottom(e, edges)? };
+  return Ok(Seen { ime: shows, edges: r });
+}
+
+// Sends the insets `r` to the loop thread, and waits for its reply.
+function deliver_insets(ctx: usize, r: Rect): void {
   unsafe {
-    let activity: usize = Context.c_load_activity(ctx);
-    let (w, h) = window_size(e, NativeActivity.c_load_clazz(activity));
-    if (edges != 0 as usize && w > 0) {
-      let class: usize = jni.get_object_class(e, edges);
-      let left = jni.get_int_field(e, edges, jni.get_field_id(e, class, "left", "I"));
-      let top = jni.get_int_field(e, edges, jni.get_field_id(e, class, "top", "I"));
-      let right = jni.get_int_field(e, edges, jni.get_field_id(e, class, "right", "I"));
-      let bottom = jni.get_int_field(e, edges, jni.get_field_id(e, class, "bottom", "I"));
-      let a: usize = jni.delete_local_ref(e, class);
-      let r: usize = __alloc(Rect.c_size() as i32);
-      Rect { left: left, top: top, right: w - right, bottom: h - bottom }.c_store(r);
-      let got = deliver(ctx, CONTENT_RECT, r);
-      __free(r, Rect.c_size() as i32);
-    }
-  }
-  let cleared: usize = jni.exception_clear(e);
-  for r in [edges, type_class] {
-    let d: usize = jni.delete_local_ref(e, r);
+    let at: usize = __alloc(Rect.c_size() as i32);
+    r.c_store(at);
+    let got = deliver(ctx, INSETS, at);
+    __free(at, Rect.c_size() as i32);
   }
 }
 
-// The width and the height of the window of the activity `obj`, from its
-// WindowMetrics, or 0 and 0.
-function window_size(e: usize, obj: usize): (i32, i32) {
-  let manager: usize = jni.call_object(e, obj, "getWindowManager", "()Landroid/view/WindowManager;", []);
-  let metrics: usize = jni.call_object(e, manager, "getCurrentWindowMetrics", "()Landroid/view/WindowMetrics;", []);
-  let bounds: usize = jni.call_object(e, metrics, "getBounds", "()Landroid/graphics/Rect;", []);
-  let w = 0;
-  let h = 0;
-  if (bounds != 0 as usize) {
-    w = call_int(e, bounds, "width", "()I", []);
-    h = call_int(e, bounds, "height", "()I", []);
+// The width and the height of the decor view of the activity `activity`.
+function decor_size(e: usize, activity: bindings.Activity): Result[(i32, i32), jni.JavaError] {
+  if (!jni.push_local_frame(e, 8)) {
+    return Err(jni.JavaError { text: "no local frame" });
   }
-  let cleared: usize = jni.exception_clear(e);
-  for r in [bounds, metrics, manager] {
-    let d: usize = jni.delete_local_ref(e, r);
-  }
-  return (w, h);
+  defer end_frame(e);
+  let decor = decor_of(e, activity)?;
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  return Ok((views.get_width(e, decor.view)?, views.get_height(e, decor.view)?));
 }
 ```
 

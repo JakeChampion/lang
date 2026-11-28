@@ -22,6 +22,13 @@ class NodeTests(unittest.TestCase):
         self.assertEqual(check.point_of(xml, "Open"), (200, 300))
         self.assertEqual(check.point_of(xml, "Phone storage"), (540, 600))
 
+    def test_wrapped_preview(self):
+        xml = tree(("dev.fern.files", "The WebDAV folder of the emulator check has ", "", "[16,72][282,89]"),
+                   ("dev.fern.files", "this line.", "", "[16,89][65,106]"))
+        self.assertTrue(check.preview_shows(xml, check.DAV_TEXT))
+        self.assertFalse(check.preview_shows(xml, check.SMB_TEXT))
+        self.assertFalse(check.preview_shows(xml, "this line. The WebDAV folder"))
+
     def test_other_apps_and_empty_bounds_do_not_match(self):
         xml = tree(("com.android.launcher3", "Open", "", "[100,200][300,400]"),
                    ("dev.fern.files", "Delete", "", "[0,0][0,0]"),
@@ -40,28 +47,73 @@ class NodeTests(unittest.TestCase):
         self.assertEqual(check.nodes(""), [])
 
 
+def fields(*rows):
+    body = "".join(f'<node package="dev.fern.files" text="{text}" content-desc="{desc}" clickable="{click}" bounds="{bounds}" />'
+                   for text, desc, click, bounds in rows)
+    return f"<hierarchy><node package='android' bounds='[0,0][1080,2400]'>{body}</node></hierarchy>"
+
+
 class FieldTests(unittest.TestCase):
     def test_empty_field_has_its_hint(self):
-        xml = tree(("dev.fern.files", "Leave empty for a guest", "", "[0,400][1080,560]"))
+        xml = fields(("", "Leave empty for a guest", "true", "[0,400][1080,560]"))
         self.assertEqual(check.field_point(xml, "Leave empty for a guest"), (540, 480))
 
     def test_field_with_text(self):
-        xml = tree(("dev.fern.files", "", "Leave empty for a guest, jo", "[0,400][1080,560]"))
+        xml = fields(("", "Leave empty for a guest, jo", "true", "[0,400][1080,560]"))
         self.assertEqual(check.field_point(xml, "Leave empty for a guest"), (540, 480))
 
-    def test_the_field_is_after_its_label(self):
-        xml = tree(("dev.fern.files", "Password", "", "[0,300][1080,360]"),
-                   ("dev.fern.files", "", "Password, 12 characters", "[0,400][1080,560]"))
-        self.assertEqual(check.field_point(xml, "Password"), (540, 480))
+    def test_a_label_with_the_same_words_is_not_the_field(self):
+        for rows in [(("Password", "", "false", "[0,300][1080,360]"), ("", "Password", "true", "[0,400][1080,560]")),
+                     (("", "Password", "true", "[0,400][1080,560]"), ("Password", "", "false", "[0,300][1080,360]"))]:
+            with self.subTest(rows=rows):
+                self.assertEqual(check.field_point(fields(*rows), "Password"), (540, 480))
 
     def test_no_field(self):
-        xml = tree(("dev.fern.files", "Passwords", "", "[0,300][1080,360]"))
+        xml = fields(("Passwords", "", "true", "[0,300][1080,360]"), ("Password", "", "false", "[0,300][1080,360]"))
         self.assertIsNone(check.field_point(xml, "Password"))
 
     def test_keyboard(self):
         self.assertTrue(check.keyboard_shown("  mShowRequested=true mInputShown=true mInFullscreenMode=false\n"))
         self.assertFalse(check.keyboard_shown("  mShowRequested=false mInputShown=false\n"))
         self.assertFalse(check.keyboard_shown(""))
+
+
+class CrashTests(unittest.TestCase):
+    def test_block_of_one_process(self):
+        log = ("I/fern    ( 812): files: started\n"
+               "E/AndroidRuntime( 8659): FATAL EXCEPTION: main\n"
+               "E/AndroidRuntime( 8659): Process: dev.fern.files, PID: 8659\n"
+               "E/AndroidRuntime( 8659): java.lang.NullPointerException\n"
+               "E/AndroidRuntime(  901): other\n"
+               "E/AndroidRuntime( 8659): at x\n")
+        self.assertEqual(check.crash_blocks(log), ["E/AndroidRuntime( 8659): FATAL EXCEPTION: main\n"
+                                                   "E/AndroidRuntime( 8659): Process: dev.fern.files, PID: 8659\n"
+                                                   "E/AndroidRuntime( 8659): java.lang.NullPointerException"])
+
+    def test_no_crash(self):
+        self.assertEqual(check.crash_blocks("E/AndroidRuntime( 1): something\n"), [])
+
+
+class WindowTests(unittest.TestCase):
+    def test_focused_window(self):
+        dump = ("  mCurrentFocus=Window{9f1c2d u0 com.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity}\n"
+                "  mFocusedApp=ActivityRecord{1 u0 dev.fern.files/android.app.NativeActivity t9}\n")
+        self.assertEqual(check.focused_window(dump),
+                         "com.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity")
+
+    def test_no_focus(self):
+        self.assertEqual(check.focused_window("  mCurrentFocus=null\n"), "null")
+        self.assertEqual(check.focused_window(""), "")
+
+
+class DocumentTests(unittest.TestCase):
+    def test_root_of_a_server(self):
+        self.assertEqual(check.document_uri("0:", children=True),
+                         "content://dev.fern.files.Documents/document/0%3A/children")
+
+    def test_file_in_a_folder(self):
+        self.assertEqual(check.document_uri("2:Films/a b.mkv"),
+                         "content://dev.fern.files.Documents/document/2%3AFilms%2Fa%20b.mkv")
 
 
 class TrashTests(unittest.TestCase):
@@ -79,8 +131,8 @@ class TrashTests(unittest.TestCase):
 
 
 class SwipeTests(unittest.TestCase):
-    def test_half_the_screen(self):
-        self.assertEqual(check.swipe_up(tree()), ((540, 1800), (540, 600)))
+    def test_above_the_bars(self):
+        self.assertEqual(check.swipe_up(tree()), ((540, 1320), (540, 360)))
 
     def test_no_screen(self):
         for xml in ("", "ERROR: could not get idle state.", "<hierarchy />",

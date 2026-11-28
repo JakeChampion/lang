@@ -1,11 +1,14 @@
 package e2ecompiler
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -91,8 +94,19 @@ func runSelfHostStdTestX86(t *testing.T, tls bool) {
 // in the release build: every test passes and the exit code is 0. Under
 // -harden a released block is zero, so a read of released storage that the
 // release build does not show gives a failed assertion or a hang here.
+//
+// The build also has FERN_LEAKCHECK, and each program must end with a
+// balanced census: as many frees as allocations and no live bytes. A run that
+// leaves through exit() is not checked, because its frames are not unwound.
 func TestSelfHostStdTestHarden(t *testing.T) {
-	stdTestVerdictUnder(t, "under -harden", []string{"-harden"}, nil)
+	stdTestVerdictUnder(t, "x86-64-linux", "under -harden", []string{"-harden"}, []string{"FERN_LEAKCHECK=1"})
+}
+
+// The same check for arm64-linux, where -harden also signs each return
+// address and puts a landing pad on each indirect-call target. The programs
+// run under qemu-aarch64 on an x86-64 host.
+func TestSelfHostStdTestHardenArm64(t *testing.T) {
+	stdTestVerdictUnder(t, "arm64-linux", "under -harden", []string{"-harden"}, []string{"FERN_LEAKCHECK=1"})
 }
 
 // Each std/test program must give the same verdict when the allocator has
@@ -101,38 +115,74 @@ func TestSelfHostStdTestHarden(t *testing.T) {
 // that reads an operand to a scratch register that holds a different
 // operand gives a crash or a failed assertion here.
 func TestSelfHostStdTestFewRegisters(t *testing.T) {
-	stdTestVerdictUnder(t, "with FERN_DEBUG_SSA_DENY=16319", nil, []string{"FERN_DEBUG_SSA_DENY=16319"})
+	stdTestVerdictUnder(t, "x86-64-linux", "with FERN_DEBUG_SSA_DENY=16319", nil, []string{"FERN_DEBUG_SSA_DENY=16319"})
 }
 
-func stdTestVerdictUnder(t *testing.T, what string, flags, env []string) {
+func stdTestVerdictUnder(t *testing.T, target, what string, flags, env []string) {
 	cli := buildSelfHostCLI(t)
+	run := func(bin string) *exec.Cmd { return runX86_64Bin(cli.runner, bin) }
+	if target == "arm64-linux" {
+		_, qemu := arm64Tooling(t)
+		run = func(bin string) *exec.Cmd { return runArm64Bin(qemu, bin) }
+	}
 	cases := selfHostStdTestShard(t, append(selfHostStdTestCases(t, false), selfHostStdTestCases(t, true)...))
 	t.Run("cases", func(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				bin := filepath.Join(t.TempDir(), tc.name)
-				args := append(append([]string{}, flags...), "-target", "x86-64-linux", "-o", bin, tc.src, cli.stdlib)
+				args := append(append([]string{}, flags...), "-target", target, "-o", bin, tc.src, cli.stdlib)
 				build := runX86_64Bin(cli.runner, cli.bin, args...)
 				build.Env = append(childEnv(), env...)
 				var log []byte
 				if err := e2eharness.WithBuildMemoryMB(1024, func() (err error) { log, err = build.CombinedOutput(); return }); err != nil {
 					t.Fatalf("self-host compile failed: %v\n%s", err, log)
 				}
-				run := runX86_64Bin(cli.runner, bin)
-				out, _ := stdTestOutput(run)
-				exit := run.ProcessState.ExitCode()
+				prog := run(bin)
+				var stderr bytes.Buffer
+				prog.Stderr = &stderr
+				out, _ := stdTestOutput(prog)
+				exit := prog.ProcessState.ExitCode()
 				if wantFail := tc.name == "synthetic_fail"; (exit != 0) != wantFail {
 					t.Errorf("exit code %d %s\n%s", exit, what, out)
+				}
+				if slices.Contains(env, "FERN_LEAKCHECK=1") {
+					checkStdTestCensus(t, stderr.String())
 				}
 			})
 		}
 	})
 }
 
+// checkStdTestCensus fails the test for a census with an allocation that
+// was not freed. A program built with FERN_LEAKCHECK prints the census on
+// stderr when it returns from main.
+func checkStdTestCensus(t *testing.T, stderr string) {
+	t.Helper()
+	i := strings.LastIndex(stderr, "leakcheck: allocs=")
+	if i < 0 {
+		t.Errorf("no leakcheck census on stderr:\n%s", stderr)
+		return
+	}
+	line, _, _ := strings.Cut(stderr[i:], "\n")
+	if strings.HasSuffix(line, " from=exit") {
+		return
+	}
+	var allocs, frees, live int64
+	if _, err := fmt.Sscanf(line, "leakcheck: allocs=%d frees=%d live_bytes=%d", &allocs, &frees, &live); err != nil {
+		t.Errorf("parse %q: %v", line, err)
+		return
+	}
+	if allocs != frees || live != 0 {
+		t.Errorf("the program does not free what it allocates: %s", line)
+	}
+}
+
 // The suites that take more than a minute under the self-host interpreter. The
 // interp leg leaves them out so that it fits one job.
 var interpSlowStdTests = map[string]bool{
+	// Codes longer than 16 bits need an image of thousands of blocks. The encoder smoke of jpeg stays here.
+	"jpeg_huffman": true,
 	// Layer II has 66 streams and a full mutation campaign. Protected-frame smoke stays here.
 	"mp2": true, "mp2_shard1": true, "mp2_shard2": true, "mp2_shard3": true, "mp2_boundary": true,
 	// The full FLAC encoder bank includes 65,535-frame blocks. Small smoke stays here.
@@ -160,7 +210,7 @@ var interpSlowStdTests = map[string]bool{
 	// The full M4A ALAC bank uses compiled gates. Its exact integer smoke stays here.
 	"mp4_alac": true, "mp4_alac_reader": true,
 	// Full AAC corpora exceed a minute. Independent AAC PCM smoke stays here.
-	"aac": true, "aac_boundary": true, "aac_kernel": true,
+	"aac": true, "aac_boundary": true, "aac_crc": true, "aac_kernel": true,
 	// The two conformance files of UAX #9 run each of their cases. The compiled gates run them.
 	"bidi": true,
 	// The HarfBuzz cases shape each word of each script with two fonts, for
@@ -168,7 +218,7 @@ var interpSlowStdTests = map[string]bool{
 	"shape": true, "shape_indic": true, "shape_script": true,
 	"brotli": true, "deflate": true, "flac_input": true, "flac_file": true, "ed25519": true, "http_compress": true,
 	"http_h2": true, "http_h3q": true, "http_multipart": true, "http_websocket": true,
-	"hpke": true, "mitigations": true, "mlkem768": true, "mp3": true, "mp3_input": true, "mp3_file": true, "mp3_seek": true, "montgomery": true, "opus": true, "opus_band_analysis": true,
+	"hpke": true, "mitigations": true, "noise": true, "mldsa": true, "mlkem768": true, "mp3": true, "mp3_input": true, "mp3_file": true, "mp3_seek": true, "montgomery": true, "opus": true, "opus_band_analysis": true,
 	// Full free-format PCM and seek controls use compiled gates. Independent smoke stays here.
 	"mp3_freeformat":          true,
 	"mp3_freeformat_boundary": true,
@@ -321,7 +371,11 @@ type selfHostStdTestCase struct {
 
 func selfHostStdTestShard(t *testing.T, cases []selfHostStdTestCase) []selfHostStdTestCase {
 	t.Helper()
-	selected, err := corpus.ShardBy(cases, os.Getenv("FERN_STDTEST_SHARD"), func(tc selfHostStdTestCase) string { return tc.name })
+	weights, err := corpus.ReadWeights(langSrcAbs(t, ".github/stdtest-weights.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, err := corpus.ShardByWeight(cases, os.Getenv("FERN_STDTEST_SHARD"), func(tc selfHostStdTestCase) string { return tc.name }, weights)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -500,6 +554,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"mp4_smoke", langSrcAbs(t, "tests/stdlib/mp4_smoke_test.fern"), ""},
 		{"aac", langSrcAbs(t, "tests/stdlib/aac_test.fern"), ""},
 		{"aac_boundary", langSrcAbs(t, "tests/stdlib/aac_boundary_test.fern"), ""},
+		{"aac_crc", langSrcAbs(t, "tests/stdlib/aac_crc_test.fern"), ""},
 		{"aac_kernel", langSrcAbs(t, "tests/stdlib/aac_kernel_test.fern"), ""},
 		{"aac_smoke", langSrcAbs(t, "tests/stdlib/aac_smoke_test.fern"), ""},
 		{"audio", langSrcAbs(t, "tests/stdlib/audio_test.fern"), ""},
@@ -536,6 +591,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"android_content_read", langSrcAbs(t, "tests/android/video/content_read_test.fern"), ""},
 		{"mp3", langSrcAbs(t, "tests/stdlib/mp3_test.fern"), ""},
 		{"mp3_bits", langSrcAbs(t, "tests/stdlib/mp3_bits_test.fern"), ""},
+		{"mp3_encoder", langSrcAbs(t, "tests/stdlib/mp3_encoder_test.fern"), ""},
 		{"mp2", langSrcAbs(t, "tests/stdlib/mp2_test.fern"), ""},
 		{"mp2_shard1", langSrcAbs(t, "tests/stdlib/mp2_shard1_test.fern"), ""},
 		{"mp2_shard2", langSrcAbs(t, "tests/stdlib/mp2_shard2_test.fern"), ""},
@@ -610,6 +666,12 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"android_ui_scene", langSrcAbs(t, "tests/stdlib/android_ui_scene_test.fern"), ""},
 		{"android_ui", langSrcAbs(t, "tests/stdlib/android_ui_test.fern"), ""},
 		{"jpeg", langSrcAbs(t, "tests/stdlib/jpeg_test.fern"), ""},
+		{"jpeg_huffman", langSrcAbs(t, "tests/stdlib/jpeg_huffman_test.fern"), ""},
+		{"qoi", langSrcAbs(t, "tests/stdlib/qoi_test.fern"), ""},
+		{"gif", langSrcAbs(t, "tests/stdlib/gif_test.fern"), ""},
+		{"webp", langSrcAbs(t, "tests/stdlib/webp_test.fern"), ""},
+		{"png_animation", langSrcAbs(t, "tests/stdlib/png_animation_test.fern"), ""},
+		{"jxl", langSrcAbs(t, "tests/stdlib/jxl_test.fern"), ""},
 		{"truetype", langSrcAbs(t, "tests/stdlib/truetype_test.fern"), ""},
 		{"truetype_var", langSrcAbs(t, "tests/stdlib/truetype_var_test.fern"), ""},
 		{"truetype_cff", langSrcAbs(t, "tests/stdlib/truetype_cff_test.fern"), ""},
@@ -618,6 +680,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"shape_script", langSrcAbs(t, "tests/stdlib/shape_script_test.fern"), ""},
 		{"truetype_color", langSrcAbs(t, "tests/stdlib/truetype_color_test.fern"), ""},
 		{"android_property", langSrcAbs(t, "tests/stdlib/android_property_test.fern"), ""},
+		{"android_attestation", langSrcAbs(t, "tests/stdlib/android_attestation_test.fern"), ""},
 		{"http_forwarded", langSrcAbs(t, "tests/stdlib/http_forwarded_test.fern"), ""},
 		{"http_trace", langSrcAbs(t, "tests/stdlib/http_trace_test.fern"), ""},
 		{"metrics", langSrcAbs(t, "tests/stdlib/metrics_test.fern"), ""},
@@ -716,6 +779,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"array_binary_search", langSrcAbs(t, "tests/stdlib/array_binary_search_test.fern"), ""},
 		{"array_min_max_index", langSrcAbs(t, "tests/stdlib/array_min_max_index_test.fern"), ""},
 		{"array_all_equal", langSrcAbs(t, "tests/stdlib/array_all_equal_test.fern"), ""},
+		{"array_method_surface", langSrcAbs(t, "tests/stdlib/array_method_surface_test.fern"), ""},
 		{"array_none", langSrcAbs(t, "tests/stdlib/array_none_test.fern"), ""},
 		{"array_rotate", langSrcAbs(t, "tests/stdlib/array_rotate_test.fern"), ""},
 		{"array_count_sum_by", langSrcAbs(t, "tests/stdlib/array_count_sum_by_test.fern"), ""},
@@ -770,7 +834,9 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"field25519", langSrcAbs(t, "tests/stdlib/field25519_test.fern"), ""},
 		{"x25519", langSrcAbs(t, "tests/stdlib/x25519_test.fern"), ""},
 		{"mlkem768", langSrcAbs(t, "tests/stdlib/mlkem768_test.fern"), ""},
+		{"mldsa", langSrcAbs(t, "tests/stdlib/mldsa_test.fern"), ""},
 		{"hpke", langSrcAbs(t, "tests/stdlib/hpke_test.fern"), ""},
+		{"noise", langSrcAbs(t, "tests/stdlib/noise_test.fern"), ""},
 		{"montgomery", langSrcAbs(t, "tests/stdlib/montgomery_test.fern"), ""},
 		{"p256", langSrcAbs(t, "tests/stdlib/p256_test.fern"), ""},
 		{"ed25519", langSrcAbs(t, "tests/stdlib/ed25519_test.fern"), ""},
@@ -779,6 +845,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"wycheproof_x25519", langSrcAbs(t, "tests/stdlib/wycheproof_x25519_test.fern"), ""},
 		{"wycheproof_ed25519", langSrcAbs(t, "tests/stdlib/wycheproof_ed25519_test.fern"), ""},
 		{"rsa", langSrcAbs(t, "tests/stdlib/rsa_test.fern"), ""},
+		{"crypto_stream", langSrcAbs(t, "tests/stdlib/crypto_stream_test.fern"), ""},
 		{"argon2id", langSrcAbs(t, "tests/stdlib/argon2id_test.fern"), ""},
 		{"scrypt", langSrcAbs(t, "tests/stdlib/scrypt_test.fern"), ""},
 		{"tls_client", langSrcAbs(t, "tests/stdlib/tls_client_test.fern"), ""},
@@ -793,6 +860,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"tls_server", langSrcAbs(t, "tests/stdlib/tls_server_test.fern"), ""},
 		{"tls_identity_shared_key", langSrcAbs(t, "tests/stdlib/tls_identity_shared_key_test.fern"), ""},
 		{"tls_tls12", langSrcAbs(t, "tests/stdlib/tls12_test.fern"), ""},
+		{"tls_ocsp", langSrcAbs(t, "tests/stdlib/tls_ocsp_test.fern"), ""},
 		{"tls_verify", langSrcAbs(t, "tests/stdlib/tls_verify_test.fern"), ""},
 		{"tls_x509", langSrcAbs(t, "tests/stdlib/tls_x509_test.fern"), ""},
 		{"hash_checksums", langSrcAbs(t, "tests/stdlib/hash_checksums_test.fern"), ""},
@@ -800,6 +868,21 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"parse_limits", langSrcAbs(t, "tests/stdlib/parse_limits_test.fern"), ""},
 		{"worker", langSrcAbs(t, "tests/stdlib/worker_test.fern"), ""},
 		{"sim_worker", langSrcAbs(t, "tests/stdlib/sim_worker_test.fern"), ""},
+		{"frames", langSrcAbs(t, "tests/stdlib/frames_test.fern"), ""},
+		{"pagetable", langSrcAbs(t, "tests/stdlib/pagetable_test.fern"), ""},
+		{"http_body_text", langSrcAbs(t, "tests/stdlib/http_body_text_test.fern"), ""},
+		{"http_framing_outcome", langSrcAbs(t, "tests/stdlib/http_framing_outcome_test.fern"), ""},
+		{"http_outgoing", langSrcAbs(t, "tests/stdlib/http_outgoing_test.fern"), ""},
+		{"http_response_split", langSrcAbs(t, "tests/stdlib/http_response_split_test.fern"), ""},
+		{"stream_read_line", langSrcAbs(t, "tests/stdlib/stream_read_line_test.fern"), ""},
+		{"string_ordering", langSrcAbs(t, "tests/stdlib/string_ordering_test.fern"), ""},
+		{"time_duration", langSrcAbs(t, "tests/stdlib/time_duration_test.fern"), ""},
+		{"time_instant", langSrcAbs(t, "tests/stdlib/time_instant_test.fern"), ""},
+		{"video_av1_annex_b_input", langSrcAbs(t, "tests/stdlib/video_av1_annex_b_input_test.fern"), ""},
+		{"video_av1_annex_b", langSrcAbs(t, "tests/stdlib/video_av1_annex_b_test.fern"), ""},
+		{"video_av1_metadata", langSrcAbs(t, "tests/stdlib/video_av1_metadata_test.fern"), ""},
+		{"video_avc_input", langSrcAbs(t, "tests/stdlib/video_avc_input_test.fern"), ""},
+		{"video_hevc_input", langSrcAbs(t, "tests/stdlib/video_hevc_input_test.fern"), ""},
 		{"synthetic_fail", failing, ""},
 	}
 	var cases []selfHostStdTestCase

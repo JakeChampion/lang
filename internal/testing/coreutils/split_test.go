@@ -258,6 +258,14 @@ func splitCases(*testing.T) []invocation {
 	}
 }
 
+func TestSplitChunkVirtualFile(t *testing.T) {
+	for _, path := range []string{"/proc/version", "/sys/devices/system/cpu/online"} {
+		if _, err := os.ReadFile(path); err == nil {
+			requireParity(t, "split", []invocation{{name: path, args: []string{"-n", "1/3", path}}})
+		}
+	}
+}
+
 func TestSplitParity(t *testing.T) {
 	requireParity(t, "split", splitCases(t))
 }

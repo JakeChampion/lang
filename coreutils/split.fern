@@ -678,30 +678,34 @@ function drop_spool(path: string): void {
 }
 
 function sized(s: Src, r: Reader): (Src, i64) {
-  match (r.stat()) {
-    Ok(st) => {
-      if (st.is_file) {
-        let at = 0 as i64;
-        match (r.seek(0 as i64, 1)) {
-          Ok(p) => {
-            at = p;
-          },
-          Err(_) => {}
-        }
-        let size = st.size - at;
-        if (size < 0 as i64) {
-          size = 0 as i64;
-        }
-        return (s, size);
+  let (first, rest) = src_read(s, read_size());
+  if (first.len() > 0 && first.len() < read_size()) {
+    let h = buf_new(first.len());
+    buf_push_bytes_range(h, first, 0, first.len());
+    while (buf_len(h) < read_size()) {
+      let (chunk, next) = src_read(rest, read_size() - buf_len(h));
+      rest = next;
+      if (chunk.len() == 0) {
+        break;
       }
-    },
-    Err(_) => {}
+      buf_push_bytes_range(h, chunk, 0, chunk.len());
+    }
+    first = buf_take_bytes(h);
+    buf_free(h);
   }
-  let head: (u8[], Src) = src_read(s, read_size());
-  let first = head.0;
-  let rest = head.1;
   if (rest.eof) {
-    return (src_mem(rest.r, rest.name, first), first.len() as i64);
+    return (src_mem(r, s.name, first), first.len() as i64);
+  }
+  // A full first block rules out short pseudo-files. If its bytes exceed
+  // the reported size, count the remaining stream just as for a pipe.
+  if let Ok(st) = r.stat() {
+    if (st.is_file) {
+      if let Ok(at) = r.seek(0i64, 1) {
+        if (at >= first.len() as i64 && at <= st.size) {
+          return (src_pushback(rest, first), st.size - at + first.len() as i64);
+        }
+      }
+    }
   }
   return spool(rest, first);
 }
@@ -744,7 +748,6 @@ function split_lines(s: Settings, own o: Out, src: Src): Out {
       }
     }
   }
-  return out;
 }
 
 function split_bytes(s: Settings, own o: Out, src: Src): Out {
@@ -783,7 +786,6 @@ function split_bytes(s: Settings, own o: Out, src: Src): Out {
       }
     }
   }
-  return out;
 }
 
 function split_line_bytes(s: Settings, own o: Out, src: Src): Out {
@@ -860,7 +862,6 @@ function split_line_bytes(s: Settings, own o: Out, src: Src): Out {
     used = 0 as u64;
     started = false;
   }
-  return out;
 }
 
 function extend_record(src: Src, prefix: u8[], budget: u64, sep: i32): (u8[], Src, boolean) {
