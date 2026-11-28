@@ -253,6 +253,7 @@ func TestSelfHostExampleJqDeepRecursion(t *testing.T) {
 		{`def f($n): if $n == 0 then .a else first(f($n-1), .b) end; path(f(25000))`, `["a"]`},
 		{"def f: if . == 0 then \"\" else \"\\(. - 1 | f)\" end; 5000 | f", "\"\""},
 		{"def f: ., (. + 1 | f); [label $out | 0 | f | if . == 5000 then break $out else . end] | length", "5000"},
+		{`[range(5000)|0] as $p | null | setpath($p;7) | getpath($p)`, `7`},
 		{"def f: ., (. + 1 | f); first(0 | f | select(. >= 5000))", "5000"},
 		{"def f: ., (. + 1 | f); [limit(3; 0 | f | select(. > 4000))]", "[4001,4002,4003]"},
 		{"def f: ., (. + 1 | f); isempty(0 | f | select(. > 4000))", "false"},
