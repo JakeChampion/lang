@@ -123,14 +123,10 @@ var parseErrPosCases = []struct {
 	{"float-let-annotation", "function main(): i32 {\n  let x: float = 1.0;\n  return 0;\n}\n"},
 	{"float-generic-arg", "function f(x: Option[float]): i32 {\n  return 0;\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
 	{"float-bound-arg", "function f[T: Iterator[float]](x: T): T {\n  return x;\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
-	{"unit-bound-arg", "function f[T: Iterator[()]](x: T): T {\n  return x;\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
-	{"unit-return-type", "function f(): () {\n  return;\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
-	{"unit-generic-arg", "function f(): Result[(), i32] {\n  return Ok(0);\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
 	{"plus-outside-dyn-in-generic-arg", "trait A {}\nfunction f(x: Map[A + float, i32]): i32 {\n  return 0;\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
 	{"impl-names-float", "struct float { n: i32 }\nimpl float {\n  function get(): i32 { return 0; }\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
 	{"bound-assoc-pin", "trait Holder {\n  type Item;\n}\nfunction f[T: Holder[Item = i32]](x: T): i32 {\n  return 0;\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
 	{"array-missing-bracket", "function main(): i32 {\n  let x = [1 2];\n  return 0;\n}\n"},
-	{"lambda-return-unit-p001", "function main(): i32 {\n  let f = (x: i32): () => x;\n  return 0;\n}\n"},
 	{"path-sep-call", "function main(): i32 {\n  return helpers::add5(10);\n}\n"},
 	{"path-sep-const", "function main(): i32 {\n  let c = helpers::BONUS;\n  return c;\n}\n"},
 	{"path-sep-type-keyword", "function main(): i32 {\n  let m = i32::MAX;\n  return 0;\n}\n"},
@@ -160,6 +156,7 @@ var parseErrPosCases = []struct {
 	{"union-generic-array-member", "struct A { x: i32 }\nstruct B[T] { y: T }\ntype X = A | B[i32][];\nfunction main(): i32 {\n  return 0;\n}\n"},
 	{"union-optional-member", "struct A { x: i32 }\nstruct B { y: i32 }\ntype X = A | B?;\nfunction main(): i32 {\n  return 0;\n}\n"},
 	{"union-single-member", "struct A { x: i32 }\ntype X = A;\nfunction main(): i32 {\n  return 0;\n}\n"},
+	{"empty-tuple-variant-payload", "function main(): i32 {\n  let r: Result[i32, string] = Ok(5);\n  match (r) {\n    Ok(()) => { return 1; },\n    Err(e) => { return 0; },\n  }\n}\n"},
 	{"union-missing-semicolon", "struct A { x: i32 }\nstruct B { y: i32 }\ntype X = A | B\nfunction main(): i32 {\n  return 0;\n}\n"},
 }
 

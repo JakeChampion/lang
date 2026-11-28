@@ -6771,8 +6771,6 @@ func (c *checker) unknownTypeHint(name string) string {
 		return fmt.Sprintf(" (`%s` is a trait: a parameter of trait type makes the function generic over it; anywhere else write `dyn %s`)", demangle(name), demangle(name))
 	}
 	switch name {
-	case "bool":
-		return " (did you mean `boolean`?)"
 	case "int", "long":
 		return " (did you mean `i32`?)"
 	case "uint":

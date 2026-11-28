@@ -2342,7 +2342,9 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 	case t.Kind == lexer.Keyword && integerLanes(t.Text):
 		p.advance()
 		base, _ = ast.IntegerLanesNamed(t.Text)
-	case t.Kind == lexer.Keyword && t.Text == "boolean":
+	case t.Kind == lexer.Keyword && t.Text == "boolean",
+		t.Kind == lexer.Ident && t.Text == "bool" &&
+			!(p.i+1 < len(p.tokens) && p.tokens[p.i+1].Kind == lexer.Punct && p.tokens[p.i+1].Text == "."):
 		p.advance()
 		base = ast.BoolType{}
 	case t.Kind == lexer.Keyword && t.Text == "void":
@@ -2391,7 +2393,7 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 		} else if len(elems) == 1 {
 			base = elems[0]
 		} else {
-			return nil, p.errorfCode(t.Pos, "P001", "`()` is not a type; the unit type is written `void`")
+			base = ast.VoidType{}
 		}
 	case t.Kind == lexer.Keyword && t.Text == "dyn":
 		p.advance()
