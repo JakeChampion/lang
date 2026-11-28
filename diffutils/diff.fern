@@ -4,6 +4,7 @@ import "std/io";
 import "std/errno";
 import "std/linediff";
 import "../coreutils/lib/gnu";
+import "../coreutils/lib/canon";
 import "../coreutils/lib/timefmt";
 import "../coreutils/lib/filetype";
 import "../coreutils/lib/bre";
@@ -1093,7 +1094,7 @@ function directory_match(cfg: Cfg, dir: string, base: string): string {
   if (!cfg.name_case) {
     return base;
   }
-  let Ok(names) = read_dir(dir) else {
+  let Ok(names) = canon.byte_dir_names(read_dir_bytes(dir)) else {
     return base;
   };
   let found = base;
@@ -1322,7 +1323,7 @@ function diff_dirs(run: Run, parent: Option[Parent], sides: Side[]): i32 {
     let none: string[] = [];
     let names = none;
     if (sides[f].kind != K_NONEXISTENT) {
-      match (read_dir(sides[f].name)) {
+      match (canon.byte_dir_names(read_dir_bytes(sides[f].name))) {
         Ok(ns) => {
           names = dir_names(run.cfg, ns, parent);
         },

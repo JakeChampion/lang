@@ -251,12 +251,6 @@ function main(): i32 { let m = Map { K { a: 1 }: 1 }; return 0; }`,
 		spelling: "`@derive(cmp.Eq, cmp.Hash)`",
 	},
 	{
-		name:     "E064 bool for boolean",
-		src:      `function main(): i32 { let b: bool = true; return 0; }`,
-		code:     "E064",
-		spelling: "did you mean `boolean`?",
-	},
-	{
 		name:     "E064 int for i32",
 		src:      `function main(): i32 { let n: int = 1; return 0; }`,
 		code:     "E064",
@@ -378,7 +372,7 @@ function main(): i32 { let d: dyn Mk = P { v: 0 }; return d.make(Box { v: 3 }); 
 	},
 	{
 		name: "E021 receiver type not a valid receiver",
-		src: `function (x: bool) foo(): i32 { return 0; }
+		src: `function (x: never) foo(): i32 { return 0; }
 function main(): i32 { return 0; }`,
 		code:     "E021",
 		spelling: "must be a struct, enum, array, slice, tuple, or built-in type",

@@ -13510,35 +13510,8 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    call __fn___fern_poll\n    addq $16, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need("poll");
-  } else if (o.kind_tag == ir.K_TERMIOS_GET) {
-    s = s.write("    call __fn___fern_termios_get\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("termios_get");
-    s = s.need("arr_push_owned");
-  } else if (o.kind_tag == ir.K_TERMIOS_SET) {
-    s = s.write("    popq %rdx\n    popq %rsi\n    popq %rdi\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_termios_set\n    addq $24, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("termios_set");
-  } else if (o.kind_tag == ir.K_SET_EXTPROC) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_set_extproc\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("set_extproc");
-  } else if (o.kind_tag == ir.K_SET_WINDOW_SIZE) {
-    s = s.write("    popq %rdx\n    popq %rsi\n    popq %rdi\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_set_window_size\n    addq $24, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("set_window_size");
   } else if (o.kind_tag >= ir.K_OPEN_DIR && o.kind_tag <= ir.K_DIR_OPEN_FILE) {
     s = emit_dir_op(o, s);
-  } else if (o.kind_tag == ir.K_WINDOW_SIZE) {
-    s = s.write("    call __fn___fern_window_size\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("window_size");
-  } else if (o.kind_tag == ir.K_ISATTY) {
-    s = s.write("    call __fn___fern_isatty\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("isatty");
   } else if (o.kind_tag == ir.K_PROCESS_ALIVE) {
     s = s.write("    call __fn___fern_process_alive\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("process_alive");

@@ -1,0 +1,40 @@
+// `bool` and `boolean` name one type, in every type position.
+struct Flag { on: bool, name: string }
+
+struct Probe { n: i32 }
+
+function (p: Probe) bool(): bool {
+    return p.n > 0;
+}
+
+function negate(x: bool): boolean {
+    return !x;
+}
+
+function first(xs: bool[]): Option[bool] {
+    if (xs.len() == 0) {
+        return None;
+    }
+    return Some(xs[0]);
+}
+
+function apply(f: (bool) => bool, x: boolean): bool {
+    return f(x);
+}
+
+function main(): i32 {
+    let f = Flag { on: true, name: "a" };
+    let b: boolean = negate(f.on);
+    let pair: (bool, i32) = (b, 1);
+    let picked = match (first([true, false])) {
+        Some(v) => v,
+        None => false,
+    };
+    let bool = Probe { n: 2 };
+    print(b.to_string());
+    print(pair.0.to_string());
+    print(picked.to_string());
+    print(apply(negate, picked).to_string());
+    print(bool.bool().to_string());
+    return 0;
+}

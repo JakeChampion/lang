@@ -126,6 +126,11 @@ func diffCases(t *testing.T) []invocation {
 	w("d2/s p", "two\n")
 	w("dd/a", "a\nb\nc\nd\ne\n")
 	w("dd/b", "other\n")
+	diffMkdir(t, dir, "raw1", "raw2")
+	w("raw1/x\xff", "left\n")
+	w("raw2/X\xff", "right\n")
+	w("raw1/common\x80", "one\n")
+	w("raw2/common\x80", "two\n")
 	w("e1/x", "same\n")
 	w("e2/x", "same\n")
 
@@ -136,6 +141,9 @@ func diffCases(t *testing.T) []invocation {
 		return invocation{name: name, args: args, dir: dir, stdin: stdin}
 	}
 	cases := []invocation{
+		c("directory entries with raw bytes", "-r", "raw1", "raw2"),
+		c("exclude raw directory entries", "-rx", "common*", "raw1", "raw2"),
+		c("case-insensitive raw basename", "--ignore-file-name-case", "raw1/x\xff", "raw2"),
 		c("normal change and append", "a", "b"),
 		c("normal reversed", "b", "a"),
 		c("identical files", "a", "a2"),

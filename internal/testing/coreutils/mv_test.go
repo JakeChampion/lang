@@ -116,6 +116,7 @@ func mvNumberedNine(t *testing.T, dir string) {
 	t.Helper()
 	mvBackupSimple(t, dir)
 	seedWrite(t, dir, "b.~9~", "nine\n")
+	seedWrite(t, dir, "raw\xff", "other entry\n")
 }
 
 func mvNumberedGap(t *testing.T, dir string) {
@@ -123,12 +124,14 @@ func mvNumberedGap(t *testing.T, dir string) {
 	mvBackupSimple(t, dir)
 	seedWrite(t, dir, "b.~3~", "three\n")
 	seedWrite(t, dir, "b.~10~", "ten\n")
+	seedWrite(t, dir, "b.~999999999999999999999~", "large version\n")
 }
 
 func mvNumberedJunk(t *testing.T, dir string) {
 	t.Helper()
 	mvBackupSimple(t, dir)
 	seedWrite(t, dir, "b.~09~", "leading zero\n")
+	seedWrite(t, dir, "b.~0~", "zero\n")
 	seedWrite(t, dir, "b.~x~", "not a number\n")
 	seedWrite(t, dir, "b.~-1~", "negative\n")
 	seedWrite(t, dir, "b.~0~", "zero\n")
@@ -441,6 +444,15 @@ func mvCases(t *testing.T) []invocation {
 		{name: "--backup=numbered", args: []string{"--backup=numbered", "-v", "a", "b"}, seedTree: mvBackupSimple},
 		{name: "--backup=numbered past nine", args: []string{"--backup=numbered", "-v", "a", "b"}, seedTree: mvNumberedNine},
 		{name: "--backup=numbered counts numerically", args: []string{"--backup=numbered", "-v", "a", "b"}, seedTree: mvNumberedGap},
+		{name: "numbered backup shortens at component limit", args: []string{"--backup=numbered", "-v", "a", strings.Repeat("b", 251)}, seedTree: func(t *testing.T, dir string) {
+			seedWrite(t, dir, "a", "source")
+			seedWrite(t, dir, strings.Repeat("b", 251), "old destination")
+		}},
+		{name: "shortened numbered backup already exists", args: []string{"--backup=numbered", "a", strings.Repeat("b", 251)}, seedTree: func(t *testing.T, dir string) {
+			seedWrite(t, dir, "a", "source")
+			seedWrite(t, dir, strings.Repeat("b", 251), "old destination")
+			seedWrite(t, dir, strings.Repeat("b", 251)+"~", "earlier backup")
+		}},
 		{name: "--backup=numbered ignores malformed neighbours", args: []string{"--backup=numbered", "-v", "a", "b"}, seedTree: mvNumberedJunk},
 		{name: "--backup=numbered counts a directory", args: []string{"--backup=numbered", "-v", "a", "b"}, seedTree: mvNumberedDir},
 		{name: "--backup=existing with none", args: []string{"--backup=existing", "-v", "a", "b"}, seedTree: mvBackupSimple},
@@ -523,6 +535,12 @@ func mvCases(t *testing.T) []invocation {
 		{name: "across into a directory", args: []string{"-v", "f", "xdev/empty"}, seedTree: mvFallHere, crossDev: mvFallThere},
 		{name: "across with no -v", args: []string{"f", "xdev/new"}, seedTree: mvFallHere, crossDev: mvFallThere},
 		{name: "a directory across", args: []string{"-v", "chain", "xdev/new"}, seedTree: mvFallHere, crossDev: mvFallThere},
+		{name: "a directory across with byte filenames", args: []string{"-v", "src", "xdev/new"}, rawByteName: true, crossDev: mvFallThere, seedTree: func(t *testing.T, dir string) {
+			seedMkdir(t, dir, "src")
+			seedMkdir(t, dir, "src/d\xff")
+			seedWrite(t, dir, "src/d\xff/f\xfe", "data")
+			seedSymlink(t, dir, "f\xfe", "src/d\xff/link")
+		}},
 		{name: "a directory across into a directory", args: []string{"-v", "chain", "xdev/empty"}, seedTree: mvFallHere, crossDev: mvFallThere},
 		{name: "a directory across onto an empty directory", args: []string{"-Tv", "chain", "xdev/empty"}, seedTree: mvFallHere, crossDev: mvFallThere},
 		{name: "a directory across onto a non-empty directory", args: []string{"-Tv", "chain", "xdev/full"}, seedTree: mvFallHere, crossDev: mvFallThere},

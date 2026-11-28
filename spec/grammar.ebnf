@@ -135,10 +135,12 @@ DynType     = 'dyn' Bound { '+' Bound }
 # `once` is a word only here and before a lambda, so it stays a name.
 OnceFnType  = 'once' '(' [ FnParam { ',' FnParam } [ ',' ] ] ')' '=>' FnResult ;
 
-# `(A, B) => C` is a function type; `(A, B)` a tuple; `(A)` a grouping.
+# `(A, B) => C` is a function type; `(A, B)` a tuple; `(A)` a grouping; `()`
+# the unit type `void`.
 FnOrTupleType
             = '(' [ FnParam { ',' FnParam } [ ',' ] ] ')' '=>' FnResult
             | '(' TypeSlot { ',' TypeSlot } [ ',' ] ')' { TypeSuffix }
+            | '(' ')' { TypeSuffix }
             | SliceType
             ;
 TypeSlot    = RecvBound | Type ;
@@ -164,7 +166,8 @@ PrimitiveType
             | 'f32' | 'f64' | 'f64x2' | 'f32x4' | 'boolean' | 'void' | 'string'
             | 'u8x16' | 'i8x16' | 'u16x8' | 'i16x8' | 'u32x4' | 'i32x4'
             ;
-# `str`, `char`, `Self` are contextual type names, not keywords.
+# `str`, `char`, `Self` are contextual type names, not keywords. `bool` is a
+# contextual name of `boolean`.
 NamedType   = IDENT [ '.' IDENT ] [ TypeArgs ] ;
 TypeArgs    = '[' TypeArg { ',' TypeArg } [ ',' ] ']' ;
 TypeArg     = IDENT '=' Type | TypeSlot | NUMBER ;

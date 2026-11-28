@@ -651,8 +651,6 @@ func TestRefusedTypeSpellings(t *testing.T) {
 	for _, tc := range []struct{ src, want string }{
 		{`function f(x: float): i32 { return 0; }`, "written `f64`"},
 		{`function f(): Option[float] { return None; }`, "written `f64`"},
-		{`function f(): Result[(), string] { return Ok(()); }`, "written `void`"},
-		{`function f(u: ()): i32 { return 0; }`, "written `void`"},
 	} {
 		_, err := Parse(tc.src)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -666,6 +664,28 @@ func TestRefusedTypeSpellings(t *testing.T) {
 	st, ok := prog.Funcs[0].Params[0].Type.(ast.StructType)
 	if !ok || st.Name != "float.Vec" {
 		t.Errorf("qualified type = %#v, want StructType{Name:\"float.Vec\"}", prog.Funcs[0].Params[0].Type)
+	}
+}
+
+func TestBoolAndUnitTypeSpellings(t *testing.T) {
+	prog, err := Parse(`function f(x: bool, u: ()): Result[(), bool] { return Ok(()); }
+function g(b: bool.Flag): void { b.bool(); }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := prog.Funcs[0]
+	if _, ok := f.Params[0].Type.(ast.BoolType); !ok {
+		t.Errorf("`bool` param = %T, want BoolType", f.Params[0].Type)
+	}
+	if _, ok := f.Params[1].Type.(ast.VoidType); !ok {
+		t.Errorf("`()` param = %T, want VoidType", f.Params[1].Type)
+	}
+	if got := f.ReturnType.String(); got != "Result[void, boolean]" {
+		t.Errorf("return type = %s, want Result[void, boolean]", got)
+	}
+	st, ok := prog.Funcs[1].Params[0].Type.(ast.StructType)
+	if !ok || st.Name != "bool.Flag" {
+		t.Errorf("qualified type = %#v, want StructType{Name:\"bool.Flag\"}", prog.Funcs[1].Params[0].Type)
 	}
 }
 

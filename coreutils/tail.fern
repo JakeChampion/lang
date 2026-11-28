@@ -201,7 +201,7 @@ function count_of(value: string, lines: boolean, s: Settings): Settings {
     exit(1);
   }
   let count = r.0;
-  if (r.1 != 0) {
+  if (r.1 != 0 || count > count_max()) {
     count = count_max();
   }
   return Settings { ...s, count: count, lines: lines, from_start: from_start };
@@ -484,7 +484,7 @@ function obsolete(argv: string[], s: Settings): (boolean, Settings) {
   if (digits.len() > 0) {
     let r: (u64, i32) = gnu.parse_units(digits + mult);
     count = r.0;
-    if (r.1 != 0) {
+    if (r.1 != 0 || count > count_max()) {
       count = count_max();
     }
   }
@@ -563,7 +563,7 @@ function size_of(r: Reader, s: Settings): i64 {
     Ok(st) => {
       // procfs may report zero and sysfs one block for a shorter file.
       // Read a small byte suffix through EOF to find its actual end.
-      if (is_regular(st.mode) && (s.from_start || s.lines || st.size > st.blksize)) {
+      if (is_regular(st.mode) && (s.lines || st.size > st.blksize)) {
         return st.size;
       }
     },
@@ -575,17 +575,13 @@ function size_of(r: Reader, s: Settings): i64 {
 function copy_from_start(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
   let out = c;
   let skip = s.count;
-  if (skip > 0 as u64) {
+  if (skip > 0 as u64 && skip < count_max()) {
     skip = skip - 1 as u64;
   }
-  if (!s.lines) {
-    if (size_of(r, s) >= 0 as i64 && skip <= 9223372036854775807 as u64) {
-      let here = tell(r);
-      if (here >= 0 as i64) {
-        seek_to(r, here + skip as i64);
-        out = Copy { ...out, pos: here + skip as i64 };
-        return dump_rest(out, r, pretty, false, true);
-      }
+  if (!s.lines && !s.presume_pipe) {
+    if let Ok(pos) = r.seek(skip as i64, 1) {
+      out = Copy { ...out, pos: pos };
+      return dump_rest(out, r, pretty, false, true);
     }
   }
   while (skip > 0 as u64) {
@@ -1224,6 +1220,9 @@ pub function main(): i32 {
       }
       k2 += 1;
     }
+  }
+  if (!s.forever && (if (s.from_start) { s.count == count_max() } else { s.count == 0 })) {
+    return 0;
   }
   let show = s.header == header_always() || s.header == header_auto() && names.len() > 1;
 
