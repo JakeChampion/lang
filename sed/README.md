@@ -223,9 +223,10 @@ million.
 
 On x86-64, the map of `y` reads a line of fewer than 256 bytes four bytes at
 a time. That takes the `y` script from 268 million to 248 million
-instructions. Most of the remaining difference is in `translate`. For each
-line, it makes a buffer, copies the result out of the buffer into a new
-array, and then releases the buffer.
+instructions. The port now reuses one translation buffer across lines and
+`y` commands. On 25,000 lines of 45 bytes each, an ASCII lowercase-to-uppercase
+translation took 25.0 million x86-64 instructions, down from 27.4 million.
+The pattern space receives an independent byte array after each translation.
 
 Thus the port spends more on each line before the script runs: about 400
 instructions for `d`. Half of that is the copy of the line into the
