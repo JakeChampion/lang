@@ -136,7 +136,7 @@ function new_check(zlib: boolean): Check {
 }
 
 // The check of one chunk of the input alone.
-function chunk_check(zlib: boolean, chunk: u8[]): u32 {
+function chunk_check(zlib: boolean, chunk: [u8]): u32 {
   if (zlib) {
     return deflate.adler32(chunk);
   }
@@ -300,9 +300,8 @@ function run_job(s: layout.Settings, zlib: boolean, job: u8[]): u8[] {
   let end = job.len() - 5;
   let dlen = gz.le32_of(job, end) as i32;
   let more = job[end + 4] == 1 as u8;
-  let input = array.slice(job, 0, end);
-  let check = chunk_check(zlib, array.slice(input, dlen, end));
-  let out = layout.blocks(s, input, dlen, more);
+  let check = chunk_check(zlib, job[dlen:end]);
+  let out = layout.blocks(s, job, dlen, end, more);
   let len = end - dlen;
   let c = check as i64;
   return out.concat([(c & 255i64) as u8, (c >> 8i64 & 255i64) as u8, (c >> 16i64 & 255i64) as u8, (c >> 24i64 & 255i64) as u8, (len & 255) as u8, (len >> 8 & 255) as u8, (len >> 16 & 255) as u8, (len >> 24 & 255) as u8]);

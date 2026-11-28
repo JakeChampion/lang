@@ -610,17 +610,17 @@ pub function lazy_bytes(l: Lazy, from: i64, to: i64): u8[] {
   return __bytes_into(__alloc_u8(n), 0, l.buf, at, n);
 }
 
-// The deflate data of the jobs of parallel_compress in data[start:], one for
+// The deflate data of the jobs of parallel_compress in data[start:end], one for
 // each block, each with the 32 KiB before it as its dictionary. data[:start]
 // is the input before them, and `more` is true when more input follows data.
-pub function blocks(s: Settings, data: u8[], start: i32, more: boolean): u8[] {
+pub function blocks(s: Settings, data: u8[], start: i32, end: i32, more: boolean): u8[] {
   let z = zd.new();
   let none: i32[] = [];
   let out: u8[] = [];
   let from = start;
   loop {
-    let len = if (data.len() - from < s.block) { data.len() - from } else { s.block };
-    let last = from + len >= data.len();
+    let len = if (end - from < s.block) { end - from } else { s.block };
+    let last = from + len >= end;
     let (next, bytes) = job(z, s, data, from, len, none, more || !last);
     z = next;
     out = out.concat(bytes);
