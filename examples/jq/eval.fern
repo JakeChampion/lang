@@ -799,7 +799,13 @@ function object_entry(keys: filter.Ast[], values: filter.Ast[], at: i32, names: 
   let json.JString(name) = kv else {
     return failed_with(st, "Cannot use " + output.type_name(kv) + " (" + output.shown(kv) + ") as object key");
   };
-  return each_of(values[at], input, e, (v: json.JsonValue, own s: St): own St => build_object(keys, values, at + 1, names.append(name), items.append(v), input, e, k, s), st);
+  let next = (v: json.JsonValue, own s: St): own St => build_object(keys, values, at + 1, names.append(name), items.append(v), input, e, k, s);
+  // A wide constructor enters its fields in order even when every key and
+  // value is a literal. Resume periodically on the evaluator's stack.
+  if ((at + 1) % BOUNCE_EVERY == 0) {
+    return each_of(values[at], input, e, landing(next), st);
+  }
+  return each_of(values[at], input, e, next, st);
 }
 
 // jq takes each right value, and then each left value. A single right value
