@@ -352,6 +352,7 @@ func TestSelfHostExampleJqAgainstJq(t *testing.T) {
 		{[]string{"-R", "-s", "."}, "a\nb\n"},
 		{[]string{"-sn", "-c", "[inputs]"}, "1 2"},
 		{[]string{"-n", "-c", "[inputs]"}, "1 2 3"},
+		{[]string{"-nc", "def f: inputs | if . == 0 then . else f end; f"}, strings.Repeat("1\n", 4999) + "0\n"},
 		{[]string{"-c", "[., input]"}, "1 2 3"},
 		{[]string{"-n", "input"}, ""},
 		{[]string{"-j", ".[]"}, "[\"a\", 1, \"b\"]"},
