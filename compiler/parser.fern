@@ -1497,10 +1497,6 @@ function at_wildcard_fault(): ast.Fault {
   return coded_fault("P001", "`@` bindings are not supported on a `_` pattern");
 }
 
-function unit_type_message(): string {
-  return "`()` is not a type; the unit type is written `void`";
-}
-
 function at_float_type(p: Par, seg: string): boolean {
   if (seg != "float" || p.peek_punct_at(1) == ".") {
     return false;
@@ -1513,6 +1509,15 @@ function at_float_type(p: Par, seg: string): boolean {
     return false;
   }
   return !util.has_str([".", "dyn", "+", "own", "borrow", "impl"], prev);
+}
+
+// `bool` names the boolean type. It stays an identifier, so `x.bool()` and a
+// module path `bool.x` keep their meaning.
+function type_word(p: Par, seg: string): string {
+  if (seg == "bool" && p.peek_punct_at(1) != ".") {
+    return "boolean";
+  }
+  return seg;
 }
 
 function float_type_message(): string {
@@ -5025,6 +5030,10 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
         bn += 1;
       } else if (bn == 0 && p.peek_punct() == "(") {
         let (tk, tb, tl, tpp, tp) = parse_tuple_arm_pattern(p);
+        if (tk.len() == 0) {
+          let close = p.advance();
+          tp = tp.refused_at(parse_fault("expected a tuple element (a name, a literal, a variant, a nested tuple, or `_`), got " + tok_desc(close.peek())), close.peek_line(), close.peek_col());
+        }
         p = tp;
         tup_kinds = tk;
         tup_binds = tb;
@@ -6953,8 +6962,7 @@ function grouped_prefix_space(punct: string): string {
 
 function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Par) {
   if (at_unit_type(p) || !top_arrow && p.peek_punct() == "(" && p.peek_punct_at(1) == ")") {
-    let up = p.refused_type(unit_type_message()).advance();
-    up = up.advance();
+    let up = p.advance().advance();
     return consume_array_suffix(up, "void");
   }
   let dpa = p.advance();
@@ -6982,8 +6990,7 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
     }
     if (at_unit_type(p)) {
       tbuf += "void";
-      p = p.refused_type(unit_type_message()).advance();
-      p = p.advance();
+      p = p.advance().advance();
       tprev_word = false;
       tprev_prefix = false;
       telem_empty = false;
@@ -7069,6 +7076,7 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
       p = p.refused_type(float_type_message());
       tseg = "f64";
     }
+    tseg = type_word(p, tseg);
     if (tprev_word && (p.verbatim || tprev_prefix)) {
       tbuf += " ";
     }
@@ -7331,8 +7339,7 @@ function parse_type_ident_led(p: Par, base: string): (string, string, Par) {
     }
     if (at_unit_type(p)) {
       inner += "void";
-      p = p.refused_type(unit_type_message()).advance();
-      p = p.advance();
+      p = p.advance().advance();
       prev_ident = false;
       continue;
     }
@@ -7397,6 +7404,7 @@ function parse_type_ident_led(p: Par, base: string): (string, string, Par) {
       p = p.refused_type(float_type_message());
       seg = "f64";
     }
+    seg = type_word(p, seg);
     if (prev_ident) {
       inner += " ";
     }
@@ -7520,7 +7528,7 @@ function parse_type_name_nested(p: Par): (string, string, Par) {
   if (at_float_type(p, base)) {
     return parse_type_ident_led(p.refused_type(float_type_message()), "f64");
   }
-  return parse_type_ident_led(p, base);
+  return parse_type_ident_led(p, type_word(p, base));
 }
 
 function at_pattern_head(p: Par): boolean {

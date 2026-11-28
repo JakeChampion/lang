@@ -1,0 +1,29 @@
+// `()` is the unit type, the same type as `void`.
+function done(ok: boolean): Result[(), string] {
+    if (ok) {
+        return Ok(());
+    }
+    return Err("failed");
+}
+
+function nothing(): () {
+    return;
+}
+
+function run(f: () => (), g: (i32) => void): void {
+    f();
+    g(1);
+}
+
+function main(): i32 {
+    let results: Result[(), string][] = [done(true), done(false)];
+    for r in results {
+        match (r) {
+            Ok(_) => print("ok"),
+            Err(e) => print(e),
+        }
+    }
+    let v: void = nothing();
+    run(nothing, (n: i32): () => { print(n.to_string()); });
+    return 0;
+}

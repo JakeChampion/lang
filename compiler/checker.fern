@@ -31780,9 +31780,6 @@ function unknown_type_hint(name: string, traits: string[]): string {
   if (util.has_str(traits, name)) {
     return " (`" + util.demangle(name) + "` is a trait: a parameter of trait type makes the function generic over it; anywhere else write `dyn " + util.demangle(name) + "`)";
   }
-  if (name == "bool") {
-    return " (did you mean `boolean`?)";
-  }
   if (name == "int" || name == "long") {
     return " (did you mean `i32`?)";
   }

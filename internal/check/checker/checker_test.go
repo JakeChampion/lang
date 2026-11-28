@@ -480,12 +480,12 @@ func TestUnknownTypeReported(t *testing.T) {
 	mustE064(`enum E { A(Wibble) }`)
 	mustE064(`function main(): i32 { let a: Wibble[] = []; return 0; }`)
 	mustE064(`function f(): (i32, Wibble) { return (0, 0); }`)
-	mustE064(`function main(): i32 { let x: bool = 0; return 0; }`)
 	mustOK(`function id[T](x: T): T { return x; }`)
 	mustOK(`struct P { x: i32 } function getx(p: P): i32 { return p.x; }`)
 	mustOK(`struct Box[T] { v: T } function main(): i32 { let b: Box[i32] = Box { v: 7 }; return b.v; }`)
 	mustOK(`function main(): i32 { let o: Option[i32] = None; return 0; }`)
 	mustOK(`function main(): i32 { let n: i32 = 1; let b: boolean = true; if (b) { return n; } return 0; }`)
+	mustOK(`function main(): i32 { let b: bool = true; let c: boolean = b; if (c) { return 1; } return 0; }`)
 }
 
 func TestUnknownTypeReachesLambdaAnnotations(t *testing.T) {
