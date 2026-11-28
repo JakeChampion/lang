@@ -256,6 +256,9 @@ of them.
 | `RH-49` | `docs/security/HANDLE-AUDIT.md` | A built-in method result that cannot hold a handle lends nothing, and a close after the last use of the holder is accepted | `builtin_method_lends_only_to_a_holder_of_its_kind` |
 | `RH-50` | `docs/security/HANDLE-AUDIT.md` | An assignment that does not read the holder, after the close of a handle, ends the loan of that handle on each path that makes it | `handle_holder_reassigned_after_close` |
 | `RH-51` | `docs/security/HANDLE-AUDIT.md` | An assignment on one branch ends the loan on that branch only, so a use after the join is refused (`E050`) | `diag_e050_handle_holder_reassigned_on_one_branch` |
+| `RH-52` | `docs/security/HANDLE-AUDIT.md` | An assignment that gives a record a handle makes the record borrow it, and a self-update keeps the loan, so a use after the close is refused (`E050`) | `diag_e050_record_holder_assigned_a_handle` |
+| `RH-53` | `docs/security/HANDLE-AUDIT.md` | An assignment on one branch gives the record the loan on that branch, so a use after the join and the close is refused (`E050`) | `diag_e050_record_holder_assigned_on_one_branch` |
+| `RH-54` | `docs/security/HANDLE-AUDIT.md` | A loan that only an assignment gives counts on the paths that pass the assignment, so a use on another path after the close is accepted | `record_holder_assigned_on_a_returning_branch` |
 
 | `OR-01` | `docs/OWNED-RESULTS.md` | A checked owned result remains available through generic callbacks, function-valued fields, and nested fields of named locals. `checked_owned_nested_results` covers scalar copies before a field transfer | `checked_owned_results` |
 | `OR-02` | `docs/OWNED-RESULTS.md` | An owned generic result cannot transfer a borrowed parameter without a copy contract (`E051`) | `diag_e051_checked_result_borrows` |
