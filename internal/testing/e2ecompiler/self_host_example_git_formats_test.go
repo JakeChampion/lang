@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"hash/crc32"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -353,6 +354,75 @@ func gitSparsePack(t *testing.T, oracle gitTool, dir string) {
 	}
 	if err := os.WriteFile(filepath.Join(objects, "pack", "pack-big.idx"), idx, 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A loose object's metadata can describe more bytes than a Fern array can hold.
+func TestSelfHostExampleGitLargeLooseMetadata(t *testing.T) {
+	const size = (1 << 31) + 17
+	dir := t.TempDir()
+	f, err := os.Create(filepath.Join(dir, "loose"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	zip, err := zlib.NewWriterLevel(f, zlib.BestSpeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha1Sum, sha256Sum := sha1.New(), sha256.New()
+	out := io.MultiWriter(zip, sha1Sum, sha256Sum)
+	if _, err := fmt.Fprintf(out, "blob %d\x00", size); err != nil {
+		t.Fatal(err)
+	}
+	zero, err := os.Open("/dev/zero")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zero.Close()
+	if _, err := io.CopyN(out, zero, size); err != nil {
+		t.Fatal(err)
+	}
+	if err := zip.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	cli := buildSelfHostCLI(t)
+	oracle := gitOracle(t)
+	for _, run := range gitRuns() {
+		t.Run(run.target+"-"+run.format, func(t *testing.T) {
+			top := t.TempDir()
+			gitInit(t, oracle, top, run)
+			hash := hex.EncodeToString(sha1Sum.Sum(nil))
+			if run.format == "sha256" {
+				hash = hex.EncodeToString(sha256Sum.Sum(nil))
+			}
+			folder := filepath.Join(top, ".git", "objects", hash[:2])
+			if err := os.MkdirAll(folder, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Link(f.Name(), filepath.Join(folder, hash[2:])); err != nil {
+				t.Fatal(err)
+			}
+			port := gitPort(t, cli, run.target)
+			for _, mode := range []string{"-s", "-t", "--batch-check"} {
+				args := []string{"cat-file", mode}
+				if mode != "--batch-check" {
+					args = append(args, hash)
+				}
+				want, stderr, code := oracle.run(t, top, hash+"\n", args...)
+				if code != 0 {
+					t.Fatalf("git %v: %s", args, stderr)
+				}
+				got, stderr, code := port.run(t, top, hash+"\n", args...)
+				if code != 0 || stderr != "" || got != want {
+					t.Errorf("fern git %v: exit %d, stderr %q, stdout %q, want %q", args, code, stderr, got, want)
+				}
+			}
+		})
 	}
 }
 
