@@ -14,6 +14,7 @@ import "./attr";
 import "std/process";
 import "std/errno";
 import "std/io";
+import "std/io_buffered";
 import "std/string";
 import "std/u64";
 import "std/worker";
@@ -282,18 +283,23 @@ function cat_one(r: refs.Repo, mode: string, name: string): i32 {
 // `--batch` and `--batch-check`: one name for each line of the standard
 // input.
 function cat_batch(r: refs.Repo, contents: boolean): i32 {
-  let input = match (io.read_all_stdin()) {
-    Ok(text) => text,
-    Err(e) => {
-      return fatal("unable to read the standard input: " + e.message());
-    },
-  };
-  let lines = input.split("\n");
-  let count = if (input.ends_with("\n") || input.len() == 0) { lines.len() - 1 } else { lines.len() };
+  let reader = io_buffered.line_reader_new(stdin(), 10, 65536);
   let s = r.store();
-  let buf: u8[] = [];
-  for i in 0..count {
-    let name = lines[i];
+  loop {
+    let (record, next) = match (reader.next_line()) {
+      Ok(pair) => pair,
+      Err(InvalidUtf8(_)) => {
+        return fatal("unable to read the standard input: " + InvalidUtf8("stdin").message());
+      },
+      Err(e) => {
+        return fatal("unable to read the standard input: " + e.message());
+      },
+    };
+    reader = next;
+    let Some(request) = record else {
+      return 0;
+    };
+    let name = if (request.ends_with("\r\n")) { request.remove_suffix("\r\n") } else { request.remove_suffix("\n") };
     // A full name needs no search: git does not look for a ref of that
     // name in a batch.
     let low = name.to_ascii_lower();
@@ -324,18 +330,12 @@ function cat_batch(r: refs.Repo, contents: boolean): i32 {
         line = hash + " " + got.kind + " " + got.size.to_string();
       }
     }
-    buf = buf.concat(line.bytes()).append(b'\n');
+    put_line(line);
     if (has) {
-      put(buf);
       put(body);
-      buf = [b'\n'];
-    } else if (buf.len() > 65536) {
-      put(buf);
-      buf = [];
+      put([b'\n']);
     }
   }
-  put(buf);
-  return 0;
 }
 
 // Report a missing driver value or an invalid binary setting.
