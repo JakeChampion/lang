@@ -20985,13 +20985,52 @@ function ocl_tracks_assignment(def: OclDef): boolean {
   return spelling.len() > 0 && ocl_handle_or_callback(parser.parse_type_ref(spelling));
 }
 
+// A fresh callback's captures cannot escape when its first mention is a
+// complete replacement. Stop at control flow and count mentions inside
+// closures, so a saved alias keeps the original capture.
+function ocl_replaced_callback(v: ast.StmtVar, body: ast.Stmt[], start: i32): boolean {
+  let ast.ExprLambda(_) = v.init else {
+    return false;
+  };
+  for i in start..body.len() {
+    let st = body[i];
+    if let ast.StmtAssign(a) = st {
+      if (a.target == v.name) {
+        let ast.ExprLambda(_) = a.value else {
+          return false;
+        };
+        return a.op.len() == 0 && ow_count_ident(a.value, v.name) == 0;
+      }
+    } else if let ast.StmtVar(other) = st {
+      if (other.name == v.name || ast.destructures(other)) {
+        return false;
+      }
+    } else {
+      return false;
+    }
+    if (lu_mentions(st, v.name) != 0) {
+      return false;
+    }
+  }
+  return false;
+}
+
 function ocl_facts(fn: parser.FuncDecl, factories: OclFactories, proofs: Cell[OwnDataProofs], summarize: boolean, methods: Option[OwnLenders]): OclFacts {
   let defs: OclDef[] = [];
   for param in fn.params {
     defs = defs.append(ocl_param(param));
   }
-  for st in fn.body {
+  for i in 0..fn.body.len() {
+    let st = fn.body[i];
+    let first = defs.len();
     defs = astwalk.fold_stmt_nodes(st, defs, ocl_stmt, ocl_expr, astwalk.descend_all);
+    if let ast.StmtVar(v) = st {
+      if (!ast.destructures(v) && ocl_replaced_callback(v, fn.body, i + 1)) {
+        // Keep the binding and the definitions inside its initializer. Only
+        // the discarded callback value contributes no loans to this row.
+        defs = defs.with(first, OclDef { ...defs[first], value: parser.e_unknown("") });
+      }
+    }
   }
   let tparams = ocl_type_params(fn);
   let assigned: string[] = [];

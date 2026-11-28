@@ -893,12 +893,16 @@ function glyph(f: Frame, x: i32, y: i32, c: i32, scale: i32, color: i32): void {
 // Draws `s` with the top-left corner of its first cell at x and y, in the
 // pixel word `color`, at `scale`.
 pub function (f: Frame) text(x: i32, y: i32, s: string, scale: i32, color: i32): void {
-  let at = x;
+  if (scale <= 0 || y >= f.height || y as i64 + font.CELL_H as i64 * (scale as i64) <= 0) {
+    return;
+  }
+  let advance = font.CELL_W as i64 * (scale as i64);
+  let at = x as i64;
   let i = 0;
-  while (i < s.len()) {
+  while (i < s.len() && at < f.width as i64) {
     let (c, n) = code_point(s, i);
-    glyph(f, at, y, c, scale, color);
-    at += font.CELL_W * scale;
+    glyph(f, at as i32, y, c, scale, color);
+    at += advance;
     i += n;
   }
 }
