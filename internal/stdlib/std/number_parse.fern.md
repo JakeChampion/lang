@@ -69,7 +69,6 @@ function _error_code(error: ParseNumberError): i32 {
       return -3;
     }
   }
-  return -1;
 }
 
 pub enum ParseNumberError {
@@ -94,7 +93,6 @@ pub function (e: ParseNumberError) message(): string {
       return "invalid radix " + radix.to_string() + ": expected 2 through 36";
     }
   }
-  return "";
 }
 
 pub function (e: ParseNumberError) to_string(): string {
@@ -261,7 +259,6 @@ function _float_exact(s: str): (f64, i32) {
       return (0.0, _error_code(e));
     }
   }
-  return (0.0, -1);
 }
 
 // Interpret the next binary32 pattern after the maximum as the finite 2^128.
@@ -332,7 +329,6 @@ function _float32_midpoint(s: str, midpoint: f64, lower: i32, upper: i32, negati
       return (0.0 as f32, _error_code(e));
     }
   }
-  return (0.0 as f32, -1);
 }
 ```
 

@@ -163,7 +163,6 @@ pub function (e: KeyError) message(): string {
       return "tls identity: the key does not make signature scheme " + scheme.to_string();
     }
   }
-  return "";
 }
 ```
 
@@ -180,7 +179,6 @@ function __d[T](r: Result[T, der.DerError]): Result[T, KeyError] {
       return Err(BadDer(e));
     }
   }
-  return Err(BadKey("der"));
 }
 ```
 
@@ -216,7 +214,6 @@ function __scalar_size(c: ecdsa.Curve): i32 {
       return 48;
     }
   }
-  return 32;
 }
 
 function __same_curve(a: ecdsa.Curve, b: ecdsa.Curve): boolean {
@@ -330,7 +327,6 @@ function __ec_private_key(b: [u8], known: Option[ecdsa.Curve]): Result[PrivateKe
       return Err(Scalar(e));
     }
   }
-  return Err(BadKey("ECPrivateKey"));
 }
 
 function __padded(d: u8[], size: i32): u8[] {
@@ -366,7 +362,6 @@ function __ec_curve(b: [u8], parts: der.Element[], known: Option[ecdsa.Curve]): 
       }
     }
   }
-  return Err(BadKey("ECPrivateKey parameters"));
 }
 
 function __ec_params(b: [u8], parts: der.Element[]): Result[Option[ecdsa.Curve], KeyError] {
@@ -393,7 +388,6 @@ function __ed25519_seed(seed: u8[]): Result[PrivateKey, KeyError] {
       return Err(Seed(e));
     }
   }
-  return Err(BadKey("Ed25519 seed"));
 }
 ```
 
@@ -428,7 +422,6 @@ pub function from_pem(chain_text: string, key_text: string): Result[Identity, Ke
       return Err(Pem(e));
     }
   }
-  return Err(NoCertificate);
 }
 ```
 
@@ -466,7 +459,6 @@ function __key_matches(public: x509.PublicKey, key: PrivateKey): boolean {
       }
     }
   }
-  return false;
 }
 ```
 
@@ -490,7 +482,6 @@ pub function (key: PrivateKey) scheme(): i32 {
       return 0x0807;
     }
   }
-  return 0;
 }
 
 pub function (key: PrivateKey) sign(scheme: i32, content: [u8]): Result[u8[], KeyError] {
@@ -523,7 +514,6 @@ pub function (key: PrivateKey) sign(scheme: i32, content: [u8]): Result[u8[], Ke
       }
     }
   }
-  return Err(CannotSign(scheme));
 }
 ```
 

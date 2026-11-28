@@ -176,7 +176,6 @@ function __delimited(bytes: [u8], at: i32, number: i32): Result[(Field, i32), De
       return Err(e);
     }
   }
-  return Err(__error(UnexpectedEnd, bytes.len(), number));
 }
 
 function __varint(bytes: [u8], at: i32, field: i32): Result[(i64, i32), DecodeError] {
@@ -325,7 +324,6 @@ pub function (e: DecodeError) to_string(): string {
       return prefix + "fixed value needs " + n.to_string() + " bytes, got " + left.to_string();
     }
   }
-  return prefix;
 }
 
 impl cmp.Display for DecodeError {}

@@ -351,7 +351,6 @@ pub function reply_line(reply: Reply): string {
       return "ERROR " + why + "\n";
     }
   }
-  return "";
 }
 
 function token_text(text: string): Option[u8[]] {

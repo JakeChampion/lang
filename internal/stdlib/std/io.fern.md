@@ -67,7 +67,6 @@ function read_all_buffer(r: Reader): Result[usize, IoError] {
       }
     }
   }
-  return Ok(b);
 }
 ```
 

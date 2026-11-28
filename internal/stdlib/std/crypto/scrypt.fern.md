@@ -109,7 +109,6 @@ pub function (e: ScryptError) message(): string {
       return "scrypt: the parameters need more than 2^31 - 1 slots of memory";
     }
   }
-  return "";
 }
 ```
 

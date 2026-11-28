@@ -131,10 +131,10 @@ function raw_element(input: [u8], info: config.Info, fields: ElementHeader, coun
   let unused = 64i64 - width;
   for i in 0..fields.frames {
     let start = i * info.format.channels;
-    output = output.with(start + first_channel, (bits.window(input, at) as i64 >> unused) as i32);
+    output = output.with(start + first_channel, (bits.window_prefix(input, at) as i64 >> unused) as i32);
     at += width;
     if (count == 2) {
-      output = output.with(start + second_channel, (bits.window(input, at) as i64 >> unused) as i32);
+      output = output.with(start + second_channel, (bits.window_prefix(input, at) as i64 >> unused) as i32);
       at += width;
     }
   }
@@ -195,7 +195,7 @@ function compressed_element(input: [u8], info: config.Info, paired: boolean, fie
     let stride = (channels * shift) as i64;
     let high = (64 - shift) as u64;
     for i in 0..count {
-      let pair = bits.window(input, low);
+      let pair = bits.window_prefix(input, low);
       first = first.with(i, first[i] << shift | (pair >> high) as i32);
       if (paired) {
         second = second.with(i, second[i] << shift | (pair << shift as u64 >> high) as i32);

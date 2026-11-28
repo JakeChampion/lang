@@ -31,7 +31,6 @@ function float_shape(t: typeinfo.Type): string {
       return checker.type_debug(t);
     }
   }
-  return "";
 }
 
 function float_list(ts: typeinfo.Type[]): string {

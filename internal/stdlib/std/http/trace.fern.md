@@ -90,7 +90,6 @@ pub function continue_from(h: HeaderMap, random: () => i32): Context {
       return start(random);
     }
   }
-  return start(random);
 }
 
 pub function from_headers(h: HeaderMap): Option[Context] {
@@ -113,7 +112,6 @@ pub function from_headers(h: HeaderMap): Option[Context] {
       return None;
     }
   }
-  return None;
 }
 
 pub function parse(v: string): Result[Context, headers.HeaderValueError] {

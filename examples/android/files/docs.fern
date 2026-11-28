@@ -319,7 +319,6 @@ function fetched(link: store.Link, path: string, copy: string, new_ok: boolean):
       return Ok(());
     }
   }
-  return Ok(());
 }
 
 // A ParcelFileDescriptor of the file `copy` with the mode `mode`, whose

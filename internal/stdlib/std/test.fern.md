@@ -1249,7 +1249,6 @@ pub function assert_file_exists(path: string): TestOutcome {
       return Fail("assert_file_exists: \"" + path + "\" does not exist or is unreadable");
     }
   }
-  return Pass;
 }
 ```
 
@@ -1266,7 +1265,6 @@ pub function assert_file_not_exists(path: string): TestOutcome {
       return Pass;
     }
   }
-  return Pass;
 }
 
 pub function assert_file_contents(path: string, expected: string): TestOutcome {
@@ -1278,7 +1276,6 @@ pub function assert_file_contents(path: string, expected: string): TestOutcome {
       return Fail("assert_file_contents: failed to read \"" + path + "\"");
     }
   }
-  return Pass;
 }
 
 pub function assert_file_lines(path: string, expected_lines: string[]): TestOutcome {
@@ -1290,7 +1287,6 @@ pub function assert_file_lines(path: string, expected_lines: string[]): TestOutc
       return Fail("assert_file_lines: failed to read \"" + path + "\"");
     }
   }
-  return Pass;
 }
 
 pub function assert_file_line_count(path: string, n: i32): TestOutcome {
@@ -1309,7 +1305,6 @@ pub function assert_file_line_count(path: string, n: i32): TestOutcome {
         + path + "\"");
     }
   }
-  return Pass;
 }
 
 pub function assert_is_file(path: string): TestOutcome {
@@ -1327,7 +1322,6 @@ pub function assert_is_file(path: string): TestOutcome {
       return Fail("assert_is_file: \"" + path + "\" does not exist");
     }
   }
-  return Pass;
 }
 
 pub function assert_is_dir(path: string): TestOutcome {
@@ -1345,7 +1339,6 @@ pub function assert_is_dir(path: string): TestOutcome {
       return Fail("assert_is_dir: \"" + path + "\" does not exist");
     }
   }
-  return Pass;
 }
 
 pub function assert_file_size(path: string, expected: i64): TestOutcome {
@@ -1361,7 +1354,6 @@ pub function assert_file_size(path: string, expected: i64): TestOutcome {
       return Fail("assert_file_size: \"" + path + "\" does not exist");
     }
   }
-  return Pass;
 }
 
 pub function assert_eq_dir_listing(dir: string, expected_names: string[]): TestOutcome {
@@ -1376,7 +1368,6 @@ pub function assert_eq_dir_listing(dir: string, expected_names: string[]): TestO
         + dir + "\"");
     }
   }
-  return Pass;
 }
 ```
 
@@ -1398,7 +1389,6 @@ pub function assert_file_contains(path: string, needle: string): TestOutcome {
       return Fail("assert_file_contains: failed to read \"" + path + "\"");
     }
   }
-  return Pass;
 }
 
 pub function must_temp_dir(r: TestRunner, prefix: string): (string, TestRunner) {
@@ -1411,7 +1401,6 @@ pub function must_temp_dir(r: TestRunner, prefix: string): (string, TestRunner) 
       return ("", r.skip("temp_dir " + prefix, "tempdir creation failed"));
     }
   }
-  return ("", r);
 }
 ```
 
@@ -1651,7 +1640,6 @@ function __json_value_eq(a: json.JsonValue, b: json.JsonValue): boolean {
       }
     }
   }
-  return false;
 }
 ```
 
@@ -1676,7 +1664,6 @@ pub function assert_matches_golden(path: string, actual: string): TestOutcome {
       }
     }
   }
-  return Pass;
 }
 
 pub function assert_matches_golden_strict(path: string, actual: string): TestOutcome {
@@ -1688,7 +1675,6 @@ pub function assert_matches_golden_strict(path: string, actual: string): TestOut
       return Fail("assert_matches_golden_strict: golden file missing: " + path);
     }
   }
-  return Pass;
 }
 
 pub function assert_env_set(name: string): TestOutcome {
@@ -1700,7 +1686,6 @@ pub function assert_env_set(name: string): TestOutcome {
       return Fail("assert_env_set: $" + name + " is not set");
     }
   }
-  return Pass;
 }
 
 pub function assert_env_unset(name: string): TestOutcome {
@@ -1712,7 +1697,6 @@ pub function assert_env_unset(name: string): TestOutcome {
       return Pass;
     }
   }
-  return Pass;
 }
 
 pub function assert_env_eq(name: string, expected: string): TestOutcome {
@@ -1728,7 +1712,6 @@ pub function assert_env_eq(name: string, expected: string): TestOutcome {
       return Fail("assert_env_eq: $" + name + " is not set");
     }
   }
-  return Pass;
 }
 
 pub function assert_map_len[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](m: Map[K, V], n: i32): TestOutcome {
@@ -1753,7 +1736,6 @@ pub function assert_map_has[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](m:
       return Fail("assert_map_has: key " + k.to_string() + " missing");
     }
   }
-  return Pass;
 }
 
 pub function assert_map_lacks[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](m: Map[K, V], k: K): TestOutcome {
@@ -2153,7 +2135,6 @@ pub function assert_json_eq(actual: string, expected: string): TestOutcome {
       }
     }
   }
-  return Pass;
 }
 ```
 
@@ -2194,7 +2175,6 @@ pub function assert_json_has_key(json_text: string, key: string): TestOutcome {
       }
     }
   }
-  return Pass;
 }
 
 pub function assert_json_lacks_key(json_text: string, key: string): TestOutcome {
@@ -2229,7 +2209,6 @@ pub function assert_json_lacks_key(json_text: string, key: string): TestOutcome 
       }
     }
   }
-  return Pass;
 }
 
 pub function assert_json_array_len(json_text: string, n: i32): TestOutcome {
@@ -2265,7 +2244,6 @@ pub function assert_json_array_len(json_text: string, n: i32): TestOutcome {
       }
     }
   }
-  return Pass;
 }
 ```
 
@@ -2306,7 +2284,6 @@ pub function assert_json_object_size(json_text: string, n: i32): TestOutcome {
       }
     }
   }
-  return Pass;
 }
 
 pub function assert_json_eq_field[T: json.FromJson + cmp.Eq + cmp.Display](json_text: string, key: string, expected: T): TestOutcome {
@@ -2347,7 +2324,6 @@ pub function assert_json_eq_field[T: json.FromJson + cmp.Eq + cmp.Display](json_
       }
     }
   }
-  return Pass;
 }
 ```
 

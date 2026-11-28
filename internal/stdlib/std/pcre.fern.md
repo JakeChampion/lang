@@ -1980,7 +1980,6 @@ function __pc_property_ranges(name: string): i32[] {
       return [-1];
     }
   }
-  return [-1];
 }
 
 function __pc_prop(name: string): i32[] {
@@ -2537,7 +2536,6 @@ function __pc_length(cx: PCtx, x: PNode): i32 {
       return 0;
     }
   }
-  return 0;
 }
 
 // The opcodes. Each instruction has three words: the opcode and two operands.
@@ -2762,7 +2760,6 @@ function __pc_called(cx: PCtx, x: PNode, out: i32[]): i32[] {
       return out;
     }
   }
-  return out;
 }
 
 // One arm for each kind of node.
@@ -2840,7 +2837,6 @@ function __pc_gen(own g: PGen, x: PNode): PGen {
       return g;
     }
   }
-  return g;
 }
 
 // An alternation: a choice before each branch but the last. When the
@@ -3071,7 +3067,6 @@ function __pc_nullable(x: PNode): boolean {
       return true;
     }
   }
-  return true;
 }
 
 // Whether each match starts at the start of the text: each alternative
@@ -3102,7 +3097,6 @@ function __pc_anchored(x: PNode): boolean {
       return false;
     }
   }
-  return false;
 }
 
 // The bytes that can start a match of a node that cannot match an empty
@@ -3178,7 +3172,6 @@ function __pc_first_into(cx: PCtx, x: PNode, m: u8[]): u8[] {
       return none;
     }
   }
-  return none;
 }
 
 function __pc_lead_byte(c: i32, utf: boolean): i32 {
@@ -3274,7 +3267,6 @@ function __pc_takes_char(x: PNode): boolean {
       return false;
     }
   }
-  return false;
 }
 
 // The least count of characters of a match, as PCRE2 finds it.
@@ -3352,7 +3344,6 @@ function __pc_min_item(cx: PCtx, x: PNode, open: i32[]): (i32, boolean) {
       return (0, false);
     }
   }
-  return (0, false);
 }
 
 function __pc_min_group(cx: PCtx, n: i32, open: i32[]): (i32, boolean) {
@@ -3457,7 +3448,6 @@ function __pc_first_cu(cx: PCtx, x: PNode): i32 {
       return FC_NONE;
     }
   }
-  return FC_NONE;
 }
 
 // The one character of a set, or an ASCII letter and its other case, or
@@ -3525,7 +3515,6 @@ function __pc_req(x: PNode): i32 {
       return -1;
     }
   }
-  return -1;
 }
 ```
 
@@ -3871,7 +3860,6 @@ function __pc_plain_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32
       }
     }
   }
-  return (R_NOMATCH, pos, slots);
 }
 
 function __pc_match_error(code: i32): MatchError {
@@ -4203,7 +4191,6 @@ function __pc_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32, fram
       }
     }
   }
-  return (R_NOMATCH, pos, slots, frames);
 }
 
 // Whether the condition `a` of a conditional group holds: a call, a call of

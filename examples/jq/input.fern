@@ -293,7 +293,6 @@ function (src: Source) next_slurped(): (Source, Next) {
     }
     items = items.append(next.value);
   }
-  return (s, next_of(END, json.JNull, ""));
 }
 
 // The next value of the input, and the source after it.
@@ -572,5 +571,4 @@ pub function values_of(s: string): Stream {
       return Stream { texts: texts, error: "" };
     }
   }
-  return Stream { texts: texts, error: "" };
 }

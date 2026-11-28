@@ -385,7 +385,6 @@ function action(own n: Node, a: session.Action): Node {
       return log(Node { ...n, notice: text }, text);
     }
   }
-  return n;
 }
 
 // A sealed control or voice frame to the peer.
@@ -726,7 +725,6 @@ pub function status(n: Node): string {
       return "connected";
     }
   }
-  return "";
 }
 
 // The words of the talk button.

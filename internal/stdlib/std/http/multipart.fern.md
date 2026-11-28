@@ -187,7 +187,6 @@ pub function (e: MultipartError) message(): string {
       return "the body did not arrive whole";
     }
   }
-  return "";
 }
 ```
 
@@ -205,7 +204,6 @@ impl http.ToResponse for MultipartError {
         return http.problem(__status(self), "", self.message());
       }
     }
-    return http.problem(500, "", "");
   }
 }
 ```
@@ -232,7 +230,6 @@ function __status(e: MultipartError): i32 {
       return 413;
     }
   }
-  return 500;
 }
 ```
 
@@ -327,7 +324,6 @@ pub function (r: Reader) read(n: i32): Result[(u8[], boolean, Reader), Multipart
     }
     cur = __pull(cur)?;
   }
-  return Ok((none, true, cur));
 }
 ```
 
@@ -389,7 +385,6 @@ pub function fields(req: HttpRequest, limits: Limits): Result[Map[string, string
       }
     }
   }
-  return Ok(m);
 }
 ```
 
@@ -414,7 +409,6 @@ function __put(m: Map[string, string[]], name: string, bytes: u8[]): Result[Map[
       return Err(MultipartBody(http.NotUtf8));
     }
   }
-  return Err(MultipartBody(http.NotUtf8));
 }
 
 function __to_delim(r: Reader): Result[Reader, MultipartError] {
@@ -433,7 +427,6 @@ function __to_delim(r: Reader): Result[Reader, MultipartError] {
     }
     cur = __pull(cur)?;
   }
-  return Ok(cur);
 }
 
 function __boundary_line_end(r: Reader): Result[Reader, MultipartError] {
@@ -453,7 +446,6 @@ function __boundary_line_end(r: Reader): Result[Reader, MultipartError] {
     }
     i += 1;
   }
-  return Ok(cur);
 }
 
 function __part_head(r: Reader): Result[(Part, Reader), MultipartError] {
@@ -469,7 +461,6 @@ function __part_head(r: Reader): Result[(Part, Reader), MultipartError] {
     }
     h = __header(h, line.0)?;
   }
-  return Err(MalformedMultipart("a part's headers are cut short"));
 }
 
 function __line(r: Reader, room: i32): Result[(string, Reader), MultipartError] {
@@ -493,7 +484,6 @@ function __line(r: Reader, room: i32): Result[(string, Reader), MultipartError] 
     }
     cur = __pull(cur)?;
   }
-  return Err(MalformedMultipart("a part's headers are cut short"));
 }
 
 function __header(h: HeaderMap, line: string): Result[HeaderMap, MultipartError] {

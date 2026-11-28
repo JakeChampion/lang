@@ -121,7 +121,6 @@ pub function is_grpc(req: HttpRequest): boolean {
       return false;
     }
   }
-  return false;
 }
 
 pub function timeout(h: HeaderMap): Option[time.Duration] {
@@ -147,7 +146,6 @@ pub function timeout(h: HeaderMap): Option[time.Duration] {
       return None;
     }
   }
-  return None;
 }
 ```
 

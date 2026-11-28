@@ -2601,7 +2601,6 @@ function step(m0: M, pc0: i32, pos0: i32, zw0: boolean): (boolean, M) {
     }
     return branch(m, pc, pos, in, zw);
   }
-  return (false, m);
 }
 
 function branch(m0: M, pc: i32, pos: i32, in: Inst, zw: boolean): (boolean, M) {

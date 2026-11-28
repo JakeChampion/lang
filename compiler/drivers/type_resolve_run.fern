@@ -14,7 +14,6 @@ function callable_shape(t: typeinfo.Type): string {
       return checker.type_debug(t);
     }
   }
-  return "";
 }
 
 function main(): i32 {

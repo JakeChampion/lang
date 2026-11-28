@@ -186,7 +186,7 @@ function zero_value_of(heap: interpheap.Heap, type_name: string): Value {
   if (parser.spelling_is_view(type_name)) {
     return v_view_of(heap, [], parser.array_method_element(type_name));
   }
-  if (name_ends_with(type_name, "[]")) {
+  if (type_name.ends_with("[]")) {
     return v_arr_of(heap, [], slice_unchecked(type_name, 0, type_name.len() - 2).to_owned());
   }
   if (type_name == "f64" || type_name == "f32") {
@@ -369,7 +369,7 @@ function coerce_to_declared(val: Value, type_name: string): Value {
     },
     VArr(a) => {
       if (a.elem.len() > 0) {
-        if (!a.view && name_ends_with(type_name, "[]")) {
+        if (!a.view && type_name.ends_with("[]")) {
           return val;
         }
         if (parser.spelling_is_view(type_name)) {
@@ -378,7 +378,7 @@ function coerce_to_declared(val: Value, type_name: string): Value {
       }
       let ty = parser.parse_type_ref(type_name);
       let is_view = ty.is_view && ty.array_depth == 0;
-      if (ty.base == "Cell" || !(name_ends_with(type_name, "[]") || is_view)) {
+      if (ty.base == "Cell" || !(type_name.ends_with("[]") || is_view)) {
         return val;
       }
       let elem = a.elem;
@@ -1348,7 +1348,7 @@ function (e: Env) static_type_of(x: ast.Expr): string {
     },
     ast.ExprIndex(ix) => {
       let at = e.static_type_of(ix.array);
-      if (name_ends_with(at, "[]")) {
+      if (at.ends_with("[]")) {
         return slice_unchecked(at, 0, at.len() - 2).to_owned();
       }
       return "";
@@ -5322,7 +5322,6 @@ function eval_binary_arith_sub_mul_div(code: i32, lv: Value, rv: Value): Value {
       return v_err("arithmetic lhs not i32 or f64");
     }
   }
-  return unknown_binary_op(code);
 }
 
 function eval_binary_arith_compare(code: i32, lv: Value, rv: Value): Value {
@@ -5375,7 +5374,6 @@ function eval_binary_arith_compare(code: i32, lv: Value, rv: Value): Value {
       return v_err("comparison lhs not i32, f64 or string");
     }
   }
-  return unknown_binary_op(code);
 }
 
 function eval_binary_arith_equal(code: i32, lv: Value, rv: Value): Value {
@@ -5384,7 +5382,6 @@ function eval_binary_arith_equal(code: i32, lv: Value, rv: Value): Value {
     return v_bool(eq);
   }
   return v_bool(!eq);
-  return unknown_binary_op(code);
 }
 
 function eval_binary_arith_logic(code: i32, lv: Value, rv: Value): Value {
@@ -5406,7 +5403,6 @@ function eval_binary_arith_logic(code: i32, lv: Value, rv: Value): Value {
       return v_err("logical lhs not bool");
     }
   }
-  return unknown_binary_op(code);
 }
 
 function eval_binary_arith_bits(code: i32, lv: Value, rv: Value): Value {
@@ -5437,7 +5433,6 @@ function eval_binary_arith_bits(code: i32, lv: Value, rv: Value): Value {
       return v_err("bitwise lhs not i32");
     }
   }
-  return unknown_binary_op(code);
 }
 
 function unknown_binary_op(code: i32): Value {
@@ -6795,16 +6790,6 @@ function is_array_recv_type(t: string): boolean {
     return false;
   }
   return true;
-}
-
-function name_ends_with(nm: string, suffix: string): boolean {
-  if (nm == suffix) {
-    return true;
-  }
-  if (nm.len() <= suffix.len()) {
-    return false;
-  }
-  return nm.ends_with(suffix);
 }
 
 function enum_type_params(enums: parser.EnumDecl[], name: string): string[] {
@@ -10804,7 +10789,7 @@ function eval_for_stmt(f: ast.StmtFor, own env: Env): StepResult {
   }
   let elem_ty = "";
   let iter_ty = env.static_type_of(f.iter);
-  if (name_ends_with(iter_ty, "[]")) {
+  if (iter_ty.ends_with("[]")) {
     elem_ty = slice_unchecked(iter_ty, 0, iter_ty.len() - 2).to_owned();
   }
   if (elem_ty.len() == 0) {

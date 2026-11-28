@@ -289,7 +289,6 @@ function charged(sock: Socket, st: State, command: i32, body: u8[], charge: i32)
       }
     }
   }
-  return (after, Err("The server did not answer."));
 }
 
 // The reply as the server wrote it: an encrypted reply opens with the key
@@ -684,7 +683,6 @@ function pipe_call(sock: Socket, st: State, id: u8[], message: u8[]): (State, Re
     }
     part = array.drop(part, ntlm.get16(part, 8));
   }
-  return (state, Err("The server did not answer."));
 }
 
 // The names of the disk shares of the server. The `share` of `s` has no

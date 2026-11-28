@@ -297,7 +297,6 @@ function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState
         cur = r;
         s2 = s3;
       }
-      return (cur, s2);
     },
     PPlus(sub) => {
       let (first, s2) = __peg_run(g, sub, input, pos, st, depth, seen_n, seen_p, room - 1);
@@ -369,7 +368,6 @@ function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState
       return __peg_fail(st, pos);
     }
   }
-  return __peg_fail(st, pos);
 }
 ```
 
@@ -413,7 +411,6 @@ function __peg_check_refs(p: Pattern, rules: Map[string, Pattern]): Option[strin
       return None;
     }
   }
-  return None;
 }
 
 function __peg_check_all(ps: Pattern[], rules: Map[string, Pattern]): Option[string] {

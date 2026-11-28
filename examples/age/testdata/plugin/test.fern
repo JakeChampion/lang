@@ -95,7 +95,6 @@ function read_all(own c: plugin.Conn): plugin.Conn {
       }
     }
   }
-  return c;
 }
 
 // The answer of a mode that breaks the protocol, or None.

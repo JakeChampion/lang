@@ -103,7 +103,6 @@ pub function (e: FormError) message(): string {
       return why.message();
     }
   }
-  return "";
 }
 
 pub function (e: FormError) to_string(): string {
@@ -132,7 +131,6 @@ impl http.ToResponse for FormError {
         return e.to_response();
       }
     }
-    return http.problem(500, "", "");
   }
 }
 ```
@@ -160,7 +158,6 @@ pub function parse(req: HttpRequest): Result[Form, FormError] {
       return Err(FormBody(e));
     }
   }
-  return Err(NotAForm(ct));
 }
 ```
 
@@ -193,7 +190,6 @@ pub function (f: Form) get(name: string): Option[string] {
       return None;
     }
   }
-  return None;
 }
 
 pub function (f: Form) get_all(name: string): string[] {
@@ -205,7 +201,6 @@ pub function (f: Form) get_all(name: string): string[] {
       return [];
     }
   }
-  return [];
 }
 
 pub function (f: Form) has(name: string): boolean {
@@ -217,6 +212,5 @@ pub function (f: Form) has(name: string): boolean {
       return false;
     }
   }
-  return false;
 }
 ```

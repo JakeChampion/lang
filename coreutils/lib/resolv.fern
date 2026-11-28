@@ -27,7 +27,6 @@ function nss_status(e: dns.DnsError): i32 {
       return unavail();
     }
   }
-  return unavail();
 }
 
 pub function ipv4_word(a: i32, b: i32, c: i32, d: i32): i32 {
@@ -157,7 +156,6 @@ function system_sources(): Source[] {
       return default_sources();
     }
   }
-  return default_sources();
 }
 
 pub function lookup(name: string, sources: Source[]): Option[i32] {
@@ -195,7 +193,6 @@ function files_lookup(name: string): (i32, i32) {
       return (unavail(), 0);
     }
   }
-  return (unavail(), 0);
 }
 
 function dns_lookup(name: string): (i32, i32) {
@@ -207,7 +204,6 @@ function dns_lookup(name: string): (i32, i32) {
       return (nss_status(e), 0);
     }
   }
-  return (unavail(), 0);
 }
 
 function found_word(w: Option[i32]): (i32, i32) {
@@ -219,7 +215,6 @@ function found_word(w: Option[i32]): (i32, i32) {
       return (notfound(), 0);
     }
   }
-  return (notfound(), 0);
 }
 
 pub function resolve(name: string): Option[i32] {

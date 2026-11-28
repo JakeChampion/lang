@@ -121,7 +121,6 @@ function str_of(e: ast.Expr): string {
       return "";
     }
   }
-  return "";
 }
 
 function main(): i32 {

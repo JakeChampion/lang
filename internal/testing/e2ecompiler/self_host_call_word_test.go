@@ -117,6 +117,13 @@ func TestSelfHostCallWordSavesNothing(t *testing.T) {
 			if at < 0 {
 				t.Fatalf("no %q in __fn_walk on %s\n%s", c.call, c.target, body)
 			}
+			if c.target == "arm64-linux" {
+				frame := regexp.MustCompile(`stp x29, x30, \[sp, #-([0-9]+)\]!`).FindStringSubmatch(body)
+				if len(frame) != 2 || !strings.Contains(body, "ldp x29, x30, [sp], #"+frame[1]+"\n") ||
+					strings.Contains(body, "sub sp, sp") || !c.save.MatchString(body[:at]) {
+					t.Errorf("cold-call saves should fit in one ARM64 frame allocation:\n%s", body)
+				}
+			}
 			after := blockAfter(body[at+len(c.call)+1:])
 			if saves := c.save.FindAllString(after, -1); len(saves) != 0 {
 				t.Errorf("%d saves after %s on %s, want 0: a call_word calls nothing\n%s", len(saves), c.call, c.target, after)

@@ -179,7 +179,6 @@ function diag(own v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim: i3
     }
     c += 1;
   }
-  return v;
 }
 
 // The worth of a diagonal that has made the progress `progress` and is
@@ -817,7 +816,6 @@ function walk_common(own e: Env, entry1: i32[], entry2: i32[], chain: i32[], lin
     line2 = entry2[chain[at]] + 1;
     at += 1;
   }
-  return e;
 }
 
 // ---- Histogram (xhistogram.c) ----
@@ -969,7 +967,6 @@ function histogram(own e: Env, line1_in: i32, count1_in: i32, line2_in: i32, cou
     count2 = end2 - lcs[3];
     line2 = lcs[3] + 1;
   }
-  return e;
 }
 
 // ---- The compaction (xdl_change_compact) ----

@@ -448,7 +448,6 @@ pub function corpus_from_dir(path: string): Result[u8[][], IoError] {
       return Ok(seeds);
     }
   }
-  return Ok([]);
 }
 
 pub function corpus_from_dir_or(path: string, fallback: u8[][]): u8[][] {
@@ -469,6 +468,5 @@ pub function corpus_from_dir_or(path: string, fallback: u8[][]): u8[][] {
       return fallback;
     }
   }
-  return fallback;
 }
 ```

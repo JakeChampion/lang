@@ -512,7 +512,6 @@ impl fetch.Transport for Net {
       }
       return Ok(net.Elapsed);
     }
-    return Ok(net.Elapsed);
   }
 }
 
@@ -801,7 +800,6 @@ function __exchange(line: string): Option[__Exchange] {
       return None;
     }
   }
-  return None;
 }
 
 function __exchange_of(o: json.JsonObject): Option[__Exchange] {
@@ -850,7 +848,6 @@ function __string_member(o: json.JsonObject, key: string): string {
       return "";
     }
   }
-  return "";
 }
 
 function __headers_member(o: json.JsonObject): HeaderMap {
@@ -887,7 +884,6 @@ function __text(v: json.JsonValue): string {
       return "";
     }
   }
-  return "";
 }
 
 function __body_member(o: json.JsonObject): Option[u8[]] {
@@ -974,7 +970,6 @@ function __canon(addr: string): string {
       return addr;
     }
   }
-  return addr;
 }
 
 function __connect_ms(n: Net, addr: string, port: i32): i64 {
@@ -1150,7 +1145,6 @@ function __response_entry(n: Net, s: Server, bytes: u8[]): string {
       return __refused_entry();
     }
   }
-  return __refused_entry();
 }
 
 function __refused_entry(): string {
@@ -1240,7 +1234,6 @@ function __int(s: string): i32 {
       return 0;
     }
   }
-  return 0;
 }
 
 function __field64(row: string[], i: i32): i64 {

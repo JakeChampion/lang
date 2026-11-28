@@ -1083,7 +1083,6 @@ function line_rewrite_one(w_in: Walk, p_in: string): (Walk, string) {
     }
     p = ps[0];
   }
-  return (w, p);
 }
 
 // The commits of a limited walk of `-L` that change a range, with their
@@ -1322,7 +1321,6 @@ function explore_to_depth(w_in: Walk, cutoff: i64): Walk {
     }
     w = explore_step(w);
   }
-  return w;
 }
 
 // One step of the counts of the children: `indegree_walk_step`.
@@ -1371,7 +1369,6 @@ function indegrees_to_depth(w_in: Walk, cutoff: i64): Walk {
     }
     w = indegree_step(w);
   }
-  return w;
 }
 
 // Puts `h` in the output queue.

@@ -388,7 +388,6 @@ function copied_whole(src: Place, from: string, to: string): Result[i64, string]
       return Ok(offset);
     }
   }
-  return Ok(offset);
 }
 
 // The bytes of the files below the directory `path`, in at most

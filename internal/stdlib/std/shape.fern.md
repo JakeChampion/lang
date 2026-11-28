@@ -2930,7 +2930,6 @@ function pre_matra_target(p: Plan, gs: Glyph[], start: i32, end: i32, base: i32)
     }
     at -= 1;
   }
-  return start;
 }
 
 // Whether the script has no half forms or explicit viramas: what half forms

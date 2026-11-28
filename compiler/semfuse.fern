@@ -113,7 +113,10 @@ function verb_of(name: string): string {
 
 function iter_verb_of(name: string): string {
   let verbs: string[] = ["map", "filter", "take", "flat_map", "skip", "enumerate", "zip", "fold", "len", "collect", "find", "any", "all"];
-  let n = slice_unchecked(name, 0, dollar_at(name)).to_owned();
+  let n = name;
+  if let Some(end) = name.index_of("$") {
+    n = slice_unchecked(name, 0, end).to_owned();
+  }
   if (n == util.mangled("iter", "range")) {
     return "range";
   }
@@ -124,8 +127,7 @@ function iter_verb_of(name: string): string {
     }
     return "";
   }
-  let dot = last_dot(n);
-  if (dot >= 0) {
+  if let Some(dot) = n.last_index_of(".") {
     let m = slice_unchecked(n, dot + 1, n.len()).to_owned();
     if (util.has_str(verbs, m)) {
       return m;
@@ -161,22 +163,6 @@ function verb_end(n: string, tag: string): i32 {
     at += 1;
   }
   return -1;
-}
-
-function last_dot(n: string): i32 {
-  let i = n.len() - 1;
-  while (i >= 0 && n[i] != b'.') {
-    i -= 1;
-  }
-  return i;
-}
-
-function dollar_at(name: string): i32 {
-  let i = 0;
-  while (i < name.len() && name[i] != b'$') {
-    i += 1;
-  }
-  return i;
 }
 
 function suffix_at(name: string, from: i32): i32 {
