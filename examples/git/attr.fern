@@ -39,17 +39,20 @@ function is_special(b: u8): boolean {
 // the top). `macros` allows the lines `[attr]NAME`.
 function parse(text: string, base: string, macros: boolean): Line[] {
   let out: Line[] = [];
+  let first = true;
   for raw in text.split("\n") {
     let line = raw.bytes();
-    let at = 0;
-    while (at < line.len() && is_blank(line[at])) {
+    let end = raw.index_of("\x00").unwrap_or(line.len());
+    let at = if (first && end >= 3 && line[0] == 0xef && line[1] == 0xbb && line[2] == 0xbf) { 3 } else { 0 };
+    first = false;
+    while (at < end && is_blank(line[at])) {
       at += 1;
     }
-    if (at >= line.len() || line[at] == b'#') {
+    if (at >= end || line[at] == b'#') {
       continue;
     }
     let start = at;
-    while (at < line.len() && !is_blank(line[at])) {
+    while (at < end && !is_blank(line[at])) {
       at += 1;
     }
     let name = objects.part(raw, start, at);
@@ -62,15 +65,15 @@ function parse(text: string, base: string, macros: boolean): Line[] {
     }
     let names: string[] = [];
     let values: string[] = [];
-    while (at < line.len()) {
-      while (at < line.len() && is_blank(line[at])) {
+    while (at < end) {
+      while (at < end && is_blank(line[at])) {
         at += 1;
       }
-      if (at >= line.len()) {
+      if (at >= end) {
         break;
       }
       let s = at;
-      while (at < line.len() && !is_blank(line[at])) {
+      while (at < end && !is_blank(line[at])) {
         at += 1;
       }
       let state = objects.part(raw, s, at);
@@ -111,8 +114,8 @@ function parse(text: string, base: string, macros: boolean): Line[] {
 }
 
 function read_lines(path: string, base: string, macros: boolean): Line[] {
-  return match (read_file(path)) {
-    Ok(text) => parse(text, base, macros),
+  return match (read_file_bytes(path)) {
+    Ok(bytes) => parse(unsafe { string_from_bytes_unchecked(bytes) }, base, macros),
     Err(_) => [],
   };
 }
