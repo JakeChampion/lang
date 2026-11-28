@@ -2484,10 +2484,88 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   }
   reg_of = spilled_phi_cycles(f, reg_of);
   let shape = SlotShape { at: at, blk_start: blk_start, def_blk: def_blk, def_pos: def_pos, def_a: def_a, def_b: def_b };
+  reg_of = fill_register_gaps(f, reg_of, shape, lo, hi, weight, fl, nregs, nsaved, fixed, sites);
   if (sites.start.len() == 0 && spilled_mates(reg_of, def_pos, mates.hint)) {
     sites = read_sites(f, at, blk_start);
   }
   return Alloc { reg_of: assign_spill_slots(f, shape, lo, hi, reg_of, slot_hints(f, sites, def_blk, def_pos, reg_of, mates), sites, costs), def_pos: def_pos, lo: lo, hi: hi, cold: cold };
+}
+
+// Look for a saved register whose values are dead where the spill is live.
+// Use registers already in the frame so this adds no save or restore.
+function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, lo: i32[], hi: i32[], weight: i32[], fl: boolean[], first: i32, count: i32, fixed: ssafixed.Table, sites: ReadSites): i32[] {
+  if (count == 0 || f.blocks.len() < 2) {
+    return reg_of;
+  }
+  let holders: i32[][] = [];
+  for _ in 0..count {
+    holders = holders.append([]);
+  }
+  let spills: i32[] = [];
+  for v in 0..f.nvals {
+    let reg = reg_of[v] - first;
+    if (reg >= 0 && reg < count) {
+      holders = holders.with(reg, holders[reg].append(v));
+    } else if (reg_of[v] == -1 && v >= f.nparams && shape.def_blk[v] >= 0 && hi[v] >= 0 && weight[v] > 0 && (v >= fl.len() || !fl[v])) {
+      spills = spills.append(v);
+    }
+  }
+  if (spills.len() == 0) {
+    return reg_of;
+  }
+  let phi = phi_values(f);
+  let live = no_spill_live();
+  for v in spills {
+    if (phi[v]) {
+      continue;
+    }
+    if (live.words == 0) {
+      if (sites.start.len() == 0) {
+        sites = read_sites(f, shape.at, shape.blk_start);
+      }
+      let values = spills;
+      for row in holders {
+        for h in row {
+          values = values.append(h);
+        }
+      }
+      live = spill_live(sites, shape.def_blk, values, f.nvals);
+    }
+    for r in 0..count {
+      if (holders[r].len() > 0 && ssafixed.allows(fixed, first + r, lo[v], hi[v]) && fits_register_gap(v, holders[r], live, sites, shape, lo, hi, phi)) {
+        reg_of = reg_of.with(v, first + r);
+        holders = holders.with(r, holders[r].append(v));
+        break;
+      }
+    }
+  }
+  return reg_of;
+}
+
+function fits_register_gap(v: i32, holders: i32[], live: SpillLive, sites: ReadSites, shape: SlotShape, lo: i32[], hi: i32[], phi: boolean[]): boolean {
+  for h in holders {
+    if (hi[h] < lo[v] || hi[v] < lo[h]) {
+      continue;
+    }
+    // Edge copies can write outside a phi's interval. An instruction
+    // can also need its result register while it still reads operands.
+    if (h < sites.nparams || phi[h] || shape.def_pos[h] == shape.def_pos[v] || read_at(sites, h, shape.def_pos[v]) || read_at(sites, v, shape.def_pos[h])) {
+      return false;
+    }
+    if (spill_live_at(live, sites, h, v, shape.def_blk, shape.def_pos) || spill_live_at(live, sites, v, h, shape.def_blk, shape.def_pos)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function read_at(sites: ReadSites, v: i32, pos: i32): boolean {
+  for i in sites.start[v]..sites.start[v + 1] {
+    if (sites.pos[i] == pos) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // A phi in a register whose only reads are phis in memory, one of which is
