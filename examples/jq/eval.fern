@@ -1166,7 +1166,16 @@ function finish_quantifier(decided: boolean, id: i32, k: (json.JsonValue, own St
 // `v`, and then the same for each output of `f` on `v`. With a condition,
 // an output goes on one time for each true value of the condition.
 function recurse_to(v: json.JsonValue, f: filter.Ast, conds: filter.Ast[], e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  let s = drive(k(v, st));
+  if (st.calls >= BOUNCE_EVERY) {
+    return bounce(st, (own s: St): own St => recurse_to(v, f, conds, e, k, s));
+  }
+  return recurse_children(v, f, conds, e, k, k(v, St { ...st, calls: st.calls + 1 }));
+}
+
+function recurse_children(v: json.JsonValue, f: filter.Ast, conds: filter.Ast[], e: Env, k: (json.JsonValue, own St) => own St, own s: St): own St {
+  if (s.sig == BOUNCE) {
+    return St { ...s, next: s.next.append((own t: St): own St => recurse_children(v, f, conds, e, k, t)) };
+  }
   if (s.sig != OK) {
     return s;
   }
@@ -1178,33 +1187,21 @@ function recurse_to(v: json.JsonValue, f: filter.Ast, conds: filter.Ast[], e: En
 
 // `recurse` with no argument: `v`, and then each value inside it.
 function recurse_all(v: json.JsonValue, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  let s = drive(k(v, st));
-  if (s.sig != OK) {
-    return s;
+  let children = match (v) { json.JArray(items) => items, json.JObject(o) => o.values(), _ => [] };
+  if (children.len() == 0) {
+    return k(v, st);
   }
-  match (v) {
-    json.JArray(items) => {
-      for x in items {
-        s = drive(recurse_all(x, k, s));
-        if (s.sig != OK) {
-          return s;
-        }
-      }
-      return s;
-    },
-    json.JObject(o) => {
-      for x in o.values() {
-        s = drive(recurse_all(x, k, s));
-        if (s.sig != OK) {
-          return s;
-        }
-      }
-      return s;
-    },
-    _ => {
-      return s;
-    }
+  if (st.calls >= BOUNCE_EVERY) {
+    return bounce(st, (own s: St): own St => recurse_all(v, k, s));
   }
+  return recurse_items(children, k, k(v, St { ...st, calls: st.calls + 1 }));
+}
+
+function recurse_items(children: json.JsonValue[], k: (json.JsonValue, own St) => own St, own s: St): own St {
+  if (s.sig == BOUNCE) {
+    return St { ...s, next: s.next.append((own t: St): own St => recurse_items(children, k, t)) };
+  }
+  return give(ok(children), (v: json.JsonValue, own t: St): own St => recurse_all(v, k, t), s);
 }
 
 // `paths`: the path to each value inside `v`, as `path(..)` gives it with
