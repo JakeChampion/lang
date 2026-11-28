@@ -404,7 +404,7 @@ function drop_source(cfg: Cfg, path: string, o: io_buffered.BufWriter): MoveOut 
   }
   if (info.is_dir) {
     let names: string[] = [];
-    match (read_dir(path)) {
+    match (canon.byte_dir_names(read_dir_bytes(path))) {
       Ok(es) => {
         names = es;
       },

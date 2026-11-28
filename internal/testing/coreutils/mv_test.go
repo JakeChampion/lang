@@ -535,6 +535,11 @@ func mvCases(t *testing.T) []invocation {
 		{name: "across into a directory", args: []string{"-v", "f", "xdev/empty"}, seedTree: mvFallHere, crossDev: mvFallThere},
 		{name: "across with no -v", args: []string{"f", "xdev/new"}, seedTree: mvFallHere, crossDev: mvFallThere},
 		{name: "a directory across", args: []string{"-v", "chain", "xdev/new"}, seedTree: mvFallHere, crossDev: mvFallThere},
+		{name: "a directory across with byte filenames", args: []string{"-v", "src", "xdev/new"}, rawByteName: true, crossDev: mvFallThere, seedTree: func(t *testing.T, dir string) {
+			seedMkdir(t, dir, "src")
+			seedMkdir(t, dir, "src/d\xff")
+			seedWrite(t, dir, "src/d\xff/f\xfe", "data")
+		}},
 		{name: "a directory across into a directory", args: []string{"-v", "chain", "xdev/empty"}, seedTree: mvFallHere, crossDev: mvFallThere},
 		{name: "a directory across onto an empty directory", args: []string{"-Tv", "chain", "xdev/empty"}, seedTree: mvFallHere, crossDev: mvFallThere},
 		{name: "a directory across onto a non-empty directory", args: []string{"-Tv", "chain", "xdev/full"}, seedTree: mvFallHere, crossDev: mvFallThere},
