@@ -40,6 +40,7 @@ import "./moved";
 import "./objects";
 import "./pack";
 import "./patch";
+import "../../coreutils/lib/locale";
 import "./refs";
 import "./rev";
 import "./revwalk";
@@ -3294,6 +3295,7 @@ function log_command(argv: string[]): i32 {
     return fatal("options '--name-only', '--name-status', '--check', and '-s' cannot be used together");
   }
   if (o.patch.word_diff != patch.WORDS_NONE) {
+    o = LogOpts { ...o, patch: patch.Opts { ...o.patch, word_utf8: locale.utf8(true) } };
     if let Some(explicit) = o.word_regex {
       o = LogOpts { ...o, patch: patch.with_word_pattern(patch.Opts { ...o.patch, driver_words: false }, explicit) };
     } else if let Some(fallback) = r.config.get("diff.wordregex") {
