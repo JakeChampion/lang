@@ -180,6 +180,31 @@ func TestCmpParity(t *testing.T) {
 	requireParity(t, "cmp", cmpCases(t))
 }
 
+func TestCmpRenamedEOF(t *testing.T) {
+	dir := t.TempDir()
+	longer := writeFile(t, dir, "longer", "abc\ndef")
+	bin := fernBin(t, "cmp")
+	for _, tc := range []struct {
+		name, data, suffix string
+		flags              []string
+	}{
+		{"empty", "", " which is empty", nil},
+		{"partial", "abc", " after byte 3, in line 1", nil},
+		{"newline", "abc\n", " after byte 4, line 1", nil},
+		{"verbose", "abc", " after byte 3", []string{"-l"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			shorter := writeFile(t, dir, tc.name, tc.data)
+			inv := invocation{args: append(tc.flags, shorter, longer)}
+			got := inv.run(t, bin, "renamed-cmp")
+			want := "cmp: EOF on " + shorter + tc.suffix + "\n"
+			if got.exit != 1 || len(got.stdout) != 0 || string(got.stderr) != want {
+				t.Fatalf("exit %d, stdout %q, stderr %q (want %q)", got.exit, got.stdout, got.stderr, want)
+			}
+		})
+	}
+}
+
 // Read the rest of stdin after cmp exits, as the next command in a shell group does.
 func TestCmpInputPosition(t *testing.T) {
 	const data = "0123456789"
