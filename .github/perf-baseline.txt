@@ -151,7 +151,7 @@ aarch64/map_int.ir	20129044
 aarch64/map_probe_chain.text	8469
 aarch64/map_probe_chain.ir	188953260
 aarch64/map_string.text	9502
-aarch64/map_string.ir	44485623	2
+aarch64/map_string.ir	43386206	2
 aarch64/ordmap_insert.text	6498
 aarch64/ordmap_insert.ir	81246537
 aarch64/pmap_insert.text	3976
@@ -362,7 +362,7 @@ aarch64/draw_image.dr	2219913
 aarch64/draw_scaled.text	2575
 aarch64/draw_scaled.ir	247785890
 aarch64/draw_scaled.dr	31304675
-x86_64/draw_image.text	1875
+x86_64/draw_image.text	1952
 x86_64/draw_image.ir	16696286
 x86_64/draw_image.dr	2363229
 x86_64/draw_scaled.text	2451
