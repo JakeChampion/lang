@@ -207,6 +207,12 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 					t.Cleanup(func() { os.Remove(path) })
 				}
+				alias := filepath.Join(dir, strings.ToUpper(blob[2:]))
+				if err := os.Link(filepath.Join(dir, blob[2:]), alias); err == nil {
+					t.Cleanup(func() { os.Remove(alias) })
+				} else if !os.IsExist(err) {
+					t.Fatal(err)
+				}
 				gitCompare(t, oracle, port, top, "", "cat-file", "-p", blob[:8])
 				gitCompare(t, oracle, port, top, blob[:8]+"\n", "cat-file", "--batch-check")
 			})
