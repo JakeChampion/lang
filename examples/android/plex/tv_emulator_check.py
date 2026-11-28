@@ -1,15 +1,31 @@
 """Check the home rows Plex publishes on a fresh Android TV emulator."""
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 from emulator_check import adb, logcat, requests, server, start, wait_for
 
 
-def check(directory):
-    if adb("shell", "pm", "has-feature", "android.software.leanback").strip() != "true":
+def tv_feature_ready():
+    try:
+        answer = adb("shell", "pm", "has-feature", "android.software.leanback")
+    except subprocess.CalledProcessError as err:
+        # The TV image can lose its shell just after the boot probe succeeds.
+        if err.returncode == 255:
+            return False
+        if err.stdout.strip() != "false":
+            raise
+        answer = err.stdout
+    if answer.strip() != "true":
         raise RuntimeError("the emulator needs the Android TV system image")
+    return True
+
+
+def check(directory):
+    if not wait_for(tv_feature_ready):
+        raise RuntimeError("the Android TV package manager did not answer the feature query")
     for apk in ("fern-plex.apk", "rows.apk"):
         adb("install", str(directory / apk))
     adb("logcat", "-c")

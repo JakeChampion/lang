@@ -7,6 +7,22 @@ import unittest
 from unittest.mock import patch
 
 import emulator_check as check
+import tv_emulator_check as tv
+
+
+class TvFeatureTests(unittest.TestCase):
+    def test_package_manager_recovers_after_shell_exit_255(self):
+        interrupted = subprocess.CalledProcessError(255, "adb", output="")
+        with patch.object(tv, "adb", side_effect=[interrupted, "true\n"]):
+            self.assertFalse(tv.tv_feature_ready())
+            self.assertTrue(tv.tv_feature_ready())
+
+    def test_wrong_image_and_other_adb_errors_fail(self):
+        for failure, kind in [(subprocess.CalledProcessError(1, "adb", output="false\n"), RuntimeError),
+                              (subprocess.CalledProcessError(2, "adb", output=""), subprocess.CalledProcessError)]:
+            with self.subTest(failure=failure), patch.object(tv, "adb", side_effect=failure):
+                with self.assertRaises(kind):
+                    tv.tv_feature_ready()
 
 
 class VideoScreenTests(unittest.TestCase):
