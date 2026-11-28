@@ -1,6 +1,6 @@
 # Results in an area of the caller's frame
 
-Status: [plan] step 1 is in progress. Tracking issue: #16964.
+Status: [plan] step 1 is in this change. Steps 2 and 3 are open. Tracking issue: #16964.
 
 ## The problem
 
@@ -47,14 +47,14 @@ it. Two variants share the words after the tag.
 
 ### The callee
 
-`semresultarea.callee` gives the callee a parameter for the area, after its
-other parameters. At each return of a value `v`, it writes each part `i`
+`semscalarreturn.area_callee` gives the callee a parameter for the area,
+after its other parameters. At each return of a value `v`, it writes each part `i`
 of `v` with `__area_set:i` and returns no value. A reference part goes to
 the area with its count, as a counted lane does.
 
 ### The caller
 
-`semresultarea.caller` makes the area before the call with `__area_new:N`,
+`semscalarreturn.area_caller` makes the area before the call with `__area_new:N`,
 where `N` is the number of parts. It reads each part after the call with
 `__area_get:i`, and builds the value again from the parts. A caller that
 only reads fields keeps the parts: the passes that remove a record that is
@@ -66,13 +66,18 @@ that the callee gave.
 
 | Name | IR op | x86-64 and arm64 | wasm32 |
 |---|---|---|---|
-| `__area_new:N` | `op_area(n, id)` | the address of `N` words of the frame | `N` words of the shadow-stack frame (`shadow_frame_push`) |
+| `__area_new:N` | `op_area(n)`, lifted to `ssa.FRAME_AREA` | the address of `N` words of the frame | `N` words of the shadow-stack frame (`shadow_frame_push`) |
 | `__area_set:i` | `op_area_set(i)`, counted for a reference | a store of word `i` | a store of word `i` |
 | `__area_get:i` | `op_area_get(i)`, counted for a reference | a load of word `i` | a load of word `i` |
 
-The native frame already has words for the views of a function
-(`ssa_frame_words`). The area words go after them. Each call site has its own
-area, so two areas never share words, and the frame holds the sum.
+The native frame already has slots of three words for the views of a
+function (`ssa.view_slots`). An area takes one slot for each three of its
+words, and its address is in the last slot. Each call site has its own area,
+so two areas never share words, and the frame holds the sum.
+
+A part goes through the area as a 64-bit word. The callee converts it with
+`__scalar_bits`, and the caller converts it back with `__scalar_as`, as a lane
+does. On wasm32 a reference is 32 bits, and the conversion widens it.
 
 ### The certifier
 
@@ -92,6 +97,18 @@ The area is not a box, so nothing releases it.
 - A call through a function value. The caller does not know the callee, so
   it cannot know that the callee writes an area.
 - A value with a view or a finalizer, as above.
+
+## What the callee and caller rewrite must keep
+
+- The callee gets a new value number for the area, so each value after the
+  parameters moves up by one. An update in place names its base in `imm`, and
+  the capture of the words of a call names its first word there. Both move
+  too (`semscalarreturn.area_moved`).
+- A rebuilt call keeps `imm` 0, because a nonzero `imm` marks the capture of
+  result words. `sempair.rebuild_calls` therefore goes on after the
+  instructions that each rebuild puts in place of its call.
+- The contract of an area callee gets the parameter, a value mode for it, and
+  the void result (`semlower.physical_contracts`, `seminline.area_modes`).
 
 ## The steps
 

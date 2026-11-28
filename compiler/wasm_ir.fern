@@ -1101,7 +1101,16 @@ pub function module_uses_frame_window(cache: irtables.LowerResult[]): boolean {
 }
 
 function is_frame_window(o: ir.Op): boolean {
-  return ir.frame_box_base(o) >= 0 && (o.kind_tag == ir.K_RAW_STRING || o.kind_tag == ir.K_STR_SLICE);
+  return ir.frame_box_base(o) >= 0 && (o.kind_tag == ir.K_RAW_STRING || o.kind_tag == ir.K_STR_SLICE) || o.kind_tag == ir.K_AREA;
+}
+
+// The words of the shadow-stack frame that a frame op takes: one for a
+// window, and the words of an area.
+function frame_words(o: ir.Op): i32 {
+  if (o.kind_tag == ir.K_AREA) {
+    return o.i32_imm;
+  }
+  return 1;
 }
 
 pub function module_uses_task(cache: irtables.LowerResult[]): boolean {
@@ -4888,7 +4897,9 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   let f64tmp = cx.base + 2;
   let i64tmp = cx.base + 3;
   let bctmp = cx.base + 4;
-  if (o.kind_tag == ir.K_CONST_I32) {
+  if (o.kind_tag == ir.K_AREA) {
+    parts = parts.append("    global.get $__fern_shadow_sp\n    i32.const " + util.i32_to_string(cx.window) + "\n    i32.add\n");
+  } else if (o.kind_tag == ir.K_CONST_I32) {
     parts = parts.append("    i32.const " + util.i32_to_string(o.i32_imm) + "\n");
   } else if (o.kind_tag == ir.K_CONST_I32_TEXT) {
     parts = parts.append("    i32.const " + wat_integer_text(wasm_text_const(o)) + "\n");
@@ -5290,6 +5301,12 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
 }
 
 function emit_str_op_wat(o: ir.Op): string {
+  if (o.kind_tag == ir.K_AREA_GET) {
+    return "    i64.load offset=" + util.i32_to_string(8 * o.i32_imm) + "\n";
+  }
+  if (o.kind_tag == ir.K_AREA_SET) {
+    return "    i64.store offset=" + util.i32_to_string(8 * o.i32_imm) + "\n    i32.const 0\n";
+  }
   if (o.kind_tag == ir.K_RET_WORD || o.kind_tag == ir.K_CALL_WORD) {
     let name = "$__fern_ret_word";
     if (o.width == 64) {
@@ -5713,7 +5730,12 @@ function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string
   }
   parts = parts.append(")\n");
   let placed = frame_windows(f.ops);
-  let windows = placed.len();
+  let starts: i32[] = [];
+  let windows = 0;
+  for at in placed {
+    starts = starts.append(windows);
+    windows += frame_words(f.ops[at]);
+  }
   parts = parts.append(shadow_frame_push(windows, result_wat));
   let i = 0;
   while (i < f.ops.len()) {
@@ -5730,7 +5752,8 @@ function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string
       continue;
     }
     let o = f.ops[i];
-    let window = util.index_of_i32(placed, i) * 8;
+    let k = util.index_of_i32(placed, i);
+    let window: i32 = if (k >= 0) { starts[k] * 8 } else { -8 };
     if (o.kind_tag == ir.K_RETURN) {
       parts = parts.append(shadow_frame_pop(windows));
     }

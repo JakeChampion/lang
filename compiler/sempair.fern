@@ -5,6 +5,7 @@ import "./typeinfo";
 import "./semtypes";
 import "./semrecords";
 import "./semscalarreturn";
+import "./suspend";
 import "std/string";
 import "std/option";
 
@@ -30,7 +31,7 @@ function max_variants(): i32 {
 pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean): Paired {
   let ix = Callees { ix: util.name_index(names), vd: valued(funcs, util.name_index(names), rewrite, unnamed, whole) };
   let pg = pairable(funcs, ix, rewrite, unnamed);
-  let paired = pg.ok;
+  let paired = without_parked_areas(funcs, names, ix, pg.ok);
   let out: ssasem.Func[] = [];
   let changed: boolean[] = [];
   for i in 0..funcs.len() {
@@ -39,19 +40,57 @@ pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: boolea
     if (paired[i]) {
       if (semscalarreturn.eligible(f, f.result)) {
         f = semscalarreturn.callee(f);
+      } else if (area_result(f, f.result)) {
+        f = semscalarreturn.area_callee(f);
       } else {
         f = pair_callee(f, shape_of(f, f.result, pg.split[i]));
       }
       c = true;
     }
     if (rewrite[i] && calls_paired(f, ix, paired)) {
-      f = rebuild_calls(f, funcs, ix, pg);
+      f = rebuild_calls(f, funcs, ix, Pairing { ...pg, ok: paired });
       c = true;
     }
     out = out.append(f);
     changed = changed.append(c);
   }
   return Paired { funcs: out, changed: changed };
+}
+
+// A result in an area of the caller's frame (docs/RESULT-AREA.md), where the
+// words of the result cannot carry it.
+function area_result(f: ssasem.Func, t: typeinfo.Type): boolean {
+  return !pair_type(f, t) && semscalarreturn.area_eligible(f, t);
+}
+
+// A callee that parks, or whose caller parks, keeps its result: the area is
+// in a frame that does not live across a park. A callee that calls itself
+// keeps it too.
+function without_parked_areas(funcs: ssasem.Func[], names: string[], ix: Callees, ok0: boolean[]): boolean[] {
+  let ok = ok0;
+  let any = false;
+  for i in 0..funcs.len() {
+    any = any || ok[i] && area_result(funcs[i], funcs[i].result);
+  }
+  if (!any) {
+    return ok;
+  }
+  let parks = suspend.classify(names, funcs);
+  for j in 0..funcs.len() {
+    let parked = parks.rows.has(names[j]) || parks.rows.has(funcs[j].graph.name);
+    for b in funcs[j].graph.blocks {
+      for ins in b.insts {
+        let at = paired_callee(funcs[j], ins, ix, ok);
+        if (at >= 0 && area_result(funcs[at], funcs[at].result) && (parked || at == j)) {
+          ok = ok.with(at, false);
+        }
+      }
+    }
+    if (parked && ok[j] && area_result(funcs[j], funcs[j].result)) {
+      ok = ok.with(j, false);
+    }
+  }
+  return ok;
 }
 
 function pairable(funcs: ssasem.Func[], ix: Callees, rewrite: boolean[], unnamed: boolean[]): Pairing {
@@ -372,7 +411,7 @@ function keeps_result(callee: ssasem.Func, built: boolean, value: i32, whole: bo
   if (built) {
     return false;
   }
-  return whole[value] || semscalarreturn.eligible(callee, callee.result) && scalar_whole[value];
+  return whole[value] || (semscalarreturn.eligible(callee, callee.result) || area_result(callee, callee.result)) && scalar_whole[value];
 }
 
 // always_built says f builds every value it returns, and takes no value of
@@ -575,7 +614,7 @@ function names_data(k: i32): boolean {
 }
 
 function shaped(f: ssasem.Func): boolean {
-  if (pair_type(f, f.result) || semscalarreturn.eligible(f, f.result)) {
+  if (pair_type(f, f.result) || semscalarreturn.eligible(f, f.result) || semscalarreturn.area_eligible(f, f.result)) {
     return true;
   }
   let at = semrecords.find_enum(f.enums, f.result);
@@ -594,38 +633,13 @@ function shaped(f: ssasem.Func): boolean {
 
 function pair_type(f: ssasem.Func, t: typeinfo.Type): boolean {
   let parts = pair_types(f, t);
-  if (three_reference_tuple(t)) {
+  if (semscalarreturn.three_reference_tuple(t)) {
     return carried(f, parts[0]) && word(f, parts[1]) && word(f, parts[2]) && !ssasem.has_finalizer(f, t) && !ssasem.has_finalizer(f, parts[0]) && !ssasem.has_finalizer(f, parts[1]) && !ssasem.has_finalizer(f, parts[2]);
   }
-  if (two_reference_tail(t)) {
+  if (semscalarreturn.two_reference_tail(t)) {
     return carried(f, parts[0]) && word(f, parts[1]) && !ssasem.has_finalizer(f, t) && !ssasem.has_finalizer(f, parts[0]) && !ssasem.has_finalizer(f, parts[1]);
   }
   return parts.len() == 2 && carried(f, parts[0]) && word(f, parts[1]);
-}
-
-pub function three_reference_tuple(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeTuple(tup) = t {
-    let ts = tup.elements;
-    return ts.len() == 3 && ssasem.reference(ts[0]) && ssasem.reference(ts[1]) && ssasem.reference(ts[2]);
-  }
-  return false;
-}
-
-pub function two_reference_tail(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeTuple(tup) = t {
-    let ts = tup.elements;
-    if (ts.len() != 3 && ts.len() != 4) {
-      return false;
-    }
-    if (!ssasem.reference(ts[0]) || !ssasem.reference(ts[1])) {
-      return false;
-    }
-    if (ts.len() == 4) {
-      return ssasem.is_bool(ts[2]) && ssasem.is_bool(ts[3]);
-    }
-    return ssasem.is_integer(ts[2]) || ssasem.is_bool(ts[2]) || ssasem.is_char(ts[2]) || ssasem.is_float(ts[2]);
-  }
-  return false;
 }
 
 function pair_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
@@ -720,7 +734,7 @@ function carried(f: ssasem.Func, t: typeinfo.Type): boolean {
 
 function shape_of(f: ssasem.Func, ty: typeinfo.Type, split: boolean): Shape {
   let pair = pair_types(f, ty);
-  if (pair.len() == 2 || two_reference_tail(ty) || three_reference_tuple(ty)) {
+  if (pair.len() == 2 || semscalarreturn.two_reference_tail(ty) || semscalarreturn.three_reference_tuple(ty)) {
     return Shape { ty: ty, names: [], payloads: pair, has: [true, true], pair: true, lanes: false, split: false, parts: [] };
   }
   let e = f.enums[semrecords.find_enum(f.enums, ty)];
@@ -776,7 +790,7 @@ function pair_callee(f0: ssasem.Func, sh: Shape): ssasem.Func {
   let calls = f.calls;
   if (sh.pair) {
     calls = ssasem.with_contract(calls, pair_set_contract(sh.payloads[1], 0));
-    if (three_reference_tuple(sh.ty)) {
+    if (semscalarreturn.three_reference_tuple(sh.ty)) {
       calls = ssasem.with_contract(calls, pair_set_contract(sh.payloads[2], 1));
     }
   } else if (!sh.lanes) {
@@ -920,15 +934,15 @@ function return_tested(f0: ssasem.Func, bi: i32, sh: Shape, defs: ssa.SInst[]): 
 
 function calls_paired(f: ssasem.Func, ix: Callees, paired: boolean[]): boolean {
   for b in f.graph.blocks {
-    if (paired_call_at(f, b, ix, paired) >= 0) {
+    if (paired_call_at(f, b, ix, paired, 0) >= 0) {
       return true;
     }
   }
   return false;
 }
 
-function paired_call_at(f: ssasem.Func, b: ssa.SBlock, ix: Callees, paired: boolean[]): i32 {
-  for k in 0..b.insts.len() {
+function paired_call_at(f: ssasem.Func, b: ssa.SBlock, ix: Callees, paired: boolean[], from: i32): i32 {
+  for k in from..b.insts.len() {
     if (b.insts[k].imm == 0 && paired_callee(f, b.insts[k], ix, paired) >= 0) {
       return k;
     }
@@ -936,16 +950,28 @@ function paired_call_at(f: ssasem.Func, b: ssa.SBlock, ix: Callees, paired: bool
   return -1;
 }
 
+// The search goes on after the instructions that each rebuild puts in place of
+// its call. The call of an area result keeps imm 0, so it must not be found
+// again.
 function rebuild_calls(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: Pairing): ssasem.Func {
   let f = f0;
   let bi = 0;
+  let from = 0;
   while (bi < f.graph.blocks.len()) {
-    let k = paired_call_at(f, f.graph.blocks[bi], ix, pg.ok);
+    let k = paired_call_at(f, f.graph.blocks[bi], ix, pg.ok, from);
     if (k >= 0) {
       let at = paired_callee(f, f.graph.blocks[bi].insts[k], ix, pg.ok);
+      let before = f.graph.blocks[bi].insts.len();
       f = rebuild_at(f, bi, k, funcs[at], pg.split[at]);
+      // A pair rebuild can move the rest of the block to new blocks.
+      let grown = f.graph.blocks[bi].insts.len() - before;
+      from = k + 1;
+      if (grown > 0) {
+        from += grown;
+      }
     } else {
       bi += 1;
+      from = 0;
     }
   }
   return f;
@@ -954,6 +980,9 @@ function rebuild_calls(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: P
 function rebuild_at(f0: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, split: boolean): ssasem.Func {
   if (semscalarreturn.eligible(callee, callee.result)) {
     return semscalarreturn.caller(f0, bi, k, callee);
+  }
+  if (area_result(callee, callee.result)) {
+    return semscalarreturn.area_caller(f0, bi, k, callee);
   }
   let f = f0;
   let b = f.graph.blocks[bi];
@@ -1203,7 +1232,7 @@ function rebuild_pair(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): ssasem.Func 
 }
 
 function rebuild_reference_tail(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): ssasem.Func {
-  if (three_reference_tuple(sh.ty)) {
+  if (semscalarreturn.three_reference_tuple(sh.ty)) {
     return rebuild_three_references(f0, bi, k, sh);
   }
   let b = f0.graph.blocks[bi];
