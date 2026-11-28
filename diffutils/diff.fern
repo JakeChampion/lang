@@ -1373,9 +1373,8 @@ function diff_dirs(run: Run, parent: Option[Parent], sides: Side[]): i32 {
 // Within a group of case variants, move an exact match to the front and
 // preserve the order of the remaining entries for subsequent comparisons.
 function prefer_exact_name(own names: string[], start: i32, target: string): string[] {
-  let folded = lower(target);
   for i in start + 1..names.len() {
-    if (names[i] > target || lower(names[i]) != folded) {
+    if (names[i] > target || !names[i].eq_ignore_ascii_case(target)) {
       break;
     }
     if (names[i] == target) {
@@ -1416,26 +1415,12 @@ function dir_names(cfg: Cfg, ns: string[], parent: Option[Parent]): string[] {
   });
 }
 
-function lower(s: string): string {
-  let h = buf_new(s.len());
-  for i in 0..s.len() {
-    let c = s[i] as i32;
-    buf_push_byte(h, if (c >= 65 && c <= 90) { c + 32 } else { c });
-  }
-  let out = buf_take(h);
-  buf_free(h);
-  return out;
-}
-
 // The order of two names, without case under --ignore-file-name-case.
 function compare_names(cfg: Cfg, a: string, b: string): i32 {
-  let x = a;
-  let y = b;
   if (cfg.name_case) {
-    x = lower(a);
-    y = lower(b);
+    return a.cmp_ignore_ascii_case(b);
   }
-  return if (x < y) { -1 } else if (x > y) { 1 } else { 0 };
+  return if (a < b) { -1 } else if (a > b) { 1 } else { 0 };
 }
 
 function excluded(cfg: Cfg, name: string): boolean {
