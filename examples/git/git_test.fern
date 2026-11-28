@@ -622,6 +622,22 @@ function test_info(): test.TestOutcome {
   if (kind != "blob" || size != 6) {
     return test.fail("the kind and the size of a blob: " + kind + " " + size.to_string());
   }
+  let large = data.take(12).concat(unhex("b181808040"));
+  let large_src = pack.memory(pack.text_of(large), (name: u8[]): i64 => -1, 20);
+  let Ok((large_kind, large_size)) = pack.info_in(large_src, 12) else {
+    return test.fail("no size for a large packed blob");
+  };
+  if (large_kind != "blob" || large_size != 2147483665i64) {
+    return test.fail("wrong metadata for a large packed blob");
+  }
+  let w = pack.whole(pack.text_of(large), 20);
+  if let Ok(_) = pack.inflated_in(w, pack.entry_in(w, 12)) {
+    return test.fail("inflated an oversized packed blob");
+  }
+  let overflow = data.take(12).concat(unhex("b0808080808080808008"));
+  if (pack.entry_in(pack.whole(pack.text_of(overflow), 20), 12).ok) {
+    return test.fail("accepted a packed size beyond i64");
+  }
   let Ok((dkind, dsize)) = pack.info_in(whole, second) else {
     return test.fail("no kind and size for a delta");
   };

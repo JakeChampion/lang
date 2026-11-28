@@ -12,6 +12,7 @@
 import "std/array";
 import "std/deflate";
 import "std/hex";
+import "std/i64";
 import "core/map";
 import "./objects";
 
@@ -225,7 +226,7 @@ pub function offset_of(ix: Index, name: u8[]): i64 {
 // One object as the packfile holds it: its kind, the size of its data, and
 // where the zlib stream starts. `base_offset` is the offset of the base of
 // an OFS_DELTA, and `base_name` is the name of the base of a REF_DELTA.
-pub struct Entry { kind: i32, size: i32, data_at: i64, base_offset: i64, base_name: u8[], ok: boolean }
+pub struct Entry { kind: i32, size: i64, data_at: i64, base_offset: i64, base_name: u8[], ok: boolean }
 
 function no_entry(): Entry {
   return Entry { kind: 0, size: 0, data_at: 0, base_offset: -1, base_name: [], ok: false };
@@ -254,6 +255,9 @@ pub struct Source { part: (i64, i32) => Window, base: (u8[]) => i64 }
 
 // A read of a whole object, of the start of one, and of its header.
 pub const WHOLE: i32 = 2147483647;
+
+// Maximum output of a full inflate into a Fern byte array.
+pub const MAX_INFLATED: i64 = 1073741824;
 
 pub const HEAD_BYTES: i32 = 4096;
 
@@ -284,13 +288,13 @@ pub function entry_in(w: Window, offset: i64): Entry {
     }
     c = data[at] as i32;
     at += 1;
+    if (shift == 60 && (c & 127) > 7) {
+      return no_entry();
+    }
     size |= (c & 127) as i64 << shift;
     shift += 7;
   }
-  if (size > 1073741824) {
-    return no_entry();
-  }
-  let e = Entry { kind: kind, size: size as i32, data_at: at as i64 + w.shift, base_offset: -1, base_name: [], ok: true };
+  let e = Entry { kind: kind, size: size, data_at: at as i64 + w.shift, base_offset: -1, base_name: [], ok: true };
   if (kind == REF_DELTA) {
     if (at + width > data.len()) {
       return no_entry();
@@ -323,13 +327,16 @@ pub function entry_in(w: Window, offset: i64): Entry {
 // The data of the entry: the inflated bytes of its zlib stream. The second
 // number is the place after the stream.
 pub function inflated_in(w: Window, e: Entry): Result[(u8[], i64), string] {
+  if (e.size > MAX_INFLATED) {
+    return Err("a packed object is too large to inflate");
+  }
   let from = e.data_at - w.shift;
   if (from < 0 || from + 2 > w.bytes.len() as i64) {
     return Err("a packed object has no data");
   }
-  return match (deflate.inflate_from(w.bytes.as_bytes(), from as i32 + 2, e.size)) {
+  return match (deflate.inflate_from(w.bytes.as_bytes(), from as i32 + 2, e.size as i32)) {
     Ok(got) => {
-      if (got.out.len() != e.size) {
+      if (got.out.len() as i64 != e.size) {
         return Err("a packed object has a wrong size");
       }
       Ok((got.out, e.data_at + 2 + got.consumed as i64 + 4))
@@ -382,7 +389,7 @@ function delta_number(delta: u8[], from: i32): (i64, i32) {
 pub function apply_delta(base: u8[], delta: u8[]): Result[u8[], string] {
   let (base_size, a) = delta_number(delta, 0);
   let (size, b) = delta_number(delta, a);
-  if (base_size != base.len() as i64 || size < 0 || size > 1073741824) {
+  if (base_size != base.len() as i64 || size < 0 || size > MAX_INFLATED) {
     return Err("a delta does not fit its base");
   }
   let out: u8[] = [];
@@ -562,7 +569,7 @@ function delta_size(w: Window, e: Entry): i64 {
   if (from < 0 || from >= w.bytes.len() as i64) {
     return -1;
   }
-  let want = DELTA_HEAD.min(e.size.max(1));
+  let want = e.size.max(1).min(DELTA_HEAD as i64) as i32;
   let Ok(head) = deflate.inflate_start(w.bytes.as_bytes(), from as i32, want) else {
     return -1;
   };
@@ -606,7 +613,7 @@ pub function info_in(src: Source, offset: i64): Result[(string, i64), string] {
   if (!e.ok) {
     return Err("a packed object has a bad header");
   }
-  let size = e.size as i64;
+  let size = e.size;
   let kind = e.kind;
   if (e.kind == OFS_DELTA || e.kind == REF_DELTA) {
     size = delta_size(w, e);
