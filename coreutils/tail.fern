@@ -561,7 +561,9 @@ function size_of(r: Reader, s: Settings): i64 {
   }
   match (r.stat()) {
     Ok(st) => {
-      if (is_regular(st.mode)) {
+      // procfs may report zero and sysfs one block for a shorter file.
+      // Read a small byte suffix through EOF to find its actual end.
+      if (is_regular(st.mode) && (s.from_start || s.lines || st.size > st.blksize)) {
         return st.size;
       }
     },
