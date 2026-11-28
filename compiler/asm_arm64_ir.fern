@@ -6063,10 +6063,9 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     drop = frame + 16;
   }
   // Keep the frame record below spill slots and saved registers when the
-  // paired post-index can release them together. Cold saves still
-  // address their frame through the original x29.
+  // paired post-index can release them together.
   let total = frame + save + 16;
-  if (total > 16 && total <= 504 && canary == 0 && s.profile == 0 && !cold.any) {
+  if (total > 16 && total <= 504 && canary == 0 && s.profile == 0) {
     fr = SsaFrame { ...fr, compact: total };
   }
   let fp_save = save - fr.compact;
