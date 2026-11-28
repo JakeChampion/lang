@@ -6524,17 +6524,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    ldr x0, [x0]\n    str x0, [sp, #-16]!\n");
   } else if (o.kind_tag == ir.K_WORKER_UNMAP) {
     s = emit_arm64_worker_unmap(s);
-  } else if (o.kind_tag == ir.K_PROC_EXEC) {
-    s = s.need("heap");
-    s = s.need("proc_exec");
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_proc_exec\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_PROC_EXEC_AS) {
-    s = s.need("heap");
-    s = s.need("proc_exec_as");
-    s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
-    s = s.write("    str x2, [sp, #-16]!\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_proc_exec_as\n    add sp, sp, #48\n    str x0, [sp, #-16]!\n");
   } else if (o.kind_tag == ir.K_HEAP_BUMP_BYTES) {
     s = emit_arm64_op_heap_bump_bytes(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ALLOC_COUNT) {
@@ -6549,11 +6538,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_arm64_op_heap_release_to(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ADOPT) {
     s = emit_arm64_op_heap_adopt(o, s);
-  } else if (o.kind_tag == ir.K_POLL) {
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_poll\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-    s = s.need("heap");
-    s = s.need("poll");
   } else if (o.kind_tag >= ir.K_OPEN_DIR && o.kind_tag <= ir.K_DIR_OPEN_FILE) {
     s = emit_dir_op(o, s);
   } else if (o.kind_tag == ir.K_PROCESS_ALIVE) {
