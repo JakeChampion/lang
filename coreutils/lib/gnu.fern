@@ -1718,14 +1718,89 @@ function next_version(digits: string): string {
   return "1" + unsafe { string_from_bytes_unchecked(next) };
 }
 
-pub function backup_name(dest: string, control: i32, suffix: string): string {
-  if (control == backup_existing() || control == backup_numbered()) {
-    let digits = highest_numbered(dir_name(dest), base_name(dest));
-    if (digits.len() > 0 || control == backup_numbered()) {
-      return dest + ".~" + next_version(digits) + "~";
+struct BackupName { path: string, numbered: boolean, shortened: boolean }
+
+function backup_for(dest: string, control: i32, suffix: string): BackupName {
+  if (control != backup_existing() && control != backup_numbered()) {
+    return BackupName { path: dest + suffix, numbered: false, shortened: false };
+  }
+  let dir = dir_name(dest);
+  let base = base_name(dest);
+  let digits = highest_numbered(dir, base);
+  let numbered = digits.len() > 0 || control == backup_numbered();
+  let ending = suffix;
+  if (numbered) {
+    let next = next_version(digits);
+    ending = ".~" + next + "~";
+    // A sibling of this length already fits.
+    if (next.len() == digits.len()) {
+      return BackupName { path: dest + ending, numbered: true, shortened: false };
     }
   }
-  return dest + suffix;
+  // GNU leaves one byte for the terminator in the component limit.
+  if (base.len() + ending.len() > 14) {
+    if let Ok(fs) = statfs(dir) {
+      let limit = fs.name_max - 1;
+      if (limit > 0 && base.len() as i64 + ending.len() as i64 > limit) {
+        let keep = if (base.len() as i64 < limit) { base.len() } else { (limit - 1) as i32 };
+        let end = last_component_start(dest) + keep;
+        return BackupName { path: slice_unchecked(dest, 0, end) + "~", numbered: numbered, shortened: true };
+      }
+    }
+  }
+  return BackupName { path: dest + ending, numbered: numbered, shortened: false };
+}
+
+pub function backup_name(dest: string, control: i32, suffix: string): string {
+  return backup_for(dest, control, suffix).path;
+}
+
+// Filesystems without an exclusive rename use the same existence check
+// as GNU's rename fallback.
+function numbered_rename(path: string, target: string): Result[void, IoError] {
+  match (rename_noreplace(path, target)) {
+    Ok(_) => { return Ok(()); },
+    Err(e) => {
+      let n = errno.of(e);
+      if (n != errno.ENOTSUP && n != errno.EINVAL && n != errno.ENOSYS) {
+        return Err(e);
+      }
+    }
+  }
+  match (lstat(target)) {
+    Ok(_) => { return Err(AlreadyExists(target)); },
+    Err(e) => {
+      if (errno.of(e) != errno.ENOENT) {
+        return Err(e);
+      }
+    }
+  }
+  return rename(path, target);
+}
+
+// Move the old destination aside. A concurrently created numbered backup
+// takes its version, so select the next one. A shortened name is final.
+pub function move_to_backup(path: string, dest: string, control: i32, suffix: string): Result[string, IoError] {
+  let backup = backup_for(dest, control, suffix);
+  if (!backup.numbered) {
+    rename(path, backup.path)?;
+    return Ok(backup.path);
+  }
+  loop {
+    match (numbered_rename(path, backup.path)) {
+      Ok(_) => { return Ok(backup.path); },
+      Err(e) => {
+        if (errno.of(e) != errno.EEXIST || backup.shortened) {
+          return Err(e);
+        }
+        let next = backup_for(dest, control, suffix);
+        if (next.path == backup.path || !next.numbered) {
+          return Err(e);
+        }
+        backup = next;
+      }
+    }
+  }
 }
 
 pub function prompt(msg: string): boolean {

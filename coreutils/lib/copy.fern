@@ -289,9 +289,8 @@ function decide(cfg: Cfg, s: State, src: Info, dst: Info, dest: string): Replace
     }
   }
   if (cfg.backups) {
-    let name = gnu.backup_name(dest, cfg.control, cfg.suffix);
-    match (rename(dest, name)) {
-      Ok(_) => {},
+    let name = match (gnu.move_to_backup(dest, dest, cfg.control, cfg.suffix)) {
+      Ok(path) => path,
       Err(e) => {
         if (errno.of(e) == errno.ENOENT) {
           return Replace { verdict: vacated(), backup: "", out: w, status: 0 };
@@ -299,7 +298,7 @@ function decide(cfg: Cfg, s: State, src: Info, dst: Info, dest: string): Replace
         w = gnu.error_out(w, "cannot backup " + gnu.quotea(dest) + ": " + gnu.io_error_text(e));
         return Replace { verdict: stop(), backup: "", out: w, status: 1 };
       }
-    }
+    };
     return Replace { verdict: go(), backup: name, out: w, status: 0 };
   }
   if (cfg.remove_destination) {
