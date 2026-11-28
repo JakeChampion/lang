@@ -3680,7 +3680,9 @@ function contains(a: json.JsonValue, b: json.JsonValue): boolean {
               matched = x.contains(y);
             }
           },
-          _ => { matched = order(left, right) == 0; }
+          _ => {
+            matched = order(left, right) == 0;
+          }
         }
       },
       ObjectKeys(x, y, keys, at) => {
