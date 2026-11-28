@@ -395,6 +395,24 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			if out, stderr, code := oracle.run(t, top, "", "fsck", "--strict", "--no-dangling"); code != 0 {
 				t.Errorf("git fsck after the write: exit %d\n%s%s", code, out, stderr)
 			}
+			emptyTree, _, code := oracle.run(t, top, "", "hash-object", "-t", "tree", "--stdin")
+			if code != 0 {
+				t.Fatal("hashing the empty tree")
+			}
+			for _, flag := range []string{"-e", "-t", "-s", "-p"} {
+				gitCompare(t, oracle, port, top, "", "cat-file", flag, strings.TrimSpace(emptyTree))
+			}
+			gitCompare(t, oracle, port, top, emptyTree, "cat-file", "--batch")
+			// A loose directory entry suffices for an existence query.
+			absent := strings.Repeat("1", run.digits)
+			path := filepath.Join(top, ".git", "objects", absent[:2], absent[2:])
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("missing", path); err != nil {
+				t.Fatal(err)
+			}
+			gitCompare(t, oracle, port, top, "", "cat-file", "-e", absent)
 			// The port reads the object that it wrote, and writes it one time only.
 			if back, _, _ := port.run(t, top, "", "cat-file", "-p", strings.TrimSpace(name)); back != text {
 				t.Errorf("the port reads %d bytes from its own object, want %d", len(back), len(text))
