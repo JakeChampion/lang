@@ -231,6 +231,7 @@ func TestSelfHostExampleJqDeepRecursion(t *testing.T) {
 		{"def f(g): if . == 0 then g else (. - 1 | f(g)) end; 100000 | f(5)", "5"},
 		{"def f: if . == 0 then empty else ., (. - 1 | f) end; [5000 | f] | length", "5000"},
 		{"def f: if . == 0 then 0 else try (. - 1 | f) catch . end; 25000 | f", "0"},
+		{`def f: if .==0 then 0 else [.-1] | (.[0] |= f) | .[0] end; 5000|f`, `0`},
 		{"def f: if . == 0 then error(\"x\") else (. - 1 | f) end; try (5000 | f) catch .", "\"x\""},
 		{"def f: if . == 0 then error(\"x\") else (. - 1 | f)? end; [25000 | f]", "[]"},
 		{`def f: if .==0 then . else . as $v | [0] | path(.[]) | $v-1 | f end; 5000|f`, `0`},

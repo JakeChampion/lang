@@ -2297,9 +2297,14 @@ function modify(op: string, target: filter.Ast, f: filter.Ast, x: json.JsonValue
   if (s.sig != OK) {
     return St { ...s, items: saved };
   }
-  let out = input;
-  let gone: json.JsonValue[] = [];
-  for p in ps {
+  return modify_from(op, f, x, e, k, saved, ps, 0, input, [], false, s);
+}
+
+// When the first output of |= suspends, resume at the same path with that
+// output in items. Earlier paths and pending deletions have already run.
+function modify_from(op: string, f: filter.Ast, x: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, saved: json.JsonValue[], ps: json.JsonValue[], at: i32, out: json.JsonValue, gone: json.JsonValue[], have_first: boolean, own s: St): own St {
+  for i in at..ps.len() {
+    let p = ps[i];
     let json.JArray(keys) = p else {
       continue;
     };
@@ -2311,25 +2316,32 @@ function modify(op: string, target: filter.Ast, f: filter.Ast, x: json.JsonValue
       out = next.values[0];
       continue;
     }
-    let old = getpath(out, keys, 0);
-    if (old.failed()) {
-      return raised(St { ...s, items: saved }, old.error[0]);
-    }
-    let news: json.JsonValue[] = [];
-    if (op == "|=") {
-      s = drive(first_output(f, old.values[0], e, s));
-      if (s.sig != OK) {
-        return St { ...s, items: saved };
+    let news = s.items;
+    if (!have_first) {
+      let old = getpath(out, keys, 0);
+      if (old.failed()) {
+        return raised(St { ...s, items: saved }, old.error[0]);
       }
-      news = s.items;
-    } else {
-      s = St { ...s, labels: s.labels + 1 };
-      let o = updated(op, x, old.values[0]);
-      if (o.failed()) {
-        return raised(St { ...s, items: saved }, o.error[0]);
+      if (op == "|=") {
+        s = first_output(f, old.values[0], e, s);
+        if (s.sig == BOUNCE) {
+          let resume = (own t: St): own St => modify_from(op, f, x, e, k, saved, ps, i, out, gone, true, t);
+          return St { ...s, next: s.next.append(resume) };
+        }
+        news = s.items;
+      } else {
+        s = St { ...s, labels: s.labels + 1 };
+        let o = updated(op, x, old.values[0]);
+        if (o.failed()) {
+          return raised(St { ...s, items: saved }, o.error[0]);
+        }
+        news = o.values;
       }
-      news = o.values;
     }
+    if (s.sig != OK) {
+      return St { ...s, items: saved };
+    }
+    have_first = false;
     if (news.len() == 0) {
       gone = gone.append(p);
       continue;
@@ -2346,7 +2358,7 @@ function modify(op: string, target: filter.Ast, f: filter.Ast, x: json.JsonValue
 // The first output of `f` on `v`, alone in `items`.
 function first_output(f: filter.Ast, v: json.JsonValue, e: Env, own st: St): own St {
   let (id, s) = new_label(st);
-  return ended(id, drive(run(f, v, e, (x: json.JsonValue, own s1: St): own St => broken(St { ...s1, items: [x] }, id), St { ...s, items: [] })));
+  return ended(id, run(f, v, e, (x: json.JsonValue, own s1: St): own St => broken(St { ...s1, items: [x] }, id), St { ...s, items: [] }));
 }
 
 function updated(op: string, x: json.JsonValue, v: json.JsonValue): Outputs {
