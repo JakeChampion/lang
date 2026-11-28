@@ -182,9 +182,9 @@ aarch64/struct_drop.text	3070
 aarch64/struct_drop.ir	213220753
 aarch64/tokenize.text	1506
 aarch64/tokenize.ir	31310125
-aarch64/utf8_ingest_unchecked.text	9168
+aarch64/utf8_ingest_unchecked.text	9169
 aarch64/utf8_ingest_unchecked.ir	1712475
-aarch64/utf8_ingest_validated.text	9985
+aarch64/utf8_ingest_validated.text	9986
 aarch64/utf8_ingest_validated.ir	3673499
 x86_64/perceus_cfold.text	2280
 x86_64/perceus_cfold.ir	35195331
