@@ -47,7 +47,7 @@ x86_64/array_scale_f64.text	1415
 x86_64/array_scale_f64.ir	21309613
 x86_64/array_with.ir	31137597
 x86_64/array_with.text	1109
-x86_64/ascii_scan.text	2276
+x86_64/ascii_scan.text	2371
 x86_64/ascii_scan.ir	42850812
 x86_64/byte_copy_append.text	1362
 x86_64/byte_copy_append.ir	13442091
@@ -58,9 +58,9 @@ x86_64/call_overhead.ir	7238001
 x86_64/closure_call.text	1065
 x86_64/closure_call.ir	41178167
 x86_64/deflate_decode.ir	26280225
-x86_64/deflate_decode.text	14602
+x86_64/deflate_decode.text	15114
 x86_64/deflate_encode.ir	39049495
-x86_64/deflate_encode.text	7564
+x86_64/deflate_encode.text	7797
 x86_64/enum_match.text	1036
 x86_64/enum_match.ir	29250077
 x86_64/http_hello.text	16580
@@ -106,7 +106,7 @@ x86_64/tokenize.ir	30310112
 x86_64/utf8_ingest_unchecked.text	8970
 x86_64/utf8_ingest_unchecked.ir	1704864
 x86_64/utf8_ingest_validated.text	9775
-x86_64/utf8_ingest_validated.ir	3229500
+x86_64/utf8_ingest_validated.ir	3189100
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
 # Perf workflow's own perf-aarch64 job, because no aarch64 host is available to
 # the dev container — paste its block in verbatim. The `.text` half needs no
@@ -155,7 +155,7 @@ aarch64/map_string.ir	43386206	2
 aarch64/ordmap_insert.text	6488
 aarch64/ordmap_insert.ir	81246537
 aarch64/pmap_insert.text	3962
-aarch64/pmap_insert.ir	54172942
+aarch64/pmap_insert.ir	53484801
 aarch64/pvec_with.text	3339
 aarch64/pvec_with.ir	40695439
 aarch64/record_update.text	1333
@@ -197,17 +197,17 @@ x86_64/perceus_rbtree.ir	23657738
 x86_64/perceus_rbtree_ck.text	3065
 x86_64/perceus_rbtree_ck.ir	30061797
 aarch64/perceus_cfold.text	2517
-aarch64/perceus_cfold.ir	39490481
+aarch64/perceus_cfold.ir	38876881
 aarch64/perceus_deriv.text	3287
 aarch64/perceus_deriv.ir	57476487
 aarch64/perceus_nqueens.text	1970
 aarch64/perceus_nqueens.ir	65130359
 aarch64/perceus_rbtree.text	3019
-aarch64/perceus_rbtree.ir	21290189
+aarch64/perceus_rbtree.ir	20961549
 aarch64/perceus_rbtree_ck.text	3454
-aarch64/perceus_rbtree_ck.ir	27315413
+aarch64/perceus_rbtree_ck.ir	26986773
 x86_64/video_qtrle.text 5351
-x86_64/video_qtrle.ir 1347044936
+x86_64/video_qtrle.ir 1327419943
 aarch64/video_qtrle.text 5849
 aarch64/video_qtrle.ir 1103113782
 x86_64/hex_encode.text	1972
@@ -232,7 +232,7 @@ aarch64/gather_many.ir	38708306
 aarch64/hex_decode.ir	159025557
 aarch64/utf8_validate.text	3000
 aarch64/utf8_validate.ir	197031027
-x86_64/utf8_validate.text	2633
+x86_64/utf8_validate.text	2757
 x86_64/utf8_validate.ir	154086855
 aarch64/array_append.dr	1601015
 aarch64/array_index.dr	2040138
@@ -370,4 +370,7 @@ x86_64/draw_scaled.ir	283269809
 x86_64/draw_scaled.dr	66710656
 x86_64/draw_shapes.text	3308
 x86_64/draw_shapes.ir	92803407
-x86_64/draw_shapes.dr	8974229
+x86_64/draw_shapes.dr	8621835
+aarch64/draw_shapes.text	3049
+aarch64/draw_shapes.ir	67466454
+aarch64/draw_shapes.dr	8727387
