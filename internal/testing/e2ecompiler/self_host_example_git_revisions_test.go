@@ -177,6 +177,27 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 			}
 			compare(repo, "rev-parse --verify tree-tag^0")
 			compare(repo, "rev-parse --verify tree-tag~1")
+			t.Run("reflog records", func(t *testing.T) {
+				head, _, _ := oracle.run(t, repo, "", "rev-parse", "HEAD")
+				parent, _, _ := oracle.run(t, repo, "", "rev-parse", "HEAD^")
+				head, parent = strings.TrimSpace(head), strings.TrimSpace(parent)
+				path := filepath.Join(repo, ".git", "logs", "HEAD")
+				for _, record := range []string{
+					"",
+					parent + " " + head + " C <c@example.com> 1700000040 +0100\told\n",
+					head + " " + parent + " C <c@example.com> 1700000045 -0200\tstale tip\n",
+					head + " " + parent + " C <c@example.com> 0 +0100\tbad time\n",
+					head + " " + parent + " C <c@example.com> 1700000045 +01X0\tbad zone\n",
+					head + " " + parent + " C <c@example.com> 1700000045 +0100\tno newline",
+				} {
+					if err := os.WriteFile(path, []byte(record), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					gitCompare(t, oracle, port, repo, "", "log", "-g", "--format=%gD|%gs")
+					gitCompare(t, oracle, port, repo, "", "rev-parse", "HEAD@{0}")
+					gitCompare(t, oracle, port, repo, "", "rev-parse", "HEAD@{1}")
+				}
+			})
 		})
 	}
 }
