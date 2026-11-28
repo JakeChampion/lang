@@ -243,12 +243,13 @@ pub function canonical(path: string): string {
       continue;
     }
     links += 1;
-    let Ok(target) = read_link(candidate) else {
+    let Ok(bytes) = read_link_bytes(candidate) else {
       return "";
     };
     if (links > 40) {
       return "";
     }
+    let target = unsafe { string_from_bytes_unchecked(bytes) };
     if (target.starts_with("/")) {
       done = [];
     }

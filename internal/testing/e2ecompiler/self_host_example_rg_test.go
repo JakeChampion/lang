@@ -391,6 +391,7 @@ func rgLateCases() []rgCase {
 		"--colors bogus:fg:red foo a.txt", "--colors match:xx:red foo a.txt", "--colors match:fg foo a.txt",
 		"--colors match:style:x foo a.txt",
 		"--color always --hyperlink-format default -H foo a.txt",
+		"--color always --hyperlink-format vscode -n -H foo .link-test/byte-link",
 		"--color always --hyperlink-format vscode -j1 -n -H foo a.txt w.txt",
 		"--color always --hyperlink-format vscode -j1 --heading -n foo a.txt w.txt",
 		"--color always --hyperlink-format file -j1 --heading -n foo a.txt w.txt",
@@ -664,6 +665,15 @@ func rgTree(t *testing.T, dir string) {
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, ".link-test"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".link-test", ".target\xff"), []byte("foo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(".target\xff", filepath.Join(dir, ".link-test", "byte-link")); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.Symlink("a.txt", filepath.Join(dir, "tree", "link.txt")); err != nil {
 		t.Fatal(err)
