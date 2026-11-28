@@ -16,9 +16,10 @@ var gitDriverFiles = map[string]string{
 		"int main(void)\n{\n\tint q = 0;\n\tint r = 1;\n\tint s = 2;\n\tint d = 4;\n\treturn helper(q);\n}\n",
 	"p.py": "import os\n\nclass Widget:\n    \"\"\"Doc.\"\"\"\n\n    x = 1\n    y = 2\n    z = 3\n\n    def area(self):\n        a = 1\n        b = 2\n        c = 3\n        d = 4\n        return a\n\n" +
 		"    async def run(self):\n        a = 1\n        b = 2\n        c = 3\n        d = 4\n        return b\n",
-	"doc.tex": "\\documentclass{article}\n\\begin{document}\n\\section{Intro}\none\ntwo\nthree\nfour\nd = 4\n\\subsection*{Deep part}\nalpha\nbeta\ngamma\ndelta\nd = 4\n\\end{document}\n",
-	"m.f90":   "PROGRAM Main\n  x = 1\n  y = 2\n  z = 3\n  w = 4\n  d = 4\nEND PROGRAM\nSubroutine Foo(a)\n  x = 1\n  y = 2\n  z = 3\n  w = 4\n  d = 4\nEND\n",
-	"n.txt":   gitDriverText,
+	"doc.tex":   "\\documentclass{article}\n\\begin{document}\n\\section{Intro}\none\ntwo\nthree\nfour\nd = 4\n\\subsection*{Deep part}\nalpha\nbeta\ngamma\ndelta\nd = 4\n\\end{document}\n",
+	"m.f90":     "PROGRAM Main\n  x = 1\n  y = 2\n  z = 3\n  w = 4\n  d = 4\nEND PROGRAM\nSubroutine Foo(a)\n  x = 1\n  y = 2\n  z = 3\n  w = 4\n  d = 4\nEND\n",
+	"n.txt":     gitDriverText,
+	"words.txt": "aáb\n",
 	// The same text with each form of the attribute.
 	"plain.txt": gitDriverText, "set.txt": gitDriverText, "nodrv.txt": gitDriverText, "bre.txt": gitDriverText, "neg.txt": gitDriverText,
 	"grp.txt": gitDriverText, "ada.adb": gitDriverText,
@@ -66,7 +67,7 @@ func gitDriverFixture(t *testing.T, oracle gitTool, dir string, run gitRun) {
 	id := []string{"-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}
 	git("add", "-A")
 	git(append(id, "commit", "-q", "-m", "base")...)
-	write(func(text string) string { return strings.ReplaceAll(text, "d = 4", "d = 5") })
+	write(func(text string) string { return strings.NewReplacer("d = 4", "d = 5", "aáb", "aâb").Replace(text) })
 	git("add", "-A")
 	git(append(id, "commit", "-q", "-m", "change")...)
 }
@@ -99,6 +100,19 @@ func TestSelfHostExampleGitDrivers(t *testing.T) {
 			gitDriverFixture(t, oracle, dir, run)
 			for _, c := range gitDriverCases {
 				gitCompare(t, oracle, port, dir, "", strings.Fields(c)...)
+			}
+			for _, env := range [][]string{{"LC_ALL=C"}, {"LC_ALL=C.UTF-8"}, {"LC_ALL=", "LC_CTYPE=C.UTF-8", "LC_TIME=unavailable"}} {
+				gitCompareEnv(t, oracle, port, dir, env, "log", "-1", "--word-diff-regex=.", "--", "words.txt")
+			}
+			for _, setting := range [][2]string{{"diff.wordRegex", "[a-z]+"}, {"diff.mine.wordRegex", "."}, {"diff.default.wordRegex", "[0-9]+"}, {"diff.mine.wordRegex", "["}} {
+				if _, stderr, code := oracle.run(t, dir, "", "config", setting[0], setting[1]); code != 0 {
+					t.Fatalf("config %s: %s", setting[0], stderr)
+				}
+				for _, mode := range []string{"--word-diff=plain", "--word-diff=porcelain", "--word-diff-regex=."} {
+					for _, rev := range []string{"HEAD", "HEAD~1"} {
+						gitCompare(t, oracle, port, dir, "", "log", "-1", "-p", mode, rev, "--", "n.txt")
+					}
+				}
 			}
 			for _, setting := range gitDriverSettings {
 				if _, stderr, code := oracle.run(t, dir, "", "config", setting[0], setting[1]); code != 0 {

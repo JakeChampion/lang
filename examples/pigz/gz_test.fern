@@ -494,7 +494,9 @@ function test_combine(): test.TestOutcome {
   let b = "xyz".repeat(77).bytes();
   let crc = gz.crc_combine(crc32.of(a), crc32.of(b), b.len() as i64, false);
   let adler = gz.crc_combine(deflate.adler32(a), deflate.adler32(b), b.len() as i64, true);
-  return test.assert_eq_array([crc.to_string(), adler.to_string()], ["373007178", "2881871880"]);
+  // zlib crc32_combine64 at the largest signed length exercises every table entry.
+  let long_crc = gz.crc_combine(0x12345678u32, 0xabcdef01u32, 0x7fffffffffffffffi64, false);
+  return test.assert_eq_array([crc, adler, long_crc], [373007178u32, 2881871880u32, 0x53f98ec0u32]);
 }
 
 function test_fitted(): test.TestOutcome {

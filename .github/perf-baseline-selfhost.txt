@@ -203,3 +203,4 @@ selfhost/wasm32-wasi/draw_image.emit	1836
 selfhost/x86-64-linux/draw_scaled.emit	2451
 selfhost/arm64-linux/draw_scaled.emit	2575
 selfhost/wasm32-wasi/draw_scaled.emit	3592
+selfhost/x86-64-linux/draw_shapes.emit	3308

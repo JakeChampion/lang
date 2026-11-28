@@ -105,6 +105,18 @@ Each pixel is the same as before, on x86-64, arm64 and wasm, for 20 pairs of siz
 The code of `std/android/draw` runs 292,594,019 instructions in place of 497,435,183: 279 for each pixel in place of 474.
 The conversions of each byte to `f64` are most of what stays.
 
+### Shapes (2026-11-28)
+
+`disc`, `ring`, `round_rect` and `clip_corners` drew each row by a test of each pixel of the box of the shape.
+Now each row finds its solid spans and its edges from the square root of the distance.
+The same test as before finds the exact ends of each span.
+The distance from the centre falls and then rises along a row, so each span is exact.
+The solid spans go to `fill`, which blends 4 pixels in one step, and only the edge pixels get a test.
+Each pixel is the same as before, on x86-64, arm64 and wasm, for 800 random shapes.
+
+`bench/draw_shapes.fern` draws 576 shapes of radius 8 to 97 on a frame of 512 by 256 pixels.
+The whole program runs 92,803,407 instructions in place of 205,562,095 on x86-64.
+
 ## The JPEG decoder (2026-11-26)
 
 The inverse transform of `std/jpeg` does two samples in one step, as lanes of `f64x2`.

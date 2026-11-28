@@ -1,0 +1,31 @@
+import "std/android/draw";
+
+// Discs, rings and rounded rectangles of many sizes on a frame of 512 by 256
+// pixels, some of them past its edges.
+function main(): i32 {
+  let f = draw.offscreen(512, 256);
+  let s = 7;
+  for round in 0..48 {
+    f.fill(0, 0, 512, 256, draw.rgb(round * 5, 30, 90));
+    for k in 0..12 {
+      s = s * 1103515245 + 12345 & 2147483647;
+      let cx = s % 600 - 44;
+      let cy = s / 600 % 300 - 22;
+      let r = 8 + s / 7 % 90;
+      let color = draw.rgba(s % 256, s / 256 % 256, 128, 96 + k * 13);
+      if (k % 3 == 0) {
+        f.disc(cx, cy, r, color);
+      } else if (k % 3 == 1) {
+        f.ring(cx, cy, r, 2 + k, color);
+      } else {
+        f.round_rect(cx - r, cy - r / 2, 2 * r, r, r / 3, color);
+      }
+    }
+  }
+  let acc = 0;
+  for y in 0..256 {
+    acc = acc * 31 + f.pixel(y * 2 + 1, y);
+  }
+  draw.release(f);
+  return (acc & 2147483647) % 97;
+}

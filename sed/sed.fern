@@ -1389,8 +1389,7 @@ function chars_of(t: u8[]): u8[][] {
   return out;
 }
 
-function translate_chars(ps: u8[], pairs: u8[][]): u8[] {
-  let h = buf_new(ps.len() + 1);
+function translate_chars(h: usize, ps: u8[], pairs: u8[][]): u8[] {
   let k = 0;
   while (k < ps.len()) {
     let n = bre.utf8_decode(ps, k).1;
@@ -1405,9 +1404,7 @@ function translate_chars(ps: u8[], pairs: u8[][]): u8[] {
     }
     k += n;
   }
-  let out = buf_take_bytes(h);
-  buf_free(h);
-  return out;
+  return buf_take_bytes(h);
 }
 
 // A pair of y matches a character of the text when its first n bytes are
@@ -1430,7 +1427,7 @@ function same_bytes(a: u8[], t: u8[], at: i32, n: i32): boolean {
 // blocks in the trace, and a mark for each e command that ran.
 struct Debug { cmds: u8[][], level: Cell[i32], ran: Cell[boolean[]] }
 
-struct Prog { cmds: Cmd[], rxs: Rx[], subs: Sub[], o: Opts, wfiles: WFile[], rnames: string[], where: string, delim: i32, debug: boolean, dbg: Debug }
+struct Prog { translation: usize, cmds: Cmd[], rxs: Rx[], subs: Sub[], o: Opts, wfiles: WFile[], rnames: string[], where: string, delim: i32, debug: boolean, dbg: Debug }
 
 function finish_program(c0: Comp): Prog {
   let c = c0;
@@ -1440,8 +1437,10 @@ function finish_program(c0: Comp): Prog {
     exit(EXIT_BAD_USAGE);
   }
   let cmds = c.cmds;
+  let needs_translation = false;
   for k in 0..cmds.len() {
     let op = cmds[k].op;
+    needs_translation = needs_translation || op == b'y';
     if (op == b'b' || op == b't' || op == b'T') {
       let name = cmds[k].name;
       let target = cmds.len();
@@ -1458,7 +1457,8 @@ function finish_program(c0: Comp): Prog {
   }
   let delim = if (o.zero) { 0 } else { 10 };
   let none: u8[][] = [];
-  let p = Prog { cmds: cmds, rxs: c.rxs, subs: c.subs, o: o, wfiles: c.wfiles, rnames: c.rnames, where: where, delim: delim, debug: o.debug, dbg: Debug { cmds: none, level: cell_new(0), ran: cell_new(falses(0)) } };
+  let translation = if (needs_translation) { buf_new(64) } else { 0 as usize };
+  let p = Prog { translation: translation, cmds: cmds, rxs: c.rxs, subs: c.subs, o: o, wfiles: c.wfiles, rnames: c.rnames, where: where, delim: delim, debug: o.debug, dbg: Debug { cmds: none, level: cell_new(0), ran: cell_new(falses(0)) } };
   if (!o.debug) {
     return p;
   }
@@ -2655,7 +2655,7 @@ function exec_cmd(p: Prog, own r: Run, pc: i32, cmd: Cmd): (Run, i32) {
     b'w' => (output_ps(p, r, cmd.out + 3), next),
     b'W' => (output_first(p, r, cmd.out + 3), next),
     b'x' => (Run { ...r, ps: r.hold, chomped: r.hchomped, hold: r.ps, hchomped: r.chomped }, next),
-    b'y' => (Run { ...r, ps: if (cmd.table.len() > 0 || !p.o.utf8) { translate(r.ps, cmd.table) } else { translate_chars(r.ps, cmd.ymap) } }, next),
+    b'y' => (Run { ...r, ps: if (cmd.table.len() > 0 || !p.o.utf8) { translate(p.translation, r.ps, cmd.table) } else { translate_chars(p.translation, r.ps, cmd.ymap) } }, next),
     b'z' => (Run { ...r, ps: [] }, next),
     _ => (r, next),
   };
@@ -2675,12 +2675,9 @@ function exit_code(cmd: Cmd): i32 {
   return cmd.num as i32;
 }
 
-function translate(ps: u8[], table: u8[]): u8[] {
-  let h = buf_new(ps.len() + 1);
+function translate(h: usize, ps: u8[], table: u8[]): u8[] {
   buf_push_bytes_mapped(h, ps, table);
-  let out = buf_take_bytes(h);
-  buf_free(h);
-  return out;
+  return buf_take_bytes(h);
 }
 
 // c writes its text at the end of a range, and on every line without one.
@@ -3681,6 +3678,9 @@ function main(): i32 {
   r = process(p, r);
   close_all(r);
   close_outputs(r);
+  if (p.translation != 0 as usize) {
+    buf_free(p.translation);
+  }
   if (r.bad) {
     return EXIT_BAD_INPUT;
   }
