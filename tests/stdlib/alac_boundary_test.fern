@@ -190,6 +190,17 @@ function window_fields(): test.TestOutcome {
       input = input.append(source[i]);
     }
     for at in 0..size * 8 + 1 {
+      let expected_window = 0u64;
+      for i in 0..64 {
+        let bit = at + i;
+        expected_window = expected_window << 1u64;
+        if (bit < size * 8) {
+          expected_window |= (input[bit / 8] >> (7 - bit % 8) as u8 & 1u8) as u64;
+        }
+      }
+      if (bits.window(input, at as i64) != expected_window) {
+        return test.fail("full window at bit " + at.to_string() + " of " + size.to_string() + " bytes");
+      }
       let limit = if (size * 8 - at < 32) { size * 8 - at } else { 32 };
       for width in 0..limit + 1 {
         let expected = 0u32;
