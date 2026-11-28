@@ -6689,13 +6689,17 @@ function emit_inner_mul_add_f64(s: asmcore.EmitState): asmcore.EmitState {
   return s.need("heap");
 }
 
+function result_word_reg(word: i32): string {
+  return ["%rdx", "%rcx", "%r11"][word];
+}
+
 function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
   if (o.kind_tag == ir.K_RET_WORD || o.kind_tag == ir.K_CALL_WORD) {
-    let reg: string = ["rdx", "rcx", "r11"][o.i32_imm];
+    let reg = result_word_reg(o.i32_imm);
     if (o.kind_tag == ir.K_RET_WORD) {
-      return s.write("    popq %" + reg + "\n    pushq %" + reg + "\n");
+      return s.write("    popq " + reg + "\n    pushq " + reg + "\n");
     }
-    return s.write("    pushq %" + reg + "\n");
+    return s.write("    pushq " + reg + "\n");
   }
   if (o.kind_tag == ir.K_ARR_RESERVE) {
     s = s.write("    popq %rdi\n    testl %edi, %edi\n    js __fern_oob_abort\n    movl %edi, %edi\n");
@@ -10819,6 +10823,14 @@ function ssa_dyn_dispatch(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): 
 
 function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmcore.EmitState): asmcore.EmitState {
   let kind = r.ops[ins.imm].kind_tag;
+  if (kind == ir.K_RET_WORD || kind == ir.K_CALL_WORD) {
+    let reg = result_word_reg(r.ops[ins.imm].i32_imm);
+    s = asmcore.ssa_x0_forget(s);
+    if (kind == ir.K_RET_WORD) {
+      s = ssa_load(reg_of, ins.args[0], reg, s);
+    }
+    return ssa_store(reg_of, ins.result, reg, s);
+  }
   if (kind == ir.K_PTR_WIDTH || ir.is_sha_hw_op(kind)) {
     if (reg_of[ins.result] == -1) {
       return s;

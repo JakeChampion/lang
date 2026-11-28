@@ -585,9 +585,13 @@ function emit_count_below_u64_arm64(s: asmcore.EmitState): asmcore.EmitState {
   return s.write(c_done + ":\n    str x7, [sp, #-16]!\n");
 }
 
+function result_word_reg(word: i32): string {
+  return "x" + util.i32_to_string(word + 1);
+}
+
 function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
   if (o.kind_tag == ir.K_RET_WORD || o.kind_tag == ir.K_CALL_WORD) {
-    let reg = "x" + util.i32_to_string(o.i32_imm + 1);
+    let reg = result_word_reg(o.i32_imm);
     if (o.kind_tag == ir.K_RET_WORD) {
       return s.write("    ldr " + reg + ", [sp], #16\n    str " + reg + ", [sp, #-16]!\n");
     }
@@ -7012,6 +7016,14 @@ function ssa_dyn_dispatch(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): 
 
 function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmcore.EmitState): asmcore.EmitState {
   let kind = r.ops[ins.imm].kind_tag;
+  if (kind == ir.K_RET_WORD || kind == ir.K_CALL_WORD) {
+    let reg = result_word_reg(r.ops[ins.imm].i32_imm);
+    s = asmcore.ssa_x0_forget(s);
+    if (kind == ir.K_RET_WORD) {
+      s = ssa_load(reg_of, ins.args[0], reg, s);
+    }
+    return ssa_store(reg_of, ins.result, reg, s);
+  }
   if (kind == ir.K_PTR_WIDTH || ir.is_sha_hw_op(kind)) {
     if (reg_of[ins.result] == -1) {
       return s;
