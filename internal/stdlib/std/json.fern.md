@@ -778,14 +778,11 @@ const JSON_NOT_WS: u8[] = [
 
 ```fern
 <<17 function __json_ws(s: string, i: i32): i32>>=
-// Tokens start above the space byte. Check them before testing the four
-// whitespace characters allowed by JSON.
+// JSON whitespace is tab, LF, CR or space (bytes 9, 10, 13 and 32).
+// Bound the shift before testing the corresponding bit.
 @inline
 function __json_is_ws(b: i32): boolean {
-  if (b > 32) {
-    return false;
-  }
-  return b == 32 || b == 9 || b == 10 || b == 13;
+  return b <= 32 && (0x100002600u64 >> b as u64 & 1u64) != 0u64;
 }
 
 @inline

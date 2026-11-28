@@ -159,7 +159,10 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 
   `--word-diff` with each of its forms, `--word-diff-regex=`,
   `--color-words` and `diff.wordRegex` show the patch as a diff of
-  words. `--color-moved` with each of its forms, `--color-moved-ws=`,
+  words. The diff driver named in `.gitattributes` supplies its built-in
+  or configured word pattern. An explicit `--word-diff-regex` takes
+  precedence over the driver, and the driver takes precedence over
+  `diff.wordRegex`. `--color-moved` with each of its forms, `--color-moved-ws=`,
   `diff.colorMoved` and `diff.colorMovedWS` give the moved lines the
   colors of git. The patch
   has the header lines of git, the renames with their similarity, the
@@ -365,10 +368,7 @@ With git 2.43, these settings, messages and merges are also different:
   that names the part. It also stops at a state of the renames that
   git takes for an internal error.
 
-- The other parts of a driver of the attribute `diff`:
-  the built-in word regexes for `--word-diff`, and `textconv`.
-  A configured `diff.NAME.wordRegex` takes precedence over `diff.wordRegex`.
-  An explicit `--word-diff-regex` takes precedence over both.
+- The `textconv` setting for a driver of the attribute `diff`.
 
 - The pager. `--color=auto` and `color.ui=auto` give colors only to a
   terminal, as git does without a pager.
