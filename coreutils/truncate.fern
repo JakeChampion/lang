@@ -335,7 +335,19 @@ function measure(w: Writer, cfg: Cfg, name: string): (Info, boolean) {
   }
   match (w.stat()) {
     Ok(st) => {
-      return (Info { size: st.size, blksize: st.blksize }, true);
+      let size = st.size;
+      if (cfg.rel != rm_abs() && !cfg.has_ref && !st.is_file) {
+        match (w.seek(0i64, 2)) {
+          Ok(end) => {
+            size = end;
+          },
+          Err(e) => {
+            gnu.error("cannot get the size of " + gnu.quotea(name) + ": " + gnu.io_error_text(e));
+            return (Info { size: 0i64, blksize: st.blksize }, false);
+          }
+        }
+      }
+      return (Info { size: size, blksize: st.blksize }, true);
     },
     Err(e) => {
       gnu.error("cannot fstat " + gnu.quotea(name) + ": " + gnu.io_error_text(e));
@@ -368,29 +380,11 @@ function resize(w: Writer, cfg: Cfg, info: Info, name: string): boolean {
   }
 }
 
-function missing_is_skipped(name: string): (boolean, boolean) {
-  match (stat(name)) {
-    Ok(_) => {
-      return (false, true);
-    },
-    Err(e) => {
-      if (errno.of(e) == errno.ENOENT) {
-        return (true, true);
-      }
-      gnu.error("cannot open " + gnu.quotea(name) + " for writing: " + gnu.io_error_text(e));
-      return (true, false);
-    }
-  }
-}
-
 function do_file(cfg: Cfg, name: string): boolean {
-  if (cfg.no_create) {
-    let skip: (boolean, boolean) = missing_is_skipped(name);
-    if (skip.0) {
-      return skip.1;
-    }
-  }
-  match (open_appender(name)) {
+  // Open for writing without truncation. A FIFO with no reader must fail
+  // immediately, and -c must never create the target of a dangling link.
+  let flags = if (cfg.no_create) { 2 } else { 3 };
+  match (open_writer_with(name, flags)) {
     Ok(w) => {
       let ok = false;
       let got: (Info, boolean) = measure(w, cfg, name);
@@ -401,6 +395,9 @@ function do_file(cfg: Cfg, name: string): boolean {
       return ok;
     },
     Err(e) => {
+      if (cfg.no_create && errno.of(e) == errno.ENOENT) {
+        return true;
+      }
       gnu.error("cannot open " + gnu.quotea(name) + " for writing: " + gnu.io_error_text(e));
       return false;
     }
@@ -444,7 +441,26 @@ function scan_options(): (Scan, string[]) {
 function reference_size(name: string): i64 {
   match (stat(name)) {
     Ok(st) => {
-      return st.size;
+      if (st.is_file) {
+        return st.size;
+      }
+      let end = match (open_reader_with(name, 2)) {
+        Ok(r) => {
+          let got = r.seek(0i64, 2);
+          r.close();
+          got
+        },
+        Err(e) => Err(e),
+      };
+      match (end) {
+        Ok(size) => {
+          return size;
+        },
+        Err(e) => {
+          gnu.error("cannot get the size of " + gnu.quotea(name) + ": " + gnu.io_error_text(e));
+          exit(1);
+        }
+      }
     },
     Err(e) => {
       gnu.error("cannot stat " + gnu.quotea(name) + ": " + gnu.io_error_text(e));
