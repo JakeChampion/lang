@@ -958,7 +958,7 @@ function excludes_file(bytes: u8[]): string {
   // unrelated lines contain invalid UTF-8 so the captured path can be validated.
   let text = match (utf8.from_bytes(bytes)) {
     Ok(valid) => valid,
-    Err(_) => utf8.from_bytes(bytes.map((b: u8): u8 => if (b < 128u8) { b } else { b'!' })).unwrap_or("")
+    Err(_) => utf8.from_bytes(bytes.map((b: u8): u8 => if (b < 128u8) { b } else { b'!' })).unwrap_or(""),
   };
   let Some(captures) = re.captures(text) else {
     return "";

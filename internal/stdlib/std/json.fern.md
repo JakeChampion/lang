@@ -782,7 +782,7 @@ const JSON_NOT_WS: u8[] = [
 // Bound the shift before testing the corresponding bit.
 @inline
 function __json_is_ws(b: i32): boolean {
-  return (b <= 32) && ((0x100002600u64 >> (b as u64)) & 1u64) != 0u64;
+  return b <= 32 && (0x100002600u64 >> b as u64 & 1u64) != 0u64;
 }
 
 @inline
