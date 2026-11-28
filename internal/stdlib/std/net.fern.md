@@ -366,7 +366,6 @@ pub function (a: IpAddr) is_global(): boolean {
       }
     }
   }
-  return false;
 }
 
 pub function (a: IpAddr) embedded_v4(bits: i32): Option[IpAddr] {
@@ -381,7 +380,6 @@ pub function (a: IpAddr) embedded_v4(bits: i32): Option[IpAddr] {
       return Some(V4(__nat64_bytes(b, bits)));
     }
   }
-  return None;
 }
 ```
 
@@ -1573,7 +1571,6 @@ pub function read_watched_until(sock: Socket, max: i32, wait: time.Duration, int
       }
     }
   }
-  return Ok(Elapsed);
 }
 ```
 

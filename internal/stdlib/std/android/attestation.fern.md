@@ -167,7 +167,6 @@ pub function level_name(l: SecurityLevel): string {
       return "StrongBox";
     }
   }
-  return "";
 }
 
 pub function boot_state_name(s: BootState): string {
@@ -185,7 +184,6 @@ pub function boot_state_name(s: BootState): string {
       return "failed";
     }
   }
-  return "";
 }
 ```
 
@@ -235,7 +233,6 @@ pub function (e: AttestationError) message(): string {
       return "attestation: the challenge is not the expected value";
     }
   }
-  return "";
 }
 
 function __d[T](r: Result[T, der.DerError]): Result[T, AttestationError] {
@@ -247,7 +244,6 @@ function __d[T](r: Result[T, der.DerError]): Result[T, AttestationError] {
       return Err(Malformed(e.message()));
     }
   }
-  return Err(Malformed("DER"));
 }
 ```
 
@@ -352,7 +348,6 @@ pub function (a: Authorizations) has(tag: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 // The INTEGER value of the tag, or None when the list has no such INTEGER.
@@ -479,7 +474,6 @@ pub function description(c: x509.Certificate): Result[KeyDescription, Attestatio
       return Err(NoDescription);
     }
   }
-  return Err(NoDescription);
 }
 ```
 

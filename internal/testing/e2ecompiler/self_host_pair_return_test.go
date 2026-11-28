@@ -1253,6 +1253,71 @@ function main(): i32 {
 }
 `
 
+const pairTupleRecordProg = `import "std/bench";
+
+struct Bits { at: i32, bit: i32, bad: boolean }
+
+// The fields of Bits return in three lanes beside the u64.
+@noinline function take(own b: Bits): (Bits, u64) {
+  return (Bits { at: b.at + 1, bit: b.bit, bad: b.bad }, 1u64);
+}
+
+// Each return builds the record.
+@noinline function step(own b: Bits, up: boolean): (Bits, u64) {
+  if (up) {
+    return (Bits { at: b.at + 1, bit: b.bit, bad: false }, 1u64);
+  }
+  return (Bits { at: b.at - 1, bit: b.bit + 1, bad: true }, 4u64);
+}
+
+// The callee keeps its parameter whole, so the loop reuses one box.
+@noinline function update(own b: Bits): (Bits, u64) {
+  return (Bits { ...b, at: b.at + 1 }, 2u64);
+}
+
+// The callee returns a box that it does not build.
+@noinline function pick(a: Bits[], i: i32): (Bits, u64) {
+  return (a[i], 3u64);
+}
+
+function main(): i32 {
+  let a: Bits[] = [];
+  for i in 0..10 {
+    a = a.append(Bits { at: i, bit: 1, bad: false });
+  }
+  let b = Bits { at: 0, bit: 3, bad: false };
+  let c = Bits { at: 0, bit: 0, bad: false };
+  let u = Bits { at: a.len() - 10, bit: 5, bad: true };
+  let total: u64 = 0u64;
+  let before: i64 = bench.alloc_count();
+  for i in 0..100 {
+    let (nb, n) = take(b);
+    b = nb;
+    let (nc, m) = step(c, i % 3 != 0);
+    c = nc;
+    let (nu, k) = update(u);
+    u = nu;
+    let (x, q) = pick(a, i % 10);
+    if (b.at != i + 1 || b.bit != 3 || b.bad || x.at != i % 10 || x.bit != 1 || u.bit != 5 || !u.bad) {
+      return 1;
+    }
+    total = total + n + m + k + q;
+  }
+  let allocated: i64 = bench.alloc_count() - before;
+  print(allocated.to_string());
+  if (allocated != 0i64) {
+    return 2;
+  }
+  if (c.at != 32 || c.bit != 34 || !c.bad || u.at != 100 || total != 802u64) {
+    return 1;
+  }
+  if (__rc_underflow_count() != 0) {
+    return 99;
+  }
+  return 0;
+}
+`
+
 const pairRecordGuardsProg = `import "core/mem";
 import "std/bench";
 
@@ -1739,7 +1804,7 @@ function main(): i32 {
 
 func TestSelfHostPairReturn(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
+	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
 	for _, prog := range progs {
 		for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 			t.Run(prog.name+"/"+target, func(t *testing.T) {

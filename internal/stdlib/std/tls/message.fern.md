@@ -192,7 +192,6 @@ pub function (e: MsgError) message(): string {
       return "tls message: a type " + t.to_string() + " message of " + n.to_string() + " bytes is over the limit";
     }
   }
-  return "";
 }
 ```
 
@@ -268,7 +267,6 @@ pub function (m: Message) kind(): i32 {
       return KEY_UPDATE;
     }
   }
-  return 0;
 }
 ```
 
@@ -419,7 +417,6 @@ function __body(m: Message): u8[] {
       return [0 as u8];
     }
   }
-  return [];
 }
 ```
 

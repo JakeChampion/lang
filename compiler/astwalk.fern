@@ -787,7 +787,6 @@ pub function splice_stmts_with_lambda(stmts: ast.Stmt[], visit: (ast.Stmt) => as
         return x;
       }
     }
-    return x;
   });
   return splice_own(mapped, visit);
 }

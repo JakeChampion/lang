@@ -261,7 +261,6 @@ function rho_u64(n: u64): u64 {
     }
     a = a + 1 as u64;
   }
-  return n;
 }
 
 function rho_try(n: u64, ninv: u64, one: u64, a: u64): u64 {
@@ -512,7 +511,6 @@ function rho_big(n: bigint.BigInt): bigint.BigInt {
     }
     c = c.add(one);
   }
-  return n;
 }
 
 function rho_try_big(n: bigint.BigInt, c: bigint.BigInt): bigint.BigInt {

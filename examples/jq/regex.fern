@@ -729,7 +729,6 @@ function parse_flag_group(outer: Parser, ps: Parser): (Node, Parser) {
     }
     q = Parser { ...q, at: q.at + 1 };
   }
-  return (NEmpty, q);
 }
 
 // `[...]` after its bracket.
@@ -806,7 +805,6 @@ function class_items(ps: Parser): (i32[], Parser) {
       ranges = ranges.append(lo).append(lo);
     }
   }
-  return (ranges, q);
 }
 
 // The ranges of a set, as plain ranges: the complement when it is negated.

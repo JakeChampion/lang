@@ -591,7 +591,6 @@ function proc_reader(r: Reader, name: string, st0: State, o: Opts, w0: io_buffer
       }
     }
   }
-  return Emit { st: st, w: w };
 }
 
 function proc_file(path: string, st: State, o: Opts, w: io_buffered.BufWriter): Emit {
@@ -609,7 +608,6 @@ function proc_file(path: string, st: State, o: Opts, w: io_buffered.BufWriter): 
       return Emit { st: State { ...st, status: 1 }, w: w2 };
     }
   }
-  return Emit { st: st, w: w };
 }
 
 function delimiters(cc: string): (u8[], u8[], u8[]) {

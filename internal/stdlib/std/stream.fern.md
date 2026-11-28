@@ -87,7 +87,6 @@ pub function (s: ByteStream) fault(): Option[StreamFault] {
       return None;
     }
   }
-  return None;
 }
 ```
 
@@ -226,7 +225,6 @@ pub function (s: ByteStream) read_line(): (Result[Option[string], utf8.Utf8Error
       return (__line_text(line_bytes), cur);
     }
   }
-  return (Ok(None), cur);
 }
 
 function __line_text(line: u8[]): Result[Option[string], utf8.Utf8Error] {

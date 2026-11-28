@@ -14861,7 +14861,7 @@ pub function resolve_dyn_traits(mod: Module): Module {
   for fd in mod.funcs {
     let own: string[] = [];
     let base = "";
-    if (fd.receiver_type.len() > 0 && !ends_with_array_brackets(fd.receiver_type)) {
+    if (fd.receiver_type.len() > 0 && !fd.receiver_type.ends_with("[]")) {
       base = receiver_base(fd.receiver_type);
       if (fd.impl_trait.len() > 0) {
         own = own.append(fd.impl_trait);
@@ -14872,7 +14872,7 @@ pub function resolve_dyn_traits(mod: Module): Module {
   }
   let ix = util.name_index(bases);
   for im in impls_with_derives(mod) {
-    if (im.trait_name.len() > 0 && !ends_with_array_brackets(im.impl_type)) {
+    if (im.trait_name.len() > 0 && !im.impl_type.ends_with("[]")) {
       let bn = receiver_base(im.impl_type);
       for ri in trait_closure(mod.trait_reqs, im.trait_name, im.trait_module) {
         let req = mod.trait_reqs[ri];
@@ -14894,11 +14894,6 @@ pub function resolve_dyn_traits(mod: Module): Module {
     out = out.append(fd);
   }
   return Module { ...mod, funcs: out };
-}
-
-function ends_with_array_brackets(t: string): boolean {
-  let n = t.len();
-  return n >= 2 && t.ends_with("[]");
 }
 
 function answering_method(funcs: FuncDecl[], ix: util.NameIndex, bn: string, m: string, tn: string): i32 {

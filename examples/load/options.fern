@@ -268,7 +268,6 @@ pub function parse(args: string[]): Parsed {
       return Failed(why);
     }
   }
-  return Failed("give one URL");
 }
 
 function given(o: Options, name: string): boolean {

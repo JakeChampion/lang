@@ -310,9 +310,123 @@ func TestSelfHostLintRules(t *testing.T) {
 		"    function is complex and mostly untested: complexity^2 * (1 - coverage)^3 + complexity, scored from the -cover run -lint-cover names\n" +
 		"    option change-risk.max = 30 (default)\n" +
 		"modern-form  [allow]\n" +
-		"    an annotation that the initializer already gives, `x = x op e` for `x op= e`, or `0 - e` for `-e`\n"
+		"    an annotation that the initializer already gives, `x = x op e` for `x op= e`, or `0 - e` for `-e`\n" +
+		"unreachable-code  [warn]\n" +
+		"    a statement after a return, a break, a continue, or a branch, match or endless loop that leaves on every path\n"
 	if err != nil || string(out) != want {
 		t.Errorf("-lint-rules: %v\n--- got ---\n%s--- want ---\n%s", err, out, want)
+	}
+}
+
+// A statement after one that leaves on every path is a finding, at the first
+// such statement of each block. A loop that can break, a branch with no else
+// and a call do not leave, because the parse tree has no scopes.
+func TestSelfHostLintUnreachableCode(t *testing.T) {
+	src := `enum Shape { Circle(i32), Square(i32) }
+
+function after_return(n: i32): i32 {
+  return n;
+  let dead = n;
+  return dead;
+}
+
+function after_match(s: Shape): i32 {
+  match (s) {
+    Circle(r) => {
+      return r;
+    },
+    Square(w) => {
+      return w;
+    }
+  }
+  return 0;
+}
+
+function after_if_else(n: i32): i32 {
+  if (n > 0) {
+    return 1;
+  } else {
+    return 2;
+  }
+  return 3;
+}
+
+function after_endless_loop(n: i32): i32 {
+  let i = 0;
+  while (true) {
+    for j in 0..n {
+      if (j == 2) {
+        break;
+      }
+    }
+    if (i > n) {
+      return i;
+    }
+    i += 1;
+  }
+  return 0;
+}
+
+function in_loop_and_lambda(n: i32): i32 {
+  let i = 0;
+  while (i < n) {
+    i += 1;
+    continue;
+    i += 2;
+  }
+  let f = (x: i32): i32 => {
+    return x;
+    return 0;
+  };
+  return f(i);
+}
+
+function reachable(n: i32): i32 {
+  let i = 0;
+  outer: while (true) {
+    while (true) {
+      break outer;
+    }
+  }
+  while (true) {
+    if (i > n) {
+      break;
+    }
+    i += 1;
+  }
+  if (n > 0) {
+    return 1;
+  }
+  exit(1);
+  return i;
+}
+
+function allowed(n: i32): i32 {
+  return n;
+  // fern-lint: allow unreachable-code
+  return 0;
+}
+`
+	files := map[string]string{"t.fern": src}
+	out, code := lintRun(t, files, "-q", "-lint-set", "cyclomatic-complexity=allow", "t.fern")
+	want := "t.fern:5:3: warning[unreachable-code]: this statement cannot run: the statement before it leaves on every path\n" +
+		"t.fern:18:3: warning[unreachable-code]: this statement cannot run: the statement before it leaves on every path\n" +
+		"t.fern:27:3: warning[unreachable-code]: this statement cannot run: the statement before it leaves on every path\n" +
+		"t.fern:43:3: warning[unreachable-code]: this statement cannot run: the statement before it leaves on every path\n" +
+		"t.fern:51:5: warning[unreachable-code]: this statement cannot run: the statement before it leaves on every path\n" +
+		"t.fern:55:5: warning[unreachable-code]: this statement cannot run: the statement before it leaves on every path\n" +
+		"6 warnings generated\n"
+	if code != 0 || out != want {
+		t.Errorf("exit %d\n--- got ---\n%s--- want ---\n%s", code, out, want)
+	}
+	if out, code := lintRun(t, files, "-q", "-lint-set", "cyclomatic-complexity=allow", "-lint-set", "unreachable-code=deny", "t.fern"); code != 1 || !strings.Contains(out, "error[unreachable-code]") {
+		t.Errorf("deny: exit %d\n%s", code, out)
+	}
+	if out, code := lintRun(t, files, "-lint-set", "cyclomatic-complexity=allow", "-lint-set", "unreachable-code=allow", "t.fern"); code != 0 || out != "" {
+		t.Errorf("allow: exit %d, output %q", code, out)
+	}
+	if out, code := lintRun(t, files, "-lint-opt", "unreachable-code.max=3", "t.fern"); code != 2 || !strings.Contains(out, "unreachable-code has no options") {
+		t.Errorf("option: exit %d, output %q", code, out)
 	}
 }
 

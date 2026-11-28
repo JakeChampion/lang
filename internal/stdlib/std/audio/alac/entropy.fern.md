@@ -68,7 +68,7 @@ pub function rice(input: [u8], at: i64, k: i32, escape: i32): Result[(i64, u32),
     return Err(pcm.Truncated);
   }
   // One window holds the nine-bit prefix with the escape or the suffix and its extra bit.
-  let window = bits.window(input, at);
+  let window = bits.window_prefix(input, at);
   let ones = (~window).leading_zeros();
   let prefix = if (ones < 9) { ones as u32 } else { 9u32 };
   let used = if (prefix == 9u32) { 9 } else { prefix as i32 + 1 };

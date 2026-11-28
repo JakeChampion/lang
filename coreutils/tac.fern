@@ -263,7 +263,6 @@ function tac_backward(src: Src, name: string, size: i64, o: Out, s: Settings): O
     bound = m0;
     first_time = false;
   }
-  return out;
 }
 
 function hold_stream(r: Reader, name: string, o: Out): (Out, u8[], boolean) {

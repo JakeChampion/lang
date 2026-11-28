@@ -148,7 +148,6 @@ function read_body(own s: source.Src, used: i32, kind: string, args: string[]): 
       return (s, Ok(Parsed { stanza: Stanza { kind: kind, args: args, body: body }, used: used }));
     }
   }
-  return (s, Err(""));
 }
 
 // age's StanzaReader.ReadStanza.
@@ -280,7 +279,6 @@ pub function parse(own s: source.Src): (source.Src, Result[Header, string]) {
       }
     }
   }
-  return (s, Err(""));
 }
 
 // A stanza as the header holds it: the body is in lines of 64 columns, and

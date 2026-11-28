@@ -412,7 +412,6 @@ function src_line(s0: Src): Record {
     }
     return Record { src: s, line: !is_ff || text.to > text.from, ff: is_ff, text: text };
   }
-  return Record { src: s, line: false, ff: false, text: empty_text() };
 }
 
 function parse_int(s: string): (i64, boolean) {

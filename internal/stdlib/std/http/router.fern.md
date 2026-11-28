@@ -125,7 +125,6 @@ pub function (p: Params) param(name: string): Result[string, http.HttpError] {
       return Err(http.fail(500, "the route binds no path parameter " + name));
     }
   }
-  return Err(http.fail(500, "the route binds no path parameter " + name));
 }
 
 pub function (p: Params) int(name: string): Result[i32, http.HttpError] {
@@ -138,7 +137,6 @@ pub function (p: Params) int(name: string): Result[i32, http.HttpError] {
       return Err(http.fail(400, "path parameter " + name + " is not an integer: " + v));
     }
   }
-  return Err(http.fail(400, "path parameter " + name + " is not an integer: " + v));
 }
 ```
 
@@ -193,7 +191,6 @@ pub function (e: RouteError) message(): string {
       return "http router: pattern " + p + " conflicts with " + other;
     }
   }
-  return "";
 }
 
 pub function new[P](): Router[P] {
@@ -218,7 +215,6 @@ pub function (r: Router[P]) route(pattern: string, handler: (HttpRequest, Params
       return Router { ...r, refused: Some(e) };
     }
   }
-  return r;
 }
 
 pub function (r: Router[P]) get(path: string, handler: (HttpRequest, Params, P) => Result[HttpResponse, dyn http.ToResponse]): Router[P] {
@@ -254,7 +250,6 @@ pub function (r: Router[P]) check(): Result[Router[P], RouteError] {
       return Ok(r);
     }
   }
-  return Ok(r);
 }
 
 pub function (r: Router[P]) handle(req: HttpRequest, plat: P): HttpResponse {
@@ -524,7 +519,6 @@ function __bound_name(seg: Segment): string {
       return "";
     }
   }
-  return "";
 }
 
 function __segment(pattern: string, s: string, last: boolean): Result[Segment, RouteError] {
@@ -688,7 +682,6 @@ function __is_rest(s: Segment): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __segment_relation(a: Segment, b: Segment): i32 {
@@ -706,7 +699,6 @@ function __segment_relation(a: Segment, b: Segment): i32 {
       return __param_relation(b);
     }
   }
-  return REL_APART;
 }
 
 function __literal_relation(x: string, b: Segment): i32 {
@@ -727,7 +719,6 @@ function __literal_relation(x: string, b: Segment): i32 {
       return REL_NARROWER;
     }
   }
-  return REL_APART;
 }
 
 function __param_relation(b: Segment): i32 {
@@ -745,6 +736,5 @@ function __param_relation(b: Segment): i32 {
       return REL_NARROWER;
     }
   }
-  return REL_APART;
 }
 ```

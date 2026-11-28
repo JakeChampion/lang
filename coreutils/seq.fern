@@ -1063,7 +1063,6 @@ function print_numbers(own o: io_buffered.BufWriter, b: Block, f: Fmt, first: ld
     out = d.1;
     i = i + 1 as i64;
   }
-  return (w, out);
 }
 
 function prints_as_last(f: Fmt, x: ld.LD, prev: ld.LD, last: ld.LD): boolean {

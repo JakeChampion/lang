@@ -169,7 +169,6 @@ function check_filesystem(name: string): boolean {
       return false;
     }
   }
-  return true;
 }
 
 function check_name(name: string, posix: boolean, shape: boolean): boolean {

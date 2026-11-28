@@ -72,7 +72,6 @@ function password_line(r: Reader): Result[u8[], string] {
       out = out.append(c);
     }
   }
-  return Ok(out);
 }
 
 // x/term's ReadPassword: the terminal echoes nothing while the user types.
@@ -158,7 +157,6 @@ function read_byte(r: Reader): Result[u8, string] {
     }
     return Err("EOF");
   }
-  return Err("EOF");
 }
 
 // x/term's Terminal.ReadLine for a terminal with no prompt and the default
@@ -597,7 +595,6 @@ function edit_line(r: Reader, w: Writer): Result[u8[], string] {
     }
     rest = rest.concat(b);
   }
-  return Err("EOF");
 }
 
 // age's term.ReadPublic: the prompt, then a line that the terminal shows.

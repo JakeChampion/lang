@@ -1,3 +1,4 @@
+import "std/result";
 import "std/string";
 import "std/array";
 import "std/i64";
@@ -217,7 +218,6 @@ function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
       }
     }
   }
-  return (c, None);
 }
 
 function read_size(): i32 {
@@ -410,6 +410,28 @@ function job_label(job: Job): string {
   return gnu.quotef(job.path);
 }
 
+function count_bytes(r: Reader, show: Show): (Counts, Option[IoError]) {
+  let skipped = 0i64;
+  if let Ok(st) = r.stat() {
+    if (st.is_file && st.size > 0i64) {
+      if let Ok(start) = r.seek(0i64, 1) {
+        // procfs can report zero and sysfs a whole page for a short file.
+        // Every native target's page size is a multiple of 4096.
+        let exact = st.size % 4096i64 != 0i64;
+        let target = if (exact) { st.size } else if (st.blksize > 0i64) { st.size - st.blksize } else { 0i64 };
+        if (target > start && r.seek(target, 0).is_ok()) {
+          skipped = target - start;
+          if (exact) {
+            return (Counts { ...zero_counts(), bytes: skipped }, None);
+          }
+        }
+      }
+    }
+  }
+  let (count, err) = count_stream(r, show);
+  return (Counts { ...count, bytes: count.bytes + skipped }, err);
+}
+
 function count_job(job: Job, show: Show, o: io_buffered.BufWriter, stdin_names: boolean): Done {
   let w = o;
   if (stdin_names && job.path == "-") {
@@ -435,19 +457,8 @@ function count_job(job: Job, show: Show, o: io_buffered.BufWriter, stdin_names: 
         return Done { counts: zero_counts(), counted: false, failed: true, w: w };
       }
     }
-    if (show.bytes && !show.lines && !show.words && !show.chars && !show.maxlen) {
-      match (stat(job.path)) {
-        Ok(st) => {
-          if (st.is_file) {
-            r.close();
-            return Done { counts: Counts { ...zero_counts(), bytes: st.size }, counted: true, failed: false, w: w };
-          }
-        },
-        Err(_) => {}
-      }
-    }
   }
-  let res: (Counts, Option[IoError]) = count_stream(r, show);
+  let res = if (job.path != "-" && show.bytes && !show.lines && !show.words && !show.chars && !show.maxlen) { count_bytes(r, show) } else { count_stream(r, show) };
   if (job.path != "-") {
     r.close();
   }

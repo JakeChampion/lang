@@ -217,7 +217,6 @@ impl[I: Iterator[T], T] Iterator[T] for Filtered[I, T] {
         }
       }
     }
-    return None;
   }
 }
 
@@ -259,7 +258,6 @@ impl[I: Iterator[T], T] Iterator[T] for Skipped[I, T] {
         }
       }
     }
-    return None;
   }
 }
 

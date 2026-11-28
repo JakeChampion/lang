@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSelfHostExampleGitUnit(t *testing.T) {
@@ -132,6 +134,58 @@ func gitFixture(t *testing.T, oracle gitTool, dir string, run gitRun) (commit, t
 	return must("", "rev-parse", "HEAD"), must("", "rev-parse", "HEAD^{tree}"), must("", "rev-parse", "HEAD:a.txt")
 }
 
+// A batch client reads each complete response before it sends the next name.
+func gitInteractiveBatch(t *testing.T, oracle, port gitTool, dir, blob, mode string) {
+	t.Helper()
+	cmd := port.cmd("cat-file", mode)
+	cmd.Dir = dir
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	output, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	defer writer.Close()
+	cmd.Stdout = writer
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if cmd.ProcessState == nil {
+			cmd.Process.Kill()
+			cmd.Wait()
+		}
+	}()
+	writer.Close()
+	for _, name := range []string{blob, "missing-name", blob + "\r", "HEAD:a.txt"} {
+		want, stderr, code := oracle.run(t, dir, name+"\n", "cat-file", mode)
+		if code != 0 {
+			t.Fatalf("git %s: %s", mode, stderr)
+		}
+		if _, err := io.WriteString(input, name+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		if err := output.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		got := make([]byte, len(want))
+		if _, err := io.ReadFull(output, got); err != nil {
+			t.Fatalf("%s reply for %q with stdin open: %v", mode, name, err)
+		}
+		if string(got) != want {
+			t.Fatalf("%s reply for %q = %q, want %q", mode, name, got, want)
+		}
+	}
+	input.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestSelfHostExampleGitAgainstGit runs each command with git and with the
 // port in one repository, at the top and in a directory below it. The
 // standard output, the standard error output and the exit status are those
@@ -144,6 +198,9 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			for _, mode := range []string{"--batch", "--batch-check"} {
+				t.Run(mode, func(t *testing.T) { gitInteractiveBatch(t, oracle, port, top, blob, mode) })
+			}
 			zero := strings.Repeat("0", len(commit))
 			cases := []struct {
 				stdin string

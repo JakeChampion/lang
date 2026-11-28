@@ -651,7 +651,6 @@ function add_field_list(specs: Spec[], str: string): Spec[] {
     }
     i = j + 1;
   }
-  return out;
 }
 
 function die_spec(what: string, item: string): void {

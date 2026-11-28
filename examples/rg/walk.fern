@@ -181,7 +181,6 @@ function follow_kind(w: Walk, path: string): Result[u32, string] {
       return Err(io_message(w, path, e));
     }
   }
-  return Ok(DT_UNKNOWN);
 }
 
 // The kind of an entry, with -L the kind of the target of a link.

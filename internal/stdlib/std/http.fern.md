@@ -352,7 +352,6 @@ pub function respond[E: ToResponse](result: Result[HttpResponse, E]): HttpRespon
       return e.to_response();
     }
   }
-  return problem(500, "", "");
 }
 
 pub function respond_with[S, E: ToResponse](pair: (S, Result[HttpResponse, E])): (S, HttpResponse) {
@@ -369,7 +368,6 @@ pub function respond_error(result: Result[HttpResponse, dyn error.Error], plat: 
       return problem(500, "", "");
     }
   }
-  return problem(500, "", "");
 }
 
 pub function respond_error_with[S](pair: (S, Result[HttpResponse, dyn error.Error]), plat: platform.Platform): (S, HttpResponse) {
@@ -490,7 +488,6 @@ pub function (e: BodyError) message(): string {
       return fault.message();
     }
   }
-  return "";
 }
 
 pub function (e: BodyError) to_string(): string {
@@ -528,7 +525,6 @@ impl ToResponse for BodyError {
         return problem(422, "", why);
       }
     }
-    return problem(500, "", "");
   }
 }
 ```
@@ -558,7 +554,6 @@ function __ended_early_status(fault: StreamFault): i32 {
       return 500;
     }
   }
-  return 500;
 }
 ```
 
@@ -593,7 +588,6 @@ pub function body_json[T: json.FromJson](req: HttpRequest): Result[T, BodyError]
       return Err(MalformedJson(e));
     }
   }
-  return Err(UnsupportedMediaType(""));
 }
 ```
 
@@ -674,7 +668,6 @@ pub function header_value(block: string, key: string): Option[string] {
       return None;
     }
   }
-  return None;
 }
 ```
 
@@ -967,7 +960,6 @@ function __crlf_terminated(buf: u8[], from: i32, end: i32): boolean {
     }
     i = cr + 2;
   }
-  return true;
 }
 
 function __head_shape(buf: u8[], from: i32, limits: HttpLimits): (i32, i32, boolean) {
@@ -1208,7 +1200,6 @@ function __http_body_framing(h: HeaderMap, cl: i32, te: i32): Result[__BodyFrami
         return Err(400);
       }
     }
-    return Err(400);
   }
   if (cl != -1 || te == -2) {
     return Err(400);
@@ -1294,7 +1285,6 @@ function __chunked_walk(buf: u8[], from: i32, limits: HttpLimits): (i32, i32, i3
     room -= size;
     at = data + size + 2;
   }
-  return (400, 0, spans, none);
 }
 
 function __crlf_at(buf: u8[], at: i32): i32 {
@@ -1516,7 +1506,6 @@ function __framed_body(buf: u8[], at: i32, framing: __BodyFraming, version: stri
       return (2, __chunked_body(buf, walk.2), walk.1, walk.3);
     }
   }
-  return (400, empty, 0, none);
 }
 ```
 
@@ -1562,7 +1551,6 @@ pub function (d: ChunkDecoder) feed(bytes: u8[]): ChunkStep {
       return ChunkRefused(step.0);
     }
   }
-  return ChunkRefused(400);
 }
 ```
 
@@ -1742,7 +1730,6 @@ function __empty_body(s: ByteStream): boolean {
       return s.data.len() == 0 && s.pos == 0;
     }
   }
-  return false;
 }
 
 function __same_fields(a: HeaderMap, b: HeaderMap): boolean {
@@ -1780,7 +1767,6 @@ function __request_line(buf: u8[], from: i32, end: i32, prev_path: string): (i32
       return (status, -1, -1, "");
     }
   }
-  return (400, -1, -1, "");
 }
 ```
 
@@ -1802,7 +1788,6 @@ pub function parse_request_framed(buf: u8[]): HttpFraming {
       return __head_refused(status);
     }
   }
-  return Incomplete;
 }
 
 pub function framed_none(): HttpFramed {
@@ -1834,7 +1819,6 @@ pub function parse_request_framed_from(buf: u8[], from: i32, limits: HttpLimits,
       return __head_refused(status);
     }
   }
-  return Incomplete;
 }
 ```
 
@@ -1890,7 +1874,6 @@ pub function parse_request_head_from(buf: u8[], from: i32, limits: HttpLimits, p
       return Malformed(status);
     }
   }
-  return Incomplete;
 }
 ```
 
@@ -1986,7 +1969,6 @@ function __declared(f: __BodyFraming): i32 {
       return -1;
     }
   }
-  return -1;
 }
 ```
 
@@ -2677,7 +2659,6 @@ function __body_utf8(bytes: u8[]): Result[string, BodyError] {
       return Err(NotUtf8);
     }
   }
-  return Err(NotUtf8);
 }
 ```
 
@@ -2709,7 +2690,6 @@ pub function (r: HttpRequest) body_len(): i32 {
       return r.body.data.len();
     }
   }
-  return r.body.data.len();
 }
 ```
 
@@ -2733,7 +2713,6 @@ function __declared_length(h: HeaderMap): i32 {
       return -1;
     }
   }
-  return -1;
 }
 ```
 
@@ -2776,8 +2755,6 @@ pub function (b: Body) bytes(): u8[] {
       return __chunks_joined(producer);
     }
   }
-  let empty: u8[] = [];
-  return empty;
 }
 ```
 
@@ -2800,7 +2777,6 @@ function __chunks_joined(producer: ChunkProducer): u8[] {
     }
     i += 1;
   }
-  return out;
 }
 ```
 
@@ -2829,7 +2805,6 @@ pub function (r: HttpResponse) body_len(): i32 {
       return __chunks_joined(producer).len();
     }
   }
-  return 0;
 }
 
 pub function materialize(r: HttpResponse): HttpResponse {
@@ -2843,7 +2818,6 @@ pub function materialize(r: HttpResponse): HttpResponse {
           return not_found();
         }
       }
-      return not_found();
     },
     BodyFileRanges(path, ranges, seams) => {
       match (__file_ranges_read(path, ranges, seams)) {
@@ -2854,13 +2828,11 @@ pub function materialize(r: HttpResponse): HttpResponse {
           return not_found();
         }
       }
-      return not_found();
     },
     _ => {
       return r;
     }
   }
-  return r;
 }
 ```
 
@@ -2879,7 +2851,6 @@ function __file_ranges_read(path: string, ranges: i64[], seams: u8[][]): Option[
       return None;
     }
   }
-  return None;
 }
 ```
 
@@ -2968,7 +2939,6 @@ pub function file_body(path: string, ranges: i64[], seams: u8[][]): Option[FileB
       return None;
     }
   }
-  return None;
 }
 
 function __file_stat(path: string): Option[FileStat] {
@@ -2989,7 +2959,6 @@ function __file_stat(path: string): Option[FileStat] {
       return None;
     }
   }
-  return None;
 }
 
 pub function (f: FileBody) len(): i64 {
@@ -3025,7 +2994,6 @@ pub function (f: FileBody) piece(i: i32): Option[u8[]] {
     at -= pieces;
     k += 1;
   }
-  return None;
 }
 
 function __file_read(f: FileBody, offset: i64, n: i32): Option[u8[]] {
@@ -3042,7 +3010,6 @@ function __file_read(f: FileBody, offset: i64, n: i32): Option[u8[]] {
       return None;
     }
   }
-  return None;
 }
 
 function __same_file(r: Reader, id: FileStat): boolean {
@@ -3054,7 +3021,6 @@ function __same_file(r: Reader, id: FileStat): boolean {
       return false;
     }
   }
-  return false;
 }
 ```
 
@@ -3159,7 +3125,6 @@ pub function (r: HttpResponse) with_background(work: () => void): HttpResponse {
       return HttpResponse { ...r, background: Some(work) };
     }
   }
-  return r;
 }
 
 pub function (r: HttpResponse) with_appended_header(name: string, value: string): HttpResponse {
@@ -3321,7 +3286,6 @@ function __response_payload(buf: u8[], at: i32, h: HeaderMap, fields: (i32, i32,
       return (code, empty, 0, none);
     }
   }
-  return (400, empty, 0, none);
 }
 ```
 

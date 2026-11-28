@@ -277,7 +277,6 @@ function default_error(ctx: Ctx, o: flags.Options, banned: u8[]): string {
       return "regex parse error: " + e.to_string();
     }
   }
-  return "";
 }
 
 // The matcher of PCRE2, or the message of PCRE2's error.
@@ -499,7 +498,6 @@ function decompressed(cmd: string[], path: string, name: string, term: i32): Res
       return Ok(Haystack { text: raw(bytes), prefix: "", late: "", piped: true, log: log });
     }
   }
-  return Err("no program");
 }
 
 function raw(own bytes: u8[]): string {
@@ -904,7 +902,6 @@ function type_list(o: flags.Options): i32 {
       return 2;
     }
   }
-  return 2;
 }
 
 // The file of the standard output, which a walk skips.

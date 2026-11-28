@@ -745,7 +745,6 @@ function read_some(r: Reader, want: i32, intr: i32): (Result[u8[], IoError], boo
       }
     }
   }
-  return (Ok([]), true);
 }
 
 function read_record(r: Reader, s: Settings, want: i32, name: string, intr: i32): Take {

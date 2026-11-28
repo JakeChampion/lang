@@ -100,7 +100,6 @@ pub function (e: PacketError) message(): string {
       return "invalid Opus packet";
     }
   }
-  return "";
 }
 
 pub function (e: PacketError) to_string(): string {
@@ -120,7 +119,6 @@ pub function (e: PacketError) code(): i32 {
       return 0 - 4;
     }
   }
-  return 0;
 }
 ```
 
@@ -227,7 +225,6 @@ pub function sample_count(packet: [u8], rate: i32): Result[i32, PacketError] {
       return Err(e);
     }
   }
-  return Err(BadArg);
 }
 ```
 
@@ -481,7 +478,6 @@ pub function parse(data: [u8]): Result[Packet, PacketError] {
       return Err(e);
     }
   }
-  return Err(Invalid);
 }
 ```
 
@@ -623,7 +619,6 @@ pub function write(toc: u8, frames: [u8[]], max: i32, pad: boolean): Result[u8[]
       return Err(e);
     }
   }
-  return Err(BadArg);
 }
 
 // The header of the smallest code for `frames`, or of code 3 with padding.
@@ -639,7 +634,6 @@ function header(base: i32, frames: [u8[]], max: i32, pad: boolean): Result[u8[],
       return Err(e);
     }
   }
-  return Err(BadArg);
 }
 
 // The frames after the header, then the zeros of the padding.
@@ -675,6 +669,5 @@ pub function pad(packet: [u8], len: i32): Result[u8[], PacketError] {
       return Err(e);
     }
   }
-  return Err(BadArg);
 }
 ```

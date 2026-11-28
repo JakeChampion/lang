@@ -213,7 +213,6 @@ impl platform.Platform for MockPlatform {
         return Err(fetch.Connect(net.ConnectionRefused));
       }
     }
-    return Err(fetch.Connect(net.ConnectionRefused));
   }
 
   function stat(self: MockPlatform, path: string): Result[FileStat, IoError] {
@@ -283,7 +282,6 @@ pub function (m: MockPlatform) has_call(name: string): boolean {
       return false;
     }
   }
-  return false;
 }
 
 pub function (m: MockPlatform) find_call(name: string): Option[MockCall] {
@@ -311,7 +309,6 @@ pub function (m: MockPlatform) materialize(resp: HttpResponse): HttpResponse {
           return http.not_found();
         }
       }
-      return http.not_found();
     },
     BodyFileRanges(path, ranges, seams) => {
       return __materialized(m, resp, path, ranges, seams);
@@ -320,7 +317,6 @@ pub function (m: MockPlatform) materialize(resp: HttpResponse): HttpResponse {
       return resp;
     }
   }
-  return resp;
 }
 ```
 
@@ -346,7 +342,6 @@ function __materialized(m: MockPlatform, resp: HttpResponse, path: string, range
       return http.not_found();
     }
   }
-  return http.not_found();
 }
 
 function __canned_range(content: string, offset: i64, len: i64): Option[u8[]] {

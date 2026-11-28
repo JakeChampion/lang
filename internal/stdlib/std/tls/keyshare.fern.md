@@ -103,7 +103,6 @@ pub function (g: Group) code(): i32 {
       return 0x11eb;
     }
   }
-  return 0;
 }
 
 pub function group(code: i32): Option[Group] {
@@ -137,7 +136,6 @@ pub function (g: Group) client_entropy(): i32 {
       return 104;
     }
   }
-  return 0;
 }
 
 pub function (g: Group) server_entropy(): i32 {
@@ -155,7 +153,6 @@ pub function (g: Group) server_entropy(): i32 {
       return 72;
     }
   }
-  return 0;
 }
 
 pub function (g: Group) client_share_len(): i32 {
@@ -173,7 +170,6 @@ pub function (g: Group) client_share_len(): i32 {
       return 1249;
     }
   }
-  return 0;
 }
 
 pub function (g: Group) server_share_len(): i32 {
@@ -191,7 +187,6 @@ pub function (g: Group) server_share_len(): i32 {
       return 1153;
     }
   }
-  return 0;
 }
 ```
 
@@ -252,7 +247,6 @@ pub function (e: KeyShareError) message(): string {
       return "tls keyshare: the secp256r1 draw reduces to zero";
     }
   }
-  return "";
 }
 ```
 
@@ -281,7 +275,6 @@ function __p256_key(entropy: [u8]): Result[ecdsa.PrivateKey, KeyShareError] {
       return Err(ZeroScalar);
     }
   }
-  return Err(ZeroScalar);
 }
 
 function __p256_agree(k: ecdsa.PrivateKey, peer: [u8]): Result[u8[], KeyShareError] {
@@ -293,7 +286,6 @@ function __p256_agree(k: ecdsa.PrivateKey, peer: [u8]): Result[u8[], KeyShareErr
       return Err(OffCurve);
     }
   }
-  return Err(OffCurve);
 }
 ```
 
@@ -337,7 +329,6 @@ function __x25519_error(e: x25519.X25519Error): KeyShareError {
       return KeyShareError.LowOrder;
     }
   }
-  return KeyShareError.LowOrder;
 }
 
 function __mlkem_error(e: mlkem768.MlKemError): KeyShareError {
@@ -353,7 +344,6 @@ function __public(scalar: [u8]): Result[u8[], KeyShareError] {
       return Err(__x25519_error(e));
     }
   }
-  return Err(KeyShareError.LowOrder);
 }
 
 function __agree(scalar: [u8], point: [u8]): Result[u8[], KeyShareError] {
@@ -365,7 +355,6 @@ function __agree(scalar: [u8], point: [u8]): Result[u8[], KeyShareError] {
       return Err(__x25519_error(e));
     }
   }
-  return Err(KeyShareError.LowOrder);
 }
 ```
 
@@ -391,7 +380,6 @@ pub function client_share(g: Group, entropy: [u8]): Result[ClientShare, KeyShare
       return __p256_hybrid_client(g, entropy);
     }
   }
-  return Err(EntropyLength(entropy.len(), g.client_entropy()));
 }
 ```
 
@@ -415,7 +403,6 @@ function __x25519_hybrid_client(g: Group, entropy: [u8]): Result[ClientShare, Ke
       return Err(__mlkem_error(e));
     }
   }
-  return Err(BadEncapsulationKey);
 }
 
 function __p256_client(g: Group, entropy: [u8]): Result[ClientShare, KeyShareError] {
@@ -433,7 +420,6 @@ function __p256_hybrid_client(g: Group, entropy: [u8]): Result[ClientShare, KeyS
       return Err(__mlkem_error(e));
     }
   }
-  return Err(BadEncapsulationKey);
 }
 ```
 
@@ -462,7 +448,6 @@ pub function server_share(g: Group, client_public: [u8], entropy: [u8]): Result[
       return __p256_hybrid_server(client_public, entropy);
     }
   }
-  return Err(ShareLength(client_public.len(), g.client_share_len()));
 }
 ```
 
@@ -487,7 +472,6 @@ function __x25519_hybrid_server(client_public: [u8], entropy: [u8]): Result[Serv
       return Err(__mlkem_error(e));
     }
   }
-  return Err(BadEncapsulationKey);
 }
 
 function __p256_server(client_public: [u8], entropy: [u8]): Result[ServerShare, KeyShareError] {
@@ -506,7 +490,6 @@ function __p256_hybrid_server(client_public: [u8], entropy: [u8]): Result[Server
       return Err(__mlkem_error(e));
     }
   }
-  return Err(BadEncapsulationKey);
 }
 ```
 
@@ -546,7 +529,6 @@ pub function (c: ClientShare) shared_secret(server_public: [u8]): Result[u8[], K
       return __p256_hybrid_secret(c, server_public);
     }
   }
-  return Err(ShareLength(server_public.len(), c.group.server_share_len()));
 }
 ```
 
@@ -563,7 +545,6 @@ function __x25519_hybrid_secret(c: ClientShare, server_public: [u8]): Result[u8[
       return Err(__mlkem_error(e));
     }
   }
-  return Err(BadEncapsulationKey);
 }
 
 function __p256_hybrid_secret(c: ClientShare, server_public: [u8]): Result[u8[], KeyShareError] {
@@ -576,7 +557,6 @@ function __p256_hybrid_secret(c: ClientShare, server_public: [u8]): Result[u8[],
       return Err(__mlkem_error(e));
     }
   }
-  return Err(BadEncapsulationKey);
 }
 
 function __p256_scalar(scalar: [u8]): Result[ecdsa.PrivateKey, KeyShareError] {
@@ -588,6 +568,5 @@ function __p256_scalar(scalar: [u8]): Result[ecdsa.PrivateKey, KeyShareError] {
       return Err(ZeroScalar);
     }
   }
-  return Err(ZeroScalar);
 }
 ```

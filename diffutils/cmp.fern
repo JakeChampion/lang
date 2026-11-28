@@ -464,16 +464,9 @@ function char_text(v: i32): string {
 }
 
 function octal3(c: u8): string {
-  let v = c as i32;
-  let s = "";
-  while (v > 0) {
-    s = char_text(48 + v % 8) + s;
-    v /= 8;
-  }
-  if (s.len() == 0) {
-    s = "0";
-  }
-  return " ".repeat(3 - s.len()) + s;
+  let high = if (c >= 64u8) { b'0' + (c >> 6u8) } else { b' ' };
+  let middle = if (c >= 8u8) { b'0' + (c >> 3u8 & 7u8) } else { b' ' };
+  return unsafe { string_from_bytes_unchecked([high, middle, b'0' + (c & 7u8)]) };
 }
 
 function pad_left(s: string, width: i32): string {
@@ -558,13 +551,13 @@ function compare_span(cfg: Cfg, run: Run, width: i32, a: u8[], b: u8[], n: i32):
 function at_eof(cfg: Cfg, run: Run, name: string): i32 {
   if (!cfg.quiet) {
     if (run.at == 0 as u64) {
-      gnu.error("EOF on " + name + " which is empty");
+      eprint("cmp: EOF on " + name + " which is empty");
     } else if (cfg.verbose || cfg.null_output) {
-      gnu.error("EOF on " + name + " after byte " + f"{run.at}");
+      eprint("cmp: EOF on " + name + " after byte " + f"{run.at}");
     } else if (run.last == b'\n') {
-      gnu.error("EOF on " + name + " after byte " + f"{run.at}" + ", line " + f"{run.lines}");
+      eprint("cmp: EOF on " + name + " after byte " + f"{run.at}" + ", line " + f"{run.lines}");
     } else {
-      gnu.error("EOF on " + name + " after byte " + f"{run.at}" + ", in line " + f"{run.lines + 1 as u64}");
+      eprint("cmp: EOF on " + name + " after byte " + f"{run.at}" + ", in line " + f"{run.lines + 1 as u64}");
     }
   }
   return EXIT_DIFFER;

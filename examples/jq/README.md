@@ -159,8 +159,10 @@ pipe continue to the enclosing handler. The alternative operator resumes to
 choose its fallback. A counted generator resumes to finish its count and stop
 at the selected output, including when a downstream filter has suspended.
 
+Wide object constructors resume between fields on the evaluator stack.
+
 Some constructs still read the end of their filter on the machine stack:
-`{...}`, `reduce`, `foreach` and `path`. The evaluator calls itself for each of them. Thus a function that calls itself in one of these constructs uses the
+`reduce`, `foreach` and `path`. The evaluator calls itself for each of them. Thus a function that calls itself in one of these constructs uses the
 machine stack for each call. On wasm32-wasi, the option
 `-W max-wasm-stack` of wasmtime makes the stack larger.
 

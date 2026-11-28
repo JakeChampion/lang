@@ -92,7 +92,6 @@ pub function (e: BrotliError) message(): string {
       return "brotli: output past the limit";
     }
   }
-  return "brotli";
 }
 ```
 

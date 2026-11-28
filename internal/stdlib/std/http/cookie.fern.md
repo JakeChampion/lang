@@ -197,7 +197,6 @@ pub function (e: CookieError) message(): string {
       return "cookie " + name + " lacks what its prefix requires";
     }
   }
-  return "";
 }
 ```
 
@@ -274,7 +273,6 @@ function __same_site(s: SameSite): string {
       return "None";
     }
   }
-  return "";
 }
 
 function __pair_ok(c: SetCookie): Result[boolean, CookieError] {
@@ -438,7 +436,6 @@ pub function (i: Ignored) message(): string {
       return "Partitioned without Secure";
     }
   }
-  return "";
 }
 ```
 
@@ -543,7 +540,6 @@ function __alive(c: Cookie, at: time.Timestamp): boolean {
       return true;
     }
   }
-  return true;
 }
 
 pub function (j: Jar) clear(): void {
@@ -574,7 +570,6 @@ function __url(request_url: string): Result[url.Url, Ignored] {
       return Err(NotACookie);
     }
   }
-  return Err(NotACookie);
 }
 
 function __parse(s: string, now: i64): Result[__Parsed, Ignored] {
@@ -676,7 +671,6 @@ function __lifetime(p: __Parsed, key: string, value: string, now: i64): __Parsed
       return p;
     }
   }
-  return p;
 }
 ```
 
@@ -706,7 +700,6 @@ function __max_age(v: string): Option[i32] {
       return Some(MAX_AGE_CAP.as_seconds() as i32);
     }
   }
-  return None;
 }
 
 function __min(a: i64, b: i64): i64 {
@@ -1123,7 +1116,6 @@ function __expiry_ms(expires: Option[time.Timestamp]): i64 {
       return -1;
     }
   }
-  return -1;
 }
 
 function __i64_string(n: i64): string {

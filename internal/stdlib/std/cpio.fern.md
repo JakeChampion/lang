@@ -341,7 +341,6 @@ pub function parse(bytes: u8[]): Result[Archive, CpioError] {
     entries = entries.append(e);
     at = next;
   }
-  return Err(CpioError { offset: at, reason: "the archive has no trailer" });
 }
 
 // The entry whose header starts at `at`, and the offset of the next header.

@@ -571,7 +571,6 @@ pub function (p: Process) run(): (Process, Stop) {
       None => {}
     }
   }
-  return (p, Killed("unreachable"));
 }
 
 // Answers the end of a run in user mode: the kind of __user_run, and ESR_EL1

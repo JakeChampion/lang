@@ -346,7 +346,6 @@ function (c: Conn) __applied(now: time.Instant): Conn {
       }
     }
   }
-  return cur;
 }
 
 // __ended_by is the stream whose header section at evs[k] the next event

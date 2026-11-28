@@ -169,7 +169,6 @@ pub function (e: InflateError) message(): string {
       return "unsupported compressed data: " + what;
     }
   }
-  return "";
 }
 
 pub function (e: InflateError) to_string(): string {
@@ -205,7 +204,6 @@ pub function inflate_after(history: [u8], input: [u8], max_out: i32): Result[Inf
       return Err(e);
     }
   }
-  return Err(Truncated);
 }
 ```
 
@@ -784,7 +782,6 @@ function __codes(own s: __State, data: [u8], lit: i32[], dtab: i32[]): __State {
       return s;
     }
   }
-  return s;
 }
 
 struct __Fast { out: u8[], n: i32, pos: i32, bitbuf: u64, bitcnt: i32, status: i32 }

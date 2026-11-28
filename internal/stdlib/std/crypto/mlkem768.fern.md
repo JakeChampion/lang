@@ -116,7 +116,6 @@ pub function (e: MlKemError) message(): string {
       return "mlkem768: the decapsulation key's hash of its encapsulation key does not match";
     }
   }
-  return "";
 }
 ```
 

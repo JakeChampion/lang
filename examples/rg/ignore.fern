@@ -168,7 +168,6 @@ function rule_of(raw: string, ci: boolean): Result[Option[Rule], string] {
       return Err(f"error parsing glob '{raw}': {e.reason}");
     }
   }
-  return Ok(None);
 }
 
 // Adds one line. `tag` names the line in a message.
@@ -185,7 +184,6 @@ function add_line(l: Loaded, raw: string, ci: boolean, tag: string): Loaded {
       return Loaded { ...l, errors: l.errors.append(tag + why) };
     }
   }
-  return l;
 }
 
 // Adds each line of `text`, as Rust's BufRead::lines splits it.
@@ -455,7 +453,6 @@ function type_glob(pattern: string): Result[glob.Glob, string] {
       return Err(e.message());
     }
   }
-  return Err("");
 }
 
 function selection(defs: TypeDef[], name: string, negated: boolean): Result[Selection, string] {
@@ -592,7 +589,6 @@ function exists(path: string): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function trimmed(s: string): string {
@@ -998,5 +994,4 @@ pub function explicit_file(path: string, ci: boolean): Loaded {
       return Loaded { ...l, errors: [path + ": " + os_error(e)] };
     }
   }
-  return l;
 }

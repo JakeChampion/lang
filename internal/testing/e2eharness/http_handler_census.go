@@ -71,6 +71,22 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	body = strings.Replace(body, "while (true)", fmt.Sprintf("let completed: i32 = 0;\n    while (completed < %d || conns.open > 0)", rounds), 1)
 	body = strings.Replace(body, burstCall, "let burst = __serve_burst(drv, lent, conns, flights, at, ev.2, handler, start, opts, stop, clk, completed);", 1)
 	body = strings.Replace(body, "flights = burst.1;", "flights = burst.1;\n      completed = burst.2;", 1)
+	// The bounded loop ends, and the endless one does not, so the fixture
+	// adds the shutdown after it.
+	closing := strings.LastIndex(body, "\n}")
+	if closing < 0 {
+		t.Fatal("production accept loop end not found")
+	}
+	body = body[:closing+1] + `  if (accepting) {
+    drv.unwatch(listener.fd);
+  }
+  __quic_close(drv, conns.quic);
+  __shared_close(drv, lent.host.pool);
+  __exporter_close(drv, ex);
+  drv.close();
+  buf_free(conns.out);
+  return Ok(0);
+` + body[closing+1:]
 	burst = strings.Replace(burst, burstSignature, "stop: __Stop, clk: __Clock, census_completed: i32): (__Conns, __Flights, i32) {\n  let completed: i32 = census_completed;", 1)
 	burst = strings.Replace(burst, answered, answered+"\n                        completed = completed + 1;", 1)
 	burst = strings.Replace(burst, burstReturn, "return (conns, flights, completed);", 1)

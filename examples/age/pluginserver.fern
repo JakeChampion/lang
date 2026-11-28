@@ -263,7 +263,6 @@ function read_request(own c: plugin.Conn): (plugin.Conn, Result[Request, string]
       return (c, Ok(r));
     }
   }
-  return (c, Ok(r));
 }
 
 // A key from an encoding, or the message for the client.
@@ -491,7 +490,6 @@ function read_files(own c: plugin.Conn): (plugin.Conn, Result[Files, string]) {
       };
     }
   }
-  return (c, Ok(f));
 }
 
 // The identities on the stanzas of one file: the first file key, the first

@@ -128,7 +128,6 @@ function raw_line(own s: Raw): (Raw, u8[], Option[Fail]) {
     s = raw_more(s);
     scan -= consumed - s.pos;
   }
-  return (s, [], None);
 }
 
 // Up to n bytes and an error other than the end of the file, as
@@ -259,7 +258,6 @@ function armor_start(own s: Src): Src {
     }
     s = t;
   }
-  return s;
 }
 
 // After a line shorter than 48 bytes, the closing line must come.
@@ -369,7 +367,6 @@ pub function read_line(own s: Src, max: i32): (Src, u8[], Option[Fail]) {
     s = more(s);
     scan -= consumed - s.pos;
   }
-  return (s, [], None);
 }
 
 // Go's bufio Peek(n): None when n bytes are there, else the error.

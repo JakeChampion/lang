@@ -1,5 +1,6 @@
 import "./ast";
 import "./astwalk";
+import "./checker";
 import "./coverreport";
 import "./lexer";
 import "./parser";
@@ -14,6 +15,8 @@ pub const RISK: string = "change-risk";
 pub const DIRECTIVE: string = "lint-directive";
 
 pub const MODERN: string = "modern-form";
+
+pub const UNREACHABLE: string = "unreachable-code";
 
 const DEFAULT_MAX: i32 = 10;
 
@@ -43,14 +46,15 @@ pub struct Config {
   risk_max: i32,
   risk_configured: boolean,
   modern: i32,
+  unreachable: i32,
 }
 
 pub function default_config(): Config {
-  return Config { complexity: WARN, max: DEFAULT_MAX, risk: WARN, risk_max: DEFAULT_RISK_MAX, risk_configured: false, modern: ALLOW };
+  return Config { complexity: WARN, max: DEFAULT_MAX, risk: WARN, risk_max: DEFAULT_RISK_MAX, risk_configured: false, modern: ALLOW, unreachable: WARN };
 }
 
 pub function known_rules(): string {
-  return "known rules: " + COMPLEXITY + ", " + RISK + ", " + MODERN;
+  return "known rules: " + COMPLEXITY + ", " + RISK + ", " + MODERN + ", " + UNREACHABLE;
 }
 
 function parse_severity(v: string): i32 {
@@ -74,8 +78,8 @@ function severity_name(sev: i32): string {
 
 // Why `rule` takes no `<rule>.<key>` option, or "".
 function option_rule_error(dotted: string, rule: string): string {
-  if (rule == MODERN) {
-    return "lint option " + dotted + ": " + MODERN + " has no options";
+  if (rule == MODERN || rule == UNREACHABLE) {
+    return "lint option " + dotted + ": " + rule + " has no options";
   }
   if (rule != COMPLEXITY && rule != RISK) {
     return "unknown lint rule \"" + rule + "\" (" + known_rules() + ")";
@@ -124,6 +128,9 @@ pub function set_pair(c: Config, key: string, value: string): (Config, string) {
   if (key == MODERN) {
     return (Config { ...c, modern: sev }, "");
   }
+  if (key == UNREACHABLE) {
+    return (Config { ...c, unreachable: sev }, "");
+  }
   if (key != COMPLEXITY) {
     return (c, "unknown lint rule \"" + key + "\" (" + known_rules() + ")");
   }
@@ -138,7 +145,9 @@ pub function rules_listing(): string {
     + "    function is complex and mostly untested: complexity^2 * (1 - coverage)^3 + complexity, scored from the -cover run -lint-cover names\n"
     + "    option " + RISK + ".max = " + util.i32_to_string(DEFAULT_RISK_MAX) + " (default)\n"
     + MODERN + "  [allow]\n"
-    + "    an annotation that the initializer already gives, `x = x op e` for `x op= e`, or `0 - e` for `-e`\n";
+    + "    an annotation that the initializer already gives, `x = x op e` for `x op= e`, or `0 - e` for `-e`\n"
+    + UNREACHABLE + "  [warn]\n"
+    + "    a statement after a return, a break, a continue, or a branch, match or endless loop that leaves on every path\n";
 }
 
 pub function score(fd: parser.FuncDecl): i32 {
@@ -427,7 +436,7 @@ function collect_suppressions(src: string, comments: lexer.Comment[]): Suppressi
       continue;
     }
     for r in names {
-      if (r != COMPLEXITY && r != RISK) {
+      if (!util.has_str([COMPLEXITY, RISK, MODERN, UNREACHABLE], r)) {
         sup = Suppressions { ...sup, bad: sup.bad.append(directive_finding(c, "`allow` names no such lint rule: \"" + r + "\"", known_rules())) };
         continue;
       }
@@ -568,6 +577,9 @@ pub function lint_file(c: Config, file: string, src: string, m: parser.Module, c
   if (c.modern != ALLOW) {
     out = modern_findings(c, file, m, sup, out);
   }
+  if (c.unreachable != ALLOW) {
+    out = unreachable_findings(c, file, m, sup, out);
+  }
   let cf = cover_of(cover, file);
   if (c.risk != ALLOW && cf >= 0) {
     out = risk_findings(c, file, m, sup, cover[cf], out);
@@ -662,6 +674,69 @@ function modern_expr(c: Config, file: string, sup: Suppressions, e: ast.Expr, ow
         return out.append(modern_finding(c, file, n.line, n.col, "`0 - e` subtracts from zero", "write `-e`"));
       }
     }
+  }
+  return out;
+}
+
+// The parse tree has no scopes, so a call never leaves: `noret` is empty.
+function unreachable_findings(c: Config, file: string, m: parser.Module, sup: Suppressions, own out: Finding[]): Finding[] {
+  let noret = util.name_index([]);
+  for fd in m.funcs {
+    if (!scored(m, fd)) {
+      continue;
+    }
+    out = unreachable_block(c, file, sup, noret, fd.body, out);
+    for st in fd.body {
+      out = astwalk.fold_stmt_nodes(st, out, (s: ast.Stmt, own acc: Finding[]): Finding[] => unreachable_stmt(c, file, sup, noret, s, acc), (e: ast.Expr, own acc: Finding[]): Finding[] => unreachable_expr(c, file, sup, noret, e, acc), astwalk.descend_all);
+    }
+  }
+  return out;
+}
+
+// One finding for each block, at the first statement that cannot run.
+function unreachable_block(c: Config, file: string, sup: Suppressions, noret: util.NameIndex, body: ast.Stmt[], own out: Finding[]): Finding[] {
+  for i in 1..body.len() {
+    if (checker.ow_block_diverges([body[i - 1]], noret)) {
+      let line = ast.stmt_line(body[i]);
+      if (line == 0 || allows(sup, UNREACHABLE, line)) {
+        return out;
+      }
+      let col = ast.stmt_col(body[i]);
+      if let ast.StmtAssign(a) = body[i] {
+        col = a.target_col;
+      }
+      return out.append(Finding { rule: UNREACHABLE, severity: c.unreachable, file: file, line: line, col: col, msg: "this statement cannot run: the statement before it leaves on every path", help: "delete it", value: 0 });
+    }
+  }
+  return out;
+}
+
+function unreachable_stmt(c: Config, file: string, sup: Suppressions, noret: util.NameIndex, st: ast.Stmt, own out: Finding[]): Finding[] {
+  match (st) {
+    ast.StmtIf(f) => {
+      return unreachable_block(c, file, sup, noret, f.else_body, unreachable_block(c, file, sup, noret, f.then_body, out));
+    },
+    ast.StmtWhile(w) => {
+      return unreachable_block(c, file, sup, noret, w.body, out);
+    },
+    ast.StmtFor(f) => {
+      return unreachable_block(c, file, sup, noret, f.body, out);
+    },
+    ast.StmtMatch(m) => {
+      for arm in m.arms {
+        out = unreachable_block(c, file, sup, noret, arm.body, out);
+      }
+      return out;
+    },
+    ast.StmtVar(_) | ast.StmtReturn(_) | ast.StmtExpr(_) | ast.StmtAssign(_) | ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) | ast.StmtDefer(_) => {
+      return out;
+    }
+  }
+}
+
+function unreachable_expr(c: Config, file: string, sup: Suppressions, noret: util.NameIndex, e: ast.Expr, own out: Finding[]): Finding[] {
+  if let ast.ExprLambda(lm) = e {
+    return unreachable_block(c, file, sup, noret, lm.body, out);
   }
   return out;
 }

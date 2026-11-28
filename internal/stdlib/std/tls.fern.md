@@ -133,7 +133,6 @@ pub function (e: TlsError) message(): string {
       return __later_message(e);
     }
   }
-  return "";
 }
 ```
 
@@ -168,7 +167,6 @@ function __later_message(e: TlsError): string {
       return __kernel_message(e);
     }
   }
-  return "";
 }
 
 function __kernel_message(e: TlsError): string {
@@ -186,7 +184,6 @@ function __kernel_message(e: TlsError): string {
       return "";
     }
   }
-  return "";
 }
 ```
 

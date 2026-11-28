@@ -160,7 +160,6 @@ pub function read(sock: Socket, wait: time.Duration): Read {
       return Read.WaitCancelled;
     }
   }
-  return Read.NothingYet;
 }
 
 pub function read_now(sock: Socket): Read {

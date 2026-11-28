@@ -881,7 +881,6 @@ pub function put(own out: u8[], f: Frame): u8[] {
       return __put_rest(out, f);
     }
   }
-  return out;
 }
 ```
 
@@ -922,7 +921,6 @@ function __put_rest(own out: u8[], f: Frame): u8[] {
       return __put_ids(out, f);
     }
   }
-  return out;
 }
 
 function __put_ids(own out: u8[], f: Frame): u8[] {
@@ -951,7 +949,6 @@ function __put_ids(own out: u8[], f: Frame): u8[] {
       return out;
     }
   }
-  return out;
 }
 ```
 
@@ -1001,7 +998,6 @@ function __put_ack(own out: u8[], a: Ack): u8[] {
       return out;
     }
   }
-  return out;
 }
 ```
 
@@ -1048,7 +1044,6 @@ pub function (f: Frame) ack_eliciting(): boolean {
       return true;
     }
   }
-  return true;
 }
 
 pub function (f: Frame) permitted(space: i32): boolean {
@@ -1075,7 +1070,6 @@ pub function (f: Frame) permitted(space: i32): boolean {
       return space == IN_ZERO_RTT && __zero_rtt_ok(f);
     }
   }
-  return false;
 }
 ```
 
@@ -1101,7 +1095,6 @@ function __zero_rtt_ok(f: Frame): boolean {
       return true;
     }
   }
-  return true;
 }
 
 function __pick(cond: boolean, a: i64, b: i64): i64 {

@@ -118,7 +118,6 @@ function __body_size(body: Body): i64 {
       return 0 - 1 as i64;
     }
   }
-  return -1i64;
 }
 
 function __seconds(ns: i64): string {

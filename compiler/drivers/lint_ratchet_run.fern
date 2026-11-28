@@ -28,7 +28,7 @@ function fern_files(dir: string): string[] {
 
 function main(): i32 {
   let av = args();
-  let cfg = lint.default_config();
+  let cfg = lint.Config { ...lint.default_config(), unreachable: lint.ALLOW };
   let no_cover: coverreport.File[] = [];
   let out = "";
   for i in 1..av.len() {

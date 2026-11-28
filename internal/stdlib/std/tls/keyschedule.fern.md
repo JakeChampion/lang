@@ -80,7 +80,6 @@ pub function (h: Hash) size(): i32 {
       return 48;
     }
   }
-  return 0;
 }
 
 pub function (h: Hash) digest(msg: [u8]): u8[] {
@@ -92,7 +91,6 @@ pub function (h: Hash) digest(msg: [u8]): u8[] {
       return crypto.sha384(msg);
     }
   }
-  return [];
 }
 ```
 
@@ -123,7 +121,6 @@ pub function (a: Aead) key_len(): i32 {
       return 32;
     }
   }
-  return 0;
 }
 ```
 
@@ -154,7 +151,6 @@ pub function (s: CipherSuite) code(): i32 {
       return 0x1303;
     }
   }
-  return 0;
 }
 
 pub function cipher_suite(code: i32): Option[CipherSuite] {
@@ -182,7 +178,6 @@ pub function (s: CipherSuite) hash(): Hash {
       return Sha256;
     }
   }
-  return Sha256;
 }
 
 pub function (s: CipherSuite) aead(): Aead {
@@ -197,7 +192,6 @@ pub function (s: CipherSuite) aead(): Aead {
       return ChaCha20Poly1305;
     }
   }
-  return ChaCha20Poly1305;
 }
 
 pub function hkdf_extract(h: Hash, salt: [u8], ikm: [u8]): u8[] {
@@ -209,7 +203,6 @@ pub function hkdf_extract(h: Hash, salt: [u8], ikm: [u8]): u8[] {
       return crypto.hkdf_sha384_extract(salt, ikm);
     }
   }
-  return [];
 }
 
 pub function hkdf_expand_label(h: Hash, secret: [u8], label: string, context: [u8], length: i32): Result[u8[], crypto.HkdfError] {
@@ -228,7 +221,6 @@ pub function hkdf_expand_label(h: Hash, secret: [u8], label: string, context: [u
       return crypto.hkdf_sha384_expand(secret, info, length);
     }
   }
-  return Err(crypto.InvalidHkdfLength(length));
 }
 
 // Internal callers take their lengths from the TLS cipher suite or RFC 8446.
@@ -374,7 +366,6 @@ pub function finished_verify_data(h: Hash, base_key: [u8], transcript_hash: [u8]
       return crypto.hmac_sha384(finished_key, transcript_hash);
     }
   }
-  return [];
 }
 
 pub function verify_finished(h: Hash, base_key: [u8], transcript_hash: [u8], verify_data: u8[]): boolean {

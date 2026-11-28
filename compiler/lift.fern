@@ -1569,7 +1569,6 @@ function lift_iife_body(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: VarDecls, 
         return (s, a, false);
       }
     }
-    return (s, a, true);
   }
   return astwalk.map_stmts_where(body, InlineCloAcc { funcs: lifted.funcs, counter: lifted.counter }, vs, ve, astwalk.descend_all);
 }
@@ -1636,7 +1635,6 @@ function lift_iife_arm_values(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: VarD
         return (s, a, false);
       }
     }
-    return (s, a, true);
   }
   return astwalk.map_stmts_where(stmts, InlineCloAcc { funcs: funcs, counter: counter }, vs, ilc_keep_expr, astwalk.descend_all);
 }
@@ -1682,7 +1680,6 @@ function box_iife_arm_values(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: VarDe
         return (s, a, false);
       }
     }
-    return (s, a, true);
   }
   return astwalk.map_stmts_where(stmts, InlineCloAcc { funcs: funcs, counter: counter }, vs, ilc_keep_expr, astwalk.descend_all);
 }
@@ -2452,7 +2449,6 @@ function box_iife_arm_array_elems(stmts: ast.Stmt[], fd: parser.FuncDecl, vars: 
         return (s, a, false);
       }
     }
-    return (s, a, true);
   }
   return astwalk.map_stmts_where(stmts, InlineCloAcc { funcs: funcs, counter: counter }, vs, ilc_keep_expr, astwalk.descend_all);
 }
