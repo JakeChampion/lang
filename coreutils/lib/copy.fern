@@ -4,6 +4,7 @@ import "std/io_buffered";
 import "std/errno";
 import "core/cmp";
 import "./gnu";
+import "./canon";
 import "./mode";
 import "./listing";
 
@@ -883,7 +884,7 @@ function open_dest(cfg: Cfg, dest: string, existed: boolean): DestOpen {
 
 function copy_link(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: boolean): State {
   let st = s;
-  match (read_link(src_path)) {
+  match (canon.byte_link_target(src_path)) {
     Err(e) => {
       return fail(st, "cannot read symbolic link " + gnu.quotea(src_path) + ": " + gnu.io_error_text(e));
     },

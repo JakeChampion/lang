@@ -539,6 +539,7 @@ func mvCases(t *testing.T) []invocation {
 			seedMkdir(t, dir, "src")
 			seedMkdir(t, dir, "src/d\xff")
 			seedWrite(t, dir, "src/d\xff/f\xfe", "data")
+			seedSymlink(t, dir, "f\xfe", "src/d\xff/link")
 		}},
 		{name: "a directory across into a directory", args: []string{"-v", "chain", "xdev/empty"}, seedTree: mvFallHere, crossDev: mvFallThere},
 		{name: "a directory across onto an empty directory", args: []string{"-Tv", "chain", "xdev/empty"}, seedTree: mvFallHere, crossDev: mvFallThere},
