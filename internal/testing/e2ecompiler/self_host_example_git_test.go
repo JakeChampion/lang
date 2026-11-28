@@ -369,6 +369,23 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 				}
 			}
+			t.Run("config with byte comment", func(t *testing.T) {
+				path := filepath.Join(top, ".git", "config")
+				original, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, append(original, []byte("\n# raw \xff\n[core]\n abbrev = 12\n")...), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					if err := os.WriteFile(path, original, 0o644); err != nil {
+						t.Error(err)
+					}
+				})
+				gitCompare(t, oracle, port, top, "", "rev-parse", "--short", blob)
+				gitCompare(t, oracle, port, top, "", "cat-file", "-p", blob)
+			})
 			for _, value := range []string{"010", "0x10", "false", "auto", "3", "08"} {
 				if _, stderr, code := oracle.run(t, top, "", "config", "core.abbrev", value); code != 0 {
 					t.Fatal(stderr)
