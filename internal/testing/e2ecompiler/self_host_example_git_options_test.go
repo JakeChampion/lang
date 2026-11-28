@@ -176,7 +176,7 @@ func TestSelfHostExampleGitOptions(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				for _, version := range []string{"2", "not-a-number", "0x1", "2\n repositoryformatversion = 1", "1\n[extensions]\n unseen = true\n other = true", "0\n[extensions]\n noop-v1 = true"} {
+				for _, version := range []string{"2", "not-a-number", "0x1", "2\n repositoryformatversion = 1", "1\n[extensions]\n unseen = true\n other = true", "0\n[extensions]\n noop-v1 = true", "1\n[extensions]\n refstorage = other", "1\n[extensions]\n objectformat = bad\n objectformat = sha1", "1\n[extensions]\n compatobjectformat"} {
 					if err := os.WriteFile(path, append(original, []byte("\n[core]\n repositoryformatversion = "+version+"\n")...), 0o644); err != nil {
 						t.Fatal(err)
 					}

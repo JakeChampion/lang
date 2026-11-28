@@ -94,15 +94,11 @@ struct RepoSetup { repo: refs.Repo[], warning: string, error: string }
 
 function setup_repo(required: boolean, pack_command: boolean): RepoSetup {
   let absent = RepoSetup { repo: [], warning: "", error: "" };
-  let r = match (refs.find()) {
+  let r = match (refs.find(required)) {
     Ok(found) => found,
-    Err(message) => { return RepoSetup { ...absent, error: if (required) { message } else { "" } }; },
-  };
-  let version = match (r.config.repository_version()) {
-    Ok(n) => n,
     Err(message) => { return RepoSetup { ...absent, error: message }; },
   };
-  let why = r.config.format_warning(version);
+  let why = r.config.format_warning(r.version);
   if (why != "") {
     if (required) {
       return RepoSetup { ...absent, error: "fatal: " + why };

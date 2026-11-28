@@ -38,25 +38,6 @@ function trimmed(line: string): string {
   return part(line, from, to);
 }
 
-// The value of `extensions.objectformat` in the text of a `config` file, or
-// "" when the file does not set it.
-pub function object_format(config: string): string {
-  let found = "";
-  let inside = false;
-  for raw in config.split("\n") {
-    let line = trimmed(raw);
-    if (line.starts_with("[")) {
-      inside = line.to_ascii_lower() == "[extensions]";
-    } else if (inside && line.to_ascii_lower().starts_with("objectformat")) {
-      let rest = trimmed(part(line, 12, line.len()));
-      if (rest.starts_with("=")) {
-        found = trimmed(part(rest, 1, rest.len()));
-      }
-    }
-  }
-  return found;
-}
-
 // The width of the names for a value of `extensions.objectformat`, or 0 for
 // a hash that the port does not have.
 pub function width_of(format: string): i32 {

@@ -101,7 +101,13 @@ pub function integer(value: string): Result[i64, string] {
 pub function (c: Config) repository_version(): Result[i64, string] {
   let version = -1i64;
   for e in c.entries {
-    if (e.name == "core.repositoryformatversion") {
+    if (e.name == "extensions.objectformat" || e.name == "extensions.compatobjectformat" || e.name == "extensions.refstorage") {
+      let valid = if (e.name == "extensions.refstorage") { e.value == "files" || e.value == "reftable" } else { e.value == "sha1" || e.value == "sha256" };
+      if (e.bare || !valid) {
+        let why = if (e.bare) { missing_value(e) } else { "invalid value for '" + e.name + "': '" + e.value + "'" };
+        return Err("error: " + why + "\nfatal: bad config line " + e.line.to_string() + " in file " + c.file);
+      }
+    } else if (e.name == "core.repositoryformatversion") {
       let value = if (e.bare) { "" } else { e.value };
       match (integer(value)) {
         Ok(n) => {
