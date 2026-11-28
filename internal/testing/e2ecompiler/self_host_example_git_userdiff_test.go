@@ -20,6 +20,7 @@ var gitDriverFiles = map[string]string{
 	"m.f90":     "PROGRAM Main\n  x = 1\n  y = 2\n  z = 3\n  w = 4\n  d = 4\nEND PROGRAM\nSubroutine Foo(a)\n  x = 1\n  y = 2\n  z = 3\n  w = 4\n  d = 4\nEND\n",
 	"n.txt":     gitDriverText,
 	"words.txt": "aáb\n",
+	"words.c":   "foo(aáb+4);\n",
 	// The same text with each form of the attribute.
 	"plain.txt": gitDriverText, "set.txt": gitDriverText, "nodrv.txt": gitDriverText, "bre.txt": gitDriverText, "neg.txt": gitDriverText,
 	"grp.txt": gitDriverText, "ada.adb": gitDriverText,
@@ -103,6 +104,16 @@ func TestSelfHostExampleGitDrivers(t *testing.T) {
 			}
 			for _, env := range [][]string{{"LC_ALL=C"}, {"LC_ALL=C.UTF-8"}, {"LC_ALL=", "LC_CTYPE=C.UTF-8", "LC_TIME=unavailable"}} {
 				gitCompareEnv(t, oracle, port, dir, env, "log", "-1", "--word-diff-regex=.", "--", "words.txt")
+			}
+			for _, pattern := range []string{"", ".*"} {
+				if pattern != "" {
+					if _, stderr, code := oracle.run(t, dir, "", "config", "diff.cpp.wordRegex", pattern); code != 0 {
+						t.Fatalf("config diff.cpp.wordRegex: %s", stderr)
+					}
+				}
+				for _, locale := range []string{"C", "C.UTF-8"} {
+					gitCompareEnv(t, oracle, port, dir, []string{"LC_ALL=" + locale}, "log", "-1", "-p", "--word-diff", "--", "words.c")
+				}
 			}
 			for _, setting := range [][2]string{{"diff.wordRegex", "[a-z]+"}, {"diff.mine.wordRegex", "."}, {"diff.default.wordRegex", "[0-9]+"}, {"diff.mine.wordRegex", "["}} {
 				if _, stderr, code := oracle.run(t, dir, "", "config", setting[0], setting[1]); code != 0 {
