@@ -116,6 +116,7 @@ func mvNumberedNine(t *testing.T, dir string) {
 	t.Helper()
 	mvBackupSimple(t, dir)
 	seedWrite(t, dir, "b.~9~", "nine\n")
+	seedWrite(t, dir, "raw\xff", "other entry\n")
 }
 
 func mvNumberedGap(t *testing.T, dir string) {
@@ -123,12 +124,14 @@ func mvNumberedGap(t *testing.T, dir string) {
 	mvBackupSimple(t, dir)
 	seedWrite(t, dir, "b.~3~", "three\n")
 	seedWrite(t, dir, "b.~10~", "ten\n")
+	seedWrite(t, dir, "b.~999999999999999999999~", "large version\n")
 }
 
 func mvNumberedJunk(t *testing.T, dir string) {
 	t.Helper()
 	mvBackupSimple(t, dir)
 	seedWrite(t, dir, "b.~09~", "leading zero\n")
+	seedWrite(t, dir, "b.~0~", "zero\n")
 	seedWrite(t, dir, "b.~x~", "not a number\n")
 	seedWrite(t, dir, "b.~-1~", "negative\n")
 	seedWrite(t, dir, "b.~0~", "zero\n")

@@ -1677,64 +1677,53 @@ pub function usable_suffix(s: string): boolean {
   return s.len() > 0 && last_component_start(s) == 0;
 }
 
-function numbered_index(entry: string, name: string): i32 {
+// GNU backup versions are positive decimal strings without leading zeroes.
+function highest_numbered(dir: string, name: string): string {
+  let best = "";
   let head = name + ".~";
-  if (!entry.starts_with(head) || !entry.ends_with("~")) {
-    return -1;
-  }
-  let start = head.len();
-  let end = entry.len() - 1;
-  if (end <= start) {
-    return -1;
-  }
-  if (entry[start] as i32 == 48 && end - start > 1) {
-    return -1;
-  }
-  let n = 0;
-  let i = start;
-  while (i < end) {
-    if (!is_digit(entry[i] as i32)) {
-      return -1;
+  let Ok(entries) = read_dir_bytes(dir) else {
+    return best;
+  };
+  for bytes in entries {
+    let entry = unsafe { string_from_bytes_unchecked(bytes) };
+    let end = entry.len() - 1;
+    if (end <= head.len() || !entry.starts_with(head) || entry[end] != b'~' || entry[head.len()] == b'0') {
+      continue;
     }
-    n = n * 10 + (entry[i] as i32 - 48);
-    i += 1;
-  }
-  return n;
-}
-
-function highest_numbered(dir: string, name: string): i32 {
-  let best: i32 = -1;
-  match (read_dir(dir)) {
-    Ok(entries) => {
-      let i = 0;
-      while (i < entries.len()) {
-        let n = numbered_index(entries[i], name);
-        if (n > best) {
-          best = n;
-        }
-        i += 1;
+    let i = head.len();
+    while (i < end && is_digit(entry[i] as i32)) {
+      i += 1;
+    }
+    if (i == end) {
+      let digits = slice_unchecked(entry, head.len(), end);
+      if (digits.len() > best.len() || digits.len() == best.len() && digits > best) {
+        best = digits.to_owned();
       }
-    },
-    Err(_) => {}
+    }
   }
   return best;
 }
 
-pub function backup_name(dest: string, control: i32, suffix: string): string {
-  let c = control;
-  if (c == backup_existing()) {
-    if (highest_numbered(dir_name(dest), base_name(dest)) >= 0) {
-      c = backup_numbered();
-    } else {
-      c = backup_simple();
+function next_version(digits: string): string {
+  let next = digits.bytes();
+  let i = next.len();
+  while (i > 0) {
+    i -= 1;
+    if (next[i] != b'9') {
+      next = next.with(i, next[i] + 1);
+      return unsafe { string_from_bytes_unchecked(next) };
     }
+    next = next.with(i, b'0');
   }
-  if (c == backup_numbered()) {
-    let n = highest_numbered(dir_name(dest), base_name(dest));
-    if (n < 0) {
-      n = 0;
+  return "1" + unsafe { string_from_bytes_unchecked(next) };
+}
+
+pub function backup_name(dest: string, control: i32, suffix: string): string {
+  if (control == backup_existing() || control == backup_numbered()) {
+    let digits = highest_numbered(dir_name(dest), base_name(dest));
+    if (digits.len() > 0 || control == backup_numbered()) {
+      return dest + ".~" + next_version(digits) + "~";
     }
-    return dest + ".~" + (n + 1).to_string() + "~";
   }
   return dest + suffix;
 }
