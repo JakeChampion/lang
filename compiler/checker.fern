@@ -561,6 +561,8 @@ function is_lane_builtin(name: string): boolean {
     "__i16x8_splat", "__i16x8_of", "__i16x8_lane", "__i16x8_bitmask", "__i16x8_min", "__i16x8_max", "__i16x8_eq", "__i16x8_ne", "__i16x8_lt", "__i16x8_and", "__i16x8_or", "__i16x8_xor", "__i16x8_select", "__i16x8_load", "__i16x8_load_view", "__i16x8_with", "__i16x8_load_ptr", "__i16x8_store", "__i16x8_shl", "__i16x8_shr", "__i16x8_add_sat", "__i16x8_sub_sat", "__i16x8_abs", "__i16x8_widen_lo", "__i16x8_widen_hi", "__i16x8_narrow", "__i16x8_narrow_u",
     "__u32x4_splat", "__u32x4_of", "__u32x4_lane", "__u32x4_bitmask", "__u32x4_min", "__u32x4_max", "__u32x4_eq", "__u32x4_ne", "__u32x4_lt", "__u32x4_and", "__u32x4_or", "__u32x4_xor", "__u32x4_select", "__u32x4_load", "__u32x4_load_view", "__u32x4_with", "__u32x4_load_ptr", "__u32x4_store", "__u32x4_shl", "__u32x4_shr", "__u32x4_narrow",
     "__i32x4_splat", "__i32x4_of", "__i32x4_lane", "__i32x4_bitmask", "__i32x4_min", "__i32x4_max", "__i32x4_eq", "__i32x4_ne", "__i32x4_lt", "__i32x4_and", "__i32x4_or", "__i32x4_xor", "__i32x4_select", "__i32x4_load", "__i32x4_load_view", "__i32x4_with", "__i32x4_load_ptr", "__i32x4_store", "__i32x4_shl", "__i32x4_shr", "__i32x4_abs", "__i32x4_narrow", "__i32x4_narrow_u",
+    "__u64x2_splat", "__u64x2_of", "__u64x2_lane", "__u64x2_bitmask", "__u64x2_eq", "__u64x2_ne", "__u64x2_lt", "__u64x2_and", "__u64x2_or", "__u64x2_xor", "__u64x2_select", "__u64x2_load", "__u64x2_load_view", "__u64x2_with", "__u64x2_load_ptr", "__u64x2_store", "__u64x2_shl", "__u64x2_shr",
+    "__i64x2_splat", "__i64x2_of", "__i64x2_lane", "__i64x2_bitmask", "__i64x2_eq", "__i64x2_ne", "__i64x2_lt", "__i64x2_and", "__i64x2_or", "__i64x2_xor", "__i64x2_select", "__i64x2_load", "__i64x2_load_view", "__i64x2_with", "__i64x2_load_ptr", "__i64x2_store", "__i64x2_shl", "__i64x2_shr",
   ];
   return typeinfo.lane_builtin_width(name) > 0 && util.has_str(names, name);
 }
@@ -10759,6 +10761,7 @@ pub function unsafe_intrinsics(): string[] {
     "__store_u8", "__store_i32", "__store_i64", "__store_ptr", "__f32x4_store", "__f32x4_load_ptr", "__f64x2_store", "__f64x2_load_ptr", "__f64x2_load_f32_ptr",
     "__u8x16_load_ptr", "__u8x16_store", "__i8x16_load_ptr", "__i8x16_store", "__u16x8_load_ptr", "__u16x8_store",
     "__i16x8_load_ptr", "__i16x8_store", "__u32x4_load_ptr", "__u32x4_store", "__i32x4_load_ptr", "__i32x4_store",
+    "__u64x2_load_ptr", "__u64x2_store", "__i64x2_load_ptr", "__i64x2_store",
     "__mmio_load8", "__mmio_load16", "__mmio_load32", "__mmio_load64",
     "__mmio_store8", "__mmio_store16", "__mmio_store32", "__mmio_store64",
     "__mem_load8", "__mem_load16", "__mem_load32", "__mem_load64",
@@ -15772,11 +15775,19 @@ function integer_lanes(t: typeinfo.Type): boolean {
   return false;
 }
 
-function byte_lanes(t: typeinfo.Type): boolean {
+// Integer lanes of 8 and of 64 bits have no multiply.
+function unmultiplied_lanes(t: typeinfo.Type): boolean {
   if let typeinfo.TypeLanes(l) = t {
-    return l.kind != typeinfo.LANE_FLOAT && l.width == 8;
+    return l.kind != typeinfo.LANE_FLOAT && (l.width == 8 || l.width == 64);
   }
   return false;
+}
+
+function lanes_bits(t: typeinfo.Type): i32 {
+  if let typeinfo.TypeLanes(l) = t {
+    return l.width;
+  }
+  return 0;
 }
 
 function unsigned_lanes(t: typeinfo.Type): boolean {
@@ -15798,8 +15809,8 @@ function lanes_operator_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo
     if (integer_lanes(lt) && b.op == "/") {
       return [dg_at("E009", "operator \"/\" is not available for " + type_label(lt) + ": integer lanes have no divide", b.line, b.col)];
     }
-    if (byte_lanes(lt) && b.op == "*") {
-      return [dg_at("E009", "operator \"*\" is not available for " + type_label(lt) + ": lanes of 8 bits have no multiply", b.line, b.col)];
+    if (unmultiplied_lanes(lt) && b.op == "*") {
+      return [dg_at("E009", "operator \"*\" is not available for " + type_label(lt) + ": lanes of " + util.i32_to_string(lanes_bits(lt)) + " bits have no multiply", b.line, b.col)];
     }
     return [];
   }
@@ -19530,6 +19541,8 @@ const REGISTERED_INTRINSICS: string[] = [
   "__i16x8_splat", "__i16x8_of", "__i16x8_lane", "__i16x8_bitmask", "__i16x8_min", "__i16x8_max", "__i16x8_eq", "__i16x8_ne", "__i16x8_lt", "__i16x8_and", "__i16x8_or", "__i16x8_xor", "__i16x8_select", "__i16x8_load", "__i16x8_load_view", "__i16x8_with", "__i16x8_load_ptr", "__i16x8_store", "__i16x8_shl", "__i16x8_shr", "__i16x8_add_sat", "__i16x8_sub_sat", "__i16x8_abs", "__i16x8_widen_lo", "__i16x8_widen_hi", "__i16x8_narrow", "__i16x8_narrow_u",
   "__u32x4_splat", "__u32x4_of", "__u32x4_lane", "__u32x4_bitmask", "__u32x4_min", "__u32x4_max", "__u32x4_eq", "__u32x4_ne", "__u32x4_lt", "__u32x4_and", "__u32x4_or", "__u32x4_xor", "__u32x4_select", "__u32x4_load", "__u32x4_load_view", "__u32x4_with", "__u32x4_load_ptr", "__u32x4_store", "__u32x4_shl", "__u32x4_shr", "__u32x4_narrow",
   "__i32x4_splat", "__i32x4_of", "__i32x4_lane", "__i32x4_bitmask", "__i32x4_min", "__i32x4_max", "__i32x4_eq", "__i32x4_ne", "__i32x4_lt", "__i32x4_and", "__i32x4_or", "__i32x4_xor", "__i32x4_select", "__i32x4_load", "__i32x4_load_view", "__i32x4_with", "__i32x4_load_ptr", "__i32x4_store", "__i32x4_shl", "__i32x4_shr", "__i32x4_abs", "__i32x4_narrow", "__i32x4_narrow_u",
+  "__u64x2_splat", "__u64x2_of", "__u64x2_lane", "__u64x2_bitmask", "__u64x2_eq", "__u64x2_ne", "__u64x2_lt", "__u64x2_and", "__u64x2_or", "__u64x2_xor", "__u64x2_select", "__u64x2_load", "__u64x2_load_view", "__u64x2_with", "__u64x2_load_ptr", "__u64x2_store", "__u64x2_shl", "__u64x2_shr",
+  "__i64x2_splat", "__i64x2_of", "__i64x2_lane", "__i64x2_bitmask", "__i64x2_eq", "__i64x2_ne", "__i64x2_lt", "__i64x2_and", "__i64x2_or", "__i64x2_xor", "__i64x2_select", "__i64x2_load", "__i64x2_load_view", "__i64x2_with", "__i64x2_load_ptr", "__i64x2_store", "__i64x2_shl", "__i64x2_shr",
 ];
 
 function qualified_trait(module: string, name: string): string {

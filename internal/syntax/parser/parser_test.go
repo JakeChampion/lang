@@ -3895,7 +3895,7 @@ func TestTraitDefaultOwnTypeParams(t *testing.T) {
 }
 
 func TestLaneTypeKeywords(t *testing.T) {
-	prog, err := Parse(`function f(a: f64x2, c: u8x16, d: i8x16, e: u16x8, g: i16x8, h: u32x4, k: i32x4): f32x4 { let b: f32x4 = __f32x4_splat(1.0); return b; }`)
+	prog, err := Parse(`function f(a: f64x2, c: u8x16, d: i8x16, e: u16x8, g: i16x8, h: u32x4, k: i32x4, m: u64x2, n: i64x2): f32x4 { let b: f32x4 = __f32x4_splat(1.0); return b; }`)
 	if err != nil {
 		t.Fatalf("lane types should parse: %v", err)
 	}
@@ -3912,6 +3912,8 @@ func TestLaneTypeKeywords(t *testing.T) {
 		{fn.Params[4].Type, 16, "i16x8"},
 		{fn.Params[5].Type, 32, "u32x4"},
 		{fn.Params[6].Type, 32, "i32x4"},
+		{fn.Params[7].Type, 64, "u64x2"},
+		{fn.Params[8].Type, 64, "i64x2"},
 		{fn.ReturnType, 32, "f32x4"},
 		{fn.Body.Stmts[0].(*ast.Var).Type, 32, "f32x4"},
 	} {
@@ -3920,8 +3922,10 @@ func TestLaneTypeKeywords(t *testing.T) {
 			t.Errorf("want %s (width %d), got %#v", c.text, c.width, c.got)
 		}
 	}
-	if _, err := Parse(`function f(): i32 { let f64x2: i32 = 1; return f64x2; }`); err == nil {
-		t.Error("a lane type keyword should not parse as a binding name")
+	for _, name := range []string{"f64x2", "u64x2", "i64x2"} {
+		if _, err := Parse(`function f(): i32 { let ` + name + `: i32 = 1; return ` + name + `; }`); err == nil {
+			t.Errorf("the lane type keyword %s should not parse as a binding name", name)
+		}
 	}
 }
 

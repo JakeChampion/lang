@@ -23,6 +23,10 @@ func vecCandidates(elem ast.Type) []ast.LanesType {
 			return []ast.LanesType{{Width: 32, Kind: ast.LaneUnsigned, Spelling: "u32x4"}}
 		case "i32":
 			return []ast.LanesType{{Width: 32, Kind: ast.LaneSigned, Spelling: "i32x4"}}
+		case "u64":
+			return []ast.LanesType{{Width: 64, Kind: ast.LaneUnsigned, Spelling: "u64x2"}}
+		case "i64":
+			return []ast.LanesType{{Width: 64, Kind: ast.LaneSigned, Spelling: "i64x2"}}
 		}
 	}
 	return vecTable

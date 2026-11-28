@@ -1,0 +1,88 @@
+// The integer lane types of 64 bits are u64x2 and i64x2. Each type has the
+// operators + and -, which wrap. i64x2 has the unary -. A compare of u64x2
+// has no sign, and a compare of i64x2 has the sign. A shift count is modulo
+// 64, and `shr` of i64x2 keeps the sign. Each type reads and writes 16
+// bytes of a u8[], with the low byte of a lane first.
+
+function zeros(): u8[] {
+  let out: u8[] = [];
+  for i in 0..16 {
+    out = out.append(0 as u8);
+  }
+  return out;
+}
+
+function ramp(): u8[] {
+  let out: u8[] = [];
+  for i in 0..24 {
+    out = out.append((i * 29 + 131) as u8);
+  }
+  return out;
+}
+
+function text(xs: u8[]): string {
+  let out = "";
+  for x in xs {
+    out = out + " " + x.to_string();
+  }
+  return out;
+}
+
+function lanes_u64x2(v: u64x2): string {
+  return " " + __u64x2_lane(v, 0).to_string() + " " + __u64x2_lane(v, 1).to_string();
+}
+
+function lanes_i64x2(v: i64x2): string {
+  return " " + __i64x2_lane(v, 0).to_string() + " " + __i64x2_lane(v, 1).to_string();
+}
+
+function through_u64x2(a: u64x2, b: u64x2): u64x2 {
+  return __u64x2_select(a, b, __u64x2_lt(a, b));
+}
+
+function through_i64x2(a: i64x2, b: i64x2): i64x2 {
+  return __i64x2_select(a, b, __i64x2_lt(a, b));
+}
+
+function run_u64x2(): void {
+  let a = __u64x2_of(9223372036854775808 as u64, 5 as u64);
+  let b = __u64x2_of(1 as u64, 18446744073709551615 as u64);
+  print("u64x2 add" + lanes_u64x2(a + b));
+  print("u64x2 sub" + lanes_u64x2(a - b));
+  print("u64x2 masks " + __u64x2_bitmask(a).to_string() + " " + __u64x2_bitmask(__u64x2_lt(a, b)).to_string() + " " + __u64x2_bitmask(__u64x2_eq(a, a)).to_string() + " " + __u64x2_bitmask(__u64x2_ne(a, b)).to_string());
+  print("u64x2 bits" + lanes_u64x2(__u64x2_xor(__u64x2_and(a, b), __u64x2_or(a, b))));
+  print("u64x2 select" + lanes_u64x2(through_u64x2(a, b)));
+  print("u64x2 shl" + lanes_u64x2(__u64x2_shl(b, 63)));
+  print("u64x2 shr" + lanes_u64x2(__u64x2_shr(a, 1)));
+  print("u64x2 shr count" + lanes_u64x2(__u64x2_shr(a, 65)));
+  print("u64x2 splat" + lanes_u64x2(__u64x2_splat(18446744073709551615 as u64)));
+  let xs = ramp();
+  print("u64x2 load" + text(__u64x2_with(zeros(), 0, __u64x2_load(xs, 3) + a)));
+  print("u64x2 with" + text(__u64x2_with(xs, 4, a)));
+}
+
+function run_i64x2(): void {
+  let min = -9223372036854775807i64 - 1i64;
+  let a = __i64x2_of(min, -2);
+  let b = __i64x2_of(9223372036854775807i64, 3);
+  print("i64x2 add" + lanes_i64x2(a + b));
+  print("i64x2 sub" + lanes_i64x2(a - b));
+  print("i64x2 neg" + lanes_i64x2(-a));
+  print("i64x2 masks " + __i64x2_bitmask(a).to_string() + " " + __i64x2_bitmask(__i64x2_lt(a, b)).to_string() + " " + __i64x2_bitmask(__i64x2_eq(a, b)).to_string() + " " + __i64x2_bitmask(__i64x2_ne(a, b)).to_string());
+  print("i64x2 bits" + lanes_i64x2(__i64x2_xor(__i64x2_and(a, b), __i64x2_or(a, b))));
+  print("i64x2 select" + lanes_i64x2(through_i64x2(b, a)));
+  print("i64x2 shl" + lanes_i64x2(__i64x2_shl(b, 1)));
+  print("i64x2 shr" + lanes_i64x2(__i64x2_shr(a, 1)));
+  print("i64x2 shr sign" + lanes_i64x2(__i64x2_shr(a, 63)));
+  print("i64x2 shr count" + lanes_i64x2(__i64x2_shr(b, 64)));
+  print("i64x2 splat" + lanes_i64x2(__i64x2_splat(-7)));
+  let xs = ramp();
+  print("i64x2 load" + text(__i64x2_with(zeros(), 0, __i64x2_load(xs, 3) - a)));
+  print("i64x2 with" + text(__i64x2_with(xs, 4, a)));
+}
+
+function main(): i32 {
+  run_u64x2();
+  run_i64x2();
+  return 0;
+}

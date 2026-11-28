@@ -9756,6 +9756,7 @@ var UnsafeIntrinsics = map[string]bool{
 	"__u8x16_load_ptr": true, "__u8x16_store": true, "__i8x16_load_ptr": true, "__i8x16_store": true,
 	"__u16x8_load_ptr": true, "__u16x8_store": true, "__i16x8_load_ptr": true, "__i16x8_store": true,
 	"__u32x4_load_ptr": true, "__u32x4_store": true, "__i32x4_load_ptr": true, "__i32x4_store": true,
+	"__u64x2_load_ptr": true, "__u64x2_store": true, "__i64x2_load_ptr": true, "__i64x2_store": true,
 	"__mmio_load8": true, "__mmio_load16": true, "__mmio_load32": true, "__mmio_load64": true,
 	"__mmio_store8": true, "__mmio_store16": true, "__mmio_store32": true, "__mmio_store64": true,
 	"__mem_load8": true, "__mem_load16": true, "__mem_load32": true, "__mem_load64": true,
@@ -18104,16 +18105,22 @@ func (c *checker) registerLaneBuiltins() {
 }
 
 // integerLaneVerbs are the verbs of the builtins of an integer lane type,
-// in the order of the self-hosted checker.
+// in the order of the self-hosted checker. Lanes of 64 bits have no
+// minimum, maximum, absolute value or narrow: x86-64 has no instruction for
+// them below AVX-512.
 func integerLaneVerbs(lt ast.LanesType) []string {
-	verbs := []string{"splat", "of", "lane", "bitmask", "min", "max", "eq", "ne", "lt", "and", "or", "xor", "select", "load", "load_view", "with", "load_ptr", "store", "shl", "shr"}
+	verbs := []string{"splat", "of", "lane", "bitmask"}
+	if lt.Width < 64 {
+		verbs = append(verbs, "min", "max")
+	}
+	verbs = append(verbs, "eq", "ne", "lt", "and", "or", "xor", "select", "load", "load_view", "with", "load_ptr", "store", "shl", "shr")
 	if lt.Width <= 16 {
 		verbs = append(verbs, "add_sat", "sub_sat")
 		if lt.Kind == ast.LaneUnsigned {
 			verbs = append(verbs, "avg")
 		}
 	}
-	if lt.Kind == ast.LaneSigned {
+	if lt.Kind == ast.LaneSigned && lt.Width < 64 {
 		verbs = append(verbs, "abs")
 	}
 	if lt.Width <= 16 {
@@ -18122,7 +18129,7 @@ func integerLaneVerbs(lt ast.LanesType) []string {
 	if lt.Width == 8 && lt.Kind == ast.LaneUnsigned {
 		verbs = append(verbs, "swizzle")
 	}
-	if lt.Width >= 16 {
+	if lt.Width == 16 || lt.Width == 32 {
 		verbs = append(verbs, "narrow")
 		if lt.Kind == ast.LaneSigned {
 			verbs = append(verbs, "narrow_u")
@@ -18261,8 +18268,8 @@ func (c *checker) lanesArith(n *ast.Binary, lt, rt ast.Type) ast.Type {
 				c.errfCode(n.P, "E009", "operator \"/\" is not available for %s: integer lanes have no divide", lt)
 				return lt
 			}
-			if n.Op == "*" && l.Width == 8 {
-				c.errfCode(n.P, "E009", "operator \"*\" is not available for %s: lanes of 8 bits have no multiply", lt)
+			if n.Op == "*" && (l.Width == 8 || l.Width == 64) {
+				c.errfCode(n.P, "E009", "operator \"*\" is not available for %s: lanes of %d bits have no multiply", lt, l.Width)
 				return lt
 			}
 		}

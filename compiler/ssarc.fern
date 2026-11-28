@@ -7707,21 +7707,29 @@ function constant_lane_words(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst, 
     if (d.kind_tag != ssa.CONST_INT) {
       return [];
     }
-    // A constant of type u32 has its text and no number.
-    let lane = d.imm as i64;
-    if (ssasem.is_u32(f.values[ins.args[k]])) {
-      lane = util.lit_to_i64(d.str);
+    // A constant of type u32 or of 64 bits has its text and no number.
+    let t = f.values[ins.args[k]];
+    let lane = if (ssasem.is_u32(t) || ssasem.is_wide(t)) { util.lit_to_i64(d.str) } else { d.imm as i64 };
+    if (w == 64) {
+      words = words.append(low_word(lane)).append(low_word(lane >> 32i64));
+      continue;
     }
     word = word | (lane & (1i64 << w as i64) - 1i64) << (k % per * w) as i64;
     if (k % per == per - 1) {
-      if (word >= 2147483648i64) {
-        word -= 4294967296i64;
-      }
-      words = words.append(word as i32);
+      words = words.append(low_word(word));
       word = 0i64;
     }
   }
   return words;
+}
+
+// The low 32 bits of `x`, as an i32.
+function low_word(x: i64): i32 {
+  let word = x & 4294967295i64;
+  if (word >= 2147483648i64) {
+    word -= 4294967296i64;
+  }
+  return word as i32;
 }
 
 // A builtin of an integer lane type. Its arguments are on the stack.

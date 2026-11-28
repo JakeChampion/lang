@@ -187,7 +187,8 @@ function mem_width_refusal(kt: i32, w: i32): string {
 // index by the width on x86-64 and wasm, and by 4 or 8 on arm64, so it also
 // has only 32 and 64. A bitwise op, a load or a store at an address, and a
 // group access of packed bytes read no width. The integer lane ops have 8, 16
-// and 32.
+// and 32. Lanes of 64 bits have no saturating op, average, minimum, maximum,
+// absolute value or multiply.
 function lane_widths(kt: i32, packed: boolean): i32[] {
   if (kt == ir.K_VPACK) {
     return [32];
@@ -198,8 +199,11 @@ function lane_widths(kt: i32, packed: boolean): i32[] {
   if (kt >= ir.K_VAND && kt <= ir.K_VSELECT || kt == ir.K_VLOAD || kt == ir.K_VSTORE || (kt == ir.K_VGET || kt == ir.K_VSET) && packed) {
     return [8, 16, 32, 64];
   }
-  if (ir.is_lane_int_kind(kt)) {
+  if (kt >= ir.K_VIADDS && kt <= ir.K_VIAVG || kt == ir.K_VIABS || kt == ir.K_VIMUL) {
     return [8, 16, 32];
+  }
+  if (ir.is_lane_int_kind(kt)) {
+    return [8, 16, 32, 64];
   }
   if (kt >= ir.K_VIWIDENLOS && kt <= ir.K_VIWIDENHIU) {
     return [8, 16];
