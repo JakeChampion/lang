@@ -679,6 +679,191 @@ function test_key_color(): test.TestOutcome {
   return test.assert_eq(got, "0 true true");
 }
 
+// The shapes as one test for each pixel of their box, the way that the
+// module drew them before it drew each row as spans. `cover(.., a * 17)`
+// gives the weight that the module gives a coverage `a` from 0 to 15.
+function ref_cover(d: f64, r: f64): i32 {
+  let c = r - d + 0.5;
+  if (c <= 0.0) {
+    return 0;
+  }
+  if (c >= 1.0) {
+    return 15;
+  }
+  return (c * 15.0) as i32;
+}
+
+function ref_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, width: i32, color: i32): void {
+  if (r <= 0 || width <= 0 || (color >> 24 & 255) == 0) {
+    return;
+  }
+  let outer = r as f64;
+  let inner = outer - width as f64;
+  let full = (outer - 0.5) * (outer - 0.5);
+  let hole = if (inner < 0.5) { -1.0 } else { (inner - 0.5) * (inner - 0.5) };
+  let band = if (inner < 0.0) { -1.0 } else { (inner + 0.5) * (inner + 0.5) };
+  let edge = (outer + 0.5) * (outer + 0.5);
+  let x0 = (cx as i64 - r as i64).clamp(0i64, f.width as i64) as i32;
+  let x1 = (cx as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
+  let y0 = (cy as i64 - r as i64).clamp(0i64, f.height as i64) as i32;
+  let y1 = (cy as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
+  for y in y0..y1 {
+    let dy = y as f64 + 0.5 - cy as f64;
+    let start = x0;
+    for x in x0..x1 {
+      let dx = x as f64 + 0.5 - cx as f64;
+      let squared = dx * dx + dy * dy;
+      if (squared < band || squared > full) {
+        if (x > start) {
+          f.fill(start, y, x - start, 1, color);
+        }
+        if (squared > hole && squared < edge) {
+          let d = squared.sqrt();
+          f.cover(x, y, color, (ref_cover(d, outer) - ref_cover(d, inner)) * 17);
+        }
+        start = x + 1;
+      }
+    }
+    if (x1 > start) {
+      f.fill(start, y, x1 - start, 1, color);
+    }
+  }
+}
+
+function ref_corner(f: draw.Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32, outside: boolean): void {
+  let x1 = (x0 as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
+  let y1 = (y0 as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
+  let left = x0.clamp(0, f.width);
+  if (left >= x1) {
+    return;
+  }
+  let radius = r as f64;
+  let inner = (radius - 0.5) * (radius - 0.5);
+  let outer = (radius + 0.5) * (radius + 0.5);
+  for y in y0.clamp(0, f.height)..y1 {
+    let dy = y as f64 + 0.5 - cy as f64;
+    let start = left;
+    for x in left..x1 {
+      let dx = x as f64 + 0.5 - cx as f64;
+      let squared = dx * dx + dy * dy;
+      let solid = if (outside) { squared >= outer } else { squared <= inner };
+      if (!solid) {
+        if (start < x) {
+          f.fill(start, y, x - start, 1, color);
+        }
+        if (squared > inner && squared < outer) {
+          let a = ref_cover(squared.sqrt(), radius);
+          f.cover(x, y, color, (if (outside) { 15 - a } else { a }) * 17);
+        }
+        start = x + 1;
+      }
+    }
+    if (start < x1) {
+      f.fill(start, y, x1 - start, 1, color);
+    }
+  }
+}
+
+function ref_round_rect(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r0: i32, color: i32): void {
+  if ((color >> 24 & 255) == 0) {
+    return;
+  }
+  let r = r0;
+  if (r > w / 2) {
+    r = w / 2;
+  }
+  if (r > h / 2) {
+    r = h / 2;
+  }
+  f.fill(x + r, y, w - 2 * r, h, color);
+  f.fill(x, y + r, r, h - 2 * r, color);
+  f.fill(x + w - r, y + r, r, h - 2 * r, color);
+  ref_corner(f, x + r, y + r, x, y, r, color, false);
+  ref_corner(f, x + w - r, y + r, x + w - r, y, r, color, false);
+  ref_corner(f, x + r, y + h - r, x, y + h - r, r, color, false);
+  ref_corner(f, x + w - r, y + h - r, x + w - r, y + h - r, r, color, false);
+}
+
+function ref_clip_corners(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r: i32, bg: i32): void {
+  if ((bg >> 24 & 255) == 0) {
+    return;
+  }
+  ref_corner(f, x + r, y + r, x, y, r, bg, true);
+  ref_corner(f, x + w - r, y + r, x + w - r, y, r, bg, true);
+  ref_corner(f, x + r, y + h - r, x, y + h - r, r, bg, true);
+  ref_corner(f, x + w - r, y + h - r, x + w - r, y + h - r, r, bg, true);
+}
+
+// The pixels that differ between two frames of one size.
+function differences(a: draw.Frame, b: draw.Frame): i32 {
+  let n = 0;
+  for y in 0..a.height {
+    for x in 0..a.width {
+      if (a.pixel(x, y) != b.pixel(x, y)) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+// Each pixel of a disc, a ring, a rounded rectangle and a clipped corner is
+// the pixel of a test for each pixel of its box, also past the frame.
+function test_shapes_every_pixel(): test.TestOutcome {
+  let w = 97;
+  let h = 61;
+  let bad = 0;
+  let s = 11;
+  for round in 0..200 {
+    let got = frame(w, h);
+    let want = frame(w, h);
+    let base = draw.rgb(round % 256, 40, 200 - round % 200);
+    got.fill(0, 0, w, h, base);
+    want.fill(0, 0, w, h, base);
+    for k in 0..4 {
+      s = s * 1103515245 + 12345 & 2147483647;
+      let cx = s % 140 - 20;
+      s = s * 1103515245 + 12345 & 2147483647;
+      let cy = s % 100 - 20;
+      s = s * 1103515245 + 12345 & 2147483647;
+      let r = s % 45;
+      s = s * 1103515245 + 12345 & 2147483647;
+      let width = s % 12 + 1;
+      s = s * 1103515245 + 12345 & 2147483647;
+      let color = draw.rgba(s % 256, s / 256 % 256, s / 65536 % 256, if (k == 0) { 255 } else { s / 7 % 256 });
+      let kind = (round + k) % 4;
+      if (kind == 0) {
+        got.disc(cx, cy, r, color);
+        ref_ring(want, cx, cy, r, r, color);
+      } else if (kind == 1) {
+        got.ring(cx, cy, r, width, color);
+        ref_ring(want, cx, cy, r, width, color);
+      } else if (kind == 2) {
+        got.round_rect(cx - r, cy - r / 2, r * 2 + width, r + width, width * 2, color);
+        ref_round_rect(want, cx - r, cy - r / 2, r * 2 + width, r + width, width * 2, color);
+      } else {
+        got.clip_corners(cx - r, cy - r, r * 2 + 3, r * 2 + 1, width + r / 3, color);
+        ref_clip_corners(want, cx - r, cy - r, r * 2 + 3, r * 2 + 1, width + r / 3, color);
+      }
+    }
+    bad += differences(got, want);
+    free_frame(got);
+    free_frame(want);
+  }
+  let got = frame(40, 30);
+  let want = frame(40, 30);
+  got.ring(2147483647, 0, 4, 2, draw.rgb(255, 0, 0));
+  ref_ring(want, 2147483647, 0, 4, 2, draw.rgb(255, 0, 0));
+  got.ring(10, 10, 2147483647, 2147483000, draw.rgba(9, 200, 9, 120));
+  ref_ring(want, 10, 10, 2147483647, 2147483000, draw.rgba(9, 200, 9, 120));
+  got.clip_corners(-1000, -1000, 2000, 2000, 1000, draw.rgba(255, 0, 0, 90));
+  ref_clip_corners(want, -1000, -1000, 2000, 2000, 1000, draw.rgba(255, 0, 0, 90));
+  bad += differences(got, want);
+  free_frame(got);
+  free_frame(want);
+  return test.assert_eq(bad, 0);
+}
+
 function main(): i32 {
   let r = test.new("std/android/draw");
   r = r.it("rgb packs red, green and blue", test_rgb);
@@ -710,6 +895,7 @@ function main(): i32 {
   r = r.it("blend_frame blends a wide frame as each channel gives", test_blend_frame_wide);
   r = r.it("a translucent fill blends as each channel gives", test_fill_wide);
   r = r.it("blend puts wide premultiplied pixels over the frame", test_blend_wide);
+  r = r.it("each pixel of a shape is the pixel of a test for each pixel", test_shapes_every_pixel);
   r = r.it("mask blends a colour by a coverage map", test_mask);
   r = r.it("mask blends a wide coverage map as each channel gives", test_mask_wide);
   r = r.it("blend puts premultiplied colors over the frame", test_blend);
