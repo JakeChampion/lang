@@ -1899,18 +1899,27 @@ function multmodp(a: u32, b0: u32): u32 {
   return p;
 }
 
+// x^(2^k) modulo the reflected CRC-32 polynomial, starting at x and
+// squaring each entry to get the next, as in zlib's x2n_table.
+const X2N_TABLE: u32[] = [
+  0x40000000u32, 0x20000000u32, 0x08000000u32, 0x00800000u32,
+  0x00008000u32, 0xedb88320u32, 0xb1e6b092u32, 0xa06a2517u32,
+  0xed627daeu32, 0x88d14467u32, 0xd7bbfe6au32, 0xec447f11u32,
+  0x8e7ea170u32, 0x6427800eu32, 0x4d47bae0u32, 0x09fe548fu32,
+  0x83852d0fu32, 0x30362f1au32, 0x7b5a9cc3u32, 0x31fec169u32,
+  0x9fec022au32, 0x6c8dedc4u32, 0x15d6874du32, 0x5fde7a4eu32,
+  0xbad90e37u32, 0x2e4e5eefu32, 0x4eaba214u32, 0xa8a472c0u32,
+  0x429a969eu32, 0x148d302au32, 0xc40ba6d0u32, 0xc4e22c3cu32,
+];
+
 // x2nmodp(): x to the power n times 2 to the power k, modulo the polynomial.
 function x2nmodp(n0: i64, k0: i32): u32 {
-  let table = [1073741824u32];
-  for i in 1..32 {
-    table = table.append(multmodp(table[i - 1], table[i - 1]));
-  }
   let p = 2147483648u32;
   let n = n0;
   let k = k0;
   while (n != 0i64) {
     if ((n & 1i64) != 0i64) {
-      p = multmodp(table[k & 31], p);
+      p = multmodp(X2N_TABLE[k & 31], p);
     }
     n >>= 1;
     k += 1;
