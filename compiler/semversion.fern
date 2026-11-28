@@ -55,7 +55,7 @@ const MAX_SCALE: i32 = 65536;
 // versioned as part of its outer loop. The copies of one function add at
 // most as many instructions as the function has.
 pub function version(f: ssasem.Func): Versioned {
-  let out = f;
+  let out = lifted_bounds(f);
   let done: i32[] = [];
   let ix = index_of(out);
   let budget = size(f.graph, ix.at, f.graph.blocks.map((b: ssa.SBlock): i32 => b.id));
@@ -76,6 +76,63 @@ pub function version(f: ssasem.Func): Versioned {
     }
   }
   return Versioned { f: out, loops: done.len() };
+}
+
+// A `while` test runs in the header, so the header computes the bound
+// `start + len` of `j < start + len` on each pass. Pure integer work of the
+// header that reads only values from before the loop moves to the end of the
+// block that enters the loop. The test then compares the counter with a
+// value from before the loop. A divide stays, because it can trap.
+function lifted_bounds(f: ssasem.Func): ssasem.Func {
+  let out = f;
+  for b in f.graph.blocks {
+    let ix = index_of(out);
+    let s = shape(out, ix, ix.at[b.id]);
+    if (s.ok) {
+      out = lifted_from_head(out, ix, s);
+    }
+  }
+  return out;
+}
+
+function lifted_from_head(f: ssasem.Func, ix: Index, s: Shape): ssasem.Func {
+  let g = f.graph;
+  let h = g.blocks[ix.at[s.head]];
+  let kept: ssa.SInst[] = [];
+  let moved: ssa.SInst[] = [];
+  let done: i32[] = [];
+  for ins in h.insts {
+    if (liftable(f, ix, s, ins, done)) {
+      moved = moved.append(ins);
+      done = done.append(ins.result);
+    } else {
+      kept = kept.append(ins);
+    }
+  }
+  if (moved.len() == 0) {
+    return f;
+  }
+  let e = g.blocks[ix.at[s.entry]];
+  let blocks = g.blocks.with(ix.at[s.head], ssa.SBlock { ...h, insts: kept }).with(ix.at[s.entry], ssa.SBlock { ...e, insts: e.insts.concat(moved) });
+  return ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } };
+}
+
+function liftable(f: ssasem.Func, ix: Index, s: Shape, ins: ssa.SInst, done: i32[]): boolean {
+  if (ins.result < 0 || ins.result >= f.values.len() || !ssasem.is_i32(f.values[ins.result])) {
+    return false;
+  }
+  if (ins.kind_tag == ssa.CONST_INT) {
+    return ins.str == "" && ins.args.len() == 0;
+  }
+  if (ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || util.index_of_str(["+", "-", "*", "&", "|", "^", "<<", ">>"], ins.str) < 0) {
+    return false;
+  }
+  for a in ins.args {
+    if (home_in(ix, a, s.blocks) && util.index_of_i32(done, a) < 0) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function no_shape(): Shape {
