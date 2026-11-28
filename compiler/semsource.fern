@@ -1865,10 +1865,11 @@ function folded_i64(op: string, a: i64, b: i64): Option[i64] {
 
 function wide_fits(op: string, a: i64, b: i64): boolean {
   let most = 9223372036854775807i64;
+  let least = -most - 1i64;
   if (op == "+") {
-    return !(b > 0 && a > most - b || b < 0 && a <= -most - b);
+    return !(b > 0 && a > most - b || b < 0 && a < least - b);
   }
-  return !(b < 0 && a > most + b || b > 0 && a <= -most + b);
+  return !(b < 0 && a > most + b || b > 0 && a < least + b);
 }
 
 function folded_text(s: State, v: i64, ty: typeinfo.Type, temps: i32[], literal: boolean): Value {

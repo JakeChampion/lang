@@ -45,6 +45,10 @@ const laneConstantProg = `@noinline function mask(): u8x16 {
   return __i64x2_of(81985529216486895, -7);
 }
 
+@noinline function least_longs(): i64x2 {
+  return __i64x2_of(-9223372036854775807, 1);
+}
+
 @noinline function mixed_longs(x: i64): i64x2 {
   return __i64x2_of(x, -2);
 }
@@ -98,6 +102,10 @@ function main(): i32 {
   if (__i64x2_lane(ml, 0) != -9 || __i64x2_lane(ml, 1) != -2) {
     return 11;
   }
+  let ll = least_longs();
+  if (__i64x2_lane(ll, 0) != -9223372036854775807 || __i64x2_lane(ll, 1) != 1) {
+    return 12;
+  }
   return 0;
 }
 `
@@ -138,6 +146,11 @@ func TestSelfHostConstantLaneValueIsFourWords(t *testing.T) {
 	}
 	if d, q := steps("signed_longs", "pinsrd"), steps("signed_longs", "pinsrq"); d != 3 || q != 0 {
 		t.Errorf("signed_longs has %d inserts of a word of 32 bits and %d of 64 bits, want 3 and 0:\n%s", d, q, tailCallBody(t, text, "signed_longs"))
+	}
+	// A negated literal of 64 bits is a constant too. The words of
+	// least_longs are 1, 2^31, 1 and 0.
+	if d, q := steps("least_longs", "pinsrd"), steps("least_longs", "pinsrq"); d != 2 || q != 0 {
+		t.Errorf("least_longs has %d inserts of a word of 32 bits and %d of 64 bits, want 2 and 0:\n%s", d, q, tailCallBody(t, text, "least_longs"))
 	}
 	if n := steps("mixed_longs", "pinsrq"); n != 1 {
 		t.Errorf("mixed_longs has %d inserts of 64 bits, want 1:\n%s", n, tailCallBody(t, text, "mixed_longs"))
