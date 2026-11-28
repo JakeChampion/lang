@@ -443,24 +443,77 @@ pub function (f: Frame) ring(cx: i32, cy: i32, r: i32, width: i32, color: i32): 
   let y1 = (cy as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
   for y in y0..y1 {
     let dy = y as f64 + 0.5 - cy as f64;
-    let start = x0;
-    for x in x0..x1 {
-      let dx = x as f64 + 0.5 - cx as f64;
-      let squared = dx * dx + dy * dy;
-      if (squared < band || squared > full) {
-        if (x > start) {
-          f.fill(start, y, x - start, 1, color);
-        }
-        if (squared > hole && squared < edge) {
-          let d = squared.sqrt();
-          put(f, x, y, color, cover(d, outer) - cover(d, inner));
-        }
-        start = x + 1;
-      }
+    let dy2 = dy * dy;
+    // A pixel is solid from `full` to `band`, and an edge out to `edge` and
+    // in to `hole`.
+    let (f0, f1) = span(cx, dy2, full, false, x0, x1);
+    let (b0, b1) = if (band < 0.0) { (f0, f0) } else { span(cx, dy2, band, true, x0, x1) };
+    let (e0, e1) = span(cx, dy2, edge, true, x0, x1);
+    let (h0, h1) = if (hole < 0.0) { (b0, b0) } else { span(cx, dy2, hole, false, x0, x1) };
+    if (b0 >= b1) {
+      solid(f, f0, f1, y, color);
+    } else {
+      solid(f, f0, b0, y, color);
+      solid(f, b1, f1, y, color);
+      ring_edge(f, b0, if (h0 >= h1) { b1 } else { h0 }, y, cx, dy2, outer, inner, color);
+      ring_edge(f, if (h0 >= h1) { b1 } else { h1 }, b1, y, cx, dy2, outer, inner, color);
     }
-    if (x1 > start) {
-      f.fill(start, y, x1 - start, 1, color);
-    }
+    ring_edge(f, e0, f0, y, cx, dy2, outer, inner, color);
+    ring_edge(f, f1, e1, y, cx, dy2, outer, inner, color);
+  }
+}
+
+// The distance squared from the centre `cx` of pixel x of a row whose
+// distance squared from the centre is `dy2`.
+function squared_at(x: i32, cx: i32, dy2: f64): f64 {
+  let dx = x as f64 + 0.5 - cx as f64;
+  return dx * dx + dy2;
+}
+
+// The span [a, b) of the pixels within [lo, hi) of a row whose distance
+// squared from the centre is at most `t`, or below `t` when `strict`. The
+// distance falls to the pixel `cx` and rises after it, so the pixels are one
+// span, and the ends of the span have the same distance. An empty span is at
+// `cx` clamped to [lo, hi], which each span of the row reaches.
+function span(cx: i32, dy2: f64, t: f64, strict: boolean, lo: i32, hi: i32): (i32, i32) {
+  let mid = clamp(cx, lo, hi);
+  if (!within(squared_at(cx, cx, dy2), t, strict)) {
+    return (mid, mid);
+  }
+  let room = t - dy2;
+  let s = if (room > 0.0) { room.sqrt() } else { 0.0 };
+  let b = (cx as f64 - 0.5 + s).floor() as i64;
+  if (b < cx as i64) {
+    b = cx as i64;
+  }
+  while (b > cx as i64 && !within(squared_at(b as i32, cx, dy2), t, strict)) {
+    b -= 1i64;
+  }
+  while (within(squared_at((b + 1i64) as i32, cx, dy2), t, strict)) {
+    b += 1i64;
+  }
+  let a = 2i64 * (cx as i64) - 1i64 - b;
+  let first = a.clamp(lo as i64, hi as i64) as i32;
+  let end = (b + 1i64).clamp(lo as i64, hi as i64) as i32;
+  return if (first < end) { (first, end) } else { (mid, mid) };
+}
+
+function within(v: f64, t: f64, strict: boolean): boolean {
+  return if (strict) { v < t } else { v <= t };
+}
+
+function solid(f: Frame, a: i32, b: i32, y: i32, color: i32): void {
+  if (a < b) {
+    f.fill(a, y, b - a, 1, color);
+  }
+}
+
+// The pixels [a, b) of the edge of a ring, each with the part of `color` that
+// the ring covers.
+function ring_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, outer: f64, inner: f64, color: i32): void {
+  for x in a..b {
+    let d = squared_at(x, cx, dy2).sqrt();
+    put(f, x, y, color, cover(d, outer) - cover(d, inner));
   }
 }
 
@@ -501,25 +554,27 @@ function corner(f: Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32
   let outer = (radius + 0.5) * (radius + 0.5);
   for y in clamp(y0, 0, f.height)..y1 {
     let dy = y as f64 + 0.5 - cy as f64;
-    let start = left;
-    for x in left..x1 {
-      let dx = x as f64 + 0.5 - cx as f64;
-      let squared = dx * dx + dy * dy;
-      let solid = if (outside) { squared >= outer } else { squared <= inner };
-      if (!solid) {
-        if (start < x) {
-          f.fill(start, y, x - start, 1, color);
-        }
-        if (squared > inner && squared < outer) {
-          let a = cover(squared.sqrt(), radius);
-          put(f, x, y, color, if (outside) { 15 - a } else { a });
-        }
-        start = x + 1;
-      }
+    let dy2 = dy * dy;
+    // A pixel is inside to `inner`, an edge to `outer`, and outside after it.
+    let (i0, i1) = span(cx, dy2, inner, false, left, x1);
+    let (o0, o1) = span(cx, dy2, outer, true, left, x1);
+    if (outside) {
+      solid(f, left, o0, y, color);
+      solid(f, o1, x1, y, color);
+    } else {
+      solid(f, i0, i1, y, color);
     }
-    if (start < x1) {
-      f.fill(start, y, x1 - start, 1, color);
-    }
+    corner_edge(f, o0, i0, y, cx, dy2, radius, color, outside);
+    corner_edge(f, i1, o1, y, cx, dy2, radius, color, outside);
+  }
+}
+
+// The pixels [a, b) of the edge of a corner, each with the part of `color`
+// that the corner covers, or that it leaves when `outside`.
+function corner_edge(f: Frame, a: i32, b: i32, y: i32, cx: i32, dy2: f64, radius: f64, color: i32, outside: boolean): void {
+  for x in a..b {
+    let c = cover(squared_at(x, cx, dy2).sqrt(), radius);
+    put(f, x, y, color, if (outside) { 15 - c } else { c });
   }
 }
 ```
