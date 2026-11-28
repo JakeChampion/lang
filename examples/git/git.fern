@@ -3,7 +3,7 @@
 //
 //   $ git hash-object [-w] [-t KIND] [--stdin] [FILE...]
 //   $ git cat-file (-t | -s | -p | -e) NAME
-//   $ git cat-file (--batch | --batch-check)       # names on the standard input
+//   $ git cat-file (--batch | --batch-check) [-z | -Z]
 //   $ git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...
 //   $ git verify-pack [-v] [--object-format=HASH] FILE.idx...
 //   $ git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE
@@ -281,26 +281,36 @@ function cat_one(r: refs.Repo, mode: string, name: string): i32 {
   return 0;
 }
 
-// `--batch` and `--batch-check`: one name for each line of the standard
-// input.
-function cat_batch(r: refs.Repo, contents: boolean): i32 {
-  let reader = io_buffered.line_reader_new(stdin(), 10, 65536);
+// Batch names may contain arbitrary path bytes. In newline mode Git reads
+// through the line ending and treats its first NUL as the end of the name.
+function cat_batch(r: refs.Repo, contents: boolean, input_term: u8, output_term: string): i32 {
+  let reader = io_buffered.byte_line_reader_new(stdin(), input_term as i32, 65536);
   let s = r.store();
   loop {
-    let (record, next) = match (reader.next_line()) {
+    let (record, next) = match (reader.next_line_bytes()) {
       Ok(pair) => pair,
-      Err(InvalidUtf8(_)) => {
-        return fatal("unable to read the standard input: " + InvalidUtf8("stdin").message());
-      },
       Err(e) => {
         return fatal("unable to read the standard input: " + e.message());
       },
     };
     reader = next;
-    let Some(request) = record else {
+    let Some(bytes) = record else {
       return 0;
     };
-    let name = if (request.ends_with("\r\n")) { request.remove_suffix("\r\n") } else { request.remove_suffix("\n") };
+    let end = bytes.len();
+    if (end > 0 && bytes[end - 1] == input_term) {
+      end -= 1;
+      if (input_term == 10 && end > 0 && bytes[end - 1] == 13) {
+        end -= 1;
+      }
+    }
+    if (input_term == 10) {
+      let nul = __memchr_bytes(bytes, 0, 0);
+      if (nul >= 0 && nul < end) {
+        end = nul;
+      }
+    }
+    let name = unsafe { string_from_bytes_unchecked(bytes.truncate(end)) };
     // A full name needs no search: git does not look for a ref of that
     // name in a batch.
     let low = name.to_ascii_lower();
@@ -331,10 +341,10 @@ function cat_batch(r: refs.Repo, contents: boolean): i32 {
         line = hash + " " + got.kind + " " + got.size.to_string();
       }
     }
-    put_line(line);
+    put((line + output_term).bytes());
     if (has) {
       put(body);
-      put([b'\n']);
+      put(output_term.bytes());
     }
   }
 }
@@ -356,10 +366,34 @@ function cat_file(argv: string[]): i32 {
     return usage();
   }
   let mode = argv[0];
-  let batch = mode == "--batch" || mode == "--batch-check";
   let single = mode == "-t" || mode == "-s" || mode == "-p" || mode == "-e";
-  if (!(batch && argv.len() == 1) && !(single && argv.len() == 2)) {
-    return usage();
+  let input_term: u8 = 10;
+  let output_term = "\n";
+  if (single) {
+    if (argv.len() != 2) {
+      return usage();
+    }
+  } else {
+    mode = "";
+    for arg in argv {
+      if ((arg == "--batch" || arg == "--batch-check") && mode.len() == 0) {
+        mode = arg;
+      } else if (arg.len() > 1 && arg[0] == b'-') {
+        for i in 1..arg.len() {
+          if (arg[i] == b'Z') {
+            output_term = "\0";
+          } else if (arg[i] != b'z') {
+            return usage();
+          }
+          input_term = 0;
+        }
+      } else {
+        return usage();
+      }
+    }
+    if (mode.len() == 0) {
+      return usage();
+    }
   }
   let (repo, status) = repo_or_fail();
   if (status != 0) {
@@ -368,8 +402,8 @@ function cat_file(argv: string[]): i32 {
   if (driver_config_status(repo[0]) != 0) {
     return 128;
   }
-  if (batch) {
-    return cat_batch(repo[0], mode == "--batch");
+  if (!single) {
+    return cat_batch(repo[0], mode == "--batch", input_term, output_term);
   }
   return cat_one(repo[0], mode, argv[1]);
 }

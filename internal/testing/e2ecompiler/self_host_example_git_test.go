@@ -248,6 +248,8 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-e", zero}},
 				{"HEAD\nnosuch\n" + tree + "\n\nv1\n" + blob + "\n", []string{"cat-file", "--batch-check"}},
 				{"HEAD\nnosuch\n" + blob + "\nv1", []string{"cat-file", "--batch"}},
+				{"HEAD\x00line\nbreak\x00" + blob, []string{"cat-file", "--batch-check", "-z"}},
+				{blob + "\x00bad\xffname\x00\x00HEAD:a.txt", []string{"cat-file", "-Z", "--batch"}},
 				{"", []string{"cat-file", "--batch-check"}},
 				{"", []string{"rev-parse", "HEAD^{tree}", "HEAD:", "HEAD:d", "HEAD:d/e/f.bin", "v1^{commit}", "v1^{}", "v1^{tag}", "v1^{tree}", "HEAD^0", "HEAD~0"}},
 				{"", []string{"rev-parse", "HEAD^"}},
