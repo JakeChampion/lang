@@ -68,8 +68,17 @@ pub function no_facts(): ParamFacts {
   return ParamFacts { nonneg: [], max: [], below: [], lens: [], elems: [], known: no_known() };
 }
 
+pub function (p: ParamFacts) has_below(): boolean {
+  for j in p.below {
+    if (j >= 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 pub function (p: ParamFacts) known(): boolean {
-  return p.nonneg.filter((b: boolean): boolean => b).len() > 0 || p.below.filter((j: i32): boolean => j >= 0).len() > 0 || p.lens.filter((n: i32): boolean => n >= 0).len() > 0 || p.elems.filter((m: i64): boolean => m >= 0i64).len() > 0;
+  return p.nonneg.filter((b: boolean): boolean => b).len() > 0 || p.has_below() || p.lens.filter((n: i32): boolean => n >= 0).len() > 0 || p.elems.filter((m: i64): boolean => m >= 0i64).len() > 0;
 }
 
 pub function proven_indices(f: ssasem.Func): ssasem.Func {
