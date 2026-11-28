@@ -73,11 +73,11 @@ selfhost/arm64-linux/string_count_byte.emit	1641
 selfhost/arm64-linux/string_find_byte.emit	1994
 selfhost/arm64-linux/string_rfind_byte.emit	2128
 selfhost/arm64-linux/string_scan.emit	2657
-selfhost/arm64-linux/string_slice.emit	1281
+selfhost/arm64-linux/string_slice.emit	1279
 selfhost/arm64-linux/struct_drop.emit	3070
-selfhost/arm64-linux/tokenize.emit	1508
-selfhost/arm64-linux/utf8_ingest_unchecked.emit	9195
-selfhost/arm64-linux/utf8_ingest_validated.emit	10012
+selfhost/arm64-linux/tokenize.emit	1506
+selfhost/arm64-linux/utf8_ingest_unchecked.emit	9184
+selfhost/arm64-linux/utf8_ingest_validated.emit	10001
 selfhost/wasm32-wasi/array_append.emit	498
 selfhost/wasm32-wasi/array_index.emit	499
 selfhost/wasm32-wasi/array_scale_f64.emit	554
@@ -147,7 +147,7 @@ selfhost/x86-64-linux/tokenize.emit	1270
 selfhost/x86-64-linux/utf8_ingest_unchecked.emit	8970
 selfhost/x86-64-linux/utf8_ingest_validated.emit	9775
 selfhost/x86-64-linux/perceus_cfold.emit	2280
-selfhost/arm64-linux/perceus_cfold.emit	2526
+selfhost/arm64-linux/perceus_cfold.emit	2517
 selfhost/wasm32-wasi/perceus_cfold.emit	2084
 selfhost/x86-64-linux/perceus_deriv.emit	2996
 selfhost/arm64-linux/perceus_deriv.emit	3287
@@ -198,7 +198,7 @@ selfhost/x86-64-linux/jpeg_decode.emit	17136
 selfhost/arm64-linux/jpeg_decode.emit	17344
 selfhost/wasm32-wasi/jpeg_decode.emit	32478
 selfhost/x86-64-linux/draw_image.emit	1894
-selfhost/arm64-linux/draw_image.emit	2075
+selfhost/arm64-linux/draw_image.emit	2072
 selfhost/wasm32-wasi/draw_image.emit	1893
 selfhost/x86-64-linux/draw_scaled.emit	2451
 selfhost/arm64-linux/draw_scaled.emit	2575
