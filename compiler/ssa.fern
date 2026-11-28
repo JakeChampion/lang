@@ -8205,7 +8205,7 @@ function scaled_read(ins: SInst, defs: SInst[], nvals: i32): boolean {
   return i >= 0 && i < nvals && !is_constant(defs[i], nvals);
 }
 
-// A write of a byte, or of an element of 2 or 4 bytes, with an index in a
+// A write of a byte, halfword, 4-byte or 8-byte element with an index in a
 // register. A store with a register index can take it. A store has no sign,
 // so a signed element of 2 bytes is in this set.
 function indexed_write(ins: SInst, defs: SInst[], nvals: i32): boolean {
@@ -8213,7 +8213,7 @@ function indexed_write(ins: SInst, defs: SInst[], nvals: i32): boolean {
     return false;
   }
   let i = ins.args[1];
-  return (ins.str == "u8" || scaled_sum_mark(ins.str)) && i >= 0 && i < nvals && !is_constant(defs[i], nvals);
+  return (ins.str == "" || ins.str == "u8" || scaled_sum_mark(ins.str)) && i >= 0 && i < nvals && !is_constant(defs[i], nvals);
 }
 
 // The arrays that the loop from `h` to `last` touches two times or more with
@@ -8311,7 +8311,11 @@ pub function hoisted_lengths(f: SFunc): SFunc {
         let read = SInst { ir_kind: if (scaled && !word) { SUM_SCALED } else { 0 }, kind_tag: if (word) { LD_IDX } else { LD_SUM }, result: ins.result, args: [data, if (ins.args.len() > 1) { ins.args[1] } else { -1 }], imm: 0, str: if (word) { "array_word" } else if (scaled) { ins.str } else { "" } };
         // A write of such an element, or of a byte, is one store at that
         // address with the index.
-        let stored = if (write) { SInst { ir_kind: if (ins.str == "u8") { 0 } else { SUM_SCALED }, kind_tag: ST_BYTE, result: ins.result, args: [data, ins.args[1], ins.args[2]], imm: 0, str: if (ins.str == "u8") { "" } else { ins.str } } } else { ins };
+        let stored = ins;
+        if (write) {
+          let narrow = scaled_sum_mark(ins.str);
+          stored = SInst { ir_kind: if (narrow) { SUM_SCALED } else { 0 }, kind_tag: if (ins.str == "") { ST_IDX } else { ST_BYTE }, result: ins.result, args: [data, ins.args[1], ins.args[2]], imm: 0, str: if (narrow) { ins.str } else { "" } };
+        }
         if ((scaled || write) && ins.imm == 1) {
           insts = insts.append(if (write) { stored } else { read });
           changed = true;

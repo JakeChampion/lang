@@ -135,6 +135,14 @@ const indexedElementStoreFunctions = `@noinline function swap32(own xs: i32[], n
   }
   return xs;
 }
+@noinline function swap64(own xs: i64[], n: i32, k: i32): i64[] {
+  for i in 0..n {
+    let t = xs[i];
+    xs = xs.with(i, xs[i + k]);
+    xs = xs.with(i + k, t - 1i64);
+  }
+  return xs;
+}
 @noinline function fill16(own xs: u16[], n: i32, k: i32): u16[] {
   for i in 0..n {
     xs = xs.with(i, (i * 7) as u16);
@@ -161,6 +169,8 @@ const indexedElementStoreFunctions = `@noinline function swap32(own xs: i32[], n
 const indexedElementStoreMain = `function main(): i32 {
   let a = swap32([0 - 5, 7, 0 - 2000000000, 9], 3, 1);
   if (a[0] != 7 || a[1] != 0 - 2000000000 || a[2] != 9 || a[3] != 0 - 8) { return 1; }
+  let w = swap64([-6000000000i64, 4i64, 8000000000i64], 2, 1);
+  if (w[0] != 4i64 || w[1] != 8000000000i64 || w[2] != -6000000002i64) { return 5; }
   let h = fill16([1u16, 2u16, 3u16, 4u16], 3, 1);
   if (h[0] != 0u16 || h[1] != 7u16 || h[2] != 14u16 || h[3] != 65535u16) { return 2; }
   let g = neg16([1 as i16, 2 as i16, 3 as i16], 2, 1);
@@ -169,6 +179,8 @@ const indexedElementStoreMain = `function main(): i32 {
   if (b[0] != 200u8 || b[1] != 201u8 || b[2] != 202u8 || b[3] != 7u8) { return 4; }
   return 0;
 }`
+
+var arm64WordStore = regexp.MustCompile(`str x\d+, \[x\d+, x\d+, lsl #3\]`)
 
 var arm64IndexedStore = regexp.MustCompile(`(?:str w\d+|strh w\d+|strb w\d+), \[x\d+, x\d+(?:, lsl #[12])?\]`)
 
@@ -185,6 +197,9 @@ func TestSelfHostIndexedElementStore(t *testing.T) {
 	asm, err := os.ReadFile(cli.emit(t, src, "arm64-linux"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if body := tailCallBody(t, string(asm), "swap64"); len(arm64WordStore.FindAllString(body, -1)) < 2 {
+		t.Errorf("swap64 needs two indexed word stores:\n%s", body)
 	}
 	for _, name := range []string{"swap32", "fill16", "neg16", "bytes"} {
 		body := tailCallBody(t, string(asm), name)
