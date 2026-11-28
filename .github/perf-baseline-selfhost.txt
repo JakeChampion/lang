@@ -76,8 +76,8 @@ selfhost/arm64-linux/string_scan.emit	2663
 selfhost/arm64-linux/string_slice.emit	1283
 selfhost/arm64-linux/struct_drop.emit	3078
 selfhost/arm64-linux/tokenize.emit	1510
-selfhost/arm64-linux/utf8_ingest_unchecked.emit	9268
-selfhost/arm64-linux/utf8_ingest_validated.emit	10015
+selfhost/arm64-linux/utf8_ingest_unchecked.emit	9205
+selfhost/arm64-linux/utf8_ingest_validated.emit	10024
 selfhost/wasm32-wasi/array_append.emit	498
 selfhost/wasm32-wasi/array_index.emit	499
 selfhost/wasm32-wasi/array_scale_f64.emit	554
@@ -110,8 +110,8 @@ selfhost/wasm32-wasi/string_scan.emit	1482
 selfhost/wasm32-wasi/string_slice.emit	599
 selfhost/wasm32-wasi/struct_drop.emit	1706
 selfhost/wasm32-wasi/tokenize.emit	948
-selfhost/wasm32-wasi/utf8_ingest_unchecked.emit	10932
-selfhost/wasm32-wasi/utf8_ingest_validated.emit	12235
+selfhost/wasm32-wasi/utf8_ingest_unchecked.emit	11133
+selfhost/wasm32-wasi/utf8_ingest_validated.emit	12704
 selfhost/x86-64-linux/array_append.emit	1227
 selfhost/x86-64-linux/array_index.emit	1231
 selfhost/x86-64-linux/array_scale_f64.emit	1415
@@ -144,8 +144,8 @@ selfhost/x86-64-linux/string_scan.emit	2357
 selfhost/x86-64-linux/string_slice.emit	1043
 selfhost/x86-64-linux/struct_drop.emit	2808
 selfhost/x86-64-linux/tokenize.emit	1270
-selfhost/x86-64-linux/utf8_ingest_unchecked.emit	8986
-selfhost/x86-64-linux/utf8_ingest_validated.emit	9658
+selfhost/x86-64-linux/utf8_ingest_unchecked.emit	8970
+selfhost/x86-64-linux/utf8_ingest_validated.emit	9775
 selfhost/x86-64-linux/perceus_cfold.emit	2280
 selfhost/arm64-linux/perceus_cfold.emit	2528
 selfhost/wasm32-wasi/perceus_cfold.emit	2084
@@ -197,9 +197,9 @@ selfhost/wasm32-wasi/draw_rgba.emit	3230
 selfhost/x86-64-linux/jpeg_decode.emit	17136
 selfhost/arm64-linux/jpeg_decode.emit	17364
 selfhost/wasm32-wasi/jpeg_decode.emit	32478
-selfhost/x86-64-linux/draw_image.emit	1952
-selfhost/arm64-linux/draw_image.emit	2165
-selfhost/wasm32-wasi/draw_image.emit	1836
+selfhost/x86-64-linux/draw_image.emit	1894
+selfhost/arm64-linux/draw_image.emit	2086
+selfhost/wasm32-wasi/draw_image.emit	1893
 selfhost/x86-64-linux/draw_scaled.emit	2451
 selfhost/arm64-linux/draw_scaled.emit	2595
 selfhost/wasm32-wasi/draw_scaled.emit	3592
