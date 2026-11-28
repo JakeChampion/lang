@@ -765,9 +765,9 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
   let tab0 = if (lbl0.contains(" ")) { "\t" } else { "" };
   let tab1 = if (lbl1.contains(" ")) { "\t" } else { "" };
   if (o.word_diff != WORDS_NONE && o.driver_words) {
-    let pattern = if (is_regular(one.mode)) { o.drivers.word_pattern(o.attrs, text(name_a)) } else { o.drivers.words.get("default") };
+    let pattern = o.drivers.word_pattern(o.attrs, text(name_a), is_regular(one.mode), o.word_utf8);
     if (pattern == None) {
-      pattern = if (is_regular(two.mode)) { o.drivers.word_pattern(o.attrs, text(name_b)) } else { o.drivers.words.get("default") };
+      pattern = o.drivers.word_pattern(o.attrs, text(name_b), is_regular(two.mode), o.word_utf8);
     }
     if let Some(word) = pattern {
       o = with_word_pattern(o, word);
@@ -790,10 +790,10 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
 
 // ---- The diff of words (`--word-diff`, diff_words_show of git) ----
 
-pub function with_word_pattern(o: Opts, word: string): Opts {
-  let re = bre.bre_compile_syntax(word, bre.Syntax { ...bre.posix_basic(), extended: true, newline_anchor: true, multiline: true, utf8: o.word_utf8 });
+pub function with_word_pattern(o: Opts, word: u8[]): Opts {
+  let re = bre.bre_compile_bytes_syntax(word, bre.Syntax { ...bre.posix_basic(), extended: true, newline_anchor: true, multiline: true, utf8: o.word_utf8 });
   if (re.err.len() > 0) {
-    return Opts { ...o, word_regex_error: word, word_regex: [] };
+    return Opts { ...o, word_regex_error: text(word), word_regex: [] };
   }
   return Opts { ...o, word_regex_error: "", word_regex: [re] };
 }
