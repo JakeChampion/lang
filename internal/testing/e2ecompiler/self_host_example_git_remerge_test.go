@@ -1071,7 +1071,7 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	}
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
 	g.git("config", "merge.custom.driver", "true")
-	refuse("the merge driver 'custom' of the configuration", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
+	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
 	os.Remove(filepath.Join(dir, ".git", "info", "attributes"))
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
 	g.git("config", "merge.renormalize", "true")
@@ -1116,6 +1116,104 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 			for _, attrs := range []string{"text", "eol=crlf", "crlf=input", "-text eol=lf"} {
 				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
 				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
+			}
+		})
+	}
+}
+
+// TestSelfHostExampleGitRemergeDriver compares the merge drivers of the
+// configuration (`merge.NAME.driver`) with git. The names of the files of
+// %O, %A and %B are random, so no driver shows them.
+func TestSelfHostExampleGitRemergeDriver(t *testing.T) {
+	oracle := gitOracle(t)
+	cli := buildSelfHostCLI(t)
+	for _, run := range gitRuns() {
+		t.Run(run.target+"-"+run.format, func(t *testing.T) {
+			port := gitPort(t, cli, run.target)
+			dir := t.TempDir()
+			gitInit(t, oracle, dir, run)
+			g := &gitRemergeRepo{t: t, oracle: oracle, dir: dir, when: 1700000000}
+			g.write("f.txt", "1\n2\n3\n4\n5\n")
+			g.write("it's!.txt", "x\n")
+			g.write("sub/keep", "")
+			g.commit("base")
+			g.git("tag", "base")
+			// Each side of a criss-cross merges the other, so the last merge
+			// has two merge bases and an inner merge.
+			g.git("checkout", "-q", "-b", "left", "base")
+			g.write("f.txt", "L1\n2\n3\n4\n5\n")
+			g.write("it's!.txt", "left\n")
+			g.commit("left")
+			g.git("checkout", "-q", "-b", "right", "base")
+			g.write("f.txt", "1\n2\n3\n4\nR5\n")
+			g.write("it's!.txt", "right\n")
+			g.commit("right")
+			g.git("checkout", "-q", "-b", "left2", "left")
+			g.merge("merge right", func() {
+				g.write("f.txt", "A1\n2\n3\n4\nR5\n")
+				g.write("it's!.txt", "both\n")
+			}, "right")
+			g.git("checkout", "-q", "-b", "right2", "right")
+			g.merge("merge left", func() {
+				g.write("f.txt", "L1\n2\n3\n4\nB5\n")
+				g.write("it's!.txt", "both\n")
+			}, "left")
+			g.git("checkout", "-q", "left2")
+			g.merge("criss-cross", func() {
+				g.write("f.txt", "Z\n2\n3\n4\nZ\n")
+				g.write("it's!.txt", "end\n")
+			}, "right2")
+			g.scenario("labels", "base", func() { g.write("f.txt", "1\nONE\n3\n4\n5\n") }, func() { g.write("f.txt", "1\nTWO\n3\n4\n5\n") },
+				func() { g.write("f.txt", "1\nRESOLVED\n3\n4\n5\n") })
+			g.git("checkout", "-q", "left2")
+			g.write(".git/info/attributes", "* merge=custom\nsub/keep -merge\n")
+			drivers := []string{"cat %B > %A", "echo out; echo err >&2; cat %O %A %B > %A.t && mv %A.t %A; exit 1",
+				"echo L=%L P=%P %%Q %% > %A", "exit 128", "pwd > %A", "true", "nosuchprog", "./sub/keep", `echo "$0" >&2`}
+			for _, driver := range drivers {
+				g.git("config", "merge.custom.driver", driver)
+				for _, at := range []string{dir, filepath.Join(dir, "sub")} {
+					gitCompare(t, oracle, port, at, "", "log", "--remerge-diff", "-p", "-1")
+				}
+			}
+			// The standard output of a driver comes before its commit.
+			g.git("config", "merge.custom.driver", "echo driver %P; cat %B > %A")
+			for _, c := range []string{"log --remerge-diff --all", "log --remerge-diff --all --graph --oneline --stat", "log --remerge-diff --all --oneline -S Z", "log --remerge-diff --all --oneline -S nosuchtext"} {
+				gitCompare(t, oracle, port, dir, "", strings.Fields(c)...)
+			}
+			// An inner merge uses the driver of merge.NAME.recursive.
+			g.git("config", "merge.inner.driver", "echo inner %P >&2; cat %O > %A")
+			for _, recursive := range []string{"inner", "binary", "union", "nosuch", "custom"} {
+				g.git("config", "merge.custom.recursive", recursive)
+				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "-p", "-1")
+			}
+			g.git("config", "--unset", "merge.inner.driver")
+			g.git("config", "merge.inner.name", "no command")
+			g.git("config", "merge.custom.recursive", "inner")
+			gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "-p", "-1")
+			g.git("config", "--unset", "merge.custom.recursive")
+			// %S, %X and %Y are the labels of the conflict markers. git 2.43
+			// does not have them, so the port alone is checked.
+			g.git("config", "merge.conflictStyle", "diff3")
+			g.write(".git/info/attributes", "f.txt merge=text\n")
+			text, _, code := oracle.run(t, dir, "", "log", "--remerge-diff", "-p", "-1", "labels-1")
+			if code != 0 {
+				t.Fatalf("git log: exit %d", code)
+			}
+			label := func(prefix string) string {
+				for _, line := range strings.Split(text, "\n") {
+					if strings.HasPrefix(line, "-"+prefix) {
+						return strings.TrimPrefix(line, "-"+prefix)
+					}
+				}
+				t.Fatalf("no conflict marker %q in\n%s", prefix, text)
+				return ""
+			}
+			want := label("||||||| ") + "|" + label("<<<<<<< ") + "|" + label(">>>>>>> ") + "|f.txt\n"
+			g.write(".git/info/attributes", "f.txt merge=custom\n")
+			g.git("config", "merge.custom.driver", "printf '%s|%s|%s|%s\\n' %S %X %Y %P >&2")
+			_, stderr, code := port.run(t, dir, "", "log", "--remerge-diff", "--format=%s", "-1", "labels-1")
+			if code != 0 || stderr != want {
+				t.Errorf("%%S %%X %%Y %%P: got exit %d, stderr %q, want %q", code, stderr, want)
 			}
 		})
 	}

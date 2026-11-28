@@ -2175,21 +2175,22 @@ function bases_graph(w: revwalk.Walk, bases: walk.Graph[], h: string): walk.Grap
 
 // The diff of the merge `c` of the two commits `parents` against the
 // merge of the two in memory (`do_remerge_diff` of git), and the reason
-// why the merge stops, or "". Each merge shows the line of git for a
+// why the merge stops, or "". The last value is the standard output of
+// the merge drivers. Each merge shows the line of git for a
 // value of the configuration that git refuses. With `wanted` false, no
 // option reads the diff of the merge, and the port does not do it.
 // `bases` holds the graph of the merge bases when it is not `g_in`.
-function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, parents: string[], o: LogOpts, least: i32, wanted: boolean, follow: string): (walk.Graph, Diff, string, string) {
+function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, parents: string[], o: LogOpts, least: i32, wanted: boolean, follow: string): (walk.Graph, Diff, string, string, string) {
   let none = Diff { ...diff_of("", []), remerge: true };
   let read = if (o.remerge.len() > 0) { o.remerge[0] } else { merge.Configured { o: merge.defaults(), error: "", fatal: "" } };
   if (read.fatal.len() > 0) {
     if (read.error.len() > 0) {
       eprint(read.error);
     }
-    return (g_in, none, follow, read.fatal);
+    return (g_in, none, follow, read.fatal, "");
   }
   if (!wanted) {
-    return (g_in, none, follow, "");
+    return (g_in, none, follow, "", "");
   }
   let g = g_in;
   let labels: string[] = [];
@@ -2203,10 +2204,11 @@ function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, pare
   let merged = merge.merge_commits(g2, merge.Options { ...read.o, abbrev: least, attrs: o.patch.attrs, patch_headers: o.patch.patch }, found_bases, parents[0], parents[1], labels[0], labels[1]);
   g = walk.Graph { ...g, store: merged.store };
   for w in merged.warnings {
-    eprint(w);
+    let _ = stderr().write_bytes(w.bytes());
   }
+  let output = unsafe { string_from_bytes_unchecked(merged.output) };
   if (merged.fatal.len() > 0) {
-    return (g, none, follow, merged.fatal);
+    return (g, none, follow, merged.fatal, output);
   }
   let (s1, found, path) = tree_diff(g.store, merged.tree, c, o, follow);
   let changes = found;
@@ -2223,7 +2225,7 @@ function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, pare
     }
   }
   let d = Diff { from: "", changes: changes, headers: headers, remerge: items.len() == 0 || !headers.is_empty(), header_pairs: !headers.is_empty() && o.pick.kind == 0, note: "" };
-  return (walk.Graph { ...g, store: s1 }, d, path, "");
+  return (walk.Graph { ...g, store: s1 }, d, path, "", output);
 }
 
 // The lines of `--name-only` or `--name-status`.
@@ -3040,22 +3042,25 @@ function log_show(w_in: revwalk.Walk, item: LogItem, o: LogOpts, decorations: Ma
   if (ps.len() > 1 && asked && merge_mode(o) == "remerge") {
     let forms = merge_forms(o, true);
     let diffs = [Diff { ...diff_of("", []), note: "diff: warning: Skipping remerge-diff for octopus merges.\n" }];
+    // git writes the output of the merge drivers before the commit.
+    let drivers = "";
     if (ps.len() == 2) {
-      let (g5, d, path, died) = remerge_diff(w.g, sh.bases, c, ps, forms, least, diff_wanted(forms) || o.pick.kind != 0 || o.follow, sh.follow);
+      let (g5, d, path, died, output) = remerge_diff(w.g, sh.bases, c, ps, forms, least, diff_wanted(forms) || o.pick.kind != 0 || o.follow, sh.follow);
       w = revwalk.Walk { ...w, g: g5 };
+      drivers = output;
       if (died.len() > 0) {
-        return (w, "", Shown { ...sh, fatal: died });
+        return (w, drivers, Shown { ...sh, fatal: died });
       }
       sh = Shown { ...sh, follow: path };
       diffs = [d];
     }
     if ((o.pick.kind != 0 || o.follow) && !any_change(diffs)) {
       store.release(w.g.store);
-      return (w, "", Shown { ...sh, hidden: true });
+      return (w, drivers, Shown { ...sh, hidden: true });
     }
     let (s8, text3, after3) = log_entry(w.g.store, c, o, ctx, least, sh, [diffs]);
     store.release(s8);
-    return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s8 } }, text3, after3);
+    return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s8 } }, drivers + text3, after3);
   }
   // With the pickaxe and with --follow, a commit with no changes is not
   // shown, but the graph still takes it.
