@@ -1,5 +1,6 @@
 import "std/string";
 import "./lib/gnu";
+import "./lib/canon";
 
 function help_text(): string {
   let out = "";
@@ -91,7 +92,7 @@ function walked_cwd(): string {
   let prefix = "..";
   while (!(here.dev == root.dev && here.ino == root.ino)) {
     let entries: string[] = [];
-    match (read_dir(prefix)) {
+    match (canon.byte_dir_names(read_dir_bytes(prefix))) {
       Ok(es) => {
         entries = es;
       },
