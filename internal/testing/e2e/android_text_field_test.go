@@ -52,7 +52,7 @@ static int nnames;
 static void require(int ok, const char *what) { if (!ok) { fprintf(stderr, "text field: %s (locals=%d globals=%d)\nlog: %s\n", what, locals, globals, log_); exit(1); } }
 static void note(const char *s) { strcat(log_, s); strcat(log_, ";"); }
 // The classes of the wrappers. A global reference to class k is k + 5000.
-static const char *classes[] = {"android/widget/EditText", "android/view/ViewGroup$LayoutParams", "", "android/widget/TextView", "android/view/View", "android/app/Activity", "android/content/Context", "android/view/inputmethod/InputMethodManager", "android/text/Editable"};
+static const char *classes[] = {"android/widget/EditText", "android/view/ViewGroup$LayoutParams", "", "android/widget/TextView", "android/view/View", "android/app/Activity", "android/content/Context", "android/view/inputmethod/InputMethodManager", "android/text/Editable", "java/lang/CharSequence"};
 static uintptr_t find_class(uintptr_t e, const char *name) {
   locals++;
   for (int k = 0; k < (int)(sizeof classes / sizeof classes[0]); k++) if (!strcmp(name, classes[k])) return 2001 + k;
@@ -63,6 +63,7 @@ static int32_t push_frame(uintptr_t e, int32_t n) { require(frames < 16, "too ma
 static uintptr_t pop_frame(uintptr_t e, uintptr_t keep) { require(frames > 0, "a pop with no frame"); locals = frame_locals[--frames]; return 0; }
 static uintptr_t get_class(uintptr_t e, uintptr_t obj) { locals++; return obj + 1000; }
 static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
+  if (!strcmp(name, "toString")) require(cls == 7010 && !strcmp(sig, "()Ljava/lang/String;"), "CharSequence.toString");
   require(nnames < 1024, "too many method ids");
   require(strlen(name) < sizeof names[0], "method name too long");
   strcpy(names[nnames++], name);
@@ -206,7 +207,7 @@ int main(int argc, char **argv) {
   require(read(message_fd(ctx_), msg, 16) == 16 && (int32_t)msg[0] == 25, "a Text message");
   const uint8_t *buf = (const uint8_t *)msg[1];
   require(*(const int32_t *)buf == 3 && !memcmp(buf + 4, "abc", 3), "the text of the field");
-  require(locals == 0 && log_[0] == 0, "a change makes no call on the field");
+  require(locals == 0 && globals == 2 && log_[0] == 0, "a change releases the class and makes no call on the field");
 
   set(ctx_);
   hide(ctx_);
