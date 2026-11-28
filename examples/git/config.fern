@@ -104,7 +104,9 @@ pub function (c: Config) repository_version(): Result[i64, string] {
     if (e.name == "core.repositoryformatversion") {
       let value = if (e.bare) { "" } else { e.value };
       match (integer(value)) {
-        Ok(n) => { version = n; },
+        Ok(n) => {
+          version = n;
+        },
         Err(why) => {
           return Err("fatal: bad numeric config value '" + value + "' for '" + e.name + "' in file " + c.file + ": " + why);
         }
