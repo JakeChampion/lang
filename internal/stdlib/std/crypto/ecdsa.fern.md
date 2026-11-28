@@ -132,7 +132,6 @@ pub function (e: EcdsaError) message(): string {
       return "ecdsa: the generated signature failed verification";
     }
   }
-  return "";
 }
 ```
 
@@ -195,7 +194,6 @@ function __curve_data(c: Curve): CurveData {
       return CurveData { p: "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff", n: "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973", b: [179 as u8, 49 as u8, 47 as u8, 167 as u8, 226 as u8, 62 as u8, 231 as u8, 228 as u8, 152 as u8, 142 as u8, 5 as u8, 107 as u8, 227 as u8, 248 as u8, 45 as u8, 25 as u8, 24 as u8, 29 as u8, 156 as u8, 110 as u8, 254 as u8, 129 as u8, 65 as u8, 18 as u8, 3 as u8, 20 as u8, 8 as u8, 143 as u8, 80 as u8, 19 as u8, 135 as u8, 90 as u8, 198 as u8, 86 as u8, 57 as u8, 141 as u8, 138 as u8, 46 as u8, 209 as u8, 157 as u8, 42 as u8, 133 as u8, 200 as u8, 237 as u8, 211 as u8, 236 as u8, 42 as u8, 239 as u8], gx: [170 as u8, 135 as u8, 202 as u8, 34 as u8, 190 as u8, 139 as u8, 5 as u8, 55 as u8, 142 as u8, 177 as u8, 199 as u8, 30 as u8, 243 as u8, 32 as u8, 173 as u8, 116 as u8, 110 as u8, 29 as u8, 59 as u8, 98 as u8, 139 as u8, 167 as u8, 155 as u8, 152 as u8, 89 as u8, 247 as u8, 65 as u8, 224 as u8, 130 as u8, 84 as u8, 42 as u8, 56 as u8, 85 as u8, 2 as u8, 242 as u8, 93 as u8, 191 as u8, 85 as u8, 41 as u8, 108 as u8, 58 as u8, 84 as u8, 94 as u8, 56 as u8, 114 as u8, 118 as u8, 10 as u8, 183 as u8], gy: [54 as u8, 23 as u8, 222 as u8, 74 as u8, 150 as u8, 38 as u8, 44 as u8, 111 as u8, 93 as u8, 158 as u8, 152 as u8, 191 as u8, 146 as u8, 146 as u8, 220 as u8, 41 as u8, 248 as u8, 244 as u8, 29 as u8, 189 as u8, 40 as u8, 154 as u8, 20 as u8, 124 as u8, 233 as u8, 218 as u8, 49 as u8, 19 as u8, 181 as u8, 240 as u8, 184 as u8, 192 as u8, 10 as u8, 96 as u8, 177 as u8, 206 as u8, 29 as u8, 126 as u8, 129 as u8, 157 as u8, 122 as u8, 67 as u8, 29 as u8, 124 as u8, 144 as u8, 234 as u8, 14 as u8, 95 as u8], bytes: 48 };
     }
   }
-  return __curve_data(P256);
 }
 
 function __params(c: Curve): Params {
@@ -496,7 +494,6 @@ function __verify(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u
       return false;
     }
   }
-  return false;
 }
 
 // P-256 reads r and s as bytes and tests them against n with
@@ -755,7 +752,6 @@ function __sign_loop(hash: sha2.Hash, d: [u8], e: [u8], in_range: (u8[]) => i64,
     crypto.erase(k);
     drbg = __drbg_reseed(drbg);
   }
-  return [];
 }
 
 // s, or n - s when s is above n / 2, so that each signature has one form. s
@@ -962,7 +958,6 @@ function __mac(h: sha2.Hash, key: [u8], msg: [u8]): u8[] {
       return crypto.hmac_sha256(key, msg);
     }
   }
-  return [];
 }
 
 function __cat3(a: [u8], tag: i32, b: [u8], c: [u8]): u8[] {

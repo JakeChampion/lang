@@ -324,7 +324,6 @@ function count_matches(re: matcher.Matcher, line: string): i32 {
     at = m.end;
     last = m.end;
   }
-  return count;
 }
 
 // The column of the first match of `line`, from 1.
@@ -647,7 +646,6 @@ function json_matches(p: Printer, re: matcher.Matcher, s: Scan, start: i32, end:
     at = m.end;
     last = m.end;
   }
-  return out;
 }
 
 // The end of the line that starts at `start`, before `end`. `term` is the
@@ -784,7 +782,6 @@ function preceding(text: string, floor: i32, end: i32, count: i32, term: i32): i
     n -= 1;
     pos = i;
   }
-  return floor;
 }
 
 // The buffer can discard the later of its context boundary and the last
@@ -847,7 +844,6 @@ function fill_to(text: string, upto: i32, keep: i32, cap0: i32, p: Printer, re: 
     }
     start = roll_start(text, start, last, keep, p, re);
   }
-  return Fill { at: end, cap: cap };
 }
 
 // `text` with each NUL byte from `from` on made a line terminator.
@@ -1264,7 +1260,6 @@ function text_matches(re: matcher.Matcher, s: Scan): i32[] {
     at = m.end;
     last = m.end;
   }
-  return out;
 }
 
 // The start of the line that holds the offset `at`.

@@ -1192,7 +1192,6 @@ pub function parks(): boolean {
       return true;
     }
   }
-  return false;
 }
 
 pub function task_cancelled(): boolean {
@@ -1219,7 +1218,6 @@ function __task_future[T](t: Task[T], st: TaskStatus[T]): Future[T] {
       return Pending(w, (wake: Wake): Future[T] => __task_woken(t, step, wake));
     }
   }
-  return Future.Cancelled;
 }
 
 // A copy of a future that is polled after the task parked again answers the
@@ -1336,7 +1334,6 @@ pub function call_start[A, B, T](f: (A, B) => T, a: A, b: B): CallStatus[A, B, T
         return Parked(Call { id: id, gen: __task_gen(id), f: f, a: a, b: b }, w);
       }
     }
-    return Parked(Call { id: id, gen: __task_gen(id), f: f, a: a, b: b }, Wait { set: [], until: None });
   }
 }
 
@@ -1412,15 +1409,6 @@ pub function wait[T](own f: Future[T]): Option[T] {
       }
     }
   }
-  // The loop does not end. This match ends the obligation of `cur`.
-  match (cur) {
-    Ready(v) => {
-      return Some(v);
-    },
-    _ => {
-      return None;
-    }
-  }
 }
 
 // Ends a future whose value the program does not take. A pending future is
@@ -1451,15 +1439,6 @@ pub function block_on[T](own f: Future[T]): Option[T] {
           return None;
         }
       }
-    }
-  }
-  // The loop does not end. This match ends the obligation of `cur`.
-  match (cur) {
-    Ready(v) => {
-      return Some(v);
-    },
-    _ => {
-      return None;
     }
   }
 }
@@ -1498,7 +1477,6 @@ function __uncompacted(at: i32[], wake: Wake): Wake {
       return Wake.Cancelled;
     }
   }
-  return TimedOut;
 }
 
 function __host_wait_any(set: i32[], until: Option[time.Instant]): Wake {
@@ -1773,7 +1751,6 @@ function __irq_woken(id: i32, wake: Wake): Future[i32] {
       return Future.Cancelled;
     }
   }
-  return Future.Cancelled;
 }
 
 // Woke(i) for the first pair of `set` whose line has fired, with its bit
@@ -1796,7 +1773,6 @@ function __irq_wait_any(set: i32[], until: Option[time.Instant]): Wake {
     }
     __irq_wait();
   }
-  return TimedOut;
 }
 
 // The index of the first pair of `set` whose line has fired, or -1. Clears the

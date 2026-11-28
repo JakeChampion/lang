@@ -744,7 +744,6 @@ function split_lines(s: Settings, own o: Out, src: Src): Out {
       }
     }
   }
-  return out;
 }
 
 function split_bytes(s: Settings, own o: Out, src: Src): Out {
@@ -783,7 +782,6 @@ function split_bytes(s: Settings, own o: Out, src: Src): Out {
       }
     }
   }
-  return out;
 }
 
 function split_line_bytes(s: Settings, own o: Out, src: Src): Out {
@@ -860,7 +858,6 @@ function split_line_bytes(s: Settings, own o: Out, src: Src): Out {
     used = 0 as u64;
     started = false;
   }
-  return out;
 }
 
 function extend_record(src: Src, prefix: u8[], budget: u64, sep: i32): (u8[], Src, boolean) {

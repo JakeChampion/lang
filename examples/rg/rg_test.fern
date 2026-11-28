@@ -59,7 +59,6 @@ function options(args: string[]): string {
       return "error: " + why;
     }
   }
-  return "";
 }
 
 function test_parse(): test.TestOutcome {
@@ -638,7 +637,6 @@ function link_of(format: string): string {
       return "error: " + why;
     }
   }
-  return "";
 }
 
 function test_hyperlinks(): test.TestOutcome {
@@ -682,7 +680,6 @@ function late_options(args: string[]): string {
       return "error: " + why;
     }
   }
-  return "";
 }
 
 function test_late_flags(): test.TestOutcome {
@@ -791,7 +788,6 @@ function walk_options(args: string[]): string {
       return "error: " + why;
     }
   }
-  return "";
 }
 
 function test_parse_walk(): test.TestOutcome {
@@ -935,7 +931,6 @@ function type_answers(changes: string[], paths: string[]): string {
       return why;
     }
   }
-  return "";
 }
 
 function test_types(): test.TestOutcome {

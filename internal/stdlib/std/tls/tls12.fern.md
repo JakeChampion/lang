@@ -130,7 +130,6 @@ function __hmac(h: keyschedule.Hash, key: [u8], msg: [u8]): u8[] {
       return crypto.hmac_sha256(key, msg);
     }
   }
-  return crypto.hmac_sha256(key, msg);
 }
 
 // length bytes of P_hash(secret, label + seed).
@@ -209,7 +208,6 @@ pub function protection(suite: keyschedule.CipherSuite, key: [u8], iv: [u8]): re
       return p;
     }
   }
-  return p;
 }
 
 function __seq_bytes(seq: u64): u8[] {

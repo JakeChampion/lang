@@ -137,7 +137,6 @@ pub function decode_with_limit(input: [u8], limit: i32): Decoded {
     s = __lzw_add(s, old, fin, 1 << maxbits);
     old = code;
   }
-  return Decoded { out: out, error: None };
 }
 
 // Whether a code of the block mode clears the table: 256 after the first

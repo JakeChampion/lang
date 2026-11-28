@@ -1607,7 +1607,6 @@ function read_inputs(k: (json.JsonValue, own St) => own St, own st: St): own St 
       return s;
     }
   }
-  return s;
 }
 
 // ---- Functions of values ----
@@ -2550,7 +2549,6 @@ function define_all(e: Env, defs: filter.Ast): Env {
     out = out.define(defined(name, params, body, out));
     at = rest;
   }
-  return out;
 }
 
 // `e` with each dependency of `deps`. `own` holds the functions of each

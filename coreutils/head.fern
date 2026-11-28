@@ -193,7 +193,6 @@ function copy_head(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Str
       }
     }
   }
-  return out;
 }
 
 struct Region { ok: boolean, start: i64, end: i64 }
@@ -381,7 +380,6 @@ function elide_lines_seekable(r: Reader, o: gnu.Stream, s: Settings, name: strin
     pos -= block;
     want = block;
   }
-  return out;
 }
 
 function copy_elide_bytes(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Stream {
@@ -405,7 +403,6 @@ function copy_elide_bytes(r: Reader, o: gnu.Stream, s: Settings, name: string): 
       }
     }
   }
-  return out;
 }
 
 function copy_elide_lines(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Stream {
@@ -451,7 +448,6 @@ function copy_elide_lines(r: Reader, o: gnu.Stream, s: Settings, name: string): 
       }
     }
   }
-  return out;
 }
 
 function copy_elided(r: Reader, o: gnu.Stream, s: Settings, name: string): gnu.Stream {

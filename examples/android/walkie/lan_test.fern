@@ -43,7 +43,6 @@ function heard_name(h: lan.Heard): string {
       return "identity";
     }
   }
-  return "";
 }
 
 function test_packet_round_trip(): test.TestOutcome {

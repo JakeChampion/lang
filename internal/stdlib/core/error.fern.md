@@ -71,7 +71,6 @@ pub function (e: IoError) message(): string {
       return msg;
     }
   }
-  return "";
 }
 
 pub function (e: IoError) to_string(): string {
@@ -111,7 +110,6 @@ pub function (f: StreamFault) message(): string {
       return "the request was cancelled before its body arrived";
     }
   }
-  return "";
 }
 
 pub function (f: StreamFault) to_string(): string {

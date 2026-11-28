@@ -70,5 +70,4 @@ pub function main(): i32 {
       return 1;
     }
   }
-  return 1;
 }

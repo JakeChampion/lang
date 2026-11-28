@@ -141,7 +141,6 @@ function __encoded(e: Option[Event]): Option[u8[]] {
       return None;
     }
   }
-  return None;
 }
 
 function __one_line(s: string): string {

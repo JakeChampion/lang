@@ -121,7 +121,6 @@ pub function cors(req: HttpRequest, p: Policy, next: (HttpRequest) => Result[Htt
       return next(req);
     }
   }
-  return next(req);
 }
 
 pub function (p: Policy) allows_origin(origin: string): boolean {

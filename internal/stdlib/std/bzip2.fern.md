@@ -192,7 +192,6 @@ function __bz_stream(input: [u8], pos0: i64, size: i32, own out: u8[], limit: i3
     combined = (combined << 1i64 | combined >> 31i64) & 4294967295i64 ^ r.crc;
     pos = r.pos;
   }
-  return __BzRun { out: out, pos: -1i64, error: Corrupt, crc: 0i64 };
 }
 
 // The header of a block after its magic number: its CRC, the start of the

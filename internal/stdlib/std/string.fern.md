@@ -1261,7 +1261,6 @@ pub function (s: string) is_int(): boolean {
       return false;
     }
   }
-  return false;
 }
 
 pub function (s: string) is_float(): boolean {
@@ -2595,7 +2594,6 @@ pub function (e: ParseBoolError) message(): string {
       return "invalid boolean: expected true, false, 1 or 0";
     }
   }
-  return "";
 }
 
 pub function (e: ParseBoolError) to_string(): string {

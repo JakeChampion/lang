@@ -136,7 +136,6 @@ pub function traced(req: fetch.Request, span: Option[trace.Context], random: () 
       return req;
     }
   }
-  return req;
 }
 
 pub function passed(deadline: Option[time.Instant], now: time.Instant): boolean {
@@ -148,7 +147,6 @@ pub function passed(deadline: Option[time.Instant], now: time.Instant): boolean 
       return false;
     }
   }
-  return false;
 }
 ```
 

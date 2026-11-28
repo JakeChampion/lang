@@ -111,7 +111,6 @@ pub function (t: ContentType) code(): i32 {
       return 23;
     }
   }
-  return 0;
 }
 ```
 
@@ -176,7 +175,6 @@ pub function (e: RecordError) message(): string {
       return "tls record: a " + key.to_string() + "-byte key and a " + iv.to_string() + "-byte iv do not fit the cipher suite";
     }
   }
-  return "";
 }
 ```
 
@@ -449,7 +447,6 @@ function __seal(p: Protection, own out: u8[], at: i32, n: i32): Result[u8[], Rec
       }
     }
   }
-  return Err(BadKeys(p.key.len(), p.iv.len()));
 }
 
 function __seal_failed(p: Protection, e: aead.AeadError): RecordError {
@@ -467,7 +464,6 @@ function __seal_failed(p: Protection, e: aead.AeadError): RecordError {
       return BadRecordMac;
     }
   }
-  return BadRecordMac;
 }
 
 // Opens buf[0:n] in place, the tag behind it and the header, the additional data, behind the tag.
@@ -492,7 +488,6 @@ function __open(p: Protection, own buf: u8[], n: i32): Result[u8[], RecordError]
       return Ok(inner);
     }
   }
-  return Err(BadRecordMac);
 }
 
 function __advanceable(p: Protection): Result[void, RecordError] {

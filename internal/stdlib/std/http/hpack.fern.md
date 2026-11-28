@@ -187,7 +187,6 @@ pub function (e: HpackError) message(): string {
       return "hpack: more than " + n.to_string() + " header fields";
     }
   }
-  return "hpack: error";
 }
 ```
 
@@ -536,7 +535,6 @@ function __integer(st: Decoder, block: u8[], prefix: i32): Decoder {
       return Decoder { ...st, num: value, at: i };
     }
   }
-  return __failed(st, BadInteger);
 }
 
 function __string(st: Decoder, block: u8[]): Decoder {
@@ -575,7 +573,6 @@ function __string(st: Decoder, block: u8[]): Decoder {
       return __failed(st, BadHuffman);
     }
   }
-  return st;
 }
 ```
 

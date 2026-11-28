@@ -82,7 +82,6 @@ pub function (e: HuffmanError) message(): string {
       return "decoded HTTP Huffman data exceeds its limit";
     }
   }
-  return "";
 }
 
 pub function (e: HuffmanError) to_string(): string {

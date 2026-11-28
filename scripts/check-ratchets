@@ -6,9 +6,11 @@
 # without a conflict. This comparison has no pinned count. Each change answers
 # only for the findings that it adds.
 #
-# Three ratchets:
+# Four ratchets:
 #
 #   modern-form   No new finding in coreutils, examples or internal/stdlib.
+#   unreachable   No unreachable-code finding in compiler, coreutils, examples
+#                 or internal/stdlib. The trees have none, so no base is read.
 #   complexity    TestSelfHostRepoComplexityDelta: the total over the limit and
 #                 the worst function of compiler and internal/stdlib/std.
 #   census        TestSelfHostFeatureCensusDelta: the wildcard match arms and
@@ -68,6 +70,21 @@ if [ -s "$tmp/new" ]; then
   echo "check-ratchets: this change adds $(wc -l < "$tmp/new" | tr -d ' ') modern-form finding(s):" >&2
   sed 's/^/  /' "$tmp/new" >&2
   echo "Write the new code in the modern form. \`fern -lint -lint-set modern-form=warn FILE\` shows each finding." >&2
+  status=1
+fi
+
+# The trees have no unreachable-code finding, so the gate is absolute.
+"$fern" -lint -q -lint-set unreachable-code=warn -lint-set modern-form=allow \
+  -lint-set cyclomatic-complexity=allow -lint-set change-risk=allow \
+  compiler coreutils examples internal/stdlib 2>&1 |
+  sed -n 's/^\([^ :]*\):\([0-9]*:[0-9]*\): warning\[unreachable-code\]: .*$/\1:\2/p' |
+  while IFS= read -r site; do
+    git check-ignore -q -- "${site%%:*}" || printf '%s\n' "$site"
+  done > "$tmp/unreachable"
+if [ -s "$tmp/unreachable" ]; then
+  echo "check-ratchets: $(wc -l < "$tmp/unreachable" | tr -d ' ') statement(s) cannot run:" >&2
+  sed 's/^/  /' "$tmp/unreachable" >&2
+  echo "Delete each one. \`fern -lint FILE\` shows why." >&2
   status=1
 fi
 

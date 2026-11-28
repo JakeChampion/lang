@@ -58,7 +58,6 @@ pub function frame(buf: u8[], method: string, eof: boolean): Framed {
       return Bad("malformed response");
     }
   }
-  return Partial;
 }
 
 // The offset after the blank line that ends the head of a response, or -1.

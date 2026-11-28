@@ -338,8 +338,8 @@ compiler bug. Report it.
    that uses one of them moves the pin in the same commit, and the commit
    message says why.
 3. **The lint ratchets.** `scripts/check-ratchets` compares the complexity and
-   the modern-form findings of a change with its base commit. The pre-push
-   hook runs it.
+   the modern-form findings of a change with its base commit. It also fails
+   on any `unreachable-code` finding. The pre-push hook runs it.
 4. **Gates.** The fixpoint cannot find a stable miscompile. A change to
    `compiler/` passes `internal/testing/e2ecompiler` first, then the fixpoint
    (`docs/TEST-GATES.md`).

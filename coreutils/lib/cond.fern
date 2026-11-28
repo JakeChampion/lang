@@ -163,7 +163,6 @@ function or_expr(s0: S): (boolean, S) {
     }
     s = advance(s, false);
   }
-  return (value, s);
 }
 
 function and_expr(s0: S): (boolean, S) {
@@ -180,7 +179,6 @@ function and_expr(s0: S): (boolean, S) {
     }
     s = advance(s, false);
   }
-  return (value, s);
 }
 
 function term(s0: S): (boolean, S) {
@@ -426,7 +424,6 @@ function kind_of(path: string, follow: boolean): u32 {
       return 0 as u32;
     }
   }
-  return 0 as u32;
 }
 
 function mode_bit(path: string, bit: u32): boolean {
@@ -438,7 +435,6 @@ function mode_bit(path: string, bit: u32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function accessible(path: string, mode: i32): boolean {
@@ -450,7 +446,6 @@ function accessible(path: string, mode: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function exists(path: string): boolean {
@@ -462,7 +457,6 @@ function exists(path: string): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function non_empty(path: string): boolean {
@@ -474,7 +468,6 @@ function non_empty(path: string): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function owned_by_euid(path: string): boolean {
@@ -486,7 +479,6 @@ function owned_by_euid(path: string): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function owned_by_egid(path: string): boolean {
@@ -498,7 +490,6 @@ function owned_by_egid(path: string): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function modified_since_read(path: string): boolean {
@@ -510,7 +501,6 @@ function modified_since_read(path: string): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function time_cmp(s1: i64, n1: i64, s2: i64, n2: i64): i32 {
@@ -555,7 +545,6 @@ function newer(a: string, b: string): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function same_file(a: string, b: string): boolean {
@@ -574,7 +563,6 @@ function same_file(a: string, b: string): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function is_terminal(arg: string): boolean {

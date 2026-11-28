@@ -2127,7 +2127,6 @@ function email_candidate(s: u8[], floor: i32, mark: i32): (i32, i32, boolean) {
     mark = end;
     dotted = dot;
   }
-  return (-1, s.len(), true);
 }
 
 function email_text(out: usize, s: u8[], depth: i32, t: Tables): void {

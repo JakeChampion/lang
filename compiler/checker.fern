@@ -12246,7 +12246,7 @@ function block_diverges(stmts: ast.Stmt[], s: Scope): boolean {
 
 // ow_block_diverges is block_diverges for a resolved body, where a call to a
 // function noret names also leaves.
-function ow_block_diverges(stmts: ast.Stmt[], noret: util.NameIndex): boolean {
+pub function ow_block_diverges(stmts: ast.Stmt[], noret: util.NameIndex): boolean {
   return block_leaves(stmts, true, false, noret);
 }
 
@@ -24800,7 +24800,6 @@ function lu_flow_reaches(fl: LuFlow, n: i32, at: i64): boolean {
     }
     cur = up;
   }
-  return true;
 }
 
 function lu_mentions(st: ast.Stmt, name: string): i32 {

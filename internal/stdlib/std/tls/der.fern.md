@@ -176,7 +176,6 @@ pub function (e: DerError) message(): string {
       return "der: malformed " + what;
     }
   }
-  return "";
 }
 ```
 
@@ -546,7 +545,6 @@ pub function text(b: [u8], e: Element): Result[string, DerError] {
       return Err(BadValue("string"));
     }
   }
-  return Err(BadValue("string"));
 }
 ```
 

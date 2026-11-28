@@ -93,7 +93,6 @@ pub function bearer[U](req: HttpRequest, verify: (string) => Option[U], next: (U
       return Ok(__challenge(401, "a bearer token is required", "Bearer"));
     }
   }
-  return Ok(__challenge(401, "a bearer token is required", "Bearer"));
 }
 
 pub function basic[U](req: HttpRequest, realm: string, verify: (string, string) => Option[U], next: (U) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
@@ -120,7 +119,6 @@ pub function basic[U](req: HttpRequest, realm: string, verify: (string, string) 
       return Ok(__challenge(401, "credentials are required", challenge));
     }
   }
-  return Ok(__challenge(401, "credentials are required", challenge));
 }
 
 pub function credential(req: HttpRequest, scheme: string): Option[string] {
@@ -140,7 +138,6 @@ pub function credential(req: HttpRequest, scheme: string): Option[string] {
       return None;
     }
   }
-  return None;
 }
 
 pub function token_eq(a: string, b: string): boolean {
@@ -198,7 +195,6 @@ function __user_pass(encoded: string): Option[(string, string)] {
       return None;
     }
   }
-  return None;
 }
 
 function __token68(s: string): boolean {

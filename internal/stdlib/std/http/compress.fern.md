@@ -105,7 +105,6 @@ pub function response(req: HttpRequest, resp: HttpResponse, o: Options): HttpRes
       return varied;
     }
   }
-  return varied;
 }
 
 pub function encode(coding: string, body: u8[]): Option[u8[]] {
@@ -185,7 +184,6 @@ function __eligible(resp: HttpResponse, o: Options): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __whole(b: Body): boolean {
@@ -200,7 +198,6 @@ function __whole(b: Body): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __coded(r: HttpResponse, coding: string, body: u8[]): HttpResponse {
@@ -216,7 +213,6 @@ function __coded(r: HttpResponse, coding: string, body: u8[]): HttpResponse {
       return r;
     }
   }
-  return r;
 }
 
 function __weak_etag(h: HeaderMap): HeaderMap {
@@ -231,6 +227,5 @@ function __weak_etag(h: HeaderMap): HeaderMap {
       return h;
     }
   }
-  return h;
 }
 ```
