@@ -15,7 +15,7 @@ int main(int argc, char **argv) {
     if (!desc.channels || desc.channels > QOA_MAX_CHANNELS) return 1;
     if (fseek(file, 0, SEEK_END)) return 1;
     long size = ftell(file) - 44;
-    if (size <= 0 || size > 16777216 || size % (2 * desc.channels)) return 1;
+    if (size <= 0 || size > 4194304L * 2 * desc.channels || size % (2 * desc.channels)) return 1;
     if (fseek(file, 44, SEEK_SET)) return 1;
     short *pcm = malloc(size);
     if (!pcm || fread(pcm, 1, size, file) != (size_t)size) return 1;
