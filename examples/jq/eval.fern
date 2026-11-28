@@ -929,7 +929,7 @@ function call0(name: string, input: json.JsonValue, e: Env, k: (json.JsonValue, 
       return recurse_all(input, k, st);
     },
     "paths" => {
-      return paths_to(input, [], k, st);
+      return paths_to(input, [], (p: json.JsonValue, v: json.JsonValue, own t: St): own St => k(p, t), st);
     },
     "input" => {
       return read_input(k, st);
@@ -1003,7 +1003,9 @@ function call1(name: string, arg: filter.Ast, input: json.JsonValue, e: Env, k: 
       return run_paths(arg, root(input), e, (it: PathItem, own s: St): own St => path_out(it, k, s), st);
     },
     "paths" => {
-      return paths_to(input, [], (p: json.JsonValue, own s: St): own St => paths_select(p, input, arg, e, k, s), st);
+      // jq tests the root too, then discards its empty path.
+      let root_state = run(arg, input, e, (v: json.JsonValue, own t: St): own St => t, st);
+      return path_descendants(input, [], (p: json.JsonValue, v: json.JsonValue, own t: St): own St => paths_select(p, v, arg, e, k, t), root_state);
     },
     "del" => {
       return run_del(arg, input, e, k, st);
@@ -1206,55 +1208,49 @@ function recurse_items(children: json.JsonValue[], k: (json.JsonValue, own St) =
 
 // `paths`: the path to each value inside `v`, as `path(..)` gives it with
 // no empty path.
-function paths_to(v: json.JsonValue, at: json.JsonValue[], k: (json.JsonValue, own St) => own St, own st: St): own St {
-  let s = st;
+function paths_to(v: json.JsonValue, at: json.JsonValue[], k: (json.JsonValue, json.JsonValue, own St) => own St, own st: St): own St {
+  if (st.calls >= BOUNCE_EVERY) {
+    return bounce(st, (own t: St): own St => paths_to(v, at, k, t));
+  }
   match (v) {
     json.JArray(items) => {
-      for i in 0..items.len() {
-        let p = at.append(whole(i));
-        s = drive(k(json.JArray(p), s));
-        if (s.sig != OK) {
-          return s;
-        }
-        s = drive(paths_to(items[i], p, k, s));
-        if (s.sig != OK) {
-          return s;
-        }
-      }
-      return s;
+      return path_children([], items, 0, at, k, St { ...st, calls: st.calls + 1 });
     },
     json.JObject(o) => {
-      let names = o.keys();
-      let values = o.values();
-      for i in 0..names.len() {
-        let p = at.append(json.JString(names[i]));
-        s = drive(k(json.JArray(p), s));
-        if (s.sig != OK) {
-          return s;
-        }
-        s = drive(paths_to(values[i], p, k, s));
-        if (s.sig != OK) {
-          return s;
-        }
-      }
-      return s;
+      return path_children(o.keys(), o.values(), 0, at, k, St { ...st, calls: st.calls + 1 });
     },
     _ => {
-      return s;
+      return st;
     }
   }
 }
 
-// `paths(f)`: a path whose value gives a true output of `f`.
-function paths_select(p: json.JsonValue, input: json.JsonValue, f: filter.Ast, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  let json.JArray(keys) = p else {
-    return st;
-  };
-  let v = getpath(input, keys, 0);
-  if (v.failed()) {
-    return raised(st, v.error[0]);
+function path_children(names: string[], values: json.JsonValue[], i: i32, at: json.JsonValue[], k: (json.JsonValue, json.JsonValue, own St) => own St, own s: St): own St {
+  while (s.sig == OK && i < values.len()) {
+    let p = at.append(if (names.len() == 0) { whole(i) } else { json.JString(names[i]) });
+    let v = values[i];
+    s = path_descendants(v, p, k, k(json.JArray(p), v, s));
+    i += 1;
+    if (s.sig == BOUNCE && i < values.len()) {
+      return St { ...s, next: s.next.append((own t: St): own St => path_children(names, values, i, at, k, t)) };
+    }
   }
-  return run(f, v.values[0], e, (c: json.JsonValue, own s: St): own St => if (truthy(c)) { k(p, s) } else { s }, st);
+  return s;
+}
+
+function path_descendants(v: json.JsonValue, p: json.JsonValue[], k: (json.JsonValue, json.JsonValue, own St) => own St, own s: St): own St {
+  if (s.sig == BOUNCE) {
+    return St { ...s, next: s.next.append((own t: St): own St => path_descendants(v, p, k, t)) };
+  }
+  if (s.sig != OK) {
+    return s;
+  }
+  return paths_to(v, p, k, s);
+}
+
+// `paths(f)` tests the value already reached by the traversal.
+function paths_select(p: json.JsonValue, v: json.JsonValue, f: filter.Ast, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
+  return run(f, v, e, (c: json.JsonValue, own s: St): own St => if (truthy(c)) { k(p, s) } else { s }, st);
 }
 
 // jq 1.7: `def _repeat: f, _repeat`, so `f` runs again on the same input
@@ -1597,13 +1593,13 @@ function read_input(k: (json.JsonValue, own St) => own St, own st: St): own St {
 
 function read_inputs(k: (json.JsonValue, own St) => own St, own st: St): own St {
   let s = st;
-  while (true) {
+  while (s.sig == OK) {
     let (io, next) = s.io.next();
     s = St { ...s, io: io };
     if (next.kind == stream.VALUE) {
-      s = drive(k(next.value, s));
-      if (s.sig != OK) {
-        return s;
+      s = k(next.value, s);
+      if (s.sig == BOUNCE) {
+        return St { ...s, next: s.next.append((own t: St): own St => read_inputs(k, t)) };
       }
     } else if (next.kind == stream.FAILED) {
       return failed_with(s, next.message);

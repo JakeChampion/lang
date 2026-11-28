@@ -15,6 +15,12 @@ pub function new(limit: i32): Bits {
 }
 
 pub function peek(input: [u8], pos: i32, n: i32): u32 {
+  let byte_at = pos >> 3;
+  let offset = pos & 7;
+  if (byte_at >= 0 && byte_at <= input.len() - 4 && n > 0 && n <= 32 - offset) {
+    let word = input[byte_at] as u32 << 24 | input[byte_at + 1] as u32 << 16 | input[byte_at + 2] as u32 << 8 | input[byte_at + 3] as u32;
+    return word << offset as u32 >> (32 - n) as u32;
+  }
   let value = 0u32;
   let left = n;
   let at = pos;

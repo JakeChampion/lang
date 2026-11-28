@@ -36,20 +36,21 @@ function primary_reference(f: ssasem.Func, t: typeinfo.Type): boolean {
 }
 
 // The fields of a record, or the elements of a tuple the two-word pair
-// return cannot carry.
-struct Parts { types: typeinfo.Type[], names: string[], tuple: boolean }
+// return cannot carry. The first `split` parts of a tuple are the fields of
+// its first element, of type `first`.
+struct Parts { types: typeinfo.Type[], names: string[], tuple: boolean, split: i32, first: typeinfo.Type }
 
 function parts_of(f: ssasem.Func, ty: typeinfo.Type): Parts {
   if let typeinfo.TypeTuple(tup) = ty {
     let e = tup.elements;
     if (e.len() > 2 || e.len() == 2 && (ssasem.is_wide(e[1]) || ssasem.is_float(e[1]))) {
-      return Parts { types: e, names: [], tuple: true };
+      return split_first(f, ty, Parts { types: e, names: [], tuple: true, split: 0, first: e[0] });
     }
-    return Parts { types: [], names: [], tuple: true };
+    return Parts { types: [], names: [], tuple: true, split: 0, first: ty };
   }
   let at = semrecords.find(f.records, ty);
   if (at < 0) {
-    return Parts { types: [], names: [], tuple: false };
+    return Parts { types: [], names: [], tuple: false, split: 0, first: ty };
   }
   let types: typeinfo.Type[] = [];
   let names: string[] = [];
@@ -57,12 +58,127 @@ function parts_of(f: ssasem.Func, ty: typeinfo.Type): Parts {
     types = types.append(field.ty);
     names = names.append(field.name);
   }
-  return Parts { types: types, names: names, tuple: false };
+  return Parts { types: types, names: names, tuple: false, split: 0, first: ty };
 }
 
-function part_get(parts: Parts, v: i32, whole: i32, i: i32): ssa.SInst {
+// A first element that is a record of scalars returns as its fields when
+// the callee builds it at each return and holds no other value of its type.
+// The box that a caller builds again from the fields is then the box that
+// the callee does not build.
+function split_first(f: ssasem.Func, ty: typeinfo.Type, parts: Parts): Parts {
+  let first = parts.first;
+  let at = semrecords.find(f.records, first);
+  if (at < 0 || !semtypes.equal(ty, f.result) || ssasem.has_finalizer(f, first) || ssasem.holds_view(f, first)) {
+    return parts;
+  }
+  let fields = f.records.list[at].fields;
+  if (fields.len() == 0 || fields.len() + parts.types.len() - 1 > 4) {
+    return parts;
+  }
+  let types: typeinfo.Type[] = [];
+  let names: string[] = [];
+  for field in fields {
+    if (!ssasem.is_scalar(field.ty)) {
+      return parts;
+    }
+    types = types.append(field.ty);
+    names = names.append(field.name);
+  }
+  for p in f.params {
+    if (semtypes.equal(p, first)) {
+      return parts;
+    }
+  }
+  let defs = ssa.inst_defs(f.graph);
+  for v in 0..f.values.len() {
+    if (semtypes.equal(f.values[v], first) && v < defs.len()) {
+      let k = ssa.copy_source(defs, v).kind_tag;
+      if (k != ssasem.record_new() && k != ssa.PHI) {
+        return parts;
+      }
+    }
+  }
+  for b in f.graph.blocks {
+    if (b.term.kind_tag == ssa.TERM_RET && !first_built(defs, b.term.value, 0)) {
+      return parts;
+    }
+  }
+  for i in 1..parts.types.len() {
+    types = types.append(parts.types[i]);
+  }
+  return Parts { ...parts, types: types, names: names, split: fields.len() };
+}
+
+function first_built(defs: ssa.SInst[], v: i32, depth: i32): boolean {
+  if (v < 0 || v >= defs.len() || depth > 8) {
+    return false;
+  }
+  let d = ssa.copy_source(defs, v);
+  if (d.kind_tag == ssasem.tuple_new()) {
+    return d.args.len() > 0 && built_value(defs, d.args[0], 0);
+  }
+  if (d.kind_tag != ssa.PHI) {
+    return false;
+  }
+  for a in d.args {
+    if (!first_built(defs, a, depth + 1)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+pub function built_value(defs: ssa.SInst[], v: i32, depth: i32): boolean {
+  if (v < 0 || v >= defs.len() || depth > 8) {
+    return false;
+  }
+  let d = ssa.copy_source(defs, v);
+  let k = d.kind_tag;
+  if (k == ssasem.record_new() || k == ssasem.tuple_new() || k == ssasem.variant_new()) {
+    return !constant_value(defs, v, 0);
+  }
+  if (k != ssa.PHI) {
+    return false;
+  }
+  for a in d.args {
+    if (!built_value(defs, a, depth + 1)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// constant_value says v is made of constants only. Such a value can be a
+// static constant, which costs no box where the callee returns it.
+function constant_value(defs: ssa.SInst[], v: i32, depth: i32): boolean {
+  if (v < 0 || v >= defs.len() || depth > 8) {
+    return false;
+  }
+  let d = ssa.copy_source(defs, v);
+  let k = d.kind_tag;
+  if (k >= ssa.CONST_INT && k <= ssa.CONST_STR) {
+    return true;
+  }
+  if (k != ssasem.record_new() && k != ssasem.tuple_new() && k != ssasem.variant_new() && k != ssasem.array_new() && k != ssasem.bytes_new()) {
+    return false;
+  }
+  for a in d.args {
+    if (!constant_value(defs, a, depth + 1)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The instruction that reads part `i` of `whole`. A split part reads a field
+// of `record`, the first element of `whole`.
+function part_get(parts: Parts, v: i32, whole: i32, record: i32, i: i32): ssa.SInst {
+  if (i < parts.split) {
+    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: v, args: [record], imm: i, str: parts.names[i] };
+  }
   if (parts.tuple) {
-    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.tuple_get(), result: v, args: [whole], imm: i, str: "" };
+    let element: i32 = if (parts.split > 0) { i - parts.split + 1 } else { i };
+    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.tuple_get(), result: v, args: [whole], imm: element, str: "" };
   }
   return ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: v, args: [whole], imm: i, str: parts.names[i] };
 }
@@ -122,11 +238,16 @@ function call(b: Build, name: string, arg: i32, from: typeinfo.Type, to: typeinf
 
 function lower_return(f: ssasem.Func, b: ssa.SBlock, parts: Parts): Build {
   let out = Build { f: f, insts: b.insts, result: -1 };
+  let record: i32 = -1;
+  if (parts.split > 0) {
+    record = out.f.values.len();
+    out = Build { ...out, f: value(out.f, parts.first), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.tuple_get(), result: record, args: [b.term.value], imm: 0, str: "" }) };
+  }
   let primary: i32 = -1;
   for i in 0..parts.types.len() {
     let t = parts.types[i];
     let v = out.f.values.len();
-    out = Build { ...out, f: value(out.f, t), insts: out.insts.append(part_get(parts, v, b.term.value, i)) };
+    out = Build { ...out, f: value(out.f, t), insts: out.insts.append(part_get(parts, v, b.term.value, record, i)) };
     if (i == 0 && ssasem.reference(t)) {
       out = Build { ...out, result: v };
     } else {
@@ -196,6 +317,20 @@ function rebuilt(f: ssasem.Func, call_ins: ssa.SInst, parts: Parts): Build {
       out = call(out, conversion(as_name(), parts.types[i]), lane, word_type(), parts.types[i]);
     }
     args = args.append(out.result);
+  }
+  if (parts.split > 0) {
+    let record = out.f.values.len();
+    let fields: i32[] = [];
+    let rest: i32[] = [record];
+    for i in 0..args.len() {
+      if (i < parts.split) {
+        fields = fields.append(args[i]);
+      } else {
+        rest = rest.append(args[i]);
+      }
+    }
+    out = Build { ...out, f: value(out.f, parts.first), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_new(), result: record, args: fields, imm: 0, str: "" }) };
+    args = rest;
   }
   return Build { ...out, insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: built(parts), result: call_ins.result, args: args, imm: 0, str: "" }) };
 }
