@@ -91,6 +91,13 @@ the test holds at each access, and a step cannot move the counter out of the
 i32 range unseen. A loop can have more than one counter, and it can leave
 from any block.
 
+The test of a `while` loop is in the header, so the header computes a bound
+such as `start + len` on each pass. Before the search for counters, pure
+integer work of the header moves to the end of the block that enters the loop.
+That work is a constant, or an add, subtract, multiply, shift, and, or or xor
+of values from before the loop. The bound is then a value from before the loop.
+A divide or a remainder stays, because it can trap.
+
 A checked access is a candidate when its index is a counter, or a counter
 times a constant, plus constants and values from before the loop. Such a value
 can also be times a constant, and the test makes that product again. The one

@@ -2691,9 +2691,13 @@ pub(package) function text_changed(env: usize, thiz: usize, editable: usize): vo
     if (Context.c_load_quiet(ctx) != 0) {
       return;
     }
-    let s: usize = jni.call_object(env, editable, "toString", "()Ljava/lang/String;", []);
-    let text = jni.string_of(env, s);
-    let a: usize = jni.delete_local_ref(env, s);
+    let Ok(sequences) = bindings.char_sequence_class(env) else {
+      return;
+    };
+    defer sequences.release(env);
+    let Ok(text) = sequences.to_string(env, bindings.CharSequence { ref: editable }) else {
+      return;
+    };
     let got = deliver(ctx, TEXT, text_buffer(text));
   }
 }

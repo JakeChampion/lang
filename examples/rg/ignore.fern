@@ -1,8 +1,11 @@
 // The ignore rules of the rg port: ignore files, the -g globs and the -t
 // file types, with the precedence of the ignore crate of ripgrep 14.1.0.
 import "core/cmp";
+import "std/array";
 import "std/glob";
 import "std/option";
+import "std/regex";
+import "std/result";
 import "std/string";
 import "std/unicode";
 import "std/utf8";
@@ -930,8 +933,8 @@ pub function global_path(): string {
     configs = configs.append(join(home, ".config/git/config"));
   }
   for c in configs {
-    if let Ok(text) = read_file(c) {
-      let p = excludes_file(text);
+    if let Ok(bytes) = read_file_bytes(c) {
+      let p = excludes_file(bytes);
       if (p != "") {
         return p.replace("~", home);
       }
@@ -946,26 +949,23 @@ pub function global_path(): string {
   return join(home, ".config/git/ignore");
 }
 
-// The value of the first `excludesfile = ...` line, in any case.
-function excludes_file(text: string): string {
-  for raw in text.split("\n") {
-    let line = trimmed(raw);
-    let eq = __memchr(line, 61, 0);
-    if (eq < 0 || trimmed(slice_unchecked(line, 0, eq).to_owned()).to_ascii_lower() != "excludesfile") {
-      continue;
-    }
-    let v = trimmed(rest(line, eq + 1));
-    if (v.starts_with("\"")) {
-      v = trimmed(rest(v, 1));
-    }
-    if (v.ends_with("\"")) {
-      v = trimmed(slice_unchecked(v, 0, v.len() - 1).to_owned());
-    }
-    if (v.len() > 0 && __memchr(v, 32, 0) < 0) {
-      return v;
-    }
-  }
-  return "";
+// The ignore crate matches the setting as bytes and decodes the captured path.
+function excludes_file(bytes: u8[]): string {
+  let Ok(re) = regex.compile("(?im-u)^\\s*excludesfile\\s*=\\s*\"?\\s*(\\S+?)\\s*\"?\\s*$") else {
+    return "";
+  };
+  // Only ASCII bytes have syntax in the setting. Preserve byte offsets when
+  // unrelated lines contain invalid UTF-8 so the captured path can be validated.
+  let text = match (utf8.from_bytes(bytes)) {
+    Ok(valid) => valid,
+    Err(_) => utf8.from_bytes(bytes.map((b: u8): u8 => if (b < 128u8) { b } else { b'!' })).unwrap_or("")
+  };
+  let Some(captures) = re.captures(text) else {
+    return "";
+  };
+  let start = captures.group_start(1).unwrap_or(0);
+  let end = captures.group_end(1).unwrap_or(start);
+  return utf8.from_bytes(bytes.slice(start, end)).unwrap_or("");
 }
 
 // The rules of the global gitignore, from the root "".

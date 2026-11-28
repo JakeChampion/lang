@@ -10738,12 +10738,14 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
       for bk in 0..bind_names.len() {
         bodyEnv = bodyEnv.bind_decl(bind_names[bk], bind_values[bk], bind_types[bk]);
       }
-      for st in arm.body {
-        bodyEnv = cellify_captures(bodyEnv, st, arm.body);
-      }
-      if (arm.has_guard) {
-        let guard_stmt: ast.Stmt = ast.StmtExpr { value: arm.guard, line: arm.line, op: "" };
-        bodyEnv = cellify_captures(bodyEnv, guard_stmt, arm.body);
+      if (bodyEnv.cells) {
+        for st in arm.body {
+          bodyEnv = cellify_captures(bodyEnv, st, arm.body);
+        }
+        if (arm.has_guard) {
+          let guard_stmt: ast.Stmt = ast.StmtExpr { value: arm.guard, line: arm.line, op: "" };
+          bodyEnv = cellify_captures(bodyEnv, guard_stmt, arm.body);
+        }
       }
       let pass = true;
       if (arm.has_guard) {
@@ -10808,12 +10810,13 @@ function eval_for_stmt(f: ast.StmtFor, own env: Env): StepResult {
     }
   }
   let base = env.depth;
+  let captures: string[][] = if (n > 0 && env.cells) { loop_capture_names(f.body) } else { [] };
   let cur = env;
   let i = 0;
   while (i < n) {
     let elem = match (packed) { Some(pa) => arr_at(pa, i), None => elems[i] };
     let iter_env = bind_element(scope_env(Env { ...cur }, true), f, elem, elem_ty);
-    let step = eval_block(f.body, unsafe { share_unchecked(iter_env) });
+    let step = eval_block_with_captures(f.body, unsafe { share_unchecked(iter_env) }, captures);
     if (step.sig == 2) {
       return step_none(trim_env(unsafe { share_unchecked(step.env) }, base));
     }

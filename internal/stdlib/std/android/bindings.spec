@@ -35,4 +35,4 @@ android.widget.TextView$OnEditorActionListener -
 android.view.ViewGroup$LayoutParams <init>(II)V
 android.view.inputmethod.InputMethodManager showSoftInput(Landroid/view/View;I)Z hideSoftInputFromWindow(Landroid/os/IBinder;I)Z
 android.os.IBinder -
-java.lang.CharSequence -
+java.lang.CharSequence toString
