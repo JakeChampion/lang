@@ -480,7 +480,7 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 						t.Fatalf("missing gzip member or wrong header name for %q: %v", path, err)
 					}
 				}
-				cmd = port("-dr", ".")
+				cmd = port("-drN", ".")
 				cmd.Dir = dir
 				if out, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("decompress: %v: %s", err, out)
