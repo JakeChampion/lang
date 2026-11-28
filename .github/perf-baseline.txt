@@ -103,9 +103,9 @@ x86_64/struct_drop.text	2808
 x86_64/struct_drop.ir	199020504
 x86_64/tokenize.text	1270
 x86_64/tokenize.ir	30310112
-x86_64/utf8_ingest_unchecked.text	8970
+x86_64/utf8_ingest_unchecked.text	8971
 x86_64/utf8_ingest_unchecked.ir	1704864
-x86_64/utf8_ingest_validated.text	9775
+x86_64/utf8_ingest_validated.text	9776
 x86_64/utf8_ingest_validated.ir	3229500
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
 # Perf workflow's own perf-aarch64 job, because no aarch64 host is available to
@@ -182,9 +182,9 @@ aarch64/struct_drop.text	3078
 aarch64/struct_drop.ir	213460755
 aarch64/tokenize.text	1510
 aarch64/tokenize.ir	31310127
-aarch64/utf8_ingest_unchecked.text	9205
+aarch64/utf8_ingest_unchecked.text	9206
 aarch64/utf8_ingest_unchecked.ir	1712477
-aarch64/utf8_ingest_validated.text	10024
+aarch64/utf8_ingest_validated.text	10025
 aarch64/utf8_ingest_validated.ir	3674301
 x86_64/perceus_cfold.text	2280
 x86_64/perceus_cfold.ir	35195331

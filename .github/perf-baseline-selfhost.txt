@@ -76,8 +76,8 @@ selfhost/arm64-linux/string_scan.emit	2663
 selfhost/arm64-linux/string_slice.emit	1283
 selfhost/arm64-linux/struct_drop.emit	3078
 selfhost/arm64-linux/tokenize.emit	1510
-selfhost/arm64-linux/utf8_ingest_unchecked.emit	9205
-selfhost/arm64-linux/utf8_ingest_validated.emit	10024
+selfhost/arm64-linux/utf8_ingest_unchecked.emit	9206
+selfhost/arm64-linux/utf8_ingest_validated.emit	10025
 selfhost/wasm32-wasi/array_append.emit	498
 selfhost/wasm32-wasi/array_index.emit	499
 selfhost/wasm32-wasi/array_scale_f64.emit	554
@@ -110,8 +110,8 @@ selfhost/wasm32-wasi/string_scan.emit	1482
 selfhost/wasm32-wasi/string_slice.emit	599
 selfhost/wasm32-wasi/struct_drop.emit	1706
 selfhost/wasm32-wasi/tokenize.emit	948
-selfhost/wasm32-wasi/utf8_ingest_unchecked.emit	11133
-selfhost/wasm32-wasi/utf8_ingest_validated.emit	12704
+selfhost/wasm32-wasi/utf8_ingest_unchecked.emit	11126
+selfhost/wasm32-wasi/utf8_ingest_validated.emit	12697
 selfhost/x86-64-linux/array_append.emit	1227
 selfhost/x86-64-linux/array_index.emit	1231
 selfhost/x86-64-linux/array_scale_f64.emit	1415
@@ -144,8 +144,8 @@ selfhost/x86-64-linux/string_scan.emit	2357
 selfhost/x86-64-linux/string_slice.emit	1043
 selfhost/x86-64-linux/struct_drop.emit	2808
 selfhost/x86-64-linux/tokenize.emit	1270
-selfhost/x86-64-linux/utf8_ingest_unchecked.emit	8970
-selfhost/x86-64-linux/utf8_ingest_validated.emit	9775
+selfhost/x86-64-linux/utf8_ingest_unchecked.emit	8971
+selfhost/x86-64-linux/utf8_ingest_validated.emit	9776
 selfhost/x86-64-linux/perceus_cfold.emit	2280
 selfhost/arm64-linux/perceus_cfold.emit	2528
 selfhost/wasm32-wasi/perceus_cfold.emit	2084
