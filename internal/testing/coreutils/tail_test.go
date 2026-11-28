@@ -314,6 +314,14 @@ func seqLines(n int) string {
 	return b.String()
 }
 
+func TestTailByteSuffixVirtualFile(t *testing.T) {
+	for _, path := range []string{"/proc/version", "/sys/devices/system/cpu/online"} {
+		if _, err := os.ReadFile(path); err == nil {
+			requireParity(t, "tail", []invocation{{name: path, args: []string{"-c", "3", path}}})
+		}
+	}
+}
+
 func TestTailParity(t *testing.T) {
 	requireParity(t, "tail", tailCases(t))
 }

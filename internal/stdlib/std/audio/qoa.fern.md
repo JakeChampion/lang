@@ -145,19 +145,16 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Header, pcm.AudioE
 
 function decode_samples(input: [u8], at: i32, h: FrameHeader, own samples: i32[], output_at: i32): i32[] {
   let cc = h.format.channels;
-  let states: Lms[] = [];
+  let slices = at + 8 + 16 * cc;
   for c in 0..cc {
-    states = states.append(read_lms(input, at + 8 + c * 16));
-  }
-  let pos = at + 8 + 16 * cc;
-  let base = 0;
-  while (base < h.frames) {
-    let n = clamp(h.frames - base, 0, 20);
-    for c in 0..cc {
+    let state = read_lms(input, at + 8 + c * 16);
+    let pos = slices + c * 8;
+    let base = 0;
+    while (base < h.frames) {
+      let n = clamp(h.frames - base, 0, 20);
       let slice = wire.be(input, pos, 8);
       let sf = (slice >> 60) as i32;
       slice <<= 4;
-      let state = states[c];
       for i in 0..n {
         let q = (slice >> 61) as i32;
         let residual = DEQUANT[sf * 8 + q];
@@ -166,10 +163,9 @@ function decode_samples(input: [u8], at: i32, h: FrameHeader, own samples: i32[]
         state = update(state, value, residual);
         slice <<= 3;
       }
-      states = states.with(c, state);
-      pos += 8;
+      pos += 8 * cc;
+      base += n;
     }
-    base += n;
   }
   return samples;
 }

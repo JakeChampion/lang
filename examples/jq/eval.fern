@@ -1613,6 +1613,7 @@ function read_inputs(k: (json.JsonValue, own St) => own St, own st: St): own St 
       return s;
     }
   }
+  return s;
 }
 
 // ---- Functions of values ----
@@ -2044,35 +2045,32 @@ function path_iterate(it: PathItem, guard: boolean, k: (PathItem, own St) => own
   if (!it.attached) {
     return failed_with(st, "Invalid path expression near attempt to iterate through " + shown_long(it.value));
   }
-  let s = st;
   match (it.value) {
     json.JArray(all) => {
-      for i in 0..all.len() {
-        s = drive(k(on_path(it, whole(i), all[i]), s));
-        if (s.sig != OK) {
-          return s;
-        }
-      }
-      return s;
+      return path_iterate_items(it, [], all, 0, k, st);
     },
     json.JObject(o) => {
-      let names = o.keys();
-      let values = o.values();
-      for i in 0..names.len() {
-        s = drive(k(on_path(it, json.JString(names[i]), values[i]), s));
-        if (s.sig != OK) {
-          return s;
-        }
-      }
-      return s;
+      return path_iterate_items(it, o.keys(), o.values(), 0, k, st);
     },
     _ => {
       if (guard) {
-        return s;
+        return st;
       }
-      return failed_with(s, "Cannot iterate over " + output.type_name(it.value) + " (" + output.shown(it.value) + ")");
+      return failed_with(st, "Cannot iterate over " + output.type_name(it.value) + " (" + output.shown(it.value) + ")");
     }
   }
+}
+
+function path_iterate_items(it: PathItem, names: string[], values: json.JsonValue[], i: i32, k: (PathItem, own St) => own St, own s: St): own St {
+  while (s.sig == OK && i < values.len()) {
+    let key = if (names.len() == 0) { whole(i) } else { json.JString(names[i]) };
+    s = k(on_path(it, key, values[i]), s);
+    i += 1;
+    if (s.sig == BOUNCE && i < values.len()) {
+      return St { ...s, next: s.next.append((own t: St): own St => path_iterate_items(it, names, values, i, k, t)) };
+    }
+  }
+  return s;
 }
 
 // One step from `it` with the key `kv`. The value comes from `index`.
@@ -2207,7 +2205,16 @@ function paths_other(name: string, args: filter.Ast[], it: PathItem, e: Env, k: 
 }
 
 function paths_recurse(it: PathItem, f: filter.Ast, conds: filter.Ast[], e: Env, k: (PathItem, own St) => own St, own st: St): own St {
-  let s = drive(k(it, st));
+  if (st.calls >= BOUNCE_EVERY) {
+    return bounce(st, (own s: St): own St => paths_recurse(it, f, conds, e, k, s));
+  }
+  return paths_recurse_children(it, f, conds, e, k, k(it, St { ...st, calls: st.calls + 1 }));
+}
+
+function paths_recurse_children(it: PathItem, f: filter.Ast, conds: filter.Ast[], e: Env, k: (PathItem, own St) => own St, own s: St): own St {
+  if (s.sig == BOUNCE) {
+    return St { ...s, next: s.next.append((own t: St): own St => paths_recurse_children(it, f, conds, e, k, t)) };
+  }
   if (s.sig != OK) {
     return s;
   }

@@ -3,6 +3,8 @@ import "std/array";
 import "core/cmp";
 import "std/i64";
 import "std/hex";
+import "std/option";
+import "std/result";
 import "./midx";
 import "./objects";
 import "./pack";
@@ -286,7 +288,10 @@ function part_at(file: Reader[], order: i64[], from: i64, most: i32, raw: i32): 
     let head = read_at(file, from, pack.LINK_BYTES, raw);
     let e = pack.entry_in(head, from);
     if (e.ok) {
-      let n = e.size as i64;
+      let n = e.size;
+      if (n > pack.MAX_INFLATED) {
+        return head;
+      }
       limit = limit.min(e.data_at - from + n + (n >> 12) + (n >> 14) + (n >> 25) + 13);
     }
   }
@@ -345,10 +350,46 @@ function packed_at(s: Store, name: string): (Store, i32, i64) {
   return (Store { ...ready(s, i), hot: i }, i, offset);
 }
 
+// Git supplies the empty tree for its full object name even in a new
+// repository. It does not add that name to the on-disk abbreviation index.
+function memory_object(s: Store, name: string): Option[objects.Object] {
+  let empty = if (s.width == objects.SHA1) { "4b825dc642cb6eb9a060e54bf8d69288fbee4904" } else { "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321" };
+  if (name == empty) {
+    return Some(objects.Object { kind: "tree", body: [] });
+  }
+  return s.held.get().get(name);
+}
+
+// Test an object name without reading or inflating its contents.
+pub function exists(s: Store, name: string): boolean {
+  if (memory_object(s, name).is_some() || lstat(objects.loose_path(s.objects, name)).is_ok()) {
+    return true;
+  }
+  let Some(raw) = objects.raw_name(name) else {
+    return false;
+  };
+  let (i, offset) = located(s, raw);
+  if (i < 0 || offset < 12) {
+    return false;
+  }
+  let p = s.packs[i];
+  let Ok(file) = open_reader(p.path) else {
+    return false;
+  };
+  let size = file.seek(0, 2).unwrap_or(0);
+  let readers = [file];
+  let header = read_at(readers, 0, 12, s.width).bytes;
+  let trailer = if (size >= 12 + s.width as i64) { read_at(readers, size - s.width as i64, s.width, s.width).bytes } else { "" };
+  for reader in readers {
+    reader.close();
+  }
+  return pack.matches_index(p.ix, header, trailer);
+}
+
 // The object `name`: the object of a packfile that has the name, or
 // the loose object. The error is "missing" when no place has it.
 pub function read(s: Store, name: string): Found {
-  if let Some(o) = s.held.get().get(name) {
+  if let Some(o) = memory_object(s, name) {
     return Found { store: s, object: Ok(o) };
   }
   let (now, i, offset) = packed_at(s, name);
@@ -375,7 +416,7 @@ pub struct Info { store: Store, kind: string, size: i64, why: string }
 // The kind and the size of the object `name`. A packed object is not
 // inflated for them.
 pub function info(s: Store, name: string): Info {
-  if let Some(o) = s.held.get().get(name) {
+  if let Some(o) = memory_object(s, name) {
     return Info { store: s, kind: o.kind, size: o.body.len() as i64, why: "" };
   }
   let (now, i, offset) = packed_at(s, name);

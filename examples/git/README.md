@@ -11,7 +11,7 @@ revisions, and seven commands.
 ```
 git hash-object [-w] [-t KIND] [--literally] [--stdin] [FILE...]
 git cat-file (-t | -s | -p | -e) NAME
-git cat-file (--batch | --batch-check)
+git cat-file (--batch | --batch-check) [-z | -Z]
 git rev-parse [--verify] [-q] [--short[=N]] [--git-dir] [--not] [--end-of-options] ARG...
 git verify-pack [-v] [--object-format=HASH] FILE.idx...
 git ls-tree [-r] [-t] [-d] [-l] [-z] [--name-only] [--object-only]
