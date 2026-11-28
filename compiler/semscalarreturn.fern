@@ -12,16 +12,25 @@ pub function eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
   if (parts.types.len() == 0 || parts.types.len() > 4 || ssasem.has_finalizer(f, ty)) {
     return false;
   }
+  let counted = false;
   for i in 0..parts.types.len() {
     let t = parts.types[i];
-    if (!ssasem.is_scalar(t) && !(parts.tuple && i == 0 && primary_reference(f, t))) {
+    if (!ssasem.is_scalar(t) && !lane_reference(f, t)) {
       return false;
     }
+    // Only the first element of a tuple is a reference: `sempair.pair_type`
+    // takes the other tuples with a reference.
+    if (!ssasem.is_scalar(t) && parts.tuple && i > 0) {
+      return false;
+    }
+    counted = counted || !ssasem.is_scalar(t);
   }
-  return true;
+  // A record of two words with a reference returns as a pair.
+  return !counted || parts.tuple || parts.types.len() > 2;
 }
 
-function primary_reference(f: ssasem.Func, t: typeinfo.Type): boolean {
+// A reference that can travel in a lane of the result with its count.
+function lane_reference(f: ssasem.Func, t: typeinfo.Type): boolean {
   let managed = false;
   if let typeinfo.TypeString(_) = t {
     managed = true;
@@ -206,6 +215,19 @@ pub function word_prefix(): string {
   return "__scalar_word:";
 }
 
+// After the slot in a set or word name: the lane holds a reference and its count.
+pub function counted_mark(): string {
+  return "+";
+}
+
+function lane_name(prefix: string, slot: i32, t: typeinfo.Type): string {
+  let name = prefix + util.i32_to_string(slot);
+  if (ssasem.reference(t)) {
+    return name + counted_mark();
+  }
+  return name;
+}
+
 pub function word_type(): typeinfo.Type {
   return typeinfo.TypeI32 { width: 64, unsigned: true, is_char: false, polymorphic: false };
 }
@@ -214,8 +236,10 @@ function value(f: ssasem.Func, t: typeinfo.Type): ssasem.Func {
   return ssasem.Func { ...f, values: f.values.append(t), graph: ssa.SFunc { ...f.graph, nvals: f.values.len() + 1 } };
 }
 
+// A reference that becomes a word goes to the word with its count, and the
+// caller takes that count back with the reference.
 function contract(f: ssasem.Func, name: string, from: typeinfo.Type, to: typeinfo.Type): ssasem.Func {
-  let mode: i32 = if (ssasem.reference(from)) { ssasem.borrow_mode() } else { ssasem.value_mode() };
+  let mode: i32 = if (!ssasem.reference(from)) { ssasem.value_mode() } else if (name.starts_with(bits_name() + ":")) { ssasem.counted_mode() } else { ssasem.borrow_mode() };
   let row = ssasem.Contract { name: name, params: [from], modes: [mode], result: to };
   let at = ssasem.find_contract_in(f.calls, name);
   if (at >= 0) {
@@ -256,7 +280,7 @@ function lower_return(f: ssasem.Func, b: ssa.SBlock, parts: Parts): Build {
     if (i == 0) {
       primary = out.result;
     } else {
-      out = call(out, set_prefix() + util.i32_to_string(i - 1), out.result, word_type(), typeinfo.t_i32());
+      out = call(out, lane_name(set_prefix(), i - 1, t), out.result, word_type(), typeinfo.t_i32());
     }
   }
   return Build { ...out, result: primary };
@@ -308,7 +332,7 @@ function rebuilt(f: ssasem.Func, call_ins: ssa.SInst, parts: Parts): Build {
     if (i > 0) {
       let primary = primary_type(parts);
       let suffix: string = if (ssasem.reference(primary)) { ":" + typeinfo.spelling(primary) } else { "" };
-      let name = word_prefix() + util.i32_to_string(i - 1) + suffix;
+      let name = lane_name(word_prefix(), i - 1, parts.types[i]) + suffix;
       out = Build { ...out, f: contract(out.f, name, primary, word_type()), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: lane, args: [first], imm: 0, str: name }) };
     }
     if (i == 0 && ssasem.reference(parts.types[i])) {
