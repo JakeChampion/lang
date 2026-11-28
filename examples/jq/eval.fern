@@ -3407,35 +3407,50 @@ function join(v: json.JsonValue, sep: json.JsonValue): Outputs {
   return one(json.JString(""));
 }
 
-// An array in `v` opens while `depth` is not 0, as `_flatten` of jq 1.7 does.
+struct FlattenFrame { items: json.JsonValue[], next: i32, depth: json.JsonValue }
+
+// An array in `v` opens while `depth` is not 0, as _flatten of jq 1.7 does.
 function flatten(v: json.JsonValue, depth: json.JsonValue): Outputs {
-  let items = iterate(v);
-  if (items.failed()) {
-    return items;
+  let first = iterate(v);
+  if (first.failed()) {
+    return first;
   }
+  let items = first.values;
+  let i = 0;
+  let parents: FlattenFrame[] = [];
   let out: json.JsonValue[] = [];
-  for x in items.values {
-    let opens = false;
-    if let json.JArray(_) = x {
-      opens = order(depth, whole(0)) != 0;
-    }
-    if (!opens) {
-      out = out.append(x);
+  loop {
+    if (i == items.len()) {
+      if (parents.len() == 0) {
+        return one(json.JArray(out));
+      }
+      let last = parents.len() - 1;
+      let parent = parents[last];
+      parents = parents.truncate(last);
+      items = parent.items;
+      i = parent.next;
+      depth = parent.depth;
       continue;
     }
-    let less = subtract(depth, whole(1));
-    if (less.failed()) {
-      return less;
+    let value = items[i];
+    i += 1;
+    if let json.JArray(children) = value {
+      if (order(depth, whole(0)) != 0) {
+        let less = subtract(depth, whole(1));
+        if (less.failed()) {
+          return less;
+        }
+        if (i < items.len()) {
+          parents = parents.append(FlattenFrame { items: items, next: i, depth: depth });
+        }
+        items = children;
+        i = 0;
+        depth = less.values[0];
+        continue;
+      }
     }
-    let inner = flatten(x, less.values[0]);
-    if (inner.failed()) {
-      return inner;
-    }
-    if let json.JArray(more) = inner.values[0] {
-      out = out.concat(more);
-    }
+    out = out.append(value);
   }
-  return one(json.JArray(out));
 }
 
 function extreme_by(items: json.JsonValue[], ks: json.JsonValue[], least: boolean): json.JsonValue {
