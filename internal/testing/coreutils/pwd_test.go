@@ -37,7 +37,7 @@ func pwdCases(t *testing.T) []invocation {
 		inv.dir = link
 		return inv
 	}
-	return []invocation{
+	cases := []invocation{
 		at(invocation{name: "no arguments is physical"}),
 		at(invocation{name: "-P", args: []string{"-P"}}),
 		at(invocation{name: "-L with a matching PWD", args: []string{"-L"}, env: []string{"PWD=" + link}}),
@@ -95,6 +95,21 @@ func pwdCases(t *testing.T) []invocation {
 		at(invocation{name: "stdout full", stdout: stdoutFull}),
 		at(invocation{name: "stdout closed with an ignored operand", args: []string{"x"}, stdout: stdoutClosed}),
 	}
+	if rawByteNamesHeld(t) {
+		raw := filepath.Join(real, "dir\xff")
+		if err := os.Mkdir(raw, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		alias := filepath.Join(filepath.Dir(real), "alias\xfe")
+		if err := os.Symlink(raw, alias); err != nil {
+			t.Fatal(err)
+		}
+		cases = append(cases,
+			invocation{name: "physical byte directory", dir: alias, args: []string{"-P"}},
+			invocation{name: "logical byte symlink", dir: alias, args: []string{"-L"}, env: []string{"PWD=" + alias}},
+		)
+	}
+	return cases
 }
 
 func TestPwdParity(t *testing.T) {
