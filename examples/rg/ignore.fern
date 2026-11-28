@@ -3,6 +3,7 @@
 import "core/cmp";
 import "std/array";
 import "std/glob";
+import "std/io";
 import "std/option";
 import "std/regex";
 import "std/result";
@@ -605,42 +606,54 @@ function trimmed(s: string): string {
 // As in the ignore crate, the `gitdir:` path is relative to the current
 // directory, and a relative common directory starts with ".". None means
 // that the directory has no exclude file.
-function git_dir(cfg: Config, dir: string): Option[string] {
+function git_dir(cfg: Config, dir: string): Result[Option[string], string] {
   let dot_git = join(dir, ".git");
   let Ok(st) = stat(dot_git) else {
-    return Some(dot_git);
+    return Ok(Some(dot_git));
   };
   if (!cfg.require_git || !st.is_file) {
-    return Some(dot_git);
+    return Ok(Some(dot_git));
   }
-  let Ok(text) = read_file(dot_git) else {
-    return None;
+  let Some(line) = first_line(dot_git, false)? else {
+    return Ok(None);
   };
-  let line = first_line(text);
   if (!line.starts_with("gitdir: ")) {
-    return None;
+    return Ok(None);
   }
   let real = rest(line, 8);
-  let Ok(common) = read_file(join(real, "commondir")) else {
-    return None;
+  let Some(c) = first_line(join(real, "commondir"), true)? else {
+    return Ok(None);
   };
-  let c = first_line(common);
   if (c.starts_with(".")) {
-    return Some(join(real, c));
+    return Ok(Some(join(real, c)));
   }
-  return Some(c);
+  return Ok(Some(c));
 }
 
-// The first line of `text`, as Rust's BufRead::lines gives it.
-function first_line(text: string): string {
-  let end = __memchr(text, 10, 0);
-  if (end < 0) {
-    end = text.len();
-  }
-  if (end > 0 && text[end - 1] == b'\r') {
+// BufRead::lines validates just this line and strips a CR only before LF.
+function first_line(path: string, optional: boolean): Result[Option[string], string] {
+  let reader = match (open_reader(path)) {
+    Ok(r) => r,
+    Err(e) => { return if (optional) { Ok(None) } else { Err(path + ": " + os_error(e)) }; },
+  };
+  let result = io.read_line(reader);
+  reader.close();
+  let record = match (result) {
+    Ok(value) => value,
+    Err(InvalidUtf8(_)) => { return Err(path + ": stream did not contain valid UTF-8"); },
+    Err(e) => { return Err(path + ": " + os_error(e)); },
+  };
+  let Some(line) = record else {
+    return Ok(None);
+  };
+  let end = line.len();
+  if (line.ends_with("\n")) {
     end -= 1;
+    if (end > 0 && line[end - 1] == b'\r') {
+      end -= 1;
+    }
   }
-  return slice_unchecked(text, 0, end).to_owned();
+  return Ok(Some(slice_unchecked(line, 0, end).to_owned()));
 }
 
 function message_of(errors: string[]): string {
@@ -667,10 +680,14 @@ pub function level(cfg: Config, dir: string, absolute: boolean): (Level, string)
     errors = array_concat(errors, g.errors);
   }
   if (cfg.exclude) {
-    if let Some(gd) = git_dir(cfg, dir) {
-      let x = load(dir, join(gd, "info/exclude"), cfg.ci);
-      ex = x.m;
-      errors = array_concat(errors, x.errors);
+    match (git_dir(cfg, dir)) {
+      Ok(Some(gd)) => {
+        let x = load(dir, join(gd, "info/exclude"), cfg.ci);
+        ex = x.m;
+        errors = array_concat(errors, x.errors);
+      },
+      Err(why) => { errors = errors.append(why); },
+      _ => {}
     }
   }
   let check = if (absolute) { cfg.vcs } else { cfg.vcs || cfg.exclude };

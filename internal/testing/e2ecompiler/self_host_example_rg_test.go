@@ -620,6 +620,14 @@ func rgTree(t *testing.T, dir string) {
 		".global-ignore-home/.gitconfig": "[core]\n excludesFile\n = \" ~/ignore \"\n#\xff\n",
 		".global-ignore-home/ignore":     "a.txt\n",
 
+		"linked/.git":                "gitdir: ../linked-admin\r\nignored\xff",
+		"linked/keep":                "",
+		"linked/skip":                "",
+		"linked-admin/commondir":     "../linked-common\nignored\xff",
+		"linked-common/info/exclude": "skip\n",
+		"badlinked/.git":             "gitdir: invalid\xff\n",
+		"badlinked/visible":          "",
+
 		"home/.keep":             "",
 		"tree/.git/info/exclude": "excluded.txt\n",
 		"tree/.gitignore":        "*.log\n/build/\n!keep.log\nsub/deep/\n# a comment\n\\#hash.txt\n",
@@ -680,6 +688,9 @@ func rgTree(t *testing.T, dir string) {
 func rgWalkCases() []rgCase {
 	in := func(dir, line string) rgCase { return rgCase{args: rgArgs(line), dir: dir, noStdin: true} }
 	return []rgCase{
+		in("linked", "--sort path --files"),
+		in("badlinked", "--sort path --files"),
+		in("badlinked", "--sort path --files --no-ignore-messages"),
 		in("tree", "-j1 foo"),
 		in("tree", "--sort path foo"),
 		in("tree", "--sort path -n foo ."),
