@@ -6647,42 +6647,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.need("heap");
     s = s.need("access");
     s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n    bl __fn___fern_access\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_HOSTNAME) {
-    s = s.write("    bl __fn___fern_hostname\n    str x0, [sp, #-16]!\n");
-    s = s.need("heap");
-    s = s.need("hostname");
-  } else if (o.kind_tag == ir.K_UNAME_FIELD) {
-    s = s.write("    bl __fn___fern_uname_field\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-    s = s.need("heap");
-    s = s.need("uname_field");
-  } else if (o.kind_tag == ir.K_GETCWD) {
-    s = s.write("    bl __fn___fern_getcwd\n    str x0, [sp, #-16]!\n");
-    s = s.need("heap");
-    s = s.need("getcwd");
-  } else if (o.kind_tag == ir.K_CPU_COUNT) {
-    s = s.write("    bl __fn___fern_cpu_count\n    str x0, [sp, #-16]!\n");
-    s = s.need("heap");
-    s = s.need("cpu_count");
-  } else if (o.kind_tag == ir.K_GETEUID) {
-    s = s.write("    bl __fn___fern_geteuid\n    str x0, [sp, #-16]!\n");
-    s = s.need("geteuid");
-  } else if (o.kind_tag == ir.K_GETEGID) {
-    s = s.write("    bl __fn___fern_getegid\n    str x0, [sp, #-16]!\n");
-    s = s.need("getegid");
-  } else if (o.kind_tag == ir.K_GETUID) {
-    s = s.write("    bl __fn___fern_getuid\n    str x0, [sp, #-16]!\n");
-    s = s.need("getuid");
-  } else if (o.kind_tag == ir.K_GETGID) {
-    s = s.write("    bl __fn___fern_getgid\n    str x0, [sp, #-16]!\n");
-    s = s.need("getgid");
-  } else if (o.kind_tag == ir.K_GETGROUPS) {
-    s = s.write("    bl __fn___fern_getgroups\n    str x0, [sp, #-16]!\n");
-    s = s.need("heap");
-    s = s.need("getgroups");
-  } else if (o.kind_tag == ir.K_ENVIRON) {
-    s = s.write("    bl __fn___fern_environ\n    str x0, [sp, #-16]!\n");
-    s = s.need("heap");
-    s = s.need("environ");
   } else if (o.kind_tag == ir.K_TCP_SOCKET_CTL) {
     s = s.need("tcp_socket_ctl");
     s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x2, [sp, #-16]!\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");

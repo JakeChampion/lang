@@ -13604,42 +13604,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_access\n    addq $16, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need("access");
-  } else if (o.kind_tag == ir.K_HOSTNAME) {
-    s = s.write("    call __fn___fern_hostname\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("hostname");
-  } else if (o.kind_tag == ir.K_UNAME_FIELD) {
-    s = s.write("    call __fn___fern_uname_field\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("uname_field");
-  } else if (o.kind_tag == ir.K_GETCWD) {
-    s = s.write("    call __fn___fern_getcwd\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("getcwd");
-  } else if (o.kind_tag == ir.K_CPU_COUNT) {
-    s = s.write("    call __fn___fern_cpu_count\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("cpu_count");
-  } else if (o.kind_tag == ir.K_GETEUID) {
-    s = s.write("    call __fn___fern_geteuid\n    pushq %rax\n");
-    s = s.need("geteuid");
-  } else if (o.kind_tag == ir.K_GETEGID) {
-    s = s.write("    call __fn___fern_getegid\n    pushq %rax\n");
-    s = s.need("getegid");
-  } else if (o.kind_tag == ir.K_GETUID) {
-    s = s.write("    call __fn___fern_getuid\n    pushq %rax\n");
-    s = s.need("getuid");
-  } else if (o.kind_tag == ir.K_GETGID) {
-    s = s.write("    call __fn___fern_getgid\n    pushq %rax\n");
-    s = s.need("getgid");
-  } else if (o.kind_tag == ir.K_GETGROUPS) {
-    s = s.write("    call __fn___fern_getgroups\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("getgroups");
-  } else if (o.kind_tag == ir.K_ENVIRON) {
-    s = s.write("    call __fn___fern_environ\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("environ");
   } else if (o.kind_tag == ir.K_TCP_SOCKET_CTL) {
     s = s.write("    popq %rdx\n    popq %rsi\n    popq %rdi\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n");
     s = s.write("    call __fn___fern_tcp_socket_ctl\n    addq $24, %rsp\n    pushq %rax\n");
