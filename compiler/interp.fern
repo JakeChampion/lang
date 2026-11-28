@@ -6566,6 +6566,7 @@ function eval_expr_slice(sl: ast.ExprSlice, env: Env): Value {
 }
 
 function eval_expr_struct_lit(sl: ast.ExprStructLit, env: Env): Value {
+  let decl = literal_decl(sl, env);
   if (sl.has_base) {
     let bv = eval_expr(sl.base, env);
     if (is_err(bv)) {
@@ -6577,7 +6578,7 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, env: Env): Value {
         let bvals = sv.field_values;
         for oi in 0..sl.field_values.len() {
           let oname = sl.field_names[oi];
-          let ov2 = settled_field(sl, oname, eval_expr(sl.field_values[oi], env), env);
+          let ov2 = settled_field(decl, oname, eval_expr(sl.field_values[oi], env));
           if (is_err(ov2)) {
             return ov2;
           }
@@ -6602,21 +6603,20 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, env: Env): Value {
   }
   let fvs: Value[] = [];
   for i in 0..sl.field_values.len() {
-    let fv = settled_field(sl, sl.field_names[i], eval_expr(sl.field_values[i], env), env);
+    let fv = settled_field(decl, sl.field_names[i], eval_expr(sl.field_values[i], env));
     if (is_err(fv)) {
       return fv;
     }
     fvs = fvs.append(fv);
   }
-  let (names, values) = declared_field_order(sl, fvs, env);
+  let (names, values) = declared_field_order(decl, sl.field_names, fvs);
   return v_struct_at(env.heap, sl.type_name, names, values, struct_targs(sl.type_name, env));
 }
 
 // A literal evaluates its fields in written order, and the value keeps them in
 // declared order, as a variant constructor does.
-function declared_field_order(sl: ast.ExprStructLit, values: Value[], env: Env): (string[], Value[]) {
-  let names = sl.field_names;
-  let Some(sd) = literal_decl(sl, env) else {
+function declared_field_order(decl: Option[parser.StructDecl], names: string[], values: Value[]): (string[], Value[]) {
+  let Some(sd) = decl else {
     return (names, values);
   };
   if (sd.fields.len() != names.len()) {
@@ -6656,11 +6656,11 @@ function literal_decl(sl: ast.ExprStructLit, env: Env): Option[parser.StructDecl
 // A field value settles to the declared type of the field, as a let settles
 // its initializer: a literal takes the declared width, and a cell the
 // declared element type.
-function settled_field(sl: ast.ExprStructLit, field: string, fv: Value, env: Env): Value {
+function settled_field(decl: Option[parser.StructDecl], field: string, fv: Value): Value {
   if (is_err(fv)) {
     return fv;
   }
-  if let Some(sd) = literal_decl(sl, env) {
+  if let Some(sd) = decl {
     for fd in sd.fields {
       if (fd.name == field) {
         return coerce_int_width(fv, fd.type_name);
@@ -6680,13 +6680,15 @@ function eval_var_init(v: ast.StmtVar, env: Env): Value {
 }
 
 function struct_targs(type_name: string, env: Env): string[] {
-  let written = parser.parse_type_ref(type_name);
   let out: string[] = [];
-  if (written.args.len() > 0) {
-    for a in written.args {
-      out = out.append(parser.render_type_ref(a));
+  if (!parser.plain_type_spelling(type_name)) {
+    let written = parser.parse_type_ref(type_name);
+    if (written.args.len() > 0) {
+      for a in written.args {
+        out = out.append(parser.render_type_ref(a));
+      }
+      return out;
     }
-    return out;
   }
   for sd in env.type_decls {
     if (sd.name == type_name) {
