@@ -248,6 +248,9 @@ function cat_one(r: refs.Repo, mode: string, name: string): i32 {
   if (hash.len() == 0) {
     return fatal(if (found.message.len() > 0) { found.message } else { "Not a valid object name " + name });
   }
+  if (mode == "-e") {
+    return if (store.exists(found.store, hash)) { 0 } else { 1 };
+  }
   if (mode == "-t" || mode == "-s") {
     let meta = store.info(found.store, hash);
     if (meta.why.len() == 0) {
@@ -259,23 +262,18 @@ function cat_one(r: refs.Repo, mode: string, name: string): i32 {
   let o = match (store.read(found.store, hash).object) {
     Ok(found) => found,
     Err(message) => {
-      if (mode == "-e") {
-        return 1;
-      }
       if (message != "missing") {
         return fatal(message);
       }
       return fatal("Not a valid object name " + name);
     },
   };
-  if (mode == "-p") {
-    match (pretty(r.width, o)) {
-      Ok(text) => {
-        put(text);
-      },
-      Err(message) => {
-        return fatal(message);
-      }
+  match (pretty(r.width, o)) {
+    Ok(text) => {
+      put(text);
+    },
+    Err(message) => {
+      return fatal(message);
     }
   }
   return 0;
