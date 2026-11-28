@@ -286,7 +286,10 @@ function part_at(file: Reader[], order: i64[], from: i64, most: i32, raw: i32): 
     let head = read_at(file, from, pack.LINK_BYTES, raw);
     let e = pack.entry_in(head, from);
     if (e.ok) {
-      let n = e.size as i64;
+      let n = e.size;
+      if (n > pack.MAX_INFLATED) {
+        return head;
+      }
       limit = limit.min(e.data_at - from + n + (n >> 12) + (n >> 14) + (n >> 25) + 13);
     }
   }
