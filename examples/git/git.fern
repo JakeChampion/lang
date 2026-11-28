@@ -381,7 +381,7 @@ function cat_file(argv: string[]): i32 {
       } else if (arg.len() > 1 && arg[0] == b'-') {
         for i in 1..arg.len() {
           if (arg[i] == b'Z') {
-            output_term = "\0";
+            output_term = "\x00";
           } else if (arg[i] != b'z') {
             return usage();
           }
