@@ -3413,7 +3413,7 @@ function report_differ(run: Run, sides: Side[], what: string): void {
   message(run, what + label_or(run, 0, sides[0].name) + " and " + label_or(run, 1, sides[1].name) + " differ\n");
 }
 
-function binary_differ(sides: Side[], c0: Contents, c1: Contents): boolean {
+function contents_differ(sides: Side[], c0: Contents, c1: Contents): boolean {
   let a = sides[0];
   let b = sides[1];
   let sized = (a.kind == K_NONEXISTENT || is_reg(a)) && (b.kind == K_NONEXISTENT || is_reg(b));
@@ -3428,16 +3428,21 @@ function diff_2_files(run: Run, nested: boolean, sides: Side[], c0: Contents, c1
   let cfg = run.cfg;
   let binary = pretend_binary(cfg) || !cfg.text && (looks_binary(c0) || looks_binary(c1));
   if (binary) {
-    if (!binary_differ(sides, c0, c1)) {
+    if (!contents_differ(sides, c0, c1)) {
       return 0;
     }
     report_differ(run, sides, if (cfg.brief) { "Files " } else { "Binary files " });
     return EXIT_DIFFER;
   }
+  // Ed formats still diagnose a missing final newline in identical inputs.
+  let ed = cfg.style == STYLE_ED || cfg.style == STYLE_FORWARD_ED;
+  if (!ed && silent_when_same(cfg) && !contents_differ(sides, c0, c1)) {
+    return 0;
+  }
   let a = prepare(cfg, c0.bytes);
   let b = prepare(cfg, c1.bytes);
   let status = 0;
-  if (cfg.style == STYLE_ED || cfg.style == STYLE_FORWARD_ED) {
+  if (ed) {
     for f in 0..2 {
       if ((if (f == 0) { a } else { b }).missing) {
         fail(run, label_or(run, f, sides[f].name) + ": No newline at end of file\n");
