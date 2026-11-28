@@ -40699,9 +40699,10 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       return (s.bind(v.name, lit_marker(k)), lit_link(lit_new(sst, lit_var_site(v)), ids.append(k)));
     },
     ast.StmtAssign(a) => {
-      let tk = lit_id(s.lookup(a.target));
+      let target_type = s.lookup(a.target);
+      let tk = lit_id(target_type);
       if (tk < 0) {
-        return (s, lit_demand(a.value, s.lookup(a.target), s, st));
+        return (s, lit_demand(a.value, target_type, s, st));
       }
       let (seed2, ids2, ast2) = lit_seed(a.value, s, st);
       if (seed2) {
