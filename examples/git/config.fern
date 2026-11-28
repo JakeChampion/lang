@@ -96,6 +96,53 @@ pub function integer(value: string): Result[i64, string] {
   return Ok(if (negative) { -v } else { v });
 }
 
+// Parse each occurrence. Git reports a malformed earlier value even if a
+// later entry overrides it. The last parsed version determines compatibility.
+pub function (c: Config) repository_version(): Result[i64, string] {
+  let version = -1i64;
+  for e in c.entries {
+    if (e.name == "core.repositoryformatversion") {
+      let value = if (e.bare) { "" } else { e.value };
+      match (integer(value)) {
+        Ok(n) => { version = n; },
+        Err(why) => {
+          return Err("fatal: bad numeric config value '" + value + "' for '" + e.name + "' in file " + c.file + ": " + why);
+        }
+      }
+    }
+  }
+  return Ok(version);
+}
+
+// The compatibility diagnostic for repository discovery. Git preserves the
+// declaration order, including repeated names, when it lists extensions.
+pub function (c: Config) format_warning(version: i64): string {
+  if (version > 1) {
+    return "Expected git repo version <= 1, found " + version.to_string();
+  }
+  let names: string[] = [];
+  for e in c.entries {
+    if (!e.name.starts_with("extensions.")) {
+      continue;
+    }
+    let name = objects.part(e.name, 11, e.name.len());
+    let level = match (name) {
+      "noop" | "preciousobjects" | "partialclone" | "worktreeconfig" => 0,
+      "noop-v1" | "objectformat" | "compatobjectformat" | "refstorage" | "relativeworktrees" | "submodulepathconfig" => 1,
+      _ => 2,
+    };
+    if (version == 0 && level == 1 || version == 1 && level == 2) {
+      names = names.append(name);
+    }
+  }
+  if (names.len() == 0) {
+    return "";
+  }
+  let prefix = if (version == 0) { "repo version is 0, but v1-only " } else { "unknown repository " };
+  let noun = if (names.len() == 1) { "extension" } else { "extensions" };
+  return prefix + noun + " found:\n\t" + names.join("\n\t");
+}
+
 // The default object-name length. Zero selects Git's automatic length.
 pub function (c: Config) abbrev(width: i32): Result[i32, string] {
   let length = 0;
