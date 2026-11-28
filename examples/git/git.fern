@@ -3297,9 +3297,9 @@ function log_command(argv: string[]): i32 {
   if (o.patch.word_diff != patch.WORDS_NONE) {
     o = LogOpts { ...o, patch: patch.Opts { ...o.patch, word_utf8: locale.utf8(true) } };
     if let Some(explicit) = o.word_regex {
-      o = LogOpts { ...o, patch: patch.with_word_pattern(patch.Opts { ...o.patch, driver_words: false }, explicit) };
+      o = LogOpts { ...o, patch: patch.with_word_pattern(patch.Opts { ...o.patch, driver_words: false }, explicit.bytes()) };
     } else if let Some(fallback) = r.config.get("diff.wordregex") {
-      o = LogOpts { ...o, patch: patch.with_word_pattern(o.patch, fallback) };
+      o = LogOpts { ...o, patch: patch.with_word_pattern(o.patch, fallback.bytes()) };
     }
   }
   let pretty_given = args.any((a: string): boolean => a == "--oneline" || a.starts_with("--pretty") || a.starts_with("--format"));
