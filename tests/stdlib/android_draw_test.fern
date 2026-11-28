@@ -211,6 +211,12 @@ function test_width_counts_characters(): test.TestOutcome {
 function test_text_outside_is_clipped(): test.TestOutcome {
   let f = frame(20, 20);
   defer free_frame(f);
+  let black = draw.rgb(0, 0, 0);
+  // The second cell starts beyond i32, and cannot return to this frame.
+  f.text(16, -2147483640, " W", 214748364, draw.rgb(255, 255, 255));
+  if (count(f, black) != f.width * f.height) {
+    return test.fail("scaled text wrapped back into the frame");
+  }
   f.text(-200, -200, "W", 3, draw.rgb(255, 255, 255));
   f.text(15, 15, "W", 3, draw.rgb(255, 255, 255));
   return test.assert_eq(f.pixel(19, 19) != 0, true);
