@@ -22,7 +22,8 @@ func TestSelfHostRedundantWrapFlowsThrough(t *testing.T) {
 	if err := os.WriteFile(src, []byte(rewrapProg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	extend := map[string]string{"x86-64-linux": "movslq ", "arm64-linux": "sxtw "}
+	// ARM64 may extend with a standalone instruction or in the add operand.
+	extend := map[string]string{"x86-64-linux": "movslq ", "arm64-linux": " sxtw"}
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		out := filepath.Join(dir, target+".s")
 		if combined, err := exec.Command(h.cli, "-O", "-target", target, "-emit", "asm", "-o", out, src, h.stdlib).CombinedOutput(); err != nil {
