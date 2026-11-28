@@ -1153,12 +1153,12 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // The program's functions in declaration order, indexed by the name a call
 // uses: the declared name, except that a Map `__iterator` is `iter`.
 // `iterator_decls` keeps every declaration spelled `__iterator` in source order.
-// `receivers` holds the runtime_receiver_name of each declaration, `cells`
-// its body_needs_cells, and `cleanups` the actions for a try exit.
+// `receivers` holds each runtime receiver name and `cleanups` the actions for a try exit.
+// `captures` lists the names to cellify at each statement, or is empty for a body without cells.
 // `receiver_refs` holds the parsed receiver type of each declaration.
 // `receiver_args` holds the receiver argument names to check for const bindings.
 // `plain` is true for a function with no receiver whose name no builtin takes.
-pub struct Funcs { params: CallParams[], decls: parser.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], cells: boolean[], cleanups: ast.Stmt[][], plain: boolean[] }
+pub struct Funcs { params: CallParams[], decls: parser.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[] }
 
 function param_layout(fd: parser.FuncDecl): CallParams {
   let names: string[] = [];
@@ -1185,7 +1185,7 @@ function funcs_of(decls: parser.FuncDecl[]): Funcs {
   let receiver_args: string[][] = [];
   let receiver_refs: parser.TypeRef[] = [];
   let cleanups: ast.Stmt[][] = [];
-  let cells: boolean[] = [];
+  let captures: string[][][] = [];
   let plain: boolean[] = [];
   let qualifiers = util.name_index([]);
   for fd in decls {
@@ -1207,11 +1207,12 @@ function funcs_of(decls: parser.FuncDecl[]): Funcs {
     let receiver_ref = parser.parse_type_ref(fd.receiver_type);
     receiver_args = receiver_args.append(receiver_arg_names(fd, receiver_ref));
     receiver_refs = receiver_refs.append(receiver_ref);
-    cells = cells.append(body_needs_cells(fd.body));
+    let names_by_stmt: string[][] = if (body_needs_cells(fd.body)) { block_capture_names(fd.body) } else { [] };
+    captures = captures.append(names_by_stmt);
     cleanups = cleanups.append(deferlower.try_cleanup(fd.body));
     plain = plain.append(fd.receiver_type.len() == 0 && !builtin_takes_name(fd.name));
   }
-  return Funcs { params: params, decls: decls, runtime_names: util.name_index(names), qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, cells: cells, cleanups: cleanups, plain: plain };
+  return Funcs { params: params, decls: decls, runtime_names: util.name_index(names), qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain };
 }
 
 // The part of a function name before its first dot, or "" for a name with no
@@ -1586,7 +1587,7 @@ function captured_reassignments(reads: string[], reassigned: string[], own names
   return names;
 }
 
-function loop_capture_names(body: ast.Stmt[]): string[][] {
+function block_capture_names(body: ast.Stmt[]): string[][] {
   let assigned = body_assign_names(body, []);
   let plan: string[][] = [];
   for st in body {
@@ -5861,7 +5862,7 @@ function resolve_ident_value(name: string, env: Env): Value {
           generic_name: generic_name,
           self_name: "",
           peers: 0,
-          cells: env.funcs.cells[vfi],
+          cells: env.funcs.captures[vfi].len() > 0,
           tynames: false,
         };
       }
@@ -6848,13 +6849,13 @@ function too_deep(heap: interpheap.Heap): Option[Value] {
 }
 
 // Runs the body of a call, which is one more active call while it runs.
-function call_block(heap: interpheap.Heap, body: ast.Stmt[], own env: Env): StepResult {
+function call_block(heap: interpheap.Heap, body: ast.Stmt[], own env: Env, captures: string[][]): StepResult {
   if let Some(abort) = too_deep(heap) {
     return StepResult { env: env, ret: abort, sig: 1 };
   }
   let depth = heap.depth.get();
   heap.depth.set(depth + 1i64);
-  let step = eval_block(body, env);
+  let step = eval_block_with_captures(body, env, captures);
   heap.depth.set(depth);
   return step;
 }
@@ -6909,7 +6910,7 @@ function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], func
     let tail = eval_stmt(fv.body[fv.body.len() - 1], leading.env);
     return coerce_int_width(tail.ret, fv.ret_type);
   }
-  let step = call_block(heap, fv.body, unsafe { share_unchecked(env) });
+  let step = call_block(heap, fv.body, unsafe { share_unchecked(env) }, []);
   if (step.sig != 1) {
     return v_void();
   }
@@ -6973,7 +6974,8 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
   if (args.len() != fd.params.len()) {
     return v_err("arity mismatch calling `" + type_name + "." + name + "`");
   }
-  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: funcs.cells[ai] };
+  let captures = funcs.captures[ai];
+  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: captures.len() > 0 };
   if (!parser.plain_type_spelling(type_name)) {
     let targs = parser.parse_type_ref(type_name).args;
     let tps = fd.type_params;
@@ -6987,7 +6989,7 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
     }
   }
   env = env.bind_params(ai, args, v_absent(), false);
-  let step = call_block(heap, fd.body, unsafe { share_unchecked(env) });
+  let step = call_block(heap, fd.body, unsafe { share_unchecked(env) }, captures);
   if (step.sig != 1) {
     return v_void();
   }
@@ -7653,14 +7655,15 @@ function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: s
     if (args.len() != fd.params.len()) {
       return v_err("arity mismatch calling method `" + name + "`");
     }
-    let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: funcs.cells[at] };
+    let captures = funcs.captures[at];
+    let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: captures.len() > 0 };
     env = bind_tyargs(env, fd, true, recv, args, type_args, "");
     let receiver_args = funcs.receiver_args[at];
     if (receiver_args.len() > 0) {
       env = bind_receiver_consts(env, fd.receiver_type, recv_static, receiver_args);
     }
     env = env.bind_params(at, args, recv, true);
-    let step = call_block(heap, fd.body, unsafe { share_unchecked(env) });
+    let step = call_block(heap, fd.body, unsafe { share_unchecked(env) }, captures);
     if (step.sig != 1) {
       return v_void();
     }
@@ -10156,11 +10159,12 @@ function call_func_targs(heap: interpheap.Heap, name: string, args: Value[], typ
   if (fd.import_iface.len() > 0 && fd.import_iface != parser.CALLBACK_IFACE) {
     return v_err(import_refusal(name, fd.import_wit, fd.import_iface));
   }
-  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: funcs.cells[at] };
+  let captures = funcs.captures[at];
+  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: captures.len() > 0 };
   let no_recv = v_absent();
   env = bind_tyargs(env, fd, false, no_recv, args, type_args, expect);
   env = env.bind_params(at, args, no_recv, false);
-  let step = call_block(heap, fd.body, unsafe { share_unchecked(env) });
+  let step = call_block(heap, fd.body, unsafe { share_unchecked(env) }, captures);
   if (step.sig != 1) {
     return v_void();
   }
@@ -10568,7 +10572,7 @@ function eval_while_stmt(w: ast.StmtWhile, own env: Env): StepResult {
       }
     }
     if (cur.cells && captures.len() == 0 && w.body.len() > 0) {
-      captures = loop_capture_names(w.body);
+      captures = block_capture_names(w.body);
     }
     let step = eval_block_with_captures(w.body, scope_env(Env { ...cur }, scoped), captures);
     if (step.sig == 2) {
@@ -10810,7 +10814,7 @@ function eval_for_stmt(f: ast.StmtFor, own env: Env): StepResult {
     }
   }
   let base = env.depth;
-  let captures: string[][] = if (n > 0 && env.cells) { loop_capture_names(f.body) } else { [] };
+  let captures: string[][] = if (n > 0 && env.cells) { block_capture_names(f.body) } else { [] };
   let cur = env;
   let i = 0;
   while (i < n) {
