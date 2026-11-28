@@ -274,7 +274,6 @@ function __json_index_slot(index: i32[], keys: string[], key: string, seed: i32)
     }
     h = h + 1 & mask;
   }
-  return h;
 }
 
 function __json_index_of(keys: string[], n: i32): i32[] {
@@ -1065,7 +1064,6 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
       i = stop;
     }
   }
-  return "";
 }
 ```
 
@@ -1136,7 +1134,6 @@ function __json_p_array(s: string, start: i32, at: Cell[i32], depth: i32): JsonV
     __json_fail(at, i);
     return JNull;
   }
-  return JNull;
 }
 
 function __json_p_object(s: string, start: i32, at: Cell[i32], depth: i32): JsonValue {
@@ -1179,7 +1176,6 @@ function __json_p_object(s: string, start: i32, at: Cell[i32], depth: i32): Json
     __json_fail(at, i);
     return JNull;
   }
-  return JNull;
 }
 
 function __json_p_value(s: string, at: Cell[i32], depth: i32): JsonValue {
@@ -1382,7 +1378,6 @@ function __json_string_end(s: string, plain: i32): i32 {
       return i;
     }
   }
-  return -1;
 }
 
 function __json_short_escape(esc: i32): boolean {
@@ -1517,7 +1512,6 @@ function __json_t_array(s: string, start: i32, own tape: u64[], depth: i32): (u6
     }
     i = __json_ws(s, i + 1);
   }
-  return (tape, -1);
 }
 
 function __json_t_object(s: string, start: i32, own tape: u64[], depth: i32): (u64[], i32) {
@@ -1550,7 +1544,6 @@ function __json_t_object(s: string, start: i32, own tape: u64[], depth: i32): (u
     }
     i = __json_ws(s, i + 1);
   }
-  return (tape, -1);
 }
 ```
 
@@ -1851,7 +1844,6 @@ function __json_member(obj: JsonValue, key: string): Option[JsonValue] {
       return None;
     }
   }
-  return None;
 }
 
 // The member of obj that key names, decoded as T. A member that is
@@ -1865,7 +1857,6 @@ pub function get[T: FromJson](obj: JsonValue, key: string): Option[T] {
       return None;
     }
   }
-  return None;
 }
 ```
 
@@ -1928,7 +1919,6 @@ pub function get_array(obj: JsonValue, key: string): Option[JsonValue[]] {
       return None;
     }
   }
-  return None;
 }
 
 pub function get_object(obj: JsonValue, key: string): Option[JsonValue] {
@@ -1947,7 +1937,6 @@ pub function get_object(obj: JsonValue, key: string): Option[JsonValue] {
       return None;
     }
   }
-  return None;
 }
 ```
 
@@ -2077,7 +2066,6 @@ pub function is_null(v: JsonValue): boolean {
       return false;
     }
   }
-  return false;
 }
 ```
 
@@ -2224,7 +2212,6 @@ pub function kind(v: JsonValue): string {
       return "an object";
     }
   }
-  return "";
 }
 ```
 
@@ -2249,7 +2236,6 @@ impl FromJson for i32 {
         return Err(error("expected an integer, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 
@@ -2270,7 +2256,6 @@ impl FromJson for i64 {
         return Err(error("expected an integer, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 
@@ -2291,7 +2276,6 @@ impl FromJson for u32 {
         return Err(error("expected an integer, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 
@@ -2312,7 +2296,6 @@ impl FromJson for u64 {
         return Err(error("expected an integer, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 
@@ -2333,7 +2316,6 @@ impl FromJson for f64 {
         return Err(error("expected a number, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 
@@ -2354,7 +2336,6 @@ impl FromJson for f32 {
         return Err(error("expected a number, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 ```
@@ -2373,7 +2354,6 @@ impl FromJson for boolean {
         return Err(error("expected a boolean, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 
@@ -2393,7 +2373,6 @@ impl FromJson for string {
         return Err(error("expected a string, got " + kind(v)));
       }
     }
-    return Err(error(""));
   }
 }
 ```
@@ -2417,7 +2396,6 @@ pub function decode_with_depth[T: FromJson](text: string, depth: i32): Result[T,
       return Err(e);
     }
   }
-  return Err(error(""));
 }
 
 pub(package) function from_json_elem[T: FromJson](v: JsonValue): Result[T, JsonError] {
@@ -2446,7 +2424,6 @@ pub(package) function from_json_array[T: FromJson](v: JsonValue): Result[T[], Js
       return Err(error("expected an array, got " + kind(v)));
     }
   }
-  return Err(error(""));
 }
 
 pub(package) function from_json_option[T: FromJson](v: Option[JsonValue]): Result[Option[T], JsonError] {
@@ -2468,7 +2445,6 @@ pub(package) function from_json_option[T: FromJson](v: Option[JsonValue]): Resul
       return Ok(None);
     }
   }
-  return Err(error(""));
 }
 
 pub(package) function from_json_field(v: JsonValue, name: string): Result[JsonValue, JsonError] {
@@ -2487,7 +2463,6 @@ pub(package) function from_json_field(v: JsonValue, name: string): Result[JsonVa
       return Err(error("expected an object, got " + kind(v)));
     }
   }
-  return Err(error(""));
 }
 
 pub(package) function from_json_optional_field(v: JsonValue, name: string): Result[Option[JsonValue], JsonError] {
@@ -2513,7 +2488,6 @@ pub(package) function from_json_optional_field(v: JsonValue, name: string): Resu
       return Err(error("expected an object, got " + kind(v)));
     }
   }
-  return Err(error(""));
 }
 
 pub(package) function from_json_at(name: string, why: JsonError): JsonError {
@@ -2539,7 +2513,6 @@ pub(package) function from_json_variant(v: JsonValue): Result[string, JsonError]
       return Err(error("expected a variant name or a one-key object, got " + kind(v)));
     }
   }
-  return Err(error(""));
 }
 ```
 
@@ -2582,7 +2555,6 @@ pub(package) function from_json_item(p: JsonValue, i: i32, n: i32): Result[JsonV
       return Err(error("expected an array, got " + kind(p)));
     }
   }
-  return Err(error(""));
 }
 
 pub(package) function from_json_optional_item(p: JsonValue, i: i32, n: i32): Result[Option[JsonValue], JsonError] {
@@ -2601,7 +2573,6 @@ pub(package) function from_json_optional_item(p: JsonValue, i: i32, n: i32): Res
       return Err(why);
     }
   }
-  return Err(error(""));
 }
 ```
 
@@ -2704,7 +2675,6 @@ pub function decode_array_with_depth[T: FromJson](text: string, depth: i32): Res
       return Err(e);
     }
   }
-  return Err(error(""));
 }
 
 impl[T: FromJson] FromJson for Option[T] {
@@ -2724,7 +2694,6 @@ impl[T: FromJson] FromJson for Option[T] {
         }
       }
     }
-    return Err(error(""));
   }
 }
 ```
@@ -2792,7 +2761,6 @@ impl cmp.Eq for JsonValue {
         }
       }
     }
-    return false;
   }
 }
 
@@ -2850,7 +2818,6 @@ impl cmp.Hash for JsonValue {
         return o.hash();
       }
     }
-    return 0;
   }
 }
 

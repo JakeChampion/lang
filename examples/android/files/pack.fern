@@ -29,7 +29,6 @@ function whole(place: store.Place, path: string): Result[u8[], string] {
       return Ok(out);
     }
   }
-  return Ok(out);
 }
 
 // Writes `data` to the file `path` in steps.

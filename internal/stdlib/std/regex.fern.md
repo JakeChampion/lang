@@ -462,7 +462,6 @@ function __rx_quant(cx: RCtx, depth: i32, i: i32, g: i32, f: i32): RParse {
     let node = if (cx.reps) { RRep(RRepData { node: r.node, n: b.n, m: if (b.inf) { -1 } else { b.m } }) } else { __rx_repeat(r.node, b, lazy) };
     r = RParse { ...r, node: node, pos: end };
   }
-  return r;
 }
 
 // The offset of the next byte of the pattern at or after `i`. Under `(?x)`,
@@ -3107,7 +3106,6 @@ function __rx_class_list(cx: RCtx, open: i32, start: i32, f: i32): RItem {
     rs = rs.concat(item.rs);
     pos = item.pos;
   }
-  return __rx_bad_item();
 }
 
 // `&&`, `--` or `~~` at `pos`: 1, 2 or 3, else 0.
@@ -3629,7 +3627,6 @@ function __rx_text(bytes: u8[]): Result[string, TextError] {
       return Err(InvalidUtf8Output);
     }
   }
-  return Err(InvalidUtf8Output);
 }
 
 pub function (prog: Regex) captures(text: string): Option[Captures] {
@@ -3786,7 +3783,6 @@ pub function (prog: Regex) next_candidate(text: string, from: i32): i32 {
     }
     ti += 1;
   }
-  return -1;
 }
 
 // The next start at or after `from` where a literal of the starts can be,
@@ -3803,7 +3799,6 @@ function __rx_probed_candidate(prog: Regex, text: string, from: i32): i32 {
     }
     ti = at + 1;
   }
-  return -1;
 }
 
 // The next start at or after `from` where the prefix is, from each place of
@@ -4085,7 +4080,6 @@ pub function (prog: Regex) next_inner(text: string, from: i32): i32 {
     }
     ti = at + 1;
   }
-  return -1;
 }
 
 // The next copy of the bytes of `inner`, from each place of their rarest byte.
@@ -4817,7 +4811,6 @@ function __sx_alt(cx: SxCtx, i0: i32, open: i32, ws0: boolean, u0: boolean, dept
       return -1;
     }
   }
-  return -1;
 }
 
 // The end of an alternation at `i`: the end of the pattern, or a `)`. The

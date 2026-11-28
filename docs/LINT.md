@@ -43,7 +43,7 @@ a warning.
 ## Rules
 
 A rule has a stable kebab-case name, a one-line description, a default
-severity and, optionally, `<rule>.<key>` options. There are three rules.
+severity and, optionally, `<rule>.<key>` options. There are four rules.
 `lint.Config` holds the severity and the threshold of each rule.
 
 A new rule
@@ -162,6 +162,30 @@ examples and the stdlib (#14288). It finds three things:
 finding that the tree of its base commit does not have. The Lint lane and the
 pre-push hook run it. No count is pinned, so a change that removes findings
 edits nothing.
+
+### unreachable-code
+
+Default: `warn`. No options.
+
+The rule finds a statement that cannot run, because the statement before it
+leaves the block on every path. These statements leave a block:
+
+- `return`, `break` and `continue`.
+- An `if` with an `else`, or a `match`, when each branch leaves. A `match` is
+  exhaustive, so no path goes past it.
+- A `while (true)` or a `loop` that no `break` ends.
+- A bare block, an `unsafe` block, a `todo` and a `let ... else` whose body
+  leaves.
+
+The test is `checker.ow_block_diverges`, the test that gives E052. The parse
+tree has no scopes, so a call to a function that does not return does not
+count. Thus the rule can miss a statement, but it does not report a statement
+that can run. The rule reports the first such statement of each block. A
+lambda body is a block.
+
+The trees of `compiler`, `coreutils`, `examples` and `internal/stdlib` have no
+finding. `scripts/check-ratchets` fails on any finding in them, so this gate
+reads no base commit.
 
 ### Why the gate compares with the base commit
 

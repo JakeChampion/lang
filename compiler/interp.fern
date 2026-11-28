@@ -5321,7 +5321,6 @@ function eval_binary_arith_sub_mul_div(code: i32, lv: Value, rv: Value): Value {
       return v_err("arithmetic lhs not i32 or f64");
     }
   }
-  return unknown_binary_op(code);
 }
 
 function eval_binary_arith_compare(code: i32, lv: Value, rv: Value): Value {
@@ -5374,7 +5373,6 @@ function eval_binary_arith_compare(code: i32, lv: Value, rv: Value): Value {
       return v_err("comparison lhs not i32, f64 or string");
     }
   }
-  return unknown_binary_op(code);
 }
 
 function eval_binary_arith_equal(code: i32, lv: Value, rv: Value): Value {
@@ -5383,7 +5381,6 @@ function eval_binary_arith_equal(code: i32, lv: Value, rv: Value): Value {
     return v_bool(eq);
   }
   return v_bool(!eq);
-  return unknown_binary_op(code);
 }
 
 function eval_binary_arith_logic(code: i32, lv: Value, rv: Value): Value {
@@ -5405,7 +5402,6 @@ function eval_binary_arith_logic(code: i32, lv: Value, rv: Value): Value {
       return v_err("logical lhs not bool");
     }
   }
-  return unknown_binary_op(code);
 }
 
 function eval_binary_arith_bits(code: i32, lv: Value, rv: Value): Value {
@@ -5436,7 +5432,6 @@ function eval_binary_arith_bits(code: i32, lv: Value, rv: Value): Value {
       return v_err("bitwise lhs not i32");
     }
   }
-  return unknown_binary_op(code);
 }
 
 function unknown_binary_op(code: i32): Value {

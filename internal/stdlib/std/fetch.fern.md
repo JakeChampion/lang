@@ -258,7 +258,6 @@ pub function (p: Phase) message(): string {
       return "in all";
     }
   }
-  return "";
 }
 
 pub function (e: FetchError) message(): string {
@@ -285,7 +284,6 @@ pub function (e: FetchError) message(): string {
       return __later_message(e);
     }
   }
-  return "";
 }
 ```
 
@@ -323,7 +321,6 @@ function __later_message(e: FetchError): string {
       return "";
     }
   }
-  return "";
 }
 ```
 
@@ -355,7 +352,6 @@ impl http.ToResponse for FetchError {
         return http.problem(502, "", "");
       }
     }
-    return http.problem(502, "", "");
   }
 }
 
@@ -483,7 +479,6 @@ function __http_url(raw: string): Result[url.Url, FetchError] {
       return Err(InvalidUrl(raw));
     }
   }
-  return Err(InvalidUrl(raw));
 }
 
 function __http_url_checked(raw: string, u: url.Url): Result[url.Url, FetchError] {
@@ -586,7 +581,6 @@ function __upload(req: Request): Result[__Upload, FetchError] {
       return Err(InvalidRequest("the file of the body cannot be read"));
     }
   }
-  return Err(InvalidRequest("the file of the body cannot be read"));
 }
 
 function __file_changed(): FetchError {
@@ -812,7 +806,6 @@ pub function (p: Idle) read_interest(fd: i32): i32 {
       return 1;
     }
   }
-  return 1;
 }
 ```
 
@@ -888,7 +881,6 @@ pub function (p: Idle) armed(fd: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 pub function (p: Idle) disarm(fd: i32): void {
@@ -922,7 +914,6 @@ pub function shared_of(pool: Idle): Shared {
       return Shared { rows: cell_new(rows), mail: cell_new(mail), next: cell_new(3), dialing: cell_new(dialing), socks: pool.socks };
     }
   }
-  return shared_of(pool);
 }
 ```
 
@@ -1037,7 +1028,6 @@ pub function (sh: Shared) take(id: i32): Option[Result[Answer, FetchError]] {
       return None;
     }
   }
-  return None;
 }
 
 pub function (sh: Shared) abandon(id: i32): void {
@@ -1194,7 +1184,6 @@ function __sealed(d: Driven): Driven {
       return Driven { ...d, out: [] };
     }
   }
-  return d;
 }
 ```
 
@@ -1287,7 +1276,6 @@ function __driven_feed(sh: Shared, at: i32, d: Driven, bytes: u8[]): Option[i32]
       return Some(fd);
     }
   }
-  return None;
 }
 ```
 
@@ -1755,7 +1743,6 @@ function __roots_key(roots: Option[verify.Roots]): string {
       return "system";
     }
   }
-  return "system";
 }
 ```
 
@@ -1843,7 +1830,6 @@ impl Transport for Sockets {
         return Err(e);
       }
     }
-    return Err(net.TimedOut);
   }
   function write(self: Sockets, conn: i32, data: u8[]): i32 {
     match (__sock_at(self.pool.socks, conn)) {
@@ -1892,7 +1878,6 @@ impl Transport for Sockets {
         return Err(e);
       }
     }
-    return Err(net.ConnectionRefused);
   }
   function datagram_send(self: Sockets, conn: i32, data: u8[]): i32 {
     let Some(sock) = __sock_at(self.pool.socks, conn) else {
@@ -1906,7 +1891,6 @@ impl Transport for Sockets {
         return -1;
       }
     }
-    return -1;
   }
   function datagram_recv(self: Sockets, conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError] {
     let Some(sock) = __sock_at(self.pool.socks, conn) else {
@@ -1968,7 +1952,6 @@ function __datagram_watched(sock: Socket, max: i32, wait: time.Duration, cancel:
       }
     }
   }
-  return Ok(net.Elapsed);
 }
 ```
 
@@ -2194,7 +2177,6 @@ function __permitted(policy: Policy, host: string, port: i32): Result[i32, Fetch
       return Err(Blocked(host + ":" + port.to_string() + " is not on the allow-list"));
     }
   }
-  return Ok(port);
 }
 ```
 
@@ -2219,7 +2201,6 @@ pub function send_on[T: Transport](tr: T, req: Request, policy: Policy): Result[
     hops += 1;
     cur = __next_hop(cur, resp)?;
   }
-  return Err(Redirect("unreachable"));
 }
 ```
 
@@ -2250,7 +2231,6 @@ function __with_jar[T: Transport](tr: T, req: Request, jar: Option[cookie.Jar]):
       return req;
     }
   }
-  return req;
 }
 
 function __stored[T: Transport](tr: T, jar: Option[cookie.Jar], request_url: string, h: HeaderMap): void {
@@ -2393,7 +2373,6 @@ function __send_dialled[T: Transport](tr: T, req: Request, t: __Target, started:
       return Ok(resp);
     }
   }
-  return first;
 }
 
 function __origin_checked[T: Transport](tr: T, t: __Target, policy: Policy): Result[void, FetchError] {
@@ -2425,7 +2404,6 @@ function __reset(e: FetchError): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __attempt[T: Transport](tr: T, req: Request, t: __Target, started: i64, guard: boolean, roots: Option[verify.Roots], reuse: boolean): Result[HttpResponse, FetchError] {
@@ -2469,7 +2447,6 @@ function __from_file(req: Request): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __attempt_opened[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, conn: __Conn): Result[HttpResponse, FetchError] {
@@ -2532,7 +2509,6 @@ function __shared_socket[T: Transport](tr: T, req: Request, t: __Target, started
     }
     let woke = __shared_wait(tr, req, started, sh, sh.await_connection(key))?;
   }
-  return Err(Protocol("unreachable"));
 }
 
 function __shared_adopted(sh: Shared, key: string, conn: __Conn, now: time.Instant): i32 {
@@ -2552,7 +2528,6 @@ function __shared_adopted(sh: Shared, key: string, conn: __Conn, now: time.Insta
       return -1;
     }
   }
-  return -1;
 }
 
 function __shared_wait[T: Transport](tr: T, req: Request, started: i64, sh: Shared, id: i32): Result[Answer, FetchError] {
@@ -2586,7 +2561,6 @@ function __shared_wait[T: Transport](tr: T, req: Request, started: i64, sh: Shar
       None => {}
     }
   }
-  return Err(Protocol("unreachable"));
 }
 
 function __attempt_h1[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, conn: __Conn): Result[HttpResponse, FetchError] {
@@ -2613,7 +2587,6 @@ function __attempt_h1[T: Transport](tr: T, req: Request, t: __Target, started: i
       return Err(e);
     }
   }
-  return Err(Protocol("unreachable"));
 }
 
 function __h1_sent[T: Transport](tr: T, conn: __Conn, req: Request, t: __Target, started: i64): Result[__Conn, FetchError] {
@@ -2669,7 +2642,6 @@ function __attempt_h2[T: Transport](tr: T, req: Request, t: __Target, started: i
       return Err(e);
     }
   }
-  return Err(Protocol("unreachable"));
 }
 
 // __h2_asked opens the stream of the request. A body from a file comes
@@ -2762,7 +2734,6 @@ function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __
       return Err(Protocol("HTTP/2: the connection closed before the response ended"));
     }
   }
-  return Err(Protocol("unreachable"));
 }
 
 function __h2_answer(events: h2.Event[], stream: i32): Option[Result[HttpResponse, FetchError]] {
@@ -2835,7 +2806,6 @@ function __cancelled(e: FetchError): boolean {
       return false;
     }
   }
-  return false;
 }
 
 // __take_h3 is a kept HTTP/3 connection to `at` that still takes requests
@@ -2919,7 +2889,6 @@ function __h3_dialled[T: Transport](tr: T, addr: net.IpAddr, port: i32, cfg: qui
       return Err(e);
     }
   }
-  return Err(Timeout(Connecting));
 }
 
 function __answered_addr(p: Idle, host: string, port: i32): Option[net.IpAddr] {
@@ -2998,7 +2967,6 @@ function __quic_started[T: Transport](tr: T, cfg: quic.Config): Result[quic.Conn
       return Err(Protocol("HTTP/3: " + why));
     }
   }
-  return Err(Protocol("unreachable"));
 }
 
 // __h3_flush sends what the connection has to send.
@@ -3039,7 +3007,6 @@ function __h3_pump[T: Transport](tr: T, fd: i32, h: h3q.Conn, most: i64): Result
       return Err(FetchError.Cancelled);
     }
   }
-  return Err(FetchError.Cancelled);
 }
 
 function __attempt_h3_opened[T: Transport](tr: T, req: Request, t: __Target, started: i64, at: __Place, conn: __Conn): Result[HttpResponse, FetchError] {
@@ -3074,7 +3041,6 @@ function __attempt_h3_opened[T: Transport](tr: T, req: Request, t: __Target, sta
       return Err(e);
     }
   }
-  return Err(Protocol("unreachable"));
 }
 
 // __h3_too_early sends a request again once the handshake ends, after the
@@ -3094,7 +3060,6 @@ function __h3_too_early[T: Transport](tr: T, req: Request, t: __Target, started:
       return Err(e);
     }
   }
-  return Err(Protocol("unreachable"));
 }
 
 // __h3_asked opens the stream of the request. A body from a file comes
@@ -3109,7 +3074,6 @@ function __h3_asked(h: h3q.Conn, req: Request, t: __Target): Result[(h3q.Conn, i
       return Err(Protocol("HTTP/3: " + why));
     }
   }
-  return Err(Protocol("unreachable"));
 }
 
 function __h3_stream(h: h3q.Conn, req: Request, t: __Target, up: __Upload): Result[(h3q.Conn, i64), string] {
@@ -3146,7 +3110,6 @@ function __h3_answered[T: Transport](tr: T, req: Request, started: i64, fd: i32,
       quiet = time.instant_nanos(tr.now());
     }
   }
-  return Err(Protocol("unreachable"));
 }
 
 // __h3_body_left stops a body that the answer came before the end of, with
@@ -3253,7 +3216,6 @@ function __has_tls(conn: __Conn): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __no_conn(): __Conn {
@@ -3315,7 +3277,6 @@ function __connect[T: Transport](tr: T, t: __Target, req: Request, guard: boolea
       return Err(Connect(e));
     }
   }
-  return Err(Timeout(Connecting));
 }
 
 function __h2_opened[T: Transport](tr: T, conn: __Conn): Result[__Conn, FetchError] {
@@ -3329,7 +3290,6 @@ function __h2_opened[T: Transport](tr: T, conn: __Conn): Result[__Conn, FetchErr
       return Err(e);
     }
   }
-  return Err(Protocol("unreachable"));
 }
 
 struct __Shook { session: client.Session, early: u8[], closed: boolean }
@@ -3424,7 +3384,6 @@ function __kernel_record(sock: Socket, s: client.Session, now: time.Timestamp): 
       return RecordAwaited;
     }
   }
-  return RecordAwaited;
 }
 
 function __tunnel[T: Transport](tr: T, fd: i32, t: __Target, deadline: i64): Result[void, FetchError] {
@@ -3478,7 +3437,6 @@ function __tunnel_read(got: net.Recv): Result[u8[], FetchError] {
       return Err(FetchError.Cancelled);
     }
   }
-  return Err(FetchError.Cancelled);
 }
 
 function __head_end(b: [u8]): i32 {
@@ -3547,7 +3505,6 @@ function __handshake_read(got: Result[net.Recv, net.NetError]): Result[u8[], Fet
       return Err(FetchError.Cancelled);
     }
   }
-  return Err(Timeout(Connecting));
 }
 
 function __roots(given: Option[verify.Roots]): Result[verify.Roots, FetchError] {
@@ -3562,7 +3519,6 @@ function __roots(given: Option[verify.Roots]): Result[verify.Roots, FetchError] 
       return Err(Tls(tls.NoRoots));
     }
   }
-  return Err(Tls(tls.NoRoots));
 }
 
 function __tls_read[T: Transport](tr: T, fd: i32, s: client.Session, input: [u8]): Result[client.Step, FetchError] {
@@ -3575,7 +3531,6 @@ function __tls_read[T: Transport](tr: T, fd: i32, s: client.Session, input: [u8]
       return Err(Tls(f.error));
     }
   }
-  return Err(Tls(tls.ClosedEarly));
 }
 
 function __tls[V](r: Result[V, tls.TlsError]): Result[V, FetchError] {
@@ -3587,7 +3542,6 @@ function __tls[V](r: Result[V, tls.TlsError]): Result[V, FetchError] {
       return Err(Tls(e));
     }
   }
-  return Err(Tls(tls.ClosedEarly));
 }
 
 function __tls_name(host: string): string {
@@ -3616,7 +3570,6 @@ function __resolve[T: Transport](tr: T, host: string, guard: boolean): Result[ne
       return Err(Dns(e));
     }
   }
-  return Err(Dns(dns.NoData));
 }
 
 function __global_only(found: Lookup): Result[void, FetchError] {
@@ -3666,7 +3619,6 @@ function __send_hosted(req: Request, t: __Target): Result[HttpResponse, FetchErr
       return Err(__hosted_error(e));
     }
   }
-  return Err(FetchError.Cancelled);
 }
 
 function __hosted_error(e: wasi_http.OutgoingError): FetchError {
@@ -3687,7 +3639,6 @@ function __hosted_error(e: wasi_http.OutgoingError): FetchError {
       return Protocol("the host gave no response");
     }
   }
-  return FetchError.Cancelled;
 }
 ```
 
@@ -3719,7 +3670,6 @@ function __host_code(code: wasi_http.ErrorCode): FetchError {
       return __host_connect_code(code);
     }
   }
-  return Host(code);
 }
 
 function __host_connect_code(code: wasi_http.ErrorCode): FetchError {
@@ -3740,7 +3690,6 @@ function __host_connect_code(code: wasi_http.ErrorCode): FetchError {
       return __host_request_code(code);
     }
   }
-  return Host(code);
 }
 
 function __host_request_code(code: wasi_http.ErrorCode): FetchError {
@@ -3764,7 +3713,6 @@ function __host_request_code(code: wasi_http.ErrorCode): FetchError {
       return __host_response_code(code);
     }
   }
-  return Host(code);
 }
 
 function __host_response_code(code: wasi_http.ErrorCode): FetchError {
@@ -3788,7 +3736,6 @@ function __host_response_code(code: wasi_http.ErrorCode): FetchError {
       return __host_late_code(code);
     }
   }
-  return Host(code);
 }
 
 function __host_late_code(code: wasi_http.ErrorCode): FetchError {
@@ -3806,7 +3753,6 @@ function __host_late_code(code: wasi_http.ErrorCode): FetchError {
       return Host(code);
     }
   }
-  return Host(code);
 }
 ```
 
@@ -3894,7 +3840,6 @@ function __read_response[T: Transport](tr: T, conn: __Conn, req: Request, starte
       buf = __append_bytes(buf, chunk);
     }
   }
-  return Err(Protocol("unreachable"));
 }
 
 function __append_bytes(own buf: u8[], chunk: u8[]): u8[] {
@@ -4018,7 +3963,6 @@ function __undone(coding: string, body: u8[], max_out: i32): Result[u8[], FetchE
       }
     }
   }
-  return Ok(body);
 }
 
 function __unzstd(body: u8[], max_out: i32): Result[u8[], FetchError] {
@@ -4037,7 +3981,6 @@ function __unzstd(body: u8[], max_out: i32): Result[u8[], FetchError] {
       }
     }
   }
-  return Ok(body);
 }
 
 function __unbrotli(body: u8[], max_out: i32): Result[u8[], FetchError] {
@@ -4056,7 +3999,6 @@ function __unbrotli(body: u8[], max_out: i32): Result[u8[], FetchError] {
       }
     }
   }
-  return Ok(body);
 }
 
 function __after_interim(framed: http.HttpResponseFramed, from: i32, limits: http.HttpLimits): Result[i32, FetchError] {
@@ -4107,7 +4049,6 @@ function __recv_bounded[T: Transport](tr: T, conn: __Conn, timeouts: Timeouts, s
       return Ok(__Got { conn: conn, bytes: __recv_raw(tr, conn.fd, timeouts, started, size)? });
     }
   }
-  return Ok(__Got { conn: conn, bytes: [] });
 }
 
 function __recv_records[T: Transport](tr: T, conn: __Conn, s: client.Session, timeouts: Timeouts, started: i64, size: i32): Result[__Got, FetchError] {
@@ -4127,7 +4068,6 @@ function __recv_records[T: Transport](tr: T, conn: __Conn, s: client.Session, ti
       return Ok(__Got { conn: __Conn { ...conn, tls: Some(session), closed: step.closed }, bytes: step.data });
     }
   }
-  return Ok(__Got { conn: conn, bytes: [] });
 }
 
 // A read of a kernel TLS socket fails with EIO when the next record is not
@@ -4164,7 +4104,6 @@ function __recv_kernel[T: Transport](tr: T, conn: __Conn, s: client.Session, tim
       }
     }
   }
-  return Ok(__Got { conn: conn, bytes: [] });
 }
 
 function __recv_raw[T: Transport](tr: T, conn: i32, timeouts: Timeouts, started: i64, size: i32): Result[u8[], FetchError] {
@@ -4190,7 +4129,6 @@ function __recv_raw[T: Transport](tr: T, conn: i32, timeouts: Timeouts, started:
       return Err(FetchError.Cancelled);
     }
   }
-  return Err(Timeout(bound));
 }
 
 function __rejected(code: i32): FetchError {
@@ -4254,7 +4192,6 @@ function __either(first: Option[string], second: Option[string]): Option[string]
       return second;
     }
   }
-  return second;
 }
 
 function __or_empty(v: Option[string]): string {
@@ -4266,7 +4203,6 @@ function __or_empty(v: Option[string]): string {
       return "";
     }
   }
-  return "";
 }
 ```
 
@@ -4283,7 +4219,6 @@ pub function (p: ProxyEnv) proxy_for(target_url: string): Option[string] {
       return None;
     }
   }
-  return None;
 }
 ```
 
@@ -4359,7 +4294,6 @@ function __never_proxied(host: string, ip: Option[net.IpAddr]): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __host_name(h: string): string {
@@ -4386,7 +4320,6 @@ function __canonical_ip(text: string): Option[net.IpAddr] {
       return None;
     }
   }
-  return None;
 }
 ```
 
@@ -4461,7 +4394,6 @@ function __block_of(block: string): __Match {
       return Nothing;
     }
   }
-  return Nothing;
 }
 
 function __no_proxy_matches(rule: __Rule, host: string, port: i32, ip: Option[net.IpAddr]): boolean {
@@ -4488,7 +4420,6 @@ function __no_proxy_matches(rule: __Rule, host: string, port: i32, ip: Option[ne
       return false;
     }
   }
-  return false;
 }
 
 function __under(host: string, name: string): boolean {
@@ -4552,7 +4483,6 @@ function __rule_port(rest: string): i32 {
       return -1;
     }
   }
-  return -1;
 }
 
 function __same_ip(ip: Option[net.IpAddr], a: net.IpAddr): boolean {
@@ -4564,7 +4494,6 @@ function __same_ip(ip: Option[net.IpAddr], a: net.IpAddr): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __in_block(ip: Option[net.IpAddr], prefix: u8[], bits: i32): boolean {
@@ -4576,7 +4505,6 @@ function __in_block(ip: Option[net.IpAddr], prefix: u8[], bits: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __prefix_matches(ab: u8[], pb: u8[], bits: i32): boolean {
@@ -4646,7 +4574,6 @@ function __proxy_read(spec: string): Option[__Proxy] {
       return None;
     }
   }
-  return None;
 }
 
 function __proxy_named(p: ProxyEnv, spec: string, tls: boolean): Result[__Proxy, FetchError] {
@@ -4664,7 +4591,6 @@ function __proxy_named(p: ProxyEnv, spec: string, tls: boolean): Result[__Proxy,
       return __proxy_of(spec, name);
     }
   }
-  return __proxy_of(spec, name);
 }
 
 function __proxy_auth(full: string): string {

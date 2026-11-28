@@ -93,7 +93,6 @@ pub function (e: OcspError) message(): string {
       return __status_message(e);
     }
   }
-  return "";
 }
 
 function __status_message(e: OcspError): string {
@@ -120,7 +119,6 @@ function __status_message(e: OcspError): string {
       return "";
     }
   }
-  return "";
 }
 
 const BASIC: string = "1.3.6.1.5.5.7.48.1.1";
@@ -138,7 +136,6 @@ function __d[T](r: Result[T, der.DerError]): Result[T, OcspError] {
       return Err(Der(e));
     }
   }
-  return Err(Malformed("DER"));
 }
 
 function __x[T](r: Result[T, x509.X509Error]): Result[T, OcspError] {
@@ -150,7 +147,6 @@ function __x[T](r: Result[T, x509.X509Error]): Result[T, OcspError] {
       return Err(Malformed(e.message()));
     }
   }
-  return Err(Malformed("certificate"));
 }
 
 function __parts(b: [u8], e: der.Element, tag: i32, what: string): Result[der.Element[], OcspError] {
@@ -218,7 +214,6 @@ pub function require_good(response: [u8], cert: x509.Certificate, issuer: x509.C
       return Err(StatusUnknown);
     }
   }
-  return Err(StatusUnknown);
 }
 
 // The issuer of `leaf` among the other certificates of `chain` and the roots:

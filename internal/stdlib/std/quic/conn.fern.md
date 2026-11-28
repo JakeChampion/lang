@@ -652,7 +652,6 @@ pub function (c: Conn) resumed(): boolean {
       return false;
     }
   }
-  return false;
 }
 
 // early_stream says stream id carried data in 0-RTT, which an attacker
@@ -1231,7 +1230,6 @@ function (c: Conn) __zero_rtt(datagram: [u8], h: packet.Header, now: i64): Conn 
       return c;
     }
   }
-  return c;
 }
 
 function (c: Conn) __version_negotiation(h: packet.Header, now: i64): Conn {
@@ -2015,7 +2013,6 @@ pub function (c: Conn) early_state(): i32 {
       return handshake.EARLY_NONE;
     }
   }
-  return handshake.EARLY_NONE;
 }
 
 // __ticket_issued sends a server's session ticket once the handshake is
@@ -2032,7 +2029,6 @@ function (c: Conn) __ticket_issued(now: i64): Conn {
       return c;
     }
   }
-  return c;
 }
 
 function (c: Conn) __wall_ms(now: i64): i64 {

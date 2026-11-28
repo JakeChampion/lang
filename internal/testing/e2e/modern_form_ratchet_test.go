@@ -51,3 +51,29 @@ func TestModernFormRule(t *testing.T) {
 		t.Errorf("want 4 findings, got %d:\n%s", n, got)
 	}
 }
+
+// A `fern-lint: allow modern-form` comment silences the finding on the next
+// line, and is not itself refused as an unknown rule.
+func TestModernFormSuppression(t *testing.T) {
+	src := `function f(k: i32): i32 {
+  // fern-lint: allow modern-form
+  let a: i32 = 5;
+  let b: i32 = 6;
+  return a + b + k;
+}
+`
+	path := t.TempDir() + "/m.fern"
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-lint", "-q", "-lint-set", "modern-form=warn", "-lint-set", "cyclomatic-complexity=allow", path)
+	cmd.Env = e2eharness.ChildEnv()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("fern -lint: %v\n%s", err, out)
+	}
+	got := string(out)
+	if strings.Contains(got, "lint-directive") || strings.Count(got, "warning[modern-form]") != 1 || !strings.Contains(got, "m.fern:4:3: warning[modern-form]: the initializer of `b` is already i32") {
+		t.Errorf("want one finding, for `b`:\n%s", got)
+	}
+}

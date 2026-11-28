@@ -58,7 +58,6 @@ pub function store(path: string, rows: Row[]): Result[i64, string] {
       return Err(f"--db-url {path}: {e.message()}");
     }
   }
-  return Ok(0);
 }
 
 // The pages of a file after page 1, in order: page k of the file is

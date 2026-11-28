@@ -242,7 +242,6 @@ function __record_alert(e: record.RecordError): i32 {
       return 10;
     }
   }
-  return 10;
 }
 
 function __message_alert(e: message.MsgError): i32 {
@@ -260,7 +259,6 @@ function __message_alert(e: message.MsgError): i32 {
       return 10;
     }
   }
-  return 10;
 }
 ```
 
@@ -335,7 +333,6 @@ pub function (e: HandshakeError) alert(): i32 {
       return 80;
     }
   }
-  return 80;
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -405,7 +402,6 @@ pub function (e: HandshakeError) message(): string {
       return "tls handshake: " + w + " called out of turn";
     }
   }
-  return "";
 }
 ```
 
@@ -758,7 +754,6 @@ function __absorb(c: Conn, own r: record.Record, ccs: boolean, app: boolean, out
       return Err(Record(e));
     }
   }
-  return Err(UnexpectedRecord(23));
 }
 
 // A TLS 1.2 record. The server's ChangeCipherSpec turns on the read protection that the client's flight armed,
@@ -787,7 +782,6 @@ function __absorb12(c: Conn, own r: record.Record, app: boolean, out: Out): Resu
       return Err(Record(e));
     }
   }
-  return Err(UnexpectedRecord(23));
 }
 
 function __opened(c: Conn, o: record.Opened, app: boolean, out: Out): Result[Absorbed, HandshakeError] {
@@ -860,7 +854,6 @@ function __next(c: Conn): Result[Next, HandshakeError] {
       return Err(Message(e));
     }
   }
-  return Err(Misuse("head"));
 }
 
 function __decode(raw: message.Raw): Result[message.Message, HandshakeError] {
@@ -872,7 +865,6 @@ function __decode(raw: message.Raw): Result[message.Message, HandshakeError] {
       return Err(Message(e));
     }
   }
-  return Err(OutOfOrder(raw.kind));
 }
 
 function __at_key_change(c: Conn): Result[boolean, HandshakeError] {
@@ -987,7 +979,6 @@ function __sealed_alert(p: record.Protection, plain: boolean, quic: boolean, leg
       return [];
     }
   }
-  return [];
 }
 
 function __has(v: i32[], x: i32): boolean {
@@ -1295,7 +1286,6 @@ function __offering(hello: message.ClientHello, resume: Option[Resumption]): Res
       return Ok(hello);
     }
   }
-  return Ok(hello);
 }
 
 // __early_offered adds early_data to a QUIC ClientHello that resumes a
@@ -1418,7 +1408,6 @@ function __selected_psk(c: Client, h: message.ServerHello, suite: keyschedule.Ci
       return Ok([]);
     }
   }
-  return Ok([]);
 }
 
 function __code(r: Result[i32, message.MsgError]): Result[i32, HandshakeError] {
@@ -1430,7 +1419,6 @@ function __code(r: Result[i32, message.MsgError]): Result[i32, HandshakeError] {
       return Err(Message(e));
     }
   }
-  return Ok(0);
 }
 
 function __check_server_hello(c: Client, h: message.ServerHello): Result[keyschedule.CipherSuite, HandshakeError] {
@@ -1498,7 +1486,6 @@ function __retry_share(c: Client, h: message.ServerHello): Result[keyshare.Clien
       return Err(HandshakeFailure("the server asks for a group this client cannot make"));
     }
   }
-  return Err(Illegal("HelloRetryRequest group"));
 }
 ```
 
@@ -1519,7 +1506,6 @@ function __retry_group(c: Client, h: message.ServerHello): Result[i32, Handshake
       return Err(Message(e));
     }
   }
-  return Err(Illegal("HelloRetryRequest group"));
 }
 
 function __retry_extensions(first: message.Extension[], retry: message.Extension[], share: keyshare.ClientShare): message.Extension[] {
@@ -1579,7 +1565,6 @@ function __version(d: u8[]): Result[i32, HandshakeError] {
       return Err(Message(e));
     }
   }
-  return Err(NotTls13);
 }
 
 function __sent_share(c: Client, code: i32): Option[keyshare.ClientShare] {
@@ -1624,7 +1609,6 @@ function __agree(c: Client, h: message.ServerHello): Result[u8[], HandshakeError
       return Err(Message(e));
     }
   }
-  return Err(MissingExtension("key_share"));
 }
 
 // RFC 8446 section 4.2: the extensions of this client that a server must
@@ -1749,7 +1733,6 @@ function __chosen_alpn(c: Client, d: u8[]): Result[string, HandshakeError] {
       return Err(Message(e));
     }
   }
-  return Err(Illegal("application protocol"));
 }
 
 function __offered_schemes(c: Client): i32[] {
@@ -1768,7 +1751,6 @@ function __offered_schemes(c: Client): i32[] {
       return [];
     }
   }
-  return [];
 }
 
 function __server_finished(c: Client, raw: message.Raw, verify_data: u8[], out: Out): Result[ClientRun, HandshakeError] {
@@ -1875,7 +1857,6 @@ function __on_encrypted_extensions(c: Client, kind: i32, m: message.Message, out
       return Err(OutOfOrder(kind));
     }
   }
-  return Err(OutOfOrder(kind));
 }
 
 function __on_certificate(c: Client, kind: i32, m: message.Message, out: Out): Result[ClientRun, HandshakeError] {
@@ -1939,7 +1920,6 @@ function __status(r: Result[u8[], message.MsgError]): Result[u8[], HandshakeErro
       return Err(Message(e));
     }
   }
-  return Err(BadCertificateStatus);
 }
 
 function __on_certificate_verify(c: Client, next: Client, kind: i32, m: message.Message, out: Out): Result[ClientRun, HandshakeError] {
@@ -1956,7 +1936,6 @@ function __on_certificate_verify(c: Client, next: Client, kind: i32, m: message.
       return Err(OutOfOrder(kind));
     }
   }
-  return Err(OutOfOrder(kind));
 }
 
 function __client_after(c: Client, kind: i32, m: message.Message, out: Out): Result[ClientRun, HandshakeError] {
@@ -1975,7 +1954,6 @@ function __client_after(c: Client, kind: i32, m: message.Message, out: Out): Res
       return Err(OutOfOrder(kind));
     }
   }
-  return Err(OutOfOrder(kind));
 }
 
 function __client_parked(state: i32): boolean {
@@ -2016,7 +1994,6 @@ function __has_extension(exts: message.Extension[], kind: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 // A HelloRetryRequest commits the server to TLS 1.3, and a server that speaks TLS 1.3 marks a downgrade in its random.
@@ -2167,7 +2144,6 @@ function __share12(c: Client): Result[keyshare.ClientShare, HandshakeError] {
       return Err(KeyShare(e));
     }
   }
-  return Err(Illegal("named_curve"));
 }
 
 // After the ServerHelloDone: the client's certificate when the server asked for one, the ClientKeyExchange, a
@@ -2282,7 +2258,6 @@ function __next_record(records: record.Record[], i: i32, wire: [u8], at: i32): R
       return Err(Record(e));
     }
   }
-  return Err(Misuse("deframe"));
 }
 
 function __rest(records: record.Record[], from: i32): record.Record[] {
@@ -2304,7 +2279,6 @@ function __whole(wire: [u8]): Result[i32, HandshakeError] {
       return Err(Record(e));
     }
   }
-  return Err(Misuse("deframe"));
 }
 
 struct Held { held: record.Record[], inbox: u8[] }
@@ -2330,7 +2304,6 @@ function __held(inbox: u8[], rest: record.Record[], wire: [u8], at: i32): Result
       return Err(Record(e));
     }
   }
-  return Err(Misuse("deframe"));
 }
 
 // The bytes a read runs: the partial record already held, then the input.
@@ -2727,7 +2700,6 @@ function __ext(exts: message.Extension[], kind: i32, what: string): Result[u8[],
       return Err(MissingExtension(what));
     }
   }
-  return Err(MissingExtension(what));
 }
 
 function __codes(r: Result[i32[], message.MsgError]): Result[i32[], HandshakeError] {
@@ -2739,7 +2711,6 @@ function __codes(r: Result[i32[], message.MsgError]): Result[i32[], HandshakeErr
       return Err(Message(e));
     }
   }
-  return Ok([]);
 }
 ```
 
@@ -2763,7 +2734,6 @@ function __client_shares(h: message.ClientHello): Result[message.KeyShareEntry[]
       return Err(Message(e));
     }
   }
-  return Err(MissingExtension("key_share"));
 }
 
 function __choose_share(s: Server, h: message.ClientHello): Result[Choice, HandshakeError] {
@@ -2825,7 +2795,6 @@ function __choose_alpn(s: Server, h: message.ClientHello): Result[string, Handsh
       return Ok("");
     }
   }
-  return Ok("");
 }
 
 function __server_name(h: message.ClientHello): Result[string, HandshakeError] {
@@ -2844,7 +2813,6 @@ function __server_name(h: message.ClientHello): Result[string, HandshakeError] {
       return Ok("");
     }
   }
-  return Ok("");
 }
 
 function __as_client_hello(raw: message.Raw): Result[message.ClientHello, HandshakeError] {
@@ -2856,7 +2824,6 @@ function __as_client_hello(raw: message.Raw): Result[message.ClientHello, Handsh
       return Err(OutOfOrder(raw.kind));
     }
   }
-  return Err(OutOfOrder(raw.kind));
 }
 
 function __offers_tls13(h: message.ClientHello): Result[boolean, HandshakeError] {
@@ -2910,7 +2877,6 @@ function __answer_share(s: Server, choice: Choice): Result[keyshare.ServerShare,
       return Err(KeyShare(e));
     }
   }
-  return Err(HandshakeFailure("key share"));
 }
 
 function __encrypted_extensions_msg(s: Server, alpn: string): u8[] {
@@ -3013,7 +2979,6 @@ function __offered_psks(h: message.ClientHello): Result[Option[message.OfferedPs
       return Ok(None);
     }
   }
-  return Ok(None);
 }
 
 function __serve_hello(s: Server, raw: message.Raw, h: message.ClientHello, n: Negotiated, psk: [u8], index: i32, early: boolean, out: Out): Result[ServerRun, HandshakeError] {
@@ -3285,7 +3250,6 @@ pub function (s: Server) read_alerting(input: [u8]): Result[ServerStep, Refusal]
       return Err(Refusal { error: e, alert: alert });
     }
   }
-  return Err(Refusal { error: Misuse("read"), alert: [] });
 }
 
 // The error of a record header that no record can have: a type that is not one, or a length over the limit.
@@ -3299,7 +3263,6 @@ pub function header_error(header: [u8]): Option[HandshakeError] {
       return Some(Record(e));
     }
   }
-  return None;
 }
 
 // header_error for a server, with the alert that it sends.
@@ -3369,7 +3332,6 @@ pub function (s: Server) resume(choice: Option[Resumed]): Result[ServerStep, Han
       return __server_run(r.server, [], r.out);
     }
   }
-  return Err(Misuse("resume"));
 }
 
 // __takes_early says the server takes the early data the client offers:
@@ -3450,7 +3412,6 @@ function __write_framed(c: Conn, own buf: u8[]): Result[Wrote, HandshakeError] {
       return Err(Record(e));
     }
   }
-  return Err(Misuse("write"));
 }
 
 pub function (s: Server) write(data: [u8]): Result[ServerStep, HandshakeError] {

@@ -180,7 +180,6 @@ pub function ldexp_q2(own value: f32, own exponent: i32): f32 {
       return value;
     }
   }
-  return value;
 }
 
 // Scalefactor reconstruction preserves the reference partition and reuse order.

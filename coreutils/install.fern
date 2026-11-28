@@ -495,7 +495,6 @@ function compare_streams(ra: Reader, rb: Reader): boolean {
       }
     }
   }
-  return true;
 }
 
 struct StripOut { status: i32, out: io_buffered.BufWriter }

@@ -546,7 +546,6 @@ function line_end(own st: St): (i32, St) {
     }
     s = fill(s, true);
   }
-  return (-1, s);
 }
 
 function drain(own st: St): St {
@@ -723,7 +722,6 @@ function dump_rest(own st: St): St {
     }
     s = fill(s, false);
   }
-  return s;
 }
 
 function finish_state(own st: St): void {
@@ -885,7 +883,6 @@ function find_match(own st: St, p: Pat): (boolean, St) {
     }
     s = fill(drain(s), true);
   }
-  return (false, s);
 }
 
 function run_pattern(own st: St, p: Pat, rep: i64): St {

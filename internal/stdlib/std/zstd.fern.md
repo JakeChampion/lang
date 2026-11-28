@@ -165,7 +165,6 @@ pub function (e: ZstdError) message(): string {
       return "zstd: unsupported: " + what;
     }
   }
-  return "zstd";
 }
 
 pub function decompress(input: [u8], max_out: i32): Result[u8[], ZstdError] {
@@ -2143,7 +2142,6 @@ function __choose(codes: i32[], f: __Field): __Choice {
       return predefined;
     }
   }
-  return predefined;
 }
 ```
 

@@ -77,7 +77,6 @@ pub function (h: Hash) size(): i32 {
       return 64;
     }
   }
-  return 0;
 }
 
 pub function (h: Hash) digest(msg: [u8]): u8[] {
@@ -92,6 +91,5 @@ pub function (h: Hash) digest(msg: [u8]): u8[] {
       return crypto.sha512(msg);
     }
   }
-  return [];
 }
 ```

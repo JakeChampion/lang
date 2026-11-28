@@ -200,7 +200,6 @@ pub function find(): Result[Repo, string] {
     }
     top = parent(top);
   }
-  return Err(NOT_A_REPOSITORY);
 }
 
 // The refs of the file `packed-refs`, by name.

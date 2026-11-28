@@ -80,7 +80,6 @@ function error_text(e: IoError): string {
       return e.message();
     }
   }
-  return e.message();
 }
 
 function fatal(what: string, name: string, e: IoError): gz.Fail {
@@ -190,7 +189,6 @@ function put(w: Writer, bytes: u8[], outf: string): Result[void, gz.Fail] {
       return Err(fatal("write", outf, e));
     }
   }
-  return Ok(());
 }
 
 // What a compression has written: the check of the input and the length of
@@ -638,7 +636,6 @@ function streamed(r: Run, src: Source, own rd: Reader, to_stdout: boolean, outf:
       return Err(fatal("write", outf, e));
     }
   }
-  return Ok(r);
 }
 
 function zip_name(o: gz.Options, name: Option[string]): string {
@@ -650,7 +647,6 @@ function zip_name(o: gz.Options, name: Option[string]): string {
       return o.alias;
     }
   }
-  return o.alias;
 }
 
 // The input and its name in the messages.
@@ -683,7 +679,6 @@ function write_stdout(bytes: u8[]): Result[void, gz.Fail] {
       return Err(fatal("write", "<stdout>", e));
     }
   }
-  return Ok(());
 }
 
 function print_listing(r: Run): Result[Run, gz.Fail] {
@@ -851,7 +846,6 @@ function open_source(r: Run, path: string): Result[Opened, gz.Fail] {
       return Err(fatal("read", inf, e));
     }
   }
-  return Ok(Skip(r));
 }
 
 function is_missing(looked: Result[FileStat, IoError]): boolean {
@@ -863,7 +857,6 @@ function is_missing(looked: Result[FileStat, IoError]): boolean {
       return false;
     }
   }
-  return false;
 }
 
 // process(): one file, or the standard input for "".
@@ -880,7 +873,6 @@ function process(r0: Run, path: string): Result[Run, gz.Fail] {
       return convert(r, src);
     }
   }
-  return Ok(r0);
 }
 
 // The input of `src` as a feed, read in parts.
@@ -893,7 +885,6 @@ function feed_of(path: string, reader: Option[Reader]): gz.Feed {
       return gz.memory_feed([]);
     }
   }
-  return gz.memory_feed([]);
 }
 
 function read_part(rd: Reader, n: i32, path: string): Result[u8[], gz.Fail] {
@@ -905,7 +896,6 @@ function read_part(rd: Reader, n: i32, path: string): Result[u8[], gz.Fail] {
       return Err(fatal("read", path, e));
     }
   }
-  return Ok([]);
 }
 
 // The input of process(): a listing, a test, or an output. A decompression,
@@ -1223,7 +1213,6 @@ function stopped(p: gz.Parsed, prog: string): i32 {
       return 0;
     }
   }
-  return 0;
 }
 
 // It keeps the branches of main() of pigz in their order, to check against it.
@@ -1265,5 +1254,4 @@ function main(): i32 {
       return f.code;
     }
   }
-  return 0;
 }

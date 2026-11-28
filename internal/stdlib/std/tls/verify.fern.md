@@ -229,7 +229,6 @@ pub function (e: VerifyError) message(): string {
       return "tls verify: the certificate of the server has the SHA-256 fingerprint " + fingerprint + ", which is not pinned";
     }
   }
-  return "";
 }
 ```
 
@@ -285,7 +284,6 @@ pub function roots_from_pem(text: string): Result[Roots, VerifyError] {
       return Err(Pem(e));
     }
   }
-  return Ok(no_roots());
 }
 ```
 
@@ -480,7 +478,6 @@ function __rsa(n: u8[], e: u8[], alg: x509.Algorithm, msg: [u8], sig: [u8]): Res
       return Err(UnsupportedAlgorithm("RSA key: " + err.message()));
     }
   }
-  return Err(UnsupportedAlgorithm("RSA key"));
 }
 
 function __rsa_check(key: rsa.PublicKey, alg: x509.Algorithm, msg: [u8], sig: [u8]): Result[boolean, VerifyError] {
@@ -516,7 +513,6 @@ function __scheme_curve(key: x509.PublicKey, scheme: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __ecdsa(curve: ecdsa.Curve, point: u8[], alg: x509.Algorithm, msg: [u8], sig: [u8]): Result[boolean, VerifyError] {
@@ -538,7 +534,6 @@ function __ecdsa(curve: ecdsa.Curve, point: u8[], alg: x509.Algorithm, msg: [u8]
       return Err(UnsupportedAlgorithm("EC key: " + e.message()));
     }
   }
-  return Err(UnsupportedAlgorithm("EC key"));
 }
 ```
 
@@ -561,7 +556,6 @@ pub function scheme_fits(cert: x509.Certificate, scheme: i32): boolean {
       return false;
     }
   }
-  return false;
 }
 
 pub function signed(cert: x509.Certificate, scheme: i32, data: [u8], sig: [u8]): boolean {
@@ -591,7 +585,6 @@ pub function signed(cert: x509.Certificate, scheme: i32, data: [u8], sig: [u8]):
       return false;
     }
   }
-  return false;
 }
 
 // The TLS 1.2 form of signed, for a ServerKeyExchange (RFC 5246 §7.4.1.4.1, RFC 8422 §5.4). An RSA key also takes
@@ -647,7 +640,6 @@ pub function signed12(cert: x509.Certificate, scheme: i32, data: [u8], sig: [u8]
       return false;
     }
   }
-  return false;
 }
 ```
 
@@ -816,7 +808,6 @@ function __try(below: x509.Certificate[], candidate: x509.Certificate, at: i32, 
       return Search { found: false, err: e, checks: s.checks + 1 };
     }
   }
-  return s;
 }
 
 function __constraints_ok(ca: x509.Certificate, below: x509.Certificate[]): boolean {
@@ -851,7 +842,6 @@ function __wildcard_reaches(name: string, subtrees: string[]): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __dns_within_any(name: string, subtrees: string[]): boolean {
@@ -1063,7 +1053,6 @@ pub function matches_name(c: x509.Certificate, name: string): boolean {
       return __dns_match(c.dns_names, __normal(name));
     }
   }
-  return false;
 }
 ```
 
@@ -1081,7 +1070,6 @@ function __normal(name: string): string {
       return n;
     }
   }
-  return n;
 }
 
 function __dns_match(patterns: string[], name: string): boolean {
@@ -1111,6 +1099,5 @@ function __wild(rest: string, name: string): boolean {
       return false;
     }
   }
-  return false;
 }
 ```

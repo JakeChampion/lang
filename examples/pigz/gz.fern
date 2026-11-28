@@ -438,7 +438,6 @@ pub function parse_env(o: Options, name: string, text: string): Parsed {
       return Run(next);
     }
   }
-  return Run(o);
 }
 
 // The arguments after the program name, as main() of pigz reads them: each
@@ -824,7 +823,6 @@ pub function name_text(name: Option[u8[]]): Option[string] {
       return None;
     }
   }
-  return None;
 }
 
 // The bytes before the first zero byte.
@@ -837,7 +835,6 @@ function c_string(bytes: u8[]): u8[] {
       return bytes;
     }
   }
-  return bytes;
 }
 
 function no_header(form: i32, at: i32): Header {
@@ -1173,7 +1170,6 @@ pub function copy_rest(own f: Feed, out: (u8[]) => Result[void, Fail]): Result[i
     total += part.len() as i64;
     f = Feed { ...f, at: f.buf.len() };
   }
-  return Ok(total);
 }
 
 // What infchk() or unlzw() gives: the members before any error, and the
@@ -1277,7 +1273,6 @@ function inflate_member(own feed: Feed, adler: boolean, out: (u8[]) => Result[vo
       return Ok(Inflated { feed: f, check: check_value(c), clen: clen, ulen: c.len, error: p.error });
     }
   }
-  return Ok(Inflated { feed: f, check: check_value(c), clen: clen, ulen: c.len, error: None });
 }
 
 // infchk() for the deflate data after the header `first`: each gzip member,
@@ -1431,7 +1426,6 @@ function inflate_refusal(e: deflate.InflateError): string {
       return "incomplete deflate data";
     }
   }
-  return "incomplete deflate data";
 }
 
 // The comment lookup for an input already in memory.

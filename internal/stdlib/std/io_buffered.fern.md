@@ -448,7 +448,6 @@ pub function (lr: ByteLineReader) next_line_bytes(): Result[(Option[u8[]], ByteL
       }
     }
   }
-  return Ok((None, s));
 }
 
 pub function (lr: ByteLineReader) skip_line(): Result[(boolean, ByteLineReader), IoError] {
@@ -481,7 +480,6 @@ pub function (lr: ByteLineReader) skip_line(): Result[(boolean, ByteLineReader),
       }
     }
   }
-  return Ok((false, s));
 }
 
 pub function (lr: ByteLineReader) next_chunk_bytes(): Result[(Option[u8[]], ByteLineReader), IoError] {
@@ -539,7 +537,6 @@ pub function (lr: LineReader) next_line(): Result[(Option[string], LineReader), 
       }
     }
   }
-  return Ok((None, LineReader { raw: raw }));
 }
 
 function invalid_text(raw: ByteLineReader): IoError {
@@ -585,7 +582,6 @@ function text_second_byte_valid(lead: i32, second: i32): boolean {
       return true;
     }
   }
-  return true;
 }
 
 function text_chunk_end(bytes: u8[]): i32 {
@@ -661,6 +657,5 @@ pub function (lr: LineReader) next_chunk(): Result[(Option[string], LineReader),
       }
     }
   }
-  return Ok((None, LineReader { raw: raw }));
 }
 ```

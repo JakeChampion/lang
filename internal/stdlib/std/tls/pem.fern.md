@@ -116,7 +116,6 @@ pub function (e: PemError) message(): string {
       return "pem: the " + label + " block is not base64";
     }
   }
-  return "";
 }
 ```
 
@@ -133,7 +132,6 @@ function __label(line: string, kind: string): Option[string] {
       return None;
     }
   }
-  return None;
 }
 ```
 
@@ -194,7 +192,6 @@ function __close(cur: Open, line: string): Result[Block, PemError] {
       return Err(BadBase64(cur.label));
     }
   }
-  return Err(BadBase64(cur.label));
 }
 ```
 

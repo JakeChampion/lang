@@ -128,7 +128,6 @@ pub function (e: MlDsaError) message(): string {
       return "mldsa: mu is " + n.to_string() + " bytes, want 64";
     }
   }
-  return "";
 }
 ```
 
@@ -868,7 +867,6 @@ function __sign(sk: [u8], mu: [u8], rnd: [u8]): Result[u8[], MlDsaError] {
     crypto.erase(z);
     crypto.erase(r);
   }
-  return Ok([]);
 }
 ```
 

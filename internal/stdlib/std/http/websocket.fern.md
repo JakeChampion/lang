@@ -165,7 +165,6 @@ pub function (e: UpgradeError) message(): string {
       return "websocket: Sec-WebSocket-Key is missing or not 16 bytes in base64";
     }
   }
-  return "";
 }
 ```
 
@@ -183,7 +182,6 @@ impl http.ToResponse for UpgradeError {
         return http.problem(426, "", self.message()).with_header("Upgrade", "websocket").with_header("Sec-WebSocket-Version", "13");
       }
     }
-    return http.problem(400, "", self.message());
   }
 }
 
@@ -338,7 +336,6 @@ function __window_value(v: string): i32 {
       return 0;
     }
   }
-  return 0;
 }
 
 function __deflate_param(name: string, kv: string[], bits: i32): i32 {
@@ -460,7 +457,6 @@ function __key_ok(key: string): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __protocol(req: HttpRequest, opts: Options): string {
@@ -622,7 +618,6 @@ function __step(c: Conn, h: Handlers, r: __Reading, s: ByteStream): (__Reading, 
       return (r, s, false);
     }
   }
-  return (r, s, false);
 }
 
 function __on_frame(c: Conn, h: Handlers, r: __Reading, f: __Frame): (__Reading, boolean) {
@@ -676,7 +671,6 @@ function __parse_close(payload: u8[]): (i32, string, i32) {
       return (0, "", 1007);
     }
   }
-  return (0, "", 1007);
 }
 
 function __close_code_ok(code: i32): boolean {
@@ -766,7 +760,6 @@ function __inflated(c: Conn, history: u8[], parts: u8[]): Result[u8[], i32] {
       }
     }
   }
-  return Err(1007);
 }
 
 function __message_opcode(r: __Reading, f: __Frame): i32 {

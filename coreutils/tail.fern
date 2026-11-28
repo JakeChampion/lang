@@ -535,7 +535,6 @@ function dump_rest(c: Copy, r: Reader, pretty: string, one: boolean, fatal: bool
       }
     }
   }
-  return out;
 }
 
 function tell(r: Reader): i64 {
@@ -663,7 +662,6 @@ function copy_last_bytes(c: Copy, r: Reader, pretty: string, s: Settings): Copy 
       }
     }
   }
-  return out;
 }
 
 function copy_last_lines(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
@@ -741,7 +739,6 @@ function file_lines(c: Copy, r: Reader, pretty: string, s: Settings, start: i64,
       return out;
     }
   }
-  return out;
 }
 
 function pipe_lines(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
@@ -787,7 +784,6 @@ function pipe_lines(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
       }
     }
   }
-  return out;
 }
 
 function copy_tail(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
@@ -1087,7 +1083,6 @@ function tail_forever(own fs: File[], own o: gnu.Stream, s: Settings, show: bool
       sleep_ms(s.sleep_ms);
     }
   }
-  return out;
 }
 
 function drop_piped_stdin(files: File[]): (File[], i32) {

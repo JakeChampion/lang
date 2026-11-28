@@ -29,7 +29,6 @@ function reply_name(reply: rooms.Reply): string {
       return "refused " + why;
     }
   }
-  return "";
 }
 
 function code_of(a: rooms.Answer): string {

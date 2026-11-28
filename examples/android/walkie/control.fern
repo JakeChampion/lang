@@ -147,7 +147,6 @@ pub function step_option(own o: Option[Stream]): Option[Stream] {
       return None;
     }
   }
-  return None;
 }
 
 // The stream with each of `data` to send, when it is there.
@@ -164,7 +163,6 @@ pub function send_all(own o: Option[Stream], data: u8[][]): Option[Stream] {
       return None;
     }
   }
-  return None;
 }
 
 pub function close(own st: Stream): void {

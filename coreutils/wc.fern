@@ -217,7 +217,6 @@ function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
       }
     }
   }
-  return (c, None);
 }
 
 function read_size(): i32 {

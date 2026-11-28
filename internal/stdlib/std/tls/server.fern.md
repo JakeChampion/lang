@@ -191,7 +191,6 @@ pub function start(config: Config, entropy: [u8]): Result[Step, tls.TlsError] {
       return Err(tls.HandshakeFailed(e));
     }
   }
-  return Err(tls.ClosedEarly);
 }
 
 pub function entropy(config: Config): i32 {
@@ -267,7 +266,6 @@ function __record(s: Session, record: [u8], now: i64): Result[Step, tls.Failure]
       return Err(tls.Failure { error: tls.HandshakeFailed(r.error), alert: r.alert });
     }
   }
-  return Err(tls.Failure { error: tls.ClosedEarly, alert: [] });
 }
 ```
 
@@ -359,7 +357,6 @@ function __step(r: Result[handshake.ServerStep, handshake.HandshakeError]): Resu
       return Err(tls.HandshakeFailed(e));
     }
   }
-  return Err(tls.ClosedEarly);
 }
 
 function __failed(srv: handshake.Server, r: Result[handshake.ServerStep, handshake.HandshakeError]): Result[handshake.ServerStep, tls.Failure] {
@@ -371,7 +368,6 @@ function __failed(srv: handshake.Server, r: Result[handshake.ServerStep, handsha
       return Err(tls.Failure { error: tls.HandshakeFailed(e), alert: srv.alert(e) });
     }
   }
-  return Err(tls.Failure { error: tls.ClosedEarly, alert: [] });
 }
 
 function __signed(s: Session, first: handshake.ServerStep, now: i64): Result[Step, tls.Failure] {
@@ -406,7 +402,6 @@ function __peer_closed(e: handshake.Event): boolean {
       return false;
     }
   }
-  return false;
 }
 
 function __answered(s: Session, srv: handshake.Server, e: handshake.Event, now: i64): Result[handshake.ServerStep, tls.Failure] {
@@ -491,7 +486,6 @@ function __client_trusted(config: Config, v: handshake.Verification, now: i64): 
       return Err(tls.Untrusted(e));
     }
   }
-  return Err(tls.SignatureInvalid);
 }
 ```
 
@@ -514,7 +508,6 @@ function __client_alert(e: tls.TlsError): handshake.HandshakeError {
       return handshake.BadCertificate;
     }
   }
-  return handshake.BadCertificate;
 }
 ```
 
@@ -621,7 +614,6 @@ function __open_ticket(key: [u8], offer: handshake.Offer, id: [u8], now: i64): O
       return None;
     }
   }
-  return None;
 }
 
 // Appends the client's chain: a count, then each certificate behind its
@@ -805,7 +797,6 @@ pub function accept(own sock: Socket, config: Config, timeout: time.Duration): R
       return Err(e);
     }
   }
-  return Err(tls.ClosedEarly);
 }
 
 struct Shook { session: Session, pending: u8[], ended: boolean }
@@ -928,7 +919,6 @@ function __read_kernel(c: Connection, deadline: i64): Result[Received, tls.TlsEr
       return Ok(next.got);
     }
   }
-  return Ok(__received(c, s, [], true));
 }
 ```
 
@@ -966,7 +956,6 @@ function __kernel_next(c: Connection, s: Session, read: ktls.Read): Result[Kerne
       return Err(__kernel_failed(c, e));
     }
   }
-  return Err(tls.ClosedEarly);
 }
 
 function __kernel_failed(c: Connection, errno: i32): tls.TlsError {
@@ -1004,7 +993,6 @@ function __read_until(c: Connection, deadline: i64): Result[Received, tls.TlsErr
       return Ok(__received(c, s, step.data, step.closed));
     }
   }
-  return Ok(__received(c, c.session, [], true));
 }
 
 function __received(c: Connection, s: Session, data: u8[], ended: boolean): Received {
@@ -1029,7 +1017,6 @@ function __exchange(c: Connection, s: Session, input: [u8]): Result[Step, tls.Tl
       return Err(e);
     }
   }
-  return Err(tls.ClosedEarly);
 }
 
 function __exchange_fd(sock: Socket, s: Session, input: [u8]): Result[Step, tls.TlsError] {
@@ -1047,7 +1034,6 @@ function __exchange_fd(sock: Socket, s: Session, input: [u8]): Result[Step, tls.
       return Err(f.error);
     }
   }
-  return Err(tls.ClosedEarly);
 }
 
 function __send_out(sock: Socket, s: Session, out: [u8]): Result[void, tls.TlsError] {
@@ -1134,6 +1120,5 @@ function __recv_fd(sock: Socket, wait: time.Duration): Result[Option[u8[]], tls.
       return Err(tls.NetFailed(e));
     }
   }
-  return Ok(None);
 }
 ```

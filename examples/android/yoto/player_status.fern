@@ -99,7 +99,6 @@ function upgrade(w: Wire, until: i64): Result[Wire, string] {
       }
     }
   }
-  return Err("Could not open the player status channel.");
 }
 
 function frame(input: u8[]): Result[Option[Frame], string] {

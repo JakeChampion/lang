@@ -81,7 +81,8 @@ stdlib module, and a missing row was a frequent cause of a red main.
 commit that the push starts from: the modern-form findings, the complexity of
 the Fern sources and two counts of the feature census. No count is pinned.
 Each change answers only for what it adds, so two pull requests cannot pass
-alone and fail together.
+alone and fail together. It also fails on any `unreachable-code` finding,
+because the trees have none.
 
 Two more checks run in the hook. `make fmt-check` rebuilds `bin/fern`, and
 when `compiler/` or the stdlib changed, that compiles the compiler with the

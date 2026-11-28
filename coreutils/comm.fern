@@ -159,8 +159,6 @@ function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: boolean, term:
       }
     }
   }
-  buf_free(carry);
-  return ([], chunk, pos, eof, status_eof(), "");
 }
 
 struct Cfg { only1: boolean, only2: boolean, both: boolean, sep: string, check: i32, total: boolean, term: i32 }

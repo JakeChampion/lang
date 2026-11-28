@@ -658,7 +658,6 @@ function top_defs(f: Ast): string[] {
     out = out.append(name + "/" + params.len().to_string());
     at = rest;
   }
-  return out;
 }
 
 // `program` after each definition of `defs`.

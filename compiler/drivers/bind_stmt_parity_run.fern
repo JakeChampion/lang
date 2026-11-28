@@ -64,7 +64,6 @@ function form_of(st: ast.Stmt): string {
       return "StmtDefer";
     }
   }
-  return "StmtUnrecognised";
 }
 
 struct Walked { diffs: string[], compared: i32, forms: string[] }

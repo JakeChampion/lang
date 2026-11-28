@@ -170,7 +170,6 @@ function ssh_identity(name: string, b: u8[]): Result[keys.Identity[], string] {
       return encrypted_ssh_identity(name, b, embedded);
     }
   }
-  return Err("");
 }
 
 // age's NewEncryptedSSHIdentity. The public key is in the file, or in the
@@ -206,7 +205,6 @@ function identity_file(name: string, stdin_used: boolean): Result[keys.Identity[
       return Err(f"failed to read {q(name)}: failed to read identities file: {why}");
     }
   }
-  return Err("");
 }
 
 // age's plugin.NewIdentityWithoutData, for -j NAME.
@@ -649,7 +647,6 @@ function decrypt_stream(own s: source.Src, own out: Sink, key: chacha20poly1305.
       return (out, after_last(s));
     }
   }
-  return (out, None);
 }
 
 // The specification's rule: an scrypt stanza is the only stanza.
@@ -737,7 +734,6 @@ function decrypt_all(own s: source.Src, key: chacha20poly1305.Key): Result[u8[],
       return Ok(out);
     }
   }
-  return Ok(out);
 }
 
 // The plaintext of an identity file that age encrypts with a passphrase.
@@ -1124,7 +1120,6 @@ function encrypt_stream(own s: source.Src, own out: Sink, key: chacha20poly1305.
     cur = next;
     index += 1;
   }
-  return (out, None);
 }
 
 // The stanzas that wrap the file key to one recipient, and its labels,
@@ -1172,7 +1167,6 @@ function wrap_to(file_key: [u8], r: keys.Recipient): Result[Wrapped, cli.Fatal] 
       return wrapped_one(wrap_native(file_key, r), []);
     }
   }
-  return Err(cli.fatal(""));
 }
 
 // The stanza that wraps the file key to a recipient of age itself.
@@ -1469,5 +1463,4 @@ function main(): i32 {
       return run(argv, o);
     }
   }
-  return 0;
 }

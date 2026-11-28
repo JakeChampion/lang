@@ -60,7 +60,6 @@ function describe(p: gz.Parsed): string {
       return "stop " + out.len().to_string() + " " + err.len().to_string();
     }
   }
-  return "";
 }
 
 function parsed(args: string[]): string {
@@ -382,7 +381,6 @@ function decode(data: u8[]): string {
       return "abort: " + e.why;
     }
   }
-  return "";
 }
 
 function collect(got: Cell[u8[]], b: u8[]): Result[void, gz.Fail] {

@@ -599,7 +599,6 @@ function focus_name(c: focus.Change): string {
       return "ducked";
     }
   }
-  return "";
 }
 
 // Leaves the session and closes the app.

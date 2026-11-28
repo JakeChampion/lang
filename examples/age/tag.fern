@@ -145,7 +145,6 @@ pub function wrap_random(file_key: [u8], k: TagKey): Result[format.Stanza, strin
     }
     crypto.erase(r);
   }
-  return Err("");
 }
 
 // age's labels of a tag recipient: "postquantum" for a hybrid key.

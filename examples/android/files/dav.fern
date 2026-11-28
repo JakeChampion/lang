@@ -323,7 +323,6 @@ pub function decoded(text: string): string {
       rest = rest.drop(semi + 1);
     }
   }
-  return out;
 }
 
 // The character of a numeric entity such as "#233" or "#xE9", or "".
