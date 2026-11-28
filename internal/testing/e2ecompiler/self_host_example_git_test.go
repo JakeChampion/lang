@@ -420,6 +420,22 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			if again, _, code := port.run(t, top, text, "hash-object", "-w", "--stdin"); code != 0 || again != name {
 				t.Errorf("the second write: exit %d, name %q", code, again)
 			}
+			branch := "refs/heads/sub\xfe/raw\xff"
+			for _, args := range [][]string{{"update-ref", "-m", "set raw\xff ref", branch, commit}, {"symbolic-ref", "HEAD", branch}} {
+				if _, stderr, code := oracle.run(t, top, "", args...); code != 0 {
+					t.Fatal(stderr)
+				}
+			}
+			for _, packed := range []bool{false, true} {
+				if packed {
+					if _, stderr, code := oracle.run(t, top, "", "pack-refs", "--all"); code != 0 {
+						t.Fatal(stderr)
+					}
+				}
+				gitCompare(t, oracle, port, top, "", "rev-parse", "HEAD", "main", branch, branch+"@{0}")
+				gitCompare(t, oracle, port, top, "", "log", "--all", "--format=%H")
+				gitCompare(t, oracle, port, top, "HEAD\nmain\n"+branch+"\n", "cat-file", "--batch-check")
+			}
 		})
 	}
 }

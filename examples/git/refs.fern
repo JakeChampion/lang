@@ -42,6 +42,13 @@ function is_file(path: string): boolean {
   };
 }
 
+// Ref names and reflog messages are byte strings. Their record delimiters
+// and object IDs are ASCII.
+function read_ref_file(path: string): Result[string, IoError] {
+  let bytes = read_file_bytes(path)?;
+  return Ok(unsafe { string_from_bytes_unchecked(bytes) });
+}
+
 function first_line(text: string): string {
   let end = 0;
   while (end < text.len() && text[end] != b'\n' && text[end] != b'\r') {
@@ -205,7 +212,7 @@ pub function find(): Result[Repo, string] {
 // The refs of the file `packed-refs`, by name.
 function packed_refs(common: string, a: i32): Map[string, string] {
   let found: Map[string, string] = Map { };
-  let Ok(text) = read_file(common + "/packed-refs") else {
+  let Ok(text) = read_ref_file(common + "/packed-refs") else {
     return found;
   };
   let n = 2 * a;
@@ -241,7 +248,7 @@ function ref_dir(r: Repo, name: string): string {
 pub function resolve_ref(r: Repo, name: string): Resolved {
   let at = name;
   for depth in 0..6 {
-    let text = match (read_file(ref_dir(r, at) + "/" + at)) {
+    let text = match (read_ref_file(ref_dir(r, at) + "/" + at)) {
       Ok(t) => first_line(t),
       Err(_) => {
         return Resolved { hash: r.packed.get_or(at, ""), name: at };
@@ -258,7 +265,7 @@ pub function resolve_ref(r: Repo, name: string): Resolved {
 // The ref that HEAD names, as `refs/heads/main`, or "" when HEAD holds a
 // hash.
 pub function head_branch(r: Repo): string {
-  let Ok(text) = read_file(r.dir + "/HEAD") else {
+  let Ok(text) = read_ref_file(r.dir + "/HEAD") else {
     return "";
   };
   let line = first_line(text);
@@ -342,7 +349,7 @@ pub struct LogEntry { old: string, new: string, who: string, time: i64, zone: i3
 // The entries of the reflog of the ref `name`, the oldest first.
 pub function reflog(r: Repo, name: string): LogEntry[] {
   let out: LogEntry[] = [];
-  let Ok(text) = read_file(log_path(r, name)) else {
+  let Ok(text) = read_ref_file(log_path(r, name)) else {
     return out;
   };
   let n = 2 * r.width;
@@ -407,10 +414,11 @@ pub function all_refs(r: Repo): Resolved[] {
 // The names of the files below the directory `dir`, as `prefix/...`.
 function loose_names(dir: string, prefix: string): string[] {
   let out: string[] = [];
-  let Ok(names) = read_dir(dir) else {
+  let Ok(names) = read_dir_bytes(dir) else {
     return out;
   };
-  for n in names {
+  for bytes in names {
+    let n = unsafe { string_from_bytes_unchecked(bytes) };
     let path = dir + "/" + n;
     if (is_dir(path)) {
       out = out.concat(loose_names(path, prefix + "/" + n));
