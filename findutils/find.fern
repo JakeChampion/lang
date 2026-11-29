@@ -1,4 +1,7 @@
 import "std/string";
+import "std/utf8";
+import "../coreutils/lib/libc_ctype";
+import "../coreutils/lib/locale";
 import "std/io_buffered";
 import "std/errno";
 import "std/tz";
@@ -304,7 +307,7 @@ struct Pred { kind: i32, l: i32, r: i32, cmp: i32, a: i32, b: i32, num: i64, num
 
 // A compiled -name or -path pattern. `lit` is the fixed part for the fast
 // kinds. `fold` compares without case.
-struct Glob { kind: i32, lit: u8[], pat: string, fold: boolean }
+struct Glob { kind: i32, lit: u8[], pat: string, fold: boolean, wide: Option[string] }
 
 // One piece of a -printf format: text, or a directive with its flags.
 struct Piece { text: u8[], dir: i32, sub: i32, flags: string, width: i32, prec: i32 }
@@ -607,21 +610,39 @@ function bytes_of(s: string, lo: i32, hi: i32): u8[] {
   return out;
 }
 
+// GNU fnmatch falls back to bytes when the pattern or name is invalid UTF-8.
+function folded_text(text: string, at: i32, end: i32): Option[string] {
+  let chars: char[] = [];
+  while (at < end) {
+    let Some(cp) = utf8.decode_at(text, at) else {
+      return None;
+    };
+    chars = chars.append(libc_ctype.lower(cp.0) as char);
+    at += cp.1;
+  }
+  return Some(utf8.encode_all(chars));
+}
+
+function literal_glob(kind: i32, pat: string, lo: i32, hi: i32, fold: boolean): Glob {
+  let wide = if (fold && locale.utf8()) { folded_text(pat, lo, hi) } else { None };
+  return Glob { kind: kind, lit: bytes_of(pat, lo, hi), pat: pat, fold: fold, wide: wide };
+}
+
 function glob_new(pat: string, fold: boolean): Glob {
   let n = pat.len();
   if (plain(pat, 0, n)) {
-    return Glob { kind: G_LITERAL, lit: pat.bytes(), pat: pat, fold: fold };
+    return literal_glob(G_LITERAL, pat, 0, n, fold);
   }
   if (n >= 1 && pat[0] == b'*' && plain(pat, 1, n)) {
-    return Glob { kind: G_SUFFIX, lit: bytes_of(pat, 1, n), pat: pat, fold: fold };
+    return literal_glob(G_SUFFIX, pat, 1, n, fold);
   }
   if (n >= 1 && pat[n - 1] == b'*' && plain(pat, 0, n - 1)) {
-    return Glob { kind: G_PREFIX, lit: bytes_of(pat, 0, n - 1), pat: pat, fold: fold };
+    return literal_glob(G_PREFIX, pat, 0, n - 1, fold);
   }
   if (n >= 2 && pat[0] == b'*' && pat[n - 1] == b'*' && plain(pat, 1, n - 1)) {
-    return Glob { kind: G_ANY, lit: bytes_of(pat, 1, n - 1), pat: pat, fold: fold };
+    return literal_glob(G_ANY, pat, 1, n - 1, fold);
   }
-  return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold };
+  return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None };
 }
 
 function byte_eq(a: i32, b: i32, fold: boolean): boolean {
@@ -660,6 +681,18 @@ function lit_in(s: string, lo: i32, hi: i32, lit: u8[], fold: boolean): boolean 
 
 // Whether the glob matches `s` from `lo` to the end.
 function glob_match(g: Glob, s: string, lo: i32): boolean {
+  if let Some(pattern) = g.wide {
+    if (__ascii_run(s, lo) < s.len() || __ascii_run(g.pat, 0) < g.pat.len()) {
+      if let Some(name) = folded_text(s, lo, s.len()) {
+        return match (g.kind) {
+          G_LITERAL => name == pattern,
+          G_PREFIX => name.starts_with(pattern),
+          G_SUFFIX => name.ends_with(pattern),
+          _ => name.contains(pattern),
+        };
+      }
+    }
+  }
   let n = s.len() - lo;
   let k = g.lit.len();
   if (g.kind == G_LITERAL) {
@@ -929,6 +962,7 @@ function type_of(p: Prog, own r: Run): (u32, Run) {
 // The parser
 
 struct Parser {
+  start_paths: string[],
   argv: string[],
   i: i32,
   o: Opts,
@@ -1033,16 +1067,21 @@ function name_test(own ps0: Parser, name: string, fold: boolean): Parser {
 
 function path_test(own ps0: Parser, name: string, fold: boolean, kind: i32): Parser {
   let (pat, ps) = arg_of(ps0, name);
-  if (kind == P_PATH && ps.o.warn && pat.len() > 1 && pat[pat.len() - 1] == b'/') {
-    warn(name + " " + pat + " will not match anything because it ends with /.");
+  let pattern = glob_new(pat, fold);
+  let rate = pattern_rate(pat, false);
+  if (kind == P_PATH && pat.ends_with("/") && env("POSIXLY_CORRECT") == None) {
+    if (!ps.start_paths.any((path: string): boolean => glob_match(pattern, path, 0))) {
+      warn(name + " " + pat + " will not match anything because it ends with /.");
+      rate = 0.00000001;
+    }
   }
   let g = ps.globs.len();
-  ps = Parser { ...ps, globs: ps.globs.append(glob_new(pat, fold)) };
+  ps = Parser { ...ps, globs: ps.globs.append(pattern) };
   let n = Pred { ...node(kind), a: g };
   if (kind == P_LNAME) {
-    return add_node(ps, traits(n, (0.1 * (pattern_rate(pat, false) as f64)) as f32, NEED_STAT | NEED_TYPE, false), name);
+    return add_node(ps, traits(n, (0.1 * (rate as f64)) as f32, NEED_STAT | NEED_TYPE, false), name);
   }
-  return add_node(ps, traits(n, pattern_rate(pat, false), 0, false), name);
+  return add_node(ps, traits(n, rate, 0, false), name);
 }
 
 function rx_syntax(kind: i32, fold: boolean): bre.Syntax {
@@ -5105,7 +5144,7 @@ function main(): i32 {
     i += 1;
   }
   let stdout_out = Out { w: stdout(), h: buf_new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None) };
-  let ps = Parser { argv: argv, i: i, o: o2, nodes: [], toks: [], globs: [], rxs: [], fmts: [], outs: [OutSpec { name: "" }], execs: [], has_action: false, first_test: "", last_arg: "", last_pred: "", names: false, writers: [stdout_out] };
+  let ps = Parser { start_paths: paths, argv: argv, i: i, o: o2, nodes: [], toks: [], globs: [], rxs: [], fmts: [], outs: [OutSpec { name: "" }], execs: [], has_action: false, first_test: "", last_arg: "", last_pred: "", names: false, writers: [stdout_out] };
   while (ps.i < ps.argv.len()) {
     ps = parse_one(ps);
   }

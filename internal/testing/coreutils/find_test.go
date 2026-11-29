@@ -32,6 +32,7 @@ func findCases(t *testing.T) []invocation {
 	shared := findSharedTree(t)
 	many := findManyTree(t)
 	var cases []invocation
+	cases = append(cases, findFoldedNameCases(t)...)
 	cases = append(cases, findLines(shared, findTestLines)...)
 	cases = append(cases, findLines(shared, findPrintfLines)...)
 	cases = append(cases, findLines(shared, findTimeLines)...)
@@ -39,6 +40,8 @@ func findCases(t *testing.T) []invocation {
 	cases = append(cases, findLines(shared, findExecLines)...)
 	cases = append(cases, findLines(shared, findSyntaxLines)...)
 	cases = append(cases, findLines(shared, findStartLines)...)
+	cases = append(cases, invocation{name: "POSIX find suppresses infeasible path warning", dir: shared,
+		args: shellWords("-maxdepth 0 -warn -path 'absent/'"), env: []string{"POSIXLY_CORRECT=1"}})
 	cases = append(cases, findLines(shared, findDebugLines)...)
 	cases = append(cases, findMaskedCases(shared)...)
 	cases = append(cases, findInodeCases(shared)...)
@@ -105,6 +108,26 @@ func shellWords(s string) []string {
 		words = append(words, cur.String())
 	}
 	return words
+}
+
+func findFoldedNameCases(t *testing.T) []invocation {
+	dir := t.TempDir()
+	for _, name := range []string{"Σ", "σ", "xÄy", "K", "k"} {
+		fileWith(t, dir, name, 0, 0o644)
+	}
+	if rawByteNamesHeld(t) {
+		fileWith(t, dir, "K-\xff", 0, 0o644)
+	}
+	if err := os.Symlink("xÄy", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	var cases []invocation
+	for _, locale := range []string{"C", "C.UTF-8"} {
+		for _, line := range []string{"-iname σ", "-iname k", "-iname k*", "-iname xä*", "-iname '*äy'", "-ipath '*ä*'", "-ilname '*Äy'"} {
+			cases = append(cases, invocation{name: "find " + locale + " " + line, args: shellWords(line), dir: dir, env: []string{"LC_ALL=" + locale}})
+		}
+	}
+	return cases
 }
 
 func findLines(dir string, lines []string) []invocation {
@@ -873,6 +896,11 @@ var findSyntaxLines = []string{
 }
 
 var findStartLines = []string{
+	`-maxdepth 0 -nowarn -path /`,
+	`/ -maxdepth 0 -warn -path /`,
+	`sub/ . -maxdepth 0 -ipath 'S*/'`,
+	`sub -maxdepth 0 -iwholename 'S*/'`,
+	`./ sub/ -maxdepth 0 -wholename 'sub/'`,
 	`nosuch`,
 	`. nosuch`,
 	`nosuch sub -maxdepth 0`,
