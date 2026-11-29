@@ -32,6 +32,7 @@ func findCases(t *testing.T) []invocation {
 	shared := findSharedTree(t)
 	many := findManyTree(t)
 	var cases []invocation
+	cases = append(cases, findFoldedNameCases(t)...)
 	cases = append(cases, findLines(shared, findTestLines)...)
 	cases = append(cases, findLines(shared, findPrintfLines)...)
 	cases = append(cases, findLines(shared, findTimeLines)...)
@@ -107,6 +108,26 @@ func shellWords(s string) []string {
 		words = append(words, cur.String())
 	}
 	return words
+}
+
+func findFoldedNameCases(t *testing.T) []invocation {
+	dir := t.TempDir()
+	for _, name := range []string{"Σ", "σ", "xÄy", "K", "k"} {
+		fileWith(t, dir, name, 0, 0o644)
+	}
+	if rawByteNamesHeld(t) {
+		fileWith(t, dir, "K-\xff", 0, 0o644)
+	}
+	if err := os.Symlink("xÄy", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	var cases []invocation
+	for _, locale := range []string{"C", "C.UTF-8"} {
+		for _, line := range []string{"-iname σ", "-iname k", "-iname k*", "-iname xä*", "-iname '*äy'", "-ipath '*ä*'", "-ilname '*Äy'"} {
+			cases = append(cases, invocation{name: "find " + locale + " " + line, args: shellWords(line), dir: dir, env: []string{"LC_ALL=" + locale}})
+		}
+	}
+	return cases
 }
 
 func findLines(dir string, lines []string) []invocation {
