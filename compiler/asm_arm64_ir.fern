@@ -6069,7 +6069,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   // Keep the frame record below spill slots and saved registers when the
   // paired post-index can release them together.
   let total = frame + save + 16;
-  if (total > 16 && total <= 504 && canary == 0 && s.profile == 0) {
+  if (total > 16 && total <= 504 && canary == 0) {
     fr = SsaFrame { ...fr, compact: total };
   }
   let fp_save = save - fr.compact;
