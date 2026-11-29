@@ -132,18 +132,19 @@ function repo_or_fail(): (refs.Repo[], i32) {
 
 const HASH_USAGE: string = "usage: git hash-object [-t <type>] [-w] [--path=<file> | --no-filters]\n                       [--stdin [--literally]] [--] <file>...\n   or: git hash-object [-t <type>] [-w] --stdin-paths [--no-filters]\n\n    -t <type>             object type\n    -w                    write the object into the object database\n    --[no-]stdin          read the object from stdin\n    --[no-]stdin-paths    read file names from stdin\n    --no-filters          store file as is without filters\n    --filters             opposite of --no-filters\n    --[no-]literally      just hash any random garbage to create corrupt objects for debugging Git\n    --[no-]path <file>    process file as it were from this path\n";
 
-struct HashArgs { write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[], bad: string }
+struct HashArgs { write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
 
-function hash_args(argv: string[]): HashArgs {
-  let a = HashArgs { write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [], bad: "" };
+function hash_args(argv: string[]): Result[HashArgs, i32] {
+  let a = HashArgs { write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [] };
   let i = 0;
   let flags = true;
   while (i < argv.len()) {
     let x = argv[i];
-    if (flags && x == "--") {
+    if (flags && (x == "--" || x == "--end-of-options")) {
       flags = false;
-    } else if (flags && x == "-w") {
-      a = HashArgs { ...a, write: true };
+    } else if (flags && (x == "--help-all" || x == "--help" && i > 0)) {
+      put_line(HASH_USAGE);
+      return Err(0);
     } else if (flags && (x == "--stdin" || x == "--no-stdin")) {
       a = HashArgs { ...a, stdin_count: if (x == "--stdin") { a.stdin_count + 1 } else { 0 } };
     } else if (flags && (x == "--stdin-paths" || x == "--no-stdin-paths")) {
@@ -152,19 +153,37 @@ function hash_args(argv: string[]): HashArgs {
       // The port hashes the file contents directly.
     } else if (flags && (x == "--literally" || x == "--no-literally")) {
       a = HashArgs { ...a, literally: x == "--literally" };
-    } else if (flags && x == "-t" && i + 1 < argv.len()) {
-      a = HashArgs { ...a, kind: argv[i + 1] };
-      i += 1;
-    } else if (flags && x.starts_with("-t") && x.len() > 2) {
-      a = HashArgs { ...a, kind: objects.part(x, 2, x.len()) };
-    } else if (flags && x.starts_with("-") && x.len() > 1) {
-      return HashArgs { ...a, bad: x };
+    } else if (flags && x.starts_with("-") && !x.starts_with("--") && x.len() > 1) {
+      for j in 1..x.len() {
+        if (x[j] == b'w') {
+          a = HashArgs { ...a, write: true };
+        } else if (x[j] == b'h') {
+          put_line(HASH_USAGE);
+          return Err(0);
+        } else if (x[j] == b't') {
+          if (j + 1 < x.len()) {
+            a = HashArgs { ...a, kind: objects.part(x, j + 1, x.len()) };
+          } else {
+            i += 1;
+            if (i >= argv.len()) {
+              eprint("error: switch `t' requires a value");
+              return Err(129);
+            }
+            a = HashArgs { ...a, kind: argv[i] };
+          }
+          break;
+        } else {
+          return Err(usage());
+        }
+      }
+    } else if (flags && x.starts_with("--")) {
+      return Err(usage());
     } else {
       a = HashArgs { ...a, files: a.files.append(x) };
     }
     i += 1;
   }
-  return a;
+  return Ok(a);
 }
 
 // Prints the name of the object with `body`, and writes it when `-w` is set.
@@ -292,10 +311,10 @@ function hash_stdin_paths(a: HashArgs, repo: refs.Repo[]): i32 {
 }
 
 function hash_object(argv: string[]): i32 {
-  let a = hash_args(argv);
-  if (a.bad.len() > 0) {
-    return usage();
-  }
+  let a = match (hash_args(argv)) {
+    Ok(args) => args,
+    Err(status) => { return status; },
+  };
   let setup = setup_repo(a.write, false);
   if (setup.warning != "") {
     eprint(setup.warning);

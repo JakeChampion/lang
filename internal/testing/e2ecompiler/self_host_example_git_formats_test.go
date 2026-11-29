@@ -160,6 +160,8 @@ func TestSelfHostExampleGitHashObject(t *testing.T) {
 				}
 			}
 			for _, flags := range []string{
+				"-h", "operand --help", "--help-all", "-wh", "-hwt", "-t", "-wwt",
+				"-wtblob --stdin", "-wt blob --stdin", "-t -h", "--end-of-options -h",
 				"--stdin --stdin", "--stdin --stdin --no-stdin",
 				"--stdin --stdin --no-stdin --stdin", "--stdin --stdin --stdin-paths",
 				"--literally --no-literally -t commit --stdin", "--no-literally --literally -t commit --stdin",
