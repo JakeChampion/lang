@@ -106,7 +106,13 @@ func expandCases(t *testing.T) []invocation {
 	big := tabFile(t, dir, "big", strings.Repeat("col\tcol\tcol\n", 20000))
 	plain := tabFile(t, dir, "plain", strings.Repeat("no tabs here\n", 20000))
 
+	firstByte := tabFile(t, dir, "lead-byte", "\xe7")
+	lastBytes := tabFile(t, dir, "continuations", "\x8c\xab\t")
 	cases := []invocation{
+		{name: "UTF-8 display columns", args: []string{"-t4"}, stdin: "猫\té\tA\u0301\t\x00\t\xff\t", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "initial UTF-8 blanks", args: []string{"-i"}, stdin: "　\t\u1680\tx\t\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 scalar across reads", args: []string{"-t4"}, stdin: strings.Repeat("a", 65535) + "猫\t", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 decoder restarts at file end", args: []string{firstByte, lastBytes}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "default eight columns", args: []string{tabby}},
 		{name: "explicit width", args: []string{"-t4", tabby}},
 		{name: "stop list", args: []string{"-t", "1,4,8", tabby}},

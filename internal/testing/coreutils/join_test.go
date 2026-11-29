@@ -55,6 +55,7 @@ func joinCases(t *testing.T) []invocation {
 	h3 := joinFile(t, dir, "h3", "H1 A\n")
 	wide := joinFile(t, dir, "wide", "k猫a猫猫b猫c猫d\nk猫q猫r猫s猫t猫u\n")
 	malformed := joinFile(t, dir, "malformed", "x\u00a0\xa0a\nx\u00a0\xa0b\n")
+	unicodeFields := joinFile(t, dir, "unicode-fields", "　a　x y\tz　w　v　\nb c　\xff　q\n")
 	raw := rawByteFile(t, dir, "a 1\n")
 	missing := filepath.Join(dir, "nosuch")
 	if err := os.Mkdir(filepath.Join(dir, "d"), 0o755); err != nil {
@@ -78,6 +79,9 @@ func joinCases(t *testing.T) []invocation {
 		{name: "malformed delimiter outside valid scalars", args: []string{"-t\xa0", malformed, malformed}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "invalid multibyte field separator", args: []string{"-t猫x", wide, wide}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "whole-line output separator", args: []string{"-t", "", "-o", "1.1,2.1", wide, wide}},
+		{name: "default wide and ASCII blanks", args: []string{unicodeFields, f1}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "default late fields with wide blanks", args: []string{"-o", "0,1.6,2.5", unicodeFields, unicodeFields}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "default fields in C locale", args: []string{unicodeFields, unicodeFields}, env: []string{"LC_ALL=C"}},
 		{name: "default", args: []string{f1, f2}},
 		{name: "duplicate keys", args: []string{d1, d2}},
 		{name: "a group on one side then a single key", args: []string{d3, d4}},
@@ -136,6 +140,12 @@ func joinCases(t *testing.T) []invocation {
 		{name: "compatible j twice", args: []string{"-j", "1", "-j", "1", f1, f2}},
 
 		{name: "obsolete j1", args: []string{"-j1", "2", f1, f2}},
+		{name: "bare j2 selects both second fields", args: []string{"-j2", f1, f2}},
+		{name: "bare j2 before double dash", args: []string{"-j2", "--", f1, f2}},
+		{name: "bare j1 and bare j2 conflict", args: []string{"-j1", "-j2", f1, f2}},
+		{name: "clustered j2 takes both fields", args: []string{"-ij2", f1, f2}},
+		{name: "clustered j2 cannot consume a field operand", args: []string{"-ij2", "2", f1, f2}},
+		{name: "obsolete option after both operands", args: []string{f1, f2, "-j1", "2"}},
 		{name: "obsolete j2", args: []string{"-j2", "2", f1, f2}},
 		{name: "obsolete j1 with nothing to take", args: []string{"-j1", f1, f2}},
 		{name: "obsolete j1 taking a file name", args: []string{"-j1", f1, f2, f2}},

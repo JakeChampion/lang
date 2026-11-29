@@ -1,6 +1,8 @@
 import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/bre";
+import "./lib/locale";
 import "./lib/tabs";
 
 function opt_tabs(): i32 {
@@ -88,12 +90,36 @@ pub function main(): i32 {
   return run(files, stops, initial);
 }
 
+// GNU carries columns between operands, but its character decoder starts
+// fresh at each file. A scalar may span reads from the same file.
+function character(buf: u8[], at: i32, end: i32): (i32, i32) {
+  if (buf[at] < 128u8) {
+    return (buf[at] as i32, 1);
+  }
+  let (cp, n) = bre.utf8_decode(buf, at);
+  return if (at + n <= end) { (cp, n) } else { (-1, 1) };
+}
+
 function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
   let pad = "        ";
   let ok = true;
   let step = stops.size;
+  let wide = target_os() == "linux" && locale.utf8();
+  let widths: u8[] = [];
+  let blanks: u8[] = [];
+  let tables_loaded = false;
+  let ascii_blanks: u8[] = [];
+  let high_set: u8[] = [];
+  if (wide) {
+    high_set = __alloc_u8(256);
+    for i in 128..256 {
+      high_set = high_set.with(i, 1u8);
+    }
+  }
+  let high = -1;
+  let file_ends: i32[] = [];
 
   let fi = 0;
   let have_reader = false;
@@ -173,6 +199,7 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
           if (read_ok && piece.len() > 0) {
             chunk = piece;
             pos = 0;
+            high = if (wide) { __scan_set_bytes(chunk, 0, high_set) } else { -1 };
             tabat = __memchr_bytes(chunk, 9, 0);
             bsat = __memchr_bytes(chunk, 8, 0);
             nulat = __memchr_bytes(chunk, 0, 0);
@@ -183,10 +210,14 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
               r = stdin();
             }
             have_reader = false;
+            if (wide && carry != 0 as usize) {
+              file_ends = file_ends.append(buf_len(carry));
+            }
           }
         }
       }
       if (final) {
+        high = if (wide) { __scan_set_bytes(chunk, 0, high_set) } else { -1 };
         tabat = __memchr_bytes(chunk, 9, 0);
         bsat = __memchr_bytes(chunk, 8, 0);
         nulat = __memchr_bytes(chunk, 0, 0);
@@ -224,6 +255,10 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
     }
     pos = j + 1;
 
+    let first_high = if (wide && carried) { __scan_set_bytes(buf, 0, high_set) } else { high };
+    let has_wide = first_high >= 0 && first_high < hi;
+    let boundaries = file_ends;
+    file_ends = [];
     let ta = tabat;
     let ba = bsat;
     let na = nulat;
@@ -235,16 +270,46 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
     if (ta < 0 || ta >= hi) {
       buf_push_bytes_range(h, buf, lo, hi);
     } else {
+      if (wide && (has_wide || initial) && !tables_loaded) {
+        widths = locale.glibc_widths();
+        if (initial) {
+          blanks = locale.glibc_blanks();
+          ascii_blanks = __alloc_u8(128);
+          for b in 0..128 {
+            if (locale.glibc_class_member(blanks, b)) {
+              ascii_blanks = ascii_blanks.with(b, 1u8);
+            }
+          }
+        }
+        tables_loaded = true;
+      }
       let end = hi;
       if (initial) {
         end = lo;
-        while (end < hi && (buf[end] as i32 == 32 || buf[end] as i32 == 9)) {
-          end += 1;
+        let bi = 0;
+        while (end < hi) {
+          if (if (wide && buf[end] < 128u8) { ascii_blanks[buf[end] as i32] != 0u8 } else { buf[end] == 32u8 || buf[end] == 9u8 }) {
+            end += 1;
+            continue;
+          }
+          if (!has_wide || buf[end] < 128u8) {
+            break;
+          }
+          while (bi < boundaries.len() && boundaries[bi] <= end) {
+            bi += 1;
+          }
+          let limit = if (bi < boundaries.len()) { boundaries[bi] } else { hi };
+          let (cp, n) = character(buf, end, limit);
+          if (!locale.glibc_class_member(blanks, cp)) {
+            break;
+          }
+          end += n;
         }
       }
       let p = lo;
       let column = 0 as u64;
       let idx = 0;
+      let boundary = 0;
       while (p < end) {
         let k = end;
         if (ta >= p && ta < k) {
@@ -258,8 +323,25 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
         }
         if (k > p) {
           buf_push_bytes_range(h, buf, p, k);
-          column = column + (k - p) as u64;
-          p = k;
+          if (!has_wide || k <= first_high) {
+            column += (k - p) as u64;
+            p = k;
+          } else {
+            while (p < k) {
+              if (buf[p] < 128u8) {
+                column += 1u64;
+                p += 1;
+                continue;
+              }
+              while (boundary < boundaries.len() && boundaries[boundary] <= p) {
+                boundary += 1;
+              }
+              let limit = if (boundary < boundaries.len()) { boundaries[boundary].min(k) } else { k };
+              let (cp, n) = character(buf, p, limit);
+              column += if (cp < 0) { 1u64 } else { locale.glibc_width(widths, cp, 1) as u64 };
+              p += n;
+            }
+          }
         }
         if (p >= end) {
           break;
