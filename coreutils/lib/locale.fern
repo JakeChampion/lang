@@ -485,7 +485,7 @@ function directory_loads_glibc(p: Parts, category: string, dirs: string[]): bool
         if (category == "LC_CTYPE" || utf8_codeset(p.codeset)) {
           return utf8_codeset(actual);
         }
-        return actual != "" && p.codeset.to_ascii_lower() == actual.to_ascii_lower();
+        return actual != "" && (!p.has_codeset || p.codeset.to_ascii_lower() == actual.to_ascii_lower());
       }
     }
     k += 1;
