@@ -10,6 +10,7 @@ revisions, and seven commands.
 
 ```
 git hash-object [-w] [-t KIND] [--literally] [--stdin] [FILE...]
+git cat-file TYPE NAME
 git cat-file (-t | -s | -p | -e) NAME
 git cat-file (--batch | --batch-check) [-z | -Z]
 git rev-parse --sq-quote [ARG...]
@@ -31,6 +32,8 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   takes an object of any form and any kind.
 
 - `cat-file` prints the kind, the size or the content of an object.
+  With an explicit type, it prints the raw object bytes, following tags
+  and commit-to-tree references when needed.
   `--batch` and `--batch-check` take one name for each line of the
   standard input.
 

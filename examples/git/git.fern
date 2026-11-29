@@ -245,7 +245,43 @@ function pretty(raw: i32, o: objects.Object, quote_high: boolean): Result[u8[], 
   return Ok(o.body);
 }
 
-function cat_one(r: refs.Repo, mode: string, name: string, quote_high: boolean): i32 {
+// Write the requested object body, following the leading reference in a tag
+// or commit. A tree in this form keeps its binary entries.
+function cat_typed(own s: store.Store, hash: string, kind: string, name: string): i32 {
+  if (!objects.is_kind(kind)) {
+    return fatal("invalid object type \"" + kind + "\"");
+  }
+  let at = hash;
+  let seen: string[] = [];
+  loop {
+    let got = store.read(s, at);
+    s = got.store;
+    let Ok(o) = got.object else {
+      break;
+    };
+    if (o.kind == kind) {
+      put(o.body);
+      return 0;
+    }
+    let header = match (o.kind) { "tag" => "object ", "commit" => "tree ", _ => "" };
+    let end = header.len() + 2 * s.width;
+    let next = if (header != "" && o.body.len() >= end && prefix_of(o.body, header)) { objects.part_bytes(o.body, header.len(), end) } else { "" };
+    if (!objects.is_name(s.width, next)) {
+      if (seen.len() == 0 && kind == "blob" && o.kind == "tag") {
+        return fatal(hash + " not a valid tag");
+      }
+      break;
+    }
+    seen = seen.append(at);
+    at = next.to_ascii_lower();
+    if (seen.contains(at)) {
+      break;
+    }
+  }
+  return fatal("git cat-file " + name + ": bad file");
+}
+
+function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote_high: boolean): i32 {
   let found = rev.parse_to_die(r, r.store(), name);
   print_errors(found.errors);
   let hash = found.hash;
@@ -254,6 +290,9 @@ function cat_one(r: refs.Repo, mode: string, name: string, quote_high: boolean):
   }
   if (hash.len() == 0) {
     return fatal(if (found.message.len() > 0) { found.message } else { "Not a valid object name " + name });
+  }
+  if (typed) {
+    return cat_typed(found.store, hash, mode, name);
   }
   if (mode == "-e") {
     return if (store.exists(found.store, hash)) { 0 } else { 1 };
@@ -390,17 +429,22 @@ function cat_file(argv: string[]): i32 {
   if (argv.len() == 0) {
     return usage();
   }
-  let mode = argv[0];
-  let single = mode == "-t" || mode == "-s" || mode == "-p" || mode == "-e";
+  let args = if (argv[0] == "--") { array.slice(argv, 1, argv.len()) } else { argv };
+  if (args.len() == 0) {
+    return usage();
+  }
+  let mode = args[0];
+  let typed = argv[0] == "--" || !mode.starts_with("-");
+  let single = typed || mode == "-t" || mode == "-s" || mode == "-p" || mode == "-e";
   let input_term: u8 = 10;
   let output_term = "\n";
   if (single) {
-    if (argv.len() != 2) {
+    if (args.len() != 2 && !(argv[0] != "--" && args.len() == 3 && args[1] == "--")) {
       return usage();
     }
   } else {
     mode = "";
-    for arg in argv {
+    for arg in args {
       if ((arg == "--batch" || arg == "--batch-check") && mode.len() == 0) {
         mode = arg;
       } else if (arg.len() > 1 && arg[0] == b'-') {
@@ -430,7 +474,7 @@ function cat_file(argv: string[]): i32 {
   if (!single) {
     return cat_batch(repo[0], mode == "--batch", input_term, output_term);
   }
-  return cat_one(repo[0], mode, argv[1], quote_high);
+  return cat_one(repo[0], mode, args[args.len() - 1], typed, quote_high);
 }
 
 // ---- rev-parse ----
