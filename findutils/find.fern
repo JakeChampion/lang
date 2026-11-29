@@ -3105,6 +3105,7 @@ function append_range(own lit: u8[], f: string, lo: i32, hi: i32): u8[] {
 function format_escape(f: string, i: i32, own lit: u8[]): (u8[], i32, boolean) {
   let n = f.len();
   if (i + 1 >= n) {
+    warn("escape `\\' followed by nothing at all");
     return (lit.append(92 as u8), i + 1, false);
   }
   let d = f[i + 1] as i32;
@@ -3143,7 +3144,7 @@ function compile_format(f: string): Fmt {
       i = next;
       if (stop) {
         pieces = pieces.append(text_piece(lit)).append(Piece { ...text_piece([]), dir: STOP_DIR });
-        lit = [];
+        return Fmt { pieces: pieces };
       }
       continue;
     }
@@ -3179,6 +3180,9 @@ function compile_format(f: string): Fmt {
       fail("error: the format directive `%\x00' is reserved for future use");
     }
     let d2 = f[j] as i32;
+    if (d2 == b'(' || d2 == b'[' || d2 == b'{') {
+      fail("error: the format directive `%" + str_of_byte(d2) + "' is reserved for future use");
+    }
     if (d2 == 37) {
       lit = append_range(lit, f, i, j);
       i = j + 1;
@@ -3188,7 +3192,7 @@ function compile_format(f: string): Fmt {
     let ok = known_dir(d2);
     if (time_dir(d2)) {
       if (j + 1 >= n) {
-        warn("format directive `" + slice_unchecked(f, i, j + 1) + "' should be followed by another character");
+        warn("format directive `%" + str_of_byte(d2) + "' should be followed by another character");
         lit = append_range(lit, f, i, j + 1);
         i = j + 1;
         continue;
@@ -3197,7 +3201,7 @@ function compile_format(f: string): Fmt {
       ok = true;
     }
     if (!ok) {
-      warn("unrecognized format directive `" + slice_unchecked(f, i, stop) + "'");
+      warn("unrecognized format directive `%" + str_of_byte(d2) + "'");
       lit = append_range(lit, f, i, stop);
       i = stop;
       continue;
