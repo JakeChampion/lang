@@ -44,6 +44,7 @@ jobs:
     outputs:
       lanes: ${{ steps.filter.outputs.lanes }}
       selection: ${{ steps.filter.outputs.selection }}
+      extras: ${{ steps.filter.outputs.extras }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-ci-planner
@@ -76,6 +77,16 @@ jobs:
             const everything = Object.fromEntries(Object.keys(lanes).map((l) => [l, l !== "test-affected"]));
             let selection = { version: 1, full: true, lanes: everything };
             core.setOutput("selection", JSON.stringify(selection));
+            // The variants that only main runs: the fixed-budget fuzz lane,
+            // and in the self-host lane the stdlib suites under -harden, with
+            // one register, and on wasm with no sanitizer, and the checker
+            // comparison on aarch64. A pull request runs
+            // them only with the `ci-full` label. docs/TEST-GATES.md has the
+            // reason for each.
+            const extraLanes = ["fuzz-diff"];
+            const variantLanes = ["test-e2e-selfhost"];
+            let extras = true;
+            core.setOutput("extras", "true");
             const { owner, repo } = context.repo;
             try {
 
@@ -93,7 +104,8 @@ jobs:
                   // label that came after the push counts for a re-run.
                   const number = context.payload.pull_request.number;
                   const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
-                  if (pr.labels.some((l) => l.name === "ci-full")) {
+                  extras = pr.labels.some((l) => l.name === "ci-full");
+                  if (extras) {
                     why = "the pull request has the ci-full label";
                   } else {
                     const list = await github.paginate(github.rest.pulls.listFiles, {
@@ -107,6 +119,7 @@ jobs:
                 }
               } catch (e) {
                 why = `listing the changed files failed: ${e.message}`;
+                extras = true;
               }
 
               const paths = files === null ? [] : files.flatMap((f) =>
@@ -212,7 +225,11 @@ jobs:
                     if (run.status !== "completed") return { reason: `#${pr.number}'s run ${run.id} did not finish within ${waitMinutes} min` };
                     jobs = await jobsOf(run.id);
                   }
+                  // A pull request that ran no main-only variant proves no
+                  // lane that has one.
+                  const every = jobs.some((j) => j.name === "Every variant" && j.conclusion === "success");
                   const passed = Object.keys(lanes).filter((l) => {
+                    if (!every && variantLanes.includes(l)) return false;
                     const mine = display[l] ? jobs.filter((j) => j.name.startsWith(jobPrefix(l))) : [];
                     return verdict(mine) === "passed";
                   });
@@ -295,6 +312,11 @@ jobs:
                 }
               }
               for (const l of unchanged) out[l] = false;
+              if (!extras) {
+                for (const l of extraLanes) out[l] = false;
+                core.info(`main-only variants do not run: ${extraLanes.join(", ")} and the variants of ${variantLanes.join(", ")}`);
+              }
+              core.setOutput("extras", String(extras));
               core.setOutput("lanes", JSON.stringify(out));
               core.setOutput("selection", JSON.stringify(selection));
               core.info(`Plan: ${selection.reason || "path filters"}`);
@@ -359,11 +381,24 @@ jobs:
     with:
       lanes: ${{ needs.changes.outputs.lanes }}
       selection: ${{ needs.changes.outputs.selection }}
+      extras: ${{ needs.changes.outputs.extras != 'false' }}
     secrets: inherit
     permissions:
       contents: write
       actions: write
       pull-requests: read
+
+  # The mark of a run that has the main-only variants. A main push reads it
+  # in the run of the pull request that it merged: without it, that run
+  # proves no lane that has such a variant.
+  every-variant:
+    name: Every variant
+    needs: [changes]
+    if: ${{ needs.changes.outputs.extras != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo "this run has the main-only variants"
 
   # The required verdict waits for lint and the full suite. A failure in
   # lane selection skips the suite and must fail the verdict too.

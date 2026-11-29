@@ -23,7 +23,8 @@ func TestCILintRunsOutsideTheFullSuiteQueue(t *testing.T) {
 		t.Errorf("root CI must not queue lint behind a full compiler suite; the suite FIFO belongs to %s", ciSuiteFile)
 	}
 	rootJobs := workflowJobs(t, ciFile)
-	allowed := map[string]bool{"changes": true, "lint": true, "suite": true, "reap-lint": true, "verdict": true}
+	// every-variant runs no test: it marks a run that has the main-only variants.
+	allowed := map[string]bool{"changes": true, "lint": true, "suite": true, "reap-lint": true, "verdict": true, "every-variant": true}
 	var suite, verdict ciJob
 	for _, job := range rootJobs {
 		if !allowed[job.id] {

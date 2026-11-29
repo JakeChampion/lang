@@ -39,6 +39,33 @@ own group and an uncancellable run ahead of every open PR (#8124), which
 `TestGateLanesRunOnMain` (`internal/testing/sourcelint/pr_workflow_filters_test.go`)
 rejects.
 
+## Main-only variants
+
+A pull request does not run each variant of each suite. Two pull request
+suites share the runners, so the time of a pull request is its total work,
+and each variant is work for each pull request. Main runs each variant, and
+`main-red.yml` opens an issue when one fails. A pull request with the
+`ci-full` label runs them too, and so does a manual dispatch.
+
+| Not on a pull request | Why main is sufficient |
+|---|---|
+| The `Fuzz` lane | It runs for a fixed time and finds new inputs. It does not check the change against known inputs: the corpus tests of the other lanes do that. |
+| `selfhost-stdtest-wasm` | `selfhost-stdtest-wasm-sanitize` builds each program of this leg under `-sanitize` and makes the same comparison with the interpreter, with the checks of the sanitizer added. The wasm fixtures and the wasm e2e lane run code with no sanitizer. |
+| `selfhost-stdtest-x86-64-harden`, `-arm64-harden`, `-arm64-harden-bidi` | They run the suites of the plain legs under `-harden`. The plain legs run on the pull request. |
+| `selfhost-stdtest-x86-64-few-registers` | It runs the suites of the plain leg with one integer register, to load the spill paths. |
+| `checker-stdlib-aarch64` | It compares the self-host checker with the Go checker on each stdlib test and example. The result does not depend on the host, and the x86-64 legs run on the pull request. |
+
+On 2026-11-29 these were 187 of the 1,334 job-minutes of a full pull request
+run. `changes` in `ci.yml` gives the `extras` output: false for a pull request
+with no `ci-full` label. A leg of `selfhost-stdtest` that does not run starts
+and does no step. The `Every variant` job of `ci.yml` marks a run that has the
+variants. A main push takes a lane with such variants as proven by the run of
+its pull request only when that run has the mark.
+
+Add a variant to this list only when another suite on the pull request makes
+its checks, or when it does not check the change. A variant that is the one
+check of a code path stays on the pull request.
+
 ## Dependency selection
 
 `.github/ci/targets.json` declares component inputs and the workflows that consume them.

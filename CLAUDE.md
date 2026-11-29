@@ -169,7 +169,9 @@ branch until green. Subscribe to PR activity (`subscribe_pr_activity`)
 without being asked — the user prefers that to manual CI polling. Pause only for
 a genuine fork (an ambiguous review comment, an architectural decision).
 
-**Every pull request runs the full suite.** The lane table in
+**Every pull request runs the full suite**, less the main-only variants
+("Main-only variants" in `docs/TEST-GATES.md`: the fuzz lane and five stdlib
+suite legs, which the `ci-full` label adds). The lane table in
 `.github/workflows/ci.yml` skips only the lanes a change cannot reach. "Green"
 on a PR means `CI verdict`: Lint and every lane the change reaches
 (`docs/TEST-GATES.md`). Main runs the same suite after the merge, and
