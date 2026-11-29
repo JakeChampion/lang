@@ -870,7 +870,7 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
 }
 
 @derive(cmp.Eq)
-enum Conversion { Unchanged, Text, Unsupported }
+enum Conversion { Unchanged, Text, Ident, TextIdent, Unsupported }
 
 // Git builds a temporary attribute index from the merge's root
 // .gitattributes. Otherwise the path uses checkout and config attributes.
@@ -881,8 +881,10 @@ function conversion(st: State, path: string): Conversion {
   if (st.paths.contains(".gitattributes")) {
     return Unsupported;
   }
+  let ident = false;
   for a in st.o.attrs {
-    for name in ["ident", "filter", "working-tree-encoding"] {
+    ident = attr.value_of(a, path, "ident") == attr.SET;
+    for name in ["filter", "working-tree-encoding"] {
       let value = attr.value_of(a, path, name);
       if (value != attr.UNSPECIFIED && value != attr.UNSET) {
         return Unsupported;
@@ -893,29 +895,71 @@ function conversion(st: State, path: string): Conversion {
       text = attr.value_of(a, path, "crlf");
     }
     if (text == attr.UNSET) {
-      return Unchanged;
+      return if (ident) { Ident } else { Unchanged };
     }
     if (text == attr.SET || text == "input") {
-      return Text;
+      return if (ident) { TextIdent } else { Text };
     }
     if (text != attr.UNSPECIFIED) {
       return Unsupported;
     }
     let eol = attr.value_of(a, path, "eol");
     if (eol == "lf" || eol == "crlf") {
-      return Text;
+      return if (ident) { TextIdent } else { Text };
     }
     if (eol != attr.UNSPECIFIED && eol != attr.UNSET) {
       return Unsupported;
     }
   }
-  return if (st.o.autocrlf) { Unsupported } else { Unchanged };
+  return if (st.o.autocrlf) { Unsupported } else if (ident) { Ident } else { Unchanged };
+}
+
+// Convert one side of Git's checkout/check-in ident round trip. A foreign
+// expansion is retained on checkout, so its closing dollar can open another
+// keyword. Check-in then contracts every expansion on a single line.
+function ident_keywords(bytes: u8[], replacement: u8[], checkout: boolean): u8[] {
+  let out: u8[] = [];
+  let i = 0;
+  while (i < bytes.len()) {
+    if (i + 3 < bytes.len() && bytes[i] == b'$' && bytes[i + 1] == b'I' && bytes[i + 2] == b'd') {
+      let marker = bytes[i + 3];
+      let end = i + 3;
+      let foreign = false;
+      if (marker == b':') {
+        end += 1;
+        while (end < bytes.len() && bytes[end] != b'$' && bytes[end] != 10u8) {
+          if (end > i + 4 && bytes[end] == b' ' && end + 1 < bytes.len() && bytes[end + 1] != b'$') {
+            foreign = true;
+          }
+          end += 1;
+        }
+      }
+      if ((marker == b':' || checkout && marker == b'$') && end < bytes.len() && bytes[end] == b'$' && !(checkout && foreign)) {
+        for b in replacement {
+          out = out.append(b);
+        }
+        i = end + 1;
+        continue;
+      }
+    }
+    out = out.append(bytes[i]);
+    i += 1;
+  }
+  return out;
 }
 
 // Forced text conversion removes one CR immediately before each LF.
-function normalized(bytes: u8[], how: Conversion): u8[] {
-  if (how != Text) {
+function normalized(input: u8[], how: Conversion, oid: string): u8[] {
+  let bytes = input;
+  let ident = how == Ident || how == TextIdent;
+  if (ident) {
+    bytes = ident_keywords(bytes, ("$Id: " + oid + " $").bytes(), true);
+  }
+  if (how == Unchanged) {
     return bytes;
+  }
+  if (how == Ident) {
+    return ident_keywords(bytes, "$Id$".bytes(), false);
   }
   let out: u8[] = [];
   for i in 0..bytes.len() {
@@ -923,7 +967,7 @@ function normalized(bytes: u8[], how: Conversion): u8[] {
       out = out.append(bytes[i]);
     }
   }
-  return out;
+  return if (ident) { ident_keywords(out, "$Id$".bytes(), false) } else { out };
 }
 
 // The merge of the blobs `o`, `a` and `b` for `path`, and the name of its
@@ -952,10 +996,10 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
   let text = Text { status: CLEAN, bytes: [] };
   match (driver) {
     Builtin(name) => {
-      text = merge_text(st.o, name, marker + extra_marker, st.depth > 0, normalized(base, how), normalized(ours, how), normalized(theirs, how), l);
+      text = merge_text(st.o, name, marker + extra_marker, st.depth > 0, normalized(base, how, o), normalized(ours, how, a), normalized(theirs, how, b), l);
     },
     External(command) => {
-      let (st4, ran) = external_merge(st, command, path, marker + extra_marker, normalized(base, how), normalized(ours, how), normalized(theirs, how), l);
+      let (st4, ran) = external_merge(st, command, path, marker + extra_marker, normalized(base, how, o), normalized(ours, how, a), normalized(theirs, how, b), l);
       st = st4;
       text = ran;
       if (st.fatal.len() > 0) {
@@ -1888,11 +1932,11 @@ function process_entry(st_in: State, d_in: Dirs, path_in: string, ci_in: Info): 
         if (how == Unsupported) {
           return (State { ...st, fatal: gap("merge.renormalize") }, d);
         }
-        if (how == Text) {
+        if (how != Unchanged) {
           let (s1, base) = blob_of(st, ci.stages[0].hash);
           let (s2, changed) = blob_of(s1, ci.stages[side].hash);
           st = s2;
-          unchanged = normalized(base, how) == normalized(changed, how);
+          unchanged = normalized(base, how, ci.stages[0].hash) == normalized(changed, how, ci.stages[side].hash);
         }
       }
       if (unchanged && !ci.path_conflict) {
