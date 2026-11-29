@@ -1812,7 +1812,7 @@ function aligns_quotes(c: Cfg): boolean {
   if (!laid_out) {
     return false;
   }
-  return c.qmark || c.qstyle == 1 || c.qstyle == 3 || c.qstyle == 6;
+  return c.qstyle == 1 || c.qstyle == 3 || c.qstyle == 6;
 }
 
 function wears_quotes(text: string): boolean {
