@@ -878,7 +878,7 @@ function __json_p_number(s: string, start: i32, first: i32, at: Cell[i32]): Json
     return JNull;
   }
   at.set(end);
-  return JNumber(slice_unchecked(s, start, end) + "");
+  return JNumber(slice_unchecked(s, start, end).to_owned());
 }
 ```
 
@@ -961,7 +961,7 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
   let plain = __scan_set(s, i, JSON_STRING_STOPS);
   if (plain < s.len() && s[plain] == 34) {
     at.set(plain + 1);
-    return slice_unchecked(s, i, plain) + "";
+    return slice_unchecked(s, i, plain).to_owned();
   }
   let out: u8[] = [];
   let n = s.len();
@@ -1707,7 +1707,7 @@ function __json_t_key_is(d: Document, k: i32, key: string): boolean {
 }
 
 function __json_t_slice(d: Document, n: i32): string {
-  return slice_unchecked(d.text, __json_t_a(d, n), __json_t_b(d, n)) + "";
+  return slice_unchecked(d.text, __json_t_a(d, n), __json_t_b(d, n)).to_owned();
 }
 
 function __json_t_text(d: Document, n: i32): string {
