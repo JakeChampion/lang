@@ -1,5 +1,6 @@
 import "./util";
 import "std/string";
+import "std/array";
 
 function is_backtick(b: u8): boolean {
   return b == b'`';
@@ -32,17 +33,6 @@ pub function split_lines(src: string): string[] {
   }
   lines = lines.append(slice_unchecked(src, start, n).to_owned());
   return lines;
-}
-
-function join_lines(lines: string[]): string {
-  let s = "";
-  for i in 0..lines.len() {
-    if (i > 0) {
-      s += "\n";
-    }
-    s += lines[i];
-  }
-  return s;
 }
 
 function fence_open_len(line: string): i32 {
@@ -199,14 +189,22 @@ pub struct Block { kind: i32, name: string, raw: string, line: i32, is_entry: bo
 pub struct Doc { blocks: Block[], lines: string[] }
 
 pub function join_range(lines: string[], from: i32, to: i32): string {
-  let s = "";
+  if (from >= to) {
+    return "";
+  }
+  if (to - from == 1) {
+    return lines[from];
+  }
+  let buffer = buf_new(0);
   for i in from..to {
     if (i > from) {
-      s += "\n";
+      buf_push_byte(buffer, 10);
     }
-    s += lines[i];
+    buf_push(buffer, lines[i]);
   }
-  return s;
+  let text = buf_take(buffer);
+  buf_free(buffer);
+  return text;
 }
 
 function fence_block(lines: string[], open: i32, count: i32, raw: string): Block {
@@ -238,27 +236,38 @@ pub function parse(src: string): Doc {
   let n = lines.len();
   let ends_nl = n > 1 && lines[n - 1].len() == 0;
   let blocks: Block[] = [];
+  let end_byte = 0;
   let i = 0;
   while (i < n) {
     let start = i;
+    let start_byte = if (start == 0) { 0 } else { end_byte + 1 };
+    let count = 0;
     let open_len = fence_open_len(lines[i]);
     if (open_len > 0) {
       i += 1;
       while (i < n && !is_fence_close(lines[i], open_len)) {
         i += 1;
       }
-      let count = i - start - 1;
+      count = i - start - 1;
       if (i < n) {
         i += 1;
       } else if (ends_nl && count > 0) {
         count -= 1;
       }
-      blocks = blocks.append(fence_block(lines, start, count, join_range(lines, start, i)));
     } else {
       while (i < n && fence_open_len(lines[i]) == 0) {
         i += 1;
       }
-      blocks = blocks.append(Block { kind: PROSE, name: "", raw: join_range(lines, start, i), line: start + 1, is_entry: false, first: 0, count: 0 });
+    }
+    end_byte = start_byte + (i - start - 1);
+    for line in start..i {
+      end_byte += lines[line].len();
+    }
+    let raw = slice_unchecked(src, start_byte, end_byte).to_owned();
+    if (open_len > 0) {
+      blocks = blocks.append(fence_block(lines, start, count, raw));
+    } else {
+      blocks = blocks.append(Block { kind: PROSE, name: "", raw: raw, line: start + 1, is_entry: false, first: 0, count: 0 });
     }
   }
   return Doc { blocks: blocks, lines: lines };
@@ -406,7 +415,7 @@ pub function tangle_chunk(src: string, name: string): Result[Tangled, Error] {
 }
 
 function tangled(o: Lines): Tangled {
-  return Tangled { code: join_lines(o.lines), lits: o.lits, shifts: o.shifts };
+  return Tangled { code: o.lines.join("\n"), lits: o.lits, shifts: o.shifts };
 }
 
 pub function unused_chunks(src: string): string[] {
@@ -546,7 +555,7 @@ pub function tangle_files(src: string): Result[FileResult[], Error] {
       return Err(Error { msg: "literate: `file=" + p + "` must name a file below the output directory (no absolute path, no `..` segment)", line: fence_line(src, p), col: 1 });
     }
     let o = expand_file(fp, chunks, p)?;
-    results = results.append(FileResult { path: p, code: join_lines(o.lines), is_entry: path_is_entry(fp, p), lits: o.lits, shifts: o.shifts });
+    results = results.append(FileResult { path: p, code: o.lines.join("\n"), is_entry: path_is_entry(fp, p), lits: o.lits, shifts: o.shifts });
   }
   return Ok(results);
 }
@@ -561,7 +570,7 @@ pub function doctests(src: string): Result[Doctest[], Error] {
     if (b.kind == TEST) {
       let body: FilePiece[] = [];
       let o = expand_file(append_body(body, d, b), chunks, b.name)?;
-      tests = tests.append(Doctest { name: b.name, line: b.line, code: join_lines(o.lines), lits: o.lits, shifts: o.shifts });
+      tests = tests.append(Doctest { name: b.name, line: b.line, code: o.lines.join("\n"), lits: o.lits, shifts: o.shifts });
     }
   }
   return Ok(tests);
