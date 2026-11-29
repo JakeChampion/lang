@@ -471,6 +471,15 @@ function run(files: string[], s: Settings): i32 {
   let ok = true;
   let one_record = s.fields && s.delim == s.term;
 
+  let wide = s.characters || s.no_partial;
+  let high_bytes: u8[] = [];
+  if (wide) {
+    high_bytes = __alloc_u8(256);
+    for i in 128..256 {
+      high_bytes = high_bytes.with(i, 1u8);
+    }
+  }
+  let first_high = 0;
   let fi = 0;
   let have_reader = false;
   let is_stdin = false;
@@ -570,6 +579,9 @@ function run(files: string[], s: Settings): i32 {
       if (done) {
         break;
       }
+      if (wide) {
+        first_high = __scan_set_bytes(chunk, 0, high_bytes);
+      }
       continue;
     }
 
@@ -600,7 +612,16 @@ function run(files: string[], s: Settings): i32 {
       body = hi - 1;
     }
 
-    if (s.characters || s.no_partial) {
+    // ASCII records have the same ranges in byte and character modes.
+    // A joined record can contain a multibyte sequence from the previous read.
+    let high = first_high;
+    if (wide && carried) {
+      high = __scan_set_bytes(buf, 0, high_bytes);
+    } else if (wide && high < lo) {
+      first_high = __scan_set_bytes(buf, lo, high_bytes);
+      high = first_high;
+    }
+    if (wide && high < body) {
       write_characters(h, buf, lo, body, s);
       buf_push_byte(h, s.term);
     } else if (!s.fields) {
