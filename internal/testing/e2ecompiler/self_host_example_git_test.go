@@ -635,6 +635,8 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 				{"--v=yes"}, {"--no-stat=yes"}, {"--no-obj=bad"},
 				{"-vx"}, {"-vé"}, {"-\x01"}, {"-ve"}, {"-ver"}, {"-stat-only"},
 				{"-object-format"}, {"-no-verbose"}, {"-object-format=sha1"},
+				{"--unknown"}, {"--unknown=x"}, {"---a"}, {"--x\x01"},
+				{"--n"}, {"--no"}, {"--no-"}, {"--no-=x"}, {"--=x"}, {"--no=x"},
 				{"-v-verbose"}, {"-v\t"}, {"-v\n"},
 			} {
 				args := append([]string{"verify-pack"}, flags...)
