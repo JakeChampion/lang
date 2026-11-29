@@ -233,7 +233,7 @@ pub function word_type(): typeinfo.Type {
 }
 
 function value(f: ssasem.Func, t: typeinfo.Type): ssasem.Func {
-  return ssasem.Func { ...f, values: f.values.append(t), graph: ssa.SFunc { ...f.graph, nvals: f.values.len() + 1 } };
+  return ssasem.Func { ...f, values: f.values.append(t), graph: ssa.SFunc { ...f.graph, nvals: f.graph.nvals + 1 } };
 }
 
 // A reference that becomes a word goes to the word with its count, and the
@@ -255,7 +255,7 @@ function conversion(prefix: string, t: typeinfo.Type): string {
 struct Build { f: ssasem.Func, insts: ssa.SInst[], result: i32 }
 
 function call(b: Build, name: string, arg: i32, from: typeinfo.Type, to: typeinfo.Type): Build {
-  let v = b.f.values.len();
+  let v = b.f.graph.nvals;
   let f = contract(value(b.f, to), name, from, to);
   return Build { f: f, result: v, insts: b.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arg], imm: 0, str: name }) };
 }
@@ -319,7 +319,9 @@ pub function capture_count(imm: i32): i32 {
 
 function rebuilt(f: ssasem.Func, call_ins: ssa.SInst, parts: Parts): Build {
   let first = f.values.len();
-  let out = Build { f: f, insts: [], result: first };
+  // Number generated values from the end of the existing table. Assemble
+  // their types separately so each lane does not copy the whole table.
+  let out = Build { f: ssasem.Func { ...f, values: [] }, insts: [], result: first };
   for i in 0..parts.types.len() {
     let t: typeinfo.Type = if (i == 0) { primary_type(parts) } else { word_type() };
     out = Build { ...out, f: value(out.f, t) };
@@ -343,7 +345,7 @@ function rebuilt(f: ssasem.Func, call_ins: ssa.SInst, parts: Parts): Build {
     args = args.append(out.result);
   }
   if (parts.split > 0) {
-    let record = out.f.values.len();
+    let record = out.f.graph.nvals;
     let fields: i32[] = [];
     let rest: i32[] = [record];
     for i in 0..args.len() {
@@ -356,7 +358,7 @@ function rebuilt(f: ssasem.Func, call_ins: ssa.SInst, parts: Parts): Build {
     out = Build { ...out, f: value(out.f, parts.first), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_new(), result: record, args: fields, imm: 0, str: "" }) };
     args = rest;
   }
-  return Build { ...out, insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: built(parts), result: call_ins.result, args: args, imm: 0, str: "" }) };
+  return Build { ...out, f: ssasem.Func { ...out.f, values: f.values.concat(out.f.values) }, insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: built(parts), result: call_ins.result, args: args, imm: 0, str: "" }) };
 }
 
 pub function caller(f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func): ssasem.Func {
