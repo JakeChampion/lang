@@ -30098,9 +30098,12 @@ function ow_result_spelling(fn: parser.FuncDecl): string {
 // A value of type tn can lend a handle to a result of type ret only when the
 // two types can hold a handle of one kind.
 function ow_kinds_meet(tn: string, ret: string, dx: OwnDecls, open: string[]): boolean {
-  let given = ow_handle_kinds(tn, dx, open);
   let held = ow_handle_kinds(ret, dx, open);
-  if (given.len() == 0 || held.len() == 0) {
+  if (held.len() == 0) {
+    return false;
+  }
+  let given = ow_handle_kinds(tn, dx, open);
+  if (given.len() == 0) {
     return false;
   }
   if (util.has_str(given, "*") || util.has_str(held, "*")) {

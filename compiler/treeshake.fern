@@ -570,23 +570,61 @@ pub function free_names(br: BodyRefs): string[] {
   return out;
 }
 
-pub function refs_name(br: BodyRefs, fd: parser.FuncDecl): boolean {
-  if (fd.receiver_type.len() > 0) {
-    if (ts_kept_name(fd, br.methods)) {
-      return true;
+// The names that keep each function. A method reference of a body keeps the
+// function of a row of `methods`, and any reference keeps one of `any`.
+pub struct RefIndex { methods: util.NameIndex, method_rows: i32[], any: util.NameIndex, any_rows: i32[] }
+
+pub function ref_index(funcs: parser.FuncDecl[]): RefIndex {
+  let methods: string[] = [];
+  let method_rows: i32[] = [];
+  let any: string[] = [];
+  let any_rows: i32[] = [];
+  for fi in 0..funcs.len() {
+    let fd = funcs[fi];
+    if (fd.receiver_type.len() > 0) {
+      let keys = ts_kept_keys(fd).append(ts_qualified_root(util.base_type_name(fd.receiver_type), fd.name));
+      if (fd.impl_trait.len() > 0) {
+        keys = keys.append(ts_qualified_root(ts_impl_tag(fd.impl_trait), fd.name));
+      }
+      for k in keys {
+        methods = methods.append(k);
+        method_rows = method_rows.append(fi);
+      }
+    } else {
+      any = any.append(ts_free_root(fd.name));
+      any_rows = any_rows.append(fi);
     }
-    if (br.methods.has(ts_qualified_root(util.base_type_name(fd.receiver_type), fd.name))) {
-      return true;
+    for k in ts_interposed_keys(fd) {
+      any = any.append(k);
+      any_rows = any_rows.append(fi);
     }
-    if (fd.impl_trait.len() > 0 && br.methods.has(ts_qualified_root(ts_impl_tag(fd.impl_trait), fd.name))) {
-      return true;
-    }
-    return ts_interposed_kept(fd, br.any);
   }
-  if (br.any.has(ts_free_root(fd.name))) {
-    return true;
+  return RefIndex { methods: util.name_index(methods), method_rows: method_rows, any: util.name_index(any), any_rows: any_rows };
+}
+
+// The positions of the functions that `br` refers to, in ascending order.
+pub function referenced(ix: RefIndex, br: BodyRefs): i32[] {
+  let hits = ts_rows_of(ix.any, ix.any_rows, br.any.names, ts_rows_of(ix.methods, ix.method_rows, br.methods.names, []));
+  let out: i32[] = [];
+  for fi in util.sorted_by(hits, (a: i32, b: i32): boolean => a > b) {
+    if (out.len() == 0 || out[out.len() - 1] != fi) {
+      out = out.append(fi);
+    }
   }
-  return ts_interposed_kept(fd, br.any);
+  return out;
+}
+
+function ts_rows_of(keys: util.NameIndex, rows: i32[], names: string[], own out: i32[]): i32[] {
+  for name in names {
+    let k = keys.chain(name);
+    while (k >= 0) {
+      if (keys.names[k] == name) {
+        out = out.append(rows[k]);
+      }
+      k = keys.next[k];
+    }
+  }
+  return out;
 }
 
 function ts_method_name_of(e: ast.Expr, own acc: string[]): string[] {
@@ -640,10 +678,6 @@ function ts_interposed_keys(fd: parser.FuncDecl): string[] {
     return [];
   }
   return [im, ts_call_root(im), ts_arity_root(im, fd.params.len())];
-}
-
-function ts_interposed_kept(fd: parser.FuncDecl, refs: util.NameIndex): boolean {
-  return ts_any_held(refs, ts_interposed_keys(fd));
 }
 
 struct TsGrown { rs: util.NameIndex, pending: i32[] }
