@@ -40,10 +40,12 @@ const CRC16: i32[] = [0, 32773, 32783, 10, 32795, 30, 20, 32785, 32819, 54, 60, 
 
 pub function crc(input: [u8], wide: boolean): i32 {
   let c = 0;
-  for b in input {
-    if (wide) {
+  if (wide) {
+    for b in input {
       c = c << 8 & 65535 ^ CRC16[c >> 8 ^ b as i32];
-    } else {
+    }
+  } else {
+    for b in input {
       c = CRC8[c ^ b as i32];
     }
   }

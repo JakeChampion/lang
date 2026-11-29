@@ -803,6 +803,8 @@ var findSyntaxLines = []string{
 	`-maxdepth 1x`,
 	`-maxdepth +1 -print`,
 	`-maxdepth 2147483648`,
+	`-maxdepth 2147483648x`,
+	`-mindepth 999999999999999999999x0`,
 	`-maxdepth 2147483647 -name old`,
 	`-mindepth 01 -maxdepth 1`,
 	`-mindepth`,
