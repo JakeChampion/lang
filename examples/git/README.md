@@ -16,7 +16,7 @@ git cat-file (--batch | --batch-check) [-z | -Z]
 git cat-file --batch-command [--buffer] [-z | -Z]
 git rev-parse --sq-quote [ARG...]
 git rev-parse [--verify] [-q] [--short[=N]] [--git-dir] [--not] [--end-of-options] ARG...
-git verify-pack [-v] [--object-format=HASH] FILE.idx...
+git verify-pack [-v | -s] [--object-format=HASH] FILE.idx...
 git ls-tree [-r] [-t] [-d] [-l] [-z] [--name-only] [--object-only]
             [--full-name] [--full-tree] [--abbrev[=N]] TREE [PATH...]
 git log [OPTION...] [REVISION...] [-- PATH...]
@@ -50,7 +50,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 
 - `verify-pack` checks a packfile and its index: the two checksums, and the
   name of each object after its deltas. `-v` adds a line for each object
-  and the lengths of the delta chains.
+  and the lengths of the delta chains. `-s` prints only the chain statistics.
 
 - `ls-tree` prints the entries of a tree, for each path when the command
   has paths. In a directory below the top of the worktree, the paths and

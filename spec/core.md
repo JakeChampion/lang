@@ -612,6 +612,9 @@ is the number of slots it leaves.
 | `and_not` | 584 | 2 | 1 |
 | `f32_round` | 585 | 1 | 1 |
 | `rotr` | 586 | 1 | 1 |
+| `area` | 587 | 0 | 1 |
+| `area_set` | 588 | 2 | 1 |
+| `area_get` | 589 | 1 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

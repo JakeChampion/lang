@@ -88,6 +88,7 @@ function main(): i32 {
     out += "buffer_kind=" + ssa.kind_name(id) + "\n";
   }
   out = out + "bound_kind=" + ssa.kind_name(ssa.BOUND) + "\n";
+  out += "frame_area=" + util.i32_to_string(ssa.kind_id("frame_area")) + "/" + ssa.kind_name(ssa.FRAME_AREA) + "\n";
 
   let tn = ssa.term_count();
   let tfailures = 0;

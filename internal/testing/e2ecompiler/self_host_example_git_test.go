@@ -626,6 +626,19 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 				gitCompare(t, oracle, port, top, "", "cat-file", "-p", "HEAD")
 			})
 			outside := t.TempDir()
+			for _, flags := range [][]string{
+				{"-s"}, {"-vs"}, {"--stat-only", "--no-verbose"},
+				{"-sv", "--no-stat-only"}, {"-s", "--no-stat-only"},
+				{"--stat-only=yes"}, {"--no-stat-only=yes"},
+			} {
+				args := append([]string{"verify-pack"}, flags...)
+				gitCompare(t, oracle, port, top, "", append(args, idx)...)
+			}
+			gitCompare(t, oracle, port, top, "", "verify-pack", "-s", "missing.idx")
+			gitCompare(t, oracle, port, top, "", "verify-pack", "-v", "--no-verbose", idx)
+			gitCompare(t, oracle, port, top, "", "verify-pack", "--no-verbose", "--verbose", idx)
+			gitCompare(t, oracle, port, top, "", "verify-pack", "--verbose=yes", idx)
+			gitCompare(t, oracle, port, top, "", "verify-pack", "--no-verbose=no", idx)
 			gitCompare(t, oracle, port, outside, "", "index-pack", "--object-format=")
 			gitCompare(t, oracle, port, outside, "", "index-pack", "--object-format=unknown", "--object-format="+run.format, "p.pack")
 			gitCompare(t, oracle, port, outside, "", "verify-pack", "-v", "--object-format", run.format, idx)
@@ -815,6 +828,7 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 			rewriteFile(t, idx, changedIndex)
 			compare("", "verify-pack", idx)
 			compare("", "verify-pack", "-v", idx)
+			compare("", "verify-pack", "-s", idx)
 			rewriteFile(t, idx, originalIndex)
 
 			// A valid index checksum must not hide a bad CRC for an object.
@@ -827,6 +841,7 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 			rewriteFile(t, idx, badCRC)
 			compare("", "verify-pack", idx)
 			compare("", "verify-pack", "-v", idx)
+			compare("", "verify-pack", "-s", idx)
 			rewriteFile(t, idx, originalIndex)
 
 			// Git reconstructs the listing from packed data when the index points
@@ -838,6 +853,7 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 				rewriteFile(t, idx, badEntry)
 				compare("", "verify-pack", idx)
 				compare("", "verify-pack", "-v", idx)
+				compare("", "verify-pack", "-s", idx)
 				gitCompare(t, oracle, port, outside, "", "verify-pack", "--object-format="+run.format, idx)
 				gitCompare(t, oracle, port, outside, "", "verify-pack", "-v", "--object-format="+run.format, idx)
 			}
