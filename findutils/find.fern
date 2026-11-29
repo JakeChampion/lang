@@ -4447,15 +4447,15 @@ function exec_dir(e: Ent): (string, string) {
   return (slice_unchecked(e.path, 0, e.base) + "", "./" + name);
 }
 
-function exec_outcome(own r: Run, spec: cmdline.Spec, res: cmdline.Outcome): Run {
+function exec_outcome(own r: Run, spec: cmdline.Spec, cmd: string, res: cmdline.Outcome): Run {
   if (res.errno != 0) {
     let keep = r.status;
-    let r1 = report(r, q(spec.words[0]) + ": " + gnu.exec_errno_text(res.errno));
+    let r1 = report(r, q(cmd) + ": " + gnu.exec_errno_text(res.errno));
     return Run { ...r1, status: if (spec.plus) { 1 } else { keep } };
   }
   if (res.signal != 0) {
     let keep2 = r.status;
-    let r2 = report(r, q(spec.words[0]) + " terminated by signal " + res.signal.to_string());
+    let r2 = report(r, q(cmd) + " terminated by signal " + res.signal.to_string());
     return Run { ...r2, status: if (spec.plus) { 1 } else { keep2 } };
   }
   if (res.code != 0 && spec.plus) {
@@ -4494,7 +4494,7 @@ function eval_exec_here(p: Prog, x: i32, own r0: Run): Run {
     }
   }
   let res = run_traced(p, argv, dir, spec.ask);
-  let r2 = exec_outcome(r, spec, res);
+  let r2 = exec_outcome(r, spec, argv[0], res);
   exit_trace(p, res);
   return set_ok(r2, res.errno == 0 && res.signal == 0 && res.code == 0);
 }
@@ -4541,7 +4541,7 @@ function run_batch(p: Prog, own r0: Run, x: i32): Run {
   let r = flush_out(r0);
   let argv = cmdline.batch_argv(spec, b);
   let res = run_traced(p, argv, b.dir, false);
-  let r2 = exec_outcome(r, spec, res);
+  let r2 = exec_outcome(r, spec, argv[0], res);
   exit_trace(p, res);
   let (_, kept) = r2.batches.swap_at(x, cmdline.batch_new(spec));
   return Run { ...r2, batches: kept };

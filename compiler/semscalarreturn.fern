@@ -41,9 +41,9 @@ function lane_reference(f: ssasem.Func, t: typeinfo.Type): boolean {
   if let typeinfo.TypeStruct(_) = t {
     managed = true;
   }
-  // An enum with a payload is a counted box. An enum of unit variants is not.
+  // An enum of unit variants has no count. It travels as a plain word.
   if let typeinfo.TypeUnion(_) = t {
-    managed = ssasem.counted_in(f.enums, f.finalizers, t);
+    managed = true;
   }
   return managed && ssasem.reference(t) && !ssasem.holds_view(f, t) && !ssasem.has_finalizer(f, t);
 }
@@ -298,12 +298,21 @@ pub function counted_mark(): string {
   return "+";
 }
 
-function lane_name(prefix: string, slot: i32, t: typeinfo.Type): string {
+function lane_name(f: ssasem.Func, prefix: string, slot: i32, t: typeinfo.Type): string {
   let name = prefix + util.i32_to_string(slot);
-  if (ssasem.reference(t)) {
+  if (counted(f, t)) {
     return name + counted_mark();
   }
   return name;
+}
+
+// An enum of unit variants is a reference with no count. It travels as a
+// plain word.
+function counted(f: ssasem.Func, t: typeinfo.Type): boolean {
+  if let typeinfo.TypeUnion(_) = t {
+    return ssasem.counted_in(f.enums, f.finalizers, t);
+  }
+  return ssasem.reference(t);
 }
 
 pub function word_type(): typeinfo.Type {
@@ -317,7 +326,7 @@ function value(f: ssasem.Func, t: typeinfo.Type): ssasem.Func {
 // A reference that becomes a word goes to the word with its count, and the
 // caller takes that count back with the reference.
 function contract(f: ssasem.Func, name: string, from: typeinfo.Type, to: typeinfo.Type): ssasem.Func {
-  let mode: i32 = if (!ssasem.reference(from)) { ssasem.value_mode() } else if (name.starts_with(bits_name() + ":")) { ssasem.counted_mode() } else { ssasem.borrow_mode() };
+  let mode: i32 = if (!ssasem.reference(from)) { ssasem.value_mode() } else if (!counted(f, from)) { ssasem.borrow_mode() } else if (name.starts_with(bits_name() + ":")) { ssasem.counted_mode() } else { ssasem.borrow_mode() };
   let row = ssasem.Contract { name: name, params: [from], modes: [mode], result: to };
   let at = ssasem.find_contract_in(f.calls, name);
   if (at >= 0) {
@@ -358,7 +367,7 @@ function lower_return(f: ssasem.Func, b: ssa.SBlock, parts: Parts): Build {
     if (i == 0) {
       primary = out.result;
     } else {
-      out = call(out, lane_name(set_prefix(), i - 1, t), out.result, word_type(), typeinfo.t_i32());
+      out = call(out, lane_name(out.f, set_prefix(), i - 1, t), out.result, word_type(), typeinfo.t_i32());
     }
   }
   return Build { ...out, result: primary };
@@ -493,12 +502,12 @@ pub function area_new(f: ssasem.Func, insts: ssa.SInst[], n: i32): Lanes {
 
 pub function area_write(f: ssasem.Func, insts: ssa.SInst[], area: i32, slot: i32, v: i32, t: typeinfo.Type): Lanes {
   let out = call(Build { f: f, insts: insts, result: v }, conversion(bits_name(), t), v, t, word_type());
-  out = area_call(out, lane_name(area_set_prefix(), slot, t), [area, out.result], [area_type(), word_type()], typeinfo.t_i32());
+  out = area_call(out, lane_name(out.f, area_set_prefix(), slot, t), [area, out.result], [area_type(), word_type()], typeinfo.t_i32());
   return Lanes { f: out.f, insts: out.insts, value: -1 };
 }
 
 pub function area_read(f: ssasem.Func, insts: ssa.SInst[], area: i32, slot: i32, t: typeinfo.Type): Lanes {
-  let out = area_call(Build { f: f, insts: insts, result: -1 }, lane_name(area_get_prefix(), slot, t), [area], [area_type()], word_type());
+  let out = area_call(Build { f: f, insts: insts, result: -1 }, lane_name(f, area_get_prefix(), slot, t), [area], [area_type()], word_type());
   out = call(out, conversion(as_name(), t), out.result, word_type(), t);
   return Lanes { f: out.f, insts: out.insts, value: out.result };
 }
@@ -726,7 +735,7 @@ function rebuilt(f: ssasem.Func, call_ins: ssa.SInst, parts: Parts): Build {
     if (i > 0) {
       let primary = primary_type(parts);
       let suffix: string = if (ssasem.reference(primary)) { ":" + typeinfo.spelling(primary) } else { "" };
-      let name = lane_name(word_prefix(), i - 1, parts.types[i]) + suffix;
+      let name = lane_name(out.f, word_prefix(), i - 1, parts.types[i]) + suffix;
       out = Build { ...out, f: contract(out.f, name, primary, word_type()), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: lane, args: [first], imm: 0, str: name }) };
     }
     if (i == 0 && ssasem.reference(parts.types[i])) {

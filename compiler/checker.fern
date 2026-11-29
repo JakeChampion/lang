@@ -5501,31 +5501,18 @@ function sig_call_type(sig: FuncSig, name: string, c: ast.ExprCall, s: Scope): t
   if (c.args.len() != sig.param_types.len()) {
     return t_unknown("arity mismatch calling `" + name + "`");
   }
-  let bn: string[] = [];
-  let bt: typeinfo.Type[] = [];
-  if (sig.all_type_params.len() > 0) {
-    let (names, types) = call_type_bindings(sig, c, s);
-    bn = names;
-    bt = types;
-  }
   if (sig.all_type_params.len() > 0 && is_unknown(sig.ret_type) && sig.ret_type_name.len() > 0) {
     let (rtv, rtv_bound) = ret_typevar_arg_type(sig, c, s);
     if (rtv_bound) {
       return rtv;
     }
   }
-  return inferred_sig_ret(sig, c, s, bn, bt);
+  return inferred_sig_ret(sig, c, s);
 }
 
-function inferred_sig_ret(sig: FuncSig, c: ast.ExprCall, s: Scope, names: string[], types: typeinfo.Type[]): typeinfo.Type {
-  let bn = names;
-  let bt = types;
+function inferred_sig_ret(sig: FuncSig, c: ast.ExprCall, s: Scope): typeinfo.Type {
   if (type_contains_unknown(sig.ret_type) && sig.ret_type_name.len() > 0) {
-    if (sig.all_type_params.len() == 0) {
-      let (names, types) = call_type_bindings(sig, c, s);
-      bn = names;
-      bt = types;
-    }
+    let (bn, bt) = call_type_bindings(sig, c, s);
     for tp in sig.type_params {
       if (util.index_of_str(bn, tp) < 0) {
         bn = bn.append(tp);
