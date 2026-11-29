@@ -645,11 +645,11 @@ pub function quote_bytes(bytes: u8[]): string {
 }
 
 pub function quotea(s: string): string {
-  return shell_quote(s, false, true, "", []);
+  return shell_quote(s, false, true, "", [], false);
 }
 
 pub function quotef(s: string): string {
-  return shell_quote(s, true, true, ":", []);
+  return shell_quote(s, true, true, ":", [], false);
 }
 
 pub function quoting_style_names(): string[] {
@@ -690,7 +690,7 @@ pub function quote_style_with(s: string, style: i32, extra: string): string {
     return s;
   }
   if (style < 5) {
-    return shell_quote(s, style == 1 || style == 3, style >= 3, extra, []);
+    return shell_quote(s, style == 1 || style == 3, style >= 3, extra, [], false);
   }
   if (style == 5 || style == 9) {
     return c_quote(s, 34, false, extra);
@@ -704,10 +704,11 @@ pub function quote_style_with(s: string, style: i32, extra: string): string {
   return c_quote(s, 39, false, extra);
 }
 
-// A shell style of a UTF-8 locale. `printable` holds the ranges of the print
-// class of the locale. A character of that class is not an escape.
-pub function quote_shell_utf8(s: string, style: i32, printable: [i32]): string {
-  return shell_quote(s, style == 1 || style == 3, style >= 3, "", printable);
+// A shell style as findutils 4.9.0 writes it. `printable` holds the ranges
+// of the print class of a UTF-8 locale, and is empty in other locales. A
+// character of that class is not an escape.
+pub function quote_shell_findutils(s: string, style: i32, printable: [i32]): string {
+  return shell_quote(s, style == 1 || style == 3, style >= 3, "", printable, true);
 }
 
 // The byte count of the printable multibyte character at `i`, or 0.
@@ -857,7 +858,10 @@ function double_quote_unsafe(b: i32, leading: boolean): boolean {
   return b == 34 || b == 92 || b == 36 || b == 96 || b == 33 || b == 42 || b == 63 || b == 91 || b == 40 || b == 41 || b == 38 || b == 124 || b == 60 || b == 62 || b == 59 || b == 61 || b == 94 || b == 123 || b == 125;
 }
 
-function shell_quote(s: string, elide: boolean, escapes: boolean, extra: string, printable: [i32]): string {
+// `stale` selects the gnulib of findutils 4.9.0. It writes a string that has
+// a single quote in a second pass, and it does not clear the state of the
+// first pass before it.
+function shell_quote(s: string, elide: boolean, escapes: boolean, extra: string, printable: [i32], stale: boolean): string {
   if (elide && !shell_needs_quotes(s, escapes, extra, printable)) {
     return s;
   }
@@ -883,9 +887,7 @@ function shell_quote(s: string, elide: boolean, escapes: boolean, extra: string,
     return "\"" + s + "\"";
   }
   let (first, pending) = shell_pass(s, escapes, printable, false);
-  // gnulib writes a string that has a single quote in a second pass, and
-  // does not clear the state of the first pass before it.
-  if (has_quote && pending) {
+  if (stale && has_quote && pending) {
     let (second, _) = shell_pass(s, escapes, printable, true);
     return second;
   }
