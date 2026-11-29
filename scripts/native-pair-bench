@@ -104,7 +104,7 @@ def main():
             print(f"{program} native execution", flush=True)
             results[program] = measure(executables, 15)
         commands = {name: [compiler, "-target", target, "-o", str(work / f"checker-{name}"),
-                           str(root / "compiler/checker.fern"), str(stdlib)]
+                           str(root / "compiler/drivers/checker_check_run.fern"), str(stdlib)]
                     for name, compiler in compilers.items()}
         for key, cold in [("compiler_cold", True), ("compiler", False)]:
             print(f"Native compiler, fixed checker input, {'cold' if cold else 'warm'} proof cache", flush=True)

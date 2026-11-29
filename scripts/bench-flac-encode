@@ -37,6 +37,15 @@ def fields(output):
     return {key: int(value) for key, value in (line.split('=', 1) for line in output.splitlines())}
 
 
+def timed_checksum(encoded, rounds):
+    """FNV-1a over the independently verified stream, once per timed round."""
+    value = 2166136261
+    for _ in range(rounds):
+        for byte in encoded:
+            value = ((value ^ byte) * 16777619) & 0xffffffff
+    return value
+
+
 def frame_bytes(encoded):
     assert encoded[:4] == b'fLaC'
     at = 4
@@ -185,9 +194,12 @@ def main():
                         assert decoded == values, (name, mode, 'exact PCM or MD5')
                         ffmpeg = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(encoded_path), '-f', 's32le', '-'])
                         assert ffmpeg == struct.pack('<' + 'i' * len(values), *(v << (32 - bits) for v in values)), (name, mode, 'FFmpeg PCM')
-                        record.update(encoded_bytes=len(encoded), frame_bytes=frame_bytes(encoded), encoded_sha256=hashlib.sha256(encoded).hexdigest())
+                        record.update(encoded_bytes=len(encoded), frame_bytes=frame_bytes(encoded), encoded_sha256=hashlib.sha256(encoded).hexdigest(),
+                                      expected_checksum=timed_checksum(encoded, args.rounds))
                     assert sample['encoded_bytes'] == record['encoded_bytes'] * args.rounds
-                    assert sample['checksum'] == record['trials'][0]['checksum']
+                    if sample['checksum'] != record['expected_checksum']:
+                        raise ValueError(f"{name} {mode} trial {trial + 1}: timed checksum {sample['checksum']} "
+                                         f"differs from verified stream checksum {record['expected_checksum']}")
             for mode, record in row['modes'].items():
                 record['median'] = {key: statistics.median(s[key] for s in record['trials']) for key in record['trials'][0]}
             for other in ['fixed', 'baseline', 'libflac']:

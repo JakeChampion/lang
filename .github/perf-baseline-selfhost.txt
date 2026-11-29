@@ -88,7 +88,7 @@ selfhost/wasm32-wasi/byte_copy_with.emit	680
 selfhost/wasm32-wasi/call_overhead.emit	184
 selfhost/wasm32-wasi/closure_call.emit	523
 selfhost/wasm32-wasi/deflate_decode.emit	25263
-selfhost/wasm32-wasi/deflate_encode.emit	13265
+selfhost/wasm32-wasi/deflate_encode.emit	13749
 selfhost/wasm32-wasi/enum_match.emit	476
 selfhost/wasm32-wasi/http_hello.emit	22132
 selfhost/wasm32-wasi/int_loop.emit	76
@@ -110,8 +110,8 @@ selfhost/wasm32-wasi/string_scan.emit	1482
 selfhost/wasm32-wasi/string_slice.emit	505
 selfhost/wasm32-wasi/struct_drop.emit	1596
 selfhost/wasm32-wasi/tokenize.emit	948
-selfhost/wasm32-wasi/utf8_ingest_unchecked.emit	11155
-selfhost/wasm32-wasi/utf8_ingest_validated.emit	12726
+selfhost/wasm32-wasi/utf8_ingest_unchecked.emit	10963
+selfhost/wasm32-wasi/utf8_ingest_validated.emit	12534
 selfhost/x86-64-linux/array_append.emit	1227
 selfhost/x86-64-linux/array_index.emit	1231
 selfhost/x86-64-linux/array_scale_f64.emit	1415
@@ -195,8 +195,8 @@ selfhost/x86-64-linux/draw_rgba.emit	2319
 selfhost/arm64-linux/draw_rgba.emit	2409
 selfhost/wasm32-wasi/draw_rgba.emit	2963
 selfhost/x86-64-linux/jpeg_decode.emit	16838
-selfhost/arm64-linux/jpeg_decode.emit	17331
-selfhost/wasm32-wasi/jpeg_decode.emit	32831
+selfhost/arm64-linux/jpeg_decode.emit	16942
+selfhost/wasm32-wasi/jpeg_decode.emit	32373
 selfhost/x86-64-linux/draw_image.emit	1700
 selfhost/arm64-linux/draw_image.emit	1892
 selfhost/wasm32-wasi/draw_image.emit	1638

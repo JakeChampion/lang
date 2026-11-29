@@ -41,7 +41,7 @@ function main(): i32 {
 func TestSelfHostCompilerFreesWhatItAllocatesX86_64(t *testing.T) {
 	_, runner := x86_64Tooling(t)
 	dir := t.TempDir()
-	copySelfHostDriver(t, dir, "fern.fern")
+	copySelfHostDriver(t, dir, "fern.fern", "drivers/checker_check_run.fern")
 	stdlib := e2eharness.SelfHostStdlibRoot(t)
 
 	compiler := filepath.Join(dir, "fern-leakcheck")
@@ -78,7 +78,7 @@ func TestSelfHostCompilerFreesWhatItAllocatesX86_64(t *testing.T) {
 		{"arm64-android binary", []string{"-target", "arm64-android", "-o", filepath.Join(out, "android")}, prog},
 		{"arm64-darwin binary", []string{"-target", "arm64-darwin", "-o", filepath.Join(out, "darwin")}, prog},
 		{"wasm core module", []string{"-target", "wasm32-wasi", "-emit", "core-module", "-o", filepath.Join(out, "prog.wasm")}, prog},
-		{"x86-64 asm of checker.fern", []string{"-target", "x86-64-linux", "-emit", "asm", "-o", filepath.Join(out, "checker.s")}, filepath.Join(dir, "checker.fern")},
+		{"x86-64 asm of checker driver", []string{"-target", "x86-64-linux", "-emit", "asm", "-o", filepath.Join(out, "checker.s")}, filepath.Join(dir, "drivers", "checker_check_run.fern")},
 	} {
 		t.Run(strings.ReplaceAll(c.name, " ", "_"), func(t *testing.T) {
 			cmd := runnerCommand(runner, compiler, append(c.args, c.src, stdlib)...)

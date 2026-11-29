@@ -41,7 +41,7 @@ output.chmod(0o755)
             self.assertEqual(data["compiler_cold"]["proof_cache"], "disabled")
             self.assertEqual(data["compiler"]["proof_cache"], "isolated-warm")
             rows = [json.loads(line) for line in log.read_text().splitlines()]
-            rows = [row for row in rows if row["source"].endswith("compiler/checker.fern")]
+            rows = [row for row in rows if row["source"].endswith("compiler/drivers/checker_check_run.fern")]
             self.assertEqual(len(rows), 8)
             self.assertTrue(all(row["certify"] == "1" for row in rows))
             self.assertTrue(all(row["memo"] == "0" for row in rows[:4]))

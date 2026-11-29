@@ -10625,7 +10625,9 @@ function eval_value_body(body: ast.Stmt[], own env: Env, expect: string): StepRe
   }
   let cur = env;
   for i in 0..body.len() - 1 {
-    cur = cellify_captures(cur, body[i], body);
+    if (cur.cells) {
+      cur = cellify_captures(cur, body[i], body);
+    }
     let step = block_stmt(body, i, cur);
     cur = step.env;
     if (step.sig != 0) {
