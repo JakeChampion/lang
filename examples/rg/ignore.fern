@@ -369,7 +369,7 @@ pub function (m: Matcher) override(path: string, is_dir: boolean): i32 {
 pub struct TypeDef { name: string, globs: string[] }
 
 // A -t or -T choice, with the compiled globs of its type.
-struct Selection { globs: glob.Glob[], negated: boolean }
+struct Selection { def_index: i32, globs: glob.Glob[], negated: boolean }
 
 pub struct Types { defs: TypeDef[], selections: Selection[], selected: boolean }
 
@@ -484,7 +484,7 @@ function selection(defs: TypeDef[], name: string, negated: boolean): Result[Sele
   for g in defs[i].globs {
     globs = globs.append(type_glob(g)?);
   }
-  return Ok(Selection { globs: globs, negated: negated });
+  return Ok(Selection { def_index: i, globs: globs, negated: negated });
 }
 
 // The names that a -t or -T value selects. "all" is every type.
@@ -539,24 +539,59 @@ pub function (t: Types) listing(): string[] {
   return cmp.sort(lines);
 }
 
-// The answer of the types for a file: a later choice wins over an earlier
-// one, and with a -t choice a file of no chosen type is ignored.
-pub function (t: Types) matched(path: string, is_dir: boolean): i32 {
-  if (is_dir || t.selections.len() == 0) {
-    return NONE;
-  }
-  let name = base_name(path);
-  let k = t.selections.len() - 1;
-  while (k >= 0) {
-    let s = t.selections[k];
-    for g in s.globs {
-      if (g.matches(name)) {
-        return if (s.negated) { IGNORE } else { KEEP };
-      }
+pub function (t: Types) glob_log(): string {
+  let globs: string[] = [];
+  let ci: boolean[] = [];
+  for s in t.selections {
+    for g in t.defs[s.def_index].globs {
+      globs = globs.append(g);
+      ci = ci.append(false);
     }
-    k -= 1;
   }
-  return if (t.selected) { IGNORE } else { NONE };
+  return if (globs.len() == 0) { "" } else { logs.glob_set_message(globs, true, ci) };
+}
+
+// A later type selection wins over an earlier one.
+function (t: Types) matching_selection(path: string, is_dir: boolean): i32 {
+  if (!is_dir && t.selections.len() > 0) {
+    let name = base_name(path);
+    let k = t.selections.len() - 1;
+    while (k >= 0) {
+      for g in t.selections[k].globs {
+        if (g.matches(name)) {
+          return k;
+        }
+      }
+      k -= 1;
+    }
+  }
+  return -1;
+}
+
+function (t: Types) selection_verdict(k: i32, is_dir: boolean): i32 {
+  if (k >= 0) {
+    return if (t.selections[k].negated) { IGNORE } else { KEEP };
+  }
+  return if (!is_dir && t.selected) { IGNORE } else { NONE };
+}
+
+pub function (t: Types) matched(path: string, is_dir: boolean): i32 {
+  return t.selection_verdict(t.matching_selection(path, is_dir), is_dir);
+}
+
+function (t: Types) described(path: string, is_dir: boolean): (i32, string) {
+  let k = t.matching_selection(path, is_dir);
+  let v = t.selection_verdict(k, is_dir);
+  if (v == NONE) {
+    return (NONE, "");
+  }
+  let glob = "UnmatchedIgnore";
+  if (k >= 0) {
+    let d = t.defs[t.selections[k].def_index];
+    glob = "Matched { def: FileTypeDef { name: " + logs.quoted(d.name) + ", globs: " + logs.quoted_list(d.globs) + " } }";
+  }
+  let kind = if (v == IGNORE) { "Ignore" } else { "Whitelist" };
+  return (v, kind + "(IgnoreMatch(Types(Glob(" + glob + "))))");
 }
 
 pub function base_name(path: string): string {
@@ -885,8 +920,7 @@ function described_ignore(s: Stack, cfg: Config, path: string, is_dir: boolean):
 }
 
 // The answer for an entry of a walk as `verdict` gives it, and the match
-// as the ignore crate writes it with {:?}. The text is "" for a match of
-// a type selection, which the port does not describe.
+// as the ignore crate writes it with {:?}.
 pub function reason(s: Stack, cfg: Config, path: string, is_dir: boolean): (i32, string) {
   let p = strip_dot(path);
   let o = cfg.overrides.described_override(p, is_dir);
@@ -901,9 +935,9 @@ pub function reason(s: Stack, cfg: Config, path: string, is_dir: boolean): (i32,
     }
     kept = m;
   }
-  let t = cfg.types.matched(p, is_dir);
-  if (t != NONE) {
-    return (t, "");
+  let t = cfg.types.described(p, is_dir);
+  if (t.0 != NONE) {
+    return t;
   }
   if (kept.0 == NONE && cfg.skip_hidden && base_name(p).starts_with(".")) {
     return (IGNORE, "Ignore(IgnoreMatch(Hidden))");

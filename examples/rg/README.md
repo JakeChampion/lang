@@ -239,7 +239,9 @@ order of the walk.
 - **Logs.** `--debug` and `--trace` write the lines of ripgrep 14.1.0 in
   its format, with the paths of the crates of the Debian build. The lines of
   the config file, the paths, the host name, the links and the threads are
-  the same. The log includes glob sets and the matching `-g` or `--iglob` rule for each walk entry.
+  the same. The log includes glob sets and the matching glob or file type selection for each walk entry.
+  When several types match under `-t all` or `-T all`, ripgrep can log a
+  different type name on successive runs because it visits a hash map.
   The decisions of a walk, the binary files and the strategy of each
   search are also the same. For a pattern of literals, the lines of the
   matcher are the same.
@@ -247,8 +249,7 @@ order of the walk.
   These lines are not written. For another pattern, ripgrep writes the
   regex that regex-syntax makes and its inner literals, and the port has
   no regex-syntax. ripgrep writes `glob converted to regex` with the parts
-  of a glob of globset. It writes the match of a file type
-  for each entry of a walk. With more than one thread, ripgrep writes the
+  of a glob of globset. With more than one thread, ripgrep writes the
   lines of the searches in the order that the threads run them.
 
 - **PCRE2.** `std/pcre` is a backtracking engine in Fern, and ripgrep links
