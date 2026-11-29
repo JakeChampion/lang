@@ -4,6 +4,8 @@ import "std/array";
 import "std/option";
 import "std/result";
 import "std/string";
+import "std/u64";
+import "std/i64";
 import "core/cmp";
 import "core/map";
 import "./config";
@@ -24,7 +26,11 @@ pub function (r: Repo) objects(): string {
 
 // The object store of the repository.
 pub function (r: Repo) store(): store.Store {
-  let s = store.open(r.objects(), r.width, r.config.flag("core.multipackindex", true));
+  let path = match (env("GIT_SHALLOW_FILE")) {
+    Some(file) => if (file != "" && r.top != "") { joined(r.top, file) } else { file },
+    None => r.common + "/shallow",
+  };
+  let s = store.open(r.objects(), r.width, r.config.flag("core.multipackindex", true), path);
   return store.Store { ...s, abbrev: r.abbrev.unwrap_or(0) };
 }
 
@@ -42,9 +48,8 @@ function is_file(path: string): boolean {
   };
 }
 
-// Ref names and reflog messages are byte strings. Their record delimiters
-// and object IDs are ASCII.
-function read_ref_file(path: string): Result[string, IoError] {
+// Git metadata can contain byte-valued paths, ref names and reflog messages.
+function read_git_bytes(path: string): Result[string, IoError] {
   let bytes = read_file_bytes(path)?;
   return Ok(unsafe { string_from_bytes_unchecked(bytes) });
 }
@@ -75,10 +80,21 @@ function joined(base: string, path: string): string {
   return base + "/" + path;
 }
 
+// Git strips trailing CR and LF from the path record. Both bytes can
+// occur inside the pathname.
+function read_path_record(file: string): Result[string, IoError] {
+  let text = read_git_bytes(file)?;
+  let end = text.len();
+  while (end > 0 && (text[end - 1] == b'\r' || text[end - 1] == b'\n')) {
+    end -= 1;
+  }
+  return Ok(objects.part(text, 0, end));
+}
+
 // The directory of the objects and the refs of the git directory `dir`.
 function common_of(dir: string): string {
-  return match (read_file(dir + "/commondir")) {
-    Ok(text) => joined(dir, first_line(text)),
+  return match (read_path_record(dir + "/commondir")) {
+    Ok(text) => joined(dir, text),
     Err(_) => dir,
   };
 }
@@ -89,8 +105,7 @@ function git_dir_of(top: string): string {
   if (is_dir(entry)) {
     return entry;
   }
-  if let Ok(text) = read_file(entry) {
-    let line = first_line(text);
+  if let Ok(line) = read_path_record(entry) {
     if (line.starts_with("gitdir: ")) {
       return joined(top, objects.part(line, 8, line.len()));
     }
@@ -132,15 +147,12 @@ function config_name(dir: string, common: string, top: string): string {
 // `config` file gives the hash of the names.
 function repo_at(dir: string, prefix: string, shown: string, top: string): Result[Repo, string] {
   let common = common_of(dir);
-  let format = match (read_file(common + "/config")) {
-    Ok(text) => objects.object_format(text),
-    Err(_) => "",
-  };
+  let cfg = config.read(common + "/config", config_name(dir, common, top));
+  let format = cfg.get("extensions.objectformat").unwrap_or("");
   let width = objects.width_of(format);
   if (width == 0) {
     return Err("error: invalid value for 'extensions.objectformat': '" + format + "'");
   }
-  let cfg = config.read(common + "/config", config_name(dir, common, top));
   return Ok(Repo { abbrev: cfg.abbrev(width), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
 }
 
@@ -212,7 +224,7 @@ pub function find(): Result[Repo, string] {
 // The refs of the file `packed-refs`, by name.
 function packed_refs(common: string, a: i32): Map[string, string] {
   let found: Map[string, string] = Map { };
-  let Ok(text) = read_ref_file(common + "/packed-refs") else {
+  let Ok(text) = read_git_bytes(common + "/packed-refs") else {
     return found;
   };
   let n = 2 * a;
@@ -248,7 +260,7 @@ function ref_dir(r: Repo, name: string): string {
 pub function resolve_ref(r: Repo, name: string): Resolved {
   let at = name;
   for depth in 0..6 {
-    let text = match (read_ref_file(ref_dir(r, at) + "/" + at)) {
+    let text = match (read_git_bytes(ref_dir(r, at) + "/" + at)) {
       Ok(t) => first_line(t),
       Err(_) => {
         return Resolved { hash: r.packed.get_or(at, ""), name: at };
@@ -265,7 +277,7 @@ pub function resolve_ref(r: Repo, name: string): Resolved {
 // The ref that HEAD names, as `refs/heads/main`, or "" when HEAD holds a
 // hash.
 pub function head_branch(r: Repo): string {
-  let Ok(text) = read_ref_file(r.dir + "/HEAD") else {
+  let Ok(text) = read_git_bytes(r.dir + "/HEAD") else {
     return "";
   };
   let line = first_line(text);
@@ -349,38 +361,73 @@ pub struct LogEntry { old: string, new: string, who: string, time: i64, zone: i3
 // The entries of the reflog of the ref `name`, the oldest first.
 pub function reflog(r: Repo, name: string): LogEntry[] {
   let out: LogEntry[] = [];
-  let Ok(text) = read_ref_file(log_path(r, name)) else {
+  let Ok(text) = read_git_bytes(log_path(r, name)) else {
     return out;
   };
-  let n = 2 * r.width;
-  for line in text.split("\n") {
-    if (line.len() > 2 * n + 2) {
-      let tab = match (line.index_of("\t")) {
-        Some(i) => i,
-        None => line.len(),
-      };
-      let close = objects.part(line, 0, tab).last_index_of(">").unwrap_or(-1);
-      let rest = if (close >= 0) { objects.part(line, close + 1, tab).trim() } else { "" };
-      let space = rest.index_of(" ").unwrap_or(rest.len());
-      let time = digits(objects.part(rest, 0, space));
-      let zone_text = if (space < rest.len()) { objects.part(rest, space + 1, rest.len()) } else { "+0000" };
-      let z = digits(zone_text) as i32;
-      let message = if (tab < line.len()) { objects.part(line, tab + 1, line.len()) } else { "" };
-      let who = if (close > 2 * n + 2) { objects.part(line, 2 * n + 2, close + 1) } else { "" };
-      out = out.append(LogEntry { old: objects.part(line, 0, n), new: objects.part(line, n + 1, 2 * n + 1), who: who, time: time, zone: if (zone_text.starts_with("-")) { -z } else { z }, message: message });
+  let lines = text.split("\n");
+  // Git requires the terminating LF, even for the last record in the file.
+  for i in 1..lines.len() {
+    if let Some(entry) = parse_log_entry(lines[i - 1], r.width) {
+      out = out.append(entry);
     }
   }
   return out;
 }
 
-function digits(text: string): i64 {
-  let n: i64 = 0;
-  for i in 0..text.len() {
-    if (text[i] >= b'0' && text[i] <= b'9') {
-      n = n * 10 + (text[i] - b'0') as i64;
-    }
+function decimal_end(text: string, start: i32): i32 {
+  let end = start;
+  while (end < text.len() && text[end] >= b'0' && text[end] <= b'9') {
+    end += 1;
   }
-  return n;
+  return end;
+}
+
+// The files backend ignores a malformed record without losing its neighbors.
+function parse_log_entry(line: string, width: i32): Option[LogEntry] {
+  let n = 2 * width;
+  if (line.len() <= 2 * n + 2 || line[n] != b' ' || line[2 * n + 1] != b' ') {
+    return None;
+  }
+  let old = objects.part(line, 0, n);
+  let new = objects.part(line, n + 1, 2 * n + 1);
+  if (!objects.is_name(width, old) || !objects.is_name(width, new)) {
+    return None;
+  }
+  let start = 2 * n + 2;
+  let end = line.index_of("\x00").unwrap_or(line.len());
+  let person = objects.part(line, start, end);
+  let Some(close) = person.index_of(">") else {
+    return None;
+  };
+  let at = close + 1;
+  if (at >= person.len() || person[at] != b' ') {
+    return None;
+  }
+  while (at < person.len() && (objects.is_space(person[at]) || person[at] == 11 || person[at] == 12)) {
+    at += 1;
+  }
+  let negative = at < person.len() && person[at] == b'-';
+  if (negative || at < person.len() && person[at] == b'+') {
+    at += 1;
+  }
+  let num = decimal_end(person, at);
+  if (num == at || num + 6 > person.len() || person[num] != b' ' || person[num + 1] != b'+' && person[num + 1] != b'-') {
+    return None;
+  }
+  let t = match (u64.parse_u64(slice_unchecked(person, at, num))) {
+    Ok(v) => if (negative) { 0u64 - v } else { v },
+    Err(_) => u64.MAX,
+  };
+  let z = decimal_end(person, num + 2);
+  if (t == 0u64 || z < num + 6) {
+    return None;
+  }
+  let tz = i64.parse_i64(slice_unchecked(person, num + 1, z)).unwrap_or(if (person[num + 1] == b'-') { i64.MIN } else { i64.MAX });
+  let msg = num + 6;
+  if (msg < person.len() && person[msg] == b'\t') {
+    msg += 1;
+  }
+  return Some(LogEntry { old: old.to_ascii_lower(), new: new.to_ascii_lower(), who: objects.part(person, 0, close + 1), time: t as i64, zone: tz as i32, message: objects.part(person, msg, person.len()) + (if (end == line.len()) { "\n" } else { "" }) });
 }
 
 // Each ref under `refs/` with its hash, in the order of the names. A

@@ -18,6 +18,7 @@ func readlinkTree(t *testing.T) string {
 	names := []string{"file", "dir/f"}
 	if rawByteNamesHeld(t) {
 		names = append(names, "\xff\xfe")
+		seedMkdir(t, base, "cwd\xff")
 	}
 	for _, name := range names {
 		if err := os.WriteFile(filepath.Join(base, name), []byte("payload\n"), 0o644); err != nil {
@@ -71,7 +72,7 @@ func readlinkCases(t *testing.T) []invocation {
 	at := func(name string, args ...string) invocation {
 		return invocation{name: name, args: args, dir: tree}
 	}
-	return []invocation{
+	cases := []invocation{
 		at("a link", "link"),
 		at("a link to a link", "link2"),
 		at("a dangling link", "dangling"),
@@ -286,6 +287,10 @@ func readlinkCases(t *testing.T) []invocation {
 		{name: "stdout full with a diagnostic", args: []string{"-v", "link", "file"}, dir: tree, stdout: stdoutFull},
 		{name: "stdout full canonicalising", args: []string{"-f", "link"}, dir: tree, stdout: stdoutFull},
 	}
+	if rawByteNamesHeld(t) {
+		cases = append(cases, invocation{name: "relative operand from a byte-named directory", args: []string{"-f", "../link"}, dir: filepath.Join(tree, "cwd\xff")})
+	}
+	return cases
 }
 
 func TestReadlinkParity(t *testing.T) {

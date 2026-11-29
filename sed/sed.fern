@@ -2226,8 +2226,9 @@ function open_next(p: Prog, own r: Run): Run {
 function follow_links(name: string): string {
   let path = name;
   for _ in 0..40 {
-    match (read_link(path)) {
-      Ok(target) => {
+    match (read_link_bytes(path)) {
+      Ok(bytes) => {
+        let target = unsafe { string_from_bytes_unchecked(bytes) };
         if (target.starts_with("/")) {
           path = target;
         } else {

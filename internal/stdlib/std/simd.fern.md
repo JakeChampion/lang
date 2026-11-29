@@ -41,6 +41,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<byte lanes>>
 <<integer lanes>>
+<<64-bit lanes>>
 <<lane shapes>>
 
 <<dependencies 2>>
@@ -1629,6 +1630,168 @@ pub function shl_i32x4(value: i32x4, count: i32): i32x4 {
 // Each lane of `value` moved down by `count` bits. The count is modulo 32. The sign stays.
 pub function shr_i32x4(value: i32x4, count: i32): i32x4 {
   return __i32x4_shr(value, count);
+}
+```
+
+## Lanes of 64 bits
+
+`u64x2` and `i64x2` have 2 lanes of 64 bits. The element of `u64x2` is `u64`, and the element of `i64x2` is `i64`.
+The operators `+` and `-` add and subtract the lanes, and each lane wraps. `i64x2` has the unary `-`.
+
+A compare of `i64x2` uses the sign. A compare of `u64x2` does not.
+A shift moves each lane by one count of bits. The count is modulo 64. `shr` of `i64x2` keeps the sign.
+
+These types have no minimum, no maximum, no absolute value and no operator `*`.
+They also have no sum or difference with a limit, no average, no widen, no narrow and no swizzle.
+Below AVX-512, x86-64 has no instruction for these operations on lanes of 64 bits.
+wasm has no minimum and no maximum for them.
+A call to a builtin that a type does not have, such as `__u64x2_min`, is E001. The operator `*` is E009.
+
+`load` and `with` read and write 16 bytes of a `u8[]`. The low byte of a lane is first.
+In an `unsafe` block, `__u64x2_load_ptr(p)`, `__u64x2_store(p, v)`, `__i64x2_load_ptr(p)` and `__i64x2_store(p, v)` read and write the 16 bytes at the address `p`.
+
+```fern
+<<64-bit lanes>>=
+// Each lane has the number `x`.
+pub function splat_u64x2(x: u64): u64x2 {
+  return __u64x2_splat(x);
+}
+
+// The 16 bytes of `bytes` from `offset`, as 2 lanes.
+pub function load_u64x2(bytes: u8[], offset: i32): u64x2 {
+  return __u64x2_load(bytes, offset);
+}
+
+// The 16 bytes of the view `bytes` from `offset`, as 2 lanes.
+pub function load_view_u64x2(bytes: [u8], offset: i32): u64x2 {
+  return __u64x2_load_view(bytes, offset);
+}
+
+// `bytes` with the 16 bytes of `value` from `offset`.
+pub function with_u64x2(own bytes: u8[], offset: i32, value: u64x2): u8[] {
+  return __u64x2_with(bytes, offset, value);
+}
+
+// A lane of ones where the lanes are equal, and a lane of zeros where they are not.
+pub function eq_u64x2(a: u64x2, b: u64x2): u64x2 {
+  return __u64x2_eq(a, b);
+}
+
+// A lane of ones where the lanes are not equal, and a lane of zeros where they are.
+pub function ne_u64x2(a: u64x2, b: u64x2): u64x2 {
+  return __u64x2_ne(a, b);
+}
+
+// A lane of ones where the lane of `a` is below the lane of `b`, and a lane of zeros where it is not.
+pub function lt_u64x2(a: u64x2, b: u64x2): u64x2 {
+  return __u64x2_lt(a, b);
+}
+
+// The bits that `a` and `b` both have.
+pub function and_u64x2(a: u64x2, b: u64x2): u64x2 {
+  return __u64x2_and(a, b);
+}
+
+// The bits that `a` or `b` has.
+pub function or_u64x2(a: u64x2, b: u64x2): u64x2 {
+  return __u64x2_or(a, b);
+}
+
+// The bits that only one of `a` and `b` has.
+pub function xor_u64x2(a: u64x2, b: u64x2): u64x2 {
+  return __u64x2_xor(a, b);
+}
+
+// The bits of `a` where `mask` has a one, and the bits of `b` where it has
+// a zero.
+pub function select_u64x2(a: u64x2, b: u64x2, mask: u64x2): u64x2 {
+  return __u64x2_select(a, b, mask);
+}
+
+// The top bit of lane `k` in bit `k`.
+pub function bitmask_u64x2(value: u64x2): i32 {
+  return __u64x2_bitmask(value);
+}
+
+// Each lane of `value` moved up by `count` bits. The count is modulo 64.
+pub function shl_u64x2(value: u64x2, count: i32): u64x2 {
+  return __u64x2_shl(value, count);
+}
+
+// Each lane of `value` moved down by `count` bits. The count is modulo 64.
+pub function shr_u64x2(value: u64x2, count: i32): u64x2 {
+  return __u64x2_shr(value, count);
+}
+
+// Each lane has the number `x`.
+pub function splat_i64x2(x: i64): i64x2 {
+  return __i64x2_splat(x);
+}
+
+// The 16 bytes of `bytes` from `offset`, as 2 lanes.
+pub function load_i64x2(bytes: u8[], offset: i32): i64x2 {
+  return __i64x2_load(bytes, offset);
+}
+
+// The 16 bytes of the view `bytes` from `offset`, as 2 lanes.
+pub function load_view_i64x2(bytes: [u8], offset: i32): i64x2 {
+  return __i64x2_load_view(bytes, offset);
+}
+
+// `bytes` with the 16 bytes of `value` from `offset`.
+pub function with_i64x2(own bytes: u8[], offset: i32, value: i64x2): u8[] {
+  return __i64x2_with(bytes, offset, value);
+}
+
+// A lane of ones where the lanes are equal, and a lane of zeros where they are not.
+pub function eq_i64x2(a: i64x2, b: i64x2): i64x2 {
+  return __i64x2_eq(a, b);
+}
+
+// A lane of ones where the lanes are not equal, and a lane of zeros where they are.
+pub function ne_i64x2(a: i64x2, b: i64x2): i64x2 {
+  return __i64x2_ne(a, b);
+}
+
+// A lane of ones where the lane of `a` is below the lane of `b`, and a lane of zeros where it is not.
+pub function lt_i64x2(a: i64x2, b: i64x2): i64x2 {
+  return __i64x2_lt(a, b);
+}
+
+// The bits that `a` and `b` both have.
+pub function and_i64x2(a: i64x2, b: i64x2): i64x2 {
+  return __i64x2_and(a, b);
+}
+
+// The bits that `a` or `b` has.
+pub function or_i64x2(a: i64x2, b: i64x2): i64x2 {
+  return __i64x2_or(a, b);
+}
+
+// The bits that only one of `a` and `b` has.
+pub function xor_i64x2(a: i64x2, b: i64x2): i64x2 {
+  return __i64x2_xor(a, b);
+}
+
+// The bits of `a` where `mask` has a one, and the bits of `b` where it has
+// a zero.
+pub function select_i64x2(a: i64x2, b: i64x2, mask: i64x2): i64x2 {
+  return __i64x2_select(a, b, mask);
+}
+
+// The top bit of lane `k` in bit `k`.
+pub function bitmask_i64x2(value: i64x2): i32 {
+  return __i64x2_bitmask(value);
+}
+
+// Each lane of `value` moved up by `count` bits. The count is modulo 64.
+pub function shl_i64x2(value: i64x2, count: i32): i64x2 {
+  return __i64x2_shl(value, count);
+}
+
+// Each lane of `value` moved down by `count` bits. The count is modulo 64. The sign stays.
+pub function shr_i64x2(value: i64x2, count: i32): i64x2 {
+  return __i64x2_shr(value, count);
 }
 ```
 

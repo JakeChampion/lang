@@ -18,6 +18,8 @@ func TestVecLaneSpelling(t *testing.T) {
 	for name, src := range map[string]string{
 		"concrete bytes":   `function f(v: Vec[16, u8]): u8x16 { return v; }`,
 		"concrete signed":  `function f(v: Vec[4, i32]): i32x4 { return v; }`,
+		"concrete u64":     `function f(v: Vec[2, u64]): u64x2 { return v; }`,
+		"concrete i64":     `function f(v: Vec[2, i64]): i64x2 { return v; }`,
 		"unsigned count":   `function n[const N: i32](v: Vec[N, u32]): i32 { return N; } function f(): i32 { return n(__u32x4_splat(0u32)); }`,
 		"concrete f64":     `function f(v: Vec[2, f64]): f64x2 { return v; }`,
 		"concrete f32":     `function f(): f32 { let v: Vec[4, f32] = __f32x4_splat(1.0); return __f32x4_lane(v, 3); }`,
@@ -35,6 +37,7 @@ func TestVecLaneSpelling(t *testing.T) {
 	}
 	for name, tc := range map[string]struct{ src, code, msg string }{
 		"wrong byte count": {`function f(v: Vec[4, u8]): i32 { return 0; }`, "E096", "Vec[4, u8] names no lane type"},
+		"wrong i64 count":  {`function f(v: Vec[4, i64]): i32 { return 0; }`, "E096", "Vec[4, i64] names no lane type"},
 		"no pair":          {`function f(v: Vec[3, f64]): i32 { return 0; }`, "E096", "Vec[3, f64] names no lane type"},
 		"no generic pair":  {`function f[T](v: Vec[8, T]): i32 { return 0; }`, "E096", "Vec[8, T] names no lane type"},
 		"not common":       {`function f[const N: i32, T](v: Vec[N, T]): i32 { return v.only(); }`, "E021", `no method "only" on Vec[N, T]`},

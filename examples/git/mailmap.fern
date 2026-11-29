@@ -75,31 +75,47 @@ function name_and_email(line: string, at: i32, allow_empty: boolean): (string, s
   return (objects.part(line, start, end), objects.part(line, left + 1, right), right + 1);
 }
 
-// The mailmap with the lines of `text` added: `read_mailmap_line`.
-pub function add_text(m_in: Mailmap, text: string): Mailmap {
+// A file is read by fgets into Git's 1024-byte buffer. A NUL ends the
+// current mapping, but later reads still contribute. In a blob a NUL ends
+// the entire input, and there is no limit on the length of a line.
+pub function add_bytes(m_in: Mailmap, bytes: u8[], file: boolean): Mailmap {
   let m = m_in;
-  for line in text.split("\n") {
-    if (line.len() == 0 || line[0] == b'#') {
-      continue;
-    }
-    let (name1, email1, end1) = name_and_email(line, 0, false);
-    if (end1 < 0) {
-      continue;
-    }
-    let name2 = "";
-    let email2 = "";
-    let two = false;
-    if (end1 < line.len()) {
-      let (n2, e2, end2) = name_and_email(line, end1, true);
-      if (end2 >= 0) {
-        name2 = n2;
-        email2 = e2;
-        two = true;
+  let start = 0;
+  while (start < bytes.len()) {
+    let at = start;
+    let end = start;
+    while (at < bytes.len() && (!file || at - start < 1023) && bytes[at] != b'\n') {
+      if (bytes[at] == 0 && !file) {
+        return add_line(m, objects.part_bytes(bytes, start, end));
       }
+      if (end == at && bytes[at] != 0) {
+        end += 1;
+      }
+      at += 1;
     }
-    m = add(m, name1, email1, if (two) { name2 } else { "" }, two, email2);
+    m = add_line(m, objects.part_bytes(bytes, start, end));
+    start = if (at < bytes.len() && bytes[at] == b'\n') { at + 1 } else { at };
   }
   return m;
+}
+
+function add_line(m: Mailmap, line: string): Mailmap {
+  if (line.len() == 0 || line[0] == b'#') {
+    return m;
+  }
+  let (name1, email1, end1) = name_and_email(line, 0, false);
+  if (end1 < 0) {
+    return m;
+  }
+  let (name2, email2, end2) = name_and_email(line, end1, true);
+  return add(m, name1, email1, name2, end2 >= 0, email2);
+}
+
+pub function add_file(m: Mailmap, path: string): Mailmap {
+  return match (read_file_bytes(path)) {
+    Ok(bytes) => add_bytes(m, bytes, true),
+    Err(_) => m,
+  };
 }
 
 // Adds one mapping: `add_mapping` of git. With no old email, the email of
