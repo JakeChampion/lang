@@ -5,6 +5,7 @@
 // The merge holds its blobs and its trees in the store and writes no file.
 // A conflict leaves a file with conflict markers in the tree, and a
 // message for its path.
+import "../../coreutils/lib/canon";
 import "std/array";
 import "std/linediff";
 import "std/process";
@@ -810,7 +811,7 @@ function merge_file(data: u8[]): string {
 // file of `ours`. An exit status of zero is a clean merge, and a status up
 // to 128 is a conflict.
 function external_merge(st: State, command: string, path: string, marker: i32, base: u8[], ours: u8[], theirs: u8[], l: Labels): (State, Text) {
-  let back = getcwd().unwrap_or("");
+  let back = canon.current_dir().unwrap_or("");
   if let Some(r) = st.o.repo {
     if (r.top.len() > 0) {
       let _ = chdir(r.top);

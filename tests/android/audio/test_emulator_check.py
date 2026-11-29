@@ -2,7 +2,9 @@
 import hashlib
 import importlib.util
 import json
+import re
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -40,6 +42,40 @@ class RunIdentity(unittest.TestCase):
             })
 
 
+class DeviceState(unittest.TestCase):
+    def test_snapshots_bracket_playback_and_keep_unavailable_service(self):
+        events = []
+
+        def fake_adb(*args):
+            if args[:2] == ("shell", "dumpsys"):
+                service = args[2]
+                events.append(service)
+                if service == "thermalservice":
+                    raise subprocess.CalledProcessError(1, args, "", "service unavailable")
+                return f"charge counter: {events.count('battery')}\n"
+            if args[:3] == ("shell", "am", "start"):
+                events.append("start")
+            if args[:2] == ("logcat", "-d"):
+                events.append("log")
+                return "audiotest: ok"
+            return ""
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(audio, "adb", fake_adb), \
+                patch.object(audio, "LINES", (re.compile("audiotest: ok"),)):
+            out = Path(directory)
+            apk = out / "audio.apk"
+            apk.write_bytes(b"apk")
+            audio.main(apk, out)
+            self.assertEqual(events, ["battery", "thermalservice", "start", "log", "battery", "thermalservice"])
+            for number, phase in enumerate(("before", "after"), start=1):
+                snapshot = json.loads((out / f"device-{phase}.json").read_text())
+                self.assertEqual(snapshot["battery"]["stdout"], f"charge counter: {number}\n")
+                self.assertEqual(snapshot["battery"]["exit_code"], 0)
+                self.assertEqual(snapshot["thermalservice"]["exit_code"], 1)
+                self.assertEqual(snapshot["thermalservice"]["stderr"], "service unavailable")
+                self.assertLessEqual(snapshot["battery"]["host_end_ns"], snapshot["thermalservice"]["host_start_ns"])
+
+
 class TimestampDiagnostics(unittest.TestCase):
     def test_underrun_diagnostics(self):
         for kind, pattern in [('playback', audio.PLAYBACK_UNDERRUNS), ('music', audio.MUSIC_UNDERRUNS)]:
@@ -47,6 +83,14 @@ class TimestampDiagnostics(unittest.TestCase):
                 self.assertRegex('audiotest: ' + kind + ' underruns ' + reading, pattern)
             for reading in ['-1', '', '3 stale']:
                 self.assertNotRegex('audiotest: ' + kind + ' underruns ' + reading, pattern)
+
+    def test_pending_frames(self):
+        for stream in ("music", "playback"):
+            for value in ("0", "4294967296", "unavailable", "-1", "17 stale"):
+                with self.subTest(stream=stream, value=value):
+                    line = f"audiotest: {stream} pending frames {value}"
+                    self.assertEqual(any(p.search(line) for p in audio.LINES),
+                                     value in ("0", "4294967296", "unavailable"))
 
     def test_complete_playback(self):
         for full in (

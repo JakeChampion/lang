@@ -170,6 +170,32 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Errorf("git %v in %s:\n got exit %d, stdout %q, stderr %q\nwant exit %d, stdout %q, stderr %q", args, filepath.Base(dir), gotCode, gotOut, gotErr, wantCode, wantOut, wantErr)
 				}
 			}
+			t.Run("resolve git directory", func(t *testing.T) {
+				outside := t.TempDir()
+				dir := filepath.Join(repo, ".git")
+				if err := os.WriteFile(filepath.Join(outside, "linked"), []byte("gitdir: "+dir+"\r\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(outside, "broken"), []byte("bad"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				for _, command := range []string{"rev-parse --resolve-git-dir linked", "rev-parse --resolve-git-dir broken", "rev-parse --resolve-git-dir", "rev-parse --resolve-git-dir absent"} {
+					compare(outside, command)
+				}
+				sub := filepath.Join(repo, "sub")
+				compare(sub, "rev-parse --resolve-git-dir ../.git")
+				compare(sub, "rev-parse --git-dir --resolve-git-dir .git")
+				compare(repo, "rev-parse --sq --resolve-git-dir .git --resolve-git-dir ./.git")
+			})
+			t.Run("byte-valued working directory", func(t *testing.T) {
+				dir := filepath.Join(repo, "dir-\xff", "sub-\xfe")
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				for _, command := range []string{"rev-parse --git-dir", "rev-parse HEAD", "cat-file -t HEAD", "ls-tree --full-tree HEAD"} {
+					compare(dir, command)
+				}
+			})
 			t.Run("local environment before discovery", func(t *testing.T) {
 				t.Setenv("GIT_DIR", "absent.git")
 				out := t.TempDir()

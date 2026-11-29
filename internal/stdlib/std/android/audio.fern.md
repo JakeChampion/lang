@@ -156,6 +156,12 @@ function c_buffer_capacity(stream: usize): i32;
 @import("libaaudio.so", "AAudioStream_setBufferSizeInFrames")
 function c_set_buffer_size(stream: usize, frames: i32): i32;
 
+@import("libaaudio.so", "AAudioStream_getFramesWritten")
+function c_frames_written(stream: usize): i64;
+
+@import("libaaudio.so", "AAudioStream_getFramesRead")
+function c_frames_read(stream: usize): i64;
+
 @import("libaaudio.so", "AAudioStream_getXRunCount")
 function c_xrun_count(stream: usize): i32;
 
@@ -280,6 +286,24 @@ pub function (s: Stream) close(): void {
   }
 }
 
+// Sample AAudio's cumulative frame counters. A reader can advance between
+// the two calls. Once it has caught up, the pending count is zero.
+function read_pending_frames(ptr: usize): Option[i64] {
+  if (ptr == 0 as usize) {
+    return None;
+  }
+  let written = c_frames_written(ptr);
+  let read = c_frames_read(ptr);
+  if (written < 0i64 || read < 0i64) {
+    return None;
+  }
+  return Some(if (written > read) { written - read } else { 0i64 });
+}
+
+pub function (s: Stream) pending_frames(): Option[i64] {
+  return read_pending_frames(s.ptr);
+}
+
 // AAudio counts underruns on output and overruns on input.
 pub function (s: Stream) xrun_count(): Option[i32] {
   return read_xrun_count(s.ptr);
@@ -384,6 +408,10 @@ function write_frames(ptr: usize, samples: [i32], frames: i32, timeout_ms: i32):
 // A playback stream of music. `channels` is 1 or 2, and the samples of a
 // frame are one after the other.
 pub struct Music { ptr: usize, rate: i32, channels: i32 }
+
+pub function (m: Music) pending_frames(): Option[i64] {
+  return read_pending_frames(m.ptr);
+}
 
 pub function (m: Music) xrun_count(): Option[i32] {
   return read_xrun_count(m.ptr);

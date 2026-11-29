@@ -72,9 +72,9 @@ net/tls_hello 876448
 fern.fern 19889248
 drivers/runtime_run.fern 20011200
 drivers/asm_load_run.fern 15134192
-drivers/asm_modload_run.fern 13509584
+drivers/asm_modload_run.fern 14210960
 drivers/asm_ir_run.fern 13694560
-drivers/asm_run.fern 11827040
+drivers/asm_run.fern 12436128
 drivers/wasm_ir_run.fern 11047248
 drivers/wasm_run.fern 11057328
 drivers/wasm_runio_run.fern 11017264
