@@ -35,12 +35,12 @@ func (g *Graph) readGo() error {
 		dir := path.Dir(file)
 		pkg := g.packages[dir]
 		if pkg == nil {
-			pkg = &goPackage{imports: map[string]bool{}, testImports: map[string]bool{}, tests: map[string][]string{}, decls: map[string]*declaration{}, testOnly: map[string]bool{}}
+			pkg = &goPackage{imports: map[string]bool{}, testImports: map[string]bool{}, tests: map[string][]string{}, decls: map[string]*declaration{}, followed: map[string]bool{}}
 			g.packages[dir] = pkg
 		}
 		pkg.files = append(pkg.files, file)
 		isTest := strings.HasSuffix(file, "_test.go")
-		pkg.testOnly[file] = isTest
+		pkg.followed[file] = isTest
 		aliases := map[string]string{}
 		pathAliases := map[string]bool{}
 		for _, imp := range parsed.Imports {
@@ -81,20 +81,21 @@ func (g *Graph) readGo() error {
 				}
 				if isTest && strings.HasPrefix(n.Name.Name, "Test") && n.Name.Name != "TestMain" && n.Recv == nil {
 					pkg.tests[n.Name.Name] = append(pkg.tests[n.Name.Name], file)
-				} else if isTest {
-					pkg.testOnly[file] = false
+				} else if isTest && n.Recv == nil && unreferencedEntry(n.Name.Name) {
+					pkg.followed[file] = false
 				}
 			case *ast.GenDecl:
 				if n.Tok == token.IMPORT {
 					continue
 				}
-				if isTest {
-					pkg.testOnly[file] = false
-				}
 				for _, spec := range n.Specs {
 					switch s := spec.(type) {
 					case *ast.ValueSpec:
 						for _, name := range s.Names {
+							// The initializer of a blank variable runs for each test.
+							if isTest && name.Name == "_" {
+								pkg.followed[file] = false
+							}
 							names = append(names, name.Name)
 						}
 					case *ast.TypeSpec:
@@ -103,6 +104,9 @@ func (g *Graph) readGo() error {
 				}
 			}
 			decl := &declaration{inputs: map[string]bool{}, refs: map[string]bool{}}
+			if isTest {
+				decl.inputs[file] = true
+			}
 			joined := map[*ast.BasicLit]bool{}
 			ast.Inspect(node, func(n ast.Node) bool {
 				switch n := n.(type) {
@@ -176,6 +180,21 @@ func (g *Graph) readGo() error {
 		}
 	}
 	return nil
+}
+
+// unreferencedEntry reports a function of a test file that the Go tool or the
+// runtime calls, so no declaration refers to it: a change to it reaches tests
+// that the declaration graph cannot name.
+func unreferencedEntry(name string) bool {
+	if name == "init" || name == "TestMain" {
+		return true
+	}
+	for _, prefix := range []string{"Fuzz", "Benchmark", "Example"} {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func receiverName(expr ast.Expr) string {

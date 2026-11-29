@@ -2,6 +2,7 @@ package ciplan
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -242,15 +243,61 @@ func TestPureCompilerTestChangesUseConsumerLane(t *testing.T) {
 	}
 }
 
-func TestSharedCompilerTestHelperKeepsItsWholeLane(t *testing.T) {
+func TestCompilerTestHelperSelectsTheTestsThatUseIt(t *testing.T) {
 	_, root := fixture(t)
-	write(t, root, "internal/testing/e2ecompiler/helper_test.go", "package e2ecompiler\nfunc helper() {}\n")
+	write(t, root, "internal/testing/e2ecompiler/helper_test.go", "package e2ecompiler\nconst helperSource = \"x\"\nfunc helper() string { return helperSource }\n")
+	write(t, root, "internal/testing/e2ecompiler/user_test.go", "package e2ecompiler\nimport \"testing\"\nfunc TestUser(t *testing.T) { helper() }\nfunc TestBystander(t *testing.T) {}\n")
 	g, err := Load(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !g.Select([]string{"internal/testing/e2ecompiler/helper_test.go"}).Lanes["test-e2e-selfhost"] {
-		t.Fatal("a shared test helper must retain full package coverage")
+	p := g.Select([]string{"internal/testing/e2ecompiler/helper_test.go"})
+	if p.Full || p.Lanes["test-e2e-selfhost"] || p.Lanes["macos"] || !p.Lanes["test-affected"] {
+		t.Fatalf("a helper of one test selects the lanes of its package: %+v", p.Lanes)
+	}
+	if got := p.Tests["internal/testing/e2ecompiler"]; !slices.Equal(got, []string{"TestUser"}) {
+		t.Fatalf("tests = %v, want the one test that calls the helper", got)
+	}
+}
+
+func TestWidelyUsedCompilerTestHelperKeepsItsWholeLane(t *testing.T) {
+	_, root := fixture(t)
+	users := "package e2ecompiler\nimport \"testing\"\n"
+	for i := 0; i <= affectedLimit; i++ {
+		users += fmt.Sprintf("func TestUser%d(t *testing.T) { helper() }\n", i)
+	}
+	write(t, root, "internal/testing/e2ecompiler/helper_test.go", "package e2ecompiler\nfunc helper() {}\n")
+	write(t, root, "internal/testing/e2ecompiler/users_test.go", users)
+	g, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := g.Select([]string{"internal/testing/e2ecompiler/helper_test.go"})
+	if !p.Lanes["test-e2e-selfhost"] || !p.Lanes["macos"] || !p.MacosFull || p.Lanes["test-affected"] {
+		t.Fatalf("a helper of more tests than the affected lane takes must run the lanes of its package: %+v", p.Lanes)
+	}
+}
+
+// The Go tool and the runtime call these functions, so no declaration refers
+// to them and the graph cannot name the tests that they reach.
+func TestCompilerTestFileWithAnUnreferencedEntryKeepsItsWholeLane(t *testing.T) {
+	for name, source := range map[string]string{
+		"init":     "func init() {}\n",
+		"TestMain": "import \"testing\"\nfunc TestMain(m *testing.M) {}\n",
+		"fuzz":     "import \"testing\"\nfunc FuzzInput(f *testing.F) {}\n",
+		"blank":    "var _ = register()\nfunc register() int { return 0 }\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, root := fixture(t)
+			write(t, root, "internal/testing/e2ecompiler/entry_test.go", "package e2ecompiler\n"+source)
+			g, err := Load(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !g.Select([]string{"internal/testing/e2ecompiler/entry_test.go"}).Lanes["test-e2e-selfhost"] {
+				t.Fatal("the change must retain full package coverage")
+			}
+		})
 	}
 }
 
