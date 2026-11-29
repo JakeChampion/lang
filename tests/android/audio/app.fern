@@ -2,11 +2,14 @@
 // JNI calls from the loop thread. At the first Resume it checks the
 // RECORD_AUDIO permission, reads half a second from the microphone, plays
 // half a second of a 400 Hz square wave, logs what happened, and finishes.
+// It plays a stereo tone two more times: with the writes of a Music stream,
+// and through the data callback of a Buffered stream.
 import "std/android";
 import "std/android/launch";
 import "std/android/audio";
 import "std/log";
 import "./tone";
+import "./ring";
 
 struct App { ctx: usize, done: boolean }
 
@@ -63,6 +66,22 @@ function check(ctx: usize): void {
   speaker.close();
   log.warn("audiotest: playback rate " + speaker.rate.to_string() + ", wrote " + wrote.to_string() + " samples");
   play_music();
+  play_buffered();
+}
+
+// The same tone through the ring of a Buffered stream. The audio thread of
+// the device takes the samples while this thread sleeps.
+function play_buffered(): void {
+  let m = audio.buffered(44100, 2);
+  let report = ring.play(m, (): void => sleep_ms(20i64));
+  if (report.started) {
+    log_format("buffered", m.stream_format());
+    log_timestamp("buffered timestamp", m.timestamp());
+    log_underruns("buffered", m.xrun_count());
+    m.pause();
+  }
+  m.close();
+  log.warn("audiotest: buffered rate " + m.rate.to_string() + ", channels " + m.channels.to_string() + ", " + report.line());
 }
 
 // A stereo stream of music: a tone on the left channel only. The stream

@@ -3,6 +3,7 @@
 // number of the first check that fails.
 import "std/android/audio";
 import "std/audio/pcm";
+import "std/option";
 import "std/bench";
 
 @import("libaaudio.so", "mock_pull")
@@ -188,6 +189,11 @@ pub function main(): i32 {
   if (flushes() != 1 || m.write([13, 14]) != 2 || !m.start() || pull(1) != 0 || pulled(2) != "13,14") {
     return 7;
   }
+  // The history starts again at a flush: the samples that it dropped did
+  // not play.
+  if (joined(m.recent(100)) != "13,14") {
+    return 16;
+  }
   // A sample out of range is clipped, and an odd sample waits for its frame.
   if (m.write([40000, -40000, 7]) != 2 || pull(1) != 0 || pulled(2) != "32767,-32768") {
     return 8;
@@ -199,6 +205,15 @@ pub function main(): i32 {
   }
   if (pull(3) != 0 || pulled(6) != "100,101,102,103,104,105" || m.write([1, 2, 3, 4, 5, 6, 7, 8]) != 6) {
     return 10;
+  }
+  let Some(format) = m.stream_format() else {
+    return 13;
+  };
+  if (format.channels != 2 || format.sample_format != 1) {
+    return 14;
+  }
+  if (audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }.stream_format().is_some()) {
+    return 15;
   }
   m.close();
   if (closed() != 1) {

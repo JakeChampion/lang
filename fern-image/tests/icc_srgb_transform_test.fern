@@ -1,0 +1,152 @@
+import "../packages/codecs/icc/srgb_transform";
+import "../packages/codecs/icc/srgb_destination";
+import "../packages/codecs/icc/matrix_trc_eval";
+import "../packages/codecs/icc/matrix_model";
+import "../packages/codecs/icc/matrix_solve";
+import "../packages/codecs/icc/curv_eval";
+import "../packages/codecs/icc/envelope";
+import "../packages/codecs/icc/tag_data";
+import "std/test";
+
+function never(): boolean {
+  return false;
+}
+
+function frozen(): Result[matrix_model.ForwardData, matrix_model.ModelError] {
+  let input = match (read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc")) { Ok(value) => value, Err(_) => [] };
+  return matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), never);
+}
+
+function linear(data: matrix_model.ForwardData, matrix: i32[]): matrix_model.ForwardData {
+  return matrix_model.ForwardData { ...data, matrix: matrix, red: tag_data.Identity, green: tag_data.Identity, blue: tag_data.Identity };
+}
+
+function run(data: matrix_model.ForwardData, r: i32, g: i32, b: i32): Result[srgb_destination.Srgb8, srgb_transform.TransformError] {
+  return srgb_transform.transform(data, srgb_transform.DeviceRgb8 { r: r as u8, g: g as u8, b: b as u8 }, matrix_trc_eval.default_limits(), never);
+}
+
+function bytes(result: Result[srgb_destination.Srgb8, srgb_transform.TransformError], r: i32, g: i32, b: i32): boolean {
+  return match (result) { Ok(out) => out.r as i32 == r && out.g as i32 == g && out.b as i32 == b, _ => false };
+}
+
+function frozen_identity(): test.TestOutcome {
+  let Ok(data) = frozen() else {
+    return test.fail("frozen profile fixture");
+  };
+  for level in 0..256 {
+    if (!bytes(run(data, level, level, level), level, level, level)) {
+      return test.fail(f"gray axis at {level}");
+    }
+  }
+  for (r, g, b) in [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (0, 128, 128), (64, 0, 64)] {
+    if (!bytes(run(data, r, g, b), r, g, b)) {
+      return test.fail("primaries and secondaries");
+    }
+  }
+  return test.pass();
+}
+
+function source_curves(): test.TestOutcome {
+  let Ok(original) = frozen() else {
+    return test.fail("frozen profile fixture");
+  };
+  let data = linear(original, srgb_destination.matrix());
+  if (!bytes(run(data, 128, 128, 128), 188, 188, 188) || !bytes(run(data, 255, 255, 255), 255, 255, 255) || !bytes(run(data, 0, 0, 0), 0, 0, 0)) {
+    return test.fail("linear source values");
+  }
+  let square = matrix_model.ForwardData { ...data, red: tag_data.Gamma(512), green: tag_data.Gamma(512), blue: tag_data.Gamma(512) };
+  if (!bytes(run(square, 64, 128, 192), 71, 137, 198)) {
+    return test.fail("gamma source curves");
+  }
+  let raised = matrix_model.ForwardData { ...data, red: tag_data.Samples([4096, 65535]), green: tag_data.Samples([0, 61439]), blue: tag_data.Samples([65535, 0]) };
+  return test.assert_true(bytes(run(raised, 0, 0, 0), 71, 0, 255));
+}
+
+function clipping(): test.TestOutcome {
+  let Ok(original) = frozen() else {
+    return test.fail("frozen profile fixture");
+  };
+  let wide = linear(original, [52278, 8860, 2051, 18874, 46655, 7, 0, 0, 54060]);
+  if (!bytes(run(wide, 0, 255, 0), 0, 255, 0) || !bytes(run(wide, 255, 0, 0), 255, 0, 0)) {
+    return test.fail("each linear channel clips independently");
+  }
+  return test.assert_true(bytes(run(wide, 255, 255, 255), 255, 255, 255));
+}
+
+function admission(): test.TestOutcome {
+  let Ok(original) = frozen() else {
+    return test.fail("frozen profile fixture");
+  };
+  let data = linear(original, srgb_destination.matrix());
+  for (model, limits, error) in [
+    (data, matrix_trc_eval.EvalLimits { max_samples: 0 }, matrix_trc_eval.EvalError.Limit),
+    (matrix_model.ForwardData { ...data, requested_intent: envelope.Intent.Perceptual }, matrix_trc_eval.default_limits(), matrix_trc_eval.EvalError.Intent),
+    (matrix_model.ForwardData { ...data, requested_intent: envelope.Intent.Saturation }, matrix_trc_eval.default_limits(), matrix_trc_eval.EvalError.Intent),
+    (matrix_model.ForwardData { ...data, requested_intent: envelope.Intent.Absolute }, matrix_trc_eval.default_limits(), matrix_trc_eval.EvalError.Intent),
+    (matrix_model.ForwardData { ...data, matrix: [] }, matrix_trc_eval.default_limits(), matrix_trc_eval.EvalError.Shape),
+  ] {
+    let polls = cell_new(0);
+    let result = srgb_transform.transform(model, srgb_transform.DeviceRgb8 { r: 128, g: 128, b: 128 }, limits, (): boolean => {
+      polls.set(polls.get() + 1);
+      return false;
+    });
+    if (polls.get() != 0 || match (result) { Err(srgb_transform.TransformError.Source(actual)) => actual != error, _ => true }) {
+      return test.fail("limit, intent, and shape errors before callbacks");
+    }
+  }
+  let bad = matrix_model.ForwardData { ...data, green: tag_data.Gamma(0) };
+  return test.assert_true(match (run(bad, 1, 2, 3)) { Err(srgb_transform.TransformError.Source(matrix_trc_eval.EvalError.Curve(curv_eval.EvalError.Value))) => true, _ => false });
+}
+
+function destination_domain(): test.TestOutcome {
+  let Ok(original) = frozen() else {
+    return test.fail("frozen profile fixture");
+  };
+  let edge = linear(original, [131072, 0, 0, 0, 65536, 0, 0, 0, 65536]);
+  if (!bytes(run(edge, 255, 0, 0), 255, 0, 106)) {
+    return test.fail("XYZ at the edge of the solve domain");
+  }
+  let outside = linear(original, [131073, 0, 0, 0, 65536, 0, 0, 0, 65536]);
+  let polls = cell_new(0);
+  let result = srgb_transform.transform(outside, srgb_transform.DeviceRgb8 { r: 255, g: 0, b: 0 }, matrix_trc_eval.default_limits(), (): boolean => {
+    polls.set(polls.get() + 1);
+    return false;
+  });
+  if (polls.get() != 10) {
+    return test.fail("the domain error comes before the destination polls");
+  }
+  return test.assert_true(match (result) { Err(srgb_transform.TransformError.Destination(matrix_solve.SolveError.Unsupported)) => true, _ => false });
+}
+
+function cancellation(): test.TestOutcome {
+  let Ok(original) = frozen() else {
+    return test.fail("frozen profile fixture");
+  };
+  let data = linear(original, srgb_destination.matrix());
+  for stop in 1..14 {
+    let polls = cell_new(0);
+    let result = srgb_transform.transform(data, srgb_transform.DeviceRgb8 { r: 64, g: 128, b: 192 }, matrix_trc_eval.default_limits(), (): boolean => {
+      polls.set(polls.get() + 1);
+      return polls.get() == stop;
+    });
+    if (stop <= 12) {
+      if (polls.get() != stop || match (result) { Err(srgb_transform.TransformError.Cancelled) => false, _ => true }) {
+        return test.fail(f"cancellation at poll {stop}");
+      }
+    } else if (polls.get() != 12 || !bytes(result, 137, 188, 225)) {
+      return test.fail("twelve polls on success");
+    }
+  }
+  return test.pass();
+}
+
+pub function main(): i32 {
+  let runner = test.new("ICC sRGB transform");
+  runner = runner.it("ICC sRGB transform frozen profile identity", frozen_identity);
+  runner = runner.it("ICC sRGB transform source curves", source_curves);
+  runner = runner.it("ICC sRGB transform linear clip", clipping);
+  runner = runner.it("ICC sRGB transform admission before callbacks", admission);
+  runner = runner.it("ICC sRGB transform destination domain", destination_domain);
+  runner = runner.it("ICC sRGB transform cooperative cancellation", cancellation);
+  return runner.finish();
+}

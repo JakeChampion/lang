@@ -232,6 +232,10 @@ func diffOptionCases(t *testing.T) []invocation {
 		w(d+"/sub/z", "z "+d+"\n")
 		w(d+"/same", "s\n")
 	}
+	diffMkdir(t, dir, "wideA", "wideB")
+	w("wideA/ä", "one")
+	w("wideA/犬", "two")
+	w("wide-patterns", "[[:alpha:]]\n")
 	w("dA/only", "only\n")
 	diffMkdir(t, dir, "variants", "exact")
 	w("variants/FILE", "other\n")
@@ -384,6 +388,9 @@ func diffOptionCases(t *testing.T) []invocation {
 		c("strip trailing cr at the end", "--strip-trailing-cr", "cr3", "cr2"),
 		c("inhibit hunk merge", "--inhibit-hunk-merge", "-U1", "f1", "f2"),
 
+		{name: "exclude a wide character", args: []string{"-qr", "-x", "?", "wideA", "wideB"}, dir: dir, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "exclude a wide character class from file", args: []string{"-qr", "-X", "wide-patterns", "wideA", "wideB"}, dir: dir, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "byte exclusions in C locale", args: []string{"-qr", "-x", "?", "wideA", "wideB"}, dir: dir, env: []string{"LC_ALL=C"}},
 		c("exclude", "-r", "-x", "m*", "dA", "dB"),
 		c("exclude the operand", "-r", "-x", "dA", "dA", "dB"),
 		c("exclude a directory", "-r", "--exclude=sub", "dA", "dB"),

@@ -109,7 +109,7 @@ const RESET: string = "\x1b[0m";
 // The printer of the options. `one_file` is true when rg searches one file
 // or the standard input only. `tty` says whether the standard output is a
 // terminal, and `term_color` whether its TERM lets ripgrep write color.
-pub function printer(o: flags.Options, tty: boolean, term_color: boolean, one_file: boolean): Printer {
+pub function printer(o: flags.Options, tty: boolean, term_color: boolean, one_file: boolean, only_stdin: boolean = false): Printer {
   let p = Printer {
     mode: o.mode, invert: o.has(flags.INVERT), only_matching: o.has(flags.ONLY), line_number: false,
     after: context_lines(o.after, o.context), before: context_lines(o.before, o.context), color: false, show_name: false,
@@ -124,24 +124,24 @@ pub function printer(o: flags.Options, tty: boolean, term_color: boolean, one_fi
     field_match: o.field_match, field_context: o.field_context,
   };
   if (p.json) {
-    return p;
+    return Printer { ...p, line_number: o.line_number != 0 };
   }
-  return with_fields(p, o, tty, term_color, one_file);
+  return with_fields(p, o, tty, term_color, one_file, only_stdin);
 }
 
 // The fields around the text of a line, which --json does not write: the
 // file name, the heading, the line number, the column, the byte offset and
 // the color. A terminator gives line numbers and a heading.
-function with_fields(p: Printer, o: flags.Options, tty: boolean, term_color: boolean, one_file: boolean): Printer {
-  let column = o.has(flags.COLUMN);
+function with_fields(p: Printer, o: flags.Options, tty: boolean, term_color: boolean, one_file: boolean, only_stdin: boolean): Printer {
   let vimgrep = o.has(flags.VIMGREP);
+  let column = if (o.has(flags.COLUMN_SET)) { o.has(flags.COLUMN) } else { vimgrep };
   let color = colored(o.color, tty && term_color);
   return Printer {
     ...p, column: column, vimgrep: vimgrep, byte_offset: o.has(flags.BYTE_OFFSET), color: color,
     match_colored: color && !o.colors.matched.is_none(),
-    show_name: if (o.with_filename < 0) { !one_file } else { o.with_filename == 1 },
+    show_name: if (o.with_filename < 0) { vimgrep || !one_file } else { o.with_filename == 1 },
     heading: !vimgrep && (if (o.heading < 0) { tty } else { o.heading == 1 }),
-    line_number: if (o.line_number < 0) { tty || column } else { o.line_number == 1 },
+    line_number: if (o.line_number < 0) { tty && !only_stdin || column || vimgrep } else { o.line_number == 1 },
   };
 }
 
@@ -546,7 +546,7 @@ function as_is(p: Printer): boolean {
 // and a context line `-`.
 function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, start: i32, end: i32, ln: i32, sep: string): void {
   if (p.json) {
-    jsonl.line(h, json_kind(sep), name, s.text, start, end, ln, json_matches(p, re, s, start, end, sep));
+    jsonl.line(h, json_kind(sep), name, s.text, start, end, if (p.line_number) { Some(ln) } else { None }, json_matches(p, re, s, start, end, sep));
     return;
   }
   let w = shown(p, s, start, end);
@@ -607,14 +607,14 @@ function push_only_text(p: Printer, h: usize, text: string): void {
 }
 
 // --vimgrep: the whole line once for each match, with the column of the
-// match unless --no-column comes after it.
+// match unless --no-column is set.
 // With -r, the line has each match replaced, and the column is that of the
 // replacement. Only the match of the row has color.
 function push_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: string, start: i32, line: string, ln: i32, eol: string): void {
   let m = marked_spans(p, re, line);
   let k = 0;
   while (k < m.spans.len()) {
-    push_prefix(p, h, name, ln, m.spans[k] + 1, start, ":");
+    push_prefix(p, h, name, ln, m.spans[k] + 1, start + m.spans[k], ":");
     let from = if (p.trim) { trim_start(m.text) } else { 0 };
     let long = p.max_columns > 0 && m.text.len() - from > p.max_columns;
     let spans = if (long && !p.preview || !p.match_colored) { m.spans } else { [m.spans[k], m.spans[k + 1]] };
@@ -1415,7 +1415,7 @@ function block_matches(ms: i32[], lo: i32, hi: i32): i32[] {
 function push_block(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): void {
   if (p.json) {
     let end = if (hi > lo && s.text[hi - 1] as i32 == s.term) { hi - 1 } else { hi };
-    jsonl.line(h, "match", name, s.text, lo, end, ln, shifted(found, -lo));
+    jsonl.line(h, "match", name, s.text, lo, end, if (p.line_number) { Some(ln) } else { None }, shifted(found, -lo));
   } else if (p.only_matching) {
     push_block_only(p, re, h, name, s, lo, hi, ln, found);
   } else if (p.vimgrep) {

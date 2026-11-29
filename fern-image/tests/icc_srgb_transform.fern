@@ -1,0 +1,118 @@
+import "../packages/codecs/icc/srgb_transform";
+import "../packages/codecs/icc/matrix_trc_eval";
+import "../packages/codecs/icc/matrix_model";
+import "../packages/codecs/icc/envelope";
+import "../packages/codecs/icc/tag_data";
+
+function never(): boolean {
+  return false;
+}
+
+function signed(input: [u8], at: i32): i32 {
+  let value = input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64;
+  return (if (value >= 2147483648i64) { value - 4294967296i64 } else { value }) as i32;
+}
+
+function read_curve(input: [u8], at: i32): Result[(tag_data.CurveData, i32), i32] {
+  if (at < 0 || at as i64 + 12i64 > input.len() as i64) {
+    return Err(4);
+  }
+  let kind = signed(input, at);
+  let parameter = signed(input, at + 4);
+  let count = signed(input, at + 8);
+  at += 12;
+  if (kind < 0 || kind > 3 || count < 0 || count > 65537 || at as i64 + count as i64 * 4i64 > input.len() as i64) {
+    return Err(4);
+  }
+  if (kind <= 1 && count != 0 || (kind == 0 || kind == 2) && parameter != 0) {
+    return Err(4);
+  }
+  let values: i32[] = [];
+  for index in 0..count {
+    values = values.append(signed(input, at + index * 4));
+  }
+  at += count * 4;
+  let value = match (kind) { 0 => tag_data.Identity, 1 => tag_data.Gamma(parameter), 2 => tag_data.Samples(values), _ => tag_data.Parametric(tag_data.ParametricData { function_type: parameter, coefficients: values }) };
+  return Ok((value, at));
+}
+
+function explicit(input: [u8], count: i32, base: matrix_model.ForwardData): Result[matrix_model.ForwardData, i32] {
+  let at = 28;
+  if (at + count * 4 > input.len()) {
+    return Err(4);
+  }
+  let matrix: i32[] = [];
+  for index in 0..count {
+    matrix = matrix.append(signed(input, at + index * 4));
+  }
+  let (red, next) = read_curve(input, at + count * 4)?;
+  let (green, after) = read_curve(input, next)?;
+  let (blue, end) = read_curve(input, after)?;
+  if (end != input.len()) {
+    return Err(4);
+  }
+  return Ok(matrix_model.ForwardData { ...base, matrix: matrix, red: red, green: green, blue: blue });
+}
+
+function model(input: [u8], profile: i32, count: i32): Result[matrix_model.ForwardData, i32] {
+  let Ok(bytes) = read_file_bytes(f"source-{if (profile < 0) { 0 } else { profile }}.icc") else {
+    return Err(2);
+  };
+  let Ok(data) = matrix_model.read(bytes[:], envelope.Intent.Relative, matrix_model.default_limits(), never) else {
+    return Err(2);
+  };
+  if (profile >= 0) {
+    if (input.len() != 28 || count != 0) {
+      return Err(4);
+    }
+    return Ok(data);
+  }
+  return explicit(input, count, data);
+}
+
+function emit(path: string): i32 {
+  let Ok(input) = read_file_bytes(path) else {
+    return 2;
+  };
+  if (input.len() < 28 || input.len() > 1048576 || input[0] != b'F' || input[1] != b'S' || input[2] != b'T' || input[3] != b'1') {
+    return 3;
+  }
+  let request = signed(input[:], 4);
+  let maximum = signed(input[:], 8);
+  let stop = signed(input[:], 12);
+  let profile = signed(input[:], 16);
+  let count = signed(input[:], 20);
+  if (request < 0 || request > 3 || stop < 0 || profile < -1 || profile > 15 || count < 0 || count > 10 || input[27] != 0) {
+    return 4;
+  }
+  let data = match (model(input[:], profile, count)) { Ok(value) => value, Err(code) => { return code; } };
+  let requested = match (request) { 0 => envelope.Intent.Perceptual, 1 => envelope.Intent.Relative, 2 => envelope.Intent.Saturation, _ => envelope.Intent.Absolute };
+  let polls = cell_new(0);
+  let result = srgb_transform.transform(matrix_model.ForwardData { ...data, requested_intent: requested }, srgb_transform.DeviceRgb8 { r: input[24], g: input[25], b: input[26] }, matrix_trc_eval.EvalLimits { max_samples: maximum }, (): boolean => {
+    polls.set(polls.get() + 1);
+    return stop != 0 && polls.get() == stop;
+  });
+  match (result) {
+    Ok(v) => {
+      print(f"transform {path} ok {polls.get()} {v.r as i32} {v.g as i32} {v.b as i32}");
+    },
+    Err(error) => {
+      print(f"transform {path} error {error.to_debug()} {polls.get()}");
+    }
+  }
+  return 0;
+}
+
+function main(): i32 {
+  let paths = args();
+  if (paths.len() < 2) {
+    return 1;
+  }
+  for index in 1..paths.len() {
+    let code = emit(paths[index]);
+    if (code != 0) {
+      return code;
+    }
+  }
+  return 0;
+}

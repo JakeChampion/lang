@@ -1,4 +1,5 @@
 import "./libc_ctype";
+import "./locale";
 import "std/utf8";
 
 trait PatternInput {
@@ -385,6 +386,12 @@ pub function fnmatch_bytes(pat: [u8], s: [u8]): boolean {
 
 pub function fnmatch_bytes_text(pat: [u8], s: string): boolean {
   return fn_match(BytesInput { data: pat }, 0, s, 0, 0) > 0;
+}
+
+// glibc's C collation orders wide bracket ranges by code point.
+pub function c_collation(): boolean {
+  let name = locale.category_name("LC_COLLATE").to_ascii_lower();
+  return target_os() == "linux" && (name == "c" || name == "posix" || name == "c.utf-8" || name == "c.utf8");
 }
 
 // The caller has already validated and decoded the pattern. Like GNU

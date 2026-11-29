@@ -12,7 +12,8 @@ import (
 // its count, and the caller takes it back. The record needs no box. A caller
 // that keeps the record whole builds it again, and a caller that never reads
 // a counted lane releases it. A tuple with a reference after its first
-// element keeps its box.
+// element keeps its box. A field of an enum with a payload is a counted
+// reference, as a record field is.
 func TestSelfHostCountedResultLanes(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
@@ -36,6 +37,8 @@ const countedResultLanesMain = `import "std/bench";
 
 struct Mixed { n: i32, body: u8[], m: i32 }
 struct Named { id: i32, name: string, tag: string, k: i32 }
+struct Why { n: i32, cause: Cause, m: i32 }
+enum Cause { Gone, Text(u8[]) }
 
 @noinline function lent(i: i32, x: u8[]): Mixed {
   return Mixed { n: i, body: x, m: i * 2 };
@@ -58,6 +61,17 @@ struct Named { id: i32, name: string, tag: string, k: i32 }
   return Named { id: i, name: s, tag: s + "!", k: i + 1 };
 }
 
+@noinline function why(i: i32, x: u8[]): Why {
+  if (i % 2 == 0) {
+    return Why { n: i, cause: Text(x), m: 1 };
+  }
+  return Why { n: i, cause: Gone, m: 2 };
+}
+
+@noinline function lent_why(i: i32, c: Cause): Why {
+  return Why { n: i, cause: c, m: 3 };
+}
+
 @noinline function middle(i: i32, x: u8[]): (i32, u8[], i32) {
   return (i, x, i + 5);
 }
@@ -75,7 +89,22 @@ function main(): i32 {
     let r = lent(i, x);
     t += r.n;
   }
+  let held = Text(x);
+  for i in 0..1000 {
+    let r = lent_why(i, held);
+    t += r.n + r.m;
+    if let Text(b) = r.cause {
+      t += b.len();
+    }
+  }
   let made = bench.alloc_count() - a0;
+  for i in 0..100 {
+    let r = why(i, x);
+    t += r.n + r.m;
+    if let Text(b) = r.cause {
+      t += b.len();
+    }
+  }
   for i in 0..100 {
     let r = fresh(i);
     t += r.body[1] as i32 + r.m;
@@ -105,7 +134,7 @@ function main(): i32 {
     t += r.body.len() + r.n;
   }
   print(t.to_string() + " " + made.to_string());
-  if (t != 3022350) {
+  if (t != 3532050) {
     return 1;
   }
   if (made != 0) {
