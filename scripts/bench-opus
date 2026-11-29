@@ -48,6 +48,10 @@ def run(program, *arguments):
     return subprocess.check_output([str(program), *map(str, arguments)], text=True)
 
 
+def sha256_file(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
 def framed(lines):
     data = bytearray()
     for line in lines:
@@ -69,8 +73,10 @@ def main():
     library = ctypes.util.find_library('opus')
     if not library:
         raise SystemExit('libopus is required')
-    library = next((str(p) for d in ['/usr/lib', '/usr/lib64', f'/usr/lib/{os.uname().machine}-linux-gnu']
-                    for p in Path(d).glob(library) if p.exists()), library)
+    search = os.environ['LD_LIBRARY_PATH'].split(os.pathsep) if 'LD_LIBRARY_PATH' in os.environ else []
+    search += ['/usr/lib', '/usr/lib64', f'/usr/lib/{os.uname().machine}-linux-gnu']
+    if not Path(library).is_absolute():
+        library = next((str((Path(d) / library).resolve()) for d in search if (Path(d) / library).is_file()), library)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         fern, c = tmp / 'fern', tmp / 'c'
@@ -93,6 +99,8 @@ def main():
         difference = max(abs(x - y) for x, y in zip(a, b))
         assert difference <= 0.000001, difference
 
+        encode_bytes = {side: sum(len(packet) // 2 for packet in packets) * args.iterations
+                        for side, packets in [('fern', fern_packets), ('libopus', c_packets)]}
         seconds = {f'{side}_{mode}': [] for side in ['fern', 'libopus'] for mode in ['encode', 'decode']}
         checksums = {}
         for trial in range(args.trials):
@@ -100,6 +108,8 @@ def main():
             for side, program in (order if trial % 2 == 0 else order[::-1]):
                 for mode, path in [('encode', pcm), ('decode', stream)]:
                     ns, checksum = run(program, mode, path, args.iterations, args.bitrate, 'time').split()
+                    if mode == 'encode' and int(checksum) != encode_bytes[side]:
+                        raise SystemExit(f"{side} trial {trial + 1}: encoded {checksum} bytes, expected {encode_bytes[side]}")
                     seconds[f'{side}_{mode}'].append(int(ns) / 1e9)
                     checksums.setdefault((side, mode), set()).add(checksum)
         assert all(len(values) == 1 for values in checksums.values())
@@ -108,8 +118,12 @@ def main():
         median = {name: statistics.median(values) for name, values in seconds.items()}
         print(json.dumps({
             'machine': platform.platform(), 'cpu': platform.processor() or os.uname().machine,
-            'compiler_sha256': hashlib.sha256(Path(compiler).read_bytes()).hexdigest(),
-            'libopus': library, 'libopus_sha256': hashlib.sha256(Path(library).read_bytes()).hexdigest(),
+            'compiler_sha256': sha256_file(compiler),
+            'libopus': library, 'libopus_sha256': sha256_file(library),
+            'input_sha256': {'speech_f32le': sha256_file(pcm), 'libopus_framed_packets': sha256_file(stream)},
+            'driver_sha256': {'fern': sha256_file(fern), 'libopus': sha256_file(c)},
+            'source_sha256': {path: sha256_file(path) for path in
+                              ['scripts/bench-opus', 'bench/audio/opus_codec.fern', 'scripts/audio-reference/opus_bench.c']},
             'sample_rate': 48000, 'channels': 1, 'frame_ms': 20, 'bitrate': args.bitrate, 'complexity': 5,
             'audio_seconds_per_run': audio, 'trials': args.trials,
             'identical_packets': f'{same}/{len(c_packets)}', 'max_decode_difference': difference,
