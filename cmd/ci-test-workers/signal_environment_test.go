@@ -65,7 +65,7 @@ func TestWorkerStreamExitStatus(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			var console bytes.Buffer
-			err := runTestStream(ctx, config{binary: binary, format: "standard-verbose", timeout: time.Second}, []string{"TestStreamFixture"}, 1, 0, path, &console)
+			_, err := runTestStream(ctx, config{binary: binary, format: "standard-verbose", timeout: time.Second}, []string{"TestStreamFixture"}, 1, 0, path, &console, nil)
 			if (err != nil) != (code != 0) {
 				t.Fatalf("exit %d: run error = %v\n%s", code, err, &console)
 			}
@@ -73,7 +73,7 @@ func TestWorkerStreamExitStatus(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := verify(bytes.NewReader(data), []string{"TestStreamFixture"}); err != nil {
+			if _, err := verify(bytes.NewReader(data), []string{"TestStreamFixture"}, false); err != nil {
 				t.Fatalf("expected a complete PASS stream independent of binary exit: %v\n%s", err, data)
 			}
 		})
@@ -93,7 +93,8 @@ func TestWorkerStreamCancellation(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- runTestStream(ctx, config{binary: binary, format: "standard-verbose", timeout: time.Minute}, []string{"TestStreamFixture"}, 1, 0, filepath.Join(dir, "events.jsonl"), &bytes.Buffer{})
+		_, err := runTestStream(ctx, config{binary: binary, format: "standard-verbose", timeout: time.Minute}, []string{"TestStreamFixture"}, 1, 0, filepath.Join(dir, "events.jsonl"), &bytes.Buffer{}, nil)
+		done <- err
 	}()
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()

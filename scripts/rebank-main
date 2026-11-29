@@ -13,8 +13,9 @@
 #                  FERN_PERF_CORRECTED_OUT, at any depth. The name of a file is
 #                  the name of its baseline in .github/.
 #
-# A ROW MOVES AT MOST FERN_REBANK_MAX_DRIFT PERCENT (5). A larger move stays
-# off its pin, the lane stays red on main, and a person examines it.
+# A ROW RISES AT MOST FERN_REBANK_MAX_DRIFT PERCENT (5). A larger rise stays
+# off its pin, the lane stays red on main, and a person examines it. A row
+# that falls is an improvement, and it moves by any amount.
 #
 # A BASELINE THAT CHANGED AFTER MEASURED_SHA IS LEFT. Someone set its rows
 # from a newer measurement, and the rows here are older.

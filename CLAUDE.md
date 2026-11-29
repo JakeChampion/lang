@@ -169,7 +169,9 @@ branch until green. Subscribe to PR activity (`subscribe_pr_activity`)
 without being asked — the user prefers that to manual CI polling. Pause only for
 a genuine fork (an ambiguous review comment, an architectural decision).
 
-**Every pull request runs the full suite.** The lane table in
+**Every pull request runs the full suite**, less the main-only variants
+("Main-only variants" in `docs/TEST-GATES.md`: the fuzz lane and five stdlib
+suite legs, which the `ci-full` label adds). The lane table in
 `.github/workflows/ci.yml` skips only the lanes a change cannot reach. "Green"
 on a PR means `CI verdict`: Lint and every lane the change reaches
 (`docs/TEST-GATES.md`). Main runs the same suite after the merge, and
@@ -202,7 +204,7 @@ When a lane reports a row moved, in either direction, pin the lane's measured
 value (`scripts/rebank FILE` takes the rows of the job summary) and push. The reason goes in the commit message, never in the file: a
 note per move makes each open PR conflict. The owner has said so. Do not ask
 again. A row that your change does not move belongs to main: the `rebank-main`
-job of the Perf lane sets it after the merge (5% a row at most), so bring main
+job of the Perf lane sets it after the merge (a rise of 5% a row at most), so bring main
 in and do not pin it.
 
 **One red lane cancels the rest.** When a lane concludes `failure` the rest of
@@ -211,7 +213,8 @@ the run is cancelled to hand the lock to the next PR — so a red PR shows one
 bug to chase. One comment on the PR (`pr-ci-report.yml`) names each failed
 job and test, with the lines of the log that show it: read it first. Push the
 fix and the next round starts clean. Label the PR
-`ci-full` when you need every failure of one round at once.
+`ci-full` when you need every failure of one round at once: it also makes
+the PR run every lane.
 
 **Check mergeability on every wake-up, not just CI.** A PR can be green and
 unmergeable, and webhooks do not reliably announce the transition — main moves

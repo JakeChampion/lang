@@ -9,15 +9,7 @@ import (
 func WriteDateParserBytesFixture(t testing.TB) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range []string{"datetime", "timefmt", "gnu"} {
-		lib, err := os.ReadFile(RepoPath("coreutils", "lib", name+".fern"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, name+".fern"), lib, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	CopyCoreutilsLib(t, dir, "datetime", "timefmt", "gnu")
 	source := `import "./datetime";
 import "std/tz";
 import "std/utf8";
