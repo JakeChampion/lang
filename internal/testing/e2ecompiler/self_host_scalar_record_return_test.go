@@ -127,14 +127,14 @@ var scalarReturnCases = []struct{ name, source, want string }{
 	{"cleanup-pressure", scalarRecordPressure, "0\n"},
 	{"padding-tail-arguments", scalarPaddingTail, "0\n"},
 	{"reference-field", scalarRecordReference, "0\n"},
-	{"five-fields", scalarRecordFive, "1000\n"},
+	{"five-fields", scalarRecordFive, "0\n"},
 	{"escaping-result", scalarRecordEscapes, "1000\n"},
 	{"update-donor", scalarRecordUpdateDonor, "1000\n"},
 	{"inferred-donor", scalarRecordInferredDonor, "1000\n"},
 	{"function-value", scalarRecordFunctionValue, "1000\n"},
 	{"finalizer", scalarRecordFinalizer, "1000\n"},
 	{"tuple-lanes", scalarTupleLanes, "0\n"},
-	{"tuple-boxed", scalarTupleBoxed, "2000\n"},
+	{"tuple-area", scalarTupleArea, "0\n"},
 }
 
 const scalarTupleLanes = `import "std/i64";
@@ -151,7 +151,7 @@ function main():i32{let before=__heap_alloc_count();let i=0;
  let count=__heap_alloc_count()-before;print(count.to_string());return 0;}
 `
 
-const scalarTupleBoxed = `import "std/i64";
+const scalarTupleArea = `import "std/i64";
 @noinline function five(i:i32):(i64,i64,i64,i64,i64){return (i as i64,2i64,3i64,4i64,5i64);}
 @noinline function held(i:i32,xs:i64[]):(i64,i64,i64[]){return (i as i64,2i64,xs);}
 function main():i32{let xs:i64[]=[17i64];let before=__heap_alloc_count();let i=0;

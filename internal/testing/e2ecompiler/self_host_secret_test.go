@@ -190,13 +190,15 @@ function pair(v: u64): (u64, u64, u64[]) {
 
 @noinline
 function key(v: u64): u64 {
-  let k = Key { half: half(v), pair: pair(v), n: 1 };
+  let ks = [Key { half: half(v), pair: pair(v), n: 1 }];
+  let k = ks[0];
   return k.half.a + k.pair.0 + k.pair.2[5] + k.half.words[5];
 }
 
 @noinline
 function plain(v: u64): u64 {
-  let k = Plain { half: half(v), pair: pair(v), n: 1 };
+  let ks = [Plain { half: half(v), pair: pair(v), n: 1 }];
+  let k = ks[0];
   return k.half.a + k.pair.0 + k.pair.2[5] + k.half.words[5];
 }
 
