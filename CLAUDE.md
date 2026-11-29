@@ -155,19 +155,16 @@ compaction summaries), and the two places this repo overrides that guidance.
 This includes small follow-ups, doc-only fixes, and comment corrections. Opening
 it IS the expected action. The loop is:
 
-> branch → commit → push → PR → subscribe → watch CI **and mergeability** →
-> the queue merges it → next task
+> branch → commit → push → PR → auto-merge → subscribe → watch CI **and
+> mergeability** → it merges → next task
 
-**Never merge a PR yourself, and never push to main.** The merge queue
-(`scripts/merge-queue`, `docs/TEST-GATES.md`) gives the `merge-queue` label to
-a PR when its `CI verdict` is green, tests it in a batch on the tip of main,
-and moves main to the tested commit. A merge outside the queue puts an
-untested tree on main. If the queue removes the label, its comment says why:
-push the fix, and the queue takes the PR again. Open a PR that must not merge
-yet as a draft, or give it the `merge-queue-hold` label.
+**Never merge a red PR, and never push to main.** Turn on auto-merge for the
+PR when you open it: GitHub merges it when its `CI verdict` is green. There is
+no merge queue, so the run of main is the only test of the merged tree. Open a
+PR that must not merge yet as a draft.
 
 Do not stop at "pushed to the branch", do not wait after opening the PR, and do
-not ask whether to queue it. If CI fails, diagnose and push fixes on the same
+not ask whether to merge it. If CI fails, diagnose and push fixes on the same
 branch until green. Subscribe to PR activity (`subscribe_pr_activity`)
 without being asked — the user prefers that to manual CI polling. Pause only for
 a genuine fork (an ambiguous review comment, an architectural decision).
@@ -178,8 +175,7 @@ on a PR means `CI verdict`: Lint and every lane the change reaches
 (`docs/TEST-GATES.md`). Main runs the same suite after the merge, and
 `main-red.yml` opens an issue per red lane. **A red main is the next task for
 whoever sees it**, ahead of new work: look for a claim on its issue, and claim
-it before you start. Give the fix the `ci-priority` label: the merge queue then
-tests and merges it before all other pull requests (`docs/TEST-GATES.md`).
+it before you start.
 
 **Open the PR EARLY.** CI is faster than this dev machine: this is a 4-core
 container where `internal/testing/e2e` runs 45+ minutes in one process, while CI shards
@@ -231,7 +227,7 @@ same way you would a red build: without being asked.
 - `unstable` = mergeable, checks still running or non-required ones failing.
   Keep waiting.
 
-**The queue merges each PR with a merge commit**, so each commit message of
+**Each PR merges with a merge commit**, so each commit message of
 the branch reaches main as it is — write them to be read. After any PR merges,
 start follow-up work from a fresh base:
 

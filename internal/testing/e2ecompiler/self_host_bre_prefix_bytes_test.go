@@ -13,18 +13,17 @@ import (
 func breBytesFixture(t *testing.T, fixture string) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range []string{"lib/bre.fern", "lib/libc_ctype.fern", "lib/glibc_ctype.fern", "lib/darwin_ctype.fern", "lib/locale.fern", "testdata/" + fixture} {
-		src, err := os.ReadFile(filepath.Join("../../../coreutils", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, src, 0o644); err != nil {
-			t.Fatal(err)
-		}
+	e2eharness.CopyCoreutilsLib(t, filepath.Join(dir, "lib"), "bre", "libc_ctype", "locale")
+	src, err := os.ReadFile(filepath.Join("../../../coreutils/testdata", fixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "testdata", fixture)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, src, 0o644); err != nil {
+		t.Fatal(err)
 	}
 	return filepath.Join(dir, "testdata", fixture)
 }

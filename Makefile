@@ -4,7 +4,8 @@ BINS     := $(addprefix build/,$(EXAMPLES))
 # diagnostics pin line and column, and testdata inputs kept as written.
 # The list goes to the formatter through xargs: one shell command that holds
 # every name passes the limit of 128 KiB for one argument.
-FERN_SRC_LIST = git ls-files -z '*.fern' '*.fern.md' | grep -z -v -e '^conformance/' -e '/testdata/'
+FERN_SRC_FILTER = grep -z -v -e '^conformance/' -e '/testdata/'
+FERN_SRC_LIST = git ls-files -z '*.fern' '*.fern.md' | $(FERN_SRC_FILTER)
 
 .PHONY: all build test vet deadcode actionlint hooks testnames freeze check-sources selfhost-cli bootstrap distcheck clean examples run-% fmt fmt-check gofmt gofmt-check lint-all ci-selftest fern-test-cache digest-check log-table-check huffman-table-check net-bench-rows-check deflate-bench-rows-check perf-history-check walkie-emulator-check native-emulator-check
 
@@ -144,7 +145,6 @@ ci-selftest:
 	@command -v node >/dev/null 2>&1 || { \
 		echo "node is not on PATH: the lint lane runs this on the runner image" >&2; exit 1; }
 	node scripts/ci-changes-selftest.mjs
-	node scripts/ci-priority-gate-selftest.mjs
 	node scripts/ci-run-affected-selftest.mjs
 	node scripts/main-red-selftest.mjs
 	node scripts/perf-gate-selftest.mjs
@@ -161,7 +161,6 @@ ci-selftest:
 	python3 -m unittest discover -s scripts -p test_gen_silk_tables.py
 	python3 -m unittest discover -s scripts -p test_rebank.py
 	python3 -m unittest discover -s scripts -p test_rebank_main.py
-	python3 -m unittest discover -s scripts -p test_merge_queue.py
 
 # Report the live state of the native-convergence freeze preconditions,
 # derived from the tree. Fails only on a
@@ -291,8 +290,9 @@ fmt: bin/fern
 # Verify every .fern source is already formatted. Prints the
 # unified-diff hunks for any file that would change and exits
 # non-zero so CI fails on unformatted submissions.
+# `make fmt-check SINCE=BASE` checks only the files that changed from BASE.
 fmt-check: bin/fern
-	@$(FERN_SRC_LIST) | xargs -0 ./bin/fern -fmt -d
+	@$(if $(SINCE),git diff --name-only -z --diff-filter=d $(SINCE) -- '*.fern' '*.fern.md' | $(FERN_SRC_FILTER),$(FERN_SRC_LIST)) | xargs -0 -r ./bin/fern -fmt -d
 
 # The Go-side counterpart to fmt / fmt-check. Go formatting drifted while
 # nothing gated it: gofmt's trailing-comment and map-literal alignment goes

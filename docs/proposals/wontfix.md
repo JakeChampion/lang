@@ -111,10 +111,11 @@ produce timings.
 is not filed as infrastructure flake, and vice versa.
 
 **Native merge queue is not being adopted.** GitHub gates it on organization
-ownership, and this repo is personal. The repository has its own queue
-(`scripts/merge-queue`, "The merge queue" in `docs/TEST-GATES.md`). It runs
-the full suite on each batch, so the lack of a path filter on `merge_group`
-does not apply to it.
+ownership, and this repo is personal. The repository had its own queue until
+2026-11-29. Pull requests merged by hand faster than a batch could finish, so
+main moved under each batch and the queue landed almost nothing. A pull
+request now merges when its `CI verdict` is green, and the run of main is the
+check on the merged tree.
 
 ## Compiler architecture
 

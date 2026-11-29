@@ -9796,17 +9796,27 @@ function view_arg_type(c: ast.ExprCall, i: i32, arg: ast.Expr, s: Scope): typein
 }
 
 // These facts depend on the function and scope, not the call summaries.
-struct SlcFunction { scope: Scope, params: string[], fixed_strings: string[] }
+struct SlcFunction { scope: Scope, params: string[] }
 
-function slice_escape_diags(fn: parser.FuncDecl, prepared: SlcFunction, sums: ViewSum[], vix: ViewIndex): SlcWalk {
+// The parameters that the result of `fn` can view. Local storage gives a
+// diagnostic and never a parameter, so this walk starts with none.
+function slice_viewed_params(fn: parser.FuncDecl, prepared: SlcFunction, sums: ViewSum[], vix: ViewIndex): string[] {
+  return slc_walk_function(fn, prepared, [], sums, vix).viewed;
+}
+
+function slice_escape_diags(fn: parser.FuncDecl, prepared: SlcFunction, sums: ViewSum[], vix: ViewIndex): util.Diag[] {
+  return slc_walk_function(fn, prepared, fixed_string_locals(fn.body, prepared.scope), sums, vix).diags;
+}
+
+function slc_walk_function(fn: parser.FuncDecl, prepared: SlcFunction, fixed_strings: string[], sums: ViewSum[], vix: ViewIndex): SlcWalk {
   let localarr: string[] = [];
   let held: string[] = [];
   let roots: i32[] = [];
-  for name in prepared.fixed_strings {
+  for name in fixed_strings {
     roots = roots.append(1);
   }
   let depths = SlcDepths { depth: 1, arrays: [], tainted: roots, held: [], vars: [], by_var: util.no_last_index(), var_depths: [] };
-  return slc_walk(fn.body, fn.name, prepared.scope, prepared.params, localarr, prepared.fixed_strings, held, sums, vix, parser.spelling_is_view(fn.ret_type), depths);
+  return slc_walk(fn.body, fn.name, prepared.scope, prepared.params, localarr, fixed_strings, held, sums, vix, parser.spelling_is_view(fn.ret_type), depths);
 }
 
 // fixed_string_locals is each `string` local that the body never reassigns: its
@@ -34839,7 +34849,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   for cfn in mod.funcs {
     let cscope = build_func_scope(cfn, st, stt, ut, methods, imports, call_impls, mod.trait_reqs);
     let cparams = view_positions(cfn);
-    slc_functions = slc_functions.append(SlcFunction { scope: cscope, params: cparams, fixed_strings: fixed_string_locals(cfn.body, cscope) });
+    slc_functions = slc_functions.append(SlcFunction { scope: cscope, params: cparams });
     slc_sums = slc_sums.append(ViewSum { key: parser.decl_key(cfn), flags: __alloc_bool(cparams.len()), fresh: false });
   }
   let slc_ix = view_index(slc_sums);
@@ -34865,14 +34875,14 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       }
       slc_clock += 1;
       slc_walked = slc_walked.with(sj, slc_clock);
-      let sjw = slice_escape_diags(mod.funcs[sj], slc_functions[sj], slc_sums, slc_ix);
+      let sj_viewed = slice_viewed_params(mod.funcs[sj], slc_functions[sj], slc_sums, slc_ix);
       let slc_positions = slc_functions[sj].params;
       let slc_cur = slc_sums[sj];
       let slc_next = slc_cur.flags;
       let slc_changed = false;
       let sp = 0;
       while (sp < slc_positions.len() && sp < slc_next.len()) {
-        if (!slc_next[sp] && name_in(slc_positions[sp], sjw.viewed)) {
+        if (!slc_next[sp] && name_in(slc_positions[sp], sj_viewed)) {
           slc_next = slc_next.with(sp, true);
           slc_changed = true;
         }
@@ -34926,7 +34936,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       }
     }
     if (returns_view_or_holder(mod.funcs[i], fsc) || slc_may_store(mod.funcs[i])) {
-      function_diags = util.append_diags(function_diags, slice_escape_diags(mod.funcs[i], slc_functions[i], slc_sums, slc_ix).diags);
+      function_diags = util.append_diags(function_diags, slice_escape_diags(mod.funcs[i], slc_functions[i], slc_sums, slc_ix));
     }
     if (mc_on) {
       function_diags = util.append_diags(function_diags, must_consume_diags(mod.funcs[i], fsc, mod.structs, mod.enums));
