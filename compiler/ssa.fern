@@ -5747,6 +5747,36 @@ function identity_operand(ins: SInst, defs: SInst[]): i32 {
 // as x + (y & 0), also folds. The pass runs after fuse_carries, because the
 // carry formulas of a chain with a constant limb hold these ANDs. The carry of
 // x + 0 + c is then the carry of x + c, so the chain continues through the add.
+// A callee extends each narrow lane of a scalar return with the signedness
+// of the lane's type, and the caller wraps it with the same signedness. On a
+// native target the extended word is already the wrapped value, so the wrap
+// of a lane that a call returns reads as the lane itself.
+pub function lane_wraps(f: SFunc, ops: ir.Op[]): SFunc {
+  let defs = inst_defs(f);
+  let flat = identity_repl(f.nvals);
+  let changed = false;
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if (ins.kind_tag == UNARY && ins.ir_kind == ir.K_INT_WRAP && ins.args.len() == 1 && ins.result >= 0 && lane_word(defs, ops, ins.args[0])) {
+        flat = flat.with(ins.result, ins.args[0]);
+        changed = true;
+      }
+    }
+  }
+  if (!changed) {
+    return f;
+  }
+  return prune_dead(rewrite_through(f, flat));
+}
+
+function lane_word(defs: SInst[], ops: ir.Op[], v: i32): boolean {
+  if (v < 0 || v >= defs.len()) {
+    return false;
+  }
+  let d = defs[v];
+  return result_word(d) && d.imm >= 0 && d.imm < ops.len() && ops[d.imm].kind_tag == ir.K_CALL_WORD && ops[d.imm].width == 64;
+}
+
 pub function fold_and_identities(f: SFunc): SFunc {
   let defs = inst_defs(f);
   let flat = identity_repl(f.nvals);

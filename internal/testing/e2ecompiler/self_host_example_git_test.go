@@ -322,6 +322,10 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-s", zero}},
 				{"", []string{"cat-file", "-e", "HEAD"}},
 				{"", []string{"cat-file", "-e", zero}},
+				{"HEAD:a.txt  \tinput label\nmissing trailing\n", []string{"cat-file", "--batch-check=%(objectmode)|%(objectname)|%(rest)"}},
+				{"info HEAD label\ncontents HEAD:a.txt\nflush\n", []string{"cat-file", "--buffer", "--batch-command=%% %(rest) %(objectsize)"}},
+				{"", []string{"cat-file", "--batch-check=%(bad)"}},
+				{"", []string{"cat-file", "--batch-check=%(unfinished"}},
 				{"ignored\n", []string{"cat-file", "--batch", "--batch-all-objects"}},
 				{"invalid command\n", []string{"cat-file", "--batch-command", "--batch-all-objects", "-Z"}},
 				{"info HEAD\ncontents " + blob + "\ninfo absent\n", []string{"cat-file", "--batch-command"}},
@@ -727,6 +731,7 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 				}
 				compare(names.String()+"nosuch\n", "cat-file", "--batch-check")
 				compare(names.String(), "cat-file", "--batch")
+				compare(names.String(), "cat-file", "--batch-check=%(objectname) %(objectsize:disk) %(deltabase)")
 				compare("", "rev-parse", "HEAD", "main", "v1", "tags/v1")
 				compare("", "rev-parse", "--short", "HEAD")
 				compare("", "cat-file", "-p", "HEAD")

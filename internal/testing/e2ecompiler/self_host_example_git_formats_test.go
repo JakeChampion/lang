@@ -159,6 +159,13 @@ func TestSelfHostExampleGitHashObject(t *testing.T) {
 					gitCompare(t, oracle, port, dir, paths, "hash-object", "--stdin-paths")
 				}
 			}
+			for _, flags := range []string{
+				"--stdin --stdin", "--stdin --stdin --no-stdin",
+				"--stdin --stdin --no-stdin --stdin", "--stdin --stdin --stdin-paths",
+				"--literally --no-literally -t commit --stdin", "--no-literally --literally -t commit --stdin",
+			} {
+				gitCompare(t, oracle, port, top, "invalid commit", append([]string{"hash-object"}, strings.Fields(flags)...)...)
+			}
 			body := func(name string) string {
 				out, _, _ := oracle.run(t, top, "", "cat-file", "-p", name)
 				return out
