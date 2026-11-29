@@ -198,6 +198,23 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			t.Run("absolute pathspecs", func(t *testing.T) {
+				outside := t.TempDir()
+				alias := filepath.Join(outside, "worktree")
+				loop := filepath.Join(outside, "loop")
+				if err := os.Symlink("loop", loop); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(top, alias); err != nil {
+					t.Fatal(err)
+				}
+				for _, dir := range []string{top, filepath.Join(top, "d")} {
+					for _, path := range []string{top, filepath.Join(top, "a.txt"), filepath.Join(alias, "d"), outside, loop} {
+						gitCompare(t, oracle, port, dir, "", "ls-tree", "-r", "HEAD", "--", path)
+						gitCompare(t, oracle, port, dir, "", "log", "--format=%H", "--", path)
+					}
+				}
+			})
 			t.Run("unrelated object directory entries", func(t *testing.T) {
 				dir := filepath.Join(top, ".git", "objects", blob[:2])
 				for _, name := range []string{"other\xff", blob[2:8] + strings.Repeat("z", len(blob)-8)} {
