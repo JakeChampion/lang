@@ -38,7 +38,14 @@ func cutCases(t *testing.T) []invocation {
 	big := cutFile(t, dir, "big", strings.Repeat("alpha:beta:gamma\n", 20000))
 	part := cutFile(t, dir, "part", "one:two\nthree:")
 
+	boundary := cutFile(t, dir, "boundary", strings.Repeat("x", 262140)+"\nabc:d\nend")
+
 	return []invocation{
+		{name: "empty field selection without delimiter", args: []string{"-f1-", "--complement", "-d:"}, stdin: "one\ntwo"},
+		{name: "empty field selection mixed records", args: []string{"-f1-", "--complement", "-d:"}, stdin: "one\nx:y\nthree\n"},
+		{name: "suppress empty field selection", args: []string{"-sf1-", "--complement", "-d:"}, stdin: "one\nx:y\nthree\n"},
+		{name: "empty selection across read boundary", args: []string{"-f1-", "--complement", "-d:", boundary}},
+		{name: "empty selection with malformed delimiter", args: []string{"-f1-", "--complement", "-d\xa0"}, stdin: "a\u00a0b\nc\xa0d\n", env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "byte one", args: []string{"-b1", f}},
 		{name: "char one", args: []string{"-c1", f}},
 		{name: "UTF-8 character ranges", args: []string{"-c", "2,4-5", "-O", ":"}, stdin: "aé猫🌱z\n", env: []string{"LC_ALL=C.UTF-8"}},

@@ -528,6 +528,77 @@ function character_delimiter(buf: u8[], from: i32, end: i32, delim: u8[]): i32 {
   return -1;
 }
 
+// GNU's byte-search path handles a chunk with no field delimiter before
+// checking whether any fields remain selected. A mixed chunk emits only
+// its record terminators. Preserve the same read and lookahead boundaries.
+function empty_fields(r: Reader, s: Settings, o: io_buffered.BufWriter): (io_buffered.BufWriter, Option[IoError]) {
+  let buf: u8[] = [];
+  let pos = 0;
+  let eof = false;
+  let failure: Option[IoError] = None;
+  let h = o.handle();
+  loop {
+    let left = buf.len() - pos;
+    if (left < 4 && !eof) {
+      let tail = array.slice(buf, pos, buf.len());
+      match (r.read_chunk_bytes(262144 - left)) {
+        Ok(bytes) => {
+          eof = bytes.len() == 0;
+          buf = if (left == 0) { bytes } else { tail.concat(bytes) };
+        },
+        Err(e) => {
+          failure = Some(e);
+          eof = true;
+          buf = tail;
+        }
+      }
+      pos = 0;
+    }
+    if (pos == buf.len()) {
+      break;
+    }
+    if (s.delim.len() == 1 && s.delim[0] as i32 == s.term) {
+      if (!s.suppress) {
+        buf_push_byte(h, s.term);
+      }
+      break;
+    }
+    let found = if (s.delim.len() == 1) { __memchr_bytes(buf, s.delim[0] as i32, pos) } else { character_delimiter(buf, pos, buf.len(), s.delim) };
+    let end = buf.len();
+    if (found < 0) {
+      if (!eof) {
+        while (end > pos && buf[end - 1] as i32 != s.term) {
+          end -= 1;
+        }
+      }
+      if (end > pos) {
+        if (!s.suppress) {
+          buf_push_bytes_range(h, buf, pos, end);
+          if (buf[end - 1] as i32 != s.term) {
+            buf_push_byte(h, s.term);
+          }
+        }
+        pos = end;
+      } else {
+        pos = buf.len();
+      }
+    } else {
+      if (!s.suppress) {
+        let term = __memchr_bytes(buf, s.term, pos);
+        while (term >= 0) {
+          buf_push_byte(h, s.term);
+          term = __memchr_bytes(buf, s.term, term + 1);
+        }
+      }
+      pos = buf.len();
+    }
+    if (buf_len(h) >= block_size()) {
+      o = gnu.flush(o);
+    }
+  }
+  return (o, failure);
+}
+
 function run(files: string[], s: Settings): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
@@ -560,6 +631,7 @@ function run(files: string[], s: Settings): i32 {
   let rec_open = false;
   let rec_ri = 0;
   let join_runs = s.out_delim == s.delim;
+  let empty_search = s.fields && !s.ws && s.r.los.len() == 0 && (!s.decode_delim || s.delim.len() > 1);
   let first_sel = s.r.los.len() > 0 && s.r.los[0] <= 1 as u64;
 
   while (true) {
@@ -605,6 +677,18 @@ function run(files: string[], s: Settings): i32 {
               have_reader = opened;
             }
           }
+        } else if (empty_search) {
+          let (writer, failure) = empty_fields(r, s, o);
+          o = writer;
+          if let Some(e) = failure {
+            o = gnu.error_out(o, gnu.quotef(name) + ": " + gnu.io_error_text(e));
+            ok = false;
+          }
+          if (!is_stdin) {
+            r.close();
+            r = stdin();
+          }
+          have_reader = false;
         } else {
           let piece: u8[] = [];
           let read_ok = true;
@@ -793,9 +877,7 @@ function run(files: string[], s: Settings): i32 {
         nd = __memchr_bytes(chunk, s.delim[0] as i32, lo);
       }
       if (nd < 0 || nd >= body) {
-        if (s.r.los.len() == 0) {
-          buf_push_byte(h, s.term);
-        } else if (!s.suppress) {
+        if (!s.suppress) {
           buf_push_bytes_range(h, buf, lo, body);
           buf_push_byte(h, s.term);
         }
