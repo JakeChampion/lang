@@ -5,13 +5,17 @@ function is_backtick(b: u8): boolean {
   return b == b'`';
 }
 
-pub function leading_ws(s: string): string {
+function leading_ws_len(s: string): i32 {
   let k = 0;
   let n = s.len();
   while (k < n && (s[k] == b' ' || s[k] == b'\t')) {
     k += 1;
   }
-  return slice_unchecked(s, 0, k).to_owned();
+  return k;
+}
+
+pub function leading_ws(s: string): string {
+  return slice_unchecked(s, 0, leading_ws_len(s)).to_owned();
 }
 
 pub function split_lines(src: string): string[] {
@@ -42,8 +46,7 @@ function join_lines(lines: string[]): string {
 }
 
 function fence_open_len(line: string): i32 {
-  let ws = leading_ws(line);
-  let i = ws.len();
+  let i = leading_ws_len(line);
   let n = line.len();
   let count = 0;
   while (i < n && is_backtick(line[i])) {
@@ -57,38 +60,17 @@ function fence_open_len(line: string): i32 {
 }
 
 function fence_lang(line: string): string {
-  let ws = leading_ws(line);
-  let i = ws.len();
-  let n = line.len();
-  while (i < n && is_backtick(line[i])) {
-    i += 1;
-  }
-  let info = slice_unchecked(line, i, n).trim();
+  let info = fence_info(line);
   let j = 0;
   let m = info.len();
   while (j < m && info[j] != b' ' && info[j] != b'\t') {
     j += 1;
   }
-  return ascii_lower(slice_unchecked(info, 0, j).to_owned());
-}
-
-function ascii_lower(s: string): string {
-  let buf: u8[] = [];
-  for i in 0..s.len() {
-    let c = s[i];
-    if (c >= b'A' && c <= b'Z') {
-      c += 32;
-    }
-    buf = buf.append(c);
-  }
-  unsafe {
-    return string_from_bytes_unchecked(buf);
-  }
+  return slice_unchecked(info, 0, j).to_owned().to_ascii_lower();
 }
 
 function fence_info(line: string): string {
-  let ws = leading_ws(line);
-  let i = ws.len();
+  let i = leading_ws_len(line);
   let n = line.len();
   while (i < n && is_backtick(line[i])) {
     i += 1;
@@ -193,9 +175,9 @@ pub function ref_name(t: string): string {
 }
 
 pub function de_escape(text: string): string {
-  let ws = leading_ws(text);
-  if (util.str_eq_at(text, ws.len(), "\\<<")) {
-    return ws + slice_unchecked(text, ws.len() + 1, text.len());
+  let k = leading_ws_len(text);
+  if (util.str_eq_at(text, k, "\\<<")) {
+    return slice_unchecked(text, 0, k).to_owned() + slice_unchecked(text, k + 1, text.len());
   }
   return text;
 }
@@ -350,7 +332,7 @@ function undefined_ref(name: string): string {
 }
 
 function marker_col(text: string): i32 {
-  return leading_ws(text).len() + 1;
+  return leading_ws_len(text) + 1;
 }
 
 // A tangle failure at a document position.
