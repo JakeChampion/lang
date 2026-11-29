@@ -210,7 +210,7 @@ function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boole
 function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
   let c = zero_counts();
   let st = Scan { in_word: false, linepos: 0i64, tail: [], widths: [], widths_loaded: false };
-  let multibyte = (show.chars || (show.maxlen && target_os() == "linux")) && locale.utf8();
+  let multibyte = (show.chars || show.maxlen && target_os() == "linux") && locale.utf8();
   let space = space_table();
   let other = other_table();
   while (true) {
