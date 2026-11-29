@@ -20,7 +20,7 @@ An empty selection skips the suite. `CI verdict` accepts that skip.
 `Preflight` remains available through a manual workflow dispatch for diagnosis;
 it does not replace the full suite on pull requests.
 
-Main and merge queue batches (below) use the same full suite. Main can reuse successful
+Main uses the same full suite. Main can reuse successful
 lanes proven on an identical merged PR tree, and `main-red.yml` opens an issue
 per red lane. The `ci-full` label still disables cancellation of sibling lanes
 after a failure when the complete failure list is needed.
@@ -80,7 +80,7 @@ A malformed registry fails `CI verdict`.
 Main retains successful-lane reuse and compares each lane against its last successful input tree.
 Unit-package and Darwin scopes use that same comparison.
 This comparison includes source changes that queued main runs did not validate.
-Merge queue batches and manual runs request the complete suite.
+Manual runs request the complete suite.
 The daily `CI audit` also requests the complete suite at 03:17 UTC.
 The audit does not use PR path selection or main result reuse.
 
@@ -122,93 +122,7 @@ failed, the comment names each failed job, its failed step and its failed
 tests. Each test has the lines of its output, and a failure that is not a Go
 test has the lines before the first error. A later run changes the same
 comment, and a run that passes says so there. One failed lane cancels the rest
-of a run, so the report also takes a cancelled run that has a failed job. The merge queue puts the same
-report in its comment on a pull request that it removes.
-
-## The merge queue
-
-GitHub has merge queues only for a repository of an organization, so this
-repository has its own: `scripts/merge-queue`, `merge-queue.yml` and
-`merge-queue-batch.yml`.
-
-A pull request enters the queue with the `merge-queue` label. The queue gives
-that label to each open pull request whose own `CI verdict` is green. A draft
-does not get it, and neither does a pull request with the `merge-queue-hold`
-label. A person can also add the label before CI is green. The queue takes
-the labelled pull requests that are green, oldest number first. It merges up to ten of them on the tip of main and pushes the result to
-the branch `merge-queue/batch`. `merge-queue-batch.yml` runs the full suite on
-that branch. When the suite passes, main moves to that same commit, and GitHub
-shows each pull request of the batch as merged. Main thus gets only a tree
-that the suite passed, and two pull requests that pass alone and fail together
-do not reach it.
-
-- **One batch at a time.** The branch is the lock.
-- **A stale lock.** The queue deletes a lock with no run of
-  `merge-queue-batch.yml` that is still going. A failed dispatch deletes the
-  branch at once.
-- **A red batch is split.** Its two halves go to the retry list, and the queue
-  tests them before it takes new pull requests. A batch of one that fails
-  loses the label and gets a comment with the run.
-- **A conflict.** A pull request that does not merge cleanly loses the label
-  and gets a comment.
-- **Main moved.** When main got only pin-file commits of `rebank-main`, the
-  queue merges them in. For any other commit it tests the batch again.
-- **One suite for each batch.** A batch selects its lanes by its diff from
-  main, as a pull request does by its own diff. When main moves to the tested
-  commit, the run of main skips each lane that passed on the batch run at
-  that commit. `perf` still runs there, because it records the history.
-- **Perf.** The strict perf gate is advisory on a batch. Each pull request
-  passed it alone, and `rebank-main` sets the rows that they move together.
-- **Removed.** A pull request that lost the label does not get it again at
-  the same head. A new commit, or a person who adds the label, puts it back.
-- **State.** The retry list and the removed heads are one JSON blob at
-  `refs/merge-queue/state`.
-
-### The `ci-priority` label
-
-Use the `ci-priority` label on a pull request that repairs main. While main is
-red, the suite of each other pull request fails, so the repair must go first.
-
-- **First in the queue.** The queue takes a pull request with the label before
-  the retry list and before the other pull requests. It does not wait for the
-  `CI verdict` of that pull request. The suite of the batch tests main and
-  the repair together, so one suite run is sufficient.
-- **Alone.** A priority batch holds only pull requests with the label.
-- **The batch in flight.** The queue cancels a batch in flight that has no
-  priority pull request. That batch goes back to the front of the retry list.
-- **The pull request suites.** When the priority batch starts, the queue
-  cancels each pull request suite that is under way and starts it again. The
-  queue cancels the runs of the priority pull request itself, and does not
-  start them again. The first job of each pull request suite (`Wait for a
-  priority batch` in `ci-suite.yml`) waits while a priority batch is in
-  flight. This job is in the lock of the lane, so at most two runners wait.
-  The wait stops after 100 minutes, and an API error stops it at once.
-- **Not first.** A draft and a pull request with `merge-queue-hold` do not
-  go first. When the queue removes a priority pull request, a new commit puts
-  it first again. A person who adds the `merge-queue` label also does that.
-
-A suite that waits, or that the queue starts again, tests the merge commit of
-its push. That commit does not contain the repair. To test a pull request on
-the repaired main, merge main into it after the repair lands.
-
-The queue protects main only if nothing else merges. That part is a repository
-setting: a ruleset on `main` that requires the `CI verdict` check, with
-"Require branches to be up to date". The commit that the queue pushes has
-that check from its batch run. The token of the queue (`AUTO_REBASE_TOKEN`)
-needs the `workflow` scope, because a batch can change a workflow file.
-
-The queue uses the token of the workflow for the Actions API: the dispatch
-and the list of runs. The personal token can have no Actions permission.
-
-The queue failed in this way on 2026-11-14. The personal token got HTTP 403
-for the dispatch of a batch. The branch of that batch then held the lock for
-more than a day. Each run of `merge-queue.yml` said "a batch is in flight"
-and passed.
-
-Pull requests then merged by hand, each one tested only on its own base. Two
-of them, #16050 and #16056, merged four minutes apart, and together they broke
-`sed`. A green run of `merge-queue.yml` does not show that the queue works. A
-run of `merge-queue-batch.yml` shows it.
+of a run, so the report also takes a cancelled run that has a failed job.
 
 Two meta-gates keep the lane set honest, and they are inverses. `make testnames`
 (`scripts/testname_gate.sh`) fails when a lane's `-run` names a test that does not

@@ -144,7 +144,6 @@ ci-selftest:
 	@command -v node >/dev/null 2>&1 || { \
 		echo "node is not on PATH: the lint lane runs this on the runner image" >&2; exit 1; }
 	node scripts/ci-changes-selftest.mjs
-	node scripts/ci-priority-gate-selftest.mjs
 	node scripts/ci-run-affected-selftest.mjs
 	node scripts/main-red-selftest.mjs
 	node scripts/perf-gate-selftest.mjs
@@ -161,7 +160,6 @@ ci-selftest:
 	python3 -m unittest discover -s scripts -p test_gen_silk_tables.py
 	python3 -m unittest discover -s scripts -p test_rebank.py
 	python3 -m unittest discover -s scripts -p test_rebank_main.py
-	python3 -m unittest discover -s scripts -p test_merge_queue.py
 
 # Report the live state of the native-convergence freeze preconditions,
 # derived from the tree. Fails only on a
