@@ -10,18 +10,19 @@ import (
 )
 
 const (
-	// Five result fields exceed the four lanes available to a scalar record return.
+	// A record in an array keeps its box, so the fresh record allocates. A
+	// record result does not: it goes to the lanes or to an area.
 	fipUnpairedFbipSrc = `struct State { count: i32, total: i64, label: string, lo: i32, hi: i32 }
-fbip function make(n: i32): State {
-	return State { count: n, total: 0 as i64, label: "boxed", lo: n, hi: n };
+fbip function make(own rows: State[], n: i32): State[] {
+	return rows.with(0, State { count: n, total: 0 as i64, label: "boxed", lo: n, hi: n });
 }
-function main(): i32 { return make(3).count; }
+function main(): i32 { let rows: State[] = [State { count: 0, total: 0 as i64, label: "none", lo: 0, hi: 0 }]; return make(rows, 3)[0].count; }
 `
 	fipUnpairedFipSrc = `struct State { count: i32, total: i64, label: string, lo: i32, hi: i32 }
-fip function make(n: i32): State {
-	return State { count: n, total: 0 as i64, label: "boxed", lo: n, hi: n };
+fip function make(own rows: State[], n: i32): State[] {
+	return rows.with(0, State { count: n, total: 0 as i64, label: "boxed", lo: n, hi: n });
 }
-function main(): i32 { return make(3).count; }
+function main(): i32 { let rows: State[] = [State { count: 0, total: 0 as i64, label: "none", lo: 0, hi: 0 }]; return make(rows, 3)[0].count; }
 `
 	fipPairedSrc = `struct State { count: i32, total: i64 }
 fip function bump(own s: State): State {

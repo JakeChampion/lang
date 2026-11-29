@@ -2,7 +2,6 @@
 // git): the ranges of each `-L`, which follow the changes of their files
 // back through the history, one commit at a time.
 import "std/array";
-import "std/i64";
 import "std/linediff";
 import "std/string";
 import "../../coreutils/lib/bre";
@@ -251,32 +250,6 @@ function nth_line(ends: i32[], line: i32): i32 {
 // A blob and the ends of its lines, for the parse of a range.
 struct Blob { data: u8[], ends: i32[], lines: i32 }
 
-function c_space(b: u8): boolean {
-  return b == b' ' || b == b'\t' || b == b'\n' || b == 11 || b == 12 || b == b'\r';
-}
-
-// The number at `at` as `strtol` reads it, and the place after it, which
-// is `at` when there are no digits.
-function strtol(s: string, at: i32): (i64, i32) {
-  let i = at;
-  while (i < s.len() && c_space(s[i])) {
-    i += 1;
-  }
-  let start = i;
-  if (i < s.len() && (s[i] == b'+' || s[i] == b'-')) {
-    i += 1;
-  }
-  let first = i;
-  while (i < s.len() && s[i] >= b'0' && s[i] <= b'9') {
-    i += 1;
-  }
-  if (i == first) {
-    return (0, at);
-  }
-  let limit = if (s[start] == b'-') { i64.MIN } else { i64.MAX };
-  return (i64.parse_i64(slice_unchecked(s, start, i)).unwrap_or(limit), i);
-}
-
 // The end of the text of `/REGEX/` that starts at `at`, after its last
 // `/`, or -1 when no `/` ends it.
 function regex_end(s: string, at: i32): i32 {
@@ -321,7 +294,7 @@ function funcname_end(arg: string, at: i32): i32 {
 // the scan of `parse_loc`. `first` is true for the start of a range.
 function skip_loc(s: string, at_in: i32, first: boolean): i32 {
   let at = at_in;
-  let (_, term) = strtol(s, at);
+  let (_, term) = objects.strtol(s, at);
   if (term != at) {
     return term;
   }
@@ -360,7 +333,7 @@ function parse_loc(s: string, at_in: i32, b: Blob, begin_in: i64): Loc {
   let at = at_in;
   let begin = begin_in;
   if (1 <= begin && at < s.len() && (s[at] == b'+' || s[at] == b'-')) {
-    let (num_in, term) = strtol(s, at + 1);
+    let (num_in, term) = objects.strtol(s, at + 1);
     if (term == at + 1) {
       return Loc { term: at, line: 0, died: "" };
     }
@@ -371,7 +344,7 @@ function parse_loc(s: string, at_in: i32, b: Blob, begin_in: i64): Loc {
     let line = if (num > 0) { begin + num - 2 } else if (begin + num > 0) { begin + num } else { 1 };
     return Loc { term: term, line: line, died: "" };
   }
-  let (num, term) = strtol(s, at);
+  let (num, term) = objects.strtol(s, at);
   if (term != at) {
     if (num <= 0) {
       return Loc { term: term, line: 0, died: "-L invalid line number: " + num.to_string() };

@@ -3,6 +3,8 @@ import "std/string";
 import "std/u64";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/locale";
+import "./lib/bre";
 
 function opt_bytes(): i32 {
   return 1;
@@ -85,8 +87,41 @@ function help_text(): string {
   return out;
 }
 
-function is_blank_byte(b: i32): boolean {
-  return b == 32 || b == 9;
+// The horizontal blanks in the standard UTF-8 locales exclude the
+// nonbreaking spaces and the Unicode line and paragraph separators.
+function blank_width(buf: u8[], at: i32, wide: boolean): i32 {
+  let b = buf[at];
+  if (b == 32u8 || b == 9u8) {
+    return 1;
+  }
+  if (!wide || b < 128u8) {
+    return 0;
+  }
+  let (cp, n) = bre.utf8_decode(buf, at);
+  if (cp == 0x1680 || cp >= 0x2000 && cp <= 0x200a && cp != 0x2007 || cp == 0x205f || cp == 0x3000) {
+    return n;
+  }
+  return 0;
+}
+
+function skip_blanks(buf: u8[], start: i32, end: i32, wide: boolean): i32 {
+  let at = start;
+  while (at < end) {
+    let n = blank_width(buf, at, wide);
+    if (n == 0) {
+      break;
+    }
+    at += n;
+  }
+  return at;
+}
+
+function field_end(buf: u8[], start: i32, end: i32, wide: boolean): i32 {
+  let at = start;
+  while (at < end && blank_width(buf, at, wide) == 0) {
+    at += 1;
+  }
+  return at;
 }
 
 function read_size(): i32 {
@@ -299,7 +334,7 @@ function complement_of(r: Ranges): Ranges {
   return Ranges { los: los, his: his };
 }
 
-struct Settings { r: Ranges, fields: boolean, delim: i32, term: i32, suppress: boolean, out_delim: u8[], out_delim_set: boolean, ws: boolean, trim: boolean }
+struct Settings { r: Ranges, characters: boolean, no_partial: boolean, fields: boolean, delim: u8[], decode_delim: boolean, term: i32, suppress: boolean, out_delim: u8[], out_delim_set: boolean, ws: boolean, wide_blanks: boolean, trim: boolean }
 
 pub function main(): i32 {
   let argv = args();
@@ -318,7 +353,10 @@ pub function main(): i32 {
 
   let spec = "";
   let mode = 0;
-  let delim = 9;
+  let characters = false;
+  let no_partial = false;
+  let delim: u8[] = [9u8];
+  let decode_delim = false;
   let delim_set = false;
   let term = 10;
   let suppress = false;
@@ -349,6 +387,7 @@ pub function main(): i32 {
             gnu.die_usage("only one list may be specified", 1);
           }
           mode = want;
+          characters = m.id == opt_chars();
           spec = m.value;
         } else if (m.id == opt_whitespace()) {
           ws = true;
@@ -357,12 +396,10 @@ pub function main(): i32 {
             trim = gnu.argmatch(m.value, ["trimmed"], "--whitespace-delimited") == 0;
           }
         } else if (m.id == opt_delim()) {
-          if (m.value.len() > 1) {
+          delim = if (m.value.len() == 0) { [0u8] } else { m.value.bytes() };
+          decode_delim = delim[0] >= 128u8 && delim[0] <= 244u8 && locale.utf8();
+          if (delim.len() > 1 && (!decode_delim || bre.utf8_decode(delim, 0).1 != delim.len())) {
             gnu.die_usage("the delimiter must be a single character", 1);
-          }
-          delim = 0;
-          if (m.value.len() == 1) {
-            delim = m.value[0] as i32;
           }
           delim_set = true;
         } else if (m.id == opt_suppress()) {
@@ -376,6 +413,8 @@ pub function main(): i32 {
           }
         } else if (m.id == opt_complement()) {
           complement = true;
+        } else if (m.id == opt_n()) {
+          no_partial = true;
         } else if (m.id == opt_zero()) {
           term = 0;
         }
@@ -406,7 +445,7 @@ pub function main(): i32 {
     r = complement_of(r);
   }
   if (!out_delim_set) {
-    out_delim = [delim as u8];
+    out_delim = delim;
     if (space_out) {
       out_delim = [32 as u8];
     }
@@ -416,15 +455,94 @@ pub function main(): i32 {
   if (files.len() == 0) {
     files = files.append("-");
   }
-  return run(files, Settings { r: r, fields: mode == 2, delim: delim, term: term, suppress: suppress, out_delim: out_delim, out_delim_set: out_delim_set, ws: ws, trim: trim });
+  let wide = mode != 2 && (characters || no_partial) && locale.utf8();
+  return run(files, Settings { r: r, characters: wide && characters, no_partial: wide && !characters, fields: mode == 2, delim: delim, decode_delim: decode_delim, term: term, suppress: suppress, out_delim: out_delim, out_delim_set: out_delim_set, ws: ws, wide_blanks: ws && locale.utf8(), trim: trim });
+}
+
+// A byte selection with -n includes a character when the selected bytes
+// form a nonempty suffix. Adjacent ranges still keep their own separators.
+function write_characters(h: usize, buf: u8[], lo: i32, end: i32, s: Settings): void {
+  let pos = lo;
+  let index = 0u64;
+  let range_no = 0;
+  let printed = false;
+  while (pos < end && range_no < s.r.los.len()) {
+    let width = if (buf[pos] < 128u8) { 1 } else { bre.utf8_decode(buf, pos).1 };
+    let items = if (s.characters) { 1 } else { width };
+    let selected = false;
+    let gap = false;
+    let starts_range = false;
+    for _ in 0..items {
+      index += 1u64;
+      while (range_no < s.r.los.len() && index > s.r.his[range_no]) {
+        range_no += 1;
+      }
+      if (range_no < s.r.los.len() && index >= s.r.los[range_no]) {
+        if (!selected) {
+          starts_range = index == s.r.los[range_no];
+        }
+        selected = true;
+      } else if (selected) {
+        gap = true;
+      }
+    }
+    if (selected && !gap) {
+      if (printed && starts_range && s.out_delim_set) {
+        buf_push_bytes_range(h, s.out_delim, 0, s.out_delim.len());
+      }
+      buf_push_bytes_range(h, buf, pos, pos + width);
+      printed = true;
+    }
+    pos += width;
+  }
+}
+
+// An invalid single-byte delimiter matches only a decoding error at a
+// character boundary. A valid multibyte delimiter always starts at a lead byte.
+function character_delimiter(buf: u8[], from: i32, end: i32, delim: u8[]): i32 {
+  let at = from;
+  while (at < end) {
+    if (delim.len() > 1) {
+      while (at < end && buf[at] != delim[0]) {
+        at += 1;
+      }
+      if (end - at < delim.len()) {
+        return -1;
+      }
+      let i = 1;
+      while (i < delim.len() && buf[at + i] == delim[i]) {
+        i += 1;
+      }
+      if (i == delim.len()) {
+        return at;
+      }
+      at += 1;
+    } else {
+      let width = if (buf[at] < 128u8) { 1 } else { bre.utf8_decode(buf, at).1 };
+      if (width == 1 && buf[at] == delim[0]) {
+        return at;
+      }
+      at += width;
+    }
+  }
+  return -1;
 }
 
 function run(files: string[], s: Settings): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
   let ok = true;
-  let one_record = s.fields && s.delim == s.term;
+  let one_record = s.fields && s.delim[0] as i32 == s.term;
 
+  let wide = s.characters || s.no_partial;
+  let high_bytes: u8[] = [];
+  if (wide) {
+    high_bytes = __alloc_u8(256);
+    for i in 128..256 {
+      high_bytes = high_bytes.with(i, 1u8);
+    }
+  }
+  let first_high = 0;
   let fi = 0;
   let have_reader = false;
   let is_stdin = false;
@@ -441,7 +559,7 @@ function run(files: string[], s: Settings): i32 {
   let rec_printed = false;
   let rec_open = false;
   let rec_ri = 0;
-  let join_runs = s.out_delim.len() == 1 && s.out_delim[0] as i32 == s.delim;
+  let join_runs = s.out_delim == s.delim;
   let first_sel = s.r.los.len() > 0 && s.r.los[0] <= 1 as u64;
 
   while (true) {
@@ -503,7 +621,7 @@ function run(files: string[], s: Settings): i32 {
           if (read_ok && piece.len() > 0) {
             chunk = piece;
             pos = 0;
-            delimat = __memchr_bytes(chunk, s.delim, 0);
+            delimat = __memchr_bytes(chunk, s.delim[0] as i32, 0);
             got = true;
           } else {
             if (!is_stdin) {
@@ -514,7 +632,7 @@ function run(files: string[], s: Settings): i32 {
             if (buf_len(carry) > 0) {
               chunk = buf_take_bytes(carry);
               pos = 0;
-              delimat = __memchr_bytes(chunk, s.delim, 0);
+              delimat = __memchr_bytes(chunk, s.delim[0] as i32, 0);
               tail = true;
               got = true;
             }
@@ -523,6 +641,9 @@ function run(files: string[], s: Settings): i32 {
       }
       if (done) {
         break;
+      }
+      if (wide) {
+        first_high = __scan_set_bytes(chunk, 0, high_bytes);
       }
       continue;
     }
@@ -554,7 +675,19 @@ function run(files: string[], s: Settings): i32 {
       body = hi - 1;
     }
 
-    if (!s.fields) {
+    // ASCII records have the same ranges in byte and character modes.
+    // A joined record can contain a multibyte sequence from the previous read.
+    let high = first_high;
+    if (wide && carried) {
+      high = __scan_set_bytes(buf, 0, high_bytes);
+    } else if (wide && high < lo) {
+      first_high = __scan_set_bytes(buf, lo, high_bytes);
+      high = first_high;
+    }
+    if (wide && high < body) {
+      write_characters(h, buf, lo, body, s);
+      buf_push_byte(h, s.term);
+    } else if (!s.fields) {
       let len = (body - lo) as u64;
       let printed = false;
       let k = 0;
@@ -599,21 +732,29 @@ function run(files: string[], s: Settings): i32 {
       let a = lo;
       let z = body;
       if (s.trim) {
-        while (a < z && is_blank_byte(buf[a] as i32)) {
-          a += 1;
-        }
-        while (z > a && is_blank_byte(buf[z - 1] as i32)) {
-          z -= 1;
+        a = skip_blanks(buf, a, z, s.wide_blanks);
+        while (z > a) {
+          let last = z - 1;
+          if (s.wide_blanks) {
+            while (last > a && z - last < 4 && (buf[last] & 192u8) == 128u8) {
+              last -= 1;
+            }
+          }
+          if (blank_width(buf, last, s.wide_blanks) != z - last) {
+            break;
+          }
+          z = last;
         }
       }
-      let wb = a;
-      while (wb < z && !is_blank_byte(buf[wb] as i32)) {
-        wb += 1;
-      }
-      if (wb >= z) {
-        if (s.r.los.len() == 0) {
+      let wb = field_end(buf, a, z, s.wide_blanks);
+      // GNU's single-byte, untrimmed reader skips a record outright
+      // when the complemented selection is empty.
+      if (s.r.los.len() == 0 && !s.trim && !s.wide_blanks) {
+        if (!s.suppress) {
           buf_push_byte(h, s.term);
-        } else if (!s.suppress) {
+        }
+      } else if (wb >= z) {
+        if (!s.suppress) {
           buf_push_bytes_range(h, buf, a, z);
           buf_push_byte(h, s.term);
         }
@@ -623,10 +764,7 @@ function run(files: string[], s: Settings): i32 {
         let wprinted = false;
         let wp = a;
         while (true) {
-          let we = wp;
-          while (we < z && !is_blank_byte(buf[we] as i32)) {
-            we += 1;
-          }
+          let we = if (wp == a) { wb } else { field_end(buf, wp, z, s.wide_blanks) };
           while (wri < s.r.los.len() && s.r.his[wri] < widx) {
             wri += 1;
           }
@@ -640,21 +778,19 @@ function run(files: string[], s: Settings): i32 {
           if (we >= z || wri >= s.r.los.len()) {
             break;
           }
-          let wn = we;
-          while (wn < z && is_blank_byte(buf[wn] as i32)) {
-            wn += 1;
-          }
-          wp = wn;
+          wp = skip_blanks(buf, we, z, s.wide_blanks);
           widx = widx + 1 as u64;
         }
         buf_push_byte(h, s.term);
       }
     } else {
       let nd = delimat;
-      if (carried) {
-        nd = __memchr_bytes(buf, s.delim, 0);
+      if (s.decode_delim) {
+        nd = character_delimiter(buf, lo, body, s.delim);
+      } else if (carried) {
+        nd = __memchr_bytes(buf, s.delim[0] as i32, 0);
       } else if (nd >= 0 && nd < lo) {
-        nd = __memchr_bytes(chunk, s.delim, lo);
+        nd = __memchr_bytes(chunk, s.delim[0] as i32, lo);
       }
       if (nd < 0 || nd >= body) {
         if (s.r.los.len() == 0) {
@@ -692,15 +828,15 @@ function run(files: string[], s: Settings): i32 {
             }
             printed = true;
           } else if (run >= 0) {
-            buf_push_bytes_range(h, buf, run, p - 1);
+            buf_push_bytes_range(h, buf, run, p - s.delim.len());
             run = -1;
           }
           if (last || ri >= s.r.los.len()) {
             break;
           }
-          p = e + 1;
+          p = e + s.delim.len();
           idx = idx + 1 as u64;
-          nd = __memchr_bytes(buf, s.delim, p);
+          nd = if (s.decode_delim) { character_delimiter(buf, p, body, s.delim) } else { __memchr_bytes(buf, s.delim[0] as i32, p) };
         }
         if (run >= 0) {
           buf_push_bytes_range(h, buf, run, body);
@@ -709,7 +845,7 @@ function run(files: string[], s: Settings): i32 {
         buf_push_byte(h, s.term);
       }
       if (carried) {
-        delimat = __memchr_bytes(chunk, s.delim, pos);
+        delimat = __memchr_bytes(chunk, s.delim[0] as i32, pos);
       } else {
         delimat = nd;
       }

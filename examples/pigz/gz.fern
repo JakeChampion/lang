@@ -1122,13 +1122,21 @@ pub function fill(own f: Feed, need: i32): Result[Feed, Fail] {
   if (f.ended || f.buf.len() - f.at >= need) {
     return Ok(f);
   }
-  let rest = __bytes_into(__alloc_u8(f.buf.len() - f.at), 0, f.buf, f.at, f.buf.len() - f.at);
+  let remaining = f.buf.len() - f.at;
+  let rest: u8[] = [];
+  if (f.at == 0) {
+    rest = f.buf;
+  } else if (remaining > 0) {
+    rest = __bytes_into(__alloc_u8(remaining), 0, f.buf, f.at, remaining);
+  }
   let ended = false;
   while (!ended && rest.len() < need) {
     let want = if (need - rest.len() > READ_SIZE) { need - rest.len() } else { READ_SIZE };
     let chunk = f.read(want)?;
     if (chunk.len() == 0) {
       ended = true;
+    } else if (rest.len() == 0) {
+      rest = chunk;
     } else {
       rest = rest.concat(chunk);
     }

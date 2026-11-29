@@ -1,6 +1,8 @@
 import "std/array";
 import "std/io_buffered";
+import "std/utf8";
 import "./lib/gnu";
+import "./lib/locale";
 
 function opt_serial(): i32 {
   return 1;
@@ -38,42 +40,59 @@ function block_size(): i32 {
   return 16384;
 }
 
-function collapse(list: string): u8[] {
-  let out: u8[] = [];
+function escaped(c: u8): u8 {
+  return match (c) {
+    b'b' => 8u8,
+    b'f' => 12u8,
+    b'n' => 10u8,
+    b'r' => 13u8,
+    b't' => 9u8,
+    b'v' => 11u8,
+    _ => c,
+  };
+}
+
+// Each delimiter occupies one word, low byte first. An empty delimiter is zero.
+// Command-line arguments cannot contain NUL, and UTF-8 continuation bytes are nonzero.
+function collapse(list: string): u32[] {
+  let out: u32[] = [];
+  let wide = __ascii_run(list, 0) < list.len() && locale.utf8();
   let i = 0;
   while (i < list.len()) {
-    let c = list[i] as i32;
-    if (c != 92) {
-      out = out.append(c as u8);
+    let slash = list[i] == 92u8;
+    if (slash) {
       i += 1;
-      continue;
+      if (i == list.len()) {
+        gnu.error("delimiter list ends with an unescaped backslash: " + list);
+        exit(1);
+      }
     }
-    i += 1;
-    if (i >= list.len()) {
-      gnu.error("delimiter list ends with an unescaped backslash: " + list);
-      exit(1);
+    let c = list[i];
+    let width = 1;
+    if (wide && c >= 128u8) {
+      if let Some((_, n)) = utf8.decode_at(list, i) {
+        width = n;
+      }
     }
-    let e = list[i] as i32;
-    if (e == 48) {
-      out = out.append(0 as u8);
-    } else if (e == 98) {
-      out = out.append(8 as u8);
-    } else if (e == 102) {
-      out = out.append(12 as u8);
-    } else if (e == 110) {
-      out = out.append(10 as u8);
-    } else if (e == 114) {
-      out = out.append(13 as u8);
-    } else if (e == 116) {
-      out = out.append(9 as u8);
-    } else if (e == 118) {
-      out = out.append(11 as u8);
+    let word = c as u32;
+    if (slash && c < 128u8) {
+      word = if (c == b'0') { 0u32 } else { escaped(c) as u32 };
     } else {
-      out = out.append(e as u8);
+      for j in 1..width {
+        word |= list[i + j] as u32 << (8 * j) as u32;
+      }
     }
-    i += 1;
+    out = out.append(word);
+    i += width;
   }
   return out;
+}
+
+function put_delimiter(h: usize, word: u32): void {
+  while (word != 0u32) {
+    buf_push_byte(h, (word as u8) as i32);
+    word >>= 8u32;
+  }
 }
 
 pub function main(): i32 {
@@ -121,7 +140,7 @@ pub function main(): i32 {
   return run_parallel(files, delims, term);
 }
 
-function run_serial(files: string[], delims: u8[], term: i32): i32 {
+function run_serial(files: string[], delims: u32[], term: i32): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
   let ok = true;
@@ -190,11 +209,15 @@ function run_serial(files: string[], delims: u8[], term: i32): i32 {
       if (terminated || end > pos) {
         if (!in_line) {
           if (!first_line) {
-            if (delims[di] != 0 as u8) {
-              buf_push_byte(h, delims[di] as i32);
+            let word = delims[di];
+            if (word != 0u32) {
+              buf_push_byte(h, (word as u8) as i32);
+              if (word > 255u32) {
+                put_delimiter(h, word >> 8u32);
+              }
             }
             di += 1;
-            if (di >= delims.len()) {
+            if (di == delims.len()) {
               di = 0;
             }
           }
@@ -228,7 +251,7 @@ function run_serial(files: string[], delims: u8[], term: i32): i32 {
   return 0;
 }
 
-function run_parallel(files: string[], delims: u8[], term: i32): i32 {
+function run_parallel(files: string[], delims: u32[], term: i32): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
   let ok = true;
@@ -402,11 +425,16 @@ function run_parallel(files: string[], delims: u8[], term: i32): i32 {
             buf_push_byte(h, term);
           }
         } else {
-          if (delims[di] != 0 as u8) {
-            held = held.append(delims[di]);
+          let word = delims[di];
+          if (word != 0u32) {
+            held = held.append(word as u8);
+            while (word > 255u32) {
+              word >>= 8u32;
+              held = held.append(word as u8);
+            }
           }
           di += 1;
-          if (di >= delims.len()) {
+          if (di == delims.len()) {
             di = 0;
           }
         }
@@ -415,15 +443,16 @@ function run_parallel(files: string[], delims: u8[], term: i32): i32 {
           if (!took_term) {
             buf_push_byte(h, term);
           }
-        } else if (delims[di] != 0 as u8) {
-          buf_push_byte(h, delims[di] as i32);
-          di += 1;
-          if (di >= delims.len()) {
-            di = 0;
-          }
         } else {
+          let word = delims[di];
+          if (word != 0u32) {
+            buf_push_byte(h, (word as u8) as i32);
+            if (word > 255u32) {
+              put_delimiter(h, word >> 8u32);
+            }
+          }
           di += 1;
-          if (di >= delims.len()) {
+          if (di == delims.len()) {
             di = 0;
           }
         }

@@ -456,37 +456,10 @@ pub function unused_chunks(src: string): string[] {
   let out: string[] = [];
   for j in 0..pieces.len() {
     if (!stack_has(reached, pieces[j].chunk) && !stack_has(out, pieces[j].chunk)) {
-      out = insert_sorted(out, pieces[j].chunk);
+      out = out.append(pieces[j].chunk);
     }
   }
-  return out;
-}
-
-pub function insert_sorted(xs: string[], s: string): string[] {
-  let out: string[] = [];
-  let placed = false;
-  for i in 0..xs.len() {
-    if (!placed && bytes_less(s, xs[i])) {
-      out = out.append(s);
-      placed = true;
-    }
-    out = out.append(xs[i]);
-  }
-  if (!placed) {
-    out = out.append(s);
-  }
-  return out;
-}
-
-function bytes_less(a: string, b: string): boolean {
-  let i = 0;
-  while (i < a.len() && i < b.len()) {
-    if (a[i] != b[i]) {
-      return a[i] as i32 < b[i] as i32;
-    }
-    i += 1;
-  }
-  return a.len() < b.len();
+  return util.sorted_strings(out);
 }
 
 pub struct FilePiece { path: string, text: string, line: i32, is_entry: boolean }
