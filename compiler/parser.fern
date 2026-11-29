@@ -4224,7 +4224,7 @@ function parse_if_chain(p: Par): IfChain {
     return parse_pattern_if(p.advance(), true);
   }
   let (condr_expr, condr_p) = parse_head(p.advance());
-  p = condr_p;
+  p = bare_head_block(p.advance(), condr_p);
   let (thenb_body, thenb_rt, then_dead, thenb_p) = parse_branch_body_written(p);
   let else_written = thenb_p.peek_keyword() == "else";
   p = thenb_p.expect("else");
@@ -4699,12 +4699,24 @@ function parse_pipe(p: Par): (ast.Expr, Par) {
 // older form `(cond)` stays valid, and an `if` in that form can take one
 // statement in place of the block.
 function parse_head(p: Par): (ast.Expr, Par) {
+  if (p.peek_punct() == "(" && p.head_body_open(p.pos) < 0) {
+    let (cond, cp) = parse_expr(p.advance());
+    return (cond, cp.expect(")"));
+  }
   let (e, ep) = parse_expr(p.with_no_struct(true));
   if (p.peek_punct() != "(" || ep.peek_punct() == "{") {
     return (e, ep.with_no_struct(p.no_struct));
   }
   let (cond, cp) = parse_expr(p.advance());
   return (cond, cp.expect(")"));
+}
+
+// A head with no parentheses needs a block after it.
+function bare_head_block(p0: Par, p: Par): Par {
+  if (p0.peek_punct() != "(" && p.peek_punct() != "{") {
+    return p.expect("{");
+  }
+  return p;
 }
 
 // The else branch and the rest of the block of a let-else. When the block is
@@ -6628,7 +6640,7 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
   }
   if (kw == "while") {
     let (wc_expr, wc_p) = parse_head(p.advance());
-    p = wc_p;
+    p = bare_head_block(p.advance(), wc_p);
     let (wb_body, wb_p) = parse_block(p);
     p = wb_p;
     return (with_loop_label(s_while(wc_expr, wb_body), loop_label), p);

@@ -16,6 +16,10 @@ func TestSelfHostRequiredPunctGrammar(t *testing.T) {
 	const postlude = "\n  return 0;\n}\n"
 	accepted := []string{
 		"let r: i32 = match (n) { _ => 0 };",
+		"let r: i32 = match n { _ => 0 };",
+		"match n { _ => { n = 1; } }",
+		"let r: i32 = if n == 3 { 1 } else { 2 };",
+		"while n < 3 { n = n + 1; }",
 		"match (n) { 3 => { n = 1; }, _ => { n = 2; } }",
 		"match (o) { Some(v) => { n = v; }, None => { n = 0; } }",
 		"let r: i32 = if (n == 3) { 1 } else { 2 };",
@@ -34,14 +38,12 @@ func TestSelfHostRequiredPunctGrammar(t *testing.T) {
 	rejected := []string{
 		"return 0;\n}\nconst J: i32 2;\nfunction g(): i32 {",
 		"return 0;\n}\ntrait H { type Item; }\nimpl H for P { type Item i32; }\nfunction g(): i32 {",
-		"let r: i32 = match n { _ => 0 };",
 		"let r: i32 = match n) { _ => 0 };",
 		"let r: i32 = match (n) _ => 0 };",
 		"let r: i32 = match (n) { _ 0 };",
 		"let r: i32 = match (n) { 3 0 };",
 		"let r: i32 = match (o) { Some(v) => v _ => 0 };",
 		"let r: i32 = match (q) { P { x } x };",
-		"match n { _ => { n = 1; } }",
 		"match n) { _ => { n = 1; } }",
 		"match (n) _ => { n = 1; } }",
 		"match (n) { _ { n = 1; } }",
