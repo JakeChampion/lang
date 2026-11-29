@@ -1064,6 +1064,11 @@ function rev_parse(argv: string[]): i32 {
         i += 1;
       } else if (x == "--local-env-vars") {
         show_local_env();
+      } else if (x == "--absolute-git-dir") {
+        let Ok(dir) = canon.canonicalize(r.dir, canon.existing(), false) else {
+          return fatal("could not resolve Git directory: " + r.dir);
+        };
+        put_line(dir);
       } else if (x == "--git-dir") {
         put_line(r.shown);
       } else if (x == "--is-shallow-repository") {

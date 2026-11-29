@@ -276,10 +276,16 @@ const NOT_A_REPOSITORY: string = "fatal: not a git repository (or any of the par
 // the worktree of a `GIT_DIR` that is not bare.
 pub function find(required: boolean): Result[Repo, string] {
   let here = canon.current_dir();
-  if let Some(dir) = env("GIT_DIR") {
-    if (!is_dir(dir)) {
-      return Err(if (required) { "fatal: not a git repository: '" + dir + "'" } else { "" });
-    }
+  if let Some(name) = env("GIT_DIR") {
+    let dir = match (resolve_gitdir(name, "")) {
+      Ok(path) => path,
+      Err(message) => {
+        if (is_file(name)) {
+          return Err("fatal: " + message);
+        }
+        return Err(if (required) { "fatal: not a git repository: '" + name + "'" } else { "" });
+      },
+    };
     let r = repo_at(dir, "", dir, "")?;
     if (r.config.flag("core.bare", false)) {
       return Ok(r);
