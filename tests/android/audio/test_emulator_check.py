@@ -48,6 +48,14 @@ class TimestampDiagnostics(unittest.TestCase):
             for reading in ['-1', '', '3 stale']:
                 self.assertNotRegex('audiotest: ' + kind + ' underruns ' + reading, pattern)
 
+    def test_pending_frames(self):
+        for stream in ("music", "playback"):
+            for value in ("0", "4294967296", "unavailable", "-1", "17 stale"):
+                with self.subTest(stream=stream, value=value):
+                    line = f"audiotest: {stream} pending frames {value}"
+                    self.assertEqual(any(p.search(line) for p in audio.LINES),
+                                     value in ("0", "4294967296", "unavailable"))
+
     def test_complete_playback(self):
         for full in (
             'audiotest: playback rate 48000, wrote 24000 samples',
