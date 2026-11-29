@@ -1446,10 +1446,12 @@ function in_chain(chain: FileStat[], st: FileStat): boolean {
 // space, a quote, a backslash or a control byte gets double quotes and C
 // escapes.
 function c_escape(s: string): string {
+  // GNU 3.10 tests plain C char < 32. AArch64 Linux uses unsigned char.
+  let signed_char = !(target_arch() == "arm64" && target_os() == "linux");
   let need = false;
   for i in 0..s.len() {
     let c = s[i] as i32;
-    if (c == 32 || c < 32 || c >= 128 || c == 34 || c == 92) {
+    if (c <= 32 || signed_char && c >= 128 || c == 34 || c == 92) {
       need = true;
       break;
     }
@@ -1476,7 +1478,7 @@ function c_escape(s: string): string {
     if (letter != 0 as u8) {
       buf_push_byte(h, 92);
       buf_push_byte(h, letter as i32);
-    } else if (c < 32 || c >= 128) {
+    } else if (c < 32 || signed_char && c >= 128) {
       buf_push_byte(h, 92);
       buf_push_byte(h, 48 + c / 64);
       buf_push_byte(h, 48 + c / 8 % 8);
@@ -1486,9 +1488,9 @@ function c_escape(s: string): string {
     }
   }
   buf_push_byte(h, 34);
-  let text = buf_take(h);
+  let bytes = buf_take_bytes(h);
   buf_free(h);
-  return text;
+  return unsafe { string_from_bytes_unchecked(bytes) };
 }
 
 // One file prepared for the comparison. `buf` ends in a newline: when the file

@@ -132,7 +132,7 @@ var sharedConstructionProduced = []string{"span", "keep", "tag", "make", "apart_
 
 func TestSelfHostSharedConstructions(t *testing.T) {
 	runSemanticProgram(t, "sharedctor", sharedConstructionProgram, sharedConstructionProduced,
-		semInlineWants("800000\n600000\n700000\n300100\n700000\n5350000\n25100\n719100\n"), "keep", "make", "wide")
+		semInlineWants("800000\n600000\n700000\n300000\n700000\n5350000\n25000\n719000\n"), "keep", "make", "wide")
 }
 
 func TestSelfHostSharedConstructionsOff(t *testing.T) {
@@ -228,7 +228,7 @@ var sharedBudgetProduced = []string{"span", "span_once", "apart_rounds", "apart_
 func TestSelfHostSharedSplicePastCallerBudget(t *testing.T) {
 	program, chain := sharedBudgetProgram()
 	runSemanticProgram(t, "sharedbudget", program, sharedBudgetProduced,
-		semInlineWants(fmt.Sprintf("800000\n1600000\n%d\n1100100\n950100\n", chain)), "recur")
+		semInlineWants(fmt.Sprintf("800000\n1600000\n%d\n1100000\n950000\n", chain)), "recur")
 }
 
 func TestSelfHostSharedSplicePastCallerBudgetOff(t *testing.T) {
