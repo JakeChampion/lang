@@ -1119,7 +1119,7 @@ function context_of(o: flags.Options, paths: string[]): Ctx {
   let threads = threads_of(o, one_file);
   let pattern = if (o.searches()) { flags.pattern(o) } else { "" };
   return Ctx {
-    p: with_links(search.printer(o, isatty(1), term_color(), one_file), o), pattern: pattern, pcre: false,
+    p: with_links(search.printer(o, isatty(1), term_color(), one_file, paths.len() == 1 && paths[0] == "-"), o), pattern: pattern, pcre: false,
     pcre_pattern: if (o.searches()) { flags.pcre_pattern(o) } else { "" }, pcre_options: flags.pcre_options(o),
     implicit: o.paths.len() == 0, mmap: maps(o, paths),
     binary: o.binary, threads: threads, quiet: o.has(flags.QUIET), messages: !o.has(flags.NO_MESSAGES),
