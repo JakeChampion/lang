@@ -55,9 +55,13 @@ function main(): i32 {
     return reuse(n, 5u8) as i32;
   });
   let forked = reuse(n, 4u8);
+  let repeated = reuse(n, 6u8);
   let child = w.join();
+  let other = worker.spawn((): i32 => { sleep_ms(200i64); return 0; });
+  let again = reuse(n, 7u8);
+  if (other.join() != 0) { return 7; }
   if (pad[4194303] != 1u8) { return 8; }
-  print("fresh " + fresh.to_string() + " quiet " + quiet.to_string() + " forked " + forked.to_string() + " child " + child.to_string());
+  print("fresh " + fresh.to_string() + " quiet " + quiet.to_string() + " forked " + forked.to_string() + " child " + child.to_string() + " repeated " + repeated.to_string() + " again " + again.to_string());
   return 0;
 }
 `
@@ -81,7 +85,7 @@ func TestSelfHostForkGivesBackSharedLargeBlocks(t *testing.T) {
 	if err := os.WriteFile(plainSrc, []byte(noForkReclaimProg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	counts := regexp.MustCompile(`^fresh (\d+) quiet (\d+) forked (\d+) child (\d+)$`)
+	counts := regexp.MustCompile(`^fresh (\d+) quiet (\d+) forked (\d+) child (\d+) repeated (\d+) again (\d+)$`)
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
 			asm, err := os.ReadFile(cli.emit(t, forkSrc, target))
@@ -121,14 +125,15 @@ func TestSelfHostForkGivesBackSharedLargeBlocks(t *testing.T) {
 				if target != "x86-64-linux" || len(cli.runner) != 0 {
 					continue
 				}
-				n := make([]int64, 4)
+				n := make([]int64, 6)
 				for i := range n {
 					if n[i], err = strconv.ParseInt(m[i+1], 10, 64); err != nil {
 						t.Fatal(err)
 					}
 				}
 				fresh, quiet, forked, child := n[0], n[1], n[2], n[3]
-				t.Logf("harden=%v: fresh=%d quiet=%d forked=%d child=%d", harden, fresh, quiet, forked, child)
+				repeated, again := n[4], n[5]
+				t.Logf("harden=%v: fresh=%d quiet=%d forked=%d child=%d repeated=%d again=%d", harden, fresh, quiet, forked, child, repeated, again)
 				// The block is 20 MiB, so a copy of each 4 KiB page is about 4,100
 				// faults. The two ends of the block that do not fill a huge page can
 				// take 1,024 faults more than fresh memory does.
@@ -137,6 +142,12 @@ func TestSelfHostForkGivesBackSharedLargeBlocks(t *testing.T) {
 				}
 				if forked > fresh+1024 {
 					t.Errorf("harden=%v: a reuse after the fork took %d faults, fresh memory %d", harden, forked, fresh)
+				}
+				if repeated > 64 {
+					t.Errorf("harden=%v: repeated reuse after the same fork took %d faults", harden, repeated)
+				}
+				if again > fresh+1024 {
+					t.Errorf("harden=%v: reuse after the next fork took %d faults, fresh memory %d", harden, again, fresh)
 				}
 				if child > fresh+1024 {
 					t.Errorf("harden=%v: a reuse in the worker took %d faults, fresh memory %d", harden, child, fresh)

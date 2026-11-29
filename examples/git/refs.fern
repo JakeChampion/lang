@@ -1,5 +1,6 @@
 // The repository of the current directory, and the names of its objects:
 // full and short hashes, `HEAD`, and the refs.
+import "../../coreutils/lib/canon";
 import "std/array";
 import "std/option";
 import "std/result";
@@ -9,6 +10,7 @@ import "std/i64";
 import "core/cmp";
 import "core/map";
 import "./config";
+import "../../coreutils/lib/canon";
 import "./objects";
 import "./store";
 
@@ -153,6 +155,96 @@ function repo_at(dir: string, prefix: string, shown: string, top: string): Resul
   return Ok(Repo { version: version, abbrev: cfg.abbrev(width), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
 }
 
+function valid_head(head: string): boolean {
+  let Ok(st) = lstat(head) else {
+    return false;
+  };
+  if ((st.mode & 0o170000u32) == 0o120000u32) {
+    return canon.byte_link_target(head).unwrap_or("").starts_with("refs/");
+  }
+  if (!st.is_file) {
+    return false;
+  }
+  let Ok(reader) = open_reader(head) else {
+    return false;
+  };
+  let chunk = reader.read_chunk_bytes(255);
+  reader.close();
+  let Ok(bytes) = chunk else {
+    return false;
+  };
+  let text = unsafe { string_from_bytes_unchecked(bytes) };
+  if (!text.starts_with("ref:")) {
+    return text.len() >= 40 && objects.is_hex(objects.part(text, 0, 40), 40);
+  }
+  let at = 4;
+  while (at < text.len() && objects.is_space(text[at])) {
+    at += 1;
+  }
+  return objects.part(text, at, text.len()).starts_with("refs/");
+}
+
+// Git recognizes a repository by HEAD and the two searchable store paths.
+function gitdir_signature(path: string, cwd: string): boolean {
+  if (!valid_head(path + "/HEAD")) {
+    return false;
+  }
+  let common = match (env("GIT_COMMON_DIR")) {
+    Some(dir) => lookup_path(cwd, dir),
+    None => common_of(path),
+  };
+  let objects_path = match (env("GIT_OBJECT_DIRECTORY")) {
+    Some(dir) => lookup_path(cwd, dir),
+    None => common + "/objects",
+  };
+  return access(objects_path, 1).is_ok() && access(common + "/refs", 1).is_ok();
+}
+
+function lookup_path(cwd: string, name: string): string {
+  return if (name == "" || cwd == "") { name } else { joined(cwd, name) };
+}
+
+// A direct directory keeps its spelling. A gitfile prints its physical target.
+pub function resolve_gitdir(name: string, cwd: string): Result[string, string] {
+  let path = lookup_path(cwd, name);
+  if (path != "" && gitdir_signature(path, cwd)) {
+    return Ok(name);
+  }
+  let invalid = "not a gitdir '" + name + "'";
+  let Ok(st) = stat(path) else {
+    return Err(invalid);
+  };
+  if (!st.is_file) {
+    return Err(invalid);
+  }
+  if (st.size > 1048576i64) {
+    return Err("too large to be a .git file: '" + name + "'");
+  }
+  let text = match (read_path_record(path)) {
+    Ok(record) => record,
+    Err(PermissionDenied(_)) => { return Err("error opening '" + name + "': Permission denied"); },
+    Err(_) => { return Err("error reading " + name); },
+  };
+  if (!text.starts_with("gitdir: ")) {
+    return Err("invalid gitfile format: " + name);
+  }
+  if (text.len() == 8) {
+    return Err("no path in gitfile: " + name);
+  }
+  let dir = objects.part(text, 8, text.len());
+  let slash = path.last_index_of("/").unwrap_or(-1);
+  if (slash >= 0 && !dir.starts_with("/")) {
+    dir = objects.part(path, 0, slash + 1) + dir;
+  }
+  if (!gitdir_signature(dir, cwd)) {
+    return Err("gitfile does not point to a valid repository: " + name);
+  }
+  return match (canon.canonicalize(dir, canon.existing(), false)) {
+    Ok(target) => Ok(target),
+    Err(_) => Err("gitfile does not point to a valid repository: " + name),
+  };
+}
+
 // Open the repository at this exact worktree. A submodule can have a
 // .git directory or a .git file that points into the parent's module store.
 pub function checkout_at(top: string): Option[Repo] {
@@ -183,7 +275,7 @@ const NOT_A_REPOSITORY: string = "fatal: not a git repository (or any of the par
 // directory or of one of its parents. The current directory is the top of
 // the worktree of a `GIT_DIR` that is not bare.
 pub function find(required: boolean): Result[Repo, string] {
-  let here = getcwd();
+  let here = canon.current_dir();
   if let Some(dir) = env("GIT_DIR") {
     if (!is_dir(dir)) {
       return Err(if (required) { "fatal: not a git repository: '" + dir + "'" } else { "" });

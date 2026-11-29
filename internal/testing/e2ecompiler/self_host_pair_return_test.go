@@ -1318,6 +1318,87 @@ function main(): i32 {
 }
 `
 
+const pairTupleRecordAnyProg = `import "std/bench";
+
+struct Bits { at: i32, bit: i32, bad: boolean }
+
+// The record is the second element.
+@noinline function second(own b: Bits): (u64, Bits) {
+  return (1u64, Bits { at: b.at + 1, bit: b.bit, bad: b.bad });
+}
+
+// The tuple is two words, and the record is the first element.
+@noinline function narrow(own b: Bits): (Bits, i32) {
+  return (Bits { at: b.at + 1, bit: b.bit, bad: b.bad }, 1);
+}
+
+// Each return builds the record.
+@noinline function step(own b: Bits, up: boolean): (boolean, Bits) {
+  if (up) {
+    return (true, Bits { at: b.at + 1, bit: b.bit, bad: false });
+  }
+  return (false, Bits { at: b.at - 1, bit: b.bit + 1, bad: true });
+}
+
+// The callee keeps its parameter whole.
+@noinline function update(own b: Bits): (i32, Bits) {
+  return (2, Bits { ...b, at: b.at + 1 });
+}
+
+// The callee returns a record that it does not build.
+@noinline function pick(a: Bits[], i: i32): (Bits, i32) {
+  return (a[i], 3);
+}
+
+@noinline function constant(): (u64, Bits) {
+  return (4u64, Bits { at: 7, bit: 8, bad: true });
+}
+
+function main(): i32 {
+  let a: Bits[] = [];
+  for i in 0..10 {
+    a = a.append(Bits { at: i, bit: 1, bad: false });
+  }
+  let b = Bits { at: 0, bit: 3, bad: false };
+  let c = Bits { at: 0, bit: 3, bad: false };
+  let d = Bits { at: 0, bit: 0, bad: false };
+  let u = Bits { at: a.len() - 10, bit: 5, bad: true };
+  let kept: Bits[] = [];
+  let total: u64 = 0u64;
+  let before: i64 = bench.alloc_count();
+  for i in 0..100 {
+    let (n, nb) = second(b);
+    b = nb;
+    let (nc, m) = narrow(c);
+    c = nc;
+    let (up, nd) = step(d, i % 3 != 0);
+    d = nd;
+    let (k, nu) = update(u);
+    u = nu;
+    let (x, q) = pick(a, i % 10);
+    let (r, y) = constant();
+    if (b.at != i + 1 || c.at != i + 1 || c.bit != 3 || up != (i % 3 != 0) || x.at != i % 10 || x.bit != 1 || u.bit != 5 || !u.bad || y.at != 7 || !y.bad) {
+      return 1;
+    }
+    total = total + n + (m + k + q) as u64 + r;
+  }
+  let allocated: i64 = bench.alloc_count() - before;
+  print(allocated.to_string());
+  if (allocated != 0i64) {
+    return 2;
+  }
+  let (_, z) = second(b);
+  kept = kept.append(z);
+  if (d.at != 32 || d.bit != 34 || !d.bad || u.at != 100 || total != 1100u64 || kept[0].at != 101) {
+    return 1;
+  }
+  if (__rc_underflow_count() != 0) {
+    return 99;
+  }
+  return 0;
+}
+`
+
 const pairRecordGuardsProg = `import "core/mem";
 import "std/bench";
 
@@ -1804,7 +1885,7 @@ function main(): i32 {
 
 func TestSelfHostPairReturn(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
+	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
 	for _, prog := range progs {
 		for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 			t.Run(prog.name+"/"+target, func(t *testing.T) {

@@ -53,6 +53,7 @@ function check(ctx: usize): void {
   let wrote = 0;
   if (speaker.start()) {
     wrote = tone.play(960, 1, 60, (samples: [i32], ms: i32): i32 => speaker.write(samples, ms));
+    log_pending("playback", speaker.pending_frames());
     log_anchor(speaker);
     log_underruns("playback", speaker.xrun_count());
     speaker.stop();
@@ -72,6 +73,7 @@ function play_music(): void {
   if (music.start()) {
     let send = (samples: [i32], ms: i32): i32 => music.write(samples, ms);
     wrote = tone.play(882, 2, 50, send);
+    log_pending("music", music.pending_frames());
     log_timestamp("music timestamp", music.timestamp());
     log_underruns("music", music.xrun_count());
     music.pause();
@@ -103,4 +105,9 @@ function log_timestamp(name: string, stamp: Option[audio.Timestamp]): void {
 function log_underruns(name: string, count: Option[i32]): void {
   let reading = match (count) { Some(n) => n.to_string(), None => "unavailable" };
   log.warn("audiotest: " + name + " underruns " + reading);
+}
+
+function log_pending(name: string, count: Option[i64]): void {
+  let reading = match (count) { Some(n) => n.to_string(), None => "unavailable" };
+  log.warn("audiotest: " + name + " pending frames " + reading);
 }

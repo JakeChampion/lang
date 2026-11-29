@@ -141,11 +141,14 @@ function test_compile_options(): test.TestOutcome {
     [
       matches("*.TXT", git_options(true), ["a.txt", "A.TxT", "a.tx"]),
       matches("[A-C]x", git_options(true), ["bx", "BX"]),
+      matches("[!a-c]", git_options(true), ["a", "B", "c", "D", "-"]),
+      matches("[^B]", git_options(true), ["b", "B", "a"]),
+      matches("[^B]", git_options(false), ["b", "B", "a"]),
       matches("*.c", plain, ["a/b.c", "b.c"]),
       matches("a?c", plain, ["a/c"]),
       matches("a\\b", plain, ["a\\b"]),
     ],
-    ["110", "11", "11", "1", "1"],
+    ["110", "11", "00011", "001", "101", "11", "1", "1"],
   );
 }
 
@@ -155,6 +158,8 @@ function test_compile_errors(): test.TestOutcome {
     [
       matches("a[", o, []),
       matches("[z-a]", o, []),
+      matches("[ê-é]", o, []),
+      matches("[界-a]", o, []),
       matches("{a", o, []),
       matches("{a,{b}}", o, []),
       matches("a\\", o, []),
@@ -163,6 +168,8 @@ function test_compile_errors(): test.TestOutcome {
     [
       "error parsing glob 'a[': unclosed character class; missing ']'",
       "error parsing glob '[z-a]': invalid range; 'z' > 'a'",
+      "error parsing glob '[ê-é]': invalid range; 'ê' > 'é'",
+      "error parsing glob '[界-a]': invalid range; '界' > 'a'",
       "error parsing glob '{a': unclosed alternate group; missing '}' (maybe escape '{' with '[{]'?)",
       "error parsing glob '{a,{b}}': nested alternate groups are not allowed",
       "error parsing glob 'a\\': dangling '\\'",

@@ -814,28 +814,43 @@ pub function (x: View) object(): jni.Object {
 }
 
 // The class android.view.View and the IDs of its members.
-pub struct ViewClass { class: usize, id_clear_focus: usize, id_get_height: usize, id_get_width: usize, id_get_window_token: usize, id_on_apply_window_insets: usize, id_request_apply_insets: usize, id_request_focus: usize, id_request_unbuffered_dispatch: usize, id_set_on_apply_window_insets_listener: usize, id_set_system_ui_visibility: usize }
+pub struct ViewClass { class: usize, id_new: usize, id_clear_focus: usize, id_get_height: usize, id_get_width: usize, id_get_window_token: usize, id_on_apply_window_insets: usize, id_perform_accessibility_action: usize, id_request_apply_insets: usize, id_request_focus: usize, id_request_unbuffered_dispatch: usize, id_send_accessibility_event: usize, id_set_accessibility_delegate: usize, id_set_important_for_accessibility: usize, id_set_on_apply_window_insets_listener: usize, id_set_system_ui_visibility: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function view_class(e: usize): Result[ViewClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/View")?;
+  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;)V"))?;
   let id_clear_focus = jni.checked_id(e, class, jni.get_method_id(e, class, "clearFocus", "()V"))?;
   let id_get_height = jni.checked_id(e, class, jni.get_method_id(e, class, "getHeight", "()I"))?;
   let id_get_width = jni.checked_id(e, class, jni.get_method_id(e, class, "getWidth", "()I"))?;
   let id_get_window_token = jni.checked_id(e, class, jni.get_method_id(e, class, "getWindowToken", "()Landroid/os/IBinder;"))?;
   let id_on_apply_window_insets = jni.checked_id(e, class, jni.get_method_id(e, class, "onApplyWindowInsets", "(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;"))?;
+  let id_perform_accessibility_action = jni.checked_id(e, class, jni.get_method_id(e, class, "performAccessibilityAction", "(ILandroid/os/Bundle;)Z"))?;
   let id_request_apply_insets = jni.checked_id(e, class, jni.get_method_id(e, class, "requestApplyInsets", "()V"))?;
   let id_request_focus = jni.checked_id(e, class, jni.get_method_id(e, class, "requestFocus", "()Z"))?;
   let id_request_unbuffered_dispatch = jni.optional_id(e, jni.get_method_id(e, class, "requestUnbufferedDispatch", "(I)V"));
+  let id_send_accessibility_event = jni.checked_id(e, class, jni.get_method_id(e, class, "sendAccessibilityEvent", "(I)V"))?;
+  let id_set_accessibility_delegate = jni.checked_id(e, class, jni.get_method_id(e, class, "setAccessibilityDelegate", "(Landroid/view/View$AccessibilityDelegate;)V"))?;
+  let id_set_important_for_accessibility = jni.checked_id(e, class, jni.get_method_id(e, class, "setImportantForAccessibility", "(I)V"))?;
   let id_set_on_apply_window_insets_listener = jni.checked_id(e, class, jni.get_method_id(e, class, "setOnApplyWindowInsetsListener", "(Landroid/view/View$OnApplyWindowInsetsListener;)V"))?;
   let id_set_system_ui_visibility = jni.checked_id(e, class, jni.get_method_id(e, class, "setSystemUiVisibility", "(I)V"))?;
-  return Ok(ViewClass { class: class, id_clear_focus: id_clear_focus, id_get_height: id_get_height, id_get_width: id_get_width, id_get_window_token: id_get_window_token, id_on_apply_window_insets: id_on_apply_window_insets, id_request_apply_insets: id_request_apply_insets, id_request_focus: id_request_focus, id_request_unbuffered_dispatch: id_request_unbuffered_dispatch, id_set_on_apply_window_insets_listener: id_set_on_apply_window_insets_listener, id_set_system_ui_visibility: id_set_system_ui_visibility });
+  return Ok(ViewClass { class: class, id_new: id_new, id_clear_focus: id_clear_focus, id_get_height: id_get_height, id_get_width: id_get_width, id_get_window_token: id_get_window_token, id_on_apply_window_insets: id_on_apply_window_insets, id_perform_accessibility_action: id_perform_accessibility_action, id_request_apply_insets: id_request_apply_insets, id_request_focus: id_request_focus, id_request_unbuffered_dispatch: id_request_unbuffered_dispatch, id_send_accessibility_event: id_send_accessibility_event, id_set_accessibility_delegate: id_set_accessibility_delegate, id_set_important_for_accessibility: id_set_important_for_accessibility, id_set_on_apply_window_insets_listener: id_set_on_apply_window_insets_listener, id_set_system_ui_visibility: id_set_system_ui_visibility });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ViewClass) release(e: usize): void {
   jni.delete_global_ref(e, c.class);
+}
+
+// android.view.View.<init>(Landroid/content/Context;)V
+pub function (c: ViewClass) new(e: usize, a0: Context): Result[View, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(View { ref: got });
 }
 
 // android.view.View.clearFocus()V
@@ -884,6 +899,17 @@ pub function (c: ViewClass) on_apply_window_insets(e: usize, self: View, a0: Win
   return Ok(WindowInsets { ref: got });
 }
 
+// android.view.View.performAccessibilityAction(ILandroid/os/Bundle;)Z
+pub function (c: ViewClass) perform_accessibility_action(e: usize, self: View, a0: i32, a1: Bundle): Result[boolean, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  jni.jvalue_set_int(args, 1, a1.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_perform_accessibility_action, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
+}
+
 // android.view.View.requestApplyInsets()V
 pub function (c: ViewClass) request_apply_insets(e: usize, self: View): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
@@ -920,6 +946,36 @@ pub function (c: ViewClass) request_unbuffered_dispatch(e: usize, self: View, a0
   return Ok(());
 }
 
+// android.view.View.sendAccessibilityEvent(I)V
+pub function (c: ViewClass) send_accessibility_event(e: usize, self: View, a0: i32): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_send_accessibility_event, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.View.setAccessibilityDelegate(Landroid/view/View$AccessibilityDelegate;)V
+pub function (c: ViewClass) set_accessibility_delegate(e: usize, self: View, a0: View_AccessibilityDelegate): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_accessibility_delegate, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.View.setImportantForAccessibility(I)V
+pub function (c: ViewClass) set_important_for_accessibility(e: usize, self: View, a0: i32): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_important_for_accessibility, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
 // android.view.View.setOnApplyWindowInsetsListener(Landroid/view/View$OnApplyWindowInsetsListener;)V
 pub function (c: ViewClass) set_on_apply_window_insets_listener(e: usize, self: View, a0: View_OnApplyWindowInsetsListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
@@ -938,6 +994,32 @@ pub function (c: ViewClass) set_system_ui_visibility(e: usize, self: View, a0: i
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
+}
+
+// A android.view.View.AccessibilityDelegate.
+pub struct View_AccessibilityDelegate { ref: usize }
+
+pub function (x: View_AccessibilityDelegate) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: View_AccessibilityDelegate) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.view.View.AccessibilityDelegate and the IDs of its members.
+pub struct View_AccessibilityDelegateClass { class: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function view_accessibility_delegate_class(e: usize): Result[View_AccessibilityDelegateClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/view/View$AccessibilityDelegate")?;
+  return Ok(View_AccessibilityDelegateClass { class: class });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: View_AccessibilityDelegateClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
 }
 
 // A android.view.View.OnApplyWindowInsetsListener.
@@ -2085,8 +2167,34 @@ pub function (c: CharSequenceClass) to_string(e: usize, self: CharSequence): Res
   return Ok(text);
 }
 
+// A android.os.Bundle.
+pub struct Bundle { ref: usize }
+
+pub function (x: Bundle) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Bundle) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.os.Bundle and the IDs of its members.
+pub struct BundleClass { class: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function bundle_class(e: usize): Result[BundleClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/os/Bundle")?;
+  return Ok(BundleClass { class: class });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: BundleClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
 // The struct of IDs of each class of this module.
-pub struct Classes { context: ContextClass, activity: ActivityClass, file: FileClass, intent: IntentClass, package_manager: PackageManagerClass, key_character_map: KeyCharacterMapClass, settings_system: Settings_SystemClass, audio_manager: AudioManagerClass, time_zone: TimeZoneClass, resources: ResourcesClass, configuration: ConfigurationClass, locale_list: LocaleListClass, window: WindowClass, view: ViewClass, view_on_apply_window_insets_listener: View_OnApplyWindowInsetsListenerClass, window_insets: WindowInsetsClass, window_insets_type: WindowInsets_TypeClass, insets: InsetsClass, on_back_invoked_dispatcher: OnBackInvokedDispatcherClass, on_back_invoked_callback: OnBackInvokedCallbackClass, window_manager: WindowManagerClass, window_manager_layout_params: WindowManager_LayoutParamsClass, display: DisplayClass, display_mode: Display_ModeClass, picture_in_picture_params_builder: PictureInPictureParams_BuilderClass, rational: RationalClass, input_device: InputDeviceClass, system: SystemClass, build_version: Build_VERSIONClass, edit_text: EditTextClass, text_view: TextViewClass, editable: EditableClass, text_watcher: TextWatcherClass, text_view_on_editor_action_listener: TextView_OnEditorActionListenerClass, view_group_layout_params: ViewGroup_LayoutParamsClass, input_method_manager: InputMethodManagerClass, ibinder: IBinderClass, char_sequence: CharSequenceClass }
+pub struct Classes { context: ContextClass, activity: ActivityClass, file: FileClass, intent: IntentClass, package_manager: PackageManagerClass, key_character_map: KeyCharacterMapClass, settings_system: Settings_SystemClass, audio_manager: AudioManagerClass, time_zone: TimeZoneClass, resources: ResourcesClass, configuration: ConfigurationClass, locale_list: LocaleListClass, window: WindowClass, view: ViewClass, view_accessibility_delegate: View_AccessibilityDelegateClass, view_on_apply_window_insets_listener: View_OnApplyWindowInsetsListenerClass, window_insets: WindowInsetsClass, window_insets_type: WindowInsets_TypeClass, insets: InsetsClass, on_back_invoked_dispatcher: OnBackInvokedDispatcherClass, on_back_invoked_callback: OnBackInvokedCallbackClass, window_manager: WindowManagerClass, window_manager_layout_params: WindowManager_LayoutParamsClass, display: DisplayClass, display_mode: Display_ModeClass, picture_in_picture_params_builder: PictureInPictureParams_BuilderClass, rational: RationalClass, input_device: InputDeviceClass, system: SystemClass, build_version: Build_VERSIONClass, edit_text: EditTextClass, text_view: TextViewClass, editable: EditableClass, text_watcher: TextWatcherClass, text_view_on_editor_action_listener: TextView_OnEditorActionListenerClass, view_group_layout_params: ViewGroup_LayoutParamsClass, input_method_manager: InputMethodManagerClass, ibinder: IBinderClass, char_sequence: CharSequenceClass, bundle: BundleClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
 function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
@@ -2132,6 +2240,8 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
   made = made.append(window.class);
   let view = deleted_on_error(e, view_class(e), made)?;
   made = made.append(view.class);
+  let view_accessibility_delegate = deleted_on_error(e, view_accessibility_delegate_class(e), made)?;
+  made = made.append(view_accessibility_delegate.class);
   let view_on_apply_window_insets_listener = deleted_on_error(e, view_on_apply_window_insets_listener_class(e), made)?;
   made = made.append(view_on_apply_window_insets_listener.class);
   let window_insets = deleted_on_error(e, window_insets_class(e), made)?;
@@ -2179,7 +2289,9 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
   let ibinder = deleted_on_error(e, ibinder_class(e), made)?;
   made = made.append(ibinder.class);
   let char_sequence = deleted_on_error(e, char_sequence_class(e), made)?;
-  return Ok(Classes { context: context, activity: activity, file: file, intent: intent, package_manager: package_manager, key_character_map: key_character_map, settings_system: settings_system, audio_manager: audio_manager, time_zone: time_zone, resources: resources, configuration: configuration, locale_list: locale_list, window: window, view: view, view_on_apply_window_insets_listener: view_on_apply_window_insets_listener, window_insets: window_insets, window_insets_type: window_insets_type, insets: insets, on_back_invoked_dispatcher: on_back_invoked_dispatcher, on_back_invoked_callback: on_back_invoked_callback, window_manager: window_manager, window_manager_layout_params: window_manager_layout_params, display: display, display_mode: display_mode, picture_in_picture_params_builder: picture_in_picture_params_builder, rational: rational, input_device: input_device, system: system, build_version: build_version, edit_text: edit_text, text_view: text_view, editable: editable, text_watcher: text_watcher, text_view_on_editor_action_listener: text_view_on_editor_action_listener, view_group_layout_params: view_group_layout_params, input_method_manager: input_method_manager, ibinder: ibinder, char_sequence: char_sequence });
+  made = made.append(char_sequence.class);
+  let bundle = deleted_on_error(e, bundle_class(e), made)?;
+  return Ok(Classes { context: context, activity: activity, file: file, intent: intent, package_manager: package_manager, key_character_map: key_character_map, settings_system: settings_system, audio_manager: audio_manager, time_zone: time_zone, resources: resources, configuration: configuration, locale_list: locale_list, window: window, view: view, view_accessibility_delegate: view_accessibility_delegate, view_on_apply_window_insets_listener: view_on_apply_window_insets_listener, window_insets: window_insets, window_insets_type: window_insets_type, insets: insets, on_back_invoked_dispatcher: on_back_invoked_dispatcher, on_back_invoked_callback: on_back_invoked_callback, window_manager: window_manager, window_manager_layout_params: window_manager_layout_params, display: display, display_mode: display_mode, picture_in_picture_params_builder: picture_in_picture_params_builder, rational: rational, input_device: input_device, system: system, build_version: build_version, edit_text: edit_text, text_view: text_view, editable: editable, text_watcher: text_watcher, text_view_on_editor_action_listener: text_view_on_editor_action_listener, view_group_layout_params: view_group_layout_params, input_method_manager: input_method_manager, ibinder: ibinder, char_sequence: char_sequence, bundle: bundle });
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
@@ -2198,6 +2310,7 @@ pub function (c: Classes) release(e: usize): void {
   c.locale_list.release(e);
   c.window.release(e);
   c.view.release(e);
+  c.view_accessibility_delegate.release(e);
   c.view_on_apply_window_insets_listener.release(e);
   c.window_insets.release(e);
   c.window_insets_type.release(e);
@@ -2222,4 +2335,5 @@ pub function (c: Classes) release(e: usize): void {
   c.input_method_manager.release(e);
   c.ibinder.release(e);
   c.char_sequence.release(e);
+  c.bundle.release(e);
 }

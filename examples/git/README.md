@@ -34,6 +34,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   `--batch` and `--batch-check` take one name for each line of the
   standard input.
 
+- `rev-parse --resolve-git-dir PATH` prints a Git directory or the physical target of a gitfile. It also works outside a repository.
 - `rev-parse --local-env-vars` lists the repository-local environment variables, including outside a repository.
 - `rev-parse --sq` shell-quotes revisions, flags and filenames for use as arguments.
 - `rev-parse --disambiguate=PREFIX` lists matching object IDs in hexadecimal order.

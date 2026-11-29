@@ -1298,6 +1298,11 @@ function call_origin_at(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst):
   return plain(call_origin(w, ins));
 }
 
+// A word of an area that holds a reference with its count.
+function counted_area(w: Walk, ins: ssa.SInst): boolean {
+  return ins.imm >= 0 && ins.imm < w.irops.len() && ir.counted_area(w.irops[ins.imm]);
+}
+
 // A scalar lane that moves a reference with its count.
 function counted_lane(w: Walk, ins: ssa.SInst): boolean {
   return ins.imm >= 0 && ins.imm < w.irops.len() && ir.counted_word(w.irops[ins.imm]);
@@ -1382,6 +1387,9 @@ function word_mask(a: Abi, slot: i32, split: boolean): i32 {
 }
 
 function named_origin(w: Walk, ins: ssa.SInst): i32 {
+  if (ins.str == "area_get" && counted_area(w, ins)) {
+    return org_fresh();
+  }
   let sg = w.ops.op_lookup(ins.str);
   if (sg.known) {
     return result_origin(sg.result);
@@ -2004,6 +2012,9 @@ function touch_call(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
 }
 
 function touch_named(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
+  if (ins.str == "area_set" && ins.args.len() == 2 && counted_area(w, ins)) {
+    return touch_all(t, w, [ins.args[1]]);
+  }
   if (ins.str == "ret_word") {
     if (word_mask(w.self_abi, word_slot(w, ins), false) != 0 || counted_lane(w, ins)) {
       t = touch_all(t, w, ins.args);
@@ -2926,6 +2937,10 @@ function apply_op_row(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, s: r
 function apply_named_op(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progress {
   if (ins.str == "ret_word" && ins.args.len() == 1) {
     return apply_ret_word(p, w, ins, block);
+  }
+  if (ins.str == "area_set" && ins.args.len() == 2 && counted_area(w, ins)) {
+    p = spend(p, w, ins.args[1], block, "written to a counted word of an area");
+    return define(p, w, ins.result, block);
   }
   let s = w.ops.op_lookup(ins.str);
   let operand = -2;

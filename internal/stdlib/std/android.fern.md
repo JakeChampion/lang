@@ -65,6 +65,7 @@ import "std/android/draw";
 import "std/android/trace";
 import "std/ffi";
 import "std/jni";
+import "std/result";
 import "std/utf8";
 ```
 
@@ -3190,7 +3191,17 @@ function store_tree(ctx: usize, e: usize, host: usize, tree: usize): void {
       Context.c_store_hovered(ctx, NO_ITEM);
     }
   }
-  let changed = jni.call_void(e, host, "sendAccessibilityEvent", "(I)V", [EVENT_CONTENT_CHANGED as usize]);
+  let _ = notify_tree_changed(e, bindings.View { ref: host });
+}
+
+function notify_tree_changed(e: usize, host: bindings.View): Result[void, jni.JavaError] {
+  if (!jni.push_local_frame(e, 8)) {
+    return Ok(());
+  }
+  defer end_frame(e);
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  return views.send_accessibility_event(e, host, EVENT_CONTENT_CHANGED);
 }
 
 // Moves the hover to the item `id`, or NO_ITEM, with the exit and the enter
@@ -3213,45 +3224,46 @@ function hover_item(ctx: usize, e: usize, id: i32): void {
 
 // Adds the view that holds the tree, with its delegate and its provider.
 function new_access_host(ctx: usize, e: usize, obj: usize): void {
-  let view_class: usize = jni.find_class(e, "android/view/View");
-  let args: usize = jni.jvalues([obj]);
-  let view: usize = jni.new_object_a(e, view_class, jni.get_method_id(e, view_class, "<init>", "(Landroid/content/Context;)V"), args);
-  jni.free_buffer(args);
-  let a: usize = jni.delete_local_ref(e, view_class);
-  if (view == 0 as usize) {
-    let cleared: usize = jni.exception_clear(e);
+  if (!jni.push_local_frame(e, 16)) {
     return;
   }
+  defer end_frame(e);
+  let _ = install_access_host(ctx, e, bindings.Activity { ref: obj });
+}
+
+function install_access_host(ctx: usize, e: usize, activity: bindings.Activity): Result[void, jni.JavaError] {
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  let view = views.new(e, activity.as_context())?;
+  if (view.is_null()) {
+    return Err(jni.JavaError { text: "cannot create the accessibility host view" });
+  }
+  let params = bindings.view_group_layout_params_class(e)?;
+  defer params.release(e);
   // ViewGroup.LayoutParams.MATCH_PARENT in both directions.
-  let lp_class: usize = jni.find_class(e, "android/view/ViewGroup$LayoutParams");
-  let lp_args: usize = jni.jvalues([4294967295 as usize, 4294967295 as usize]);
-  let lp: usize = jni.new_object_a(e, lp_class, jni.get_method_id(e, lp_class, "<init>", "(II)V"), lp_args);
-  jni.free_buffer(lp_args);
-  let important = jni.call_void(e, view, "setImportantForAccessibility", "(I)V", [1 as usize]);
-  let added = jni.call_void(e, obj, "addContentView", "(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V", [view, lp]);
-  let delegate_class: usize = jni.load_class(e, obj, "dev.fern.android.AccessDelegate");
-  let tree_class: usize = jni.load_class(e, obj, "dev.fern.android.AccessTree");
-  if (added && delegate_class != 0 as usize && tree_class != 0 as usize) {
+  let lp = params.new(e, -1, -1)?;
+  views.set_important_for_accessibility(e, view, 1)?;
+  let activities = bindings.activity_class(e)?;
+  defer activities.release(e);
+  activities.add_content_view(e, activity, view, lp)?;
+  let delegate_class: usize = jni.load_class(e, activity.ref, "dev.fern.android.AccessDelegate");
+  let tree_class: usize = jni.load_class(e, activity.ref, "dev.fern.android.AccessTree");
+  if (delegate_class != 0 as usize && tree_class != 0 as usize) {
     let delegate: usize = new_plain(e, delegate_class);
     let provider: usize = new_plain(e, tree_class);
     for class in [delegate_class, tree_class] {
       let set: usize = jni.set_static_long_field(e, class, jni.get_static_field_id(e, class, "fern", "J"), ctx);
     }
-    let delegated = jni.call_void(e, view, "setAccessibilityDelegate", "(Landroid/view/View$AccessibilityDelegate;)V", [delegate]);
+    views.set_accessibility_delegate(e, view, bindings.View_AccessibilityDelegate { ref: delegate })?;
     unsafe {
-      Context.c_store_host(ctx, jni.new_global_ref(e, view));
+      Context.c_store_host(ctx, jni.new_global_ref(e, view.ref));
       Context.c_store_provider(ctx, jni.new_global_ref(e, provider));
       Context.c_store_delegate_class(ctx, jni.new_global_ref(e, delegate_class));
       Context.c_store_tree_class(ctx, jni.new_global_ref(e, tree_class));
     }
-    for r in [delegate, provider] {
-      let d: usize = jni.delete_local_ref(e, r);
-    }
   }
   let cleared: usize = jni.exception_clear(e);
-  for r in [tree_class, delegate_class, lp, lp_class, view] {
-    let d: usize = jni.delete_local_ref(e, r);
-  }
+  return Ok(());
 }
 
 // A new object of `class` from its constructor with no arguments.
@@ -3432,7 +3444,8 @@ pub(package) function access_action(env: usize, thiz: usize, id: i32, action: i3
   }
   unsafe {
     if (id == HOST_ID) {
-      return call_bool(env, Context.c_load_host(ctx), "performAccessibilityAction", "(ILandroid/os/Bundle;)Z", [action as usize, args]);
+      let host = bindings.View { ref: Context.c_load_host(ctx) };
+      return host_access_action(env, host, action, bindings.Bundle { ref: args }).unwrap_or(false);
     }
     let tree: usize = Context.c_load_tree(ctx);
     let off = item_offset(tree, id);
@@ -3448,6 +3461,16 @@ pub(package) function access_action(env: usize, thiz: usize, id: i32, action: i3
     }
     return false;
   }
+}
+
+function host_access_action(e: usize, host: bindings.View, action: i32, args: bindings.Bundle): Result[boolean, jni.JavaError] {
+  if (host.is_null() || !jni.push_local_frame(e, 8)) {
+    return Ok(false);
+  }
+  defer end_frame(e);
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  return views.perform_accessibility_action(e, host, action, args);
 }
 
 // Gives the accessibility focus to the item `id`, or takes it away. It is

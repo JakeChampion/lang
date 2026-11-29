@@ -7,7 +7,7 @@ It grants RECORD_AUDIO, starts the app, and requires its diagnostics in
 logcat: the permission seen through JNI from the loop thread, a capture
 stream that read samples, a playback stream that wrote them, a stereo
 stream of music that took whole frames before and after a flush, and a
-timestamp and underrun diagnostics for each playback stream. It fails on a crash. OUT_DIR gets logcat and run.json with the device build and APK identity.
+timestamp, pending frame count and underrun diagnostics for each playback stream. It fails on a crash. OUT_DIR gets logcat and run.json with the device build and APK identity.
 """
 
 import hashlib
@@ -30,6 +30,8 @@ LINES = (
     re.compile(r"audiotest: music rate ([1-9]\d*), channels 2, wrote 44100 samples, 0 odd, 4 after the flush"),
     TIMESTAMP,
     MUSIC_TIMESTAMP,
+    re.compile(r"audiotest: playback pending frames (?:unavailable|\d+)$", re.MULTILINE),
+    re.compile(r"audiotest: music pending frames (?:unavailable|\d+)$", re.MULTILINE),
     PLAYBACK_UNDERRUNS,
     MUSIC_UNDERRUNS,
 )
