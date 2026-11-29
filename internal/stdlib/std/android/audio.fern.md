@@ -311,10 +311,14 @@ function read_pending_frames(ptr: usize): Option[i64] {
 pub struct StreamFormat { channels: i32, sample_format: i32 }
 
 function read_format(ptr: usize): Option[StreamFormat] {
-  if (ptr == 0 as usize) { return None; }
+  if (ptr == 0 as usize) {
+    return None;
+  }
   let channels = c_channel_count(ptr);
   let format = c_format(ptr);
-  if (channels <= 0 || format <= 0) { return None; }
+  if (channels <= 0 || format <= 0) {
+    return None;
+  }
   return Some(StreamFormat { channels: channels, sample_format: format });
 }
 
