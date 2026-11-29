@@ -522,10 +522,9 @@ function cat_all_objects(r: refs.Repo, contents: boolean, term: string): i32 {
   if (status != 0) {
     return status;
   }
-  let primary = env("GIT_OBJECT_DIRECTORY").unwrap_or(r.objects());
   let stores: store.Store[] = [];
   let owners: Map[string, i32] = Map { };
-  for dir in alternates.directories(primary) {
+  for dir in alternates.directories(r.objects()) {
     let s = store.listed(store.open(dir, r.width, r.config.flag("core.multipackindex", true), ""));
     let i = stores.len();
     stores = stores.append(s);

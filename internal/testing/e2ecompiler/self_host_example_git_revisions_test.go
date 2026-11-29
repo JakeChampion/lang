@@ -190,6 +190,24 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Errorf("git %v in %s:\n got exit %d, stdout %q, stderr %q\nwant exit %d, stdout %q, stderr %q", args, filepath.Base(dir), gotCode, gotOut, gotErr, wantCode, wantOut, wantErr)
 				}
 			}
+			t.Run("object directory override", func(t *testing.T) {
+				oid, stderr, code := oracle.run(t, conflict, "", "rev-parse", "HEAD")
+				if code != 0 {
+					t.Fatalf("rev-parse HEAD: %s", stderr)
+				}
+				oid = strings.TrimSpace(oid)
+				sub := filepath.Join(repo, "sub")
+				for _, tc := range []struct {
+					dir string
+					env []string
+				}{
+					{repo, []string{"GIT_OBJECT_DIRECTORY=../conflict/.git/objects"}},
+					{sub, []string{"GIT_OBJECT_DIRECTORY=" + filepath.Join(conflict, ".git", "objects")}},
+					{sub, []string{"GIT_DIR=../.git", "GIT_OBJECT_DIRECTORY=../../conflict/.git/objects"}},
+				} {
+					gitCompareEnv(t, oracle, port, tc.dir, tc.env, "cat-file", "-p", oid)
+				}
+			})
 			t.Run("resolve git directory", func(t *testing.T) {
 				outside := t.TempDir()
 				dir := filepath.Join(repo, ".git")
