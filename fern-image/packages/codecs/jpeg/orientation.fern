@@ -17,16 +17,15 @@ function swaps_axes(value: exif.Orientation): boolean {
   return match (value) { exif.LeftTop | exif.RightTop | exif.RightBottom | exif.LeftBottom => true, _ => false };
 }
 
-// Validate public records before callbacks, output allocation, or pixel access.
-pub function inspect(source: pixels.Image, value: exif.Orientation, limits: OrientLimits): Result[OrientPlan, OrientError] {
-  if (limits.max_planned_bytes <= 0) {
-    return Err(OrientError.Limit);
-  }
-  let l = source.layout;
+function checked_source(l: pixels.Layout): Result[pixels.Layout, OrientError] {
   let input = match (pixels.checked_layout(l.width, l.height, l.stride, l.format, pixels.Limits { max_pixels: 2147483647, max_bytes: 67108864 })) { Ok(v) => v, Err(e) => { return Err(OrientError.Image(e)); } };
-  if (l.bytes != input.bytes || source.data.len() != input.bytes) {
+  if (l.bytes != input.bytes) {
     return Err(OrientError.Image(pixels.Storage));
   }
+  return Ok(input);
+}
+
+function output_plan(input: pixels.Layout, value: exif.Orientation, limits: OrientLimits): Result[OrientPlan, OrientError] {
   let width = if (swaps_axes(value)) { input.height } else { input.width };
   let height = if (swaps_axes(value)) { input.width } else { input.height };
   let Some(stride) = width *? pixels.channels(input.format) else {
@@ -38,6 +37,26 @@ pub function inspect(source: pixels.Image, value: exif.Orientation, limits: Orie
     return Err(OrientError.Limit);
   }
   return Ok(OrientPlan { layout: output, input_bytes: input.bytes, output_bytes: output.bytes, planned_bytes: bytes as i32 });
+}
+
+// Plan the output of a source layout before the source image exists.
+pub function plan(source: pixels.Layout, value: exif.Orientation, limits: OrientLimits): Result[OrientPlan, OrientError] {
+  if (limits.max_planned_bytes <= 0) {
+    return Err(OrientError.Limit);
+  }
+  return output_plan(checked_source(source)?, value, limits);
+}
+
+// Validate public records before callbacks, output allocation, or pixel access.
+pub function inspect(source: pixels.Image, value: exif.Orientation, limits: OrientLimits): Result[OrientPlan, OrientError] {
+  if (limits.max_planned_bytes <= 0) {
+    return Err(OrientError.Limit);
+  }
+  let input = checked_source(source.layout)?;
+  if (source.data.len() != input.bytes) {
+    return Err(OrientError.Image(pixels.Storage));
+  }
+  return output_plan(input, value, limits);
 }
 
 function source_offset(value: exif.Orientation, x: i32, y: i32, l: pixels.Layout, channels: i32): i32 {
