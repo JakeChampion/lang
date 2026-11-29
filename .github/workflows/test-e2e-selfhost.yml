@@ -164,7 +164,7 @@ jobs:
           echo "isolated driver tests: $ISOLATED_DRIVER_TESTS"
           cd internal/testing/e2ecompiler
           "$RUNNER_TEMP/ci-test-workers" -binary "$BIN" -output "$RUNNER_TEMP/cli-results" -format standard-verbose \
-            -weights "$WEIGHTS" -workers 4 -timeout 18m -run "^($ISOLATED_DRIVER_TESTS)\$"
+            -weights "$WEIGHTS" -workers 4 -timeout 18m -stuck 5m -run "^($ISOLATED_DRIVER_TESTS)\$"
       - name: 512-participant concurrency gate (without compiler workers)
         run: |
           set -euo pipefail
