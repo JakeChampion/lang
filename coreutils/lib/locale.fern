@@ -468,25 +468,25 @@ pub function glibc_space(table: u8[], cp: i32): boolean {
 
 // A glibc width trie has two tables of byte offsets followed by width bytes.
 // An absent branch and the byte 255 denote a nonprinting character.
-pub function glibc_width(table: u8[], cp: i32): i32 {
+pub function glibc_width(table: u8[], cp: i32, nonprinting: i32 = 0): i32 {
   let s1 = u32_at(table, 0);
   let s2 = u32_at(table, 8);
   if (s1 < 0i64 || s1 > 31i64 || s2 < 0i64 || s2 > s1) {
-    return 0;
+    return nonprinting;
   }
   let i = cp as i64 >> s1;
   if (i >= u32_at(table, 4)) {
-    return 0;
+    return nonprinting;
   }
   let a = u32_at(table, (20i64 + i * 4i64) as i32);
   let b = a + 4i64 * (cp as i64 >> s2 & u32_at(table, 12));
   if (a <= 0i64 || b + 4i64 > table.len() as i64) {
-    return 0;
+    return nonprinting;
   }
   let c = u32_at(table, b as i32);
   let k = c + (cp as i64 & u32_at(table, 16));
   if (c <= 0i64 || k >= table.len() as i64 || table[k as i32] == 255u8) {
-    return 0;
+    return nonprinting;
   }
   return table[k as i32] as i32;
 }

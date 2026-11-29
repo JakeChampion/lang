@@ -327,7 +327,7 @@ function apply_option(own o: Opts, m: gnu.OptMatch): Opts {
   if (id == OPT_REPLACE_I || id == OPT_REPLACE_I_LOWER) {
     let r = if (id == OPT_REPLACE_I || m.has_value) { m.value } else { "{}" };
     let o2 = set_limit(o, LIMIT_REPLACE, "--replace/-I/-i");
-    return Opts { ...o2, replace: r, has_replace: true, max_lines: 1i64, max_args: 0i64, exit_size: true };
+    return Opts { ...o2, replace: r, has_replace: true, max_lines: 1i64, max_args: 0i64 };
   }
   return apply_option2(o, m);
 }
@@ -346,11 +346,11 @@ function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
   }
   if (id == OPT_ARGS) {
     let n2 = count_value(m.value, "n", 1i64);
-    if (o.limit == LIMIT_REPLACE) {
-      return Opts { ...o, max_args: n2 };
+    if (o.limit == LIMIT_REPLACE && n2 == 1i64) {
+      return o;
     }
     let o3 = set_limit(o, LIMIT_ARGS, "--max-args/-n");
-    return Opts { ...o3, max_args: n2, max_lines: 0i64 };
+    return Opts { ...o3, max_args: n2, max_lines: 0i64, has_replace: false };
   }
   if (id == OPT_CHARS) {
     let (v, ok) = parse_long(m.value);
@@ -1077,6 +1077,9 @@ function run_xargs(): i32 {
       break;
     };
     o = apply_option(o, m);
+  }
+  if (o.limit == LIMIT_REPLACE || o.limit == LIMIT_LINES) {
+    o = Opts { ...o, exit_size: true };
   }
   if (!o.has_max_chars) {
     o = Opts { ...o, max_chars: cmdline.buffer_size() };

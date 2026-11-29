@@ -3,6 +3,7 @@ package coreutils
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -39,7 +40,7 @@ func foldCases(t *testing.T) []invocation {
 	d := filepath.Join(dir, "d")
 	big := foldFile(t, dir, "big", strings.Repeat("0123456789abcdef\n", 20000))
 
-	return []invocation{
+	cases := []invocation{
 		{name: "default width", args: []string{wide}},
 		{name: "width five", args: []string{"-w5", alpha}},
 		{name: "width one", args: []string{"-w1", alpha}},
@@ -105,12 +106,19 @@ func foldCases(t *testing.T) []invocation {
 		{name: "trailing spaces", args: []string{"-s", "-w2"}, stdin: "  ab\n"},
 		{name: "clustered flags", args: []string{"-sbw5", alpha}},
 
+		{name: "whole UTF-8 characters in byte mode", args: []string{"-bw1"}, stdin: "aλ猫🌱z", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 character counting", args: []string{"-cw3"}, stdin: "aλ猫🌱\xffz\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "wrap at a multibyte blank", args: []string{"-scw4"}, stdin: "a　bcde\na bcde\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "multibyte character across reads", args: []string{"-bw65536"}, stdin: strings.Repeat("x", 65535) + "猫y", env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "no final newline", args: []string{"-w2", nonl}},
 		{name: "empty file", args: []string{"-w2", empty}},
 		{name: "blank lines", args: []string{"-w2", blank}},
 		{name: "line exactly the width", args: []string{"-w10", alpha}},
 		{name: "line one past the width", args: []string{"-w9", alpha}},
 
+		{name: "initial backspace width", args: []string{"-w8"}, stdin: "\t\bX"},
+		{name: "backspace width between records", args: []string{"-w8"}, stdin: "x\n\t\bX\n\x00\n\t\bY"},
+		{name: "width across repeated stdin", args: []string{"-cw8", alpha, "-"}, stdin: "\t\bX"},
 		{name: "no operand reads stdin", args: []string{"-w3"}, stdin: "abcdefgh\n"},
 		{name: "lone dash", args: []string{"-w3", "-"}, stdin: "abcdefgh\n"},
 		{name: "two files", args: []string{"-w2", nonl, alpha}},
@@ -150,6 +158,17 @@ func foldCases(t *testing.T) []invocation {
 		{name: "line longer than one read block with -s", args: []string{"-s", "-w13"}, stdin: strings.Repeat("zz ", 30000) + "\n"},
 		{name: "many short lines", args: []string{"-w80"}, stdin: strings.Repeat("short\n", 20000)},
 	}
+	if runtime.GOOS == "linux" {
+		for _, tc := range []struct{ name, width, text string }{
+			{"wide and combining columns", "3", "a猫◌́🍏z\n"},
+			{"backspaces after a wide cell", "3", "a猫\b\bX"},
+			{"rescan invalid bytes after a blank", "3", "a 　\xe2\x82🍏z"},
+			{"control and unassigned widths", "2", "a\u200d\x7f\u0378z"},
+		} {
+			cases = append(cases, invocation{name: tc.name, args: []string{"-s", "-w" + tc.width}, stdin: tc.text, env: []string{"LC_ALL=C.UTF-8"}})
+		}
+	}
+	return cases
 }
 
 func TestFoldParity(t *testing.T) {
