@@ -17642,11 +17642,7 @@ function implements_iterator(t: typeinfo.Type, s: Scope): boolean {
 
 const CORE_ITERATOR: string = "iter.Iterator";
 
-function iterator_lowering(fr: ast.StmtFor, s: Scope): Option[ast.Stmt] {
-  if (for_iter_is_range(fr.iter)) {
-    return None;
-  }
-  let it = check_expr(fr.iter, s);
+function iterator_lowering(fr: ast.StmtFor, it: typeinfo.Type, s: Scope): Option[ast.Stmt] {
   if (builtin_iterable(it)) {
     return None;
   }
@@ -36468,16 +36464,24 @@ function range_var_type(iter: ast.Expr, s: Scope): typeinfo.Type {
   return typeinfo.t_i32();
 }
 
-function for_binding(fr: ast.StmtFor, s: Scope): ForBinding {
+function range_binding(fr: ast.StmtFor, s: Scope): ForBinding {
   let body = s.enter_loop();
-  if (for_iter_is_range(fr.iter)) {
-    let bound = bind_for_element(body, fr, range_var_type(fr.iter, s));
-    if (bound.names.len() > body.names.len()) {
-      bound = Scope { ...bound, range_indexes: bound.range_indexes.append(bound.names.len() - 1) };
-    }
-    return ForBinding { scope: bound, valid: fr.destr.binds.len() == 0 };
+  let bound = bind_for_element(body, fr, range_var_type(fr.iter, s));
+  if (bound.names.len() > body.names.len()) {
+    bound = Scope { ...bound, range_indexes: bound.range_indexes.append(bound.names.len() - 1) };
   }
-  let it = check_expr(fr.iter, s);
+  return ForBinding { scope: bound, valid: fr.destr.binds.len() == 0 };
+}
+
+function for_binding(fr: ast.StmtFor, s: Scope): ForBinding {
+  if (for_iter_is_range(fr.iter)) {
+    return range_binding(fr, s);
+  }
+  return iterable_binding(fr, check_expr(fr.iter, s), s);
+}
+
+function iterable_binding(fr: ast.StmtFor, it: typeinfo.Type, s: Scope): ForBinding {
+  let body = s.enter_loop();
   match (it) {
     typeinfo.TypeString(_) => {
       return ForBinding { scope: bind_for_element(body, fr, typeinfo.t_u8()), valid: fr.destr.binds.len() == 0 };
@@ -36628,10 +36632,17 @@ function annotate_stmt(st: ast.Stmt, s: Scope, after: Scope): ast.Stmt {
       return annotate_match_stmt(m, s);
     },
     ast.StmtFor(fr) => {
-      if let Some(lowered) = iterator_lowering(fr, s) {
-        return annotate_stmt(lowered, s, after);
+      let body = s;
+      if (for_iter_is_range(fr.iter)) {
+        body = range_binding(fr, s).scope;
+      } else {
+        let it = check_expr(fr.iter, s);
+        if let Some(lowered) = iterator_lowering(fr, it, s) {
+          return annotate_stmt(lowered, s, after);
+        }
+        body = iterable_binding(fr, it, s).scope;
       }
-      return ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: annotate_expr(fr.iter, s), body: annotate_block(fr.body, for_body_scope(fr, s)), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
+      return ast.StmtFor { ...fr, iter: annotate_expr(fr.iter, s), body: annotate_block(fr.body, body) };
     },
     ast.StmtDefer(d) => {
       return ast.StmtDefer { action: annotate_stmt(d.action, s, after), on_error: d.on_error, line: d.line };
