@@ -7009,10 +7009,20 @@ function capture_scalar_words(own r: irtables.LowerState, defs: ssa.SInst[], imm
 
 function scalar_op(name: string): boolean {
   return name.starts_with(semscalarreturn.bits_name() + ":") || name.starts_with(semscalarreturn.as_name() + ":")
-    || name.starts_with(semscalarreturn.set_prefix()) || name.starts_with(semscalarreturn.word_prefix());
+    || name.starts_with(semscalarreturn.set_prefix()) || name.starts_with(semscalarreturn.word_prefix())
+    || name.starts_with(semscalarreturn.area_new_prefix()) || name.starts_with(semscalarreturn.area_set_prefix()) || name.starts_with(semscalarreturn.area_get_prefix());
 }
 
 function scalar_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
+  if (ins.str.starts_with(semscalarreturn.area_new_prefix())) {
+    return emit(r, ir.op_area(semscalarreturn.area_slot(ins.str, semscalarreturn.area_new_prefix())));
+  }
+  if (ins.str.starts_with(semscalarreturn.area_set_prefix())) {
+    return emit(r, ir.op_area_set(semscalarreturn.area_slot(ins.str, semscalarreturn.area_set_prefix()), semscalarreturn.area_counted(ins.str)));
+  }
+  if (ins.str.starts_with(semscalarreturn.area_get_prefix())) {
+    return emit(r, ir.op_area_get(semscalarreturn.area_slot(ins.str, semscalarreturn.area_get_prefix()), semscalarreturn.area_counted(ins.str)));
+  }
   if (ins.str.starts_with(semscalarreturn.word_prefix())) {
     r = emit(r, ir.op_drop());
     return emit(r, ir.op_load_local(ins.result));

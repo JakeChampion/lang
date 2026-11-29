@@ -886,7 +886,12 @@ A large block is a block of 512 KiB or more. When `__fern_alloc` takes a large
 block below the mark from its free list, it calls `__fern_large_reclaim`.
 That routine gives back the whole pages of the block after its first page
 with `MADV_DONTNEED`. A write then takes a fault for a zero page, which can be
-a huge page. `__heap_adopt` sets the mark to zero.
+a huge page. Each process records a successful reclaim in a bitmap, with one bit
+per 512 KiB of the configured arena. Large blocks start at least that far
+apart. Reusing a recorded block keeps its private pages. A successful fork
+clears the used prefix of the bitmap in both processes. A block outside
+the bitmap in an adopted arena still gives back its pages on reuse.
+`__heap_adopt` sets the mark to zero.
 
 A program that does not fork has no such code, and macOS keeps no mark.
 `TestSelfHostForkGivesBackSharedLargeBlocks` counts the faults.

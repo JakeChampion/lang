@@ -1,4 +1,4 @@
-android.content.Context getNoBackupFilesDir getCacheDir getFilesDir checkSelfPermission getContentResolver getSystemService(Ljava/lang/String;)Ljava/lang/Object; getResources getApplicationContext AUDIO_SERVICE INPUT_METHOD_SERVICE
+android.content.Context getPackageName getNoBackupFilesDir getCacheDir getFilesDir checkSelfPermission getContentResolver getSystemService(Ljava/lang/String;)Ljava/lang/Object; getResources getApplicationContext AUDIO_SERVICE INPUT_METHOD_SERVICE
 android.app.Activity getIntent requestPermissions setVolumeControlStream moveTaskToBack getWindow getWindowManager setRequestedOrientation isInPictureInPictureMode()Z? setPictureInPictureParams? getOnBackInvokedDispatcher? addContentView
 java.io.File getAbsolutePath
 android.content.Intent getAction getStringExtra
@@ -11,7 +11,8 @@ android.content.res.Resources getConfiguration
 android.content.res.Configuration getLocales fontScale
 android.os.LocaleList toLanguageTags
 android.view.Window getDecorView setFlags getAttributes setAttributes
-android.view.View setSystemUiVisibility requestUnbufferedDispatch(I)V? getWidth getHeight requestApplyInsets setOnApplyWindowInsetsListener onApplyWindowInsets requestFocus()Z clearFocus getWindowToken
+android.view.View onInitializeAccessibilityNodeInfo getLocationInWindow getLocationOnScreen getParent sendAccessibilityEvent performAccessibilityAction <init>(Landroid/content/Context;)V setImportantForAccessibility setAccessibilityDelegate setSystemUiVisibility requestUnbufferedDispatch(I)V? getWidth getHeight requestApplyInsets setOnApplyWindowInsetsListener onApplyWindowInsets requestFocus()Z clearFocus getWindowToken
+android.view.View$AccessibilityDelegate -
 android.view.View$OnApplyWindowInsetsListener -
 android.view.WindowInsets getInsets(I)Landroid/graphics/Insets;? isVisible(I)Z?
 android.view.WindowInsets$Type systemBars ime displayCutout
@@ -36,3 +37,10 @@ android.view.ViewGroup$LayoutParams <init>(II)V
 android.view.inputmethod.InputMethodManager showSoftInput(Landroid/view/View;I)Z hideSoftInputFromWindow(Landroid/os/IBinder;I)Z
 android.os.IBinder -
 java.lang.CharSequence toString
+android.os.Bundle -
+android.view.accessibility.AccessibilityEvent obtain(I)Landroid/view/accessibility/AccessibilityEvent; setPackageName
+android.view.accessibility.AccessibilityRecord setClassName getText setEnabled setSource(Landroid/view/View;I)V
+android.view.ViewParent requestSendAccessibilityEvent
+java.util.List add(Ljava/lang/Object;)Z
+android.view.accessibility.AccessibilityNodeInfo obtain(Landroid/view/View;)Landroid/view/accessibility/AccessibilityNodeInfo; obtain(Landroid/view/View;I)Landroid/view/accessibility/AccessibilityNodeInfo; addChild(Landroid/view/View;I)V setParent(Landroid/view/View;)V setPackageName setClassName setText setVisibleToUser setEnabled setBoundsInParent setBoundsInScreen addAction(I)V setClickable setLongClickable setAccessibilityFocused
+android.graphics.Rect <init>(IIII)V offset

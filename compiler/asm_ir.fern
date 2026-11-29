@@ -4641,6 +4641,9 @@ function emit_ir_runtime_part_1(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("__fern_large_freelist: .skip 20480\n");
   s = s.write("    .align 8\n");
   s = s.write("__fern_fork_mark: .quad 0\n");
+  if (s.has_need("proc_fork")) {
+    s = s.write("__fern_reclaimed_used: .quad 0\n__fern_reclaimed: .skip " + asmcore.reclaim_map_bytes(s.heap_limit).to_string() + "\n__fern_reclaimed_end:\n");
+  }
   s = s.write("    .align 8\n");
   s = s.write("__fern_freelist_shadow: .skip 524288\n");
   s = s.write("    .align 8\n");
@@ -6694,6 +6697,12 @@ function result_word_reg(word: i32): string {
 }
 
 function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
+  if (o.kind_tag == ir.K_AREA_GET) {
+    return s.write("    popq %rax\n    movq " + util.i32_to_string(8 * o.i32_imm) + "(%rax), %rax\n    pushq %rax\n");
+  }
+  if (o.kind_tag == ir.K_AREA_SET) {
+    return s.write("    popq %rax\n    popq %rcx\n    movq %rax, " + util.i32_to_string(8 * o.i32_imm) + "(%rcx)\n    pushq %rax\n");
+  }
   if (o.kind_tag == ir.K_RET_WORD || o.kind_tag == ir.K_CALL_WORD) {
     let reg = result_word_reg(o.i32_imm);
     if (o.kind_tag == ir.K_RET_WORD) {
@@ -8870,7 +8879,7 @@ function ssa_inst_known(ins: ssa.SInst): boolean {
   if (k >= ssa.LD_AT && k <= ssa.DYN_DISPATCH) {
     return true;
   }
-  return k == ssa.CONST_INT || k == ssa.CONST_I64 || k == ssa.CONST_FLOAT || k == ssa.PARAM || k == ssa.COPY || k == ssa.PHI || k == ssa.BINARY || k == ssa.CALL || k == ssa.LINE;
+  return k == ssa.CONST_INT || k == ssa.CONST_I64 || k == ssa.CONST_FLOAT || k == ssa.PARAM || k == ssa.COPY || k == ssa.PHI || k == ssa.BINARY || k == ssa.CALL || k == ssa.LINE || k == ssa.FRAME_AREA;
 }
 
 function ssa_unsupported(f: ssa.SFunc): string {
@@ -12033,9 +12042,13 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
   if (k == ssa.STR_VIEW) {
     return ssa_str_view(ins, reg_of, ssa_view_off(fr, ins.result), s);
   }
-  if (k == ssa.FRAME_CELL) {
+  if (k == ssa.FRAME_CELL || k == ssa.FRAME_AREA) {
     let d = ssa_dst(reg_of, ins.result);
-    s = s.write("    leaq " + util.i32_to_string(ssa_view_off(fr, ins.result) - ssa.cell_offset(ins)) + "(%rbp), " + d + "\n");
+    let at = ssa_view_off(fr, ins.result);
+    if (k == ssa.FRAME_CELL) {
+      at -= ssa.cell_offset(ins);
+    }
+    s = s.write("    leaq " + util.i32_to_string(at) + "(%rbp), " + d + "\n");
     return ssa_store(reg_of, ins.result, d, s);
   }
   if (k >= ssa.LD_AT && k <= ssa.STR_AT) {
@@ -13985,6 +13998,7 @@ function fork_mark(s: asmcore.EmitState): asmcore.EmitState {
   s = failed.state;
   s = s.write("    testl %eax, %eax\n    js " + failed.name + "\n");
   s = s.write("    movq __fern_heap_ptr(%rip), %rcx\n    movq %rcx, __fern_fork_mark(%rip)\n");
+  s = s.write("    movq __fern_reclaimed_used(%rip), %rcx\n    testq %rcx, %rcx\n    jz " + failed.name + "\n    movq $0, __fern_reclaimed_used(%rip)\n    pushq %rax\n    leaq __fern_reclaimed(%rip), %rdi\n    subq %rdi, %rcx\n    shrq $3, %rcx\n    xorl %eax, %eax\n    rep stosq\n    popq %rax\n");
   return s.write(failed.name + ":\n");
 }
 
@@ -13997,12 +14011,18 @@ function emit_large_reclaim(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .text\n__fern_large_reclaim:\n");
   s = s.write("    cmpq __fern_fork_mark(%rip), %rcx\n    jae .Lreclaim_ret\n");
   s = s.write("    pushq %rax\n    pushq %rcx\n    pushq %rdi\n    pushq %rsi\n    pushq %rdx\n    pushq %r11\n");
+  // Keep the bitmap word and bit across madvise. An adopted arena may be
+  // larger than the configured heap, so leave an out-of-range block uncached.
+  s = s.write("    pushq %r8\n    pushq %r9\n    movq %rcx, %r9\n    subq __fern_heap_base(%rip), %r9\n    shrq $19, %r9\n    movq %r9, %rax\n    shrq $6, %rax\n    andq $63, %r9\n");
+  s = s.write("    leaq __fern_reclaimed(%rip), %r8\n    leaq (%r8,%rax,8), %r8\n    leaq __fern_reclaimed_end(%rip), %rax\n    cmpq %rax, %r8\n    jae .Lreclaim_uncached\n    btq %r9, (%r8)\n    jc .Lreclaim_kept\n    jmp .Lreclaim_pages\n.Lreclaim_uncached:\n    xorq %r8, %r8\n.Lreclaim_pages:\n");
   s = s.write("    leaq (%rcx,%rdi), %rsi\n    andq $-4096, %rsi\n");
   s = s.write("    leaq 4096(%rcx), %rdi\n    andq $-4096, %rdi\n");
   s = s.write("    subq %rdi, %rsi\n    jbe .Lreclaim_kept\n");
   s = s.write("    movl $4, %edx\n    movl $28, %eax\n");
   s = s.syscall(28);
-  s = s.write(".Lreclaim_kept:\n");
+  s = s.write("    testq %rax, %rax\n    jnz .Lreclaim_kept\n    testq %r8, %r8\n    jz .Lreclaim_kept\n    btsq %r9, (%r8)\n");
+  s = s.write("    addq $8, %r8\n    cmpq __fern_reclaimed_used(%rip), %r8\n    jbe .Lreclaim_kept\n    movq %r8, __fern_reclaimed_used(%rip)\n");
+  s = s.write(".Lreclaim_kept:\n    popq %r9\n    popq %r8\n");
   s = s.write("    popq %r11\n    popq %rdx\n    popq %rsi\n    popq %rdi\n    popq %rcx\n    popq %rax\n");
   return s.write(".Lreclaim_ret:\n    ret\n");
 }

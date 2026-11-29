@@ -4,7 +4,7 @@ MPEG audio frames protect the last two header bytes and the first `count` payloa
 
 ```fern
 <<*>>=
-// This module computes the CRC-16 that protects an MPEG audio frame.
+// This module computes the CRC-16 that protects MPEG audio frames.
 
 // Four MSB-first shifts of the MPEG polynomial 0x8005 per table entry.
 const CRC_NIBBLE: i32[] = [0, 32773, 32783, 10, 32795, 30, 20, 32785, 32819, 54, 60, 32825, 40, 32813, 32807, 34];

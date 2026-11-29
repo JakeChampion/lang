@@ -20,31 +20,26 @@ function unchecked_links(): i32 {
 
 struct Seen { key: string, dev: i64, ino: i64 }
 
+// The physical working directory, preserving its filename bytes when getcwd
+// cannot return the path as UTF-8.
+pub function current_dir(): Result[string, IoError] {
+  let result = getcwd();
+  if let Err(InvalidUtf8(_)) = result {
+    return match (walked_cwd()) {
+      Ok(path) => Ok(path),
+      Err(failure) => Err(failure.cause),
+    };
+  }
+  return result;
+}
+
 pub function canonicalize(name: string, mode: i32, logical: boolean): Result[string, IoError] {
   if (name.len() == 0) {
     return Err(NotFound(""));
   }
   let rname = "/";
   if (name[0] as i32 != 47) {
-    match (getcwd()) {
-      Ok(wd) => {
-        rname = wd;
-      },
-      Err(e) => {
-        if let InvalidUtf8(_) = e {
-          match (walked_cwd()) {
-            Ok(wd) => {
-              rname = wd;
-            },
-            Err(failure) => {
-              return Err(failure.cause);
-            }
-          }
-        } else {
-          return Err(e);
-        }
-      }
-    }
+    rname = current_dir()?;
   }
   let path = name;
   let pos = 0;

@@ -153,6 +153,32 @@ function test_object_of(): test.TestOutcome {
   return test.assert_eq(json.encode(JObject(o)), "{\"x\":3,\"y\":2}");
 }
 
+function test_duplicate_prefix(): test.TestOutcome {
+  for n in [1, 8, 9, 16, 17, 32] {
+    let keys: string[] = [];
+    let items: json.JsonValue[] = [];
+    for i in 0..n {
+      keys = keys.append(i.to_string());
+      items = items.append(JNumber(i.to_string()));
+    }
+    for i in 0..96 {
+      keys = keys.append((i % n).to_string());
+      items = items.append(JNumber(i.to_string()));
+    }
+    let o = json.object_of(keys, items);
+    if (o.len() != n || n <= 8 && o.index.len() != 0) {
+      return test.fail("unexpected object size for " + n.to_string());
+    }
+    for i in 0..n {
+      let last = 95 - (95 - i) % n;
+      if (o.keys()[i] != i.to_string() || num(o.get(i.to_string())) != last.to_string()) {
+        return test.fail("incorrect order or value for key " + i.to_string());
+      }
+    }
+  }
+  return test.pass();
+}
+
 function test_document_order(): test.TestOutcome {
   let text = "{\"z\":1,\"a\":2,\"m\":{\"q\":[],\"b\":{}}}";
   return test.assert_eq(json.encode(json.parse(text).unwrap_or(JNull)), text);
@@ -168,6 +194,7 @@ function main(): i32 {
   r = r.it("get_or", test_get_or);
   r = r.it("parse repeated keys", test_parse_repeated_keys);
   r = r.it("object_of", test_object_of);
+  r = r.it("duplicate prefix", test_duplicate_prefix);
   r = r.it("document order", test_document_order);
   return r.finish();
 }

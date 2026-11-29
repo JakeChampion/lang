@@ -503,7 +503,7 @@ function is_alnum(b: u8): boolean {
 }
 
 // The options of rev-parse and the store after the reads.
-struct RevParse { store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, sq: boolean, reversed: boolean, count: i32, last: string }
+struct RevParse { store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, sq: boolean, symbolic: boolean, reversed: boolean, count: i32, last: string, last_name: string, fallback: string }
 
 // Positional arguments and flags are shell-quoted when --sq is active.
 function show_arg(p: RevParse, arg: string): void {
@@ -516,12 +516,28 @@ function show_arg(p: RevParse, arg: string): void {
 
 // Prints a revision: the hash, or the short hash, with `^` before an
 // excluded one.
-function show_rev(p: RevParse, hash: string, excluded: boolean): void {
-  let shown = if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
+function show_rev(p: RevParse, hash: string, name: string, excluded: boolean): RevParse {
+  let shown = if (p.symbolic && name != "") { name } else if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
   if (excluded != p.reversed) {
     put("^".bytes());
   }
   show_arg(p, shown);
+  return RevParse { ...p, fallback: "" };
+}
+
+// A pending default is consumed before the first pathname or at end of input.
+// An unknown default is silent unless the caller requires one revision.
+function show_default(r: refs.Repo, p: RevParse): (RevParse, boolean) {
+  if (p.fallback == "") {
+    return (p, false);
+  }
+  let named = rev.parse(r, p.store, p.fallback);
+  print_errors(named.errors);
+  let next = RevParse { ...p, fallback: "", store: named.store, error: named.died };
+  if (named.hash == "" || named.died != "") {
+    return (next, false);
+  }
+  return (show_rev(next, named.hash, p.fallback, false), true);
 }
 
 // The commit that `name` names, for a range: the hash, or "" after the
@@ -545,17 +561,23 @@ function try_range(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, boolea
   if (start.len() == 0 && end.len() == 0 && !symmetric) {
     return (p, false);
   }
-  let (p1, a) = committish(r, p, if (start.len() == 0) { "HEAD" } else { start });
+  if (start == "") {
+    start = "HEAD";
+  }
+  if (end == "") {
+    end = "HEAD";
+  }
+  let (p1, a) = committish(r, p, start);
   if (a.len() == 0) {
     return (p1, false);
   }
-  let (p2, b) = committish(r, p1, if (end.len() == 0) { "HEAD" } else { end });
+  let (p2, b) = committish(r, p1, end);
   p = p2;
   if (b.len() == 0) {
     return (p, false);
   }
-  show_rev(p, b, false);
-  show_rev(p, a, !symmetric);
+  p = show_rev(p, b, end, false);
+  p = show_rev(p, a, start, !symmetric);
   if (!symmetric) {
     return (p, true);
   }
@@ -570,7 +592,7 @@ function try_range(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, boolea
   let (g, bases) = walk.merge_bases(walk.graph_of(p.store), ca.hash, [cb.hash]);
   p = RevParse { ...p, store: g.store };
   for base in bases {
-    show_rev(p, base, true);
+    p = show_rev(p, base, "", true);
   }
   return (p, true);
 }
@@ -608,7 +630,8 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
   } else {
     return (p, false);
   }
-  let (p1, h) = committish(r, p, objects.part(arg, 0, at));
+  let name = objects.part(arg, 0, at);
+  let (p1, h) = committish(r, p, name);
   p = p1;
   if (h.len() == 0) {
     return (p, false);
@@ -625,11 +648,12 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
     return (p, false);
   }
   if (mode != "@") {
-    show_rev(p, h, false);
+    p = show_rev(p, h, name, false);
   }
   for i in 0..node.parents.len() {
     if (exclude == 0 || i + 1 == exclude) {
-      show_rev(p, node.parents[i], mode != "@");
+      let parent = if (p.symbolic) { name + "^" + (i + 1).to_string() } else { "" };
+      p = show_rev(p, node.parents[i], parent, mode != "@");
     }
   }
   return (p, true);
@@ -677,14 +701,39 @@ function sq_quote(argv: string[]): void {
   put(out.append(b'\n'));
 }
 
+function show_gitdir(argv: string[], index: i32, cwd: string): i32 {
+  if (index >= argv.len()) {
+    return fatal("--resolve-git-dir requires an argument");
+  }
+  match (refs.resolve_gitdir(argv[index], cwd)) {
+    Ok(dir) => {
+      put_line(dir);
+      return 0;
+    },
+    Err(message) => {
+      return fatal(message);
+    }
+  }
+}
+
 function rev_parse(argv: string[]): i32 {
   if (argv.len() > 0 && argv[0] == "--sq-quote") {
     sq_quote(argv);
     return 0;
   }
   let start = 0;
-  while (start < argv.len() && argv[start] == "--local-env-vars") {
-    show_local_env();
+  while (start < argv.len()) {
+    if (argv[start] == "--local-env-vars") {
+      show_local_env();
+    } else if (argv[start] == "--resolve-git-dir") {
+      start += 1;
+      let code = show_gitdir(argv, start, "");
+      if (code != 0) {
+        return code;
+      }
+    } else {
+      break;
+    }
     start += 1;
   }
   if (start > 0 && start == argv.len()) {
@@ -695,13 +744,18 @@ function rev_parse(argv: string[]): i32 {
     return status;
   }
   let r = repo[0];
-  let p = RevParse { store: r.store(), error: "", short: 0, verify: false, quiet: false, sq: false, reversed: false, count: 0, last: "" };
+  let p = RevParse { store: r.store(), error: "", short: 0, verify: false, quiet: false, sq: false, symbolic: false, reversed: false, count: 0, last: "", last_name: "", fallback: "" };
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
-  for i in start..argv.len() {
+  let i = start;
+  while (i < argv.len()) {
     let x = argv[i];
+    i += 1;
     if (as_is > 0) {
+      if (p.verify) {
+        continue;
+      }
       show_arg(p, x);
       if (as_is < 2 && x.starts_with("-")) {
         return fatal("option '" + x + "' must come before non-option arguments");
@@ -711,34 +765,50 @@ function rev_parse(argv: string[]): i32 {
       }
       continue;
     }
-    if (x == "--") {
-      if (p.verify) {
-        break;
+    if (x == "--" || options && x == "--end-of-options") {
+      p = show_default(r, p).0;
+      if (p.error != "") {
+        return fatal(p.error);
       }
-      as_is = 2;
-      show_arg(p, x);
+      if (!p.verify) {
+        show_arg(p, x);
+      }
+      if (x == "--") {
+        as_is = 2;
+      } else {
+        options = false;
+      }
       continue;
     }
     if (options && x.starts_with("-")) {
-      if (x == "--end-of-options") {
-        options = false;
-        if (!p.verify) {
-          show_arg(p, x);
+      if (x == "--default") {
+        if (i >= argv.len()) {
+          return fatal("--default requires an argument");
         }
+        p = RevParse { ...p, fallback: argv[i] };
+        i += 1;
       } else if (x == "--verify") {
         p = RevParse { ...p, verify: true };
       } else if (x == "-q" || x == "--quiet") {
         p = RevParse { ...p, quiet: true };
       } else if (x == "--short" || x.starts_with("--short=")) {
         p = RevParse { ...p, short: short_length(p.store, x), verify: true };
+      } else if (x == "--symbolic") {
+        p = RevParse { ...p, symbolic: true };
       } else if (x == "--sq") {
         p = RevParse { ...p, sq: true };
       } else if (x == "--not") {
         p = RevParse { ...p, reversed: !p.reversed };
       } else if (x.starts_with("--disambiguate=")) {
         for hash in store.disambiguate(p.store, objects.part(x, "--disambiguate=".len(), x.len())) {
-          show_rev(p, hash, false);
+          p = show_rev(p, hash, "", false);
         }
+      } else if (x == "--resolve-git-dir") {
+        let code = show_gitdir(argv, i, if (r.prefix == "") { "" } else { r.top });
+        if (code != 0) {
+          return code;
+        }
+        i += 1;
       } else if (x == "--local-env-vars") {
         show_local_env();
       } else if (x == "--git-dir") {
@@ -791,9 +861,9 @@ function rev_parse(argv: string[]): i32 {
     }
     if (named.hash.len() > 0) {
       if (p.verify) {
-        p = RevParse { ...p, count: p.count + 1, last: if (excluded) { "^" + named.hash } else { named.hash } };
+        p = RevParse { ...p, count: p.count + 1, last_name: name, last: if (excluded) { "^" + named.hash } else { named.hash } };
       } else {
-        show_rev(p, named.hash, excluded);
+        p = show_rev(p, named.hash, name, excluded);
       }
       continue;
     }
@@ -804,6 +874,10 @@ function rev_parse(argv: string[]): i32 {
       return fatal("bad revision '" + x + "'");
     }
     as_is = 1;
+    p = show_default(r, p).0;
+    if (p.error != "") {
+      return fatal(p.error);
+    }
     show_arg(p, x);
     if (x.starts_with("-") || !looks_like_pathspec(x) && !path_exists(r, x)) {
       return no_such_name(r, x, named);
@@ -812,9 +886,18 @@ function rev_parse(argv: string[]): i32 {
   if (p.verify) {
     if (p.count == 1) {
       let excluded = p.last.starts_with("^");
-      show_rev(p, if (excluded) { objects.part(p.last, 1, p.last.len()) } else { p.last }, excluded);
+      p = show_rev(p, if (excluded) { objects.part(p.last, 1, p.last.len()) } else { p.last }, p.last_name, excluded);
       return 0;
     }
+    if (p.count > 1) {
+      return no_single(p);
+    }
+  }
+  let (end, used) = show_default(r, p);
+  if (end.error != "") {
+    return fatal(end.error);
+  }
+  if (p.verify && !used) {
     return no_single(p);
   }
   return 0;

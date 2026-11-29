@@ -121,6 +121,14 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 	cases := []string{
 		"rev-parse HEAD:a^", "rev-parse HEAD^{tree}^", "rev-parse HEAD^{tree}~2", "rev-parse --verify HEAD^{tree}^",
 		"rev-parse v1^", "rev-parse v1^0 v1^{} v1~1 v1^^ light^", "rev-parse HEAD^{tree}^{commit}", "rev-parse HEAD:a^{tree}",
+		"rev-parse --symbolic v1 HEAD^ ^HEAD", "rev-parse --sq --symbolic HEAD^!", "rev-parse --symbolic HEAD^@",
+		"rev-parse --symbolic HEAD...v1", "rev-parse --symbolic v1..", "rev-parse --symbolic ..v1",
+		"rev-parse --symbolic --short HEAD", "rev-parse --verify ^HEAD --symbolic",
+		"rev-parse --symbolic --default v1", "rev-parse --not --symbolic HEAD",
+		"rev-parse --default HEAD", "rev-parse HEAD --default v1", "rev-parse --default v1 HEAD",
+		"rev-parse --default HEAD --default v1", "rev-parse --default unknown", "rev-parse --default",
+		"rev-parse --verify --default HEAD", "rev-parse --verify --default HEAD --", "rev-parse --short --default HEAD",
+		"rev-parse --default HEAD -- a", "rev-parse --sq --default HEAD --end-of-options", "rev-parse --default HEAD v1..HEAD",
 		"rev-parse --local-env-vars", "rev-parse HEAD --local-env-vars", "rev-parse --sq --local-env-vars --git-dir",
 		"rev-parse --verify --local-env-vars HEAD", "rev-parse -- --local-env-vars",
 		"rev-parse --sq HEAD ^HEAD", "rev-parse HEAD --sq HEAD", "rev-parse --sq --not HEAD", "rev-parse --sq --git-dir HEAD",
@@ -170,6 +178,32 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Errorf("git %v in %s:\n got exit %d, stdout %q, stderr %q\nwant exit %d, stdout %q, stderr %q", args, filepath.Base(dir), gotCode, gotOut, gotErr, wantCode, wantOut, wantErr)
 				}
 			}
+			t.Run("resolve git directory", func(t *testing.T) {
+				outside := t.TempDir()
+				dir := filepath.Join(repo, ".git")
+				if err := os.WriteFile(filepath.Join(outside, "linked"), []byte("gitdir: "+dir+"\r\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(outside, "broken"), []byte("bad"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				for _, command := range []string{"rev-parse --resolve-git-dir linked", "rev-parse --resolve-git-dir broken", "rev-parse --resolve-git-dir", "rev-parse --resolve-git-dir absent"} {
+					compare(outside, command)
+				}
+				sub := filepath.Join(repo, "sub")
+				compare(sub, "rev-parse --resolve-git-dir ../.git")
+				compare(sub, "rev-parse --git-dir --resolve-git-dir .git")
+				compare(repo, "rev-parse --sq --resolve-git-dir .git --resolve-git-dir ./.git")
+			})
+			t.Run("byte-valued working directory", func(t *testing.T) {
+				dir := filepath.Join(repo, "dir-\xff", "sub-\xfe")
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				for _, command := range []string{"rev-parse --git-dir", "rev-parse HEAD", "cat-file -t HEAD", "ls-tree --full-tree HEAD"} {
+					compare(dir, command)
+				}
+			})
 			t.Run("local environment before discovery", func(t *testing.T) {
 				t.Setenv("GIT_DIR", "absent.git")
 				out := t.TempDir()
