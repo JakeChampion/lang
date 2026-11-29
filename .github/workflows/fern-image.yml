@@ -273,6 +273,10 @@ jobs:
       - run: ./fern-image/scripts/both-modes.sh ./fern-image/scripts/test-icc-srgb-transform.sh
         env:
           FERN: ${{ github.workspace }}/bin/fern
+      - run: python3 -m unittest discover -s fern-image/tests -p qualify_icc_srgb_image_test.py
+      - run: ./fern-image/scripts/both-modes.sh ./fern-image/scripts/test-icc-srgb-image.sh
+        env:
+          FERN: ${{ github.workspace }}/bin/fern
       - run: ./fern-image/scripts/both-modes.sh ./fern-image/scripts/test-deflate-reader.sh
         env:
           FERN: ${{ github.workspace }}/bin/fern
