@@ -99,6 +99,7 @@ jobs:
           wasmtime: true
       - name: Check the player qualification runner
         run: |
+          python3 -B -m unittest discover -s tests/android/audio -p 'test_*.py'
           python3 -B -m unittest discover -s tests/android/player -p 'test_*.py'
           python3 -B -m unittest discover -s tests/android/video -p 'test_*.py'
           python3 -B -m unittest discover -s tests/android/notify -p 'test_*.py'
@@ -143,6 +144,7 @@ jobs:
           ./bin/fern -o build/android-stopwatch/audio-tone-test tests/android/audio/tone_test.fern
           build/android-stopwatch/audio-tone-test
           ./bin/fern -apk build/android-stopwatch/fern-audiotest.apk -apk-package dev.fern.audiotest -apk-min-sdk 28 -apk-permission RECORD_AUDIO tests/android/audio/app.fern
+          sha256sum bin/fern build/android-stopwatch/fern-audiotest.apk > build/android-stopwatch/audio-build.sha256
           ./bin/fern -apk build/android-stopwatch/fern-videotest.apk -apk-package dev.fern.videotest -apk-label "Fern Video Test" -apk-min-sdk 29 -apk-permission READ_MEDIA_VIDEO,READ_EXTERNAL_STORAGE -apk-debuggable tests/android/video/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-playertest.apk -apk-package dev.fern.playertest -apk-min-sdk 26 -apk-permission INTERNET,READ_MEDIA_VIDEO,READ_EXTERNAL_STORAGE -apk-cleartext tests/android/player/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-focustest.apk -apk-package dev.fern.focustest -apk-min-sdk 28 tests/android/focus/app.fern
@@ -218,6 +220,7 @@ jobs:
             build/android-stopwatch/fern-dextest.apk
             build/android-stopwatch/dexer.dex
             build/android-stopwatch/fern-audiotest.apk
+            build/android-stopwatch/audio-build.sha256
             build/android-stopwatch/fern-videotest.apk
             build/android-stopwatch/fern-playertest.apk
             build/android-stopwatch/fern-focustest.apk
