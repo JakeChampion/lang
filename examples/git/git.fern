@@ -12,6 +12,7 @@
 import "std/array";
 import "./attr";
 import "./alternates";
+import "./batchformat";
 import "std/process";
 import "std/errno";
 import "../../coreutils/lib/canon";
@@ -436,26 +437,31 @@ function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote
 
 struct BatchRequest { name: string, contents: boolean }
 
-function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string): store.Store {
+function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string, format: batchformat.Format, rest: string): store.Store {
   // A full name needs no search: git does not look for a ref of that
   // name in a batch.
   let low = name.to_ascii_lower();
   let hash = "";
+  let mode = "";
   if (objects.is_name(r.width, low)) {
     hash = low;
   } else {
     let named = rev.parse(r, s, name);
     s = named.store;
     hash = named.hash;
+    mode = named.mode;
   }
   let line = name + " missing";
   let body: u8[] = [];
   let has = false;
+  let kind = "";
+  let size = 0i64;
   if (hash.len() > 0 && contents) {
     let got = store.read(s, hash);
     s = got.store;
     if let Ok(o) = got.object {
-      line = hash + " " + o.kind + " " + o.body.len().to_string();
+      kind = o.kind;
+      size = o.body.len() as i64;
       body = o.body;
       has = true;
     }
@@ -464,8 +470,20 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
     let got = store.info(s, hash);
     s = got.store;
     if (got.why.len() == 0) {
-      line = hash + " " + got.kind + " " + got.size.to_string();
+      kind = got.kind;
+      size = got.size;
     }
+  }
+  if (kind != "") {
+    let disk = 0i64;
+    let base = "";
+    if (format.disk || format.base) {
+      let (next, bytes, parent) = store.storage_details(s, hash, format.disk, format.base);
+      s = next;
+      disk = bytes;
+      base = parent;
+    }
+    line = batchformat.header(format, hash, kind, size, disk, base, mode, rest);
   }
   put((line + output_term).bytes());
   if (has) {
@@ -522,7 +540,7 @@ function warn_promisors(c: config.Config): i32 {
 
 // Walk object databases directly, including objects unreachable from refs.
 // Prefer the first database holding a duplicate, and emit the sorted IDs.
-function cat_all_objects(r: refs.Repo, contents: boolean, term: string): i32 {
+function cat_all_objects(r: refs.Repo, contents: boolean, term: string, format: batchformat.Format): i32 {
   let status = warn_promisors(r.config);
   if (status != 0) {
     return status;
@@ -553,22 +571,22 @@ function cat_all_objects(r: refs.Repo, contents: boolean, term: string): i32 {
   }
   for name in cmp.sort(names) {
     let i = owners.get_or(name, 0);
-    let next = batch_object(r, stores[i], name, contents, term);
+    let next = batch_object(r, stores[i], name, contents, term, format, "");
     stores = stores.with(i, next);
   }
   return 0;
 }
 
-function dispatch_batch(r: refs.Repo, s: store.Store, pending: BatchRequest[], output_term: string): store.Store {
+function dispatch_batch(r: refs.Repo, s: store.Store, pending: BatchRequest[], output_term: string, format: batchformat.Format): store.Store {
   for request in pending {
-    s = batch_object(r, s, request.name, request.contents, output_term);
+    s = batch_object(r, s, request.name, request.contents, output_term, format, "");
   }
   return s;
 }
 
 // Batch names may contain arbitrary path bytes. In newline mode Git reads
 // through the line ending and treats its first NUL as the end of the name.
-function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8, output_term: string): i32 {
+function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8, output_term: string, format: batchformat.Format): i32 {
   let commands = mode == "--batch-command";
   let contents = mode == "--batch";
   let pending: BatchRequest[] = [];
@@ -590,14 +608,15 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
           return fatal("bad boolean environment value '" + setting + "' for 'GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT'");
         }
         if (flag == 0) {
-          dispatch_batch(r, s, pending, output_term);
+          dispatch_batch(r, s, pending, output_term, format);
         }
       }
       return 0;
     };
     let (name, empty) = input_name(bytes, input_term);
     if (!commands) {
-      s = batch_object(r, s, name, contents, output_term);
+      let (object, rest) = if (format.rest) { batchformat.split(name) } else { (name, "") };
+      s = batch_object(r, s, object, contents, output_term, format, rest);
       continue;
     }
     if (empty) {
@@ -613,7 +632,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
       if (!buffered) {
         return fatal("flush is only for --buffer mode");
       }
-      s = dispatch_batch(r, s, pending, output_term);
+      s = dispatch_batch(r, s, pending, output_term, format);
       pending = [];
       continue;
     }
@@ -628,7 +647,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
     if (buffered) {
       pending = pending.append(BatchRequest { name: object, contents: command == "contents" });
     } else {
-      s = batch_object(r, s, object, command == "contents", output_term);
+      s = batch_object(r, s, object, command == "contents", output_term, format, "");
     }
   }
 }
@@ -679,6 +698,7 @@ function cat_file(argv: string[]): i32 {
   let buffered = false;
   let buffer_set = false;
   let all_objects = false;
+  let template = batchformat.DEFAULT;
   let input_term: u8 = 10;
   let output_term = "\n";
   if (single) {
@@ -688,8 +708,13 @@ function cat_file(argv: string[]): i32 {
   } else {
     mode = "";
     for arg in args {
-      if ((arg == "--batch" || arg == "--batch-check" || arg == "--batch-command") && mode.len() == 0) {
-        mode = arg;
+      let eq = arg.index_of("=").unwrap_or(arg.len());
+      let opt = objects.part(arg, 0, eq);
+      if ((opt == "--batch" || opt == "--batch-check" || opt == "--batch-command") && mode.len() == 0) {
+        mode = opt;
+        if (eq < arg.len()) {
+          template = objects.part(arg, eq + 1, arg.len());
+        }
       } else if (arg == "--batch-all-objects") {
         all_objects = true;
       } else if (arg == "--buffer" || arg == "--no-buffer") {
@@ -719,11 +744,15 @@ function cat_file(argv: string[]): i32 {
   let Ok(quote_high) = cat_quote_high(repo[0]) else {
     return 128;
   };
-  if (all_objects) {
-    return cat_all_objects(repo[0], mode == "--batch", output_term);
-  }
   if (!single) {
-    return cat_batch(repo[0], mode, buffered, input_term, output_term);
+    let format = match (batchformat.parse(template)) {
+      Ok(f) => f,
+      Err(why) => { return fatal(why); },
+    };
+    if (all_objects) {
+      return cat_all_objects(repo[0], mode == "--batch", output_term, format);
+    }
+    return cat_batch(repo[0], mode, buffered, input_term, output_term, format);
   }
   return cat_one(repo[0], mode, args[args.len() - 1], typed, quote_high);
 }

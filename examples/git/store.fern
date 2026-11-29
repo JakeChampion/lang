@@ -15,7 +15,7 @@ import "./pack";
 // and `order` holds the offsets of the objects in their order. Each copy
 // of a store shares the cache of the bases of the deltas: an update of a
 // cache that two stores hold would copy it.
-pub struct Packed { path: string, ix: pack.Index, data: string, loaded: boolean, cache: Cell[pack.Cache], order: i64[], reads: i32, file: Reader[], size: i64 }
+pub struct Packed { index_by_offset: Map[i64, i32], path: string, ix: pack.Index, data: string, loaded: boolean, cache: Cell[pack.Cache], order: i64[], reads: i32, file: Reader[], size: i64 }
 
 // A packfile larger than this is never read whole.
 const LARGE_PACK: i64 = 1073741824;
@@ -152,7 +152,7 @@ pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): St
       let path = dir + "/pack/" + objects.part(n, 0, n.len() - 4) + ".pack";
       if let Ok(bytes) = read_file_bytes(dir + "/pack/" + n) {
         if let Ok(ix) = pack.index_of(bytes, a, path) {
-          packs = packs.append(Packed { path: path, ix: ix, data: "", loaded: false, cache: cell_new(pack.cache_new()), order: [], reads: 0, file: [], size: 0 });
+          packs = packs.append(Packed { index_by_offset: Map { }, path: path, ix: ix, data: "", loaded: false, cache: cell_new(pack.cache_new()), order: [], reads: 0, file: [], size: 0 });
         }
       }
     }
@@ -477,6 +477,56 @@ pub function info(s: Store, name: string): Info {
     Ok((kind, size)) => Info { store: now, kind: kind, size: size, why: "" },
     Err(why) => Info { store: now, kind: "", size: 0, why: why },
   };
+}
+
+// The span in the pack and the immediate delta base, when a batch format
+// requests them. Cache the offset index across objects in the same pack.
+pub function storage_details(s: Store, name: string, disk: boolean, base: boolean): (Store, i64, string) {
+  let zero = "0".repeat(s.width * 2);
+  let (now, i, offset) = packed_at(s, name);
+  if (i < 0) {
+    let size = if (disk) { match (stat(objects.loose_path(s.objects, name))) { Ok(st) => st.size, Err(_) => 0i64 } } else { 0i64 };
+    return (now, size, zero);
+  }
+  let p = now.packs[i];
+  let size = 0i64;
+  let parent = zero;
+  if (disk) {
+    if (p.order.len() == 0) {
+      p = Packed { ...p, order: offsets_in_order(p) };
+    }
+    let lo = 0;
+    let hi = p.order.len();
+    while (lo < hi) {
+      let mid = lo + (hi - lo) / 2;
+      if (p.order[mid] <= offset) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    let end = if (lo < p.order.len()) { p.order[lo] } else { (if (p.loaded) { p.data.len() as i64 } else { p.size }) - s.width as i64 };
+    size = end - offset;
+  }
+  if (base) {
+    let src = source_of(p);
+    let entry = pack.entry_in(src.part(offset, pack.LINK_BYTES), offset);
+    if (entry.ok && entry.base_name.len() > 0) {
+      parent = hex.encode(entry.base_name);
+    } else if (entry.ok && entry.base_offset > 0) {
+      if (p.index_by_offset.len() == 0) {
+        let index: Map[i64, i32] = Map { };
+        for j in 0..p.ix.count {
+          index = index.insert(pack.offset_at(p.ix, j), j);
+        }
+        p = Packed { ...p, index_by_offset: index };
+      }
+      if let Some(j) = p.index_by_offset.get(entry.base_offset) {
+        parent = pack.hex_name_at(p.ix, j);
+      }
+    }
+  }
+  return (Store { ...now, packs: now.packs.with(i, p) }, size, parent);
 }
 
 // The loose objects whose name starts with `short`.
