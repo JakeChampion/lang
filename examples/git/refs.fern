@@ -101,18 +101,17 @@ function common_of(dir: string): string {
   };
 }
 
-// The git directory that the entry `.git` of `top` names, or "".
-function git_dir_of(top: string): string {
+// A directory without a repository lets discovery continue at its parent.
+// A gitfile names a specific repository, so an invalid file ends discovery.
+function git_dir_of(top: string): Result[string, string] {
   let entry = top + "/.git";
-  if (is_dir(entry)) {
-    return entry;
+  let Ok(st) = stat(entry) else {
+    return Ok("");
+  };
+  if (st.is_file) {
+    return resolve_gitdir(entry, "");
   }
-  if let Ok(line) = read_path_record(entry) {
-    if (line.starts_with("gitdir: ")) {
-      return joined(top, objects.part(line, 8, line.len()));
-    }
-  }
-  return "";
+  return Ok(if (st.is_dir && gitdir_signature(entry, "")) { entry } else { "" });
 }
 
 // The path `path` with no `.` part, and with no `..` part after a name.
@@ -248,7 +247,7 @@ pub function resolve_gitdir(name: string, cwd: string): Result[string, string] {
 // Open the repository at this exact worktree. A submodule can have a
 // .git directory or a .git file that points into the parent's module store.
 pub function checkout_at(top: string): Option[Repo] {
-  let dir = git_dir_of(top);
+  let dir = git_dir_of(top).unwrap_or("");
   if (dir == "" || !is_file(dir + "/HEAD")) {
     return None;
   }
@@ -303,7 +302,10 @@ pub function find(required: boolean): Result[Repo, string] {
   };
   let top = cwd;
   while (true) {
-    let dir = git_dir_of(top);
+    let dir = match (git_dir_of(top)) {
+      Ok(path) => path,
+      Err(message) => { return Err("fatal: " + message); },
+    };
     if (dir.len() > 0) {
       let prefix = if (top == cwd) { "" } else { objects.part(cwd, top.len() + 1, cwd.len()) + "/" };
       let shown = if (top == cwd && dir == top + "/.git") { ".git" } else { dir };
