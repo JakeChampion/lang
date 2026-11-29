@@ -3,6 +3,8 @@ import "std/string";
 import "std/u64";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/locale";
+import "./lib/bre";
 
 function opt_bytes(): i32 {
   return 1;
@@ -299,7 +301,7 @@ function complement_of(r: Ranges): Ranges {
   return Ranges { los: los, his: his };
 }
 
-struct Settings { r: Ranges, fields: boolean, delim: i32, term: i32, suppress: boolean, out_delim: u8[], out_delim_set: boolean, ws: boolean, trim: boolean }
+struct Settings { r: Ranges, characters: boolean, no_partial: boolean, fields: boolean, delim: i32, term: i32, suppress: boolean, out_delim: u8[], out_delim_set: boolean, ws: boolean, trim: boolean }
 
 pub function main(): i32 {
   let argv = args();
@@ -318,6 +320,8 @@ pub function main(): i32 {
 
   let spec = "";
   let mode = 0;
+  let characters = false;
+  let no_partial = false;
   let delim = 9;
   let delim_set = false;
   let term = 10;
@@ -349,6 +353,7 @@ pub function main(): i32 {
             gnu.die_usage("only one list may be specified", 1);
           }
           mode = want;
+          characters = m.id == opt_chars();
           spec = m.value;
         } else if (m.id == opt_whitespace()) {
           ws = true;
@@ -376,6 +381,8 @@ pub function main(): i32 {
           }
         } else if (m.id == opt_complement()) {
           complement = true;
+        } else if (m.id == opt_n()) {
+          no_partial = true;
         } else if (m.id == opt_zero()) {
           term = 0;
         }
@@ -416,7 +423,46 @@ pub function main(): i32 {
   if (files.len() == 0) {
     files = files.append("-");
   }
-  return run(files, Settings { r: r, fields: mode == 2, delim: delim, term: term, suppress: suppress, out_delim: out_delim, out_delim_set: out_delim_set, ws: ws, trim: trim });
+  let wide = mode != 2 && (characters || no_partial) && locale.utf8();
+  return run(files, Settings { r: r, characters: wide && characters, no_partial: wide && !characters, fields: mode == 2, delim: delim, term: term, suppress: suppress, out_delim: out_delim, out_delim_set: out_delim_set, ws: ws, trim: trim });
+}
+
+// A byte selection with -n includes a character when the selected bytes
+// form a nonempty suffix. Adjacent ranges still keep their own separators.
+function write_characters(h: usize, buf: u8[], lo: i32, end: i32, s: Settings): void {
+  let pos = lo;
+  let index = 0u64;
+  let range_no = 0;
+  let printed = false;
+  while (pos < end && range_no < s.r.los.len()) {
+    let width = if (buf[pos] < 128u8) { 1 } else { bre.utf8_decode(buf, pos).1 };
+    let items = if (s.characters) { 1 } else { width };
+    let selected = false;
+    let gap = false;
+    let starts_range = false;
+    for _ in 0..items {
+      index += 1u64;
+      while (range_no < s.r.los.len() && index > s.r.his[range_no]) {
+        range_no += 1;
+      }
+      if (range_no < s.r.los.len() && index >= s.r.los[range_no]) {
+        if (!selected) {
+          starts_range = index == s.r.los[range_no];
+        }
+        selected = true;
+      } else if (selected) {
+        gap = true;
+      }
+    }
+    if (selected && !gap) {
+      if (printed && starts_range && s.out_delim_set) {
+        buf_push_bytes_range(h, s.out_delim, 0, s.out_delim.len());
+      }
+      buf_push_bytes_range(h, buf, pos, pos + width);
+      printed = true;
+    }
+    pos += width;
+  }
 }
 
 function run(files: string[], s: Settings): i32 {
@@ -554,7 +600,10 @@ function run(files: string[], s: Settings): i32 {
       body = hi - 1;
     }
 
-    if (!s.fields) {
+    if (s.characters || s.no_partial) {
+      write_characters(h, buf, lo, body, s);
+      buf_push_byte(h, s.term);
+    } else if (!s.fields) {
       let len = (body - lo) as u64;
       let printed = false;
       let k = 0;
