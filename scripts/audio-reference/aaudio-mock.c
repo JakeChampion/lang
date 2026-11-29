@@ -19,6 +19,18 @@ void mock_timestamp_value(int64_t position, int64_t time_ns) {
     mode = 10; calls = 0; custom_position = position; custom_time = time_ns;
 }
 
+int64_t AAudioStream_getFramesWritten(AAudioStream *stream) {
+    assert(stream == (AAudioStream *)123 && calls == 0);
+    calls++;
+    return custom_position;
+}
+
+int64_t AAudioStream_getFramesRead(AAudioStream *stream) {
+    assert(stream == (AAudioStream *)123 && calls == 1);
+    calls++;
+    return custom_time;
+}
+
 int32_t AAudioStream_getXRunCount(AAudioStream *stream) {
     assert(stream == (AAudioStream *)123);
     calls++;
