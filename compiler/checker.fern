@@ -8523,14 +8523,15 @@ function build_func_scope(fd: parser.FuncDecl, st: SigTable, structs: StructTabl
     tbs = tbs.append(vec_bounds(parser.parse_type_ref(v), tps, s));
   }
   s = s.with_tparams(tps, tbs);
+  let rigid = rigid_tparams(tps);
   if (fd.ret_type.len() > 0) {
-    s = s.with_ret_type(func_ret_type(fd, tps, rigid_tparams(tps), s.type_names()));
+    s = s.with_ret_type(func_ret_type(fd, tps, rigid, s.type_names()));
   }
   if (fd.receiver_name.len() > 0) {
-    s = s.bind(fd.receiver_name, type_from_name_subst(fd.receiver_type, tps, rigid_tparams(tps), s.type_names()));
+    s = s.bind(fd.receiver_name, type_from_name_subst(fd.receiver_type, tps, rigid, s.type_names()));
   }
   for param in fd.params {
-    s = s.bind(param.name, param_decl_type(param, tps, rigid_tparams(tps), s.type_names()));
+    s = s.bind(param.name, param_decl_type(param, tps, rigid, s.type_names()));
   }
   for name in const_tparams(fd) {
     s = s.bind(name, typeinfo.t_i32());
