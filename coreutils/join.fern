@@ -127,7 +127,7 @@ function file_number(s: string): i32 {
 
 struct Spec { file: i32, field: u64 }
 
-struct Opts { jf1: u64, jf2: u64, tab: i32, delimiter: u8[], decode_tab: boolean, output_sep: string, eol: i32, filler: string, ignore_case: boolean, pairs: boolean, unpair1: boolean, unpair2: boolean, specs: Spec[], autofmt: boolean, check: i32, header: boolean, seps: u8[] }
+struct Opts { jf1: u64, jf2: u64, tab: i32, delimiter: u8[], decode_tab: boolean, output_sep: string, eol: i32, filler: string, ignore_case: boolean, pairs: boolean, unpair1: boolean, unpair2: boolean, specs: Spec[], autofmt: boolean, check: i32, header: boolean, blanks: u8[], seps: u8[] }
 
 function check_default(): i32 {
   return 0;
@@ -181,16 +181,47 @@ function nfields(l: Line): u64 {
   return l.nf as u64;
 }
 
-function is_sep(c: i32): boolean {
-  return c == 32 || c == 9 || c == 10;
+// Mark ASCII separators, the record terminator, and any byte that needs
+// multibyte decoding. Plain ASCII field data can then use the byte scanner.
+function sep_table(eol: i32, blanks: u8[]): u8[] {
+  let t = __alloc_u8(256);
+  if (blanks.len() == 0) {
+    t = t.with(32, 1u8);
+    t = t.with(9, 1u8);
+  } else {
+    for cp in 0..256 {
+      if (cp >= 128 || locale.glibc_class_member(blanks, cp)) {
+        t = t.with(cp, 1u8);
+      }
+    }
+  }
+  t = t.with(10, 1u8);
+  return t.with(eol, 1u8);
 }
 
-function sep_table(eol: i32): u8[] {
-  let t = __alloc_u8(256);
-  t = t.with(32, 1 as u8);
-  t = t.with(9, 1 as u8);
-  t = t.with(10, 1 as u8);
-  return t.with(eol, 1 as u8);
+function skip_field_run(text: u8[], start: i32, hi: i32, o: Opts, separators: boolean): i32 {
+  let i = start;
+  while (i < hi) {
+    if (!separators) {
+      i = __scan_set_bytes(text, i, o.seps);
+      if (i < 0 || i >= hi) {
+        return hi;
+      }
+    }
+    let byte = text[i];
+    let width = 1;
+    let blank = o.seps[byte as i32] != 0u8;
+    if (byte >= 128u8 && o.blanks.len() != 0) {
+      let (cp, size) = bre.utf8_decode(text, i);
+      width = size;
+      blank = locale.glibc_class_member(o.blanks, cp);
+    }
+    if (blank != separators) {
+      break;
+    }
+    i += width;
+  }
+  return i;
 }
 
 function next_tab(text: u8[], from: i32, hi: i32, o: Opts): i32 {
@@ -224,9 +255,7 @@ function make_line(text: u8[], lo: i32, hi: i32, o: Opts, jf: u64): Line {
     if (tab == 10) {
       more = false;
     } else if (tab < 0) {
-      while (i < hi && is_sep(text[i] as i32)) {
-        i += 1;
-      }
+      i = skip_field_run(text, i, hi, o, true);
       if (i >= hi) {
         more = false;
       }
@@ -247,7 +276,7 @@ function make_line(text: u8[], lo: i32, hi: i32, o: Opts, jf: u64): Line {
       if (tab >= 0) {
         j = next_tab(text, f, hi, o);
       } else {
-        j = __scan_set_bytes(text, f, o.seps);
+        j = skip_field_run(text, f, hi, o, false);
       }
       if (j < 0 || j > hi) {
         j = hi;
@@ -276,10 +305,7 @@ function make_line(text: u8[], lo: i32, hi: i32, o: Opts, jf: u64): Line {
       } else if (tab >= 0) {
         i += o.delimiter.len();
       } else {
-        i += 1;
-        while (i < hi && is_sep(text[i] as i32)) {
-          i += 1;
-        }
+        i = skip_field_run(text, i, hi, o, true);
         if (i >= hi) {
           more = false;
         }
@@ -475,23 +501,16 @@ function push_field(h: usize, l: Line, n: u64, o: Opts): void {
       i = j + o.delimiter.len();
     }
   }
-  while (i < hi && is_sep(l.text[i] as i32)) {
-    i += 1;
-  }
+  i = skip_field_run(l.text, i, hi, o, true);
   while (true) {
     let f = i;
-    while (i < hi && !is_sep(l.text[i] as i32)) {
-      i += 1;
-    }
+    i = skip_field_run(l.text, i, hi, o, false);
     if (k == want) {
       push_range_or_filler(h, l, f, i, o);
       return;
     }
     k += 1;
-    i += 1;
-    while (i < hi && is_sep(l.text[i] as i32)) {
-      i += 1;
-    }
+    i = skip_field_run(l.text, i, hi, o, true);
     if (i >= hi) {
       buf_push(h, o.filler);
       return;
@@ -540,14 +559,10 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): void {
         i = j + o.delimiter.len();
       }
     } else {
-      while (i < hi && is_sep(l.text[i] as i32)) {
-        i += 1;
-      }
+      i = skip_field_run(l.text, i, hi, o, true);
       while (n < stop) {
         let f = i;
-        while (i < hi && !is_sep(l.text[i] as i32)) {
-          i += 1;
-        }
+        i = skip_field_run(l.text, i, hi, o, false);
         if (n != skip) {
           buf_push(h, o.output_sep);
           push_range_or_filler(h, l, f, i, o);
@@ -556,10 +571,7 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): void {
         if (i >= hi) {
           break;
         }
-        i += 1;
-        while (i < hi && is_sep(l.text[i] as i32)) {
-          i += 1;
-        }
+        i = skip_field_run(l.text, i, hi, o, true);
         if (i >= hi) {
           if (n < stop && n != skip) {
             buf_push(h, o.output_sep);
@@ -730,7 +742,7 @@ pub function main(): i32 {
 
   let none_specs: Spec[] = [];
   let none_toks: Tok[] = [];
-  let o = Opts { jf1: unset(), jf2: unset(), tab: 0 - 1, delimiter: [], decode_tab: false, output_sep: " ", eol: 10, filler: "", ignore_case: false, pairs: true, unpair1: false, unpair2: false, specs: none_specs, autofmt: false, check: check_default(), header: false, seps: __alloc_u8(0) };
+  let o = Opts { jf1: unset(), jf2: unset(), tab: 0 - 1, delimiter: [], decode_tab: false, output_sep: " ", eol: 10, filler: "", ignore_case: false, pairs: true, unpair1: false, unpair2: false, specs: none_specs, autofmt: false, check: check_default(), header: false, blanks: [], seps: __alloc_u8(0) };
   let s = Scan { o: o, toks: none_toks, nfiles: 0, pending: 0 };
 
   let g = gnu.getopt_new(argv, opts, "join", help_text(), 1);
@@ -853,7 +865,8 @@ pub function main(): i32 {
     exit(1);
   }
 
-  o = Opts { ...o, seps: sep_table(o.eol) };
+  let blanks = if (o.tab < 0 && target_os() == "linux" && locale.utf8()) { locale.glibc_blanks() } else { [] };
+  o = Opts { ...o, blanks: blanks, seps: sep_table(o.eol, blanks) };
   let in1 = open_input(files[0], 1);
   let in2 = open_input(files[1], 2);
 
