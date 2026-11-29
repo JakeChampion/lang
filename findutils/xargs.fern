@@ -2,6 +2,8 @@ import "std/string";
 import "std/u64";
 import "std/errno";
 import "../coreutils/lib/gnu";
+import "../coreutils/lib/libc_ctype";
+import "../coreutils/lib/locale";
 import "../coreutils/lib/signals";
 import "./lib/cmdline";
 
@@ -560,35 +562,21 @@ struct Run {
   procs: i64,
 }
 
-function quote_arg(a: string): string {
-  return gnu.quote_style(a, 1);
-}
-
 // The command line as -t and -p show it.
 function shown(argv: string[]): string {
+  let printable: i32[] = if (locale.utf8()) { libc_ctype.class_ranges("print") } else { [] };
   let h = buf_new(64);
   let i = 0;
   while (i < argv.len()) {
     if (i > 0) {
       buf_push_byte(h, 32);
     }
-    buf_push(h, quote_arg(argv[i]));
+    buf_push(h, gnu.quote_shell_utf8(argv[i], 3, printable));
     i += 1;
   }
   let s = take(h);
   buf_free(h);
   return s;
-}
-
-// The argv of a command of -I: each initial argument after the command name
-// with the line in place of the replace string. GNU xargs does not replace
-// in the command name.
-function replaced(cmd: string[], r: string, line: string): string[] {
-  let out = [cmd[0]];
-  for i in 1..cmd.len() {
-    out = out.append(replace_all(cmd[i], r, line));
-  }
-  return out;
 }
 
 function replace_all(a: string, r: string, line: string): string {
@@ -885,6 +873,9 @@ function add_item(o: Opts, own run0: Run, it: Item, text: string): Run {
       stop(run, "argument list too long", 1);
     }
     run = flush_args(o, run);
+    if (run.size + need > run.limit) {
+      stop(run, "argument line too long", 1);
+    }
   }
   run = Run { ...run, args: run.args.append(text), size: run.size + need };
   if (o.max_args > 0i64 && run.args.len() as i64 >= o.max_args) {
@@ -901,16 +892,29 @@ function add_item(o: Opts, own run0: Run, it: Item, text: string): Run {
 }
 
 function run_replace(o: Opts, own run: Run, line: string, nul_warned: boolean): Run {
-  if (o.replace.len() == 0) {
-    fail("command too long", 1);
+  if (line.len() as i64 >= run.limit) {
+    stop(run, "argument line too long", 1);
   }
-  let argv = replaced(run.cmd, o.replace, line);
-  let size = 0i64;
-  for a in argv {
-    size += cmdline.arg_size(a);
-  }
+  let argv = [run.cmd[0]];
+  let size = cmdline.arg_size(run.cmd[0]);
   if (size > run.limit) {
-    stop(run, "argument list too long", 1);
+    stop(run, "cannot fit single argument within argument list size limit", 1);
+  }
+  for i in 1..run.cmd.len() {
+    // An empty replace string matches at each position without end.
+    if (o.replace.len() == 0) {
+      stop(run, "command too long", 1);
+    }
+    let a = replace_all(run.cmd[i], o.replace, line);
+    // GNU builds each argument in a buffer of the size limit, less one byte.
+    if (cmdline.arg_size(a) >= run.limit) {
+      stop(run, "command too long", 1);
+    }
+    size += cmdline.arg_size(a);
+    if (size > run.limit) {
+      stop(run, "argument list too long", 1);
+    }
+    argv = argv.append(a);
   }
   if (nul_warned) {
     for i in 1..argv.len() {
@@ -1002,11 +1006,15 @@ function run_xargs(): i32 {
   if (o.show_limits) {
     show_limits(o);
   }
-  let base = 0i64;
-  for a in cmd {
-    base += cmdline.arg_size(a);
+  // With -I, each initial argument after the command name is a template, and
+  // its size is known only after the replacement.
+  let base = cmdline.arg_size(cmd[0]);
+  if (!o.has_replace) {
+    for i in 1..cmd.len() {
+      base += cmdline.arg_size(cmd[i]);
+    }
   }
-  if (base > o.max_chars) {
+  if (!o.has_replace && base > o.max_chars) {
     fail("cannot fit single argument within argument list size limit", 1);
   }
   catch_usr_signals();

@@ -1,0 +1,369 @@
+import "../packages/codecs/jpeg/oriented";
+import "../packages/codecs/jpeg/orientation";
+import "../packages/codecs/jpeg/rgb";
+import "../packages/codecs/jpeg/chroma";
+import "../packages/codecs/jpeg/jfif";
+import "../packages/codecs/jpeg/exif";
+import "../packages/codecs/jpeg/header";
+import "../packages/pixels/pixels";
+import "./fixtures/jpeg_rgb" as fixtures;
+import "./fixtures/jpeg_headers" as headers;
+import "std/test";
+
+function never(): boolean {
+  return false;
+}
+
+function append(output: u8[], input: [u8]): u8[] {
+  for byte in input {
+    output = output.append(byte);
+  }
+  return output;
+}
+
+function word(value: i32, big: boolean): u8[] {
+  return if (big) { [(value >> 8) as u8, (value & 255) as u8] } else { [(value & 255) as u8, (value >> 8) as u8] };
+}
+
+function number(value: i32, big: boolean): u8[] {
+  return if (big) { append(word(0, big), word(value, big)) } else { append(word(value, big), word(0, big)) };
+}
+
+// One TIFF directory. A value of 0 gives a directory without the orientation tag.
+function payload(value: i32, big: boolean): u8[] {
+  let input = [b'E', b'x', b'i', b'f', 0, 0];
+  input = append(input, if (big) { [b'M', b'M'] } else { [b'I', b'I'] });
+  input = append(append(input, word(42, big)), number(8, big));
+  if (value == 0) {
+    return append(append(input, word(0, big)), number(0, big));
+  }
+  input = append(append(append(input, word(1, big)), word(274, big)), word(3, big));
+  input = append(append(append(input, number(1, big)), word(value, big)), [165 as u8, 90 as u8]);
+  return append(input, number(0, big));
+}
+
+function segment(marker: i32, data: [u8]): u8[] {
+  let length = data.len() + 2;
+  return append([255 as u8, marker as u8, (length >> 8) as u8, (length & 255) as u8], data);
+}
+
+function insert(input: [u8], at: i32, data: [u8]): u8[] {
+  return append(append(append([], input[:at]), data), input[at:]);
+}
+
+// The JFIF segment of each fixture ends at byte 20.
+function tagged(input: [u8], value: i32, big: boolean): u8[] {
+  return insert(input, 20, segment(225, payload(value, big)));
+}
+
+function expected(value: i32): exif.Orientation {
+  return match (value) { 1 => exif.TopLeft, 2 => exif.TopRight, 3 => exif.BottomRight, 4 => exif.BottomLeft, 5 => exif.LeftTop, 6 => exif.RightTop, 7 => exif.RightBottom, _ => exif.LeftBottom };
+}
+
+function same(actual: Option[exif.Orientation], wanted: Option[exif.Orientation]): boolean {
+  return match (actual) {
+    Some(a) => match (wanted) { Some(w) => a == w, None => false },
+    None => match (wanted) { Some(_) => false, None => true },
+  };
+}
+
+function equal(actual: [u8], wanted: [u8]): boolean {
+  if (actual.len() != wanted.len()) {
+    return false;
+  }
+  for i in 0..actual.len() {
+    if (actual[i] != wanted[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function same_layout(a: pixels.Layout, b: pixels.Layout): boolean {
+  return a.width == b.width && a.height == b.height && a.stride == b.stride && a.bytes == b.bytes;
+}
+
+function profile_rejected(input: [u8], wanted: jfif.JfifError): boolean {
+  return match (jfif.inspect_exif(input, header.default_limits(), exif.default_limits(), never)) { Err(e) => e == wanted, Ok(_) => false };
+}
+
+function orientations(): test.TestOutcome {
+  for index in 0..4 {
+    let plain = fixtures.input(index);
+    for filter in [chroma.Filter.Nearest, chroma.Filter.Bilinear] {
+      let Ok(stored) = rgb.decode(plain, filter, rgb.default_limits(), never) else {
+        return test.fail("strict JFIF reference decode");
+      };
+      for value in 1..9 {
+        let big = (value + index) % 2 == 0;
+        let input = tagged(plain, value, big);
+        let Ok(wanted) = orientation.apply(stored, expected(value), orientation.default_limits(), never) else {
+          return test.fail("independent orientation of the strict decode");
+        };
+        let Ok(plan) = oriented.inspect(input, oriented.default_limits(), never) else {
+          return test.fail("oriented plan");
+        };
+        let Ok(result) = oriented.decode(input, filter, oriented.default_limits(), never) else {
+          return test.fail("oriented decode");
+        };
+        let width = if (value > 4) { 9 } else { 17 };
+        if (result.image.layout.width != width || result.image.layout.height != 26 - width
+          || !same_layout(result.image.layout, wanted.layout) || !same_layout(plan.layout, wanted.layout)
+          || !same(result.stored, Some(expected(value))) || !same(plan.stored, Some(expected(value)))
+          || plan.rgb.input_bytes != input.len() || !equal(result.image.data, wanted.data)) {
+          return test.fail("eight orientations match the composed strict decode byte for byte");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
+function absence(): test.TestOutcome {
+  for index in [0, 4, 5] {
+    let plain = fixtures.input(index);
+    let Ok(stored) = rgb.decode(plain, chroma.Filter.Bilinear, rgb.default_limits(), never) else {
+      return test.fail("strict JFIF reference decode");
+    };
+    for input in [plain, tagged(plain, 0, false), tagged(plain, 0, true)] {
+      let Ok(result) = oriented.decode(input, chroma.Filter.Bilinear, oriented.default_limits(), never) else {
+        return test.fail("decode without a declared orientation");
+      };
+      if (!same(result.stored, None) || !same_layout(result.image.layout, stored.layout) || !equal(result.image.data, stored.data)) {
+        return test.fail("an absent orientation keeps the stored rows");
+      }
+    }
+    let Ok(top_left) = oriented.decode(tagged(plain, 1, false), chroma.Filter.Bilinear, oriented.default_limits(), never) else {
+      return test.fail("TopLeft decode");
+    };
+    if (!same(top_left.stored, Some(exif.TopLeft)) || !equal(top_left.image.data, stored.data)) {
+      return test.fail("TopLeft keeps the stored rows and reports the declaration");
+    }
+  }
+  return test.pass();
+}
+
+function strict_entry_points(): test.TestOutcome {
+  let input = tagged(fixtures.input(0), 6, false);
+  if (match (jfif.inspect(input, header.default_limits(), never)) { Err(jfif.JfifError.Metadata) => false, _ => true }) {
+    return test.fail("the strict JFIF profile still rejects Exif");
+  }
+  if (match (rgb.decode(input, chroma.Filter.Nearest, rgb.default_limits(), never)) { Err(rgb.RgbError.Profile(jfif.JfifError.Metadata)) => false, _ => true }) {
+    return test.fail("the strict RGB decoder still rejects Exif");
+  }
+  let Ok(raw) = rgb.decode_exif(input, chroma.Filter.Nearest, rgb.default_limits(), exif.default_limits(), never) else {
+    return test.fail("Exif-admitting RGB decode");
+  };
+  let Ok(stored) = rgb.decode(fixtures.input(0), chroma.Filter.Nearest, rgb.default_limits(), never) else {
+    return test.fail("strict JFIF reference decode");
+  };
+  let declared = match (raw.exif) { Some(info) => info.orientation, None => None };
+  return test.assert_true(same(declared, Some(exif.RightTop)) && raw.image.layout.width == 17 && equal(raw.image.data, stored.data));
+}
+
+function metadata_policy(): test.TestOutcome {
+  let plain = fixtures.input(2);
+  let exif_segment = segment(225, payload(3, true));
+  let comment = segment(254, [b'E', b'x', b'i', b'f', 0, 0]);
+  let with_exif = insert(plain, 20, exif_segment);
+  let commented = insert(with_exif, 20 + exif_segment.len(), comment);
+  let Ok(profile) = jfif.inspect_exif(commented, header.default_limits(), exif.default_limits(), never) else {
+    return test.fail("a comment after the Exif segment");
+  };
+  let info = match (profile.exif) { Some(v) => v, None => { return test.fail("Exif description"); } };
+  if (profile.info.color != jfif.Color.YCbCr || info.order != exif.ByteOrder.Big || info.entries != 1 || !same(info.orientation, Some(exif.BottomRight))) {
+    return test.fail("profile and Exif fields");
+  }
+  let Ok(absent) = jfif.inspect_exif(plain, header.default_limits(), exif.default_limits(), never) else {
+    return test.fail("Exif is optional");
+  };
+  if (match (absent.exif) { Some(_) => true, None => false }) {
+    return test.fail("no Exif description without a segment");
+  }
+  let xmp = segment(225, [b'h', b't', b't', b'p', b':', b'/', b'/', b'n', b's', 0]);
+  let icc = segment(226, [b'I', b'C', b'C', b'_', b'P', b'R', b'O', b'F', b'I', b'L', b'E', 0]);
+  let jfxx = segment(224, [b'J', b'F', b'X', b'X', 0, 16]);
+  let short = segment(225, [b'E', b'x', b'i', b'f', 0]);
+  for changed in [
+    insert(with_exif, 20, exif_segment), insert(with_exif, 20, comment), insert(with_exif, 20 + exif_segment.len(), icc),
+    insert(plain, 20, xmp), insert(plain, 20, icc), insert(plain, 20, jfxx), insert(plain, 20, short), insert(plain, 20, segment(238, payload(3, true))),
+  ] {
+    if (!profile_rejected(changed, jfif.JfifError.Metadata)) {
+      return test.fail("one Exif APP1 segment directly after JFIF is the only extra application segment");
+    }
+  }
+  if (!profile_rejected(insert(plain, 2, exif_segment), jfif.JfifError.Missing)) {
+    return test.fail("JFIF stays first");
+  }
+  let Ok(gray) = jfif.inspect_exif(insert(headers.gray(), 20, exif_segment), header.default_limits(), exif.default_limits(), never) else {
+    return test.fail("grayscale profile with Exif");
+  };
+  if (gray.info.color != jfif.Color.Gray) {
+    return test.fail("grayscale color");
+  }
+  return test.assert_true(match (oriented.decode(insert(headers.gray(), 20, exif_segment), chroma.Filter.Nearest, oriented.default_limits(), never)) { Err(oriented.OrientedError.Decode(rgb.RgbError.Unsupported)) => true, _ => false });
+}
+
+function exif_errors(): test.TestOutcome {
+  let plain = fixtures.input(1);
+  let good = payload(6, false);
+  if (!profile_rejected(insert(plain, 20, segment(225, good.with(6, b'X'))), jfif.JfifError.Exif(exif.ExifError.ByteOrder))
+    || !profile_rejected(insert(plain, 20, segment(225, good.with(8, 43))), jfif.JfifError.Exif(exif.ExifError.Version))
+    || !profile_rejected(insert(plain, 20, segment(225, payload(9, false))), jfif.JfifError.Exif(exif.ExifError.Value))
+    || !profile_rejected(insert(plain, 20, segment(225, payload(9, true))), jfif.JfifError.Exif(exif.ExifError.Value))
+    || !profile_rejected(insert(plain, 20, segment(225, good[:good.len() - 1])), jfif.JfifError.Exif(exif.ExifError.Truncated))) {
+    return test.fail("Exif errors keep their cause");
+  }
+  let input = tagged(plain, 6, false);
+  let exact = exif.ExifLimits { max_bytes: good.len(), max_entries: 1 };
+  if (match (jfif.inspect_exif(input, header.default_limits(), exact, never)) { Ok(_) => false, Err(_) => true }) {
+    return test.fail("exact Exif limits");
+  }
+  for cap in [exif.ExifLimits { ...exact, max_bytes: good.len() - 1 }, exif.ExifLimits { ...exact, max_entries: 0 }] {
+    if (match (jfif.inspect_exif(input, header.default_limits(), cap, never)) { Err(jfif.JfifError.Exif(exif.ExifError.Limit)) => false, _ => true }) {
+      return test.fail("one-less Exif admission");
+    }
+  }
+  let limits = oriented.OrientedLimits { ...oriented.default_limits(), exif: exif.ExifLimits { ...exact, max_entries: 0 } };
+  return test.assert_true(match (oriented.decode(input, chroma.Filter.Nearest, limits, never)) { Err(oriented.OrientedError.Decode(rgb.RgbError.Profile(jfif.JfifError.Exif(exif.ExifError.Limit)))) => true, _ => false });
+}
+
+function limits(): test.TestOutcome {
+  let plain = fixtures.input(0);
+  let input = tagged(plain, 6, true);
+  let Ok(strict) = rgb.inspect(plain, rgb.default_limits(), never) else {
+    return test.fail("strict plan");
+  };
+  let Ok(plan) = oriented.inspect(input, oriented.default_limits(), never) else {
+    return test.fail("oriented plan");
+  };
+  let added = input.len() - plain.len();
+  if (plan.rgb.planned_bytes != strict.planned_bytes + added || plan.layout.width != 9 || plan.layout.height != 17 || plan.layout.bytes != 459) {
+    return test.fail("the Exif segment counts as input bytes");
+  }
+  let defaults = oriented.default_limits();
+  let exact = oriented.OrientedLimits { ...defaults, rgb: rgb.RgbLimits { ...defaults.rgb, max_output_bytes: 459, max_planned_bytes: plan.rgb.planned_bytes }, orient: orientation.OrientLimits { ...defaults.orient, max_planned_bytes: 918 } };
+  if (match (oriented.decode(input, chroma.Filter.Nearest, exact, never)) { Ok(_) => false, Err(_) => true }) {
+    return test.fail("exact byte admission");
+  }
+  let less_rgb = oriented.OrientedLimits { ...exact, rgb: rgb.RgbLimits { ...exact.rgb, max_planned_bytes: plan.rgb.planned_bytes - 1 } };
+  if (match (oriented.decode(input, chroma.Filter.Nearest, less_rgb, never)) { Err(oriented.OrientedError.Decode(rgb.RgbError.Limit)) => false, _ => true }) {
+    return test.fail("one-less decode admission");
+  }
+  let less_orient = oriented.OrientedLimits { ...exact, orient: orientation.OrientLimits { ...exact.orient, max_planned_bytes: 917 } };
+  if (match (oriented.inspect(input, less_orient, never)) { Err(oriented.OrientedError.Orient(orientation.OrientError.Limit)) => false, _ => true }
+    || match (oriented.decode(input, chroma.Filter.Nearest, less_orient, never)) { Err(oriented.OrientedError.Orient(orientation.OrientError.Limit)) => false, _ => true }) {
+    return test.fail("one-less orientation admission");
+  }
+  let Ok(base) = oriented.inspect(input, exact, never) else {
+    return test.fail("exact plan");
+  };
+  let polls = cell_new(0);
+  let early = oriented.decode(input, chroma.Filter.Nearest, less_orient, (): boolean => {
+    polls.set(polls.get() + 1);
+    return false;
+  });
+  let planning = cell_new(0);
+  let again = oriented.inspect(input, exact, (): boolean => {
+    planning.set(planning.get() + 1);
+    return false;
+  });
+  if (polls.get() != planning.get() || match (early) { Ok(_) => true, Err(_) => false } || match (again) { Ok(v) => !same_layout(v.layout, base.layout), Err(_) => true }) {
+    return test.fail("orientation admission precedes the pixel decode");
+  }
+  let unmoved = oriented.OrientedLimits { ...less_orient, orient: orientation.OrientLimits { ...exact.orient, max_planned_bytes: 0 } };
+  return test.assert_true(match (oriented.decode(tagged(plain, 1, true), chroma.Filter.Nearest, unmoved, never)) { Ok(_) => true, Err(_) => false }
+    && match (oriented.decode(plain, chroma.Filter.Nearest, unmoved, never)) { Ok(_) => true, Err(_) => false });
+}
+
+function layout_plans(): test.TestOutcome {
+  let Ok(image) = rgb.decode(fixtures.input(0), chroma.Filter.Nearest, rgb.default_limits(), never) else {
+    return test.fail("strict JFIF reference decode");
+  };
+  for value in 1..9 {
+    let Ok(from_image) = orientation.inspect(image, expected(value), orientation.default_limits()) else {
+      return test.fail("image plan");
+    };
+    let Ok(from_layout) = orientation.plan(image.layout, expected(value), orientation.default_limits()) else {
+      return test.fail("layout plan");
+    };
+    if (!same_layout(from_image.layout, from_layout.layout) || from_image.planned_bytes != from_layout.planned_bytes
+      || from_image.input_bytes != from_layout.input_bytes || from_image.output_bytes != from_layout.output_bytes) {
+      return test.fail("the layout plan equals the image plan");
+    }
+  }
+  let bad = pixels.Layout { ...image.layout, bytes: image.layout.bytes + 1 };
+  if (match (orientation.plan(bad, exif.RightTop, orientation.default_limits())) { Err(orientation.OrientError.Image(pixels.Storage)) => false, _ => true }) {
+    return test.fail("declared layout bytes");
+  }
+  let none = orientation.OrientLimits { ...orientation.default_limits(), max_planned_bytes: 0 };
+  return test.assert_true(match (orientation.plan(image.layout, exif.RightTop, none)) { Err(orientation.OrientError.Limit) => true, _ => false });
+}
+
+function framing(): test.TestOutcome {
+  let input = tagged(fixtures.input(4), 8, false);
+  for length in 0..input.len() {
+    if (match (oriented.decode(input[:length], chroma.Filter.Nearest, oriented.default_limits(), never)) { Ok(_) => true, Err(_) => false }) {
+      return test.fail("every truncated stream prefix");
+    }
+  }
+  for bad in [input.append(0), input.with(input.len() - 1, 216)] {
+    if (match (oriented.decode(bad, chroma.Filter.Bilinear, oriented.default_limits(), never)) { Err(oriented.OrientedError.Decode(rgb.RgbError.Plane(_))) => false, _ => true }) {
+      return test.fail("strict final EOI and exact consumption");
+    }
+  }
+  return test.pass();
+}
+
+function ownership(): test.TestOutcome {
+  let input = tagged(fixtures.input(1), 5, true);
+  let shared = cell_new(input);
+  let first = match (oriented.decode(input, chroma.Filter.Bilinear, oriented.default_limits(), (): boolean => {
+    shared.set(shared.get().with(0, 0));
+    return false;
+  })) { Ok(v) => v.image, Err(_) => { return test.fail("callback source update"); } };
+  let retained = first;
+  first = pixels.Image { layout: first.layout, data: first.data.with(0, (first.data[0] as i32 ^ 255) as u8) };
+  let Ok(again) = oriented.decode(input, chroma.Filter.Bilinear, oriented.default_limits(), never) else {
+    return test.fail("fresh oriented decode");
+  };
+  return test.assert_true(equal(retained.data, again.image.data) && first.data[0] != retained.data[0] && shared.get()[0] == 0 && input[0] == 255);
+}
+
+function cancellation(): test.TestOutcome {
+  let input = tagged(fixtures.input(4), 7, true);
+  let count = cell_new(0);
+  let success = oriented.decode(input, chroma.Filter.Bilinear, oriented.default_limits(), (): boolean => {
+    count.set(count.get() + 1);
+    return false;
+  });
+  if (match (success) { Ok(_) => false, Err(_) => true } || count.get() < 60) {
+    return test.fail("complete oriented decode poll coverage");
+  }
+  for stop in 1..=count.get() {
+    let polls = cell_new(0);
+    let result = oriented.decode(input, chroma.Filter.Bilinear, oriented.default_limits(), (): boolean => {
+      polls.set(polls.get() + 1);
+      return polls.get() == stop;
+    });
+    if (polls.get() != stop || match (result) { Err(oriented.OrientedError.Cancelled) => false, _ => true }) {
+      return test.fail("every oriented decode cancellation poll");
+    }
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let runner = test.new("Exif-oriented JFIF RGB8 decode");
+  runner = runner.it("eight orientations in both byte orders match the composed strict decode", orientations);
+  runner = runner.it("absent and TopLeft orientations keep the stored rows", absence);
+  runner = runner.it("strict JFIF and RGB entry points keep their metadata policy", strict_entry_points);
+  runner = runner.it("one Exif segment directly after JFIF and no other application metadata", metadata_policy);
+  runner = runner.it("Exif errors and limits keep their cause", exif_errors);
+  runner = runner.it("exact and one-less decode and orientation admission", limits);
+  runner = runner.it("layout plans equal image plans", layout_plans);
+  runner = runner.it("all stream prefixes and final framing errors", framing);
+  runner = runner.it("callback source updates and retained independent images", ownership);
+  runner = runner.it("every cooperative cancellation poll", cancellation);
+  return runner.finish();
+}

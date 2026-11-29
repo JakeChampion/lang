@@ -7,6 +7,7 @@ The implementation uses Fern without an external runtime codec dependency.
 
 The API leaves the JFIF and RGB interfaces unchanged.
 Those interfaces continue to reject Exif and ICC application metadata.
+[The oriented decoder](jpeg-oriented.md) is the entry point that admits an Exif segment in a JFIF file.
 Exif can specify centered or co-sited component positions, so an orientation result does not establish a supported pixel profile.
 
 ## API

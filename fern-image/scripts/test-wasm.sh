@@ -68,6 +68,7 @@ wasmtime --version
   tests/png_compression_test.fern \
   tests/jpeg_exif_test.fern \
   tests/jpeg_orientation_test.fern \
+  tests/jpeg_oriented_test.fern \
   tests/icc_envelope_test.fern \
   tests/icc_tag_data_test.fern \
   tests/icc_curv_eval_test.fern \

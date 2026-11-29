@@ -1,15 +1,20 @@
 import "./header";
+import "./exif";
 import "core/cmp";
 
 @derive(cmp.Eq)
 pub enum Color { Gray, YCbCr }
 
 @derive(cmp.Eq)
-pub enum JfifError { Header(header.JpegError), Missing, Declaration, Version, Components, Metadata, Cancelled }
+pub enum JfifError { Header(header.JpegError), Missing, Declaration, Version, Components, Metadata, Exif(exif.ExifError), Cancelled }
 
 pub struct JfifInfo { header: header.JpegHeader, color: Color, minor_version: i32, units: i32, x_density: i32, y_density: i32, thumbnail_width: i32, thumbnail_height: i32 }
 
+pub struct ExifProfile { info: JfifInfo, exif: Option[exif.ExifInfo] }
+
 struct AppFields { minor: i32, units: i32, x: i32, y: i32, width: i32, height: i32 }
+
+struct Declared { fields: AppFields, exif: Option[exif.ExifInfo] }
 
 function be16(input: [u8], at: i32): i32 {
   return input[at] as i32 << 8 | input[at + 1] as i32;
@@ -48,8 +53,19 @@ function component_color(parsed: header.JpegHeader): Result[Color, JfifError] {
   return Err(JfifError.Components);
 }
 
-function metadata(input: [u8], stop: i32, cancelled: () => boolean): Result[AppFields, JfifError] {
+function exif_segment(input: [u8], start: i32, end: i32, limits: exif.ExifLimits, cancelled: () => boolean): Result[exif.ExifInfo, JfifError] {
+  if (end - start < 6 || input[start] != b'E' || input[start + 1] != b'x' || input[start + 2] != b'i'
+    || input[start + 3] != b'f' || input[start + 4] != 0 || input[start + 5] != 0) {
+    return Err(JfifError.Metadata);
+  }
+  return match (exif.inspect(input[start:end], limits, cancelled)) { Ok(value) => Ok(value), Err(exif.ExifError.Cancelled) => Err(JfifError.Cancelled), Err(error) => Err(JfifError.Exif(error)) };
+}
+
+// With Exif limits, the segment directly after the JFIF segment can be an Exif APP1 segment.
+function metadata(input: [u8], stop: i32, exif_limits: Option[exif.ExifLimits], cancelled: () => boolean): Result[Declared, JfifError] {
   let found: Option[AppFields] = None;
+  let described: Option[exif.ExifInfo] = None;
+  let segments = 0;
   let at = 2;
   while (at < stop) {
     if (cancelled()) {
@@ -83,22 +99,40 @@ function metadata(input: [u8], stop: i32, cancelled: () => boolean): Result[AppF
       },
       Some(_) => {
         if (marker >= 224 && marker <= 239) {
-          return Err(JfifError.Metadata);
+          let Some(limits) = exif_limits else {
+            return Err(JfifError.Metadata);
+          };
+          if (marker != 225 || segments != 1) {
+            return Err(JfifError.Metadata);
+          }
+          described = Some(exif_segment(input, at + 2, end, limits, cancelled)?);
         }
       }
     }
+    segments += 1;
     at = end;
   }
-  return match (found) { Some(value) => Ok(value), None => Err(JfifError.Missing) };
+  return match (found) { Some(value) => Ok(Declared { fields: value, exif: described }), None => Err(JfifError.Missing) };
 }
 
-// This profile identifies sample meaning without entropy or EOI validation.
-pub function inspect(input: [u8], limits: header.HeaderLimits, cancelled: () => boolean): Result[JfifInfo, JfifError] {
+function profile(input: [u8], limits: header.HeaderLimits, exif_limits: Option[exif.ExifLimits], cancelled: () => boolean): Result[ExifProfile, JfifError] {
   let parsed = match (header.parse(input, limits, cancelled)) { Ok(value) => value, Err(header.JpegError.Cancelled) => { return Err(JfifError.Cancelled); }, Err(error) => { return Err(JfifError.Header(error)); } };
-  let fields = metadata(input, parsed.entropy_offset, cancelled)?;
+  let declared = metadata(input, parsed.entropy_offset, exif_limits, cancelled)?;
+  let fields = declared.fields;
   let color = component_color(parsed)?;
   if (cancelled()) {
     return Err(JfifError.Cancelled);
   }
-  return Ok(JfifInfo { header: parsed, color: color, minor_version: fields.minor, units: fields.units, x_density: fields.x, y_density: fields.y, thumbnail_width: fields.width, thumbnail_height: fields.height });
+  let info = JfifInfo { header: parsed, color: color, minor_version: fields.minor, units: fields.units, x_density: fields.x, y_density: fields.y, thumbnail_width: fields.width, thumbnail_height: fields.height };
+  return Ok(ExifProfile { info: info, exif: declared.exif });
+}
+
+// This profile identifies sample meaning without entropy or EOI validation.
+pub function inspect(input: [u8], limits: header.HeaderLimits, cancelled: () => boolean): Result[JfifInfo, JfifError] {
+  return Ok(profile(input, limits, None, cancelled)?.info);
+}
+
+// This profile also admits one Exif APP1 segment directly after the JFIF segment.
+pub function inspect_exif(input: [u8], limits: header.HeaderLimits, exif_limits: exif.ExifLimits, cancelled: () => boolean): Result[ExifProfile, JfifError] {
+  return profile(input, limits, Some(exif_limits), cancelled);
 }

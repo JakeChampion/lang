@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# gnu-coreutils-oracle [VERSION] — build the GNU coreutils that the parity
+# corpus compares against (docs/COREUTILS.md) and install it in
+# ~/gnu-coreutils. The gnu-coreutils action of CI runs this script, so a local
+# run gives the reference of CI. A distribution ships an older coreutils whose
+# output differs, and the corpus then fails on a clean tree.
+#
+# Then point the corpus at it, with the image's copy after it:
+#   export FERN_GNU_COREUTILS="$HOME/gnu-coreutils/bin:/usr/bin"
+#
+# `make` in full rather than named targets: a named target skips the gnulib
+# header generation the build depends on and dies on a missing stdckdint.h.
+# FORCE_UNSAFE_CONFIGURE because configure refuses to run as a user it thinks
+# might be root. `arch`, `kill` and `uptime` are named because coreutils does
+# not install them by default.
+set -euo pipefail
+
+ver=${1:-9.12}
+prefix="$HOME/gnu-coreutils"
+if [ -x "$prefix/bin/ls" ] && "$prefix/bin/ls" --version | head -1 | grep -qF " $ver"; then
+  echo "gnu-coreutils-oracle: $prefix has coreutils $ver"
+  exit 0
+fi
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+curl -fsSLO "https://ftp.gnu.org/gnu/coreutils/coreutils-$ver.tar.xz"
+tar xf "coreutils-$ver.tar.xz"
+cd "coreutils-$ver"
+FORCE_UNSAFE_CONFIGURE=1 ./configure --quiet --disable-nls --without-selinux \
+  --enable-install-program=arch,kill,uptime
+make -j"$(nproc)"
+make install prefix="$prefix"
+rm -rf "$prefix/share" "$prefix/libexec"
+echo "gnu-coreutils-oracle: installed coreutils $ver in $prefix"

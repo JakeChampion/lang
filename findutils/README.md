@@ -126,8 +126,14 @@ The options are `-0`, `-a`, `-d`, `-E`, `-e`, `-I`, `-i`, `-L`, `-l`,
 `--process-slot-var`. SIGUSR1 adds one command to `-P`, and SIGUSR2 takes
 one away, as in GNU xargs. With `-P`, xargs waits for the first command
 that ends, and then it starts the next command. `-I` replaces the string
-in each initial argument after the command name. The exit status is one of
-these:
+in each initial argument after the command name.
+
+With `-I`, the limit of `-s` applies to each line of the input. It also
+applies to each argument after the replacement, and to the full command.
+`-t` and `-p` show each argument in the shell-escape style of gnulib. In a
+UTF-8 locale, a printable character is not an escape.
+
+The exit status is one of these:
 
 - 0 when each command exits with 0.
 - 123 when a command exits with a status from 1 to 125.

@@ -48,6 +48,7 @@ Input updates through an owned alias use normal copy-on-write behavior.
 `Components` rejects another frame identifier sequence.
 
 `Metadata` rejects every additional application segment.
+`Exif(error)` comes only from `jfif.inspect_exif`, which [the oriented decoder](jpeg-oriented.md) describes.
 `Cancelled` reports a cooperative cancellation request.
 
 Structural header checks run before the profile checks.

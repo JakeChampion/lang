@@ -860,6 +860,9 @@ function lift_int_narrow_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], cu
   if (k == "int_cast") {
     what = "int_cast:" + op.str;
   }
+  if (ir.lane_wrap(op)) {
+    what = ssa.lane_wrap_name();
+  }
   let flag = 0;
   if (op.unsigned) {
     flag = 1;

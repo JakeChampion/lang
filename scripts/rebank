@@ -16,10 +16,11 @@ gives none, its tolerance. A metric that the file does not have goes at the
 end. An input line that is not a row is an error, and the file does not
 change. The reason for the move goes in the commit message, not in the file.
 
-With --max-drift, a row that would move more than PERCENT from its value in
+With --max-drift, a row that would rise more than PERCENT from its value in
 the file does not move. Each such row is named in a `held` line on standard
-output. scripts/rebank-main uses this, so that a large move on main stays for
-a person to examine.
+output. A row that falls moves by any amount: each row counts a cost, so a
+lower value is an improvement. scripts/rebank-main uses this, so that a large
+regression on main stays for a person to examine.
 """
 import re
 import sys
@@ -67,7 +68,7 @@ def main(argv):
         seen.add(metric)
         value, tolerance = wanted[metric]
         old = int(m.group(3))
-        if max_drift is not None and abs(int(value) - old) * 100 > max_drift * old:
+        if max_drift is not None and (int(value) - old) * 100 > max_drift * old:
             held.append(f"held {metric} {old} -> {value}")
             continue
         tolerance = tolerance or m.group(5)

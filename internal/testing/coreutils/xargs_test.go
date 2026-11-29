@@ -32,6 +32,14 @@ func xc(stdin, line string) invocation {
 	return invocation{name: fmt.Sprintf("xargs %s <<< %q", line, stdin), args: shellWords(line), stdin: stdin}
 }
 
+// xcUTF8 is xc in the C.UTF-8 locale.
+func xcUTF8(stdin, line string) invocation {
+	inv := xc(stdin, line)
+	inv.name += " (C.UTF-8)"
+	inv.env = []string{"LC_ALL=C.UTF-8"}
+	return inv
+}
+
 // xcDarwin is xc for a case whose Darwin reference is wrong, for the reason
 // given.
 func xcDarwin(stdin, line, reason string) invocation {
@@ -157,6 +165,12 @@ func xargsOptionCases() []invocation {
 		xc("a b\n", `--verbose echo "x y" "'q'"`),
 		xc("a b\n", `-t sh -c 'echo $1' sh`),
 		xc("a\n", `-t echo 'a"b' 'c$d' "e\\f" ''`),
+		xc("a\n", "-t echo 'tab\tx' 'line\nend' '\x01' '\xff' 'é'"),
+		xc("a\n", "-p echo 'tab\tx' 'é'"),
+		// gnulib writes a string that has a single quote in two passes.
+		xc("a\n", "-t echo \"it's é\" \"é'\x01\" \"\x01'\" \"'\x01\" \"a'\x01b\" \"é'\""),
+		xcUTF8("a\n", "-t echo 'tab\tx' 'é' 'é\t' '日本 語' '\xc3' '\xc2\x80' '\xe2\x80\x8b' '\xff'"),
+		xcUTF8("a\n", "-t echo \"it's é\" \"é'\x01\" \"é'\" \"é'$\" \"é'x\x01y\""),
 		xc("a b\n", `-L 1 -n 1 echo`),
 		xc("a b\n", `-n 1 -L 1 echo`),
 		xc("a b\n", `-n 1 -I X echo X`),
@@ -297,6 +311,27 @@ func xargsSizeCases() []invocation {
 		xc("a b c\nd\n", `-x -L 1 -s 9 echo`),
 		xc("aaa\n", `-I X -s 10 echo X`),
 		xc("aaa\n", `-I X -s 20 echo X X X X`),
+		xc("aaa\n", `-I X -s 10 echo 0123456789X`),
+		xc("", `-I X -s 10 echo 0123456789X`),
+		xc("aaa\n", `-I X -s 10 echo 0123456789`),
+		xc("aaaa\n", `-I X -s 10 echo X`),
+		xc("aaaaa\n", `-I X -s 10 echo X`),
+		xc("aaaaaaaa\n", `-I X -s 10 echo X`),
+		xc("aaaaaaaaa\n", `-I X -s 10 echo X`),
+		xc("aaaaaaaaaa\n", `-I X -s 10 echo X`),
+		xc("aaaaaaaaaa\n", `-I X -s 10 echo`),
+		xc("    aaaaaaa  \n", `-I X -s 10 echo`),
+		xc("    aaaaaaaa  \n", `-I X -s 10 echo`),
+		xc("a\n", `-I X -s 10 0123456789 X`),
+		xc("a\n", `-I X -s 10 012345678`),
+		xc("", `-I X -s 10 0123456789 X`),
+		xc("aaaaaaaaaa\n", `-I X -s 10 0123456789 X`),
+		xc("a\naaaaaaaaaa\n", `-I X -s 10 echo X`),
+		xc("a\nb\n", `-I X -s 10 echo XXXX`),
+		xc("a\n", `-I '' -s 10 echo`),
+		xc("a aaaaaaaaaaaaaaa\n", `-s 20 echo`),
+		xc("a aaaaaaaaaaaaaa\n", `-s 20 echo`),
+		xc("a b aaaaaaaaaaaaaaa c\n", `-n 2 -s 20 echo`),
 		xc("a b", `-s 0 echo`),
 		xc("a\n", `-s 1 echo`),
 		xc("a\n", `-s abc echo`),

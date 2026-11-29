@@ -68,7 +68,10 @@ type goPackage struct {
 	testImports map[string]bool
 	tests       map[string][]string
 	decls       map[string]*declaration
-	testOnly    map[string]bool
+	// followed marks a test file whose change the declaration graph follows
+	// to the tests that use it. The other files of a package change each
+	// test of the package.
+	followed map[string]bool
 }
 
 type Graph struct {

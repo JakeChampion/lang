@@ -2,6 +2,7 @@ import "./jfif";
 import "./planes";
 import "./chroma";
 import "./ycbcr";
+import "./exif";
 import "../../pixels/pixels";
 import "core/cmp";
 
@@ -11,6 +12,10 @@ pub enum RgbError { Profile(jfif.JfifError), Plane(planes.PlaneError), Chroma(ch
 pub struct RgbLimits { planes: planes.PlaneLimits, max_output_bytes: i32, max_planned_bytes: i32 }
 
 pub struct RgbPlan { layout: pixels.Layout, planes: planes.PlanePlan, input_bytes: i32, row_bytes: i32, planned_bytes: i32 }
+
+pub struct ExifRgbPlan { plan: RgbPlan, exif: Option[exif.ExifInfo] }
+
+pub struct ExifRgb { image: pixels.Image, exif: Option[exif.ExifInfo] }
 
 pub function default_limits(): RgbLimits {
   return RgbLimits { planes: planes.default_limits(), max_output_bytes: 67108864, max_planned_bytes: 67108864 };
@@ -28,12 +33,7 @@ function component_row(source: planes.SamplePlane, grid: chroma.FrameGrid, row: 
   return match (chroma.reconstruct_row(source, grid, row, filter, grid.width, cancelled)) { Ok(value) => Ok(value), Err(chroma.ChromaError.Cancelled) => Err(RgbError.Cancelled), Err(error) => Err(RgbError.Chroma(error)) };
 }
 
-// The named byte sum excludes tables, block temporaries, capacity, and allocator overhead.
-pub function inspect(input: [u8], limits: RgbLimits, cancelled: () => boolean): Result[RgbPlan, RgbError] {
-  if (limits.max_output_bytes <= 0 || limits.max_planned_bytes <= 0) {
-    return Err(RgbError.Limit);
-  }
-  let profile = match (jfif.inspect(input, limits.planes.blocks.headers, cancelled)) { Ok(v) => v, Err(e) => { return Err(profile_error(e)); } };
+function plan_profile(profile: jfif.JfifInfo, input: [u8], limits: RgbLimits, cancelled: () => boolean): Result[RgbPlan, RgbError] {
   if (profile.color != jfif.Color.YCbCr) {
     return Err(RgbError.Unsupported);
   }
@@ -50,9 +50,26 @@ pub function inspect(input: [u8], limits: RgbLimits, cancelled: () => boolean): 
   return Ok(RgbPlan { layout: layout, planes: plan, input_bytes: input.len(), row_bytes: rows as i32, planned_bytes: bytes as i32 });
 }
 
+// The named byte sum excludes tables, block temporaries, capacity, and allocator overhead.
+pub function inspect(input: [u8], limits: RgbLimits, cancelled: () => boolean): Result[RgbPlan, RgbError] {
+  if (limits.max_output_bytes <= 0 || limits.max_planned_bytes <= 0) {
+    return Err(RgbError.Limit);
+  }
+  let profile = match (jfif.inspect(input, limits.planes.blocks.headers, cancelled)) { Ok(v) => v, Err(e) => { return Err(profile_error(e)); } };
+  return plan_profile(profile, input, limits, cancelled);
+}
+
+// This plan also admits the Exif segment of jfif.inspect_exif.
+pub function inspect_exif(input: [u8], limits: RgbLimits, exif_limits: exif.ExifLimits, cancelled: () => boolean): Result[ExifRgbPlan, RgbError] {
+  if (limits.max_output_bytes <= 0 || limits.max_planned_bytes <= 0) {
+    return Err(RgbError.Limit);
+  }
+  let profile = match (jfif.inspect_exif(input, limits.planes.blocks.headers, exif_limits, cancelled)) { Ok(v) => v, Err(e) => { return Err(profile_error(e)); } };
+  return Ok(ExifRgbPlan { plan: plan_profile(profile.info, input, limits, cancelled)?, exif: profile.exif });
+}
+
 // Complete raw-plane decoding validates the final entropy framing before RGB allocation.
-pub function decode(input: [u8], filter: chroma.Filter, limits: RgbLimits, cancelled: () => boolean): Result[pixels.Image, RgbError] {
-  let plan = inspect(input, limits, cancelled)?;
+function assemble(plan: RgbPlan, input: [u8], filter: chroma.Filter, limits: RgbLimits, cancelled: () => boolean): Result[pixels.Image, RgbError] {
   let decoded = match (planes.decode(input, limits.planes, cancelled)) { Ok(v) => v, Err(e) => { return Err(plane_error(e)); } };
   if (decoded.planes.len() != 3) {
     return Err(RgbError.Storage);
@@ -84,4 +101,14 @@ pub function decode(input: [u8], filter: chroma.Filter, limits: RgbLimits, cance
     return Err(RgbError.Cancelled);
   }
   return Ok(pixels.Image { layout: plan.layout, data: output });
+}
+
+pub function decode(input: [u8], filter: chroma.Filter, limits: RgbLimits, cancelled: () => boolean): Result[pixels.Image, RgbError] {
+  return assemble(inspect(input, limits, cancelled)?, input, filter, limits, cancelled);
+}
+
+// The pixels keep their stored orientation.
+pub function decode_exif(input: [u8], filter: chroma.Filter, limits: RgbLimits, exif_limits: exif.ExifLimits, cancelled: () => boolean): Result[ExifRgb, RgbError] {
+  let planned = inspect_exif(input, limits, exif_limits, cancelled)?;
+  return Ok(ExifRgb { image: assemble(planned.plan, input, filter, limits, cancelled)?, exif: planned.exif });
 }

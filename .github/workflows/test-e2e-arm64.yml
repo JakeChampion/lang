@@ -87,7 +87,7 @@ jobs:
           "$RUNNER_TEMP/ci-test-workers" \
             -binary "$RUNNER_TEMP/e2e-arm64.test" \
             -output "$RUNNER_TEMP/arm64-test-results" \
-            -workers 2 -timeout 15m -run "$PAT"
+            -workers 2 -timeout 15m -stuck 8m -run "$PAT"
       - name: name the failed tests as annotations
         if: failure()
         run: scripts/ci-annotate-failures "$RUNNER_TEMP"/arm64-test-results/worker-*.jsonl
