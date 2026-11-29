@@ -899,6 +899,77 @@ pub function treeshake(mod: parser.Module): parser.Module {
 }
 
 pub function treeshake_roots(mod: parser.Module, own roots: string[]): parser.Module {
+  let keep = ts_kept_mask(mod, roots);
+  let kept: parser.FuncDecl[] = [];
+  for ki in 0..mod.funcs.len() {
+    if (keep[ki]) {
+      kept = kept.append(mod.funcs[ki]);
+    }
+  }
+  return parser.Module { ...mod, funcs: kept };
+}
+
+// The standard library functions with a body that no entry root and no
+// function of the program reaches. The module is not typed yet, so a method
+// call keeps each method of its name.
+pub function unreached(mod: parser.Module): boolean[] {
+  let roots = entry_roots(mod);
+  for fd in mod.funcs {
+    if (fd.stdlib.len() == 0) {
+      roots = roots.append(fd.name);
+    }
+  }
+  let keep = ts_kept_mask(mod, roots);
+  let out: boolean[] = [];
+  for ki in 0..mod.funcs.len() {
+    let fd = mod.funcs[ki];
+    out = out.append(!keep[ki] && fd.stdlib.len() > 0 && fd.body.len() > 0);
+  }
+  return out;
+}
+
+// `mod` with no body in each function of `drop`.
+pub function without_bodies(mod: parser.Module, drop: boolean[]): parser.Module {
+  let funcs: parser.FuncDecl[] = [];
+  for ki in 0..mod.funcs.len() {
+    let fd = mod.funcs[ki];
+    funcs = funcs.append(if (drop[ki]) { parser.FuncDecl { ...fd, body: [] } } else { fd });
+  }
+  return parser.Module { ...mod, funcs: funcs };
+}
+
+// A derived function has no position of its own, so the key has the receiver
+// and the name too.
+function ts_source_key(fd: parser.FuncDecl): string {
+  return fd.stdlib + ":" + util.i32_to_string(fd.line) + ":" + util.i32_to_string(fd.col) + ":" + fd.receiver_type + ":" + fd.name;
+}
+
+// The source keys of the functions of `drop`.
+pub function source_keys(mod: parser.Module, drop: boolean[]): util.NameIndex {
+  let keys: string[] = [];
+  for ki in 0..drop.len() {
+    if (drop[ki]) {
+      keys = keys.append(ts_source_key(mod.funcs[ki]));
+    }
+  }
+  return util.name_index(keys);
+}
+
+// The name of a function of `mod` that has one of the source keys of `keys`,
+// or "".
+pub function first_at(mod: parser.Module, keys: util.NameIndex): string {
+  if (keys.names.len() == 0) {
+    return "";
+  }
+  for fd in mod.funcs {
+    if (fd.stdlib.len() > 0 && keys.has(ts_source_key(fd))) {
+      return fd.name;
+    }
+  }
+  return "";
+}
+
+function ts_kept_mask(mod: parser.Module, own roots: string[]): boolean[] {
   let refs = top_level_names(mod, roots);
   for ei in 0..mod.exports.len() {
     refs = refs.append(mod.exports[ei].func_name);
@@ -935,13 +1006,11 @@ pub function treeshake_roots(mod: parser.Module, own roots: string[]): parser.Mo
   }
   let rs = grown.rs;
 
-  let kept: parser.FuncDecl[] = [];
-  for ki in 0..mod.funcs.len() {
-    if (ts_kept_name(mod.funcs[ki], rs)) {
-      kept = kept.append(mod.funcs[ki]);
-    }
+  let keep: boolean[] = [];
+  for fd in mod.funcs {
+    keep = keep.append(ts_kept_name(fd, rs));
   }
-  return parser.Module { funcs: kept, structs: mod.structs, aliases: mod.aliases, imports: mod.imports, top_stmts: mod.top_stmts, enums: mod.enums, resources: mod.resources, exports: mod.exports, marks: mod.marks, impls: mod.impls, trait_reqs: mod.trait_reqs, trait_decls: mod.trait_decls, substituted_consts: mod.substituted_consts, todo_sites: mod.todo_sites, sights: mod.sights };
+  return keep;
 }
 
 pub function without_extern_callers(mod: parser.Module): parser.Module {
