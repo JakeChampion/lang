@@ -1029,8 +1029,12 @@ function test_radix_digits(): test.TestOutcome {
   let values = ["0x0", "0x101", "0x1ff", "0x29cbb829cbb829cbb8"];
   for i in 0..literals.len() {
     let tokens = lexer.tokenize(literals[i]);
-    let lexer.TokNumber(n) = tokens[0] else { return test.fail(literals[i]); };
-    if (n.text != values[i] || n.raw != literals[i]) { return test.fail(literals[i]); }
+    let lexer.TokNumber(n) = tokens[0] else {
+      return test.fail(literals[i]);
+    };
+    if (n.text != values[i] || n.raw != literals[i]) {
+      return test.fail(literals[i]);
+    }
   }
   return test.pass();
 }

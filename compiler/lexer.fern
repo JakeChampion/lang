@@ -734,8 +734,10 @@ function radix_digits_hex(src: string, start: i32, end: i32, base: i32): string 
   let at = end;
   while (at > start) {
     at -= 1;
-    if (src[at] == b'_') { continue; }
-    pending |= (src[at] as i32 - 48) << bits;
+    if (src[at] == b'_') {
+      continue;
+    }
+    pending |= src[at] as i32 - 48 << bits;
     bits += width;
     if (bits >= 4) {
       reversed = reversed.append(digits[pending & 15]);
@@ -743,10 +745,16 @@ function radix_digits_hex(src: string, start: i32, end: i32, base: i32): string 
       pending >>= 4;
     }
   }
-  if (pending != 0) { reversed = reversed.append(digits[pending]); }
+  if (pending != 0) {
+    reversed = reversed.append(digits[pending]);
+  }
   let count = reversed.len();
-  while (count > 0 && reversed[count - 1] == b'0') { count -= 1; }
-  if (count == 0) { return "0x0"; }
+  while (count > 0 && reversed[count - 1] == b'0') {
+    count -= 1;
+  }
+  if (count == 0) {
+    return "0x0";
+  }
   let out: u8[] = [b'0', b'x'];
   while (count > 0) {
     count -= 1;
