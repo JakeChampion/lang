@@ -726,3 +726,26 @@ h3spec/pending	0
 h2spec/passed	146
 h2spec/failed	0
 h2spec/skipped	0
+
+# lane: net-soak
+soak/static.requests	32846678
+soak/static.failed	0
+soak/static.rss_warm_kb	680
+soak/static.rss_end_kb	680
+soak/static.rss_growth_kb	0
+soak/static.allocs	213651
+soak/static.live_bytes	0
+soak/echo.requests	24789236
+soak/echo.failed	0
+soak/echo.rss_warm_kb	692
+soak/echo.rss_end_kb	692
+soak/echo.rss_growth_kb	0
+soak/echo.allocs	1107655835
+soak/echo.live_bytes	0
+soak/recent.requests	20202481
+soak/recent.failed	0
+soak/recent.rss_warm_kb	684
+soak/recent.rss_end_kb	684
+soak/recent.rss_growth_kb	0
+soak/recent.allocs	300657158
+soak/recent.live_bytes	0
