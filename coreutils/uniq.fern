@@ -222,7 +222,7 @@ function argmatch(v: string, names: string[], opt: string): i32 {
   return 0;
 }
 
-struct Cfg { wide: boolean, blanks: u8[], count: boolean, unique: boolean, first_repeated: boolean, later_repeated: boolean, delimit: i32, grouping: i32, skip_fields: u64, skip_chars: u64, check_chars: u64, ignore_case: boolean, term: i32, plain: boolean, seps: u8[], ink: u8[] }
+struct Cfg { wide: boolean, blanks: locale.Class, count: boolean, unique: boolean, first_repeated: boolean, later_repeated: boolean, delimit: i32, grouping: i32, skip_fields: u64, skip_chars: u64, check_chars: u64, ignore_case: boolean, term: i32, plain: boolean, seps: u8[], ink: u8[] }
 
 function is_field_sep(c: i32): boolean {
   return c == 32 || c == 9 || c == 10;
@@ -259,7 +259,7 @@ function wide_fields(s: u8[], at: i32, size: i32, cfg: Cfg): i32 {
   let in_field = false;
   while (i < size) {
     let (cp, n) = if (s[at + i] < 128u8) { (s[at + i] as i32, 1) } else { bre.utf8_decode(s, at + i) };
-    let blank = cp == 10 || locale.glibc_class_member(cfg.blanks, cp);
+    let blank = cp == 10 || locale.member(cfg.blanks, cp);
     if (blank && in_field) {
       fields += 1u64;
       if (fields == cfg.skip_fields) {
@@ -581,7 +581,7 @@ pub function main(): i32 {
     d += 1;
   }
 
-  let cfg = Cfg { wide: false, blanks: [], count: false, unique: true, first_repeated: true, later_repeated: false, delimit: dm_none(), grouping: gm_none(), skip_fields: 0 as u64, skip_chars: 0 as u64, check_chars: size_max(), ignore_case: false, term: 10, plain: true, seps: [], ink: [] };
+  let cfg = Cfg { wide: false, blanks: locale.no_class(), count: false, unique: true, first_repeated: true, later_repeated: false, delimit: dm_none(), grouping: gm_none(), skip_fields: 0 as u64, skip_chars: 0 as u64, check_chars: size_max(), ignore_case: false, term: 10, plain: true, seps: [], ink: [] };
   let sfo = 0;
 
   let files = Files { n: 0, in_name: "-", out_name: "-" };
@@ -696,11 +696,11 @@ pub function main(): i32 {
   }
 
   cfg = Cfg { ...cfg, plain: cfg.skip_fields == 0 as u64 && cfg.skip_chars == 0 as u64 && cfg.check_chars == size_max() && !cfg.ignore_case };
-  if ((cfg.skip_fields > 0u64 || cfg.skip_chars > 0u64 || cfg.check_chars != size_max()) && target_os() == "linux" && locale.utf8()) {
+  if ((cfg.skip_fields > 0u64 || cfg.skip_chars > 0u64 || cfg.check_chars != size_max()) && locale.wide()) {
     cfg = Cfg { ...cfg, wide: true };
   }
   if (cfg.skip_fields > 0 as u64) {
-    cfg = if (cfg.wide) { Cfg { ...cfg, blanks: locale.glibc_blanks() } } else { field_sets(cfg) };
+    cfg = if (cfg.wide) { Cfg { ...cfg, blanks: locale.blanks() } } else { field_sets(cfg) };
   }
 
   let r = stdin();

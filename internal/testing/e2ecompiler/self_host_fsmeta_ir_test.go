@@ -245,7 +245,7 @@ func TestSelfHostFsMetaIRArm64(t *testing.T) {
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v", err)
 	}
-	for _, sym := range []string{"bl __fn___fern_chmod\n", "bl __fn___fern_chmod_at", "bl __fn___fern_set_file_times"} {
+	for _, sym := range []string{"bl __fn___fern_chmod.r\n", "bl __fn___fern_chmod_at.r\n", "bl __fn___fern_set_file_times"} {
 		if !bytes.Contains(asm, []byte(sym)) {
 			t.Fatalf("no `%s` in the emitted asm — it did not lower through the arm64 IR path", sym)
 		}
