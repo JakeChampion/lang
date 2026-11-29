@@ -184,7 +184,7 @@ function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boole
             st = Scan { ...st, spaces: locale.glibc_spaces(), spaces_loaded: true };
           }
           let cp = pair.0;
-          separator = locale.glibc_space(st.spaces, cp) || gnu_spaces && (cp == 160 || cp == 0x2007 || cp == 0x202f || cp == 0x2060);
+          separator = locale.glibc_class_member(st.spaces, cp) || gnu_spaces && (cp == 160 || cp == 0x2007 || cp == 0x202f || cp == 0x2060);
         }
         size = pair.1;
       } else if (b >= 194 && b <= 244 && bytes.len() - at < 4) {

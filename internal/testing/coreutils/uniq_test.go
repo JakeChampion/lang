@@ -108,6 +108,10 @@ func uniqCases(t *testing.T) []invocation {
 	}
 
 	cases := []invocation{
+		{name: "skip one UTF-8 character", args: []string{"-s1", "-c"}, stdin: "éx\n猫x\ny\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "compare complete UTF-8 characters", args: []string{"-w1"}, stdin: "é1\nê2\nê3\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "skip field before ideographic blank", args: []string{"-f1", "-c"}, stdin: "a　x\nb　x\nc\u00a0x\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "malformed UTF-8 and NUL records", args: []string{"-z", "-s1", "-w1"}, stdin: "\xe2x\x00猫x\x00\xffz\x00", env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "default", args: []string{d1}},
 		{name: "count", args: []string{"-c", d1}},
 		{name: "repeated", args: []string{"-d", d1}},

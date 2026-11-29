@@ -3,6 +3,8 @@ import "std/array";
 import "std/u64";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/bre";
+import "./lib/locale";
 
 function opt_count(): i32 {
   return 1;
@@ -220,7 +222,7 @@ function argmatch(v: string, names: string[], opt: string): i32 {
   return 0;
 }
 
-struct Cfg { count: boolean, unique: boolean, first_repeated: boolean, later_repeated: boolean, delimit: i32, grouping: i32, skip_fields: u64, skip_chars: u64, check_chars: u64, ignore_case: boolean, term: i32, plain: boolean, seps: u8[], ink: u8[] }
+struct Cfg { wide: boolean, blanks: u8[], count: boolean, unique: boolean, first_repeated: boolean, later_repeated: boolean, delimit: i32, grouping: i32, skip_fields: u64, skip_chars: u64, check_chars: u64, ignore_case: boolean, term: i32, plain: boolean, seps: u8[], ink: u8[] }
 
 function is_field_sep(c: i32): boolean {
   return c == 32 || c == 9 || c == 10;
@@ -236,9 +238,49 @@ function cap(v: u64, hi: i32): i32 {
   return v as i32;
 }
 
+// GNU counts one character for each malformed byte. At a record boundary
+// the ASCII terminator also ends any incomplete UTF-8 sequence.
+function character_bytes(s: u8[], at: i32, size: i32, limit: u64, wide: boolean): i32 {
+  if (!wide || limit >= size as u64) {
+    return cap(limit, size);
+  }
+  let n = 0;
+  let used = 0;
+  while (used < size && n < limit as i32) {
+    used += if (s[at + used] < 128u8) { 1 } else { bre.utf8_decode(s, at + used).1 };
+    n += 1;
+  }
+  return used;
+}
+
+function wide_fields(s: u8[], at: i32, size: i32, cfg: Cfg): i32 {
+  let i = 0;
+  let fields = 0u64;
+  let in_field = false;
+  while (i < size) {
+    let (cp, n) = if (s[at + i] < 128u8) { (s[at + i] as i32, 1) } else { bre.utf8_decode(s, at + i) };
+    let blank = cp == 10 || locale.glibc_class_member(cfg.blanks, cp);
+    if (blank && in_field) {
+      fields += 1u64;
+      if (fields == cfg.skip_fields) {
+        break;
+      }
+    }
+    in_field = !blank;
+    i += n;
+  }
+  return i;
+}
+
 function field_offset(s: u8[], at: i32, len: i32, cfg: Cfg): i32 {
   let size = len - 1;
   let i = 0;
+  if (cfg.wide) {
+    if (cfg.skip_fields > 0u64) {
+      i = wide_fields(s, at, size, cfg);
+    }
+    return i + character_bytes(s, at + i, size - i, cfg.skip_chars, true);
+  }
   let n = cap(cfg.skip_fields, size);
   let c = 0;
   while (c < n && i < size) {
@@ -288,15 +330,14 @@ function eq_fold(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): boolean {
   return true;
 }
 
-function same_key(a: u8[], at: i32, len: i32, af: i32, key: u8[], key_at: i32, key_len: i32, cfg: Cfg): boolean {
-  let an = cap(cfg.check_chars, len - 1 - af);
+function same_key(a: u8[], at: i32, an: i32, key: u8[], key_at: i32, key_len: i32, cfg: Cfg): boolean {
   if (an != key_len) {
     return false;
   }
   if (cfg.ignore_case) {
-    return eq_fold(a, at + af, key, key_at, an);
+    return eq_fold(a, at, key, key_at, an);
   }
-  return __mismatch_bytes(a, at + af, key, key_at, an) == an;
+  return __mismatch_bytes(a, at, key, key_at, an) == an;
 }
 
 function read_size(): i32 {
@@ -397,6 +438,7 @@ function run(own r: Reader, cfg: Cfg, w: Writer, name: string): i32 {
     if (cfg.skip_fields > 0 as u64 || cfg.skip_chars > 0 as u64) {
       field = field_offset(src, at, len, cfg);
     }
+    let key_len = if (plain) { 0 } else { character_bytes(src, at + field, len - 1 - field, cfg.check_chars, cfg.wide) };
     let matched = false;
     if (have_prev) {
       if (plain) {
@@ -404,7 +446,7 @@ function run(own r: Reader, cfg: Cfg, w: Writer, name: string): i32 {
           matched = __mismatch_bytes(src, at, prev, pat, len) == len;
         }
       } else {
-        matched = same_key(src, at, len, field, prev, prev_key_at, prev_key_len, cfg);
+        matched = same_key(src, at + field, key_len, prev, prev_key_at, prev_key_len, cfg);
       }
     }
 
@@ -459,7 +501,7 @@ function run(own r: Reader, cfg: Cfg, w: Writer, name: string): i32 {
     plen = len;
     if (!plain) {
       prev_key_at = pat + field;
-      prev_key_len = cap(cfg.check_chars, plen - 1 - field);
+      prev_key_len = key_len;
     }
     have_prev = true;
     if (buf_len(h) >= block) {
@@ -539,7 +581,7 @@ pub function main(): i32 {
     d += 1;
   }
 
-  let cfg = Cfg { count: false, unique: true, first_repeated: true, later_repeated: false, delimit: dm_none(), grouping: gm_none(), skip_fields: 0 as u64, skip_chars: 0 as u64, check_chars: size_max(), ignore_case: false, term: 10, plain: true, seps: [], ink: [] };
+  let cfg = Cfg { wide: false, blanks: [], count: false, unique: true, first_repeated: true, later_repeated: false, delimit: dm_none(), grouping: gm_none(), skip_fields: 0 as u64, skip_chars: 0 as u64, check_chars: size_max(), ignore_case: false, term: 10, plain: true, seps: [], ink: [] };
   let sfo = 0;
 
   let files = Files { n: 0, in_name: "-", out_name: "-" };
@@ -654,8 +696,11 @@ pub function main(): i32 {
   }
 
   cfg = Cfg { ...cfg, plain: cfg.skip_fields == 0 as u64 && cfg.skip_chars == 0 as u64 && cfg.check_chars == size_max() && !cfg.ignore_case };
+  if ((cfg.skip_fields > 0u64 || cfg.skip_chars > 0u64 || cfg.check_chars != size_max()) && target_os() == "linux" && locale.utf8()) {
+    cfg = Cfg { ...cfg, wide: true };
+  }
   if (cfg.skip_fields > 0 as u64) {
-    cfg = field_sets(cfg);
+    cfg = if (cfg.wide) { Cfg { ...cfg, blanks: locale.glibc_blanks() } } else { field_sets(cfg) };
   }
 
   let r = stdin();
