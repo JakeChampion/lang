@@ -155,6 +155,8 @@ function test_compile_errors(): test.TestOutcome {
     [
       matches("a[", o, []),
       matches("[z-a]", o, []),
+      matches("[ê-é]", o, []),
+      matches("[界-a]", o, []),
       matches("{a", o, []),
       matches("{a,{b}}", o, []),
       matches("a\\", o, []),
@@ -163,6 +165,8 @@ function test_compile_errors(): test.TestOutcome {
     [
       "error parsing glob 'a[': unclosed character class; missing ']'",
       "error parsing glob '[z-a]': invalid range; 'z' > 'a'",
+      "error parsing glob '[ê-é]': invalid range; 'ê' > 'é'",
+      "error parsing glob '[界-a]': invalid range; '界' > 'a'",
       "error parsing glob '{a': unclosed alternate group; missing '}' (maybe escape '{' with '[{]'?)",
       "error parsing glob '{a,{b}}': nested alternate groups are not allowed",
       "error parsing glob 'a\\': dangling '\\'",
