@@ -124,7 +124,7 @@ pub function printer(o: flags.Options, tty: boolean, term_color: boolean, one_fi
     field_match: o.field_match, field_context: o.field_context,
   };
   if (p.json) {
-    return p;
+    return Printer { ...p, line_number: o.line_number != 0 };
   }
   return with_fields(p, o, tty, term_color, one_file);
 }
@@ -546,7 +546,7 @@ function as_is(p: Printer): boolean {
 // and a context line `-`.
 function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, start: i32, end: i32, ln: i32, sep: string): void {
   if (p.json) {
-    jsonl.line(h, json_kind(sep), name, s.text, start, end, ln, json_matches(p, re, s, start, end, sep));
+    jsonl.line(h, json_kind(sep), name, s.text, start, end, if (p.line_number) { Some(ln) } else { None }, json_matches(p, re, s, start, end, sep));
     return;
   }
   let w = shown(p, s, start, end);
@@ -1415,7 +1415,7 @@ function block_matches(ms: i32[], lo: i32, hi: i32): i32[] {
 function push_block(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): void {
   if (p.json) {
     let end = if (hi > lo && s.text[hi - 1] as i32 == s.term) { hi - 1 } else { hi };
-    jsonl.line(h, "match", name, s.text, lo, end, ln, shifted(found, -lo));
+    jsonl.line(h, "match", name, s.text, lo, end, if (p.line_number) { Some(ln) } else { None }, shifted(found, -lo));
   } else if (p.only_matching) {
     push_block_only(p, re, h, name, s, lo, hi, ln, found);
   } else if (p.vimgrep) {

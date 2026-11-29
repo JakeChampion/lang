@@ -348,6 +348,8 @@ func rgFlagCases() []rgCase {
 		"-c --json foo a.txt", "-l --json foo a.txt", "--files --json foo a.txt",
 		"-c --json --no-json foo a.txt", "--json -c --no-json foo a.txt", "--json --files a.txt",
 		"--json -c foo a.txt", "--json zzz a.txt", "--json -v foo a.txt", "--json -n --column -b foo w.txt",
+		"--json -N -C1 foo a.txt", "-N --json foo w.txt", "--json -N -n foo a.txt",
+		"-U --json -N abc\\ndef ml.txt",
 		"--json --stats foo w.txt", "--json foo bom8.txt", "--json -j1 foo a.txt w.txt",
 		"-U abc\\ndef ml.txt", "-Un abc\\ndef ml.txt hw.txt", "-Uc abc\\ndef ml.txt", "-U --count-matches abc\\ndef ml.txt",
 		"-Uno abc\\ndef ml.txt", "-Uno -b --column c\\nd ml.txt", "-Uno --column -r X c\\nd ml.txt",
