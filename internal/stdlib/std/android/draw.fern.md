@@ -197,17 +197,23 @@ pub function release(f: Frame): void {
 // Copies `src` with its top left corner at x and y, with no blend. The part
 // outside the frame is not written.
 pub function (f: Frame) blit(src: Frame, x: i32, y: i32): void {
-  let x0 = clamp(x, 0, f.width);
-  let x1 = clamp(x + src.width, 0, f.width);
-  let y0 = clamp(y, 0, f.height);
-  let y1 = clamp(y + src.height, 0, f.height);
+  let x0 = x.max(0);
+  let x1 = (x + src.width).min(f.width);
+  let y0 = y.max(0);
+  let y1 = (y + src.height).min(f.height);
   if (x1 <= x0 || y1 <= y0) {
     return;
   }
-  unsafe {
-    for row in y0..y1 {
-      __memcpy(f.bits + ((row * f.stride + x0) * 4) as usize, src.bits + (((row - y) * src.stride + x0 - x) * 4) as usize, (x1 - x0) * 4);
-    }
+  let to = f.bits + ((y0 * f.stride + x0) * 4) as usize;
+  let from = src.bits + (((y0 - y) * src.stride + x0 - x) * 4) as usize;
+  copy_rows(to, from, f.stride, src.stride, x1 - x0, y1 - y0);
+}
+
+function copy_rows(to: usize, from: usize, dst_stride: i32, src_stride: i32, width: i32, height: i32): void {
+  for row in 0..height {
+    unsafe { __memcpy(to, from, width * 4); }
+    to += (dst_stride * 4) as usize;
+    from += (src_stride * 4) as usize;
   }
 }
 
@@ -250,23 +256,27 @@ function mix_row(to: usize, from: usize, n: i32, w: i32): void {
 // Blends `src` over the frame with its top left corner at x and y, with the
 // weight `alpha` from 0 to 255 for each pixel.
 pub function (f: Frame) blend_frame(src: Frame, x: i32, y: i32, alpha: i32): void {
+  if (alpha <= 0) {
+    return;
+  }
+  let x0 = x.max(0);
+  let x1 = (x + src.width).min(f.width);
+  let y0 = y.max(0);
+  let y1 = (y + src.height).min(f.height);
+  if (x1 <= x0 || y1 <= y0) {
+    return;
+  }
+  let to = f.bits + ((y0 * f.stride + x0) * 4) as usize;
+  let from = src.bits + (((y0 - y) * src.stride + x0 - x) * 4) as usize;
   if (alpha >= 255) {
-    f.blit(src, x, y);
+    copy_rows(to, from, f.stride, src.stride, x1 - x0, y1 - y0);
     return;
   }
-  let w = clamp(alpha, 0, 255);
-  w += w >> 7;
-  let x0 = clamp(x, 0, f.width);
-  let x1 = clamp(x + src.width, 0, f.width);
-  let y0 = clamp(y, 0, f.height);
-  let y1 = clamp(y + src.height, 0, f.height);
-  if (x1 <= x0 || y1 <= y0 || w == 0) {
-    return;
-  }
+  let w = alpha + (alpha >> 7);
   for row in y0..y1 {
-    let to = f.bits + ((row * f.stride + x0) * 4) as usize;
-    let from = src.bits + (((row - y) * src.stride + x0 - x) * 4) as usize;
     mix_row(to, from, x1 - x0, w);
+    to += (f.stride * 4) as usize;
+    from += (src.stride * 4) as usize;
   }
 }
 
