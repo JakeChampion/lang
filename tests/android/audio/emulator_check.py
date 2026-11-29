@@ -6,9 +6,10 @@ Usage: emulator_check.py APK OUT_DIR
 It grants RECORD_AUDIO, starts the app, and requires its diagnostics in
 logcat: the permission seen through JNI from the loop thread, a capture
 stream that read samples, a playback stream that wrote them, a stereo
-stream of music that took whole frames before and after a flush, and a
-timestamp, pending frame count and underrun diagnostics for each playback
-stream. It fails on a crash. OUT_DIR gets logcat, run.json with the device
+stream of music that took whole frames before and after a flush, a
+buffered stream whose data callback played each frame before and after a
+flush, and a timestamp, pending frame count and underrun diagnostics for
+each playback stream. A buffered stream has no pending frame count. It fails on a crash. OUT_DIR gets logcat, run.json with the device
 build and APK identity, and before/after battery and thermal service dumps.
 These snapshots record what the selected device reports during this check.
 """
@@ -26,6 +27,10 @@ TIMESTAMP = re.compile(r"audiotest: timestamp (?:unavailable|frames \d+ monotoni
 MUSIC_TIMESTAMP = re.compile(r"audiotest: music timestamp (?:unavailable|frames \d+ monotonic_ns \d+)$", re.MULTILINE)
 PLAYBACK_UNDERRUNS = re.compile(r"audiotest: playback underruns (?:unavailable|\d+)$", re.MULTILINE)
 MUSIC_UNDERRUNS = re.compile(r"audiotest: music underruns (?:unavailable|\d+)$", re.MULTILINE)
+BUFFERED_TIMESTAMP = re.compile(r"audiotest: buffered timestamp (?:unavailable|frames \d+ monotonic_ns \d+)$", re.MULTILINE)
+BUFFERED_UNDERRUNS = re.compile(r"audiotest: buffered underruns (?:unavailable|\d+)$", re.MULTILINE)
+BUFFERED = re.compile(r"audiotest: buffered rate ([1-9]\d*), channels 2, wrote 44100 samples, played true, "
+                      r"last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200$", re.MULTILINE)
 LINES = (
     re.compile(r"audiotest: sdk (\d+), record permission true"),
     re.compile(r"audiotest: capture rate ([1-9]\d*), read ([1-9]\d*) samples"),
@@ -40,6 +45,10 @@ LINES = (
     re.compile(r"audiotest: music pending frames (?:unavailable|\d+)$", re.MULTILINE),
     PLAYBACK_UNDERRUNS,
     MUSIC_UNDERRUNS,
+    re.compile(r"audiotest: buffered stream format channels 2 sample_format 1$", re.MULTILINE),
+    BUFFERED_TIMESTAMP,
+    BUFFERED_UNDERRUNS,
+    BUFFERED,
 )
 CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: ")
 
