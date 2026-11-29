@@ -1002,9 +1002,72 @@ function show_gitdir(argv: string[], index: i32, cwd: string): i32 {
   }
 }
 
+struct RefExclusions { patterns: string[], hidden: string[], configured: boolean, namespace: string }
+
+function no_exclusions(): RefExclusions {
+  return RefExclusions { patterns: [], hidden: [], configured: false, namespace: "" };
+}
+
+function hidden_refs(r: refs.Repo, excludes: RefExclusions, section: string): Result[RefExclusions, string] {
+  if (section != "fetch" && section != "receive" && section != "uploadpack") {
+    return Err("fatal: unsupported section for hidden refs: " + section);
+  }
+  if (excludes.configured) {
+    return Err("fatal: --exclude-hidden= passed more than once");
+  }
+  let hidden: string[] = [];
+  let key = section + ".hiderefs";
+  for entry in r.config.entries {
+    if (entry.name == "transfer.hiderefs" || entry.name == key) {
+      if (entry.bare) {
+        return Err("error: " + config.missing_value(entry) + "\nfatal: " + r.config.bad(entry));
+      }
+      let end = entry.value.len();
+      while (end > 0 && entry.value[end - 1] == b'/') {
+        end -= 1;
+      }
+      hidden = hidden.append(objects.part(entry.value, 0, end));
+    }
+  }
+  let namespace = "";
+  for part in env("GIT_NAMESPACE").unwrap_or("").split("/") {
+    if (part != "") {
+      namespace += "refs/namespaces/" + part + "/";
+    }
+  }
+  return Ok(RefExclusions { ...excludes, hidden: hidden, configured: r.config.entries.len() > 0, namespace: namespace });
+}
+
+function excluded_ref(excludes: RefExclusions, name: string): boolean {
+  if (excludes.patterns.any((glob: string): boolean => attr.wildmatch_string(glob, name))) {
+    return true;
+  }
+  let i = excludes.hidden.len();
+  while (i > 0) {
+    i -= 1;
+    let rule = excludes.hidden[i];
+    let negative = rule.starts_with("!");
+    let at = if (negative) { 1 } else { 0 };
+    let start = 0;
+    if (at < rule.len() && rule[at] == b'^') {
+      at += 1;
+    } else if (name.starts_with(excludes.namespace)) {
+      start = excludes.namespace.len();
+    } else {
+      continue;
+    }
+    let prefix = objects.part(rule, at, rule.len());
+    let subject = objects.part(name, start, name.len());
+    if (subject.starts_with(prefix) && (subject.len() == prefix.len() || subject[prefix.len()] == b'/')) {
+      return !negative;
+    }
+  }
+  return false;
+}
+
 // Namespace selectors trim their prefix before displaying or excluding a ref.
 // --all and --glob match exclusions against full ref names.
-function show_refs(r: refs.Repo, p0: RevParse, option: string, value: Option[string], excludes: string[]): RevParse {
+function show_refs(r: refs.Repo, p0: RevParse, option: string, value: Option[string], excludes: RefExclusions): RevParse {
   let prefix = if (option == "--all" || option == "--glob") { "" } else { ref_option(option) };
   let pattern = "";
   if let Some(glob) = value {
@@ -1017,8 +1080,62 @@ function show_refs(r: refs.Repo, p0: RevParse, option: string, value: Option[str
   for ref in refs.all_refs(r) {
     if (ref.name.starts_with(prefix) && (pattern == "" || attr.wildmatch_string(pattern, ref.name))) {
       let name = objects.part(ref.name, prefix.len(), ref.name.len());
-      if (!excludes.any((glob: string): boolean => attr.wildmatch_string(glob, name))) {
+      if (!excluded_ref(excludes, name)) {
         p = show_rev(r, p, ref.hash, name, false);
+      }
+    }
+  }
+  return p;
+}
+
+// Each worktree has its own bisect terms. Git reads two LF-terminated
+// records, accepting the second record without a final newline.
+function bisect_terms(r: refs.Repo): Result[string[], string] {
+  let file = "/BISECT_TERMS";
+  let displayed = if (r.prefix != "" && r.dir == r.top + "/.git") { ".git" } else { r.shown };
+  let path = displayed + file;
+  match (read_file_bytes(r.dir + file)) {
+    Ok(data) => {
+      return parse_bisect_terms(data, path);
+    },
+    Err(e) => {
+      if (errno.of(e) == errno.ENOENT) {
+        return Ok(["bad", "good"]);
+      }
+      return Err("could not read file '" + path + "': " + why(e));
+    }
+  }
+}
+
+function parse_bisect_terms(data: u8[], path: string): Result[string[], string] {
+  let terms: string[] = [];
+  let start = 0;
+  let text = unsafe { string_from_bytes_unchecked(data) };
+  for label in ["bad", "good"] {
+    if (start >= data.len()) {
+      return Err("could not read " + label + " term from file '" + path + "'");
+    }
+    let end = __memchr_bytes(data, 10, start);
+    if (end < 0) {
+      end = data.len();
+    }
+    let term_end = start;
+    while (term_end < end && data[term_end] != 0u8) {
+      term_end += 1;
+    }
+    terms = terms.append(objects.part(text, start, term_end));
+    start = end + 1;
+  }
+  return Ok(terms);
+}
+
+function show_bisect(r: refs.Repo, p: RevParse, terms: string[], excludes: RefExclusions): RevParse {
+  let all = refs.all_refs(r);
+  for i in 0..2 {
+    let prefix = "refs/bisect/" + terms[i];
+    for ref in all {
+      if (ref.name.starts_with(prefix) && (i == 1 || !excluded_ref(excludes, ref.name))) {
+        p = show_rev(r, p, ref.hash, ref.name, i == 1);
       }
     }
   }
@@ -1057,7 +1174,7 @@ function rev_parse(argv: string[]): i32 {
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
-  let excludes: string[] = [];
+  let excludes = no_exclusions();
   let i = start;
   while (i < argv.len()) {
     let x = argv[i];
@@ -1131,15 +1248,37 @@ function rev_parse(argv: string[]): i32 {
         p = RevParse { ...p, sq: true };
       } else if (x == "--not") {
         p = RevParse { ...p, reversed: !p.reversed };
+      } else if (x == "--bisect") {
+        match (bisect_terms(r)) {
+          Ok(terms) => {
+            p = show_bisect(r, p, terms, excludes);
+          },
+          Err(message) => {
+            return fatal(message);
+          }
+        }
       } else if (x.starts_with("--exclude=")) {
-        excludes = excludes.append(objects.part(x, "--exclude=".len(), x.len()));
-      } else if (ref_option(x) != "") {
-        p = show_refs(r, p, x, None, excludes);
-        excludes = [];
-      } else if (x.starts_with("--branches=") || x.starts_with("--tags=") || x.starts_with("--remotes=") || x.starts_with("--glob=")) {
-        let eq = x.index_of("=").unwrap_or(0);
-        p = show_refs(r, p, objects.part(x, 0, eq), Some(objects.part(x, eq + 1, x.len())), excludes);
-        excludes = [];
+        excludes = RefExclusions { ...excludes, patterns: excludes.patterns.append(objects.part(x, "--exclude=".len(), x.len())) };
+      } else if (x.starts_with("--exclude-hidden=")) {
+        match (hidden_refs(r, excludes, objects.part(x, "--exclude-hidden=".len(), x.len()))) {
+          Ok(updated) => {
+            excludes = updated;
+          },
+          Err(message) => {
+            eprint(message);
+            return 128;
+          }
+        }
+      } else if (ref_option(x) != "" || x.starts_with("--branches=") || x.starts_with("--tags=") || x.starts_with("--remotes=") || x.starts_with("--glob=")) {
+        let eq = x.index_of("=").unwrap_or(x.len());
+        let option = objects.part(x, 0, eq);
+        if (excludes.configured && option != "--all" && option != "--glob") {
+          eprint("error: options '--exclude-hidden' and '" + option + "' cannot be used together");
+          return 255;
+        }
+        let value: Option[string] = if (eq < x.len()) { Some(objects.part(x, eq + 1, x.len())) } else { None };
+        p = show_refs(r, p, option, value, excludes);
+        excludes = no_exclusions();
       } else if (x.starts_with("--disambiguate=")) {
         for hash in store.disambiguate(p.store, objects.part(x, "--disambiguate=".len(), x.len())) {
           p = show_rev(r, p, hash, "", false);

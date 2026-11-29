@@ -288,6 +288,45 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					gitCompare(t, oracle, port, repo, "", "rev-parse", "HEAD@{1}")
 				}
 			})
+			t.Run("bisect terms and exclusions", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				for _, name := range []string{"bad", "bad-old", "good-1", "broken", "working-1", "skip-1"} {
+					if _, stderr, code := oracle.run(t, work, "", "update-ref", "refs/bisect/"+name, "HEAD"); code != 0 {
+						t.Fatal(stderr)
+					}
+				}
+				check := func() {
+					t.Helper()
+					for _, opts := range []string{"--bisect", "--symbolic --bisect", "--not --bisect", "--symbolic --exclude=* --bisect --all"} {
+						compare(work, "rev-parse "+opts)
+					}
+				}
+				check()
+				for _, terms := range []string{"broken\nworking", "good\ngood\n", "bad\n", ""} {
+					if err := os.WriteFile(filepath.Join(work, ".git", "BISECT_TERMS"), []byte(terms), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					check()
+				}
+			})
+			t.Run("hidden reference selectors", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				for _, pair := range [][2]string{{"transfer.hideRefs", "refs/heads///"}, {"fetch.hideRefs", "!refs/heads/side"}, {"receive.hideRefs", "refs/tags"}} {
+					if _, stderr, code := oracle.run(t, work, "", "config", "--add", pair[0], pair[1]); code != 0 {
+						t.Fatal(stderr)
+					}
+				}
+				for _, opts := range []string{
+					"--exclude-hidden=fetch --all --all", "--exclude-hidden=receive --glob=tags/*",
+					"--exclude-hidden=fetch --tags", "--exclude-hidden=uploadpack --branches=side",
+					"--exclude-hidden=fetch --bisect --exclude-hidden=receive", "--exclude-hidden=unknown",
+					"--exclude=refs/tags/* --exclude-hidden=fetch --glob=refs/* --all",
+				} {
+					compare(work, "rev-parse --symbolic "+opts)
+				}
+			})
 			t.Run("short reference names", func(t *testing.T) {
 				work := t.TempDir()
 				gitFixture(t, oracle, work, run)
