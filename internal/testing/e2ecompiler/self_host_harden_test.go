@@ -724,6 +724,18 @@ func btiNote(t *testing.T, path string) bool {
 // PT_GNU_PROPERTY note: bit 0 is BTI and bit 1 is PAC. It is 0 with no note.
 func noteFeatures(t *testing.T, path string) uint32 {
 	t.Helper()
+	return noteProperty(t, path, 0xc0000000)
+}
+
+// x86NoteFeatures is the GNU_PROPERTY_X86_FEATURE_1_AND word of the image's
+// PT_GNU_PROPERTY note: bit 0 is IBT and bit 1 is SHSTK. It is 0 with no note.
+func x86NoteFeatures(t *testing.T, path string) uint32 {
+	t.Helper()
+	return noteProperty(t, path, 0xc0000002)
+}
+
+func noteProperty(t *testing.T, path string, prType uint32) uint32 {
+	t.Helper()
 	f, err := elf.Open(path)
 	if err != nil {
 		t.Fatal(err)
@@ -738,7 +750,7 @@ func noteFeatures(t *testing.T, path string) uint32 {
 			t.Fatal(err)
 		}
 		for off := 16; off+12 <= len(b); off += 8 + int((binary.LittleEndian.Uint32(b[off+4:])+7)&^7) {
-			if binary.LittleEndian.Uint32(b[off:]) == 0xc0000000 {
+			if binary.LittleEndian.Uint32(b[off:]) == prType {
 				return binary.LittleEndian.Uint32(b[off+8:])
 			}
 		}
