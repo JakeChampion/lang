@@ -1777,7 +1777,7 @@ function setpath_value(v: json.JsonValue, p: json.JsonValue, x: json.JsonValue):
   let json.JArray(keys) = p else {
     return fail("Path must be specified as an array");
   };
-  return setpath(v, keys, 0, x);
+  return setpath(v, keys, x);
 }
 
 function flatten_checked(v: json.JsonValue, depth: json.JsonValue): Outputs {
@@ -2304,7 +2304,7 @@ function modify(op: string, target: filter.Ast, f: filter.Ast, x: json.JsonValue
       continue;
     };
     if (op == "=") {
-      let next = setpath(out, keys, 0, x);
+      let next = setpath(out, keys, x);
       if (next.failed()) {
         return raised(St { ...s, items: saved }, next.error[0]);
       }
@@ -2334,7 +2334,7 @@ function modify(op: string, target: filter.Ast, f: filter.Ast, x: json.JsonValue
       gone = gone.append(p);
       continue;
     }
-    let next = setpath(out, keys, 0, news[0]);
+    let next = setpath(out, keys, news[0]);
     if (next.failed()) {
       return raised(St { ...s, items: saved }, next.error[0]);
     }
@@ -4071,21 +4071,38 @@ function getpath(v: json.JsonValue, keys: json.JsonValue[], at: i32): Outputs {
   return getpath(child.values[0], keys, at + 1);
 }
 
-// `v` with `x` at the path `keys` from `at`. A null on the way becomes an
-// object or an array.
-function setpath(v: json.JsonValue, keys: json.JsonValue[], at: i32, x: json.JsonValue): Outputs {
-  if (at == keys.len()) {
-    return one(x);
+// Descend through the path, then rebuild its containers from the leaf up.
+function setpath(v: json.JsonValue, keys: json.JsonValue[], x: json.JsonValue): Outputs {
+  let parents: json.JsonValue[] = [];
+  let current = v;
+  for key in keys {
+    let child = index(current, key);
+    if (child.failed()) {
+      return child;
+    }
+    // A slice needs the original array for replacement. For other keys,
+    // detach the child and report an unwritable parent before descending.
+    if let json.JObject(_) = key {
+      parents = parents.append(current);
+    } else {
+      let detached = set(current, key, json.JNull);
+      if (detached.failed()) {
+        return detached;
+      }
+      parents = parents.append(detached.values[0]);
+    }
+    current = child.values[0];
   }
-  let child = index(v, keys[at]);
-  if (child.failed()) {
-    return child;
+  let out = one(x);
+  let i = parents.len();
+  while (i > 0) {
+    i -= 1;
+    out = set(parents[i], keys[i], out.values[0]);
+    if (out.failed()) {
+      return out;
+    }
   }
-  let inner = setpath(child.values[0], keys, at + 1, x);
-  if (inner.failed()) {
-    return inner;
-  }
-  return set(v, keys[at], inner.values[0]);
+  return out;
 }
 
 function set(v: json.JsonValue, k: json.JsonValue, x: json.JsonValue): Outputs {
