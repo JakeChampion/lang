@@ -1109,13 +1109,13 @@ function test_max_filesize(): test.TestOutcome {
   return test.assert_eq_array(
     [
       size_of("50"), size_of("4K"), size_of("1M"), size_of("2G"), size_of("45k"), size_of(""), size_of("K"),
-      size_of("44444444444444444444"), size_of("34359738368G"),
+      size_of("44444444444444444444"), size_of("34359738368G"), size_of("+1K"),
     ],
     [
       "50", "4096", "1048576", "2147483648", why + "invalid format for size '45k" + format,
       why + "invalid format for size '" + format, why + "invalid format for size 'K" + format,
       why + "invalid integer found in size '44444444444444444444': number too large to fit in target type",
-      why + "size too big in '34359738368G'",
+      why + "size too big in '34359738368G'", why + "invalid format for size '+1K" + format,
     ],
   );
 }
@@ -1125,6 +1125,7 @@ function test_separators_and_zero(): test.TestOutcome {
   return test.assert_eq_array(
     [
       run(["-A1", "--context-separator", "XX", "foo", "a"], text),
+      run(["-m+1", "-A+1", "foo", "a"], text),
       run(["-A1", "--context-separator=", "foo", "a"], text),
       run(["-A1", "--no-context-separator", "foo", "a"], text),
       run(["-A1", "--no-context-separator", "--context-separator", "a\\tb", "foo", "a"], text),
@@ -1134,7 +1135,7 @@ function test_separators_and_zero(): test.TestOutcome {
       flags.unescape("a\\x41\\n\\\\\\q"),
     ],
     [
-      "foo\nx\nXX\nfoo\nz\n0", "foo\nx\n\nfoo\nz\n0", "foo\nx\nfoo\nz\n0", "foo\nx\na\tb\nfoo\nz\n0",
+      "foo\nx\nXX\nfoo\nz\n0", "foo\nx\n0", "foo\nx\n\nfoo\nz\n0", "foo\nx\nfoo\nz\n0", "foo\nx\na\tb\nfoo\nz\n0",
       "a:0\n1", "1", "1", "aA\n\\\\q",
     ],
   );

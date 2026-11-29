@@ -1,4 +1,5 @@
 import "std/string";
+import "std/utf8";
 import "std/array";
 import "std/io";
 import "std/io_buffered";
@@ -563,6 +564,56 @@ pub function stream_finish_with(own o: Stream, status: i32): void {
 
 pub function quote(s: string): string {
   return c_quote(s, 39, false, "");
+}
+
+// Whether cp belongs to a sorted list of inclusive code-point ranges.
+function in_class_ranges(cp: i32, ranges: [i32]): boolean {
+  let lo = 0;
+  let hi = ranges.len() / 2;
+  while (lo < hi) {
+    let mid = lo + (hi - lo) / 2;
+    if (cp < ranges[2 * mid]) {
+      hi = mid;
+    } else if (cp > ranges[2 * mid + 1]) {
+      lo = mid + 1;
+    } else {
+      return true;
+    }
+  }
+  return false;
+}
+
+// GNU locale quoting for a UTF-8 locale, using the host libc's print class.
+pub function quote_utf8(s: string, printable: [i32]): string {
+  let bs = "‘".bytes();
+  let i = 0;
+  while (i < s.len()) {
+    let b = s[i] as i32;
+    if (b >= 128) {
+      if let Some((cp, width)) = utf8.decode_at(s, i) {
+        if (in_class_ranges(cp, printable)) {
+          if (cp == 0x2019) {
+            bs = bs.append(92 as u8);
+          }
+          for j in i..i + width {
+            bs = bs.append(s[j]);
+          }
+          i += width;
+          continue;
+        }
+      }
+    }
+    if (b >= 32 && b < 127) {
+      if (b == 92) {
+        bs = bs.append(92 as u8);
+      }
+      bs = bs.append(b as u8);
+    } else {
+      bs = append_c_escape(bs, b);
+    }
+    i += 1;
+  }
+  return unsafe { string_from_bytes_unchecked(bs.concat("’".bytes())) };
 }
 
 pub function quote_bytes(bytes: u8[]): string {

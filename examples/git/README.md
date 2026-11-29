@@ -10,6 +10,7 @@ revisions, and seven commands.
 
 ```
 git hash-object [-w] [-t KIND] [--literally] [--stdin] [FILE...]
+git hash-object [-w] [-t KIND] --stdin-paths [--no-filters]
 git cat-file TYPE NAME
 git cat-file (-t | -s | -p | -e) NAME
 git cat-file (--batch | --batch-check) [-z | -Z]
@@ -17,7 +18,7 @@ git cat-file --batch-command [--buffer] [-z | -Z]
 git rev-parse --sq-quote [ARG...]
 git rev-parse [--verify] [-q] [--short[=N]] [--git-dir] [--not] [--end-of-options] ARG...
 git verify-pack [-v | -s] [--object-format=HASH] FILE.idx...
-git ls-tree [-r] [-t] [-d] [-l] [-z] [--name-only] [--object-only]
+git ls-tree [-r] [-t] [-d] [-l] [-z] [--name-only] [--object-only] [--format=FORMAT]
             [--full-name] [--full-tree] [--abbrev[=N]] TREE [PATH...]
 git log [OPTION...] [REVISION...] [-- PATH...]
 git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
@@ -27,7 +28,9 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 ```
 
 - `hash-object` prints the name of the object for each file, and for the
-  standard input with `--stdin`. With `-w` it writes the object to the
+  standard input with `--stdin`. With `--stdin-paths` it hashes one file per
+  input line. A double-quoted name accepts Git’s C-style escapes. File hashing
+  uses the file bytes directly. With `-w` it writes the object to the
   store. A commit, a tree and a tag get the checks of `git fsck`, with the
   messages of git, before the port prints or writes them. `--literally`
   takes an object of any form and any kind.
@@ -41,7 +44,10 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 - `cat-file --batch-command` reads local `info NAME` and `contents NAME` requests. With `--buffer`, `flush` executes the queued requests.
 - `rev-parse --resolve-git-dir PATH` prints a Git directory or the physical target of a gitfile. It also works outside a repository.
 - `rev-parse --local-env-vars` lists the repository-local environment variables, including outside a repository.
+- `rev-parse --revs-only`, `--no-revs`, `--flags` and `--no-flags` filter the remaining arguments. The filters can be combined.
+- `rev-parse --abbrev-ref[=strict|loose]` prints a shortened ref name. The default follows `core.warnAmbiguousRefs`.
 - `rev-parse --sq` shell-quotes revisions, flags and filenames for use as arguments.
+- `rev-parse --all`, `--branches`, `--tags`, `--remotes` and `--glob=PATTERN` list matching references. `--exclude=PATTERN` filters the next listing.
 - `rev-parse --disambiguate=PREFIX` lists matching object IDs in hexadecimal order.
 - `rev-parse` prints the full name of each revision. A range gives the
   names of its two ends, `A...B` adds the merge bases, and `A^@`, `A^!`
@@ -54,7 +60,8 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 
 - `ls-tree` prints the entries of a tree, for each path when the command
   has paths. In a directory below the top of the worktree, the paths and
-  the names are relative to that directory, as git gives them.
+  the names are relative to that directory, as git gives them. Both
+  `ls-tree` and `log` also accept absolute paths inside the worktree.
 
 - `log` walks the commits as `git log` does. It has the ranges and the
   revisions of `rev-parse`, `--all`, `--branches`, `--tags`, `--remotes`

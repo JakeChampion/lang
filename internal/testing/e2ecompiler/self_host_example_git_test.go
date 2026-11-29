@@ -198,6 +198,23 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			t.Run("absolute pathspecs", func(t *testing.T) {
+				outside := t.TempDir()
+				alias := filepath.Join(outside, "worktree")
+				loop := filepath.Join(outside, "loop")
+				if err := os.Symlink("loop", loop); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(top, alias); err != nil {
+					t.Fatal(err)
+				}
+				for _, dir := range []string{top, filepath.Join(top, "d")} {
+					for _, path := range []string{top, filepath.Join(top, "a.txt"), filepath.Join(alias, "d"), outside, loop} {
+						gitCompare(t, oracle, port, dir, "", "ls-tree", "-r", "HEAD", "--", path)
+						gitCompare(t, oracle, port, dir, "", "log", "--format=%H", "--", path)
+					}
+				}
+			})
 			t.Run("unrelated object directory entries", func(t *testing.T) {
 				dir := filepath.Join(top, ".git", "objects", blob[:2])
 				for _, name := range []string{"other\xff", blob[2:8] + strings.Repeat("z", len(blob)-8)} {
@@ -362,9 +379,18 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"ls-tree", "--name-only", "HEAD", "d/e"}},
 				{"", []string{"ls-tree", "--object-only", "HEAD"}},
 				{"", []string{"ls-tree", "--object-only", "-r", "HEAD", "d"}},
+				{"", []string{"ls-tree", "-r", "--format", "%(objectmode):%(objecttype):%(objectname) %(objectsize:padded) %(path)", "HEAD"}},
+				{"", []string{"ls-tree", "-rz", "--format=[%(path)]%% %x00%n", "HEAD"}},
+				{"", []string{"ls-tree", "--format=%(unknown)", "HEAD"}},
+				{"", []string{"ls-tree", "--format=%(unknown)", "HEAD", "no-such-path"}},
+				{"", []string{"ls-tree", "--name-status", "--name-only", "HEAD"}},
 				{"", []string{"ls-tree", "-z", "HEAD"}},
 				{"", []string{"ls-tree", "-z", "-r", "HEAD"}},
 				{"", []string{"ls-tree", "--abbrev", "HEAD"}},
+				{"", []string{"ls-tree", "--abbrev=0", "HEAD"}},
+				{"", []string{"ls-tree", "--abbrev= +6", "HEAD"}},
+				{"", []string{"ls-tree", "--abbrev=8", "--no-abbrev", "HEAD"}},
+				{"", []string{"ls-tree", "--abbrev=6x", "HEAD"}},
 				{"", []string{"ls-tree", "--abbrev=10", "-r", "HEAD"}},
 				{"", []string{"ls-tree", "--full-name", "HEAD"}},
 				{"", []string{"ls-tree", "--full-name", "-r", "HEAD"}},
@@ -630,6 +656,14 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 				{"-s"}, {"-vs"}, {"--stat-only", "--no-verbose"},
 				{"-sv", "--no-stat-only"}, {"-s", "--no-stat-only"},
 				{"--stat-only=yes"}, {"--no-stat-only=yes"},
+				{"--v"}, {"--s"}, {"--verb", "--no-v"}, {"--stat", "--no-s"},
+				{"--o", run.format}, {"--obj=" + run.format}, {"--o=invalid", "--no-o"},
+				{"--v=yes"}, {"--no-stat=yes"}, {"--no-obj=bad"},
+				{"-vx"}, {"-vé"}, {"-\x01"}, {"-ve"}, {"-ver"}, {"-stat-only"},
+				{"-object-format"}, {"-no-verbose"}, {"-object-format=sha1"},
+				{"--unknown"}, {"--unknown=x"}, {"---a"}, {"--x\x01"},
+				{"--n"}, {"--no"}, {"--no-"}, {"--no-=x"}, {"--=x"}, {"--no=x"},
+				{"-v-verbose"}, {"-v\t"}, {"-v\n"},
 			} {
 				args := append([]string{"verify-pack"}, flags...)
 				gitCompare(t, oracle, port, top, "", append(args, idx)...)
@@ -741,6 +775,16 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 			compare("", "verify-pack", "-v", "--", emptyIndex)
 			compare("", "verify-pack", "--", emptyIndex)
 			compare("", "verify-pack", "-v", "--", emptyIndex, "nosuch.idx")
+			compare("", "verify-pack", "--end-of-options", emptyIndex)
+			compare("", "verify-pack", "--end-of-options")
+			compare("", "verify-pack", "-vh", emptyIndex)
+			compare("", "verify-pack", emptyIndex, "--help-all")
+			compare("", "verify-pack", emptyIndex, "--help")
+			compare("", "verify-pack", "-v", "--help")
+			compare("", "verify-pack", "--", "--help")
+			compare("", "verify-pack", "-v", "--end-of-options", emptyIndex, "--verbose", emptyIndex)
+			compare("", "verify-pack", "-s", "--", "--object-format=unknown")
+			compare("", "verify-pack", "-v", "-")
 
 			// Without the reverse index of git, the port sorts the offsets of the index.
 			revs, err := filepath.Glob(filepath.Join(top, ".git", "objects", "pack", "*.rev"))

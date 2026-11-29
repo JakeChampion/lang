@@ -25,6 +25,7 @@ The caller owns and closes the reader after success or failure.
 // Decode sequential native FLAC with bounded encoded input and complete validation.
 
 import "std/audio/flac";
+import "std/audio/flac/checksum";
 import "std/audio/pcm";
 import "std/audio/source";
 import "std/audio/wire";
@@ -228,15 +229,6 @@ function follows(state: Input, frame: flac.Frame): boolean {
   return frame.number == number && (state.variable || state.previous == state.block_size && frame.frames <= state.block_size);
 }
 
-function hash_frame(hash: crypto.Md5, frame: flac.Frame): crypto.Md5 {
-  let bytes: u8[] = [];
-  let width = (frame.format.bits_per_sample + 7) / 8;
-  for sample in frame.samples {
-    bytes = wire.put_le(bytes, sample as u64, width);
-  }
-  return hash.update(bytes);
-}
-
 function counted(state: Input, frame: flac.Frame, info: Info): Result[(i64, i64), source.ReadError] {
   if (!follows(state, frame)) {
     return Err(audio_error(pcm.Header));
@@ -261,7 +253,7 @@ function output(own state: Input, own frame: flac.Frame): Result[(Input, ReadEve
     return Err(audio_error(pcm.Header));
   };
   let (position, encoded) = counted(state, frame, info)?;
-  let hash = if (state.check_md5) { hash_frame(state.hash, frame) } else { state.hash };
+  let hash = if (state.check_md5) { checksum.update_pcm(state.hash, frame.samples, frame.format.bits_per_sample) } else { state.hash };
   let audio = Audio { info: info, position: state.position, frames: frame.frames, samples: frame.samples };
   let next = consume(state, frame.bytes_read)?;
   return Ok((Input { ...next, stage: ReadFrame, needed: 6, position: position, encoded_frames: encoded, variable: frame.variable, block_size: if (encoded == 1i64) { frame.frames } else { next.block_size }, previous: frame.frames, hash: hash }, Output(Samples(audio))));

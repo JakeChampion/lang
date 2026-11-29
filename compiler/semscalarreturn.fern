@@ -18,9 +18,9 @@ pub function eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
     if (!ssasem.is_scalar(t) && !lane_reference(f, t)) {
       return false;
     }
-    // Only the first element of a tuple, or the element that can split, is a
-    // reference: `sempair.pair_type` takes the other tuples with a reference.
-    if (!ssasem.is_scalar(t) && parts.tuple && i > 0 && i != parts.at) {
+    // Only the first element of a tuple is a reference, unless an element can
+    // split: `sempair.pair_type` takes the other tuples with a reference.
+    if (!ssasem.is_scalar(t) && parts.tuple && i > 0 && parts.at < 0) {
       return false;
     }
     counted = counted || !ssasem.is_scalar(t);
@@ -76,17 +76,16 @@ function parts_of(f: ssasem.Func, ty: typeinfo.Type): Parts {
 }
 
 // The first element that is a record of scalars, when the fields with the
-// other elements fit in four lanes. Each other element is a scalar, or the
-// first element is a reference that travels in the primary lane. Only types
-// decide it, so the layout is the same before and after the callee is
-// lowered.
+// other elements fit in four lanes. Each other element is a scalar or a
+// reference that travels in a lane. Only types decide it, so the layout is
+// the same before and after the callee is lowered.
 function splittable_element(f: ssasem.Func, e: typeinfo.Type[]): i32 {
   let at = -1;
   for j in 0..e.len() {
     if (!ssasem.is_scalar(e[j])) {
       if (at < 0 && scalar_record(f, e[j], e.len() - 1)) {
         at = j;
-      } else if (j != 0 || !lane_reference(f, e[j])) {
+      } else if (!lane_reference(f, e[j])) {
         return -1;
       }
     }

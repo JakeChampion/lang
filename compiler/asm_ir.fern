@@ -12823,6 +12823,13 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
       s = s2;
     }
   }
+  let entered = ssa.entry_homes(f, alloc, ssa_saved_regs(alloc.reg_of), floats);
+  if (entered.f.nvals != f.nvals) {
+    f = entered.f;
+    alloc = entered.alloc;
+    imm = ssa_imms(f, s);
+    s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
+  }
   // Adding an instruction keeps the block indices and spill slots valid.
   let bp = ssa.block_positions(f);
   let saved = ssa_saved_regs(alloc.reg_of);

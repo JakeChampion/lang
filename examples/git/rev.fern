@@ -604,7 +604,7 @@ function branch_name(repo: refs.Repo, name: string): (string, string) {
 
 // The refs that `name` means, after `branch_name`, and the message of git
 // when it stops.
-function dwim(repo: refs.Repo, name: string): (refs.Dwim, string) {
+pub function dwim(repo: refs.Repo, name: string): (refs.Dwim, string) {
   let none = refs.Dwim { hash: "", name: "", count: 0 };
   let (expanded, message) = branch_name(repo, name);
   if (message.len() > 0 || expanded.len() == 0) {
@@ -669,7 +669,7 @@ function get_oid_basic(repo: refs.Repo, st: Rev, name_in: string): Rev {
     return fail(st);
   }
   let s = st;
-  if (refs_found.count > 1 || short_oid(repo, st, name, ANY, true).hash.len() > 0) {
+  if ((refs_found.count > 1 || short_oid(repo, st, name, ANY, true).hash.len() > 0) && repo.warn_ambiguous.unwrap_or(true)) {
     s = Rev { ...s, errors: s.errors.append("warning: refname '" + name + "' is ambiguous.") };
   }
   if (!is_log) {

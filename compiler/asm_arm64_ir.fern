@@ -6008,12 +6008,16 @@ function ssa_mul_imms(f: ssa.SFunc, imm: ssa.Imms): ssa.Imms {
   return ssa.Imms { ...imm, is_imm: is_imm };
 }
 
+function ssa_arm64_imms(f: ssa.SFunc): ssa.Imms {
+  return ssa_mul_imms(f, ssa_logical_imms(f, ssa.imm_operands(f, 0i64, 4095i64, ssa_imm_right(), ssa_imm_left(), false, true, false)));
+}
+
 // The immediates, the calls and the registers of `f`.
 struct Allocated { imm: ssa.Imms, call_kinds: i32[], alloc: ssa.Alloc, floats: boolean[] }
 
 function ssa_allocated(f: ssa.SFunc, r: irtables.Lowered, s: asmcore.EmitState): Allocated {
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
-  let imm = ssa_mul_imms(f, ssa_logical_imms(f, ssa.imm_operands(f, 0i64, 4095i64, ssa_imm_right(), ssa_imm_left(), false, true, false)));
+  let imm = ssa_arm64_imms(f);
   let call_kinds = ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false);
   let live = ssalive.lives(f, ssa.hard_call_positions(f, call_kinds));
   let floats = ssa.float_values(f, ssa_float_calls(f, s), true);
@@ -6037,6 +6041,11 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
       f = tried.f;
       picked = again;
     }
+  }
+  let homes = ssa.entry_homes(f, picked.alloc, ssa_used_in(picked.alloc.reg_of, ssa_nregs(), ssa_nregs() + ssa_nsaved()), picked.floats);
+  if (homes.f.nvals != f.nvals) {
+    f = homes.f;
+    picked = Allocated { ...picked, imm: ssa_arm64_imms(f), call_kinds: homes.alloc.cold, alloc: homes.alloc };
   }
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
   match (util.debug_env("FERN_DEBUG_SSA_ALLOC", "FERN_SSA_ALLOC")) {

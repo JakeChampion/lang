@@ -14,6 +14,12 @@ var interpEnumCtorCases = []struct {
 	{"payloadless-qualified", "enum Color { Red, Green }\nfunction main(): i32 {\n  let c: Color = Color.Green;\n  match (c) { Red => { return 1; }, Green => { return 7; } }\n}\n"},
 	{"multi-payload", "enum Point { Zero, At(i32, i32) }\nfunction main(): i32 {\n  let p: Point = At(3, 4);\n  match (p) { Zero => { return 1; }, At(x, y) => { return x + y; } }\n}\n"},
 	{"generic-enum", "enum Box[T] { Empty, Full(T) }\nfunction main(): i32 {\n  let b: Box[i32] = Full(7);\n  match (b) { Empty => { return 1; }, Full(v) => { return v; } }\n}\n"},
+	{"generic-qualified-fields", `enum Row[T] { Values(T, T, T, T) }
+function main(): i32 {
+  let r: Row[i32] = Row.Values(9, 3, 6, 4);
+  match (r) { Row.Values(_, a, _, b) => { return a + b; } }
+}
+`},
 	{"option-result", "function find(n: i32): Option[i32] {\n  if (n > 0) { return Some(n * 2); }\n  return None;\n}\nfunction half(n: i32): Result[i32, string] {\n  if (n % 2 == 0) { return Ok(n / 2); }\n  return Err(\"odd\");\n}\nfunction main(): i32 {\n  let a: i32 = 0;\n  match (find(3)) { Some(v) => { a = v; }, None => { a = 100; } }\n  match (find(0 - 1)) { Some(_) => { a = a + 100; }, None => { a = a + 1; } }\n  match (half(4)) { Ok(v) => { a = a + v; }, Err(_) => { a = a + 100; } }\n  match (half(5)) { Ok(_) => { a = a + 100; }, Err(e) => { if (e == \"odd\") { a = a + 1; } } }\n  if (a == 10) { return 7; }\n  return a;\n}\n"},
 	{"builtin-ioerror", "function main(): i32 {\n  let e: IoError = Other(\"p\", \"m\", 9);\n  match (e) {\n    NotFound(_) => { return 1; },\n    Other(p, m, n) => { if (p == \"p\" && m == \"m\" && n == 9) { return 7; } return 2; },\n    _ => { return 3; }\n  }\n}\n"},
 	{"variant-through-calls", "enum Shape { Circle(i32), Square(i32) }\nfunction mk(r: i32): Shape { return Circle(r); }\nfunction area(s: Shape): i32 {\n  match (s) { Circle(r) => { return r * 2; }, Square(w) => { return w; } }\n}\nfunction main(): i32 {\n  let xs: Shape[] = [mk(2), Square(3)];\n  return area(xs[0]) + area(xs[1]);\n}\n"},
