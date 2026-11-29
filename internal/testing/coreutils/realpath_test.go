@@ -1,6 +1,7 @@
 package coreutils
 
 import (
+	"path/filepath"
 	"testing"
 )
 
@@ -13,7 +14,7 @@ func realpathCases(t *testing.T) []invocation {
 	at := func(name string, args ...string) invocation {
 		return invocation{name: name, args: args, dir: tree}
 	}
-	return []invocation{
+	cases := []invocation{
 		at("a link", "link"),
 		at("a plain file", "file"),
 		at("a directory", "dir"),
@@ -236,6 +237,10 @@ func realpathCases(t *testing.T) []invocation {
 		{name: "stdout full with a diagnostic", args: []string{"link", "missing/x"}, dir: tree, stdout: stdoutFull},
 		{name: "stdout full relative", args: []string{"--relative-to=dir", "file"}, dir: tree, stdout: stdoutFull},
 	}
+	if rawByteNamesHeld(t) {
+		cases = append(cases, invocation{name: "relative operand from a byte-named directory", args: []string{"-e", "."}, dir: filepath.Join(tree, "cwd\xff")})
+	}
+	return cases
 }
 
 func TestRealpathParity(t *testing.T) {
