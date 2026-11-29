@@ -202,6 +202,8 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
   }
   let specials: u8[] = [nul, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1];
   let ok = true;
+  // Tabs, carriage returns and newlines preserve the width used by backspace.
+  let lastw = 0;
 
   let fi = 0;
   let have_reader = false;
@@ -319,7 +321,6 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
     let start = lo;
     let p = lo;
     let column = 0 as u64;
-    let lastw = 1;
     let sp = -1;
     if (mode != count_bytes_mode()) {
       if (carried) {
