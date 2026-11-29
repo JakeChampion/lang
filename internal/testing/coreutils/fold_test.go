@@ -115,6 +115,9 @@ func foldCases(t *testing.T) []invocation {
 		{name: "line exactly the width", args: []string{"-w10", alpha}},
 		{name: "line one past the width", args: []string{"-w9", alpha}},
 
+		{name: "initial backspace width", args: []string{"-w8"}, stdin: "\t\bX"},
+		{name: "backspace width between records", args: []string{"-w8"}, stdin: "x\n\t\bX\n\x00\n\t\bY"},
+		{name: "width across repeated stdin", args: []string{"-cw8", alpha, "-"}, stdin: "\t\bX"},
 		{name: "no operand reads stdin", args: []string{"-w3"}, stdin: "abcdefgh\n"},
 		{name: "lone dash", args: []string{"-w3", "-"}, stdin: "abcdefgh\n"},
 		{name: "two files", args: []string{"-w2", nonl, alpha}},
