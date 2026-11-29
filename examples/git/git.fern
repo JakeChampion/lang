@@ -665,6 +665,17 @@ function rev_parse(argv: string[]): i32 {
           return fatal(shallow.error);
         }
         put_line(if (shallow.present) { "true" } else { "false" });
+      } else if (x == "--show-ref-format") {
+        put_line(r.config.get("extensions.refstorage").unwrap_or("files"));
+      } else if (x == "--show-object-format" || x.starts_with("--show-object-format=")) {
+        let mode = if (x == "--show-object-format") { "storage" } else { objects.part(x, "--show-object-format=".len(), x.len()) };
+        if (mode == "compat") {
+          put_line(r.config.get("extensions.compatobjectformat").unwrap_or(""));
+        } else if (mode == "storage" || mode == "input" || mode == "output") {
+          put_line(objects.format_name(r.width));
+        } else {
+          return fatal("unknown mode for --show-object-format: " + mode);
+        }
       } else {
         put_line(x);
         if (p.verify) {
