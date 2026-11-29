@@ -126,3 +126,23 @@ There is no JPEG entry point. That is step 4.
 The functions do not read a profile, and they do not certify profile conformance.
 There is no compatibility, performance, physical/process bound, hard-deadline, or production claim.
 The finite observations do not establish a universal precision bound.
+
+## Recorded finite campaign
+
+Source `66448bfc7bc9596286cfb8541080eb23bf1f01cc` precedes all three campaigns, with a clean worktree.
+The compiler is `bin/fern` from main `975776d10cbb`, built while only `fern-image/` files had changes.
+Its SHA-256 is `e921f4438fd08454fa8a0d7ccffd87de1a15205b5ad571b006d144b91c7b4245`.
+The reference bundle SHA-256 is `86eab3ebfeb9206f0bfa3a8ffd5f2892bca9b144855f9656759fab890af135b2`, and the generator reproduces it.
+
+Native x86-64, Wasm under wasmtime 51.0.0, and ARM64 under qemu-aarch64 8.2.2 each pass all 237 cases.
+Each target uses 30 fresh workers.
+All 90 workers report nonzero balanced heaps and zero live bytes.
+The three target sample records are equal.
+The 1,857 native and 1,858 runner source and tool hashes did not change during the campaigns.
+
+Each color byte equals the exact byte, and no case uses the boundary allowance.
+Each alpha byte of the 36 RGBA8 byte cases equals the source alpha byte.
+Of the 28,785 LittleCMS channels, 28,772 are equal and 13 differ by one.
+The TAP suite passes its six groups on all three targets with balanced heaps.
+
+The records are `benchmarks/results/icc-srgb-image-{native,wasm,arm64}.json`.
