@@ -2596,12 +2596,13 @@ function ssa_fr_q(s: asmcore.EmitState, load: boolean, q: string, first: i32, pu
   return s.write(m + q + ", [x16]\n");
 }
 
-// The ops on integer lanes. `ins.imm` is the width of a lane: 8, 16 or 32
-// bits. An op that a width does not have is a refusal that names the op.
+// The ops on integer lanes. `ins.imm` is the width of a lane: 8, 16, 32 or
+// 64 bits. An op that a width does not have is a refusal that names the op.
 function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
   let id = ins.ir_kind;
   let w = ins.imm;
-  if (w != 8 && w != 16 && w != 32) {
+  // The other backends have no absolute value for lanes of 64 bits.
+  if (w != 8 && w != 16 && w != 32 && w != 64 || w == 64 && b == ir.K_VIABS) {
     ircore.unsupported_op_refuse(id, "arm64");
   }
   if (id >= ir.K_VISHL) {
@@ -2613,7 +2614,7 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
   if (b == ir.K_VISPLAT) {
     s = ssa_load(reg_of, ins.args[0], "x16", s);
     let d = ssa_fdst(reg_of, ins.result);
-    s = s.write("    dup " + ssa_viarr(d, w) + ", w16\n");
+    s = s.write("    dup " + ssa_viarr(d, w) + ", " + ssa_vi_scalar(w) + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
   s = ssa_fread(reg_of, ins.args[0], "d1", s);
@@ -2629,11 +2630,14 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
     if (a != d) {
       s = s.write("    mov " + ssa_vbytes(d) + ", " + ssa_vbytes(a) + "\n");
     }
-    s = s.write("    ins " + ssa_vi_lane(d, w, asmcore.ssa_lane_index(ins.str)) + ", w16\n");
+    s = s.write("    ins " + ssa_vi_lane(d, w, asmcore.ssa_lane_index(ins.str)) + ", " + ssa_vi_scalar(w) + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
   let d = ssa_dst(reg_of, ins.result);
-  if (b == ir.K_VIBITMASK) {
+  if (b == ir.K_VIBITMASK && w == 64) {
+    // The top bit of each lane moves to bit 0 of the lane.
+    s = s.write("    ushr v0.2d, " + ssa_viarr(a, w) + ", #63\n    umov x16, v0.d[0]\n    umov x17, v0.d[1]\n    orr " + d + ", x16, x17, lsl #1\n");
+  } else if (b == ir.K_VIBITMASK) {
     // One byte for each lane, then one bit of its place for each byte.
     // The sum of a half is the mask of that half.
     s = s.write("    cmlt " + ssa_viarr("d0", w) + ", " + ssa_viarr(a, w) + ", #0\n");
@@ -2650,6 +2654,9 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
     } else {
       s = s.write("    mov " + d + ", x16\n");
     }
+  } else if (w == 64) {
+    // A lane of 64 bits fills the register, so its read has no sign.
+    s = s.write("    umov " + d + ", " + ssa_vi_lane(a, w, asmcore.ssa_lane_index(ins.str)) + "\n");
   } else {
     // An i32 fills its register with its sign.
     let read = if (b == ir.K_VIEXTRACTS) { "smov " + d } else { "umov " + ssa_wreg(d) };
@@ -2660,13 +2667,18 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
 
 // The arrangement of integer lanes of `w` bits in the register `d`.
 function ssa_viarr(d: string, w: i32): string {
-  let arr = if (w == 8) { ".16b" } else if (w == 16) { ".8h" } else { ".4s" };
+  let arr = if (w == 8) { ".16b" } else if (w == 16) { ".8h" } else if (w == 32) { ".4s" } else { ".2d" };
   return "v" + slice_unchecked(d, 1, d.len()) + arr;
 }
 
 function ssa_vi_lane(d: string, w: i32, lane: i32): string {
-  let t = if (w == 8) { ".b[" } else if (w == 16) { ".h[" } else { ".s[" };
+  let t = if (w == 8) { ".b[" } else if (w == 16) { ".h[" } else if (w == 32) { ".s[" } else { ".d[" };
   return "v" + slice_unchecked(d, 1, d.len()) + t + util.i32_to_string(lane) + "]";
+}
+
+// The scratch register that holds one lane of `w` bits.
+function ssa_vi_scalar(w: i32): string {
+  return if (w == 64) { "x16" } else { "w16" };
 }
 
 // A binary op on integer lanes. `mode` 1 has the operands in the other
@@ -2678,9 +2690,10 @@ function ssa_vint_bin(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitStat
   let i = util.index_of_i32(kinds, b);
   let w = ins.imm;
   // The other backends have no saturating form and no average for lanes
-  // of 32 bits, and no multiply for lanes of 8 bits. So this one refuses
-  // them too.
-  if (w == 32 && i >= 2 && i <= 5 || w == 32 && b == ir.K_VIAVG || w == 8 && b == ir.K_VIMUL) {
+  // of 32 bits, and no multiply for lanes of 8 bits. Lanes of 64 bits have
+  // only the add, the subtract and the compares. So this one refuses the
+  // rest too.
+  if (w == 32 && i >= 2 && i <= 5 || w == 32 && b == ir.K_VIAVG || w == 8 && b == ir.K_VIMUL || w == 64 && i >= 2 && i != 11 && i != 12 && i != 13 && i != 14) {
     ircore.unsupported_op_refuse(ins.ir_kind, "arm64");
   }
   s = ssa_fread(reg_of, ins.args[0], "d1", s);
@@ -2726,7 +2739,7 @@ function ssa_vint_shift(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s:
   if (b != ir.K_VISHL) {
     s = s.write("    neg w16, w16\n");
   }
-  s = s.write("    dup " + ssa_viarr("d2", w) + ", w16\n    " + (if (b == ir.K_VISHRS) { "sshl " } else { "ushl " }) + ssa_viarr(d, w) + ", " + ssa_viarr(a, w) + ", " + ssa_viarr("d2", w) + "\n");
+  s = s.write("    dup " + ssa_viarr("d2", w) + ", " + ssa_vi_scalar(w) + "\n    " + (if (b == ir.K_VISHRS) { "sshl " } else { "ushl " }) + ssa_viarr(d, w) + ", " + ssa_viarr(a, w) + ", " + ssa_viarr("d2", w) + "\n");
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
@@ -4922,7 +4935,7 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   }
   let d = ssa_dst(reg_of, ins.result);
   if (k == ssa.LD_IDX) {
-    if (ins.str == "f64" && ssa_fhome(reg_of, ins.result) != "") {
+    if (ins.str == "array_word" && ssa_fhome(reg_of, ins.result) != "") {
       d = ssa_fhome(reg_of, ins.result);
     }
     s = s.write("    ldr " + d + ", " + at + "\n");
@@ -4942,6 +4955,12 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     }
     s = s.write("    " + ssa_sum_load(ins.str, d) + ", " + at + "\n");
     return ssa_store(reg_of, ins.result, d, s);
+  }
+  if (k == ssa.ST_IDX) {
+    let fp = ssa_fhome(reg_of, ins.args[2]);
+    if (fp != "") {
+      return s.write("    str " + fp + ", " + at + "\n");
+    }
   }
   let c = ssa_src(reg_of, ins.args[2], "x6");
   s = ssa_load(reg_of, ins.args[2], c, s);
@@ -6524,17 +6543,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    ldr x0, [x0]\n    str x0, [sp, #-16]!\n");
   } else if (o.kind_tag == ir.K_WORKER_UNMAP) {
     s = emit_arm64_worker_unmap(s);
-  } else if (o.kind_tag == ir.K_PROC_EXEC) {
-    s = s.need("heap");
-    s = s.need("proc_exec");
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_proc_exec\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_PROC_EXEC_AS) {
-    s = s.need("heap");
-    s = s.need("proc_exec_as");
-    s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
-    s = s.write("    str x2, [sp, #-16]!\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_proc_exec_as\n    add sp, sp, #48\n    str x0, [sp, #-16]!\n");
   } else if (o.kind_tag == ir.K_HEAP_BUMP_BYTES) {
     s = emit_arm64_op_heap_bump_bytes(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ALLOC_COUNT) {
@@ -6549,11 +6557,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_arm64_op_heap_release_to(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ADOPT) {
     s = emit_arm64_op_heap_adopt(o, s);
-  } else if (o.kind_tag == ir.K_POLL) {
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_poll\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-    s = s.need("heap");
-    s = s.need("poll");
   } else if (o.kind_tag >= ir.K_OPEN_DIR && o.kind_tag <= ir.K_DIR_OPEN_FILE) {
     s = emit_dir_op(o, s);
   } else if (o.kind_tag == ir.K_PROCESS_ALIVE) {

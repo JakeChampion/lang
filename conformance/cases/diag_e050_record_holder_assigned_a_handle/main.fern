@@ -1,0 +1,19 @@
+// spec: RH-52
+// An assignment that gives a record a handle makes the record borrow the
+// handle, as a `let` does. A self-update after it keeps the loan, so a use
+// of the record after the close of the handle is refused.
+struct Sinks { writers: Writer[], n: i32 }
+
+function keep(path: string): Result[void, IoError] {
+  let w: Writer = open_writer(path)?;
+  let sinks = Sinks { writers: [], n: 0 };
+  sinks = Sinks { ...sinks, writers: [w] };
+  sinks = Sinks { ...sinks, n: 1 };
+  w.close()?;
+  sinks.writers[0].write("x")?;
+  return Ok(());
+}
+
+function main(): i32 {
+  return 0;
+}

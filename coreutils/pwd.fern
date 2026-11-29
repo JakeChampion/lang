@@ -1,5 +1,6 @@
 import "std/string";
 import "./lib/gnu";
+import "./lib/canon";
 
 function help_text(): string {
   let out = "";
@@ -75,70 +76,13 @@ function logical_cwd(): Option[string] {
   return None;
 }
 
-function die(msg: string): void {
-  gnu.error(msg);
-  exit(1);
-}
-
-function die_errno(msg: string, e: IoError): void {
-  die(msg + ": " + gnu.io_error_text(e));
-}
-
-function walked_cwd(): string {
-  let root = stat_or_die(stat("/"), "failed to get attributes of " + gnu.quotea("/"));
-  let here = stat_or_die(stat("."), "failed to stat " + gnu.quotea("."));
-  let name = "";
-  let prefix = "..";
-  while (!(here.dev == root.dev && here.ino == root.ino)) {
-    let entries: string[] = [];
-    match (read_dir(prefix)) {
-      Ok(es) => {
-        entries = es;
-      },
-      Err(e) => {
-        die_errno("cannot open directory " + gnu.quote(prefix), e);
-      }
-    }
-    let parent = stat_or_die(stat(prefix), "failed to stat " + gnu.quote(prefix));
-    let found = "";
-    let matched = false;
-    let i = 0;
-    while (i < entries.len()) {
-      match (lstat(prefix + "/" + entries[i])) {
-        Ok(st) => {
-          if (st.ino == here.ino && st.dev == here.dev) {
-            found = entries[i];
-            matched = true;
-            break;
-          }
-        },
-        Err(_) => {}
-      }
-      i += 1;
-    }
-    if (!matched) {
-      die("couldn't find directory entry in " + gnu.quote(prefix) + " with matching i-node");
-    }
-    name = "/" + found + name;
-    here = parent;
-    prefix += "/..";
-  }
-  if (name.len() == 0) {
-    return "/";
-  }
-  return name;
-}
-
-function stat_or_die(r: Result[FileStat, IoError], msg: string): FileStat {
-  match (r) {
-    Ok(st) => {
-      return st;
-    },
-    Err(e) => {
-      die_errno(msg, e);
-    }
-  }
-  return FileStat { is_file: false, is_dir: false, size: 0, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0, rdev: 0, ino: 0, blksize: 0, blocks: 0, atime: 0, atime_nsec: 0, mtime: 0, mtime_nsec: 0, ctime: 0, ctime_nsec: 0, btime: 0, btime_nsec: 0 };
+function walk_message(e: canon.CwdError): string {
+  let suffix = ": " + gnu.io_error_text(e.cause);
+  return match (e.op) {
+    CwdRead => "cannot open directory " + gnu.quote(e.path) + suffix,
+    CwdLookup => "couldn't find directory entry in " + gnu.quote(e.path) + " with matching i-node",
+    CwdStat => if (e.path == "/") { "failed to get attributes of " + gnu.quotea("/") + suffix } else if (e.path == ".") { "failed to stat " + gnu.quotea(".") + suffix } else { "failed to stat " + gnu.quote(e.path) + suffix },
+  };
 }
 
 pub function main(): i32 {
@@ -185,7 +129,15 @@ pub function main(): i32 {
       gnu.write_out(wd + "\n");
     },
     Err(_) => {
-      gnu.write_out(walked_cwd() + "\n");
+      match (canon.walked_cwd()) {
+        Ok(wd) => {
+          gnu.write_out(wd + "\n");
+        },
+        Err(failure) => {
+          gnu.error(walk_message(failure));
+          return 1;
+        }
+      }
     }
   }
   return 0;

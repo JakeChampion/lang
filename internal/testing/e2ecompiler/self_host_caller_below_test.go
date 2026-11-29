@@ -11,6 +11,9 @@ import (
 const callerBelowProg = `@noinline function at(a: i32[], i: i32): i32 {
     return a[i];
 }
+@noinline function signed_at(a: i32[], i: i32): i32 {
+    return a[i];
+}
 @noinline function near(a: i32[], i: i32): i32 {
     return a[i];
 }
@@ -20,6 +23,8 @@ function main(): i32 {
     for k in 0..a.len() {
         t += at(a, k) + near(a, k);
     }
+    let j = args().len() - 1;
+    if (j < a.len()) { t += signed_at(a, j); }
     return t + near(a, a.len() - 1 + args().len());
 }
 `
@@ -46,6 +51,11 @@ func TestSelfHostCallerBelowLength(t *testing.T) {
 		}
 		if body := condBranchBody(t, string(asm), "at"); strings.Contains(body, "oob_abort") {
 			t.Errorf("%s: at keeps a check that its callers prove:\n%s", target, body)
+		}
+		// The caller proves the upper bound alone, so signed_at needs only a sign test.
+		sign := map[string]string{"x86-64-linux": "js ", "arm64-linux": "b.ge 1f"}[target]
+		if body := condBranchBody(t, string(asm), "signed_at"); !strings.Contains(body, sign) {
+			t.Errorf("%s: signed_at lost its caller-proven upper bound:\n%s", target, body)
 		}
 		if body := condBranchBody(t, string(asm), "near"); !strings.Contains(body, "oob_abort") {
 			t.Errorf("%s: near lost the check of its index:\n%s", target, body)

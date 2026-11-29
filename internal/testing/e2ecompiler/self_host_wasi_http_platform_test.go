@@ -28,7 +28,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     if (plat.instant().sec < 0) {
         return http.text(500, "monotonic");
     }
-    if (plat.random_i32() == 0 && plat.random_i32() == 0 && plat.random_i32() == 0) {
+    if (plat.next_i32() == 0 && plat.next_i32() == 0 && plat.next_i32() == 0) {
         return http.text(500, "random");
     }
     return http.ok("caps-ok");

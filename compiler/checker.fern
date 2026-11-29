@@ -561,6 +561,8 @@ function is_lane_builtin(name: string): boolean {
     "__i16x8_splat", "__i16x8_of", "__i16x8_lane", "__i16x8_bitmask", "__i16x8_min", "__i16x8_max", "__i16x8_eq", "__i16x8_ne", "__i16x8_lt", "__i16x8_and", "__i16x8_or", "__i16x8_xor", "__i16x8_select", "__i16x8_load", "__i16x8_load_view", "__i16x8_with", "__i16x8_load_ptr", "__i16x8_store", "__i16x8_shl", "__i16x8_shr", "__i16x8_add_sat", "__i16x8_sub_sat", "__i16x8_abs", "__i16x8_widen_lo", "__i16x8_widen_hi", "__i16x8_narrow", "__i16x8_narrow_u",
     "__u32x4_splat", "__u32x4_of", "__u32x4_lane", "__u32x4_bitmask", "__u32x4_min", "__u32x4_max", "__u32x4_eq", "__u32x4_ne", "__u32x4_lt", "__u32x4_and", "__u32x4_or", "__u32x4_xor", "__u32x4_select", "__u32x4_load", "__u32x4_load_view", "__u32x4_with", "__u32x4_load_ptr", "__u32x4_store", "__u32x4_shl", "__u32x4_shr", "__u32x4_narrow",
     "__i32x4_splat", "__i32x4_of", "__i32x4_lane", "__i32x4_bitmask", "__i32x4_min", "__i32x4_max", "__i32x4_eq", "__i32x4_ne", "__i32x4_lt", "__i32x4_and", "__i32x4_or", "__i32x4_xor", "__i32x4_select", "__i32x4_load", "__i32x4_load_view", "__i32x4_with", "__i32x4_load_ptr", "__i32x4_store", "__i32x4_shl", "__i32x4_shr", "__i32x4_abs", "__i32x4_narrow", "__i32x4_narrow_u",
+    "__u64x2_splat", "__u64x2_of", "__u64x2_lane", "__u64x2_bitmask", "__u64x2_eq", "__u64x2_ne", "__u64x2_lt", "__u64x2_and", "__u64x2_or", "__u64x2_xor", "__u64x2_select", "__u64x2_load", "__u64x2_load_view", "__u64x2_with", "__u64x2_load_ptr", "__u64x2_store", "__u64x2_shl", "__u64x2_shr",
+    "__i64x2_splat", "__i64x2_of", "__i64x2_lane", "__i64x2_bitmask", "__i64x2_eq", "__i64x2_ne", "__i64x2_lt", "__i64x2_and", "__i64x2_or", "__i64x2_xor", "__i64x2_select", "__i64x2_load", "__i64x2_load_view", "__i64x2_with", "__i64x2_load_ptr", "__i64x2_store", "__i64x2_shl", "__i64x2_shr",
   ];
   return typeinfo.lane_builtin_width(name) > 0 && util.has_str(names, name);
 }
@@ -10759,6 +10761,7 @@ pub function unsafe_intrinsics(): string[] {
     "__store_u8", "__store_i32", "__store_i64", "__store_ptr", "__f32x4_store", "__f32x4_load_ptr", "__f64x2_store", "__f64x2_load_ptr", "__f64x2_load_f32_ptr",
     "__u8x16_load_ptr", "__u8x16_store", "__i8x16_load_ptr", "__i8x16_store", "__u16x8_load_ptr", "__u16x8_store",
     "__i16x8_load_ptr", "__i16x8_store", "__u32x4_load_ptr", "__u32x4_store", "__i32x4_load_ptr", "__i32x4_store",
+    "__u64x2_load_ptr", "__u64x2_store", "__i64x2_load_ptr", "__i64x2_store",
     "__mmio_load8", "__mmio_load16", "__mmio_load32", "__mmio_load64",
     "__mmio_store8", "__mmio_store16", "__mmio_store32", "__mmio_store64",
     "__mem_load8", "__mem_load16", "__mem_load32", "__mem_load64",
@@ -15772,11 +15775,19 @@ function integer_lanes(t: typeinfo.Type): boolean {
   return false;
 }
 
-function byte_lanes(t: typeinfo.Type): boolean {
+// Integer lanes of 8 and of 64 bits have no multiply.
+function unmultiplied_lanes(t: typeinfo.Type): boolean {
   if let typeinfo.TypeLanes(l) = t {
-    return l.kind != typeinfo.LANE_FLOAT && l.width == 8;
+    return l.kind != typeinfo.LANE_FLOAT && (l.width == 8 || l.width == 64);
   }
   return false;
+}
+
+function lanes_bits(t: typeinfo.Type): i32 {
+  if let typeinfo.TypeLanes(l) = t {
+    return l.width;
+  }
+  return 0;
 }
 
 function unsigned_lanes(t: typeinfo.Type): boolean {
@@ -15798,8 +15809,8 @@ function lanes_operator_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo
     if (integer_lanes(lt) && b.op == "/") {
       return [dg_at("E009", "operator \"/\" is not available for " + type_label(lt) + ": integer lanes have no divide", b.line, b.col)];
     }
-    if (byte_lanes(lt) && b.op == "*") {
-      return [dg_at("E009", "operator \"*\" is not available for " + type_label(lt) + ": lanes of 8 bits have no multiply", b.line, b.col)];
+    if (unmultiplied_lanes(lt) && b.op == "*") {
+      return [dg_at("E009", "operator \"*\" is not available for " + type_label(lt) + ": lanes of " + util.i32_to_string(lanes_bits(lt)) + " bits have no multiply", b.line, b.col)];
     }
     return [];
   }
@@ -19530,6 +19541,8 @@ const REGISTERED_INTRINSICS: string[] = [
   "__i16x8_splat", "__i16x8_of", "__i16x8_lane", "__i16x8_bitmask", "__i16x8_min", "__i16x8_max", "__i16x8_eq", "__i16x8_ne", "__i16x8_lt", "__i16x8_and", "__i16x8_or", "__i16x8_xor", "__i16x8_select", "__i16x8_load", "__i16x8_load_view", "__i16x8_with", "__i16x8_load_ptr", "__i16x8_store", "__i16x8_shl", "__i16x8_shr", "__i16x8_add_sat", "__i16x8_sub_sat", "__i16x8_abs", "__i16x8_widen_lo", "__i16x8_widen_hi", "__i16x8_narrow", "__i16x8_narrow_u",
   "__u32x4_splat", "__u32x4_of", "__u32x4_lane", "__u32x4_bitmask", "__u32x4_min", "__u32x4_max", "__u32x4_eq", "__u32x4_ne", "__u32x4_lt", "__u32x4_and", "__u32x4_or", "__u32x4_xor", "__u32x4_select", "__u32x4_load", "__u32x4_load_view", "__u32x4_with", "__u32x4_load_ptr", "__u32x4_store", "__u32x4_shl", "__u32x4_shr", "__u32x4_narrow",
   "__i32x4_splat", "__i32x4_of", "__i32x4_lane", "__i32x4_bitmask", "__i32x4_min", "__i32x4_max", "__i32x4_eq", "__i32x4_ne", "__i32x4_lt", "__i32x4_and", "__i32x4_or", "__i32x4_xor", "__i32x4_select", "__i32x4_load", "__i32x4_load_view", "__i32x4_with", "__i32x4_load_ptr", "__i32x4_store", "__i32x4_shl", "__i32x4_shr", "__i32x4_abs", "__i32x4_narrow", "__i32x4_narrow_u",
+  "__u64x2_splat", "__u64x2_of", "__u64x2_lane", "__u64x2_bitmask", "__u64x2_eq", "__u64x2_ne", "__u64x2_lt", "__u64x2_and", "__u64x2_or", "__u64x2_xor", "__u64x2_select", "__u64x2_load", "__u64x2_load_view", "__u64x2_with", "__u64x2_load_ptr", "__u64x2_store", "__u64x2_shl", "__u64x2_shr",
+  "__i64x2_splat", "__i64x2_of", "__i64x2_lane", "__i64x2_bitmask", "__i64x2_eq", "__i64x2_ne", "__i64x2_lt", "__i64x2_and", "__i64x2_or", "__i64x2_xor", "__i64x2_select", "__i64x2_load", "__i64x2_load_view", "__i64x2_with", "__i64x2_load_ptr", "__i64x2_store", "__i64x2_shl", "__i64x2_shr",
 ];
 
 function qualified_trait(module: string, name: string): string {
@@ -20013,7 +20026,7 @@ struct OwnReturns { synthetic: boolean, moved: MovedEntry[] }
 // Assignments contribute to the row of their uniquely named binding.
 // binder marks a match binder. It has each loan of the matched value, and each
 // loan covers its whole source.
-struct OclDef { name: string, value: ast.Expr, spelling: string, binder: boolean, assignment: boolean }
+struct OclDef { name: string, value: ast.Expr, spelling: string, binder: boolean, assignment: boolean, line: i32, col: i32 }
 
 // lent marks the loan of a local that reads its lender, not a capture.
 struct OclCapture { name: string, type_name: string, result: string, source: string, direct: boolean, wide: boolean, lent: boolean }
@@ -20024,7 +20037,11 @@ struct OclFactoryCache { known: boolean, factories: OclFactories }
 
 struct OclFactoryState { cache: Cell[OclFactoryCache], mod: parser.Module, env: ModuleEnv }
 
-struct OclFacts { updates: util.NameIndex, names: util.NameIndex, rows: OclCapture[][], factories: OclFactories, proofs: Cell[OwnDataProofs], inlines: OclCapture[], types: string[], tparams: string[], summary: boolean, methods: Option[OwnLenders] }
+// late holds, for each row, the lenders that only an assignment outside a
+// closure gives. Such a loan counts at a use only where that assignment
+// reaches the use (ow_lent_key). lent_at holds the late lenders of each such
+// assignment, under ocl_assign_key.
+struct OclFacts { updates: util.NameIndex, names: util.NameIndex, rows: OclCapture[][], late: string[][], lent_keys: util.NameIndex, lent_at: string[][], factories: OclFactories, proofs: Cell[OwnDataProofs], inlines: OclCapture[], types: string[], tparams: string[], summary: boolean, methods: Option[OwnLenders] }
 
 struct OclInlineFacts { facts: OclFacts, captures: OclCapture[] }
 
@@ -20033,7 +20050,7 @@ struct OclPlaces { name: string, defs: OclDef[], names: util.NameIndex, aggregat
 struct OclContainers { names: util.NameIndex, holds: boolean[] }
 
 function ocl_unknown(name: string): OclDef {
-  return OclDef { name: name, value: ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }, spelling: "", binder: false, assignment: false };
+  return OclDef { name: name, value: ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }, spelling: "", binder: false, assignment: false, line: 0, col: 0 };
 }
 
 function ocl_param(param: ast.ParamDecl): OclDef {
@@ -20043,7 +20060,7 @@ function ocl_param(param: ast.ParamDecl): OclDef {
 function ocl_var(v: ast.StmtVar, own defs: OclDef[]): OclDef[] {
   let names = lu_var_names(v, []);
   if (names.len() == 1 && names[0] == v.name) {
-    return defs.append(OclDef { name: v.name, value: v.init, spelling: parser.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types), binder: false, assignment: false });
+    return defs.append(OclDef { name: v.name, value: v.init, spelling: parser.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types), binder: false, assignment: false, line: 0, col: 0 });
   }
   for name in names {
     defs = defs.append(ocl_unknown(name));
@@ -20057,14 +20074,14 @@ function ocl_stmt(st: ast.Stmt, own defs: OclDef[]): OclDef[] {
       return ocl_var(v, defs);
     },
     ast.StmtAssign(a) => {
-      return defs.append(OclDef { name: a.target, value: a.value, spelling: "", binder: false, assignment: true });
+      return defs.append(OclDef { name: a.target, value: a.value, spelling: "", binder: false, assignment: true, line: a.line, col: a.col });
     },
     ast.StmtFor(f) => {
       return defs.append(ocl_unknown(f.var_name));
     },
     ast.StmtMatch(m) => {
       for name in lu_arm_binders(st, []) {
-        defs = defs.append(OclDef { name: name, value: m.scrutinee, spelling: "", binder: true, assignment: false });
+        defs = defs.append(OclDef { name: name, value: m.scrutinee, spelling: "", binder: true, assignment: false, line: 0, col: 0 });
       }
     },
     _ => {}
@@ -20252,7 +20269,7 @@ function ocl_assignment_loans(loans: OclCapture[], holder: string, result_type: 
   for loan in loans {
     // Handle loans and callback environments survive storage in a local.
     // A self-update carries the old loans without borrowing its own slot.
-    if (loan.lent && (loan.name == holder || !semtypes.is_fd_handle_name(loan.type_name))) {
+    if (loan.name == holder || loan.lent && !semtypes.is_fd_handle_name(loan.type_name)) {
       continue;
     }
     let (source, folded) = callbackpaths.bound_callback_path(decls.structs, loan.type_name, loan.source);
@@ -20967,13 +20984,25 @@ function ocl_handle_or_callback(ref: parser.TypeRef): boolean {
   return false;
 }
 
-function ocl_tracks_assignment(def: OclDef): boolean {
+// The type of a value. A struct literal names its type before the checker
+// annotates it.
+function ocl_value_spelling(value: ast.Expr): string {
+  let spelling = ast.expr_ty(value);
+  if (spelling.len() == 0) {
+    if let ast.ExprStructLit(sl) = value {
+      return sl.type_name;
+    }
+  }
+  return spelling;
+}
+
+function ocl_tracks_assignment(def: OclDef, decls: OwnDecls): boolean {
   if let ast.ExprLambda(_) = def.value {
     return true;
   }
   let spelling = def.spelling;
   if (spelling.len() == 0) {
-    spelling = ast.expr_ty(def.value);
+    spelling = ocl_value_spelling(def.value);
     if let ast.ExprArray(array) = def.value {
       spelling = array.elem_ty;
       if (spelling.len() == 0 && array.elements.len() > 0) {
@@ -20981,7 +21010,7 @@ function ocl_tracks_assignment(def: OclDef): boolean {
       }
     }
   }
-  return spelling.len() > 0 && ocl_handle_or_callback(parser.parse_type_ref(spelling));
+  return spelling.len() > 0 && (ocl_handle_or_callback(parser.parse_type_ref(spelling)) || ow_handle_kinds(spelling, decls, []).len() > 0);
 }
 
 // A fresh callback's captures cannot escape when its first mention is a
@@ -21041,7 +21070,7 @@ function ocl_facts(fn: parser.FuncDecl, factories: OclFactories, proofs: Cell[Ow
   let candidates = util.name_index(assigned);
   let tracked: string[] = [];
   for def in defs {
-    if (candidates.has(def.name) && ocl_tracks_assignment(def)) {
+    if (candidates.has(def.name) && ocl_tracks_assignment(def, factories.decls)) {
       tracked = tracked.append(def.name);
     }
   }
@@ -21057,12 +21086,19 @@ function ocl_facts(fn: parser.FuncDecl, factories: OclFactories, proofs: Cell[Ow
     rows = rows.append([]);
     types = types.append(def.spelling);
   }
-  let facts = OclFacts { updates: updates, names: util.name_index(names), rows: rows, factories: factories, proofs: proofs, inlines: [], types: types, tparams: tparams, summary: summarize, methods: methods };
+  let none_keys: string[] = [];
+  let facts = OclFacts { updates: updates, names: util.name_index(names), rows: rows, late: [], lent_keys: util.name_index(none_keys), lent_at: [], factories: factories, proofs: proofs, inlines: [], types: types, tparams: tparams, summary: summarize, methods: methods };
   // A local of plain value data is a copy, which has no lender.
   let copies: boolean[] = [];
   let targets: i32[] = [];
-  for def in defs {
-    targets = targets.append(if (ocl_unique(facts.names, def.name)) { facts.names.find(def.name) } else { -1 });
+  let at_def = util.minus_ones(names.len());
+  for d in 0..defs.len() {
+    let def = defs[d];
+    let target = if (ocl_unique(facts.names, def.name)) { facts.names.find(def.name) } else { -1 };
+    targets = targets.append(target);
+    if (target >= 0 && at_def[target] < 0 && !def.assignment) {
+      at_def = at_def.with(target, d);
+    }
     let spelling = if (def.spelling.len() > 0) { def.spelling } else { ast.expr_ty(def.value) };
     copies = copies.append(!summarize && !def.binder && ocl_plain(spelling, facts));
   }
@@ -21075,15 +21111,7 @@ function ocl_facts(fn: parser.FuncDecl, factories: OclFactories, proofs: Cell[Ow
     for i in 0..defs.len() {
       let at = targets[i];
       if (at >= 0) {
-        let loans = ocl_value(defs[i].value, facts);
-        if (copies[i]) {
-          loans = ocl_environment(loans);
-        }
-        if (defs[i].binder) {
-          loans = ocl_widen(loans);
-        } else if (facts.updates.has(defs[i].name)) {
-          loans = ocl_assignment_loans(loans, defs[i].name, facts.types[at], facts.factories.decls);
-        }
+        let loans = ocl_def_loans(defs, i, at, copies[i], at_def, facts);
         let grown = ocl_merge(facts.rows[at], loans);
         if (grown.len() > facts.rows[at].len()) {
           facts = OclFacts { ...facts, rows: facts.rows.with(at, grown) };
@@ -21092,10 +21120,107 @@ function ocl_facts(fn: parser.FuncDecl, factories: OclFactories, proofs: Cell[Ow
       }
     }
   }
+  facts = ocl_assigned_lenders(defs, targets, copies, at_def, OclFacts { ...facts, late: ocl_late_lenders(fn, defs, targets, copies, at_def, facts) });
   if (!summarize) {
     facts = ocl_inline_facts(fn, facts);
   }
   return facts;
+}
+
+// The loans that definition i gives to row at. An update folds a recursive
+// path by the declared type, or else by the type of the first value.
+function ocl_def_loans(defs: OclDef[], i: i32, at: i32, copy: boolean, at_def: i32[], facts: OclFacts): OclCapture[] {
+  let loans = ocl_value(defs[i].value, facts);
+  if (copy) {
+    loans = ocl_environment(loans);
+  }
+  if (defs[i].binder) {
+    return ocl_widen(loans);
+  }
+  if (facts.updates.has(defs[i].name)) {
+    let held = facts.types[at];
+    if (held.len() == 0 && at_def[at] >= 0) {
+      held = ocl_value_spelling(defs[at_def[at]].value);
+    }
+    return ocl_assignment_loans(loans, defs[i].name, held, facts.factories.decls);
+  }
+  return loans;
+}
+
+// The lenders of each row that only assignments give. A local that a
+// closure assigns keeps none: the walk does not see that assignment.
+function ocl_late_lenders(fn: parser.FuncDecl, defs: OclDef[], targets: i32[], copies: boolean[], at_def: i32[], facts: OclFacts): string[][] {
+  let all: string[] = [];
+  let walked: string[] = [];
+  for st in fn.body {
+    all = astwalk.fold_stmt_nodes(st, all, ocl_assign_target, astwalk.keep_names, astwalk.descend_all);
+    walked = astwalk.fold_stmt_nodes(st, walked, ocl_assign_target, astwalk.keep_names, astwalk.not_lambda);
+  }
+  let base: string[][] = [];
+  for r in 0..facts.rows.len() {
+    base = base.append([]);
+  }
+  for i in 0..defs.len() {
+    let at = targets[i];
+    if (at >= 0 && !(defs[i].assignment && facts.updates.has(defs[i].name))) {
+      for loan in ocl_def_loans(defs, i, at, copies[i], at_def, facts) {
+        base = base.with(at, base[at].append(loan.name));
+      }
+    }
+  }
+  let out: string[][] = [];
+  for at in 0..facts.rows.len() {
+    let late: string[] = [];
+    let name = facts.names.names[at];
+    if (facts.updates.has(name) && util.count_str(all, name) == util.count_str(walked, name)) {
+      for loan in facts.rows[at] {
+        if (loan.lent && !util.has_str(base[at], loan.name) && !util.has_str(late, loan.name)) {
+          late = late.append(loan.name);
+        }
+      }
+    }
+    out = out.append(late);
+  }
+  return out;
+}
+
+// The late lenders that each assignment gives. The holder's own late loans
+// are masked: a read of the holder carries its keys, and gives no new one.
+function ocl_assigned_lenders(defs: OclDef[], targets: i32[], copies: boolean[], at_def: i32[], own facts: OclFacts): OclFacts {
+  let keys: string[] = [];
+  let lent: string[][] = [];
+  for i in 0..defs.len() {
+    let at = targets[i];
+    if (at < 0 || !defs[i].assignment || facts.late[at].len() == 0) {
+      continue;
+    }
+    let held: OclCapture[] = [];
+    for loan in facts.rows[at] {
+      if (!util.has_str(facts.late[at], loan.name)) {
+        held = held.append(loan);
+      }
+    }
+    let names: string[] = [];
+    for loan in ocl_def_loans(defs, i, at, copies[i], at_def, OclFacts { ...facts, rows: facts.rows.with(at, held) }) {
+      if (util.has_str(facts.late[at], loan.name) && !util.has_str(names, loan.name)) {
+        names = names.append(loan.name);
+      }
+    }
+    keys = keys.append(ocl_assign_key(defs[i].name, defs[i].line, defs[i].col));
+    lent = lent.append(names);
+  }
+  return OclFacts { ...facts, lent_keys: util.name_index(keys), lent_at: lent };
+}
+
+function ocl_assign_key(target: string, line: i32, col: i32): string {
+  return target + ":" + util.i32_to_string(line) + ":" + util.i32_to_string(col);
+}
+
+function ocl_assign_target(st: ast.Stmt, own acc: string[]): string[] {
+  if let ast.StmtAssign(a) = st {
+    return acc.append(a.target);
+  }
+  return acc;
 }
 
 function ocl_type_params(fn: parser.FuncDecl): string[] {
@@ -21155,11 +21280,11 @@ function ocl_callback_value(e: ast.Expr, facts: OclFacts): boolean {
 }
 
 // The last-use and capture facts are computed on their first question.
-struct LastUses { known: boolean, keys: util.NameIndex, fn: parser.FuncDecl, typed_fn: parser.FuncDecl, ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, captures_known: boolean, capture_updates: util.NameIndex, capture_owners: util.NameIndex, capture_names: util.NameIndex, capture_rows: OclCapture[][], capture_inlines: OclCapture[], capture_types: string[], capture_tparams: string[] }
+struct LastUses { known: boolean, keys: util.NameIndex, fn: parser.FuncDecl, typed_fn: parser.FuncDecl, ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, captures_known: boolean, capture_updates: util.NameIndex, capture_owners: util.NameIndex, capture_names: util.NameIndex, capture_rows: OclCapture[][], capture_late: string[][], capture_lent_keys: util.NameIndex, capture_lent_at: string[][], capture_inlines: OclCapture[], capture_types: string[], capture_tparams: string[] }
 
 function lu_pending(fn: parser.FuncDecl, typed_fn: parser.FuncDecl, ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex): Cell[LastUses] {
   let none: string[] = [];
-  return cell_new(LastUses { known: false, keys: util.name_index(none), fn: fn, typed_fn: typed_fn, ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, captures_known: false, capture_updates: util.name_index(none), capture_owners: util.name_index(none), capture_names: util.name_index(none), capture_rows: [], capture_inlines: [], capture_types: [], capture_tparams: [] });
+  return cell_new(LastUses { known: false, keys: util.name_index(none), fn: fn, typed_fn: typed_fn, ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, captures_known: false, capture_updates: util.name_index(none), capture_owners: util.name_index(none), capture_names: util.name_index(none), capture_rows: [], capture_late: [], capture_lent_keys: util.name_index(none), capture_lent_at: [], capture_inlines: [], capture_types: [], capture_tparams: [] });
 }
 
 function ow_callback_facts(ctx: OwnCtx): OclFacts {
@@ -21171,10 +21296,10 @@ function ow_callback_facts(ctx: OwnCtx): OclFacts {
   }
   if (!lu.captures_known) {
     let facts = ocl_facts(annotate_func(lu.fn, ctx.factories.env), state.factories, ctx.value_proofs, false, Some(lu.lenders));
-    lu = LastUses { ...lu, captures_known: true, capture_updates: facts.updates, capture_owners: ow_capture_owners(facts, ctx), capture_names: facts.names, capture_rows: facts.rows, capture_inlines: facts.inlines, capture_types: facts.types, capture_tparams: facts.tparams };
+    lu = LastUses { ...lu, captures_known: true, capture_updates: facts.updates, capture_owners: ow_capture_owners(facts, ctx), capture_names: facts.names, capture_rows: facts.rows, capture_late: facts.late, capture_lent_keys: facts.lent_keys, capture_lent_at: facts.lent_at, capture_inlines: facts.inlines, capture_types: facts.types, capture_tparams: facts.tparams };
     ctx.last_use.set(lu);
   }
-  return OclFacts { updates: lu.capture_updates, names: lu.capture_names, rows: lu.capture_rows, factories: state.factories, proofs: ctx.value_proofs, inlines: lu.capture_inlines, types: lu.capture_types, tparams: lu.capture_tparams, summary: false, methods: None };
+  return OclFacts { updates: lu.capture_updates, names: lu.capture_names, rows: lu.capture_rows, late: lu.capture_late, lent_keys: lu.capture_lent_keys, lent_at: lu.capture_lent_at, factories: state.factories, proofs: ctx.value_proofs, inlines: lu.capture_inlines, types: lu.capture_types, tparams: lu.capture_tparams, summary: false, methods: None };
 }
 
 // Capture facts belong to the function. Index their owners once so checking
@@ -21279,7 +21404,9 @@ function ow_keep_stale_loans(moved: MovedEntry[], owner: string, line: i32, col:
     let holder = facts.names.names[i];
     if (ocl_unique(facts.names, holder) && ow_declared_before(decls, holder, line, col)) {
       for capture in facts.rows[i] {
-        if (capture.name == owner && !(capture.lent && ocl_callback_type(facts.types[i], facts.tparams))) {
+        // A late loan is stale only where an assignment gave it.
+        let given = !ow_late_loan(facts, holder, owner) || ow_moved_has(moved, ow_lent_key(holder, owner));
+        if (capture.name == owner && given && !(capture.lent && ocl_callback_type(facts.types[i], facts.tparams))) {
           out = ow_moved_add(out, ow_stale_loan(holder, owner), ow_moved_line(moved, owner), ow_moved_col(moved, owner));
         }
       }
@@ -21297,6 +21424,57 @@ function ow_ended_loan(holder: string, owner: string): string {
 
 function ow_is_ended_loan(key: string): boolean {
   return util.index_of_sub(key, "&") >= 0;
+}
+
+// An assignment gave holder a loan of owner. A late loan counts only where
+// this key holds. The key joins like a move: one path that sets it is
+// enough.
+function ow_lent_key(holder: string, owner: string): string {
+  return holder + "@" + owner;
+}
+
+function ow_is_lent_key(key: string): boolean {
+  return util.index_of_sub(key, "@") >= 0;
+}
+
+function ow_late_loan(facts: OclFacts, holder: string, owner: string): boolean {
+  let at = facts.names.find(holder);
+  return at >= 0 && at < facts.late.len() && ocl_unique(facts.names, holder) && util.has_str(facts.late[at], owner);
+}
+
+// The keys of an assignment to a.target. A whole new value drops the keys of
+// the old value first. An assignment that the facts did not record gives
+// each late loan of the holder.
+function ow_lend_assigned(m: MovedEntry[], a: ast.StmtAssign, ctx: OwnCtx): MovedEntry[] {
+  let facts = ow_callback_facts(ctx);
+  let at = facts.names.find(a.target);
+  if (at < 0 || at >= facts.late.len() || facts.late[at].len() == 0) {
+    return m;
+  }
+  let out = m;
+  if (ow_count_ident(a.value, a.target) == 0) {
+    out = ow_drop_lent_keys(out, a.target);
+  }
+  let given = facts.late[at];
+  let k = facts.lent_keys.find(ocl_assign_key(a.target, a.line, a.col));
+  if (k >= 0) {
+    given = facts.lent_at[k];
+  }
+  for owner in given {
+    out = ow_moved_add(out, ow_lent_key(a.target, owner), a.line, a.col);
+  }
+  return out;
+}
+
+function ow_drop_lent_keys(moved: MovedEntry[], holder: string): MovedEntry[] {
+  let head = holder + "@";
+  let out: MovedEntry[] = [];
+  for elem in moved {
+    if (!elem.mname.starts_with(head)) {
+      out = out.append(elem);
+    }
+  }
+  return out;
 }
 
 function ow_end_consumed_loans(m: MovedEntry[], before: MovedEntry[], a: ast.StmtAssign, ctx: OwnCtx): MovedEntry[] {
@@ -21325,15 +21503,30 @@ function ow_end_consumed_loans(m: MovedEntry[], before: MovedEntry[], a: ast.Stm
 }
 
 // A loop body can give a holder a new value, so a later iteration does not
-// see the ended loans of that holder.
-function ow_loop_entry(moved: MovedEntry[], body: ast.Stmt[]): MovedEntry[] {
+// see the ended loans of that holder, and it does see each late loan that
+// an assignment in the body gives.
+function ow_loop_entry(moved: MovedEntry[], body: ast.Stmt[], ctx: OwnCtx): MovedEntry[] {
   let names: string[] = [];
+  let assigned: string[] = [];
   for st in body {
     names = astwalk.fold_stmt_nodes(st, names, ow_bound_name, (e: ast.Expr, own acc: string[]): string[] => acc, astwalk.descend_all);
+    assigned = astwalk.fold_stmt_nodes(st, assigned, ocl_assign_target, astwalk.keep_names, astwalk.descend_all);
   }
   let out = moved;
   for name in names {
     out = ow_drop_ended_loans(out, name);
+  }
+  if (assigned.len() == 0) {
+    return out;
+  }
+  let facts = ow_callback_facts(ctx);
+  for name in assigned {
+    let at = facts.names.find(name);
+    if (at >= 0 && at < facts.late.len()) {
+      for owner in facts.late[at] {
+        out = ow_moved_add(out, ow_lent_key(name, owner), 0, 0);
+      }
+    }
   }
   return out;
 }
@@ -21567,9 +21760,13 @@ function ow_lent_diags(id: ast.ExprIdent, spelling: string, moved: MovedEntry[],
   let lends = ctx.lends.get();
   let reported: string[] = [];
   let out: util.Diag[] = [];
-  let loans = ocl_lookup(ow_callback_facts(ctx), id.name);
+  let facts = ow_callback_facts(ctx);
+  let loans = ocl_lookup(facts, id.name);
   for loan in loans {
     if (!loan.lent || util.has_str(reported, loan.name) || ow_moved_has(moved, ow_ended_loan(id.name, loan.name))) {
+      continue;
+    }
+    if (ow_late_loan(facts, id.name, loan.name) && !ow_moved_has(moved, ow_lent_key(id.name, loan.name))) {
       continue;
     }
     let key = loan.name;
@@ -21651,6 +21848,9 @@ function ow_taken_by_holder(takes: MovedEntry[], name: string, loans: OclCapture
 function ow_take(name: string, init: ast.Expr, before: MovedEntry[], after: MovedEntry[], ctx: OwnCtx): void {
   let fresh: MovedEntry[] = [];
   for elem in after {
+    if (ow_is_lent_key(elem.mname)) {
+      continue;
+    }
     let was = false;
     for b in before {
       was = was || b.mname == elem.mname && b.mline == elem.mline && b.mcol == elem.mcol;
@@ -21698,6 +21898,9 @@ function ow_mark_in_flight(before: MovedEntry[], after: MovedEntry[], ctx: OwnCt
   let flight = lends.in_flight;
   let grew = false;
   for elem in after {
+    if (ow_is_lent_key(elem.mname)) {
+      continue;
+    }
     let was = false;
     for b in before {
       was = was || b.mname == elem.mname && b.mline == elem.mline && b.mcol == elem.mcol;
@@ -28128,7 +28331,7 @@ function ow_branch_stmts(body: ast.Stmt[]): ast.Stmt[] {
 // reachable, and from each continue. Each break joins the moved set after
 // the loop. A jump to an outer loop goes on to that loop.
 function ow_loop(label: string, body: ast.Stmt[], entry: MovedEntry[], ctx: OwnCtx): OwnWalk {
-  let moved = ow_loop_entry(entry, body);
+  let moved = ow_loop_entry(entry, body, ctx);
   let depth = ctx.loops.len();
   let lctx = OwnCtx { ...ctx, in_loop: true, loops: ctx.loops.append(label), jumps: ow_fresh_jumps() };
   let r = ow_stmts(body, moved, lctx);
@@ -28166,7 +28369,7 @@ function ow_loop(label: string, body: ast.Stmt[], entry: MovedEntry[], ctx: OwnC
       if (ow_moved_has(moved, elem.mname)) {
         continue;
       }
-      if (elem.mname.starts_with("~") || ow_is_ended_loan(elem.mname)) {
+      if (elem.mname.starts_with("~") || ow_is_ended_loan(elem.mname) || ow_is_lent_key(elem.mname)) {
         continue;
       }
       let cut = util.index_of_sub(elem.mname, "#");
@@ -28510,7 +28713,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       if (ow_borrowed_replacement(a, actx)) {
         rv = OwnWalk { ...rv, diags: rv.diags.append(dg_at("E051", "assignment to owned binding \"" + lexical.source_name(a.target) + "\" must take an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one", ast.expr_line(a.value), ast.expr_col(a.value))) };
       }
-      let m = ow_end_consumed_loans(ow_drop_stale_loans(ow_moved_del(rv.moved, "~" + a.target), a.target), moved, a, ctx);
+      let m = ow_lend_assigned(ow_end_consumed_loans(ow_drop_stale_loans(ow_moved_del(rv.moved, "~" + a.target), a.target), moved, a, ctx), a, ctx);
       // A local that a callback captures is in moved only after a consume.
       if (ow_is_owned(ctx, a.target) || ow_moved_has(m, a.target)) {
         m = ow_keep_stale_loans(m, a.target, a.line, a.col, ctx);
@@ -28539,7 +28742,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       return OwnWalk { moved: m, diags: util.append_diags(util.append_diags(rc.diags, rt.diags), re.diags) };
     },
     ast.StmtWhile(w) => {
-      let rc = ru_expr(w.cond, ow_loop_entry(moved, w.body), ctx);
+      let rc = ru_expr(w.cond, ow_loop_entry(moved, w.body, ctx), ctx);
       let ld = ow_loop(w.label, w.body, rc.moved, ctx);
       return OwnWalk { moved: ld.moved, diags: util.append_diags(rc.diags, ld.diags) };
     },
@@ -40717,8 +40920,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       let out = lit_arg(m.scrutinee, s, st);
       let whole = check_expr(m.scrutinee, s);
       if let ast.ExprCall(call) = m.scrutinee {
-        let (enum_type, enum_state) = lit_enum_local(call, s, out);
-        if (!is_unknown(enum_type)) {
+        if (!ctor_name_taken(call, s)) {
+          let (enum_type, enum_state) = lit_checked_enum(call, s, out, whole, whole);
           whole = enum_type;
           out = enum_state;
         }
@@ -40747,16 +40950,20 @@ function lit_enum_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
   if (ctor_name_taken(c, s)) {
     return (none, st);
   }
-  if let typeinfo.TypeUnion(u) = check_expr(c, s) {
+  return lit_checked_enum(c, s, st, check_expr(c, s), none);
+}
+
+function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typeinfo.Type, fallback: typeinfo.Type): (typeinfo.Type, LitInfer) {
+  if let typeinfo.TypeUnion(u) = whole {
     let qualified = false;
     if let ast.ExprFieldAccess(fa) = c.callee {
       if let ast.ExprIdent(owner) = fa.obj {
         if (owner.name != u.name || s.known(owner.name)) {
-          return (none, st);
+          return (fallback, st);
         }
         qualified = true;
       } else {
-        return (none, st);
+        return (fallback, st);
       }
     }
     let args = u.args;
@@ -40797,7 +41004,7 @@ function lit_enum_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
       return (typeinfo.TypeUnion { ...u, args: args }, out);
     }
   }
-  return (none, st);
+  return (fallback, st);
 }
 
 // A constructor argument that is a tuple or array literal of unsettled

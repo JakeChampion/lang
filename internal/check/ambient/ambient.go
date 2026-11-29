@@ -27,7 +27,7 @@ var bagMethods = map[string]string{
 	"monotonic_ns": "instant",
 	"env":          "env",
 	"config_get":   "config",
-	"random_i32":   "random_i32",
+	"random_i32":   "next_i32",
 	"sleep_ms":     "sleep",
 	"sleep_ns":     "sleep",
 	"stat":         "stat",

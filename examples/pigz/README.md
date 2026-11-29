@@ -323,13 +323,6 @@ The messages and the exit codes are those of pigz 2.8. Some examples:
 - Speed: compression is not yet as fast as pigz (see the table). The
   causes that "Speed" gives are not fixed. Level 11 is about 1.5 times
   slower than pigz.
-
-- With `-N`, a header name that is not UTF-8 gives another output name.
-  pigz uses the bytes of the name. A Fern path is a `string`, which is
-  always UTF-8 (`docs/STRINGS-SOTA.md`). So the port puts U+FFFD in place
-  of each byte that is not UTF-8. A listing shows the bytes of the name,
-  as pigz does.
-
 ## Tests
 
 - `gz_test.fern`: the options, the environment variables, the names, the

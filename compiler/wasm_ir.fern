@@ -4622,24 +4622,32 @@ function wasm_lane_const(width: i32, text: string): string {
   return "    f64.const " + text + "\n    f64x2.splat\n";
 }
 
-// An op on integer lanes of 8, 16 or 32 bits. An op that a width does
-// not have is a refusal that names the op.
-function emit_wasm_lane_int(o: ir.Op): string {
+// An op on integer lanes of 8, 16, 32 or 64 bits. An op that a width does
+// not have is a refusal that names the op. `vtmp` is a v128 local.
+function emit_wasm_lane_int(o: ir.Op, vtmp: string): string {
   let w = o.width;
-  if (w != 8 && w != 16 && w != 32) {
+  if (w != 8 && w != 16 && w != 32 && w != 64) {
     return ircore.unsupported_op_refuse(o.kind_tag, "wasm");
   }
   let verbs: string[] = ["add", "sub", "add_sat_s", "add_sat_u", "sub_sat_s", "sub_sat_u", "min_s", "min_u", "max_s", "max_u", "avgr_u", "eq", "ne", "lt_s", "lt_u", "neg", "abs", "splat", "extract_lane_s", "extract_lane_u", "bitmask", "replace_lane", "mul", "shl", "shr_s", "shr_u"];
   let verb = verbs[o.kind_tag - ir.LANE_INT_FIRST];
   // Lanes of 32 bits have no saturating form and no average, and lanes
-  // of 8 bits have no multiply.
-  if (w == 32 && (verb.contains("_sat_") || verb == "avgr_u") || w == 8 && verb == "mul") {
+  // of 8 bits have no multiply. The other backends have only the
+  // add, the subtract, the negative, the compares and the shifts for
+  // lanes of 64 bits.
+  if (w == 32 && (verb.contains("_sat_") || verb == "avgr_u") || w == 8 && verb == "mul" || w == 64 && (verb.contains("_sat_") || verb.starts_with("min") || verb.starts_with("max") || verb == "avgr_u" || verb == "abs" || verb == "mul")) {
     return ircore.unsupported_op_refuse(o.kind_tag, "wasm");
   }
-  let shape = if (w == 8) { "i8x16" } else if (w == 16) { "i16x8" } else { "i32x4" };
+  if (w == 64 && verb == "lt_u") {
+    // i64x2.lt_s is a signed compare. Both sides have their top bit
+    // changed, so it gives the unsigned order.
+    let bias = "    i64.const 1\n    i64.const 63\n    i64.shl\n    i64x2.splat\n    v128.xor\n";
+    return bias + "    local.set " + vtmp + "\n" + bias + "    local.get " + vtmp + "\n    i64x2.lt_s\n";
+  }
+  let shape = if (w == 8) { "i8x16" } else if (w == 16) { "i16x8" } else if (w == 32) { "i32x4" } else { "i64x2" };
   if (verb.starts_with("extract_lane")) {
-    // A lane of 32 bits is the whole i32, so its read has no sign.
-    let read = if (w == 32) { "extract_lane" } else { verb };
+    // A lane of 32 or 64 bits is the whole scalar, so its read has no sign.
+    let read = if (w >= 32) { "extract_lane" } else { verb };
     return "    " + shape + "." + read + " " + util.i32_to_string(o.i32_imm) + "\n";
   }
   if (verb == "replace_lane") {
@@ -4673,7 +4681,7 @@ function wasm_lane_widen(low: boolean, w: i32): string {
 
 function emit_wasm_lane(o: ir.Op, cx: WasmOpCtx): string {
   if (ir.is_lane_int_kind(o.kind_tag)) {
-    return emit_wasm_lane_int(o);
+    return emit_wasm_lane_int(o, util.i32_to_string(cx.base + 5));
   }
   if (ir.is_lane_shape_kind(o.kind_tag)) {
     return emit_wasm_lane_shape(o);

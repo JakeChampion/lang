@@ -161,3 +161,59 @@ func TestIntegerLaneShapes(t *testing.T) {
 		}
 	}
 }
+
+// Lanes of 64 bits compare and shift a u64x2 lane with no sign and an
+// i64x2 lane with its sign, and they have no builtin that x86-64 cannot do
+// below AVX-512.
+func TestLongLaneBuiltins(t *testing.T) {
+	i := &Interp{Builtins: map[string]*Builtin{}}
+	i.registerLaneBuiltins()
+	bits := func(name string, args ...Value) [2]uint64 {
+		got, err := i.Builtins[name].Fn(i, args)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		l := got.(Lanes)
+		return [2]uint64{l.Bits[0], l.Bits[1]}
+	}
+	top := int64(-1 << 63)
+	u := intLanes(64, false, top, 1)
+	v := intLanes(64, false, 1, top)
+	if got := bits("__u64x2_lt", u, v); got != [2]uint64{0, ^uint64(0)} {
+		t.Errorf("unsigned lt = %x, want 0 and all ones", got)
+	}
+	s := intLanes(64, true, top, 1)
+	w := intLanes(64, true, 1, top)
+	if got := bits("__i64x2_lt", s, w); got != [2]uint64{^uint64(0), 0} {
+		t.Errorf("signed lt = %x, want all ones and 0", got)
+	}
+	if got := bits("__u64x2_shr", u, Number(65)); got != [2]uint64{1 << 62, 0} {
+		t.Errorf("unsigned shr by 65 = %x, want a shift by 1", got)
+	}
+	if got := bits("__i64x2_shr", s, Number(63)); got != [2]uint64{^uint64(0), 0} {
+		t.Errorf("signed shr by 63 = %x, want the sign of each lane", got)
+	}
+	if got := bits("__u64x2_shl", u, Number(1)); got != [2]uint64{0, 2} {
+		t.Errorf("shl = %x, want 0 and 2", got)
+	}
+	if mask, err := i.Builtins["__i64x2_bitmask"].Fn(i, []Value{w}); err != nil || mask != Number(2) {
+		t.Errorf("bitmask = %v, %v, want 2", mask, err)
+	}
+	if lane, err := i.Builtins["__u64x2_lane"].Fn(i, []Value{u, Number(0)}); err != nil || lane != Number(top) {
+		t.Errorf("lane = %v, %v, want the bits of 2^63", lane, err)
+	}
+	if sum, err := lanesBinary("+", u, u); err != nil || sum.(Lanes).Bits[0] != 0 || sum.(Lanes).Bits[1] != 2 {
+		t.Errorf("+ = %v, %v, want 0 and 2", sum, err)
+	}
+	if got := lanesNeg(w).Bits; got[0] != ^uint64(0) || got[1] != 1<<63 {
+		t.Errorf("neg = %x, want -1 and the smallest i64", got)
+	}
+	if _, err := lanesBinary("*", s, s); err == nil {
+		t.Error("lanes of 64 bits have no multiply")
+	}
+	for _, name := range []string{"__u64x2_min", "__u64x2_max", "__i64x2_min", "__i64x2_max", "__i64x2_abs", "__u64x2_add_sat", "__i64x2_sub_sat", "__u64x2_avg", "__u64x2_widen_lo", "__i64x2_widen_hi", "__u64x2_narrow", "__i64x2_narrow_u", "__u64x2_swizzle"} {
+		if _, ok := i.Builtins[name]; ok {
+			t.Errorf("%s is not a builtin", name)
+		}
+	}
+}
