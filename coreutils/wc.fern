@@ -6,6 +6,7 @@ import "std/io_buffered";
 import "std/io";
 import "std/utf8";
 import "./lib/gnu";
+import "./lib/locale";
 
 function opt_bytes(): i32 {
   return 1;
@@ -176,9 +177,48 @@ function count_words(c: Counts, st: Scan, s: u8[], space: u8[]): (Counts, Scan) 
   return (Counts { ...c, words: c.words + ends as i64 }, Scan { ...st, in_word: in_word });
 }
 
+// Keep a possible incomplete character across reads. At EOF those bytes
+// contribute to the byte count only, just like other encoding errors.
+function count_utf8_chars(chunk: u8[], tail: u8[]): (i64, u8[]) {
+  let bytes = if (tail.len() == 0) { chunk } else { tail.concat(chunk) };
+  let text = unsafe { string_from_bytes_unchecked(bytes) };
+  let count = 0i64;
+  let at = 0;
+  while (at < text.len()) {
+    let next = __ascii_run(text, at);
+    count += (next - at) as i64;
+    at = next;
+    if (at == text.len()) {
+      break;
+    }
+    if let Some(pair) = utf8.decode_at(text, at) {
+      count += 1i64;
+      at += pair.1;
+      continue;
+    }
+    let lead = text[at] as i32;
+    if (lead >= 194 && lead <= 244 && text.len() - at < 4) {
+      let width = if (lead < 224) { 2 } else if (lead < 240) { 3 } else { 4 };
+      if (text.len() - at < width) {
+        let end = at + 1;
+        while (end < text.len() && text[end] >= 128 as u8 && text[end] < 192 as u8) {
+          end += 1;
+        }
+        if (end == text.len()) {
+          return (count, array.slice(bytes, at, end));
+        }
+      }
+    }
+    at += 1;
+  }
+  return (count, []);
+}
+
 function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
   let c = zero_counts();
   let st = Scan { in_word: false, linepos: 0 as i64 };
+  let multibyte = show.chars && locale.utf8();
+  let tail: u8[] = [];
   let space = space_table();
   let other = other_table();
   while (true) {
@@ -194,6 +234,13 @@ function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
           return (c, None);
         }
         c = Counts { ...c, bytes: c.bytes + chunk.len() as i64 };
+        if (multibyte) {
+          let (chars, rest) = count_utf8_chars(chunk, tail);
+          c = Counts { ...c, chars: c.chars + chars };
+          tail = rest;
+        } else if (show.chars) {
+          c = Counts { ...c, chars: c.bytes };
+        }
         if (show.maxlen) {
           let r2: (Counts, Scan) = scan_width(c, st, chunk, other);
           c = r2.0;
@@ -462,7 +509,7 @@ function count_job(job: Job, show: Show, o: io_buffered.BufWriter, stdin_names: 
   if (job.path != "-") {
     r.close();
   }
-  let c = Counts { ...res.0, chars: res.0.bytes };
+  let c = res.0;
   match (res.1) {
     Some(e) => {
       w = gnu.error_out(w, job_label(job) + ": " + gnu.io_error_text(e));
