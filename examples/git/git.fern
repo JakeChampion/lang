@@ -4528,6 +4528,38 @@ function verify_pack_option(arg: string): string {
   return arg;
 }
 
+// Git keeps tabs and newlines in diagnostics and replaces other ASCII
+// control bytes with a question mark. UTF-8 bytes pass through unchanged.
+function switch_text(text: string): string {
+  let bytes = text.bytes();
+  for i in 0..bytes.len() {
+    let b = bytes[i];
+    if ((b < 32 && b != 9 && b != 10) || b == 127) {
+      bytes = bytes.with(i, b'?');
+    }
+  }
+  return unsafe { string_from_bytes_unchecked(bytes) };
+}
+
+function verify_pack_bad_switch(arg: string, at: i32): i32 {
+  let word = objects.part(arg, 1, arg.len());
+  if (word.len() >= 3 && (word.starts_with("no-") || "verbose".starts_with(word) || "stat-only".starts_with(word) || "object-format".starts_with(word))) {
+    eprint("error: did you mean `--" + switch_text(word) + "` (with two dashes)?");
+    return 129;
+  }
+  let b = arg[at];
+  if (b == b'-') {
+    eprint("error: unknown option `" + switch_text(objects.part(arg, at + 1, arg.len())) + "'");
+  } else if (b >= 128) {
+    eprint("error: unknown non-ascii option in string: `-" + switch_text(objects.part(arg, at, arg.len())) + "'");
+  } else {
+    let ch = switch_text(objects.part(arg, at, at + 1));
+    eprint("error: unknown switch `" + ch + "'");
+  }
+  eprint(VERIFY_PACK_USAGE);
+  return 129;
+}
+
 function verify_pack(argv: string[]): i32 {
   let verbose = false;
   let stats = false;
@@ -4557,7 +4589,7 @@ function verify_pack(argv: string[]): i32 {
         } else if (x[j] == b's') {
           stats = true;
         } else {
-          return usage();
+          return verify_pack_bad_switch(x, j);
         }
       }
     } else if (x.starts_with("--stat-only=") || x.starts_with("--no-stat-only=") || x.starts_with("--verbose=") || x.starts_with("--no-verbose=")) {
