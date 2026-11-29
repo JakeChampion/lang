@@ -3,6 +3,7 @@ package coreutils
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -67,6 +68,9 @@ func wcCases(t *testing.T) []invocation {
 		{name: "max line length", args: []string{"-L", f1}},
 		{name: "order is fixed not given", args: []string{"-Lc", f1}},
 		{name: "all five", args: []string{"-clmwL", f1}},
+		{name: "UTF-8 scalar and byte counts", args: []string{"-lmc"}, stdin: "aλ猫🌱\x00\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 split scalar and incomplete tail", args: []string{"-mc"}, stdin: strings.Repeat("a", 65535) + "🌱\xe2\x82", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 malformed sequences", args: []string{"-mc"}, stdin: "\xc0\x80\xed\xa0\x80\xffz\xe2a", env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "chars and bytes", args: []string{"-mc", f1}},
 		{name: "long bytes", args: []string{"--bytes", f1}},
 		{name: "long chars", args: []string{"--chars", f1}},
@@ -232,6 +236,12 @@ func wcCases(t *testing.T) []invocation {
 		if _, err := os.ReadFile(path); err == nil {
 			cases = append(cases, invocation{name: "bytes of " + path, args: []string{"-c", path}})
 		}
+	}
+	if runtime.GOOS == "linux" {
+		cases = append(cases,
+			invocation{name: "UTF-8 display columns", args: []string{"-Llm"}, stdin: "猫\t🌱\nλ\u0301\r界\x00\xff\f", env: []string{"LC_ALL=C.UTF-8"}},
+			invocation{name: "UTF-8 columns across reads", args: []string{"-L"}, stdin: strings.Repeat("x", 65534) + "🌱界", env: []string{"LC_ALL=C.UTF-8"}},
+		)
 	}
 	return cases
 }

@@ -216,6 +216,16 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				gitCompare(t, oracle, port, top, "", "cat-file", "-p", blob[:8])
 				gitCompare(t, oracle, port, top, blob[:8]+"\n", "cat-file", "--batch-check")
 			})
+			t.Run("cat-file tree path quoting", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				for _, value := range []string{"true", "false", "", "00", "invalid"} {
+					if _, stderr, code := oracle.run(t, work, "", "config", "core.quotePath", value); code != 0 {
+						t.Fatalf("setting core.quotePath: %s", stderr)
+					}
+					gitCompare(t, oracle, port, work, "", "cat-file", "-p", "HEAD:d")
+				}
+			})
 			for _, mode := range []string{"--batch", "--batch-check"} {
 				t.Run(mode, func(t *testing.T) { gitInteractiveBatch(t, oracle, port, top, blob, mode) })
 			}
@@ -278,6 +288,14 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-s", tree}},
 				{"", []string{"cat-file", "-t", "v1"}},
 				{"", []string{"cat-file", "-p", "v1"}},
+				{"", []string{"cat-file", "tag", "v1"}},
+				{"", []string{"cat-file", "commit", "v1"}},
+				{"", []string{"cat-file", "tree", "v1"}},
+				{"", []string{"cat-file", "blob", blob}},
+				{"", []string{"cat-file", "blob", "HEAD"}},
+				{"", []string{"cat-file", "--", "tree", "HEAD"}},
+				{"", []string{"cat-file", "tree", "--", "HEAD"}},
+				{"", []string{"cat-file", "unknown", "nosuch"}},
 				{"", []string{"cat-file", "-p", blob}},
 				{"", []string{"cat-file", "-s", blob}},
 				{"", []string{"cat-file", "-t", blob[:6]}},
@@ -287,6 +305,11 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-s", zero}},
 				{"", []string{"cat-file", "-e", "HEAD"}},
 				{"", []string{"cat-file", "-e", zero}},
+				{"info HEAD\ncontents " + blob + "\ninfo absent\n", []string{"cat-file", "--batch-command"}},
+				{"contents " + blob + "\x00flush\x00info HEAD", []string{"cat-file", "--batch-command", "-Z", "--buffer"}},
+				{"info HEAD\nunknown\n", []string{"cat-file", "--buffer", "--batch-command"}},
+				{"info HEAD\nflush\n", []string{"cat-file", "--batch-command"}},
+				{"\x00", []string{"cat-file", "-z", "--batch-command"}},
 				{"HEAD\nnosuch\n" + tree + "\n\nv1\n" + blob + "\n", []string{"cat-file", "--batch-check"}},
 				{"HEAD\nnosuch\n" + blob + "\nv1", []string{"cat-file", "--batch"}},
 				{"HEAD\x00line\nbreak\x00" + blob, []string{"cat-file", "--batch-check", "-z"}},

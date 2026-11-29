@@ -1267,7 +1267,10 @@ function order_bucket(lo: i32, maxp: i32): i32 {
   return lo;
 }
 
-function extend_loop_invariant_intervals(f: SFunc, def_pos: i32[], hi: i32[]): i32[] {
+// The header and the position of the branch of each back edge.
+struct BackEdges { head: i32[], end: i32[] }
+
+function back_edges(f: SFunc): BackEdges {
   let top: i32 = -1;
   for b in f.blocks {
     if (b.id > top) {
@@ -1308,21 +1311,33 @@ function extend_loop_invariant_intervals(f: SFunc, def_pos: i32[], hi: i32[]): i
     }
     lstart = lterm_pos + 1;
   }
-  if (edge_head.len() == 0) {
+  return BackEdges { head: edge_head, end: edge_end };
+}
+
+// The end of an interval from `d` to `hi` that a loop extends: a loop whose
+// header is in the interval keeps the value to its back edge.
+function loop_extended_end(e: BackEdges, d: i32, hi: i32): i32 {
+  for k in 0..e.head.len() {
+    if (d < e.head[k] && hi >= e.head[k] && e.end[k] > hi) {
+      hi = e.end[k];
+    }
+  }
+  return hi;
+}
+
+function extend_loop_invariant_intervals(f: SFunc, def_pos: i32[], hi: i32[]): i32[] {
+  let edges = back_edges(f);
+  if (edges.head.len() == 0) {
     return hi;
   }
-  let heads = sorted_i32(edge_head);
+  let heads = sorted_i32(edges.head);
   let vv = 0;
   while (vv < f.nvals && vv < hi.len()) {
     let d = def_pos[vv];
     if (d >= 0) {
       let first = first_above(heads, d);
       if (first < heads.len() && heads[first] <= hi[vv]) {
-        for e in 0..edge_head.len() {
-          if (d < edge_head[e] && hi[vv] >= edge_head[e] && edge_end[e] > hi[vv]) {
-            hi = hi.with(vv, edge_end[e]);
-          }
-        }
+        hi = hi.with(vv, loop_extended_end(edges, d, hi[vv]));
       }
     }
     vv += 1;
@@ -2992,8 +3007,12 @@ pub function split_spilled(f: SFunc, reg_of: i32[], fl: boolean[]): LoopSplit {
   return split_spilled_in_loops(f, reg_of, fl, at, latch, loops);
 }
 
-function split_spilled_in_loops(f: SFunc, reg_of: i32[], fl: boolean[], at: i32[], latch: i32[], loops: i32[]): LoopSplit {
-  let none = LoopSplit { f: f, cost: 0 };
+// The values in frame slots that are not floats, with the blocks of their
+// reads that are not phi reads. For each value, the block of its definition
+// and whether a phi reads it. `cells` counts the frame cells of the function.
+struct SpilledReads { cands: i32[], uses: i32[][], def_at: i32[], in_phi: boolean[], cells: i32 }
+
+function spilled_reads(f: SFunc, reg_of: i32[], fl: boolean[]): SpilledReads {
   let slot = util.minus_ones(f.nvals);
   let cands: i32[] = [];
   for v in 0..f.nvals {
@@ -3002,13 +3021,13 @@ function split_spilled_in_loops(f: SFunc, reg_of: i32[], fl: boolean[], at: i32[
       cands = cands.append(v);
     }
   }
-  if (cands.len() == 0) {
-    return none;
-  }
   let uses: i32[][] = cands.map((v: i32): i32[] => []);
   let def_at = util.minus_ones(cands.len());
   let in_phi = __alloc_bool(cands.len());
   let cells = 0;
+  if (cands.len() == 0) {
+    return SpilledReads { cands: cands, uses: uses, def_at: def_at, in_phi: in_phi, cells: cells };
+  }
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
     for ins in blk.insts {
@@ -3033,15 +3052,21 @@ function split_spilled_in_loops(f: SFunc, reg_of: i32[], fl: boolean[], at: i32[
       uses = uses.with(slot[t], uses[slot[t]].append(bi));
     }
   }
+  return SpilledReads { cands: cands, uses: uses, def_at: def_at, in_phi: in_phi, cells: cells };
+}
+
+function split_spilled_in_loops(f: SFunc, reg_of: i32[], fl: boolean[], at: i32[], latch: i32[], loops: i32[]): LoopSplit {
+  let none = LoopSplit { f: f, cost: 0 };
+  let sr = spilled_reads(f, reg_of, fl);
   let idom = immediate_dominators(f, at);
   let weights: i32[] = [];
   let cold: boolean[] = [];
   let plans: SplitPlan[] = [];
-  for c in 0..cands.len() {
-    if (in_phi[c] || def_at[c] < 0 || uses[c].len() == 0) {
+  for c in 0..sr.cands.len() {
+    if (sr.in_phi[c] || sr.def_at[c] < 0 || sr.uses[c].len() == 0) {
       continue;
     }
-    if let Some(p) = split_plan(f, at, idom, latch, loops, cands[c], def_at[c], uses[c]) {
+    if let Some(p) = split_plan(f, at, idom, latch, loops, sr.cands[c], sr.def_at[c], sr.uses[c]) {
       if (weights.len() == 0) {
         weights = weights_from_latches(latch);
         cold = cold_blocks_with_dominators(f, at, idom);
@@ -3049,7 +3074,7 @@ function split_spilled_in_loops(f: SFunc, reg_of: i32[], fl: boolean[], at: i32[
       // The reads in the loop come from a register after the split. A split
       // pays only when its store and its load weigh less than those reads.
       let reads = 0;
-      for u in uses[c] {
+      for u in sr.uses[c] {
         if (u >= p.head && u <= p.last) {
           reads += weights[u];
         }
@@ -3062,7 +3087,285 @@ function split_spilled_in_loops(f: SFunc, reg_of: i32[], fl: boolean[], at: i32[
   if (plans.len() == 0) {
     return none;
   }
-  return split_by(f, at, idom, plans, cells, weights, cold);
+  return split_by(f, at, idom, plans, sr.cells, weights, cold);
+}
+
+// One entry split: the value, the block that enters the loop, the blocks
+// whose reads take the copy, and the weight of those reads less the load.
+struct EntryPlan { v: i32, pre: i32, blocks: i32[], gain: i32 }
+
+// The function and its allocation with entry copies in saved registers.
+pub struct EntryHomes { f: SFunc, alloc: Alloc }
+
+// A value in a frame slot that one loop reads can keep a register in that
+// loop only. A copy at the end of the block before the loop loads it, and
+// the reads in the loop read the copy. The copy takes an integer register
+// of `saved`, which the function saves already, when no value holds that
+// register across the loop. So the allocation stays as it is, and the copy
+// is added to it. The copies with the most weight take registers first.
+pub function entry_homes(f: SFunc, a: Alloc, saved: i32[], fl: boolean[]): EntryHomes {
+  let none = EntryHomes { f: f, alloc: a };
+  if (saved.len() == 0 || f.blocks.len() < 3 || !any_below(a.reg_of, -1)) {
+    return none;
+  }
+  let at = block_positions(f);
+  let latch = furthest_latches(f, at);
+  // The position of each block, as the allocator counts them, and the end.
+  let starts: i32[] = [0];
+  for b in f.blocks {
+    starts = starts.append(starts[starts.len() - 1] + b.insts.len() + 1);
+  }
+  let edges = back_edges(f);
+  let spans = saved_spans(a, held_from(f, a, at, starts), saved);
+  // Only a loop with a saved register free across it can take a copy.
+  let loops: i32[] = [];
+  for h in 0..latch.len() {
+    if (latch[h] > h) {
+      let pre = entry_block(f, at, h);
+      if (pre >= 0) {
+        let lo = starts[pre] + f.blocks[pre].insts.len();
+        if (free_saved_reg(spans, lo, loop_extended_end(edges, lo, starts[latch[h] + 1] - 1), []) >= 0) {
+          loops = loops.append(h);
+        }
+      }
+    }
+  }
+  if (loops.len() == 0) {
+    return none;
+  }
+  let sr = spilled_reads(f, a.reg_of, fl);
+  let idom = immediate_dominators(f, at);
+  let weights = weights_from_latches(latch);
+  let plans: EntryPlan[] = [];
+  for c in 0..sr.cands.len() {
+    if (sr.def_at[c] < 0 || sr.uses[c].len() == 0) {
+      continue;
+    }
+    if let Some(e) = entry_plan(f, at, idom, latch, loops, weights, starts, sr.cands[c], sr.def_at[c], sr.uses[c], sr.in_phi[c]) {
+      plans = plans.append(e);
+    }
+  }
+  let copies: EntryCopy[] = [];
+  for k in by_gain(plans) {
+    let p = plans[k];
+    // The copy lives from the end of the block before the loop to the end
+    // of its last read block. A loop in that span keeps it longer.
+    let lo = starts[p.pre] + f.blocks[p.pre].insts.len();
+    let hi = loop_extended_end(edges, lo, starts[p.blocks[p.blocks.len() - 1] + 1] - 1);
+    let r = free_saved_reg(spans, lo, hi, copies);
+    if (r >= 0) {
+      copies = copies.append(EntryCopy { plan: p, lo: lo, hi: hi, reg: r });
+    }
+  }
+  if (copies.len() == 0) {
+    return none;
+  }
+  return with_entry_homes(f, a, copies);
+}
+
+// The one block before header `h` that enters its loop, or -1.
+function entry_block(f: SFunc, at: i32[], h: i32): i32 {
+  let pre = -1;
+  for p in f.blocks[h].preds {
+    let pb = position_of(at, p);
+    if (pb >= 0 && pb < h) {
+      if (pre >= 0) {
+        return -1;
+      }
+      pre = pb;
+    }
+  }
+  return pre;
+}
+
+// An entry copy, its span of positions and its register.
+struct EntryCopy { plan: EntryPlan, lo: i32, hi: i32, reg: i32 }
+
+// The first position at which each value holds its register. An edge move
+// writes a phi at the end of each block before it, which can come before
+// the phi.
+function held_from(f: SFunc, a: Alloc, at: i32[], starts: i32[]): i32[] {
+  let out = a.lo;
+  for b in f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == PHI && ins.result >= 0 && ins.result < out.len()) {
+        for p in b.preds {
+          let pb = position_of(at, p);
+          let end = if (pb >= 0) { starts[pb] + f.blocks[pb].insts.len() } else { -1 };
+          if (end >= 0 && end < out[ins.result]) {
+            out = out.with(ins.result, end);
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// The spans in which values hold each saved register of `regs`.
+struct SavedSpans { regs: i32[], lo: i32[][], hi: i32[][] }
+
+function saved_spans(a: Alloc, first: i32[], saved: i32[]): SavedSpans {
+  let lo: i32[][] = saved.map((r: i32): i32[] => []);
+  let hi: i32[][] = saved.map((r: i32): i32[] => []);
+  for v in 0..a.reg_of.len() {
+    let k = util.index_of_i32(saved, a.reg_of[v]);
+    if (k >= 0 && a.hi[v] >= 0) {
+      lo = lo.with(k, lo[k].append(first[v]));
+      hi = hi.with(k, hi[k].append(a.hi[v]));
+    }
+  }
+  return SavedSpans { regs: saved, lo: lo, hi: hi };
+}
+
+// A saved register that no value and no copy holds from `lo` to `hi`, or -1.
+function free_saved_reg(sp: SavedSpans, lo: i32, hi: i32, copies: EntryCopy[]): i32 {
+  for k in 0..sp.regs.len() {
+    if (!spans_meet(sp.lo[k], sp.hi[k], lo, hi)) {
+      let busy = false;
+      for c in copies {
+        busy = busy || c.reg == sp.regs[k] && c.lo <= hi && c.hi >= lo;
+      }
+      if (!busy) {
+        return sp.regs[k];
+      }
+    }
+  }
+  return -1;
+}
+
+function spans_meet(los: i32[], his: i32[], lo: i32, hi: i32): boolean {
+  for i in 0..los.len() {
+    if (los[i] <= hi && his[i] >= lo) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The copies go in, in the order of their positions, at the end of their
+// blocks. An old position moves by the count of copies at or before it.
+function with_entry_homes(f: SFunc, a: Alloc, copies: EntryCopy[]): EntryHomes {
+  let order: i32[] = [];
+  let used = __alloc_bool(copies.len());
+  for step in 0..copies.len() {
+    let k = -1;
+    for j in 0..copies.len() {
+      if (!used[j] && (k < 0 || copies[j].lo < copies[k].lo)) {
+        k = j;
+      }
+    }
+    used = used.with(k, true);
+    order = order.append(k);
+  }
+  let los = order.map((k: i32): i32 => copies[k].lo);
+  // After position i, the cold rows hold one row for each copy at or before
+  // i, so their count gives the move of i.
+  let cold: i32[] = [];
+  let bump: i32[] = [];
+  for i in 0..a.cold.len() {
+    for at in los {
+      if (at == i) {
+        cold = cold.append(COLD_NONE);
+      }
+    }
+    cold = cold.append(a.cold[i]);
+    bump = bump.append(cold.len() - i - 1);
+  }
+  let blocks = f.blocks;
+  let reg_of = a.reg_of;
+  let def_pos = moved_all(bump, los.len(), a.def_pos);
+  let lo = moved_all(bump, los.len(), a.lo);
+  let hi = moved_all(bump, los.len(), a.hi);
+  for i in 0..order.len() {
+    let c = copies[order[i]];
+    let p = c.plan;
+    let copy = f.nvals + i;
+    let pre = blocks[p.pre];
+    blocks = blocks.with(p.pre, SBlock { ...pre, insts: pre.insts.append(SInst { ir_kind: 0, kind_tag: COPY, result: copy, args: [p.v], imm: 0, str: "" }) });
+    for b in p.blocks {
+      blocks = blocks.with(b, reads_renamed(blocks[b], p.v, copy));
+    }
+    reg_of = reg_of.append(c.reg);
+    def_pos = def_pos.append(c.lo + i);
+    lo = lo.append(c.lo + i);
+    hi = hi.append(moved(bump, los.len(), c.hi));
+  }
+  let out = Alloc { reg_of: reg_of, def_pos: def_pos, lo: lo, hi: hi, cold: cold };
+  return EntryHomes { f: SFunc { ...f, blocks: blocks, nvals: f.nvals + order.len() }, alloc: out };
+}
+
+// Position `x` after the copies go in. `bump` gives the move of each old
+// position, and a position after the last moves by all `n` copies.
+function moved(bump: i32[], n: i32, x: i32): i32 {
+  if (x < 0) {
+    return x;
+  }
+  return x + (if (x < bump.len()) { bump[x] } else { n });
+}
+
+function moved_all(bump: i32[], n: i32, xs: i32[]): i32[] {
+  let out: i32[] = [];
+  for x in xs {
+    out = out.append(moved(bump, n, x));
+  }
+  return out;
+}
+
+// The plans in the order that entry_homes gives them registers.
+function by_gain(plans: EntryPlan[]): i32[] {
+  let out: i32[] = [];
+  let done = __alloc_bool(plans.len());
+  for step in 0..plans.len() {
+    let k = -1;
+    for i in 0..plans.len() {
+      if (!done[i] && (k < 0 || plans[i].gain > plans[k].gain)) {
+        k = i;
+      }
+    }
+    done = done.with(k, true);
+    out = out.append(k);
+  }
+  return out;
+}
+
+// The loop where a copy of `v` before the loop has the highest spill cost.
+// Each read in a block that the block before the loop dominates takes the
+// copy. The copy is a load in that block, so the reads must weigh more than
+// it. The cost is the weight they save squared over the positions of the
+// loop, as the allocator ranks values. A phi keeps its read of `v`, so
+// `in_phi` counts as a read outside the loop.
+function entry_plan(f: SFunc, at: i32[], idom: i32[], latch: i32[], loops: i32[], weights: i32[], starts: i32[], v: i32, def: i32, uses: i32[], in_phi: boolean): Option[EntryPlan] {
+  let best: Option[EntryPlan] = None;
+  let gain = 0;
+  let span = 1;
+  for h in loops {
+    let pre = entry_block(f, at, h);
+    if (pre < 0 || !reads_in(uses, h, latch[h]) || !dominated_by(idom, pre, def)) {
+      continue;
+    }
+    let blocks: i32[] = [];
+    let reads = 0;
+    let outside = in_phi;
+    for u in uses {
+      if (u >= h && u <= latch[h] && u != pre && dominated_by(idom, u, pre)) {
+        reads += weights[u];
+        if (blocks.len() == 0 || blocks[blocks.len() - 1] != u) {
+          blocks = blocks.append(u);
+        }
+      } else {
+        outside = true;
+      }
+    }
+    // With no read outside the loop, the copy only moves the definition.
+    let len = starts[latch[h] + 1] - starts[h];
+    if (outside && reads > weights[pre] && cmp_spill_cost(reads - weights[pre], len, gain, span) > 0) {
+      gain = reads - weights[pre];
+      span = len;
+      best = Some(EntryPlan { v: v, pre: pre, blocks: blocks, gain: reads - weights[pre] });
+    }
+  }
+  return best;
 }
 
 // The weight of the store and of the load that a split adds.
@@ -3216,11 +3519,11 @@ function split_by(f: SFunc, at: i32[], idom: i32[], plans: SplitPlan[], cells: i
 }
 
 // The block with each read of `from` reading `to`, except in the phi that
-// gives `keep`.
+// gives `keep`, when `keep` is a value.
 function renamed_in(b: SBlock, from: i32, to: i32, keep: i32): SBlock {
   let insts: SInst[] = [];
   for ins in b.insts {
-    if (ins.result == keep) {
+    if (keep >= 0 && ins.result == keep) {
       insts = insts.append(ins);
     } else {
       insts = insts.append(SInst { ...ins, args: ins.args.map((a: i32): i32 => if (a == from) { to } else { a }) });
@@ -3234,6 +3537,24 @@ function renamed_in(b: SBlock, from: i32, to: i32, keep: i32): SBlock {
     t = STerm { ...t, value: to };
   }
   return SBlock { ...b, insts: insts, term: t };
+}
+
+// A block of `uses` is from `lo` to `hi`.
+function reads_in(uses: i32[], lo: i32, hi: i32): boolean {
+  for u in uses {
+    if (u >= lo && u <= hi) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The block with each read of `from` changed to `to`. The reads of its phis
+// do not change, because they come from the edges into the block.
+function reads_renamed(b: SBlock, from: i32, to: i32): SBlock {
+  let insts = b.insts.map((ins: SInst): SInst => if (ins.kind_tag == PHI) { ins } else { SInst { ...ins, args: ins.args.map((a: i32): i32 => if (a == from) { to } else { a }) } });
+  let renamed = renamed_in(SBlock { ...b, insts: [] }, from, to, -1);
+  return SBlock { ...renamed, insts: insts };
 }
 
 // The preheader is empty and falls through to the header. The body has one

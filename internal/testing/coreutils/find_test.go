@@ -123,7 +123,9 @@ func findFoldedNameCases(t *testing.T) []invocation {
 	}
 	var cases []invocation
 	for _, locale := range []string{"C", "C.UTF-8"} {
-		for _, line := range []string{"-iname σ", "-iname k", "-iname k*", "-iname xä*", "-iname '*äy'", "-ipath '*ä*'", "-ilname '*Äy'"} {
+		for _, line := range []string{"-name '?'", "-name '??'", "-name '[[:alpha:]]'", "-name '[Σ]'", "-iname '[!σ]'",
+			"-ipath '*/?Ä?'", "-ilname '?[[:upper:]]?'",
+			"-iname σ", "-iname k", "-iname k*", "-iname xä*", "-iname '*äy'", "-ipath '*ä*'", "-ilname '*Äy'"} {
 			cases = append(cases, invocation{name: "find " + locale + " " + line, args: shellWords(line), dir: dir, env: []string{"LC_ALL=" + locale}})
 		}
 	}
@@ -1144,6 +1146,9 @@ func findOutputCases(dir string) []invocation {
 		{name: "find -fls /dev/stdout", args: []string{"-name", "old", "-fls", "/dev/stdout"}, dir: dir},
 		{name: "find errors and output merged", args: []string{"nosuch", ".", "-maxdepth", "1", "-name", "s*"}, merged: true, dir: dir},
 		{name: "find -exec output order", args: []string{"-maxdepth", "1", "-name", "s*", "-print", "-exec", "echo", "+{}", ";"}, merged: true, dir: dir},
+		{name: "find -d warns after the global option warning", args: []string{".", "-warn", "-name", "x", "-d"}, dir: dir},
+		{name: "find POSIX mode suppresses explicit warnings", args: []string{".", "-warn", "-name", "a/b", "-d"}, env: []string{"POSIXLY_CORRECT=1"}, dir: dir},
+		{name: "find empty POSIX mode suppresses terminal warnings", args: []string{".", "-name", "a/b", "-d"}, env: []string{"POSIXLY_CORRECT="}, ttyIn: true, dir: dir},
 		{name: "find warn on a terminal", args: []string{".", "-name", "x", "-maxdepth", "1"}, ttyIn: true, dir: dir},
 		{name: "find nowarn on a terminal", args: []string{".", "-nowarn", "-name", "x", "-maxdepth", "1"}, ttyIn: true, dir: dir},
 		{name: "find to a closed stdout", args: []string{"-maxdepth", "0"}, stdout: stdoutClosed, dir: dir},

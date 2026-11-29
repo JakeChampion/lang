@@ -795,26 +795,6 @@ function ident_or_keyword(name: string, start_line: i32, start_col: i32): Token 
   return ident_tok(name, start_line, start_col);
 }
 
-function dec_str(v: i32): string {
-  if (v == 0) {
-    return "0";
-  }
-  let rev: u8[] = [];
-  while (v > 0) {
-    rev = rev.append((48 + v % 10) as u8);
-    v /= 10;
-  }
-  let out = "";
-  let i = rev.len() - 1;
-  while (i >= 0) {
-    unsafe {
-      out += string_from_bytes_unchecked([rev[i]]);
-    }
-    i -= 1;
-  }
-  return out;
-}
-
 struct Utf8 { val: i32, len: i32 }
 
 function decode_utf8(src: string, i: i32, n: i32): Utf8 {
@@ -1040,27 +1020,6 @@ function upper_hex(v: i32): string {
   return out;
 }
 
-function utf8_encode(v: i32): string {
-  if (v < 128) {
-    unsafe {
-      return string_from_bytes_unchecked([v as u8]);
-    }
-  }
-  if (v < 2048) {
-    unsafe {
-      return string_from_bytes_unchecked([(192 | v >> 6) as u8, (128 | v & 63) as u8]);
-    }
-  }
-  if (v < 65536) {
-    unsafe {
-      return string_from_bytes_unchecked([(224 | v >> 12) as u8, (128 | v >> 6 & 63) as u8, (128 | v & 63) as u8]);
-    }
-  }
-  unsafe {
-    return string_from_bytes_unchecked([(240 | v >> 18) as u8, (128 | v >> 12 & 63) as u8, (128 | v >> 6 & 63) as u8, (128 | v & 63) as u8]);
-  }
-}
-
 function closing_quote_ahead(l: Lex): boolean {
   let j = l.i;
   while (j < l.n && l.src[j] != b'\n') {
@@ -1123,7 +1082,7 @@ function scan_quoted(own l: Lex, is_byte: boolean, start_line: i32, start_col: i
   }
   l = l.advance();
   let raw = slice_unchecked(l.src, begin, l.i).to_owned();
-  return NumResult { lex: l, tok: quoted_tok(dec_str(val), suffix, raw, start_line, start_col) };
+  return NumResult { lex: l, tok: quoted_tok(val.to_string(), suffix, raw, start_line, start_col) };
 }
 
 const STRING_STOP: u8[] = [
@@ -1159,7 +1118,7 @@ function scan_string(own l: Lex, start_line: i32, start_col: i32): NumResult {
       if (ev.err.len() > 0) {
         return NumResult { lex: l, tok: error_tok(ev.err, start_line, start_col) };
       }
-      out += utf8_encode(ev.val);
+      out += utf8.encode(ev.val as char);
       continue;
     }
     let re = __scan_set(l.src, l.i, STRING_STOP);
@@ -1196,7 +1155,7 @@ function scan_fstring(own l: Lex, start_line: i32, start_col: i32): NumResult {
       if (ev.err.len() > 0) {
         return NumResult { lex: l, tok: error_tok(ev.err, start_line, start_col) };
       }
-      lit += utf8_encode(ev.val);
+      lit += utf8.encode(ev.val as char);
       have_lit = true;
       continue;
     }

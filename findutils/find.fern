@@ -307,7 +307,7 @@ struct Pred { kind: i32, l: i32, r: i32, cmp: i32, a: i32, b: i32, num: i64, num
 
 // A compiled -name or -path pattern. `lit` is the fixed part for the fast
 // kinds. `fold` compares without case.
-struct Glob { kind: i32, lit: u8[], pat: string, fold: boolean, wide: Option[string] }
+struct Glob { kind: i32, lit: u8[], pat: string, fold: boolean, wide: Option[string], chars: Option[char[]], c_collation: boolean }
 
 // One piece of a -printf format: text, or a directive with its flags.
 struct Piece { text: u8[], dir: i32, sub: i32, flags: string, width: i32, prec: i32 }
@@ -329,6 +329,7 @@ struct Opts {
   depth_first: boolean,
   xdev: boolean,
   warn: boolean,
+  posixly_correct: boolean,
   ignore_race: boolean,
   regextype: i32,
   now: i64,
@@ -625,7 +626,7 @@ function folded_text(text: string, at: i32, end: i32): Option[string] {
 
 function literal_glob(kind: i32, pat: string, lo: i32, hi: i32, fold: boolean): Glob {
   let wide = if (fold && locale.utf8()) { folded_text(pat, lo, hi) } else { None };
-  return Glob { kind: kind, lit: bytes_of(pat, lo, hi), pat: pat, fold: fold, wide: wide };
+  return Glob { kind: kind, lit: bytes_of(pat, lo, hi), pat: pat, fold: fold, wide: wide, chars: None, c_collation: false };
 }
 
 function glob_new(pat: string, fold: boolean): Glob {
@@ -642,7 +643,10 @@ function glob_new(pat: string, fold: boolean): Glob {
   if (n >= 2 && pat[0] == b'*' && pat[n - 1] == b'*' && plain(pat, 1, n - 1)) {
     return literal_glob(G_ANY, pat, 1, n - 1, fold);
   }
-  return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None };
+  let chars = if (locale.utf8() && utf8.is_valid(pat)) { Some(pat.chars()) } else { None };
+  let collate = locale.category_name("LC_COLLATE").to_ascii_lower();
+  let c_collation = target_os() == "linux" && (collate == "c" || collate == "posix" || collate == "c.utf-8" || collate == "c.utf8");
+  return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None, chars: chars, c_collation: c_collation };
 }
 
 function byte_eq(a: i32, b: i32, fold: boolean): boolean {
@@ -707,8 +711,12 @@ function glob_match(g: Glob, s: string, lo: i32): boolean {
   if (g.kind == G_ANY) {
     return lit_in(s, lo, s.len(), g.lit, g.fold);
   }
-  let text = slice_unchecked(s, lo, s.len()) + "";
-  return fnmatch.fnmatch(g.pat, text, g.fold);
+  if let Some(chars) = g.chars {
+    if (__ascii_run(s, lo) < s.len() || __ascii_run(g.pat, 0) < g.pat.len()) {
+      return fnmatch.fnmatch_wide(g.pat, chars, slice_unchecked(s, lo, s.len()).to_owned(), g.fold, g.c_collation);
+    }
+  }
+  return fnmatch.fnmatch_from(g.pat, s, lo, g.fold);
 }
 
 // ---------------------------------------------------------------------------
@@ -1069,7 +1077,7 @@ function path_test(own ps0: Parser, name: string, fold: boolean, kind: i32): Par
   let (pat, ps) = arg_of(ps0, name);
   let pattern = glob_new(pat, fold);
   let rate = pattern_rate(pat, false);
-  if (kind == P_PATH && pat.ends_with("/") && env("POSIXLY_CORRECT") == None) {
+  if (kind == P_PATH && pat.ends_with("/") && !ps.o.posixly_correct) {
     if (!ps.start_paths.any((path: string): boolean => glob_match(pattern, path, 0))) {
       warn(name + " " + pat + " will not match anything because it ends with /.");
       rate = 0.00000001;
@@ -1847,7 +1855,11 @@ function simple_option(own ps0: Parser, name: string): Parser {
   } else if (name == "-noignore_readdir_race") {
     o = Opts { ...o, ignore_race: false };
   }
-  return global_option(Parser { ...ps, o: o }, name);
+  ps = global_option(Parser { ...ps, o: o }, name);
+  if (name == "-d" && ps.o.warn) {
+    warn("the -d option is deprecated; please use -depth instead, because the latter is a POSIX-compliant feature.");
+  }
+  return ps;
 }
 
 // A positional option: it acts on what comes after it and is not warned of.
@@ -1856,7 +1868,7 @@ function positional_option(own ps: Parser, name: string): Parser {
   if (name == "-follow") {
     o = Opts { ...o, follow: FOLLOW_ALL };
   } else if (name == "-warn") {
-    o = Opts { ...o, warn: true };
+    o = Opts { ...o, warn: !o.posixly_correct };
   } else if (name == "-nowarn") {
     o = Opts { ...o, warn: false };
   } else if (name == "-daystart") {
@@ -4947,7 +4959,7 @@ function walk_top(p: Prog, own r1: Run, path: string): Run {
 function opts_new(): Opts {
   let ms = now_unix_ms();
   let ns = now_ns();
-  return Opts { follow: FOLLOW_NEVER, maxdepth: 2147483647, mindepth: 0, depth_first: false, xdev: false, warn: false, ignore_race: false, regextype: RX_EMACS, now: ns / 1000000000i64, now_nsec: ns % 1000000000i64, daystart: false, files0: "", has_files0: false, delete: false, prune: false, explicit_depth: false, dbg: 0, level: 2 };
+  return Opts { follow: FOLLOW_NEVER, maxdepth: 2147483647, mindepth: 0, depth_first: false, xdev: false, warn: false, posixly_correct: env("POSIXLY_CORRECT") != None, ignore_race: false, regextype: RX_EMACS, now: ns / 1000000000i64, now_nsec: ns % 1000000000i64, daystart: false, files0: "", has_files0: false, delete: false, prune: false, explicit_depth: false, dbg: 0, level: 2 };
 }
 
 // The options before the paths: -H, -L, -P, -D and -O.
@@ -5131,7 +5143,7 @@ function main(): i32 {
   let argv = args();
   let o = opts_new();
   if (stdin().isatty()) {
-    o = Opts { ...o, warn: true };
+    o = Opts { ...o, warn: !o.posixly_correct };
   }
   let (first, o2) = leading_options(argv, o);
   if ((o2.dbg & D_TIME) != 0) {
