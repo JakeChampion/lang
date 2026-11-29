@@ -141,11 +141,14 @@ function test_compile_options(): test.TestOutcome {
     [
       matches("*.TXT", git_options(true), ["a.txt", "A.TxT", "a.tx"]),
       matches("[A-C]x", git_options(true), ["bx", "BX"]),
+      matches("[!a-c]", git_options(true), ["a", "B", "c", "D", "-"]),
+      matches("[^B]", git_options(true), ["b", "B", "a"]),
+      matches("[^B]", git_options(false), ["b", "B", "a"]),
       matches("*.c", plain, ["a/b.c", "b.c"]),
       matches("a?c", plain, ["a/c"]),
       matches("a\\b", plain, ["a\\b"]),
     ],
-    ["110", "11", "11", "1", "1"],
+    ["110", "11", "00011", "001", "101", "11", "1", "1"],
   );
 }
 

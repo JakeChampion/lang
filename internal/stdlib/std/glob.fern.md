@@ -446,7 +446,7 @@ function __glob_ranges(pattern: string, start: i32): Result[(i32[], i32), GlobEr
 }
 
 // A class from the `[` at `p.at`, added as a table of 256 bytes.
-function __glob_class_at(p: GlobParse, pattern: string): Result[GlobParse, GlobError] {
+function __glob_class_at(p: GlobParse, pattern: string, fold: boolean): Result[GlobParse, GlobError] {
   let at = p.at + 1;
   let negated = at < pattern.len() && (pattern[at] == b'!' || pattern[at] == b'^');
   if (negated) {
@@ -464,6 +464,10 @@ function __glob_class_at(p: GlobParse, pattern: string): Result[GlobParse, GlobE
   while (k < ranges.len()) {
     for b in ranges[k]..ranges[k + 1] + 1 {
       table = table.with(b, in_class);
+      if (fold) {
+        let byte = b as u8;
+        table = table.with(byte.to_ascii_lower() as i32, in_class).with(byte.to_ascii_upper() as i32, in_class);
+      }
     }
     k += 2;
   }
@@ -519,7 +523,7 @@ function __glob_step(p: GlobParse, pattern: string, opts: GlobOptions): Result[G
   return match (c) {
     b'?' => Ok(GlobParse { ...__glob_push(p, GLOB_ANY, 0), at: p.at + 1 }),
     b'*' => Ok(__glob_star_at(p, pattern)),
-    b'[' => __glob_class_at(p, pattern),
+    b'[' => __glob_class_at(p, pattern, opts.case_insensitive),
     b'{' => __glob_open(p, pattern),
     b'}' => __glob_close_group(p, pattern),
     b',' => Ok(__glob_comma(p)),
@@ -699,8 +703,7 @@ function __glob_base(text: string): i32 {
 }
 
 function __glob_member(g: Glob, class: i32, b: u8): boolean {
-  let base = class * 256;
-  return g.classes[base + b as i32] == 1 || g.fold && (g.classes[base + b.to_ascii_lower() as i32] == 1 || g.classes[base + b.to_ascii_upper() as i32] == 1);
+  return g.classes[class * 256 + b as i32] == 1;
 }
 
 // Whether one byte `b` lets state `i` of a single-state token advance.
