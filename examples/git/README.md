@@ -10,6 +10,7 @@ revisions, and seven commands.
 
 ```
 git hash-object [-w] [-t KIND] [--literally] [--stdin] [FILE...]
+git hash-object [-w] [-t KIND] --stdin-paths [--no-filters]
 git cat-file TYPE NAME
 git cat-file (-t | -s | -p | -e) NAME
 git cat-file (--batch | --batch-check) [--batch-all-objects] [-z | -Z]
@@ -27,7 +28,9 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 ```
 
 - `hash-object` prints the name of the object for each file, and for the
-  standard input with `--stdin`. With `-w` it writes the object to the
+  standard input with `--stdin`. With `--stdin-paths` it hashes one file per
+  input line. A double-quoted name accepts Git’s C-style escapes. File hashing
+  uses the file bytes directly. With `-w` it writes the object to the
   store. A commit, a tree and a tag get the checks of `git fsck`, with the
   messages of git, before the port prints or writes them. `--literally`
   takes an object of any form and any kind.
@@ -44,6 +47,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 - `rev-parse --revs-only`, `--no-revs`, `--flags` and `--no-flags` filter the remaining arguments. The filters can be combined.
 - `rev-parse --abbrev-ref[=strict|loose]` prints a shortened ref name. The default follows `core.warnAmbiguousRefs`.
 - `rev-parse --sq` shell-quotes revisions, flags and filenames for use as arguments.
+- `rev-parse --all`, `--branches`, `--tags`, `--remotes` and `--glob=PATTERN` list matching references. `--exclude=PATTERN` filters the next listing.
 - `rev-parse --disambiguate=PREFIX` lists matching object IDs in hexadecimal order.
 - `rev-parse` prints the full name of each revision. A range gives the
   names of its two ends, `A...B` adds the merge bases, and `A^@`, `A^!`

@@ -198,7 +198,7 @@ function matches(l: Line, path: string): boolean {
     if (l.ends_with) {
       return name.ends_with(objects.part(l.pattern, 1, l.pattern.len()));
     }
-    return wildmatch(l.pattern.bytes(), 0, name.bytes(), 0, false) == MATCH;
+    return wildmatch_string(l.pattern, name);
   }
   let pattern = l.pattern;
   let prefix = l.prefix;
@@ -222,6 +222,11 @@ function matches(l: Line, path: string): boolean {
     name = objects.part(name, prefix, name.len());
   }
   return wildmatch(pattern.bytes(), 0, name.bytes(), 0, true) == MATCH;
+}
+
+// Git wildmatch without WM_PATHNAME, where a star also matches slashes.
+pub function wildmatch_string(pattern: string, name: string): boolean {
+  return wildmatch(pattern.bytes(), 0, name.bytes(), 0, false) == MATCH;
 }
 
 // The results of `dowild` of git.
