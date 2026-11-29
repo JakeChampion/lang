@@ -30,7 +30,13 @@ func unexpandCases(t *testing.T) []invocation {
 	big := tabFile(t, dir, "big", strings.Repeat("        col     col\n", 20000))
 	plain := tabFile(t, dir, "plain", strings.Repeat("noblanks\n", 20000))
 
+	firstByte := tabFile(t, dir, "lead-byte", "\xe7")
+	lastBytes := tabFile(t, dir, "continuations", "\x8c\xab    x\n")
 	cases := []invocation{
+		{name: "UTF-8 pending blanks", args: []string{"-t4"}, stdin: "　　x\nxx　\ty\na　b\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 initial blanks", args: []string{"--first-only", "-t4"}, stdin: "　　x    y\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 widths and backspace", args: []string{"-a"}, stdin: "a\u0301犬\b      x\n\xff       y\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 operand boundaries", args: []string{"-t4", firstByte, lastBytes}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "leading blanks", args: []string{lead}},
 		{name: "blanks after a word are left alone", args: []string{mid}},
 		{name: "too few blanks to reach a stop", args: []string{short}},

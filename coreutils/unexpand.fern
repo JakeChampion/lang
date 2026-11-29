@@ -1,6 +1,8 @@
 import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/bre";
+import "./lib/locale";
 import "./lib/tabs";
 
 function opt_tabs(): i32 {
@@ -109,12 +111,120 @@ pub function main(): i32 {
   return run(files, stops, all && !first_only);
 }
 
+// Pending blanks occupy a contiguous input span. GNU can replace only the
+// first byte by a tab when the first pending blank ended at a tab stop.
+function flush_blanks(h: usize, buf: u8[], start: i32, count: i32, first_tab: boolean): void {
+  if (count == 0) {
+    return;
+  }
+  if (first_tab) {
+    buf_push_byte(h, 9);
+    buf_push_bytes_range(h, buf, start + 1, start + count);
+  } else {
+    buf_push_bytes_range(h, buf, start, start + count);
+  }
+}
+
+struct Classes { blanks: u8[], widths: u8[], ascii_blanks: u8[], ascii_widths: u8[] }
+
+function wide_line(h: usize, buf: u8[], lo: i32, hi: i32, ends: i32[], stops: tabs.Tabs, all: boolean, classes: Classes): void {
+  let column = 0u64;
+  let idx = 0;
+  let pending = 0;
+  let start = lo;
+  let at_stop = false;
+  let prev_blank = true;
+  let file = 0;
+  let p = lo;
+  while (p < hi) {
+    let (cp, n) = if (buf[p] < 128u8) { (buf[p] as i32, 1) } else { bre.utf8_decode(buf, p) };
+    while (file < ends.len() && ends[file] <= p) {
+      file += 1;
+    }
+    if (file < ends.len() && p + n > ends[file]) {
+      cp = -1;
+      n = 1;
+    }
+    let ascii = cp >= 0 && cp < 128;
+    let blank = if (ascii) { classes.ascii_blanks[cp] != 0u8 } else { locale.glibc_class_member(classes.blanks, cp) };
+    let first_tab = false;
+    let emit = true;
+    if (blank) {
+      let (target, next_idx) = stops.next_column(column, idx);
+      idx = next_idx;
+      if (target == 0u64) {
+        flush_blanks(h, buf, start, pending, pending > 1 && at_stop);
+        buf_push_bytes_range(h, buf, p, hi);
+        return;
+      }
+      if (cp == 9) {
+        column = target;
+      } else {
+        column += if (ascii) { classes.ascii_widths[cp] as u64 } else { locale.glibc_width(classes.widths, cp, 1) as u64 };
+        if (!(prev_blank && column >= target)) {
+          if (column == target) {
+            at_stop = true;
+          }
+          if (pending == 0) {
+            start = p;
+          }
+          pending += n;
+          p += n;
+          prev_blank = true;
+          continue;
+        }
+        buf_push_byte(h, 9);
+        emit = false;
+      }
+      pending = if (at_stop) { 1 } else { 0 };
+      first_tab = true;
+    } else if (cp == 8) {
+      if (column > 0u64) {
+        column -= 1u64;
+      }
+      if (idx > 0) {
+        idx -= 1;
+      }
+    } else {
+      column += if (ascii) { classes.ascii_widths[cp] as u64 } else if (cp < 0) { 1u64 } else { locale.glibc_width(classes.widths, cp, 1) as u64 };
+    }
+    if (pending > 0) {
+      flush_blanks(h, buf, start, pending, first_tab || pending > 1 && at_stop);
+      pending = 0;
+      at_stop = false;
+    }
+    if (!all && !blank) {
+      buf_push_bytes_range(h, buf, p, hi);
+      return;
+    }
+    if (emit) {
+      buf_push_bytes_range(h, buf, p, p + n);
+    }
+    p += n;
+    prev_blank = blank;
+  }
+  flush_blanks(h, buf, start, pending, pending > 1 && at_stop);
+}
+
 function run(files: string[], stops: tabs.Tabs, convert_all: boolean): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
   let pad = "        ";
   let ok = true;
   let step = stops.size;
+  let wide = target_os() == "linux" && locale.utf8();
+  let blanks = if (wide) { locale.glibc_blanks() } else { [] };
+  let widths = if (wide) { locale.glibc_widths() } else { [] };
+  let ascii_blanks: u8[] = [];
+  let ascii_widths: u8[] = [];
+  if (wide) {
+    for cp in 0..128 {
+      ascii_blanks = ascii_blanks.append(if (locale.glibc_class_member(blanks, cp)) { 1u8 } else { 0u8 });
+      ascii_widths = ascii_widths.append(if (cp == 0) { 0u8 } else { locale.glibc_width(widths, cp, 1) as u8 });
+    }
+  }
+  let classes = Classes { blanks: blanks, widths: widths, ascii_blanks: ascii_blanks, ascii_widths: ascii_widths };
+  let file_ends: i32[] = [];
 
   let fi = 0;
   let have_reader = false;
@@ -198,6 +308,9 @@ function run(files: string[], stops: tabs.Tabs, convert_all: boolean): i32 {
               r = stdin();
             }
             have_reader = false;
+            if (wide && carry != 0 as usize) {
+              file_ends = file_ends.append(buf_len(carry));
+            }
           }
         }
       }
@@ -234,7 +347,10 @@ function run(files: string[], stops: tabs.Tabs, convert_all: boolean): i32 {
     pos = j + 1;
 
     let lead = buf[lo] as i32;
-    if (!convert_all && lead != 32 && lead != 9) {
+    if (wide) {
+      wide_line(h, buf, lo, hi, file_ends, stops, convert_all, classes);
+      file_ends = [];
+    } else if (!convert_all && lead != 32 && lead != 9) {
       buf_push_bytes_range(h, buf, lo, hi);
     } else {
       let end = hi;
