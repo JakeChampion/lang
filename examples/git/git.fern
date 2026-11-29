@@ -128,6 +128,32 @@ function repo_or_fail(): (refs.Repo[], i32) {
   return (setup.repo, 0);
 }
 
+function bad_switch(arg: string, at: i32, help: string, long_names: string[]): i32 {
+  let word = objects.part(arg, 1, arg.len());
+  let suggest = word.starts_with("no-");
+  for name in long_names {
+    if (name.starts_with(word)) {
+      suggest = true;
+      break;
+    }
+  }
+  if (word.len() >= 3 && suggest) {
+    eprint("error: did you mean `--" + switch_text(word) + "` (with two dashes)?");
+    return 129;
+  }
+  let b = arg[at];
+  if (b == b'-') {
+    eprint("error: unknown option `" + switch_text(objects.part(arg, at + 1, arg.len())) + "'");
+  } else if (b >= 128) {
+    eprint("error: unknown non-ascii option in string: `-" + switch_text(objects.part(arg, at, arg.len())) + "'");
+  } else {
+    let ch = switch_text(objects.part(arg, at, at + 1));
+    eprint("error: unknown switch `" + ch + "'");
+  }
+  eprint(help);
+  return 129;
+}
+
 // ---- hash-object ----
 
 const HASH_USAGE: string = "usage: git hash-object [-t <type>] [-w] [--path=<file> | --no-filters]\n                       [--stdin [--literally]] [--] <file>...\n   or: git hash-object [-t <type>] [-w] --stdin-paths [--no-filters]\n\n    -t <type>             object type\n    -w                    write the object into the object database\n    --[no-]stdin          read the object from stdin\n    --[no-]stdin-paths    read file names from stdin\n    --no-filters          store file as is without filters\n    --filters             opposite of --no-filters\n    --[no-]literally      just hash any random garbage to create corrupt objects for debugging Git\n    --[no-]path <file>    process file as it were from this path\n";
@@ -173,7 +199,7 @@ function hash_args(argv: string[]): Result[HashArgs, i32] {
           }
           break;
         } else {
-          return Err(usage());
+          return Err(bad_switch(x, j, HASH_USAGE, ["stdin", "stdin-paths", "literally", "path"]));
         }
       }
     } else if (flags && x.starts_with("--")) {
@@ -5370,25 +5396,6 @@ function verify_pack_bad_option(arg: string): i32 {
   return 129;
 }
 
-function verify_pack_bad_switch(arg: string, at: i32): i32 {
-  let word = objects.part(arg, 1, arg.len());
-  if (word.len() >= 3 && (word.starts_with("no-") || "verbose".starts_with(word) || "stat-only".starts_with(word) || "object-format".starts_with(word))) {
-    eprint("error: did you mean `--" + switch_text(word) + "` (with two dashes)?");
-    return 129;
-  }
-  let b = arg[at];
-  if (b == b'-') {
-    eprint("error: unknown option `" + switch_text(objects.part(arg, at + 1, arg.len())) + "'");
-  } else if (b >= 128) {
-    eprint("error: unknown non-ascii option in string: `-" + switch_text(objects.part(arg, at, arg.len())) + "'");
-  } else {
-    let ch = switch_text(objects.part(arg, at, at + 1));
-    eprint("error: unknown switch `" + ch + "'");
-  }
-  eprint(VERIFY_PACK_USAGE);
-  return 129;
-}
-
 function verify_pack(argv: string[]): i32 {
   let verbose = false;
   let stats = false;
@@ -5419,7 +5426,7 @@ function verify_pack(argv: string[]): i32 {
         } else if (x[j] == b's') {
           stats = true;
         } else {
-          return verify_pack_bad_switch(x, j);
+          return bad_switch(x, j, VERIFY_PACK_USAGE, ["verbose", "stat-only", "object-format"]);
         }
       }
     } else if (x.starts_with("--stat-only=") || x.starts_with("--no-stat-only=") || x.starts_with("--verbose=") || x.starts_with("--no-verbose=")) {

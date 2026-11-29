@@ -59,6 +59,8 @@ int32_t AAudioStream_waitForStateChange(Stream *s, int32_t state, int32_t *next,
 }
 int32_t AAudioStream_close(Stream *s) { s->closed = 1; return 0; }
 int32_t AAudioStream_getSampleRate(Stream *s) { return s->settings.rate; }
+int32_t AAudioStream_getChannelCount(Stream *s) { return s->settings.channels; }
+int32_t AAudioStream_getFormat(Stream *s) { return s->settings.format; }
 int32_t AAudioStream_getBufferCapacityInFrames(Stream *s) { (void)s; return 96; }
 int32_t AAudioStream_setBufferSizeInFrames(Stream *s, int32_t frames) { s->buffer_size = frames; return frames; }
 int32_t AAudioStream_getBufferSizeInFrames(Stream *s) { return s->buffer_size; }

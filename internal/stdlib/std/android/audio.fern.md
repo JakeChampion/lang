@@ -58,6 +58,10 @@ underruns or input overruns. Zero is a valid reading. A missing stream or a
 platform error returns `None`. Read successive counts on the same open stream
 to measure the change during playback.
 
+`stream_format` reads the channel count and the AAudio sample format that the
+platform gave to an open stream. `Stream`, `Music` and `Buffered` supply it.
+A missing stream or an invalid platform result returns `None`.
+
 ## Module assembly
 
 ```fern
@@ -526,6 +530,10 @@ A `Buffered` stream has the fields of a `Music` stream and the address of its ri
 // from `ring`. `channels` is 1 or 2, and the samples of a frame are one
 // after the other.
 pub struct Buffered { ptr: usize, rate: i32, channels: i32, ring: usize }
+
+pub function (m: Buffered) stream_format(): Option[StreamFormat] {
+  return read_format(m.ptr);
+}
 
 pub function (m: Buffered) xrun_count(): Option[i32] {
   return read_xrun_count(m.ptr);

@@ -759,6 +759,7 @@ pub function main(): i32 {
   let o = Opts { jf1: unset(), jf2: unset(), tab: 0 - 1, delimiter: [], decode_tab: false, output_sep: " ", eol: 10, filler: "", ignore_case: false, pairs: true, unpair1: false, unpair2: false, specs: none_specs, autofmt: false, check: check_default(), header: false, blanks: [], seps: __alloc_u8(0) };
   let s = Scan { o: o, toks: none_toks, nfiles: 0, pending: 0 };
 
+  let have_filler = false;
   let bare_j1 = 0;
   let bare_j2 = 0;
   let g = gnu.getopt_new(argv, opts, "join", help_text(), 1);
@@ -794,6 +795,11 @@ pub function main(): i32 {
         s = Scan { ...s, o: Opts { ...s.o, unpair2: true, pairs: false } };
       }
     } else if (m.id == opt_e()) {
+      if (have_filler && m.value != s.o.filler) {
+        gnu.error("conflicting empty-field replacement strings");
+        exit(1);
+      }
+      have_filler = true;
       s = Scan { ...s, o: Opts { ...s.o, filler: m.value } };
     } else if (m.id == opt_ignore()) {
       s = Scan { ...s, o: Opts { ...s.o, ignore_case: true } };

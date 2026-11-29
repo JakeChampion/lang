@@ -1,0 +1,86 @@
+// The Buffered stream checks of the audio test player against a stand-in
+// for libaaudio.so (scripts/audio-reference/aaudio-buffered-mock.c). main
+// gives 0, or the number of the first check that fails.
+import "std/android/audio";
+import "./ring";
+
+@import("libaaudio.so", "mock_pull")
+function pull(frames: i32): i32;
+
+@import("libaaudio.so", "mock_sample")
+function sample(i: i32): i32;
+
+const WANT: string = "wrote 44100 samples, played true, last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200";
+
+// The left and right samples of frame `at` of the sound that the device
+// must play: the tone, then the two frames after the flush.
+function expected(at: i32): i32[] {
+  if (at < 22050) {
+    return [if (at % 100 < 50) { 8000 } else { -8000 }, 0];
+  }
+  if (at == 22050) {
+    return [100, 100];
+  }
+  return [200, 200];
+}
+
+// The device takes 1000 frames, and `heard` counts those with sound. A
+// frame of silence is a frame that the ring did not hold. Gives false for
+// a frame that the device must not play.
+function take(heard: Cell[i32]): boolean {
+  if (pull(1000) != 0) {
+    return false;
+  }
+  let correct = true;
+  for i in 0..1000 {
+    let left = sample(2 * i);
+    let right = sample(2 * i + 1);
+    if (left != 0 || right != 0) {
+      let want = expected(heard.get());
+      correct = correct && heard.get() < 22052 && left == want[0] && right == want[1];
+      heard.set(heard.get() + 1);
+    }
+  }
+  return correct;
+}
+
+function plays_each_frame(): boolean {
+  let m = audio.buffered(44100, 2);
+  let heard = cell_new(0);
+  let wrong = cell_new(0);
+  let report = ring.play(m, (): void => {
+    if (!take(heard)) {
+      wrong.set(wrong.get() + 1);
+    }
+  });
+  m.close();
+  return report.started && report.line() == WANT && wrong.get() == 0 && heard.get() == 22052;
+}
+
+// A device that takes no sample: the player reports it and does not wait
+// without end.
+function reports_a_stalled_device(): boolean {
+  let m = audio.buffered(44100, 2);
+  let waits = cell_new(0);
+  let report = ring.play(m, (): void => waits.set(waits.get() + 1));
+  m.close();
+  return report.line() == "wrote 44100 samples, played false, last , kept 0, 4 after the flush, played false, last " && waits.get() == 300;
+}
+
+function reports_a_stream_that_did_not_open(): boolean {
+  let report = ring.play(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }, (): void => {});
+  return !report.started && report.wrote == 0;
+}
+
+pub function main(): i32 {
+  if (!plays_each_frame()) {
+    return 1;
+  }
+  if (!reports_a_stalled_device()) {
+    return 2;
+  }
+  if (!reports_a_stream_that_did_not_open()) {
+    return 3;
+  }
+  return 0;
+}
