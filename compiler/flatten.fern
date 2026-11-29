@@ -760,7 +760,7 @@ function rewrite_type_parsed(tn: string, tref: parser.TypeRef, ctx: RewriteCtx):
       return lookup_reexport(util.mangled(prefix, rbase), ctx) + slice_unchecked(rest, rb, rest.len());
     }
     if (is_in(qual, ctx.enumnames)) {
-      return mangle_bare(qual + "", ctx) + "." + mangle_bare(slice_unchecked(tn, dot + 1, tn.len()).to_owned(), ctx);
+      return mangle_bare(qual.to_owned(), ctx) + "." + mangle_bare(slice_unchecked(tn, dot + 1, tn.len()).to_owned(), ctx);
     }
     return tn;
   }
