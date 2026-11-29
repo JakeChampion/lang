@@ -3,6 +3,7 @@ package coreutils
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -39,7 +40,7 @@ func foldCases(t *testing.T) []invocation {
 	d := filepath.Join(dir, "d")
 	big := foldFile(t, dir, "big", strings.Repeat("0123456789abcdef\n", 20000))
 
-	return []invocation{
+	cases := []invocation{
 		{name: "default width", args: []string{wide}},
 		{name: "width five", args: []string{"-w5", alpha}},
 		{name: "width one", args: []string{"-w1", alpha}},
@@ -157,6 +158,17 @@ func foldCases(t *testing.T) []invocation {
 		{name: "line longer than one read block with -s", args: []string{"-s", "-w13"}, stdin: strings.Repeat("zz ", 30000) + "\n"},
 		{name: "many short lines", args: []string{"-w80"}, stdin: strings.Repeat("short\n", 20000)},
 	}
+	if runtime.GOOS == "linux" {
+		for _, tc := range []struct{ name, width, text string }{
+			{"wide and combining columns", "3", "a猫◌́🍏z\n"},
+			{"backspaces after a wide cell", "3", "a猫\b\bX"},
+			{"rescan invalid bytes after a blank", "3", "a 　\xe2\x82🍏z"},
+			{"control and unassigned widths", "2", "a\u200d\x7f\u0378z"},
+		} {
+			cases = append(cases, invocation{name: tc.name, args: []string{"-s", "-w" + tc.width}, stdin: tc.text, env: []string{"LC_ALL=C.UTF-8"}})
+		}
+	}
+	return cases
 }
 
 func TestFoldParity(t *testing.T) {
