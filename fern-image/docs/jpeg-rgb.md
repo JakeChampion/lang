@@ -18,6 +18,8 @@ These components mean Y, Cb, and Cr.
 The separate raw grayscale API retains its previous scope.
 Additional APP0 segments and all APP1 through APP15 segments remain unsupported.
 This rejects ICC, EXIF, Adobe, JFXX, and unknown application metadata before color assembly.
+`rgb.inspect_exif` and `rgb.decode_exif` use the wider profile of `jfif.inspect_exif` and are otherwise the same.
+Their pixels keep the stored orientation, and [the oriented decoder](jpeg-oriented.md) applies it.
 
 The decoder retains the restricted SOF0, quantizer, Huffman, scan, restart, and numeric domains of its component APIs.
 It decodes all raw planes and validates the complete entropy stream, final EOI, and exact consumption before RGB allocation.

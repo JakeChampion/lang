@@ -1,0 +1,59 @@
+import "./rgb";
+import "./exif";
+import "./chroma";
+import "./orientation";
+import "../../pixels/pixels";
+import "core/cmp";
+
+@derive(cmp.Eq)
+pub enum OrientedError { Decode(rgb.RgbError), Orient(orientation.OrientError), Cancelled }
+
+pub struct OrientedLimits { rgb: rgb.RgbLimits, exif: exif.ExifLimits, orient: orientation.OrientLimits }
+
+// `stored` is the orientation that the Exif segment declares.
+pub struct OrientedPlan { layout: pixels.Layout, stored: Option[exif.Orientation], rgb: rgb.RgbPlan }
+
+pub struct OrientedImage { image: pixels.Image, stored: Option[exif.Orientation] }
+
+pub function default_limits(): OrientedLimits {
+  return OrientedLimits { rgb: rgb.default_limits(), exif: exif.default_limits(), orient: orientation.default_limits() };
+}
+
+function decode_error(error: rgb.RgbError): OrientedError {
+  return match (error) { rgb.RgbError.Cancelled => OrientedError.Cancelled, _ => OrientedError.Decode(error) };
+}
+
+function orient_error(error: orientation.OrientError): OrientedError {
+  return match (error) { orientation.OrientError.Cancelled => OrientedError.Cancelled, _ => OrientedError.Orient(error) };
+}
+
+function declared(info: Option[exif.ExifInfo]): Option[exif.Orientation] {
+  return match (info) { Some(value) => value.orientation, None => None };
+}
+
+// An absent orientation and TopLeft keep the stored rows, so they add no second image.
+function moves_pixels(stored: Option[exif.Orientation]): Option[exif.Orientation] {
+  return match (stored) { Some(exif.TopLeft) => None, _ => stored };
+}
+
+// The decode plan and the orientation plan are separate logical byte sums.
+pub function inspect(input: [u8], limits: OrientedLimits, cancelled: () => boolean): Result[OrientedPlan, OrientedError] {
+  let planned = match (rgb.inspect_exif(input, limits.rgb, limits.exif, cancelled)) { Ok(v) => v, Err(e) => { return Err(decode_error(e)); } };
+  let stored = declared(planned.exif);
+  let layout = match (moves_pixels(stored)) {
+    Some(value) => match (orientation.plan(planned.plan.layout, value, limits.orient)) { Ok(v) => v.layout, Err(e) => { return Err(orient_error(e)); } },
+    None => planned.plan.layout,
+  };
+  return Ok(OrientedPlan { layout: layout, stored: stored, rgb: planned.plan });
+}
+
+// Row 0 of the result is the visual top, and column 0 is the visual left side.
+pub function decode(input: [u8], filter: chroma.Filter, limits: OrientedLimits, cancelled: () => boolean): Result[OrientedImage, OrientedError] {
+  let plan = inspect(input, limits, cancelled)?;
+  let decoded = match (rgb.decode_exif(input, filter, limits.rgb, limits.exif, cancelled)) { Ok(v) => v, Err(e) => { return Err(decode_error(e)); } };
+  let image = match (moves_pixels(plan.stored)) {
+    Some(value) => match (orientation.apply(decoded.image, value, limits.orient, cancelled)) { Ok(v) => v, Err(e) => { return Err(orient_error(e)); } },
+    None => decoded.image,
+  };
+  return Ok(OrientedImage { image: image, stored: plan.stored });
+}
