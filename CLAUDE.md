@@ -211,7 +211,8 @@ the run is cancelled to hand the lock to the next PR — so a red PR shows one
 bug to chase. One comment on the PR (`pr-ci-report.yml`) names each failed
 job and test, with the lines of the log that show it: read it first. Push the
 fix and the next round starts clean. Label the PR
-`ci-full` when you need every failure of one round at once.
+`ci-full` when you need every failure of one round at once: it also makes
+the PR run every lane.
 
 **Check mergeability on every wake-up, not just CI.** A PR can be green and
 unmergeable, and webhooks do not reliably announce the transition — main moves

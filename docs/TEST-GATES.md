@@ -13,7 +13,7 @@ Each suite lane uses `workflow_call`.
 The registry and planner select its dependencies for pull requests and main.
 
 Every pull request runs `Lint`, the `changes` job that picks the lanes, and
-the selected suite through `ci-suite.yml`. No `ci-full` label is required.
+the selected suite through `ci-suite.yml`.
 The dependency planner skips lanes unrelated to the change.
 A docs-only change retains repository checks without compiler regression jobs.
 An empty selection skips the suite. `CI verdict` accepts that skip.
@@ -22,8 +22,10 @@ it does not replace the full suite on pull requests.
 
 Main uses the same full suite. Main can reuse successful
 lanes proven on an identical merged PR tree, and `main-red.yml` opens an issue
-per red lane. The `ci-full` label still disables cancellation of sibling lanes
-after a failure when the complete failure list is needed.
+per red lane. The `ci-full` label makes a pull request run every lane,
+whatever its diff, and stops one red lane from cancelling the others. Use it
+when the complete failure list is needed. The `changes` job reads the label
+when it starts, so add the label before the push, or run the workflow again.
 
 Pull requests take two queues (`pr-ci-even` / `pr-ci-odd`, `queue: max`, first
 in first out, chosen by the parity of the PR number): at most two PRs' suites

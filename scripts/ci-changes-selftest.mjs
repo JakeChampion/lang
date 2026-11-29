@@ -61,7 +61,7 @@ const ciYml = ci.join("\n");
 // a main push reads about the pull request it merged: the pushed tree, the
 // associated PRs with their head trees, and each head's successful runs and
 // their jobs. `proofThrows` makes the first of those calls fail.
-async function decide({ event = "pull_request", files = [], throwOn = false, lanes = table, proof = null, proofThrows = false, waitMinutes = 30 } = {}) {
+async function decide({ event = "pull_request", files = [], labels = [], throwOn = false, lanes = table, proof = null, proofThrows = false, waitMinutes = 30 } = {}) {
   process.env.LANES = typeof lanes === "string" ? lanes : JSON.stringify(lanes);
   process.env.CI_PLANNER = binary;
   // A poll is a millisecond here; `proof.poll` is the status each successive
@@ -91,7 +91,7 @@ async function decide({ event = "pull_request", files = [], throwOn = false, lan
   const trees = { [context.sha]: p.tree, ...Object.fromEntries(p.prs.map((pr) => [pr.head.sha, pr.tree])) };
   const github = {
     rest: {
-      pulls: { listFiles: "listFiles" },
+      pulls: { listFiles: "listFiles", get: async () => ({ data: { labels: labels.map((name) => ({ name })) } }) },
       repos: {
         compareCommitsWithBasehead: async ({ basehead }) => ({
           data: (p.compare || {})[basehead] || { status: "diverged", files: [] },
@@ -181,6 +181,11 @@ let r = await decide({ files: ["editors/vscode/x.ts"] });
 check("real: editor change", [r.lanes["vscode-extension"], r.lanes.macos, r.lanes["test-units"]], [true, false, true]);
 r = await decide({ files: ["docs/x.md", "CLAUDE.md"] });
 check("real: doc-only PR runs repository checks", selectedLanes(r), ["test-units"]);
+r = await decide({ files: ["docs/x.md"], labels: ["ci-full"] });
+check("the ci-full label runs every lane of a doc-only PR, and says why",
+  [all(r), r.selection.full, r.infos.some((m) => m.includes("the pull request has the ci-full label"))], [true, true, true]);
+r = await decide({ files: ["docs/x.md"], labels: ["other"] });
+check("another label keeps the lanes of the diff", selectedLanes(r), ["test-units"]);
 r = await decide({ files: [".github/workflows/ci.yml"] });
 check("real: ci.yml edit runs every lane", all(r), true);
 r = await decide({ files: [".github/workflows/ci-suite.yml"] });

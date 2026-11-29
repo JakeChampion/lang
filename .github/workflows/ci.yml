@@ -79,7 +79,8 @@ jobs:
             const { owner, repo } = context.repo;
             try {
 
-              // PRs use their whole diff. Main runs every lane, less the ones
+              // PRs use their whole diff, and every lane with the `ci-full`
+              // label. Main runs every lane, less the ones
               // proven below: ci-main.yml coalesces pending pushes, so
               // before..after can omit code from an earlier pending push
               // followed by a docs-only push.
@@ -88,11 +89,19 @@ jobs:
               let why = "";
               try {
                 if (context.eventName === "pull_request") {
-                  const list = await github.paginate(github.rest.pulls.listFiles, {
-                    owner, repo, pull_number: context.payload.pull_request.number, per_page: 100,
-                  });
-                  if (list.length >= 3000) why = "the diff is past the 3000-file listing cap";
-                  else files = list;
+                  // The labels are read now and not from the event, so a
+                  // label that came after the push counts for a re-run.
+                  const number = context.payload.pull_request.number;
+                  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+                  if (pr.labels.some((l) => l.name === "ci-full")) {
+                    why = "the pull request has the ci-full label";
+                  } else {
+                    const list = await github.paginate(github.rest.pulls.listFiles, {
+                      owner, repo, pull_number: number, per_page: 100,
+                    });
+                    if (list.length >= 3000) why = "the diff is past the 3000-file listing cap";
+                    else files = list;
+                  }
                 } else {
                   why = `a ${context.eventName} runs every lane`;
                 }
