@@ -8,6 +8,7 @@ import "std/i64";
 import "std/string";
 import "std/time";
 import "std/tz";
+import "std/u64";
 import "../../coreutils/lib/timefmt";
 import "./objects";
 
@@ -232,6 +233,23 @@ pub function parse_mode(text: string): Result[Mode, string] {
     }
   }
   return Err("unknown date format " + format);
+}
+
+// Reflog timestamps are unsigned. Check the UTC offset before converting
+// to the signed clock used for a calendar date, as gm_time_t does in Git.
+pub function reflog_rfc(t: u64, zone: i32): Result[string, string] {
+  let delta = zone_seconds(zone);
+  if (delta < 0 && t < (0i64 - delta) as u64) {
+    return Err("Timestamp before Unix epoch: " + t.to_string() + " -" + zone.abs().to_string().pad_start_str(3, "0"));
+  }
+  if (delta > 0 && t > u64.MAX - delta as u64) {
+    return Err("Timestamp+tz too large: " + t.to_string() + " " + signed_zone(zone));
+  }
+  let adjusted = t + delta as u64;
+  if (adjusted > i64.MAX as u64) {
+    return Err("Timestamp too large for this system: " + adjusted.to_string());
+  }
+  return Ok(show(t as i64, zone, Mode { kind: RFC, local: false, format: "" }));
 }
 
 // The text of the time `t` with the zone `zone` in the form `m`.

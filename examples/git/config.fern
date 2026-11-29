@@ -27,8 +27,8 @@ pub function empty(): Config {
 // The configuration in the file `path`, which a message of git names
 // `shown`. A file that does not open gives no entries.
 pub function read(path: string, shown: string): Config {
-  return match (read_file(path)) {
-    Ok(text) => Config { ...parse(text), file: shown },
+  return match (read_file_bytes(path)) {
+    Ok(bytes) => Config { ...parse(unsafe { string_from_bytes_unchecked(bytes) }), file: shown },
     Err(_) => empty(),
   };
 }

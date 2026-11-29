@@ -3591,7 +3591,7 @@ func integerLanes(s string) bool {
 
 func isTypeKeyword(s string) bool {
 	switch s {
-	case "i32", "i64", "u8", "u16", "i16", "u32", "u64", "usize", "f32", "f64", "f64x2", "f32x4", "u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "string", "boolean", "void":
+	case "i32", "i64", "u8", "u16", "i16", "u32", "u64", "usize", "f32", "f64", "f64x2", "f32x4", "u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "u64x2", "i64x2", "string", "boolean", "void":
 		return true
 	}
 	return false
@@ -5616,6 +5616,8 @@ var keywordModuleQualifier = map[string]bool{
 	"i16x8":  true,
 	"u32x4":  true,
 	"i32x4":  true,
+	"u64x2":  true,
+	"i64x2":  true,
 	"usize":  true,
 }
 

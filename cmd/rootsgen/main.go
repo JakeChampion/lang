@@ -285,7 +285,6 @@ pub function roots(): verify.Roots {
       return verify.roots([]);
     }
   }
-  return verify.roots([]);
 }
 
 function __pem(): string {

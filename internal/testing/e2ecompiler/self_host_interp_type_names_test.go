@@ -16,6 +16,9 @@ struct Box[T] { v: T }
 function (b: Box[T]) first(): T { return b.v; }
 function (b: Box[T]) pair(): T[] { let out: T[] = [b.v, b.v]; return out; }
 
+struct Ring[T, const N: i32] { item: T }
+function (r: Ring[T, N]) capacity(): i32 { return N; }
+
 struct Buf[const N: i32] { bytes: u8[] }
 function (b: Buf[N]) cap(): i32 { return N; }
 
@@ -69,6 +72,8 @@ function main(): i32 {
   print(b.first() + b.pair().len());
   let buf: Buf[4] = Buf { bytes: [] };
   print(buf.cap());
+  let nested: Ring[Box[Box[i32]], 6] = Ring { item: Box[Box[i32]] { v: b } };
+  print(nested.capacity());
   let shapes: dyn Shape[] = [Sq { s: 2 }, Rect { w: 2, h: 5 }];
   print(total(shapes));
   print(twice("a").len() + lens(rows));
@@ -79,7 +84,7 @@ function main(): i32 {
 }
 `
 
-const interpTypeNamesWant = "8\n9\n4\n14\n5\n3\n7\n"
+const interpTypeNamesWant = "8\n9\n4\n6\n14\n5\n3\n7\n"
 
 func TestSelfHostInterpTypeNames(t *testing.T) {
 	cli := buildSelfHostCLI(t)

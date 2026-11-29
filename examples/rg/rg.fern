@@ -22,6 +22,7 @@ import "std/worker";
 import "./decompress";
 import "./encoding";
 import "./flags";
+import "./paths" as fs_paths;
 import "./help";
 import "./hyperlink";
 import "./logs";
@@ -744,10 +745,7 @@ function maps(o: flags.Options, paths: string[]): boolean {
 // The rules of the walk, or the message of a glob or a type that is not
 // valid.
 function config(o: flags.Options): Result[ignore.Config, string] {
-  let cwd = match (getcwd()) {
-    Ok(d) => d,
-    Err(_) => "",
-  };
+  let cwd = fs_paths.current_dir();
   let ov = ignore.overrides(cwd, o.globs, o.iglobs, o.has(flags.GLOB_CASE))?;
   let ty = ignore.build_types(o.types)?;
   let ci = o.has(flags.IGNORE_FILE_CASE);
@@ -961,7 +959,7 @@ function mode_name(o: flags.Options): string {
 
 // The logs of the settings: the host name and the format of the links, and
 // the count of the threads.
-function setting_logs(o: flags.Options, paths: string[]): void {
+function setting_logs(o: flags.Options, paths: string[], parsed: Result[ignore.Config, string]): void {
   if (o.log == 0) {
     return;
   }
@@ -972,6 +970,12 @@ function setting_logs(o: flags.Options, paths: string[]): void {
     logs.debug(o.log, module, file, 1264, "found wsl_prefix for hyperlink configuration: wsl$/" + d);
   }
   logs.debug(o.log, module, file, 1270, "hyperlink format: " + logs.quoted(o.hyperlink.text()));
+  if let Ok(cfg) = parsed {
+    let message = cfg.types.glob_log();
+    if (message != "") {
+      logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
+    }
+  }
   if (o.globs.len() + o.iglobs.len() > 0) {
     let all: string[] = [];
     let ci: boolean[] = [];
@@ -1135,7 +1139,7 @@ function linked(ctx: Ctx, path: string): search.Printer {
   if (!ctx.p.color || ctx.p.hyperlink.is_empty() || path == "-") {
     return ctx.p;
   }
-  let real = hyperlink.canonical(path);
+  let real = fs_paths.canonical(path);
   if (real == "") {
     return ctx.p;
   }
@@ -1144,10 +1148,7 @@ function linked(ctx: Ctx, path: string): search.Printer {
 
 // The globs of --pre-glob, as globs of -g.
 function pre_globs(o: flags.Options): ignore.Matcher {
-  let cwd = match (getcwd()) {
-    Ok(d) => d,
-    Err(_) => "",
-  };
+  let cwd = fs_paths.current_dir();
   return match (ignore.overrides(cwd, o.pre_globs, [], false)) {
     Ok(m) => m,
     Err(_) => ignore.empty(""),
@@ -1182,9 +1183,10 @@ function items_of(ctx: Ctx, o: flags.Options, cfg: ignore.Config, paths: string[
 
 function run(o: flags.Options, t0: i64): i32 {
   let paths = paths_of(o);
-  setting_logs(o, paths);
+  let parsed = config(o);
+  setting_logs(o, paths, parsed);
   let ctx = context_of(o, paths);
-  let cfg = match (config(o)) {
+  let cfg = match (parsed) {
     Ok(c) => c,
     Err(why) => {
       report_error(why);

@@ -35,24 +35,68 @@ function is_special(b: u8): boolean {
   return b == b'*' || b == b'?' || b == b'[' || b == b'\\';
 }
 
+// A double-quoted pattern uses Git's C escapes. If quoting is malformed,
+// Git reads the original token through the next whitespace character.
+function pattern_name(raw: string, start: i32, end: i32): (string, i32) {
+  let at = start;
+  if (raw[start] == b'"') {
+    let decoded: u8[] = [];
+    at += 1;
+    while (at < end) {
+      let c = raw[at];
+      at += 1;
+      if (c == b'"') {
+        let name = unsafe { string_from_bytes_unchecked(decoded) };
+        let nul = name.index_of("\x00").unwrap_or(name.len());
+        return (objects.part(name, 0, nul), at);
+      }
+      if (c == b'\\') {
+        if (at == end) {
+          break;
+        }
+        c = raw[at];
+        at += 1;
+        if (c >= b'0' && c <= b'3' && at + 1 < end && raw[at] >= b'0' && raw[at] <= b'7' && raw[at + 1] >= b'0' && raw[at + 1] <= b'7') {
+          c = (c - b'0') * 64 + (raw[at] - b'0') * 8 + (raw[at + 1] - b'0');
+          at += 2;
+        } else {
+          c = match (c) {
+            b'a' => 7, b'b' => 8, b'f' => 12, b'n' => 10, b'r' => 13,
+            b't' => 9, b'v' => 11, b'"' => b'"', b'\\' => b'\\', _ => 0,
+          };
+          if (c == 0) {
+            break;
+          }
+        }
+      }
+      decoded = decoded.append(c);
+    }
+  }
+  at = start;
+  while (at < end && !is_blank(raw[at])) {
+    at += 1;
+  }
+  return (objects.part(raw, start, at), at);
+}
+
 // The lines of the attributes of `text`, in the directory `base` ("" for
 // the top). `macros` allows the lines `[attr]NAME`.
 function parse(text: string, base: string, macros: boolean): Line[] {
   let out: Line[] = [];
+  let first = true;
   for raw in text.split("\n") {
     let line = raw.bytes();
-    let at = 0;
-    while (at < line.len() && is_blank(line[at])) {
+    let end = raw.index_of("\x00").unwrap_or(line.len());
+    let at = if (first && end >= 3 && line[0] == 0xef && line[1] == 0xbb && line[2] == 0xbf) { 3 } else { 0 };
+    first = false;
+    while (at < end && is_blank(line[at])) {
       at += 1;
     }
-    if (at >= line.len() || line[at] == b'#') {
+    if (at >= end || line[at] == b'#') {
       continue;
     }
-    let start = at;
-    while (at < line.len() && !is_blank(line[at])) {
-      at += 1;
-    }
-    let name = objects.part(raw, start, at);
+    let (name, after) = pattern_name(raw, at, end);
+    at = after;
     let macro = "";
     if (name.starts_with("[attr]") && name.len() > 6) {
       if (!macros) {
@@ -62,15 +106,15 @@ function parse(text: string, base: string, macros: boolean): Line[] {
     }
     let names: string[] = [];
     let values: string[] = [];
-    while (at < line.len()) {
-      while (at < line.len() && is_blank(line[at])) {
+    while (at < end) {
+      while (at < end && is_blank(line[at])) {
         at += 1;
       }
-      if (at >= line.len()) {
+      if (at >= end) {
         break;
       }
       let s = at;
-      while (at < line.len() && !is_blank(line[at])) {
+      while (at < end && !is_blank(line[at])) {
         at += 1;
       }
       let state = objects.part(raw, s, at);
@@ -111,8 +155,8 @@ function parse(text: string, base: string, macros: boolean): Line[] {
 }
 
 function read_lines(path: string, base: string, macros: boolean): Line[] {
-  return match (read_file(path)) {
-    Ok(text) => parse(text, base, macros),
+  return match (read_file_bytes(path)) {
+    Ok(bytes) => parse(unsafe { string_from_bytes_unchecked(bytes) }, base, macros),
     Err(_) => [],
   };
 }

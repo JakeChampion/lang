@@ -161,10 +161,16 @@ at the selected output, including when a downstream filter has suspended.
 
 Wide object constructors resume between fields on the evaluator stack.
 
-Some constructs still read the end of their filter on the machine stack:
-`reduce`, `foreach` and `path`. The evaluator calls itself for each of them. Thus a function that calls itself in one of these constructs uses the
-machine stack for each call. On wasm32-wasi, the option
-`-W max-wasm-stack` of wasmtime makes the stack larger.
+The source and update of a `reduce` or `foreach` resume on the evaluator
+stack. A recursive function used by `path` can suspend there too. On
+x86-64 Linux and wasm32-wasi with Wasmtime's default stack, these programs
+give `5000`, `5000` and `["a"]`, respectively.
+
+```
+def f: if . == 0 then 0 else reduce (.-1|f) as $x (1; .+$x) end; 5000|f
+def f: if . == 0 then 0 else foreach (.-1|f) as $x (1; .+$x) end; 5000|f
+def f($n): if $n == 0 then .a else f($n-1) end; path(f(5000))
+```
 
 ## Numbers
 
@@ -260,18 +266,20 @@ places where jq names them most often. In other places, the text after
 
 ## Speed
 
-The port is faster than jq 1.7 on each filter of #15585. These are the best
-of three runs on a host with 4 cores, in seconds of wall time:
+The following measurements used the two inputs described below and the
+same five compact-output filters on each. Times are median wall seconds
+from three runs pinned to one Intel Xeon Platinum 8573C CPU on Linux, alternating which program
+ran first. The port was built from `ed04e10b36`. An untimed run checked
+the complete output of each filter against jq 1.7.1 by SHA-256 before
+timing it with stdout redirected to `/dev/null`.
 
-| Filter | jq, 100 MB | port, 100 MB | jq, 100,000 documents | port, 100,000 documents |
-| --- | --- | --- | --- | --- |
-| `.` | 5.02 | 2.73 | 0.38 | 0.23 |
-| `.[] \| .name` | 3.74 | 1.80 | 0.24 | 0.11 |
-| `map(select(.x > 1))` | 5.43 | 2.85 | 0.38 | 0.19 |
-| `group_by(.k)` | 9.13 | 5.60 | | |
-| `[paths]` | 17.74 | 5.27 | 1.63 | 0.25 |
-
-On the documents, the filters are `.name` and `select(.x > 1)`.
+| Filter | 99.5 MB array, jq | Fern | 100,000 documents, jq | Fern |
+| --- | ---: | ---: | ---: | ---: |
+| `.` | 3.313 | 0.539 | 0.530 | 0.170 |
+| `.[] \| .name` | 1.053 | 0.304 | 0.399 | 0.220 |
+| `map(select(.x > 1))` | 2.206 | 0.435 | 0.583 | 0.276 |
+| `group_by(.k)` | 3.917 | 0.545 | 0.683 | 0.252 |
+| `[paths]` | 2.016 | 0.412 | 1.641 | 0.321 |
 
 ### Comparison with jaq
 

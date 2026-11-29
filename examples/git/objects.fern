@@ -26,18 +26,6 @@ pub function digest(width: i32, data: [u8]): u8[] {
   return crypto.sha1(data);
 }
 
-function trimmed(line: string): string {
-  let from = 0;
-  let to = line.len();
-  while (from < to && (line[from] == b' ' || line[from] == b'\t')) {
-    from += 1;
-  }
-  while (to > from && (line[to - 1] == b' ' || line[to - 1] == b'\t' || line[to - 1] == b'\r')) {
-    to -= 1;
-  }
-  return part(line, from, to);
-}
-
 // The width of the names for a value of `extensions.objectformat`, or 0 for
 // a hash that the port does not have.
 pub function width_of(format: string): i32 {

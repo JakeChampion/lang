@@ -9141,12 +9141,12 @@ function ssa_lane_sfx(width: i32): string {
   return "pd";
 }
 
-// The ops on integer lanes. `ins.imm` is the width of a lane: 8, 16 or 32
-// bits. An op that a width does not have is a refusal that names the op.
+// The ops on integer lanes. `ins.imm` is the width of a lane: 8, 16, 32 or
+// 64 bits. An op that a width does not have is a refusal that names the op.
 function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
   let id = ins.ir_kind;
   let w = ins.imm;
-  if (w != 8 && w != 16 && w != 32) {
+  if (w != 8 && w != 16 && w != 32 && w != 64) {
     ircore.unsupported_op_refuse(id, "x86-64");
   }
   if (id >= ir.K_VISHL) {
@@ -9161,6 +9161,10 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
   if (b == ir.K_VISPLAT) {
     s = ssa_load(reg_of, ins.args[0], "%rcx", s);
     let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
+    if (w == 64) {
+      s = s.write("    movq %rcx, %xmm1\n    vpunpcklqdq %xmm1, %xmm1, " + d + "\n");
+      return ssa_fput(reg_of, ins.result, d, s);
+    }
     s = s.write("    movd %ecx, %xmm1\n");
     if (w == 8) {
       // A shuffle with a mask of zeros gives byte 0 to each lane.
@@ -9183,7 +9187,7 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
     if (a != d) {
       s = s.write("    movdqa " + a + ", " + d + "\n");
     }
-    s = s.write("    pinsr" + ssa_vint_sfx(w) + " $" + lane + ", %ecx, " + d + "\n");
+    s = s.write("    pinsr" + ssa_vint_sfx(w) + " $" + lane + ", " + (if (w == 64) { "%rcx" } else { "%ecx" }) + ", " + d + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
   s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
@@ -9195,10 +9199,15 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
       s = s.write("    pmovmskb " + a + ", " + r + "\n");
     } else if (w == 32) {
       s = s.write("    movmskps " + a + ", " + r + "\n");
+    } else if (w == 64) {
+      s = s.write("    movmskpd " + a + ", " + r + "\n");
     } else {
       // The signed pack keeps the sign of each lane in one byte.
       s = s.write("    movdqa " + a + ", %xmm0\n    packsswb %xmm0, %xmm0\n    pmovmskb %xmm0, " + r + "\n    andl $255, " + r + "\n");
     }
+  } else if (w == 64) {
+    // A lane of 64 bits fills the register, so its read has no sign.
+    s = s.write("    pextrq $" + lane + ", " + a + ", " + d + "\n");
   } else {
     s = s.write("    pextr" + ssa_vint_sfx(w) + " $" + lane + ", " + a + ", " + r + "\n");
     if (b == ir.K_VIEXTRACTS) {
@@ -9212,13 +9221,15 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
 
 // The letter of a lane width in a mnemonic.
 function ssa_vint_sfx(w: i32): string {
-  return if (w == 8) { "b" } else if (w == 16) { "w" } else { "d" };
+  return if (w == 8) { "b" } else if (w == 16) { "w" } else if (w == 32) { "d" } else { "q" };
 }
 
 // A binary op on integer lanes. The VEX form writes a third register, so
 // the result can share a register with an operand. `mode` 1 has the
 // operands in the other order, 2 gives the complement of the compare,
 // and 3 is the unsigned less-than: the complement of max(a, b) == a.
+// Lanes of 64 bits have no unsigned maximum, so their unsigned less-than
+// is the signed compare with the top bit of each lane changed.
 function ssa_vint_bin(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   let kinds: i32[] = [ir.K_VIADD, ir.K_VISUB, ir.K_VIADDS, ir.K_VIADDU, ir.K_VISUBS, ir.K_VISUBU, ir.K_VIMINS, ir.K_VIMINU, ir.K_VIMAXS, ir.K_VIMAXU, ir.K_VIAVG, ir.K_VIEQ, ir.K_VINE, ir.K_VILTS, ir.K_VILTU, ir.K_VIMUL];
   let mnems: string[] = ["vpadd", "vpsub", "vpadds", "vpaddus", "vpsubs", "vpsubus", "vpmins", "vpminu", "vpmaxs", "vpmaxu", "vpavg", "vpcmpeq", "vpcmpeq", "vpcmpgt", "vpmaxu", "vpmull"];
@@ -9226,8 +9237,9 @@ function ssa_vint_bin(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitStat
   let i = util.index_of_i32(kinds, b);
   let w = ins.imm;
   // Lanes of 32 bits have no saturating form and no average. Lanes of 8
-  // bits have no multiply.
-  if (w == 32 && i >= 2 && i <= 5 || w == 32 && b == ir.K_VIAVG || w == 8 && b == ir.K_VIMUL) {
+  // bits have no multiply. Lanes of 64 bits have only the add, the
+  // subtract and the compares.
+  if (w == 32 && i >= 2 && i <= 5 || w == 32 && b == ir.K_VIAVG || w == 8 && b == ir.K_VIMUL || w == 64 && i >= 2 && i != 11 && i != 12 && i != 13 && i != 14) {
     ircore.unsupported_op_refuse(ins.ir_kind, "x86-64");
   }
   let sfx = ssa_vint_sfx(w);
@@ -9237,6 +9249,12 @@ function ssa_vint_bin(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitStat
   let x = ssa_fsrc(reg_of, ins.args[0], "%xmm1");
   let y = ssa_fsrc(reg_of, ins.args[1], "%xmm2");
   let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
+  if (w == 64 && b == ir.K_VILTU) {
+    s = s.write("    vpcmpeqd %xmm0, %xmm0, %xmm0\n    vpsllq $63, %xmm0, %xmm0\n");
+    s = s.write("    vpxor %xmm0, " + x + ", %xmm1\n    vpxor %xmm0, " + y + ", %xmm0\n");
+    s = s.write("    vpcmpgtq %xmm1, %xmm0, " + d + "\n");
+    return ssa_fput(reg_of, ins.result, d, s);
+  }
   if (modes[i] == 0) {
     s = s.write("    " + op + " " + y + ", " + x + ", " + d + "\n");
   } else if (modes[i] == 1) {
@@ -9257,13 +9275,21 @@ function ssa_vint_shift(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s:
   s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
   let a = ssa_fsrc(reg_of, ins.args[0], "%xmm1");
   let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
+  let quad_sar = b == ir.K_VISHRS && ins.imm == 64;
   if (imm.is_imm[ins.args[1]]) {
-    return ssa_fput(reg_of, ins.result, d, x86_lane_shift_by(s, b, op, ins.imm, imm.value[ins.args[1]] as i32 & ins.imm - 1, a, d));
+    let count = imm.value[ins.args[1]] as i32 & ins.imm - 1;
+    if (quad_sar) {
+      return ssa_fput(reg_of, ins.result, d, s.write(x86_quad_sar("$" + util.i32_to_string(count), a, d)));
+    }
+    return ssa_fput(reg_of, ins.result, d, x86_lane_shift_by(s, b, op, ins.imm, count, a, d));
   }
   s = ssa_load(reg_of, ins.args[1], "%rcx", s);
   s = s.write("    andl $" + util.i32_to_string(ins.imm - 1) + ", %ecx\n    movd %ecx, %xmm2\n");
   if (ins.imm == 8) {
     return ssa_fput(reg_of, ins.result, d, s.write(x86_byte_lane_shift(b, a, d)));
+  }
+  if (quad_sar) {
+    return ssa_fput(reg_of, ins.result, d, s.write(x86_quad_sar("%xmm2", a, d)));
   }
   s = s.write("    " + op + ssa_vint_sfx(ins.imm) + " %xmm2, " + a + ", " + d + "\n");
   return ssa_fput(reg_of, ins.result, d, s);
@@ -9283,6 +9309,14 @@ function x86_lane_shift_by(s: asmcore.EmitState, b: i32, op: string, w: i32, cou
   }
   let kept = x86_lane_row(s, if (b == ir.K_VISHL) { 255 << count & 255 } else { 255 >> count });
   return kept.state.write("    " + op + "w $" + c + ", " + a + ", %xmm0\n    vpand " + kept.name + "(%rip), %xmm0, " + d + "\n");
+}
+
+// Lanes of 64 bits have no signed shift to the right below AVX-512. With m
+// the sign of each lane, the shift is ((a ^ m) >> count) ^ m, where >> is
+// the shift that fills with zeros.
+function x86_quad_sar(count: string, a: string, d: string): string {
+  return "    vpxor %xmm0, %xmm0, %xmm0\n    vpcmpgtq " + a + ", %xmm0, %xmm0\n    vpxor %xmm0, " + a + ", %xmm1\n"
+    + "    vpsrlq " + count + ", %xmm1, %xmm1\n    vpxor %xmm0, %xmm1, " + d + "\n";
 }
 
 // A row of 16 equal bytes in read-only data. An instruction reads the row
@@ -9315,8 +9349,11 @@ function x86_byte_lane_shift(b: i32, a: string, d: string): string {
 }
 
 // The negative of each lane is 0 - a. The absolute value is the signed
-// maximum of a and its negative.
+// maximum of a and its negative. Lanes of 64 bits have no signed maximum.
 function ssa_vint_unary(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  if (b == ir.K_VIABS && ins.imm == 64) {
+    ircore.unsupported_op_refuse(ins.ir_kind, "x86-64");
+  }
   let sfx = ssa_vint_sfx(ins.imm);
   s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
   let a = ssa_fsrc(reg_of, ins.args[0], "%xmm1");
@@ -13494,22 +13531,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_worker_unmap(s);
   } else if (ir.is_proc_wait_op(o.kind_tag)) {
     s = emit_proc_wait(s, ir.kind_name(o.kind_tag));
-  } else if (o.kind_tag == ir.K_PROC_EXEC) {
-    s = s.write("    popq %rsi\n    popq %rdi\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_proc_exec\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("env");
-    s = s.need("proc_exec");
-  } else if (o.kind_tag == ir.K_PROC_EXEC_AS) {
-    s = s.write("    popq %rdx\n    popq %rsi\n    popq %rdi\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_proc_exec_as\n    addq $24, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("proc_exec_as");
-  } else if (o.kind_tag == ir.K_POLL) {
-    s = s.write("    popq %rsi\n    popq %rdi\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_poll\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("poll");
   } else if (o.kind_tag >= ir.K_OPEN_DIR && o.kind_tag <= ir.K_DIR_OPEN_FILE) {
     s = emit_dir_op(o, s);
   } else if (o.kind_tag == ir.K_PROCESS_ALIVE) {

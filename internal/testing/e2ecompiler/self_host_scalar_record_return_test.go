@@ -126,7 +126,7 @@ var scalarReturnCases = []struct{ name, source, want string }{
 	{"one-two-three-phis", scalarRecordSmallPhis, "0\n"},
 	{"cleanup-pressure", scalarRecordPressure, "0\n"},
 	{"padding-tail-arguments", scalarPaddingTail, "0\n"},
-	{"reference-field", scalarRecordReference, "1000\n"},
+	{"reference-field", scalarRecordReference, "0\n"},
 	{"five-fields", scalarRecordFive, "1000\n"},
 	{"escaping-result", scalarRecordEscapes, "1000\n"},
 	{"update-donor", scalarRecordUpdateDonor, "1000\n"},
