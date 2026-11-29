@@ -72,7 +72,34 @@ function pending(ptr: usize, written: i64, read: i64, expected: Option[i64]): bo
   return stereo == expected && calls() == wanted_calls;
 }
 
+function format_readings(): boolean {
+  for m in [11, 12, 13] {
+    for ptr in [0 as usize, 123 as usize] {
+      let s = audio.Stream { ptr: ptr, rate: 48000 };
+      let music = audio.Music { ptr: ptr, rate: 48000, channels: 1 };
+      for stereo in [false, true] {
+        mode(m);
+        let f = if (stereo) { music.stream_format() } else { s.stream_format() };
+        if (calls() != (if (ptr == 0 as usize) { 0 } else { 2 })) {
+          return false;
+        }
+        if let Some(v) = f {
+          if (ptr == 0 as usize || m != 11 || v.channels != 2 || v.sample_format != 2) {
+            return false;
+          }
+        } else if (ptr != 0 as usize && m == 11) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
 function main(): i32 {
+  if (!format_readings()) {
+    return 90;
+  }
   let live = 123 as usize;
   if (!pending(live, 1099511627783i64, 1099511627776i64, Some(7i64))
     || !pending(live, 0i64, 0i64, Some(0i64)) || !pending(live, 8i64, 12i64, Some(0i64))
