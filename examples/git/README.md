@@ -10,11 +10,13 @@ revisions, and seven commands.
 
 ```
 git hash-object [-w] [-t KIND] [--literally] [--stdin] [FILE...]
+git cat-file TYPE NAME
 git cat-file (-t | -s | -p | -e) NAME
 git cat-file (--batch | --batch-check) [-z | -Z]
+git cat-file --batch-command [--buffer] [-z | -Z]
 git rev-parse --sq-quote [ARG...]
 git rev-parse [--verify] [-q] [--short[=N]] [--git-dir] [--not] [--end-of-options] ARG...
-git verify-pack [-v] [--object-format=HASH] FILE.idx...
+git verify-pack [-v | -s] [--object-format=HASH] FILE.idx...
 git ls-tree [-r] [-t] [-d] [-l] [-z] [--name-only] [--object-only]
             [--full-name] [--full-tree] [--abbrev[=N]] TREE [PATH...]
 git log [OPTION...] [REVISION...] [-- PATH...]
@@ -31,12 +33,16 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   takes an object of any form and any kind.
 
 - `cat-file` prints the kind, the size or the content of an object.
+  With an explicit type, it prints the raw object bytes, following tags
+  and commit-to-tree references when needed.
   `--batch` and `--batch-check` take one name for each line of the
   standard input.
 
+- `cat-file --batch-command` reads local `info NAME` and `contents NAME` requests. With `--buffer`, `flush` executes the queued requests.
 - `rev-parse --resolve-git-dir PATH` prints a Git directory or the physical target of a gitfile. It also works outside a repository.
 - `rev-parse --local-env-vars` lists the repository-local environment variables, including outside a repository.
 - `rev-parse --revs-only`, `--no-revs`, `--flags` and `--no-flags` filter the remaining arguments. The filters can be combined.
+- `rev-parse --abbrev-ref[=strict|loose]` prints a shortened ref name. The default follows `core.warnAmbiguousRefs`.
 - `rev-parse --sq` shell-quotes revisions, flags and filenames for use as arguments.
 - `rev-parse --bisect` prints the current worktree’s bad refs followed by its negated good refs, using its configured bisect terms.
 - `rev-parse --all`, `--branches`, `--tags`, `--remotes` and `--glob=PATTERN` list matching references. `--exclude=PATTERN` filters the next listing. With `--exclude-hidden=fetch|receive|uploadpack`, `--all` and `--glob` also apply the configured hidden-reference rules.
@@ -48,11 +54,12 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 
 - `verify-pack` checks a packfile and its index: the two checksums, and the
   name of each object after its deltas. `-v` adds a line for each object
-  and the lengths of the delta chains.
+  and the lengths of the delta chains. `-s` prints only the chain statistics.
 
 - `ls-tree` prints the entries of a tree, for each path when the command
   has paths. In a directory below the top of the worktree, the paths and
-  the names are relative to that directory, as git gives them.
+  the names are relative to that directory, as git gives them. Both
+  `ls-tree` and `log` also accept absolute paths inside the worktree.
 
 - `log` walks the commits as `git log` does. It has the ranges and the
   revisions of `rev-parse`, `--all`, `--branches`, `--tags`, `--remotes`

@@ -76,6 +76,23 @@ pub function cached_plan(graph: pipeline.Graph, region: Region, limits: pipeline
   return Ok(Plan { layout: layout, scratch_bytes: scratch as i32, samples: samples as i32 });
 }
 
+// Planning bounds the crop and the pipeline supplies a validated row in the output format.
+function copy_tile_row(tile: pixels.Image, y: i32, row: pixels.Image, region: Region, cancelled: () => boolean): Result[pixels.Image, pipeline.PipelineError] {
+  let channels = pixels.channels(tile.layout.format);
+  let data = tile.data;
+  let x = 0;
+  while (x < region.width) {
+    if (cancelled()) {
+      return Err(pipeline.Cancelled);
+    }
+    let remaining = region.width - x;
+    let count = if (remaining < 64) { remaining } else { 64 };
+    data = __bytes_into(data, y * tile.layout.stride + x * channels, row.data, (region.x + x) * channels, count * channels);
+    x = x + count;
+  }
+  return Ok(pixels.Image { layout: tile.layout, data: data });
+}
+
 pub function render_tile(graph: pipeline.Graph, region: Region, limits: pipeline.Limits, cancelled: () => boolean): Result[pixels.Image, pipeline.PipelineError] {
   if (cancelled()) {
     return Err(pipeline.Cancelled);
@@ -90,13 +107,7 @@ pub function render_tile(graph: pipeline.Graph, region: Region, limits: pipeline
   )) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
   for y in 0..region.height {
     let row = pipeline.render_row(graph, region.y + y, limits, cancelled)?;
-    for x in 0..region.width {
-      if (x % 64 == 0 && cancelled()) {
-        return Err(pipeline.Cancelled);
-      }
-      let pixel = match (pixels.read_pixel(row, region.x + x, 0)) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
-      tile = match (pixels.write_pixel(tile, x, y, pixel)) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
-    }
+    tile = copy_tile_row(tile, y, row, region, cancelled)?;
   }
   return Ok(tile);
 }
@@ -122,14 +133,7 @@ function render_cached_tile_mode(graph: pipeline.Graph, region: Region, limits: 
     pixels.Limits { max_pixels: limits.max_pixels, max_bytes: limits.max_scratch_bytes },
   )) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
   let consume = (state: TileState, row: pixels.Image): Result[TileState, pipeline.PipelineError] => {
-    let tile = state.image;
-    for x in 0..region.width {
-      if (x % 64 == 0 && cancelled()) {
-        return Err(pipeline.Cancelled);
-      }
-      let pixel = match (pixels.read_pixel(row, region.x + x, 0)) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
-      tile = match (pixels.write_pixel(tile, x, state.row, pixel)) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
-    }
+    let tile = copy_tile_row(state.image, state.row, row, region, cancelled)?;
     return Ok(TileState { image: tile, row: state.row + 1 });
   };
   let state = TileState { image: tile, row: 0 };

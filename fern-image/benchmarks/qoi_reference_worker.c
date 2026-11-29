@@ -26,12 +26,20 @@ static void write_all(const char *prefix, const char *suffix, const void *data, 
 }
 
 static uint64_t nanos(void) {
+#if defined(__APPLE__) && defined(__aarch64__)
     uint64_t ticks, frequency;
     /* Match the Fern arm64-darwin counter and integer conversion. */
     __asm__ volatile("mrs %0, cntvct_el0" : "=r"(ticks));
     __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(frequency));
     return ticks / frequency * UINT64_C(1000000000)
          + ticks % frequency * UINT64_C(1000000000) / frequency;
+#elif defined(__linux__) && defined(__x86_64__)
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts)) exit(2);
+    return (uint64_t)ts.tv_sec * UINT64_C(1000000000) + (uint64_t)ts.tv_nsec;
+#else
+#error Unsupported native QOI benchmark target
+#endif
 }
 
 static uint64_t repeat(int encode, const unsigned char *input, size_t input_size,

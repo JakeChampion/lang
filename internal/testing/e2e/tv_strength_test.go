@@ -20,9 +20,6 @@ import (
 const tvStrengthSeeds = 256
 
 func TestDifferential_TranslationValidationStrength(t *testing.T) {
-	z3 := tv.Z3(t)
-	cli := e2eharness.SelfHostCLI(t)
-	target := e2eharness.HostSelfHostTarget()
 	count := uint64(tvStrengthSeeds)
 	if v := os.Getenv("FERN_TV_SEEDS"); v != "" {
 		n, err := strconv.ParseUint(v, 10, 64)
@@ -31,7 +28,20 @@ func TestDifferential_TranslationValidationStrength(t *testing.T) {
 		}
 		count = n
 	}
-	seeds := diffOracleWindow(t, count)
+	proveStrengthSeeds(t, diffOracleWindow(t, count))
+}
+
+// This rewrite removes XOR and shifts by zero before a chain of multiplications.
+// Its equivalent intermediates must stay tractable for the solver.
+func TestDifferential_TranslationValidationStrengthSeed198889(t *testing.T) {
+	proveStrengthSeeds(t, []uint64{198889})
+}
+
+func proveStrengthSeeds(t *testing.T, seeds []uint64) {
+	t.Helper()
+	z3 := tv.Z3(t)
+	cli := e2eharness.SelfHostCLI(t)
+	target := e2eharness.HostSelfHostTarget()
 
 	type found struct {
 		seed  uint64

@@ -307,7 +307,7 @@ struct Pred { kind: i32, l: i32, r: i32, cmp: i32, a: i32, b: i32, num: i64, num
 
 // A compiled -name or -path pattern. `lit` is the fixed part for the fast
 // kinds. `fold` compares without case.
-struct Glob { kind: i32, lit: u8[], pat: string, fold: boolean, wide: Option[string] }
+struct Glob { kind: i32, lit: u8[], pat: string, fold: boolean, wide: Option[string], chars: Option[char[]], c_collation: boolean }
 
 // One piece of a -printf format: text, or a directive with its flags.
 struct Piece { text: u8[], dir: i32, sub: i32, flags: string, width: i32, prec: i32 }
@@ -329,6 +329,7 @@ struct Opts {
   depth_first: boolean,
   xdev: boolean,
   warn: boolean,
+  posixly_correct: boolean,
   ignore_race: boolean,
   regextype: i32,
   now: i64,
@@ -436,7 +437,17 @@ function warn(msg: string): void {
 }
 
 function q(s: string): string {
-  return gnu.quote(s);
+  return quote_for_locale(s, locale.utf8());
+}
+
+function quote_for_locale(s: string, wide: boolean): string {
+  if (!wide) {
+    return gnu.quote(s);
+  }
+  if (s.is_ascii_only()) {
+    return "‘" + gnu.quote_style(s, 7) + "’";
+  }
+  return gnu.quote_utf8(s, libc_ctype.class_ranges("print"));
 }
 
 // The text of an error, as GNU find writes it after a file name.
@@ -458,7 +469,7 @@ function digit(c: i32): boolean {
 }
 
 // The value of the decimal digits of `s` from `lo` to `hi`, or -1 when one
-// is not a digit or the value passes `limit`.
+// is not a digit, or -2 when all are digits and the value passes `limit`.
 function decimal(s: string, lo: i32, hi: i32, limit: i64): i64 {
   if (lo >= hi) {
     return -1i64;
@@ -472,7 +483,12 @@ function decimal(s: string, lo: i32, hi: i32, limit: i64): i64 {
     }
     v = v * 10i64 + (c - 48) as i64;
     if (v > limit) {
-      return -2i64;
+      // A malformed suffix takes precedence over a range error.
+      i += 1;
+      while (i < hi && digit(s[i] as i32)) {
+        i += 1;
+      }
+      return if (i == hi) { -2i64 } else { -1i64 };
     }
     i += 1;
   }
@@ -490,12 +506,13 @@ function cmp_of(s: string): (i32, i32) {
   return (CMP_EQ, 0);
 }
 
-function compare(cmp: i32, v: i64, n: i64): boolean {
+// Numeric predicates store uintmax_t bits in the shared signed node field.
+function compare_count(cmp: i32, v: i64, n: i64): boolean {
   if (cmp == CMP_GT) {
-    return v > n;
+    return v as u64 > n as u64;
   }
   if (cmp == CMP_LT) {
-    return v < n;
+    return v as u64 < n as u64;
   }
   return v == n;
 }
@@ -625,7 +642,7 @@ function folded_text(text: string, at: i32, end: i32): Option[string] {
 
 function literal_glob(kind: i32, pat: string, lo: i32, hi: i32, fold: boolean): Glob {
   let wide = if (fold && locale.utf8()) { folded_text(pat, lo, hi) } else { None };
-  return Glob { kind: kind, lit: bytes_of(pat, lo, hi), pat: pat, fold: fold, wide: wide };
+  return Glob { kind: kind, lit: bytes_of(pat, lo, hi), pat: pat, fold: fold, wide: wide, chars: None, c_collation: false };
 }
 
 function glob_new(pat: string, fold: boolean): Glob {
@@ -642,7 +659,10 @@ function glob_new(pat: string, fold: boolean): Glob {
   if (n >= 2 && pat[0] == b'*' && pat[n - 1] == b'*' && plain(pat, 1, n - 1)) {
     return literal_glob(G_ANY, pat, 1, n - 1, fold);
   }
-  return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None };
+  let chars = if (locale.utf8() && utf8.is_valid(pat)) { Some(pat.chars()) } else { None };
+  let collate = locale.category_name("LC_COLLATE").to_ascii_lower();
+  let c_collation = target_os() == "linux" && (collate == "c" || collate == "posix" || collate == "c.utf-8" || collate == "c.utf8");
+  return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None, chars: chars, c_collation: c_collation };
 }
 
 function byte_eq(a: i32, b: i32, fold: boolean): boolean {
@@ -707,8 +727,12 @@ function glob_match(g: Glob, s: string, lo: i32): boolean {
   if (g.kind == G_ANY) {
     return lit_in(s, lo, s.len(), g.lit, g.fold);
   }
-  let text = slice_unchecked(s, lo, s.len()) + "";
-  return fnmatch.fnmatch(g.pat, text, g.fold);
+  if let Some(chars) = g.chars {
+    if (__ascii_run(s, lo) < s.len() || __ascii_run(g.pat, 0) < g.pat.len()) {
+      return fnmatch.fnmatch_wide(g.pat, chars, slice_unchecked(s, lo, s.len()).to_owned(), g.fold, g.c_collation);
+    }
+  }
+  return fnmatch.fnmatch_from(g.pat, s, lo, g.fold);
 }
 
 // ---------------------------------------------------------------------------
@@ -1041,14 +1065,14 @@ function depth_arg(own ps0: Parser, name: string): (i32, Parser) {
 }
 
 // A number of -links, -inum, -uid or -gid, with its comparison.
-function count_arg(own ps0: Parser, name: string): (i32, i64, Parser) {
+function count_arg(own ps0: Parser, name: string): (i32, u64, Parser) {
   if (ps0.i >= ps0.argv.len()) {
     fail("invalid argument `" + name + "' to `" + name + "'");
   }
   let (a, ps) = arg_of(ps0, name);
   let (cmp, skip) = cmp_of(a);
-  let v = decimal(a, skip, a.len(), 9223372036854775807i64 / 10i64);
-  if (v < 0i64) {
+  let (v, status) = gnu.parse_number(slice_unchecked(a, skip, a.len()).to_owned());
+  if (status != 0) {
     fail("invalid argument `" + a + "' to `" + name + "'");
   }
   return (cmp, v, ps);
@@ -1069,7 +1093,7 @@ function path_test(own ps0: Parser, name: string, fold: boolean, kind: i32): Par
   let (pat, ps) = arg_of(ps0, name);
   let pattern = glob_new(pat, fold);
   let rate = pattern_rate(pat, false);
-  if (kind == P_PATH && pat.ends_with("/") && env("POSIXLY_CORRECT") == None) {
+  if (kind == P_PATH && pat.ends_with("/") && !ps.o.posixly_correct) {
     if (!ps.start_paths.any((path: string): boolean => glob_match(pattern, path, 0))) {
       warn(name + " " + pat + " will not match anything because it ends with /.");
       rate = 0.00000001;
@@ -1121,7 +1145,12 @@ function regextype_option(own ps0: Parser): Parser {
   let (t, ps) = arg_of(ps0, "-regextype");
   let k = regextype_named(t);
   if (k < 0) {
-    fail("Unknown regular expression type " + q(t) + "; valid types are 'findutils-default', 'ed', 'emacs', 'gnu-awk', 'grep', 'posix-awk', 'awk', 'posix-basic', 'posix-egrep', 'egrep', 'posix-extended', 'posix-minimal-basic', 'sed'.");
+    let names: string[] = [];
+    let wide = locale.utf8();
+    for name in ["findutils-default", "ed", "emacs", "gnu-awk", "grep", "posix-awk", "awk", "posix-basic", "posix-egrep", "egrep", "posix-extended", "posix-minimal-basic", "sed"] {
+      names = names.append(quote_for_locale(name, wide));
+    }
+    fail("Unknown regular expression type " + quote_for_locale(t, wide) + "; valid types are " + names.join(", ") + ".");
   }
   ps = Parser { ...ps, o: Opts { ...ps.o, regextype: k } };
   return add_node(ps, node(P_TRUE), "-regextype");
@@ -1247,13 +1276,13 @@ function size_test(own ps0: Parser): Parser {
     }
     end -= 1;
   }
-  let v = decimal(a, skip, end, 9223372036854775807i64 / 10i64);
-  if (v < 0i64) {
+  let (v, status) = gnu.parse_number(slice_unchecked(a, skip, end).to_owned());
+  if (status != 0) {
     fail("Invalid argument `" + a + "' to -size");
   }
-  let big = v * unit > 20480i64;
+  let big = v * (unit as u64) > 20480u64;
   let rate = if (cmp == CMP_EQ) { 0.01 as f32 } else if (cmp == CMP_GT && big || cmp == CMP_LT && !big) { 0.1 as f32 } else { 0.9 as f32 };
-  let n = traits(Pred { ...node(P_SIZE), cmp: cmp, num: v, num2: unit, arg: slice_unchecked(a, 0, end) + "", has_arg: true }, rate, NEED_STAT, false);
+  let n = traits(Pred { ...node(P_SIZE), cmp: cmp, num: v as i64, num2: unit, arg: slice_unchecked(a, 0, end) + "", has_arg: true }, rate, NEED_STAT, false);
   return add_node(ps, n, "-size");
 }
 
@@ -1265,7 +1294,7 @@ function perm_test(own ps0: Parser): Parser {
     how = if (a[0] == b'-') { 1 } else { 2 };
     spec = slice_unchecked(a, 1, a.len()) + "";
   }
-  if (spec.len() > 1 && spec[0] == b'+' && digit(spec[1] as i32)) {
+  if (how == 0 && spec.len() > 1 && spec[0] == b'+' && digit(spec[1] as i32)) {
     fail("invalid mode " + q(a));
   }
   let Some(ch) = mode.compile(spec) else {
@@ -1276,11 +1305,13 @@ function perm_test(own ps0: Parser): Parser {
     fail("invalid mode " + q(a));
   }
   let bits = ch.adjust(0, false, 0).mode;
-  if (how == 2 && bits == 0) {
+  let dir_bits = ch.adjust(0, true, 0).mode;
+  let zero_mask = bits == 0 && dir_bits == 0;
+  if (how == 2 && zero_mask) {
     warn("you have specified a mode pattern " + a + " (which is equivalent to /000). The meaning of -perm /000 has now been changed to be consistent with -perm -000; that is, while it used to match no files, it now matches all files.");
   }
-  let rate = if (how == 0) { 0.01 as f32 } else if (how == 1) { 0.2 as f32 } else if (bits == 0) { 0.9986 as f32 } else { 0.3 as f32 };
-  return add_node(ps, traits(Pred { ...node(P_PERM), a: how, num: bits as i64 }, rate, NEED_STAT | NEED_TYPE, false), "-perm");
+  let rate = if (how == 0) { 0.01 as f32 } else if (how == 1) { 0.2 as f32 } else if (zero_mask) { 0.9986 as f32 } else { 0.3 as f32 };
+  return add_node(ps, traits(Pred { ...node(P_PERM), a: how, num: bits as i64, num2: dir_bits as i64 }, rate, NEED_STAT | NEED_TYPE, false), "-perm");
 }
 
 function octal_value(s: string): i32 {
@@ -1455,6 +1486,36 @@ function used_test(own ps0: Parser): Parser {
   return add_node(ps, traits(Pred { ...node(P_USED), cmp: cmp, num: sec, num2: nsec }, 0.01 as f32, NEED_STAT | NEED_TYPE, false), "-used");
 }
 
+// An account name that failed lookup can still be a decimal ID. GNU find
+// accepts IDs through INT_MAX and checks the entire spelling before its range.
+function numeric_account_id(a: string, group: boolean): i64 {
+  if (a.len() == 0) {
+    if (group) {
+      fail("argument to -group is empty, but should be a group name");
+    }
+    fail("The argument to -user should not be empty");
+  }
+  let end = 0;
+  while (end < a.len() && digit(a[end] as i32)) {
+    end += 1;
+  }
+  if (end != a.len()) {
+    if (!group) {
+      fail(q(a) + " is not the name of a known user");
+    }
+    let msg = q(a) + " is not the name of an existing group";
+    if (end > 0) {
+      msg += " and it does not look like a numeric group ID because it has the unexpected suffix " + q(slice_unchecked(a, end, a.len()));
+    }
+    fail(msg);
+  }
+  let v = decimal(a, 0, end, 2147483647i64);
+  if (v < 0i64) {
+    fail(a + ": Numerical result out of range");
+  }
+  return v;
+}
+
 function user_test(own ps0: Parser): Parser {
   let (a, ps) = arg_of(ps0, "-user");
   match (pwdb.user_by_name(a)) {
@@ -1463,13 +1524,7 @@ function user_test(own ps0: Parser): Parser {
     },
     None => {}
   }
-  let v = decimal(a, 0, a.len(), 4294967295i64);
-  if (a.len() == 0 || v < 0i64) {
-    if (a.len() == 0) {
-      fail("The argument to -user should not be empty");
-    }
-    fail(q(a) + " is not the name of a known user");
-  }
+  let v = numeric_account_id(a, false);
   return add_node(ps, id_node(P_UID, v), "-user");
 }
 
@@ -1481,19 +1536,13 @@ function group_test(own ps0: Parser): Parser {
     },
     None => {}
   }
-  let v = decimal(a, 0, a.len(), 4294967295i64);
-  if (a.len() == 0 || v < 0i64) {
-    if (a.len() == 0) {
-      fail("argument to -group is empty, but should be a group name");
-    }
-    fail(q(a) + " is not the name of an existing group");
-  }
+  let v = numeric_account_id(a, true);
   return add_node(ps, traits(Pred { ...node(P_GID), num: v }, 0.99 as f32, NEED_STAT | NEED_TYPE, false), "-group");
 }
 
 // A test of a user or group ID. GNU guesses that most files have a small ID.
 function id_node(kind: i32, v: i64): Pred {
-  let rate = if (v < 100i64) { 0.99 as f32 } else { 0.2 as f32 };
+  let rate = if (v as u64 < 100u64) { 0.99 as f32 } else { 0.2 as f32 };
   return traits(Pred { ...node(kind), num: v }, rate, NEED_STAT | NEED_TYPE, false);
 }
 
@@ -1847,7 +1896,11 @@ function simple_option(own ps0: Parser, name: string): Parser {
   } else if (name == "-noignore_readdir_race") {
     o = Opts { ...o, ignore_race: false };
   }
-  return global_option(Parser { ...ps, o: o }, name);
+  ps = global_option(Parser { ...ps, o: o }, name);
+  if (name == "-d" && ps.o.warn) {
+    warn("the -d option is deprecated; please use -depth instead, because the latter is a POSIX-compliant feature.");
+  }
+  return ps;
 }
 
 // A positional option: it acts on what comes after it and is not warned of.
@@ -1856,7 +1909,7 @@ function positional_option(own ps: Parser, name: string): Parser {
   if (name == "-follow") {
     o = Opts { ...o, follow: FOLLOW_ALL };
   } else if (name == "-warn") {
-    o = Opts { ...o, warn: true };
+    o = Opts { ...o, warn: !o.posixly_correct };
   } else if (name == "-nowarn") {
     o = Opts { ...o, warn: false };
   } else if (name == "-daystart") {
@@ -1875,13 +1928,13 @@ function count_test(own ps0: Parser, name: string, kind: i32): Parser {
     dbg_out("inserting " + slice_unchecked(name, 1, name.len()) + "\n    type: " + how + v.to_string() + "\n");
   }
   if (kind == P_INUM) {
-    return add_node(ps, traits(Pred { ...node(kind), cmp: cmp, num: v }, 0.000001 as f32, NEED_INUM, false), name);
+    return add_node(ps, traits(Pred { ...node(kind), cmp: cmp, num: v as i64 }, 0.000001 as f32, NEED_INUM, false), name);
   }
   if (kind == P_LINKS) {
-    let rate = if (v == 1i64) { 0.99 as f32 } else if (v == 2i64) { 0.01 as f32 } else { 0.001 as f32 };
-    return add_node(ps, traits(Pred { ...node(kind), cmp: cmp, num: v }, rate, NEED_STAT | NEED_TYPE, false), name);
+    let rate = if (v == 1u64) { 0.99 as f32 } else if (v == 2u64) { 0.01 as f32 } else { 0.001 as f32 };
+    return add_node(ps, traits(Pred { ...node(kind), cmp: cmp, num: v as i64 }, rate, NEED_STAT | NEED_TYPE, false), name);
   }
-  return add_node(ps, Pred { ...id_node(kind, v), cmp: cmp }, name);
+  return add_node(ps, Pred { ...id_node(kind, v as i64), cmp: cmp }, name);
 }
 
 function show_help(): void {
@@ -2099,10 +2152,8 @@ function ends_operand(t: Tok): boolean {
 // file, as an unquoted pattern that the shell expanded would.
 function stray(ps: Parser, a: string): void {
   gnu.error("paths must precede expression: `" + a + "'");
-  if (ps.toks.len() > 0 && ps.last_pred != "") {
-    if let Ok(_) = lstat(a) {
-      gnu.error("possible unquoted pattern after predicate `" + ps.last_pred + "'?");
-    }
+  if let Ok(_) = access(a, 0) {
+    gnu.error("possible unquoted pattern after predicate `" + ps.last_pred + "'?");
   }
   exit(1);
 }
@@ -2116,7 +2167,7 @@ function parse_one(own ps0: Parser): Parser {
   }
   if (op >= 0) {
     ps = note_test(ps, a);
-    return add_tok(ps, op, a);
+    return add_tok(Parser { ...ps, last_pred: a }, op, a);
   }
   if (a.len() < 2 || a[0] != b'-') {
     stray(ps, a);
@@ -3105,6 +3156,7 @@ function append_range(own lit: u8[], f: string, lo: i32, hi: i32): u8[] {
 function format_escape(f: string, i: i32, own lit: u8[]): (u8[], i32, boolean) {
   let n = f.len();
   if (i + 1 >= n) {
+    warn("escape `\\' followed by nothing at all");
     return (lit.append(92 as u8), i + 1, false);
   }
   let d = f[i + 1] as i32;
@@ -3143,7 +3195,7 @@ function compile_format(f: string): Fmt {
       i = next;
       if (stop) {
         pieces = pieces.append(text_piece(lit)).append(Piece { ...text_piece([]), dir: STOP_DIR });
-        lit = [];
+        return Fmt { pieces: pieces };
       }
       continue;
     }
@@ -3179,6 +3231,9 @@ function compile_format(f: string): Fmt {
       fail("error: the format directive `%\x00' is reserved for future use");
     }
     let d2 = f[j] as i32;
+    if (d2 == b'(' || d2 == b'[' || d2 == b'{') {
+      fail("error: the format directive `%" + str_of_byte(d2) + "' is reserved for future use");
+    }
     if (d2 == 37) {
       lit = append_range(lit, f, i, j);
       i = j + 1;
@@ -3188,7 +3243,7 @@ function compile_format(f: string): Fmt {
     let ok = known_dir(d2);
     if (time_dir(d2)) {
       if (j + 1 >= n) {
-        warn("format directive `" + slice_unchecked(f, i, j + 1) + "' should be followed by another character");
+        warn("format directive `%" + str_of_byte(d2) + "' should be followed by another character");
         lit = append_range(lit, f, i, j + 1);
         i = j + 1;
         continue;
@@ -3197,7 +3252,7 @@ function compile_format(f: string): Fmt {
       ok = true;
     }
     if (!ok) {
-      warn("unrecognized format directive `" + slice_unchecked(f, i, stop) + "'");
+      warn("unrecognized format directive `%" + str_of_byte(d2) + "'");
       lit = append_range(lit, f, i, stop);
       i = stop;
       continue;
@@ -4172,13 +4227,14 @@ function eval_used(n: Node, st: FileStat): boolean {
 
 function eval_perm(n: Node, m: u32): boolean {
   let have = (m & 4095u32) as i64;
+  let bits = if ((m & S_IFMT) == S_IFDIR) { n.num2 } else { n.num };
   if (n.a == 0) {
-    return have == n.num;
+    return have == bits;
   }
   if (n.a == 1) {
-    return (have & n.num) == n.num;
+    return (have & bits) == bits;
   }
-  return n.num == 0i64 || (have & n.num) != 0i64;
+  return bits == 0i64 || (have & bits) != 0i64;
 }
 
 function size_units(size: i64, unit: i64): i64 {
@@ -4199,20 +4255,20 @@ function eval_stat_test(p: Prog, n: Node, own r0: Run): Run {
   let st = r.e.st;
   let k = n.kind;
   if (k == P_SIZE) {
-    return set_ok(r, compare(n.cmp, size_units(st.size, n.num2), n.num));
+    return set_ok(r, compare_count(n.cmp, size_units(st.size, n.num2), n.num));
   }
   if (k == P_LINKS) {
-    return set_ok(r, compare(n.cmp, st.nlink as i64, n.num));
+    return set_ok(r, compare_count(n.cmp, st.nlink as i64, n.num));
   }
   if (k == P_INUM) {
     let ino = if (r.e.have == ST_OK) { st.ino } else { r.e.ino };
-    return set_ok(r, compare(n.cmp, ino, n.num));
+    return set_ok(r, compare_count(n.cmp, ino, n.num));
   }
   if (k == P_UID) {
-    return set_ok(r, compare(n.cmp, st.uid as i64, n.num));
+    return set_ok(r, compare_count(n.cmp, st.uid as i64, n.num));
   }
   if (k == P_GID) {
-    return set_ok(r, compare(n.cmp, st.gid as i64, n.num));
+    return set_ok(r, compare_count(n.cmp, st.gid as i64, n.num));
   }
   if (k == P_PERM) {
     return set_ok(r, eval_perm(n, st.mode));
@@ -4947,7 +5003,7 @@ function walk_top(p: Prog, own r1: Run, path: string): Run {
 function opts_new(): Opts {
   let ms = now_unix_ms();
   let ns = now_ns();
-  return Opts { follow: FOLLOW_NEVER, maxdepth: 2147483647, mindepth: 0, depth_first: false, xdev: false, warn: false, ignore_race: false, regextype: RX_EMACS, now: ns / 1000000000i64, now_nsec: ns % 1000000000i64, daystart: false, files0: "", has_files0: false, delete: false, prune: false, explicit_depth: false, dbg: 0, level: 2 };
+  return Opts { follow: FOLLOW_NEVER, maxdepth: 2147483647, mindepth: 0, depth_first: false, xdev: false, warn: false, posixly_correct: env("POSIXLY_CORRECT") != None, ignore_race: false, regextype: RX_EMACS, now: ns / 1000000000i64, now_nsec: ns % 1000000000i64, daystart: false, files0: "", has_files0: false, delete: false, prune: false, explicit_depth: false, dbg: 0, level: 2 };
 }
 
 // The options before the paths: -H, -L, -P, -D and -O.
@@ -5131,7 +5187,7 @@ function main(): i32 {
   let argv = args();
   let o = opts_new();
   if (stdin().isatty()) {
-    o = Opts { ...o, warn: true };
+    o = Opts { ...o, warn: !o.posixly_correct };
   }
   let (first, o2) = leading_options(argv, o);
   if ((o2.dbg & D_TIME) != 0) {

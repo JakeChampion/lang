@@ -1,14 +1,14 @@
 package e2ecompiler
 
 import (
+	"encoding/binary"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 )
 
 func stmtTempArrBumpSrc(n string) string {
-	return `function main(): i32 {
+	return `function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { [i, i + 1, i + 2]; i = i + 1; }
@@ -16,7 +16,7 @@ func stmtTempArrBumpSrc(n string) string {
 }`
 }
 
-const stmtTempReclaimDetectorSrc = `function main(): i32 {
+const stmtTempReclaimDetectorSrc = `function probe(): i32 {
     let i: i32 = 0;
     let acc: i32 = 0;
     while (i < 200) {
@@ -30,7 +30,7 @@ const stmtTempReclaimDetectorSrc = `function main(): i32 {
 }`
 
 func stmtTempTupleBumpSrc(n string) string {
-	return `function main(): i32 {
+	return `function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { (i, i + 1); i = i + 1; }
@@ -40,7 +40,7 @@ func stmtTempTupleBumpSrc(n string) string {
 
 func stmtTempStructBumpSrc(n string) string {
 	return `struct P { x: i32, y: i32 }
-function main(): i32 {
+function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { P { x: i, y: i + 1 }; i = i + 1; }
@@ -49,7 +49,7 @@ function main(): i32 {
 }
 
 func stmtTempStrConcatBumpSrc(n string) string {
-	return `function main(): i32 {
+	return `function probe(): i32 {
     let a: string = "hello";
     let b: string = "world";
     let before: i32 = (__heap_bump_bytes() as i32);
@@ -61,7 +61,7 @@ func stmtTempStrConcatBumpSrc(n string) string {
 
 func stmtTempRcFieldStructBumpSrc(n string) string {
 	return `struct H { id: i32, xs: i32[] }
-function main(): i32 {
+function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { H { id: i, xs: [i, i + 1, i + 2] }; i = i + 1; }
@@ -72,7 +72,7 @@ function main(): i32 {
 func stmtTempFreshCallBumpSrc(n string) string {
 	return `struct P { x: i32, y: i32, a:i32, b:i32, c:i32 }
 @noinline function mk(a: i32): P { return P { x: a, y: a + 1, a:0, b:0, c:0 }; }
-function main(): i32 {
+function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { mk(i); i = i + 1; }
@@ -82,7 +82,7 @@ function main(): i32 {
 
 func stmtTempFreshCallArrBumpSrc(n string) string {
 	return `function mk(a: i32): i32[] { return [a, a + 1, a + 2]; }
-function main(): i32 {
+function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { mk(i); i = i + 1; }
@@ -91,7 +91,7 @@ function main(): i32 {
 }
 
 func stmtTempLenReceiverBumpSrc(n string) string {
-	return `function main(): i32 {
+	return `function probe(): i32 {
     let s1: string = "ab";
     let s2: string = "cd";
     let acc: i32 = 0;
@@ -106,7 +106,7 @@ func stmtTempLenReceiverBumpSrc(n string) string {
 func stmtTempFreshCallRcFieldBumpSrc(n string) string {
 	return `struct H { id: i32, xs: i32[] }
 function mk(a: i32): H { return H { id: a, xs: [a, a + 1, a + 2] }; }
-function main(): i32 {
+function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { mk(i); i = i + 1; }
@@ -115,7 +115,7 @@ function main(): i32 {
 }
 
 func stmtTempFreshStrArrBumpSrc(n string) string {
-	return `function main(): i32 {
+	return `function probe(): i32 {
     let p: string = "x";
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
@@ -124,7 +124,7 @@ func stmtTempFreshStrArrBumpSrc(n string) string {
 }`
 }
 
-const stmtTempTupleDetectorSrc = `function main(): i32 {
+const stmtTempTupleDetectorSrc = `function probe(): i32 {
     let i: i32 = 0; let acc: i32 = 0;
     while (i < 200) {
         (i, i + 1);
@@ -137,7 +137,7 @@ const stmtTempTupleDetectorSrc = `function main(): i32 {
 }`
 
 const stmtTempStructDetectorSrc = `struct P { x: i32, y: i32 }
-function main(): i32 {
+function probe(): i32 {
     let i: i32 = 0; let acc: i32 = 0;
     while (i < 200) {
         P { x: i, y: i + 1 };
@@ -149,7 +149,7 @@ function main(): i32 {
     return __rc_underflow_count();
 }`
 
-const stmtTempStrConcatDetectorSrc = `function main(): i32 {
+const stmtTempStrConcatDetectorSrc = `function probe(): i32 {
     let a: string = "hello"; let b: string = "world";
     let i: i32 = 0; let acc: i32 = 0;
     while (i < 200) {
@@ -163,7 +163,7 @@ const stmtTempStrConcatDetectorSrc = `function main(): i32 {
 }`
 
 const stmtTempRcFieldStructDetectorSrc = `struct H { id: i32, xs: i32[] }
-function main(): i32 {
+function probe(): i32 {
     let i: i32 = 0; let acc: i32 = 0;
     while (i < 200) {
         H { id: i, xs: [i, i + 1, i + 2] };
@@ -177,7 +177,7 @@ function main(): i32 {
 
 const stmtTempFreshCallDetectorSrc = `struct P { x: i32, y: i32 }
 function mk(a: i32): P { return P { x: a, y: a + 1 }; }
-function main(): i32 {
+function probe(): i32 {
     let i: i32 = 0; let acc: i32 = 0;
     while (i < 200) {
         mk(i);
@@ -189,7 +189,7 @@ function main(): i32 {
     return __rc_underflow_count();
 }`
 
-const stmtTempLenReceiverDetectorSrc = `function main(): i32 {
+const stmtTempLenReceiverDetectorSrc = `function probe(): i32 {
     let s1: string = "ab" + "c";
     let s2: string = "de";
     let i: i32 = 0; let acc: i32 = 0;
@@ -203,7 +203,7 @@ const stmtTempLenReceiverDetectorSrc = `function main(): i32 {
 }`
 
 const stmtTempFreshCallArrDetectorSrc = `function mk(a: i32): i32[] { return [a, a + 1, a + 2]; }
-function main(): i32 {
+function probe(): i32 {
     let i: i32 = 0; let acc: i32 = 0;
     while (i < 200) {
         mk(i);
@@ -217,7 +217,7 @@ function main(): i32 {
 
 const stmtTempFreshCallRcFieldDetectorSrc = `struct H { id: i32, xs: i32[] }
 function mk(a: i32): H { return H { id: a, xs: [a, a + 1, a + 2] }; }
-function main(): i32 {
+function probe(): i32 {
     let i: i32 = 0; let acc: i32 = 0;
     while (i < 200) {
         mk(i);
@@ -229,7 +229,7 @@ function main(): i32 {
     return __rc_underflow_count();
 }`
 
-const stmtTempFreshStrArrDetectorSrc = `function main(): i32 {
+const stmtTempFreshStrArrDetectorSrc = `function probe(): i32 {
     let p: string = "x";
     let i: i32 = 0; let acc: i32 = 0;
     while (i < 200) {
@@ -242,7 +242,7 @@ const stmtTempFreshStrArrDetectorSrc = `function main(): i32 {
     return __rc_underflow_count();
 }`
 
-const stmtTempBorrowedStrArrDetectorSrc = `function main(): i32 {
+const stmtTempBorrowedStrArrDetectorSrc = `function probe(): i32 {
     let s: string = "hello";
     let i: i32 = 0; let acc: i32 = 0;
     while (i < 200) {
@@ -268,32 +268,41 @@ func TestSelfHostStmtTempReclaimIRX86_64(t *testing.T) {
 
 	run := func(t *testing.T, tag, prog string) int {
 		t.Helper()
-		asm := runCapture(t, gcc, runner, driverBin, []byte(prog+"\n"))
+		// Report the complete measurement. A process exit status keeps only eight bits.
+		prog += `
+function main(): i32 {
+    let n = probe();
+    for shift in 0..4 { putchar((n >> (8 * shift)) & 255); }
+    return 0;
+}
+`
+		asm := runCapture(t, gcc, runner, driverBin, []byte(prog))
 		if len(asm) == 0 {
 			t.Fatalf("%s: self-host compiler emitted 0 bytes", tag)
 		}
 		progBin := buildBin(t, gcc, dir, tag, string(asm))
-		var cmd *exec.Cmd
-		if len(runner) == 0 {
-			cmd = exec.Command(progBin)
-		} else {
-			cmd = exec.Command(runner[0], append(runner[1:], progBin)...)
+		out, err := runX86_64Bin(runner, progBin).Output()
+		if err != nil {
+			t.Fatalf("%s: running the probe: %v", tag, err)
 		}
-		_ = cmd.Run()
-		return cmd.ProcessState.ExitCode()
+		if len(out) != 4 {
+			t.Fatalf("%s: expected a four-byte measurement, got %x", tag, out)
+		}
+		return int(int32(binary.LittleEndian.Uint32(out)))
 	}
 
 	fixpointShapes := []struct {
-		name    string
-		src     func(n string) string
-		unbuilt bool
+		name     string
+		src      func(n string) string
+		heapFree bool
 	}{
 		{"scalar-array", stmtTempArrBumpSrc, false},
 		{"scalar-tuple", stmtTempTupleBumpSrc, true},
 		{"scalar-struct", stmtTempStructBumpSrc, true},
 		{"rc-field-struct", stmtTempRcFieldStructBumpSrc, false},
 		{"string-concat", stmtTempStrConcatBumpSrc, false},
-		{"fresh-call-struct", stmtTempFreshCallBumpSrc, false},
+		// The five scalar fields return in a caller-owned result area.
+		{"fresh-call-struct", stmtTempFreshCallBumpSrc, true},
 		{"fresh-call-rc-field-struct", stmtTempFreshCallRcFieldBumpSrc, false},
 		{"fresh-call-array", stmtTempFreshCallArrBumpSrc, false},
 		{"len-receiver-concat", stmtTempLenReceiverBumpSrc, false},
@@ -303,13 +312,13 @@ func TestSelfHostStmtTempReclaimIRX86_64(t *testing.T) {
 		t.Run("fixpoint-bounded/"+sh.name, func(t *testing.T) {
 			small := run(t, sh.name+"-50", sh.src("50"))
 			large := run(t, sh.name+"-5000", sh.src("5000"))
-			if small != large {
+			if small < 0 || small != large {
 				t.Errorf("discarded-%s-temp bump must be bounded: N=50 -> %d, N=5000 -> %d", sh.name, small, large)
 			}
-			if sh.unbuilt && small != 0 {
-				t.Errorf("%s: the literal nothing reads was built: high-water %d, want 0", sh.name, small)
+			if sh.heapFree && small != 0 {
+				t.Errorf("%s: discarding the value used heap storage: high-water %d, want 0", sh.name, small)
 			}
-			if !sh.unbuilt && small == 0 {
+			if !sh.heapFree && small == 0 {
 				t.Errorf("%s: expected a non-zero bounded high-water, got 0 (nothing allocated / measured)", sh.name)
 			}
 		})
@@ -334,7 +343,7 @@ func TestSelfHostStmtTempReclaimIRX86_64(t *testing.T) {
 	for _, sh := range detectorShapes {
 		t.Run("no-over-release/"+sh.name, func(t *testing.T) {
 			if code := run(t, sh.name+"-detector", sh.src); code != 0 {
-				t.Errorf("discarded-%s-temp reclaim: exit=%d (999=value mismatch, >0=over-release)", sh.name, code)
+				t.Errorf("discarded-%s-temp reclaim: result=%d (999=value mismatch, >0=over-release)", sh.name, code)
 			}
 		})
 	}

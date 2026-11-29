@@ -232,8 +232,12 @@ function line_end(line: [u8]): i32 {
   return -1;
 }
 
-// A line of printable ASCII, or None.
+// The first `n` bytes of `line` when they are printable ASCII. None when
+// they are not, or when `line` has no end and `n` is negative.
 function text_of(line: [u8], n: i32): Option[string] {
+  if (n < 0) {
+    return None;
+  }
   let out: u8[] = [];
   for k in 0..n {
     let b = line[k];

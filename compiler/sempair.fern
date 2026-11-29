@@ -408,10 +408,15 @@ function returned_constructions(f: ssasem.Func, defs: ssa.SInst[]): boolean[] {
 }
 
 function keeps_result(callee: ssasem.Func, built: boolean, value: i32, whole: boolean[], scalar_whole: boolean[]): boolean {
+  // A caller that keeps an area result whole reads each part back and builds
+  // the box again, so the area adds code and saves no box.
+  if (area_result(callee, callee.result)) {
+    return whole[value] || scalar_whole[value];
+  }
   if (built) {
     return false;
   }
-  return whole[value] || (semscalarreturn.eligible(callee, callee.result) || area_result(callee, callee.result)) && scalar_whole[value];
+  return whole[value] || semscalarreturn.eligible(callee, callee.result) && scalar_whole[value];
 }
 
 // always_built says f builds every value it returns, and takes no value
