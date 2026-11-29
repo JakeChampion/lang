@@ -3,7 +3,6 @@ import "std/option";
 import "std/string";
 import "../coreutils/lib/filetype";
 import "../coreutils/lib/gnu";
-import "../coreutils/lib/locale";
 
 const OPT_PRINT_BYTES: i32 = 1;
 
@@ -490,8 +489,8 @@ function report(cfg: Cfg, run: Run, a: u8, b: u8, at: u64, line: u64): Run {
   if (cfg.print_bytes) {
     return output_line(run, names + " differ: byte " + f"{at}" + ", line " + f"{line}" + " is " + octal3(a) + " " + visible(a) + " " + octal3(b) + " " + visible(b) + "\n");
   }
-  let unit = if (locale.glibc_non_c_messages()) { "byte" } else { "char" };
-  return output_line(run, names + " differ: " + unit + " " + f"{at}" + ", line " + f"{line}" + "\n");
+  // The pinned GNU build uses --disable-nls and prints "char" in every locale.
+  return output_line(run, names + " differ: char " + f"{at}" + ", line " + f"{line}" + "\n");
 }
 
 function verbose_line(cfg: Cfg, run: Run, width: i32, a: u8, b: u8, at: u64): Run {
