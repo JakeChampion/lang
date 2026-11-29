@@ -1024,6 +1024,17 @@ function test_multibyte(): test.TestOutcome {
   return test.pass();
 }
 
+function test_radix_digits(): test.TestOutcome {
+  let literals = ["0b000000", "0B0001_0000_0001", "0O000_777", "0o123456701234567012345670"];
+  let values = ["0x0", "0x101", "0x1ff", "0x29cbb829cbb829cbb8"];
+  for i in 0..literals.len() {
+    let tokens = lexer.tokenize(literals[i]);
+    let lexer.TokNumber(n) = tokens[0] else { return test.fail(literals[i]); };
+    if (n.text != values[i] || n.raw != literals[i]) { return test.fail(literals[i]); }
+  }
+  return test.pass();
+}
+
 function test_numeric_flags(): test.TestOutcome {
   let src = "1 1i32 2i64 3u8 4u32 5u64 6usize 7f32 8f64 'A' b'A' 18446744073709551615u64 340282366920938463463374607431768211455";
   let suffixes: string[] = ["", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "char", "u8", "u64", ""];
@@ -1116,6 +1127,7 @@ function test_source_decoding(): test.TestOutcome {
 
 function main(): i32 {
   let r = test.new("lexer");
+  r = r.it("binary and octal digits", test_radix_digits);
   r = r.it("numeric flags", test_numeric_flags);
   r = r.it("string scan boundaries", test_string_scan_boundaries);
   r = r.it("mixed", test_mixed);
