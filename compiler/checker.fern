@@ -38355,7 +38355,7 @@ function (ix: LitBindingIndex) find(site: LitBindingSite): i32 {
 
 struct LitArgSite { line: i32, col: i32, arg: i32 }
 
-struct LitInfer { parent: i32[], width: typeinfo.Type[], keys: LitBindingSite[], cargs: LitArgSite[], ctags: string[], fkeys: string[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitArgSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitArgSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[] }
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitArgSite[], ctags: string[], fkeys: string[], ftags: string[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitArgSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitArgSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[] }
 
 struct LitRewrite { keys: LitBindingIndex, tags: string[], cargs: LitArgSite[], ctags: string[], fkeys: string[], ftags: string[], pargs: LitArgSite[], ptypes: typeinfo.Type[] }
 
@@ -38366,6 +38366,13 @@ const PENDING_STRUCT: i32 = 1;
 const PENDING_OPEN: i32 = 2;
 
 const LIT_WIDE: i32 = 0;
+
+// Each inference group holds an index into the module's literal width table.
+const LIT_OPEN_WIDTH: i32 = 0;
+
+const LIT_I64_WIDTH: i32 = 1;
+
+const LIT_FLOAT_LITERAL_WIDTH: i32 = 2;
 
 function pending(kind: i32, id: i32, name: string, ids: i32[]): typeinfo.Type {
   return typeinfo.TypePending { kind: kind, id: id, name: name, ids: ids };
@@ -38930,18 +38937,51 @@ function lit_find(st: LitInfer, k: i32): i32 {
 }
 
 function lit_new(st: LitInfer, key: LitBindingSite): LitInfer {
-  return LitInfer { ...st, parent: st.parent.append(st.parent.len()), width: st.width.append(t_unknown("open")), keys: st.keys.append(key) };
+  return LitInfer { ...st, parent: st.parent.append(st.parent.len()), width: st.width.append(LIT_OPEN_WIDTH), keys: st.keys.append(key) };
+}
+
+// Match all numeric type fields. The ordinary type comparison allows a
+// polymorphic literal to agree with a concrete type of the same width.
+function lit_width_index(types: typeinfo.Type[], w: typeinfo.Type): i32 {
+  if let typeinfo.TypeI32(a) = w {
+    for i in 1..types.len() {
+      if let typeinfo.TypeI32(b) = types[i] {
+        if (a.width == b.width && a.unsigned == b.unsigned && a.polymorphic == b.polymorphic) {
+          return i;
+        }
+      }
+    }
+  }
+  if let typeinfo.TypeFloat(a) = w {
+    for i in 1..types.len() {
+      if let typeinfo.TypeFloat(b) = types[i] {
+        if (a.width == b.width && a.polymorphic == b.polymorphic) {
+          return i;
+        }
+      }
+    }
+  }
+  return -1;
 }
 
 function lit_fix(st: LitInfer, ids: i32[], w: typeinfo.Type): LitInfer {
-  if (!is_integer(w) && !is_float(w)) {
+  let integer = is_integer(w);
+  if (!integer && !is_float(w)) {
     return st;
   }
   let out = st;
+  let id = -1;
   for k in ids {
     let r = lit_find(out, k);
-    if (is_unknown(out.width[r]) && is_integer(w) || is_poly_float(out.width[r]) && is_float(w)) {
-      out = LitInfer { ...out, width: out.width.with(r, w) };
+    if (out.width[r] == LIT_OPEN_WIDTH && integer || !integer && is_poly_float(out.width_types[out.width[r]])) {
+      if (id < 0) {
+        id = lit_width_index(out.width_types, w);
+        if (id < 0) {
+          id = out.width_types.len();
+          out = LitInfer { ...out, width_types: out.width_types.append(w) };
+        }
+      }
+      out = LitInfer { ...out, width: out.width.with(r, id) };
     }
   }
   return out;
@@ -38952,14 +38992,14 @@ function lit_link(st: LitInfer, ids: i32[]): LitInfer {
   for i in 1..ids.len() {
     let ra = lit_find(out, ids[0]);
     let rb = lit_find(out, ids[i]);
-    let afixed = !is_unknown(out.width[ra]) && !is_poly_float(out.width[ra]);
-    let bfixed = !is_unknown(out.width[rb]) && !is_poly_float(out.width[rb]);
+    let afixed = out.width[ra] != LIT_OPEN_WIDTH && !is_poly_float(out.width_types[out.width[ra]]);
+    let bfixed = out.width[rb] != LIT_OPEN_WIDTH && !is_poly_float(out.width_types[out.width[rb]]);
     if (ra != rb && !(afixed && bfixed) && !lit_local_beside_float(out, ra, rb) && !lit_local_beside_float(out, rb, ra)) {
       if (bfixed) {
         out = LitInfer { ...out, parent: out.parent.with(ra, rb) };
       } else {
         out = LitInfer { ...out, parent: out.parent.with(rb, ra) };
-        if (is_unknown(out.width[ra]) && is_poly_float(out.width[rb])) {
+        if (out.width[ra] == LIT_OPEN_WIDTH && is_poly_float(out.width_types[out.width[rb]])) {
           out = LitInfer { ...out, width: out.width.with(ra, out.width[rb]) };
         }
       }
@@ -38971,7 +39011,7 @@ function lit_link(st: LitInfer, ids: i32[]): LitInfer {
 // lit_local_beside_float is true when the group r holds an integer literal
 // local and the group f is a float. An integer local does not become a float.
 function lit_local_beside_float(st: LitInfer, r: i32, f: i32): boolean {
-  if (!is_float(st.width[f]) || !is_unknown(st.width[r])) {
+  if (st.width[r] != LIT_OPEN_WIDTH || !is_float(st.width_types[st.width[f]])) {
     return false;
   }
   for i in 0..st.parent.len() {
@@ -39764,7 +39804,7 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
     }
     let k = lit_id(original);
     if (k >= 0) {
-      let w = st.width[lit_find(st, k)];
+      let w = st.width_types[st.width[lit_find(st, k)]];
       if (is_unknown(w)) {
         w = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: true };
         lits = lits.added(s.names[i]);
@@ -39780,7 +39820,7 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
 function lit_typed_type(t: typeinfo.Type, st: LitInfer, poly: boolean): typeinfo.Type {
   let k = lit_id(t);
   if (k >= 0) {
-    let w = st.width[lit_find(st, k)];
+    let w = st.width_types[st.width[lit_find(st, k)]];
     if (is_unknown(w)) {
       return typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: poly };
     }
@@ -39876,7 +39916,7 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
     let k = st.parent.len();
     st = lit_new(st, lit_no_binding());
     if (float_literal_tree(e)) {
-      st = LitInfer { ...st, width: st.width.with(k, typeinfo.TypeFloat { width: 64, polymorphic: true }) };
+      st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
     }
     return (lit_marker(k), lit_link(st, ids.append(k)), true);
   }
@@ -39929,7 +39969,7 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
 // integers of its receiver floats.
 function lit_float_in_int(elem: typeinfo.Type, arg: ast.Expr, st: LitInfer): boolean {
   let k = lit_id(elem);
-  return k >= 0 && is_unknown(st.width[lit_find(st, k)]) && float_literal_tree(arg);
+  return k >= 0 && st.width[lit_find(st, k)] == LIT_OPEN_WIDTH && float_literal_tree(arg);
 }
 
 function lit_composite(e: ast.Expr): boolean {
@@ -40151,8 +40191,8 @@ function lit_lambda(lm: ast.ExprLambda, s: Scope, st: LitInfer): LitInfer {
   let w = typeinfo.t_i32();
   for k in ids {
     let r = lit_find(out, k);
-    if (!is_unknown(out.width[r]) && type_eq(w, typeinfo.t_i32())) {
-      w = out.width[r];
+    if (out.width[r] != LIT_OPEN_WIDTH && type_eq(w, typeinfo.t_i32())) {
+      w = out.width_types[out.width[r]];
     }
   }
   return lit_fix(out, ids, w);
@@ -40551,7 +40591,7 @@ function lit_struct_tags(st: LitInfer): (LitBindingSite[], string[]) {
       let a = st.sargs[i];
       if (st.sids[i] >= 0) {
         a = "i32";
-        let w = st.width[lit_find(st, st.sids[i])];
+        let w = st.width_types[st.width[lit_find(st, st.sids[i])]];
         if (!is_unknown(w)) {
           a = typeinfo.spelling(w);
         }
@@ -40594,7 +40634,7 @@ function lit_rewrites(st: LitInfer): LitRewrite {
       tags = tags.append("");
       continue;
     }
-    let w = st.width[lit_find(st, k)];
+    let w = st.width_types[st.width[lit_find(st, k)]];
     let tag = "i32";
     if (!is_unknown(w)) {
       tag = typeinfo.spelling(w);
@@ -40612,7 +40652,7 @@ function lit_rewrites(st: LitInfer): LitRewrite {
   let ok: LitBindingSite[] = [];
   let ot: string[] = [];
   for i in 0..tags.len() {
-    if (tags[i].len() > 0 && (tags[i] != "i32" || !is_unknown(st.width[lit_find(st, i)]))) {
+    if (tags[i].len() > 0 && (tags[i] != "i32" || st.width[lit_find(st, i)] != LIT_OPEN_WIDTH)) {
       ok = ok.append(st.keys[i]);
       ot = ot.append(tags[i]);
     }
@@ -40636,7 +40676,7 @@ function lit_rewrites(st: LitInfer): LitRewrite {
   let call_keys = st.cargs;
   let call_tags = st.ctags;
   for ei in 0..st.eargs.len() {
-    let width = st.width[lit_find(st, st.eids[ei])];
+    let width = st.width_types[st.width[lit_find(st, st.eids[ei])]];
     if (!is_unknown(width)) {
       call_keys = call_keys.append(st.eargs[ei]);
       call_tags = call_tags.append(typeinfo.spelling(width));
@@ -41010,7 +41050,7 @@ function needs_lit_settle(stmts: ast.Stmt[], generics: string[]): boolean {
 function lit_resolve_pending(st: LitInfer): LitInfer {
   let out = st;
   for i in 0..st.pend.len() {
-    let w = out.width[lit_find(out, st.pend_id[i])];
+    let w = out.width_types[out.width[lit_find(out, st.pend_id[i])]];
     if (!is_unknown(w)) {
       out = demand_open(st.pend[i], w, st.pend_scope[i], out);
     }
@@ -41018,14 +41058,14 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
   return out;
 }
 
-function settle_lit_body(stmts: ast.Stmt[], s: Scope): ast.Stmt[] {
-  let st = lit_resolve_pending(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [typeinfo.t_i64()], keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [] }));
+function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
+  let st = lit_resolve_pending(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], ftags: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [] }));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && rw.fkeys.len() == 0 && rw.cargs.len() == 0 && rw.pargs.len() == 0) {
-    return stmts;
+    return (stmts, st.width_types);
   }
   let (out, ra) = astwalk.map_stmts_where(stmts, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
-  return out;
+  return (out, st.width_types);
 }
 
 pub function settle_literal_locals(mod: parser.Module): parser.Module {
@@ -41062,6 +41102,7 @@ function lit_settle_hits(mod: parser.Module, focus: Focus): BodyHits {
 }
 
 function lit_settled(mod: parser.Module, env: ModuleEnv, hits: BodyHits): parser.Module {
+  let types: typeinfo.Type[] = [t_unknown("open"), typeinfo.t_i64(), typeinfo.TypeFloat { width: 64, polymorphic: true }];
   let nfuncs: parser.FuncDecl[] = [];
   let k = 0;
   for func in mod.funcs {
@@ -41069,14 +41110,17 @@ function lit_settled(mod: parser.Module, env: ModuleEnv, hits: BodyHits): parser
     k += 1;
     if (hit) {
       let fs = build_func_scope(func, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
-      nfuncs = nfuncs.append(parser.FuncDecl { ...func, body: settle_lit_body(func.body, fs) });
+      let (body, next_types) = settle_lit_body(func.body, fs, types);
+      types = next_types;
+      nfuncs = nfuncs.append(parser.FuncDecl { ...func, body: body });
     } else {
       nfuncs = nfuncs.append(func);
     }
   }
   let ntop = mod.top_stmts;
   if (hits.top) {
-    ntop = settle_lit_body(mod.top_stmts, new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs));
+    let (body, _) = settle_lit_body(mod.top_stmts, new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), types);
+    ntop = body;
   }
   return parser.Module { ...mod, funcs: nfuncs, top_stmts: ntop };
 }
