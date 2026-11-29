@@ -239,6 +239,9 @@ func wcCases(t *testing.T) []invocation {
 	}
 	if runtime.GOOS == "linux" {
 		cases = append(cases,
+			invocation{name: "UTF-8 word boundaries", args: []string{"-lwmcL"}, stdin: "a\xa0b\u3000c\u2028d\u2060e\n\xe2\x82", env: []string{"LC_ALL=C.UTF-8"}},
+			invocation{name: "POSIX UTF-8 word boundaries", args: []string{"-w"}, stdin: "a\u2007b\u202fc\u00a0d\u2060e\u3000f", env: []string{"LC_ALL=C.UTF-8", "POSIXLY_CORRECT=1"}},
+			invocation{name: "UTF-8 word boundary across reads", args: []string{"-w"}, stdin: strings.Repeat("x", 65535) + "\u3000y", env: []string{"LC_ALL=C.UTF-8"}},
 			invocation{name: "UTF-8 display columns", args: []string{"-Llm"}, stdin: "猫\t🌱\nλ\u0301\r界\x00\xff\f", env: []string{"LC_ALL=C.UTF-8"}},
 			invocation{name: "UTF-8 columns across reads", args: []string{"-L"}, stdin: strings.Repeat("x", 65534) + "🌱界", env: []string{"LC_ALL=C.UTF-8"}},
 		)
