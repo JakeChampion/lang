@@ -3,19 +3,32 @@ package e2eharness
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 )
+
+var localImport = regexp.MustCompile(`(?m)^import "\./([a-z0-9_]+)";`)
 
 func WriteFnmatchBytesFixture(t testing.TB) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range []string{"fnmatch", "libc_ctype", "darwin_ctype", "glibc_ctype"} {
+	// fnmatch and each module of coreutils/lib that it imports, at any depth.
+	copied := map[string]bool{}
+	for todo := []string{"fnmatch"}; len(todo) > 0; todo = todo[1:] {
+		name := todo[0]
+		if copied[name] {
+			continue
+		}
+		copied[name] = true
 		lib, err := os.ReadFile(RepoPath("coreutils", "lib", name+".fern"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, name+".fern"), lib, 0o644); err != nil {
 			t.Fatal(err)
+		}
+		for _, m := range localImport.FindAllSubmatch(lib, -1) {
+			todo = append(todo, string(m[1]))
 		}
 	}
 	source := `import "./fnmatch";
