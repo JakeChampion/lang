@@ -3,6 +3,7 @@ package coreutils
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -235,6 +236,12 @@ func wcCases(t *testing.T) []invocation {
 		if _, err := os.ReadFile(path); err == nil {
 			cases = append(cases, invocation{name: "bytes of " + path, args: []string{"-c", path}})
 		}
+	}
+	if runtime.GOOS == "linux" {
+		cases = append(cases,
+			invocation{name: "UTF-8 display columns", args: []string{"-Llm"}, stdin: "猫\t🌱\nλ\u0301\r界\x00\xff\f", env: []string{"LC_ALL=C.UTF-8"}},
+			invocation{name: "UTF-8 columns across reads", args: []string{"-L"}, stdin: strings.Repeat("x", 65534) + "🌱界", env: []string{"LC_ALL=C.UTF-8"}},
+		)
 	}
 	return cases
 }
