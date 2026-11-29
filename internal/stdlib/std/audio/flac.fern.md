@@ -511,15 +511,11 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[pcm.Block, pcm.Audi
     if (stream.frames != 0u64 && frames > stream.frames) {
       return Err(pcm.Header);
     }
-    let bytes: u8[] = [];
     for sample in frame.samples {
       output = output.append(sample);
-      if (check_md5) {
-        bytes = wire.put_le(bytes, sample as u64, (stream.format.bits_per_sample + 7) / 8);
-      }
     }
     if (check_md5) {
-      hash = hash.update(bytes);
+      hash = checksum.update_pcm(hash, frame.samples, stream.format.bits_per_sample);
     }
     at += frame.bytes_read;
     previous = frame.frames;

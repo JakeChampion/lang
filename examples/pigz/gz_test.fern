@@ -194,6 +194,28 @@ function test_names(): test.TestOutcome {
   return test.assert_eq_array(got, ["3", "4", "2", "0", "0", "dir/a", "x.tar", "dir/name", "dir/a", "file", "file"]);
 }
 
+function test_feed_refill(): test.TestOutcome {
+  let reads = cell_new(0);
+  let stream = gz.feed_of((want: i32): Result[u8[], gz.Fail] => {
+    let at = reads.get();
+    reads.set(at + 1);
+    return Ok(match (at) { 0 => [1u8, 2u8, 3u8], 1 => [4u8], 2 => [5u8, 6u8], _ => [] });
+  });
+  let Ok(first) = gz.fill(stream, 2) else {
+    return test.fail("first read");
+  };
+  let Ok(middle) = gz.fill(gz.Feed { ...first, at: 2 }, 3) else {
+    return test.fail("short reads");
+  };
+  let Ok(end) = gz.fill(gz.Feed { ...middle, at: 4 }, 1) else {
+    return test.fail("end read");
+  };
+  if (!end.ended || end.buf.len() != 0 || middle.start != 2i64 || end.start != 6i64 || reads.get() != 4) {
+    return test.fail("refill offsets or EOF");
+  }
+  return test.assert_eq_array([hex.encode(first.buf), hex.encode(middle.buf)], ["010203", "03040506"]);
+}
+
 function test_headers(): test.TestOutcome {
   let gzip = gz.gzip_header(Some("h.txt"), 1614834367i64, 6, Some("note"));
   let zip = gz.zip_header("h.txt", 1614834367i64, 1382295748i64);
@@ -534,5 +556,6 @@ function main(): i32 {
   r = r.it("a zip header gives its name and its time as pigz does", test_zip_header);
   r = r.it("the checks of two runs combine", test_combine);
   r = r.it("the jobs near the end of a known input are small", test_fitted);
+  r = r.it("refill keeps unread bytes across short reads", test_feed_refill);
   return r.finish();
 }

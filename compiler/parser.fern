@@ -2813,20 +2813,8 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
       }
       if (x.name == "match") {
         let mc = parse_match_expr(p);
-        let mno_params: ast.ParamDecl[] = [];
-        let mlam_body: ast.Stmt[] = [mc.stmt];
-        if (mc.value_local.len() > 0) {
-          mlam_body = [s_var(mc.value_local, "", zero_expr_for(mc.rt)), mc.stmt, s_return(e_ident(mc.value_local))];
-        } else if (mc.needs_default_return) {
-          mlam_body = mlam_body.append(s_return(zero_expr_for(mc.rt)));
-        }
-        let mno_args: ast.Expr[] = [];
-        if (mc.scrut_bind.len() > 0) {
-          let minner = e_call(e_lambda_origin(mno_params, mc.rt, mlam_body, ORIGIN_MATCH_EXPR), mno_args);
-          mlam_body = [mc.scrut_bind[0], s_return(minner)];
-        }
-        let miife = e_call_at(e_lambda_origin(mno_params, mc.rt, mlam_body, ORIGIN_MATCH_EXPR), mno_args, x.line, x.col);
-        return parse_postfix(mc.par, miife);
+        let expr = value_chain_expr(mc, ORIGIN_MATCH_EXPR, x.line, x.col);
+        return parse_postfix(mc.par, expr);
       }
       if (x.name == "if") {
         let ic = parse_if_chain(p);
@@ -17490,36 +17478,14 @@ function settleable(e: ast.Expr): boolean {
   return ast.is_unsettled_int_literal(e);
 }
 
-struct SettleFns {
-  decls: FuncDecl[],
-  head: i32[],
-  next: i32[],
-}
-
-function settle_buckets(): i32 {
-  return 4093;
-}
+struct SettleFns { decls: FuncDecl[], index: util.NameIndex }
 
 function settle_fns_of(decls: FuncDecl[]): SettleFns {
-  let head: i32[] = [];
-  let b = 0;
-  let nb = settle_buckets();
-  while (b < nb) {
-    head = head.append(-1);
-    b += 1;
+  let names: string[] = [];
+  for fd in decls {
+    names = names.append(fd.name);
   }
-  let next: i32[] = [];
-  for j in 0..decls.len() {
-    next = next.append(-1);
-  }
-  let k = decls.len() - 1;
-  while (k >= 0) {
-    let bk = util.hash_bucket(decls[k].name, nb);
-    next = next.with(k, head[bk]);
-    head = head.with(bk, k);
-    k -= 1;
-  }
-  return SettleFns { decls: decls, head: head, next: next };
+  return SettleFns { decls: decls, index: util.name_index(names) };
 }
 
 function settle_param_type_names(f: FuncDecl): string[] {
@@ -17531,13 +17497,13 @@ function settle_param_type_names(f: FuncDecl): string[] {
 }
 
 function settle_param_types(fns: SettleFns, name: string): string[] {
-  let i = fns.head[util.hash_bucket(name, settle_buckets())];
+  let i = fns.index.chain(name);
   while (i >= 0) {
     let f = fns.decls[i];
     if (f.name == name && f.receiver_name.len() == 0) {
       return settle_param_type_names(f);
     }
-    i = fns.next[i];
+    i = fns.index.next[i];
   }
   return [];
 }
@@ -17546,13 +17512,13 @@ function settle_method_param_types(fns: SettleFns, recv_type: string, name: stri
   if (recv_type.len() == 0) {
     return [];
   }
-  let i = fns.head[util.hash_bucket(name, settle_buckets())];
+  let i = fns.index.chain(name);
   while (i >= 0) {
     let f = fns.decls[i];
     if (f.name == name && f.receiver_type == recv_type) {
       return settle_param_type_names(f);
     }
-    i = fns.next[i];
+    i = fns.index.next[i];
   }
   return [];
 }

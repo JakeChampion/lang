@@ -143,13 +143,23 @@ func TestSelfHostBrokerRejectsFreshMessage(t *testing.T) {
 			t.Run(claim+"/"+target, func(t *testing.T) {
 				dir := t.TempDir()
 				path := filepath.Join(dir, "main.fern")
-				source := fmt.Sprintf("struct Message { payload: i64, a:i64, b:i64, c:i64, d:i64 }\n%s function fresh(value: i64): Message { return Message { payload: value, a:value, b:value, c:value, d:value }; }\nfunction main(): i32 { return fresh(7i64).payload as i32; }\n", claim)
+				// A field read from a returned record can use a result area. Store the
+				// message in the broker slot to exercise an actual allocation.
+				source := fmt.Sprintf(`struct Message { payload: i64, topic: string, sequence: i64, producer: i64, flags: i64 }
+%s function fresh(own slots: Message[], value: i64): Message[] {
+  return slots.with(0, Message { payload: value, topic: "updates", sequence: 1i64, producer: 0i64, flags: 0i64 });
+}
+function main(): i32 {
+  let slots = [Message { payload: 0i64, topic: "", sequence: 0i64, producer: 0i64, flags: 0i64 }];
+  return fresh(slots, 7i64)[0].payload as i32;
+}
+`, claim)
 				if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 					t.Fatal(err)
 				}
 				cmd := runX86_64Bin(cli.runner, cli.bin, "-target", target, "-emit", "asm", "-o", filepath.Join(dir, "out"), path, cli.stdlib)
 				out, err := cmd.CombinedOutput()
-				if err == nil || !strings.Contains(string(out), "E068") {
+				if err == nil || !strings.Contains(string(out), "E068") || !strings.Contains(string(out), `construction "Message"`) {
 					t.Fatalf("expected fresh allocation refusal, got %v: %s", err, out)
 				}
 			})

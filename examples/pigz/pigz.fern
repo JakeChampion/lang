@@ -326,6 +326,15 @@ function without[T](xs: T[], at: i32): T[] {
   return array.slice(xs, 0, at).concat(array.slice(xs, at + 1, xs.len()));
 }
 
+// Finished jobs are found by ticket, so their waiting order is immaterial.
+function remove_finished[T](own xs: T[], at: i32): T[] {
+  let last = xs.len() - 1;
+  if (at != last) {
+    xs = xs.with(at, xs[last]);
+  }
+  return xs.truncate(last);
+}
+
 // parallel_compress: a job for each `layout.job_size` bytes of the input, each with
 // the 32 KiB before it as its dictionary. Up to `procs` jobs run in workers
 // at a time. The parent reads the input and starts a job when any job ends.
@@ -381,8 +390,8 @@ function parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer, path
         }
         clen += out.bytes.len() as i64;
       }
-      done_numbers = without(done_numbers, at);
-      done = without(done, at);
+      done_numbers = remove_finished(done_numbers, at);
+      done = remove_finished(done, at);
       written += 1;
       at = index_of(done_numbers, written);
     }
@@ -553,8 +562,8 @@ function rsync_parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer
         }
         clen += bytes.len() as i64;
       }
-      done_numbers = without(done_numbers, at);
-      done = without(done, at);
+      done_numbers = remove_finished(done_numbers, at);
+      done = remove_finished(done, at);
       written += 1;
       at = index_of(done_numbers, written);
     }
