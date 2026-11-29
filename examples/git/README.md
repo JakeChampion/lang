@@ -34,6 +34,9 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   `--batch` and `--batch-check` take one name for each line of the
   standard input.
 
+- `rev-parse --local-env-vars` lists the repository-local environment variables, including outside a repository.
+- `rev-parse --sq` shell-quotes revisions, flags and filenames for use as arguments.
+- `rev-parse --disambiguate=PREFIX` lists matching object IDs in hexadecimal order.
 - `rev-parse` prints the full name of each revision. A range gives the
   names of its two ends, `A...B` adds the merge bases, and `A^@`, `A^!`
   and `A^-N` give the parents. A name that is not a revision is a path, as

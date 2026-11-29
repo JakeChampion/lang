@@ -90,21 +90,39 @@ function put_line(text: string): void {
   put((text + "\n").bytes());
 }
 
+struct RepoSetup { repo: refs.Repo[], warning: string, error: string }
+
+function setup_repo(required: boolean, pack_command: boolean): RepoSetup {
+  let absent = RepoSetup { repo: [], warning: "", error: "" };
+  let r = match (refs.find(required)) {
+    Ok(found) => found,
+    Err(message) => { return RepoSetup { ...absent, error: message }; },
+  };
+  let why = r.config.format_warning(r.version);
+  if (why != "") {
+    if (required) {
+      return RepoSetup { ...absent, error: "fatal: " + why };
+    }
+    let warning = "warning: " + why;
+    if (pack_command && env("GIT_DIR").is_none()) {
+      warning += "\nwarning: ignoring git dir '.git': " + why;
+    }
+    return RepoSetup { ...absent, warning: warning };
+  }
+  if let Err(message) = r.abbrev {
+    return RepoSetup { ...absent, error: message };
+  }
+  return RepoSetup { ...absent, repo: [r] };
+}
+
 // The repository, or the exit status after its message.
 function repo_or_fail(): (refs.Repo[], i32) {
-  return match (refs.find()) {
-    Ok(r) => match (r.abbrev) {
-      Ok(_) => ([r], 0),
-      Err(message) => {
-        eprint(message);
-        ([], 128)
-      },
-    },
-    Err(message) => {
-      eprint(message);
-      ([], 128)
-    },
-  };
+  let setup = setup_repo(true, false);
+  if (setup.error != "") {
+    eprint(setup.error);
+    return ([], 128);
+  }
+  return (setup.repo, 0);
 }
 
 // ---- hash-object ----
@@ -175,20 +193,15 @@ function hash_object(argv: string[]): i32 {
   if (a.bad.len() > 0) {
     return usage();
   }
-  let repo: refs.Repo[] = [];
-  if (a.write) {
-    let (found, status) = repo_or_fail();
-    if (status != 0) {
-      return status;
-    }
-    repo = found;
-  } else if let Ok(r) = refs.find() {
-    if let Err(message) = r.abbrev {
-      eprint(message);
-      return 128;
-    }
-    repo = [r];
+  let setup = setup_repo(a.write, false);
+  if (setup.warning != "") {
+    eprint(setup.warning);
   }
+  if (setup.error != "") {
+    eprint(setup.error);
+    return 128;
+  }
+  let repo = setup.repo;
   if (a.stdin) {
     let body = match (io.read_all_stdin_bytes()) {
       Ok(bytes) => bytes,
@@ -205,7 +218,7 @@ function hash_object(argv: string[]): i32 {
     let body = match (read_file_bytes(file)) {
       Ok(bytes) => bytes,
       Err(e) => {
-        return fatal("could not open '" + shown_path(file) + "' for reading: " + why(e));
+        return fatal("could not open '" + shown_path(repo, file) + "' for reading: " + why(e));
       },
     };
     let status = hash_one(a, repo, body);
@@ -217,14 +230,8 @@ function hash_object(argv: string[]): i32 {
 }
 
 // The path as git names it in a message: from the top of the worktree.
-function shown_path(file: string): string {
-  if (file.starts_with("/")) {
-    return file;
-  }
-  return match (refs.find()) {
-    Ok(r) => r.prefix + file,
-    Err(_) => file,
-  };
+function shown_path(repo: refs.Repo[], file: string): string {
+  return if (file.starts_with("/") || repo.len() == 0) { file } else { repo[0].prefix + file };
 }
 
 // ---- cat-file ----
@@ -496,13 +503,25 @@ function is_alnum(b: u8): boolean {
 }
 
 // The options of rev-parse and the store after the reads.
-struct RevParse { store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, count: i32, last: string }
+struct RevParse { store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, sq: boolean, reversed: boolean, count: i32, last: string }
+
+// Positional arguments and flags are shell-quoted when --sq is active.
+function show_arg(p: RevParse, arg: string): void {
+  if (p.sq) {
+    put(("'" + arg.replace("'", "'\\''") + "' ").bytes());
+  } else {
+    put_line(arg);
+  }
+}
 
 // Prints a revision: the hash, or the short hash, with `^` before an
 // excluded one.
 function show_rev(p: RevParse, hash: string, excluded: boolean): void {
   let shown = if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
-  put_line(if (excluded) { "^" + shown } else { shown });
+  if (excluded != p.reversed) {
+    put("^".bytes());
+  }
+  show_arg(p, shown);
 }
 
 // The commit that `name` names, for a range: the hash, or "" after the
@@ -616,6 +635,31 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
   return (p, true);
 }
 
+// Git 2.56.1 lists the names in local_repo_env in this order.
+const LOCAL_REPO_ENV: string[] = [
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_CONFIG",
+  "GIT_CONFIG_PARAMETERS",
+  "GIT_CONFIG_COUNT",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_GRAFT_FILE",
+  "GIT_INDEX_FILE",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_PREFIX",
+  "GIT_SHALLOW_FILE",
+  "GIT_COMMON_DIR",
+];
+
+function show_local_env(): void {
+  for name in LOCAL_REPO_ENV {
+    put_line(name);
+  }
+}
+
 // Quote each argument for the shell. Git also escapes ! outside the quotes.
 function sq_quote(argv: string[]): void {
   let out: u8[] = [];
@@ -638,18 +682,27 @@ function rev_parse(argv: string[]): i32 {
     sq_quote(argv);
     return 0;
   }
+  let start = 0;
+  while (start < argv.len() && argv[start] == "--local-env-vars") {
+    show_local_env();
+    start += 1;
+  }
+  if (start > 0 && start == argv.len()) {
+    return 0;
+  }
   let (repo, status) = repo_or_fail();
   if (status != 0) {
     return status;
   }
   let r = repo[0];
-  let p = RevParse { store: r.store(), error: "", short: 0, verify: false, quiet: false, count: 0, last: "" };
+  let p = RevParse { store: r.store(), error: "", short: 0, verify: false, quiet: false, sq: false, reversed: false, count: 0, last: "" };
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
-  for x in argv {
+  for i in start..argv.len() {
+    let x = argv[i];
     if (as_is > 0) {
-      put_line(x);
+      show_arg(p, x);
       if (as_is < 2 && x.starts_with("-")) {
         return fatal("option '" + x + "' must come before non-option arguments");
       }
@@ -663,14 +716,14 @@ function rev_parse(argv: string[]): i32 {
         break;
       }
       as_is = 2;
-      put_line(x);
+      show_arg(p, x);
       continue;
     }
     if (options && x.starts_with("-")) {
       if (x == "--end-of-options") {
         options = false;
         if (!p.verify) {
-          put_line(x);
+          show_arg(p, x);
         }
       } else if (x == "--verify") {
         p = RevParse { ...p, verify: true };
@@ -678,6 +731,16 @@ function rev_parse(argv: string[]): i32 {
         p = RevParse { ...p, quiet: true };
       } else if (x == "--short" || x.starts_with("--short=")) {
         p = RevParse { ...p, short: short_length(p.store, x), verify: true };
+      } else if (x == "--sq") {
+        p = RevParse { ...p, sq: true };
+      } else if (x == "--not") {
+        p = RevParse { ...p, reversed: !p.reversed };
+      } else if (x.starts_with("--disambiguate=")) {
+        for hash in store.disambiguate(p.store, objects.part(x, "--disambiguate=".len(), x.len())) {
+          show_rev(p, hash, false);
+        }
+      } else if (x == "--local-env-vars") {
+        show_local_env();
       } else if (x == "--git-dir") {
         put_line(r.shown);
       } else if (x == "--is-shallow-repository") {
@@ -697,11 +760,8 @@ function rev_parse(argv: string[]): i32 {
         } else {
           return fatal("unknown mode for --show-object-format: " + mode);
         }
-      } else {
-        put_line(x);
-        if (p.verify) {
-          return no_single(p);
-        }
+      } else if (!p.verify) {
+        show_arg(p, x);
       }
       continue;
     }
@@ -744,7 +804,7 @@ function rev_parse(argv: string[]): i32 {
       return fatal("bad revision '" + x + "'");
     }
     as_is = 1;
-    put_line(x);
+    show_arg(p, x);
     if (x.starts_with("-") || !looks_like_pathspec(x) && !path_exists(r, x)) {
       return no_such_name(r, x, named);
     }
@@ -2522,7 +2582,8 @@ function entry_text(st: store.Store, c: log.Commit, o: LogOpts, ctx: log.Context
   let s = st;
   let sh = sh_in;
   let out = "";
-  if (sh.any && !o.terminator) {
+  let reflog_oneline = ctx.reflog.len() > 0 && o.form == "oneline";
+  if (sh.any && !o.terminator && !reflog_oneline) {
     if (!sh.missing) {
       let (sh1, p) = graph_pad(o, sh);
       sh = sh1;
@@ -2552,7 +2613,6 @@ function entry_text(st: store.Store, c: log.Commit, o: LogOpts, ctx: log.Context
   }
   // A walk of the reflogs puts its lines after the first line, and
   // `--oneline` shows only the line of the reflog (`show_log` of git).
-  let reflog_oneline = ctx.reflog.len() > 0 && o.form == "oneline";
   let text_ctx = ctx;
   if (!user && ctx.reflog.len() > 0 && !reflog_oneline) {
     out += log.reflog_header(ctx.reflog[0]);
@@ -2592,7 +2652,7 @@ function entry_text(st: store.Store, c: log.Commit, o: LogOpts, ctx: log.Context
     out += msg;
   }
   let empty = o.form == "format" && o.format.len() == 0;
-  if (o.terminator && !empty) {
+  if (o.terminator && !empty && !reflog_oneline) {
     if (!missing) {
       let (sh2, p) = graph_pad(o, sh);
       sh = sh2;
@@ -2917,6 +2977,12 @@ function reflog_of(r: refs.Repo, text: string): ReflogPos[] {
     }
   }
   let entries = refs.reflog(r, base);
+  if (entries.len() == 0) {
+    let resolved = refs.resolve_ref(r, base);
+    if (resolved.hash != "" && resolved.name != base) {
+      entries = refs.reflog(r, resolved.name);
+    }
+  }
   if (entries.len() == 0) {
     let d = refs.dwim_log(r, base);
     if (d.count == 1) {
@@ -3858,15 +3924,18 @@ function index_pack(argv: string[]): i32 {
     return 129;
   }
   // git reads the configuration before the options.
-  let repo: refs.Repo[] = [];
+  let setup = setup_repo(false, true);
+  if (setup.warning != "") {
+    eprint(setup.warning);
+  }
+  if (setup.error != "") {
+    eprint(setup.error);
+    return 128;
+  }
+  let repo = setup.repo;
   let level = 1;
-  if let Ok(r) = refs.find() {
-    if let Err(message) = r.abbrev {
-      eprint(message);
-      return 128;
-    }
-    repo = [r];
-    match (zlib_level(r)) {
+  if (repo.len() > 0) {
+    match (zlib_level(repo[0])) {
       Ok(v) => {
         level = v;
       },
@@ -4243,9 +4312,11 @@ function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean):
 // index-pack compares packed objects with existing objects of the same
 // name in the current repository before it reports index differences.
 function existing_pack_error(a: i32, data: string, actual: pack.Index): string {
-  let Ok(repo) = refs.find() else {
+  let setup = setup_repo(false, true);
+  if (setup.repo.len() == 0) {
     return "";
-  };
+  }
+  let repo = setup.repo[0];
   if (repo.width != a) {
     return "";
   }
@@ -4386,10 +4457,9 @@ function verify_pack(argv: string[]): i32 {
   if (files.len() == 0) {
     return usage();
   }
-  let (algo, error) = match (refs.find()) {
-    Ok(r) => (r.width, match (r.abbrev) { Ok(_) => "", Err(msg) => msg }),
-    Err(_) => (objects.SHA1, ""),
-  };
+  let setup = setup_repo(false, true);
+  let algo = if (setup.repo.len() == 0) { objects.SHA1 } else { setup.repo[0].width };
+  let error = setup.error;
   if let Some(name) = format {
     match (pack_hash_width(name)) {
       Ok(width) => {
@@ -4404,6 +4474,9 @@ function verify_pack(argv: string[]): i32 {
   }
   let status = 0;
   for file in files {
+    if (setup.warning != "") {
+      eprint(setup.warning);
+    }
     if (error != "") {
       eprint(error);
     }

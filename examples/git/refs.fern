@@ -4,6 +4,8 @@ import "std/array";
 import "std/option";
 import "std/result";
 import "std/string";
+import "std/u64";
+import "std/i64";
 import "core/cmp";
 import "core/map";
 import "./config";
@@ -16,7 +18,7 @@ import "./store";
 // end, or "". `top` is the top of the worktree, or "" for a bare
 // repository that `GIT_DIR` names. `algo` is the hash of the names of the objects.
 // `packed` holds the refs of the file `packed-refs`.
-pub struct Repo { abbrev: Result[i32, string], dir: string, common: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
+pub struct Repo { version: i64, abbrev: Result[i32, string], dir: string, common: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
 
 pub function (r: Repo) objects(): string {
   return r.common + "/objects";
@@ -146,12 +148,9 @@ function config_name(dir: string, common: string, top: string): string {
 function repo_at(dir: string, prefix: string, shown: string, top: string): Result[Repo, string] {
   let common = common_of(dir);
   let cfg = config.read(common + "/config", config_name(dir, common, top));
-  let format = cfg.get("extensions.objectformat").unwrap_or("");
-  let width = objects.width_of(format);
-  if (width == 0) {
-    return Err("error: invalid value for 'extensions.objectformat': '" + format + "'");
-  }
-  return Ok(Repo { abbrev: cfg.abbrev(width), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
+  let version = cfg.repository_version()?;
+  let width = objects.width_of(cfg.get("extensions.objectformat").unwrap_or(""));
+  return Ok(Repo { version: version, abbrev: cfg.abbrev(width), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
 }
 
 // Open the repository at this exact worktree. A submodule can have a
@@ -183,11 +182,11 @@ const NOT_A_REPOSITORY: string = "fatal: not a git repository (or any of the par
 // The repository of the current directory: `GIT_DIR`, or the `.git` of the
 // directory or of one of its parents. The current directory is the top of
 // the worktree of a `GIT_DIR` that is not bare.
-pub function find(): Result[Repo, string] {
+pub function find(required: boolean): Result[Repo, string] {
   let here = getcwd();
   if let Some(dir) = env("GIT_DIR") {
     if (!is_dir(dir)) {
-      return Err("fatal: not a git repository: '" + dir + "'");
+      return Err(if (required) { "fatal: not a git repository: '" + dir + "'" } else { "" });
     }
     let r = repo_at(dir, "", dir, "")?;
     if (r.config.flag("core.bare", false)) {
@@ -201,7 +200,7 @@ pub function find(): Result[Repo, string] {
   let cwd = match (here) {
     Ok(path) => path,
     Err(_) => {
-      return Err(NOT_A_REPOSITORY);
+      return Err(if (required) { NOT_A_REPOSITORY } else { "" });
     },
   };
   let top = cwd;
@@ -213,7 +212,7 @@ pub function find(): Result[Repo, string] {
       return repo_at(dir, prefix, shown, top);
     }
     if (top == "/") {
-      return Err(NOT_A_REPOSITORY);
+      return Err(if (required) { NOT_A_REPOSITORY } else { "" });
     }
     top = parent(top);
   }
@@ -362,35 +361,70 @@ pub function reflog(r: Repo, name: string): LogEntry[] {
   let Ok(text) = read_git_bytes(log_path(r, name)) else {
     return out;
   };
-  let n = 2 * r.width;
-  for line in text.split("\n") {
-    if (line.len() > 2 * n + 2) {
-      let tab = match (line.index_of("\t")) {
-        Some(i) => i,
-        None => line.len(),
-      };
-      let close = objects.part(line, 0, tab).last_index_of(">").unwrap_or(-1);
-      let rest = if (close >= 0) { objects.part(line, close + 1, tab).trim() } else { "" };
-      let space = rest.index_of(" ").unwrap_or(rest.len());
-      let time = digits(objects.part(rest, 0, space));
-      let zone_text = if (space < rest.len()) { objects.part(rest, space + 1, rest.len()) } else { "+0000" };
-      let z = digits(zone_text) as i32;
-      let message = if (tab < line.len()) { objects.part(line, tab + 1, line.len()) } else { "" };
-      let who = if (close > 2 * n + 2) { objects.part(line, 2 * n + 2, close + 1) } else { "" };
-      out = out.append(LogEntry { old: objects.part(line, 0, n), new: objects.part(line, n + 1, 2 * n + 1), who: who, time: time, zone: if (zone_text.starts_with("-")) { -z } else { z }, message: message });
+  let lines = text.split("\n");
+  // Git requires the terminating LF, even for the last record in the file.
+  for i in 1..lines.len() {
+    if let Some(entry) = parse_log_entry(lines[i - 1], r.width) {
+      out = out.append(entry);
     }
   }
   return out;
 }
 
-function digits(text: string): i64 {
-  let n: i64 = 0;
-  for i in 0..text.len() {
-    if (text[i] >= b'0' && text[i] <= b'9') {
-      n = n * 10 + (text[i] - b'0') as i64;
-    }
+function decimal_end(text: string, start: i32): i32 {
+  let end = start;
+  while (end < text.len() && text[end] >= b'0' && text[end] <= b'9') {
+    end += 1;
   }
-  return n;
+  return end;
+}
+
+// The files backend ignores a malformed record without losing its neighbors.
+function parse_log_entry(line: string, width: i32): Option[LogEntry] {
+  let n = 2 * width;
+  if (line.len() <= 2 * n + 2 || line[n] != b' ' || line[2 * n + 1] != b' ') {
+    return None;
+  }
+  let old = objects.part(line, 0, n);
+  let new = objects.part(line, n + 1, 2 * n + 1);
+  if (!objects.is_name(width, old) || !objects.is_name(width, new)) {
+    return None;
+  }
+  let start = 2 * n + 2;
+  let end = line.index_of("\x00").unwrap_or(line.len());
+  let person = objects.part(line, start, end);
+  let Some(close) = person.index_of(">") else {
+    return None;
+  };
+  let at = close + 1;
+  if (at >= person.len() || person[at] != b' ') {
+    return None;
+  }
+  while (at < person.len() && (objects.is_space(person[at]) || person[at] == 11 || person[at] == 12)) {
+    at += 1;
+  }
+  let negative = at < person.len() && person[at] == b'-';
+  if (negative || at < person.len() && person[at] == b'+') {
+    at += 1;
+  }
+  let num = decimal_end(person, at);
+  if (num == at || num + 6 > person.len() || person[num] != b' ' || person[num + 1] != b'+' && person[num + 1] != b'-') {
+    return None;
+  }
+  let t = match (u64.parse_u64(slice_unchecked(person, at, num))) {
+    Ok(v) => if (negative) { 0u64 - v } else { v },
+    Err(_) => u64.MAX,
+  };
+  let z = decimal_end(person, num + 2);
+  if (t == 0u64 || z < num + 6) {
+    return None;
+  }
+  let tz = i64.parse_i64(slice_unchecked(person, num + 1, z)).unwrap_or(if (person[num + 1] == b'-') { i64.MIN } else { i64.MAX });
+  let msg = num + 6;
+  if (msg < person.len() && person[msg] == b'\t') {
+    msg += 1;
+  }
+  return Some(LogEntry { old: old.to_ascii_lower(), new: new.to_ascii_lower(), who: objects.part(person, 0, close + 1), time: t as i64, zone: tz as i32, message: objects.part(person, msg, person.len()) + (if (end == line.len()) { "\n" } else { "" }) });
 }
 
 // Each ref under `refs/` with its hash, in the order of the names. A

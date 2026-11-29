@@ -40920,8 +40920,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       let out = lit_arg(m.scrutinee, s, st);
       let whole = check_expr(m.scrutinee, s);
       if let ast.ExprCall(call) = m.scrutinee {
-        let (enum_type, enum_state) = lit_enum_local(call, s, out);
-        if (!is_unknown(enum_type)) {
+        if (!ctor_name_taken(call, s)) {
+          let (enum_type, enum_state) = lit_checked_enum(call, s, out, whole, whole);
           whole = enum_type;
           out = enum_state;
         }
@@ -40950,16 +40950,20 @@ function lit_enum_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
   if (ctor_name_taken(c, s)) {
     return (none, st);
   }
-  if let typeinfo.TypeUnion(u) = check_expr(c, s) {
+  return lit_checked_enum(c, s, st, check_expr(c, s), none);
+}
+
+function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typeinfo.Type, fallback: typeinfo.Type): (typeinfo.Type, LitInfer) {
+  if let typeinfo.TypeUnion(u) = whole {
     let qualified = false;
     if let ast.ExprFieldAccess(fa) = c.callee {
       if let ast.ExprIdent(owner) = fa.obj {
         if (owner.name != u.name || s.known(owner.name)) {
-          return (none, st);
+          return (fallback, st);
         }
         qualified = true;
       } else {
-        return (none, st);
+        return (fallback, st);
       }
     }
     let args = u.args;
@@ -41000,7 +41004,7 @@ function lit_enum_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
       return (typeinfo.TypeUnion { ...u, args: args }, out);
     }
   }
-  return (none, st);
+  return (fallback, st);
 }
 
 // A constructor argument that is a tuple or array literal of unsettled
