@@ -342,9 +342,8 @@ function replace_dest(cfg: Cfg, m: Move, s: StatInfo, d: StatInfo, o: io_buffere
   }
   let backup = "";
   if (cfg.backups) {
-    backup = gnu.backup_name(m.dest, cfg.control, cfg.suffix);
-    match (rename(dest_path(m.dest), backup)) {
-      Ok(_) => {},
+    match (gnu.move_to_backup(dest_path(m.dest), m.dest, cfg.control, cfg.suffix)) {
+      Ok(name) => { backup = name; },
       Err(e) => {
         if (errno.of(e) != errno.ENOENT) {
           w = gnu.error_out(w, "cannot backup " + gnu.quotea(m.dest) + ": " + gnu.io_error_text(e));
@@ -405,7 +404,7 @@ function drop_source(cfg: Cfg, path: string, o: io_buffered.BufWriter): MoveOut 
   }
   if (info.is_dir) {
     let names: string[] = [];
-    match (read_dir(path)) {
+    match (canon.byte_dir_names(read_dir_bytes(path))) {
       Ok(es) => {
         names = es;
       },
