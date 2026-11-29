@@ -3,7 +3,7 @@
 #
 # FORMAT: metric  value  [tolerance%]. The metric key is
 # <arch>/<subject>.<allocs|frees> — heap events the compiler performed while
-# compiling compiler/checker.fern against internal/stdlib, counted by
+# compiling compiler/drivers/checker_check_run.fern against internal/stdlib, counted by
 # a FERN_LEAKCHECK-instrumented build (scripts/selfhost-alloc-bench).
 #
 # EXACT FOR A GIVEN CHECKOUT PATH, and that qualifier is the whole subtlety
@@ -51,5 +51,5 @@
 # summary prints the corrected lines ready to paste. Keep the reason in the PR,
 # not here.
 
-x86_64/checker.allocs	63253282
-x86_64/checker.frees	63253282
+x86_64/checker.allocs	67000340
+x86_64/checker.frees	67000340

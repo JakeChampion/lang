@@ -49,11 +49,15 @@ cd "$(dirname "$0")/.."
 
 REPORT="${1:-/dev/stdout}"
 
-# The module compiled to produce the numbers. checker.fern is the workload
+# The checker self-check driver is the workload
 # scripts/cliff-bench and docs/LOCAL-DEV-LOOP.md both quote, so keep it unless
 # the baseline is regenerated in the same commit.
-SUBJECT="${FERN_ALLOC_SUBJECT:-compiler/checker.fern}"
+SUBJECT="${FERN_ALLOC_SUBJECT:-compiler/drivers/checker_check_run.fern}"
 NAME="$(basename "$SUBJECT" .fern)"
+# Keep the checker series under the same metric name when its entry moves.
+if [[ "$SUBJECT" == "compiler/drivers/checker_check_run.fern" ]]; then
+  NAME=checker
+fi
 
 case "$(uname -m)" in
   x86_64)          ARCH=x86_64;  TARGET=x86-64-linux ;;
