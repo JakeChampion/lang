@@ -540,3 +540,17 @@ pub function with_prefix(s: Store, short: string): string[] {
 pub function all_with_prefix(s: Store, short: string): string[] {
   return names_with_prefix(s, short, 2147483647);
 }
+
+// Object IDs in the order printed by rev-parse --disambiguate.
+pub function disambiguate(s: Store, prefix: string): string[] {
+  if (prefix.len() > 2 * s.width || !objects.is_hex(prefix, 0)) {
+    return [];
+  }
+  let low = prefix.to_ascii_lower();
+  if (low.len() < 2) {
+    // Git selects a single loose fanout directory using the zero-padded byte.
+    let dir = objects.part(low + "00", 0, 2);
+    return cmp.sort(loose_with_prefix(s, dir, 2147483647));
+  }
+  return cmp.sort(all_with_prefix(s, low));
+}

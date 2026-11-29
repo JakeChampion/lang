@@ -496,13 +496,25 @@ function is_alnum(b: u8): boolean {
 }
 
 // The options of rev-parse and the store after the reads.
-struct RevParse { store: store.Store, short: i32, verify: boolean, quiet: boolean, count: i32, last: string }
+struct RevParse { store: store.Store, short: i32, verify: boolean, quiet: boolean, sq: boolean, reversed: boolean, count: i32, last: string }
+
+// Positional arguments and flags are shell-quoted when --sq is active.
+function show_arg(p: RevParse, arg: string): void {
+  if (p.sq) {
+    put(("'" + arg.replace("'", "'\\''") + "' ").bytes());
+  } else {
+    put_line(arg);
+  }
+}
 
 // Prints a revision: the hash, or the short hash, with `^` before an
 // excluded one.
 function show_rev(p: RevParse, hash: string, excluded: boolean): void {
   let shown = if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
-  put_line(if (excluded) { "^" + shown } else { shown });
+  if (excluded != p.reversed) {
+    put("^".bytes());
+  }
+  show_arg(p, shown);
 }
 
 // The commit that `name` names, for a range: the hash, or "" after the
@@ -622,13 +634,13 @@ function rev_parse(argv: string[]): i32 {
     return status;
   }
   let r = repo[0];
-  let p = RevParse { store: r.store(), short: 0, verify: false, quiet: false, count: 0, last: "" };
+  let p = RevParse { store: r.store(), short: 0, verify: false, quiet: false, sq: false, reversed: false, count: 0, last: "" };
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
   for x in argv {
     if (as_is > 0) {
-      put_line(x);
+      show_arg(p, x);
       if (as_is < 2 && x.starts_with("-")) {
         return fatal("option '" + x + "' must come before non-option arguments");
       }
@@ -642,14 +654,14 @@ function rev_parse(argv: string[]): i32 {
         break;
       }
       as_is = 2;
-      put_line(x);
+      show_arg(p, x);
       continue;
     }
     if (options && x.starts_with("-")) {
       if (x == "--end-of-options") {
         options = false;
         if (!p.verify) {
-          put_line(x);
+          show_arg(p, x);
         }
       } else if (x == "--verify") {
         p = RevParse { ...p, verify: true };
@@ -657,13 +669,18 @@ function rev_parse(argv: string[]): i32 {
         p = RevParse { ...p, quiet: true };
       } else if (x == "--short" || x.starts_with("--short=")) {
         p = RevParse { ...p, short: short_length(p.store, x), verify: true };
+      } else if (x == "--sq") {
+        p = RevParse { ...p, sq: true };
+      } else if (x == "--not") {
+        p = RevParse { ...p, reversed: !p.reversed };
+      } else if (x.starts_with("--disambiguate=")) {
+        for hash in store.disambiguate(p.store, objects.part(x, "--disambiguate=".len(), x.len())) {
+          show_rev(p, hash, false);
+        }
       } else if (x == "--git-dir") {
         put_line(r.shown);
-      } else {
-        put_line(x);
-        if (p.verify) {
-          return no_single(p);
-        }
+      } else if (!p.verify) {
+        show_arg(p, x);
       }
       continue;
     }
@@ -700,7 +717,7 @@ function rev_parse(argv: string[]): i32 {
       return fatal("bad revision '" + x + "'");
     }
     as_is = 1;
-    put_line(x);
+    show_arg(p, x);
     if (x.starts_with("-") || !looks_like_pathspec(x) && !path_exists(r, x)) {
       return no_such_name(r, x, named);
     }
