@@ -870,6 +870,37 @@ pub function utf8_decode(b: u8[], k: i32): (i32, i32) {
   return utf8_at(byte_input(b), k, b.len());
 }
 
+// Find an explicit UTF-8 field delimiter without matching a malformed byte
+// inside a valid character. A multibyte delimiter starts with a lead byte.
+pub function utf8_delimiter(buf: u8[], from: i32, end: i32, delim: u8[]): i32 {
+  let at = from;
+  while (at < end) {
+    if (delim.len() > 1) {
+      while (at < end && buf[at] != delim[0]) {
+        at += 1;
+      }
+      if (end - at < delim.len()) {
+        return -1;
+      }
+      let i = 1;
+      while (i < delim.len() && buf[at + i] == delim[i]) {
+        i += 1;
+      }
+      if (i == delim.len()) {
+        return at;
+      }
+      at += 1;
+    } else {
+      let width = if (buf[at] < 128u8) { 1 } else { utf8_decode(buf, at).1 };
+      if (width == 1 && buf[at] == delim[0]) {
+        return at;
+      }
+      at += width;
+    }
+  }
+  return -1;
+}
+
 // utf8_bytes gives the encoding of a code point.
 pub function utf8_bytes(cp: i32): i32[] {
   if (cp < 128) {

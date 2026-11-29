@@ -497,37 +497,6 @@ function write_characters(h: usize, buf: u8[], lo: i32, end: i32, s: Settings): 
   }
 }
 
-// An invalid single-byte delimiter matches only a decoding error at a
-// character boundary. A valid multibyte delimiter always starts at a lead byte.
-function character_delimiter(buf: u8[], from: i32, end: i32, delim: u8[]): i32 {
-  let at = from;
-  while (at < end) {
-    if (delim.len() > 1) {
-      while (at < end && buf[at] != delim[0]) {
-        at += 1;
-      }
-      if (end - at < delim.len()) {
-        return -1;
-      }
-      let i = 1;
-      while (i < delim.len() && buf[at + i] == delim[i]) {
-        i += 1;
-      }
-      if (i == delim.len()) {
-        return at;
-      }
-      at += 1;
-    } else {
-      let width = if (buf[at] < 128u8) { 1 } else { bre.utf8_decode(buf, at).1 };
-      if (width == 1 && buf[at] == delim[0]) {
-        return at;
-      }
-      at += width;
-    }
-  }
-  return -1;
-}
-
 // GNU's byte-search path handles a chunk with no field delimiter before
 // checking whether any fields remain selected. A mixed chunk emits only
 // its record terminators. Preserve the same read and lookahead boundaries.
@@ -563,7 +532,7 @@ function empty_fields(r: Reader, s: Settings, o: io_buffered.BufWriter): (io_buf
       }
       break;
     }
-    let found = if (s.delim.len() == 1) { __memchr_bytes(buf, s.delim[0] as i32, pos) } else { character_delimiter(buf, pos, buf.len(), s.delim) };
+    let found = if (s.delim.len() == 1) { __memchr_bytes(buf, s.delim[0] as i32, pos) } else { bre.utf8_delimiter(buf, pos, buf.len(), s.delim) };
     let end = buf.len();
     if (found < 0) {
       if (!eof) {
@@ -870,7 +839,7 @@ function run(files: string[], s: Settings): i32 {
     } else {
       let nd = delimat;
       if (s.decode_delim) {
-        nd = character_delimiter(buf, lo, body, s.delim);
+        nd = bre.utf8_delimiter(buf, lo, body, s.delim);
       } else if (carried) {
         nd = __memchr_bytes(buf, s.delim[0] as i32, 0);
       } else if (nd >= 0 && nd < lo) {
@@ -918,7 +887,7 @@ function run(files: string[], s: Settings): i32 {
           }
           p = e + s.delim.len();
           idx = idx + 1 as u64;
-          nd = if (s.decode_delim) { character_delimiter(buf, p, body, s.delim) } else { __memchr_bytes(buf, s.delim[0] as i32, p) };
+          nd = if (s.decode_delim) { bre.utf8_delimiter(buf, p, body, s.delim) } else { __memchr_bytes(buf, s.delim[0] as i32, p) };
         }
         if (run >= 0) {
           buf_push_bytes_range(h, buf, run, body);

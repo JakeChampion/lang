@@ -2,6 +2,9 @@ import "std/string";
 import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/bre";
+import "./lib/locale";
+import "./lib/libc_ctype";
 
 function opt_a(): i32 {
   return 1;
@@ -124,7 +127,7 @@ function file_number(s: string): i32 {
 
 struct Spec { file: i32, field: u64 }
 
-struct Opts { jf1: u64, jf2: u64, tab: i32, eol: i32, filler: string, ignore_case: boolean, pairs: boolean, unpair1: boolean, unpair2: boolean, specs: Spec[], autofmt: boolean, check: i32, header: boolean, seps: u8[] }
+struct Opts { jf1: u64, jf2: u64, tab: i32, delimiter: u8[], decode_tab: boolean, output_sep: string, eol: i32, filler: string, ignore_case: boolean, pairs: boolean, unpair1: boolean, unpair2: boolean, specs: Spec[], autofmt: boolean, check: i32, header: boolean, seps: u8[] }
 
 function check_default(): i32 {
   return 0;
@@ -190,7 +193,15 @@ function sep_table(eol: i32): u8[] {
   return t.with(eol, 1 as u8);
 }
 
-function make_line(text: u8[], lo: i32, hi: i32, tab: i32, jf: u64, seps: u8[]): Line {
+function next_tab(text: u8[], from: i32, hi: i32, o: Opts): i32 {
+  if (o.decode_tab) {
+    return bre.utf8_delimiter(text, from, hi, o.delimiter);
+  }
+  return __memchr_bytes(text, o.tab, from);
+}
+
+function make_line(text: u8[], lo: i32, hi: i32, o: Opts, jf: u64): Line {
+  let tab = o.tab;
   let k0 = lo;
   let k1 = lo;
   let s0 = lo;
@@ -234,9 +245,9 @@ function make_line(text: u8[], lo: i32, hi: i32, tab: i32, jf: u64, seps: u8[]):
       f = i;
       let j = hi;
       if (tab >= 0) {
-        j = __memchr_bytes(text, tab, f);
+        j = next_tab(text, f, hi, o);
       } else {
-        j = __scan_set_bytes(text, f, seps);
+        j = __scan_set_bytes(text, f, o.seps);
       }
       if (j < 0 || j > hi) {
         j = hi;
@@ -263,7 +274,7 @@ function make_line(text: u8[], lo: i32, hi: i32, tab: i32, jf: u64, seps: u8[]):
       if (i >= hi) {
         more = false;
       } else if (tab >= 0) {
-        i += 1;
+        i += o.delimiter.len();
       } else {
         i += 1;
         while (i < hi && is_sep(text[i] as i32)) {
@@ -412,7 +423,7 @@ function next_line(inp: In, o: Opts, unpairable: boolean, w: io_buffered.BufWrit
       }
     }
   }
-  let l = make_line(data, lo, hi, o.tab, jf, o.seps);
+  let l = make_line(data, lo, hi, o, jf);
   let msg: u8[] = [];
   if (cur.hasprev && needs_order_check(cur, o, unpairable) && keycmp(cur.line, l, o.ignore_case) > 0) {
     let prefix = cur.name + ":" + (cur.no + 1 as u64).to_string() + ": is not sorted: ";
@@ -423,13 +434,6 @@ function next_line(inp: In, o: Opts, unpairable: boolean, w: io_buffered.BufWrit
     buf_free(h);
   }
   return In { ...cur, pos: npos, no: cur.no + 1 as u64, hasprev: true, have: true, line: l, msg: msg };
-}
-
-function sep_byte(o: Opts): i32 {
-  if (o.tab >= 0) {
-    return o.tab;
-  }
-  return 32;
 }
 
 function push_range_or_filler(h: usize, l: Line, f0: i32, f1: i32, o: Opts): void {
@@ -459,7 +463,7 @@ function push_field(h: usize, l: Line, n: u64, o: Opts): void {
   let k = 0;
   if (o.tab >= 0) {
     while (true) {
-      let j = __memchr_bytes(l.text, o.tab, i);
+      let j = next_tab(l.text, i, hi, o);
       if (j < 0 || j > hi) {
         j = hi;
       }
@@ -468,7 +472,7 @@ function push_field(h: usize, l: Line, n: u64, o: Opts): void {
         return;
       }
       k += 1;
-      i = j + 1;
+      i = j + o.delimiter.len();
     }
   }
   while (i < hi && is_sep(l.text[i] as i32)) {
@@ -496,7 +500,6 @@ function push_field(h: usize, l: Line, n: u64, o: Opts): void {
 }
 
 function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): void {
-  let sep = sep_byte(o);
   let skip = jf as i32;
   if (jf > 1000000000 as u64) {
     skip = -1;
@@ -508,7 +511,7 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): void {
   if (l.nf <= inline_fields()) {
     while (n < stop && n < l.nf) {
       if (n != skip) {
-        buf_push_byte(h, sep);
+        buf_push(h, o.output_sep);
         push_range_or_filler(h, l, field_start(l, n), field_end(l, n), o);
       }
       n += 1;
@@ -516,25 +519,25 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): void {
   } else if (l.nf > 0) {
     if (o.tab == 10) {
       if (skip != 0 && stop > 0) {
-        buf_push_byte(h, sep);
+        buf_push(h, o.output_sep);
         push_range_or_filler(h, l, l.lo, hi, o);
       }
       n = 1;
     } else if (o.tab >= 0) {
       while (n < stop) {
-        let j = __memchr_bytes(l.text, o.tab, i);
+        let j = next_tab(l.text, i, hi, o);
         if (j < 0 || j > hi) {
           j = hi;
         }
         if (n != skip) {
-          buf_push_byte(h, sep);
+          buf_push(h, o.output_sep);
           push_range_or_filler(h, l, i, j, o);
         }
         n += 1;
         if (j >= hi) {
           break;
         }
-        i = j + 1;
+        i = j + o.delimiter.len();
       }
     } else {
       while (i < hi && is_sep(l.text[i] as i32)) {
@@ -546,7 +549,7 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): void {
           i += 1;
         }
         if (n != skip) {
-          buf_push_byte(h, sep);
+          buf_push(h, o.output_sep);
           push_range_or_filler(h, l, f, i, o);
         }
         n += 1;
@@ -559,7 +562,7 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): void {
         }
         if (i >= hi) {
           if (n < stop && n != skip) {
-            buf_push_byte(h, sep);
+            buf_push(h, o.output_sep);
             buf_push(h, o.filler);
           }
           n += 1;
@@ -570,7 +573,7 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): void {
   }
   while (n < stop) {
     if (n != skip) {
-      buf_push_byte(h, sep);
+      buf_push(h, o.output_sep);
       buf_push(h, o.filler);
     }
     n += 1;
@@ -578,12 +581,11 @@ function push_fields(h: usize, l: Line, jf: u64, count: u64, o: Opts): void {
 }
 
 function push_join(h: usize, l1: Line, l2: Line, b1: boolean, o: Opts, ac1: u64, ac2: u64): void {
-  let sep = sep_byte(o);
   if (o.specs.len() > 0) {
     let k = 0;
     while (k < o.specs.len()) {
       if (k > 0) {
-        buf_push_byte(h, sep);
+        buf_push(h, o.output_sep);
       }
       let sp = o.specs[k];
       if (sp.file == 0) {
@@ -728,7 +730,7 @@ pub function main(): i32 {
 
   let none_specs: Spec[] = [];
   let none_toks: Tok[] = [];
-  let o = Opts { jf1: unset(), jf2: unset(), tab: 0 - 1, eol: 10, filler: "", ignore_case: false, pairs: true, unpair1: false, unpair2: false, specs: none_specs, autofmt: false, check: check_default(), header: false, seps: __alloc_u8(0) };
+  let o = Opts { jf1: unset(), jf2: unset(), tab: 0 - 1, delimiter: [], decode_tab: false, output_sep: " ", eol: 10, filler: "", ignore_case: false, pairs: true, unpair1: false, unpair2: false, specs: none_specs, autofmt: false, check: check_default(), header: false, seps: __alloc_u8(0) };
   let s = Scan { o: o, toks: none_toks, nfiles: 0, pending: 0 };
 
   let g = gnu.getopt_new(argv, opts, "join", help_text(), 1);
@@ -1064,23 +1066,19 @@ pub function main(): i32 {
 }
 
 function set_tab(o: Opts, arg: string): Opts {
-  let t = 10;
-  if (arg.len() > 0) {
-    t = arg[0] as i32;
-    if (arg.len() > 1) {
-      if (arg == "\\0") {
-        t = 0;
-      } else {
-        gnu.error("multi-character tab " + gnu.quote(arg));
-        exit(1);
-      }
-    }
+  let delimiter = if (arg == "") { "\n" } else if (arg == "\\0") { "\x00" } else { arg };
+  let bytes = delimiter.bytes();
+  let decode = bytes[0] >= 128u8 && bytes[0] <= 244u8 && locale.utf8();
+  if (bytes.len() > 1 && (!decode || bre.utf8_decode(bytes, 0).1 != bytes.len())) {
+    let quoted = if (locale.utf8()) { gnu.quote_utf8(arg, libc_ctype.class_ranges("print")) } else { gnu.quote(arg) };
+    gnu.error("multi-character tab " + quoted);
+    exit(1);
   }
-  if (o.tab >= 0 && o.tab != t) {
+  if (o.tab >= 0 && (o.delimiter.len() != bytes.len() || __mismatch_bytes(o.delimiter, 0, bytes, 0, bytes.len()) != bytes.len())) {
     gnu.error("incompatible tabs");
     exit(1);
   }
-  return Opts { ...o, tab: t };
+  return Opts { ...o, tab: bytes[0] as i32, delimiter: bytes, decode_tab: decode, output_sep: if (arg == "") { o.output_sep } else { delimiter } };
 }
 
 function glued(argv: string[], g: gnu.Getopt, value: string): boolean {

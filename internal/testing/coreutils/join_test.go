@@ -53,6 +53,8 @@ func joinCases(t *testing.T) []invocation {
 	h1 := joinFile(t, dir, "h1", "H1 A\na 1\n")
 	h2 := joinFile(t, dir, "h2", "H2 B\na x\n")
 	h3 := joinFile(t, dir, "h3", "H1 A\n")
+	wide := joinFile(t, dir, "wide", "k猫a猫猫b猫c猫d\nk猫q猫r猫s猫t猫u\n")
+	malformed := joinFile(t, dir, "malformed", "x\u00a0\xa0a\nx\u00a0\xa0b\n")
 	raw := rawByteFile(t, dir, "a 1\n")
 	missing := filepath.Join(dir, "nosuch")
 	if err := os.Mkdir(filepath.Join(dir, "d"), 0o755); err != nil {
@@ -66,6 +68,11 @@ func joinCases(t *testing.T) []invocation {
 	b1 := joinFile(t, dir, "b1", big.String())
 
 	return []invocation{
+		{name: "UTF-8 delimiter in all fields", args: []string{"-t猫", wide, wide}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "format late multibyte fields", args: []string{"-t猫", "-o", "0,1.5,2.6", wide, wide}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "malformed delimiter outside valid scalars", args: []string{"-t\xa0", malformed, malformed}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "invalid multibyte field separator", args: []string{"-t猫x", wide, wide}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "whole-line output separator", args: []string{"-t", "", "-o", "1.1,2.1", wide, wide}},
 		{name: "default", args: []string{f1, f2}},
 		{name: "duplicate keys", args: []string{d1, d2}},
 		{name: "a group on one side then a single key", args: []string{d3, d4}},
