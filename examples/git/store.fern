@@ -29,7 +29,7 @@ const LARGE_PACK: i64 = 1073741824;
 // `trees` holds the trees that the store read last, with their entries.
 // `held` holds the objects that a command makes and does not write. Each
 // copy of a store shares them.
-pub struct Store { abbrev: i32, objects: string, width: i32, packs: Packed[], shallow: string[], loose: string[], listed: boolean, hot: i32, multi: midx.Midx[], multi_packs: i32[], trees: Cell[Trees], held: Cell[Map[string, objects.Object]] }
+pub struct Store { abbrev: i32, objects: string, width: i32, packs: Packed[], shallow_path: string, shallow: Cell[Option[Shallow]], loose: string[], listed: boolean, hot: i32, multi: midx.Midx[], multi_packs: i32[], trees: Cell[Trees], held: Cell[Map[string, objects.Object]] }
 
 // The last trees that a diff read: a walk of the history compares the tree
 // of each commit with the tree of its parent, which the next commit of
@@ -89,18 +89,61 @@ pub function release(s: Store): void {
 // the read loaded.
 pub struct Found { store: Store, object: Result[objects.Object, string] }
 
+pub struct Shallow { present: boolean, boundaries: string[], error: string }
+
+// Git reads shallow boundaries with a 1024-byte fgets buffer and parses
+// the leading object ID. A readable empty file still marks a shallow repo.
+function shallow_file(path: string, width: i32): Shallow {
+  let boundaries: string[] = [];
+  let Ok(bytes) = read_file_bytes(path) else {
+    return Shallow { present: false, boundaries: boundaries, error: "" };
+  };
+  let start = 0;
+  while (start < bytes.len()) {
+    let end = start;
+    while (end < bytes.len() && end - start < 1023) {
+      end += 1;
+      if (bytes[end - 1] == b'\n') {
+        break;
+      }
+    }
+    let name = if (end - start >= width * 2) { objects.part_bytes(bytes, start, start + width * 2) } else { "" };
+    if (!objects.is_name(width, name)) {
+      let msg: u8[] = [];
+      for i in start..end {
+        let b = bytes[i];
+        if (b == 0) {
+          break;
+        }
+        msg = msg.append(if ((b < 32 || b == 127) && b != b'\n' && b != b'\t') { b'?' } else { b });
+      }
+      return Shallow { present: true, boundaries: boundaries, error: "bad shallow line: " + unsafe { string_from_bytes_unchecked(msg) } };
+    }
+    boundaries = boundaries.append(name.to_ascii_lower());
+    start = end;
+  }
+  return Shallow { present: true, boundaries: boundaries, error: "" };
+}
+
+// Commands that do not parse a commit need not open the shallow file.
+pub function (s: Store) shallow_info(): Shallow {
+  if let Some(info) = s.shallow.get() {
+    return info;
+  }
+  let info = shallow_file(s.shallow_path, s.width);
+  s.shallow.set(Some(info));
+  return info;
+}
+
 // The store of the directory `objects`, with the index of each packfile,
 // and the multi-pack index when `multi` is true.
-pub function open(dir: string, a: i32, multi: boolean): Store {
-  let shallow: string[] = [];
-  if let Ok(text) = read_file(dir + "/../shallow") {
-    shallow = text.split("\n").filter((line: string): boolean => line.len() == 2 * a);
-  }
+pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): Store {
+  let empty: Option[Shallow] = None;
   let packs: Packed[] = [];
   let names = match (read_dir(dir + "/pack")) {
     Ok(ns) => ns,
     Err(_) => {
-      return Store { abbrev: 0, objects: dir, width: a, packs: packs, shallow: shallow, loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
+      return Store { abbrev: 0, objects: dir, width: a, packs: packs, shallow_path: shallow_path, shallow: cell_new(empty), loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
     },
   };
   for n in names {
@@ -113,7 +156,7 @@ pub function open(dir: string, a: i32, multi: boolean): Store {
       }
     }
   }
-  let s = Store { abbrev: 0, objects: dir, width: a, packs: packs, shallow: shallow, loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
+  let s = Store { abbrev: 0, objects: dir, width: a, packs: packs, shallow_path: shallow_path, shallow: cell_new(empty), loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
   if (!multi) {
     return s;
   }
@@ -166,7 +209,7 @@ pub function parents(s: Store, hash: string, body: u8[]): string[] {
 
 // True if the commit `hash` is at the edge of a shallow clone.
 pub function at_edge(s: Store, hash: string): boolean {
-  return s.shallow.contains(hash);
+  return s.shallow_info().boundaries.contains(hash);
 }
 
 // The packfile `i` with its data.

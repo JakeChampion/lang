@@ -182,6 +182,22 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 			}
 			compare(repo, "rev-parse --verify tree-tag^0")
 			compare(repo, "rev-parse --verify tree-tag~1")
+			t.Run("shallow boundaries", func(t *testing.T) {
+				head, stderr, code := oracle.run(t, repo, "", "rev-parse", "HEAD")
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				path := filepath.Join(repo, ".git", "shallow")
+				compare(repo, "rev-parse --is-shallow-repository")
+				for _, line := range []string{"", strings.ToUpper(strings.TrimSpace(head)) + "\xff\n", "bad\x00ignored\n"} {
+					if err := os.WriteFile(path, []byte(line), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					compare(repo, "rev-parse --git-dir --is-shallow-repository")
+					compare(repo, "rev-parse HEAD^")
+					compare(repo, "log --format=%H -2")
+				}
+			})
 		})
 	}
 }
