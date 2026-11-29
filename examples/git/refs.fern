@@ -145,15 +145,12 @@ function config_name(dir: string, common: string, top: string): string {
 // `config` file gives the hash of the names.
 function repo_at(dir: string, prefix: string, shown: string, top: string): Result[Repo, string] {
   let common = common_of(dir);
-  let format = match (read_file(common + "/config")) {
-    Ok(text) => objects.object_format(text),
-    Err(_) => "",
-  };
+  let cfg = config.read(common + "/config", config_name(dir, common, top));
+  let format = cfg.get("extensions.objectformat").unwrap_or("");
   let width = objects.width_of(format);
   if (width == 0) {
     return Err("error: invalid value for 'extensions.objectformat': '" + format + "'");
   }
-  let cfg = config.read(common + "/config", config_name(dir, common, top));
   return Ok(Repo { abbrev: cfg.abbrev(width), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
 }
 

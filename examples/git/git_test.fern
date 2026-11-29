@@ -79,13 +79,13 @@ function test_hex_names(): test.TestOutcome {
 // The hash of a repository, from the text of its `config` file.
 function test_object_format(): test.TestOutcome {
   let sha256 = "[core]\n\trepositoryformatversion = 1\n\tbare = false\n[extensions]\n\tobjectformat = sha256\n";
-  if (objects.object_format(sha256) != "sha256" || objects.object_format("[Extensions]\r\n  ObjectFormat=sha1\r\n") != "sha1") {
+  if (config.parse(sha256).get("extensions.objectformat").unwrap_or("") != "sha256" || config.parse("[Extensions]\r\n  ObjectFormat=sha1\r\n").get("extensions.objectformat").unwrap_or("") != "sha1") {
     return test.fail("the value of the key");
   }
-  if (objects.object_format("[core]\n\tbare = false\n") != "" || objects.object_format("[core]\n\tobjectformat = sha256\n") != "" || objects.object_format("") != "") {
+  if (config.parse("[core]\n\tbare = false\n").get("extensions.objectformat").unwrap_or("") != "" || config.parse("[core]\n\tobjectformat = sha256\n").get("extensions.objectformat").unwrap_or("") != "" || config.parse("").get("extensions.objectformat").unwrap_or("") != "") {
     return test.fail("a file that does not set the key");
   }
-  if (objects.object_format("[extensions]\n\tobjectformatx = sha256\n") != "") {
+  if (config.parse("[extensions]\n\tobjectformatx = sha256\n").get("extensions.objectformat").unwrap_or("") != "") {
     return test.fail("a key with a longer name");
   }
   if (objects.width_of("") != 20 || objects.width_of("sha1") != 20 || objects.width_of("sha256") != 32 || objects.width_of("bogus") != 0) {
