@@ -187,6 +187,15 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				compare(sub, "rev-parse --git-dir --resolve-git-dir .git")
 				compare(repo, "rev-parse --sq --resolve-git-dir .git --resolve-git-dir ./.git")
 			})
+			t.Run("byte-valued working directory", func(t *testing.T) {
+				dir := filepath.Join(repo, "dir-\xff", "sub-\xfe")
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				for _, command := range []string{"rev-parse --git-dir", "rev-parse HEAD", "cat-file -t HEAD", "ls-tree --full-tree HEAD"} {
+					compare(dir, command)
+				}
+			})
 			t.Run("local environment before discovery", func(t *testing.T) {
 				t.Setenv("GIT_DIR", "absent.git")
 				out := t.TempDir()

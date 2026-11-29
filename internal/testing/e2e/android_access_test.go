@@ -92,7 +92,8 @@ static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char
 }
 static uintptr_t find_class(uintptr_t e, const char *name) { char line[160]; snprintf(line, sizeof line, "class %s;", name); strcat(log_, line); return fresh(); }
 static uintptr_t get_class(uintptr_t e, uintptr_t obj) { return fresh(); }
-static uintptr_t new_object(uintptr_t e, uintptr_t cls, uintptr_t ctor, const uint64_t *args) { note_call("new", args, arities[ctor - 1]); return fresh(); }
+static int fail_constructor;
+static uintptr_t new_object(uintptr_t e, uintptr_t cls, uintptr_t ctor, const uint64_t *args) { note_call("new", args, arities[ctor - 1]); return fail_constructor ? 0 : fresh(); }
 static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   const char *n = names[id - 1];
   note_call(n, args, arities[id - 1]);
@@ -130,6 +131,9 @@ static uintptr_t new_int_array(uintptr_t e, uintptr_t n) { return fresh(); }
 static void int_region(uintptr_t e, uintptr_t array, uintptr_t start, uintptr_t n, int32_t *buf) { buf[0] = 10; buf[1] = 20; }
 static uintptr_t none(uintptr_t e) { return 0; }
 static void release(uintptr_t e, uintptr_t ref) { if (ref) locals--; }
+static int frame_base, pushes, pops;
+static int push_frame(uintptr_t e, int capacity) { require(pushes == pops && capacity > 0, "new host local frame"); frame_base = locals; pushes++; return 0; }
+static uintptr_t pop_frame(uintptr_t e, uintptr_t result) { require(pushes == pops + 1 && !result, "close host local frame"); locals = frame_base; pops++; return 0; }
 static int ready(int fd) { struct pollfd p = { fd, POLLIN, 0 }; return poll(&p, 1, 0) == 1; }
 static int has(const char *part) { return strstr(log_, part) != 0; }
 int main(int argc, char **argv) {
@@ -151,6 +155,8 @@ int main(int argc, char **argv) {
   table[6] = (uintptr_t)find_class;
   table[15] = (uintptr_t)none;
   table[17] = (uintptr_t)none;
+  table[19] = (uintptr_t)push_frame;
+  table[20] = (uintptr_t)pop_frame;
   table[21] = (uintptr_t)new_global;
   table[22] = (uintptr_t)delete_global;
   table[23] = (uintptr_t)release;
@@ -180,8 +186,8 @@ int main(int argc, char **argv) {
   require(!ready(ui_fd(ctx)), "a hover pointer before a tree sends no request");
   publish(ctx);
   require(log_[0] == 0, "a tree waits for the UI thread");
-  require(pump(ctx) == 1 && locals == 0 && globals == 4, "the first tree adds the view");
-  require(has("class android/view/View;new(100);") && has("setImportantForAccessibility(1);") && has("loadClass('dev.fern.android.AccessDelegate');") && has("loadClass('dev.fern.android.AccessTree');") && has("setAccessibilityDelegate(") && has("sendAccessibilityEvent(2048);"), "the view, its delegate and the content change");
+  require(pump(ctx) == 1 && locals == 0 && globals == 4 && pushes == 1 && pops == 1, "the first tree adds the view");
+  require(has("class android/view/View;new(100);") && has("new(-1,-1);") && has("setImportantForAccessibility(1);") && has("addContentView(") && has("loadClass('dev.fern.android.AccessDelegate');") && has("loadClass('dev.fern.android.AccessTree');") && has("setAccessibilityDelegate(") && has("sendAccessibilityEvent(2048);"), "the view, its delegate and the content change");
   require(ctx_field == ctx, "the classes hold the context");
   publish(ctx);
   require(!ready(ui_fd(ctx)), "the same tree sends no request");
@@ -229,6 +235,12 @@ int main(int argc, char **argv) {
   require(pump(ctx) == 1 && log_[0] == 0, "a move in the same item sends no event");
   hover_at(ctx, 50, 20);
   require(pump(ctx) == 1 && has("obtain(256);") && has("obtain(128);") && has("'Clock'") && locals == 0, "a move to another item exits one and enters the other");
+  log_[0] = 0;
+  fail_constructor = 1;
+  uintptr_t second = access_ctx((uintptr_t)activity);
+  publish(second);
+  require(pump(second) == 1 && has("new(100);") && !has("addContentView("), "a null host is not installed");
+  require(locals == 0 && globals == 4 && pushes == 2 && pops == 2, "a failed constructor releases the frame and class");
   return 0;
 }
 `

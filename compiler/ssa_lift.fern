@@ -195,7 +195,7 @@ function kind_facts(): KindFacts {
   let three: string[] = ["arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
   let two_io: string[] = ["write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "set_extproc", "proc_exec", "poll"];
   let host: string[] = [
-    "syscall3", "syscall4", "syscall5", "syscall6", "exit", "raw_string",
+    "syscall3", "syscall4", "syscall5", "syscall6", "exit", "raw_string", "area",
     "raw_scratch", "raw_environ", "raw_splice_pipe", "raw_cover", "line", "raw_task_state", "raw_vdso", "raw_addr", "monotonic_ns", "now_unix_ms", "now_ns", "random_i32", "priority", "pipe", "clock_resolution",
     "hostname", "getcwd", "cpu_count", "geteuid", "getegid", "getuid", "getgid", "getgroups", "environ",
     "load", "load_i32", "load_i64", "load_ptr", "store_i32", "store_i64", "store_ptr", "raw_arr_box",
@@ -394,6 +394,9 @@ function lift_prod_host(k: string, op: ir.Op, lv: LiftVals): LiftVals {
   }
   if (k == "syscall6") {
     return lift_pop_push(lv, 7, 50, 0, k);
+  }
+  if (k == "area") {
+    return lift_pop_push(lv, 0, ssa.FRAME_AREA, op.i32_imm, "");
   }
   if (k == "raw_string") {
     if (op.i32_imm > 0) {
