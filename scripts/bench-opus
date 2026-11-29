@@ -60,6 +60,28 @@ def framed(lines):
     return bytes(data)
 
 
+def verify_decode(fern_output, reference_output, frames):
+    fern_frames = fern_output.splitlines()
+    reference_frames = reference_output.splitlines()
+    if len(fern_frames) != frames or len(reference_frames) != frames:
+        raise SystemExit(f"decode: expected {frames} frames, got Fern {len(fern_frames)}, libopus {len(reference_frames)}")
+    difference = 0.0
+    range_sum = 0
+    for index, (ours, reference) in enumerate(zip(fern_frames, reference_frames), 1):
+        final_range, theirs = reference.split()
+        range_sum += int(final_range)
+        ours, theirs = bytes.fromhex(ours), bytes.fromhex(theirs)
+        if len(ours) != 960 * 4 or len(theirs) != 960 * 4:
+            raise SystemExit(f"decode frame {index}: expected 960 float32 samples from each driver")
+        for x, y in zip(struct.unpack('<960f', ours), struct.unpack('<960f', theirs)):
+            if not math.isfinite(x) or not math.isfinite(y):
+                raise SystemExit(f"decode frame {index}: non-finite PCM sample")
+            difference = max(difference, abs(x - y))
+    if difference > 0.000001:
+        raise SystemExit(f"maximum decode difference {difference} exceeds 0.000001")
+    return difference, range_sum
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--seconds', type=int, default=10)
@@ -67,6 +89,8 @@ def main():
     parser.add_argument('--iterations', type=int, default=10)
     parser.add_argument('--trials', type=int, default=7)
     args = parser.parse_args()
+    if min(args.seconds, args.iterations, args.trials) < 1:
+        parser.error('seconds, iterations and trials must be positive')
     compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
     compiler = shutil.which(compiler) or compiler
     target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
@@ -87,22 +111,18 @@ def main():
 
         fern_packets = run(fern, 'encode', pcm, 1, args.bitrate, 'dump').split()
         c_packets = run(c, 'encode', pcm, 1, args.bitrate, 'dump').split()
-        assert len(fern_packets) == len(c_packets) == args.seconds * 50
+        frame_count = args.seconds * 50
+        if len(fern_packets) != frame_count or len(c_packets) != frame_count:
+            raise SystemExit(f"encode: expected {frame_count} packets, got Fern {len(fern_packets)}, libopus {len(c_packets)}")
         same = sum(a == b for a, b in zip(fern_packets, c_packets))
         stream = tmp / 'libopus.packets'
         stream.write_bytes(framed(c_packets))
-        ours = b''.join(bytes.fromhex(line) for line in run(fern, 'decode', stream, 1, 0, 'dump').split())
-        theirs = b''.join(bytes.fromhex(line) for line in run(c, 'decode', stream, 1, 0, 'dump').split())
-        assert len(ours) == len(theirs) == len(pcm.read_bytes())
-        a = struct.unpack(f'<{len(ours) // 4}f', ours)
-        b = struct.unpack(f'<{len(theirs) // 4}f', theirs)
-        difference = max(abs(x - y) for x, y in zip(a, b))
-        assert difference <= 0.000001, difference
-
+        difference, range_sum = verify_decode(run(fern, 'decode', stream, 1, 0, 'dump'),
+                                              run(c, 'decode', stream, 1, 0, 'verify'), frame_count)
+        decode_checksum = range_sum * args.iterations
         encode_bytes = {side: sum(len(packet) // 2 for packet in packets) * args.iterations
                         for side, packets in [('fern', fern_packets), ('libopus', c_packets)]}
         seconds = {f'{side}_{mode}': [] for side in ['fern', 'libopus'] for mode in ['encode', 'decode']}
-        checksums = {}
         for trial in range(args.trials):
             order = [('fern', fern), ('libopus', c)]
             for side, program in (order if trial % 2 == 0 else order[::-1]):
@@ -111,9 +131,8 @@ def main():
                     if mode == 'encode' and int(checksum) != encode_bytes[side]:
                         raise SystemExit(f"{side} trial {trial + 1}: encoded {checksum} bytes, expected {encode_bytes[side]}")
                     seconds[f'{side}_{mode}'].append(int(ns) / 1e9)
-                    checksums.setdefault((side, mode), set()).add(checksum)
-        assert all(len(values) == 1 for values in checksums.values())
-        assert checksums[('fern', 'decode')] == checksums[('libopus', 'decode')]
+                    if mode == 'decode' and int(checksum) != decode_checksum:
+                        raise SystemExit(f"{side} trial {trial + 1}: decode checksum {checksum}, expected {decode_checksum}")
         audio = args.seconds * args.iterations
         median = {name: statistics.median(values) for name, values in seconds.items()}
         print(json.dumps({
@@ -126,7 +145,7 @@ def main():
                               ['scripts/bench-opus', 'bench/audio/opus_codec.fern', 'scripts/audio-reference/opus_bench.c']},
             'sample_rate': 48000, 'channels': 1, 'frame_ms': 20, 'bitrate': args.bitrate, 'complexity': 5,
             'audio_seconds_per_run': audio, 'trials': args.trials,
-            'identical_packets': f'{same}/{len(c_packets)}', 'max_decode_difference': difference,
+            'decode_checksum_per_trial': decode_checksum, 'identical_packets': f'{same}/{len(c_packets)}', 'max_decode_difference': difference,
             'seconds': seconds, 'median_seconds': median,
             'realtime_factor': {name: audio / value for name, value in median.items()},
             'fern_over_libopus': {mode: median[f'fern_{mode}'] / median[f'libopus_{mode}'] for mode in ['encode', 'decode']},
