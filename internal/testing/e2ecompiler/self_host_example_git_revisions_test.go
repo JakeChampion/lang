@@ -121,6 +121,10 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 	cases := []string{
 		"rev-parse HEAD:a^", "rev-parse HEAD^{tree}^", "rev-parse HEAD^{tree}~2", "rev-parse --verify HEAD^{tree}^",
 		"rev-parse v1^", "rev-parse v1^0 v1^{} v1~1 v1^^ light^", "rev-parse HEAD^{tree}^{commit}", "rev-parse HEAD:a^{tree}",
+		"rev-parse --symbolic v1 HEAD^ ^HEAD", "rev-parse --sq --symbolic HEAD^!", "rev-parse --symbolic HEAD^@",
+		"rev-parse --symbolic HEAD...v1", "rev-parse --symbolic v1..", "rev-parse --symbolic ..v1",
+		"rev-parse --symbolic --short HEAD", "rev-parse --verify ^HEAD --symbolic",
+		"rev-parse --symbolic --default v1", "rev-parse --not --symbolic HEAD",
 		"rev-parse --default HEAD", "rev-parse HEAD --default v1", "rev-parse --default v1 HEAD",
 		"rev-parse --default HEAD --default v1", "rev-parse --default unknown", "rev-parse --default",
 		"rev-parse --verify --default HEAD", "rev-parse --verify --default HEAD --", "rev-parse --short --default HEAD",
