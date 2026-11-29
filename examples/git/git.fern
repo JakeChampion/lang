@@ -503,7 +503,11 @@ function is_alnum(b: u8): boolean {
 }
 
 // The options of rev-parse and the store after the reads.
-struct RevParse { store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, sq: boolean, symbolic: boolean, reversed: boolean, count: i32, last: string, last_name: string, fallback: string }
+const SYMBOLIC_AS_GIVEN: i32 = 1;
+
+const SYMBOLIC_FULL: i32 = 2;
+
+struct RevParse { store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, sq: boolean, symbolic: i32, reversed: boolean, count: i32, last: string, last_name: string, fallback: string }
 
 // Positional arguments and flags are shell-quoted when --sq is active.
 function show_arg(p: RevParse, arg: string): void {
@@ -516,13 +520,28 @@ function show_arg(p: RevParse, arg: string): void {
 
 // Prints a revision: the hash, or the short hash, with `^` before an
 // excluded one.
-function show_rev(p: RevParse, hash: string, name: string, excluded: boolean): RevParse {
-  let shown = if (p.symbolic && name != "") { name } else if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
+function show_rev(r: refs.Repo, p: RevParse, hash: string, name: string, excluded: boolean): RevParse {
+  p = RevParse { ...p, fallback: "" };
+  if (p.symbolic == SYMBOLIC_FULL && name != "") {
+    let (ref, message) = rev.dwim(r, name);
+    if (message != "") {
+      return RevParse { ...p, error: message };
+    }
+    if (ref.count == 0) {
+      return p;
+    }
+    if (ref.count > 1 && r.config.flag("core.warnambiguousrefs", true)) {
+      print_errors(["error: refname '" + name + "' is ambiguous"]);
+      return p;
+    }
+    name = ref.name;
+  }
+  let shown = if (p.symbolic != 0 && name != "") { name } else if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
   if (excluded != p.reversed) {
     put("^".bytes());
   }
   show_arg(p, shown);
-  return RevParse { ...p, fallback: "" };
+  return p;
 }
 
 // A pending default is consumed before the first pathname or at end of input.
@@ -537,7 +556,7 @@ function show_default(r: refs.Repo, p: RevParse): (RevParse, boolean) {
   if (named.hash == "" || named.died != "") {
     return (next, false);
   }
-  return (show_rev(next, named.hash, p.fallback, false), true);
+  return (show_rev(r, next, named.hash, p.fallback, false), true);
 }
 
 // The commit that `name` names, for a range: the hash, or "" after the
@@ -576,8 +595,8 @@ function try_range(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, boolea
   if (b.len() == 0) {
     return (p, false);
   }
-  p = show_rev(p, b, end, false);
-  p = show_rev(p, a, start, !symmetric);
+  p = show_rev(r, p, b, end, false);
+  p = show_rev(r, p, a, start, !symmetric);
   if (!symmetric) {
     return (p, true);
   }
@@ -592,7 +611,7 @@ function try_range(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, boolea
   let (g, bases) = walk.merge_bases(walk.graph_of(p.store), ca.hash, [cb.hash]);
   p = RevParse { ...p, store: g.store };
   for base in bases {
-    p = show_rev(p, base, "", true);
+    p = show_rev(r, p, base, "", true);
   }
   return (p, true);
 }
@@ -648,12 +667,12 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
     return (p, false);
   }
   if (mode != "@") {
-    p = show_rev(p, h, name, false);
+    p = show_rev(r, p, h, name, false);
   }
   for i in 0..node.parents.len() {
     if (exclude == 0 || i + 1 == exclude) {
-      let parent = if (p.symbolic) { name + "^" + (i + 1).to_string() } else { "" };
-      p = show_rev(p, node.parents[i], parent, mode != "@");
+      let parent = if (p.symbolic != 0) { name + "^" + (i + 1).to_string() } else { "" };
+      p = show_rev(r, p, node.parents[i], parent, mode != "@");
     }
   }
   return (p, true);
@@ -744,7 +763,7 @@ function rev_parse(argv: string[]): i32 {
     return status;
   }
   let r = repo[0];
-  let p = RevParse { store: r.store(), error: "", short: 0, verify: false, quiet: false, sq: false, symbolic: false, reversed: false, count: 0, last: "", last_name: "", fallback: "" };
+  let p = RevParse { store: r.store(), error: "", short: 0, verify: false, quiet: false, sq: false, symbolic: 0, reversed: false, count: 0, last: "", last_name: "", fallback: "" };
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
@@ -794,14 +813,16 @@ function rev_parse(argv: string[]): i32 {
       } else if (x == "--short" || x.starts_with("--short=")) {
         p = RevParse { ...p, short: short_length(p.store, x), verify: true };
       } else if (x == "--symbolic") {
-        p = RevParse { ...p, symbolic: true };
+        p = RevParse { ...p, symbolic: SYMBOLIC_AS_GIVEN };
+      } else if (x == "--symbolic-full-name") {
+        p = RevParse { ...p, symbolic: SYMBOLIC_FULL };
       } else if (x == "--sq") {
         p = RevParse { ...p, sq: true };
       } else if (x == "--not") {
         p = RevParse { ...p, reversed: !p.reversed };
       } else if (x.starts_with("--disambiguate=")) {
         for hash in store.disambiguate(p.store, objects.part(x, "--disambiguate=".len(), x.len())) {
-          p = show_rev(p, hash, "", false);
+          p = show_rev(r, p, hash, "", false);
         }
       } else if (x == "--resolve-git-dir") {
         let code = show_gitdir(argv, i, if (r.prefix == "") { "" } else { r.top });
@@ -863,7 +884,7 @@ function rev_parse(argv: string[]): i32 {
       if (p.verify) {
         p = RevParse { ...p, count: p.count + 1, last_name: name, last: if (excluded) { "^" + named.hash } else { named.hash } };
       } else {
-        p = show_rev(p, named.hash, name, excluded);
+        p = show_rev(r, p, named.hash, name, excluded);
       }
       continue;
     }
@@ -886,7 +907,7 @@ function rev_parse(argv: string[]): i32 {
   if (p.verify) {
     if (p.count == 1) {
       let excluded = p.last.starts_with("^");
-      p = show_rev(p, if (excluded) { objects.part(p.last, 1, p.last.len()) } else { p.last }, p.last_name, excluded);
+      p = show_rev(r, p, if (excluded) { objects.part(p.last, 1, p.last.len()) } else { p.last }, p.last_name, excluded);
       return 0;
     }
     if (p.count > 1) {
