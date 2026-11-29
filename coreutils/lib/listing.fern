@@ -4,12 +4,15 @@ import "std/array";
 import "std/i64";
 import "std/u64";
 import "std/io_buffered";
+import "std/utf8";
 import "./gnu";
 import "./blocks";
 import "./canon";
 import "./colordb";
 import "./filetype";
 import "./fnmatch";
+import "./libc_ctype";
+import "./locale";
 import "./pwdb";
 import "./timefmt";
 import "std/tz";
@@ -384,10 +387,26 @@ function six_months(): i64 {
   return 15778476 as i64;
 }
 
-pub struct Cfg { format: i32, ignore_mode: i32, sort_key: i32, reverse: boolean, time_type: i32, deref: i32, immediate_dirs: boolean, recursive: boolean, inode: boolean, show_blocks: boolean, indicator: i32, qstyle: i32, qmark: boolean, qmark_newline: boolean, show_owner: boolean, show_group: boolean, show_author: boolean, numeric_ids: boolean, show_context: boolean, width: i64, tabsize: i64, ignores: string[], hides: string[], ignore_backups: boolean, dirs_first: boolean, dired: boolean, hyperlink: boolean, color: boolean, zero: boolean, fsize: blocks.Unit, bsize: blocks.Unit, nonrecent_fmt: timefmt.Format, recent_fmt: timefmt.Format, zone: tz.Zone, now: i64, colors: Palette }
+// The characters of a UTF-8 locale: the print class, the control class and
+// the column widths. In another locale, each byte is a character, and the
+// classes are empty.
+struct Glyphs { printable: i32[], control: locale.Class, widths: locale.Widths }
+
+function byte_glyphs(): Glyphs {
+  return Glyphs { printable: [], control: locale.no_class(), widths: locale.no_widths() };
+}
+
+function locale_glyphs(): Glyphs {
+  if (!locale.wide()) {
+    return byte_glyphs();
+  }
+  return Glyphs { printable: libc_ctype.class_ranges("print"), control: locale.Class { glibc: [], ranges: libc_ctype.class_ranges("cntrl") }, widths: locale.widths() };
+}
+
+pub struct Cfg { format: i32, ignore_mode: i32, sort_key: i32, reverse: boolean, time_type: i32, deref: i32, immediate_dirs: boolean, recursive: boolean, inode: boolean, show_blocks: boolean, indicator: i32, qstyle: i32, qmark: boolean, qmark_newline: boolean, show_owner: boolean, show_group: boolean, show_author: boolean, numeric_ids: boolean, show_context: boolean, width: i64, tabsize: i64, ignores: string[], hides: string[], ignore_backups: boolean, dirs_first: boolean, dired: boolean, hyperlink: boolean, color: boolean, zero: boolean, fsize: blocks.Unit, bsize: blocks.Unit, nonrecent_fmt: timefmt.Format, recent_fmt: timefmt.Format, zone: tz.Zone, now: i64, colors: Palette, glyphs: Glyphs }
 
 pub function defaults(format: i32, qstyle: i32, qmark: boolean): Cfg {
-  return Cfg { format: format, ignore_mode: ignore_default(), sort_key: sort_name(), reverse: false, time_type: time_mtime(), deref: deref_none(), immediate_dirs: false, recursive: false, inode: false, show_blocks: false, indicator: ind_none(), qstyle: qstyle, qmark: qmark, qmark_newline: false, show_owner: true, show_group: true, show_author: false, numeric_ids: false, show_context: false, width: 80 as i64, tabsize: 8 as i64, ignores: [], hides: [], ignore_backups: false, dirs_first: false, dired: false, hyperlink: false, color: false, zero: false, fsize: blocks.plain_unit(1 as u64), bsize: blocks.default_unit(), nonrecent_fmt: timefmt.compile("%b %e  %Y"), recent_fmt: timefmt.compile("%b %e %H:%M"), zone: tz.utc_zone(), now: 0 as i64, colors: palette_off() };
+  return Cfg { format: format, ignore_mode: ignore_default(), sort_key: sort_name(), reverse: false, time_type: time_mtime(), deref: deref_none(), immediate_dirs: false, recursive: false, inode: false, show_blocks: false, indicator: ind_none(), qstyle: qstyle, qmark: qmark, qmark_newline: false, show_owner: true, show_group: true, show_author: false, numeric_ids: false, show_context: false, width: 80 as i64, tabsize: 8 as i64, ignores: [], hides: [], ignore_backups: false, dirs_first: false, dired: false, hyperlink: false, color: false, zero: false, fsize: blocks.plain_unit(1 as u64), bsize: blocks.default_unit(), nonrecent_fmt: timefmt.compile("%b %e  %Y"), recent_fmt: timefmt.compile("%b %e %H:%M"), zone: tz.utc_zone(), now: 0 as i64, colors: palette_off(), glyphs: byte_glyphs() };
 }
 
 struct Out { w: io_buffered.BufWriter, pos: i64, names: i64[], subs: i64[], status: i32 }
@@ -1029,7 +1048,7 @@ function cmp_key(c: Cfg, a: Ent, b: Ent): i32 {
     return byte_cmp(a.name, b.name);
   }
   if (c.sort_key == sort_width()) {
-    let w = printable_width(quoted_name(c, a.name)) - printable_width(quoted_name(c, b.name));
+    let w = printable_width(c.glyphs, quoted_name(c, a.name)) - printable_width(c.glyphs, quoted_name(c, b.name));
     if (w != 0) {
       return w;
     }
@@ -1169,19 +1188,53 @@ function qmark_applies(style: i32): boolean {
   return style == 0 || style == 1 || style == 2;
 }
 
-function qmark(s: string): string {
+// Each character that does not print becomes "?". In a UTF-8 locale, a
+// character with a column width prints.
+function qmark(g: Glyphs, s: string): string {
   let bs: u8[] = [];
   let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
-    if (b < 32 || b >= 127) {
-      bs = bs.append(63 as u8);
-    } else {
+    if (b >= 32 && b < 127) {
       bs = bs.append(b as u8);
+      i += 1;
+      continue;
     }
-    i += 1;
+    let (cp, n) = char_at(g, s, i);
+    if (cp >= 0 && locale.width(g.widths, cp, -1) >= 0) {
+      for j in i..i + n {
+        bs = bs.append(s[j]);
+      }
+    } else {
+      bs = bs.append(63 as u8);
+    }
+    i += n;
   }
   return unsafe { string_from_bytes_unchecked(bs) };
+}
+
+// The code point at `i` and its byte count, as mbrtowc of glibc reads them.
+// The code point is -1 for a byte that starts no character. A tail that
+// starts a character and ends before it is complete is one character of -1.
+function char_at(g: Glyphs, s: string, i: i32): (i32, i32) {
+  if (g.printable.len() == 0) {
+    return (-1, 1);
+  }
+  if let Some((cp, n)) = utf8.decode_at(s, i) {
+    return (cp, n);
+  }
+  let b = s[i] as i32;
+  let need = if (b < 0xc0) { 0 } else if (b < 0xe0) { 2 } else if (b < 0xf0) { 3 } else if (b < 0xf8) { 4 } else if (b < 0xfc) { 5 } else if (b < 0xfe) { 6 } else { 0 };
+  let rest = s.len() - i;
+  if (need == 0 || rest >= need) {
+    return (-1, 1);
+  }
+  for j in i + 1..s.len() {
+    if ((s[j] as i32 & 0xc0) != 0x80) {
+      return (-1, 1);
+    }
+  }
+  return (-1, rest);
 }
 
 function quoted_name(c: Cfg, name: string): string {
@@ -1189,9 +1242,9 @@ function quoted_name(c: Cfg, name: string): string {
   if (c.qstyle == 7) {
     extra = " ";
   }
-  let out = gnu.quote_style_with(name, c.qstyle, extra);
+  let out = gnu.quote_style_with(name, c.qstyle, extra, c.glyphs.printable);
   if (c.qmark && qmark_applies(c.qstyle)) {
-    return qmark(out);
+    return qmark(c.glyphs, out);
   }
   if (qmark_applies(c.qstyle) && c.qmark_newline && !c.dired) {
     return newline_qmark(out);
@@ -1217,9 +1270,9 @@ function newline_qmark(s: string): string {
 }
 
 function quoted_header(c: Cfg, name: string): string {
-  let out = gnu.quote_style_with(name, c.qstyle, ":");
+  let out = gnu.quote_style_with(name, c.qstyle, ":", c.glyphs.printable);
   if (c.qmark && qmark_applies(c.qstyle)) {
-    return qmark(out);
+    return qmark(c.glyphs, out);
   }
   return out;
 }
@@ -1831,18 +1884,30 @@ function display_len(c: Cfg, w: Widths, e: Ent): i32 {
   if (c.show_context && c.format != fmt_long()) {
     prefix = prefix + w.context + 1;
   }
-  return prefix + pad + printable_width(text) + indicator(c, e).len();
+  return prefix + pad + printable_width(c.glyphs, text) + indicator(c, e).len();
 }
 
-function printable_width(s: string): i32 {
+// The columns of `s`, as mbsnwidth of gnulib counts them. A control
+// character takes no column. In a UTF-8 locale, a byte that starts no
+// character and a character with no width that is not a control take one.
+function printable_width(g: Glyphs, s: string): i32 {
   let n = 0;
   let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
     if (b >= 32 && b < 127) {
       n += 1;
+      i += 1;
+      continue;
     }
-    i += 1;
+    let (cp, k) = char_at(g, s, i);
+    if (cp < 0) {
+      n += if (g.printable.len() > 0) { 1 } else { 0 };
+    } else {
+      let w = locale.width(g.widths, cp, -1);
+      n += if (w >= 0) { w } else if (cp < 128 || locale.member(g.control, cp)) { 0 } else { 1 };
+    }
+    i += k;
   }
   return n;
 }
@@ -3040,7 +3105,7 @@ function run(format: i32, qstyle: i32, qmark: boolean): i32 {
   let s = scan(argv, start);
   let c = resolve_width(s.c, s.width_seen);
   c = Cfg { ...c, qmark_newline: s.hide_opt != 0 && !c.zero && (c.width != 0 as i64 && (c.format == fmt_commas() || c.format == fmt_vertical() || c.format == fmt_across()) || c.format == fmt_single() || c.format == fmt_long()) };
-  c = Cfg { ...c, zone: tz.local_zone(), now: now_unix_ms() / (1000 as i64) };
+  c = Cfg { ...c, zone: tz.local_zone(), now: now_unix_ms() / (1000 as i64), glyphs: locale_glyphs() };
   let o = run_operands(c, out_new(), s.operands);
   let status = o.status;
   gnu.close_stdout_with(o.w, false, status_usage());
