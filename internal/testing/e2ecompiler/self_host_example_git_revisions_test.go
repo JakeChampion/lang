@@ -207,6 +207,25 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				compare(sub, "rev-parse --git-dir --resolve-git-dir .git")
 				compare(repo, "rev-parse --sq --resolve-git-dir .git --resolve-git-dir ./.git")
 			})
+			t.Run("absolute git directory", func(t *testing.T) {
+				compare(repo, "rev-parse --git-dir --absolute-git-dir")
+				compare(filepath.Join(repo, "sub"), "rev-parse --sq --absolute-git-dir")
+				outside := t.TempDir()
+				if err := os.Symlink(filepath.Join(repo, ".git"), filepath.Join(outside, "repo-link")); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("GIT_DIR", "repo-link")
+				compare(outside, "rev-parse --git-dir --absolute-git-dir")
+				t.Setenv("GIT_DIR", "link-file")
+				for _, contents := range []string{"gitdir: repo-link\r\n", "invalid", "gitdir: missing\n", "gitdir: \n"} {
+					if err := os.WriteFile(filepath.Join(outside, "link-file"), []byte(contents), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					compare(outside, "rev-parse --git-dir --absolute-git-dir HEAD")
+				}
+				t.Setenv("GIT_DIR", ".")
+				compare(outside, "rev-parse --absolute-git-dir")
+			})
 			t.Run("byte-valued working directory", func(t *testing.T) {
 				dir := filepath.Join(repo, "dir-\xff", "sub-\xfe")
 				if err := os.MkdirAll(dir, 0o755); err != nil {
