@@ -41,6 +41,10 @@ function lane_reference(f: ssasem.Func, t: typeinfo.Type): boolean {
   if let typeinfo.TypeStruct(_) = t {
     managed = true;
   }
+  // An enum with a payload is a counted box. An enum of unit variants is not.
+  if let typeinfo.TypeUnion(_) = t {
+    managed = ssasem.counted_in(f.enums, f.finalizers, t);
+  }
   return managed && ssasem.reference(t) && !ssasem.holds_view(f, t) && !ssasem.has_finalizer(f, t);
 }
 

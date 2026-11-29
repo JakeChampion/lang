@@ -13,7 +13,8 @@ import (
 // tag and then the payload of each variant in its own branch, so neither the
 // enum nor the payload takes a box. The program covers an Option, a Result
 // with references in its payload, an enum of four variants, and a callee that
-// returns the value of a call, which tests the variant before it writes. A
+// returns the value of a call, which tests the variant before it writes. An
+// enum payload with a payload of its own travels as one counted word. A
 // caller that keeps the payload of `keep` whole gets it in the pair words.
 func TestSelfHostResultAreaEnum(t *testing.T) {
 	cli := buildSelfHostCLI(t)
@@ -39,6 +40,7 @@ const resultAreaEnumMain = `import "std/bench";
 struct Span { lo: i32, hi: i32, line: i32, ok: boolean }
 struct Tok { kind: i32, text: string, at: i32, data: u8[] }
 enum Item { Dot, Box(Span), Named(string), Count(i64) }
+enum Failure { Closed, Bad(string) }
 
 @noinline function span(i: i32): Option[Span] {
   if (i % 4 == 0) {
@@ -72,6 +74,13 @@ enum Item { Dot, Box(Span), Named(string), Count(i64) }
     return None;
   }
   return Some(s);
+}
+
+@noinline function parse(i: i32, s: string): Result[Span, Failure] {
+  if (i % 9 == 0) {
+    return Err(Closed);
+  }
+  return Ok(Span { lo: i, hi: s.len(), line: 1, ok: true });
 }
 
 @noinline function relay(i: i32): Option[Span] {
@@ -125,6 +134,19 @@ function main(): i32 {
       },
     }
   }
+  for i in 0..1000 {
+    match (parse(i, "abc")) {
+      Ok(s) => {
+        t += (s.lo + s.hi) as i64;
+      },
+      Err(e) => {
+        if let Bad(m) = e {
+          t += m.len() as i64;
+        }
+        t += 7i64;
+      },
+    }
+  }
   let made = bench.alloc_count() - a0;
   for i in 0..300 {
     match (tok(i, "ab", x)) {
@@ -151,7 +173,7 @@ function main(): i32 {
     t += s.lo as i64;
   }
   print(t.to_string() + " " + made.to_string());
-  if (t != 127669124i64) {
+  if (t != 128116128i64) {
     return 1;
   }
   if (made != 0i64) {
