@@ -91,9 +91,56 @@ function invalid_duration(): test.TestOutcome {
   return test.pass();
 }
 
+// An Opus packet has no checksum, so a flipped bit can decode. Each result
+// must have whole frames of finite samples, and at most 120 ms of them.
+function mutations(): test.TestOutcome {
+  let decoded = 0;
+  for index in 0..(opus_playback_vectors.CASES.len() + 1) / 2 {
+    let encoded = opus_playback_vectors.CASES[index * 2];
+    let packed = match (base64.decode(encoded)) { Ok(value) => value, Err(_) => { return test.fail("reference base64"); } };
+    let bytes = match (deflate.zlib_decode(packed, 1048576)) { Ok(value) => value, Err(_) => { return test.fail("reference zlib"); } };
+    let rate = word(bytes, 0) as i32;
+    let channels = word(bytes, 4) as i32;
+    let seed = 5501u32 + bytes.len() as u32;
+    let at = 12;
+    for _ in 0..word(bytes, 8) as i32 {
+      let action = word(bytes, at) as i32;
+      let frames = word(bytes, at + 4) as i32;
+      let size = word(bytes, at + 12) as i32;
+      at += 16;
+      if (action == 0 && size > 0) {
+        for _ in 0..2 {
+          seed = seed * 1664525u32 + 1013904223u32;
+          let flip = at + (seed >> 8) as i32 % size;
+          let changed = bytes.with(flip, bytes[flip] ^ 1u8 << (seed & 7u32) as u8);
+          let state = match (opus.decoder(rate, channels)) { Ok(value) => value, Err(_) => { return test.fail("decoder creation"); } };
+          let (_, result) = state.decode(changed[at:at + size]);
+          if let Ok(samples) = result {
+            decoded += 1;
+            if (samples.len() % channels != 0 || samples.len() / channels * 25 > rate * 3) {
+              return test.fail("mutated packet length");
+            }
+            for sample in samples {
+              if (!sample.is_finite()) {
+                return test.fail("nonfinite mutated sample");
+              }
+            }
+          }
+        }
+      }
+      at += size + frames * channels * 4;
+    }
+  }
+  if (decoded == 0) {
+    return test.fail("no mutated packet decoded");
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let runner = test.new("Opus playback against unmodified libopus");
   runner = runner.it("SILK, hybrid, CELT, transitions, loss, and FEC at all output rates", references);
   runner = runner.it("invalid loss and FEC durations and decoder reset", invalid_duration);
+  runner = runner.it("seeded bit mutations give whole frames of finite samples", mutations);
   return runner.finish();
 }
