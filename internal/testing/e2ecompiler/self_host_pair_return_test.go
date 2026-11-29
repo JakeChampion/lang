@@ -1475,6 +1475,72 @@ function main(): i32 {
 }
 `
 
+const pairTupleRecordAfterProg = `import "std/bench";
+
+struct Bits { at: i32, bit: i32, bad: boolean }
+struct Pt { x: i32, y: i32 }
+
+// The string is in the lane after the fields.
+@noinline function later(s: string, own p: Pt): (Pt, string) {
+  return (Pt { x: p.x + 1, y: p.y }, s);
+}
+
+// The array is in the lane after the fields.
+@noinline function bits_then(xs: u8[], own b: Bits): (Bits, u8[]) {
+  return (Bits { at: b.at + 1, bit: b.bit, bad: b.bad }, xs);
+}
+
+// The first record splits, and the second is a reference lane.
+@noinline function both(own p: Pt, q: Bits): (Pt, Bits) {
+  return (Pt { x: p.x + 1, y: p.y }, q);
+}
+
+// The record is between a scalar and a string.
+@noinline function middle(s: string, own p: Pt, n: i32): (i32, Pt, string) {
+  return (n, Pt { x: p.x + 1, y: p.y }, s);
+}
+
+function main(): i32 {
+  let p = Pt { x: 0, y: 2 };
+  let b = Bits { at: 0, bit: 3, bad: false };
+  let q = Bits { at: 5, bit: 6, bad: true };
+  let xs: u8[] = [1 as u8, 2 as u8];
+  let s = "x";
+  let total = 0;
+  let before: i64 = bench.alloc_count();
+  for i in 0..100 {
+    let (np, t) = later(s, p);
+    p = np;
+    s = t;
+    let (nb, ys) = bits_then(xs, b);
+    b = nb;
+    xs = ys;
+    let (mp, nq) = both(p, q);
+    p = mp;
+    q = nq;
+    let (n, lp, u) = middle(s, p, i);
+    p = lp;
+    s = u;
+    total = total + n;
+    if (p.x != 3 * (i + 1) || p.y != 2 || b.at != i + 1 || b.bit != 3 || q.at != 5 || !q.bad || s != "x" || xs.len() != 2) {
+      return 1;
+    }
+  }
+  let allocated: i64 = bench.alloc_count() - before;
+  print(allocated.to_string());
+  if (allocated != 0i64) {
+    return 2;
+  }
+  if (total != 4950) {
+    return 1;
+  }
+  if (__rc_underflow_count() != 0) {
+    return 99;
+  }
+  return 0;
+}
+`
+
 const pairRecordGuardsProg = `import "core/mem";
 import "std/bench";
 
@@ -1961,7 +2027,7 @@ function main(): i32 {
 
 func TestSelfHostPairReturn(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
+	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
 	for _, prog := range progs {
 		for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 			t.Run(prog.name+"/"+target, func(t *testing.T) {

@@ -1,4 +1,5 @@
 import "std/string";
+import "std/u64";
 import "std/errno";
 import "../coreutils/lib/gnu";
 import "../coreutils/lib/signals";
@@ -178,10 +179,11 @@ function parse_long(s: string): (i64, boolean) {
   let v = 0i64;
   let big = false;
   while (i < s.len() && s[i] >= b'0' && s[i] <= b'9') {
-    if (v > 922337203685477580i64) {
+    let digit = (s[i] as i32 - 48) as i64;
+    if (v > 922337203685477580i64 || v == 922337203685477580i64 && digit > 7i64) {
       big = true;
     } else {
-      v = v * 10i64 + (s[i] as i32 - 48) as i64;
+      v = v * 10i64 + digit;
     }
     i += 1;
   }
@@ -189,7 +191,7 @@ function parse_long(s: string): (i64, boolean) {
     return (0i64, false);
   }
   if (big) {
-    v = 9223372036854775807i64;
+    return (if (neg) { -9223372036854775807i64 - 1i64 } else { 9223372036854775807i64 }, true);
   }
   if (neg) {
     v = 0i64 - v;
@@ -230,14 +232,14 @@ function delimiter_of(spec: string): i32 {
     92 => 92,
     _ => -1,
   };
-  if (named >= 0 && spec.len() == 2) {
+  if (named >= 0) {
     return named;
   }
   if (c == 120) {
-    return escape_number(spec, 2, 16, 255);
+    return escape_number(spec, 2, 16);
   }
-  if (c >= 48 && c <= 55) {
-    return escape_number(spec, 1, 8, 255);
+  if (gnu.is_digit(c)) {
+    return escape_number(spec, 1, 8);
   }
   fail("Invalid escape sequence " + spec + " in input delimiter specification.", EXIT_USAGE);
   return 0;
@@ -256,21 +258,40 @@ function digit_value(c: i32): i32 {
   return 99;
 }
 
-function escape_number(spec: string, from: i32, base: i32, max: i32): i32 {
-  let v = 0;
+// strtoul accepts leading whitespace, a sign and an optional hex prefix.
+// If no digit converts, GNU reports trailing text from the original start.
+function escape_number(spec: string, from: i32, base: i32): i32 {
   let i = from;
-  while (i < spec.len()) {
-    let d = digit_value(spec[i] as i32);
-    if (d >= base) {
-      fail("Invalid escape sequence " + spec + " in input delimiter specification; trailing characters " + slice_unchecked(spec, i, spec.len()) + " not recognised.", EXIT_USAGE);
-    }
-    v = v * base + d;
-    if (v > max) {
-      fail("Invalid escape sequence " + spec + " in input delimiter specification; character values must not exceed " + (if (base == 16) { "ff" } else { "377" }) + ".", EXIT_USAGE);
-    }
+  while (i < spec.len() && gnu.is_blank(spec[i] as i32)) {
     i += 1;
   }
-  return v;
+  let negative = i < spec.len() && spec[i] == b'-';
+  if (negative || i < spec.len() && spec[i] == b'+') {
+    i += 1;
+  }
+  if (base == 16 && i + 2 < spec.len() && spec[i] == b'0' && (spec[i + 1] == b'x' || spec[i + 1] == b'X') && digit_value(spec[i + 2] as i32) < 16) {
+    i += 2;
+  }
+  let start = i;
+  while (i < spec.len() && digit_value(spec[i] as i32) < base) {
+    i += 1;
+  }
+  let value = 0u64;
+  if (i == start) {
+    i = from;
+  } else {
+    value = match (u64.parse_u64_radix(slice_unchecked(spec, start, i), base)) {
+      Ok(n) => if (negative) { 0u64 - n } else { n },
+      Err(_) => 256u64,
+    };
+  }
+  if (value > 255u64) {
+    fail("Invalid escape sequence " + spec + " in input delimiter specification; character values must not exceed " + (if (base == 16) { "ff" } else { "377" }) + ".", EXIT_USAGE);
+  }
+  if (i < spec.len()) {
+    fail("Invalid escape sequence " + spec + " in input delimiter specification; trailing characters " + slice_unchecked(spec, i, spec.len()) + " not recognised.", EXIT_USAGE);
+  }
+  return value as i32;
 }
 
 // The group limit that the option sets, with GNU's warning when it ends
@@ -307,7 +328,7 @@ function apply_option(own o: Opts, m: gnu.OptMatch): Opts {
   if (id == OPT_REPLACE_I || id == OPT_REPLACE_I_LOWER) {
     let r = if (id == OPT_REPLACE_I || m.has_value) { m.value } else { "{}" };
     let o2 = set_limit(o, LIMIT_REPLACE, "--replace/-I/-i");
-    return Opts { ...o2, replace: r, has_replace: true, max_lines: 1i64, max_args: 0i64, exit_size: true };
+    return Opts { ...o2, replace: r, has_replace: true, max_lines: 1i64, max_args: 0i64 };
   }
   return apply_option2(o, m);
 }
@@ -326,11 +347,11 @@ function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
   }
   if (id == OPT_ARGS) {
     let n2 = count_value(m.value, "n", 1i64);
-    if (o.limit == LIMIT_REPLACE) {
-      return Opts { ...o, max_args: n2 };
+    if (o.limit == LIMIT_REPLACE && n2 == 1i64) {
+      return o;
     }
     let o3 = set_limit(o, LIMIT_ARGS, "--max-args/-n");
-    return Opts { ...o3, max_args: n2, max_lines: 0i64 };
+    return Opts { ...o3, max_args: n2, max_lines: 0i64, has_replace: false };
   }
   if (id == OPT_CHARS) {
     let (v, ok) = parse_long(m.value);
@@ -367,7 +388,7 @@ function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
 
 // The reader of the arguments. `buf` holds what the last read gave from
 // `pos` on.
-struct Input { r: Reader, buf: u8[], pos: i32, eof: boolean, nul_warned: boolean }
+struct Input { r: Reader, buf: u8[], pos: i32, eof: boolean, nul_warned: boolean, continued: boolean }
 
 // One item of the input, and whether a line ends after it. `end` says that
 // the input has ended (an item may come with it).
@@ -410,6 +431,9 @@ function take(h: usize): string {
 
 // An item of -0 or -d: the bytes up to the delimiter.
 function delimited_item(own inp: Input, delim: i32): (Item, Input) {
+  // GNU compares the unsigned input byte with a plain C char. The high
+  // bytes therefore never terminate an argument on targets with signed char.
+  let separator = if (delim >= 128 && (target_arch() == "x86-64" || target_os() == "darwin")) { delim - 256 } else { delim };
   let h = buf_new(64);
   let got = false;
   loop {
@@ -421,7 +445,7 @@ function delimited_item(own inp: Input, delim: i32): (Item, Input) {
       return (Item { text: text, has: got, line_end: got, end: true, error: "" }, inp);
     }
     got = true;
-    if (c == delim) {
+    if (c == separator) {
       let text2 = take(h);
       buf_free(h);
       return (Item { text: text2, has: true, line_end: true, end: false, error: "" }, inp);
@@ -435,167 +459,70 @@ function is_space(c: i32): boolean {
   return c == 32 || c == 9;
 }
 
-// An item of the default input: words that blanks or a newline end, with
-// quotes and backslashes. A line that ends in a blank goes on to the next.
-function quoted_item(own inp: Input, eof: string, has_eof: boolean): (Item, Input) {
+// Arguments passed to an external command end at the first NUL.
+function arg_text(text: string, nul_warned: boolean): string {
+  if (nul_warned) {
+    for i in 0..text.len() {
+      if (text[i] == 0u8) {
+        return slice_unchecked(text, 0, i).to_owned();
+      }
+    }
+  }
+  return text;
+}
+
+// Read one quoted word, or a whole line when replacing. A blank-separated
+// word leaves the next call on the same logical input line.
+function text_item(own inp: Input, o: Opts): (Item, Input) {
   let h = buf_new(64);
   let started = false;
   let quote = 0;
-  let last_blank = false;
-  let cut = false;
+  let escaped = false;
+  let prev = -1;
   loop {
     let (c, i2) = next_byte(inp);
     inp = i2;
-    if (c < 0) {
+    if (c < 0 || c == 10 && !escaped) {
+      if (c == 10 && !started) {
+        continue;
+      }
       let text = take(h);
       buf_free(h);
-      if (quote != 0) {
+      if (quote != 0 && (c == 10 || text.len() > 0)) {
         let which = if (quote == 39) { "single" } else { "double" };
         return (Item { text: "", has: false, line_end: false, end: true, error: "unmatched " + which + " quote; by default quotes are special to xargs unless you use the -0 option" }, inp);
       }
-      return (Item { text: text, has: started, line_end: started, end: true, error: "" }, inp);
+      let marker = o.has_eof && (c == 10 || !inp.continued) && arg_text(text, inp.nul_warned) == o.eof;
+      let has = !marker && (c == 10 || text.len() > 0);
+      return (Item { text: text, has: has, line_end: !is_space(prev), end: c < 0 || marker, error: "" }, Input { ...inp, continued: false });
     }
-    if (c == 0) {
-      if (!inp.nul_warned) {
-        gnu.error("WARNING: a NUL character occurred in the input.  It cannot be passed through in the argument list.  Did you mean to use the --null option?");
-        inp = Input { ...inp, nul_warned: true };
-      }
-      started = true;
-      cut = true;
+    prev = c;
+    if (!started && (is_space(c) || c >= 11 && c <= 13)) {
       continue;
     }
-    if (quote != 0) {
-      if (c == 10) {
-        let which2 = if (quote == 39) { "single" } else { "double" };
-        buf_free(h);
-        return (Item { text: "", has: false, line_end: false, end: true, error: "unmatched " + which2 + " quote; by default quotes are special to xargs unless you use the -0 option" }, inp);
-      }
+    started = true;
+    if (escaped) {
+      escaped = false;
+    } else if (quote != 0) {
       if (c == quote) {
         quote = 0;
-      } else {
-        if (!cut) {
-          buf_push_byte(h, c);
-        }
-      }
-      continue;
-    }
-    if (c == 10) {
-      if (!started) {
-        if (last_blank) {
-          continue;
-        }
-        buf_free(h);
-        return (Item { text: "", has: false, line_end: true, end: false, error: "" }, inp);
-      }
-      let text3 = take(h);
-      buf_free(h);
-      return finish_word(text3, true, eof, has_eof, inp);
-    }
-    if (is_space(c)) {
-      if (started) {
-        let text4 = take(h);
-        buf_free(h);
-        let (it, i3) = finish_word(text4, false, eof, has_eof, inp);
-        return (Item { ...it, line_end: false }, i3);
-      }
-      last_blank = true;
-      continue;
-    }
-    last_blank = false;
-    started = true;
-    if (c == 39 || c == 34) {
-      quote = c;
-      continue;
-    }
-    if (c == 92) {
-      let (d, i4) = next_byte(inp);
-      inp = i4;
-      if (d < 0) {
         continue;
       }
-      if (!cut) {
-        buf_push_byte(h, d);
-      }
+    } else if (c == 39 || c == 34) {
+      quote = c;
       continue;
-    }
-    if (!cut) {
-      buf_push_byte(h, c);
-    }
-  }
-  return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
-}
-
-// A word that a blank or a newline ended. The word of -E ends the input.
-function finish_word(text: string, newline: boolean, eof: string, has_eof: boolean, inp: Input): (Item, Input) {
-  if (has_eof && text == eof) {
-    return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
-  }
-  return (Item { text: text, has: true, line_end: newline, end: false, error: "" }, inp);
-}
-
-// A line of -I: the line without its leading blanks, with the quotes taken
-// out. Blanks inside it stay.
-function replace_line(own inp: Input, eof: string, has_eof: boolean): (Item, Input) {
-  let h = buf_new(64);
-  let started = false;
-  let quote = 0;
-  loop {
-    let (c, i2) = next_byte(inp);
-    inp = i2;
-    if (c < 0) {
+    } else if (c == 92) {
+      escaped = true;
+      continue;
+    } else if (!o.has_replace && is_space(c)) {
       let text = take(h);
       buf_free(h);
-      if (quote != 0) {
-        let which = if (quote == 39) { "single" } else { "double" };
-        return (Item { text: "", has: false, line_end: false, end: true, error: "unmatched " + which + " quote; by default quotes are special to xargs unless you use the -0 option" }, inp);
-      }
-      if (has_eof && started && text == eof) {
-        return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
-      }
-      return (Item { text: text, has: started, line_end: started, end: true, error: "" }, inp);
+      let marker = o.has_eof && arg_text(text, inp.nul_warned) == o.eof;
+      return (Item { text: text, has: !marker, line_end: false, end: marker, error: "" }, Input { ...inp, continued: true });
     }
-    if (c == 0) {
-      continue;
-    }
-    if (quote != 0) {
-      if (c == 10) {
-        let which2 = if (quote == 39) { "single" } else { "double" };
-        buf_free(h);
-        return (Item { text: "", has: false, line_end: false, end: true, error: "unmatched " + which2 + " quote; by default quotes are special to xargs unless you use the -0 option" }, inp);
-      }
-      if (c == quote) {
-        quote = 0;
-      } else {
-        buf_push_byte(h, c);
-      }
-      continue;
-    }
-    if (c == 10) {
-      if (!started) {
-        continue;
-      }
-      let text3 = take(h);
-      buf_free(h);
-      if (has_eof && text3 == eof) {
-        return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
-      }
-      return (Item { text: text3, has: true, line_end: true, end: false, error: "" }, inp);
-    }
-    if (!started && is_space(c)) {
-      continue;
-    }
-    started = true;
-    if (c == 39 || c == 34) {
-      quote = c;
-      continue;
-    }
-    if (c == 92) {
-      let (d, i4) = next_byte(inp);
-      inp = i4;
-      if (d >= 0) {
-        buf_push_byte(h, d);
-      }
-      continue;
+    if (c == 0 && !inp.nul_warned) {
+      gnu.error("WARNING: a NUL character occurred in the input.  It cannot be passed through in the argument list.  Did you mean to use the --null option?");
+      inp = Input { ...inp, nul_warned: true };
     }
     buf_push_byte(h, c);
   }
@@ -606,10 +533,7 @@ function next_item(o: Opts, own inp: Input): (Item, Input) {
   if (o.null || o.delim >= 0) {
     return delimited_item(inp, o.delim);
   }
-  if (o.has_replace) {
-    return replace_line(inp, o.eof, o.has_eof);
-  }
-  return quoted_item(inp, o.eof, o.has_eof);
+  return text_item(inp, o);
 }
 
 // ---------------------------------------------------------------------------
@@ -950,7 +874,7 @@ function flush_args(o: Opts, own run: Run): Run {
 
 // Adds an item to the waiting command, and runs the command when the item
 // fills it.
-function add_item(o: Opts, own run0: Run, it: Item): Run {
+function add_item(o: Opts, own run0: Run, it: Item, text: string): Run {
   let run = run0;
   let need = cmdline.arg_size(it.text);
   if (run.size + need > run.limit) {
@@ -962,7 +886,7 @@ function add_item(o: Opts, own run0: Run, it: Item): Run {
     }
     run = flush_args(o, run);
   }
-  run = Run { ...run, args: run.args.append(it.text), size: run.size + need };
+  run = Run { ...run, args: run.args.append(text), size: run.size + need };
   if (o.max_args > 0i64 && run.args.len() as i64 >= o.max_args) {
     return flush_args(o, run);
   }
@@ -976,7 +900,7 @@ function add_item(o: Opts, own run0: Run, it: Item): Run {
   return run;
 }
 
-function run_replace(o: Opts, own run: Run, line: string): Run {
+function run_replace(o: Opts, own run: Run, line: string, nul_warned: boolean): Run {
   if (o.replace.len() == 0) {
     fail("command too long", 1);
   }
@@ -987,6 +911,11 @@ function run_replace(o: Opts, own run: Run, line: string): Run {
   }
   if (size > run.limit) {
     stop(run, "argument list too long", 1);
+  }
+  if (nul_warned) {
+    for i in 1..argv.len() {
+      argv = argv.with(i, arg_text(argv[i], true));
+    }
   }
   return execute(o, run, argv);
 }
@@ -1055,6 +984,9 @@ function run_xargs(): i32 {
     };
     o = apply_option(o, m);
   }
+  if (o.limit == LIMIT_REPLACE || o.limit == LIMIT_LINES) {
+    o = Opts { ...o, exit_size: true };
+  }
   if (!o.has_max_chars) {
     o = Opts { ...o, max_chars: cmdline.buffer_size() };
   }
@@ -1078,7 +1010,7 @@ function run_xargs(): i32 {
     fail("cannot fit single argument within argument list size limit", 1);
   }
   catch_usr_signals();
-  let inp = Input { r: open_input(o), buf: [], pos: 0, eof: false, nul_warned: false };
+  let inp = Input { r: open_input(o), buf: [], pos: 0, eof: false, nul_warned: false, continued: false };
   let env = environ();
   if (o.has_slot_var) {
     env = cmdline.without_var(env, o.slot_var);
@@ -1094,9 +1026,9 @@ function run_xargs(): i32 {
     }
     if (it.has) {
       if (o.has_replace) {
-        run = run_replace(o, run, it.text);
+        run = run_replace(o, run, it.text, inp.nul_warned);
       } else {
-        run = add_item(o, run, it);
+        run = add_item(o, run, it, arg_text(it.text, inp.nul_warned));
       }
     }
     if (it.end) {
@@ -1104,8 +1036,10 @@ function run_xargs(): i32 {
     }
   }
   if (error.len() > 0) {
-    let r2 = flush_args(o, run);
-    stop(r2, error, 1);
+    if (!o.exit_size && o.max_lines == 0i64) {
+      run = flush_args(o, run);
+    }
+    stop(run, error, 1);
   }
   if (!o.has_replace && (run.args.len() > 0 || !run.ran && !o.no_empty)) {
     let argv2 = run.cmd;

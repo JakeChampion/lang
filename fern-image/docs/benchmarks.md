@@ -14,7 +14,7 @@ The collector verifies lossless pixels and color declarations with the pinned of
 It records inner time, complete-process RSS, source/input hashes and host load.
 The sanitizer worker runs separately from the release workers.
 
-Run the Apple Silicon smoke pipeline from the repository root:
+Run the smoke pipeline on Apple Silicon macOS or native x86-64 Linux from the repository root:
 
 ```sh
 uv run --no-project python -m unittest discover -s fern-image/tests -p benchmark_qoi_test.py
@@ -23,6 +23,11 @@ uv run --no-project python fern-image/tests/benchmark_qoi.py \
   --reference-header /absolute/path/to/pinned/qoi.h \
   --output /absolute/path/to/new/proof-directory
 ```
+
+On Linux both workers use `CLOCK_MONOTONIC`. The collector uses GNU time
+at `/usr/bin/time` or the executable supplied with `--time`. It preserves the
+reported peak RSS in KiB and records the equivalent bytes. For a short process
+GNU time can report zero, in which case the byte measurement is null.
 
 The defaults use side 16, three measured iterations and two warmups.
 Change only `--side` for the next pipeline scale.

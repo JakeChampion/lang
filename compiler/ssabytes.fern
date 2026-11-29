@@ -461,18 +461,22 @@ pub function served_builtin(helper: string): string {
   return "";
 }
 
-pub function state_helpers(): irtables.LowerState[] {
-  return [
-    length(), data(), slice(8), slice(16), slice(32), slice(ir.width_ptr()), slice(64), release(), crc32(), crc32_ieee(), mismatch(), sum(), bsd(),
+pub function state_helpers(slice_widths: i32[]): irtables.LowerState[] {
+  let rows = [length(), data()];
+  for width in slice_widths {
+    rows = rows.append(slice(width));
+  }
+  return rows.concat([
+    release(), crc32(), crc32_ieee(), mismatch(), sum(), bsd(),
     scan(memchr_name(), ir.op_memchr(), ir.op_memchr_bytes()), scan(rmemchr_name(), ir.op_rmemchr(), ir.op_rmemchr_bytes()),
     scan(scan_set_name(), ir.packed(ir.op_scan_set()), ir.op_scan_set_bytes()), scan(scan_masks_name(), ir.packed(ir.op_scan_masks()), ir.op_scan_masks_bytes()),
     expanded(),
-  ];
+  ]);
 }
 
 pub function helpers(): Result[irtables.Lowered, irtables.LowerState][] {
   let out: Result[irtables.Lowered, irtables.LowerState][] = [];
-  for row in state_helpers() {
+  for row in state_helpers([8, 16, 32, ir.width_ptr(), 64]) {
     out = out.append(irtables.helper_outcome(row));
   }
   return out;

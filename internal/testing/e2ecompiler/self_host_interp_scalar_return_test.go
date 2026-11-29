@@ -21,6 +21,7 @@ function size(): usize { return 5; }
 function third(): f32 { return 1.0 / 3.0; }
 function whole(): f64 { return 2.0; }
 function pair(): (u8, i64) { return (200, 1); }
+function nested(): ((u8, i64), u16[]) { return ((200, 1), [65535]); }
 function point(): Pt { return Pt { x: 3, y: 4 }; }
 function list(): u8[] { return [250, 251]; }
 
@@ -37,6 +38,10 @@ function main(): i32 {
   print("f64 " + (whole() as i32).to_string());
   let p = pair();
   print("tuple " + ((p.0 + p.0) as i32).to_string() + " " + (if (p.1 * 4294967296 > 0) { "wide" } else { "narrow" }));
+  let n = nested();
+  let inner = n.0;
+  let tail = n.1;
+  print("nested " + ((inner.0 + inner.0) as i32).to_string() + " " + (if (inner.1 * 4294967296 > 0) { "wide" } else { "narrow" }) + " " + ((tail[0] + tail[0]) as i32).to_string());
   print("struct " + (point().x + point().y).to_string());
   let xs = list();
   print("array " + ((xs[0] + xs[1]) as i32).to_string());
@@ -55,6 +60,7 @@ usize 5
 f32 f32
 f64 2
 tuple 144 wide
+nested 144 wide 65534
 struct 7
 array 245
 `

@@ -7,6 +7,7 @@ import hashlib
 import importlib.machinery
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -50,7 +51,15 @@ def difference(fern, reference):
     b = array.array("f", Path(reference).read_bytes())
     if len(a) != len(b):
         raise SystemExit(f"PCM lengths differ: {len(a)} and {len(b)} samples")
-    return max((abs(x - y) for x, y in zip(a, b)), default=0.0), len(a)
+    if not a:
+        raise SystemExit("empty AAC decode")
+    largest = 0.0
+    for i, (x, y) in enumerate(zip(a, b)):
+        error = abs(x - y)
+        if not math.isfinite(error):
+            raise SystemExit(f"non-finite PCM at sample {i}: Fern {x}, reference {y}")
+        largest = max(largest, error)
+    return largest, len(a)
 
 
 def main():
@@ -67,6 +76,8 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.rounds <= 100000 or args.trials < 3 or not 4096 <= args.frames <= 4194304:
         parser.error("use 1 through 100000 rounds, at least three trials, and 4096 through 4194304 frames")
+    if not math.isfinite(args.tolerance) or args.tolerance < 0:
+        parser.error("use a finite, nonnegative tolerance")
     target = {("Linux", "x86_64"): "x86-64-linux", ("Linux", "aarch64"): "arm64-linux"}.get((platform.system(), platform.machine()))
     if target is None:
         parser.error("use a native Linux x86-64 or ARM64 host")
@@ -141,10 +152,12 @@ def main():
                 for side in (["fern", "c"] if trial % 2 == 0 else ["c", "fern"]):
                     binary = fern if side == "fern" else temp / "reference"
                     run = subprocess.run([str(binary), str(encoded), str(args.rounds)], check=True, capture_output=True, text=True, timeout=600)
-                    rows[side].append(fields(run.stdout))
-            for key in ("samples", "frames", "packets"):
-                if len({row[key] for side in rows.values() for row in side}) != 1:
-                    raise SystemExit(f"{name}: {key} differ between the decoders")
+                    row = fields(run.stdout)
+                    if row["samples"] != count * args.rounds or row["frames"] * channels != count:
+                        raise SystemExit(f"{name}: {side} trial {trial + 1} disagrees with the {count}-sample PCM dump")
+                    rows[side].append(row)
+            if len({row["packets"] for side in rows.values() for row in side}) != 1:
+                raise SystemExit(f"{name}: packet counts differ between the decoders")
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
             samples = rows["fern"][0]["samples"]
             packets = rows["fern"][0]["packets"] * args.rounds

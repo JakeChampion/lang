@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -56,7 +57,7 @@ func diffFormatCases(t *testing.T) []invocation {
 	in := func(name, stdin string, args ...string) invocation {
 		return invocation{name: name, args: args, dir: dir, stdin: stdin}
 	}
-	return []invocation{
+	cases := []invocation{
 		c("ed script", "-e", "a", "b"),
 		c("ed script reversed", "--ed", "b", "a"),
 		c("ed script with a dot line", "-e", "a", "dot"),
@@ -180,6 +181,13 @@ func diffFormatCases(t *testing.T) []invocation {
 		c("one width twice", "-W", "10", "-W", "10", "-y", "a", "b"),
 		c("missing ifdef name", "a", "b", "-D"),
 	}
+	if runtime.GOOS == "linux" {
+		w("widths", "猫猫猫猫\néééé\na\u0301é\nabc\xff\na\u0378b\n猫\tZ\n")
+		for _, locale := range []string{"C", "C.UTF-8"} {
+			cases = append(cases, invocation{name: "side by side character widths " + locale, args: []string{"-ytW10", "widths", "widths"}, dir: dir, env: []string{"LC_ALL=" + locale}})
+		}
+	}
+	return cases
 }
 
 // diffOptionCases are the options that change the lines, the output and the

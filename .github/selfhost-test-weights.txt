@@ -681,6 +681,7 @@ TestSelfHostCheckerSignatureDiagnosticsPrecedeDyn 3
 TestSelfHostCheckerStructLiteralScopeSequenceX86_64 20
 TestSelfHostCheckerStructLiteralScopeWasm 20
 TestSelfHostCheckerVariantScopeDifferentialX86_64 2
+TestSelfHostCheckerWasm 13
 TestSelfHostCheckerX86_64 16
 TestSelfHostChecksItsOwnSources 31
 TestSelfHostChownAtIR 2
