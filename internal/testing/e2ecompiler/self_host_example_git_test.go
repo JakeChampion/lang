@@ -607,6 +607,9 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 				{"-s"}, {"-vs"}, {"--stat-only", "--no-verbose"},
 				{"-sv", "--no-stat-only"}, {"-s", "--no-stat-only"},
 				{"--stat-only=yes"}, {"--no-stat-only=yes"},
+				{"--v"}, {"--s"}, {"--verb", "--no-v"}, {"--stat", "--no-s"},
+				{"--o", run.format}, {"--obj=" + run.format}, {"--o=invalid", "--no-o"},
+				{"--v=yes"}, {"--no-stat=yes"}, {"--no-obj=bad"},
 			} {
 				args := append([]string{"verify-pack"}, flags...)
 				gitCompare(t, oracle, port, top, "", append(args, idx)...)

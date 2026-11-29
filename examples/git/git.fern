@@ -4507,6 +4507,25 @@ function verify_one(a: i32, file: string, verbose: boolean, stats: boolean): boo
   return true;
 }
 
+// Git accepts any unambiguous prefix of these long options, including
+// their negations. Keep an attached value intact for the option parser.
+function verify_pack_option(arg: string): string {
+  if (!arg.starts_with("--")) {
+    return arg;
+  }
+  let end = arg.index_of("=").unwrap_or(arg.len());
+  let name = objects.part(arg, 0, end);
+  if ("--no-".starts_with(name)) {
+    return arg;
+  }
+  for option in ["--verbose", "--stat-only", "--object-format", "--no-verbose", "--no-stat-only", "--no-object-format"] {
+    if (option.starts_with(name)) {
+      return option + objects.part(arg, end, arg.len());
+    }
+  }
+  return arg;
+}
+
 function verify_pack(argv: string[]): i32 {
   let verbose = false;
   let stats = false;
@@ -4514,7 +4533,7 @@ function verify_pack(argv: string[]): i32 {
   let format: Option[string] = None;
   let i = 0;
   while (i < argv.len()) {
-    let x = argv[i];
+    let x = verify_pack_option(argv[i]);
     i += 1;
     if (x == "--") {
       files = files.concat(array.slice(argv, i, argv.len()));
