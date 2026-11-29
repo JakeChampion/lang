@@ -628,7 +628,40 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
   return (p, true);
 }
 
+// Git 2.56.1 lists the names in local_repo_env in this order.
+const LOCAL_REPO_ENV: string[] = [
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_CONFIG",
+  "GIT_CONFIG_PARAMETERS",
+  "GIT_CONFIG_COUNT",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_GRAFT_FILE",
+  "GIT_INDEX_FILE",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_PREFIX",
+  "GIT_SHALLOW_FILE",
+  "GIT_COMMON_DIR",
+];
+
+function show_local_env(): void {
+  for name in LOCAL_REPO_ENV {
+    put_line(name);
+  }
+}
+
 function rev_parse(argv: string[]): i32 {
+  let start = 0;
+  while (start < argv.len() && argv[start] == "--local-env-vars") {
+    show_local_env();
+    start += 1;
+  }
+  if (start > 0 && start == argv.len()) {
+    return 0;
+  }
   let (repo, status) = repo_or_fail();
   if (status != 0) {
     return status;
@@ -638,7 +671,8 @@ function rev_parse(argv: string[]): i32 {
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
-  for x in argv {
+  for i in start..argv.len() {
+    let x = argv[i];
     if (as_is > 0) {
       show_arg(p, x);
       if (as_is < 2 && x.starts_with("-")) {
@@ -677,6 +711,8 @@ function rev_parse(argv: string[]): i32 {
         for hash in store.disambiguate(p.store, objects.part(x, "--disambiguate=".len(), x.len())) {
           show_rev(p, hash, false);
         }
+      } else if (x == "--local-env-vars") {
+        show_local_env();
       } else if (x == "--git-dir") {
         put_line(r.shown);
       } else if (!p.verify) {
