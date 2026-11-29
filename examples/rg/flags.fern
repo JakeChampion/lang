@@ -177,6 +177,9 @@ pub const SEARCH_ZIP: i32 = 34;
 
 pub const NO_CONFIG: i32 = 35;
 
+// An explicit choice of --column or --no-column overrides vimgrep defaults.
+pub const COLUMN_SET: i32 = 36;
+
 const SWITCHES: string[] = [
   "invert-match", "word-regexp", "fixed-strings", "only-matching", "hidden", "follow",
   "no-ignore-dot", "no-ignore-vcs", "no-ignore-parent", "no-ignore-exclude", "no-ignore-global",
@@ -432,8 +435,8 @@ function is_mode(name: string): boolean {
 }
 
 function set_switch(o: Options, name: string, flag: string): Result[Options, string] {
-  if (name == "vimgrep") {
-    return Ok(with_bit(with_bit(Options { ...o, line_number: 1, with_filename: 1 }, VIMGREP, true), COLUMN, true));
+  if (name == "column" || name == "no-column") {
+    return Ok(with_bit(with_bit(o, COLUMN, name == "column"), COLUMN_SET, true));
   }
   if (name == "search-zip") {
     return Ok(Options { ...with_bit(o, SEARCH_ZIP, true), pre: "" });
