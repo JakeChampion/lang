@@ -4515,8 +4515,11 @@ function verify_pack(argv: string[]): i32 {
     if (x == "--") {
       files = files.concat(array.slice(argv, i, argv.len()));
       break;
-    } else if (x == "-v" || x == "--verbose") {
-      verbose = true;
+    } else if (x == "-v" || x == "--verbose" || x == "--no-verbose") {
+      verbose = x != "--no-verbose";
+    } else if (x.starts_with("--verbose=") || x.starts_with("--no-verbose=")) {
+      eprint("error: option `" + objects.part(x, 2, x.index_of("=").unwrap_or(x.len())) + "' takes no value");
+      return 129;
     } else if (x == "--object-format") {
       if (i == argv.len()) {
         eprint("error: option `object-format' requires a value");
