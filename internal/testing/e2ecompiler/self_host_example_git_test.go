@@ -201,6 +201,29 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			for _, mode := range []string{"--batch", "--batch-check"} {
 				t.Run(mode, func(t *testing.T) { gitInteractiveBatch(t, oracle, port, top, blob, mode) })
 			}
+			t.Run("byte directory records", func(t *testing.T) {
+				for _, file := range []string{".git", ".git/commondir"} {
+					work := t.TempDir()
+					meta := filepath.Join(work, "meta\xff\nname")
+					if err := os.Symlink(filepath.Join(top, ".git"), meta); err != nil {
+						t.Fatal(err)
+					}
+					record := "gitdir: " + meta
+					if file == ".git/commondir" {
+						if err := os.Mkdir(filepath.Join(work, ".git"), 0o755); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.WriteFile(filepath.Join(work, ".git/HEAD"), []byte(commit+"\n"), 0o644); err != nil {
+							t.Fatal(err)
+						}
+						record = meta
+					}
+					if err := os.WriteFile(filepath.Join(work, file), []byte(record+"\r\n"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					gitCompare(t, oracle, port, work, "", "cat-file", "-p", blob)
+				}
+			})
 			zero := strings.Repeat("0", len(commit))
 			cases := []struct {
 				stdin string
