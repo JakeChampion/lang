@@ -3148,20 +3148,20 @@ function flushed(own w: Writer): u8[] {
   return w.out;
 }
 
-// The indices in `live` of its two nodes of least weight.
-function two_least(live: [i32], weight: [i64]): (i32, i32) {
-  let a = if (weight[live[1]] < weight[live[0]]) { 1 } else { 0 };
-  let b = 1 - a;
-  for k in 2..live.len() {
-    let w = weight[live[k]];
-    if (w < weight[live[a]]) {
-      b = a;
-      a = k;
-    } else if (w < weight[live[b]]) {
-      b = k;
-    }
+function sorted_leaves(own leaves: i32[], weight: i64[]): i32[] {
+  return cmp.sort_by_in_place(leaves, (a: i32, b: i32): i32 => {
+    let by_weight = weight[a].cmp(weight[b]);
+    return if (by_weight == 0) { a.cmp(b) } else { by_weight };
+  });
+}
+
+// The next node of least weight. Equal weights take the earlier node:
+// leaves precede parents, and parents are queued in creation order.
+function next_node(leaves: [i32], leaf: i32, parent: i32, weight: [i64]): i32 {
+  if (leaf < leaves.len() && (parent == weight.len() || weight[leaves[leaf]] <= weight[parent])) {
+    return leaves[leaf];
   }
-  return (a, b);
+  return parent;
 }
 
 function depth_of(parent: [i32], s: i32): i32 {
@@ -3180,30 +3180,37 @@ function tree_depths(counts: [i32], floor: i32): i32[] {
   let n = counts.len();
   let weight: i64[] = [];
   let parent: i32[] = [];
-  let live: i32[] = [];
+  let leaves: i32[] = [];
   for s in 0..n {
     let c = counts[s];
     weight = weight.append(c.max(floor) as i64);
     parent = parent.append(-1);
     if (c > 0) {
-      live = live.append(s);
+      leaves = leaves.append(s);
     }
   }
-  if (live.len() == 1) {
-    return __alloc_i32(n).with(live[0], 1);
+  if (leaves.len() == 1) {
+    return __alloc_i32(n).with(leaves[0], 1);
   }
-  while (live.len() > 1) {
-    let (a, b) = two_least(live, weight);
+  leaves = sorted_leaves(leaves, weight);
+  let leaf = 0;
+  let branch = n;
+  for _ in 1..leaves.len() {
+    let a = next_node(leaves, leaf, branch, weight);
+    if (a < n) {
+      leaf += 1;
+    } else {
+      branch += 1;
+    }
+    let b = next_node(leaves, leaf, branch, weight);
+    if (b < n) {
+      leaf += 1;
+    } else {
+      branch += 1;
+    }
     let node = weight.len();
-    weight = weight.append(weight[live[a]] + weight[live[b]]);
-    parent = parent.append(-1).with(live[a], node).with(live[b], node);
-    let rest: i32[] = [];
-    for k in 0..live.len() {
-      if (k != a && k != b) {
-        rest = rest.append(live[k]);
-      }
-    }
-    live = rest.append(node);
+    weight = weight.append(weight[a] + weight[b]);
+    parent = parent.append(-1).with(a, node).with(b, node);
   }
   let depths = __alloc_i32(n);
   for s in 0..n {
