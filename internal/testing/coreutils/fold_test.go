@@ -105,6 +105,10 @@ func foldCases(t *testing.T) []invocation {
 		{name: "trailing spaces", args: []string{"-s", "-w2"}, stdin: "  ab\n"},
 		{name: "clustered flags", args: []string{"-sbw5", alpha}},
 
+		{name: "whole UTF-8 characters in byte mode", args: []string{"-bw1"}, stdin: "aλ猫🌱z", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 character counting", args: []string{"-cw3"}, stdin: "aλ猫🌱\xffz\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "wrap at a multibyte blank", args: []string{"-scw4"}, stdin: "a　bcde\na bcde\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "multibyte character across reads", args: []string{"-bw65536"}, stdin: strings.Repeat("x", 65535) + "猫y", env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "no final newline", args: []string{"-w2", nonl}},
 		{name: "empty file", args: []string{"-w2", empty}},
 		{name: "blank lines", args: []string{"-w2", blank}},
