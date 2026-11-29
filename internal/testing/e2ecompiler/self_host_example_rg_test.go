@@ -524,7 +524,8 @@ func rgLogCases() []rgCase {
 		"--trace --null-data foo a.txt", "--trace --crlf foo crlf.txt", "--debug --no-config foo a.txt",
 		"--debug --hyperlink-format vscode foo a.txt", "--debug --hostname-bin /bin/false foo a.txt", "--debug -g *.txt foo a.txt",
 		"--debug --trace foo a.txt", "--trace --debug foo a.txt", "--debug --files a.txt", "--debug --engine auto (?<=f)oo a.txt",
-		"--trace -", "--debug -j1 foo tree", "--trace -j1 foo tree", "--debug -j1 --hidden foo tree", "--debug -j1 -uu foo tree",
+		"--trace -", "--debug -j1 foo tree", "--debug -j1 -g *.txt -g !never foo tree", "--trace -j1 -g !*.txt foo tree", "--trace -j1 foo tree", "--debug -j1 --hidden foo tree", "--debug -j1 -uu foo tree",
+		"--debug -j1 -t txt foo tree", "--trace -j1 -T txt foo tree", "--debug -j1 --type-add z:*.txt --type-add z:*.go -t z --files tree",
 		"--debug -j1 --max-filesize 10 foo tree", "--debug -z foo z/raw.lz4", "--trace -z -j1 foo z/raw.br z/t.gz",
 	}
 	var cases []rgCase
