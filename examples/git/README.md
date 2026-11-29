@@ -13,6 +13,7 @@ git hash-object [-w] [-t KIND] [--literally] [--stdin] [FILE...]
 git cat-file TYPE NAME
 git cat-file (-t | -s | -p | -e) NAME
 git cat-file (--batch | --batch-check) [-z | -Z]
+git cat-file --batch-command [--buffer] [-z | -Z]
 git rev-parse --sq-quote [ARG...]
 git rev-parse [--verify] [-q] [--short[=N]] [--git-dir] [--not] [--end-of-options] ARG...
 git verify-pack [-v] [--object-format=HASH] FILE.idx...
@@ -37,6 +38,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   `--batch` and `--batch-check` take one name for each line of the
   standard input.
 
+- `cat-file --batch-command` reads local `info NAME` and `contents NAME` requests. With `--buffer`, `flush` executes the queued requests.
 - `rev-parse --resolve-git-dir PATH` prints a Git directory or the physical target of a gitfile. It also works outside a repository.
 - `rev-parse --local-env-vars` lists the repository-local environment variables, including outside a repository.
 - `rev-parse --sq` shell-quotes revisions, flags and filenames for use as arguments.
