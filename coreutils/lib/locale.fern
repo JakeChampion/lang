@@ -38,17 +38,10 @@ pub function utf8(ctype_only: boolean = false): boolean {
     return ctype != "C" && ctype != "POSIX" && load_darwin(ctype_only);
   }
   if (target_os() == "linux") {
-    return ctype != "C" && ctype != "POSIX" && load_glibc(ctype_only, true);
+    return ctype != "C" && ctype != "POSIX" && load_glibc(ctype_only);
   }
   let parts = explode(ctype);
   return parts.has_codeset && utf8_codeset(parts.codeset);
-}
-
-// Whether glibc loaded a messages locale other than C or POSIX when
-// setting all categories. LC_CTYPE need not use UTF-8 for this decision.
-pub function glibc_non_c_messages(): boolean {
-  let name = category_name("LC_MESSAGES");
-  return target_os() == "linux" && name != "C" && name != "POSIX" && load_glibc(false, false);
 }
 
 // The parts of a locale name of the form language_territory.codeset@modifier.
@@ -364,12 +357,12 @@ function archive_record(name: string, archive: ArchiveLocale[]): Option[i64] {
   return None;
 }
 
-function archived(name: string, category: string, archive: ArchiveLocale[], need_utf8: boolean): Option[boolean] {
+function archived(name: string, category: string, archive: ArchiveLocale[]): Option[boolean] {
   let Some(record) = archive_record(name, archive) else {
     return None;
   };
   let p = explode(name);
-  return Some(!need_utf8 || category != "LC_CTYPE" || (if (p.has_codeset) { utf8_codeset(p.codeset) } else { archive_ctype_utf8(GLIBC_ARCHIVE, record) }));
+  return Some(category != "LC_CTYPE" || (if (p.has_codeset) { utf8_codeset(p.codeset) } else { archive_ctype_utf8(GLIBC_ARCHIVE, record) }));
 }
 
 // The byte-width trie in glibc's LC_CTYPE, between items 12 and 13.
@@ -458,24 +451,24 @@ pub function glibc_width(table: u8[], cp: i32): i32 {
 }
 
 // After an archive miss, glibc tries the alias in the archive and directories.
-function alias_loads_glibc(name: string, category: string, dirs: string[], archive: ArchiveLocale[], entries: Alias[], need_utf8: boolean): boolean {
+function alias_loads_glibc(name: string, category: string, dirs: string[], archive: ArchiveLocale[], entries: Alias[]): boolean {
   let resolved = alias_of(entries, name);
   if (resolved != name) {
     if (!plain_name(resolved)) {
       return false;
     }
-    if let Some(ok) = archived(resolved, category, archive, need_utf8) {
+    if let Some(ok) = archived(resolved, category, archive) {
       return ok;
     }
   }
   let p = explode(resolved);
-  if (need_utf8 && category == "LC_CTYPE" && p.has_codeset && !utf8_codeset(p.codeset)) {
+  if (category == "LC_CTYPE" && p.has_codeset && !utf8_codeset(p.codeset)) {
     return false;
   }
-  return directory_loads_glibc(p, category, dirs, need_utf8);
+  return directory_loads_glibc(p, category, dirs);
 }
 
-function directory_loads_glibc(p: Parts, category: string, dirs: string[], need_utf8: boolean): boolean {
+function directory_loads_glibc(p: Parts, category: string, dirs: string[]): boolean {
   let names = variants(p);
   let k = 0;
   while (k < names.len()) {
@@ -489,10 +482,10 @@ function directory_loads_glibc(p: Parts, category: string, dirs: string[], need_
           return false;
         };
         let actual = category_codeset(path, 0i64, st.size, category);
-        if (need_utf8 && category == "LC_CTYPE" || utf8_codeset(p.codeset)) {
+        if (category == "LC_CTYPE" || utf8_codeset(p.codeset)) {
           return utf8_codeset(actual);
         }
-        return actual != "" && (!p.has_codeset || p.codeset.to_ascii_lower() == actual.to_ascii_lower());
+        return actual != "" && p.codeset.to_ascii_lower() == actual.to_ascii_lower();
       }
     }
     k += 1;
@@ -500,7 +493,7 @@ function directory_loads_glibc(p: Parts, category: string, dirs: string[], need_
   return false;
 }
 
-function load_glibc(ctype_only: boolean, need_utf8: boolean): boolean {
+function load_glibc(ctype_only: boolean): boolean {
   let categories = if (ctype_only) { ["LC_CTYPE"] } else { glibc_categories() };
   let (dirs, from_env) = glibc_dirs();
   let archive: ArchiveLocale[] = [];
@@ -517,7 +510,7 @@ function load_glibc(ctype_only: boolean, need_utf8: boolean): boolean {
     if (!plain_name(name)) {
       return false;
     }
-    if let Some(ok) = archived(name, category, archive, need_utf8) {
+    if let Some(ok) = archived(name, category, archive) {
       if (!ok) {
         return false;
       }
@@ -527,7 +520,7 @@ function load_glibc(ctype_only: boolean, need_utf8: boolean): boolean {
       entries = aliases();
       read_aliases = true;
     }
-    if (!alias_loads_glibc(name, category, dirs, archive, entries, need_utf8)) {
+    if (!alias_loads_glibc(name, category, dirs, archive, entries)) {
       return false;
     }
   }
