@@ -236,13 +236,9 @@ pub function (own state: Writer) push(samples: [i32], own output: u8[]): Result[
   if (frames as u64 > 68719476735u64 - state.frames) {
     return Err(pcm.Limit);
   }
-  let raw: u8[] = [];
-  for value in samples {
-    raw = wire.put_le(raw, value as u64, (state.format.bits_per_sample + 7) / 8);
-  }
   let block = state.options.block_frames * state.format.channels;
   let pending = state.pending;
-  let current = Writer { ...state, pending: [], frames: state.frames + frames as u64, hash: state.hash.update(raw) };
+  let current = Writer { ...state, pending: [], frames: state.frames + frames as u64, hash: checksum.update_pcm(state.hash, samples, state.format.bits_per_sample) };
   let bytes = output;
   let at = 0;
   if (pending.len() > 0) {

@@ -5,7 +5,7 @@
 //   $ git cat-file (-t | -s | -p | -e) NAME
 //   $ git cat-file (--batch | --batch-check) [-z | -Z]
 //   $ git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...
-//   $ git verify-pack [-v] [--object-format=HASH] FILE.idx...
+//   $ git verify-pack [-v | -s] [--object-format=HASH] FILE.idx...
 //   $ git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE
 //
 // The port reads loose objects and packfiles, and writes loose objects.
@@ -13,6 +13,7 @@ import "std/array";
 import "./attr";
 import "std/process";
 import "std/errno";
+import "../../coreutils/lib/canon";
 import "std/io";
 import "std/io_buffered";
 import "std/string";
@@ -55,7 +56,7 @@ import "./store";
 import "./walk";
 import "./ws";
 
-const USAGE: string = "usage: git hash-object [-w] [-t KIND] [--stdin] [FILE...]\n   or: git cat-file (-t | -s | -p | -e) NAME\n   or: git cat-file (--batch | --batch-check)\n   or: git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...\n   or: git verify-pack [-v] [--object-format=HASH] FILE.idx...\n   or: git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE\n   or: git log [-n N] [--oneline] [--format=FORMAT] [NAME]\n   or: git index-pack [-o FILE.idx] FILE.pack";
+const USAGE: string = "usage: git hash-object [-w] [-t KIND] [--stdin] [FILE...]\n   or: git cat-file (-t | -s | -p | -e) NAME\n   or: git cat-file (--batch | --batch-check)\n   or: git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...\n   or: git verify-pack [-v | -s] [--object-format=HASH] FILE.idx...\n   or: git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE\n   or: git log [-n N] [--oneline] [--format=FORMAT] [NAME]\n   or: git index-pack [-o FILE.idx] FILE.pack";
 
 function fatal(message: string): i32 {
   eprint("fatal: " + message);
@@ -195,7 +196,7 @@ function hash_one(a: HashArgs, repo: refs.Repo[], body: u8[]): i32 {
 }
 
 // Strip the record ending and the first NUL as Git does for newline input.
-function input_name(own bytes: u8[], input_term: u8): string {
+function input_name(own bytes: u8[], input_term: u8): (string, boolean) {
   let end = bytes.len();
   if (end > 0 && bytes[end - 1] == input_term) {
     end -= 1;
@@ -203,13 +204,14 @@ function input_name(own bytes: u8[], input_term: u8): string {
       end -= 1;
     }
   }
+  let empty = input_term == 10 && end == 0;
   if (input_term == 10) {
     let nul = __memchr_bytes(bytes, 0, 0);
     if (nul >= 0 && nul < end) {
       end = nul;
     }
   }
-  return unsafe { string_from_bytes_unchecked(bytes.truncate(end)) };
+  return (unsafe { string_from_bytes_unchecked(bytes.truncate(end)) }, empty);
 }
 
 // Git's quoted list paths use the C control escapes and three octal digits.
@@ -276,7 +278,7 @@ function hash_stdin_paths(a: HashArgs, repo: refs.Repo[]): i32 {
     let Some(bytes) = record else {
       return 0;
     };
-    let Some(name) = list_path(input_name(bytes, 10u8)) else {
+    let Some(name) = list_path(input_name(bytes, 10u8).0) else {
       return fatal("line is badly quoted");
     };
     let path = if (repo.len() > 0 && repo[0].prefix != "" && name != "" && !name.starts_with("/")) { repo[0].top + "/" + name } else { name };
@@ -339,14 +341,50 @@ function shown_path(repo: refs.Repo[], file: string): string {
 
 // The text of `cat-file -p`: the lines of a tree, or the body of each other
 // kind.
-function pretty(raw: i32, o: objects.Object): Result[u8[], string] {
+function pretty(raw: i32, o: objects.Object, quote_high: boolean): Result[u8[], string] {
   if (o.kind == "tree") {
-    return objects.tree_text(o.body, raw);
+    return objects.tree_text(o.body, raw, quote_high);
   }
   return Ok(o.body);
 }
 
-function cat_one(r: refs.Repo, mode: string, name: string): i32 {
+// Write the requested object body, following the leading reference in a tag
+// or commit. A tree in this form keeps its binary entries.
+function cat_typed(own s: store.Store, hash: string, kind: string, name: string): i32 {
+  if (!objects.is_kind(kind)) {
+    return fatal("invalid object type \"" + kind + "\"");
+  }
+  let at = hash;
+  let seen: string[] = [];
+  loop {
+    let got = store.read(s, at);
+    s = got.store;
+    let Ok(o) = got.object else {
+      break;
+    };
+    if (o.kind == kind) {
+      put(o.body);
+      return 0;
+    }
+    let header = match (o.kind) { "tag" => "object ", "commit" => "tree ", _ => "" };
+    let end = header.len() + 2 * s.width;
+    let next = if (header != "" && o.body.len() >= end && prefix_of(o.body, header)) { objects.part_bytes(o.body, header.len(), end) } else { "" };
+    if (!objects.is_name(s.width, next)) {
+      if (seen.len() == 0 && kind == "blob" && o.kind == "tag") {
+        return fatal(hash + " not a valid tag");
+      }
+      break;
+    }
+    seen = seen.append(at);
+    at = next.to_ascii_lower();
+    if (seen.contains(at)) {
+      break;
+    }
+  }
+  return fatal("git cat-file " + name + ": bad file");
+}
+
+function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote_high: boolean): i32 {
   let found = rev.parse_to_die(r, r.store(), name);
   print_errors(found.errors);
   let hash = found.hash;
@@ -355,6 +393,9 @@ function cat_one(r: refs.Repo, mode: string, name: string): i32 {
   }
   if (hash.len() == 0) {
     return fatal(if (found.message.len() > 0) { found.message } else { "Not a valid object name " + name });
+  }
+  if (typed) {
+    return cat_typed(found.store, hash, mode, name);
   }
   if (mode == "-e") {
     return if (store.exists(found.store, hash)) { 0 } else { 1 };
@@ -376,7 +417,7 @@ function cat_one(r: refs.Repo, mode: string, name: string): i32 {
       return fatal("Not a valid object name " + name);
     },
   };
-  match (pretty(r.width, o)) {
+  match (pretty(r.width, o, quote_high)) {
     Ok(text) => {
       put(text);
     },
@@ -387,9 +428,73 @@ function cat_one(r: refs.Repo, mode: string, name: string): i32 {
   return 0;
 }
 
+// Git preserves tabs, newlines and high bytes in diagnostics, and
+// replaces the other ASCII controls with question marks.
+function batch_diagnostic(name: string): string {
+  let bytes = name.bytes();
+  for i in 0..bytes.len() {
+    let c = bytes[i];
+    if (c < 32u8 && c != 9u8 && c != 10u8 || c == 127u8) {
+      bytes = bytes.with(i, b'?');
+    }
+  }
+  return unsafe { string_from_bytes_unchecked(bytes) };
+}
+
+struct BatchRequest { name: string, contents: boolean }
+
+function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string): store.Store {
+  // A full name needs no search: git does not look for a ref of that
+  // name in a batch.
+  let low = name.to_ascii_lower();
+  let hash = "";
+  if (objects.is_name(r.width, low)) {
+    hash = low;
+  } else {
+    let named = rev.parse(r, s, name);
+    s = named.store;
+    hash = named.hash;
+  }
+  let line = name + " missing";
+  let body: u8[] = [];
+  let has = false;
+  if (hash.len() > 0 && contents) {
+    let got = store.read(s, hash);
+    s = got.store;
+    if let Ok(o) = got.object {
+      line = hash + " " + o.kind + " " + o.body.len().to_string();
+      body = o.body;
+      has = true;
+    }
+  } else if (hash.len() > 0) {
+    // The kind and the size need no content.
+    let got = store.info(s, hash);
+    s = got.store;
+    if (got.why.len() == 0) {
+      line = hash + " " + got.kind + " " + got.size.to_string();
+    }
+  }
+  put((line + output_term).bytes());
+  if (has) {
+    put(body);
+    put(output_term.bytes());
+  }
+  return s;
+}
+
+function dispatch_batch(r: refs.Repo, s: store.Store, pending: BatchRequest[], output_term: string): store.Store {
+  for request in pending {
+    s = batch_object(r, s, request.name, request.contents, output_term);
+  }
+  return s;
+}
+
 // Batch names may contain arbitrary path bytes. In newline mode Git reads
 // through the line ending and treats its first NUL as the end of the name.
-function cat_batch(r: refs.Repo, contents: boolean, input_term: u8, output_term: string): i32 {
+function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8, output_term: string): i32 {
+  let commands = mode == "--batch-command";
+  let contents = mode == "--batch";
+  let pending: BatchRequest[] = [];
   let reader = io_buffered.byte_line_reader_new(stdin(), input_term as i32, 65536);
   let s = r.store();
   loop {
@@ -401,43 +506,52 @@ function cat_batch(r: refs.Repo, contents: boolean, input_term: u8, output_term:
     };
     reader = next;
     let Some(bytes) = record else {
+      if (pending.len() > 0) {
+        let setting = env("GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT").unwrap_or("");
+        let flag = config.Entry { name: "", value: setting, line: 0, bare: false }.maybe_bool();
+        if (flag < 0) {
+          return fatal("bad boolean environment value '" + setting + "' for 'GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT'");
+        }
+        if (flag == 0) {
+          dispatch_batch(r, s, pending, output_term);
+        }
+      }
       return 0;
     };
-    let name = input_name(bytes, input_term);
-    // A full name needs no search: git does not look for a ref of that
-    // name in a batch.
-    let low = name.to_ascii_lower();
-    let hash = "";
-    if (objects.is_name(r.width, low)) {
-      hash = low;
+    let (name, empty) = input_name(bytes, input_term);
+    if (!commands) {
+      s = batch_object(r, s, name, contents, output_term);
+      continue;
+    }
+    if (empty) {
+      return fatal("empty command in input");
+    }
+    if (name != "" && objects.is_space(name[0])) {
+      return fatal("whitespace before command: '" + batch_diagnostic(name) + "'");
+    }
+    if (name.starts_with("flush")) {
+      if (name != "flush") {
+        return fatal("flush takes no arguments");
+      }
+      if (!buffered) {
+        return fatal("flush is only for --buffer mode");
+      }
+      s = dispatch_batch(r, s, pending, output_term);
+      pending = [];
+      continue;
+    }
+    let command = if (name.starts_with("info")) { "info" } else if (name.starts_with("contents")) { "contents" } else { "" };
+    if (command == "") {
+      return fatal("unknown command: '" + batch_diagnostic(name) + "'");
+    }
+    if (name.len() <= command.len() || name[command.len()] != b' ') {
+      return fatal(command + " requires arguments");
+    }
+    let object = objects.part(name, command.len() + 1, name.len());
+    if (buffered) {
+      pending = pending.append(BatchRequest { name: object, contents: command == "contents" });
     } else {
-      let named = rev.parse(r, s, name);
-      s = named.store;
-      hash = named.hash;
-    }
-    let line = name + " missing";
-    let body: u8[] = [];
-    let has = false;
-    if (hash.len() > 0 && contents) {
-      let got = store.read(s, hash);
-      s = got.store;
-      if let Ok(o) = got.object {
-        line = hash + " " + o.kind + " " + o.body.len().to_string();
-        body = o.body;
-        has = true;
-      }
-    } else if (hash.len() > 0) {
-      // The kind and the size need no content.
-      let got = store.info(s, hash);
-      s = got.store;
-      if (got.why.len() == 0) {
-        line = hash + " " + got.kind + " " + got.size.to_string();
-      }
-    }
-    put((line + output_term).bytes());
-    if (has) {
-      put(body);
-      put(output_term.bytes());
+      s = batch_object(r, s, object, command == "contents", output_term);
     }
   }
 }
@@ -445,32 +559,62 @@ function cat_batch(r: refs.Repo, contents: boolean, input_term: u8, output_term:
 // Report a missing driver value or an invalid binary setting.
 function driver_config_status(r: refs.Repo): i32 {
   if let Some(e) = userdiff.bad_entry(r.config) {
-    if (!e.bare) {
-      return fatal("bad boolean config value '" + e.value + "' for '" + e.name + "'");
-    }
-    eprint("error: " + config.missing_value(e));
-    return fatal(r.config.bad(e));
+    return bad_driver_config(r, e);
   }
   return 0;
+}
+
+function bad_driver_config(r: refs.Repo, e: config.Entry): i32 {
+  if (!e.bare) {
+    return fatal("bad boolean config value '" + e.value + "' for '" + e.name + "'");
+  }
+  eprint("error: " + config.missing_value(e));
+  return fatal(r.config.bad(e));
+}
+
+function cat_quote_high(r: refs.Repo): Result[boolean, i32] {
+  let quote_high = true;
+  for e in r.config.entries {
+    if (e.name == "core.quotepath") {
+      let v = e.maybe_bool();
+      if (v < 0) {
+        return Err(fatal("bad boolean config value '" + e.value + "' for '" + e.name + "'"));
+      }
+      quote_high = v != 0;
+    } else if (userdiff.bad_setting(e)) {
+      return Err(bad_driver_config(r, e));
+    }
+  }
+  return Ok(quote_high);
 }
 
 function cat_file(argv: string[]): i32 {
   if (argv.len() == 0) {
     return usage();
   }
-  let mode = argv[0];
-  let single = mode == "-t" || mode == "-s" || mode == "-p" || mode == "-e";
+  let args = if (argv[0] == "--") { array.slice(argv, 1, argv.len()) } else { argv };
+  if (args.len() == 0) {
+    return usage();
+  }
+  let mode = args[0];
+  let typed = argv[0] == "--" || !mode.starts_with("-");
+  let single = typed || mode == "-t" || mode == "-s" || mode == "-p" || mode == "-e";
+  let buffered = false;
+  let buffer_set = false;
   let input_term: u8 = 10;
   let output_term = "\n";
   if (single) {
-    if (argv.len() != 2) {
+    if (args.len() != 2 && !(argv[0] != "--" && args.len() == 3 && args[1] == "--")) {
       return usage();
     }
   } else {
     mode = "";
-    for arg in argv {
-      if ((arg == "--batch" || arg == "--batch-check") && mode.len() == 0) {
+    for arg in args {
+      if ((arg == "--batch" || arg == "--batch-check" || arg == "--batch-command") && mode.len() == 0) {
         mode = arg;
+      } else if (arg == "--buffer" || arg == "--no-buffer") {
+        buffered = arg == "--buffer";
+        buffer_set = true;
       } else if (arg.len() > 1 && arg[0] == b'-') {
         for i in 1..arg.len() {
           if (arg[i] == b'Z') {
@@ -484,7 +628,7 @@ function cat_file(argv: string[]): i32 {
         return usage();
       }
     }
-    if (mode.len() == 0) {
+    if (mode.len() == 0 || buffer_set && mode != "--batch-command") {
       return usage();
     }
   }
@@ -492,13 +636,13 @@ function cat_file(argv: string[]): i32 {
   if (status != 0) {
     return status;
   }
-  if (driver_config_status(repo[0]) != 0) {
+  let Ok(quote_high) = cat_quote_high(repo[0]) else {
     return 128;
-  }
+  };
   if (!single) {
-    return cat_batch(repo[0], mode == "--batch", input_term, output_term);
+    return cat_batch(repo[0], mode, buffered, input_term, output_term);
   }
-  return cat_one(repo[0], mode, argv[1]);
+  return cat_one(repo[0], mode, args[args.len() - 1], typed, quote_high);
 }
 
 // ---- rev-parse ----
@@ -591,7 +735,40 @@ function is_alnum(b: u8): boolean {
 }
 
 // The options of rev-parse and the store after the reads.
-struct RevParse { store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, sq: boolean, symbolic: boolean, reversed: boolean, count: i32, last: string, last_name: string, fallback: string }
+const SYMBOLIC_AS_GIVEN: i32 = 1;
+
+const SYMBOLIC_FULL: i32 = 2;
+
+struct RevParse { hidden: i32, store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, sq: boolean, symbolic: i32, abbrev_ref: Option[boolean], reversed: boolean, count: i32, last: string, last_name: string, fallback: string }
+
+const REVISIONS: i32 = 1;
+
+const NON_REVISIONS: i32 = 2;
+
+const FLAGS: i32 = 4;
+
+const NON_FLAGS: i32 = 8;
+
+// Flags passed through to a revision walk belong to the revision filter.
+function is_revision_flag(arg: string): boolean {
+  if (arg.len() > 1 && arg[1] >= b'0' && arg[1] <= b'9') {
+    return true;
+  }
+  for flag in ["--all", "--bisect", "--dense", "--branches=", "--branches", "--header", "--ignore-missing", "--max-age=", "--max-count=", "--min-age=", "--no-merges", "--min-parents=", "--no-min-parents", "--max-parents=", "--no-max-parents", "--objects", "--objects-edge", "--parents", "--pretty", "--remotes=", "--remotes", "--glob=", "--sparse", "--tags=", "--tags", "--topo-order", "--date-order", "--unpacked"] {
+    if (arg == flag || flag.ends_with("=") && arg.starts_with(flag)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function show_path(p: RevParse, path: string): boolean {
+  if ((p.hidden & (NON_REVISIONS | NON_FLAGS)) != 0) {
+    return false;
+  }
+  show_arg(p, path);
+  return true;
+}
 
 // Positional arguments and flags are shell-quoted when --sq is active.
 function show_arg(p: RevParse, arg: string): void {
@@ -604,13 +781,34 @@ function show_arg(p: RevParse, arg: string): void {
 
 // Prints a revision: the hash, or the short hash, with `^` before an
 // excluded one.
-function show_rev(p: RevParse, hash: string, name: string, excluded: boolean): RevParse {
-  let shown = if (p.symbolic && name != "") { name } else if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
+function show_rev(r: refs.Repo, p: RevParse, hash: string, name: string, excluded: boolean): RevParse {
+  if ((p.hidden & REVISIONS) != 0) {
+    return p;
+  }
+  p = RevParse { ...p, fallback: "" };
+  if ((p.symbolic == SYMBOLIC_FULL || p.abbrev_ref != None) && name != "") {
+    let (ref, message) = rev.dwim(r, name);
+    if (message != "") {
+      return RevParse { ...p, error: message };
+    }
+    if (ref.count == 0) {
+      return p;
+    }
+    if (ref.count > 1 && r.warn_ambiguous.unwrap_or(true)) {
+      print_errors(["error: refname '" + name + "' is ambiguous"]);
+      return p;
+    }
+    name = ref.name;
+    if let Some(strict) = p.abbrev_ref {
+      name = refs.shorten_ref(r, name, strict);
+    }
+  }
+  let shown = if ((p.symbolic != 0 || p.abbrev_ref != None) && name != "") { name } else if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
   if (excluded != p.reversed) {
     put("^".bytes());
   }
   show_arg(p, shown);
-  return RevParse { ...p, fallback: "" };
+  return p;
 }
 
 // A pending default is consumed before the first pathname or at end of input.
@@ -625,7 +823,7 @@ function show_default(r: refs.Repo, p: RevParse): (RevParse, boolean) {
   if (named.hash == "" || named.died != "") {
     return (next, false);
   }
-  return (show_rev(next, named.hash, p.fallback, false), true);
+  return (show_rev(r, next, named.hash, p.fallback, false), true);
 }
 
 // The commit that `name` names, for a range: the hash, or "" after the
@@ -664,8 +862,8 @@ function try_range(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, boolea
   if (b.len() == 0) {
     return (p, false);
   }
-  p = show_rev(p, b, end, false);
-  p = show_rev(p, a, start, !symmetric);
+  p = show_rev(r, p, b, end, false);
+  p = show_rev(r, p, a, start, !symmetric);
   if (!symmetric) {
     return (p, true);
   }
@@ -680,7 +878,7 @@ function try_range(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, boolea
   let (g, bases) = walk.merge_bases(walk.graph_of(p.store), ca.hash, [cb.hash]);
   p = RevParse { ...p, store: g.store };
   for base in bases {
-    p = show_rev(p, base, "", true);
+    p = show_rev(r, p, base, "", true);
   }
   return (p, true);
 }
@@ -736,12 +934,12 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
     return (p, false);
   }
   if (mode != "@") {
-    p = show_rev(p, h, name, false);
+    p = show_rev(r, p, h, name, false);
   }
   for i in 0..node.parents.len() {
     if (exclude == 0 || i + 1 == exclude) {
-      let parent = if (p.symbolic) { name + "^" + (i + 1).to_string() } else { "" };
-      p = show_rev(p, node.parents[i], parent, mode != "@");
+      let parent = if (p.symbolic != 0) { name + "^" + (i + 1).to_string() } else { "" };
+      p = show_rev(r, p, node.parents[i], parent, mode != "@");
     }
   }
   return (p, true);
@@ -832,7 +1030,7 @@ function rev_parse(argv: string[]): i32 {
     return status;
   }
   let r = repo[0];
-  let p = RevParse { store: r.store(), error: "", short: 0, verify: false, quiet: false, sq: false, symbolic: false, reversed: false, count: 0, last: "", last_name: "", fallback: "" };
+  let p = RevParse { hidden: 0, store: r.store(), error: "", short: 0, verify: false, quiet: false, sq: false, symbolic: 0, abbrev_ref: None, reversed: false, count: 0, last: "", last_name: "", fallback: "" };
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
@@ -841,10 +1039,9 @@ function rev_parse(argv: string[]): i32 {
     let x = argv[i];
     i += 1;
     if (as_is > 0) {
-      if (p.verify) {
+      if (!show_path(p, x)) {
         continue;
       }
-      show_arg(p, x);
       if (as_is < 2 && x.starts_with("-")) {
         return fatal("option '" + x + "' must come before non-option arguments");
       }
@@ -858,8 +1055,8 @@ function rev_parse(argv: string[]): i32 {
       if (p.error != "") {
         return fatal(p.error);
       }
-      if (!p.verify) {
-        show_arg(p, x);
+      if ((p.hidden & (FLAGS | REVISIONS)) != (FLAGS | REVISIONS)) {
+        show_path(p, x);
       }
       if (x == "--") {
         as_is = 2;
@@ -875,21 +1072,44 @@ function rev_parse(argv: string[]): i32 {
         }
         p = RevParse { ...p, fallback: argv[i] };
         i += 1;
+      } else if (x == "--revs-only") {
+        p = RevParse { ...p, hidden: p.hidden | NON_REVISIONS };
+      } else if (x == "--no-revs") {
+        p = RevParse { ...p, hidden: p.hidden | REVISIONS };
+      } else if (x == "--flags") {
+        p = RevParse { ...p, hidden: p.hidden | NON_FLAGS };
+      } else if (x == "--no-flags") {
+        p = RevParse { ...p, hidden: p.hidden | FLAGS };
       } else if (x == "--verify") {
-        p = RevParse { ...p, verify: true };
+        p = RevParse { ...p, verify: true, hidden: p.hidden | FLAGS | NON_REVISIONS };
       } else if (x == "-q" || x == "--quiet") {
         p = RevParse { ...p, quiet: true };
       } else if (x == "--short" || x.starts_with("--short=")) {
-        p = RevParse { ...p, short: short_length(p.store, x), verify: true };
+        p = RevParse { ...p, short: short_length(p.store, x), verify: true, hidden: p.hidden | FLAGS | NON_REVISIONS };
+      } else if (x == "--abbrev-ref" || x.starts_with("--abbrev-ref=")) {
+        if let Err(message) = r.warn_ambiguous {
+          return fatal(message);
+        }
+        let strict = r.warn_ambiguous.unwrap_or(true);
+        if (x != "--abbrev-ref") {
+          let mode = objects.part(x, "--abbrev-ref=".len(), x.len());
+          if (mode != "strict" && mode != "loose") {
+            return fatal("unknown mode for --abbrev-ref: " + mode);
+          }
+          strict = mode == "strict";
+        }
+        p = RevParse { ...p, abbrev_ref: Some(strict) };
       } else if (x == "--symbolic") {
-        p = RevParse { ...p, symbolic: true };
+        p = RevParse { ...p, symbolic: SYMBOLIC_AS_GIVEN };
+      } else if (x == "--symbolic-full-name") {
+        p = RevParse { ...p, symbolic: SYMBOLIC_FULL };
       } else if (x == "--sq") {
         p = RevParse { ...p, sq: true };
       } else if (x == "--not") {
         p = RevParse { ...p, reversed: !p.reversed };
       } else if (x.starts_with("--disambiguate=")) {
         for hash in store.disambiguate(p.store, objects.part(x, "--disambiguate=".len(), x.len())) {
-          p = show_rev(p, hash, "", false);
+          p = show_rev(r, p, hash, "", false);
         }
       } else if (x == "--resolve-git-dir") {
         let code = show_gitdir(argv, i, if (r.prefix == "") { "" } else { r.top });
@@ -918,8 +1138,11 @@ function rev_parse(argv: string[]): i32 {
         } else {
           return fatal("unknown mode for --show-object-format: " + mode);
         }
-      } else if (!p.verify) {
-        show_arg(p, x);
+      } else if ((p.hidden & FLAGS) == 0) {
+        let group = if (is_revision_flag(x)) { REVISIONS } else { NON_REVISIONS };
+        if ((p.hidden & group) == 0) {
+          show_arg(p, x);
+        }
       }
       continue;
     }
@@ -951,7 +1174,7 @@ function rev_parse(argv: string[]): i32 {
       if (p.verify) {
         p = RevParse { ...p, count: p.count + 1, last_name: name, last: if (excluded) { "^" + named.hash } else { named.hash } };
       } else {
-        p = show_rev(p, named.hash, name, excluded);
+        p = show_rev(r, p, named.hash, name, excluded);
       }
       continue;
     }
@@ -966,7 +1189,9 @@ function rev_parse(argv: string[]): i32 {
     if (p.error != "") {
       return fatal(p.error);
     }
-    show_arg(p, x);
+    if (!show_path(p, x)) {
+      continue;
+    }
     if (x.starts_with("-") || !looks_like_pathspec(x) && !path_exists(r, x)) {
       return no_such_name(r, x, named);
     }
@@ -974,7 +1199,7 @@ function rev_parse(argv: string[]): i32 {
   if (p.verify) {
     if (p.count == 1) {
       let excluded = p.last.starts_with("^");
-      p = show_rev(p, if (excluded) { objects.part(p.last, 1, p.last.len()) } else { p.last }, p.last_name, excluded);
+      p = show_rev(r, p, if (excluded) { objects.part(p.last, 1, p.last.len()) } else { p.last }, p.last_name, excluded);
       return 0;
     }
     if (p.count > 1) {
@@ -1228,19 +1453,69 @@ function ls_walk(own l: Listing, hash: string, base: u8[], all_in: boolean, o: L
   return now;
 }
 
+function outside_item(arg: string, repo: refs.Repo): string {
+  let where = repo.top;
+  if (where == "") {
+    where = if (repo.dir.starts_with("/")) { repo.dir } else { canon.current_dir().unwrap_or("") + "/" + repo.dir };
+  }
+  return arg + ": '" + arg + "' is outside repository at '" + where + "'";
+}
+
+// Strip the physical worktree prefix. Once inside, pathspec components are
+// tree names, including symlinks that are tracked in the tree.
+function absolute_item(path: string, arg: string, repo: refs.Repo): Result[string, string] {
+  let top = repo.top;
+  if (top == "") {
+    return Err(outside_item(arg, repo));
+  }
+  if (path == top || path.starts_with(top + "/") || top == "/") {
+    let start = if (top == "/" || path == top) { top.len() } else { top.len() + 1 };
+    return Ok(objects.part(path, start, path.len()));
+  }
+  let end = 1;
+  while (end <= path.len()) {
+    if (end == path.len() && path.ends_with("/")) {
+      break;
+    }
+    if (end == path.len() || path[end] == b'/') {
+      let part = objects.part(path, 0, end);
+      let mode = if (end == path.len()) { canon.all_but_last() } else { canon.existing() };
+      // Git checks its counter before incrementing it, allowing 33 expansions.
+      match (canon.canonicalize_with_link_limit(part, mode, false, 33)) {
+        Ok(real) => {
+          if (real == top) {
+            return Ok(objects.part(path, (end + 1).min(path.len()), path.len()));
+          }
+        },
+        Err(e) => {
+          if (errno.of(e) == errno.ELOOP) {
+            return Err("More than 32 nested symlinks on path '" + part + "'");
+          }
+          let reason = if (errno.of(e) == errno.ENOTDIR) { "Not a directory" } else { why(e) };
+          let failed = match (e) { NotFound(p) | PermissionDenied(p) | Other(p, _, _) => p, _ => part };
+          return Err("Invalid path '" + failed + "': " + reason);
+        }
+      }
+    }
+    end += 1;
+  }
+  return Err(outside_item(arg, repo));
+}
+
 // The path `arg` from the directory `prefix`, with `.`, `..` and the
 // doubled slashes taken out, as a pathspec of git holds it. A `/` at the
-// end stays. A path above the top of the worktree `top` is the message of
-// git.
-function item_of(prefix: string, arg: string, top: string): Result[string, string] {
+// end stays. Paths outside the worktree produce a diagnostic.
+function item_of(prefix: string, arg: string, repo: refs.Repo): Result[string, string] {
   if (arg.len() == 0) {
     return Err("empty string is not a valid pathspec. please use . instead if you meant to match all paths");
   }
   let parts: string[] = [];
-  for p in (prefix + arg).split("/") {
+  let absolute = arg.starts_with("/");
+  let input = if (absolute) { arg } else { prefix + arg };
+  for p in input.split("/") {
     if (p == "..") {
       if (parts.len() == 0) {
-        return Err(arg + ": '" + arg + "' is outside repository at '" + top + "'");
+        return Err(outside_item(arg, repo));
       }
       parts = array.slice(parts, 0, parts.len() - 1);
     } else if (p.len() > 0 && p != ".") {
@@ -1249,7 +1524,8 @@ function item_of(prefix: string, arg: string, top: string): Result[string, strin
   }
   let path = parts.join("/");
   let dir = arg.ends_with("/") || arg == "." || arg.ends_with("/.") || arg == ".." || arg.ends_with("/..");
-  return Ok(if (dir && path.len() > 0) { path + "/" } else { path });
+  let normalized = if (dir && path.len() > 0) { path + "/" } else { path };
+  return if (absolute) { absolute_item("/" + normalized, arg, repo) } else { Ok(normalized) };
 }
 
 function ls_tree(argv: string[]): i32 {
@@ -1295,8 +1571,19 @@ function ls_tree(argv: string[]): i32 {
       full_tree = true;
     } else if (flags && x == "--abbrev") {
       o = LsOpts { ...o, abbrev: store.short_length(r.store()) };
+    } else if (flags && x == "--no-abbrev") {
+      o = LsOpts { ...o, abbrev: 0 };
+    } else if (flags && x.starts_with("--no-abbrev=")) {
+      eprint("error: option `no-abbrev' takes no value");
+      return 129;
     } else if (flags && x.starts_with("--abbrev=")) {
-      o = LsOpts { ...o, abbrev: log_number(objects.part(x, 9, x.len())).max(4).min(2 * r.width) };
+      let (value, end) = objects.strtol(x, 9);
+      if (end == 9 || end != x.len()) {
+        eprint("error: option `abbrev' expects a numerical value");
+        return 129;
+      }
+      let n = value as i32;
+      o = LsOpts { ...o, abbrev: if (n == 0) { 0 } else { n.max(4).min(2 * r.width) } };
     } else if (flags && x.starts_with("-") && x.len() > 1) {
       return usage();
     } else {
@@ -1313,7 +1600,7 @@ function ls_tree(argv: string[]): i32 {
   o = LsOpts { ...o, prefix: if (full_name || full_tree) { "" } else { prefix } };
   let items: string[] = [];
   for i in 1..names.len() {
-    match (item_of(prefix, names[i], r.top)) {
+    match (item_of(prefix, names[i], r)) {
       Ok(item) => {
         items = items.append(item);
       },
@@ -2529,7 +2816,7 @@ function log_items(r: refs.Repo, args: string[]): Result[string[], string] {
     if (a.starts_with(":/")) {
       items = items.append(objects.part(a, 2, a.len()));
     } else {
-      items = items.append(item_of(r.prefix, a, r.top)?);
+      items = items.append(item_of(r.prefix, a, r)?);
     }
   }
   return Ok(items);
@@ -4417,7 +4704,7 @@ function pack_checksum_ok(width: i32, data: string): boolean {
 
 // None means the index could not locate or identify the packed objects.
 // Buffer the listing until all entries are known to belong to this pack.
-function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean): Option[boolean] {
+function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean, stats: boolean): Option[boolean] {
   let order = by_offset(ix);
   let text = data;
   let src = pack.memory(text, (name: u8[]): i64 => pack.offset_of(ix, name), a);
@@ -4445,7 +4732,7 @@ function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean):
     if (objects.hash_of(a, o.kind, o.body) != name) {
       return None;
     }
-    if (!verbose) {
+    if (!verbose && !stats) {
       continue;
     }
     let Ok(chain) = pack.chain_in(src, offset) else {
@@ -4456,6 +4743,9 @@ function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean):
       chains = chains.append(0);
     }
     chains = chains.with(depth, chains[depth] + 1);
+    if (stats) {
+      continue;
+    }
     let line = name + " " + (o.kind + "      ").take(6) + " " + pack.entry_in(pack.whole(text, a), offset).size.to_string() + " " + (end - offset).to_string() + " " + offset.to_string();
     if (depth > 0) {
       let base = at_offset(ix, order, chain[1]);
@@ -4466,7 +4756,7 @@ function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean):
     }
     out = out.concat((line + "\n").bytes());
   }
-  if (verbose) {
+  if (verbose || stats) {
     put(out);
     if (chains.len() > 0) {
       put_line("non delta: " + chains[0].to_string() + plural(chains[0]));
@@ -4527,7 +4817,7 @@ function existing_pack_error(a: i32, data: string, actual: pack.Index): string {
 // Checks each object of one packfile: its chain of deltas gives an object
 // with the name that the index has. With `verbose`, it prints a line for
 // each object in the order of the packfile, and the lengths of the chains.
-function verify_one(a: i32, file: string, verbose: boolean): boolean {
+function verify_one(a: i32, file: string, verbose: boolean, stats: boolean): boolean {
   let path = pack_path(file);
   let idx_path = objects.part(path, 0, path.len() - 5) + ".idx";
   let Ok(data) = unsafe { map_file_unchecked(path) } else {
@@ -4560,7 +4850,7 @@ function verify_one(a: i32, file: string, verbose: boolean): boolean {
     }
     return false;
   }
-  let checked = if (count == ix.count) { verify_listing(a, data, ix, verbose) } else { None };
+  let checked = if (count == ix.count) { verify_listing(a, data, ix, verbose, stats) } else { None };
   let Some(crcs_ok) = checked else {
     // Git lists the objects found in the pack even when its index is wrong.
     if let Ok(built) = index.build(data, index.options(a)) {
@@ -4570,8 +4860,8 @@ function verify_one(a: i32, file: string, verbose: boolean): boolean {
           eprint(error);
           return false;
         }
-        if (verbose) {
-          verify_listing(a, data, actual, true);
+        if (verbose || stats) {
+          verify_listing(a, data, actual, verbose, stats);
         }
       }
     }
@@ -4586,25 +4876,120 @@ function verify_one(a: i32, file: string, verbose: boolean): boolean {
     eprint("fatal: sha1 file '" + idx_path + "' validation error");
     return false;
   }
-  if (verbose) {
+  if (verbose && !stats) {
     put_line(path + ": ok");
   }
   return true;
 }
 
+const VERIFY_PACK_USAGE: string = "usage: git verify-pack [-v | --verbose] [-s | --stat-only] [--] <pack>.idx...\n\n    -v, --[no-]verbose    verbose\n    -s, --[no-]stat-only  show statistics only\n    --[no-]object-format <hash>\n                          specify the hash algorithm to use\n";
+
+// Git accepts any unambiguous prefix of these long options, including
+// their negations. Keep an attached value intact for the option parser.
+function verify_pack_option(arg: string): string {
+  if (!arg.starts_with("--")) {
+    return arg;
+  }
+  let end = arg.index_of("=").unwrap_or(arg.len());
+  let name = objects.part(arg, 0, end);
+  if ("--no-".starts_with(name)) {
+    return arg;
+  }
+  for option in ["--verbose", "--stat-only", "--object-format", "--no-verbose", "--no-stat-only", "--no-object-format"] {
+    if (option.starts_with(name)) {
+      return option + objects.part(arg, end, arg.len());
+    }
+  }
+  return arg;
+}
+
+// Git keeps tabs and newlines in diagnostics and replaces other ASCII
+// control bytes with a question mark. UTF-8 bytes pass through unchanged.
+function switch_text(text: string): string {
+  let bytes = text.bytes();
+  for i in 0..bytes.len() {
+    let b = bytes[i];
+    if (b < 32 && b != 9 && b != 10 || b == 127) {
+      bytes = bytes.with(i, b'?');
+    }
+  }
+  return unsafe { string_from_bytes_unchecked(bytes) };
+}
+
+function verify_pack_bad_option(arg: string): i32 {
+  let word = switch_text(objects.part(arg, 2, arg.len()));
+  let choices = if (word == "no-") {
+    "--no-object-format or --no-object-format"
+  } else if (word == "n" || word == "no" || word.starts_with("no-=")) {
+    "--no-stat-only or --no-object-format"
+  } else if (word.starts_with("=")) {
+    "--stat-only or --object-format"
+  } else {
+    ""
+  };
+  if (choices == "") {
+    eprint("error: unknown option `" + word + "'");
+  } else {
+    eprint("error: ambiguous option: " + word + " (could be " + choices + ")");
+  }
+  eprint(VERIFY_PACK_USAGE);
+  return 129;
+}
+
+function verify_pack_bad_switch(arg: string, at: i32): i32 {
+  let word = objects.part(arg, 1, arg.len());
+  if (word.len() >= 3 && (word.starts_with("no-") || "verbose".starts_with(word) || "stat-only".starts_with(word) || "object-format".starts_with(word))) {
+    eprint("error: did you mean `--" + switch_text(word) + "` (with two dashes)?");
+    return 129;
+  }
+  let b = arg[at];
+  if (b == b'-') {
+    eprint("error: unknown option `" + switch_text(objects.part(arg, at + 1, arg.len())) + "'");
+  } else if (b >= 128) {
+    eprint("error: unknown non-ascii option in string: `-" + switch_text(objects.part(arg, at, arg.len())) + "'");
+  } else {
+    let ch = switch_text(objects.part(arg, at, at + 1));
+    eprint("error: unknown switch `" + ch + "'");
+  }
+  eprint(VERIFY_PACK_USAGE);
+  return 129;
+}
+
 function verify_pack(argv: string[]): i32 {
   let verbose = false;
+  let stats = false;
   let files: string[] = [];
   let format: Option[string] = None;
   let i = 0;
   while (i < argv.len()) {
-    let x = argv[i];
+    let x = verify_pack_option(argv[i]);
     i += 1;
-    if (x == "--") {
+    if (x == "--" || x == "--end-of-options") {
       files = files.concat(array.slice(argv, i, argv.len()));
       break;
-    } else if (x == "-v" || x == "--verbose") {
-      verbose = true;
+    } else if (x == "--help-all") {
+      put_line(VERIFY_PACK_USAGE);
+      return 0;
+    } else if (x == "--verbose" || x == "--no-verbose") {
+      verbose = x != "--no-verbose";
+    } else if (x == "--stat-only" || x == "--no-stat-only") {
+      stats = x == "--stat-only";
+    } else if (x.starts_with("-") && !x.starts_with("--") && x.len() > 1) {
+      for j in 1..x.len() {
+        if (x[j] == b'v') {
+          verbose = true;
+        } else if (x[j] == b'h') {
+          put_line(VERIFY_PACK_USAGE);
+          return 0;
+        } else if (x[j] == b's') {
+          stats = true;
+        } else {
+          return verify_pack_bad_switch(x, j);
+        }
+      }
+    } else if (x.starts_with("--stat-only=") || x.starts_with("--no-stat-only=") || x.starts_with("--verbose=") || x.starts_with("--no-verbose=")) {
+      eprint("error: option `" + objects.part(x, 2, x.index_of("=").unwrap_or(x.len())) + "' takes no value");
+      return 129;
     } else if (x == "--object-format") {
       if (i == argv.len()) {
         eprint("error: option `object-format' requires a value");
@@ -4619,14 +5004,15 @@ function verify_pack(argv: string[]): i32 {
     } else if (x.starts_with("--no-object-format=")) {
       eprint("error: option `no-object-format' takes no value");
       return 129;
-    } else if (x.starts_with("-")) {
-      return usage();
+    } else if (x.starts_with("--")) {
+      return verify_pack_bad_option(x);
     } else {
       files = files.append(x);
     }
   }
   if (files.len() == 0) {
-    return usage();
+    eprint(VERIFY_PACK_USAGE);
+    return 129;
   }
   let setup = setup_repo(false, true);
   let algo = if (setup.repo.len() == 0) { objects.SHA1 } else { setup.repo[0].width };
@@ -4645,14 +5031,22 @@ function verify_pack(argv: string[]): i32 {
   }
   let status = 0;
   for file in files {
-    if (setup.warning != "") {
+    // Git forwards the derived pack name to index-pack. A leading dash
+    // still reaches that command's option parser after verify-pack's "--".
+    let forward = error == "" && file.starts_with("-");
+    if (!forward && setup.warning != "") {
       eprint(setup.warning);
     }
     if (error != "") {
       eprint(error);
     }
-    if (error != "" || !verify_one(algo, file, verbose)) {
-      if (verbose) {
+    let ok = if (forward) {
+      index_pack(["--verify", "--object-format=" + objects.format_name(algo), pack_path(file)]) == 0
+    } else {
+      error == "" && verify_one(algo, file, verbose, stats)
+    };
+    if (!ok) {
+      if (verbose || stats) {
         put_line(pack_path(file) + ": bad");
       }
       status = 1;

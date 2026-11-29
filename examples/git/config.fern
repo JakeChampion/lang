@@ -224,6 +224,23 @@ pub function (e: Entry) maybe_bool(): i32 {
   };
 }
 
+// The settings lookup for warnAmbiguousRefs uses the last entry.
+pub function (c: Config) warn_ambiguous_refs(): Result[boolean, string] {
+  let i = c.entries.len();
+  while (i > 0) {
+    i -= 1;
+    let e = c.entries[i];
+    if (e.name == "core.warnambiguousrefs") {
+      let flag = e.maybe_bool();
+      if (flag < 0) {
+        return Err("bad boolean config value '" + e.value + "' for '" + e.name + "'");
+      }
+      return Ok(flag != 0);
+    }
+  }
+  return Ok(true);
+}
+
 // The value of `name` as a boolean, or `otherwise` when it is not set.
 pub function (c: Config) flag(name: string, otherwise: boolean): boolean {
   let Some(v) = c.get(name) else {

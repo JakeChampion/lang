@@ -264,6 +264,9 @@ pub function needs_of(cache: irtables.LowerResult[]): string[] {
   if (has_kind(kinds, "str_to_upper") || has_kind(kinds, "str_to_lower")) {
     out = out.append("@uses_str_case");
   }
+  if (has_kind(kinds, "str_eq")) {
+    out = out.append("@uses_str_eq");
+  }
   if (has_kind(kinds, "str_cmp")) {
     out = out.append("@uses_str_cmp");
   }
@@ -10434,7 +10437,7 @@ pub function with_runtime_units(units: WasmUnit[], needs: string[], rt_lower: (p
   if (need(needs, "@uses_str_cmp")) {
     roots += " __fern_strcmp";
   }
-  if (need(needs, "@uses_strings")) {
+  if (need(needs, "@uses_str_eq")) {
     roots += " __fern_streq";
   }
   if (needs_str_split(needs)) {

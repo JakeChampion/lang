@@ -339,10 +339,30 @@ function sequence_wrap(): test.TestOutcome {
   return complete(done, 3, 3);
 }
 
+// CRC-32 covers each page, and each byte of a reference stream is in a page.
+// So a stream with one flipped bit must fail.
+function mutations(): test.TestOutcome {
+  for half in 0..(audio_ogg_vectors.CASES.len() + 1) / 2 {
+    let index = half * 2;
+    let expected = match (reference(index)) { Ok(value) => value, Err(_) => { return test.fail("reference data"); } };
+    let seed = 3041u32 + expected.raw.len() as u32;
+    for _ in 0..8 {
+      seed = seed * 1664525u32 + 1013904223u32;
+      let at = (seed >> 8) as i32 % expected.raw.len();
+      let changed = expected.raw.with(at, expected.raw[at] ^ 1u8 << (seed & 7u32) as u8);
+      if let Ok(_) = check_stream(changed, ogg.default_limits()) {
+        return test.fail("case " + index.to_string() + ": a flipped bit in byte " + at.to_string() + " decoded");
+      }
+    }
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let runner = test.new("incremental Ogg against libogg");
   runner = runner.it("pages, lacing, continuation, multiplexed streams, and chains", references);
   runner = runner.it("headers, checksums, and every truncated page prefix", headers);
+  runner = runner.it("a seeded bit flip in a reference stream fails", mutations);
   runner = runner.it("stream start, sequence, and continuation rules", stream_rules);
   runner = runner.it("continued packets and exact multiples of 255 bytes", continuation);
   runner = runner.it("packet, stream, and aggregate memory limits", limits);
