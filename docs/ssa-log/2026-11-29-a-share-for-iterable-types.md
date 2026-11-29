@@ -10,6 +10,7 @@ Two stage-2 compilers compiled fixed source from `d9eea42b3420` on x86-64 Linux.
 
 | Workload | Main instructions | Branch instructions | Instructions saved |
 | --- | ---: | ---: | ---: |
+| Full checker compile | 97,832,430,856 | 97,827,697,287 | 4,733,569 |
 | Check only | 15,187,963,547 | 15,181,385,446 | 6,578,101 |
 | Loop over squares | 40,513,523 | 40,513,223 | 300 |
 | Array index benchmark | 43,327,515 | 43,326,969 | 546 |
@@ -37,11 +38,15 @@ Both compilers reproduced their stage-2 executables at stage 3. The branch execu
 
 On x86-64 Linux, ARM64 Linux and WASI, 102 binary and execution comparisons passed and nine negative comparisons matched. They cover arrays, strings, maps, nested tuple patterns, iterator methods, labels, shadowed names and ranges. The targeted Go suites and the two compiler lint ratchets passed. Each compiler passed the 115 ownership certifier cases.
 
+The emit-hash reports matched on all 6,354 rows, with 4,497 binary pairs and 1,857 refusals. Their SHA-256 was `6be4237bfd552fba86bcdb4d3cab79298bc5c67739c9990ee1cdfd6171bcbda0`.
+
 ## Reproduction
 
 Build `compiler/fern.fern` twice from the repository's stage 0 for each revision. Use `-target x86-64-linux` and pass `internal/stdlib` after the source path. Run each resulting compiler on the same source tree at `d9eea42b3420`. Set `FERN_IR_VERIFY=quiet`, `FERN_RC_CERTIFY=1` and `FERN_RC_CERTIFY_MEMO=0`. Use `valgrind --tool=callgrind` and read the reported instruction count.
 
 The generator sets `seed = 1`. It repeats `for item in SUBJECT { sum += item as i32; }` and subtracts the expected total from the return value. Each array or function call adds six. Each range adds three. The string adds 131.
+
+The instrumented compilers emitted the same fixed checker. Main allocated and freed 73,929,815 objects. The branch allocated and freed 73,927,683.
 
 ## Integrated source counts
 
