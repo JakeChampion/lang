@@ -214,7 +214,7 @@ func (g *Graph) Select(changes []string) Plan {
 					if (pkg == "internal/testing/e2e" || pkg == "internal/testing/e2ecompiler") && goHit {
 						onlyTests := true
 						for _, file := range changes {
-							if g.inputHit(inputs, []string{file}) && (path.Dir(file) != pkg || !g.packages[pkg].testOnly[file]) {
+							if g.inputHit(inputs, []string{file}) && (path.Dir(file) != pkg || !g.packages[pkg].followed[file]) {
 								onlyTests = false
 							}
 						}
@@ -249,7 +249,23 @@ func (g *Graph) Select(changes []string) Plan {
 	}
 	if !compiler {
 		for _, pkg := range []string{"internal/testing/e2e", "internal/testing/e2ecompiler"} {
-			if tests := g.affectedTests(pkg, sourceChanges, hits); len(tests) > 0 {
+			tests := g.affectedTests(pkg, sourceChanges, hits)
+			// One job on each host runs the affected tests. A helper that
+			// most of a package uses is more work than that job can do, so
+			// the lanes of the package run in its place.
+			if len(tests) > affectedLimit {
+				for lane, target := range g.Config.Targets {
+					if lane != "test-affected" && slices.Contains(target.Go, pkg) {
+						p.Lanes[lane] = true
+					}
+				}
+				if p.Lanes["macos"] {
+					p.MacosFull = true
+					p.MacosGroups = []string{"profile", "coreutils", "native", "fixtures", "examples"}
+				}
+				continue
+			}
+			if len(tests) > 0 {
 				p.Tests[pkg] = tests
 			}
 		}
@@ -333,6 +349,9 @@ func (g *Graph) Select(changes []string) Plan {
 	p.Reason = "component inputs, Go imports, Fern imports, and test consumers"
 	return p
 }
+
+// affectedLimit is the most tests of one package that the affected lane takes.
+const affectedLimit = 40
 
 func (g *Graph) dedicated(test string) bool {
 	for _, prefix := range []string{"TestDifferential", "TestFernFixtures", "TestSeccomp", "TestSelfHostStdTest", "TestSelfHostCryptoSuites", "TestSelfHostCheckAgreesWithGoOnStdlib", "TestSelfHostKernel", "TestSelfHostWarmStockDriver"} {

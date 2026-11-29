@@ -50,6 +50,12 @@ The graph includes these dependencies:
 - Package resources and deleted files. A new package without a known dependency selects broad validation.
 - Fern imports, relative modules, re-exports, and literate modules.
 - Test references through helper functions and shared declarations.
+- A change to a test file of `internal/testing/e2e` or `internal/testing/e2ecompiler`
+  selects the tests that refer to its declarations, at any depth. The
+  `Test affected consumers` lane runs them. The lanes of the package run in
+  their place when more than 40 tests are selected, or when the file has a
+  function that no declaration refers to: `init`, `TestMain`, a fuzz target,
+  a benchmark, an example, or the initializer of a blank variable.
 - Workflow scripts and composite actions.
 - Explicit inputs for dynamic reads, such as the grammar check over repository sources.
 
