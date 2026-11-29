@@ -1086,6 +1086,8 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	}
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
 	g.write(".git/info/attributes", "file.txt text ident\n")
+	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
+	g.write(".git/info/attributes", "file.txt text filter=custom\n")
 	refuse("merge.renormalize", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
 }
 
@@ -1099,21 +1101,31 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 			gitInit(t, oracle, dir, run)
 			g := &gitRemergeRepo{t: t, oracle: oracle, dir: dir, when: 1700000000}
 			g.write("content.txt", "a\r\nb\r\nc\r\n")
+			g.write("ident.txt", "a\r\n$Id$\r\nc\r\n")
+			g.write("overlap.txt", "a $Id: one two $Id$ $Id: incomplete\n")
 			g.write("deleted.txt", "x\r\ny\r")
+			g.write("ident-deleted.txt", "x\r\n$Id: binary\x00payload$ $Id$ $Id: broken\ny\r")
 			g.commit("base")
 			g.git("tag", "base")
 			g.scenario("mixed", "base", func() {
 				g.write("content.txt", "left\nb\nc\n")
+				g.write("ident.txt", "left\n$Id: one two $\nc\n")
+				g.write("overlap.txt", "left $Id: one two $Id$ $Id: incomplete\n")
 				g.write("deleted.txt", "x\ny\r")
+				g.write("ident-deleted.txt", "x\n$Id$ $Id: other $ $Id: broken\ny\r")
 			}, func() {
 				g.write("content.txt", "a\r\nb\r\nright\r\n")
-				g.git("rm", "deleted.txt")
+				g.write("ident.txt", "a\r\n$Id: right $\r\nright\r\n")
+				g.write("overlap.txt", "right $Id: one two $Id$ $Id: incomplete\n")
+				g.git("rm", "deleted.txt", "ident-deleted.txt")
 			}, func() {
 				g.write("content.txt", "left\nb\nright\n")
-				g.git("rm", "-f", "--ignore-unmatch", "deleted.txt")
+				g.write("ident.txt", "left\n$Id$\nright\n")
+				g.write("overlap.txt", "merged $Id: one two $Id$ $Id: incomplete\n")
+				g.git("rm", "-f", "--ignore-unmatch", "deleted.txt", "ident-deleted.txt")
 			})
 			g.git("config", "merge.renormalize", "true")
-			for _, attrs := range []string{"text", "eol=crlf", "crlf=input", "-text eol=lf"} {
+			for _, attrs := range []string{"text", "eol=crlf", "crlf=input", "-text eol=lf", "ident", "text ident", "-text ident", "eol=crlf ident", "text ident=value", "text -ident"} {
 				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
 				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
 			}
