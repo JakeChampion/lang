@@ -2,10 +2,8 @@
 // ci-failure-report — say what failed in a CI run, with the lines of the log
 // that show it.
 //
-//   ci-failure-report.mjs summary RUN_ID   print the report of the failed jobs
-//                                          of RUN_ID as Markdown. No failed
-//                                          job prints nothing.
-//   ci-failure-report.mjs comment RUN_ID   put that report in one comment on
+//   ci-failure-report.mjs comment RUN_ID   put the report of the failed jobs
+//                                          of RUN_ID in one comment on
 //                                          the pull request of RUN_ID. A later
 //                                          run changes the same comment, and a
 //                                          run that passes says so there.
@@ -15,8 +13,7 @@
 //
 // A red pull request showed one `failure` among many `cancelled` checks, and
 // the reason was some hundred lines into the log of a job. pr-ci-report.yml
-// runs `comment` when a CI run of a pull request ends. The merge queue runs
-// `summary` for the comment on a pull request that it removes.
+// runs `comment` when a CI run of a pull request ends.
 //
 // THE EXCERPT. For a Go test failure it is the output of each test that
 // failed, up to the `--- FAIL` line. A long output keeps its first and its
@@ -197,13 +194,10 @@ async function comment(runId) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [command, runId] = process.argv.slice(2);
-  if (command === "summary" && runId) {
-    const jobs = await failedJobs(runId);
-    if (jobs.length > 0) console.log(render(jobs));
-  } else if (command === "comment" && runId) {
+  if (command === "comment" && runId) {
     await comment(runId);
   } else {
-    console.error("usage: ci-failure-report.mjs summary RUN_ID | comment RUN_ID");
+    console.error("usage: ci-failure-report.mjs comment RUN_ID");
     process.exit(2);
   }
 }
