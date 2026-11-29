@@ -71,7 +71,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<18 const JSON_NOT_DIGIT: u8[]>>
 
-<<19 function __json_cp_bytes(cp: i32): u8[]>>
+<<19 function __json_append_cp(own out: u8[], cp: i32): u8[]>>
 
 <<20 function __json_p_string(s: string, start: i32, at: Cell[i32]): string>>
 
@@ -910,33 +910,26 @@ const JSON_NOT_DIGIT: u8[] = [
 ];
 ```
 
-### `19 function __json_cp_bytes(cp: i32): u8[]`
+### `19 function __json_append_cp(own out: u8[], cp: i32): u8[]`
 
 ```fern
-<<19 function __json_cp_bytes(cp: i32): u8[]>>=
-function __json_cp_bytes(cp: i32): u8[] {
+<<19 function __json_append_cp(own out: u8[], cp: i32): u8[]>>=
+function __json_append_cp(own out: u8[], cp: i32): u8[] {
   if (cp < 128) {
-    return [cp as u8];
+    return out.append(cp as u8);
   }
   if (cp < 2048) {
-    return [
-      (cp >> 6 | 192) as u8,
-      (cp & 63 | 128) as u8,
-    ];
+    out = out.append((cp >> 6 | 192) as u8);
+  } else {
+    if (cp < 65536) {
+      out = out.append((cp >> 12 | 224) as u8);
+    } else {
+      out = out.append((cp >> 18 | 240) as u8);
+      out = out.append((cp >> 12 & 63 | 128) as u8);
+    }
+    out = out.append((cp >> 6 & 63 | 128) as u8);
   }
-  if (cp < 65536) {
-    return [
-      (cp >> 12 | 224) as u8,
-      (cp >> 6 & 63 | 128) as u8,
-      (cp & 63 | 128) as u8,
-    ];
-  }
-  return [
-    (cp >> 18 | 240) as u8,
-    (cp >> 12 & 63 | 128) as u8,
-    (cp >> 6 & 63 | 128) as u8,
-    (cp & 63 | 128) as u8,
-  ];
+  return out.append((cp & 63 | 128) as u8);
 }
 
 function __json_p_uhex(s: string, i: i32, at: Cell[i32]): i32 {
@@ -977,8 +970,6 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
   let out: u8[] = [];
   let n = s.len();
   let b = 0;
-  let cb: u8[] = [];
-  let ci = 0;
   while (true) {
     b = __json_byte(s, i);
     if (b < 32) {
@@ -1032,12 +1023,7 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
         } else {
           cp1 = u;
         }
-        cb = __json_cp_bytes(cp1);
-        ci = 0;
-        while (ci < cb.len()) {
-          out = out.append(cb[ci] as u8);
-          ci += 1;
-        }
+        out = __json_append_cp(out, cp1);
       } else {
         let ch = -1;
         if (esc == 34 || esc == 92 || esc == 47) {

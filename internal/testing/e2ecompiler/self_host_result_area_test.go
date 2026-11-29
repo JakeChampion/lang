@@ -10,7 +10,8 @@ import (
 // A record or tuple result that the words of the result cannot carry goes to
 // an area of the caller's frame (docs/RESULT-AREA.md). The callee writes each
 // part there, a reference with its count, and the caller reads the parts. The
-// value needs no box. A caller that keeps the value whole builds it again.
+// value needs no box. A callee with a caller that keeps the value whole keeps
+// its box, because the area would only add code there.
 func TestSelfHostResultArea(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
@@ -48,6 +49,10 @@ struct Table { names: string[], classes: i32[], argc: i32[], host: boolean[], po
   return Six { n: i + 1, body: x.append(1 as u8), name: s + "!", inner: Inner { k: i, d: x }, m: 9i64, ok: false };
 }
 
+@noinline function six_kept(i: i32, x: u8[], inn: Inner): Six {
+  return Six { n: i, body: x, name: "k", inner: inn, m: 1i64, ok: true };
+}
+
 @noinline function tup(i: i32, x: u8[]): (i32, u8[], i32, i32, string) {
   return (i, x, i * 2, i * 3, "t");
 }
@@ -74,10 +79,6 @@ struct Table { names: string[], classes: i32[], argc: i32[], host: boolean[], po
   return Table { names: names, classes: classes, argc: argc, host: host, pops: pops() };
 }
 
-@noinline function read_table(kt: Table, i: i32): i32 {
-  return kt.names[i].len() + kt.classes[i] + kt.argc[i] + kt.pops[i];
-}
-
 function main(): i32 {
   let x: u8[] = [1 as u8, 2 as u8];
   let inn = Inner { k: 5, d: x };
@@ -101,17 +102,17 @@ function main(): i32 {
   }
   let kt = table();
   for i in 0..40 {
-    t += read_table(kt, i) as i64;
+    t += (kt.names[i].len() + kt.classes[i] + kt.argc[i] + kt.pops[i]) as i64;
   }
   let kept: Six[] = [];
   for i in 0..5 {
-    kept = kept.append(six(i, x, "k", inn));
+    kept = kept.append(six_kept(i, x, inn));
   }
   for k in kept {
     t += k.n as i64 + k.name.len() as i64;
   }
   print(t.to_string() + " " + made.to_string());
-  if (t != 4085160i64) {
+  if (t != 4085154i64) {
     return 1;
   }
   if (made != 0i64) {

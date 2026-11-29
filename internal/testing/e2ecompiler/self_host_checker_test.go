@@ -1,8 +1,10 @@
 package e2ecompiler
 
 import (
-	"github.com/jakechampion/lang/internal/testing/e2eharness"
+	"os/exec"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func writeSelfHostCheckerProject(t *testing.T) string {
@@ -17,8 +19,7 @@ func TestSelfHostCheckerX86_64(t *testing.T) {
 	dir := writeSelfHostCheckerProject(t)
 	binPath := buildSelfHostBinFor(t, dir, "drivers/checker_check_run.fern", "prog", e2eharness.TargetX86_64Linux)
 	cmd := runX86_64Bin(runner, binPath)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
+	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("checker self-checks: %v\n%s", err, out)
 	}
 }
@@ -28,8 +29,19 @@ func TestSelfHostCheckerArm64(t *testing.T) {
 	dir := writeSelfHostCheckerProject(t)
 	binPath := buildSelfHostBinFor(t, dir, "drivers/checker_check_run.fern", "prog", e2eharness.TargetArm64Linux)
 	cmd := runArm64Bin(qemu, binPath)
-	out, err := cmd.CombinedOutput()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("checker self-checks: %v\n%s", err, out)
+	}
+}
+
+func TestSelfHostCheckerWasm(t *testing.T) {
+	wasmtime, err := exec.LookPath("wasmtime")
 	if err != nil {
+		t.Skip("wasmtime not on PATH")
+	}
+	dir := writeSelfHostCheckerProject(t)
+	bin := buildSelfHostBinFor(t, dir, "drivers/checker_check_run.fern", "checker.wasm", e2eharness.TargetWasm32Wasi)
+	if out, err := exec.Command(wasmtime, "run", bin).CombinedOutput(); err != nil {
 		t.Fatalf("checker self-checks: %v\n%s", err, out)
 	}
 }

@@ -145,7 +145,9 @@ The gate runs each case three times:
 The oracle is the GNU program in `FERN_GNU_DIFFUTILS`, a PATH-style list.
 Without it, the harness looks in `PATH`, `/usr/bin`, `/bin` and
 `/usr/local/bin`. CI builds GNU diffutils 3.10 from source with
-`.github/actions/gnu-diffutils`.
+`.github/actions/gnu-diffutils` and `--disable-nls`. With that build,
+`cmp` reports a plain difference as `char` in every locale and uses `byte`
+for `--print-bytes`.
 
 ## Performance
 

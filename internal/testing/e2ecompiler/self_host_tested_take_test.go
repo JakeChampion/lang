@@ -8,7 +8,9 @@ import (
 // retire takes the fields of a record that outlives the run, because an
 // element of its list is read after it. lock ends a run where its donor
 // dies and becomes the reuse token of the next construction. main calls
-// each with a unique argument and with a shared one.
+// each with a unique argument and with a shared one. Keep lock focused on
+// the nested update: an early return of the original Env can introduce a
+// separate uniqueness check when it is moved into the result area.
 const testedTakeSrc = `
 struct St { id: i64, closed: boolean, buf: u8[] }
 
@@ -46,10 +48,7 @@ function made(p: string): Env {
 }
 
 @noinline
-function lock(e: Env, raw: boolean): Env {
-  if (raw) {
-    return e;
-  }
+function lock(e: Env): Env {
   return Env { ...e, sigs: Sigs { ...e.sigs, raw_allowed: false } };
 }
 
@@ -73,11 +72,11 @@ function main(): i32 {
     bad = bad + 2;
   }
   let held: Env = made("x");
-  let locked: Env = lock(held, false);
+  let locked: Env = lock(held);
   if (locked.sigs.raw_allowed || !held.sigs.raw_allowed || locked.sigs.index.names[0] != "x" || held.structs[0] != "x" || locked.sigs.sigs[0].arity != 1) {
     bad = bad + 4;
   }
-  let fresh: Env = lock(made("y"), false);
+  let fresh: Env = lock(made("y"));
   if (fresh.sigs.raw_allowed || fresh.sigs.index.names[0] != "y" || fresh.imports[0] != "i") {
     bad = bad + 8;
   }

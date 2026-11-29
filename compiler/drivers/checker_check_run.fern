@@ -1,276 +1,158 @@
-// The checker self-checks for statement types and complete modules.
 import "../checker";
 import "../lexer";
 import "../parser";
 import "../typeinfo";
+import "../util";
 import "std/test";
 
-struct ModuleCase { name: string, source: string, accepts: boolean }
+struct ModuleCase { src: string, ok: boolean }
+
+struct TypesCase { src: string, want: string[] }
+
+function check_source(src: string): checker.ModuleTypes {
+  return checker.check_module(parser.parse_module(lexer.tokenize(src)));
+}
+
+function shape(ty: typeinfo.Type): string {
+  if (checker.is_unknown(ty)) {
+    return "unknown";
+  }
+  if (typeinfo.is_text(ty)) {
+    return "text";
+  }
+  match (ty) {
+    typeinfo.TypeArray(a) => {
+      return shape(a.elem) + "[]";
+    },
+    typeinfo.TypeUnion(u) => {
+      let args: string[] = [];
+      for arg in u.args {
+        args = args.append(shape(arg));
+      }
+      return u.name + "[" + args.join(", ") + "]";
+    },
+    _ => {
+      return typeinfo.spelling(ty);
+    }
+  }
+}
+
+function shapes(tys: typeinfo.Type[]): string {
+  let out: string[] = [];
+  for ty in tys {
+    out = out.append(shape(ty));
+  }
+  return out.join("; ");
+}
+
+function test_statement_types(): test.TestOutcome {
+  let cases: TypesCase[] = [
+    TypesCase { src: "let a = 1 + 2 * 3; let b = \"hi\" + \" there\"; let c = a < 10; let d = !c; return a + 1;", want: ["i32", "text", "boolean", "boolean", "i32"] },
+    TypesCase { src: "let x = 1 + \"no\";", want: ["unknown"] },
+    TypesCase { src: "let p = q; let q = 5; let r = q;", want: ["unknown", "i32", "i32"] },
+    TypesCase { src: "let f = true && false; let g = (1 < 2) || f;", want: ["boolean", "boolean"] },
+    TypesCase { src: "let a = [1, 2, 3]; return a[0];", want: ["i32[]", "i32"] },
+    TypesCase { src: "let a = [\"x\", \"y\"]; return a.len();", want: ["text[]", "i32"] },
+    TypesCase { src: "let a = [1, \"oops\"]; return a[0];", want: ["i32[]", "i32"] },
+    TypesCase { src: "let s = \"hi\"; return s[0];", want: ["text", "u8"] },
+    TypesCase { src: "let s = \"hello\"; let t = s[1:4]; return 0;", want: ["text", "Option[text]", "i32"] },
+    TypesCase { src: "let s = \"hello\"; let t = slice_unchecked(s, 1, 4); return 0;", want: ["text", "text", "i32"] },
+  ];
+  for c in cases {
+    let got = shapes(check_source(c.src).top_tys);
+    let want = c.want.join("; ");
+    if (got != want) {
+      return test.fail("the statements of \"" + c.src + "\" have the types \"" + got + "\", want \"" + want + "\"");
+    }
+  }
+  return test.pass();
+}
+
+function test_function_signature(): test.TestOutcome {
+  let mt = check_source("function add(x: i32, y: i32): i32 { return x + y; } function main(): i32 { return add(2, 3); }");
+  if (mt.sigs.len() != 2) {
+    return test.fail("the module has " + mt.sigs.len().to_string() + " signatures, want 2");
+  }
+  let add = mt.sigs[0];
+  return test.assert_eq(add.name + "(" + shapes(add.param_types) + "): " + shape(add.ret_type), "add(i32; i32): i32");
+}
+
+function test_module_verdicts(): test.TestOutcome {
+  let cases: ModuleCase[] = [
+    ModuleCase { src: "function add(x: i32, y: i32): i32 { return x + y; } function main(): i32 { return add(2, 3); }", ok: true },
+    ModuleCase { src: "function add(x: i32, y: i32): i32 { return x + y; } function main(): i32 { return add(1); }", ok: false },
+    ModuleCase { src: "function add(x: i32, y: i32): i32 { return x + y; } function main(): i32 { return add(1, \"x\"); }", ok: false },
+    ModuleCase { src: "function fact(n: i32): i32 { if (n <= 1) { return 1; } return n * fact(n - 1); } function main(): i32 { return fact(5); }", ok: true },
+    ModuleCase { src: "struct Point { x: i32, y: i32 } function main(): i32 { let p = Point { x: 3, y: 4 }; return p.x + p.y; }", ok: true },
+    ModuleCase { src: "struct Point { x: i32, y: i32 } function main(): i32 { let p = Point { x: 3, y: \"oops\" }; return 0; }", ok: false },
+    ModuleCase { src: "struct Point { x: i32, y: i32 } function main(): i32 { let p = Point { x: 3, y: 4 }; return p.z; }", ok: false },
+    ModuleCase { src: "struct Point { x: i32, y: i32 } function main(): i32 { let p = Point { x: 3 }; return 0; }", ok: false },
+    ModuleCase { src: "struct Inner { v: i32 } struct Outer { i: Inner } function main(): i32 { let o = Outer { i: Inner { v: 5 } }; return o.i.v; }", ok: true },
+    ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function area(_s: Shape): i32 { return 0; } function main(): i32 { return area(Circle { r: 3 }); }", ok: true },
+    ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function area(_s: Shape): i32 { return 0; } function main(): i32 { return area(Square { s: 4 }); }", ok: true },
+    ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } struct Triangle { b: i32 } pub type Shape = Circle | Square; function area(_s: Shape): i32 { return 0; } function main(): i32 { return area(Triangle { b: 5 }); }", ok: false },
+    ModuleCase { src: "struct Circle { r: i32 } pub type Bad = Circle | NotAStruct; function main(): i32 { return 0; }", ok: false },
+    ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function id(s: Shape): Shape { return s; } function main(): i32 { return 0; }", ok: true },
+    ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function dispatch(sh: Shape): i32 { match (sh) { Circle(c) => { return c.r; }, Square(sq) => { return sq.s; } } return 0; } function main(): i32 { return dispatch(Circle { r: 3 }); }", ok: true },
+    ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function go(sh: Shape): i32 { match (sh) { Circle(_) => { return 1; }, _ => { return 0; } } return 0; } function main(): i32 { return go(Circle { r: 1 }); }", ok: true },
+    ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } struct Triangle { b: i32 } pub type Shape = Circle | Square; function go(sh: Shape): i32 { match (sh) { Triangle(_) => { return 1; }, _ => { return 0; } } return 0; } function main(): i32 { return go(Circle { r: 1 }); }", ok: false },
+    ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } function main(): i32 { let c = Circle { r: 1 }; match (c) { Square(_) => { return 1; } } return 0; }", ok: false },
+    ModuleCase { src: "struct Circle { r: i32 } function main(): i32 { let c = Circle { r: 1 }; match (c) { Circle { r } => { return r; } } return 0; }", ok: true },
+    ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function main(): i32 { let sh: Shape = Circle { r: 3 }; match (sh) { Circle(c) => { return c.r; }, Square(sq) => { return sq.s; } } return 0; }", ok: true },
+    ModuleCase { src: "function main(): i32 { let n: i32 = \"hi\"; return 0; }", ok: false },
+    ModuleCase { src: "function main(): i32 { let n: i32 = 7; let b: boolean = true; let s: string = \"x\"; return n; }", ok: true },
+    ModuleCase { src: "function main(): i32 { let w: NotAType = 1; return 0; }", ok: false },
+    ModuleCase { src: "struct Circle { r: i32 } function (c: Circle) area(): i32 { return c.r * c.r; } function main(): i32 { let k: Circle = Circle { r: 5 }; return k.area(); }", ok: true },
+    ModuleCase { src: "struct Box { v: i32 } function (b: Box) scale(n: i32): i32 { return b.v * n; } function main(): i32 { let x: Box = Box { v: 4 }; return x.scale(3); }", ok: true },
+    ModuleCase { src: "struct Box { v: i32 } function (b: Box) scale(n: i32): i32 { return b.v * n; } function main(): i32 { let x: Box = Box { v: 4 }; return x.scale(\"oops\"); }", ok: false },
+    ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } function (c: Circle) area(): i32 { return c.r; } function main(): i32 { let sq: Square = Square { s: 7 }; return sq.area(); }", ok: false },
+    ModuleCase { src: "struct Circle { r: i32 } function (c: Circle) area(): i32 { return c.r * c.r; } function area(): i32 { return 100; } function main(): i32 { let k: Circle = Circle { r: 5 }; let m: i32 = area(); let n: i32 = k.area(); return m + n; }", ok: true },
+    ModuleCase { src: "function main(): i32 { let f: f64 = 1.5 + 2.5; let g: f64 = f * 2.0; return 0; }", ok: true },
+    ModuleCase { src: "function main(): i32 { let f: f64 = 1 + 2.5; return 0; }", ok: false },
+    ModuleCase { src: "function main(): i32 { let b: boolean = 3.14 > 3.0; return 0; }", ok: true },
+    ModuleCase { src: "function main(): i32 { let f: f64 = 5.5 % 2.0; return 0; }", ok: false },
+    ModuleCase { src: "function main(): i32 { let arr = [1, 2, 3]; let s: i32 = 0; for n in arr { s = s + n; } return s; }", ok: true },
+    ModuleCase { src: "function main(): i32 { for n in 7 { } return 0; }", ok: false },
+    ModuleCase { src: "function main(): i32 { let t = (1, 2, 3); return t.0; }", ok: true },
+    ModuleCase { src: "function main(): i32 { let t = (42, \"hi\"); let s: string = t.1; return t.0; }", ok: true },
+    ModuleCase { src: "function main(): i32 { let t = (42, 100); let s: string = t.0; return 0; }", ok: false },
+    ModuleCase { src: "function main(): i32 { let t = (1, 2); return t.5; }", ok: false },
+    ModuleCase { src: "function main(): i32 { let i: i32 = 0; while (i < 10) { if (i == 3) { break; } i = i + 1; } return i; }", ok: true },
+    ModuleCase { src: "function main(): i32 { let s: i32 = 0; for n in [1, 2, 3] { if (n == 2) { continue; } s = s + n; } return s; }", ok: true },
+    ModuleCase { src: "function main(): i32 { break; return 0; }", ok: false },
+    ModuleCase { src: "function main(): i32 { continue; return 0; }", ok: false },
+    ModuleCase { src: "function (s: string) doubled(): string { return s + s; } function main(): i32 { let v: string = \"ab\"; let w: string = v.doubled(); return 0; }", ok: true },
+    ModuleCase { src: "function (n: i32) twice(): i32 { return n * 2; } function main(): i32 { let x: i32 = 21; return x.twice(); }", ok: true },
+    ModuleCase { src: "function (s: string) doubled(): string { return s + s; } function main(): i32 { let x: i32 = 5; let y: string = x.doubled(); return 0; }", ok: false },
+    ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function (sh: Shape) tag(): i32 { return 1; } function main(): i32 { let c = Circle { r: 3 }; return c.tag(); }", ok: true },
+    ModuleCase { src: "function main(): i32 { let f = (x: i32): i32 => { return x + 1; }; return f(41); }", ok: true },
+    ModuleCase { src: "function main(): i32 { let f = (x: i32): i32 => { return x + 1; }; return f(\"hi\"); }", ok: false },
+    ModuleCase { src: "function lookup(m: Map[string, i32], k: string): i32 { return 0; } function main(): i32 { return 0; }", ok: true },
+    ModuleCase { src: "function lookup(m: Map[string, i32], k: string): i32 { return m.get_or(k, 0 - 1); } function main(): i32 { return 0; }", ok: true },
+    ModuleCase { src: "function check(m: Map[string, i32], k: string): boolean { return m.contains(k); } function main(): i32 { return 0; }", ok: true },
+    ModuleCase { src: "function size(m: Map[string, i32]): i32 { return m.len(); } function main(): i32 { return 0; }", ok: true },
+    ModuleCase { src: "function f(): i32 { return \"hello\"; } function main(): i32 { return 0; }", ok: false },
+    ModuleCase { src: "function f(x: i32): i32 { if (x < 0) { return true; } return x; } function main(): i32 { return 0; }", ok: false },
+    ModuleCase { src: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function f(): Shape { return Circle { r: 5 }; } function main(): i32 { return 0; }", ok: true },
+    ModuleCase { src: "struct Circle { r: i32 } struct Triangle { b: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function f(): Shape { return Triangle { b: 3 }; } function main(): i32 { return 0; }", ok: false },
+    ModuleCase { src: "struct Circle { r: i32 } function (c: Circle) area(): boolean { return c.r; } function main(): i32 { return 0; }", ok: false },
+  ];
+  for c in cases {
+    let mt = check_source(c.src);
+    if (mt.all_well_typed != c.ok) {
+      if (c.ok) {
+        return test.fail("the checker refuses \"" + c.src + "\": " + util.format_diags(mt.diags));
+      }
+      return test.fail("the checker accepts \"" + c.src + "\"");
+    }
+  }
+  return test.pass();
+}
 
 function main(): i32 {
   let r = test.new("checker");
-  r = r.it("arithmetic and string expressions", check_arithmetic_and_string_expressions);
-  r = r.it("mixed addition", check_mixed_addition);
-  r = r.it("references before and after binding", check_references_before_and_after_binding);
-  r = r.it("boolean operators", check_boolean_operators);
-  r = r.it("function signature and call", check_function_signature_and_call);
-  r = r.it("array literal and index", check_array_literal_and_index);
-  r = r.it("array length", check_array_length);
-  r = r.it("heterogeneous array recovery", check_heterogeneous_array_recovery);
-  r = r.it("string indexing", check_string_indexing);
-  r = r.it("checked string slice", check_checked_string_slice);
-  r = r.it("unchecked string slice", check_unchecked_string_slice);
-  for fixture in modules() {
-    r = r.it(fixture.name, (): test.TestOutcome => {
-      let mod = parser.parse_module(lexer.tokenize(fixture.source));
-      return test.assert_eq(checker.check_module(mod).all_well_typed, fixture.accepts);
-    });
-  }
+  r = r.it("statement types", test_statement_types);
+  r = r.it("a function signature", test_function_signature);
+  r = r.it("module verdicts", test_module_verdicts);
   return r.finish();
-}
-
-function modules(): ModuleCase[] {
-  return [
-    ModuleCase { name: "wrong argument count", source: "function add(x: i32, y: i32): i32 { return x + y; } function main(): i32 { return add(1); }", accepts: false },
-    ModuleCase { name: "wrong argument type", source: "function add(x: i32, y: i32): i32 { return x + y; } function main(): i32 { return add(1, \"x\"); }", accepts: false },
-    ModuleCase { name: "recursive function", source: "function fact(n: i32): i32 { if (n <= 1) { return 1; } return n * fact(n - 1); } function main(): i32 { return fact(5); }", accepts: true },
-    ModuleCase { name: "record field access", source: "struct Point { x: i32, y: i32 } function main(): i32 { let p = Point { x: 3, y: 4 }; return p.x + p.y; }", accepts: true },
-    ModuleCase { name: "incorrect field initializer", source: "struct Point { x: i32, y: i32 } function main(): i32 { let p = Point { x: 3, y: \"oops\" }; return 0; }", accepts: false },
-    ModuleCase { name: "unknown record field", source: "struct Point { x: i32, y: i32 } function main(): i32 { let p = Point { x: 3, y: 4 }; return p.z; }", accepts: false },
-    ModuleCase { name: "missing field initializer", source: "struct Point { x: i32, y: i32 } function main(): i32 { let p = Point { x: 3 }; return 0; }", accepts: false },
-    ModuleCase { name: "nested record field", source: "struct Inner { v: i32 } struct Outer { i: Inner } function main(): i32 { let o = Outer { i: Inner { v: 5 } }; return o.i.v; }", accepts: true },
-    ModuleCase { name: "first union member as argument", source: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function area(_s: Shape): i32 { return 0; } function main(): i32 { return area(Circle { r: 3 }); }", accepts: true },
-    ModuleCase { name: "second union member as argument", source: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function area(_s: Shape): i32 { return 0; } function main(): i32 { return area(Square { s: 4 }); }", accepts: true },
-    ModuleCase { name: "nonmember as argument", source: "struct Circle { r: i32 } struct Square { s: i32 } struct Triangle { b: i32 } pub type Shape = Circle | Square; function area(_s: Shape): i32 { return 0; } function main(): i32 { return area(Triangle { b: 5 }); }", accepts: false },
-    ModuleCase { name: "unresolved union member", source: "struct Circle { r: i32 } pub type Bad = Circle | NotAStruct; function main(): i32 { return 0; }", accepts: false },
-    ModuleCase { name: "union identity function", source: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function id(s: Shape): Shape { return s; } function main(): i32 { return 0; }", accepts: true },
-    ModuleCase { name: "union match bindings", source: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function dispatch(sh: Shape): i32 { match (sh) { Circle(c) => { return c.r; }, Square(sq) => { return sq.s; } } return 0; } function main(): i32 { return dispatch(Circle { r: 3 }); }", accepts: true },
-    ModuleCase { name: "union match wildcard", source: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function go(sh: Shape): i32 { match (sh) { Circle(_) => { return 1; }, _ => { return 0; } } return 0; } function main(): i32 { return go(Circle { r: 1 }); }", accepts: true },
-    ModuleCase { name: "nonmember match arm", source: "struct Circle { r: i32 } struct Square { s: i32 } struct Triangle { b: i32 } pub type Shape = Circle | Square; function go(sh: Shape): i32 { match (sh) { Triangle(_) => { return 1; }, _ => { return 0; } } return 0; } function main(): i32 { return go(Circle { r: 1 }); }", accepts: false },
-    ModuleCase { name: "unrelated record pattern", source: "struct Circle { r: i32 } struct Square { s: i32 } function main(): i32 { let c = Circle { r: 1 }; match (c) { Square(_) => { return 1; } } return 0; }", accepts: false },
-    ModuleCase { name: "record destructuring", source: "struct Circle { r: i32 } function main(): i32 { let c = Circle { r: 1 }; match (c) { Circle { r } => { return r; } } return 0; }", accepts: true },
-    ModuleCase { name: "annotated union value", source: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function main(): i32 { let sh: Shape = Circle { r: 3 }; match (sh) { Circle(c) => { return c.r; }, Square(sq) => { return sq.s; } } return 0; }", accepts: true },
-    ModuleCase { name: "incorrect local annotation", source: "function main(): i32 { let n: i32 = \"hi\"; return 0; }", accepts: false },
-    ModuleCase { name: "scalar local annotations", source: "function main(): i32 { let n: i32 = 7; let b: boolean = true; let s: string = \"x\"; return n; }", accepts: true },
-    ModuleCase { name: "unresolved local annotation", source: "function main(): i32 { let w: NotAType = 1; return 0; }", accepts: false },
-    ModuleCase { name: "record receiver method", source: "struct Circle { r: i32 } function (c: Circle) area(): i32 { return c.r * c.r; } function main(): i32 { let k: Circle = Circle { r: 5 }; return k.area(); }", accepts: true },
-    ModuleCase { name: "method with argument", source: "struct Box { v: i32 } function (b: Box) scale(n: i32): i32 { return b.v * n; } function main(): i32 { let x: Box = Box { v: 4 }; return x.scale(3); }", accepts: true },
-    ModuleCase { name: "incorrect method argument", source: "struct Box { v: i32 } function (b: Box) scale(n: i32): i32 { return b.v * n; } function main(): i32 { let x: Box = Box { v: 4 }; return x.scale(\"oops\"); }", accepts: false },
-    ModuleCase { name: "wrong method receiver", source: "struct Circle { r: i32 } struct Square { s: i32 } function (c: Circle) area(): i32 { return c.r; } function main(): i32 { let sq: Square = Square { s: 7 }; return sq.area(); }", accepts: false },
-    ModuleCase { name: "method and function of same name", source: "struct Circle { r: i32 } function (c: Circle) area(): i32 { return c.r * c.r; } function area(): i32 { return 100; } function main(): i32 { let k: Circle = Circle { r: 5 }; let m: i32 = area(); let n: i32 = k.area(); return m + n; }", accepts: true },
-    ModuleCase { name: "floating arithmetic", source: "function main(): i32 { let f: f64 = 1.5 + 2.5; let g: f64 = f * 2.0; return 0; }", accepts: true },
-    ModuleCase { name: "mixed numeric operands", source: "function main(): i32 { let f: f64 = 1 + 2.5; return 0; }", accepts: false },
-    ModuleCase { name: "floating comparison", source: "function main(): i32 { let b: boolean = 3.14 > 3.0; return 0; }", accepts: true },
-    ModuleCase { name: "floating remainder", source: "function main(): i32 { let f: f64 = 5.5 % 2.0; return 0; }", accepts: false },
-    ModuleCase { name: "array iteration", source: "function main(): i32 { let arr = [1, 2, 3]; let s: i32 = 0; for n in arr { s = s + n; } return s; }", accepts: true },
-    ModuleCase { name: "iteration on a scalar", source: "function main(): i32 { for n in 7 { } return 0; }", accepts: false },
-    ModuleCase { name: "tuple indexing", source: "function main(): i32 { let t = (1, 2, 3); return t.0; }", accepts: true },
-    ModuleCase { name: "heterogeneous tuple", source: "function main(): i32 { let t = (42, \"hi\"); let s: string = t.1; return t.0; }", accepts: true },
-    ModuleCase { name: "incorrect tuple field annotation", source: "function main(): i32 { let t = (42, 100); let s: string = t.0; return 0; }", accepts: false },
-    ModuleCase { name: "tuple index out of range", source: "function main(): i32 { let t = (1, 2); return t.5; }", accepts: false },
-    ModuleCase { name: "break inside while", source: "function main(): i32 { let i: i32 = 0; while (i < 10) { if (i == 3) { break; } i = i + 1; } return i; }", accepts: true },
-    ModuleCase { name: "continue inside for", source: "function main(): i32 { let s: i32 = 0; for n in [1, 2, 3] { if (n == 2) { continue; } s = s + n; } return s; }", accepts: true },
-    ModuleCase { name: "break outside loop", source: "function main(): i32 { break; return 0; }", accepts: false },
-    ModuleCase { name: "continue outside loop", source: "function main(): i32 { continue; return 0; }", accepts: false },
-    ModuleCase { name: "string receiver method", source: "function (s: string) doubled(): string { return s + s; } function main(): i32 { let v: string = \"ab\"; let w: string = v.doubled(); return 0; }", accepts: true },
-    ModuleCase { name: "integer receiver method", source: "function (n: i32) twice(): i32 { return n * 2; } function main(): i32 { let x: i32 = 21; return x.twice(); }", accepts: true },
-    ModuleCase { name: "incorrect primitive receiver", source: "function (s: string) doubled(): string { return s + s; } function main(): i32 { let x: i32 = 5; let y: string = x.doubled(); return 0; }", accepts: false },
-    ModuleCase { name: "union receiver method", source: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function (sh: Shape) tag(): i32 { return 1; } function main(): i32 { let c = Circle { r: 3 }; return c.tag(); }", accepts: true },
-    ModuleCase { name: "lambda call", source: "function main(): i32 { let f = (x: i32): i32 => { return x + 1; }; return f(41); }", accepts: true },
-    ModuleCase { name: "incorrect lambda argument", source: "function main(): i32 { let f = (x: i32): i32 => { return x + 1; }; return f(\"hi\"); }", accepts: false },
-    ModuleCase { name: "map parameter", source: "function lookup(m: Map[string, i32], k: string): i32 { return 0; } function main(): i32 { return 0; }", accepts: true },
-    ModuleCase { name: "map lookup with fallback", source: "function lookup(m: Map[string, i32], k: string): i32 { return m.get_or(k, 0 - 1); } function main(): i32 { return 0; }", accepts: true },
-    ModuleCase { name: "map membership", source: "function check(m: Map[string, i32], k: string): boolean { return m.contains(k); } function main(): i32 { return 0; }", accepts: true },
-    ModuleCase { name: "map length", source: "function size(m: Map[string, i32]): i32 { return m.len(); } function main(): i32 { return 0; }", accepts: true },
-    ModuleCase { name: "incorrect function return", source: "function f(): i32 { return \"hello\"; } function main(): i32 { return 0; }", accepts: false },
-    ModuleCase { name: "incorrect branch return", source: "function f(x: i32): i32 { if (x < 0) { return true; } return x; } function main(): i32 { return 0; }", accepts: false },
-    ModuleCase { name: "union member return", source: "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function f(): Shape { return Circle { r: 5 }; } function main(): i32 { return 0; }", accepts: true },
-    ModuleCase { name: "nonmember return", source: "struct Circle { r: i32 } struct Triangle { b: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function f(): Shape { return Triangle { b: 3 }; } function main(): i32 { return 0; }", accepts: false },
-    ModuleCase { name: "incorrect receiver method return", source: "struct Circle { r: i32 } function (c: Circle) area(): boolean { return c.r; } function main(): i32 { return 0; }", accepts: false },
-  ];
-}
-
-function check_arithmetic_and_string_expressions(): test.TestOutcome {
-  let source = "let a = 1 + 2 * 3; let b = \"hi\" + \" there\"; let c = a < 10; let d = !c; return a + 1;";
-  let tokens = lexer.tokenize(source);
-  let stmts = parser.parse_program(tokens);
-  let typed = checker.check_program(stmts);
-  if (typed.tys.len() != 5) {
-    return test.fail("expected typed.tys.len() to equal 5");
-  }
-  if (!checker.type_eq(typed.tys[0], typeinfo.t_i32())) {
-    return test.fail("expected typed.tys[0] to have type i32");
-  }
-  if (!typeinfo.is_text(typed.tys[1])) {
-    return test.fail("expected a string or str type");
-  }
-  if (!checker.type_eq(typed.tys[2], typeinfo.t_bool())) {
-    return test.fail("expected typed.tys[2] to have type boolean");
-  }
-  if (!checker.type_eq(typed.tys[3], typeinfo.t_bool())) {
-    return test.fail("expected typed.tys[3] to have type boolean");
-  }
-  if (!checker.type_eq(typed.tys[4], typeinfo.t_i32())) {
-    return test.fail("expected typed.tys[4] to have type i32");
-  }
-  return test.pass();
-}
-
-function check_mixed_addition(): test.TestOutcome {
-  let source = "let x = 1 + \"no\";";
-  let tokens = lexer.tokenize(source);
-  let stmts = parser.parse_program(tokens);
-  let typed = checker.check_program(stmts);
-  if (typed.tys.len() != 1) {
-    return test.fail("expected typed.tys.len() to equal 1");
-  }
-  if (!checker.is_unknown(typed.tys[0])) {
-    return test.fail("expected the checker to report an unknown type");
-  }
-  return test.pass();
-}
-
-function check_references_before_and_after_binding(): test.TestOutcome {
-  let source = "let p = q; let q = 5; let r = q;";
-  let tokens = lexer.tokenize(source);
-  let stmts = parser.parse_program(tokens);
-  let typed = checker.check_program(stmts);
-  if (typed.tys.len() != 3) {
-    return test.fail("expected typed.tys.len() to equal 3");
-  }
-  if (!checker.is_unknown(typed.tys[0])) {
-    return test.fail("expected the checker to report an unknown type");
-  }
-  if (!checker.type_eq(typed.tys[1], typeinfo.t_i32())) {
-    return test.fail("expected typed.tys[1] to have type i32");
-  }
-  if (!checker.type_eq(typed.tys[2], typeinfo.t_i32())) {
-    return test.fail("expected typed.tys[2] to have type i32");
-  }
-  return test.pass();
-}
-
-function check_boolean_operators(): test.TestOutcome {
-  let source = "let f = true && false; let g = (1 < 2) || f;";
-  let tokens = lexer.tokenize(source);
-  let stmts = parser.parse_program(tokens);
-  let typed = checker.check_program(stmts);
-  if (typed.tys.len() != 2) {
-    return test.fail("expected typed.tys.len() to equal 2");
-  }
-  if (!checker.type_eq(typed.tys[0], typeinfo.t_bool())) {
-    return test.fail("expected typed.tys[0] to have type boolean");
-  }
-  if (!checker.type_eq(typed.tys[1], typeinfo.t_bool())) {
-    return test.fail("expected typed.tys[1] to have type boolean");
-  }
-  return test.pass();
-}
-
-function check_function_signature_and_call(): test.TestOutcome {
-  let source = "function add(x: i32, y: i32): i32 { return x + y; } function main(): i32 { return add(2, 3); }";
-  let mod = parser.parse_module(lexer.tokenize(source));
-  let typed = checker.check_module(mod);
-  if (!typed.all_well_typed) {
-    return test.fail("expected module to type-check");
-  }
-  if (typed.sigs.len() != 2) {
-    return test.fail("expected typed.sigs.len() to equal 2");
-  }
-  if (typed.sigs[0].name != "add") {
-    return test.fail("expected typed.sigs[0].name to equal \"add\"");
-  }
-  if (typed.sigs[0].param_types.len() != 2) {
-    return test.fail("expected typed.sigs[0].param_types.len() to equal 2");
-  }
-  if (!checker.type_eq(typed.sigs[0].param_types[0], typeinfo.t_i32())) {
-    return test.fail("expected typed.sigs[0].param_types[0] to have type i32");
-  }
-  if (!checker.type_eq(typed.sigs[0].ret_type, typeinfo.t_i32())) {
-    return test.fail("expected typed.sigs[0].ret_type to have type i32");
-  }
-  return test.pass();
-}
-
-function check_array_literal_and_index(): test.TestOutcome {
-  let source = "let a = [1, 2, 3]; return a[0];";
-  let stmts = parser.parse_program(lexer.tokenize(source));
-  let typed = checker.check_program(stmts);
-  if (typed.tys.len() != 2) {
-    return test.fail("expected typed.tys.len() to equal 2");
-  }
-  match (typed.tys[0]) {
-    typeinfo.TypeArray(ae) => {
-      if (!checker.type_eq(ae.elem, typeinfo.t_i32())) {
-        return test.fail("expected ae.elem to have type i32");
-      }
-    },
-    _ => {
-      return test.fail("expected an array type");
-    }
-  }
-  if (!checker.type_eq(typed.tys[1], typeinfo.t_i32())) {
-    return test.fail("expected typed.tys[1] to have type i32");
-  }
-  return test.pass();
-}
-
-function check_array_length(): test.TestOutcome {
-  let source = "let a = [\"x\", \"y\"]; return a.len();";
-  let stmts = parser.parse_program(lexer.tokenize(source));
-  let typed = checker.check_program(stmts);
-  if (!checker.type_eq(typed.tys[1], typeinfo.t_i32())) {
-    return test.fail("expected typed.tys[1] to have type i32");
-  }
-  return test.pass();
-}
-
-function check_heterogeneous_array_recovery(): test.TestOutcome {
-  let source = "let a = [1, \"oops\"]; return a[0];";
-  let stmts = parser.parse_program(lexer.tokenize(source));
-  let typed = checker.check_program(stmts);
-  if (!checker.type_eq(typed.tys[0], typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false })) {
-    return test.fail("expected an owned array of i32");
-  }
-  return test.pass();
-}
-
-function check_string_indexing(): test.TestOutcome {
-  let source = "let s = \"hi\"; return s[0];";
-  let stmts = parser.parse_program(lexer.tokenize(source));
-  let typed = checker.check_program(stmts);
-  if (!checker.type_eq(typed.tys[1], typeinfo.t_u8())) {
-    return test.fail("expected typed.tys[1] to have type u8");
-  }
-  return test.pass();
-}
-
-function check_checked_string_slice(): test.TestOutcome {
-  let source = "let s = \"hello\"; let t = s[1:4]; return 0;";
-  let stmts = parser.parse_program(lexer.tokenize(source));
-  let typed = checker.check_program(stmts);
-  match (typed.tys[1]) {
-    typeinfo.TypeUnion(union_type) => {
-      if (union_type.name != "Option") {
-        return test.fail("expected union_type.name to equal \"Option\"");
-      }
-      if (union_type.args.len() != 1 || !typeinfo.is_text(union_type.args[0])) {
-        return test.fail("expected one string type argument");
-      }
-    },
-    _ => {
-      return test.fail("expected an Option type");
-    }
-  }
-  return test.pass();
-}
-
-function check_unchecked_string_slice(): test.TestOutcome {
-  let source = "let s = \"hello\"; let t = slice_unchecked(s, 1, 4); return 0;";
-  let stmts = parser.parse_program(lexer.tokenize(source));
-  let typed = checker.check_program(stmts);
-  if (!typeinfo.is_text(typed.tys[1])) {
-    return test.fail("expected a string or str type");
-  }
-  return test.pass();
 }

@@ -163,22 +163,26 @@ function builtin_of(name: string): Option[Funcname] {
 // git stops at it when it reads the configuration (`userdiff_config`).
 pub function bad_entry(c: config.Config): Option[config.Entry] {
   for e in c.entries {
-    if (!e.name.starts_with("diff.")) {
-      continue;
-    }
-    let dot = e.name.last_index_of(".").unwrap_or(0);
-    if (dot <= 5) {
-      continue;
-    }
-    let key = slice_unchecked(e.name, dot + 1, e.name.len());
-    if (key == "binary" && e.maybe_bool() < 0 && e.value.to_ascii_lower() != "auto") {
-      return Some(e);
-    }
-    if (e.bare && (key == "funcname" || key == "xfuncname" || key == "textconv" || key == "wordregex" || key == "command" || key == "algorithm")) {
+    if (bad_setting(e)) {
       return Some(e);
     }
   }
   return None;
+}
+
+pub function bad_setting(e: config.Entry): boolean {
+  if (!e.name.starts_with("diff.")) {
+    return false;
+  }
+  let dot = e.name.last_index_of(".").unwrap_or(0);
+  if (dot <= 5) {
+    return false;
+  }
+  let key = slice_unchecked(e.name, dot + 1, e.name.len());
+  if (key == "binary" && e.maybe_bool() < 0 && e.value.to_ascii_lower() != "auto") {
+    return true;
+  }
+  return e.bare && (key == "funcname" || key == "xfuncname" || key == "textconv" || key == "wordregex" || key == "command" || key == "algorithm");
 }
 
 pub function none(): Drivers {

@@ -331,7 +331,7 @@ aarch64/draw_blend.ir	81039249
 aarch64/draw_blend.dr	8044588
 x86_64/draw_blend.text	1905
 x86_64/draw_blend.ir	87978018
-x86_64/draw_blend.dr	9192693
+x86_64/draw_blend.dr	9094445
 x86_64/draw_fill.text	1756
 x86_64/draw_fill.ir	71186449
 x86_64/draw_fill.dr	4671666

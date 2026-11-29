@@ -4,6 +4,7 @@ This module parses MPEG-1 and MPEG-2 Layer II headers.
 Header inspection does not validate the complete audio payload or its checksum.
 A free-format header has bitrate zero and extent zero.
 `resolve` sets that extent from a known unpadded extent, or from compatible headers that follow the frame.
+A negative extent is a header error. Discovery needs at least four bytes at the supplied offset.
 MPEG-2.5 is unsupported.
 
 ```fern
@@ -56,8 +57,14 @@ pub function parse(input: [u8], at: i32): Result[Header, pcm.AudioError] {
 
 // `base` is a known unpadded free-format extent, or zero to discover one in `input` after `at`.
 pub function resolve(input: [u8], at: i32, h: Header, base: i32, maximum: i32): Result[Header, pcm.AudioError] {
+  if (base < 0) {
+    return Err(pcm.Header);
+  }
   if (h.bitrate != 0) {
     return Ok(h);
+  }
+  if (base == 0 && (at < 0 || at > input.len() - 4)) {
+    return Err(pcm.Truncated);
   }
   let found = if (base > 0) { base } else { framing.discover(input[at:], framing.layered(2, if (h.version == 1) { 3 } else { 2 }, h.rate_index, h.channels == 1, h.padding, h.crc, 0), maximum)? };
   if (found > maximum) {
