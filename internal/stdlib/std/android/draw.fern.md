@@ -211,7 +211,9 @@ pub function (f: Frame) blit(src: Frame, x: i32, y: i32): void {
 
 function copy_rows(to: usize, from: usize, dst_stride: i32, src_stride: i32, width: i32, height: i32): void {
   for row in 0..height {
-    unsafe { __memcpy(to, from, width * 4); }
+    unsafe {
+      __memcpy(to, from, width * 4);
+    }
     to += (dst_stride * 4) as usize;
     from += (src_stride * 4) as usize;
   }
