@@ -1070,11 +1070,22 @@ pub function header_refusal(method: i32, path: string): string {
 pub function tail_of(own feed: Feed, n: i32): Result[(i64, u8[]), Fail] {
   let f = feed;
   while (!f.ended) {
-    if (f.buf.len() - f.at > n) {
-      f = Feed { ...f, at: f.buf.len() - n };
+    let chunk = f.read(READ_SIZE)?;
+    if (chunk.len() == 0) {
+      break;
     }
-    let need = f.buf.len() - f.at + READ_SIZE;
-    f = fill(f, need)?;
+    let start = f.start + f.buf.len() as i64;
+    let next = Feed { ...f, buf: chunk, at: 0, start: start };
+    if (chunk.len() < n) {
+      // Batch short reads before preserving the part of the old trailer we need.
+      next = fill(next, READ_SIZE)?;
+      let keep = (n - next.buf.len()).min(f.buf.len() - f.at);
+      if (keep > 0) {
+        let buf = __bytes_into(__alloc_u8(keep + next.buf.len()), 0, f.buf, f.buf.len() - keep, keep);
+        next = Feed { ...next, buf: __bytes_into(buf, keep, next.buf, 0, next.buf.len()), start: start - keep as i64 };
+      }
+    }
+    f = next;
   }
   let from = if (f.buf.len() - n > f.at) { f.buf.len() - n } else { f.at };
   return Ok((f.start + f.buf.len() as i64, array.slice(f.buf, from, f.buf.len())));
