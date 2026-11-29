@@ -110,8 +110,8 @@ selfhost/wasm32-wasi/string_scan.emit	1482
 selfhost/wasm32-wasi/string_slice.emit	599
 selfhost/wasm32-wasi/struct_drop.emit	1706
 selfhost/wasm32-wasi/tokenize.emit	948
-selfhost/wasm32-wasi/utf8_ingest_unchecked.emit	11126
-selfhost/wasm32-wasi/utf8_ingest_validated.emit	12697
+selfhost/wasm32-wasi/utf8_ingest_unchecked.emit	11352
+selfhost/wasm32-wasi/utf8_ingest_validated.emit	12923
 selfhost/x86-64-linux/array_append.emit	1227
 selfhost/x86-64-linux/array_index.emit	1231
 selfhost/x86-64-linux/array_scale_f64.emit	1415
@@ -196,7 +196,7 @@ selfhost/arm64-linux/draw_rgba.emit	2648
 selfhost/wasm32-wasi/draw_rgba.emit	3230
 selfhost/x86-64-linux/jpeg_decode.emit	17136
 selfhost/arm64-linux/jpeg_decode.emit	17331
-selfhost/wasm32-wasi/jpeg_decode.emit	32478
+selfhost/wasm32-wasi/jpeg_decode.emit	32831
 selfhost/x86-64-linux/draw_image.emit	1894
 selfhost/arm64-linux/draw_image.emit	2072
 selfhost/wasm32-wasi/draw_image.emit	1893
