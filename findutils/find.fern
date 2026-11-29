@@ -1265,7 +1265,7 @@ function perm_test(own ps0: Parser): Parser {
     how = if (a[0] == b'-') { 1 } else { 2 };
     spec = slice_unchecked(a, 1, a.len()) + "";
   }
-  if (spec.len() > 1 && spec[0] == b'+' && digit(spec[1] as i32)) {
+  if (how == 0 && spec.len() > 1 && spec[0] == b'+' && digit(spec[1] as i32)) {
     fail("invalid mode " + q(a));
   }
   let Some(ch) = mode.compile(spec) else {
@@ -1276,11 +1276,13 @@ function perm_test(own ps0: Parser): Parser {
     fail("invalid mode " + q(a));
   }
   let bits = ch.adjust(0, false, 0).mode;
-  if (how == 2 && bits == 0) {
+  let dir_bits = ch.adjust(0, true, 0).mode;
+  let zero_mask = bits == 0 && dir_bits == 0;
+  if (how == 2 && zero_mask) {
     warn("you have specified a mode pattern " + a + " (which is equivalent to /000). The meaning of -perm /000 has now been changed to be consistent with -perm -000; that is, while it used to match no files, it now matches all files.");
   }
-  let rate = if (how == 0) { 0.01 as f32 } else if (how == 1) { 0.2 as f32 } else if (bits == 0) { 0.9986 as f32 } else { 0.3 as f32 };
-  return add_node(ps, traits(Pred { ...node(P_PERM), a: how, num: bits as i64 }, rate, NEED_STAT | NEED_TYPE, false), "-perm");
+  let rate = if (how == 0) { 0.01 as f32 } else if (how == 1) { 0.2 as f32 } else if (zero_mask) { 0.9986 as f32 } else { 0.3 as f32 };
+  return add_node(ps, traits(Pred { ...node(P_PERM), a: how, num: bits as i64, num2: dir_bits as i64 }, rate, NEED_STAT | NEED_TYPE, false), "-perm");
 }
 
 function octal_value(s: string): i32 {
@@ -4172,13 +4174,14 @@ function eval_used(n: Node, st: FileStat): boolean {
 
 function eval_perm(n: Node, m: u32): boolean {
   let have = (m & 4095u32) as i64;
+  let bits = if ((m & S_IFMT) == S_IFDIR) { n.num2 } else { n.num };
   if (n.a == 0) {
-    return have == n.num;
+    return have == bits;
   }
   if (n.a == 1) {
-    return (have & n.num) == n.num;
+    return (have & bits) == bits;
   }
-  return n.num == 0i64 || (have & n.num) != 0i64;
+  return bits == 0i64 || (have & bits) != 0i64;
 }
 
 function size_units(size: i64, unit: i64): i64 {
