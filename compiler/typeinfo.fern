@@ -513,7 +513,7 @@ pub function lanes_kind(t: string): i32 {
 
 // The integer lane types of the portable tier.
 pub function integer_lane_types(): string[] {
-  return ["u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4"];
+  return ["u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "u64x2", "i64x2"];
 }
 
 // The type of one element of a lane type. An integer lane with no scalar
@@ -521,6 +521,9 @@ pub function integer_lane_types(): string[] {
 pub function lane_elem(l: TypeLanes): Type {
   if (l.kind == LANE_FLOAT) {
     return TypeFloat { width: l.width, polymorphic: false };
+  }
+  if (l.width == 64) {
+    return TypeI32 { is_char: false, width: 64, unsigned: l.kind == LANE_UNSIGNED, polymorphic: false };
   }
   if (l.kind == LANE_UNSIGNED && l.width != 16) {
     return TypeI32 { is_char: false, width: l.width, unsigned: true, polymorphic: false };
@@ -565,6 +568,12 @@ pub function vec_candidates(elem: string): string[] {
   if (elem == "u32") {
     return ["u32x4"];
   }
+  if (elem == "i64") {
+    return ["i64x2"];
+  }
+  if (elem == "u64") {
+    return ["u64x2"];
+  }
   return ["f64x2", "f32x4"];
 }
 
@@ -584,6 +593,12 @@ pub function lane_vec_spellings(lanes: string): string[] {
   }
   if (lanes == "u32x4") {
     return ["4", "u32"];
+  }
+  if (lanes == "i64x2") {
+    return ["2", "i64"];
+  }
+  if (lanes == "u64x2") {
+    return ["2", "u64"];
   }
   return [];
 }
@@ -615,6 +630,9 @@ pub function lanes_width(t: string): i32 {
   }
   if (t == "u32x4" || t == "i32x4") {
     return 32;
+  }
+  if (t == "u64x2" || t == "i64x2") {
+    return 64;
   }
   return 0;
 }

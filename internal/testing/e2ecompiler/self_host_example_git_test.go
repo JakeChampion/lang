@@ -201,6 +201,29 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			for _, mode := range []string{"--batch", "--batch-check"} {
 				t.Run(mode, func(t *testing.T) { gitInteractiveBatch(t, oracle, port, top, blob, mode) })
 			}
+			t.Run("byte directory records", func(t *testing.T) {
+				for _, file := range []string{".git", ".git/commondir"} {
+					work := t.TempDir()
+					meta := filepath.Join(work, "meta\xff\nname")
+					if err := os.Symlink(filepath.Join(top, ".git"), meta); err != nil {
+						t.Fatal(err)
+					}
+					record := "gitdir: " + meta
+					if file == ".git/commondir" {
+						if err := os.Mkdir(filepath.Join(work, ".git"), 0o755); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.WriteFile(filepath.Join(work, ".git/HEAD"), []byte(commit+"\n"), 0o644); err != nil {
+							t.Fatal(err)
+						}
+						record = meta
+					}
+					if err := os.WriteFile(filepath.Join(work, file), []byte(record+"\r\n"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					gitCompare(t, oracle, port, work, "", "cat-file", "-p", blob)
+				}
+			})
 			zero := strings.Repeat("0", len(commit))
 			cases := []struct {
 				stdin string
@@ -369,6 +392,23 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 				}
 			}
+			t.Run("config with byte comment", func(t *testing.T) {
+				path := filepath.Join(top, ".git", "config")
+				original, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, append(original, []byte("\n# raw \xff\n[core]\n abbrev = 12\n")...), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() {
+					if err := os.WriteFile(path, original, 0o644); err != nil {
+						t.Error(err)
+					}
+				})
+				gitCompare(t, oracle, port, top, "", "rev-parse", "--short", blob)
+				gitCompare(t, oracle, port, top, "", "cat-file", "-p", blob)
+			})
 			for _, value := range []string{"010", "0x10", "false", "auto", "3", "08"} {
 				if _, stderr, code := oracle.run(t, top, "", "config", "core.abbrev", value); code != 0 {
 					t.Fatal(stderr)

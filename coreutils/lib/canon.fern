@@ -1,7 +1,6 @@
 import "std/string";
 import "std/array";
 import "std/errno";
-import "./gnu";
 
 pub function existing(): i32 {
   return 0;
@@ -32,7 +31,18 @@ pub function canonicalize(name: string, mode: i32, logical: boolean): Result[str
         rname = wd;
       },
       Err(e) => {
-        return Err(e);
+        if let InvalidUtf8(_) = e {
+          match (walked_cwd()) {
+            Ok(wd) => {
+              rname = wd;
+            },
+            Err(failure) => {
+              return Err(failure.cause);
+            }
+          }
+        } else {
+          return Err(e);
+        }
       }
     }
   }
@@ -292,4 +302,62 @@ pub function byte_dir_names(names: Result[u8[][], IoError]): Result[string[], Io
       return Err(e);
     }
   }
+}
+
+// pwd reports where its directory walk failed. Canonicalization callers use
+// the underlying filesystem error for their own diagnostics.
+pub enum CwdOp { CwdStat, CwdRead, CwdLookup }
+
+pub struct CwdError { op: CwdOp, path: string, cause: IoError }
+
+function walk_stat(path: string): Result[FileStat, CwdError] {
+  return match (stat(path)) {
+    Ok(st) => Ok(st),
+    Err(e) => Err(CwdError { op: CwdStat, path: path, cause: e }),
+  };
+}
+
+pub function walked_cwd(): Result[string, CwdError] {
+  let root = walk_stat("/")?;
+  let here = walk_stat(".")?;
+  let name = "";
+  let prefix = "..";
+  while (!(here.dev == root.dev && here.ino == root.ino)) {
+    let entries: string[] = [];
+    match (byte_dir_names(read_dir_bytes(prefix))) {
+      Ok(es) => {
+        entries = es;
+      },
+      Err(e) => {
+        return Err(CwdError { op: CwdRead, path: prefix, cause: e });
+      }
+    }
+    let parent = walk_stat(prefix)?;
+    let found = "";
+    let matched = false;
+    let i = 0;
+    while (i < entries.len()) {
+      match (lstat(prefix + "/" + entries[i])) {
+        Ok(st) => {
+          if (st.ino == here.ino && st.dev == here.dev) {
+            found = entries[i];
+            matched = true;
+            break;
+          }
+        },
+        Err(_) => {}
+      }
+      i += 1;
+    }
+    if (!matched) {
+      return Err(CwdError { op: CwdLookup, path: prefix, cause: NotFound(prefix) });
+    }
+    name = "/" + found + name;
+    here = parent;
+    prefix += "/..";
+  }
+  if (name.len() == 0) {
+    return Ok("/");
+  }
+  return Ok(name);
 }

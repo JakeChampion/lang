@@ -156,12 +156,12 @@ function test_the_clock_is_the_simulations(): test.TestOutcome {
 function test_randomness_is_the_seeds(): test.TestOutcome {
   let a = __plat(7);
   let b = __plat(7);
-  let first = a.random_i32();
-  if (first != b.random_i32()) {
+  let first = a.next_i32();
+  if (first != b.next_i32()) {
     return test.fail("two sims from one seed drew differently");
   }
   let c = __plat(7);
-  c.random_i32();
+  c.next_i32();
   if (c.drv.rng_state() == __plat(7).drv.rng_state()) {
     return test.fail("a draw left the PRNG state where it was");
   }

@@ -1,0 +1,22 @@
+// spec: RH-53
+// An assignment on one branch gives the record the handle on that branch.
+// After the join the record can borrow the handle, so a use of it after the
+// close of the handle is refused.
+struct Sinks { writers: Writer[], n: i32 }
+
+function keep(path: string, add: boolean): Result[void, IoError] {
+  let w: Writer = open_writer(path)?;
+  let sinks = Sinks { writers: [], n: 0 };
+  if (add) {
+    sinks = Sinks { ...sinks, writers: [w] };
+  }
+  w.close()?;
+  if (sinks.writers.len() > 0) {
+    sinks.writers[0].write("x")?;
+  }
+  return Ok(());
+}
+
+function main(): i32 {
+  return 0;
+}

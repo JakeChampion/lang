@@ -26,6 +26,17 @@ func sedCases(t *testing.T) []invocation {
 	cases = append(cases, sedCaptureCases()...)
 	cases = append(cases, sedDebugCases()...)
 	cases = append(cases, sedUTF8Cases()...)
+	if rawByteNamesHeld(t) {
+		cases = append(cases, invocation{
+			name: "in-place backup through a raw-byte symlink target",
+			args: []string{"-i.bak", "--follow-symlinks", "s/original/edited/", "link"},
+			seedTree: func(t *testing.T, dir string) {
+				seedWrite(t, dir, "target\xff", "original\n")
+				seedSymlink(t, dir, "target\xff", "middle")
+				seedSymlink(t, dir, "middle", "link")
+			},
+		})
+	}
 	return cases
 }
 
@@ -271,6 +282,7 @@ func sedUTF8Cases() []invocation {
 		// glibc drops the territory and the modifier to find a locale, and
 		// compares the codeset by its aliases.
 		{"LC_ALL=C_XX.UTF-8"}, {"LC_ALL=C.UTF-8@euro"}, {"LC_ALL=C.UTF8"}, {"LC_ALL=C.u-t-f-8"}, {"LC_ALL=c.utf8"},
+		{"LC_ALL=", "LANG=C.UTF-8", "LC_TIME=french"}, {"LC_ALL=", "LANG=C.UTF-8", "LC_NUMERIC=GERMAN"},
 		{"LC_ALL=../C.utf8"}, {"LC_ALL=C.UTF-8", "LOCPATH=/nonexistent"},
 	} {
 		cases = append(cases, invocation{name: "locale from " + strings.Join(env, " "), args: []string{"s/./X/g;y/é/e/"}, stdin: "aé\xff\n", env: env})

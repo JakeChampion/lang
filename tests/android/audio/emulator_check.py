@@ -7,9 +7,12 @@ It grants RECORD_AUDIO, starts the app, and requires its diagnostics in
 logcat: the permission seen through JNI from the loop thread, a capture
 stream that read samples, a playback stream that wrote them, a stereo
 stream of music that took whole frames before and after a flush, and a
-timestamp and underrun diagnostics for each playback stream. It fails on a crash. OUT_DIR gets logcat.
+timestamp and underrun diagnostics for each playback stream. It fails on a crash. OUT_DIR gets logcat and run.json with the device build and APK identity.
 """
 
+import hashlib
+import json
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -38,7 +41,17 @@ def adb(*args):
 
 
 def main(apk, out):
-    subprocess.run(["mkdir", "-p", out], check=True)
+    directory = Path(out)
+    directory.mkdir(parents=True, exist_ok=True)
+    record = {
+        "apk_sha256": hashlib.sha256(Path(apk).read_bytes()).hexdigest(),
+        "model": adb("shell", "getprop", "ro.product.model").strip(),
+        "fingerprint": adb("shell", "getprop", "ro.build.fingerprint").strip(),
+        "android_release": adb("shell", "getprop", "ro.build.version.release").strip(),
+        "sdk": adb("shell", "getprop", "ro.build.version.sdk").strip(),
+        "abi": adb("shell", "getprop", "ro.product.cpu.abi").strip(),
+    }
+    (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     adb("install", "-r", "-g", apk)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
     adb("logcat", "-c")

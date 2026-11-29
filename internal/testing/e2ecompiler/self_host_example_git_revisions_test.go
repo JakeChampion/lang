@@ -126,6 +126,8 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 		"rev-parse ^HEAD", "rev-parse ^main~2", "rev-parse HEAD^@", "rev-parse HEAD~1^@", "rev-parse HEAD~1^!",
 		"rev-parse HEAD~1^-", "rev-parse HEAD~1^-1", "rev-parse HEAD~1^-2", "rev-parse HEAD~1^-3", "rev-parse HEAD^!x",
 		"rev-parse ..side", "rev-parse side..", "rev-parse ..", "rev-parse ...", "rev-parse HEAD..HEAD^{tree}", "rev-parse HEAD...HEAD^{tree}",
+		"rev-parse --show-object-format", "rev-parse --show-object-format=storage --show-object-format=input --show-object-format=output",
+		"rev-parse --show-object-format=bad", "rev-parse --show-object-format=", "rev-parse --verify --show-object-format HEAD",
 		"rev-parse --short HEAD~1..side", "rev-parse --short HEAD", "rev-parse --verify HEAD~1..side", "rev-parse --verify -q nosuch",
 		"rev-parse --verify --end-of-options HEAD", "rev-parse --end-of-options --short", "rev-parse --end-of-options -- HEAD",
 		"rev-parse --verify HEAD -- ignored", "rev-parse --verify -- HEAD", "rev-parse --verify -q --end-of-options --short",
@@ -169,6 +171,9 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					compare(dir, c)
 				}
 			}
+			if out, stderr, code := port.run(t, repo, "", "rev-parse", "--show-ref-format", "--show-object-format=compat"); out != "files\n\n" || stderr != "" || code != 0 {
+				t.Errorf("repository formats: got %q, %q, exit %d", out, stderr, code)
+			}
 			for _, c := range conflictCases {
 				compare(conflict, c)
 			}
@@ -177,6 +182,39 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 			}
 			compare(repo, "rev-parse --verify tree-tag^0")
 			compare(repo, "rev-parse --verify tree-tag~1")
+			t.Run("shallow boundaries", func(t *testing.T) {
+				head, stderr, code := oracle.run(t, repo, "", "rev-parse", "HEAD")
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				path := filepath.Join(repo, ".git", "shallow")
+				compare(repo, "rev-parse --is-shallow-repository")
+				for _, line := range []string{"", strings.ToUpper(strings.TrimSpace(head)) + "\xff\n", "bad\x00ignored\n"} {
+					if err := os.WriteFile(path, []byte(line), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					compare(repo, "rev-parse --git-dir --is-shallow-repository")
+					compare(repo, "rev-parse HEAD^")
+					compare(repo, "log --format=%H -2")
+				}
+			})
 		})
+	}
+}
+
+func TestSelfHostExampleGitShellQuote(t *testing.T) {
+	oracle := gitOracle(t)
+	cli := buildSelfHostCLI(t)
+	dir := t.TempDir()
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		port := gitPort(t, cli, target)
+		for _, args := range [][]string{nil, {""}, {"a b", "a'!b", "'!", "\t\n", "--", "--verify", "\xff"}} {
+			cmd := append([]string{"rev-parse", "--sq-quote"}, args...)
+			want, wantErr, wantCode := oracle.run(t, dir, "", cmd...)
+			got, gotErr, gotCode := port.run(t, dir, "", cmd...)
+			if got != want || gotErr != wantErr || gotCode != wantCode {
+				t.Errorf("%s %q: got (%q, %q, %d), want (%q, %q, %d)", target, args, got, gotErr, gotCode, want, wantErr, wantCode)
+			}
+		}
 	}
 }

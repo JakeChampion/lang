@@ -427,6 +427,7 @@ whole group are the next steps.
 | 7g | Integer lanes: the types `i8x16`, `u16x8`, `i16x8`, `u32x4` and `i32x4` in both front ends, the shifts, the multiply and the signed operations | done (#14731) |
 | 7h | Integer lanes: `std/simd` functions for the types of slice 7g | done (#14731) |
 | 7i | Integer lanes: the ops that widen and narrow, and the swizzle, from the IR to `std/simd` | done (#14731) |
+| 7j | Integer lanes of 64 bits: the types `u64x2` and `i64x2`, from the front ends to `std/simd` | done |
 | 7f | Integer lanes: the byte kernels of the stdlib and of `std/android/draw` on `u8x16`, each with a measured comparison | next (#14731) |
 | — | Splice record-returning leaves so `Dual` / `DoubleDouble` stop allocating per operation (#12931) | follow-on, `seminline` |
 
@@ -625,3 +626,49 @@ The gates are `TestSelfHostLaneIR` for the ops on each backend, the GNU as
 differentials for the new instructions, the conformance case
 `lanes_integer_shapes`, and two cases of the stdlib test that compare each
 lane with a scalar form.
+
+Slice 7j adds the types `u64x2` and `i64x2`. Each one is a keyword. The
+element of `u64x2` is `u64`, and the element of `i64x2` is `i64`.
+`Vec[2, u64]` is `u64x2`, and `Vec[2, i64]` is `i64x2`.
+
+These types have the forms of slice 7c and the shifts. `i64x2` also has the
+unary `-`.
+
+They have no `min`, `max`, `abs`, operator `*`, arithmetic that
+saturates, `avg`, widen, narrow or swizzle. Below AVX-512, x86-64 has no
+instruction for these. wasm has no minimum and no maximum of lanes of 64
+bits. A call to one of these builtins is E001, and the operator `*` is
+E009.
+
+The IR ops of slice 7b take the width 64, with seven exceptions. These are
+the ops that saturate, `viavg`, the minimums, the maximums, `viabs` and
+`vimul`. The IR verifier refuses them at the width 64. Each backend refuses
+them too.
+
+- **x86-64.** The add, the subtract, the compares and the shifts by a
+  count that fills with zeros are one instruction each. The unsigned
+  less-than changes the top bit of each lane with `vpxor`, and then
+  compares with `vpcmpgtq`. The mask is `movmskpd`.
+
+  The signed shift to the right has no instruction below AVX-512. With
+  `m` the sign of each lane from `vpcmpgtq`, the shift is
+  `((a ^ m) >> n) ^ m`, where `>>` is `vpsrlq`. The assembler learns
+  `vpsubq`, `vpcmpeqq`, and `vpsllq` and `vpsrlq` with the count in a
+  register.
+
+- **arm64.** Each op is one `.2d` instruction, except the mask. The mask
+  moves the top bit of each lane to bit 0 with `ushr #63`, and then joins
+  the two bits with `orr`.
+- **wasm.** Each op is one `i64x2` instruction, except the unsigned
+  less-than. That op changes the top bit of each lane with `v128.xor`, and
+  then compares with `i64x2.lt_s`. `watbin` learns the operations of
+  `i64x2`.
+
+`std/simd` has a function for each builtin, such as `simd.lt_u64x2` and
+`simd.shr_i64x2`.
+
+The gates are `TestSelfHostLaneIR`, `TestSelfHostWatbinSimdLanes` and the
+GNU as differentials. The conformance cases `lanes_long_ops`,
+`diag_e001_lane_long`, `diag_e009_lane_integer` and `diag_e038_lane_index`
+are also gates. Three cases of the stdlib test compare each lane with a
+scalar form.
