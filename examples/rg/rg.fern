@@ -961,7 +961,7 @@ function mode_name(o: flags.Options): string {
 
 // The logs of the settings: the host name and the format of the links, and
 // the count of the threads.
-function setting_logs(o: flags.Options, paths: string[]): void {
+function setting_logs(o: flags.Options, paths: string[], parsed: Result[ignore.Config, string]): void {
   if (o.log == 0) {
     return;
   }
@@ -972,6 +972,12 @@ function setting_logs(o: flags.Options, paths: string[]): void {
     logs.debug(o.log, module, file, 1264, "found wsl_prefix for hyperlink configuration: wsl$/" + d);
   }
   logs.debug(o.log, module, file, 1270, "hyperlink format: " + logs.quoted(o.hyperlink.text()));
+  if let Ok(cfg) = parsed {
+    let message = cfg.types.glob_log();
+    if (message != "") {
+      logs.debug(o.log, "globset", logs.source("globset-0.4.14", "lib.rs"), 453, message);
+    }
+  }
   if (o.globs.len() + o.iglobs.len() > 0) {
     let all: string[] = [];
     let ci: boolean[] = [];
@@ -1182,9 +1188,10 @@ function items_of(ctx: Ctx, o: flags.Options, cfg: ignore.Config, paths: string[
 
 function run(o: flags.Options, t0: i64): i32 {
   let paths = paths_of(o);
-  setting_logs(o, paths);
+  let parsed = config(o);
+  setting_logs(o, paths, parsed);
   let ctx = context_of(o, paths);
-  let cfg = match (config(o)) {
+  let cfg = match (parsed) {
     Ok(c) => c,
     Err(why) => {
       report_error(why);
