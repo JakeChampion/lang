@@ -3259,11 +3259,24 @@ function with_entry_homes(f: SFunc, a: Alloc, copies: EntryCopy[]): EntryHomes {
     order = order.append(k);
   }
   let los = order.map((k: i32): i32 => copies[k].lo);
+  // After position i, the cold rows hold one row for each copy at or before
+  // i, so their count gives the move of i.
+  let cold: i32[] = [];
+  let bump: i32[] = [];
+  for i in 0..a.cold.len() {
+    for at in los {
+      if (at == i) {
+        cold = cold.append(COLD_NONE);
+      }
+    }
+    cold = cold.append(a.cold[i]);
+    bump = bump.append(cold.len() - i - 1);
+  }
   let blocks = f.blocks;
   let reg_of = a.reg_of;
-  let def_pos = a.def_pos.map((x: i32): i32 => moved(los, x));
-  let lo = a.lo.map((x: i32): i32 => moved(los, x));
-  let hi = a.hi.map((x: i32): i32 => moved(los, x));
+  let def_pos = moved_all(bump, los.len(), a.def_pos);
+  let lo = moved_all(bump, los.len(), a.lo);
+  let hi = moved_all(bump, los.len(), a.hi);
   for i in 0..order.len() {
     let c = copies[order[i]];
     let p = c.plan;
@@ -3276,27 +3289,27 @@ function with_entry_homes(f: SFunc, a: Alloc, copies: EntryCopy[]): EntryHomes {
     reg_of = reg_of.append(c.reg);
     def_pos = def_pos.append(c.lo + i);
     lo = lo.append(c.lo + i);
-    hi = hi.append(moved(los, c.hi));
-  }
-  let cold: i32[] = [];
-  for i in 0..a.cold.len() {
-    for at in los {
-      if (at == i) {
-        cold = cold.append(COLD_NONE);
-      }
-    }
-    cold = cold.append(a.cold[i]);
+    hi = hi.append(moved(bump, los.len(), c.hi));
   }
   let out = Alloc { reg_of: reg_of, def_pos: def_pos, lo: lo, hi: hi, cold: cold };
   return EntryHomes { f: SFunc { ...f, blocks: blocks, nvals: f.nvals + order.len() }, alloc: out };
 }
 
-// Position `x` after the copies at the positions `los` go in.
-function moved(los: i32[], x: i32): i32 {
+// Position `x` after the copies go in. `bump` gives the move of each old
+// position, and a position after the last moves by all `n` copies.
+function moved(bump: i32[], n: i32, x: i32): i32 {
   if (x < 0) {
     return x;
   }
-  return x + los.filter((at: i32): boolean => at <= x).len();
+  return x + (if (x < bump.len()) { bump[x] } else { n });
+}
+
+function moved_all(bump: i32[], n: i32, xs: i32[]): i32[] {
+  let out: i32[] = [];
+  for x in xs {
+    out = out.append(moved(bump, n, x));
+  }
+  return out;
 }
 
 // The plans in the order that entry_homes gives them registers.
