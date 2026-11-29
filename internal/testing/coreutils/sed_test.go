@@ -879,6 +879,9 @@ func sedScriptCases() []invocation {
 // sedOptionCases: Files, options, w, r, R, e and in-place editing.
 func sedOptionCases() []invocation {
 	cases := []invocation{
+		{name: "list width narrowed", args: []string{"-n", "-l", "4294967300", "l"}, stdin: "abcdefghijklmn\n"},
+		{name: "list width overflows long", args: []string{"-n", "-l", "9223372036854775812", "l"}, stdin: "abcdefghijklmn\n"},
+		{name: "list width underflows long", args: []string{"-n", "-l", "-9223372041149743100", "l"}, stdin: "abcdefghijklmn\n"},
 		{name: "sed -n 2,3p;$= f3 f4", args: []string{"-n", "2,3p;$=", "f3", "f4"}, seedTree: sedTree},
 		{name: "sed -s -n 2,3p;$= f3 f4", args: []string{"-s", "-n", "2,3p;$=", "f3", "f4"}, seedTree: sedTree},
 		{name: "sed -s -n /2/,3p;F f3 f4", args: []string{"-s", "-n", "/2/,3p;F", "f3", "f4"}, seedTree: sedTree},

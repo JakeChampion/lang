@@ -131,10 +131,11 @@ type value struct {
 }
 
 type encoder struct {
-	inputs map[string]int
-	order  []string
-	defs   []string
-	err    error
+	hasDivision bool
+	inputs      map[string]int
+	order       []string
+	defs        []string
+	err         error
 }
 
 func (e *encoder) input(name string) value {
@@ -200,9 +201,13 @@ func (s *side) local(n int) value {
 func (s *side) define(w int, expr string) value {
 	name := s.tag + strconv.Itoa(s.temps)
 	s.temps++
-	// A fresh constant constrained to the result lets Z3 simplify each operation
-	// before substituting it into a consumer such as signed division.
-	s.e.defs = append(s.e.defs, fmt.Sprintf("(declare-const %s (_ BitVec %d))\n(assert (= %s %s))", name, w, name, expr))
+	if s.e.hasDivision {
+		// Constrain intermediates separately so Z3 simplifies the divisor before substitution.
+		s.e.defs = append(s.e.defs, fmt.Sprintf("(declare-const %s (_ BitVec %d))\n(assert (= %s %s))", name, w, name, expr))
+	} else {
+		// Inline expressions so Z3 can share equivalent terms in long arithmetic chains.
+		s.e.defs = append(s.e.defs, fmt.Sprintf("(define-fun %s () (_ BitVec %d) %s)", name, w, expr))
+	}
 	return value{term: name, width: w}
 }
 
@@ -303,12 +308,16 @@ func binary(kind int, a, b string, w int) (string, int) {
 }
 
 func Encode(p Pair) (string, error) {
+	e := &encoder{inputs: map[string]int{}}
 	for _, op := range append(append([]Op{}, p.Before...), p.After...) {
+		switch op.Kind {
+		case kDivS, kDivU, kRemS, kRemU:
+			e.hasDivision = true
+		}
 		if !Modelled(op) {
 			return "", fmt.Errorf("tv: %s is outside the model; Split keeps it out of every pair", op)
 		}
 	}
-	e := &encoder{inputs: map[string]int{}}
 	before := &side{e: e, tag: "b", locals: map[int]value{}}
 	after := &side{e: e, tag: "a", locals: map[int]value{}}
 	for _, op := range p.Before {

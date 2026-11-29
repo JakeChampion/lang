@@ -2866,7 +2866,18 @@ struct Fresh { rows: irtables.LowerState[], types: HelperType[], seen: util.Name
 // view that the array kernel in place cannot take.
 function view_helpers(f: ssasem.Func, done: util.NameIndex, own rows: irtables.LowerState[]): irtables.LowerState[] {
   let defs: ssa.SInst[] = [];
-  for h in ssabytes.state_helpers() {
+  let widths: i32[] = [];
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssasem.arr_slice()) {
+        let width = elem_width(typeinfo.array_elem(f.values[ins.result]));
+        if (!util.has_i32(widths, width)) {
+          widths = widths.append(width);
+        }
+      }
+    }
+  }
+  for h in ssabytes.state_helpers(widths) {
     if (done.has(h.name)) {
       continue;
     }

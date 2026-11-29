@@ -198,6 +198,23 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			t.Run("absolute pathspecs", func(t *testing.T) {
+				outside := t.TempDir()
+				alias := filepath.Join(outside, "worktree")
+				loop := filepath.Join(outside, "loop")
+				if err := os.Symlink("loop", loop); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(top, alias); err != nil {
+					t.Fatal(err)
+				}
+				for _, dir := range []string{top, filepath.Join(top, "d")} {
+					for _, path := range []string{top, filepath.Join(top, "a.txt"), filepath.Join(alias, "d"), outside, loop} {
+						gitCompare(t, oracle, port, dir, "", "ls-tree", "-r", "HEAD", "--", path)
+						gitCompare(t, oracle, port, dir, "", "log", "--format=%H", "--", path)
+					}
+				}
+			})
 			t.Run("unrelated object directory entries", func(t *testing.T) {
 				dir := filepath.Join(top, ".git", "objects", blob[:2])
 				for _, name := range []string{"other\xff", blob[2:8] + strings.Repeat("z", len(blob)-8)} {
@@ -215,6 +232,16 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				}
 				gitCompare(t, oracle, port, top, "", "cat-file", "-p", blob[:8])
 				gitCompare(t, oracle, port, top, blob[:8]+"\n", "cat-file", "--batch-check")
+			})
+			t.Run("cat-file tree path quoting", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				for _, value := range []string{"true", "false", "", "00", "invalid"} {
+					if _, stderr, code := oracle.run(t, work, "", "config", "core.quotePath", value); code != 0 {
+						t.Fatalf("setting core.quotePath: %s", stderr)
+					}
+					gitCompare(t, oracle, port, work, "", "cat-file", "-p", "HEAD:d")
+				}
 			})
 			for _, mode := range []string{"--batch", "--batch-check"} {
 				t.Run(mode, func(t *testing.T) { gitInteractiveBatch(t, oracle, port, top, blob, mode) })
@@ -278,6 +305,14 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-s", tree}},
 				{"", []string{"cat-file", "-t", "v1"}},
 				{"", []string{"cat-file", "-p", "v1"}},
+				{"", []string{"cat-file", "tag", "v1"}},
+				{"", []string{"cat-file", "commit", "v1"}},
+				{"", []string{"cat-file", "tree", "v1"}},
+				{"", []string{"cat-file", "blob", blob}},
+				{"", []string{"cat-file", "blob", "HEAD"}},
+				{"", []string{"cat-file", "--", "tree", "HEAD"}},
+				{"", []string{"cat-file", "tree", "--", "HEAD"}},
+				{"", []string{"cat-file", "unknown", "nosuch"}},
 				{"", []string{"cat-file", "-p", blob}},
 				{"", []string{"cat-file", "-s", blob}},
 				{"", []string{"cat-file", "-t", blob[:6]}},
@@ -287,6 +322,11 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-s", zero}},
 				{"", []string{"cat-file", "-e", "HEAD"}},
 				{"", []string{"cat-file", "-e", zero}},
+				{"info HEAD\ncontents " + blob + "\ninfo absent\n", []string{"cat-file", "--batch-command"}},
+				{"contents " + blob + "\x00flush\x00info HEAD", []string{"cat-file", "--batch-command", "-Z", "--buffer"}},
+				{"info HEAD\nunknown\n", []string{"cat-file", "--buffer", "--batch-command"}},
+				{"info HEAD\nflush\n", []string{"cat-file", "--batch-command"}},
+				{"\x00", []string{"cat-file", "-z", "--batch-command"}},
 				{"HEAD\nnosuch\n" + tree + "\n\nv1\n" + blob + "\n", []string{"cat-file", "--batch-check"}},
 				{"HEAD\nnosuch\n" + blob + "\nv1", []string{"cat-file", "--batch"}},
 				{"HEAD\x00line\nbreak\x00" + blob, []string{"cat-file", "--batch-check", "-z"}},
@@ -347,6 +387,10 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"ls-tree", "-z", "HEAD"}},
 				{"", []string{"ls-tree", "-z", "-r", "HEAD"}},
 				{"", []string{"ls-tree", "--abbrev", "HEAD"}},
+				{"", []string{"ls-tree", "--abbrev=0", "HEAD"}},
+				{"", []string{"ls-tree", "--abbrev= +6", "HEAD"}},
+				{"", []string{"ls-tree", "--abbrev=8", "--no-abbrev", "HEAD"}},
+				{"", []string{"ls-tree", "--abbrev=6x", "HEAD"}},
 				{"", []string{"ls-tree", "--abbrev=10", "-r", "HEAD"}},
 				{"", []string{"ls-tree", "--full-name", "HEAD"}},
 				{"", []string{"ls-tree", "--full-name", "-r", "HEAD"}},
@@ -608,6 +652,27 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 				gitCompare(t, oracle, port, top, "", "cat-file", "-p", "HEAD")
 			})
 			outside := t.TempDir()
+			for _, flags := range [][]string{
+				{"-s"}, {"-vs"}, {"--stat-only", "--no-verbose"},
+				{"-sv", "--no-stat-only"}, {"-s", "--no-stat-only"},
+				{"--stat-only=yes"}, {"--no-stat-only=yes"},
+				{"--v"}, {"--s"}, {"--verb", "--no-v"}, {"--stat", "--no-s"},
+				{"--o", run.format}, {"--obj=" + run.format}, {"--o=invalid", "--no-o"},
+				{"--v=yes"}, {"--no-stat=yes"}, {"--no-obj=bad"},
+				{"-vx"}, {"-vé"}, {"-\x01"}, {"-ve"}, {"-ver"}, {"-stat-only"},
+				{"-object-format"}, {"-no-verbose"}, {"-object-format=sha1"},
+				{"--unknown"}, {"--unknown=x"}, {"---a"}, {"--x\x01"},
+				{"--n"}, {"--no"}, {"--no-"}, {"--no-=x"}, {"--=x"}, {"--no=x"},
+				{"-v-verbose"}, {"-v\t"}, {"-v\n"},
+			} {
+				args := append([]string{"verify-pack"}, flags...)
+				gitCompare(t, oracle, port, top, "", append(args, idx)...)
+			}
+			gitCompare(t, oracle, port, top, "", "verify-pack", "-s", "missing.idx")
+			gitCompare(t, oracle, port, top, "", "verify-pack", "-v", "--no-verbose", idx)
+			gitCompare(t, oracle, port, top, "", "verify-pack", "--no-verbose", "--verbose", idx)
+			gitCompare(t, oracle, port, top, "", "verify-pack", "--verbose=yes", idx)
+			gitCompare(t, oracle, port, top, "", "verify-pack", "--no-verbose=no", idx)
 			gitCompare(t, oracle, port, outside, "", "index-pack", "--object-format=")
 			gitCompare(t, oracle, port, outside, "", "index-pack", "--object-format=unknown", "--object-format="+run.format, "p.pack")
 			gitCompare(t, oracle, port, outside, "", "verify-pack", "-v", "--object-format", run.format, idx)
@@ -710,6 +775,13 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 			compare("", "verify-pack", "-v", "--", emptyIndex)
 			compare("", "verify-pack", "--", emptyIndex)
 			compare("", "verify-pack", "-v", "--", emptyIndex, "nosuch.idx")
+			compare("", "verify-pack", "--end-of-options", emptyIndex)
+			compare("", "verify-pack", "--end-of-options")
+			compare("", "verify-pack", "-vh", emptyIndex)
+			compare("", "verify-pack", emptyIndex, "--help-all")
+			compare("", "verify-pack", "-v", "--end-of-options", emptyIndex, "--verbose", emptyIndex)
+			compare("", "verify-pack", "-s", "--", "--object-format=unknown")
+			compare("", "verify-pack", "-v", "-")
 
 			// Without the reverse index of git, the port sorts the offsets of the index.
 			revs, err := filepath.Glob(filepath.Join(top, ".git", "objects", "pack", "*.rev"))
@@ -797,6 +869,7 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 			rewriteFile(t, idx, changedIndex)
 			compare("", "verify-pack", idx)
 			compare("", "verify-pack", "-v", idx)
+			compare("", "verify-pack", "-s", idx)
 			rewriteFile(t, idx, originalIndex)
 
 			// A valid index checksum must not hide a bad CRC for an object.
@@ -809,6 +882,7 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 			rewriteFile(t, idx, badCRC)
 			compare("", "verify-pack", idx)
 			compare("", "verify-pack", "-v", idx)
+			compare("", "verify-pack", "-s", idx)
 			rewriteFile(t, idx, originalIndex)
 
 			// Git reconstructs the listing from packed data when the index points
@@ -820,6 +894,7 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 				rewriteFile(t, idx, badEntry)
 				compare("", "verify-pack", idx)
 				compare("", "verify-pack", "-v", idx)
+				compare("", "verify-pack", "-s", idx)
 				gitCompare(t, oracle, port, outside, "", "verify-pack", "--object-format="+run.format, idx)
 				gitCompare(t, oracle, port, outside, "", "verify-pack", "-v", "--object-format="+run.format, idx)
 			}

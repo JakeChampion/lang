@@ -5404,10 +5404,11 @@ function explain(dir: string, code: string): i32 {
   if let Ok(names) = read_dir(dir) {
     for n in names {
       if (n.len() > 3 && n.ends_with(".md")) {
-        codes = literate.insert_sorted(codes, slice_unchecked(n, 0, n.len() - 3).to_owned());
+        codes = codes.append(slice_unchecked(n, 0, n.len() - 3).to_owned());
       }
     }
   }
+  codes = util.sorted_strings(codes);
   if (codes.len() == 0) {
     eprint("fern: -explain: no explanations under " + dir);
     return 1;

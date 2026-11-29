@@ -116,6 +116,9 @@ pub function calculate(): i32 { return combine(Parts { a: 1, b: 2, c: 3, d: 4 },
 						}
 					}
 					sort.Strings(objs)
+					if tc.name == "byte-view" && strings.Contains(library, "__fn___sem_view_slice_16") {
+						t.Error("byte slicing emitted a 16-bit slice helper")
+					}
 					for _, h := range tc.helpers {
 						if !strings.Contains(library, h) {
 							t.Errorf("no library unit references %s", h)
