@@ -7069,7 +7069,7 @@ function scalar_conversion(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.
   if (encode) {
     return emit(r, ir.op_int_extend(ssasem.is_unsigned_int(ty) || ssasem.is_bool(ty)));
   }
-  return emit(r, ir.op_int_wrap(ssasem.is_unsigned_int(ty) || ssasem.is_bool(ty)));
+  return emit(r, ir.op_lane_wrap(ssasem.is_unsigned_int(ty) || ssasem.is_bool(ty)));
 }
 
 function return_scalar_words(own r: irtables.LowerState, b: ssa.SBlock): irtables.LowerState {
