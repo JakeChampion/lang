@@ -51,9 +51,17 @@ func TestCILintRunsOutsideTheFullSuiteQueue(t *testing.T) {
 		suite.with["lanes"] != "${{ needs.changes.outputs.lanes }}" {
 		t.Fatalf("full-suite caller must preserve lane selection, independent lint and secrets, and skip only when no lane is selected: %+v", suite)
 	}
-	// No label or event guard may reduce ordinary PRs to a smaller tier.
-	if strings.Contains(workflowSource(t, ciFile), "ci-full") {
-		t.Fatal("full suite must not require the ci-full label")
+	// No label or event guard may reduce ordinary PRs to a smaller tier. The
+	// `ci-full` label only adds lanes, in the script of the `changes` job.
+	for _, file := range []string{ciFile, ciSuiteFile} {
+		for _, job := range workflowJobs(t, file) {
+			if strings.Contains(job.keys["if"], "ci-full") {
+				t.Fatalf("%s: job %q runs only with the ci-full label; the full suite must not require it", file, job.id)
+			}
+		}
+	}
+	if !strings.Contains(workflowSource(t, ciFile), `why = "the pull request has the ci-full label"`) {
+		t.Fatal("the changes job no longer selects every lane for the ci-full label")
 	}
 	for scope, level := range permissionRequests(workflowSource(t, ciSuiteFile)) {
 		if suite.perms[scope] != level {
