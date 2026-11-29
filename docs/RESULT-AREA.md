@@ -1,6 +1,6 @@
 # Results in an area of the caller's frame
 
-Status: [plan] step 1 is in this change. Steps 2 and 3 are open. Tracking issue: #16964.
+Status: [plan] steps 1 and 2 are done. Step 3 is open. Tracking issue: #16964.
 
 ## The problem
 
@@ -21,7 +21,8 @@ A larger value takes a box. The TLS server has two such sites in each
 request:
 
 - `handshake.__opened` returns `Ok(Absorbed { conn: Conn, out: Out })`. The
-  `Out` of four fields is new in each call, so the result needs six words.
+  pair words carry `conn` and `out`, but the `Out` of four fields is new in
+  each call. A result without the box of `Out` needs six words.
 - `server.__read` returns a `Step` of five fields in a `Result`, with a
   nested `Session`.
 
@@ -42,8 +43,12 @@ over a frame.
 The parts of a value are its fields, in order, with each nested record
 replaced by its own parts. A part is a scalar or a reference that is not a
 view and has no finalizer. A value with a view or a finalizer stays a box.
-An enum (step 2) has its tag as part 0, and the parts of each variant after
-it. Two variants share the words after the tag.
+An enum (step 2) has its tag as part 0, and the parts of the payload of each
+variant after it. Two variants share the words after the tag.
+
+The parts of a payload are the fields of a record
+(`semscalarreturn.area_fields`), or else the payload itself. A field that is
+a record stays one counted reference until step 3.
 
 ### The callee
 
@@ -51,6 +56,10 @@ it. Two variants share the words after the tag.
 after its other parameters. At each return of a value `v`, it writes each part `i`
 of `v` with `__area_set:i` and returns no value. A reference part goes to
 the area with its count, as a counted lane does.
+
+An enum callee (`sempair.area_enum_callee`) writes the tag and the parts of
+the variant at a return of a construction. At any other return, it tests the
+variant, and each variant writes its own parts.
 
 ### The caller
 
@@ -61,6 +70,18 @@ only reads fields keeps the parts: the passes that remove a record that is
 only read remove the rebuilt record (`semcse`, `sempair.donors`). A
 reference part read from the area is a fresh reference, with the count
 that the callee gave.
+
+The caller of an enum callee (`sempair.rebuild_area_enum`) reads the tag
+from word 0. It then reads the parts of each variant in its own branch.
+The branches join one construction for each variant, as for a result in the
+pair words. A match on the call reads the payload from those constructions,
+so neither the enum nor the payload is built.
+
+An enum result goes to an area only where its payloads split
+(`sempair.taken_apart`). Some callees do not build each payload that they
+return. A caller that keeps the payload of such a callee whole keeps the
+pair words.
+There the payload is one reference and is not built again.
 
 ### The lowering
 
@@ -114,10 +135,11 @@ The area is not a box, so nothing releases it.
 
 1. A record result of more than four parts, or with a nested record, at
    direct calls. The caller only reads the parts.
-2. An enum result, with the tag in part 0. This removes the box of
-   `handshake.__opened`.
-3. The `Step` of `server.__read`, and the callers that keep the value whole
-   or give it on.
+2. An enum result, with the tag in part 0, where a payload is a record of
+   three or more parts (`TestSelfHostResultAreaEnum`).
+3. Nested records, which remove the box of `Out` from `handshake.__opened`
+   and the boxes of the `Step` of `server.__read`. Also the callers that
+   keep the value whole or give it on.
 
 Each step is one pull request with its own test, on x86-64, arm64 and
 wasm32, under `FERN_LEAKCHECK`.

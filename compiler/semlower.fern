@@ -694,7 +694,7 @@ function physical_contracts(built: semsource.Built): ssasem.Contract[] {
       }
       if (at >= 0 && !semtypes.equal(p.func.result, out[at].result) && scalar_result(p.func, out[at].result)) {
         out = out.with(at, ssasem.Contract { ...out[at], result: p.func.result });
-      } else if (at >= 0 && typeinfo.is_void(p.func.result) && !typeinfo.is_void(out[at].result) && semscalarreturn.area_eligible(p.func, out[at].result)) {
+      } else if (at >= 0 && typeinfo.is_void(p.func.result) && !typeinfo.is_void(out[at].result) && (semscalarreturn.area_eligible(p.func, out[at].result) || semscalarreturn.area_enum(p.func, out[at].result))) {
         let modes = out[at].modes;
         if (modes.len() < p.func.params.len()) {
           modes = modes.append(ssasem.value_mode());
