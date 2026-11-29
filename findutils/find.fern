@@ -2152,7 +2152,17 @@ function ends_operand(t: Tok): boolean {
 // file, as an unquoted pattern that the shell expanded would.
 function stray(ps: Parser, a: string): void {
   gnu.error("paths must precede expression: `" + a + "'");
-  if let Ok(_) = access(a, 0) {
+  let exists = false;
+  if (target_os() == "wasi") {
+    if let Ok(_) = stat(a) {
+      exists = true;
+    }
+  } else {
+    if let Ok(_) = access(a, 0) {
+      exists = true;
+    }
+  }
+  if (exists) {
     gnu.error("possible unquoted pattern after predicate `" + ps.last_pred + "'?");
   }
   exit(1);
