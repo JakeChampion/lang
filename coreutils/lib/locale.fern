@@ -1,6 +1,7 @@
 import "core/cmp";
 import "std/string";
 import "std/u8";
+import "./gnulib_tables";
 
 // The locale that setlocale (LC_ALL, "") of the libc gives a program. The
 // libc loads each category from the files of the system, and when one
@@ -493,6 +494,92 @@ pub function glibc_width(table: u8[], cp: i32, nonprinting: i32 = 0): i32 {
     return nonprinting;
   }
   return table[k as i32] as i32;
+}
+
+// Whether a utility reads text as characters with the classes and the widths
+// of the target: a UTF-8 locale on Linux or on Darwin.
+pub function wide(): boolean {
+  return (target_os() == "linux" || target_os() == "darwin") && utf8();
+}
+
+// A character class of the target. On Linux it is the table of the locale
+// of glibc. On Darwin, GNU takes it from gnulib.
+pub struct Class { glibc: u8[], ranges: i32[] }
+
+pub function no_class(): Class {
+  return Class { glibc: [], ranges: [] };
+}
+
+// The class `blank` of the target, or no class when wide() is false.
+pub function blanks(): Class {
+  if (target_os() == "darwin") {
+    return Class { glibc: [], ranges: if (utf8()) { gnulib_tables.blank_ranges() } else { [] } };
+  }
+  return Class { glibc: glibc_blanks(), ranges: [] };
+}
+
+// Whether the class has a table, which it has when wide() is true and the
+// table of the locale loads.
+pub function loaded(c: Class): boolean {
+  return c.glibc.len() > 0 || c.ranges.len() > 0;
+}
+
+pub function member(c: Class, cp: i32): boolean {
+  if (c.ranges.len() > 0) {
+    return in_ranges(c.ranges, cp);
+  }
+  return glibc_class_member(c.glibc, cp);
+}
+
+// The column widths of the target. On Linux they are the table of the
+// locale of glibc. On Darwin, GNU takes them from gnulib.
+pub struct Widths { glibc: u8[], control: i32[], zero: i32[], two: i32[] }
+
+pub function no_widths(): Widths {
+  return Widths { glibc: [], control: [], zero: [], two: [] };
+}
+
+// The widths of the target, or no widths when wide() is false.
+pub function widths(): Widths {
+  if (target_os() == "darwin") {
+    if (!utf8()) {
+      return no_widths();
+    }
+    return Widths { glibc: [], control: gnulib_tables.control_ranges(), zero: gnulib_tables.zero_ranges(), two: gnulib_tables.wide_ranges() };
+  }
+  return Widths { ...no_widths(), glibc: glibc_widths() };
+}
+
+// The width of a code point, or `nonprinting` for one that does not print.
+pub function width(w: Widths, cp: i32, nonprinting: i32 = 0): i32 {
+  if (w.two.len() == 0) {
+    return glibc_width(w.glibc, cp, nonprinting);
+  }
+  if (cp < 0 || in_ranges(w.control, cp)) {
+    return nonprinting;
+  }
+  if (in_ranges(w.zero, cp)) {
+    return 0;
+  }
+  return if (in_ranges(w.two, cp)) { 2 } else { 1 };
+}
+
+// Whether `cp` is in one of the ranges, which are pairs of the first and the
+// last code point in ascending order.
+function in_ranges(ranges: i32[], cp: i32): boolean {
+  let lo = 0;
+  let hi = ranges.len() / 2;
+  while (lo < hi) {
+    let mid = (lo + hi) / 2;
+    if (cp > ranges[2 * mid + 1]) {
+      lo = mid + 1;
+    } else if (cp < ranges[2 * mid]) {
+      hi = mid;
+    } else {
+      return true;
+    }
+  }
+  return false;
 }
 
 // After an archive miss, glibc tries the alias in the archive and directories.
