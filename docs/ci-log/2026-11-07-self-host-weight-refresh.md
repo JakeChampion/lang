@@ -137,7 +137,7 @@ The refresh uses three runs on main.
 - [46128187569](https://github.com/JakeChampion/lang/actions/runs/46128187569),
   commit `b615fba2`. The self-host lane and its `verify` job were green.
 - [46283235458](https://github.com/JakeChampion/lang/actions/runs/46283235458),
-  commit `6267f026`. The full run was green.
+  commit `6267f026`, a green run.
 - [46293910034](https://github.com/JakeChampion/lang/actions/runs/46293910034),
   commit `82b5c5a6`. This is the run that failed. It has no row for the tests
   that worker 3 of shard 3 did not finish.
