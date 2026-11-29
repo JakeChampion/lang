@@ -12823,6 +12823,13 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
       s = s2;
     }
   }
+  let entered = ssa.entry_homes(f, alloc, ssa_saved_regs(alloc.reg_of), floats);
+  if (entered.f.nvals != f.nvals) {
+    f = entered.f;
+    alloc = entered.alloc;
+    imm = ssa_imms(f, s);
+    s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
+  }
   // Adding an instruction keeps the block indices and spill slots valid.
   let bp = ssa.block_positions(f);
   let saved = ssa_saved_regs(alloc.reg_of);
@@ -13544,26 +13551,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_worker_unmap(s);
   } else if (o.kind_tag >= ir.K_OPEN_DIR && o.kind_tag <= ir.K_DIR_OPEN_FILE) {
     s = emit_dir_op(o, s);
-  } else if (o.kind_tag == ir.K_PROCESS_ALIVE) {
-    s = s.write("    call __fn___fern_process_alive\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("process_alive");
-  } else if (o.kind_tag == ir.K_SIGNAL_SEND) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_signal_send\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("signal_send");
-  } else if (o.kind_tag == ir.K_SET_PROCESS_GROUP) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_set_process_group\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("set_process_group");
-  } else if (o.kind_tag == ir.K_SET_PRIORITY) {
-    s = s.write("    call __fn___fern_set_priority\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("set_priority");
-  } else if (o.kind_tag == ir.K_RLIMIT_NOFILE) {
-    s = s.write("    call __fn___fern_rlimit_nofile\n    pushq %rax\n");
-    s = s.need("rlimit_nofile");
   } else if (o.kind_tag == ir.K_DISABLE_CORE_DUMPS) {
     s = s.write("    call __fn___fern_disable_core_dumps\n    pushq %rax\n");
     s = s.need("disable_core_dumps");
@@ -13583,13 +13570,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.need("ct_mark");
   } else if (o.kind_tag == ir.K_VG_REQUEST) {
     s = s.write("    popq %rax\n    xorl %edx, %edx\n    rolq $3, %rdi\n    rolq $13, %rdi\n    rolq $61, %rdi\n    rolq $51, %rdi\n    xchgq %rbx, %rbx\n    pushq %rdx\n");
-  } else if (o.kind_tag == ir.K_SIGNAL_IGNORE || o.kind_tag == ir.K_SIGNAL_DEFAULT) {
-    let sig_fn = "signal_ignore";
-    if (o.kind_tag == ir.K_SIGNAL_DEFAULT) {
-      sig_fn = "signal_default";
-    }
-    s = s.write("    call __fn___fern_" + sig_fn + "\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need(sig_fn);
   } else if (o.kind_tag == ir.K_SIGNAL_CATCH || o.kind_tag == ir.K_SIGNAL_CATCH_INTERRUPTING) {
     let restart = "1";
     if (o.kind_tag == ir.K_SIGNAL_CATCH_INTERRUPTING) {
@@ -13598,9 +13578,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    popq %rdi\n    pushq $" + restart + "\n    leaq __fern_sig_return(%rip), %rax\n    pushq %rax\n    leaq __fern_sig_catcher(%rip), %rax\n    pushq %rax\n    pushq %rdi\n");
     s = s.write("    call __fn___fern_signal_catch\n    addq $32, %rsp\n    pushq %rax\n");
     s = s.need("signal_catch");
-  } else if (o.kind_tag == ir.K_SIGNAL_RAISE) {
-    s = s.write("    call __fn___fern_signal_raise\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("signal_raise");
   } else if (o.kind_tag == ir.K_SIGNAL_TAKEN) {
     s = s.write("    popq %rdi\n    call __fern_signal_taken\n    pushq %rax\n");
     s = s.need("signal_taken");
@@ -13713,13 +13690,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    call __fn___fern_setgroups\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need("setgroups");
-  } else if (o.kind_tag == ir.K_SIGNAL_MASK) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_signal_mask\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("signal_mask");
-  } else if (o.kind_tag == ir.K_SIGNAL_DISPOSITION) {
-    s = s.write("    call __fn___fern_signal_disposition\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("signal_disposition");
   } else if (o.kind_tag == ir.K_CREATE_LINK) {
     s = s.write("    popq %rsi\n    popq %rdi\n");
     s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_create_link\n    addq $16, %rsp\n    pushq %rax\n");
@@ -13893,12 +13863,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.need("heap");
     s = s.need("reader");
     s = s.need("writer_nonblocking");
-  } else if (o.kind_tag == ir.K_SLEEP_MS) {
-    s = s.write("    call __fn___fern_sleep_ms\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("sleep_ms");
-  } else if (o.kind_tag == ir.K_SLEEP_NS) {
-    s = s.write("    call __fn___fern_sleep_ns\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("sleep_ns");
   } else if (o.kind_tag == ir.K_DYN_BOX) {
     s = emit_ir_op_dyn_box(o, s);
   } else {

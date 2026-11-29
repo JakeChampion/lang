@@ -6,10 +6,10 @@ import "std/option";
 import "std/pcre";
 import "std/regex";
 
-pub struct Matcher { rx: regex.Regex, pc: Option[pcre.Pcre], error: Cell[string], strip_cr: boolean }
+pub struct Matcher { rx: regex.Regex, pc: Option[pcre.Pcre], names: string[], error: Cell[string], strip_cr: boolean }
 
 pub function of_regex(rx: regex.Regex): Matcher {
-  return Matcher { rx: rx, pc: None, error: cell_new(""), strip_cr: false };
+  return Matcher { rx: rx, pc: None, names: [], error: cell_new(""), strip_cr: false };
 }
 
 // A matcher of PCRE2. `none` is a regex that matches nothing, and no
@@ -17,7 +17,7 @@ pub function of_regex(rx: regex.Regex): Matcher {
 // without it, as the line searcher of ripgrep gives a line of --crlf
 // without its CRLF.
 pub function of_pcre(pc: pcre.Pcre, none: regex.Regex, strip_cr: boolean): Matcher {
-  return Matcher { rx: none, pc: Some(pc), error: cell_new(""), strip_cr: strip_cr };
+  return Matcher { rx: none, pc: Some(pc), names: group_names(pc), error: cell_new(""), strip_cr: strip_cr };
 }
 
 // Whether PCRE2 searches `text` without its last byte, a CR.
@@ -91,7 +91,7 @@ pub function (m: Matcher) captures_at(text: string, at: i32): Option[regex.Captu
     starts = starts.append(slots[2 * k]);
     ends = ends.append(slots[2 * k + 1]);
   }
-  return Some(regex.Captures { text: text, starts: starts, ends: ends, names: group_names(pc) });
+  return Some(regex.Captures { text: text, starts: starts, ends: ends, names: m.names });
 }
 
 // The name of each group from group 1, or "", as regex.Captures holds them.

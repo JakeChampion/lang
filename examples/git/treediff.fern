@@ -73,6 +73,9 @@ pub function interesting(items: string[], path: u8[], is_tree: boolean): i32 {
   let best = 0;
   for item in items {
     let n = item.len();
+    if (n == 0) {
+      return 2;
+    }
     let dir_item = n > 0 && item[n - 1] == b'/';
     let bare = if (dir_item) { objects.part(item, 0, n - 1) } else { item };
     // Git tries the literal path before interpreting its wildcard bytes.

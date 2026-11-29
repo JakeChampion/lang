@@ -338,7 +338,7 @@ function alias_of(entries: Alias[], name: string): string {
   return name;
 }
 
-function archived(name: string, category: string, archive: ArchiveLocale[]): Option[boolean] {
+function archive_record(name: string, archive: ArchiveLocale[]): Option[i64] {
   if (archive.len() == 0) {
     return None;
   }
@@ -351,10 +351,144 @@ function archived(name: string, category: string, archive: ArchiveLocale[]): Opt
   }
   for a in archive {
     if (a.name == key) {
-      return Some(category != "LC_CTYPE" || (if (p.has_codeset) { utf8_codeset(p.codeset) } else { archive_ctype_utf8(GLIBC_ARCHIVE, a.record) }));
+      return Some(a.record);
     }
   }
   return None;
+}
+
+function archived(name: string, category: string, archive: ArchiveLocale[]): Option[boolean] {
+  let Some(record) = archive_record(name, archive) else {
+    return None;
+  };
+  let p = explode(name);
+  return Some(category != "LC_CTYPE" || (if (p.has_codeset) { utf8_codeset(p.codeset) } else { archive_ctype_utf8(GLIBC_ARCHIVE, record) }));
+}
+
+// Item 12 holds widths. Item 17 indexes the class tables, with space at offset 5.
+function ctype_table(path: string, base: i64, length: i64, space: boolean): u8[] {
+  let empty: u8[] = [];
+  let Ok(rd) = open_reader(path) else {
+    return empty;
+  };
+  let head = read_at(rd, base, 80i64);
+  let items = u32_at(head, 4);
+  let item = 12i64;
+  if (space) {
+    let at = u32_at(head, 76);
+    if (items <= 17i64 || at < 8i64 + 4i64 * items || at + 4i64 > length) {
+      let _ = rd.close();
+      return empty;
+    }
+    item = u32_at(read_at(rd, base + at, 4i64), 0) + 5i64;
+  }
+  let offsets = read_at(rd, base + 8i64 + 4i64 * item, 8i64);
+  let start = u32_at(offsets, 0);
+  let end = u32_at(offsets, 4);
+  let valid = u32_at(head, 0) == 0x20090720i64 && item >= 0i64 && item + 1i64 < items && start >= 8i64 + 4i64 * items && end > start && end <= length;
+  let table = if (valid) { read_at(rd, base + start, end - start) } else { empty };
+  let _ = rd.close();
+  return table;
+}
+
+function glibc_ctype_table(space: boolean): u8[] {
+  let empty: u8[] = [];
+  if (target_os() != "linux" || !utf8()) {
+    return empty;
+  }
+  let name = category_name("LC_CTYPE");
+  let (dirs, from_env) = glibc_dirs();
+  let entries: ArchiveLocale[] = [];
+  if (!from_env) {
+    entries = archive_locales(GLIBC_ARCHIVE);
+  }
+  let record = archive_record(name, entries);
+  if let None = record {
+    name = alias_of(aliases(), name);
+    if (!plain_name(name)) {
+      return empty;
+    }
+    record = archive_record(name, entries);
+  }
+  if let Some(at) = record {
+    let Ok(rd) = open_reader(GLIBC_ARCHIVE) else {
+      return empty;
+    };
+    let pair = read_at(rd, at + 4i64, 8i64);
+    let _ = rd.close();
+    if (pair.len() != 8) {
+      return empty;
+    }
+    return ctype_table(GLIBC_ARCHIVE, u32_at(pair, 0), u32_at(pair, 4), space);
+  }
+  for variant in variants(explode(name)) {
+    for d in dirs {
+      let path = category_file(d + "/" + variant, "LC_CTYPE");
+      if (path != "") {
+        if let Ok(st) = stat(path) {
+          return ctype_table(path, 0i64, st.size, space);
+        }
+      }
+    }
+  }
+  return empty;
+}
+
+pub function glibc_widths(): u8[] {
+  return glibc_ctype_table(false);
+}
+
+pub function glibc_spaces(): u8[] {
+  return glibc_ctype_table(true);
+}
+
+// glibc's class tables store one bit per code point in the third level.
+pub function glibc_space(table: u8[], cp: i32): boolean {
+  let s1 = u32_at(table, 0);
+  let s2 = u32_at(table, 8);
+  if (s2 < 5i64 || s1 < s2 || s1 > 31i64 || cp < 0) {
+    return false;
+  }
+  let i = cp as i64 >> s1;
+  if (i >= u32_at(table, 4)) {
+    return false;
+  }
+  let a = u32_at(table, (20i64 + 4i64 * i) as i32);
+  let b = a + 4i64 * (cp as i64 >> s2 & u32_at(table, 12));
+  if (a <= 0i64 || b + 4i64 > table.len() as i64) {
+    return false;
+  }
+  let c = u32_at(table, b as i32);
+  let k = c + 4i64 * (cp as i64 >> 5i64 & u32_at(table, 16));
+  if (c <= 0i64 || k + 4i64 > table.len() as i64) {
+    return false;
+  }
+  return (u32_at(table, k as i32) & 1i64 << (cp as i64 & 31i64)) != 0i64;
+}
+
+// A glibc width trie has two tables of byte offsets followed by width bytes.
+// An absent branch and the byte 255 denote a nonprinting character.
+pub function glibc_width(table: u8[], cp: i32, nonprinting: i32 = 0): i32 {
+  let s1 = u32_at(table, 0);
+  let s2 = u32_at(table, 8);
+  if (s1 < 0i64 || s1 > 31i64 || s2 < 0i64 || s2 > s1) {
+    return nonprinting;
+  }
+  let i = cp as i64 >> s1;
+  if (i >= u32_at(table, 4)) {
+    return nonprinting;
+  }
+  let a = u32_at(table, (20i64 + i * 4i64) as i32);
+  let b = a + 4i64 * (cp as i64 >> s2 & u32_at(table, 12));
+  if (a <= 0i64 || b + 4i64 > table.len() as i64) {
+    return nonprinting;
+  }
+  let c = u32_at(table, b as i32);
+  let k = c + (cp as i64 & u32_at(table, 16));
+  if (c <= 0i64 || k >= table.len() as i64 || table[k as i32] == 255u8) {
+    return nonprinting;
+  }
+  return table[k as i32] as i32;
 }
 
 // After an archive miss, glibc tries the alias in the archive and directories.
@@ -392,7 +526,7 @@ function directory_loads_glibc(p: Parts, category: string, dirs: string[]): bool
         if (category == "LC_CTYPE" || utf8_codeset(p.codeset)) {
           return utf8_codeset(actual);
         }
-        return actual != "" && p.codeset.to_ascii_lower() == actual.to_ascii_lower();
+        return actual != "" && (!p.has_codeset || p.codeset.to_ascii_lower() == actual.to_ascii_lower());
       }
     }
     k += 1;

@@ -287,8 +287,13 @@ function take(own f: Feed, rd: Reader, size: i32, setdict: boolean, path: string
 // follows. The trailer is at the end, so the dictionary stays at the start.
 function job_bytes(t: Taken): u8[] {
   let n = t.dict.len();
-  let trailer: u8[] = [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8, if (t.more) { 1 as u8 } else { 0 as u8 }];
-  return t.dict.concat(t.cur).concat(trailer);
+  let end = n + t.cur.len();
+  let packet = __alloc_u8(end + 5);
+  packet = __bytes_into(packet, 0, t.dict, 0, n);
+  packet = __bytes_into(packet, n, t.cur, 0, t.cur.len());
+  packet = packet.with(end, n as u8).with(end + 1, (n >> 8) as u8);
+  packet = packet.with(end + 2, (n >> 16) as u8).with(end + 3, (n >> 24) as u8);
+  return packet.with(end + 4, if (t.more) { 1 as u8 } else { 0 as u8 });
 }
 
 // A worker compresses the job and takes the check of its input, so the
@@ -324,6 +329,15 @@ function index_of(xs: i32[], x: i32): i32 {
 
 function without[T](xs: T[], at: i32): T[] {
   return array.slice(xs, 0, at).concat(array.slice(xs, at + 1, xs.len()));
+}
+
+// Finished jobs are found by ticket, so their waiting order is immaterial.
+function remove_finished[T](own xs: T[], at: i32): T[] {
+  let last = xs.len() - 1;
+  if (at != last) {
+    xs = xs.with(at, xs[last]);
+  }
+  return xs.truncate(last);
 }
 
 // parallel_compress: a job for each `layout.job_size` bytes of the input, each with
@@ -381,8 +395,8 @@ function parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer, path
         }
         clen += out.bytes.len() as i64;
       }
-      done_numbers = without(done_numbers, at);
-      done = without(done, at);
+      done_numbers = remove_finished(done_numbers, at);
+      done = remove_finished(done, at);
       written += 1;
       at = index_of(done_numbers, written);
     }
@@ -553,8 +567,8 @@ function rsync_parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer
         }
         clen += bytes.len() as i64;
       }
-      done_numbers = without(done_numbers, at);
-      done = without(done, at);
+      done_numbers = remove_finished(done_numbers, at);
+      done = remove_finished(done, at);
       written += 1;
       at = index_of(done_numbers, written);
     }

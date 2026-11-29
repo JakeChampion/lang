@@ -486,11 +486,11 @@ function pad_right(s: string, width: i32): string {
 // report gives the first difference, at byte `at` of line `line`.
 function report(cfg: Cfg, run: Run, a: u8, b: u8, at: u64, line: u64): Run {
   let names = run.inputs[0].name + " " + run.inputs[1].name;
-  let text = names + " differ: char " + f"{at}" + ", line " + f"{line}" + "\n";
   if (cfg.print_bytes) {
-    text = names + " differ: byte " + f"{at}" + ", line " + f"{line}" + " is " + octal3(a) + " " + visible(a) + " " + octal3(b) + " " + visible(b) + "\n";
+    return output_line(run, names + " differ: byte " + f"{at}" + ", line " + f"{line}" + " is " + octal3(a) + " " + visible(a) + " " + octal3(b) + " " + visible(b) + "\n");
   }
-  return output_line(run, text);
+  // GNU diffutils configured with --disable-nls uses the POSIX wording.
+  return output_line(run, names + " differ: char " + f"{at}" + ", line " + f"{line}" + "\n");
 }
 
 function verbose_line(cfg: Cfg, run: Run, width: i32, a: u8, b: u8, at: u64): Run {

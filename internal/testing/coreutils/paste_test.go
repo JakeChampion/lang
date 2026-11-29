@@ -138,6 +138,14 @@ func pasteCases(t *testing.T) []invocation {
 		{name: "large serial", args: []string{"-s", bigA}},
 		{name: "stdin across read blocks", args: []string{"-", three}, stdin: strings.Repeat("row\n", 20000)},
 	}
+	for _, loc := range []string{"C", "C.UTF-8"} {
+		env := []string{"LC_ALL=" + loc}
+		cases = append(cases,
+			invocation{name: "serial character delimiters " + loc, env: env, args: []string{"-sd", `é\猫`, three}},
+			invocation{name: "parallel character delimiters " + loc, env: env, args: []string{"-d", `猫\0🌱`, empty, three, empty, two}},
+			invocation{name: "malformed delimiter " + loc, env: env, args: []string{"-sd", "\xc3猫", three}},
+		)
+	}
 	for _, tc := range e2eharness.PasteByteCases() {
 		files := map[string]string{
 			"a":     writeFile(t, dir, tc.Name+"-a", tc.A),

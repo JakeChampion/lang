@@ -574,6 +574,10 @@ pub function str_less(a: string, b: string): boolean {
   return a.len() < b.len();
 }
 
+pub function sorted_strings(xs: string[]): string[] {
+  return sorted_by(xs, (a: string, b: string): boolean => str_less(b, a));
+}
+
 // True when the bytes of `t` are in `s` at byte offset `at`.
 pub function str_eq_at(s: string, at: i32, t: string): boolean {
   let n = t.len();
