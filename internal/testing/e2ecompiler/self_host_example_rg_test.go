@@ -391,6 +391,7 @@ func rgLateCases() []rgCase {
 		"--colors bogus:fg:red foo a.txt", "--colors match:xx:red foo a.txt", "--colors match:fg foo a.txt",
 		"--colors match:style:x foo a.txt",
 		"--color always --hyperlink-format default -H foo a.txt",
+		"--color always --hyperlink-format vscode -n -H foo .link-test/byte-link",
 		"--color always --hyperlink-format vscode -j1 -n -H foo a.txt w.txt",
 		"--color always --hyperlink-format vscode -j1 --heading -n foo a.txt w.txt",
 		"--color always --hyperlink-format file -j1 --heading -n foo a.txt w.txt",
@@ -524,7 +525,8 @@ func rgLogCases() []rgCase {
 		"--trace --null-data foo a.txt", "--trace --crlf foo crlf.txt", "--debug --no-config foo a.txt",
 		"--debug --hyperlink-format vscode foo a.txt", "--debug --hostname-bin /bin/false foo a.txt", "--debug -g *.txt foo a.txt",
 		"--debug --trace foo a.txt", "--trace --debug foo a.txt", "--debug --files a.txt", "--debug --engine auto (?<=f)oo a.txt",
-		"--trace -", "--debug -j1 foo tree", "--trace -j1 foo tree", "--debug -j1 --hidden foo tree", "--debug -j1 -uu foo tree",
+		"--trace -", "--debug -j1 foo tree", "--debug -j1 -g *.txt -g !never foo tree", "--trace -j1 -g !*.txt foo tree", "--trace -j1 foo tree", "--debug -j1 --hidden foo tree", "--debug -j1 -uu foo tree",
+		"--debug -j1 -t txt foo tree", "--trace -j1 -T txt foo tree", "--debug -j1 --type-add z:*.txt --type-add z:*.go -t z --files tree",
 		"--debug -j1 --max-filesize 10 foo tree", "--debug -z foo z/raw.lz4", "--trace -z -j1 foo z/raw.br z/t.gz",
 	}
 	var cases []rgCase
@@ -620,41 +622,50 @@ func rgTree(t *testing.T, dir string) {
 		".global-ignore-home/.gitconfig": "[core]\n excludesFile\n = \" ~/ignore \"\n#\xff\n",
 		".global-ignore-home/ignore":     "a.txt\n",
 
-		"home/.keep":             "",
-		"tree/.git/info/exclude": "excluded.txt\n",
-		"tree/.gitignore":        "*.log\n/build/\n!keep.log\nsub/deep/\n# a comment\n\\#hash.txt\n",
-		"tree/.ignore":           "dot_ignored.txt\n",
-		"tree/.rgignore":         "!dot_ignored.txt\nrg_ignored.txt\n",
-		"tree/a.txt":             "foo here\nbar\n",
-		"tree/b.log":             "foo log\n",
-		"tree/keep.log":          "foo keep\n",
-		"tree/#hash.txt":         "foo hash\n",
-		"tree/build/out.txt":     "foo build\n",
-		"tree/src/build/x.txt":   "foo src build\n",
-		"tree/src/main.rs":       "fn foo() {}\n",
-		"tree/src/lib.c":         "int foo;\n",
-		"tree/src/Makefile":      "foo: bar\n",
-		"tree/sub/.gitignore":    "*.md\n",
-		"tree/sub/readme.md":     "foo md\n",
-		"tree/sub/y.txt":         "foo y\nfoo y again\n",
-		"tree/sub/deep/z.txt":    "foo deep\n",
-		"tree/.hidden.txt":       "foo hidden\n",
-		"tree/.hdir/h.txt":       "foo hdir\n",
-		"tree/dot_ignored.txt":   "foo dot\n",
-		"tree/rg_ignored.txt":    "foo rg\n",
-		"tree/excluded.txt":      "foo excluded\n",
-		"tree/bin.dat":           "foo\x00bar\n",
-		"tree/big.txt":           big.String(),
-		"tree/extra.ignore":      "a.txt\n",
-		"badignore/.ignore":      "before\n\xff\nafter\n",
-		"badignore/before":       "foo\n",
-		"badignore/after":        "foo\n",
-		"plain/.gitignore":       "*.txt\n",
-		"plain/p.txt":            "foo plain\n",
-		"plain/q.md":             "foo q\n",
-		"plain/nested/.ignore":   "r.md\n",
-		"plain/nested/r.md":      "foo r\n",
-		"plain/nested/s.md":      "foo s\n",
+		"linked/.git":                "gitdir: ../linked-admin\r\nignored\xff",
+		"linked/keep":                "",
+		"linked/skip":                "",
+		"linked-admin/commondir":     "../linked-common\nignored\xff",
+		"linked-common/info/exclude": "skip\n",
+		"badlinked/.git":             "gitdir: invalid\xff\n",
+		"badlinked/visible":          "",
+		"home/.keep":                 "",
+		"tree/.git/info/exclude":     "excluded.txt\n",
+		"tree/.gitignore":            "*.log\n/build/\n!keep.log\nsub/deep/\n# a comment\n\\#hash.txt\n",
+		"tree/.ignore":               "dot_ignored.txt\n",
+		"tree/.rgignore":             "!dot_ignored.txt\nrg_ignored.txt\n",
+		"tree/a.txt":                 "foo here\nbar\n",
+		"tree/b.log":                 "foo log\n",
+		"tree/keep.log":              "foo keep\n",
+		"tree/#hash.txt":             "foo hash\n",
+		"tree/build/out.txt":         "foo build\n",
+		"tree/src/build/x.txt":       "foo src build\n",
+		"tree/src/main.rs":           "fn foo() {}\n",
+		"tree/src/lib.c":             "int foo;\n",
+		"tree/src/Makefile":          "foo: bar\n",
+		"tree/sub/.gitignore":        "*.md\n",
+		"tree/sub/readme.md":         "foo md\n",
+		"tree/sub/y.txt":             "foo y\nfoo y again\n",
+		"tree/sub/deep/z.txt":        "foo deep\n",
+		"tree/.hidden.txt":           "foo hidden\n",
+		"tree/.hdir/h.txt":           "foo hdir\n",
+		"tree/dot_ignored.txt":       "foo dot\n",
+		"tree/rg_ignored.txt":        "foo rg\n",
+		"tree/excluded.txt":          "foo excluded\n",
+		"tree/bin.dat":               "foo\x00bar\n",
+		"tree/big.txt":               big.String(),
+		"tree/extra.ignore":          "a.txt\n",
+		"badignore/.ignore":          "before\n\xff\nafter\n",
+		"badignore/before":           "foo\n",
+		"badignore/after":            "foo\n",
+		"plain/.gitignore":           "*.txt\n",
+		"plain/p.txt":                "foo plain\n",
+		"plain/q.md":                 "foo q\n",
+		"plain/nested/.ignore":       "r.md\n",
+		"plain/nested/r.md":          "foo r\n",
+		"plain/nested/s.md":          "foo s\n",
+		"bytepaths/normal":           "foo\n",
+		"bytepaths/dir\xff/file\xfe": "foo\n",
 	}
 	for name, text := range files {
 		path := filepath.Join(dir, name)
@@ -664,6 +675,18 @@ func rgTree(t *testing.T, dir string) {
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, ".link-test"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".link-test", ".target\xff"), []byte("foo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(".target\xff", filepath.Join(dir, ".link-test", "byte-link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../tree/sub", filepath.Join(dir, ".link-test", "sub")); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.Symlink("a.txt", filepath.Join(dir, "tree", "link.txt")); err != nil {
 		t.Fatal(err)
@@ -680,6 +703,11 @@ func rgTree(t *testing.T, dir string) {
 func rgWalkCases() []rgCase {
 	in := func(dir, line string) rgCase { return rgCase{args: rgArgs(line), dir: dir, noStdin: true} }
 	return []rgCase{
+		in("linked", "--sort path --files"),
+		in("badlinked", "--sort path --files"),
+		in("badlinked", "--sort path --files --no-ignore-messages"),
+		in(".link-test", "--files --sort path sub"),
+		in(".link-test", "--files --sort path sub/../sub"),
 		in("tree", "-j1 foo"),
 		in("tree", "--sort path foo"),
 		in("tree", "--sort path -n foo ."),
@@ -706,6 +734,8 @@ func rgWalkCases() []rgCase {
 		in("plain", "--sort path --no-require-git foo"),
 		in("", "--sort path --ignore-file tree/extra.ignore foo tree"),
 		in("", "--sort path --ignore-file nofile foo tree"),
+		in("", "--files --null --sort path bytepaths"),
+		in("", "--sort path foo bytepaths"),
 		in("", "--files --sort path badignore"),
 		in("", "--no-ignore-dot --ignore-file badignore/.ignore --files --sort path badignore"),
 		in("", "--sort path --max-depth 1 foo tree"),

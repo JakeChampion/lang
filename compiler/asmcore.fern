@@ -4167,8 +4167,14 @@ function direct_need_deps(name: string): string[] {
     || name == "arr_push" || name == "arr_slice" || name == "str_own" || name == "str_borrow" || name == "str_grow"
     || name == "str_case" || name == "str_repeat"
     || name == "str_replace"
-    || name == "poll" || name == "task" || name == "set_args") {
+    || name == "poll" || name == "proc_exec_as" || name == "task" || name == "set_args") {
     return heap;
+  }
+  if (name == "proc_exec") {
+    return ["heap", "env"];
+  }
+  if (name == "termios_get") {
+    return ["heap", "arr_push_owned"];
   }
   if (name == "str_trim") {
     let dtrim: string[] = ["heap", "str_concat"];
@@ -6209,7 +6215,7 @@ pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begi
 }
 
 pub function ssa_host_bare(op: string): boolean {
-  return op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
+  return op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
 }
 
 pub function ssa_host_kind(op: string): boolean {
@@ -6224,6 +6230,7 @@ pub function ssa_host_need(op: string): string {
     "pipe", "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec", "remove_dir_all", "remove_file",
     "create_dir_all", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "clock_set",
     "hostname", "uname_field", "getcwd", "cpu_count", "getgroups", "environ",
+    "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "poll", "proc_exec", "proc_exec_as",
   ];
   for x in fs {
     if (x == op) {

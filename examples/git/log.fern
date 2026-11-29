@@ -438,7 +438,7 @@ function header(c: Commit, ctx: Context, form: string): string {
 // The lines of an entry of a reflog after the first line of a built-in
 // form other than "oneline" (`show_reflog_message` of git).
 pub function reflog_header(e: ReflogLine): string {
-  return "Reflog: " + e.selector + " (" + e.who + ")\nReflog message: " + e.message + "\n";
+  return "Reflog: " + e.selector + " (" + e.who + ")\nReflog message: " + e.message;
 }
 
 // True when the format has a placeholder `%G`, for which git checks the
@@ -690,7 +690,7 @@ function placeholder(c: Commit, ctx: Context, format: string, at: i32, auto: boo
     return match (format[at + 1]) {
       b'd' => (e.short, 2),
       b'D' => (e.selector, 2),
-      b's' => (e.message, 2),
+      b's' => (objects.part(e.message, 0, (e.message.len() - 1).max(0)), 2),
       b'n' => (p.name, 2),
       b'e' => (p.email, 2),
       b'N' => (m.name, 2),

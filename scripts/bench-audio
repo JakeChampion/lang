@@ -12,6 +12,7 @@ import platform
 import random
 import shutil
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,8 @@ CASES = [
     ("speech", 1),
     ("music", 2),
     ("noise", 2),
+    ("music-6ch", 6),
+    ("music-8ch", 8),
 ]
 
 
@@ -55,7 +58,7 @@ def signal(name, channels, frames):
                 envelope = max(0.0, math.sin(2 * math.pi * 4 * t)) if t % 1.5 < 1.05 else 0.0
                 voiced = 0.5 * math.sin(2 * math.pi * 700 * t) + 0.3 * math.sin(2 * math.pi * 1220 * t) + 0.2 * math.sin(2 * math.pi * 2600 * t)
                 value = int(voiced * envelope * 20000) + rng.randrange(-24, 25)
-            elif name == "music":
+            elif name in ("music", "music-6ch", "music-8ch"):
                 chord = [220.0, 277.18, 329.63] if int(t * 2) % 2 == 0 else [196.0, 246.94, 293.66]
                 tone = sum(math.sin(2 * math.pi * f * h * t + channel * 0.3) / h for f in chord for h in (1, 2, 3))
                 value = int(tone * 4800) + rng.randrange(-64, 65)
@@ -63,6 +66,17 @@ def signal(name, channels, frames):
                 value = rng.randrange(-32768, 32768)
             out.append(max(-32768, min(32767, value)))
     return out
+
+
+def pcm_checksum(path, samples):
+    if path.stat().st_size != 4 * samples:
+        raise SystemExit(f"{path.name}: whole-file decode expected {samples} PCM samples")
+    checksum = 2166136261
+    with path.open("rb") as pcm:
+        while chunk := pcm.read(65536):
+            for (value,) in struct.iter_unpack("<I", chunk):
+                checksum = ((checksum ^ value) * 16777619) & 0xffffffff
+    return checksum
 
 
 def fields(output):
@@ -109,7 +123,7 @@ def main():
         stdlib = args.stdlib.resolve()
         subprocess.run([str(compiler), "-stdlib", str(stdlib), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/qoa_decode.fern")], check=True)
-        sources = [ROOT / "scripts/bench-audio", ROOT / "scripts/audio-reference/qoa_bench.c",
+        sources = [ROOT / "scripts/bench-audio", ROOT / "scripts/audio-reference/qoa_bench.c", ROOT / "scripts/audio-reference/qoa.c",
                    ROOT / "bench/audio/qoa_decode.fern", stdlib / "std/audio/qoa.fern.md"]
         result = {
             "schema": 3,
@@ -128,7 +142,7 @@ def main():
             "reference_sha256": sha(temp / "reference"),
             "fern_sha256": sha(fern),
             "source_sha256": {path.name if not path.is_relative_to(ROOT) else str(path.relative_to(ROOT)): sha(path) for path in sources},
-            "measurement": "decode of every frame into reusable output, four warmup rounds; file read and decoder setup excluded; checksum pass after the timed region",
+            "measurement": "decode of every frame into reusable output, four warmup rounds; file read and decoder setup excluded; checksum pass after the timed region, verified against a whole-file reference decode",
             "frame_latency": "a second pass of the same rounds after the throughput region times each frame decode; "
                              "each percentile is nearest-rank within a trial, then the median across trials; the maximum is across all trials",
             "output_storage": "Fern: interleaved signed 32-bit PCM. C: interleaved signed 16-bit PCM. The checksum hashes each sample as a sign-extended 32-bit value",
@@ -143,25 +157,29 @@ def main():
                 output.setsampwidth(2)
                 output.setframerate(48000)
                 output.writeframes(b"".join(s.to_bytes(2, "little", signed=True) for s in signal(name, channels, args.frames)))
-            subprocess.run([str(temp / "encode"), str(source), str(encoded)], check=True)
+            decoded = temp / (name + ".pcm")
+            subprocess.run([str(temp / "encode"), str(source), str(encoded), str(decoded)], check=True)
+            checksum = pcm_checksum(decoded, args.frames * channels)
+            decoded.unlink()
+            samples = args.frames * channels * args.rounds
             rows = {"fern": [], "c": []}
             for trial in range(args.trials):
                 for side in (["fern", "c"] if trial % 2 == 0 else ["c", "fern"]):
                     binary = fern if side == "fern" else temp / "reference"
                     run = subprocess.run([str(binary), str(encoded), str(args.rounds)], check=True, capture_output=True, text=True, timeout=600)
-                    rows[side].append(fields(run.stdout))
-            checksums = {row["checksum"] for side in rows.values() for row in side}
-            if len(checksums) != 1:
-                raise SystemExit(name + ": checksums differ: " + str(checksums))
+                    row = fields(run.stdout)
+                    if row["samples"] != samples or row["checksum"] != checksum:
+                        raise SystemExit(f"{name}: {side} trial {trial + 1} reported {row['samples']} samples "
+                                         f"and checksum {row['checksum']}, expected {samples} and {checksum}")
+                    rows[side].append(row)
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
-            samples = rows["fern"][0]["samples"]
             qoa_frames = args.rounds * math.ceil(args.frames / 5120)
             case = {
                 "channels": channels,
                 "wav_sha256": sha(source),
                 "qoa_sha256": sha(encoded),
                 "encoded_bytes": encoded.stat().st_size,
-                "checksum": checksums.pop(),
+                "checksum": checksum,
                 "median_ns_per_sample": {side: value / samples for side, value in median.items()},
                 "fern_over_c": median["fern"] / median["c"],
                 "fern_allocs_per_frame": rows["fern"][0]["allocs"] / qoa_frames,

@@ -90,21 +90,39 @@ function put_line(text: string): void {
   put((text + "\n").bytes());
 }
 
+struct RepoSetup { repo: refs.Repo[], warning: string, error: string }
+
+function setup_repo(required: boolean, pack_command: boolean): RepoSetup {
+  let absent = RepoSetup { repo: [], warning: "", error: "" };
+  let r = match (refs.find(required)) {
+    Ok(found) => found,
+    Err(message) => { return RepoSetup { ...absent, error: message }; },
+  };
+  let why = r.config.format_warning(r.version);
+  if (why != "") {
+    if (required) {
+      return RepoSetup { ...absent, error: "fatal: " + why };
+    }
+    let warning = "warning: " + why;
+    if (pack_command && env("GIT_DIR").is_none()) {
+      warning += "\nwarning: ignoring git dir '.git': " + why;
+    }
+    return RepoSetup { ...absent, warning: warning };
+  }
+  if let Err(message) = r.abbrev {
+    return RepoSetup { ...absent, error: message };
+  }
+  return RepoSetup { ...absent, repo: [r] };
+}
+
 // The repository, or the exit status after its message.
 function repo_or_fail(): (refs.Repo[], i32) {
-  return match (refs.find()) {
-    Ok(r) => match (r.abbrev) {
-      Ok(_) => ([r], 0),
-      Err(message) => {
-        eprint(message);
-        ([], 128)
-      },
-    },
-    Err(message) => {
-      eprint(message);
-      ([], 128)
-    },
-  };
+  let setup = setup_repo(true, false);
+  if (setup.error != "") {
+    eprint(setup.error);
+    return ([], 128);
+  }
+  return (setup.repo, 0);
 }
 
 // ---- hash-object ----
@@ -175,20 +193,15 @@ function hash_object(argv: string[]): i32 {
   if (a.bad.len() > 0) {
     return usage();
   }
-  let repo: refs.Repo[] = [];
-  if (a.write) {
-    let (found, status) = repo_or_fail();
-    if (status != 0) {
-      return status;
-    }
-    repo = found;
-  } else if let Ok(r) = refs.find() {
-    if let Err(message) = r.abbrev {
-      eprint(message);
-      return 128;
-    }
-    repo = [r];
+  let setup = setup_repo(a.write, false);
+  if (setup.warning != "") {
+    eprint(setup.warning);
   }
+  if (setup.error != "") {
+    eprint(setup.error);
+    return 128;
+  }
+  let repo = setup.repo;
   if (a.stdin) {
     let body = match (io.read_all_stdin_bytes()) {
       Ok(bytes) => bytes,
@@ -205,7 +218,7 @@ function hash_object(argv: string[]): i32 {
     let body = match (read_file_bytes(file)) {
       Ok(bytes) => bytes,
       Err(e) => {
-        return fatal("could not open '" + shown_path(file) + "' for reading: " + why(e));
+        return fatal("could not open '" + shown_path(repo, file) + "' for reading: " + why(e));
       },
     };
     let status = hash_one(a, repo, body);
@@ -217,14 +230,8 @@ function hash_object(argv: string[]): i32 {
 }
 
 // The path as git names it in a message: from the top of the worktree.
-function shown_path(file: string): string {
-  if (file.starts_with("/")) {
-    return file;
-  }
-  return match (refs.find()) {
-    Ok(r) => r.prefix + file,
-    Err(_) => file,
-  };
+function shown_path(repo: refs.Repo[], file: string): string {
+  return if (file.starts_with("/") || repo.len() == 0) { file } else { repo[0].prefix + file };
 }
 
 // ---- cat-file ----
@@ -496,21 +503,49 @@ function is_alnum(b: u8): boolean {
 }
 
 // The options of rev-parse and the store after the reads.
-struct RevParse { store: store.Store, short: i32, verify: boolean, quiet: boolean, count: i32, last: string }
+struct RevParse { store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, sq: boolean, reversed: boolean, count: i32, last: string, fallback: string }
+
+// Positional arguments and flags are shell-quoted when --sq is active.
+function show_arg(p: RevParse, arg: string): void {
+  if (p.sq) {
+    put(("'" + arg.replace("'", "'\\''") + "' ").bytes());
+  } else {
+    put_line(arg);
+  }
+}
 
 // Prints a revision: the hash, or the short hash, with `^` before an
 // excluded one.
-function show_rev(p: RevParse, hash: string, excluded: boolean): void {
+function show_rev(p: RevParse, hash: string, excluded: boolean): RevParse {
   let shown = if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
-  put_line(if (excluded) { "^" + shown } else { shown });
+  if (excluded != p.reversed) {
+    put("^".bytes());
+  }
+  show_arg(p, shown);
+  return RevParse { ...p, fallback: "" };
+}
+
+// A pending default is consumed before the first pathname or at end of input.
+// An unknown default is silent unless the caller requires one revision.
+function show_default(r: refs.Repo, p: RevParse): (RevParse, boolean) {
+  if (p.fallback == "") {
+    return (p, false);
+  }
+  let named = rev.parse(r, p.store, p.fallback);
+  print_errors(named.errors);
+  let next = RevParse { ...p, fallback: "", store: named.store, error: named.died };
+  if (named.hash == "" || named.died != "") {
+    return (next, false);
+  }
+  return (show_rev(next, named.hash, false), true);
 }
 
 // The commit that `name` names, for a range: the hash, or "" after the
 // errors of git.
-function committish(r: refs.Repo, p: RevParse, name: string): (RevParse, string, boolean) {
+function committish(r: refs.Repo, p: RevParse, name: string): (RevParse, string) {
   let named = rev.parse_with(r, p.store, name, rev.COMMITTISH);
   print_errors(named.errors);
-  return (RevParse { ...p, store: named.store }, named.hash, named.died.len() > 0);
+  return (RevParse { ...p, store: named.store, error: named.died }, named.hash);
 }
 
 // `A..B`, `A...B`, `..B` and `A..`: true when `arg` is such a range of
@@ -526,17 +561,17 @@ function try_range(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, boolea
   if (start.len() == 0 && end.len() == 0 && !symmetric) {
     return (p, false);
   }
-  let (p1, a, _) = committish(r, p, if (start.len() == 0) { "HEAD" } else { start });
+  let (p1, a) = committish(r, p, if (start.len() == 0) { "HEAD" } else { start });
   if (a.len() == 0) {
     return (p1, false);
   }
-  let (p2, b, _) = committish(r, p1, if (end.len() == 0) { "HEAD" } else { end });
+  let (p2, b) = committish(r, p1, if (end.len() == 0) { "HEAD" } else { end });
   p = p2;
   if (b.len() == 0) {
     return (p, false);
   }
-  show_rev(p, b, false);
-  show_rev(p, a, !symmetric);
+  p = show_rev(p, b, false);
+  p = show_rev(p, a, !symmetric);
   if (!symmetric) {
     return (p, true);
   }
@@ -544,14 +579,14 @@ function try_range(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, boolea
   print_errors(ca.errors);
   let cb = rev.commit_of(ca.store, b);
   print_errors(cb.errors);
-  p = RevParse { ...p, store: cb.store };
+  p = RevParse { ...p, store: cb.store, error: if (ca.died != "") { ca.died } else { cb.died } };
   if (ca.hash.len() == 0 || cb.hash.len() == 0) {
     return (p, false);
   }
   let (g, bases) = walk.merge_bases(walk.graph_of(p.store), ca.hash, [cb.hash]);
   p = RevParse { ...p, store: g.store };
   for base in bases {
-    show_rev(p, base, true);
+    p = show_rev(p, base, true);
   }
   return (p, true);
 }
@@ -589,14 +624,14 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
   } else {
     return (p, false);
   }
-  let (p1, h, _) = committish(r, p, objects.part(arg, 0, at));
+  let (p1, h) = committish(r, p, objects.part(arg, 0, at));
   p = p1;
   if (h.len() == 0) {
     return (p, false);
   }
   let c = rev.commit_of(p.store, h);
   print_errors(c.errors);
-  p = RevParse { ...p, store: c.store };
+  p = RevParse { ...p, store: c.store, error: c.died };
   if (c.hash.len() == 0) {
     return (p, false);
   }
@@ -606,29 +641,114 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
     return (p, false);
   }
   if (mode != "@") {
-    show_rev(p, h, false);
+    p = show_rev(p, h, false);
   }
   for i in 0..node.parents.len() {
     if (exclude == 0 || i + 1 == exclude) {
-      show_rev(p, node.parents[i], mode != "@");
+      p = show_rev(p, node.parents[i], mode != "@");
     }
   }
   return (p, true);
 }
 
+// Git 2.56.1 lists the names in local_repo_env in this order.
+const LOCAL_REPO_ENV: string[] = [
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_CONFIG",
+  "GIT_CONFIG_PARAMETERS",
+  "GIT_CONFIG_COUNT",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_GRAFT_FILE",
+  "GIT_INDEX_FILE",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_PREFIX",
+  "GIT_SHALLOW_FILE",
+  "GIT_COMMON_DIR",
+];
+
+function show_local_env(): void {
+  for name in LOCAL_REPO_ENV {
+    put_line(name);
+  }
+}
+
+// Quote each argument for the shell. Git also escapes ! outside the quotes.
+function sq_quote(argv: string[]): void {
+  let out: u8[] = [];
+  for i in 1..argv.len() {
+    out = out.append(b' ').append(39);
+    for c in argv[i].bytes() {
+      if (c == 39 || c == b'!') {
+        out = out.append(39).append(b'\\').append(c).append(39);
+      } else {
+        out = out.append(c);
+      }
+    }
+    out = out.append(39);
+  }
+  put(out.append(b'\n'));
+}
+
+function show_gitdir(argv: string[], index: i32, cwd: string): i32 {
+  if (index >= argv.len()) {
+    return fatal("--resolve-git-dir requires an argument");
+  }
+  match (refs.resolve_gitdir(argv[index], cwd)) {
+    Ok(dir) => {
+      put_line(dir);
+      return 0;
+    },
+    Err(message) => {
+      return fatal(message);
+    }
+  }
+}
+
 function rev_parse(argv: string[]): i32 {
+  if (argv.len() > 0 && argv[0] == "--sq-quote") {
+    sq_quote(argv);
+    return 0;
+  }
+  let start = 0;
+  while (start < argv.len()) {
+    if (argv[start] == "--local-env-vars") {
+      show_local_env();
+    } else if (argv[start] == "--resolve-git-dir") {
+      start += 1;
+      let code = show_gitdir(argv, start, "");
+      if (code != 0) {
+        return code;
+      }
+    } else {
+      break;
+    }
+    start += 1;
+  }
+  if (start > 0 && start == argv.len()) {
+    return 0;
+  }
   let (repo, status) = repo_or_fail();
   if (status != 0) {
     return status;
   }
   let r = repo[0];
-  let p = RevParse { store: r.store(), short: 0, verify: false, quiet: false, count: 0, last: "" };
+  let p = RevParse { store: r.store(), error: "", short: 0, verify: false, quiet: false, sq: false, reversed: false, count: 0, last: "", fallback: "" };
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
-  for x in argv {
+  let i = start;
+  while (i < argv.len()) {
+    let x = argv[i];
+    i += 1;
     if (as_is > 0) {
-      put_line(x);
+      if (p.verify) {
+        continue;
+      }
+      show_arg(p, x);
       if (as_is < 2 && x.starts_with("-")) {
         return fatal("option '" + x + "' must come before non-option arguments");
       }
@@ -637,43 +757,87 @@ function rev_parse(argv: string[]): i32 {
       }
       continue;
     }
-    if (x == "--") {
-      if (p.verify) {
-        break;
+    if (x == "--" || options && x == "--end-of-options") {
+      p = show_default(r, p).0;
+      if (p.error != "") {
+        return fatal(p.error);
       }
-      as_is = 2;
-      put_line(x);
+      if (!p.verify) {
+        show_arg(p, x);
+      }
+      if (x == "--") {
+        as_is = 2;
+      } else {
+        options = false;
+      }
       continue;
     }
     if (options && x.starts_with("-")) {
-      if (x == "--end-of-options") {
-        options = false;
-        if (!p.verify) {
-          put_line(x);
+      if (x == "--default") {
+        if (i >= argv.len()) {
+          return fatal("--default requires an argument");
         }
+        p = RevParse { ...p, fallback: argv[i] };
+        i += 1;
       } else if (x == "--verify") {
         p = RevParse { ...p, verify: true };
       } else if (x == "-q" || x == "--quiet") {
         p = RevParse { ...p, quiet: true };
       } else if (x == "--short" || x.starts_with("--short=")) {
         p = RevParse { ...p, short: short_length(p.store, x), verify: true };
+      } else if (x == "--sq") {
+        p = RevParse { ...p, sq: true };
+      } else if (x == "--not") {
+        p = RevParse { ...p, reversed: !p.reversed };
+      } else if (x.starts_with("--disambiguate=")) {
+        for hash in store.disambiguate(p.store, objects.part(x, "--disambiguate=".len(), x.len())) {
+          p = show_rev(p, hash, false);
+        }
+      } else if (x == "--resolve-git-dir") {
+        let code = show_gitdir(argv, i, if (r.prefix == "") { "" } else { r.top });
+        if (code != 0) {
+          return code;
+        }
+        i += 1;
+      } else if (x == "--local-env-vars") {
+        show_local_env();
       } else if (x == "--git-dir") {
         put_line(r.shown);
-      } else {
-        put_line(x);
-        if (p.verify) {
-          return no_single(p);
+      } else if (x == "--is-shallow-repository") {
+        let shallow = p.store.shallow_info();
+        if (shallow.error != "") {
+          return fatal(shallow.error);
         }
+        put_line(if (shallow.present) { "true" } else { "false" });
+      } else if (x == "--show-ref-format") {
+        put_line(r.config.get("extensions.refstorage").unwrap_or("files"));
+      } else if (x == "--show-object-format" || x.starts_with("--show-object-format=")) {
+        let mode = if (x == "--show-object-format") { "storage" } else { objects.part(x, "--show-object-format=".len(), x.len()) };
+        if (mode == "compat") {
+          put_line(r.config.get("extensions.compatobjectformat").unwrap_or(""));
+        } else if (mode == "storage" || mode == "input" || mode == "output") {
+          put_line(objects.format_name(r.width));
+        } else {
+          return fatal("unknown mode for --show-object-format: " + mode);
+        }
+      } else if (!p.verify) {
+        show_arg(p, x);
       }
       continue;
     }
     let (p1, ranged) = try_range(r, p, x);
     p = p1;
+    if (p.error != "") {
+      return fatal(p.error);
+    }
     if (ranged) {
       continue;
     }
     let (p2, parented) = try_parents(r, p, x);
     p = p2;
+    if (p.error != "") {
+      return fatal(p.error);
+    }
     if (parented) {
       continue;
     }
@@ -689,7 +853,7 @@ function rev_parse(argv: string[]): i32 {
       if (p.verify) {
         p = RevParse { ...p, count: p.count + 1, last: if (excluded) { "^" + named.hash } else { named.hash } };
       } else {
-        show_rev(p, named.hash, excluded);
+        p = show_rev(p, named.hash, excluded);
       }
       continue;
     }
@@ -700,7 +864,11 @@ function rev_parse(argv: string[]): i32 {
       return fatal("bad revision '" + x + "'");
     }
     as_is = 1;
-    put_line(x);
+    p = show_default(r, p).0;
+    if (p.error != "") {
+      return fatal(p.error);
+    }
+    show_arg(p, x);
     if (x.starts_with("-") || !looks_like_pathspec(x) && !path_exists(r, x)) {
       return no_such_name(r, x, named);
     }
@@ -708,9 +876,18 @@ function rev_parse(argv: string[]): i32 {
   if (p.verify) {
     if (p.count == 1) {
       let excluded = p.last.starts_with("^");
-      show_rev(p, if (excluded) { objects.part(p.last, 1, p.last.len()) } else { p.last }, excluded);
+      p = show_rev(p, if (excluded) { objects.part(p.last, 1, p.last.len()) } else { p.last }, excluded);
       return 0;
     }
+    if (p.count > 1) {
+      return no_single(p);
+    }
+  }
+  let (end, used) = show_default(r, p);
+  if (end.error != "") {
+    return fatal(end.error);
+  }
+  if (p.verify && !used) {
     return no_single(p);
   }
   return 0;
@@ -2175,21 +2352,22 @@ function bases_graph(w: revwalk.Walk, bases: walk.Graph[], h: string): walk.Grap
 
 // The diff of the merge `c` of the two commits `parents` against the
 // merge of the two in memory (`do_remerge_diff` of git), and the reason
-// why the merge stops, or "". Each merge shows the line of git for a
+// why the merge stops, or "". The last value is the standard output of
+// the merge drivers. Each merge shows the line of git for a
 // value of the configuration that git refuses. With `wanted` false, no
 // option reads the diff of the merge, and the port does not do it.
 // `bases` holds the graph of the merge bases when it is not `g_in`.
-function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, parents: string[], o: LogOpts, least: i32, wanted: boolean, follow: string): (walk.Graph, Diff, string, string) {
+function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, parents: string[], o: LogOpts, least: i32, wanted: boolean, follow: string): (walk.Graph, Diff, string, string, string) {
   let none = Diff { ...diff_of("", []), remerge: true };
   let read = if (o.remerge.len() > 0) { o.remerge[0] } else { merge.Configured { o: merge.defaults(), error: "", fatal: "" } };
   if (read.fatal.len() > 0) {
     if (read.error.len() > 0) {
       eprint(read.error);
     }
-    return (g_in, none, follow, read.fatal);
+    return (g_in, none, follow, read.fatal, "");
   }
   if (!wanted) {
-    return (g_in, none, follow, "");
+    return (g_in, none, follow, "", "");
   }
   let g = g_in;
   let labels: string[] = [];
@@ -2203,10 +2381,11 @@ function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, pare
   let merged = merge.merge_commits(g2, merge.Options { ...read.o, abbrev: least, attrs: o.patch.attrs, patch_headers: o.patch.patch }, found_bases, parents[0], parents[1], labels[0], labels[1]);
   g = walk.Graph { ...g, store: merged.store };
   for w in merged.warnings {
-    eprint(w);
+    let _ = stderr().write_bytes(w.bytes());
   }
+  let output = unsafe { string_from_bytes_unchecked(merged.output) };
   if (merged.fatal.len() > 0) {
-    return (g, none, follow, merged.fatal);
+    return (g, none, follow, merged.fatal, output);
   }
   let (s1, found, path) = tree_diff(g.store, merged.tree, c, o, follow);
   let changes = found;
@@ -2223,7 +2402,7 @@ function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, pare
     }
   }
   let d = Diff { from: "", changes: changes, headers: headers, remerge: items.len() == 0 || !headers.is_empty(), header_pairs: !headers.is_empty() && o.pick.kind == 0, note: "" };
-  return (walk.Graph { ...g, store: s1 }, d, path, "");
+  return (walk.Graph { ...g, store: s1 }, d, path, "", output);
 }
 
 // The lines of `--name-only` or `--name-status`.
@@ -2268,7 +2447,7 @@ function log_commit(r: refs.Repo, w: revwalk.Walk, text: string): (revwalk.Walk,
   }
   let c = rev.commit_of(named.store, named.hash);
   print_errors(c.errors);
-  return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: c.store } }, c.hash, "");
+  return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: c.store } }, c.hash, c.died);
 }
 
 // Adds the commits that `name` gives to the walk: a range, the shorthands
@@ -2476,7 +2655,8 @@ function entry_text(st: store.Store, c: log.Commit, o: LogOpts, ctx: log.Context
   let s = st;
   let sh = sh_in;
   let out = "";
-  if (sh.any && !o.terminator) {
+  let reflog_oneline = ctx.reflog.len() > 0 && o.form == "oneline";
+  if (sh.any && !o.terminator && !reflog_oneline) {
     if (!sh.missing) {
       let (sh1, p) = graph_pad(o, sh);
       sh = sh1;
@@ -2506,7 +2686,6 @@ function entry_text(st: store.Store, c: log.Commit, o: LogOpts, ctx: log.Context
   }
   // A walk of the reflogs puts its lines after the first line, and
   // `--oneline` shows only the line of the reflog (`show_log` of git).
-  let reflog_oneline = ctx.reflog.len() > 0 && o.form == "oneline";
   let text_ctx = ctx;
   if (!user && ctx.reflog.len() > 0 && !reflog_oneline) {
     out += log.reflog_header(ctx.reflog[0]);
@@ -2546,7 +2725,7 @@ function entry_text(st: store.Store, c: log.Commit, o: LogOpts, ctx: log.Context
     out += msg;
   }
   let empty = o.form == "format" && o.format.len() == 0;
-  if (o.terminator && !empty) {
+  if (o.terminator && !empty && !reflog_oneline) {
     if (!missing) {
       let (sh2, p) = graph_pad(o, sh);
       sh = sh2;
@@ -2872,6 +3051,12 @@ function reflog_of(r: refs.Repo, text: string): ReflogPos[] {
   }
   let entries = refs.reflog(r, base);
   if (entries.len() == 0) {
+    let resolved = refs.resolve_ref(r, base);
+    if (resolved.hash != "" && resolved.name != base) {
+      entries = refs.reflog(r, resolved.name);
+    }
+  }
+  if (entries.len() == 0) {
     let d = refs.dwim_log(r, base);
     if (d.count == 1) {
       entries = refs.reflog(r, d.name);
@@ -3040,22 +3225,25 @@ function log_show(w_in: revwalk.Walk, item: LogItem, o: LogOpts, decorations: Ma
   if (ps.len() > 1 && asked && merge_mode(o) == "remerge") {
     let forms = merge_forms(o, true);
     let diffs = [Diff { ...diff_of("", []), note: "diff: warning: Skipping remerge-diff for octopus merges.\n" }];
+    // git writes the output of the merge drivers before the commit.
+    let drivers = "";
     if (ps.len() == 2) {
-      let (g5, d, path, died) = remerge_diff(w.g, sh.bases, c, ps, forms, least, diff_wanted(forms) || o.pick.kind != 0 || o.follow, sh.follow);
+      let (g5, d, path, died, output) = remerge_diff(w.g, sh.bases, c, ps, forms, least, diff_wanted(forms) || o.pick.kind != 0 || o.follow, sh.follow);
       w = revwalk.Walk { ...w, g: g5 };
+      drivers = output;
       if (died.len() > 0) {
-        return (w, "", Shown { ...sh, fatal: died });
+        return (w, drivers, Shown { ...sh, fatal: died });
       }
       sh = Shown { ...sh, follow: path };
       diffs = [d];
     }
     if ((o.pick.kind != 0 || o.follow) && !any_change(diffs)) {
       store.release(w.g.store);
-      return (w, "", Shown { ...sh, hidden: true });
+      return (w, drivers, Shown { ...sh, hidden: true });
     }
     let (s8, text3, after3) = log_entry(w.g.store, c, o, ctx, least, sh, [diffs]);
     store.release(s8);
-    return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s8 } }, text3, after3);
+    return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s8 } }, drivers + text3, after3);
   }
   // With the pickaxe and with --follow, a commit with no changes is not
   // shown, but the graph still takes it.
@@ -3087,9 +3275,7 @@ function read_mailmap(r: refs.Repo, s: store.Store): mailmap.Mailmap {
       Err(_) => true,
     };
     if (!link) {
-      if let Ok(text) = read_file(path) {
-        m = mailmap.add_text(m, text);
-      }
+      m = mailmap.add_file(m, path);
     }
   }
   let blob = match (r.config.get("mailmap.blob")) {
@@ -3102,16 +3288,14 @@ function read_mailmap(r: refs.Repo, s: store.Store): mailmap.Mailmap {
       let got = store.read(named.store, named.hash);
       if let Ok(o) = got.object {
         if (o.kind == "blob") {
-          m = mailmap.add_text(m, unsafe { string_from_bytes_unchecked(o.body) });
+          m = mailmap.add_bytes(m, o.body, false);
         }
       }
     }
   }
   if let Some(file) = r.config.get("mailmap.file") {
     let path = if (file.starts_with("~/")) { env("HOME").unwrap_or("") + objects.part(file, 1, file.len()) } else if (file.starts_with("/") || r.top.len() == 0) { file } else { r.top + "/" + file };
-    if let Ok(text) = read_file(path) {
-      m = mailmap.add_text(m, text);
-    }
+    m = mailmap.add_file(m, path);
   }
   return m;
 }
@@ -3120,7 +3304,7 @@ function read_mailmap(r: refs.Repo, s: store.Store): mailmap.Mailmap {
 // turns it off or the history of the store is not that of its objects:
 // a shallow clone, grafts, or replace refs (`commit_graph_compatible`).
 function commit_graph(r: refs.Repo, s: store.Store): commitgraph.Graph {
-  if (!r.config.flag("core.commitgraph", true) || s.shallow.len() > 0) {
+  if (!r.config.flag("core.commitgraph", true) || s.shallow_info().present) {
     return commitgraph.none();
   }
   if let Ok(_) = stat(r.common + "/info/grafts") {
@@ -3447,6 +3631,12 @@ function log_command(argv: string[]): i32 {
     w = revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s } };
     if (kind == "commit") {
       w = revwalk.add_named(w, at, 0, "HEAD");
+    }
+  }
+  if (w.pending.len() > 0) {
+    let shallow = w.g.store.shallow_info();
+    if (shallow.error != "") {
+      return fatal(shallow.error);
     }
   }
   if (o.lines.len() > 0) {
@@ -3807,15 +3997,18 @@ function index_pack(argv: string[]): i32 {
     return 129;
   }
   // git reads the configuration before the options.
-  let repo: refs.Repo[] = [];
+  let setup = setup_repo(false, true);
+  if (setup.warning != "") {
+    eprint(setup.warning);
+  }
+  if (setup.error != "") {
+    eprint(setup.error);
+    return 128;
+  }
+  let repo = setup.repo;
   let level = 1;
-  if let Ok(r) = refs.find() {
-    if let Err(message) = r.abbrev {
-      eprint(message);
-      return 128;
-    }
-    repo = [r];
-    match (zlib_level(r)) {
+  if (repo.len() > 0) {
+    match (zlib_level(repo[0])) {
       Ok(v) => {
         level = v;
       },
@@ -4192,9 +4385,11 @@ function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean):
 // index-pack compares packed objects with existing objects of the same
 // name in the current repository before it reports index differences.
 function existing_pack_error(a: i32, data: string, actual: pack.Index): string {
-  let Ok(repo) = refs.find() else {
+  let setup = setup_repo(false, true);
+  if (setup.repo.len() == 0) {
     return "";
-  };
+  }
+  let repo = setup.repo[0];
   if (repo.width != a) {
     return "";
   }
@@ -4335,10 +4530,9 @@ function verify_pack(argv: string[]): i32 {
   if (files.len() == 0) {
     return usage();
   }
-  let (algo, error) = match (refs.find()) {
-    Ok(r) => (r.width, match (r.abbrev) { Ok(_) => "", Err(msg) => msg }),
-    Err(_) => (objects.SHA1, ""),
-  };
+  let setup = setup_repo(false, true);
+  let algo = if (setup.repo.len() == 0) { objects.SHA1 } else { setup.repo[0].width };
+  let error = setup.error;
   if let Some(name) = format {
     match (pack_hash_width(name)) {
       Ok(width) => {
@@ -4353,6 +4547,9 @@ function verify_pack(argv: string[]): i32 {
   }
   let status = 0;
   for file in files {
+    if (setup.warning != "") {
+      eprint(setup.warning);
+    }
     if (error != "") {
       eprint(error);
     }

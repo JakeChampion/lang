@@ -262,7 +262,7 @@ func TestSelfHostExampleGitBinaryDrivers(t *testing.T) {
 			dir := t.TempDir()
 			gitDiffFixture(t, oracle, dir, run)
 			attrs := filepath.Join(dir, ".git", "info", "attributes")
-			if err := os.WriteFile(attrs, []byte("*.txt -diff\nbin.dat diff=custom\nlink diff\n"), 0o644); err != nil {
+			if err := os.WriteFile(attrs, []byte("\xef\xbb\xbf\"*.t\\170t\" -diff\x00 ignored\n# raw byte \xff\nbin.dat diff=custom\nlink diff\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			for _, setting := range []string{"false", "true", "auto", "invalid"} {

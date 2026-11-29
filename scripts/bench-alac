@@ -24,6 +24,7 @@ CASES = [
     ("music2_24", 2, 24),
     ("noise2_24", 2, 24),
     ("music6_24", 6, 24),
+    ("music8_24", 8, 24),
     ("music2_32", 2, 32),
 ]
 
@@ -55,7 +56,14 @@ def pcm(name, channels, bits, frames):
     width = (bits + 7) // 8
     top = (1 << (bits - 1)) - 1
     out = bytearray()
+    checksum = 2166136261
+    # Apple accepts ALAC order. Both decoders report samples in WAVE order.
+    wave_order = (
+        (0,), (0, 1), (1, 2, 0), (1, 2, 0, 3), (1, 2, 0, 3, 4),
+        (1, 2, 0, 5, 3, 4), (1, 2, 0, 6, 5, 3, 4), (3, 4, 0, 7, 1, 2, 5, 6),
+    )[channels - 1]
     for frame in range(frames):
+        samples = []
         for channel in range(channels):
             if name.startswith("noise"):
                 value = rng.randrange(-top - 1, top + 1)
@@ -63,8 +71,11 @@ def pcm(name, channels, bits, frames):
                 signal = (math.sin(frame * 0.031 + channel * 0.23) + math.sin(frame * 0.113 + channel * 0.07)) * 0.44
                 value = int(signal * top) + rng.randrange(-8, 9)
                 value = max(-top - 1, min(top, value))
+            samples.append(value)
             out += (value & ((1 << (8 * width)) - 1)).to_bytes(width, "little")
-    return bytes(out)
+        for channel in wave_order:
+            checksum = ((checksum ^ samples[channel]) * 16777619) & 0xffffffff
+    return bytes(out), checksum
 
 
 def fields(output):
@@ -139,7 +150,9 @@ def main():
         for name, channels, bits in selected:
             raw = temp / (name + ".raw")
             packets = temp / (name + ".alb")
-            raw.write_bytes(pcm(name, channels, bits, args.frames))
+            original, checksum = pcm(name, channels, bits, args.frames)
+            raw.write_bytes(original)
+            samples = args.frames * channels * args.rounds
             subprocess.run([str(reference), "encode", str(channels), str(bits), "48000", str(raw), str(packets)], check=True)
             rows = {"fern": [], "apple": []}
             for trial in range(args.trials):
@@ -147,17 +160,18 @@ def main():
                 for side in order:
                     command = [str(fern), str(packets), str(args.rounds)] if side == "fern" else \
                         [str(reference), "decode", str(packets), str(args.rounds)]
-                    rows[side].append(fields(subprocess.run(command, check=True, capture_output=True, text=True, timeout=600).stdout))
-            checksums = {row["checksum"] for side in rows.values() for row in side}
-            if len(checksums) != 1:
-                raise SystemExit(name + ": checksums differ: " + str(checksums))
+                    row = fields(subprocess.run(command, check=True, capture_output=True, text=True, timeout=600).stdout)
+                    if row["samples"] != samples or row["checksum"] != checksum:
+                        raise SystemExit(f"{name}: {side} trial {trial + 1} decoded {row['samples']} samples, "
+                                         f"checksum {row['checksum']}; expected {samples} samples, checksum {checksum}")
+                    rows[side].append(row)
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
-            samples = rows["fern"][0]["samples"]
             case = {
                 "channels": channels,
                 "bits": bits,
                 "encoded_bytes": packets.stat().st_size,
-                "checksum": checksums.pop(),
+                "checksum": checksum,
+                "input_pcm_sha256": hashlib.sha256(original).hexdigest(),
                 "median_ns_per_sample": {side: value / samples for side, value in median.items()},
                 "fern_over_apple": median["fern"] / median["apple"],
                 "fern_allocs_per_packet": rows["fern"][0]["allocs"] / (args.rounds * math.ceil(args.frames / 4096)),

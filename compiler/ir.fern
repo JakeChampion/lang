@@ -1002,6 +1002,35 @@ pub function op_call_scalar_word(slot: i32): Op {
   return Op { ...op_call_word(), width: 64, i32_imm: slot };
 }
 
+// A scalar word that moves a reference and its count.
+pub function op_ret_counted_word(slot: i32): Op {
+  return Op { ...op_ret_scalar_word(slot), i64_imm: 1 };
+}
+
+pub function op_call_counted_word(slot: i32): Op {
+  return Op { ...op_call_scalar_word(slot), i64_imm: 1 };
+}
+
+pub function op_area(words: i32): Op {
+  return Op { ...op0(K_AREA), i32_imm: words };
+}
+
+pub function op_area_set(slot: i32, counted: boolean): Op {
+  return Op { ...op0(K_AREA_SET), i32_imm: slot, i64_imm: if (counted) { 1 } else { 0 } };
+}
+
+pub function op_area_get(slot: i32, counted: boolean): Op {
+  return Op { ...op0(K_AREA_GET), i32_imm: slot, i64_imm: if (counted) { 1 } else { 0 } };
+}
+
+pub function counted_area(o: Op): boolean {
+  return (o.kind_tag == K_AREA_SET || o.kind_tag == K_AREA_GET) && o.i64_imm == 1;
+}
+
+pub function counted_word(o: Op): boolean {
+  return (o.kind_tag == K_RET_WORD || o.kind_tag == K_CALL_WORD) && o.width == 64 && o.i64_imm == 1;
+}
+
 pub function op_scale_f64_in_place(): Op {
   return Op { ...op_scale_f64(), i32_imm: 1 };
 }
@@ -3627,6 +3656,14 @@ pub const K_AND_NOT: i32 = 584;
 // `rotr:W:N` rotates a W-bit word right by N bits. Only the SSA fusion of two shifts with an `or` makes it.
 pub const K_ROTR: i32 = 586;
 
+// An area of i32_imm words in the frame, its address; a write and a read of
+// word i32_imm of an area, which i64_imm 1 marks as counted.
+pub const K_AREA: i32 = 587;
+
+pub const K_AREA_SET: i32 = 588;
+
+pub const K_AREA_GET: i32 = 589;
+
 pub const K_BUF_PUSH_DECIMAL: i32 = 485;
 
 pub const K_TCP_ADDR_INTO: i32 = 486;
@@ -4252,6 +4289,9 @@ const KIND_NAMES: string[] = [
   "and_not",  // 584
   "f32_round",  // 585
   "rotr",  // 586
+  "area",  // 587
+  "area_set",  // 588
+  "area_get",  // 589
 ];
 
 // BEGIN GENERATED KIND ORDER (cmd/irkindgen) — do not edit by hand.
@@ -4295,7 +4335,7 @@ pub function kind_retired(id: i32): boolean {
 function pops0(t: i32): boolean {
   return t == K_CONST_I32 || t == K_CONST_I32_TEXT || t == K_CONST_I64 || t == K_CONST_F64 || t == K_CONST_STR || t == K_CONST_FUNC
     || t == K_LOAD_LOCAL
-    || t == K_CALL_WORD
+    || t == K_CALL_WORD || t == K_AREA
     || t == K_PTR_WIDTH || t == K_HEAP_BUMP_BYTES || t == K_HEAP_ALLOC_COUNT
     || is_sha_hw_op(t)
     || t == K_REACTOR_NEW
@@ -4348,7 +4388,7 @@ function pops1_mem(t: i32): boolean {
     || t == K_STR_LINES
     || t == K_OPT_MAKE || t == K_OPT_TAG || t == K_OPT_PAYLOAD
     || t == K_STRUCT_GET || t == K_STRUCT_SET_SHAPE || t == K_TUPLE_GET || t == K_VARIANT_IS
-    || t == K_DYN_BOX || t == K_MMIO_LOAD || t == K_PORT_IN;
+    || t == K_DYN_BOX || t == K_MMIO_LOAD || t == K_PORT_IN || t == K_AREA_GET;
 }
 
 function pops1_io(t: i32): boolean {
@@ -4408,7 +4448,7 @@ function pops2_mem(t: i32): boolean {
     || t == K_STR_CONCAT || t == K_STR_EQ || t == K_STR_CMP || t == K_STR_INDEX
     || t == K_STR_SPLIT || t == K_STR_REPEAT
     || pops2_kernel(t)
-    || t == K_OPT_SET_PAYLOAD || t == K_STRUCT_SET || t == K_TUPLE_SET || t == K_MMIO_STORE || t == K_PORT_OUT;
+    || t == K_OPT_SET_PAYLOAD || t == K_STRUCT_SET || t == K_TUPLE_SET || t == K_MMIO_STORE || t == K_PORT_OUT || t == K_AREA_SET;
 }
 
 function pops2_io(t: i32): boolean {
@@ -6695,7 +6735,7 @@ pub function op_allocates(tag: i32): boolean {
 
 // fern-lint: allow cyclomatic-complexity
 pub function is_str_op_kind(tag: i32): boolean {
-  return tag == K_CALL_WORD || tag == K_RET_WORD || tag == K_ARR_RESERVE || tag == K_INNER_MUL_ADD_F64 || tag == K_OUTER_MUL_F64 || tag == K_STR_FROM_BYTES_RANGE || tag == K_CRC32_CKSUM_ARRAY || tag == K_SUM_BYTES_ARRAY || tag == K_BSD_SUM_BYTES || tag == K_SCAN_SET_BYTES || tag == K_SCAN_MASKS_BYTES || tag == K_COUNT_RUNS_BYTES || tag == K_MISMATCH_BYTES || tag == K_RMEMCHR_BYTES || tag == K_COUNT_BYTE_BYTES || tag == K_COUNT_BELOW_U64 || tag == K_MEMCHR_BYTES || tag == K_STR_LEN || tag == K_STR_INDEX || tag == K_STR_SLICE
+  return tag == K_CALL_WORD || tag == K_RET_WORD || tag == K_AREA_SET || tag == K_AREA_GET || tag == K_ARR_RESERVE || tag == K_INNER_MUL_ADD_F64 || tag == K_OUTER_MUL_F64 || tag == K_STR_FROM_BYTES_RANGE || tag == K_CRC32_CKSUM_ARRAY || tag == K_SUM_BYTES_ARRAY || tag == K_BSD_SUM_BYTES || tag == K_SCAN_SET_BYTES || tag == K_SCAN_MASKS_BYTES || tag == K_COUNT_RUNS_BYTES || tag == K_MISMATCH_BYTES || tag == K_RMEMCHR_BYTES || tag == K_COUNT_BYTE_BYTES || tag == K_COUNT_BELOW_U64 || tag == K_MEMCHR_BYTES || tag == K_STR_LEN || tag == K_STR_INDEX || tag == K_STR_SLICE
     || tag == K_STR_BYTES || tag == K_STR_SPLIT || tag == K_STR_TO_UPPER
     || tag == K_STR_TO_LOWER || tag == K_STR_REPEAT || tag == K_STR_TRIM
     || tag == K_STR_REPLACE || tag == K_STR_LINES || tag == K_STR_CONCAT

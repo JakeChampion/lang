@@ -195,6 +195,7 @@ bitwise_precedence                                   0
 block_expression_function_assignments                0
 bool_in_tuple_with_i64                               0
 bool_match_true_false_closes                         0
+bool_names_the_boolean_type                          0
 bool_to_string                                       0
 bool_to_string_receivers                             0
 boolean_logic                                        0
@@ -621,6 +622,7 @@ lanes_f64x2_ops                                      0
 lanes_generic_instances                              0
 lanes_integer_ops                                    0
 lanes_integer_shapes                                 0
+lanes_long_ops                                       0
 lanes_map_fusion                                     0
 lanes_methods                                        0
 lanes_receivers                                      0
@@ -1248,6 +1250,7 @@ rc_corpus_with_struct_string_elem_functional_update_loop 0
 read_all_stdin_chunks                                0
 read_line                                            0
 receiver_writes_its_bounds                           0
+record_holder_assigned_on_a_returning_branch         0
 recursive_tree                                       0
 regex_basic                                          0
 regex_captures                                       0
@@ -1465,6 +1468,7 @@ union_lambda_param                                   0
 union_member_expected_type                           0
 union_member_widens_in_variant_payload               0
 union_widens_in_a_literal_slot                       0
+unit_type_is_written_as_parentheses                  0
 unit_variant_through_generic_call_settles            0
 unsafe_block_accepts_obligations                     0
 unsafe_block_accepts_pointer_casts                   0

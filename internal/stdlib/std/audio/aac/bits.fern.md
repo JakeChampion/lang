@@ -110,6 +110,18 @@ function tree(input: [u8], reader: Reader, node: i32): Result[(Reader, i32), pcm
   return Err(pcm.Header);
 }
 
+// Nine next bits, padded on the right at the end of a valid reader.
+function prefix9(input: [u8], reader: Reader): i32 {
+  if (reader.at == input.len()) {
+    return 0;
+  }
+  let word = input[reader.at] as i32 << 8;
+  if (reader.at + 1 < input.len()) {
+    word |= input[reader.at + 1] as i32;
+  }
+  return word >> 7 - reader.bit & 511;
+}
+
 // Keep fast-prefix and fallback-tree checks in one bounded decode path.
 // fern-lint: allow cyclomatic-complexity
 pub function huffman(input: [u8], reader: Reader, book: i32): Result[(Reader, i32), pcm.AudioError] {
@@ -118,8 +130,7 @@ pub function huffman(input: [u8], reader: Reader, book: i32): Result[(Reader, i3
   }
   let available = left(input, reader);
   let count = if (available < 9i64) { available as i32 } else { 9 };
-  let (_, prefix) = read(input, reader, count)?;
-  let entry = tables.HUFF_FAST[book * 512 + (prefix << (9 - count) as u32) as i32];
+  let entry = tables.HUFF_FAST[book * 512 + prefix9(input, reader)];
   if (entry == 2147483647) {
     return Err(if (count < 9) { pcm.Truncated } else { pcm.Header });
   }

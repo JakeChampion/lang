@@ -64,6 +64,7 @@ import "core/cmp";
 import "core/error";
 import "std/array";
 import "std/u8";
+import "std/utf8";
 ```
 
 ### `2 function __glob_class(p: string, start: i32, ch: i32): (boolean, i32)`
@@ -373,8 +374,34 @@ function __glob_star_at(p: GlobParse, pattern: string): GlobParse {
   return GlobParse { ...__glob_push(p, GLOB_STAR, 0), at: p.at + 1 };
 }
 
-function __glob_byte_text(b: i32): string {
-  return unsafe { string_from_bytes_unchecked([b as u8]) };
+function __glob_char_end(pattern: string, at: i32): i32 {
+  if (pattern[at] < 128) {
+    return at + 1;
+  }
+  let Some(decoded) = utf8.decode_at(pattern, at) else {
+    return at + 1;
+  };
+  return at + decoded.1;
+}
+
+// Globset orders the endpoints as characters, then emits a byte regex.
+// For a multi-byte endpoint only its byte next to the dash participates
+// in the byte range. Its other bytes are single class members.
+function __glob_add_range(ranges: i32[], pattern: string, lo: i32, hi: i32): i32[] {
+  let last = __glob_char_end(pattern, lo) - 1;
+  for i in lo..last {
+    let b = pattern[i] as i32;
+    ranges = ranges.append(b).append(b);
+  }
+  if (hi == lo) {
+    return ranges.append(pattern[last] as i32).append(pattern[last] as i32);
+  }
+  ranges = ranges.append(pattern[last] as i32).append(pattern[hi] as i32);
+  for i in hi + 1..__glob_char_end(pattern, hi) {
+    let b = pattern[i] as i32;
+    ranges = ranges.append(b).append(b);
+  }
+  return ranges;
 }
 
 // The ranges of the class that starts at `[` at `start`, two bounds for each
@@ -383,39 +410,43 @@ function __glob_byte_text(b: i32): string {
 function __glob_ranges(pattern: string, start: i32): Result[(i32[], i32), GlobError] {
   let at = start;
   let ranges: i32[] = [];
-  let first = true;
+  let lo = -1;
+  let hi = -1;
   let in_range = false;
-  loop {
-    if (at >= pattern.len()) {
-      return Err(__glob_err(pattern, "unclosed character class; missing ']'"));
-    }
-    let c = pattern[at] as i32;
-    at += 1;
-    if (c == 93 && !first) {
-      break;
+  while (at < pattern.len()) {
+    let pos = at;
+    let c = pattern[pos];
+    at = __glob_char_end(pattern, pos);
+    if (c == b']' && lo >= 0) {
+      ranges = __glob_add_range(ranges, pattern, lo, hi);
+      if (in_range) {
+        ranges = ranges.append(45).append(45);
+      }
+      return Ok((ranges, at));
     }
     if (in_range) {
-      let lo = ranges[ranges.len() - 2];
-      if (c < lo) {
-        return Err(__glob_err(pattern, f"invalid range; '{__glob_byte_text(lo)}' > '{__glob_byte_text(c)}'"));
+      let lower = slice_unchecked(pattern, lo, __glob_char_end(pattern, lo));
+      let upper = slice_unchecked(pattern, pos, at);
+      if (upper < lower) {
+        return Err(__glob_err(pattern, f"invalid range; '{lower}' > '{upper}'"));
       }
-      ranges = ranges.with(ranges.len() - 1, c);
+      hi = if (lower == upper) { lo } else { pos };
       in_range = false;
-    } else if (c == 45 && !first) {
+    } else if (c == b'-' && lo >= 0) {
       in_range = true;
     } else {
-      ranges = ranges.append(c).append(c);
+      if (lo >= 0) {
+        ranges = __glob_add_range(ranges, pattern, lo, hi);
+      }
+      lo = pos;
+      hi = pos;
     }
-    first = false;
   }
-  if (in_range) {
-    ranges = ranges.append(45).append(45);
-  }
-  return Ok((ranges, at));
+  return Err(__glob_err(pattern, "unclosed character class; missing ']'"));
 }
 
 // A class from the `[` at `p.at`, added as a table of 256 bytes.
-function __glob_class_at(p: GlobParse, pattern: string): Result[GlobParse, GlobError] {
+function __glob_class_at(p: GlobParse, pattern: string, fold: boolean): Result[GlobParse, GlobError] {
   let at = p.at + 1;
   let negated = at < pattern.len() && (pattern[at] == b'!' || pattern[at] == b'^');
   if (negated) {
@@ -433,6 +464,10 @@ function __glob_class_at(p: GlobParse, pattern: string): Result[GlobParse, GlobE
   while (k < ranges.len()) {
     for b in ranges[k]..ranges[k + 1] + 1 {
       table = table.with(b, in_class);
+      if (fold) {
+        let byte = b as u8;
+        table = table.with(byte.to_ascii_lower() as i32, in_class).with(byte.to_ascii_upper() as i32, in_class);
+      }
     }
     k += 2;
   }
@@ -488,7 +523,7 @@ function __glob_step(p: GlobParse, pattern: string, opts: GlobOptions): Result[G
   return match (c) {
     b'?' => Ok(GlobParse { ...__glob_push(p, GLOB_ANY, 0), at: p.at + 1 }),
     b'*' => Ok(__glob_star_at(p, pattern)),
-    b'[' => __glob_class_at(p, pattern),
+    b'[' => __glob_class_at(p, pattern, opts.case_insensitive),
     b'{' => __glob_open(p, pattern),
     b'}' => __glob_close_group(p, pattern),
     b',' => Ok(__glob_comma(p)),
@@ -668,8 +703,7 @@ function __glob_base(text: string): i32 {
 }
 
 function __glob_member(g: Glob, class: i32, b: u8): boolean {
-  let base = class * 256;
-  return g.classes[base + b as i32] == 1 || g.fold && (g.classes[base + b.to_ascii_lower() as i32] == 1 || g.classes[base + b.to_ascii_upper() as i32] == 1);
+  return g.classes[class * 256 + b as i32] == 1;
 }
 
 // Whether one byte `b` lets state `i` of a single-state token advance.

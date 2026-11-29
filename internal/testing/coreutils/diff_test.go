@@ -319,6 +319,20 @@ func diffCases(t *testing.T) []invocation {
 		{name: "full stdout", args: []string{"a", "b"}, dir: dir, stdout: stdoutFull},
 		{name: "full stdout when identical and reported", args: []string{"-s", "a", "a2"}, dir: dir, stdout: stdoutFull},
 	}
+	if rawByteNamesHeld(t) {
+		diffMkdir(t, dir, "raw1", "raw2")
+		w("raw1/x\xff", "left\n")
+		w("raw2/X\xff", "right\n")
+		w("raw1/common\x80", "one\n")
+		w("raw2/common\x80", "two\n")
+		w("raw1/sp ace\x81", "one\n")
+		w("raw2/sp ace\x81", "two\n")
+		cases = append(cases,
+			c("directory entries with raw bytes", "-r", "raw1", "raw2"),
+			c("exclude raw directory entries", "-rx", "common*", "raw1", "raw2"),
+			c("case-insensitive raw basename", "--ignore-file-name-case", "raw1/x\xff", "raw2"),
+		)
+	}
 	cases = append(cases, diffFormatCases(t)...)
 	return append(cases, diffOptionCases(t)...)
 }

@@ -12,6 +12,7 @@ revisions, and seven commands.
 git hash-object [-w] [-t KIND] [--literally] [--stdin] [FILE...]
 git cat-file (-t | -s | -p | -e) NAME
 git cat-file (--batch | --batch-check) [-z | -Z]
+git rev-parse --sq-quote [ARG...]
 git rev-parse [--verify] [-q] [--short[=N]] [--git-dir] [--not] [--end-of-options] ARG...
 git verify-pack [-v] [--object-format=HASH] FILE.idx...
 git ls-tree [-r] [-t] [-d] [-l] [-z] [--name-only] [--object-only]
@@ -33,6 +34,10 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   `--batch` and `--batch-check` take one name for each line of the
   standard input.
 
+- `rev-parse --resolve-git-dir PATH` prints a Git directory or the physical target of a gitfile. It also works outside a repository.
+- `rev-parse --local-env-vars` lists the repository-local environment variables, including outside a repository.
+- `rev-parse --sq` shell-quotes revisions, flags and filenames for use as arguments.
+- `rev-parse --disambiguate=PREFIX` lists matching object IDs in hexadecimal order.
 - `rev-parse` prints the full name of each revision. A range gives the
   names of its two ends, `A...B` adds the merge bases, and `A^@`, `A^!`
   and `A^-N` give the parents. A name that is not a revision is a path, as
@@ -154,8 +159,20 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
   The merge finds the renames of files and of directories, with
   `merge.renames`, `merge.renameLimit` and `merge.directoryRenames`. It
   merges two or more merge bases first, and that merge is the base. The
-  attributes `merge` and `conflict-marker-size` select the built-in
-  driver and the size of the markers of a path.
+  attributes `merge` and `conflict-marker-size` select the driver and
+  the size of the markers of a path.
+
+  A merge driver of the configuration (`merge.NAME.driver`) runs as in
+  `ll_ext_merge` of git. The port writes the three blobs to files
+  `.merge_file_XXXXXX` at the top of the worktree, or in the current
+  directory with no worktree. It runs the command
+  there with `%O`, `%A`, `%B`, `%L`, `%P`, `%S`, `%X` and `%Y` replaced.
+  A command with no character special to the shell runs without
+  `/bin/sh`. The result is the file of `%A`. An exit status of zero is a
+  clean merge, and a status up to 128 is a conflict. An inner merge uses
+  the driver that `merge.NAME.recursive` names. The output of the driver
+  comes before the commit. The driver reads its standard input from
+  `/dev/null`, but git gives the driver its own standard input.
 
   `--word-diff` with each of its forms, `--word-diff-regex=`,
   `--color-words` and `diff.wordRegex` show the patch as a diff of
@@ -344,7 +361,7 @@ With git 2.43, these settings, messages and merges are also different:
 
 ## What it does not have yet
 
-- Three parts of the merge of `--remerge-diff`. They are the merge of a
+- Two parts of the merge of `--remerge-diff`. They are the merge of a
   submodule that the two parents changed when its history cannot be fully
   read or the patch needs a header listing possible merge resolutions.
   Raw, name and stat formats can show the remerged tree without this header. When the submodule
@@ -354,8 +371,7 @@ With git 2.43, these settings, messages and merges are also different:
   can use its own named module store through its worktree, staged, or
   committed `.gitmodules`. Configured gitdirs can use absolute or worktree-relative
   paths. A worktree-specific gitdir setting overrides the shared one.
-  The second part is a merge driver of the
-  configuration (`merge.NAME.driver`). The third is
+  The second part is
   `merge.renormalize` for a three-way blob merge or a modify/delete
   comparison that may convert content. With no root attribute file in the
   merge, no active conversion attributes for the path, and automatic CRLF
@@ -365,7 +381,9 @@ With git 2.43, these settings, messages and merges are also different:
   CRLF conversion enabled. Gitlink
   merges and one-sided changes need no conversion.
   For a merge that needs one of them, the port stops with a message
-  that names the part. It also stops at a state of the renames that
+  that names the part. The port also stops when a merge driver exits
+  with a status above 128 or removes the file of `%A`. git 2.43 stops
+  with a segmentation fault there. It also stops at a state of the renames that
   git takes for an internal error.
 
 - The `textconv` setting for a driver of the attribute `diff`.

@@ -5,8 +5,11 @@
 // The merge holds its blobs and its trees in the store and writes no file.
 // A conflict leaves a file with conflict markers in the tree, and a
 // message for its path.
+import "../../coreutils/lib/canon";
 import "std/array";
 import "std/linediff";
+import "std/process";
+import "std/rand";
 import "std/string";
 import "core/cmp";
 import "core/map";
@@ -28,10 +31,14 @@ import "./walk";
 // renames. `dir_renames` is true unless `merge.directoryRenames` is
 // false, and `dir_moves` is true when it is true: a file then moves with
 // its directory with no conflict. `default_driver` is `merge.default`,
-// and `drivers` records whether each named driver has a command.
+// and `drivers` holds the drivers of the configuration by name.
 // With a `verbosity` of 5 or more, the messages of an inner merge are kept. `abbrev` is the least length of a short name.
 // `attrs` holds the attributes, or nothing.
-pub struct Options { repo: Option[refs.Repo], style: i32, algo: linediff.Options, renames: boolean, renormalize: boolean, autocrlf: boolean, patch_headers: boolean, dir_renames: boolean, dir_moves: boolean, rename_limit: i64, default_driver: string, driver_error: Option[(string, string)], drivers: Map[string, boolean], verbosity: i32, abbrev: i32, attrs: attr.Attrs[] }
+pub struct Options { repo: Option[refs.Repo], style: i32, algo: linediff.Options, renames: boolean, renormalize: boolean, autocrlf: boolean, patch_headers: boolean, dir_renames: boolean, dir_moves: boolean, rename_limit: i64, default_driver: string, driver_error: Option[(string, string)], drivers: Map[string, Driver], verbosity: i32, abbrev: i32, attrs: attr.Attrs[] }
+
+// A merge driver of the configuration (`merge.NAME.*`). `command` is
+// `merge.NAME.driver`, and `recursive` names the driver of an inner merge.
+pub struct Driver { command: Option[string], recursive: string }
 
 // The text of a gap: a part of a merge that the port does not have.
 function gap(what: string): string {
@@ -159,8 +166,14 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
     }
     if (is_driver) {
       let name = objects.part(e.name, 6, last);
-      let has_command = e.name.ends_with(".driver") || o.drivers.get_or(name, false);
-      o = Options { ...o, drivers: o.drivers.insert(name, has_command) };
+      let key = objects.part(e.name, last + 1, e.name.len());
+      let d = o.drivers.get_or(name, Driver { command: None, recursive: "" });
+      if (key == "driver" && !e.bare) {
+        d = Driver { ...d, command: Some(e.value) };
+      } else if (key == "recursive" && !e.bare) {
+        d = Driver { ...d, recursive: e.value };
+      }
+      o = Options { ...o, drivers: o.drivers.insert(name, d) };
     }
   }
   if (verbosity.len() > 0) {
@@ -281,7 +294,7 @@ struct Cache { pairs: Map[string, string], irrelevant: Map[string, boolean], tar
 // renames of each side when git does the merge of the trees again
 // (`redo`), and `dir_counts` holds the renames from the removed
 // directories of each side. `fatal` is the reason why the merge stops.
-struct State { store: store.Store, o: Options, depth: i32, branch1: string, branch2: string, ancestor: string, paths: Map[string, Info], messages: Map[string, string[]], message_paths: string[], pairs: treediff.Change[][], relevant: Map[string, i32][], removed: Map[string, i32][], deferred: Deferred[], tables: i32[], cache: Cache[], mask: i32, redo: boolean, dir_counts: treediff.DirCount[][], warnings: string[], fatal: string }
+struct State { store: store.Store, o: Options, depth: i32, branch1: string, branch2: string, ancestor: string, paths: Map[string, Info], messages: Map[string, string[]], message_paths: string[], pairs: treediff.Change[][], relevant: Map[string, i32][], removed: Map[string, i32][], deferred: Deferred[], tables: i32[], cache: Cache[], mask: i32, redo: boolean, dir_counts: treediff.DirCount[][], warnings: string[], output: u8[], fatal: string }
 
 function no_version(s: store.Store): Version {
   return Version { mode: "", hash: "0".repeat(2 * s.width) };
@@ -686,27 +699,174 @@ function blob_of(st: State, hash: string): (State, u8[]) {
   };
 }
 
-// The driver of the merge of `path` (`find_ll_merge_driver` of git).
-function driver_of(st: State, path: string): (State, string) {
+// A driver of a blob merge: a built-in driver ("text", "union" or
+// "binary"), or the command of a driver of the configuration.
+enum Chosen { Builtin(string), External(string) }
+
+// The driver of the name `name` (`find_ll_merge_driver` of git). An
+// unknown name is the driver "text".
+function named_driver(o: Options, name: string): Result[(string, Driver), string] {
+  if let Some(d) = o.drivers.get(name) {
+    return Ok((name, d));
+  }
+  return Err(if (name == "binary" || name == "union") { name } else { "text" });
+}
+
+// The driver of the merge of `path` (`ll_merge` of git). An inner merge
+// uses the driver that `merge.NAME.recursive` names.
+function driver_of(st: State, path: string): (State, Chosen) {
   if let Some(err) = st.o.driver_error {
     let (warning, fatal) = err;
-    return (State { ...st, warnings: st.warnings.append(warning), fatal: fatal }, "text");
+    return (State { ...st, warnings: st.warnings.append(warning + "\n"), fatal: fatal }, Builtin("text"));
   }
   let value = if (st.o.attrs.len() > 0) { attr.value_of(st.o.attrs[0], path, "merge") } else { attr.UNSPECIFIED };
   if (value == attr.SET) {
-    return (st, "text");
+    return (st, Builtin("text"));
   }
   if (value == attr.UNSET) {
-    return (st, "binary");
+    return (st, Builtin("binary"));
   }
-  let name = if (value == attr.UNSPECIFIED) { st.o.default_driver } else { value };
-  if let Some(has_command) = st.o.drivers.get(name) {
-    if (!has_command) {
-      return (State { ...st, fatal: "custom merge driver " + name + " lacks command line." }, "text");
+  let found = named_driver(st.o, if (value == attr.UNSPECIFIED) { st.o.default_driver } else { value });
+  if let Ok((_, d)) = found {
+    if (st.depth > 0 && d.recursive.len() > 0) {
+      found = named_driver(st.o, d.recursive);
     }
-    return (State { ...st, fatal: gap("the merge driver '" + name + "' of the configuration") }, "text");
   }
-  return (st, if (name == "binary" || name == "union") { name } else { "text" });
+  return match (found) {
+    Err(builtin) => (st, Builtin(builtin)),
+    Ok((name, d)) => match (d.command) {
+      Some(command) => (st, External(command)),
+      None => (State { ...st, fatal: "custom merge driver " + name + " lacks command line." }, Builtin("text")),
+    },
+  };
+}
+
+// The text of `s` in single quotes for the shell (`sq_quote_buf` of git).
+function shell_quoted(s: string): string {
+  return "'" + s.replace("'", "'\\''").replace("!", "'\\!'") + "'";
+}
+
+// The command line of a driver with the names of its files and the
+// values of the merge (`ll_ext_merge` of git).
+function driver_command(format: string, files: string[], marker: i32, path: string, l: Labels): string {
+  let out = "";
+  let i = 0;
+  while (i < format.len()) {
+    let pct = __memchr(format, 37, i);
+    if (pct < 0) {
+      out += objects.part(format, i, format.len());
+      break;
+    }
+    out += objects.part(format, i, pct);
+    i = pct + 1;
+    let c = if (i < format.len()) { format[i] } else { 0u8 };
+    i += 1;
+    if (c == b'%') {
+      out += "%";
+    } else if (c == b'O') {
+      out += files[0];
+    } else if (c == b'A') {
+      out += files[1];
+    } else if (c == b'B') {
+      out += files[2];
+    } else if (c == b'L') {
+      out += marker.to_string();
+    } else if (c == b'P') {
+      out += shell_quoted(path);
+    } else if (c == b'S') {
+      out += shell_quoted(l.base);
+    } else if (c == b'X') {
+      out += shell_quoted(l.ours);
+    } else if (c == b'Y') {
+      out += shell_quoted(l.theirs);
+    } else {
+      out += "%";
+      i -= 1;
+    }
+  }
+  return out;
+}
+
+// A new file `.merge_file_XXXXXX` in the current directory with the
+// content `data`, as `mkstemp` of git makes it, or "".
+function merge_file(data: u8[]): string {
+  let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  for tries in 0..64 {
+    let name = ".merge_file_";
+    for b in rand.bytes(6) {
+      name += objects.part(letters, (b % 62u8) as i32, (b % 62u8) as i32 + 1);
+    }
+    if let Ok(w) = open_exclusive(name) {
+      let wrote = w.write_bytes(data);
+      let _ = w.close();
+      return if (wrote.is_ok()) { name } else { "" };
+    }
+  }
+  return "";
+}
+
+// The merge of a driver of the configuration (`ll_ext_merge` of git). The
+// command runs in the shell from the top of the worktree, or from the
+// current directory without one, and it reads /dev/null. It merges into the
+// file of `ours`. An exit status of zero is a clean merge, and a status up
+// to 128 is a conflict.
+function external_merge(st: State, command: string, path: string, marker: i32, base: u8[], ours: u8[], theirs: u8[], l: Labels): (State, Text) {
+  let back = canon.current_dir().unwrap_or("");
+  if let Some(r) = st.o.repo {
+    if (r.top.len() > 0) {
+      let _ = chdir(r.top);
+    }
+  }
+  let files = [merge_file(base), merge_file(ours), merge_file(theirs)];
+  let failed = Text { status: CONFLICT, bytes: [] };
+  if (files[0] == "" || files[1] == "" || files[2] == "") {
+    for f in files {
+      if (f.len() > 0) {
+        let _ = remove_file(f);
+      }
+    }
+    let _ = chdir(back);
+    return (State { ...st, fatal: "unable to write temp-file" }, failed);
+  }
+  let line = driver_command(command, files, marker, path, l);
+  // A command with no character special to the shell runs without it
+  // (`prepare_shell_cmd` of git).
+  let direct = true;
+  for b in line.bytes() {
+    if (__memchr("|&;<>()$`\\\"' \t\n*?[#~=%", b as i32, 0) >= 0) {
+      direct = false;
+    }
+  }
+  let status = -1;
+  let now = st;
+  match (if (direct) { process.run(line, [], "") } else { process.run("/bin/sh", ["-c", line, line], "") }) {
+    Ok(out) => {
+      now = State { ...now, output: now.output.concat(out.stdout) };
+      if (out.stderr.len() > 0) {
+        now = State { ...now, warnings: now.warnings.append(unsafe { string_from_bytes_unchecked(out.stderr) }) };
+      }
+      status = out.status;
+    },
+    Err(e) => {
+      let text = match (e) {
+        PermissionDenied(_) => "fatal: cannot exec '" + line + "': Permission denied\n",
+        _ => "error: cannot run " + line + ": No such file or directory\n",
+      };
+      now = State { ...now, warnings: now.warnings.append(text) };
+    }
+  }
+  let result = read_file_bytes(files[1]);
+  for f in files {
+    let _ = remove_file(f);
+  }
+  let _ = chdir(back);
+  let Ok(bytes) = result else {
+    return (State { ...now, fatal: gap("a merge driver that removes its result") }, failed);
+  };
+  if (status > 128) {
+    return (State { ...now, fatal: gap("a merge driver that stops with the status " + status.to_string()) }, failed);
+  }
+  return (now, Text { status: if (status == 0) { CLEAN } else { CONFLICT }, bytes: bytes });
 }
 
 @derive(cmp.Eq)
@@ -787,9 +947,22 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
   let (marker, sound) = marker_size(value);
   if (!sound) {
     let shown = if (value == attr.SET) { "(builtin)true" } else if (value == attr.UNSET) { "" } else { value };
-    st = State { ...st, warnings: st.warnings.append("warning: invalid marker-size '" + shown + "', expecting an integer") };
+    st = State { ...st, warnings: st.warnings.append("warning: invalid marker-size '" + shown + "', expecting an integer\n") };
   }
-  let text = merge_text(st.o, driver, marker + extra_marker, st.depth > 0, normalized(base, how), normalized(ours, how), normalized(theirs, how), l);
+  let text = Text { status: CLEAN, bytes: [] };
+  match (driver) {
+    Builtin(name) => {
+      text = merge_text(st.o, name, marker + extra_marker, st.depth > 0, normalized(base, how), normalized(ours, how), normalized(theirs, how), l);
+    },
+    External(command) => {
+      let (st4, ran) = external_merge(st, command, path, marker + extra_marker, normalized(base, how), normalized(ours, how), normalized(theirs, how), l);
+      st = st4;
+      text = ran;
+      if (st.fatal.len() > 0) {
+        return (st, CLEAN, "");
+      }
+    }
+  }
   if (text.status == BINARY_CONFLICT) {
     st = message(st, path, "warning: Cannot merge binary files: " + path + " (" + l.ours + " vs. " + l.theirs + ")");
   }
@@ -1070,7 +1243,7 @@ function content_merge(st_in: State, path: string, o: Version, a: Version, b: Ve
           },
           MissingCommit(diagnostic) => {
             if (diagnostic != "") {
-              st = State { ...st, warnings: st.warnings.append(diagnostic) };
+              st = State { ...st, warnings: st.warnings.append(diagnostic + "\n") };
             }
             st = message(st, path, "Failed to merge submodule " + path + " (commits not present)");
             return (st, false, if (st.depth > 0) { o } else { a });
@@ -1079,7 +1252,7 @@ function content_merge(st_in: State, path: string, o: Version, a: Version, b: Ve
         }
       }
       if let InvalidModuleDir(dir) = found {
-        st = State { ...st, warnings: st.warnings.append("hint: enabling extensions.submodulePathConfig might fix the following error, if it's not already enabled."), fatal: "refusing to create/use '" + dir + "' in another submodule's  git dir." };
+        st = State { ...st, warnings: st.warnings.append("hint: enabling extensions.submodulePathConfig might fix the following error, if it's not already enabled.\n"), fatal: "refusing to create/use '" + dir + "' in another submodule's  git dir." };
         return (st, false, a);
       }
       if let ModuleError(reason) = found {
@@ -1868,19 +2041,20 @@ function merge_recursive(m_in: Merge, bases_in: string[], given: boolean, h1: st
 pub struct Messages { path: string, lines: string[] }
 
 // The result of a merge: the tree, the header lines of the paths with a
-// conflict, and the warnings of git. `fatal` is not empty when the merge
-// stops.
-pub struct Merged { store: store.Store, tree: string, messages: Messages[], warnings: string[], fatal: string }
+// conflict, and the text that git writes to the standard error. `output`
+// is what the merge drivers write to the standard output. `fatal` is not
+// empty when the merge stops.
+pub struct Merged { store: store.Store, tree: string, messages: Messages[], warnings: string[], output: u8[], fatal: string }
 
 // The merge of the commits `h1` and `h2`, whose merge bases are `bases`,
 // in memory (`merge_incore_recursive` of git). `label1` and `label2` are
 // the names of the two commits after the conflict markers.
 pub function merge_commits(g: walk.Graph, o: Options, bases: string[], h1: string, h2: string, label1: string, label2: string): Merged {
-  let st = State { store: g.store, o: o, depth: 0, branch1: label1, branch2: label2, ancestor: "", paths: Map { }, messages: Map { }, message_paths: [], pairs: [], relevant: [], removed: [], deferred: [], tables: [64, 64, 64], cache: [], mask: 0, redo: false, dir_counts: [], warnings: [], fatal: "" };
+  let st = State { store: g.store, o: o, depth: 0, branch1: label1, branch2: label2, ancestor: "", paths: Map { }, messages: Map { }, message_paths: [], pairs: [], relevant: [], removed: [], deferred: [], tables: [64, 64, 64], cache: [], mask: 0, redo: false, dir_counts: [], warnings: [], output: [], fatal: "" };
   let (m, tree) = merge_recursive(Merge { g: g, st: st, made: 0 }, bases, true, h1, h2);
   let messages: Messages[] = [];
   for path in m.st.message_paths {
     messages = messages.append(Messages { path: path, lines: m.st.messages.get_or(path, []) });
   }
-  return Merged { store: m.st.store, tree: tree, messages: messages, warnings: m.st.warnings, fatal: m.st.fatal };
+  return Merged { store: m.st.store, tree: tree, messages: messages, warnings: m.st.warnings, output: m.st.output, fatal: m.st.fatal };
 }

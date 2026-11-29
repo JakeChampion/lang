@@ -7,9 +7,15 @@ It grants RECORD_AUDIO, starts the app, and requires its diagnostics in
 logcat: the permission seen through JNI from the loop thread, a capture
 stream that read samples, a playback stream that wrote them, a stereo
 stream of music that took whole frames before and after a flush, and a
-timestamp and underrun diagnostics for each playback stream. It fails on a crash. OUT_DIR gets logcat.
+timestamp, pending frame count and underrun diagnostics for each playback
+stream. It fails on a crash. OUT_DIR gets logcat, run.json with the device
+build and APK identity, and before/after battery and thermal service dumps.
+These snapshots record what the selected device reports during this check.
 """
 
+import hashlib
+import json
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -27,6 +33,8 @@ LINES = (
     re.compile(r"audiotest: music rate ([1-9]\d*), channels 2, wrote 44100 samples, 0 odd, 4 after the flush"),
     TIMESTAMP,
     MUSIC_TIMESTAMP,
+    re.compile(r"audiotest: playback pending frames (?:unavailable|\d+)$", re.MULTILINE),
+    re.compile(r"audiotest: music pending frames (?:unavailable|\d+)$", re.MULTILINE),
     PLAYBACK_UNDERRUNS,
     MUSIC_UNDERRUNS,
 )
@@ -37,11 +45,37 @@ def adb(*args):
     return subprocess.run(["adb", *args], check=True, capture_output=True, text=True).stdout
 
 
+def capture_device_state(directory, phase):
+    state = {}
+    for service in ("battery", "thermalservice"):
+        start = time.monotonic_ns()
+        try:
+            output = adb("shell", "dumpsys", service)
+            state[service] = {"stdout": output, "exit_code": 0}
+        except subprocess.CalledProcessError as exc:
+            state[service] = {"stdout": exc.stdout, "stderr": exc.stderr,
+                              "exit_code": exc.returncode}
+        state[service]["host_start_ns"] = start
+        state[service]["host_end_ns"] = time.monotonic_ns()
+    (directory / f"device-{phase}.json").write_text(json.dumps(state, indent=2) + "\n")
+
+
 def main(apk, out):
-    subprocess.run(["mkdir", "-p", out], check=True)
+    directory = Path(out)
+    directory.mkdir(parents=True, exist_ok=True)
+    record = {
+        "apk_sha256": hashlib.sha256(Path(apk).read_bytes()).hexdigest(),
+        "model": adb("shell", "getprop", "ro.product.model").strip(),
+        "fingerprint": adb("shell", "getprop", "ro.build.fingerprint").strip(),
+        "android_release": adb("shell", "getprop", "ro.build.version.release").strip(),
+        "sdk": adb("shell", "getprop", "ro.build.version.sdk").strip(),
+        "abi": adb("shell", "getprop", "ro.product.cpu.abi").strip(),
+    }
+    (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     adb("install", "-r", "-g", apk)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
     adb("logcat", "-c")
+    capture_device_state(directory, "before")
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
     log = ""
     deadline = time.time() + 40
@@ -50,6 +84,7 @@ def main(apk, out):
         if all(p.search(log) for p in LINES):
             break
         time.sleep(0.5)
+    capture_device_state(directory, "after")
     with open(f"{out}/logcat.txt", "w") as f:
         f.write(log)
     print("\n".join(line for line in log.splitlines() if "audiotest" in line), flush=True)

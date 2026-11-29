@@ -122,7 +122,7 @@ func gitOptionsFixture(t *testing.T, oracle gitTool, dir string, hash gitRun) {
 	write("f", "4\v\n")
 	commit("four\f\v\n\nbody\f\v")
 	run("checkout", "-q", "main")
-	write(".mailmap", "# comment line\nNew Name <new@example.com> Old Name <old@example.com>\nCommitter Proper <c@example.com>\n"+
+	write(".mailmap", "# comment \xff\nNew Name <new@example.com> Old Name <old@example.com>\nCommitter Proper <c@example.com>\n"+
 		"Joe Real <joe@home.com>\n<other-new@example.com> <other@example.com>\nSide Person <side@new.com> <side@example.com>\n"+
 		"\vTab Name\f <tab@example.com>\n")
 }
@@ -149,7 +149,7 @@ func TestSelfHostExampleGitOptions(t *testing.T) {
 			}
 			// A mailmap of mailmap.file overrides .mailmap, and one of
 			// mailmap.blob comes between them.
-			if err := os.WriteFile(filepath.Join(dir, "other.map"), []byte("File Name <file@example.com> <old@example.com>\n"), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "other.map"), []byte(strings.Repeat("#", 1023)+"File Name <file@example.com> <old@example.com>\x00\xff\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			// With GIT_DIR, the current directory is the worktree, unless
@@ -170,6 +170,21 @@ func TestSelfHostExampleGitOptions(t *testing.T) {
 			gitCompare(t, oracle, port, dir, "", "log", "-2")
 			must("config", "log.excludeDecoration", "refs/tags")
 			gitCompare(t, oracle, port, dir, "", "log", "--oneline", "--decorate")
+			t.Run("repository format version", func(t *testing.T) {
+				path := filepath.Join(dir, ".git", "config")
+				original, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, version := range []string{"2", "not-a-number", "0x1", "2\n repositoryformatversion = 1", "1\n[extensions]\n unseen = true\n other = true", "0\n[extensions]\n noop-v1 = true", "1\n[extensions]\n refstorage = other", "1\n[extensions]\n objectformat = bad\n objectformat = sha1", "1\n[extensions]\n compatobjectformat"} {
+					if err := os.WriteFile(path, append(original, []byte("\n[core]\n repositoryformatversion = "+version+"\n")...), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					gitCompare(t, oracle, port, dir, "", "rev-parse", "--git-dir")
+					gitCompare(t, oracle, port, dir, "input", "hash-object", "--stdin")
+					gitCompare(t, oracle, port, dir, "", "verify-pack", "a.idx", "b.idx")
+				}
+			})
 		})
 	}
 }

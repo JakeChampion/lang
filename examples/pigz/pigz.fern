@@ -975,7 +975,7 @@ function destination(r: Run, src: Source, h: gz.Header): Result[Dest, gz.Fail] {
     }
     return Ok(ToStdout);
   }
-  let outf = if (o.decode != 0) { gz.decompressed_name(src.path, gz.name_text(h.name), (o.headis & 1) != 0) } else { src.path + o.sufx };
+  let outf = if (o.decode != 0) { gz.decompressed_name(src.path, h.name, (o.headis & 1) != 0) } else { src.path + o.sufx };
   if (lstat(outf).is_ok() && !o.force && !overwrite(r, outf)) {
     return Ok(Refused(complain(r, "skipping: " + outf + " exists")));
   }
@@ -1147,11 +1147,12 @@ function copymeta(from: string, to: string): void {
 // The entries of a directory for -r, in the order of readdir().
 function recurse(r0: Run, dir: string): Result[Run, gz.Fail] {
   let r = r0;
-  let Ok(names) = read_dir(dir) else {
+  let Ok(names) = read_dir_bytes(dir) else {
     return Ok(r);
   };
   let base = if (dir.len() > 0 && !dir.ends_with("/")) { dir + "/" } else { dir };
-  for name in names {
+  for bytes in names {
+    let name = unsafe { string_from_bytes_unchecked(bytes) };
     r = process(r, base + name)?;
   }
   return Ok(r);

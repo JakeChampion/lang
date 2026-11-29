@@ -74,7 +74,7 @@ selfhost/arm64-linux/string_find_byte.emit	1992
 selfhost/arm64-linux/string_rfind_byte.emit	2126
 selfhost/arm64-linux/string_scan.emit	2657
 selfhost/arm64-linux/string_slice.emit	1279
-selfhost/arm64-linux/struct_drop.emit	3070
+selfhost/arm64-linux/struct_drop.emit	3012
 selfhost/arm64-linux/tokenize.emit	1506
 selfhost/arm64-linux/utf8_ingest_unchecked.emit	9169
 selfhost/arm64-linux/utf8_ingest_validated.emit	9986
@@ -142,7 +142,7 @@ selfhost/x86-64-linux/string_find_byte.emit	1710
 selfhost/x86-64-linux/string_rfind_byte.emit	1880
 selfhost/x86-64-linux/string_scan.emit	2357
 selfhost/x86-64-linux/string_slice.emit	1043
-selfhost/x86-64-linux/struct_drop.emit	2808
+selfhost/x86-64-linux/struct_drop.emit	2735
 selfhost/x86-64-linux/tokenize.emit	1270
 selfhost/x86-64-linux/utf8_ingest_unchecked.emit	8970
 selfhost/x86-64-linux/utf8_ingest_validated.emit	9775
@@ -200,9 +200,9 @@ selfhost/wasm32-wasi/jpeg_decode.emit	32478
 selfhost/x86-64-linux/draw_image.emit	1894
 selfhost/arm64-linux/draw_image.emit	2072
 selfhost/wasm32-wasi/draw_image.emit	1893
-selfhost/x86-64-linux/draw_scaled.emit	2451
-selfhost/arm64-linux/draw_scaled.emit	2575
-selfhost/wasm32-wasi/draw_scaled.emit	3592
+selfhost/x86-64-linux/draw_scaled.emit	2317
+selfhost/arm64-linux/draw_scaled.emit	2427
+selfhost/wasm32-wasi/draw_scaled.emit	3384
 selfhost/x86-64-linux/draw_shapes.emit	3308
 selfhost/arm64-linux/draw_shapes.emit	3049
 selfhost/wasm32-wasi/draw_shapes.emit	4020

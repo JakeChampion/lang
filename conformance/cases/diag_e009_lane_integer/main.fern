@@ -16,5 +16,13 @@ function main(): i32 {
   let u: u32x4 = __u32x4_splat(2 as u32);
   let scaled: u32x4 = u * u;
   let down = -u;
+  let l: u64x2 = __u64x2_splat(2 as u64);
+  let sum: u64x2 = l + l - l;
+  let times = l * l;
+  let flip = -l;
+  let k: i64x2 = __i64x2_splat(2);
+  let back: i64x2 = -(k + k - k);
+  let twice = k * k;
+  let half = k / k;
   return 0;
 }

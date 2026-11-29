@@ -93,9 +93,25 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   let ctors = constructor_leaves(rounds.funcs, sp);
   let scalars = scalar_all(rounds, names, rewrite, uncalled, modes);
   let laid = fields_all(scalars.out, names, rewrite);
-  let out = scrutinee_reads_all(split_all(paired_all(laid, names, rewrite, uncalled, whole), rewrite, scalars.modes));
+  // Layout analysis needs the result of a trusted ndarray call as a record.
+  // Preserve the same calls here that the splice plan keeps above.
+  let paired = paired_all(laid, names, rewrite, unnamed, whole);
+  let modes1 = area_modes(paired.funcs, scalars.modes);
+  let out = scrutinee_reads_all(split_all(paired, rewrite, modes1));
   dump_wanted(out.funcs);
-  return Inlined { ...out, modes: scalars.modes, spliced: spliced_away(sp, ctors, calls, call_counts(out.funcs, ix)) };
+  return Inlined { ...out, modes: modes1, spliced: spliced_away(sp, ctors, calls, call_counts(out.funcs, ix)) };
+}
+
+// A callee whose result goes to an area has one more parameter, the area,
+// which it takes as a value.
+function area_modes(funcs: ssasem.Func[], modes0: i32[][]): i32[][] {
+  let modes = modes0;
+  for i in 0..funcs.len() {
+    if (i < modes.len() && funcs[i].params.len() == modes[i].len() + 1) {
+      modes = modes.with(i, modes[i].append(ssasem.value_mode()));
+    }
+  }
+  return modes;
 }
 
 function max_unrolled_insts(): i32 {

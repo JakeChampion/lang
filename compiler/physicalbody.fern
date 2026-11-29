@@ -123,7 +123,7 @@ function counted_modes(m: Metadata, k: ssasem.Contract): i32[] {
 // The variants whose pair word `slot` holds a unit when the variant returns
 // in three words, a two-word payload split across both pair words.
 function split_word(m: Metadata, t: typeinfo.Type, slot: i32): i32 {
-  if (sempair.three_reference_tuple(t)) {
+  if (semscalarreturn.three_reference_tuple(t)) {
     return -1;
   }
   let at = semrecords.find_enum(m.enums, t);
@@ -162,7 +162,7 @@ function pair_parts(m: Metadata, t: typeinfo.Type): typeinfo.Type[] {
 
 function pair_first(m: Metadata, t: typeinfo.Type): boolean {
   let parts = pair_parts(m, t);
-  return (parts.len() == 2 || sempair.two_reference_tail(t) || sempair.three_reference_tuple(t)) && ssasem.counted_in(m.enums, m.finalizers, parts[0]);
+  return (parts.len() == 2 || semscalarreturn.two_reference_tail(t) || semscalarreturn.three_reference_tuple(t)) && ssasem.counted_in(m.enums, m.finalizers, parts[0]);
 }
 
 function pair_second(m: Metadata, t: typeinfo.Type): i32 {
@@ -171,7 +171,7 @@ function pair_second(m: Metadata, t: typeinfo.Type): i32 {
   }
   let parts = pair_parts(m, t);
   if (parts.len() > 0) {
-    if ((parts.len() == 2 || sempair.two_reference_tail(t) || sempair.three_reference_tuple(t)) && ssasem.counted_in(m.enums, m.finalizers, parts[1])) {
+    if ((parts.len() == 2 || semscalarreturn.two_reference_tail(t) || semscalarreturn.three_reference_tuple(t)) && ssasem.counted_in(m.enums, m.finalizers, parts[1])) {
       return -1;
     }
     return 0;

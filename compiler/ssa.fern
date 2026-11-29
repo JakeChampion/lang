@@ -148,6 +148,9 @@ pub const FRAME_CELL: i32 = 63;
 // index when imm is 1.
 pub const BOUND: i32 = 64;
 
+// The address of an area of imm words in the frame.
+pub const FRAME_AREA: i32 = 65;
+
 pub function frame_cell(result: i32, cell: i32, offset: i32): SInst {
   return SInst { ir_kind: 0, kind_tag: FRAME_CELL, result: result, args: [], imm: cell * 4096 + offset, str: "" };
 }
@@ -452,6 +455,7 @@ const KIND_NAMES: string[] = [
   "lane_store",  // 62
   "frame_cell",  // 63
   "bound",  // 64
+  "frame_area",  // 65
 ];
 
 // The name of each semantic kind. Semantic ids run from -1 downward, so the
@@ -1765,8 +1769,10 @@ pub function float_values(f: SFunc, fcalls: boolean[], tolerant: boolean): boole
     for blk in f.blocks {
       for ins in blk.insts {
         let keeps = float_use(ins) || ins.kind_tag == PHI && fl[ins.result] || tolerant && float_tolerant(ins);
-        for a in ins.args {
-          if (!keeps && a >= 0 && a < f.nvals && fl[a]) {
+        for pos in 0..ins.args.len() {
+          let a = ins.args[pos];
+          let stored_word = tolerant && ins.kind_tag == ST_IDX && pos == 2;
+          if (!keeps && !stored_word && a >= 0 && a < f.nvals && fl[a]) {
             fl = fl.with(a, false);
             changed = true;
           }
@@ -1850,7 +1856,7 @@ function float_def(ins: SInst): boolean {
 }
 
 function float_load(ins: SInst): boolean {
-  return ins.kind_tag == LD_AT || ins.kind_tag == ARR_AT && mark_bits(ins.str) == 0 || ins.kind_tag == LD_IDX && ins.str == "f64";
+  return ins.kind_tag == LD_AT || ins.kind_tag == ARR_AT && mark_bits(ins.str) == 0 || ins.kind_tag == LD_IDX && ins.str == "array_word";
 }
 
 // The bits of an array element that an access marks: "u8" for a byte, "u16"
@@ -2499,10 +2505,88 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   }
   reg_of = spilled_phi_cycles(f, reg_of);
   let shape = SlotShape { at: at, blk_start: blk_start, def_blk: def_blk, def_pos: def_pos, def_a: def_a, def_b: def_b };
+  reg_of = fill_register_gaps(f, reg_of, shape, lo, hi, weight, fl, nregs, nsaved, fixed, sites);
   if (sites.start.len() == 0 && spilled_mates(reg_of, def_pos, mates.hint)) {
     sites = read_sites(f, at, blk_start);
   }
   return Alloc { reg_of: assign_spill_slots(f, shape, lo, hi, reg_of, slot_hints(f, sites, def_blk, def_pos, reg_of, mates), sites, costs), def_pos: def_pos, lo: lo, hi: hi, cold: cold };
+}
+
+// Look for a saved register whose values are dead where the spill is live.
+// Use registers already in the frame so this adds no save or restore.
+function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, lo: i32[], hi: i32[], weight: i32[], fl: boolean[], first: i32, count: i32, fixed: ssafixed.Table, sites: ReadSites): i32[] {
+  if (count == 0 || f.blocks.len() < 2) {
+    return reg_of;
+  }
+  let holders: i32[][] = [];
+  for _ in 0..count {
+    holders = holders.append([]);
+  }
+  let spills: i32[] = [];
+  for v in 0..f.nvals {
+    let reg = reg_of[v] - first;
+    if (reg >= 0 && reg < count) {
+      holders = holders.with(reg, holders[reg].append(v));
+    } else if (reg_of[v] == -1 && v >= f.nparams && shape.def_blk[v] >= 0 && hi[v] >= 0 && weight[v] > 0 && (v >= fl.len() || !fl[v])) {
+      spills = spills.append(v);
+    }
+  }
+  if (spills.len() == 0) {
+    return reg_of;
+  }
+  let phi = phi_values(f);
+  let live = no_spill_live();
+  for v in spills {
+    if (phi[v]) {
+      continue;
+    }
+    if (live.words == 0) {
+      if (sites.start.len() == 0) {
+        sites = read_sites(f, shape.at, shape.blk_start);
+      }
+      let values = spills;
+      for row in holders {
+        for h in row {
+          values = values.append(h);
+        }
+      }
+      live = spill_live(sites, shape.def_blk, values, f.nvals);
+    }
+    for r in 0..count {
+      if (holders[r].len() > 0 && ssafixed.allows(fixed, first + r, lo[v], hi[v]) && fits_register_gap(v, holders[r], live, sites, shape, lo, hi, phi)) {
+        reg_of = reg_of.with(v, first + r);
+        holders = holders.with(r, holders[r].append(v));
+        break;
+      }
+    }
+  }
+  return reg_of;
+}
+
+function fits_register_gap(v: i32, holders: i32[], live: SpillLive, sites: ReadSites, shape: SlotShape, lo: i32[], hi: i32[], phi: boolean[]): boolean {
+  for h in holders {
+    if (hi[h] < lo[v] || hi[v] < lo[h]) {
+      continue;
+    }
+    // Edge copies can write outside a phi's interval. An instruction
+    // can also need its result register while it still reads operands.
+    if (h < sites.nparams || phi[h] || shape.def_pos[h] == shape.def_pos[v] || read_at(sites, h, shape.def_pos[v]) || read_at(sites, v, shape.def_pos[h])) {
+      return false;
+    }
+    if (spill_live_at(live, sites, h, v, shape.def_blk, shape.def_pos) || spill_live_at(live, sites, v, h, shape.def_blk, shape.def_pos)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function read_at(sites: ReadSites, v: i32, pos: i32): boolean {
+  for i in sites.start[v]..sites.start[v + 1] {
+    if (sites.pos[i] == pos) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // A phi in a register whose only reads are phis in memory, one of which is
@@ -8425,21 +8509,21 @@ function scaled_sum_mark(mark: string): boolean {
   return mark == "i32" || mark == "u32" || mark == "i16" || mark == "u16";
 }
 
-// A narrow integer or a floating-point word read with a register index. With or
+// A narrow integer or a word read with a register index. With or
 // without its bounds check, a load with a scaled index can take it. A read
 // with a constant index is one instruction already.
-function scaled_read(ins: SInst, defs: SInst[], nvals: i32, floats: boolean[]): boolean {
+function scaled_read(ins: SInst, defs: SInst[], nvals: i32): boolean {
   if (ins.kind_tag != ARR_AT || ins.result < 0 || ins.imm > 1 || ins.args.len() < 2) {
     return false;
   }
-  if (!scaled_sum_mark(ins.str) && !(ins.str == "" && ins.result < floats.len() && floats[ins.result])) {
+  if (!scaled_sum_mark(ins.str) && ins.str != "") {
     return false;
   }
   let i = ins.args[1];
   return i >= 0 && i < nvals && !is_constant(defs[i], nvals);
 }
 
-// A write of a byte, or of an element of 2 or 4 bytes, with an index in a
+// A write of a byte, halfword, 4-byte or 8-byte element with an index in a
 // register. A store with a register index can take it. A store has no sign,
 // so a signed element of 2 bytes is in this set.
 function indexed_write(ins: SInst, defs: SInst[], nvals: i32): boolean {
@@ -8447,39 +8531,18 @@ function indexed_write(ins: SInst, defs: SInst[], nvals: i32): boolean {
     return false;
   }
   let i = ins.args[1];
-  return (ins.str == "u8" || scaled_sum_mark(ins.str)) && i >= 0 && i < nvals && !is_constant(defs[i], nvals);
-}
-
-// Word reads have the same element mark for integers and floats. Only hoist
-// a word read when a floating-point operation consumes its result in the loop.
-function loop_float_operands(blocks: SBlock[], h: i32, last: i32, nvals: i32): boolean[] {
-  let floats: boolean[] = [];
-  for bi in h..=last {
-    for ins in blocks[bi].insts {
-      if (float_use(ins)) {
-        if (floats.len() == 0) {
-          floats = __alloc_bool(nvals);
-        }
-        for v in ins.args {
-          if (v >= 0 && v < nvals) {
-            floats = floats.with(v, true);
-          }
-        }
-      }
-    }
-  }
-  return floats;
+  return (ins.str == "" || ins.str == "u8" || scaled_sum_mark(ins.str)) && i >= 0 && i < nvals && !is_constant(defs[i], nvals);
 }
 
 // The arrays that the loop from `h` to `last` touches two times or more with
 // a read or a write that one instruction at the address of the elements can
 // take. That address holds a register for the loop, and each access gains
 // one instruction, so one access does not pay for it.
-function read_twice(blocks: SBlock[], defs: SInst[], h: i32, last: i32, nvals: i32, floats: boolean[]): boolean[] {
+function read_twice(blocks: SBlock[], defs: SInst[], h: i32, last: i32, nvals: i32): boolean[] {
   let reads = __alloc_i32(nvals);
   for bi in h..=last {
     for ins in blocks[bi].insts {
-      if ((scaled_read(ins, defs, nvals, floats) || indexed_write(ins, defs, nvals)) && ins.args[0] >= 0 && ins.args[0] < nvals) {
+      if ((scaled_read(ins, defs, nvals) || indexed_write(ins, defs, nvals)) && ins.args[0] >= 0 && ins.args[0] < nvals) {
         reads = reads.with(ins.args[0], reads[ins.args[0]] + 1);
       }
     }
@@ -8534,8 +8597,7 @@ pub function hoisted_lengths(f: SFunc): SFunc {
       blocks = blocks.with(h, SBlock { ...blocks[h], insts: head });
       moved = true;
     }
-    let floats = loop_float_operands(blocks, h, last, f.nvals);
-    let twice = read_twice(blocks, defs, h, last, f.nvals, floats);
+    let twice = read_twice(blocks, defs, h, last, f.nvals);
     for bi in h..=last {
       let insts: SInst[] = [];
       let changed = false;
@@ -8547,7 +8609,7 @@ pub function hoisted_lengths(f: SFunc): SFunc {
         // from the address of the elements,
         // which the block before the loop forms one time.
         let touched = b >= 0 && b < f.nvals && invariant && twice[b] && (ins.imm == 1 || checked);
-        let scaled = touched && scaled_read(ins, defs, f.nvals, floats);
+        let scaled = touched && scaled_read(ins, defs, f.nvals);
         let write = touched && indexed_write(ins, defs, f.nvals);
         let data = -1;
         if (scaled || write || checked && ins.kind_tag == ARR_AT && ins.imm == 0 && ins.str == "u8" && ins.result >= 0) {
@@ -8563,11 +8625,15 @@ pub function hoisted_lengths(f: SFunc): SFunc {
           }
           data = datas[dk];
         }
-        let fp = scaled && ins.str == "";
-        let read = SInst { ir_kind: if (scaled && !fp) { SUM_SCALED } else { 0 }, kind_tag: if (fp) { LD_IDX } else { LD_SUM }, result: ins.result, args: [data, if (ins.args.len() > 1) { ins.args[1] } else { -1 }], imm: 0, str: if (fp) { "f64" } else if (scaled) { ins.str } else { "" } };
+        let word = scaled && ins.str == "";
+        let read = SInst { ir_kind: if (scaled && !word) { SUM_SCALED } else { 0 }, kind_tag: if (word) { LD_IDX } else { LD_SUM }, result: ins.result, args: [data, if (ins.args.len() > 1) { ins.args[1] } else { -1 }], imm: 0, str: if (word) { "array_word" } else if (scaled) { ins.str } else { "" } };
         // A write of such an element, or of a byte, is one store at that
         // address with the index.
-        let stored = if (write) { SInst { ir_kind: if (ins.str == "u8") { 0 } else { SUM_SCALED }, kind_tag: ST_BYTE, result: ins.result, args: [data, ins.args[1], ins.args[2]], imm: 0, str: if (ins.str == "u8") { "" } else { ins.str } } } else { ins };
+        let stored = ins;
+        if (write) {
+          let narrow = scaled_sum_mark(ins.str);
+          stored = SInst { ir_kind: if (narrow) { SUM_SCALED } else { 0 }, kind_tag: if (ins.str == "") { ST_IDX } else { ST_BYTE }, result: ins.result, args: [data, ins.args[1], ins.args[2]], imm: 0, str: if (narrow) { ins.str } else { "" } };
+        }
         if ((scaled || write) && ins.imm == 1) {
           insts = insts.append(if (write) { stored } else { read });
           changed = true;
@@ -11926,13 +11992,22 @@ pub function has_phis(f: SFunc, blk_pos: i32[], id: i32): boolean {
 }
 
 // The frame slot of each view that lives in the frame, and of each frame
-// cell. The instructions of one cell share one slot.
+// cell. The instructions of one cell share one slot. An area takes a slot of
+// three words for each three of its words, and its address is in the last.
 pub function view_slots(f: SFunc): i32[] {
   let out: i32[] = [];
   let n = 0;
   let cells: i32[] = [];
   for blk in f.blocks {
     for ins in blk.insts {
+      if (ins.kind_tag == FRAME_AREA) {
+        if (out.len() == 0) {
+          out = util.minus_ones(f.nvals);
+        }
+        n += (ins.imm + 2) / 3;
+        out = out.with(ins.result, n - 1);
+        continue;
+      }
       if (ins.kind_tag != STR_VIEW && ins.kind_tag != FRAME_CELL) {
         continue;
       }
@@ -11961,11 +12036,12 @@ pub function view_slots(f: SFunc): i32[] {
   return out;
 }
 
+// The number of slots of three words that the views, cells and areas take.
 pub function view_count(views: i32[]): i32 {
   let n = 0;
   for v in views {
-    if (v >= 0) {
-      n += 1;
+    if (v >= n) {
+      n = v + 1;
     }
   }
   return n;

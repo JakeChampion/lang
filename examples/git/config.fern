@@ -27,8 +27,8 @@ pub function empty(): Config {
 // The configuration in the file `path`, which a message of git names
 // `shown`. A file that does not open gives no entries.
 pub function read(path: string, shown: string): Config {
-  return match (read_file(path)) {
-    Ok(text) => Config { ...parse(text), file: shown },
+  return match (read_file_bytes(path)) {
+    Ok(bytes) => Config { ...parse(unsafe { string_from_bytes_unchecked(bytes) }), file: shown },
     Err(_) => empty(),
   };
 }
@@ -94,6 +94,61 @@ pub function integer(value: string): Result[i64, string] {
   }
   let v = (n * factor) as i64;
   return Ok(if (negative) { -v } else { v });
+}
+
+// Parse each occurrence. Git reports a malformed earlier value even if a
+// later entry overrides it. The last parsed version determines compatibility.
+pub function (c: Config) repository_version(): Result[i64, string] {
+  let version = -1i64;
+  for e in c.entries {
+    if (e.name == "extensions.objectformat" || e.name == "extensions.compatobjectformat" || e.name == "extensions.refstorage") {
+      let valid = if (e.name == "extensions.refstorage") { e.value == "files" || e.value == "reftable" } else { e.value == "sha1" || e.value == "sha256" };
+      if (e.bare || !valid) {
+        let why = if (e.bare) { missing_value(e) } else { "invalid value for '" + e.name + "': '" + e.value + "'" };
+        return Err("error: " + why + "\nfatal: bad config line " + e.line.to_string() + " in file " + c.file);
+      }
+    } else if (e.name == "core.repositoryformatversion") {
+      let value = if (e.bare) { "" } else { e.value };
+      match (integer(value)) {
+        Ok(n) => {
+          version = n;
+        },
+        Err(why) => {
+          return Err("fatal: bad numeric config value '" + value + "' for '" + e.name + "' in file " + c.file + ": " + why);
+        }
+      }
+    }
+  }
+  return Ok(version);
+}
+
+// The compatibility diagnostic for repository discovery. Git preserves the
+// declaration order, including repeated names, when it lists extensions.
+pub function (c: Config) format_warning(version: i64): string {
+  if (version > 1) {
+    return "Expected git repo version <= 1, found " + version.to_string();
+  }
+  let names: string[] = [];
+  for e in c.entries {
+    if (!e.name.starts_with("extensions.")) {
+      continue;
+    }
+    let name = objects.part(e.name, 11, e.name.len());
+    let level = match (name) {
+      "noop" | "preciousobjects" | "partialclone" | "worktreeconfig" => 0,
+      "noop-v1" | "objectformat" | "compatobjectformat" | "refstorage" | "relativeworktrees" | "submodulepathconfig" => 1,
+      _ => 2,
+    };
+    if (version == 0 && level == 1 || version == 1 && level == 2) {
+      names = names.append(name);
+    }
+  }
+  if (names.len() == 0) {
+    return "";
+  }
+  let prefix = if (version == 0) { "repo version is 0, but v1-only " } else { "unknown repository " };
+  let noun = if (names.len() == 1) { "extension" } else { "extensions" };
+  return prefix + noun + " found:\n\t" + names.join("\n\t");
 }
 
 // The default object-name length. Zero selects Git's automatic length.

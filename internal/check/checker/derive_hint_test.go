@@ -203,7 +203,6 @@ function main(): i32 {
 
 func TestUnknownTypeHintOnlyFiresForUnknownNames(t *testing.T) {
 	for name, want := range map[string]string{
-		"bool":   "did you mean `boolean`?",
 		"int":    "did you mean `i32`?",
 		"long":   "did you mean `i32`?",
 		"uint":   "did you mean `u32`?",

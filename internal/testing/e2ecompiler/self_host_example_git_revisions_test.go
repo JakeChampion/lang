@@ -121,11 +121,21 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 	cases := []string{
 		"rev-parse HEAD:a^", "rev-parse HEAD^{tree}^", "rev-parse HEAD^{tree}~2", "rev-parse --verify HEAD^{tree}^",
 		"rev-parse v1^", "rev-parse v1^0 v1^{} v1~1 v1^^ light^", "rev-parse HEAD^{tree}^{commit}", "rev-parse HEAD:a^{tree}",
+		"rev-parse --default HEAD", "rev-parse HEAD --default v1", "rev-parse --default v1 HEAD",
+		"rev-parse --default HEAD --default v1", "rev-parse --default unknown", "rev-parse --default",
+		"rev-parse --verify --default HEAD", "rev-parse --verify --default HEAD --", "rev-parse --short --default HEAD",
+		"rev-parse --default HEAD -- a", "rev-parse --sq --default HEAD --end-of-options", "rev-parse --default HEAD v1..HEAD",
+		"rev-parse --local-env-vars", "rev-parse HEAD --local-env-vars", "rev-parse --sq --local-env-vars --git-dir",
+		"rev-parse --verify --local-env-vars HEAD", "rev-parse -- --local-env-vars",
+		"rev-parse --sq HEAD ^HEAD", "rev-parse HEAD --sq HEAD", "rev-parse --sq --not HEAD", "rev-parse --sq --git-dir HEAD",
+		"rev-parse --sq -- --head a'b!c --", "rev-parse --sq HEAD~1..HEAD", "rev-parse --sq --verify HEAD", "rev-parse --verify --sq --bogus HEAD",
 		"rev-parse HEAD~1", "rev-parse HEAD^2", "rev-parse HEAD^3",
 		"rev-parse main~1..side", "rev-parse main...side", "rev-parse side...main", "rev-parse nobase...side",
 		"rev-parse ^HEAD", "rev-parse ^main~2", "rev-parse HEAD^@", "rev-parse HEAD~1^@", "rev-parse HEAD~1^!",
 		"rev-parse HEAD~1^-", "rev-parse HEAD~1^-1", "rev-parse HEAD~1^-2", "rev-parse HEAD~1^-3", "rev-parse HEAD^!x",
 		"rev-parse ..side", "rev-parse side..", "rev-parse ..", "rev-parse ...", "rev-parse HEAD..HEAD^{tree}", "rev-parse HEAD...HEAD^{tree}",
+		"rev-parse --show-object-format", "rev-parse --show-object-format=storage --show-object-format=input --show-object-format=output",
+		"rev-parse --show-object-format=bad", "rev-parse --show-object-format=", "rev-parse --verify --show-object-format HEAD",
 		"rev-parse --short HEAD~1..side", "rev-parse --short HEAD", "rev-parse --verify HEAD~1..side", "rev-parse --verify -q nosuch",
 		"rev-parse --verify --end-of-options HEAD", "rev-parse --end-of-options --short", "rev-parse --end-of-options -- HEAD",
 		"rev-parse --verify HEAD -- ignored", "rev-parse --verify -- HEAD", "rev-parse --verify -q --end-of-options --short",
@@ -164,10 +174,55 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Errorf("git %v in %s:\n got exit %d, stdout %q, stderr %q\nwant exit %d, stdout %q, stderr %q", args, filepath.Base(dir), gotCode, gotOut, gotErr, wantCode, wantOut, wantErr)
 				}
 			}
+			t.Run("resolve git directory", func(t *testing.T) {
+				outside := t.TempDir()
+				dir := filepath.Join(repo, ".git")
+				if err := os.WriteFile(filepath.Join(outside, "linked"), []byte("gitdir: "+dir+"\r\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(outside, "broken"), []byte("bad"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				for _, command := range []string{"rev-parse --resolve-git-dir linked", "rev-parse --resolve-git-dir broken", "rev-parse --resolve-git-dir", "rev-parse --resolve-git-dir absent"} {
+					compare(outside, command)
+				}
+				sub := filepath.Join(repo, "sub")
+				compare(sub, "rev-parse --resolve-git-dir ../.git")
+				compare(sub, "rev-parse --git-dir --resolve-git-dir .git")
+				compare(repo, "rev-parse --sq --resolve-git-dir .git --resolve-git-dir ./.git")
+			})
+			t.Run("byte-valued working directory", func(t *testing.T) {
+				dir := filepath.Join(repo, "dir-\xff", "sub-\xfe")
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				for _, command := range []string{"rev-parse --git-dir", "rev-parse HEAD", "cat-file -t HEAD", "ls-tree --full-tree HEAD"} {
+					compare(dir, command)
+				}
+			})
+			t.Run("local environment before discovery", func(t *testing.T) {
+				t.Setenv("GIT_DIR", "absent.git")
+				out := t.TempDir()
+				compare(out, "rev-parse --local-env-vars --local-env-vars")
+				compare(out, "rev-parse --local-env-vars HEAD")
+			})
+			head, stderr, code := oracle.run(t, repo, "", "rev-parse", "HEAD")
+			if code != 0 {
+				t.Fatal(stderr)
+			}
+			prefix := strings.ToUpper(head[:5])
+			for _, opts := range []string{"", "--verify ", "--not ", "--short=6 ", "--quiet --verify "} {
+				compare(repo, "rev-parse "+opts+"--disambiguate="+prefix)
+			}
+			compare(repo, "rev-parse --not HEAD --not HEAD")
+			compare(repo, "rev-parse --disambiguate=nonhex")
 			for _, dir := range []string{repo, filepath.Join(repo, "sub")} {
 				for _, c := range cases {
 					compare(dir, c)
 				}
+			}
+			if out, stderr, code := port.run(t, repo, "", "rev-parse", "--show-ref-format", "--show-object-format=compat"); out != "files\n\n" || stderr != "" || code != 0 {
+				t.Errorf("repository formats: got %q, %q, exit %d", out, stderr, code)
 			}
 			for _, c := range conflictCases {
 				compare(conflict, c)
@@ -177,6 +232,60 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 			}
 			compare(repo, "rev-parse --verify tree-tag^0")
 			compare(repo, "rev-parse --verify tree-tag~1")
+			t.Run("reflog records", func(t *testing.T) {
+				head, _, _ := oracle.run(t, repo, "", "rev-parse", "HEAD")
+				parent, _, _ := oracle.run(t, repo, "", "rev-parse", "HEAD^")
+				head, parent = strings.TrimSpace(head), strings.TrimSpace(parent)
+				path := filepath.Join(repo, ".git", "logs", "HEAD")
+				for _, record := range []string{
+					"",
+					parent + " " + head + " C <c@example.com> 1700000040 +0100\told\n",
+					head + " " + parent + " C <c@example.com> 1700000045 -0200\tstale tip\n",
+					head + " " + parent + " C <c@example.com> 0 +0100\tbad time\n",
+					head + " " + parent + " C <c@example.com> 1700000045 +01X0\tbad zone\n",
+					head + " " + parent + " C <c@example.com> 1700000045 +0100\tno newline",
+				} {
+					if err := os.WriteFile(path, []byte(record), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					gitCompare(t, oracle, port, repo, "", "log", "-g", "--format=%gD|%gs")
+					gitCompare(t, oracle, port, repo, "", "rev-parse", "HEAD@{0}")
+					gitCompare(t, oracle, port, repo, "", "rev-parse", "HEAD@{1}")
+				}
+			})
+			t.Run("shallow boundaries", func(t *testing.T) {
+				head, stderr, code := oracle.run(t, repo, "", "rev-parse", "HEAD")
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				path := filepath.Join(repo, ".git", "shallow")
+				compare(repo, "rev-parse --is-shallow-repository")
+				for _, line := range []string{"", strings.ToUpper(strings.TrimSpace(head)) + "\xff\n", "bad\x00ignored\n"} {
+					if err := os.WriteFile(path, []byte(line), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					compare(repo, "rev-parse --git-dir --is-shallow-repository")
+					compare(repo, "rev-parse HEAD^")
+					compare(repo, "log --format=%H -2")
+				}
+			})
 		})
+	}
+}
+
+func TestSelfHostExampleGitShellQuote(t *testing.T) {
+	oracle := gitOracle(t)
+	cli := buildSelfHostCLI(t)
+	dir := t.TempDir()
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		port := gitPort(t, cli, target)
+		for _, args := range [][]string{nil, {""}, {"a b", "a'!b", "'!", "\t\n", "--", "--verify", "\xff"}} {
+			cmd := append([]string{"rev-parse", "--sq-quote"}, args...)
+			want, wantErr, wantCode := oracle.run(t, dir, "", cmd...)
+			got, gotErr, gotCode := port.run(t, dir, "", cmd...)
+			if got != want || gotErr != wantErr || gotCode != wantCode {
+				t.Errorf("%s %q: got (%q, %q, %d), want (%q, %q, %d)", target, args, got, gotErr, gotCode, want, wantErr, wantCode)
+			}
+		}
 	}
 }

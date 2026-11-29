@@ -1117,6 +1117,7 @@ It also records the percentiles of the time for each frame decode, in a second p
 
 The [2026-11-26 report](benchmarks/qoa-decode-2026-11-26/README.md) measures 2.12 to 2.40 times the C time on x86-64.
 The [2026-11-27 report](benchmarks/qoa-frame-latency-2026-11-27/README.md) measures 1.8 to 2.8 times the C time for one frame at the 99th percentile.
+The [multichannel measurements](benchmarks/qoa-multichannel-2026-11-28/README.md) compare complete stereo, six-channel and eight-channel music against the same C decoder.
 
 `scripts/bench-aac` compares AAC-LC ADTS frame decode with the libavcodec AAC decoder.
 It decodes the same five signals, encoded by FFmpeg, and stops if one sample differs by more than 1e-5.

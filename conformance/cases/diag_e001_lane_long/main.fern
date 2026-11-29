@@ -1,0 +1,23 @@
+// Lanes of 64 bits have no minimum, no maximum, no absolute value, no sum
+// or difference with a limit, no average, no widen, no narrow and no
+// swizzle. x86-64 has no instruction for these below AVX-512, and wasm has
+// no minimum and no maximum of lanes of 64 bits. A call to one is E001.
+
+function main(): i32 {
+  let u: u64x2 = __u64x2_splat(2 as u64);
+  let s: i64x2 = __i64x2_splat(2);
+  let a = __u64x2_min(u, u);
+  let b = __u64x2_max(u, u);
+  let c = __i64x2_min(s, s);
+  let d = __i64x2_max(s, s);
+  let e = __i64x2_abs(s);
+  let f = __u64x2_add_sat(u, u);
+  let g = __i64x2_sub_sat(s, s);
+  let h = __u64x2_avg(u, u);
+  let i = __u64x2_widen_lo(u);
+  let j = __i64x2_widen_hi(s);
+  let k = __u64x2_narrow(u, u);
+  let l = __i64x2_narrow_u(s, s);
+  let m = __u64x2_swizzle(u, u);
+  return 0;
+}

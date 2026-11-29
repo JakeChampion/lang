@@ -5298,7 +5298,7 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
       r = capture_pair_words(r, ins.imm);
     }
     if (ins.kind_tag == ssasem.call_value() && ins.imm < 0) {
-      r = capture_scalar_words(r, ins.imm);
+      r = capture_scalar_words(r, p.defs, ins.imm);
     }
     // The call took the reference of a `once` callee, and the body only
     // borrows the environment, so the caller drops it after the call.
@@ -5400,7 +5400,7 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
     r = capture_pair_words(r, ins.imm);
   }
   if (ins.kind_tag == ssasem.call() && ins.imm < 0) {
-    r = capture_scalar_words(r, ins.imm);
+    r = capture_scalar_words(r, p.defs, ins.imm);
   }
   r = took(r, p, ins);
   if (token >= 0 && ssaunits.payload_taken(f, p, ins)) {
@@ -6994,12 +6994,14 @@ function capture_pair_words(own r: irtables.LowerState, imm: i32): irtables.Lowe
   return r;
 }
 
-function capture_scalar_words(own r: irtables.LowerState, imm: i32): irtables.LowerState {
+function capture_scalar_words(own r: irtables.LowerState, defs: ssa.SInst[], imm: i32): irtables.LowerState {
   let base = semscalarreturn.capture_base(imm);
   let slot = semscalarreturn.capture_count(imm) - 1;
   while (slot >= 0) {
-    r = emit(r, ir.op_call_scalar_word(slot));
-    r = emit(r, ir.op_store_local(base + slot));
+    let lane = base + slot;
+    let counted = lane < defs.len() && defs[lane].str.starts_with(semscalarreturn.word_prefix() + util.i32_to_string(slot) + semscalarreturn.counted_mark());
+    r = emit(r, if (counted) { ir.op_call_counted_word(slot) } else { ir.op_call_scalar_word(slot) });
+    r = emit(r, ir.op_store_local(lane));
     slot -= 1;
   }
   return r;
@@ -7007,10 +7009,20 @@ function capture_scalar_words(own r: irtables.LowerState, imm: i32): irtables.Lo
 
 function scalar_op(name: string): boolean {
   return name.starts_with(semscalarreturn.bits_name() + ":") || name.starts_with(semscalarreturn.as_name() + ":")
-    || name.starts_with(semscalarreturn.set_prefix()) || name.starts_with(semscalarreturn.word_prefix());
+    || name.starts_with(semscalarreturn.set_prefix()) || name.starts_with(semscalarreturn.word_prefix())
+    || name.starts_with(semscalarreturn.area_new_prefix()) || name.starts_with(semscalarreturn.area_set_prefix()) || name.starts_with(semscalarreturn.area_get_prefix());
 }
 
 function scalar_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
+  if (ins.str.starts_with(semscalarreturn.area_new_prefix())) {
+    return emit(r, ir.op_area(semscalarreturn.area_slot(ins.str, semscalarreturn.area_new_prefix())));
+  }
+  if (ins.str.starts_with(semscalarreturn.area_set_prefix())) {
+    return emit(r, ir.op_area_set(semscalarreturn.area_slot(ins.str, semscalarreturn.area_set_prefix()), semscalarreturn.area_counted(ins.str)));
+  }
+  if (ins.str.starts_with(semscalarreturn.area_get_prefix())) {
+    return emit(r, ir.op_area_get(semscalarreturn.area_slot(ins.str, semscalarreturn.area_get_prefix()), semscalarreturn.area_counted(ins.str)));
+  }
   if (ins.str.starts_with(semscalarreturn.word_prefix())) {
     r = emit(r, ir.op_drop());
     return emit(r, ir.op_load_local(ins.result));
@@ -7037,7 +7049,7 @@ function scalar_conversion(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.
   if (ssasem.is_wide(ty)) {
     return r;
   }
-  if (ssasem.is_usize(ty)) {
+  if (ssasem.is_usize(ty) || ssasem.reference(ty)) {
     if (encode) {
       return emit(r, ir.op_int_extend_ptr());
     }
@@ -7051,10 +7063,11 @@ function scalar_conversion(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.
 
 function return_scalar_words(own r: irtables.LowerState, b: ssa.SBlock): irtables.LowerState {
   for slot in 0..3 {
+    let name = semscalarreturn.set_prefix() + util.i32_to_string(slot);
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.call() && ins.str == semscalarreturn.set_prefix() + util.i32_to_string(slot)) {
+      if (ins.kind_tag == ssasem.call() && (ins.str == name || ins.str == name + semscalarreturn.counted_mark())) {
         r = emit(r, ir.op_load_local(ins.args[0]));
-        r = emit(r, ir.op_ret_scalar_word(slot));
+        r = emit(r, if (ins.str == name) { ir.op_ret_scalar_word(slot) } else { ir.op_ret_counted_word(slot) });
         r = emit(r, ir.op_drop());
       }
     }
@@ -7707,21 +7720,29 @@ function constant_lane_words(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst, 
     if (d.kind_tag != ssa.CONST_INT) {
       return [];
     }
-    // A constant of type u32 has its text and no number.
-    let lane = d.imm as i64;
-    if (ssasem.is_u32(f.values[ins.args[k]])) {
-      lane = util.lit_to_i64(d.str);
+    // A constant of type u32 or of 64 bits has its text and no number.
+    let t = f.values[ins.args[k]];
+    let lane = if (ssasem.is_u32(t) || ssasem.is_wide(t)) { util.lit_to_i64(d.str) } else { d.imm as i64 };
+    if (w == 64) {
+      words = words.append(low_word(lane)).append(low_word(lane >> 32i64));
+      continue;
     }
     word = word | (lane & (1i64 << w as i64) - 1i64) << (k % per * w) as i64;
     if (k % per == per - 1) {
-      if (word >= 2147483648i64) {
-        word -= 4294967296i64;
-      }
-      words = words.append(word as i32);
+      words = words.append(low_word(word));
       word = 0i64;
     }
   }
   return words;
+}
+
+// The low 32 bits of `x`, as an i32.
+function low_word(x: i64): i32 {
+  let word = x & 4294967295i64;
+  if (word >= 2147483648i64) {
+    word -= 4294967296i64;
+  }
+  return word as i32;
 }
 
 // A builtin of an integer lane type. Its arguments are on the stack.

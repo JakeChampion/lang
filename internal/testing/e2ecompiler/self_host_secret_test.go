@@ -162,8 +162,10 @@ function main(): i32 {
 // arrays of a nested record and of a tuple that it holds alone. The scan
 // takes raw blocks of each size class from 24 to 72 bytes, so it finds the
 // box of the nested record, the box of the tuple and their arrays. The
-// control is the same record without the attribute. "shared" returns the
-// nested record from the key, so that record must keep its fields. The scan
+// control is the same record without the attribute. An array holds each
+// record, so both keep the nested boxes that the scan reads. "shared"
+// returns the nested record from the key, so that record must keep its
+// fields. The scan
 // counts whole words that equal the secret word, because a freed block can
 // hold a stack address with a byte of 65.
 const secretNestedSrc = `struct Half { a: u64, b: u64, c: u64, words: u64[] }
@@ -190,14 +192,14 @@ function pair(v: u64): (u64, u64, u64[]) {
 
 @noinline
 function key(v: u64): u64 {
-  let k = Key { half: half(v), pair: pair(v), n: 1 };
-  return k.half.a + k.pair.0 + k.pair.2[5] + k.half.words[5];
+  let ks: Key[] = [Key { half: half(v), pair: pair(v), n: 1 }];
+  return ks[0].half.a + ks[0].pair.0 + ks[0].pair.2[5] + ks[0].half.words[5];
 }
 
 @noinline
 function plain(v: u64): u64 {
-  let k = Plain { half: half(v), pair: pair(v), n: 1 };
-  return k.half.a + k.pair.0 + k.pair.2[5] + k.half.words[5];
+  let ks: Plain[] = [Plain { half: half(v), pair: pair(v), n: 1 }];
+  return ks[0].half.a + ks[0].pair.0 + ks[0].pair.2[5] + ks[0].half.words[5];
 }
 
 @noinline
