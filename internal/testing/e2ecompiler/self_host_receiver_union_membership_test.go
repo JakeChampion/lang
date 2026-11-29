@@ -11,7 +11,7 @@ import (
 const receiverUnionMembershipHook = `function contract_receiver_query(unions: UnionSig[], prototype: MethodSig, owner: string, variant: string, raw_want: boolean, want: boolean, imported: boolean): boolean {
   let table = union_table(unions);
   let ut = UnionTable { ...table, from_import: imported };
-  let base = new_scope();
+  let base = module_scope(query_view(parser.parse_module(lexer.tokenize(""))));
   let method = MethodSig { ...prototype, name: "probe", receiver_type: owner };
   let s = Scope { ...base, unions: ut, names_of_types: type_names_of(base.structs, ut, []), methods: method_table([method]) };
   if (is_variant_of(variant, owner, unions) != raw_want) { return false; }
