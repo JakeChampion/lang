@@ -696,19 +696,13 @@ function scan_radix_number(own l0: Lex, base: i32, start_line: i32, start_col: i
   let begin = l.i;
   let prefix = slice_unchecked(l.src, l.i, l.i + 2).to_owned();
   l = l.skip(2);
-  let digits: i32[] = [];
-  let e = digit_run_end(l.src, l.i, l.n, base, true);
-  for at in l.i..e {
-    if (l.src[at] != b'_') {
-      digits = digits.append(l.src[at] as i32 - 48);
-    }
-  }
   let run_start = l.i;
+  let e = digit_run_end(l.src, run_start, l.n, base, true);
   l = l.advance_in_line(e);
   if (misplaced_separator(l.src, run_start, l.i, l.n)) {
     return NumResult { lex: l, tok: num_error_tok(separator_message(), start_line, start_col) };
   }
-  if (digits.len() == 0) {
+  if (e == run_start) {
     return NumResult { lex: l, tok: num_error_tok("integer literal needs at least one digit after " + prefix, start_line, start_col) };
   }
   if (!l.at_end() && is_digit(l.peek_byte())) {
@@ -727,28 +721,46 @@ function scan_radix_number(own l0: Lex, base: i32, start_line: i32, start_col: i
     }
   }
   let raw = slice_unchecked(l.src, begin, l.i).to_owned();
-  return NumResult { lex: l, tok: TokNumber { text: radix_digits_hex(digits, base), raw: raw, flags: suffix_tag, line: start_line, col: start_col } };
+  return NumResult { lex: l, tok: TokNumber { text: radix_digits_hex(l.src, run_start, e, base), raw: raw, flags: suffix_tag, line: start_line, col: start_col } };
 }
 
-function radix_digits_hex(digits: i32[], base: i32): string {
-  let cur = digits;
-  let hex = "";
-  let hexch = "0123456789abcdef";
-  while (cur.len() > 0) {
-    let next: i32[] = [];
-    let rem = 0;
-    for d in cur {
-      let acc = rem * base + d;
-      let q = acc / 16;
-      rem = acc % 16;
-      if (next.len() > 0 || q != 0) {
-        next = next.append(q);
-      }
+// Scan once from the right so separators and leading zeros need no padding.
+function radix_digits_hex(src: string, start: i32, end: i32, base: i32): string {
+  let width = if (base == 2) { 1 } else { 3 };
+  let digits = "0123456789abcdef";
+  let reversed: u8[] = [];
+  let bits = 0;
+  let pending = 0;
+  let at = end;
+  while (at > start) {
+    at -= 1;
+    if (src[at] == b'_') {
+      continue;
     }
-    hex = slice_unchecked(hexch, rem, rem + 1) + hex;
-    cur = next;
+    pending |= src[at] as i32 - 48 << bits;
+    bits += width;
+    if (bits >= 4) {
+      reversed = reversed.append(digits[pending & 15]);
+      bits -= 4;
+      pending >>= 4;
+    }
   }
-  return "0x" + hex;
+  if (pending != 0) {
+    reversed = reversed.append(digits[pending]);
+  }
+  let count = reversed.len();
+  while (count > 0 && reversed[count - 1] == b'0') {
+    count -= 1;
+  }
+  if (count == 0) {
+    return "0x0";
+  }
+  let out: u8[] = [b'0', b'x'];
+  while (count > 0) {
+    count -= 1;
+    out = out.append(reversed[count]);
+  }
+  return unsafe { string_from_bytes_unchecked(out) };
 }
 
 pub const NOT_IDENT: u8[] = [
