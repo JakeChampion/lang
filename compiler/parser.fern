@@ -4224,7 +4224,7 @@ function parse_if_chain(p: Par): IfChain {
     return parse_pattern_if(p.advance(), true);
   }
   let (condr_expr, condr_p) = parse_head(p.advance());
-  p = condr_p;
+  p = block_after_head(p.advance(), condr_p);
   let (thenb_body, thenb_rt, then_dead, thenb_p) = parse_branch_body_written(p);
   let else_written = thenb_p.peek_keyword() == "else";
   p = thenb_p.expect("else");
@@ -4699,12 +4699,22 @@ function parse_pipe(p: Par): (ast.Expr, Par) {
 // older form `(cond)` stays valid, and an `if` in that form can take one
 // statement in place of the block.
 function parse_head(p: Par): (ast.Expr, Par) {
+  let unclosed = p.peek_punct() == "(" && p.tables.closers[p.pos] < 0;
   let (e, ep) = parse_expr(p.with_no_struct(true));
-  if (p.peek_punct() != "(" || ep.peek_punct() == "{") {
+  if (!unclosed && (p.peek_punct() != "(" || ep.peek_punct() == "{")) {
     return (e, ep.with_no_struct(p.no_struct));
   }
   let (cond, cp) = parse_expr(p.advance());
   return (cond, cp.expect(")"));
+}
+
+// A head with no parentheses needs a block. `head` is the parser at the head,
+// and `after` is the parser after it.
+function block_after_head(head: Par, after: Par): Par {
+  if (head.peek_punct() != "(" && after.peek_punct() != "{") {
+    return after.expect("{");
+  }
+  return after;
 }
 
 // The else branch and the rest of the block of a let-else. When the block is
@@ -6396,12 +6406,8 @@ function parse_if_stmt(p: Par): (ast.Stmt, Par) {
     let chain = parse_pattern_if(p, false);
     return (chain.stmt, chain.par);
   }
-  let bare = p.peek_punct() != "(";
   let (c_expr, c_p) = parse_head(p);
-  p = c_p;
-  if (bare && p.peek_punct() != "{") {
-    p = p.expect("{");
-  }
+  p = block_after_head(p, c_p);
   let (then_blk_body, then_blk_p) = parse_block_or_stmt(p);
   p = then_blk_p;
   let else_body: ast.Stmt[] = [];
@@ -6628,7 +6634,7 @@ function parse_stmt_at(p: Par): (ast.Stmt, Par) {
   }
   if (kw == "while") {
     let (wc_expr, wc_p) = parse_head(p.advance());
-    p = wc_p;
+    p = block_after_head(p.advance(), wc_p);
     let (wb_body, wb_p) = parse_block(p);
     p = wb_p;
     return (with_loop_label(s_while(wc_expr, wb_body), loop_label), p);
