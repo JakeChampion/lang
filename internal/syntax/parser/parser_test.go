@@ -258,6 +258,41 @@ func TestIfElse(t *testing.T) {
 	}
 }
 
+func TestBareHeadNeedsABlock(t *testing.T) {
+	for _, tc := range []struct {
+		src string
+		col int
+	}{
+		{"function f(a: i32): i32 { if a > 1 return 1; return 0; }", 36},
+		{"function f(a: i32): i32 { if a > 1) { return 1; } return 0; }", 35},
+		{"function f(a: i32): i32 { while a > 1 a -= 1; return 0; }", 39},
+		{"function f(a: i32): i32 { return if a > 1 1 else 0; }", 43},
+		{"function f(a: i32): i32 { match a 1 => {} return 0; }", 35},
+	} {
+		_, err := Parse(tc.src)
+		if err == nil {
+			t.Errorf("%s: parsed, want P001", tc.src)
+			continue
+		}
+		want := fmt.Sprintf("1:%d: expected \"{\"", tc.col)
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%s:\n got %v\nwant %s", tc.src, err, want)
+		}
+	}
+}
+
+func TestParenthesizedIfTakesOneStatement(t *testing.T) {
+	prog, err := Parse("function f(a: i32): i32 { if (a > 1) return 1; if (a > 0) -a; return 0; }")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, ok := prog.Funcs[0].Body.Stmts[i].(*ast.If); !ok {
+			t.Errorf("statement %d = %T, want *ast.If", i, prog.Funcs[0].Body.Stmts[i])
+		}
+	}
+}
+
 func TestThreePartForIsRefused(t *testing.T) {
 	for _, tc := range []struct {
 		src string

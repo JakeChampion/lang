@@ -2753,14 +2753,13 @@ func (p *parser) parseIf() (ast.Stmt, error) {
 	if p.match(lexer.Keyword, "let") {
 		return p.parseIfLet(kw.Pos)
 	}
-	if _, err := p.expect(lexer.Punct, "("); err != nil {
-		return nil, err
-	}
-	cond, err := p.parseExpr()
+	bare := !p.match(lexer.Punct, "(")
+	cond, err := p.parseHead()
 	if err != nil {
 		return nil, err
 	}
-	if _, err := p.expect(lexer.Punct, ")"); err != nil {
+	if bare && !p.match(lexer.Punct, "{") {
+		_, err := p.expect(lexer.Punct, "{")
 		return nil, err
 	}
 	then, err := p.parseStmt()
@@ -2777,16 +2776,74 @@ func (p *parser) parseIf() (ast.Stmt, error) {
 	return &ast.If{P: kw.Pos, Cond: cond, Then: then, Else: els}, nil
 }
 
+// parseHead reads the condition of an `if` or a `while`, or the scrutinee of
+// a `match`. The head is an expression with no struct literal, and a block
+// follows it. The older form `(cond)` stays valid, and an `if` in that form
+// can take one statement in place of the block.
+func (p *parser) parseHead() (ast.Expr, error) {
+	if p.match(lexer.Punct, "(") && p.headBodyOpen(p.i) < 0 {
+		p.advance()
+		e, err := p.parseExpr()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := p.expect(lexer.Punct, ")"); err != nil {
+			return nil, err
+		}
+		return e, nil
+	}
+	prev := p.noStructLit
+	p.noStructLit = true
+	e, err := p.parseExpr()
+	p.noStructLit = prev
+	return e, err
+}
+
+// headBodyOpen gives the index of the "{" that opens the body of the head
+// that starts at token i. It gives -1 when no block follows the head.
+func (p *parser) headBodyOpen(i int) int {
+	if i >= len(p.tokens) {
+		return -1
+	}
+	if t := p.tokens[i]; t.Kind == lexer.Punct && t.Text == "(" {
+		depth := 0
+		j := i
+		for ; j < len(p.tokens); j++ {
+			t := p.tokens[j]
+			if t.Kind == lexer.Punct && t.Text == "(" {
+				depth++
+			} else if t.Kind == lexer.Punct && t.Text == ")" {
+				depth--
+				if depth == 0 {
+					break
+				}
+			}
+		}
+		if j+1 >= len(p.tokens) {
+			return -1
+		}
+		if n := p.tokens[j+1]; n.Kind == lexer.Punct && n.Text == "{" {
+			return j + 1
+		}
+	}
+	mark, nRefs, nTodo, nErr := p.i, len(p.typeRefs), len(p.todoSites), len(p.errors)
+	prev := p.noStructLit
+	p.i, p.noStructLit = i, true
+	_, err := p.parseExpr()
+	after := p.i
+	valid := err == nil && len(p.errors) == nErr && p.match(lexer.Punct, "{")
+	p.i, p.noStructLit = mark, prev
+	p.typeRefs, p.todoSites, p.errors = p.typeRefs[:nRefs], p.todoSites[:nTodo], p.errors[:nErr]
+	if !valid {
+		return -1
+	}
+	return after
+}
+
 func (p *parser) parseWhile(label string) (ast.Stmt, error) {
 	kw := p.advance()
-	if _, err := p.expect(lexer.Punct, "("); err != nil {
-		return nil, err
-	}
-	cond, err := p.parseExpr()
+	cond, err := p.parseHead()
 	if err != nil {
-		return nil, err
-	}
-	if _, err := p.expect(lexer.Punct, ")"); err != nil {
 		return nil, err
 	}
 	body, err := p.parseBlock()
@@ -2988,14 +3045,8 @@ func (p *parser) parseIfExpr() (ast.Expr, error) {
 	if p.match(lexer.Keyword, "let") {
 		return p.parseIfLetExpr(kw.Pos)
 	}
-	if _, err := p.expect(lexer.Punct, "("); err != nil {
-		return nil, err
-	}
-	cond, err := p.parseExpr()
+	cond, err := p.parseHead()
 	if err != nil {
-		return nil, err
-	}
-	if _, err := p.expect(lexer.Punct, ")"); err != nil {
 		return nil, err
 	}
 	thenOpen := p.peek().Pos
@@ -3219,8 +3270,12 @@ func (p *parser) valuelessBranchTail() (ast.Stmt, bool) {
 }
 
 func (p *parser) matchArmsBraced() bool {
+	open := p.headBodyOpen(p.i + 1)
+	if open < 0 {
+		return false
+	}
 	depth := 0
-	for j := p.i + 1; j < len(p.tokens); j++ {
+	for j := open; j < len(p.tokens); j++ {
 		t := p.tokens[j]
 		if t.Kind != lexer.Punct {
 			continue
@@ -3308,21 +3363,8 @@ func (p *parser) ifStmtHasElse() bool {
 				depth--
 			}
 		}
-	}
-	if i < len(p.tokens) && p.tokens[i].Kind == lexer.Punct && p.tokens[i].Text == "(" {
-		depth := 0
-		for ; i < len(p.tokens); i++ {
-			t := p.tokens[i]
-			if t.Kind == lexer.Punct && t.Text == "(" {
-				depth++
-			} else if t.Kind == lexer.Punct && t.Text == ")" {
-				depth--
-				if depth == 0 {
-					i++
-					break
-				}
-			}
-		}
+	} else if i = p.headBodyOpen(i); i < 0 {
+		return false
 	}
 	if i < len(p.tokens) && p.tokens[i].Kind == lexer.Punct && p.tokens[i].Text == "{" {
 		depth := 0
@@ -3682,14 +3724,8 @@ func (p *parser) parseLiteralPattern() (ast.Expr, error) {
 
 func (p *parser) parseMatch() (ast.Stmt, error) {
 	kw := p.advance()
-	if _, err := p.expect(lexer.Punct, "("); err != nil {
-		return nil, err
-	}
-	tag, err := p.parseExpr()
+	tag, err := p.parseHead()
 	if err != nil {
-		return nil, err
-	}
-	if _, err := p.expect(lexer.Punct, ")"); err != nil {
 		return nil, err
 	}
 	if _, err := p.expect(lexer.Punct, "{"); err != nil {
@@ -4294,14 +4330,8 @@ func (p *parser) parseArmPatterns() ([]matchPattern, ast.Expr, error) {
 
 func (p *parser) parseMatchExpr() (ast.Expr, error) {
 	kw := p.advance()
-	if _, err := p.expect(lexer.Punct, "("); err != nil {
-		return nil, err
-	}
-	tag, err := p.parseExpr()
+	tag, err := p.parseHead()
 	if err != nil {
-		return nil, err
-	}
-	if _, err := p.expect(lexer.Punct, ")"); err != nil {
 		return nil, err
 	}
 	open, err := p.expect(lexer.Punct, "{")
