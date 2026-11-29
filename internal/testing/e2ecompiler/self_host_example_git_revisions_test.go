@@ -119,6 +119,10 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 	oracle := gitOracle(t)
 	cli := buildSelfHostCLI(t)
 	cases := []string{
+		"rev-parse --all", "rev-parse --symbolic --branches --tags --remotes", "rev-parse --symbolic --glob=heads",
+		"rev-parse --not --branches=* --tags=v*", "rev-parse --branches= --tags=no-ref", "rev-parse --short --tags",
+		"rev-parse --symbolic --exclude=v* --tags --tags", "rev-parse --exclude=refs/tags/* --all",
+		"rev-parse --sq --symbolic --tags=[[:alpha:]]*", "rev-parse --exclude=* HEAD --glob=refs/tags/* --tags",
 		"rev-parse HEAD:a^", "rev-parse HEAD^{tree}^", "rev-parse HEAD^{tree}~2", "rev-parse --verify HEAD^{tree}^",
 		"rev-parse v1^", "rev-parse v1^0 v1^{} v1~1 v1^^ light^", "rev-parse HEAD^{tree}^{commit}", "rev-parse HEAD:a^{tree}",
 		"rev-parse --symbolic v1 HEAD^ ^HEAD", "rev-parse --sq --symbolic HEAD^!", "rev-parse --symbolic HEAD^@",

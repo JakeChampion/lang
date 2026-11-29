@@ -716,6 +716,29 @@ function show_gitdir(argv: string[], index: i32, cwd: string): i32 {
   }
 }
 
+// Namespace selectors trim their prefix before displaying or excluding a ref.
+// --all and --glob match exclusions against full ref names.
+function show_refs(r: refs.Repo, p0: RevParse, option: string, value: Option[string], excludes: string[]): RevParse {
+  let prefix = if (option == "--all" || option == "--glob") { "" } else { ref_option(option) };
+  let pattern = "";
+  if let Some(glob) = value {
+    pattern = if (prefix == "" && !glob.starts_with("refs/")) { "refs/" + glob } else { prefix + glob };
+    if (!treediff.has_wildcard(glob)) {
+      pattern += if (pattern.ends_with("/")) { "*" } else { "/*" };
+    }
+  }
+  let p = p0;
+  for ref in refs.all_refs(r) {
+    if (ref.name.starts_with(prefix) && (pattern == "" || attr.wildmatch_string(pattern, ref.name))) {
+      let name = objects.part(ref.name, prefix.len(), ref.name.len());
+      if (!excludes.any((glob: string): boolean => attr.wildmatch_string(glob, name))) {
+        p = show_rev(p, ref.hash, name, false);
+      }
+    }
+  }
+  return p;
+}
+
 function rev_parse(argv: string[]): i32 {
   if (argv.len() > 0 && argv[0] == "--sq-quote") {
     sq_quote(argv);
@@ -748,6 +771,7 @@ function rev_parse(argv: string[]): i32 {
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
+  let excludes: string[] = [];
   let i = start;
   while (i < argv.len()) {
     let x = argv[i];
@@ -799,6 +823,15 @@ function rev_parse(argv: string[]): i32 {
         p = RevParse { ...p, sq: true };
       } else if (x == "--not") {
         p = RevParse { ...p, reversed: !p.reversed };
+      } else if (x.starts_with("--exclude=")) {
+        excludes = excludes.append(objects.part(x, "--exclude=".len(), x.len()));
+      } else if (ref_option(x) != "") {
+        p = show_refs(r, p, x, None, excludes);
+        excludes = [];
+      } else if (x.starts_with("--branches=") || x.starts_with("--tags=") || x.starts_with("--remotes=") || x.starts_with("--glob=")) {
+        let eq = x.index_of("=").unwrap_or(0);
+        p = show_refs(r, p, objects.part(x, 0, eq), Some(objects.part(x, eq + 1, x.len())), excludes);
+        excludes = [];
       } else if (x.starts_with("--disambiguate=")) {
         for hash in store.disambiguate(p.store, objects.part(x, "--disambiguate=".len(), x.len())) {
           p = show_rev(p, hash, "", false);
