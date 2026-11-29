@@ -1509,7 +1509,7 @@ function numeric_account_id(a: string, group: boolean): i64 {
   }
   let v = decimal(a, 0, end, 2147483647i64);
   if (v < 0i64) {
-    fail(a + ": Numerical result out of range");
+    fail(a + ": " + gnu.erange_text());
   }
   return v;
 }

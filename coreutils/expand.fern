@@ -106,9 +106,9 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
   let pad = "        ";
   let ok = true;
   let step = stops.size;
-  let wide = target_os() == "linux" && locale.utf8();
-  let widths: u8[] = [];
-  let blanks: u8[] = [];
+  let wide = locale.wide();
+  let widths = locale.no_widths();
+  let blanks = locale.no_class();
   let tables_loaded = false;
   let ascii_blanks: u8[] = [];
   let high_set: u8[] = [];
@@ -271,12 +271,12 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
       buf_push_bytes_range(h, buf, lo, hi);
     } else {
       if (wide && (has_wide || initial) && !tables_loaded) {
-        widths = locale.glibc_widths();
+        widths = locale.widths();
         if (initial) {
-          blanks = locale.glibc_blanks();
+          blanks = locale.blanks();
           ascii_blanks = __alloc_u8(128);
           for b in 0..128 {
-            if (locale.glibc_class_member(blanks, b)) {
+            if (locale.member(blanks, b)) {
               ascii_blanks = ascii_blanks.with(b, 1u8);
             }
           }
@@ -300,7 +300,7 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
           }
           let limit = if (bi < boundaries.len()) { boundaries[bi] } else { hi };
           let (cp, n) = character(buf, end, limit);
-          if (!locale.glibc_class_member(blanks, cp)) {
+          if (!locale.member(blanks, cp)) {
             break;
           }
           end += n;
@@ -338,7 +338,7 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
               }
               let limit = if (boundary < boundaries.len()) { boundaries[boundary].min(k) } else { k };
               let (cp, n) = character(buf, p, limit);
-              column += if (cp < 0) { 1u64 } else { locale.glibc_width(widths, cp, 1) as u64 };
+              column += if (cp < 0) { 1u64 } else { locale.width(widths, cp, 1) as u64 };
               p += n;
             }
           }

@@ -56,9 +56,13 @@ function first(t: Tri): i32 {
   }
 }
 
+// A function that calls itself returns its record in a box.
 @noinline
-function bump(own r: Rec): Rec {
-  return Rec { ...r, a: r.a + 1 };
+function bump(own r: Rec, n: i32): Rec {
+  if (n == 0) {
+    return r;
+  }
+  return bump(Rec { ...r, a: r.a + 1 }, n - 1);
 }
 
 @noinline
@@ -91,7 +95,7 @@ function put_sole(n: i32): i32 {
 
 function main(): i32 {
   let l: List = inc(push(push(Nil, 1), 2));
-  let r: Rec = bump(Rec { a: 1, b: "b", c: l, d: 4 });
+  let r: Rec = bump(Rec { a: 1, b: "b", c: l, d: 4 }, 1);
   let p: (i32, List) = pair(r.c);
   let a: i32[] = put([1, 2, 3], 1);
   let tri: i32 = first(arm(Node(Leaf(1, 1, 1), 4, Leaf(2, 2, 2)), true, 3)) + first(later(Leaf(9, 1, 1), true, 3));
@@ -168,7 +172,7 @@ func TestSelfHostReuseReport(t *testing.T) {
 		{"inc", []string{"stage=Cons@", " donor=v", " reason=reuse storage=unique-in-place/shared-fresh"}},
 		{"inc", []string{"stage=Nil@", " reason=static storage=static"}},
 		{"push", []string{"stage=Cons@", " line=", " reason=no-donor storage=fresh"}},
-		{"bump", []string{"stage=Rec@", " donor=v0 (r)", " reason=reuse storage=unique-in-place/shared-fresh"}},
+		{"bump", []string{"stage=Rec@", " donor=v", " reason=reuse storage=unique-in-place/shared-fresh"}},
 		{"main", []string{"stage=Rec@", " reason=no-donor storage=fresh"}},
 		{"arm", []string{"stage=Leaf@", " donor=v0 (t)", " reason=reuse storage=unique-in-place/shared-fresh"}},
 		{"later", []string{"stage=Leaf@", " donor=v0 (t)", " reason=reuse storage=unique-in-place/shared-fresh"}},

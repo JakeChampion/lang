@@ -125,7 +125,7 @@ function flush_blanks(h: usize, buf: u8[], start: i32, count: i32, first_tab: bo
   }
 }
 
-struct Classes { blanks: u8[], widths: u8[], ascii_blanks: u8[], ascii_widths: u8[] }
+struct Classes { blanks: locale.Class, widths: locale.Widths, ascii_blanks: u8[], ascii_widths: u8[] }
 
 function wide_line(h: usize, buf: u8[], lo: i32, hi: i32, ends: i32[], stops: tabs.Tabs, all: boolean, classes: Classes): void {
   let column = 0u64;
@@ -146,7 +146,7 @@ function wide_line(h: usize, buf: u8[], lo: i32, hi: i32, ends: i32[], stops: ta
       n = 1;
     }
     let ascii = cp >= 0 && cp < 128;
-    let blank = if (ascii) { classes.ascii_blanks[cp] != 0u8 } else { locale.glibc_class_member(classes.blanks, cp) };
+    let blank = if (ascii) { classes.ascii_blanks[cp] != 0u8 } else { locale.member(classes.blanks, cp) };
     let first_tab = false;
     let emit = true;
     if (blank) {
@@ -160,7 +160,7 @@ function wide_line(h: usize, buf: u8[], lo: i32, hi: i32, ends: i32[], stops: ta
       if (cp == 9) {
         column = target;
       } else {
-        column += if (ascii) { classes.ascii_widths[cp] as u64 } else { locale.glibc_width(classes.widths, cp, 1) as u64 };
+        column += if (ascii) { classes.ascii_widths[cp] as u64 } else { locale.width(classes.widths, cp, 1) as u64 };
         if (!(prev_blank && column >= target)) {
           if (column == target) {
             at_stop = true;
@@ -186,7 +186,7 @@ function wide_line(h: usize, buf: u8[], lo: i32, hi: i32, ends: i32[], stops: ta
         idx -= 1;
       }
     } else {
-      column += if (ascii) { classes.ascii_widths[cp] as u64 } else if (cp < 0) { 1u64 } else { locale.glibc_width(classes.widths, cp, 1) as u64 };
+      column += if (ascii) { classes.ascii_widths[cp] as u64 } else if (cp < 0) { 1u64 } else { locale.width(classes.widths, cp, 1) as u64 };
     }
     if (pending > 0) {
       flush_blanks(h, buf, start, pending, first_tab || pending > 1 && at_stop);
@@ -212,15 +212,15 @@ function run(files: string[], stops: tabs.Tabs, convert_all: boolean): i32 {
   let pad = "        ";
   let ok = true;
   let step = stops.size;
-  let wide = target_os() == "linux" && locale.utf8();
-  let blanks = if (wide) { locale.glibc_blanks() } else { [] };
-  let widths = if (wide) { locale.glibc_widths() } else { [] };
+  let wide = locale.wide();
+  let blanks = if (wide) { locale.blanks() } else { locale.no_class() };
+  let widths = if (wide) { locale.widths() } else { locale.no_widths() };
   let ascii_blanks: u8[] = [];
   let ascii_widths: u8[] = [];
   if (wide) {
     for cp in 0..128 {
-      ascii_blanks = ascii_blanks.append(if (locale.glibc_class_member(blanks, cp)) { 1u8 } else { 0u8 });
-      ascii_widths = ascii_widths.append(if (cp == 0) { 0u8 } else { locale.glibc_width(widths, cp, 1) as u8 });
+      ascii_blanks = ascii_blanks.append(if (locale.member(blanks, cp)) { 1u8 } else { 0u8 });
+      ascii_widths = ascii_widths.append(if (cp == 0) { 0u8 } else { locale.width(widths, cp, 1) as u8 });
     }
   }
   let classes = Classes { blanks: blanks, widths: widths, ascii_blanks: ascii_blanks, ascii_widths: ascii_widths };

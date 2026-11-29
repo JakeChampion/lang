@@ -3,13 +3,26 @@ package e2eharness
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 )
 
-func WriteFnmatchBytesFixture(t testing.TB) string {
+var localImport = regexp.MustCompile(`(?m)^import "\./([a-z0-9_]+)";`)
+
+// CopyCoreutilsLib copies the named modules of coreutils/lib to dir, with
+// each module of coreutils/lib that they import, at any depth.
+func CopyCoreutilsLib(t testing.TB, dir string, names ...string) {
 	t.Helper()
-	dir := t.TempDir()
-	for _, name := range []string{"fnmatch", "libc_ctype", "darwin_ctype", "glibc_ctype"} {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	copied := map[string]bool{}
+	for todo := names; len(todo) > 0; todo = todo[1:] {
+		name := todo[0]
+		if copied[name] {
+			continue
+		}
+		copied[name] = true
 		lib, err := os.ReadFile(RepoPath("coreutils", "lib", name+".fern"))
 		if err != nil {
 			t.Fatal(err)
@@ -17,7 +30,16 @@ func WriteFnmatchBytesFixture(t testing.TB) string {
 		if err := os.WriteFile(filepath.Join(dir, name+".fern"), lib, 0o644); err != nil {
 			t.Fatal(err)
 		}
+		for _, m := range localImport.FindAllSubmatch(lib, -1) {
+			todo = append(todo, string(m[1]))
+		}
 	}
+}
+
+func WriteFnmatchBytesFixture(t testing.TB) string {
+	t.Helper()
+	dir := t.TempDir()
+	CopyCoreutilsLib(t, dir, "fnmatch")
 	source := `import "./fnmatch";
 import "std/string";
 function main(): i32 {
