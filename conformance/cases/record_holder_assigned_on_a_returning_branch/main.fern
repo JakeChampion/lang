@@ -1,0 +1,75 @@
+// spec: RH-54
+// A record borrows a handle that an assignment gives it only on the paths
+// that pass the assignment. In `route` the assignment is on a branch that
+// returns, so the record is usable after the close of the handle. In
+// `rotate` the handle is closed and replaced on the path without the
+// assignment, so the record holds no old handle there.
+struct Sinks { writers: Writer[], n: i32 }
+
+function route(dir: string, keep: boolean): Result[i32, IoError] {
+  let w: Writer = open_writer(dir + "/a.txt")?;
+  let sinks = Sinks { writers: [], n: 1 };
+  if (keep) {
+    sinks = Sinks { ...sinks, writers: [w] };
+    sinks.writers[0].write("kept")?;
+    w.close()?;
+    return Ok(sinks.n + 10);
+  }
+  w.close()?;
+  sinks = Sinks { ...sinks, n: sinks.n + 1 };
+  return Ok(sinks.n + sinks.writers.len());
+}
+
+function rotate(dir: string, add: boolean): Result[i32, IoError] {
+  let w: Writer = open_writer(dir + "/b.txt")?;
+  let sinks = Sinks { writers: [], n: 1 };
+  if (!add) {
+    w.close()?;
+    w = open_writer(dir + "/c.txt")?;
+  }
+  if (add) {
+    sinks = Sinks { ...sinks, writers: [w] };
+  }
+  let n = sinks.writers.len() + sinks.n;
+  w.close()?;
+  return Ok(n);
+}
+
+function report(label: string, r: Result[i32, IoError]): void {
+  match (r) {
+    Ok(n) => {
+      print(label + " " + n.to_string());
+    },
+    Err(_) => {
+      print(label + " failed");
+    }
+  }
+}
+
+function main(): i32 {
+  match (temp_dir("fern-record-returning-branch")) {
+    Err(_) => {
+      print("temp_dir failed");
+      return 1;
+    },
+    Ok(dir) => {
+      report("kept", route(dir, true));
+      report("closed", route(dir, false));
+      report("added", rotate(dir, true));
+      report("replaced", rotate(dir, false));
+      match (read_file(dir + "/a.txt")) {
+        Ok(text) => {
+          print("a.txt " + text);
+        },
+        Err(_) => {
+          print("a.txt missing");
+        }
+      }
+      for name in ["a.txt", "b.txt", "c.txt"] {
+        let _ = remove_file(dir + "/" + name);
+      }
+      let _ = remove_dir(dir);
+      return 0;
+    }
+  }
+}

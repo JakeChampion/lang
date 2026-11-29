@@ -12,7 +12,7 @@ For incremental playback, create a `decoder()` and pass a byte view starting at 
 <<*>>=
 // Decode bounded MPEG Layer I frames and streams into interleaved PCM.
 
-import "std/audio/mp2/layer";
+import "std/audio/mpeg/crc";
 import "std/audio/mp2/tables";
 import "std/audio/mp3/framing";
 import "std/audio/mp3/spectral";
@@ -170,7 +170,7 @@ function scales_for(frame: [u8], data: [u8], h: Header, own widths: u8[], own sc
   let (filled, allocated) = allocation(data, h, widths);
   widths = filled;
   let pos = match (allocated) { Ok(value) => value, Err(e) => { return (widths, scales, Err(e)); } };
-  if (h.crc && layer.checksum(frame[2:4], data, pos) != wire.be(frame, 4, 2) as i32) {
+  if (h.crc && crc.checksum(frame[2:4], data, pos) != wire.be(frame, 4, 2) as i32) {
     return (widths, scales, Err(pcm.Checksum));
   }
   let slot_bits = 0;

@@ -10,15 +10,16 @@ import (
 )
 
 const (
-	fipUnpairedFbipSrc = `struct State { count: i32, total: i64, label: string }
+	// Five result fields exceed the four lanes available to a scalar record return.
+	fipUnpairedFbipSrc = `struct State { count: i32, total: i64, label: string, lo: i32, hi: i32 }
 fbip function make(n: i32): State {
-	return State { count: n, total: 0 as i64, label: "boxed" };
+	return State { count: n, total: 0 as i64, label: "boxed", lo: n, hi: n };
 }
 function main(): i32 { return make(3).count; }
 `
-	fipUnpairedFipSrc = `struct State { count: i32, total: i64, label: string }
+	fipUnpairedFipSrc = `struct State { count: i32, total: i64, label: string, lo: i32, hi: i32 }
 fip function make(n: i32): State {
-	return State { count: n, total: 0 as i64, label: "boxed" };
+	return State { count: n, total: 0 as i64, label: "boxed", lo: n, hi: n };
 }
 function main(): i32 { return make(3).count; }
 `

@@ -223,7 +223,7 @@ function __draws(seed: i64): string {
   let out = "";
   let i = 0;
   while (i < 4) {
-    out = out + (s.random_i32() & 255).to_string() + " ";
+    out = out + (s.next_i32() & 255).to_string() + " ";
     i += 1;
   }
   return out;

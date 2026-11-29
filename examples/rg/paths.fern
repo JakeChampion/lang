@@ -1,0 +1,115 @@
+import "std/string";
+
+// The absolute path of `path` with no `.`, `..` or symbolic link in it, or
+// "" when a part of it does not exist.
+pub function canonical(path: string): string {
+  let abs = absolute(path);
+  if (abs == "") {
+    return "";
+  }
+  let pending = parts_of(abs);
+  let done: string[] = [];
+  let links = 0;
+  let at = 0;
+  while (at < pending.len()) {
+    let part = pending[at];
+    at += 1;
+    if (part == "..") {
+      if (done.len() > 0) {
+        done = done.take(done.len() - 1);
+      }
+      continue;
+    }
+    let candidate = "/" + done.append(part).join("/");
+    let Ok(st) = lstat(candidate) else {
+      return "";
+    };
+    if ((st.mode & 0o170000u32) != 0o120000u32) {
+      done = done.append(part);
+      continue;
+    }
+    links += 1;
+    let Ok(bytes) = read_link_bytes(candidate) else {
+      return "";
+    };
+    if (links > 40) {
+      return "";
+    }
+    let target = unsafe { string_from_bytes_unchecked(bytes) };
+    if (target.starts_with("/")) {
+      done = [];
+    }
+    pending = parts_of(target).concat(pending.drop(at));
+    at = 0;
+  }
+  return "/" + done.join("/");
+}
+
+// The path from the root for `path`, or "" when the current directory is
+// not known.
+function absolute(path: string): string {
+  if (path.starts_with("/")) {
+    return path;
+  }
+  let cwd = current_dir();
+  return if (cwd == "") { "" } else { cwd + "/" + path };
+}
+
+// The parts of a path without the empty parts and `.`.
+function parts_of(path: string): string[] {
+  let out: string[] = [];
+  for part in path.split("/") {
+    if (part != "" && part != ".") {
+      out = out.append(part);
+    }
+  }
+  return out;
+}
+
+// getcwd returns UTF-8 text. For a directory with another byte encoding,
+// find its physical name by matching each directory in its parent.
+pub function current_dir(): string {
+  match (getcwd()) {
+    Ok(cwd) => {
+      return cwd;
+    },
+    Err(InvalidUtf8(_)) => {},
+    Err(_) => {
+      return "";
+    }
+  }
+  let Ok(root) = stat("/") else {
+    return "";
+  };
+  let Ok(start) = stat(".") else {
+    return "";
+  };
+  let here = start;
+  let parent = "..";
+  let path = "";
+  while (here.dev != root.dev || here.ino != root.ino) {
+    let Ok(up) = stat(parent) else {
+      return "";
+    };
+    let Ok(entries) = read_dir_bytes(parent) else {
+      return "";
+    };
+    let name = "";
+    for bytes in entries {
+      let part = unsafe { string_from_bytes_unchecked(bytes) };
+      if let Ok(entry) = lstat(parent + "/" + part) {
+        if (entry.dev == here.dev && entry.ino == here.ino) {
+          name = part;
+          break;
+        }
+      }
+    }
+    if (name == "") {
+      return "";
+    }
+    path = "/" + name + path;
+    here = up;
+    parent += "/..";
+  }
+  return if (path == "") { "/" } else { path };
+}

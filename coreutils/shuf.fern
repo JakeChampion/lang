@@ -539,7 +539,7 @@ function lines_empty(): Lines {
   return Lines { bytes: [], spans: spans, held: held, echo: [], n: 0 as u64, boxed: false };
 }
 
-function reservoir_sample(rs0: Rand, r: Reader, term: i32, k: i32): (u8[][], Rand) {
+function reservoir_sample(rs0: Rand, own r: Reader, term: i32, k: i32): (u8[][], Rand, Reader) {
   let rs = rs0;
   let held: u8[][] = [];
   let lr = io_buffered.byte_line_reader_new(r, term, read_size());
@@ -593,7 +593,7 @@ function reservoir_sample(rs0: Rand, r: Reader, term: i32, k: i32): (u8[][], Ran
       }
     }
   }
-  return (held, rs);
+  return (held, rs, r);
 }
 
 function next_record(lr: io_buffered.ByteLineReader): (Option[u8[]], io_buffered.ByteLineReader) {
@@ -619,8 +619,9 @@ function read_input(a: Args, path: string, rs0: Rand): (Lines, Rand) {
     if (a.count < k as u64) {
       k = a.count as i32;
     }
-    let got: (u8[][], Rand) = reservoir_sample(rs, r, a.term, k);
+    let got: (u8[][], Rand, Reader) = reservoir_sample(rs, r, a.term, k);
     rs = got.1;
+    r = got.2;
     if (rs.dead) {
       rand_die(rs);
     }

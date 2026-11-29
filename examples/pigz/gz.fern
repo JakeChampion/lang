@@ -8,7 +8,6 @@ import "std/string";
 import "std/array";
 import "std/tz";
 import "std/time";
-import "std/utf8";
 import "std/f64";
 
 pub const VERSION: string = "pigz 2.8";
@@ -531,11 +530,13 @@ pub function justname(path: string): string {
 
 // The name that a decompression of `path` writes: the name in the header
 // for -N, else `path` without its compressed suffix, with .tar for .tgz.
-pub function decompressed_name(path: string, header_name: Option[string], restore_name: boolean): string {
+pub function decompressed_name(path: string, header_name: Option[u8[]], restore_name: boolean): string {
   let base = path.take(path.len() - compressed_suffix(path));
   if (restore_name) {
     if let Some(name) = header_name {
-      return path.take(path.len() - justname(path).len()) + justname(name);
+      // Filesystem names retain each byte of the member basename.
+      let saved = unsafe { string_from_bytes_unchecked(name) };
+      return path.take(path.len() - justname(path).len()) + justname(saved);
     }
   }
   if (path.drop(base.len()) == ".tgz") {
@@ -811,18 +812,6 @@ function skip(data: u8[], r: In, n: i64): (boolean, In) {
 // tolong(): a 32-bit value as a signed number.
 function tolong(v: i64): i64 {
   return (v & 2147483647i64) - (v & 2147483648i64);
-}
-
-// The name of a header as text, for the name of an output file.
-pub function name_text(name: Option[u8[]]): Option[string] {
-  match (name) {
-    Some(n) => {
-      return Some(utf8.from_bytes_lossy(n));
-    },
-    None => {
-      return None;
-    }
-  }
 }
 
 // The bytes before the first zero byte.

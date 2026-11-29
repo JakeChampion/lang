@@ -206,7 +206,7 @@ function session(ctx: usize): Option[Session] {
 
 function close(s: Session): void {
   s.c.release(s.e);
-  jni.call1(s.e, 20, 0 as usize);
+  jni.pop_local_frame(s.e, 0 as usize);
 }
 
 function close_cursor(s: Session, cursor: bindings.Cursor): void {

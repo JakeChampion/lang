@@ -2904,13 +2904,17 @@ function lane_arith(op: string, x: f64, y: f64): f64 {
 }
 
 function lane_ones(width: i32): i64 {
+  if (width == 64) {
+    return -1i64;
+  }
   return (1i64 << width as i64) - 1i64;
 }
 
-// The number in an integer lane. A signed lane has its sign.
+// The number in an integer lane. A signed lane has its sign. An unsigned
+// lane of 64 bits keeps its bits, so it compares and shifts as a u64.
 function lane_number(l: VLanes, i: i32): i64 {
   let x = l.bits[i];
-  if (l.kind == typeinfo.LANE_SIGNED && x >> (l.width - 1) as i64 != 0i64) {
+  if (l.kind == typeinfo.LANE_SIGNED && l.width < 64 && x >> (l.width - 1) as i64 != 0i64) {
     return x - (1i64 << l.width as i64);
   }
   return x;
@@ -2949,7 +2953,7 @@ function integer_lane_op(verb: string, l: VLanes, x: i64, y: i64): i64 {
     "max" => if (x < y) { y } else { x },
     "eq" => lane_mask(l, x == y),
     "ne" => lane_mask(l, x != y),
-    "lt" => lane_mask(l, x < y),
+    "lt" => lane_mask(l, if (l.kind == typeinfo.LANE_UNSIGNED) { x as u64 < y as u64 } else { x < y }),
     "add_sat" => lane_saturated(l, x + y),
     "sub_sat" => lane_saturated(l, x - y),
     "avg" => x + y + 1i64 >> 1i64,
@@ -3014,7 +3018,9 @@ function integer_lanes_shift(l: VLanes, verb: string, count: i32): Value {
   let bits: i64[] = [];
   for i in 0..l.bits.len() {
     let x = lane_number(l, i);
-    bits = bits.append((if (verb == "shl") { x << by } else { x >> by }) & lane_ones(l.width));
+    let unsigned = l.kind == typeinfo.LANE_UNSIGNED;
+    let moved = if (verb == "shl") { x << by } else if (unsigned) { (x as u64 >> by as u64) as i64 } else { x >> by };
+    bits = bits.append(moved & lane_ones(l.width));
   }
   return VLanes { width: l.width, kind: l.kind, bits: bits };
 }
@@ -3074,6 +3080,9 @@ function integer_lane_value(l: VLanes, i: i32): Value {
   }
   if (l.kind == typeinfo.LANE_UNSIGNED && l.width == 32) {
     return v_uint(l.bits[i] as i32);
+  }
+  if (l.width == 64) {
+    return if (l.kind == typeinfo.LANE_UNSIGNED) { v_uint64(l.bits[i]) } else { v_int64(l.bits[i]) };
   }
   return v_int(lane_number(l, i) as i32);
 }
@@ -3138,7 +3147,7 @@ function integer_lanes_single(verb: string, l: VLanes, args: Value[]): Value {
   }
   let mask = 0;
   for i in 0..l.bits.len() {
-    mask = mask | (l.bits[i] >> (l.width - 1) as i64) as i32 << i;
+    mask = mask | (l.bits[i] >> (l.width - 1) as i64 & 1i64) as i32 << i;
   }
   return v_int(mask);
 }
@@ -7047,8 +7056,10 @@ function tyarg_match_names(decl: string, tp: string, actual: string): string {
   if (actual.len() == 0 || util.index_of_sub(decl, "[") < 0) {
     return "";
   }
-  let dref = parser.parse_type_ref(decl);
-  let aref = parser.parse_type_ref(actual);
+  return tyarg_match_refs(parser.parse_type_ref(decl), tp, parser.parse_type_ref(actual));
+}
+
+function tyarg_match_refs(dref: parser.TypeRef, tp: string, aref: parser.TypeRef): string {
   if (dref.array_depth != aref.array_depth) {
     return "";
   }
@@ -7060,7 +7071,18 @@ function tyarg_match_names(decl: string, tp: string, actual: string): string {
     return "";
   }
   for i in 0..dref.args.len() {
-    let r = tyarg_match_names(parser.render_type_ref(dref.args[i]), tp, parser.render_type_ref(aref.args[i]));
+    let child = dref.args[i];
+    let concrete = aref.args[i];
+    let r = "";
+    if (child.base.len() > 0 && child.array_depth == 0) {
+      if (child.args.len() > 0) {
+        r = tyarg_match_refs(child, tp, concrete);
+      } else if (child.base == tp) {
+        r = parser.render_type_ref(concrete);
+      }
+    } else {
+      r = tyarg_match_names(parser.render_type_ref(child), tp, parser.render_type_ref(concrete));
+    }
     if (r.len() > 0) {
       return r;
     }
