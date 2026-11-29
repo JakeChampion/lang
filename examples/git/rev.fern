@@ -675,16 +675,20 @@ function get_oid_basic(repo: refs.Repo, st: Rev, name_in: string): Rev {
   if (!is_log) {
     return found(s, refs_found.hash);
   }
-  return reflog_at(repo, s, name, refs_found.name, spec);
+  return reflog_at(repo, s, name, refs_found, spec);
 }
 
-function rfc(): date.Mode {
-  return date.Mode { kind: date.RFC, local: false, format: "" };
+function reflog_warning(st: Rev, prefix: string, entry: refs.LogEntry): Rev {
+  return match (date.reflog_rfc(entry.time as u64, entry.zone)) {
+    Ok(text) => Rev { ...st, errors: st.errors.append(prefix + text) },
+    Err(why) => die(st, why),
+  };
 }
 
 // The value of the ref `real` at the entry or at the date `spec` of its
 // reflog, as `read_ref_at` of git gives it.
-function reflog_at(repo: refs.Repo, st: Rev, name: string, real: string, spec: string): Rev {
+function reflog_at(repo: refs.Repo, st: Rev, name: string, ref: refs.Dwim, spec: string): Rev {
+  let real = ref.name;
   let nth: i64 = 0;
   for i in 0..spec.len() {
     if (nth >= 0 && spec[i] >= b'0' && spec[i] <= b'9') {
@@ -706,43 +710,43 @@ function reflog_at(repo: refs.Repo, st: Rev, name: string, real: string, spec: s
   }
   let entries = refs.reflog(repo, real);
   let shown = if (name.len() > 0) { name } else if (real.starts_with("refs/heads/")) { objects.part(real, 11, real.len()) } else { "HEAD" };
-  if (nth == 0) {
-    return if (entries.len() == 0) { fail(st) } else { found(st, entries[entries.len() - 1].new) };
-  }
   if (entries.len() == 0) {
-    return die(st, "log for " + real + " is empty");
+    return if (nth == 0) { found(st, ref.hash) } else { die(st, "log for " + real + " is empty") };
   }
   let zero = "0".repeat(2 * repo.width);
-  let cnt = nth;
-  let newer_old = "";
-  let newer_time: i64 = 0;
-  let newer_zone = 0;
-  let i = entries.len() - 1;
-  while (i >= 0) {
+  let newer_old = zero;
+  let i = entries.len();
+  while (i > 0) {
+    i -= 1;
     let e = entries[i];
-    if (cnt > 0) {
-      cnt -= 1;
-    }
-    let reached = cnt == 0 && e.old != zero;
-    if (e.time <= at_time || reached) {
-      let s = st;
-      if (newer_old.len() > 0 && newer_old != zero && newer_old != e.new) {
-        s = Rev { ...s, errors: s.errors.append("warning: log for ref " + real + " has gap after " + date.show(newer_time, newer_zone, rfc())) };
+    if (nth == (entries.len() - 1 - i) as i64 || e.time as u64 <= at_time as u64) {
+      let msg = "";
+      let result = e.new;
+      if (newer_old != zero) {
+        if (newer_old != e.new) {
+          msg = " has gap after ";
+        }
+      } else if (e.time != at_time) {
+        result = ref.hash;
+        if (e.new != result) {
+          msg = " unexpectedly ended on ";
+        }
       }
-      if (reached) {
-        return found(s, e.old);
+      let s = found(st, result);
+      if (msg != "") {
+        s = reflog_warning(s, "warning: log for ref " + real + msg, e);
       }
-      return found(s, e.new);
+      return s;
     }
     newer_old = e.old;
-    newer_time = e.time;
-    newer_zone = e.zone;
-    i -= 1;
   }
   let oldest = entries[0];
+  if (nth == entries.len() as i64 && oldest.old != zero) {
+    return found(st, oldest.old);
+  }
   let result = if (oldest.old != zero) { oldest.old } else { oldest.new };
   if (at_time > 0) {
-    return Rev { ...found(st, result), errors: st.errors.append("warning: log for '" + shown + "' only goes back to " + date.show(oldest.time, oldest.zone, rfc())) };
+    return reflog_warning(found(st, result), "warning: log for '" + shown + "' only goes back to ", oldest);
   }
   return die(st, "log for '" + shown + "' only has " + entries.len().to_string() + " entries");
 }

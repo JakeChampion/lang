@@ -2539,7 +2539,8 @@ function entry_text(st: store.Store, c: log.Commit, o: LogOpts, ctx: log.Context
   let s = st;
   let sh = sh_in;
   let out = "";
-  if (sh.any && !o.terminator) {
+  let reflog_oneline = ctx.reflog.len() > 0 && o.form == "oneline";
+  if (sh.any && !o.terminator && !reflog_oneline) {
     if (!sh.missing) {
       let (sh1, p) = graph_pad(o, sh);
       sh = sh1;
@@ -2569,7 +2570,6 @@ function entry_text(st: store.Store, c: log.Commit, o: LogOpts, ctx: log.Context
   }
   // A walk of the reflogs puts its lines after the first line, and
   // `--oneline` shows only the line of the reflog (`show_log` of git).
-  let reflog_oneline = ctx.reflog.len() > 0 && o.form == "oneline";
   let text_ctx = ctx;
   if (!user && ctx.reflog.len() > 0 && !reflog_oneline) {
     out += log.reflog_header(ctx.reflog[0]);
@@ -2609,7 +2609,7 @@ function entry_text(st: store.Store, c: log.Commit, o: LogOpts, ctx: log.Context
     out += msg;
   }
   let empty = o.form == "format" && o.format.len() == 0;
-  if (o.terminator && !empty) {
+  if (o.terminator && !empty && !reflog_oneline) {
     if (!missing) {
       let (sh2, p) = graph_pad(o, sh);
       sh = sh2;
@@ -2934,6 +2934,12 @@ function reflog_of(r: refs.Repo, text: string): ReflogPos[] {
     }
   }
   let entries = refs.reflog(r, base);
+  if (entries.len() == 0) {
+    let resolved = refs.resolve_ref(r, base);
+    if (resolved.hash != "" && resolved.name != base) {
+      entries = refs.reflog(r, resolved.name);
+    }
+  }
   if (entries.len() == 0) {
     let d = refs.dwim_log(r, base);
     if (d.count == 1) {
