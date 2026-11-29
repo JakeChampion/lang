@@ -1,4 +1,5 @@
 import "std/string";
+import "std/u64";
 import "std/errno";
 import "../coreutils/lib/gnu";
 import "../coreutils/lib/signals";
@@ -230,14 +231,14 @@ function delimiter_of(spec: string): i32 {
     92 => 92,
     _ => -1,
   };
-  if (named >= 0 && spec.len() == 2) {
+  if (named >= 0) {
     return named;
   }
   if (c == 120) {
-    return escape_number(spec, 2, 16, 255);
+    return escape_number(spec, 2, 16);
   }
-  if (c >= 48 && c <= 55) {
-    return escape_number(spec, 1, 8, 255);
+  if (gnu.is_digit(c)) {
+    return escape_number(spec, 1, 8);
   }
   fail("Invalid escape sequence " + spec + " in input delimiter specification.", EXIT_USAGE);
   return 0;
@@ -256,21 +257,40 @@ function digit_value(c: i32): i32 {
   return 99;
 }
 
-function escape_number(spec: string, from: i32, base: i32, max: i32): i32 {
-  let v = 0;
+// strtoul accepts leading whitespace, a sign and an optional hex prefix.
+// If no digit converts, GNU reports trailing text from the original start.
+function escape_number(spec: string, from: i32, base: i32): i32 {
   let i = from;
-  while (i < spec.len()) {
-    let d = digit_value(spec[i] as i32);
-    if (d >= base) {
-      fail("Invalid escape sequence " + spec + " in input delimiter specification; trailing characters " + slice_unchecked(spec, i, spec.len()) + " not recognised.", EXIT_USAGE);
-    }
-    v = v * base + d;
-    if (v > max) {
-      fail("Invalid escape sequence " + spec + " in input delimiter specification; character values must not exceed " + (if (base == 16) { "ff" } else { "377" }) + ".", EXIT_USAGE);
-    }
+  while (i < spec.len() && gnu.is_blank(spec[i] as i32)) {
     i += 1;
   }
-  return v;
+  let negative = i < spec.len() && spec[i] == b'-';
+  if (negative || i < spec.len() && spec[i] == b'+') {
+    i += 1;
+  }
+  if (base == 16 && i + 2 < spec.len() && spec[i] == b'0' && (spec[i + 1] == b'x' || spec[i + 1] == b'X') && digit_value(spec[i + 2] as i32) < 16) {
+    i += 2;
+  }
+  let start = i;
+  while (i < spec.len() && digit_value(spec[i] as i32) < base) {
+    i += 1;
+  }
+  let value = 0u64;
+  if (i == start) {
+    i = from;
+  } else {
+    value = match (u64.parse_u64_radix(slice_unchecked(spec, start, i), base)) {
+      Ok(n) => if (negative) { 0u64 - n } else { n },
+      Err(_) => 256u64,
+    };
+  }
+  if (value > 255u64) {
+    fail("Invalid escape sequence " + spec + " in input delimiter specification; character values must not exceed " + (if (base == 16) { "ff" } else { "377" }) + ".", EXIT_USAGE);
+  }
+  if (i < spec.len()) {
+    fail("Invalid escape sequence " + spec + " in input delimiter specification; trailing characters " + slice_unchecked(spec, i, spec.len()) + " not recognised.", EXIT_USAGE);
+  }
+  return value as i32;
 }
 
 // The group limit that the option sets, with GNU's warning when it ends
@@ -410,6 +430,9 @@ function take(h: usize): string {
 
 // An item of -0 or -d: the bytes up to the delimiter.
 function delimited_item(own inp: Input, delim: i32): (Item, Input) {
+  // GNU compares the unsigned input byte with a plain C char. The high
+  // bytes therefore never terminate an argument on targets with signed char.
+  let separator = if (delim >= 128 && (target_arch() == "x86-64" || target_os() == "darwin")) { delim - 256 } else { delim };
   let h = buf_new(64);
   let got = false;
   loop {
@@ -421,7 +444,7 @@ function delimited_item(own inp: Input, delim: i32): (Item, Input) {
       return (Item { text: text, has: got, line_end: got, end: true, error: "" }, inp);
     }
     got = true;
-    if (c == delim) {
+    if (c == separator) {
       let text2 = take(h);
       buf_free(h);
       return (Item { text: text2, has: true, line_end: true, end: false, error: "" }, inp);
