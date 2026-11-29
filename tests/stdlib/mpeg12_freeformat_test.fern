@@ -152,6 +152,14 @@ function layer2_boundaries(): test.TestOutcome {
   let Ok(raw) = header.parse(input, 0) else {
     return test.fail("header");
   };
+  if let Err(pcm.Header) = header.resolve(input, 0, raw, -1, limits.max_input_bytes) {} else {
+    return test.fail("negative extent");
+  }
+  for at in [-1, input.len() - 3, input.len() + 1] {
+    if let Err(pcm.Truncated) = header.resolve(input, at, raw, 0, limits.max_input_bytes) {} else {
+      return test.fail("discovery needs a complete header at the offset");
+    }
+  }
   if let Err(pcm.Limit) = header.resolve(input, 0, raw, 0, first.bytes - first.padding - 1) {} else {
     return test.fail("extent limit");
   }
