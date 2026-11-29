@@ -1,0 +1,121 @@
+import "std/option";
+import "std/result";
+import "std/string";
+import "../../coreutils/lib/canon";
+import "./objects";
+
+// Git allows a C-quoted path to include the separator. A broken quote
+// falls back to an ordinary path starting with a literal double quote.
+function quoted(text: string, start: i32): Option[(string, i32)] {
+  let bytes: u8[] = [];
+  let i = start + 1;
+  while (i < text.len()) {
+    let b = text[i];
+    i += 1;
+    if (b == 34u8) {
+      let nul = __memchr_bytes(bytes, 0, 0);
+      if (nul >= 0) {
+        bytes = bytes.truncate(nul);
+      }
+      return Some((unsafe { string_from_bytes_unchecked(bytes) }, i));
+    }
+    if (b == 92u8) {
+      if (i == text.len()) {
+        return None;
+      }
+      b = text[i];
+      i += 1;
+      if (b >= 48u8 && b <= 51u8 && i + 2 <= text.len() && text[i] >= 48u8 && text[i] <= 55u8 && text[i + 1] >= 48u8 && text[i + 1] <= 55u8) {
+        b = (b - 48u8) * 64u8 + (text[i] - 48u8) * 8u8 + text[i + 1] - 48u8;
+        i += 2;
+      } else {
+        let escapes = "abtnvfr";
+        let at = 0;
+        while (at < escapes.len() && escapes[at] != b) {
+          at += 1;
+        }
+        if (at < escapes.len()) {
+          b = (7 + at) as u8;
+        } else if (b != 34u8 && b != 92u8) {
+          return None;
+        }
+      }
+    }
+    bytes = bytes.append(b);
+  }
+  return None;
+}
+
+function paths(text: string, separator: u8, base: string): string[] {
+  let paths: string[] = [];
+  let at = 0;
+  while (at < text.len() && text[at] != 0u8) {
+    let end = at;
+    let name = "";
+    let quote = if (text[at] == 34u8) { quoted(text, at) } else { None };
+    if let Some(pair) = quote {
+      name = pair.0;
+      end = pair.1;
+    } else {
+      while (end < text.len() && text[end] != separator && text[end] != 0u8) {
+        end += 1;
+      }
+      if (text[at] != 35u8) {
+        name = objects.part(text, at, end);
+      }
+    }
+    at = if (end < text.len() && text[end] != 0u8) { end + 1 } else { text.len() };
+    if (name.len() > 0) {
+      let path = if (base != "" && !name.starts_with("/")) { base + "/" + name } else { name };
+      match (canon.canonicalize(path, canon.all_but_last(), false)) {
+        Ok(abs) => {
+          paths = paths.append(abs);
+        },
+        Err(_) => {
+          eprint("error: unable to normalize alternate object path: " + objects.diagnostic(path));
+        }
+      }
+    }
+  }
+  return paths;
+}
+
+function linked(dir: string): string[] {
+  if let Ok(bytes) = read_file_bytes(dir + "/info/alternates") {
+    return paths(unsafe { string_from_bytes_unchecked(bytes) }, 10u8, dir);
+  }
+  return [];
+}
+
+function add(own dirs: string[], dir: string, depth: i32): string[] {
+  if (dirs.contains(dir)) {
+    return dirs;
+  }
+  let present = match (stat(dir)) { Ok(st) => st.is_dir, Err(_) => false };
+  if (!present) {
+    eprint("error: object directory " + objects.diagnostic(dir) + " does not exist; check .git/objects/info/alternates");
+    return dirs;
+  }
+  dirs = dirs.append(dir);
+  let next = linked(dir);
+  if (next.len() > 0 && depth >= 5) {
+    eprint("error: " + objects.diagnostic(dir) + ": ignoring alternate object stores, nesting too deep");
+    return dirs;
+  }
+  for path in next {
+    dirs = add(dirs, path, depth + 1);
+  }
+  return dirs;
+}
+
+// Object lookup visits the primary database, then environment and file
+// alternates in depth-first order.
+pub function directories(primary: string): string[] {
+  let dir = canon.canonicalize(primary, canon.existing(), false).unwrap_or(primary);
+  let dirs = [dir];
+  let configured = paths(env("GIT_ALTERNATE_OBJECT_DIRECTORIES").unwrap_or(""), 58u8, "");
+  for path in configured.concat(linked(dir)) {
+    dirs = add(dirs, path, 0);
+  }
+  return dirs;
+}

@@ -11,6 +11,7 @@
 // The port reads loose objects and packfiles, and writes loose objects.
 import "std/array";
 import "./attr";
+import "./alternates";
 import "std/process";
 import "std/errno";
 import "../../coreutils/lib/canon";
@@ -428,19 +429,6 @@ function cat_one(r: refs.Repo, mode: string, name: string, typed: boolean, quote
   return 0;
 }
 
-// Git preserves tabs, newlines and high bytes in diagnostics, and
-// replaces the other ASCII controls with question marks.
-function batch_diagnostic(name: string): string {
-  let bytes = name.bytes();
-  for i in 0..bytes.len() {
-    let c = bytes[i];
-    if (c < 32u8 && c != 9u8 && c != 10u8 || c == 127u8) {
-      bytes = bytes.with(i, b'?');
-    }
-  }
-  return unsafe { string_from_bytes_unchecked(bytes) };
-}
-
 struct BatchRequest { name: string, contents: boolean }
 
 function batch_object(r: refs.Repo, s: store.Store, name: string, contents: boolean, output_term: string): store.Store {
@@ -480,6 +468,91 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
     put(output_term.bytes());
   }
   return s;
+}
+
+// Git warns that an all-object listing in a partial clone can be incomplete.
+function warn_promisors(c: config.Config): i32 {
+  let has = false;
+  for e in c.entries {
+    if (!e.name.starts_with("remote.")) {
+      continue;
+    }
+    let dot = e.name.last_index_of(".").unwrap_or(6);
+    let key = objects.part(e.name, dot + 1, e.name.len());
+    if (key != "promisor" && key != "partialclonefilter") {
+      continue;
+    }
+    if (key == "promisor") {
+      let setting = e.maybe_bool();
+      if (setting < 0) {
+        return fatal("bad boolean config value '" + e.value + "' for '" + e.name + "'");
+      }
+      if (setting == 0) {
+        continue;
+      }
+    }
+    let name = if (dot > 7) { objects.part(e.name, 7, dot) } else { "" };
+    if (name.starts_with("/")) {
+      eprint("warning: promisor remote name cannot begin with '/': " + name);
+      continue;
+    }
+    if (key == "partialclonefilter" && e.bare) {
+      eprint("error: missing value for '" + e.name + "'");
+      return fatal("bad config variable '" + e.name + "' in file '" + c.file + "' at line " + e.line.to_string());
+    }
+    has = true;
+  }
+  if let Some(name) = c.get("extensions.partialclone") {
+    if (name.starts_with("/")) {
+      eprint("warning: promisor remote name cannot begin with '/': " + name);
+    } else {
+      has = true;
+    }
+  }
+  if (has) {
+    eprint("warning: This repository uses promisor remotes. Some objects may not be loaded.");
+  }
+  return 0;
+}
+
+// Walk object databases directly, including objects unreachable from refs.
+// Prefer the first database holding a duplicate, and emit the sorted IDs.
+function cat_all_objects(r: refs.Repo, contents: boolean, term: string): i32 {
+  let status = warn_promisors(r.config);
+  if (status != 0) {
+    return status;
+  }
+  let primary = env("GIT_OBJECT_DIRECTORY").unwrap_or(r.objects());
+  let stores: store.Store[] = [];
+  let owners: Map[string, i32] = Map { };
+  for dir in alternates.directories(primary) {
+    let s = store.listed(store.open(dir, r.width, r.config.flag("core.multipackindex", true), ""));
+    let i = stores.len();
+    stores = stores.append(s);
+    for name in s.loose {
+      if (!owners.contains(name)) {
+        owners = owners.insert(name, i);
+      }
+    }
+    for packed in s.packs {
+      for n in 0..packed.ix.count {
+        let name = pack.hex_name_at(packed.ix, n);
+        if (!owners.contains(name)) {
+          owners = owners.insert(name, i);
+        }
+      }
+    }
+  }
+  let names: string[] = [];
+  for entry in owners.entries() {
+    names = names.append(entry.0);
+  }
+  for name in cmp.sort(names) {
+    let i = owners.get_or(name, 0);
+    let next = batch_object(r, stores[i], name, contents, term);
+    stores = stores.with(i, next);
+  }
+  return 0;
 }
 
 function dispatch_batch(r: refs.Repo, s: store.Store, pending: BatchRequest[], output_term: string): store.Store {
@@ -527,7 +600,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
       return fatal("empty command in input");
     }
     if (name != "" && objects.is_space(name[0])) {
-      return fatal("whitespace before command: '" + batch_diagnostic(name) + "'");
+      return fatal("whitespace before command: '" + objects.diagnostic(name) + "'");
     }
     if (name.starts_with("flush")) {
       if (name != "flush") {
@@ -542,7 +615,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
     }
     let command = if (name.starts_with("info")) { "info" } else if (name.starts_with("contents")) { "contents" } else { "" };
     if (command == "") {
-      return fatal("unknown command: '" + batch_diagnostic(name) + "'");
+      return fatal("unknown command: '" + objects.diagnostic(name) + "'");
     }
     if (name.len() <= command.len() || name[command.len()] != b' ') {
       return fatal(command + " requires arguments");
@@ -601,6 +674,7 @@ function cat_file(argv: string[]): i32 {
   let single = typed || mode == "-t" || mode == "-s" || mode == "-p" || mode == "-e";
   let buffered = false;
   let buffer_set = false;
+  let all_objects = false;
   let input_term: u8 = 10;
   let output_term = "\n";
   if (single) {
@@ -612,6 +686,8 @@ function cat_file(argv: string[]): i32 {
     for arg in args {
       if ((arg == "--batch" || arg == "--batch-check" || arg == "--batch-command") && mode.len() == 0) {
         mode = arg;
+      } else if (arg == "--batch-all-objects") {
+        all_objects = true;
       } else if (arg == "--buffer" || arg == "--no-buffer") {
         buffered = arg == "--buffer";
         buffer_set = true;
@@ -628,7 +704,7 @@ function cat_file(argv: string[]): i32 {
         return usage();
       }
     }
-    if (mode.len() == 0 || buffer_set && mode != "--batch-command") {
+    if (mode.len() == 0 || buffer_set && mode != "--batch-command" && !all_objects) {
       return usage();
     }
   }
@@ -639,6 +715,9 @@ function cat_file(argv: string[]): i32 {
   let Ok(quote_high) = cat_quote_high(repo[0]) else {
     return 128;
   };
+  if (all_objects) {
+    return cat_all_objects(repo[0], mode == "--batch", output_term);
+  }
   if (!single) {
     return cat_batch(repo[0], mode, buffered, input_term, output_term);
   }

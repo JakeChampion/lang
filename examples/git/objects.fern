@@ -144,6 +144,19 @@ pub function is_kind(kind: string): boolean {
   return kind == "blob" || kind == "tree" || kind == "commit" || kind == "tag";
 }
 
+// Git preserves tabs, newlines and high bytes in diagnostics, and
+// replaces the other ASCII controls with question marks.
+pub function diagnostic(name: string): string {
+  let bytes = name.bytes();
+  for i in 0..bytes.len() {
+    let c = bytes[i];
+    if (c < 32u8 && c != 9u8 && c != 10u8 || c == 127u8) {
+      bytes = bytes.with(i, b'?');
+    }
+  }
+  return unsafe { string_from_bytes_unchecked(bytes) };
+}
+
 pub function loose_path(objects: string, name: string): string {
   return objects + "/" + part(name, 0, 2) + "/" + part(name, 2, name.len());
 }
