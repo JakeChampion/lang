@@ -3463,19 +3463,26 @@ function farthest(): i32 {
 // the two pixels at `i`.
 function longest(px: [i32], i: i32, width: i32, heads: [i32]): (i32, i32) {
   let limit = (px.len() - i).min(4096);
-  if (i == 0) { return (0, 0); }
+  if (i == 0) {
+    return (0, 0);
+  }
   let best = run_length(px, i, 1, limit);
   let best_dist = if (best > 0) { 1 } else { 0 };
   if (best < limit && width > 1 && width <= i) {
     let n = run_length(px, i, width, limit);
-    if (n > best) { best = n; best_dist = width; }
+    if (n > best) {
+      best = n;
+      best_dist = width;
+    }
   }
   if (best < limit && i + 1 < px.len()) {
     let last = heads[pair_hash(px[i], px[i + 1])] - 1;
     let dist = i - last;
     if (last >= 0 && dist != 1 && dist != width && dist <= farthest()) {
       let n = run_length(px, i, dist, limit);
-      if (n > best) { return (n, dist); }
+      if (n > best) {
+        return (n, dist);
+      }
     }
   }
   return (best, best_dist);
