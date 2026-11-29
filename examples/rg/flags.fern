@@ -584,10 +584,11 @@ function set_sort(o: Options, name: string, flag: string, value: string): Result
 }
 
 function set_path_separator(o: Options, flag: string, value: string): Result[Options, string] {
-  if (value.len() != 1) {
-    return Err(f"error parsing flag {flag}: A path separator must be exactly one byte, but the given separator is {value.len()} bytes: {value}\nIn some shells on Windows '/' is automatically expanded. Use '//' instead.");
+  let separator = unescape(value);
+  if (separator.len() > 1) {
+    return Err(f"error parsing flag {flag}: A path separator must be exactly one byte, but the given separator is {separator.len()} bytes: {value}\nIn some shells on Windows '/' is automatically expanded. Use '//' instead.");
   }
-  return Ok(Options { ...o, path_separator: value });
+  return Ok(Options { ...o, path_separator: separator });
 }
 
 // The flags whose value is text.
