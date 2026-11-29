@@ -327,3 +327,27 @@ func TestSelfHostCPUProfileArm64UsesLSE(t *testing.T) {
 		}
 	}
 }
+
+func TestSelfHostProfileCompactFrameARM64(t *testing.T) {
+	const src = `@noinline function fib(n: i32): i32 {
+  if (n < 2) { return n; }
+  return fib(n - 1) + fib(n - 2);
+}
+function main(): i32 { return fib(8); }`
+	cli := buildSelfHostCLI(t)
+	for _, mode := range []string{"cpu", "alloc"} {
+		t.Run(mode, func(t *testing.T) {
+			path := compileCPUProfile(t, cli, src, "arm64-linux", mode, "-emit", "asm")
+			asm, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fn := functionListing(string(asm), "__fn_fib")
+			frame := regexp.MustCompile(`stp x29, x30, \[sp, #-([0-9]+)\]!`).FindStringSubmatch(fn)
+			if len(frame) != 2 || frame[1] == "16" || !strings.Contains(fn, "ldp x29, x30, [sp], #"+frame[1]+"\n") ||
+				strings.Contains(fn, "mov sp, x29") || strings.Contains(fn, "sub sp, sp") {
+				t.Fatalf("expected a single frame allocation and release:\n%s", fn)
+			}
+		})
+	}
+}
