@@ -265,19 +265,39 @@ pub function (m: Matcher) glob_log(): string {
 
 // The rule of the last rule that matches `path`, as the ignore crate
 // writes it with {:?}, and the answer, or "" and NONE.
-pub function (m: Matcher) described(path: string, is_dir: boolean): (i32, string) {
+function (m: Matcher) described_rule(path: string, is_dir: boolean): (i32, string) {
   let p = m.strip(path);
   let k = m.rules.len() - 1;
   while (k >= 0) {
     let r = m.rules[k];
     if ((!r.dir_only || is_dir) && r.glob.matches(p)) {
       let from = if (m.file == "") { "None" } else { "Some(" + logs.quoted(m.file) + ")" };
-      let text = "Gitignore(Glob { from: " + from + ", original: " + logs.quoted(r.original) + ", actual: " + logs.quoted(r.actual) + f", is_whitelist: {r.whitelist}, is_only_dir: {r.dir_only} " + "})";
+      let text = "Glob { from: " + from + ", original: " + logs.quoted(r.original) + ", actual: " + logs.quoted(r.actual) + f", is_whitelist: {r.whitelist}, is_only_dir: {r.dir_only} " + "}";
       return (if (r.whitelist) { KEEP } else { IGNORE }, text);
     }
     k -= 1;
   }
   return (NONE, "");
+}
+
+pub function (m: Matcher) described(path: string, is_dir: boolean): (i32, string) {
+  let (v, text) = m.described_rule(path, is_dir);
+  return if (v == NONE) { (NONE, "") } else { (v, "Gitignore(" + text + ")") };
+}
+
+function (m: Matcher) described_override(path: string, is_dir: boolean): (i32, string) {
+  if (m.rules.len() == 0) {
+    return (NONE, "");
+  }
+  let (v, rule) = m.described_rule(path, is_dir);
+  if (v == NONE) {
+    if (m.ignores > 0 && !is_dir) {
+      return (IGNORE, "Ignore(IgnoreMatch(Override(Glob(UnmatchedIgnore))))");
+    }
+    return (NONE, "");
+  }
+  let text = "IgnoreMatch(Override(Glob(Matched(" + rule + "))))";
+  return if (v == IGNORE) { (KEEP, "Whitelist(" + text + ")") } else { (IGNORE, "Ignore(" + text + ")") };
 }
 
 // `path` relative to the root of the matcher, as the ignore crate strips
@@ -866,12 +886,12 @@ function described_ignore(s: Stack, cfg: Config, path: string, is_dir: boolean):
 
 // The answer for an entry of a walk as `verdict` gives it, and the match
 // as the ignore crate writes it with {:?}. The text is "" for a match of
-// -g, --iglob or a type, which the port does not describe.
+// a type selection, which the port does not describe.
 pub function reason(s: Stack, cfg: Config, path: string, is_dir: boolean): (i32, string) {
   let p = strip_dot(path);
-  let o = cfg.overrides.override(p, is_dir);
-  if (o != NONE) {
-    return (o, "");
+  let o = cfg.overrides.described_override(p, is_dir);
+  if (o.0 != NONE) {
+    return o;
   }
   let kept = (NONE, "");
   if (has_rules(cfg)) {
