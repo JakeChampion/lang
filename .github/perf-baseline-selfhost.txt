@@ -182,9 +182,9 @@ selfhost/wasm32-wasi/gather_many.emit	6581
 selfhost/x86-64-linux/utf8_validate.emit	2509
 selfhost/arm64-linux/utf8_validate.emit	2761
 selfhost/wasm32-wasi/utf8_validate.emit	2197
-selfhost/x86-64-linux/draw_blend.emit	1905
-selfhost/arm64-linux/draw_blend.emit	2060
-selfhost/wasm32-wasi/draw_blend.emit	2061
+selfhost/x86-64-linux/draw_blend.emit	1795
+selfhost/arm64-linux/draw_blend.emit	1948
+selfhost/wasm32-wasi/draw_blend.emit	1810
 selfhost/x86-64-linux/draw_fill.emit	1756
 selfhost/arm64-linux/draw_fill.emit	1883
 selfhost/wasm32-wasi/draw_fill.emit	1745
