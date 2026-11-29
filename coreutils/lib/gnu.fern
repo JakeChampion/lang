@@ -645,11 +645,11 @@ pub function quote_bytes(bytes: u8[]): string {
 }
 
 pub function quotea(s: string): string {
-  return shell_quote(s, false, true, "");
+  return shell_quote(s, false, true, "", []);
 }
 
 pub function quotef(s: string): string {
-  return shell_quote(s, true, true, ":");
+  return shell_quote(s, true, true, ":", []);
 }
 
 pub function quoting_style_names(): string[] {
@@ -690,7 +690,7 @@ pub function quote_style_with(s: string, style: i32, extra: string): string {
     return s;
   }
   if (style < 5) {
-    return shell_quote(s, style == 1 || style == 3, style >= 3, extra);
+    return shell_quote(s, style == 1 || style == 3, style >= 3, extra, []);
   }
   if (style == 5 || style == 9) {
     return c_quote(s, 34, false, extra);
@@ -702,6 +702,25 @@ pub function quote_style_with(s: string, style: i32, extra: string): string {
     return c_quote(s, 0, false, extra);
   }
   return c_quote(s, 39, false, extra);
+}
+
+// A shell style of a UTF-8 locale. `printable` holds the ranges of the print
+// class of the locale. A character of that class is not an escape.
+pub function quote_shell_utf8(s: string, style: i32, printable: [i32]): string {
+  return shell_quote(s, style == 1 || style == 3, style >= 3, "", printable);
+}
+
+// The byte count of the printable multibyte character at `i`, or 0.
+function printable_at(s: string, i: i32, printable: [i32]): i32 {
+  if (printable.len() == 0 || s[i] as i32 < 128) {
+    return 0;
+  }
+  if let Some((cp, width)) = utf8.decode_at(s, i) {
+    if (in_class_ranges(cp, printable)) {
+      return width;
+    }
+  }
+  return 0;
 }
 
 function in_set(extra: string, b: i32): boolean {
@@ -801,7 +820,7 @@ function shell_special(b: i32, leading: boolean): boolean {
   return b == 32 || b == 39 || b == 34 || b == 92 || b == 36 || b == 42 || b == 59 || b == 61 || b == 33 || b == 63 || b == 91 || b == 40 || b == 41 || b == 38 || b == 124 || b == 60 || b == 62 || b == 96 || b == 94;
 }
 
-function shell_needs_quotes(s: string, escapes: boolean, extra: string): boolean {
+function shell_needs_quotes(s: string, escapes: boolean, extra: string, printable: [i32]): boolean {
   if (s.len() == 0) {
     return true;
   }
@@ -811,6 +830,11 @@ function shell_needs_quotes(s: string, escapes: boolean, extra: string): boolean
   let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
+    let wide = printable_at(s, i, printable);
+    if (wide > 0) {
+      i += wide;
+      continue;
+    }
     if (is_control_or_high(b)) {
       if (escapes || b == 10 || b == 13 || b == 9) {
         return true;
@@ -833,8 +857,8 @@ function double_quote_unsafe(b: i32, leading: boolean): boolean {
   return b == 34 || b == 92 || b == 36 || b == 96 || b == 33 || b == 42 || b == 63 || b == 91 || b == 40 || b == 41 || b == 38 || b == 124 || b == 60 || b == 62 || b == 59 || b == 61 || b == 94 || b == 123 || b == 125;
 }
 
-function shell_quote(s: string, elide: boolean, escapes: boolean, extra: string): string {
-  if (elide && !shell_needs_quotes(s, escapes, extra)) {
+function shell_quote(s: string, elide: boolean, escapes: boolean, extra: string, printable: [i32]): string {
+  if (elide && !shell_needs_quotes(s, escapes, extra, printable)) {
     return s;
   }
   let double_ok = true;
@@ -842,6 +866,11 @@ function shell_quote(s: string, elide: boolean, escapes: boolean, extra: string)
   let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
+    let wide = printable_at(s, i, printable);
+    if (wide > 0) {
+      i += wide;
+      continue;
+    }
     if (double_quote_unsafe(b, i == 0)) {
       double_ok = false;
     }
@@ -853,55 +882,49 @@ function shell_quote(s: string, elide: boolean, escapes: boolean, extra: string)
   if (has_quote && double_ok) {
     return "\"" + s + "\"";
   }
-  let bs: u8[] = [];
-  bs = bs.append(39 as u8);
-  let open = true;
-  let run = false;
-  i = 0;
+  let (first, pending) = shell_pass(s, escapes, printable, false);
+  // gnulib writes a string that has a single quote in a second pass, and
+  // does not clear the state of the first pass before it.
+  if (has_quote && pending) {
+    let (second, _) = shell_pass(s, escapes, printable, true);
+    return second;
+  }
+  return first;
+}
+
+// One pass of gnulib over a string in single quotes. `pending` says that a
+// $'...' escape is open. The second value is that state at the end.
+function shell_pass(s: string, escapes: boolean, printable: [i32], pending0: boolean): (string, boolean) {
+  let pending = pending0;
+  let bs: u8[] = [39 as u8];
+  let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
-    if (escapes && is_control_or_high(b)) {
-      if (open) {
-        bs = bs.append(39 as u8);
-        open = false;
-      }
-      if (!run) {
-        bs = bs.append(36 as u8);
-        bs = bs.append(39 as u8);
-        run = true;
+    let wide = printable_at(s, i, printable);
+    if (b == 39) {
+      bs = bs.append(39 as u8).append(92 as u8).append(39 as u8).append(39 as u8);
+      pending = false;
+    } else if (wide == 0 && escapes && is_control_or_high(b)) {
+      if (!pending) {
+        bs = bs.append(39 as u8).append(36 as u8).append(39 as u8);
+        pending = true;
       }
       bs = append_c_escape(bs, b);
-      i += 1;
-      continue;
-    }
-    if (run) {
-      bs = bs.append(39 as u8);
-      run = false;
-    }
-    if (b == 39) {
-      if (open) {
-        bs = bs.append(39 as u8);
-      }
-      bs = bs.append(92 as u8);
-      bs = bs.append(39 as u8);
-      bs = bs.append(39 as u8);
-      open = true;
     } else {
-      if (!open) {
-        bs = bs.append(39 as u8);
-        open = true;
+      if (pending) {
+        bs = bs.append(39 as u8).append(39 as u8);
+        pending = false;
       }
-      bs = bs.append(b as u8);
+      let width = if (wide > 0) { wide } else { 1 };
+      for j in i..i + width {
+        bs = bs.append(s[j]);
+      }
+      i += width - 1;
     }
     i += 1;
   }
-  if (run) {
-    bs = bs.append(39 as u8);
-  }
-  if (open) {
-    bs = bs.append(39 as u8);
-  }
-  return unsafe { string_from_bytes_unchecked(bs) };
+  bs = bs.append(39 as u8);
+  return (unsafe { string_from_bytes_unchecked(bs) }, pending);
 }
 
 pub function env_entry(entry: string, style: i32): string {
