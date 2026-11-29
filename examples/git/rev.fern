@@ -74,6 +74,9 @@ function deref_tag(st: Rev, hash: string): (Rev, string, string) {
     let Some(o) = read else {
       return (s, "", "");
     };
+    if (o.kind == "commit" && s.store.shallow_info().error != "") {
+      return (die(s, s.store.shallow_info().error), "", "");
+    }
     if (o.kind != "tag") {
       return (s, at, o.kind);
     }
@@ -152,6 +155,9 @@ function peel_to(st: Rev, name: string, hash: string, kind: string): Rev {
     let Some(o) = read else {
       return fail(s);
     };
+    if (o.kind == "commit" && s.store.shallow_info().error != "") {
+      return die(s, s.store.shallow_info().error);
+    }
     if (kind == "object" || o.kind == kind) {
       return found(s, at);
     }

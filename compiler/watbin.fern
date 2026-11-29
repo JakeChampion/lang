@@ -554,9 +554,11 @@ function simd_opcode(op: string): i32 {
   return simd_int_opcode(op);
 }
 
-// The opcode of an operation on integer lanes of 8, 16 or 32 bits, or -1.
-// The three shapes have the same verbs in the same order, so one table
-// of verbs gives the opcode from the base of the shape.
+// The opcode of an operation on integer lanes of 8, 16, 32 or 64 bits, or
+// -1. The four shapes have the same arithmetic verbs in the same order, so
+// one table of verbs gives the opcode from the base of the shape. The
+// compares of i64x2 come after its arithmetic, and they have only the
+// signed forms.
 function simd_int_opcode(op: string): i32 {
   let Some(dot) = op.index_of(".") else {
     return -1;
@@ -567,20 +569,28 @@ function simd_int_opcode(op: string): i32 {
   if (fixed >= 0) {
     return fixed;
   }
-  // The compares start at 35, 45 and 55. The arithmetic starts at 96,
-  // 128 and 160.
+  // The compares start at 35, 45, 55 and 214. The arithmetic starts at
+  // 96, 128, 160 and 192.
   let at = match (shape) {
     "i8x16" => 0,
     "i16x8" => 1,
     "i32x4" => 2,
+    "i64x2" => 3,
     _ => -1,
   };
   if (at < 0) {
     return -1;
   }
-  let compare = simd_place(["eq", "ne", "lt_s", "lt_u", "gt_s", "gt_u", "le_s", "le_u", "ge_s", "ge_u"], verb);
-  if (compare >= 0) {
-    return 35 + 10 * at + compare;
+  if (at == 3) {
+    let wide = simd_place(["eq", "ne", "lt_s", "gt_s", "le_s", "ge_s"], verb);
+    if (wide >= 0) {
+      return 214 + wide;
+    }
+  } else {
+    let compare = simd_place(["eq", "ne", "lt_s", "lt_u", "gt_s", "gt_u", "le_s", "le_u", "ge_s", "ge_u"], verb);
+    if (compare >= 0) {
+      return 35 + 10 * at + compare;
+    }
   }
   let math = simd_int_math(verb);
   if (math < 0 || simd_int_absent(at, verb)) {
@@ -616,13 +626,16 @@ function simd_int_math(verb: string): i32 {
 }
 
 // True for a verb that the shape at `at` does not have: lanes of 8 bits
-// have no multiply, and lanes of 32 bits have no saturating arithmetic
-// and no average.
+// have no multiply, lanes of 32 bits have no saturating arithmetic and no
+// average, and lanes of 64 bits also have no minimum and no maximum.
 function simd_int_absent(at: i32, verb: string): boolean {
   if (at == 0) {
     return verb == "mul";
   }
-  return at == 2 && (verb.contains("_sat_") || verb == "avgr_u");
+  if (at == 3 && (verb.starts_with("min_") || verb.starts_with("max_"))) {
+    return true;
+  }
+  return at >= 2 && (verb.contains("_sat_") || verb == "avgr_u");
 }
 
 // The opcode of an operation whose place does not follow the table.
@@ -638,6 +651,7 @@ function simd_int_fixed(op: string): i32 {
     "i16x8.extract_lane_u" => 25,
     "i16x8.replace_lane" => 26,
     "i32x4.replace_lane" => 28,
+    "i64x2.replace_lane" => 30,
     "i8x16.popcnt" => 98,
     "i8x16.narrow_i16x8_s" => 101,
     "i8x16.narrow_i16x8_u" => 102,

@@ -114,7 +114,7 @@ searches the current directory, and it writes each name without the leading
 | | `--pcre2-version` | The version of PCRE2 that `-P` follows, 10.42. |
 | | `--generate K` | The man page, or the completions of `complete-bash`, `complete-zsh`, `complete-fish` or `complete-powershell`. |
 | | `--no-config` | Do not read the file that `RIPGREP_CONFIG_PATH` names. Else each line of that file that is not empty and does not start with `#` is an argument before those of the command line. |
-| | `--debug`, `--trace` | Accepted. The port does not write the messages of the logs. |
+| | `--debug`, `--trace` | Write diagnostic messages about configuration, matchers and search decisions. |
 
 Options and paths can come in any order. `--` ends the options. Short options
 can share one dash, and a value can follow its letter, as in `-nA1`.
@@ -239,7 +239,9 @@ order of the walk.
 - **Logs.** `--debug` and `--trace` write the lines of ripgrep 14.1.0 in
   its format, with the paths of the crates of the Debian build. The lines of
   the config file, the paths, the host name, the links and the threads are
-  the same. The glob sets of the ignore files and of `-g` are the same.
+  the same. The log includes glob sets and the matching glob or file type selection for each walk entry.
+  When several types match under `-t all` or `-T all`, ripgrep can log a
+  different type name on successive runs because it visits a hash map.
   The decisions of a walk, the binary files and the strategy of each
   search are also the same. For a pattern of literals, the lines of the
   matcher are the same.
@@ -247,8 +249,7 @@ order of the walk.
   These lines are not written. For another pattern, ripgrep writes the
   regex that regex-syntax makes and its inner literals, and the port has
   no regex-syntax. ripgrep writes `glob converted to regex` with the parts
-  of a glob of globset. It writes the match of a glob of `-g` or of a type
-  for each entry of a walk. With more than one thread, ripgrep writes the
+  of a glob of globset. With more than one thread, ripgrep writes the
   lines of the searches in the order that the threads run them.
 
 - **PCRE2.** `std/pcre` is a backtracking engine in Fern, and ripgrep links
@@ -310,7 +311,7 @@ order of the walk.
   PCRE2, its verbs, calls and callouts, its errors, and a search that goes
   above the match limit.
 
-  38 cases give `--debug` or `--trace`: the settings, the matchers, binary
+  The logging cases give `--debug` or `--trace`: the settings, the matchers, binary
   files and walks with each kind of ignore file.
 
   The test makes the times of `--stats` and `--json` the same before it

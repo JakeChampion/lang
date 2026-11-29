@@ -394,7 +394,7 @@ function __byteranges(full: HttpResponse, rep: Rep, spans: i64[], boundary: stri
 function __boundary(plat: platform.Platform): string {
   let bytes: u8[] = [];
   for k in [0, 1, 2, 3] {
-    let x = plat.random_i32();
+    let x = plat.next_i32();
     for shift in [0, 8, 16, 24] {
       bytes = bytes.append((x >> shift & 255) as u8);
     }

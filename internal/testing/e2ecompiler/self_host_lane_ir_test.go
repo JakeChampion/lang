@@ -156,7 +156,41 @@ function wide_checks(own m: ir.Op[]): ir.Op[] {
   m = icheck(m, wshift("vishl", 16, 13, 20, 5), 144, 59);
   m = icheck(m, wshift("vishru", 32, 15, 36, 0), 187500000, 59);
   m = icheck(m, wshift("vishrs", 32, 15, 4, 0), 0 - 80935456, 59);
-  return shape_checks(m);
+  return long_checks(shape_checks(m));
+}
+// lcheck appends: the ops leave an i64; it must equal the number of the
+// text want or main exits n.
+function lcheck(own ops: ir.Op[], expr: ir.Op[], want: string, n: i32): ir.Op[] {
+  for o in expr { ops = ops.append(o); }
+  return ops.append(ir.op_const_i64_text(want)).append(ir.op_bin("ne", 64, false)).append(ir.op_if(0)).append(ir.op_const_i32(n)).append(ir.op_return()).append(ir.op_end());
+}
+// Locals 17 and 18 hold lanes of 64 bits: r is -5 with 9 in lane 1, and s
+// is 9.
+function long_checks(own m: ir.Op[]): ir.Op[] {
+  m = m.append(ir.op_const_i64_text("-5")).append(wi("visplat", 64)).append(ir.op_const_i64_text("9")).append(ir.op_lane_at("vireplace", 64, 1)).append(ir.op_store_local(17));
+  m = m.append(ir.op_const_i64_text("9")).append(wi("visplat", 64)).append(ir.op_store_local(18));
+  // 67: the lane reads, which have no sign, and the arithmetic.
+  m = lcheck(m, [ir.op_load_local(17), ir.op_lane_at("viextracts", 64, 0)], "-5", 67);
+  m = lcheck(m, [ir.op_load_local(17), ir.op_lane_at("viextractu", 64, 1)], "9", 67);
+  m = lcheck(m, wbin("viadd", 64, 17, 18, 0), "4", 67);
+  m = lcheck(m, wbin("visub", 64, 18, 17, 0), "14", 67);
+  m = lcheck(m, [ir.op_load_local(17), wi("vineg", 64), ir.op_lane_at("viextracts", 64, 0)], "5", 67);
+  // 68: the compares. As a u64, -5 is above 9.
+  m = icheck(m, wmask("vieq", 64, 17, 18), 2, 68);
+  m = icheck(m, wmask("vine", 64, 17, 18), 1, 68);
+  m = icheck(m, wmask("vilts", 64, 17, 18), 1, 68);
+  m = icheck(m, wmask("vilts", 64, 18, 17), 0, 68);
+  m = icheck(m, wmask("viltu", 64, 17, 18), 0, 68);
+  m = icheck(m, wmask("viltu", 64, 18, 17), 1, 68);
+  m = icheck(m, [ir.op_load_local(17), wi("vibitmask", 64)], 1, 68);
+  // 69: the shifts, with a count modulo 64.
+  m = lcheck(m, wshift("vishl", 64, 17, 60, 1), "-8070450532247928832", 69);
+  m = lcheck(m, wshift("vishru", 64, 17, 60, 0), "15", 69);
+  m = lcheck(m, wshift("vishrs", 64, 17, 1, 0), "-3", 69);
+  m = lcheck(m, wshift("vishrs", 64, 17, 65, 0), "-3", 69);
+  m = lcheck(m, wshift("vishrs", 64, 17, 63, 0), "-1", 69);
+  m = lcheck(m, wshift("vishrs", 64, 17, 63, 1), "0", 69);
+  return lcheck(m, wshift("vishrs", 64, 17, 0, 0), "-5", 69);
 }
 // widen is k(x) at the source width w, with a lane of the wide result read
 // by the op named read.
@@ -403,7 +437,7 @@ function main(): i32 {
   for r in g.cache {
     let out = r;
     if (i < g.im.funcs.len() && g.im.funcs[i].name == "main") {
-      out = irtables.LowerResult { ...r, ops: m, n_params: 0, n_locals: 17, v128_slots: [0, 1, 2, 3, 5, 6, 10, 11, 12, 13, 14, 15, 16], f64_slots: [7, 8] };
+      out = irtables.LowerResult { ...r, ops: m, n_params: 0, n_locals: 19, v128_slots: [0, 1, 2, 3, 5, 6, 10, 11, 12, 13, 14, 15, 16, 17, 18], f64_slots: [7, 8] };
     }
     if (i < g.im.funcs.len() && g.im.funcs[i].name == "kern") {
       out = irtables.LowerResult { ...r, ops: kern, n_params: 1, n_locals: 1 };
@@ -444,7 +478,7 @@ func TestSelfHostLaneIR(t *testing.T) {
 				t.Fatalf("emit: %v", err)
 			}
 			if target == "x86-64-linux" {
-				for _, want := range []string{"vfmadd231pd", "cmppd $1,", "roundpd $1,", "movupd", "vpaddusb", "vpminsb", "pmovmskb", "pinsrb $12,", "vpmullw", "vpmulld", "vpsraw", "vpsrld", "packsswb", "pinsrw $5,"} {
+				for _, want := range []string{"vfmadd231pd", "cmppd $1,", "roundpd $1,", "movupd", "vpaddusb", "vpminsb", "pmovmskb", "pinsrb $12,", "vpmullw", "vpmulld", "vpsraw", "vpsrld", "packsswb", "pinsrw $5,", "pinsrq $1,", "pextrq $1,", "vpcmpgtq", "vpcmpeqq", "vpsrlq", "movmskpd"} {
 					if !strings.Contains(string(output), want) {
 						t.Errorf("x86-64 text lacks %q", want)
 					}

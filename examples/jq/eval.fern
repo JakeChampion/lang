@@ -1777,7 +1777,7 @@ function setpath_value(v: json.JsonValue, p: json.JsonValue, x: json.JsonValue):
   let json.JArray(keys) = p else {
     return fail("Path must be specified as an array");
   };
-  return setpath(v, keys, 0, x);
+  return setpath(v, keys, x);
 }
 
 function flatten_checked(v: json.JsonValue, depth: json.JsonValue): Outputs {
@@ -2304,7 +2304,7 @@ function modify(op: string, target: filter.Ast, f: filter.Ast, x: json.JsonValue
       continue;
     };
     if (op == "=") {
-      let next = setpath(out, keys, 0, x);
+      let next = setpath(out, keys, x);
       if (next.failed()) {
         return raised(St { ...s, items: saved }, next.error[0]);
       }
@@ -2334,7 +2334,7 @@ function modify(op: string, target: filter.Ast, f: filter.Ast, x: json.JsonValue
       gone = gone.append(p);
       continue;
     }
-    let next = setpath(out, keys, 0, news[0]);
+    let next = setpath(out, keys, news[0]);
     if (next.failed()) {
       return raised(St { ...s, items: saved }, next.error[0]);
     }
@@ -4071,21 +4071,38 @@ function getpath(v: json.JsonValue, keys: json.JsonValue[], at: i32): Outputs {
   return getpath(child.values[0], keys, at + 1);
 }
 
-// `v` with `x` at the path `keys` from `at`. A null on the way becomes an
-// object or an array.
-function setpath(v: json.JsonValue, keys: json.JsonValue[], at: i32, x: json.JsonValue): Outputs {
-  if (at == keys.len()) {
-    return one(x);
+// Descend through the path, then rebuild its containers from the leaf up.
+function setpath(v: json.JsonValue, keys: json.JsonValue[], x: json.JsonValue): Outputs {
+  let parents: json.JsonValue[] = [];
+  let current = v;
+  for key in keys {
+    let child = index(current, key);
+    if (child.failed()) {
+      return child;
+    }
+    // A slice needs the original array for replacement. For other keys,
+    // detach the child and report an unwritable parent before descending.
+    if let json.JObject(_) = key {
+      parents = parents.append(current);
+    } else {
+      let detached = set(current, key, json.JNull);
+      if (detached.failed()) {
+        return detached;
+      }
+      parents = parents.append(detached.values[0]);
+    }
+    current = child.values[0];
   }
-  let child = index(v, keys[at]);
-  if (child.failed()) {
-    return child;
+  let out = one(x);
+  let i = parents.len();
+  while (i > 0) {
+    i -= 1;
+    out = set(parents[i], keys[i], out.values[0]);
+    if (out.failed()) {
+      return out;
+    }
   }
-  let inner = setpath(child.values[0], keys, at + 1, x);
-  if (inner.failed()) {
-    return inner;
-  }
-  return set(v, keys[at], inner.values[0]);
+  return out;
 }
 
 function set(v: json.JsonValue, k: json.JsonValue, x: json.JsonValue): Outputs {
@@ -4188,24 +4205,44 @@ function delpaths(v: json.JsonValue, paths: json.JsonValue): Outputs {
     }
     sorted_paths = sorted_paths.append(keys);
   }
-  return delete_paths(v, sorted_paths, 0);
+  return delete_paths(v, sorted_paths);
 }
 
-// `v` with no value at each of the sorted paths, which all have the same
-// keys before `at`. A run of paths with one key at `at` goes down into that
-// key, but when the first path of the run ends there, the key itself goes.
-// The keys that go leave `v` in one step, so each index is a place of `v` as
-// it was.
-function delete_paths(v: json.JsonValue, paths: json.JsonValue[][], at: i32): Outputs {
+// A suspended parent resumes at next after its child group has been edited.
+struct DeleteFrame { out: json.JsonValue, ends: json.JsonValue[], key: json.JsonValue, next: i32, stop: i32 }
+
+// Process consecutive paths with the same key together. Keep their original
+// array indices until all the children of the current container are done.
+function delete_paths(v: json.JsonValue, paths: json.JsonValue[][]): Outputs {
+  let at = 0;
+  let frames: DeleteFrame[] = [];
   let out = v;
   let ends: json.JsonValue[] = [];
   let i = 0;
-  while (i < paths.len()) {
+  let stop = paths.len();
+  loop {
+    if (i == stop) {
+      let done = delete_keys(out, ends);
+      if (done.failed() || frames.len() == 0) {
+        return done;
+      }
+      let last = frames.len() - 1;
+      let parent = frames[last];
+      frames = frames.truncate(last);
+      let next = set(parent.out, parent.key, done.values[0]);
+      if (next.failed()) {
+        return next;
+      }
+      out = next.values[0];
+      ends = parent.ends;
+      i = parent.next;
+      stop = parent.stop;
+      at -= 1;
+      continue;
+    }
     let key = paths[i][at];
-    let run: json.JsonValue[][] = [];
-    let j = i;
-    while (j < paths.len() && order(paths[j][at], key) == 0) {
-      run = run.append(paths[j]);
+    let j = i + 1;
+    while (j < stop && order(paths[j][at], key) == 0) {
       j += 1;
     }
     if (paths[i].len() == at + 1) {
@@ -4215,26 +4252,19 @@ function delete_paths(v: json.JsonValue, paths: json.JsonValue[][], at: i32): Ou
       if (child.failed()) {
         return child;
       }
-      let inner = one(json.JNull);
       if let json.JNull = child.values[0] {
-        inner = ok([]);
-      } else {
-        inner = delete_paths(child.values[0], run, at + 1);
+        i = j;
+        continue;
       }
-      if (inner.failed()) {
-        return inner;
-      }
-      if (inner.values.len() > 0) {
-        let next = set(out, key, inner.values[0]);
-        if (next.failed()) {
-          return next;
-        }
-        out = next.values[0];
-      }
+      frames = frames.append(DeleteFrame { out: out, ends: ends, key: key, next: j, stop: stop });
+      out = child.values[0];
+      ends = [];
+      stop = j;
+      at += 1;
+      continue;
     }
     i = j;
   }
-  return delete_keys(out, ends);
 }
 
 function delete_keys(v: json.JsonValue, keys: json.JsonValue[]): Outputs {

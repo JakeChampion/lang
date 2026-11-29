@@ -28,7 +28,7 @@ function main(): i32 {
 
     // Entropy: drawn, not pinned — the distribution is the CSPRNG's own
     // test. Three zeroes in a row is a stub, not a draw.
-    if (plat.random_i32() == 0 && plat.random_i32() == 0 && plat.random_i32() == 0) { return 5; }
+    if (plat.next_i32() == 0 && plat.next_i32() == 0 && plat.next_i32() == 0) { return 5; }
     return 42;
 }
 `

@@ -14,5 +14,7 @@ function main(): i32 {
   let e: i32 = __i16x8_lane(w, 7);
   let f: i32 = __i16x8_lane(w, 8);
   let g: u32 = __u32x4_lane(__u32x4_splat(1 as u32), i);
+  let h: u64 = __u64x2_lane(__u64x2_splat(1 as u64), 1);
+  let k: i64 = __i64x2_lane(__i64x2_splat(1), 2);
   return 0;
 }
