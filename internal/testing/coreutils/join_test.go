@@ -202,6 +202,10 @@ func joinCases(t *testing.T) []invocation {
 		{name: "o zero on an unpairable from file 1", args: []string{"-v1", "-o", "0", f1, f2}},
 
 		{name: "e without o", args: []string{"-a1", "-e", "E", f1, f2}},
+		{name: "identical fillers", args: []string{"-e", "Q", "-eQ", "-v2", "-o", "1.2", f1, f2}},
+		{name: "conflicting fillers before opening input", args: []string{"-eA", "-eB", missing, f2}},
+		{name: "empty first filler conflicts", args: []string{"-e", "", "-eB", f1, f2}},
+		{name: "empty last filler conflicts", args: []string{"-eA", "-e", "", f1, f2}},
 		{name: "e with o", args: []string{"-a1", "-o", "0,1.2,2.2", "-e", "E", f1, f2}},
 		{name: "e empty", args: []string{"-a1", "-o", "0,1.2,2.2", "-e", "", f1, f2}},
 		{name: "e fills an empty field", args: []string{"-t,", "-o", "1.2", "-e", "E", cempty, c2}},
