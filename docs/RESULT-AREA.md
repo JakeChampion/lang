@@ -43,9 +43,10 @@ over a frame.
 The parts of a value are its fields, in order, with each nested record
 replaced by its own parts. A part is a scalar or a reference that is not a
 view and has no finalizer. A value with a view or a finalizer stays a box.
-A reference part is a string, an array, a record, or an enum with a payload
+A reference part is a string, an array, a record or an enum
 (`semscalarreturn.lane_reference`). An enum of unit variants has no count,
-so it is not a reference part. The lanes of the result use the same rule.
+so it travels as a plain word, with no counted mark. The lanes of the result
+use the same rule.
 
 An enum (step 2) has its tag as part 0, and the parts of the payload of each
 variant after it. Two variants share the words after the tag.

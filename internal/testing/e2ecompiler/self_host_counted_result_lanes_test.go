@@ -13,7 +13,8 @@ import (
 // that keeps the record whole builds it again, and a caller that never reads
 // a counted lane releases it. A tuple with a reference after its first
 // element keeps its box. A field of an enum with a payload is a counted
-// reference, as a record field is.
+// reference, as a record field is. A field of an enum of unit variants has
+// no count, and travels as a plain word.
 func TestSelfHostCountedResultLanes(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
@@ -39,6 +40,8 @@ struct Mixed { n: i32, body: u8[], m: i32 }
 struct Named { id: i32, name: string, tag: string, k: i32 }
 struct Why { n: i32, cause: Cause, m: i32 }
 enum Cause { Gone, Text(u8[]) }
+enum Speed { Low, High }
+struct Paced { n: i32, speed: Speed, m: i32 }
 
 @noinline function lent(i: i32, x: u8[]): Mixed {
   return Mixed { n: i, body: x, m: i * 2 };
@@ -72,6 +75,10 @@ enum Cause { Gone, Text(u8[]) }
   return Why { n: i, cause: c, m: 3 };
 }
 
+@noinline function paced(i: i32): Paced {
+  return Paced { n: i, speed: if (i % 2 == 0) { Low } else { High }, m: 4 };
+}
+
 @noinline function middle(i: i32, x: u8[]): (i32, u8[], i32) {
   return (i, x, i + 5);
 }
@@ -95,6 +102,13 @@ function main(): i32 {
     t += r.n + r.m;
     if let Text(b) = r.cause {
       t += b.len();
+    }
+  }
+  for i in 0..1000 {
+    let r = paced(i);
+    t += r.n + r.m;
+    if let High = r.speed {
+      t += 1;
     }
   }
   let made = bench.alloc_count() - a0;
@@ -134,7 +148,7 @@ function main(): i32 {
     t += r.body.len() + r.n;
   }
   print(t.to_string() + " " + made.to_string());
-  if (t != 3532050) {
+  if (t != 4036050) {
     return 1;
   }
   if (made != 0) {
