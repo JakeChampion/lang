@@ -31,6 +31,11 @@ const scaledElementLoadFunctions = `@noinline function pairs(xs: i32[], n: i32, 
   for i in 0..n { s += xs[i] as i64 - 2i64 * xs[i + k] as i64; }
   return s;
 }
+@noinline function word_pairs(xs: i64[], n: i32, k: i32): i64 {
+  let s = 0i64;
+  for i in 0..n { s += xs[i] - xs[i + k]; }
+  return s;
+}
 @noinline function float_pairs(xs: f64[], n: i32, k: i32): f64 {
   let s = 0.0;
   for i in 0..n { s += xs[i] * 2.0 - xs[i + k]; }
@@ -52,6 +57,8 @@ const scaledElementLoadMain = `function main(): i32 {
   if (half(h, 2, 1) != 65535 - 6 + 3 - 80000) { return 3; }
   let sh: i16[] = [(0 - 32768) as i16, 32767 as i16, -1 as i16];
   if (signed_half(sh, 2, 1) != -65533i64) { return 5; }
+  let words: i64[] = [-6000000000i64, 4i64, 8000000000i64];
+  if (word_pairs(words, 2, 1) != -14000000000i64) { return 7; }
   let floats: f64[] = [1.25, -2.5, 7.75];
   if (float_pairs(floats, 2, 1) != -7.75) { return 6; }
   if (once(a, 5) != 0i64 - 5i64 + 7i64 - 2000000000i64 + 9i64 + 11i64) { return 4; }
@@ -60,6 +67,7 @@ const scaledElementLoadMain = `function main(): i32 {
 
 var (
 	arm64ScaledLoad  = regexp.MustCompile(`(?:ldrsw x\d+|ldrsh x\d+|ldr w\d+|ldrh w\d+), \[x\d+, x\d+, lsl #[12]\]`)
+	arm64WordLoad    = regexp.MustCompile(`ldr x\d+, \[x\d+, x\d+, lsl #3\]`)
 	arm64FloatLoad   = regexp.MustCompile(`ldr d\d+, \[x\d+, x\d+, lsl #3\]`)
 	arm64ElementAddr = regexp.MustCompile(`add x5, x\d+, x\d+, lsl #[12]`)
 )
@@ -90,6 +98,9 @@ func TestSelfHostScaledElementLoad(t *testing.T) {
 			t.Errorf("%s forms the address of an element for a read:\n%s", name, body)
 		}
 	}
+	if body := tailCallBody(t, string(asm), "word_pairs"); len(arm64WordLoad.FindAllString(body, -1)) < 2 {
+		t.Errorf("word_pairs needs two indexed loads into integer registers:\n%s", body)
+	}
 	if body := tailCallBody(t, string(asm), "float_pairs"); len(arm64FloatLoad.FindAllString(body, -1)) < 2 {
 		t.Errorf("float_pairs needs two indexed loads into floating-point registers:\n%s", body)
 	}
@@ -114,13 +125,29 @@ func TestSelfHostScaledElementLoad(t *testing.T) {
 	}
 }
 
-// Each function writes two elements of one array in each trip: 4 bytes, 2
-// bytes with no sign, 2 bytes with the sign, and bytes.
+// Each loop writes two elements of one array per trip. The fixtures span
+// one, two, four and eight bytes, including floating-point words.
 const indexedElementStoreFunctions = `@noinline function swap32(own xs: i32[], n: i32, k: i32): i32[] {
   for i in 0..n {
     let t = xs[i];
     xs = xs.with(i, xs[i + k]);
     xs = xs.with(i + k, t - 1);
+  }
+  return xs;
+}
+@noinline function swap64(own xs: i64[], n: i32, k: i32): i64[] {
+  for i in 0..n {
+    let t = xs[i];
+    xs = xs.with(i, xs[i + k]);
+    xs = xs.with(i + k, t - 1i64);
+  }
+  return xs;
+}
+@noinline function swap_float(own xs: f64[], n: i32, k: i32): f64[] {
+  for i in 0..n {
+    let t = xs[i];
+    xs = xs.with(i, xs[i + k]);
+    xs = xs.with(i + k, t - 0.25);
   }
   return xs;
 }
@@ -150,6 +177,10 @@ const indexedElementStoreFunctions = `@noinline function swap32(own xs: i32[], n
 const indexedElementStoreMain = `function main(): i32 {
   let a = swap32([0 - 5, 7, 0 - 2000000000, 9], 3, 1);
   if (a[0] != 7 || a[1] != 0 - 2000000000 || a[2] != 9 || a[3] != 0 - 8) { return 1; }
+  let w = swap64([-6000000000i64, 4i64, 8000000000i64], 2, 1);
+  if (w[0] != 4i64 || w[1] != 8000000000i64 || w[2] != -6000000002i64) { return 5; }
+  let f = swap_float([-3000000001.5, 2.5, 6000000000.125], 2, 1);
+  if (f[0] != 2.5 || f[1] != 6000000000.125 || f[2] != -3000000002.0) { return 6; }
   let h = fill16([1u16, 2u16, 3u16, 4u16], 3, 1);
   if (h[0] != 0u16 || h[1] != 7u16 || h[2] != 14u16 || h[3] != 65535u16) { return 2; }
   let g = neg16([1 as i16, 2 as i16, 3 as i16], 2, 1);
@@ -158,6 +189,10 @@ const indexedElementStoreMain = `function main(): i32 {
   if (b[0] != 200u8 || b[1] != 201u8 || b[2] != 202u8 || b[3] != 7u8) { return 4; }
   return 0;
 }`
+
+var arm64FloatStore = regexp.MustCompile(`str d\d+, \[x\d+, x\d+, lsl #3\]`)
+
+var arm64WordStore = regexp.MustCompile(`str x\d+, \[x\d+, x\d+, lsl #3\]`)
 
 var arm64IndexedStore = regexp.MustCompile(`(?:str w\d+|strh w\d+|strb w\d+), \[x\d+, x\d+(?:, lsl #[12])?\]`)
 
@@ -174,6 +209,12 @@ func TestSelfHostIndexedElementStore(t *testing.T) {
 	asm, err := os.ReadFile(cli.emit(t, src, "arm64-linux"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if body := tailCallBody(t, string(asm), "swap64"); len(arm64WordStore.FindAllString(body, -1)) < 2 {
+		t.Errorf("swap64 needs two indexed word stores:\n%s", body)
+	}
+	if body := tailCallBody(t, string(asm), "swap_float"); !arm64FloatStore.MatchString(body) {
+		t.Errorf("swap_float needs an indexed store from a floating-point register:\n%s", body)
 	}
 	for _, name := range []string{"swap32", "fill16", "neg16", "bytes"} {
 		body := tailCallBody(t, string(asm), name)
