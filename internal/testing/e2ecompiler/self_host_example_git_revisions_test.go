@@ -207,6 +207,30 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				compare(sub, "rev-parse --git-dir --resolve-git-dir .git")
 				compare(repo, "rev-parse --sq --resolve-git-dir .git --resolve-git-dir ./.git")
 			})
+			t.Run("discovered gitfile", func(t *testing.T) {
+				nested := filepath.Join(repo, "nested")
+				sub := filepath.Join(nested, "sub")
+				if err := os.MkdirAll(sub, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				entry := filepath.Join(nested, ".git")
+				for _, contents := range []string{"invalid", "gitdir: missing\n", "gitdir: \n", "gitdir: ../.git\r\n"} {
+					if err := os.WriteFile(entry, []byte(contents), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					for _, dir := range []string{nested, sub} {
+						compare(dir, "rev-parse --git-dir --absolute-git-dir HEAD")
+						compare(dir, "hash-object --stdin")
+					}
+				}
+				if err := os.Remove(entry); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(entry, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				compare(sub, "rev-parse --git-dir HEAD")
+			})
 			t.Run("absolute git directory", func(t *testing.T) {
 				compare(repo, "rev-parse --git-dir --absolute-git-dir")
 				compare(filepath.Join(repo, "sub"), "rev-parse --sq --absolute-git-dir")

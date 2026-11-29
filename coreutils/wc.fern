@@ -202,7 +202,7 @@ function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boole
       }
     } else {
       chars += 1i64;
-      separator = b == 32 || (b >= 9 && b <= 13);
+      separator = b == 32 || b >= 9 && b <= 13;
       if (b == 32) {
         pos += 1i64;
       } else if (b == 10 || b == 13 || b == 12) {
@@ -231,7 +231,7 @@ function scan_text(c: Counts, st: Scan, chunk: u8[], other: u8[], columns: boole
 function count_stream(r: Reader, show: Show): (Counts, Option[IoError]) {
   let c = zero_counts();
   let st = Scan { in_word: false, linepos: 0i64, tail: [], widths: [], widths_loaded: false, spaces: [], spaces_loaded: false };
-  let multibyte = (show.chars || ((show.maxlen || show.words) && target_os() == "linux")) && locale.utf8();
+  let multibyte = (show.chars || (show.maxlen || show.words) && target_os() == "linux") && locale.utf8();
   let space = space_table();
   let other = other_table();
   let wide_words = multibyte && show.words && target_os() == "linux";
