@@ -1,6 +1,6 @@
 # Results in an area of the caller's frame
 
-Status: [plan] steps 1, 2 and 3 are done. Step 4 is open. Tracking issue: #16964.
+Status: [plan] steps 1 and 2 are done. Step 3 is open. Tracking issue: #16964.
 
 ## The problem
 
@@ -41,14 +41,7 @@ over a frame.
 ### The parts
 
 The parts of a value are its fields, in order, with each nested record
-replaced by its own fields (`semscalarreturn.area_layout`, step 3). A nested
-record is replaced when each of its fields is a part, and when each return
-builds it fresh (`semscalarreturn.fresh_fields`). The nesting goes one level
-deep. A nested record that the callee updates in place keeps its box: the
-update reuses the box, and a caller that keeps the record builds a new one.
-A return of a value that is not a construction makes no field fresh.
-
-A part is a scalar or a reference that is not a
+replaced by its own parts. A part is a scalar or a reference that is not a
 view and has no finalizer. A value with a view or a finalizer stays a box.
 A reference part is a string, an array, a record or an enum
 (`semscalarreturn.lane_reference`). An enum of unit variants has no count,
@@ -58,18 +51,9 @@ use the same rule.
 An enum (step 2) has its tag as part 0, and the parts of the payload of each
 variant after it. Two variants share the words after the tag.
 
-The parts of a payload are the parts of a record, as above, or else the
-payload itself.
-
-A record with a nested record of parts goes to the area, also when it has
-four parts or less (`semscalarreturn.eligible`). The lanes keep the box of
-the nested record.
-
-The callee reads each part through the fields that lead to it
-(`semscalarreturn.area_part_read`). The caller builds each nested record
-from its parts, and then the record (`semscalarreturn.area_part_build`). The
-caller gets the record types of the callee that it does not know
-(`semscalarreturn.with_records_of`).
+The parts of a payload are the fields of a record
+(`semscalarreturn.area_fields`), or else the payload itself. A field that is
+a record stays one counted reference until step 3.
 
 ### The callee
 
@@ -158,11 +142,9 @@ The area is not a box, so nothing releases it.
    direct calls. The caller only reads the parts.
 2. An enum result, with the tag in part 0, where a payload is a record of
    three or more parts (`TestSelfHostResultAreaEnum`).
-3. Nested records that each return builds fresh
-   (`TestSelfHostResultAreaNested`).
-4. A nested record that a return gives from another call. This removes the
-   box of `Out` from `handshake.__opened`, which returns the value of a
-   call. Also the callers that keep the value whole or give it on.
+3. Nested records, which remove the box of `Out` from `handshake.__opened`
+   and the boxes of the `Step` of `server.__read`. Also the callers that
+   keep the value whole or give it on.
 
 Each step is one pull request with its own test, on x86-64, arm64 and
 wasm32, under `FERN_LEAKCHECK`.
