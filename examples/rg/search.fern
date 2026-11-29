@@ -133,15 +133,15 @@ pub function printer(o: flags.Options, tty: boolean, term_color: boolean, one_fi
 // file name, the heading, the line number, the column, the byte offset and
 // the color. A terminator gives line numbers and a heading.
 function with_fields(p: Printer, o: flags.Options, tty: boolean, term_color: boolean, one_file: boolean): Printer {
-  let column = o.has(flags.COLUMN);
   let vimgrep = o.has(flags.VIMGREP);
+  let column = if (o.has(flags.COLUMN_SET)) { o.has(flags.COLUMN) } else { vimgrep };
   let color = colored(o.color, tty && term_color);
   return Printer {
     ...p, column: column, vimgrep: vimgrep, byte_offset: o.has(flags.BYTE_OFFSET), color: color,
     match_colored: color && !o.colors.matched.is_none(),
-    show_name: if (o.with_filename < 0) { !one_file } else { o.with_filename == 1 },
+    show_name: if (o.with_filename < 0) { vimgrep || !one_file } else { o.with_filename == 1 },
     heading: !vimgrep && (if (o.heading < 0) { tty } else { o.heading == 1 }),
-    line_number: if (o.line_number < 0) { tty || column } else { o.line_number == 1 },
+    line_number: if (o.line_number < 0) { tty || column || vimgrep } else { o.line_number == 1 },
   };
 }
 
@@ -607,14 +607,14 @@ function push_only_text(p: Printer, h: usize, text: string): void {
 }
 
 // --vimgrep: the whole line once for each match, with the column of the
-// match unless --no-column comes after it.
+// match unless --no-column is set.
 // With -r, the line has each match replaced, and the column is that of the
 // replacement. Only the match of the row has color.
 function push_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: string, start: i32, line: string, ln: i32, eol: string): void {
   let m = marked_spans(p, re, line);
   let k = 0;
   while (k < m.spans.len()) {
-    push_prefix(p, h, name, ln, m.spans[k] + 1, start, ":");
+    push_prefix(p, h, name, ln, m.spans[k] + 1, start + m.spans[k], ":");
     let from = if (p.trim) { trim_start(m.text) } else { 0 };
     let long = p.max_columns > 0 && m.text.len() - from > p.max_columns;
     let spans = if (long && !p.preview || !p.match_colored) { m.spans } else { [m.spans[k], m.spans[k + 1]] };
