@@ -172,3 +172,14 @@ x86_64/utf8_validate.dr	31775988
 x86_64/video_qtrle.text	5092
 x86_64/video_qtrle.ir	1327419879
 x86_64/video_qtrle.dr	241207258
+
+# lane: bootstrap-arm64-darwin
+bootstrap/arm64-darwin/stage1.wall_s	105
+bootstrap/arm64-darwin/stage1.peak_rss_mb	2916
+bootstrap/arm64-darwin/stage1.size_bytes	23038993
+bootstrap/arm64-darwin/stage2.wall_s	104
+bootstrap/arm64-darwin/stage2.peak_rss_mb	2597
+bootstrap/arm64-darwin/stage2.size_bytes	23203489
+bootstrap/arm64-darwin/stage3.wall_s	91
+bootstrap/arm64-darwin/stage3.peak_rss_mb	2648
+bootstrap/arm64-darwin/stage3.size_bytes	23203489
