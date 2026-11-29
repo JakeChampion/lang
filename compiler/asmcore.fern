@@ -6221,7 +6221,7 @@ pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begi
 }
 
 pub function ssa_host_bare(op: string): boolean {
-  return op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
+  return op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "sleep_ms" || op == "sleep_ns" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
 }
 
 pub function ssa_host_kind(op: string): boolean {
