@@ -182,6 +182,7 @@ function test_printer(): test.TestOutcome {
     printer_of(["--vimgrep", "-N", "--no-column", "-I", "x", "a"], false),
     printer_of(["-p", "x", "a"], false),
     printer_of(["--json", "-n", "--column", "x", "a"], true),
+    printer_of(["--json", "-N", "x", "a"], true),
   ];
   return test.assert_eq_array(got, [
     "A0 B2 names true color false heading false n false column false",
@@ -195,6 +196,7 @@ function test_printer(): test.TestOutcome {
     "A0 B0 names true color true heading false n true column true",
     "A0 B0 names false color false heading false n false column false",
     "A0 B0 names false color true heading true n true column false",
+    "A0 B0 names false color false heading false n true column false",
     "A0 B0 names false color false heading false n false column false",
   ]);
 }

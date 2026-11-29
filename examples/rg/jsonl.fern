@@ -86,13 +86,14 @@ pub function begin(h: usize, name: string): void {
 // A "match" or a "context" message for the line from `start` to `end` of
 // `text`, with its line terminator. `spans` holds the start and the end of
 // each match in the line.
-pub function line(h: usize, kind: string, name: string, text: string, start: i32, end: i32, ln: i32, spans: i32[]): void {
+pub function line(h: usize, kind: string, name: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): void {
   let stop = if (end < text.len()) { end + 1 } else { end };
   buf_push(h, "{\"type\":\"" + kind + "\",\"data\":{");
   push_path(h, name);
   buf_push(h, ",\"lines\":");
   push_data(h, text, start, stop);
-  buf_push(h, ",\"line_number\":" + ln.to_string() + ",\"absolute_offset\":" + start.to_string() + ",\"submatches\":[");
+  let number = match (ln) { Some(n) => n.to_string(), None => "null" };
+  buf_push(h, ",\"line_number\":" + number + ",\"absolute_offset\":" + start.to_string() + ",\"submatches\":[");
   let k = 0;
   while (k < spans.len()) {
     if (k > 0) {
