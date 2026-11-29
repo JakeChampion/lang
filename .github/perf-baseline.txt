@@ -99,7 +99,7 @@ x86_64/string_scan.text	2357
 x86_64/string_scan.ir	50903521
 x86_64/string_slice.text	1043
 x86_64/string_slice.ir	22500112
-x86_64/struct_drop.text	2808
+x86_64/struct_drop.text	2735
 x86_64/struct_drop.ir	199020504
 x86_64/tokenize.text	1270
 x86_64/tokenize.ir	30310112
@@ -138,7 +138,7 @@ aarch64/closure_call.text	1297
 aarch64/closure_call.ir	38814191
 aarch64/deflate_decode.ir	25255825
 aarch64/deflate_decode.text	15720
-aarch64/deflate_encode.ir	39025014
+aarch64/deflate_encode.ir	38535352
 aarch64/deflate_encode.text	8136
 aarch64/enum_match.text	1256
 aarch64/enum_match.ir	17325110
@@ -178,7 +178,7 @@ aarch64/string_scan.text	2657
 aarch64/string_scan.ir	59382911
 aarch64/string_slice.text	1279
 aarch64/string_slice.ir	23340123
-aarch64/struct_drop.text	3070
+aarch64/struct_drop.text	3012
 aarch64/struct_drop.ir	213220753
 aarch64/tokenize.text	1506
 aarch64/tokenize.ir	31310125
@@ -245,7 +245,7 @@ aarch64/byte_copy_append.dr	3226435
 aarch64/byte_copy_with.dr	3127460
 aarch64/call_overhead.dr	187566
 aarch64/closure_call.dr	4842023
-aarch64/deflate_decode.dr	2888133
+aarch64/deflate_decode.dr	2802497
 aarch64/deflate_encode.dr	5944729
 aarch64/enum_match.dr	225004
 aarch64/gather_many.dr	9750914
@@ -292,7 +292,7 @@ x86_64/byte_copy_with.dr	3124467
 x86_64/call_overhead.dr	187564
 x86_64/closure_call.dr	4878023
 x86_64/deflate_decode.dr	4710594
-x86_64/deflate_encode.dr	10830894
+x86_64/deflate_encode.dr	10530633
 x86_64/enum_match.dr	225002
 x86_64/gather_many.dr	9882344
 x86_64/hex_decode.dr	31562591
@@ -322,7 +322,7 @@ x86_64/string_scan.dr	16463525
 x86_64/string_slice.dr	2580009
 x86_64/struct_drop.dr	55280074
 x86_64/tokenize.dr	6270008
-x86_64/utf8_ingest_unchecked.dr	440173
+x86_64/utf8_ingest_unchecked.dr	435173
 x86_64/utf8_ingest_validated.dr	691973
 x86_64/utf8_validate.dr	31776244
 x86_64/video_qtrle.dr	241205955
