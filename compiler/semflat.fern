@@ -25,6 +25,11 @@ pub function is_empty(p: Plan): boolean {
   return p.flats.len() == 0;
 }
 
+// The plan lays out each array of the record type t flat.
+pub function planned(p: Plan, t: typeinfo.Type): boolean {
+  return p.keys.find(ssasem.type_key(t)) >= 0;
+}
+
 // The flat record whose array type is t, or -1.
 pub function flat_of(p: Plan, t: typeinfo.Type): i32 {
   if let typeinfo.TypeArray(a) = t {

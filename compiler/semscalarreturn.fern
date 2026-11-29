@@ -128,13 +128,13 @@ function split_element(f: ssasem.Func, ty: typeinfo.Type, parts: Parts): Parts {
   for v in 0..f.values.len() {
     if (semtypes.equal(f.values[v], first) && v < defs.len()) {
       let k = ssa.copy_source(defs, v).kind_tag;
-      if (k != ssasem.record_new() && k != ssa.PHI) {
+      if (k != ssasem.record_new() && k != ssa.PHI && !flat_read(f, defs, v)) {
         return parts;
       }
     }
   }
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && !element_built(defs, b.term.value, parts.at, 0)) {
+    if (b.term.kind_tag == ssa.TERM_RET && !element_built(f, defs, b.term.value, parts.at, 0)) {
       return parts;
     }
   }
@@ -154,23 +154,61 @@ function split_element(f: ssasem.Func, ty: typeinfo.Type, parts: Parts): Parts {
   return Parts { ...parts, types: types, names: names, split: fields.len() };
 }
 
-function element_built(defs: ssa.SInst[], v: i32, at: i32, depth: i32): boolean {
+function element_built(f: ssasem.Func, defs: ssa.SInst[], v: i32, at: i32, depth: i32): boolean {
   if (v < 0 || v >= defs.len() || depth > 8) {
     return false;
   }
   let d = ssa.copy_source(defs, v);
   if (d.kind_tag == ssasem.tuple_new()) {
-    return d.args.len() > at && built_value(defs, d.args[at], 0);
+    return d.args.len() > at && split_source(f, defs, d.args[at], 0);
   }
   if (d.kind_tag != ssa.PHI) {
     return false;
   }
   for a in d.args {
-    if (!element_built(defs, a, at, depth + 1)) {
+    if (!element_built(f, defs, a, at, depth + 1)) {
       return false;
     }
   }
   return true;
+}
+
+// A record that the callee builds, or reads from a flat array, costs it no
+// box when it returns as its fields.
+function split_source(f: ssasem.Func, defs: ssa.SInst[], v: i32, depth: i32): boolean {
+  if (built_value(defs, v, 0) || flat_read(f, defs, v)) {
+    return true;
+  }
+  if (v < 0 || v >= defs.len() || depth > 8) {
+    return false;
+  }
+  let d = ssa.copy_source(defs, v);
+  if (d.kind_tag != ssa.PHI) {
+    return false;
+  }
+  for a in d.args {
+    if (!split_source(f, defs, a, depth + 1)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A read of an element of an array that semflat lays out flat reads the
+// fields of the element, and the array holds no box of it.
+function flat_read(f: ssasem.Func, defs: ssa.SInst[], v: i32): boolean {
+  if (v < 0 || v >= defs.len()) {
+    return false;
+  }
+  let d = ssa.copy_source(defs, v);
+  if (d.kind_tag != ssasem.array_get() || d.args.len() != 2 || d.str != "" || d.args[0] >= f.values.len()) {
+    return false;
+  }
+  if let typeinfo.TypeArray(a) = f.values[d.args[0]] {
+    let at = semrecords.find(f.records, a.elem);
+    return at >= 0 && f.records.list[at].flat;
+  }
+  return false;
 }
 
 pub function built_value(defs: ssa.SInst[], v: i32, depth: i32): boolean {
