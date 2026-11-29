@@ -4534,7 +4534,7 @@ function switch_text(text: string): string {
   let bytes = text.bytes();
   for i in 0..bytes.len() {
     let b = bytes[i];
-    if ((b < 32 && b != 9 && b != 10) || b == 127) {
+    if (b < 32 && b != 9 && b != 10 || b == 127) {
       bytes = bytes.with(i, b'?');
     }
   }
