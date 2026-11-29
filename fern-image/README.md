@@ -163,10 +163,12 @@ The [component-plane decoder](docs/jpeg-planes.md) reconstructs owned raw JPEG s
 The [centered component-row sampler](docs/jpeg-chroma.md) offers explicit nearest and bilinear filters before color interpretation.
 
 The [Exif metadata reader](docs/jpeg-exif.md) reports primary orientation from a standalone APP1 payload.
-The JFIF and RGB entry points retain their strict metadata policy.
+The strict JFIF and RGB entry points retain their metadata policy.
 
 The [explicit orientation operation](docs/jpeg-orientation.md) copies decoded RGB8/RGBA8 pixels through the eight Exif mappings.
 It does not change encoded JPEG admission or infer a color profile.
+
+The [Exif-oriented decoder](docs/jpeg-oriented.md) admits one Exif APP1 segment after the JFIF segment and applies its orientation to the decoded RGB8 image.
 
 The [ICC feasibility decision](docs/icc-feasibility.md) defines a staged native profile path and the qualification gates before color integration.
 Complete ICC transforms and metadata-bearing JPEG admission remain unimplemented.

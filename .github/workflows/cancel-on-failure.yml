@@ -11,9 +11,9 @@ name: Cancel siblings on failure
 # the opposite of the `fail-fast: false` every matrix here carries
 # deliberately, so the two are scoped differently on purpose: within a lane the
 # whole matrix still runs, and only the sibling LANES are reaped. When a round
-# genuinely needs the full picture, label the PR `ci-full` and nothing is
-# cancelled. Re-running just the failed jobs afterwards re-runs the cancelled
-# ones with them.
+# genuinely needs the full picture, label the PR `ci-full`: ci.yml then runs
+# every lane, and nothing is cancelled. Re-running just the failed jobs
+# afterwards re-runs the cancelled ones with them.
 #
 # A lane is one `uses:` job in ci.yml, so it concludes when its last job does:
 # a lane that fails in its first minute but fans out to 30 shards reaps nothing

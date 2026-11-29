@@ -9,15 +9,7 @@ import (
 func WriteSortComparatorBytesFixture(t testing.TB) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range []string{"byte_input", "vercmp", "ld", "cached_powers", "gnu"} {
-		body, err := os.ReadFile(RepoPath("coreutils", "lib", name+".fern"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, name+".fern"), body, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	CopyCoreutilsLib(t, dir, "byte_input", "vercmp", "ld", "cached_powers", "gnu")
 	source := `import "./vercmp";
 import "./ld";
 import "std/string";

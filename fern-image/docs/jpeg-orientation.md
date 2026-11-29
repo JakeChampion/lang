@@ -14,6 +14,8 @@ This API requires an explicit orientation and does not substitute a default.
 ## API and mappings
 
 `orientation.inspect(source, value, limits)` returns `Result[OrientPlan, OrientError]` without a cancellation callback or output buffer.
+`orientation.plan(layout, value, limits)` returns the same plan from a source layout, before the source image exists.
+It cannot compare the data length with the layout.
 `orientation.apply(source, value, limits, cancelled)` returns a fresh owned packed `pixels.Image`.
 The input retains its format and channel bytes.
 Output rows contain no padding, and input padding does not enter the output.
