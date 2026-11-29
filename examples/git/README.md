@@ -15,7 +15,7 @@ git cat-file (--batch | --batch-check) [-z | -Z]
 git rev-parse --sq-quote [ARG...]
 git rev-parse [--verify] [-q] [--short[=N]] [--git-dir] [--not] [--end-of-options] ARG...
 git verify-pack [-v] [--object-format=HASH] FILE.idx...
-git ls-tree [-r] [-t] [-d] [-l] [-z] [--name-only] [--object-only]
+git ls-tree [-r] [-t] [-d] [-l] [-z] [--name-only] [--object-only] [--format=FORMAT]
             [--full-name] [--full-tree] [--abbrev[=N]] TREE [PATH...]
 git log [OPTION...] [REVISION...] [-- PATH...]
 git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
