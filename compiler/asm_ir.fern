@@ -6694,6 +6694,12 @@ function result_word_reg(word: i32): string {
 }
 
 function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
+  if (o.kind_tag == ir.K_AREA_GET) {
+    return s.write("    popq %rax\n    movq " + util.i32_to_string(8 * o.i32_imm) + "(%rax), %rax\n    pushq %rax\n");
+  }
+  if (o.kind_tag == ir.K_AREA_SET) {
+    return s.write("    popq %rax\n    popq %rcx\n    movq %rax, " + util.i32_to_string(8 * o.i32_imm) + "(%rcx)\n    pushq %rax\n");
+  }
   if (o.kind_tag == ir.K_RET_WORD || o.kind_tag == ir.K_CALL_WORD) {
     let reg = result_word_reg(o.i32_imm);
     if (o.kind_tag == ir.K_RET_WORD) {
@@ -8870,7 +8876,7 @@ function ssa_inst_known(ins: ssa.SInst): boolean {
   if (k >= ssa.LD_AT && k <= ssa.DYN_DISPATCH) {
     return true;
   }
-  return k == ssa.CONST_INT || k == ssa.CONST_I64 || k == ssa.CONST_FLOAT || k == ssa.PARAM || k == ssa.COPY || k == ssa.PHI || k == ssa.BINARY || k == ssa.CALL || k == ssa.LINE;
+  return k == ssa.CONST_INT || k == ssa.CONST_I64 || k == ssa.CONST_FLOAT || k == ssa.PARAM || k == ssa.COPY || k == ssa.PHI || k == ssa.BINARY || k == ssa.CALL || k == ssa.LINE || k == ssa.FRAME_AREA;
 }
 
 function ssa_unsupported(f: ssa.SFunc): string {
@@ -12033,9 +12039,13 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
   if (k == ssa.STR_VIEW) {
     return ssa_str_view(ins, reg_of, ssa_view_off(fr, ins.result), s);
   }
-  if (k == ssa.FRAME_CELL) {
+  if (k == ssa.FRAME_CELL || k == ssa.FRAME_AREA) {
     let d = ssa_dst(reg_of, ins.result);
-    s = s.write("    leaq " + util.i32_to_string(ssa_view_off(fr, ins.result) - ssa.cell_offset(ins)) + "(%rbp), " + d + "\n");
+    let at = ssa_view_off(fr, ins.result);
+    if (k == ssa.FRAME_CELL) {
+      at -= ssa.cell_offset(ins);
+    }
+    s = s.write("    leaq " + util.i32_to_string(at) + "(%rbp), " + d + "\n");
     return ssa_store(reg_of, ins.result, d, s);
   }
   if (k >= ssa.LD_AT && k <= ssa.STR_AT) {

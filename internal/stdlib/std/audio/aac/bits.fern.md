@@ -119,7 +119,7 @@ function prefix9(input: [u8], reader: Reader): i32 {
   if (reader.at + 1 < input.len()) {
     word |= input[reader.at + 1] as i32;
   }
-  return word >> (7 - reader.bit) & 511;
+  return word >> 7 - reader.bit & 511;
 }
 
 // Keep fast-prefix and fallback-tree checks in one bounded decode path.

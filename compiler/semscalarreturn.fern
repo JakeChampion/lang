@@ -309,6 +309,231 @@ function primary_type(parts: Parts): typeinfo.Type {
   return word_type();
 }
 
+pub function three_reference_tuple(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeTuple(tup) = t {
+    let ts = tup.elements;
+    return ts.len() == 3 && ssasem.reference(ts[0]) && ssasem.reference(ts[1]) && ssasem.reference(ts[2]);
+  }
+  return false;
+}
+
+pub function two_reference_tail(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeTuple(tup) = t {
+    let ts = tup.elements;
+    if (ts.len() != 3 && ts.len() != 4) {
+      return false;
+    }
+    if (!ssasem.reference(ts[0]) || !ssasem.reference(ts[1])) {
+      return false;
+    }
+    if (ts.len() == 4) {
+      return ssasem.is_bool(ts[2]) && ssasem.is_bool(ts[3]);
+    }
+    return ssasem.is_integer(ts[2]) || ssasem.is_bool(ts[2]) || ssasem.is_char(ts[2]) || ssasem.is_float(ts[2]);
+  }
+  return false;
+}
+
+// A result that goes to an area of the caller's frame (docs/RESULT-AREA.md):
+// a record or a tuple of three or more parts, each a scalar or a reference
+// that a lane can carry, that the lanes cannot take.
+pub function area_eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
+  let parts = parts_of(f, ty);
+  let n = parts.types.len();
+  if (n < 3 || n > 64 || parts.split > 0 || ssasem.has_finalizer(f, ty) || ssasem.holds_view(f, ty) || eligible(f, ty) || three_reference_tuple(ty) || two_reference_tail(ty)) {
+    return false;
+  }
+  for t in parts.types {
+    if (!ssasem.is_scalar(t) && !lane_reference(f, t)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+pub function area_new_prefix(): string {
+  return "__area_new:";
+}
+
+pub function area_set_prefix(): string {
+  return "__area_set:";
+}
+
+pub function area_get_prefix(): string {
+  return "__area_get:";
+}
+
+// The slot of an area set or get name after `prefix`.
+pub function area_slot(name: string, prefix: string): i32 {
+  let end = name.len();
+  if (name.ends_with(counted_mark())) {
+    end -= 1;
+  }
+  let n = 0;
+  for i in prefix.len()..end {
+    n = n * 10 + (name[i] as i32 - 48);
+  }
+  return n;
+}
+
+pub function area_counted(name: string): boolean {
+  return name.ends_with(counted_mark());
+}
+
+function area_type(): typeinfo.Type {
+  return typeinfo.t_usize();
+}
+
+// The callee writes the parts of each value that it returns to the area of its
+// last parameter, and returns no value.
+pub function area_callee(f0: ssasem.Func): ssasem.Func {
+  let parts = parts_of(f0, f0.result);
+  let area = f0.graph.nparams;
+  let f = with_area_param(f0);
+  for bi in 0..f.graph.blocks.len() {
+    let b = f.graph.blocks[bi];
+    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0) {
+      let out = Build { f: f, insts: b.insts, result: -1 };
+      for i in 0..parts.types.len() {
+        let t = parts.types[i];
+        let v = out.f.values.len();
+        out = Build { ...out, f: value(out.f, t), insts: out.insts.append(part_get(parts, v, b.term.value, -1, i)) };
+        out = call(out, conversion(bits_name(), t), v, t, word_type());
+        out = area_call(out, lane_name(area_set_prefix(), i, t), [area, out.result], [area_type(), word_type()], typeinfo.t_i32());
+      }
+      let block = ssa.SBlock { ...b, insts: out.insts, term: ssa.STerm { ...b.term, value: -1 } };
+      f = ssasem.Func { ...out.f, graph: ssa.SFunc { ...out.f.graph, blocks: out.f.graph.blocks.with(bi, block) } };
+    }
+  }
+  return ssasem.Func { ...f, result: typeinfo.t_void() };
+}
+
+function area_call(b: Build, name: string, args: i32[], params: typeinfo.Type[], result: typeinfo.Type): Build {
+  let v = b.f.values.len();
+  let f = value(b.f, result);
+  if (ssasem.find_contract_in(f.calls, name) < 0) {
+    let modes: i32[] = [];
+    for _ in params {
+      modes = modes.append(ssasem.value_mode());
+    }
+    f = ssasem.Func { ...f, calls: f.calls.append(ssasem.Contract { name: name, params: params, modes: modes, result: result }) };
+  }
+  return Build { f: f, result: v, insts: b.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: args, imm: 0, str: name }) };
+}
+
+// The callee with a parameter for the area after its parameters. The values
+// after the parameters move up by one.
+function with_area_param(f: ssasem.Func): ssasem.Func {
+  let area = f.graph.nparams;
+  let map: i32[] = [];
+  for v in 0..f.graph.nvals {
+    map = map.append(if (v < area) { v } else { v + 1 });
+  }
+  let blocks: ssa.SBlock[] = [];
+  for bi in 0..f.graph.blocks.len() {
+    let b = f.graph.blocks[bi];
+    let insts: ssa.SInst[] = [];
+    let placed = bi != 0;
+    for ins in b.insts {
+      if (!placed && ins.kind_tag != ssa.PARAM) {
+        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.PARAM, result: area, args: [], imm: area, str: "" });
+        placed = true;
+      }
+      insts = insts.append(area_moved(ins, map));
+    }
+    if (!placed) {
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.PARAM, result: area, args: [], imm: area, str: "" });
+    }
+    blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: moved_term(b.term, map) });
+  }
+  let dbg_vals: i32[] = [];
+  for v in f.dbg_vals {
+    dbg_vals = dbg_vals.append(moved(map, v));
+  }
+  let graph = ssa.SFunc { ...f.graph, blocks: blocks, nparams: area + 1, nvals: f.graph.nvals + 1 };
+  return ssasem.Func {
+    ...f,
+    graph: graph,
+    values: inserted_type(f.values, area, area_type()),
+    params: f.params.append(area_type()),
+    dbg_vals: dbg_vals,
+    source_positions: sourcepos.renamed(f.source_positions, map),
+  };
+}
+
+// An instruction with its values moved up for the area parameter. An update
+// in place names its base in `imm`, which moves with the base.
+function area_moved(ins: ssa.SInst, map: i32[]): ssa.SInst {
+  let args: i32[] = [];
+  for a in ins.args {
+    args = args.append(moved(map, a));
+  }
+  let imm = ins.imm;
+  let donor = ssasem.update_base(ins);
+  if (donor >= 0) {
+    imm = moved(map, donor) + 1;
+  }
+  // The capture of the words of a call names the value of its first word.
+  if ((ins.kind_tag == ssasem.call() || ins.kind_tag == ssasem.call_value()) && imm > 0) {
+    imm = ssasem.pair_capture_imm(moved(map, ssasem.pair_capture_base(imm)), ssasem.pair_capture_count(imm), ssasem.pair_capture_wide(imm));
+  } else if ((ins.kind_tag == ssasem.call() || ins.kind_tag == ssasem.call_value()) && imm < 0) {
+    imm = capture_imm(moved(map, capture_base(imm)), capture_count(imm));
+  }
+  return ssa.SInst { ...ins, result: moved(map, ins.result), args: args, imm: imm };
+}
+
+function inserted_type(ts: typeinfo.Type[], at: i32, t: typeinfo.Type): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
+  for i in 0..ts.len() {
+    if (i == at) {
+      out = out.append(t);
+    }
+    out = out.append(ts[i]);
+  }
+  if (at >= ts.len()) {
+    out = out.append(t);
+  }
+  return out;
+}
+
+// The call at instruction `k` of block `bi` gives the callee an area, and the
+// caller builds the value again from the parts that the callee wrote.
+pub function area_caller(f0: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func): ssasem.Func {
+  let b = f0.graph.blocks[bi];
+  let ins = b.insts[k];
+  let parts = parts_of(callee, callee.result);
+  let out = area_call(Build { f: f0, insts: [], result: -1 }, area_new_prefix() + util.i32_to_string(parts.types.len()), [], [], area_type());
+  let area = out.result;
+  let done = out.f.values.len();
+  out = Build { ...out, f: value(out.f, typeinfo.t_void()) };
+  out = Build { ...out, insts: out.insts.append(ssa.SInst { ...ins, result: done, args: ins.args.append(area) }) };
+  let args: i32[] = [];
+  for i in 0..parts.types.len() {
+    let t = parts.types[i];
+    out = area_call(out, lane_name(area_get_prefix(), i, t), [area], [area_type()], word_type());
+    out = call(out, conversion(as_name(), t), out.result, word_type(), t);
+    args = args.append(out.result);
+  }
+  out = Build { ...out, insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: built(parts), result: ins.result, args: args, imm: 0, str: "" }) };
+  let insts: ssa.SInst[] = [];
+  for p in 0..b.insts.len() {
+    if (p == k) {
+      insts = util.append_all(insts, out.insts);
+    } else {
+      insts = insts.append(b.insts[p]);
+    }
+  }
+  let calls = out.f.calls;
+  if (ins.kind_tag == ssasem.call()) {
+    let at = ssasem.find_contract_in(calls, ins.str);
+    if (at >= 0 && calls[at].params.len() == callee.params.len()) {
+      calls = calls.with(at, ssasem.Contract { ...calls[at], params: calls[at].params.append(area_type()), modes: calls[at].modes.append(ssasem.value_mode()), result: typeinfo.t_void() });
+    }
+  }
+  let graph = ssa.SFunc { ...out.f.graph, blocks: out.f.graph.blocks.with(bi, ssa.SBlock { ...b, insts: insts }) };
+  return ssasem.Func { ...out.f, calls: calls, graph: graph };
+}
+
 pub function capture_base(imm: i32): i32 {
   return ssasem.scalar_capture_base(imm);
 }

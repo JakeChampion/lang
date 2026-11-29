@@ -148,6 +148,9 @@ pub const FRAME_CELL: i32 = 63;
 // index when imm is 1.
 pub const BOUND: i32 = 64;
 
+// The address of an area of imm words in the frame.
+pub const FRAME_AREA: i32 = 65;
+
 pub function frame_cell(result: i32, cell: i32, offset: i32): SInst {
   return SInst { ir_kind: 0, kind_tag: FRAME_CELL, result: result, args: [], imm: cell * 4096 + offset, str: "" };
 }
@@ -452,6 +455,7 @@ const KIND_NAMES: string[] = [
   "lane_store",  // 62
   "frame_cell",  // 63
   "bound",  // 64
+  "frame_area",  // 65
 ];
 
 // The name of each semantic kind. Semantic ids run from -1 downward, so the
@@ -11676,13 +11680,22 @@ pub function has_phis(f: SFunc, blk_pos: i32[], id: i32): boolean {
 }
 
 // The frame slot of each view that lives in the frame, and of each frame
-// cell. The instructions of one cell share one slot.
+// cell. The instructions of one cell share one slot. An area takes a slot of
+// three words for each three of its words, and its address is in the last.
 pub function view_slots(f: SFunc): i32[] {
   let out: i32[] = [];
   let n = 0;
   let cells: i32[] = [];
   for blk in f.blocks {
     for ins in blk.insts {
+      if (ins.kind_tag == FRAME_AREA) {
+        if (out.len() == 0) {
+          out = util.minus_ones(f.nvals);
+        }
+        n += (ins.imm + 2) / 3;
+        out = out.with(ins.result, n - 1);
+        continue;
+      }
       if (ins.kind_tag != STR_VIEW && ins.kind_tag != FRAME_CELL) {
         continue;
       }
@@ -11711,11 +11724,12 @@ pub function view_slots(f: SFunc): i32[] {
   return out;
 }
 
+// The number of slots of three words that the views, cells and areas take.
 pub function view_count(views: i32[]): i32 {
   let n = 0;
   for v in views {
-    if (v >= 0) {
-      n += 1;
+    if (v >= n) {
+      n = v + 1;
     }
   }
   return n;
