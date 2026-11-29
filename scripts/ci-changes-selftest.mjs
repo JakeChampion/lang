@@ -61,7 +61,7 @@ const ciYml = ci.join("\n");
 // a main push reads about the pull request it merged: the pushed tree, the
 // associated PRs with their head trees, and each head's successful runs and
 // their jobs. `proofThrows` makes the first of those calls fail.
-async function decide({ event = "pull_request", files = [], throwOn = false, lanes = table, proof = null, proofThrows = false, waitMinutes = 30 } = {}) {
+async function decide({ event = "pull_request", files = [], labels = [], throwOn = false, lanes = table, proof = null, proofThrows = false, waitMinutes = 30 } = {}) {
   process.env.LANES = typeof lanes === "string" ? lanes : JSON.stringify(lanes);
   process.env.CI_PLANNER = binary;
   // A poll is a millisecond here; `proof.poll` is the status each successive
@@ -91,7 +91,7 @@ async function decide({ event = "pull_request", files = [], throwOn = false, lan
   const trees = { [context.sha]: p.tree, ...Object.fromEntries(p.prs.map((pr) => [pr.head.sha, pr.tree])) };
   const github = {
     rest: {
-      pulls: { listFiles: "listFiles" },
+      pulls: { listFiles: "listFiles", get: async () => ({ data: { labels: labels.map((name) => ({ name })) } }) },
       repos: {
         compareCommitsWithBasehead: async ({ basehead }) => ({
           data: (p.compare || {})[basehead] || { status: "diverged", files: [] },
@@ -140,7 +140,7 @@ async function decide({ event = "pull_request", files = [], throwOn = false, lan
     return JSON.stringify(plans.get(key));
   } });
   await run(github, context, core, require);
-  return { lanes: outputs.lanes ? JSON.parse(outputs.lanes) : null, selection: outputs.selection ? JSON.parse(outputs.selection) : null, warnings, failed, listings, infos, notices };
+  return { lanes: outputs.lanes ? JSON.parse(outputs.lanes) : null, selection: outputs.selection ? JSON.parse(outputs.selection) : null, extras: outputs.extras, warnings, failed, listings, infos, notices };
 }
 
 let failures = 0;
@@ -152,7 +152,8 @@ const check = (what, got, want) => {
   console.error(`FAIL ${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
 };
 // The real table.
-const all = (r) => Object.entries(r.lanes).every(([lane, selected]) => lane === "test-affected" || selected);
+// Every lane that the run can have: a run with no main-only variant has no fuzz lane.
+const all = (r) => Object.entries(r.lanes).every(([lane, selected]) => lane === "test-affected" || selected || (lane === "fuzz-diff" && r.extras === "false"));
 const selectedLanes = (r) => Object.keys(r.lanes).filter((l) => r.lanes[l]);
 for (const [input, expected, excluded] of [
   ["coreutils/cat.fern", ["test-coreutils", "test-affected", "test-units"], ["fern-image", "test-e2e-selfhost", "fuzz-diff"]],
@@ -181,6 +182,22 @@ let r = await decide({ files: ["editors/vscode/x.ts"] });
 check("real: editor change", [r.lanes["vscode-extension"], r.lanes.macos, r.lanes["test-units"]], [true, false, true]);
 r = await decide({ files: ["docs/x.md", "CLAUDE.md"] });
 check("real: doc-only PR runs repository checks", selectedLanes(r), ["test-units"]);
+r = await decide({ files: ["docs/x.md"], labels: ["ci-full"] });
+check("the ci-full label runs every lane of a doc-only PR, and says why",
+  [all(r), r.selection.full, r.infos.some((m) => m.includes("the pull request has the ci-full label"))], [true, true, true]);
+r = await decide({ files: ["docs/x.md"], labels: ["other"] });
+check("another label keeps the lanes of the diff", selectedLanes(r), ["test-units"]);
+// A pull request does not run the main-only variants: the fuzz lane, and the
+// legs of the self-host lane that read `extras`. The label, a main push and a
+// failed listing run them.
+r = await decide({ files: ["compiler/checker.fern"] });
+check("a pull request has no main-only variant", [r.extras, r.lanes["fuzz-diff"], r.lanes["test-e2e-selfhost"]], ["false", false, true]);
+r = await decide({ files: ["compiler/checker.fern"], labels: ["ci-full"] });
+check("the ci-full label has each main-only variant", [r.extras, r.lanes["fuzz-diff"]], ["true", true]);
+r = await decide({ files: ["compiler/checker.fern"], throwOn: true });
+check("a failed listing has each main-only variant", [r.extras, r.lanes["fuzz-diff"]], ["true", true]);
+r = await decide({ event: "push" });
+check("a main push has each main-only variant", [r.extras, r.lanes["fuzz-diff"]], ["true", true]);
 r = await decide({ files: [".github/workflows/ci.yml"] });
 check("real: ci.yml edit runs every lane", all(r), true);
 r = await decide({ files: [".github/workflows/ci-suite.yml"] });
@@ -210,7 +227,8 @@ check("all filtered lanes run through the full suite", rootLanes, []);
 const jobPrefix = (l) => (rootLanes.includes(l) ? "" : "Full suite / ") + display[l] + " / ";
 const jobsFor = (keys, conclusion = "success") => keys.map((l) => ({ name: `${jobPrefix(l)}job`, conclusion }));
 const merged = (tree) => ({ number: 7, merged_at: "2026-09-23T00:00:00Z", base: { ref: "main" }, head: { sha: "h".repeat(40) }, tree });
-const proofOf = ({ tree = "t", headTree = "t", jobs = jobsFor(laneKeys), prs, status = "completed", poll } = {}) => ({
+const everyVariant = { name: "Every variant", conclusion: "success" };
+const proofOf = ({ tree = "t", headTree = "t", jobs = [...jobsFor(laneKeys), everyVariant], prs, status = "completed", poll } = {}) => ({
   tree, prs: prs || [merged(headTree)], runs: { ["h".repeat(40)]: [{ id: 99, status }] }, jobs: { 99: jobs }, poll,
 });
 const trimmedTo = (r) => Object.keys(r.lanes).filter((l) => r.lanes[l]);
@@ -221,6 +239,11 @@ check("identical tree: every passed lane skips, perf runs",
 check("identical tree: the proven lanes are annotated by display name for main-red.yml",
   r.notices.filter((n) => n.title === "Lanes proven by the merged pull request").map((n) => JSON.parse(n.message)),
   [{ pr: 7, run: 99, lanes: laneKeys.filter((l) => l !== "perf").map((l) => display[l]) }]);
+// The run of a pull request with no main-only variant does not prove the lane
+// that has such variants.
+r = await decide({ event: "push", proof: proofOf({ jobs: jobsFor(laneKeys) }) });
+check("identical tree, no main-only variant: the self-host lane runs on main",
+  Object.keys(r.lanes).filter((l) => r.lanes[l]).sort(), ["perf", "test-e2e-selfhost"]);
 r = await decide({ event: "push", proof: proofOf({ headTree: "other" }) });
 check("different tree: every lane runs, and says why",
   [all(r), r.infos.some((m) => m.includes("the pushed tree differs from the head of #7"))], [true, true]);

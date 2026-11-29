@@ -25,8 +25,12 @@ import (
 type config struct {
 	binary, output, pattern, weights, format string
 	workers, cpus                            int
-	timeout                                  time.Duration
+	timeout, stuck                           time.Duration
 }
+
+// A test is stuck when it runs the `-stuck` time, or stuckFactor times its
+// recorded duration when that is longer.
+const stuckFactor = 4
 
 type result struct {
 	Worker   int               `json:"worker"`
@@ -58,6 +62,7 @@ func main() {
 	flag.IntVar(&c.workers, "workers", 2, "number of isolated processes")
 	flag.IntVar(&c.cpus, "cpus", runtime.GOMAXPROCS(0), "total CPU budget")
 	flag.DurationVar(&c.timeout, "timeout", 10*time.Minute, "test timeout per worker")
+	flag.DurationVar(&c.stuck, "stuck", 0, "time after which a test is stopped as stuck, or 4 times its recorded duration when that is longer: the worker ends, the test fails by name, and the other tests of the worker run again; 0 never stops a test")
 	flag.Parse()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, terminationSignal())
 	defer cancel()
@@ -147,7 +152,10 @@ func exactPattern(names []string) string {
 	return "^(" + strings.Join(escaped, "|") + ")$"
 }
 
-func verify(r io.Reader, expected []string) (map[string]string, error) {
+// verify reads the test events of one worker process. With cut, a stuck test
+// ended the process, so a test with no outcome and a missing package outcome
+// are not errors, and each failed test is reported.
+func verify(r io.Reader, expected []string, cut bool) (map[string]string, error) {
 	wanted := make(map[string]bool, len(expected))
 	for _, name := range expected {
 		wanted[name] = true
@@ -155,6 +163,7 @@ func verify(r io.Reader, expected []string) (map[string]string, error) {
 	started := make(map[string]bool)
 	outcomes := make(map[string]string)
 	packagePassed := false
+	var failed []error
 	decoder := json.NewDecoder(r)
 	for {
 		var event struct{ Action, Test string }
@@ -166,6 +175,9 @@ func verify(r io.Reader, expected []string) (map[string]string, error) {
 			return outcomes, fmt.Errorf("invalid test JSON: %w", err)
 		}
 		if event.Test == "" {
+			if cut {
+				continue
+			}
 			switch event.Action {
 			case "fail", "skip":
 				return outcomes, fmt.Errorf("test package reported %s", event.Action)
@@ -193,9 +205,15 @@ func verify(r io.Reader, expected []string) (map[string]string, error) {
 			}
 			outcomes[event.Test] = event.Action
 			if event.Action == "fail" {
-				return outcomes, fmt.Errorf("failed test %s", event.Test)
+				if !cut {
+					return outcomes, fmt.Errorf("failed test %s", event.Test)
+				}
+				failed = append(failed, fmt.Errorf("failed test %s", event.Test))
 			}
 		}
+	}
+	if cut {
+		return outcomes, errors.Join(failed...)
 	}
 	for _, name := range expected {
 		if outcomes[name] == "" {
@@ -248,17 +266,47 @@ func run(ctx context.Context, c config, output io.Writer) error {
 			if i < c.cpus%c.workers {
 				cpus++
 			}
-			r := result{Worker: i, Tests: names, CPUs: cpus}
-			path := filepath.Join(c.output, fmt.Sprintf("worker-%d.jsonl", i))
+			r := result{Worker: i, Tests: names, CPUs: cpus, Outcomes: map[string]string{}}
 			start := time.Now()
-			runErr := runTestStream(ctx, c, names, cpus, i, path, console)
-			r.Seconds = time.Since(start).Seconds()
-			f, readErr := os.Open(path)
-			if readErr == nil {
-				r.Outcomes, readErr = verify(f, names)
-				readErr = errors.Join(readErr, f.Close())
+			var errs []error
+			// Each pass runs the tests that have no outcome yet. A pass ends
+			// early when it stops a stuck test, and the next pass runs the rest.
+			for part, remaining := 0, names; len(remaining) > 0; part++ {
+				path := filepath.Join(c.output, fmt.Sprintf("worker-%d.jsonl", i))
+				if part > 0 {
+					path = filepath.Join(c.output, fmt.Sprintf("worker-%d-part%d.jsonl", i, part))
+				}
+				stuck, runErr := runTestStream(ctx, c, remaining, cpus, i, path, console, weights)
+				outcomes, readErr := map[string]string(nil), error(nil)
+				f, openErr := os.Open(path)
+				if openErr == nil {
+					outcomes, readErr = verify(f, remaining, stuck != "")
+					readErr = errors.Join(readErr, f.Close())
+				}
+				for name, outcome := range outcomes {
+					r.Outcomes[name] = outcome
+				}
+				if stuck == "" {
+					errs = append(errs, runErr, openErr, readErr)
+					break
+				}
+				limit := stuckLimit(weights, stuck, c.stuck)
+				fmt.Fprintf(console, "worker %d: %s ran more than %s and was stopped\n", i, stuck, limit)
+				if os.Getenv("GITHUB_ACTIONS") != "" {
+					fmt.Fprintf(console, "::error title=%s is stuck::it ran more than %s, the limit of the lane or %d times its recorded duration, and the worker stopped it\n", stuck, limit, stuckFactor)
+				}
+				errs = append(errs, fmt.Errorf("stuck test %s", stuck), openErr, readErr)
+				r.Outcomes[stuck] = "fail"
+				var next []string
+				for _, name := range remaining {
+					if r.Outcomes[name] == "" {
+						next = append(next, name)
+					}
+				}
+				remaining = next
 			}
-			if err := errors.Join(runErr, readErr); err != nil {
+			r.Seconds = time.Since(start).Seconds()
+			if err := errors.Join(errs...); err != nil {
 				r.Error = err.Error()
 			}
 			results[i] = r
@@ -279,12 +327,59 @@ func run(ctx context.Context, c config, output io.Writer) error {
 	return errors.Join(append(failures, err)...)
 }
 
-func runTestStream(ctx context.Context, c config, names []string, cpus, worker int, path string, console io.Writer) error {
+// stuckLimit is the time after which a test is stuck, or 0 when least is 0.
+func stuckLimit(weights map[string]float64, name string, least time.Duration) time.Duration {
+	if least <= 0 {
+		return 0
+	}
+	return max(least, time.Duration(weights[name]*stuckFactor*float64(time.Second)))
+}
+
+// A watch follows the top-level tests of one worker process from the lines
+// that the test binary writes, and finds a test that ran past its limit. A
+// test that waits at t.Parallel does not run.
+type watch struct {
+	sync.Mutex
+	running map[string]time.Time
+	limit   func(name string) time.Duration
+}
+
+var testMarker = regexp.MustCompile(`^\x16?(=== RUN|=== CONT|=== PAUSE|--- PASS:|--- FAIL:|--- SKIP:)\s+(\S+)`)
+
+func (w *watch) line(line []byte, now time.Time) {
+	m := testMarker.FindSubmatch(line)
+	if m == nil || strings.Contains(string(m[2]), "/") {
+		return
+	}
+	w.Lock()
+	defer w.Unlock()
+	switch name := string(m[2]); string(m[1]) {
+	case "=== RUN", "=== CONT":
+		w.running[name] = now
+	default:
+		delete(w.running, name)
+	}
+}
+
+func (w *watch) stuck(now time.Time) string {
+	w.Lock()
+	defer w.Unlock()
+	for name, since := range w.running {
+		if limit := w.limit(name); limit > 0 && now.Sub(since) > limit {
+			return name
+		}
+	}
+	return ""
+}
+
+// runTestStream runs the tests in one process. It returns the name of a test
+// that it stopped as stuck, or "".
+func runTestStream(ctx context.Context, c config, names []string, cpus, worker int, path string, console io.Writer, weights map[string]float64) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	reader, writer, err := os.Pipe()
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer reader.Close()
 	defer writer.Close()
@@ -294,20 +389,58 @@ func runTestStream(ctx context.Context, c config, names []string, cpus, worker i
 	test.Env = append(os.Environ(), "GOMAXPROCS="+strconv.Itoa(cpus))
 	test.Stdout, test.Stderr = writer, writer
 	isolate(test)
-	formatter := exec.CommandContext(ctx, "gotestsum", "--format", c.format, "--jsonfile", path, "--raw-command", "--",
+	formatter := exec.CommandContext(context.WithoutCancel(ctx), "gotestsum", "--format", c.format, "--jsonfile", path, "--raw-command", "--",
 		"go", "tool", "test2json", "-t", "-p", fmt.Sprintf("worker-%d", worker))
 	formatter.Env = test.Env
-	formatter.Stdin = reader
+	lines, err := formatter.StdinPipe()
+	if err != nil {
+		return "", err
+	}
 	formatter.Stdout, formatter.Stderr = console, console
 	isolate(formatter)
 	if err := formatter.Start(); err != nil {
-		return fmt.Errorf("start test formatter: %w", err)
+		return "", fmt.Errorf("start test formatter: %w", err)
 	}
 	if err := test.Start(); err != nil {
-		cancel()
-		return errors.Join(fmt.Errorf("start test binary: %w", err), formatter.Wait())
+		lines.Close()
+		return "", errors.Join(fmt.Errorf("start test binary: %w", err), formatter.Wait())
 	}
-	reader.Close()
 	writer.Close()
-	return errors.Join(test.Wait(), formatter.Wait())
+	w := &watch{running: map[string]time.Time{}, limit: func(name string) time.Duration { return stuckLimit(weights, name, c.stuck) }}
+	copied := make(chan error, 1)
+	go func() {
+		in := bufio.NewReader(reader)
+		for {
+			line, err := in.ReadBytes('\n')
+			if len(line) > 0 {
+				w.line(line, time.Now())
+				if _, werr := lines.Write(line); werr != nil {
+					copied <- werr
+					return
+				}
+			}
+			if err != nil {
+				copied <- nil
+				return
+			}
+		}
+	}()
+	stuck := ""
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	var copyErr error
+	for done := false; !done; {
+		select {
+		case copyErr = <-copied:
+			done = true
+		case now := <-tick.C:
+			if stuck == "" {
+				if stuck = w.stuck(now); stuck != "" {
+					cancel()
+				}
+			}
+		}
+	}
+	lines.Close()
+	return stuck, errors.Join(test.Wait(), copyErr, formatter.Wait())
 }

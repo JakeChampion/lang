@@ -253,6 +253,15 @@ instead of it, and `scripts/devbox` and the `test-units` lane both build the
 one missing binary and point at it. A reference that cannot be found is a
 FAILURE naming the utility, never a skip.
 
+`scripts/gnu-coreutils-oracle` builds the release that CI compares against
+and installs it in `~/gnu-coreutils`. The `gnu-coreutils` action runs the same
+script. Run it one time on a new machine, then set
+`FERN_GNU_COREUTILS="$HOME/gnu-coreutils/bin:/usr/bin"`. With the older
+coreutils of a distribution, rows of the corpus fail on a clean tree: on
+2026-11-29, 39 rows of `uniq`, `expand`, `unexpand` and `join` failed against
+coreutils 9.4. The script downloads from `ftp.gnu.org`, so the network policy
+of the machine must allow that host.
+
 A case may also ask for a working directory of its own — a fresh one per
 SIDE, seeded by a function it names — and the TREE it leaves behind is then
 compared alongside the streams, name by name and byte by byte. `split` is

@@ -32,6 +32,7 @@ a_function_named_like_a_safe_intrinsic_shadows_it    0
 a_function_named_like_an_intrinsic_is_a_plain_call   0
 a_function_type_argument_binds_through_its_array     0
 a_generic_call_takes_its_type_arguments_from_its_first_use 0
+a_generic_call_with_a_concrete_result_takes_its_declared_type 0
 a_generic_enum_kept_generic_recurses_through_its_own_method 0
 a_generic_enum_payload_keeps_template_closures       0
 a_generic_implementation_of_a_generic_trait_is_a_dyn_value 0

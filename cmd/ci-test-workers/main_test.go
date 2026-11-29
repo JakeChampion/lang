@@ -116,7 +116,7 @@ func TestVerifyOutcomes(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			_, err := verify(&data, []string{"TestA", "TestB"})
+			_, err := verify(&data, []string{"TestA", "TestB"}, false)
 			if tc.wantError == "" {
 				if err != nil {
 					t.Fatal(err)
@@ -126,7 +126,7 @@ func TestVerifyOutcomes(t *testing.T) {
 			}
 		})
 	}
-	if _, err := verify(strings.NewReader(`{"Action":`), []string{"TestA"}); err == nil {
+	if _, err := verify(strings.NewReader(`{"Action":`), []string{"TestA"}, false); err == nil {
 		t.Fatal("accepted truncated JSON")
 	}
 }
@@ -155,6 +155,87 @@ func TestWorkerPipeline(t *testing.T) {
 	}
 }
 
+// A test that runs past its limit ends its process. It fails by name, and the
+// tests after it run in a second process.
+func TestWorkerStopsAStuckTest(t *testing.T) {
+	if _, err := exec.LookPath("gotestsum"); err != nil {
+		t.Skip("gotestsum is required for the subprocess integration test")
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FERN_WORKER_FIXTURE", "stuck")
+	weights := filepath.Join(t.TempDir(), "weights")
+	if err := os.WriteFile(weights, []byte("TestWorkerFixtureA 0.1\nTestWorkerFixtureB 0.1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := config{binary: binary, output: filepath.Join(t.TempDir(), "results"), pattern: "^TestWorkerFixture[AB]$", format: "standard-verbose", weights: weights, workers: 1, cpus: 1, timeout: time.Minute, stuck: 2 * time.Second}
+	var console bytes.Buffer
+	start := time.Now()
+	err = run(context.Background(), c, &console)
+	if err == nil || !strings.Contains(err.Error(), "stuck test TestWorkerFixtureA") {
+		t.Fatalf("run error = %v, want the stuck test by name\n%s", err, &console)
+	}
+	if took := time.Since(start); took > 30*time.Second {
+		t.Fatalf("the run took %s: the stuck test was not stopped at its limit", took)
+	}
+	data, err := os.ReadFile(filepath.Join(c.output, "summary.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var results []result
+	if err := json.Unmarshal(data, &results); err != nil {
+		t.Fatal(err)
+	}
+	if got := results[0].Outcomes; got["TestWorkerFixtureA"] != "fail" || got["TestWorkerFixtureB"] != "pass" {
+		t.Fatalf("outcomes = %v, want A stopped as a failure and B run after it", got)
+	}
+	if _, err := os.Stat(filepath.Join(c.output, "worker-0-part1.jsonl")); err != nil {
+		t.Fatalf("no second process ran the tests after the stuck test: %v", err)
+	}
+}
+
+func TestStuckLimit(t *testing.T) {
+	weights := map[string]float64{"TestQuick": 2, "TestLong": 600}
+	for _, tc := range []struct {
+		name  string
+		least time.Duration
+		want  time.Duration
+	}{
+		{"TestQuick", 5 * time.Minute, 5 * time.Minute},
+		{"TestLong", 5 * time.Minute, 40 * time.Minute},
+		{"TestNew", 5 * time.Minute, 5 * time.Minute},
+		{"TestQuick", 0, 0},
+	} {
+		if got := stuckLimit(weights, tc.name, tc.least); got != tc.want {
+			t.Errorf("stuckLimit(%s, %s) = %s, want %s", tc.name, tc.least, got, tc.want)
+		}
+	}
+}
+
+func TestWatchFollowsTopLevelTests(t *testing.T) {
+	w := &watch{running: map[string]time.Time{}, limit: func(string) time.Duration { return time.Minute }}
+	at := time.Unix(1000, 0)
+	for _, line := range []string{
+		"\x16=== RUN   TestA\n", "\x16=== RUN   TestA/child\n", "=== RUN   TestB\n", "\x16=== PAUSE TestB\n",
+		"\x16=== RUN   TestC\n", "\x16--- PASS: TestC (0.00s)\n", "    --- PASS: TestA/child (0.00s)\n",
+	} {
+		w.line([]byte(line), at)
+	}
+	if got := w.stuck(at.Add(30 * time.Second)); got != "" {
+		t.Fatalf("stuck = %q before the limit", got)
+	}
+	if got := w.stuck(at.Add(2 * time.Minute)); got != "TestA" {
+		t.Fatalf("stuck = %q, want TestA: B waits at t.Parallel and C ended", got)
+	}
+	w.line([]byte("\x16=== CONT  TestB\n"), at.Add(2*time.Minute))
+	w.line([]byte("\x16--- FAIL: TestA (120.00s)\n"), at.Add(2*time.Minute))
+	if got := w.stuck(at.Add(4 * time.Minute)); got != "TestB" {
+		t.Fatalf("stuck = %q, want TestB after it continues", got)
+	}
+}
+
 func TestWorkerFixtureA(t *testing.T) {
 	mode := os.Getenv("FERN_WORKER_FIXTURE")
 	if mode == "" {
@@ -168,6 +249,8 @@ func TestWorkerFixtureA(t *testing.T) {
 		t.Fatal("deliberate worker failure")
 	case "crash":
 		os.Exit(2)
+	case "stuck":
+		time.Sleep(time.Hour)
 	}
 	t.Run("child", func(t *testing.T) {})
 }

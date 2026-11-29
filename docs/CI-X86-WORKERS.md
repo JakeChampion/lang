@@ -15,6 +15,16 @@ that also bounds inventory collection. Native assembler fixtures and the
 seccomp corpus keep their existing execution paths. Worker outcomes are
 retained for seven days on both success and failure.
 
+With `-stuck TIME`, the runner stops a test that runs longer than TIME, or
+longer than 4 times its recorded duration when that is more. The worker
+process ends, the test fails by name with an annotation, and a new process
+runs the tests of the worker that have no outcome. Its events go to
+`worker-N-partK.jsonl`. A test that waits at `t.Parallel` does not run. Thus a
+test that does not end costs its limit, not the timeout of the shard, and it
+does not hide the tests after it. The e2e lanes that use the runner pass
+`-stuck`. The shards of the self-host lane that run through `gotestsum`
+alone do not have it.
+
 ## Controlled native measurement
 
 [Run 35022735930](https://github.com/JakeChampion/lang/actions/runs/35022735930)

@@ -14,7 +14,8 @@ import (
 // enum nor the payload takes a box. The program covers an Option, a Result
 // with references in its payload, an enum of four variants, and a callee that
 // returns the value of a call, which tests the variant before it writes. An
-// enum payload with a payload of its own travels as one counted word. A
+// enum payload with a payload of its own travels as one counted word, and an
+// enum of unit variants as one plain word. A
 // caller that keeps the payload of `keep` whole gets it in the pair words.
 func TestSelfHostResultAreaEnum(t *testing.T) {
 	cli := buildSelfHostCLI(t)
@@ -41,6 +42,7 @@ struct Span { lo: i32, hi: i32, line: i32, ok: boolean }
 struct Tok { kind: i32, text: string, at: i32, data: u8[] }
 enum Item { Dot, Box(Span), Named(string), Count(i64) }
 enum Failure { Closed, Bad(string) }
+enum Mode { Fast, Slow }
 
 @noinline function span(i: i32): Option[Span] {
   if (i % 4 == 0) {
@@ -81,6 +83,13 @@ enum Failure { Closed, Bad(string) }
     return Err(Closed);
   }
   return Ok(Span { lo: i, hi: s.len(), line: 1, ok: true });
+}
+
+@noinline function moded(i: i32): Result[Span, Mode] {
+  if (i % 3 == 0) {
+    return Err(if (i % 2 == 0) { Fast } else { Slow });
+  }
+  return Ok(Span { lo: i, hi: 2, line: 1, ok: false });
 }
 
 @noinline function relay(i: i32): Option[Span] {
@@ -147,6 +156,18 @@ function main(): i32 {
       },
     }
   }
+  for i in 0..1000 {
+    match (moded(i)) {
+      Ok(s) => {
+        t += (s.lo + s.hi) as i64;
+      },
+      Err(m) => {
+        if let Slow = m {
+          t += 3i64;
+        }
+      },
+    }
+  }
   let made = bench.alloc_count() - a0;
   for i in 0..300 {
     match (tok(i, "ab", x)) {
@@ -173,7 +194,7 @@ function main(): i32 {
     t += s.lo as i64;
   }
   print(t.to_string() + " " + made.to_string());
-  if (t != 128116128i64) {
+  if (t != 128450628i64) {
     return 1;
   }
   if (made != 0i64) {

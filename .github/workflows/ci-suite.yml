@@ -26,6 +26,11 @@ on:
         required: false
         type: string
         default: '{"full":true}'
+      extras:
+        description: Run the variants that a pull request does not run
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -111,6 +116,8 @@ jobs:
     name: Test e2e self-host
     if: ${{ fromJSON(inputs.lanes)['test-e2e-selfhost'] }}
     uses: ./.github/workflows/test-e2e-selfhost.yml
+    with:
+      extras: ${{ inputs.extras }}
     secrets: inherit
 
   test-fernsmith:

@@ -46,6 +46,16 @@ pub function op_int_wrap(unsigned: boolean): Op {
   return Op { source: 0, decl: -1, kind_tag: K_INT_WRAP, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: unsigned, str: "" };
 }
 
+// The decode of a lane of a scalar return. The encoder extended the word with
+// the same signedness, so on a native target the word is the wrapped value.
+pub function op_lane_wrap(unsigned: boolean): Op {
+  return Op { ...op_int_wrap(unsigned), i32_imm: 1 };
+}
+
+pub function lane_wrap(o: Op): boolean {
+  return o.kind_tag == K_INT_WRAP && o.i32_imm == 1;
+}
+
 pub function op_int_extend_ptr(): Op {
   return Op { source: 0, decl: -1, kind_tag: K_INT_EXTEND, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" };
 }
