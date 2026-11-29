@@ -9,7 +9,7 @@ import (
 func WriteFnmatchBytesFixture(t testing.TB) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, name := range []string{"fnmatch", "libc_ctype", "darwin_ctype", "glibc_ctype"} {
+	for _, name := range []string{"fnmatch", "libc_ctype", "darwin_ctype", "glibc_ctype", "locale"} {
 		lib, err := os.ReadFile(RepoPath("coreutils", "lib", name+".fern"))
 		if err != nil {
 			t.Fatal(err)
