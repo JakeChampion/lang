@@ -262,9 +262,9 @@ function octal3(b: u8): u8[] {
 }
 
 // True when git writes the path with no quotes.
-pub function plain_name(name: u8[]): boolean {
+pub function plain_name(name: u8[], quote_high: boolean = true): boolean {
   for b in name {
-    if (b < 32 || b >= 127 || b == b'"' || b == b'\\') {
+    if (b < 32 || b == 127 || quote_high && b > 127 || b == b'"' || b == b'\\') {
       return false;
     }
   }
@@ -273,8 +273,8 @@ pub function plain_name(name: u8[]): boolean {
 
 // A path as git writes it: in quotes with C escapes when it has a control
 // byte, a quote, a backslash or a byte that is not ASCII.
-pub function quoted(name: u8[]): u8[] {
-  if (plain_name(name)) {
+pub function quoted(name: u8[], quote_high: boolean = true): u8[] {
+  if (plain_name(name, quote_high)) {
     return name;
   }
   let out: u8[] = [b'"'];
@@ -289,7 +289,7 @@ pub function quoted(name: u8[]): u8[] {
       13 => out.append(b'\\').append(b'r'),
       34 => out.append(b'\\').append(b'"'),
       92 => out.append(b'\\').append(b'\\'),
-      _ => if (b < 32 || b >= 127) { out.concat(octal3(b)) } else { out.append(b) },
+      _ => if (b < 32 || b == 127 || quote_high && b > 127) { out.concat(octal3(b)) } else { out.append(b) },
     };
   }
   return out.append(b'"');
@@ -439,10 +439,10 @@ pub function entry_head(e: TreeEntry): string {
 
 // The lines of `cat-file -p` for the body of a tree: the mode with six
 // digits, the kind, the name of the object, a tab, and the path.
-pub function tree_text(body: u8[], width: i32): Result[u8[], string] {
+pub function tree_text(body: u8[], width: i32, quote_high: boolean = true): Result[u8[], string] {
   let out: u8[] = [];
   for e in tree_entries(body, width)? {
-    out = out.concat((entry_head(e) + "\t").bytes()).concat(quoted(e.name)).append(b'\n');
+    out = out.concat((entry_head(e) + "\t").bytes()).concat(quoted(e.name, quote_high)).append(b'\n');
   }
   return Ok(out);
 }
