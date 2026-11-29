@@ -22,6 +22,7 @@ import "std/worker";
 import "./decompress";
 import "./encoding";
 import "./flags";
+import "./paths" as fs_paths;
 import "./help";
 import "./hyperlink";
 import "./logs";
@@ -744,10 +745,7 @@ function maps(o: flags.Options, paths: string[]): boolean {
 // The rules of the walk, or the message of a glob or a type that is not
 // valid.
 function config(o: flags.Options): Result[ignore.Config, string] {
-  let cwd = match (getcwd()) {
-    Ok(d) => d,
-    Err(_) => "",
-  };
+  let cwd = fs_paths.current_dir();
   let ov = ignore.overrides(cwd, o.globs, o.iglobs, o.has(flags.GLOB_CASE))?;
   let ty = ignore.build_types(o.types)?;
   let ci = o.has(flags.IGNORE_FILE_CASE);
@@ -1141,7 +1139,7 @@ function linked(ctx: Ctx, path: string): search.Printer {
   if (!ctx.p.color || ctx.p.hyperlink.is_empty() || path == "-") {
     return ctx.p;
   }
-  let real = hyperlink.canonical(path);
+  let real = fs_paths.canonical(path);
   if (real == "") {
     return ctx.p;
   }
@@ -1150,10 +1148,7 @@ function linked(ctx: Ctx, path: string): search.Printer {
 
 // The globs of --pre-glob, as globs of -g.
 function pre_globs(o: flags.Options): ignore.Matcher {
-  let cwd = match (getcwd()) {
-    Ok(d) => d,
-    Err(_) => "",
-  };
+  let cwd = fs_paths.current_dir();
   return match (ignore.overrides(cwd, o.pre_globs, [], false)) {
     Ok(m) => m,
     Err(_) => ignore.empty(""),
