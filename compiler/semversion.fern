@@ -441,7 +441,8 @@ function covered(f: ssasem.Func, ix: Index, s: Shape): Site[] {
 }
 
 function checked_access(ins: ssa.SInst): boolean {
-  if (ins.imm != 0) {
+  // A read with a known upper bound still needs its lower bound checked.
+  if (ins.imm != 0 && ins.imm != ssasem.below_proven()) {
     return false;
   }
   return ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 && (ins.str == "" || ins.str == "lane_bytes") || ins.kind_tag == ssasem.with() && ins.args.len() == 3;

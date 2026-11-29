@@ -414,13 +414,15 @@ function keeps_result(callee: ssasem.Func, built: boolean, value: i32, whole: bo
   return whole[value] || (semscalarreturn.eligible(callee, callee.result) || area_result(callee, callee.result)) && scalar_whole[value];
 }
 
-// always_built says f builds every value it returns, and takes no value of
-// that type whose box the build could reuse. A caller that keeps the result
-// whole builds it again from the returned words, and that is the one value f
-// would have built.
+// always_built says f builds every value it returns, and takes no value
+// whose box the build could reuse. Records with different types can reuse
+// the same box when they have the same number of fields. A caller that keeps
+// the result whole builds it again from the returned words, and that is the
+// one value f would have built.
 function always_built(f: ssasem.Func): boolean {
+  let slots = field_count(f, f.result);
   for p in f.params {
-    if (semtypes.equal(p, f.result)) {
+    if (semtypes.equal(p, f.result) || slots > 0 && field_count(f, p) == slots) {
       return false;
     }
   }

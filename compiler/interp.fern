@@ -7047,8 +7047,10 @@ function tyarg_match_names(decl: string, tp: string, actual: string): string {
   if (actual.len() == 0 || util.index_of_sub(decl, "[") < 0) {
     return "";
   }
-  let dref = parser.parse_type_ref(decl);
-  let aref = parser.parse_type_ref(actual);
+  return tyarg_match_refs(parser.parse_type_ref(decl), tp, parser.parse_type_ref(actual));
+}
+
+function tyarg_match_refs(dref: parser.TypeRef, tp: string, aref: parser.TypeRef): string {
   if (dref.array_depth != aref.array_depth) {
     return "";
   }
@@ -7060,7 +7062,18 @@ function tyarg_match_names(decl: string, tp: string, actual: string): string {
     return "";
   }
   for i in 0..dref.args.len() {
-    let r = tyarg_match_names(parser.render_type_ref(dref.args[i]), tp, parser.render_type_ref(aref.args[i]));
+    let child = dref.args[i];
+    let concrete = aref.args[i];
+    let r = "";
+    if (child.base.len() > 0 && child.array_depth == 0) {
+      if (child.args.len() > 0) {
+        r = tyarg_match_refs(child, tp, concrete);
+      } else if (child.base == tp) {
+        r = parser.render_type_ref(concrete);
+      }
+    } else {
+      r = tyarg_match_names(parser.render_type_ref(child), tp, parser.render_type_ref(concrete));
+    }
     if (r.len() > 0) {
       return r;
     }

@@ -65,7 +65,9 @@ port finds a locale as the libc does:
 
 - glibc looks in the locale archive, and then in the directories of
   LOCPATH and in `/usr/lib/locale`. A name can lose its territory and its
-  modifier, so `C_XX.UTF-8@euro` finds `C.utf8`.
+  modifier, so `C_XX.UTF-8@euro` finds `C.utf8`. After an archive miss,
+  glibc resolves a name from `/usr/share/locale/locale.alias`, ignoring
+  ASCII case. The port uses that name for the archive retry and directory search.
 - For glibc, the codeset must be a name of UTF-8 for gconv: `UTF-8` or
   `UTF8`, in upper or lower case. For a directory lookup it checks the
   encoding stored in each requested UTF-8 category, including when the
@@ -146,11 +148,11 @@ not standard output, and with `e`, `=` or `F`.
 
 ## What the port does not do
 
-This difference remains in a UTF-8 locale:
-
-- The port does not read the aliases of `locale.alias`. On Linux, a locale
-  name without a codeset gets its encoding from the LC_CTYPE file in the
-  locale directory or archive. On Darwin the port takes it from the name.
+On Linux, the port reads the encoding of an unqualified locale name from
+LC_CTYPE in the locale directory or archive. For other categories it compares
+legacy codesets by name. Some gconv synonyms, such as `latin1` for
+`ISO-8859-1`, can give a different result. On Darwin the port takes the
+encoding from the locale name.
 
 These differences come from faults of the regex of glibc. The port gives
 the result that POSIX gives:

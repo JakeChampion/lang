@@ -93,7 +93,9 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   let ctors = constructor_leaves(rounds.funcs, sp);
   let scalars = scalar_all(rounds, names, rewrite, uncalled, modes);
   let laid = fields_all(scalars.out, names, rewrite);
-  let paired = paired_all(laid, names, rewrite, uncalled, whole);
+  // Layout analysis needs the result of a trusted ndarray call as a record.
+  // Preserve the same calls here that the splice plan keeps above.
+  let paired = paired_all(laid, names, rewrite, unnamed, whole);
   let modes1 = area_modes(paired.funcs, scalars.modes);
   let out = scrutinee_reads_all(split_all(paired, rewrite, modes1));
   dump_wanted(out.funcs);

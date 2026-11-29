@@ -9682,12 +9682,15 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
     let sp = specialize_calls(fuse_pipelines(unroll_loops(reach_module(all, names, mod, opts, false), names, opts.passes.range_proofs), names, mod.funcs, opts.array_report, opts.passes), names, table, mod, opts.passes);
     names = sp.names;
     table = sp.table;
-    let inlined = inline_leaves(sp.all, names, mod, opts, sp.roots);
+    // Register-return lowering can erase the record field that supplied an
+    // array. Prove caller and field bounds while that origin is still visible.
+    let ranged = if (opts.passes.range_proofs) { caller_ranges(sp.all, names, mod) } else { sp.all };
+    let inlined = inline_leaves(ranged, names, mod, opts, sp.roots);
     table = split_contracts(table, inlined.all, names);
     laid = inlined.laid;
     all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(without_unnamed(inlined.all, names, inlined.spliced, mod), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
     if (opts.passes.range_proofs) {
-      all = sign_tested_reads(caller_ranges(all, names, mod));
+      all = sign_tested_reads(all);
     }
     let flat = flat_arrays(all, names, table, opts.passes);
     all = flat.all;
@@ -9929,7 +9932,10 @@ function caller_ranges(all: Produced[], names: string[], mod: parser.Module): Pr
     let f = if (direct[i]) { facts[i] } else { ssabounds.ParamFacts { ...ssabounds.no_facts(), known: known } };
     if (bodies[i] && (direct[i] && f.known() || ssabounds.uses_known(p.func, known)) && optbisect.allowed_by(sw, "caller-range", p.func.graph.name)) {
       let proven = ssabounds.proven_indices_with(p.func, f);
-      p = Produced { ...p, func: ssabounds.sign_tested_reads_with(proven, f).func, analysis: None };
+      // Form sign-only reads early when their caller supplies the upper bound.
+      // Local guards can wait until after loop versioning.
+      let ranged = if (f.has_below()) { ssabounds.sign_tested_reads_with(proven, f).func } else { proven };
+      p = Produced { ...p, func: ranged, analysis: None };
     }
     out = out.append(p);
   }
