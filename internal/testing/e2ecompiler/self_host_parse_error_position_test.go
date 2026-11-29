@@ -262,7 +262,7 @@ func TestSelfHostParseUnknownDiagSequence(t *testing.T) {
 			"error[P001]: in fn 'main': expected \"{\", got \"return\" (3:12)"},
 		{"bare-while-head-needs-a-block",
 			"function main(): i32 {\n  let n = 2;\n  while n > 1 n -= 1;\n  return 0;\n}\n",
-			"error[P001]: in fn 'main': expected \"{\" to open a block (3:15)"},
+			"error[P001]: in fn 'main': expected \"{\", got \"n\" (3:15)"},
 		{"multi-error-two-fns-and-toplevel",
 			"let g: i32 = ;\nfunction a(): i32 {\n  let x: i32 = ;\n  let y: i32 = @;\n  return 0;\n}\nfunction b(): i32 {\n  if x > 1) { return 1; }\n  return 1 + ;\n}\nfunction main(): i32 {\n  return a() + b() + g;\n}\n",
 			"error[P001]: in fn 'a': expected an expression, got \";\" (3:16)\n" +
