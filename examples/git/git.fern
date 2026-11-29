@@ -1207,8 +1207,19 @@ function ls_tree(argv: string[]): i32 {
       full_tree = true;
     } else if (flags && x == "--abbrev") {
       o = LsOpts { ...o, abbrev: store.short_length(r.store()) };
+    } else if (flags && x == "--no-abbrev") {
+      o = LsOpts { ...o, abbrev: 0 };
+    } else if (flags && x.starts_with("--no-abbrev=")) {
+      eprint("error: option `no-abbrev' takes no value");
+      return 129;
     } else if (flags && x.starts_with("--abbrev=")) {
-      o = LsOpts { ...o, abbrev: log_number(objects.part(x, 9, x.len())).max(4).min(2 * r.width) };
+      let (value, end) = objects.strtol(x, 9);
+      if (end == 9 || end != x.len()) {
+        eprint("error: option `abbrev' expects a numerical value");
+        return 129;
+      }
+      let n = value as i32;
+      o = LsOpts { ...o, abbrev: if (n == 0) { 0 } else { n.max(4).min(2 * r.width) } };
     } else if (flags && x.starts_with("-") && x.len() > 1) {
       return usage();
     } else {
