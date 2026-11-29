@@ -206,10 +206,15 @@ LabeledLoop = IDENT ':' ( WhileStmt | LoopStmt | ForStmt ) ;
 # The one place that accepts an unsafe function's obligations.
 UnsafeBlock = 'unsafe' Block ;
 
+# The head of an `if`, a `while` or a `match` has no parentheses, and a block
+# follows it. A parenthesized head is a NoStructExpr also, so `if (c) { }`
+# stays valid. The last IfStmt alternative is the older form, in which one
+# statement can follow the parenthesized condition.
 IfStmt      = 'if' 'let' ArmPatterns '=' NoStructExpr Stmt [ 'else' Stmt ] [ ';' ]
+            | 'if' NoStructExpr Block [ 'else' Stmt ] [ ';' ]
             | 'if' '(' Expr ')' Stmt [ 'else' Stmt ] [ ';' ]
             ;
-WhileStmt   = 'while' '(' Expr ')' Block ;
+WhileStmt   = 'while' NoStructExpr Block ;
 LoopStmt    = 'loop' Block ;
 
 ForStmt     = 'for' ForBinding 'in' NoStructExpr Block ;
@@ -221,7 +226,7 @@ ForStmt     = 'for' ForBinding 'in' NoStructExpr Block ;
 # value for an `@` binding to name and one is rejected there.
 ForBinding  = BindPattern | IDENT ;
 
-MatchStmt   = 'match' '(' Expr ')' '{' [ MatchArm { ',' MatchArm } [ ',' ] ] '}' [ ';' ] ;
+MatchStmt   = 'match' NoStructExpr '{' [ MatchArm { ',' MatchArm } [ ',' ] ] '}' [ ';' ] ;
 MatchArm    = ArmPatterns [ 'when' Expr ] '=>' ArmBody ;
 ArmPatterns = Pattern { '|' Pattern } ;
 ArmBody     = ValueBlock | Expr ;
@@ -380,10 +385,11 @@ TypeArgList = TypeArgItem { ',' TypeArgItem } [ ',' ] ;
 TypeArgItem = Type | NUMBER ;
 
 # NoStructExpr is Expr with the brace-suffixed struct literal withheld,
-# for the positions where a `{` opens a block instead: `for x in E {`
-# and `if let P = E {`. Merely aliasing Pipe would still
-# let StructLit consume an empty body. Keep the precedence ladder but
-# withhold brace-suffixed literals from every unparenthesized operand.
+# for the positions where a `{` opens a block instead: `for x in E {`,
+# `if let P = E {`, and the head of an `if`, a `while` or a `match`.
+# Merely aliasing Pipe would still let StructLit consume an empty body.
+# Keep the precedence ladder but withhold brace-suffixed literals from
+# every unparenthesized operand.
 NoStructExpr
             = NoStructPipe ;
 NoStructPipe = NoStructRange { '|>' NoStructRange } ;
@@ -437,9 +443,9 @@ NoStructPrimary
             | Name
             ;
 
-IfExpr      = 'if' ( '(' Expr ')' | 'let' ArmPatterns '=' NoStructExpr )
+IfExpr      = 'if' ( 'let' ArmPatterns '=' NoStructExpr | NoStructExpr )
               ValueBlock 'else' ( IfExpr | ValueBlock ) ;
-MatchExpr   = 'match' '(' Expr ')' '{' [ MatchExprArm { ',' MatchExprArm } [ ',' ] ] '}' ;
+MatchExpr   = 'match' NoStructExpr '{' [ MatchExprArm { ',' MatchExprArm } [ ',' ] ] '}' ;
 MatchExprArm
             = ArmPatterns [ 'when' Expr ] '=>' ( ValueBlock | Expr ) ;
 

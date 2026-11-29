@@ -42,6 +42,7 @@ function check(ctx: usize): void {
   let mic: audio.Stream = audio.capture(48000);
   let read = 0;
   if (mic.start()) {
+    log_format("capture", mic.stream_format());
     for k in 0..25 {
       read += mic.read(960, 200).len();
     }
@@ -52,6 +53,7 @@ function check(ctx: usize): void {
   let speaker: audio.Stream = audio.playback(48000);
   let wrote = 0;
   if (speaker.start()) {
+    log_format("playback", speaker.stream_format());
     wrote = tone.play(960, 1, 60, (samples: [i32], ms: i32): i32 => speaker.write(samples, ms));
     log_pending("playback", speaker.pending_frames());
     log_anchor(speaker);
@@ -71,6 +73,7 @@ function play_music(): void {
   let wrote = 0;
   let again = 0;
   if (music.start()) {
+    log_format("music", music.stream_format());
     let send = (samples: [i32], ms: i32): i32 => music.write(samples, ms);
     wrote = tone.play(882, 2, 50, send);
     log_pending("music", music.pending_frames());
@@ -110,4 +113,12 @@ function log_underruns(name: string, count: Option[i32]): void {
 function log_pending(name: string, count: Option[i64]): void {
   let reading = match (count) { Some(n) => n.to_string(), None => "unavailable" };
   log.warn("audiotest: " + name + " pending frames " + reading);
+}
+
+function log_format(name: string, format: Option[audio.StreamFormat]): void {
+  let reading = match (format) {
+    Some(f) => "channels " + f.channels.to_string() + " sample_format " + f.sample_format.to_string(),
+    None => "unavailable",
+  };
+  log.warn("audiotest: " + name + " stream format " + reading);
 }

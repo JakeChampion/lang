@@ -16,6 +16,10 @@ REFERENCE_REVISION = "ffb2d2cb74a1de60819b21b939f7209aa53e91c1"
 REFERENCE_SHA256 = "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a"
 
 
+PORTRAIT = Path(__file__).with_name("fixtures") / "astronaut-32x32.rgb"
+PORTRAIT_SHA256 = "de7644cedc754783efd9d94dbe8989a4a7ed48868ca0f14c1f454331fbf4d36d"
+
+
 class Descriptor(ctypes.Structure):
     _fields_ = [("width", ctypes.c_uint), ("height", ctypes.c_uint),
                 ("channels", ctypes.c_ubyte), ("colorspace", ctypes.c_ubyte)]
@@ -38,7 +42,12 @@ def fixtures():
                         raw = bytes((i * 17 + i // channels) % 256 for i in range(size))
                     else:
                         raw = bytes(rng.randrange(256) for _ in range(size))
-                    yield Descriptor(width, height, channels, color), raw
+                    yield pattern, Descriptor(width, height, channels, color), raw
+
+    raw = PORTRAIT.read_bytes()
+    if len(raw) != 32 * 32 * 3 or hashlib.sha256(raw).hexdigest() != PORTRAIT_SHA256:
+        raise ValueError("unexpected astronaut RGB fixture")
+    yield "nasa-astronaut", Descriptor(32, 32, 3, 0), raw
 
 
 def main():
@@ -55,7 +64,7 @@ def main():
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     assert digest(args.reference_header) == REFERENCE_SHA256, "reference header hash differs"
-    inputs = [image / "packages/codecs/qoi/qoi.fern", image / "packages/pixels/pixels.fern", Path(__file__).resolve()]
+    inputs = [image / "packages/codecs/qoi/qoi.fern", image / "packages/pixels/pixels.fern", Path(__file__).resolve(), PORTRAIT]
     frozen = {str(p): digest(p) for p in inputs}
     compiler_hash = digest(args.fern)
     wrapper = out / "reference.c"
@@ -76,14 +85,14 @@ def main():
     lines = ['import "./packages/codecs/qoi/qoi";', 'import "std/hex";']
     expected = []
     manifest = []
-    for i, (desc, raw) in enumerate(fixtures()):
+    for i, (name, desc, raw) in enumerate(fixtures()):
         length = ctypes.c_int()
         pointer = ref.qoi_encode(ctypes.c_char_p(raw), ctypes.byref(desc), ctypes.byref(length))
         assert pointer and length.value > 22
         encoded = ctypes.string_at(pointer, length.value)
         ref.reference_free(pointer)
         expected.append((desc, raw))
-        manifest.append(dict(width=desc.width, height=desc.height, channels=desc.channels,
+        manifest.append(dict(fixture=name, width=desc.width, height=desc.height, channels=desc.channels,
                              colorspace=desc.colorspace, raw_sha256=hashlib.sha256(raw).hexdigest(),
                              encoded_sha256=hashlib.sha256(encoded).hexdigest()))
         array = '[' + ','.join(str(b) for b in encoded) + ']'

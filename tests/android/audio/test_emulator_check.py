@@ -92,6 +92,16 @@ class TimestampDiagnostics(unittest.TestCase):
                     self.assertEqual(any(p.search(line) for p in audio.LINES),
                                      value in ("0", "4294967296", "unavailable"))
 
+    def test_stream_format(self):
+        for stream, channels in (("capture", 1), ("playback", 1), ("music", 2)):
+            prefix = f"audiotest: {stream} stream format "
+            for text, valid in ((f"channels {channels} sample_format 1", True),
+                                (f"channels {3-channels} sample_format 1", False),
+                                (f"channels {channels} sample_format 2", False),
+                                ("unavailable", False)):
+                with self.subTest(stream=stream, text=text):
+                    self.assertEqual(any(pattern.search(prefix + text) for pattern in audio.LINES), valid)
+
     def test_complete_playback(self):
         for full in (
             'audiotest: playback rate 48000, wrote 24000 samples',
