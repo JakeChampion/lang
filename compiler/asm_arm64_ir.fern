@@ -7291,6 +7291,7 @@ function arm64_fork_mark(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    tbnz w0, #31, " + failed.name + "\n");
   s = s.write("    adrp x1, __fern_heap_ptr\n    add x1, x1, :lo12:__fern_heap_ptr\n    ldr x1, [x1]\n");
   s = s.write("    adrp x2, __fern_fork_mark\n    add x2, x2, :lo12:__fern_fork_mark\n    str x1, [x2]\n");
+  s = s.write("    adrp x2, __fern_last_reclaimed\n    add x2, x2, :lo12:__fern_last_reclaimed\n    str xzr, [x2]\n");
   return s.write(failed.name + ":\n");
 }
 
@@ -7305,10 +7306,12 @@ function emit_large_reclaim(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    stp x0, x1, [sp, #-48]!\n    stp x2, x3, [sp, #16]\n    str x8, [sp, #32]\n");
   s = s.write("    adrp x1, __fern_fork_mark\n    add x1, x1, :lo12:__fern_fork_mark\n    ldr x1, [x1]\n");
   s = s.write("    cmp x2, x1\n    b.hs .Lreclaim_kept\n");
+  s = s.write("    adrp x3, __fern_last_reclaimed\n    add x3, x3, :lo12:__fern_last_reclaimed\n    ldr x1, [x3]\n    cmp x2, x1\n    b.eq .Lreclaim_kept\n");
   s = s.write("    add x1, x2, x0\n    lsr x1, x1, #16\n    lsl x1, x1, #16\n");
   s = s.write("    lsr x3, x2, #16\n    add x3, x3, #1\n    lsl x3, x3, #16\n");
   s = s.write("    cmp x1, x3\n    b.ls .Lreclaim_kept\n");
   s = s.write("    sub x1, x1, x3\n    mov x0, x3\n    mov x2, #4\n    mov x8, #233\n").svc(233);
+  s = s.write("    cbnz x0, .Lreclaim_kept\n    ldr x2, [sp, #16]\n    adrp x3, __fern_last_reclaimed\n    add x3, x3, :lo12:__fern_last_reclaimed\n    str x2, [x3]\n");
   s = s.write(".Lreclaim_kept:\n");
   s = s.write("    ldr x8, [sp, #32]\n    ldp x2, x3, [sp, #16]\n    ldp x0, x1, [sp], #48\n    ret\n");
   return s;
@@ -10987,6 +10990,9 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   s = s.write("__fern_large_freelist: .skip 20480\n");
   s = s.write("    .align 3\n");
   s = s.write("__fern_fork_mark: .quad 0\n");
+  if (fork_reclaim(s)) {
+    s = s.write("__fern_last_reclaimed: .quad 0\n");
+  }
   s = s.write("    .align 3\n");
   s = s.write("__fern_freelist_shadow: .skip 524288\n");
   s = s.write("    .align 3\n");
