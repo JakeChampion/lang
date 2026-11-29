@@ -436,7 +436,17 @@ function warn(msg: string): void {
 }
 
 function q(s: string): string {
-  return gnu.quote(s);
+  return quote_for_locale(s, locale.utf8());
+}
+
+function quote_for_locale(s: string, wide: boolean): string {
+  if (!wide) {
+    return gnu.quote(s);
+  }
+  if (s.is_ascii_only()) {
+    return "‘" + gnu.quote_style(s, 7) + "’";
+  }
+  return gnu.quote_utf8(s, libc_ctype.class_ranges("print"));
 }
 
 // The text of an error, as GNU find writes it after a file name.
@@ -1121,7 +1131,12 @@ function regextype_option(own ps0: Parser): Parser {
   let (t, ps) = arg_of(ps0, "-regextype");
   let k = regextype_named(t);
   if (k < 0) {
-    fail("Unknown regular expression type " + q(t) + "; valid types are 'findutils-default', 'ed', 'emacs', 'gnu-awk', 'grep', 'posix-awk', 'awk', 'posix-basic', 'posix-egrep', 'egrep', 'posix-extended', 'posix-minimal-basic', 'sed'.");
+    let names: string[] = [];
+    let wide = locale.utf8();
+    for name in ["findutils-default", "ed", "emacs", "gnu-awk", "grep", "posix-awk", "awk", "posix-basic", "posix-egrep", "egrep", "posix-extended", "posix-minimal-basic", "sed"] {
+      names = names.append(quote_for_locale(name, wide));
+    }
+    fail("Unknown regular expression type " + quote_for_locale(t, wide) + "; valid types are " + names.join(", ") + ".");
   }
   ps = Parser { ...ps, o: Opts { ...ps.o, regextype: k } };
   return add_node(ps, node(P_TRUE), "-regextype");

@@ -32,6 +32,12 @@ func findCases(t *testing.T) []invocation {
 	shared := findSharedTree(t)
 	many := findManyTree(t)
 	var cases []invocation
+	for _, locale := range []string{"C", "C.UTF-8"} {
+		for _, operand := range []string{"猫's’", "word\n", "bad\xff"} {
+			cases = append(cases, invocation{name: "find depth quotes " + locale + " " + operand,
+				args: []string{"-maxdepth", operand}, dir: shared, env: []string{"LC_ALL=" + locale}})
+		}
+	}
 	cases = append(cases, findFoldedNameCases(t)...)
 	cases = append(cases, findLines(shared, findTestLines)...)
 	cases = append(cases, findLines(shared, findPrintfLines)...)
