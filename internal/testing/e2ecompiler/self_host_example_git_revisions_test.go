@@ -180,3 +180,20 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 		})
 	}
 }
+
+func TestSelfHostExampleGitShellQuote(t *testing.T) {
+	oracle := gitOracle(t)
+	cli := buildSelfHostCLI(t)
+	dir := t.TempDir()
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		port := gitPort(t, cli, target)
+		for _, args := range [][]string{nil, {""}, {"a b", "a'!b", "'!", "\t\n", "--", "--verify", "\xff"}} {
+			cmd := append([]string{"rev-parse", "--sq-quote"}, args...)
+			want, wantErr, wantCode := oracle.run(t, dir, "", cmd...)
+			got, gotErr, gotCode := port.run(t, dir, "", cmd...)
+			if got != want || gotErr != wantErr || gotCode != wantCode {
+				t.Errorf("%s %q: got (%q, %q, %d), want (%q, %q, %d)", target, args, got, gotErr, gotCode, want, wantErr, wantCode)
+			}
+		}
+	}
+}
