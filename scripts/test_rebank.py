@@ -45,12 +45,12 @@ class RebankTest(unittest.TestCase):
         _, out = run("# a/x.ir 1\na/x.ir\t100\n", "a/x.ir 110\n")
         self.assertEqual(out, "# a/x.ir 1\na/x.ir\t110\n")
 
-    def test_max_drift_holds_a_large_move_and_makes_a_small_one(self):
-        r, out = run("a/x.ir\t1000\na/y.ir\t1000\na/z.ir\t1000\n", "a/x.ir 1050\na/y.ir 1051\na/z.ir 900\n", "--max-drift", "5")
+    def test_max_drift_holds_a_large_rise_and_makes_each_other_move(self):
+        r, out = run("a/x.ir\t1000\na/y.ir\t1000\na/z.ir\t1000\n", "a/x.ir 1050\na/y.ir 1051\na/z.ir 500\n", "--max-drift", "5")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(out, "a/x.ir\t1050\na/y.ir\t1000\na/z.ir\t1000\n")
+        self.assertEqual(out, "a/x.ir\t1050\na/y.ir\t1000\na/z.ir\t500\n")
         self.assertIn("held a/y.ir 1000 -> 1051", r.stdout)
-        self.assertIn("held a/z.ir 1000 -> 900", r.stdout)
+        self.assertNotIn("a/z.ir", r.stdout)
 
 
 if __name__ == "__main__":
