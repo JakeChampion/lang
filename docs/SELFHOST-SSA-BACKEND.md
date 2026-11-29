@@ -661,7 +661,7 @@ one. Calls and the scratch registers of the emitter do not touch a saved
 register, so no other check is necessary. The copies with the most weight
 take the free registers first.
 
-In `bench/deflate_encode`, the token loop of `std/deflate` is spliced into
+In `bench/deflate_encode.fern`, the token loop of `std/deflate` is spliced into
 `main`. The array that the loop scans lives for the whole of `main`. The
 entry split gives that array a register in the loop.
 
