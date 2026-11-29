@@ -246,7 +246,7 @@ aarch64/byte_copy_with.dr	3127460
 aarch64/call_overhead.dr	187566
 aarch64/closure_call.dr	4842023
 aarch64/deflate_decode.dr	2802497
-aarch64/deflate_encode.dr	5944729
+aarch64/deflate_encode.dr	5604411
 aarch64/enum_match.dr	225004
 aarch64/gather_many.dr	9750914
 aarch64/hex_decode.dr	24275034
