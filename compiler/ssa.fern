@@ -3279,11 +3279,11 @@ function with_entry_homes(f: SFunc, a: Alloc, copies: EntryCopy[]): EntryHomes {
     hi = hi.append(moved(los, c.hi));
   }
   let cold: i32[] = [];
-  let next = 0;
   for i in 0..a.cold.len() {
-    while (next < los.len() && los[next] == i) {
-      cold = cold.append(COLD_NONE);
-      next += 1;
+    for at in los {
+      if (at == i) {
+        cold = cold.append(COLD_NONE);
+      }
     }
     cold = cold.append(a.cold[i]);
   }
@@ -3291,16 +3291,12 @@ function with_entry_homes(f: SFunc, a: Alloc, copies: EntryCopy[]): EntryHomes {
   return EntryHomes { f: SFunc { ...f, blocks: blocks, nvals: f.nvals + order.len() }, alloc: out };
 }
 
-// Position `x` after the copies at the sorted positions `los` go in.
+// Position `x` after the copies at the positions `los` go in.
 function moved(los: i32[], x: i32): i32 {
   if (x < 0) {
     return x;
   }
-  let n = 0;
-  while (n < los.len() && los[n] <= x) {
-    n += 1;
-  }
-  return x + n;
+  return x + los.filter((at: i32): boolean => at <= x).len();
 }
 
 // The plans in the order that entry_homes gives them registers.
