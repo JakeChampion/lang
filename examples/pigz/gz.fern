@@ -1162,7 +1162,11 @@ pub function copy_rest(own f: Feed, out: (u8[]) => Result[void, Fail]): Result[i
     if (f.buf.len() == f.at) {
       return Ok(total);
     }
-    let part = __bytes_into(__alloc_u8(f.buf.len() - f.at), 0, f.buf, f.at, f.buf.len() - f.at);
+    let part = if (f.at == 0) {
+      f.buf
+    } else {
+      __bytes_into(__alloc_u8(f.buf.len() - f.at), 0, f.buf, f.at, f.buf.len() - f.at)
+    };
     out(part)?;
     total += part.len() as i64;
     f = Feed { ...f, at: f.buf.len() };

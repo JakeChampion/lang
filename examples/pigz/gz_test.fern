@@ -519,6 +519,30 @@ function test_combine(): test.TestOutcome {
   return test.assert_eq_array([crc, adler, long_crc], [373007178u32, 2881871880u32, 0x53f98ec0u32]);
 }
 
+function test_copy_rest(): test.TestOutcome {
+  let read = cell_new(false);
+  let feed = gz.feed_of((n: i32): Result[u8[], gz.Fail] => {
+    if (read.get()) {
+      return Ok([]);
+    }
+    read.set(true);
+    return Ok([4u8, 5u8]);
+  });
+  let chunks = cell_new([] as u8[][]);
+  let got = gz.copy_rest(gz.Feed { ...feed, buf: [1u8, 2u8, 3u8], at: 1 }, (part: u8[]): Result[void, gz.Fail] => {
+    chunks.set(chunks.get().append(part));
+    return Ok(());
+  });
+  let Ok(size) = got else {
+    return test.fail("copy failed");
+  };
+  let kept = chunks.get();
+  if (size != 4i64 || kept.len() != 2) {
+    return test.fail("unexpected byte or chunk count");
+  }
+  return test.assert_eq_array(kept[0].concat(kept[1]), [2u8, 3u8, 4u8, 5u8]);
+}
+
 function test_fitted(): test.TestOutcome {
   let mib = 1048576i64;
   let block = 131072;
@@ -555,6 +579,7 @@ function main(): i32 {
   r = r.it("the lines of a listing", test_list);
   r = r.it("a zip header gives its name and its time as pigz does", test_zip_header);
   r = r.it("the checks of two runs combine", test_combine);
+  r = r.it("a passthrough sink can retain partial and complete chunks", test_copy_rest);
   r = r.it("the jobs near the end of a known input are small", test_fitted);
   r = r.it("refill keeps unread bytes across short reads", test_feed_refill);
   return r.finish();
