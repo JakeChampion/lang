@@ -203,18 +203,20 @@ function misplaced_separator(src: string, begin: i32, end: i32, n: i32): boolean
 }
 
 function without_separators(text: string): string {
-  if (__memchr(text, 95, 0) < 0) {
+  let first = __memchr(text, 95, 0);
+  if (first < 0) {
     return text;
   }
-  let out = "";
-  let from = 0;
-  for at in 0..text.len() {
-    if (text[at] == b'_') {
-      out += slice_unchecked(text, from, at);
-      from = at + 1;
+  let bytes = text.bytes();
+  let dest = first;
+  for i in first + 1..text.len() {
+    let digit = text[i];
+    if (digit != b'_') {
+      bytes = bytes.with(dest, digit);
+      dest += 1;
     }
   }
-  return out + slice_unchecked(text, from, text.len());
+  return unsafe { string_from_bytes_unchecked(bytes.truncate(dest)) };
 }
 
 function separator_message(): string {
