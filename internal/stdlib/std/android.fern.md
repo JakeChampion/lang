@@ -26,7 +26,7 @@ A module that makes more than one Java object of one listener class can tell the
 
 A lock of the process guards the live loop. `start`, `tell` and the end of a loop with no activity take it, so a new activity does not take over a loop that ends.
 
-The module calls Java for the directories, the permissions, the Intent of the activity, the volume, the time zone, the languages and the font scale through `std/android/bindings`, which `jnibind` writes from `bindings.spec`. The calls for the system bars, the display mode, the orientation, the brightness of the window, picture-in-picture, the system properties and the API level go through it also. The other Java calls of the module are JNI calls that name each class and each method as text.
+The module calls Android SDK methods through `std/android/bindings`, which `jnibind` generates from `bindings.spec`. This includes accessibility events and nodes. The callback classes supplied by the APK are loaded with the activity's class loader and store the native context in their `fern` field.
 
 ## Contracts
 
@@ -2619,15 +2619,6 @@ function replaced_text(e: usize, edits: bindings.EditTextClass, texts: bindings.
   return Ok(updated.ref != 0 as usize);
 }
 
-function call_bool(e: usize, obj: usize, name: string, sig: string, values: usize[]): boolean {
-  let class: usize = jni.get_object_class(e, obj);
-  let args: usize = jni.jvalues(values);
-  let got: i32 = jni.call_boolean_method_a(e, obj, jni.get_method_id(e, class, name, sig), args);
-  jni.free_buffer(args);
-  let a: usize = jni.delete_local_ref(e, class);
-  return got != 0;
-}
-
 // Ends the requests on Destroy, on the UI thread: it stops the looper watching
 // the pipe, frees the requests that wait in it, closes it, and releases the
 // views of the requests.
@@ -3274,13 +3265,6 @@ function new_plain(e: usize, class: usize): usize {
   return obj;
 }
 
-function call_static(e: usize, class: usize, name: string, sig: string, values: usize[]): usize {
-  let args: usize = jni.jvalues(values);
-  let got: usize = jni.call_static_object_method_a(e, class, jni.get_static_method_id(e, class, name, sig), args);
-  jni.free_buffer(args);
-  return got;
-}
-
 // The class name that tells the service the role of an item.
 function item_class(it: Item): string {
   if ((it.actions & ACCESS_CLICK) != 0) {
@@ -3292,36 +3276,51 @@ function item_class(it: Item): string {
 // Sends the accessibility event `kind` for the item `id` from the view that
 // holds the tree.
 function send_item_event(ctx: usize, e: usize, id: i32, kind: i32): void {
+  let _ = dispatch_item_event(ctx, e, id, kind);
+}
+
+function dispatch_item_event(ctx: usize, e: usize, id: i32, kind: i32): Result[void, jni.JavaError] {
+  if (!jni.push_local_frame(e, 16)) {
+    return Ok(());
+  }
+  defer end_frame(e);
+  let events = bindings.accessibility_event_class(e)?;
+  defer events.release(e);
+  let ev = events.obtain(e, kind)?;
+  if (ev.is_null()) {
+    return Ok(());
+  }
+  let record = ev.as_accessibility_record();
+  let records = bindings.accessibility_record_class(e)?;
+  defer records.release(e);
+  let contexts = bindings.context_class(e)?;
+  defer contexts.release(e);
+  let package = contexts.get_package_name(e, bindings.Context { ref: activity_object(ctx) })?;
+  events.set_package_name(e, ev, bindings.CharSequence { ref: jni.checked_string(e, package)? })?;
   unsafe {
-    let host: usize = Context.c_load_host(ctx);
-    let obj: usize = NativeActivity.c_load_clazz(Context.c_load_activity(ctx));
-    let class: usize = jni.find_class(e, "android/view/accessibility/AccessibilityEvent");
-    let ev: usize = call_static(e, class, "obtain", "(I)Landroid/view/accessibility/AccessibilityEvent;", [kind as usize]);
-    let pkg: usize = jni.call_object(e, obj, "getPackageName", "()Ljava/lang/String;", []);
-    let named = jni.call_void(e, ev, "setPackageName", "(Ljava/lang/CharSequence;)V", [pkg]);
-    let off = item_offset(Context.c_load_tree(ctx), id);
+    let tree = Context.c_load_tree(ctx);
+    let off = item_offset(tree, id);
     if (off >= 0) {
-      let it = item_at(Context.c_load_tree(ctx), off);
-      let cls: usize = jni.new_string(e, item_class(it));
-      let classed = jni.call_void(e, ev, "setClassName", "(Ljava/lang/CharSequence;)V", [cls]);
-      let list: usize = jni.call_object(e, ev, "getText", "()Ljava/util/List;", []);
-      let text: usize = jni.new_string(e, it.text);
-      let added = call_bool(e, list, "add", "(Ljava/lang/Object;)Z", [text]);
-      for r in [text, list, cls] {
-        let d: usize = jni.delete_local_ref(e, r);
-      }
+      let it = item_at(tree, off);
+      records.set_class_name(e, record, bindings.CharSequence { ref: jni.checked_string(e, item_class(it))? })?;
+      let list = records.get_text(e, record)?;
+      let lists = bindings.list_class(e)?;
+      defer lists.release(e);
+      let _ = lists.add(e, list, jni.Object { ref: jni.checked_string(e, it.text)? })?;
     }
-    let enabled = jni.call_void(e, ev, "setEnabled", "(Z)V", [1 as usize]);
-    let sourced = jni.call_void(e, ev, "setSource", "(Landroid/view/View;I)V", [host, id as usize]);
-    let parent: usize = jni.call_object(e, host, "getParent", "()Landroid/view/ViewParent;", []);
-    if (parent != 0 as usize) {
-      let sent = call_bool(e, parent, "requestSendAccessibilityEvent", "(Landroid/view/View;Landroid/view/accessibility/AccessibilityEvent;)Z", [host, ev]);
-    }
-    let cleared: usize = jni.exception_clear(e);
-    for r in [parent, pkg, ev, class] {
-      let d: usize = jni.delete_local_ref(e, r);
+    let host = bindings.View { ref: Context.c_load_host(ctx) };
+    records.set_enabled(e, record, true)?;
+    records.set_source(e, record, host, id)?;
+    let views = bindings.view_class(e)?;
+    defer views.release(e);
+    let parent = views.get_parent(e, host)?;
+    if (!parent.is_null()) {
+      let parents = bindings.view_parent_class(e)?;
+      defer parents.release(e);
+      let _ = parents.request_send_accessibility_event(e, parent, host, ev)?;
     }
   }
+  return Ok(());
 }
 
 // The provider of the view that holds the tree, for the delegate.
@@ -3361,78 +3360,90 @@ pub(package) function access_focus(env: usize, thiz: usize, kind: i32): usize {
 }
 
 function item_node(ctx: usize, e: usize, id: i32): usize {
+  if (!jni.push_local_frame(e, 16)) {
+    return 0 as usize;
+  }
+  let result = build_access_node(ctx, e, id).unwrap_or(0 as usize);
+  return jni.pop_local_frame(e, result);
+}
+
+function build_access_node(ctx: usize, e: usize, id: i32): Result[usize, jni.JavaError] {
   unsafe {
-    let host: usize = Context.c_load_host(ctx);
-    let tree: usize = Context.c_load_tree(ctx);
-    let class: usize = jni.find_class(e, "android/view/accessibility/AccessibilityNodeInfo");
+    let host = bindings.View { ref: Context.c_load_host(ctx) };
+    let tree = Context.c_load_tree(ctx);
+    let nodes = bindings.accessibility_node_info_class(e)?;
+    defer nodes.release(e);
+    let views = bindings.view_class(e)?;
+    defer views.release(e);
     if (id == HOST_ID) {
-      let info: usize = call_static(e, class, "obtain", "(Landroid/view/View;)Landroid/view/accessibility/AccessibilityNodeInfo;", [host]);
-      let init = jni.call_void(e, host, "onInitializeAccessibilityNodeInfo", "(Landroid/view/accessibility/AccessibilityNodeInfo;)V", [info]);
-      for off in item_offsets(tree) {
-        let child = jni.call_void(e, info, "addChild", "(Landroid/view/View;I)V", [host, __load_i32(tree + off as usize) as usize]);
+      let info = nodes.obtain_view(e, host)?;
+      if (info.is_null()) {
+        return Ok(0 as usize);
       }
-      let a: usize = jni.delete_local_ref(e, class);
-      return info;
+      views.on_initialize_accessibility_node_info(e, host, info)?;
+      for off in item_offsets(tree) {
+        nodes.add_child(e, info, host, __load_i32(tree + off as usize))?;
+      }
+      return Ok(info.ref);
     }
     let off = item_offset(tree, id);
     if (off < 0) {
-      let b: usize = jni.delete_local_ref(e, class);
-      return 0 as usize;
+      return Ok(0 as usize);
     }
     let it = item_at(tree, off);
-    let info: usize = call_static(e, class, "obtain", "(Landroid/view/View;I)Landroid/view/accessibility/AccessibilityNodeInfo;", [host, id as usize]);
-    let obj: usize = NativeActivity.c_load_clazz(Context.c_load_activity(ctx));
-    let pkg: usize = jni.call_object(e, obj, "getPackageName", "()Ljava/lang/String;", []);
-    let cls: usize = jni.new_string(e, item_class(it));
-    let text: usize = jni.new_string(e, it.text);
-    let rect_class: usize = jni.find_class(e, "android/graphics/Rect");
-    let rect_args: usize = jni.jvalues([it.x as usize, it.y as usize, (it.x + it.w) as usize, (it.y + it.h) as usize]);
-    let rect: usize = jni.new_object_a(e, rect_class, jni.get_method_id(e, rect_class, "<init>", "(IIII)V"), rect_args);
-    jni.free_buffer(rect_args);
-    let calls = [
-      ("setParent", "(Landroid/view/View;)V", [host]),
-      ("setPackageName", "(Ljava/lang/CharSequence;)V", [pkg]),
-      ("setClassName", "(Ljava/lang/CharSequence;)V", [cls]),
-      ("setText", "(Ljava/lang/CharSequence;)V", [text]),
-      ("setVisibleToUser", "(Z)V", [1 as usize]),
-      ("setEnabled", "(Z)V", [1 as usize]),
-    ];
-    for (name, sig, values) in calls {
-      let done = jni.call_void(e, info, name, sig, values);
+    let info = nodes.obtain_view_int(e, host, id)?;
+    if (info.is_null()) {
+      return Ok(0 as usize);
     }
-    // The app draws on the surface of the window, so an item has the
-    // coordinates of the window. The host view starts below the status
-    // bar. The box in the host is the item less the place of the host in
-    // the window, and the box on the screen is the item at the place of
-    // the window.
-    let place: usize = jni.new_int_array(e, 2);
-    let framed = jni.call_void(e, host, "getLocationInWindow", "([I)V", [place]);
-    let inside = jni.int_array_region(e, place, 0, 2);
-    let located = jni.call_void(e, host, "getLocationOnScreen", "([I)V", [place]);
-    let at = jni.int_array_region(e, place, 0, 2);
-    let lifted = jni.call_void(e, rect, "offset", "(II)V", [(-inside[0]) as usize, (-inside[1]) as usize]);
-    let parent = jni.call_void(e, info, "setBoundsInParent", "(Landroid/graphics/Rect;)V", [rect]);
-    let moved = jni.call_void(e, rect, "offset", "(II)V", [at[0] as usize, at[1] as usize]);
-    let screen = jni.call_void(e, info, "setBoundsInScreen", "(Landroid/graphics/Rect;)V", [rect]);
+    let contexts = bindings.context_class(e)?;
+    defer contexts.release(e);
+    let package = contexts.get_package_name(e, bindings.Context { ref: activity_object(ctx) })?;
+    nodes.set_parent(e, info, host)?;
+    nodes.set_package_name(e, info, bindings.CharSequence { ref: jni.checked_string(e, package)? })?;
+    nodes.set_class_name(e, info, bindings.CharSequence { ref: jni.checked_string(e, item_class(it))? })?;
+    nodes.set_text(e, info, bindings.CharSequence { ref: jni.checked_string(e, it.text)? })?;
+    nodes.set_visible_to_user(e, info, true)?;
+    nodes.set_enabled(e, info, true)?;
+    set_node_bounds(e, it, views, host, nodes, info)?;
     if ((it.actions & ACCESS_CLICK) != 0) {
-      let c = jni.call_void(e, info, "addAction", "(I)V", [ACCESS_CLICK as usize]);
-      let d = jni.call_void(e, info, "setClickable", "(Z)V", [1 as usize]);
+      nodes.add_action(e, info, ACCESS_CLICK)?;
+      nodes.set_clickable(e, info, true)?;
     }
     if ((it.actions & ACCESS_LONG_CLICK) != 0) {
-      let c = jni.call_void(e, info, "addAction", "(I)V", [ACCESS_LONG_CLICK as usize]);
-      let d = jni.call_void(e, info, "setLongClickable", "(Z)V", [1 as usize]);
+      nodes.add_action(e, info, ACCESS_LONG_CLICK)?;
+      nodes.set_long_clickable(e, info, true)?;
     }
     if (Context.c_load_focused(ctx) == id) {
-      let c = jni.call_void(e, info, "setAccessibilityFocused", "(Z)V", [1 as usize]);
-      let d = jni.call_void(e, info, "addAction", "(I)V", [ACTION_CLEAR_ACCESSIBILITY_FOCUS as usize]);
+      nodes.set_accessibility_focused(e, info, true)?;
+      nodes.add_action(e, info, ACTION_CLEAR_ACCESSIBILITY_FOCUS)?;
     } else {
-      let c = jni.call_void(e, info, "addAction", "(I)V", [ACTION_ACCESSIBILITY_FOCUS as usize]);
+      nodes.add_action(e, info, ACTION_ACCESSIBILITY_FOCUS)?;
     }
-    for r in [place, rect, rect_class, text, cls, pkg, class] {
-      let f: usize = jni.delete_local_ref(e, r);
-    }
-    return info;
+    return Ok(info.ref);
   }
+}
+
+// Item coordinates are relative to the window. The host starts below the
+// status bar, so its local and screen bounds use different offsets.
+function set_node_bounds(e: usize, it: Item, views: bindings.ViewClass, host: bindings.View, nodes: bindings.AccessibilityNodeInfoClass, info: bindings.AccessibilityNodeInfo): Result[void, jni.JavaError] {
+  let rects = bindings.rect_class(e)?;
+  defer rects.release(e);
+  let rect = rects.new(e, it.x, it.y, it.x + it.w, it.y + it.h)?;
+  let place = jni.Object { ref: jni.new_int_array(e, 2) };
+  jni.check(e)?;
+  if (rect.is_null() || place.ref == 0 as usize) {
+    return Err(jni.JavaError { text: "cannot allocate accessibility bounds" });
+  }
+  views.get_location_in_window(e, host, place)?;
+  let inside = jni.int_array_region(e, place.ref, 0, 2);
+  jni.check(e)?;
+  views.get_location_on_screen(e, host, place)?;
+  let at = jni.int_array_region(e, place.ref, 0, 2);
+  jni.check(e)?;
+  rects.offset(e, rect, -inside[0], -inside[1])?;
+  nodes.set_bounds_in_parent(e, info, rect)?;
+  rects.offset(e, rect, at[0], at[1])?;
+  return nodes.set_bounds_in_screen(e, info, rect);
 }
 
 // The action `action` of the service on the item `id`. It is true when the
