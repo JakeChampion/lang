@@ -4912,7 +4912,8 @@ function verify_pack(argv: string[]): i32 {
     if (x == "--" || x == "--end-of-options") {
       files = files.concat(array.slice(argv, i, argv.len()));
       break;
-    } else if (x == "--help-all") {
+    } else if (x == "--help-all" || x == "--help" && i > 1) {
+      // Git handles a leading --help in its manual-page dispatcher.
       put_line(VERIFY_PACK_USAGE);
       return 0;
     } else if (x == "--verbose" || x == "--no-verbose") {
