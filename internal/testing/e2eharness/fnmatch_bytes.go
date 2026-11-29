@@ -9,12 +9,15 @@ import (
 
 var localImport = regexp.MustCompile(`(?m)^import "\./([a-z0-9_]+)";`)
 
-func WriteFnmatchBytesFixture(t testing.TB) string {
+// CopyCoreutilsLib copies the named modules of coreutils/lib to dir, with
+// each module of coreutils/lib that they import, at any depth.
+func CopyCoreutilsLib(t testing.TB, dir string, names ...string) {
 	t.Helper()
-	dir := t.TempDir()
-	// fnmatch and each module of coreutils/lib that it imports, at any depth.
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	copied := map[string]bool{}
-	for todo := []string{"fnmatch"}; len(todo) > 0; todo = todo[1:] {
+	for todo := names; len(todo) > 0; todo = todo[1:] {
 		name := todo[0]
 		if copied[name] {
 			continue
@@ -31,6 +34,12 @@ func WriteFnmatchBytesFixture(t testing.TB) string {
 			todo = append(todo, string(m[1]))
 		}
 	}
+}
+
+func WriteFnmatchBytesFixture(t testing.TB) string {
+	t.Helper()
+	dir := t.TempDir()
+	CopyCoreutilsLib(t, dir, "fnmatch")
 	source := `import "./fnmatch";
 import "std/string";
 function main(): i32 {
