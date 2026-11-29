@@ -1,0 +1,82 @@
+// The local header format of git cat-file. Literal bytes pass through unchanged.
+import "./objects";
+
+pub const DEFAULT: string = "%(objectname) %(objecttype) %(objectsize)";
+
+pub struct Piece { text: string, atom: boolean }
+
+pub struct Format { standard: boolean, pieces: Piece[], rest: boolean, disk: boolean, base: boolean }
+
+pub function parse(text: string): Result[Format, string] {
+  let f = Format { standard: text == DEFAULT, pieces: [], rest: false, disk: false, base: false };
+  if (f.standard) {
+    return Ok(f);
+  }
+  let start = 0;
+  let i = 0;
+  while (i + 1 < text.len()) {
+    if (text[i] != b'%' || text[i + 1] != b'%' && text[i + 1] != b'(') {
+      i += 1;
+      continue;
+    }
+    if (i > start) {
+      f = Format { ...f, pieces: f.pieces.append(Piece { text: objects.part(text, start, i), atom: false }) };
+    }
+    if (text[i + 1] == b'%') {
+      f = Format { ...f, pieces: f.pieces.append(Piece { text: "%", atom: false }) };
+      i += 2;
+    } else {
+      let end = i + 2;
+      while (end < text.len() && text[end] != b')') {
+        end += 1;
+      }
+      if (end == text.len()) {
+        return Err("bad cat-file format: element '" + objects.part(text, i + 1, end) + "' does not end in ')'");
+      }
+      let atom = objects.part(text, i + 2, end);
+      if (!["objectname", "objecttype", "objectmode", "objectsize", "objectsize:disk", "deltabase", "rest"].contains(atom)) {
+        return Err("bad cat-file format: %(" + atom + ")");
+      }
+      f = Format { ...f, pieces: f.pieces.append(Piece { text: atom, atom: true }), rest: f.rest || atom == "rest", disk: f.disk || atom == "objectsize:disk", base: f.base || atom == "deltabase" };
+      i = end + 1;
+    }
+    start = i;
+  }
+  if (start < text.len()) {
+    f = Format { ...f, pieces: f.pieces.append(Piece { text: objects.part(text, start, text.len()), atom: false }) };
+  }
+  return Ok(f);
+}
+
+pub function split(text: string): (string, string) {
+  let end = 0;
+  while (end < text.len() && text[end] != b' ' && text[end] != b'\t') {
+    end += 1;
+  }
+  let i = end;
+  while (i < text.len() && (text[i] == b' ' || text[i] == b'\t')) {
+    i += 1;
+  }
+  return (objects.part(text, 0, end), objects.part(text, i, text.len()));
+}
+
+pub function header(f: Format, hash: string, kind: string, size: i64, disk: i64, base: string, mode: string, rest: string): string {
+  if (f.standard) {
+    return hash + " " + kind + " " + size.to_string();
+  }
+  let line = "";
+  for p in f.pieces {
+    line = line + (if (!p.atom) { p.text } else {
+      match (p.text) {
+        "objectname" => hash,
+        "objecttype" => kind,
+        "objectsize" => size.to_string(),
+        "objectsize:disk" => disk.to_string(),
+        "deltabase" => base,
+        "objectmode" => mode,
+        _ => rest,
+      }
+    });
+  }
+  return line;
+}
