@@ -393,7 +393,12 @@ function expand(pieces: Piece[], name: string, indent: string, active: string[])
 pub struct Tangled { code: string, lits: i32[], shifts: i32[] }
 
 pub function is_program(src: string): boolean {
-  return chunk_defined(parse_pieces(src), "*") || parse_file_pieces(src).len() > 0;
+  for b in parse(src).blocks {
+    if (b.count > 0 && (b.kind == FILE || b.kind == CHUNK && b.name == "*")) {
+      return true;
+    }
+  }
+  return false;
 }
 
 pub function tangle(src: string): Result[Tangled, Error] {
@@ -419,12 +424,16 @@ function tangled(o: Lines): Tangled {
 }
 
 pub function unused_chunks(src: string): string[] {
-  let pieces = parse_pieces(src);
+  return unused_chunks_of(parse(src));
+}
+
+pub function unused_chunks_of(d: Doc): string[] {
+  let pieces = pieces_of(d);
   let todo: string[] = [];
   if (chunk_defined(pieces, "*")) {
     todo = todo.append("*");
   }
-  let fp = parse_file_pieces(src);
+  let fp = file_pieces_of(d);
   for i in 0..fp.len() {
     if (is_ref(fp[i].text.trim())) {
       todo = todo.append(ref_name(fp[i].text.trim()));
@@ -456,7 +465,10 @@ pub function unused_chunks(src: string): string[] {
 pub struct FilePiece { path: string, text: string, line: i32, is_entry: boolean }
 
 pub function parse_file_pieces(src: string): FilePiece[] {
-  let d = parse(src);
+  return file_pieces_of(parse(src));
+}
+
+function file_pieces_of(d: Doc): FilePiece[] {
   let pieces: FilePiece[] = [];
   for b in d.blocks {
     if (b.kind == FILE) {
@@ -501,7 +513,11 @@ function path_escapes(path: string): boolean {
 }
 
 pub function fence_line(src: string, path: string): i32 {
-  for b in parse(src).blocks {
+  return file_fence_line(parse(src), path);
+}
+
+function file_fence_line(d: Doc, path: string): i32 {
+  for b in d.blocks {
     if (b.kind == FILE && b.name == path) {
       return b.line;
     }
@@ -542,8 +558,9 @@ function expand_file(fp: FilePiece[], chunks: Piece[], path: string): Result[Lin
 pub struct FileResult { path: string, code: string, is_entry: boolean, lits: i32[], shifts: i32[] }
 
 pub function tangle_files(src: string): Result[FileResult[], Error] {
-  let chunks = parse_pieces(src);
-  let fp = parse_file_pieces(src);
+  let d = parse(src);
+  let chunks = pieces_of(d);
+  let fp = file_pieces_of(d);
   let paths = file_paths(fp);
   if (paths.len() == 0) {
     return Err(Error { msg: "literate: no `file=PATH` blocks defined (a multi-file document needs at least one ```fern file=… root)", line: 1, col: 1 });
@@ -552,7 +569,7 @@ pub function tangle_files(src: string): Result[FileResult[], Error] {
   for i in 0..paths.len() {
     let p = paths[i];
     if (path_escapes(p)) {
-      return Err(Error { msg: "literate: `file=" + p + "` must name a file below the output directory (no absolute path, no `..` segment)", line: fence_line(src, p), col: 1 });
+      return Err(Error { msg: "literate: `file=" + p + "` must name a file below the output directory (no absolute path, no `..` segment)", line: file_fence_line(d, p), col: 1 });
     }
     let o = expand_file(fp, chunks, p)?;
     results = results.append(FileResult { path: p, code: o.lines.join("\n"), is_entry: path_is_entry(fp, p), lits: o.lits, shifts: o.shifts });
