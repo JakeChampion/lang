@@ -114,6 +114,9 @@ A `Socket` held as a `Socket` is refused the same way.
 | A built-in method result that cannot hold a handle, used after the close, and a close after the last use of the map that holds the handle | accepted | `builtin_method_lends_only_to_a_holder_of_its_kind` |
 | An array that an assignment replaces after the close of its handle, used after the assignment | accepted | `handle_holder_reassigned_after_close` |
 | A holder that an assignment replaces on one branch only, used after the branches join | `E050` | `diag_e050_handle_holder_reassigned_on_one_branch` |
+| A record that an assignment gives a handle, updated from itself and used after the close of the handle | `E050` | `diag_e050_record_holder_assigned_a_handle` |
+| A record that an assignment on one branch gives a handle, used after the branches join and the close | `E050` | `diag_e050_record_holder_assigned_on_one_branch` |
+| A record that an assignment gives a handle on a branch that returns, used on the other path after the close | accepted | `record_holder_assigned_on_a_returning_branch` |
 
 The rows for `diag_e051_variant_result_borrows_its_payload` and `diag_e051_local_from_borrowing_call` close two holes that the consuming close exposed.
 
@@ -128,8 +131,9 @@ It lends its receiver and each argument to a result that can hold a handle of th
 The methods that open a file or a directory under a `Dir` are fresh.
 
 A local that an assignment gives a value keeps the loans of each of its definitions.
-This applies when its declared container names a callback or a built-in handle.
-A record with a handle field does not keep its loans across an assignment yet (#17537).
+This applies when its type can hold a callback or a built-in handle, and a record with a handle field is such a type.
+A loan that only an assignment gives counts at a use only when the assignment is on a path to that use.
+A loan that an assignment in a closure gives counts at each use, because the walk does not see when the closure runs.
 An assignment that does not read the holder replaces its whole value.
 When a lender was consumed before such an assignment, and the new value does not borrow from it, the holder no longer borrows from that lender.
 This end holds after a join only when each branch that runs on makes it.

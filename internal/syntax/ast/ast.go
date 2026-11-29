@@ -76,6 +76,9 @@ func (l LanesType) Elem() Type {
 	if l.Kind == LaneFloat {
 		return FloatType{Width: l.Width}
 	}
+	if l.Width == 64 {
+		return NumberType{Width: 64, Signed: l.Kind == LaneSigned}
+	}
 	if l.Kind == LaneUnsigned && l.Width != 16 {
 		return NumberType{Width: l.Width, Signed: false}
 	}
@@ -87,6 +90,7 @@ var IntegerLanes = []LanesType{
 	{Width: 8, Kind: LaneUnsigned}, {Width: 8, Kind: LaneSigned},
 	{Width: 16, Kind: LaneUnsigned}, {Width: 16, Kind: LaneSigned},
 	{Width: 32, Kind: LaneUnsigned}, {Width: 32, Kind: LaneSigned},
+	{Width: 64, Kind: LaneUnsigned}, {Width: 64, Kind: LaneSigned},
 }
 
 // IntegerLanesNamed is the integer lane type with the name `text`.

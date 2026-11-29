@@ -98,10 +98,13 @@ func TestSelfHostScanHoldShapeX86_64(t *testing.T) {
 	emit, run := x86ShapeHarness(t)
 	asm := emit(t, scanHoldSrc)
 	text := fnText(t, asm, "scan")
-	if got := rcIsUniqueSites(text); got != 1 {
+	// Returning the three fields can unpack a box after the loop. Count
+	// only the loop that holds the element across the call.
+	body := loopBody(t, text, regexp.MustCompile(`^\s+jmp (\.Lssa_scan_[0-9]+)$`))
+	if got := rcIsUniqueSites(body); got != 1 {
 		t.Errorf("scan: %d uniqueness tests, want 1", got)
 	}
-	if got := rcIncSites(text); got != 2 {
+	if got := rcIncSites(body); got != 2 {
 		t.Errorf("scan: %d retains, want 2 (the element, and its name in the rebuilt element)", got)
 	}
 	state := -1

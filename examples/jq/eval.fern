@@ -1777,7 +1777,7 @@ function setpath_value(v: json.JsonValue, p: json.JsonValue, x: json.JsonValue):
   let json.JArray(keys) = p else {
     return fail("Path must be specified as an array");
   };
-  return setpath(v, keys, 0, x);
+  return setpath(v, keys, x);
 }
 
 function flatten_checked(v: json.JsonValue, depth: json.JsonValue): Outputs {
@@ -2297,44 +2297,56 @@ function modify(op: string, target: filter.Ast, f: filter.Ast, x: json.JsonValue
   if (s.sig != OK) {
     return St { ...s, items: saved };
   }
-  let out = input;
-  let gone: json.JsonValue[] = [];
-  for p in ps {
+  return modify_from(op, f, x, e, k, saved, ps, 0, input, [], false, s);
+}
+
+// When the first output of |= suspends, resume at the same path with that
+// output in items. Earlier paths and pending deletions have already run.
+function modify_from(op: string, f: filter.Ast, x: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, saved: json.JsonValue[], ps: json.JsonValue[], at: i32, out: json.JsonValue, gone: json.JsonValue[], have_first: boolean, own s: St): own St {
+  for i in at..ps.len() {
+    let p = ps[i];
     let json.JArray(keys) = p else {
       continue;
     };
     if (op == "=") {
-      let next = setpath(out, keys, 0, x);
+      let next = setpath(out, keys, x);
       if (next.failed()) {
         return raised(St { ...s, items: saved }, next.error[0]);
       }
       out = next.values[0];
       continue;
     }
-    let old = getpath(out, keys, 0);
-    if (old.failed()) {
-      return raised(St { ...s, items: saved }, old.error[0]);
-    }
-    let news: json.JsonValue[] = [];
-    if (op == "|=") {
-      s = drive(first_output(f, old.values[0], e, s));
-      if (s.sig != OK) {
-        return St { ...s, items: saved };
+    let news = s.items;
+    if (!have_first) {
+      let old = getpath(out, keys, 0);
+      if (old.failed()) {
+        return raised(St { ...s, items: saved }, old.error[0]);
       }
-      news = s.items;
-    } else {
-      s = St { ...s, labels: s.labels + 1 };
-      let o = updated(op, x, old.values[0]);
-      if (o.failed()) {
-        return raised(St { ...s, items: saved }, o.error[0]);
+      if (op == "|=") {
+        s = first_output(f, old.values[0], e, s);
+        if (s.sig == BOUNCE) {
+          let resume = (own t: St): own St => modify_from(op, f, x, e, k, saved, ps, i, out, gone, true, t);
+          return St { ...s, next: s.next.append(resume) };
+        }
+        news = s.items;
+      } else {
+        s = St { ...s, labels: s.labels + 1 };
+        let o = updated(op, x, old.values[0]);
+        if (o.failed()) {
+          return raised(St { ...s, items: saved }, o.error[0]);
+        }
+        news = o.values;
       }
-      news = o.values;
     }
+    if (s.sig != OK) {
+      return St { ...s, items: saved };
+    }
+    have_first = false;
     if (news.len() == 0) {
       gone = gone.append(p);
       continue;
     }
-    let next = setpath(out, keys, 0, news[0]);
+    let next = setpath(out, keys, news[0]);
     if (next.failed()) {
       return raised(St { ...s, items: saved }, next.error[0]);
     }
@@ -2346,7 +2358,7 @@ function modify(op: string, target: filter.Ast, f: filter.Ast, x: json.JsonValue
 // The first output of `f` on `v`, alone in `items`.
 function first_output(f: filter.Ast, v: json.JsonValue, e: Env, own st: St): own St {
   let (id, s) = new_label(st);
-  return ended(id, drive(run(f, v, e, (x: json.JsonValue, own s1: St): own St => broken(St { ...s1, items: [x] }, id), St { ...s, items: [] })));
+  return ended(id, run(f, v, e, (x: json.JsonValue, own s1: St): own St => broken(St { ...s1, items: [x] }, id), St { ...s, items: [] }));
 }
 
 function updated(op: string, x: json.JsonValue, v: json.JsonValue): Outputs {
@@ -3407,35 +3419,50 @@ function join(v: json.JsonValue, sep: json.JsonValue): Outputs {
   return one(json.JString(""));
 }
 
-// An array in `v` opens while `depth` is not 0, as `_flatten` of jq 1.7 does.
+struct FlattenFrame { items: json.JsonValue[], next: i32, depth: json.JsonValue }
+
+// An array in `v` opens while `depth` is not 0, as _flatten of jq 1.7 does.
 function flatten(v: json.JsonValue, depth: json.JsonValue): Outputs {
-  let items = iterate(v);
-  if (items.failed()) {
-    return items;
+  let first = iterate(v);
+  if (first.failed()) {
+    return first;
   }
+  let items = first.values;
+  let i = 0;
+  let parents: FlattenFrame[] = [];
   let out: json.JsonValue[] = [];
-  for x in items.values {
-    let opens = false;
-    if let json.JArray(_) = x {
-      opens = order(depth, whole(0)) != 0;
-    }
-    if (!opens) {
-      out = out.append(x);
+  loop {
+    if (i == items.len()) {
+      if (parents.len() == 0) {
+        return one(json.JArray(out));
+      }
+      let last = parents.len() - 1;
+      let parent = parents[last];
+      parents = parents.truncate(last);
+      items = parent.items;
+      i = parent.next;
+      depth = parent.depth;
       continue;
     }
-    let less = subtract(depth, whole(1));
-    if (less.failed()) {
-      return less;
+    let value = items[i];
+    i += 1;
+    if let json.JArray(children) = value {
+      if (order(depth, whole(0)) != 0) {
+        let less = subtract(depth, whole(1));
+        if (less.failed()) {
+          return less;
+        }
+        if (i < items.len()) {
+          parents = parents.append(FlattenFrame { items: items, next: i, depth: depth });
+        }
+        items = children;
+        i = 0;
+        depth = less.values[0];
+        continue;
+      }
     }
-    let inner = flatten(x, less.values[0]);
-    if (inner.failed()) {
-      return inner;
-    }
-    if let json.JArray(more) = inner.values[0] {
-      out = out.concat(more);
-    }
+    out = out.append(value);
   }
-  return one(json.JArray(out));
 }
 
 function extreme_by(items: json.JsonValue[], ks: json.JsonValue[], least: boolean): json.JsonValue {
@@ -3645,48 +3672,71 @@ function contains_checked(a: json.JsonValue, b: json.JsonValue): Outputs {
   return one(json.JBool(contains(a, b)));
 }
 
-// An object holds each key of `b` with a value that contains that of `b`. An
-// array holds, for each item of `b`, an item that contains it. A string holds
-// `b` as a part. Other values are equal.
-function contains(a: json.JsonValue, b: json.JsonValue): boolean {
-  match (a) {
-    json.JObject(x) => {
-      if let json.JObject(y) = b {
-        for k in y.keys() {
-          if (!x.contains(k) || !contains(x.get_or(k, json.JNull), y.get_or(k, json.JNull))) {
-            return false;
-          }
-        }
-        return true;
-      }
-    },
-    json.JArray(x) => {
-      if let json.JArray(y) = b {
-        for want in y {
-          if (!any_contains(x, want)) {
-            return false;
-          }
-        }
-        return true;
-      }
-    },
-    json.JString(x) => {
-      if let json.JString(y) = b {
-        return x.contains(y);
-      }
-    },
-    _ => {}
-  }
-  return order(a, b) == 0;
+enum Containment {
+  Compare(json.JsonValue, json.JsonValue),
+  ObjectKeys(json.JsonObject, json.JsonObject, string[], i32),
+  ArrayItems(json.JsonValue[], json.JsonValue[], i32, i32),
 }
 
-function any_contains(items: json.JsonValue[], want: json.JsonValue): boolean {
-  for x in items {
-    if (contains(x, want)) {
-      return true;
+// Object containment needs all keys to match. Each requested array item
+// needs one matching candidate, and different items can reuse a candidate.
+function contains(a: json.JsonValue, b: json.JsonValue): boolean {
+  let pending: Containment[] = [Compare(a, b)];
+  let matched = true;
+  while (pending.len() > 0) {
+    let last = pending.len() - 1;
+    let task = pending[last];
+    pending = pending.truncate(last);
+    match (task) {
+      Compare(left, right) => {
+        matched = false;
+        match (left) {
+          json.JObject(x) => {
+            if let json.JObject(y) = right {
+              matched = true;
+              pending = pending.append(ObjectKeys(x, y, y.keys(), 0));
+            }
+          },
+          json.JArray(x) => {
+            if let json.JArray(y) = right {
+              pending = pending.append(ArrayItems(x, y, 0, -1));
+            }
+          },
+          json.JString(x) => {
+            if let json.JString(y) = right {
+              matched = x.contains(y);
+            }
+          },
+          _ => {
+            matched = order(left, right) == 0;
+          }
+        }
+      },
+      ObjectKeys(x, y, keys, at) => {
+        if (matched && at < keys.len()) {
+          let key = keys[at];
+          matched = x.contains(key);
+          if (matched) {
+            pending = pending.append(ObjectKeys(x, y, keys, at + 1));
+            pending = pending.append(Compare(x.get_or(key, json.JNull), y.get_or(key, json.JNull)));
+          }
+        }
+      },
+      ArrayItems(x, y, want, candidate) => {
+        if (matched) {
+          want += 1;
+          candidate = -1;
+        }
+        candidate += 1;
+        matched = want == y.len();
+        if (!matched && candidate < x.len()) {
+          pending = pending.append(ArrayItems(x, y, want, candidate));
+          pending = pending.append(Compare(x[candidate], y[want]));
+        }
+      }
     }
   }
-  return false;
+  return matched;
 }
 
 // Each place in `items` at which `part` starts.
@@ -4071,21 +4121,38 @@ function getpath(v: json.JsonValue, keys: json.JsonValue[], at: i32): Outputs {
   return getpath(child.values[0], keys, at + 1);
 }
 
-// `v` with `x` at the path `keys` from `at`. A null on the way becomes an
-// object or an array.
-function setpath(v: json.JsonValue, keys: json.JsonValue[], at: i32, x: json.JsonValue): Outputs {
-  if (at == keys.len()) {
-    return one(x);
+// Descend through the path, then rebuild its containers from the leaf up.
+function setpath(v: json.JsonValue, keys: json.JsonValue[], x: json.JsonValue): Outputs {
+  let parents: json.JsonValue[] = [];
+  let current = v;
+  for key in keys {
+    let child = index(current, key);
+    if (child.failed()) {
+      return child;
+    }
+    // A slice needs the original array for replacement. For other keys,
+    // detach the child and report an unwritable parent before descending.
+    if let json.JObject(_) = key {
+      parents = parents.append(current);
+    } else {
+      let detached = set(current, key, json.JNull);
+      if (detached.failed()) {
+        return detached;
+      }
+      parents = parents.append(detached.values[0]);
+    }
+    current = child.values[0];
   }
-  let child = index(v, keys[at]);
-  if (child.failed()) {
-    return child;
+  let out = one(x);
+  let i = parents.len();
+  while (i > 0) {
+    i -= 1;
+    out = set(parents[i], keys[i], out.values[0]);
+    if (out.failed()) {
+      return out;
+    }
   }
-  let inner = setpath(child.values[0], keys, at + 1, x);
-  if (inner.failed()) {
-    return inner;
-  }
-  return set(v, keys[at], inner.values[0]);
+  return out;
 }
 
 function set(v: json.JsonValue, k: json.JsonValue, x: json.JsonValue): Outputs {
@@ -4188,24 +4255,44 @@ function delpaths(v: json.JsonValue, paths: json.JsonValue): Outputs {
     }
     sorted_paths = sorted_paths.append(keys);
   }
-  return delete_paths(v, sorted_paths, 0);
+  return delete_paths(v, sorted_paths);
 }
 
-// `v` with no value at each of the sorted paths, which all have the same
-// keys before `at`. A run of paths with one key at `at` goes down into that
-// key, but when the first path of the run ends there, the key itself goes.
-// The keys that go leave `v` in one step, so each index is a place of `v` as
-// it was.
-function delete_paths(v: json.JsonValue, paths: json.JsonValue[][], at: i32): Outputs {
+// A suspended parent resumes at next after its child group has been edited.
+struct DeleteFrame { out: json.JsonValue, ends: json.JsonValue[], key: json.JsonValue, next: i32, stop: i32 }
+
+// Process consecutive paths with the same key together. Keep their original
+// array indices until all the children of the current container are done.
+function delete_paths(v: json.JsonValue, paths: json.JsonValue[][]): Outputs {
+  let at = 0;
+  let frames: DeleteFrame[] = [];
   let out = v;
   let ends: json.JsonValue[] = [];
   let i = 0;
-  while (i < paths.len()) {
+  let stop = paths.len();
+  loop {
+    if (i == stop) {
+      let done = delete_keys(out, ends);
+      if (done.failed() || frames.len() == 0) {
+        return done;
+      }
+      let last = frames.len() - 1;
+      let parent = frames[last];
+      frames = frames.truncate(last);
+      let next = set(parent.out, parent.key, done.values[0]);
+      if (next.failed()) {
+        return next;
+      }
+      out = next.values[0];
+      ends = parent.ends;
+      i = parent.next;
+      stop = parent.stop;
+      at -= 1;
+      continue;
+    }
     let key = paths[i][at];
-    let run: json.JsonValue[][] = [];
-    let j = i;
-    while (j < paths.len() && order(paths[j][at], key) == 0) {
-      run = run.append(paths[j]);
+    let j = i + 1;
+    while (j < stop && order(paths[j][at], key) == 0) {
       j += 1;
     }
     if (paths[i].len() == at + 1) {
@@ -4215,26 +4302,19 @@ function delete_paths(v: json.JsonValue, paths: json.JsonValue[][], at: i32): Ou
       if (child.failed()) {
         return child;
       }
-      let inner = one(json.JNull);
       if let json.JNull = child.values[0] {
-        inner = ok([]);
-      } else {
-        inner = delete_paths(child.values[0], run, at + 1);
+        i = j;
+        continue;
       }
-      if (inner.failed()) {
-        return inner;
-      }
-      if (inner.values.len() > 0) {
-        let next = set(out, key, inner.values[0]);
-        if (next.failed()) {
-          return next;
-        }
-        out = next.values[0];
-      }
+      frames = frames.append(DeleteFrame { out: out, ends: ends, key: key, next: j, stop: stop });
+      out = child.values[0];
+      ends = [];
+      stop = j;
+      at += 1;
+      continue;
     }
     i = j;
   }
-  return delete_keys(out, ends);
 }
 
 function delete_keys(v: json.JsonValue, keys: json.JsonValue[]): Outputs {

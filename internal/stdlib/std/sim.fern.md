@@ -22,7 +22,7 @@ import "std/sim";
 function main(): i32 {
   let a = sim.new(42);
   let b = sim.new(42);
-  if (a.random_i32() != b.random_i32()) { return 1; }
+  if (a.next_i32() != b.next_i32()) { return 1; }
   return 0;
 }
 ```
@@ -43,7 +43,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 function __sim_rows(table: string): string[][]>>
 
-<<6 pub function (s: Sim) random_i32(): i32>>
+<<6 pub function (s: Sim) next_i32(): i32>>
 
 <<7 impl async.Driver for Sim>>
 
@@ -168,11 +168,11 @@ function __roll(drv: Sim, n: i32): i32 {
 }
 ```
 
-### `6 pub function (s: Sim) random_i32(): i32`
+### `6 pub function (s: Sim) next_i32(): i32`
 
 ```fern
-<<6 pub function (s: Sim) random_i32(): i32>>=
-pub function (s: Sim) random_i32(): i32 {
+<<6 pub function (s: Sim) next_i32(): i32>>=
+pub function (s: Sim) next_i32(): i32 {
   let step = rand.rng_next(s.rng.get());
   s.rng.set(step.0);
   return step.1 as i32;

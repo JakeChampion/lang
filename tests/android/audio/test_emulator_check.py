@@ -1,7 +1,11 @@
 """Check that timestamp diagnostics preserve their availability distinction."""
+import hashlib
 import importlib.util
+import json
 from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('audio_emulator', Path(__file__).with_name('emulator_check.py'))
 audio = importlib.util.module_from_spec(spec)
@@ -9,6 +13,31 @@ spec.loader.exec_module(audio)
 
 
 PATTERNS = ((audio.TIMESTAMP, 'timestamp'), (audio.MUSIC_TIMESTAMP, 'music timestamp'))
+
+
+class RunIdentity(unittest.TestCase):
+    def test_record_survives_failed_install(self):
+        props = {"ro.product.model": "Pixel", "ro.build.fingerprint": "vendor/build",
+                 "ro.build.version.release": "16", "ro.build.version.sdk": "36",
+                 "ro.product.cpu.abi": "arm64-v8a"}
+
+        def fake_adb(*args):
+            if args[:2] == ("shell", "getprop"):
+                return props[args[2]] + "\n"
+            self.assertEqual(args[0], "install")
+            raise RuntimeError("install failed")
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(audio, "adb", fake_adb):
+            apk = Path(directory) / "audio.apk"
+            apk.write_bytes(b"audio test apk")
+            out = Path(directory) / "report"
+            with self.assertRaisesRegex(RuntimeError, "install failed"):
+                audio.main(apk, out)
+            self.assertEqual(json.loads((out / "run.json").read_text()), {
+                "apk_sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                "model": "Pixel", "fingerprint": "vendor/build", "android_release": "16",
+                "sdk": "36", "abi": "arm64-v8a",
+            })
 
 
 class TimestampDiagnostics(unittest.TestCase):

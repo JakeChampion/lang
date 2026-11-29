@@ -57,7 +57,9 @@ pub struct Func {
   shape_slot: boolean,
 }
 
-// schema_checked says the verifier passed records and enums; a change to either clears it.
+// A successful analysis checks field placement in both schema tables.
+// With verification on, it also verifies each schema.
+// A change to either table clears schema_checked.
 pub function checked_schema(f: Func, a: Analysis): Func {
   if (!a.ok) {
     return f;
@@ -3449,18 +3451,30 @@ function field_placement_error(f: Func): string {
 }
 
 function placement_error(f: Func): string {
-  let named = f.values.append(f.result);
-  for c in f.calls {
-    for t in c.params {
-      named = named.append(t);
-    }
-    named = named.append(c.result);
-  }
-  for t in named {
+  for t in f.values {
     let why = type_placement_error(t);
     if (why != "") {
       return why;
     }
+  }
+  let why = type_placement_error(f.result);
+  if (why != "") {
+    return why;
+  }
+  for c in f.calls {
+    for t in c.params {
+      why = type_placement_error(t);
+      if (why != "") {
+        return why;
+      }
+    }
+    why = type_placement_error(c.result);
+    if (why != "") {
+      return why;
+    }
+  }
+  if (f.schema_checked) {
+    return "";
   }
   return field_placement_error(f);
 }

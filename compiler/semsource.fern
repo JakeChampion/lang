@@ -1865,10 +1865,11 @@ function folded_i64(op: string, a: i64, b: i64): Option[i64] {
 
 function wide_fits(op: string, a: i64, b: i64): boolean {
   let most = 9223372036854775807i64;
+  let least = -most - 1i64;
   if (op == "+") {
-    return !(b > 0 && a > most - b || b < 0 && a <= -most - b);
+    return !(b > 0 && a > most - b || b < 0 && a < least - b);
   }
-  return !(b < 0 && a > most + b || b > 0 && a <= -most + b);
+  return !(b < 0 && a > most + b || b > 0 && a < least + b);
 }
 
 function folded_text(s: State, v: i64, ty: typeinfo.Type, temps: i32[], literal: boolean): Value {
@@ -8505,6 +8506,8 @@ function lane_contracts(): ssasem.Contract[] {
     "__i16x8_splat", "__i16x8_of", "__i16x8_lane", "__i16x8_bitmask", "__i16x8_min", "__i16x8_max", "__i16x8_eq", "__i16x8_ne", "__i16x8_lt", "__i16x8_and", "__i16x8_or", "__i16x8_xor", "__i16x8_select", "__i16x8_load", "__i16x8_load_view", "__i16x8_with", "__i16x8_load_ptr", "__i16x8_store", "__i16x8_shl", "__i16x8_shr", "__i16x8_add_sat", "__i16x8_sub_sat", "__i16x8_abs", "__i16x8_widen_lo", "__i16x8_widen_hi", "__i16x8_narrow", "__i16x8_narrow_u",
     "__u32x4_splat", "__u32x4_of", "__u32x4_lane", "__u32x4_bitmask", "__u32x4_min", "__u32x4_max", "__u32x4_eq", "__u32x4_ne", "__u32x4_lt", "__u32x4_and", "__u32x4_or", "__u32x4_xor", "__u32x4_select", "__u32x4_load", "__u32x4_load_view", "__u32x4_with", "__u32x4_load_ptr", "__u32x4_store", "__u32x4_shl", "__u32x4_shr", "__u32x4_narrow",
     "__i32x4_splat", "__i32x4_of", "__i32x4_lane", "__i32x4_bitmask", "__i32x4_min", "__i32x4_max", "__i32x4_eq", "__i32x4_ne", "__i32x4_lt", "__i32x4_and", "__i32x4_or", "__i32x4_xor", "__i32x4_select", "__i32x4_load", "__i32x4_load_view", "__i32x4_with", "__i32x4_load_ptr", "__i32x4_store", "__i32x4_shl", "__i32x4_shr", "__i32x4_abs", "__i32x4_narrow", "__i32x4_narrow_u",
+    "__u64x2_splat", "__u64x2_of", "__u64x2_lane", "__u64x2_bitmask", "__u64x2_eq", "__u64x2_ne", "__u64x2_lt", "__u64x2_and", "__u64x2_or", "__u64x2_xor", "__u64x2_select", "__u64x2_load", "__u64x2_load_view", "__u64x2_with", "__u64x2_load_ptr", "__u64x2_store", "__u64x2_shl", "__u64x2_shr",
+    "__i64x2_splat", "__i64x2_of", "__i64x2_lane", "__i64x2_bitmask", "__i64x2_eq", "__i64x2_ne", "__i64x2_lt", "__i64x2_and", "__i64x2_or", "__i64x2_xor", "__i64x2_select", "__i64x2_load", "__i64x2_load_view", "__i64x2_with", "__i64x2_load_ptr", "__i64x2_store", "__i64x2_shl", "__i64x2_shr",
   ];
   let out: ssasem.Contract[] = [];
   for n in names {
@@ -9682,12 +9685,15 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
     let sp = specialize_calls(fuse_pipelines(unroll_loops(reach_module(all, names, mod, opts, false), names, opts.passes.range_proofs), names, mod.funcs, opts.array_report, opts.passes), names, table, mod, opts.passes);
     names = sp.names;
     table = sp.table;
-    let inlined = inline_leaves(sp.all, names, mod, opts, sp.roots);
+    // Register-return lowering can erase the record field that supplied an
+    // array. Prove caller and field bounds while that origin is still visible.
+    let ranged = if (opts.passes.range_proofs) { caller_ranges(sp.all, names, mod) } else { sp.all };
+    let inlined = inline_leaves(ranged, names, mod, opts, sp.roots);
     table = split_contracts(table, inlined.all, names);
     laid = inlined.laid;
     all = version_loops(prune_dead_constructions(reach_module(scale_ndarray_maps(unique_loops(byte_copy_loops(unroll_bounded_loops(without_unnamed(inlined.all, names, inlined.spliced, mod), opts.passes.range_proofs))), names, mod, opts.array_report, opts.passes), names, mod, opts, true), opts.stack_phi_joins), opts.size || !opts.passes.range_proofs);
     if (opts.passes.range_proofs) {
-      all = sign_tested_reads(caller_ranges(all, names, mod));
+      all = sign_tested_reads(all);
     }
     let flat = flat_arrays(all, names, table, opts.passes);
     all = flat.all;
@@ -9929,7 +9935,10 @@ function caller_ranges(all: Produced[], names: string[], mod: parser.Module): Pr
     let f = if (direct[i]) { facts[i] } else { ssabounds.ParamFacts { ...ssabounds.no_facts(), known: known } };
     if (bodies[i] && (direct[i] && f.known() || ssabounds.uses_known(p.func, known)) && optbisect.allowed_by(sw, "caller-range", p.func.graph.name)) {
       let proven = ssabounds.proven_indices_with(p.func, f);
-      p = Produced { ...p, func: ssabounds.sign_tested_reads_with(proven, f).func, analysis: None };
+      // Form sign-only reads early when their caller supplies the upper bound.
+      // Local guards can wait until after loop versioning.
+      let ranged = if (f.has_below()) { ssabounds.sign_tested_reads_with(proven, f).func } else { proven };
+      p = Produced { ...p, func: ranged, analysis: None };
     }
     out = out.append(p);
   }
