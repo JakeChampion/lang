@@ -747,6 +747,8 @@ pub function main(): i32 {
   let o = Opts { jf1: unset(), jf2: unset(), tab: 0 - 1, delimiter: [], decode_tab: false, output_sep: " ", eol: 10, filler: "", ignore_case: false, pairs: true, unpair1: false, unpair2: false, specs: none_specs, autofmt: false, check: check_default(), header: false, seps: __alloc_u8(0) };
   let s = Scan { o: o, toks: none_toks, nfiles: 0, pending: 0 };
 
+  let bare_j1 = 0;
+  let bare_j2 = 0;
   let g = gnu.getopt_new(argv, opts, "join", help_text(), 1);
   while (true) {
     let r: (i32, gnu.OptMatch, gnu.Getopt) = g.next_argv_order();
@@ -755,7 +757,7 @@ pub function main(): i32 {
       break;
     }
     if (r.0 == 2) {
-      if (s.pending != 0 && !g.after_dashdash()) {
+      if (s.nfiles < 2 && s.pending != 0 && !g.after_dashdash()) {
         s = Scan { ...s, toks: s.toks.append(Tok { text: r.1.value, kind: s.pending }) };
         if (s.pending != 1) {
           s = Scan { ...s, pending: 0 };
@@ -785,8 +787,10 @@ pub function main(): i32 {
       s = Scan { ...s, o: Opts { ...s.o, ignore_case: true } };
     } else if (m.id == opt_j()) {
       if (m.value == "1" && glued(argv, g, m.value)) {
+        bare_j1 += 1;
         next_pending = 2;
       } else if (m.value == "2" && glued(argv, g, m.value)) {
+        bare_j2 += 1;
         next_pending = 3;
       } else {
         s = Scan { ...s, toks: s.toks.append(Tok { text: m.value, kind: tok_field_both() }) };
@@ -835,8 +839,14 @@ pub function main(): i32 {
     } else if (t.kind == 1 || t.kind == tok_ospec()) {
       s = Scan { ...s, o: Opts { ...s.o, specs: add_field_list(s.o.specs, t.text), autofmt: false } };
     } else if (t.kind == 2 || t.kind == tok_field1()) {
+      if (t.kind == 2) {
+        bare_j1 -= 1;
+      }
       s = Scan { ...s, o: set_field_1(s.o, field_number(t.text)) };
     } else if (t.kind == 3 || t.kind == tok_field2()) {
+      if (t.kind == 3) {
+        bare_j2 -= 1;
+      }
       s = Scan { ...s, o: set_field_2(s.o, field_number(t.text)) };
     } else if (t.kind == tok_field_both()) {
       let v = field_number(t.text);
@@ -855,6 +865,14 @@ pub function main(): i32 {
   }
 
   o = s.o;
+  // A bare -j1 or -j2 whose possible argument became a filename sets
+  // the join field on both sides, just like -j 1 or -j 2.
+  if (bare_j1 > 0) {
+    o = set_field_2(set_field_1(o, 0u64), 0u64);
+  }
+  if (bare_j2 > 0) {
+    o = set_field_2(set_field_1(o, 1u64), 1u64);
+  }
   if (o.jf1 == unset()) {
     o = Opts { ...o, jf1: 0 as u64 };
   }
@@ -1099,7 +1117,7 @@ function glued(argv: string[], g: gnu.Getopt, value: string): boolean {
   if (i < 0 || i >= argv.len()) {
     return false;
   }
-  return argv[i] != value;
+  return argv[i] == "-j" + value;
 }
 
 function open_input(path: string, which: i32): In {
