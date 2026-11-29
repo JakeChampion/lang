@@ -131,10 +131,10 @@ function repo_or_fail(): (refs.Repo[], i32) {
 
 const HASH_USAGE: string = "usage: git hash-object [-t <type>] [-w] [--path=<file> | --no-filters]\n                       [--stdin [--literally]] [--] <file>...\n   or: git hash-object [-t <type>] [-w] --stdin-paths [--no-filters]\n\n    -t <type>             object type\n    -w                    write the object into the object database\n    --[no-]stdin          read the object from stdin\n    --[no-]stdin-paths    read file names from stdin\n    --no-filters          store file as is without filters\n    --filters             opposite of --no-filters\n    --[no-]literally      just hash any random garbage to create corrupt objects for debugging Git\n    --[no-]path <file>    process file as it were from this path\n";
 
-struct HashArgs { write: boolean, stdin: boolean, stdin_paths: boolean, literally: boolean, kind: string, files: string[], bad: string }
+struct HashArgs { write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[], bad: string }
 
 function hash_args(argv: string[]): HashArgs {
-  let a = HashArgs { write: false, stdin: false, stdin_paths: false, literally: false, kind: "blob", files: [], bad: "" };
+  let a = HashArgs { write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [], bad: "" };
   let i = 0;
   let flags = true;
   while (i < argv.len()) {
@@ -144,13 +144,13 @@ function hash_args(argv: string[]): HashArgs {
     } else if (flags && x == "-w") {
       a = HashArgs { ...a, write: true };
     } else if (flags && (x == "--stdin" || x == "--no-stdin")) {
-      a = HashArgs { ...a, stdin: x == "--stdin" };
+      a = HashArgs { ...a, stdin_count: if (x == "--stdin") { a.stdin_count + 1 } else { 0 } };
     } else if (flags && (x == "--stdin-paths" || x == "--no-stdin-paths")) {
       a = HashArgs { ...a, stdin_paths: x == "--stdin-paths" };
     } else if (flags && x == "--no-filters") {
       // The port hashes the file contents directly.
-    } else if (flags && x == "--literally") {
-      a = HashArgs { ...a, literally: true };
+    } else if (flags && (x == "--literally" || x == "--no-literally")) {
+      a = HashArgs { ...a, literally: x == "--literally" };
     } else if (flags && x == "-t" && i + 1 < argv.len()) {
       a = HashArgs { ...a, kind: argv[i + 1] };
       i += 1;
@@ -305,14 +305,19 @@ function hash_object(argv: string[]): i32 {
   }
   let repo = setup.repo;
   if (a.stdin_paths) {
-    if (a.stdin || a.files.len() > 0) {
-      eprint(if (a.stdin) { "error: Can't use --stdin-paths with --stdin" } else { "error: Can't specify files with --stdin-paths" });
+    if (a.stdin_count > 0 || a.files.len() > 0) {
+      eprint(if (a.stdin_count > 0) { "error: Can't use --stdin-paths with --stdin" } else { "error: Can't specify files with --stdin-paths" });
       eprint(HASH_USAGE);
       return 129;
     }
     return hash_stdin_paths(a, repo);
   }
-  if (a.stdin) {
+  if (a.stdin_count > 1) {
+    eprint("error: Multiple --stdin arguments are not supported");
+    eprint(HASH_USAGE);
+    return 129;
+  }
+  if (a.stdin_count > 0) {
     let body = match (io.read_all_stdin_bytes()) {
       Ok(bytes) => bytes,
       Err(e) => {
