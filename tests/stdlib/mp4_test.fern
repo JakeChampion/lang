@@ -35,8 +35,55 @@ function complete(): test.TestOutcome {
   return test.pass();
 }
 
+// An MP4 file has no checksum, so a flipped bit can give a valid index.
+// Each packet of that index must be in the file, and a track that decodes
+// must have whole frames of finite samples.
+function mutations(): test.TestOutcome {
+  let limits = mp4.default_limits();
+  let indexed = 0;
+  let vectors = mp4_vectors.vectors();
+  for i in 0..(vectors.len() + 3) / 4 {
+    let v = vectors[i * 4];
+    let Ok(input) = ref.unpack(v.bytes) else {
+      return test.fail("fixture");
+    };
+    let seed = 6113u32 + input.len() as u32;
+    for _ in 0..8 {
+      seed = seed * 1664525u32 + 1013904223u32;
+      let at = (seed >> 8) as i32 % input.len();
+      let changed = input.with(at, input[at] ^ 1u8 << (seed & 7u32) as u8);
+      let Ok(index) = mp4.inspect(changed, limits) else {
+        continue;
+      };
+      indexed += 1;
+      for track in index.tracks {
+        for packet in track.packets {
+          if (packet.offset < 0i64 || packet.bytes < 0 || packet.offset + packet.bytes as i64 > changed.len() as i64) {
+            return test.fail(v.name + ": a packet of the mutated index is outside the file");
+          }
+        }
+      }
+      if let Ok(value) = mp4.decode_track(changed, index, 0, limits) {
+        if (value.channels < 1 || value.samples.len() % value.channels != 0) {
+          return test.fail(v.name + ": mutated track has a part of a frame");
+        }
+        for sample in value.samples {
+          if (!sample.is_finite()) {
+            return test.fail(v.name + ": nonfinite mutated sample");
+          }
+        }
+      }
+    }
+  }
+  if (indexed == 0) {
+    return test.fail("no mutated file gave an index");
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let runner = test.new("MP4 and M4A independent AAC playback");
   runner = runner.it("packet tables, track clocks, and trimmed PCM against FFmpeg", complete);
+  runner = runner.it("seeded bit mutations keep each packet in the file", mutations);
   return runner.finish();
 }
