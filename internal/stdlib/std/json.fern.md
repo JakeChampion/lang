@@ -257,11 +257,7 @@ function __json_index_new(n: i32): i32[] {
   while (cap < 2 * n) {
     cap *= 2;
   }
-  let index: i32[] = [];
-  while (index.len() < cap) {
-    index = index.append(0);
-  }
-  return index;
+  return __alloc_i32(cap);
 }
 
 function __json_index_slot(index: i32[], keys: string[], key: string, seed: i32): i32 {
