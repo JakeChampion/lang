@@ -198,6 +198,16 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			t.Run("cat-file tree path quoting", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				for _, value := range []string{"true", "false", "", "00", "invalid"} {
+					if _, stderr, code := oracle.run(t, work, "", "config", "core.quotePath", value); code != 0 {
+						t.Fatalf("setting core.quotePath: %s", stderr)
+					}
+					gitCompare(t, oracle, port, work, "", "cat-file", "-p", "HEAD:d")
+				}
+			})
 			t.Run("unrelated object directory entries", func(t *testing.T) {
 				dir := filepath.Join(top, ".git", "objects", blob[:2])
 				for _, name := range []string{"other\xff", blob[2:8] + strings.Repeat("z", len(blob)-8)} {

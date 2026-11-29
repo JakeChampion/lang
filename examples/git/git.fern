@@ -238,14 +238,14 @@ function shown_path(repo: refs.Repo[], file: string): string {
 
 // The text of `cat-file -p`: the lines of a tree, or the body of each other
 // kind.
-function pretty(raw: i32, o: objects.Object): Result[u8[], string] {
+function pretty(raw: i32, o: objects.Object, quote_high: boolean): Result[u8[], string] {
   if (o.kind == "tree") {
-    return objects.tree_text(o.body, raw);
+    return objects.tree_text(o.body, raw, quote_high);
   }
   return Ok(o.body);
 }
 
-function cat_one(r: refs.Repo, mode: string, name: string): i32 {
+function cat_one(r: refs.Repo, mode: string, name: string, quote_high: boolean): i32 {
   let found = rev.parse_to_die(r, r.store(), name);
   print_errors(found.errors);
   let hash = found.hash;
@@ -275,7 +275,7 @@ function cat_one(r: refs.Repo, mode: string, name: string): i32 {
       return fatal("Not a valid object name " + name);
     },
   };
-  match (pretty(r.width, o)) {
+  match (pretty(r.width, o, quote_high)) {
     Ok(text) => {
       put(text);
     },
@@ -357,13 +357,33 @@ function cat_batch(r: refs.Repo, contents: boolean, input_term: u8, output_term:
 // Report a missing driver value or an invalid binary setting.
 function driver_config_status(r: refs.Repo): i32 {
   if let Some(e) = userdiff.bad_entry(r.config) {
-    if (!e.bare) {
-      return fatal("bad boolean config value '" + e.value + "' for '" + e.name + "'");
-    }
-    eprint("error: " + config.missing_value(e));
-    return fatal(r.config.bad(e));
+    return bad_driver_config(r, e);
   }
   return 0;
+}
+
+function bad_driver_config(r: refs.Repo, e: config.Entry): i32 {
+  if (!e.bare) {
+    return fatal("bad boolean config value '" + e.value + "' for '" + e.name + "'");
+  }
+  eprint("error: " + config.missing_value(e));
+  return fatal(r.config.bad(e));
+}
+
+function cat_quote_high(r: refs.Repo): Result[boolean, i32] {
+  let quote_high = true;
+  for e in r.config.entries {
+    if (e.name == "core.quotepath") {
+      let v = e.maybe_bool();
+      if (v < 0) {
+        return Err(fatal("bad boolean config value '" + e.value + "' for '" + e.name + "'"));
+      }
+      quote_high = v != 0;
+    } else if (userdiff.bad_setting(e)) {
+      return Err(bad_driver_config(r, e));
+    }
+  }
+  return Ok(quote_high);
 }
 
 function cat_file(argv: string[]): i32 {
@@ -404,13 +424,11 @@ function cat_file(argv: string[]): i32 {
   if (status != 0) {
     return status;
   }
-  if (driver_config_status(repo[0]) != 0) {
-    return 128;
-  }
+  let Ok(quote_high) = cat_quote_high(repo[0]) else { return 128; };
   if (!single) {
     return cat_batch(repo[0], mode == "--batch", input_term, output_term);
   }
-  return cat_one(repo[0], mode, argv[1]);
+  return cat_one(repo[0], mode, argv[1], quote_high);
 }
 
 // ---- rev-parse ----
