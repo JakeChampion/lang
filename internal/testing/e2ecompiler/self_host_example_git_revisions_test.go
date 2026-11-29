@@ -264,6 +264,27 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					gitCompare(t, oracle, port, repo, "", "rev-parse", "HEAD@{1}")
 				}
 			})
+			t.Run("short reference names", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				if _, stderr, code := oracle.run(t, work, "", "update-ref", "refs/tags/side", "HEAD"); code != 0 {
+					t.Fatal(stderr)
+				}
+				for _, opts := range []string{
+					"--abbrev-ref HEAD", "--abbrev-ref=loose refs/tags/side", "--abbrev-ref=strict refs/tags/side",
+					"--abbrev-ref refs/heads/side", "--symbolic --abbrev-ref side", "--abbrev-ref HEAD^0",
+					"--abbrev-ref=strict --sq --not refs/heads/side", "--abbrev-ref=bad",
+				} {
+					compare(work, "rev-parse "+opts)
+				}
+				for _, value := range []string{"00", "bad", "false"} {
+					if _, stderr, code := oracle.run(t, work, "", "config", "--add", "core.warnAmbiguousRefs", value); code != 0 {
+						t.Fatal(stderr)
+					}
+					compare(work, "rev-parse --abbrev-ref side")
+					compare(work, "rev-parse --abbrev-ref=unknown")
+				}
+			})
 			t.Run("shallow boundaries", func(t *testing.T) {
 				head, stderr, code := oracle.run(t, repo, "", "rev-parse", "HEAD")
 				if code != 0 {

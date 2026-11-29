@@ -507,7 +507,7 @@ const SYMBOLIC_AS_GIVEN: i32 = 1;
 
 const SYMBOLIC_FULL: i32 = 2;
 
-struct RevParse { hidden: i32, store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, sq: boolean, symbolic: i32, reversed: boolean, count: i32, last: string, last_name: string, fallback: string }
+struct RevParse { hidden: i32, store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, sq: boolean, symbolic: i32, abbrev_ref: Option[boolean], reversed: boolean, count: i32, last: string, last_name: string, fallback: string }
 
 const REVISIONS: i32 = 1;
 
@@ -554,7 +554,7 @@ function show_rev(r: refs.Repo, p: RevParse, hash: string, name: string, exclude
     return p;
   }
   p = RevParse { ...p, fallback: "" };
-  if (p.symbolic == SYMBOLIC_FULL && name != "") {
+  if ((p.symbolic == SYMBOLIC_FULL || p.abbrev_ref != None) && name != "") {
     let (ref, message) = rev.dwim(r, name);
     if (message != "") {
       return RevParse { ...p, error: message };
@@ -562,13 +562,16 @@ function show_rev(r: refs.Repo, p: RevParse, hash: string, name: string, exclude
     if (ref.count == 0) {
       return p;
     }
-    if (ref.count > 1 && r.config.flag("core.warnambiguousrefs", true)) {
+    if (ref.count > 1 && r.warn_ambiguous.unwrap_or(true)) {
       print_errors(["error: refname '" + name + "' is ambiguous"]);
       return p;
     }
     name = ref.name;
+    if let Some(strict) = p.abbrev_ref {
+      name = refs.shorten_ref(r, name, strict);
+    }
   }
-  let shown = if (p.symbolic != 0 && name != "") { name } else if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
+  let shown = if ((p.symbolic != 0 || p.abbrev_ref != None) && name != "") { name } else if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
   if (excluded != p.reversed) {
     put("^".bytes());
   }
@@ -795,7 +798,7 @@ function rev_parse(argv: string[]): i32 {
     return status;
   }
   let r = repo[0];
-  let p = RevParse { hidden: 0, store: r.store(), error: "", short: 0, verify: false, quiet: false, sq: false, symbolic: 0, reversed: false, count: 0, last: "", last_name: "", fallback: "" };
+  let p = RevParse { hidden: 0, store: r.store(), error: "", short: 0, verify: false, quiet: false, sq: false, symbolic: 0, abbrev_ref: None, reversed: false, count: 0, last: "", last_name: "", fallback: "" };
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
@@ -851,6 +854,19 @@ function rev_parse(argv: string[]): i32 {
         p = RevParse { ...p, quiet: true };
       } else if (x == "--short" || x.starts_with("--short=")) {
         p = RevParse { ...p, short: short_length(p.store, x), verify: true, hidden: p.hidden | FLAGS | NON_REVISIONS };
+      } else if (x == "--abbrev-ref" || x.starts_with("--abbrev-ref=")) {
+        if let Err(message) = r.warn_ambiguous {
+          return fatal(message);
+        }
+        let strict = r.warn_ambiguous.unwrap_or(true);
+        if (x != "--abbrev-ref") {
+          let mode = objects.part(x, "--abbrev-ref=".len(), x.len());
+          if (mode != "strict" && mode != "loose") {
+            return fatal("unknown mode for --abbrev-ref: " + mode);
+          }
+          strict = mode == "strict";
+        }
+        p = RevParse { ...p, abbrev_ref: Some(strict) };
       } else if (x == "--symbolic") {
         p = RevParse { ...p, symbolic: SYMBOLIC_AS_GIVEN };
       } else if (x == "--symbolic-full-name") {
