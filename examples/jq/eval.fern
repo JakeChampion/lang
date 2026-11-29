@@ -3672,48 +3672,71 @@ function contains_checked(a: json.JsonValue, b: json.JsonValue): Outputs {
   return one(json.JBool(contains(a, b)));
 }
 
-// An object holds each key of `b` with a value that contains that of `b`. An
-// array holds, for each item of `b`, an item that contains it. A string holds
-// `b` as a part. Other values are equal.
-function contains(a: json.JsonValue, b: json.JsonValue): boolean {
-  match (a) {
-    json.JObject(x) => {
-      if let json.JObject(y) = b {
-        for k in y.keys() {
-          if (!x.contains(k) || !contains(x.get_or(k, json.JNull), y.get_or(k, json.JNull))) {
-            return false;
-          }
-        }
-        return true;
-      }
-    },
-    json.JArray(x) => {
-      if let json.JArray(y) = b {
-        for want in y {
-          if (!any_contains(x, want)) {
-            return false;
-          }
-        }
-        return true;
-      }
-    },
-    json.JString(x) => {
-      if let json.JString(y) = b {
-        return x.contains(y);
-      }
-    },
-    _ => {}
-  }
-  return order(a, b) == 0;
+enum Containment {
+  Compare(json.JsonValue, json.JsonValue),
+  ObjectKeys(json.JsonObject, json.JsonObject, string[], i32),
+  ArrayItems(json.JsonValue[], json.JsonValue[], i32, i32),
 }
 
-function any_contains(items: json.JsonValue[], want: json.JsonValue): boolean {
-  for x in items {
-    if (contains(x, want)) {
-      return true;
+// Object containment needs all keys to match. Each requested array item
+// needs one matching candidate, and different items can reuse a candidate.
+function contains(a: json.JsonValue, b: json.JsonValue): boolean {
+  let pending: Containment[] = [Compare(a, b)];
+  let matched = true;
+  while (pending.len() > 0) {
+    let last = pending.len() - 1;
+    let task = pending[last];
+    pending = pending.truncate(last);
+    match (task) {
+      Compare(left, right) => {
+        matched = false;
+        match (left) {
+          json.JObject(x) => {
+            if let json.JObject(y) = right {
+              matched = true;
+              pending = pending.append(ObjectKeys(x, y, y.keys(), 0));
+            }
+          },
+          json.JArray(x) => {
+            if let json.JArray(y) = right {
+              pending = pending.append(ArrayItems(x, y, 0, -1));
+            }
+          },
+          json.JString(x) => {
+            if let json.JString(y) = right {
+              matched = x.contains(y);
+            }
+          },
+          _ => {
+            matched = order(left, right) == 0;
+          }
+        }
+      },
+      ObjectKeys(x, y, keys, at) => {
+        if (matched && at < keys.len()) {
+          let key = keys[at];
+          matched = x.contains(key);
+          if (matched) {
+            pending = pending.append(ObjectKeys(x, y, keys, at + 1));
+            pending = pending.append(Compare(x.get_or(key, json.JNull), y.get_or(key, json.JNull)));
+          }
+        }
+      },
+      ArrayItems(x, y, want, candidate) => {
+        if (matched) {
+          want += 1;
+          candidate = -1;
+        }
+        candidate += 1;
+        matched = want == y.len();
+        if (!matched && candidate < x.len()) {
+          pending = pending.append(ArrayItems(x, y, want, candidate));
+          pending = pending.append(Compare(x[candidate], y[want]));
+        }
+      }
     }
   }
-  return false;
+  return matched;
 }
 
 // Each place in `items` at which `part` starts.
