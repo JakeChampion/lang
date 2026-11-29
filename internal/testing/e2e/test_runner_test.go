@@ -29,7 +29,7 @@ func TestRunnerSimdExamplePasses(t *testing.T) {
 		t.Fatalf("exit = %d, want 0\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
 	e2eharness.CheckTAPPlan(t, out)
-	for _, w := range []string{"# Suite: simd", "ok 18 - sweep against std/f64", "ok 23 - lane Math against the scalar", "ok 26 - byte lane memory", "ok 27 - integer lanes against the scalar", "ok 28 - integer lane masks", "ok 30 - lane swizzle", "# fail 0"} {
+	for _, w := range []string{"# Suite: simd", "ok 18 - sweep against std/f64", "ok 23 - lane Math against the scalar", "ok 26 - byte lane memory", "ok 27 - integer lanes against the scalar", "ok 28 - integer lane masks", "ok 30 - lane swizzle", "ok 34 - long lanes against the scalar", "ok 36 - long lane memory", "# fail 0"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("stdout missing %q\nfull output:\n%s", w, out)
 		}
