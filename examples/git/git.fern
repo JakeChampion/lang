@@ -496,13 +496,13 @@ function is_alnum(b: u8): boolean {
 }
 
 // The options of rev-parse and the store after the reads.
-struct RevParse { store: store.Store, short: i32, verify: boolean, quiet: boolean, count: i32, last: string }
+struct RevParse { store: store.Store, short: i32, verify: boolean, quiet: boolean, reversed: boolean, count: i32, last: string }
 
 // Prints a revision: the hash, or the short hash, with `^` before an
 // excluded one.
 function show_rev(p: RevParse, hash: string, excluded: boolean): void {
   let shown = if (p.short > 0) { refs.short_of(p.store, hash, p.short) } else { hash };
-  put_line(if (excluded) { "^" + shown } else { shown });
+  put_line(if (excluded != p.reversed) { "^" + shown } else { shown });
 }
 
 // The commit that `name` names, for a range: the hash, or "" after the
@@ -622,7 +622,7 @@ function rev_parse(argv: string[]): i32 {
     return status;
   }
   let r = repo[0];
-  let p = RevParse { store: r.store(), short: 0, verify: false, quiet: false, count: 0, last: "" };
+  let p = RevParse { store: r.store(), short: 0, verify: false, quiet: false, reversed: false, count: 0, last: "" };
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
@@ -657,6 +657,12 @@ function rev_parse(argv: string[]): i32 {
         p = RevParse { ...p, quiet: true };
       } else if (x == "--short" || x.starts_with("--short=")) {
         p = RevParse { ...p, short: short_length(p.store, x), verify: true };
+      } else if (x == "--not") {
+        p = RevParse { ...p, reversed: !p.reversed };
+      } else if (x.starts_with("--disambiguate=")) {
+        for hash in store.disambiguate(p.store, objects.part(x, "--disambiguate=".len(), x.len())) {
+          show_rev(p, hash, false);
+        }
       } else if (x == "--git-dir") {
         put_line(r.shown);
       } else {

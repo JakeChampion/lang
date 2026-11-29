@@ -164,6 +164,16 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Errorf("git %v in %s:\n got exit %d, stdout %q, stderr %q\nwant exit %d, stdout %q, stderr %q", args, filepath.Base(dir), gotCode, gotOut, gotErr, wantCode, wantOut, wantErr)
 				}
 			}
+			head, stderr, code := oracle.run(t, repo, "", "rev-parse", "HEAD")
+			if code != 0 {
+				t.Fatal(stderr)
+			}
+			prefix := strings.ToUpper(head[:5])
+			for _, opts := range []string{"", "--verify ", "--not ", "--short=6 ", "--quiet --verify "} {
+				compare(repo, "rev-parse "+opts+"--disambiguate="+prefix)
+			}
+			compare(repo, "rev-parse --not HEAD --not HEAD")
+			compare(repo, "rev-parse --disambiguate=nonhex")
 			for _, dir := range []string{repo, filepath.Join(repo, "sub")} {
 				for _, c := range cases {
 					compare(dir, c)
