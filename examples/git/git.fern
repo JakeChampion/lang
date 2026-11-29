@@ -616,7 +616,28 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
   return (p, true);
 }
 
+// Quote each argument for the shell. Git also escapes ! outside the quotes.
+function sq_quote(argv: string[]): void {
+  let out: u8[] = [];
+  for i in 1..argv.len() {
+    out = out.append(b' ').append(39);
+    for c in argv[i].bytes() {
+      if (c == 39 || c == b'!') {
+        out = out.append(39).append(b'\\').append(c).append(39);
+      } else {
+        out = out.append(c);
+      }
+    }
+    out = out.append(39);
+  }
+  put(out.append(b'\n'));
+}
+
 function rev_parse(argv: string[]): i32 {
+  if (argv.len() > 0 && argv[0] == "--sq-quote") {
+    sq_quote(argv);
+    return 0;
+  }
   let (repo, status) = repo_or_fail();
   if (status != 0) {
     return status;
