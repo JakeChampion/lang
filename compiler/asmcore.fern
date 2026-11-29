@@ -813,6 +813,12 @@ pub function arena_bytes(limit: i64): i64 {
   return 17179869184i64;
 }
 
+// A bit for each possible large-block start, rounded up to whole words.
+// Distinct large blocks start at least 512 KiB apart.
+pub function reclaim_map_bytes(heap_limit: i64): i64 {
+  return ((heap_limit - 1i64) / 33554432i64 + 1i64) * 8i64;
+}
+
 pub function env_switches(): Switches {
   return Switches { backtrace: backtrace_on(), sanitize: sanitize_on(), sandbox: sandbox_on(), cover: false, symbols: false, optimize: false, leak_check: leak_check_on(), rc_free_debug: rc_free_debug_on(), rc_trace: rc_trace_on(), rc_trace_deep: rc_trace_deep_on(), var_rows: false, shared: false, size: size_on(), harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false };
 }

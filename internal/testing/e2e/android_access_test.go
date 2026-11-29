@@ -53,7 +53,7 @@ pub function act(env: usize, thiz: usize, id: i32, action: i32, args: usize): i3
 static int locals, globals, next = 1000, nnames, nstrings;
 static char log_[16384];
 static uintptr_t ctx_field;
-static char names[256][64];
+static char names[1024][64];
 static struct { uintptr_t id; char text[64]; } strings[256];
 static void require(int ok, const char *what) { if (!ok) { fprintf(stderr, "access: %s (locals=%d globals=%d)\nlog: %s\n", what, locals, globals, log_); exit(1); } }
 static uintptr_t fresh(void) { locals++; return next++; }
@@ -82,9 +82,9 @@ static int arity(const char *sig) {
   }
   return n;
 }
-static int arities[256];
+static int arities[1024];
 static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
-  require(nnames < 256, "too many method ids");
+  require(nnames < 1024, "too many method ids");
   arities[nnames] = arity(sig);
   require(strlen(name) < sizeof names[0], "method name too long");
   strcpy(names[nnames++], name);
@@ -92,7 +92,7 @@ static uintptr_t method(uintptr_t e, uintptr_t cls, const char *name, const char
 }
 static uintptr_t find_class(uintptr_t e, const char *name) { char line[160]; snprintf(line, sizeof line, "class %s;", name); strcat(log_, line); return fresh(); }
 static uintptr_t get_class(uintptr_t e, uintptr_t obj) { return fresh(); }
-static int fail_constructor;
+static int fail_constructor, fail_obtain;
 static uintptr_t new_object(uintptr_t e, uintptr_t cls, uintptr_t ctor, const uint64_t *args) { note_call("new", args, arities[ctor - 1]); return fail_constructor ? 0 : fresh(); }
 static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   const char *n = names[id - 1];
@@ -110,7 +110,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
   }
   return fresh();
 }
-static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) { note_call(names[id - 1], args, arities[id - 1]); return fresh(); }
+static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) { note_call(names[id - 1], args, arities[id - 1]); return fail_obtain ? 0 : fresh(); }
 static uintptr_t vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) { note_call(names[id - 1], args, arities[id - 1]); return 0; }
 static uintptr_t host_action_result;
 static uintptr_t bcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) { note_call(names[id - 1], args, arities[id - 1]); return strcmp(names[id - 1], "performAccessibilityAction") == 0 ? host_action_result : 1; }
@@ -128,13 +128,16 @@ static uintptr_t new_string(uintptr_t e, const uint16_t *units, uintptr_t n) {
   strings[nstrings++].text[n] = 0;
   return s;
 }
+static int utf_length(uintptr_t e, uintptr_t s) { return strlen(string_of(s)); }
+static const char *utf_chars(uintptr_t e, uintptr_t s, uintptr_t copied) { return string_of(s); }
+static void release_chars(uintptr_t e, uintptr_t s, const char *chars) {}
 static uintptr_t new_int_array(uintptr_t e, uintptr_t n) { return fresh(); }
 static void int_region(uintptr_t e, uintptr_t array, uintptr_t start, uintptr_t n, int32_t *buf) { buf[0] = 10; buf[1] = 20; }
 static uintptr_t none(uintptr_t e) { return 0; }
 static void release(uintptr_t e, uintptr_t ref) { if (ref) locals--; }
 static int frame_base, pushes, pops;
 static int push_frame(uintptr_t e, int capacity) { require(pushes == pops && capacity > 0, "new host local frame"); frame_base = locals; pushes++; return 0; }
-static uintptr_t pop_frame(uintptr_t e, uintptr_t result) { require(pushes == pops + 1 && !result, "close host local frame"); locals = frame_base; pops++; return 0; }
+static uintptr_t pop_frame(uintptr_t e, uintptr_t result) { require(pushes == pops + 1, "close accessibility local frame"); locals = frame_base + (result != 0); pops++; return result; }
 static int ready(int fd) { struct pollfd p = { fd, POLLIN, 0 }; return poll(&p, 1, 0) == 1; }
 static int has(const char *part) { return strstr(log_, part) != 0; }
 int main(int argc, char **argv) {
@@ -174,6 +177,9 @@ int main(int argc, char **argv) {
   table[151] = (uintptr_t)get_long;
   table[160] = (uintptr_t)set_long;
   table[163] = (uintptr_t)new_string;
+  table[168] = (uintptr_t)utf_length;
+  table[169] = (uintptr_t)utf_chars;
+  table[170] = (uintptr_t)release_chars;
   table[179] = (uintptr_t)new_int_array;
   table[203] = (uintptr_t)int_region;
   uintptr_t functions = (uintptr_t)table;
@@ -202,6 +208,11 @@ int main(int argc, char **argv) {
   host_action_result = 0x101;
   require(act(env, p, -1, 43, 123) == 1 && has("performAccessibilityAction(43,123);"), "host accepts an action with its bundle");
   require(locals == 0 && globals == 4 && pushes == pops, "host actions release temporary references");
+  fail_obtain = 1;
+  log_[0] = 0;
+  require(node(env, p, -1) == 0 && node(env, p, 1) == 0 && !has("onInitializeAccessibilityNodeInfo(") && !has("setParent("), "a failed obtain returns no node");
+  require(locals == 0 && globals == 4 && pushes == pops, "a failed obtain releases its frame and class references");
+  fail_obtain = 0;
   uintptr_t host = node(env, p, -1);
   require(host != 0 && has("onInitializeAccessibilityNodeInfo(") && has("addChild(") && strstr(strstr(log_, "addChild("), "addChild(") && locals == 1, "the node of the view lists the items");
   require(has(",0);") && has(",1);"), "the node of the view has a child for each id");

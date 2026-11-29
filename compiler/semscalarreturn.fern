@@ -75,18 +75,20 @@ function parts_of(f: ssasem.Func, ty: typeinfo.Type): Parts {
   return Parts { types: types, names: names, tuple: false, at: -1, split: 0, first: ty };
 }
 
-// The first element that is a record of scalars, when each other element is
-// a scalar and the fields with the other elements fit in four lanes. Only
-// types decide it, so the layout is the same before and after the callee is
+// The first element that is a record of scalars, when the fields with the
+// other elements fit in four lanes. Each other element is a scalar, or the
+// first element is a reference that travels in the primary lane. Only types
+// decide it, so the layout is the same before and after the callee is
 // lowered.
 function splittable_element(f: ssasem.Func, e: typeinfo.Type[]): i32 {
   let at = -1;
   for j in 0..e.len() {
     if (!ssasem.is_scalar(e[j])) {
-      if (at >= 0 || !scalar_record(f, e[j], e.len() - 1)) {
+      if (at < 0 && scalar_record(f, e[j], e.len() - 1)) {
+        at = j;
+      } else if (j != 0 || !lane_reference(f, e[j])) {
         return -1;
       }
-      at = j;
     }
   }
   return at;

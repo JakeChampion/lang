@@ -17,7 +17,7 @@ pub const CONTEXT_AUDIO_SERVICE: string = "audio";
 pub const CONTEXT_INPUT_METHOD_SERVICE: string = "input_method";
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: usize, id_check_self_permission: usize, id_get_application_context: usize, id_get_cache_dir: usize, id_get_content_resolver: usize, id_get_files_dir: usize, id_get_no_backup_files_dir: usize, id_get_resources: usize, id_get_system_service: usize }
+pub struct ContextClass { class: usize, id_check_self_permission: usize, id_get_application_context: usize, id_get_cache_dir: usize, id_get_content_resolver: usize, id_get_files_dir: usize, id_get_no_backup_files_dir: usize, id_get_package_name: usize, id_get_resources: usize, id_get_system_service: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -29,9 +29,10 @@ pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
   let id_get_content_resolver = jni.checked_id(e, class, jni.get_method_id(e, class, "getContentResolver", "()Landroid/content/ContentResolver;"))?;
   let id_get_files_dir = jni.checked_id(e, class, jni.get_method_id(e, class, "getFilesDir", "()Ljava/io/File;"))?;
   let id_get_no_backup_files_dir = jni.checked_id(e, class, jni.get_method_id(e, class, "getNoBackupFilesDir", "()Ljava/io/File;"))?;
+  let id_get_package_name = jni.checked_id(e, class, jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/String;"))?;
   let id_get_resources = jni.checked_id(e, class, jni.get_method_id(e, class, "getResources", "()Landroid/content/res/Resources;"))?;
   let id_get_system_service = jni.checked_id(e, class, jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;"))?;
-  return Ok(ContextClass { class: class, id_check_self_permission: id_check_self_permission, id_get_application_context: id_get_application_context, id_get_cache_dir: id_get_cache_dir, id_get_content_resolver: id_get_content_resolver, id_get_files_dir: id_get_files_dir, id_get_no_backup_files_dir: id_get_no_backup_files_dir, id_get_resources: id_get_resources, id_get_system_service: id_get_system_service });
+  return Ok(ContextClass { class: class, id_check_self_permission: id_check_self_permission, id_get_application_context: id_get_application_context, id_get_cache_dir: id_get_cache_dir, id_get_content_resolver: id_get_content_resolver, id_get_files_dir: id_get_files_dir, id_get_no_backup_files_dir: id_get_no_backup_files_dir, id_get_package_name: id_get_package_name, id_get_resources: id_get_resources, id_get_system_service: id_get_system_service });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -94,6 +95,17 @@ pub function (c: ContextClass) get_no_backup_files_dir(e: usize, self: Context):
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(File { ref: got });
+}
+
+// android.content.Context.getPackageName()Ljava/lang/String;
+pub function (c: ContextClass) get_package_name(e: usize, self: Context): Result[string, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_package_name, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, got);
+  jni.delete_local_ref(e, got);
+  return Ok(text);
 }
 
 // android.content.Context.getResources()Landroid/content/res/Resources;
@@ -814,7 +826,7 @@ pub function (x: View) object(): jni.Object {
 }
 
 // The class android.view.View and the IDs of its members.
-pub struct ViewClass { class: usize, id_new: usize, id_clear_focus: usize, id_get_height: usize, id_get_width: usize, id_get_window_token: usize, id_on_apply_window_insets: usize, id_perform_accessibility_action: usize, id_request_apply_insets: usize, id_request_focus: usize, id_request_unbuffered_dispatch: usize, id_send_accessibility_event: usize, id_set_accessibility_delegate: usize, id_set_important_for_accessibility: usize, id_set_on_apply_window_insets_listener: usize, id_set_system_ui_visibility: usize }
+pub struct ViewClass { class: usize, id_new: usize, id_clear_focus: usize, id_get_height: usize, id_get_location_in_window: usize, id_get_location_on_screen: usize, id_get_parent: usize, id_get_width: usize, id_get_window_token: usize, id_on_apply_window_insets: usize, id_on_initialize_accessibility_node_info: usize, id_perform_accessibility_action: usize, id_request_apply_insets: usize, id_request_focus: usize, id_request_unbuffered_dispatch: usize, id_send_accessibility_event: usize, id_set_accessibility_delegate: usize, id_set_important_for_accessibility: usize, id_set_on_apply_window_insets_listener: usize, id_set_system_ui_visibility: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -823,9 +835,13 @@ pub function view_class(e: usize): Result[ViewClass, jni.JavaError] {
   let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;)V"))?;
   let id_clear_focus = jni.checked_id(e, class, jni.get_method_id(e, class, "clearFocus", "()V"))?;
   let id_get_height = jni.checked_id(e, class, jni.get_method_id(e, class, "getHeight", "()I"))?;
+  let id_get_location_in_window = jni.checked_id(e, class, jni.get_method_id(e, class, "getLocationInWindow", "([I)V"))?;
+  let id_get_location_on_screen = jni.checked_id(e, class, jni.get_method_id(e, class, "getLocationOnScreen", "([I)V"))?;
+  let id_get_parent = jni.checked_id(e, class, jni.get_method_id(e, class, "getParent", "()Landroid/view/ViewParent;"))?;
   let id_get_width = jni.checked_id(e, class, jni.get_method_id(e, class, "getWidth", "()I"))?;
   let id_get_window_token = jni.checked_id(e, class, jni.get_method_id(e, class, "getWindowToken", "()Landroid/os/IBinder;"))?;
   let id_on_apply_window_insets = jni.checked_id(e, class, jni.get_method_id(e, class, "onApplyWindowInsets", "(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;"))?;
+  let id_on_initialize_accessibility_node_info = jni.checked_id(e, class, jni.get_method_id(e, class, "onInitializeAccessibilityNodeInfo", "(Landroid/view/accessibility/AccessibilityNodeInfo;)V"))?;
   let id_perform_accessibility_action = jni.checked_id(e, class, jni.get_method_id(e, class, "performAccessibilityAction", "(ILandroid/os/Bundle;)Z"))?;
   let id_request_apply_insets = jni.checked_id(e, class, jni.get_method_id(e, class, "requestApplyInsets", "()V"))?;
   let id_request_focus = jni.checked_id(e, class, jni.get_method_id(e, class, "requestFocus", "()Z"))?;
@@ -835,7 +851,7 @@ pub function view_class(e: usize): Result[ViewClass, jni.JavaError] {
   let id_set_important_for_accessibility = jni.checked_id(e, class, jni.get_method_id(e, class, "setImportantForAccessibility", "(I)V"))?;
   let id_set_on_apply_window_insets_listener = jni.checked_id(e, class, jni.get_method_id(e, class, "setOnApplyWindowInsetsListener", "(Landroid/view/View$OnApplyWindowInsetsListener;)V"))?;
   let id_set_system_ui_visibility = jni.checked_id(e, class, jni.get_method_id(e, class, "setSystemUiVisibility", "(I)V"))?;
-  return Ok(ViewClass { class: class, id_new: id_new, id_clear_focus: id_clear_focus, id_get_height: id_get_height, id_get_width: id_get_width, id_get_window_token: id_get_window_token, id_on_apply_window_insets: id_on_apply_window_insets, id_perform_accessibility_action: id_perform_accessibility_action, id_request_apply_insets: id_request_apply_insets, id_request_focus: id_request_focus, id_request_unbuffered_dispatch: id_request_unbuffered_dispatch, id_send_accessibility_event: id_send_accessibility_event, id_set_accessibility_delegate: id_set_accessibility_delegate, id_set_important_for_accessibility: id_set_important_for_accessibility, id_set_on_apply_window_insets_listener: id_set_on_apply_window_insets_listener, id_set_system_ui_visibility: id_set_system_ui_visibility });
+  return Ok(ViewClass { class: class, id_new: id_new, id_clear_focus: id_clear_focus, id_get_height: id_get_height, id_get_location_in_window: id_get_location_in_window, id_get_location_on_screen: id_get_location_on_screen, id_get_parent: id_get_parent, id_get_width: id_get_width, id_get_window_token: id_get_window_token, id_on_apply_window_insets: id_on_apply_window_insets, id_on_initialize_accessibility_node_info: id_on_initialize_accessibility_node_info, id_perform_accessibility_action: id_perform_accessibility_action, id_request_apply_insets: id_request_apply_insets, id_request_focus: id_request_focus, id_request_unbuffered_dispatch: id_request_unbuffered_dispatch, id_send_accessibility_event: id_send_accessibility_event, id_set_accessibility_delegate: id_set_accessibility_delegate, id_set_important_for_accessibility: id_set_important_for_accessibility, id_set_on_apply_window_insets_listener: id_set_on_apply_window_insets_listener, id_set_system_ui_visibility: id_set_system_ui_visibility });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -871,6 +887,35 @@ pub function (c: ViewClass) get_height(e: usize, self: View): Result[i32, jni.Ja
   return Ok(got as i32);
 }
 
+// android.view.View.getLocationInWindow([I)V
+pub function (c: ViewClass) get_location_in_window(e: usize, self: View, a0: jni.Object): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_get_location_in_window, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.View.getLocationOnScreen([I)V
+pub function (c: ViewClass) get_location_on_screen(e: usize, self: View, a0: jni.Object): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_get_location_on_screen, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.View.getParent()Landroid/view/ViewParent;
+pub function (c: ViewClass) get_parent(e: usize, self: View): Result[ViewParent, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_parent, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(ViewParent { ref: got });
+}
+
 // android.view.View.getWidth()I
 pub function (c: ViewClass) get_width(e: usize, self: View): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
@@ -897,6 +942,16 @@ pub function (c: ViewClass) on_apply_window_insets(e: usize, self: View, a0: Win
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(WindowInsets { ref: got });
+}
+
+// android.view.View.onInitializeAccessibilityNodeInfo(Landroid/view/accessibility/AccessibilityNodeInfo;)V
+pub function (c: ViewClass) on_initialize_accessibility_node_info(e: usize, self: View, a0: AccessibilityNodeInfo): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_on_initialize_accessibility_node_info, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
 }
 
 // android.view.View.performAccessibilityAction(ILandroid/os/Bundle;)Z
@@ -2193,8 +2248,450 @@ pub function (c: BundleClass) release(e: usize): void {
   jni.delete_global_ref(e, c.class);
 }
 
+// A android.view.accessibility.AccessibilityEvent.
+pub struct AccessibilityEvent { ref: usize }
+
+pub function (x: AccessibilityEvent) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: AccessibilityEvent) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+pub function (x: AccessibilityEvent) as_accessibility_record(): AccessibilityRecord {
+  return AccessibilityRecord { ref: x.ref };
+}
+
+// The class android.view.accessibility.AccessibilityEvent and the IDs of its members.
+pub struct AccessibilityEventClass { class: usize, id_obtain: usize, id_set_package_name: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function accessibility_event_class(e: usize): Result[AccessibilityEventClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/view/accessibility/AccessibilityEvent")?;
+  let id_obtain = jni.checked_id(e, class, jni.get_static_method_id(e, class, "obtain", "(I)Landroid/view/accessibility/AccessibilityEvent;"))?;
+  let id_set_package_name = jni.checked_id(e, class, jni.get_method_id(e, class, "setPackageName", "(Ljava/lang/CharSequence;)V"))?;
+  return Ok(AccessibilityEventClass { class: class, id_obtain: id_obtain, id_set_package_name: id_set_package_name });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: AccessibilityEventClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.view.accessibility.AccessibilityEvent.obtain(I)Landroid/view/accessibility/AccessibilityEvent;
+pub function (c: AccessibilityEventClass) obtain(e: usize, a0: i32): Result[AccessibilityEvent, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_obtain, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AccessibilityEvent { ref: got });
+}
+
+// android.view.accessibility.AccessibilityEvent.setPackageName(Ljava/lang/CharSequence;)V
+pub function (c: AccessibilityEventClass) set_package_name(e: usize, self: AccessibilityEvent, a0: CharSequence): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_package_name, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// A android.view.accessibility.AccessibilityRecord.
+pub struct AccessibilityRecord { ref: usize }
+
+pub function (x: AccessibilityRecord) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: AccessibilityRecord) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.view.accessibility.AccessibilityRecord and the IDs of its members.
+pub struct AccessibilityRecordClass { class: usize, id_get_text: usize, id_set_class_name: usize, id_set_enabled: usize, id_set_source: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function accessibility_record_class(e: usize): Result[AccessibilityRecordClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/view/accessibility/AccessibilityRecord")?;
+  let id_get_text = jni.checked_id(e, class, jni.get_method_id(e, class, "getText", "()Ljava/util/List;"))?;
+  let id_set_class_name = jni.checked_id(e, class, jni.get_method_id(e, class, "setClassName", "(Ljava/lang/CharSequence;)V"))?;
+  let id_set_enabled = jni.checked_id(e, class, jni.get_method_id(e, class, "setEnabled", "(Z)V"))?;
+  let id_set_source = jni.checked_id(e, class, jni.get_method_id(e, class, "setSource", "(Landroid/view/View;I)V"))?;
+  return Ok(AccessibilityRecordClass { class: class, id_get_text: id_get_text, id_set_class_name: id_set_class_name, id_set_enabled: id_set_enabled, id_set_source: id_set_source });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: AccessibilityRecordClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.view.accessibility.AccessibilityRecord.getText()Ljava/util/List;
+pub function (c: AccessibilityRecordClass) get_text(e: usize, self: AccessibilityRecord): Result[List, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_text, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(List { ref: got });
+}
+
+// android.view.accessibility.AccessibilityRecord.setClassName(Ljava/lang/CharSequence;)V
+pub function (c: AccessibilityRecordClass) set_class_name(e: usize, self: AccessibilityRecord, a0: CharSequence): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_class_name, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityRecord.setEnabled(Z)V
+pub function (c: AccessibilityRecordClass) set_enabled(e: usize, self: AccessibilityRecord, a0: boolean): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, jni.jbool(a0));
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_enabled, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityRecord.setSource(Landroid/view/View;I)V
+pub function (c: AccessibilityRecordClass) set_source(e: usize, self: AccessibilityRecord, a0: View, a1: i32): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_source, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// A android.view.ViewParent.
+pub struct ViewParent { ref: usize }
+
+pub function (x: ViewParent) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: ViewParent) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.view.ViewParent and the IDs of its members.
+pub struct ViewParentClass { class: usize, id_request_send_accessibility_event: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function view_parent_class(e: usize): Result[ViewParentClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/view/ViewParent")?;
+  let id_request_send_accessibility_event = jni.checked_id(e, class, jni.get_method_id(e, class, "requestSendAccessibilityEvent", "(Landroid/view/View;Landroid/view/accessibility/AccessibilityEvent;)Z"))?;
+  return Ok(ViewParentClass { class: class, id_request_send_accessibility_event: id_request_send_accessibility_event });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ViewParentClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.view.ViewParent.requestSendAccessibilityEvent(Landroid/view/View;Landroid/view/accessibility/AccessibilityEvent;)Z
+pub function (c: ViewParentClass) request_send_accessibility_event(e: usize, self: ViewParent, a0: View, a1: AccessibilityEvent): Result[boolean, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_request_send_accessibility_event, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
+}
+
+// A java.util.List.
+pub struct List { ref: usize }
+
+pub function (x: List) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: List) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class java.util.List and the IDs of its members.
+pub struct ListClass { class: usize, id_add: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function list_class(e: usize): Result[ListClass, jni.JavaError] {
+  let class = jni.global_class(e, "java/util/List")?;
+  let id_add = jni.checked_id(e, class, jni.get_method_id(e, class, "add", "(Ljava/lang/Object;)Z"))?;
+  return Ok(ListClass { class: class, id_add: id_add });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ListClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// java.util.List.add(Ljava/lang/Object;)Z
+pub function (c: ListClass) add(e: usize, self: List, a0: jni.Object): Result[boolean, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_add, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
+}
+
+// A android.view.accessibility.AccessibilityNodeInfo.
+pub struct AccessibilityNodeInfo { ref: usize }
+
+pub function (x: AccessibilityNodeInfo) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: AccessibilityNodeInfo) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.view.accessibility.AccessibilityNodeInfo and the IDs of its members.
+pub struct AccessibilityNodeInfoClass { class: usize, id_add_action: usize, id_add_child: usize, id_obtain_view: usize, id_obtain_view_int: usize, id_set_accessibility_focused: usize, id_set_bounds_in_parent: usize, id_set_bounds_in_screen: usize, id_set_class_name: usize, id_set_clickable: usize, id_set_enabled: usize, id_set_long_clickable: usize, id_set_package_name: usize, id_set_parent: usize, id_set_text: usize, id_set_visible_to_user: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function accessibility_node_info_class(e: usize): Result[AccessibilityNodeInfoClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/view/accessibility/AccessibilityNodeInfo")?;
+  let id_add_action = jni.checked_id(e, class, jni.get_method_id(e, class, "addAction", "(I)V"))?;
+  let id_add_child = jni.checked_id(e, class, jni.get_method_id(e, class, "addChild", "(Landroid/view/View;I)V"))?;
+  let id_obtain_view = jni.checked_id(e, class, jni.get_static_method_id(e, class, "obtain", "(Landroid/view/View;)Landroid/view/accessibility/AccessibilityNodeInfo;"))?;
+  let id_obtain_view_int = jni.checked_id(e, class, jni.get_static_method_id(e, class, "obtain", "(Landroid/view/View;I)Landroid/view/accessibility/AccessibilityNodeInfo;"))?;
+  let id_set_accessibility_focused = jni.checked_id(e, class, jni.get_method_id(e, class, "setAccessibilityFocused", "(Z)V"))?;
+  let id_set_bounds_in_parent = jni.checked_id(e, class, jni.get_method_id(e, class, "setBoundsInParent", "(Landroid/graphics/Rect;)V"))?;
+  let id_set_bounds_in_screen = jni.checked_id(e, class, jni.get_method_id(e, class, "setBoundsInScreen", "(Landroid/graphics/Rect;)V"))?;
+  let id_set_class_name = jni.checked_id(e, class, jni.get_method_id(e, class, "setClassName", "(Ljava/lang/CharSequence;)V"))?;
+  let id_set_clickable = jni.checked_id(e, class, jni.get_method_id(e, class, "setClickable", "(Z)V"))?;
+  let id_set_enabled = jni.checked_id(e, class, jni.get_method_id(e, class, "setEnabled", "(Z)V"))?;
+  let id_set_long_clickable = jni.checked_id(e, class, jni.get_method_id(e, class, "setLongClickable", "(Z)V"))?;
+  let id_set_package_name = jni.checked_id(e, class, jni.get_method_id(e, class, "setPackageName", "(Ljava/lang/CharSequence;)V"))?;
+  let id_set_parent = jni.checked_id(e, class, jni.get_method_id(e, class, "setParent", "(Landroid/view/View;)V"))?;
+  let id_set_text = jni.checked_id(e, class, jni.get_method_id(e, class, "setText", "(Ljava/lang/CharSequence;)V"))?;
+  let id_set_visible_to_user = jni.checked_id(e, class, jni.get_method_id(e, class, "setVisibleToUser", "(Z)V"))?;
+  return Ok(AccessibilityNodeInfoClass { class: class, id_add_action: id_add_action, id_add_child: id_add_child, id_obtain_view: id_obtain_view, id_obtain_view_int: id_obtain_view_int, id_set_accessibility_focused: id_set_accessibility_focused, id_set_bounds_in_parent: id_set_bounds_in_parent, id_set_bounds_in_screen: id_set_bounds_in_screen, id_set_class_name: id_set_class_name, id_set_clickable: id_set_clickable, id_set_enabled: id_set_enabled, id_set_long_clickable: id_set_long_clickable, id_set_package_name: id_set_package_name, id_set_parent: id_set_parent, id_set_text: id_set_text, id_set_visible_to_user: id_set_visible_to_user });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: AccessibilityNodeInfoClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.addAction(I)V
+pub function (c: AccessibilityNodeInfoClass) add_action(e: usize, self: AccessibilityNodeInfo, a0: i32): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_add_action, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.addChild(Landroid/view/View;I)V
+pub function (c: AccessibilityNodeInfoClass) add_child(e: usize, self: AccessibilityNodeInfo, a0: View, a1: i32): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_add_child, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.obtain(Landroid/view/View;)Landroid/view/accessibility/AccessibilityNodeInfo;
+pub function (c: AccessibilityNodeInfoClass) obtain_view(e: usize, a0: View): Result[AccessibilityNodeInfo, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_obtain_view, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AccessibilityNodeInfo { ref: got });
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.obtain(Landroid/view/View;I)Landroid/view/accessibility/AccessibilityNodeInfo;
+pub function (c: AccessibilityNodeInfoClass) obtain_view_int(e: usize, a0: View, a1: i32): Result[AccessibilityNodeInfo, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_obtain_view_int, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AccessibilityNodeInfo { ref: got });
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.setAccessibilityFocused(Z)V
+pub function (c: AccessibilityNodeInfoClass) set_accessibility_focused(e: usize, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, jni.jbool(a0));
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_accessibility_focused, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.setBoundsInParent(Landroid/graphics/Rect;)V
+pub function (c: AccessibilityNodeInfoClass) set_bounds_in_parent(e: usize, self: AccessibilityNodeInfo, a0: Rect): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_bounds_in_parent, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.setBoundsInScreen(Landroid/graphics/Rect;)V
+pub function (c: AccessibilityNodeInfoClass) set_bounds_in_screen(e: usize, self: AccessibilityNodeInfo, a0: Rect): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_bounds_in_screen, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.setClassName(Ljava/lang/CharSequence;)V
+pub function (c: AccessibilityNodeInfoClass) set_class_name(e: usize, self: AccessibilityNodeInfo, a0: CharSequence): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_class_name, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.setClickable(Z)V
+pub function (c: AccessibilityNodeInfoClass) set_clickable(e: usize, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, jni.jbool(a0));
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_clickable, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.setEnabled(Z)V
+pub function (c: AccessibilityNodeInfoClass) set_enabled(e: usize, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, jni.jbool(a0));
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_enabled, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.setLongClickable(Z)V
+pub function (c: AccessibilityNodeInfoClass) set_long_clickable(e: usize, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, jni.jbool(a0));
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_long_clickable, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.setPackageName(Ljava/lang/CharSequence;)V
+pub function (c: AccessibilityNodeInfoClass) set_package_name(e: usize, self: AccessibilityNodeInfo, a0: CharSequence): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_package_name, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.setParent(Landroid/view/View;)V
+pub function (c: AccessibilityNodeInfoClass) set_parent(e: usize, self: AccessibilityNodeInfo, a0: View): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_parent, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.setText(Ljava/lang/CharSequence;)V
+pub function (c: AccessibilityNodeInfoClass) set_text(e: usize, self: AccessibilityNodeInfo, a0: CharSequence): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_text, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.setVisibleToUser(Z)V
+pub function (c: AccessibilityNodeInfoClass) set_visible_to_user(e: usize, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, jni.jbool(a0));
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_visible_to_user, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// A android.graphics.Rect.
+pub struct Rect { ref: usize }
+
+pub function (x: Rect) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Rect) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.graphics.Rect and the IDs of its members.
+pub struct RectClass { class: usize, id_new: usize, id_offset: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function rect_class(e: usize): Result[RectClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/graphics/Rect")?;
+  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(IIII)V"))?;
+  let id_offset = jni.checked_id(e, class, jni.get_method_id(e, class, "offset", "(II)V"))?;
+  return Ok(RectClass { class: class, id_new: id_new, id_offset: id_offset });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: RectClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.graphics.Rect.<init>(IIII)V
+pub function (c: RectClass) new(e: usize, a0: i32, a1: i32, a2: i32, a3: i32): Result[Rect, jni.JavaError] {
+  let args = jni.jvalue_alloc(4);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  jni.jvalue_set_int(args, 2, a2 as usize);
+  jni.jvalue_set_int(args, 3, a3 as usize);
+  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Rect { ref: got });
+}
+
+// android.graphics.Rect.offset(II)V
+pub function (c: RectClass) offset(e: usize, self: Rect, a0: i32, a1: i32): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_offset, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
 // The struct of IDs of each class of this module.
-pub struct Classes { context: ContextClass, activity: ActivityClass, file: FileClass, intent: IntentClass, package_manager: PackageManagerClass, key_character_map: KeyCharacterMapClass, settings_system: Settings_SystemClass, audio_manager: AudioManagerClass, time_zone: TimeZoneClass, resources: ResourcesClass, configuration: ConfigurationClass, locale_list: LocaleListClass, window: WindowClass, view: ViewClass, view_accessibility_delegate: View_AccessibilityDelegateClass, view_on_apply_window_insets_listener: View_OnApplyWindowInsetsListenerClass, window_insets: WindowInsetsClass, window_insets_type: WindowInsets_TypeClass, insets: InsetsClass, on_back_invoked_dispatcher: OnBackInvokedDispatcherClass, on_back_invoked_callback: OnBackInvokedCallbackClass, window_manager: WindowManagerClass, window_manager_layout_params: WindowManager_LayoutParamsClass, display: DisplayClass, display_mode: Display_ModeClass, picture_in_picture_params_builder: PictureInPictureParams_BuilderClass, rational: RationalClass, input_device: InputDeviceClass, system: SystemClass, build_version: Build_VERSIONClass, edit_text: EditTextClass, text_view: TextViewClass, editable: EditableClass, text_watcher: TextWatcherClass, text_view_on_editor_action_listener: TextView_OnEditorActionListenerClass, view_group_layout_params: ViewGroup_LayoutParamsClass, input_method_manager: InputMethodManagerClass, ibinder: IBinderClass, char_sequence: CharSequenceClass, bundle: BundleClass }
+pub struct Classes { context: ContextClass, activity: ActivityClass, file: FileClass, intent: IntentClass, package_manager: PackageManagerClass, key_character_map: KeyCharacterMapClass, settings_system: Settings_SystemClass, audio_manager: AudioManagerClass, time_zone: TimeZoneClass, resources: ResourcesClass, configuration: ConfigurationClass, locale_list: LocaleListClass, window: WindowClass, view: ViewClass, view_accessibility_delegate: View_AccessibilityDelegateClass, view_on_apply_window_insets_listener: View_OnApplyWindowInsetsListenerClass, window_insets: WindowInsetsClass, window_insets_type: WindowInsets_TypeClass, insets: InsetsClass, on_back_invoked_dispatcher: OnBackInvokedDispatcherClass, on_back_invoked_callback: OnBackInvokedCallbackClass, window_manager: WindowManagerClass, window_manager_layout_params: WindowManager_LayoutParamsClass, display: DisplayClass, display_mode: Display_ModeClass, picture_in_picture_params_builder: PictureInPictureParams_BuilderClass, rational: RationalClass, input_device: InputDeviceClass, system: SystemClass, build_version: Build_VERSIONClass, edit_text: EditTextClass, text_view: TextViewClass, editable: EditableClass, text_watcher: TextWatcherClass, text_view_on_editor_action_listener: TextView_OnEditorActionListenerClass, view_group_layout_params: ViewGroup_LayoutParamsClass, input_method_manager: InputMethodManagerClass, ibinder: IBinderClass, char_sequence: CharSequenceClass, bundle: BundleClass, accessibility_event: AccessibilityEventClass, accessibility_record: AccessibilityRecordClass, view_parent: ViewParentClass, list: ListClass, accessibility_node_info: AccessibilityNodeInfoClass, rect: RectClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
 function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
@@ -2291,7 +2788,19 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
   let char_sequence = deleted_on_error(e, char_sequence_class(e), made)?;
   made = made.append(char_sequence.class);
   let bundle = deleted_on_error(e, bundle_class(e), made)?;
-  return Ok(Classes { context: context, activity: activity, file: file, intent: intent, package_manager: package_manager, key_character_map: key_character_map, settings_system: settings_system, audio_manager: audio_manager, time_zone: time_zone, resources: resources, configuration: configuration, locale_list: locale_list, window: window, view: view, view_accessibility_delegate: view_accessibility_delegate, view_on_apply_window_insets_listener: view_on_apply_window_insets_listener, window_insets: window_insets, window_insets_type: window_insets_type, insets: insets, on_back_invoked_dispatcher: on_back_invoked_dispatcher, on_back_invoked_callback: on_back_invoked_callback, window_manager: window_manager, window_manager_layout_params: window_manager_layout_params, display: display, display_mode: display_mode, picture_in_picture_params_builder: picture_in_picture_params_builder, rational: rational, input_device: input_device, system: system, build_version: build_version, edit_text: edit_text, text_view: text_view, editable: editable, text_watcher: text_watcher, text_view_on_editor_action_listener: text_view_on_editor_action_listener, view_group_layout_params: view_group_layout_params, input_method_manager: input_method_manager, ibinder: ibinder, char_sequence: char_sequence, bundle: bundle });
+  made = made.append(bundle.class);
+  let accessibility_event = deleted_on_error(e, accessibility_event_class(e), made)?;
+  made = made.append(accessibility_event.class);
+  let accessibility_record = deleted_on_error(e, accessibility_record_class(e), made)?;
+  made = made.append(accessibility_record.class);
+  let view_parent = deleted_on_error(e, view_parent_class(e), made)?;
+  made = made.append(view_parent.class);
+  let list = deleted_on_error(e, list_class(e), made)?;
+  made = made.append(list.class);
+  let accessibility_node_info = deleted_on_error(e, accessibility_node_info_class(e), made)?;
+  made = made.append(accessibility_node_info.class);
+  let rect = deleted_on_error(e, rect_class(e), made)?;
+  return Ok(Classes { context: context, activity: activity, file: file, intent: intent, package_manager: package_manager, key_character_map: key_character_map, settings_system: settings_system, audio_manager: audio_manager, time_zone: time_zone, resources: resources, configuration: configuration, locale_list: locale_list, window: window, view: view, view_accessibility_delegate: view_accessibility_delegate, view_on_apply_window_insets_listener: view_on_apply_window_insets_listener, window_insets: window_insets, window_insets_type: window_insets_type, insets: insets, on_back_invoked_dispatcher: on_back_invoked_dispatcher, on_back_invoked_callback: on_back_invoked_callback, window_manager: window_manager, window_manager_layout_params: window_manager_layout_params, display: display, display_mode: display_mode, picture_in_picture_params_builder: picture_in_picture_params_builder, rational: rational, input_device: input_device, system: system, build_version: build_version, edit_text: edit_text, text_view: text_view, editable: editable, text_watcher: text_watcher, text_view_on_editor_action_listener: text_view_on_editor_action_listener, view_group_layout_params: view_group_layout_params, input_method_manager: input_method_manager, ibinder: ibinder, char_sequence: char_sequence, bundle: bundle, accessibility_event: accessibility_event, accessibility_record: accessibility_record, view_parent: view_parent, list: list, accessibility_node_info: accessibility_node_info, rect: rect });
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
@@ -2336,4 +2845,10 @@ pub function (c: Classes) release(e: usize): void {
   c.ibinder.release(e);
   c.char_sequence.release(e);
   c.bundle.release(e);
+  c.accessibility_event.release(e);
+  c.accessibility_record.release(e);
+  c.view_parent.release(e);
+  c.list.release(e);
+  c.accessibility_node_info.release(e);
+  c.rect.release(e);
 }

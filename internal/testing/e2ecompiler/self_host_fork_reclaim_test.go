@@ -50,11 +50,14 @@ function main(): i32 {
   let n = 16777216;
   let fresh = reuse(n, 2u8);
   let quiet = reuse(n, 3u8);
+  let _ = reuse(n / 2, 8u8);
   let w = worker.spawn((): i32 => {
     sleep_ms(200i64);
     return reuse(n, 5u8) as i32;
   });
   let forked = reuse(n, 4u8);
+  // Reclaim the other pre-fork block before taking the first one again.
+  let _ = reuse(n / 2, 9u8);
   let repeated = reuse(n, 6u8);
   let child = w.join();
   let other = worker.spawn((): i32 => { sleep_ms(200i64); return 0; });
