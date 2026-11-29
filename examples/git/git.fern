@@ -90,21 +90,39 @@ function put_line(text: string): void {
   put((text + "\n").bytes());
 }
 
+struct RepoSetup { repo: refs.Repo[], warning: string, error: string }
+
+function setup_repo(required: boolean, pack_command: boolean): RepoSetup {
+  let absent = RepoSetup { repo: [], warning: "", error: "" };
+  let r = match (refs.find(required)) {
+    Ok(found) => found,
+    Err(message) => { return RepoSetup { ...absent, error: message }; },
+  };
+  let why = r.config.format_warning(r.version);
+  if (why != "") {
+    if (required) {
+      return RepoSetup { ...absent, error: "fatal: " + why };
+    }
+    let warning = "warning: " + why;
+    if (pack_command && env("GIT_DIR").is_none()) {
+      warning += "\nwarning: ignoring git dir '.git': " + why;
+    }
+    return RepoSetup { ...absent, warning: warning };
+  }
+  if let Err(message) = r.abbrev {
+    return RepoSetup { ...absent, error: message };
+  }
+  return RepoSetup { ...absent, repo: [r] };
+}
+
 // The repository, or the exit status after its message.
 function repo_or_fail(): (refs.Repo[], i32) {
-  return match (refs.find()) {
-    Ok(r) => match (r.abbrev) {
-      Ok(_) => ([r], 0),
-      Err(message) => {
-        eprint(message);
-        ([], 128)
-      },
-    },
-    Err(message) => {
-      eprint(message);
-      ([], 128)
-    },
-  };
+  let setup = setup_repo(true, false);
+  if (setup.error != "") {
+    eprint(setup.error);
+    return ([], 128);
+  }
+  return (setup.repo, 0);
 }
 
 // ---- hash-object ----
@@ -175,20 +193,15 @@ function hash_object(argv: string[]): i32 {
   if (a.bad.len() > 0) {
     return usage();
   }
-  let repo: refs.Repo[] = [];
-  if (a.write) {
-    let (found, status) = repo_or_fail();
-    if (status != 0) {
-      return status;
-    }
-    repo = found;
-  } else if let Ok(r) = refs.find() {
-    if let Err(message) = r.abbrev {
-      eprint(message);
-      return 128;
-    }
-    repo = [r];
+  let setup = setup_repo(a.write, false);
+  if (setup.warning != "") {
+    eprint(setup.warning);
   }
+  if (setup.error != "") {
+    eprint(setup.error);
+    return 128;
+  }
+  let repo = setup.repo;
   if (a.stdin) {
     let body = match (io.read_all_stdin_bytes()) {
       Ok(bytes) => bytes,
@@ -205,7 +218,7 @@ function hash_object(argv: string[]): i32 {
     let body = match (read_file_bytes(file)) {
       Ok(bytes) => bytes,
       Err(e) => {
-        return fatal("could not open '" + shown_path(file) + "' for reading: " + why(e));
+        return fatal("could not open '" + shown_path(repo, file) + "' for reading: " + why(e));
       },
     };
     let status = hash_one(a, repo, body);
@@ -217,14 +230,8 @@ function hash_object(argv: string[]): i32 {
 }
 
 // The path as git names it in a message: from the top of the worktree.
-function shown_path(file: string): string {
-  if (file.starts_with("/")) {
-    return file;
-  }
-  return match (refs.find()) {
-    Ok(r) => r.prefix + file,
-    Err(_) => file,
-  };
+function shown_path(repo: refs.Repo[], file: string): string {
+  return if (file.starts_with("/") || repo.len() == 0) { file } else { repo[0].prefix + file };
 }
 
 // ---- cat-file ----
@@ -3881,15 +3888,18 @@ function index_pack(argv: string[]): i32 {
     return 129;
   }
   // git reads the configuration before the options.
-  let repo: refs.Repo[] = [];
+  let setup = setup_repo(false, true);
+  if (setup.warning != "") {
+    eprint(setup.warning);
+  }
+  if (setup.error != "") {
+    eprint(setup.error);
+    return 128;
+  }
+  let repo = setup.repo;
   let level = 1;
-  if let Ok(r) = refs.find() {
-    if let Err(message) = r.abbrev {
-      eprint(message);
-      return 128;
-    }
-    repo = [r];
-    match (zlib_level(r)) {
+  if (repo.len() > 0) {
+    match (zlib_level(repo[0])) {
       Ok(v) => {
         level = v;
       },
@@ -4266,9 +4276,11 @@ function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean):
 // index-pack compares packed objects with existing objects of the same
 // name in the current repository before it reports index differences.
 function existing_pack_error(a: i32, data: string, actual: pack.Index): string {
-  let Ok(repo) = refs.find() else {
+  let setup = setup_repo(false, true);
+  if (setup.repo.len() == 0) {
     return "";
-  };
+  }
+  let repo = setup.repo[0];
   if (repo.width != a) {
     return "";
   }
@@ -4409,10 +4421,9 @@ function verify_pack(argv: string[]): i32 {
   if (files.len() == 0) {
     return usage();
   }
-  let (algo, error) = match (refs.find()) {
-    Ok(r) => (r.width, match (r.abbrev) { Ok(_) => "", Err(msg) => msg }),
-    Err(_) => (objects.SHA1, ""),
-  };
+  let setup = setup_repo(false, true);
+  let algo = if (setup.repo.len() == 0) { objects.SHA1 } else { setup.repo[0].width };
+  let error = setup.error;
   if let Some(name) = format {
     match (pack_hash_width(name)) {
       Ok(width) => {
@@ -4427,6 +4438,9 @@ function verify_pack(argv: string[]): i32 {
   }
   let status = 0;
   for file in files {
+    if (setup.warning != "") {
+      eprint(setup.warning);
+    }
     if (error != "") {
       eprint(error);
     }

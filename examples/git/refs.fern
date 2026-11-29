@@ -18,7 +18,7 @@ import "./store";
 // end, or "". `top` is the top of the worktree, or "" for a bare
 // repository that `GIT_DIR` names. `algo` is the hash of the names of the objects.
 // `packed` holds the refs of the file `packed-refs`.
-pub struct Repo { abbrev: Result[i32, string], dir: string, common: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
+pub struct Repo { version: i64, abbrev: Result[i32, string], dir: string, common: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
 
 pub function (r: Repo) objects(): string {
   return r.common + "/objects";
@@ -148,12 +148,9 @@ function config_name(dir: string, common: string, top: string): string {
 function repo_at(dir: string, prefix: string, shown: string, top: string): Result[Repo, string] {
   let common = common_of(dir);
   let cfg = config.read(common + "/config", config_name(dir, common, top));
-  let format = cfg.get("extensions.objectformat").unwrap_or("");
-  let width = objects.width_of(format);
-  if (width == 0) {
-    return Err("error: invalid value for 'extensions.objectformat': '" + format + "'");
-  }
-  return Ok(Repo { abbrev: cfg.abbrev(width), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
+  let version = cfg.repository_version()?;
+  let width = objects.width_of(cfg.get("extensions.objectformat").unwrap_or(""));
+  return Ok(Repo { version: version, abbrev: cfg.abbrev(width), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
 }
 
 // Open the repository at this exact worktree. A submodule can have a
@@ -185,11 +182,11 @@ const NOT_A_REPOSITORY: string = "fatal: not a git repository (or any of the par
 // The repository of the current directory: `GIT_DIR`, or the `.git` of the
 // directory or of one of its parents. The current directory is the top of
 // the worktree of a `GIT_DIR` that is not bare.
-pub function find(): Result[Repo, string] {
+pub function find(required: boolean): Result[Repo, string] {
   let here = getcwd();
   if let Some(dir) = env("GIT_DIR") {
     if (!is_dir(dir)) {
-      return Err("fatal: not a git repository: '" + dir + "'");
+      return Err(if (required) { "fatal: not a git repository: '" + dir + "'" } else { "" });
     }
     let r = repo_at(dir, "", dir, "")?;
     if (r.config.flag("core.bare", false)) {
@@ -203,7 +200,7 @@ pub function find(): Result[Repo, string] {
   let cwd = match (here) {
     Ok(path) => path,
     Err(_) => {
-      return Err(NOT_A_REPOSITORY);
+      return Err(if (required) { NOT_A_REPOSITORY } else { "" });
     },
   };
   let top = cwd;
@@ -215,7 +212,7 @@ pub function find(): Result[Repo, string] {
       return repo_at(dir, prefix, shown, top);
     }
     if (top == "/") {
-      return Err(NOT_A_REPOSITORY);
+      return Err(if (required) { NOT_A_REPOSITORY } else { "" });
     }
     top = parent(top);
   }
