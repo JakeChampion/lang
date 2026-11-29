@@ -106,7 +106,7 @@ func signBit(width int) uint64 {
 func lanesBinary(op string, a, b Lanes) (Value, error) {
 	w := a.Width
 	if a.Int {
-		if op != "+" && op != "-" && (op != "*" || w == 8) {
+		if op != "+" && op != "-" && (op != "*" || w == 8 || w == 64) {
 			return nil, fmt.Errorf("interp: operator %q on integer lanes of %d bits", op, w)
 		}
 		return mapIntLanes(a, b, intLaneBinary[op]), nil
@@ -482,15 +482,25 @@ func (i *Interp) registerLaneBuiltins() {
 }
 
 // number is the number in lane k of an integer lane value. A signed lane
-// has its sign.
+// has its sign. An unsigned lane of 64 bits keeps its bits, so it compares
+// and shifts as a uint64.
 func (l Lanes) number(k int) int64 {
-	if l.Signed && l.Bits[k]>>(l.Width-1) != 0 {
+	if l.Signed && l.Width < 64 && l.Bits[k]>>(l.Width-1) != 0 {
 		return int64(l.Bits[k]) - 1<<l.Width
 	}
 	return int64(l.Bits[k])
 }
 
 func (l Lanes) ones() uint64 { return 1<<l.Width - 1 }
+
+// less reports x < y for two numbers of the lanes of l, with no sign for an
+// unsigned lane.
+func (l Lanes) less(x, y int64) bool {
+	if l.Signed {
+		return x < y
+	}
+	return uint64(x) < uint64(y)
+}
 
 // like is an integer lane value of the type of l, with each lane zero.
 func (l Lanes) like() Lanes {
@@ -534,7 +544,7 @@ var intLaneBinary = map[string]func(l Lanes, x, y int64) int64{
 	"max":     func(_ Lanes, x, y int64) int64 { return max(x, y) },
 	"eq":      func(_ Lanes, x, y int64) int64 { return laneMask(x == y) },
 	"ne":      func(_ Lanes, x, y int64) int64 { return laneMask(x != y) },
-	"lt":      func(_ Lanes, x, y int64) int64 { return laneMask(x < y) },
+	"lt":      func(l Lanes, x, y int64) int64 { return laneMask(l.less(x, y)) },
 	"add_sat": func(l Lanes, x, y int64) int64 { return l.saturated(x + y) },
 	"sub_sat": func(l Lanes, x, y int64) int64 { return l.saturated(x - y) },
 	"avg":     func(_ Lanes, x, y int64) int64 { return (x + y + 1) >> 1 },
@@ -544,16 +554,21 @@ var intLaneBinary = map[string]func(l Lanes, x, y int64) int64{
 }
 
 // intLaneVerbs are the verbs of the builtins of the integer lane type of
-// `like`.
+// `like`. Lanes of 64 bits have no minimum, maximum, absolute value or
+// narrow.
 func intLaneVerbs(like Lanes) []string {
-	verbs := []string{"splat", "of", "lane", "bitmask", "min", "max", "eq", "ne", "lt", "and", "or", "xor", "select", "load", "load_view", "with", "load_ptr", "store", "shl", "shr"}
+	verbs := []string{"splat", "of", "lane", "bitmask"}
+	if like.Width < 64 {
+		verbs = append(verbs, "min", "max")
+	}
+	verbs = append(verbs, "eq", "ne", "lt", "and", "or", "xor", "select", "load", "load_view", "with", "load_ptr", "store", "shl", "shr")
 	if like.Width <= 16 {
 		verbs = append(verbs, "add_sat", "sub_sat")
 		if !like.Signed {
 			verbs = append(verbs, "avg")
 		}
 	}
-	if like.Signed {
+	if like.Signed && like.Width < 64 {
 		verbs = append(verbs, "abs")
 	}
 	if like.Width <= 16 {
@@ -562,7 +577,7 @@ func intLaneVerbs(like Lanes) []string {
 	if like.Width == 8 && !like.Signed {
 		verbs = append(verbs, "swizzle")
 	}
-	if like.Width >= 16 {
+	if like.Width == 16 || like.Width == 32 {
 		verbs = append(verbs, "narrow")
 		if like.Signed {
 			verbs = append(verbs, "narrow_u")
@@ -598,7 +613,7 @@ func intLanesOf(name string, like Lanes, args []Value) (Value, error) {
 }
 
 func (i *Interp) registerIntegerLaneBuiltins() {
-	for _, width := range []int{8, 16, 32} {
+	for _, width := range []int{8, 16, 32, 64} {
 		for _, signed := range []bool{false, true} {
 			i.registerIntegerLanes(Lanes{Width: width, Int: true, Signed: signed})
 		}
@@ -724,6 +739,9 @@ func (i *Interp) registerIntegerLanes(like Lanes) {
 			return mapIntLanes(ls[0], ls[0], func(_ Lanes, x, _ int64) int64 {
 				if left {
 					return x << by
+				}
+				if !like.Signed {
+					return int64(uint64(x) >> by)
 				}
 				return x >> by
 			}), nil

@@ -186,8 +186,8 @@ function test_names(): test.TestOutcome {
     gz.compressed_suffix("a.gzx").to_string(),
     gz.decompressed_name("dir/a.gz", None, false),
     gz.decompressed_name("x.tgz", None, false),
-    gz.decompressed_name("dir/a.gz", Some("up/name"), true),
-    gz.decompressed_name("dir/a.gz", Some("name"), false),
+    gz.decompressed_name("dir/a.gz", Some("up/name".bytes()), true),
+    gz.decompressed_name("dir/a.gz", Some("name".bytes()), false),
     gz.justname("dir/sub/file"),
     gz.justname("file"),
   ];

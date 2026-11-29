@@ -48,14 +48,7 @@ pub function find(records: Records, ty: typeinfo.Type): i32 {
 }
 
 pub function find_named(list: Record[], names: util.NameIndex, name: string, ty: typeinfo.Type): i32 {
-  let i = names.chain(name);
-  while (i >= 0) {
-    if (names.names[i] == name && semtypes.equal(list[i].ty, ty)) {
-      return i;
-    }
-    i = names.next[i];
-  }
-  return -1;
+  return find_struct(Records { list: list, names: names }, name, ty);
 }
 
 pub function find_named_enum(list: Enum[], names: util.NameIndex, name: string, ty: typeinfo.Type): i32 {
@@ -83,6 +76,7 @@ pub function find_enum(enums: Enum[], ty: typeinfo.Type): i32 {
   return -1;
 }
 
+@inline
 function find_struct(records: Records, name: string, ty: typeinfo.Type): i32 {
   let i = records.names.chain(name);
   while (i >= 0) {

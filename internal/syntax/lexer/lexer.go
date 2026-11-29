@@ -117,6 +117,8 @@ var keywords = map[string]bool{
 	"i16x8":    true,
 	"u32x4":    true,
 	"i32x4":    true,
+	"u64x2":    true,
+	"i64x2":    true,
 	"as":       true,
 	"struct":   true,
 	"import":   true,

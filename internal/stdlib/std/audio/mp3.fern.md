@@ -52,6 +52,7 @@ The module executes Fern code and needs no external codec library.
 // CC0: https://creativecommons.org/publicdomain/zero/1.0/
 import "std/audio/pcm";
 import "std/audio/wire";
+import "std/audio/mpeg/crc";
 import "std/audio/mp3/header";
 import "std/audio/mp3/framing";
 import "std/audio/mp3/metadata";
@@ -92,16 +93,6 @@ function current_header(d: Decoder, input: [u8], at: i32, limits: pcm.Limits): R
   let h = header.parse(input, at)?;
   let base = if (d.sample_rate == 0 || d.sample_rate == h.sample_rate && d.version == h.version) { d.free_bytes } else { 0 };
   return framing.resolve(input, at, h, base, limits.max_input_bytes);
-}
-
-function crc16(input: [u8], own crc: i32): i32 {
-  for b in input {
-    crc ^= b as i32 << 8;
-    for _ in 0..8 {
-      crc = (crc << 1 ^ (if ((crc & 32768) != 0) { 32773 } else { 0 })) & 65535;
-    }
-  }
-  return crc;
 }
 
 // Writes the unread bytes of `data`, at most 511, into the capacity of `reservoir`.
@@ -194,8 +185,8 @@ function decode_valid(own d: Decoder, input: [u8], at: i32, own output: f32[], l
     return Err(pcm.Header);
   }
   if (h.crc) {
-    let crc = crc16(input[side_start:main_start], crc16(input[at + 2:at + 4], 65535));
-    if (crc != wire.be(input, at + 4, 2) as i32) {
+    let sum = crc.checksum(input[at + 2:at + 4], input[side_start:main_start], (main_start - side_start) * 8);
+    if (sum != wire.be(input, at + 4, 2) as i32) {
       return Err(pcm.Checksum);
     }
   }
@@ -414,7 +405,7 @@ function gapless_fields(input: [u8], cursor: i32, end: i32): Result[(i32, i32), 
 function xing_side(input: [u8], at: i32, h: header.Header): Result[void, pcm.AudioError] {
   let side_start = at + 4 + (if (h.crc) { 2 } else { 0 });
   let end = side_start + header.side_bytes(h);
-  if (h.crc && crc16(input[side_start:end], crc16(input[at + 2:at + 4], 65535)) != wire.be(input, at + 4, 2) as i32) {
+  if (h.crc && crc.checksum(input[at + 2:at + 4], input[side_start:end], (end - side_start) * 8) != wire.be(input, at + 4, 2) as i32) {
     return Err(pcm.Checksum);
   }
   let side = frame_side(input, at, h, side_start, end)?;

@@ -124,7 +124,7 @@ profile/x86-64-linux/deflate_decode.diagnostic.ir	32090532
 profile/x86-64-linux/deflate_decode.hardened.bytes	70272
 profile/x86-64-linux/deflate_decode.hardened.emit	15462
 profile/x86-64-linux/deflate_decode.hardened.ir	26892529
-profile/x86-64-linux/deflate_decode.minimal.bytes	49168
+profile/x86-64-linux/deflate_decode.minimal.bytes	48512
 profile/x86-64-linux/deflate_decode.minimal.emit	11694
 profile/x86-64-linux/deflate_decode.minimal.ir	29326858
 profile/x86-64-linux/deflate_decode.safe.bytes	67440
@@ -175,7 +175,7 @@ profile/x86-64-linux/map_string.hardened.ir	47642489	2
 profile/x86-64-linux/map_string.minimal.bytes	36736
 profile/x86-64-linux/map_string.minimal.emit	9181
 profile/x86-64-linux/map_string.minimal.ir	49502934	2
-profile/x86-64-linux/map_string.safe.bytes	40672
+profile/x86-64-linux/map_string.safe.bytes	40096
 profile/x86-64-linux/map_string.safe.emit	9594
 profile/x86-64-linux/map_string.safe.ir	45707482	2
 profile/x86-64-linux/startup.diagnostic.bytes	7472

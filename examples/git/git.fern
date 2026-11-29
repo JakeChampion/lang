@@ -496,7 +496,7 @@ function is_alnum(b: u8): boolean {
 }
 
 // The options of rev-parse and the store after the reads.
-struct RevParse { store: store.Store, short: i32, verify: boolean, quiet: boolean, count: i32, last: string }
+struct RevParse { store: store.Store, error: string, short: i32, verify: boolean, quiet: boolean, count: i32, last: string }
 
 // Prints a revision: the hash, or the short hash, with `^` before an
 // excluded one.
@@ -507,10 +507,10 @@ function show_rev(p: RevParse, hash: string, excluded: boolean): void {
 
 // The commit that `name` names, for a range: the hash, or "" after the
 // errors of git.
-function committish(r: refs.Repo, p: RevParse, name: string): (RevParse, string, boolean) {
+function committish(r: refs.Repo, p: RevParse, name: string): (RevParse, string) {
   let named = rev.parse_with(r, p.store, name, rev.COMMITTISH);
   print_errors(named.errors);
-  return (RevParse { ...p, store: named.store }, named.hash, named.died.len() > 0);
+  return (RevParse { ...p, store: named.store, error: named.died }, named.hash);
 }
 
 // `A..B`, `A...B`, `..B` and `A..`: true when `arg` is such a range of
@@ -526,11 +526,11 @@ function try_range(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, boolea
   if (start.len() == 0 && end.len() == 0 && !symmetric) {
     return (p, false);
   }
-  let (p1, a, _) = committish(r, p, if (start.len() == 0) { "HEAD" } else { start });
+  let (p1, a) = committish(r, p, if (start.len() == 0) { "HEAD" } else { start });
   if (a.len() == 0) {
     return (p1, false);
   }
-  let (p2, b, _) = committish(r, p1, if (end.len() == 0) { "HEAD" } else { end });
+  let (p2, b) = committish(r, p1, if (end.len() == 0) { "HEAD" } else { end });
   p = p2;
   if (b.len() == 0) {
     return (p, false);
@@ -544,7 +544,7 @@ function try_range(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, boolea
   print_errors(ca.errors);
   let cb = rev.commit_of(ca.store, b);
   print_errors(cb.errors);
-  p = RevParse { ...p, store: cb.store };
+  p = RevParse { ...p, store: cb.store, error: if (ca.died != "") { ca.died } else { cb.died } };
   if (ca.hash.len() == 0 || cb.hash.len() == 0) {
     return (p, false);
   }
@@ -589,14 +589,14 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
   } else {
     return (p, false);
   }
-  let (p1, h, _) = committish(r, p, objects.part(arg, 0, at));
+  let (p1, h) = committish(r, p, objects.part(arg, 0, at));
   p = p1;
   if (h.len() == 0) {
     return (p, false);
   }
   let c = rev.commit_of(p.store, h);
   print_errors(c.errors);
-  p = RevParse { ...p, store: c.store };
+  p = RevParse { ...p, store: c.store, error: c.died };
   if (c.hash.len() == 0) {
     return (p, false);
   }
@@ -616,13 +616,34 @@ function try_parents(r: refs.Repo, p_in: RevParse, arg: string): (RevParse, bool
   return (p, true);
 }
 
+// Quote each argument for the shell. Git also escapes ! outside the quotes.
+function sq_quote(argv: string[]): void {
+  let out: u8[] = [];
+  for i in 1..argv.len() {
+    out = out.append(b' ').append(39);
+    for c in argv[i].bytes() {
+      if (c == 39 || c == b'!') {
+        out = out.append(39).append(b'\\').append(c).append(39);
+      } else {
+        out = out.append(c);
+      }
+    }
+    out = out.append(39);
+  }
+  put(out.append(b'\n'));
+}
+
 function rev_parse(argv: string[]): i32 {
+  if (argv.len() > 0 && argv[0] == "--sq-quote") {
+    sq_quote(argv);
+    return 0;
+  }
   let (repo, status) = repo_or_fail();
   if (status != 0) {
     return status;
   }
   let r = repo[0];
-  let p = RevParse { store: r.store(), short: 0, verify: false, quiet: false, count: 0, last: "" };
+  let p = RevParse { store: r.store(), error: "", short: 0, verify: false, quiet: false, count: 0, last: "" };
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
@@ -659,6 +680,23 @@ function rev_parse(argv: string[]): i32 {
         p = RevParse { ...p, short: short_length(p.store, x), verify: true };
       } else if (x == "--git-dir") {
         put_line(r.shown);
+      } else if (x == "--is-shallow-repository") {
+        let shallow = p.store.shallow_info();
+        if (shallow.error != "") {
+          return fatal(shallow.error);
+        }
+        put_line(if (shallow.present) { "true" } else { "false" });
+      } else if (x == "--show-ref-format") {
+        put_line(r.config.get("extensions.refstorage").unwrap_or("files"));
+      } else if (x == "--show-object-format" || x.starts_with("--show-object-format=")) {
+        let mode = if (x == "--show-object-format") { "storage" } else { objects.part(x, "--show-object-format=".len(), x.len()) };
+        if (mode == "compat") {
+          put_line(r.config.get("extensions.compatobjectformat").unwrap_or(""));
+        } else if (mode == "storage" || mode == "input" || mode == "output") {
+          put_line(objects.format_name(r.width));
+        } else {
+          return fatal("unknown mode for --show-object-format: " + mode);
+        }
       } else {
         put_line(x);
         if (p.verify) {
@@ -669,11 +707,17 @@ function rev_parse(argv: string[]): i32 {
     }
     let (p1, ranged) = try_range(r, p, x);
     p = p1;
+    if (p.error != "") {
+      return fatal(p.error);
+    }
     if (ranged) {
       continue;
     }
     let (p2, parented) = try_parents(r, p, x);
     p = p2;
+    if (p.error != "") {
+      return fatal(p.error);
+    }
     if (parented) {
       continue;
     }
@@ -2268,7 +2312,7 @@ function log_commit(r: refs.Repo, w: revwalk.Walk, text: string): (revwalk.Walk,
   }
   let c = rev.commit_of(named.store, named.hash);
   print_errors(c.errors);
-  return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: c.store } }, c.hash, "");
+  return (revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: c.store } }, c.hash, c.died);
 }
 
 // Adds the commits that `name` gives to the walk: a range, the shorthands
@@ -3120,7 +3164,7 @@ function read_mailmap(r: refs.Repo, s: store.Store): mailmap.Mailmap {
 // turns it off or the history of the store is not that of its objects:
 // a shallow clone, grafts, or replace refs (`commit_graph_compatible`).
 function commit_graph(r: refs.Repo, s: store.Store): commitgraph.Graph {
-  if (!r.config.flag("core.commitgraph", true) || s.shallow.len() > 0) {
+  if (!r.config.flag("core.commitgraph", true) || s.shallow_info().present) {
     return commitgraph.none();
   }
   if let Ok(_) = stat(r.common + "/info/grafts") {
@@ -3447,6 +3491,12 @@ function log_command(argv: string[]): i32 {
     w = revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s } };
     if (kind == "commit") {
       w = revwalk.add_named(w, at, 0, "HEAD");
+    }
+  }
+  if (w.pending.len() > 0) {
+    let shallow = w.g.store.shallow_info();
+    if (shallow.error != "") {
+      return fatal(shallow.error);
     }
   }
   if (o.lines.len() > 0) {
