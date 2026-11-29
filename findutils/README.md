@@ -130,7 +130,8 @@ in each initial argument after the command name.
 
 With `-I`, the limit of `-s` applies to each line of the input. It also
 applies to each argument after the replacement, and to the full command.
-`-t` and `-p` show each argument in the shell-escape style of gnulib. In a
+`-t` and `-p` show each argument in the shell-escape style, as the gnulib of
+findutils 4.9.0 writes it. In a
 UTF-8 locale, a printable character is not an escape.
 
 The exit status is one of these:

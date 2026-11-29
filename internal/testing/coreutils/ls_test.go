@@ -166,7 +166,8 @@ func lsCases(t *testing.T) []invocation {
 		for _, args := range [][]string{{"-v"}, {"-vr"}, {"-A"}, {"-B"}, {"--zero", "-v"}, {"-av"}, {"-arv", "-I", "a?2"}, {"-v", "--hide=a*"}, {"-Av", "--hide=a*"}} {
 			cases = append(cases, invocation{name: "raw-names" + strings.Join(args, ""), dir: dir, args: args})
 		}
-		// gnulib writes a name that has a single quote in two passes.
+		// A single quote beside a control byte. The gnulib of findutils 4.9.0
+		// writes these names in another way, which xargs follows and ls does not.
 		quoted := t.TempDir()
 		for _, name := range []string{"it's \x02", "\x02'\x01", "\x01'", "'\x01", "a'\x01b", "\x02'", "\x02'x\x01y", "a'b"} {
 			if err := os.WriteFile(filepath.Join(quoted, name), nil, 0o644); err != nil {
