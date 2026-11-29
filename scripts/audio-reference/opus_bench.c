@@ -58,7 +58,7 @@ static int64_t encode_all(const float *pcm, long samples, int bitrate, int dump)
   return checksum;
 }
 
-static int64_t decode_all(const unsigned char *data, long size, int dump) {
+static int64_t decode_all(const unsigned char *data, long size, int dump, int ranges) {
   int error = 0;
   OpusDecoder *dec = opus_decoder_create(48000, 1, &error);
   if (!dec || error) return -1;
@@ -67,10 +67,13 @@ static int64_t decode_all(const unsigned char *data, long size, int dump) {
   for (long i = 0; i + 2 <= size;) {
     int n = data[i] | data[i + 1] << 8;
     int count = opus_decode_float(dec, data + i + 2, n, pcm, 5760, 0);
-    if (count < 0) return -1;
     uint32_t range = 0;
-    opus_decoder_ctl(dec, GET_FINAL_RANGE, &range);
+    if (count < 0 || opus_decoder_ctl(dec, GET_FINAL_RANGE, &range) != 0) {
+      opus_decoder_destroy(dec);
+      return -1;
+    }
     checksum += range;
+    if (ranges) printf("%u ", range);
     if (dump) hex((const unsigned char *)pcm, (long)count * 4);
     i += 2 + n;
   }
@@ -84,11 +87,13 @@ int main(int argc, char **argv) {
   unsigned char *input = slurp(argv[2], &size);
   int iterations = atoi(argv[3]), bitrate = atoi(argv[4]), dump = strcmp(argv[5], "dump") == 0;
   int encoding = strcmp(argv[1], "encode") == 0;
+  int ranges = !encoding && strcmp(argv[5], "verify") == 0;
+  if (ranges) dump = 1;
   int64_t checksum = 0;
   struct timespec start, end;
   clock_gettime(CLOCK_MONOTONIC, &start);
   for (int i = 0; i < iterations; i++) {
-    int64_t sum = encoding ? encode_all((const float *)input, size / 4, bitrate, dump) : decode_all(input, size, dump);
+    int64_t sum = encoding ? encode_all((const float *)input, size / 4, bitrate, dump) : decode_all(input, size, dump, ranges);
     if (sum < 0) return 4;
     checksum += sum;
   }
