@@ -329,6 +329,7 @@ struct Opts {
   depth_first: boolean,
   xdev: boolean,
   warn: boolean,
+  posixly_correct: boolean,
   ignore_race: boolean,
   regextype: i32,
   now: i64,
@@ -1069,7 +1070,7 @@ function path_test(own ps0: Parser, name: string, fold: boolean, kind: i32): Par
   let (pat, ps) = arg_of(ps0, name);
   let pattern = glob_new(pat, fold);
   let rate = pattern_rate(pat, false);
-  if (kind == P_PATH && pat.ends_with("/") && env("POSIXLY_CORRECT") == None) {
+  if (kind == P_PATH && pat.ends_with("/") && !ps.o.posixly_correct) {
     if (!ps.start_paths.any((path: string): boolean => glob_match(pattern, path, 0))) {
       warn(name + " " + pat + " will not match anything because it ends with /.");
       rate = 0.00000001;
@@ -1847,7 +1848,11 @@ function simple_option(own ps0: Parser, name: string): Parser {
   } else if (name == "-noignore_readdir_race") {
     o = Opts { ...o, ignore_race: false };
   }
-  return global_option(Parser { ...ps, o: o }, name);
+  ps = global_option(Parser { ...ps, o: o }, name);
+  if (name == "-d" && ps.o.warn) {
+    warn("the -d option is deprecated; please use -depth instead, because the latter is a POSIX-compliant feature.");
+  }
+  return ps;
 }
 
 // A positional option: it acts on what comes after it and is not warned of.
@@ -1856,7 +1861,7 @@ function positional_option(own ps: Parser, name: string): Parser {
   if (name == "-follow") {
     o = Opts { ...o, follow: FOLLOW_ALL };
   } else if (name == "-warn") {
-    o = Opts { ...o, warn: true };
+    o = Opts { ...o, warn: !o.posixly_correct };
   } else if (name == "-nowarn") {
     o = Opts { ...o, warn: false };
   } else if (name == "-daystart") {
@@ -4947,7 +4952,7 @@ function walk_top(p: Prog, own r1: Run, path: string): Run {
 function opts_new(): Opts {
   let ms = now_unix_ms();
   let ns = now_ns();
-  return Opts { follow: FOLLOW_NEVER, maxdepth: 2147483647, mindepth: 0, depth_first: false, xdev: false, warn: false, ignore_race: false, regextype: RX_EMACS, now: ns / 1000000000i64, now_nsec: ns % 1000000000i64, daystart: false, files0: "", has_files0: false, delete: false, prune: false, explicit_depth: false, dbg: 0, level: 2 };
+  return Opts { follow: FOLLOW_NEVER, maxdepth: 2147483647, mindepth: 0, depth_first: false, xdev: false, warn: false, posixly_correct: env("POSIXLY_CORRECT") != None, ignore_race: false, regextype: RX_EMACS, now: ns / 1000000000i64, now_nsec: ns % 1000000000i64, daystart: false, files0: "", has_files0: false, delete: false, prune: false, explicit_depth: false, dbg: 0, level: 2 };
 }
 
 // The options before the paths: -H, -L, -P, -D and -O.
@@ -5131,7 +5136,7 @@ function main(): i32 {
   let argv = args();
   let o = opts_new();
   if (stdin().isatty()) {
-    o = Opts { ...o, warn: true };
+    o = Opts { ...o, warn: !o.posixly_correct };
   }
   let (first, o2) = leading_options(argv, o);
   if ((o2.dbg & D_TIME) != 0) {
