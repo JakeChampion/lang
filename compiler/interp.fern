@@ -6044,57 +6044,19 @@ function eval_expr(e: ast.Expr, own env: Env): ExprResult {
       return eval_binary_expr(b, env);
     },
     ast.ExprUnary(u) => {
-      let ov_r = eval_expr(u.operand, env);
-      env = ov_r.env;
-      let ov = ov_r.value;
-      if (is_err(ov)) {
-        return with_env(ov, env);
-      }
-      if (u.op == "-") {
-        if let VStruct(_) = ov {
-          return with_env(call_method(env.heap, ov, "neg", [], env.funcs, env.aliases, env.type_decls), env);
-        }
-      }
-      // Negate the wide magnitude before conversion to the checked result width.
-      return with_env(coerce_int_width(eval_unary(u.op, u.cast, ov), u.ty), env);
+      return eval_unary_expr(u, env);
     },
     ast.ExprCall(c) => {
       return eval_expr_call(c, env);
     },
     ast.ExprTuple(t) => {
-      let elems: Value[] = [];
-      let i = 0;
-      while (i < t.elements.len()) {
-        let ev_r = eval_expr(t.elements[i], env);
-        env = ev_r.env;
-        let ev = ev_r.value;
-        if (is_err(ev)) {
-          return with_env(ev, env);
-        }
-        elems = elems.append(ev);
-        i += 1;
-      }
-      return with_env(v_tuple_in(env.heap, elems), env);
+      return eval_tuple_expr(t, env);
     },
     ast.ExprArray(a) => {
-      let elems: Value[] = [];
-      for i in 0..a.elements.len() {
-        let ev_r = eval_expr(a.elements[i], env);
-        env = ev_r.env;
-        let ev = ev_r.value;
-        if (is_err(ev)) {
-          return with_env(ev, env);
-        }
-        elems = elems.append(ev);
-      }
-      return with_env(v_arr(env.heap, elems), env);
+      return eval_array_expr(a, env);
     },
     ast.ExprBytes(bs) => {
-      let elems: Value[] = [];
-      for b in bs.value {
-        elems = elems.append(v_byte(b as i32));
-      }
-      return with_env(v_arr_of(env.heap, elems, "u8"), env);
+      return with_env(bytes_literal(bs.value, env.heap), env);
     },
     ast.ExprIndex(x) => {
       return eval_expr_index(x, env);
@@ -6109,21 +6071,7 @@ function eval_expr(e: ast.Expr, own env: Env): ExprResult {
       return eval_expr_field_access(fa, env);
     },
     ast.ExprLambda(lm) => {
-      let captured = flattened_env(env);
-      let closure = VFunc {
-        params: lm.params,
-        ret_type: lm.ret_type,
-        body: lm.body,
-        captured_names: captured.names,
-        captured_values: captured.values,
-        captured_types: captured.types,
-        generic_name: "",
-        self_name: "",
-        peers: 0,
-        cells: lambda_needs_cells(lm, env),
-        tynames: captured.tynames,
-      };
-      return with_env(closure, env);
+      return with_env(closure_of(lm, env), env);
     },
     ast.ExprMapLit(_) => {
       return with_env(v_err("Map literal: formatter-only node"), env);
@@ -6132,15 +6080,91 @@ function eval_expr(e: ast.Expr, own env: Env): ExprResult {
       return with_env(v_err("f-string: formatter-only node"), env);
     },
     ast.ExprUnknown(u) => {
-      if (u.fault.code == "P002") {
-        return with_env(v_err("error[P002]: " + u.fault.message), env);
-      }
-      return with_env(v_err("parser-side unknown: " + ast.fault_text(u.fault)), env);
+      return with_env(unknown_expr_error(u), env);
     },
     ast.ExprZero(z) => {
       return with_env(zero_value_of(env.heap, z.type_name), env);
     }
   }
+}
+
+function eval_unary_expr(u: ast.ExprUnary, own env: Env): ExprResult {
+  let ov_r = eval_expr(u.operand, env);
+  env = ov_r.env;
+  let ov = ov_r.value;
+  if (is_err(ov)) {
+    return with_env(ov, env);
+  }
+  if (u.op == "-") {
+    if let VStruct(_) = ov {
+      return with_env(call_method(env.heap, ov, "neg", [], env.funcs, env.aliases, env.type_decls), env);
+    }
+  }
+  // Negate the wide magnitude before conversion to the checked result width.
+  return with_env(coerce_int_width(eval_unary(u.op, u.cast, ov), u.ty), env);
+}
+
+function eval_tuple_expr(t: ast.ExprTuple, own env: Env): ExprResult {
+  let elems: Value[] = [];
+  for i in 0..t.elements.len() {
+    let ev_r = eval_expr(t.elements[i], env);
+    env = ev_r.env;
+    let ev = ev_r.value;
+    if (is_err(ev)) {
+      return with_env(ev, env);
+    }
+    elems = elems.append(ev);
+  }
+  return with_env(v_tuple_in(env.heap, elems), env);
+}
+
+function eval_array_expr(a: ast.ExprArray, own env: Env): ExprResult {
+  let elems: Value[] = [];
+  for i in 0..a.elements.len() {
+    let ev_r = eval_expr(a.elements[i], env);
+    env = ev_r.env;
+    let ev = ev_r.value;
+    if (is_err(ev)) {
+      return with_env(ev, env);
+    }
+    elems = elems.append(ev);
+  }
+  return with_env(v_arr(env.heap, elems), env);
+}
+
+@noinline
+function bytes_literal(bytes: u8[], heap: interpheap.Heap): Value {
+  let elems: Value[] = [];
+  for b in bytes {
+    elems = elems.append(v_byte(b as i32));
+  }
+  return v_arr_of(heap, elems, "u8");
+}
+
+@noinline
+function closure_of(lm: ast.ExprLambda, env: Env): Value {
+  let captured = flattened_env(env);
+  return VFunc {
+    params: lm.params,
+    ret_type: lm.ret_type,
+    body: lm.body,
+    captured_names: captured.names,
+    captured_values: captured.values,
+    captured_types: captured.types,
+    generic_name: "",
+    self_name: "",
+    peers: 0,
+    cells: lambda_needs_cells(lm, env),
+    tynames: captured.tynames,
+  };
+}
+
+@noinline
+function unknown_expr_error(u: ast.ExprUnknown): Value {
+  if (u.fault.code == "P002") {
+    return v_err("error[P002]: " + u.fault.message);
+  }
+  return v_err("parser-side unknown: " + ast.fault_text(u.fault));
 }
 
 function eval_expr_call(c: ast.ExprCall, own env: Env): ExprResult {
