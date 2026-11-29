@@ -1,6 +1,7 @@
 package e2ecompiler
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -64,6 +65,9 @@ func TestSelfHostWasmStringLiteralIsABox(t *testing.T) {
 	wat, err := os.ReadFile(cli.emit(t, src, "wasm32-wasi"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if bytes.Contains(wat, []byte("(func $__fern_streq ")) {
+		t.Error("printing a literal emitted the string equality helper")
 	}
 	m := regexp.MustCompile(`\(data \(i32\.const (\d+)\) "((?:\\[0-9a-f]{2}){8})box-literal"\)`).FindSubmatch(wat)
 	if m == nil {

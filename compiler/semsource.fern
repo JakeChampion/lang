@@ -1848,8 +1848,7 @@ function widened_constant(s: State, src: ssa.SInst, cast: ssa.SInst): Option[Wid
   return None;
 }
 
-// The i64 sum or difference of two constants, when it fits and is not the
-// least i64, whose text the lowering does not read back.
+// The i64 sum or difference of two constants when the result fits.
 function folded_i64(op: string, a: i64, b: i64): Option[i64] {
   if (!wide_fits(op, a, b)) {
     return None;

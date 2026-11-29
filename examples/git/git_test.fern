@@ -1316,9 +1316,15 @@ function test_merge_config(): test.TestOutcome {
   if (plain.fatal != "" || !plain.o.renames || !plain.o.dir_renames || plain.o.dir_moves || plain.o.rename_limit != 7000 || plain.o.style != linediff.STYLE_MERGE || plain.o.algo.algorithm != linediff.HISTOGRAM) {
     return test.fail("the settings with no configuration");
   }
-  let set = read("[merge]\n\tconflictStyle = zdiff3\n\trenameLimit = 2k\n\trenames = false\n\tdirectoryRenames = true\n\tdefault = union\n[diff]\n\talgorithm = patience\n[merge \"mine\"]\n\tdriver = true\n");
-  if (set.fatal != "" || set.o.style != linediff.STYLE_ZDIFF3 || set.o.rename_limit != 2048 || set.o.renames || !set.o.dir_moves || set.o.default_driver != "union" || set.o.algo.algorithm != linediff.PATIENCE || set.o.drivers.get("mine") != Some(true)) {
+  let set = read("[merge]\n\tconflictStyle = zdiff3\n\trenameLimit = 2k\n\trenames = false\n\tdirectoryRenames = true\n\tdefault = union\n[diff]\n\talgorithm = patience\n[merge \"mine\"]\n\tdriver = true\n\trecursive = binary\n");
+  if (set.fatal != "" || set.o.style != linediff.STYLE_ZDIFF3 || set.o.rename_limit != 2048 || set.o.renames || !set.o.dir_moves || set.o.default_driver != "union" || set.o.algo.algorithm != linediff.PATIENCE) {
     return test.fail("the settings of a configuration");
+  }
+  let Some(driver) = set.o.drivers.get("mine") else {
+    return test.fail("missing configured merge driver");
+  };
+  if (driver.command != Some("true") || driver.recursive != "binary") {
+    return test.fail("the command and recursive driver of a configuration");
   }
   if (read("[diff]\n\trenames = copies\n[merge]\n\tdirectoryRenames = false\n\trenameLimit = 0\n").o.renames != true || read("[merge]\n\tdirectoryRenames = false\n").o.dir_renames || read("[merge]\n\trenameLimit = 0\n").o.rename_limit != 7000) {
     return test.fail("the renames of a configuration");

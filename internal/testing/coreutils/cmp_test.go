@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -48,7 +49,7 @@ func cmpCases(t *testing.T) []invocation {
 
 	dense := writeFile(t, dir, "dense", strings.Repeat("Z", 7000))
 
-	return []invocation{
+	cases := []invocation{
 		{name: "equal files", args: []string{a, spaced}},
 		{name: "a file with itself", args: []string{a, a}},
 		{name: "a file with itself at different offsets", args: []string{a, a, "0", "1"}},
@@ -174,6 +175,16 @@ func cmpCases(t *testing.T) []invocation {
 		{name: "verbose write failure before unequal EOF", args: []string{"-l", dense, big3}, stdout: stdoutFull},
 		{name: "full stdout under verbose", args: []string{"-l", big1, big2}, stdout: stdoutFull},
 	}
+	if runtime.GOOS == "linux" {
+		for _, tc := range []struct{ name, messages, ctype, time string }{
+			{"non-C messages with C character type", "C.UTF-8", "C", "C"},
+			{"C messages with UTF-8 character type", "C", "C.UTF-8", "C"},
+			{"unavailable category resets messages", "C.UTF-8", "C", "fern_missing_locale"},
+		} {
+			cases = append(cases, invocation{name: tc.name, args: []string{a, b}, env: []string{"LC_ALL=", "LANG=C", "LC_MESSAGES=" + tc.messages, "LC_CTYPE=" + tc.ctype, "LC_TIME=" + tc.time}})
+		}
+	}
+	return cases
 }
 
 func TestCmpParity(t *testing.T) {

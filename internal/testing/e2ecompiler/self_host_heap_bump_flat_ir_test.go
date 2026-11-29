@@ -2,6 +2,7 @@ package e2ecompiler
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -14,7 +15,7 @@ type heapBumpFlatCase struct {
 
 var heapBumpFlatCases = []heapBumpFlatCase{
 	{name: "nested-concat", src: func(n string) string {
-		return `function main(): i32 {
+		return `function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let a: string = "longer_string_one_here";
     let b: string = "longer_string_two_here";
@@ -37,7 +38,7 @@ var heapBumpFlatCases = []heapBumpFlatCase{
 }`
 	}},
 	{name: "len-receiver", src: func(n string) string {
-		return `function main(): i32 {
+		return `function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let a: string = "hello there friend, ";
     let b: string = "general kenobi!!!";
@@ -49,7 +50,7 @@ var heapBumpFlatCases = []heapBumpFlatCase{
 }`
 	}},
 	{name: "stmt-temp", src: func(n string) string {
-		return `function main(): i32 {
+		return `function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { [i, i + 1, i + 2]; i = i + 1; }
@@ -57,9 +58,11 @@ var heapBumpFlatCases = []heapBumpFlatCase{
 }`
 	}},
 	{name: "discarded-call-struct", src: func(n string) string {
-		return `struct P { x: i32, y: i32, a:i32, b:i32, c:i32 }
-@noinline function mk(v: i32): P { return P { x: v, y: v, a:0, b:0, c:0 }; }
-function main(): i32 {
+		// A scalar-only record can return in the caller's result area without
+		// touching the heap. Discarding this record must release its array.
+		return `struct P { x: i32, y: i32, values: i32[] }
+@noinline function mk(v: i32): P { return P { x: v, y: v, values: [v, v + 1] }; }
+function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { mk(i); i = i + 1; }
@@ -68,7 +71,7 @@ function main(): i32 {
 	}},
 	{name: "discarded-call-arr", src: func(n string) string {
 		return `function mk(v: i32): i32[] { return [v, v + 1, v + 2]; }
-function main(): i32 {
+function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     while (i < ` + n + `) { mk(i); i = i + 1; }
@@ -77,7 +80,7 @@ function main(): i32 {
 	}},
 	{name: "call-arg-temp", src: func(n string) string {
 		return `function sum3(xs: i32[]): i32 { return xs[0] + xs[1] + xs[2]; }
-function main(): i32 {
+function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     let acc: i32 = 0;
@@ -87,7 +90,7 @@ function main(): i32 {
 }`
 	}},
 	{name: "literal-alloc", src: func(n string) string {
-		return `function main(): i32 {
+		return `function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     let acc: i32 = 0;
@@ -103,7 +106,7 @@ function main(): i32 {
 	}},
 	{name: "replaced-field", src: func(n string) string {
 		return `struct S { name: string, n: i32 }
-function main(): i32 {
+function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let o: S = S { name: "seed", n: 0 };
     let i: i32 = 0;
@@ -113,7 +116,7 @@ function main(): i32 {
 }`
 	}},
 	{name: "tuple-temp", src: func(n string) string {
-		return `function main(): i32 {
+		return `function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     let acc: i32 = 0;
@@ -124,7 +127,7 @@ function main(): i32 {
 	}},
 	{name: "map-get", src: func(n string) string {
 		return `import "core/map";
-function main(): i32 {
+function probe(): i32 {
     let index: Map[string, i32] = map_new(64);
     index = index.insert("alpha", 1);
     let before: i32 = (__heap_bump_bytes() as i32);
@@ -140,7 +143,7 @@ function main(): i32 {
 }`
 	}},
 	{name: "nested-array", src: func(n string) string {
-		return `function main(): i32 {
+		return `function probe(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
     let acc: i32 = 0;
@@ -173,11 +176,20 @@ func TestSelfHostHeapBumpFlatIRX86_64(t *testing.T) {
 	for _, tc := range heapBumpFlatCases {
 		t.Run(tc.name, func(t *testing.T) {
 			run := func(n string) int {
-				src := tc.src(n) + "\n"
+				src := tc.src(n) + `
+function main(): i32 { print(probe().to_string()); return 0; }
+`
 				asm := compile(t, src)
 				bin := buildBin(t, gcc, dir, fmt.Sprintf("hbf_%s_%s", strings.ReplaceAll(tc.name, "-", "_"), n), asm)
-				_, exit := hevRun(t, runner, bin)
-				return exit
+				out, err := runX86_64Bin(runner, bin).Output()
+				if err != nil {
+					t.Fatalf("probe at N=%s: %v", n, err)
+				}
+				bump, err := strconv.Atoi(strings.TrimSpace(string(out)))
+				if err != nil || bump < 0 {
+					t.Fatalf("invalid heap bump at N=%s: %q", n, out)
+				}
+				return bump
 			}
 			small, large := run(heapBumpFlatSmallN), run(heapBumpFlatLargeN)
 			if small == 0 {
