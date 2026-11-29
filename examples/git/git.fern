@@ -1259,13 +1259,13 @@ function no_single(p: RevParse): i32 {
 
 // ---- ls-tree ----
 
-// The options of ls-tree. `mode` is "", "long", "name" or "object".
+// The output mode is the default, long, name, object, or a custom format.
 // `prefix` is the directory that the names are relative to, and `items`
 // are the paths from the top of the worktree that the listing keeps.
-struct LsOpts { recurse: boolean, trees: boolean, only_trees: boolean, mode: string, zero: boolean, abbrev: i32, items: string[], prefix: string }
+struct LsOpts { format: string, recurse: boolean, trees: boolean, only_trees: boolean, mode: string, zero: boolean, abbrev: i32, items: string[], prefix: string }
 
 // The lines of a tree so far, and the store after the reads.
-struct Listing { store: store.Store, out: u8[], ok: boolean }
+struct Listing { store: store.Store, out: u8[], ok: boolean, failure: string }
 
 // The size column of `ls-tree -l`: seven places, or `-` for an entry that
 // is not a blob.
@@ -1274,7 +1274,7 @@ function size_column(st: store.Store, e: objects.TreeEntry): (store.Store, strin
     return (st, "       -");
   }
   let got = store.info(st, e.hash);
-  let size = if (got.why.len() == 0) { got.size.to_string() } else { "-" };
+  let size = if (got.why.len() == 0) { got.size.to_string() } else { "BAD" };
   return (got.store, " " + size.pad_start_str(7, " "));
 }
 
@@ -1369,20 +1369,88 @@ function relative_to(path: u8[], prefix: string): u8[] {
   return out.concat(rest);
 }
 
+// Expand a custom format after path selection, so a bad atom in an empty
+// listing produces no diagnostic. A custom path stays quoted even with -z.
+function ls_formatted(own l: Listing, e: objects.TreeEntry, name: u8[], hash: string, format: string, end: u8): Listing {
+  let line: u8[] = [];
+  let i = 0;
+  while (i < format.len()) {
+    if (format[i] != b'%') {
+      line = line.append(format[i]);
+      i += 1;
+      continue;
+    }
+    let start = i + 1;
+    i = start;
+    if (i < format.len() && format[i] == b'%') {
+      line = line.append(b'%');
+      i += 1;
+    } else if (i < format.len() && format[i] == b'n') {
+      line = line.append(b'\n');
+      i += 1;
+    } else if (i + 2 < format.len() && format[i] == b'x' && objects.hex_digit(format[i + 1]) >= 0 && objects.hex_digit(format[i + 2]) >= 0) {
+      line = line.append((objects.hex_digit(format[i + 1]) * 16 + objects.hex_digit(format[i + 2])) as u8);
+      i += 3;
+    } else if (i == format.len() || format[i] != b'(') {
+      return Listing { ...l, failure: "bad ls-tree format: element '" + objects.part(format, start, format.len()) + "' does not start with '('" };
+    } else {
+      i += 1;
+      while (i < format.len() && format[i] != b')') {
+        i += 1;
+      }
+      if (i == format.len()) {
+        return Listing { ...l, failure: "bad ls-tree format: element '" + objects.part(format, start, i) + "' does not end in ')'" };
+      }
+      let atom = objects.part(format, start + 1, i);
+      i += 1;
+      let kind = objects.entry_kind(e.mode);
+      if (atom == "path") {
+        line = line.concat(objects.quoted(name));
+      } else if (atom == "objectname") {
+        line = line.concat(hash.bytes());
+      } else if (atom == "objectmode") {
+        line = line.concat(e.mode.pad_start_str(6, "0").bytes());
+      } else if (atom == "objecttype") {
+        line = line.concat(kind.bytes());
+      } else if (atom == "objectsize" || atom == "objectsize:padded") {
+        let size = "-";
+        if (kind == "blob") {
+          let got = store.info(l.store, e.hash);
+          l = Listing { ...l, store: got.store };
+          if (got.why.len() > 0) {
+            return Listing { ...l, failure: "could not get object info about '" + e.hash + "'" };
+          }
+          size = got.size.to_string();
+        }
+        if (atom == "objectsize:padded") {
+          size = size.pad_start_str(7, " ");
+        }
+        line = line.concat(size.bytes());
+      } else {
+        return Listing { ...l, failure: "bad ls-tree format: %(" + atom + ")" };
+      }
+    }
+  }
+  return Listing { ...l, out: ls_out(l.out, "", line, end) };
+}
+
 // Adds the line of the entry `e`, whose path from the top is `path`.
 function ls_line(own l: Listing, e: objects.TreeEntry, path: u8[], o: LsOpts): Listing {
   let out = l.out;
   let st = l.store;
   let ok = l.ok;
   let name = relative_to(path, o.prefix);
-  let shown = if (o.zero) { name } else { objects.quoted(name) };
   let end: u8 = if (o.zero) { 0 } else { b'\n' };
   let hash = if (o.abbrev > 0) { refs.short_of(st, e.hash, o.abbrev) } else { e.hash };
+  if (o.mode == "format") {
+    return ls_formatted(l, e, name, hash, o.format, end);
+  }
+  let shown = if (o.zero) { name } else { objects.quoted(name) };
   if (o.mode == "name") {
-    return Listing { store: st, out: ls_out(out, "", shown, end), ok: ok };
+    return Listing { store: st, out: ls_out(out, "", shown, end), ok: ok, failure: "" };
   }
   if (o.mode == "object") {
-    return Listing { store: st, out: ls_out(out, hash, [], end), ok: ok };
+    return Listing { store: st, out: ls_out(out, hash, [], end), ok: ok, failure: "" };
   }
   let head = objects.entry_head(objects.TreeEntry { ...e, hash: hash });
   if (o.mode == "long") {
@@ -1390,7 +1458,7 @@ function ls_line(own l: Listing, e: objects.TreeEntry, path: u8[], o: LsOpts): L
     st = after;
     head += column;
   }
-  return Listing { store: st, out: ls_out(out, head, shown, end), ok: ok };
+  return Listing { store: st, out: ls_out(out, head, shown, end), ok: ok, failure: "" };
 }
 
 // True if one of `items` is the path `path`, or is below the directory
@@ -1465,21 +1533,27 @@ function ls_walk(own l: Listing, hash: string, base: u8[], all_in: boolean, o: L
     Err(why) => Err(why),
   };
   let Ok(list) = entries else {
-    return Listing { store: got.store, out: out, ok: false };
+    return Listing { store: got.store, out: out, ok: false, failure: "" };
   };
   let all = all_in || o.items.len() == 0 || inside_item(o.items, base);
-  let now = Listing { store: got.store, out: out, ok: ok };
+  let now = Listing { store: got.store, out: out, ok: ok, failure: "" };
   for e in list {
     let path = base.concat(e.name);
     let is_tree = e.mode == "40000";
     if (all || item_matches(o.items, path, is_tree)) {
       let into = is_tree && goes_into(o, path);
-      let shown = if (is_tree) { !into || o.trees } else { !o.only_trees };
+      let shown = if (is_tree) { !into || o.trees } else { !o.only_trees || e.mode == "160000" };
       if (shown) {
         now = ls_line(now, e, path, o);
       }
+      if (now.failure.len() > 0) {
+        return now;
+      }
       if (into) {
         now = ls_walk(now, e.hash, path.append(b'/'), all, o);
+        if (now.failure.len() > 0) {
+          return now;
+        }
       }
     }
   }
@@ -1561,18 +1635,33 @@ function item_of(prefix: string, arg: string, repo: refs.Repo): Result[string, s
   return if (absolute) { absolute_item("/" + normalized, arg, repo) } else { Ok(normalized) };
 }
 
+const LS_TREE_USAGE: string = "usage: git ls-tree [<options>] <tree-ish> [<path>...]\n\n    -d                    only show trees\n    -r                    recurse into subtrees\n    -t                    show trees when recursing\n    -z                    terminate entries with NUL byte\n    -l, --long            include object size\n    --name-only           list only filenames\n    --name-status         list only filenames\n    --object-only         list only objects\n    --[no-]full-name      use full path names\n    --[no-]full-tree      list entire tree; not just current directory (implies --full-name)\n    --format <format>     format to use for the output\n    --[no-]abbrev[=<n>]   use <n> digits to display object names\n";
+
+function ls_mode_compatible(previous: string, next: string): boolean {
+  if (previous == "" || previous == next || (previous == "-l" || previous == "--long") && (next == "-l" || next == "--long")) {
+    return true;
+  }
+  eprint("error: options '" + next + "' and '" + previous + "' cannot be used together");
+  return false;
+}
+
 function ls_tree(argv: string[]): i32 {
   let (repo, status) = repo_or_fail();
   if (status != 0) {
     return status;
   }
   let r = repo[0];
-  let o = LsOpts { recurse: false, trees: false, only_trees: false, mode: "", zero: false, abbrev: 0, items: [], prefix: "" };
+  let o = LsOpts { format: "", recurse: false, trees: false, only_trees: false, mode: "", zero: false, abbrev: 0, items: [], prefix: "" };
   let full_name = r.prefix.len() == 0;
   let full_tree = false;
   let names: string[] = [];
   let flags = true;
-  for x in argv {
+  let selected = "";
+  let formatted = false;
+  let arg = 0;
+  while (arg < argv.len()) {
+    let x = argv[arg];
+    arg += 1;
     if (flags && x == "--") {
       flags = false;
     } else if (flags && x.starts_with("-") && x.len() > 1 && !x.starts_with("--")) {
@@ -1585,6 +1674,12 @@ function ls_tree(argv: string[]): i32 {
         } else if (c == b'd') {
           o = LsOpts { ...o, only_trees: true };
         } else if (c == b'l') {
+          if (!ls_mode_compatible(selected, "-l")) {
+            return 129;
+          }
+          if (selected == "") {
+            selected = "-l";
+          }
           o = LsOpts { ...o, mode: "long" };
         } else if (c == b'z') {
           o = LsOpts { ...o, zero: true };
@@ -1592,12 +1687,25 @@ function ls_tree(argv: string[]): i32 {
           return usage();
         }
       }
-    } else if (flags && x == "--long") {
-      o = LsOpts { ...o, mode: "long" };
-    } else if (flags && (x == "--name-only" || x == "--name-status")) {
-      o = LsOpts { ...o, mode: "name" };
-    } else if (flags && x == "--object-only") {
-      o = LsOpts { ...o, mode: "object" };
+    } else if (flags && (x == "--long" || x == "--name-only" || x == "--name-status" || x == "--object-only")) {
+      if (!ls_mode_compatible(selected, x)) {
+        return 129;
+      }
+      if (selected == "") {
+        selected = x;
+      }
+      let mode = if (x == "--long") { "long" } else if (x == "--object-only") { "object" } else { "name" };
+      o = LsOpts { ...o, mode: mode };
+    } else if (flags && (x == "--format" || x.starts_with("--format="))) {
+      if (x == "--format" && arg == argv.len()) {
+        eprint("error: option `format' requires a value");
+        return 129;
+      }
+      formatted = true;
+      o = LsOpts { ...o, format: if (x == "--format") { argv[arg] } else { objects.part(x, 9, x.len()) } };
+      if (x == "--format") {
+        arg += 1;
+      }
     } else if (flags && x == "--full-name") {
       full_name = true;
     } else if (flags && x == "--full-tree") {
@@ -1623,8 +1731,23 @@ function ls_tree(argv: string[]): i32 {
       names = names.append(x);
     }
   }
+  if (formatted) {
+    if (selected != "") {
+      eprint("fatal: --format can't be combined with other format-altering options\n\n" + LS_TREE_USAGE);
+      return 129;
+    }
+    let mode = match (o.format) {
+      "%(path)" => "name",
+      "%(objectname)" => "object",
+      "%(objectmode) %(objecttype) %(objectname)%x09%(path)" => "",
+      "%(objectmode) %(objecttype) %(objectname) %(objectsize:padded)%x09%(path)" => "long",
+      _ => "format",
+    };
+    o = LsOpts { ...o, mode: mode };
+  }
   if (names.len() == 0) {
-    return usage();
+    eprint(LS_TREE_USAGE);
+    return 129;
   }
   if (o.only_trees && o.recurse) {
     o = LsOpts { ...o, trees: true };
@@ -1658,8 +1781,11 @@ function ls_tree(argv: string[]): i32 {
   if (top.hash.len() == 0) {
     return fatal("not a tree object");
   }
-  let listed = ls_walk(Listing { store: top.store, out: [], ok: true }, top.hash, [], false, o);
+  let listed = ls_walk(Listing { store: top.store, out: [], ok: true, failure: "" }, top.hash, [], false, o);
   put(listed.out);
+  if (listed.failure != "") {
+    return fatal(listed.failure);
+  }
   if (!listed.ok) {
     return fatal("unable to read a tree of " + names[0]);
   }
