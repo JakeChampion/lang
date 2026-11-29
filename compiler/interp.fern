@@ -391,7 +391,7 @@ function coerce_to_declared(val: Value, type_name: string): Value {
       return arr_retyped(a, elem, is_view);
     },
     VTuple(_) => {
-      return coerce_tuple_parts(val, type_name);
+      return coerce_tuple_parts(val, parser.parse_type_ref(type_name));
     },
     _ => {
       return val;
@@ -400,16 +400,18 @@ function coerce_to_declared(val: Value, type_name: string): Value {
 }
 
 // A tuple from a value block takes each part of its declared result type.
-function coerce_tuple_parts(val: Value, type_name: string): Value {
-  if (type_name.len() == 0) {
-    return val;
-  }
+function coerce_tuple_parts(val: Value, ty: parser.TypeRef): Value {
   if let VTuple(t) = val {
-    let ty = parser.parse_type_ref(type_name);
     if (ty.is_tuple && ty.array_depth == 0 && ty.args.len() == t.elements.len()) {
       let parts: Value[] = [];
       for i in 0..t.elements.len() {
-        parts = parts.append(coerce_int_width(t.elements[i], parser.render_type_ref(ty.args[i])));
+        let part = ty.args[i];
+        let item = t.elements[i];
+        if (part.is_tuple && part.array_depth == 0) {
+          parts = parts.append(coerce_tuple_parts(item, part));
+        } else {
+          parts = parts.append(coerce_int_width(item, parser.render_type_ref(part)));
+        }
       }
       return v_tuple(parts);
     }
