@@ -65,6 +65,7 @@ import "std/android/draw";
 import "std/android/trace";
 import "std/ffi";
 import "std/jni";
+import "std/result";
 import "std/utf8";
 ```
 
@@ -3190,7 +3191,17 @@ function store_tree(ctx: usize, e: usize, host: usize, tree: usize): void {
       Context.c_store_hovered(ctx, NO_ITEM);
     }
   }
-  let changed = jni.call_void(e, host, "sendAccessibilityEvent", "(I)V", [EVENT_CONTENT_CHANGED as usize]);
+  let _ = notify_tree_changed(e, bindings.View { ref: host });
+}
+
+function notify_tree_changed(e: usize, host: bindings.View): Result[void, jni.JavaError] {
+  if (!jni.push_local_frame(e, 8)) {
+    return Ok(());
+  }
+  defer end_frame(e);
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  return views.send_accessibility_event(e, host, EVENT_CONTENT_CHANGED);
 }
 
 // Moves the hover to the item `id`, or NO_ITEM, with the exit and the enter
@@ -3433,7 +3444,8 @@ pub(package) function access_action(env: usize, thiz: usize, id: i32, action: i3
   }
   unsafe {
     if (id == HOST_ID) {
-      return call_bool(env, Context.c_load_host(ctx), "performAccessibilityAction", "(ILandroid/os/Bundle;)Z", [action as usize, args]);
+      let host = bindings.View { ref: Context.c_load_host(ctx) };
+      return host_access_action(env, host, action, bindings.Bundle { ref: args }).unwrap_or(false);
     }
     let tree: usize = Context.c_load_tree(ctx);
     let off = item_offset(tree, id);
@@ -3449,6 +3461,16 @@ pub(package) function access_action(env: usize, thiz: usize, id: i32, action: i3
     }
     return false;
   }
+}
+
+function host_access_action(e: usize, host: bindings.View, action: i32, args: bindings.Bundle): Result[boolean, jni.JavaError] {
+  if (host.is_null() || !jni.push_local_frame(e, 8)) {
+    return Ok(false);
+  }
+  defer end_frame(e);
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  return views.perform_accessibility_action(e, host, action, args);
 }
 
 // Gives the accessibility focus to the item `id`, or takes it away. It is
