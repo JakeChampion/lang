@@ -3411,14 +3411,15 @@ function put_value(own w: Writer, p: Prefix, v: i32): Writer {
   return put(put_symbol(w, p, sym), bits, extra);
 }
 
-// For each distance up to 7 rows and 8 pixels, the smallest code of the 120
-// nearest pixels that gives it, or 0.
+// The smallest nearby code for each distance, or 0. The nearby offsets
+// cover only 16 columns. Narrow rows can map several codes to one distance.
 function plane_codes(width: i32): i32[] {
   let near = near_codes();
-  let codes = __alloc_i32(7 * width + 9);
+  let stride = width.min(16);
+  let codes = __alloc_i32(7 * stride + 9);
   for k in 0..120 {
     let c = near[k];
-    let d = (c >> 4) * width + 8 - (c & 15);
+    let d = (c >> 4) * stride + 8 - (c & 15);
     if (d >= 1 && codes[d] == 0) {
       codes = codes.with(d, k + 1);
     }
@@ -3427,9 +3428,19 @@ function plane_codes(width: i32): i32[] {
 }
 
 // The code of the distance `dist`.
-function distance_code(dist: i32, plane: [i32]): i32 {
-  if (dist < plane.len() && plane[dist] > 0) {
-    return plane[dist];
+function distance_code(dist: i32, width: i32, plane: [i32]): i32 {
+  let index = dist;
+  if (width > 16) {
+    // Columns range from -7 to 8 around the start of each row.
+    let row = (dist + 7) / width;
+    let column = dist - row * width;
+    if (row > 7 || column > 8) {
+      return dist + 120;
+    }
+    index = row * 16 + column;
+  }
+  if (index < plane.len() && plane[index] > 0) {
+    return plane[index];
   }
   return dist + 120;
 }
@@ -3507,7 +3518,7 @@ function matched(px: [i32], width: i32): Tokens {
     let step = if (best >= 3) { best } else { 1 };
     heads = hashed(heads, px, i, i + step);
     lengths = lengths.append(if (step == 1) { 0 } else { best });
-    values = values.append(if (step == 1) { px[i] } else { distance_code(dist, plane) });
+    values = values.append(if (step == 1) { px[i] } else { distance_code(dist, width, plane) });
     i += step;
   }
   return Tokens { lengths: lengths, values: values };
