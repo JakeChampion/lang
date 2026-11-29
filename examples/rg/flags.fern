@@ -336,6 +336,7 @@ function set_case_or_lines(o: Options, name: string): Options {
 // A later mode flag takes the place of an earlier one.
 function set_mode(o: Options, name: string): Options {
   let mode = match (name) {
+    "json" => Lines,
     "count" => Count,
     "count-matches" => CountMatches,
     "files-with-matches" => Files,
@@ -343,7 +344,7 @@ function set_mode(o: Options, name: string): Options {
     "files" => List,
     _ => TypeList,
   };
-  return Options { ...o, mode: mode };
+  return Options { ...with_bit(o, JSON, name == "json"), mode: mode };
 }
 
 // --no-ignore and its negation set five switches.
@@ -427,7 +428,7 @@ function set_buffer_switch(o: Options, name: string): Options {
 }
 
 function is_mode(name: string): boolean {
-  return index_of(["count", "count-matches", "files-with-matches", "files-without-match", "files", "type-list"], name) >= 0;
+  return index_of(["json", "count", "count-matches", "files-with-matches", "files-without-match", "files", "type-list"], name) >= 0;
 }
 
 function set_switch(o: Options, name: string, flag: string): Result[Options, string] {
@@ -436,6 +437,9 @@ function set_switch(o: Options, name: string, flag: string): Result[Options, str
   }
   if (name == "search-zip") {
     return Ok(Options { ...with_bit(o, SEARCH_ZIP, true), pre: "" });
+  }
+  if (is_mode(name)) {
+    return Ok(set_mode(o, name));
   }
   let on = index_of(SWITCHES, name);
   if (on >= 0) {
@@ -447,9 +451,6 @@ function set_switch(o: Options, name: string, flag: string): Result[Options, str
   }
   if (name == "unrestricted") {
     return unrestrict(o, flag);
-  }
-  if (is_mode(name)) {
-    return Ok(set_mode(o, name));
   }
   if (index_of(OUTPUT_SWITCHES, name) >= 0) {
     return Ok(set_case_or_lines(o, name));
@@ -620,7 +621,7 @@ function set_late_text(o: Options, name: string, flag: string, value: string): R
     "pre" => Ok(if (value == "") { Options { ...o, pre: "" } } else { Options { ...with_bit(o, SEARCH_ZIP, false), pre: value } }),
     "pre-glob" => Ok(Options { ...o, pre_globs: o.pre_globs.append(value) }),
     "engine" => set_engine(o, flag, value),
-    "generate" => choice(flag, value, GENERATE).map((g: string): Options => Options { ...o, mode: Generate, generate: g }),
+    "generate" => choice(flag, value, GENERATE).map((g: string): Options => Options { ...with_bit(o, JSON, false), mode: Generate, generate: g }),
     _ => set_search_text(o, name, flag, value),
   };
 }
