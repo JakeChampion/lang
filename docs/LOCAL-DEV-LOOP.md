@@ -84,9 +84,13 @@ Each change answers only for what it adds, so two pull requests cannot pass
 alone and fail together. It also fails on any `unreachable-code` finding,
 because the trees have none.
 
-Two more checks run in the hook. `make fmt-check` rebuilds `bin/fern`, and
-when `compiler/` or the stdlib changed, that compiles the compiler with the
-stage0 pin. So a construct that stage0 cannot compile fails at the push.
+Two more checks run in the hook. `make fmt-check SINCE=BASE` checks only the
+Fern files that the push changes. A push that changes no Fern file skips the
+check and does not rebuild `bin/fern`. A change under `compiler/` can change
+the formatter, so that push checks each file. `make fmt-check` rebuilds
+`bin/fern`, and when `compiler/` or the stdlib changed, that compiles the
+compiler with the stage0 pin. So a construct that stage0 cannot compile fails
+at the push.
 `scripts/check-changed-programs` checks each `.fern` file under `examples/`,
 `tests/`, `bench/` and `scripts/` that the push changes, alone, with the Go
 front end.

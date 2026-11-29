@@ -4,7 +4,8 @@ BINS     := $(addprefix build/,$(EXAMPLES))
 # diagnostics pin line and column, and testdata inputs kept as written.
 # The list goes to the formatter through xargs: one shell command that holds
 # every name passes the limit of 128 KiB for one argument.
-FERN_SRC_LIST = git ls-files -z '*.fern' '*.fern.md' | grep -z -v -e '^conformance/' -e '/testdata/'
+FERN_SRC_FILTER = grep -z -v -e '^conformance/' -e '/testdata/'
+FERN_SRC_LIST = git ls-files -z '*.fern' '*.fern.md' | $(FERN_SRC_FILTER)
 
 .PHONY: all build test vet deadcode actionlint hooks testnames freeze check-sources selfhost-cli bootstrap distcheck clean examples run-% fmt fmt-check gofmt gofmt-check lint-all ci-selftest fern-test-cache digest-check log-table-check huffman-table-check net-bench-rows-check deflate-bench-rows-check perf-history-check walkie-emulator-check native-emulator-check
 
@@ -289,8 +290,9 @@ fmt: bin/fern
 # Verify every .fern source is already formatted. Prints the
 # unified-diff hunks for any file that would change and exits
 # non-zero so CI fails on unformatted submissions.
+# `make fmt-check SINCE=BASE` checks only the files that changed from BASE.
 fmt-check: bin/fern
-	@$(FERN_SRC_LIST) | xargs -0 ./bin/fern -fmt -d
+	@$(if $(SINCE),git diff --name-only -z --diff-filter=d $(SINCE) -- '*.fern' '*.fern.md' | $(FERN_SRC_FILTER),$(FERN_SRC_LIST)) | xargs -0 -r ./bin/fern -fmt -d
 
 # The Go-side counterpart to fmt / fmt-check. Go formatting drifted while
 # nothing gated it: gofmt's trailing-comment and map-literal alignment goes
