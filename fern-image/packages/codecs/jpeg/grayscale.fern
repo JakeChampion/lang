@@ -32,22 +32,25 @@ function write_block(own image: pixels.Image, block: entropy.CoefficientBlock, v
   if (left >= image.layout.width || top >= image.layout.height) {
     return Err(DecodeStorage(pixels.Bounds));
   }
+  // The decoder creates packed RGB8 storage. Clip the last block to its checked layout.
+  let width = image.layout.width - left;
+  let columns = if (width < 8) { width } else { 8 };
+  let data = image.data;
   for by in 0..8 {
     if (cancelled()) {
       return Err(DecodeCancelled);
     }
     let y = top + by;
     if (y < image.layout.height) {
-      for bx in 0..8 {
-        let x = left + bx;
-        if (x < image.layout.width) {
-          let value = values[by * 8 + bx];
-          image = match (pixels.write_pixel(image, x, y, pixels.Pixel { r: value, g: value, b: value, a: 255 })) { Ok(v) => v, Err(e) => { return Err(DecodeStorage(e)); } };
-        }
+      let row = y * image.layout.stride + left * 3;
+      for bx in 0..columns {
+        let value = values[by * 8 + bx];
+        let at = row + bx * 3;
+        data = data.with(at, value).with(at + 1, value).with(at + 2, value);
       }
     }
   }
-  return Ok(image);
+  return Ok(pixels.Image { layout: image.layout, data: data });
 }
 
 // RGB8 storage repeats the unmanaged component sample in all three channels.
