@@ -140,13 +140,14 @@ pub function (s: Store) shallow_info(): Shallow {
 pub function open(dir: string, a: i32, multi: boolean, shallow_path: string): Store {
   let empty: Option[Shallow] = None;
   let packs: Packed[] = [];
-  let names = match (read_dir(dir + "/pack")) {
+  let names = match (read_dir_bytes(dir + "/pack")) {
     Ok(ns) => ns,
     Err(_) => {
       return Store { abbrev: 0, objects: dir, width: a, packs: packs, shallow_path: shallow_path, shallow: cell_new(empty), loose: [], listed: false, hot: 0, multi: [], multi_packs: [], trees: cell_new(Trees { names: [], lists: [] }), held: cell_new(no_objects()) };
     },
   };
-  for n in names {
+  for bytes in names {
+    let n = unsafe { string_from_bytes_unchecked(bytes) };
     if (n.ends_with(".idx")) {
       let path = dir + "/pack/" + objects.part(n, 0, n.len() - 4) + ".pack";
       if let Ok(bytes) = read_file_bytes(dir + "/pack/" + n) {
@@ -498,19 +499,42 @@ function loose_with_prefix(s: Store, short: string, limit: i32): string[] {
     }
     return found;
   }
-  let names = match (read_dir(s.objects + "/" + objects.part(short, 0, 2))) {
-    Ok(ns) => ns,
-    Err(_) => {
-      return found;
-    },
-  };
+  let dir = objects.part(short, 0, 2);
   let rest = objects.part(short, 2, short.len());
-  for n in names {
-    if (n.len() == 2 * s.width - 2 && n.starts_with(rest)) {
-      found = found.append(objects.part(short, 0, 2) + n);
+  for n in loose_names(s, dir) {
+    if (n.starts_with(rest)) {
+      found = found.append(dir + n);
     }
   }
   return found;
+}
+
+// Decode only object IDs. Other filenames in this fanout directory can
+// contain arbitrary bytes and do not take part in abbreviation.
+function loose_names(s: Store, dir: string): string[] {
+  let names: string[] = [];
+  let aliases: string[] = [];
+  if let Ok(entries) = read_dir_bytes(s.objects + "/" + dir) {
+    for bytes in entries {
+      if (bytes.len() == 2 * s.width - 2) {
+        let name = unsafe { string_from_bytes_unchecked(bytes) };
+        if (objects.is_hex(name, 0)) {
+          let lower = name.to_ascii_lower();
+          if (lower == name) {
+            names = names.append(name);
+          } else {
+            aliases = aliases.append(lower);
+          }
+        }
+      }
+    }
+  }
+  for alias in aliases {
+    if (!names.contains(alias)) {
+      names = names.append(alias);
+    }
+  }
+  return names;
 }
 
 // The store with the name of each loose object. A caller that asks for
@@ -521,12 +545,8 @@ pub function listed(s: Store): Store {
   for a in 0..16 {
     for b in 0..16 {
       let dir = objects.part(digits, a, a + 1) + objects.part(digits, b, b + 1);
-      if let Ok(found) = read_dir(s.objects + "/" + dir) {
-        for n in found {
-          if (n.len() == 2 * s.width - 2) {
-            names = names.append(dir + n);
-          }
-        }
+      for n in loose_names(s, dir) {
+        names = names.append(dir + n);
       }
     }
   }
@@ -562,4 +582,18 @@ pub function with_prefix(s: Store, short: string): string[] {
 // Each name that starts with the hexadecimal digits `short`.
 pub function all_with_prefix(s: Store, short: string): string[] {
   return names_with_prefix(s, short, 2147483647);
+}
+
+// Object IDs in the order printed by rev-parse --disambiguate.
+pub function disambiguate(s: Store, prefix: string): string[] {
+  if (prefix.len() > 2 * s.width || !objects.is_hex(prefix, 0)) {
+    return [];
+  }
+  let low = prefix.to_ascii_lower();
+  if (low.len() < 2) {
+    // Git selects a single loose fanout directory using the zero-padded byte.
+    let dir = objects.part(low + "00", 0, 2);
+    return cmp.sort(loose_with_prefix(s, dir, 2147483647));
+  }
+  return cmp.sort(all_with_prefix(s, low));
 }

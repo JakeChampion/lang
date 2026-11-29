@@ -121,6 +121,8 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 	cases := []string{
 		"rev-parse HEAD:a^", "rev-parse HEAD^{tree}^", "rev-parse HEAD^{tree}~2", "rev-parse --verify HEAD^{tree}^",
 		"rev-parse v1^", "rev-parse v1^0 v1^{} v1~1 v1^^ light^", "rev-parse HEAD^{tree}^{commit}", "rev-parse HEAD:a^{tree}",
+		"rev-parse --sq HEAD ^HEAD", "rev-parse HEAD --sq HEAD", "rev-parse --sq --not HEAD", "rev-parse --sq --git-dir HEAD",
+		"rev-parse --sq -- --head a'b!c --", "rev-parse --sq HEAD~1..HEAD", "rev-parse --sq --verify HEAD", "rev-parse --verify --sq --bogus HEAD",
 		"rev-parse HEAD~1", "rev-parse HEAD^2", "rev-parse HEAD^3",
 		"rev-parse main~1..side", "rev-parse main...side", "rev-parse side...main", "rev-parse nobase...side",
 		"rev-parse ^HEAD", "rev-parse ^main~2", "rev-parse HEAD^@", "rev-parse HEAD~1^@", "rev-parse HEAD~1^!",
@@ -166,6 +168,16 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Errorf("git %v in %s:\n got exit %d, stdout %q, stderr %q\nwant exit %d, stdout %q, stderr %q", args, filepath.Base(dir), gotCode, gotOut, gotErr, wantCode, wantOut, wantErr)
 				}
 			}
+			head, stderr, code := oracle.run(t, repo, "", "rev-parse", "HEAD")
+			if code != 0 {
+				t.Fatal(stderr)
+			}
+			prefix := strings.ToUpper(head[:5])
+			for _, opts := range []string{"", "--verify ", "--not ", "--short=6 ", "--quiet --verify "} {
+				compare(repo, "rev-parse "+opts+"--disambiguate="+prefix)
+			}
+			compare(repo, "rev-parse --not HEAD --not HEAD")
+			compare(repo, "rev-parse --disambiguate=nonhex")
 			for _, dir := range []string{repo, filepath.Join(repo, "sub")} {
 				for _, c := range cases {
 					compare(dir, c)

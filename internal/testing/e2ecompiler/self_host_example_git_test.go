@@ -198,6 +198,24 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			t.Run("unrelated object directory entries", func(t *testing.T) {
+				dir := filepath.Join(top, ".git", "objects", blob[:2])
+				for _, name := range []string{"other\xff", blob[2:8] + strings.Repeat("z", len(blob)-8)} {
+					path := filepath.Join(dir, name)
+					if err := os.WriteFile(path, nil, 0o600); err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { os.Remove(path) })
+				}
+				alias := filepath.Join(dir, strings.ToUpper(blob[2:]))
+				if err := os.Link(filepath.Join(dir, blob[2:]), alias); err == nil {
+					t.Cleanup(func() { os.Remove(alias) })
+				} else if !os.IsExist(err) {
+					t.Fatal(err)
+				}
+				gitCompare(t, oracle, port, top, "", "cat-file", "-p", blob[:8])
+				gitCompare(t, oracle, port, top, blob[:8]+"\n", "cat-file", "--batch-check")
+			})
 			for _, mode := range []string{"--batch", "--batch-check"} {
 				t.Run(mode, func(t *testing.T) { gitInteractiveBatch(t, oracle, port, top, blob, mode) })
 			}
@@ -576,6 +594,14 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			idx := gitPackedFixture(t, oracle, top, run)
+			t.Run("unrelated pack directory entry", func(t *testing.T) {
+				path := filepath.Join(filepath.Dir(idx), "other\xff")
+				if err := os.WriteFile(path, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				defer os.Remove(path)
+				gitCompare(t, oracle, port, top, "", "cat-file", "-p", "HEAD")
+			})
 			outside := t.TempDir()
 			gitCompare(t, oracle, port, outside, "", "index-pack", "--object-format=")
 			gitCompare(t, oracle, port, outside, "", "index-pack", "--object-format=unknown", "--object-format="+run.format, "p.pack")
