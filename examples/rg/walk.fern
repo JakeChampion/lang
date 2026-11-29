@@ -161,7 +161,12 @@ function is_stdout(w: Walk, path: string, ino: i64): boolean {
 
 // The entries of `dir`, by name with --sort path.
 function entries(w: Walk, dir: string): Result[DirEntry[], IoError] {
-  let list = read_dir_ino(dir)?;
+  let raw = read_dir_ino_bytes(dir)?;
+  let list: DirEntry[] = [];
+  for e in raw {
+    let name = unsafe { string_from_bytes_unchecked(e.name) };
+    list = list.append(DirEntry { name: name, ino: e.ino, kind: e.kind });
+  }
   if (w.sorted) {
     return Ok(cmp.sort_by_key(list, (e: DirEntry): string => e.name));
   }
