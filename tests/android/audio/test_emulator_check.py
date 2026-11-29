@@ -14,7 +14,8 @@ audio = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audio)
 
 
-PATTERNS = ((audio.TIMESTAMP, 'timestamp'), (audio.MUSIC_TIMESTAMP, 'music timestamp'))
+PATTERNS = ((audio.TIMESTAMP, 'timestamp'), (audio.MUSIC_TIMESTAMP, 'music timestamp'),
+            (audio.BUFFERED_TIMESTAMP, 'buffered timestamp'))
 
 
 class RunIdentity(unittest.TestCase):
@@ -78,7 +79,8 @@ class DeviceState(unittest.TestCase):
 
 class TimestampDiagnostics(unittest.TestCase):
     def test_underrun_diagnostics(self):
-        for kind, pattern in [('playback', audio.PLAYBACK_UNDERRUNS), ('music', audio.MUSIC_UNDERRUNS)]:
+        for kind, pattern in [('playback', audio.PLAYBACK_UNDERRUNS), ('music', audio.MUSIC_UNDERRUNS),
+                              ('buffered', audio.BUFFERED_UNDERRUNS)]:
             for reading in ['0', '12', 'unavailable']:
                 self.assertRegex('audiotest: ' + kind + ' underruns ' + reading, pattern)
             for reading in ['-1', '', '3 stale']:
@@ -93,7 +95,7 @@ class TimestampDiagnostics(unittest.TestCase):
                                      value in ("0", "4294967296", "unavailable"))
 
     def test_stream_format(self):
-        for stream, channels in (("capture", 1), ("playback", 1), ("music", 2)):
+        for stream, channels in (("capture", 1), ("playback", 1), ("music", 2), ("buffered", 2)):
             prefix = f"audiotest: {stream} stream format "
             for text, valid in ((f"channels {channels} sample_format 1", True),
                                 (f"channels {3-channels} sample_format 1", False),
@@ -110,6 +112,17 @@ class TimestampDiagnostics(unittest.TestCase):
             partial = full.replace('wrote 24000', 'wrote 23999').replace('wrote 44100', 'wrote 44098')
             self.assertTrue(any(pattern.search(full) for pattern in audio.LINES))
             self.assertFalse(any(pattern.search(partial) for pattern in audio.LINES))
+
+    def test_buffered_playback(self):
+        full = ('audiotest: buffered rate 48000, channels 2, wrote 44100 samples, played true, '
+                'last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200')
+        self.assertRegex(full, audio.BUFFERED)
+        for old, new in (('wrote 44100', 'wrote 44098'), ('samples, played true', 'samples, played false'),
+                         ('last 8000,0,8000,0', 'last '), ('kept 0', 'kept 2'), ('4 after', '0 after'),
+                         ('flush, played true', 'flush, played false'),
+                         ('100,100,200,200', '300,300,400,400'), ('200,200', '200,200,0')):
+            with self.subTest(new=new):
+                self.assertNotRegex(full.replace(old, new), audio.BUFFERED)
 
     def test_available(self):
         for pattern, name in PATTERNS:

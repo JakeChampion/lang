@@ -86,6 +86,14 @@ for variant in ('normal', 'sanitize'):
         raise SystemExit(f'Android buffered stream test failed at check {result}')
 print('Android buffered stream, audio-thread callback, flush, history and clipping checks passed')
 PYTHON
+  "$fern_video_compiler" -target "$android_target" -shared -export main -o build/video/buffered/player.so tests/android/audio/ring_test.fern internal/stdlib
+  LD_LIBRARY_PATH="$PWD/build/video/buffered${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" python3 - <<'PYTHON'
+import ctypes
+result = ctypes.CDLL('./build/video/buffered/player.so').main()
+if result != 0:
+    raise SystemExit(f'Android audio test player buffered check {result} failed')
+print('Android audio test player buffered playback, flush and stalled-device checks passed')
+PYTHON
 fi
 
 # Audio anchors update the existing video scheduler without audio transport control.
