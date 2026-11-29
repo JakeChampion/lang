@@ -490,12 +490,13 @@ function cmp_of(s: string): (i32, i32) {
   return (CMP_EQ, 0);
 }
 
-function compare(cmp: i32, v: i64, n: i64): boolean {
+// Numeric predicates store uintmax_t bits in the shared signed node field.
+function compare_count(cmp: i32, v: i64, n: i64): boolean {
   if (cmp == CMP_GT) {
-    return v > n;
+    return v as u64 > n as u64;
   }
   if (cmp == CMP_LT) {
-    return v < n;
+    return v as u64 < n as u64;
   }
   return v == n;
 }
@@ -1041,14 +1042,14 @@ function depth_arg(own ps0: Parser, name: string): (i32, Parser) {
 }
 
 // A number of -links, -inum, -uid or -gid, with its comparison.
-function count_arg(own ps0: Parser, name: string): (i32, i64, Parser) {
+function count_arg(own ps0: Parser, name: string): (i32, u64, Parser) {
   if (ps0.i >= ps0.argv.len()) {
     fail("invalid argument `" + name + "' to `" + name + "'");
   }
   let (a, ps) = arg_of(ps0, name);
   let (cmp, skip) = cmp_of(a);
-  let v = decimal(a, skip, a.len(), 9223372036854775807i64 / 10i64);
-  if (v < 0i64) {
+  let (v, status) = gnu.parse_number(slice_unchecked(a, skip, a.len()).to_owned());
+  if (status != 0) {
     fail("invalid argument `" + a + "' to `" + name + "'");
   }
   return (cmp, v, ps);
@@ -1247,13 +1248,13 @@ function size_test(own ps0: Parser): Parser {
     }
     end -= 1;
   }
-  let v = decimal(a, skip, end, 9223372036854775807i64 / 10i64);
-  if (v < 0i64) {
+  let (v, status) = gnu.parse_number(slice_unchecked(a, skip, end).to_owned());
+  if (status != 0) {
     fail("Invalid argument `" + a + "' to -size");
   }
-  let big = v * unit > 20480i64;
+  let big = v * (unit as u64) > 20480u64;
   let rate = if (cmp == CMP_EQ) { 0.01 as f32 } else if (cmp == CMP_GT && big || cmp == CMP_LT && !big) { 0.1 as f32 } else { 0.9 as f32 };
-  let n = traits(Pred { ...node(P_SIZE), cmp: cmp, num: v, num2: unit, arg: slice_unchecked(a, 0, end) + "", has_arg: true }, rate, NEED_STAT, false);
+  let n = traits(Pred { ...node(P_SIZE), cmp: cmp, num: v as i64, num2: unit, arg: slice_unchecked(a, 0, end) + "", has_arg: true }, rate, NEED_STAT, false);
   return add_node(ps, n, "-size");
 }
 
@@ -1493,7 +1494,7 @@ function group_test(own ps0: Parser): Parser {
 
 // A test of a user or group ID. GNU guesses that most files have a small ID.
 function id_node(kind: i32, v: i64): Pred {
-  let rate = if (v < 100i64) { 0.99 as f32 } else { 0.2 as f32 };
+  let rate = if (v as u64 < 100u64) { 0.99 as f32 } else { 0.2 as f32 };
   return traits(Pred { ...node(kind), num: v }, rate, NEED_STAT | NEED_TYPE, false);
 }
 
@@ -1875,13 +1876,13 @@ function count_test(own ps0: Parser, name: string, kind: i32): Parser {
     dbg_out("inserting " + slice_unchecked(name, 1, name.len()) + "\n    type: " + how + v.to_string() + "\n");
   }
   if (kind == P_INUM) {
-    return add_node(ps, traits(Pred { ...node(kind), cmp: cmp, num: v }, 0.000001 as f32, NEED_INUM, false), name);
+    return add_node(ps, traits(Pred { ...node(kind), cmp: cmp, num: v as i64 }, 0.000001 as f32, NEED_INUM, false), name);
   }
   if (kind == P_LINKS) {
-    let rate = if (v == 1i64) { 0.99 as f32 } else if (v == 2i64) { 0.01 as f32 } else { 0.001 as f32 };
-    return add_node(ps, traits(Pred { ...node(kind), cmp: cmp, num: v }, rate, NEED_STAT | NEED_TYPE, false), name);
+    let rate = if (v == 1u64) { 0.99 as f32 } else if (v == 2u64) { 0.01 as f32 } else { 0.001 as f32 };
+    return add_node(ps, traits(Pred { ...node(kind), cmp: cmp, num: v as i64 }, rate, NEED_STAT | NEED_TYPE, false), name);
   }
-  return add_node(ps, Pred { ...id_node(kind, v), cmp: cmp }, name);
+  return add_node(ps, Pred { ...id_node(kind, v as i64), cmp: cmp }, name);
 }
 
 function show_help(): void {
@@ -4199,20 +4200,20 @@ function eval_stat_test(p: Prog, n: Node, own r0: Run): Run {
   let st = r.e.st;
   let k = n.kind;
   if (k == P_SIZE) {
-    return set_ok(r, compare(n.cmp, size_units(st.size, n.num2), n.num));
+    return set_ok(r, compare_count(n.cmp, size_units(st.size, n.num2), n.num));
   }
   if (k == P_LINKS) {
-    return set_ok(r, compare(n.cmp, st.nlink as i64, n.num));
+    return set_ok(r, compare_count(n.cmp, st.nlink as i64, n.num));
   }
   if (k == P_INUM) {
     let ino = if (r.e.have == ST_OK) { st.ino } else { r.e.ino };
-    return set_ok(r, compare(n.cmp, ino, n.num));
+    return set_ok(r, compare_count(n.cmp, ino, n.num));
   }
   if (k == P_UID) {
-    return set_ok(r, compare(n.cmp, st.uid as i64, n.num));
+    return set_ok(r, compare_count(n.cmp, st.uid as i64, n.num));
   }
   if (k == P_GID) {
-    return set_ok(r, compare(n.cmp, st.gid as i64, n.num));
+    return set_ok(r, compare_count(n.cmp, st.gid as i64, n.num));
   }
   if (k == P_PERM) {
     return set_ok(r, eval_perm(n, st.mode));
