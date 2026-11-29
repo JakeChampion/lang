@@ -49,7 +49,8 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 
 - `ls-tree` prints the entries of a tree, for each path when the command
   has paths. In a directory below the top of the worktree, the paths and
-  the names are relative to that directory, as git gives them.
+  the names are relative to that directory, as git gives them. Both
+  `ls-tree` and `log` also accept absolute paths inside the worktree.
 
 - `log` walks the commits as `git log` does. It has the ranges and the
   revisions of `rev-parse`, `--all`, `--branches`, `--tags`, `--remotes`

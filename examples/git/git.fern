@@ -13,6 +13,7 @@ import "std/array";
 import "./attr";
 import "std/process";
 import "std/errno";
+import "../../coreutils/lib/canon";
 import "std/io";
 import "std/io_buffered";
 import "std/string";
@@ -1140,19 +1141,69 @@ function ls_walk(own l: Listing, hash: string, base: u8[], all_in: boolean, o: L
   return now;
 }
 
+function outside_item(arg: string, repo: refs.Repo): string {
+  let where = repo.top;
+  if (where == "") {
+    where = if (repo.dir.starts_with("/")) { repo.dir } else { canon.current_dir().unwrap_or("") + "/" + repo.dir };
+  }
+  return arg + ": '" + arg + "' is outside repository at '" + where + "'";
+}
+
+// Strip the physical worktree prefix. Once inside, pathspec components are
+// tree names, including symlinks that are tracked in the tree.
+function absolute_item(path: string, arg: string, repo: refs.Repo): Result[string, string] {
+  let top = repo.top;
+  if (top == "") {
+    return Err(outside_item(arg, repo));
+  }
+  if (path == top || path.starts_with(top + "/") || top == "/") {
+    let start = if (top == "/" || path == top) { top.len() } else { top.len() + 1 };
+    return Ok(objects.part(path, start, path.len()));
+  }
+  let end = 1;
+  while (end <= path.len()) {
+    if (end == path.len() && path.ends_with("/")) {
+      break;
+    }
+    if (end == path.len() || path[end] == b'/') {
+      let part = objects.part(path, 0, end);
+      let mode = if (end == path.len()) { canon.all_but_last() } else { canon.existing() };
+      // Git checks its counter before incrementing it, allowing 33 expansions.
+      match (canon.canonicalize_with_link_limit(part, mode, false, 33)) {
+        Ok(real) => {
+          if (real == top) {
+            return Ok(objects.part(path, (end + 1).min(path.len()), path.len()));
+          }
+        },
+        Err(e) => {
+          if (errno.of(e) == errno.ELOOP) {
+            return Err("More than 32 nested symlinks on path '" + part + "'");
+          }
+          let reason = if (errno.of(e) == errno.ENOTDIR) { "Not a directory" } else { why(e) };
+          let failed = match (e) { NotFound(p) | PermissionDenied(p) | Other(p, _, _) => p, _ => part };
+          return Err("Invalid path '" + failed + "': " + reason);
+        }
+      }
+    }
+    end += 1;
+  }
+  return Err(outside_item(arg, repo));
+}
+
 // The path `arg` from the directory `prefix`, with `.`, `..` and the
 // doubled slashes taken out, as a pathspec of git holds it. A `/` at the
-// end stays. A path above the top of the worktree `top` is the message of
-// git.
-function item_of(prefix: string, arg: string, top: string): Result[string, string] {
+// end stays. Paths outside the worktree produce a diagnostic.
+function item_of(prefix: string, arg: string, repo: refs.Repo): Result[string, string] {
   if (arg.len() == 0) {
     return Err("empty string is not a valid pathspec. please use . instead if you meant to match all paths");
   }
   let parts: string[] = [];
-  for p in (prefix + arg).split("/") {
+  let absolute = arg.starts_with("/");
+  let input = if (absolute) { arg } else { prefix + arg };
+  for p in input.split("/") {
     if (p == "..") {
       if (parts.len() == 0) {
-        return Err(arg + ": '" + arg + "' is outside repository at '" + top + "'");
+        return Err(outside_item(arg, repo));
       }
       parts = array.slice(parts, 0, parts.len() - 1);
     } else if (p.len() > 0 && p != ".") {
@@ -1161,7 +1212,8 @@ function item_of(prefix: string, arg: string, top: string): Result[string, strin
   }
   let path = parts.join("/");
   let dir = arg.ends_with("/") || arg == "." || arg.ends_with("/.") || arg == ".." || arg.ends_with("/..");
-  return Ok(if (dir && path.len() > 0) { path + "/" } else { path });
+  let normalized = if (dir && path.len() > 0) { path + "/" } else { path };
+  return if (absolute) { absolute_item("/" + normalized, arg, repo) } else { Ok(normalized) };
 }
 
 function ls_tree(argv: string[]): i32 {
@@ -1225,7 +1277,7 @@ function ls_tree(argv: string[]): i32 {
   o = LsOpts { ...o, prefix: if (full_name || full_tree) { "" } else { prefix } };
   let items: string[] = [];
   for i in 1..names.len() {
-    match (item_of(prefix, names[i], r.top)) {
+    match (item_of(prefix, names[i], r)) {
       Ok(item) => {
         items = items.append(item);
       },
@@ -2441,7 +2493,7 @@ function log_items(r: refs.Repo, args: string[]): Result[string[], string] {
     if (a.starts_with(":/")) {
       items = items.append(objects.part(a, 2, a.len()));
     } else {
-      items = items.append(item_of(r.prefix, a, r.top)?);
+      items = items.append(item_of(r.prefix, a, r)?);
     }
   }
   return Ok(items);
