@@ -189,6 +189,11 @@ pub function main(): i32 {
   if (flushes() != 1 || m.write([13, 14]) != 2 || !m.start() || pull(1) != 0 || pulled(2) != "13,14") {
     return 7;
   }
+  // The history starts again at a flush: the samples that it dropped did
+  // not play.
+  if (joined(m.recent(100)) != "13,14") {
+    return 16;
+  }
   // A sample out of range is clipped, and an odd sample waits for its frame.
   if (m.write([40000, -40000, 7]) != 2 || pull(1) != 0 || pulled(2) != "32767,-32768") {
     return 8;

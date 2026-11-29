@@ -26,7 +26,7 @@ A `Music` stream suits a player that keeps its sound in time with a picture, bec
 
 The callback is a `@norc` function: it touches no heap and takes no lock, so it runs while the thread of the app runs Fern code. It shares the ring with that thread through the atomics. Only the app moves the write position, and only the callback moves the read position. `flush` sets a mark that the callback moves the read position to, so the callback skips the samples that the ring holds.
 
-The ring keeps the last samples that the device played: `recent` gives them, for a picture of the sound that plays now. `queued` gives the frames that the device did not play yet. Thus a player can show the time of the sound that plays now.
+The ring keeps the last samples that the device played: `recent` gives them, for a picture of the sound that plays now. After a flush, `recent` gives only the samples that the device played after it. `queued` gives the frames that the device did not play yet. Thus a player can show the time of the sound that plays now.
 
 ## Contracts
 
@@ -546,7 +546,8 @@ pub function (m: Buffered) timestamp(): Option[Timestamp] {
 
 // The ring: six words, then the samples as 16-bit values. WRITE_AT and
 // READ_AT count samples from the start of the stream. Only the app writes
-// WRITE_AT and FLUSH_AT, and only the callback writes READ_AT.
+// WRITE_AT and FLUSH_AT, and only the callback writes READ_AT and
+// HEARD_FROM_AT: the position of the first sample after the last flush.
 const WRITE_AT: i32 = 0;
 
 const READ_AT: i32 = 8;
@@ -556,6 +557,8 @@ const FLUSH_AT: i32 = 16;
 const CAPACITY_AT: i32 = 24;
 
 const CHANNELS_AT: i32 = 32;
+
+const HEARD_FROM_AT: i32 = 40;
 
 const DATA_AT: i32 = 48;
 
@@ -583,6 +586,7 @@ function music_data(stream: usize, ring: usize, data: usize, frames: i32): i32 {
     let mark: i64 = __atomic_load_acquire(ring + FLUSH_AT as usize);
     if (mark > read) {
       read = mark;
+      __atomic_store_release(ring + HEARD_FROM_AT as usize, mark);
     }
     let want: i64 = frames as i64 * channels;
     let n: i64 = __atomic_load_acquire(ring + WRITE_AT as usize) - read;
@@ -615,7 +619,7 @@ function music_data(stream: usize, ring: usize, data: usize, frames: i32): i32 {
 function new_ring(samples: i32, channels: i32): usize {
   unsafe {
     let ring: usize = __alloc(DATA_AT + 2 * samples);
-    for at in [WRITE_AT, READ_AT, FLUSH_AT] {
+    for at in [WRITE_AT, READ_AT, FLUSH_AT, HEARD_FROM_AT] {
       __store_i64(ring + at as usize, 0i64);
     }
     __store_i64(ring + CAPACITY_AT as usize, samples as i64);
@@ -773,7 +777,8 @@ pub function (m: Buffered) queued(): i32 {
 }
 
 // The last `n` samples that the device took from the ring, oldest first: at
-// most HISTORY frames, and fewer at the start of the stream.
+// most HISTORY frames, and fewer at the start of the stream or after a
+// flush. The samples that a flush dropped are not in them.
 pub function (m: Buffered) recent(n: i32): i32[] {
   let out: i32[] = [];
   if (m.ring == 0 as usize) {
@@ -782,7 +787,8 @@ pub function (m: Buffered) recent(n: i32): i32[] {
   unsafe {
     let capacity = __load_i64(m.ring + CAPACITY_AT as usize);
     let read = __atomic_load_acquire(m.ring + READ_AT as usize);
-    let count = (n as i64).min((HISTORY * m.channels) as i64).min(read).max(0i64);
+    let heard = read - __atomic_load_acquire(m.ring + HEARD_FROM_AT as usize);
+    let count = (n as i64).min((HISTORY * m.channels) as i64).min(heard).max(0i64);
     let k = read - count;
     while (k < read) {
       let from = m.ring + DATA_AT as usize + (k % capacity * 2i64) as usize;
