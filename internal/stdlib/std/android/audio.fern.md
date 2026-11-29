@@ -289,10 +289,14 @@ pub function (s: Stream) close(): void {
 // Sample AAudio's cumulative frame counters. A reader can advance between
 // the two calls. Once it has caught up, the pending count is zero.
 function read_pending_frames(ptr: usize): Option[i64] {
-  if (ptr == 0 as usize) { return None; }
+  if (ptr == 0 as usize) {
+    return None;
+  }
   let written = c_frames_written(ptr);
   let read = c_frames_read(ptr);
-  if (written < 0i64 || read < 0i64) { return None; }
+  if (written < 0i64 || read < 0i64) {
+    return None;
+  }
   return Some(if (written > read) { written - read } else { 0i64 });
 }
 
