@@ -660,9 +660,7 @@ function glob_new(pat: string, fold: boolean): Glob {
     return literal_glob(G_ANY, pat, 1, n - 1, fold);
   }
   let chars = if (locale.utf8() && utf8.is_valid(pat)) { Some(pat.chars()) } else { None };
-  let collate = locale.category_name("LC_COLLATE").to_ascii_lower();
-  let c_collation = target_os() == "linux" && (collate == "c" || collate == "posix" || collate == "c.utf-8" || collate == "c.utf8");
-  return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None, chars: chars, c_collation: c_collation };
+  return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None, chars: chars, c_collation: fnmatch.c_collation() };
 }
 
 function byte_eq(a: i32, b: i32, fold: boolean): boolean {
