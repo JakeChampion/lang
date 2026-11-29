@@ -167,7 +167,8 @@ func xargsOptionCases() []invocation {
 		xc("a\n", `-t echo 'a"b' 'c$d' "e\\f" ''`),
 		xc("a\n", "-t echo 'tab\tx' 'line\nend' '\x01' '\xff' 'é'"),
 		xc("a\n", "-p echo 'tab\tx' 'é'"),
-		// gnulib writes a string that has a single quote in two passes.
+		// The gnulib of findutils 4.9.0 writes a string that has a single quote
+		// in two passes. GNU coreutils 9.12 does not.
 		xc("a\n", "-t echo \"it's é\" \"é'\x01\" \"\x01'\" \"'\x01\" \"a'\x01b\" \"é'\""),
 		xcUTF8("a\n", "-t echo 'tab\tx' 'é' 'é\t' '日本 語' '\xc3' '\xc2\x80' '\xe2\x80\x8b' '\xff'"),
 		xcUTF8("a\n", "-t echo \"it's é\" \"é'\x01\" \"é'\" \"é'$\" \"é'x\x01y\""),
