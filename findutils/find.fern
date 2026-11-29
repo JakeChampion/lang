@@ -1463,6 +1463,36 @@ function used_test(own ps0: Parser): Parser {
   return add_node(ps, traits(Pred { ...node(P_USED), cmp: cmp, num: sec, num2: nsec }, 0.01 as f32, NEED_STAT | NEED_TYPE, false), "-used");
 }
 
+// An account name that failed lookup can still be a decimal ID. GNU find
+// accepts IDs through INT_MAX and checks the entire spelling before its range.
+function numeric_account_id(a: string, group: boolean): i64 {
+  if (a.len() == 0) {
+    if (group) {
+      fail("argument to -group is empty, but should be a group name");
+    }
+    fail("The argument to -user should not be empty");
+  }
+  let end = 0;
+  while (end < a.len() && digit(a[end] as i32)) {
+    end += 1;
+  }
+  if (end != a.len()) {
+    if (!group) {
+      fail(q(a) + " is not the name of a known user");
+    }
+    let msg = q(a) + " is not the name of an existing group";
+    if (end > 0) {
+      msg += " and it does not look like a numeric group ID because it has the unexpected suffix " + q(slice_unchecked(a, end, a.len()));
+    }
+    fail(msg);
+  }
+  let v = decimal(a, 0, end, 2147483647i64);
+  if (v < 0i64) {
+    fail(a + ": Numerical result out of range");
+  }
+  return v;
+}
+
 function user_test(own ps0: Parser): Parser {
   let (a, ps) = arg_of(ps0, "-user");
   match (pwdb.user_by_name(a)) {
@@ -1471,13 +1501,7 @@ function user_test(own ps0: Parser): Parser {
     },
     None => {}
   }
-  let v = decimal(a, 0, a.len(), 4294967295i64);
-  if (a.len() == 0 || v < 0i64) {
-    if (a.len() == 0) {
-      fail("The argument to -user should not be empty");
-    }
-    fail(q(a) + " is not the name of a known user");
-  }
+  let v = numeric_account_id(a, false);
   return add_node(ps, id_node(P_UID, v), "-user");
 }
 
@@ -1489,13 +1513,7 @@ function group_test(own ps0: Parser): Parser {
     },
     None => {}
   }
-  let v = decimal(a, 0, a.len(), 4294967295i64);
-  if (a.len() == 0 || v < 0i64) {
-    if (a.len() == 0) {
-      fail("argument to -group is empty, but should be a group name");
-    }
-    fail(q(a) + " is not the name of an existing group");
-  }
+  let v = numeric_account_id(a, true);
   return add_node(ps, traits(Pred { ...node(P_GID), num: v }, 0.99 as f32, NEED_STAT | NEED_TYPE, false), "-group");
 }
 
