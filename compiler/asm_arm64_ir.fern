@@ -6576,17 +6576,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n    bl __fn___fern_signal_send\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
     s = s.need("heap");
     s = s.need("signal_send");
-  } else if (o.kind_tag == ir.K_SET_PROCESS_GROUP) {
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n    bl __fn___fern_set_process_group\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-    s = s.need("heap");
-    s = s.need("set_process_group");
-  } else if (o.kind_tag == ir.K_SET_PRIORITY) {
-    s = s.write("    bl __fn___fern_set_priority\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-    s = s.need("heap");
-    s = s.need("set_priority");
-  } else if (o.kind_tag == ir.K_RLIMIT_NOFILE) {
-    s = s.write("    bl __fn___fern_rlimit_nofile\n    str x0, [sp, #-16]!\n");
-    s = s.need("rlimit_nofile");
   } else if (o.kind_tag == ir.K_DISABLE_CORE_DUMPS) {
     s = s.write("    bl __fn___fern_disable_core_dumps\n    str x0, [sp, #-16]!\n");
     s = s.need("disable_core_dumps");

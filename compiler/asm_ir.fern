@@ -13554,18 +13554,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_signal_send\n    addq $16, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need("signal_send");
-  } else if (o.kind_tag == ir.K_SET_PROCESS_GROUP) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_set_process_group\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("set_process_group");
-  } else if (o.kind_tag == ir.K_SET_PRIORITY) {
-    s = s.write("    call __fn___fern_set_priority\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("set_priority");
-  } else if (o.kind_tag == ir.K_RLIMIT_NOFILE) {
-    s = s.write("    call __fn___fern_rlimit_nofile\n    pushq %rax\n");
-    s = s.need("rlimit_nofile");
   } else if (o.kind_tag == ir.K_DISABLE_CORE_DUMPS) {
     s = s.write("    call __fn___fern_disable_core_dumps\n    pushq %rax\n");
     s = s.need("disable_core_dumps");

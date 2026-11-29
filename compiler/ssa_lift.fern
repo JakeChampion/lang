@@ -190,13 +190,13 @@ function kind_facts(): KindFacts {
   let one: string[] = [
     "str_from_bytes", "alloc", "alloc_u8", "alloc_uninit", "raw_alloc", "print_str", "eprint_str",
     "read_file", "read_file_bytes", "remove_dir_all", "remove_file", "create_dir_all",
-    "read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "env", "stat", "lstat", "putchar", "temp_dir", "reader_close", "timer_fd", "uname_field", "isatty", "window_size", "termios_get",
+    "read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "env", "stat", "lstat", "putchar", "temp_dir", "reader_close", "set_priority", "timer_fd", "uname_field", "isatty", "window_size", "termios_get",
   ];
   let three: string[] = ["arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
-  let two_io: string[] = ["write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "set_extproc", "proc_exec", "poll"];
+  let two_io: string[] = ["write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "set_process_group", "set_extproc", "proc_exec", "poll"];
   let host: string[] = [
     "syscall3", "syscall4", "syscall5", "syscall6", "exit", "raw_string", "area",
-    "raw_scratch", "raw_environ", "raw_splice_pipe", "raw_cover", "line", "raw_task_state", "raw_vdso", "raw_addr", "monotonic_ns", "now_unix_ms", "now_ns", "random_i32", "priority", "pipe", "clock_resolution",
+    "raw_scratch", "raw_environ", "raw_splice_pipe", "raw_cover", "line", "raw_task_state", "raw_vdso", "raw_addr", "monotonic_ns", "now_unix_ms", "now_ns", "random_i32", "priority", "rlimit_nofile", "pipe", "clock_resolution",
     "hostname", "getcwd", "cpu_count", "geteuid", "getegid", "getuid", "getgid", "getgroups", "environ",
     "load", "load_i32", "load_i64", "load_ptr", "store_i32", "store_i64", "store_ptr", "raw_arr_box",
     "map_new", "args", "map_hash_seed", "arr_push_shared_bytes", "arr_push_shared_count",
