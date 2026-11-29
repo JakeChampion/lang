@@ -20,10 +20,10 @@ import "./store";
 // end, or "". `top` is the top of the worktree, or "" for a bare
 // repository that `GIT_DIR` names. `algo` is the hash of the names of the objects.
 // `packed` holds the refs of the file `packed-refs`.
-pub struct Repo { version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[boolean, string], dir: string, common: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
+pub struct Repo { version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[boolean, string], dir: string, common: string, object_dir: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
 
 pub function (r: Repo) objects(): string {
-  return r.common + "/objects";
+  return r.object_dir;
 }
 
 // The object store of the repository.
@@ -151,7 +151,16 @@ function repo_at(dir: string, prefix: string, shown: string, top: string): Resul
   let cfg = config.read(common + "/config", config_name(dir, common, top));
   let version = cfg.repository_version()?;
   let width = objects.width_of(cfg.get("extensions.objectformat").unwrap_or(""));
-  return Ok(Repo { version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.warn_ambiguous_refs(), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
+  return Ok(Repo { object_dir: common + "/objects", version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.warn_ambiguous_refs(), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
+}
+
+// The primary repository honors the object directory override. Git resolves
+// it from the worktree root after discovery, or from cwd with GIT_DIR.
+function with_object_dir(r: Repo, base: string): Repo {
+  return match (env("GIT_OBJECT_DIRECTORY")) {
+    Some(path) => Repo { ...r, object_dir: lookup_path(base, path) },
+    None => r,
+  };
 }
 
 function valid_head(head: string): boolean {
@@ -285,7 +294,7 @@ pub function find(required: boolean): Result[Repo, string] {
         return Err(if (required) { "fatal: not a git repository: '" + name + "'" } else { "" });
       },
     };
-    let r = repo_at(dir, "", dir, "")?;
+    let r = with_object_dir(repo_at(dir, "", dir, "")?, "");
     if (r.config.flag("core.bare", false)) {
       return Ok(r);
     }
@@ -309,7 +318,7 @@ pub function find(required: boolean): Result[Repo, string] {
     if (dir.len() > 0) {
       let prefix = if (top == cwd) { "" } else { objects.part(cwd, top.len() + 1, cwd.len()) + "/" };
       let shown = if (top == cwd && dir == top + "/.git") { ".git" } else { dir };
-      return repo_at(dir, prefix, shown, top);
+      return Ok(with_object_dir(repo_at(dir, prefix, shown, top)?, top));
     }
     if (top == "/") {
       return Err(if (required) { NOT_A_REPOSITORY } else { "" });

@@ -1,0 +1,97 @@
+// The head of an `if`, a `while` or a `match` takes no parentheses, and a
+// block follows it. A struct literal in a head needs parentheses.
+struct P { x: i32, y: i32 }
+
+enum Shape { Circle(i32), Square(i32), Dot }
+
+function area(s: Shape): i32 {
+    match s {
+        Circle(r) => {
+            return 3 * r * r;
+        },
+        Square(w) => {
+            return w * w;
+        },
+        Dot => {
+            return 0;
+        }
+    }
+}
+
+function apply(f: (i32) => i32, v: i32): i32 {
+    return f(v);
+}
+
+function sign(n: i32): string {
+    return if n < 0 { "neg" } else if n == 0 { "zero" } else { "pos" };
+}
+
+function classify(n: i32): string {
+    let label = {
+        if n > 10 {
+            "big"
+        } else {
+            match n {
+                0 => "none",
+                _ => "small",
+            }
+        }
+    };
+    return label;
+}
+
+function main(): i32 {
+    let p = P { x: 3, y: 4 };
+    let i = 0;
+    let total = 0;
+    outer: while i < 5 {
+        if i % 2 == 0 {
+            total += i;
+        } else if (i == 3) {
+            total += 100;
+        } else {
+            total += 1;
+        }
+        i += 1;
+    }
+    print(total.to_string());
+    if p.x < p.y && (p.x + p.y) == 7 {
+        print("no parentheses");
+    }
+    if (p.x + p.y) * 2 == 14 {
+        print("a head that starts with a parenthesis");
+    }
+    if (P { x: 1, y: 2 }).x == 1 {
+        print("a struct literal in parentheses");
+    }
+    if (p.x < p.y) print("one statement after a parenthesized condition");
+    if (p.x < p.y) -p.x;
+    let name = match area(Shape.Circle(2)) {
+        12 => "twelve",
+        _ => "other",
+    };
+    print(name);
+    print(sign(-4) + sign(0) + sign(9));
+    match apply((v: i32): i32 => v * 2, 3) {
+        6 => {
+            print("a lambda in a head");
+        },
+        _ => {
+            print("no");
+        }
+    }
+    match (p.x, p.y) {
+        (3, b) => {
+            print(b.to_string());
+        },
+        _ => {
+            print("none");
+        }
+    }
+    let last = {
+        if p.x > p.y { area(Shape.Square(3)) } else { area(Shape.Dot) }
+    };
+    print(last.to_string());
+    print(classify(11) + classify(0) + classify(2));
+    return 0;
+}

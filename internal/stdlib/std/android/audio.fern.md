@@ -150,6 +150,12 @@ pub(package) function c_write(stream: usize, buffer: usize, frames: i32, timeout
 @import("libaaudio.so", "AAudioStream_getSampleRate")
 function c_sample_rate(stream: usize): i32;
 
+@import("libaaudio.so", "AAudioStream_getChannelCount")
+function c_channel_count(stream: usize): i32;
+
+@import("libaaudio.so", "AAudioStream_getFormat")
+function c_format(stream: usize): i32;
+
 @import("libaaudio.so", "AAudioStream_getBufferCapacityInFrames")
 function c_buffer_capacity(stream: usize): i32;
 
@@ -300,6 +306,22 @@ function read_pending_frames(ptr: usize): Option[i64] {
   return Some(if (written > read) { written - read } else { 0i64 });
 }
 
+// The application-facing channel count and AAudio sample format of an open
+// stream. Android may convert between this format and the hardware format.
+pub struct StreamFormat { channels: i32, sample_format: i32 }
+
+function read_format(ptr: usize): Option[StreamFormat] {
+  if (ptr == 0 as usize) { return None; }
+  let channels = c_channel_count(ptr);
+  let format = c_format(ptr);
+  if (channels <= 0 || format <= 0) { return None; }
+  return Some(StreamFormat { channels: channels, sample_format: format });
+}
+
+pub function (s: Stream) stream_format(): Option[StreamFormat] {
+  return read_format(s.ptr);
+}
+
 pub function (s: Stream) pending_frames(): Option[i64] {
   return read_pending_frames(s.ptr);
 }
@@ -408,6 +430,10 @@ function write_frames(ptr: usize, samples: [i32], frames: i32, timeout_ms: i32):
 // A playback stream of music. `channels` is 1 or 2, and the samples of a
 // frame are one after the other.
 pub struct Music { ptr: usize, rate: i32, channels: i32 }
+
+pub function (m: Music) stream_format(): Option[StreamFormat] {
+  return read_format(m.ptr);
+}
 
 pub function (m: Music) pending_frames(): Option[i64] {
   return read_pending_frames(m.ptr);
