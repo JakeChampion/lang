@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import math
 from pathlib import Path
 import platform
 import resource
@@ -31,6 +32,27 @@ def run(command, log):
     with log.open('w') as output:
         subprocess.run([str(part) for part in command], stdout=output,
                        stderr=subprocess.STDOUT, check=True, timeout=300)
+
+
+def timed_metrics(raw, frame_samples, mode, timing, rounds):
+    samples = sum(frame_samples)
+    if not samples or len(raw) != samples * 4:
+        raise ValueError(f'{len(raw)} PCM bytes for {samples} decoded samples')
+    if timing == 'checksum':
+        payload = raw
+    elif mode == 'whole':
+        payload = raw[:4]
+    else:
+        payload = bytearray()
+        at = 0
+        for count in frame_samples:
+            payload.extend(raw[at:at + 4])
+            at += count * 4
+    checksum = 2166136261
+    for _ in range(rounds):
+        for byte in payload:
+            checksum = ((checksum ^ byte) * 16777619) & 0xffffffff
+    return checksum, samples * rounds
 
 
 def main():
@@ -65,7 +87,9 @@ def main():
     data = vectors.encoded(work, args.sample_rate, args.channels,
                            values=vectors.signal(args.sample_rate, args.channels, args.sample_rate))
     free = bytearray(data)
-    for at, *_ in vectors.frame_offsets(data):
+    frame_samples = []
+    for at, _, rate, channels in vectors.frame_offsets(data):
+        frame_samples.append((1152 if rate >= 32000 else 576) * channels)
         assert free[at + 1] & 1, 'the matched input must have no CRC'
         free[at + 2] &= 15
     inputs = {'indexed': work / 'indexed.mp3', 'free': work / 'free.mp3'}
@@ -113,16 +137,25 @@ def main():
                         if (row['name'] == 'simd') == simd and row['mode'] == mode}) == 1
     reference = (work / 'scalar-indexed-whole.f32').read_bytes()
     expected = struct.unpack('<' + 'f' * (len(reference) // 4), reference)
+    metrics_cache = {}
     for key, digest in pcm_hashes.items():
         raw = (work / (key + '.f32')).read_bytes()
         assert len(raw) == len(reference), key
         values = struct.unpack('<' + 'f' * (len(raw) // 4), raw)
+        assert all(map(math.isfinite, values)), key
         error = max(abs(a - b) for a, b in zip(values, expected))
         assert error < 0.00002, (key, error)
         if not key.startswith('simd-'):
             assert raw == reference, key
         group = [row for row in rows if key == f"{row['name']}-{row['input']}-{row['mode']}"]
-        assert len({(row['checksum'], row['samples']) for row in group}) == 1
+        mode = group[0]['mode']
+        cache_key = (digest, mode if args.timing == 'decode' else 'all')
+        if cache_key not in metrics_cache:
+            metrics_cache[cache_key] = timed_metrics(raw, frame_samples, mode, args.timing, args.rounds)
+        for row in group:
+            actual = row['checksum'], row['samples']
+            if actual != metrics_cache[cache_key]:
+                raise ValueError(f'{key} trial {row["trial"]}: {actual} expected {metrics_cache[cache_key]}')
         comparisons.append({'variant': key, 'pcm_sha256': digest, 'max_absolute_error': error,
                             'medians': {metric: statistics.median(row[metric] for row in group)
                                         for metric in group[0] if metric not in ['name', 'input', 'mode', 'trial']}})
