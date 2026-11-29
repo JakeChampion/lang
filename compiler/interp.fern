@@ -5826,6 +5826,9 @@ function eval_number_literal(n: ast.ExprNumber): Value {
   if (n.is_float) {
     return coerce_int_width(v_float(f64_from_bits(n.bits)), n.suffix);
   }
+  if (n.suffix == "i32" && n.bits >= -2147483648 && n.bits <= 2147483647) {
+    return v_int(n.bits as i32);
+  }
   return coerce_int_width(box_i64(n.bits), n.suffix);
 }
 
@@ -5899,6 +5902,9 @@ function eval_binary_expr(b: ast.ExprBinary, env: Env): Value {
   if (is_err(rv)) {
     return rv;
   }
+  if (both_i32(lv, rv) && !ast.is_checked_code(b.code)) {
+    return eval_typed_binary(b.code, lv, rv, b.ty);
+  }
   if (float_width(rv).len() > 0 && ast.is_unsettled_int_literal(b.left)) {
     lv = eval_expr(float_operand(b.left, b.right, rv), env);
   }
@@ -5926,6 +5932,16 @@ function eval_binary_expr(b: ast.ExprBinary, env: Env): Value {
     return eval_binary(b.code, c, v_int(0));
   }
   return eval_typed_binary(b.code, lv, rv, b.ty);
+}
+
+// Two `VInt` operands have no float width and no operator method.
+function both_i32(lv: Value, rv: Value): boolean {
+  if let VInt(_) = lv {
+    if let VInt(_) = rv {
+      return true;
+    }
+  }
+  return false;
 }
 
 // orders_by_cmp says whether an order on v calls its `cmp` method.
