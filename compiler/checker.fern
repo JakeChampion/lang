@@ -29866,22 +29866,28 @@ function ow_decl_holds_no_handle(name: string, dx: OwnDecls, seen: string[]): bo
     i = dx.snames.next[i];
   }
   let found = false;
-  for sd in dx.structs {
+  let v = dx.struct_keys.chain(name);
+  while (v >= 0) {
+    let sd = dx.structs[dx.struct_rows[v]];
     if (sd.enum_owner == name) {
       if (!ow_fields_hold_no_handle(sd, dx, seen)) {
         return false;
       }
       found = true;
     }
+    v = dx.struct_keys.next[v];
   }
   if (found) {
     return true;
   }
   // A union `type U = A | B[T]` holds no handle when no member does.
-  for al in dx.aliases {
+  let ai = dx.alias_names.chain(name);
+  while (ai >= 0) {
+    let al = dx.aliases[ai];
     if (al.name == name && al.variants.len() > 0) {
       return ow_alias_holds_no_handle(al, dx, seen);
     }
+    ai = dx.alias_names.next[ai];
   }
   return false;
 }
@@ -30157,7 +30163,10 @@ function ow_kinds_in(tn: string, dx: OwnDecls, open: string[], own acc: OwKinds)
 
 function ow_decl_kinds_in(name: string, dx: OwnDecls, open: string[], own acc: OwKinds): OwKinds {
   let found = false;
-  for sd in dx.structs {
+  let si = dx.struct_keys.chain(name);
+  while (si >= 0) {
+    let sd = dx.structs[dx.struct_rows[si]];
+    si = dx.struct_keys.next[si];
     if (sd.name == name && sd.enum_owner == "" || sd.enum_owner == name) {
       found = true;
       for f in sd.fields {
@@ -30168,7 +30177,10 @@ function ow_decl_kinds_in(name: string, dx: OwnDecls, open: string[], own acc: O
       }
     }
   }
-  for al in dx.aliases {
+  let ai = dx.alias_names.chain(name);
+  while (ai >= 0) {
+    let al = dx.aliases[ai];
+    ai = dx.alias_names.next[ai];
     if (al.name == name && al.variants.len() > 0) {
       found = true;
       for i in 0..al.variants.len() {
