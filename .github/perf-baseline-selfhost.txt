@@ -176,9 +176,9 @@ selfhost/wasm32-wasi/hex_decode.emit	2356
 selfhost/x86-64-linux/base64_decode.emit	2869
 selfhost/arm64-linux/base64_decode.emit	2845
 selfhost/wasm32-wasi/base64_decode.emit	3790
-selfhost/x86-64-linux/gather_many.emit	6084
-selfhost/arm64-linux/gather_many.emit	6455
-selfhost/wasm32-wasi/gather_many.emit	6581
+selfhost/x86-64-linux/gather_many.emit	5874
+selfhost/arm64-linux/gather_many.emit	6224
+selfhost/wasm32-wasi/gather_many.emit	6395
 selfhost/x86-64-linux/utf8_validate.emit	2509
 selfhost/arm64-linux/utf8_validate.emit	2761
 selfhost/wasm32-wasi/utf8_validate.emit	2197

@@ -225,10 +225,10 @@ x86_64/base64_decode.text	3107
 x86_64/base64_decode.ir	307913110
 aarch64/base64_decode.text	3084
 aarch64/base64_decode.ir	220963489
-x86_64/gather_many.text	6084
-x86_64/gather_many.ir	34173734
-aarch64/gather_many.text	6455
-aarch64/gather_many.ir	38708306
+x86_64/gather_many.text	5874
+x86_64/gather_many.ir	33806829
+aarch64/gather_many.text	6224
+aarch64/gather_many.ir	38117604
 aarch64/hex_decode.ir	159025557
 aarch64/utf8_validate.text	3000
 aarch64/utf8_validate.ir	197031027
@@ -248,7 +248,7 @@ aarch64/closure_call.dr	4842023
 aarch64/deflate_decode.dr	2802497
 aarch64/deflate_encode.dr	5604411
 aarch64/enum_match.dr	225004
-aarch64/gather_many.dr	9750914
+aarch64/gather_many.dr	9391489
 aarch64/hex_decode.dr	24275034
 aarch64/hex_encode.dr	3287599
 aarch64/http_hello.dr	4160093
@@ -294,7 +294,7 @@ x86_64/closure_call.dr	4878023
 x86_64/deflate_decode.dr	4710594
 x86_64/deflate_encode.dr	10530633
 x86_64/enum_match.dr	225002
-x86_64/gather_many.dr	9882344
+x86_64/gather_many.dr	9618727
 x86_64/hex_decode.dr	31562591
 x86_64/hex_encode.dr	6369332
 x86_64/http_hello.dr	5164038
