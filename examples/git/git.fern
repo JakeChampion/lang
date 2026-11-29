@@ -4541,6 +4541,26 @@ function switch_text(text: string): string {
   return unsafe { string_from_bytes_unchecked(bytes) };
 }
 
+function verify_pack_bad_option(arg: string): i32 {
+  let word = switch_text(objects.part(arg, 2, arg.len()));
+  let choices = if (word == "no-") {
+    "--no-object-format or --no-object-format"
+  } else if (word == "n" || word == "no" || word.starts_with("no-=")) {
+    "--no-stat-only or --no-object-format"
+  } else if (word.starts_with("=")) {
+    "--stat-only or --object-format"
+  } else {
+    ""
+  };
+  if (choices == "") {
+    eprint("error: unknown option `" + word + "'");
+  } else {
+    eprint("error: ambiguous option: " + word + " (could be " + choices + ")");
+  }
+  eprint(VERIFY_PACK_USAGE);
+  return 129;
+}
+
 function verify_pack_bad_switch(arg: string, at: i32): i32 {
   let word = objects.part(arg, 1, arg.len());
   if (word.len() >= 3 && (word.starts_with("no-") || "verbose".starts_with(word) || "stat-only".starts_with(word) || "object-format".starts_with(word))) {
@@ -4609,8 +4629,8 @@ function verify_pack(argv: string[]): i32 {
     } else if (x.starts_with("--no-object-format=")) {
       eprint("error: option `no-object-format' takes no value");
       return 129;
-    } else if (x != "-" && x.starts_with("-")) {
-      return usage();
+    } else if (x.starts_with("--")) {
+      return verify_pack_bad_option(x);
     } else {
       files = files.append(x);
     }
