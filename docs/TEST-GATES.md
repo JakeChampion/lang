@@ -58,7 +58,7 @@ and each variant is work for each pull request. Main runs each variant, and
 On 2026-11-29 these were 187 of the 1,334 job-minutes of a full pull request
 run. `changes` in `ci.yml` gives the `extras` output: false for a pull request
 with no `ci-full` label. A leg of `selfhost-stdtest` that does not run starts
-and does no step. The `Every variant` job of `ci.yml` marks a run that has the
+and does the checkout only. The `Every variant` job of `ci.yml` marks a run that has the
 variants. A main push takes a lane with such variants as proven by the run of
 its pull request only when that run has the mark.
 

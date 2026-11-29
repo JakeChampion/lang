@@ -339,7 +339,6 @@ jobs:
       LEG_RUNS: ${{ inputs.extras || !contains(fromJSON('["wasm", "x86-64-harden", "arm64-harden", "arm64-harden-bidi", "x86-64-few-registers"]'), matrix.leg) }}
     steps:
       - uses: actions/checkout@v7
-        if: ${{ env.LEG_RUNS == 'true' }}
       - uses: ./.github/actions/setup-fern
         if: ${{ env.LEG_RUNS == 'true' }}
         with:
@@ -969,7 +968,6 @@ jobs:
       LEG_RUNS: ${{ inputs.extras || matrix.host != 'aarch64' }}
     steps:
       - uses: actions/checkout@v7
-        if: ${{ env.LEG_RUNS == 'true' }}
       - uses: ./.github/actions/setup-fern
         if: ${{ env.LEG_RUNS == 'true' }}
       - uses: ./.github/actions/selfhost-driver-cache
