@@ -119,8 +119,15 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 	oracle := gitOracle(t)
 	cli := buildSelfHostCLI(t)
 	cases := []string{
+		"rev-parse --flags --unknown --parents HEAD -- a", "rev-parse --no-flags --parents HEAD -- a",
+		"rev-parse --revs-only --max-count=2 --unknown HEAD missing -later", "rev-parse --no-revs --max-count=2 --unknown HEAD -- a",
+		"rev-parse --no-flags --no-revs -- a", "rev-parse --no-revs --verify HEAD", "rev-parse --flags --sq --default HEAD --",
+		"rev-parse --flags missing --later", "rev-parse --no-flags --end-of-options --unknown", "rev-parse --revs-only -3extra --pretty --pretty=oneline",
 		"rev-parse HEAD:a^", "rev-parse HEAD^{tree}^", "rev-parse HEAD^{tree}~2", "rev-parse --verify HEAD^{tree}^",
 		"rev-parse v1^", "rev-parse v1^0 v1^{} v1~1 v1^^ light^", "rev-parse HEAD^{tree}^{commit}", "rev-parse HEAD:a^{tree}",
+		"rev-parse --symbolic-full-name HEAD @ v1 HEAD^ HEAD^{tree}", "rev-parse --symbolic-full-name v1...HEAD",
+		"rev-parse --verify --symbolic-full-name ^HEAD", "rev-parse --symbolic-full-name --default HEAD",
+		"rev-parse --symbolic --symbolic-full-name v1", "rev-parse --symbolic-full-name --symbolic HEAD^",
 		"rev-parse --symbolic v1 HEAD^ ^HEAD", "rev-parse --sq --symbolic HEAD^!", "rev-parse --symbolic HEAD^@",
 		"rev-parse --symbolic HEAD...v1", "rev-parse --symbolic v1..", "rev-parse --symbolic ..v1",
 		"rev-parse --symbolic --short HEAD", "rev-parse --verify ^HEAD --symbolic",
@@ -255,6 +262,27 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					gitCompare(t, oracle, port, repo, "", "log", "-g", "--format=%gD|%gs")
 					gitCompare(t, oracle, port, repo, "", "rev-parse", "HEAD@{0}")
 					gitCompare(t, oracle, port, repo, "", "rev-parse", "HEAD@{1}")
+				}
+			})
+			t.Run("short reference names", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				if _, stderr, code := oracle.run(t, work, "", "update-ref", "refs/tags/side", "HEAD"); code != 0 {
+					t.Fatal(stderr)
+				}
+				for _, opts := range []string{
+					"--abbrev-ref HEAD", "--abbrev-ref=loose refs/tags/side", "--abbrev-ref=strict refs/tags/side",
+					"--abbrev-ref refs/heads/side", "--symbolic --abbrev-ref side", "--abbrev-ref HEAD^0",
+					"--abbrev-ref=strict --sq --not refs/heads/side", "--abbrev-ref=bad",
+				} {
+					compare(work, "rev-parse "+opts)
+				}
+				for _, value := range []string{"00", "bad", "false"} {
+					if _, stderr, code := oracle.run(t, work, "", "config", "--add", "core.warnAmbiguousRefs", value); code != 0 {
+						t.Fatal(stderr)
+					}
+					compare(work, "rev-parse --abbrev-ref side")
+					compare(work, "rev-parse --abbrev-ref=unknown")
 				}
 			})
 			t.Run("shallow boundaries", func(t *testing.T) {

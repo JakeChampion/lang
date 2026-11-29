@@ -24,10 +24,10 @@ function users_of(u: UsedIn, name: string): string[] {
   let out: string[] = [];
   for i in 0..u.refs.len() {
     if (u.refs[i] == name && !has(out, u.users[i])) {
-      out = literate.insert_sorted(out, u.users[i]);
+      out = out.append(u.users[i]);
     }
   }
-  return out;
+  return util.sorted_strings(out);
 }
 
 function has(xs: string[], s: string): boolean {
@@ -37,14 +37,6 @@ function has(xs: string[], s: string): boolean {
     }
   }
   return false;
-}
-
-function sorted(xs: string[]): string[] {
-  let out: string[] = [];
-  for x in xs {
-    out = literate.insert_sorted(out, x);
-  }
-  return out;
 }
 
 function marker(continuation: boolean): string {
@@ -116,7 +108,7 @@ function note_md(name: string, users: string[]): string {
 }
 
 function index_md(d: literate.Doc, u: UsedIn): string {
-  let names = sorted(literate.defined_chunks(d));
+  let names = util.sorted_strings(literate.defined_chunks(d));
   if (names.len() < 2) {
     return "";
   }
@@ -230,7 +222,7 @@ function is_alphanumeric(c: u8): boolean {
 }
 
 function index_html(d: literate.Doc, u: UsedIn): string {
-  let names = sorted(literate.defined_chunks(d));
+  let names = util.sorted_strings(literate.defined_chunks(d));
   if (names.len() == 0) {
     return "";
   }

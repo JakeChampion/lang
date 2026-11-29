@@ -358,7 +358,7 @@ the second fits a word: the first element is its result, which may be as
 wide as any result (an i64, a u64, a float), and the second the word. A caller rebuilds the pair from the two, and split reads
 its projections off the construction, so the pair is never built; a return
 that is not a construction (a join of two, a parameter) is projected in the
-callee. A tuple of three or four scalars returns in scalar lanes, as a record of scalars does. A record of three or four fields whose counted fields are references that are not views returns in scalar lanes too. A lane with a reference carries its count: `ir.op_ret_counted_word` spends the reference in the callee, and `ir.op_call_counted_word` gives the caller a fresh one (`TestSelfHostCountedResultLanes`). A pair of scalars whose second element is wider than a word also returns in scalar lanes. A tuple of five or more elements stays boxed. A tuple of three or four elements that holds a reference returns in words in three shapes (`sempair.pair_type`). The shapes are three references, two references and one scalar, and two references and two booleans. Each other such tuple stays boxed. Wasm spells a paired function's result from its lowered body, not its declaration. `TestSelfHostPairReturn` covers the shapes on the three targets, a pair and a Result returned across a park among them, and its `split` program pins a loop of three-word returns at no allocations.
+callee. A tuple of three or four scalars returns in scalar lanes, as a record of scalars does. A record of three or four fields whose counted fields are references that are not views returns in scalar lanes too. A lane with a reference carries its count: `ir.op_ret_counted_word` spends the reference in the callee, and `ir.op_call_counted_word` gives the caller a fresh one (`TestSelfHostCountedResultLanes`). A pair of scalars whose second element is wider than a word also returns in scalar lanes. A tuple of five or more elements, and a tuple of three or four elements with a reference after its first element, goes to an area of the caller's frame (`docs/RESULT-AREA.md`), as a record of more than four fields does. A tuple of three or four elements that holds a reference returns in words in three shapes (`sempair.pair_type`). The shapes are three references, two references and one scalar, and two references and two booleans. Each other such tuple goes to an area. Wasm spells a paired function's result from its lowered body, not its declaration. `TestSelfHostPairReturn` covers the shapes on the three targets, a pair and a Result returned across a park among them, and its `split` program pins a loop of three-word returns at no allocations.
 
 `sempair`, which `seminline` runs once nothing more is spliced, chooses the
 functions: nothing outside the bodies names one and every body that names
@@ -634,6 +634,36 @@ order. An exit block after a later loop can read a value. The interval of that
 value then covers the loop, but the value is dead in the loop. With the
 interval as the count, the `diff` port spilled `x` and `y` in its snake loops
 (#15650). The temporaries of the other loop took their registers.
+
+A value in a frame slot has one home for its whole interval. Two splits
+give it a register in a part of the function.
+
+- When a loop reads the value and an inner loop of it does not, a frame cell
+  holds the value across the inner loop (`ssa.split_spilled`, #16369). The
+  emitter allocates again after this split. The split stays only when it
+  saves a tenth of the spill cost.
+- When one loop reads the value and other code reads it too, a copy at the
+  end of the block before the loop loads it. The reads in the loop read the
+  copy (`ssa.entry_homes`, #16418). This split does not allocate again.
+
+The entry split takes the loop where the copy ranks highest by the cost of
+the allocator. That rank is the weight of the reads it saves, squared, over
+the positions of the loop. A copy before a loop that holds the whole
+interval ranks the same as the value. So the plan takes the inner loop that
+has the reads. A phi keeps its read of the value.
+
+The copy takes an integer saved register that the function saves already.
+No value can hold that register from the copy to its last read, extended
+to the back edge of each loop in that span. An edge move writes a phi at
+the end of each block before it, so that end counts for the phi too. The
+copy is then added to the allocation, and the positions after it move by
+one. Calls and the scratch registers of the emitter do not touch a saved
+register, so no other check is necessary. The copies with the most weight
+take the free registers first.
+
+In `bench/deflate_encode.fern`, the token loop of `std/deflate` is spliced into
+`main`. The array that the loop scans lives for the whole of `main`. The
+entry split gives that array a register in the loop.
 
 The eviction spills the
 values that shared the register only where their intervals still reach the

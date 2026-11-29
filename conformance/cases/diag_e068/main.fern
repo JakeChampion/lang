@@ -1,25 +1,12 @@
 // spec: ML-06
 
+struct Entry { value: i32, label: string }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-struct P { x: i32, y: i32, a: i32, b: i32, c: i32 }
-
-fbip function mk(a: i32): P {
-    return P { x: a, y: a + 1, a: a, b: a, c: a };
+fbip function mk(own entries: Entry[], value: i32): Entry[] {
+  return entries.with(0, Entry { value: value, label: "updated" });
 }
 
 function main(): i32 {
-    return mk(1).x;
+  let entries = [Entry { value: 0, label: "initial" }];
+  return mk(entries, 1)[0].value;
 }

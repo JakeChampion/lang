@@ -9,12 +9,14 @@ import (
 func WriteFnmatchBytesFixture(t testing.TB) string {
 	t.Helper()
 	dir := t.TempDir()
-	lib, err := os.ReadFile(RepoPath("coreutils", "lib", "fnmatch.fern"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "fnmatch.fern"), lib, 0o644); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"fnmatch", "libc_ctype", "darwin_ctype", "glibc_ctype"} {
+		lib, err := os.ReadFile(RepoPath("coreutils", "lib", name+".fern"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name+".fern"), lib, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	source := `import "./fnmatch";
 import "std/string";

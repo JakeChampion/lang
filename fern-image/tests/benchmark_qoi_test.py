@@ -29,6 +29,16 @@ class ObservationTests(unittest.TestCase):
             with self.subTest(stderr=text), self.assertRaises(ValueError):
                 observation(self.stdout, text, self.value, 3, 1000, False)
 
+    def test_linux_rss_units_and_unavailable_measurements(self):
+        for raw, expected in [(37, 37 * 1024), (0, None)]:
+            observed = observation(self.stdout, f'peak_rss_kib={raw}\n', self.value,
+                                   3, 1000, False, 'Linux')
+            self.assertEqual(observed['peak_rss_time_kib'], raw)
+            self.assertEqual(observed['peak_rss_bytes'], expected)
+        for text in ['', 'peak_rss_kib=-1', 'peak_rss_kib=1\npeak_rss_kib=2', self.stderr]:
+            with self.subTest(stderr=text), self.assertRaises(ValueError):
+                observation(self.stdout, text, self.value, 3, 1000, False, 'Linux')
+
     def test_reject_missing_duplicate_or_unbalanced_heap(self):
         for census in ['', 'allocs=0 frees=0 live_bytes=0', 'allocs=8 frees=7 live_bytes=0',
                        'allocs=8 frees=8 live_bytes=1', 'allocs=8 frees=8 live_bytes=0\nleakcheck: allocs=8 frees=8 live_bytes=0']:

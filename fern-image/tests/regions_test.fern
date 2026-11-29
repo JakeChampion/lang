@@ -161,6 +161,38 @@ function cancellation(): test.TestOutcome {
   return test.assert_true(good && after);
 }
 
+function span_boundaries(): test.TestOutcome {
+  let limits = pipeline.default_limits();
+  for format in [pixels.RGB8, pixels.RGBA8] {
+    let channels = pixels.channels(format);
+    let Ok(source) = pixels.create(132, 3, 132 * channels + 5, format, pixels.default_limits()) else {
+      return test.fail("source");
+    };
+    let data = source.data;
+    for i in 0..data.len() {
+      data = data.with(i, (i % 251) as u8);
+    }
+    let image = pixels.Image { layout: source.layout, data: data };
+    let Ok(graph) = pipeline.from_image(image, limits) else {
+      return test.fail("graph");
+    };
+    for width in [63, 64, 65, 127, 128, 129] {
+      let region = regions.Region { x: 2, y: 1, width: width, height: 2 };
+      let Ok(tile) = regions.render_tile(graph, region, limits, never_cancel) else {
+        return test.fail("tile");
+      };
+      for y in 0..2 {
+        for i in 0..width * channels {
+          if (tile.data[y * tile.layout.stride + i] != data[(y + 1) * image.layout.stride + 2 * channels + i]) {
+            return test.fail("crop bytes");
+          }
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
 function isolation(): test.TestOutcome {
   let Ok(source) = source_image(pixels.RGBA8) else {
     return test.fail("source");
@@ -218,6 +250,7 @@ function main(): i32 {
   r = r.it("exact tile storage and aggregate sample budgets", budgets);
   r = r.it("invalid regions, storage, and limits fail before execution", invalid_regions);
   r = r.it("cancellation releases input rows and partial tiles", cancellation);
+  r = r.it("cropped packed bytes across copy boundaries", span_boundaries);
   r = r.it("retained tile and source values remain isolated", isolation);
   r = r.it("large output arithmetic and recursive work fail before allocation", large_plans);
   return r.finish();

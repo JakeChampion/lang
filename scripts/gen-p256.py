@@ -15,63 +15,104 @@ B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b
 GX = 0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296
 GY = 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5
 R = 2**256
-# The Montgomery product a * b / R mod p, CIOS. For P-256's p, n0 is 1 and
-# the low limb is all ones, so the multiple of p that clears a limb is the
-# limb itself and its low product needs no multiplication.
+# The Montgomery product a * b / R mod p, CIOS. Each row is one carry chain
+# for its four products, one chain that adds the row to t, and one chain that
+# adds the multiple of p that clears the low limb.
 def mont_mul(name, p, n0, special):
     g = Gen()
     pl = limbs(p)
     av = g.params("a")
     bv = g.params("b")
-    t = [None] * 6
+    t = None
     for i in range(4):
-        c = None
-        for j in range(4):
-            c, t[j] = g.mac(t[j], av[i], bv[j], c)
-        if t[4] is None:
-            t[4], t[5] = c, None
-        else:
-            t[4], k = g.add(t[4], c)
-            t[5] = k if t[5] is None else g.let("%s + %s" % (t[5], k))
-        # m clears the low limb.
-        if special:
-            m = t[0]
-            c = m  # t0 + m*(2^64-1) = m * 2^64
-        else:
-            m = g.let("%s * %s" % (t[0], lit(n0)), "m")
-            c, _ = g.mac(t[0], m, lit(pl[0]), None)
-        for j in range(1, 4):
-            if special and j == 1:
-                c, t[0] = shifted_mac(g, t[1], m)
-            elif pl[j] == 0:
-                t[j - 1], k = g.add(t[j], c)
-                c = k
-            else:
-                c, t[j - 1] = g.mac(t[j], m, lit(pl[j]), c)
-        t[3], k = g.add(t[4], c)
-        t[4] = k if t[5] is None else g.let("%s + %s" % (t[5], k))
-        t[5] = None
+        r = row(g, av[i], bv)
+        t = r + [None] if t is None else add_chain(g, t, r)
+        t = clear_low(g, t, pl, n0, special)
     # t < 2p: subtract p, keep t when that borrows past the top limb.
-    return finish(g, name, "a: Fe, b: Fe", t[:5], pl)
+    return finish(g, name, "a: Fe, b: Fe", t, pl)
 
-# (hi, lo) = x + m * 2^32. With P-256's p, the limb product m * (2^32 - 1)
-# and the carry m of the limb below make this sum, and two shifts give it.
-def shifted_mac(g, x, m):
-    lo, k = g.add(x, g.let("%s << 32u64" % m, "lo"))
-    return g.let("(%s >> 32u64) + %s" % (m, k), "hi"), lo
+# The limbs of x * y for the limbs y, one more limb than y has.
+def row(g, x, y):
+    lo = []
+    hi = []
+    for v in y:
+        lo.append(g.let("%s * %s" % (x, v), "lo"))
+        hi.append(g.let("__mulhi_u64(%s, %s)" % (x, v), "hi"))
+    r = [lo[0]]
+    k = None
+    for j in range(1, len(y)):
+        s, k = g.add(lo[j], hi[j - 1], k)
+        r.append(s)
+    # The product has no limb above this one, so it takes the carry.
+    r.append(hi[-1] if k is None else g.let("%s + %s" % (hi[-1], k), "hi"))
+    return r
+
+# The limbs of t + r and the carry out of the top limb.
+def add_chain(g, t, r):
+    out = []
+    k = None
+    for j in range(len(r)):
+        s, k = g.add(t[j], r[j], k)
+        out.append(s)
+    return out + [k]
+
+# (t + m * p) / 2^64 for the m that makes the low limb zero: five limbs from
+# the six of t. A limb of t that is None is zero.
+def clear_low(g, t, pl, n0, special):
+    out = []
+    if special:
+        # For P-256's p, m is the low limb, and the limbs of m * p above the
+        # low one are m << 32, m >> 32, and the two limbs of m * pl[3]. That
+        # product is m * 2^64 + m - m * 2^32, which one borrow chain gives.
+        m = t[0]
+        q = [g.let("%s << 32u64" % m, "lo"), g.let("%s >> 32u64" % m, "hi")]
+        d, b = g.sub(m, q[0])
+        q.append(d)
+        q.append(g.sub(m, q[1], b)[0])
+        k = None
+        for j in range(4):
+            if t[j + 1] is None:
+                out.append(g.let("%s + %s" % (q[j], k), "hi"))
+                k = None
+            else:
+                s, k = g.add(t[j + 1], q[j], k)
+                out.append(s)
+    else:
+        # Each product goes into t when it is made. A chain for the row keeps
+        # more values alive than the registers hold.
+        m = g.let("%s * %s" % (t[0], lit(n0)), "m")
+        c, _ = g.mac(t[0], m, lit(pl[0]), None)
+        for j in range(1, 4):
+            c, s = g.mac(t[j], m, lit(pl[j]), c)
+            out.append(s)
+        if t[4] is None:
+            out.append(c)
+            k = None
+        else:
+            s, k = g.add(t[4], c)
+            out.append(s)
+    out.append(k if t[5] is None else g.let("%s + %s" % (t[5], k)))
+    return out
 
 # The Montgomery square a * a / R mod p: the eight limbs of a * a with each
-# cross product once, doubled, then four rounds that each clear a low limb.
+# cross product once, doubled, plus the squares of the limbs. Four rounds
+# then clear the low half, and one chain adds the high half.
 def mont_sq(name, p, n0, special):
     g = Gen()
     pl = limbs(p)
     a = g.params("a")
     w = [None] * 8
     for i in range(3):
-        c = None
-        for j in range(i + 1, 4):
-            c, w[i + j] = g.mac(w[i + j], a[i], a[j], c)
-        w[i + 4] = c
+        r = row(g, a[i], a[i + 1:])
+        # Row i starts at limb 2i + 1. Its top limb is above each limb so far.
+        k = None
+        for j in range(len(r)):
+            at = 2 * i + 1 + j
+            if w[at] is None:
+                w[at] = r[j] if k is None else g.let("%s + %s" % (r[j], k), "hi")
+                k = None
+            else:
+                w[at], k = g.add(w[at], r[j], k)
     # w[0] is zero and w[7] has no cross product: the doubled sum starts at
     # w[1], and its carry out is the top limb.
     t = [None]
@@ -80,28 +121,20 @@ def mont_sq(name, p, n0, special):
         s, k = g.add(w[j], w[j], k)
         t.append(s)
     t.append(k)
-    c = None
-    for i in range(4):
-        hi, t[2 * i] = g.mac(t[2 * i], a[i], a[i], c)
-        t[2 * i + 1], c = g.add(t[2 * i + 1], hi)
     # The square is below 2^512, so the last carry is zero.
-    top = None
+    k = None
     for i in range(4):
-        if special:
-            m = t[i]
-            c = m
+        lo = g.let("%s * %s" % (a[i], a[i]), "lo")
+        hi = g.let("__mulhi_u64(%s, %s)" % (a[i], a[i]), "hi")
+        if i == 0:
+            t[0] = lo
         else:
-            m = g.let("%s * %s" % (t[i], lit(n0)), "m")
-            c, _ = g.mac(t[i], m, lit(pl[0]), None)
-        for j in range(1, 4):
-            if special and j == 1:
-                c, t[i + j] = shifted_mac(g, t[i + j], m)
-            elif pl[j] == 0:
-                t[i + j], c = g.add(t[i + j], c)
-            else:
-                c, t[i + j] = g.mac(t[i + j], m, lit(pl[j]), c)
-        t[i + 4], top = g.add(t[i + 4], c, top)
-    return finish(g, name, "a: Fe", t[4:8] + [top], pl)
+            t[2 * i], k = g.add(t[2 * i], lo, k)
+        t[2 * i + 1], k = g.add(t[2 * i + 1], hi, k)
+    r = t[:4]
+    for i in range(4):
+        r = clear_low(g, r + [None, None], pl, n0, special)[:4]
+    return finish(g, name, "a: Fe", add_chain(g, r, t[4:]), pl)
 
 def finish(g, name, params, t, pl):
     d = []
