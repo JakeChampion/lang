@@ -180,6 +180,33 @@ function layer2_boundaries(): test.TestOutcome {
   return test.pass();
 }
 
+function layer2_packet_retry(): test.TestOutcome {
+  let v = vectors.vectors()[5];
+  let Ok(input) = ref.unpack(v.encoded) else {
+    return test.fail("fixture");
+  };
+  let limits = pcm.default_limits();
+  let Ok(h) = mp2.inspect(input, 0, limits) else {
+    return test.fail("first frame extent");
+  };
+  let corrupt = input.with(4, input[4] ^ 1u8);
+  let (retry, work, rejected) = mp2.decoder().decode_packet_with(corrupt[:h.bytes + 1], spectral.zeros(2304), mp2.workspace(), limits);
+  if let Err(pcm.Checksum) = rejected {} else {
+    return test.fail("corrupt first packet");
+  }
+  let (_, _, decoded) = retry.decode_packet_with(input[:h.bytes], spectral.zeros(2304), work, limits);
+  let Ok(frame) = decoded else {
+    return test.fail("valid packet after a rejected extent");
+  };
+  let Ok(expected) = ref.unpack(v.pcm) else {
+    return test.fail("reference");
+  };
+  if let Err(e) = mp2_check.samples(frame.samples, 2304, expected, 0) {
+    return test.fail(e);
+  }
+  return test.pass();
+}
+
 function seek_layer2(encoded: string, reference: string, channels: i32): Result[void, string] {
   let input = ref.unpack(encoded)?;
   let expected = ref.unpack(reference)?;
@@ -335,6 +362,7 @@ function main(): i32 {
   let runner = test.new("free-format MPEG Layer I and II");
   runner = runner.it("independent scalar PCM through whole and frame decode", references);
   runner = runner.it("Layer I discovery, slot alignment and CRC retry", layer1_boundaries);
+  runner = runner.it("Layer II retries a rejected packet extent", layer2_packet_retry);
   runner = runner.it("Layer II discovery, limit, CRC error and reset", layer2_boundaries);
   runner = runner.it("Layer II seeks match independent PCM", seek_references);
   runner = runner.it("bounded short reads match independent PCM", stream_references);
