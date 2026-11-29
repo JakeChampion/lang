@@ -1,0 +1,25 @@
+import "./matrix_model";
+import "./matrix_trc_eval";
+import "./matrix_solve";
+import "./srgb_destination";
+import "core/cmp";
+
+@derive(cmp.Debug, cmp.Eq)
+pub enum TransformError { Source(matrix_trc_eval.EvalError), Destination(matrix_solve.SolveError), Cancelled }
+
+pub struct DeviceRgb8 { r: u8, g: u8, b: u8 }
+
+// Device RGB bytes through the source model to encoded sRGB bytes (decision 0003, steps 4 to 9).
+pub function transform(data: matrix_model.ForwardData, input: DeviceRgb8, limits: matrix_trc_eval.EvalLimits, cancelled: () => boolean): Result[srgb_destination.Srgb8, TransformError] {
+  let device = matrix_trc_eval.DeviceRGB { r: input.r as f64 / 255.0, g: input.g as f64 / 255.0, b: input.b as f64 / 255.0 };
+  let source = match (matrix_trc_eval.evaluate(data, device, limits, cancelled)) {
+    Ok(out) => out,
+    Err(matrix_trc_eval.EvalError.Cancelled) => { return Err(TransformError.Cancelled); },
+    Err(error) => { return Err(TransformError.Source(error)); },
+  };
+  return match (srgb_destination.encode(source.xyz, cancelled)) {
+    Ok(out) => Ok(out),
+    Err(srgb_destination.DestinationError.Cancelled) => Err(TransformError.Cancelled),
+    Err(srgb_destination.DestinationError.Solve(error)) => Err(TransformError.Destination(error)),
+  };
+}
