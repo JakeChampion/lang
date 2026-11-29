@@ -10,7 +10,7 @@ import (
 const selfHostReuseReportSrc = `enum List { Cons(i32, List), Nil }
 enum Opt { Has(i32), None }
 enum Tri { Node(Tri, i32, Tri), Leaf(i32, i32, i32) }
-struct Rec { a: i32, b: string, c: List, d: i32 }
+struct Rec { a: i32, b: string, c: List, d: i32, e: (i32, i32) }
 
 @noinline
 function inc(xs: List): List {
@@ -91,7 +91,7 @@ function put_sole(n: i32): i32 {
 
 function main(): i32 {
   let l: List = inc(push(push(Nil, 1), 2));
-  let r: Rec = bump(Rec { a: 1, b: "b", c: l, d: 4 });
+  let r: Rec = bump(Rec { a: 1, b: "b", c: l, d: 4, e: (5, 6) });
   let p: (i32, List) = pair(r.c);
   let a: i32[] = put([1, 2, 3], 1);
   let tri: i32 = first(arm(Node(Leaf(1, 1, 1), 4, Leaf(2, 2, 2)), true, 3)) + first(later(Leaf(9, 1, 1), true, 3));
