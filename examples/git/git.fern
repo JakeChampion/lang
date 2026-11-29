@@ -5,7 +5,7 @@
 //   $ git cat-file (-t | -s | -p | -e) NAME
 //   $ git cat-file (--batch | --batch-check) [-z | -Z]
 //   $ git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...
-//   $ git verify-pack [-v] [--object-format=HASH] FILE.idx...
+//   $ git verify-pack [-v | -s] [--object-format=HASH] FILE.idx...
 //   $ git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE
 //
 // The port reads loose objects and packfiles, and writes loose objects.
@@ -55,7 +55,7 @@ import "./store";
 import "./walk";
 import "./ws";
 
-const USAGE: string = "usage: git hash-object [-w] [-t KIND] [--stdin] [FILE...]\n   or: git cat-file (-t | -s | -p | -e) NAME\n   or: git cat-file (--batch | --batch-check)\n   or: git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...\n   or: git verify-pack [-v] [--object-format=HASH] FILE.idx...\n   or: git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE\n   or: git log [-n N] [--oneline] [--format=FORMAT] [NAME]\n   or: git index-pack [-o FILE.idx] FILE.pack";
+const USAGE: string = "usage: git hash-object [-w] [-t KIND] [--stdin] [FILE...]\n   or: git cat-file (-t | -s | -p | -e) NAME\n   or: git cat-file (--batch | --batch-check)\n   or: git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...\n   or: git verify-pack [-v | -s] [--object-format=HASH] FILE.idx...\n   or: git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE\n   or: git log [-n N] [--oneline] [--format=FORMAT] [NAME]\n   or: git index-pack [-o FILE.idx] FILE.pack";
 
 function fatal(message: string): i32 {
   eprint("fatal: " + message);
@@ -4329,7 +4329,7 @@ function pack_checksum_ok(width: i32, data: string): boolean {
 
 // None means the index could not locate or identify the packed objects.
 // Buffer the listing until all entries are known to belong to this pack.
-function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean): Option[boolean] {
+function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean, stats: boolean): Option[boolean] {
   let order = by_offset(ix);
   let text = data;
   let src = pack.memory(text, (name: u8[]): i64 => pack.offset_of(ix, name), a);
@@ -4357,7 +4357,7 @@ function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean):
     if (objects.hash_of(a, o.kind, o.body) != name) {
       return None;
     }
-    if (!verbose) {
+    if (!verbose && !stats) {
       continue;
     }
     let Ok(chain) = pack.chain_in(src, offset) else {
@@ -4368,6 +4368,9 @@ function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean):
       chains = chains.append(0);
     }
     chains = chains.with(depth, chains[depth] + 1);
+    if (stats) {
+      continue;
+    }
     let line = name + " " + (o.kind + "      ").take(6) + " " + pack.entry_in(pack.whole(text, a), offset).size.to_string() + " " + (end - offset).to_string() + " " + offset.to_string();
     if (depth > 0) {
       let base = at_offset(ix, order, chain[1]);
@@ -4378,7 +4381,7 @@ function verify_listing(a: i32, data: string, ix: pack.Index, verbose: boolean):
     }
     out = out.concat((line + "\n").bytes());
   }
-  if (verbose) {
+  if (verbose || stats) {
     put(out);
     if (chains.len() > 0) {
       put_line("non delta: " + chains[0].to_string() + plural(chains[0]));
@@ -4439,7 +4442,7 @@ function existing_pack_error(a: i32, data: string, actual: pack.Index): string {
 // Checks each object of one packfile: its chain of deltas gives an object
 // with the name that the index has. With `verbose`, it prints a line for
 // each object in the order of the packfile, and the lengths of the chains.
-function verify_one(a: i32, file: string, verbose: boolean): boolean {
+function verify_one(a: i32, file: string, verbose: boolean, stats: boolean): boolean {
   let path = pack_path(file);
   let idx_path = objects.part(path, 0, path.len() - 5) + ".idx";
   let Ok(data) = unsafe { map_file_unchecked(path) } else {
@@ -4472,7 +4475,7 @@ function verify_one(a: i32, file: string, verbose: boolean): boolean {
     }
     return false;
   }
-  let checked = if (count == ix.count) { verify_listing(a, data, ix, verbose) } else { None };
+  let checked = if (count == ix.count) { verify_listing(a, data, ix, verbose, stats) } else { None };
   let Some(crcs_ok) = checked else {
     // Git lists the objects found in the pack even when its index is wrong.
     if let Ok(built) = index.build(data, index.options(a)) {
@@ -4482,8 +4485,8 @@ function verify_one(a: i32, file: string, verbose: boolean): boolean {
           eprint(error);
           return false;
         }
-        if (verbose) {
-          verify_listing(a, data, actual, true);
+        if (verbose || stats) {
+          verify_listing(a, data, actual, verbose, stats);
         }
       }
     }
@@ -4498,7 +4501,7 @@ function verify_one(a: i32, file: string, verbose: boolean): boolean {
     eprint("fatal: sha1 file '" + idx_path + "' validation error");
     return false;
   }
-  if (verbose) {
+  if (verbose && !stats) {
     put_line(path + ": ok");
   }
   return true;
@@ -4506,6 +4509,7 @@ function verify_one(a: i32, file: string, verbose: boolean): boolean {
 
 function verify_pack(argv: string[]): i32 {
   let verbose = false;
+  let stats = false;
   let files: string[] = [];
   let format: Option[string] = None;
   let i = 0;
@@ -4515,9 +4519,21 @@ function verify_pack(argv: string[]): i32 {
     if (x == "--") {
       files = files.concat(array.slice(argv, i, argv.len()));
       break;
-    } else if (x == "-v" || x == "--verbose" || x == "--no-verbose") {
+    } else if (x == "--verbose" || x == "--no-verbose") {
       verbose = x != "--no-verbose";
-    } else if (x.starts_with("--verbose=") || x.starts_with("--no-verbose=")) {
+    } else if (x == "--stat-only" || x == "--no-stat-only") {
+      stats = x == "--stat-only";
+    } else if (x.starts_with("-") && !x.starts_with("--") && x.len() > 1) {
+      for j in 1..x.len() {
+        if (x[j] == b'v') {
+          verbose = true;
+        } else if (x[j] == b's') {
+          stats = true;
+        } else {
+          return usage();
+        }
+      }
+    } else if (x.starts_with("--stat-only=") || x.starts_with("--no-stat-only=") || x.starts_with("--verbose=") || x.starts_with("--no-verbose=")) {
       eprint("error: option `" + objects.part(x, 2, x.index_of("=").unwrap_or(x.len())) + "' takes no value");
       return 129;
     } else if (x == "--object-format") {
@@ -4566,8 +4582,8 @@ function verify_pack(argv: string[]): i32 {
     if (error != "") {
       eprint(error);
     }
-    if (error != "" || !verify_one(algo, file, verbose)) {
-      if (verbose) {
+    if (error != "" || !verify_one(algo, file, verbose, stats)) {
+      if (verbose || stats) {
         put_line(pack_path(file) + ": bad");
       }
       status = 1;
