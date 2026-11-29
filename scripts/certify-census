@@ -13,7 +13,7 @@
 # The rows:
 #
 #   x86_64/fern_main.unproved  values unproved over the whole compiler
-#   wasm32/checker.unproved    values unproved over compiler/checker.fern on
+#   wasm32/checker.unproved    values unproved over compiler/drivers/checker_check_run.fern on
 #                              wasm32, where a view in the frame holds a unit
 #   x86_64/checker.refuted     mutants of checker.fern that the certifier
 #   x86_64/checker.weakened    refutes, leaves weaker, or misses
@@ -75,8 +75,8 @@ sum() {
 }
 
 census report x86-64-linux compiler/fern_main.fern "$work/x86" -embed "$work/embed"
-census report wasm32-wasi compiler/checker.fern "$work/wasm"
-census mutate x86-64-linux compiler/checker.fern "$work/mutants"
+census report wasm32-wasi compiler/drivers/checker_check_run.fern "$work/wasm"
+census mutate x86-64-linux compiler/drivers/checker_check_run.fern "$work/mutants"
 
 {
   printf 'x86_64/fern_main.unproved\t%s\n' "$(sum unproved "$work/x86")"
