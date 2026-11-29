@@ -41,7 +41,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<3 pub function object(): JsonObject>>
 
-<<4 function __json_dedupe(keys: string[], values: JsonValue[]): JsonObject>>
+<<4 function __json_dedupe(keys: string[], values: JsonValue[], first: i32, index: i32[]): JsonObject>>
 
 <<5 pub function (o: JsonObject) index_of(key: string): Option[i32]>>
 
@@ -206,7 +206,7 @@ pub function object_of(keys: string[], values: JsonValue[]): JsonObject {
     let i = 1;
     while (i < n) {
       if (__json_linear_find(keys, i, keys[i]) >= 0) {
-        return __json_dedupe(keys, values);
+        return __json_dedupe(keys, values, i, []);
       }
       i += 1;
     }
@@ -218,7 +218,7 @@ pub function object_of(keys: string[], values: JsonValue[]): JsonObject {
   while (i < n) {
     let slot = __json_index_slot(index, keys, keys[i], seed);
     if (index[slot] != 0) {
-      return __json_dedupe(keys, values);
+      return __json_dedupe(keys, values, i, index);
     }
     index = index.with(slot, i + 1);
     i += 1;
@@ -227,13 +227,20 @@ pub function object_of(keys: string[], values: JsonValue[]): JsonObject {
 }
 ```
 
-### `4 function __json_dedupe(keys: string[], values: JsonValue[]): JsonObject`
+### `4 function __json_dedupe(keys: string[], values: JsonValue[], first: i32, index: i32[]): JsonObject`
 
 ```fern
-<<4 function __json_dedupe(keys: string[], values: JsonValue[]): JsonObject>>=
-function __json_dedupe(keys: string[], values: JsonValue[]): JsonObject {
-  let o = object();
-  let i = 0;
+<<4 function __json_dedupe(keys: string[], values: JsonValue[], first: i32, index: i32[]): JsonObject>>=
+function __json_dedupe(keys: string[], values: JsonValue[], first: i32, index: i32[]): JsonObject {
+  // The prefix already contains distinct keys. Keep its index if it fits
+  // that prefix, since a large input can repeat just a handful of names.
+  if (first <= JSON_LINEAR_MAX) {
+    index = [];
+  } else if (index.len() / 4 >= first) {
+    index = __json_index_of(keys, first);
+  }
+  let o = JsonObject { names: keys.take(first), items: values.take(first), index: index };
+  let i = first;
   while (i < keys.len()) {
     o = o.insert(keys[i], values[i]);
     i += 1;
