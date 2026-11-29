@@ -179,10 +179,11 @@ function parse_long(s: string): (i64, boolean) {
   let v = 0i64;
   let big = false;
   while (i < s.len() && s[i] >= b'0' && s[i] <= b'9') {
-    if (v > 922337203685477580i64) {
+    let digit = (s[i] as i32 - 48) as i64;
+    if (v > 922337203685477580i64 || v == 922337203685477580i64 && digit > 7i64) {
       big = true;
     } else {
-      v = v * 10i64 + (s[i] as i32 - 48) as i64;
+      v = v * 10i64 + digit;
     }
     i += 1;
   }
@@ -190,7 +191,7 @@ function parse_long(s: string): (i64, boolean) {
     return (0i64, false);
   }
   if (big) {
-    v = 9223372036854775807i64;
+    return (if (neg) { -9223372036854775807i64 - 1i64 } else { 9223372036854775807i64 }, true);
   }
   if (neg) {
     v = 0i64 - v;
