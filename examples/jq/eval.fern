@@ -1914,18 +1914,31 @@ function append_found(it: PathItem, own s: St): own St {
   return St { ...s, found: s.found.append(it) };
 }
 
-// The paths that `f` gives on `input`, each as an array of its keys, in
-// `items` of the state. The caller puts back its own `items` and `found`.
-function paths_found(f: filter.Ast, input: json.JsonValue, e: Env, own st: St): own St {
-  let s = drive(run_paths(f, root(input), e, append_found, St { ...st, found: [] }));
-  let all: json.JsonValue[] = [];
-  for it in s.found {
-    if (s.sig == OK && !it.attached) {
-      return failed_with(St { ...s, items: all }, "Invalid path expression with result " + shown_long(it.value));
-    }
-    all = all.append(json.JArray(it.path));
+// Collect all selected paths before any deletion or assignment takes effect.
+function paths_found(f: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValue[], own St) => own St, own st: St): own St {
+  let items = st.items;
+  let found = st.found;
+  let s = run_paths(f, root(input), e, append_found, St { ...st, found: [] });
+  return finish_found(items, found, k, s);
+}
+
+function finish_found(items: json.JsonValue[], found: PathItem[], k: (json.JsonValue[], own St) => own St, own s: St): own St {
+  if (s.sig == BOUNCE) {
+    return St { ...s, next: s.next.append((own t: St): own St => finish_found(items, found, k, t)) };
   }
-  return St { ...s, items: all };
+  let selected = s.found;
+  s = St { ...s, items: items, found: found };
+  if (s.sig != OK) {
+    return s;
+  }
+  let paths: json.JsonValue[] = [];
+  for it in selected {
+    if (!it.attached) {
+      return failed_with(s, "Invalid path expression with result " + shown_long(it.value));
+    }
+    paths = paths.append(json.JArray(it.path));
+  }
+  return k(paths, s);
 }
 
 function pescaping(k: (PathItem, own St) => own St): (PathItem, own St) => own St {
@@ -2265,15 +2278,7 @@ function paths_getpath(p: json.JsonValue, it: PathItem, k: (PathItem, own St) =>
 // ---- Deletes and updates ----
 
 function run_del(f: filter.Ast, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  let saved = st.items;
-  let saved_found = st.found;
-  let s = drive(paths_found(f, input, e, st));
-  let ps = s.items;
-  let t = St { ...s, items: saved, found: saved_found };
-  if (t.sig != OK) {
-    return t;
-  }
-  return give(delpaths(input, json.JArray(ps)), k, t);
+  return paths_found(f, input, e, (ps: json.JsonValue[], own s: St): own St => give(delpaths(input, json.JArray(ps)), k, s), st);
 }
 
 // `target = value` sets each path of `target` to each output of `value`.
@@ -2289,15 +2294,7 @@ function run_update(op: string, target: filter.Ast, value: filter.Ast, input: js
 // The value of an update. `|=` takes the first output of the filter, and no
 // output deletes the path.
 function modify(op: string, target: filter.Ast, f: filter.Ast, x: json.JsonValue, input: json.JsonValue, e: Env, k: (json.JsonValue, own St) => own St, own st: St): own St {
-  let saved = st.items;
-  let saved_found = st.found;
-  let s = drive(paths_found(target, input, e, st));
-  let ps = s.items;
-  s = St { ...s, found: saved_found };
-  if (s.sig != OK) {
-    return St { ...s, items: saved };
-  }
-  return modify_from(op, f, x, e, k, saved, ps, 0, input, [], false, s);
+  return paths_found(target, input, e, (ps: json.JsonValue[], own s: St): own St => modify_from(op, f, x, e, k, s.items, ps, 0, input, [], false, s), st);
 }
 
 // When the first output of |= suspends, resume at the same path with that
