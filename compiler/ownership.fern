@@ -2,6 +2,7 @@ import "./ssa";
 import "./ssasem";
 import "./typeinfo";
 import "./semtypes";
+import "./semscalarreturn";
 import "./util";
 
 // eager marks a quiet slot of a cycle that consumes its argument all the same:
@@ -304,7 +305,13 @@ function call_carried(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, in
   for i in 0..ins.args.len() {
     let unchanged = ins.str == fr.name && unchanged_slot(fr, ins.args[i], i) || cycle && quiet_slot(rows, row, i);
     if (!unchanged && ssasem.counted(f, f.values[ins.args[i]]) && consumed_at(rows, row, i)) {
-      out = carry(out, f, a, ins.args[i], true);
+      // A result lane takes the count on this field. Its containing array
+      // or record can stay borrowed, just as when returning the field.
+      if (row < 0 && ins.str.starts_with(semscalarreturn.bits_name() + ":")) {
+        out = mark(out, f, ins.args[i], false);
+      } else {
+        out = carry(out, f, a, ins.args[i], true);
+      }
     }
   }
   return out;
