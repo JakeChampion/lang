@@ -417,7 +417,16 @@ function is_type_name(name: string): boolean {
   }
   for i in 0..name.len() {
     let c = name[i];
-    if (!(c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9')) {
+    if (c >= 128) {
+      // Rust's Unicode 15.0 alphanumeric property is Alphabetic or Number.
+      // These two existing mark ranges gained Alphabetic after that release.
+      let pattern = "\\A[[[\\p{Alphabetic}\\p{N}]&&\\p{Age=15.0}]--[\\x{363}-\\x{36F}\\x{1DD3}-\\x{1DE6}]]+\\z";
+      let Ok(re) = regex.compile(pattern) else {
+        return false;
+      };
+      return re.is_match(name);
+    }
+    if (!c.is_ascii_alphanumeric()) {
       return false;
     }
   }
