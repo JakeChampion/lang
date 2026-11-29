@@ -6,9 +6,12 @@
 # Installed per clone by `make hooks` (core.hooksPath). Runs the part of
 # `make lint-all` that finishes in seconds and fails CI most often;
 # check-sources, deadcode and freeze stay in CI's lint lane. `make fmt-check`
-# rebuilds bin/fern, and that compiles the compiler with the stage0 pin when
-# compiler/ or the stdlib changed, so a construct that stage0 cannot compile
-# fails here. The hook also checks each program file that the push changes
+# runs only on the Fern files that the push changes, and not at all when it
+# changes none. A change under compiler/ can change the formatter, so it
+# checks each file. `make fmt-check` rebuilds bin/fern, and that compiles the
+# compiler with the stage0 pin when compiler/ or the stdlib changed, so a
+# construct that stage0 cannot compile fails here. The hook also checks each
+# program file that the push changes
 # alone (scripts/check-changed-programs), and compares the lint ratchets with
 # the main that the push is on (scripts/check-ratchets), for a push of
 # the checked-out branch. Keeps going after a failure and reports the set, like lint-all.
@@ -34,10 +37,29 @@ done
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
+# The format gate for the Fern files that changed from $1 to $2.
+fmt_gate() {
+  local changed
+  changed=$(git diff --name-only --diff-filter=d "$1" "$2" -- '*.fern' '*.fern.md') || { echo "make fmt-check"; return; }
+  if [ -z "$changed" ]; then return; fi
+  if printf '%s\n' "$changed" | grep -q '^compiler/'; then echo "make fmt-check"; return; fi
+  echo "make fmt-check SINCE='$1 $2'"
+}
+
+gates=("go build ./..." "go vet ./..." "make gofmt-check")
+if [ "${#ranges[@]}" -eq 0 ]; then
+  gates+=("make fmt-check")
+else
+  for range in "${ranges[@]}"; do
+    # shellcheck disable=SC2086
+    gate=$(fmt_gate $range)
+    [ -z "$gate" ] || gates+=("$gate")
+  done
+fi
+gates+=("make actionlint" "make testnames" "go test ./internal/testing/sourcelint/")
+
 status=0
-for gate in "go build ./..." "go vet ./..." "make gofmt-check" "make fmt-check" \
-            "make actionlint" "make testnames" \
-            "go test ./internal/testing/sourcelint/"; do
+for gate in "${gates[@]}"; do
   echo "pre-push ==> $gate"
   if ! sh -c "$gate"; then echo "pre-push FAILED: $gate"; status=1; fi
 done

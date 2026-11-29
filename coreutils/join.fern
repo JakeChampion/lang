@@ -131,7 +131,7 @@ function file_number(s: string): i32 {
 
 struct Spec { file: i32, field: u64 }
 
-struct Opts { jf1: u64, jf2: u64, tab: i32, delimiter: u8[], decode_tab: boolean, output_sep: string, eol: i32, filler: string, ignore_case: boolean, pairs: boolean, unpair1: boolean, unpair2: boolean, specs: Spec[], autofmt: boolean, check: i32, header: boolean, blanks: u8[], seps: u8[] }
+struct Opts { jf1: u64, jf2: u64, tab: i32, delimiter: u8[], decode_tab: boolean, output_sep: string, eol: i32, filler: string, ignore_case: boolean, pairs: boolean, unpair1: boolean, unpair2: boolean, specs: Spec[], autofmt: boolean, check: i32, header: boolean, blanks: locale.Class, seps: u8[] }
 
 function check_default(): i32 {
   return 0;
@@ -187,14 +187,14 @@ function nfields(l: Line): u64 {
 
 // Mark ASCII separators, the record terminator, and any byte that needs
 // multibyte decoding. Plain ASCII field data can then use the byte scanner.
-function sep_table(eol: i32, blanks: u8[]): u8[] {
+function sep_table(eol: i32, blanks: locale.Class): u8[] {
   let t = __alloc_u8(256);
-  if (blanks.len() == 0) {
+  if (!locale.loaded(blanks)) {
     t = t.with(32, 1u8);
     t = t.with(9, 1u8);
   } else {
     for cp in 0..256 {
-      if (cp >= 128 || locale.glibc_class_member(blanks, cp)) {
+      if (cp >= 128 || locale.member(blanks, cp)) {
         t = t.with(cp, 1u8);
       }
     }
@@ -215,10 +215,10 @@ function skip_field_run(text: u8[], start: i32, hi: i32, o: Opts, separators: bo
     let byte = text[i];
     let width = 1;
     let blank = o.seps[byte as i32] != 0u8;
-    if (byte >= 128u8 && o.blanks.len() != 0) {
+    if (byte >= 128u8 && locale.loaded(o.blanks)) {
       let (cp, size) = bre.utf8_decode(text, i);
       width = size;
-      blank = locale.glibc_class_member(o.blanks, cp);
+      blank = locale.member(o.blanks, cp);
     }
     if (blank != separators) {
       break;
@@ -641,15 +641,15 @@ function add_field_list(specs: Spec[], str: string): Spec[] {
   let i = 0;
   let bytes = str.bytes();
   let n = bytes.len();
-  let wide = target_os() == "linux" && locale.utf8();
-  let blanks = if (wide) { locale.glibc_blanks() } else { [] };
+  let wide = locale.wide();
+  let blanks = if (wide) { locale.blanks() } else { locale.no_class() };
   while (true) {
     let j = i;
     let width = 1;
     while (j < n) {
       let (cp, size) = if (wide && bytes[j] >= 128u8) { bre.utf8_decode(bytes, j) } else { (bytes[j] as i32, 1) };
       width = size;
-      let blank = if (wide) { locale.glibc_class_member(blanks, cp) } else { cp == 32 || cp == 9 };
+      let blank = if (wide) { locale.member(blanks, cp) } else { cp == 32 || cp == 9 };
       if (cp == 44 || blank) {
         break;
       }
@@ -756,7 +756,7 @@ pub function main(): i32 {
 
   let none_specs: Spec[] = [];
   let none_toks: Tok[] = [];
-  let o = Opts { jf1: unset(), jf2: unset(), tab: 0 - 1, delimiter: [], decode_tab: false, output_sep: " ", eol: 10, filler: "", ignore_case: false, pairs: true, unpair1: false, unpair2: false, specs: none_specs, autofmt: false, check: check_default(), header: false, blanks: [], seps: __alloc_u8(0) };
+  let o = Opts { jf1: unset(), jf2: unset(), tab: 0 - 1, delimiter: [], decode_tab: false, output_sep: " ", eol: 10, filler: "", ignore_case: false, pairs: true, unpair1: false, unpair2: false, specs: none_specs, autofmt: false, check: check_default(), header: false, blanks: locale.no_class(), seps: __alloc_u8(0) };
   let s = Scan { o: o, toks: none_toks, nfiles: 0, pending: 0 };
 
   let have_filler = false;
@@ -903,7 +903,7 @@ pub function main(): i32 {
     exit(1);
   }
 
-  let blanks = if (o.tab < 0 && target_os() == "linux" && locale.utf8()) { locale.glibc_blanks() } else { [] };
+  let blanks = if (o.tab < 0 && locale.wide()) { locale.blanks() } else { locale.no_class() };
   o = Opts { ...o, blanks: blanks, seps: sep_table(o.eol, blanks) };
   let in1 = open_input(files[0], 1);
   let in2 = open_input(files[1], 2);
