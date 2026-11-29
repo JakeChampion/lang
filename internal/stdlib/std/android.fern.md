@@ -3293,32 +3293,38 @@ function dispatch_item_event(ctx: usize, e: usize, id: i32, kind: i32): Result[v
   let record = ev.as_accessibility_record();
   let records = bindings.accessibility_record_class(e)?;
   defer records.release(e);
-  let contexts = bindings.context_class(e)?;
-  defer contexts.release(e);
-  let package = contexts.get_package_name(e, bindings.Context { ref: activity_object(ctx) })?;
-  events.set_package_name(e, ev, bindings.CharSequence { ref: jni.checked_string(e, package)? })?;
+  events.set_package_name(e, ev, access_package(e, ctx)?)?;
   unsafe {
     let tree = Context.c_load_tree(ctx);
     let off = item_offset(tree, id);
     if (off >= 0) {
       let it = item_at(tree, off);
-      records.set_class_name(e, record, bindings.CharSequence { ref: jni.checked_string(e, item_class(it))? })?;
-      let list = records.get_text(e, record)?;
-      let lists = bindings.list_class(e)?;
-      defer lists.release(e);
-      let _ = lists.add(e, list, jni.Object { ref: jni.checked_string(e, it.text)? })?;
+      set_event_text(e, records, record, it)?;
     }
     let host = bindings.View { ref: Context.c_load_host(ctx) };
     records.set_enabled(e, record, true)?;
     records.set_source(e, record, host, id)?;
-    let views = bindings.view_class(e)?;
-    defer views.release(e);
-    let parent = views.get_parent(e, host)?;
-    if (!parent.is_null()) {
-      let parents = bindings.view_parent_class(e)?;
-      defer parents.release(e);
-      let _ = parents.request_send_accessibility_event(e, parent, host, ev)?;
-    }
+    return send_to_parent(e, host, ev);
+  }
+}
+
+function set_event_text(e: usize, records: bindings.AccessibilityRecordClass, record: bindings.AccessibilityRecord, it: Item): Result[void, jni.JavaError] {
+  records.set_class_name(e, record, bindings.CharSequence { ref: jni.checked_string(e, item_class(it))? })?;
+  let list = records.get_text(e, record)?;
+  let lists = bindings.list_class(e)?;
+  defer lists.release(e);
+  let _ = lists.add(e, list, jni.Object { ref: jni.checked_string(e, it.text)? })?;
+  return Ok(());
+}
+
+function send_to_parent(e: usize, host: bindings.View, ev: bindings.AccessibilityEvent): Result[void, jni.JavaError] {
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  let parent = views.get_parent(e, host)?;
+  if (!parent.is_null()) {
+    let parents = bindings.view_parent_class(e)?;
+    defer parents.release(e);
+    let _ = parents.request_send_accessibility_event(e, parent, host, ev)?;
   }
   return Ok(());
 }
@@ -3376,15 +3382,7 @@ function build_access_node(ctx: usize, e: usize, id: i32): Result[usize, jni.Jav
     let views = bindings.view_class(e)?;
     defer views.release(e);
     if (id == HOST_ID) {
-      let info = nodes.obtain_view(e, host)?;
-      if (info.is_null()) {
-        return Ok(0 as usize);
-      }
-      views.on_initialize_accessibility_node_info(e, host, info)?;
-      for off in item_offsets(tree) {
-        nodes.add_child(e, info, host, __load_i32(tree + off as usize))?;
-      }
-      return Ok(info.ref);
+      return host_node(e, host, tree, nodes, views);
     }
     let off = item_offset(tree, id);
     if (off < 0) {
@@ -3395,32 +3393,59 @@ function build_access_node(ctx: usize, e: usize, id: i32): Result[usize, jni.Jav
     if (info.is_null()) {
       return Ok(0 as usize);
     }
-    let contexts = bindings.context_class(e)?;
-    defer contexts.release(e);
-    let package = contexts.get_package_name(e, bindings.Context { ref: activity_object(ctx) })?;
-    nodes.set_parent(e, info, host)?;
-    nodes.set_package_name(e, info, bindings.CharSequence { ref: jni.checked_string(e, package)? })?;
-    nodes.set_class_name(e, info, bindings.CharSequence { ref: jni.checked_string(e, item_class(it))? })?;
-    nodes.set_text(e, info, bindings.CharSequence { ref: jni.checked_string(e, it.text)? })?;
-    nodes.set_visible_to_user(e, info, true)?;
-    nodes.set_enabled(e, info, true)?;
+    set_node_text(e, ctx, host, nodes, info, it)?;
     set_node_bounds(e, it, views, host, nodes, info)?;
-    if ((it.actions & ACCESS_CLICK) != 0) {
-      nodes.add_action(e, info, ACCESS_CLICK)?;
-      nodes.set_clickable(e, info, true)?;
+    set_node_actions(e, nodes, info, it.actions, Context.c_load_focused(ctx) == id)?;
+    return Ok(info.ref);
+  }
+}
+
+function host_node(e: usize, host: bindings.View, tree: usize, nodes: bindings.AccessibilityNodeInfoClass, views: bindings.ViewClass): Result[usize, jni.JavaError] {
+  unsafe {
+    let info = nodes.obtain_view(e, host)?;
+    if (info.is_null()) {
+      return Ok(0 as usize);
     }
-    if ((it.actions & ACCESS_LONG_CLICK) != 0) {
-      nodes.add_action(e, info, ACCESS_LONG_CLICK)?;
-      nodes.set_long_clickable(e, info, true)?;
-    }
-    if (Context.c_load_focused(ctx) == id) {
-      nodes.set_accessibility_focused(e, info, true)?;
-      nodes.add_action(e, info, ACTION_CLEAR_ACCESSIBILITY_FOCUS)?;
-    } else {
-      nodes.add_action(e, info, ACTION_ACCESSIBILITY_FOCUS)?;
+    views.on_initialize_accessibility_node_info(e, host, info)?;
+    for off in item_offsets(tree) {
+      nodes.add_child(e, info, host, __load_i32(tree + off as usize))?;
     }
     return Ok(info.ref);
   }
+}
+
+function access_package(e: usize, ctx: usize): Result[bindings.CharSequence, jni.JavaError] {
+  let contexts = bindings.context_class(e)?;
+  defer contexts.release(e);
+  let package = contexts.get_package_name(e, bindings.Context { ref: activity_object(ctx) })?;
+  return Ok(bindings.CharSequence { ref: jni.checked_string(e, package)? });
+}
+
+function set_node_text(e: usize, ctx: usize, host: bindings.View, nodes: bindings.AccessibilityNodeInfoClass, info: bindings.AccessibilityNodeInfo, it: Item): Result[void, jni.JavaError] {
+  nodes.set_parent(e, info, host)?;
+  nodes.set_package_name(e, info, access_package(e, ctx)?)?;
+  nodes.set_class_name(e, info, bindings.CharSequence { ref: jni.checked_string(e, item_class(it))? })?;
+  nodes.set_text(e, info, bindings.CharSequence { ref: jni.checked_string(e, it.text)? })?;
+  nodes.set_visible_to_user(e, info, true)?;
+  return nodes.set_enabled(e, info, true);
+}
+
+function set_node_actions(e: usize, nodes: bindings.AccessibilityNodeInfoClass, info: bindings.AccessibilityNodeInfo, actions: i32, focused: boolean): Result[void, jni.JavaError] {
+  if ((actions & ACCESS_CLICK) != 0) {
+    nodes.add_action(e, info, ACCESS_CLICK)?;
+    nodes.set_clickable(e, info, true)?;
+  }
+  if ((actions & ACCESS_LONG_CLICK) != 0) {
+    nodes.add_action(e, info, ACCESS_LONG_CLICK)?;
+    nodes.set_long_clickable(e, info, true)?;
+  }
+  if (focused) {
+    nodes.set_accessibility_focused(e, info, true)?;
+    nodes.add_action(e, info, ACTION_CLEAR_ACCESSIBILITY_FOCUS)?;
+  } else {
+    nodes.add_action(e, info, ACTION_ACCESSIBILITY_FOCUS)?;
+  }
+  return Ok(());
 }
 
 // Item coordinates are relative to the window. The host starts below the

@@ -186,10 +186,11 @@ const windowJNI = `#include <stdint.h>
 
 static int step, live, source = -1, asked, preferred, applied;
 static void require(int ok) { step++; if (!ok) { fprintf(stderr, "window: check %d failed (live=%d source=%d preferred=%d applied=%d)\n", step, live, source, preferred, applied); exit(1); } }
-static const char *names[32];
+static const char *names[128];
 static int count;
 static uintptr_t named(const char *name) {
   for (int i = 0; i < count; i++) if (!strcmp(names[i], name)) return i + 1;
+  require(count < sizeof names / sizeof names[0]);
   names[count] = strdup(name);
   return ++count;
 }
