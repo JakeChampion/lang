@@ -291,6 +291,23 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					check()
 				}
 			})
+			t.Run("hidden reference selectors", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				for _, pair := range [][2]string{{"transfer.hideRefs", "refs/heads///"}, {"fetch.hideRefs", "!refs/heads/side"}, {"receive.hideRefs", "refs/tags"}} {
+					if _, stderr, code := oracle.run(t, work, "", "config", "--add", pair[0], pair[1]); code != 0 {
+						t.Fatal(stderr)
+					}
+				}
+				for _, opts := range []string{
+					"--exclude-hidden=fetch --all --all", "--exclude-hidden=receive --glob=tags/*",
+					"--exclude-hidden=fetch --tags", "--exclude-hidden=uploadpack --branches=side",
+					"--exclude-hidden=fetch --bisect --exclude-hidden=receive", "--exclude-hidden=unknown",
+					"--exclude=refs/tags/* --exclude-hidden=fetch --glob=refs/* --all",
+				} {
+					compare(work, "rev-parse --symbolic "+opts)
+				}
+			})
 			t.Run("shallow boundaries", func(t *testing.T) {
 				head, stderr, code := oracle.run(t, repo, "", "rev-parse", "HEAD")
 				if code != 0 {
