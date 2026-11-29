@@ -7,12 +7,13 @@ import (
 	"testing"
 )
 
-// A record field of a result that is a record of area parts goes to the
-// area as its own fields (docs/RESULT-AREA.md, step 3). The caller builds the
+// A record field of a result that each return builds fresh goes to the area
+// as its own fields (docs/RESULT-AREA.md, step 3). The caller builds the
 // nested record again only where it keeps it. The program covers a fresh
-// nested record, one that the callee gives on from a parameter, a record with
-// two nested records, and the shape of handshake.__opened: an Ok payload
-// with a nested record of four fields. None of the measured loops takes a box.
+// nested record, one that the callee gives on from a parameter and that stays
+// one part, a record with two nested records, and an Ok payload in the shape
+// of the Absorbed of std/tls: a parameter and a fresh nested record of four
+// fields. None of the measured loops takes a box.
 func TestSelfHostResultAreaNested(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {

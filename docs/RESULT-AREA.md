@@ -41,9 +41,12 @@ over a frame.
 ### The parts
 
 The parts of a value are its fields, in order, with each nested record
-replaced by its own fields (`semscalarreturn.area_parts`, step 3). A nested
-record is replaced when each of its fields is a part, and the nesting goes
-one level deep.
+replaced by its own fields (`semscalarreturn.area_layout`, step 3). A nested
+record is replaced when each of its fields is a part, and when each return
+builds it fresh (`semscalarreturn.fresh_fields`). The nesting goes one level
+deep. A nested record that the callee updates in place keeps its box: the
+update reuses the box, and a caller that keeps the record builds a new one.
+A return of a value that is not a construction makes no field fresh.
 
 A part is a scalar or a reference that is not a
 view and has no finalizer. A value with a view or a finalizer stays a box.
@@ -155,9 +158,11 @@ The area is not a box, so nothing releases it.
    direct calls. The caller only reads the parts.
 2. An enum result, with the tag in part 0, where a payload is a record of
    three or more parts (`TestSelfHostResultAreaEnum`).
-3. Nested records, which remove the box of `Out` from `handshake.__opened`
+3. Nested records that each return builds fresh
    (`TestSelfHostResultAreaNested`).
-4. The callers that keep the value whole or give it on.
+4. A nested record that a return gives from another call. This removes the
+   box of `Out` from `handshake.__opened`, which returns the value of a
+   call. Also the callers that keep the value whole or give it on.
 
 Each step is one pull request with its own test, on x86-64, arm64 and
 wasm32, under `FERN_LEAKCHECK`.
