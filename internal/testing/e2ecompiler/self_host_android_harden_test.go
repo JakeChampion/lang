@@ -99,6 +99,9 @@ func TestSelfHostHardenAndroid(t *testing.T) {
 			if btiNote(t, so) != arm64 {
 				t.Errorf("the -harden shared object has a BTI property note: %t, want %t", !arm64, arm64)
 			}
+			if got := x86NoteFeatures(t, so) == 2; got == arm64 {
+				t.Errorf("the -harden shared object has the SHSTK property: %t, want %t", got, !arm64)
+			}
 
 			profiled := filepath.Join(dir, target+"-hardened")
 			compile(t, target, profiled, "-profile", "hardened")
