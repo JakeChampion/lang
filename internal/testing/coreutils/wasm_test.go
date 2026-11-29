@@ -25,7 +25,8 @@ func TestWasmSmoke(t *testing.T) {
 	}
 	wasmDir := t.TempDir()
 	built := map[string]string{}
-	wasmBin := func(util string) string {
+	wasmBin := func(t *testing.T, util string) string {
+		t.Helper()
 		if bin, ok := built[util]; ok {
 			return bin
 		}
@@ -78,6 +79,8 @@ func TestWasmSmoke(t *testing.T) {
 		{util: "find", args: []string{".", "-type", "f", "-size", "-1k", "-o", "-type", "d", "-print"}, preopen: true},
 		{util: "find", args: []string{"in.txt", "nosuch", "-print0"}, preopen: true},
 		{util: "find", args: []string{".", "-name"}},
+		{util: "find", args: []string{".", "-name", "in.txt", "in2.txt"}, preopen: true},
+		{util: "find", args: []string{".", "-name", "in.txt", "nosuch"}, preopen: true},
 		{util: "diff", args: []string{"in.txt", "in2.txt"}, preopen: true},
 		{util: "diff", args: []string{"-u", "--label", "a", "--label", "b", "in.txt", "in2.txt"}, preopen: true},
 		{util: "diff", args: []string{"-y", "-W", "20", "in.txt", "in2.txt"}, preopen: true},
@@ -105,7 +108,7 @@ func TestWasmSmoke(t *testing.T) {
 			for _, e := range c.env {
 				argv = append(argv, "--env", e)
 			}
-			argv = append(append(argv, wasmBin(c.util)), c.args...)
+			argv = append(append(argv, wasmBin(t, c.util)), c.args...)
 			cmd := exec.Command(wasmtime, argv...)
 			cmd.Dir = dir
 			cmd.Env = append(baseEnv(), "HOME="+os.Getenv("HOME"))
