@@ -635,6 +635,36 @@ value then covers the loop, but the value is dead in the loop. With the
 interval as the count, the `diff` port spilled `x` and `y` in its snake loops
 (#15650). The temporaries of the other loop took their registers.
 
+A value in a frame slot has one home for its whole interval. Two splits
+give it a register in a part of the function.
+
+- When a loop reads the value and an inner loop of it does not, a frame cell
+  holds the value across the inner loop (`ssa.split_spilled`, #16369). The
+  emitter allocates again after this split. The split stays only when it
+  saves a tenth of the spill cost.
+- When one loop reads the value and other code reads it too, a copy at the
+  end of the block before the loop loads it. The reads in the loop read the
+  copy (`ssa.entry_homes`, #16418). This split does not allocate again.
+
+The entry split takes the loop where the copy ranks highest by the cost of
+the allocator. That rank is the weight of the reads it saves, squared, over
+the positions of the loop. A copy before a loop that holds the whole
+interval ranks the same as the value. So the plan takes the inner loop that
+has the reads. A phi keeps its read of the value.
+
+The copy takes an integer saved register that the function saves already.
+No value can hold that register from the copy to its last read, extended
+to the back edge of each loop in that span. An edge move writes a phi at
+the end of each block before it, so that end counts for the phi too. The
+copy is then added to the allocation, and the positions after it move by
+one. Calls and the scratch registers of the emitter do not touch a saved
+register, so no other check is necessary. The copies with the most weight
+take the free registers first.
+
+In `bench/deflate_encode.fern`, the token loop of `std/deflate` is spliced into
+`main`. The array that the loop scans lives for the whole of `main`. The
+entry split gives that array a register in the loop.
+
 The eviction spills the
 values that shared the register only where their intervals still reach the
 evicting value; one that ended keeps it (`ssa.still_holds`). A spilled value takes its

@@ -1,14 +1,17 @@
-trait ByteInput {
-  function byte_count(self: Self): i32;
-  function byte_at(self: Self, at: i32): u8;
+import "./libc_ctype";
+import "std/utf8";
+
+trait PatternInput {
+  function unit_count(self: Self): i32;
+  function unit_at(self: Self, at: i32): i32;
 }
 
-impl ByteInput for string {
-  function byte_count(self: string): i32 {
+impl PatternInput for string {
+  function unit_count(self: string): i32 {
     return self.len();
   }
-  function byte_at(self: string, at: i32): u8 {
-    return self[at];
+  function unit_at(self: string, at: i32): i32 {
+    return self[at] as i32;
   }
 }
 
@@ -16,25 +19,46 @@ struct BytesInput { data: [u8] }
 
 pub struct BytePattern { data: u8[], lo: i32, hi: i32 }
 
-impl ByteInput for BytePattern {
-  function byte_count(self: BytePattern): i32 {
+impl PatternInput for BytePattern {
+  function unit_count(self: BytePattern): i32 {
     return self.hi - self.lo;
   }
-  function byte_at(self: BytePattern, at: i32): u8 {
-    return self.data[self.lo + at];
+  function unit_at(self: BytePattern, at: i32): i32 {
+    return self.data[self.lo + at] as i32;
   }
 }
 
 pub function (pat: BytePattern) matches(text: string): boolean {
-  return fn_match(pat, 0, text, 0, false) > 0;
+  return fn_match(pat, 0, text, 0, 0) > 0;
 }
 
-impl ByteInput for BytesInput {
-  function byte_count(self: BytesInput): i32 {
+impl PatternInput for BytesInput {
+  function unit_count(self: BytesInput): i32 {
     return self.data.len();
   }
-  function byte_at(self: BytesInput, at: i32): u8 {
-    return self.data[at];
+  function unit_at(self: BytesInput, at: i32): i32 {
+    return self.data[at] as i32;
+  }
+}
+
+const FOLD_CASE: i32 = 1;
+
+const WIDE_CHARS: i32 = 2;
+
+const C_COLLATION: i32 = 4;
+
+function fold_flag(fold: boolean): i32 {
+  return if (fold) { FOLD_CASE } else { 0 };
+}
+
+struct WideInput { chars: char[] }
+
+impl PatternInput for WideInput {
+  function unit_count(self: WideInput): i32 {
+    return self.chars.len();
+  }
+  function unit_at(self: WideInput, at: i32): i32 {
+    return self.chars[at] as i32;
   }
 }
 
@@ -42,13 +66,13 @@ function fn_is_space(c: i32): boolean {
   return c == 32 || c >= 9 && c <= 13;
 }
 
-function fn_name[P: ByteInput](p: P, lo: i32, hi: i32, expected: string): boolean {
+function fn_name[P: PatternInput](p: P, lo: i32, hi: i32, expected: string): boolean {
   if (hi - lo != expected.len()) {
     return false;
   }
   let i = 0;
   while (i < expected.len()) {
-    if (p.byte_at(lo + i) != expected[i]) {
+    if (p.unit_at(lo + i) != expected[i] as i32) {
       return false;
     }
     i += 1;
@@ -63,7 +87,32 @@ function fn_verdict(hit: boolean): i32 {
   return 0;
 }
 
-function fn_class[P: ByteInput](p: P, lo: i32, hi: i32, c: i32): i32 {
+function fn_class[P: PatternInput](p: P, lo: i32, hi: i32, c: i32, wide: boolean): i32 {
+  if (wide && c >= 128) {
+    let bytes: u8[] = [];
+    for i in lo..hi {
+      let unit = p.unit_at(i);
+      if (unit < 97 || unit > 122) {
+        return -1;
+      }
+      bytes = bytes.append(unit as u8);
+    }
+    let ranges = libc_ctype.class_ranges(unsafe { string_from_bytes_unchecked(bytes) });
+    if (ranges.len() == 0) {
+      return -1;
+    }
+    let left = 0;
+    let right = ranges.len() / 2;
+    while (left < right) {
+      let mid = (left + right) / 2;
+      if (ranges[2 * mid + 1] < c) {
+        left = mid + 1;
+      } else {
+        right = mid;
+      }
+    }
+    return fn_verdict(2 * left < ranges.len() && c >= ranges[2 * left]);
+  }
   let alpha = c >= 65 && c <= 90 || c >= 97 && c <= 122;
   let digit = c >= 48 && c <= 57;
   if (fn_name(p, lo, hi, "alpha")) {
@@ -105,22 +154,29 @@ function fn_class[P: ByteInput](p: P, lo: i32, hi: i32, c: i32): i32 {
   return -1;
 }
 
-function fn_fold(c: i32, fold_case: boolean): i32 {
-  return if (fold_case && c >= 65 && c <= 90) { c + 32 } else { c };
+function fn_fold(c: i32, flags: i32): i32 {
+  if ((flags & (WIDE_CHARS | FOLD_CASE)) == (WIDE_CHARS | FOLD_CASE)) {
+    return libc_ctype.lower(c);
+  }
+  return if ((flags & FOLD_CASE) != 0 && c >= 65 && c <= 90) { c + 32 } else { c };
+}
+
+function fn_equal(a: i32, b: i32, flags: i32): boolean {
+  return a == b || (flags & FOLD_CASE) != 0 && fn_fold(a, flags) == fn_fold(b, flags);
 }
 
 // Locate the end of [:name:], [.symbol.] or [=element=]. GNU fnmatch
 // treats an impossible class name as an ordinary '[' (-2). A class name
 // beyond CHARCLASS_NAME_MAX or an unfinished collating element fails (-1).
-function fn_member_end[P: ByteInput](p: P, body: i32, kind: i32): i32 {
+function fn_member_end[P: PatternInput](p: P, body: i32, kind: i32): i32 {
   let gnu_class = kind == 58 && target_os() != "darwin";
   let j = body;
-  while (j < p.byte_count()) {
+  while (j < p.unit_count()) {
     if (gnu_class && j - body >= 2048) {
       return -1;
     }
-    let c = p.byte_at(j);
-    if (c as i32 == kind && j + 1 < p.byte_count() && p.byte_at(j + 1) == b']') {
+    let c = p.unit_at(j);
+    if (c as i32 == kind && j + 1 < p.unit_count() && p.unit_at(j + 1) == b']') {
       return j;
     }
     // The GNU scanner accepts class-name letters from 'a' through 'y'.
@@ -132,11 +188,11 @@ function fn_member_end[P: ByteInput](p: P, body: i32, kind: i32): i32 {
   return if (gnu_class) { -2 } else { -1 };
 }
 
-function fn_bracket[P: ByteInput](p: P, start: i32, ch: i32, fold_case: boolean): i32 {
-  let n = p.byte_count();
+function fn_bracket[P: PatternInput](p: P, start: i32, ch: i32, flags: i32): i32 {
+  let n = p.unit_count();
   let i = start + 1;
   let negate = false;
-  if (i < n && (p.byte_at(i) as i32 == 33 || p.byte_at(i) as i32 == 94)) {
+  if (i < n && (p.unit_at(i) == 33 || p.unit_at(i) == 94)) {
     negate = true;
     i += 1;
   }
@@ -146,14 +202,14 @@ function fn_bracket[P: ByteInput](p: P, start: i32, ch: i32, fold_case: boolean)
     if (i >= n) {
       return -2;
     }
-    let c = p.byte_at(i) as i32;
+    let c = p.unit_at(i);
     if (c == 93 && !first) {
       i += 1;
       break;
     }
     first = false;
-    if (c == 91 && i + 1 < n && (p.byte_at(i + 1) as i32 == 58 || target_os() != "darwin" && (p.byte_at(i + 1) as i32 == 46 || p.byte_at(i + 1) as i32 == 61))) {
-      let kind = p.byte_at(i + 1) as i32;
+    if (c == 91 && i + 1 < n && (p.unit_at(i + 1) == 58 || target_os() != "darwin" && (p.unit_at(i + 1) == 46 || p.unit_at(i + 1) == 61))) {
+      let kind = p.unit_at(i + 1);
       let body = i + 2;
       let j = fn_member_end(p, body, kind);
       if (j == -2) {
@@ -166,7 +222,7 @@ function fn_bracket[P: ByteInput](p: P, start: i32, ch: i32, fold_case: boolean)
       }
       i = j + 2;
       if (kind == 58) {
-        let cls = fn_class(p, body, j, ch);
+        let cls = fn_class(p, body, j, ch, (flags & WIDE_CHARS) != 0);
         if (cls < 0) {
           return -1;
         }
@@ -178,12 +234,12 @@ function fn_bracket[P: ByteInput](p: P, start: i32, ch: i32, fold_case: boolean)
       if (j - body != 1) {
         return -1;
       }
-      let lo = p.byte_at(body) as i32;
-      if (i + 1 >= n || p.byte_at(i) != b'-' || p.byte_at(i + 1) == b']') {
+      let lo = p.unit_at(body);
+      if (i + 1 >= n || p.unit_at(i) != b'-' || p.unit_at(i + 1) == b']') {
         hit = hit || ch == lo;
         continue;
       }
-      let r: (i32, boolean) = fn_range(p, i, lo, fn_fold(ch, fold_case), hit, fold_case);
+      let r: (i32, boolean) = fn_range(p, i, lo, fn_fold(ch, flags), hit, flags);
       i = r.0;
       hit = r.1;
       continue;
@@ -193,12 +249,12 @@ function fn_bracket[P: ByteInput](p: P, start: i32, ch: i32, fold_case: boolean)
       if (i + 1 >= n) {
         return -2;
       }
-      lo2 = p.byte_at(i + 1) as i32;
+      lo2 = p.unit_at(i + 1);
       i += 2;
     } else {
       i += 1;
     }
-    let r2: (i32, boolean) = fn_range(p, i, fn_fold(lo2, fold_case), fn_fold(ch, fold_case), hit, fold_case);
+    let r2: (i32, boolean) = fn_range(p, i, fn_fold(lo2, flags), fn_fold(ch, flags), hit, flags);
     i = r2.0;
     hit = r2.1;
   }
@@ -211,17 +267,23 @@ function fn_bracket[P: ByteInput](p: P, start: i32, ch: i32, fold_case: boolean)
   return 0;
 }
 
-function fn_range[P: ByteInput](p: P, at: i32, lo: i32, ch: i32, hit: boolean, fold_case: boolean): (i32, boolean) {
-  let n = p.byte_count();
+function fn_range[P: PatternInput](p: P, at: i32, lo: i32, ch: i32, hit: boolean, flags: i32): (i32, boolean) {
+  let n = p.unit_count();
   let i = at;
-  if (i + 1 < n && p.byte_at(i) as i32 == 45 && p.byte_at(i + 1) as i32 != 93) {
-    let hi = p.byte_at(i + 1) as i32;
+  if (i + 1 < n && p.unit_at(i) == 45 && p.unit_at(i + 1) != 93) {
+    let hi = p.unit_at(i + 1);
     i += 2;
     if (hi == 92 && i < n) {
-      hi = p.byte_at(i) as i32;
+      hi = p.unit_at(i);
       i += 1;
     }
-    if (ch >= lo && ch <= fn_fold(hi, fold_case)) {
+    hi = fn_fold(hi, flags);
+    // The glibc C collation table gives sequence values to U+0000..00FF.
+    // With an unknown upper endpoint only a known lower endpoint can match.
+    if ((flags & C_COLLATION) != 0 && (ch > 255 || hi > 255)) {
+      return (i, hit || ch <= 255 && ch == lo);
+    }
+    if (ch >= lo && ch <= hi) {
       return (i, true);
     }
     return (i, hit);
@@ -232,15 +294,15 @@ function fn_range[P: ByteInput](p: P, at: i32, lo: i32, ch: i32, hit: boolean, f
   return (i, hit);
 }
 
-function fn_match[P: ByteInput, S: ByteInput](p: P, pi0: i32, s: S, si0: i32, fold_case: boolean): i32 {
+function fn_match[P: PatternInput, S: PatternInput](p: P, pi0: i32, s: S, si0: i32, flags: i32): i32 {
   let pi = pi0;
   let si = si0;
-  let pn = p.byte_count();
-  let sn = s.byte_count();
+  let pn = p.unit_count();
+  let sn = s.unit_count();
   while (pi < pn) {
-    let c = p.byte_at(pi) as i32;
+    let c = p.unit_at(pi);
     if (c == 42) {
-      while (pi < pn && p.byte_at(pi) as i32 == 42) {
+      while (pi < pn && p.unit_at(pi) == 42) {
         pi += 1;
       }
       if (pi >= pn) {
@@ -248,7 +310,7 @@ function fn_match[P: ByteInput, S: ByteInput](p: P, pi0: i32, s: S, si0: i32, fo
       }
       let k = si;
       while (k <= sn) {
-        let r = fn_match(p, pi, s, k, fold_case);
+        let r = fn_match(p, pi, s, k, flags);
         if (r != 0) {
           return r;
         }
@@ -268,7 +330,7 @@ function fn_match[P: ByteInput, S: ByteInput](p: P, pi0: i32, s: S, si0: i32, fo
       if (pi + 1 >= pn) {
         return 0;
       }
-      if (si >= sn || fn_fold(s.byte_at(si) as i32, fold_case) != fn_fold(p.byte_at(pi + 1) as i32, fold_case)) {
+      if (si >= sn || !fn_equal(s.unit_at(si), p.unit_at(pi + 1), flags)) {
         return 0;
       }
       pi += 2;
@@ -279,12 +341,12 @@ function fn_match[P: ByteInput, S: ByteInput](p: P, pi0: i32, s: S, si0: i32, fo
       if (si >= sn) {
         return 0;
       }
-      let b = fn_bracket(p, pi, s.byte_at(si) as i32, fold_case);
+      let b = fn_bracket(p, pi, s.unit_at(si), flags);
       if (b == -1) {
         return -1;
       }
       if (b == -2) {
-        if (s.byte_at(si) as i32 != 91) {
+        if (s.unit_at(si) != 91) {
           return 0;
         }
         pi += 1;
@@ -298,7 +360,7 @@ function fn_match[P: ByteInput, S: ByteInput](p: P, pi0: i32, s: S, si0: i32, fo
       si += 1;
       continue;
     }
-    if (si >= sn || fn_fold(s.byte_at(si) as i32, fold_case) != fn_fold(c, fold_case)) {
+    if (si >= sn || !fn_equal(s.unit_at(si), c, flags)) {
       return 0;
     }
     pi += 1;
@@ -308,14 +370,33 @@ function fn_match[P: ByteInput, S: ByteInput](p: P, pi0: i32, s: S, si0: i32, fo
 }
 
 pub function fnmatch(pat: string, s: string, fold_case: boolean = false): boolean {
-  return fn_match(pat, 0, s, 0, fold_case) > 0;
+  return fn_match(pat, 0, s, 0, fold_flag(fold_case)) > 0;
+}
+
+// Match the suffix starting at a byte offset without copying it.
+pub function fnmatch_from(pat: string, s: string, start: i32, fold_case: boolean): boolean {
+  return start >= 0 && start <= s.len() && fn_match(pat, 0, s, start, fold_flag(fold_case)) > 0;
 }
 
 pub function fnmatch_bytes(pat: [u8], s: [u8]): boolean {
-  let r = fn_match(BytesInput { data: pat }, 0, BytesInput { data: s }, 0, false);
+  let r = fn_match(BytesInput { data: pat }, 0, BytesInput { data: s }, 0, 0);
   return r > 0;
 }
 
 pub function fnmatch_bytes_text(pat: [u8], s: string): boolean {
-  return fn_match(BytesInput { data: pat }, 0, s, 0, false) > 0;
+  return fn_match(BytesInput { data: pat }, 0, s, 0, 0) > 0;
+}
+
+// The caller has already validated and decoded the pattern. Like GNU
+// fnmatch, fall back to bytes if the candidate cannot be decoded.
+pub function fnmatch_wide(pat: string, chars: char[], text: string, fold: boolean, c_collation: boolean): boolean {
+  if (!utf8.is_valid(text)) {
+    return fnmatch(pat, text, fold);
+  }
+  let flags = WIDE_CHARS | fold_flag(fold) | (if (c_collation) { C_COLLATION } else { 0 });
+  if (fn_match(WideInput { chars: chars }, 0, WideInput { chars: text.chars() }, 0, flags) > 0) {
+    return true;
+  }
+  // glibc also tries the byte matcher after an unsuccessful wide match.
+  return target_os() != "darwin" && fnmatch(pat, text, fold);
 }

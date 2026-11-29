@@ -413,6 +413,29 @@ function test_copy(): test.TestOutcome {
   ]);
 }
 
+// A file that shrinks after planning cannot complete the planned copy.
+function test_short_copy(): test.TestOutcome {
+  let Ok(dir) = temp_dir("fern-short-copy") else {
+    return test.fail("no temp dir");
+  };
+  let src = dir + "/src";
+  let dst = dir + "/dst";
+  let step = store.Step { from: src, to: dst, size: 47i64, dir: false };
+  let wrote = write_file_bytes(src, []).is_ok() && write_file_bytes(dst, [42u8]).is_ok();
+  let first = store.advance(store.Local, store.Local, step, 0i64);
+  let kept = read_file_bytes(dst).unwrap_or([]);
+  let data = __alloc_u8(47);
+  let restored = write_file_bytes(src, data).is_ok();
+  let retry = store.advance(store.Local, store.Local, step, 0i64);
+  let copied = read_file_bytes(dst).unwrap_or([]);
+  let removed = remove_dir_all(dir);
+  return all([
+    holds(wrote && restored, "the test files were not written"),
+    holds(first.is_err() && kept == [42u8], "a premature EOF replaced the destination"),
+    holds(retry.unwrap_or(-1i64) == 47i64 && copied == data, "the retry lost data"),
+  ]);
+}
+
 // The smb.Server of a saved server, or an empty one for a WebDAV server.
 function smb_of(s: files.Saved): smb.Server {
   return match (s.link) {
@@ -468,6 +491,7 @@ function main(): i32 {
   r = r.it("an item of the trash keeps its folder and its name", test_trash_names);
   r = r.it("sizes and days read well", test_texts);
   r = r.it("a copy in steps keeps each byte", test_copy);
+  r = r.it("a short source does not replace the destination", test_short_copy);
   r = r.it("the saved servers survive the vault", test_vault);
   return r.finish();
 }

@@ -107,6 +107,12 @@ func freePort(t *testing.T) int {
 // ask sends one request line over TLS and gives the reply line.
 func ask(t *testing.T, addr string, pool *x509.CertPool, request string) string {
 	t.Helper()
+	return askBytes(t, addr, pool, request+"\n")
+}
+
+// askBytes sends request over TLS as it is and gives the reply line.
+func askBytes(t *testing.T, addr string, pool *x509.CertPool, request string) string {
+	t.Helper()
 	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", addr,
 		&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS13})
 	if err != nil {
@@ -114,7 +120,7 @@ func ask(t *testing.T, addr string, pool *x509.CertPool, request string) string 
 	}
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(5 * time.Second))
-	if _, err := conn.Write([]byte(request + "\n")); err != nil {
+	if _, err := conn.Write([]byte(request)); err != nil {
 		t.Fatalf("write %q: %v", request, err)
 	}
 	line, err := bufio.NewReader(conn).ReadString('\n')
@@ -277,6 +283,9 @@ func TestWalkieRelayServer(t *testing.T) {
 	}
 	if bad := ask(t, addr, pool, "HELLO"); bad != "ERROR unknown request" {
 		t.Fatalf("HELLO: %q", bad)
+	}
+	if long := askBytes(t, addr, pool, strings.Repeat("A", 65)); long != "ERROR the request is not a line" {
+		t.Fatalf("65 bytes with no end of line: %q", long)
 	}
 
 	// The request of the app, which steps with no wait, gets a room too, and

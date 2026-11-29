@@ -35836,7 +35836,7 @@ function settle_wide_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
 // settle_float_literals gives the number literals of e the float type of t.
 function settle_float_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
   if (is_float(t) && settled_number(t) && (int_literal_tree(e) || float_literal_tree(e))) {
-    return lit_float_read(e, parser.parse_type_ref(typeinfo.spelling(t)));
+    return lit_float_scalar(e, typeinfo.spelling(t));
   }
   if let typeinfo.TypeArray(at) = t {
     if let ast.ExprArray(ea) = e {
@@ -35855,7 +35855,7 @@ function settle_float_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
       let ne: ast.Expr[] = [];
       for k in 0..et.elements.len() {
         if (is_float(tt.elements[k]) && !settled_number(tt.elements[k]) && int_literal_tree(et.elements[k])) {
-          ne = ne.append(lit_float_read(et.elements[k], parser.parse_type_ref("f64")));
+          ne = ne.append(lit_float_scalar(et.elements[k], "f64"));
         } else {
           ne = ne.append(settle_float_literals(et.elements[k], tt.elements[k]));
         }
@@ -36041,7 +36041,7 @@ function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
             if (settled_number(ft)) {
               width = typeinfo.spelling(ft);
             }
-            v = lit_float_read(v, parser.parse_type_ref(width));
+            v = lit_float_scalar(v, width);
           }
         }
         nv = nv.append(v);
@@ -40741,18 +40741,23 @@ function lit_float_read(e: ast.Expr, want: parser.TypeRef): ast.Expr {
   if (want.base != "f32" && want.base != "f64") {
     return e;
   }
+  return lit_float_scalar(e, want.base);
+}
+
+// Apply a known f32 or f64 width throughout a scalar literal expression.
+function lit_float_scalar(e: ast.Expr, width: string): ast.Expr {
   if let ast.ExprNumber(n) = e {
-    return ast.ExprNumber { ...n, is_float: true, bits: parser.literal_bits(n.text, true), suffix: want.base };
+    return ast.ExprNumber { ...n, is_float: true, bits: parser.literal_bits(n.text, true), suffix: width };
   }
   if let ast.ExprBinary(b) = e {
-    return ast.binary(b.op, lit_float_read(b.left, want), lit_float_read(b.right, want), b.line, b.col, want.base);
+    return ast.binary(b.op, lit_float_scalar(b.left, width), lit_float_scalar(b.right, width), b.line, b.col, width);
   }
   if let ast.ExprUnary(u) = e {
     if (u.op == "-" || u.op == "+") {
-      return ast.rebuild_unary(u, lit_float_read(u.operand, want), u.line, u.col, want.base);
+      return ast.rebuild_unary(u, lit_float_scalar(u.operand, width), u.line, u.col, width);
     }
   }
-  return ast.cast(e, want.base, false, expr_line(e), expr_col(e), want.base);
+  return ast.cast(e, width, false, expr_line(e), expr_col(e), width);
 }
 
 function lit_arg_index(sites: LitArgSite[], wanted: LitArgSite): i32 {

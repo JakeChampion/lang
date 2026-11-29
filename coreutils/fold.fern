@@ -2,6 +2,8 @@ import "std/array";
 import "std/u64";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/bre";
+import "./lib/locale";
 
 function opt_bytes(): i32 {
   return 1;
@@ -131,7 +133,7 @@ function advance(column: u64, lastw: i32, c: i32, mode: i32): (u64, i32) {
     return (column + 1 as u64, 1);
   }
   if (c == 8) {
-    if (column < lastw as u64) {
+    if (column == 0u64) {
       return (0 as u64, lastw);
     }
     return (column - lastw as u64, lastw);
@@ -144,6 +146,20 @@ function advance(column: u64, lastw: i32, c: i32, mode: i32): (u64, i32) {
   }
   let w = byte_width(c, mode);
   return (column + w as u64, w);
+}
+
+// Both byte and character widths keep a complete locale character on one line.
+function character_step(buf: u8[], at: i32, column: u64, lastw: i32, mode: i32, wide: boolean, widths: u8[], rescan: boolean = false): (u64, i32, i32) {
+  if (wide && buf[at] >= 128u8) {
+    let (cp, n) = bre.utf8_decode(buf, at);
+    // Input decoding uses an invalid byte's value. GNU's scan of the
+    // buffered suffix after a blank reports code point zero on error.
+    let code = if (cp >= 0) { cp } else if (rescan) { 0 } else { buf[at] as i32 };
+    let w = if (mode == count_bytes_mode()) { n } else if (mode == count_columns() && widths.len() > 0) { locale.glibc_width(widths, code, 1) } else { 1 };
+    return (column + w as u64, w, n);
+  }
+  let step = advance(column, lastw, buf[at] as i32, mode);
+  return (step.0, step.1, 1);
 }
 
 pub function main(): i32 {
@@ -201,7 +217,24 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
     nul = 1;
   }
   let specials: u8[] = [nul, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1];
+  let wide = (mode != count_columns() || target_os() == "linux") && locale.utf8();
+  let widths: u8[] = [];
+  let need_widths = wide && mode == count_columns();
+  if (wide) {
+    let mask = __alloc_u8(256);
+    if (mode != count_bytes_mode()) {
+      for i in 0..specials.len() {
+        mask = mask.with(i, specials[i]);
+      }
+    }
+    for i in 128..256 {
+      mask = mask.with(i, 1u8);
+    }
+    specials = mask;
+  }
   let ok = true;
+  // Tabs, carriage returns and newlines preserve the width used by backspace.
+  let lastw = 0;
 
   let fi = 0;
   let have_reader = false;
@@ -319,9 +352,8 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
     let start = lo;
     let p = lo;
     let column = 0 as u64;
-    let lastw = 1;
     let sp = -1;
-    if (mode != count_bytes_mode()) {
+    if (wide || mode != count_bytes_mode()) {
       if (carried) {
         sp = special_at(buf, lo, specials);
       } else {
@@ -348,7 +380,8 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
           lastw = 1;
           p = run_end;
         } else {
-          let cut = break_before(buf, start, p + room as i32, break_spaces);
+          lastw = 1;
+          let cut = break_before(buf, start, p + room as i32, break_spaces, wide);
           buf_push_bytes_range(h, buf, start, cut);
           buf_push_byte(h, 10);
           start = cut;
@@ -359,10 +392,10 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
             column = 0 as u64;
             let m = cut;
             while (m < p) {
-              let st: (u64, i32) = advance(column, lastw, buf[m] as i32, mode);
+              let st = character_step(buf, m, column, lastw, mode, wide, widths, true);
               column = st.0;
               lastw = st.1;
-              m += 1;
+              m += st.2;
             }
           }
           if (buf_len(h) >= block_size()) {
@@ -373,15 +406,18 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
       if (p >= body) {
         break;
       }
-      let c = buf[p] as i32;
-      let step: (u64, i32) = advance(column, lastw, c, mode);
+      if (need_widths && buf[p] >= 128u8) {
+        widths = locale.glibc_widths();
+        need_widths = false;
+      }
+      let step = character_step(buf, p, column, lastw, mode, wide, widths);
       let next = step.0;
+      lastw = step.1;
       if (next <= width) {
         column = next;
-        lastw = step.1;
-        p += 1;
+        p += step.2;
       } else {
-        let cut = break_before(buf, start, p, break_spaces);
+        let cut = break_before(buf, start, p, break_spaces, wide);
         if (cut > start) {
           buf_push_bytes_range(h, buf, start, cut);
           buf_push_byte(h, 10);
@@ -389,18 +425,17 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
           column = 0 as u64;
           let m = cut;
           while (m < p) {
-            let st2: (u64, i32) = advance(column, lastw, buf[m] as i32, mode);
+            let st2 = character_step(buf, m, column, lastw, mode, wide, widths, true);
             column = st2.0;
             lastw = st2.1;
-            m += 1;
+            m += st2.2;
           }
           if (buf_len(h) >= block_size()) {
             o = gnu.flush(o);
           }
         } else {
           column = next;
-          lastw = step.1;
-          p += 1;
+          p += step.2;
         }
       }
       if (sp >= 0 && sp < p) {
@@ -429,7 +464,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
   return 0;
 }
 
-function break_before(s: u8[], start: i32, limit: i32, break_spaces: boolean): i32 {
+function break_before(s: u8[], start: i32, limit: i32, break_spaces: boolean, wide: boolean): i32 {
   if (!break_spaces) {
     return limit;
   }
@@ -438,6 +473,12 @@ function break_before(s: u8[], start: i32, limit: i32, break_spaces: boolean): i
     k -= 1;
     if (is_blank(s[k] as i32)) {
       return k + 1;
+    }
+    if (wide && s[k] >= 194u8) {
+      let (cp, n) = bre.utf8_decode(s, k);
+      if (cp == 0x1680 || cp >= 0x2000 && cp <= 0x200a && cp != 0x2007 || cp == 0x205f || cp == 0x3000) {
+        return k + n;
+      }
     }
   }
   return limit;

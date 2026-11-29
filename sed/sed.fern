@@ -3601,12 +3601,21 @@ function atoi(s: string): i32 {
     neg = s[i] == b'-';
     i += 1;
   }
-  let n = 0;
+  // atoi narrows strtol's saturated signed long on the supported 64-bit targets.
+  let n = 0i64;
+  let saturated = if (neg) { 0 } else { -1 };
   while (i < s.len() && is_digit(s[i] as i32)) {
-    n = n * 10 + (s[i] as i32 - 48);
+    let digit = s[i] as i64 - 48;
+    let Some(tens) = n *? 10 else {
+      return saturated;
+    };
+    let Some(next) = tens +? (if (neg) { -digit } else { digit }) else {
+      return saturated;
+    };
+    n = next;
     i += 1;
   }
-  return if (neg) { -n } else { n };
+  return n as i32;
 }
 
 // One arm for each option of sed.

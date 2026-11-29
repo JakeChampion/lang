@@ -2813,20 +2813,8 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
       }
       if (x.name == "match") {
         let mc = parse_match_expr(p);
-        let mno_params: ast.ParamDecl[] = [];
-        let mlam_body: ast.Stmt[] = [mc.stmt];
-        if (mc.value_local.len() > 0) {
-          mlam_body = [s_var(mc.value_local, "", zero_expr_for(mc.rt)), mc.stmt, s_return(e_ident(mc.value_local))];
-        } else if (mc.needs_default_return) {
-          mlam_body = mlam_body.append(s_return(zero_expr_for(mc.rt)));
-        }
-        let mno_args: ast.Expr[] = [];
-        if (mc.scrut_bind.len() > 0) {
-          let minner = e_call(e_lambda_origin(mno_params, mc.rt, mlam_body, ORIGIN_MATCH_EXPR), mno_args);
-          mlam_body = [mc.scrut_bind[0], s_return(minner)];
-        }
-        let miife = e_call_at(e_lambda_origin(mno_params, mc.rt, mlam_body, ORIGIN_MATCH_EXPR), mno_args, x.line, x.col);
-        return parse_postfix(mc.par, miife);
+        let expr = value_chain_expr(mc, ORIGIN_MATCH_EXPR, x.line, x.col);
+        return parse_postfix(mc.par, expr);
       }
       if (x.name == "if") {
         let ic = parse_if_chain(p);
