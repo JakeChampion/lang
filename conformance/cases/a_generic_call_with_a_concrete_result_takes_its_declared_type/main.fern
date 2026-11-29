@@ -1,0 +1,47 @@
+// A generic call whose declared result names no type parameter has that
+// result, whatever its arguments bind: a literal, a lambda, a generic value,
+// an argument that binds nothing, or a written type argument.
+struct Pair[A, B] { left: A, right: B }
+
+enum Tree[T] {
+  Leaf,
+  Node(T),
+}
+
+function count[T](xs: T[]): i32 {
+  return xs.len();
+}
+
+function label[T](x: T): string {
+  return "value";
+}
+
+function applies[T, U](x: T, f: (T) => U): boolean {
+  f(x);
+  return true;
+}
+
+function weight[A, B](p: Pair[A, B], scale: i64): i64 {
+  return scale * 2;
+}
+
+function depth[T](t: Tree[T]): i32 {
+  return match (t) { Leaf => 0, Node(_) => 1 };
+}
+
+function main(): i32 {
+  let empty: string[] = [];
+  let n = count([1, 2, 3]) + count(["a"]) + count(empty) + count[u8]([]);
+  let done = applies(4, (x: i32): string => label(x)) && applies("s", (s: string): i32 => count([s, s]));
+  let w = weight(Pair { left: 1u8, right: "r" }, 21) + weight(Pair { left: [true], right: 2.5 }, 0);
+  let leaf: Tree[i64] = Leaf;
+  let d = depth(Node("x")) + depth(leaf) + count([depth(Node(count([0])))]);
+  print(n);
+  print(label(n) + label(label(done)));
+  print(w);
+  print(d);
+  if (!done) {
+    return 1;
+  }
+  return 0;
+}
