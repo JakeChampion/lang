@@ -489,7 +489,7 @@ function report(cfg: Cfg, run: Run, a: u8, b: u8, at: u64, line: u64): Run {
   if (cfg.print_bytes) {
     return output_line(run, names + " differ: byte " + f"{at}" + ", line " + f"{line}" + " is " + octal3(a) + " " + visible(a) + " " + octal3(b) + " " + visible(b) + "\n");
   }
-  // The pinned GNU build uses --disable-nls and prints "char" in every locale.
+  // GNU diffutils configured with --disable-nls uses the POSIX wording.
   return output_line(run, names + " differ: char " + f"{at}" + ", line " + f"{line}" + "\n");
 }
 
