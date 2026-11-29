@@ -287,8 +287,13 @@ function take(own f: Feed, rd: Reader, size: i32, setdict: boolean, path: string
 // follows. The trailer is at the end, so the dictionary stays at the start.
 function job_bytes(t: Taken): u8[] {
   let n = t.dict.len();
-  let trailer: u8[] = [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8, if (t.more) { 1 as u8 } else { 0 as u8 }];
-  return t.dict.concat(t.cur).concat(trailer);
+  let end = n + t.cur.len();
+  let packet = __alloc_u8(end + 5);
+  packet = __bytes_into(packet, 0, t.dict, 0, n);
+  packet = __bytes_into(packet, n, t.cur, 0, t.cur.len());
+  packet = packet.with(end, n as u8).with(end + 1, (n >> 8) as u8);
+  packet = packet.with(end + 2, (n >> 16) as u8).with(end + 3, (n >> 24) as u8);
+  return packet.with(end + 4, if (t.more) { 1 as u8 } else { 0 as u8 });
 }
 
 // A worker compresses the job and takes the check of its input, so the
