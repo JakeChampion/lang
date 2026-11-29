@@ -13865,12 +13865,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.need("heap");
     s = s.need("reader");
     s = s.need("writer_nonblocking");
-  } else if (o.kind_tag == ir.K_SLEEP_MS) {
-    s = s.write("    call __fn___fern_sleep_ms\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("sleep_ms");
-  } else if (o.kind_tag == ir.K_SLEEP_NS) {
-    s = s.write("    call __fn___fern_sleep_ns\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("sleep_ns");
   } else if (o.kind_tag == ir.K_DYN_BOX) {
     s = emit_ir_op_dyn_box(o, s);
   } else {

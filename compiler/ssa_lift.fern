@@ -190,7 +190,7 @@ function kind_facts(): KindFacts {
   let one: string[] = [
     "str_from_bytes", "alloc", "alloc_u8", "alloc_uninit", "raw_alloc", "print_str", "eprint_str",
     "read_file", "read_file_bytes", "remove_dir_all", "remove_file", "create_dir_all",
-    "read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "env", "stat", "lstat", "putchar", "temp_dir", "reader_close", "process_alive", "signal_ignore", "signal_default", "signal_raise", "signal_disposition", "set_priority", "timer_fd", "uname_field", "isatty", "window_size", "termios_get",
+    "read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "env", "stat", "lstat", "putchar", "temp_dir", "reader_close", "process_alive", "signal_ignore", "signal_default", "signal_raise", "signal_disposition", "set_priority", "timer_fd", "uname_field", "isatty", "window_size", "termios_get", "sleep_ms", "sleep_ns",
   ];
   let three: string[] = ["arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
   let two_io: string[] = ["write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
