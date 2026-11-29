@@ -126,6 +126,8 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 		"rev-parse ^HEAD", "rev-parse ^main~2", "rev-parse HEAD^@", "rev-parse HEAD~1^@", "rev-parse HEAD~1^!",
 		"rev-parse HEAD~1^-", "rev-parse HEAD~1^-1", "rev-parse HEAD~1^-2", "rev-parse HEAD~1^-3", "rev-parse HEAD^!x",
 		"rev-parse ..side", "rev-parse side..", "rev-parse ..", "rev-parse ...", "rev-parse HEAD..HEAD^{tree}", "rev-parse HEAD...HEAD^{tree}",
+		"rev-parse --show-object-format", "rev-parse --show-object-format=storage --show-object-format=input --show-object-format=output",
+		"rev-parse --show-object-format=bad", "rev-parse --show-object-format=", "rev-parse --verify --show-object-format HEAD",
 		"rev-parse --short HEAD~1..side", "rev-parse --short HEAD", "rev-parse --verify HEAD~1..side", "rev-parse --verify -q nosuch",
 		"rev-parse --verify --end-of-options HEAD", "rev-parse --end-of-options --short", "rev-parse --end-of-options -- HEAD",
 		"rev-parse --verify HEAD -- ignored", "rev-parse --verify -- HEAD", "rev-parse --verify -q --end-of-options --short",
@@ -168,6 +170,9 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				for _, c := range cases {
 					compare(dir, c)
 				}
+			}
+			if out, stderr, code := port.run(t, repo, "", "rev-parse", "--show-ref-format", "--show-object-format=compat"); out != "files\n\n" || stderr != "" || code != 0 {
+				t.Errorf("repository formats: got %q, %q, exit %d", out, stderr, code)
 			}
 			for _, c := range conflictCases {
 				compare(conflict, c)
