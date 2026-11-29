@@ -121,6 +121,8 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 	cases := []string{
 		"rev-parse HEAD:a^", "rev-parse HEAD^{tree}^", "rev-parse HEAD^{tree}~2", "rev-parse --verify HEAD^{tree}^",
 		"rev-parse v1^", "rev-parse v1^0 v1^{} v1~1 v1^^ light^", "rev-parse HEAD^{tree}^{commit}", "rev-parse HEAD:a^{tree}",
+		"rev-parse --local-env-vars", "rev-parse HEAD --local-env-vars", "rev-parse --sq --local-env-vars --git-dir",
+		"rev-parse --verify --local-env-vars HEAD", "rev-parse -- --local-env-vars",
 		"rev-parse --sq HEAD ^HEAD", "rev-parse HEAD --sq HEAD", "rev-parse --sq --not HEAD", "rev-parse --sq --git-dir HEAD",
 		"rev-parse --sq -- --head a'b!c --", "rev-parse --sq HEAD~1..HEAD", "rev-parse --sq --verify HEAD", "rev-parse --verify --sq --bogus HEAD",
 		"rev-parse HEAD~1", "rev-parse HEAD^2", "rev-parse HEAD^3",
@@ -168,6 +170,12 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Errorf("git %v in %s:\n got exit %d, stdout %q, stderr %q\nwant exit %d, stdout %q, stderr %q", args, filepath.Base(dir), gotCode, gotOut, gotErr, wantCode, wantOut, wantErr)
 				}
 			}
+			t.Run("local environment before discovery", func(t *testing.T) {
+				t.Setenv("GIT_DIR", "absent.git")
+				out := t.TempDir()
+				compare(out, "rev-parse --local-env-vars --local-env-vars")
+				compare(out, "rev-parse --local-env-vars HEAD")
+			})
 			head, stderr, code := oracle.run(t, repo, "", "rev-parse", "HEAD")
 			if code != 0 {
 				t.Fatal(stderr)
