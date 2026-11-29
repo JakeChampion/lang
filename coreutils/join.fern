@@ -104,13 +104,17 @@ function unset(): u64 {
   return 18446744073709551615 as u64;
 }
 
+function quote_argument(s: string): string {
+  return if (locale.utf8()) { gnu.quote_utf8(s, libc_ctype.class_ranges("print")) } else { gnu.quote(s) };
+}
+
 function field_number(s: string): u64 {
   let r: (u64, i32) = gnu.parse_number(s);
   if (gnu.count_overflow(r.1)) {
     return unset() - 1 as u64;
   }
   if (r.1 != 0 || r.0 == 0 as u64) {
-    gnu.error("invalid field number: " + gnu.quote(s));
+    gnu.error("invalid field number: " + quote_argument(s));
     exit(1);
   }
   return r.0 - 1 as u64;
@@ -623,11 +627,21 @@ function push_join(h: usize, l1: Line, l2: Line, b1: boolean, o: Opts, ac1: u64,
 function add_field_list(specs: Spec[], str: string): Spec[] {
   let out = specs;
   let i = 0;
-  let n = str.len();
+  let bytes = str.bytes();
+  let n = bytes.len();
+  let wide = target_os() == "linux" && locale.utf8();
+  let blanks = if (wide) { locale.glibc_blanks() } else { [] };
   while (true) {
     let j = i;
-    while (j < n && str[j] as i32 != 44 && str[j] as i32 != 32 && str[j] as i32 != 9) {
-      j += 1;
+    let width = 1;
+    while (j < n) {
+      let (cp, size) = if (wide && bytes[j] >= 128u8) { bre.utf8_decode(bytes, j) } else { (bytes[j] as i32, 1) };
+      width = size;
+      let blank = if (wide) { locale.glibc_class_member(blanks, cp) } else { cp == 32 || cp == 9 };
+      if (cp == 44 || blank) {
+        break;
+      }
+      j += width;
     }
     let item = slice_unchecked(str, i, j) + "";
     if (item == "0") {
@@ -648,15 +662,15 @@ function add_field_list(specs: Spec[], str: string): Spec[] {
       }
       out = out.append(Spec { file: fi, field: field_number(slice_unchecked(item, 2, item.len()) + "") });
     }
-    if (j >= n) {
+    if (j + width >= n) {
       return out;
     }
-    i = j + 1;
+    i = j + width;
   }
 }
 
 function die_spec(what: string, item: string): void {
-  gnu.error(what + gnu.quote(item));
+  gnu.error(what + quote_argument(item));
   exit(1);
 }
 
@@ -1070,8 +1084,7 @@ function set_tab(o: Opts, arg: string): Opts {
   let bytes = delimiter.bytes();
   let decode = bytes[0] >= 128u8 && bytes[0] <= 244u8 && locale.utf8();
   if (bytes.len() > 1 && (!decode || bre.utf8_decode(bytes, 0).1 != bytes.len())) {
-    let quoted = if (locale.utf8()) { gnu.quote_utf8(arg, libc_ctype.class_ranges("print")) } else { gnu.quote(arg) };
-    gnu.error("multi-character tab " + quoted);
+    gnu.error("multi-character tab " + quote_argument(arg));
     exit(1);
   }
   if (o.tab >= 0 && (o.delimiter.len() != bytes.len() || __mismatch_bytes(o.delimiter, 0, bytes, 0, bytes.len()) != bytes.len())) {

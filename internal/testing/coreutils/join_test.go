@@ -69,6 +69,11 @@ func joinCases(t *testing.T) []invocation {
 
 	return []invocation{
 		{name: "UTF-8 delimiter in all fields", args: []string{"-t猫", wide, wide}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "wide output format blanks", args: []string{"-o", "0　1.2 2.2", f1, f2}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "one trailing format blank", args: []string{"-o", "0　", f1, f2}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "trailing comma field list", args: []string{"-o", "0,1.2,", f1, f2}},
+		{name: "consecutive format blanks", args: []string{"-o", "0　　1.2", f1, f2}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "nonbreaking space in field list", args: []string{"-o", "1.2 2.2", f1, f2}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "format late multibyte fields", args: []string{"-t猫", "-o", "0,1.5,2.6", wide, wide}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "malformed delimiter outside valid scalars", args: []string{"-t\xa0", malformed, malformed}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "invalid multibyte field separator", args: []string{"-t猫x", wide, wide}, env: []string{"LC_ALL=C.UTF-8"}},
