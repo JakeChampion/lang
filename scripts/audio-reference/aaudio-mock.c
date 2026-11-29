@@ -85,3 +85,15 @@ void AAudioStream_getSampleRate(void) { abort(); }
 void AAudioStream_getBufferCapacityInFrames(void) { abort(); }
 void AAudioStream_setBufferSizeInFrames(void) { abort(); }
 void AAudioStream_getBufferSizeInFrames(void) { abort(); }
+
+int32_t AAudioStream_getChannelCount(AAudioStream *stream) {
+    assert(stream == (AAudioStream *)123 && calls == 0);
+    calls++;
+    return mode == 12 ? 0 : 2;
+}
+
+int32_t AAudioStream_getFormat(AAudioStream *stream) {
+    assert(stream == (AAudioStream *)123 && calls == 1);
+    calls++;
+    return mode == 13 ? -1 : 2;
+}
