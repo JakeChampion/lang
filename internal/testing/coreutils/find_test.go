@@ -39,6 +39,8 @@ func findCases(t *testing.T) []invocation {
 	cases = append(cases, findLines(shared, findExecLines)...)
 	cases = append(cases, findLines(shared, findSyntaxLines)...)
 	cases = append(cases, findLines(shared, findStartLines)...)
+	cases = append(cases, invocation{name: "POSIX find suppresses infeasible path warning", dir: shared,
+		args: shellWords("-maxdepth 0 -warn -path 'absent/'"), env: []string{"POSIXLY_CORRECT=1"}})
 	cases = append(cases, findLines(shared, findDebugLines)...)
 	cases = append(cases, findMaskedCases(shared)...)
 	cases = append(cases, findInodeCases(shared)...)
@@ -873,6 +875,11 @@ var findSyntaxLines = []string{
 }
 
 var findStartLines = []string{
+	`-maxdepth 0 -nowarn -path /`,
+	`/ -maxdepth 0 -warn -path /`,
+	`sub/ . -maxdepth 0 -ipath 'S*/'`,
+	`sub -maxdepth 0 -iwholename 'S*/'`,
+	`./ sub/ -maxdepth 0 -wholename 'sub/'`,
 	`nosuch`,
 	`. nosuch`,
 	`nosuch sub -maxdepth 0`,

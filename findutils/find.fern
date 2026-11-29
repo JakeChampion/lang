@@ -929,6 +929,7 @@ function type_of(p: Prog, own r: Run): (u32, Run) {
 // The parser
 
 struct Parser {
+  start_paths: string[],
   argv: string[],
   i: i32,
   o: Opts,
@@ -1033,16 +1034,21 @@ function name_test(own ps0: Parser, name: string, fold: boolean): Parser {
 
 function path_test(own ps0: Parser, name: string, fold: boolean, kind: i32): Parser {
   let (pat, ps) = arg_of(ps0, name);
-  if (kind == P_PATH && ps.o.warn && pat.len() > 1 && pat[pat.len() - 1] == b'/') {
-    warn(name + " " + pat + " will not match anything because it ends with /.");
+  let pattern = glob_new(pat, fold);
+  let rate = pattern_rate(pat, false);
+  if (kind == P_PATH && pat.ends_with("/") && env("POSIXLY_CORRECT") == None) {
+    if (!ps.start_paths.any((path: string): boolean => glob_match(pattern, path, 0))) {
+      warn(name + " " + pat + " will not match anything because it ends with /.");
+      rate = 0.00000001;
+    }
   }
   let g = ps.globs.len();
-  ps = Parser { ...ps, globs: ps.globs.append(glob_new(pat, fold)) };
+  ps = Parser { ...ps, globs: ps.globs.append(pattern) };
   let n = Pred { ...node(kind), a: g };
   if (kind == P_LNAME) {
-    return add_node(ps, traits(n, (0.1 * (pattern_rate(pat, false) as f64)) as f32, NEED_STAT | NEED_TYPE, false), name);
+    return add_node(ps, traits(n, (0.1 * (rate as f64)) as f32, NEED_STAT | NEED_TYPE, false), name);
   }
-  return add_node(ps, traits(n, pattern_rate(pat, false), 0, false), name);
+  return add_node(ps, traits(n, rate, 0, false), name);
 }
 
 function rx_syntax(kind: i32, fold: boolean): bre.Syntax {
@@ -5105,7 +5111,7 @@ function main(): i32 {
     i += 1;
   }
   let stdout_out = Out { w: stdout(), h: buf_new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None) };
-  let ps = Parser { argv: argv, i: i, o: o2, nodes: [], toks: [], globs: [], rxs: [], fmts: [], outs: [OutSpec { name: "" }], execs: [], has_action: false, first_test: "", last_arg: "", last_pred: "", names: false, writers: [stdout_out] };
+  let ps = Parser { start_paths: paths, argv: argv, i: i, o: o2, nodes: [], toks: [], globs: [], rxs: [], fmts: [], outs: [OutSpec { name: "" }], execs: [], has_action: false, first_test: "", last_arg: "", last_pred: "", names: false, writers: [stdout_out] };
   while (ps.i < ps.argv.len()) {
     ps = parse_one(ps);
   }
