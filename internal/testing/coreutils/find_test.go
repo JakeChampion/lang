@@ -123,7 +123,9 @@ func findFoldedNameCases(t *testing.T) []invocation {
 	}
 	var cases []invocation
 	for _, locale := range []string{"C", "C.UTF-8"} {
-		for _, line := range []string{"-iname σ", "-iname k", "-iname k*", "-iname xä*", "-iname '*äy'", "-ipath '*ä*'", "-ilname '*Äy'"} {
+		for _, line := range []string{"-name '?'", "-name '??'", "-name '[[:alpha:]]'", "-name '[Σ]'", "-iname '[!σ]'",
+			"-ipath '*/?Ä?'", "-ilname '?[[:upper:]]?'",
+			"-iname σ", "-iname k", "-iname k*", "-iname xä*", "-iname '*äy'", "-ipath '*ä*'", "-ilname '*Äy'"} {
 			cases = append(cases, invocation{name: "find " + locale + " " + line, args: shellWords(line), dir: dir, env: []string{"LC_ALL=" + locale}})
 		}
 	}
