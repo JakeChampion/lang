@@ -256,7 +256,7 @@ function hash_file(a: HashArgs, repo: refs.Repo[], path: string, shown: string):
     Err(e) => {
       let name = if (a.stdin_paths) { shown.bytes() } else { shown_path(repo, shown).bytes() };
       for i in 0..name.len() {
-        if ((name[i] < 32u8 && name[i] != 10u8 && name[i] != 9u8) || name[i] == 127u8) {
+        if (name[i] < 32u8 && name[i] != 10u8 && name[i] != 9u8 || name[i] == 127u8) {
           name = name.with(i, b'?');
         }
       }
@@ -269,10 +269,16 @@ function hash_file(a: HashArgs, repo: refs.Repo[], path: string, shown: string):
 function hash_stdin_paths(a: HashArgs, repo: refs.Repo[]): i32 {
   let reader = io_buffered.byte_line_reader_new(stdin(), 10, 65536);
   loop {
-    let Ok((record, next)) = reader.next_line_bytes() else { return 0; };
+    let Ok((record, next)) = reader.next_line_bytes() else {
+      return 0;
+    };
     reader = next;
-    let Some(bytes) = record else { return 0; };
-    let Some(name) = list_path(input_name(bytes, 10u8)) else { return fatal("line is badly quoted"); };
+    let Some(bytes) = record else {
+      return 0;
+    };
+    let Some(name) = list_path(input_name(bytes, 10u8)) else {
+      return fatal("line is badly quoted");
+    };
     let path = if (repo.len() > 0 && repo[0].prefix != "" && name != "" && !name.starts_with("/")) { repo[0].top + "/" + name } else { name };
     let status = hash_file(a, repo, path, name);
     if (status != 0) {
