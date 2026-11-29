@@ -424,7 +424,9 @@ function cat_file(argv: string[]): i32 {
   if (status != 0) {
     return status;
   }
-  let Ok(quote_high) = cat_quote_high(repo[0]) else { return 128; };
+  let Ok(quote_high) = cat_quote_high(repo[0]) else {
+    return 128;
+  };
   if (!single) {
     return cat_batch(repo[0], mode == "--batch", input_term, output_term);
   }
