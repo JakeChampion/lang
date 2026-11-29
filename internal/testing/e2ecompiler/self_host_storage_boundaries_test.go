@@ -181,13 +181,23 @@ func TestSelfHostStorageRejectsFreshCompletion(t *testing.T) {
 			t.Run(claim+"/"+target, func(t *testing.T) {
 				dir := t.TempDir()
 				path := filepath.Join(dir, "main.fern")
-				source := fmt.Sprintf("struct Completion { value:i64, a:i64, b:i64, c:i64, d:i64 }\n%s function fresh(v:i64):Completion {return Completion{value:v,a:v,b:v,c:v,d:v};}\nfunction main():i32 {return fresh(0i64).value as i32;}\n", claim)
+				// Publishing the record into a slot requires the completion to outlive
+				// the call. A caller reading one field can use its own result area.
+				source := fmt.Sprintf(`struct Completion { ticket: i64, value: i64, status: i32, detail: string }
+%s function fresh(own completions: Completion[], v: i64): Completion[] {
+  return completions.with(0, Completion { ticket: 1i64, value: v, status: 0, detail: "done" });
+}
+function main(): i32 {
+  let pending = [Completion { ticket: 0i64, value: 0i64, status: -1, detail: "" }];
+  return fresh(pending, 7i64)[0].value as i32;
+}
+`, claim)
 				if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 					t.Fatal(err)
 				}
 				cmd := runX86_64Bin(cli.runner, cli.bin, "-target", target, "-emit", "asm", "-o", filepath.Join(dir, "out"), path, cli.stdlib)
 				out, err := cmd.CombinedOutput()
-				if err == nil || !strings.Contains(string(out), "E068") {
+				if err == nil || !strings.Contains(string(out), "E068") || !strings.Contains(string(out), `construction "Completion"`) {
 					t.Fatalf("expected fresh completion rejection, got %v: %s", err, out)
 				}
 			})
