@@ -322,6 +322,8 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-s", zero}},
 				{"", []string{"cat-file", "-e", "HEAD"}},
 				{"", []string{"cat-file", "-e", zero}},
+				{"ignored\n", []string{"cat-file", "--batch", "--batch-all-objects"}},
+				{"invalid command\n", []string{"cat-file", "--batch-command", "--batch-all-objects", "-Z"}},
 				{"info HEAD\ncontents " + blob + "\ninfo absent\n", []string{"cat-file", "--batch-command"}},
 				{"contents " + blob + "\x00flush\x00info HEAD", []string{"cat-file", "--batch-command", "-Z", "--buffer"}},
 				{"info HEAD\nunknown\n", []string{"cat-file", "--buffer", "--batch-command"}},
@@ -638,6 +640,24 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			idx := gitPackedFixture(t, oracle, top, run)
+			t.Run("enumerate packed alternate and loose objects", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				for _, data := range []string{"unreachable\x00blob", ""} {
+					if _, stderr, code := oracle.run(t, dir, data, "hash-object", "-w", "--stdin"); code != 0 {
+						t.Fatal(stderr)
+					}
+				}
+				objects := filepath.Join(dir, ".git", "objects")
+				rel, err := filepath.Rel(objects, filepath.Join(top, ".git", "objects"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(objects, "info", "alternates"), []byte(rel+"\n"+rel+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				gitCompare(t, oracle, port, dir, "ignored\n", "cat-file", "--batch-check", "--batch-all-objects", "-Z")
+			})
 			t.Run("unrelated pack directory entry", func(t *testing.T) {
 				path := filepath.Join(filepath.Dir(idx), "other\xff")
 				if err := os.WriteFile(path, nil, 0o600); err != nil {
