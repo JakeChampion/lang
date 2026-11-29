@@ -188,6 +188,7 @@ function kind_facts(): KindFacts {
   ];
   let two: string[] = ["str_concat", "str_eq", "str_cmp", "arr_push", "arr_push_owned", "arr_push_i64", "arr_push_f64", "arr_push_owned_i64", "arr_push_owned_f64"];
   let one: string[] = [
+    "proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status",
     "str_from_bytes", "alloc", "alloc_u8", "alloc_uninit", "raw_alloc", "print_str", "eprint_str",
     "read_file", "read_file_bytes", "remove_dir_all", "remove_file", "create_dir_all",
     "read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "env", "stat", "lstat", "putchar", "temp_dir", "reader_close", "process_alive", "signal_ignore", "signal_default", "signal_raise", "signal_disposition", "set_priority", "timer_fd", "uname_field", "isatty", "window_size", "termios_get", "sleep_ms", "sleep_ns",
@@ -195,6 +196,7 @@ function kind_facts(): KindFacts {
   let three: string[] = ["arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
   let two_io: string[] = ["write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
   let host: string[] = [
+    "proc_wait_any",
     "syscall3", "syscall4", "syscall5", "syscall6", "exit", "raw_string", "area",
     "raw_scratch", "raw_environ", "raw_splice_pipe", "raw_cover", "line", "raw_task_state", "raw_vdso", "raw_addr", "monotonic_ns", "now_unix_ms", "now_ns", "random_i32", "priority", "rlimit_nofile", "pipe", "clock_resolution",
     "hostname", "getcwd", "cpu_count", "geteuid", "getegid", "getuid", "getgid", "getgroups", "environ",
