@@ -6569,13 +6569,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_arm64_op_heap_adopt(o, s);
   } else if (o.kind_tag >= ir.K_OPEN_DIR && o.kind_tag <= ir.K_DIR_OPEN_FILE) {
     s = emit_dir_op(o, s);
-  } else if (o.kind_tag == ir.K_PROCESS_ALIVE) {
-    s = s.write("    bl __fn___fern_process_alive\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-    s = s.need("process_alive");
-  } else if (o.kind_tag == ir.K_SIGNAL_SEND) {
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n    bl __fn___fern_signal_send\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-    s = s.need("heap");
-    s = s.need("signal_send");
   } else if (o.kind_tag == ir.K_DISABLE_CORE_DUMPS) {
     s = s.write("    bl __fn___fern_disable_core_dumps\n    str x0, [sp, #-16]!\n");
     s = s.need("disable_core_dumps");
