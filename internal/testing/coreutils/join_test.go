@@ -131,6 +131,12 @@ func joinCases(t *testing.T) []invocation {
 		{name: "compatible j twice", args: []string{"-j", "1", "-j", "1", f1, f2}},
 
 		{name: "obsolete j1", args: []string{"-j1", "2", f1, f2}},
+		{name: "bare j2 selects both second fields", args: []string{"-j2", f1, f2}},
+		{name: "bare j2 before double dash", args: []string{"-j2", "--", f1, f2}},
+		{name: "bare j1 and bare j2 conflict", args: []string{"-j1", "-j2", f1, f2}},
+		{name: "clustered j2 takes both fields", args: []string{"-ij2", f1, f2}},
+		{name: "clustered j2 cannot consume a field operand", args: []string{"-ij2", "2", f1, f2}},
+		{name: "obsolete option after both operands", args: []string{f1, f2, "-j1", "2"}},
 		{name: "obsolete j2", args: []string{"-j2", "2", f1, f2}},
 		{name: "obsolete j1 with nothing to take", args: []string{"-j1", f1, f2}},
 		{name: "obsolete j1 taking a file name", args: []string{"-j1", f1, f2, f2}},
