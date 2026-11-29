@@ -10635,13 +10635,7 @@ function eval_match_stmt(m: ast.StmtMatch, own env: Env): StepResult {
 // `vname`, with the arguments of the scrutinee's static type put in:
 // `Ring[4, string]` for the payload `Ring[N, T]` of `Full` in a
 // `Slot[4, string]`.
-function payload_decl_type(env: Env, pattern: string, vname: string, k: i32, scrutinee: ast.Expr): string {
-  let r = parser.parse_type_ref(bound_type_spelling(env.static_type_of(scrutinee), env));
-  let owner = r.base;
-  let simple = parser.derive_simple_name(pattern);
-  if (simple.len() < pattern.len()) {
-    owner = slice_unchecked(pattern, 0, pattern.len() - simple.len() - 1).to_owned();
-  }
+function payload_decl_type(env: Env, owner: string, vname: string, k: i32, r: parser.TypeRef): string {
   let only: i32 = -1;
   let many = false;
   for i in 0..env.type_decls.len() {
@@ -10748,14 +10742,25 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
                 for xi in 0..pv.extra_bindings.len() {
                   pat_binds = pat_binds.append(pv.extra_bindings[xi]);
                 }
-                let pbi = 0;
-                while (pbi < pat_binds.len() && pbi < vs.field_values.len()) {
-                  if (pat_binds[pbi] != "_") {
-                    bind_names = bind_names.append(pat_binds[pbi]);
-                    bind_values = bind_values.append(vs.field_values[pbi]);
-                    bind_types = bind_types.append(payload_decl_type(env, pv.type_name, vs.type_name, pbi, m.scrutinee));
+                let count = pat_binds.len().min(vs.field_values.len());
+                let first = 0;
+                while (first < count && pat_binds[first] == "_") {
+                  first += 1;
+                }
+                if (first < count) {
+                  let r = parser.parse_type_ref(bound_type_spelling(env.static_type_of(m.scrutinee), env));
+                  let simple = parser.derive_simple_name(pv.type_name);
+                  let owner = r.base;
+                  if (simple.len() < pv.type_name.len()) {
+                    owner = slice_unchecked(pv.type_name, 0, pv.type_name.len() - simple.len() - 1).to_owned();
                   }
-                  pbi += 1;
+                  for k in first..count {
+                    if (pat_binds[k] != "_") {
+                      bind_names = bind_names.append(pat_binds[k]);
+                      bind_values = bind_values.append(vs.field_values[k]);
+                      bind_types = bind_types.append(payload_decl_type(env, owner, vs.type_name, k, r));
+                    }
+                  }
                 }
               } else {
                 if (pv.binding.len() > 0 && pv.binding != "_") {
