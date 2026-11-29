@@ -4507,6 +4507,8 @@ function verify_one(a: i32, file: string, verbose: boolean, stats: boolean): boo
   return true;
 }
 
+const VERIFY_PACK_USAGE: string = "usage: git verify-pack [-v | --verbose] [-s | --stat-only] [--] <pack>.idx...\n\n    -v, --[no-]verbose    verbose\n    -s, --[no-]stat-only  show statistics only\n    --[no-]object-format <hash>\n                          specify the hash algorithm to use\n";
+
 // Git accepts any unambiguous prefix of these long options, including
 // their negations. Keep an attached value intact for the option parser.
 function verify_pack_option(arg: string): string {
@@ -4535,9 +4537,12 @@ function verify_pack(argv: string[]): i32 {
   while (i < argv.len()) {
     let x = verify_pack_option(argv[i]);
     i += 1;
-    if (x == "--") {
+    if (x == "--" || x == "--end-of-options") {
       files = files.concat(array.slice(argv, i, argv.len()));
       break;
+    } else if (x == "--help-all") {
+      put_line(VERIFY_PACK_USAGE);
+      return 0;
     } else if (x == "--verbose" || x == "--no-verbose") {
       verbose = x != "--no-verbose";
     } else if (x == "--stat-only" || x == "--no-stat-only") {
@@ -4546,6 +4551,9 @@ function verify_pack(argv: string[]): i32 {
       for j in 1..x.len() {
         if (x[j] == b'v') {
           verbose = true;
+        } else if (x[j] == b'h') {
+          put_line(VERIFY_PACK_USAGE);
+          return 0;
         } else if (x[j] == b's') {
           stats = true;
         } else {
@@ -4569,14 +4577,15 @@ function verify_pack(argv: string[]): i32 {
     } else if (x.starts_with("--no-object-format=")) {
       eprint("error: option `no-object-format' takes no value");
       return 129;
-    } else if (x.starts_with("-")) {
+    } else if (x != "-" && x.starts_with("-")) {
       return usage();
     } else {
       files = files.append(x);
     }
   }
   if (files.len() == 0) {
-    return usage();
+    eprint(VERIFY_PACK_USAGE);
+    return 129;
   }
   let setup = setup_repo(false, true);
   let algo = if (setup.repo.len() == 0) { objects.SHA1 } else { setup.repo[0].width };
@@ -4595,13 +4604,21 @@ function verify_pack(argv: string[]): i32 {
   }
   let status = 0;
   for file in files {
-    if (setup.warning != "") {
+    // Git forwards the derived pack name to index-pack. A leading dash
+    // still reaches that command's option parser after verify-pack's "--".
+    let forward = error == "" && file.starts_with("-");
+    if (!forward && setup.warning != "") {
       eprint(setup.warning);
     }
     if (error != "") {
       eprint(error);
     }
-    if (error != "" || !verify_one(algo, file, verbose, stats)) {
+    let ok = if (forward) {
+      index_pack(["--verify", "--object-format=" + objects.format_name(algo), pack_path(file)]) == 0
+    } else {
+      error == "" && verify_one(algo, file, verbose, stats)
+    };
+    if (!ok) {
       if (verbose || stats) {
         put_line(pack_path(file) + ": bad");
       }

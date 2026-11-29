@@ -721,6 +721,13 @@ func TestSelfHostExampleGitPacked(t *testing.T) {
 			compare("", "verify-pack", "-v", "--", emptyIndex)
 			compare("", "verify-pack", "--", emptyIndex)
 			compare("", "verify-pack", "-v", "--", emptyIndex, "nosuch.idx")
+			compare("", "verify-pack", "--end-of-options", emptyIndex)
+			compare("", "verify-pack", "--end-of-options")
+			compare("", "verify-pack", "-vh", emptyIndex)
+			compare("", "verify-pack", emptyIndex, "--help-all")
+			compare("", "verify-pack", "-v", "--end-of-options", emptyIndex, "--verbose", emptyIndex)
+			compare("", "verify-pack", "-s", "--", "--object-format=unknown")
+			compare("", "verify-pack", "-v", "-")
 
 			// Without the reverse index of git, the port sorts the offsets of the index.
 			revs, err := filepath.Glob(filepath.Join(top, ".git", "objects", "pack", "*.rev"))
