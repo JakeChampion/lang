@@ -128,10 +128,12 @@ function repo_or_fail(): (refs.Repo[], i32) {
 
 // ---- hash-object ----
 
-struct HashArgs { write: boolean, stdin: boolean, literally: boolean, kind: string, files: string[], bad: string }
+const HASH_USAGE: string = "usage: git hash-object [-t <type>] [-w] [--path=<file> | --no-filters]\n                       [--stdin [--literally]] [--] <file>...\n   or: git hash-object [-t <type>] [-w] --stdin-paths [--no-filters]\n\n    -t <type>             object type\n    -w                    write the object into the object database\n    --[no-]stdin          read the object from stdin\n    --[no-]stdin-paths    read file names from stdin\n    --no-filters          store file as is without filters\n    --filters             opposite of --no-filters\n    --[no-]literally      just hash any random garbage to create corrupt objects for debugging Git\n    --[no-]path <file>    process file as it were from this path\n";
+
+struct HashArgs { write: boolean, stdin: boolean, stdin_paths: boolean, literally: boolean, kind: string, files: string[], bad: string }
 
 function hash_args(argv: string[]): HashArgs {
-  let a = HashArgs { write: false, stdin: false, literally: false, kind: "blob", files: [], bad: "" };
+  let a = HashArgs { write: false, stdin: false, stdin_paths: false, literally: false, kind: "blob", files: [], bad: "" };
   let i = 0;
   let flags = true;
   while (i < argv.len()) {
@@ -140,8 +142,12 @@ function hash_args(argv: string[]): HashArgs {
       flags = false;
     } else if (flags && x == "-w") {
       a = HashArgs { ...a, write: true };
-    } else if (flags && x == "--stdin") {
-      a = HashArgs { ...a, stdin: true };
+    } else if (flags && (x == "--stdin" || x == "--no-stdin")) {
+      a = HashArgs { ...a, stdin: x == "--stdin" };
+    } else if (flags && (x == "--stdin-paths" || x == "--no-stdin-paths")) {
+      a = HashArgs { ...a, stdin_paths: x == "--stdin-paths" };
+    } else if (flags && x == "--no-filters") {
+      // The port hashes the file contents directly.
     } else if (flags && x == "--literally") {
       a = HashArgs { ...a, literally: true };
     } else if (flags && x == "-t" && i + 1 < argv.len()) {
@@ -189,6 +195,100 @@ function hash_one(a: HashArgs, repo: refs.Repo[], body: u8[]): i32 {
   };
 }
 
+// Strip the record ending and the first NUL as Git does for newline input.
+function input_name(own bytes: u8[], input_term: u8): (string, boolean) {
+  let end = bytes.len();
+  if (end > 0 && bytes[end - 1] == input_term) {
+    end -= 1;
+    if (input_term == 10 && end > 0 && bytes[end - 1] == 13) {
+      end -= 1;
+    }
+  }
+  let empty = input_term == 10 && end == 0;
+  if (input_term == 10) {
+    let nul = __memchr_bytes(bytes, 0, 0);
+    if (nul >= 0 && nul < end) {
+      end = nul;
+    }
+  }
+  return (unsafe { string_from_bytes_unchecked(bytes.truncate(end)) }, empty);
+}
+
+// Git's quoted list paths use the C control escapes and three octal digits.
+function list_path(line: string): Option[string] {
+  if (!line.starts_with("\"")) {
+    return Some(line);
+  }
+  let bytes: u8[] = [];
+  let i = 1;
+  while (i < line.len()) {
+    let c = line[i];
+    i += 1;
+    if (c == 34u8) {
+      let nul = __memchr_bytes(bytes, 0, 0);
+      if (nul >= 0) {
+        bytes = bytes.truncate(nul);
+      }
+      return Some(unsafe { string_from_bytes_unchecked(bytes) });
+    }
+    if (c == 92u8) {
+      if (i == line.len()) {
+        return None;
+      }
+      let esc = line[i];
+      i += 1;
+      if (esc >= b'0' && esc <= b'3' && i + 1 < line.len() && line[i] >= b'0' && line[i] <= b'7' && line[i + 1] >= b'0' && line[i + 1] <= b'7') {
+        c = (esc - b'0') * 64u8 + (line[i] - b'0') * 8u8 + (line[i + 1] - b'0');
+        i += 2;
+      } else {
+        c = match (esc) { b'a' => 7u8, b'b' => 8u8, b't' => 9u8, b'n' => 10u8, b'v' => 11u8, b'f' => 12u8, b'r' => 13u8, 34u8 => 34u8, 92u8 => 92u8, _ => 0u8 };
+        if (c == 0u8) {
+          return None;
+        }
+      }
+    }
+    bytes = bytes.append(c);
+  }
+  return None;
+}
+
+function hash_file(a: HashArgs, repo: refs.Repo[], path: string, shown: string): i32 {
+  let body = match (read_file_bytes(path)) {
+    Ok(bytes) => bytes,
+    Err(e) => {
+      let name = if (a.stdin_paths) { shown.bytes() } else { shown_path(repo, shown).bytes() };
+      for i in 0..name.len() {
+        if (name[i] < 32u8 && name[i] != 10u8 && name[i] != 9u8 || name[i] == 127u8) {
+          name = name.with(i, b'?');
+        }
+      }
+      return fatal("could not open '" + unsafe { string_from_bytes_unchecked(name) } + "' for reading: " + why(e));
+    },
+  };
+  return hash_one(a, repo, body);
+}
+
+function hash_stdin_paths(a: HashArgs, repo: refs.Repo[]): i32 {
+  let reader = io_buffered.byte_line_reader_new(stdin(), 10, 65536);
+  loop {
+    let Ok((record, next)) = reader.next_line_bytes() else {
+      return 0;
+    };
+    reader = next;
+    let Some(bytes) = record else {
+      return 0;
+    };
+    let Some(name) = list_path(input_name(bytes, 10u8).0) else {
+      return fatal("line is badly quoted");
+    };
+    let path = if (repo.len() > 0 && repo[0].prefix != "" && name != "" && !name.starts_with("/")) { repo[0].top + "/" + name } else { name };
+    let status = hash_file(a, repo, path, name);
+    if (status != 0) {
+      return status;
+    }
+  }
+}
+
 function hash_object(argv: string[]): i32 {
   let a = hash_args(argv);
   if (a.bad.len() > 0) {
@@ -203,6 +303,14 @@ function hash_object(argv: string[]): i32 {
     return 128;
   }
   let repo = setup.repo;
+  if (a.stdin_paths) {
+    if (a.stdin || a.files.len() > 0) {
+      eprint(if (a.stdin) { "error: Can't use --stdin-paths with --stdin" } else { "error: Can't specify files with --stdin-paths" });
+      eprint(HASH_USAGE);
+      return 129;
+    }
+    return hash_stdin_paths(a, repo);
+  }
   if (a.stdin) {
     let body = match (io.read_all_stdin_bytes()) {
       Ok(bytes) => bytes,
@@ -216,13 +324,7 @@ function hash_object(argv: string[]): i32 {
     }
   }
   for file in a.files {
-    let body = match (read_file_bytes(file)) {
-      Ok(bytes) => bytes,
-      Err(e) => {
-        return fatal("could not open '" + shown_path(repo, file) + "' for reading: " + why(e));
-      },
-    };
-    let status = hash_one(a, repo, body);
+    let status = hash_file(a, repo, file, file);
     if (status != 0) {
       return status;
     }
@@ -416,21 +518,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
       }
       return 0;
     };
-    let end = bytes.len();
-    if (end > 0 && bytes[end - 1] == input_term) {
-      end -= 1;
-      if (input_term == 10 && end > 0 && bytes[end - 1] == 13) {
-        end -= 1;
-      }
-    }
-    let empty = input_term == 10 && end == 0;
-    if (input_term == 10) {
-      let nul = __memchr_bytes(bytes, 0, 0);
-      if (nul >= 0 && nul < end) {
-        end = nul;
-      }
-    }
-    let name = unsafe { string_from_bytes_unchecked(bytes.truncate(end)) };
+    let (name, empty) = input_name(bytes, input_term);
     if (!commands) {
       s = batch_object(r, s, name, contents, output_term);
       continue;
@@ -914,9 +1002,72 @@ function show_gitdir(argv: string[], index: i32, cwd: string): i32 {
   }
 }
 
+struct RefExclusions { patterns: string[], hidden: string[], configured: boolean, namespace: string }
+
+function no_exclusions(): RefExclusions {
+  return RefExclusions { patterns: [], hidden: [], configured: false, namespace: "" };
+}
+
+function hidden_refs(r: refs.Repo, excludes: RefExclusions, section: string): Result[RefExclusions, string] {
+  if (section != "fetch" && section != "receive" && section != "uploadpack") {
+    return Err("fatal: unsupported section for hidden refs: " + section);
+  }
+  if (excludes.configured) {
+    return Err("fatal: --exclude-hidden= passed more than once");
+  }
+  let hidden: string[] = [];
+  let key = section + ".hiderefs";
+  for entry in r.config.entries {
+    if (entry.name == "transfer.hiderefs" || entry.name == key) {
+      if (entry.bare) {
+        return Err("error: " + config.missing_value(entry) + "\nfatal: " + r.config.bad(entry));
+      }
+      let end = entry.value.len();
+      while (end > 0 && entry.value[end - 1] == b'/') {
+        end -= 1;
+      }
+      hidden = hidden.append(objects.part(entry.value, 0, end));
+    }
+  }
+  let namespace = "";
+  for part in env("GIT_NAMESPACE").unwrap_or("").split("/") {
+    if (part != "") {
+      namespace += "refs/namespaces/" + part + "/";
+    }
+  }
+  return Ok(RefExclusions { ...excludes, hidden: hidden, configured: r.config.entries.len() > 0, namespace: namespace });
+}
+
+function excluded_ref(excludes: RefExclusions, name: string): boolean {
+  if (excludes.patterns.any((glob: string): boolean => attr.wildmatch_string(glob, name))) {
+    return true;
+  }
+  let i = excludes.hidden.len();
+  while (i > 0) {
+    i -= 1;
+    let rule = excludes.hidden[i];
+    let negative = rule.starts_with("!");
+    let at = if (negative) { 1 } else { 0 };
+    let start = 0;
+    if (at < rule.len() && rule[at] == b'^') {
+      at += 1;
+    } else if (name.starts_with(excludes.namespace)) {
+      start = excludes.namespace.len();
+    } else {
+      continue;
+    }
+    let prefix = objects.part(rule, at, rule.len());
+    let subject = objects.part(name, start, name.len());
+    if (subject.starts_with(prefix) && (subject.len() == prefix.len() || subject[prefix.len()] == b'/')) {
+      return !negative;
+    }
+  }
+  return false;
+}
+
 // Namespace selectors trim their prefix before displaying or excluding a ref.
 // --all and --glob match exclusions against full ref names.
-function show_refs(r: refs.Repo, p0: RevParse, option: string, value: Option[string], excludes: string[]): RevParse {
+function show_refs(r: refs.Repo, p0: RevParse, option: string, value: Option[string], excludes: RefExclusions): RevParse {
   let prefix = if (option == "--all" || option == "--glob") { "" } else { ref_option(option) };
   let pattern = "";
   if let Some(glob) = value {
@@ -929,8 +1080,62 @@ function show_refs(r: refs.Repo, p0: RevParse, option: string, value: Option[str
   for ref in refs.all_refs(r) {
     if (ref.name.starts_with(prefix) && (pattern == "" || attr.wildmatch_string(pattern, ref.name))) {
       let name = objects.part(ref.name, prefix.len(), ref.name.len());
-      if (!excludes.any((glob: string): boolean => attr.wildmatch_string(glob, name))) {
+      if (!excluded_ref(excludes, name)) {
         p = show_rev(r, p, ref.hash, name, false);
+      }
+    }
+  }
+  return p;
+}
+
+// Each worktree has its own bisect terms. Git reads two LF-terminated
+// records, accepting the second record without a final newline.
+function bisect_terms(r: refs.Repo): Result[string[], string] {
+  let file = "/BISECT_TERMS";
+  let displayed = if (r.prefix != "" && r.dir == r.top + "/.git") { ".git" } else { r.shown };
+  let path = displayed + file;
+  match (read_file_bytes(r.dir + file)) {
+    Ok(data) => {
+      return parse_bisect_terms(data, path);
+    },
+    Err(e) => {
+      if (errno.of(e) == errno.ENOENT) {
+        return Ok(["bad", "good"]);
+      }
+      return Err("could not read file '" + path + "': " + why(e));
+    }
+  }
+}
+
+function parse_bisect_terms(data: u8[], path: string): Result[string[], string] {
+  let terms: string[] = [];
+  let start = 0;
+  let text = unsafe { string_from_bytes_unchecked(data) };
+  for label in ["bad", "good"] {
+    if (start >= data.len()) {
+      return Err("could not read " + label + " term from file '" + path + "'");
+    }
+    let end = __memchr_bytes(data, 10, start);
+    if (end < 0) {
+      end = data.len();
+    }
+    let term_end = start;
+    while (term_end < end && data[term_end] != 0u8) {
+      term_end += 1;
+    }
+    terms = terms.append(objects.part(text, start, term_end));
+    start = end + 1;
+  }
+  return Ok(terms);
+}
+
+function show_bisect(r: refs.Repo, p: RevParse, terms: string[], excludes: RefExclusions): RevParse {
+  let all = refs.all_refs(r);
+  for i in 0..2 {
+    let prefix = "refs/bisect/" + terms[i];
+    for ref in all {
+      if (ref.name.starts_with(prefix) && (i == 1 || !excluded_ref(excludes, ref.name))) {
+        p = show_rev(r, p, ref.hash, ref.name, i == 1);
       }
     }
   }
@@ -969,7 +1174,7 @@ function rev_parse(argv: string[]): i32 {
   let dashdash = argv.contains("--");
   let options = true;
   let as_is = 0;
-  let excludes: string[] = [];
+  let excludes = no_exclusions();
   let i = start;
   while (i < argv.len()) {
     let x = argv[i];
@@ -1043,15 +1248,37 @@ function rev_parse(argv: string[]): i32 {
         p = RevParse { ...p, sq: true };
       } else if (x == "--not") {
         p = RevParse { ...p, reversed: !p.reversed };
+      } else if (x == "--bisect") {
+        match (bisect_terms(r)) {
+          Ok(terms) => {
+            p = show_bisect(r, p, terms, excludes);
+          },
+          Err(message) => {
+            return fatal(message);
+          }
+        }
       } else if (x.starts_with("--exclude=")) {
-        excludes = excludes.append(objects.part(x, "--exclude=".len(), x.len()));
-      } else if (ref_option(x) != "") {
-        p = show_refs(r, p, x, None, excludes);
-        excludes = [];
-      } else if (x.starts_with("--branches=") || x.starts_with("--tags=") || x.starts_with("--remotes=") || x.starts_with("--glob=")) {
-        let eq = x.index_of("=").unwrap_or(0);
-        p = show_refs(r, p, objects.part(x, 0, eq), Some(objects.part(x, eq + 1, x.len())), excludes);
-        excludes = [];
+        excludes = RefExclusions { ...excludes, patterns: excludes.patterns.append(objects.part(x, "--exclude=".len(), x.len())) };
+      } else if (x.starts_with("--exclude-hidden=")) {
+        match (hidden_refs(r, excludes, objects.part(x, "--exclude-hidden=".len(), x.len()))) {
+          Ok(updated) => {
+            excludes = updated;
+          },
+          Err(message) => {
+            eprint(message);
+            return 128;
+          }
+        }
+      } else if (ref_option(x) != "" || x.starts_with("--branches=") || x.starts_with("--tags=") || x.starts_with("--remotes=") || x.starts_with("--glob=")) {
+        let eq = x.index_of("=").unwrap_or(x.len());
+        let option = objects.part(x, 0, eq);
+        if (excludes.configured && option != "--all" && option != "--glob") {
+          eprint("error: options '--exclude-hidden' and '" + option + "' cannot be used together");
+          return 255;
+        }
+        let value: Option[string] = if (eq < x.len()) { Some(objects.part(x, eq + 1, x.len())) } else { None };
+        p = show_refs(r, p, option, value, excludes);
+        excludes = no_exclusions();
       } else if (x.starts_with("--disambiguate=")) {
         for hash in store.disambiguate(p.store, objects.part(x, "--disambiguate=".len(), x.len())) {
           p = show_rev(r, p, hash, "", false);
@@ -1064,6 +1291,11 @@ function rev_parse(argv: string[]): i32 {
         i += 1;
       } else if (x == "--local-env-vars") {
         show_local_env();
+      } else if (x == "--absolute-git-dir") {
+        let Ok(dir) = canon.canonicalize(r.dir, canon.existing(), false) else {
+          return fatal("could not resolve Git directory: " + r.dir);
+        };
+        put_line(dir);
       } else if (x == "--git-dir") {
         put_line(r.shown);
       } else if (x == "--is-shallow-repository") {
@@ -1171,13 +1403,13 @@ function no_single(p: RevParse): i32 {
 
 // ---- ls-tree ----
 
-// The options of ls-tree. `mode` is "", "long", "name" or "object".
+// The output mode is the default, long, name, object, or a custom format.
 // `prefix` is the directory that the names are relative to, and `items`
 // are the paths from the top of the worktree that the listing keeps.
-struct LsOpts { recurse: boolean, trees: boolean, only_trees: boolean, mode: string, zero: boolean, abbrev: i32, items: string[], prefix: string }
+struct LsOpts { format: string, recurse: boolean, trees: boolean, only_trees: boolean, mode: string, zero: boolean, abbrev: i32, items: string[], prefix: string }
 
 // The lines of a tree so far, and the store after the reads.
-struct Listing { store: store.Store, out: u8[], ok: boolean }
+struct Listing { store: store.Store, out: u8[], ok: boolean, failure: string }
 
 // The size column of `ls-tree -l`: seven places, or `-` for an entry that
 // is not a blob.
@@ -1186,7 +1418,7 @@ function size_column(st: store.Store, e: objects.TreeEntry): (store.Store, strin
     return (st, "       -");
   }
   let got = store.info(st, e.hash);
-  let size = if (got.why.len() == 0) { got.size.to_string() } else { "-" };
+  let size = if (got.why.len() == 0) { got.size.to_string() } else { "BAD" };
   return (got.store, " " + size.pad_start_str(7, " "));
 }
 
@@ -1281,20 +1513,88 @@ function relative_to(path: u8[], prefix: string): u8[] {
   return out.concat(rest);
 }
 
+// Expand a custom format after path selection, so a bad atom in an empty
+// listing produces no diagnostic. A custom path stays quoted even with -z.
+function ls_formatted(own l: Listing, e: objects.TreeEntry, name: u8[], hash: string, format: string, end: u8): Listing {
+  let line: u8[] = [];
+  let i = 0;
+  while (i < format.len()) {
+    if (format[i] != b'%') {
+      line = line.append(format[i]);
+      i += 1;
+      continue;
+    }
+    let start = i + 1;
+    i = start;
+    if (i < format.len() && format[i] == b'%') {
+      line = line.append(b'%');
+      i += 1;
+    } else if (i < format.len() && format[i] == b'n') {
+      line = line.append(b'\n');
+      i += 1;
+    } else if (i + 2 < format.len() && format[i] == b'x' && objects.hex_digit(format[i + 1]) >= 0 && objects.hex_digit(format[i + 2]) >= 0) {
+      line = line.append((objects.hex_digit(format[i + 1]) * 16 + objects.hex_digit(format[i + 2])) as u8);
+      i += 3;
+    } else if (i == format.len() || format[i] != b'(') {
+      return Listing { ...l, failure: "bad ls-tree format: element '" + objects.part(format, start, format.len()) + "' does not start with '('" };
+    } else {
+      i += 1;
+      while (i < format.len() && format[i] != b')') {
+        i += 1;
+      }
+      if (i == format.len()) {
+        return Listing { ...l, failure: "bad ls-tree format: element '" + objects.part(format, start, i) + "' does not end in ')'" };
+      }
+      let atom = objects.part(format, start + 1, i);
+      i += 1;
+      let kind = objects.entry_kind(e.mode);
+      if (atom == "path") {
+        line = line.concat(objects.quoted(name));
+      } else if (atom == "objectname") {
+        line = line.concat(hash.bytes());
+      } else if (atom == "objectmode") {
+        line = line.concat(e.mode.pad_start_str(6, "0").bytes());
+      } else if (atom == "objecttype") {
+        line = line.concat(kind.bytes());
+      } else if (atom == "objectsize" || atom == "objectsize:padded") {
+        let size = "-";
+        if (kind == "blob") {
+          let got = store.info(l.store, e.hash);
+          l = Listing { ...l, store: got.store };
+          if (got.why.len() > 0) {
+            return Listing { ...l, failure: "could not get object info about '" + e.hash + "'" };
+          }
+          size = got.size.to_string();
+        }
+        if (atom == "objectsize:padded") {
+          size = size.pad_start_str(7, " ");
+        }
+        line = line.concat(size.bytes());
+      } else {
+        return Listing { ...l, failure: "bad ls-tree format: %(" + atom + ")" };
+      }
+    }
+  }
+  return Listing { ...l, out: ls_out(l.out, "", line, end) };
+}
+
 // Adds the line of the entry `e`, whose path from the top is `path`.
 function ls_line(own l: Listing, e: objects.TreeEntry, path: u8[], o: LsOpts): Listing {
   let out = l.out;
   let st = l.store;
   let ok = l.ok;
   let name = relative_to(path, o.prefix);
-  let shown = if (o.zero) { name } else { objects.quoted(name) };
   let end: u8 = if (o.zero) { 0 } else { b'\n' };
   let hash = if (o.abbrev > 0) { refs.short_of(st, e.hash, o.abbrev) } else { e.hash };
+  if (o.mode == "format") {
+    return ls_formatted(l, e, name, hash, o.format, end);
+  }
+  let shown = if (o.zero) { name } else { objects.quoted(name) };
   if (o.mode == "name") {
-    return Listing { store: st, out: ls_out(out, "", shown, end), ok: ok };
+    return Listing { store: st, out: ls_out(out, "", shown, end), ok: ok, failure: "" };
   }
   if (o.mode == "object") {
-    return Listing { store: st, out: ls_out(out, hash, [], end), ok: ok };
+    return Listing { store: st, out: ls_out(out, hash, [], end), ok: ok, failure: "" };
   }
   let head = objects.entry_head(objects.TreeEntry { ...e, hash: hash });
   if (o.mode == "long") {
@@ -1302,7 +1602,7 @@ function ls_line(own l: Listing, e: objects.TreeEntry, path: u8[], o: LsOpts): L
     st = after;
     head += column;
   }
-  return Listing { store: st, out: ls_out(out, head, shown, end), ok: ok };
+  return Listing { store: st, out: ls_out(out, head, shown, end), ok: ok, failure: "" };
 }
 
 // True if one of `items` is the path `path`, or is below the directory
@@ -1377,21 +1677,27 @@ function ls_walk(own l: Listing, hash: string, base: u8[], all_in: boolean, o: L
     Err(why) => Err(why),
   };
   let Ok(list) = entries else {
-    return Listing { store: got.store, out: out, ok: false };
+    return Listing { store: got.store, out: out, ok: false, failure: "" };
   };
   let all = all_in || o.items.len() == 0 || inside_item(o.items, base);
-  let now = Listing { store: got.store, out: out, ok: ok };
+  let now = Listing { store: got.store, out: out, ok: ok, failure: "" };
   for e in list {
     let path = base.concat(e.name);
     let is_tree = e.mode == "40000";
     if (all || item_matches(o.items, path, is_tree)) {
       let into = is_tree && goes_into(o, path);
-      let shown = if (is_tree) { !into || o.trees } else { !o.only_trees };
+      let shown = if (is_tree) { !into || o.trees } else { !o.only_trees || e.mode == "160000" };
       if (shown) {
         now = ls_line(now, e, path, o);
       }
+      if (now.failure.len() > 0) {
+        return now;
+      }
       if (into) {
         now = ls_walk(now, e.hash, path.append(b'/'), all, o);
+        if (now.failure.len() > 0) {
+          return now;
+        }
       }
     }
   }
@@ -1473,18 +1779,33 @@ function item_of(prefix: string, arg: string, repo: refs.Repo): Result[string, s
   return if (absolute) { absolute_item("/" + normalized, arg, repo) } else { Ok(normalized) };
 }
 
+const LS_TREE_USAGE: string = "usage: git ls-tree [<options>] <tree-ish> [<path>...]\n\n    -d                    only show trees\n    -r                    recurse into subtrees\n    -t                    show trees when recursing\n    -z                    terminate entries with NUL byte\n    -l, --long            include object size\n    --name-only           list only filenames\n    --name-status         list only filenames\n    --object-only         list only objects\n    --[no-]full-name      use full path names\n    --[no-]full-tree      list entire tree; not just current directory (implies --full-name)\n    --format <format>     format to use for the output\n    --[no-]abbrev[=<n>]   use <n> digits to display object names\n";
+
+function ls_mode_compatible(previous: string, next: string): boolean {
+  if (previous == "" || previous == next || (previous == "-l" || previous == "--long") && (next == "-l" || next == "--long")) {
+    return true;
+  }
+  eprint("error: options '" + next + "' and '" + previous + "' cannot be used together");
+  return false;
+}
+
 function ls_tree(argv: string[]): i32 {
   let (repo, status) = repo_or_fail();
   if (status != 0) {
     return status;
   }
   let r = repo[0];
-  let o = LsOpts { recurse: false, trees: false, only_trees: false, mode: "", zero: false, abbrev: 0, items: [], prefix: "" };
+  let o = LsOpts { format: "", recurse: false, trees: false, only_trees: false, mode: "", zero: false, abbrev: 0, items: [], prefix: "" };
   let full_name = r.prefix.len() == 0;
   let full_tree = false;
   let names: string[] = [];
   let flags = true;
-  for x in argv {
+  let selected = "";
+  let formatted = false;
+  let arg = 0;
+  while (arg < argv.len()) {
+    let x = argv[arg];
+    arg += 1;
     if (flags && x == "--") {
       flags = false;
     } else if (flags && x.starts_with("-") && x.len() > 1 && !x.starts_with("--")) {
@@ -1497,6 +1818,12 @@ function ls_tree(argv: string[]): i32 {
         } else if (c == b'd') {
           o = LsOpts { ...o, only_trees: true };
         } else if (c == b'l') {
+          if (!ls_mode_compatible(selected, "-l")) {
+            return 129;
+          }
+          if (selected == "") {
+            selected = "-l";
+          }
           o = LsOpts { ...o, mode: "long" };
         } else if (c == b'z') {
           o = LsOpts { ...o, zero: true };
@@ -1504,12 +1831,25 @@ function ls_tree(argv: string[]): i32 {
           return usage();
         }
       }
-    } else if (flags && x == "--long") {
-      o = LsOpts { ...o, mode: "long" };
-    } else if (flags && (x == "--name-only" || x == "--name-status")) {
-      o = LsOpts { ...o, mode: "name" };
-    } else if (flags && x == "--object-only") {
-      o = LsOpts { ...o, mode: "object" };
+    } else if (flags && (x == "--long" || x == "--name-only" || x == "--name-status" || x == "--object-only")) {
+      if (!ls_mode_compatible(selected, x)) {
+        return 129;
+      }
+      if (selected == "") {
+        selected = x;
+      }
+      let mode = if (x == "--long") { "long" } else if (x == "--object-only") { "object" } else { "name" };
+      o = LsOpts { ...o, mode: mode };
+    } else if (flags && (x == "--format" || x.starts_with("--format="))) {
+      if (x == "--format" && arg == argv.len()) {
+        eprint("error: option `format' requires a value");
+        return 129;
+      }
+      formatted = true;
+      o = LsOpts { ...o, format: if (x == "--format") { argv[arg] } else { objects.part(x, 9, x.len()) } };
+      if (x == "--format") {
+        arg += 1;
+      }
     } else if (flags && x == "--full-name") {
       full_name = true;
     } else if (flags && x == "--full-tree") {
@@ -1535,8 +1875,23 @@ function ls_tree(argv: string[]): i32 {
       names = names.append(x);
     }
   }
+  if (formatted) {
+    if (selected != "") {
+      eprint("fatal: --format can't be combined with other format-altering options\n\n" + LS_TREE_USAGE);
+      return 129;
+    }
+    let mode = match (o.format) {
+      "%(path)" => "name",
+      "%(objectname)" => "object",
+      "%(objectmode) %(objecttype) %(objectname)%x09%(path)" => "",
+      "%(objectmode) %(objecttype) %(objectname) %(objectsize:padded)%x09%(path)" => "long",
+      _ => "format",
+    };
+    o = LsOpts { ...o, mode: mode };
+  }
   if (names.len() == 0) {
-    return usage();
+    eprint(LS_TREE_USAGE);
+    return 129;
   }
   if (o.only_trees && o.recurse) {
     o = LsOpts { ...o, trees: true };
@@ -1570,8 +1925,11 @@ function ls_tree(argv: string[]): i32 {
   if (top.hash.len() == 0) {
     return fatal("not a tree object");
   }
-  let listed = ls_walk(Listing { store: top.store, out: [], ok: true }, top.hash, [], false, o);
+  let listed = ls_walk(Listing { store: top.store, out: [], ok: true, failure: "" }, top.hash, [], false, o);
   put(listed.out);
+  if (listed.failure != "") {
+    return fatal(listed.failure);
+  }
   if (!listed.ok) {
     return fatal("unable to read a tree of " + names[0]);
   }

@@ -6539,8 +6539,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    bl __fn___fern_proc_fork\n");
     s = arm64_fork_mark(s);
     s = s.write("    str x0, [sp, #-16]!\n");
-  } else if (ir.is_proc_wait_op(o.kind_tag)) {
-    s = emit_proc_wait(s, ir.kind_name(o.kind_tag));
   } else if (o.kind_tag == ir.K_WORKER_REGION) {
     s = s.need("worker_region");
     s = s.write("    bl __fn___fern_worker_region\n    ldr x1, [sp], #16\n");
@@ -6878,12 +6876,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.need("writer_nonblocking");
     s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
     s = s.write("    bl __fn___fern_writer_nonblocking\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_SLEEP_MS) {
-    s = s.need("sleep_ms");
-    s = s.write("    bl __fn___fern_sleep_ms\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_SLEEP_NS) {
-    s = s.need("sleep_ns");
-    s = s.write("    bl __fn___fern_sleep_ns\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
   } else if (o.kind_tag == ir.K_DYN_BOX) {
     s = emit_arm64_op_dyn_box(o, s);
   } else {
@@ -8423,15 +8415,6 @@ function emit_arm64_quarantine_data(s: asmcore.EmitState): asmcore.EmitState {
     }
   }
   return s;
-}
-
-// A wait builtin pops its pid argument after the call. proc_wait_any has none.
-function emit_proc_wait(s: asmcore.EmitState, name: string): asmcore.EmitState {
-  let pop = "    add sp, sp, #16\n";
-  if (name == "proc_wait_any") {
-    pop = "";
-  }
-  return s.need(name).write("    bl __fn___fern_" + name + "\n" + pop + "    str x0, [sp, #-16]!\n");
 }
 
 function emit_proc_wait_runtime(s: asmcore.EmitState): asmcore.EmitState {

@@ -13549,8 +13549,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    pushq (%rax)\n");
   } else if (o.kind_tag == ir.K_WORKER_UNMAP) {
     s = emit_worker_unmap(s);
-  } else if (ir.is_proc_wait_op(o.kind_tag)) {
-    s = emit_proc_wait(s, ir.kind_name(o.kind_tag));
   } else if (o.kind_tag >= ir.K_OPEN_DIR && o.kind_tag <= ir.K_DIR_OPEN_FILE) {
     s = emit_dir_op(o, s);
   } else if (o.kind_tag == ir.K_DISABLE_CORE_DUMPS) {
@@ -13865,12 +13863,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.need("heap");
     s = s.need("reader");
     s = s.need("writer_nonblocking");
-  } else if (o.kind_tag == ir.K_SLEEP_MS) {
-    s = s.write("    call __fn___fern_sleep_ms\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("sleep_ms");
-  } else if (o.kind_tag == ir.K_SLEEP_NS) {
-    s = s.write("    call __fn___fern_sleep_ns\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("sleep_ns");
   } else if (o.kind_tag == ir.K_DYN_BOX) {
     s = emit_ir_op_dyn_box(o, s);
   } else {
@@ -14072,15 +14064,6 @@ function worker_reap_census(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    movq " + off + "(%rax), %rcx\n    addq %rcx, " + lc_counters()[k] + "(%rip)\n");
   }
   return s.write("    popq %rcx\n" + done.name + ":\n");
-}
-
-// A wait builtin pops its pid argument after the call. proc_wait_any has none.
-function emit_proc_wait(s: asmcore.EmitState, name: string): asmcore.EmitState {
-  let pop = "    addq $8, %rsp\n";
-  if (name == "proc_wait_any") {
-    pop = "";
-  }
-  return s.write("    call __fn___fern_" + name + "\n" + pop + "    pushq %rax\n").need(name);
 }
 
 function emit_proc_wait_runtime(s: asmcore.EmitState): asmcore.EmitState {

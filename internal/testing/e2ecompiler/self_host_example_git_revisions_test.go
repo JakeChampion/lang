@@ -207,6 +207,25 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				compare(sub, "rev-parse --git-dir --resolve-git-dir .git")
 				compare(repo, "rev-parse --sq --resolve-git-dir .git --resolve-git-dir ./.git")
 			})
+			t.Run("absolute git directory", func(t *testing.T) {
+				compare(repo, "rev-parse --git-dir --absolute-git-dir")
+				compare(filepath.Join(repo, "sub"), "rev-parse --sq --absolute-git-dir")
+				outside := t.TempDir()
+				if err := os.Symlink(filepath.Join(repo, ".git"), filepath.Join(outside, "repo-link")); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("GIT_DIR", "repo-link")
+				compare(outside, "rev-parse --git-dir --absolute-git-dir")
+				t.Setenv("GIT_DIR", "link-file")
+				for _, contents := range []string{"gitdir: repo-link\r\n", "invalid", "gitdir: missing\n", "gitdir: \n"} {
+					if err := os.WriteFile(filepath.Join(outside, "link-file"), []byte(contents), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					compare(outside, "rev-parse --git-dir --absolute-git-dir HEAD")
+				}
+				t.Setenv("GIT_DIR", ".")
+				compare(outside, "rev-parse --absolute-git-dir")
+			})
 			t.Run("byte-valued working directory", func(t *testing.T) {
 				dir := filepath.Join(repo, "dir-\xff", "sub-\xfe")
 				if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -267,6 +286,45 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					gitCompare(t, oracle, port, repo, "", "log", "-g", "--format=%gD|%gs")
 					gitCompare(t, oracle, port, repo, "", "rev-parse", "HEAD@{0}")
 					gitCompare(t, oracle, port, repo, "", "rev-parse", "HEAD@{1}")
+				}
+			})
+			t.Run("bisect terms and exclusions", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				for _, name := range []string{"bad", "bad-old", "good-1", "broken", "working-1", "skip-1"} {
+					if _, stderr, code := oracle.run(t, work, "", "update-ref", "refs/bisect/"+name, "HEAD"); code != 0 {
+						t.Fatal(stderr)
+					}
+				}
+				check := func() {
+					t.Helper()
+					for _, opts := range []string{"--bisect", "--symbolic --bisect", "--not --bisect", "--symbolic --exclude=* --bisect --all"} {
+						compare(work, "rev-parse "+opts)
+					}
+				}
+				check()
+				for _, terms := range []string{"broken\nworking", "good\ngood\n", "bad\n", ""} {
+					if err := os.WriteFile(filepath.Join(work, ".git", "BISECT_TERMS"), []byte(terms), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					check()
+				}
+			})
+			t.Run("hidden reference selectors", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				for _, pair := range [][2]string{{"transfer.hideRefs", "refs/heads///"}, {"fetch.hideRefs", "!refs/heads/side"}, {"receive.hideRefs", "refs/tags"}} {
+					if _, stderr, code := oracle.run(t, work, "", "config", "--add", pair[0], pair[1]); code != 0 {
+						t.Fatal(stderr)
+					}
+				}
+				for _, opts := range []string{
+					"--exclude-hidden=fetch --all --all", "--exclude-hidden=receive --glob=tags/*",
+					"--exclude-hidden=fetch --tags", "--exclude-hidden=uploadpack --branches=side",
+					"--exclude-hidden=fetch --bisect --exclude-hidden=receive", "--exclude-hidden=unknown",
+					"--exclude=refs/tags/* --exclude-hidden=fetch --glob=refs/* --all",
+				} {
+					compare(work, "rev-parse --symbolic "+opts)
 				}
 			})
 			t.Run("short reference names", func(t *testing.T) {
