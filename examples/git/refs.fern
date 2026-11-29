@@ -20,7 +20,7 @@ import "./store";
 // end, or "". `top` is the top of the worktree, or "" for a bare
 // repository that `GIT_DIR` names. `algo` is the hash of the names of the objects.
 // `packed` holds the refs of the file `packed-refs`.
-pub struct Repo { version: i64, abbrev: Result[i32, string], dir: string, common: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
+pub struct Repo { version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[boolean, string], dir: string, common: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
 
 pub function (r: Repo) objects(): string {
   return r.common + "/objects";
@@ -101,18 +101,17 @@ function common_of(dir: string): string {
   };
 }
 
-// The git directory that the entry `.git` of `top` names, or "".
-function git_dir_of(top: string): string {
+// A directory without a repository lets discovery continue at its parent.
+// A gitfile names a specific repository, so an invalid file ends discovery.
+function git_dir_of(top: string): Result[string, string] {
   let entry = top + "/.git";
-  if (is_dir(entry)) {
-    return entry;
+  let Ok(st) = stat(entry) else {
+    return Ok("");
+  };
+  if (st.is_file) {
+    return resolve_gitdir(entry, "");
   }
-  if let Ok(line) = read_path_record(entry) {
-    if (line.starts_with("gitdir: ")) {
-      return joined(top, objects.part(line, 8, line.len()));
-    }
-  }
-  return "";
+  return Ok(if (st.is_dir && gitdir_signature(entry, "")) { entry } else { "" });
 }
 
 // The path `path` with no `.` part, and with no `..` part after a name.
@@ -152,7 +151,7 @@ function repo_at(dir: string, prefix: string, shown: string, top: string): Resul
   let cfg = config.read(common + "/config", config_name(dir, common, top));
   let version = cfg.repository_version()?;
   let width = objects.width_of(cfg.get("extensions.objectformat").unwrap_or(""));
-  return Ok(Repo { version: version, abbrev: cfg.abbrev(width), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
+  return Ok(Repo { version: version, abbrev: cfg.abbrev(width), warn_ambiguous: cfg.warn_ambiguous_refs(), dir: dir, common: common, prefix: prefix, shown: shown, top: top, config: cfg, width: width, packed: packed_refs(common, width) });
 }
 
 function valid_head(head: string): boolean {
@@ -248,7 +247,7 @@ pub function resolve_gitdir(name: string, cwd: string): Result[string, string] {
 // Open the repository at this exact worktree. A submodule can have a
 // .git directory or a .git file that points into the parent's module store.
 pub function checkout_at(top: string): Option[Repo] {
-  let dir = git_dir_of(top);
+  let dir = git_dir_of(top).unwrap_or("");
   if (dir == "" || !is_file(dir + "/HEAD")) {
     return None;
   }
@@ -276,10 +275,16 @@ const NOT_A_REPOSITORY: string = "fatal: not a git repository (or any of the par
 // the worktree of a `GIT_DIR` that is not bare.
 pub function find(required: boolean): Result[Repo, string] {
   let here = canon.current_dir();
-  if let Some(dir) = env("GIT_DIR") {
-    if (!is_dir(dir)) {
-      return Err(if (required) { "fatal: not a git repository: '" + dir + "'" } else { "" });
-    }
+  if let Some(name) = env("GIT_DIR") {
+    let dir = match (resolve_gitdir(name, "")) {
+      Ok(path) => path,
+      Err(message) => {
+        if (is_file(name)) {
+          return Err("fatal: " + message);
+        }
+        return Err(if (required) { "fatal: not a git repository: '" + name + "'" } else { "" });
+      },
+    };
     let r = repo_at(dir, "", dir, "")?;
     if (r.config.flag("core.bare", false)) {
       return Ok(r);
@@ -297,7 +302,10 @@ pub function find(required: boolean): Result[Repo, string] {
   };
   let top = cwd;
   while (true) {
-    let dir = git_dir_of(top);
+    let dir = match (git_dir_of(top)) {
+      Ok(path) => path,
+      Err(message) => { return Err("fatal: " + message); },
+    };
     if (dir.len() > 0) {
       let prefix = if (top == cwd) { "" } else { objects.part(cwd, top.len() + 1, cwd.len()) + "/" };
       let shown = if (top == cwd && dir == top + "/.git") { ".git" } else { dir };
@@ -388,15 +396,50 @@ function top_ref(name: string): boolean {
 // The full names that git tries for `name`, in order: the name, then the
 // name under `refs/`, `refs/tags/`, `refs/heads/` and `refs/remotes/`, and
 // the HEAD of a remote.
+const RULE_PREFIXES: string[] = ["", "refs/", "refs/tags/", "refs/heads/", "refs/remotes/", "refs/remotes/"];
+
+function rule_name(name: string, i: i32): string {
+  return RULE_PREFIXES[i] + name + (if (i == 5) { "/HEAD" } else { "" });
+}
+
 pub function rule_names(name: string): string[] {
   let tries: string[] = [];
-  if (top_ref(name) || name.starts_with("refs/")) {
-    tries = tries.append(name);
+  let first = if (top_ref(name) || name.starts_with("refs/")) { 0 } else { 1 };
+  for i in first..RULE_PREFIXES.len() {
+    tries = tries.append(rule_name(name, i));
   }
-  for dir in ["refs/", "refs/tags/", "refs/heads/", "refs/remotes/"] {
-    tries = tries.append(dir + name);
+  return tries;
+}
+
+// Try the most specific expansion first. A loose abbreviation only has
+// to avoid names that Git would resolve before the matching rule.
+pub function shorten_ref(r: Repo, full: string, strict: boolean): string {
+  let i = RULE_PREFIXES.len();
+  while (i > 1) {
+    i -= 1;
+    let prefix = RULE_PREFIXES[i];
+    if (!full.starts_with(prefix) || i == 5 && !full.ends_with("/HEAD")) {
+      continue;
+    }
+    let end = full.len() - (if (i == 5) { 5 } else { 0 });
+    if (end <= prefix.len()) {
+      continue;
+    }
+    let name = objects.part(full, prefix.len(), end);
+    let limit = if (strict) { RULE_PREFIXES.len() } else { i };
+    let first = if (top_ref(name) || name.starts_with("refs/")) { 0 } else { 1 };
+    let ambiguous = false;
+    for j in first..limit {
+      if (i != j && resolve_ref(r, rule_name(name, j)).hash != "") {
+        ambiguous = true;
+        break;
+      }
+    }
+    if (!ambiguous) {
+      return name;
+    }
   }
-  return tries.append("refs/remotes/" + name + "/HEAD");
+  return full;
 }
 
 // The refs that a short name means: the hash and the full name of the

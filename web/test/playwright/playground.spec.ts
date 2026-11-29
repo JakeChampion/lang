@@ -200,9 +200,11 @@ test("Run (wasm) reports compile errors instead of output", async ({
   });
 });
 
+// Each HTTP run compiles the handler and its platform imports in the browser.
 test("Run (wasm) runs an http handler and shows the response", async ({
   page,
 }) => {
+  test.slow();
   await gotoReady(page);
   // The http example flips the world to wasi-http and reveals the
   // request editor (default path /hello). Run (wasm) compiles the
@@ -211,7 +213,7 @@ test("Run (wasm) runs an http handler and shows the response", async ({
   await expect(page.locator("#httpReq")).toBeVisible();
   await page.locator("#runWasm").click();
   await expect(page.locator("#out")).toContainText("hello, world", {
-    timeout: 15_000,
+    timeout: 60_000,
   });
   // Status chip + the handler-set response header surface in meta.
   await expect(page.locator("#meta")).toContainText("HTTP");
@@ -220,6 +222,7 @@ test("Run (wasm) runs an http handler and shows the response", async ({
 });
 
 test("Run (wasm) http handler echoes a POST body", async ({ page }) => {
+  test.slow();
   await gotoReady(page);
   await page.locator("#example").selectOption("http");
   await expect(page.locator("#httpReq")).toBeVisible();
@@ -228,7 +231,7 @@ test("Run (wasm) http handler echoes a POST body", async ({ page }) => {
   await page.locator("#httpBody").fill("ping from playwright");
   await page.locator("#runWasm").click();
   await expect(page.locator("#out")).toContainText("ping from playwright", {
-    timeout: 15_000,
+    timeout: 60_000,
   });
 });
 

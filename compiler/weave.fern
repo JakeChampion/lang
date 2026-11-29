@@ -24,10 +24,10 @@ function users_of(u: UsedIn, name: string): string[] {
   let out: string[] = [];
   for i in 0..u.refs.len() {
     if (u.refs[i] == name && !has(out, u.users[i])) {
-      out = literate.insert_sorted(out, u.users[i]);
+      out = out.append(u.users[i]);
     }
   }
-  return out;
+  return util.sorted_strings(out);
 }
 
 function has(xs: string[], s: string): boolean {
@@ -37,14 +37,6 @@ function has(xs: string[], s: string): boolean {
     }
   }
   return false;
-}
-
-function sorted(xs: string[]): string[] {
-  let out: string[] = [];
-  for x in xs {
-    out = literate.insert_sorted(out, x);
-  }
-  return out;
 }
 
 function marker(continuation: boolean): string {
@@ -91,7 +83,7 @@ pub function weave(src: string): string {
       out = out + b.raw + "\n";
     }
   }
-  return out + index_md(src, d, u);
+  return out + index_md(d, u);
 }
 
 function body_md(d: literate.Doc, b: literate.Block): string {
@@ -115,12 +107,12 @@ function note_md(name: string, users: string[]): string {
   return "*" + label(name) + " is used in " + labels(users) + ".*\n\n";
 }
 
-function index_md(src: string, d: literate.Doc, u: UsedIn): string {
-  let names = sorted(literate.defined_chunks(d));
+function index_md(d: literate.Doc, u: UsedIn): string {
+  let names = util.sorted_strings(literate.defined_chunks(d));
   if (names.len() < 2) {
     return "";
   }
-  let unused = literate.unused_chunks(src);
+  let unused = literate.unused_chunks_of(d);
   let s = "\n## Chunk index\n\n";
   for n in names {
     let users = users_of(u, n);
@@ -165,7 +157,7 @@ pub function weave_html(src: string): string {
   return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
     + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
     + "<title>" + html_escape(html_title(d)) + "</title>\n<style>\n" + weave_css() + "</style>\n"
-    + "</head>\n<body>\n<main>\n" + toc_html(d) + body + index_html(src, d, u) + "</main>\n</body>\n</html>\n";
+    + "</head>\n<body>\n<main>\n" + toc_html(d) + body + index_html(d, u) + "</main>\n</body>\n</html>\n";
 }
 
 function chunk_html(d: literate.Doc, b: literate.Block, continuation: boolean, users: string[]): string {
@@ -229,12 +221,12 @@ function is_alphanumeric(c: u8): boolean {
   return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9';
 }
 
-function index_html(src: string, d: literate.Doc, u: UsedIn): string {
-  let names = sorted(literate.defined_chunks(d));
+function index_html(d: literate.Doc, u: UsedIn): string {
+  let names = util.sorted_strings(literate.defined_chunks(d));
   if (names.len() == 0) {
     return "";
   }
-  let unused = literate.unused_chunks(src);
+  let unused = literate.unused_chunks_of(d);
   let s = "<section class=\"chunk-index\">\n<h2 id=\"chunk-index\">Chunk index</h2>\n<ul>\n";
   for n in names {
     let users = users_of(u, n);

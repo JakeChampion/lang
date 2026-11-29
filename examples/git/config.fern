@@ -101,6 +101,9 @@ pub function integer(value: string): Result[i64, string] {
 pub function (c: Config) repository_version(): Result[i64, string] {
   let version = -1i64;
   for e in c.entries {
+    if (e.name == "extensions.partialclone" && e.bare) {
+      return Err("error: " + missing_value(e) + "\nfatal: bad config line " + e.line.to_string() + " in file " + c.file);
+    }
     if (e.name == "extensions.objectformat" || e.name == "extensions.compatobjectformat" || e.name == "extensions.refstorage") {
       let valid = if (e.name == "extensions.refstorage") { e.value == "files" || e.value == "reftable" } else { e.value == "sha1" || e.value == "sha256" };
       if (e.bare || !valid) {
@@ -222,6 +225,23 @@ pub function (e: Entry) maybe_bool(): i32 {
     Ok(n) => if (n != 0) { 1 } else { 0 },
     Err(_) => -1,
   };
+}
+
+// The settings lookup for warnAmbiguousRefs uses the last entry.
+pub function (c: Config) warn_ambiguous_refs(): Result[boolean, string] {
+  let i = c.entries.len();
+  while (i > 0) {
+    i -= 1;
+    let e = c.entries[i];
+    if (e.name == "core.warnambiguousrefs") {
+      let flag = e.maybe_bool();
+      if (flag < 0) {
+        return Err("bad boolean config value '" + e.value + "' for '" + e.name + "'");
+      }
+      return Ok(flag != 0);
+    }
+  }
+  return Ok(true);
 }
 
 // The value of `name` as a boolean, or `otherwise` when it is not set.

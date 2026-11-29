@@ -1,0 +1,162 @@
+package e2ecompiler
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// An enum result with a record payload of three or more parts goes to an area
+// of the caller's frame (docs/RESULT-AREA.md, step 2). The callee writes the
+// tag to word 0 and the fields of the payload after it. The caller reads the
+// tag and then the payload of each variant in its own branch, so neither the
+// enum nor the payload takes a box. The program covers an Option, a Result
+// with references in its payload, an enum of four variants, and a callee that
+// returns the value of a call, which tests the variant before it writes. A
+// caller that keeps the payload of `keep` whole gets it in the pair words.
+func TestSelfHostResultAreaEnum(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		t.Run(target, func(t *testing.T) {
+			src := filepath.Join(t.TempDir(), "main.fern")
+			if err := os.WriteFile(src, []byte(resultAreaEnumMain), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			stderr, code := cli.exitOfFile(t, src, target, nil, "FERN_LEAKCHECK=1", "FERN_STRICT_IR=1")
+			if code != 0 {
+				t.Errorf("exit %d, want 0 (1: a wrong value, 2: a result took a box)\n%s", code, stderr)
+			}
+			if !strings.Contains(stderr, "live_bytes=0") {
+				t.Errorf("%q, want every block freed", stderr)
+			}
+		})
+	}
+}
+
+const resultAreaEnumMain = `import "std/bench";
+
+struct Span { lo: i32, hi: i32, line: i32, ok: boolean }
+struct Tok { kind: i32, text: string, at: i32, data: u8[] }
+enum Item { Dot, Box(Span), Named(string), Count(i64) }
+
+@noinline function span(i: i32): Option[Span] {
+  if (i % 4 == 0) {
+    return None;
+  }
+  return Some(Span { lo: i, hi: i + 2, line: i / 3, ok: i % 2 == 0 });
+}
+
+@noinline function tok(i: i32, s: string, x: u8[]): Result[Tok, string] {
+  if (i % 5 == 0) {
+    return Err("bad" + i.to_string());
+  }
+  return Ok(Tok { kind: i % 7, text: s, at: i, data: x.append(i as u8) });
+}
+
+@noinline function item(i: i32, s: string): Item {
+  if (i % 4 == 0) {
+    return Dot;
+  }
+  if (i % 4 == 1) {
+    return Box(Span { lo: i, hi: i * 2, line: 3, ok: true });
+  }
+  if (i % 4 == 2) {
+    return Named(s);
+  }
+  return Count(i as i64 * 1000000000i64);
+}
+
+@noinline function keep(s: Span, i: i32): Option[Span] {
+  if (i % 2 == 0) {
+    return None;
+  }
+  return Some(s);
+}
+
+@noinline function relay(i: i32): Option[Span] {
+  let s = span(i + 1);
+  if (i % 3 == 0) {
+    return span(i);
+  }
+  return s;
+}
+
+function main(): i32 {
+  let x: u8[] = [1 as u8, 2 as u8];
+  let t = 0i64;
+  let a0 = bench.alloc_count();
+  for i in 0..1000 {
+    match (span(i)) {
+      Some(s) => {
+        t += (s.lo + s.hi + s.line) as i64;
+        if (s.ok) {
+          t += 1i64;
+        }
+      },
+      None => {
+        t += 5i64;
+      },
+    }
+  }
+  for i in 0..1000 {
+    match (item(i, "nm")) {
+      Dot => {
+        t += 1i64;
+      },
+      Box(b) => {
+        t += (b.lo + b.hi + b.line) as i64;
+      },
+      Named(n) => {
+        t += n.len() as i64;
+      },
+      Count(c) => {
+        t += c / 1000000i64;
+      },
+    }
+  }
+  for i in 0..1000 {
+    match (relay(i)) {
+      Some(s) => {
+        t += (s.lo * 2 + s.hi) as i64;
+      },
+      None => {
+        t += 3i64;
+      },
+    }
+  }
+  let made = bench.alloc_count() - a0;
+  for i in 0..300 {
+    match (tok(i, "ab", x)) {
+      Ok(k) => {
+        t += (k.kind + k.text.len() + k.at + k.data.len()) as i64;
+      },
+      Err(e) => {
+        t += e.len() as i64;
+      },
+    }
+  }
+  let kept: Span[] = [];
+  for i in 0..20 {
+    match (keep(Span { lo: i, hi: 1, line: 2, ok: false }, i)) {
+      Some(s) => {
+        kept = kept.append(s);
+      },
+      None => {
+        t += 1i64;
+      },
+    }
+  }
+  for s in kept {
+    t += s.lo as i64;
+  }
+  print(t.to_string() + " " + made.to_string());
+  if (t != 127669124i64) {
+    return 1;
+  }
+  if (made != 0i64) {
+    return 2;
+  }
+  return 0;
+}
+`

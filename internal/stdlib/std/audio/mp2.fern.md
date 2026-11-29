@@ -179,7 +179,12 @@ pub function (own d: Decoder) decode_packet_with(packet: [u8], own output: f32[]
   if (sized.bytes != packet.len()) {
     return (d, work, Err(pcm.Header));
   }
-  return Decoder { ...d, free_bytes: free }.decode_frame_with(packet, 0, output, work, limits);
+  let before = d.free_bytes;
+  let (next, scratch, result) = Decoder { ...d, free_bytes: free }.decode_frame_with(packet, 0, output, work, limits);
+  if let Err(e) = result {
+    return (Decoder { ...next, free_bytes: before }, scratch, Err(e));
+  }
+  return (next, scratch, result);
 }
 
 pub function (own d: Decoder) decode_frame(input: [u8], at: i32, limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {

@@ -175,7 +175,7 @@ function local_write(path: string, offset: i64, data: u8[]): Result[void, string
       if (failure.len() > 0) {
         return Err(failure);
       }
-      return Ok(());
+      return done(closed);
     },
     Err(e) => {
       return Err(io_text(e));
@@ -341,10 +341,16 @@ pub function advance(src: Place, dst: Place, step: Step, offset: i64): Result[i6
     return if (offset == 0i64) { put_whole(src, server, step) } else { Ok(0i64) };
   }
   let part = read(src, step.from, offset, STEP)?;
-  if (part.data.len() > 0 || offset == 0i64) {
+  // A short read ends the task. Reject it before opening a destination
+  // for truncation if either the listing or the read promises more data.
+  let count = part.data.len() as i64;
+  if (count < STEP as i64 && offset + count < step.size.max(part.size)) {
+    return Err("The source ended before all its bytes were copied.");
+  }
+  if (count > 0i64 || offset == 0i64) {
     write(dst, step.to, offset, part.data)?;
   }
-  return Ok(part.data.len() as i64);
+  return Ok(count);
 }
 
 // Sends the file of `step` whole to the WebDAV server `server`, which

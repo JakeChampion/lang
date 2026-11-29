@@ -48,7 +48,7 @@ func cmpCases(t *testing.T) []invocation {
 
 	dense := writeFile(t, dir, "dense", strings.Repeat("Z", 7000))
 
-	return []invocation{
+	cases := []invocation{
 		{name: "equal files", args: []string{a, spaced}},
 		{name: "a file with itself", args: []string{a, a}},
 		{name: "a file with itself at different offsets", args: []string{a, a, "0", "1"}},
@@ -174,10 +174,44 @@ func cmpCases(t *testing.T) []invocation {
 		{name: "verbose write failure before unequal EOF", args: []string{"-l", dense, big3}, stdout: stdoutFull},
 		{name: "full stdout under verbose", args: []string{"-l", big1, big2}, stdout: stdoutFull},
 	}
+	if os.Getenv("FERN_GNU_DIFFUTILS") != "" {
+		cases = append(cases, cmpLocaleCases(a, b)...)
+	}
+	return cases
 }
 
 func TestCmpParity(t *testing.T) {
 	requireParity(t, "cmp", cmpCases(t))
+}
+
+func cmpLocaleCases(a, b string) []invocation {
+	var cases []invocation
+	for _, tc := range []struct{ name, messages, ctype, time string }{
+		{"non-C messages with C character type", "C.UTF-8", "C", "C"},
+		{"C messages with UTF-8 character type", "C", "C.UTF-8", "C"},
+		{"unavailable category", "C.UTF-8", "C", "fern_missing_locale"},
+	} {
+		cases = append(cases, invocation{name: tc.name, args: []string{a, b}, env: []string{"LC_ALL=", "LANG=C", "LC_MESSAGES=" + tc.messages, "LC_CTYPE=" + tc.ctype, "LC_TIME=" + tc.time}})
+	}
+	return cases
+}
+
+// The CI oracle is built with --disable-nls. A distribution's GNU cmp
+// can report "byte" here when its build enables translations.
+func TestCmpMessageLocales(t *testing.T) {
+	dir := t.TempDir()
+	a := writeFile(t, dir, "a", "hello\nworld\n")
+	b := writeFile(t, dir, "b", "hello\nwurld\n")
+	bin := fernBin(t, "cmp")
+	for _, inv := range cmpLocaleCases(a, b) {
+		t.Run(inv.name, func(t *testing.T) {
+			got := inv.run(t, bin, "cmp")
+			want := a + " " + b + " differ: char 8, line 2\n"
+			if got.exit != 1 || string(got.stdout) != want || len(got.stderr) != 0 {
+				t.Fatalf("exit %d, stdout %q, stderr %q (want %q)", got.exit, got.stdout, got.stderr, want)
+			}
+		})
+	}
 }
 
 func TestCmpRenamedEOF(t *testing.T) {

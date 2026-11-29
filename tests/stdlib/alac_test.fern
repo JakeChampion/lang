@@ -1,3 +1,5 @@
+import "std/audio/alac";
+import "std/audio/pcm";
 import "std/test";
 import "aac_kernel_check" as ref;
 import "alac_check";
@@ -23,8 +25,55 @@ function references(): test.TestOutcome {
   return test.pass();
 }
 
+// An ALAC packet has no checksum, so a flipped bit can decode. Each result
+// must keep the format, stay in the frame length and in the packet, and
+// leave the output after the frame as it was.
+function mutations(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  let vectors = alac_vectors.vectors();
+  for index in 0..(vectors.len() + 3) / 4 {
+    let value = vectors[index * 4];
+    let Ok(configuration) = ref.unpack(value.configuration) else {
+      return test.fail("configuration fixture");
+    };
+    let Ok(packets) = ref.unpack(value.packets) else {
+      return test.fail("packet fixture");
+    };
+    let length = ref.word(packets, 4);
+    let seed = 2713u32 + length as u32;
+    for _ in 0..8 {
+      seed = seed * 1664525u32 + 1013904223u32;
+      let at = 8 + (seed >> 8) as i32 % length;
+      let changed = packets.with(at, packets[at] ^ 1u8 << (seed & 7u32) as u8)[8:8 + length];
+      let Ok(decoder) = alac.create(configuration, limits) else {
+        return test.fail(value.name + ": configuration");
+      };
+      let info = decoder.information();
+      let capacity = info.frame_length * info.format.channels;
+      let predicted = decoder.packet_frames(changed, limits);
+      if let Ok((_, frame)) = decoder.decode_packet_into(changed, pcm.zeros(capacity + 1).with(capacity, 1234567), limits) {
+        if (frame.frames < 0 || frame.frames > info.frame_length || frame.bytes_read > changed.len() || frame.format != info.format) {
+          return test.fail(value.name + ": mutated frame bounds");
+        }
+        if (frame.samples.len() != capacity + 1 || frame.samples[capacity] != 1234567) {
+          return test.fail(value.name + ": mutated frame wrote after the output");
+        }
+        if let Ok(frames) = predicted {
+          if (frames != frame.frames) {
+            return test.fail(value.name + ": mutated frame count differs from the preflight");
+          }
+        } else {
+          return test.fail(value.name + ": the preflight refuses a packet that decodes");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let runner = test.new("Independent exact ALAC packet PCM");
   runner = runner.it("compressed and raw packets, layouts, predictor modes, low bits, and buffer reuse", references);
+  runner = runner.it("seeded bit mutations stay in the frame and in the output", mutations);
   return runner.finish();
 }

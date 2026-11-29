@@ -119,8 +119,20 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 	oracle := gitOracle(t)
 	cli := buildSelfHostCLI(t)
 	cases := []string{
+		"rev-parse --symbolic-full-name --branches --tags", "rev-parse --no-revs --branches --tags HEAD -- a",
+		"rev-parse --all", "rev-parse --symbolic --branches --tags --remotes", "rev-parse --symbolic --glob=heads",
+		"rev-parse --not --branches=* --tags=v*", "rev-parse --branches= --tags=no-ref", "rev-parse --short --tags",
+		"rev-parse --symbolic --exclude=v* --tags --tags", "rev-parse --exclude=refs/tags/* --all",
+		"rev-parse --sq --symbolic --tags=[[:alpha:]]*", "rev-parse --exclude=* HEAD --glob=refs/tags/* --tags",
+		"rev-parse --flags --unknown --parents HEAD -- a", "rev-parse --no-flags --parents HEAD -- a",
+		"rev-parse --revs-only --max-count=2 --unknown HEAD missing -later", "rev-parse --no-revs --max-count=2 --unknown HEAD -- a",
+		"rev-parse --no-flags --no-revs -- a", "rev-parse --no-revs --verify HEAD", "rev-parse --flags --sq --default HEAD --",
+		"rev-parse --flags missing --later", "rev-parse --no-flags --end-of-options --unknown", "rev-parse --revs-only -3extra --pretty --pretty=oneline",
 		"rev-parse HEAD:a^", "rev-parse HEAD^{tree}^", "rev-parse HEAD^{tree}~2", "rev-parse --verify HEAD^{tree}^",
 		"rev-parse v1^", "rev-parse v1^0 v1^{} v1~1 v1^^ light^", "rev-parse HEAD^{tree}^{commit}", "rev-parse HEAD:a^{tree}",
+		"rev-parse --symbolic-full-name HEAD @ v1 HEAD^ HEAD^{tree}", "rev-parse --symbolic-full-name v1...HEAD",
+		"rev-parse --verify --symbolic-full-name ^HEAD", "rev-parse --symbolic-full-name --default HEAD",
+		"rev-parse --symbolic --symbolic-full-name v1", "rev-parse --symbolic-full-name --symbolic HEAD^",
 		"rev-parse --symbolic v1 HEAD^ ^HEAD", "rev-parse --sq --symbolic HEAD^!", "rev-parse --symbolic HEAD^@",
 		"rev-parse --symbolic HEAD...v1", "rev-parse --symbolic v1..", "rev-parse --symbolic ..v1",
 		"rev-parse --symbolic --short HEAD", "rev-parse --verify ^HEAD --symbolic",
@@ -195,6 +207,49 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				compare(sub, "rev-parse --git-dir --resolve-git-dir .git")
 				compare(repo, "rev-parse --sq --resolve-git-dir .git --resolve-git-dir ./.git")
 			})
+			t.Run("discovered gitfile", func(t *testing.T) {
+				nested := filepath.Join(repo, "nested")
+				sub := filepath.Join(nested, "sub")
+				if err := os.MkdirAll(sub, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				entry := filepath.Join(nested, ".git")
+				for _, contents := range []string{"invalid", "gitdir: missing\n", "gitdir: \n", "gitdir: ../.git\r\n"} {
+					if err := os.WriteFile(entry, []byte(contents), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					for _, dir := range []string{nested, sub} {
+						compare(dir, "rev-parse --git-dir --absolute-git-dir HEAD")
+						compare(dir, "hash-object --stdin")
+					}
+				}
+				if err := os.Remove(entry); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(entry, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				compare(sub, "rev-parse --git-dir HEAD")
+			})
+			t.Run("absolute git directory", func(t *testing.T) {
+				compare(repo, "rev-parse --git-dir --absolute-git-dir")
+				compare(filepath.Join(repo, "sub"), "rev-parse --sq --absolute-git-dir")
+				outside := t.TempDir()
+				if err := os.Symlink(filepath.Join(repo, ".git"), filepath.Join(outside, "repo-link")); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("GIT_DIR", "repo-link")
+				compare(outside, "rev-parse --git-dir --absolute-git-dir")
+				t.Setenv("GIT_DIR", "link-file")
+				for _, contents := range []string{"gitdir: repo-link\r\n", "invalid", "gitdir: missing\n", "gitdir: \n"} {
+					if err := os.WriteFile(filepath.Join(outside, "link-file"), []byte(contents), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					compare(outside, "rev-parse --git-dir --absolute-git-dir HEAD")
+				}
+				t.Setenv("GIT_DIR", ".")
+				compare(outside, "rev-parse --absolute-git-dir")
+			})
 			t.Run("byte-valued working directory", func(t *testing.T) {
 				dir := filepath.Join(repo, "dir-\xff", "sub-\xfe")
 				if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -255,6 +310,66 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					gitCompare(t, oracle, port, repo, "", "log", "-g", "--format=%gD|%gs")
 					gitCompare(t, oracle, port, repo, "", "rev-parse", "HEAD@{0}")
 					gitCompare(t, oracle, port, repo, "", "rev-parse", "HEAD@{1}")
+				}
+			})
+			t.Run("bisect terms and exclusions", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				for _, name := range []string{"bad", "bad-old", "good-1", "broken", "working-1", "skip-1"} {
+					if _, stderr, code := oracle.run(t, work, "", "update-ref", "refs/bisect/"+name, "HEAD"); code != 0 {
+						t.Fatal(stderr)
+					}
+				}
+				check := func() {
+					t.Helper()
+					for _, opts := range []string{"--bisect", "--symbolic --bisect", "--not --bisect", "--symbolic --exclude=* --bisect --all"} {
+						compare(work, "rev-parse "+opts)
+					}
+				}
+				check()
+				for _, terms := range []string{"broken\nworking", "good\ngood\n", "bad\n", ""} {
+					if err := os.WriteFile(filepath.Join(work, ".git", "BISECT_TERMS"), []byte(terms), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					check()
+				}
+			})
+			t.Run("hidden reference selectors", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				for _, pair := range [][2]string{{"transfer.hideRefs", "refs/heads///"}, {"fetch.hideRefs", "!refs/heads/side"}, {"receive.hideRefs", "refs/tags"}} {
+					if _, stderr, code := oracle.run(t, work, "", "config", "--add", pair[0], pair[1]); code != 0 {
+						t.Fatal(stderr)
+					}
+				}
+				for _, opts := range []string{
+					"--exclude-hidden=fetch --all --all", "--exclude-hidden=receive --glob=tags/*",
+					"--exclude-hidden=fetch --tags", "--exclude-hidden=uploadpack --branches=side",
+					"--exclude-hidden=fetch --bisect --exclude-hidden=receive", "--exclude-hidden=unknown",
+					"--exclude=refs/tags/* --exclude-hidden=fetch --glob=refs/* --all",
+				} {
+					compare(work, "rev-parse --symbolic "+opts)
+				}
+			})
+			t.Run("short reference names", func(t *testing.T) {
+				work := t.TempDir()
+				gitFixture(t, oracle, work, run)
+				if _, stderr, code := oracle.run(t, work, "", "update-ref", "refs/tags/side", "HEAD"); code != 0 {
+					t.Fatal(stderr)
+				}
+				for _, opts := range []string{
+					"--abbrev-ref HEAD", "--abbrev-ref=loose refs/tags/side", "--abbrev-ref=strict refs/tags/side",
+					"--abbrev-ref refs/heads/side", "--symbolic --abbrev-ref side", "--abbrev-ref HEAD^0",
+					"--abbrev-ref=strict --sq --not refs/heads/side", "--abbrev-ref=bad",
+				} {
+					compare(work, "rev-parse "+opts)
+				}
+				for _, value := range []string{"00", "bad", "false"} {
+					if _, stderr, code := oracle.run(t, work, "", "config", "--add", "core.warnAmbiguousRefs", value); code != 0 {
+						t.Fatal(stderr)
+					}
+					compare(work, "rev-parse --abbrev-ref side")
+					compare(work, "rev-parse --abbrev-ref=unknown")
 				}
 			})
 			t.Run("shallow boundaries", func(t *testing.T) {

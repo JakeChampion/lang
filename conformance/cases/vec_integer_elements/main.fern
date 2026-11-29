@@ -3,6 +3,10 @@ function signed_count[const N: i32](v: Vec[N, i32]): i32 {
   return N;
 }
 
+function long_count[const N: i32](v: Vec[N, i64]): i32 {
+  return N;
+}
+
 trait Count {
   function count(self: Self): i32;
 }
@@ -17,6 +21,11 @@ function main(): i32 {
   let bytes: Vec[16, u8] = __u8x16_splat(255u8);
   let signed: Vec[4, i32] = __i32x4_splat(-9);
   let unsigned: Vec[4, u32] = __u32x4_splat(4294967295u32);
+  let longs: Vec[2, i64] = __i64x2_of(-17i64, 4i64);
+  let wide: Vec[2, u64] = __u64x2_splat(9223372036854775808u64);
+  assert(long_count(longs) == 2);
+  assert(__i64x2_lane(longs + longs, 0) == -34i64);
+  assert(__u64x2_lane(wide, 1) == 9223372036854775808u64);
   assert(bytes.count() == 16);
   assert(__u8x16_lane(bytes, 15) == 255u8);
   assert(signed_count(signed) == 4);

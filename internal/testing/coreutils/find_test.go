@@ -32,6 +32,12 @@ func findCases(t *testing.T) []invocation {
 	shared := findSharedTree(t)
 	many := findManyTree(t)
 	var cases []invocation
+	for _, locale := range []string{"C", "C.UTF-8"} {
+		for _, operand := range []string{"猫's’", "word\n", "bad\xff"} {
+			cases = append(cases, invocation{name: "find depth quotes " + locale + " " + operand,
+				args: []string{"-maxdepth", operand}, dir: shared, env: []string{"LC_ALL=" + locale}})
+		}
+	}
 	cases = append(cases, findFoldedNameCases(t)...)
 	cases = append(cases, findLines(shared, findTestLines)...)
 	cases = append(cases, findLines(shared, findPrintfLines)...)
@@ -123,7 +129,9 @@ func findFoldedNameCases(t *testing.T) []invocation {
 	}
 	var cases []invocation
 	for _, locale := range []string{"C", "C.UTF-8"} {
-		for _, line := range []string{"-iname σ", "-iname k", "-iname k*", "-iname xä*", "-iname '*äy'", "-ipath '*ä*'", "-ilname '*Äy'"} {
+		for _, line := range []string{"-name '?'", "-name '??'", "-name '[[:alpha:]]'", "-name '[Σ]'", "-iname '[!σ]'",
+			"-ipath '*/?Ä?'", "-ilname '?[[:upper:]]?'",
+			"-iname σ", "-iname k", "-iname k*", "-iname xä*", "-iname '*äy'", "-ipath '*ä*'", "-ilname '*Äy'"} {
 			cases = append(cases, invocation{name: "find " + locale + " " + line, args: shellWords(line), dir: dir, env: []string{"LC_ALL=" + locale}})
 		}
 	}
@@ -399,6 +407,12 @@ var findTestLines = []string{
 	`-size -1`,
 	`-size 1`,
 	`-size +1`,
+	`-size -18446744073709551615c`,
+	`-size 18446744073709551616c`,
+	`-links ++0`,
+	`-inum -9223372036854775808`,
+	`-uid 18446744073709551615`,
+	`-gid +18446744073709551615`,
 	`-size 100c`,
 	`-size -100c`,
 	`-size +99c`,
@@ -427,6 +441,10 @@ var findTestLines = []string{
 	`-perm u=rw,g=r,o=r`,
 	`-perm -a+r`,
 	`-perm /o+w`,
+	`-perm -+111`,
+	`-perm /+000`,
+	`-perm -a+X`,
+	`-perm /u+X`,
 	`-perm g+s`,
 	`-perm -g=s`,
 	`-perm 2711`,
@@ -502,6 +520,11 @@ var findTestLines = []string{
 
 var findPrintfLines = []string{
 	`-ls`,
+	`-daystart small`,
+	`-true ! small`,
+	`-name x -and small`,
+	`-name x dangling`,
+	`-name x selfloop`,
 	`-printf '%p\n'`,
 	`-printf '[%h][%f][%P][%H][%d]\n'`,
 	`-printf '%m %M %n %U %G %u %g %s %k %b\n'`,
@@ -521,6 +544,13 @@ var findPrintfLines = []string{
 	`-printf '%B+|%Bs|%BT\n' -name frac`,
 	`-printf '%-10T@|%30T+|\n' -name frac`,
 	`-printf '%Q'`,
+	`-printf '%7Q|%5A'`,
+	`-maxdepth 0 -printf '%p\c%' -printf 'again'`,
+	`-printf '\c\q%Q%A'`,
+	`-printf 'abc\'`,
+	`-printf '%{'`,
+	`-printf '%-3.2['`,
+	`-printf '%5('`,
 	`-printf '\q'`,
 	`-printf '%A'`,
 	`-printf 'abc%'`,
@@ -773,6 +803,8 @@ var findSyntaxLines = []string{
 	`-maxdepth 1x`,
 	`-maxdepth +1 -print`,
 	`-maxdepth 2147483648`,
+	`-maxdepth 2147483648x`,
+	`-mindepth 999999999999999999999x0`,
 	`-maxdepth 2147483647 -name old`,
 	`-mindepth 01 -maxdepth 1`,
 	`-mindepth`,
@@ -816,9 +848,15 @@ var findSyntaxLines = []string{
 	`-user ''`,
 	`-user nosuchuser`,
 	`-user 99999`,
+	`-user 2147483647`,
+	`-user 0002147483648`,
+	`-user 18446744073709551616x`,
 	`-group`,
 	`-group ''`,
 	`-group nosuchgroup`,
+	`-group 2147483648`,
+	`-group 18446744073709551616suffix`,
+	`-group +1suffix`,
 	`-type`,
 	`-type ''`,
 	`-type q`,
@@ -1144,6 +1182,9 @@ func findOutputCases(dir string) []invocation {
 		{name: "find -fls /dev/stdout", args: []string{"-name", "old", "-fls", "/dev/stdout"}, dir: dir},
 		{name: "find errors and output merged", args: []string{"nosuch", ".", "-maxdepth", "1", "-name", "s*"}, merged: true, dir: dir},
 		{name: "find -exec output order", args: []string{"-maxdepth", "1", "-name", "s*", "-print", "-exec", "echo", "+{}", ";"}, merged: true, dir: dir},
+		{name: "find -d warns after the global option warning", args: []string{".", "-warn", "-name", "x", "-d"}, dir: dir},
+		{name: "find POSIX mode suppresses explicit warnings", args: []string{".", "-warn", "-name", "a/b", "-d"}, env: []string{"POSIXLY_CORRECT=1"}, dir: dir},
+		{name: "find empty POSIX mode suppresses terminal warnings", args: []string{".", "-name", "a/b", "-d"}, env: []string{"POSIXLY_CORRECT="}, ttyIn: true, dir: dir},
 		{name: "find warn on a terminal", args: []string{".", "-name", "x", "-maxdepth", "1"}, ttyIn: true, dir: dir},
 		{name: "find nowarn on a terminal", args: []string{".", "-nowarn", "-name", "x", "-maxdepth", "1"}, ttyIn: true, dir: dir},
 		{name: "find to a closed stdout", args: []string{"-maxdepth", "0"}, stdout: stdoutClosed, dir: dir},

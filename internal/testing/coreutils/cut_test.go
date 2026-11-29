@@ -38,9 +38,23 @@ func cutCases(t *testing.T) []invocation {
 	big := cutFile(t, dir, "big", strings.Repeat("alpha:beta:gamma\n", 20000))
 	part := cutFile(t, dir, "part", "one:two\nthree:")
 
+	boundary := cutFile(t, dir, "boundary", strings.Repeat("x", 262140)+"\nabc:d\nend")
+
 	return []invocation{
+		{name: "empty field selection without delimiter", args: []string{"-f1-", "--complement", "-d:"}, stdin: "one\ntwo"},
+		{name: "empty field selection mixed records", args: []string{"-f1-", "--complement", "-d:"}, stdin: "one\nx:y\nthree\n"},
+		{name: "suppress empty field selection", args: []string{"-sf1-", "--complement", "-d:"}, stdin: "one\nx:y\nthree\n"},
+		{name: "empty selection across read boundary", args: []string{"-f1-", "--complement", "-d:", boundary}},
+		{name: "empty selection with malformed delimiter", args: []string{"-f1-", "--complement", "-d\xa0"}, stdin: "a\u00a0b\nc\xa0d\n", env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "byte one", args: []string{"-b1", f}},
 		{name: "char one", args: []string{"-c1", f}},
+		{name: "UTF-8 character ranges", args: []string{"-c", "2,4-5", "-O", ":"}, stdin: "aé猫🌱z\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 byte suffixes", args: []string{"-nb", "1,3,5-6,9", "-O", ":"}, stdin: "aé猫🌱z\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "malformed character positions", args: []string{"-c2-4"}, stdin: "a\xe2\x82éz", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "multibyte field delimiter", args: []string{"-d猫", "-f1,3-4"}, stdin: "a猫b猫猫d\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "delimiter split across reads", args: []string{"-d🌱", "-f2", "-s"}, stdin: strings.Repeat("x", 65535) + "🌱z", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "isolated continuation delimiter", args: []string{"-d\xbb", "-f2"}, stdin: "λa\xbbz\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "character split across reads", args: []string{"-c65536-65537"}, stdin: strings.Repeat("x", 65535) + "猫z", env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "byte range", args: []string{"-b", "2-4", f}},
 		{name: "byte open range", args: []string{"-b", "3-", f}},
 		{name: "byte leading range", args: []string{"-b", "-3", f}},
@@ -57,7 +71,7 @@ func cutCases(t *testing.T) []invocation {
 		{name: "byte on a file with no final newline", args: []string{"-b", "1", nonl}},
 		{name: "byte on empty lines", args: []string{"-b", "1", blank}},
 		{name: "byte on an empty file", args: []string{"-b", "1", empty}},
-		{name: "byte -n is ignored", args: []string{"-n", "-b", "2-4", f}},
+		{name: "no-partial ASCII range", args: []string{"-n", "-b", "2-4", f}},
 		{name: "byte -n glued", args: []string{"-nb", "1", f}},
 		{name: "characters long option", args: []string{"--characters=2-4", f}},
 		{name: "bytes long option", args: []string{"--bytes", "2-4", f}},
@@ -73,6 +87,9 @@ func cutCases(t *testing.T) []invocation {
 		{name: "whitespace all fields", args: []string{"-w", "-f1-", ws}},
 		{name: "whitespace long name", args: []string{"--whitespace-delimited", "-f2", ws}},
 		{name: "whitespace trimmed", args: []string{"--whitespace-delimited=trimmed", "-f1", ws}},
+		{name: "UTF-8 whitespace fields", args: []string{"-F2"}, stdin: "a　b\na b\na b\n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 trim outer fields", args: []string{"--whitespace-delimited=trimmed", "-f1-"}, stdin: "　a b \n", env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "empty whitespace selection", args: []string{"-s", "-F1-", "--complement"}, stdin: "a　b\nsolo\n", env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "whitespace trimmed all", args: []string{"--whitespace-delimited=trimmed", "-f1-", ws}},
 		{name: "whitespace bad value", args: []string{"--whitespace-delimited=nope", "-f1", ws}},
 		{name: "whitespace with an output delimiter", args: []string{"-w", "-f1-", "-O", ":", ws}},

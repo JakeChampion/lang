@@ -1,17 +1,22 @@
 import "./util";
 import "std/string";
+import "std/array";
 
 function is_backtick(b: u8): boolean {
   return b == b'`';
 }
 
-pub function leading_ws(s: string): string {
+function leading_ws_len(s: string): i32 {
   let k = 0;
   let n = s.len();
   while (k < n && (s[k] == b' ' || s[k] == b'\t')) {
     k += 1;
   }
-  return slice_unchecked(s, 0, k).to_owned();
+  return k;
+}
+
+pub function leading_ws(s: string): string {
+  return slice_unchecked(s, 0, leading_ws_len(s)).to_owned();
 }
 
 pub function split_lines(src: string): string[] {
@@ -30,20 +35,8 @@ pub function split_lines(src: string): string[] {
   return lines;
 }
 
-function join_lines(lines: string[]): string {
-  let s = "";
-  for i in 0..lines.len() {
-    if (i > 0) {
-      s += "\n";
-    }
-    s += lines[i];
-  }
-  return s;
-}
-
 function fence_open_len(line: string): i32 {
-  let ws = leading_ws(line);
-  let i = ws.len();
+  let i = leading_ws_len(line);
   let n = line.len();
   let count = 0;
   while (i < n && is_backtick(line[i])) {
@@ -57,38 +50,17 @@ function fence_open_len(line: string): i32 {
 }
 
 function fence_lang(line: string): string {
-  let ws = leading_ws(line);
-  let i = ws.len();
-  let n = line.len();
-  while (i < n && is_backtick(line[i])) {
-    i += 1;
-  }
-  let info = slice_unchecked(line, i, n).trim();
+  let info = fence_info(line);
   let j = 0;
   let m = info.len();
   while (j < m && info[j] != b' ' && info[j] != b'\t') {
     j += 1;
   }
-  return ascii_lower(slice_unchecked(info, 0, j).to_owned());
-}
-
-function ascii_lower(s: string): string {
-  let buf: u8[] = [];
-  for i in 0..s.len() {
-    let c = s[i];
-    if (c >= b'A' && c <= b'Z') {
-      c += 32;
-    }
-    buf = buf.append(c);
-  }
-  unsafe {
-    return string_from_bytes_unchecked(buf);
-  }
+  return slice_unchecked(info, 0, j).to_owned().to_ascii_lower();
 }
 
 function fence_info(line: string): string {
-  let ws = leading_ws(line);
-  let i = ws.len();
+  let i = leading_ws_len(line);
   let n = line.len();
   while (i < n && is_backtick(line[i])) {
     i += 1;
@@ -193,9 +165,9 @@ pub function ref_name(t: string): string {
 }
 
 pub function de_escape(text: string): string {
-  let ws = leading_ws(text);
-  if (util.str_eq_at(text, ws.len(), "\\<<")) {
-    return ws + slice_unchecked(text, ws.len() + 1, text.len());
+  let k = leading_ws_len(text);
+  if (util.str_eq_at(text, k, "\\<<")) {
+    return slice_unchecked(text, 0, k).to_owned() + slice_unchecked(text, k + 1, text.len());
   }
   return text;
 }
@@ -217,14 +189,22 @@ pub struct Block { kind: i32, name: string, raw: string, line: i32, is_entry: bo
 pub struct Doc { blocks: Block[], lines: string[] }
 
 pub function join_range(lines: string[], from: i32, to: i32): string {
-  let s = "";
+  if (from >= to) {
+    return "";
+  }
+  if (to - from == 1) {
+    return lines[from];
+  }
+  let buffer = buf_new(0);
   for i in from..to {
     if (i > from) {
-      s += "\n";
+      buf_push_byte(buffer, 10);
     }
-    s += lines[i];
+    buf_push(buffer, lines[i]);
   }
-  return s;
+  let text = buf_take(buffer);
+  buf_free(buffer);
+  return text;
 }
 
 function fence_block(lines: string[], open: i32, count: i32, raw: string): Block {
@@ -256,27 +236,38 @@ pub function parse(src: string): Doc {
   let n = lines.len();
   let ends_nl = n > 1 && lines[n - 1].len() == 0;
   let blocks: Block[] = [];
+  let end_byte = 0;
   let i = 0;
   while (i < n) {
     let start = i;
+    let start_byte = if (start == 0) { 0 } else { end_byte + 1 };
+    let count = 0;
     let open_len = fence_open_len(lines[i]);
     if (open_len > 0) {
       i += 1;
       while (i < n && !is_fence_close(lines[i], open_len)) {
         i += 1;
       }
-      let count = i - start - 1;
+      count = i - start - 1;
       if (i < n) {
         i += 1;
       } else if (ends_nl && count > 0) {
         count -= 1;
       }
-      blocks = blocks.append(fence_block(lines, start, count, join_range(lines, start, i)));
     } else {
       while (i < n && fence_open_len(lines[i]) == 0) {
         i += 1;
       }
-      blocks = blocks.append(Block { kind: PROSE, name: "", raw: join_range(lines, start, i), line: start + 1, is_entry: false, first: 0, count: 0 });
+    }
+    end_byte = start_byte + (i - start - 1);
+    for line in start..i {
+      end_byte += lines[line].len();
+    }
+    let raw = slice_unchecked(src, start_byte, end_byte).to_owned();
+    if (open_len > 0) {
+      blocks = blocks.append(fence_block(lines, start, count, raw));
+    } else {
+      blocks = blocks.append(Block { kind: PROSE, name: "", raw: raw, line: start + 1, is_entry: false, first: 0, count: 0 });
     }
   }
   return Doc { blocks: blocks, lines: lines };
@@ -350,7 +341,7 @@ function undefined_ref(name: string): string {
 }
 
 function marker_col(text: string): i32 {
-  return leading_ws(text).len() + 1;
+  return leading_ws_len(text) + 1;
 }
 
 // A tangle failure at a document position.
@@ -402,7 +393,12 @@ function expand(pieces: Piece[], name: string, indent: string, active: string[])
 pub struct Tangled { code: string, lits: i32[], shifts: i32[] }
 
 pub function is_program(src: string): boolean {
-  return chunk_defined(parse_pieces(src), "*") || parse_file_pieces(src).len() > 0;
+  for b in parse(src).blocks {
+    if (b.count > 0 && (b.kind == FILE || b.kind == CHUNK && b.name == "*")) {
+      return true;
+    }
+  }
+  return false;
 }
 
 pub function tangle(src: string): Result[Tangled, Error] {
@@ -424,16 +420,20 @@ pub function tangle_chunk(src: string, name: string): Result[Tangled, Error] {
 }
 
 function tangled(o: Lines): Tangled {
-  return Tangled { code: join_lines(o.lines), lits: o.lits, shifts: o.shifts };
+  return Tangled { code: o.lines.join("\n"), lits: o.lits, shifts: o.shifts };
 }
 
 pub function unused_chunks(src: string): string[] {
-  let pieces = parse_pieces(src);
+  return unused_chunks_of(parse(src));
+}
+
+pub function unused_chunks_of(d: Doc): string[] {
+  let pieces = pieces_of(d);
   let todo: string[] = [];
   if (chunk_defined(pieces, "*")) {
     todo = todo.append("*");
   }
-  let fp = parse_file_pieces(src);
+  let fp = file_pieces_of(d);
   for i in 0..fp.len() {
     if (is_ref(fp[i].text.trim())) {
       todo = todo.append(ref_name(fp[i].text.trim()));
@@ -456,43 +456,19 @@ pub function unused_chunks(src: string): string[] {
   let out: string[] = [];
   for j in 0..pieces.len() {
     if (!stack_has(reached, pieces[j].chunk) && !stack_has(out, pieces[j].chunk)) {
-      out = insert_sorted(out, pieces[j].chunk);
+      out = out.append(pieces[j].chunk);
     }
   }
-  return out;
-}
-
-pub function insert_sorted(xs: string[], s: string): string[] {
-  let out: string[] = [];
-  let placed = false;
-  for i in 0..xs.len() {
-    if (!placed && bytes_less(s, xs[i])) {
-      out = out.append(s);
-      placed = true;
-    }
-    out = out.append(xs[i]);
-  }
-  if (!placed) {
-    out = out.append(s);
-  }
-  return out;
-}
-
-function bytes_less(a: string, b: string): boolean {
-  let i = 0;
-  while (i < a.len() && i < b.len()) {
-    if (a[i] != b[i]) {
-      return a[i] as i32 < b[i] as i32;
-    }
-    i += 1;
-  }
-  return a.len() < b.len();
+  return util.sorted_strings(out);
 }
 
 pub struct FilePiece { path: string, text: string, line: i32, is_entry: boolean }
 
 pub function parse_file_pieces(src: string): FilePiece[] {
-  let d = parse(src);
+  return file_pieces_of(parse(src));
+}
+
+function file_pieces_of(d: Doc): FilePiece[] {
   let pieces: FilePiece[] = [];
   for b in d.blocks {
     if (b.kind == FILE) {
@@ -537,7 +513,11 @@ function path_escapes(path: string): boolean {
 }
 
 pub function fence_line(src: string, path: string): i32 {
-  for b in parse(src).blocks {
+  return file_fence_line(parse(src), path);
+}
+
+function file_fence_line(d: Doc, path: string): i32 {
+  for b in d.blocks {
     if (b.kind == FILE && b.name == path) {
       return b.line;
     }
@@ -578,8 +558,9 @@ function expand_file(fp: FilePiece[], chunks: Piece[], path: string): Result[Lin
 pub struct FileResult { path: string, code: string, is_entry: boolean, lits: i32[], shifts: i32[] }
 
 pub function tangle_files(src: string): Result[FileResult[], Error] {
-  let chunks = parse_pieces(src);
-  let fp = parse_file_pieces(src);
+  let d = parse(src);
+  let chunks = pieces_of(d);
+  let fp = file_pieces_of(d);
   let paths = file_paths(fp);
   if (paths.len() == 0) {
     return Err(Error { msg: "literate: no `file=PATH` blocks defined (a multi-file document needs at least one ```fern file=… root)", line: 1, col: 1 });
@@ -588,10 +569,10 @@ pub function tangle_files(src: string): Result[FileResult[], Error] {
   for i in 0..paths.len() {
     let p = paths[i];
     if (path_escapes(p)) {
-      return Err(Error { msg: "literate: `file=" + p + "` must name a file below the output directory (no absolute path, no `..` segment)", line: fence_line(src, p), col: 1 });
+      return Err(Error { msg: "literate: `file=" + p + "` must name a file below the output directory (no absolute path, no `..` segment)", line: file_fence_line(d, p), col: 1 });
     }
     let o = expand_file(fp, chunks, p)?;
-    results = results.append(FileResult { path: p, code: join_lines(o.lines), is_entry: path_is_entry(fp, p), lits: o.lits, shifts: o.shifts });
+    results = results.append(FileResult { path: p, code: o.lines.join("\n"), is_entry: path_is_entry(fp, p), lits: o.lits, shifts: o.shifts });
   }
   return Ok(results);
 }
@@ -606,7 +587,7 @@ pub function doctests(src: string): Result[Doctest[], Error] {
     if (b.kind == TEST) {
       let body: FilePiece[] = [];
       let o = expand_file(append_body(body, d, b), chunks, b.name)?;
-      tests = tests.append(Doctest { name: b.name, line: b.line, code: join_lines(o.lines), lits: o.lits, shifts: o.shifts });
+      tests = tests.append(Doctest { name: b.name, line: b.line, code: o.lines.join("\n"), lits: o.lits, shifts: o.shifts });
     }
   }
   return Ok(tests);

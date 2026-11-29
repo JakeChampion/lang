@@ -18,9 +18,9 @@ pub function eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
     if (!ssasem.is_scalar(t) && !lane_reference(f, t)) {
       return false;
     }
-    // Only the first element of a tuple, or the element that can split, is a
-    // reference: `sempair.pair_type` takes the other tuples with a reference.
-    if (!ssasem.is_scalar(t) && parts.tuple && i > 0 && i != parts.at) {
+    // Only the first element of a tuple is a reference, unless an element can
+    // split: `sempair.pair_type` takes the other tuples with a reference.
+    if (!ssasem.is_scalar(t) && parts.tuple && i > 0 && parts.at < 0) {
       return false;
     }
     counted = counted || !ssasem.is_scalar(t);
@@ -76,17 +76,16 @@ function parts_of(f: ssasem.Func, ty: typeinfo.Type): Parts {
 }
 
 // The first element that is a record of scalars, when the fields with the
-// other elements fit in four lanes. Each other element is a scalar, or the
-// first element is a reference that travels in the primary lane. Only types
-// decide it, so the layout is the same before and after the callee is
-// lowered.
+// other elements fit in four lanes. Each other element is a scalar or a
+// reference that travels in a lane. Only types decide it, so the layout is
+// the same before and after the callee is lowered.
 function splittable_element(f: ssasem.Func, e: typeinfo.Type[]): i32 {
   let at = -1;
   for j in 0..e.len() {
     if (!ssasem.is_scalar(e[j])) {
       if (at < 0 && scalar_record(f, e[j], e.len() - 1)) {
         at = j;
-      } else if (j != 0 || !lane_reference(f, e[j])) {
+      } else if (!lane_reference(f, e[j])) {
         return -1;
       }
     }
@@ -430,19 +429,105 @@ pub function area_callee(f0: ssasem.Func): ssasem.Func {
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
     if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0) {
-      let out = Build { f: f, insts: b.insts, result: -1 };
+      let out = Lanes { f: f, insts: b.insts, value: -1 };
       for i in 0..parts.types.len() {
         let t = parts.types[i];
         let v = out.f.values.len();
-        out = Build { ...out, f: value(out.f, t), insts: out.insts.append(part_get(parts, v, b.term.value, -1, i)) };
-        out = call(out, conversion(bits_name(), t), v, t, word_type());
-        out = area_call(out, lane_name(area_set_prefix(), i, t), [area, out.result], [area_type(), word_type()], typeinfo.t_i32());
+        out = area_write(value(out.f, t), out.insts.append(part_get(parts, v, b.term.value, -1, i)), area, i, v, t);
       }
-      let block = ssa.SBlock { ...b, insts: out.insts, term: ssa.STerm { ...b.term, value: -1 } };
+      let block = ssa.SBlock { ...b, insts: out.insts, term: ssa.t_ret(-1) };
       f = ssasem.Func { ...out.f, graph: ssa.SFunc { ...out.f.graph, blocks: out.f.graph.blocks.with(bi, block) } };
     }
   }
   return ssasem.Func { ...f, result: typeinfo.t_void() };
+}
+
+// area_new makes an area of `n` words. area_write writes `v`, of type `t`, to
+// word `slot` of the area, and area_read reads it back.
+pub function area_new(f: ssasem.Func, insts: ssa.SInst[], n: i32): Lanes {
+  let out = area_call(Build { f: f, insts: insts, result: -1 }, area_new_prefix() + util.i32_to_string(n), [], [], area_type());
+  return Lanes { f: out.f, insts: out.insts, value: out.result };
+}
+
+pub function area_write(f: ssasem.Func, insts: ssa.SInst[], area: i32, slot: i32, v: i32, t: typeinfo.Type): Lanes {
+  let out = call(Build { f: f, insts: insts, result: v }, conversion(bits_name(), t), v, t, word_type());
+  out = area_call(out, lane_name(area_set_prefix(), slot, t), [area, out.result], [area_type(), word_type()], typeinfo.t_i32());
+  return Lanes { f: out.f, insts: out.insts, value: -1 };
+}
+
+pub function area_read(f: ssasem.Func, insts: ssa.SInst[], area: i32, slot: i32, t: typeinfo.Type): Lanes {
+  let out = area_call(Build { f: f, insts: insts, result: -1 }, lane_name(area_get_prefix(), slot, t), [area], [area_type()], word_type());
+  out = call(out, conversion(as_name(), t), out.result, word_type(), t);
+  return Lanes { f: out.f, insts: out.insts, value: out.result };
+}
+
+// The parts that a variant payload goes to an area as: the fields of a record,
+// each a scalar or a reference that a lane can carry, or else the payload
+// itself. Empty when the payload cannot go to an area.
+pub function area_payload(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
+  if (ssasem.is_scalar(t)) {
+    return [t];
+  }
+  let fields = area_fields(f, t);
+  if (fields.len() > 0) {
+    return fields;
+  }
+  if (lane_reference(f, t)) {
+    return [t];
+  }
+  return [];
+}
+
+// The fields of a record payload that the area takes apart, or empty.
+pub function area_fields(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
+  let at = semrecords.find(f.records, t);
+  if (at < 0 || ssasem.has_finalizer(f, t) || ssasem.holds_view(f, t)) {
+    return [];
+  }
+  let parts: typeinfo.Type[] = [];
+  for field in f.records.list[at].fields {
+    if (!ssasem.is_scalar(field.ty) && !lane_reference(f, field.ty)) {
+      return [];
+    }
+    parts = parts.append(field.ty);
+  }
+  return parts;
+}
+
+// An enum result that can go to an area: the tag in part 0, and the parts of
+// the payload of each variant after it. One payload at least is a record of
+// three or more parts, which the pair words cannot carry.
+pub function area_enum(f: ssasem.Func, ty: typeinfo.Type): boolean {
+  let at = semrecords.find_enum(f.enums, ty);
+  if (at < 0 || f.enums[at].views || ssasem.has_finalizer(f, ty)) {
+    return false;
+  }
+  let wide = false;
+  for v in f.enums[at].variants {
+    if (v.fields.len() > 1) {
+      return false;
+    }
+    if (v.fields.len() == 1) {
+      let parts = area_payload(f, v.fields[0].ty);
+      if (parts.len() == 0 || parts.len() > 63) {
+        return false;
+      }
+      wide = wide || parts.len() >= 3;
+    }
+  }
+  return wide;
+}
+
+// The words of the area of an enum result: the tag, and the parts of the
+// largest payload.
+pub function area_enum_words(f: ssasem.Func, ty: typeinfo.Type): i32 {
+  let n = 1;
+  for v in f.enums[semrecords.find_enum(f.enums, ty)].variants {
+    if (v.fields.len() == 1 && area_payload(f, v.fields[0].ty).len() + 1 > n) {
+      n = area_payload(f, v.fields[0].ty).len() + 1;
+    }
+  }
+  return n;
 }
 
 function area_call(b: Build, name: string, args: i32[], params: typeinfo.Type[], result: typeinfo.Type): Build {
@@ -460,7 +545,7 @@ function area_call(b: Build, name: string, args: i32[], params: typeinfo.Type[],
 
 // The callee with a parameter for the area after its parameters. The values
 // after the parameters move up by one.
-function with_area_param(f: ssasem.Func): ssasem.Func {
+pub function with_area_param(f: ssasem.Func): ssasem.Func {
   let area = f.graph.nparams;
   let map: i32[] = [];
   for v in 0..f.graph.nvals {
@@ -539,36 +624,39 @@ pub function area_caller(f0: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func):
   let b = f0.graph.blocks[bi];
   let ins = b.insts[k];
   let parts = parts_of(callee, callee.result);
-  let out = area_call(Build { f: f0, insts: [], result: -1 }, area_new_prefix() + util.i32_to_string(parts.types.len()), [], [], area_type());
-  let area = out.result;
+  let out = area_new(f0, [], parts.types.len());
+  let area = out.value;
   let done = out.f.values.len();
-  out = Build { ...out, f: value(out.f, typeinfo.t_void()) };
-  out = Build { ...out, insts: out.insts.append(ssa.SInst { ...ins, result: done, args: ins.args.append(area) }) };
+  out = Lanes { ...out, f: value(out.f, typeinfo.t_void()), insts: out.insts.append(ssa.SInst { ...ins, result: done, args: ins.args.append(area) }) };
   let args: i32[] = [];
   for i in 0..parts.types.len() {
-    let t = parts.types[i];
-    out = area_call(out, lane_name(area_get_prefix(), i, t), [area], [area_type()], word_type());
-    out = call(out, conversion(as_name(), t), out.result, word_type(), t);
-    args = args.append(out.result);
+    out = area_read(out.f, out.insts, area, i, parts.types[i]);
+    args = args.append(out.value);
   }
-  out = Build { ...out, insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: built(parts), result: ins.result, args: args, imm: 0, str: "" }) };
-  let insts: ssa.SInst[] = [];
+  let insts = out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: built(parts), result: ins.result, args: args, imm: 0, str: "" });
+  let spliced: ssa.SInst[] = [];
   for p in 0..b.insts.len() {
     if (p == k) {
-      insts = util.append_all(insts, out.insts);
+      spliced = util.append_all(spliced, insts);
     } else {
-      insts = insts.append(b.insts[p]);
+      spliced = spliced.append(b.insts[p]);
     }
   }
-  let calls = out.f.calls;
-  if (ins.kind_tag == ssasem.call()) {
-    let at = ssasem.find_contract_in(calls, ins.str);
-    if (at >= 0 && calls[at].params.len() == callee.params.len()) {
-      calls = calls.with(at, ssasem.Contract { ...calls[at], params: calls[at].params.append(area_type()), modes: calls[at].modes.append(ssasem.value_mode()), result: typeinfo.t_void() });
-    }
+  let graph = ssa.SFunc { ...out.f.graph, blocks: out.f.graph.blocks.with(bi, ssa.SBlock { ...b, insts: spliced }) };
+  return ssasem.Func { ...out.f, calls: area_contract(out.f.calls, ins, callee), graph: graph };
+}
+
+// The contract of a direct call to an area callee takes the area and gives no
+// value.
+pub function area_contract(calls: ssasem.Contract[], ins: ssa.SInst, callee: ssasem.Func): ssasem.Contract[] {
+  if (ins.kind_tag != ssasem.call()) {
+    return calls;
   }
-  let graph = ssa.SFunc { ...out.f.graph, blocks: out.f.graph.blocks.with(bi, ssa.SBlock { ...b, insts: insts }) };
-  return ssasem.Func { ...out.f, calls: calls, graph: graph };
+  let at = ssasem.find_contract_in(calls, ins.str);
+  if (at < 0 || calls[at].params.len() != callee.params.len()) {
+    return calls;
+  }
+  return calls.with(at, ssasem.Contract { ...calls[at], params: calls[at].params.append(area_type()), modes: calls[at].modes.append(ssasem.value_mode()), result: typeinfo.t_void() });
 }
 
 pub function capture_base(imm: i32): i32 {

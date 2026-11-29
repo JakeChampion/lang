@@ -6221,7 +6221,10 @@ pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begi
 }
 
 pub function ssa_host_bare(op: string): boolean {
-  return op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
+  if (op.starts_with("proc_wait")) {
+    return ir.is_proc_wait_op(ir.kind_id(op));
+  }
+  return op == "process_alive" || op == "signal_ignore" || op == "signal_default" || op == "signal_raise" || op == "signal_mask" || op == "signal_disposition" || op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "rlimit_nofile" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "sleep_ms" || op == "sleep_ns" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
 }
 
 pub function ssa_host_kind(op: string): boolean {
@@ -6236,7 +6239,7 @@ pub function ssa_host_need(op: string): string {
     "pipe", "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec", "remove_dir_all", "remove_file",
     "create_dir_all", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "clock_set",
     "hostname", "uname_field", "getcwd", "cpu_count", "getgroups", "environ",
-    "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "poll", "proc_exec", "proc_exec_as",
+    "signal_send", "set_process_group", "set_priority", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "poll", "proc_exec", "proc_exec_as",
   ];
   for x in fs {
     if (x == op) {

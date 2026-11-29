@@ -747,7 +747,11 @@ function maps(o: flags.Options, paths: string[]): boolean {
 function config(o: flags.Options): Result[ignore.Config, string] {
   let cwd = fs_paths.current_dir();
   let ov = ignore.overrides(cwd, o.globs, o.iglobs, o.has(flags.GLOB_CASE))?;
-  let ty = ignore.build_types(o.types)?;
+  let ty = if (o.types.len() == 0) {
+    ignore.Types { defs: [], selections: [], selected: false }
+  } else {
+    ignore.build_types(o.types)?
+  };
   let ci = o.has(flags.IGNORE_FILE_CASE);
   let none: ignore.Matcher[] = [];
   return Ok(ignore.Config {

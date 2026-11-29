@@ -71,7 +71,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<18 const JSON_NOT_DIGIT: u8[]>>
 
-<<19 function __json_cp_bytes(cp: i32): u8[]>>
+<<19 function __json_append_cp(own out: u8[], cp: i32): u8[]>>
 
 <<20 function __json_p_string(s: string, start: i32, at: Cell[i32]): string>>
 
@@ -836,15 +836,11 @@ function __json_hex_value(c: i32): i32 {
   return -1;
 }
 
-function __json_number_end(s: string, start: i32): (i32, boolean) {
+function __json_number_end(s: string, start: i32, first: i32): (i32, boolean) {
   let n = s.len();
-  let i = start;
-  // The caller has already read a minus sign or a digit at start.
-  if (s[i] == 45) {
-    i += 1;
-  }
-  let intStart = i;
-  i = __scan_set(s, i, JSON_NOT_DIGIT);
+  // The caller has consumed the sign or the first digit.
+  let intStart = if (first == 45) { start + 1 } else { start };
+  let i = __scan_set(s, start + 1, JSON_NOT_DIGIT);
   if (i == intStart) {
     return (-1 - i, false);
   }
@@ -875,8 +871,8 @@ function __json_number_end(s: string, start: i32): (i32, boolean) {
   return (i, whole);
 }
 
-function __json_p_number(s: string, start: i32, at: Cell[i32]): JsonValue {
-  let (end, _) = __json_number_end(s, start);
+function __json_p_number(s: string, start: i32, first: i32, at: Cell[i32]): JsonValue {
+  let (end, _) = __json_number_end(s, start, first);
   if (end < 0) {
     __json_fail(at, -1 - end);
     return JNull;
@@ -910,33 +906,26 @@ const JSON_NOT_DIGIT: u8[] = [
 ];
 ```
 
-### `19 function __json_cp_bytes(cp: i32): u8[]`
+### `19 function __json_append_cp(own out: u8[], cp: i32): u8[]`
 
 ```fern
-<<19 function __json_cp_bytes(cp: i32): u8[]>>=
-function __json_cp_bytes(cp: i32): u8[] {
+<<19 function __json_append_cp(own out: u8[], cp: i32): u8[]>>=
+function __json_append_cp(own out: u8[], cp: i32): u8[] {
   if (cp < 128) {
-    return [cp as u8];
+    return out.append(cp as u8);
   }
   if (cp < 2048) {
-    return [
-      (cp >> 6 | 192) as u8,
-      (cp & 63 | 128) as u8,
-    ];
+    out = out.append((cp >> 6 | 192) as u8);
+  } else {
+    if (cp < 65536) {
+      out = out.append((cp >> 12 | 224) as u8);
+    } else {
+      out = out.append((cp >> 18 | 240) as u8);
+      out = out.append((cp >> 12 & 63 | 128) as u8);
+    }
+    out = out.append((cp >> 6 & 63 | 128) as u8);
   }
-  if (cp < 65536) {
-    return [
-      (cp >> 12 | 224) as u8,
-      (cp >> 6 & 63 | 128) as u8,
-      (cp & 63 | 128) as u8,
-    ];
-  }
-  return [
-    (cp >> 18 | 240) as u8,
-    (cp >> 12 & 63 | 128) as u8,
-    (cp >> 6 & 63 | 128) as u8,
-    (cp & 63 | 128) as u8,
-  ];
+  return out.append((cp & 63 | 128) as u8);
 }
 
 function __json_p_uhex(s: string, i: i32, at: Cell[i32]): i32 {
@@ -977,8 +966,6 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
   let out: u8[] = [];
   let n = s.len();
   let b = 0;
-  let cb: u8[] = [];
-  let ci = 0;
   while (true) {
     b = __json_byte(s, i);
     if (b < 32) {
@@ -1032,12 +1019,7 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
         } else {
           cp1 = u;
         }
-        cb = __json_cp_bytes(cp1);
-        ci = 0;
-        while (ci < cb.len()) {
-          out = out.append(cb[ci] as u8);
-          ci += 1;
-        }
+        out = __json_append_cp(out, cp1);
       } else {
         let ch = -1;
         if (esc == 34 || esc == 92 || esc == 47) {
@@ -1190,7 +1172,7 @@ function __json_p_value(s: string, at: Cell[i32], depth: i32): JsonValue {
     return JString(str);
   }
   if (b == 45 || b >= 48 && b <= 57) {
-    return __json_p_number(s, i, at);
+    return __json_p_number(s, i, b, at);
   }
   if (b == 91 || b == 123) {
     if (depth >= 128) {
@@ -1412,7 +1394,7 @@ function __json_t_scalar(s: string, i: i32, b: i32, own tape: u64[]): (u64[], i3
     return __json_t_string(s, i, tape);
   }
   if (b == 45 || b >= 48 && b <= 57) {
-    let (end, whole) = __json_number_end(s, i);
+    let (end, whole) = __json_number_end(s, i, b);
     if (end < 0) {
       return (tape, end);
     }
