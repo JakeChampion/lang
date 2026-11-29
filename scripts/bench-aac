@@ -84,7 +84,7 @@ def main():
     selected = [case for case in CASES if not args.cases or case[0] in args.cases]
     if args.cases and len(selected) != len(set(args.cases)):
         parser.error("unknown case")
-    for tool in ("cc", "ffmpeg", "pkg-config"):
+    for tool in ("cc", "ffmpeg", "ffprobe", "pkg-config"):
         if shutil.which(tool) is None:
             raise SystemExit(f"{tool} is not installed")
     affinity = sorted(os.sched_getaffinity(0))
@@ -142,6 +142,12 @@ def main():
                 output.writeframes(b"".join(s.to_bytes(2, "little", signed=True) for s in signals.signal(name, channels, args.frames)))
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-c:a", "aac",
                             "-b:a", BITRATE[channels], "-f", "adts", str(encoded)], check=True)
+            packet_count = int(subprocess.check_output([
+                "ffprobe", "-v", "error", "-select_streams", "a:0", "-count_packets",
+                "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", str(encoded),
+            ], text=True))
+            if packet_count < 1:
+                raise SystemExit(f"{name}: no ADTS packets")
             for side, binary in (("fern", fern), ("c", temp / "reference")):
                 subprocess.run([str(binary), str(encoded), "1", str(temp / f"{name}.{side}.f32")], check=True, timeout=600)
             largest, count = difference(temp / f"{name}.fern.f32", temp / f"{name}.c.f32")
@@ -155,18 +161,19 @@ def main():
                     row = fields(run.stdout)
                     if row["samples"] != count * args.rounds or row["frames"] * channels != count:
                         raise SystemExit(f"{name}: {side} trial {trial + 1} disagrees with the {count}-sample PCM dump")
+                    if row["packets"] != packet_count:
+                        raise SystemExit(f"{name}: {side} trial {trial + 1} reported {row['packets']} packets, expected {packet_count}")
                     rows[side].append(row)
-            if len({row["packets"] for side in rows.values() for row in side}) != 1:
-                raise SystemExit(f"{name}: packet counts differ between the decoders")
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
             samples = rows["fern"][0]["samples"]
-            packets = rows["fern"][0]["packets"] * args.rounds
+            packets = packet_count * args.rounds
             case = {
                 "channels": channels,
                 "wav_sha256": sha(source),
                 "aac_sha256": sha(encoded),
                 "encoded_bytes": encoded.stat().st_size,
                 "decoded_samples": count,
+                "input_packets": packet_count,
                 "max_abs_difference": largest,
                 "median_ns_per_sample": {side: value / samples for side, value in median.items()},
                 "fern_over_c": median["fern"] / median["c"],
