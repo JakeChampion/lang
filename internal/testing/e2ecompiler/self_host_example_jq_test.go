@@ -265,6 +265,7 @@ func TestSelfHostExampleJqDeepRecursion(t *testing.T) {
 		{"def f(g): g; def h: if . >= 5000 then . else ., (. + 1 | f(h)) end; [0 | h] | length", "5001"},
 		{"def loop(f): if . >= 3000 then . else f | loop(f) end; 0 | loop(. + 1)", "3000"},
 		{`def f: if .==0 then error("done") else repeat(.-1|f) end; try (25000|f) catch .`, `"done"`},
+		{`(reduce range(5000) as $i (1; [.])) | flatten`, `[1]`},
 		{`def f: if .==0 then . else first(repeat(.-1|f)) end; 25000|f`, `0`},
 		{"def f($x): $x; def g: if . == 0 then 0 else f(. - 1 | g) + 1 end; 5000 | g", "5000"},
 		{"def f: def g: if . == 0 then 0 else (. - 1 | f) end; g; 5000 | f", "0"},
