@@ -1,0 +1,179 @@
+import "../packages/codecs/icc/srgb_image";
+import "../packages/codecs/icc/matrix_trc_eval";
+import "../packages/codecs/icc/matrix_model";
+import "../packages/codecs/icc/envelope";
+import "../packages/codecs/icc/tag_data";
+import "../packages/pixels/pixels";
+
+function never(): boolean {
+  return false;
+}
+
+function signed(input: [u8], at: i32): i32 {
+  let value = input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64;
+  return (if (value >= 2147483648i64) { value - 4294967296i64 } else { value }) as i32;
+}
+
+function read_curve(input: [u8], at: i32, end: i32): Result[(tag_data.CurveData, i32), i32] {
+  if (at < 0 || at as i64 + 12i64 > end as i64) {
+    return Err(4);
+  }
+  let kind = signed(input, at);
+  let parameter = signed(input, at + 4);
+  let count = signed(input, at + 8);
+  at += 12;
+  if (kind < 0 || kind > 3 || count < 0 || count > 65537 || at as i64 + count as i64 * 4i64 > end as i64) {
+    return Err(4);
+  }
+  if (kind <= 1 && count != 0 || (kind == 0 || kind == 2) && parameter != 0) {
+    return Err(4);
+  }
+  let values: i32[] = [];
+  for index in 0..count {
+    values = values.append(signed(input, at + index * 4));
+  }
+  at += count * 4;
+  let value = match (kind) { 0 => tag_data.Identity, 1 => tag_data.Gamma(parameter), 2 => tag_data.Samples(values), _ => tag_data.Parametric(tag_data.ParametricData { function_type: parameter, coefficients: values }) };
+  return Ok((value, at));
+}
+
+function explicit(input: [u8], count: i32, end: i32, base: matrix_model.ForwardData): Result[matrix_model.ForwardData, i32] {
+  let at = 68;
+  if (at + count * 4 > end) {
+    return Err(4);
+  }
+  let matrix: i32[] = [];
+  for index in 0..count {
+    matrix = matrix.append(signed(input, at + index * 4));
+  }
+  let (red, next) = read_curve(input, at + count * 4, end)?;
+  let (green, after) = read_curve(input, next, end)?;
+  let (blue, last) = read_curve(input, after, end)?;
+  if (last != end) {
+    return Err(4);
+  }
+  return Ok(matrix_model.ForwardData { ...base, matrix: matrix, red: red, green: green, blue: blue });
+}
+
+function model(input: [u8], profile: i32, count: i32, end: i32): Result[matrix_model.ForwardData, i32] {
+  let Ok(bytes) = read_file_bytes(f"source-{if (profile < 0) { 0 } else { profile }}.icc") else {
+    return Err(2);
+  };
+  let Ok(data) = matrix_model.read(bytes[:], envelope.Intent.Relative, matrix_model.default_limits(), never) else {
+    return Err(2);
+  };
+  if (profile >= 0) {
+    if (end != 68 || count != 0) {
+      return Err(4);
+    }
+    return Ok(data);
+  }
+  return explicit(input, count, end, data);
+}
+
+function image_name(error: pixels.ImageError): string {
+  return match (error) { pixels.Dimensions => "Dimensions", pixels.Overflow => "Overflow", pixels.Stride => "Stride", pixels.Limit => "Limit", pixels.Storage => "Storage", pixels.Bounds => "Bounds", pixels.Alpha => "Alpha" };
+}
+
+function error_name(error: srgb_image.ImageError): string {
+  return match (error) {
+    srgb_image.ImageError.Image(inner) => f"Image({image_name(inner)})",
+    srgb_image.ImageError.Shape => "Shape",
+    srgb_image.ImageError.Limit => "Limit",
+    srgb_image.ImageError.Tables => "Tables",
+    srgb_image.ImageError.Source(inner) => f"Source({inner.to_debug()})",
+    srgb_image.ImageError.Destination(inner) => f"Destination({inner.to_debug()})",
+    srgb_image.ImageError.Cancelled => "Cancelled",
+  };
+}
+
+function emit(path: string): i32 {
+  let Ok(input) = read_file_bytes(path) else {
+    return 2;
+  };
+  if (input.len() < 68 || input.len() > 4194304 || input[0] != b'F' || input[1] != b'S' || input[2] != b'I' || input[3] != b'1') {
+    return 3;
+  }
+  let api = signed(input[:], 4);
+  let request = signed(input[:], 8);
+  let stop = signed(input[:], 16);
+  let profile = signed(input[:], 20);
+  let count = signed(input[:], 24);
+  let channels = signed(input[:], 28);
+  let length = signed(input[:], 64);
+  if (api < 0 || api > 1 || request < 0 || request > 3 || stop < 0 || profile < -1 || profile > 15 || count < 0 || count > 10 || channels != 3 && channels != 4 || length < 0 || length > input.len() - 68) {
+    return 4;
+  }
+  let end = input.len() - length;
+  let data = match (model(input[:], profile, count, end)) { Ok(value) => value, Err(code) => { return code; } };
+  let requested = match (request) { 0 => envelope.Intent.Perceptual, 1 => envelope.Intent.Relative, 2 => envelope.Intent.Saturation, _ => envelope.Intent.Absolute };
+  let format = if (channels == 3) { pixels.RGB8 } else { pixels.RGBA8 };
+  let polls = cell_new(0);
+  let cancelled = (): boolean => {
+    polls.set(polls.get() + 1);
+    return stop != 0 && polls.get() == stop;
+  };
+  let tables = match (srgb_image.prepare(matrix_model.ForwardData { ...data, requested_intent: requested }, matrix_trc_eval.EvalLimits { max_samples: signed(input[:], 12) }, signed(input[:], 60), cancelled)) {
+    Ok(value) => value,
+    Err(error) => {
+      print(f"image {path} error tables {error_name(error)} {polls.get()}");
+      return 0;
+    },
+  };
+  let table_polls = polls.get();
+  let pixel_data = __alloc_u8(length);
+  for index in 0..length {
+    pixel_data = pixel_data.with(index, input[end + index]);
+  }
+  if (api == 0) {
+    match (srgb_image.transform_row(tables, pixel_data[:], format, signed(input[:], 52), cancelled)) {
+      Ok(row) => {
+        if let Err(_) = write_file_bytes(path + ".pixels.raw", row) {
+          return 6;
+        }
+        print(f"image {path} ok {table_polls} {polls.get() - table_polls} {row.len() / channels} 1 {row.len()} {row.len()} 0 0");
+      },
+      Err(error) => {
+        print(f"image {path} error pixels {error_name(error)} {polls.get()}");
+      }
+    }
+    return 0;
+  }
+  let layout = pixels.Layout { width: signed(input[:], 32), height: signed(input[:], 36), stride: signed(input[:], 40), bytes: signed(input[:], 44), format: format };
+  let source = pixels.Image { layout: layout, data: pixel_data };
+  let limits = srgb_image.ImageLimits { output: pixels.Limits { max_pixels: signed(input[:], 48), max_bytes: signed(input[:], 52) }, max_planned_bytes: signed(input[:], 56) };
+  let planned = srgb_image.inspect(source, limits);
+  let from_layout = srgb_image.plan(layout, limits);
+  match (srgb_image.apply(tables, source, limits, cancelled)) {
+    Ok(image) => {
+      let Ok(admitted) = planned else {
+        return 5;
+      };
+      if (match (from_layout) { Ok(other) => other.planned_bytes != admitted.planned_bytes || other.output_bytes != admitted.output_bytes, _ => true }) {
+        return 5;
+      }
+      if let Err(_) = write_file_bytes(path + ".pixels.raw", image.data) {
+        return 6;
+      }
+      print(f"image {path} ok {table_polls} {polls.get() - table_polls} {image.layout.width} {image.layout.height} {image.layout.stride} {image.layout.bytes} {admitted.input_bytes} {admitted.planned_bytes}");
+    },
+    Err(error) => {
+      print(f"image {path} error pixels {error_name(error)} {polls.get()}");
+    }
+  }
+  return 0;
+}
+
+function main(): i32 {
+  let paths = args();
+  if (paths.len() < 2) {
+    return 1;
+  }
+  for index in 1..paths.len() {
+    let code = emit(paths[index]);
+    if (code != 0) {
+      return code;
+    }
+  }
+  return 0;
+}
