@@ -307,7 +307,7 @@ struct Pred { kind: i32, l: i32, r: i32, cmp: i32, a: i32, b: i32, num: i64, num
 
 // A compiled -name or -path pattern. `lit` is the fixed part for the fast
 // kinds. `fold` compares without case.
-struct Glob { kind: i32, lit: u8[], pat: string, fold: boolean, wide: Option[string] }
+struct Glob { kind: i32, lit: u8[], pat: string, fold: boolean, wide: Option[string], chars: Option[char[]], c_collation: boolean }
 
 // One piece of a -printf format: text, or a directive with its flags.
 struct Piece { text: u8[], dir: i32, sub: i32, flags: string, width: i32, prec: i32 }
@@ -625,7 +625,7 @@ function folded_text(text: string, at: i32, end: i32): Option[string] {
 
 function literal_glob(kind: i32, pat: string, lo: i32, hi: i32, fold: boolean): Glob {
   let wide = if (fold && locale.utf8()) { folded_text(pat, lo, hi) } else { None };
-  return Glob { kind: kind, lit: bytes_of(pat, lo, hi), pat: pat, fold: fold, wide: wide };
+  return Glob { kind: kind, lit: bytes_of(pat, lo, hi), pat: pat, fold: fold, wide: wide, chars: None, c_collation: false };
 }
 
 function glob_new(pat: string, fold: boolean): Glob {
@@ -642,7 +642,10 @@ function glob_new(pat: string, fold: boolean): Glob {
   if (n >= 2 && pat[0] == b'*' && pat[n - 1] == b'*' && plain(pat, 1, n - 1)) {
     return literal_glob(G_ANY, pat, 1, n - 1, fold);
   }
-  return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None };
+  let chars = if (locale.utf8() && utf8.is_valid(pat)) { Some(pat.chars()) } else { None };
+  let collate = locale.category_name("LC_COLLATE").to_ascii_lower();
+  let c_collation = target_os() == "linux" && (collate == "c" || collate == "posix" || collate == "c.utf-8" || collate == "c.utf8");
+  return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None, chars: chars, c_collation: c_collation };
 }
 
 function byte_eq(a: i32, b: i32, fold: boolean): boolean {
@@ -707,8 +710,12 @@ function glob_match(g: Glob, s: string, lo: i32): boolean {
   if (g.kind == G_ANY) {
     return lit_in(s, lo, s.len(), g.lit, g.fold);
   }
-  let text = slice_unchecked(s, lo, s.len()) + "";
-  return fnmatch.fnmatch(g.pat, text, g.fold);
+  if let Some(chars) = g.chars {
+    if (__ascii_run(s, lo) < s.len() || __ascii_run(g.pat, 0) < g.pat.len()) {
+      return fnmatch.fnmatch_wide(g.pat, chars, slice_unchecked(s, lo, s.len()).to_owned(), g.fold, g.c_collation);
+    }
+  }
+  return fnmatch.fnmatch_from(g.pat, s, lo, g.fold);
 }
 
 // ---------------------------------------------------------------------------
