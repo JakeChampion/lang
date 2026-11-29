@@ -35,7 +35,7 @@ REPORT="${1:-/dev/stdout}"
 # The module compiled to produce the numbers. checker.fern is the workload
 # docs/LOCAL-DEV-LOOP.md and #6911 both quote, so keep it unless the baseline
 # is regenerated in the same commit.
-SUBJECT="${FERN_CLIFF_SUBJECT:-compiler/checker.fern}"
+SUBJECT="${FERN_CLIFF_SUBJECT:-compiler/drivers/checker_check_run.fern}"
 
 case "$(uname -m)" in
   x86_64)          ARCH=x86_64;  TARGET=x86-64-linux ;;
