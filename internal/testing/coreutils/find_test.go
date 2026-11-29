@@ -504,6 +504,11 @@ var findTestLines = []string{
 
 var findPrintfLines = []string{
 	`-ls`,
+	`-daystart small`,
+	`-true ! small`,
+	`-name x -and small`,
+	`-name x dangling`,
+	`-name x selfloop`,
 	`-printf '%p\n'`,
 	`-printf '[%h][%f][%P][%H][%d]\n'`,
 	`-printf '%m %M %n %U %G %u %g %s %k %b\n'`,

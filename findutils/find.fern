@@ -2111,10 +2111,8 @@ function ends_operand(t: Tok): boolean {
 // file, as an unquoted pattern that the shell expanded would.
 function stray(ps: Parser, a: string): void {
   gnu.error("paths must precede expression: `" + a + "'");
-  if (ps.toks.len() > 0 && ps.last_pred != "") {
-    if let Ok(_) = lstat(a) {
-      gnu.error("possible unquoted pattern after predicate `" + ps.last_pred + "'?");
-    }
+  if let Ok(_) = access(a, 0) {
+    gnu.error("possible unquoted pattern after predicate `" + ps.last_pred + "'?");
   }
   exit(1);
 }
@@ -2128,7 +2126,7 @@ function parse_one(own ps0: Parser): Parser {
   }
   if (op >= 0) {
     ps = note_test(ps, a);
-    return add_tok(ps, op, a);
+    return add_tok(Parser { ...ps, last_pred: a }, op, a);
   }
   if (a.len() < 2 || a[0] != b'-') {
     stray(ps, a);
