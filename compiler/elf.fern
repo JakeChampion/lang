@@ -476,14 +476,15 @@ pub function elf_shared(machine: i32, text: i32[], hdr: i32[], eh: i32[], data: 
   buf = util.le32(buf, 1685382481);
   buf = util.le32(buf, 6);
   buf = elf_pad_to(buf, buf.len() + 48);
-  buf = elf_note_ph(buf, elf_branch_protection(note), 0i64, elf_align8(unwind_end));
+  let prop = elf_so_property(machine, note);
+  buf = elf_note_ph(buf, prop, 0i64, elf_align8(unwind_end));
 
   buf = util.append_all(elf_pad_to(buf, text_off), text);
   if (has_unwind) {
     buf = util.append_all(elf_pad_to(buf, elf_eh_hdr_off_so(text.len(), note)), hdr);
     buf = util.append_all(elf_pad_to(buf, elf_eh_frame_off_so(text.len(), hdr.len(), note)), eh);
   }
-  buf = elf_so_note(buf, note, elf_align8(unwind_end));
+  buf = elf_so_note(buf, prop, elf_align8(unwind_end));
   buf = util.append_all(elf_pad_to(buf, data_off), data);
   buf = elf_pad_to(buf, rela_off);
   for r in 0..rel_offs.len() {
@@ -585,6 +586,7 @@ pub function elf_data_vaddr_wx_unwind(text_len: i32, hdr_len: i32, eh_len: i32, 
   return elf_base_vaddr() + elf_data_vaddr_pie_wx_unwind(text_len, hdr_len, eh_len, note);
 }
 
+// Each property note has the length of the branch protection note.
 function elf_code_end(end: i32, note: boolean): i32 {
   return elf_note_end(end, elf_branch_protection(note));
 }
@@ -622,15 +624,38 @@ function elf_note_end(end: i32, note: ElfNote): i32 {
   return elf_align8(end) + note.bytes.len();
 }
 
-pub function elf_branch_protection_note(): i32[] {
+// A GNU property note that holds the feature word `bits` of type `pr_type`.
+function elf_feature_note(pr_type: i32, bits: i32): i32[] {
   let b = util.le32([], 4);
   b = util.le32(b, 16);
   b = util.le32(b, 5);
   b = b.append(71).append(78).append(85).append(0);
-  b = util.le32(b, -1073741824);
+  b = util.le32(b, pr_type);
   b = util.le32(b, 4);
-  b = util.le32(b, 3);
+  b = util.le32(b, bits);
   return util.le32(b, 0);
+}
+
+// GNU_PROPERTY_AARCH64_FEATURE_1_AND with the BTI bit and the PAC bit.
+pub function elf_branch_protection_note(): i32[] {
+  return elf_feature_note(-1073741824, 3);
+}
+
+// GNU_PROPERTY_X86_FEATURE_1_AND with the SHSTK bit. The IBT bit stays clear.
+pub function elf_shadow_stack_note(): i32[] {
+  return elf_feature_note(-1073741822, 2);
+}
+
+// The property note of a hardened shared object. The dynamic loader keeps a
+// feature on only when each object in the process carries its bit.
+function elf_so_property(machine: i32, on: boolean): ElfNote {
+  if (!on) {
+    return elf_no_note();
+  }
+  if (machine == elf_em_x86_64()) {
+    return ElfNote { p_type: 1685382483, align: 8, bytes: elf_shadow_stack_note() };
+  }
+  return elf_branch_protection(true);
 }
 
 pub function elf_image_wx(text: u8[], data: i32[], machine: i32, entry_off: i32, bss: i32): u8[] {
@@ -950,11 +975,11 @@ function elf_push_note(img: usize, note: ElfNote, off: i32): void {
   }
 }
 
-function elf_so_note(own buf: i32[], note: boolean, off: i32): i32[] {
-  if (!note) {
+function elf_so_note(own buf: i32[], note: ElfNote, off: i32): i32[] {
+  if (note.bytes.len() == 0) {
     return buf;
   }
-  return util.append_all(elf_pad_to(buf, off), elf_branch_protection_note());
+  return util.append_all(elf_pad_to(buf, off), note.bytes);
 }
 
 function elf_note_ph(own buf: i32[], note: ElfNote, base: i64, off: i32): i32[] {

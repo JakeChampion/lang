@@ -137,7 +137,8 @@ return authenticates. The object carries `PT_GNU_PROPERTY` with the BTI
 bit and the PAC bit. The dynamic loader guards its pages only when every object in the
 process asks for BTI. On x86-64 every export entry starts with `endbr64`.
 The shadow stack belongs to the host process, so a shared object does not
-ask for it.
+ask for it. The object carries `PT_GNU_PROPERTY` with the SHSTK bit, which
+tells the dynamic loader that the host can keep its shadow stack.
 
 `TestSelfHostHardenShared` loads each object into a C host and calls the
 export twice. On arm64 the host is built with `-mbranch-protection=standard`.

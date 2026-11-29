@@ -96,6 +96,12 @@ func TestSelfHostHardenShared(t *testing.T) {
 		if plain := compile(t, "x86-64-linux", filepath.Join(dir, "x86-plain.so")); bytes.HasPrefix(plain, []byte{0xf3, 0x0f, 0x1e, 0xfa}) {
 			t.Error("an export built without -harden starts with endbr64")
 		}
+		if got := x86NoteFeatures(t, filepath.Join(dir, "x86.so")); got != 2 {
+			t.Fatalf("the -harden shared object has the x86 feature word %#x, want 2 for SHSTK without IBT", got)
+		}
+		if got := x86NoteFeatures(t, filepath.Join(dir, "x86-plain.so")); got != 0 {
+			t.Errorf("a shared object built without -harden has the x86 feature word %#x, want none", got)
+		}
 		text := compile(t, "x86-64-linux", filepath.Join(dir, "x86.s"), "-harden", "-emit", "asm")
 		if !bytes.Contains(text, []byte("    call __fern_harden_start\n")) || !bytes.Contains(text, []byte("\n__fern_harden_start:\n")) {
 			t.Fatal("the hardened export does not read the canary on its first call")

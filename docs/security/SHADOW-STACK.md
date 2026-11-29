@@ -28,14 +28,27 @@ The fault reports end the process with `exit_group` from the handler and return 
 The foreign-call shims call C code, which is also balanced unless it unwinds across the shim.
 
 The `endbr64` that each `-harden` stub carries is the entry indirect branch tracking requires ([CFI.md](CFI.md)).
-The image carries no `.note.gnu.property`, because no loader reads one for a static image and the kernel enforces nothing for user space.
+An executable carries no `.note.gnu.property`, because no loader reads one for a static image and the kernel enforces nothing for user space.
 A claim that the program runs with IBT is therefore never true on Linux today, and `std/mitigations` reports it from the kernel's own records.
+
+## The property of a shared object
+
+A `-harden -shared` object does not ask for the shadow stack, because the host process owns it.
+The dynamic loader of the host reads the property note of each object that it loads.
+glibc keeps the shadow stack on only when each object carries the SHSTK bit of `GNU_PROPERTY_X86_FEATURE_1_AND`.
+An object without the bit turns the shadow stack of the host off at startup.
+After the host locked the feature, that object fails to load.
+
+The hardened object therefore carries `PT_GNU_PROPERTY` with the SHSTK bit, on Linux and on Android.
+The IBT bit stays clear. Linux enforces no user-space IBT, so no test can show that the object meets the IBT contract.
+An object without `-harden` carries no property note.
 
 ## Verification
 
 `TestSelfHostShadowStack` runs on x86-64-linux.
 
 - The plain image carries no `arch_prctl` request, and the hardened image carries it.
+- `TestSelfHostHardenShared` requires the SHSTK bit, and no IBT bit, in the property note of the hardened shared object. The plain object must carry no note.
 - The hardened program prints the `x86_Thread_features` line of its own `/proc/self/status`.
 - A hijack probe patches the emitted assembly of a framed function. The function overwrites its own return address with the address of code that exits with status 7. Without a shadow stack the hijack succeeds and the process exits 7, which is the control. With an active shadow stack the return faults with `SIGSEGV`.
 
