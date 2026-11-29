@@ -36,6 +36,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 
 - `rev-parse --resolve-git-dir PATH` prints a Git directory or the physical target of a gitfile. It also works outside a repository.
 - `rev-parse --local-env-vars` lists the repository-local environment variables, including outside a repository.
+- `rev-parse --revs-only`, `--no-revs`, `--flags` and `--no-flags` filter the remaining arguments. The filters can be combined.
 - `rev-parse --sq` shell-quotes revisions, flags and filenames for use as arguments.
 - `rev-parse --all`, `--branches`, `--tags`, `--remotes` and `--glob=PATTERN` list matching references. `--exclude=PATTERN` filters the next listing.
 - `rev-parse --disambiguate=PREFIX` lists matching object IDs in hexadecimal order.

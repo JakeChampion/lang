@@ -119,12 +119,20 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 	oracle := gitOracle(t)
 	cli := buildSelfHostCLI(t)
 	cases := []string{
+		"rev-parse --symbolic-full-name --branches --tags", "rev-parse --no-revs --branches --tags HEAD -- a",
 		"rev-parse --all", "rev-parse --symbolic --branches --tags --remotes", "rev-parse --symbolic --glob=heads",
 		"rev-parse --not --branches=* --tags=v*", "rev-parse --branches= --tags=no-ref", "rev-parse --short --tags",
 		"rev-parse --symbolic --exclude=v* --tags --tags", "rev-parse --exclude=refs/tags/* --all",
 		"rev-parse --sq --symbolic --tags=[[:alpha:]]*", "rev-parse --exclude=* HEAD --glob=refs/tags/* --tags",
+		"rev-parse --flags --unknown --parents HEAD -- a", "rev-parse --no-flags --parents HEAD -- a",
+		"rev-parse --revs-only --max-count=2 --unknown HEAD missing -later", "rev-parse --no-revs --max-count=2 --unknown HEAD -- a",
+		"rev-parse --no-flags --no-revs -- a", "rev-parse --no-revs --verify HEAD", "rev-parse --flags --sq --default HEAD --",
+		"rev-parse --flags missing --later", "rev-parse --no-flags --end-of-options --unknown", "rev-parse --revs-only -3extra --pretty --pretty=oneline",
 		"rev-parse HEAD:a^", "rev-parse HEAD^{tree}^", "rev-parse HEAD^{tree}~2", "rev-parse --verify HEAD^{tree}^",
 		"rev-parse v1^", "rev-parse v1^0 v1^{} v1~1 v1^^ light^", "rev-parse HEAD^{tree}^{commit}", "rev-parse HEAD:a^{tree}",
+		"rev-parse --symbolic-full-name HEAD @ v1 HEAD^ HEAD^{tree}", "rev-parse --symbolic-full-name v1...HEAD",
+		"rev-parse --verify --symbolic-full-name ^HEAD", "rev-parse --symbolic-full-name --default HEAD",
+		"rev-parse --symbolic --symbolic-full-name v1", "rev-parse --symbolic-full-name --symbolic HEAD^",
 		"rev-parse --symbolic v1 HEAD^ ^HEAD", "rev-parse --sq --symbolic HEAD^!", "rev-parse --symbolic HEAD^@",
 		"rev-parse --symbolic HEAD...v1", "rev-parse --symbolic v1..", "rev-parse --symbolic ..v1",
 		"rev-parse --symbolic --short HEAD", "rev-parse --verify ^HEAD --symbolic",
