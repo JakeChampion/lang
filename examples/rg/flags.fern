@@ -3,6 +3,8 @@
 // The flags, their values and their messages are those of ripgrep 14.1.0.
 import "core/cmp";
 import "std/result";
+import "std/u64";
+import "std/number_parse";
 import "std/string";
 import "./colors";
 import "./encoding";
@@ -457,20 +459,12 @@ function set_switch(o: Options, name: string, flag: string): Result[Options, str
 
 // A decimal count as ripgrep reads it, or the reason it is not one.
 pub function parse_count(text: string): Result[i32, string] {
-  if (text.len() == 0) {
-    return Err("cannot parse integer from empty string");
-  }
-  let n = 0u64;
-  for i in 0..text.len() {
-    let d = text[i] as i32 - 48;
-    if (d < 0 || d > 9) {
-      return Err("invalid digit found in string");
-    }
-    if (n > 1844674407370955161u64 || n == 1844674407370955161u64 && d > 5) {
-      return Err("number too large to fit in target type");
-    }
-    n = n * 10u64 + d as u64;
-  }
+  let n = match (u64.parse_u64(text)) {
+    Ok(value) => value,
+    Err(number_parse.EmptyInput) => { return Err("cannot parse integer from empty string"); },
+    Err(number_parse.OutOfRange) => { return Err("number too large to fit in target type"); },
+    Err(_) => { return Err("invalid digit found in string"); },
+  };
   if (n > 2147483647u64) {
     return Ok(2147483647);
   }
@@ -504,21 +498,14 @@ pub function parse_size(flag: string, value: string): Result[i64, string] {
 // The value of the digits of a size. The error is true for a text that is
 // not digits, and false for a value too large for a u64.
 function size_digits(digits: string): Result[u64, boolean] {
-  if (digits.len() == 0) {
+  if (digits.starts_with("+")) {
     return Err(true);
   }
-  let n = 0u64;
-  for i in 0..digits.len() {
-    let d = digits[i] as i32 - 48;
-    if (d < 0 || d > 9) {
-      return Err(true);
-    }
-    if (n > 1844674407370955161u64 || n == 1844674407370955161u64 && d > 5) {
-      return Err(false);
-    }
-    n = n * 10u64 + d as u64;
-  }
-  return Ok(n);
+  return match (u64.parse_u64(digits)) {
+    Ok(n) => Ok(n),
+    Err(number_parse.OutOfRange) => Err(false),
+    Err(_) => Err(true),
+  };
 }
 
 // `text` with the escapes \\, \n, \r, \t, \0 and \xHH made bytes, as
