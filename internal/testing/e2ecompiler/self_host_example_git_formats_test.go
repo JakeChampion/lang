@@ -154,6 +154,11 @@ func TestSelfHostExampleGitHashObject(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			for _, dir := range []string{top, filepath.Join(top, "d")} {
+				for _, paths := range []string{"", "a.txt\r\nsp ace.txt", "\"t\\tb\"\n", "\"\\141.txt\"ignored\n", "a.txt\x00ignored\n", "a.txt\nmissing\n", "\"bad\\400\"\n"} {
+					gitCompare(t, oracle, port, dir, paths, "hash-object", "--stdin-paths")
+				}
+			}
 			body := func(name string) string {
 				out, _, _ := oracle.run(t, top, "", "cat-file", "-p", name)
 				return out
