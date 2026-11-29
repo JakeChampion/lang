@@ -458,7 +458,7 @@ function digit(c: i32): boolean {
 }
 
 // The value of the decimal digits of `s` from `lo` to `hi`, or -1 when one
-// is not a digit or the value passes `limit`.
+// is not a digit, or -2 when all are digits and the value passes `limit`.
 function decimal(s: string, lo: i32, hi: i32, limit: i64): i64 {
   if (lo >= hi) {
     return -1i64;
@@ -472,7 +472,12 @@ function decimal(s: string, lo: i32, hi: i32, limit: i64): i64 {
     }
     v = v * 10i64 + (c - 48) as i64;
     if (v > limit) {
-      return -2i64;
+      // A malformed suffix takes precedence over a range error.
+      i += 1;
+      while (i < hi && digit(s[i] as i32)) {
+        i += 1;
+      }
+      return if (i == hi) { -2i64 } else { -1i64 };
     }
     i += 1;
   }
