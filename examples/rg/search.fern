@@ -109,7 +109,7 @@ const RESET: string = "\x1b[0m";
 // The printer of the options. `one_file` is true when rg searches one file
 // or the standard input only. `tty` says whether the standard output is a
 // terminal, and `term_color` whether its TERM lets ripgrep write color.
-pub function printer(o: flags.Options, tty: boolean, term_color: boolean, one_file: boolean): Printer {
+pub function printer(o: flags.Options, tty: boolean, term_color: boolean, one_file: boolean, only_stdin: boolean = false): Printer {
   let p = Printer {
     mode: o.mode, invert: o.has(flags.INVERT), only_matching: o.has(flags.ONLY), line_number: false,
     after: context_lines(o.after, o.context), before: context_lines(o.before, o.context), color: false, show_name: false,
@@ -126,13 +126,13 @@ pub function printer(o: flags.Options, tty: boolean, term_color: boolean, one_fi
   if (p.json) {
     return Printer { ...p, line_number: o.line_number != 0 };
   }
-  return with_fields(p, o, tty, term_color, one_file);
+  return with_fields(p, o, tty, term_color, one_file, only_stdin);
 }
 
 // The fields around the text of a line, which --json does not write: the
 // file name, the heading, the line number, the column, the byte offset and
 // the color. A terminator gives line numbers and a heading.
-function with_fields(p: Printer, o: flags.Options, tty: boolean, term_color: boolean, one_file: boolean): Printer {
+function with_fields(p: Printer, o: flags.Options, tty: boolean, term_color: boolean, one_file: boolean, only_stdin: boolean): Printer {
   let vimgrep = o.has(flags.VIMGREP);
   let column = if (o.has(flags.COLUMN_SET)) { o.has(flags.COLUMN) } else { vimgrep };
   let color = colored(o.color, tty && term_color);
@@ -141,7 +141,7 @@ function with_fields(p: Printer, o: flags.Options, tty: boolean, term_color: boo
     match_colored: color && !o.colors.matched.is_none(),
     show_name: if (o.with_filename < 0) { vimgrep || !one_file } else { o.with_filename == 1 },
     heading: !vimgrep && (if (o.heading < 0) { tty } else { o.heading == 1 }),
-    line_number: if (o.line_number < 0) { tty || column || vimgrep } else { o.line_number == 1 },
+    line_number: if (o.line_number < 0) { tty && !only_stdin || column || vimgrep } else { o.line_number == 1 },
   };
 }
 
