@@ -1,5 +1,6 @@
 // The repository of the current directory, and the names of its objects:
 // full and short hashes, `HEAD`, and the refs.
+import "../../coreutils/lib/canon";
 import "std/array";
 import "std/option";
 import "std/result";
@@ -183,7 +184,7 @@ const NOT_A_REPOSITORY: string = "fatal: not a git repository (or any of the par
 // directory or of one of its parents. The current directory is the top of
 // the worktree of a `GIT_DIR` that is not bare.
 pub function find(required: boolean): Result[Repo, string] {
-  let here = getcwd();
+  let here = canon.current_dir();
   if let Some(dir) = env("GIT_DIR") {
     if (!is_dir(dir)) {
       return Err(if (required) { "fatal: not a git repository: '" + dir + "'" } else { "" });

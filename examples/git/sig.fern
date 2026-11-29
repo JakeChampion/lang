@@ -1,6 +1,7 @@
 // The signatures of commits and tags (gpg-interface.c of git): the payload
 // and the signature of a signed object, and the check of the signature
 // with gpg, gpgsm or ssh-keygen.
+import "../../coreutils/lib/canon";
 import "std/array";
 import "std/process";
 import "std/string";
@@ -452,7 +453,7 @@ pub function check(p: Programs, payload: u8[], signature: u8[], signer: string):
   }
   let back = "";
   if (p.dir.len() > 0) {
-    back = getcwd().unwrap_or("");
+    back = canon.current_dir().unwrap_or("");
     let _ = chdir(p.dir);
   }
   let c = none;
