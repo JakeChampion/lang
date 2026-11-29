@@ -40,8 +40,6 @@ function block_size(): i32 {
   return 16384;
 }
 
-struct Delimiters { bytes: u8[], offsets: i32[] }
-
 function escaped(c: u8): u8 {
   return match (c) {
     b'b' => 8u8,
@@ -54,9 +52,10 @@ function escaped(c: u8): u8 {
   };
 }
 
-function collapse(list: string): Delimiters {
-  let out: u8[] = [];
-  let offsets = [0];
+// Each delimiter occupies one word, low byte first. An empty delimiter is zero.
+// Command-line arguments cannot contain NUL, and UTF-8 continuation bytes are nonzero.
+function collapse(list: string): u32[] {
+  let out: u32[] = [];
   let wide = __ascii_run(list, 0) < list.len() && locale.utf8();
   let i = 0;
   while (i < list.len()) {
@@ -75,19 +74,25 @@ function collapse(list: string): Delimiters {
         width = n;
       }
     }
+    let word = c as u32;
     if (slash && c < 128u8) {
-      if (c != b'0') {
-        out = out.append(escaped(c));
-      }
+      word = if (c == b'0') { 0u32 } else { escaped(c) as u32 };
     } else {
-      for j in i..i + width {
-        out = out.append(list[j]);
+      for j in 1..width {
+        word |= list[i + j] as u32 << (8 * j) as u32;
       }
     }
+    out = out.append(word);
     i += width;
-    offsets = offsets.append(out.len());
   }
-  return Delimiters { bytes: out, offsets: offsets };
+  return out;
+}
+
+function put_delimiter(h: usize, word: u32): void {
+  while (word != 0u32) {
+    buf_push_byte(h, (word as u8) as i32);
+    word >>= 8u32;
+  }
 }
 
 pub function main(): i32 {
@@ -135,7 +140,7 @@ pub function main(): i32 {
   return run_parallel(files, delims, term);
 }
 
-function run_serial(files: string[], delims: Delimiters, term: i32): i32 {
+function run_serial(files: string[], delims: u32[], term: i32): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
   let ok = true;
@@ -204,9 +209,15 @@ function run_serial(files: string[], delims: Delimiters, term: i32): i32 {
       if (terminated || end > pos) {
         if (!in_line) {
           if (!first_line) {
-            buf_push_bytes_range(h, delims.bytes, delims.offsets[di], delims.offsets[di + 1]);
+            let word = delims[di];
+            if (word != 0u32) {
+              buf_push_byte(h, (word as u8) as i32);
+              if (word > 255u32) {
+                put_delimiter(h, word >> 8u32);
+              }
+            }
             di += 1;
-            if (di + 1 == delims.offsets.len()) {
+            if (di == delims.len()) {
               di = 0;
             }
           }
@@ -240,7 +251,7 @@ function run_serial(files: string[], delims: Delimiters, term: i32): i32 {
   return 0;
 }
 
-function run_parallel(files: string[], delims: Delimiters, term: i32): i32 {
+function run_parallel(files: string[], delims: u32[], term: i32): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
   let ok = true;
@@ -414,11 +425,16 @@ function run_parallel(files: string[], delims: Delimiters, term: i32): i32 {
             buf_push_byte(h, term);
           }
         } else {
-          for j in delims.offsets[di]..delims.offsets[di + 1] {
-            held = held.append(delims.bytes[j]);
+          let word = delims[di];
+          if (word != 0u32) {
+            held = held.append(word as u8);
+            while (word > 255u32) {
+              word >>= 8u32;
+              held = held.append(word as u8);
+            }
           }
           di += 1;
-          if (di + 1 == delims.offsets.len()) {
+          if (di == delims.len()) {
             di = 0;
           }
         }
@@ -428,9 +444,15 @@ function run_parallel(files: string[], delims: Delimiters, term: i32): i32 {
             buf_push_byte(h, term);
           }
         } else {
-          buf_push_bytes_range(h, delims.bytes, delims.offsets[di], delims.offsets[di + 1]);
+          let word = delims[di];
+          if (word != 0u32) {
+            buf_push_byte(h, (word as u8) as i32);
+            if (word > 255u32) {
+              put_delimiter(h, word >> 8u32);
+            }
+          }
           di += 1;
-          if (di + 1 == delims.offsets.len()) {
+          if (di == delims.len()) {
             di = 0;
           }
         }
