@@ -790,6 +790,60 @@ function show_refs(r: refs.Repo, p0: RevParse, option: string, value: Option[str
   return p;
 }
 
+// Each worktree has its own bisect terms. Git reads two LF-terminated
+// records, accepting the second record without a final newline.
+function bisect_terms(r: refs.Repo): Result[string[], string] {
+  let file = "/BISECT_TERMS";
+  let displayed = if (r.prefix != "" && r.dir == r.top + "/.git") { ".git" } else { r.shown };
+  let path = displayed + file;
+  match (read_file_bytes(r.dir + file)) {
+    Ok(data) => {
+      return parse_bisect_terms(data, path);
+    },
+    Err(e) => {
+      if (errno.of(e) == errno.ENOENT) {
+        return Ok(["bad", "good"]);
+      }
+      return Err("could not read file '" + path + "': " + why(e));
+    }
+  }
+}
+
+function parse_bisect_terms(data: u8[], path: string): Result[string[], string] {
+  let terms: string[] = [];
+  let start = 0;
+  let text = unsafe { string_from_bytes_unchecked(data) };
+  for label in ["bad", "good"] {
+    if (start >= data.len()) {
+      return Err("could not read " + label + " term from file '" + path + "'");
+    }
+    let end = __memchr_bytes(data, 10, start);
+    if (end < 0) {
+      end = data.len();
+    }
+    let term_end = start;
+    while (term_end < end && data[term_end] != 0u8) {
+      term_end += 1;
+    }
+    terms = terms.append(objects.part(text, start, term_end));
+    start = end + 1;
+  }
+  return Ok(terms);
+}
+
+function show_bisect(r: refs.Repo, p: RevParse, terms: string[], excludes: string[]): RevParse {
+  let all = refs.all_refs(r);
+  for i in 0..2 {
+    let prefix = "refs/bisect/" + terms[i];
+    for ref in all {
+      if (ref.name.starts_with(prefix) && (i == 1 || !excludes.any((glob: string): boolean => attr.wildmatch_string(glob, ref.name)))) {
+        p = show_rev(r, p, ref.hash, ref.name, i == 1);
+      }
+    }
+  }
+  return p;
+}
+
 function rev_parse(argv: string[]): i32 {
   if (argv.len() > 0 && argv[0] == "--sq-quote") {
     sq_quote(argv);
@@ -883,6 +937,15 @@ function rev_parse(argv: string[]): i32 {
         p = RevParse { ...p, sq: true };
       } else if (x == "--not") {
         p = RevParse { ...p, reversed: !p.reversed };
+      } else if (x == "--bisect") {
+        match (bisect_terms(r)) {
+          Ok(terms) => {
+            p = show_bisect(r, p, terms, excludes);
+          },
+          Err(message) => {
+            return fatal(message);
+          }
+        }
       } else if (x.starts_with("--exclude=")) {
         excludes = excludes.append(objects.part(x, "--exclude=".len(), x.len()));
       } else if (ref_option(x) != "") {

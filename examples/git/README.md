@@ -38,6 +38,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 - `rev-parse --local-env-vars` lists the repository-local environment variables, including outside a repository.
 - `rev-parse --revs-only`, `--no-revs`, `--flags` and `--no-flags` filter the remaining arguments. The filters can be combined.
 - `rev-parse --sq` shell-quotes revisions, flags and filenames for use as arguments.
+- `rev-parse --bisect` prints the current worktree’s bad refs followed by its negated good refs, using its configured bisect terms.
 - `rev-parse --all`, `--branches`, `--tags`, `--remotes` and `--glob=PATTERN` list matching references. `--exclude=PATTERN` filters the next listing.
 - `rev-parse --disambiguate=PREFIX` lists matching object IDs in hexadecimal order.
 - `rev-parse` prints the full name of each revision. A range gives the
