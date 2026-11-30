@@ -1,6 +1,6 @@
 # The protocols of std/fetch
 
-Status: [research] three options, and a decision not to change `std/fetch` for the time of the tests. The code is not different.
+Status: [record] three options, and a decision not to change `std/fetch`. The code is not different.
 
 ## The decision
 
@@ -8,9 +8,11 @@ Question 3 below has an answer: 16 of the 689 programs of `tests/stdlib` import 
 A change that removes HTTP/3 from each of them saves less than one minute in a test lane.
 That gain does not pay for a change to the largest network module of the standard library.
 
-The size of the binary is the reason that remains.
+The size of the binary was the reason that remained.
 A program that fetches one URL is 2.6 MB, and about 24% of its assembly is HTTP/3 and QUIC.
-That is a decision about the product, and the options below are the input to it.
+The owner decided on 2026-11-30 that this size is not a concern.
+It is the cost of a network stack with TLS, HTTP/1.1, HTTP/2 and HTTP/3 that does not use libc.
+`std/fetch` stays as it is, and the options below are a record.
 
 ## The problem
 

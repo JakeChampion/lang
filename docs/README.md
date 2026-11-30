@@ -99,7 +99,7 @@ which ones.
 | `RUNTIME-IN-FERN.md` | [tracker] | Rewriting the runtime helpers in Fern (#2649): Tiers 0–2 done, and syscall leaves moving onto shared Fern source. |
 | `BARE-METAL-PLAN.md` | [plan] | Scope below the OS (guest libraries, drivers, kernels, an OS in Fern), why the interrupt/RC memory model gates it, and the order of work; nothing built. |
 | `COMPILER-PERFORMANCE.md` | [plan] | Controlled compiler measurements, current profiles, and priorities for parser and compiler performance. |
-| `FETCH-PROTOCOL-SPLIT.md` | [research] | `std/fetch` gives each program HTTP/3 and QUIC: the measurements, three ways to let a program leave them out, and why the tests are not a reason to do it. |
+| `FETCH-PROTOCOL-SPLIT.md` | [record] | `std/fetch` gives each program HTTP/3 and QUIC: the measurements, three ways to let a program leave them out, and the decision to keep the module as it is. |
 | `MULTICORE-RESEARCH.md` | [research] | Survey of parallelism: share-nothing workers with per-worker heaps, given non-atomic refcounts (#5366). |
 | `PERFORMANCE-RESEARCH.md` | [research] | Survey of compiler and runtime performance techniques from Zig, Rust, OCaml, APL, LuaJIT, SBCL and others. |
 | `PLATFORM-RESEARCH.md` | [research] | Historical survey of the handler and host interfaces. `PLATFORM-IMPLEMENTATION-STATUS.md` records the state of its proposals. |
