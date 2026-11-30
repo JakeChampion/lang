@@ -1,0 +1,14 @@
+// spec: VT-03
+// `isize` and `i8` are not types of the language, so a program can give
+// these names to its structs. A `@value` field of such a struct follows
+// the rule for a struct: it must contain only immutable copyable data.
+struct isize { data: Cell[i32] }
+
+struct i8 { data: Cell[i32] }
+
+@value
+struct Bad { wide: isize, narrow: i8[] }
+
+function main(): i32 {
+  return 0;
+}

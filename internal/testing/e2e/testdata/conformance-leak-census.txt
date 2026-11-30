@@ -1497,6 +1497,7 @@ value_block_shadows_module_fn                        0
 value_block_width_call_arm                           0
 value_cleanup_keeps_cow_aliases                      0
 value_if_arm_fn_call_arg                             0
+value_record_holds_each_scalar_type                  0
 var_inference                                        0
 variant_literal_settles_a_shared_name                0
 variant_named_field_literal                          0
