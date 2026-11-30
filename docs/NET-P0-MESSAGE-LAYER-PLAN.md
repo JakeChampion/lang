@@ -286,7 +286,9 @@ on #4451, as slice 2 was.
    parse takes it as `prev`: a string it would copy that holds the same text as `prev`'s at
    the same place is `prev`'s, a field block repeating `prev`'s is `prev`'s
    map, and a bodiless request repeating `prev` is `prev`, framing
-   included. A value is immutable, so sharing an equal one is the same
+   included. The parse also keeps the bytes of the header section, and a
+   request with the same bytes there takes `prev`'s map without a scan
+   (`docs/benchmarks/net-repeated-fields-2026-11-30.md`). A value is immutable, so sharing an equal one is the same
    whoever else holds it: no uniqueness check, no new language surface and
    no compiler work, the same on both compilers and every target. Parse 15
    to 1 on the self-host, and 43, 53 and 49 to 1 on the Go compiler, for a

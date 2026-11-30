@@ -223,6 +223,11 @@ function coerce_scalar(val: Value, k: i32, type_name: string): Value {
     return char_value(val);
   }
   if (k == SC_USIZE && is_int_like(val)) {
+    if let VInt64(i) = val {
+      if (i.ptr && i.unsigned && i.hi == 0) {
+        return val;
+      }
+    }
     return v_usize(vint_as_i64(val));
   }
   if (k == SC_I64 || k == SC_U64) {
@@ -232,6 +237,9 @@ function coerce_scalar(val: Value, k: i32, type_name: string): Value {
         return v_wide(i.v as i64, uns64);
       },
       VInt64(i) => {
+        if (i.unsigned == uns64 && !i.ptr) {
+          return val;
+        }
         return v_wide(unpack_i64(i), uns64);
       },
       VUint(u) => {
@@ -251,6 +259,11 @@ function coerce_scalar(val: Value, k: i32, type_name: string): Value {
     }
   }
   if (k == SC_U8 && is_int_like(val)) {
+    if let VInt(i) = val {
+      if (i.is_byte && !i.is_char && (i.v & 255) == i.v) {
+        return val;
+      }
+    }
     return v_byte(vint_as_i64(val) as i32);
   }
   if ((k == SC_U16 || k == SC_I16) && is_int_like(val)) {

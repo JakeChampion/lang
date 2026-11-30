@@ -6714,9 +6714,6 @@ function result_word_reg(word: i32): string {
 }
 
 function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
-  if (o.kind_tag == ir.K_AREA_GET) {
-    return s.write("    popq %rax\n    movq " + util.i32_to_string(8 * o.i32_imm) + "(%rax), %rax\n    pushq %rax\n");
-  }
   if (o.kind_tag == ir.K_AREA_SET) {
     return s.write("    popq %rax\n    popq %rcx\n    movq %rax, " + util.i32_to_string(8 * o.i32_imm) + "(%rcx)\n    pushq %rax\n");
   }
@@ -10911,6 +10908,13 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
     } else {
       s = s.write("    movslq -8(" + a + "), " + d + "\n");
     }
+    return ssa_store(reg_of, ins.result, d, s);
+  }
+  if (kind == ir.K_AREA_GET) {
+    let d = ssa_dst(reg_of, ins.result);
+    let a = ssa_src(reg_of, ins.args[0], d);
+    s = ssa_load(reg_of, ins.args[0], a, s);
+    s = ssa_mov_rm(s, 64, true, d, a, 8 * r.ops[ins.imm].i32_imm);
     return ssa_store(reg_of, ins.result, d, s);
   }
   if (ir.native_word_identity(kind)) {
