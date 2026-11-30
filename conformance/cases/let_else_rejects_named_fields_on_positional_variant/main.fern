@@ -1,0 +1,2 @@
+enum O { Has(i32), Nil }
+function main(): i32 { let o: O = Nil; let Has { n } = o else { return 0; }; return n; }
