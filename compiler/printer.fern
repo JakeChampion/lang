@@ -1793,7 +1793,7 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: boolean): string {
       }
       return out;
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return "_";
     },
     ast.PatVariant(pv) => {

@@ -1153,7 +1153,7 @@ function map_pattern_where[T](p: ast.Pattern, acc: T, changed: boolean, visit_st
   let (le, la, lh) = map_expr_where(lp.lit, acc, visit_stmt, visit, applies);
   let (he, ha, hh) = map_expr_where(lp.range_hi, la, visit_stmt, visit, applies);
   if (lh || hh) {
-    return (ast.PatLiteral { ...lp, lit: le, range_hi: he }, ha, true);
+    return (ast.PatLiteral(ast.PatLiteral { ...lp, lit: le, range_hi: he }), ha, true);
   }
   return (p, ha, changed);
 }
@@ -1163,7 +1163,7 @@ pub function map_pattern(p: ast.Pattern, visit: (ast.Expr) => ast.Expr): ast.Pat
   let ast.PatLiteral(lp) = p else {
     return p;
   };
-  return ast.PatLiteral { ...lp, lit: map_expr(lp.lit, visit), range_hi: map_expr(lp.range_hi, visit) };
+  return ast.PatLiteral(ast.PatLiteral { ...lp, lit: map_expr(lp.lit, visit), range_hi: map_expr(lp.range_hi, visit) });
 }
 
 pub function scalar_pattern_binders(p: ast.Pattern): string[] {
@@ -1176,7 +1176,7 @@ pub function scalar_pattern_binders(p: ast.Pattern): string[] {
         return append_bound_name([pv.type_name], pv.at_binding);
       }
     },
-    ast.PatWildcard(_) => {}
+    ast.PatWildcard => {}
   }
   return [];
 }
@@ -1214,7 +1214,7 @@ pub function pattern_binders(p: ast.Pattern, own acc: string[]): string[] {
       }
       return acc;
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return acc;
     }
   }
@@ -1492,7 +1492,7 @@ function cs_pattern(p: ast.Pattern, c: ConstSubst): ast.Pattern {
   let ast.PatLiteral(lp) = p else {
     return p;
   };
-  return ast.PatLiteral { ...lp, lit: cs_expr(lp.lit, c), range_hi: cs_expr(lp.range_hi, c) };
+  return ast.PatLiteral(ast.PatLiteral { ...lp, lit: cs_expr(lp.lit, c), range_hi: cs_expr(lp.range_hi, c) });
 }
 
 function cs_expr(e: ast.Expr, c: ConstSubst): ast.Expr {

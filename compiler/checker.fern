@@ -2155,7 +2155,7 @@ pub struct StructSig { name: string, field_names: string[], field_types: typeinf
 
 pub struct MethodSig { ret_own: boolean, name: string, receiver_type: string, param_types: typeinfo.Type[], ret_type: typeinfo.Type, ret_type_name: string, param_type_names: string[], all_type_params: string[], type_params: string[], type_bounds: string[], module: string, impl_trait: string, line: i32, col: i32, file: string, is_unsafe: boolean, is_pub: boolean, is_package: boolean }
 
-pub struct UnionSig { name: string, variants: string[], is_try: boolean, is_enum: boolean, module: string, type_params: string[], const_params: string[], instance: string, visible_from: string[], must_consume: boolean }
+pub struct UnionSig { name: string, variants: string[], is_try: boolean, is_enum: boolean, module: string, type_params: string[], const_params: string[], instance: string, visible_from: string[], must_consume: boolean, from_union: boolean }
 
 pub struct Scope {
   names: string[],
@@ -2328,7 +2328,7 @@ pub struct UnionTable {
 }
 
 function enum_union_sig(ed: parser.EnumDecl): UnionSig {
-  return UnionSig { name: ed.name, variants: ed.variant_names, is_try: ed.try_marker, is_enum: true, module: ed.module, type_params: ed.type_params, const_params: ed.const_params, instance: ed.instance, visible_from: ed.visible_from, must_consume: ed.must_consume };
+  return UnionSig { name: ed.name, variants: ed.variant_names, is_try: ed.try_marker, is_enum: true, module: ed.module, type_params: ed.type_params, const_params: ed.const_params, instance: ed.instance, visible_from: ed.visible_from, must_consume: ed.must_consume, from_union: ed.from_union };
 }
 
 function union_table(unions: UnionSig[]): UnionTable {
@@ -4562,6 +4562,24 @@ function is_variant_of(struct_name: string, union_name: string, unions: UnionSig
   return false;
 }
 
+// An enum variant is not a type, so only a member of a `type A | B` union widens to it.
+function is_union_member(struct_name: string, union_name: string, unions: UnionSig[]): boolean {
+  for union in unions {
+    if (union.name == union_name) {
+      if (!union.from_union) {
+        return false;
+      }
+      for variant in union.variants {
+        if (variant == struct_name) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+  return false;
+}
+
 // A component of a container type keeps its type: a variant does not widen
 // to its union there, and a value does not box to a dyn.
 function nested_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSig[]): boolean {
@@ -4822,7 +4840,7 @@ function type_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSi
     typeinfo.TypeUnion(un) => {
       match (from) {
         typeinfo.TypeStruct(sn) => {
-          return is_variant_of(sn.name, un.name, unions);
+          return is_union_member(sn.name, un.name, unions);
         },
         _ => {
           return false;
@@ -7242,7 +7260,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
             }
             armScope = annotate_arm_scope(arm, s, sct);
           },
-          ast.PatWildcard(_) => {},
+          ast.PatWildcard => {},
           ast.PatVariant(pv) => {
             let pvn = variant_pattern_name(pv.type_name);
             let found: boolean = match (s.lookup_variant(pvn)) { Some(_) => true, None => false };
@@ -8394,7 +8412,7 @@ function collect_union_sigs(mod: parser.Module): UnionSig[] {
   for i in 0..mod.aliases.len() {
     let a = mod.aliases[i];
     if (parser.alias_registers(mod, i)) {
-      out = out.append(UnionSig { name: a.name, variants: a.variants, is_try: false, is_enum: false, module: a.module, type_params: [], const_params: [], instance: "", visible_from: [], must_consume: false });
+      out = out.append(UnionSig { name: a.name, variants: a.variants, is_try: false, is_enum: false, module: a.module, type_params: [], const_params: [], instance: "", visible_from: [], must_consume: false, from_union: true });
     }
   }
   return out;
@@ -11195,10 +11213,10 @@ function drop_lit_locals(lits: util.NameIndex, names: string[]): util.NameIndex 
 
 function builtin_union_sig(name: string): Option[UnionSig] {
   if (name == "Option") {
-    return Some(UnionSig { name: name, variants: ["Some", "None"], is_try: false, is_enum: true, module: "", type_params: ["T"], const_params: [], instance: "", visible_from: [], must_consume: false });
+    return Some(UnionSig { name: name, variants: ["Some", "None"], is_try: false, is_enum: true, module: "", type_params: ["T"], const_params: [], instance: "", visible_from: [], must_consume: false, from_union: false });
   }
   if (name == "Result") {
-    return Some(UnionSig { name: name, variants: ["Ok", "Err"], is_try: false, is_enum: true, module: "", type_params: ["T", "E"], const_params: [], instance: "", visible_from: [], must_consume: false });
+    return Some(UnionSig { name: name, variants: ["Ok", "Err"], is_try: false, is_enum: true, module: "", type_params: ["T", "E"], const_params: [], instance: "", visible_from: [], must_consume: false, from_union: false });
   }
   return None;
 }
@@ -12980,7 +12998,7 @@ function variant_unreachable_diags(arms: ast.MatchArm[], t: typeinfo.Type, s: Sc
       }
       match (arm.pattern) {
         ast.PatLiteral(_) => {},
-        ast.PatWildcard(_) => {
+        ast.PatWildcard => {
           if (!arm.has_guard) {
             all = true;
           }
@@ -13083,7 +13101,7 @@ function match_diags(stmts: ast.Stmt[], structs: StructTable, unions: UnionTable
         for a in 0..m.arms.len() {
           match (m.arms[a].pattern) {
             ast.PatLiteral(_) => {},
-            ast.PatWildcard(_) => {
+            ast.PatWildcard => {
               if (a < m.arms.len() - 1 && !m.arms[a].has_guard) {
                 out = out.append(dg_at("E026", "wildcard `_` arm must be last in the match", m.arms[a].line, m.arms[a].col));
               }
@@ -17792,7 +17810,7 @@ function has_catch_all(sg: ast.MatchSugar): boolean {
     }
   }
   for a in sg.arms {
-    if let ast.PatWildcard(_) = a.pattern {
+    if let ast.PatWildcard = a.pattern {
       if (!a.has_guard) {
         return true;
       }
@@ -17891,7 +17909,7 @@ function pattern_cover(p: ast.Pattern): CoverPat {
       }
       return literal_cover(literal.lit);
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return cover_any();
     },
     ast.PatVariant(pv) => {
@@ -18066,7 +18084,7 @@ function literal_payload_rows(arms: ast.MatchArm[]): CoverPat[][] {
       continue;
     }
     if let ast.PatVariant(pv) = a.pattern {
-      rows = rows.append([pattern_cover(ast.PatVariant { ...pv, lit_cond: a.guard, has_lit_cond: true })]);
+      rows = rows.append([pattern_cover(ast.PatVariant(ast.PatVariant { ...pv, lit_cond: a.guard, has_lit_cond: true }))]);
     }
   }
   return rows;
@@ -18457,7 +18475,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
                   ast.PatLiteral(_) => {
                     out = out.append(dg_at("E035", "literal pattern requires a scalar scrutinee", elem.line, elem.col));
                   },
-                  ast.PatWildcard(_) => {
+                  ast.PatWildcard => {
                     if (!elem.has_guard) {
                       saw_wild = true;
                     }
@@ -19026,7 +19044,7 @@ function scalar_arm_coverage(arm: ast.MatchArm, whole: typeinfo.Type, scope: Sco
         }
       }
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return ScalarCoverage { ...covered, all: true };
     }
   }
@@ -36610,7 +36628,7 @@ function annotate_arm_scope(arm: ast.MatchArm, s: Scope, whole: typeinfo.Type): 
       }
       return bind_variant_payloads(s, s, ast.PatVariant { ...pv, type_name: vn }, whole);
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return s;
     }
   }
@@ -36619,12 +36637,12 @@ function annotate_arm_scope(arm: ast.MatchArm, s: Scope, whole: typeinfo.Type): 
 function annotate_pattern(pattern: ast.Pattern, whole: typeinfo.Type, s: Scope): ast.Pattern {
   match (pattern) {
     ast.PatVariant(pv) => {
-      return ast.PatVariant { ...pv, bare_name: false, scalar_binding: scalar_binding_name(pv, whole, s).len() > 0 };
+      return ast.PatVariant(ast.PatVariant { ...pv, bare_name: false, scalar_binding: scalar_binding_name(pv, whole, s).len() > 0 });
     },
     ast.PatLiteral(lp) => {
-      return ast.PatLiteral { ...lp, lit: annotate_expr(lp.lit, s), range_hi: annotate_expr(lp.range_hi, s) };
+      return ast.PatLiteral(ast.PatLiteral { ...lp, lit: annotate_expr(lp.lit, s), range_hi: annotate_expr(lp.range_hi, s) });
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return pattern;
     }
   }
