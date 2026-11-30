@@ -459,6 +459,23 @@ pub function tid_get(name: string): string {
   return "    global.get " + tid_global(name) + "\n";
 }
 
+// Under -sanitize the link record of the box in local `box` gets the shape
+// `name`, for the leak census.
+function san_shape_op(san: boolean, box: i32, name: string): string {
+  if (!san) {
+    return "";
+  }
+  return "    local.get " + util.i32_to_string(box) + "\n" + tid_get(name) + "    call $__fern_san_shape\n";
+}
+
+// The same for a runtime routine: `box` and `tid` are WAT expressions.
+function san_shape_wat(san: boolean, box: string, tid: string): string {
+  if (!san) {
+    return "";
+  }
+  return "    (call $__fern_san_shape " + box + " " + tid + ")\n";
+}
+
 pub function tid_named(): string[] {
   return ["FileStat", "DirEntry", "DirEntryBytes", io_error_shape("NotFound"), io_error_shape("PermissionDenied"), io_error_shape("AlreadyExists"), io_error_shape("Interrupted"), io_error_shape("Unsupported"), io_error_shape("InvalidUtf8"), io_error_shape("Other")];
 }
@@ -2517,13 +2534,13 @@ function truncate_body(mode: i32): string {
   return truncate_func();
 }
 
-function read_dir_body(fname: string, mode: i32): string {
+function read_dir_body(fname: string, mode: i32, san: boolean): string {
   if (fname.starts_with("__fern_read_dir_ino")) {
     let raw = fname.ends_with("_bytes");
     if (mode == 2) {
-      return read_dir_ino_func_p2(fname, raw);
+      return read_dir_ino_func_p2(fname, raw, san);
     }
-    return read_dir_func_like(fname, !fname.starts_with("__fern_read_dir_ino_all"), true, raw);
+    return read_dir_func_like(fname, !fname.starts_with("__fern_read_dir_ino_all"), true, raw, san);
   }
   if (mode == 2) {
     return read_dir_func_p2(fname);
@@ -2548,7 +2565,7 @@ function wasi_kind_func(): string {
 }
 
 // With raw, the name of each entry is a byte array with the bytes of the name.
-function read_dir_ino_func_p2(fname: string, raw: boolean): string {
+function read_dir_ino_func_p2(fname: string, raw: boolean, san: boolean): string {
   let o = "  (func $" + fname + " (param $path i32) (param $tid i32) (result i32)\n";
   o += "    (local $r i32) (local $res i32) (local $arr i32) (local $ent i32) (local $i i32) (local $n i32) (local $s i32) (local $b i32) (local $len i32)\n";
   o += "    (local.set $r (call $__fern_dir_names_p2 (local.get $path) (i32.const 1)))\n";
@@ -2566,6 +2583,7 @@ function read_dir_ino_func_p2(fname: string, raw: boolean): string {
   o += "      (br_if $wd (i32.ge_u (local.get $i) (local.get $n)))\n";
   o += "      (local.set $ent (call $__fern_str_box (i32.const 32)))\n";
   o += "      (i32.store (local.get $ent) (local.get $tid))\n";
+  o += san_shape_wat(san, "(local.get $ent)", "(local.get $tid)");
   o += "      (local.set $s (i32.load (i32.add (i32.add (local.get $r) (i32.const 8)) (i32.mul (local.get $i) (i32.const 4)))))\n";
   if (raw) {
     o = o + "      (local.set $len " + str_len_wat("(local.get $s)") + ")\n";
@@ -5259,7 +5277,7 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if (ir.buf_arity(o.kind_tag) > 0) {
     parts = emit_wasm_buf_op(o, parts);
   } else if (o.kind_tag == ir.K_STRUCT_MAKE) {
-    parts = emit_wasm_struct_make(arrtmp, eltmp, f64tmp, i64tmp, o, structs, parts);
+    parts = emit_wasm_struct_make(arrtmp, eltmp, f64tmp, i64tmp, o, structs, parts, cx.san);
   } else if (o.kind_tag == ir.K_CONST_STRUCT) {
     parts = emit_wasm_const_struct(caggs, ns, o, parts);
   } else if (o.kind_tag == ir.K_STRUCT_GET) {
@@ -5270,7 +5288,7 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     parts = emit_wasm_tuple_set(eltmp, f64tmp, i64tmp, o, parts);
   } else if (o.kind_tag == ir.K_STRUCT_SET_SHAPE) {
     parts = parts.append("    local.tee " + util.i32_to_string(arrtmp) + "\n");
-    parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + tid_get(o.str) + "    i32.store\n");
+    parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + tid_get(o.str) + "    i32.store\n" + san_shape_op(cx.san, arrtmp, o.str));
   } else if (o.kind_tag == ir.K_VARIANT_IS) {
     parts = parts.append("    i32.load\n" + tid_get(o.str) + "    i32.eq\n");
   } else if (o.kind_tag == ir.K_TUPLE_MAKE) {
@@ -5295,7 +5313,7 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if (o.kind_tag == ir.K_DYN_DISPATCH) {
     parts = parts.append(emit_dyn_dispatch_wat(o, structs, funcs));
   } else if (o.kind_tag == ir.K_DYN_BOX) {
-    parts = emit_wasm_dyn_box(arrtmp, eltmp, f64tmp, i64tmp, o, parts);
+    parts = emit_wasm_dyn_box(arrtmp, eltmp, f64tmp, i64tmp, o, parts, cx.san);
   } else if (o.kind_tag == ir.K_CONST_FUNC) {
     parts = parts.append("    global.get " + fn_base_global(ns) + "\n    i32.const " + util.i32_to_string(fn_table.find(o.str) - fn_table_base()) + "\n    i32.add\n");
   } else if (o.kind_tag == ir.K_CALL_INDIRECT) {
@@ -5886,38 +5904,44 @@ function refused_errno(): string {
   return "(i32.const -1)";
 }
 
-function build_io_error_func(strs: Placed): string {
+function build_io_error_func(strs: Placed, san: boolean): string {
   let o = "";
   o += "  (func $__fern_build_io_error (param $errno i32) (param $path i32) (result i32)\n";
   o += "    (local $r i32) (local $e i32) (local $n i32) (local $t i32) (local $l i32)\n";
   o += "    (if (i32.eq (local.get $errno) (i32.const 44)) (then\n";
   o = o + "      (local.set $r (call $__fern_str_box (i32.const " + io_err_box_bytes(1) + ")))\n";
   o = o + "      (i32.store (local.get $r) (global.get " + tid_global(io_error_shape("NotFound")) + "))\n";
+  o += san_shape_wat(san, "(local.get $r)", "(global.get " + tid_global(io_error_shape("NotFound")) + ")");
   o = o + "      (i32.store (i32.add (local.get $r) (i32.const " + io_err_field_off(0) + ")) (local.get $path))\n";
   o += "      (return (local.get $r))))\n";
   o += "    (if (i32.eq (local.get $errno) (i32.const 2)) (then\n";
   o = o + "      (local.set $r (call $__fern_str_box (i32.const " + io_err_box_bytes(1) + ")))\n";
   o = o + "      (i32.store (local.get $r) (global.get " + tid_global(io_error_shape("PermissionDenied")) + "))\n";
+  o += san_shape_wat(san, "(local.get $r)", "(global.get " + tid_global(io_error_shape("PermissionDenied")) + ")");
   o = o + "      (i32.store (i32.add (local.get $r) (i32.const " + io_err_field_off(0) + ")) (local.get $path))\n";
   o += "      (return (local.get $r))))\n";
   o += "    (if (i32.eq (local.get $errno) (i32.const 20)) (then\n";
   o = o + "      (local.set $r (call $__fern_str_box (i32.const " + io_err_box_bytes(1) + ")))\n";
   o = o + "      (i32.store (local.get $r) (global.get " + tid_global(io_error_shape("AlreadyExists")) + "))\n";
+  o += san_shape_wat(san, "(local.get $r)", "(global.get " + tid_global(io_error_shape("AlreadyExists")) + ")");
   o = o + "      (i32.store (i32.add (local.get $r) (i32.const " + io_err_field_off(0) + ")) (local.get $path))\n";
   o += "      (return (local.get $r))))\n";
   o += "    (if (i32.eq (local.get $errno) (i32.const 27)) (then\n";
   o += "      (drop (call $__fern_arr_dec (local.get $path)))\n";
   o = o + "      (local.set $r (call $__fern_str_box (i32.const " + io_err_box_bytes(0) + ")))\n";
   o = o + "      (i32.store (local.get $r) (global.get " + tid_global(io_error_shape("Interrupted")) + "))\n";
+  o += san_shape_wat(san, "(local.get $r)", "(global.get " + tid_global(io_error_shape("Interrupted")) + ")");
   o += "      (return (local.get $r))))\n";
   o = o + "    (if (i32.eq (local.get $errno) " + refused_errno() + ") (then\n";
   o += "      (drop (call $__fern_arr_dec (local.get $path)))\n";
   o = o + "      (local.set $r (call $__fern_str_box (i32.const " + io_err_box_bytes(0) + ")))\n";
   o = o + "      (i32.store (local.get $r) (global.get " + tid_global(io_error_shape("Unsupported")) + "))\n";
+  o += san_shape_wat(san, "(local.get $r)", "(global.get " + tid_global(io_error_shape("Unsupported")) + ")");
   o += "      (return (local.get $r))))\n";
   o += "    (if (i32.eq (local.get $errno) (i32.const 25)) (then\n";
   o = o + "      (local.set $r (call $__fern_str_box (i32.const " + io_err_box_bytes(1) + ")))\n";
   o = o + "      (i32.store (local.get $r) (global.get " + tid_global(io_error_shape("InvalidUtf8")) + "))\n";
+  o += san_shape_wat(san, "(local.get $r)", "(global.get " + tid_global(io_error_shape("InvalidUtf8")) + ")");
   o = o + "      (i32.store (i32.add (local.get $r) (i32.const " + io_err_field_off(0) + ")) (local.get $path))\n";
   o += "      (return (local.get $r))))\n";
   let texts = asmcore.strerror_texts();
@@ -5943,6 +5967,7 @@ function build_io_error_func(strs: Placed): string {
   o += "    ))\n";
   o = o + "    (local.set $r (call $__fern_str_box (i32.const " + io_err_box_bytes(3) + ")))\n";
   o = o + "    (i32.store (local.get $r) (global.get " + tid_global(io_error_shape("Other")) + "))\n";
+  o += san_shape_wat(san, "(local.get $r)", "(global.get " + tid_global(io_error_shape("Other")) + ")");
   o = o + "    (i32.store (i32.add (local.get $r) (i32.const " + io_err_field_off(0) + ")) (local.get $path))\n";
   o = o + "    (i32.store (i32.add (local.get $r) (i32.const " + io_err_field_off(1) + ")) (local.get $e))\n";
   o = o + "    (i64.store (i32.add (local.get $r) (i32.const " + io_err_field_off(2) + ")) (i64.extend_i32_u (local.get $l)))\n";
@@ -6107,12 +6132,12 @@ pub function str_bytes_func(): string {
   return o;
 }
 
-pub function stat_func(): string {
-  return stat_like_func("__fern_stat", "1");
+pub function stat_func(san: boolean): string {
+  return stat_like_func("__fern_stat", "1", san);
 }
 
-pub function lstat_func(): string {
-  return stat_like_func("__fern_lstat", "0");
+pub function lstat_func(san: boolean): string {
+  return stat_like_func("__fern_lstat", "0", san);
 }
 
 function filestat_bytes(): i32 {
@@ -6138,7 +6163,7 @@ function filestat_zero(slot: i32): string {
     + ")) (i64.const 0))\n";
 }
 
-function stat_like_func(name: string, lookupflags: string): string {
+function stat_like_func(name: string, lookupflags: string, san: boolean): string {
   let o = "";
   o = o + "  (func $" + name + " (param $path i32) (param $fstype i32) (result i32)\n";
   o += "    (local $err i32) (local $buf i32) (local $ft i32) (local $fs i32) (local $res i32)\n";
@@ -6150,11 +6175,11 @@ function stat_like_func(name: string, lookupflags: string): string {
   o += "      (i32.store (local.get $res) (i32.const 1))\n";
   o += "      (i32.store (i32.add (local.get $res) (i32.const 4)) (call $__fern_build_io_error (local.get $err) (call $__fern_rc_inc (local.get $path))))\n";
   o += "      (return (local.get $res))))\n";
-  o += filestat_project_wat();
+  o += filestat_project_wat(san);
   return o;
 }
 
-pub function fd_stat_func(): string {
+pub function fd_stat_func(san: boolean): string {
   let o = "";
   o += "  (func $__fern_fd_stat (param $fd i32) (param $fstype i32) (result i32)\n";
   o += "    (local $err i32) (local $buf i32) (local $ft i32) (local $fs i32) (local $res i32) (local $path i32)\n";
@@ -6168,7 +6193,7 @@ pub function fd_stat_func(): string {
   o += "      (i32.store (local.get $res) (i32.const 1))\n";
   o += "      (i32.store (i32.add (local.get $res) (i32.const 4)) (call $__fern_build_io_error (local.get $err) (local.get $path)))\n";
   o += "      (return (local.get $res))))\n";
-  o += filestat_project_wat();
+  o += filestat_project_wat(san);
   return o;
 }
 
@@ -6392,11 +6417,12 @@ pub function fd_flags_func(): string {
   return o;
 }
 
-function filestat_project_wat(): string {
+function filestat_project_wat(san: boolean): string {
   let o = "";
   o += "    (local.set $ft (i32.load8_u (i32.add (local.get $buf) (i32.const 16))))\n";
   o = o + "    (local.set $fs (call $__fern_str_box (i32.const " + util.i32_to_string(filestat_bytes()) + ")))\n";
   o += "    (i32.store (local.get $fs) (local.get $fstype))\n";
+  o += san_shape_wat(san, "(local.get $fs)", "(local.get $fstype)");
   o += "    (i32.store (i32.add (local.get $fs) (i32.const 8)) (i32.eq (local.get $ft) (i32.const 4)))\n";
   o += "    (i32.store (i32.add (local.get $fs) (i32.const 16)) (i32.eq (local.get $ft) (i32.const 3)))\n";
   o += filestat_copy_u64(24, 32);
@@ -6645,14 +6671,14 @@ pub function create_dir_all_func(): string {
 }
 
 pub function read_dir_func(): string {
-  return read_dir_func_like("__fern_read_dir", true, false, false);
+  return read_dir_func_like("__fern_read_dir", true, false, false, false);
 }
 
 pub function read_dir_all_func(): string {
-  return read_dir_func_like("__fern_read_dir_all", false, false, false);
+  return read_dir_func_like("__fern_read_dir_all", false, false, false, false);
 }
 
-function read_dir_func_like(fname: string, skip_dots: boolean, ino: boolean, raw: boolean): string {
+function read_dir_func_like(fname: string, skip_dots: boolean, ino: boolean, raw: boolean, san: boolean): string {
   let o = "";
   let tid_param = "";
   if (ino) {
@@ -6716,6 +6742,7 @@ function read_dir_func_like(fname: string, skip_dots: boolean, ino: boolean, raw
   if (ino) {
     o += "          (local.set $ent (call $__fern_str_box (i32.const 32)))\n";
     o += "          (i32.store (local.get $ent) (local.get $tid))\n";
+    o += san_shape_wat(san, "(local.get $ent)", "(local.get $tid)");
     o += "          (i32.store offset=8 (local.get $ent) (local.get $blk))\n";
     o += "          (i64.store offset=16 (local.get $ent) (i64.load offset=8 (i32.add (local.get $buf) (local.get $pos))))\n";
     o += "          (i64.store offset=24 (local.get $ent) (i64.extend_i32_u (call $__fern_wasi_kind (i32.load8_u offset=20 (i32.add (local.get $buf) (local.get $pos))))))\n";
@@ -9165,7 +9192,7 @@ function lc_label(text: string): string {
 }
 
 // `quar` says that the module has the -sanitize quarantine.
-pub function lc_report_and_exit_wrapper(lc: boolean, sanitize: boolean, quar: boolean, set_args: boolean, dir_off: boolean): string {
+pub function lc_report_and_exit_wrapper(lc: boolean, sanitize: boolean, quar: boolean, set_args: boolean, dir_off: boolean, structs: irtables.StructTab): string {
   if (!lc) {
     return "";
   }
@@ -9173,7 +9200,7 @@ pub function lc_report_and_exit_wrapper(lc: boolean, sanitize: boolean, quar: bo
   if (dir_off) {
     tables = dir_off_release();
   }
-  return lc_report_funcs(sanitize, quar, set_args, tables) + "  (func $__fern_proc_exit (param $c i32)\n    (global.set $__fern_lc_exited (i32.const 1))\n    (call $__fern_lc_report)\n    (call $__fern_proc_exit_raw (local.get $c)))\n";
+  return lc_report_funcs(sanitize, quar, set_args, tables, structs) + "  (func $__fern_proc_exit (param $c i32)\n    (global.set $__fern_lc_exited (i32.const 1))\n    (call $__fern_lc_report)\n    (call $__fern_proc_exit_raw (local.get $c)))\n";
 }
 
 function fdt_release(): string {
@@ -9208,7 +9235,7 @@ function low_byte_wat(result: string): string {
   return "(i32.and " + result + " (i32.const 255))";
 }
 
-function component_run_entry(report: boolean, sanitize: boolean, quar: boolean, set_args: boolean, fdt: boolean, call_main: string): string {
+function component_run_entry(report: boolean, sanitize: boolean, quar: boolean, set_args: boolean, fdt: boolean, call_main: string, structs: irtables.StructTab): string {
   if (!report) {
     return "  (func $__fern_lang_run (result i32) (i32.eqz (i32.eqz " + call_main + ")))\n";
   }
@@ -9216,11 +9243,75 @@ function component_run_entry(report: boolean, sanitize: boolean, quar: boolean, 
   if (fdt) {
     tables = fdt_release();
   }
-  return lc_report_funcs(sanitize, quar, set_args, tables) + "  (func $__fern_lang_run (result i32) (local $r i32)\n    (local.set $r " + call_main + ")\n    (call $__fern_lc_report)\n    (i32.eqz (i32.eqz (local.get $r))))\n";
+  return lc_report_funcs(sanitize, quar, set_args, tables, structs) + "  (func $__fern_lang_run (result i32) (local $r i32)\n    (local.set $r " + call_main + ")\n    (call $__fern_lc_report)\n    (i32.eqz (i32.eqz (local.get $r))))\n";
 }
 
-function lc_report_funcs(sanitize: boolean, quar: boolean, set_args: boolean, tables: string): string {
+// The lines of the leak census that follow the verdict: each shape that
+// leaked, with its number of blocks and bytes. Each block still in
+// $__fern_san_live counts under the shape of its link record. A box of one
+// shape has one size, so the blocks with no shape get what is left of the
+// `$blocks` and the `$live` bytes of the verdict.
+function san_census_funcs(structs: irtables.StructTab): string {
+  let names = asmcore.san_shape_names(structs);
+  let n = names.len();
+  let o = "  (func $__fern_san_row (param $id i32) (param $n i64) (param $bytes i64)\n";
+  o += "    (local $b i32)\n    (local.set $b (i32.const 40))\n";
+  o += "    (if (i64.eqz (local.get $n)) (then (return)))\n";
+  o += lc_label("fern-sanitizer:  ");
+  o += "    (call $__fern_lc_wrnum (local.get $n) (local.get $b))\n";
+  o += lc_label(" ");
+  for id in 0..n {
+    o = o + "    (if (i32.eq (local.get $id) (i32.const " + util.i32_to_string(id) + ")) (then\n";
+    let at = 0;
+    while (at < names[id].len()) {
+      let end = if (at + 24 < names[id].len()) { at + 24 } else { names[id].len() };
+      o += lc_label(slice_unchecked(names[id], at, end));
+      at = end;
+    }
+    o += "    ))\n";
+  }
+  o += lc_label(", ");
+  o += "    (call $__fern_lc_wrnum (local.get $bytes) (local.get $b))\n";
+  o += lc_label(" bytes\n");
+  o += "  )\n";
+  o += "  (func $__fern_san_census (param $blocks i64) (param $live i64)\n";
+  o += "    (local $t i32) (local $q i32) (local $id i32) (local $c i32) (local $sn i64) (local $sb i64)\n";
+  o = o + "    (local.set $t (call $__fern_alloc_inner (i32.const " + util.i32_to_string(n * 8) + ")))\n";
+  o = o + "    (memory.fill (local.get $t) (i32.const 0) (i32.const " + util.i32_to_string(n * 8) + "))\n";
+  for id in 1..n {
+    let bytes = 24;
+    if (id - 1 < structs.decls.len()) {
+      bytes = 16 + 8 * structs.decls[id - 1].fields.len();
+    }
+    o = o + "    (i32.store (i32.add (local.get $t) (i32.const " + util.i32_to_string(id * 8 + 4) + ")) (i32.const " + util.i32_to_string(bytes) + "))\n";
+  }
+  o += "    (local.set $q (global.get $__fern_san_live))\n";
+  o += "    (block $cw_done (loop $cw\n";
+  o += "      (br_if $cw_done (i32.eqz (local.get $q)))\n";
+  o = o + "      (local.set $id (i32.and (i32.xor (i32.load (i32.add (local.get $q) (i32.const 12))) (i32.const " + san_poison() + ")) (i32.const 65535)))\n";
+  o = o + "      (if (i32.and (i32.ne (local.get $id) (i32.const 0)) (i32.lt_u (local.get $id) (i32.const " + util.i32_to_string(n) + "))) (then\n";
+  o += "        (local.set $c (i32.add (local.get $t) (i32.shl (local.get $id) (i32.const 3))))\n";
+  o += "        (i32.store (local.get $c) (i32.add (i32.load (local.get $c)) (i32.const 1)))\n";
+  o += "        (local.set $sn (i64.add (local.get $sn) (i64.const 1)))\n";
+  o += "        (local.set $sb (i64.add (local.get $sb) (i64.load32_u (i32.add (local.get $c) (i32.const 4)))))))\n";
+  o += "      (local.set $q (i32.load (local.get $q)))\n";
+  o += "      (br $cw)))\n";
+  o += "    (call $__fern_san_row (i32.const 0) (i64.sub (local.get $blocks) (local.get $sn)) (i64.sub (local.get $live) (local.get $sb)))\n";
+  o += "    (local.set $id (i32.const 1))\n";
+  o += "    (block $cp_done (loop $cp\n";
+  o = o + "      (br_if $cp_done (i32.ge_u (local.get $id) (i32.const " + util.i32_to_string(n) + ")))\n";
+  o += "      (local.set $c (i32.add (local.get $t) (i32.shl (local.get $id) (i32.const 3))))\n";
+  o += "      (call $__fern_san_row (local.get $id) (i64.load32_u (local.get $c)) (i64.mul (i64.load32_u (local.get $c)) (i64.load32_u (i32.add (local.get $c) (i32.const 4)))))\n";
+  o += "      (local.set $id (i32.add (local.get $id) (i32.const 1)))\n";
+  o += "      (br $cp))))\n";
+  return o;
+}
+
+function lc_report_funcs(sanitize: boolean, quar: boolean, set_args: boolean, tables: string, structs: irtables.StructTab): string {
   let o = "";
+  if (quar) {
+    o += san_census_funcs(structs);
+  }
   o += "  (func $__fern_lc_wr (param $p i32) (param $len i32)\n";
   o += "    (i32.store (i32.const 0) (local.get $p))\n";
   o += "    (i32.store (i32.const 4) (local.get $len))\n";
@@ -9281,6 +9372,8 @@ function lc_report_funcs(sanitize: boolean, quar: boolean, set_args: boolean, ta
   }
   if (quar) {
     o += "    (call $__fern_san_live_scan)\n";
+    o += "    (if (i32.and (i32.eqz (global.get $__fern_lc_exited)) (i64.gt_s (local.get $live) (i64.const 0))) (then\n";
+    o += "      (call $__fern_san_census (i64.sub (local.get $na) (local.get $nf)) (local.get $live))))\n";
   }
   o += "  )\n";
   return o;
@@ -9311,8 +9404,13 @@ function alloc_body_name(h: WasmHeap): string {
 // from its allocation to its release. A block grows in place only inside its
 // class, so the end of the class does not move. $__fern_san_class gives the bytes of the class of a
 // request, as the allocator rounds it. The census counts the request alone.
-// The 8 bytes after the redzone link the block into $__fern_san_live: the
-// next and the previous link.
+// The 16 bytes after the redzone link the block into $__fern_san_live: the
+// next link, the previous link, a check word and the shape word. The first
+// three xor to the poison word. The shape word xor the poison word is one
+// more than the shape id of a box, in each of its two halves, or zero
+// ($__fern_san_shape, $__fern_san_link_ok). A record that does not hold was
+// written by the program: the write was before the start of the next block,
+// or far past the end of this one.
 function san_redzone_funcs(h: WasmHeap, flc: string): string {
   let o = "  (global $__fern_san_live (mut i32) (i32.const 0))\n";
   o += "  (func $__fern_san_class (param $n i32) (result i32)\n";
@@ -9326,9 +9424,9 @@ function san_redzone_funcs(h: WasmHeap, flc: string): string {
   o += "    (local $c i32) (local $p i32) (local $l i32)\n";
   o += "    (if (i32.gt_u (local.get $n) (i32.const 2147483647)) (then (call $__fern_abort_alloc) (unreachable)))\n";
   o += "    (local.set $c (call $__fern_san_class (local.get $n)))\n";
-  o += "    (local.set $p (call $__fern_alloc_inner (i32.add (local.get $c) (i32.const 24))))\n";
+  o += "    (local.set $p (call $__fern_alloc_inner (i32.add (local.get $c) (i32.const 32))))\n";
   if (h.lc) {
-    o += "    (global.set $__fern_lc_alloc_bytes (i64.sub (global.get $__fern_lc_alloc_bytes) (i64.extend_i32_u (i32.sub (i32.add (local.get $c) (i32.const 24)) (i32.and (i32.add (local.get $n) (i32.const 7)) (i32.const -8))))))\n";
+    o += "    (global.set $__fern_lc_alloc_bytes (i64.sub (global.get $__fern_lc_alloc_bytes) (i64.extend_i32_u (i32.sub (i32.add (local.get $c) (i32.const 32)) (i32.and (i32.add (local.get $n) (i32.const 7)) (i32.const -8))))))\n";
   }
   o = o + "    (i64.store (i32.add (local.get $p) (local.get $c)) (i64.const " + san_poison64() + "))\n";
   o = o + "    (i64.store (i32.add (i32.add (local.get $p) (local.get $c)) (i32.const 8)) (i64.const " + san_poison64() + "))\n";
@@ -9336,9 +9434,23 @@ function san_redzone_funcs(h: WasmHeap, flc: string): string {
   o += "    (local.set $l (i32.add (i32.add (local.get $p) (local.get $c)) (i32.const 16)))\n";
   o += "    (i32.store (local.get $l) (global.get $__fern_san_live))\n";
   o += "    (i32.store (i32.add (local.get $l) (i32.const 4)) (i32.const 0))\n";
-  o += "    (if (global.get $__fern_san_live) (then (i32.store (i32.add (global.get $__fern_san_live) (i32.const 4)) (local.get $l))))\n";
+  o = o + "    (i32.store (i32.add (local.get $l) (i32.const 8)) (i32.xor (global.get $__fern_san_live) (i32.const " + san_poison() + ")))\n";
+  o = o + "    (i32.store (i32.add (local.get $l) (i32.const 12)) (i32.const " + san_poison() + "))\n";
+  o += "    (if (global.get $__fern_san_live) (then\n";
+  o += "      (call $__fern_san_link_ok (global.get $__fern_san_live))\n";
+  o += "      (i32.store (i32.add (global.get $__fern_san_live) (i32.const 4)) (local.get $l))\n";
+  o += san_link_swap("(global.get $__fern_san_live)", "(local.get $l)");
+  o += "    ))\n";
   o += "    (global.set $__fern_san_live (local.get $l))\n";
   o += "    (local.get $p))\n";
+  o += "  (func $__fern_san_link_ok (param $l i32)\n";
+  o += "    (local $t i32)\n";
+  o = o + "    (local.set $t (i32.xor (i32.load (i32.add (local.get $l) (i32.const 12))) (i32.const " + san_poison() + ")))\n";
+  o = o + "    (if (i32.or (i32.ne (i32.xor (i32.xor (i32.load (local.get $l)) (i32.load (i32.add (local.get $l) (i32.const 4)))) (i32.load (i32.add (local.get $l) (i32.const 8)))) (i32.const " + san_poison() + ")) (i32.ne (i32.shr_u (local.get $t) (i32.const 16)) (i32.and (local.get $t) (i32.const 65535)))) (then (call $__fern_san_gap))))\n";
+  o += "  (func $__fern_san_shape (param $p i32) (param $tid i32)\n";
+  o += "    (local $l i32)\n";
+  o += "    (local.set $l (i32.add (i32.add (local.get $p) (call $__fern_san_class (i32.load (i32.sub (local.get $p) (i32.const 4))))) (i32.const 8)))\n";
+  o = o + "    (i32.store (i32.add (local.get $l) (i32.const 12)) (i32.xor (i32.const " + san_poison() + ") (i32.mul (i32.add (local.get $tid) (i32.const 1)) (i32.const 65537)))))\n";
   // A fresh raw block holds the poison pattern, so a read of a byte that the
   // program never wrote gives the same value on each run.
   o += "  (func $__fern_san_fill (param $p i32) (param $n i32)\n";
@@ -9396,18 +9508,30 @@ function raw_release_san(): string {
   return "    (call $__fern_quar (local.get $base) (local.get $bytes))\n    (return)\n";
 }
 
-// The release side of $__fern_san_live: the block at `$base`, of `$c` bytes
-// of class, leaves the list when its links agree with the list.
+// The WAT that keeps the check word of the record `rec` right when one of
+// its links changes: `delta` is the old link xor the new link.
+function san_link_swap(rec: string, delta: string): string {
+  return "      (i32.store (i32.add " + rec + " (i32.const 8)) (i32.xor (i32.load (i32.add " + rec + " (i32.const 8))) " + delta + "))\n";
+}
+
+// The release side of $__fern_san_live: the link record of the block at
+// `$base`, of `$c` bytes of class, is checked. The block then leaves the list
+// when its links agree with the list.
 function san_unlink(): string {
   let o = "    (local.set $l (i32.add (i32.add (local.get $base) (local.get $c)) (i32.const 16)))\n";
+  o += "    (call $__fern_san_link_ok (local.get $l))\n";
   o += "    (local.set $nx (i32.load (local.get $l)))\n";
   o += "    (local.set $pv (i32.load (i32.add (local.get $l) (i32.const 4))))\n";
   o += "    (if (i32.and\n";
   o += "        (if (result i32) (local.get $pv) (then (i32.eq (i32.load (local.get $pv)) (local.get $l))) (else (i32.eq (global.get $__fern_san_live) (local.get $l))))\n";
   o += "        (if (result i32) (local.get $nx) (then (i32.eq (i32.load (i32.add (local.get $nx) (i32.const 4))) (local.get $l))) (else (i32.const 1))))\n";
   o += "      (then\n";
-  o += "        (if (local.get $pv) (then (i32.store (local.get $pv) (local.get $nx))) (else (global.set $__fern_san_live (local.get $nx))))\n";
-  o += "        (if (local.get $nx) (then (i32.store (i32.add (local.get $nx) (i32.const 4)) (local.get $pv))))))\n";
+  o += "        (if (local.get $pv) (then (i32.store (local.get $pv) (local.get $nx))\n";
+  o += san_link_swap("(local.get $pv)", "(i32.xor (local.get $l) (local.get $nx))");
+  o += "        ) (else (global.set $__fern_san_live (local.get $nx))))\n";
+  o += "        (if (local.get $nx) (then (i32.store (i32.add (local.get $nx) (i32.const 4)) (local.get $pv))\n";
+  o += san_link_swap("(local.get $nx)", "(i32.xor (local.get $l) (local.get $pv))");
+  o += "        ))))\n";
   return o;
 }
 
@@ -9429,7 +9553,7 @@ function quarantine_funcs(h: WasmHeap, flb: string, flc: string): string {
   o += "      (br $qs)))\n";
   o = o + "    (if (i32.or (i64.ne (i64.load (i32.add (local.get $base) (local.get $c))) (i64.const " + san_poison64() + ")) (i64.ne (i64.load (i32.add (i32.add (local.get $base) (local.get $c)) (i32.const 8))) (i64.const " + san_poison64() + "))) (then (call $__fern_san_hbo)))\n";
   o += san_unlink();
-  o += "    (local.set $bytes (i32.add (local.get $c) (i32.const 24)))\n";
+  o += "    (local.set $bytes (i32.add (local.get $c) (i32.const 32)))\n";
   o = o + "    (i32.store (local.get $base) (i32.const " + san_poison() + "))\n";
   o += "    (i32.store (i32.add (local.get $base) (i32.const 4)) (local.get $bytes))\n";
   o += "    (if (i32.lt_u (local.get $bytes) (i32.const 16)) (then (return)))\n";
@@ -9475,13 +9599,14 @@ function quarantine_funcs(h: WasmHeap, flb: string, flc: string): string {
   o = o + "      (if (i32.ne (i32.load (local.get $p)) (i32.const " + san_poison() + ")) (then (call $__fern_san_waf)))\n";
   o += "      (local.set $p (i32.add (local.get $p) (i32.const 4)))\n";
   o += "      (br $qc))))\n";
-  // At exit the two redzone words before the link of each live block are
-  // checked, as a release checks them.
+  // At exit the link record of each live block and the two redzone words
+  // before it are checked, as a release checks them.
   o += "  (func $__fern_san_live_scan\n";
   o += "    (local $q i32)\n";
   o += "    (local.set $q (global.get $__fern_san_live))\n";
   o += "    (block $ls_done (loop $ls\n";
   o += "      (br_if $ls_done (i32.eqz (local.get $q)))\n";
+  o += "      (call $__fern_san_link_ok (local.get $q))\n";
   o = o + "      (if (i32.or (i64.ne (i64.load (i32.sub (local.get $q) (i32.const 16))) (i64.const " + san_poison64() + ")) (i64.ne (i64.load (i32.sub (local.get $q) (i32.const 8))) (i64.const " + san_poison64() + "))) (then (call $__fern_san_hbo)))\n";
   o += "      (local.set $q (i32.load (local.get $q)))\n";
   o += "      (br $ls))))\n";
@@ -9732,6 +9857,7 @@ pub function heap_alloc_helpers(h: WasmHeap): string {
   o += "      (return (call $__fern_str_box (i32.mul (local.get $nf) (i32.const 8))))))\n";
   o += "    (local.set $base (i32.sub (local.get $t) (i32.const 8)))\n";
   o += "    (if (i32.eq (i32.load (i32.add (local.get $base) (i32.const 4))) (local.get $want)) (then\n";
+  o += san_shape_wat(h.san, "(local.get $t)", "(i32.const -1)");
   o += "      (return (local.get $t))))\n";
   o += lc_bump_free("(i32.load (i32.add (local.get $base) (i32.const 4)))", lc);
   o += typed_release(h, flb, flc);
@@ -10623,18 +10749,18 @@ function kernel_helper_parts(needs: string[], parts0: string[]): string[] {
   return parts;
 }
 
-function path_fs_bodies(parts: string[], needs: string[], mode: i32): string[] {
-  parts = path_fs_metadata_bodies(parts, needs);
+function path_fs_bodies(parts: string[], needs: string[], mode: i32, san: boolean): string[] {
+  parts = path_fs_metadata_bodies(parts, needs, san);
   parts = path_fs_link_bodies(parts, needs, mode);
-  return path_fs_directory_bodies(parts, needs, mode);
+  return path_fs_directory_bodies(parts, needs, mode, san);
 }
 
-function path_fs_metadata_bodies(parts: string[], needs: string[]): string[] {
+function path_fs_metadata_bodies(parts: string[], needs: string[], san: boolean): string[] {
   if (need(needs, "stat")) {
-    parts = parts.append(stat_func());
+    parts = parts.append(stat_func(san));
   }
   if (need(needs, "lstat")) {
-    parts = parts.append(lstat_func());
+    parts = parts.append(lstat_func(san));
   }
   if (need(needs, "remove_file")) {
     parts = parts.append(remove_file_func());
@@ -10676,19 +10802,19 @@ function path_fs_link_bodies(parts: string[], needs: string[], mode: i32): strin
   return parts;
 }
 
-function path_fs_directory_bodies(parts: string[], needs: string[], mode: i32): string[] {
+function path_fs_directory_bodies(parts: string[], needs: string[], mode: i32, san: boolean): string[] {
   for name in ["read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all"] {
     if (need(needs, name)) {
-      parts = parts.append(read_dir_body("__fern_" + name, mode));
+      parts = parts.append(read_dir_body("__fern_" + name, mode, san));
       if (name == "read_dir") {
         if (mode == 2) {
           parts = parts.append(read_dir_bytes_func_p2());
         } else {
-          parts = parts.append(read_dir_func_like("__fern_read_dir_bytes", true, false, true));
+          parts = parts.append(read_dir_func_like("__fern_read_dir_bytes", true, false, true, false));
         }
       }
       if (name == "read_dir_ino" || name == "read_dir_ino_all") {
-        parts = parts.append(read_dir_body("__fern_" + name + "_bytes", mode));
+        parts = parts.append(read_dir_body("__fern_" + name + "_bytes", mode, san));
       }
     }
   }
@@ -10766,7 +10892,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
   let heap_base = shadow_lo + shadow;
   parts = parts.append(wasm_abort.helpers(abort_offsets, mode));
   if (san) {
-    parts = parts.append(wasm_abort.san_helpers([str_literal_data(strs.offs[abort_to]), str_literal_data(strs.offs[abort_to + 1]), str_literal_data(strs.offs[abort_to + 2]), str_literal_data(strs.offs[abort_to + 3])], mode));
+    parts = parts.append(wasm_abort.san_helpers([str_literal_data(strs.offs[abort_to]), str_literal_data(strs.offs[abort_to + 1]), str_literal_data(strs.offs[abort_to + 2]), str_literal_data(strs.offs[abort_to + 3]), str_literal_data(strs.offs[abort_to + 4])], mode));
   }
   parts = parts.append("  (memory (export \"memory\") " + memory_limits(memory_min_pages(heap_base), sw.heap_limit) + ")\n");
   if (shadow > 0) {
@@ -10886,9 +11012,9 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
     parts = parts.append(environ_func());
   }
   if (needs_io_error(needs)) {
-    parts = parts.append(build_io_error_func(strs));
+    parts = parts.append(build_io_error_func(strs, san));
   }
-  parts = path_fs_bodies(parts, needs, mode);
+  parts = path_fs_bodies(parts, needs, mode, san);
   if (need(needs, "sleep_ms")) {
     parts = parts.append(sleep_ms_func(mode == 2));
   }
@@ -11047,7 +11173,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
     parts = parts.append(reader_close_func(mode == 0 && need(needs, "reader_seek")));
   }
   if (need(needs, "fd_stat")) {
-    parts = parts.append(fd_stat_func());
+    parts = parts.append(fd_stat_func(san));
   }
   parts = parts.append(fd_sync_funcs(needs));
   if (mode == 0 && need(needs, "reader_seek")) {
@@ -11186,7 +11312,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
     parts = parts.append("  (func $main (result i32)\n    (i32.const 0))\n");
   }
   if (mode == 0) {
-    parts = parts.append(lc_report_and_exit_wrapper(lc, sw.sanitize, quar, need(needs, "@calls_set_args"), need(needs, "reader_seek")));
+    parts = parts.append(lc_report_and_exit_wrapper(lc, sw.sanitize, quar, need(needs, "@calls_set_args"), need(needs, "reader_seek"), stab));
     parts = parts.append(xps);
     if (lc) {
       parts = parts.append("  (func $__fern_main_reporting (result i32) (local $r i32)\n    (local.set $r " + main_result_wat(mod) + ")\n    (call $__fern_lc_report)\n    (local.get $r))\n");
@@ -11204,7 +11330,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
   if (lifts_async(mod, mode)) {
     parts = parts.append(async_lift_wrappers(mod));
   }
-  parts = parts.append(component_run_entry(lc && !module_is_proxy(mod), sw.sanitize, quar, need(needs, "@calls_set_args"), mode == 2 && need_fd_table(needs), low_byte_wat(main_result_wat(mod))));
+  parts = parts.append(component_run_entry(lc && !module_is_proxy(mod), sw.sanitize, quar, need(needs, "@calls_set_args"), mode == 2 && need_fd_table(needs), low_byte_wat(main_result_wat(mod)), stab));
   parts = parts.append("  (export \"_lang_run\" (func $__fern_lang_run)))\n");
   return util.str_join_chunks(parts);
 }
@@ -14144,10 +14270,10 @@ function fn_slot_push(cx: WasmOpCtx, name: string): string {
   return "    global.get " + fn_base_global(cx.ns) + "\n    i32.const " + util.i32_to_string(cx.fn_table.find(name) - fn_table_base()) + "\n    i32.add\n";
 }
 
-function emit_wasm_struct_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, structs: irtables.StructTab, parts: string[]): string[] {
+function emit_wasm_struct_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, structs: irtables.StructTab, parts: string[], san: boolean): string[] {
   let nf = o.i32_imm;
   parts = parts.append("    i32.const " + util.i32_to_string(8 + nf * 8) + "\n    call $__fern_str_box\n    local.set " + util.i32_to_string(arrtmp) + "\n");
-  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + tid_get(o.str) + "    i32.store\n");
+  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + tid_get(o.str) + "    i32.store\n" + san_shape_op(san, arrtmp, o.str));
   let em = nf - 1;
   while (em >= 0) {
     let emoff = 8 + em * 8;
@@ -14244,7 +14370,7 @@ function emit_wasm_call_direct(parts: string[]): string[] {
   return parts;
 }
 
-function emit_wasm_dyn_box(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[]): string[] {
+function emit_wasm_dyn_box(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[], san: boolean): string[] {
   let vt = dyn_prim_valtype(o.str);
   let tmp = eltmp;
   if (vt == "i64") {
@@ -14255,7 +14381,7 @@ function emit_wasm_dyn_box(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o:
   }
   parts = parts.append("    local.set " + util.i32_to_string(tmp) + "\n");
   parts = parts.append("    i32.const 16\n    call $__fern_str_box\n    local.set " + util.i32_to_string(arrtmp) + "\n");
-  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + tid_get(o.str) + "    i32.store\n");
+  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + tid_get(o.str) + "    i32.store\n" + san_shape_op(san, arrtmp, o.str));
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 8\n    i32.add\n    local.get " + util.i32_to_string(tmp) + "\n    " + vt + ".store\n");
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n");
 

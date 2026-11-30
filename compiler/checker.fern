@@ -14428,7 +14428,7 @@ function subst_self_proj(t: string, name: string, val: string): string {
 function dyn_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, traits: string, s: Scope): util.Diag[] {
   match (dyn_method(traits, mfa.field, s)) {
     Some(m) => {
-      if (m.params.len() == 0 || m.params[0].name != "self") {
+      if (m.params.len() == 0 || !m.params[0].recv) {
         return [];
       }
       let want = m.params.len() - 1;
@@ -14516,7 +14516,7 @@ function trait_bound_method(s: Scope, bound: string, self: string, field: string
     args = args.append(parser.render_type_ref(arg));
   }
   for m in util.append_all(req.req_sigs, req.default_sigs) {
-    if (m.name == field && m.params.len() > 0 && m.params[0].name == "self") {
+    if (m.name == field && m.params.len() > 0 && m.params[0].recv) {
       let pts: typeinfo.Type[] = [];
       let ptn: string[] = [];
       let tps = util.append_all(s.tparams, m.all_type_params);
@@ -14660,7 +14660,7 @@ function assoc_base_name(obj: ast.Expr): string {
 
 function assoc_on_value_message(tyname: string, field: string): string {
   let t = util.demangle(tyname);
-  return t + "." + field + " is an associated function, not a method: its first parameter is not `self`, so call it as " + t + "." + field + "(...)";
+  return t + "." + field + " is an associated function, not a method: it has no receiver, so call it as " + t + "." + field + "(...)";
 }
 
 function assoc_const_read_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess): util.Diag[] {
@@ -20181,7 +20181,7 @@ function ocl_method_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
 
 function ocl_operand_loans(own out: OclCapture[], operand: ast.Expr, result_ty: string, facts: OclFacts): OclCapture[] {
   let ty = ast.expr_ty(operand);
-  if (ty.len() > 0 && ow_kinds_meet(ty, result_ty, facts.factories.decls, facts.tparams)) {
+  if (ty.len() > 0 && ow_kinds_meet(ty, result_ty, facts.factories.decls, facts.tparams, None)) {
     return ocl_lent_loans(out, operand, facts);
   }
   return out;
@@ -29387,7 +29387,7 @@ function collect_own_funcs(mod: parser.Module): OwnFuncs {
 }
 
 function ow_takes_own_self(m: parser.FuncDecl): boolean {
-  return m.params.len() > 0 && m.params[0].name == "self" && m.params[0].own;
+  return m.params.len() > 0 && m.params[0].recv && m.params[0].own;
 }
 
 function ow_trait_row(tname: string, m: parser.FuncDecl): OwnFunc {
@@ -30026,16 +30026,16 @@ function ow_payload_can_lend(tn: string, callback_result: boolean, dx: OwnDecls)
   return !ow_holds_no_handle(tn, dx);
 }
 
-function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls): OwnLenders {
+function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: Cell[OwnKindProofs]): OwnLenders {
   let rows: OwnLend[] = [];
   let methods: OwnLend[] = [];
   let names: string[] = [];
   for fn in mod.funcs {
     if (fn.receiver_name.len() > 0) {
-      let lend: boolean[] = [!fn.receiver_own && ow_kinds_meet(fn.receiver_type, ow_result_spelling(fn), dx, fn.all_type_params)];
+      let lend: boolean[] = [!fn.receiver_own && ow_kinds_meet(fn.receiver_type, ow_result_spelling(fn), dx, fn.all_type_params, Some(kinds))];
       let callbacks: boolean[] = [false];
       for param in fn.params {
-        lend = lend.append((!param.own || param.type_name == "fn") && ow_param_can_lend(fn, param, ofuncs, dx));
+        lend = lend.append((!param.own || param.type_name == "fn") && ow_param_can_lend(fn, param, ofuncs, dx, Some(kinds)));
         callbacks = callbacks.append(param.type_name == "fn");
       }
       methods = methods.append(OwnLend { name: fn.name, receiver: ow_receiver_ns(fn.receiver_type), lend: lend, callbacks: callbacks });
@@ -30045,7 +30045,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls): OwnLend
     let lend: boolean[] = [];
     let callbacks: boolean[] = [];
     for i in 0..fn.params.len() {
-      lend = lend.append((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx));
+      lend = lend.append((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx, Some(kinds)));
       callbacks = callbacks.append(fn.params[i].type_name == "fn");
     }
     rows = rows.append(OwnLend { name: fn.name, receiver: "", lend: lend, callbacks: callbacks });
@@ -30074,7 +30074,7 @@ function ow_decl_type_is_pointer(fn: parser.FuncDecl, tn: string, ofuncs: OwnFun
 }
 
 // A callback can return a captured handle without consuming its capture.
-function ow_param_can_lend(fn: parser.FuncDecl, param: ast.ParamDecl, ofuncs: OwnFuncs, dx: OwnDecls): boolean {
+function ow_param_can_lend(fn: parser.FuncDecl, param: ast.ParamDecl, ofuncs: OwnFuncs, dx: OwnDecls, kinds: Option[Cell[OwnKindProofs]]): boolean {
   let tn = param.type_name;
   if (tn == "fn") {
     if (parser.spelling_is_own(param.fn_ret)) {
@@ -30085,7 +30085,7 @@ function ow_param_can_lend(fn: parser.FuncDecl, param: ast.ParamDecl, ofuncs: Ow
   if (util.has_str(fn.all_type_params, tn)) {
     return true;
   }
-  return ow_decl_type_is_pointer(fn, tn, ofuncs) && ow_kinds_meet(tn, ow_result_spelling(fn), dx, fn.all_type_params);
+  return ow_decl_type_is_pointer(fn, tn, ofuncs) && ow_kinds_meet(tn, ow_result_spelling(fn), dx, fn.all_type_params, kinds);
 }
 
 function ow_result_spelling(fn: parser.FuncDecl): string {
@@ -30094,12 +30094,12 @@ function ow_result_spelling(fn: parser.FuncDecl): string {
 
 // A value of type tn can lend a handle to a result of type ret only when the
 // two types can hold a handle of one kind.
-function ow_kinds_meet(tn: string, ret: string, dx: OwnDecls, open: string[]): boolean {
-  let held = ow_handle_kinds(ret, dx, open);
+function ow_kinds_meet(tn: string, ret: string, dx: OwnDecls, open: string[], kinds: Option[Cell[OwnKindProofs]]): boolean {
+  let held = ow_cached_kinds(ret, dx, open, kinds);
   if (held.len() == 0) {
     return false;
   }
-  let given = ow_handle_kinds(tn, dx, open);
+  let given = ow_cached_kinds(tn, dx, open, kinds);
   if (given.len() == 0) {
     return false;
   }
@@ -30120,6 +30120,31 @@ function ow_kinds_meet(tn: string, ret: string, dx: OwnDecls, open: string[]): b
 // declaration add nothing, because the arguments of its use count instead.
 function ow_handle_kinds(tn: string, dx: OwnDecls, open: string[]): string[] {
   return ow_kinds_in(tn, dx, open, OwKinds { kinds: [], visited: [] }).kinds;
+}
+
+// The kinds of each type that has no open type parameter, for one set of
+// declarations.
+struct OwnKindProofs { types: util.NameIndex, kinds: string[][] }
+
+function ow_no_kind_proofs(): Cell[OwnKindProofs] {
+  return cell_new(OwnKindProofs { types: util.name_index([]), kinds: [] });
+}
+
+function ow_cached_kinds(tn: string, dx: OwnDecls, open: string[], cache: Option[Cell[OwnKindProofs]]): string[] {
+  let Some(cell) = cache else {
+    return ow_handle_kinds(tn, dx, open);
+  };
+  if (open.len() > 0) {
+    return ow_handle_kinds(tn, dx, open);
+  }
+  let proofs = cell.get();
+  let i = proofs.types.find(tn);
+  if (i >= 0) {
+    return proofs.kinds[i];
+  }
+  let kinds = ow_handle_kinds(tn, dx, open);
+  cell.set(OwnKindProofs { types: proofs.types.added(tn), kinds: proofs.kinds.append(kinds) });
+  return kinds;
 }
 
 // visited holds each declaration that the walk read. Its kinds are already in
@@ -30849,7 +30874,7 @@ function ow_signature_fresh_owners(mod: parser.Module, ofuncs: OwnFuncs, builtin
     for i in 0..fn.params.len() {
       if (ow_decl_type_is_pointer(fn, fn.params[i].type_name, ofuncs)) {
         any_ptr = true;
-        if ((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx)) {
+        if ((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx, None)) {
           all_own = false;
         }
       }
@@ -30998,7 +31023,7 @@ function ow_result_module(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, type
       fn = parser.FuncDecl { ...fn, body: body };
     }
     if (fn.receiver_name.len() > 0) {
-      let receiver = ast.ParamDecl { name: fn.receiver_name, type_name: fn.receiver_type, own: fn.receiver_own, send: false, has_default: false, default_value: ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }, fn_ret: "", fn_param_types: [], line: fn.line, col: fn.col };
+      let receiver = ast.ParamDecl { recv: false, name: fn.receiver_name, type_name: fn.receiver_type, own: fn.receiver_own, send: false, has_default: false, default_value: ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }, fn_ret: "", fn_param_types: [], line: fn.line, col: fn.col };
       let params: ast.ParamDecl[] = [receiver];
       for p in fn.params {
         params = params.append(p);
@@ -31082,14 +31107,15 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
   decls = OwnDecls { ...decls, copy_results: ow_copy_results(typed, decls) };
   let result_mod = ow_result_module(mod, env, decls, typed);
   let result_funcs = collect_own_funcs(result_mod);
-  let result_lenders = ow_lenders(result_mod, result_funcs, decls);
+  let kinds = ow_no_kind_proofs();
+  let result_lenders = ow_lenders(result_mod, result_funcs, decls, kinds);
   let borrows = ow_result_borrows(result_mod, result_funcs, builtins, result_lenders);
   let fresh = ow_fresh_owners(mod, ofuncs, builtins, borrows);
   let fresh_methods = ow_fresh_methods(mod, ofuncs, builtins, borrows);
   let noret = lu_no_return_funcs(mod);
   let fresh_scrut = ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls);
   let handle_borrows = ow_handle_borrows(mod, borrows, decls);
-  let lenders = OwnLenders { ...ow_lenders(mod, ofuncs, decls), fresh_methods: fresh_methods };
+  let lenders = OwnLenders { ...ow_lenders(mod, ofuncs, decls, kinds), fresh_methods: fresh_methods };
   let out: util.Diag[] = ow_value_diags(decls);
   let value_proofs = cell_new(OwnDataProofs { types: util.name_index([]), copyable: [] });
   let empty_names: string[] = [];
@@ -33366,7 +33392,7 @@ function e021_sig_matches(req: parser.FuncDecl, impl_fn: parser.FuncDecl, im: pa
     return false;
   }
   let first = 0;
-  if (req.params.len() > 0 && req.params[0].name == "self") {
+  if (req.params.len() > 0 && req.params[0].recv) {
     first = 1;
   }
   if (req.params.len() - first != impl_fn.params.len()) {
@@ -33384,13 +33410,13 @@ function e021_wrong_sig(req: parser.FuncDecl, impl_fn: parser.FuncDecl, im: pars
   let want: string[] = [];
   let got: string[] = [];
   for p in req.params {
-    if (p.name == "self" && p.type_name.len() == 0) {
+    if (p.recv && p.type_name.len() == 0) {
       want = want.append(im.impl_type);
     } else {
       want = want.append(e021_req_spelling(p.type_name, im, tparams, impls));
     }
   }
-  if (req.params.len() > 0 && req.params[0].name == "self") {
+  if (req.params.len() > 0 && req.params[0].recv) {
     got = got.append(impl_fn.receiver_type);
   }
   for p in impl_fn.params {
@@ -33409,7 +33435,7 @@ function e021_sig_text(params: string[], ret: string): string {
 }
 
 function e021_self_matches(req: parser.FuncDecl, im: parser.ImplInfo, tparams: string[], impls: parser.ImplInfo[]): boolean {
-  if (req.params.len() == 0 || req.params[0].name != "self" || req.params[0].type_name.len() == 0) {
+  if (req.params.len() == 0 || !req.params[0].recv || req.params[0].type_name.len() == 0) {
     return true;
   }
   return e021_req_spelling(req.params[0].type_name, im, tparams, impls) == im.impl_type;
@@ -33825,7 +33851,7 @@ function type_mentions_self(type_name: string): boolean {
 function e021_object_unsafe_method(trait_req: parser.TraitReq): string {
   for f in trait_req.req_sigs {
     let i = 0;
-    if (f.params.len() > 0 && f.params[0].name == "self") {
+    if (f.params.len() > 0 && f.params[0].recv) {
       i = 1;
     }
     while (i < f.params.len()) {
@@ -34175,7 +34201,7 @@ function e060_e062_stmts(stmts: ast.Stmt[], dyns: DynLocals, mod: parser.Module,
                     }
                   }
                   if (assoc_owner.len() > 0) {
-                    return out.append(dg_at("E021", "\"" + fa.field + "\" is an associated function of trait " + assoc_owner + ", not a method; it has no `self` receiver, so it cannot be called through a `dyn " + rset + "` value — call it on a concrete type", fa.line, fa.col));
+                    return out.append(dg_at("E021", "\"" + fa.field + "\" is an associated function of trait " + assoc_owner + ", not a method; it has no receiver, so it cannot be called through a `dyn " + rset + "` value — call it on a concrete type", fa.line, fa.col));
                   }
                 }
               },

@@ -107,9 +107,10 @@ impl Eq for Point {
 }
 ```
 
-- A **trait** is a named set of *signatures*. A **method**'s first
-  parameter is `self: Self`; `Self` is a contextual type that stands for
-  the implementing type. A signature with no leading `self` is an
+- A **trait** is a named set of *signatures*. A **method** has a receiver:
+  a receiver clause, `function (s: Self) name()`, or a first parameter
+  `self: Self`. `Self` is a contextual type that stands for the
+  implementing type. A signature with no receiver is an
   **associated function** (`ast.TraitMethod.Assoc`) — `core/ops`'s
   `Zero { function zero(): Self; }` and `core/convert`'s
   `From { function from(v: T): Self; }` are both this form. It is called
@@ -782,7 +783,7 @@ target there. The native checker instead resolves the primitive
 escapes strings); both produce identical output.
 
 ### 6.8 Associated functions
-A trait method declared with **no `self` receiver** is an *associated
+A trait method declared with **no receiver** is an *associated
 function*, called on the type rather than a value — the constructor /
 static-method shape. It is called on the type with `.`, like `Color.Red`:
 

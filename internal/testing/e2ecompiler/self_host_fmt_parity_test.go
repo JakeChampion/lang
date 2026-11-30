@@ -22,6 +22,20 @@ var fmtParityCases = []struct {
 	name string
 	src  string
 }{
+	{"item-receiver-clause", `trait Shape {
+function (s: Self) area(): i32;
+function (own s: Self) scaled[U](by: U): i32 { return s.area(); }
+function name(self: Self): string;
+}
+struct Point { x: i32 }
+impl Shape for Point {
+function (own p: Self) area(): i32 { return p.x; }
+function name(self: Self): string { return "p"; }
+}
+struct Box[T] { v: T }
+trait Get[T] { function (self: Self) get(): T; }
+impl[T] Get[T] for Box[T] { function (b: Self) get(): T { return b.v; } }
+function main(): i32 { return Point { x: 1 }.area(); }`},
 	{"pipe-empty-call", `function inc(x: i32): i32 { return x + 1; }
 function add(x: i32, y: i32): i32 { return x + y; }
 function main(): i32 { return 1 |> inc() |> add(2) |> add(3, _); }`},

@@ -225,7 +225,7 @@ pub function lower_defers_prepass_module(mod: parser.Module, funcs: parser.FuncD
     let rn = needed[k];
     let iface2 = resource_binding_iface(resources, rn);
     let wit2 = resource_binding_wit(resources, rn);
-    let hp: ast.ParamDecl[] = [ast.ParamDecl { name: "h", type_name: "own " + rn, own: true, send: false, has_default: false, default_value: parser.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+    let hp: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "h", type_name: "own " + rn, own: true, send: false, has_default: false, default_value: parser.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
     out_funcs = out_funcs.append(parser.FuncDecl {
       bound_modules: [], is_unsafe: false,
       stdlib: "", no_inline: false, always_inline: false,

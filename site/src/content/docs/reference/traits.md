@@ -27,6 +27,20 @@ trait Default {
 }
 ```
 
+A trait item and an impl item can also write the receiver as a clause, as
+a [method without a trait](#methods-without-a-trait) does. The clause makes
+the item a method. The name of the receiver is free.
+
+```fern
+trait Area {
+    function (s: Self) area(): i32;
+}
+
+impl Area for Point {
+    function (p: Self) area(): i32 { return p.x * p.y; }
+}
+```
+
 ## Implementing a trait
 
 `impl Trait for Type { … }` provides the bodies:
