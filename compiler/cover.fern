@@ -9,8 +9,6 @@ import "./rtmodule";
 // exits: the calls of the function being covered that end the process.
 struct Ctx { files: string[], entry: string, exits: checker.ExitCalls }
 
-struct Tab { keys: string[], head: i32[], next: i32[] }
-
 pub function instrument(mod: parser.Module, files: string[], entry: string): parser.Module {
   let m = asmcore.synth_script_main(mod);
   let ret = main_ret(m);
@@ -24,13 +22,12 @@ pub function instrument(mod: parser.Module, files: string[], entry: string): par
       marked = marked.append(parser.FuncDecl { ...f, body: body });
     }
   }
-  let seen: string[] = [];
+  let t = util.name_index([]);
   for f in marked {
     for st in f.body {
-      seen = astwalk.fold_stmt(st, seen, collect_site);
+      t = astwalk.fold_stmt(st, t, collect_site);
     }
   }
-  let t = table(seen);
   function numbered(e: ast.Expr): ast.Expr {
     return number_site(e, t);
   }
@@ -38,7 +35,7 @@ pub function instrument(mod: parser.Module, files: string[], entry: string): par
   for f in marked {
     funcs = funcs.append(parser.FuncDecl { ...f, body: astwalk.map_stmts(f.body, numbered) });
   }
-  let helpers = helper_module(t.keys, ret);
+  let helpers = helper_module(t.names, ret);
   for h in helpers.funcs {
     funcs = funcs.append(h);
   }
@@ -52,39 +49,6 @@ function main_ret(m: parser.Module): string {
     }
   }
   return "-";
-}
-
-function table(seen: string[]): Tab {
-  let head: i32[] = [];
-  while (head.len() < 16381) {
-    head = head.append(-1);
-  }
-  let keys: string[] = [];
-  let next: i32[] = [];
-  for key in seen {
-    let b = util.hash_bucket(key, head.len());
-    let i = head[b];
-    while (i >= 0 && keys[i] != key) {
-      i = next[i];
-    }
-    if (i < 0) {
-      next = next.append(head[b]);
-      head = head.with(b, keys.len());
-      keys = keys.append(key);
-    }
-  }
-  return Tab { keys: keys, head: head, next: next };
-}
-
-function find(t: Tab, key: string): i32 {
-  let i = t.head[util.hash_bucket(key, t.head.len())];
-  while (i >= 0) {
-    if (t.keys[i] == key) {
-      return i;
-    }
-    i = t.next[i];
-  }
-  return -1;
 }
 
 function site_key(e: ast.Expr): string {
@@ -115,20 +79,20 @@ function site_key(e: ast.Expr): string {
   }
 }
 
-function collect_site(e: ast.Expr, own seen: string[]): string[] {
+function collect_site(e: ast.Expr, own seen: util.NameIndex): util.NameIndex {
   let key = site_key(e);
-  if (key == "") {
+  if (key == "" || seen.has(key)) {
     return seen;
   }
-  return seen.append(key);
+  return util.grown(seen, key);
 }
 
-function number_site(e: ast.Expr, t: Tab): ast.Expr {
+function number_site(e: ast.Expr, t: util.NameIndex): ast.Expr {
   let key = site_key(e);
   if (key == "") {
     return e;
   }
-  let n: ast.Expr = parser.e_number(util.i32_to_string(find(t, key)), "", false);
+  let n: ast.Expr = parser.e_number(util.i32_to_string(t.find(key)), "", false);
   return ast.ExprCall { callee: ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false }, args: [n], line: 0, col: 0, type_args: [], ty: "" };
 }
 
