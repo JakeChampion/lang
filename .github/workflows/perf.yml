@@ -51,6 +51,11 @@ name: Perf
 # stays so the lane can be run on its own, outside that queue.
 on:
   workflow_call:
+    inputs:
+      record:
+        description: "Record the reports in refs/notes/perf. perf-main.yml measures the same commit as the suite of main, and it sets false."
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       native_baseline:
@@ -99,7 +104,7 @@ jobs:
         run: scripts/ci-check-perf .github/perf-baseline.txt "${{ runner.temp }}/perf-report.txt"
 
       - name: Record the report in refs/notes/perf
-        if: ${{ !cancelled() && github.event_name == 'push' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && inputs.record != false }}
         run: scripts/perf-history record perf-${{ matrix.host }} "${{ runner.temp }}/perf-report.txt"
 
       - name: Upload the report
@@ -278,7 +283,7 @@ jobs:
 
       # One lane label per metric, unchanged: the note blocks are keyed by them.
       - name: Record the reports in refs/notes/perf
-        if: ${{ !cancelled() && github.event_name == 'push' && matrix.host == 'x86_64' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && matrix.host == 'x86_64' && inputs.record != false }}
         run: |
           scripts/perf-history record \
             append-cliff-x86_64 "${{ runner.temp }}/cliff-report.txt" \
