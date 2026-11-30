@@ -618,6 +618,12 @@ function main(): i32 {
   out += "ds_f32_effect: " + render(ir.eliminate_dead_stores(ds_f32_effect)) + "\n";
   let ds_f32_live: ir.Op[] = [ir.op_load_local(0), ir.op_f32_bits(), ir.op_f32_from_bits(), ir.op_return()];
   out += "ds_f32_live: " + render(ir.eliminate_dead_stores(ds_f32_live)) + "\n";
+  let ds_area: ir.Op[] = [ir.op_load_local(0), ir.op_area_get(1, false), ir.op_lane_wrap(false), ir.op_drop(), ir.op_load_local(0), ir.op_area_get(2, false), ir.op_f64_from_bits(), ir.op_drop()];
+  out += "ds_area: " + render(ir.eliminate_dead_stores(ds_area)) + "\n";
+  let ds_area_counted: ir.Op[] = [ir.op_load_local(0), ir.op_area_get(1, true), ir.op_int_wrap_ptr(), ir.op_drop()];
+  out += "ds_area_counted: " + render(ir.eliminate_dead_stores(ds_area_counted)) + "\n";
+  let ds_area_live: ir.Op[] = [ir.op_load_local(0), ir.op_area_get(1, false), ir.op_lane_wrap(false), ir.op_return()];
+  out += "ds_area_live: " + render(ir.eliminate_dead_stores(ds_area_live)) + "\n";
 
   write(out);
 
