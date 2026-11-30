@@ -85,11 +85,12 @@ pub function version(f: ssasem.Func): Versioned {
 // value from before the loop. A divide stays, because it can trap.
 function lifted_bounds(f: ssasem.Func): ssasem.Func {
   let out = f;
+  let ix = index_of(out);
   for b in f.graph.blocks {
-    let ix = index_of(out);
     let s = shape(out, ix, ix.at[b.id]);
     if (s.ok) {
       out = lifted_from_head(out, ix, s);
+      ix = index_of(out);
     }
   }
   return out;

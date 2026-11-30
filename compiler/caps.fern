@@ -405,6 +405,7 @@ function walk(mod: parser.Module, pkgs: Pkg[], roots: i32[], want: util.NameInde
   }
 
   let direct = direct_privileged();
+  let refs = treeshake.ref_index(mod.funcs);
   let found_cap: string[] = [];
   let found_at: i32[] = [];
   let found_builtin: string[] = [];
@@ -429,9 +430,8 @@ function walk(mod: parser.Module, pkgs: Pkg[], roots: i32[], want: util.NameInde
       }
     }
 
-    let refs = treeshake.body_refs(fd);
-    for fi in 0..mod.funcs.len() {
-      if (!has_i32(order, fi) && treeshake.refs_name(refs, mod.funcs[fi])) {
+    for fi in treeshake.referenced(refs, treeshake.body_refs(fd)) {
+      if (!has_i32(order, fi)) {
         order = order.append(fi);
         parent = parent.append(qi);
       }

@@ -1,0 +1,175 @@
+import "./matrix_model";
+import "./matrix_trc_eval";
+import "./matrix_eval";
+import "./matrix_solve";
+import "./srgb_destination";
+import "../../pixels/pixels";
+import "core/cmp";
+
+@derive(cmp.Eq)
+pub enum ImageError { Image(pixels.ImageError), Shape, Limit, Tables, Source(matrix_trc_eval.EvalError), Destination(matrix_solve.SolveError), Cancelled }
+
+pub struct ImageLimits { output: pixels.Limits, max_planned_bytes: i32 }
+
+// The linear value of each device byte on each channel, and the source matrix.
+pub struct Tables { matrix: i32[], red: f64[], green: f64[], blue: f64[] }
+
+pub struct ImagePlan { layout: pixels.Layout, input_bytes: i32, output_bytes: i32, planned_bytes: i32 }
+
+pub function default_limits(): ImageLimits {
+  return ImageLimits { output: pixels.default_limits(), max_planned_bytes: 67108864 };
+}
+
+// 768 binary64 values and nine i32 numerators.
+pub function table_bytes(): i32 {
+  return 6180;
+}
+
+function never(): boolean {
+  return false;
+}
+
+// Each table value is the linear value that the scalar composition gives for that device byte.
+pub function prepare(data: matrix_model.ForwardData, limits: matrix_trc_eval.EvalLimits, max_table_bytes: i32, cancelled: () => boolean): Result[Tables, ImageError] {
+  if (max_table_bytes < table_bytes()) {
+    return Err(ImageError.Limit);
+  }
+  let red: f64[] = [];
+  let green: f64[] = [];
+  let blue: f64[] = [];
+  for level in 0..256 {
+    let input = level as f64 / 255.0;
+    let out = match (matrix_trc_eval.evaluate(data, matrix_trc_eval.DeviceRGB { r: input, g: input, b: input }, limits, cancelled)) {
+      Ok(value) => value,
+      Err(matrix_trc_eval.EvalError.Cancelled) => { return Err(ImageError.Cancelled); },
+      Err(error) => { return Err(ImageError.Source(error)); },
+    };
+    red = red.append(out.linear.r);
+    green = green.append(out.linear.g);
+    blue = blue.append(out.linear.b);
+  }
+  return Ok(Tables { matrix: data.matrix, red: red, green: green, blue: blue });
+}
+
+// Public structs can be constructed outside this module. Validate before indexing.
+function checked_tables(tables: Tables): Result[Tables, ImageError] {
+  if (tables.matrix.len() != 9 || tables.red.len() != 256 || tables.green.len() != 256 || tables.blue.len() != 256) {
+    return Err(ImageError.Tables);
+  }
+  return Ok(tables);
+}
+
+// Steps 5 to 9 of decision 0003 for one pixel, with the source curves read from the tables.
+function pixel(tables: Tables, r: u8, g: u8, b: u8): Result[srgb_destination.Srgb8, ImageError] {
+  let linear = matrix_eval.LinearRGB { r: tables.red[r as i32], g: tables.green[g as i32], b: tables.blue[b as i32] };
+  let xyz = match (matrix_eval.evaluate(tables.matrix[:], linear, never)) {
+    Ok(value) => value,
+    Err(error) => { return Err(ImageError.Source(matrix_trc_eval.EvalError.Matrix(error))); },
+  };
+  return match (srgb_destination.encode(xyz, never)) {
+    Ok(out) => Ok(out),
+    Err(srgb_destination.DestinationError.Solve(error)) => Err(ImageError.Destination(error)),
+    Err(srgb_destination.DestinationError.Cancelled) => Err(ImageError.Cancelled),
+  };
+}
+
+// Packed RGB8 or RGBA8 device bytes to sRGB bytes. An alpha byte keeps its value and position.
+pub function transform_row(tables: Tables, input: [u8], format: pixels.Format, max_output_bytes: i32, cancelled: () => boolean): Result[u8[], ImageError] {
+  let checked = checked_tables(tables)?;
+  let channels = pixels.channels(format);
+  if (input.len() <= 0 || input.len() % channels != 0) {
+    return Err(ImageError.Shape);
+  }
+  if (max_output_bytes <= 0 || input.len() > max_output_bytes || input.len() > 67108864) {
+    return Err(ImageError.Limit);
+  }
+  if (cancelled()) {
+    return Err(ImageError.Cancelled);
+  }
+  let output = __alloc_u8(input.len());
+  if (cancelled()) {
+    return Err(ImageError.Cancelled);
+  }
+  for x in 0..input.len() / channels {
+    if (x % 64 == 0 && cancelled()) {
+      return Err(ImageError.Cancelled);
+    }
+    let at = x * channels;
+    let out = pixel(checked, input[at], input[at + 1], input[at + 2])?;
+    output = output.with(at, out.r).with(at + 1, out.g).with(at + 2, out.b);
+    if (channels == 4) {
+      output = output.with(at + 3, input[at + 3]);
+    }
+  }
+  if (cancelled()) {
+    return Err(ImageError.Cancelled);
+  }
+  return Ok(output);
+}
+
+function checked_source(l: pixels.Layout): Result[pixels.Layout, ImageError] {
+  let input = match (pixels.checked_layout(l.width, l.height, l.stride, l.format, pixels.Limits { max_pixels: 2147483647, max_bytes: 67108864 })) { Ok(v) => v, Err(e) => { return Err(ImageError.Image(e)); } };
+  if (l.bytes != input.bytes) {
+    return Err(ImageError.Image(pixels.Storage));
+  }
+  return Ok(input);
+}
+
+function output_plan(input: pixels.Layout, limits: ImageLimits): Result[ImagePlan, ImageError] {
+  if (limits.max_planned_bytes <= 0) {
+    return Err(ImageError.Limit);
+  }
+  let stride = input.width * pixels.channels(input.format);
+  let output = match (pixels.checked_layout(input.width, input.height, stride, input.format, limits.output)) { Ok(v) => v, Err(e) => { return Err(ImageError.Image(e)); } };
+  let bytes = input.bytes as i64 + output.bytes as i64 + table_bytes() as i64;
+  if (bytes > limits.max_planned_bytes as i64 || bytes > 67108864i64) {
+    return Err(ImageError.Limit);
+  }
+  return Ok(ImagePlan { layout: output, input_bytes: input.bytes, output_bytes: output.bytes, planned_bytes: bytes as i32 });
+}
+
+// Plan the output of a source layout before the source image exists.
+pub function plan(source: pixels.Layout, limits: ImageLimits): Result[ImagePlan, ImageError] {
+  return output_plan(checked_source(source)?, limits);
+}
+
+// Validate public records before callbacks, output allocation, or pixel access.
+pub function inspect(source: pixels.Image, limits: ImageLimits): Result[ImagePlan, ImageError] {
+  let input = checked_source(source.layout)?;
+  if (source.data.len() != input.bytes) {
+    return Err(ImageError.Image(pixels.Storage));
+  }
+  return output_plan(input, limits);
+}
+
+// Device RGB8 or RGBA8 image to a packed sRGB image of the same format (decision 0003, steps 4 to 9).
+pub function apply(tables: Tables, source: pixels.Image, limits: ImageLimits, cancelled: () => boolean): Result[pixels.Image, ImageError] {
+  let checked = checked_tables(tables)?;
+  let planned = inspect(source, limits)?;
+  if (cancelled()) {
+    return Err(ImageError.Cancelled);
+  }
+  let output = __alloc_u8(planned.output_bytes);
+  if (cancelled()) {
+    return Err(ImageError.Cancelled);
+  }
+  let channels = pixels.channels(source.layout.format);
+  for y in 0..planned.layout.height {
+    for x in 0..planned.layout.width {
+      if (x % 64 == 0 && cancelled()) {
+        return Err(ImageError.Cancelled);
+      }
+      let from = y * source.layout.stride + x * channels;
+      let to = y * planned.layout.stride + x * channels;
+      let out = pixel(checked, source.data[from], source.data[from + 1], source.data[from + 2])?;
+      output = output.with(to, out.r).with(to + 1, out.g).with(to + 2, out.b);
+      if (channels == 4) {
+        output = output.with(to + 3, source.data[from + 3]);
+      }
+    }
+  }
+  if (cancelled()) {
+    return Err(ImageError.Cancelled);
+  }
+  return Ok(pixels.Image { layout: planned.layout, data: output });
+}

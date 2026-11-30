@@ -6060,10 +6060,31 @@ function x86_relax_layout(a: X86Asm): RelaxLayout {
 
 struct RelaxTargets { off: i32[], before: i32[], pad: i32[] }
 
+// For each label index, 1 plus the pad of the label, or 0 for a label with no
+// pad. The last pad of a label wins.
+function x86_pad_of_label(a: X86Asm): i32[] {
+  let top = 0;
+  let j = 0;
+  while (j < a.pad_labels.len()) {
+    if (a.pad_labels[j] >= top) {
+      top = a.pad_labels[j] + 1;
+    }
+    j += 2;
+  }
+  let out = __alloc_i32(top);
+  j = 0;
+  while (j < a.pad_labels.len()) {
+    out = out.with(a.pad_labels[j], a.pad_labels[j + 1] + 1);
+    j += 2;
+  }
+  return out;
+}
+
 function x86_relax_targets(a: X86Asm, l: RelaxLayout): RelaxTargets {
   let off_s: i32[] = [];
   let before: i32[] = [];
   let pad: i32[] = [];
+  let pad_of = x86_pad_of_label(a);
   let k = 0;
   let nb = a.br_offs.len();
   while (k < nb) {
@@ -6074,12 +6095,8 @@ function x86_relax_targets(a: X86Asm, l: RelaxLayout): RelaxTargets {
       idx = x86_label_idx(a, name);
     }
     let bound: i32 = -1;
-    let j = 0;
-    while (idx >= 0 && j < a.pad_labels.len()) {
-      if (a.pad_labels[j] == idx) {
-        bound = l.pad_ev[a.pad_labels[j + 1]];
-      }
-      j += 2;
+    if (idx >= 0 && idx < pad_of.len() && pad_of[idx] > 0) {
+      bound = l.pad_ev[pad_of[idx] - 1];
     }
     off_s = off_s.append(off);
     before = before.append(x86_events_near(l.start, off, l.br_ev[k]));
