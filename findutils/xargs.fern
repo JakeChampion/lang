@@ -571,7 +571,7 @@ function shown(argv: string[]): string {
     if (i > 0) {
       buf_push_byte(h, 32);
     }
-    buf_push(h, gnu.quote_shell_utf8(argv[i], 3, printable));
+    buf_push(h, gnu.quote_shell_findutils(argv[i], 3, printable));
     i += 1;
   }
   let s = take(h);
