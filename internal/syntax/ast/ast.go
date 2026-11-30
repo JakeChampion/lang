@@ -2191,6 +2191,8 @@ type EnumDecl struct {
 	PackageScoped bool
 	SourceModule  string
 	VisibleFrom   map[string]bool
+	// FromUnion marks an enum made from a `type A | B` union: only its members widen to it.
+	FromUnion bool
 }
 
 type EnumVariant struct {

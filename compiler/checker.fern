@@ -4562,6 +4562,24 @@ function is_variant_of(struct_name: string, union_name: string, unions: UnionSig
   return false;
 }
 
+// An enum variant is not a type, so only a member of a `type A | B` union widens to it.
+function is_union_member(struct_name: string, union_name: string, unions: UnionSig[]): boolean {
+  for union in unions {
+    if (union.name == union_name) {
+      if (union.is_enum) {
+        return false;
+      }
+      for variant in union.variants {
+        if (variant == struct_name) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+  return false;
+}
+
 // A component of a container type keeps its type: a variant does not widen
 // to its union there, and a value does not box to a dyn.
 function nested_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSig[]): boolean {
@@ -4822,7 +4840,7 @@ function type_assignable(from: typeinfo.Type, to: typeinfo.Type, unions: UnionSi
     typeinfo.TypeUnion(un) => {
       match (from) {
         typeinfo.TypeStruct(sn) => {
-          return is_variant_of(sn.name, un.name, unions);
+          return is_union_member(sn.name, un.name, unions);
         },
         _ => {
           return false;
