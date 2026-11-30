@@ -7250,6 +7250,7 @@ function union_builtin_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered
     "read_dir_ino" => Lowered { found: true, r: emit(r, ir.op_read_dir_ino()) },
     "read_dir_ino_bytes" => Lowered { found: true, r: emit(r, ir.bytes_payload(ir.op_read_dir_ino())) },
     "read_dir_ino_all" => Lowered { found: true, r: emit(r, ir.op_read_dir_ino_all()) },
+    "read_dir_ino_all_bytes" => Lowered { found: true, r: emit(r, ir.bytes_payload(ir.op_read_dir_ino_all())) },
     "stat" => Lowered { found: true, r: emit(r, ir.op_stat()) },
     "lstat" => Lowered { found: true, r: emit(r, ir.op_lstat()) },
     _ => outcome_builtin_site(r, ins),

@@ -2293,20 +2293,11 @@ function dir_header(c: Cfg, st: State, path: string, header: boolean): State {
   return State { ...state, wrote: true };
 }
 
-// The entries of a directory that holds a name that is not UTF-8. The byte
-// reader omits the dot entries, so it cannot give their positions to an
-// unsorted -a listing (#18050).
-function byte_entries(c: Cfg, path: string, refused: IoError): Result[DirEntry[], IoError] {
-  let all = c.ignore_mode == ignore_minimal();
-  if (all && c.sort_key == sort_none()) {
-    return Err(refused);
-  }
-  let read = read_dir_ino_bytes(path)?;
+// The entries of a directory that holds a name that is not UTF-8.
+function byte_entries(c: Cfg, path: string): Result[DirEntry[], IoError] {
+  let read = if (c.ignore_mode == ignore_minimal()) { read_dir_ino_all_bytes(path) } else { read_dir_ino_bytes(path) };
   let entries: DirEntry[] = [];
-  if (all) {
-    entries = [DirEntry { name: ".", ino: 0i64, kind: 0u32 }, DirEntry { name: "..", ino: 0i64, kind: 0u32 }];
-  }
-  for e in read {
+  for e in read? {
     entries = entries.append(DirEntry { name: unsafe { string_from_bytes_unchecked(e.name) }, ino: e.ino, kind: e.kind });
   }
   return Ok(entries);
@@ -2317,7 +2308,7 @@ function list_dir(c: Cfg, st: State, p: Pending, header: boolean): State {
   let entries = match (read) {
     Ok(es) => es,
     Err(e) => {
-      let bytes = if let InvalidUtf8(_) = e { byte_entries(c, p.path, e) } else { Err(e) };
+      let bytes = if let InvalidUtf8(_) = e { byte_entries(c, p.path) } else { Err(e) };
       match (bytes) {
         Ok(es) => es,
         Err(e2) => { return State { ...st, out: fail(st.out, "cannot open directory " + gnu.quotea(p.path) + ": " + gnu.io_error_text(e2), status_minor()) }; },
