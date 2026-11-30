@@ -37,6 +37,8 @@ func TestGrammarDerivesConstruct(t *testing.T) {
 		{"generic union", `type R[T] = Ok[T] | Fail;`},
 
 		{"if let value after a diverging branch", `function f(): i32 { let n = if let 1 = value { return 2; } else { if let 3 = value { return 4; } else { value } }; return n; }`},
+		{"let else with a record pattern", `function f(s: Shape): i32 { let Rect { w, h: tall } = s else { return 0; }; return w * tall; }`},
+		{"let else with an at-binding before a record pattern", `function f(s: Shape): i32 { let all @ Rect { w, .. } | Square { w } = s else { return 0; }; return w; }`},
 		{"if let value", `function f(): i32 { return if let Some(n) = source() { n } else { 0 }; }`},
 		{"if let value chain", `function f(): i32 { let n = if let Some(n) = source() { n } else if let Other(n) = source() { n } else { 0 }; return n; }`},
 		{"statement match bare arms", `function f(): i32 { match (n) { 1 => print("one"), _ => print("other"), } return 0; }`},
@@ -131,7 +133,6 @@ func TestGrammarRejects(t *testing.T) {
 	cases := []struct{ name, src string }{
 		{"visible struct field", `struct P { pub x: i32 }`},
 		{"plain binding with else", `function f(): i32 { let n = 1 else { return 0; }; return n; }`},
-		{"struct binding with else", `struct P { x: i32 } function f(p: P): i32 { let P { x } = p else { return 0; }; return x; }`},
 		{"tuple binding with else", `function f(p: (i32, i32)): i32 { let (x, y) = p else { return 0; }; return x; }`},
 		{"while without a block", `function f(): i32 { while (false) return 1; return 0; }`},
 		{"loop without a block", `function f(): i32 { loop return 1; }`},

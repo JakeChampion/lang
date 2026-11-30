@@ -1,0 +1,30 @@
+enum Shape { Rect { w: i32, h: i32 }, Square { w: i32 }, Dot }
+
+function area(s: Shape): i32 {
+    let Rect { w, h: tall } = s else { return 1; };
+    return w * tall;
+}
+
+function width(s: Shape): i32 {
+    let Rect { w, .. } | Square { w } = s else { return 2; };
+    return w;
+}
+
+function qualified(s: Shape): i32 {
+    let Shape.Rect { h, .. } = s else { return 3; };
+    return h;
+}
+
+function whole(s: Shape): i32 {
+    let all @ Rect { w, h } = s else { return 4; };
+    return w + h + width(all);
+}
+
+function main(): i32 {
+    let r = Rect { w: 3, h: 5 };
+    let total = area(r) + area(Dot);
+    total = total + width(r) + width(Square { w: 7 }) + width(Dot);
+    total = total + qualified(r) + qualified(Dot);
+    total = total + whole(r) + whole(Square { w: 1 });
+    return total;
+}
