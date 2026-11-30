@@ -1,20 +1,11 @@
-package checker
+package e2ecompiler
 
 import (
+	"bytes"
+	"os/exec"
 	"strings"
 	"testing"
 )
-
-func wantE067(t *testing.T, name, src, msgFragment string) {
-	t.Helper()
-	err := checkSource(t, src)
-	if err == nil {
-		t.Fatalf("%s: expected E067, got none", name)
-	}
-	if !strings.Contains(err.Error(), msgFragment) {
-		t.Errorf("%s: expected message containing %q, got: %v", name, msgFragment, err)
-	}
-}
 
 const ticketDecl = `@must_consume
 struct Ticket { id: i32 }
@@ -26,7 +17,22 @@ const pendingDecl = `@must_consume
 enum Pending { Reply(string), Close }
 `
 
-func TestMustConsumeCleanShapes(t *testing.T) {
+const mustConsumeMain = "\nfunction main(): i32 { return 0; }"
+
+func mustConsumeDiags(t *testing.T, checkerBin string, runner []string, name, src string) []driverDiag {
+	t.Helper()
+	var cmd *exec.Cmd
+	if len(runner) == 0 {
+		cmd = exec.Command(checkerBin)
+	} else {
+		cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
+	}
+	cmd.Stdin = bytes.NewReader([]byte(src + mustConsumeMain))
+	return driverDiags(runCheckerDriver(t, cmd, name))
+}
+
+func TestSelfHostMustConsumeCleanShapesX86_64(t *testing.T) {
+	checkerBin, runner, _ := buildCheckerCodesBin(t)
 	cases := []struct{ name, src string }{
 		{"consumed_in_a_loop_with_no_condition", ticketDecl + `function f(): i32 {
     let t: Ticket = Ticket { id: 1 };
@@ -142,11 +148,16 @@ function f(): void {
 `},
 	}
 	for _, c := range cases {
-		wantNoErr(t, c.name, c.src+"\nfunction main(): i32 { return 0; }")
+		t.Run(c.name, func(t *testing.T) {
+			if ds := mustConsumeDiags(t, checkerBin, runner, c.name, c.src); len(ds) != 0 {
+				t.Errorf("want no diagnostic, got %v", ds)
+			}
+		})
 	}
 }
 
-func TestMustConsumeLeaks(t *testing.T) {
+func TestSelfHostMustConsumeLeaksX86_64(t *testing.T) {
+	checkerBin, runner, _ := buildCheckerCodesBin(t)
 	scopeMsg := "may go out of scope without being consumed"
 	cases := []struct{ name, src, frag string }{
 		{"plain_leak", ticketDecl + `function f(): void {
@@ -230,7 +241,25 @@ function f(): void {
     match (p) { Reply(s) => {}, Close => {} }
 }`, "overwriting"},
 	}
+	// A consume in a loop is also an owned argument that is not at its last use.
+	alsoCode := map[string]string{"loop_consume_does_not_discharge": "E051"}
 	for _, c := range cases {
-		wantE067(t, c.name, c.src+"\nfunction main(): i32 { return 0; }", c.frag)
+		t.Run(c.name, func(t *testing.T) {
+			ds := mustConsumeDiags(t, checkerBin, runner, c.name, c.src)
+			if len(ds) == 0 {
+				t.Fatalf("want E067, got no diagnostic")
+			}
+			found := false
+			for _, d := range ds {
+				if d.code == "E067" {
+					found = found || strings.Contains(d.msg, c.frag)
+				} else if d.code != alsoCode[c.name] {
+					t.Errorf("want only E067, got %s: %s", d.code, d.msg)
+				}
+			}
+			if !found {
+				t.Errorf("want an E067 message with %q, got %v", c.frag, ds)
+			}
+		})
 	}
 }

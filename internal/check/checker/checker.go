@@ -9957,7 +9957,6 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	if infer {
 		c.inferReturnType(fn, rets)
 	}
-	c.checkMustConsume(fn)
 	if fn.Body != nil && !isVoidReturn(fn.ReturnType) && !c.funcBodyExits(fn.Body) {
 		c.errfCode(fn.P, "E052", "missing return: %q has return type %s but can fall off the end without returning a value", c.funcDisplayName(fn), fn.ReturnType.String())
 	}
@@ -11753,7 +11752,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			}
 		}
 	case *ast.ExprStmt:
-		c.checkDiscardedObligation(n.Expr, c.checkExpr(n.Expr, s))
+		c.checkExpr(n.Expr, s)
 		c.checkUnusedCollectionResult(n.Expr)
 	case *ast.Match:
 		c.checkMatch(n, s)
