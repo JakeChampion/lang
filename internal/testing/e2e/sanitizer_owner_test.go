@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -391,6 +392,109 @@ func TestWasmSanitizeReportsLeakedBlockRedzone(t *testing.T) {
 	stdout, stderr, code = runSanitizeWasm(t, strings.Replace(sanWasmLeakedRedzoneSrc, "OFFSET", "64", 1))
 	if code != 0 || !strings.Contains(stdout, "survived") {
 		t.Errorf("release build: exit=%d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+}
+
+// Two Chain$Link boxes, one Pt box and one raw block leak. The count of the
+// first element of each array gets one more reference, which nothing drops.
+const sanWasmBoxLeakSrc = `enum Chain { Link(i32, Chain), End }
+struct Pt { x: i32, y: i32 }
+@noinline function make(n: i32): Chain { return Link(n, Link(n + 1, End)); }
+@noinline function sum(c: Chain): i32 { return match (c) { Link(v, rest) => v + sum(rest), End => 0 }; }
+@noinline function pt(n: i32): Pt { return Pt { x: n, y: n + 1 }; }
+function main(): i32 {
+  let cs: Chain[] = [make(3)];
+  let ps: Pt[] = [pt(4), pt(5)];
+  unsafe {
+    LEAK
+  }
+  return sum(cs[0]) + ps[0].x - 11;
+}`
+
+const sanWasmBoxLeak = `__fern_rc_inc(__load_ptr(cs as usize + 8));
+    __fern_rc_inc(__load_ptr(ps as usize + 8));
+    let q: usize = __alloc(60);`
+
+// An E$A box becomes an E$B box in place, and a second E$A box becomes a
+// tuple in place. Each of the two leaks.
+const sanWasmReuseLeakSrc = `enum E { A(i32, i32), B(i32, i32) }
+@noinline function mk(n: i32): E { return A(n, n + 1); }
+@noinline function flip(e: E): E { return match (e) { A(x, y) => B(y, x), B(x, y) => A(y, x) }; }
+@noinline function tup(e: E): (i32, i32, i32) { return match (e) { A(x, y) => (x, y, 1), B(x, y) => (y, x, 2) }; }
+function main(): i32 {
+  let es: E[] = [flip(mk(4))];
+  let ts: (i32, i32, i32)[] = [tup(mk(6))];
+  unsafe {
+    __fern_rc_inc(__load_ptr(es as usize + 8));
+    __fern_rc_inc(__load_ptr(ts as usize + 8));
+  }
+  let (a, b, c) = ts[0];
+  return match (es[0]) { A(x, y) => 1, B(x, y) => x - y - 1 } + a + b + c - 14;
+}`
+
+// A dyn box of an i32 leaks.
+const sanWasmDynLeakSrc = `trait Show { function show(self: Self): i32; }
+impl Show for i32 { function show(self: Self): i32 { return self; } }
+@noinline function boxed(n: i32): dyn Show { return n; }
+function main(): i32 {
+  let ds: (dyn Show)[] = [boxed(3)];
+  unsafe { __fern_rc_inc(__load_ptr(ds as usize + 8)); }
+  return ds[0].show() - 3;
+}`
+
+// An IoError box that the runtime makes leaks.
+const sanWasmIoErrorLeakSrc = `@noinline function fail(): IoError[] {
+  return match (read_file("/no/such/file")) { Ok(s) => [], Err(e) => [e] };
+}
+function main(): i32 {
+  let es = fail();
+  unsafe { __fern_rc_inc(__load_ptr(es as usize + 8)); }
+  return es.len() - 1;
+}`
+
+var sanWasmIoErrorRowRe = regexp.MustCompile(`fern-sanitizer: leak (\d+) bytes in 1 blocks\nfern-sanitizer:  1 IoError\$\w+, (\d+) bytes\n`)
+
+// The leak census names each shape that leaked, with its number of blocks
+// and bytes, as the native census does. The link record of a box holds its
+// shape.
+func TestWasmSanitizeCensusNamesTheShape(t *testing.T) {
+	cases := []struct {
+		name, src string
+		want      []string
+	}{
+		{"box", strings.Replace(sanWasmBoxLeakSrc, "LEAK", sanWasmBoxLeak, 1), []string{"fern-sanitizer: leak 160 bytes in 4 blocks\nfern-sanitizer:  1 blocks with no shape, 64 bytes\nfern-sanitizer:  2 Chain$Link, 64 bytes\nfern-sanitizer:  1 Pt, 32 bytes\n"}},
+		{"reuse", sanWasmReuseLeakSrc, []string{"fern-sanitizer: leak 64 bytes in 2 blocks\nfern-sanitizer:  1 blocks with no shape, 32 bytes\nfern-sanitizer:  1 E$B, 32 bytes\n"}},
+		{"dyn", sanWasmDynLeakSrc, []string{"fern-sanitizer: leak 24 bytes in 1 blocks\nfern-sanitizer:  1 i32, 24 bytes\n"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, stderr, code := runSanitizeWasm(t, c.src, "FERN_SANITIZE=1")
+			if code != 0 {
+				t.Errorf("exit=%d, want 0\nstderr: %s", code, stderr)
+			}
+			for _, want := range c.want {
+				if !strings.Contains(stderr, want) {
+					t.Errorf("stderr has no %q:\n%s", want, stderr)
+				}
+			}
+			if strings.Contains(stderr, "E$A") {
+				t.Errorf("the census names the shape that a box had before its reuse:\n%s", stderr)
+			}
+		})
+	}
+	// The variant depends on what the host lets the program open.
+	_, stderr, code := runSanitizeWasm(t, sanWasmIoErrorLeakSrc, "FERN_SANITIZE=1")
+	if m := sanWasmIoErrorRowRe.FindStringSubmatch(stderr); code != 0 || m == nil || m[1] != m[2] {
+		t.Errorf("a box of the runtime: exit=%d, want one IoError row with each byte of the verdict\nstderr: %s", code, stderr)
+	}
+	_, stderr, code = runSanitizeWasm(t, strings.Replace(sanWasmBoxLeakSrc, "LEAK", "", 1), "FERN_SANITIZE=1")
+	if code != 0 || strings.Contains(stderr, "fern-sanitizer:") {
+		t.Errorf("clean run: exit=%d, want no census line\nstderr: %s", code, stderr)
+	}
+	exits := strings.Replace(strings.Replace(sanWasmBoxLeakSrc, "LEAK", sanWasmBoxLeak, 1), "return sum(cs[0]) + ps[0].x - 11;", "exit(sum(cs[0]) + ps[0].x - 11);\n  return 1;", 1)
+	_, stderr, code = runSanitizeWasm(t, exits, "FERN_SANITIZE=1")
+	if code != 0 || !strings.Contains(stderr, "from=exit") || strings.Contains(stderr, "fern-sanitizer:") {
+		t.Errorf("exit(): exit=%d, want the census marked from=exit and no verdict\nstderr: %s", code, stderr)
 	}
 }
 

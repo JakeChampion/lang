@@ -267,7 +267,11 @@ pointer gives the poison pattern, not the old byte.
 
 Each block also has 16 bytes after its redzone that link it into
 `__fern_san_live`: the next block, the previous block, a check word and the
-poison word. `__fern_san_link_ok` makes the check of a record. `__fern_quar`
+shape word. The shape word is the poison word for a block with no shape. For
+a box, `__fern_san_shape` puts one more than the shape id into each half of
+the word, xor the poison word. `__fern_san_link_ok` makes the check of a
+record: the first three words xor to the poison word, and the two halves of
+the shape word agree. `__fern_quar`
 checks the record of the block and takes the block off the list. After the
 leak verdict, `__fern_san_live_scan` reads the record and the redzone of each
 block that is still on the list.
@@ -338,22 +342,26 @@ safe. Without the check, a stale reference goes past the detector.
 A leak verdict says how much and how many, and of which shape:
 
 ```
-fern-sanitizer: leak 184 bytes in 3 blocks
-fern-sanitizer:  1 Chain$Link, 16 bytes
-fern-sanitizer:  2 blocks with no shape, 168 bytes
+fern-sanitizer: leak 160 bytes in 4 blocks
+fern-sanitizer:  1 blocks with no shape, 64 bytes
+fern-sanitizer:  2 Chain$Link, 64 bytes
+fern-sanitizer:  1 Pt, 32 bytes
 ```
 
 The link record after the redzone of each block puts the block into a list,
-and its release takes it out. At the verdict, each block
-still in the list counts under the shape id in its header word
-(`asmcore.shape_tag`), with the bytes of its request.
+and its release takes it out. At the verdict, each block still in the list
+counts under its shape, with the bytes of its request.
 
-A header that does not
-hold a shape of the program, with its number of words, counts as a block with
-no shape: an array, a string or a raw block. The names come from a table that
-only a `-sanitize` build carries. `TestSelfHostSanitizeCensusNamesTheShape`
-holds the lines on x86-64 and arm64. The wasm census prints the verdict line
-only.
+On the native targets the shape id is in the header word of the box
+(`asmcore.shape_tag`). A header that does not hold a shape of the program,
+with its number of words, counts as a block with no shape: an array, a
+string, a tuple or a raw block. On wasm the first word of a record and the
+length of an array are the same word, so the shape id is in the link record.
+Each constructor of a box writes it there, and a box that is used again in
+place loses it until its new constructor runs. The names come from a table
+that only a `-sanitize` build carries.
+`TestSelfHostSanitizeCensusNamesTheShape` holds the lines on x86-64 and
+arm64, and `TestWasmSanitizeCensusNamesTheShape` on wasm.
 
 The verdict does not say where a block was made. Pair it with
 `FERN_DEBUG_RC_TRACE=1` on the same build to get one `rctrace a …` line per

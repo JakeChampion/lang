@@ -5869,9 +5869,9 @@ pub function san_shape_count(s: EmitState): i32 {
 
 // The name of each shape id. Id 0 is a block with no shape: an array, a
 // string or a raw block.
-pub function san_shape_names(s: EmitState): string[] {
+pub function san_shape_names(structs: irtables.StructTab): string[] {
   let out: string[] = ["blocks with no shape"];
-  for d in s.struct_decls.decls {
+  for d in structs.decls {
     out = out.append(san_ascii(irtables.decl_shape(d)));
   }
   for p in irtables.prim_type_ids() {

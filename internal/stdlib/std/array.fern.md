@@ -49,7 +49,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 pub function (arr: string[]) all_starts_with(prefix: string): boolean>>
 
-<<6 pub function stddev_f64(arr: f64[]): Option[f64]>>
+<<6 pub function (arr: f64[]) stddev(): Option[f64]>>
 
 <<7 pub function (xs: T[]) first(): Option[T]>>
 
@@ -437,11 +437,11 @@ pub function (arr: string[]) all_eq_str(target: string): boolean {
 }
 ```
 
-### `6 pub function stddev_f64(arr: f64[]): Option[f64]`
+### `6 pub function (arr: f64[]) stddev(): Option[f64]`
 
 ```fern
-<<6 pub function stddev_f64(arr: f64[]): Option[f64]>>=
-pub function stddev_f64(arr: f64[]): Option[f64] {
+<<6 pub function (arr: f64[]) stddev(): Option[f64]>>=
+pub function (arr: f64[]) stddev(): Option[f64] {
   match (num.variance(arr)) {
     Some(v) => {
       return Some(__sqrt_f64(v));
@@ -452,7 +452,7 @@ pub function stddev_f64(arr: f64[]): Option[f64] {
   }
 }
 
-pub function norm_f64(arr: f64[]): f64 {
+pub function (arr: f64[]) norm(): f64 {
   let n = arr.len();
   let s: f64 = 0.0;
   let i = 0;
@@ -463,7 +463,7 @@ pub function norm_f64(arr: f64[]): f64 {
   return __sqrt_f64(s);
 }
 
-pub function distance_f64(a: f64[], b: f64[]): f64 {
+pub function (a: f64[]) distance(b: f64[]): f64 {
   let n = a.len();
   let m = b.len();
   if (m < n) {
@@ -479,8 +479,8 @@ pub function distance_f64(a: f64[], b: f64[]): f64 {
   return __sqrt_f64(s);
 }
 
-pub function normalize_f64(arr: f64[]): f64[] {
-  let mag = norm_f64(arr);
+pub function (arr: f64[]) normalize(): f64[] {
+  let mag = arr.norm();
   if (mag == 0.0) {
     return arr;
   }
@@ -494,15 +494,15 @@ pub function normalize_f64(arr: f64[]): f64[] {
   return out;
 }
 
-pub function scale_f64(arr: f64[], k: f64): f64[] {
+pub function (arr: f64[]) scale(k: f64): f64[] {
   return __scale_f64(arr, k);
 }
 
-pub function outer_mul_f64(a: f64[], b: f64[]): f64[] {
+pub function (a: f64[]) outer_mul(b: f64[]): f64[] {
   return __outer_mul_f64(a, b);
 }
 
-pub function inner_mul_add_f64(a: f64[], b: f64[], rows: i32, extent: i32, columns: i32, init: f64): f64[] {
+pub function (a: f64[]) inner_mul_add(b: f64[], rows: i32, extent: i32, columns: i32, init: f64): f64[] {
   return __inner_mul_add_f64(a, b, rows, extent, columns, init);
 }
 

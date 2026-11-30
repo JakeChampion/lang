@@ -290,8 +290,42 @@ The build gate does not read the body of a standard library function that this f
 The compile starts again with a gate that reads each body when the second tree shake keeps such a function.
 `FERN_DEBUG_GATE_ALL=1` makes the gate read each body.
 
-The lowering produces each of the 3,142 functions, and about 1,400 reach the binary.
-That difference is the largest known cost that remains.
+The program is small, but `std/fetch` reaches HTTP/2, HTTP/3, QUIC, TLS, DNS, Brotli and Zstandard.
+
+The lowering builds 3,134 of the functions that the tree shake keeps.
+The first reach pass of the lowering finds 469 of them that no root reaches.
+The inliner puts 2,033 into their callers, and the pass that prunes keeps 820 of the 1,101 that remain.
+The backend emits 1,492 functions, with those that the lowering makes.
+The assembly has 2,761 function labels, but each function has two labels and 276 labels are runtime routines.
+
+Later changes on the same program, each with the same output bytes:
+
+| Change | Instructions before | Instructions after |
+| --- | ---: | ---: |
+| The inliner tests only changed functions for leaf growth | 57,799,837,383 | 57,040,417,907 |
+| The lender pass keeps the handle kinds of each type | 57,151,086,285 | 56,480,732,182 |
+
+The first row of this table is higher than the last row of the table before it.
+Other changes to the standard library merged between the two measurements.
+
+Negative results:
+
+- A removal of unreached functions at the first reach pass of the lowering made the compile slower.
+  It took 53.96 billion instructions against 52.07 billion, and the binary was 31 KB larger.
+- A proof cache that the jobs of one CI run share saves little. A cold cache took 68 seconds for 58 compiles of standard library tests, and a warm cache took 61 seconds.
+  One job warms its own cache quickly.
+
+- A splice round that does not change the 469 functions that no root reaches is not the same compile.
+  18 functions that the inliner put into their callers stay as functions, and `x509.parse` has 19,490 lines of assembly, not 42,764.
+  The functions that no root reaches change what the inliner does to the functions that stay.
+
+The profile has no function above 2% of the compile after these changes.
+
+The checker computes the type of each expression 8.3 times on average, in its diagnostic passes.
+`check_expr` is 3.8% of the compile with each of those calls, so a table of types can save 3% at most.
+The splice rounds of the inliner already skip a function whose callees did not change.
+
+The four largest functions are 18% of the assembly, and the 50 largest are 52%.
 
 ## Priorities
 
