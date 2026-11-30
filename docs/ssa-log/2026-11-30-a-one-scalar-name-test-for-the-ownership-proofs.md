@@ -43,4 +43,6 @@ valgrind --tool=callgrind --callgrind-out-file=/dev/null ./cc -check compiler/ch
 
 The branch compiler reproduced its stage-3 binary at stage 4.
 
+The compilers of the two sides ran `-check` on 3,844 sources: each conformance case, each file of `tests/stdlib`, the coreutils, findutils, sed and diffutils ports, the examples and each compiler module. The output and the exit code matched on each source but one. That source is the new case `diag_e051_value_struct_with_a_scalar_like_name`, which only the branch refuses.
+
 These tests passed: `TestSelfHostCheckerCodesX86_64`, `TestSelfHostCheckerDifferentialX86_64`, `TestSelfHostCheckerBundleDifferentialX86_64`, the checker code sequence tests, `TestSelfHostVariantLender` and the `TestSelfHostOwned` tests. The `diag_e05`, `value_`, `own_` and `secret_value` cases of `TestFernFixturesSelfHostCheck` and `TestFernFixturesSelfHostX86_64` passed also, and `TestFernFixtures` passed on the two new cases.
