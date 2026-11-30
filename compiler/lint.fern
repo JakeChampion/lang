@@ -183,7 +183,7 @@ function arm_fork(wild: boolean, has_guard: boolean, guard: ast.Expr, body: ast.
 
 function is_wild(p: ast.Pattern): boolean {
   match (p) {
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return true;
     },
     _ => {

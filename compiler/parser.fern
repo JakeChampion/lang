@@ -989,7 +989,7 @@ function p_variant(type_name: string, binding: string): ast.Pattern {
   let no_tup_binds: string[] = [];
   let no_tup_lits: ast.Expr[] = [];
   let no_tup_pats: ast.Pattern[] = [];
-  return ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: type_name, binding: binding, extra_bindings: no_extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats, rest_written: false };
+  return ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: type_name, binding: binding, extra_bindings: no_extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats, rest_written: false });
 }
 
 function p_variant_n(type_name: string, prefix: string, n: i32): ast.Pattern {
@@ -1005,7 +1005,7 @@ function p_variant_n(type_name: string, prefix: string, n: i32): ast.Pattern {
   let no_tup_binds: string[] = [];
   let no_tup_lits: ast.Expr[] = [];
   let no_tup_pats: ast.Pattern[] = [];
-  return ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: type_name, binding: prefix + "0", extra_bindings: extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats, rest_written: false };
+  return ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: type_name, binding: prefix + "0", extra_bindings: extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats, rest_written: false });
 }
 
 function fold_lit_cond(pat: ast.Pattern, guard: ast.Expr, has_guard: boolean): (ast.Pattern, ast.Expr, boolean) {
@@ -1018,7 +1018,7 @@ function fold_lit_cond(pat: ast.Pattern, guard: ast.Expr, has_guard: boolean): (
       let no_tup_binds: string[] = [];
       let no_tup_lits: ast.Expr[] = [];
       let no_tup_pats: ast.Pattern[] = [];
-      let cleared: ast.Pattern = ast.PatVariant { ...pv, lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats };
+      let cleared: ast.Pattern = ast.PatVariant(ast.PatVariant { ...pv, lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats });
       if (!has_guard) {
         return (cleared, pv.lit_cond, true);
       }
@@ -1031,7 +1031,7 @@ function fold_lit_cond(pat: ast.Pattern, guard: ast.Expr, has_guard: boolean): (
 }
 
 function p_wildcard(): ast.Pattern {
-  return ast.PatWildcard { tag: 0 };
+  return ast.PatWildcard;
 }
 
 function decl_sentinel(p: Par, text: string): ast.Stmt {
@@ -3252,7 +3252,7 @@ function literal_pattern(arm: ast.LitArm): ast.Pattern {
   if (arm.is_wild) {
     return p_wildcard();
   }
-  return ast.PatLiteral { scalar_cells: [], lit: arm.lit, range_hi: arm.range_hi, has_range: arm.has_range, range_inclusive: arm.range_inclusive, at_binding: arm.at_binding };
+  return ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: arm.lit, range_hi: arm.range_hi, has_range: arm.has_range, range_inclusive: arm.range_inclusive, at_binding: arm.at_binding });
 }
 
 function literal_pattern_match(scrut: ast.Expr, arms: ast.LitArm[], patterns: ast.Pattern[], line: i32, col: i32): ast.Stmt {
@@ -3427,7 +3427,7 @@ function with_sugar_origin(st: ast.Stmt, origin: string, else_chained: boolean):
 function p_tuple_carrier(kinds: i32[], binds: string[], lits: ast.Expr[], pats: ast.Pattern[]): ast.Pattern {
   let no_extra: string[] = [];
   let no_nested: ast.Pattern[] = [];
-  return ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: "", binding: "", extra_bindings: no_extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: kinds, tup_binds: binds, tup_lits: lits, tup_pats: pats, rest_written: false };
+  return ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: "", binding: "", extra_bindings: no_extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: kinds, tup_binds: binds, tup_lits: lits, tup_pats: pats, rest_written: false });
 }
 
 function parse_tuple_arm_pattern(p: Par): (i32[], string[], ast.Expr[], ast.Pattern[], Par) {
@@ -3564,7 +3564,7 @@ function wrap_tuple_pattern(path: ast.Stmt[], en: string, pat: ast.Pattern, line
 
 // A tuple match takes only tuple patterns and `_`, as the oracle's checker requires.
 function non_tuple_arm_error(pat: ast.Pattern, at_binding: string): Option[ast.Fault] {
-  if let ast.PatWildcard(_) = pat {
+  if let ast.PatWildcard = pat {
     if (at_binding.len() > 0) {
       return Some(at_wildcard_fault());
     }
@@ -4311,7 +4311,7 @@ function parse_literal_match_expr(p: Par, sr_expr: ast.Expr, mkline: i32, mkcol:
       p = lpr_p;
       lwild = true;
       lpattern = lpr_pattern;
-      if let ast.PatWildcard(_) = lpattern {} else {
+      if let ast.PatWildcard = lpattern {} else {
         preserve_patterns = true;
       }
     }
@@ -4563,7 +4563,7 @@ function arms_have_tuple_subpattern(arms: ast.MatchArm[]): boolean {
           return true;
         }
       },
-      ast.PatWildcard(w) => {},
+      ast.PatWildcard => {},
       ast.PatLiteral(_) => {}
     }
   }
@@ -4980,7 +4980,7 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
   }
   if (p.peek_is_pat_literal()) {
     let (lo, hi, has_range, inclusive, next) = parse_lit_or_range(p);
-    return (ast.PatLiteral { scalar_cells: [], lit: lo, range_hi: hi, has_range: has_range, range_inclusive: inclusive, at_binding: at_binding }, next);
+    return (ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: lo, range_hi: hi, has_range: has_range, range_inclusive: inclusive, at_binding: at_binding }), next);
   }
   if (name.len() == 0) {
     return (p_variant("", ""), p);
@@ -5101,7 +5101,7 @@ function parse_pattern_nested(p: Par): (ast.Pattern, Par) {
     }
   }
   let no_fields: string[] = [];
-  return (ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: bare_name, type_name: name, binding: binding, extra_bindings: extra_bindings, nested: nested, at_binding: at_binding, field_names: no_fields, lit_cond: lit_cond, has_lit_cond: has_lit_cond, tup_kinds: tup_kinds, tup_binds: tup_binds, tup_lits: tup_lits, tup_pats: tup_pats, rest_written: false }, p);
+  return (ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: bare_name, type_name: name, binding: binding, extra_bindings: extra_bindings, nested: nested, at_binding: at_binding, field_names: no_fields, lit_cond: lit_cond, has_lit_cond: has_lit_cond, tup_kinds: tup_kinds, tup_binds: tup_binds, tup_lits: tup_lits, tup_pats: tup_pats, rest_written: false }), p);
 }
 
 function parse_record_variant_pattern(p: Par, name: string, at_binding: string): (ast.Pattern, Par) {
@@ -5135,7 +5135,7 @@ function parse_record_variant_pattern(p: Par, name: string, at_binding: string):
   let no_tup_binds: string[] = [];
   let no_tup_lits: ast.Expr[] = [];
   let no_tup_pats: ast.Pattern[] = [];
-  return (ast.PatVariant { record_syntax: true, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: name, binding: binding, extra_bindings: extra, nested: nested, at_binding: at_binding, field_names: sap.fields, lit_cond: lit_cond, has_lit_cond: has_lit_cond, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats, rest_written: sap.rest_written }, sp);
+  return (ast.PatVariant(ast.PatVariant { record_syntax: true, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: name, binding: binding, extra_bindings: extra, nested: nested, at_binding: at_binding, field_names: sap.fields, lit_cond: lit_cond, has_lit_cond: has_lit_cond, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats, rest_written: sap.rest_written }), sp);
 }
 
 function and_cond(acc: ast.Expr, has_acc: boolean, one: ast.Expr): ast.Expr {
@@ -5174,7 +5174,7 @@ pub function pv_tup(pat: ast.Pattern): (i32[], string[], ast.Expr[], ast.Pattern
     ast.PatVariant(v) => {
       return (v.tup_kinds, v.tup_binds, v.tup_lits, v.tup_pats);
     },
-    ast.PatWildcard(w) => {
+    ast.PatWildcard => {
       return (no_k, no_b, no_l, no_p);
     },
     ast.PatLiteral(_) => {
@@ -5188,7 +5188,7 @@ function pv_name(pat: ast.Pattern): string {
     ast.PatVariant(v) => {
       return v.type_name;
     },
-    ast.PatWildcard(w) => {
+    ast.PatWildcard => {
       return "";
     },
     ast.PatLiteral(_) => {
@@ -5198,7 +5198,7 @@ function pv_name(pat: ast.Pattern): string {
 }
 
 function pattern_is_wildcard(pat: ast.Pattern): boolean {
-  if let ast.PatWildcard(_) = pat {
+  if let ast.PatWildcard = pat {
     return true;
   }
   return false;
@@ -5219,7 +5219,7 @@ function arm_is_nested(arm: ast.MatchArm): boolean {
     ast.PatVariant(v) => {
       return v.nested.len() > 0 || v.tup_kinds.len() > 0;
     },
-    ast.PatWildcard(w) => {
+    ast.PatWildcard => {
       return false;
     },
     ast.PatLiteral(_) => {
@@ -5240,7 +5240,7 @@ function arms_take_flag_chain(arms: ast.MatchArm[]): boolean {
           any_nested = true;
         }
       },
-      ast.PatWildcard(w) => {},
+      ast.PatWildcard => {},
       ast.PatLiteral(_) => {
         return false;
       }
@@ -5251,7 +5251,7 @@ function arms_take_flag_chain(arms: ast.MatchArm[]): boolean {
 
 function clear_nested_pat(pv: ast.PatVariant): ast.Pattern {
   let none: ast.Pattern[] = [];
-  return ast.PatVariant { ...pv, nested: none };
+  return ast.PatVariant(ast.PatVariant { ...pv, nested: none });
 }
 
 pub function payload_binder(pv: ast.PatVariant, i: i32): string {
@@ -5401,7 +5401,7 @@ function match_sub_pattern(path: ast.Stmt[], scrut: string, pat: ast.Pattern, li
         flat = clear_nested_pat(pv);
       }
     },
-    ast.PatWildcard(w) => {},
+    ast.PatWildcard => {},
     ast.PatLiteral(_) => {}
   }
   let (mk_pat, mk_guard, mk_hg) = fold_lit_cond(flat, e_bool(true), false);
@@ -5444,7 +5444,7 @@ function build_nested_arm_match(scrut: ast.Expr, arms: ast.MatchArm[], written: 
     }
     let inner: ast.Stmt[] = [];
     match (a.pattern) {
-      ast.PatWildcard(w) => {
+      ast.PatWildcard => {
         if (a.has_guard) {
           cond = e_binary("&&", cond, a.guard);
         }
@@ -5538,7 +5538,7 @@ function group_has_tuple(arms: ast.MatchArm[], lo: i32, hi: i32): boolean {
           return true;
         }
       },
-      ast.PatWildcard(w) => {},
+      ast.PatWildcard => {},
       ast.PatLiteral(_) => {}
     }
   }
@@ -5623,7 +5623,7 @@ function build_merged_arm(vn: string, arms: ast.MatchArm[], lo: i32, hi: i32, fa
     let t_nb: string[] = [];
     let t_nl: ast.Expr[] = [];
     let t_np: ast.Pattern[] = [];
-    let t_merged: ast.Pattern = ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: vn, binding: tmp, extra_bindings: t_no_extra, nested: t_no_nested, at_binding: "", field_names: [], lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: t_nk, tup_binds: t_nb, tup_lits: t_nl, tup_pats: t_np, rest_written: false };
+    let t_merged: ast.Pattern = ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: vn, binding: tmp, extra_bindings: t_no_extra, nested: t_no_nested, at_binding: "", field_names: [], lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: t_nk, tup_binds: t_nb, tup_lits: t_nl, tup_pats: t_np, rest_written: false });
     let t_body: ast.Stmt[] = [tmatch];
     return ast.MatchArm { pattern: t_merged, body: t_body, line: gp_line, col: gp_col, guard: e_bool(true), has_guard: false, alt_cont: false };
   }
@@ -5635,7 +5635,7 @@ function build_merged_arm(vn: string, arms: ast.MatchArm[], lo: i32, hi: i32, fa
   let no_tup_binds: string[] = [];
   let no_tup_lits: ast.Expr[] = [];
   let no_tup_pats: ast.Pattern[] = [];
-  let merged_pat: ast.Pattern = ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: vn, binding: tmp, extra_bindings: no_extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats, rest_written: false };
+  let merged_pat: ast.Pattern = ast.PatVariant(ast.PatVariant { record_syntax: false, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: vn, binding: tmp, extra_bindings: no_extra, nested: no_nested, at_binding: "", field_names: [], lit_cond: e_bool(true), has_lit_cond: false, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats, rest_written: false });
   let body: ast.Stmt[] = [inner_match];
   return ast.MatchArm { pattern: merged_pat, body: body, line: gp_line, col: gp_col, guard: e_bool(true), has_guard: false, alt_cont: false };
 }
@@ -5702,7 +5702,7 @@ function parse_literal_match_stmt(p: Par, sr_expr: ast.Expr, mkline: i32, mkcol:
       p = lpr_p;
       lwild = true;
       lpattern = lpr_pattern;
-      if let ast.PatWildcard(_) = lpattern {} else {
+      if let ast.PatWildcard = lpattern {} else {
         preserve_patterns = true;
       }
     }
@@ -5883,7 +5883,7 @@ function arms_have_written_form(written: ast.MatchArm[]): boolean {
           return true;
         }
       },
-      ast.PatWildcard(w) => {},
+      ast.PatWildcard => {},
       ast.PatLiteral(_) => {
         return true;
       }
@@ -13288,7 +13288,7 @@ function rvf_pattern(pat: ast.Pattern, structs: StructDecl[]): ast.Pattern {
   match (pat) {
     ast.PatVariant(pv) => {
       let np = resolve_record_pattern(pv, variant_field_names_of(structs, pv.type_name));
-      return ast.PatVariant { ...np, nested: rvf_patterns(np.nested, structs), tup_pats: rvf_patterns(np.tup_pats, structs) };
+      return ast.PatVariant(ast.PatVariant { ...np, nested: rvf_patterns(np.nested, structs), tup_pats: rvf_patterns(np.tup_pats, structs) });
     },
     _ => {
       return pat;

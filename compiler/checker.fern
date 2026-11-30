@@ -7242,7 +7242,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
             }
             armScope = annotate_arm_scope(arm, s, sct);
           },
-          ast.PatWildcard(_) => {},
+          ast.PatWildcard => {},
           ast.PatVariant(pv) => {
             let pvn = variant_pattern_name(pv.type_name);
             let found: boolean = match (s.lookup_variant(pvn)) { Some(_) => true, None => false };
@@ -12980,7 +12980,7 @@ function variant_unreachable_diags(arms: ast.MatchArm[], t: typeinfo.Type, s: Sc
       }
       match (arm.pattern) {
         ast.PatLiteral(_) => {},
-        ast.PatWildcard(_) => {
+        ast.PatWildcard => {
           if (!arm.has_guard) {
             all = true;
           }
@@ -13083,7 +13083,7 @@ function match_diags(stmts: ast.Stmt[], structs: StructTable, unions: UnionTable
         for a in 0..m.arms.len() {
           match (m.arms[a].pattern) {
             ast.PatLiteral(_) => {},
-            ast.PatWildcard(_) => {
+            ast.PatWildcard => {
               if (a < m.arms.len() - 1 && !m.arms[a].has_guard) {
                 out = out.append(dg_at("E026", "wildcard `_` arm must be last in the match", m.arms[a].line, m.arms[a].col));
               }
@@ -17792,7 +17792,7 @@ function has_catch_all(sg: ast.MatchSugar): boolean {
     }
   }
   for a in sg.arms {
-    if let ast.PatWildcard(_) = a.pattern {
+    if let ast.PatWildcard = a.pattern {
       if (!a.has_guard) {
         return true;
       }
@@ -17891,7 +17891,7 @@ function pattern_cover(p: ast.Pattern): CoverPat {
       }
       return literal_cover(literal.lit);
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return cover_any();
     },
     ast.PatVariant(pv) => {
@@ -18066,7 +18066,7 @@ function literal_payload_rows(arms: ast.MatchArm[]): CoverPat[][] {
       continue;
     }
     if let ast.PatVariant(pv) = a.pattern {
-      rows = rows.append([pattern_cover(ast.PatVariant { ...pv, lit_cond: a.guard, has_lit_cond: true })]);
+      rows = rows.append([pattern_cover(ast.PatVariant(ast.PatVariant { ...pv, lit_cond: a.guard, has_lit_cond: true }))]);
     }
   }
   return rows;
@@ -18457,7 +18457,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
                   ast.PatLiteral(_) => {
                     out = out.append(dg_at("E035", "literal pattern requires a scalar scrutinee", elem.line, elem.col));
                   },
-                  ast.PatWildcard(_) => {
+                  ast.PatWildcard => {
                     if (!elem.has_guard) {
                       saw_wild = true;
                     }
@@ -19026,7 +19026,7 @@ function scalar_arm_coverage(arm: ast.MatchArm, whole: typeinfo.Type, scope: Sco
         }
       }
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return ScalarCoverage { ...covered, all: true };
     }
   }
@@ -36610,7 +36610,7 @@ function annotate_arm_scope(arm: ast.MatchArm, s: Scope, whole: typeinfo.Type): 
       }
       return bind_variant_payloads(s, s, ast.PatVariant { ...pv, type_name: vn }, whole);
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return s;
     }
   }
@@ -36619,12 +36619,12 @@ function annotate_arm_scope(arm: ast.MatchArm, s: Scope, whole: typeinfo.Type): 
 function annotate_pattern(pattern: ast.Pattern, whole: typeinfo.Type, s: Scope): ast.Pattern {
   match (pattern) {
     ast.PatVariant(pv) => {
-      return ast.PatVariant { ...pv, bare_name: false, scalar_binding: scalar_binding_name(pv, whole, s).len() > 0 };
+      return ast.PatVariant(ast.PatVariant { ...pv, bare_name: false, scalar_binding: scalar_binding_name(pv, whole, s).len() > 0 });
     },
     ast.PatLiteral(lp) => {
-      return ast.PatLiteral { ...lp, lit: annotate_expr(lp.lit, s), range_hi: annotate_expr(lp.range_hi, s) };
+      return ast.PatLiteral(ast.PatLiteral { ...lp, lit: annotate_expr(lp.lit, s), range_hi: annotate_expr(lp.range_hi, s) });
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return pattern;
     }
   }
