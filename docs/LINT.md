@@ -152,14 +152,15 @@ examples and the stdlib (#14288). It finds three things:
 
 - A `let` annotation that the initializer already gives. The parse tree has
   no types, so the rule sees only an initializer whose syntax gives its type:
-  a string, a boolean, a number (`i32`, `f64` or the type of its suffix), a
-  struct literal, or a cast. `let w: u64 = 0;` stays, because the annotation
-  changes the type of the literal.
+  a string, a boolean, a number with a suffix, a struct literal, or a cast.
+  A number with no suffix takes its type from its later uses, so its
+  annotation stays: `let sh: i32 = 0;` before `1i64 << sh` keeps `sh` an
+  `i32`.
 - `x = x op e`, for `x op= e`, when the target is a name.
 - `0 - e`, for `-e`. `0 - 1` stays: in an unsigned type, `-1` does not fit.
 
-`scripts/check-ratchets` holds the three trees: a change must not add a
-finding that the tree of its base commit does not have. The Lint lane and the
+`scripts/check-ratchets` holds those three trees and `compiler/`: a change
+must not add a finding that the tree of its base commit does not have. The Lint lane and the
 pre-push hook run it. No count is pinned, so a change that removes findings
 edits nothing.
 
