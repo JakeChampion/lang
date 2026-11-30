@@ -1688,12 +1688,14 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			ast.EnumType{Name: "IoError"},
 		}},
 	}
-	c.info.FuncSigs["read_dir_ino_bytes"] = &ast.FuncType{
-		Params: []ast.Type{ast.StringType{}},
-		Result: ast.EnumType{Name: "Result", Args: []ast.Type{
-			ast.ArrayType{Elem: ast.StructType{Name: "DirEntryBytes"}},
-			ast.EnumType{Name: "IoError"},
-		}},
+	for _, name := range []string{"read_dir_ino_bytes", "read_dir_ino_all_bytes"} {
+		c.info.FuncSigs[name] = &ast.FuncType{
+			Params: []ast.Type{ast.StringType{}},
+			Result: ast.EnumType{Name: "Result", Args: []ast.Type{
+				ast.ArrayType{Elem: ast.StructType{Name: "DirEntryBytes"}},
+				ast.EnumType{Name: "IoError"},
+			}},
+		}
 	}
 	c.info.FuncSigs["stat"] = &ast.FuncType{
 		Params: []ast.Type{ast.StringType{}},

@@ -201,6 +201,7 @@ pub function builtin_sigs(): string[] {
     "read_dir_bytes(string): Result[u8[][], IoError]",
     "read_dir_ino(string): Result[DirEntry[], IoError]",
     "read_dir_ino_all(string): Result[DirEntry[], IoError]",
+    "read_dir_ino_all_bytes(string): Result[DirEntryBytes[], IoError]",
     "read_dir_ino_bytes(string): Result[DirEntryBytes[], IoError]",
     "read_file(string): Result[string, IoError]",
     "read_file_bytes(string): Result[u8[], IoError]",

@@ -3849,6 +3849,7 @@ function call_host_fs_list(heap: interpheap.Heap, name: string, path: string): V
     "read_dir_ino" => dir_entries_result_value(heap, read_dir_ino(path)),
     "read_dir_ino_all" => dir_entries_result_value(heap, read_dir_ino_all(path)),
     "read_dir_ino_bytes" => byte_entries_result_value(heap, read_dir_ino_bytes(path)),
+    "read_dir_ino_all_bytes" => byte_entries_result_value(heap, read_dir_ino_all_bytes(path)),
     _ => v_err("undefined function: " + name),
   };
 }

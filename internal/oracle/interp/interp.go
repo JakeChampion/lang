@@ -1701,6 +1701,7 @@ func New() *Interp {
 	i.Builtins["read_dir_ino"] = &Builtin{Fn: builtinReadDirIno}
 	i.Builtins["read_dir_ino_bytes"] = &Builtin{Fn: builtinReadDirInoBytes}
 	i.Builtins["read_dir_ino_all"] = &Builtin{Fn: builtinReadDirInoAll}
+	i.Builtins["read_dir_ino_all_bytes"] = &Builtin{Fn: builtinReadDirInoAllBytes}
 	i.Builtins["stat"] = &Builtin{Fn: builtinStat}
 	i.Builtins["lstat"] = &Builtin{Fn: builtinLstat}
 	i.Builtins["access"] = &Builtin{Fn: builtinAccess}
@@ -3493,7 +3494,15 @@ func builtinReadDirInoAll(_ *Interp, args []Value) (Value, error) {
 }
 
 func builtinReadDirInoBytes(_ *Interp, args []Value) (Value, error) {
-	entries, res, err := readDirEntriesMode("read_dir_ino_bytes", true, args, true)
+	return readDirInoBytesLike("read_dir_ino_bytes", true, args)
+}
+
+func builtinReadDirInoAllBytes(_ *Interp, args []Value) (Value, error) {
+	return readDirInoBytesLike("read_dir_ino_all_bytes", false, args)
+}
+
+func readDirInoBytesLike(name string, skipDots bool, args []Value) (Value, error) {
+	entries, res, err := readDirEntriesMode(name, skipDots, args, true)
 	if entries == nil {
 		return res, err
 	}

@@ -2535,12 +2535,12 @@ function truncate_body(mode: i32): string {
 }
 
 function read_dir_body(fname: string, mode: i32, san: boolean): string {
-  if (fname == "__fern_read_dir_ino" || fname == "__fern_read_dir_ino_all" || fname == "__fern_read_dir_ino_bytes") {
-    let raw = fname == "__fern_read_dir_ino_bytes";
+  if (fname.starts_with("__fern_read_dir_ino")) {
+    let raw = fname.ends_with("_bytes");
     if (mode == 2) {
       return read_dir_ino_func_p2(fname, raw, san);
     }
-    return read_dir_func_like(fname, fname != "__fern_read_dir_ino_all", true, raw, san);
+    return read_dir_func_like(fname, !fname.starts_with("__fern_read_dir_ino_all"), true, raw, san);
   }
   if (mode == 2) {
     return read_dir_func_p2(fname);
@@ -4530,6 +4530,9 @@ function emit_host_op_wat(o: ir.Op): string {
     return tid_get("DirEntry") + "    call $__fern_read_dir_ino\n";
   }
   if (o.kind_tag == ir.K_READ_DIR_INO_ALL) {
+    if (o.i32_imm != 0) {
+      return tid_get("DirEntryBytes") + "    call $__fern_read_dir_ino_all_bytes\n";
+    }
     return tid_get("DirEntry") + "    call $__fern_read_dir_ino_all\n";
   }
   if (o.kind_tag == ir.K_REMOVE_DIR_ALL) {
@@ -10812,8 +10815,8 @@ function path_fs_directory_bodies(parts: string[], needs: string[], mode: i32, s
           parts = parts.append(read_dir_func_like("__fern_read_dir_bytes", true, false, true, false));
         }
       }
-      if (name == "read_dir_ino") {
-        parts = parts.append(read_dir_body("__fern_read_dir_ino_bytes", mode, san));
+      if (name == "read_dir_ino" || name == "read_dir_ino_all") {
+        parts = parts.append(read_dir_body("__fern_" + name + "_bytes", mode, san));
       }
     }
   }
