@@ -4054,7 +4054,7 @@ function check_bundle(b: Bundle, entry_path: string, target: string, target_give
     if (has_error(bounds)) {
       return Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false };
     }
-    let views = errors_of(semlower.view_escape_diags(merged));
+    let views = errors_of(semlower.view_escape_diags(mt.typed));
     if (views.len() > 0) {
       return Checked { findings: util.append_all(fs, views), entry: entry_path, files: b.files, maps: b.maps, ok: false };
     }
