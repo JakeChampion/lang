@@ -102,6 +102,9 @@ func LoadStdlibFlatSkipping(paths []string, skipPaths map[string]bool) (*ast.Pro
 		}
 	}
 	resolveCyclicImports(loaded)
+	if err := resolveReexports(loaded); err != nil {
+		return nil, err
+	}
 	combined := &ast.Program{
 		LoadedStdlibPaths: map[string]bool{},
 	}

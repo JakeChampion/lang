@@ -241,10 +241,11 @@ ArmBody     = ValueBlock | Expr ;
 LetStmt     = LetNoSemi ';'
             | 'let' LetElsePatterns '=' Expr 'else' Block ';'
             ;
-# A bare record field pattern selects an unconditional binding, and so does
-# a plain name before '='. A tuple pattern with an `else` is refutable: the
-# else branch runs when one element does not match. Qualified field patterns
-# can name enum variants and admit a miss branch.
+# Without an `else`, a record field pattern is an unconditional binding, and
+# so is a plain name before '='. With an `else`, a record field pattern names
+# a variant with named fields, and the else branch runs on a miss. A tuple
+# pattern with an `else` is refutable: the else branch runs when one element
+# does not match.
 LetElsePatterns
             = LetElseHead { '|' Pattern } ;
 LetElseHead = LetElseAt
@@ -252,11 +253,13 @@ LetElseHead = LetElseAt
             | LiteralPattern
             | LetElseTuple
             | QualifiedFieldPattern
+            | StructPattern
             | QualifiedPatternName
             | IDENT '|' Pattern
             ;
 LetElseAt   = IDENT '@' ( VariantPattern | LiteralPattern | LetElseTuple
-                        | QualifiedFieldPattern | BindingPattern ) ;
+                        | QualifiedFieldPattern | StructPattern
+                        | BindingPattern ) ;
 # A tuple of names is a destructure, so a refutable tuple has at least one
 # element that can fail to match.
 LetElseTuple

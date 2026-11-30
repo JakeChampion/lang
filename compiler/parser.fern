@@ -6069,11 +6069,20 @@ function parse_stmt_nested(p: Par): (ast.Stmt, Par) {
   return (with_stmt_line(parsed, stmt_line), after);
 }
 
+function pattern_head(p: Par): Par {
+  if (p.peek_punct_at(1) == "@") {
+    return p.advance().advance();
+  }
+  return p;
+}
+
 function parse_let_pattern(p: Par, start: Par, qualified_record: boolean, vline: i32, vcol: i32): (ast.Stmt, Par) {
   let (lsp_pat, lsp_p) = parse_pattern(start);
   let lsp_pats: ast.Pattern[] = [lsp_pat];
+  let lsp_heads: Par[] = [pattern_head(start)];
   while (lsp_p.peek_punct() == "|") {
     lsp_p = lsp_p.advance();
+    lsp_heads = lsp_heads.append(pattern_head(lsp_p));
     let (lsp_alt, lsp_ap) = parse_pattern(lsp_p);
     lsp_p = lsp_ap;
     lsp_pats = lsp_pats.append(lsp_alt);
@@ -6091,9 +6100,9 @@ function parse_let_pattern(p: Par, start: Par, qualified_record: boolean, vline:
   let lsp_arms: ast.MatchArm[] = [];
   let lsp_written: ast.MatchArm[] = [];
   for lsp_i in 0..lsp_pats.len() {
-    lsp_written = lsp_written.append(ast.MatchArm { pattern: lsp_pats[lsp_i], body: lsp_rest, line: vline, col: vcol, guard: e_bool(true), has_guard: false, alt_cont: lsp_i > 0 });
+    lsp_written = lsp_written.append(ast.MatchArm { pattern: lsp_pats[lsp_i], body: lsp_rest, line: lsp_heads[lsp_i].peek_line(), col: lsp_heads[lsp_i].peek_col(), guard: e_bool(true), has_guard: false, alt_cont: lsp_i > 0 });
     let (fl_pat, fl_g, fl_hg) = fold_lit_cond(lsp_pats[lsp_i], e_bool(true), false);
-    lsp_arms = lsp_arms.append(ast.MatchArm { pattern: fl_pat, body: lsp_rest, line: vline, col: vcol, guard: fl_g, has_guard: fl_hg, alt_cont: false });
+    lsp_arms = lsp_arms.append(ast.MatchArm { pattern: fl_pat, body: lsp_rest, line: lsp_heads[lsp_i].peek_line(), col: lsp_heads[lsp_i].peek_col(), guard: fl_g, has_guard: fl_hg, alt_cont: false });
   }
   let lsp_wild = ast.MatchArm { pattern: p_wildcard(), body: lsp_else, line: vline, col: vcol, guard: e_bool(true), has_guard: false, alt_cont: false };
   lsp_arms = lsp_arms.append(lsp_wild);
@@ -6197,6 +6206,10 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
   let le_pat_start = p;
   p = p.advance();
   if (p.peek_punct() == "{") {
+    let record_start = if (at_bind.len() > 0) { pattern_start } else { le_pat_start };
+    if (record_let_else_ahead(record_start)) {
+      return parse_let_pattern(p, record_start, false, vline, vcol);
+    }
     return parse_struct_destructure(p, name, at_bind, vline, vcol);
   }
   if (p.peek_punct() == "(" || p.peek_punct() == "@" || p.peek_punct() == "|" || p.peek_punct() == ".") {
@@ -6289,6 +6302,19 @@ function tuple_alternative_arms(alts: TupleAlternatives, yes: ast.Stmt[], no: as
   let wl: ast.Expr[] = [];
   let wp: ast.Pattern[] = [];
   return arms.append(ast.TupArm { is_wild: true, elem_kinds: wk, binds: wb, lits: wl, elem_pats: wp, at_binding: "", guard: e_bool(true), has_guard: false, body: no, line: line, col: col, alt_cont: false });
+}
+
+function record_let_else_ahead(start: Par): boolean {
+  let (_, p) = parse_pattern(start);
+  while (p.peek_punct() == "|") {
+    let (_, next) = parse_pattern(p.advance());
+    p = next;
+  }
+  if (p.peek_punct() != "=") {
+    return false;
+  }
+  let (_, after) = parse_expr(p.advance().with_no_struct(false));
+  return after.peek_keyword() == "else";
 }
 
 function let_else_ahead(start: Par): boolean {
