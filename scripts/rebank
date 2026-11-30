@@ -6,7 +6,7 @@ Each input line is `metric value [tolerance]`, the form of the "Corrected
 baseline" block that scripts/ci-check-perf and scripts/ci-check-driver-sizes
 print in a job summary. Paste the block:
 
-    scripts/rebank .github/perf-baseline.txt <<'ROWS'
+    scripts/rebank FILE <<'ROWS'
         x86_64/array_append.ir 11205420
         aarch64/map_string.ir 49700000 2
     ROWS
