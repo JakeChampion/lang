@@ -20181,7 +20181,7 @@ function ocl_method_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
 
 function ocl_operand_loans(own out: OclCapture[], operand: ast.Expr, result_ty: string, facts: OclFacts): OclCapture[] {
   let ty = ast.expr_ty(operand);
-  if (ty.len() > 0 && ow_kinds_meet(ty, result_ty, facts.factories.decls, facts.tparams)) {
+  if (ty.len() > 0 && ow_kinds_meet(ty, result_ty, facts.factories.decls, facts.tparams, None)) {
     return ocl_lent_loans(out, operand, facts);
   }
   return out;
@@ -30026,16 +30026,16 @@ function ow_payload_can_lend(tn: string, callback_result: boolean, dx: OwnDecls)
   return !ow_holds_no_handle(tn, dx);
 }
 
-function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls): OwnLenders {
+function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: Cell[OwnKindProofs]): OwnLenders {
   let rows: OwnLend[] = [];
   let methods: OwnLend[] = [];
   let names: string[] = [];
   for fn in mod.funcs {
     if (fn.receiver_name.len() > 0) {
-      let lend: boolean[] = [!fn.receiver_own && ow_kinds_meet(fn.receiver_type, ow_result_spelling(fn), dx, fn.all_type_params)];
+      let lend: boolean[] = [!fn.receiver_own && ow_kinds_meet(fn.receiver_type, ow_result_spelling(fn), dx, fn.all_type_params, Some(kinds))];
       let callbacks: boolean[] = [false];
       for param in fn.params {
-        lend = lend.append((!param.own || param.type_name == "fn") && ow_param_can_lend(fn, param, ofuncs, dx));
+        lend = lend.append((!param.own || param.type_name == "fn") && ow_param_can_lend(fn, param, ofuncs, dx, Some(kinds)));
         callbacks = callbacks.append(param.type_name == "fn");
       }
       methods = methods.append(OwnLend { name: fn.name, receiver: ow_receiver_ns(fn.receiver_type), lend: lend, callbacks: callbacks });
@@ -30045,7 +30045,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls): OwnLend
     let lend: boolean[] = [];
     let callbacks: boolean[] = [];
     for i in 0..fn.params.len() {
-      lend = lend.append((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx));
+      lend = lend.append((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx, Some(kinds)));
       callbacks = callbacks.append(fn.params[i].type_name == "fn");
     }
     rows = rows.append(OwnLend { name: fn.name, receiver: "", lend: lend, callbacks: callbacks });
@@ -30074,7 +30074,7 @@ function ow_decl_type_is_pointer(fn: parser.FuncDecl, tn: string, ofuncs: OwnFun
 }
 
 // A callback can return a captured handle without consuming its capture.
-function ow_param_can_lend(fn: parser.FuncDecl, param: ast.ParamDecl, ofuncs: OwnFuncs, dx: OwnDecls): boolean {
+function ow_param_can_lend(fn: parser.FuncDecl, param: ast.ParamDecl, ofuncs: OwnFuncs, dx: OwnDecls, kinds: Option[Cell[OwnKindProofs]]): boolean {
   let tn = param.type_name;
   if (tn == "fn") {
     if (parser.spelling_is_own(param.fn_ret)) {
@@ -30085,7 +30085,7 @@ function ow_param_can_lend(fn: parser.FuncDecl, param: ast.ParamDecl, ofuncs: Ow
   if (util.has_str(fn.all_type_params, tn)) {
     return true;
   }
-  return ow_decl_type_is_pointer(fn, tn, ofuncs) && ow_kinds_meet(tn, ow_result_spelling(fn), dx, fn.all_type_params);
+  return ow_decl_type_is_pointer(fn, tn, ofuncs) && ow_kinds_meet(tn, ow_result_spelling(fn), dx, fn.all_type_params, kinds);
 }
 
 function ow_result_spelling(fn: parser.FuncDecl): string {
@@ -30094,12 +30094,12 @@ function ow_result_spelling(fn: parser.FuncDecl): string {
 
 // A value of type tn can lend a handle to a result of type ret only when the
 // two types can hold a handle of one kind.
-function ow_kinds_meet(tn: string, ret: string, dx: OwnDecls, open: string[]): boolean {
-  let held = ow_handle_kinds(ret, dx, open);
+function ow_kinds_meet(tn: string, ret: string, dx: OwnDecls, open: string[], kinds: Option[Cell[OwnKindProofs]]): boolean {
+  let held = ow_cached_kinds(ret, dx, open, kinds);
   if (held.len() == 0) {
     return false;
   }
-  let given = ow_handle_kinds(tn, dx, open);
+  let given = ow_cached_kinds(tn, dx, open, kinds);
   if (given.len() == 0) {
     return false;
   }
@@ -30120,6 +30120,31 @@ function ow_kinds_meet(tn: string, ret: string, dx: OwnDecls, open: string[]): b
 // declaration add nothing, because the arguments of its use count instead.
 function ow_handle_kinds(tn: string, dx: OwnDecls, open: string[]): string[] {
   return ow_kinds_in(tn, dx, open, OwKinds { kinds: [], visited: [] }).kinds;
+}
+
+// The kinds of each type that has no open type parameter, for one set of
+// declarations.
+struct OwnKindProofs { types: util.NameIndex, kinds: string[][] }
+
+function ow_no_kind_proofs(): Cell[OwnKindProofs] {
+  return cell_new(OwnKindProofs { types: util.name_index([]), kinds: [] });
+}
+
+function ow_cached_kinds(tn: string, dx: OwnDecls, open: string[], cache: Option[Cell[OwnKindProofs]]): string[] {
+  let Some(cell) = cache else {
+    return ow_handle_kinds(tn, dx, open);
+  };
+  if (open.len() > 0) {
+    return ow_handle_kinds(tn, dx, open);
+  }
+  let proofs = cell.get();
+  let i = proofs.types.find(tn);
+  if (i >= 0) {
+    return proofs.kinds[i];
+  }
+  let kinds = ow_handle_kinds(tn, dx, open);
+  cell.set(OwnKindProofs { types: proofs.types.added(tn), kinds: proofs.kinds.append(kinds) });
+  return kinds;
 }
 
 // visited holds each declaration that the walk read. Its kinds are already in
@@ -30849,7 +30874,7 @@ function ow_signature_fresh_owners(mod: parser.Module, ofuncs: OwnFuncs, builtin
     for i in 0..fn.params.len() {
       if (ow_decl_type_is_pointer(fn, fn.params[i].type_name, ofuncs)) {
         any_ptr = true;
-        if ((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx)) {
+        if ((i >= flags.len() || !flags[i] || fn.params[i].type_name == "fn") && ow_param_can_lend(fn, fn.params[i], ofuncs, dx, None)) {
           all_own = false;
         }
       }
@@ -31082,14 +31107,15 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
   decls = OwnDecls { ...decls, copy_results: ow_copy_results(typed, decls) };
   let result_mod = ow_result_module(mod, env, decls, typed);
   let result_funcs = collect_own_funcs(result_mod);
-  let result_lenders = ow_lenders(result_mod, result_funcs, decls);
+  let kinds = ow_no_kind_proofs();
+  let result_lenders = ow_lenders(result_mod, result_funcs, decls, kinds);
   let borrows = ow_result_borrows(result_mod, result_funcs, builtins, result_lenders);
   let fresh = ow_fresh_owners(mod, ofuncs, builtins, borrows);
   let fresh_methods = ow_fresh_methods(mod, ofuncs, builtins, borrows);
   let noret = lu_no_return_funcs(mod);
   let fresh_scrut = ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls);
   let handle_borrows = ow_handle_borrows(mod, borrows, decls);
-  let lenders = OwnLenders { ...ow_lenders(mod, ofuncs, decls), fresh_methods: fresh_methods };
+  let lenders = OwnLenders { ...ow_lenders(mod, ofuncs, decls, kinds), fresh_methods: fresh_methods };
   let out: util.Diag[] = ow_value_diags(decls);
   let value_proofs = cell_new(OwnDataProofs { types: util.name_index([]), copyable: [] });
   let empty_names: string[] = [];
