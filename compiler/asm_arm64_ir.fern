@@ -9224,7 +9224,7 @@ function san_rounding_check(s: asmcore.EmitState): asmcore.EmitState {
 // The name of each shape id, its length and the words of its box
 // (asmcore.san_shape_names).
 function san_shape_table(s: asmcore.EmitState): asmcore.EmitState {
-  let names = asmcore.san_shape_names(s);
+  let names = asmcore.san_shape_names(s.struct_decls);
   for id in 0..names.len() {
     s = s.write(".Lsan_sn_" + util.i32_to_string(id) + ":\n    .ascii \"" + names[id] + "\"\n");
   }
@@ -9245,7 +9245,7 @@ function san_census(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    stp x19, x20, [sp, #-32]!\n    str x21, [sp, #16]\n    adrp x19, __fern_san_live\n    add x19, x19, :lo12:__fern_san_live\n    ldr x19, [x19]\n");
   s = s.write(".Lsan_cen_walk:\n    cbz x19, .Lsan_cen_print\n" + san_link_check("x19", "x9", "x10") + rc_poison_into("w10") + "    orr x10, x10, x10, lsl #32\n");
   s = s.write("    ldp x9, x11, [x19, #-16]\n    cmp x9, x10\n    b.ne __fern_san_abort_hbo\n    cmp x11, x10\n    b.ne __fern_san_abort_hbo\n    ldr x9, [x19, #16]\n    add x9, x9, #2\n    lsl x9, x9, #3\n    sub x20, x19, x9\n");
-  s = s.write("    ldr w9, [x20, #4]\n    lsr w10, w9, #16\n    and w11, w9, #0xffff\n" + n + "    cmp x10, x12\n    b.hi .Lsan_cen_none\n");
+  s = s.write("    ldr w9, [x20, #12]\n    lsr w10, w9, #16\n    and w11, w9, #0xffff\n" + n + "    cmp x10, x12\n    b.hi .Lsan_cen_none\n");
   s = s.write("    adrp x12, .Lsan_shapes\n    add x12, x12, :lo12:.Lsan_shapes\n    mov x13, #24\n    madd x13, x10, x13, x12\n    ldr x14, [x13, #16]\n    cmp x14, x11\n    b.eq .Lsan_cen_have\n");
   s = s.write(".Lsan_cen_none:\n    mov x10, #0\n.Lsan_cen_have:\n    adrp x12, __fern_san_census\n    add x12, x12, :lo12:__fern_san_census\n    add x12, x12, x10, lsl #4\n");
   s = s.write("    ldr x13, [x12]\n    add x13, x13, #1\n    str x13, [x12]\n    ldr x13, [x19, #24]\n    ldr x14, [x12, #8]\n    add x14, x14, x13, lsl #3\n    str x14, [x12, #8]\n");
