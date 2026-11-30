@@ -5655,6 +5655,13 @@ function slots_read(own loads: i32[], first: i32, n: i32): i32[] {
 
 struct Cancelled { ops: Op[], loads: i32[], emptied: boolean }
 
+// An operation on one value that has no effect and cannot trap. A counted
+// read of an area gives a reference that its reader releases.
+function inert_unary(o: Op): boolean {
+  let t = o.kind_tag;
+  return t == K_F32_BITS || t == K_F32_FROM_BITS || t == K_F32_ROUND || t == K_F64_FROM_BITS || t == K_INT_WRAP || t == K_AREA_GET && !counted_area(o);
+}
+
 function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
   let expanded = false;
   for i in 1..ops.len() {
@@ -5675,8 +5682,8 @@ function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
   let i = 0;
   while (i < ops.len()) {
     let t = ops[i].kind_tag;
-    while (t == k_drop && top > 0 && (ops[kept[top - 1]].kind_tag == K_F32_BITS || ops[kept[top - 1]].kind_tag == K_F32_FROM_BITS || ops[kept[top - 1]].kind_tag == K_F32_ROUND)) {
-      // These conversions cannot trap. Keep the drop for their input.
+    while (t == k_drop && top > 0 && inert_unary(ops[kept[top - 1]])) {
+      // Keep the drop for the input of the operation.
       top -= 1;
       gone = gone.with(kept[top], true);
       any = true;

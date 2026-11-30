@@ -92,6 +92,11 @@ only read remove the rebuilt record (`semcse`, `sempair.donors`). A
 reference part read from the area is a fresh reference, with the count
 that the callee gave.
 
+A read of a part that is not counted has no effect other than its result.
+`ir.eliminate_dead_stores` removes the read when the caller does not use the
+part, together with its conversion. A counted read stays, because the caller
+releases the reference.
+
 The caller of an enum callee (`sempair.rebuild_area_enum`) reads the tag
 from word 0. It then reads the parts of each variant in its own branch.
 The branches join one construction for each variant, as for a result in the

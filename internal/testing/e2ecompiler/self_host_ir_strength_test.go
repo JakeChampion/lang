@@ -187,7 +187,10 @@ func TestSelfHostIRStrengthPeephole(t *testing.T) {
 		"ds_permute_live: load_local 0 ; load_local 1 ; vpermute ; return\n" +
 		"ds_f32_cast: \n" +
 		"ds_f32_effect: call_direct side/0 ; drop\n" +
-		"ds_f32_live: load_local 0 ; f32_bits ; f32_from_bits ; return\n"
+		"ds_f32_live: load_local 0 ; f32_bits ; f32_from_bits ; return\n" +
+		"ds_area: \n" +
+		"ds_area_counted: load_local 0 ; area_get ; drop\n" +
+		"ds_area_live: load_local 0 ; area_get ; int_wrap ; return\n"
 
 	cmd := runX86_64Bin(runner, bin)
 	out, _ := cmd.Output()

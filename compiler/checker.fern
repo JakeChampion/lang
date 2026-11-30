@@ -9564,7 +9564,7 @@ function holds_view_aggregate(t: typeinfo.Type, s: Scope): boolean {
     return memo.holds[at];
   }
   let (holds, _) = type_holds_view(t, s, []);
-  // The cell is empty while the lists grow, so each list has one owner.
+  // The cell gives up the table, so the arrays of the table grow in place.
   s.unions.view_memo.set(ViewMemo { names: util.name_index([]), holds: [] });
   s.unions.view_memo.set(ViewMemo { names: memo.names.added(key), holds: memo.holds.append(holds) });
   return holds;
@@ -29651,7 +29651,7 @@ function ow_cached_value_data(spelling: string, decls: OwnDecls, cache: Cell[Own
     return proofs.copyable[i];
   }
   let copyable = spelling.len() > 0 && ow_value_data(spelling, decls, []);
-  // The cell is empty while the lists grow, so each list has one owner.
+  // The cell gives up the table, so the arrays of the table grow in place.
   cache.set(OwnDataProofs { types: util.name_index([]), copyable: [] });
   cache.set(OwnDataProofs { types: proofs.types.added(spelling), copyable: proofs.copyable.append(copyable) });
   return copyable;
@@ -30141,16 +30141,20 @@ function ow_cached_kinds(tn: string, dx: OwnDecls, open: string[], cache: Option
   if (open.len() > 0) {
     return ow_handle_kinds(tn, dx, open);
   }
-  let proofs = cell.get();
-  let i = proofs.types.find(tn);
+  let i = cell.get().types.find(tn);
   if (i >= 0) {
-    return proofs.kinds[i];
+    return cell.get().kinds[i];
   }
   let kinds = ow_handle_kinds(tn, dx, open);
-  // The cell is empty while the lists grow, so each list has one owner.
+  let held = cell.get();
+  // The cell gives up the table, so the arrays of the table grow in place.
   cell.set(OwnKindProofs { types: util.name_index([]), kinds: [] });
-  cell.set(OwnKindProofs { types: proofs.types.added(tn), kinds: proofs.kinds.append(kinds) });
+  cell.set(ow_kind_added(held, tn, kinds));
   return kinds;
+}
+
+function ow_kind_added(own held: OwnKindProofs, tn: string, kinds: string[]): OwnKindProofs {
+  return OwnKindProofs { types: util.grown(held.types, tn), kinds: held.kinds.append(kinds) };
 }
 
 // visited holds each declaration that the walk read. Its kinds are already in
