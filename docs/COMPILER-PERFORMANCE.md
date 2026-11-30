@@ -300,15 +300,20 @@ Later changes on the same program, each with the same output bytes:
 | The inliner tests only changed functions for leaf growth | 57,799,837,383 | 57,040,417,907 |
 | The lender pass keeps the handle kinds of each type | 57,151,086,285 | 56,480,732,182 |
 
-The first row of this table is higher than the last row of the table before it, because other changes to the standard library merged between the two measurements.
+The first row of this table is higher than the last row of the table before it.
+Other changes to the standard library merged between the two measurements.
 
 Negative results:
 
-- A removal of unreached functions at the first reach pass of the lowering made the compile slower, 53.96 billion instructions against 52.07 billion, and the binary 31 KB larger.
-- A proof cache that the jobs of one CI run share saves little. For 58 compiles of standard library tests, a cold cache took 68 seconds and a warm cache 61 seconds, so one job warms its own cache quickly.
+- A removal of unreached functions at the first reach pass of the lowering made the compile slower.
+  It took 53.96 billion instructions against 52.07 billion, and the binary was 31 KB larger.
+- A proof cache that the jobs of one CI run share saves little. A cold cache took 68 seconds for 58 compiles of standard library tests, and a warm cache took 61 seconds.
+  One job warms its own cache quickly.
 
 The profile has no function above 2% of the compile after these changes.
-The costs that remain are in the structure: the checker computes the type of an expression again in each of its diagnostic passes, and the inliner makes up to 32 rounds over the module.
+The costs that remain are in the structure.
+The checker computes the type of an expression again in each of its diagnostic passes.
+The inliner makes up to 32 rounds over the module.
 
 ## Priorities
 
