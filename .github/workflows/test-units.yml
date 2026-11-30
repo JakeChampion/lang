@@ -87,6 +87,7 @@ jobs:
           - host: ${{ inputs.hosts == 'x86_64' && 'aarch64' || 'no-such-host' }}
     name: test-units-${{ matrix.host }}-${{ matrix.group }}${{ matrix.group == 'heavy' && format('-shard{0}', matrix.shard) || '' }}
     runs-on: ${{ matrix.host == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       # THE REPO'S ONE Go-BUILD-CACHE PRODUCER. Every other job in every
@@ -267,6 +268,7 @@ jobs:
     if: ${{ contains(fromJSON(inputs.groups || '["heavy","rest"]'), 'rest') && (inputs.packages == '' || inputs.packages == '[]' || contains(fromJSON(inputs.packages), './cmd/fern')) }}
     name: check-corpus-${{ matrix.host }}-${{ matrix.shard }}
     runs-on: ${{ matrix.host == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
@@ -298,6 +300,7 @@ jobs:
     if: ${{ !cancelled() }}
     needs: [test, check-corpus]
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Require every unit worker
         env:

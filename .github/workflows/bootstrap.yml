@@ -216,6 +216,7 @@ jobs:
       group: ${{ inputs.publish && 'bootstrap-dispatch-release' || format('bootstrap-called-release-{0}', github.run_id) }}
       cancel-in-progress: true
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     permissions:
       contents: write
     steps:

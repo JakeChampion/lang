@@ -23,6 +23,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
       SITE: https://fern-lang.netlify.app
     steps:

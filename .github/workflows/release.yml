@@ -63,6 +63,7 @@ jobs:
           - { runner: macos-15,         name: darwin-arm64, target: arm64-darwin }
     name: build-${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
@@ -190,6 +191,7 @@ jobs:
   apk:
     name: build-android-apks
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     outputs:
       signing: ${{ steps.keys.outputs.signing }}
     steps:
@@ -294,6 +296,7 @@ jobs:
     if: github.event_name == 'schedule' && !cancelled() && needs.build.result == 'success'
     needs: [build, apk]
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: write      # the release and its assets
       id-token: write      # the packslip is signed with the workflow's identity

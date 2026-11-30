@@ -75,6 +75,7 @@ jobs:
     permissions:
       contents: write
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
