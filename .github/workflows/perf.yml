@@ -79,12 +79,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
 
-      # valgrind carries the dynamic half. If it cannot be installed the run
-      # still reports the static half and says which half is missing, rather
-      # than reporting a green it did not earn.
-      - uses: ./.github/actions/disable-runner-apt-feeds
-      - name: Install valgrind
-        run: sudo apt-get update && sudo apt-get install -y valgrind
+      # valgrind carries the dynamic half of the counts.
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: valgrind libc6-dbg
+          cache-name: valgrind
 
       - name: Benchmark
         run: scripts/perf-bench "${{ runner.temp }}/perf-report.txt"

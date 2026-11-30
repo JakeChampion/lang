@@ -180,11 +180,12 @@ jobs:
           keytool -genkeypair -keystore build/bundle.p12 -storetype PKCS12 -storepass android -alias bundle -keyalg EC -groupname secp256r1 -dname CN=bundle -validity 3650
           java -jar build/bundletool.jar build-apks --bundle=build/android-stopwatch/fern-counter.aab --output=build/counter.apks --mode=universal --ks=build/bundle.p12 --ks-pass=pass:android --ks-key-alias=bundle --key-pass=pass:android
           unzip -p build/counter.apks universal.apk > build/android-stopwatch/fern-counter-bundle.apk
-      - uses: ./.github/actions/disable-runner-apt-feeds
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: ffmpeg libavcodec-dev libavutil-dev
+          cache-name: ffmpeg-dev
       - name: Check native video packets and the QTRLE comparison harness
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg libavcodec-dev libavutil-dev
           FERN="$PWD/bin/fern-selfhost" scripts/check-video-mp4-interop
           FERN="$PWD/bin/fern-selfhost" scripts/check-video-ivf-interop
           FERN="$PWD/bin/fern-selfhost" scripts/check-video-vp9-interop
@@ -258,9 +259,10 @@ jobs:
         with:
           name: fern-stopwatch-apk
           path: build/android-stopwatch
-      - uses: ./.github/actions/disable-runner-apt-feeds
-      - name: Install the video reference tools and Samba
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg && sudo apt-get install -y --no-install-recommends samba
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: ffmpeg samba
+          cache-name: ffmpeg-samba
       # The check of Fern Files uses this server from the emulator, which
       # reaches the 127.0.0.1 of this computer at 10.0.2.2.
       - name: Start the SMB server of the Fern Files check
@@ -387,11 +389,13 @@ jobs:
         with:
           name: fern-stopwatch-apk
           path: build/android-stopwatch
-      - uses: ./.github/actions/disable-runner-apt-feeds
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: ffmpeg
+          cache-name: ffmpeg
       - name: Prepare the test APKs and video
         run: |
           tests/android/plex_tv/build build/android-stopwatch/fern-plex.apk build/android-tv
-          sudo apt-get update && sudo apt-get install -y ffmpeg
           ffmpeg -loglevel error -f lavfi -i testsrc=size=320x240:rate=25 -t 20 -c:v libx264 -g 25 -bf 0 -pix_fmt yuv420p -movflags +faststart build/android-tv/pattern.mp4
       - name: Let the emulator use KVM
         run: |
@@ -417,8 +421,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
-      - name: Install Samba
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends samba
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: samba
+          cache-name: samba
       # Samba keeps its users with the rights of root, so the check runs
       # with sudo. It uses a port and directories of its own.
       - name: Check the SMB client of Fern Files against Samba
