@@ -394,6 +394,46 @@ func TestWasmSanitizeReportsLeakedBlockRedzone(t *testing.T) {
 	}
 }
 
+// Two raw blocks of 64 bytes, and a write BACK bytes before the second. The
+// 16 bytes before the second block are the link record of the first.
+const sanWasmBeforeSrc = `function main(): i32 {
+  unsafe {
+    let a: usize = __alloc(64);
+    let b: usize = __alloc(64);
+    __store_u8(b - BACK, 7);
+    RELEASE
+  }
+  print("survived");
+  return 0;
+}`
+
+// A write before the start of a block lands in the link record of the block
+// before it. The release of a block and the census at exit check the record.
+func TestWasmSanitizeReportsWriteBeforeBlock(t *testing.T) {
+	const report = "fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)"
+	released := strings.Replace(sanWasmBeforeSrc, "RELEASE", "__free(b, 64);\n    __free(a, 64);", 1)
+	leaked := strings.Replace(sanWasmBeforeSrc, "RELEASE", "", 1)
+	for _, back := range []string{"1", "16"} {
+		src := strings.Replace(released, "BACK", back, 1)
+		stdout, stderr, code := runSanitizeWasm(t, src, "FERN_SANITIZE=1")
+		if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, report) || strings.Contains(stdout, "survived") {
+			t.Errorf("write %s before: exit=%d, want %d with the report\nstdout: %s\nstderr: %s", back, code, e2eharness.ExitSanitizer, stdout, stderr)
+		}
+		stdout, stderr, code = runSanitizeWasm(t, src)
+		if code != 0 || !strings.Contains(stdout, "survived") {
+			t.Errorf("write %s before, release build: exit=%d\nstdout: %s\nstderr: %s", back, code, stdout, stderr)
+		}
+		stdout, stderr, code = runSanitizeWasm(t, strings.Replace(leaked, "BACK", back, 1), "FERN_SANITIZE=1")
+		if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, report) || !strings.Contains(stderr, "fern-sanitizer: leak 128 bytes in 2 blocks") {
+			t.Errorf("write %s before a leaked block: exit=%d, want %d with the leak verdict and the report\nstdout: %s\nstderr: %s", back, code, e2eharness.ExitSanitizer, stdout, stderr)
+		}
+	}
+	stdout, stderr, code := runSanitizeWasm(t, strings.Replace(released, "BACK", "0", 1), "FERN_SANITIZE=1")
+	if code != 0 || !strings.Contains(stdout, "survived") || strings.Contains(stderr, "fern-sanitizer") {
+		t.Errorf("first byte of the block: exit=%d, want a clean run\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+}
+
 // The wasm quarantine fills a released block with the poison pattern and
 // checks it at eviction and at exit, as the native quarantine does.
 func TestWasmSanitizeReportsWriteAfterFree(t *testing.T) {

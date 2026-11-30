@@ -81,11 +81,11 @@ Its `-harden` keeps the canary, the indirect-call check, the signed return addre
 | Build | x86-64-linux | arm64-linux under QEMU |
 |---|---|---|
 | release | 120 bytes, one block recycled | 120 bytes |
-| `-sanitize`, the 64 MiB default | 10476848 bytes, 104 per release and the skipped bytes | 10476848 bytes |
-| `-sanitize -quarantine 0` | 10476848 bytes | 10476848 bytes |
-| `-sanitize -quarantine 1M` | 1056360 bytes, the budget plus one block | 1056360 bytes |
+| `-sanitize`, the 64 MiB default | 14505752 bytes, 144 per release and the skipped bytes | 14505752 bytes |
+| `-sanitize -quarantine 0` | 14505752 bytes | 14505752 bytes |
+| `-sanitize -quarantine 1M` | 1056376 bytes, the budget plus one block | 1056376 bytes |
 
-A released block holds its box of 88 bytes and its redzone of 16 bytes.
+A released block holds its box of 88 bytes. It also holds its redzone of 16 bytes and its link record of 40 bytes.
 
 `TestSelfHostQuarantinePolicy` runs on both targets:
 
