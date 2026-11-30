@@ -2293,76 +2293,23 @@ function dir_header(c: Cfg, st: State, path: string, header: boolean): State {
   return State { ...state, wrote: true };
 }
 
-// These formats can write the filename bytes directly, without constructing a
-// text path for metadata or passing the name to a text quoting function.
-function raw_literal_listing(c: Cfg): boolean {
-  return c.format == fmt_single() && c.qstyle == qstyle_literal() && !c.qmark && !c.hyperlink && !c.dired && !needs_stat(c) && (c.ignore_mode != ignore_minimal() || c.sort_key != sort_none()) && (c.sort_key == sort_none() || c.sort_key == sort_name() || c.sort_key == sort_version());
-}
-
-function raw_order(a: DirEntryBytes, b: DirEntryBytes, version: boolean): i32 {
-  if (version) {
-    let r = vercmp.compare_arrays(a.name, 0, a.name.len(), b.name, 0, b.name.len());
-    if (r != 0) {
-      return r;
-    }
+// The entries of a directory that holds a name that is not UTF-8. The byte
+// reader omits the dot entries, so it cannot give their positions to an
+// unsorted -a listing (#18050).
+function byte_entries(c: Cfg, path: string, refused: IoError): Result[DirEntry[], IoError] {
+  let all = c.ignore_mode == ignore_minimal();
+  if (all && c.sort_key == sort_none()) {
+    return Err(refused);
   }
-  for i in 0..a.name.len() {
-    if (i == b.name.len()) {
-      return 1;
-    }
-    let diff = a.name[i] as i32 - b.name[i] as i32;
-    if (diff != 0) {
-      return diff;
-    }
+  let read = read_dir_ino_bytes(path)?;
+  let entries: DirEntry[] = [];
+  if (all) {
+    entries = [DirEntry { name: ".", ino: 0i64, kind: 0u32 }, DirEntry { name: "..", ino: 0i64, kind: 0u32 }];
   }
-  return a.name.len() - b.name.len();
-}
-
-function raw_matches_any(patterns: string[], name: [u8]): boolean {
-  for pattern in patterns {
-    if (fnmatch.fnmatch_bytes(pattern.as_bytes(), name)) {
-      return true;
-    }
+  for e in read {
+    entries = entries.append(DirEntry { name: unsafe { string_from_bytes_unchecked(e.name) }, ino: e.ino, kind: e.kind });
   }
-  return false;
-}
-
-function list_raw(c: Cfg, st: State, path: string, header: boolean): State {
-  let entries = match (read_dir_ino_bytes(path)) {
-    Ok(es) => es,
-    Err(e) => { return State { ...st, out: fail(st.out, "cannot open directory " + gnu.quotea(path) + ": " + gnu.io_error_text(e), status_minor()) }; },
-  };
-  // The byte reader omits dot entries. Sorted -a can insert them before
-  // sorting. Unsorted -a needs their original directory positions.
-  if (c.ignore_mode == ignore_minimal()) {
-    entries = entries.append(DirEntryBytes { name: [46u8], ino: 0i64, kind: 0u32 });
-    entries = entries.append(DirEntryBytes { name: [46u8, 46u8], ino: 0i64, kind: 0u32 });
-  }
-  if (c.sort_key != sort_none()) {
-    let version = c.sort_key == sort_version();
-    let reverse = c.reverse;
-    entries = cmp.sort_by(entries, (a: DirEntryBytes, b: DirEntryBytes): i32 => if (reverse) { raw_order(b, a, version) } else { raw_order(a, b, version) });
-  }
-  let state = dir_header(c, st, path, header);
-  let out = state.out;
-  for e in entries {
-    if (c.ignore_mode == ignore_default() && e.name[0] == 46u8 || c.ignore_backups && e.name[e.name.len() - 1] == 126u8) {
-      continue;
-    }
-    if (raw_matches_any(c.ignores, e.name) || c.ignore_mode == ignore_default() && raw_matches_any(c.hides, e.name)) {
-      continue;
-    }
-    let name = e.name;
-    if (c.qmark_newline) {
-      for i in 0..name.len() {
-        if (name[i] == 10u8) {
-          name = name.with(i, 63u8);
-        }
-      }
-    }
-    out = put(put_bytes(out, name), eol(c));
-  }
-  return State { ...state, out: out };
+  return Ok(entries);
 }
 
 function list_dir(c: Cfg, st: State, p: Pending, header: boolean): State {
@@ -2370,12 +2317,11 @@ function list_dir(c: Cfg, st: State, p: Pending, header: boolean): State {
   let entries = match (read) {
     Ok(es) => es,
     Err(e) => {
-      if let InvalidUtf8(_) = e {
-        if (raw_literal_listing(c)) {
-          return list_raw(c, st, p.path, header);
-        }
+      let bytes = if let InvalidUtf8(_) = e { byte_entries(c, p.path, e) } else { Err(e) };
+      match (bytes) {
+        Ok(es) => es,
+        Err(e2) => { return State { ...st, out: fail(st.out, "cannot open directory " + gnu.quotea(p.path) + ": " + gnu.io_error_text(e2), status_minor()) }; },
       }
-      return State { ...st, out: fail(st.out, "cannot open directory " + gnu.quotea(p.path) + ": " + gnu.io_error_text(e), status_minor()) };
     },
   };
   let r = dir_entries(c, st.out, p.path, st.names, entries);

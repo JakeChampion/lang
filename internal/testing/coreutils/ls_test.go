@@ -163,7 +163,10 @@ func lsCases(t *testing.T) []invocation {
 				t.Fatal(err)
 			}
 		}
-		for _, args := range [][]string{{"-v"}, {"-vr"}, {"-A"}, {"-B"}, {"--zero", "-v"}, {"-av"}, {"-arv", "-I", "a?2"}, {"-v", "--hide=a*"}, {"-Av", "--hide=a*"}} {
+		for _, args := range [][]string{{"-v"}, {"-vr"}, {"-A"}, {"-B"}, {"--zero", "-v"}, {"-av"}, {"-arv", "-I", "a?2"}, {"-v", "--hide=a*"}, {"-Av", "--hide=a*"},
+			{"-l"}, {"-la"}, {"-C"}, {"-x", "-w", "30"}, {"-m"}, {"-q"}, {"-F"}, {"-R"}, {"-U"}, {"-S"}, {"-b"},
+			{"--quoting-style=c"}, {"--quoting-style=shell-escape"}, {"--quoting-style=locale"}, {"--hide=a*", "-C"},
+		} {
 			cases = append(cases, invocation{name: "raw-names" + strings.Join(args, ""), dir: dir, args: args})
 		}
 		// A single quote beside a control byte. The gnulib of findutils 4.9.0
@@ -208,8 +211,7 @@ func utf8NameCases(t *testing.T) []invocation {
 	if err := os.Mkdir(filepath.Join(dir, "sub:é’"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// The listing of a directory refuses a name that is not UTF-8 (#18039),
-	// so these names are operands.
+	// Names that are not UTF-8, as operands and as the entries of a directory.
 	if err := os.Mkdir(filepath.Join(dir, "bad"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -232,6 +234,7 @@ func utf8NameCases(t *testing.T) []invocation {
 		add(style, "--quoting-style="+style)
 		add(style+"-header", "-R", "--quoting-style="+style, "sub:é’")
 		add(style+"-invalid", append([]string{"-d", "--quoting-style=" + style, "--"}, invalid...)...)
+		add(style+"-invalid-dir", "--quoting-style="+style, "bad")
 	}
 	for _, args := range [][]string{
 		{"-q"}, {"-q", "--quoting-style=shell"}, {"-C", "-w", "40"}, {"-x", "-w", "40", "-q"},
@@ -240,6 +243,7 @@ func utf8NameCases(t *testing.T) []invocation {
 	} {
 		add("layout"+strings.Join(args, ""), args...)
 		add("layout-invalid"+strings.Join(args, ""), append(append([]string{"-d"}, args...), append([]string{"--"}, invalid...)...)...)
+		add("layout-invalid-dir"+strings.Join(args, ""), append(append([]string{}, args...), "bad")...)
 	}
 	return cases
 }
