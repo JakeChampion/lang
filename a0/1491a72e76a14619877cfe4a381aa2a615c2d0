@@ -64,3 +64,26 @@ grpc/special_status_message	1
 grpc/custom_metadata	1
 grpc/unimplemented_method	1
 grpc/unimplemented_service	1
+
+# lane: net-soak
+soak/static.requests	66828654
+soak/static.failed	0
+soak/static.rss_warm_kb	684
+soak/static.rss_end_kb	16
+soak/static.rss_growth_kb	-668
+soak/static.allocs	431154
+soak/static.live_bytes	0
+soak/echo.requests	55534646
+soak/echo.failed	0
+soak/echo.rss_warm_kb	696
+soak/echo.rss_end_kb	696
+soak/echo.rss_growth_kb	0
+soak/echo.allocs	2482731883
+soak/echo.live_bytes	0
+soak/recent.requests	42342284
+soak/recent.failed	0
+soak/recent.rss_warm_kb	676
+soak/recent.rss_end_kb	676
+soak/recent.rss_growth_kb	0
+soak/recent.allocs	632580858
+soak/recent.live_bytes	0
