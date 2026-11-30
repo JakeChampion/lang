@@ -290,8 +290,13 @@ The build gate does not read the body of a standard library function that this f
 The compile starts again with a gate that reads each body when the second tree shake keeps such a function.
 `FERN_DEBUG_GATE_ALL=1` makes the gate read each body.
 
-The assembly of this program has 2,761 functions, so the tree shake keeps few functions that the binary does not need.
 The program is small, but `std/fetch` reaches HTTP/2, HTTP/3, QUIC, TLS, DNS, Brotli and Zstandard.
+
+The lowering builds 3,134 of the functions that the tree shake keeps.
+The first reach pass of the lowering finds 469 of them that no root reaches.
+The inliner puts 2,033 into their callers, and the pass that prunes keeps 820 of the 1,101 that remain.
+The backend emits 1,492 functions, with those that the lowering makes.
+The assembly has 2,761 function labels, but each function has two labels and 276 labels are runtime routines.
 
 Later changes on the same program, each with the same output bytes:
 
@@ -310,10 +315,17 @@ Negative results:
 - A proof cache that the jobs of one CI run share saves little. A cold cache took 68 seconds for 58 compiles of standard library tests, and a warm cache took 61 seconds.
   One job warms its own cache quickly.
 
+- A splice round that does not change the 469 functions that no root reaches is not the same compile.
+  18 functions that the inliner put into their callers stay as functions, and `x509.parse` has 19,490 lines of assembly, not 42,764.
+  The functions that no root reaches change what the inliner does to the functions that stay.
+
 The profile has no function above 2% of the compile after these changes.
-The costs that remain are in the structure.
-The checker computes the type of an expression again in each of its diagnostic passes.
-The inliner makes up to 32 rounds over the module.
+
+The checker computes the type of each expression 8.3 times on average, in its diagnostic passes.
+`check_expr` is 3.8% of the compile with each of those calls, so a table of types can save 3% at most.
+The splice rounds of the inliner already skip a function whose callees did not change.
+
+The four largest functions are 18% of the assembly, and the 50 largest are 52%.
 
 ## Priorities
 
