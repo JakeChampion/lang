@@ -3,8 +3,8 @@ package e2eharness
 import "regexp"
 
 // selfHostOnlyCodes are the diagnostic codes that only the self-host checker
-// reports. The Go checker does not implement the ownership rules (#16331).
-var selfHostOnlyCodes = map[string]bool{"E050": true, "E051": true}
+// reports. The Go checker does not implement the ownership rules or the `@must_consume` rule (#16331).
+var selfHostOnlyCodes = map[string]bool{"E050": true, "E051": true, "E067": true}
 
 var diagCodeRE = regexp.MustCompile(`\bE\d{3}\b`)
 

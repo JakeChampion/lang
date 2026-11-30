@@ -1,2 +1,2 @@
-Sq.area is an associated function, not a method: its first parameter is not `self`, so call it as Sq.area(...)
-Turn.zero is an associated function, not a method: its first parameter is not `self`, so call it as Turn.zero(...)
+Sq.area is an associated function, not a method: it has no receiver, so call it as Sq.area(...)
+Turn.zero is an associated function, not a method: it has no receiver, so call it as Turn.zero(...)

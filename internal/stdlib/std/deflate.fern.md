@@ -1281,7 +1281,14 @@ function __gzip_header(input: [u8], from: i32): Result[i32, InflateError] {
   if ((flags & 224) != 0) {
     return Err(BadHeader("reserved gzip flags"));
   }
-  return __gzip_optional(input, from + 10, flags);
+  let body = __gzip_optional(input, from + 10, flags)?;
+  if ((flags & 2) != 0) {
+    let stored = input[body - 2] as u32 | input[body - 1] as u32 << 8;
+    if (stored != (crc32.of(input[from:body - 2]) & 0xffffu32)) {
+      return Err(Malformed("a gzip header that does not match its checksum"));
+    }
+  }
+  return Ok(body);
 }
 
 function __gzip_optional(input: [u8], at: i32, flags: i32): Result[i32, InflateError] {

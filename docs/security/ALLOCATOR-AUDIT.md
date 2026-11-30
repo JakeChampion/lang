@@ -93,6 +93,9 @@ The release build keeps the plain block.
 The `redzone` case of `TestSelfHostQuarantinePolicy` pins the report for a raw block: a write one byte past the block, at the last byte of the redzone, at the first and the last byte of the rounding of a 13-byte block, at the first byte past its rounded size, and past the request of a 3000-byte block inside its class.
 It pins a clean run for a write at the last byte of a block.
 `TestSanitizeTypedBoxOverflowReported` pins the same report for a byte array.
+After the redzone each block has a link record with a check word.
+A write into the record reports `fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)`, status 124.
+The `before-the-start` case of `TestSelfHostQuarantinePolicy` pins that report for a write before the start of a raw block.
 
 A block of one or two words has no room for the quarantine's three words.
 The free keeps it out of every list, and the block is not used again.

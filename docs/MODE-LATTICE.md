@@ -111,8 +111,8 @@ accessed, only whether the owned state is allowed to exit scope
 without an explicit consume. It is per-TYPE (the attribute sits
 on struct/enum decls) where axis 1 is per-BINDING — that
 asymmetry is fine; the obligation attaches to each binding of a
-marked type at its binding site (`mcCheckBinding`,
-`internal/check/checker/mustconsume.go:119`).
+marked type at its binding site (`mc_check_binding` in
+`compiler/checker.fern`).
 
 **Why the lattice is this small** (vs OCaml's eight axes — §6):
 Fern's global laws collapse the rest. E048/E056 immutability
@@ -323,19 +323,20 @@ Surface: `@must_consume` on struct/enum decls
 (`ast.StructDecl.MustConsume` ast.go:2775, enum 2818;
 docs/MUST-CONSUME.md).
 
-Native analysis: `checkMustConsume`
-(`internal/check/checker/mustconsume.go:42`), an at-least-once
-obligation walk per binding of a marked type over the rest of
-its scope (`mcSeq` mustconsume.go:153): consuming uses are call
-arguments, `return`, match/if-let/let-else destructure,
-rebinding (obligation transfers), and stores into *marked*
-containers; stores into unmarked containers (structs 338, enums
-355, arrays 367, tuples 379) and closure captures (390) launder
-the obligation — violations at the store site; loop bodies are
-opaque (mustconsume.go:27-32); overwriting an unconsumed
-binding violates (139). `own` params are exempt
-(mustconsume.go:53-55): an own-marked param declares the
-function the value's sink. E050 rejects use after consumption.
+Analysis: `must_consume_diags` and the `mc_*` functions in
+`compiler/checker.fern`. Only the self-host checker implements this
+rule. The Go checker of the oracle does not (#16331), and the
+`diag_e067_*` and `must_consume_*` conformance cases are its second
+check. The pass is an at-least-once obligation walk for each binding of
+a marked type over the rest of its scope (`mc_seq`). These uses
+consume the value: a call argument, a `return`, and a destructure in a
+match, an if-let or a let-else. A second local that takes the value, and
+a store into a *marked* container, move the obligation. A store into an unmarked struct, enum, array or tuple, and a
+closure capture, each lose the obligation, and the checker reports the
+violation at the store site. A loop body is opaque unless the loop
+always runs. An assignment to a binding that is not consumed is a
+violation. An `own` parameter is exempt: it declares the function to be
+the sink of the value. E050 rejects use after consumption.
 The sink can leave the parameter unconsumed, so this boundary does not
 prove that the resource operation occurs exactly once.
 
@@ -347,11 +348,6 @@ zero runtime cost.
 this "exactly-once obligations". As implemented E067 is
 **at-least-once**. The `own` sink exemption also prevents an
 exactly-once guarantee across that boundary.
-
-Self-host status: **ported.** `must_consume_diags` + the `mc_*`
-family (checker.fern:2798-3277; reports at 2972, 3009, 3037,
-3051, 3063, 3192, 3206), 21 `mc-*` fixtures in the unfiltered
-differential gate (MUST-CONSUME.md "Self-host parity").
 
 ## 3. Placing everything on the lattice
 
@@ -549,8 +545,8 @@ What Fern's simpler world removes:
   once ≤ many is future-facing linearity on arbitrary values.
   Fern pays for it only where annotated: affine `own`
   (at-most-once, E050) plus at-least-once `@must_consume`
-  (E067), composing to exactly-once at a sink boundary
-  (mustconsume.go:46-52). Granule's ESOP 2022 distinction —
+  (E067), composing to exactly-once at a sink boundary.
+  Granule's ESOP 2022 distinction —
   uniqueness constrains a value's *past*, linearity its
   *future* — is the clean statement of why these are different
   axes (NICHE-LANGUAGE-RESEARCH.md "Granule / Clean").
