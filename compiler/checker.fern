@@ -9564,6 +9564,8 @@ function holds_view_aggregate(t: typeinfo.Type, s: Scope): boolean {
     return memo.holds[at];
   }
   let (holds, _) = type_holds_view(t, s, []);
+  // The cell gives up the table, so the arrays of the table grow in place.
+  s.unions.view_memo.set(ViewMemo { names: util.name_index([]), holds: [] });
   s.unions.view_memo.set(ViewMemo { names: memo.names.added(key), holds: memo.holds.append(holds) });
   return holds;
 }
@@ -29649,6 +29651,8 @@ function ow_cached_value_data(spelling: string, decls: OwnDecls, cache: Cell[Own
     return proofs.copyable[i];
   }
   let copyable = spelling.len() > 0 && ow_value_data(spelling, decls, []);
+  // The cell gives up the table, so the arrays of the table grow in place.
+  cache.set(OwnDataProofs { types: util.name_index([]), copyable: [] });
   cache.set(OwnDataProofs { types: proofs.types.added(spelling), copyable: proofs.copyable.append(copyable) });
   return copyable;
 }

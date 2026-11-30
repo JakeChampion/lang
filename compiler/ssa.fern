@@ -12028,6 +12028,183 @@ pub function has_phis(f: SFunc, blk_pos: i32[], id: i32): boolean {
   return false;
 }
 
+function area_bit(rows: i64[], base: i32, k: i32): boolean {
+  return (rows[base + k / 64] >> (k % 64) as i64 & 1i64) != 0i64;
+}
+
+// A read of the address of an area that does not keep the address: the call
+// that writes the area, or a read of one of its parts.
+function reads_area_parts(ins: SInst): boolean {
+  return ins.kind_tag == CALL || ins.str == "area_get";
+}
+
+// A row of bits for each block: the areas whose address a successor reads.
+// `index` gives the bit of each area. An area that is made in the block is not
+// in its row.
+function area_live_in(f: SFunc, at: i32[], index: i32[], words: i32): i64[] {
+  let n = f.blocks.len();
+  let uses = __alloc_i64(n * words);
+  let kills = __alloc_i64(n * words);
+  for bi in 0..n {
+    for ins in f.blocks[bi].insts {
+      if (ins.kind_tag == FRAME_AREA) {
+        kills = spill_bit(kills, bi * words, index[ins.result]);
+      }
+      for a in ins.args {
+        if (a >= 0 && a < f.nvals && index[a] >= 0 && !area_bit(kills, bi * words, index[a])) {
+          uses = spill_bit(uses, bi * words, index[a]);
+        }
+      }
+    }
+  }
+  let live_in = uses;
+  let all: i64 = 0i64 - 1i64;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    let b = n - 1;
+    while (b >= 0) {
+      for w in 0..words {
+        let out = 0i64;
+        for id in successors(f.blocks[b].term) {
+          let s = position_of(at, id);
+          if (s >= 0) {
+            out |= live_in[s * words + w];
+          }
+        }
+        let next = uses[b * words + w] | out & (kills[b * words + w] ^ all);
+        if (next != live_in[b * words + w]) {
+          live_in = live_in.with(b * words + w, next);
+          changed = true;
+        }
+      }
+      b -= 1;
+    }
+  }
+  return live_in;
+}
+
+// The areas that keep slots of their own: a row of bits. The address of such
+// an area goes to an instruction that can keep it, or to a terminator.
+function area_kept(f: SFunc, index: i32[], words: i32): i64[] {
+  let kept = __alloc_i64(words);
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if (reads_area_parts(ins)) {
+        continue;
+      }
+      for a in ins.args {
+        if (a >= 0 && a < f.nvals && index[a] >= 0) {
+          kept = spill_bit(kept, 0, index[a]);
+        }
+      }
+    }
+    let v = -1;
+    if (blk.term.kind_tag == TERM_RET) {
+      v = blk.term.value;
+    }
+    if (blk.term.kind_tag == TERM_BRIF) {
+      v = blk.term.cond;
+    }
+    if (v >= 0 && v < f.nvals && index[v] >= 0) {
+      kept = spill_bit(kept, 0, index[v]);
+    }
+  }
+  return kept;
+}
+
+// A row of bits for each area: the areas that hold parts while it holds
+// parts. An area holds parts from the instruction that makes its address to
+// the last read of that address.
+function area_clashes(f: SFunc, index: i32[], count: i32): i64[] {
+  let words: i32 = (count + 63) / 64;
+  let at = block_positions(f);
+  let live_in = area_live_in(f, at, index, words);
+  let kept = area_kept(f, index, words);
+  let clash = __alloc_i64(count * words);
+  for blk in f.blocks {
+    let live = kept;
+    for id in successors(blk.term) {
+      let s = position_of(at, id);
+      for w in 0..words {
+        if (s >= 0) {
+          live = live.with(w, live[w] | live_in[s * words + w]);
+        }
+      }
+    }
+    let i = blk.insts.len() - 1;
+    while (i >= 0) {
+      let ins = blk.insts[i];
+      if (ins.kind_tag == FRAME_AREA) {
+        let k = index[ins.result];
+        for w in 0..words {
+          clash = clash.with(k * words + w, clash[k * words + w] | live[w]);
+        }
+        for j in 0..count {
+          if (area_bit(live, 0, j)) {
+            clash = spill_bit(clash, j * words, k);
+          }
+        }
+        if (!area_bit(kept, 0, k)) {
+          live = live.with(k / 64, live[k / 64] & (1i64 << (k % 64) as i64 ^ 0i64 - 1i64));
+        }
+      }
+      for a in ins.args {
+        if (a >= 0 && a < f.nvals && index[a] >= 0) {
+          live = spill_bit(live, 0, index[a]);
+        }
+      }
+      i -= 1;
+    }
+  }
+  return clash;
+}
+
+// The first slot of area k: the lowest slot from `base` where it shares no
+// slot with an area before it that holds parts at the same time.
+function area_start(clash: i64[], start: i32[], sizes: i32[], k: i32, base: i32): i32 {
+  let words: i32 = (sizes.len() + 63) / 64;
+  let s = base;
+  let moved = true;
+  while (moved) {
+    moved = false;
+    for j in 0..k {
+      if (j != k && area_bit(clash, k * words, j) && s < start[j] + sizes[j] && start[j] < s + sizes[k]) {
+        s = start[j] + sizes[j];
+        moved = true;
+      }
+    }
+  }
+  return s;
+}
+
+// The slot of each area of `areas`, above the `base` slots of the views and
+// cells. `sizes` is the size of each area in slots. Two areas that do not hold
+// parts at the same time can take the same slots.
+function area_slots(f: SFunc, areas: i32[], sizes: i32[], base: i32, own out: i32[]): i32[] {
+  if (areas.len() == 0) {
+    return out;
+  }
+  if (out.len() == 0) {
+    out = util.minus_ones(f.nvals);
+  }
+  if (areas.len() == 1) {
+    return out.with(areas[0], base + sizes[0] - 1);
+  }
+  let index = util.minus_ones(f.nvals);
+  for k in 0..areas.len() {
+    index = index.with(areas[k], k);
+  }
+  let clash = area_clashes(f, index, areas.len());
+  let start = __alloc_i32(areas.len());
+  for k in 0..areas.len() {
+    let s = area_start(clash, start, sizes, k, base);
+    start = start.with(k, s);
+    out = out.with(areas[k], s + sizes[k] - 1);
+  }
+  return out;
+}
+
 // The frame slot of each view that lives in the frame, and of each frame
 // cell. The instructions of one cell share one slot. An area takes a slot of
 // three words for each three of its words, and its address is in the last.
@@ -12035,14 +12212,13 @@ pub function view_slots(f: SFunc): i32[] {
   let out: i32[] = [];
   let n = 0;
   let cells: i32[] = [];
+  let areas: i32[] = [];
+  let sizes: i32[] = [];
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.kind_tag == FRAME_AREA) {
-        if (out.len() == 0) {
-          out = util.minus_ones(f.nvals);
-        }
-        n += (ins.imm + 2) / 3;
-        out = out.with(ins.result, n - 1);
+        areas = areas.append(ins.result);
+        sizes = sizes.append((ins.imm + 2) / 3);
         continue;
       }
       if (ins.kind_tag != STR_VIEW && ins.kind_tag != FRAME_CELL) {
@@ -12070,7 +12246,7 @@ pub function view_slots(f: SFunc): i32[] {
       }
     }
   }
-  return out;
+  return area_slots(f, areas, sizes, n, out);
 }
 
 // The number of slots of three words that the views, cells and areas take.

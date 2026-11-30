@@ -14,8 +14,21 @@ import (
 	"testing"
 )
 
-const fixpointCompiler = `#!/bin/sh
-out=""
+// The stand-in for fern -interp of the deep recursion of distcheck: it prints
+// the depth that the program asks for.
+const deepInterpreter = `if [ "$1" = "-interp" ]; then
+  sed -n 's/.*print(down(\([0-9]*\)).*/\1/p' "$2"
+  exit 0
+fi
+`
+
+const overflowingInterpreter = `if [ "$1" = "-interp" ]; then
+  echo "fern: stack overflow" >&2
+  exit 134
+fi
+`
+
+const fixpointBody = `out=""
 tr_source=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -54,11 +67,12 @@ done
 cp "$0" "$out"
 `
 
+const fixpointCompiler = "#!/bin/sh\n" + deepInterpreter + fixpointBody
+
 const driftingCompiler = fixpointCompiler + `echo "# one more generation" >> "$out"
 `
 
-const sourceCompiler = `#!/bin/sh
-out=""
+const sourceCompiler = "#!/bin/sh\n" + deepInterpreter + `out=""
 src=""
 tr_source=""
 while [ $# -gt 0 ]; do
@@ -122,6 +136,7 @@ func checkout(t *testing.T) string {
 	}
 	write(t, filepath.Join(root, "bootstrap", "bootstrap.sh"), script, 0o755)
 	write(t, filepath.Join(root, "compiler", "fern.fern"), []byte("function main(): i32 { return 0; }\n"), 0o644)
+	write(t, filepath.Join(root, "compiler", "interp.fern"), []byte("const MAX_CALL_DEPTH: i64 = 500;\n"), 0o644)
 	write(t, filepath.Join(root, "coreutils", "tr.fern"), []byte("// Multi-module smoke source for the stand-in compiler.\n"), 0o644)
 	return root
 }
@@ -328,6 +343,20 @@ func TestDistcheckPassesWhenThePinPredatesACodegenChange(t *testing.T) {
 	}
 	if !bytes.Equal(s2, []byte(sourceCompiler)) {
 		t.Errorf("stage2 is not the current source's compiler")
+	}
+}
+
+func TestDistcheckRejectsAnInterpreterBelowItsLimit(t *testing.T) {
+	root := checkout(t)
+	stage0 := filepath.Join(root, "candidate")
+	write(t, stage0, []byte("#!/bin/sh\n"+overflowingInterpreter+fixpointBody), 0o755)
+
+	out, err := run(t, root, "distcheck", []string{"STAGE0=" + stage0}, "")
+	if err == nil {
+		t.Fatal("a compiler whose interpreter does not reach its limit must fail distcheck")
+	}
+	if !strings.Contains(out, "stage2 == stage3") || !strings.Contains(out, "did not run 400 active calls, below its limit of 500") {
+		t.Errorf("failure does not name the depth and the limit: %s", out)
 	}
 }
 

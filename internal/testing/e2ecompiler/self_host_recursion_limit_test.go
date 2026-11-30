@@ -27,7 +27,7 @@ function main(): i32 {
 
 // The limit of fern -interp. The Go oracle has its own, interp.MaxCallDepth,
 // because one Fern call takes about 11 KB of its host stack.
-const selfHostMaxCallDepth = 1000000
+const selfHostMaxCallDepth = 500000
 
 // Each interpreter stops a recursion at its limit with the cause line, the
 // number of active calls and the call site, and with status 134. It does not
@@ -83,7 +83,7 @@ func TestSelfHostREPLRecursionLimit(t *testing.T) {
 	want := strings.Join([]string{
 		"fern REPL — Ctrl+D to exit",
 		"> > fern: -repl: fern: recursion limit",
-		"  1000000 calls are active, at line 1 column 67",
+		"  500000 calls are active, at line 1 column 67",
 		"> 3",
 		"> ",
 		"",
