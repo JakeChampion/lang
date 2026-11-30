@@ -301,6 +301,23 @@ pub function (ix: NameIndex) added(name: string): NameIndex {
   return NameIndex { names: names, head: head, next: next };
 }
 
+// `added` for a caller that gives up `ix`: the arrays grow in place.
+pub function grown(own ix: NameIndex, name: string): NameIndex {
+  if (ix.names.len() >= ix.head.len()) {
+    return name_index(ix.names.append(name));
+  }
+  let k = ix.names.len();
+  let b = name_bucket(name, ix.head.len() - 1);
+  let t = ix.head[b];
+  if (t < 0) {
+    return NameIndex { names: ix.names.append(name), head: ix.head.with(b, k), next: ix.next.append(-1) };
+  }
+  while (ix.next[t] >= 0) {
+    t = ix.next[t];
+  }
+  return NameIndex { names: ix.names.append(name), head: ix.head, next: ix.next.with(t, k).append(-1) };
+}
+
 pub function lit_to_i32(s: string): i32 {
   if (s.len() == 0) {
     return 0;

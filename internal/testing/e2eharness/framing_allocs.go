@@ -45,7 +45,8 @@ function main(): i32 {
   let limits: http.HttpLimits = http.limits();
   let resp: HttpResponse = http.ok("hello");
   let out: usize = buf_new(16);
-  let f: http.HttpFramed = parse_first(buf, limits);
+  // The second parse keeps the header section, which costs allocations once.
+  let f: http.HttpFramed = parse_once(buf, limits, http.framed_kept(parse_first(buf, limits)));
   let parsed: i32 = keep(f);
   let wire: i32 = serialize_once(out, resp);
   let a0: i64 = bench.alloc_count();

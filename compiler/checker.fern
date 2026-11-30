@@ -30137,14 +30137,20 @@ function ow_cached_kinds(tn: string, dx: OwnDecls, open: string[], cache: Option
   if (open.len() > 0) {
     return ow_handle_kinds(tn, dx, open);
   }
-  let proofs = cell.get();
-  let i = proofs.types.find(tn);
+  let i = cell.get().types.find(tn);
   if (i >= 0) {
-    return proofs.kinds[i];
+    return cell.get().kinds[i];
   }
   let kinds = ow_handle_kinds(tn, dx, open);
-  cell.set(OwnKindProofs { types: proofs.types.added(tn), kinds: proofs.kinds.append(kinds) });
+  let held = cell.get();
+  // The cell gives up the table, so the arrays of the table grow in place.
+  cell.set(OwnKindProofs { types: util.name_index([]), kinds: [] });
+  cell.set(ow_kind_added(held, tn, kinds));
   return kinds;
+}
+
+function ow_kind_added(own held: OwnKindProofs, tn: string, kinds: string[]): OwnKindProofs {
+  return OwnKindProofs { types: util.grown(held.types, tn), kinds: held.kinds.append(kinds) };
 }
 
 // visited holds each declaration that the walk read. Its kinds are already in
