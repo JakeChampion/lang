@@ -268,6 +268,31 @@ Each comparison saves 17,277 events, with balanced frees, zero live bytes, and m
 All 67 targeted test and subtest results pass in 275.227 seconds across three targets, with no skips.
 These later controls establish no instruction or timing gain for their source pair.
 
+### A program that imports `std/fetch` (2026-11-29)
+
+A program of 10 lines that imports `std/fetch` merges 98 modules and 6,624 functions.
+`valgrind --tool=callgrind` counts the instructions of one compile for `x86-64-linux`.
+The count is the same on each run.
+
+| Compiler | Instructions |
+| --- | ---: |
+| Before the changes of 2026-11-29 | 67,314,925,026 |
+| With seven repeated scans removed | 55,300,036,498 |
+| With a gate that reads only reached bodies | 52,178,053,348 |
+
+The repeated scans were in the x86-64 branch relaxation, the ownership rules of the checker, and two loop passes.
+Three more were in the passes that ask the tree shake which functions a body refers to.
+Each scan did the work of a module for each item of the module.
+
+The tree shake of the typed module keeps 3,142 of the 6,624 functions.
+The same tree shake before the type check keeps 3,552, because it does not know the type of a receiver.
+The build gate does not read the body of a standard library function that this first tree shake drops.
+The compile starts again with a gate that reads each body when the second tree shake keeps such a function.
+`FERN_DEBUG_GATE_ALL=1` makes the gate read each body.
+
+The lowering produces each of the 3,142 functions, and about 1,400 reach the binary.
+That difference is the largest known cost that remains.
+
 ## Priorities
 
 1. Remove repeated graph analysis and allocation in ownership certification.

@@ -18894,7 +18894,17 @@ pub function build_gate_diags_with_file(mod: parser.Module, entry_file: string):
 pub struct GateResult { diags: util.Diag[], typed: parser.Module }
 
 pub function build_gate_with_file(mod: parser.Module, entry_file: string): GateResult {
-  return gated(mod, entry_file, false);
+  return gated(mod, entry_file, false, []);
+}
+
+// The gate for a module in which each function of `unread` has no body. The
+// gate does not check the body of such a function.
+pub function build_gate_reached(mod: parser.Module, entry_file: string, unread: boolean[]): GateResult {
+  return gated(mod, entry_file, false, unread);
+}
+
+pub function build_runtime_gate_reached(mod: parser.Module, entry_file: string, unread: boolean[]): GateResult {
+  return gated(mod, entry_file, true, unread);
 }
 
 pub function build_runtime_gate_diags(mod: parser.Module): util.Diag[] {
@@ -18906,15 +18916,15 @@ pub function build_runtime_gate_diags_with_file(mod: parser.Module, entry_file: 
 }
 
 pub function build_runtime_gate_with_file(mod: parser.Module, entry_file: string): GateResult {
-  return gated(mod, entry_file, true);
+  return gated(mod, entry_file, true, []);
 }
 
-function gated(mod: parser.Module, entry_file: string, raw_floor: boolean): GateResult {
+function gated(mod: parser.Module, entry_file: string, raw_floor: boolean, unread: boolean[]): GateResult {
   let cgd = const_init_diags(mod);
   if (cgd.len() > 0) {
     return GateResult { diags: cgd, typed: mod };
   }
-  let mt = check_module_raw_floor(mod, entry_file, raw_floor);
+  let mt = check_module_raw_floor(mod, entry_file, raw_floor, unread);
   return GateResult { diags: filter_build_gate(mt.diags), typed: mt.typed };
 }
 
@@ -29853,22 +29863,28 @@ function ow_decl_holds_no_handle(name: string, dx: OwnDecls, seen: string[]): bo
     i = dx.snames.next[i];
   }
   let found = false;
-  for sd in dx.structs {
+  let v = dx.struct_keys.chain(name);
+  while (v >= 0) {
+    let sd = dx.structs[dx.struct_rows[v]];
     if (sd.enum_owner == name) {
       if (!ow_fields_hold_no_handle(sd, dx, seen)) {
         return false;
       }
       found = true;
     }
+    v = dx.struct_keys.next[v];
   }
   if (found) {
     return true;
   }
   // A union `type U = A | B[T]` holds no handle when no member does.
-  for al in dx.aliases {
+  let ai = dx.alias_names.chain(name);
+  while (ai >= 0) {
+    let al = dx.aliases[ai];
     if (al.name == name && al.variants.len() > 0) {
       return ow_alias_holds_no_handle(al, dx, seen);
     }
+    ai = dx.alias_names.next[ai];
   }
   return false;
 }
@@ -30079,9 +30095,12 @@ function ow_result_spelling(fn: parser.FuncDecl): string {
 // A value of type tn can lend a handle to a result of type ret only when the
 // two types can hold a handle of one kind.
 function ow_kinds_meet(tn: string, ret: string, dx: OwnDecls, open: string[]): boolean {
-  let given = ow_handle_kinds(tn, dx, open);
   let held = ow_handle_kinds(ret, dx, open);
-  if (given.len() == 0 || held.len() == 0) {
+  if (held.len() == 0) {
+    return false;
+  }
+  let given = ow_handle_kinds(tn, dx, open);
+  if (given.len() == 0) {
     return false;
   }
   if (util.has_str(given, "*") || util.has_str(held, "*")) {
@@ -30144,7 +30163,10 @@ function ow_kinds_in(tn: string, dx: OwnDecls, open: string[], own acc: OwKinds)
 
 function ow_decl_kinds_in(name: string, dx: OwnDecls, open: string[], own acc: OwKinds): OwKinds {
   let found = false;
-  for sd in dx.structs {
+  let si = dx.struct_keys.chain(name);
+  while (si >= 0) {
+    let sd = dx.structs[dx.struct_rows[si]];
+    si = dx.struct_keys.next[si];
     if (sd.name == name && sd.enum_owner == "" || sd.enum_owner == name) {
       found = true;
       for f in sd.fields {
@@ -30155,7 +30177,10 @@ function ow_decl_kinds_in(name: string, dx: OwnDecls, open: string[], own acc: O
       }
     }
   }
-  for al in dx.aliases {
+  let ai = dx.alias_names.chain(name);
+  while (ai >= 0) {
+    let al = dx.aliases[ai];
+    ai = dx.alias_names.next[ai];
     if (al.name == name && al.variants.len() > 0) {
       found = true;
       for i in 0..al.variants.len() {
@@ -34681,7 +34706,7 @@ pub function check_module(raw_mod: parser.Module): ModuleTypes {
 }
 
 pub function check_module_with_file(raw_mod: parser.Module, entry_file: string): ModuleTypes {
-  return check_module_raw_floor(raw_mod, entry_file, false);
+  return check_module_raw_floor(raw_mod, entry_file, false, []);
 }
 
 function admission_env(mod: parser.Module, entry_file: string, raw_floor: boolean): ModuleEnv {
@@ -34692,8 +34717,8 @@ function admission_env(mod: parser.Module, entry_file: string, raw_floor: boolea
   return ModuleEnv { ...env, sigs: SigTable { ...env.sigs, raw_allowed: false } };
 }
 
-function check_module_raw_floor(raw_mod: parser.Module, entry_file: string, raw_floor: boolean): ModuleTypes {
-  let mt = checked_module(raw_mod, entry_file, raw_floor);
+function check_module_raw_floor(raw_mod: parser.Module, entry_file: string, raw_floor: boolean, unread: boolean[]): ModuleTypes {
+  let mt = checked_module(raw_mod, entry_file, raw_floor, unread);
   if (mt.diags.len() == 0) {
     return mt;
   }
@@ -34763,7 +34788,7 @@ function with_mangled(out: string[], name: string, prefix: string): string[] {
   return out.append(name);
 }
 
-function checked_module(raw_mod: parser.Module, entry_file: string, raw_floor: boolean): ModuleTypes {
+function checked_module(raw_mod: parser.Module, entry_file: string, raw_floor: boolean, unread: boolean[]): ModuleTypes {
   let (filled, fda_diags) = defaultargs.fill_with_diags(raw_mod);
   let mod = prepared_module(filled);
   let reserved = reserved_name_diags(mod);
@@ -34775,7 +34800,7 @@ function checked_module(raw_mod: parser.Module, entry_file: string, raw_floor: b
   let env = admission_env(mod, entry_file, raw_floor);
   mod = qualify_variants_in(mod, env, whole_focus(mod));
   let typed = annotate_prepared(mod, module_env(mod), whole_focus(mod));
-  let mt = ModuleTypes { ...check_module_pass(mod, env, util.append_diags(fda_diags, written_depth_diags(filled)), [], typed.funcs), typed: typed };
+  let mt = ModuleTypes { ...check_module_pass(mod, env, util.append_diags(fda_diags, written_depth_diags(filled)), [], typed.funcs, unread), typed: typed };
   if (mt.diags.len() > 0) {
     return mt;
   }
@@ -34794,7 +34819,7 @@ function checked_module(raw_mod: parser.Module, entry_file: string, raw_floor: b
     names = names.append(cl.name);
   }
   let cmod = parser.Module { ...mod, funcs: funcs };
-  let rt = check_module_pass(cmod, admission_env(cmod, entry_file, raw_floor), [], names, typed.funcs);
+  let rt = check_module_pass(cmod, admission_env(cmod, entry_file, raw_floor), [], names, typed.funcs, []);
   if (rt.diags.len() == 0) {
     return mt;
   }
@@ -34810,7 +34835,8 @@ function prepared_module(filled: parser.Module): parser.Module {
   return parser.Module { ...revalued, structs: parser.inject_builtin_enums(revalued.structs) };
 }
 
-function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.Diag[], focus_names: string[], typed: parser.FuncDecl[]): ModuleTypes {
+// `unread` marks the functions of `mod` whose body the caller removed.
+function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.Diag[], focus_names: string[], typed: parser.FuncDecl[], unread: boolean[]): ModuleTypes {
   let focus = util.name_index(focus_names);
   let imports = env.imports;
   let rnames = env.structs.resources.names;
@@ -34887,7 +34913,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   let annots = module_annots(mod, focus);
   let i = 0;
   while (i < mod.funcs.len()) {
-    if (!in_focus(focus, mod.funcs[i]) || derive_body_suppressed(mod.funcs[i], derive_keys)) {
+    if (!in_focus(focus, mod.funcs[i]) || derive_body_suppressed(mod.funcs[i], derive_keys) || i < unread.len() && unread[i]) {
       i += 1;
       continue;
     }
