@@ -218,6 +218,25 @@ smoke() {
   echo "smoke: $1 compiles a program and coreutils/tr, and both run"
 }
 
+# deep COMPILER: the interpreter of the compiler must run a recursion that is
+# 100 calls below its limit. Only stage2 has the frames that the current code
+# generator makes, so a frame that grew is not visible in stage1.
+deep() {
+  local limit depth src got
+  limit="$(sed -n 's/^const MAX_CALL_DEPTH: i64 = \([0-9]*\);$/\1/p' "$ROOT/compiler/interp.fern")"
+  [ -n "$limit" ] || die "deep: compiler/interp.fern has no MAX_CALL_DEPTH"
+  depth=$((limit - 100))
+  src="$OUT/deep.fern"
+  {
+    echo 'function down(n: i32): i32 { if (n == 0) { return 0; } return down(n - 1) + 1; }'
+    echo "function main(): i32 { print(down($depth).to_string()); return 0; }"
+  } > "$src"
+  got="$("$1" -interp "$src" "$STDLIB")" \
+    || die "deep: the interpreter of $1 did not run $depth active calls, below its limit of $limit"
+  [ "$got" = "$depth" ] || die "deep: the interpreter of $1 printed '$got', want $depth"
+  echo "deep: the interpreter of $1 runs $depth active calls, below its limit of $limit"
+}
+
 build() {
   resolve_stage0
   rm -f "$OUT/stage1.key"
@@ -263,6 +282,7 @@ distcheck() {
     echo "stage1 != stage2: stage0 generates different code from the current source (its pin predates a code generator change)"
   fi
   echo "stage2 == stage3: fixed point reached (sha256 $(sha256 "$OUT/stage3"))"
+  deep "$OUT/stage2"
   report
 }
 

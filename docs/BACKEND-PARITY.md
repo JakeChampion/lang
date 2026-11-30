@@ -706,6 +706,14 @@ trap.
 `fern -interp` gets the same stack, being a native program itself, once the
 `fern` running it was built by a compiler with this runtime.
 
+The interpreter stops a recursion at 500,000 active calls with
+`fern: recursion limit` (`MAX_CALL_DEPTH` in `compiler/interp.fern`). On
+x86-64, one interpreted call of the smallest shape takes about 1.4 KB of the
+stack. Thus 1 GiB holds about 770,000 such calls. `make distcheck` runs a
+recursion at the limit in the self-built compiler. A call in a deeper
+expression takes more stack. Such a recursion can end with
+`fern: stack overflow` before the limit (#18069).
+
 ### Tail-call optimisation — every target
 
 The typed lowering turns a self-recursive call in tail position, and a tail

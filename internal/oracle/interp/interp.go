@@ -445,7 +445,7 @@ const (
 
 // MaxCallDepth is the number of Fern calls that can be active at one time.
 // One call takes about 11 KB of the Go stack, so the limit of fern -interp,
-// 1 000 000, is out of reach here.
+// 500 000, is out of reach here.
 const MaxCallDepth = 50000
 
 // tooDeep is the abort of a call at the recursion limit, at the call site.

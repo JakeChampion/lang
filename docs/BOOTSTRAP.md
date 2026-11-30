@@ -20,7 +20,7 @@ asked for. Both run in CI on all three hosts (`bootstrap.yml`, `verify`).
 
 ```
 make bootstrap                       # pinned stage0 -> stage1, smoke-tested, installed
-make distcheck                       # stage1 -> stage2 -> stage3, stage2 == stage3
+make distcheck                       # stage1 -> stage2 -> stage3, stage2 == stage3, deep recursion in stage2 -interp
 STAGE0=bin/fern-selfhost make bootstrap   # run the chain from a local candidate
 bootstrap/bootstrap.sh stage0        # print the verified stage0's path, nothing else
 ```

@@ -6941,8 +6941,9 @@ function aliases_with_enums(aliases: parser.TypeAlias[], types: parser.StructDec
   return out;
 }
 
-// The limit of the Fern calls that are active at one time.
-const MAX_CALL_DEPTH: i64 = 1000000;
+// The limit of the Fern calls that are active at one time. The host stack of
+// 1 GiB must hold this number of calls (docs/BACKEND-PARITY.md).
+const MAX_CALL_DEPTH: i64 = 500000;
 
 // The abort of a call at the recursion limit, at its call site, or None.
 function too_deep(heap: interpheap.Heap): Option[Value] {
