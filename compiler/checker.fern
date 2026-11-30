@@ -14428,7 +14428,7 @@ function subst_self_proj(t: string, name: string, val: string): string {
 function dyn_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, traits: string, s: Scope): util.Diag[] {
   match (dyn_method(traits, mfa.field, s)) {
     Some(m) => {
-      if (m.params.len() == 0 || m.params[0].name != "self") {
+      if (m.params.len() == 0 || !m.params[0].recv) {
         return [];
       }
       let want = m.params.len() - 1;
@@ -14516,7 +14516,7 @@ function trait_bound_method(s: Scope, bound: string, self: string, field: string
     args = args.append(parser.render_type_ref(arg));
   }
   for m in util.append_all(req.req_sigs, req.default_sigs) {
-    if (m.name == field && m.params.len() > 0 && m.params[0].name == "self") {
+    if (m.name == field && m.params.len() > 0 && m.params[0].recv) {
       let pts: typeinfo.Type[] = [];
       let ptn: string[] = [];
       let tps = util.append_all(s.tparams, m.all_type_params);
@@ -14660,7 +14660,7 @@ function assoc_base_name(obj: ast.Expr): string {
 
 function assoc_on_value_message(tyname: string, field: string): string {
   let t = util.demangle(tyname);
-  return t + "." + field + " is an associated function, not a method: its first parameter is not `self`, so call it as " + t + "." + field + "(...)";
+  return t + "." + field + " is an associated function, not a method: it has no receiver, so call it as " + t + "." + field + "(...)";
 }
 
 function assoc_const_read_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess): util.Diag[] {
@@ -29387,7 +29387,7 @@ function collect_own_funcs(mod: parser.Module): OwnFuncs {
 }
 
 function ow_takes_own_self(m: parser.FuncDecl): boolean {
-  return m.params.len() > 0 && m.params[0].name == "self" && m.params[0].own;
+  return m.params.len() > 0 && m.params[0].recv && m.params[0].own;
 }
 
 function ow_trait_row(tname: string, m: parser.FuncDecl): OwnFunc {
@@ -30998,7 +30998,7 @@ function ow_result_module(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, type
       fn = parser.FuncDecl { ...fn, body: body };
     }
     if (fn.receiver_name.len() > 0) {
-      let receiver = ast.ParamDecl { name: fn.receiver_name, type_name: fn.receiver_type, own: fn.receiver_own, send: false, has_default: false, default_value: ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }, fn_ret: "", fn_param_types: [], line: fn.line, col: fn.col };
+      let receiver = ast.ParamDecl { recv: false, name: fn.receiver_name, type_name: fn.receiver_type, own: fn.receiver_own, send: false, has_default: false, default_value: ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }, fn_ret: "", fn_param_types: [], line: fn.line, col: fn.col };
       let params: ast.ParamDecl[] = [receiver];
       for p in fn.params {
         params = params.append(p);
@@ -33366,7 +33366,7 @@ function e021_sig_matches(req: parser.FuncDecl, impl_fn: parser.FuncDecl, im: pa
     return false;
   }
   let first = 0;
-  if (req.params.len() > 0 && req.params[0].name == "self") {
+  if (req.params.len() > 0 && req.params[0].recv) {
     first = 1;
   }
   if (req.params.len() - first != impl_fn.params.len()) {
@@ -33384,13 +33384,13 @@ function e021_wrong_sig(req: parser.FuncDecl, impl_fn: parser.FuncDecl, im: pars
   let want: string[] = [];
   let got: string[] = [];
   for p in req.params {
-    if (p.name == "self" && p.type_name.len() == 0) {
+    if (p.recv && p.type_name.len() == 0) {
       want = want.append(im.impl_type);
     } else {
       want = want.append(e021_req_spelling(p.type_name, im, tparams, impls));
     }
   }
-  if (req.params.len() > 0 && req.params[0].name == "self") {
+  if (req.params.len() > 0 && req.params[0].recv) {
     got = got.append(impl_fn.receiver_type);
   }
   for p in impl_fn.params {
@@ -33409,7 +33409,7 @@ function e021_sig_text(params: string[], ret: string): string {
 }
 
 function e021_self_matches(req: parser.FuncDecl, im: parser.ImplInfo, tparams: string[], impls: parser.ImplInfo[]): boolean {
-  if (req.params.len() == 0 || req.params[0].name != "self" || req.params[0].type_name.len() == 0) {
+  if (req.params.len() == 0 || !req.params[0].recv || req.params[0].type_name.len() == 0) {
     return true;
   }
   return e021_req_spelling(req.params[0].type_name, im, tparams, impls) == im.impl_type;
@@ -33825,7 +33825,7 @@ function type_mentions_self(type_name: string): boolean {
 function e021_object_unsafe_method(trait_req: parser.TraitReq): string {
   for f in trait_req.req_sigs {
     let i = 0;
-    if (f.params.len() > 0 && f.params[0].name == "self") {
+    if (f.params.len() > 0 && f.params[0].recv) {
       i = 1;
     }
     while (i < f.params.len()) {
@@ -34175,7 +34175,7 @@ function e060_e062_stmts(stmts: ast.Stmt[], dyns: DynLocals, mod: parser.Module,
                     }
                   }
                   if (assoc_owner.len() > 0) {
-                    return out.append(dg_at("E021", "\"" + fa.field + "\" is an associated function of trait " + assoc_owner + ", not a method; it has no `self` receiver, so it cannot be called through a `dyn " + rset + "` value — call it on a concrete type", fa.line, fa.col));
+                    return out.append(dg_at("E021", "\"" + fa.field + "\" is an associated function of trait " + assoc_owner + ", not a method; it has no receiver, so it cannot be called through a `dyn " + rset + "` value — call it on a concrete type", fa.line, fa.col));
                   }
                 }
               },

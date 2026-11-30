@@ -903,6 +903,15 @@ func (p *parser) parseTraitDecl() (*ast.TraitDecl, error) {
 		if err != nil {
 			return nil, err
 		}
+		var params []ast.Param
+		recvClause := p.match(lexer.Punct, "(") && p.looksLikeReceiverClause()
+		if recvClause {
+			recv, err := p.parseItemReceiver()
+			if err != nil {
+				return nil, err
+			}
+			params = append(params, recv)
+		}
 		mname, err := p.expect(lexer.Ident, "")
 		if err != nil {
 			return nil, err
@@ -923,7 +932,6 @@ func (p *parser) parseTraitDecl() (*ast.TraitDecl, error) {
 		if _, err := p.expect(lexer.Punct, "("); err != nil {
 			return nil, err
 		}
-		var params []ast.Param
 		if !p.match(lexer.Punct, ")") {
 			for {
 				own := false
@@ -951,7 +959,7 @@ func (p *parser) parseTraitDecl() (*ast.TraitDecl, error) {
 		if _, err := p.expect(lexer.Punct, ")"); err != nil {
 			return nil, err
 		}
-		assoc := len(params) == 0 || params[0].Name != "self"
+		assoc := !recvClause && (len(params) == 0 || params[0].Name != "self")
 		var ret ast.Type = ast.VoidType{}
 		retOwn := false
 		if _, ok := p.accept(lexer.Punct, ":"); ok {
@@ -977,7 +985,7 @@ func (p *parser) parseTraitDecl() (*ast.TraitDecl, error) {
 		}
 		td.Methods = append(td.Methods, ast.TraitMethod{
 			P: mkw.Pos, Name: mname.Text, Params: params, Result: ret, ResultOwn: retOwn, Assoc: assoc, Body: body,
-			TypeParams: mtps, Bounds: mbounds, BoundArgs: mbargs, Unsafe: isUnsafe,
+			TypeParams: mtps, Bounds: mbounds, BoundArgs: mbargs, Unsafe: isUnsafe, RecvClause: recvClause,
 		})
 	}
 	if _, err := p.expect(lexer.Punct, "}"); err != nil {
@@ -1110,17 +1118,13 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 			fn = &ast.FuncDecl{P: ckw.Pos, Name: cname.Text, ReturnType: ctype, AssocConst: true,
 				Body: &ast.Block{P: val.Pos(), Stmts: []ast.Stmt{&ast.Return{P: val.Pos(), Value: val}}}}
 		} else {
-			f, err := p.parseFunction()
+			f, err := p.parseFunctionDecl(true)
 			if err != nil {
 				return nil, nil, err
 			}
 			fn = f
 		}
 		fn.InlineHint = hint
-		if fn.Receiver != nil {
-			return nil, nil, p.errorf(fn.P,
-				"impl method %q must not declare a receiver clause; its first parameter is `self: Self`", fn.Name)
-		}
 		if len(fn.ConstParams) > 0 {
 			p.constParams = fn.ConstParams
 			return nil, nil, p.refuseConstParams(fn.NamePos)
@@ -1129,7 +1133,7 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 			return nil, nil, p.errorf(fn.P,
 				"impl method %q has no body (only @import functions may omit a body)", fn.Name)
 		}
-		assoc := len(fn.Params) == 0 || fn.Params[0].Name != "self"
+		assoc := !fn.RecvClause && (len(fn.Params) == 0 || fn.Params[0].Name != "self")
 		written := &ast.ImplSig{Result: fn.ReturnType, ResultOwn: fn.ReturnOwn}
 		for _, prm := range fn.Params {
 			written.Params = append(written.Params, prm.Type)
@@ -1691,6 +1695,38 @@ func (p *parser) parseOptBoundsWithArgs() ([]string, [][]ast.Type, error) {
 }
 
 func (p *parser) parseFunction() (*ast.FuncDecl, error) {
+	return p.parseFunctionDecl(false)
+}
+
+// parseItemReceiver reads the receiver clause of a trait item or an impl
+// item. The receiver is the first parameter of the item.
+func (p *parser) parseItemReceiver() (ast.Param, error) {
+	p.advance()
+	own := false
+	if p.match(lexer.Ident, "own") && p.i+1 < len(p.tokens) && p.tokens[p.i+1].Kind == lexer.Ident {
+		p.advance()
+		own = true
+	}
+	name, err := p.expect(lexer.Ident, "")
+	if err != nil {
+		return ast.Param{}, err
+	}
+	if _, err := p.expect(lexer.Punct, ":"); err != nil {
+		return ast.Param{}, err
+	}
+	typ, err := p.parseType()
+	if err != nil {
+		return ast.Param{}, err
+	}
+	if _, err := p.expect(lexer.Punct, ")"); err != nil {
+		return ast.Param{}, err
+	}
+	return ast.Param{Name: name.Text, NamePos: name.Pos, Type: typ, Own: own}, nil
+}
+
+// parseFunctionDecl reads a function. In an impl item, a receiver clause is
+// the first parameter of the function.
+func (p *parser) parseFunctionDecl(item bool) (*ast.FuncDecl, error) {
 	isUnsafe := p.unsafeFunctionAt(p.i)
 	if isUnsafe {
 		p.advance()
@@ -1709,7 +1745,15 @@ func (p *parser) parseFunction() (*ast.FuncDecl, error) {
 	var receiver *ast.Param
 	var recvParams recvTypeParams
 	var recvNames map[string]bool
-	if p.match(lexer.Punct, "(") && p.looksLikeReceiverClause() {
+	var params []ast.Param
+	recvClause := p.match(lexer.Punct, "(") && p.looksLikeReceiverClause()
+	if recvClause && item {
+		recv, err := p.parseItemReceiver()
+		if err != nil {
+			return nil, err
+		}
+		params = append(params, recv)
+	} else if recvClause {
 		p.advance()
 		rOwn := false
 		if p.match(lexer.Ident, "own") && p.i+1 < len(p.tokens) && p.tokens[p.i+1].Kind == lexer.Ident {
@@ -1766,7 +1810,6 @@ func (p *parser) parseFunction() (*ast.FuncDecl, error) {
 	if _, err := p.expect(lexer.Punct, "("); err != nil {
 		return nil, err
 	}
-	var params []ast.Param
 	var paramDestrs []*ast.Destructure
 	if !p.match(lexer.Punct, ")") {
 		for {
@@ -1872,6 +1915,7 @@ func (p *parser) parseFunction() (*ast.FuncDecl, error) {
 		Unsafe:            isUnsafe,
 		Body:              body,
 		Receiver:          receiver,
+		RecvClause:        recvClause && item,
 	}, nil
 }
 

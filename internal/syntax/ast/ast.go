@@ -2108,11 +2108,13 @@ type FuncDecl struct {
 	Secondary bool
 	// @jni(JNIClass, JNIDecl): the Java class and the Java declaration of
 	// the JNI method that this function implements.
-	JNIClass                 string
-	JNIDecl                  string
-	Public                   bool
-	PackageScoped            bool
-	Receiver                 *Param
+	JNIClass      string
+	JNIDecl       string
+	Public        bool
+	PackageScoped bool
+	Receiver      *Param
+	// RecvClause records that an impl item writes its receiver as a clause.
+	RecvClause               bool
 	MethodRecv               string
 	MethodSimpleName         string
 	ImplTrait                string
@@ -2237,12 +2239,15 @@ type TraitDecl struct {
 }
 
 type TraitMethod struct {
-	P          Position
-	Name       string
-	Params     []Param
-	Result     Type
-	ResultOwn  bool
-	Assoc      bool
+	P         Position
+	Name      string
+	Params    []Param
+	Result    Type
+	ResultOwn bool
+	Assoc     bool
+	// RecvClause records that the first parameter is written as a receiver
+	// clause.
+	RecvClause bool
 	Const      bool
 	Unsafe     bool
 	Body       *Block
