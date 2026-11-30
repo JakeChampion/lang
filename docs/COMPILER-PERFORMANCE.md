@@ -290,8 +290,25 @@ The build gate does not read the body of a standard library function that this f
 The compile starts again with a gate that reads each body when the second tree shake keeps such a function.
 `FERN_DEBUG_GATE_ALL=1` makes the gate read each body.
 
-The lowering produces each of the 3,142 functions, and about 1,400 reach the binary.
-That difference is the largest known cost that remains.
+The assembly of this program has 2,761 functions, so the tree shake keeps few functions that the binary does not need.
+The program is small, but `std/fetch` reaches HTTP/2, HTTP/3, QUIC, TLS, DNS, Brotli and Zstandard.
+
+Later changes on the same program, each with the same output bytes:
+
+| Change | Instructions before | Instructions after |
+| --- | ---: | ---: |
+| The inliner tests only changed functions for leaf growth | 57,799,837,383 | 57,040,417,907 |
+| The lender pass keeps the handle kinds of each type | 57,151,086,285 | 56,480,732,182 |
+
+The first row of this table is higher than the last row of the table before it, because other changes to the standard library merged between the two measurements.
+
+Negative results:
+
+- A removal of unreached functions at the first reach pass of the lowering made the compile slower, 53.96 billion instructions against 52.07 billion, and the binary 31 KB larger.
+- A proof cache that the jobs of one CI run share saves little. For 58 compiles of standard library tests, a cold cache took 68 seconds and a warm cache 61 seconds, so one job warms its own cache quickly.
+
+The profile has no function above 2% of the compile after these changes.
+The costs that remain are in the structure: the checker computes the type of an expression again in each of its diagnostic passes, and the inliner makes up to 32 rounds over the module.
 
 ## Priorities
 
