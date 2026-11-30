@@ -142,9 +142,21 @@ The area is not a box, so nothing releases it.
    direct calls. The caller only reads the parts.
 2. An enum result, with the tag in part 0, where a payload is a record of
    three or more parts (`TestSelfHostResultAreaEnum`).
-3. Nested records, which remove the box of `Out` from `handshake.__opened`
-   and the boxes of the `Step` of `server.__read`. Also the callers that
-   keep the value whole or give it on.
+3. Nested records that each return builds fresh, which remove the boxes
+   of the `Step` of `server.__read`. #18036 took this step, and #18052
+   reverted it: a compiler with it miscompiled
+   `compiler/drivers/ssacreditreplace_run.fern`
+   (`TestSelfHostPhysicalReplacementCredits`).
+4. The callers that keep the value whole or give it on.
+
+   A caller that keeps a nested record builds it again from its parts, so
+   the box only moves from the callee to the caller. The box of `Out` in
+   `handshake.__opened` is such a box.
+   `Out { ...out, data: ... }` is an update of a parameter that the callee
+   does not own, so it is a new box at each call. The TLS server keeps the
+   `Out` whole and gives it to the next call
+   (`TestSelfHostServeAllocsCensusTLS` names the site). The box goes only
+   when such a caller gives the parts on, with no box between.
 
 Each step is one pull request with its own test, on x86-64, arm64 and
 wasm32, under `FERN_LEAKCHECK`.
