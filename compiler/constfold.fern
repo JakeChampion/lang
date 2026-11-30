@@ -47,7 +47,7 @@ function as_int_lit(e: ast.Expr): Option[IntLiteral] {
       if (u.op == "-") {
         if let Some(inner) = as_int_lit(u.operand) {
           if (!float_negative_zero(inner.v, inner.suffix)) {
-            return Some(IntLiteral { v: 0 - inner.v, suffix: inner.suffix });
+            return Some(IntLiteral { v: -inner.v, suffix: inner.suffix });
           }
         }
       }
@@ -192,8 +192,8 @@ function fold_arith(v: i64, suffix: string, peak: i64, unfolded: ast.Expr): ast.
 function fold_unary(op: string, operand: ast.Expr, unfolded: ast.Expr): ast.Expr {
   if (op == "-") {
     if let Some(oi) = as_int_lit(operand) {
-      if (!float_negative_zero(oi.v, oi.suffix) && fits(0 - oi.v, oi.suffix, oi.v)) {
-        return lit_int(0 - oi.v, oi.suffix);
+      if (!float_negative_zero(oi.v, oi.suffix) && fits(-oi.v, oi.suffix, oi.v)) {
+        return lit_int(-oi.v, oi.suffix);
       }
     }
   }

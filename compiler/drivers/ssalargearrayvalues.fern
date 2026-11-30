@@ -128,7 +128,7 @@ function wrap_boundaries(): void {
     let after = value.Interval { low: cut, high: cut };
     row(before);
     row(after);
-    k = k + 1 as i64;
+    k += 1 as i64;
   }
   let crossing = value.Interval { low: 4294967292 as i64, high: 4294967293 as i64 };
   let n = value.add(crossing, value.capacity(crossing), 3 as i64);

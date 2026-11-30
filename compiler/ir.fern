@@ -4854,7 +4854,7 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
         && cur[i + 1].kind_tag == K_INT_EXTEND && cur[i + 1].width == 64) {
         let xv = const_i32_value(cur[i]) as i64;
         if (cur[i + 1].unsigned) {
-          xv = xv & 4294967295i64;
+          xv &= 4294967295i64;
         }
         out = out.append(op_const_i64_text(util.i64_to_string(xv)));
         i += 2;
@@ -5218,7 +5218,7 @@ function log2_i32(n: i32): i32 {
   let v = n;
   while (v > 1) {
     r += 1;
-    v = v >> 1;
+    v >>= 1;
   }
   return r;
 }

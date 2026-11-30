@@ -70,13 +70,13 @@ pub function utf16(s: string): i32[] {
     let c = s[i] as i32;
     let n = 1;
     if (c >= 240) {
-      c = c & 7;
+      c &= 7;
       n = 4;
     } else if (c >= 224) {
-      c = c & 15;
+      c &= 15;
       n = 3;
     } else if (c >= 192) {
-      c = c & 31;
+      c &= 31;
       n = 2;
     }
     for k in 1..n {

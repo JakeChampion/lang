@@ -4215,7 +4215,7 @@ function clone_enum_method(m: parser.FuncDecl, ed: parser.EnumDecl, cts: string[
   let mb = mono_stmts(parser.const_reads(m, parser.subst_stmts(method_bound_rewritten(m, tps, cts, mod.trait_reqs, efns), tps, cts), tps, cts), menv, efns, cur, parser.fn_tag_spelling(rt, rfr, rfps));
   let rb = me_stmts(mb.rstmts, env, rt, mod.enums, mod.structs, efns, mb.rins3);
   let notp: string[] = [];
-  let fn: parser.FuncDecl = parser.FuncDecl {
+  let fn = parser.FuncDecl {
     ...m, receiver_type: mname, type_params: notp, all_type_params: [], bound_traits: [],
     params: me_rewrite_params(nparams, mod.enums),
     ret_type: me_rewrite_ty(rt, mod.enums),
@@ -4335,7 +4335,7 @@ function me_clone_bg(fd: parser.FuncDecl, key: string, mod: parser.Module, efns:
     cur = me_collect_slot(p.type_name, p.fn_ret, p.fn_param_types, mod.enums, cur);
   }
   let fslot = me_rewrite_slot(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types, mod.enums);
-  let fn: parser.FuncDecl = parser.FuncDecl {
+  let fn = parser.FuncDecl {
     ...cl, receiver_name: "", receiver_type: "", params: me_rewrite_params(cl.params, mod.enums),
     ret_type: fslot.ty, ret_fn_ret: fslot.fn_ret, ret_fn_param_types: fslot.fn_params, body: rb.rstmts,
   };
@@ -4503,7 +4503,7 @@ pub function monomorphize_enums(mod: parser.Module): parser.Module {
       ins = me_collect_slot(fp.type_name, fp.fn_ret, fp.fn_param_types, menums, ins);
     }
     let fret = me_rewrite_slot(fn.ret_type, fn.ret_fn_ret, fn.ret_fn_param_types, menums);
-    let rfn: parser.FuncDecl = parser.FuncDecl {
+    let rfn = parser.FuncDecl {
       ...fn,
       params: me_rewrite_params(fn.params, menums),
       ret_type: fret.ty, ret_fn_ret: fret.fn_ret, ret_fn_param_types: fret.fn_params, body: rb.rstmts,

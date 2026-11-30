@@ -422,7 +422,7 @@ function checked_negate(v: Value, ty: string): Option[Value] {
   let IntValue(n) = v.data else {
     return None;
   };
-  let out = !holds(n.value, ty) || !holds(0 - n.value, ty);
+  let out = !holds(n.value, ty) || !holds(-n.value, ty);
   if (ty == "u64") {
     out = n.value != 0;
   }
@@ -441,7 +441,7 @@ function unary(op: string, v: Value, ty: string): Value {
   }
   if (op == "-") {
     if let IntValue(n) = v.data {
-      return number(0 - n.value, ty);
+      return number(-n.value, ty);
     }
     if let FloatValue(n) = v.data {
       return floating(-n.value);

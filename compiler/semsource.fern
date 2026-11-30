@@ -2145,7 +2145,7 @@ function negated_half(s: State, operand: i32, ty: typeinfo.Type, literal: boolea
   if (ins.result != operand || ins.kind_tag != ssa.CONST_INT || ins.str != "" || ins.args.len() != 0 || ins.imm < 0 || ins.imm > 32768) {
     return None;
   }
-  return Some(folded(s, 0 - ins.imm, ty, [operand], literal));
+  return Some(folded(s, -ins.imm, ty, [operand], literal));
 }
 
 function negated_wide(s: State, operand: i32, ty: typeinfo.Type, literal: boolean): Option[Value] {
@@ -6911,7 +6911,7 @@ function packed_word(s: State, ids: i32[], types: typeinfo.Type[], p: Packing): 
       continue;
     }
     if let Some(v) = constant_field(acc.s, ids[i], types[i]) {
-      fixed = fixed | (v & field_mask(p.bits[i])) << p.shift[i] as i64;
+      fixed |= (v & field_mask(p.bits[i])) << p.shift[i] as i64;
     } else {
       acc = joined(acc, shifted_part(acc.s, ids[i], types[i], p.shift[i]));
     }
@@ -7745,7 +7745,7 @@ function (c: Carried) find(name: string): i32 {
 function reach_all(es: ast.Expr[], c: Carried, known: Handers): i64 {
   let out: i64 = 0;
   for e in es {
-    out = out | reach(e, c, known);
+    out |= reach(e, c, known);
   }
   return out;
 }
@@ -7762,7 +7762,7 @@ function reach(e: ast.Expr, c: Carried, known: Handers): i64 {
   if let ast.ExprStructLit(sl) = e {
     let out = reach_all(sl.field_values, c, known);
     if (sl.has_base) {
-      out = out | reach(sl.base, c, known);
+      out |= reach(sl.base, c, known);
     }
     return out;
   }
@@ -7837,7 +7837,7 @@ function reach_positions(call: ast.ExprCall, kept: i64, c: Carried, known: Hande
     for i in 0..call.args.len() {
       let bits = if (how == CALL_EITHER) { param_bit(i) | param_bit(i + 1) } else { param_bit(i + 1) };
       if ((kept & bits) != 0) {
-        out = out | reach(call.args[i], c, known);
+        out |= reach(call.args[i], c, known);
       }
     }
     return out;
@@ -7851,7 +7851,7 @@ function reach_args(args: ast.Expr[], kept: i64, c: Carried, known: Handers): i6
   let out: i64 = 0;
   for i in 0..args.len() {
     if ((kept & param_bit(i)) != 0) {
-      out = out | reach(args[i], c, known);
+      out |= reach(args[i], c, known);
     }
   }
   return out;
@@ -7912,7 +7912,7 @@ function field_bits(fa: ast.ExprFieldAccess, c: Carried, known: Handers, methods
   }
   let sat = known.static_names.find(fa.field);
   if (how == CALL_EITHER && sat >= 0) {
-    out = out | statics[sat];
+    out |= statics[sat];
   }
   return out;
 }
@@ -7982,7 +7982,7 @@ function body_of(fd: parser.FuncDecl): FlowBody {
 function stores_params(b: FlowBody, c: Carried, known: Handers): i64 {
   let out: i64 = 0;
   for call in b.calls {
-    out = out | reach_positions(call, stored_params(call, c, known), c, known);
+    out |= reach_positions(call, stored_params(call, c, known), c, known);
   }
   return out;
 }

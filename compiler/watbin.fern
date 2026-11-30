@@ -15,7 +15,7 @@ pub function leb_u32(buf: i32[], value: i32): i32[] {
     if (v == 0) {
       more = false;
     } else {
-      b = b | 128;
+      b |= 128;
     }
     buf = buf.append(b);
   }
@@ -27,12 +27,12 @@ pub function leb_i32(buf: i32[], value: i32): i32[] {
   let more = true;
   while (more) {
     let b = v & 127;
-    v = v >> 7;
+    v >>= 7;
     let sign = b & 64;
     if (v == 0 && sign == 0 || v == -1 && sign != 0) {
       more = false;
     } else {
-      b = b | 128;
+      b |= 128;
     }
     buf = buf.append(b);
   }
@@ -44,12 +44,12 @@ function leb_i64(buf: i32[], value: i64): i32[] {
   let more = true;
   while (more) {
     let b = (v & 127) as i32;
-    v = v >> 7;
+    v >>= 7;
     let sign = b & 64;
     if (v == 0 && sign == 0 || v == -1 && sign != 0) {
       more = false;
     } else {
-      b = b | 128;
+      b |= 128;
     }
     buf = buf.append(b);
   }

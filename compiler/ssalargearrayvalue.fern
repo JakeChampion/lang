@@ -114,7 +114,7 @@ pub function intervals(): affine.Interval[] {
     let cut = index * (536870912 as i64) - 3 as i64;
     result = result.append(affine.Interval { low: low, high: cut - 1 as i64 });
     low = cut;
-    index = index + 1 as i64;
+    index += 1 as i64;
   }
   return result.append(affine.Interval { low: low, high: 4294967295 as i64 });
 }

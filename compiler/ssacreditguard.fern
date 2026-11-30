@@ -73,7 +73,7 @@ pub function combine(a: Arena, op: i32, left: i32, right: i32): Result[Built, Bu
   let l = a.nodes[left];
   let r = a.nodes[right];
   let out: Built = if (l.variable < 0 && r.variable < 0) {
-    let value: i64 = 0i64;
+    let value = 0i64;
     if (op == 0) {
       value = l.value as i64 + r.value as i64;
     } else if (op == 1) {

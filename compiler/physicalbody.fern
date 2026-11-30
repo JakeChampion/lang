@@ -147,7 +147,7 @@ function split_word(m: Metadata, t: typeinfo.Type, slot: i32): i32 {
       return -2;
     }
     if (held) {
-      mask = mask | 1 << tag;
+      mask |= 1 << tag;
     }
   }
   return mask;
@@ -190,7 +190,7 @@ function pair_second(m: Metadata, t: typeinfo.Type): i32 {
       if (tag >= 31) {
         return -2;
       }
-      mask = mask | 1 << tag;
+      mask |= 1 << tag;
     }
     tag += 1;
   }

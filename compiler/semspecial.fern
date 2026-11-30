@@ -160,7 +160,7 @@ function clone_for(r: Round, callee: string, js: i32[], targets: string[], known
     made = bound(ssasem.Func { ...made, calls: ssasem.with_contract(made.calls, known[ssasem.find_contract_in(known, targets[i])]) }, js[i], targets[i]);
     i -= 1;
   }
-  let st: Specialized = Specialized {
+  let st = Specialized {
     funcs: r.st.funcs.append(made),
     names: r.st.names.append(name),
     modes: r.st.modes.append(without(r.st.modes[gi], js)),

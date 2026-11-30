@@ -10,9 +10,9 @@ function order(decls: parser.StructDecl[]): string {
   let out = "";
   for i in 0..decls.len() {
     if (i > 0) {
-      out = out + " ";
+      out += " ";
     }
-    out = out + irtables.decl_shape(decls[i]);
+    out += irtables.decl_shape(decls[i]);
   }
   return out;
 }

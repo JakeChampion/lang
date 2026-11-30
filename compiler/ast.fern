@@ -245,7 +245,7 @@ function unary_class(op: string, operand: Expr): i32 {
   if (op == "-") {
     if let ExprNumber(n) = operand {
       if (!n.is_float && n.suffix.len() == 0 && n.text == "2147483648") {
-        inner = inner | LIT_I32;
+        inner |= LIT_I32;
       }
     }
     return inner;

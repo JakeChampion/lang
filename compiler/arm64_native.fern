@@ -87,7 +87,7 @@ pub function arm64_rec_mov_imm(d: string, imm: i64): i64 {
     w = arm64_movn_word(rd, (-imm - 1) as i32, 0);
   }
   if (d[0] == b'w') {
-    w = w & 0x7fffffff;
+    w &= 0x7fffffff;
   }
   return w;
 }
@@ -166,7 +166,7 @@ pub function arm64_rec_cbz(nonzero: boolean, rt: string): i64 {
     w = arm64_cbnz_word(r, 0);
   }
   if (rt[0] == b'w') {
-    w = w & 0x7fffffff;
+    w &= 0x7fffffff;
   }
   return w;
 }
@@ -256,7 +256,7 @@ pub function arm64_rec_pair(load: boolean, mode: i32, a: string, b: string, base
   }
   let w = 0xa8000000 | mode as i64 << 23;
   if (load) {
-    w = w | 0x00400000;
+    w |= 0x00400000;
   }
   return w | (off / 8 & 0x7f) as i64 << 15 | (rb & 31) as i64 << 10 | (rn & 31) as i64 << 5 | (ra & 31) as i64;
 }
@@ -406,7 +406,7 @@ function arm64_movn_word(rd: i32, imm16: i32, shift: i32): i64 {
 function arm64_movz(buf: i32[], rd: i32, imm16: i32, shift: i32, w: boolean): i32[] {
   let word = arm64_movz_word(rd, imm16, shift);
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -414,7 +414,7 @@ function arm64_movz(buf: i32[], rd: i32, imm16: i32, shift: i32, w: boolean): i3
 function arm64_movk(buf: i32[], rd: i32, imm16: i32, shift: i32, w: boolean): i32[] {
   let word = arm64_movk_word(rd, imm16, shift);
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -422,7 +422,7 @@ function arm64_movk(buf: i32[], rd: i32, imm16: i32, shift: i32, w: boolean): i3
 function arm64_movn(buf: i32[], rd: i32, imm16: i32, shift: i32, w: boolean): i32[] {
   let word = arm64_movn_word(rd, imm16, shift);
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -433,13 +433,13 @@ function arm64_addsub_base(is_sub: boolean, s: boolean, w: boolean, imm: boolean
     base = 0x11000000;
   }
   if (is_sub) {
-    base = base | 0x40000000;
+    base |= 0x40000000;
   }
   if (s) {
-    base = base | 0x20000000;
+    base |= 0x20000000;
   }
   if (!w) {
-    base = base | 0x80000000;
+    base |= 0x80000000;
   }
   return base;
 }
@@ -467,7 +467,7 @@ function arm64_addsub_imm_mag(imm: i32): i32 {
 function arm64_addsub_imm_word_sh(is_sub: boolean, s: boolean, w: boolean, rd: i32, rn: i32, imm12: i32, sh12: boolean): i64 {
   let base = arm64_addsub_base(is_sub, s, w, true);
   if (sh12) {
-    base = base | 0x400000;
+    base |= 0x400000;
   }
   return base | (imm12 & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
 }
@@ -496,7 +496,7 @@ function arm64_subimm_word(rd: i32, rn: i32, imm12: i32): i64 {
 function arm64_addimm(buf: i32[], rd: i32, rn: i32, imm12: i32, w: boolean): i32[] {
   let word = arm64_addimm_word(rd, rn, imm12);
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -504,7 +504,7 @@ function arm64_addimm(buf: i32[], rd: i32, rn: i32, imm12: i32, w: boolean): i32
 function arm64_subimm(buf: i32[], rd: i32, rn: i32, imm12: i32, w: boolean): i32[] {
   let word = arm64_subimm_word(rd, rn, imm12);
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -557,7 +557,7 @@ function arm64_movreg(buf: i32[], rd: i32, rm: i32, w: boolean): i32[] {
 function arm64_movreg_sized_word(rd: i32, rm: i32, w: boolean): i64 {
   let word = arm64_movreg_word(rd, rm);
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return word;
 }
@@ -602,7 +602,7 @@ function arm64_cmpimm_word(rn: i32, imm12: i32): i64 {
 function arm64_cmpreg(buf: i32[], rn: i32, rm: i32, w: boolean): i32[] {
   let word = arm64_cmpreg_word(rn, rm);
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -610,7 +610,7 @@ function arm64_cmpreg(buf: i32[], rn: i32, rm: i32, w: boolean): i32[] {
 function arm64_cmpimm(buf: i32[], rn: i32, imm12: i32, w: boolean): i32[] {
   let word = arm64_cmpimm_word(rn, imm12);
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -658,7 +658,7 @@ function arm64_bcond(buf: i32[], cond: i32, rel: i32): i32[] {
 function arm64_cbz(buf: i32[], rt: i32, rel: i32, w: boolean): i32[] {
   let word = arm64_cbz_word(rt, rel);
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -666,7 +666,7 @@ function arm64_cbz(buf: i32[], rt: i32, rel: i32, w: boolean): i32[] {
 function arm64_cbnz(buf: i32[], rt: i32, rel: i32, w: boolean): i32[] {
   let word = arm64_cbnz_word(rt, rel);
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -1233,7 +1233,7 @@ function arm64_ldst_fp_scaled(buf: i32[], load: boolean, rt: i32, rn: i32, off: 
   }
   let scale = 8;
   if (size == 2) {
-    base = base & 0xbfffffff;
+    base &= 0xbfffffff;
     scale = 4;
   }
   if (size == 4) {
@@ -1252,7 +1252,7 @@ function arm64_ldst_fp_imm9(buf: i32[], load: boolean, rt: i32, rn: i32, off: i3
     base = 0xfc400000;
   }
   if (size == 2) {
-    base = base & 0xbfffffff;
+    base &= 0xbfffffff;
   }
   if (size == 4) {
     base = 0x3c800000;
@@ -1501,10 +1501,10 @@ function arm64_ldst_regext(buf: i32[], size: i32, load: boolean, rt: i32, rn: i3
 function arm64_ldst_regext_word(size: i32, load: boolean, rt: i32, rn: i32, rm: i32, option: i32, scaled: boolean): i64 {
   let word = (size & 3) as i64 << 30 | 0x38200800;
   if (load) {
-    word = word | 0x00400000;
+    word |= 0x00400000;
   }
   if (scaled) {
-    word = word | 0x1000;
+    word |= 0x1000;
   }
   return word | (rm & 31) as i64 << 16 | (option & 7) as i64 << 13 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
 }
@@ -1525,7 +1525,7 @@ function arm64_stur(buf: i32[], rt: i32, rn: i32, off: i32, w32: boolean): i32[]
 
 function arm64_unscaled_word(base: i64, rt: i32, rn: i32, off: i32, w32: boolean): i64 {
   if (w32) {
-    base = base & 0xbfffffff;
+    base &= 0xbfffffff;
   }
   return base | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
 }
@@ -1533,7 +1533,7 @@ function arm64_unscaled_word(base: i64, rt: i32, rn: i32, off: i32, w32: boolean
 function arm64_ldst_unscaled(buf: i32[], size: i32, load: boolean, rt: i32, rn: i32, off: i32): i32[] {
   let base = (size & 3) as i64 << 30 | 0x38000000;
   if (load) {
-    base = base | 0x00400000;
+    base |= 0x00400000;
   }
   return arm64_le32(buf, base | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
 }
@@ -1541,7 +1541,7 @@ function arm64_ldst_unscaled(buf: i32[], size: i32, load: boolean, rt: i32, rn: 
 function arm64_ldst_sun(buf: i32[], size: i32, to64: boolean, rt: i32, rn: i32, off: i32): i32[] {
   let base = (size & 3) as i64 << 30 | 0x38800000;
   if (!to64) {
-    base = base | 0x00400000;
+    base |= 0x00400000;
   }
   return arm64_le32(buf, base | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
 }
@@ -1549,7 +1549,7 @@ function arm64_ldst_sun(buf: i32[], size: i32, to64: boolean, rt: i32, rn: i32, 
 function arm64_excl_load(buf: i32[], size: i32, acquire: boolean, rt: i32, rn: i32): i32[] {
   let base = (size & 3) as i64 << 30 | 0x085f7c00;
   if (acquire) {
-    base = base | 0x8000;
+    base |= 0x8000;
   }
   return arm64_le32(buf, base | (rn & 31) as i64 << 5 | (rt & 31) as i64);
 }
@@ -1557,7 +1557,7 @@ function arm64_excl_load(buf: i32[], size: i32, acquire: boolean, rt: i32, rn: i
 function arm64_excl_store(buf: i32[], size: i32, release: boolean, rs: i32, rt: i32, rn: i32): i32[] {
   let base = (size & 3) as i64 << 30 | 0x08007c00;
   if (release) {
-    base = base | 0x8000;
+    base |= 0x8000;
   }
   return arm64_le32(buf, base | (rs & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
 }
@@ -1565,10 +1565,10 @@ function arm64_excl_store(buf: i32[], size: i32, release: boolean, rs: i32, rt: 
 function arm64_swap(buf: i32[], size: i32, acquire: boolean, release: boolean, rs: i32, rt: i32, rn: i32): i32[] {
   let base = (size & 3) as i64 << 30 | 0x38208000;
   if (acquire) {
-    base = base | 0x800000;
+    base |= 0x800000;
   }
   if (release) {
-    base = base | 0x400000;
+    base |= 0x400000;
   }
   return arm64_le32(buf, base | (rs & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
 }
@@ -1583,10 +1583,10 @@ function arm64_lse(buf: i32[], cas: boolean, size: i32, acquire: boolean, releas
     rel = 0x8000;
   }
   if (acquire) {
-    base = base | acq;
+    base |= acq;
   }
   if (release) {
-    base = base | rel;
+    base |= rel;
   }
   return arm64_le32(buf, base | (rs & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
 }
@@ -1682,7 +1682,7 @@ function arm64_asrv(buf: i32[], rd: i32, rn: i32, rm: i32, w: boolean): i32[] {
 function arm64_condsel(buf: i32[], base: i64, rd: i32, rn: i32, rm: i32, cond: i32, w: boolean): i32[] {
   let word = base | (rm & 31) as i64 << 16 | (cond & 15) as i64 << 12 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -1690,7 +1690,7 @@ function arm64_condsel(buf: i32[], base: i64, rd: i32, rn: i32, rm: i32, cond: i
 function arm64_condcmp(buf: i32[], base: i64, rn: i32, rm5: i32, nzcv: i32, cond: i32, w: boolean): i32[] {
   let word = base | (rm5 & 31) as i64 << 16 | (cond & 15) as i64 << 12 | (rn & 31) as i64 << 5 | (nzcv & 15) as i64;
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -1698,7 +1698,7 @@ function arm64_condcmp(buf: i32[], base: i64, rn: i32, rm5: i32, nzcv: i32, cond
 function arm64_muladd(buf: i32[], base: i64, rd: i32, rn: i32, rm: i32, ra: i32, w: boolean): i32[] {
   let word = base | (rm & 31) as i64 << 16 | (ra & 31) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -1707,7 +1707,7 @@ function arm64_logical_shift(buf: i32[], base: i64, rd: i32, rn: i32, rm: i32, s
   let word: i64 = base | (st & 3) as i64 << 22 | (rm & 31) as i64 << 16
     | (amt & 63) as i64 << 10 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -1741,7 +1741,7 @@ function arm64_rev32(buf: i32[], rd: i32, rn: i32): i32[] {
 function arm64_cls(buf: i32[], rd: i32, rn: i32, w: boolean): i32[] {
   let word = 0xdac01400 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -1821,14 +1821,14 @@ function arm64_encode_bitmask(imm: i64): Arm64Bm {
   }
   let allones: i64 = -1;
   let mask = arm64_bm_lsr(allones, 64 - size);
-  imm = imm & mask;
+  imm &= mask;
   let i = 0;
   let cto = 0;
   if (arm64_bm_isshifted(imm)) {
     i = arm64_bm_ctz(imm);
     cto = arm64_bm_ctz(arm64_bm_lsr(imm, i) ^ allones);
   } else {
-    imm = imm | mask ^ allones;
+    imm |= mask ^ allones;
     if (!arm64_bm_isshifted(imm ^ allones)) {
       return Arm64Bm { n: 0, immr: 0, imms: 0, ok: false };
     }
@@ -1838,7 +1838,7 @@ function arm64_encode_bitmask(imm: i64): Arm64Bm {
   }
   let immr = size - i & size - 1;
   let nimms: i32 = (size - 1 ^ -1) << 1;
-  nimms = nimms | cto - 1;
+  nimms |= cto - 1;
   let nbit = nimms >> 6 & 1 ^ 1;
   let imms = nimms & 0x3f;
   return Arm64Bm { n: nbit, immr: immr, imms: imms, ok: true };
@@ -1898,7 +1898,7 @@ function arm64_div_w(buf: i32[], signed: boolean, rd: i32, rn: i32, rm: i32, w: 
   }
   word = word | (rm & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -1906,7 +1906,7 @@ function arm64_div_w(buf: i32[], signed: boolean, rd: i32, rn: i32, rm: i32, w: 
 function arm64_rev16(buf: i32[], rd: i32, rn: i32, w: boolean): i32[] {
   let word = 0xdac00400 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -1914,7 +1914,7 @@ function arm64_rev16(buf: i32[], rd: i32, rn: i32, w: boolean): i32[] {
 function arm64_clz(buf: i32[], rd: i32, rn: i32, w: boolean): i32[] {
   let word = 0xdac01000 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -1922,7 +1922,7 @@ function arm64_clz(buf: i32[], rd: i32, rn: i32, w: boolean): i32[] {
 function arm64_rbit(buf: i32[], rd: i32, rn: i32, w: boolean): i32[] {
   let word = 0xdac00000 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (w) {
-    word = word & 0x7fffffff;
+    word &= 0x7fffffff;
   }
   return arm64_le32(buf, word);
 }
@@ -1931,10 +1931,10 @@ function arm64_vec3same_word(rd: i32, rn: i32, rm: i32, opcode: i32, size: i32, 
   let word: i64 = 0x0e200400 | (size & 3) as i64 << 22 | (rm & 31) as i64 << 16
     | (opcode & 31) as i64 << 11 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (q) {
-    word = word | 0x40000000;
+    word |= 0x40000000;
   }
   if (u) {
-    word = word | 0x20000000;
+    word |= 0x20000000;
   }
   return word;
 }
@@ -1947,10 +1947,10 @@ function arm64_vec3diff_word(rd: i32, rn: i32, rm: i32, opcode: i32, size: i32, 
   let word: i64 = 0x0e200000 | (size & 3) as i64 << 22 | (rm & 31) as i64 << 16
     | (opcode & 15) as i64 << 12 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (q) {
-    word = word | 0x40000000;
+    word |= 0x40000000;
   }
   if (u) {
-    word = word | 0x20000000;
+    word |= 0x20000000;
   }
   return word;
 }
@@ -1963,10 +1963,10 @@ function arm64_vec2misc_word(rd: i32, rn: i32, opcode: i32, size: i32, q: boolea
   let word: i64 = 0x0e200800 | (size & 3) as i64 << 22
     | (opcode & 31) as i64 << 12 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (q) {
-    word = word | 0x40000000;
+    word |= 0x40000000;
   }
   if (u) {
-    word = word | 0x20000000;
+    word |= 0x20000000;
   }
   return word;
 }
@@ -2171,10 +2171,10 @@ function arm64_vecshift(buf: i32[], rd: i32, rn: i32, opcode: i32, immhb: i32, q
   let word: i64 = 0x0f000400 | (immhb & 0x7f) as i64 << 16
     | (opcode & 31) as i64 << 11 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (q) {
-    word = word | 0x40000000;
+    word |= 0x40000000;
   }
   if (u) {
-    word = word | 0x20000000;
+    word |= 0x20000000;
   }
   return arm64_le32(buf, word);
 }
@@ -2183,7 +2183,7 @@ function arm64_vecpermute(buf: i32[], rd: i32, rn: i32, rm: i32, opc: i32, size:
   let word: i64 = 0x0e000800 | (size & 3) as i64 << 22 | (rm & 31) as i64 << 16
     | (opc & 7) as i64 << 12 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (q) {
-    word = word | 0x40000000;
+    word |= 0x40000000;
   }
   return arm64_le32(buf, word);
 }
@@ -2451,7 +2451,7 @@ function arm64_vec_imm5(size: i32, index: i32): i32 {
 function arm64_veccopy(buf: i32[], base: i64, rd: i32, rn: i32, imm5: i32, q: boolean): i32[] {
   let word = base | (imm5 & 31) as i64 << 16 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (q) {
-    word = word | 0x40000000;
+    word |= 0x40000000;
   }
   return arm64_le32(buf, word);
 }
@@ -2466,10 +2466,10 @@ function arm64_vecmovi(buf: i32[], rd: i32, imm8: i32, cmode: i32, q: boolean, o
   let defgh = (imm8 & 31) as i64;
   let word = 0x0f000400 | abc << 16 | (cmode & 15) as i64 << 12 | defgh << 5 | (rd & 31) as i64;
   if (q) {
-    word = word | 0x40000000;
+    word |= 0x40000000;
   }
   if (op) {
-    word = word | 0x20000000;
+    word |= 0x20000000;
   }
   return arm64_le32(buf, word);
 }
@@ -2477,7 +2477,7 @@ function arm64_vecmovi(buf: i32[], rd: i32, imm8: i32, cmode: i32, q: boolean, o
 function arm64_vecldst1(buf: i32[], base: i64, rt: i32, rn: i32, size: i32, q: boolean): i32[] {
   let word = base | (size & 3) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
   if (q) {
-    word = word | 0x40000000;
+    word |= 0x40000000;
   }
   return arm64_le32(buf, word);
 }
@@ -2486,7 +2486,7 @@ function arm64_vecext(buf: i32[], rd: i32, rn: i32, rm: i32, index: i32, q: bool
   let word: i64 = 0x2e000000 | (rm & 31) as i64 << 16 | (index & 15) as i64 << 11
     | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (q) {
-    word = word | 0x40000000;
+    word |= 0x40000000;
   }
   return arm64_le32(buf, word);
 }
@@ -2569,10 +2569,10 @@ function arm64_vectbl(buf: i32[], rd: i32, list: i32, rm: i32, q: boolean, tbx: 
   let word: i64 = 0x0e000000 | (rm & 31) as i64 << 16 | (list >> 5 & 3) as i64 << 13
     | (list & 31) as i64 << 5 | (rd & 31) as i64;
   if (tbx) {
-    word = word | 0x1000;
+    word |= 0x1000;
   }
   if (q) {
-    word = word | 0x40000000;
+    word |= 0x40000000;
   }
   return arm64_le32(buf, word);
 }
@@ -2581,10 +2581,10 @@ function arm64_vecacross(buf: i32[], rd: i32, rn: i32, opcode: i32, size: i32, q
   let word: i64 = 0x0e300800 | (size & 3) as i64 << 22
     | (opcode & 31) as i64 << 12 | (rn & 31) as i64 << 5 | (rd & 31) as i64;
   if (q) {
-    word = word | 0x40000000;
+    word |= 0x40000000;
   }
   if (u) {
-    word = word | 0x20000000;
+    word |= 0x20000000;
   }
   return arm64_le32(buf, word);
 }
@@ -7143,7 +7143,7 @@ function arm64_gas_emit_condcmp(own a: Arm64Asm, mnem: string, ops: string[]): A
   let base = arm64_condsel_base(mnem);
   let rm5 = 0;
   if (!arm64_gas_data_gp(ops[1])) {
-    base = base | 0x800;
+    base |= 0x800;
     rm5 = arm64_gas_small_imm(ops[1]);
   } else {
     rm5 = arm64_gas_reg(ops[1]);
@@ -7245,7 +7245,7 @@ function arm64_gas_emit_pair(own a: Arm64Asm, mnem: string, ops: string[], lm: A
     scale = 16;
   }
   if (mnem == "ldp") {
-    base = base | 0x00400000;
+    base |= 0x00400000;
   }
   let m = arm64_gas_mem_at(ops, 2, lm);
   let off = m.off;
@@ -7313,7 +7313,7 @@ function arm64_gas_emit_fcmp(own a: Arm64Asm, mnem: string, ops: string[]): Arm6
   }
   let rm = 0;
   if (ops[1].len() > 0 && ops[1][0] == b'#') {
-    opc = opc | 0x08;
+    opc |= 0x08;
   } else {
     rm = arm64_gas_reg(ops[1]);
   }
@@ -7554,7 +7554,7 @@ function arm64_gas_emit_movwide(own a: Arm64Asm, mnem: string, ops: string[]): A
           mvsh = hw;
           let shifted = mvmag >> hw;
           if (mvimm < 0) {
-            mvimm = 0 - (shifted as i32 + 1);
+            mvimm = -(shifted as i32 + 1);
           } else {
             mvimm = shifted as i32;
           }
@@ -7843,10 +7843,10 @@ function arm64_gas_emit_multi(own a: Arm64Asm, mnem: string, ops: string[], lm: 
   let word: i64 = 0x0c000000 | arm64_multi_opcode(arm64_structures(mnem), l.count) as i64 << 12
     | (arm64_gas_arr_size(l.arr) & 3) as i64 << 10 | (arm64_gas_mem_at(ops, 1, lm).base & 31) as i64 << 5 | (l.first & 31) as i64;
   if (mnem[0] == b'l') {
-    word = word | 0x400000;
+    word |= 0x400000;
   }
   if (arm64_gas_arr_q(l.arr)) {
-    word = word | 0x40000000;
+    word |= 0x40000000;
   }
   if (ops.len() == 3) {
     word = word | 0x800000 | 0x1f0000;
@@ -9626,7 +9626,7 @@ function macho_base_vaddr(): i64 {
 }
 
 function macho_align_up(n: i32, a: i32): i32 {
-  return n + a - 1 & 0 - a;
+  return n + a - 1 & -a;
 }
 
 function macho_dylinker_path(): string {
@@ -9817,7 +9817,7 @@ function macho_uleb(buf: i32[], v: i32): i32[] {
   let n = v;
   while (n >= 128) {
     buf = buf.append(n & 127 | 128);
-    n = n >> 7;
+    n >>= 7;
   }
   return buf.append(n & 127);
 }

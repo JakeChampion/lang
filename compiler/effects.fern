@@ -303,27 +303,27 @@ function solve(g: Graph, v: Vocab, use_indirect: boolean): (i64[], i64) {
   let n = g.funcs.len();
   let direct: i64[] = [];
   for k in 0..n {
-    let row: i64 = 0i64;
+    let row = 0i64;
     let b = g.builtin_at[k];
     while (b < g.builtin_at[k + 1]) {
-      row = row | bit_of(v, g.builtins[b]);
+      row |= bit_of(v, g.builtins[b]);
       b += 1;
     }
     direct = direct.append(row);
   }
-  let seed: i64 = 0i64;
+  let seed = 0i64;
   for b in g.esc_builtins {
-    seed = seed | bit_of(v, b);
+    seed |= bit_of(v, b);
   }
   let rows = direct;
-  let indirect: i64 = 0i64;
+  let indirect = 0i64;
   let changed = true;
   while (changed) {
     changed = false;
     let ind = seed;
     for e in 0..n {
       if (g.escaping[e]) {
-        ind = ind | rows[e];
+        ind |= rows[e];
       }
     }
     if (ind != indirect) {
@@ -333,11 +333,11 @@ function solve(g: Graph, v: Vocab, use_indirect: boolean): (i64[], i64) {
     for f in 0..n {
       let row = direct[f];
       if (use_indirect && g.indirect[f]) {
-        row = row | indirect;
+        row |= indirect;
       }
       let c = g.edge_at[f];
       while (c < g.edge_at[f + 1]) {
-        row = row | rows[g.edges[c]];
+        row |= rows[g.edges[c]];
         c += 1;
       }
       if (row != rows[f]) {

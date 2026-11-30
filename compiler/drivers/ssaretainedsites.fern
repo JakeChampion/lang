@@ -122,7 +122,7 @@ pub function pressure(row: ssaprepare.Emitted): void {
 pub function spill_address(row: ssaprepare.Emitted, home: i32): string {
   let a = row.allocation;
   let slot = ssa.spill_slot(home);
-  let offset = 0 - 8 * (slot + 1) - a.save_bytes;
+  let offset = -(8 * (slot + 1)) - a.save_bytes;
   if (row.context.architecture == "arm64") {
     let record = if (a.frame_record_bytes > 16) { 16 } else { 0 };
     return "[sp, #" + (a.frame_bytes + a.save_bytes + offset + record).to_string() + "]";

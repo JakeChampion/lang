@@ -503,7 +503,7 @@ function trips_while(op: string, side: i32, bound: i64, c: Counted, on_true: boo
       return trips;
     }
     trips += 1;
-    v = v + c.step as i64;
+    v += c.step as i64;
   }
   return -1;
 }

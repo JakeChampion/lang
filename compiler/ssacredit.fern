@@ -341,9 +341,9 @@ pub function check(f: ssa.SFunc, boundary: Boundary): Verdict {
   if (f.takes_env) {
     return verdict(f, 2, -1, "closure environment not admitted");
   }
-  let count: i64 = 0i64;
+  let count = 0i64;
   for b in f.blocks {
-    count = count + b.insts.len() as i64;
+    count += b.insts.len() as i64;
   }
   if (count > 2147483647i64 - f.nparams as i64) {
     return verdict(f, 3, -1, "instruction count overflow");

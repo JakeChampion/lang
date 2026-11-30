@@ -659,7 +659,7 @@ pub function result_word_masks(f: SFunc, ops: ir.Op[]): i32[] {
       if (result_word(ins)) {
         let slot = ops[ins.imm].i32_imm;
         if (slot >= 0 && slot < 3) {
-          held = held | 1 << slot;
+          held |= 1 << slot;
         }
         row = row.with(k, held);
       } else if (inst_is_call(ins)) {
@@ -3591,7 +3591,7 @@ function unused_saved_reg(a: Alloc, saved: i32[], first: i32, last: i32): i32 {
   for v in 0..a.reg_of.len() {
     let r = a.reg_of[v];
     if (r >= 0 && r < 32 && a.lo[v] <= last && a.hi[v] >= first) {
-      busy = busy | 1 << r;
+      busy |= 1 << r;
     }
   }
   for r in saved {
@@ -3935,7 +3935,7 @@ pub function live_masks(alloc: Alloc, nregs: i32, at: i32[], skip: i32[]): i32[]
         active = active.with(kept, v);
         kept += 1;
         if (v != skip[k]) {
-          mask = mask | 1 << alloc.reg_of[v];
+          mask |= 1 << alloc.reg_of[v];
         }
       }
     }
@@ -4649,12 +4649,12 @@ function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32)
     let b = n - 1;
     while (b >= 0) {
       for w in 0..words {
-        let out: i64 = 0i64;
+        let out = 0i64;
         if (sites.succ_a[b] >= 0) {
-          out = out | live_in[sites.succ_a[b] * words + w];
+          out |= live_in[sites.succ_a[b] * words + w];
         }
         if (sites.succ_b[b] >= 0) {
-          out = out | live_in[sites.succ_b[b] * words + w];
+          out |= live_in[sites.succ_b[b] * words + w];
         }
         let next = uses[b * words + w] | out & (kills[b * words + w] ^ all);
         if (next != live_in[b * words + w]) {
@@ -5730,7 +5730,7 @@ function identity_operand(ins: SInst, defs: SInst[]): i32 {
     }
     return -1;
   }
-  let unit: i64 = 0i64;
+  let unit = 0i64;
   if (k == ir.K_MUL) {
     unit = 1i64;
   }
@@ -8156,7 +8156,7 @@ function span_below(defs: SInst[], lo: i32, base: i32): i32 {
   if (c.kind_tag != CONST_INT) {
     return -1;
   }
-  let s = if (l.ir_kind == ir.K_SUB) { c.imm } else if (l.ir_kind == ir.K_ADD) { 0 - c.imm } else { -1 };
+  let s = if (l.ir_kind == ir.K_SUB) { c.imm } else if (l.ir_kind == ir.K_ADD) { -c.imm } else { -1 };
   return if (s >= 0 && s <= 65536) { s } else { -1 };
 }
 
@@ -9372,7 +9372,7 @@ function earlier_shapes(f: SFunc, stored: boolean[]): i32[] {
   let insts = 1;
   for b in 0..n {
     first = first.with(b, insts);
-    insts = insts + f.blocks[b].insts.len();
+    insts += f.blocks[b].insts.len();
     if (f.blocks[b].preds.len() == 1) {
       let pb = position_of(at, f.blocks[b].preds[0]);
       if (pb >= 0 && pb < b) {
@@ -9829,7 +9829,7 @@ function const_facts(c: i64): i32 {
     out = EXT_I32;
   }
   if (c >= 0i64 && c <= 4294967295i64) {
-    out = out | EXT_U32;
+    out |= EXT_U32;
   }
   return out;
 }
@@ -9844,7 +9844,7 @@ function fact_of(facts: i32[], v: i32): i32 {
 function shared_facts(facts: i32[], args: i32[], from: i32): i32 {
   let out = EXT_BYTE;
   for i in from..args.len() {
-    out = out & fact_of(facts, args[i]);
+    out &= fact_of(facts, args[i]);
   }
   return out;
 }
@@ -9866,7 +9866,7 @@ function binary_facts(f: SFunc, def_b: i32[], def_k: i32[], facts: i32[], ins: S
   if (ins.ir_kind == ir.K_SHR_U && (source & EXT_U32) != 0) {
     let result = source | narrowed_facts(f, def_b, def_k, ins.args[1]);
     if (ins.imm == 64) {
-      result = result | shifted_facts(f, def_b, def_k, ins.args[1]);
+      result |= shifted_facts(f, def_b, def_k, ins.args[1]);
     }
     return result;
   }

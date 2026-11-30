@@ -5217,7 +5217,7 @@ function loop_leave(l: CopyLoop, s: CopySplice, acc1: i32): Copied {
   s = i1.s;
   let latch = s.id;
   s = sp_close(s, ssa.t_br(l.head));
-  let header: ssa.SBlock = ssa.SBlock { id: l.head, preds: [l.pre, latch], term: ssa.t_brif(l.cond, l.head + 1, l.exit), insts: [
+  let header = ssa.SBlock { id: l.head, preds: [l.pre, latch], term: ssa.t_brif(l.cond, l.head + 1, l.exit), insts: [
     ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.i, args: [l.zero, i1.value], imm: 0, str: "" },
     ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.acc, args: [l.acc0, acc1], imm: 0, str: "" },
     ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: l.cond, args: [l.i, l.n], imm: 0, str: "<" },
@@ -5769,9 +5769,9 @@ function hole_list(holes: i32[]): string {
   let out = "";
   for k in 0..holes.len() {
     if (k > 0) {
-      out = out + ",";
+      out += ",";
     }
-    out = out + util.i32_to_string(holes[k]);
+    out += util.i32_to_string(holes[k]);
   }
   return out;
 }

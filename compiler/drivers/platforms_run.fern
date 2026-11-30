@@ -212,7 +212,7 @@ function main(): i32 {
     return 40;
   }
 
-  let method: string = "struct S { n: i32 }\nfunction (s: S) stat(): i32 { return s.n; }\nfunction main(): i32 { let s: S = S { n: 1 }; return s.stat(); }\n";
+  let method = "struct S { n: i32 }\nfunction (s: S) stat(): i32 { return s.n; }\nfunction main(): i32 { let s: S = S { n: 1 }; return s.stat(); }\n";
   if (count(method, "wasm32-wasi") != 0) {
     return 41;
   }

@@ -637,7 +637,7 @@ function check_struct_declarations(): test.TestOutcome {
 }
 
 function check_struct_literals(): test.TestOutcome {
-  let srcL: string = "let p = Point { x: 3, y: 4 }; return 0;";
+  let srcL = "let p = Point { x: 3, y: 4 }; return 0;";
   let progL = parser.parse_program(lexer.tokenize(srcL));
   match (progL[0]) {
     ast.StmtVar(v) => {
