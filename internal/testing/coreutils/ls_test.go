@@ -180,6 +180,17 @@ func lsCases(t *testing.T) []invocation {
 		for _, style := range []string{"shell", "shell-always", "shell-escape", "shell-escape-always"} {
 			cases = append(cases, invocation{name: "quoted-names-" + style, dir: quoted, args: []string{"--quoting-style=" + style}})
 		}
+		// Only the shell, shell-escape and c-maybe styles align a name
+		// that has no quotes. A name can start with a quote character.
+		quote1st := t.TempDir()
+		for _, name := range []string{`"dq`, "'sq", "plain", "x"} {
+			if err := os.WriteFile(filepath.Join(quote1st, name), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, args := range [][]string{{"-qC", "-w", "40"}, {"-qx", "-w", "40"}, {"-ql"}, {"-C", "-w", "40", "--quoting-style=shell"}} {
+			cases = append(cases, invocation{name: "quote-first-byte" + strings.Join(args, ""), dir: quote1st, args: args})
+		}
 		cases = append(cases, utf8NameCases(t)...)
 	}
 	return cases
