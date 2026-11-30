@@ -17,7 +17,7 @@ The mode itself is described in `docs/SANITIZER.md`, the allocator in [ALLOCATOR
 | heap buffer overflow, between two blocks | a release, an allocation or the census at exit finds that the link record after a redzone fails its check | `fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)`, a backtrace, exit 124 |
 | misaligned atomic | an `__atomic_*` builtin gets an address that is not a multiple of 8 | `fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of 8)`, a backtrace, exit 124 |
 | second context | a context that does not own the heap allocates, releases or counts a block | `fern-sanitizer: second context (a thread or stack that does not own the heap used it)`, a backtrace, exit 124 |
-| leak census | `main` returns with live bytes | `fern-sanitizer: leak <K> bytes in <N> blocks`. A run that `exit()` ends gets no verdict, because the frames above the call are never unwound. |
+| leak census | `main` returns with live bytes | `fern-sanitizer: leak <K> bytes in <N> blocks`, then one line for each shape that leaked, on the native targets and on wasm (`TestSelfHostSanitizeCensusNamesTheShape`, `TestWasmSanitizeCensusNamesTheShape`). A run that `exit()` ends gets no verdict, because the frames above the call are never unwound. |
 
 A clean run prints nothing, keeps its exit code and its output, and is the whole pass condition.
 Each fatal report goes through `__fern_report`, the same path as a bounds or arena abort. The cause and the frame-pointer backtrace locate the fault, and `-g` resolves the addresses to functions.
@@ -37,7 +37,7 @@ The suites that pin the detectors run on both native targets and under the sanit
 - A write in the class past the request of a block that is never released. The leak census at exit reads the redzone after the class of each live block, on the native targets and on wasm. It does not read the words of the class past the request, because a string grows into those words.
 - An uninitialised raw read. Under `-sanitize` a fresh raw block holds the poison pattern, so the read gives the same value on each run. Nothing reports the read, because the sanitizer has no shadow memory to tell a written byte from an unwritten one.
 - A misaligned ordinary raw access. The native targets accept a misaligned `__load_*` and `__store_*`. Under `-sanitize` on a hosted target, each `__atomic_*` builtin checks that its address is a multiple of 8. A misaligned address reports `fern-sanitizer: misaligned atomic` with exit 124 (`TestSelfHostSanitizeMisalignedAtomic`, and `TestArm64DarwinSanitize` on Apple Silicon). A kernel image has no check, because the report needs a host.
-- A reference cycle. The census reports it as live bytes without attribution.
+- A reference cycle. The census names the shapes of its blocks, but not which of them make the cycle.
 - A stale reference that is only read through raw builtins, which is the first case again.
 
 Each of these needs shadow memory, which tracks a state per byte of the arena, or redzones, which cost space per block.
