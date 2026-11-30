@@ -3,17 +3,7 @@ import "./parser";
 import "./util";
 
 // Values stay separate from the source AST so diagnostics retain literal positions.
-pub struct IntValue { value: i64 }
-
-pub struct FloatValue { value: f64 }
-
-pub struct BoolValue { value: boolean }
-
-pub struct StringValue { value: string }
-
-pub struct Aggregate {  }
-
-pub type Scalar = IntValue | FloatValue | BoolValue | StringValue | Aggregate;
+pub enum Scalar { IntValue(i64), FloatValue(f64), BoolValue(boolean), StringValue(string), Aggregate }
 
 // A definite error is reported at once. Any other error waits for the type
 // check, because an ill-typed initializer is a type error.
@@ -23,7 +13,7 @@ pub type Scalar = IntValue | FloatValue | BoolValue | StringValue | Aggregate;
 pub struct Value { data: Scalar, error: string, definite: boolean, size: i32, code: string }
 
 function empty(): Value {
-  return Value { data: Aggregate {  }, error: "", definite: false, size: 1, code: "" };
+  return Value { data: Aggregate, error: "", definite: false, size: 1, code: "" };
 }
 
 function fail(message: string): Value {
@@ -79,15 +69,15 @@ function number(v: i64, ty: string): Value {
   if (ty == "u8") {
     n = (v as u8) as i64;
   }
-  return Value { ...empty(), data: IntValue { value: n } };
+  return Value { ...empty(), data: IntValue(n) };
 }
 
 function floating(v: f64): Value {
-  return Value { ...empty(), data: FloatValue { value: v } };
+  return Value { ...empty(), data: FloatValue(v) };
 }
 
 function logical(v: boolean): Value {
-  return Value { ...empty(), data: BoolValue { value: v } };
+  return Value { ...empty(), data: BoolValue(v) };
 }
 
 function unsigned(ty: string): boolean {
@@ -359,7 +349,7 @@ function joined(a: string, b: string): Value {
   if (a.len() + b.len() > MAX_CONST_STRING) {
     return refuse("string of more than " + util.i32_to_string(MAX_CONST_STRING) + " bytes in constant expression");
   }
-  return Value { ...empty(), data: StringValue { value: a + b } };
+  return Value { ...empty(), data: StringValue(a + b) };
 }
 
 function string_binary(op: string, a: string, b: string): Value {
@@ -386,29 +376,29 @@ function binary_values(op: string, left: Scalar, right: Scalar, ty: string): Val
   match (left) {
     StringValue(s) => {
       if let StringValue(t) = right {
-        return string_binary(op, s.value, t.value);
+        return string_binary(op, s, t);
       }
       return fail("binary `" + op + "` between string and non-string is not a constant expression");
     },
     BoolValue(s) => {
       if let BoolValue(t) = right {
-        return bool_binary(op, s.value, t.value);
+        return bool_binary(op, s, t);
       }
       return fail("binary `" + op + "` between bool and non-bool is not a constant expression");
     },
     FloatValue(s) => {
       if let FloatValue(t) = right {
-        return float_binary(op, s.value, t.value);
+        return float_binary(op, s, t);
       }
       return fail("binary `" + op + "` mixes float with non-float; conversions must be explicit even in constants");
     },
     IntValue(s) => {
       if let IntValue(t) = right {
-        return integer_binary(op, s.value, t.value, ty);
+        return integer_binary(op, s, t, ty);
       }
       return fail("binary `" + op + "` operands aren't both numbers");
     },
-    Aggregate(_) => {
+    Aggregate => {
       return fail("binary `" + op + "` operands aren't both numbers");
     }
   }
@@ -422,17 +412,17 @@ function checked_negate(v: Value, ty: string): Option[Value] {
   let IntValue(n) = v.data else {
     return None;
   };
-  let out = !holds(n.value, ty) || !holds(-n.value, ty);
+  let out = !holds(n, ty) || !holds(-n, ty);
   if (ty == "u64") {
-    out = n.value != 0;
+    out = n != 0;
   }
   if (ty == "i64") {
-    out = n.value == I64_MIN;
+    out = n == I64_MIN;
   }
-  if (!out || !holds(n.value, ty)) {
+  if (!out || !holds(n, ty)) {
     return None;
   }
-  return Some(leaves("-(" + shown(n.value, ty) + ")", ty));
+  return Some(leaves("-(" + shown(n, ty) + ")", ty));
 }
 
 function unary(op: string, v: Value, ty: string): Value {
@@ -441,22 +431,22 @@ function unary(op: string, v: Value, ty: string): Value {
   }
   if (op == "-") {
     if let IntValue(n) = v.data {
-      return number(-n.value, ty);
+      return number(-n, ty);
     }
     if let FloatValue(n) = v.data {
-      return floating(-n.value);
+      return floating(-n);
     }
     return fail("unary `-` requires a number or float operand");
   }
   if (op == "!") {
     if let BoolValue(b) = v.data {
-      return logical(!b.value);
+      return logical(!b);
     }
     return fail("unary `!` requires a boolean operand");
   }
   if (op == "~") {
     if let IntValue(n) = v.data {
-      return number(n.value ^ -1i64, ty);
+      return number(n ^ -1i64, ty);
     }
     return fail("unary `~` requires an integer operand");
   }
@@ -515,7 +505,7 @@ pub function evaluate(e: ast.Expr, ty: parser.TypeRef, names: string[], values: 
       return logical(b.value);
     },
     ast.ExprString(s) => {
-      return Value { ...empty(), data: StringValue { value: s.value } };
+      return Value { ...empty(), data: StringValue(s.value) };
     },
     ast.ExprIdent(id) => {
       return earlier_value(id.name, names, values);
@@ -556,7 +546,7 @@ pub function settle(v: Value, ty: string): Value {
     if (ty == "f32" || ty == "f64") {
       return fail("declared type " + ty + " does not match initialiser type i32");
     }
-    return number(n.value, ty);
+    return number(n, ty);
   }
   if let FloatValue(n) = v.data {
     if (integer_type(ty)) {
@@ -570,8 +560,8 @@ pub function settle(v: Value, ty: string): Value {
 // value that the type does not hold is E047, as it is at the read.
 pub function settle_folded(v: Value, ty: string): Value {
   if let IntValue(n) = v.data {
-    if (v.error.len() == 0 && integer_type(ty) && !holds(n.value, ty)) {
-      return Value { ...refuse("literal " + util.i64_to_string(n.value) + " does not fit in " + ty), code: "E047" };
+    if (v.error.len() == 0 && integer_type(ty) && !holds(n, ty)) {
+      return Value { ...refuse("literal " + util.i64_to_string(n) + " does not fit in " + ty), code: "E047" };
     }
   }
   return settle(v, ty);
