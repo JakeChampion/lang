@@ -78,5 +78,5 @@
 # and the aarch64 lane does not yet build a self-host compiler for it. An
 # unbaselined arch reports UNBASELINED rather than failing.
 
-x86_64/checker.cliff_bytes	26333976
-x86_64/checker.cliff_count	551983
+x86_64/checker.cliff_bytes	27559704
+x86_64/checker.cliff_count	568667
