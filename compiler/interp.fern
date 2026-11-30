@@ -1831,7 +1831,7 @@ function cell_scalar_text(h: usize, v: Value): boolean {
       cell_bits_text(h, tag, vint_as_i64(v));
     },
     VBool(b) => {
-      let bits: i64 = 0i64;
+      let bits = 0i64;
       if (b.v) {
         bits = 1i64;
       }
@@ -1948,7 +1948,7 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
       buf_push_byte(h, 97);
       cell_hex_text(h, edges.len() as i64);
       cell_hex_text(h, a.offset as i64);
-      let view: i64 = 0i64;
+      let view = 0i64;
       if (a.view) {
         view = 1i64;
       }
@@ -2064,7 +2064,7 @@ function cell_scalar_value(tag: i32, bits: i64): Value {
 
 function cell_hex_value(s: string, at: Cell[i32]): i64 {
   let i = at.get();
-  let bits: i64 = 0i64;
+  let bits = 0i64;
   for j in 0..16 {
     let digit = s[i + j] as i32 - 48;
     if (digit > 9) {
@@ -2754,7 +2754,7 @@ function enosys_errno(): i32 {
 }
 
 function host_enosys(): Value {
-  return v_int(0 - enosys_errno());
+  return v_int(-enosys_errno());
 }
 
 function enosys_error(path: string): Value {
@@ -2982,7 +2982,7 @@ function integer_lanes_load(width: i32, kind: i32, a: VArr, at: i32): Value {
   for i in 0..128 / width {
     let x = 0i64;
     for k in 0..size {
-      x = x | (vint_as_i64(arr_at(a, at + i * size + k)) & 255i64) << (8 * k) as i64;
+      x |= (vint_as_i64(arr_at(a, at + i * size + k)) & 255i64) << (8 * k) as i64;
     }
     bits = bits.append(x);
   }
@@ -3115,7 +3115,7 @@ function integer_lanes_raw(verb: string, width: i32, kind: i32, args: Value[]): 
       for i in 0..128 / width {
         let x = 0i64;
         for k in 0..size {
-          x = x | __load_u8(address + (i * size + k) as usize) as i64 << (8 * k) as i64;
+          x |= __load_u8(address + (i * size + k) as usize) as i64 << (8 * k) as i64;
         }
         bits = bits.append(x);
       }
@@ -3149,7 +3149,7 @@ function integer_lanes_single(verb: string, l: VLanes, args: Value[]): Value {
   }
   let mask = 0;
   for i in 0..l.bits.len() {
-    mask = mask | (l.bits[i] >> (l.width - 1) as i64 & 1i64) as i32 << i;
+    mask |= (l.bits[i] >> (l.width - 1) as i64 & 1i64) as i32 << i;
   }
   return v_int(mask);
 }
@@ -3490,7 +3490,7 @@ function call_lane_op(verb: string, width: i32, args: Value[]): Value {
     let k = 0;
     while (k < ls[0].bits.len()) {
       if ((ls[0].bits[k] & lane_sign(width)) != 0) {
-        mask = mask | 1 << k;
+        mask |= 1 << k;
       }
       k += 1;
     }
@@ -4856,7 +4856,7 @@ function checked_narrow(op: string, a: i64, b: i64, signed: boolean, width: i64)
   let minv: i64 = 0;
   let maxv: i64 = (1 as i64 << width) - 1;
   if (signed) {
-    minv = 0 - (1 as i64 << width - 1);
+    minv = -(1 as i64 << width - 1);
     maxv = (1 as i64 << width - 1) - 1;
   }
   let exact: i64 = 0;
@@ -5520,16 +5520,16 @@ function bitwise_not(ov: Value): Value {
 function eval_unary_neg(ov: Value): Value {
   match (ov) {
     VInt(i) => {
-      return v_int(0 - i.v);
+      return v_int(-i.v);
     },
     VInt64(i) => {
       if (i.ptr) {
-        return v_usize(0 - unpack_i64(i));
+        return v_usize(-unpack_i64(i));
       }
-      return v_wide(0 - unpack_i64(i), i.unsigned);
+      return v_wide(-unpack_i64(i), i.unsigned);
     },
     VUint(u) => {
-      return v_uint(0 - u.v);
+      return v_uint(-u.v);
     },
     VFloat(f) => {
       return v_float(-f.v);
@@ -8044,7 +8044,7 @@ function call_aes_gcm_into(heap: interpheap.Heap, name: string, args: Value[]): 
   let out = aesref.gcm(bs[0], bs[1], nonce, sub_bytes(buf, aad_at as i32, aad_n as i32), sub_bytes(buf, d, m), seal);
   let diff: u8 = 0;
   for i in 0..16 {
-    diff = diff | out[m + i] ^ buf[d + m + i];
+    diff |= out[m + i] ^ buf[d + m + i];
   }
   for i in 0..m {
     buf = buf.with(d + i, out[i]);
@@ -8475,7 +8475,7 @@ function call_chacha20_poly1305_into(heap: interpheap.Heap, name: string, args: 
   let want = chacha20_poly1305_tag(otk, aad, sub_bytes(buf, d, m));
   let diff: u8 = 0;
   for i in 0..16 {
-    diff = diff | want[i] ^ buf[d + m + i];
+    diff |= want[i] ^ buf[d + m + i];
   }
   buf = chacha20_xor(bs[0], next, buf, d, m);
   let verdict: u8 = if (diff == 0) { 0 } else { 1 };
@@ -8533,12 +8533,12 @@ function call_aes_gcm(heap: interpheap.Heap, name: string, args: Value[]): Value
 }
 
 function crc32_cksum_byte(crc: i32, b: i32): i32 {
-  crc = crc ^ b << 24;
+  crc ^= b << 24;
   for k in 0..8 {
     if (crc < 0) {
       crc = crc << 1 ^ 0x04c11db7;
     } else {
-      crc = crc << 1;
+      crc <<= 1;
     }
   }
   return crc;
@@ -8550,7 +8550,7 @@ function crc32_ieee_byte(crc: i32, b: i32): i32 {
     if ((c & 1) != 0) {
       c = c >> 1 ^ 0xedb88320;
     } else {
-      c = c >> 1;
+      c >>= 1;
     }
   }
   return c as i32;
@@ -8775,9 +8775,9 @@ function call_byte_reduction(name: string, args: Value[]): Value {
         if (bsd) {
           sum = (sum >> 1 | sum << 15) & 0xffff;
         }
-        sum = sum + vint_bits(arr_at(a, i)) as u32;
+        sum += vint_bits(arr_at(a, i)) as u32;
         if (bsd) {
-          sum = sum & 0xffff;
+          sum &= 0xffff;
         }
         i += 1;
       }
@@ -9518,7 +9518,7 @@ function call_buf_builtin(heap: interpheap.Heap, name: string, args: Value[]): V
 }
 
 function str_hash_word(s: string, at: i32, n: i32): i64 {
-  let w: i64 = 0i64;
+  let w = 0i64;
   let k = n - 1;
   while (k >= 0) {
     w = w << 8i64 | s[at + k] as i64;
@@ -9817,11 +9817,11 @@ function builtin_str_hash(args: Value[]): Value {
       h = (h ^ str_hash_word(hs, 0, hn)) * 1099511628211i64;
     }
   }
-  h = h ^ (h as u64 >> 33u64) as i64;
-  h = h * -49064778989728563i64;
-  h = h ^ (h as u64 >> 33u64) as i64;
-  h = h * -4265267296055464877i64;
-  h = h ^ (h as u64 >> 33u64) as i64;
+  h ^= (h as u64 >> 33u64) as i64;
+  h *= -49064778989728563i64;
+  h ^= (h as u64 >> 33u64) as i64;
+  h *= -4265267296055464877i64;
+  h ^= (h as u64 >> 33u64) as i64;
   return v_int(str_hash_low32(h));
 }
 
@@ -9883,7 +9883,7 @@ function builtin_memchr(name: string, args: Value[]): Value {
         let si = 0;
         let sacc = 0;
         while (si < s.v.len()) {
-          sacc = sacc + s.v[si] as i32;
+          sacc += s.v[si] as i32;
           si += 1;
         }
         return v_int(sacc);

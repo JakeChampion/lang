@@ -102,7 +102,7 @@ pub function address(s: machineword.State, op: isa.Op, request: i32, cell: (mach
     if (!machineword.unsigned(index) || index.low.identity > 64) {
       return -1;
     }
-    offset = offset + index.low.identity * (op.scale as i64);
+    offset += index.low.identity * (op.scale as i64);
   }
   return cell(s.regs[op.base], offset, op.width, request);
 }

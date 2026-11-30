@@ -3305,7 +3305,7 @@ function tcp_listen_wat(name: string, params: string, with_backlog: boolean): st
     o = o + "    (call $__fern_wasi_tcp_start_bind (local.get $sock) (call $__fern_network_handle)\n" + ip_flat_words() + "      (local.get $ret))\n";
     o += tcp_listen_step("");
   } else {
-    o = o + tcp_listen_step("(call $__fern_wasi_tcp_start_bind (local.get $sock) (call $__fern_network_handle)\n"
+    o += tcp_listen_step("(call $__fern_wasi_tcp_start_bind (local.get $sock) (call $__fern_network_handle)\n"
       + "      (i32.const 0) (local.get $port)\n"
       + "      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)\n"
       + "      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)\n"
@@ -7384,7 +7384,7 @@ function crc32_ieee_table_bytes(): string {
       if ((c & 1) != 0) {
         c = c >> 1 ^ 0xedb88320;
       } else {
-        c = c >> 1;
+        c >>= 1;
       }
     }
     t = t.append(c);

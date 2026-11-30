@@ -78,7 +78,7 @@ function uleb(out0: u8[], v: i32): u8[] {
   let x = v;
   while (x >= 128) {
     out = util.put_u8(out, x & 127 | 128);
-    x = x >> 7;
+    x >>= 7;
   }
   return util.put_u8(out, x);
 }
@@ -88,7 +88,7 @@ function sleb(out0: u8[], v: i32): u8[] {
   let x = v;
   while (true) {
     let b = x & 127;
-    x = x >> 7;
+    x >>= 7;
     if (x == 0 && (b & 64) == 0 || x == -1 && (b & 64) != 0) {
       return util.put_u8(out, b);
     }

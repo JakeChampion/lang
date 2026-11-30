@@ -39,7 +39,7 @@ function rows(first: i32, count: i32, masks: i32[]): i32[][] {
       eprint("SSA fixed-register table: mask outside register range");
       exit(3);
     }
-    any = any | mask;
+    any |= mask;
   }
   let zero = __alloc_i32(masks.len() + 1);
   let out: i32[][] = [];

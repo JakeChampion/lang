@@ -1261,19 +1261,19 @@ function no_tries(n: i32): Tries {
 function packed_flags(at: i32, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], words: boolean[]): u8 {
   let out = 32u8;
   if (ready[at]) {
-    out = out | 1u8;
+    out |= 1u8;
   }
   if (ctors[at]) {
-    out = out | 2u8;
+    out |= 2u8;
   }
   if (shared[at]) {
-    out = out | 4u8;
+    out |= 4u8;
   }
   if (small[at]) {
-    out = out | 8u8;
+    out |= 8u8;
   }
   if (words[at]) {
-    out = out | 16u8;
+    out |= 16u8;
   }
   return out;
 }
@@ -2828,7 +2828,7 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
   let d0 = e0.defs;
   let nv = e0.base + e0.added.len();
   let pb = d0.blocks[x];
-  let cur: Walk = Walk {
+  let cur = Walk {
     e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ssa.no_inst()), blocks: d0.blocks.append(pb) }, added: e0.added.append(ty) },
     value: -1, phis: w.phis.append(x), parts: w.parts.append(nv),
   };

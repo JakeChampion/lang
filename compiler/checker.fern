@@ -29577,7 +29577,7 @@ function ow_decls(mod: parser.Module, snames: util.NameIndex): OwnDecls {
   for alias in mod.aliases {
     alias_names = alias_names.append(alias.name);
   }
-  let dx: OwnDecls = OwnDecls { structs: structs, struct_keys: util.name_index(keys), struct_rows: rows, alias_names: util.name_index(alias_names), aliases: mod.aliases, snames: snames, consuming: util.name_index(names), no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]) };
+  let dx = OwnDecls { structs: structs, struct_keys: util.name_index(keys), struct_rows: rows, alias_names: util.name_index(alias_names), aliases: mod.aliases, snames: snames, consuming: util.name_index(names), no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]) };
   return ow_classify_decls(dx, decl_names);
 }
 

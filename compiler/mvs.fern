@@ -113,7 +113,7 @@ pub function parse_index(src: string): Result[Index, string] {
     let val: string = slice_unchecked(line, eq + 1, line.len()).to_owned().trim();
     match (parse_source(val)) {
       Ok(src) => {
-        let entry: Entry = Entry { pkg: pkg, ver: ver, src: src };
+        let entry = Entry { pkg: pkg, ver: ver, src: src };
         let key: string = pkg + "\n" + ver;
         match (positions.get(key)) {
           Some(at) => {
@@ -267,7 +267,7 @@ function vers_list(vs: string[]): string {
 }
 
 pub function begin(roots: Req[], bans: Ban[], ix: Index): State {
-  let st: State = State {
+  let st = State {
     ix: ix, bans: bans,
     names: [], vers: [], qpkg: [], qver: [], qhead: 0,
     need_pkg: "", need_ver: "", err: "",

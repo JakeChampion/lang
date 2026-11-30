@@ -1988,10 +1988,10 @@ function x86_scan_set(): string {
     bits = bits.append((1 + k / 16) as u8);
   }
   let r = "    .section .rodata\n    .balign 32\n__fern_scan_set_masks:\n" + asmcore.byte_rows(asmcore.scan_set_masks().concat(bits));
-  r = r + "    .section .text\n    .globl __fern_scan_set\n    .type __fern_scan_set, @function\n__fern_scan_set:\n";
-  r = r + "    testq %rcx, %rcx\n    jns .Lscan_set_from\n    xorq %rcx, %rcx\n.Lscan_set_from:\n    movq (%rdx), %rsi\n";
+  r += "    .section .text\n    .globl __fern_scan_set\n    .type __fern_scan_set, @function\n__fern_scan_set:\n";
+  r += "    testq %rcx, %rcx\n    jns .Lscan_set_from\n    xorq %rcx, %rcx\n.Lscan_set_from:\n    movq (%rdx), %rsi\n";
   r = r + "    leaq " + util.i32_to_string(head) + "(%rcx), %r10\n    leaq " + util.i32_to_string(head + 16) + "(%rcx), %r9\n";
-  r = r + "    cmpq %r8, %r9\n    cmovgq %r8, %r10\n";
+  r += "    cmpq %r8, %r9\n    cmovgq %r8, %r10\n";
   r += x86_scan_set_head() + ".Lscan_set_build:\n    cmpq %r8, %rcx\n    jge .Lscan_set_end\n";
   r = r + "    movq %rsp, %rdi\n" + x86_scan_set_members() + x86_scan_set_tables();
   let names = [".Lscan_set_loop", ".Lscan_set_hit16", ".Lscan_set_tail", ".Lscan_set_last", ".Lscan_set_done", ".Lscan_set_half", ".Lscan_set_rest"];
@@ -2026,7 +2026,7 @@ function x86_scan_set_members(): string {
   }
   let r = "    leaq -88(%rdx), %r11\n    cmpq $256, %rsi\n    jae .Lscan_set_tables\n";
   r = r + "    subq $352, %rsp\n    movq %rsp, %r11\n    vpxor %ymm0, %ymm0, %ymm0\n" + zero + "    xorq %r10, %r10\n";
-  r = r + ".Lscan_set_copy:\n    cmpq %rsi, %r10\n    jae .Lscan_set_tables\n    movzbq 8(%rdx,%r10), %r9\n";
+  r += ".Lscan_set_copy:\n    cmpq %rsi, %r10\n    jae .Lscan_set_tables\n    movzbq 8(%rdx,%r10), %r9\n";
   return r + "    movb %r9b, 96(%r11,%r10)\n    addq $1, %r10\n    jmp .Lscan_set_copy\n";
 }
 
@@ -2035,7 +2035,7 @@ function x86_scan_set_members(): string {
 // entry is zero. Each register then gets its two lanes merged and inverted.
 function x86_scan_set_tables(): string {
   let r = ".Lscan_set_tables:\n    leaq __fern_scan_set_masks(%rip), %r9\n";
-  r = r + "    vmovdqu 64(%r9), %ymm8\n    vpxor %ymm9, %ymm9, %ymm9\n    vpxor %ymm2, %ymm2, %ymm2\n    vpxor %ymm3, %ymm3, %ymm3\n";
+  r += "    vmovdqu 64(%r9), %ymm8\n    vpxor %ymm9, %ymm9, %ymm9\n    vpxor %ymm2, %ymm2, %ymm2\n    vpxor %ymm3, %ymm3, %ymm3\n";
   for p in 0..4 {
     for half in 0..2 {
       let acc = "%ymm" + util.i32_to_string(2 + half);
@@ -2044,9 +2044,9 @@ function x86_scan_set_tables(): string {
     }
     r += "    vpslld $2, %ymm8, %ymm8\n";
   }
-  r = r + "    vperm2i128 $1, %ymm2, %ymm2, %ymm0\n    vpor %ymm0, %ymm2, %ymm2\n";
-  r = r + "    vperm2i128 $1, %ymm3, %ymm3, %ymm0\n    vpor %ymm0, %ymm3, %ymm3\n";
-  r = r + "    vpcmpeqb %ymm9, %ymm9, %ymm9\n    vpxor %ymm9, %ymm2, %ymm2\n    vpxor %ymm9, %ymm3, %ymm3\n";
+  r += "    vperm2i128 $1, %ymm2, %ymm2, %ymm0\n    vpor %ymm0, %ymm2, %ymm2\n";
+  r += "    vperm2i128 $1, %ymm3, %ymm3, %ymm0\n    vpor %ymm0, %ymm3, %ymm3\n";
+  r += "    vpcmpeqb %ymm9, %ymm9, %ymm9\n    vpxor %ymm9, %ymm2, %ymm2\n    vpxor %ymm9, %ymm3, %ymm3\n";
   for k in 0..4 {
     r = r + "    vbroadcasti128 " + util.i32_to_string(16 * k) + "(%r9), %ymm" + util.i32_to_string(4 + k) + "\n";
   }
@@ -3003,7 +3003,7 @@ function x86_poly_vector(): string {
   for power in 2..5 {
     o = o + x86_poly_mul() + x86_poly_power(power);
   }
-  o = o + "    movq -104(%rbp), %r14\n    movq -112(%rbp), %r15\n    movq -120(%rbp), %r8\n    vpxor %ymm0, %ymm0, %ymm0\n";
+  o += "    movq -104(%rbp), %r14\n    movq -112(%rbp), %r15\n    movq -120(%rbp), %r8\n    vpxor %ymm0, %ymm0, %ymm0\n";
   for k in 0..5 {
     o = o + "    vmovdqu %ymm0, " + util.i32_to_string(576 + 32 * k) + "(%rsp)\n";
   }
@@ -3667,7 +3667,7 @@ function crc32_ieee_table_rows(): string {
       if ((c & 1) != 0) {
         c = c >> 1 ^ 0xedb88320;
       } else {
-        c = c >> 1;
+        c >>= 1;
       }
     }
     if (i % 8 == 0) {
@@ -7510,7 +7510,7 @@ function ssa_text_clobbers(text: string): i32 {
     if (line < 0) {
       return -1;
     }
-    mask = mask | line;
+    mask |= line;
     at = end + 1;
   }
   return mask;
@@ -7528,7 +7528,7 @@ function ssa_line_clobbers(line: string): i32 {
       return -1;
     }
     if (reg >= 0) {
-      mask = mask | 1 << reg;
+      mask |= 1 << reg;
     }
     at = util.index_of_byte(line, 37 as u8, at + 1);
   }
@@ -7762,7 +7762,7 @@ function ssa_small_extra_homes(regs: i32[]): boolean {
     if (r >= 0 && r < ssa_fbase()) {
       let bit = 1 << r;
       if ((seen & bit) == 0) {
-        seen = seen | bit;
+        seen |= bit;
         count += 1;
       }
       if (r >= 6 && r < ssa_nregs()) {
@@ -7815,7 +7815,7 @@ function ssa_slot_disp(v: i32, s: asmcore.EmitState): i32 {
 }
 
 function ssa_frame_disp(v: i32, save: i32): i32 {
-  return 0 - 8 * (v + 1) - save;
+  return -(8 * (v + 1)) - save;
 }
 
 // A stack argument with a frame slot of its own reads the place where the
@@ -7923,7 +7923,7 @@ function ssa_emit_exit(fr: SsaFrame, s: asmcore.EmitState, tail: string): asmcor
   } else if (fr.saved.len() == 0) {
     s = ssa_leave(s);
   } else {
-    s = ssa_lea_rm(s, "%rsp", "%rbp", 0 - 8 * fr.saved.len());
+    s = ssa_lea_rm(s, "%rsp", "%rbp", -(8 * fr.saved.len()));
     let i = fr.saved.len() - 1;
     while (i >= 0) {
       s = ssa_pop_r(s, ssa_reg(fr.saved[i]));
@@ -11562,7 +11562,7 @@ function ssa_index_lea(blk: ssa.SBlock, ii: i32, end: i32, fr: SsaFrame, reg_of:
   if (!ssa_in_x(reg_of, dst) || !ssa_in_x(reg_of, sum.args[0]) || !ssa_in_x(reg_of, sum.args[1])) {
     return "";
   }
-  let disp = if (op.ir_kind == ir.K_SUB) { 0 - k.imm } else { k.imm };
+  let disp = if (op.ir_kind == ir.K_SUB) { -k.imm } else { k.imm };
   return "    leal " + util.i32_to_string(disp) + "(" + ssa_reg(reg_of[sum.args[0]]) + "," + ssa_reg(reg_of[sum.args[1]]) + "), " + ssa_r32(ssa_reg(reg_of[dst])) + "\n";
 }
 
@@ -11869,7 +11869,7 @@ function ssa_cc_text(cc: i32): string {
 
 function ssa_view_off(fr: SsaFrame, v: i32): i32 {
   let first = fr.nspill + 3 * fr.views[v];
-  return 0 - 8 * (first + 3) - fr.nsave;
+  return -(8 * (first + 3)) - fr.nsave;
 }
 
 function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
@@ -13232,7 +13232,7 @@ function ssa_taken_home(late: i32[], h: i32): boolean {
 function ssa_cfi_bare_frame(s: asmcore.EmitState, saved: i32[], pad: i32): asmcore.EmitState {
   s = ssa_cfi(s, 3, "", 8 + 8 * saved.len() + pad);
   for i in 0..saved.len() {
-    s = ssa_cfi(s, 6, ssa_reg(saved[i]), 0 - (16 + 8 * i));
+    s = ssa_cfi(s, 6, ssa_reg(saved[i]), -(16 + 8 * i));
   }
   return s;
 }
@@ -13370,7 +13370,7 @@ function ssa_leaf_save(s: asmcore.EmitState, saved: i32[]): asmcore.EmitState {
     return s.write(ssa_leaf_save_asm(saved));
   }
   for i in 0..saved.len() {
-    s = ssa_cfi(ssa_cfi(ssa_push_r(s, ssa_reg(saved[i])), 3, "", 16 + 8 * i), 6, ssa_reg(saved[i]), 0 - (16 + 8 * i));
+    s = ssa_cfi(ssa_cfi(ssa_push_r(s, ssa_reg(saved[i])), 3, "", 16 + 8 * i), 6, ssa_reg(saved[i]), -(16 + 8 * i));
   }
   return s;
 }

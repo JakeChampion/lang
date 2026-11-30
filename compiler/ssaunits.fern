@@ -1640,7 +1640,7 @@ function float_constant_bits(f: ssasem.Func, defs: ssa.SInst[], v: i32, budget: 
       }
     }
     if (d.kind_tag == ssa.UNARY) {
-      bits = bits ^ 1i64 << 63i64;
+      bits ^= 1i64 << 63i64;
     }
   } else if (d.kind_tag == ssa.BINARY && d.args.len() == 2 && (d.str == "+" || d.str == "-" || d.str == "*" || d.str == "/")) {
     let left: i64 = 0;

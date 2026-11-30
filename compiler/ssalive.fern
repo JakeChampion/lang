@@ -65,7 +65,7 @@ function set_ids(rows: i64[], base: i32, minus: i64[], mbase: i32, words: i32, v
     while (x != 0i64) {
       out = out.with(k, values[w * 64 + __ctz64(x as u64)]);
       k += 1;
-      x = x & x - 1i64;
+      x &= x - 1i64;
     }
   }
   return out;
@@ -74,7 +74,7 @@ function set_ids(rows: i64[], base: i32, minus: i64[], mbase: i32, words: i32, v
 function set_word(rows: i64[], base: i32, minus: i64[], mbase: i32, w: i32): i64 {
   let x = rows[base + w];
   if (minus.len() != 0) {
-    x = x & (minus[mbase + w] ^ 0i64 - 1i64);
+    x &= minus[mbase + w] ^ 0i64 - 1i64;
   }
   return x;
 }

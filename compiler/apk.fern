@@ -164,11 +164,11 @@ pub function foreground_types(permissions: string[]): i32 {
   for p in permissions {
     let k = util.index_of_str(names, p.replace("android.permission.FOREGROUND_SERVICE_", ""));
     if (p.starts_with("android.permission.FOREGROUND_SERVICE_") && k >= 0) {
-      types = types | 1 << k;
+      types |= 1 << k;
     }
   }
   if (util.has_str(permissions, "android.permission.FOREGROUND_SERVICE_SPECIAL_USE")) {
-    types = types | 1073741824;
+    types |= 1073741824;
   }
   return types;
 }
@@ -349,7 +349,7 @@ pub function manifest_tree(app: App): androidxml.Element {
   // CONFIG_SMALLEST_SCREEN_SIZE), as it does in the small window.
   let changes = 1184;
   if (app.pip) {
-    changes = changes | 2304;
+    changes |= 2304;
   }
   activity_attrs = activity_attrs.append(attr("launchMode", androidxml.INT_DEC, 2)).append(attr("configChanges", androidxml.INT_HEX, changes)).append(attr("windowSoftInputMode", androidxml.INT_HEX, 16));
   if (app.home) {

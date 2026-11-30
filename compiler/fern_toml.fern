@@ -76,7 +76,7 @@ function is_integer_text(s: string): boolean {
 }
 
 pub function parse(src: string): Manifest {
-  let m: Manifest = Manifest {
+  let m = Manifest {
     name: "", lib: "lib.fern", index: "", index_key: "", deps: [], members: [],
     excl_pkg: [], excl_ver: [], lint_keys: [], lint_vals: [], android_keys: [], android_vals: [], err: "", err_line: 0,
   };

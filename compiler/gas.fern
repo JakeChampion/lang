@@ -268,7 +268,7 @@ pub function cfi_uleb(b: i32[], v: i32): i32[] {
   let x = v;
   while (true) {
     let c = x & 127;
-    x = x >> 7;
+    x >>= 7;
     if (x != 0) {
       b = b.append(c | 128);
     } else {
@@ -281,7 +281,7 @@ pub function cfi_sleb(b: i32[], v: i32): i32[] {
   let x = v;
   while (true) {
     let c = x & 127;
-    x = x >> 7;
+    x >>= 7;
     if (x == 0 && (c & 64) == 0 || x == -1 && (c & 64) != 0) {
       return b.append(c);
     }

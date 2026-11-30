@@ -4,13 +4,13 @@ function gf_mul(a: i32, b: i32): i32 {
   let y = b;
   while (y != 0) {
     if ((y & 1) != 0) {
-      p = p ^ x;
+      p ^= x;
     }
-    x = x << 1;
+    x <<= 1;
     if ((x & 256) != 0) {
-      x = x ^ 283;
+      x ^= 283;
     }
-    y = y >> 1;
+    y >>= 1;
   }
   return p;
 }

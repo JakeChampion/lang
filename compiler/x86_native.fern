@@ -35,16 +35,16 @@ function x86_rex_w(): i32 {
 function x86_rex(w: i32, reg: i32, index: i32, base: i32): i32 {
   let v = 64;
   if (w != 0) {
-    v = v | 8;
+    v |= 8;
   }
   if (reg >= 8) {
-    v = v | 4;
+    v |= 4;
   }
   if (index >= 8) {
-    v = v | 2;
+    v |= 2;
   }
   if (base >= 8) {
-    v = v | 1;
+    v |= 1;
   }
   return v;
 }
@@ -1305,7 +1305,7 @@ function x86_queue_fixup_at(own a: X86Asm, at: i32, width: i32, name: string, id
     a = X86Asm { ...a, fix_names: a.fix_names.append(name) };
   }
   if (width == 1) {
-    hi = hi | 1;
+    hi |= 1;
   }
   if (a.fixq == 0 as usize) {
     a = X86Asm { ...a, fixq: buf_new(8192) };
@@ -1357,7 +1357,7 @@ function x86_branch_record(own a: X86Asm, at: i32, name: string, idx: i32, short
     a = X86Asm { ...a, br_names: a.br_names.append(name) };
   }
   if (short) {
-    hi = hi | 1;
+    hi |= 1;
   }
   if (a.brq == 0 as usize) {
     a = X86Asm { ...a, brq: buf_new(8192) };
@@ -3026,7 +3026,7 @@ pub function x86_rec_alu_im(ext: i32, size: i32, imm: i32, base: i32, disp: i32)
 pub function x86_rec_alu_rm(ext: i32, size: i32, load: boolean, reg: i32, base: i32, disp: i32): i32[] {
   let op = ext * 8;
   if (load) {
-    op = op | 2;
+    op |= 2;
   }
   return x86_mem_op_bytes([], size, false, x86_opsel(op, size), reg, x86_mem_at(base, disp), x86_rex8_force(size, reg));
 }
@@ -3495,24 +3495,24 @@ function x86_vex(own buf: i32[], rex_r: boolean, rex_x: boolean, rex_b: boolean,
   if (mmmmm == 1 && !w && !rex_x && !rex_b) {
     let b2 = pp & 3 | lbit | vinv;
     if (!rex_r) {
-      b2 = b2 | 128;
+      b2 |= 128;
     }
     buf = buf.append(197);
     return buf.append(b2);
   }
   let c2 = mmmmm & 31;
   if (!rex_r) {
-    c2 = c2 | 128;
+    c2 |= 128;
   }
   if (!rex_x) {
-    c2 = c2 | 64;
+    c2 |= 64;
   }
   if (!rex_b) {
-    c2 = c2 | 32;
+    c2 |= 32;
   }
   let c3 = pp & 3 | lbit | vinv;
   if (w) {
-    c3 = c3 | 128;
+    c3 |= 128;
   }
   buf = buf.append(196);
   buf = buf.append(c2);
@@ -4294,7 +4294,7 @@ function x86_gas_alu_family(own a: X86Asm, mnem: string, ext: i32, size: i32, sr
     if (src_mem) {
       mt = src;
       rt = dst;
-      op = op | 2;
+      op |= 2;
     }
     let m = x86_gas_parse_mem(mt);
     let r = x86_gas_reg_w(rt, size);
@@ -6036,7 +6036,7 @@ function x86_relax_layout(a: X86Asm): RelaxLayout {
   while (k < nb || p < np) {
     if (p < np && (k >= nb || a.pads[p * 5 + 4] <= k)) {
       pad_ev = pad_ev.append(ev.len());
-      ev = ev.append(0 - (p + 1));
+      ev = ev.append(-(p + 1));
       start = start.append(a.pads[p * 5]);
       size = size.append(a.pads[p * 5 + 1]);
       pads += 1;
@@ -6246,7 +6246,7 @@ function x86_relax_apply(own a: X86Asm, p: RelaxPlan): X86Asm {
     pl += 2;
   }
   let cfi = a.cfi;
-  let moved: gas.CfiState = gas.CfiState {
+  let moved = gas.CfiState {
     ...cfi,
     rule_off: x86_relax_moved(cfi.rule_off, l, st, a.pad_marks, 1),
     fde_start: x86_relax_moved(cfi.fde_start, l, st, a.pad_marks, 2),

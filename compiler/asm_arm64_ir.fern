@@ -1760,7 +1760,7 @@ function ssa_trap_guard(s: asmcore.EmitState, cond: i32, abort: string): asmcore
 }
 
 function ssa_slot_off(v: i32): i32 {
-  return 0 - 8 * (v + 1);
+  return -(8 * (v + 1));
 }
 
 function ssa_fr_pos(s: asmcore.EmitState, off: i32, pushed: i32): i32 {
@@ -1979,7 +1979,7 @@ function ssa_word_masks(f: ssa.SFunc, r: irtables.Lowered): i32[] {
     for ins in blk.insts {
       masks = masks.append(held | words[masks.len()] << 8);
       if (ins.kind_tag == ssa.FLAT_OP && r.ops[ins.imm].kind_tag == ir.K_RET_WORD) {
-        held = held | ssa_ret_word_mask(r.ops[ins.imm].i32_imm);
+        held |= ssa_ret_word_mask(r.ops[ins.imm].i32_imm);
       }
     }
     masks = masks.append(held);
@@ -5526,7 +5526,7 @@ function ssa_tbz_reaches(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], from: i32, i
   }
   let d = fr.emit_at[ti] - fr.emit_at[from];
   if (d < 0) {
-    d = 0 - d;
+    d = -d;
   }
   return d + f.blocks[from].insts.len() + 1 <= ssa_tbz_reach();
 }
@@ -6095,7 +6095,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let fusions: ssaprepare.Fusion[] = [];
   let frame: i32 = (fr.nspill + 3 * ssa.view_count(views)) * 8;
   if (cold.any) {
-    frame = frame + COLD_SLOTS * 8;
+    frame += COLD_SLOTS * 8;
   }
   if (frame % 16 != 0) {
     frame += 8;
@@ -8210,9 +8210,9 @@ function user_frame_pairs(op: string): string {
     out = out + "    " + op + " x" + util.i32_to_string(2 * i) + ", x" + util.i32_to_string(2 * i + 1) + ", [x0, #" + util.i32_to_string(16 * i) + "]\n";
   }
   if (op == "ldp") {
-    out = out + "    ldr x30, [x0, #240]\n";
+    out += "    ldr x30, [x0, #240]\n";
   } else {
-    out = out + "    str x30, [x0, #240]\n";
+    out += "    str x30, [x0, #240]\n";
   }
   for k in 0..16 {
     out = out + "    " + op + " q" + util.i32_to_string(2 * k) + ", q" + util.i32_to_string(2 * k + 1) + ", [x0, #" + util.i32_to_string(304 + 32 * k) + "]\n";
@@ -13408,16 +13408,16 @@ function a64_scan_masks_probes(k: i32): string {
     r = r + "    ldp q" + util.i32_to_string(20 + 2 * j) + ", q" + util.i32_to_string(21 + 2 * j) + ", [x12, #" + util.i32_to_string(32 * j) + "]\n";
   }
   r = r + ".Lsm_v" + id + ":\n    cmp x5, x8\n    b.gt .Lsm_t" + id + "\n";
-  r = r + a64_scan_masks_block(k, "x5");
+  r += a64_scan_masks_block(k, "x5");
   r = r + "    cbnz x7, .Lsm_h" + id + "\n    add x5, x5, #16\n    b .Lsm_v" + id + "\n";
   r = r + ".Lsm_h" + id + ":\n    rbit x7, x7\n    clz x7, x7\n    lsr x7, x7, #2\n    sub x1, x5, x0\n    add x1, x1, x7\n    ret\n";
   r = r + ".Lsm_t" + id + ":\n    cmp x5, x6\n    b.hs .Lsm_none\n    cmp x8, x0\n    b.lt .Lsm_s" + id + "\n";
-  r = r + a64_scan_masks_block(k, "x8");
+  r += a64_scan_masks_block(k, "x8");
   r = r + "    sub x13, x5, x8\n    lsl x13, x13, #2\n    lsr x7, x7, x13\n    cbnz x7, .Lsm_h" + id + "\n    b .Lsm_none\n";
   r = r + ".Lsm_s" + id + ":\n    cmp x5, x6\n    b.hs .Lsm_none\n    mov w7, #255\n";
   for j in 0..k {
     r = r + "    ldrb w13, [x5, " + offs[j] + "]\n    and w14, w13, #15\n    lsr w13, w13, #4\n    add x15, x12, #" + util.i32_to_string(32 * j) + "\n";
-    r = r + "    ldrb w14, [x15, x14]\n    add x15, x15, #16\n    ldrb w13, [x15, x13]\n    and w14, w14, w13\n    and w7, w7, w14\n";
+    r += "    ldrb w14, [x15, x14]\n    add x15, x15, #16\n    ldrb w13, [x15, x13]\n    and w14, w14, w13\n    and w7, w7, w14\n";
   }
   r = r + "    cbnz w7, .Lsm_f" + id + "\n    add x5, x5, #1\n    b .Lsm_s" + id + "\n";
   return r + ".Lsm_f" + id + ":\n    sub x1, x5, x0\n    ret\n";
@@ -13447,8 +13447,8 @@ function a64_scan_masks_block(k: i32, base: string): string {
 function a64_scan_set(): string {
   let head = asmcore.SCAN_SET_HEAD;
   let r = "    .section .rodata\n    .balign 16\n__fern_scan_set_masks:\n" + asmcore.byte_rows(asmcore.scan_set_masks());
-  r = r + "    .text\n    .global __fern_scan_set\n    .type __fern_scan_set, %function\n__fern_scan_set:\n";
-  r = r + "    cmp x1, #0\n    b.ge .Lscan_set_from\n    mov x1, #0\n.Lscan_set_from:\n    ldr x4, [x2]\n";
+  r += "    .text\n    .global __fern_scan_set\n    .type __fern_scan_set, %function\n__fern_scan_set:\n";
+  r += "    cmp x1, #0\n    b.ge .Lscan_set_from\n    mov x1, #0\n.Lscan_set_from:\n    ldr x4, [x2]\n";
   r = r + "    add x10, x1, #" + util.i32_to_string(head) + "\n    add x6, x1, #" + util.i32_to_string(head + 16) + "\n";
   r += "    cmp x6, x3\n    csel x10, x10, x3, le\n    add x8, x2, #8\n";
   r = r + a64_scan_set_head() + ".Lscan_set_build:\n    cmp x1, x3\n    b.ge .Lscan_set_end\n    mov x11, sp\n";
@@ -13485,7 +13485,7 @@ function a64_scan_set_members(): string {
   }
   let r = "    sub x9, x2, #88\n    cmp x4, #256\n    b.hs .Lscan_set_tables\n";
   r = r + "    sub sp, sp, #352\n    mov x9, sp\n    movi v0.16b, #0\n" + zero + "    mov x10, #0\n";
-  r = r + ".Lscan_set_copy:\n    cmp x10, x4\n    b.hs .Lscan_set_tables\n    add x7, x2, x10\n    ldrb w7, [x7, #8]\n";
+  r += ".Lscan_set_copy:\n    cmp x10, x4\n    b.hs .Lscan_set_tables\n    add x7, x2, x10\n    ldrb w7, [x7, #8]\n";
   return r + "    add x6, x9, x10\n    strb w7, [x6, #96]\n    add x10, x10, #1\n    b .Lscan_set_copy\n";
 }
 

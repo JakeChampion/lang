@@ -79,7 +79,7 @@ pub function funcs(): string {
   for i in 0..16 {
     o = o + " (local $x" + util.i32_to_string(i) + " i32)";
   }
-  o = o + "\n    (local.set $c (i32.load (local.get $cp)))\n    (block $done (loop $blk\n      (br_if $done (i32.eqz (local.get $rem)))\n";
+  o += "\n    (local.set $c (i32.load (local.get $cp)))\n    (block $done (loop $blk\n      (br_if $done (i32.eqz (local.get $rem)))\n";
   for i in 0..16 {
     o += set_x(i, start_word(i));
   }

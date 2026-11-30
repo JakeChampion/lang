@@ -1277,7 +1277,7 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
         out = "once " + out;
       }
       if (lm.ret_type.len() > 0) {
-        out = out + ": ";
+        out += ": ";
         if (lm.ret_own) {
           out += "own ";
         }
