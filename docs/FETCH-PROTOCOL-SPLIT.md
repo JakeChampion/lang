@@ -1,6 +1,16 @@
 # The protocols of std/fetch
 
-Status: [plan] a design for a decision. The code is not different yet.
+Status: [research] three options, and a decision not to change `std/fetch` for the time of the tests. The code is not different.
+
+## The decision
+
+Question 3 below has an answer: 16 of the 689 programs of `tests/stdlib` import `std/fetch`, or a module that imports it.
+A change that removes HTTP/3 from each of them saves less than one minute in a test lane.
+That gain does not pay for a change to the largest network module of the standard library.
+
+The size of the binary is the reason that remains.
+A program that fetches one URL is 2.6 MB, and about 24% of its assembly is HTTP/3 and QUIC.
+That is a decision about the product, and the options below are the input to it.
 
 ## The problem
 

@@ -1,6 +1,23 @@
 # Shared cleanup tails
 
-Status: [plan] a design for a decision. The code is not different yet.
+Status: [record] a design that the first measurement stopped. The code is not different.
+
+## The result
+
+The first step of this design was a count of the gain, and the count is small.
+An estimate on the assembly of the program below joins each group of exits that end in the same instructions.
+It saves 19,914 of 529,440 instructions: 3.8%.
+In `x509.parse` it saves 1%.
+
+The release code is not at the ends of the functions.
+It is on paths in the middle of a function, and each path jumps to a different place after its releases.
+Such paths have no common tail to share.
+
+The size comes from the form of one release, not from the count of copies.
+Each release is about 12 instructions in line: a test of the pointer, two tests of the count, and a decrement or a call.
+A smaller form of one release is a different change, and it changes the count of instructions that run, which the perf baselines pin.
+
+The work stopped here. The design below stays as the record.
 
 ## The problem
 
