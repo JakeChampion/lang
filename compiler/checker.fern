@@ -9564,6 +9564,8 @@ function holds_view_aggregate(t: typeinfo.Type, s: Scope): boolean {
     return memo.holds[at];
   }
   let (holds, _) = type_holds_view(t, s, []);
+  // The cell is empty while the lists grow, so each list has one owner.
+  s.unions.view_memo.set(ViewMemo { names: util.name_index([]), holds: [] });
   s.unions.view_memo.set(ViewMemo { names: memo.names.added(key), holds: memo.holds.append(holds) });
   return holds;
 }
@@ -29649,6 +29651,8 @@ function ow_cached_value_data(spelling: string, decls: OwnDecls, cache: Cell[Own
     return proofs.copyable[i];
   }
   let copyable = spelling.len() > 0 && ow_value_data(spelling, decls, []);
+  // The cell is empty while the lists grow, so each list has one owner.
+  cache.set(OwnDataProofs { types: util.name_index([]), copyable: [] });
   cache.set(OwnDataProofs { types: proofs.types.added(spelling), copyable: proofs.copyable.append(copyable) });
   return copyable;
 }
@@ -30143,6 +30147,8 @@ function ow_cached_kinds(tn: string, dx: OwnDecls, open: string[], cache: Option
     return proofs.kinds[i];
   }
   let kinds = ow_handle_kinds(tn, dx, open);
+  // The cell is empty while the lists grow, so each list has one owner.
+  cell.set(OwnKindProofs { types: util.name_index([]), kinds: [] });
   cell.set(OwnKindProofs { types: proofs.types.added(tn), kinds: proofs.kinds.append(kinds) });
   return kinds;
 }
