@@ -325,7 +325,8 @@ The checker computes the type of each expression 8.3 times on average, in its di
 `check_expr` is 3.8% of the compile with each of those calls, so a table of types can save 3% at most.
 The splice rounds of the inliner already skip a function whose callees did not change.
 
-The four largest functions are 18% of the assembly, and the 50 largest are 52%.
+The three largest functions are 14% of the assembly: `x509.parse`, `handshake.__client_message` and `fetch.__decoded`.
+`docs/SHARED-CLEANUP-TAILS.md` has the cause and a design.
 
 ## Priorities
 

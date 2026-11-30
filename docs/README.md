@@ -99,6 +99,7 @@ which ones.
 | `RUNTIME-IN-FERN.md` | [tracker] | Rewriting the runtime helpers in Fern (#2649): Tiers 0–2 done, and syscall leaves moving onto shared Fern source. |
 | `BARE-METAL-PLAN.md` | [plan] | Scope below the OS (guest libraries, drivers, kernels, an OS in Fern), why the interrupt/RC memory model gates it, and the order of work; nothing built. |
 | `COMPILER-PERFORMANCE.md` | [plan] | Controlled compiler measurements, current profiles, and priorities for parser and compiler performance. |
+| `FETCH-PROTOCOL-SPLIT.md` | [plan] | `std/fetch` gives each program HTTP/3 and QUIC: the measurements, three ways to let a program leave them out, and a recommendation. |
 | `MULTICORE-RESEARCH.md` | [research] | Survey of parallelism: share-nothing workers with per-worker heaps, given non-atomic refcounts (#5366). |
 | `PERFORMANCE-RESEARCH.md` | [research] | Survey of compiler and runtime performance techniques from Zig, Rust, OCaml, APL, LuaJIT, SBCL and others. |
 | `PLATFORM-RESEARCH.md` | [research] | Historical survey of the handler and host interfaces. `PLATFORM-IMPLEMENTATION-STATUS.md` records the state of its proposals. |
@@ -180,6 +181,7 @@ which ones.
 | `FIP-APPLICATION-GUIDE.md` | [reference] | Building bounded applications with FIP and FBIP: what own/fip/fbip guarantee, capacity design, and measuring. |
 | `RC-DESIGN.md` | [reference] | How the self-host compiler decides and emits reference counting: semantic graph, ownership inference, unit plan, physical lowering, certifier, runtime box contract. |
 | `RESULT-AREA.md` | [plan] | A result that does not fit the words of the result goes to an area of the caller's frame: the parts, the rewrite of the callee and the caller, the IR ops, the certifier rules and the steps (#16964). |
+| `SHARED-CLEANUP-TAILS.md` | [plan] | Each exit of a function has its own copy of the release code: the measurements, a design that lets the exits share one chain of releases, and what can go wrong. |
 | `SEMANTIC-GENERICS.md` | [reference] | The typed lowering builds a body per generic instantiation, so reference counting sees concrete types. |
 | `MODE-LATTICE.md` | [reference] | Current ownership, view, allocation, and consumption contracts, followed by the historical lattice study. |
 | `ARENA-DECISION.md` | [record] | The 2026-06 decision to remove the arena block and `arena_save`/`arena_restore`; per-request memory is reclaimed by reference counting only. |
