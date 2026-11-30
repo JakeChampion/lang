@@ -1,0 +1,20 @@
+// An enum variant is not a type. A struct of the same name does not widen to the enum, whatever the variant carries.
+struct Foo { s: string, k: i32 }
+enum Mismatched { Foo(i64), Bar }
+struct Leaf { n: i32 }
+enum Tree { Leaf(Leaf), Empty }
+function size(t: Tree): i32 {
+  if let Leaf(l) = t {
+    return l.n;
+  }
+  return 0;
+}
+function grow(): Tree { return Leaf { n: 1 }; }
+function main(): i32 {
+  let m: Mismatched = Foo { s: "hello", k: 5 };
+  let leaf = Leaf { n: 2 };
+  let t: Tree = leaf;
+  let wrapped: Tree = Leaf(leaf);
+  let _ = m;
+  return size(t) + size(Leaf { n: 3 }) + size(wrapped) + size(grow());
+}

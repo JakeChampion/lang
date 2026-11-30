@@ -56,6 +56,9 @@ jobs:
           - host: ${{ inputs.hosts == 'x86_64' && 'aarch64' || 'no-such-host' }}
     name: test-coreutils-${{ matrix.host }}-shard${{ matrix.shard }}
     runs-on: ${{ matrix.host == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    # The two test steps have a limit of 20 minutes each. Without this, a step
+    # of the setup that hangs holds the job, and the run of main, for 6 hours.
+    timeout-minutes: 60
     env:
       GNU_COREUTILS_VERSION: "9.12"
       NSHARD: "3"

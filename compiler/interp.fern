@@ -10819,7 +10819,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
           bind_types = bind_types.append("");
         }
       },
-      ast.PatWildcard(_) => {
+      ast.PatWildcard => {
         matched = true;
       },
       ast.PatVariant(pv) => {

@@ -714,6 +714,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			Variants:     variants,
 			Public:       ud.Public,
 			SourceModule: ud.SourceModule,
+			FromUnion:    true,
 		})
 	}
 	prog.Unions = nil
@@ -8338,7 +8339,7 @@ func (c *checker) maybeWrapForUnion(dst ast.Type, holder *ast.Expr, srcType ast.
 		return srcType
 	}
 	ed, edOk := c.info.Enums[du.Name]
-	if !edOk {
+	if !edOk || !ed.FromUnion {
 		return srcType
 	}
 	matched := false

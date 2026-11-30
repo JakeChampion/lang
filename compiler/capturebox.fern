@@ -190,10 +190,10 @@ function box_rewrite_stmt(st: ast.Stmt, boxed: string[], btypes: string[], bsite
         let cells = scalar_pattern_cells(arm.pattern, boxed);
         let pattern = arm.pattern;
         if let ast.PatVariant(pv) = pattern {
-          pattern = ast.PatVariant { ...pv, scalar_cells: cells };
+          pattern = ast.PatVariant(ast.PatVariant { ...pv, scalar_cells: cells });
         }
         if let ast.PatLiteral(literal) = pattern {
-          pattern = ast.PatLiteral { ...literal, scalar_cells: cells };
+          pattern = ast.PatLiteral(ast.PatLiteral { ...literal, scalar_cells: cells });
         }
         for bxj in 0..boxed.len() {
           if (util.has_str(astwalk.pattern_binders(arm.pattern, []), boxed[bxj]) && !util.has_str(cells, boxed[bxj])) {

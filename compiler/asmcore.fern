@@ -4916,7 +4916,7 @@ pub function check_stmt(st: ast.Stmt, want: Ty, fname: string, ctx: CheckCtx): C
               actx = CheckCtx { st: bind_variant_payloads(pv, ctx.st), diags: ctx.diags };
             }
           },
-          ast.PatWildcard(_) => {}
+          ast.PatWildcard => {}
         }
         actx = check_stmts(m.arms[ai].body, want, fname, actx);
         ctx = CheckCtx { st: ctx.st, diags: actx.diags };
