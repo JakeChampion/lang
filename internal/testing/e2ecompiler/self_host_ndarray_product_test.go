@@ -12,7 +12,7 @@ import (
 
 func ndarrayProductBitsSource() string {
 	src := strings.Replace(outerMulSrc, `import "std/array";`, `import "std/ndarray";`, 1)
-	return strings.Replace(src, "return array.outer_mul_f64(a, b);", `
+	return strings.Replace(src, "return a.outer_mul(b);", `
   let left = ndarray.from_flat(a, [a.len()]);
   let right = ndarray.from_flat(b, [b.len()]);
   let product = left.outer(right, (x: f64, y: f64): f64 => x * y);

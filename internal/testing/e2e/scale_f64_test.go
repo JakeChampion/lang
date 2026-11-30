@@ -82,7 +82,7 @@ function verdict(): i32 {
     }
     // The wrapper the kernel is for agrees with it exactly.
     let v: f64[] = build(17, 3.0);
-    let a: f64[] = array.scale_f64(v, 0.75);
+    let a: f64[] = v.scale(0.75);
     let g: f64[] = __scale_f64(v, 0.75);
     let q: i32 = 0;
     while (q < 17) {

@@ -1063,7 +1063,7 @@ element address is formed with an `add` and the load is base-register. That is
 §3.3a's rule — stay inside what the assembler encodes — and the first
 encoding step 3 will want.
 
-Step 2 is `std/array`'s `scale_f64`, and like `count_byte`'s it is TOTAL: the
+Step 2 is `std/array`'s `scale`, and like `count_byte`'s it is TOTAL: the
 wrapper simply *is* the intrinsic, since with no cursor and no early exit
 there is no shape where a loop and the kernel differ. Measured on
 `bench/array_scale_f64` (4,000 rounds over a 4,096-element f64[],

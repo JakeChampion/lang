@@ -7,12 +7,12 @@ import "std/array" as array;
 function approx(a: f64, b: f64): boolean { let d: f64 = a - b; if (d < 0.0) { d = 0.0 - d; } return d < 0.0001; }
 function main(): i32 {
     let xs: f64[] = [1.0, 2.0, 3.0];
-    let s: f64[] = array.scale_f64(xs, 2.5);
+    let s: f64[] = xs.scale(2.5);
     if (!approx(s[0], 2.5)) { return 1; }
     if (!approx(s[2], 7.5)) { return 2; }
     if (!approx(xs[0], 1.0)) { return 3; }              // input untouched
-    if (!approx(array.scale_f64(xs, 0.0)[1], 0.0)) { return 4; }        // scale by 0
-    if (!approx(array.scale_f64(xs, 0.0 - 1.0)[2], 0.0 - 3.0)) { return 5; }  // negate
+    if (!approx(xs.scale(0.0)[1], 0.0)) { return 4; }        // scale by 0
+    if (!approx(xs.scale(0.0 - 1.0)[2], 0.0 - 3.0)) { return 5; }  // negate
     let b: f64[] = [10.0, 20.0, 30.0];
     let sum: f64[] = xs.add(b);
     if (!approx(sum[0], 11.0)) { return 6; }
@@ -22,11 +22,11 @@ function main(): i32 {
     if (xs.add(c).len() != 1) { return 8; }
     if (!approx(xs.add(c)[0], 101.0)) { return 9; }
     // empty
-    if (array.scale_f64([], 5.0).len() != 0) { return 10; }
+    if (([] as f64[]).scale(5.0).len() != 0) { return 10; }
     let none: f64[] = [];
     if (none.add(none).len() != 0) { return 11; }
     // SAXPY: 2*xs + b
-    let saxpy: f64[] = array.scale_f64(xs, 2.0).add(b);
+    let saxpy: f64[] = xs.scale(2.0).add(b);
     if (!approx(saxpy[0], 12.0)) { return 12; }
     if (!approx(saxpy[2], 36.0)) { return 13; }
     return 42;
