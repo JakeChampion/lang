@@ -114,8 +114,11 @@ There the payload is one reference and is not built again.
 
 The native frame already has slots of three words for the views of a
 function (`ssa.view_slots`). An area takes one slot for each three of its
-words, and its address is in the last slot. Each call site has its own area,
-so two areas never share words, and the frame holds the sum.
+words, and its address is in the last slot. Each call site has its own area.
+An area holds parts from the instruction that makes its address to the last
+read of that address. Two areas that do not hold parts at the same time take
+the same slots (`ssa.area_slots`). Some areas share no slot. The address of such an area goes to a terminator,
+or to an instruction that is not its call and not a read of a part.
 
 A part goes through the area as a 64-bit word. The callee converts it with
 `__scalar_bits`, and the caller converts it back with `__scalar_as`, as a lane
