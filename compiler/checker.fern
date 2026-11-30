@@ -23076,7 +23076,7 @@ function lu_primitive_array_copy(ty: string): boolean {
   while (leaf.ends_with("[]")) {
     leaf = slice_unchecked(leaf, 0, leaf.len() - 2).to_owned();
   }
-  return util.has_str(["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "isize", "f32", "f64", "boolean", "char", "void"], leaf);
+  return typeinfo.is_scalar_type_name(leaf) || leaf == "void";
 }
 
 function lu_occ_count(fx: LuFn, name: string): i32 {
@@ -29655,7 +29655,7 @@ function ow_value_data(tn: string, dx: OwnDecls, seen: string[]): boolean {
   while (at < pending.len()) {
     let part = pending[at].trim();
     at += 1;
-    if (util.has_str(["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "isize", "f32", "f64", "boolean", "char", "string", "void"], part) || typeinfo.lanes_width(part) > 0 || met.has(part)) {
+    if (typeinfo.is_scalar_type_name(part) || part == "string" || part == "void" || typeinfo.lanes_width(part) > 0 || met.has(part)) {
       continue;
     }
     met = met.added(part);
@@ -29791,7 +29791,7 @@ function ow_no_handle_in(tn: string, dx: OwnDecls, free: string[], seen: string[
   if (n > 2 && tn[0] == b'(' && tn[n - 1] == b')') {
     return ow_all_no_handle_in(parser.split_top_commas(slice_unchecked(tn, 1, n - 1).to_owned()), dx, free, seen);
   }
-  if (util.has_str(["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "isize", "f32", "f64", "boolean", "char", "string", "str", "void"], tn) || typeinfo.lanes_width(tn) > 0 || util.has_str(free, tn)) {
+  if (typeinfo.is_scalar_type_name(tn) || tn == "string" || tn == "str" || tn == "void" || typeinfo.lanes_width(tn) > 0 || util.has_str(free, tn)) {
     return true;
   }
   let name = tn;
