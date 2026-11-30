@@ -23,6 +23,7 @@ changes the code the backend emits — so it goes on the build, not on the run.
 | rc over-release (double free) | a `dec` sees a refcount already `<= 0` | `fern-sanitizer: rc over-release (double free)` + backtrace, exit 124 |
 | use-after-free | an `inc`/`dec` touches a quarantined block | `fern-sanitizer: use-after-free (touched a quarantined block)` + backtrace, exit 124 |
 | heap-buffer-overflow | a release finds that the redzone after a block was written | `fern-sanitizer: heap-buffer-overflow (a block was written past its end)` + backtrace, exit 124 |
+| heap-buffer-overflow, between two blocks | a release, an allocation or the census finds that the link record after a redzone was written | `fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)` + backtrace, exit 124 |
 | misaligned atomic | an `__atomic_*` builtin gets an address that is not a multiple of 8 | `fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of 8)` + backtrace, exit 124 |
 | second context | a context that does not own the heap allocates or releases a block | `fern-sanitizer: second context (a thread or stack that does not own the heap used it)` + backtrace, exit 124 |
 | leak census | `main` returns with live bytes outstanding | `leakcheck: …` summary + `fern-sanitizer: leak <K> bytes in <N> blocks`, then one line for each shape that leaked |
@@ -123,7 +124,7 @@ Real, and the reason this is opt-in:
   `fern-sanitizer: write-after-free` with exit 124. A loop that churns 200
   rows through one recycled block instead bumps 200 blocks' worth of arena,
   up to the budget. `TestSelfHostSanitizeQuarantineGrowth` pins the growth,
-  104 bytes per release of a 64-byte array with its redzone, and `docs/security/QUARANTINE.md`
+  144 bytes per release of a 64-byte array with its redzone and its link record, and `docs/security/QUARANTINE.md`
   records the policy.
 - Every `inc`/`dec` takes the out-of-line helper (the inline rc fast path is
   bypassed, since it is the helper that carries the poison check).
@@ -136,6 +137,17 @@ Real, and the reason this is opt-in:
   pattern reports `fern-sanitizer: heap-buffer-overflow` with exit 124
   (`TestSanitizeTypedBoxOverflowReported`, and the `redzone` cases of
   `TestSelfHostQuarantinePolicy`).
+- **Each block carries a link record after its redzone.** The record links
+  the block into the list of live blocks. It has five words on the native
+  targets and 16 bytes on wasm. One of them is a check word: the words of the
+  record xor to the poison word. The words before the start of a block are
+  the record of the block before it. Thus a write before the start of a block
+  breaks the check. Three events make the check: the release of the block
+  that owns the record, the next allocation when that block is the newest,
+  and the census at exit. A record that fails reports
+  `fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)`
+  with exit 124 (the `before-the-start` case of
+  `TestSelfHostQuarantinePolicy`, and `TestWasmSanitizeReportsWriteBeforeBlock`).
 - **The size at the release decides the redzone.** A string grows in place
   up to the end of its class, and its size grows with it. Perceus reuse takes
   only a box of the same size. Thus the words past the size at the release
@@ -253,10 +265,12 @@ each word of the payload. A word that lost the poison reports
 check to each block that is still in the quarantine. A read through a stale
 pointer gives the poison pattern, not the old byte.
 
-Each block also has 8 bytes after its redzone that link it into
-`__fern_san_live`: the next and the previous block. `__fern_quar` takes the
-block off the list. After the leak verdict, `__fern_san_live_scan` reads the
-redzone of each block that is still on the list.
+Each block also has 16 bytes after its redzone that link it into
+`__fern_san_live`: the next block, the previous block, a check word and the
+poison word. `__fern_san_link_ok` makes the check of a record. `__fern_quar`
+checks the record of the block and takes the block off the list. After the
+leak verdict, `__fern_san_live_scan` reads the record and the redzone of each
+block that is still on the list.
 
 A core module exits with 124 after a report, as a native program does. A
 component has no exit status but success or failure, so it traps.
@@ -284,9 +298,9 @@ The redzone and the fill follow the native design:
 
 - `__fern_alloc` is a wrapper under `-sanitize`. `__fern_san_class` finds the
   size class of the request as the allocator rounds it. The wrapper asks
-  `__fern_alloc_inner` for the class and 16 bytes more. It fills the 16 bytes
-  and the bytes of the class past the request with the poison pattern. The
-  census counts the request alone.
+  `__fern_alloc_inner` for the class and 32 bytes more: the redzone and the
+  link record. It fills the redzone and the bytes of the class past the
+  request with the poison pattern. The census counts the request alone.
 - `__fern_quar` reads the bytes of the class past the size of each release,
   and the 16 bytes after the class. It keeps the block at its whole size, so
   eviction hands the block to the free list that the allocation takes from.
@@ -329,8 +343,8 @@ fern-sanitizer:  1 Chain$Link, 16 bytes
 fern-sanitizer:  2 blocks with no shape, 168 bytes
 ```
 
-Each block that the sanitizer allocates goes into a list through four words
-after its redzone, and its release takes it out. At the verdict, each block
+The link record after the redzone of each block puts the block into a list,
+and its release takes it out. At the verdict, each block
 still in the list counts under the shape id in its header word
 (`asmcore.shape_tag`), with the bytes of its request.
 
@@ -379,8 +393,9 @@ whose reference outlived the count.
   `last-rounding-byte` cases of `TestSelfHostQuarantinePolicy`, and
   `TestWasmSanitizeReportsRoundingWrite`). Other releases know only a number
   of words, so a write in the rounding of a string or an array is not seen. A
-  write that lands beyond the redzone, or in the
-  next block, is seen only when that block's own release or count reports it.
+  write that lands in the link record after the redzone, from either side,
+  is reported as a write between two blocks. A write that lands in the
+  next block is seen only when that block's own release or count reports it.
   A block that is never released gets one check: after a leak verdict, the
   census reads the two redzone words after the class of each live block
   (the `redzone-of-a-leaked-block` case of `TestSelfHostQuarantinePolicy`).

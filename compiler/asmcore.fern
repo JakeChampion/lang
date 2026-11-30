@@ -5856,6 +5856,11 @@ pub function sized_rec_box_words(words: i64): boolean {
   return words >= 1i64 && words <= 255i64;
 }
 
+// The report of -sanitize for a link record that fails its check.
+pub function san_gap_text(): string {
+  return "fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)";
+}
+
 // The number of shape ids of the program under -sanitize: one for each
 // declaration, and one for each primitive type that a dyn box holds.
 pub function san_shape_count(s: EmitState): i32 {

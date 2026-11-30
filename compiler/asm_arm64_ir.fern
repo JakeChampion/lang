@@ -9154,46 +9154,62 @@ function emit_san_class(s: asmcore.EmitState): asmcore.EmitState {
   return s.write("    lsr x1, x1, #3\n.Lsan_class_done:\n    ldp x2, x3, [sp, #16]\n" + rt_unframe_of(s, 32) + "    ret\n");
 }
 
-// The allocation side of the redzone. The block takes its class and six
+// The five words of the link record at `rec` xor to the poison word. A
+// record that does not was written by the program: the write was before the
+// start of the next block, or far past the end of this one. `t1` and `t2`
+// are scratch registers.
+function san_link_check(rec: string, t1: string, t2: string): string {
+  let o = "    ldr " + t1 + ", [" + rec + "]\n";
+  for off in ["8", "16", "24", "32"] {
+    o = o + "    ldr " + t2 + ", [" + rec + ", #" + off + "]\n    eor " + t1 + ", " + t1 + ", " + t2 + "\n";
+  }
+  return o + rc_poison_into("w" + slice_unchecked(t2, 1, t2.len())) + "    cmp " + t1 + ", " + t2 + "\n    b.ne __fern_san_abort_gap\n";
+}
+
+// The allocation side of the redzone. The block takes its class and seven
 // words more. The two words after the class and the words of the class from
-// the word that holds the end of the request get the poison. The four words after them link the block into
-// __fern_san_live: the next and the previous link, the words of the class and
-// the words of the request. The census counts the request alone. It uses x0
-// to x4, as the allocator does.
+// the word that holds the end of the request get the poison. The five words
+// after them link the block into __fern_san_live: the next and the previous
+// link, the words of the class, the words of the request, and a check word
+// (san_link_check). The census counts the request alone. It uses x0 to x4,
+// as the allocator does.
 function emit_san_redzone_alloc(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(rt_frame_of(s, 32) + "    mov x29, sp\n    str x0, [sp, #16]\n    add x1, x0, #7\n    lsr x1, x1, #3\n    bl __fern_san_class\n    str x1, [sp, #24]\n");
-  s = s.write("    add x0, x1, #6\n    lsl x0, x0, #3\n    bl __fern_alloc_inner\n    ldr x1, [sp, #24]\n");
+  s = s.write("    add x0, x1, #7\n    lsl x0, x0, #3\n    bl __fern_alloc_inner\n    ldr x1, [sp, #24]\n");
   if (s.leak_check) {
-    s = s.write("    ldr x2, [sp, #16]\n    add x2, x2, #7\n    lsr x2, x2, #3\n    add x3, x1, #6\n    sub x3, x3, x2\n");
+    s = s.write("    ldr x2, [sp, #16]\n    add x2, x2, #7\n    lsr x2, x2, #3\n    add x3, x1, #7\n    sub x3, x3, x2\n");
     s = s.write("    adrp x2, __fern_lc_alloc_bytes\n    add x2, x2, :lo12:__fern_lc_alloc_bytes\n    ldr x4, [x2]\n    sub x4, x4, x3, lsl #3\n    str x4, [x2]\n");
   }
   s = s.write("    add x3, x0, x1, lsl #3\n" + rc_poison_into("w2") + "    orr x2, x2, x2, lsl #32\n    str x2, [x3]\n    str x2, [x3, #8]\n");
   s = s.write("    ldr x4, [sp, #16]\n    lsr x4, x4, #3\n.Lsan_slack_fill:\n    cmp x4, x1\n    b.hs .Lsan_slack_filled\n");
   s = s.write("    str x2, [x0, x4, lsl #3]\n    add x4, x4, #1\n    b .Lsan_slack_fill\n.Lsan_slack_filled:\n");
   s = s.write("    add x3, x0, x1, lsl #3\n    add x3, x3, #16\n    str x1, [x3, #16]\n    ldr x4, [sp, #16]\n    add x4, x4, #7\n    lsr x4, x4, #3\n    str x4, [x3, #24]\n");
-  s = s.write("    adrp x2, __fern_san_live\n    add x2, x2, :lo12:__fern_san_live\n    ldr x4, [x2]\n    str x4, [x3]\n    str xzr, [x3, #8]\n");
-  s = s.write("    cbz x4, .Lsan_live_first\n    str x3, [x4, #8]\n.Lsan_live_first:\n    str x3, [x2]\n");
+  s = s.write("    eor x4, x4, x1\n" + rc_poison_into("w2") + "    eor x4, x4, x2\n    adrp x2, __fern_san_live\n    add x2, x2, :lo12:__fern_san_live\n    ldr x1, [x2]\n");
+  s = s.write("    str x1, [x3]\n    str xzr, [x3, #8]\n    eor x4, x4, x1\n    str x4, [x3, #32]\n    cbz x1, .Lsan_live_first\n" + san_link_check("x1", "x4", "x2"));
+  s = s.write("    str x3, [x1, #8]\n    ldr x4, [x1, #32]\n    eor x4, x4, x3\n    str x4, [x1, #32]\n");
+  s = s.write(".Lsan_live_first:\n    adrp x2, __fern_san_live\n    add x2, x2, :lo12:__fern_san_live\n    str x3, [x2]\n");
   return s.write(rt_unframe_of(s, 32) + "    ret\n");
 }
 
 // The release side: x0 is the block and x1 its size in words. A word past
 // the request that lost the pattern was written past the end of the block.
-// The block leaves __fern_san_live when its links agree with the list, so a
-// block that a worker made is left alone. It uses x9 to x12. x1 then holds
+// The link record of the block is checked next (san_link_check). The block
+// leaves __fern_san_live when its links agree with the list, so a block that
+// a worker made is left alone. It uses x9 to x12. x1 then holds
 // the words of the whole block, so that the quarantine hands the block to the
 // free list that the allocation takes from.
 function san_redzone_check(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    cbz x1, .Lquar_redzone_ok\n" + rt_save_lr(s, "") + "    mov x12, x1\n    bl __fern_san_class\n    add x9, x0, x1, lsl #3\n" + rc_poison_into("w10") + "    orr x10, x10, x10, lsl #32\n");
   s = s.write(".Lquar_slack:\n    cmp x12, x1\n    b.hs .Lquar_slack_ok\n    ldr x11, [x0, x12, lsl #3]\n    cmp x11, x10\n    b.ne __fern_san_abort_hbo\n    add x12, x12, #1\n    b .Lquar_slack\n.Lquar_slack_ok:\n");
   s = s.write("    ldr x11, [x9]\n    cmp x11, x10\n    b.ne __fern_san_abort_hbo\n    ldr x11, [x9, #8]\n    cmp x11, x10\n    b.ne __fern_san_abort_hbo\n");
-  s = s.write("    add x9, x0, x1, lsl #3\n    add x9, x9, #16\n    ldr x10, [x9]\n    ldr x11, [x9, #8]\n    cbz x11, .Lsan_unlink_head\n");
+  s = s.write("    add x9, x0, x1, lsl #3\n    add x9, x9, #16\n" + san_link_check("x9", "x10", "x11") + "    ldr x10, [x9]\n    ldr x11, [x9, #8]\n    cbz x11, .Lsan_unlink_head\n");
   s = s.write("    ldr x12, [x11]\n    cmp x12, x9\n    b.ne .Lsan_unlink_done\n    b .Lsan_unlink_next\n");
   s = s.write(".Lsan_unlink_head:\n    adrp x12, __fern_san_live\n    add x12, x12, :lo12:__fern_san_live\n    ldr x12, [x12]\n    cmp x12, x9\n    b.ne .Lsan_unlink_done\n");
   s = s.write(".Lsan_unlink_next:\n    cbz x10, .Lsan_unlink\n    ldr x12, [x10, #8]\n    cmp x12, x9\n    b.ne .Lsan_unlink_done\n");
-  s = s.write(".Lsan_unlink:\n    cbz x11, .Lsan_unlink_first\n    str x10, [x11]\n    b .Lsan_unlink_back\n");
+  s = s.write(".Lsan_unlink:\n    cbz x11, .Lsan_unlink_first\n    str x10, [x11]\n    ldr x12, [x11, #32]\n    eor x12, x12, x9\n    eor x12, x12, x10\n    str x12, [x11, #32]\n    b .Lsan_unlink_back\n");
   s = s.write(".Lsan_unlink_first:\n    adrp x12, __fern_san_live\n    add x12, x12, :lo12:__fern_san_live\n    str x10, [x12]\n");
-  s = s.write(".Lsan_unlink_back:\n    cbz x10, .Lsan_unlink_done\n    str x11, [x10, #8]\n.Lsan_unlink_done:\n");
-  return s.write("    add x1, x1, #6\n" + rt_restore_lr(s, "") + ".Lquar_redzone_ok:\n");
+  s = s.write(".Lsan_unlink_back:\n    cbz x10, .Lsan_unlink_done\n    str x11, [x10, #8]\n    ldr x12, [x10, #32]\n    eor x12, x12, x9\n    eor x12, x12, x11\n    str x12, [x10, #32]\n.Lsan_unlink_done:\n");
+  return s.write("    add x1, x1, #7\n" + rt_restore_lr(s, "") + ".Lquar_redzone_ok:\n");
 }
 
 // A raw release: x0 is the block and x1 the request in bytes. The bytes of
@@ -9227,7 +9243,7 @@ function san_shape_table(s: asmcore.EmitState): asmcore.EmitState {
 function san_census(s: asmcore.EmitState): asmcore.EmitState {
   let n = mov_imm64("x12", asmcore.san_shape_count(s) as i64);
   s = s.write("    stp x19, x20, [sp, #-32]!\n    str x21, [sp, #16]\n    adrp x19, __fern_san_live\n    add x19, x19, :lo12:__fern_san_live\n    ldr x19, [x19]\n");
-  s = s.write(".Lsan_cen_walk:\n    cbz x19, .Lsan_cen_print\n" + rc_poison_into("w10") + "    orr x10, x10, x10, lsl #32\n");
+  s = s.write(".Lsan_cen_walk:\n    cbz x19, .Lsan_cen_print\n" + san_link_check("x19", "x9", "x10") + rc_poison_into("w10") + "    orr x10, x10, x10, lsl #32\n");
   s = s.write("    ldp x9, x11, [x19, #-16]\n    cmp x9, x10\n    b.ne __fern_san_abort_hbo\n    cmp x11, x10\n    b.ne __fern_san_abort_hbo\n    ldr x9, [x19, #16]\n    add x9, x9, #2\n    lsl x9, x9, #3\n    sub x20, x19, x9\n");
   s = s.write("    ldr w9, [x20, #4]\n    lsr w10, w9, #16\n    and w11, w9, #0xffff\n" + n + "    cmp x10, x12\n    b.hi .Lsan_cen_none\n");
   s = s.write("    adrp x12, .Lsan_shapes\n    add x12, x12, :lo12:.Lsan_shapes\n    mov x13, #24\n    madd x13, x10, x13, x12\n    ldr x14, [x13, #16]\n    cmp x14, x11\n    b.eq .Lsan_cen_have\n");
@@ -9247,14 +9263,21 @@ function emit_san_hbo_abort(s: asmcore.EmitState): asmcore.EmitState {
   if (!s.rc_free_debug) {
     return s;
   }
+  s = emit_san_text_abort(s, "hbo", "fern-sanitizer: heap-buffer-overflow (a block was written past its end)");
+  return emit_san_text_abort(s, "gap", asmcore.san_gap_text());
+}
+
+// The routine __fern_san_abort_`name`: it writes `text` and a newline to
+// stderr and ends the program as each report of -sanitize does.
+function emit_san_text_abort(s: asmcore.EmitState, name: string, text: string): asmcore.EmitState {
   s = s.write("    .section .rodata\n");
-  s = s.write(".Lsan_hbo:\n    .ascii \"fern-sanitizer: heap-buffer-overflow (a block was written past its end)\\n\"\n");
+  s = s.write(".Lsan_" + name + ":\n    .ascii \"" + text + "\\n\"\n");
   s = s.write("    .text\n");
-  s = s.write("    .globl __fern_san_abort_hbo\n");
-  s = s.write("__fern_san_abort_hbo:\n");
-  s = s.write("    adrp x1, .Lsan_hbo\n");
-  s = s.write("    add x1, x1, :lo12:.Lsan_hbo\n");
-  s = s.write("    mov x2, #72\n");
+  s = s.write("    .globl __fern_san_abort_" + name + "\n");
+  s = s.write("__fern_san_abort_" + name + ":\n");
+  s = s.write("    adrp x1, .Lsan_" + name + "\n");
+  s = s.write("    add x1, x1, :lo12:.Lsan_" + name + "\n");
+  s = s.write("    mov x2, #" + util.i32_to_string(text.len() + 1) + "\n");
   s = s.write("    mov x0, #2\n");
   s = s.write("    mov x8, #64\n");
   s = s.svc(64);

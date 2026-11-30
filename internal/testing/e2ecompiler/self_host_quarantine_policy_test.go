@@ -298,6 +298,20 @@ const quarantineLargeGrowthSrc = `function main(): i32 {
 }
 `
 
+// Two raw blocks of 64 bytes, and a write BACK bytes before the second. The
+// five words before the second block are the link record of the first.
+const redzoneBeforeSrc = `function main(): i32 {
+  unsafe {
+    let a: usize = __alloc(64);
+    let b: usize = __alloc(64);
+    __store_u8(b - BACK, 7);
+    RELEASE
+  }
+  print("survived");
+  return 0;
+}
+`
+
 type quarantineRun struct {
 	stdout, stderr string
 	code           int
@@ -416,6 +430,30 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 				plain := quarantineBuild(t, cli, qemu, target, strings.Replace(redzoneLeakedSrc, "WRITE", "64", 1), nil)
 				if plain.code != 0 || !strings.Contains(plain.stdout, "survived") {
 					t.Fatalf("release build: exit %d\n%s%s", plain.code, plain.stdout, plain.stderr)
+				}
+			})
+			t.Run("before-the-start", func(t *testing.T) {
+				const report = "fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)"
+				released := strings.Replace(redzoneBeforeSrc, "RELEASE", "__free(b, 64);\n    __free(a, 64);", 1)
+				leaked := strings.Replace(redzoneBeforeSrc, "RELEASE", "", 1)
+				for _, back := range []string{"1", "40"} {
+					src := strings.Replace(released, "BACK", back, 1)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, report) || strings.Contains(r.stdout, "survived") {
+						t.Fatalf("write %s before: exit %d, want 124 with the report\n%s%s", back, r.code, r.stdout, r.stderr)
+					}
+					plain := quarantineBuild(t, cli, qemu, target, src, nil)
+					if plain.code != 0 || !strings.Contains(plain.stdout, "survived") {
+						t.Fatalf("write %s before, release build: exit %d\n%s%s", back, plain.code, plain.stdout, plain.stderr)
+					}
+					r = quarantineBuild(t, cli, qemu, target, strings.Replace(leaked, "BACK", back, 1), []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, report) || !strings.Contains(r.stdout+r.stderr, "fern-sanitizer: leak 128 bytes in 2 blocks") {
+						t.Fatalf("write %s before a leaked block: exit %d, want 124 with the leak verdict and the report\n%s%s", back, r.code, r.stdout, r.stderr)
+					}
+				}
+				r := quarantineBuild(t, cli, qemu, target, strings.Replace(released, "BACK", "0", 1), []string{"-sanitize"})
+				if r.code != 0 || !strings.Contains(r.stdout, "survived") || strings.Contains(r.stderr, "fern-sanitizer") || !strings.Contains(r.stdout+r.stderr, "allocs=2 frees=2 live_bytes=0") {
+					t.Fatalf("first byte of the block: exit %d, want a clean run with a balanced census\n%s%s", r.code, r.stdout, r.stderr)
 				}
 			})
 			t.Run("payload-read-after-free", func(t *testing.T) {
