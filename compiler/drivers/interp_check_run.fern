@@ -625,7 +625,7 @@ function check_structs_and_fields(): test.TestOutcome {
 }
 
 function check_match_statements(): test.TestOutcome {
-  let src39: string = "struct Circle { r: i32 } function main(): i32 { let c = Circle { r: 5 }; match (c) { Circle(x) => { return x.r; }, _ => { return -1; } } return -2; }";
+  let src39 = "struct Circle { r: i32 } function main(): i32 { let c = Circle { r: 5 }; match (c) { Circle(x) => { return x.r; }, _ => { return -1; } } return -2; }";
   let r39 = run_module(src39);
   match (r39) {
     interp.VInt(i) => {
@@ -638,7 +638,7 @@ function check_match_statements(): test.TestOutcome {
     }
   }
 
-  let src40: string = "struct Circle { r: i32 } struct Square { s: i32 } function main(): i32 { let q = Square { s: 7 }; match (q) { Circle(_) => { return 1; }, Square(sq) => { return sq.s; }, _ => { return -1; } } return -2; }";
+  let src40 = "struct Circle { r: i32 } struct Square { s: i32 } function main(): i32 { let q = Square { s: 7 }; match (q) { Circle(_) => { return 1; }, Square(sq) => { return sq.s; }, _ => { return -1; } } return -2; }";
   let r40 = run_module(src40);
   match (r40) {
     interp.VInt(i) => {
@@ -651,7 +651,7 @@ function check_match_statements(): test.TestOutcome {
     }
   }
 
-  let src41: string = "struct Circle { r: i32 } struct Square { s: i32 } struct Triangle { b: i32 } function main(): i32 { let t = Triangle { b: 3 }; match (t) { Circle(_) => { return 1; }, Square(_) => { return 2; }, _ => { return 99; } } return -1; }";
+  let src41 = "struct Circle { r: i32 } struct Square { s: i32 } struct Triangle { b: i32 } function main(): i32 { let t = Triangle { b: 3 }; match (t) { Circle(_) => { return 1; }, Square(_) => { return 2; }, _ => { return 99; } } return -1; }";
   let r41 = run_module(src41);
   match (r41) {
     interp.VInt(i) => {
@@ -664,7 +664,7 @@ function check_match_statements(): test.TestOutcome {
     }
   }
 
-  let src42: string = "struct Empty { } function main(): i32 { let e = Empty { }; match (e) { Empty => { return 42; }, _ => { return -1; } } return -2; }";
+  let src42 = "struct Empty { } function main(): i32 { let e = Empty { }; match (e) { Empty => { return 42; }, _ => { return -1; } } return -2; }";
   let r42 = run_module(src42);
   match (r42) {
     interp.VInt(i) => {
@@ -677,7 +677,7 @@ function check_match_statements(): test.TestOutcome {
     }
   }
 
-  let src43: string = "struct Circle { r: i32 } struct Square { s: i32 } function main(): i32 { let c = Circle { r: 1 }; match (c) { Square(_) => { return 2; } } return -1; }";
+  let src43 = "struct Circle { r: i32 } struct Square { s: i32 } function main(): i32 { let c = Circle { r: 1 }; match (c) { Square(_) => { return 2; } } return -1; }";
   let r43 = run_module(src43);
   match (r43) {
     interp.VErr(_) => {},
@@ -686,7 +686,7 @@ function check_match_statements(): test.TestOutcome {
     }
   }
 
-  let src44: string = "struct Circle { r: i32 } function main(): i32 { let c = Circle { r: 8 }; let n: i32 = 0; match (c) { Circle(x) => { n = x.r; }, _ => { n = -1; } } return n; }";
+  let src44 = "struct Circle { r: i32 } function main(): i32 { let c = Circle { r: 8 }; let n: i32 = 0; match (c) { Circle(x) => { n = x.r; }, _ => { n = -1; } } return n; }";
   let r44 = run_module(src44);
   match (r44) {
     interp.VInt(i) => {
@@ -699,7 +699,7 @@ function check_match_statements(): test.TestOutcome {
     }
   }
 
-  let src45: string = "struct Circle { r: i32 } function main(): i32 { let c = Circle { r: 1 }; match (c) { Circle(x) => { }, _ => { } } let x: i32 = 77; return x; }";
+  let src45 = "struct Circle { r: i32 } function main(): i32 { let c = Circle { r: 1 }; match (c) { Circle(x) => { }, _ => { } } let x: i32 = 77; return x; }";
   let r45 = run_module(src45);
   match (r45) {
     interp.VInt(i) => {
@@ -716,7 +716,7 @@ function check_match_statements(): test.TestOutcome {
 }
 
 function check_receiver_methods(): test.TestOutcome {
-  let src46: string = "struct Circle { r: i32 } function (c: Circle) area(): i32 { return c.r * c.r; } function main(): i32 { let k = Circle { r: 5 }; return k.area(); }";
+  let src46 = "struct Circle { r: i32 } function (c: Circle) area(): i32 { return c.r * c.r; } function main(): i32 { let k = Circle { r: 5 }; return k.area(); }";
   let r46 = run_module(src46);
   match (r46) {
     interp.VInt(i) => {
@@ -729,7 +729,7 @@ function check_receiver_methods(): test.TestOutcome {
     }
   }
 
-  let src47: string = "struct Box { v: i32 } function (b: Box) scale(n: i32): i32 { return b.v * n; } function main(): i32 { let x = Box { v: 4 }; return x.scale(3); }";
+  let src47 = "struct Box { v: i32 } function (b: Box) scale(n: i32): i32 { return b.v * n; } function main(): i32 { let x = Box { v: 4 }; return x.scale(3); }";
   let r47 = run_module(src47);
   match (r47) {
     interp.VInt(i) => {
@@ -742,7 +742,7 @@ function check_receiver_methods(): test.TestOutcome {
     }
   }
 
-  let src48: string = "struct Circle { r: i32 } function (c: Circle) area(): i32 { return c.r * c.r; } function area(): i32 { return 100; } function main(): i32 { let k = Circle { r: 5 }; let m: i32 = area(); let n: i32 = k.area(); return m + n; }";
+  let src48 = "struct Circle { r: i32 } function (c: Circle) area(): i32 { return c.r * c.r; } function area(): i32 { return 100; } function main(): i32 { let k = Circle { r: 5 }; let m: i32 = area(); let n: i32 = k.area(); return m + n; }";
   let r48 = run_module(src48);
   match (r48) {
     interp.VInt(i) => {
@@ -755,7 +755,7 @@ function check_receiver_methods(): test.TestOutcome {
     }
   }
 
-  let src49: string = "struct Circle { r: i32 } struct Square { s: i32 } function (c: Circle) area(): i32 { return c.r; } function main(): i32 { let sq = Square { s: 7 }; return sq.area(); }";
+  let src49 = "struct Circle { r: i32 } struct Square { s: i32 } function (c: Circle) area(): i32 { return c.r; } function main(): i32 { let sq = Square { s: 7 }; return sq.area(); }";
   let r49 = run_module(src49);
   match (r49) {
     interp.VErr(_) => {},
@@ -897,7 +897,7 @@ function check_for_in_loops(): test.TestOutcome {
     }
   }
 
-  let src59: string = "function main(): i32 { for n in [10, 20, 30] { return n; } return 0 - 1; }";
+  let src59 = "function main(): i32 { for n in [10, 20, 30] { return n; } return 0 - 1; }";
   let r59 = run_module(src59);
   match (r59) {
     interp.VInt(i) => {
@@ -1161,7 +1161,7 @@ function check_structural_equality(): test.TestOutcome {
     }
   }
 
-  let src78: string = "struct Point { x: i32, y: i32 } function main(): i32 { let a = Point { x: 1, y: 2 }; let b = Point { x: 1, y: 2 }; if (a == b) { return 0; } return 1; }";
+  let src78 = "struct Point { x: i32, y: i32 } function main(): i32 { let a = Point { x: 1, y: 2 }; let b = Point { x: 1, y: 2 }; if (a == b) { return 0; } return 1; }";
   let r78 = run_module(src78);
   match (r78) {
     interp.VInt(i) => {
@@ -1174,7 +1174,7 @@ function check_structural_equality(): test.TestOutcome {
     }
   }
 
-  let src79: string = "struct Point { x: i32, y: i32 } function main(): i32 { let a = Point { x: 1, y: 2 }; let b = Point { x: 1, y: 3 }; if (a == b) { return 1; } return 0; }";
+  let src79 = "struct Point { x: i32, y: i32 } function main(): i32 { let a = Point { x: 1, y: 2 }; let b = Point { x: 1, y: 3 }; if (a == b) { return 1; } return 0; }";
   let r79 = run_module(src79);
   match (r79) {
     interp.VInt(i) => {
@@ -1191,7 +1191,7 @@ function check_structural_equality(): test.TestOutcome {
 }
 
 function check_union_receiver_method(): test.TestOutcome {
-  let src80: string = "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function (sh: Shape) tag(): i32 { return 1; } function main(): i32 { let c = Circle { r: 3 }; return c.tag(); }";
+  let src80 = "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function (sh: Shape) tag(): i32 { return 1; } function main(): i32 { let c = Circle { r: 3 }; return c.tag(); }";
   let r80 = run_module(src80);
   match (r80) {
     interp.VInt(i) => {
@@ -1251,7 +1251,7 @@ function check_lambdas_and_closures(): test.TestOutcome {
 }
 
 function check_maps(): test.TestOutcome {
-  let src84: string = "function main(): i32 { let m = map_new(); m = m.insert(\"a\", 1); m = m.insert(\"b\", 2); let got: i32 = m.get_or(\"a\", 0 - 1); return got; }";
+  let src84 = "function main(): i32 { let m = map_new(); m = m.insert(\"a\", 1); m = m.insert(\"b\", 2); let got: i32 = m.get_or(\"a\", 0 - 1); return got; }";
   let r84 = run_module(src84);
   match (r84) {
     interp.VInt(i) => {

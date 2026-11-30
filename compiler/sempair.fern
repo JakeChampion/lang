@@ -1179,7 +1179,7 @@ function captured(f0: ssasem.Func, call: ssa.SInst, sh: Shape): Captured {
     let ts = word_types(sh, i);
     for slot in 0..ts.len() {
       if (in_lane(ts, slot)) {
-        wide = wide | 1 << slot;
+        wide |= 1 << slot;
       }
     }
   }
@@ -1841,7 +1841,7 @@ function counts_a_part(parts: typeinfo.Type[]): boolean {
 function field_count(f: ssasem.Func, t: typeinfo.Type): i32 {
   let at = semrecords.find(f.records, t);
   if (at < 0) {
-    return 0 - 1;
+    return -1;
   }
   return f.records.list[at].fields.len();
 }

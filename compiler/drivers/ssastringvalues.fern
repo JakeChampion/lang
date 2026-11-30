@@ -16,8 +16,8 @@ function bytes(w: i64, d: i32): value.Parts {
   let high = w / (4294967296 as i64) * (8 as i64) + low_product / (4294967296 as i64);
   let low = low_product % (4294967296 as i64) - d as i64;
   if (low < 0) {
-    low = low + 4294967296 as i64;
-    high = high - 1 as i64;
+    low += 4294967296 as i64;
+    high -= 1 as i64;
   }
   return value.Parts { low: low, high: high, valid: high >= 0 && high <= 4294967295 as i64 };
 }

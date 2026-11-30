@@ -2264,7 +2264,7 @@ function size_bytes(text: string): i64 {
   if (n == 0) {
     return 0i64;
   }
-  let scale: i64 = 1i64;
+  let scale = 1i64;
   let last = text[n - 1];
   if (last == b'K') {
     scale = 1024i64;
@@ -2277,7 +2277,7 @@ function size_bytes(text: string): i64 {
     n -= 1;
   }
   let limit = 9223372036854775807i64 / scale;
-  let value: i64 = 0i64;
+  let value = 0i64;
   for i in 0..n {
     let d = text[i] as i32 - 48;
     if (d < 0 || d > 9 || value > (limit - d as i64) / 10i64) {

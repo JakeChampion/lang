@@ -749,21 +749,6 @@ function literal(e: ast.Expr): boolean {
   return false;
 }
 
-// The type of a number literal with no context: its suffix, f64 or i32. A
-// literal too wide for an i32 has its type from the checker.
-function number_type(n: ast.ExprNumber): string {
-  if (n.suffix.len() > 0) {
-    return n.suffix;
-  }
-  if (n.is_float) {
-    return "f64";
-  }
-  if (ast.literal_is_i64(n.text)) {
-    return "";
-  }
-  return "i32";
-}
-
 // The type that the syntax of `e` gives, or "" when only the checker knows.
 function evident_type(e: ast.Expr): string {
   match (e) {
@@ -777,7 +762,8 @@ function evident_type(e: ast.Expr): string {
       return "boolean";
     },
     ast.ExprNumber(n) => {
-      return number_type(n);
+      // A literal with no suffix takes its type from its later uses.
+      return n.suffix;
     },
     ast.ExprStructLit(sl) => {
       return sl.type_name;

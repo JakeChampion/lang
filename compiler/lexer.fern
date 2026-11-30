@@ -1012,10 +1012,10 @@ function unicode_escape(own l: Lex): EscVal {
 
 function upper_hex(v: i32): string {
   let out = hex_digit(v & 15, "0123456789ABCDEF");
-  v = v >> 4;
+  v >>= 4;
   while (v > 0 || out.len() < 2) {
     out = hex_digit(v & 15, "0123456789ABCDEF") + out;
-    v = v >> 4;
+    v >>= 4;
   }
   return out;
 }

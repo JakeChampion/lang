@@ -1661,7 +1661,7 @@ pub function wipe_drop_name(t: typeinfo.Type): string {
 // An enum that links its next node wipes each node in the loop of the chain
 // drop of `wipe_drop_name`, so a long list needs no call for each node.
 function wipe_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
-  let r: irtables.LowerState = irtables.LowerState {
+  let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 1, n_locals: 1, name: wipe_helper_name(t),
   };
@@ -1680,7 +1680,7 @@ function wipe_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
 }
 
 function wipe_chain_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
-  let r: irtables.LowerState = irtables.LowerState {
+  let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 1, n_locals: 1, name: wipe_drop_name(t),
   };
@@ -2551,7 +2551,7 @@ pub function release_helper_name(t: typeinfo.Type): string {
 }
 
 function release_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
-  let r: irtables.LowerState = irtables.LowerState {
+  let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 1, n_locals: 1, name: release_helper_name(t),
   };
@@ -2732,7 +2732,7 @@ function result_names(rows: irtables.LowerState[]): string[] {
 // The closure borrows its keys, so it retains each key that the callee takes counted.
 function key_closure(k: typeinfo.Type, which: string, nparams: i32, contracts: ssasem.Contracts): irtables.LowerState {
   let callee = ssasem.keyed_map_key_fn(k, which);
-  let r: irtables.LowerState = irtables.LowerState {
+  let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: nparams, n_locals: nparams, name: key_closure_name(k, which),
   };
@@ -2770,7 +2770,7 @@ function value_env_helper(v: typeinfo.Type): irtables.LowerState {
   if (routed_box(v)) {
     return env_release_helper(v);
   }
-  let r: irtables.LowerState = irtables.LowerState {
+  let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 2, n_locals: 2, name: value_env_release(v),
   };
@@ -2789,7 +2789,7 @@ function value_env_helper(v: typeinfo.Type): irtables.LowerState {
 }
 
 function env_release_helper(t: typeinfo.Type): irtables.LowerState {
-  let r: irtables.LowerState = irtables.LowerState {
+  let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 2, n_locals: 2, name: env_release_name(t),
   };
@@ -2800,7 +2800,7 @@ function env_release_helper(t: typeinfo.Type): irtables.LowerState {
 }
 
 function one_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
-  let r: irtables.LowerState = irtables.LowerState {
+  let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 1, n_locals: 1, name: drop_helper_name(t),
   };
@@ -3038,7 +3038,7 @@ function send_shares(t: typeinfo.Type, f: ssasem.Func): boolean {
 function send_entry(t: typeinfo.Type): irtables.LowerState {
   let seen = 1;
   let out = 2;
-  let r: irtables.LowerState = irtables.LowerState {
+  let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 1, n_locals: 3, name: ssasem.send_helper_name(t),
   };
@@ -3059,7 +3059,7 @@ function send_entry(t: typeinfo.Type): irtables.LowerState {
 function send_shared(t: typeinfo.Type): irtables.LowerState {
   let seen = 1;
   let out = 2;
-  let r: irtables.LowerState = irtables.LowerState {
+  let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 2, n_locals: 3, name: ssasem.send_part_name(t),
   };
@@ -3170,7 +3170,7 @@ function send_refused_shape(t: typeinfo.Type, f: ssasem.Func): string {
 // The body takes the source in local 0 and the table of copied boxes in
 // local 1, and returns a fresh copy.
 function send_body(t: typeinfo.Type, f: ssasem.Func, name: string): irtables.LowerState {
-  let r: irtables.LowerState = irtables.LowerState {
+  let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 2, n_locals: 2, name: name,
   };
@@ -3497,8 +3497,8 @@ function send_map(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func):
   r = irtables.LowerState { ...reserve(r, scratch + 6), scratch_start: scratch };
   r = send_map_slot(r, key, kt);
   r = send_map_slot(r, val, vt);
-  let fh: ssasem.Func = ssasem.Func { ...f, values: [t, typeinfo.t_i32(), t, kt, vt, keys_t, vals_t, typeinfo.t_i32()] };
-  let put: ssa.SInst = ssa.SInst { ir_kind: 0, kind_tag: ssasem.map_insert(), result: out, args: [out, key, val], imm: 0, str: "" };
+  let fh = ssasem.Func { ...f, values: [t, typeinfo.t_i32(), t, kt, vt, keys_t, vals_t, typeinfo.t_i32()] };
+  let put = ssa.SInst { ir_kind: 0, kind_tag: ssasem.map_insert(), result: out, args: [out, key, val], imm: 0, str: "" };
   r = emit(r, ir.op_load_local(0));
   r = emit(r, ir.op_call_direct("__map_len_impl", 1));
   r = emit(r, ir.op_const_i32(routed_key_tag(kt)));
@@ -6692,18 +6692,18 @@ function with_units(o: ir.Op, f: ssasem.Func, ins: ssa.SInst): ir.Op {
   for i in 1..ins.args.len() {
     if (ssasem.func_param_own(callee, i - 1) && ssasem.counted(f, f.values[ins.args[i]])) {
       let bit = 1 << i;
-      units = units | bit;
+      units |= bit;
     }
   }
   if (ins.result >= 0 && ssasem.counted(f, f.values[ins.result])) {
-    units = units | ir.call_units_result();
+    units |= ir.call_units_result();
   }
   if (ins.imm > 0) {
     // Pair word k of a tuple that returns in words holds element k + 1.
     if let typeinfo.TypeTuple(tup) = ssasem.func_result(callee) {
       for slot in 0..ssasem.pair_capture_count(ins.imm) {
         if (ssasem.counted(f, tup.elements[slot + 1])) {
-          units = units | ir.call_units_word(slot);
+          units |= ir.call_units_word(slot);
         }
       }
     }
@@ -7739,7 +7739,7 @@ function constant_lane_words(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst, 
       words = words.append(low_word(lane)).append(low_word(lane >> 32i64));
       continue;
     }
-    word = word | (lane & (1i64 << w as i64) - 1i64) << (k % per * w) as i64;
+    word |= (lane & (1i64 << w as i64) - 1i64) << (k % per * w) as i64;
     if (k % per == per - 1) {
       words = words.append(low_word(word));
       word = 0i64;

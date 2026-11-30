@@ -1034,7 +1034,7 @@ pub function fip_claim_diags(funcs: parser.FuncDecl[], bodies: irtables.LowerRes
 }
 
 function fn_fip_claim_diags(fn: parser.FuncDecl, r: irtables.LowerResult, acc: util.Diag[]): util.Diag[] {
-  let claim: irfipverify.FipClaim = irfipverify.FipClaim {
+  let claim = irfipverify.FipClaim {
     fn_name: fn.name, is_fip: fn.fip, is_fbip: fn.fbip, allowance: fn.fip_allowance,
   };
   let res = irfipverify.verify_fip_fn(claim, r.ops);

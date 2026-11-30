@@ -340,7 +340,7 @@ function rule_block(rules: ArgRule[], nr: i32, first: i32, allow_at: i32): i32 {
     if (r.nr == nr) {
       return block;
     }
-    block = block + rule_len(r);
+    block += rule_len(r);
   }
   return allow_at;
 }
@@ -353,7 +353,7 @@ function rule_pass(rules: ArgRule[], ri: i32, at: i32, allow_at: i32): i32 {
     if (rules[j].nr == rules[ri].nr) {
       return block;
     }
-    block = block + rule_len(rules[j]);
+    block += rule_len(rules[j]);
   }
   return allow_at;
 }
@@ -395,7 +395,7 @@ pub function emit_seccomp_filter(s: EmitState, arch: string, allowed: i32[]): Em
       }
       s = bpf_insn(s, 6, 0, "0x80000000");
     }
-    at = at + rule_len(r);
+    at += rule_len(r);
   }
   return bpf_insn(s, 6, 0, "0x7FFF0000");
 }
@@ -406,7 +406,7 @@ pub function emit_seccomp_filter(s: EmitState, arch: string, allowed: i32[]): Em
 pub function seccomp_filter_len(s: EmitState, allowed: i32[]): i32 {
   let n = allowed.len() + 6;
   for r in active_rules(s, allowed) {
-    n = n + rule_len(r);
+    n += rule_len(r);
   }
   return n;
 }
@@ -622,7 +622,7 @@ pub function new_state(): EmitState {
   let fns: parser.FuncDecl[] = [];
   let lts: Ty[] = [];
   let nd: string[] = [];
-  let s: EmitState = EmitState {
+  let s = EmitState {
     out: buf_new(65536),
     label_n: 0,
     builtin_i32: util.name_index(builtin_i32_names()),
@@ -4402,7 +4402,7 @@ pub function scan_set_tables(members: string): string {
       let bits = 0;
       for h in 0..8 {
         if (members[(half * 8 + h) * 16 + lo] == b'1') {
-          bits = bits | 1 << h;
+          bits |= 1 << h;
         }
       }
       out = out.append(bits as u8);
@@ -4499,7 +4499,7 @@ pub function synth_script_main(mod: parser.Module): parser.Module {
       col: 0,
     });
   }
-  let entry: parser.FuncDecl = parser.FuncDecl {
+  let entry = parser.FuncDecl {
     bound_modules: [], is_unsafe: false,
     stdlib: "", no_inline: false, always_inline: false,
     name: "main", receiver_name: "", receiver_type: "", receiver_own: false, type_params: [],
@@ -5893,9 +5893,9 @@ pub function san_ascii(name: string): string {
   let out = "";
   for i in 0..name.len() {
     if (name[i] >= b' ' && name[i] <= b'~' && name[i] != b'"' && name[i] != b'\\') {
-      out = out + slice_unchecked(name, i, i + 1);
+      out += slice_unchecked(name, i, i + 1);
     } else {
-      out = out + "?";
+      out += "?";
     }
   }
   return out;
@@ -6110,11 +6110,11 @@ pub function dbg_sleb(b: i32[], v: i32): i32[] {
   let more = true;
   while (more) {
     let byte = v & 127;
-    v = v >> 7;
+    v >>= 7;
     if (v == 0 && (byte & 64) == 0 || v == -1 && (byte & 64) != 0) {
       more = false;
     } else {
-      byte = byte | 128;
+      byte |= 128;
     }
     b = b.append(byte);
   }

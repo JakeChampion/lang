@@ -728,7 +728,7 @@ function rebuilt(f: ssasem.Func, call_ins: ssa.SInst, parts: Parts): Build {
     out = Build { ...out, f: value(out.f, t) };
   }
   let count = parts.types.len() - 1;
-  out = Build { ...out, insts: [ssa.SInst { ...call_ins, result: first, imm: 0 - ((first + 1) * 4 + count) }] };
+  out = Build { ...out, insts: [ssa.SInst { ...call_ins, result: first, imm: -((first + 1) * 4 + count) }] };
   let args: i32[] = [];
   for i in 0..parts.types.len() {
     let lane = first + i;
@@ -954,7 +954,7 @@ pub function lane_word(f: ssasem.Func, insts: ssa.SInst[], w: i32, lane: i32, k:
 }
 
 pub function capture_imm(base: i32, count: i32): i32 {
-  return 0 - (base * 4 + count);
+  return -(base * 4 + count);
 }
 
 // The parts a parameter can travel as: the fields of a record of one to four

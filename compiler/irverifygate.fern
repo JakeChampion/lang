@@ -332,13 +332,13 @@ function compared(op: i32, width: i32, a: i32, b: i32): i32 {
   let unsigned = op >= ir.K_LT_U;
   if (unsigned) {
     if (width == 32) {
-      x = x & 4294967295i64;
-      y = y & 4294967295i64;
+      x &= 4294967295i64;
+      y &= 4294967295i64;
     } else {
       // The sign bit flipped orders the words as unsigned under a signed compare.
       let sign = 0 - 9223372036854775807i64 - 1i64;
-      x = x ^ sign;
-      y = y ^ sign;
+      x ^= sign;
+      y ^= sign;
     }
   }
   let holds = false;

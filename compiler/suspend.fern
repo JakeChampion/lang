@@ -623,7 +623,7 @@ function live_in(ops: ir.Op[], else_of: i32[], end_of: i32[], n_slots: i32): i32
       for j in 0..w {
         let after = live[f.next[i] * w + j];
         if (f.jump[i] >= 0) {
-          after = after | live[f.jump[i] * w + j];
+          after |= live[f.jump[i] * w + j];
         }
         let v = live_word(ops[i], j, after);
         if (v != live[i * w + j]) {
@@ -640,13 +640,13 @@ function live_in(ops: ir.Op[], else_of: i32[], end_of: i32[], n_slots: i32): i32
 function live_word(o: ir.Op, j: i32, after: i32): i32 {
   let v = after;
   if ((o.kind_tag == ir.K_STORE_LOCAL || o.kind_tag == ir.K_TEE_LOCAL) && o.i32_imm / 32 == j) {
-    v = v & (-1 ^ 1 << o.i32_imm % 32);
+    v &= -1 ^ 1 << o.i32_imm % 32;
   }
   let s = read_lo(o);
   let hi = s + read_count(o);
   while (s < hi) {
     if (s / 32 == j) {
-      v = v | 1 << s % 32;
+      v |= 1 << s % 32;
     }
     s += 1;
   }

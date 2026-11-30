@@ -24,7 +24,7 @@ function main(): i32 {
   let out = "";
   for kind in ["struct_get", "tuple_get"] {
     for slot in [0, 1, 268435455, 268435456, 2147483647, -1] {
-      out = out + slot_read(kind, slot);
+      out += slot_read(kind, slot);
     }
   }
   write(out);

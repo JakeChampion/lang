@@ -119,7 +119,7 @@ function names(s: Scope, packed: string): string {
     if (i == packed.len() || packed[i] == b',' || packed[i] == b'(' || packed[i] == b')') {
       out += lookup(s, slice_unchecked(packed, start, i).to_owned());
       if (i < packed.len()) {
-        out = out + slice_unchecked(packed, i, i + 1).to_owned();
+        out += slice_unchecked(packed, i, i + 1).to_owned();
       }
       start = i + 1;
     }

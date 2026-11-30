@@ -1663,7 +1663,7 @@ function pow2_divisor(g: Graph, ins: ssa.SInst): i32 {
   }
   let k = 0;
   while (d > 1) {
-    d = d >> 1;
+    d >>= 1;
     k += 1;
   }
   return k;

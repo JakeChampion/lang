@@ -90,7 +90,7 @@ function type_name(b: [u8], idx: i32): string {
   let len = 1;
   for k in 0..5 {
     if (len == k + 1) {
-      n = n | (b[at + k] as i32 & 127) << 7 * k;
+      n |= (b[at + k] as i32 & 127) << 7 * k;
       if (b[at + k] as i32 >= 128) {
         len = k + 2;
       }

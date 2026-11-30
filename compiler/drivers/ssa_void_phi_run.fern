@@ -9,7 +9,7 @@ function returned(value: i32): ssa.STerm {
 }
 
 function graph(value: i32, trivial: boolean): ssa.SFunc {
-  let entry: ssa.SBlock = ssa.SBlock {
+  let entry = ssa.SBlock {
     id: 0, preds: [], insts: [
       ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: 0, args: [], imm: 7, str: "" },
       ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: 1, args: [], imm: 1, str: "" },
@@ -20,7 +20,7 @@ function graph(value: i32, trivial: boolean): ssa.SFunc {
   let left = ssa.SBlock { id: 1, preds: [0], insts: [], term: jump(3) };
   let right = ssa.SBlock { id: 2, preds: [0], insts: [], term: jump(3) };
   let other: i32 = if (trivial) { 0 } else { 3 };
-  let join: ssa.SBlock = ssa.SBlock {
+  let join = ssa.SBlock {
     id: 3, preds: [1, 2], insts: [
       ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: 2, args: [0, other], imm: 0, str: "" },
       ssa.SInst { ir_kind: 0, kind_tag: ssa.CALL, result: -1, args: [2], imm: 0, str: "observe" },
