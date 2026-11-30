@@ -89,7 +89,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   let sp = splice_plan(funcs0, ix, calls, inlinable, unnamed, always, size);
   let done = splice_rounds(funcs0, rewrite, modes, sp);
   let rounds = unrolled_all(done.out, rewrite, sp);
-  sp = grown_leaves(rounds, done.sp);
+  sp = grown_leaves(rounds, done.sp, all_of(rounds.funcs.len()));
   let ctors = constructor_leaves(rounds.funcs, sp);
   let scalars = scalar_all(rounds, names, rewrite, uncalled, modes);
   let laid = fields_all(scalars.out, names, rewrite);
@@ -1152,8 +1152,9 @@ function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: i32[][]
   let round = 0;
   let more = true;
   let s = sp;
+  let fresh = all_of(funcs0.len());
   while (more && round < 32) {
-    s = grown_leaves(out, s);
+    s = grown_leaves(out, s, fresh);
     if (folded) {
       s = grown_shared(out, s);
       once = s.once;
@@ -1183,6 +1184,7 @@ function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: i32[][]
     settled = kept.settled;
     was = ready;
     out = next.out;
+    fresh = next.touched;
     round += 1;
   }
   if (more) {
@@ -1216,13 +1218,15 @@ function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: i32[][]
   return Rounds { out: out, sp: Spliceable { ...s, once: merged } };
 }
 
-function grown_leaves(sofar: Inlined, sp: Spliceable): Spliceable {
+// `fresh` marks the functions that changed after the last call. A function
+// that did not change gives the same answer.
+function grown_leaves(sofar: Inlined, sp: Spliceable, fresh: boolean[]): Spliceable {
   if (sp.size) {
     return sp;
   }
   let leaves = sp.leaves;
   for i in 0..sofar.funcs.len() {
-    if (!leaves[i] && sofar.rewritten[i] && sp.inlinable[i] && (leaf(sofar.funcs[i]) || updater(sofar.funcs[i]))) {
+    if (!leaves[i] && fresh[i] && sofar.rewritten[i] && sp.inlinable[i] && (leaf(sofar.funcs[i]) || updater(sofar.funcs[i]))) {
       leaves = leaves.with(i, true);
     }
   }
@@ -1246,7 +1250,7 @@ function grown_shared(sofar: Inlined, sp: Spliceable): Spliceable {
   return Spliceable { ...sp, shared: shared, once: once, small: small };
 }
 
-struct Round { out: Inlined, changed: boolean, sizes: i32[], callees: i32[][], words: Words, tries: Tries }
+struct Round { out: Inlined, changed: boolean, touched: boolean[], sizes: i32[], callees: i32[][], words: Words, tries: Tries }
 
 // A splice attempt reads the caller, each callee with its flags, and the
 // words of each callee's callees. stamp[i] is the event at which any of these
@@ -1324,6 +1328,7 @@ function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own calle
   let t = flags_marked(t0, ready, ctors, shared, small, words);
   let rewritten = prev.rewritten;
   let changed = false;
+  let touched = none_of(funcs.len());
   let i = 0;
   while (i < funcs.len()) {
     if (rewrite[i] && (sizes[i] <= max_caller_insts() || sizes[i] <= max_box_saving_caller_insts() && any_box_saving(funcs, sizes, planned, callees[i], ready, shared)) && any_ready(callees[i], ready) && !tried_already(t, i, callees[i], state)) {
@@ -1337,13 +1342,14 @@ function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own calle
         callees = callees.with(i, callees_of(spliced.f, ix));
         funcs = funcs.with(i, spliced.f);
         rewritten = rewritten.with(i, true);
+        touched = touched.with(i, true);
         state = changed_words(state, i);
         changed = true;
       }
     }
     i += 1;
   }
-  return Round { out: Inlined { ...prev, funcs: funcs, rewritten: rewritten }, changed: changed, sizes: sizes, callees: callees, words: state, tries: t };
+  return Round { out: Inlined { ...prev, funcs: funcs, rewritten: rewritten }, changed: changed, touched: touched, sizes: sizes, callees: callees, words: state, tries: t };
 }
 
 struct Scalars { out: Inlined, modes: i32[][] }
