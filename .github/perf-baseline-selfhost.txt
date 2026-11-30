@@ -56,7 +56,7 @@ selfhost/arm64-linux/closure_call.emit	1297
 selfhost/arm64-linux/deflate_decode.emit	15472
 selfhost/arm64-linux/deflate_encode.emit	7883
 selfhost/arm64-linux/enum_match.emit	1256
-selfhost/arm64-linux/http_hello.emit	17071
+selfhost/arm64-linux/http_hello.emit	17349
 selfhost/arm64-linux/int_loop.emit	375
 selfhost/arm64-linux/map_int.emit	8440
 selfhost/arm64-linux/map_probe_chain.emit	8451
