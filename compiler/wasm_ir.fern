@@ -5116,6 +5116,8 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     }
   } else if (o.kind_tag == ir.K_HEAP_BUMP_BYTES) {
     parts = emit_wasm_heap_bump_bytes(parts);
+  } else if (o.kind_tag == ir.K_STACK_LEFT) {
+    parts = parts.append("    i64.const -1\n");
   } else if (o.kind_tag == ir.K_HEAP_ALLOC_COUNT) {
     parts = parts.append("    global.get $__fern_alloc_count\n");
   } else if (o.kind_tag == ir.K_ARR_PUSH_SHARED_BYTES) {

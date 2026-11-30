@@ -615,6 +615,7 @@ is the number of slots it leaves.
 | `area` | 587 | 0 | 1 |
 | `area_set` | 588 | 2 | 1 |
 | `area_get` | 589 | 1 | 1 |
+| `stack_left` | 590 | 0 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

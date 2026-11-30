@@ -706,6 +706,12 @@ trap.
 `fern -interp` gets the same stack, being a native program itself, once the
 `fern` running it was built by a compiler with this runtime.
 
+`__stack_left()` gives the bytes between the stack pointer and the guard, as
+an `i64`. It gives -1 where the program does not own its stack: on wasm, in a
+shared object, on a stack that the start code did not map, and in the
+interpreters. The value is different on each target and for each build, so a
+test must not compare it with a fixed number.
+
 The interpreter stops a recursion at 500,000 active calls with
 `fern: recursion limit` (`MAX_CALL_DEPTH` in `compiler/interp.fern`). On
 x86-64, one interpreted call of the smallest shape takes about 1.4 KB of the

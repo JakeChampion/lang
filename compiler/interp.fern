@@ -2825,6 +2825,9 @@ function call_runtime_intrinsic(heap: interpheap.Heap, name: string, args: Value
   if (util.has_str(["__rc_underflow_count", "__arr_push_shared_count", "__arr_push_shared_bytes", "__heap_alloc_count", "__heap_bump_bytes"], name)) {
     return v_int(0);
   }
+  if (name == "__stack_left") {
+    return v_int64(-1i64);
+  }
   if (name == "__map_hash_seed") {
     return v_int(__map_hash_seed());
   }
