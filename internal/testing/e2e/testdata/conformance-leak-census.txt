@@ -1421,6 +1421,7 @@ to_string_round_trip                                 0
 todo_reached_with_shadowing_exit                     0
 totp_period_below_one_stops                          0
 trailing_commas                                      0
+trait_and_impl_items_take_a_receiver_clause          0
 trait_method_bound_wins                              0
 trmc_map                                             0
 try_binding_takes_its_success_payload                0

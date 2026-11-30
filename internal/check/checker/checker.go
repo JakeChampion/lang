@@ -3494,7 +3494,7 @@ func (c *checker) methodDeclConflict(typeName, name, trait string) (int, methodC
 // type: only a first parameter named `self` makes an impl function a method.
 func (c *checker) errAssocOnValue(pos ast.Position, typeName, name string) {
 	t := demangle(typeName)
-	c.errfCode(pos, "E043", "%s.%s is an associated function, not a method: its first parameter is not `self`, so call it as %s.%s(...)", t, name, t, name)
+	c.errfCode(pos, "E043", "%s.%s is an associated function, not a method: it has no receiver, so call it as %s.%s(...)", t, name, t, name)
 }
 
 func (c *checker) errAmbiguousMethod(pos ast.Position, typeName, name string, cands []methodCand) {
@@ -4035,7 +4035,7 @@ func (c *checker) checkDynMethodCall(n *ast.Call, fa *ast.FieldAccess, dt ast.Dy
 	c.checkUnsafeTraitCall(n, fa.Field, tm.Unsafe)
 	if tm.Assoc {
 		c.errfCode(fa.FieldPos, "E021",
-			"%q is an associated function of trait %s, not a method; it has no `self` receiver, so it cannot be called through a `%s` value — call it on a concrete type",
+			"%q is an associated function of trait %s, not a method; it has no receiver, so it cannot be called through a `%s` value — call it on a concrete type",
 			fa.Field, demangle(ownerTrait), dt.String())
 		return nil
 	}
@@ -4079,12 +4079,7 @@ func (c *checker) checkDynMethodCall(n *ast.Call, fa *ast.FieldAccess, dt ast.Dy
 			tm = &resolved
 		}
 	}
-	wantParams := tm.Params
-	if len(wantParams) > 0 {
-		if _, isSelf := wantParams[0].Type.(ast.SelfType); isSelf || wantParams[0].Name == "self" {
-			wantParams = wantParams[1:]
-		}
-	}
+	wantParams := tm.Params[1:]
 	if len(n.Args) != len(wantParams) {
 		c.errfCode(n.P, "E004", "%s", arityMsg(fmt.Sprintf("method %q", fa.Field), len(wantParams), len(n.Args), "argument"))
 		return ast.SubstSelf(tm.Result, dt)

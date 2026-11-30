@@ -157,6 +157,8 @@ var parseErrPosCases = []struct {
 	{"union-optional-member", "struct A { x: i32 }\nstruct B { y: i32 }\ntype X = A | B?;\nfunction main(): i32 {\n  return 0;\n}\n"},
 	{"union-single-member", "struct A { x: i32 }\ntype X = A;\nfunction main(): i32 {\n  return 0;\n}\n"},
 	{"empty-tuple-variant-payload", "function main(): i32 {\n  let r: Result[i32, string] = Ok(5);\n  match (r) {\n    Ok(()) => { return 1; },\n    Err(e) => { return 0; },\n  }\n}\n"},
+	{"trait-item-receiver-default", "trait T {\n  function (self: Self = 1) m(): i32;\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
+	{"impl-item-receiver-default", "trait T {\n  function m(self: Self): i32;\n}\nstruct S { x: i32 }\nimpl T for S {\n  function (self: Self = 1) m(): i32 { return 1; }\n}\nfunction main(): i32 {\n  return 0;\n}\n"},
 	{"union-missing-semicolon", "struct A { x: i32 }\nstruct B { y: i32 }\ntype X = A | B\nfunction main(): i32 {\n  return 0;\n}\n"},
 }
 

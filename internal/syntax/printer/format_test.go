@@ -243,6 +243,30 @@ function (p: Point) sum(): i32 { return p.x + p.y; }`)
 	}
 }
 
+func TestFormatKeepsTheSpellingOfAnItemReceiver(t *testing.T) {
+	got := formatSrc(t, `trait Shape {
+function (s: Self) area(): i32;
+function (own s: Self) scaled[U](by: U): i32 { return s.area(); }
+function name(self: Self): string;
+}
+struct Point { x: i32 }
+impl Shape for Point {
+function (own p: Self) area(): i32 { return p.x; }
+function name(self: Self): string { return "p"; }
+}`)
+	for _, want := range []string{
+		"  function (s: Self) area(): i32;\n",
+		"  function (own s: Self) scaled[U](by: U): i32 {\n",
+		"  function name(self: Self): string;\n",
+		"  function (own p: Self) area(): i32 {\n",
+		"  function name(self: Self): string {\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("expected %q in:\n%s", want, got)
+		}
+	}
+}
+
 func TestFormatForEachFormsKeepTheirSugar(t *testing.T) {
 	for _, tc := range []struct{ name, loop string }{
 		{"range", "for i in 0..4 {\n    t = t + i;\n  }"},

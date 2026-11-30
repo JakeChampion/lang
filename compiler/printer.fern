@@ -3032,18 +3032,8 @@ function print_func_decl(fd: parser.FuncDecl, has_inline_hint: boolean, inline_n
   if (fd.is_unsafe) {
     out += "unsafe ";
   }
-  out += "function ";
-  let tps = print_type_params(fd);
-  if (fd.receiver_name.len() > 0) {
-    let rp = parser.receiver_with_bounds(fd);
-    tps = print_tparam_list(rp.names, rp.bounds);
-    out = out + "(" + receiver_mode(fd) + fd.receiver_name;
-    if (rp.recv.len() > 0) {
-      out = out + ": " + rp.recv;
-    }
-    out += ") ";
-  }
-  out = out + fd.name + tps;
+  let (recv, tps) = head_receiver(fd);
+  out = out + "function " + recv + fd.name + tps;
   let (dpats, dpre) = param_patterns_for(fd.params, fd.body);
   out += "(";
   for i in 0..fd.params.len() {
@@ -3315,6 +3305,20 @@ function print_impl_decl(id: parser.ImplDecl, f: Fmt): (string, Fmt) {
   return (out + "}\n", g);
 }
 
+// head_receiver gives the receiver clause of a function head, and the type
+// parameters that follow the name.
+function head_receiver(fd: parser.FuncDecl): (string, string) {
+  if (fd.receiver_name.len() == 0) {
+    return ("", print_type_params(fd));
+  }
+  let rp = parser.receiver_with_bounds(fd);
+  let clause = "(" + receiver_mode(fd) + fd.receiver_name;
+  if (rp.recv.len() > 0) {
+    clause = clause + ": " + rp.recv;
+  }
+  return (clause + ") ", print_tparam_list(rp.names, rp.bounds));
+}
+
 function receiver_mode(fd: parser.FuncDecl): string {
   if (fd.receiver_own) {
     return "own ";
@@ -3347,7 +3351,8 @@ function print_impl_method(m: parser.FuncDecl, f: Fmt): (string, Fmt) {
   if (m.is_unsafe) {
     out += "unsafe ";
   }
-  out = out + "function " + m.name + print_type_params(m) + "(";
+  let (recv, tps) = head_receiver(m);
+  out = out + "function " + recv + m.name + tps + "(";
   let first = true;
   for i in 0..m.params.len() {
     if (!first) {
@@ -3429,7 +3434,8 @@ function print_trait_method(m: parser.FuncDecl, f: Fmt): (string, Fmt) {
   if (m.is_unsafe) {
     out += "unsafe ";
   }
-  out = out + "function " + m.name + print_type_params(m) + "(";
+  let (recv, tps) = head_receiver(m);
+  out = out + "function " + recv + m.name + tps + "(";
   for i in 0..m.params.len() {
     if (i > 0) {
       out += ", ";

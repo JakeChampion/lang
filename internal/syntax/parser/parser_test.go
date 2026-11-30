@@ -2830,6 +2830,53 @@ impl Display for Point {
 	}
 }
 
+func TestItemReceiverClauseMakesAMethod(t *testing.T) {
+	prog, err := Parse(`trait Shape {
+    function (s: Self) area(): i32;
+    function (own s: Self) scaled(by: i32): i32 { return s.area() * by; }
+    function unit(): Self;
+}
+struct Point { x: i32, y: i32 }
+impl Shape for Point {
+    function (own p: Self) area(): i32 { return p.x * p.y; }
+    function unit(): Self { return Point { x: 1, y: 1 }; }
+}`)
+	if err != nil {
+		t.Fatalf("a receiver clause in a trait item and an impl item should parse: %v", err)
+	}
+	methods := prog.Traits[0].Methods
+	for i, want := range []struct {
+		name  string
+		assoc bool
+		own   bool
+	}{{"area", false, false}, {"scaled", false, true}, {"unit", true, false}} {
+		m := methods[i]
+		if m.Name != want.name || m.Assoc != want.assoc || m.RecvClause == want.assoc {
+			t.Errorf("trait item %d = %s (Assoc %v, RecvClause %v), want %s (Assoc %v)", i, m.Name, m.Assoc, m.RecvClause, want.name, want.assoc)
+		}
+		if !want.assoc && (m.Params[0].Name != "s" || m.Params[0].Own != want.own) {
+			t.Errorf("trait item %s: receiver = %+v", m.Name, m.Params[0])
+		}
+	}
+	if len(methods[1].Params) != 2 || methods[1].Params[1].Name != "by" {
+		t.Errorf("scaled params = %+v, want the receiver and by", methods[1].Params)
+	}
+	for _, fn := range prog.Funcs {
+		switch fn.Name {
+		case "area":
+			if fn.Receiver == nil || fn.Receiver.Name != "p" || !fn.Receiver.Own || !fn.RecvClause || len(fn.Params) != 0 {
+				t.Errorf("impl item area: Receiver %+v, RecvClause %v, Params %+v", fn.Receiver, fn.RecvClause, fn.Params)
+			} else if st, ok := fn.Receiver.Type.(ast.StructType); !ok || st.Name != "Point" {
+				t.Errorf("impl item area: receiver type = %s, want Point", fn.Receiver.Type)
+			}
+		case "unit":
+			if fn.Receiver != nil || fn.AssocType != "Point" {
+				t.Errorf("impl item unit: Receiver %+v, AssocType %q", fn.Receiver, fn.AssocType)
+			}
+		}
+	}
+}
+
 func TestDynTraitTypeParse(t *testing.T) {
 	prog, err := Parse(`trait Shape { function area(self: Self): i32; }
 function one(d: dyn Shape): i32 { return d.area(); }
