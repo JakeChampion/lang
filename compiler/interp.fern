@@ -6943,15 +6943,21 @@ function aliases_with_enums(aliases: parser.TypeAlias[], types: parser.StructDec
   return out;
 }
 
-// The limit of the Fern calls that are active at one time. The host stack of
-// 1 GiB must hold this number of calls (docs/BACKEND-PARITY.md).
+// The limit of the Fern calls that are active at one time.
 const MAX_CALL_DEPTH: i64 = 500000;
+
+// A call also stops when fewer bytes than this remain on the host stack. The
+// stack of one call has no fixed size (docs/BACKEND-PARITY.md).
+const MIN_STACK_LEFT: i64 = 8388608i64;
 
 // The abort of a call at the recursion limit, at its call site, or None.
 function too_deep(heap: interpheap.Heap): Option[Value] {
   let depth = heap.depth.get();
   if (depth < MAX_CALL_DEPTH) {
-    return None;
+    let left = __stack_left();
+    if (left < 0i64 || left >= MIN_STACK_LEFT) {
+      return None;
+    }
   }
   let (line, col) = heap.call_at.get();
   return Some(v_abort(aborts.recursion_limit(), util.i64_to_string(depth) + " calls are active, at line " + util.i32_to_string(line) + " column " + util.i32_to_string(col)));
