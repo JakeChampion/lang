@@ -13676,6 +13676,8 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_ir_op_heap_bump_bytes(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ALLOC_COUNT) {
     s = emit_ir_op_heap_alloc_count(o, s);
+  } else if (o.kind_tag == ir.K_STACK_LEFT) {
+    s = emit_ir_op_stack_left(s);
   } else if (o.kind_tag == ir.K_HEAP_MARK) {
     s = emit_ir_op_heap_mark(o, s);
   } else if (o.kind_tag == ir.K_HEAP_RELEASE_TO) {
@@ -13890,6 +13892,17 @@ function emit_ir_op_heap_bump_bytes(o: ir.Op, s: asmcore.EmitState): asmcore.Emi
   s = s.write("    pushq %rcx\n");
   s = s.need("heap");
 
+  return s;
+}
+
+// A stack pointer outside the stack that the start code mapped gives -1.
+function emit_ir_op_stack_left(own s: asmcore.EmitState): asmcore.EmitState {
+  if (!asmcore.owns_stack(s)) {
+    return s.write("    pushq $-1\n");
+  }
+  let room = asmcore.stack_size() - asmcore.stack_guard();
+  s = s.write("    movq %rsp, %rax\n    subq __fern_stack_top(%rip), %rax\n    addq $" + util.i32_to_string(room - 16) + ", %rax\n");
+  s = s.write("    movq $-1, %rcx\n    cmpq $" + util.i32_to_string(room) + ", %rax\n    cmovbq %rax, %rcx\n    pushq %rcx\n");
   return s;
 }
 

@@ -6561,6 +6561,8 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_arm64_op_heap_bump_bytes(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ALLOC_COUNT) {
     s = emit_arm64_op_heap_alloc_count(o, s);
+  } else if (o.kind_tag == ir.K_STACK_LEFT) {
+    s = emit_arm64_op_stack_left(s);
   } else if (o.kind_tag == ir.K_HEAP_MARK) {
     s = s.need("heap");
     s = s.write("    adrp x0, __fern_heap_ptr\n    add x0, x0, :lo12:__fern_heap_ptr\n    ldr x0, [x0]\n");
@@ -7173,6 +7175,17 @@ function emit_arm64_op_heap_bump_bytes(o: ir.Op, s: asmcore.EmitState): asmcore.
   s = s.write("    csel x2, x2, xzr, ne\n");
   s = s.write("    str x2, [sp, #-16]!\n");
 
+  return s;
+}
+
+// A stack pointer outside the stack that the start code mapped gives -1.
+function emit_arm64_op_stack_left(s: asmcore.EmitState): asmcore.EmitState {
+  if (!asmcore.owns_stack(s)) {
+    return s.write("    mov x0, #-1\n    str x0, [sp, #-16]!\n");
+  }
+  let room = (asmcore.stack_size() - asmcore.stack_guard()) as i64;
+  s = s.write("    adrp x0, __fern_stack_top\n    add x0, x0, :lo12:__fern_stack_top\n    ldr x0, [x0]\n    mov x1, sp\n    sub x0, x1, x0\n");
+  s = s.write(mov_imm64("x1", room - 16i64) + "    add x0, x0, x1\n" + mov_imm64("x1", room) + "    cmp x0, x1\n    csinv x0, x0, xzr, lo\n    str x0, [sp, #-16]!\n");
   return s;
 }
 

@@ -8047,6 +8047,9 @@ function raw_memory_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
   if (ins.str == "__heap_alloc_count") {
     return Lowered { found: true, r: emit(r, ir.op_heap_alloc_count()) };
   }
+  if (ins.str == "__stack_left") {
+    return Lowered { found: true, r: emit(r, ir.op_stack_left()) };
+  }
   if (ins.str == "__heap_mark") {
     return Lowered { found: true, r: emit(r, ir.op_heap_mark()) };
   }

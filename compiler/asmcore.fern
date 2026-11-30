@@ -756,7 +756,13 @@ pub function max_owned_stack_depth(): i32 {
 // Under -sanitize the heap census checks that the context that runs it owns
 // the heap. An executable owns the stack mapping that its start makes.
 pub function owner_by_stack(s: EmitState): boolean {
-  return s.sanitize && !s.shared && process_entry(s);
+  return s.sanitize && owns_stack(s);
+}
+
+// The start code maps a stack of stack_size() bytes, with a guard of
+// stack_guard() bytes at its foot, and __fern_stack_top holds its top.
+pub function owns_stack(s: EmitState): boolean {
+  return !s.shared && process_entry(s);
 }
 
 // A shared object owns the thread that holds the turn on the busy lock.
@@ -3576,7 +3582,7 @@ function infer_call_named_type_part_9(id: ast.ExprIdent, c: ast.ExprCall, s: Emi
 }
 
 function infer_call_named_type_part_10(id: ast.ExprIdent, c: ast.ExprCall, s: EmitState): Ty {
-  if (id.name == "__heap_alloc_count") {
+  if (id.name == "__heap_alloc_count" || id.name == "__stack_left") {
     return ty_i64();
   }
   if (id.name == "__heap_mark") {
