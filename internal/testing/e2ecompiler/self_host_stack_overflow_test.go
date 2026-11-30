@@ -145,3 +145,42 @@ func runStackProgram(t *testing.T, cli *selfHostCLI, target, source string) stac
 	}
 	return r
 }
+
+// __stack_remaining reads the bytes above the guard of the stack that the
+// runtime maps. Where the runtime maps no stack, it gives the largest i64.
+func TestSelfHostStackRemaining(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	// The stack is 1 GiB with a guard of 1 MiB, and its top is 16 bytes below the end.
+	const bias = "1072693232"
+	const probe = "function remaining(): i64 {\n  unsafe {\n    return __stack_remaining();\n  }\n}\n" +
+		"function down(n: i32): i64 {\n  if (n == 0) {\n    return remaining();\n  }\n" +
+		"  let below = down(n - 1);\n  if (remaining() <= below) {\n    return -1;\n  }\n  return below;\n}\n"
+	const native = probe + "function main(): i32 {\n  let top = remaining();\n" +
+		"  if (top > " + bias + " || top < " + bias + " - 4096) {\n    return 2;\n  }\n" +
+		"  let low = down(10000);\n  if (low < 0) {\n    return 3;\n  }\n" +
+		"  if (top - low < 160000) {\n    return 4;\n  }\n  return 0;\n}\n"
+	const unmapped = probe + "function main(): i32 {\n" +
+		"  if (remaining() != 9223372036854775807i64) {\n    return 2;\n  }\n  return 0;\n}\n"
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		t.Run(target, func(t *testing.T) {
+			if stderr, code := cli.exitOf(t, native, target); code != 0 {
+				t.Errorf("exit %d, stderr %q; want 0", code, stderr)
+			}
+		})
+	}
+	t.Run("wasm32-wasi", func(t *testing.T) {
+		if stderr, code := cli.exitOf(t, unmapped, "wasm32-wasi"); code != 0 {
+			t.Errorf("exit %d, stderr %q; want 0", code, stderr)
+		}
+	})
+	t.Run("interp", func(t *testing.T) {
+		src := filepath.Join(t.TempDir(), "main.fern")
+		if err := os.WriteFile(src, []byte(unmapped), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.Command(cli.bin, "-interp", src).CombinedOutput()
+		if err != nil {
+			t.Errorf("-interp: %v\n%s", err, out)
+		}
+	})
+}

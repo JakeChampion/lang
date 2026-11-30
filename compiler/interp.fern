@@ -2828,6 +2828,9 @@ function call_runtime_intrinsic(heap: interpheap.Heap, name: string, args: Value
   if (name == "__map_hash_seed") {
     return v_int(__map_hash_seed());
   }
+  if (name == "__stack_remaining") {
+    return v_int64(9223372036854775807i64);
+  }
   if (name == "__fma_f64" || name == "__fma_f32") {
     return call_fma(name, args);
   }

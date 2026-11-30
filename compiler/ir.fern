@@ -1549,6 +1549,10 @@ pub function op_heap_alloc_count(): Op {
   return op0(K_HEAP_ALLOC_COUNT);
 }
 
+pub function op_stack_remaining(): Op {
+  return op0(K_STACK_REMAINING);
+}
+
 pub function op_heap_mark(): Op {
   return op0(K_HEAP_MARK);
 }
@@ -3674,6 +3678,10 @@ pub const K_AREA_SET: i32 = 588;
 
 pub const K_AREA_GET: i32 = 589;
 
+// The bytes of stack that remain above the guard of the stack that the
+// runtime maps. Where the runtime maps no stack, a large value.
+pub const K_STACK_REMAINING: i32 = 590;
+
 pub const K_BUF_PUSH_DECIMAL: i32 = 485;
 
 pub const K_TCP_ADDR_INTO: i32 = 486;
@@ -4302,6 +4310,7 @@ const KIND_NAMES: string[] = [
   "area",  // 587
   "area_set",  // 588
   "area_get",  // 589
+  "stack_remaining",  // 590
 ];
 
 // BEGIN GENERATED KIND ORDER (cmd/irkindgen) — do not edit by hand.
@@ -4346,7 +4355,7 @@ function pops0(t: i32): boolean {
   return t == K_CONST_I32 || t == K_CONST_I32_TEXT || t == K_CONST_I64 || t == K_CONST_F64 || t == K_CONST_STR || t == K_CONST_FUNC
     || t == K_LOAD_LOCAL
     || t == K_CALL_WORD || t == K_AREA
-    || t == K_PTR_WIDTH || t == K_HEAP_BUMP_BYTES || t == K_HEAP_ALLOC_COUNT
+    || t == K_PTR_WIDTH || t == K_HEAP_BUMP_BYTES || t == K_HEAP_ALLOC_COUNT || t == K_STACK_REMAINING
     || is_sha_hw_op(t)
     || t == K_REACTOR_NEW
     || t == K_HEAP_MARK

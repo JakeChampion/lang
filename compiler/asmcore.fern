@@ -748,6 +748,12 @@ pub function stack_guard(): i32 {
   return 1048576;
 }
 
+// The distance from the top of the stack, as `__fern_stack_top` holds it, to
+// the foot of the stack above its guard.
+pub function stack_remaining_bias(): i32 {
+  return stack_size() - stack_guard() - 16;
+}
+
 // The initial stack pointer is 16 bytes below the end of the mapping.
 pub function max_owned_stack_depth(): i32 {
   return stack_size() - 16 - stack_guard();
@@ -3576,7 +3582,7 @@ function infer_call_named_type_part_9(id: ast.ExprIdent, c: ast.ExprCall, s: Emi
 }
 
 function infer_call_named_type_part_10(id: ast.ExprIdent, c: ast.ExprCall, s: EmitState): Ty {
-  if (id.name == "__heap_alloc_count") {
+  if (id.name == "__heap_alloc_count" || id.name == "__stack_remaining") {
     return ty_i64();
   }
   if (id.name == "__heap_mark") {

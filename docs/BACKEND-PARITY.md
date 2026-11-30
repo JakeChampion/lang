@@ -706,6 +706,12 @@ trap.
 `fern -interp` gets the same stack, being a native program itself, once the
 `fern` running it was built by a compiler with this runtime.
 
+The intrinsic `__stack_remaining()` gives the bytes of this stack above the
+guard, from `__fern_stack_top` and the stack pointer. On wasm and in the two
+interpreters it gives the largest `i64`, because the runtime maps no stack
+there. An exported function sets `__fern_stack_top` to its own frame, so the
+result is too large in a call that a host made.
+
 The interpreter stops a recursion at 500,000 active calls with
 `fern: recursion limit` (`MAX_CALL_DEPTH` in `compiler/interp.fern`). On
 x86-64, one interpreted call of the smallest shape takes about 1.4 KB of the

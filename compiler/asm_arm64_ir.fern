@@ -6561,6 +6561,8 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_arm64_op_heap_bump_bytes(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ALLOC_COUNT) {
     s = emit_arm64_op_heap_alloc_count(o, s);
+  } else if (o.kind_tag == ir.K_STACK_REMAINING) {
+    s = emit_arm64_op_stack_remaining(s);
   } else if (o.kind_tag == ir.K_HEAP_MARK) {
     s = s.need("heap");
     s = s.write("    adrp x0, __fern_heap_ptr\n    add x0, x0, :lo12:__fern_heap_ptr\n    ldr x0, [x0]\n");
@@ -7183,6 +7185,12 @@ function emit_arm64_op_heap_alloc_count(o: ir.Op, s: asmcore.EmitState): asmcore
   s = s.write("    str x0, [sp, #-16]!\n");
 
   return s;
+}
+
+function emit_arm64_op_stack_remaining(own s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    adrp x0, __fern_stack_top\n    add x0, x0, :lo12:__fern_stack_top\n    ldr x0, [x0]\n    mov x1, sp\n    sub x0, x1, x0\n");
+  s = s.write(mov_imm64("x1", asmcore.stack_remaining_bias() as i64) + "    add x0, x0, x1\n");
+  return s.write("    str x0, [sp, #-16]!\n");
 }
 
 function arm64_zero_words(s: asmcore.EmitState, dst: string, n: i32): asmcore.EmitState {

@@ -953,6 +953,10 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Params: []ast.Type{},
 		Result: ast.NumberType{Width: 64, Signed: true},
 	}
+	c.info.FuncSigs["__stack_remaining"] = &ast.FuncType{
+		Params: []ast.Type{},
+		Result: ast.NumberType{Width: 64, Signed: true},
+	}
 	for _, n := range []string{"__ct_secret", "__ct_public"} {
 		c.info.FuncSigs[n] = &ast.FuncType{
 			Params: []ast.Type{ast.SliceType{Elem: ast.NumberType{Width: 8, Signed: false}}},

@@ -13676,6 +13676,8 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_ir_op_heap_bump_bytes(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ALLOC_COUNT) {
     s = emit_ir_op_heap_alloc_count(o, s);
+  } else if (o.kind_tag == ir.K_STACK_REMAINING) {
+    s = emit_ir_op_stack_remaining(s);
   } else if (o.kind_tag == ir.K_HEAP_MARK) {
     s = emit_ir_op_heap_mark(o, s);
   } else if (o.kind_tag == ir.K_HEAP_RELEASE_TO) {
@@ -13900,6 +13902,12 @@ function emit_ir_op_heap_alloc_count(o: ir.Op, s: asmcore.EmitState): asmcore.Em
   s = s.need("alloc_count");
 
   return s;
+}
+
+function emit_ir_op_stack_remaining(own s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    movq %rsp, %rax\n    subq __fern_stack_top(%rip), %rax\n");
+  s = s.write("    addq $" + util.i32_to_string(asmcore.stack_remaining_bias()) + ", %rax\n");
+  return s.write("    pushq %rax\n");
 }
 
 function emit_ir_op_heap_mark(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
