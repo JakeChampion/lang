@@ -81,6 +81,7 @@ jobs:
           - { runner: ubuntu-24.04,     host: x86_64,  nshard: 4, shard: 3 }
     name: test-e2e-other-${{ matrix.host }}-shard${{ matrix.shard }}
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern

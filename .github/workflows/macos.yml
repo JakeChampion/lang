@@ -567,6 +567,7 @@ jobs:
     needs: [test-arm64-darwin]
     if: ${{ !cancelled() && contains(inputs.groups || '["profile","coreutils","native","fixtures","examples"]', 'coreutils') && needs.test-arm64-darwin.outputs.signed != 'true' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
