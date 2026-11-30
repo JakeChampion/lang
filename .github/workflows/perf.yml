@@ -51,6 +51,11 @@ name: Perf
 # stays so the lane can be run on its own, outside that queue.
 on:
   workflow_call:
+    inputs:
+      record:
+        description: "Record the reports in refs/notes/perf. perf-main.yml measures the same commit as the suite of main, and it sets false."
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       native_baseline:
@@ -75,16 +80,16 @@ jobs:
     permissions:
       contents: write
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
 
-      # valgrind carries the dynamic half. If it cannot be installed the run
-      # still reports the static half and says which half is missing, rather
-      # than reporting a green it did not earn.
-      - uses: ./.github/actions/disable-runner-apt-feeds
-      - name: Install valgrind
-        run: sudo apt-get update && sudo apt-get install -y valgrind
+      # valgrind carries the dynamic half of the counts.
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: valgrind libc6-dbg
+          cache-name: valgrind
 
       - name: Benchmark
         run: scripts/perf-bench "${{ runner.temp }}/perf-report.txt"
@@ -100,7 +105,7 @@ jobs:
         run: scripts/ci-check-perf .github/perf-baseline.txt "${{ runner.temp }}/perf-report.txt"
 
       - name: Record the report in refs/notes/perf
-        if: ${{ !cancelled() && github.event_name == 'push' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && inputs.record != false }}
         run: scripts/perf-history record perf-${{ matrix.host }} "${{ runner.temp }}/perf-report.txt"
 
       - name: Upload the report
@@ -279,7 +284,7 @@ jobs:
 
       # One lane label per metric, unchanged: the note blocks are keyed by them.
       - name: Record the reports in refs/notes/perf
-        if: ${{ !cancelled() && github.event_name == 'push' && matrix.host == 'x86_64' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && matrix.host == 'x86_64' && inputs.record != false }}
         run: |
           scripts/perf-history record \
             append-cliff-x86_64 "${{ runner.temp }}/cliff-report.txt" \

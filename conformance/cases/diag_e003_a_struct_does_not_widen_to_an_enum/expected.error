@@ -1,0 +1,4 @@
+12:25: error[E002]: return value: expected Tree, got Leaf
+14:3: error[E003]: variable "m": expected Mismatched, got Foo
+16:3: error[E003]: variable "t": expected Tree, got Leaf
+19:25: error[E038]: argument 1 to "size": expected Tree, got Leaf

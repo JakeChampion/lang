@@ -800,9 +800,7 @@ pub struct PatVariant { type_name: string, binding: string, extra_bindings: stri
 
 pub struct PatLiteral { lit: Expr, range_hi: Expr, has_range: boolean, range_inclusive: boolean, at_binding: string, scalar_cells: string[] }
 
-pub struct PatWildcard { tag: i32 }
-
-pub type Pattern = PatVariant | PatWildcard | PatLiteral;
+pub enum Pattern { PatVariant(PatVariant), PatWildcard, PatLiteral(PatLiteral) }
 
 pub struct MatchArm { pattern: Pattern, body: Stmt[], line: i32, col: i32, guard: Expr, has_guard: boolean, alt_cont: boolean }
 

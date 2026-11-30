@@ -84,6 +84,7 @@ jobs:
   window:
     if: github.repository == 'JakeChampion/lang'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       base: ${{ steps.pick.outputs.base }}
     steps:
@@ -719,6 +720,7 @@ jobs:
     needs: [window, differential, differential-selfhost, differential-selfhost-sanitize, differential-selfhost-arm64, differential-selfhost-wasm, differential-selfhost-sanitize-arm64, differential-selfhost-sanitize-wasm, fuzz, fuzz-selfhost-coverage, fernsmith-mutant, bounds-guard-sweep]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       # Each differential leg's failed seeds, one JSON line apiece, grouped by

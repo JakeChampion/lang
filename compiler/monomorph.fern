@@ -3894,7 +3894,7 @@ function me_rewrite_arm_pattern(pat: ast.Pattern, ed: parser.EnumDecl, key: stri
       let vn = ed.variant_names;
       for j in 0..vn.len() {
         if (vn[j] == simple) {
-          return ast.PatVariant { ...pv, type_name: util.mangled(simple, key) };
+          return ast.PatVariant(ast.PatVariant { ...pv, type_name: util.mangled(simple, key) });
         }
       }
       return pat;
@@ -4575,7 +4575,7 @@ pub function monomorphize_enums(mod: parser.Module): parser.Module {
           cl_structs = cl_structs.append(parser.StructDecl { name: util.mangled(vn0, key), fields: nf, type_params: [], const_params: [], derives: vs.derives, line: vs.line, col: vs.col, enum_owner: mname, must_consume: vs.must_consume, secret: vs.secret, value_type: vs.value_type, variant_field_names: vs.variant_field_names, is_pub: true, is_package: false, opaque: vs.opaque, module: vs.module });
         }
       }
-      cl_enums = cl_enums.append(parser.EnumDecl { name: mname, variant_names: nvn, type_params: [], const_params: [], line: ed.line, col: ed.col, must_consume: ed.must_consume, try_marker: ed.try_marker, is_pub: true, is_package: false, module: ed.module, instance: ed.name + "[" + parser.subst_ty_join(cts, ",", [], []) + "]", visible_from: ed.visible_from });
+      cl_enums = cl_enums.append(parser.EnumDecl { name: mname, variant_names: nvn, type_params: [], const_params: [], line: ed.line, col: ed.col, must_consume: ed.must_consume, try_marker: ed.try_marker, is_pub: true, is_package: false, module: ed.module, instance: ed.name + "[" + parser.subst_ty_join(cts, ",", [], []) + "]", visible_from: ed.visible_from, from_union: ed.from_union });
       for mi in 0..mod.funcs.len() {
         let mm = mod.funcs[mi];
         if (mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base) {

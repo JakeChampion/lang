@@ -1,0 +1,36 @@
+name: Perf main
+
+# The Perf lane for each push to main, outside the suite of main.
+#
+# scripts/rebank-main sets the baseline rows that main moved. It ran only as
+# the last job of the Perf lane in the suite of main (ci-main.yml). One suite
+# of main is active at a time, and a push replaces the suite that waits. On a
+# day with many merges, hours pass between two complete suites. A row that a
+# merge moved stayed off its pin for that time, and the Perf lane of each
+# open pull request failed on it.
+#
+# This workflow measures main in about 15 minutes, and its rebank-main job
+# sets the rows. The suite of main still runs the Perf lane as a gate, and
+# records the reports.
+on:
+  push:
+    branches: [main]
+
+# One run is active and the newest push waits, so each run that starts ends.
+concurrency:
+  group: perf-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  perf:
+    name: Perf
+    uses: ./.github/workflows/perf.yml
+    with:
+      record: false
+    secrets: inherit
+    # rebank-main pushes the commit that sets the rows.
+    permissions:
+      contents: write

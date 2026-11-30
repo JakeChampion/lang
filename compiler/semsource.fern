@@ -5012,7 +5012,7 @@ function match_arm(a: ast.MatchArm, scrut: i32, owner: string, layout: i32, arms
     ast.PatLiteral(literal) => {
       return scalar_arm(a, scrut, arms, entry, join, count, scope, closing, ty);
     },
-    ast.PatWildcard(_) => {
+    ast.PatWildcard => {
       return wildcard_arm(a, arms, entry, join, count, scope, ty);
     },
     ast.PatVariant(pv) => {
@@ -5065,7 +5065,7 @@ function bind_scalar_pattern(a: ast.MatchArm, scrut: i32, s: State): State {
         s = bind_var(s, literal.at_binding, scrut);
       }
     },
-    ast.PatWildcard(_) => {}
+    ast.PatWildcard => {}
   }
   let whole = s.values[scrut];
   s = State { ...s, scope: checker.arm_scope(a, s.scope, whole) };
@@ -5243,7 +5243,7 @@ function learn_escaping(m: ast.StmtMatch, s: State, whole: typeinfo.Type, owner:
 
 function only_wildcards(m: ast.StmtMatch): boolean {
   for a in m.arms {
-    if let ast.PatWildcard(_) = a.pattern {} else {
+    if let ast.PatWildcard = a.pattern {} else {
       return false;
     }
   }

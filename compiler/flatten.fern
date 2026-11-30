@@ -806,10 +806,10 @@ function rewrite_pattern(p: ast.Pattern, ctx: RewriteCtx): ast.Pattern {
       if (pv.has_lit_cond) {
         cond = rewrite_expr(cond, ctx);
       }
-      return ast.PatVariant { ...pv, type_name: rewrite_variant_name(pv.type_name, ctx), nested: nested, tup_pats: tuple_patterns, lit_cond: cond };
+      return ast.PatVariant(ast.PatVariant { ...pv, type_name: rewrite_variant_name(pv.type_name, ctx), nested: nested, tup_pats: tuple_patterns, lit_cond: cond });
     },
     ast.PatLiteral(lp) => {
-      return ast.PatLiteral { ...lp, lit: rewrite_expr(lp.lit, ctx), range_hi: rewrite_expr(lp.range_hi, ctx) };
+      return ast.PatLiteral(ast.PatLiteral { ...lp, lit: rewrite_expr(lp.lit, ctx), range_hi: rewrite_expr(lp.range_hi, ctx) });
     },
     _ => {
       return p;
@@ -1358,6 +1358,7 @@ function mangle_enum_decls(enums: parser.EnumDecl[], ctx: RewriteCtx): parser.En
       is_package: e.is_package, module: ctx.prefix,
       instance: rewrite_type_name(e.instance, with_type_params(ctx, e.type_params)),
       visible_from: e.visible_from,
+      from_union: e.from_union,
     });
   }
   return out;

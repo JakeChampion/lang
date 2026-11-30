@@ -891,7 +891,7 @@ function check_match_statements(): test.TestOutcome {
         }
       }
       match (m.arms[2].pattern) {
-        ast.PatWildcard(_) => {},
+        ast.PatWildcard => {},
         _ => {
           return test.fail("unexpected variant of m.arms[2].pattern");
         }
@@ -1757,7 +1757,7 @@ function check_qualified_names(): test.TestOutcome {
         }
       }
       match (m.arms[1].pattern) {
-        ast.PatWildcard(_) => {},
+        ast.PatWildcard => {},
         _ => {
           return test.fail("unexpected variant of m.arms[1].pattern");
         }

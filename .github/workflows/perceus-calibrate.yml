@@ -17,12 +17,14 @@ jobs:
           - { runner: ubuntu-24.04, host: x86_64 }
           - { runner: ubuntu-24.04-arm, host: aarch64 }
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
-      - uses: ./.github/actions/disable-runner-apt-feeds
-      - name: Install native counter
-        run: sudo apt-get update && sudo apt-get install -y valgrind
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: valgrind libc6-dbg
+          cache-name: valgrind
       - name: Prepare Perceus corpus
         run: |
           mkdir -p "${{ runner.temp }}/perceus-corpus/perceus"

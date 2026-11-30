@@ -1,0 +1,190 @@
+name: Install Ubuntu packages
+description: >
+  Installs Ubuntu packages with a time limit, retries and a cache of the
+  .debs. A bare `apt-get install` can stop a job at its wall with nothing
+  installed: a slow mirror is not an error to apt, and one unreachable
+  mirror fails the fetch.
+
+  On a cache hit dpkg installs the cached .debs and no mirror is used. On a
+  miss each attempt asks the next mirror of the runner's list, and the
+  .debs that an earlier attempt fetched stay in the cache.
+
+inputs:
+  packages:
+    description: The Ubuntu packages to install, separated by spaces.
+    required: true
+  cache-name:
+    description: >
+      The name of the .deb cache. The cache key also holds the package
+      list and the runner image.
+    required: true
+  time-limit:
+    description: The seconds that all attempts and the cached install share.
+    required: false
+    default: "600"
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/disable-runner-apt-feeds
+
+    # A shell step reads the runner image at runtime. `env.ImageOS` in the
+    # cache key of a composite action resolves to an empty string.
+    - name: Make the cache key
+      id: key
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        set -uo pipefail
+        id="${ImageOS:-}${ImageVersion:+-$ImageVersion}"
+        if [ -z "$id" ]; then
+          id="$(. /etc/os-release && echo "${ID}${VERSION_ID}")"
+        fi
+        set="$(echo $PACKAGES | tr ' ' '\n' | sort -u | sha256sum | cut -c1-16)"
+        echo "set=$set" >> "$GITHUB_OUTPUT"
+        echo "image=$id" >> "$GITHUB_OUTPUT"
+        echo "runner image: $id"
+
+    # The image rolls every couple of weeks, which refreshes the cache. The
+    # restore key gives the .debs of an older image, which is not a hit: apt
+    # then fetches only the packages whose version changed.
+    - name: Restore the cached .debs
+      id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/apt-cache-${{ inputs.cache-name }}
+        key: apt-v1-${{ inputs.cache-name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.key.outputs.set }}-${{ steps.key.outputs.image }}
+        restore-keys: |
+          apt-v1-${{ inputs.cache-name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.key.outputs.set }}-
+
+    - name: Install ${{ inputs.packages }}
+      shell: bash
+      env:
+        CACHE_DIR: ${{ runner.temp }}/apt-cache-${{ inputs.cache-name }}
+        CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        MIRROR_LIST: /etc/apt/apt-mirrors.txt
+        PACKAGES: ${{ inputs.packages }}
+        TIME_LIMIT: ${{ inputs.time-limit }}
+      run: |
+        set -uo pipefail
+
+        # All attempts and the cached install share the time limit.
+        deadline=$((SECONDS + TIME_LIMIT))
+        privileged_run() {
+          local limit="$1" remaining=$((deadline - SECONDS))
+          shift
+          if [ "$remaining" -le 0 ]; then
+            return 124
+          fi
+          if [ "$limit" -gt "$remaining" ]; then
+            limit="$remaining"
+          fi
+          # Run timeout as root so it can terminate apt and its children.
+          sudo timeout --kill-after=10 "$limit" "$@"
+        }
+
+        packages_present() {
+          local pkg
+          for pkg in $PACKAGES; do
+            [ "$(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null)" = installed ] || return 1
+          done
+        }
+
+        # apt fetches as `_apt`. Without a partial/ that it can write, it
+        # downloads as root and warns on each run.
+        sudo mkdir -p "$CACHE_DIR/partial"
+        sudo chown _apt:root "$CACHE_DIR/partial" 2>/dev/null || true
+
+        # Only an exact hit goes to dpkg. dpkg configures a whole set in
+        # dependency order when it gets all of it at once. A failed dpkg
+        # takes the apt path even when the packages look installed, because
+        # apt must repair the half-configured state.
+        repair_cached_install=false
+        if [ "$CACHE_HIT" = "true" ] && ls "$CACHE_DIR"/*.deb >/dev/null 2>&1; then
+          echo "::group::dpkg install from $(ls "$CACHE_DIR"/*.deb | wc -l) cached .debs"
+          if ! privileged_run 120 dpkg -i "$CACHE_DIR"/*.deb; then
+            repair_cached_install=true
+          fi
+          echo "::endgroup::"
+        fi
+
+        if [ "$repair_cached_install" = true ] || ! packages_present; then
+          apt_install() {
+            privileged_run 240 apt-get install -y --no-install-recommends \
+              -o "Dir::Cache::archives=$CACHE_DIR" \
+              -o APT::Keep-Downloaded-Packages=true "$@"
+          }
+          repair_if_needed() {
+            if [ "$repair_cached_install" = true ]; then
+              # apt repairs unrelated unpacked packages only when no target
+              # package is named. Keep the runner's installed packages.
+              apt_install --fix-broken --no-remove || return 1
+              repair_cached_install=false
+            fi
+          }
+          attempt=1
+          max=4
+          while [ "$attempt" -le "$max" ]; do
+            echo "::group::apt attempt $attempt/$max"
+            if privileged_run 300 apt-get update -qq &&
+               repair_if_needed && apt_install $PACKAGES; then
+              echo "::endgroup::"
+              break
+            fi
+            echo "::endgroup::"
+            remaining=$((deadline - SECONDS))
+            if [ "$attempt" -eq "$max" ] || [ "$remaining" -le 0 ]; then
+              echo "::error::apt did not install $PACKAGES in ${attempt} attempts or in ${TIME_LIMIT} seconds. Check the Ubuntu mirror and apt repositories."
+              exit 1
+            fi
+            # A retry on the same slow mirror is slow again. The next attempt
+            # asks the next mirror of the list.
+            if [ -f "${MIRROR_LIST:-}" ]; then
+              rotated="$(mktemp)"
+              awk 'NF { line[++n] = $0 }
+                   END { for (k = 1; k <= n; k++) {
+                     s = line[k % n + 1]
+                     gsub(/[ \t]*priority:[0-9]+/, "", s)
+                     print s "\tpriority:" k } }' "$MIRROR_LIST" > "$rotated" &&
+                sudo cp "$rotated" "$MIRROR_LIST" &&
+                echo "the next attempt asks $(head -n 1 "$MIRROR_LIST" | cut -f1)"
+              rm -f "$rotated"
+            fi
+            delay=$((attempt * 15))
+            if [ "$delay" -gt "$remaining" ]; then
+              delay="$remaining"
+            fi
+            sleep "$delay"
+            attempt=$((attempt + 1))
+          done
+        fi
+
+        # Keep only the .debs of the installed versions. After a restore from
+        # an older image, the set also holds the versions that apt replaced.
+        for deb in "$CACHE_DIR"/*.deb; do
+          [ -e "$deb" ] || continue
+          pkg="$(dpkg-deb -f "$deb" Package):$(dpkg-deb -f "$deb" Architecture)"
+          if [ "$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null)" != "$(dpkg-deb -f "$deb" Version)" ]; then
+            sudo rm -f "$deb"
+          fi
+        done
+
+        # The save step reads the cache as the runner user. A half-fetched
+        # .deb in partial/ must not go in the cache.
+        sudo rm -rf "$CACHE_DIR/partial" "$CACHE_DIR/lock"
+        sudo chown -R "$(id -u):$(id -g)" "$CACHE_DIR"
+
+        if ! packages_present; then
+          echo "::error::apt finished, but these packages are not all installed: $PACKAGES"
+          exit 1
+        fi
+
+    # Saved when the install works, so a job that fails a test later still
+    # fills the cache for the next job on this image.
+    - name: Save the .debs
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/apt-cache-${{ inputs.cache-name }}
+        key: ${{ steps.cache.outputs.cache-primary-key }}

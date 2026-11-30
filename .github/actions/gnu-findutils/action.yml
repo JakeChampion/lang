@@ -31,8 +31,10 @@ runs:
       if: steps.gnu-findutils.outputs.cache-hit != 'true' && runner.os == 'Linux'
       shell: bash
       run: |
-        sudo apt-get update -q
-        sudo apt-get install -y -q libselinux1-dev
+        # A mirror that accepts a connection and sends nothing must not hold the job.
+        apt="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+        sudo timeout 300 apt-get $apt update -q
+        sudo timeout 300 apt-get $apt install -y -q libselinux1-dev
     - name: Build the GNU findutils oracle
       if: steps.gnu-findutils.outputs.cache-hit != 'true'
       shell: bash
@@ -42,7 +44,7 @@ runs:
         set -euo pipefail
         work="$(mktemp -d)"
         cd "$work"
-        curl -fsSLO "https://ftp.gnu.org/gnu/findutils/findutils-$VER.tar.xz"
+        curl -fsSLO --connect-timeout 30 --max-time 600 --retry 3 --retry-all-errors "https://ftp.gnu.org/gnu/findutils/findutils-$VER.tar.xz"
         tar xf "findutils-$VER.tar.xz"
         cd "findutils-$VER"
         selinux=--without-selinux
