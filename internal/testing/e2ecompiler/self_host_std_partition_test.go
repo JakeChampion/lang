@@ -29,9 +29,9 @@ func TestSelfHostStdPartitionAgreesWithNative(t *testing.T) {
 	work := t.TempDir()
 	writeEmbeddedStdlib(t, work)
 
-	mods := stdModuleNames(t)
-	if len(mods) < 40 {
-		t.Fatalf("found %d std/ modules, expected the full set — a shrunken sweep proves nothing", len(mods))
+	mods := stdlibModuleNames(t)
+	if len(mods) < 400 {
+		t.Fatalf("found %d stdlib modules, expected the full set — a shrunken sweep proves nothing", len(mods))
 	}
 
 	var diffs []string
@@ -69,29 +69,21 @@ func TestSelfHostStdPartitionAgreesWithNative(t *testing.T) {
 		})
 	}
 	if len(diffs) > 0 {
-		t.Logf("%d of %d std/ modules disagree", len(diffs), len(mods))
+		t.Logf("%d of %d stdlib modules disagree", len(diffs), len(mods))
 	}
 	if hosted < 10 {
-		t.Errorf("the self-host reported a non-empty reach for only %d of %d std/ modules; "+
+		t.Errorf("the self-host reported a non-empty reach for only %d of %d stdlib modules; "+
 			"the partition has far more hosted modules than that, so the driver is not being read", hosted, len(mods))
 	}
 }
 
-func stdModuleNames(t *testing.T) []string {
+func stdlibModuleNames(t *testing.T) []string {
 	t.Helper()
 	modules, err := stdlib.Modules()
 	if err != nil {
-		t.Fatalf("read embedded std/: %v", err)
+		t.Fatalf("read embedded stdlib: %v", err)
 	}
-	var out []string
-	for _, mod := range modules {
-		if !strings.HasPrefix(mod, "std/") || strings.Count(mod, "/") != 1 {
-			continue
-		}
-		out = append(out, mod)
-	}
-	sort.Strings(out)
-	return out
+	return modules
 }
 
 func writeEmbeddedStdlib(t *testing.T, dir string) {

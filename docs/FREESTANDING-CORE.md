@@ -844,7 +844,7 @@ capabilities a program can reach, each with an example builtin — the target-in
 half of `Enforce`, sharing its scan. Applied per module, that makes "can I use this
 without a host?" a **derived** property: a module whose reach is empty is core-safe.
 
-`stdModuleReach` in `std_partition_test.go` is the resulting table, and
+`stdlibModuleReach` in `std_partition_test.go` is the resulting table, and
 `TestStdPartitionIsDerivedNotAsserted` recomputes it from source on every run. Nothing in
 it is a judgement call. It is checked in only so a module *acquiring* a host dependency
 is a visible diff rather than a surprise at someone's first freestanding build; the test
@@ -853,9 +853,9 @@ test independently runs the core-safe modules through `Enforce` against `freesta
 so the partition means what the compiler enforces rather than only agreeing with it by
 construction.
 
-Today: **58 of 89 modules are core-safe.** The table classifies only the top-level
-modules. Nested modules such as `http/*` and `crypto/*` are not in it (#14400). Two results
-worth knowing:
+The table classifies every module under `std/` and `core/`, nested modules included.
+Today: **318 of 469 `std/` modules are core-safe.** All 12 `core/` modules are core-safe,
+and `TestCoreModulesHaveNoHostReach` keeps them so. Two results worth knowing:
 
 - **`std/test` reaches `env`, `fs`, `log` and `now`.** The HTTP assertions are in
   `std/http/testing`, which reaches the host capabilities of `std/http`. A freestanding
@@ -869,7 +869,7 @@ The self-host derives the same partition from its own scan (`platforms.reach`, d
 `TestSelfHostStdPartitionAgreesWithNative` requires the two derivations to match module
 for module. That is the differential the partition most needs: the compiler and the
 oracle disagreeing here means they disagree about what runs on a machine with no host, and
-fifty-odd real stdlib modules exercise the capability scan far harder than the
+nearly 500 real stdlib modules exercise the capability scan far harder than the
 hand-written cases do.
 
 Note what is deliberately *not* here: importing a hosted module is not an error. E066 is

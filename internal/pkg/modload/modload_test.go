@@ -338,6 +338,16 @@ func TestLoadStdlibFlatAllowsCycles(t *testing.T) {
 	}
 }
 
+func TestLoadStdlibFlatResolvesPubUse(t *testing.T) {
+	// std/video/mp4 calls config.data_reference and std/audio/mp4/cursor
+	// names mp4.Limits. Each name reaches its module through a `pub use`.
+	for _, mod := range []string{"std/video/mp4", "std/audio/mp4/cursor"} {
+		if _, err := modload.LoadStdlibFlat([]string{mod}); err != nil {
+			t.Errorf("LoadStdlibFlat(%s): %v", mod, err)
+		}
+	}
+}
+
 func TestLoadAllowsStdlibCyclesViaUserImport(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"main.fern": `
