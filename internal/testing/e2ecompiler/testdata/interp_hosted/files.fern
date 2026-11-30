@@ -130,6 +130,19 @@ function main(): i32 {
     },
     Err(e) => { print("read_dir_ino_bytes: " + kind(e)); }
   }
+  match (read_dir_ino_all_bytes(d + "/deep")) {
+    Ok(es) => {
+      let dots = 0;
+      for de in es {
+        let dot = de.name.len() == 1 && de.name[0] == b'.' || de.name.len() == 2 && de.name[0] == b'.' && de.name[1] == b'.';
+        if (dot && de.kind == 16384u32 && de.ino > 0i64) {
+          dots += 1;
+        }
+      }
+      print(f"read_dir_ino_all_bytes: {es.len()} dots={dots}");
+    },
+    Err(e) => { print("read_dir_ino_all_bytes: " + kind(e)); }
+  }
   match (open_dir(d + "/deep")) {
     Ok(h) => {
       match (h.entries_ino()) {
