@@ -10,7 +10,7 @@ function near(a: f64, b: f64): boolean {
 }
 
 function test_scale(): test.TestOutcome {
-  let s = array.scale_f64([1.0, 2.0, 3.0], 2.5);
+  let s = [1.0, 2.0, 3.0].scale(2.5);
   if (!near(s[0], 2.5)) {
     return test.fail("first");
   }
@@ -19,10 +19,10 @@ function test_scale(): test.TestOutcome {
 
 function test_scale_zero_negate(): test.TestOutcome {
   let xs: f64[] = [1.0, 2.0, 3.0];
-  if (!near(array.scale_f64(xs, 0.0)[1], 0.0)) {
+  if (!near(xs.scale(0.0)[1], 0.0)) {
     return test.fail("scale 0");
   }
-  return test.assert_eq_f64_near(array.scale_f64(xs, 0.0 - 1.0)[2], 0.0 - 3.0, 0.0001);
+  return test.assert_eq_f64_near(xs.scale(0.0 - 1.0)[2], 0.0 - 3.0, 0.0001);
 }
 
 function test_add(): test.TestOutcome {
@@ -44,7 +44,7 @@ function test_add_mismatch(): test.TestOutcome {
 function test_saxpy(): test.TestOutcome {
   let xs: f64[] = [1.0, 2.0, 3.0];
   let b: f64[] = [10.0, 20.0, 30.0];
-  let saxpy = array.scale_f64(xs, 2.0).add(b);
+  let saxpy = xs.scale(2.0).add(b);
   if (!near(saxpy[0], 12.0)) {
     return test.fail("saxpy 0");
   }
@@ -52,7 +52,7 @@ function test_saxpy(): test.TestOutcome {
 }
 
 function test_empty(): test.TestOutcome {
-  if (array.scale_f64([], 5.0).len() != 0) {
+  if (([] as f64[]).scale(5.0).len() != 0) {
     return test.fail("scale empty");
   }
   let none: f64[] = [];

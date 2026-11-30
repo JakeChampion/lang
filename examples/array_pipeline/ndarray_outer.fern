@@ -41,7 +41,7 @@ function ordinary_outer(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64]): ndarr
 @noinline
 function run_outer(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], mode: i32): ndarray.NdArray[f64] {
   if (mode == 2) {
-    return ndarray.from_flat(array.outer_mul_f64(a.to_flat(), b.to_flat()), a.shape().concat(b.shape()));
+    return ndarray.from_flat(a.to_flat().outer_mul(b.to_flat()), a.shape().concat(b.shape()));
   }
   if (mode == 1) {
     return packed_outer(a, b, (x: f64, y: f64): f64 => x * y);

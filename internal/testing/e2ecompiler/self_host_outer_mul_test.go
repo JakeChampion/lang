@@ -32,7 +32,7 @@ function build(n: i32): f64[] {
   while (i < n) { xs = xs.append(value(i)); i = i + 1; }
   return xs;
 }
-@noinline function kernel(a: f64[], b: f64[]): f64[] { return array.outer_mul_f64(a, b); }
+@noinline function kernel(a: f64[], b: f64[]): f64[] { return a.outer_mul(b); }
 function check(a: f64[], b: f64[]): boolean {
   let out: f64[] = kernel(a, b);
   if (out.len() != a.len() * b.len()) { return false; }
@@ -105,8 +105,8 @@ func TestSelfHostOuterMulEmissionAndShadow(t *testing.T) {
 	gcc, runner, driver := buildModloadDriverX86(t)
 	asm, _ := compileSourceModload(t, runner, driver, outerMulSrc)
 	body := emittedBody(t, asm, "__fn_kernel")
-	if strings.Contains(body, "call __fn_array__outer_mul_f64") {
-		body = emittedBody(t, asm, "__fn_array__outer_mul_f64")
+	if strings.Contains(body, "call __fn___carrm_f64__outer_mul") {
+		body = emittedBody(t, asm, "__fn___carrm_f64__outer_mul")
 	}
 	for _, op := range []string{"unpcklpd", "mulpd", "mulsd", "__fern_oob_abort"} {
 		if !strings.Contains(body, op) {

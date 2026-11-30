@@ -30,7 +30,7 @@ function test_variance(): test.TestOutcome {
 
 function test_stddev(): test.TestOutcome {
   let xs: f64[] = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0];
-  return test.assert_eq_f64_near(unwrap(array.stddev_f64(xs)), 2.0, 0.0001);
+  return test.assert_eq_f64_near(unwrap(xs.stddev()), 2.0, 0.0001);
 }
 
 function test_single(): test.TestOutcome {
@@ -38,7 +38,7 @@ function test_single(): test.TestOutcome {
   if (!is_zero(unwrap(single.variance()))) {
     return test.fail("variance of one");
   }
-  return test.assert_eq_f64_near(unwrap(array.stddev_f64(single)), 0.0, 0.0001);
+  return test.assert_eq_f64_near(unwrap(single.stddev()), 0.0, 0.0001);
 }
 
 function test_constant(): test.TestOutcome {
@@ -51,7 +51,7 @@ function test_empty_none(): test.TestOutcome {
   if (!is_none(empty.variance())) {
     return test.fail("variance of empty");
   }
-  return test.assert_true(is_none(array.stddev_f64(empty)));
+  return test.assert_true(is_none(empty.stddev()));
 }
 
 function is_zero(x: f64): boolean {

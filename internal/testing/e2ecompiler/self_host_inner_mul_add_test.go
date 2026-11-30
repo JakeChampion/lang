@@ -12,11 +12,11 @@ import (
 
 func innerMulAddSource() string {
 	src := strings.Replace(ndarrayInnerBitsSrc, `import "std/ndarray";`, "import \"std/ndarray\";\nimport \"std/array\";", 1)
-	src = strings.Replace(src, "let out = a.inner(b, init, (x: f64, y: f64): f64 => x * y, (x: f64, y: f64): f64 => x + y);", "let out = ndarray.from_flat(array.inner_mul_add_f64(xs, ys, rows, extent, columns, init), [rows, columns]);", 1)
-	src = strings.Replace(src, "// A reassociated sum", `if (array.inner_mul_add_f64([], [], 2147483647, 0, 0, -0.0).len() != 0) { return 7; }
-  if (array.inner_mul_add_f64([], [], 0, 0, 2147483647, -0.0).len() != 0) { return 8; }
+	src = strings.Replace(src, "let out = a.inner(b, init, (x: f64, y: f64): f64 => x * y, (x: f64, y: f64): f64 => x + y);", "let out = ndarray.from_flat(xs.inner_mul_add(ys, rows, extent, columns, init), [rows, columns]);", 1)
+	src = strings.Replace(src, "// A reassociated sum", `if (([] as f64[]).inner_mul_add([] as f64[], 2147483647, 0, 0, -0.0).len() != 0) { return 7; }
+  if (([] as f64[]).inner_mul_add([] as f64[], 0, 0, 2147483647, -0.0).len() != 0) { return 8; }
   // The separately rounded product is 1.0. An FMA retains its small error.
-  let rounded = array.inner_mul_add_f64([1.0000000000000002], [0.9999999999999998, 0.9999999999999998, 0.9999999999999998], 1, 1, 3, -1.0);
+  let rounded = [1.0000000000000002].inner_mul_add([0.9999999999999998, 0.9999999999999998, 0.9999999999999998], 1, 1, 3, -1.0);
   for x in rounded { if (f64_bits(x) != 0i64) { return 10; } }
   n = 0;
   while (n < 18) {
@@ -67,7 +67,7 @@ func TestSelfHostInnerMulAddGeometry(t *testing.T) {
 	for _, target := range selfHostFusionTargets {
 		t.Run(target, func(t *testing.T) {
 			for _, dims := range []string{"-1, 0, 0", "0, -1, 0", "0, 0, -1", "1, 1, 1", "2147483647, 0, 2", "65536, 65536, 0", "0, 65536, 65536"} {
-				src := `import "std/array"; function main(): i32 { return array.inner_mul_add_f64([], [], ` + dims + `, 0.0).len(); }`
+				src := `import "std/array"; function main(): i32 { return ([] as f64[]).inner_mul_add([] as f64[], ` + dims + `, 0.0).len(); }`
 				bin := e2eharness.CompileSelfHostSource(t, target, src, nil)
 				cmd := runScaleTarget(t, target, bin)
 				out, err := cmd.CombinedOutput()
@@ -104,12 +104,12 @@ func TestSelfHostInnerMulAddEmissionAndShadow(t *testing.T) {
 	// A @noinline wrapper keeps the kernel in a body of its own: the
 	// std/array wrapper itself is inlined into its caller.
 	const kernelSrc = `import "std/array";
-@noinline function kernel(a: f64[], b: f64[], rows: i32, extent: i32, columns: i32, init: f64): f64[] { return array.inner_mul_add_f64(a, b, rows, extent, columns, init); }
+@noinline function kernel(a: f64[], b: f64[], rows: i32, extent: i32, columns: i32, init: f64): f64[] { return a.inner_mul_add(b, rows, extent, columns, init); }
 function main(): i32 { return kernel([1.0, 2.0], [3.0, 4.0], 1, 2, 1, 0.0).len() - 1; }`
 	asm, _ := compileSourceModload(t, runner, driver, kernelSrc)
 	body := emittedBody(t, asm, "__fn_kernel")
-	if strings.Contains(body, "call __fn_array__inner_mul_add_f64") {
-		body = emittedBody(t, asm, "__fn_array__inner_mul_add_f64")
+	if strings.Contains(body, "call __fn___carrm_f64__inner_mul_add") {
+		body = emittedBody(t, asm, "__fn___carrm_f64__inner_mul_add")
 	}
 	for _, op := range []string{"mulpd", "addpd", "mulsd", "addsd", "__fern_oob_abort"} {
 		if !strings.Contains(body, op) {
