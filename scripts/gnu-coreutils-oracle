@@ -24,7 +24,7 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-curl -fsSLO "https://ftp.gnu.org/gnu/coreutils/coreutils-$ver.tar.xz"
+curl -fsSLO --connect-timeout 30 --max-time 600 --retry 3 --retry-all-errors "https://ftp.gnu.org/gnu/coreutils/coreutils-$ver.tar.xz"
 tar xf "coreutils-$ver.tar.xz"
 cd "coreutils-$ver"
 FORCE_UNSAFE_CONFIGURE=1 ./configure --quiet --disable-nls --without-selinux \
