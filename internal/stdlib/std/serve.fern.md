@@ -3924,7 +3924,7 @@ function __serve_stream[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, f
   let due = __backlog_due(c, at);
   let queued = __unqueued(c.queued, c.fds[at], c.backlog[at]);
   c = __Conns { ...c, offs: c.offs.with(at, buf.len()), served: c.served.with(at, served), due: due, queued: queued, backlog: c.backlog.with(at, false), continued: c.continued.with(at, false), keep: c.keep.with(at, keep), framing: c.framing.with(at, Pulling(body)) };
-  let f = http.HttpFramed { request: req, len: 0, keep_alive: keep, version: h.version };
+  let f = http.HttpFramed { request: req, len: 0, keep_alive: keep, version: h.version, fields: "" };
   c = __serve_started(c, at);
   match (start(f, keep, stop, lent.host)) {
     HandlerDone(resp) => {

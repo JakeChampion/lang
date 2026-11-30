@@ -839,6 +839,183 @@ function test_framed_after_a_request_is_framed_alone(): test.TestOutcome {
   return test.pass();
 }
 
+function wire_prefix(wire: string, n: i32): u8[] {
+  let all = wire.bytes();
+  let out: u8[] = [];
+  let i = 0;
+  while (i < n) {
+    out = out.append(all[i]);
+    i += 1;
+  }
+  return out;
+}
+
+function framed_outcome(wire: u8[], limits: http.HttpLimits, prev: http.HttpFramed): string {
+  match (http.parse_request_framed_from(wire, 0, limits, prev)) {
+    http.Complete(f) => {
+      return "complete " + f.request.method + " " + f.request.path + " " + f.version + " " + f.len.to_string() + " " + f.request.headers.len().to_string() + " " + body_text(f.request);
+    },
+    http.Incomplete => {
+      return "incomplete";
+    },
+    http.Continue => {
+      return "continue";
+    },
+    http.Malformed(status) => {
+      return "malformed " + status.to_string();
+    }
+  }
+  return "unreachable";
+}
+
+function test_repeated_header_section_is_kept(): test.TestOutcome {
+  let section = "Host: localhost:8080\r\nUser-Agent: curl/8.5.0\r\nAccept: */*\r\n\r\n";
+  let first = "GET / HTTP/1.1\r\n" + section;
+  match (framed(first)) {
+    Some(f) => {
+      if (f.fields != "") {
+        return test.fail("a first request kept the section " + f.fields);
+      }
+      match (framed_after(first, http.framed_kept(f))) {
+        Some(again) => {
+          if (again.fields != section) {
+            return test.fail("a repeated request kept " + again.fields);
+          }
+          match (framed_after("GET /a HTTP/1.1\r\n" + section, again)) {
+            Some(other) => {
+              if (other.fields != section || other.request.path != "/a" || other.request.headers.len() != 3) {
+                return test.fail("a new target lost the section: " + other.fields);
+              }
+            },
+            None => {
+              return test.fail("a new target did not frame");
+            }
+          }
+          match (framed_after("GET /a HTTP/1.1\r\nHost: localhost:8081\r\nUser-Agent: curl/8.5.0\r\nAccept: */*\r\n\r\n", again)) {
+            Some(other) => {
+              if (other.fields != "") {
+                return test.fail("a changed field kept the section " + other.fields);
+              }
+              return test.assert_eq(other.request.headers.values[0], "localhost:8081");
+            },
+            None => {
+              return test.fail("a changed field did not frame");
+            }
+          }
+        },
+        None => {
+          return test.fail("the repeated request did not frame");
+        }
+      }
+    },
+    None => {
+      return test.fail("the first request did not frame");
+    }
+  }
+  return test.fail("unreachable");
+}
+
+function test_repeated_header_section_changes_no_outcome(): test.TestOutcome {
+  let section = "Host: localhost:8080\r\nUser-Agent: curl/8.5.0\r\nAccept: */*\r\n\r\n";
+  let body_section = "Host: localhost:8080\r\nContent-Length: 5\r\n\r\n";
+  let none = http.framed_none();
+  let prevs: http.HttpFramed[] = [];
+  let sections: string[] = [section, body_section, "\r\n"];
+  let k = 0;
+  while (k < sections.len()) {
+    let first = "GET / HTTP/1.0\r\n" + sections[k];
+    if (k == 1) {
+      first = first + "hello";
+    }
+    match (framed(first)) {
+      Some(f) => {
+        match (framed_after(first, http.framed_kept(f))) {
+          Some(again) => {
+            if (again.fields != sections[k]) {
+              return test.fail("section " + k.to_string() + " was not kept");
+            }
+            prevs = prevs.append(http.framed_kept(again));
+          },
+          None => {
+            return test.fail("section " + k.to_string() + " did not repeat");
+          }
+        }
+      },
+      None => {
+        return test.fail("section " + k.to_string() + " did not frame");
+      }
+    }
+    k += 1;
+  }
+  let lines: string[] = [
+    "GET /a HTTP/1.1\r\n",
+    "GET /a HTTP/1.0\r\n",
+    "POST /a HTTP/1.1\r\n",
+    "OPTIONS * HTTP/1.1\r\n",
+    "\r\nGET /a HTTP/1.1\r\n",
+    "GET /a\n HTTP/1.1\r\n",
+    "GET /a HTTP/1.1\n",
+    "GET /a HTTP/1.1\r\r\n",
+    "GET /a HTTP/1.1\nx",
+    "GET /a HTTP/1.1\rx",
+    "GET /a HTTP/1.1\n\n",
+    "GET /a HTTP/1.1\r\r",
+    "GET /a HTTP/1.1\r\nX-First: 1\r\n",
+    "GET /a HTTP/1.1\r\n folded\r\n",
+    "GET /a HTTP/1.1\r\n\r\n",
+    "GET /a-target-that-is-longer-than-a-small-limit HTTP/1.1\r\n",
+    "GET /a HTTP/2.0\r\n",
+    "BAD\r\n",
+    "",
+  ];
+  let tails: string[] = ["", "hello", "GET /b HTTP/1.1\r\nHost: b\r\n\r\n"];
+  let base = http.limits();
+  let limit_sets: http.HttpLimits[] = [base, http.HttpLimits { ...base, header_fields: 2 }, http.HttpLimits { ...base, header_fields: 0 }];
+  let line_limits: i32[] = [13, 14, 15, 16, 17];
+  let byte_limits: i32[] = [13, 14, 59, 60, 70, 73, 74, 85];
+  let n = 0;
+  while (n < line_limits.len()) {
+    limit_sets = limit_sets.append(http.HttpLimits { ...base, request_line: line_limits[n] });
+    n += 1;
+  }
+  n = 0;
+  while (n < byte_limits.len()) {
+    limit_sets = limit_sets.append(http.HttpLimits { ...base, header_bytes: byte_limits[n] });
+    n += 1;
+  }
+  let p = 0;
+  while (p < prevs.len()) {
+    let s = 0;
+    while (s < sections.len()) {
+      let l = 0;
+      while (l < lines.len()) {
+        let whole = lines[l] + sections[s];
+        let v = 0;
+        while (v < 6) {
+          let wire = (whole + tails[v % 3]).bytes();
+          if (v >= 3) {
+            wire = wire_prefix(whole, whole.len() - (v - 2));
+          }
+          let m = 0;
+          while (m < limit_sets.len()) {
+            let want = framed_outcome(wire, limit_sets[m], none);
+            let got = framed_outcome(wire, limit_sets[m], prevs[p]);
+            if (got != want) {
+              return test.fail("after section " + p.to_string() + ", line " + l.to_string() + " with section " + s.to_string() + ", variant " + v.to_string() + ", limits " + m.to_string() + ": " + got + " against " + want);
+            }
+            m += 1;
+          }
+          v += 1;
+        }
+        l += 1;
+      }
+      s += 1;
+    }
+    p += 1;
+  }
+  return test.pass();
+}
+
 function test_framed_kept_drops_the_body(): test.TestOutcome {
   match (framed(wire_post())) {
     Some(f) => {
@@ -1292,6 +1469,8 @@ function main(): i32 {
   r = r.it("framed length covers headers and body", test_framed_length_covers_headers_and_body);
   r = r.it("framed from reads the request behind", test_framed_from_reads_the_request_behind);
   r = r.it("framed after a request is framed alone", test_framed_after_a_request_is_framed_alone);
+  r = r.it("repeated header section is kept", test_repeated_header_section_is_kept);
+  r = r.it("repeated header section changes no outcome", test_repeated_header_section_changes_no_outcome);
   r = r.it("framed kept drops the body", test_framed_kept_drops_the_body);
   r = r.it("framed persistence follows the version and connection", test_framed_persistence_follows_the_version_and_connection);
   r = r.it("serialize names the connection", test_serialize_names_the_connection);
