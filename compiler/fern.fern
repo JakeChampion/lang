@@ -6080,11 +6080,11 @@ function abs_dir(p: string): string {
 }
 
 pub function run_runtime(av: string[]): i32 {
-  return run_with_gate(av, "", no_fetcher(), checker.build_runtime_gate_with_file);
+  return run_with_gate(av, "", no_fetcher(), checker.build_runtime_gate_reached);
 }
 
 pub function run_with(av: string[], embedded_root: string, fetcher: Fetcher): i32 {
-  return run_with_gate(av, embedded_root, fetcher, checker.build_gate_with_file);
+  return run_with_gate(av, embedded_root, fetcher, checker.build_gate_reached);
 }
 
 function run_format_files(st: DiagStyle, pos: string[], fmt_write: boolean, fmt_diff: boolean, out_path: string): i32 {
@@ -6332,7 +6332,7 @@ function apk_abis(): (string, string)[] {
   return [("arm64-v8a", "arm64-android"), ("x86_64", "x86-64-android")];
 }
 
-function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string) => checker.GateResult): (apk.Lib[], u8[], i32) {
+function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult): (apk.Lib[], u8[], i32) {
   let libs: apk.Lib[] = [];
   let status = 0;
   let dex_path = dir + "/classes.dex";
@@ -6694,7 +6694,7 @@ function android_path(dir: string, path: string): string {
 
 // fern -apk: builds the library of the app for each Android ABI, then
 // writes the signed APK.
-function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string) => checker.GateResult): i32 {
+function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult): i32 {
   let (rest, bad) = apk_build_args(av);
   if (bad.len() > 0) {
     eprint(bad);
@@ -7259,7 +7259,14 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
   return o;
 }
 
-function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string) => checker.GateResult): i32 {
+function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult): i32 {
+  return run_gated(av, embedded_root, fetcher, gate, true);
+}
+
+// With `lean`, the gate does not read the body of a standard library function
+// that the program cannot reach. The run starts again without `lean` when the
+// tree shake of the typed module keeps such a function.
+function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, boolean[]) => checker.GateResult, lean: boolean): i32 {
   let o = parse_cli_flags(av, embedded_root);
   if (o.status >= 0) {
     return o.status;
@@ -7570,7 +7577,13 @@ function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, ga
     return 2;
   }
   merged = bound;
-  let gate_result = gate(merged, util.path_base(entry_display(entry_path)));
+  let unread: boolean[] = [];
+  if (lean && !cover_on && !shared && !util.debug_flag("FERN_DEBUG_GATE_ALL", "FERN_GATE_ALL")) {
+    unread = treeshake.unreached(merged);
+    merged = treeshake.without_bodies(merged, unread);
+  }
+  let unread_at = treeshake.source_keys(merged, unread);
+  let gate_result = gate(merged, util.path_base(entry_display(entry_path)), unread);
   if (eprint_findings(st, errors_of(gate_result.diags), entry_path, b.files, b.maps)) {
     return 1;
   }
@@ -7612,6 +7625,9 @@ function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, ga
   }
 
   merged = treeshake.treeshake(merged);
+  if (treeshake.first_at(merged, unread_at).len() > 0) {
+    return run_gated(av, embedded_root, fetcher, gate, false);
+  }
   let reached_bad = reached_native_refusal(merged, target, shared);
   if (reached_bad.len() > 0) {
     eprint("fern: " + reached_bad);

@@ -163,7 +163,10 @@ func lsCases(t *testing.T) []invocation {
 				t.Fatal(err)
 			}
 		}
-		for _, args := range [][]string{{"-v"}, {"-vr"}, {"-A"}, {"-B"}, {"--zero", "-v"}, {"-av"}, {"-arv", "-I", "a?2"}, {"-v", "--hide=a*"}, {"-Av", "--hide=a*"}} {
+		for _, args := range [][]string{{"-v"}, {"-vr"}, {"-A"}, {"-B"}, {"--zero", "-v"}, {"-av"}, {"-arv", "-I", "a?2"}, {"-v", "--hide=a*"}, {"-Av", "--hide=a*"},
+			{"-l"}, {"-la"}, {"-C"}, {"-x", "-w", "30"}, {"-m"}, {"-q"}, {"-F"}, {"-R"}, {"-U"}, {"-S"}, {"-b"},
+			{"--quoting-style=c"}, {"--quoting-style=shell-escape"}, {"--quoting-style=locale"}, {"--hide=a*", "-C"},
+		} {
 			cases = append(cases, invocation{name: "raw-names" + strings.Join(args, ""), dir: dir, args: args})
 		}
 		// A single quote beside a control byte. The gnulib of findutils 4.9.0
@@ -177,6 +180,70 @@ func lsCases(t *testing.T) []invocation {
 		for _, style := range []string{"shell", "shell-always", "shell-escape", "shell-escape-always"} {
 			cases = append(cases, invocation{name: "quoted-names-" + style, dir: quoted, args: []string{"--quoting-style=" + style}})
 		}
+		// Only the shell, shell-escape and c-maybe styles align a name
+		// that has no quotes. A name can start with a quote character.
+		quote1st := t.TempDir()
+		for _, name := range []string{`"dq`, "'sq", "plain", "x"} {
+			if err := os.WriteFile(filepath.Join(quote1st, name), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, args := range [][]string{{"-qC", "-w", "40"}, {"-qx", "-w", "40"}, {"-ql"}, {"-C", "-w", "40", "--quoting-style=shell"}} {
+			cases = append(cases, invocation{name: "quote-first-byte" + strings.Join(args, ""), dir: quote1st, args: args})
+		}
+		cases = append(cases, utf8NameCases(t)...)
+	}
+	return cases
+}
+
+// In a UTF-8 locale, a character of the print class is not an escape, and
+// the columns of a name are its character widths.
+func utf8NameCases(t *testing.T) []invocation {
+	dir := t.TempDir()
+	for _, name := range []string{
+		"é x", "a’b", "a‘b", "wide猫", "z​w", "é", "é\x01", "n\u0085l",
+		`a\b`, "it’s ok", "it's é", "x y", "a:é", "emoji😀",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, "sub:é’"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Names that are not UTF-8, as operands and as the entries of a directory.
+	if err := os.Mkdir(filepath.Join(dir, "bad"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var invalid []string
+	for _, name := range []string{"a\xe0\x80", "b\xe7\x8c", "c\xe7\x8cx", "d\xe0\x80\x80", "é\xff", "f\xf8\x80\x80", "g\xc0\x80"} {
+		if err := os.WriteFile(filepath.Join(dir, "bad", name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		invalid = append(invalid, "bad/"+name)
+	}
+	utf8 := []string{"LC_ALL=C.UTF-8"}
+	var cases []invocation
+	add := func(name string, args ...string) {
+		cases = append(cases, invocation{name: "utf8-names-" + name, args: args, dir: dir, env: utf8})
+	}
+	for _, style := range []string{
+		"literal", "shell", "shell-always", "shell-escape",
+		"shell-escape-always", "c", "c-maybe", "escape", "locale", "clocale",
+	} {
+		add(style, "--quoting-style="+style)
+		add(style+"-header", "-R", "--quoting-style="+style, "sub:é’")
+		add(style+"-invalid", append([]string{"-d", "--quoting-style=" + style, "--"}, invalid...)...)
+		add(style+"-invalid-dir", "--quoting-style="+style, "bad")
+	}
+	for _, args := range [][]string{
+		{"-q"}, {"-q", "--quoting-style=shell"}, {"-C", "-w", "40"}, {"-x", "-w", "40", "-q"},
+		{"-C", "-w", "40", "--quoting-style=shell-escape"}, {"-m", "-w", "30"},
+		{"--sort=width", "-1"}, {"--sort=width", "-1", "-q"},
+	} {
+		add("layout"+strings.Join(args, ""), args...)
+		add("layout-invalid"+strings.Join(args, ""), append(append([]string{"-d"}, args...), append([]string{"--"}, invalid...)...)...)
+		add("layout-invalid-dir"+strings.Join(args, ""), append(append([]string{}, args...), "bad")...)
 	}
 	return cases
 }
@@ -353,6 +420,7 @@ func listingCases(t *testing.T, util string) []invocation {
 	add("quote-header-colon-escape", "-bR", "colon:dir")
 	add("quote-header-space", "-bR", "sp dir")
 	add("quote-header-styles", "-R", "--quoting-style=shell-always", "colon:dir")
+	add("quote-header-c-maybe", "-R", "--quoting-style=c-maybe", "colon:dir")
 
 	for _, w := range []string{"1", "2", "3", "5", "8", "13", "20", "26", "40", "60", "79", "80", "81", "200"} {
 		add("cols-C-w"+w, "-C", "-w", w)

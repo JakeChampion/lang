@@ -1006,10 +1006,12 @@ pub function unroll_bounded(f: ssasem.Func): Unrolled {
   }
   let cur = f;
   let done: i32[] = [];
+  let d = ssa.def_sites_of(cur.graph);
   for bi in 0..f.graph.blocks.len() {
     let head = cur.graph.blocks.len();
-    if let Some(v) = versioned_at(cur, bi) {
+    if let Some(v) = versioned_at(cur, d, bi) {
       cur = unrolled_at(v, head);
+      d = ssa.def_sites_of(cur.graph);
       done = done.append(bi);
     }
   }
@@ -1084,8 +1086,7 @@ function before_loop(f: ssasem.Func, d: ssa.DefSites, span: i32[], v: i32): bool
 // of the loop, and `ids` the new id of each block, in the order of `loop`.
 struct Cloned { blocks: ssa.SBlock[], map: i32[], ids: i32[], values: ssasem.Func, nvals: i32 }
 
-function versioned_at(f: ssasem.Func, hi: i32): Option[ssasem.Func] {
-  let d = ssa.def_sites_of(f.graph);
+function versioned_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[ssasem.Func] {
   let Some(b) = bounded_at(f, d, hi) else {
     return None;
   };

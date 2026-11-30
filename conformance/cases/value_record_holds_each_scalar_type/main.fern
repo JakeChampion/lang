@@ -1,0 +1,34 @@
+// spec: VT-03
+// Each integer type, each float type, `boolean`, `char` and `string` is
+// immutable copyable data. Thus a `@value` record can hold a field of each
+// one, and an `own` parameter takes a copy of the record.
+
+@value
+struct Scalars {
+  b: i16,
+  c: i32,
+  d: i64,
+  e: u8,
+  f: u16,
+  g: u32,
+  h: u64,
+  i: usize,
+  k: f32,
+  l: f64,
+  m: boolean,
+  n: char,
+  o: string,
+  p: (u8, i16)[],
+}
+
+function total(own s: Scalars): i64 {
+  return s.b as i64 + s.c as i64 + s.d + s.e as i64 + s.f as i64 + s.g as i64 + s.h as i64 + s.i as i64;
+}
+
+function main(): i32 {
+  let s = Scalars { b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, k: 1.5, l: 2.5, m: true, n: 'x', o: "text", p: [(11, 12)] };
+  print("total " + total(s).to_string());
+  print("floats " + (s.k as f64 + s.l).to_string());
+  print("rest " + s.m.to_string() + " " + s.o + " " + s.p.len().to_string());
+  return 0;
+}

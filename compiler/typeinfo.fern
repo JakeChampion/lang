@@ -13,6 +13,25 @@ pub function is_primitive_type_name(t: string): boolean {
     || t == "string" || t == "str" || t == "char" || t == "void";
 }
 
+// The name of an integer type, a float type, `boolean` or `char`.
+pub function is_scalar_type_name(t: string): boolean {
+  let n = t.len();
+  if (n < 2 || n > 7) {
+    return false;
+  }
+  let c = t[0];
+  if (c == b'i') {
+    return t == "i16" || t == "i32" || t == "i64";
+  }
+  if (c == b'u') {
+    return t == "u8" || t == "u16" || t == "u32" || t == "u64" || t == "usize";
+  }
+  if (c == b'f') {
+    return t == "f32" || t == "f64";
+  }
+  return t == "boolean" || t == "char";
+}
+
 pub struct TypeBool { tag: i32 }
 
 pub struct TypeString { tag: i32 }

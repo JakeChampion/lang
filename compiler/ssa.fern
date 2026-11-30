@@ -10553,8 +10553,9 @@ pub function no_inst(): SInst {
 
 pub function inst_defs(f: SFunc): SInst[] {
   let defs: SInst[] = [];
+  let none = no_inst();
   for i in 0..f.nvals {
-    defs = defs.append(no_inst());
+    defs = defs.append(none);
   }
   for blk in f.blocks {
     for ins in blk.insts {

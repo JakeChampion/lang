@@ -31,7 +31,7 @@ struct Scan {
   esc_builtins: string[],
 }
 
-struct Ctx { names: util.NameIndex, fn_fields: util.NameIndex, tagged: util.NameIndex }
+struct Ctx { names: util.NameIndex, fn_fields: util.NameIndex, tagged: util.NameIndex, refs: treeshake.RefIndex }
 
 struct Walk { ctx: Ctx, s: Scan }
 
@@ -190,10 +190,9 @@ function scan(ctx: Ctx, funcs: parser.FuncDecl[], fd: parser.FuncDecl): Scan {
   for st in fd.body {
     w = astwalk.fold_stmt_nodes(st, w, no_stmt, lambda_expr, astwalk.descend_all);
   }
-  let refs = treeshake.body_refs(fd);
   let s = w.s;
-  for k in 0..funcs.len() {
-    if (funcs[k].receiver_type.len() > 0 && treeshake.refs_name(refs, funcs[k])) {
+  for k in treeshake.referenced(ctx.refs, treeshake.body_refs(fd)) {
+    if (funcs[k].receiver_type.len() > 0) {
       s = add_edge(s, k);
     }
   }
@@ -217,7 +216,7 @@ function context(mod: parser.Module, tagged: string[]): Ctx {
       }
     }
   }
-  return Ctx { names: util.name_index(names), fn_fields: util.name_index(fn_fields), tagged: util.name_index(tagged) };
+  return Ctx { names: util.name_index(names), fn_fields: util.name_index(fn_fields), tagged: util.name_index(tagged), refs: treeshake.ref_index(mod.funcs) };
 }
 
 function add_scan(g: Graph, k: i32, s: Scan): Graph {
