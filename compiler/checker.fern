@@ -2155,7 +2155,7 @@ pub struct StructSig { name: string, field_names: string[], field_types: typeinf
 
 pub struct MethodSig { ret_own: boolean, name: string, receiver_type: string, param_types: typeinfo.Type[], ret_type: typeinfo.Type, ret_type_name: string, param_type_names: string[], all_type_params: string[], type_params: string[], type_bounds: string[], module: string, impl_trait: string, line: i32, col: i32, file: string, is_unsafe: boolean, is_pub: boolean, is_package: boolean }
 
-pub struct UnionSig { name: string, variants: string[], is_try: boolean, is_enum: boolean, module: string, type_params: string[], const_params: string[], instance: string, visible_from: string[], must_consume: boolean }
+pub struct UnionSig { name: string, variants: string[], is_try: boolean, is_enum: boolean, module: string, type_params: string[], const_params: string[], instance: string, visible_from: string[], must_consume: boolean, from_union: boolean }
 
 pub struct Scope {
   names: string[],
@@ -2328,7 +2328,7 @@ pub struct UnionTable {
 }
 
 function enum_union_sig(ed: parser.EnumDecl): UnionSig {
-  return UnionSig { name: ed.name, variants: ed.variant_names, is_try: ed.try_marker, is_enum: true, module: ed.module, type_params: ed.type_params, const_params: ed.const_params, instance: ed.instance, visible_from: ed.visible_from, must_consume: ed.must_consume };
+  return UnionSig { name: ed.name, variants: ed.variant_names, is_try: ed.try_marker, is_enum: true, module: ed.module, type_params: ed.type_params, const_params: ed.const_params, instance: ed.instance, visible_from: ed.visible_from, must_consume: ed.must_consume, from_union: ed.from_union };
 }
 
 function union_table(unions: UnionSig[]): UnionTable {
@@ -4566,7 +4566,7 @@ function is_variant_of(struct_name: string, union_name: string, unions: UnionSig
 function is_union_member(struct_name: string, union_name: string, unions: UnionSig[]): boolean {
   for union in unions {
     if (union.name == union_name) {
-      if (union.is_enum) {
+      if (!union.from_union) {
         return false;
       }
       for variant in union.variants {
@@ -8412,7 +8412,7 @@ function collect_union_sigs(mod: parser.Module): UnionSig[] {
   for i in 0..mod.aliases.len() {
     let a = mod.aliases[i];
     if (parser.alias_registers(mod, i)) {
-      out = out.append(UnionSig { name: a.name, variants: a.variants, is_try: false, is_enum: false, module: a.module, type_params: [], const_params: [], instance: "", visible_from: [], must_consume: false });
+      out = out.append(UnionSig { name: a.name, variants: a.variants, is_try: false, is_enum: false, module: a.module, type_params: [], const_params: [], instance: "", visible_from: [], must_consume: false, from_union: true });
     }
   }
   return out;
@@ -11213,10 +11213,10 @@ function drop_lit_locals(lits: util.NameIndex, names: string[]): util.NameIndex 
 
 function builtin_union_sig(name: string): Option[UnionSig] {
   if (name == "Option") {
-    return Some(UnionSig { name: name, variants: ["Some", "None"], is_try: false, is_enum: true, module: "", type_params: ["T"], const_params: [], instance: "", visible_from: [], must_consume: false });
+    return Some(UnionSig { name: name, variants: ["Some", "None"], is_try: false, is_enum: true, module: "", type_params: ["T"], const_params: [], instance: "", visible_from: [], must_consume: false, from_union: false });
   }
   if (name == "Result") {
-    return Some(UnionSig { name: name, variants: ["Ok", "Err"], is_try: false, is_enum: true, module: "", type_params: ["T", "E"], const_params: [], instance: "", visible_from: [], must_consume: false });
+    return Some(UnionSig { name: name, variants: ["Ok", "Err"], is_try: false, is_enum: true, module: "", type_params: ["T", "E"], const_params: [], instance: "", visible_from: [], must_consume: false, from_union: false });
   }
   return None;
 }
