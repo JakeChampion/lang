@@ -309,14 +309,23 @@ function created_directory(s: Scan, path: string, o: io_buffered.BufWriter): io_
 
 struct DirOut { status: i32, out: io_buffered.BufWriter }
 
-function make_one_dir(s: Scan, path: string, want: i32, ids: Ids, o: io_buffered.BufWriter): DirOut {
+function make_one_dir(s: Scan, path: string, want: i32, ids: Ids, ancestor: boolean, o: io_buffered.BufWriter): DirOut {
   let w = o;
   match (lstat(path)) {
     Ok(info) => {
       if (info.is_dir) {
         return DirOut { status: 0, out: w };
       }
-      w = gnu.error_out(w, "cannot create directory " + gnu.quotea(path) + ": File exists");
+      let why = "File exists";
+      if let Ok(followed) = stat(path) {
+        if (followed.is_dir) {
+          return DirOut { status: 0, out: w };
+        }
+        if (ancestor) {
+          why = "Not a directory";
+        }
+      }
+      w = gnu.error_out(w, "cannot create directory " + gnu.quotea(path) + ": " + why);
       return DirOut { status: 1, out: w };
     },
     Err(_) => {}
@@ -363,7 +372,7 @@ function apply_attributes(path: string, want: i32, ids: Ids, directory: boolean,
   return DirOut { status: 0, out: w };
 }
 
-function make_path(s: Scan, path: string, last_mode: i32, ids: Ids, o: io_buffered.BufWriter): DirOut {
+function make_path(s: Scan, path: string, last_mode: i32, ids: Ids, leading: boolean, o: io_buffered.BufWriter): DirOut {
   let w = o;
   let last = fts.last_component_end(path);
   if (last < 0) {
@@ -386,7 +395,7 @@ function make_path(s: Scan, path: string, last_mode: i32, ids: Ids, o: io_buffer
         if (i == last) {
           component_ids = ids;
         }
-        let r = make_one_dir(s, name, want, component_ids, w);
+        let r = make_one_dir(s, name, want, component_ids, leading || i != last, w);
         w = r.out;
         if (r.status != 0) {
           return DirOut { status: r.status, out: w };
@@ -404,7 +413,7 @@ function make_leading(s: Scan, dest: string, ids: Ids, o: io_buffered.BufWriter)
   if (parent == "." || parent == "/") {
     return DirOut { status: 0, out: o };
   }
-  return make_path(s, parent, default_mode(), Ids { uid: 0 - 1, gid: 0 - 1, err: "" }, o);
+  return make_path(s, parent, default_mode(), Ids { uid: 0 - 1, gid: 0 - 1, err: "" }, true, o);
 }
 
 function same_already(src: string, dest: string, want: i32, ids: Ids): boolean {
@@ -732,7 +741,7 @@ pub function main(): i32 {
     let status = 0;
     let i = 0;
     while (i < operands.len()) {
-      let r = make_path(s, operands[i], dir_mode, ids, w);
+      let r = make_path(s, operands[i], dir_mode, ids, false, w);
       w = r.out;
       if (r.status != 0) {
         status = 1;
@@ -760,8 +769,9 @@ pub function main(): i32 {
   let unclonable: i64[] = [];
 
   if (s.have_target_dir) {
-    if (s.create_leading) {
-      let lead = make_path(s, s.target_dir, default_mode(), ids, out);
+    let missing = match (stat(s.target_dir)) { Ok(_) => false, Err(e) => errno.of(e) == errno.ENOENT };
+    if (s.create_leading && missing) {
+      let lead = make_path(s, s.target_dir, default_mode(), ids, false, out);
       out = lead.out;
       if (lead.status != 0) {
         return finish(1, out);
@@ -812,7 +822,8 @@ pub function main(): i32 {
   }
 
   let last = operands[operands.len() - 1];
-  let into_dir = is_directory(last);
+  let target = stat(last);
+  let into_dir = match (target) { Ok(info) => info.is_dir, Err(_) => false };
   if (operands.len() == 2 && !into_dir) {
     if (s.create_leading) {
       let lead3 = make_leading(s, last, ids, out);
@@ -825,7 +836,8 @@ pub function main(): i32 {
     return finish(two.status, two.out);
   }
   if (!into_dir) {
-    gnu.error("target " + gnu.quotea(last) + ": Not a directory");
+    let why = match (target) { Ok(_) => "Not a directory", Err(e) => gnu.io_error_text(e) };
+    gnu.error("target " + gnu.quotea(last) + ": " + why);
     return finish(1, out);
   }
   let k = 0;
@@ -840,15 +852,4 @@ pub function main(): i32 {
     k += 1;
   }
   return finish(status, out);
-}
-
-function is_directory(path: string): boolean {
-  match (stat(path)) {
-    Ok(info) => {
-      return info.is_dir;
-    },
-    Err(_) => {
-      return false;
-    }
-  }
 }
