@@ -186,16 +186,6 @@ function main(): i32 {
 		spelling: "expected string[], got [string]",
 	},
 	{
-		name: "E063 view of local storage returned",
-		src: `function middle(): [string] {
-    let all: string[] = ["alpha", "beta", "gamma"];
-    return all[1:3];
-}
-function main(): i32 { return 0; }`,
-		code:     "E063",
-		spelling: "return an owned array (`T[]`) or slice a parameter instead",
-	},
-	{
 		name: "E026 wildcard arm placement",
 		src: `enum C { R, G }
 function main(): i32 {

@@ -692,9 +692,8 @@ Deferred to a follow-up:
 > non-escape contract still holds, and its enforcement boundary is
 > now RC ownership, not an arena reset. As of #2677 a **static escape
 > check** (`E063`) backs the contract: returning a `[T]` slice that
-> views function-local storage is now a checker error, in both the
-> compiler's checker (`compiler/checker.fern` `slc_walk`) and the Go
-> oracle's (`internal/check/checker` `checkSliceEscapes`).
+> views function-local storage is now a checker error
+> (`compiler/checker.fern` `slc_walk`).
 
 - **`arena { … }` block shipped.** Sugar for `arena_save() →
   body → arena_restore()` so the bump-allocator cursor snaps
@@ -788,12 +787,10 @@ Deferred to a follow-up:
   a fresh owned `string`; (b) slices of a parameter or receiver,
   whose backing array the caller owns and outlives the call; and
   (c) returning the owned array (`T[]`) itself, which is a move.
-  The rule lives in both checkers — `checkSliceEscapes` in
-  `internal/check/checker/checker.go` and `slc_walk` /
-  `slice_escape_diags` in `compiler/checker.fern` —
-  and the self-host port is held to byte-for-byte code parity
-  with the Go checker by the differential gate in
-  `internal/testing/e2ecompiler/self_host_checker_codes_test.go`. `fern -explain
+  The rule is `slc_walk` / `slice_escape_diags` in
+  `compiler/checker.fern`. Only the self-host checker implements it
+  (#16331). `TestSelfHostViewEscapeX86_64` and the `diag_e063_*`
+  conformance cases are its tests. `fern -explain
   E063` prints the full rationale.
 - (The `number` deprecation alias has already been dropped
   — see PR 1's status block.)
