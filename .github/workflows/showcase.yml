@@ -43,12 +43,12 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('examples/showcase/tests/package.json') }}
 
-      - uses: ./.github/actions/disable-runner-apt-feeds
-      - name: Install Playwright
+      - name: Install the Playwright suite
         working-directory: examples/showcase/tests
-        run: |
-          npm install
-          npx playwright install --with-deps chromium
+        run: npm install
+      - uses: ./.github/actions/playwright-install
+        with:
+          working-directory: examples/showcase/tests
 
       - name: Run the browser suites
         run: examples/showcase/tests/ci-browser.sh

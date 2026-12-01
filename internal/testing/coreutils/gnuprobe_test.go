@@ -1,7 +1,6 @@
 package coreutils
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -48,7 +47,5 @@ func TestGnuVersionProbeReadsTheFirstLine(t *testing.T) {
 
 func writeProbe(t *testing.T, dir, script string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, "yes"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	seedExecutable(t, filepath.Join(dir, "yes"), []byte(script))
 }

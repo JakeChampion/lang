@@ -1,0 +1,22 @@
+name: Install Playwright Chromium
+description: >
+  Installs the Chromium of the Playwright in a directory, and the Ubuntu
+  packages that Chromium needs. `playwright install --with-deps` runs one
+  `apt-get install`, and one mirror that does not answer fails it. This
+  action tries the install again after a delay. apt keeps the .debs that an
+  earlier attempt fetched.
+
+inputs:
+  working-directory:
+    description: The directory that holds the package.json of the Playwright suite.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/disable-runner-apt-feeds
+
+    - name: Install Chromium and its Ubuntu packages
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: bash "$GITHUB_ACTION_PATH/install.sh"
