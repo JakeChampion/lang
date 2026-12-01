@@ -401,6 +401,7 @@ factorial_print                                      0
 fib_recursion                                        0
 field_holder_shadows_callee                          0
 field_read_off_a_call_through_a_function_field       0
+field_stays_live_before_a_method_call_on_its_owner   0
 fip_range_for_and_value_blocks                       0
 fizzbuzz                                             0
 float_arith_ops                                      0
@@ -567,6 +568,7 @@ if_let_tuple_elems                                   0
 if_let_tuple_literal_elem_else                       0
 if_let_variant_pattern_rename_rest                   0
 imported_enum_qualifies_its_variants                 0
+imported_variant_keeps_a_lent_view                   0
 inclusive_range                                      0
 inclusive_range_type_max                             0
 index_takes_any_integer_type                         0
