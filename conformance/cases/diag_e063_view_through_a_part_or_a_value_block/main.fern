@@ -1,0 +1,38 @@
+// A returned view may not reach local storage through a value block, a
+// second local, a part of a local, a view that a local holds, or a local
+// that gets new storage. Each return is E063.
+struct Holder { view: [i32] }
+
+struct Owner { items: i32[] }
+
+function from_if(n: i32): [i32] {
+  let xs: i32[] = [n, n + 1, n + 2];
+  return if (n > 0) { xs[0:2] } else { xs[1:3] };
+}
+
+function from_alias(n: i32): [i32] {
+  let xs: i32[] = [n];
+  let ys: i32[] = xs;
+  return ys[0:1];
+}
+
+function from_field(n: i32): [i32] {
+  let o: Owner = Owner { items: [n, n] };
+  return o.items[0:1];
+}
+
+function from_holder(n: i32): [i32] {
+  let xs: i32[] = [n, n + 1];
+  let h: Holder = Holder { view: xs[0:2] };
+  return h.view;
+}
+
+function from_reassigned(a: i32[]): [i32] {
+  let r: i32[] = a;
+  r = [1, 2];
+  return r[0:1];
+}
+
+function main(): i32 {
+  return 0;
+}

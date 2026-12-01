@@ -69,8 +69,6 @@ function main(): i32 { let owned: u8[] = [1, 2]; return consume(owned); }`,
 		{"element types must match exactly", `function total(bs: [i64]): i32 { return bs.len(); }
 function main(): i32 { let owned: i32[] = [1, 2]; return total(owned); }`,
 			"expected [i64], got i32[]"},
-		{"local storage cannot escape", `function bad(): [u8] { let owner: u8[] = [1]; let v: [u8] = owner; return v; } function main(): i32 { return 0; }`,
-			"function-local storage"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
