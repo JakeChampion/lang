@@ -1,0 +1,45 @@
+function (xss: T[][]) flat(): T[] {
+  let out: T[] = [];
+  for xs in xss {
+    for x in xs {
+      out = out.append(x);
+    }
+  }
+  return out;
+}
+
+function (xss: T[][]) pair_up[U](f: (T) => U): U[] {
+  let out: U[] = [];
+  for xs in xss {
+    for x in xs {
+      out = out.append(f(x));
+    }
+  }
+  return out;
+}
+
+function (xsss: T[][][]) depth3(): i32 {
+  let n = 0;
+  for xss in xsss {
+    n = n + xss.flat().len();
+  }
+  return n;
+}
+
+function (rows: [[u8]]) total(): i32 {
+  let n = 0;
+  for r in rows {
+    n = n + r.len();
+  }
+  return n;
+}
+
+function main(): i32 {
+  let xss: i32[][] = [[1, 2], [], [3, 4]];
+  let s: string[] = xss.pair_up((x: i32): string => "ab");
+  let d: i32[][][] = [xss, xss];
+  let deep: i32[][] = d.flat();
+  let a: [u8] = "abc".as_bytes();
+  let rows: [[u8]] = [a, a];
+  return s.len() + d.depth3() + deep.len() + rows.total();
+}
