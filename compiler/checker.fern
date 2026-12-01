@@ -2,6 +2,7 @@ import "./ast";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./derive";
 import "./monomorph";
 import "./localfuncs";
 import "./defaultargs";
@@ -33977,7 +33978,7 @@ function derive_import_unloaded(mod: parser.Module, tr: string): boolean {
 }
 
 function fromjson_field_shape(elem: string): boolean {
-  if (elem.len() == 0 || parser.fromjson_container(elem) == "array") {
+  if (elem.len() == 0 || derive.fromjson_container(elem) == "array") {
     return false;
   }
   if (elem[0] == b'(') {
@@ -34008,7 +34009,7 @@ function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, lab
     }
     ctys = [];
     for ei in 0..ftys.len() {
-      let elem = parser.fromjson_elem(ftys[ei]);
+      let elem = derive.fromjson_elem(ftys[ei]);
       if (!fromjson_field_shape(elem)) {
         return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": " + labels[ei] + " has type " + ftys[ei] + "; FromJson decodes a field of a FromJson type, an array of one or an Option of one", ln, cl)];
       }
@@ -34034,7 +34035,7 @@ function e021_clayout_diags(tr: string, tname: string, labels: string[], ftys: s
     return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": a struct with a C layout has no type parameters", ln, cl)];
   }
   for i in 0..ftys.len() {
-    if (parser.clayout_width(ftys[i]) == 0) {
+    if (derive.clayout_width(ftys[i]) == 0) {
       return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": " + labels[i] + " has type " + ftys[i] + ", which has no C form; a field of a C layout is u8, i32, u32, i64, u64, usize, f32 or f64", ln, cl)];
     }
   }
