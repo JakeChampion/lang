@@ -1556,7 +1556,7 @@ function ssa_emit_tail_call(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, pos: so
   }
   s = ssa_parallel_moves(srcs, dsts, asmcore.ssa_x0_forget(s));
   if (pos.line > 0) {
-    s = asmcore.ssa_line_loc(ssa.SInst { ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col }, s);
+    s = asmcore.ssa_line_loc(ssa.SInst { ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false }, s);
   }
   return ssa_exit(fr, s, target);
 }
