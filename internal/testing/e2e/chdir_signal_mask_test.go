@@ -70,39 +70,41 @@ function main(): i32 {
     return 0;
 }`
 
-const signalMaskSource = `
+const signalMaskSource = `import "std/signal";
+
 function main(): i32 {
     let bit: i64 = 2 as i64;
     // Start from a known state rather than assuming one.
-    signal_mask(1, bit);
-    if ((signal_mask(0, 0 as i64) & bit) != (0 as i64)) { return 61; }
+    signal.unblock(bit);
+    if ((signal.block(0 as i64) & bit) != (0 as i64)) { return 61; }
     // Blocking answers the mask as it was: without the bit.
-    let prev: i64 = signal_mask(0, bit);
+    let prev: i64 = signal.block(bit);
     if ((prev & bit) != (0 as i64)) { return 62; }
-    if ((signal_mask(0, 0 as i64) & bit) == (0 as i64)) { return 63; }
+    if ((signal.block(0 as i64) & bit) == (0 as i64)) { return 63; }
     // Unblocking answers the mask as it was: WITH the bit.
-    let p2: i64 = signal_mask(1, bit);
+    let p2: i64 = signal.unblock(bit);
     if ((p2 & bit) == (0 as i64)) { return 64; }
-    if ((signal_mask(0, 0 as i64) & bit) != (0 as i64)) { return 65; }
+    if ((signal.block(0 as i64) & bit) != (0 as i64)) { return 65; }
     // Replace outright rather than adding to or removing from.
-    signal_mask(2, bit);
-    if ((signal_mask(0, 0 as i64) & bit) == (0 as i64)) { return 66; }
-    signal_mask(2, 0 as i64);
-    if (signal_mask(0, 0 as i64) != (0 as i64)) { return 67; }
+    signal.set_blocked(bit);
+    if ((signal.block(0 as i64) & bit) == (0 as i64)) { return 66; }
+    signal.set_blocked(0 as i64);
+    if (signal.block(0 as i64) != (0 as i64)) { return 67; }
     return 0;
 }`
 
-const signalDispositionSource = `
+const signalDispositionSource = `import "std/signal";
+
 function main(): i32 {
-    if (signal_default(2) != 0) { return 61; }
-    if (signal_disposition(2) != 0) { return 62; }
-    if (signal_ignore(2) != 0) { return 63; }
-    if (signal_disposition(2) != 1) { return 64; }
-    if (signal_default(2) != 0) { return 65; }
-    if (signal_disposition(2) != 0) { return 66; }
+    if (signal.default(2) != 0) { return 61; }
+    if (signal.disposition(2) != 0) { return 62; }
+    if (signal.ignore(2) != 0) { return 63; }
+    if (signal.disposition(2) != 1) { return 64; }
+    if (signal.default(2) != 0) { return 65; }
+    if (signal.disposition(2) != 0) { return 66; }
     // SIGKILL cannot be caught or ignored: EINVAL, not a silent success.
-    if (signal_ignore(9) >= 0) { return 67; }
-    if (signal_default(9) >= 0) { return 68; }
+    if (signal.ignore(9) >= 0) { return 67; }
+    if (signal.default(9) >= 0) { return 68; }
     return 0;
 }`
 

@@ -6,6 +6,7 @@ import "../coreutils/lib/libc_ctype";
 import "../coreutils/lib/locale";
 import "../coreutils/lib/signals";
 import "./lib/cmdline";
+import "std/signal";
 
 const EXIT_USAGE: i32 = 1;
 
@@ -681,18 +682,18 @@ function abort_status(name: string, res: cmdline.Outcome): i32 {
 // SIGUSR1 and SIGUSR2 add a command to -P and take one away, as in GNU
 // xargs. The handlers do not restart a wait, so a wait can see them.
 function catch_usr_signals(): void {
-  signal_catch_interrupting(signals.number("USR1"));
-  signal_catch_interrupting(signals.number("USR2"));
+  signal.catch_interrupting(signals.number("USR1"));
+  signal.catch_interrupting(signals.number("USR2"));
 }
 
 // Applies the SIGUSR1 and SIGUSR2 that came, and tells whether SIGUSR1 came.
 function take_usr_signals(own run: Run): (boolean, Run) {
-  let more = signal_taken(signals.number("USR1"));
+  let more = signal.taken(signals.number("USR1"));
   let procs = run.procs;
   if (more && procs < MAX_PROCS) {
     procs += 1i64;
   }
-  if (signal_taken(signals.number("USR2")) && procs > 1i64) {
+  if (signal.taken(signals.number("USR2")) && procs > 1i64) {
     procs -= 1i64;
   }
   return (more, Run { ...run, procs: procs });
