@@ -7251,16 +7251,22 @@ function fork_reclaim(s: asmcore.EmitState): boolean {
 }
 
 // x0 holds the result of the fork. Each process that the fork gives records
-// the bump cursor, because each block below it can share its pages.
+// the bump cursor, because each block below it can share its pages. The child
+// moves its cursor to the next 2 MiB, so that it does not copy the rest of the
+// shared huge page one page at a time.
 function arm64_fork_mark(s: asmcore.EmitState): asmcore.EmitState {
   if (!fork_reclaim(s)) {
     return s;
   }
   let failed = asmcore.fresh_label(s);
-  s = failed.state;
+  let parent = asmcore.fresh_label(failed.state);
+  s = parent.state;
   s = s.write("    tbnz w0, #31, " + failed.name + "\n");
   s = s.write("    adrp x1, __fern_heap_ptr\n    add x1, x1, :lo12:__fern_heap_ptr\n    ldr x1, [x1]\n");
   s = s.write("    adrp x2, __fern_fork_mark\n    add x2, x2, :lo12:__fern_fork_mark\n    str x1, [x2]\n");
+  s = s.write("    cbnz w0, " + parent.name + "\n    add x1, x1, #512, lsl #12\n    sub x1, x1, #1\n    and x1, x1, #0xffffffffffe00000\n");
+  s = s.write("    adrp x3, __fern_heap_end\n    add x3, x3, :lo12:__fern_heap_end\n    ldr x3, [x3]\n    cmp x1, x3\n    csel x1, x1, x3, ls\n");
+  s = s.write("    adrp x2, __fern_heap_ptr\n    add x2, x2, :lo12:__fern_heap_ptr\n    str x1, [x2]\n" + parent.name + ":\n");
   let clear = asmcore.fresh_label(s);
   s = clear.state.write("    adrp x2, __fern_reclaimed\n    add x2, x2, :lo12:__fern_reclaimed\n    adrp x3, __fern_reclaimed_used\n    add x3, x3, :lo12:__fern_reclaimed_used\n    ldr x1, [x3]\n    cbz x1, " + failed.name + "\n    str xzr, [x3]\n");
   s = s.write(clear.name + ":\n    str xzr, [x2], #8\n    cmp x2, x1\n    b.lo " + clear.name + "\n");
