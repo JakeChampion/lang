@@ -74,15 +74,15 @@ func TestNativeNumReducersArm64(t *testing.T) {
 }
 
 func TestNativeNumReducersModule(t *testing.T) {
-	src := `import "std/num" as num;
+	src := `import "std/array";
 import "core/ops";
 struct V2 { x: i32, y: i32 }
 impl ops.Add for V2 { function add(self: Self, o: Self): Self { return V2 { x: self.x + o.x, y: self.y + o.y }; } }
 function main(): i32 {
-    let s = num.sum_with([10, 20, 5, 7], 0);                 // 42
-    let p = num.product_with([1, 2, 3, 4], 1);               // 24
+    let s = [10, 20, 5, 7].sum_with(0);                   // 42
+    let p = [1, 2, 3, 4].product_with(1);                 // 24
     let vs: V2[] = [V2 { x: 1, y: 1 }, V2 { x: 2, y: 3 }];
-    let v = num.sum_with(vs, V2 { x: 0, y: 0 });             // (3,4)
+    let v = vs.sum_with(V2 { x: 0, y: 0 });               // (3,4)
     return s + p + v.x * 10 + v.y;                           // 42+24+30+4 = 100
 }
 `
