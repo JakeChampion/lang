@@ -1088,11 +1088,11 @@ pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: b
     return make_symlink(st, src_path, dest, existed);
   }
   if (cfg.hard_link && !src.is_link) {
-    return make_hardlink(st, src_path, dest, existed);
+    return make_hardlink(st, src_path, dest, existed, cfg.deref == deref_always());
   }
   if (cfg.attrs.links && src.nlink > 1) {
     if (follower.len() > 0) {
-      return make_hardlink(st, follower, dest, existed);
+      return make_hardlink(st, follower, dest, existed, cfg.deref == deref_always());
     }
     st = link_record(st, src, dest);
   }
@@ -1136,13 +1136,16 @@ function make_symlink(s: State, target: string, dest: string, existed: boolean):
   }
 }
 
-function make_hardlink(s: State, target: string, dest: string, existed: boolean): State {
+function make_hardlink(s: State, target: string, dest: string, existed: boolean, follow: boolean): State {
   let st = s;
   if (existed) {
     match (remove_file(dest)) {
       Ok(_) => {},
       Err(_) => {}
     }
+  }
+  if let Some(e) = gnu.link_slash_refusal(target, dest, follow) {
+    return fail(st, "cannot create hard link " + gnu.quotea(dest) + " to " + gnu.quotea(target) + ": " + gnu.io_error_text(e));
   }
   match (create_link(target, dest)) {
     Ok(_) => {
