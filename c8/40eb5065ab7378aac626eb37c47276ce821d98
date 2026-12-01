@@ -8,3 +8,14 @@ bootstrap/x86-64-linux/stage2.size_bytes	22620784
 bootstrap/x86-64-linux/stage3.wall_s	65
 bootstrap/x86-64-linux/stage3.peak_rss_mb	2680
 bootstrap/x86-64-linux/stage3.size_bytes	22620784
+
+# lane: bootstrap-arm64-linux
+bootstrap/arm64-linux/stage1.wall_s	84
+bootstrap/arm64-linux/stage1.peak_rss_mb	2504
+bootstrap/arm64-linux/stage1.size_bytes	23032664
+bootstrap/arm64-linux/stage2.wall_s	81
+bootstrap/arm64-linux/stage2.peak_rss_mb	2505
+bootstrap/arm64-linux/stage2.size_bytes	23080536
+bootstrap/arm64-linux/stage3.wall_s	82
+bootstrap/arm64-linux/stage3.peak_rss_mb	2509
+bootstrap/arm64-linux/stage3.size_bytes	23080536
