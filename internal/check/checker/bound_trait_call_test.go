@@ -53,3 +53,21 @@ function main(): i32 { return build[Product](1); }`, "E021"},
 		})
 	}
 }
+
+func TestMethodTypeArgumentUserType(t *testing.T) {
+	const decls = `struct P { v: i32 }
+struct M { fs: ((i32) => i32)[] }
+function (self: M) id[T](x: T): T { return x; }
+`
+	for _, tc := range []struct{ name, main, codes string }{
+		{"user type", `function main(): i32 { let m = M { fs: [] }; let a = m.id[P](P { v: 3 }); return a.v; }`, ""},
+		{"wrong argument", `function main(): i32 { let m = M { fs: [] }; let a = m.id[P](3); return 0; }`, "E038"},
+		{"index by a value", `function main(): i32 { let m = M { fs: [] }; let k = 0; return m.fs[k](1); }`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := errCodes(checkSource(t, decls+tc.main)); got != tc.codes {
+				t.Fatalf("codes %q, want %q", got, tc.codes)
+			}
+		})
+	}
+}

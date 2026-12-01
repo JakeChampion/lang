@@ -13680,6 +13680,18 @@ func (c *checker) retagIndexAsTypeArgs(n *ast.Call, s *scope) {
 	if !ok || len(n.TypeArgs) > 0 {
 		return
 	}
+	if fa, ok := ix.Array.(*ast.FieldAccess); ok {
+		// No value is indexed by a type, so a type in the brackets is a
+		// type argument of the method.
+		params := c.typeParamsInScope()
+		if t, ok := c.indexAsType(ix.Idx, params, s); ok {
+			c.resolveType(&t, params, ix.Idx.Pos())
+			n.Callee = fa
+			n.TypeArgs = []ast.Type{t}
+			n.TypeArgsWritten = true
+		}
+		return
+	}
 	fn, ok := ix.Array.(*ast.Ident)
 	if !ok || !c.calleeIsGenericFunc(fn, s) {
 		return

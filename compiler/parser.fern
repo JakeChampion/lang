@@ -13567,14 +13567,18 @@ pub function declares_func(name: string, funcs: FuncDecl[]): boolean {
 
 pub function retag_type_arg_indexes(mod: Module): Module {
   let generics: string[] = [];
+  let methods: string[] = [];
   let types: string[] = [];
   for fd in mod.funcs {
     if (fd.all_type_params.len() > 0 && fd.receiver_type.len() == 0) {
       generics = generics.append(fd.name);
     }
+    if (fd.all_type_params.len() > 0 && fd.receiver_type.len() > 0) {
+      methods = methods.append(fd.name);
+    }
   }
   let const_firsts = const_first_generics(mod.funcs);
-  if (generics.len() == 0) {
+  if (generics.len() == 0 && methods.len() == 0) {
     return mod;
   }
   let top_site = rta_has_index_call(mod.top_stmts);
@@ -13628,7 +13632,7 @@ pub function retag_type_arg_indexes(mod: Module): Module {
       ftypes = rta_type_names(fd.receiver_type, ftypes);
     }
     function rw(x: ast.Expr): ast.Expr {
-      return rta_call_of(x, generics, const_firsts, ftypes, shadow);
+      return rta_call_of(x, generics, methods, const_firsts, ftypes, shadow);
     }
     funcs = funcs.append(FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, rw) });
   }
@@ -13637,7 +13641,7 @@ pub function retag_type_arg_indexes(mod: Module): Module {
   }
   let top_shadow = astwalk.collect_bound_stmts(mod.top_stmts, consts);
   function top_rw(x: ast.Expr): ast.Expr {
-    return rta_call_of(x, generics, const_firsts, types, top_shadow);
+    return rta_call_of(x, generics, methods, const_firsts, types, top_shadow);
   }
   return Module { ...mod, funcs: funcs, top_stmts: astwalk.map_stmts(mod.top_stmts, top_rw) };
 }
@@ -13678,7 +13682,7 @@ function rta_type_names(ty: string, acc: string[]): string[] {
   return acc;
 }
 
-function rta_call_of(x: ast.Expr, generics: string[], const_firsts: string[], types: string[], shadow: string[]): ast.Expr {
+function rta_call_of(x: ast.Expr, generics: string[], methods: string[], const_firsts: string[], types: string[], shadow: string[]): ast.Expr {
   if let ast.ExprCall(c) = x {
     if (c.type_args.len() > 0) {
       return x;
@@ -13686,6 +13690,11 @@ function rta_call_of(x: ast.Expr, generics: string[], const_firsts: string[], ty
     if let ast.ExprIndex(ix) = c.callee {
       let fname = rta_callee_name(ix.array, shadow);
       let targ = rta_type_spelling(ix.index, types, shadow);
+      if let ast.ExprFieldAccess(fa) = ix.array {
+        if (targ.len() > 0 && !util.has_str(generics, fname) && util.has_str(methods, fa.field)) {
+          return ast.ExprCall { ...c, callee: ix.array, type_args: [targ] };
+        }
+      }
       if (targ.len() == 0 && fname.len() > 0 && util.has_str(const_firsts, fname)) {
         return ast.ExprCall { ...c, callee: ix.array, type_args: [const_bracket_spelling(ix.index)] };
       }
