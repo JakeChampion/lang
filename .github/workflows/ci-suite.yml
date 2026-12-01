@@ -337,8 +337,15 @@ jobs:
         continue-on-error: true
         with:
           pattern: oracle-verdicts-used-*
-          path: ${{ runner.temp }}/selfhost-unicache
-          merge-multiple: true
+          path: ${{ runner.temp }}/oracle-verdicts-used
+      # Many jobs use the same verdict, so the artifacts have files of the
+      # same name. Each artifact is in a directory of its own, and one
+      # process copies them one after the other, so no file has two writers.
+      - name: Add the verdicts to the store
+        run: |
+          dir="$RUNNER_TEMP/selfhost-unicache"
+          mkdir -p "$dir" "$RUNNER_TEMP/oracle-verdicts-used"
+          find "$RUNNER_TEMP/oracle-verdicts-used" -name '*.verdict' -exec cp -f {} "$dir/" \;
       - name: Drop the verdicts that no run has read for a week
         run: |
           dir="$RUNNER_TEMP/selfhost-unicache"
