@@ -401,6 +401,7 @@ factorial_print                                      0
 fib_recursion                                        0
 field_holder_shadows_callee                          0
 field_read_off_a_call_through_a_function_field       0
+field_stays_live_before_a_method_call_on_its_owner   0
 fip_range_for_and_value_blocks                       0
 fizzbuzz                                             0
 float_arith_ops                                      0
@@ -1326,6 +1327,7 @@ socket_udp_round_trip                                0
 some_branch                                          0
 sort_strings_delegation_wasm                         0
 split_once                                           0
+spread_literal_keeps_a_field_that_another_value_reads 0
 sso_concat_inline_plus_inline_heap                   0
 sso_concat_inline_plus_inline_inline                 0
 sso_concat_roundtrip_bytes                           0
