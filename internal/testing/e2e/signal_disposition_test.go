@@ -83,9 +83,9 @@ func TestInterpSignalDispositionOutOfRangeDoesNotHang(t *testing.T) {
 	dir := t.TempDir()
 	fern := buildLangBinForInterp(t)
 	for _, sig := range []string{"0 - 1", "0", "65", "99", "1000000"} {
-		for _, fn := range []string{"signal_ignore", "signal_default"} {
+		for _, fn := range []string{"signal.ignore", "signal.default"} {
 			src := filepath.Join(dir, "prog.fern")
-			body := "function main(): i32 { " + fn + "(" + sig + "); return 7; }\n"
+			body := "import \"std/signal\";\nfunction main(): i32 { " + fn + "(" + sig + "); return 7; }\n"
 			if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 				t.Fatalf("write prog.fern: %v", err)
 			}

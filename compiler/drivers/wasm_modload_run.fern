@@ -1,6 +1,7 @@
 import "../util";
 import "../lexer";
 import "../parser";
+import "../ast";
 import "../returninfer";
 import "../flatten";
 import "../wasm_ir";
@@ -75,7 +76,7 @@ function whole_module_plan(nmods: i32): ShardRef[] {
   return out;
 }
 
-function unit_obj(ns: string, unit: parser.Module, cache: irtables.LowerResult[], all_funcs: parser.FuncDecl[], all_stab: irtables.StructTab, physical: physicalbody.Collection): wasm_objfile.UnitObj {
+function unit_obj(ns: string, unit: parser.Module, cache: irtables.LowerResult[], all_funcs: ast.FuncDecl[], all_stab: irtables.StructTab, physical: physicalbody.Collection): wasm_objfile.UnitObj {
   return wasm_objfile.UnitObj {
     strs: wasm_ir.str_values(cache),
     caggs: wasm_ir.const_agg_values(cache),
@@ -196,7 +197,7 @@ function typed_unit(t: Typed, idx: i32, lo: i32, hi: i32): TypedUnit {
   if (end < 0 || end > m.funcs.len()) {
     end = m.funcs.len();
   }
-  let fs: parser.FuncDecl[] = [];
+  let fs: ast.FuncDecl[] = [];
   let cache: irtables.LowerResult[] = [];
   let physical = t.u.physical[idx];
   let origins: physicalbody.Origin[] = [];

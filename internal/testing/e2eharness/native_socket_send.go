@@ -16,8 +16,7 @@ func NativeSocketSendProbe(payload string, shut bool) string {
 	if shut {
 		result, rounds = -int(syscall.EPIPE), 32
 	}
-	return BytesOf + fmt.Sprintf(`import "std/signal";
-function main(): i32 {
+	return "import \"std/signal\";\n" + BytesOf + fmt.Sprintf(`function main(): i32 {
     let sig: i32 = %d;
     signal.default(sig);
     if (signal.disposition(sig) != 0) { return 92; }

@@ -107,7 +107,7 @@ pub function variant_shape(owner: string, name: string): string {
   return owner + "$" + name;
 }
 
-pub function decl_shape(d: parser.StructDecl): string {
+pub function decl_shape(d: ast.StructDecl): string {
   if (d.enum_owner.len() == 0 || util.index_of_sub(d.name, "$") >= 0) {
     return d.name;
   }
@@ -149,7 +149,7 @@ pub function variant_decl_index(structs: StructTab, name: string, owner: string)
 }
 
 pub struct StructTab {
-  decls: parser.StructDecl[],
+  decls: ast.StructDecl[],
   head: i32[],
   next: i32[],
   ehead: i32[],
@@ -162,7 +162,7 @@ function stab_buckets(): i32 {
 
 // The tag of a shape is the index of its first declaration, so the variants
 // of an enum must have consecutive first declarations for a dense index.
-pub function struct_tab(given: parser.StructDecl[]): StructTab {
+pub function struct_tab(given: ast.StructDecl[]): StructTab {
   let decls = enum_grouped(given);
   let nb = stab_buckets();
   let head = util.minus_ones(nb);
@@ -184,14 +184,14 @@ pub function struct_tab(given: parser.StructDecl[]): StructTab {
 
 // `decls` with each struct declared again in `extra` taking that declaration,
 // followed by the rest of `extra`.
-pub function replaced_decls(decls: parser.StructDecl[], extra: parser.StructDecl[]): parser.StructDecl[] {
+pub function replaced_decls(decls: ast.StructDecl[], extra: ast.StructDecl[]): ast.StructDecl[] {
   let names: string[] = [];
   for d in extra {
     names = names.append(decl_shape(d));
   }
   let ix = util.name_index(names);
   let used = __alloc_bool(extra.len());
-  let out: parser.StructDecl[] = [];
+  let out: ast.StructDecl[] = [];
   for d in decls {
     let at = ix.find(decl_shape(d));
     if (at >= 0 && d.enum_owner == extra[at].enum_owner) {
@@ -211,7 +211,7 @@ pub function replaced_decls(decls: parser.StructDecl[], extra: parser.StructDecl
 
 // The owner of the first enum whose first declarations of its variants are
 // not at consecutive indexes, or "" when each enum is contiguous.
-pub function enum_tag_gap(decls: parser.StructDecl[]): string {
+pub function enum_tag_gap(decls: ast.StructDecl[]): string {
   let owners = util.name_index([]);
   let last: i32[] = [];
   let shapes = util.name_index([]);
@@ -238,7 +238,7 @@ pub function enum_tag_gap(decls: parser.StructDecl[]): string {
 
 // `decls` with the variants of each enum moved to the place of its first
 // variant. The first declaration of each shape comes before the second ones.
-pub function enum_grouped(decls: parser.StructDecl[]): parser.StructDecl[] {
+pub function enum_grouped(decls: ast.StructDecl[]): ast.StructDecl[] {
   if (enum_tag_gap(decls).len() == 0) {
     return decls;
   }
@@ -265,7 +265,7 @@ pub function enum_grouped(decls: parser.StructDecl[]): parser.StructDecl[] {
       }
     }
   }
-  let out: parser.StructDecl[] = [];
+  let out: ast.StructDecl[] = [];
   let placed: boolean[] = [];
   for _ in 0..firsts.len() {
     placed = placed.append(false);
@@ -354,13 +354,13 @@ pub function decl_is_struct(structs: StructTab, name: string): boolean {
   return stab_first(structs, name) >= 0;
 }
 
-pub function dyn_arm_matches(fd: parser.FuncDecl, tag: string): boolean {
+pub function dyn_arm_matches(fd: ast.FuncDecl, tag: string): boolean {
   return util.index_of_str(ir.dyn_dispatch_arms(tag), parser.decl_key(fd)) >= 0;
 }
 
 // A value of the enum is the index of its variant: no variant holds a field,
 // and the enum has no `drop`.
-pub function enum_immediate(structs: StructTab, funcs: parser.FuncDecl[], owner: string): boolean {
+pub function enum_immediate(structs: StructTab, funcs: ast.FuncDecl[], owner: string): boolean {
   let i = stab_enum_first(structs, owner);
   while (i >= 0) {
     if (structs.decls[i].fields.len() > 0) {
@@ -1320,7 +1320,7 @@ function erased_uses_only_returned(stmts: ast.Stmt[], names: string[]): boolean 
   return true;
 }
 
-pub function erased_passthrough_safe(fn: parser.FuncDecl): boolean {
+pub function erased_passthrough_safe(fn: ast.FuncDecl): boolean {
   if (!declares_typevars(fn)) {
     return false;
   }
@@ -1342,14 +1342,14 @@ pub function erased_passthrough_safe(fn: parser.FuncDecl): boolean {
   return erased_uses_only_returned(fn.body, enames);
 }
 
-function declares_typevars(fn: parser.FuncDecl): boolean {
+function declares_typevars(fn: ast.FuncDecl): boolean {
   return fn.type_params.len() > 0 || fn.all_type_params.len() > 0;
 }
 
 // A function's parameter count is its lowered body's where there is one: a
 // record parameter can travel as its parts, so the body may take more than
 // the declaration names. `bodies` runs beside `decls`, then the instances.
-pub function fn_sig_index(funcs: parser.FuncDecl[], decls: parser.FuncDecl[], bodies: LowerResult[]): irverify.NameIndex {
+pub function fn_sig_index(funcs: ast.FuncDecl[], decls: ast.FuncDecl[], bodies: LowerResult[]): irverify.NameIndex {
   let lowered: string[] = [];
   let counts: i32[] = [];
   for i in 0..bodies.len() {
@@ -1380,11 +1380,11 @@ pub function fn_sig_index(funcs: parser.FuncDecl[], decls: parser.FuncDecl[], bo
   return irverify.sig_index(sigs);
 }
 
-function sig_name(fn: parser.FuncDecl): string {
+function sig_name(fn: ast.FuncDecl): string {
   return parser.decl_key(fn);
 }
 
-pub function gfns_visible_in(fd: parser.FuncDecl, gfns: string[], gset: SigReg): string[] {
+pub function gfns_visible_in(fd: ast.FuncDecl, gfns: string[], gset: SigReg): string[] {
   let bound: string[] = [];
   if (fd.receiver_name.len() > 0) {
     bound = bound.append(fd.receiver_name);

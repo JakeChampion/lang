@@ -858,7 +858,7 @@ function open_existing_or_new(dest: string, existed: boolean): Result[Writer, Io
 // As GNU, a name with a final slash that open() refuses as a directory is not a directory.
 function create_error_text(dest: string, e: IoError): string {
   if (errno.of(e) == errno.EISDIR && dest.ends_with("/")) {
-    return gnu.exec_errno_text(errno.ENOTDIR);
+    return errno.text(errno.ENOTDIR);
   }
   return gnu.io_error_text(e);
 }

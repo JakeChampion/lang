@@ -188,13 +188,13 @@ function early_text(m: parser.FuncMark): string {
 
 // Whether the mark is this function's: a method may share a name with a
 // marked free function, so the mark's position decides.
-function marks_function(fd: parser.FuncDecl, m: parser.FuncMark): boolean {
+function marks_function(fd: ast.FuncDecl, m: parser.FuncMark): boolean {
   return fd.name == m.func_name && fd.line == m.line && fd.col == m.col;
 }
 
 // `fd` has a mark of the `@norc` rule. Such a function touches no heap, so
 // another thread can call it while the lock of the heap is held.
-pub function marked(mod: parser.Module, fd: parser.FuncDecl): boolean {
+pub function marked(mod: parser.Module, fd: ast.FuncDecl): boolean {
   for m in marks(mod) {
     if (marks_function(fd, m)) {
       return true;
@@ -253,7 +253,7 @@ function bad(cx: Ctx, what: string, line: i32, col: i32, own out: util.Diag[]): 
   return out.append(util.violation_diag("E102", "`@" + cx.attr + "` function \"" + cx.fname + "\" " + what, cx.module, line, col));
 }
 
-function check_function(fd: parser.FuncDecl, cx: Ctx, m: parser.FuncMark, own out: util.Diag[]): util.Diag[] {
+function check_function(fd: ast.FuncDecl, cx: Ctx, m: parser.FuncMark, own out: util.Diag[]): util.Diag[] {
   if (fd.receiver_name.len() > 0 || fd.type_params.len() > 0) {
     return bad(cx, "must be a plain function, not a method or a generic function", m.line, m.col, out);
   }
