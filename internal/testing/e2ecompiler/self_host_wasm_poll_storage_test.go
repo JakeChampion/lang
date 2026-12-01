@@ -45,7 +45,7 @@ func TestSelfHostWasmPollLifecycleCensus(t *testing.T) {
 }
 
 func TestSelfHostWasmPollDeadlines(t *testing.T) {
-	for _, tc := range e2eharness.WasiPollDeadlineCases() {
+	for _, tc := range e2eharness.WasiPollDeadlineCases("", "monotonic_ns()") {
 		t.Run(tc.Name, func(t *testing.T) {
 			component := buildWasiSocketCensusComponent(t, tc.Source)
 			e2eharness.CheckWasiSocketCensus(t, component)
