@@ -87,6 +87,25 @@ var quarantineReads = map[string]string{
 	"index":     "__load_u8(p + ((p & 1) + OFF))",
 }
 
+// A loop whose compare reads a released word from memory, spelled COND. A
+// release build reads the stale 7 and runs the loop two times.
+const quarantineCompareReadSrc = `function main(): i32 {
+  let n: i32 = 0;
+  unsafe {
+    let p: usize = __alloc(64);
+    __store_i64(p + 40, 7);
+    __free(p, 64);
+    let i: i64 = (p & 1) as i64;
+    while (COND) {
+      n = n + 1;
+      i = i + 4;
+    }
+  }
+  print(n.to_string());
+  return 0;
+}
+`
+
 // Blocks that are released, evicted and allocated again. Each read is of a
 // block that the program owns.
 const quarantineReuseReadSrc = `function main(): i32 {
@@ -498,6 +517,17 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 						if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
 							t.Fatalf("%s of a %s-byte block: exit %d, want 124 with the report and no output\n%s%s", name, size, r.code, r.stdout, r.stderr)
 						}
+					}
+				}
+				for _, cond := range []string{"i < __load_i64(p + 40)", "__load_i64(p + 40) > i"} {
+					src := strings.Replace(quarantineCompareReadSrc, "COND", cond, 1)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
+						t.Fatalf("compare %q: exit %d, want 124 with the report and no output\n%s%s", cond, r.code, r.stdout, r.stderr)
+					}
+					plain := quarantineBuild(t, cli, qemu, target, src, nil)
+					if plain.code != 0 || strings.TrimSpace(plain.stdout) != "2" {
+						t.Fatalf("compare %q, release build: exit %d, printed %q; want 2\n%s", cond, plain.code, plain.stdout, plain.stderr)
 					}
 				}
 				src := strings.ReplaceAll(strings.ReplaceAll(strings.Replace(quarantineReadAfterFreeSrc, "READ", quarantineReads["u8"], 1), "SIZE", "64"), "OFF", "40")

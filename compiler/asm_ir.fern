@@ -12558,11 +12558,12 @@ function ssa_fused_test_emit(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, join: str
 function ssa_load_compare(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, s: asmcore.EmitState): asmcore.EmitState {
   s = ssa_read(reg_of, fu.a, "%r11", s);
   let a = ssa_src(reg_of, fu.a, "%r11");
-  s = san_read(s, ssa_mem(a, fu.load_at, false));
   if (!fu.load_right && fr.imm.is_imm[fu.b] && fu.load_bits == 8) {
+    s = san_read(s, ssa_mem(a, fu.load_at, false));
     return s.write("    cmpb $" + util.i64_to_string(fr.imm.value[fu.b]) + ", " + ssa_mem(a, fu.load_at, false) + "\n");
   }
   if (!fu.load_right && fr.imm.is_imm[fu.b]) {
+    s = san_read(s, ssa_mem(a, fu.load_at, false));
     return ssa_alu_im(s, 7, fu.load_bits, fr.imm.value[fu.b] as i32, a, fu.load_at);
   }
   // The base of the load can be in %rcx: the fixed table keeps only %r11
@@ -12570,6 +12571,7 @@ function ssa_load_compare(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, s: asmcore.E
   let scratch = if (a == "%rcx") { "%rdx" } else { "%rcx" };
   s = ssa_read(reg_of, fu.b, scratch, s);
   let b = ssa_src(reg_of, fu.b, scratch);
+  s = san_read(s, ssa_mem(if (fu.load_right) { b } else { a }, fu.load_at, false));
   if (fu.load_right) {
     return ssa_alu_rm(s, 7, 64, true, a, b, fu.load_at);
   }
