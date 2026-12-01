@@ -46,6 +46,47 @@ func TestFernFixturesSelfHostWasm(t *testing.T) {
 	})
 }
 
+// wasm refuses -harden, so -sanitize is the wasm leg of the release-storage
+// differential: a released block holds the poison word until the quarantine
+// evicts it, and an rc operation on a released box is a finding.
+func TestFernFixturesSelfHostWasmSanitize(t *testing.T) {
+	requireSelfHostFixtureLeg(t)
+	wasmtime := e2eharness.Wasmtime(t)
+	runSelfHostFixtureLeg(t, selfHostLeg{
+		backend:   "wasm",
+		knownFile: "selfhost-wasm-known-divergences.txt",
+		skipStdin: true,
+		check: func(t *testing.T, fernBin, stdlibRoot string, f *fixtureSpec, failf failFunc) {
+			watPath := filepath.Join(t.TempDir(), "prog.wat")
+			cmd := fixtureCompile(fernBin, "-sanitize", "-target", "wasm32-wasi", "-emit", "asm", "-o", watPath, f.mainPath, stdlibRoot)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				failf("self-host -sanitize compile failed: %v\n%s", err, out)
+				return
+			}
+			run := exec.Command(wasmtime, "run", watPath)
+			if wat, err := os.ReadFile(watPath); err == nil && bytes.Contains(wat, []byte("wasi:sockets/")) {
+				compPath := filepath.Join(t.TempDir(), "prog.wasm")
+				if out, err := fixtureCompile(fernBin, "-sanitize", "-target", "wasm32-wasi", "-o", compPath, f.mainPath, stdlibRoot).CombinedOutput(); err != nil {
+					failf("self-host -sanitize component compile failed: %v\n%s", err, out)
+					return
+				}
+				run = exec.Command(wasmtime, "run", "-S", "inherit-network", compPath)
+			}
+			r := runSelfHostBin(run, "")
+			if strings.Contains(r.stderr, "fern-sanitizer:") {
+				failf("the sanitizer reported a finding:\n%s", r.stderr)
+				return
+			}
+			if f.reclaimObservable {
+				exitOnly := *f
+				exitOnly.exact, exitOnly.contains = false, nil
+				f = &exitOnly
+			}
+			checkSelfHostWasmRun(t, f, r, f.wantExit, failf)
+		},
+	})
+}
+
 // The default wasm32-wasi output: a wasi:cli/run component, which reports
 // only ok or err, so any nonzero exit reaches the host as 1.
 func TestFernFixturesSelfHostWasmComponent(t *testing.T) {
