@@ -24,6 +24,10 @@ func TestSelfHostEnumTagsContiguous(t *testing.T) {
 		"X -> 4\n" +
 		"F$P -> 5\n" +
 		"F$Q -> 6\n" +
+		"order kept: []\n" +
+		"order moved: [the tag order of E$B changed after the lowering]\n" +
+		"order joined: [the tag order of E$C changed after the lowering]\n" +
+		"order lost: [the tag order of E$Z changed after the lowering]\n" +
 		"kept: X E$A E$B\n" +
 		"builtin gap: (none)\n"
 

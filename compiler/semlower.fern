@@ -385,7 +385,7 @@ function unmarked(keys: string[], marks: boolean[]): string[] {
   return out;
 }
 
-struct Inference { built: semsource.Built, rows: Rows, records: parser.StructDecl[] }
+struct Inference { built: semsource.Built, rows: Rows, records: parser.StructDecl[], structs: irtables.StructTab }
 
 function lowers_whole_module(built: semsource.Built, keep: boolean[]): boolean {
   for i in 0..keep.len() {
@@ -427,10 +427,10 @@ function inferred_rows(mod: parser.Module, built: semsource.Built, declared: Pla
     let inferred = rows_planned(mod, widened, prev, changed);
     let r = rows_lowered(mod, structs, built, declared, widened, inferred, relowered(widened, mod, inferred, prev, changed));
     if (lowers_whole_module(widened, r.keep)) {
-      return Inference { built: widened, rows: r, records: [] };
+      return Inference { built: widened, rows: r, records: [], structs: structs };
     }
   }
-  return Inference { built: built, rows: rows_lowered(mod, structs, built, declared, built, declared, []), records: [] };
+  return Inference { built: built, rows: rows_lowered(mod, structs, built, declared, built, declared, []), records: [], structs: structs };
 }
 
 function produced_rows(mod: parser.Module, structs: irtables.StructTab, opts: semsource.BuildOpts): Inference {
@@ -441,7 +441,7 @@ function produced_rows(mod: parser.Module, structs: irtables.StructTab, opts: se
     structs = irtables.struct_tab(irtables.replaced_decls(structs.decls, records));
   }
   let declared = rows_planned(mod, built, no_reuse(), []);
-  let inf = Inference { built: built, rows: no_reuse(), records: records };
+  let inf = Inference { built: built, rows: no_reuse(), records: records, structs: structs };
   if (lowers_whole_module(built, plans_ok(declared.r.plans))) {
     inf = Inference { ...inferred_rows(mod, built, declared, structs), records: records };
   } else {
@@ -565,9 +565,9 @@ function helper_rows(rows: ssasem.EnvRows, more: ssasem.EnvRow[]): ssasem.EnvRow
 }
 
 // Shared drop helpers need the complete set of concrete dynamic values.
-function module_helpers(built: semsource.Built): ssarc.Helpers {
+function module_helpers(built: semsource.Built, structs: irtables.StructTab): ssarc.Helpers {
   if (built.decls.len() == 0) {
-    return ssarc.no_helpers(built.contracts);
+    return ssarc.no_helpers(built.contracts, structs);
   }
   let envs = ssasem.no_env_rows();
   let dyns = ssasem.no_env_rows();
@@ -581,11 +581,11 @@ function module_helpers(built: semsource.Built): ssarc.Helpers {
     ...built.decls[0].func, records: built.records, enums: built.enums, schema_checked: false,
     envs: envs.rows, dyns: dyns.rows, finalizers: built.finalizers, map_module: map_module,
   };
-  return ssarc.with_drop_helpers(ssarc.no_helpers(built.contracts), f);
+  return ssarc.with_drop_helpers(ssarc.no_helpers(built.contracts, structs), f);
 }
 
-function declaration_bodies(built: semsource.Built, r: Rows): DeclarationBodies {
-  let helpers = module_helpers(built);
+function declaration_bodies(built: semsource.Built, r: Rows, structs: irtables.StructTab): DeclarationBodies {
+  let helpers = module_helpers(built, structs);
   let bodies: Result[Option[irtables.Lowered], irtables.LowerState][] = [];
   let n = 0;
   for i in 0..built.decls.len() {
@@ -631,7 +631,7 @@ pub function substitution(mod: parser.Module, structs: irtables.StructTab, opts:
   let inf = produced_rows(mod, structs, opts);
   let built = inf.built;
   let r = inf.rows;
-  let decl = declaration_bodies(built, r);
+  let decl = declaration_bodies(built, r, inf.structs);
   let inst = instance_bodies(built, r, decl.helpers);
   let helpers = inst.helpers;
   let n = decl.count;
@@ -881,7 +881,7 @@ pub function runtime_module_lowering(source: parser.Module): physicalbody.Lowere
     return runtime_refused(first_name(im), "instantiates a generic");
   }
   let out: irtables.Lowered[] = [];
-  let helpers = ssarc.no_helpers(inf.built.contracts);
+  let helpers = ssarc.no_helpers(inf.built.contracts, inf.structs);
   let kept: boolean[] = [];
   for i in 0..im.funcs.len() {
     if (inf.built.decls[i].dropped) {

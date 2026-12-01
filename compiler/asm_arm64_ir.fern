@@ -6480,6 +6480,7 @@ function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected,
   if (why != "") {
     ircore.ssa_refuse(label_name, why);
   }
+  ircore.require_variant_order(label_name, r.ops, s.struct_decls);
   let lift_ms: i64 = (ircore.report_clock(timed) - t_lift) / 1000000i64;
   let t_emit = ircore.report_clock(timed);
   let certified = s.finish(pre, r, selected, lifted);

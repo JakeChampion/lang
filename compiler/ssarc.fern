@@ -1126,11 +1126,11 @@ struct Late { bounded: boolean, row: irtables.LowerState }
 // of `t` counts its depth. It does when that helper has a child to put on the
 // list. A drop that takes each recursive child in its loop calls no helper,
 // so it has no depth.
-function late_of(t: typeinfo.Type, f: ssasem.Func): Late {
+function late_of(t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructTab): Late {
   if (!recursive(t, f)) {
     return Late { bounded: false, row: empty("") };
   }
-  let row = late_helper(t, f);
+  let row = late_helper(t, f, structs);
   let call = ir.op_call_direct("", 1).kind_tag;
   for op in row.ops {
     if (op.kind_tag == call && op.str == rcsigs.late_push_name() || op.kind_tag == ir.K_CONST_STRUCT && util.contains(op.str, "$late$env#")) {
@@ -1350,23 +1350,113 @@ function drop_payload(own r: irtables.LowerState, slot: i32, e: semrecords.Enum,
   return r;
 }
 
-function drop_variant_fields(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func): irtables.LowerState {
+function drop_variant_fields(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func, structs: irtables.StructTab): irtables.LowerState {
   let e = f.enums[semrecords.find_enum(f.enums, t)];
   if (e.layout == semrecords.layout_option()) {
     return drop_payload(r, slot, e, scratch, f);
   }
-  let open = 0;
+  let drops: semrecords.Variant[] = [];
   for v in e.variants {
     if (variant_drops(f, t, v)) {
-      r = else_if_open(r, open);
-      r = emit(r, ir.op_load_local(slot));
-      r = variant_test(r, f, t, v.name);
-      r = emit(r, ir.op_if(0));
-      r = drop_member_fields(r, slot, t, v, scratch, f);
-      open += 1;
+      drops = drops.append(v);
     }
   }
-  return close_ifs(r, open);
+  let bounds = tag_bounds(f, t, drops, structs);
+  if (bounds.len() > 0) {
+    return variant_search(r, t, f, drops, bounds, 0, bounds.len(), 0, Search { slot: slot, scratch: scratch, chain: false, secret: false });
+  }
+  for k in 0..drops.len() {
+    r = else_if_open(r, k);
+    r = emit(r, ir.op_load_local(slot));
+    r = variant_test(r, f, t, drops[k].name);
+    r = emit(r, ir.op_if(0));
+    r = drop_member_fields(r, slot, t, drops[k], scratch, f);
+  }
+  return close_ifs(r, drops.len());
+}
+
+// One bound of the search of a drop helper: the shape of a member, its index
+// in the struct table, and its place in the arms of the helper, or -1 for a
+// member with no arm.
+struct Bound { shape: string, index: i32, arm: i32 }
+
+function bound_after(a: Bound, b: Bound): boolean {
+  return a.index > b.index;
+}
+
+// The bounds of the search for the arms `arms` of the members of `t`, in the
+// order of the tags. A box with a tag from a bound up to the next bound takes
+// the arm of that bound. It is empty when a test of each arm in turn is not
+// slower than a search, or when a member has no shape in `structs`.
+function tag_bounds(f: ssasem.Func, t: typeinfo.Type, arms: semrecords.Variant[], structs: irtables.StructTab): Bound[] {
+  let none: Bound[] = [];
+  if (arms.len() <= 4) {
+    return none;
+  }
+  let members: Bound[] = [];
+  for v in f.enums[semrecords.find_enum(f.enums, t)].variants {
+    if (!semrecords.inhabited(v)) {
+      continue;
+    }
+    let shape = member_shape(f, t, v.name);
+    let index = irtables.shape_index(structs, shape);
+    if (index < 0) {
+      return none;
+    }
+    let arm: i32 = -1;
+    for k in 0..arms.len() {
+      if (arms[k].name == v.name) {
+        arm = k;
+      }
+    }
+    members = members.append(Bound { shape: shape, index: index, arm: arm });
+  }
+  members = util.sorted_by(members, bound_after);
+  let out: Bound[] = [];
+  for p in 0..members.len() {
+    if (p > 0 && members[p].index == members[p - 1].index) {
+      return none;
+    }
+    if (members[p].arm >= 0 || p > 0 && members[p - 1].arm >= 0) {
+      out = out.append(members[p]);
+    }
+  }
+  return out;
+}
+
+// Where the search of a drop helper reads its box, and what it does for the
+// member that it finds: the drop of the fields, or one arm of the chain loop.
+struct Search { slot: i32, scratch: i32, chain: boolean, secret: boolean }
+
+function has_arm(bounds: Bound[], lo: i32, hi: i32): boolean {
+  for k in lo..=hi {
+    if (k > 0 && bounds[k - 1].arm >= 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The arm for the box in `s.slot`. Range 0 is each tag below the first bound,
+// and range k is each tag from bound k - 1 up to the next bound. Each step
+// halves the ranges `lo..=hi` with one test of the tag. `d` is the number of
+// `if` ops around the arm.
+function variant_search(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func, arms: semrecords.Variant[], bounds: Bound[], lo: i32, hi: i32, d: i32, s: Search): irtables.LowerState {
+  if (!has_arm(bounds, lo, hi)) {
+    return r;
+  }
+  if (lo == hi) {
+    let v = arms[bounds[lo - 1].arm];
+    return if (s.chain) { chain_arm(r, d, v, t, f, s.secret) } else { drop_member_fields(r, s.slot, t, v, s.scratch, f) };
+  }
+  let mid = (lo + hi + 1) / 2;
+  r = emit(r, ir.op_load_local(s.slot));
+  r = emit(r, ir.op_variant_below(bounds[mid - 1].shape, bounds[mid - 1].index));
+  r = emit(r, ir.op_if(0));
+  r = variant_search(r, t, f, arms, bounds, lo, mid - 1, d + 1, s);
+  r = emit(r, ir.op_else());
+  r = variant_search(r, t, f, arms, bounds, mid, hi, d + 1, s);
+  return emit(r, ir.op_end());
 }
 
 // A value of a `type A | B` union is the box of its member, so its drop runs
@@ -1853,6 +1943,18 @@ function popped(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): i
   return emit(r, ir.op_end());
 }
 
+// One arm of the chain loop, with `d` `if` ops around it. It ends with a
+// branch on each path.
+function chain_arm(own r: irtables.LowerState, d: i32, v: semrecords.Variant, t: typeinfo.Type, f: ssasem.Func, secret: boolean): irtables.LowerState {
+  r = drop_chain_fields(r, d, v, t, f, secret);
+  let tail = self_tail_field(v, t);
+  if (tail < 0 || !semtypes.equal(v.fields[tail].ty, t)) {
+    r = free_node(r, t, f);
+    r = emit(r, ir.op_br(d));
+  }
+  return r;
+}
+
 // The drop of the children of a node of an enum that links its next node.
 // The loop takes a node apart. Its last child with one count is the next
 // node, with no call. A node with more such children waits on a stack that
@@ -1860,7 +1962,7 @@ function popped(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): i
 // the next node from the top of the stack.
 // A `@secret` chain (`secret`) also takes each node that holds only scalars,
 // and zeroes the scalars of each node before it frees the node.
-function drop_variant_chain(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func, secret: boolean): irtables.LowerState {
+function drop_variant_chain(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func, secret: boolean, structs: irtables.StructTab): irtables.LowerState {
   let e = f.enums[semrecords.find_enum(f.enums, t)];
   let stack = chain_waits(t, f);
   r = reserve(r, CHAIN_CELL + 1);
@@ -1873,20 +1975,23 @@ function drop_variant_chain(own r: irtables.LowerState, t: typeinfo.Type, f: ssa
   r = emit(r, ir.op_block(0));
   r = emit(r, ir.op_loop(0));
   r = emit(r, ir.op_block(0));
+  let arms: semrecords.Variant[] = [];
   for v in e.variants {
-    if (!semrecords.inhabited(v) || !fields_have_children(v.fields, f) && !(secret && v.fields.len() > 0)) {
-      continue;
+    if (semrecords.inhabited(v) && (fields_have_children(v.fields, f) || secret && v.fields.len() > 0)) {
+      arms = arms.append(v);
     }
-    r = emit(r, ir.op_load_local(CHAIN_NODE));
-    r = variant_test(r, f, t, v.name);
-    r = emit(r, ir.op_if(0));
-    r = drop_chain_fields(r, 1, v, t, f, secret);
-    let tail = self_tail_field(v, t);
-    if (tail < 0 || !semtypes.equal(v.fields[tail].ty, t)) {
-      r = free_node(r, t, f);
-      r = emit(r, ir.op_br(1));
+  }
+  let bounds = tag_bounds(f, t, arms, structs);
+  if (bounds.len() > 0) {
+    r = variant_search(r, t, f, arms, bounds, 0, bounds.len(), 0, Search { slot: CHAIN_NODE, scratch: 0, chain: true, secret: secret });
+  } else {
+    for v in arms {
+      r = emit(r, ir.op_load_local(CHAIN_NODE));
+      r = variant_test(r, f, t, v.name);
+      r = emit(r, ir.op_if(0));
+      r = chain_arm(r, 1, v, t, f, secret);
+      r = emit(r, ir.op_end());
     }
-    r = emit(r, ir.op_end());
   }
   r = free_node(r, t, f);
   r = emit(r, ir.op_end());
@@ -2066,12 +2171,12 @@ function wipe_env_helper(t: typeinfo.Type): irtables.LowerState {
   return emit(r, ir.op_return());
 }
 
-function wipe_chain_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
+function wipe_chain_helper(t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructTab): irtables.LowerState {
   let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 1, n_locals: 1, name: wipe_drop_name(t),
   };
-  r = drop_variant_chain(r, t, f, true);
+  r = drop_variant_chain(r, t, f, true, structs);
   r = emit(r, ir.op_const_i32(0));
   return emit(r, ir.op_return());
 }
@@ -2082,7 +2187,7 @@ function wipes_chain(t: typeinfo.Type, f: ssasem.Func): boolean {
 
 // The wipe helpers that the rows call, and the helpers that those call in
 // turn. Only the drop of a `@secret` record calls one.
-function wipe_rows(own out: Fresh, f: ssasem.Func, done: util.NameIndex): Fresh {
+function wipe_rows(own out: Fresh, f: ssasem.Func, done: util.NameIndex, structs: irtables.StructTab): Fresh {
   let call = ir.op_call_direct("", 1).kind_tag;
   let scanned = 0;
   while (scanned < out.rows.len()) {
@@ -2092,7 +2197,7 @@ function wipe_rows(own out: Fresh, f: ssasem.Func, done: util.NameIndex): Fresh 
       for op in out.rows[k].ops {
         if (op.kind_tag == call && op.str.ends_with("$wipe") && !done.has(op.str) && !util.has_str(row_names_of(out.rows), op.str)) {
           if let Some(t) = wiped_type(f, op.str) {
-            let row = if (op.str == wipe_drop_name(t)) { wipe_chain_helper(t, f) } else { wipe_helper(t, f) };
+            let row = if (op.str == wipe_drop_name(t)) { wipe_chain_helper(t, f, structs) } else { wipe_helper(t, f) };
             out = Fresh { ...out, rows: out.rows.append(row) };
             if (op.str == wipe_helper_name(t)) {
               out = with_row(out, wipe_env_helper(t), done);
@@ -3191,7 +3296,7 @@ function env_release_helper(t: typeinfo.Type): irtables.LowerState {
   return r;
 }
 
-function one_helper(t: typeinfo.Type, f: ssasem.Func, bounded: boolean): irtables.LowerState {
+function one_helper(t: typeinfo.Type, f: ssasem.Func, bounded: boolean, structs: irtables.StructTab): irtables.LowerState {
   let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 1, n_locals: 1, name: drop_helper_name(t),
@@ -3203,7 +3308,7 @@ function one_helper(t: typeinfo.Type, f: ssasem.Func, bounded: boolean): irtable
   if (bounded) {
     r = depth_enter(r, t);
   }
-  r = drop_fields(r, t, f);
+  r = drop_fields(r, t, f, structs);
   if (bounded) {
     r = depth_leave(r);
   }
@@ -3214,17 +3319,17 @@ function one_helper(t: typeinfo.Type, f: ssasem.Func, bounded: boolean): irtable
 
 // The drop helper of `t` for a box that is too deep. It puts each recursive
 // child on the list. The finalizer ran in the drop helper before it.
-function late_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
+function late_helper(t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructTab): irtables.LowerState {
   let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 1, n_locals: 1, name: late_drop_name(t),
   };
-  r = drop_fields(r, t, f);
+  r = drop_fields(r, t, f, structs);
   r = emit(r, ir.op_const_i32(0));
   return emit(r, ir.op_return());
 }
 
-function drop_fields(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
+function drop_fields(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructTab): irtables.LowerState {
   if let typeinfo.TypeStruct(_) = t {
     r = drop_record_fields(r, 0, ssasem.record_fields(t, f), 1, f, semtypes.is_env(t), semtypes.env_takes(t), ssasem.secret_record(t, f));
   }
@@ -3232,9 +3337,9 @@ function drop_fields(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Fun
     if (ssasem.niche_option(f, t)) {
       r = drop_children(r, 0, t, 1, f);
     } else if (self_tail_enum(t, f)) {
-      r = drop_variant_chain(r, t, f, false);
+      r = drop_variant_chain(r, t, f, false, structs);
     } else {
-      r = drop_variant_fields(r, 0, t, 1, f);
+      r = drop_variant_fields(r, 0, t, 1, f, structs);
     }
   }
   return r;
@@ -3245,10 +3350,10 @@ function optimized_helper(h: irtables.LowerResult): irtables.LowerResult {
   return irtables.LowerResult { ...h, ops: optimized.ops, n_locals: optimized.n_locals };
 }
 
-pub function drop_helpers(f: ssasem.Func, contracts: ssasem.Contracts): Result[irtables.Lowered, irtables.LowerState][] {
+pub function drop_helpers(f: ssasem.Func, contracts: ssasem.Contracts, structs: irtables.StructTab): Result[irtables.Lowered, irtables.LowerState][] {
   let none: string[] = [];
   let out: Result[irtables.Lowered, irtables.LowerState][] = [];
-  for row in helpers_not_in(f, util.name_index(none), util.name_index(none), contracts).rows {
+  for row in helpers_not_in(f, util.name_index(none), util.name_index(none), contracts, structs).rows {
     out = out.append(irtables.helper_outcome(row));
   }
   return out;
@@ -3256,15 +3361,15 @@ pub function drop_helpers(f: ssasem.Func, contracts: ssasem.Contracts): Result[i
 
 pub struct HelperType { row: i32, ty: typeinfo.Type, children_only: boolean }
 
-pub struct Helpers { rows: Result[irtables.Lowered, irtables.LowerState][], types: HelperType[], done: util.NameIndex, seen: util.NameIndex, contracts: ssasem.Contracts }
+pub struct Helpers { rows: Result[irtables.Lowered, irtables.LowerState][], types: HelperType[], done: util.NameIndex, seen: util.NameIndex, contracts: ssasem.Contracts, structs: irtables.StructTab }
 
-pub function no_helpers(contracts: ssasem.Contracts): Helpers {
+pub function no_helpers(contracts: ssasem.Contracts, structs: irtables.StructTab): Helpers {
   let none: string[] = [];
-  return Helpers { rows: [], types: [], done: util.name_index(none), seen: util.name_index(none), contracts: contracts };
+  return Helpers { rows: [], types: [], done: util.name_index(none), seen: util.name_index(none), contracts: contracts, structs: structs };
 }
 
 pub function with_drop_helpers(h: Helpers, f: ssasem.Func): Helpers {
-  let fresh = helpers_not_in(f, h.done, h.seen, h.contracts);
+  let fresh = helpers_not_in(f, h.done, h.seen, h.contracts, h.structs);
   let out = Helpers { ...h, seen: fresh.seen };
   for row in fresh.rows {
     out = Helpers { ...out, rows: out.rows.append(irtables.helper_outcome(row)), done: out.done.added(row.name) };
@@ -3324,7 +3429,7 @@ function wrapped_call(f: ssasem.Func, defs: ssa.SInst[], name: string): boolean 
   return false;
 }
 
-function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameIndex, contracts: ssasem.Contracts): Fresh {
+function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameIndex, contracts: ssasem.Contracts, structs: irtables.StructTab): Fresh {
   let out = Fresh { rows: [], types: [], seen: seen };
   let grown = seen;
   let sc = schema_scan(f);
@@ -3339,14 +3444,14 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
   for rec in f.records.list {
     let k = ssasem.type_key(rec.ty);
     if (!seen.has(k)) {
-      out = append_helpers(out, rec.ty, f, done);
+      out = append_helpers(out, rec.ty, f, done, structs);
       grown = grown.added(k);
     }
   }
   for e in f.enums {
     let k = ssasem.type_key(e.ty);
     if (!seen.has(k)) {
-      out = append_helpers(out, e.ty, f, done);
+      out = append_helpers(out, e.ty, f, done, structs);
       grown = grown.added(k);
     }
   }
@@ -3367,7 +3472,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     out = with_late_env(with_late_env(out, ssasem.map_key(t), f, done), ssasem.map_value(t), f, done);
   }
   if (holds_secret(f)) {
-    out = wipe_rows(out, f, done);
+    out = wipe_rows(out, f, done, structs);
   }
   out = send_rows(out, f, done);
   return Fresh { ...out, seen: grown };
@@ -4085,15 +4190,15 @@ function send_static(own r: irtables.LowerState, out: i32): irtables.LowerState 
   return emit(r, ir.op_store_local(out));
 }
 
-function append_helpers(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: util.NameIndex): Fresh {
+function append_helpers(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: util.NameIndex, structs: irtables.StructTab): Fresh {
   let need_drop = !done.has(drop_helper_name(t));
   let need_release = !done.has(release_helper_name(t));
   if (!need_drop && !need_release || !has_children(t, f)) {
     return out;
   }
-  let late = late_of(t, f);
+  let late = late_of(t, f, structs);
   if (need_drop) {
-    out = Fresh { ...out, types: out.types.append(HelperType { row: out.rows.len(), ty: t, children_only: true }), rows: out.rows.append(one_helper(t, f, late.bounded)) };
+    out = Fresh { ...out, types: out.types.append(HelperType { row: out.rows.len(), ty: t, children_only: true }), rows: out.rows.append(one_helper(t, f, late.bounded, structs)) };
   }
   if (need_release) {
     out = Fresh { ...out, types: out.types.append(HelperType { row: out.rows.len(), ty: t, children_only: false }), rows: out.rows.append(release_helper(t, f)) };
