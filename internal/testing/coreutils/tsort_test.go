@@ -77,6 +77,17 @@ func tsortCases(t *testing.T) []invocation {
 		{name: "NUL cuts a name", stdin: "a\x00 b c d\n"},
 		{name: "NUL cuts a name to nothing", stdin: "\x00 b c d\n"},
 
+		{name: "-w is accepted", args: []string{"-w"}, stdin: "a b b c\n"},
+		{name: "-w with a loop", args: []string{"-w"}, stdin: "a b\nb a\nc d\n"},
+		{name: "-w twice in one cluster", args: []string{"-ww", pairs}},
+		{name: "-w after the operand", args: []string{loop, "-w"}},
+		{name: "-w before dashdash", args: []string{"-w", "--", "-"}, stdin: "a b\n"},
+		{name: "-w does not excuse an extra operand", args: []string{"-w", pairs, loop}},
+		{name: "-w in a cluster with an unknown option", args: []string{"-wx"}, stdin: "a b\n"},
+		{name: "an unknown option before -w", args: []string{"-xw"}, stdin: "a b\n"},
+		{name: "--w is not an option", args: []string{"--w"}, stdin: "a b\n"},
+		{name: "--warn is not an option", args: []string{"--warn"}, stdin: "a b\n"},
+
 		{name: "one token", stdin: "a\n"},
 		{name: "three tokens", stdin: "a b c\n"},
 		{name: "five tokens", stdin: "a b c d e\n"},
