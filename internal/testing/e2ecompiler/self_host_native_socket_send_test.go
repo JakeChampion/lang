@@ -28,7 +28,8 @@ func TestSelfHostArm64DarwinSocketSendSuppressesSIGPIPE(t *testing.T) {
 
 func checkSelfHostSocketSend(t *testing.T, targets []string) {
 	t.Helper()
-	driver := selfHostCLIForHost(t).cli
+	cli := selfHostCLIForHost(t)
+	driver := cli.cli
 	for _, target := range targets {
 		t.Run(target, func(t *testing.T) {
 			var run func(string) *exec.Cmd
@@ -50,7 +51,7 @@ func checkSelfHostSocketSend(t *testing.T, targets []string) {
 						if err := os.WriteFile(src, []byte(e2eharness.NativeSocketSendProbe(payload, shut)), 0o644); err != nil {
 							t.Fatal(err)
 						}
-						cmd := exec.Command(driver, "-target", target, "-o", bin, src)
+						cmd := exec.Command(driver, "-target", target, "-o", bin, src, cli.stdlib)
 						cmd.Env = append(os.Environ(), "FERN_STRICT_IR=1")
 						if out, err := cmd.CombinedOutput(); err != nil {
 							t.Fatalf("self-host build: %v\n%s", err, out)

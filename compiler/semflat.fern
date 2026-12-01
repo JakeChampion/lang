@@ -309,7 +309,7 @@ function renamed(p: Plan, name: string, t: typeinfo.Type): string {
 struct Body { values: typeinfo.Type[], insts: ssa.SInst[], at: i32 }
 
 function put(own b: Body, kind: i32, result: i32, args: i32[], imm: i32, str: string): Body {
-  return Body { ...b, insts: b.insts.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str }), at: result };
+  return Body { ...b, insts: b.insts.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false }), at: result };
 }
 
 // The result of the new instruction is the next value.
