@@ -3,6 +3,7 @@
 import "std/string";
 import "std/errno";
 import "../../coreutils/lib/gnu";
+import "std/signal";
 
 // The size of the command buffer of GNU findutils: the bytes of the
 // arguments of a command, each with its terminating zero.
@@ -319,8 +320,8 @@ function reopen_tty(): void {
     Err(e) => {
       gnu.error(gnu.quote("/dev/tty") + ": " + gnu.io_error_text(e));
       gnu.error("xargs.c:1605: wait_for_proc_all: Assertion `getpid () == parent' failed.");
-      signal_default(6);
-      signal_raise(6);
+      signal.default(6);
+      signal.raise(6);
       exit(134);
     }
   }

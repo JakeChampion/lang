@@ -15,21 +15,22 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const coreDumpsSource = `function main(): i32 {
+const coreDumpsSource = `import "std/signal";
+function main(): i32 {
     let a: i32 = proc_fork();
     if (a < 0) { return 2; }
     if (a == 0) { exit(5); }
     if (proc_waitpid_status(a) != 1280) { return 3; }
     let b: i32 = proc_fork();
     if (b == 0) {
-        signal_raise(15);
+        signal.raise(15);
         exit(9);
     }
     if (proc_waitpid_status(b) != 15) { return 4; }
     if (proc_waitpid_status(a) != 0 - 10) { return 5; }
     if (!disable_core_dumps()) { return 6; }
     if (args().len() > 1) { return 0; }
-    signal_raise(3);
+    signal.raise(3);
     return 7;
 }
 `

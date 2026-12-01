@@ -2,6 +2,7 @@ import "./ast";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./derive";
 import "./monomorph";
 import "./localfuncs";
 import "./defaultargs";
@@ -10940,6 +10941,45 @@ function stdlib_only_wrapper(name: string): string {
   }
   if (name == "monotonic_ns") {
     return "clock.monotonic_nanos from \"std/clock\"";
+  }
+  if (name == "clock_resolution") {
+    return "clock.resolution_nanos from \"std/clock\"";
+  }
+  if (name == "clock_set") {
+    return "clock.set from \"std/clock\"";
+  }
+  if (name == "sleep_ms") {
+    return "clock.sleep_millis from \"std/clock\"";
+  }
+  if (name == "sleep_ns") {
+    return "clock.sleep_nanos from \"std/clock\"";
+  }
+  if (name == "signal_catch") {
+    return "signal.catch from \"std/signal\"";
+  }
+  if (name == "signal_catch_interrupting") {
+    return "signal.catch_interrupting from \"std/signal\"";
+  }
+  if (name == "signal_default") {
+    return "signal.default from \"std/signal\"";
+  }
+  if (name == "signal_disposition") {
+    return "signal.disposition from \"std/signal\"";
+  }
+  if (name == "signal_ignore") {
+    return "signal.ignore from \"std/signal\"";
+  }
+  if (name == "signal_mask") {
+    return "signal.block, signal.unblock or signal.set_blocked from \"std/signal\"";
+  }
+  if (name == "signal_raise") {
+    return "signal.raise from \"std/signal\"";
+  }
+  if (name == "signal_send") {
+    return "signal.send from \"std/signal\"";
+  }
+  if (name == "signal_taken") {
+    return "signal.taken from \"std/signal\"";
   }
   return "";
 }
@@ -22990,7 +23030,7 @@ struct LuSel { obj: string, field: string, line: i32, col: i32 }
 // a borrowed parameter as a view, so such a read is not always a copy.
 // scalar_sels holds the reads of a field of a scalar type, which are copies.
 // path_copies holds the scalar reads `q.f.g` by the place of q.
-struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns: LuVar[], escaping: string[], sels: LuSel[], value_sels: i64[], scalar_sels: i64[], path_copies: i64[], captured: string[], defer_bare: string[], defer_fields: string[], updates: LuSel[], unpacked: LuVar[], matched: LuVar[], rebinds: LuRebind[], sets: LuVar[] }
+struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns: LuVar[], escaping: string[], sels: LuSel[], value_sels: i64[], scalar_sels: i64[], path_copies: i64[], captured: string[], defer_bare: string[], defer_fields: string[], updates: LuSel[], unpacked: LuVar[], matched: LuVar[], rebinds: LuRebind[], sets: LuVar[], method_recv: i64 }
 
 // fresh names the fresh locals once lu_fresh_names has decided them; until
 // then fresh_known is false and lu_fresh_init_in decides from the facts.
@@ -23212,9 +23252,24 @@ function lu_fact_expr(e: ast.Expr, own f: LuFacts): LuFacts {
       }
       return LuFacts { ...f, escaping: esc, captured: cap };
     },
+    ast.ExprCall(c) => {
+      // The walk visits the callee next. A method call reads its receiver
+      // whole, and its callee has no type. A field that holds a function has one.
+      if let ast.ExprFieldAccess(fa) = c.callee {
+        if let ast.ExprIdent(oid) = fa.obj {
+          if (fa.ty.len() == 0) {
+            return LuFacts { ...f, method_recv: source_position(oid.line, oid.col) };
+          }
+        }
+      }
+      return f;
+    },
     ast.ExprFieldAccess(fa) => {
       match (fa.obj) {
         ast.ExprIdent(oid) => {
+          if (f.method_recv == source_position(oid.line, oid.col)) {
+            return f;
+          }
           return lu_scalar_selection(fa, LuFacts { ...f, sels: f.sels.append(LuSel { obj: oid.name, field: fa.field, line: oid.line, col: oid.col }) });
         },
         _ => {
@@ -25294,7 +25349,7 @@ function lu_is_loop_stmt(st: ast.Stmt): boolean {
 }
 
 function lu_empty_facts(): LuFacts {
-  return LuFacts { checked_locals: [], occ: [], vars: [], assigns: [], escaping: [], sels: [], value_sels: [], scalar_sels: [], path_copies: [], captured: [], defer_bare: [], defer_fields: [], updates: [], unpacked: [], matched: [], rebinds: [], sets: [] };
+  return LuFacts { checked_locals: [], occ: [], vars: [], assigns: [], escaping: [], sels: [], value_sels: [], scalar_sels: [], path_copies: [], captured: [], defer_bare: [], defer_fields: [], updates: [], unpacked: [], matched: [], rebinds: [], sets: [], method_recv: 0 };
 }
 
 // A search for an occurrence of a name, the same occurrences that LuFacts.occ
@@ -26501,7 +26556,8 @@ function lu_field_dies(fx: LuFn, call: ast.Expr, fa: ast.ExprFieldAccess, q: ast
   if (util.has_str(fx.facts.defer_bare, q.name) || util.has_str(fx.facts.defer_fields, q.name + "." + fa.field)) {
     return false;
   }
-  if (!fx.interp && lu_within_literal_base(site.stmts[site.idx], q.name, call)) {
+  let base = lu_literal_base(site.stmts[site.idx], q.name, fa.field, call);
+  if (base.found && (!fx.interp || base.copies)) {
     return false;
   }
   return lu_field_path_dead(fx, site, q, fa.field, replaced);
@@ -26795,7 +26851,9 @@ function lu_replaces(f: LuFacts, line: i32, col: i32, field: string): boolean {
   return false;
 }
 
-struct LuLitBase { name: string, call: ast.Expr, found: boolean }
+// A struct literal based on name that holds call. copies: the literal does not
+// write field, so its base reads name.field after the field values.
+struct LuLitBase { name: string, field: string, call: ast.Expr, found: boolean, copies: boolean }
 
 function lu_lit_base_stmt(st: ast.Stmt, own a: LuLitBase): LuLitBase {
   return a;
@@ -26807,15 +26865,14 @@ function lu_lit_base_expr(e: ast.Expr, own a: LuLitBase): LuLitBase {
   }
   if let ast.ExprStructLit(sl) = e {
     if (sl.has_base && ow_ident_name(sl.base) == a.name) {
-      return LuLitBase { ...a, found: lu_holds_call(e, a.call) };
+      return LuLitBase { ...a, found: lu_holds_call(e, a.call), copies: !util.has_str(sl.field_names, a.field) };
     }
   }
   return a;
 }
 
-function lu_within_literal_base(st: ast.Stmt, name: string, call: ast.Expr): boolean {
-  let a = astwalk.fold_stmt_nodes(st, LuLitBase { name: name, call: call, found: false }, lu_lit_base_stmt, lu_lit_base_expr, astwalk.descend_all);
-  return a.found;
+function lu_literal_base(st: ast.Stmt, name: string, field: string, call: ast.Expr): LuLitBase {
+  return astwalk.fold_stmt_nodes(st, LuLitBase { name: name, field: field, call: call, found: false, copies: false }, lu_lit_base_stmt, lu_lit_base_expr, astwalk.descend_all);
 }
 
 // The call a search looks for, by its position, and whether it was found.
@@ -33987,7 +34044,7 @@ function derive_import_unloaded(mod: parser.Module, tr: string): boolean {
 }
 
 function fromjson_field_shape(elem: string): boolean {
-  if (elem.len() == 0 || parser.fromjson_container(elem) == "array") {
+  if (elem.len() == 0 || derive.fromjson_container(elem) == "array") {
     return false;
   }
   if (elem[0] == b'(') {
@@ -34018,7 +34075,7 @@ function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, lab
     }
     ctys = [];
     for ei in 0..ftys.len() {
-      let elem = parser.fromjson_elem(ftys[ei]);
+      let elem = derive.fromjson_elem(ftys[ei]);
       if (!fromjson_field_shape(elem)) {
         return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": " + labels[ei] + " has type " + ftys[ei] + "; FromJson decodes a field of a FromJson type, an array of one or an Option of one", ln, cl)];
       }
@@ -34044,7 +34101,7 @@ function e021_clayout_diags(tr: string, tname: string, labels: string[], ftys: s
     return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": a struct with a C layout has no type parameters", ln, cl)];
   }
   for i in 0..ftys.len() {
-    if (parser.clayout_width(ftys[i]) == 0) {
+    if (derive.clayout_width(ftys[i]) == 0) {
       return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": " + labels[i] + " has type " + ftys[i] + ", which has no C form; a field of a C layout is u8, i32, u32, i64, u64, usize, f32 or f64", ln, cl)];
     }
   }

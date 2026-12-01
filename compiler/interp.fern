@@ -21,6 +21,7 @@ import "std/f64";
 import "std/rand";
 import "std/string";
 import "std/clock";
+import "std/signal";
 
 pub struct VInt { v: i32, is_char: boolean, is_byte: boolean }
 
@@ -1039,11 +1040,11 @@ function (t: TypeDecls) named_from(name: string, start: i32): i32 {
 // struct_field_type is the declared type of `field` in the struct type
 // `sname`, with the type's arguments put in when it applies a generic struct
 // (`Pair[3]`).
-function struct_field_type(types: TypeDecls, sname: string, field: string): string {
+function struct_field_type(types: TypeDecls, parsed: TypeTable, sname: string, field: string): string {
   let args: parser.TypeRef[] = [];
   let at = types.first(sname);
   if (at < 0 && !parser.plain_type_spelling(sname)) {
-    let r = parser.parse_type_ref(sname);
+    let r = parsed.ref_of(sname);
     if (r.args.len() > 0) {
       args = r.args;
       at = types.first(r.base);
@@ -1184,11 +1185,20 @@ pub struct Funcs { params: CallParams[], decls: parser.FuncDecl[], runtime_names
 
 // The type spellings that the functions and the struct fields of a module
 // write, each parsed one time. `bound` has the result of bound_type_spelling for a frame that binds
-// no type name, or "" when a part of the type can name a constant.
-pub struct TypeTable { index: util.NameIndex, refs: parser.TypeRef[], bound: string[] }
+// no type name, or "" when a part of the type can name a constant. `targs`
+// has the spelling of each type argument.
+pub struct TypeTable { index: util.NameIndex, refs: parser.TypeRef[], bound: string[], targs: string[][] }
 
 function no_types(): TypeTable {
-  return TypeTable { index: util.name_index([]), refs: [], bound: [] };
+  return TypeTable { index: util.name_index([]), refs: [], bound: [], targs: [] };
+}
+
+function arg_spellings(ref: parser.TypeRef): string[] {
+  let out: string[] = [];
+  for a in ref.args {
+    out = out.append(parser.render_type_ref(a));
+  }
+  return out;
 }
 
 function (t: TypeTable) ref_of(spelling: string): parser.TypeRef {
@@ -1211,12 +1221,20 @@ function var_spelling(st: ast.Stmt, own acc: util.NameIndex): util.NameIndex {
   return acc;
 }
 
-function lambda_spellings(e: ast.Expr, own acc: util.NameIndex): util.NameIndex {
+function expr_spellings(e: ast.Expr, own acc: util.NameIndex): util.NameIndex {
   if let ast.ExprLambda(lm) = e {
     for p in lm.params {
       acc = with_spelling(acc, p.type_name);
     }
     return with_spelling(acc, lm.ret_type);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return with_spelling(with_spelling(acc, sl.type_name), sl.written);
+  }
+  if let ast.ExprCall(c) = e {
+    for t in c.type_args {
+      acc = with_spelling(acc, t);
+    }
   }
   return acc;
 }
@@ -1227,7 +1245,7 @@ function func_spellings(fd: parser.FuncDecl, own acc: util.NameIndex): util.Name
   }
   acc = with_spelling(acc, fd.ret_type);
   for st in fd.body {
-    acc = astwalk.fold_stmt_nodes(st, acc, var_spelling, lambda_spellings, astwalk.descend_all);
+    acc = astwalk.fold_stmt_nodes(st, acc, var_spelling, expr_spellings, astwalk.descend_all);
   }
   return acc;
 }
@@ -1264,12 +1282,14 @@ function closed_spelling_of(ref: parser.TypeRef, original: string): string {
 function type_table(index: util.NameIndex, runtime_names: util.NameIndex): TypeTable {
   let refs: parser.TypeRef[] = [];
   let bound: string[] = [];
+  let targs: string[][] = [];
   for spelling in index.names {
     let ref = parser.parse_type_ref(spelling);
     bound = bound.append(if (closed_ref(ref, runtime_names)) { closed_spelling_of(ref, spelling) } else { "" });
+    targs = targs.append(arg_spellings(ref));
     refs = refs.append(ref);
   }
-  return TypeTable { index: index, refs: refs, bound: bound };
+  return TypeTable { index: index, refs: refs, bound: bound, targs: targs };
 }
 
 function param_layout(fd: parser.FuncDecl): CallParams {
@@ -1480,7 +1500,7 @@ function (e: Env) static_type_of(x: ast.Expr): string {
       if (ot.len() == 0) {
         return "";
       }
-      return struct_field_type(e.type_decls, ot, fa.field);
+      return struct_field_type(e.type_decls, e.funcs.types, ot, fa.field);
     },
     ast.ExprStructLit(st) => {
       return st.written;
@@ -1518,7 +1538,7 @@ function method_ret_type(funcs: Funcs, recv_ty: string, name: string): string {
   while (at >= 0) {
     let fd = funcs.decls[at];
     if (fd.name == name) {
-      if let Some(rt) = matched_method_result(fd, funcs.receiver_refs[at], recv_ty) {
+      if let Some(rt) = matched_method_result(fd, funcs.receiver_refs[at], recv_ty, funcs.types) {
         if (seen && rt != found) {
           return "";
         }
@@ -1533,24 +1553,23 @@ function method_ret_type(funcs: Funcs, recv_ty: string, name: string): string {
 
 // Match the static receiver and substitute its arguments into the result
 // using the same parsed types. An empty result can itself be a match.
-function matched_method_result(fd: parser.FuncDecl, d: parser.TypeRef, recv_ty: string): Option[string] {
+function matched_method_result(fd: parser.FuncDecl, d: parser.TypeRef, recv_ty: string, types: TypeTable): Option[string] {
   if (d.args.len() == 0) {
     return if (fd.receiver_type == recv_ty) { Some(fd.ret_type) } else { None };
   }
   if (d.base.len() > 0 && !generic_spelling_of(recv_ty, d.base)) {
     return None;
   }
-  let r = parser.parse_type_ref(recv_ty);
+  let at = types.index.find(recv_ty);
+  let r = if (at >= 0) { types.refs[at] } else { parser.parse_type_ref(recv_ty) };
   if (d.base != r.base || d.args.len() != r.args.len()) {
     return None;
   }
   let vars: string[] = [];
-  let cts: string[] = [];
-  for i in 0..d.args.len() {
-    vars = vars.append(d.args[i].base);
-    cts = cts.append(parser.render_type_ref(r.args[i]));
+  for a in d.args {
+    vars = vars.append(a.base);
   }
-  return Some(parser.subst_ty(fd.ret_type, vars, cts));
+  return Some(parser.subst_ty(fd.ret_type, vars, if (at >= 0) { types.targs[at] } else { arg_spellings(r) }));
 }
 
 // Reports a spelling that starts `base[`, the only shape whose parsed base is
@@ -1585,7 +1604,7 @@ function func_ret_type(funcs: Funcs, name: string, targs: string[]): string {
   let concrete = targs;
   for i in 0..targs.len() {
     if (!parser.plain_type_spelling(targs[i])) {
-      concrete = concrete.with(i, parser.render_type_ref(parser.parse_type_ref(targs[i])));
+      concrete = concrete.with(i, parser.render_type_ref(funcs.types.ref_of(targs[i])));
     }
   }
   return parser.subst_ty(fd.ret_type, fd.all_type_params, concrete);
@@ -3832,11 +3851,11 @@ function call_host_wait(name: string, args: Value[]): Value {
     return v_int(poll(arg_i32s(args, 0), arg_i32(args, 1)));
   }
   if (name == "sleep_ms") {
-    sleep_ms(arg_i64(args, 0));
+    clock.sleep_millis(arg_i64(args, 0));
     return v_void();
   }
   if (name == "sleep_ns") {
-    sleep_ns(arg_i64(args, 0));
+    clock.sleep_nanos(arg_i64(args, 0));
     return v_void();
   }
   return v_err("undefined function: " + name);
@@ -3847,23 +3866,37 @@ function call_host_clock(name: string, args: Value[]): Value {
     "now_unix_ms" => v_int64(clock.unix_millis()),
     "now_ns" => v_int64(clock.unix_nanos()),
     "monotonic_ns" => v_int64(clock.monotonic_nanos()),
-    "clock_resolution" => v_int64(clock_resolution()),
-    "clock_set" => void_result_value(clock_set(arg_i64(args, 0), arg_i64(args, 1))),
+    "clock_resolution" => v_int64(clock.resolution_nanos()),
+    "clock_set" => void_result_value(clock.set(arg_i64(args, 0), arg_i64(args, 1))),
     _ => v_err("undefined function: " + name),
   };
+}
+
+// The previous mask, or -22 (EINVAL) for a `how` the host does not know.
+function signal_mask_by_how(how: i32, mask: i64): i64 {
+  if (how == 0) {
+    return signal.block(mask);
+  }
+  if (how == 1) {
+    return signal.unblock(mask);
+  }
+  if (how == 2) {
+    return signal.set_blocked(mask);
+  }
+  return -(22 as i64);
 }
 
 function call_host_signal(name: string, args: Value[]): Value {
   let sig = arg_i32(args, 0);
   return match (name) {
-    "signal_ignore" => v_int(signal_ignore(sig)),
-    "signal_default" => v_int(signal_default(sig)),
-    "signal_catch" => v_int(signal_catch(sig)),
-    "signal_catch_interrupting" => v_int(signal_catch_interrupting(sig)),
-    "signal_disposition" => v_int(signal_disposition(sig)),
-    "signal_raise" => v_int(signal_raise(sig)),
-    "signal_taken" => v_bool(signal_taken(sig)),
-    "signal_mask" => v_int64(signal_mask(sig, arg_i64(args, 1))),
+    "signal_ignore" => v_int(signal.ignore(sig)),
+    "signal_default" => v_int(signal.default(sig)),
+    "signal_catch" => v_int(signal.catch(sig)),
+    "signal_catch_interrupting" => v_int(signal.catch_interrupting(sig)),
+    "signal_disposition" => v_int(signal.disposition(sig)),
+    "signal_raise" => v_int(signal.raise(sig)),
+    "signal_taken" => v_bool(signal.taken(sig)),
+    "signal_mask" => v_int64(signal_mask_by_how(sig, arg_i64(args, 1))),
     _ => v_err("undefined function: " + name),
   };
 }
@@ -4286,7 +4319,7 @@ function call_host_proc(name: string, args: Value[]): Value {
     return v_bool(process_alive(arg_i32(args, 0)));
   }
   if (name == "signal_send") {
-    return void_result_value(signal_send(arg_i32(args, 0), arg_i32(args, 1)));
+    return void_result_value(signal.send(arg_i32(args, 0), arg_i32(args, 1)));
   }
   if (name == "set_process_group") {
     return void_result_value(set_process_group(arg_i32(args, 0), arg_i32(args, 1)));
@@ -7037,12 +7070,10 @@ function eval_var_init(v: ast.StmtVar, own env: Env): ExprResult {
 function struct_targs(type_name: string, env: Env): string[] {
   let out: string[] = [];
   if (!parser.plain_type_spelling(type_name)) {
-    let written = parser.parse_type_ref(type_name);
-    if (written.args.len() > 0) {
-      for a in written.args {
-        out = out.append(parser.render_type_ref(a));
-      }
-      return out;
+    let i = env.funcs.types.index.find(type_name);
+    let written = if (i >= 0) { env.funcs.types.targs[i] } else { arg_spellings(parser.parse_type_ref(type_name)) };
+    if (written.len() > 0) {
+      return written;
     }
   }
   let at = env.type_decls.first(type_name);

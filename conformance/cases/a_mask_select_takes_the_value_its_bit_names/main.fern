@@ -1,0 +1,49 @@
+// `x ^ ((x ^ y) & m)` with `m = 0 - (c & 1)` is y when c is odd and x when
+// c is even. The compiler makes a conditional move of it. The operands can
+// come in each order, and a mask that is not of this form keeps its value.
+
+@noinline function pick(x: u64, y: u64, c: u64): u64 {
+  let keep = 0u64 - (c & 1u64);
+  return x ^ (x ^ y) & keep;
+}
+
+@noinline function pick_swapped(x: u64, y: u64, c: u64): u64 {
+  let keep = 0u64 - (1u64 & c);
+  return (keep & (y ^ x)) ^ x;
+}
+
+@noinline function pick_narrow(x: u32, y: u32, c: u32): u32 {
+  let keep = 0u32 - (c & 1u32);
+  return x ^ (x ^ y) & keep;
+}
+
+@noinline function pick_four(x: u64, y: u64, c: u64): (u64, u64) {
+  let keep = 0u64 - (c & 1u64);
+  return (x ^ (x ^ y) & keep, y ^ (y ^ x) & keep);
+}
+
+@noinline function not_a_bit(x: u64, y: u64, c: u64): u64 {
+  let keep = 0u64 - (c & 3u64);
+  return x ^ (x ^ y) & keep;
+}
+
+@noinline function not_a_mask(x: u64, y: u64, c: u64): u64 {
+  return x ^ (x ^ y) & c;
+}
+
+function main(): i32 {
+  let x = 0x0123456789abcdefu64;
+  let y = 0xfedcba9876543210u64;
+  print(pick(x, y, 1u64).to_string());
+  print(pick(x, y, 2u64).to_string());
+  print(pick(x, y, 0xffffffffffffffffu64).to_string());
+  print(pick_swapped(x, y, 3u64).to_string());
+  print(pick_swapped(x, y, 4u64).to_string());
+  print(pick_narrow(7u32, 4000000000u32, 5u32).to_string());
+  print(pick_narrow(7u32, 4000000000u32, 6u32).to_string());
+  let (a, b) = pick_four(x, y, 1u64);
+  print(a.to_string() + " " + b.to_string());
+  print(not_a_bit(x, y, 2u64).to_string());
+  print(not_a_mask(x, y, 0xff00ff00ff00ff00u64).to_string());
+  return 0;
+}

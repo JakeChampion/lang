@@ -476,9 +476,6 @@ function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
       whole = whole_use(whole, blk.term.cond);
     }
   }
-  for v in f.dbg_vals {
-    whole = whole_use(whole, v);
-  }
   let fields: i32[][] = [];
   for v in 0..n {
     let ids: i32[] = [];
@@ -790,5 +787,13 @@ pub function rewrite(p: Plan, f: ssasem.Func): Rewritten {
       calls = calls.append(r);
     }
   }
-  return Rewritten { f: ssasem.Func { ...f, values: values, params: params, result: retype(p, f.result), calls: calls, graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks }, source_positions: sourcepos.pad_values(f.source_positions, values.len()) }, changed: true };
+  let dbg_vals: i32[] = [];
+  let dbg_names: string[] = [];
+  for i in 0..f.dbg_vals.len() {
+    if (parts.fields[f.dbg_vals[i]].len() == 0) {
+      dbg_vals = dbg_vals.append(f.dbg_vals[i]);
+      dbg_names = dbg_names.append(f.dbg_names[i]);
+    }
+  }
+  return Rewritten { f: ssasem.Func { ...f, values: values, params: params, result: retype(p, f.result), calls: calls, dbg_vals: dbg_vals, dbg_names: dbg_names, graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks }, source_positions: sourcepos.pad_values(f.source_positions, values.len()) }, changed: true };
 }

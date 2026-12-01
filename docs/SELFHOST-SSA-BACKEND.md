@@ -78,6 +78,8 @@ lowered function it:
    moves each pure integer computation in a loop whose operands do not
    change in the loop to the one block that enters the loop
    (`ssa.hoisted_invariants`). A computation of constants only stays. A
+   length that the loop head loads moves with a binary computation that
+   reads it, when nothing in the loop can change a length. A
    constant stays in the loop, where a target can use it as an immediate,
    and the moved computation reads a copy of it. The arm64 backend then
    moves a constant that costs an instruction in each trip
@@ -143,7 +145,11 @@ lowered function it:
    constants of one value match as one operand, and a word whose constant
    is 0 matches in its folded form `x - c` or `x + c`. The constants that a
    carry reads go to the start of the block, so the subtract of a modulus
-   is one chain too (#17029). On x86-64, `a * b` directly before
+   is one chain too (#17029). The branch-free select of constant-time
+   code, `x ^ ((x ^ y) & m)` with the mask `m = 0 - (c & 1)`, becomes a
+   `select` on `c & 1` (`ssa.fuse_mask_selects`, #17029): one `cmov` on
+   x86-64 and one `csel` on arm64, which take the same time for each c.
+   On x86-64, `a * b` directly before
    `__mulhi_u64(a, b)` is one `mulxq` for both halves. The `mulxq` reads
    one factor from `%rdx` and the other from its register or its slot.
    It writes each half into its home register. A low half in a slot goes
@@ -358,7 +364,7 @@ the second fits a word: the first element is its result, which may be as
 wide as any result (an i64, a u64, a float), and the second the word. A caller rebuilds the pair from the two, and split reads
 its projections off the construction, so the pair is never built; a return
 that is not a construction (a join of two, a parameter) is projected in the
-callee. A tuple of three or four scalars returns in scalar lanes, as a record of scalars does. A record of three or four fields whose counted fields are references that are not views returns in scalar lanes too. A lane with a reference carries its count: `ir.op_ret_counted_word` spends the reference in the callee, and `ir.op_call_counted_word` gives the caller a fresh one (`TestSelfHostCountedResultLanes`). A pair of scalars whose second element is wider than a word also returns in scalar lanes. A tuple of five or more elements, and a tuple of three or four elements with a reference after its first element, goes to an area of the caller's frame (`docs/RESULT-AREA.md`), as a record of more than four fields does. A tuple of three or four elements that holds a reference returns in words in three shapes (`sempair.pair_type`). The shapes are three references, two references and one scalar, and two references and two booleans. Each other such tuple goes to an area. Wasm spells a paired function's result from its lowered body, not its declaration. `TestSelfHostPairReturn` covers the shapes on the three targets, a pair and a Result returned across a park among them, and its `split` program pins a loop of three-word returns at no allocations.
+callee. A tuple of three or four scalars returns in scalar lanes, as a record of scalars does. A record of three or four fields whose counted fields are references that are not views returns in scalar lanes too. A lane with a reference carries its count: `ir.op_ret_counted_word` spends the reference in the callee, and `ir.op_call_counted_word` gives the caller a fresh one (`TestSelfHostCountedResultLanes`). A pair of scalars whose second element is wider than a word also returns in scalar lanes. A tuple of five or more elements, and a tuple of three or four elements with a reference after its first element, goes to an area of the caller's frame (`docs/RESULT-AREA.md`), as a record of more than four fields does. A tuple with records of scalars whose fields need more than four lanes goes to an area too, where the callee builds those records at each return. A tuple of three or four elements that holds a reference returns in words in three shapes (`sempair.pair_type`). The shapes are three references, two references and one scalar, and two references and two booleans. Each other such tuple goes to an area. Wasm spells a paired function's result from its lowered body, not its declaration. `TestSelfHostPairReturn` covers the shapes on the three targets, a pair and a Result returned across a park among them, and its `split` program pins a loop of three-word returns at no allocations.
 
 `sempair`, which `seminline` runs once nothing more is spliced, chooses the
 functions: nothing outside the bodies names one and every body that names

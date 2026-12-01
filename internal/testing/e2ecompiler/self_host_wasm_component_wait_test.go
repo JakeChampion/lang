@@ -38,9 +38,9 @@ func TestSelfHostWasmComponentWaits(t *testing.T) {
 		comp := component(t, "sleep", `import "std/clock";
 function main(): i32 {
     let t0: i64 = clock.monotonic_nanos();
-    sleep_ms(80 as i64);
+    clock.sleep_millis(80 as i64);
     let t1: i64 = clock.monotonic_nanos();
-    sleep_ns(5000000 as i64);
+    clock.sleep_nanos(5000000 as i64);
     let t2: i64 = clock.monotonic_nanos();
     if (t1 - t0 < 80000000 as i64) { print("sleep_ms returned early"); return 1; }
     if (t2 - t1 < 5000000 as i64) { print("sleep_ns returned early"); return 2; }
@@ -138,7 +138,8 @@ function main(): i32 {
 }
 
 func reactorGrowProbe() string {
-	return `import "core/int";
+	return `import "std/clock";
+import "core/int";
 
 function fail(n: i32): i32 {
     print(n.to_string());
@@ -197,7 +198,7 @@ function main(): i32 {
         let a: Socket = tcp_accept(ln);
         let tries: i32 = 0;
         while (a.fd < 0 && tries < 200) {
-            sleep_ms(5 as i64);
+            clock.sleep_millis(5 as i64);
             a = tcp_accept(ln);
             tries = tries + 1;
         }

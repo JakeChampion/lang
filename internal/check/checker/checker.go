@@ -9814,6 +9814,21 @@ var StdlibOnlyBuiltins = map[string]string{
 	"now_ns":       "clock.unix_nanos from \"std/clock\"",
 	"now_unix_ms":  "clock.unix_millis from \"std/clock\"",
 	"monotonic_ns": "clock.monotonic_nanos from \"std/clock\"",
+
+	"clock_resolution": "clock.resolution_nanos from \"std/clock\"",
+	"clock_set":        "clock.set from \"std/clock\"",
+	"sleep_ms":         "clock.sleep_millis from \"std/clock\"",
+	"sleep_ns":         "clock.sleep_nanos from \"std/clock\"",
+
+	"signal_catch":              "signal.catch from \"std/signal\"",
+	"signal_catch_interrupting": "signal.catch_interrupting from \"std/signal\"",
+	"signal_default":            "signal.default from \"std/signal\"",
+	"signal_disposition":        "signal.disposition from \"std/signal\"",
+	"signal_ignore":             "signal.ignore from \"std/signal\"",
+	"signal_mask":               "signal.block, signal.unblock or signal.set_blocked from \"std/signal\"",
+	"signal_raise":              "signal.raise from \"std/signal\"",
+	"signal_send":               "signal.send from \"std/signal\"",
+	"signal_taken":              "signal.taken from \"std/signal\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {
@@ -12870,6 +12885,9 @@ func (c *checker) indexAsType(e ast.Expr, params map[string]bool, s *scope) (ast
 		}
 		if x.Name == "str" {
 			return ast.StrType{}, true
+		}
+		if x.Name == "bool" {
+			return ast.BoolType{}, true
 		}
 		_, isStruct := c.info.Structs[x.Name]
 		_, isEnum := c.info.Enums[x.Name]

@@ -99,8 +99,9 @@ func buildSandboxedPath(t *testing.T, srcPath string, sandbox bool, patch func(s
 var seccompStatusRe = regexp.MustCompile(`(?m)^Seccomp:\s*(\d+)`)
 
 func TestSeccompFilterIsLoadedAtRuntime(t *testing.T) {
-	const sleeper = `function main(): i32 {
-    sleep_ms(1500);
+	const sleeper = `import "std/clock";
+function main(): i32 {
+    clock.sleep_millis(1500);
     return 0;
 }`
 	for _, tc := range []struct {
@@ -203,38 +204,42 @@ function main(): i32 {
     if (port <= 0) { return 2; }
     return 0;
 }`},
-		{"caught signal", `function main(): i32 {
-    if (signal_catch(10) != 0) { return 1; }
+		{"caught signal", `import "std/signal";
+import "std/clock";
+function main(): i32 {
+    if (signal.catch(10) != 0) { return 1; }
     match (set_process_group(0, 0)) {
         Ok(_) => {},
         Err(_) => { return 2; }
     }
-    match (signal_send(0, 10)) {
+    match (signal.send(0, 10)) {
         Ok(_) => {},
         Err(_) => { return 3; }
     }
     let n: i32 = 0;
     while (n < 5000) {
-        if (signal_taken(10)) {
+        if (signal.taken(10)) {
             print("caught");
             return 0;
         }
-        sleep_ms(1 as i64);
+        clock.sleep_millis(1 as i64);
         n = n + 1;
     }
     return 4;
 }`},
-		{"raised signal", `function main(): i32 {
-    if (signal_catch(10) != 0) { return 1; }
-    if (signal_raise(10) != 0) { return 2; }
-    if (!signal_taken(10)) { return 3; }
+		{"raised signal", `import "std/signal";
+function main(): i32 {
+    if (signal.catch(10) != 0) { return 1; }
+    if (signal.raise(10) != 0) { return 2; }
+    if (!signal.taken(10)) { return 3; }
     print("raised");
     return 0;
 }`},
-		{"interrupting catch", `function main(): i32 {
-    if (signal_catch_interrupting(10) != 0) { return 1; }
-    if (signal_raise(10) != 0) { return 2; }
-    if (!signal_taken(10)) { return 3; }
+		{"interrupting catch", `import "std/signal";
+function main(): i32 {
+    if (signal.catch_interrupting(10) != 0) { return 1; }
+    if (signal.raise(10) != 0) { return 2; }
+    if (!signal.taken(10)) { return 3; }
     print("caught");
     return 0;
 }`},
