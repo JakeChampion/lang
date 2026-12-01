@@ -1,0 +1,2 @@
+error[E043]: no method "total" on string[] — "total" is declared for i32[]
+error[E043]: no method "rows" on i32[] — "rows" is declared for T[][]

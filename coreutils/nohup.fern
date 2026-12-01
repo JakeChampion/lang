@@ -1,3 +1,4 @@
+import "std/errno";
 import "./lib/gnu";
 import "std/signal";
 import "std/errno";

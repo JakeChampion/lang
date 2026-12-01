@@ -292,7 +292,7 @@ function main(): i32 {
 	if err := runCapabilities(filepath.Join(root, "main.fern"), &out); err != nil {
 		t.Fatal(err)
 	}
-	want := "(root)  time  (example: main → sleep_ms)\n"
+	want := "(root)  time  (example: main → clock__sleep_millis → sleep_ms)\n"
 	if out.String() != want {
 		t.Fatalf("report:\ngot  %q\nwant %q", out.String(), want)
 	}

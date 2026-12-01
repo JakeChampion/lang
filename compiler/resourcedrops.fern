@@ -3,6 +3,7 @@
 import "./ast";
 import "./astwalk";
 import "./parser";
+import "./astbuild";
 import "./util";
 import "std/string";
 
@@ -40,7 +41,7 @@ function resource_binding_wit(resources: parser.ResourceDecl[], name: string): s
   return "";
 }
 
-function callee_param_is_borrow(funcs: parser.FuncDecl[], fname: string, pos: i32): boolean {
+function callee_param_is_borrow(funcs: ast.FuncDecl[], fname: string, pos: i32): boolean {
   for i in 0..funcs.len() {
     if (funcs[i].name == fname) {
       if (pos < funcs[i].params.len()) {
@@ -53,7 +54,7 @@ function callee_param_is_borrow(funcs: parser.FuncDecl[], fname: string, pos: i3
   return false;
 }
 
-function moves_net_of(e: ast.Expr, funcs: parser.FuncDecl[], name: string, acc: i32): i32 {
+function moves_net_of(e: ast.Expr, funcs: ast.FuncDecl[], name: string, acc: i32): i32 {
   match (e) {
     ast.ExprIdent(id) => {
       if (id.name == name) {
@@ -104,7 +105,7 @@ function moves_target_of(st: ast.Stmt, name: string, acc: i32): i32 {
   }
 }
 
-function stmts_move_handle(stmts: ast.Stmt[], funcs: parser.FuncDecl[], name: string): boolean {
+function stmts_move_handle(stmts: ast.Stmt[], funcs: ast.FuncDecl[], name: string): boolean {
   function ve(e: ast.Expr, own acc: i32): i32 {
     return moves_net_of(e, funcs, name, acc);
   }
@@ -118,7 +119,7 @@ function stmts_move_handle(stmts: ast.Stmt[], funcs: parser.FuncDecl[], name: st
   return net > 0;
 }
 
-function kept_handle_res(v: ast.StmtVar, body: ast.Stmt[], resources: parser.ResourceDecl[], funcs: parser.FuncDecl[]): string {
+function kept_handle_res(v: ast.StmtVar, body: ast.Stmt[], resources: parser.ResourceDecl[], funcs: ast.FuncDecl[]): string {
   let res = handle_resource_of(v.type_name, resources);
   if (res.len() == 0) {
     return "";
@@ -132,7 +133,7 @@ function kept_handle_res(v: ast.StmtVar, body: ast.Stmt[], resources: parser.Res
   return res;
 }
 
-function insert_drop_defers(stmts: ast.Stmt[], body: ast.Stmt[], resources: parser.ResourceDecl[], funcs: parser.FuncDecl[]): ast.Stmt[] {
+function insert_drop_defers(stmts: ast.Stmt[], body: ast.Stmt[], resources: parser.ResourceDecl[], funcs: ast.FuncDecl[]): ast.Stmt[] {
   let out: ast.Stmt[] = [];
   for i in 0..stmts.len() {
     let s = stmts[i];
@@ -161,7 +162,7 @@ function insert_drop_defers(stmts: ast.Stmt[], body: ast.Stmt[], resources: pars
       ast.StmtVar(v) => {
         let res = kept_handle_res(v, body, resources, funcs);
         if (res.len() > 0) {
-          out = out.append(parser.s_defer(parser.s_expr(parser.e_call(parser.e_ident(resource_drop_fn_name(res)), [parser.e_ident(v.name)]))));
+          out = out.append(parser.s_defer(astbuild.s_expr(astbuild.e_call(astbuild.e_ident(resource_drop_fn_name(res)), [astbuild.e_ident(v.name)]))));
         }
       },
       _ => {}
@@ -170,7 +171,7 @@ function insert_drop_defers(stmts: ast.Stmt[], body: ast.Stmt[], resources: pars
   return out;
 }
 
-function collect_dropped_resources(stmts: ast.Stmt[], body: ast.Stmt[], resources: parser.ResourceDecl[], funcs: parser.FuncDecl[], res_acc: string[]): string[] {
+function collect_dropped_resources(stmts: ast.Stmt[], body: ast.Stmt[], resources: parser.ResourceDecl[], funcs: ast.FuncDecl[], res_acc: string[]): string[] {
   let res_out = res_acc;
   for i in 0..stmts.len() {
     match (stmts[i]) {
@@ -201,10 +202,10 @@ function collect_dropped_resources(stmts: ast.Stmt[], body: ast.Stmt[], resource
   return res_out;
 }
 
-pub function lower_defers_prepass_module(mod: parser.Module, funcs: parser.FuncDecl[]): parser.Module {
+pub function lower_defers_prepass_module(mod: parser.Module, funcs: ast.FuncDecl[]): parser.Module {
   let resources = parser.registered_resources(mod);
   let has_res = resources.len() > 0;
-  let out_funcs: parser.FuncDecl[] = [];
+  let out_funcs: ast.FuncDecl[] = [];
   let needed: string[] = [];
   let i = 0;
   while (i < funcs.len()) {
@@ -216,7 +217,7 @@ pub function lower_defers_prepass_module(mod: parser.Module, funcs: parser.FuncD
     }
     needed = collect_dropped_resources(f.body, f.body, resources, funcs, needed);
     let nbody = insert_drop_defers(f.body, f.body, resources, funcs);
-    out_funcs = out_funcs.append(parser.FuncDecl { ...f, body: nbody });
+    out_funcs = out_funcs.append(ast.FuncDecl { ...f, body: nbody });
     i += 1;
   }
   let no_tp: string[] = [];
@@ -225,8 +226,8 @@ pub function lower_defers_prepass_module(mod: parser.Module, funcs: parser.FuncD
     let rn = needed[k];
     let iface2 = resource_binding_iface(resources, rn);
     let wit2 = resource_binding_wit(resources, rn);
-    let hp: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "h", type_name: "own " + rn, own: true, send: false, has_default: false, default_value: parser.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
-    out_funcs = out_funcs.append(parser.FuncDecl {
+    let hp: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "h", type_name: "own " + rn, own: true, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+    out_funcs = out_funcs.append(ast.FuncDecl {
       bound_modules: [], is_unsafe: false,
       stdlib: "", no_inline: false, always_inline: false,
       name: resource_drop_fn_name(rn), receiver_name: "", receiver_type: "", receiver_own: false,

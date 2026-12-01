@@ -809,7 +809,7 @@ whole self-compile in one pass**.
 Both predicates are §4's shape in a third file:
 
 ```fern
-function lift_callee_param_is_fn(mfuncs: parser.FuncDecl[], callee: string, idx: i32): boolean {
+function lift_callee_param_is_fn(mfuncs: ast.FuncDecl[], callee: string, idx: i32): boolean {
     while (i < mfuncs.len()) {
         if (mfuncs[i].name == callee && … ) { return true; }
 ```

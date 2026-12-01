@@ -132,7 +132,7 @@ unchanged.
 
 Same layout, same "names are a front-end concern" split:
 
-- `parser.StructDecl.variant_field_names` — parallel to the variant record's
+- `ast.StructDecl.variant_field_names` — parallel to the variant record's
   fields, which keep the positional `__ev` / `__ev1` marker names, so nothing
   downstream of the parser changes.
 - `parser.PatVariant.field_names` / `rest_written` — the fields a `V { … }`

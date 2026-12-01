@@ -1,0 +1,54 @@
+struct Tally { counts: i32[], label: string }
+
+function next(c: i32[]): i32[] {
+  return c.append(c.len());
+}
+
+function size(r: i32[]): i32 {
+  return r.len();
+}
+
+// The break path reads result after the loop.
+function with_break(own c: i32[]): i32[] {
+  let result = next(c);
+  for i in 0..16 {
+    if (size(result) >= 4) {
+      break;
+    }
+    c = c.append(i);
+    result = next(c);
+  }
+  return result;
+}
+
+// The continue path reads result at the head of the next round.
+function with_continue(own c: i32[]): i32 {
+  let result = next(c);
+  let rounds = 0;
+  while (rounds < 3) {
+    rounds += 1;
+    if (size(result) > 100) {
+      continue;
+    }
+    result = next(result);
+  }
+  return result.len();
+}
+
+// The same paths for a field of a local.
+function field_with_break(own t: Tally): i32 {
+  for i in 0..16 {
+    if (size(t.counts) >= 3) {
+      break;
+    }
+    t = Tally { counts: t.counts.append(i), label: t.label };
+  }
+  return t.counts.len();
+}
+
+function main(): i32 {
+  print(with_break([7]).len().to_string());
+  print(with_continue([7]).to_string());
+  print(field_with_break(Tally { counts: [], label: "t" }).to_string());
+  return 0;
+}

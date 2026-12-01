@@ -4,7 +4,7 @@ This module provides error numbers for runtime I/O failures, and the text of eac
 
 ## Model
 
-Public constants use the runtime error-number convention. Host conversion tables translate Darwin and WASI values into that convention.
+Public constants use the runtime error-number convention. Host conversion tables translate Darwin and WASI values into that convention. `text` gives the message of the host for a host error number.
 
 `text` gives the text that `strerror` of the target gives for a public constant. `host_text` gives the same text for a number of the host, such as the result of a failed `fork`. A number that the tables do not have gives the "Unknown error" text of the target.
 
@@ -267,17 +267,33 @@ pub function host_text(n: i32): string {
 ```fern
 <<5 function __from_table(host: i32[], e: i32): i32>>=
 function __from_table(host: i32[], e: i32): i32 {
-  if (e == 0) {
+  let i = __row(host, e);
+  if (i < 0) {
     return 0;
   }
+  return __carried_errnos()[i];
+}
+
+function __row(numbers: i32[], n: i32): i32 {
+  if (n == 0) {
+    return -1;
+  }
   let i = 0;
-  while (i < host.len()) {
-    if (host[i] == e) {
-      return __carried_errnos()[i];
+  while (i < numbers.len()) {
+    if (numbers[i] == n) {
+      return i;
     }
     i += 1;
   }
-  return 0;
+  return -1;
+}
+
+function __texts(): string[] {
+  return ["Operation not permitted", "No such file or directory", "No such process", "Interrupted system call", "Input/output error", "No such device or address", "Argument list too long", "Exec format error", "Bad file descriptor", "No child processes", "Resource temporarily unavailable", "Cannot allocate memory", "Permission denied", "Bad address", "Device or resource busy", "File exists", "Invalid cross-device link", "No such device", "Not a directory", "Is a directory", "Invalid argument", "Too many open files in system", "Too many open files", "Inappropriate ioctl for device", "Text file busy", "File too large", "No space left on device", "Illegal seek", "Read-only file system", "Too many links", "Broken pipe", "Numerical result out of range", "Resource deadlock avoided", "File name too long", "No locks available", "Function not implemented", "Directory not empty", "Too many levels of symbolic links", "No data available", "Attribute not found", "Value too large for defined data type", "Invalid or incomplete multibyte or wide character", "Socket operation on non-socket", "Message too long", "Protocol wrong type for socket", "Protocol not available", "Protocol not supported", "Operation not supported", "Address family not supported by protocol", "Address already in use", "Cannot assign requested address", "Network is down", "Network is unreachable", "Network dropped connection on reset", "Software caused connection abort", "Connection reset by peer", "No buffer space available", "Transport endpoint is already connected", "Transport endpoint is not connected", "Connection timed out", "Connection refused", "No route to host", "Operation already in progress", "Operation now in progress", "Stale file handle", "Disk quota exceeded", "Operation canceled", "Owner died", "State not recoverable", "Operation not supported"];
+}
+
+function __darwin_texts(): string[] {
+  return ["Operation not permitted", "No such file or directory", "No such process", "Interrupted system call", "Input/output error", "Device not configured", "Argument list too long", "Exec format error", "Bad file descriptor", "No child processes", "Resource temporarily unavailable", "Cannot allocate memory", "Permission denied", "Bad address", "Resource busy", "File exists", "Cross-device link", "Operation not supported by device", "Not a directory", "Is a directory", "Invalid argument", "Too many open files in system", "Too many open files", "Inappropriate ioctl for device", "Text file busy", "File too large", "No space left on device", "Illegal seek", "Read-only file system", "Too many links", "Broken pipe", "Result too large", "Resource deadlock avoided", "File name too long", "No locks available", "Function not implemented", "Directory not empty", "Too many levels of symbolic links", "No message available on STREAM", "Attribute not found", "Value too large to be stored in data type", "Illegal byte sequence", "Socket operation on non-socket", "Message too long", "Protocol wrong type for socket", "Protocol not available", "Protocol not supported", "Operation not supported", "Address family not supported by protocol family", "Address already in use", "Can't assign requested address", "Network is down", "Network is unreachable", "Network dropped connection on reset", "Software caused connection abort", "Connection reset by peer", "No buffer space available", "Socket is already connected", "Socket is not connected", "Operation timed out", "Connection refused", "No route to host", "Operation already in progress", "Operation now in progress", "Stale NFS file handle", "Disc quota exceeded", "Operation canceled", "Previous owner died", "State not recoverable", "Operation not supported on socket"];
 }
 
 function __text_of(nums: i32[], n: i32): string {

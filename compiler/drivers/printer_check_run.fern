@@ -1203,7 +1203,7 @@ function check_traits_and_impls(): test.TestOutcome {
   return test.pass();
 }
 
-function struct_index(structs: parser.StructDecl[], name: string): i32 {
+function struct_index(structs: ast.StructDecl[], name: string): i32 {
   for i in 0..structs.len() {
     if (structs[i].name == name && structs[i].enum_owner.len() == 0) {
       return i;
@@ -1212,7 +1212,7 @@ function struct_index(structs: parser.StructDecl[], name: string): i32 {
   return -1;
 }
 
-function func_index(funcs: parser.FuncDecl[], name: string): Option[i32] {
+function func_index(funcs: ast.FuncDecl[], name: string): Option[i32] {
   for i in 0..funcs.len() {
     if (funcs[i].name == name) {
       return Some(i);
@@ -1360,7 +1360,7 @@ function check_checked_casts(): test.TestOutcome {
   return test.pass();
 }
 
-function variant_decl_index(structs: parser.StructDecl[], owner: string, name: string): i32 {
+function variant_decl_index(structs: ast.StructDecl[], owner: string, name: string): i32 {
   for i in 0..structs.len() {
     if (structs[i].enum_owner == owner && structs[i].name == name) {
       return i;

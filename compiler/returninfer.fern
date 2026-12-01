@@ -1,5 +1,6 @@
 import "./ast";
 import "./parser";
+import "./astbuild";
 import "std/string";
 
 function irt_is_option(s: string): boolean {
@@ -87,7 +88,7 @@ function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.Param
 }
 
 function irt_bind_param(params: ast.ParamDecl[], name: string, ty: string): ast.ParamDecl[] {
-  let binding = ast.ParamDecl { recv: false, name: name, type_name: ty, own: false, send: false, has_default: false, default_value: parser.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
+  let binding = ast.ParamDecl { recv: false, name: name, type_name: ty, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
   for i in 0..params.len() {
     if (params[i].name == name) {
       return params.with(i, binding);
@@ -96,7 +97,7 @@ function irt_bind_param(params: ast.ParamDecl[], name: string, ty: string): ast.
   return params.append(binding);
 }
 
-function irt_infer_func(fd: parser.FuncDecl, mod: parser.Module): string {
+function irt_infer_func(fd: ast.FuncDecl, mod: parser.Module): string {
   let empty: string[] = [];
   let rets = irt_collect_returns(fd.body, fd.params, mod, empty);
   let unified = "";
@@ -116,7 +117,7 @@ function irt_infer_func(fd: parser.FuncDecl, mod: parser.Module): string {
   return unified;
 }
 
-pub function infer_func_returns(mod: parser.Module, widen_lambdas: boolean): parser.FuncDecl[] {
+pub function infer_func_returns(mod: parser.Module, widen_lambdas: boolean): ast.FuncDecl[] {
   let funcs = mod.funcs;
   let changed = true;
   while (changed) {
@@ -131,7 +132,7 @@ pub function infer_func_returns(mod: parser.Module, widen_lambdas: boolean): par
       }
       let inferred = irt_infer_func(fd, parser.Module { ...mod, funcs: funcs });
       if (inferred != "" && (fd.ret_type == "" || inferred == "i64" || inferred == "u64" || inferred == "f64")) {
-        funcs = funcs.with(i, parser.FuncDecl { ...fd, ret_type: inferred });
+        funcs = funcs.with(i, ast.FuncDecl { ...fd, ret_type: inferred });
         changed = true;
       }
     }

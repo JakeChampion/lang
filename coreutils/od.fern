@@ -401,25 +401,6 @@ function count_max(): u64 {
   return 9223372036854775807 as u64;
 }
 
-// The power of 1024 or 1000 that a suffix letter names, or 0 for no such letter.
-function suffix_power(c: i32): i32 {
-  return match (c) {
-    75 => 1,
-    107 => 1,
-    77 => 2,
-    109 => 2,
-    71 => 3,
-    84 => 4,
-    80 => 5,
-    69 => 6,
-    90 => 7,
-    89 => 8,
-    82 => 9,
-    81 => 10,
-    _ => 0,
-  };
-}
-
 // The base of a number at `i`, and the index of its first digit. A `0x` or
 // a `0b` with no digit after it is the digit 0 and a suffix.
 function number_base(s: string, i: i32, any_base: boolean): (i32, i32) {
@@ -437,49 +418,6 @@ function number_base(s: string, i: i32, any_base: boolean): (i32, i32) {
     }
   }
   return (8, i);
-}
-
-function scaled(v: u64, by: u64, times: i32): (u64, boolean) {
-  let r = v;
-  for k in 0..times {
-    match (r.checked_mul(by)) {
-      Some(m) => {
-        r = m;
-      },
-      None => {
-        return (0 as u64, true);
-      }
-    }
-    if (r > count_max()) {
-      return (0 as u64, true);
-    }
-  }
-  return (r, false);
-}
-
-// The value after the suffix at `i`, whether it is past the largest count,
-// and the index after the suffix. The index is -1 for a byte that is not a
-// suffix.
-function apply_suffix(s: string, i: i32, v: u64): (u64, boolean, i32) {
-  let c = s[i] as i32;
-  if (c == 98) {
-    let half: (u64, boolean) = scaled(v, 512 as u64, 1);
-    return (half.0, half.1, i + 1);
-  }
-  let power = suffix_power(c);
-  if (power == 0) {
-    return (v, false, -1);
-  }
-  let unit = 1024 as u64;
-  let end = i + 1;
-  if (end + 1 < s.len() && s[end] as i32 == 105 && s[end + 1] as i32 == 66) {
-    end += 2;
-  } else if (end < s.len() && (s[end] as i32 == 66 || s[end] as i32 == 68)) {
-    unit = 1000 as u64;
-    end += 1;
-  }
-  let r: (u64, boolean) = scaled(v, unit, power);
-  return (r.0, r.1, end);
 }
 
 // Reads a count as GNU od does. The status is 0 for a value, 1 for a text
@@ -514,7 +452,7 @@ function read_count(s: string, any_base: boolean, suffixes: boolean): (u64, i32)
     i += 1;
   }
   if (!any) {
-    if (!suffixes || s.len() == 0 || s[0] as i32 != 98 && suffix_power(s[0] as i32) == 0) {
+    if (!suffixes || s.len() == 0 || gnu.size_suffix(s, 0, true).2 < 0) {
       return (0 as u64, 1);
     }
     v = 1 as u64;
@@ -527,12 +465,21 @@ function read_count(s: string, any_base: boolean, suffixes: boolean): (u64, i32)
     if (!suffixes) {
       return (0 as u64, 4);
     }
-    let r: (u64, boolean, i32) = apply_suffix(s, i, v);
-    if (r.2 != s.len()) {
+    let unit: (u64, boolean, i32) = gnu.size_suffix(s, i, true);
+    if (unit.2 != s.len()) {
       return (0 as u64, 4);
     }
-    over = over || r.1;
-    v = r.0;
+    if (v != 0 as u64) {
+      match (v.checked_mul(unit.0)) {
+        Some(m) => {
+          v = m;
+          over = over || unit.1 || m > count_max();
+        },
+        None => {
+          over = true;
+        }
+      }
+    }
   }
   if (over) {
     return (0 as u64, 2);

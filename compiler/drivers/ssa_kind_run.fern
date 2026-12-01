@@ -3,7 +3,7 @@ import "../ssa";
 import "../util";
 
 function unary(kind: i32, name: string): ssa.SInst {
-  return ssa.SInst { ir_kind: kind, kind_tag: ssa.UNARY, result: 1, args: [0], imm: 0, str: name };
+  return ssa.SInst { ir_kind: kind, kind_tag: ssa.UNARY, result: 1, args: [0], imm: 0, str: name, counted: false };
 }
 
 function rotate_operands_match(): boolean {
@@ -36,7 +36,7 @@ function lifted_binary_holds_no_name(): boolean {
   let add = ssa.binary_inst(2, [0, 1], 64, ir.K_ADD);
   let named = ssa.lifted_inst(ssa.BINARY, 3, [0, 1], 64, "eq");
   let semantic = ssa.lifted_inst(ssa.BINARY, 4, [0, 1], 0, "+");
-  let lane = ssa.SInst { ir_kind: ir.K_VREPLACE, kind_tag: ssa.BINARY, result: 5, args: [0, 1], imm: 0, str: ":3" };
+  let lane = ssa.SInst { ir_kind: ir.K_VREPLACE, kind_tag: ssa.BINARY, result: 5, args: [0, 1], imm: 0, str: ":3", counted: false };
   let f = ssa.SFunc { name: "f", nparams: 0, nvals: 6, blocks: [ssa.SBlock { id: 0, preds: [], insts: [add, named, semantic, lane], term: ssa.t_ret(2) }], entry: 0, takes_env: false };
   let text = ssa.print_func(f);
   return add.str == "" && named.str == "" && named.ir_kind == ir.K_EQ && semantic.str == "+" && semantic.ir_kind == 0

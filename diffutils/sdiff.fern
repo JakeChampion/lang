@@ -1,3 +1,4 @@
+import "std/errno";
 import "std/rand";
 import "../coreutils/lib/gnu";
 import "diff";

@@ -17,11 +17,11 @@ pub struct Violation {
   fn_module: string,
 }
 
-pub function is_bag_method(fd: parser.FuncDecl): boolean {
+pub function is_bag_method(fd: ast.FuncDecl): boolean {
   return parser.trait_simple_name(fd.impl_trait) == "Platform";
 }
 
-pub function bag_param(fd: parser.FuncDecl): string {
+pub function bag_param(fd: ast.FuncDecl): string {
   if (is_bag_method(fd)) {
     return "";
   }
@@ -33,7 +33,7 @@ pub function bag_param(fd: parser.FuncDecl): string {
   return "";
 }
 
-function gated_calls(fd: parser.FuncDecl, wanted: util.NameIndex): string[] {
+function gated_calls(fd: ast.FuncDecl, wanted: util.NameIndex): string[] {
   let calls: astwalk.CallSite[] = [];
   for bi in 0..fd.body.len() {
     calls = astwalk.collect_calls_stmt(fd.body[bi], wanted, calls);
@@ -137,7 +137,7 @@ function handler_violations(mod: parser.Module, hi: i32, bag: string, wanted: ut
 // that type, or whose receiver type the annotation did not settle. The
 // reference sets name an array or primitive receiver's method by its bare
 // name, which a method of the same name on an unrelated type also matches.
-function method_edge(fd: parser.FuncDecl, callee: parser.FuncDecl): boolean {
+function method_edge(fd: ast.FuncDecl, callee: ast.FuncDecl): boolean {
   if (callee.receiver_type.len() == 0 || callee.impl_trait.len() > 0) {
     return true;
   }
