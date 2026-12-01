@@ -13778,41 +13778,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    call __fn___fern_sysctl\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need("sysctl");
-  } else if (o.kind_tag == ir.K_READER_FROM_FD) {
-    s = s.write("    call __fn___fern_reader_from_fd\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("reader_from_fd");
-  } else if (o.kind_tag == ir.K_READER_SEEK) {
-    s = s.write("    popq %rdx\n    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n    call __fn___fern_reader_seek\n    addq $24, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("reader_seek");
-  } else if (o.kind_tag == ir.K_READER_SPLICE) {
-    s = s.write("    popq %rdx\n    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n    call __fn___fern_reader_splice\n    addq $24, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("reader_splice");
-  } else if (o.kind_tag == ir.K_READER_COPY_RANGE) {
-    s = s.write("    popq %rdx\n    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n    call __fn___fern_reader_copy_range\n    addq $24, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("reader_copy_range");
-  } else if (o.kind_tag == ir.K_WRITER_TRUNCATE) {
-    s = s.write("    popq %rsi\n    popq %rdi\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_writer_truncate\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("writer_truncate");
-  } else if (o.kind_tag == ir.K_WRITER_NONBLOCKING) {
-    s = s.write("    popq %rsi\n    popq %rdi\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_writer_nonblocking\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("writer_nonblocking");
   } else if (o.kind_tag == ir.K_DYN_BOX) {
     s = emit_ir_op_dyn_box(o, s);
   } else {
