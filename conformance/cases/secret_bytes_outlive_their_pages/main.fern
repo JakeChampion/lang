@@ -1,0 +1,41 @@
+// spec: SC-04
+// A safe wrapper over memory that the language does not own returns an
+// owned copy, not a view. The bytes that `Pages.read` returns stay valid
+// after the pages are dropped and unmapped, and after new pages are written.
+
+import "std/crypto/secret";
+import "std/result";
+
+function copy_out(): u8[] {
+  let Ok(p) = secret.new(16) else {
+    return [];
+  };
+  if (p.write(0, [7u8, 9u8, 11u8]).is_err()) {
+    return [];
+  }
+  let Ok(bytes) = p.read(0, 3) else {
+    return [];
+  };
+  return bytes;
+}
+
+function overwrite(): boolean {
+  let Ok(p) = secret.new(16) else {
+    return false;
+  };
+  if (p.write(0, [1u8, 1u8, 1u8]).is_err()) {
+    return false;
+  }
+  p.wipe();
+  return true;
+}
+
+function main(): i32 {
+  let bytes = copy_out();
+  print(bytes.len());
+  print(overwrite());
+  for b in bytes {
+    print(b);
+  }
+  return 0;
+}
