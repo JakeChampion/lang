@@ -361,7 +361,9 @@ function main(): i32 {
         let helper = match (outcome) { Ok(r) => r, Err(r) => { eprint(r.why); return 19; } };
         selfHelpers = selfHelpers.append(helper);
     }
-    if (selfHelpers.len() != 2) { return 19; }
+    // The pair, and the four helpers of the release on a bounded stack.
+    if (selfHelpers.len() != 6) { return 19; }
+    if (selfHelpers[2].name != "__sem_drop_Node$late" || selfHelpers[3].name != "__sem_late_run" || selfHelpers[4].name != "__sem_release_Node$env" || selfHelpers[5].name != "__sem_late_push") { return 201; }
     if (selfHelpers[0].name != "__sem_drop_Node") { eprint(selfHelpers[0].name); return 20; }
     if (selfHelpers[1].name != "__sem_release_Node") { eprint(selfHelpers[1].name); return 200; }
     if (selfHelpers[0].n_params != 1 || selfHelpers[1].n_params != 1) { return 21; }
@@ -387,12 +389,12 @@ function main(): i32 {
     // keeps the first of a symbol handed to it twice rather than two.
     let cycle2 = ssasem.Func { ...selfFunc, graph: ssa.SFunc { ...selfGraph, name: "cycle2" } };
     let collected = ssarc.with_drop_helpers(ssarc.with_drop_helpers(ssarc.no_helpers(ssasem.contracts_of([])), selfFunc), cycle2);
-    if (collected.rows.len() != 2) { return 25; }
+    if (collected.rows.len() != 6) { return 25; }
     if (irtables.helper_name(collected.rows[0]) != "__sem_drop_Node" || irtables.helper_name(collected.rows[1]) != "__sem_release_Node") { eprint(irtables.helper_name(collected.rows[0])); return 26; }
-    if (ssarc.with_drop_helpers(collected, flatFunc).rows.len() != 2) { return 27; }
+    if (ssarc.with_drop_helpers(collected, flatFunc).rows.len() != 6) { return 27; }
     let merged = ssarc.merge_helpers([], collected.rows.append(collected.rows[0]));
-    if (merged.len() != 2) { return 28; }
-    if (!merged[0].ok || !merged[1].ok || ssarc.merge_helpers(merged, collected.rows).len() != 2) { eprint(merged[0].why); return 29; }
+    if (merged.len() != 6) { return 28; }
+    if (!merged[0].ok || !merged[1].ok || ssarc.merge_helpers(merged, collected.rows).len() != 6) { eprint(merged[0].why); return 29; }
     // A frame releasing a nominal box with children makes one call to the
     // type's release helper; the uniqueness test and the child walk live there.
     let sinkGraph = ssa.SFunc { name: "sink", nparams: 1, nvals: 2, entry: 7, takes_env: false,
