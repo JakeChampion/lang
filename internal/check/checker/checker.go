@@ -10053,12 +10053,6 @@ func (c *checker) typeHoldsView(t ast.Type, seen map[string]bool) bool {
 	return false
 }
 
-func (c *checker) captureView(p ast.Position, name string, t ast.Type) {
-	if c.typeHoldsView(t, map[string]bool{}) {
-		c.errfCode(p, "E082", "closure captures %q, which holds a borrowed view: a function value's environment cannot carry a view — copy it into an owned value before the closure (`.to_owned()` on a `str`)", name)
-	}
-}
-
 func declArgs(params []string, args []ast.Type) map[string]ast.Type {
 	if len(params) == 0 || len(params) != len(args) {
 		return nil
@@ -14009,7 +14003,6 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 		if mySiblings[name] != "" {
 			return
 		}
-		c.captureView(fn.P, name, t)
 		captured[name] = t
 		captureOrder = append(captureOrder, name)
 	}
@@ -16103,7 +16096,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			case ast.LanesType:
 				c.errfCode(n.P, "E085", "a lambda cannot capture %q of type %s; a lane value lives only in a local, a parameter or a result", name, t)
 			default:
-				c.captureView(n.P, name, t)
 				captured[name] = t
 				captureOrder = append(captureOrder, name)
 			}
