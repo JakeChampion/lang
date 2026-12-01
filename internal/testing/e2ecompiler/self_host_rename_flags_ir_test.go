@@ -94,7 +94,7 @@ func TestSelfHostRenameFlagsIRArm64(t *testing.T) {
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v\n%s", err, driverStderr(err))
 	}
-	for _, sym := range []string{"bl __fn___fern_rename_noreplace", "bl __fn___fern_rename_exchange"} {
+	for _, sym := range []string{"bl __fn___fern_rename_noreplace.r\n", "bl __fn___fern_rename_exchange.r\n"} {
 		if !bytes.Contains(asm, []byte(sym)) {
 			t.Fatalf("no `%s` in the emitted asm — it did not lower through the arm64 IR path", sym)
 		}
