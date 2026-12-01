@@ -7,7 +7,8 @@ import "std/rand";
 import "std/string";
 
 // stamp is a digest of the compiler's bytes, so an entry another build wrote is not a hit.
-pub struct Memo { on: boolean, path: string, known: util.NameIndex, adds: usize, hits: usize, misses: usize, call_kind: i32, stamp: string }
+// stored is the count of lines in the file when the compile opened it.
+pub struct Memo { on: boolean, path: string, stored: i32, known: Lines, adds: usize, hits: usize, misses: usize, call_kind: i32, stamp: string }
 
 function version(): string {
   return "13";
@@ -17,9 +18,13 @@ function keep(): i32 {
   return 200000;
 }
 
+// The file can pass keep() by this count of lines before a compile cuts it.
+function slack(): i32 {
+  return 25000;
+}
+
 pub function off(): Memo {
-  let none: string[] = [];
-  return Memo { on: false, path: "", known: util.name_index(none), adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, call_kind: 0, stamp: "" };
+  return Memo { on: false, path: "", stored: 0, known: index_lines(""), adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, call_kind: 0, stamp: "" };
 }
 
 function root(): string {
@@ -44,7 +49,8 @@ pub function open(target: string): Memo {
     return off();
   };
   let path = dir + "/certified/" + version() + "-" + target + ".txt";
-  return Memo { on: true, path: path, known: util.name_index(lines_of(path)), adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), call_kind: ir.K_CALL_DIRECT, stamp: stamp };
+  let known = index_lines(text_of(path));
+  return Memo { on: true, path: path, stored: known.count, known: known, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), call_kind: ir.K_CALL_DIRECT, stamp: stamp };
 }
 
 // A digest of the running compiler's bytes. Builds from the same sources are
@@ -123,10 +129,69 @@ function has_slash(s: string): boolean {
   return false;
 }
 
+function text_of(path: string): string {
+  match (read_file(path)) {
+    Ok(text) => {
+      return text;
+    },
+    Err(e) => {
+      return "";
+    }
+  }
+}
+
+// The lines of a memo file, with no string for each line. `slots` is an
+// open-addressed table of the offset at which each line starts, or -1.
+struct Lines { text: string, slots: i32[], count: i32 }
+
+function index_lines(text: string): Lines {
+  let count = __count_byte(text, 10);
+  let size = 2;
+  while (size <= (count + 1) * 2) {
+    size *= 2;
+  }
+  let slots = util.filled_i32(size, -1);
+  let start = 0;
+  let end = __memchr(text, 10, 0);
+  while (end >= 0) {
+    if (end > start) {
+      let home = __str_hash(slice_unchecked(text, start, end), 0) & size - 1;
+      for step in 0..size {
+        let b = home + step & size - 1;
+        if (slots[b] < 0) {
+          slots = slots.with(b, start);
+          break;
+        }
+      }
+    }
+    start = end + 1;
+    end = __memchr(text, 10, start);
+  }
+  return Lines { text: text, slots: slots, count: count };
+}
+
+// A line without its newline at the end of the file is a torn write, and it
+// is not an entry.
+function (ls: Lines) has(k: string): boolean {
+  let mask = ls.slots.len() - 1;
+  let home = __str_hash(k, 0) & mask;
+  for step in 0..ls.slots.len() {
+    let from = ls.slots[home + step & mask];
+    if (from < 0) {
+      return false;
+    }
+    let to = from + k.len();
+    if (to < ls.text.len() && ls.text[to] == b'\n' && slice_unchecked(ls.text, from, to) == k) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function lines_of(path: string): string[] {
   match (read_file(path)) {
     Ok(text) => {
-      return newest(split_lines(text));
+      return split_lines(text);
     },
     Err(e) => {
       return [];
@@ -197,7 +262,7 @@ pub function hit(m: Memo, k: string): boolean {
   if (!m.on) {
     return false;
   }
-  if (m.known.find(k) >= 0) {
+  if (m.known.has(k)) {
     buf_push_byte(m.hits, 1);
     return true;
   }
@@ -226,9 +291,11 @@ pub function close(m: Memo): string {
   return summary;
 }
 
-// The entries on disk now, which another compile may have added to, and this
-// compile's, written beside the memo and renamed over it. A reader sees the
-// old file or the new one, never part of one.
+// A compile appends its entries. When the file has too many lines, the
+// compile writes the newest of them beside the memo and renames that file
+// over it, so a reader sees the old file or the new one, never part of one.
+// A torn line from two appends at one time costs one certification, never a
+// hit.
 function write(m: Memo, adds: string): void {
   let cut = m.path.len();
   while (cut > 0 && m.path[cut - 1] != b'/') {
@@ -240,8 +307,19 @@ function write(m: Memo, adds: string): void {
       return;
     }
   }
+  if (m.stored < keep() + slack()) {
+    if let Ok(w) = open_appender(m.path) {
+      let text = m.known.text;
+      if (text.len() > 0 && text[text.len() - 1] != b'\n') {
+        adds = "\n" + adds;
+      }
+      let written = w.write(adds);
+      let closed = w.close();
+    }
+    return;
+  }
   let chunks: string[] = [];
-  for k in lines_of(m.path) {
+  for k in newest(lines_of(m.path)) {
     chunks = chunks.append(k + "\n");
   }
   chunks = chunks.append(adds);
