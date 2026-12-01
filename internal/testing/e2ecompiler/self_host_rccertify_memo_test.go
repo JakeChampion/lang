@@ -266,3 +266,44 @@ func TestSelfHostRcCertifyMemoCutsAFullFile(t *testing.T) {
 		t.Fatalf("after the cut: hits=%d misses=%d, want %d hits", hits, again, misses)
 	}
 }
+
+// A last line with no newline is a torn write. It is not an entry, and the
+// next entry starts on a line of its own.
+func TestSelfHostRcCertifyMemoIgnoresATornLine(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	dir := t.TempDir()
+	memoDir := filepath.Join(dir, "memo")
+	memo := "FERN_RC_CERTIFY_MEMO=" + memoDir
+	src := filepath.Join(dir, "main.fern")
+	if err := os.WriteFile(src, []byte(sanSelfHostCleanSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := compileCapturing(t, cli, src, memo, "FERN_IR_VERIFY=1"); code != 0 {
+		t.Fatalf("first compile: exit %d\n%s", code, out)
+	}
+	files, err := filepath.Glob(filepath.Join(memoDir, "certified", "*-x86-64.txt"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("memo files: %v %v", files, err)
+	}
+	raw, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(files[0], []byte(strings.TrimSuffix(string(raw), "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, memo, "FERN_IR_VERIFY=1")
+	if code != 0 {
+		t.Fatalf("compile with a torn line: exit %d\n%s", code, out)
+	}
+	if _, misses := memoCounts(t, out); misses != 1 {
+		t.Fatalf("a memo with a torn last line: misses=%d, want 1", misses)
+	}
+	out, code = compileCapturing(t, cli, src, memo, "FERN_IR_VERIFY=1")
+	if code != 0 {
+		t.Fatalf("compile after the torn line: exit %d\n%s", code, out)
+	}
+	if _, misses := memoCounts(t, out); misses != 0 {
+		t.Fatalf("after the torn line: misses=%d, want 0", misses)
+	}
+}

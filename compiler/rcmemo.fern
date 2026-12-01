@@ -8,7 +8,7 @@ import "std/string";
 
 // stamp is a digest of the compiler's bytes, so an entry another build wrote is not a hit.
 // stored is the count of lines in the file when the compile opened it.
-pub struct Memo { on: boolean, path: string, stored: i32, known: util.NameIndex, adds: usize, hits: usize, misses: usize, call_kind: i32, stamp: string }
+pub struct Memo { on: boolean, path: string, stored: i32, known: Lines, adds: usize, hits: usize, misses: usize, call_kind: i32, stamp: string }
 
 function version(): string {
   return "13";
@@ -24,8 +24,7 @@ function slack(): i32 {
 }
 
 pub function off(): Memo {
-  let none: string[] = [];
-  return Memo { on: false, path: "", stored: 0, known: util.name_index(none), adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, call_kind: 0, stamp: "" };
+  return Memo { on: false, path: "", stored: 0, known: index_lines(""), adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, call_kind: 0, stamp: "" };
 }
 
 function root(): string {
@@ -50,8 +49,8 @@ pub function open(target: string): Memo {
     return off();
   };
   let path = dir + "/certified/" + version() + "-" + target + ".txt";
-  let lines = lines_of(path);
-  return Memo { on: true, path: path, stored: lines.len(), known: util.name_index(newest(lines)), adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), call_kind: ir.K_CALL_DIRECT, stamp: stamp };
+  let known = index_lines(text_of(path));
+  return Memo { on: true, path: path, stored: known.count, known: known, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), call_kind: ir.K_CALL_DIRECT, stamp: stamp };
 }
 
 // A digest of the running compiler's bytes. Builds from the same sources are
@@ -124,6 +123,65 @@ function own_binary(): string {
 function has_slash(s: string): boolean {
   for i in 0..s.len() {
     if (s[i] == b'/') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function text_of(path: string): string {
+  match (read_file(path)) {
+    Ok(text) => {
+      return text;
+    },
+    Err(e) => {
+      return "";
+    }
+  }
+}
+
+// The lines of a memo file, with no string for each line. `slots` is an
+// open-addressed table of the offset at which each line starts, or -1.
+struct Lines { text: string, slots: i32[], count: i32 }
+
+function index_lines(text: string): Lines {
+  let count = __count_byte(text, 10);
+  let size = 2;
+  while (size <= (count + 1) * 2) {
+    size *= 2;
+  }
+  let slots = util.filled_i32(size, -1);
+  let start = 0;
+  let end = __memchr(text, 10, 0);
+  while (end >= 0) {
+    if (end > start) {
+      let home = __str_hash(slice_unchecked(text, start, end), 0) & size - 1;
+      for step in 0..size {
+        let b = home + step & size - 1;
+        if (slots[b] < 0) {
+          slots = slots.with(b, start);
+          break;
+        }
+      }
+    }
+    start = end + 1;
+    end = __memchr(text, 10, start);
+  }
+  return Lines { text: text, slots: slots, count: count };
+}
+
+// A line without its newline at the end of the file is a torn write, and it
+// is not an entry.
+function (ls: Lines) has(k: string): boolean {
+  let mask = ls.slots.len() - 1;
+  let home = __str_hash(k, 0) & mask;
+  for step in 0..ls.slots.len() {
+    let from = ls.slots[home + step & mask];
+    if (from < 0) {
+      return false;
+    }
+    let to = from + k.len();
+    if (to < ls.text.len() && ls.text[to] == b'\n' && slice_unchecked(ls.text, from, to) == k) {
       return true;
     }
   }
@@ -204,7 +262,7 @@ pub function hit(m: Memo, k: string): boolean {
   if (!m.on) {
     return false;
   }
-  if (m.known.find(k) >= 0) {
+  if (m.known.has(k)) {
     buf_push_byte(m.hits, 1);
     return true;
   }
@@ -251,6 +309,10 @@ function write(m: Memo, adds: string): void {
   }
   if (m.stored < keep() + slack()) {
     if let Ok(w) = open_appender(m.path) {
+      let text = m.known.text;
+      if (text.len() > 0 && text[text.len() - 1] != b'\n') {
+        adds = "\n" + adds;
+      }
       let written = w.write(adds);
       let closed = w.close();
     }
