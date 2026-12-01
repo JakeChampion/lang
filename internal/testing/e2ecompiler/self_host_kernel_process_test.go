@@ -339,11 +339,12 @@ function main(): i32 {
 
 // info reads the stats of a file and a directory, the image of the program
 // through /proc/self/exe, and both clocks.
-const processInfoSrc = `import "std/rand";
+const processInfoSrc = `import "std/clock";
+import "std/rand";
 
 function main(): i32 {
-  let start = monotonic_ns();
-  print("wall clock after 2024 " + (now_unix_ms() > 1704067200000i64).to_string());
+  let start = clock.monotonic_nanos();
+  print("wall clock after 2024 " + (clock.unix_millis() > 1704067200000i64).to_string());
   match (stat("/etc/motd")) {
     Ok(s) => {
       print("motd size " + s.size.to_string() + ", file " + s.is_file.to_string());
@@ -378,7 +379,7 @@ function main(): i32 {
       print("image read failed");
     }
   }
-  print("monotonic advances " + (monotonic_ns() > start).to_string());
+  print("monotonic advances " + (clock.monotonic_nanos() > start).to_string());
   let a = rand.bytes(32);
   let b = rand.bytes(32);
   let same = true;

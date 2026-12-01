@@ -1,0 +1,5 @@
+main.fern:10:3: error[E063]: returning a `[T]` slice that views function-local storage: the backing array is reclaimed when "from_if" returns, leaving a dangling view — return an owned array (`T[]`) or slice a parameter instead
+main.fern:16:3: error[E063]: returning a `[T]` slice that views function-local storage: the backing array is reclaimed when "from_alias" returns, leaving a dangling view — return an owned array (`T[]`) or slice a parameter instead
+main.fern:21:3: error[E063]: returning a `[T]` slice that views function-local storage: the backing array is reclaimed when "from_field" returns, leaving a dangling view — return an owned array (`T[]`) or slice a parameter instead
+main.fern:27:3: error[E063]: returning a `[T]` slice that views function-local storage: the backing array is reclaimed when "from_holder" returns, leaving a dangling view — return an owned array (`T[]`) or slice a parameter instead
+main.fern:33:3: error[E063]: returning a `[T]` slice that views function-local storage: the backing array is reclaimed when "from_reassigned" returns, leaving a dangling view — return an owned array (`T[]`) or slice a parameter instead

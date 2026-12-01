@@ -36,7 +36,6 @@ var diagnosticGoldenCases = []struct {
 	{"E040_struct_inference", "struct Stack[T] { items: T[] }\nfunction main(): i32 { let s = Stack { items: [] }; return 0; }\n"},
 	{"E043_unknown_field", "struct P { x: i32 }\nfunction main(): i32 { let p = P { x: 1 }; return p.y; }\n"},
 	{"E048_immutable_field", "struct P { x: i32 }\nfunction main(): i32 { let p = P { x: 1 }; p.x = 2; return p.x; }\n"},
-	{"E063_slice_escape", "function f(): [i32] { let xs: i32[] = [1, 2, 3]; return xs[0:2]; }\nfunction main(): i32 { return 0; }\n"},
 	{"E064_unknown_type", "function f(a: Wibble): i32 { return 0; }\nfunction main(): i32 { return 0; }\n"},
 	{"E024_tuple_destructure", "function main(): i32 { let (a, b) = 5; return a; }\n"},
 	{"E026_wildcard_not_last", "function main(): i32 { let x = 1; match (x) { _ => { return 0; }, 1 => { return 1; } } }\n"},

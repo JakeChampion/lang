@@ -32,6 +32,10 @@ A run that the `exit()` builtin ends prints the census, marked ` from=exit`,
 but no leak verdict. The frames above the call are never unwound, so the
 program cannot free what they hold.
 
+Only the atomics have an alignment check. An ordinary `__load_*` or
+`__store_*` is valid at any address on each hosted target, so a misaligned
+one gets no report (`TestSelfHostSanitizeAcceptsMisalignedRawAccess`).
+
 **A clean run prints no `fern-sanitizer:` line at all.** That is the whole
 pass condition — you do not have to read the census numbers to know whether
 the program was clean. Exit code and stdout are untouched on a clean run, so
@@ -410,12 +414,6 @@ whose reference outlived the count.
   The words of the class past the request are not checked there, because a
   string grows into them. Wasm makes the same check
   (`TestWasmSanitizeReportsLeakedBlockRedzone`).
-
-- **A misaligned ordinary raw access.** The native targets accept a
-  misaligned `__load_*` or `__store_*`, so only the atomics are checked
-  (`TestSelfHostSanitizeMisalignedAtomic`). A kernel image has no check,
-  because the report needs a host. QEMU user mode accepts a misaligned
-  atomic on arm64, so the check is the only thing that finds one there.
 
 - **A second context on the same thread or stack.** A raw `clone` with the
   stack of its parent, or a thread pointer that a raw `clone` copies into a

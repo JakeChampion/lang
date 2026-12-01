@@ -255,7 +255,7 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
       live.wake(subscription);
     },
     message: (connection: websocket.Conn, message: websocket.Message): void => {
-      let started = now_ns();
+      let started = clock.unix_nanos();
       match (message) {
         Text(text) => {
           let Ok(input) = Input.from_json(text) else {
@@ -274,7 +274,7 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
             }
             kind = "ack";
           }
-          let sent = connection.send_text(Ack { kind: kind, seq: input.seq, revision: snapshot(room).revision, server_us: (now_ns() - started) / 1000 }.to_json());
+          let sent = connection.send_text(Ack { kind: kind, seq: input.seq, revision: snapshot(room).revision, server_us: (clock.unix_nanos() - started) / 1000 }.to_json());
           send_pending(room, cursor, connection);
         },
         Binary(_) => {

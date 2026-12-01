@@ -4,6 +4,7 @@ import "std/i64";
 import "std/i32";
 import "std/option";
 import "std/result";
+import "std/clock";
 
 function median(xs: i64[]): i64 {
   let s = cmp.sort(xs);
@@ -34,7 +35,7 @@ function same(a: u8[], b: u8[]): boolean {
 function decode_runs(stream: u8[], orig: u8[], runs: i32): i64 {
   let times: i64[] = [];
   for _ in 0..runs {
-    let t0 = now_ns();
+    let t0 = clock.unix_nanos();
     let out: u8[] = [];
     match (deflate.inflate(stream, orig.len())) {
       Ok(inf) => {
@@ -45,7 +46,7 @@ function decode_runs(stream: u8[], orig: u8[], runs: i32): i64 {
         exit(3);
       }
     }
-    times = times.append(now_ns() - t0);
+    times = times.append(clock.unix_nanos() - t0);
     if (!same(out, orig)) {
       eprint("fbench: round trip differs");
       exit(4);
@@ -62,9 +63,9 @@ function main(): i32 {
     let times: i64[] = [];
     let stream: u8[] = [];
     for _ in 0..runs {
-      let t0 = now_ns();
+      let t0 = clock.unix_nanos();
       stream = deflate.deflate(input);
-      times = times.append(now_ns() - t0);
+      times = times.append(clock.unix_nanos() - t0);
     }
     if let Err(_) = write_file_bytes(argv[4], stream) {
       eprint("fbench: cannot write " + argv[4]);

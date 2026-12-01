@@ -312,8 +312,9 @@ func TestEnforceLogAndClockUniversal(t *testing.T) {
 	srcs := map[string]string{
 		"print":  `function main(): i32 { print("hi"); return 0; }`,
 		"eprint": `function main(): i32 { eprint("hi"); return 0; }`,
-		"clock":  `function main(): i32 { return (now_unix_ms() as i32); }`,
-		"sleep":  `function main(): i32 { sleep_ms(1); return 0; }`,
+		"clock": `import "std/clock";
+function main(): i32 { return (clock.unix_millis() as i32); }`,
+		"sleep": `function main(): i32 { sleep_ms(1); return 0; }`,
 	}
 	for name, src := range srcs {
 		for _, target := range platforms.Targets() {
@@ -432,8 +433,9 @@ func TestEnforceRandomUniversal(t *testing.T) {
 
 func TestEnforceFreestandingGrantsNoHost(t *testing.T) {
 	srcs := map[string]string{
-		"print":  `function main(): i32 { print("hi"); return 0; }`,
-		"clock":  `function main(): i32 { return (now_unix_ms() as i32); }`,
+		"print": `function main(): i32 { print("hi"); return 0; }`,
+		"clock": `import "std/clock";
+function main(): i32 { return (clock.unix_millis() as i32); }`,
 		"env":    `function main(): i32 { let v = env("HOME"); return 0; }`,
 		"args":   `function main(): i32 { let a: string[] = args(); return 0; }`,
 		"random": "import \"std/rand\";\nfunction main(): i32 { return rand.next_i32(); }",

@@ -21,6 +21,7 @@ import "std/result";
 import "./library";
 import "./player";
 import "./tune";
+import "std/clock";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());
@@ -257,7 +258,7 @@ function device(ctx: usize, dir: string, roots: string[], media: Media): player.
     names: (at: string): string[] => names(at),
     is_dir: (path: string): boolean => is_dir(path),
     demo: (): string[] => demo(dir),
-    now: (): i64 => monotonic_ns(),
+    now: (): i64 => clock.monotonic_nanos(),
     dirs: (at: string): string[] => dirs(at),
     keep: (folder: string): void => { let kept = write_file(dir + "/../folder.txt", folder); },
     decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => image.decode_cover(bytes, w, h),
@@ -268,7 +269,7 @@ function device(ctx: usize, dir: string, roots: string[], media: Media): player.
     write_bytes: (path: string, bytes: u8[]): boolean => write_file_bytes(path, bytes).is_ok() || store.write(android.env(ctx), android.activity_object(ctx), path, bytes),
     ask_write: (path: string): boolean => store.ask_write(ctx, path),
     to_back: (): void => android.to_background(ctx),
-    asked: (): tune.Msg[] => of_action(shortcuts.action(ctx), monotonic_ns()),
+    asked: (): tune.Msg[] => of_action(shortcuts.action(ctx), clock.monotonic_nanos()),
     write_text: (path: string, text: string): boolean => write_file(path, text).is_ok(),
     kept: (name: string): u8[] => read(dir + "/../covers/" + name),
     put: (name: string, bytes: u8[]): void => { let kept = write_file_bytes(dir + "/../covers/" + name, bytes); },

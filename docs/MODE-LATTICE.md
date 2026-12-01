@@ -250,18 +250,18 @@ owned counted array; `[T]` (`ast.SliceType`) is a non-owning
 (`ast.StrType`) is the borrowed view of `string`
 (docs/OWNERSHIP-TYPES-PLAN.md Phase A).
 
-Analysis: `slice_escape_diags` in `compiler/checker.fern`, and
-`checkSliceEscapes` / `checkStrEscapes` in the Go oracle's checker —
-reject `return` of a view provably reaching function-local storage: an
+Analysis: `slice_escape_diags` and `e065_diags` in
+`compiler/checker.fern` reject `return` of a view provably reaching function-local storage: an
 array literal or a locally-declared owned array for a `[T]` (E063), a
 local owned `string` for a `str` (E065). Params and receivers are
-caller-owned and safe; literals are immortal. The chase runs through
+caller-owned and safe. Literals are immortal. Only the self-host checker
+implements these rules. The Go checker of the oracle does not (#16331). The chase runs through
 calls: a callee that returns a view of one of its parameters views what
-the caller passed there (`returnViewSummaries`). It also runs into
+the caller passed there (`ViewSum`). It also runs into
 aggregates: a returned struct, tuple, array or enum (`Option` included)
 that carries a view in a field, element or payload is checked view by
 view, so `return H { xs: local[0:2] }` is E063 just as
-`return local[0:2]` is (`view_parts` / `aggregateViewRoots`).
+`return local[0:2]` is (`view_parts`).
 
 Guarantee: a borrowed view never outlives the frame that owns
 its backing store — the one place Fern needs a locality-style

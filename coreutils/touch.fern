@@ -5,6 +5,7 @@ import "./lib/gnu";
 import "std/tz";
 import "./lib/datetime";
 import "./lib/timefmt";
+import "std/clock";
 
 function opt_time(): i32 {
   return 1;
@@ -85,7 +86,7 @@ function ch_mtime(): i32 {
 struct Times { asec: i64, ansec: i64, msec: i64, mnsec: i64, now: boolean }
 
 function now(): Times {
-  let ns = now_ns();
+  let ns = clock.unix_nanos();
   let sec = ns / (1000000000 as i64);
   let nsec = ns % (1000000000 as i64);
   return Times { asec: sec, ansec: nsec, msec: sec, mnsec: nsec, now: true };

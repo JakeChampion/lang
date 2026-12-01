@@ -103,19 +103,22 @@ function main(): i32 { let b: u8[] = rand.bytes(8); return b.len(); }`,
 		},
 		{
 			"monotonic_ns",
-			`function main(): i32 { let a: i64 = monotonic_ns(); if (a > (0 as i64)) { return 1; } return 0; }`,
+			`import "std/clock";
+function main(): i32 { let a: i64 = clock.monotonic_nanos(); if (a > (0 as i64)) { return 1; } return 0; }`,
 			"__fn___fern_monotonic_ns",
 			[]string{"\n__fern_monotonic_ns:"},
 		},
 		{
 			"now_unix_ms",
-			`function main(): i32 { let a: i64 = now_unix_ms(); if (a > (0 as i64)) { return 1; } return 0; }`,
+			`import "std/clock";
+function main(): i32 { let a: i64 = clock.unix_millis(); if (a > (0 as i64)) { return 1; } return 0; }`,
 			"__fn___fern_now_unix_ms",
 			[]string{"\n__fern_now_unix_ms:"},
 		},
 		{
 			"now_ns",
-			`function main(): i32 { let a: i64 = now_ns(); if (a > (0 as i64)) { return 1; } return 0; }`,
+			`import "std/clock";
+function main(): i32 { let a: i64 = clock.unix_nanos(); if (a > (0 as i64)) { return 1; } return 0; }`,
 			"__fn___fern_now_ns",
 			[]string{"\n__fern_now_ns:"},
 		},

@@ -13,8 +13,9 @@ pub struct ExprString { value: string, line: i32, col: i32 }
 pub struct ExprBool { value: boolean, line: i32, col: i32 }
 
 // lit is the literal class of the node. `binary` and `unary` calculate it, so
-// each node comes from one of them. code is `binary_code(op)`.
-pub struct ExprBinary { op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string, lit: i32, code: i32 }
+// each node comes from one of them. code is `binary_code(op)` and sc is
+// `scalar_code(ty)`.
+pub struct ExprBinary { op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string, lit: i32, code: i32, sc: i32 }
 
 // A cast has the op CAST or CHECKED_CAST, and `cast` holds its target type.
 pub struct ExprUnary { op: string, operand: Expr, line: i32, col: i32, ty: string, lit: i32, cast: string }
@@ -89,7 +90,7 @@ const LIT_FLOAT: i32 = 8;
 const LIT_OPERAND: i32 = 16;
 
 pub function binary(op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string): ExprBinary {
-  return ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(op, lit_class(left) & lit_class(right)), code: binary_code(op) };
+  return ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(op, lit_class(left) & lit_class(right)), code: binary_code(op), sc: scalar_code(ty) };
 }
 
 // The codes of the binary operators. Each group is a range, so a test for a
@@ -166,6 +167,65 @@ pub function binary_code(op: string): i32 {
 // The spelling of the operator with the code `code`.
 pub function binary_text(code: i32): string {
   return BINARY_OPS[code];
+}
+
+pub const SC_OTHER: i32 = 0;
+
+pub const SC_CHAR: i32 = 1;
+
+pub const SC_USIZE: i32 = 2;
+
+pub const SC_I64: i32 = 3;
+
+pub const SC_U64: i32 = 4;
+
+pub const SC_I32: i32 = 5;
+
+pub const SC_U8: i32 = 6;
+
+pub const SC_U16: i32 = 7;
+
+pub const SC_I16: i32 = 8;
+
+pub const SC_U32: i32 = 9;
+
+// The integer codes are the range SC_USIZE to SC_U32.
+pub const SC_FIRST_INT: i32 = SC_USIZE;
+
+pub const SC_LAST_INT: i32 = SC_U32;
+
+pub const SC_F64: i32 = 10;
+
+pub const SC_F32: i32 = 11;
+
+// The scalar that a type name is, from its length and its bytes. `width`
+// is the two digits of a name of three bytes: "32" is 13106, "64" is 13876
+// and "16" is 12598.
+pub function scalar_code(t: string): i32 {
+  let n = t.len();
+  if (n == 3) {
+    let width = t[1] as i32 << 8 | t[2] as i32;
+    if (t[0] == b'i') {
+      return if (width == 13106) { SC_I32 } else if (width == 13876) { SC_I64 } else if (width == 12598) { SC_I16 } else { SC_OTHER };
+    }
+    if (t[0] == b'u') {
+      return if (width == 13106) { SC_U32 } else if (width == 13876) { SC_U64 } else if (width == 12598) { SC_U16 } else { SC_OTHER };
+    }
+    if (t[0] == b'f') {
+      return if (width == 13876) { SC_F64 } else if (width == 13106) { SC_F32 } else { SC_OTHER };
+    }
+    return SC_OTHER;
+  }
+  if (n == 2) {
+    return if (t[0] == b'u' && t[1] == b'8') { SC_U8 } else { SC_OTHER };
+  }
+  if (n == 4) {
+    return if (t == "char") { SC_CHAR } else { SC_OTHER };
+  }
+  if (n == 5) {
+    return if (t == "usize") { SC_USIZE } else { SC_OTHER };
+  }
+  return SC_OTHER;
 }
 
 pub function is_order_code(code: i32): boolean {

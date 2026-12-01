@@ -3,6 +3,7 @@ import "./corpus";
 import "std/video/frame";
 import "std/video/qtrle";
 import "std/i32";
+import "std/clock";
 
 function measure(c: corpus.Corpus, own pixels: u32[], frames: i32): i32 {
   let Ok(ready) = corpus.warmup(c, pixels) else {
@@ -11,7 +12,7 @@ function measure(c: corpus.Corpus, own pixels: u32[], frames: i32): i32 {
   pixels = ready;
   let limits = frame.default_limits();
   let checksum = 0u64;
-  let start = monotonic_ns();
+  let start = clock.monotonic_nanos();
   for i in 0..frames {
     let p = c.packets[i % c.packets.len()];
     let Ok(value) = qtrle.decode_into(c.bytes[p.at:p.at + p.bytes], c.format, c.depth, pixels, limits) else {
@@ -20,7 +21,7 @@ function measure(c: corpus.Corpus, own pixels: u32[], frames: i32): i32 {
     pixels = value.pixels;
     checksum += pixels[i % pixels.len()] as u64;
   }
-  let elapsed = monotonic_ns() - start;
+  let elapsed = clock.monotonic_nanos() - start;
   print("{\"frames\":" + frames.to_string() + ",\"checksum\":" + checksum.to_string() + ",\"elapsed_ns\":" + elapsed.to_string() + ",\"allocations\":null}");
   return 0;
 }

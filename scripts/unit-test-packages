@@ -10,25 +10,15 @@
 #   internal/testing/e2ecompiler  test-e2e-selfhost (sharded; >90 min unsharded)
 #   internal/testing/fernsmith    test-fernsmith (fuzz corpus + generator, ~60s)
 #   internal/testing/coreutils    test-coreutils (sharded; ~14m40s unsharded,
-#                                 which was the critical path of the entire CI
-#                                 suite — docs/CI-PERFORMANCE.md)
+#                                 docs/CI-PERFORMANCE.md)
 #
-# internal/testing/e2eharness is NOT excluded, though it once was, on the grounds
-# that it had "no tests of its own worth a lane". It has 22, including the
-# in-process linker parity gates every self-host driver build goes through
-# and TestX86StructuredMatchesText, which docs/TEST-GATES.md names as a
-# gate — and no lane ran any of them (#8470). They take under two seconds
-# in total, so the exclusion was never buying anything.
+# internal/testing/e2eharness stays in this lane. Its tests include the
+# in-process linker parity gates and TestX86StructuredMatchesText, which
+# docs/TEST-GATES.md names as a gate.
 #
-# DERIVED, NOT ENUMERATED — that is the whole point of this file.
-# .github/workflows/test-units.yml used to carry a hand-written list of
-# ./internal/<pkg>/... patterns, with a comment admitting that "an unlisted
-# package is simply never run, silently" and recording three rounds of drift
-# already paid for (internal/{caps,literate,manifest,mvs,pkgcache,sourcelint},
-# then ./cmd/..., then ./internal/native/...). A fourth was live when this
-# script was written: internal/pkg/embed had a test file and no lane ran it.
-#
-# `go list` cannot go stale, so a new package is covered the moment it exists.
+# DERIVED, NOT ENUMERATED. A hand-written list of packages misses a new
+# package with no warning. `go list` cannot go stale, so a new package is
+# covered the moment it exists.
 # The fernsmith workflow owns its subpackages. Other new test subpackages
 # remain in this lane until a dedicated workflow owns them.
 #

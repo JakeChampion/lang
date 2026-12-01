@@ -1,10 +1,12 @@
 // A write accepts samples, with every channel of a frame kept together.
+import "std/clock";
+
 pub function block(samples: [i32], channels: i32, send: ([i32], i32) => i32): i32 {
-  let deadline = monotonic_ns() + 200000000i64;
+  let deadline = clock.monotonic_nanos() + 200000000i64;
   let at = 0;
   let stalled = false;
   while (at < samples.len()) {
-    let left = deadline - monotonic_ns();
+    let left = deadline - clock.monotonic_nanos();
     if (left <= 0i64) {
       return at;
     }

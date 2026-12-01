@@ -4,9 +4,11 @@
 
 
 
+import "std/clock";
+
 function main(): i32 {
-    let a: i64 = now_ns();
-    let b: i64 = now_ns();
+    let a: i64 = clock.unix_nanos();
+    let b: i64 = clock.unix_nanos();
     if (b >= a) { return 8; }
     return 1;
 }

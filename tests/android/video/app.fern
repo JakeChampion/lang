@@ -11,6 +11,7 @@ import "./audio_pcm";
 import "./audio_path";
 import "./content_read";
 import "./audio_content";
+import "std/clock";
 
 pub struct App { ctx: usize, playback: Option[player.Player], fd: i32, content: Option[source.Source], sound: Option[audio_path.State], audio_reader: Option[Reader], content_audio: Option[audio_content.Input], stage: i32, resume_ns: i64, started_ns: i64, done: boolean, lifecycle_pause_ns: Option[i64], lifecycle_was_playing: boolean }
 
@@ -22,7 +23,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 function app_main(ctx: usize): usize {
-  let last = android.run(ctx, App { ctx: ctx, playback: None, fd: -1, content: None, sound: None, audio_reader: None, content_audio: None, stage: 0, resume_ns: 0i64, started_ns: monotonic_ns(), done: false, lifecycle_pause_ns: None, lifecycle_was_playing: false }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => 5);
+  let last = android.run(ctx, App { ctx: ctx, playback: None, fd: -1, content: None, sound: None, audio_reader: None, content_audio: None, stage: 0, resume_ns: 0i64, started_ns: clock.monotonic_nanos(), done: false, lifecycle_pause_ns: None, lifecycle_was_playing: false }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => 5);
   let _ = cleanup(last);
   return 0 as usize;
 }
@@ -92,7 +93,7 @@ function start_file(own s: App, window: android.Window, path: string): App {
     Ok(value) => value, Err(e) => { roundtrip.close_file(fd); return fail(s, e); },
   };
   log.warn("videotest: decoder name=" + p.info.name + " implementation=" + p.info.implementation.to_debug());
-  return App { ...s, playback: Some(p), fd: fd, started_ns: monotonic_ns() };
+  return App { ...s, playback: Some(p), fd: fd, started_ns: clock.monotonic_nanos() };
 }
 
 pub function start_sound(own s: App, own stream: audio_pcm.Stream, own reader: Reader, path: string): App {
@@ -133,9 +134,9 @@ function start_content(own s: App, window: android.Window, uri: string, native_a
   log.warn("videotest: source=content offset=" + src.offset.to_string() + " length=" + src.length.to_string());
   log.warn("videotest: decoder name=" + p.info.name + " implementation=" + p.info.implementation.to_debug());
   if (native_audio) {
-    return start_content_sound(App { ...s, playback: Some(p), content: Some(src), started_ns: monotonic_ns() }, src, 0i64);
+    return start_content_sound(App { ...s, playback: Some(p), content: Some(src), started_ns: clock.monotonic_nanos() }, src, 0i64);
   }
-  return App { ...s, playback: Some(p), content: Some(src), started_ns: monotonic_ns() };
+  return App { ...s, playback: Some(p), content: Some(src), started_ns: clock.monotonic_nanos() };
 }
 
 pub function start_content_sound(own s: App, src: source.Source, media_us: i64): App {
@@ -329,7 +330,7 @@ function advance(own s: App, own p: player.Player, now: i64): App {
 
 function ended(own s: App, own p: player.Player): App {
   if let Some(sound) = s.sound {
-    if (!sound.ready(monotonic_ns())) {
+    if (!sound.ready(clock.monotonic_nanos())) {
       return s;
     }
     report_sound(sound);
@@ -353,13 +354,13 @@ function ended(own s: App, own p: player.Player): App {
   if (p.scheduled_frames + p.dropped_frames != 24i64) {
     return fail(s, frame.Header);
   }
-  log.warn("videotest: playback frames=" + p.scheduled_frames.to_string() + " dropped=" + p.dropped_frames.to_string() + " elapsed_ns=" + (monotonic_ns() - s.started_ns).to_string());
+  log.warn("videotest: playback frames=" + p.scheduled_frames.to_string() + " dropped=" + p.dropped_frames.to_string() + " elapsed_ns=" + (clock.monotonic_nanos() - s.started_ns).to_string());
   log.warn("videotest: roundtrip complete");
   return finish_sound(App { ...s, done: true });
 }
 
 function step(own s: App, e: android.Event): App {
-  return step_at(s, e, monotonic_ns());
+  return step_at(s, e, clock.monotonic_nanos());
 }
 
 pub function step_at(own s: App, e: android.Event, now: i64): App {

@@ -2,6 +2,7 @@ import "std/audio/caf";
 import "std/audio/pcm";
 import "std/bench";
 import "caf_common" as common;
+import "std/clock";
 
 function consume(own state: caf.Cursor, input: [u8], rounds: i32, checksum: u32): Result[(caf.Cursor, u32, i64), pcm.AudioError] {
   let samples = 0i64;
@@ -36,7 +37,7 @@ function main(): i32 {
   };
   let allocs = bench.alloc_count();
   let fresh = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let Ok((_, checksum, samples)) = consume(state, data.encoded, data.rounds, 2166136261u32) else {
     return 1;
   };

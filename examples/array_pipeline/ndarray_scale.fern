@@ -5,6 +5,7 @@ import "std/i32";
 import "std/result";
 import "std/ndarray";
 import "std/string";
+import "std/clock";
 
 @noinline
 function scale(xs: f64[]): ndarray.NdArray[f64] {
@@ -43,9 +44,9 @@ function main(): i32 {
   let elapsed = 0i64;
   let sum = 0i64;
   for _ in 0..rounds {
-    let start = monotonic_ns();
+    let start = clock.monotonic_nanos();
     let out = scale(xs);
-    elapsed += monotonic_ns() - start;
+    elapsed += clock.monotonic_nanos() - start;
     let got = checksum(out);
     if (got != expected) {
       return 2;

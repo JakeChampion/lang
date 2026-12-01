@@ -5,6 +5,7 @@ import "std/time";
 import "./lib/gnu";
 import "./lib/timefmt";
 import "std/tz";
+import "std/clock";
 
 function opt_pages(): i32 {
   return 1;
@@ -1030,7 +1031,7 @@ function page_tail(out: usize, c: Cfg, lines: i32): void {
 struct Job { o: io_buffered.BufWriter, ok: boolean, fatal: boolean }
 
 function now_seconds(): i64 {
-  return now_unix_ms() / (1000 as i64);
+  return clock.unix_millis() / (1000 as i64);
 }
 
 function open_src(c: Cfg, name: string): (Src, boolean) {

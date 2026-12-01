@@ -1,5 +1,6 @@
 import "core/map";
 import "std/test";
+import "std/clock";
 
 function test_entries_sum(): test.TestOutcome {
   let m: Map[i32, i32] = map_new(8);
@@ -175,7 +176,7 @@ function word_key(i: i32, bit: u8, at: i32): string {
 }
 
 function fill_time(n: i32, bit: u8, at: i32): i64 {
-  let t0 = monotonic_ns();
+  let t0 = clock.monotonic_nanos();
   let m: Map[string, i32] = map_new(8);
   for i in 0..n {
     m = m.insert(word_key(i, bit, at), i);
@@ -183,7 +184,7 @@ function fill_time(n: i32, bit: u8, at: i32): i64 {
   if (m.len() != n) {
     return 0 - 1 as i64;
   }
-  return monotonic_ns() - t0;
+  return clock.monotonic_nanos() - t0;
 }
 
 // With keys that have one hash, 8000 inserts took 70 times the ordinary

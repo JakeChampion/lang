@@ -2,6 +2,7 @@ import "std/png";
 import "std/result";
 import "./linear";
 import "./kernel";
+import "std/clock";
 
 pub const SIZE: i32 = 256;
 
@@ -40,7 +41,7 @@ pub function render_reference(z: i32, x: i64, y: i64): Result[Tile, RenderError]
 }
 
 function render_batch(z: i32, x: i64, y: i64, stop: () => boolean, fast: boolean): Result[Tile, RenderError] {
-  let started = now_ns();
+  let started = clock.unix_nanos();
   if (!valid(z, x, y)) {
     return Err(InvalidTile);
   }
@@ -110,7 +111,7 @@ fip function short_orbit(real: f64, imaginary: f64): boolean {
 }
 
 function render_kernel(z: i32, x: i64, y: i64, approximate: boolean, stop: () => boolean): Result[Tile, RenderError] {
-  let started = now_ns();
+  let started = clock.unix_nanos();
   if (stop()) {
     return Err(Cancelled);
   }
@@ -147,8 +148,8 @@ function render_kernel(z: i32, x: i64, y: i64, approximate: boolean, stop: () =>
 }
 
 function finish(pixels: kernel.Pixels, started: i64, stop: () => boolean, fast: boolean): Result[Tile, RenderError] {
-  let compute_ns = now_ns() - started;
-  let color_start = now_ns();
+  let compute_ns = clock.unix_nanos() - started;
+  let color_start = clock.unix_nanos();
   let raw = __alloc_u8(SIZE * ROW_BYTES);
   for row in 0..SIZE {
     if (stop()) {
@@ -160,17 +161,17 @@ function finish(pixels: kernel.Pixels, started: i64, stop: () => boolean, fast: 
       }
     }
   }
-  let color_ns = now_ns() - color_start;
+  let color_ns = clock.unix_nanos() - color_start;
   if (stop()) {
     return Err(Cancelled);
   }
-  let png_start = now_ns();
+  let png_start = clock.unix_nanos();
   let opts = png.options();
   if (fast) {
     opts = png.Options { ...opts, compression: png.Compression.Fast };
   }
   let bytes = png.encode_rgb8_with_options(SIZE, SIZE, raw, opts).map_err((error: png.EncodeError): RenderError => Image(error))?;
-  return Ok(Tile { png: bytes, iterations: pixels.iterations, compute_ns: compute_ns, color_ns: color_ns, png_ns: now_ns() - png_start });
+  return Ok(Tile { png: bytes, iterations: pixels.iterations, compute_ns: compute_ns, color_ns: color_ns, png_ns: clock.unix_nanos() - png_start });
 }
 
 struct EscapeBatch {

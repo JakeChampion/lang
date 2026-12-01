@@ -4,6 +4,7 @@ import "std/io";
 import "std/i32";
 import "std/u32";
 import "std/string";
+import "std/clock";
 
 pub struct Input { encoded: u8[], index: caf.Index, rounds: i32 }
 
@@ -52,7 +53,7 @@ function peak_rss(): i32 {
 }
 
 pub function report(mode: string, input: Input, checksum: u32, samples: i64, started: i64, allocs: i64, fresh: i64): i32 {
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocated = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
   let expected = input.index.information().frames * (input.index.information().format.channels as i64) * (input.rounds as i64);
