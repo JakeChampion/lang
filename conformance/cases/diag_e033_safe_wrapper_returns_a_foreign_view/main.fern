@@ -1,0 +1,19 @@
+// spec: SC-04
+// A safe wrapper cannot return a view of memory that the language does not
+// own, so no view can outlive that owner. No cast forges a view from an
+// address, also inside an unsafe block. The control is
+// `secret_bytes_outlive_their_pages`: the safe wrapper returns an owned copy.
+
+function foreign_view(n: i64): [u8] {
+  unsafe {
+    let addr: i64 = secret_map(n);
+    let view: [u8] = (addr as usize) as [u8];
+    secret_unmap(addr, n);
+    return view;
+  }
+}
+
+function main(): i32 {
+  print(foreign_view(16i64).len());
+  return 0;
+}
