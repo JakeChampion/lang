@@ -24,6 +24,7 @@ changes the code the backend emits — so it goes on the build, not on the run.
 | use-after-free | an `inc`/`dec` touches a quarantined block | `fern-sanitizer: use-after-free (touched a quarantined block)` + backtrace, exit 124 |
 | heap-buffer-overflow | a release finds that the redzone after a block was written | `fern-sanitizer: heap-buffer-overflow (a block was written past its end)` + backtrace, exit 124 |
 | heap-buffer-overflow, between two blocks | a release, an allocation or the census finds that the link record after a redzone was written | `fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)` + backtrace, exit 124 |
+| raw read after free | a raw load reads a word of a block in the quarantine (x86-64 and arm64) | `fern-sanitizer: use-after-free (a released block was read)` + backtrace, exit 124 |
 | misaligned atomic | an `__atomic_*` builtin gets an address that is not a multiple of 8 | `fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of 8)` + backtrace, exit 124 |
 | second context | a context that does not own the heap allocates or releases a block | `fern-sanitizer: second context (a thread or stack that does not own the heap used it)` + backtrace, exit 124 |
 | leak census | `main` returns with live bytes outstanding | `leakcheck: …` summary + `fern-sanitizer: leak <K> bytes in <N> blocks`, then one line for each shape that leaked |
@@ -152,6 +153,15 @@ Real, and the reason this is opt-in:
   up to the end of its class, and its size grows with it. Perceus reuse takes
   only a box of the same size. Thus the words past the size at the release
   still hold the pattern. The leak census counts the request alone.
+- **A shadow map marks the words of each released block** (x86-64 and arm64).
+  It has one byte for each word of the arena and is the last part of the arena
+  mapping: 2 GiB of address space for the default arena of 16 GiB. The kernel
+  backs a page of the map only when a release writes into it. A release into
+  the quarantine sets the bytes of its block, and an eviction clears them. Each
+  raw load calls `__fern_san_rd` first, which reads the byte of its address. A
+  set byte reports `fern-sanitizer: use-after-free (a released block was read)`
+  with exit 124 (the `read-after-free` case of `TestSelfHostQuarantinePolicy`).
+  A read of a block that the quarantine evicted is not found.
 - **A fresh raw block holds the poison pattern.** `__alloc(n)` fills the `n`
   bytes rounded to 8, and `__alloc_u8_uninit(n)` fills its elements. Without
   the fill, a fresh block comes from new pages and reads as zero. Thus a read
@@ -391,9 +401,11 @@ whose reference outlived the count.
   unwritten byte from a byte that holds the pattern, and that needs shadow
   memory, which is not built. A typed box is not filled: the language writes
   each field and each element before a read.
-- **A stale reference that never touches the block again.** The detector fires
-  on the `inc`/`dec`, so a dangling pointer that is only ever *read through*
-  raw-memory builtins is invisible.
+- **A stale reference that never touches the block again, on wasm.** The
+  count detector fires on the `inc`/`dec`. On x86-64 and arm64 the shadow map
+  also finds a raw load from a block in the quarantine. Wasm has no shadow map,
+  so there a dangling pointer that is only *read through* raw-memory builtins
+  reads the poison pattern and no report follows.
 - **A write inside the rounding of a string or an array, or far past a block.** The
   allocator puts the poison in the word that holds the end of each request. A
   raw `__free(p, n)` checks the bytes of that word past `n`, so a raw write in

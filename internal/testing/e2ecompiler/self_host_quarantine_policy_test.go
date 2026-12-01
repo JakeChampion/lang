@@ -63,16 +63,45 @@ const quarantineExitWriteSrc = `function main(): i32 {
 }
 `
 
-// A raw read through a dangling pointer. The quarantine fills the payload
-// of a released block with the poison pattern, so the read sees its low
-// byte, 0xce, and not the byte the block held.
-const quarantinePayloadReadSrc = `function main(): i32 {
+// A raw read through a dangling pointer, spelled READ. A release build reads
+// the stale byte 7 at offset 40, past the link that the free list writes.
+const quarantineReadAfterFreeSrc = `function main(): i32 {
   unsafe {
-    let p: usize = __alloc(64);
-    __store_u8(p + 40, 7);
-    __free(p, 64);
-    print(__load_u8(p + 40).to_string());
+    let p: usize = __alloc(SIZE);
+    __store_u8(p + OFF, 7);
+    __free(p, SIZE);
+    print(READ.to_string());
   }
+  return 0;
+}
+`
+
+// The loads of quarantineReadAfterFreeSrc: each width, the first word of the
+// block, and a byte at an index that is not a constant.
+var quarantineReads = map[string]string{
+	"u8":        "__load_u8(p + OFF)",
+	"i32":       "__load_i32(p + OFF)",
+	"i64":       "__load_i64(p + OFF)",
+	"last-byte": "__load_u8(p + 63)",
+	"word-0":    "(__load_i64(p) - __load_i64(p) + (__load_u8(p + OFF) as i64))",
+	"index":     "__load_u8(p + ((p & 1) + OFF))",
+}
+
+// Blocks that are released, evicted and allocated again. Each read is of a
+// block that the program owns.
+const quarantineReuseReadSrc = `function main(): i32 {
+  let total: i64 = 0;
+  let i: i32 = 0;
+  unsafe {
+    while (i < 40000) {
+      let q: usize = __alloc(64);
+      __store_u8(q + 40, 7);
+      total = total + (__load_u8(q + 40) as i64) + __load_i64(q + 48) - __load_i64(q + 48);
+      __free(q, 64);
+      i = i + 1;
+    }
+  }
+  print(total.to_string());
   return 0;
 }
 `
@@ -456,14 +485,31 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 					t.Fatalf("first byte of the block: exit %d, want a clean run with a balanced census\n%s%s", r.code, r.stdout, r.stderr)
 				}
 			})
-			t.Run("payload-read-after-free", func(t *testing.T) {
-				r := quarantineBuild(t, cli, qemu, target, quarantinePayloadReadSrc, []string{"-sanitize"})
-				if r.code != 0 || strings.TrimSpace(r.stdout) != "206" {
-					t.Fatalf("-sanitize: exit %d, printed %q; want the poison byte 206\n%s", r.code, r.stdout, r.stderr)
+			t.Run("read-after-free", func(t *testing.T) {
+				const report = "fern-sanitizer: use-after-free (a released block was read)"
+				for name, read := range quarantineReads {
+					for _, size := range []string{"64", "8"} {
+						if size == "8" && (name == "last-byte" || name == "i64") {
+							continue
+						}
+						off := map[string]string{"64": "40", "8": "2"}[size]
+						src := strings.ReplaceAll(strings.ReplaceAll(strings.Replace(quarantineReadAfterFreeSrc, "READ", read, 1), "SIZE", size), "OFF", off)
+						r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+						if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
+							t.Fatalf("%s of a %s-byte block: exit %d, want 124 with the report and no output\n%s%s", name, size, r.code, r.stdout, r.stderr)
+						}
+					}
 				}
-				plain := quarantineBuild(t, cli, qemu, target, quarantinePayloadReadSrc, nil)
+				src := strings.ReplaceAll(strings.ReplaceAll(strings.Replace(quarantineReadAfterFreeSrc, "READ", quarantineReads["u8"], 1), "SIZE", "64"), "OFF", "40")
+				plain := quarantineBuild(t, cli, qemu, target, src, nil)
 				if plain.code != 0 || strings.TrimSpace(plain.stdout) != "7" {
 					t.Fatalf("release build: exit %d, printed %q; want the stale byte 7\n%s", plain.code, plain.stdout, plain.stderr)
+				}
+				for _, flags := range [][]string{{"-sanitize", "-quarantine", "1M"}, {"-sanitize"}} {
+					r := quarantineBuild(t, cli, qemu, target, quarantineReuseReadSrc, flags)
+					if r.code != 0 || strings.TrimSpace(r.stdout) != "280000" || strings.Contains(r.stderr, "fern-sanitizer") {
+						t.Fatalf("%v, reads of blocks used again: exit %d, want a clean run that prints 280000\n%s%s", flags, r.code, r.stdout, r.stderr)
+					}
 				}
 			})
 			t.Run("placement", func(t *testing.T) {

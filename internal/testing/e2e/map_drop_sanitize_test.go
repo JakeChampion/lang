@@ -52,7 +52,7 @@ func TestX86_64MapHandleOverReleaseCounted(t *testing.T) {
 
 func TestX86_64SanitizeMapHandleUseAfterFree(t *testing.T) {
 	_, stderr, code := runSanitizeX86_64With(t, mapDoubleDropSrc, uncertified)
-	checkMapDropFinding(t, stderr, code, e2eharness.ExitSanitizer, "fern-sanitizer: use-after-free (touched a quarantined block)")
+	checkMapDropFinding(t, stderr, code, e2eharness.ExitSanitizer, "fern-sanitizer: use-after-free (a released block was read)")
 }
 
 func TestArm64SanitizeMapHandleOverRelease(t *testing.T) {
@@ -62,5 +62,5 @@ func TestArm64SanitizeMapHandleOverRelease(t *testing.T) {
 
 func TestArm64SanitizeMapHandleUseAfterFree(t *testing.T) {
 	_, stderr, code := runSanitizeArm64With(t, mapDoubleDropSrc, uncertified)
-	checkMapDropFinding(t, stderr, code, e2eharness.ExitSanitizer, "fern-sanitizer: use-after-free (touched a quarantined block)")
+	checkMapDropFinding(t, stderr, code, e2eharness.ExitSanitizer, "fern-sanitizer: use-after-free (a released block was read)")
 }
