@@ -187,7 +187,8 @@ function kind_facts(): KindFacts {
   ];
   let three: string[] = ["chmod_at", "arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
   let four: string[] = ["mknod", "chown_at"];
-  let two_io: string[] = ["chmod", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
+  let six: string[] = ["set_file_times", "writer_set_times"];
+  let two_io: string[] = ["chmod", "truncate", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
   let host: string[] = [
     "proc_wait_any",
     "syscall3", "syscall4", "syscall5", "syscall6", "exit", "raw_string", "area",
@@ -208,6 +209,7 @@ function kind_facts(): KindFacts {
   f = listed(f, one, 0, 1, false);
   f = listed(f, three, 0, 3, false);
   f = listed(f, four, 0, 4, false);
+  f = listed(f, six, 0, 6, false);
   f = listed(f, two_io, 0, 2, false);
   f = listed(f, host, 0, 0, true);
   f = listed(f, f64_ops, 4, 0, false);
