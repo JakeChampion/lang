@@ -13761,10 +13761,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    call __fn___fern_" + helper + "\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need("read_link");
-  } else if (o.kind_tag == ir.K_MAP_FILE) {
-    s = s.write("    call __fn___fern_map_file\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("map_file");
   } else if (o.kind_tag == ir.K_MKNOD) {
     s = s.write("    popq %rcx\n    popq %rdx\n    popq %rsi\n    popq %rdi\n");
     s = s.write("    pushq %rcx\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n    call __fn___fern_mknod\n    addq $32, %rsp\n    pushq %rax\n");
@@ -13787,14 +13783,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    call __fn___fern_" + helper + "\n    addq $48, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need(helper);
-  } else if (o.kind_tag == ir.K_STATFS) {
-    s = s.write("    call __fn___fern_statfs\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("statfs");
-  } else if (o.kind_tag == ir.K_MOUNTS) {
-    s = s.write("    call __fn___fern_mounts\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("mounts");
   } else if (o.kind_tag == ir.K_SYSCTL) {
     s = s.write("    call __fn___fern_sysctl\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");
