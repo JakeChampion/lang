@@ -6691,10 +6691,10 @@ struct TokenCopy { insts: SInst[], map: i32[], nvals: i32, last: i32 }
 // One side of the split as one block: each head and the arm that side takes,
 // with fresh results. map gives the value on this side of each value the
 // copied blocks define. last is the id of the block this side enters e from.
-function token_copy(f: SFunc, sp: TokenSplit, defs: SInst[], arms: i32[], tok_value: i32, own insts: SInst[], nvals: i32): TokenCopy {
+function token_copy(f: SFunc, sp: TokenSplit, defs: SInst[], above: SInst[], arms: i32[], tok_value: i32, own insts: SInst[], nvals: i32): TokenCopy {
   let map = util.minus_ones(f.nvals);
   map = map.with(sp.tok, tok_value);
-  let loads = loads_above(f, sp.p);
+  let loads = above;
   let n = nvals;
   let prev = -1;
   for k in 0..sp.heads.len() {
@@ -6839,9 +6839,10 @@ function token_split(f: SFunc, sp: TokenSplit): SFunc {
   }
   let from = f.blocks[sp.p].id;
   let eb = f.blocks[sp.e];
-  let fast = token_copy(f, sp, defs, sp.fast_arms, sp.box, [], f.nvals);
+  let above = loads_above(f, sp.p);
+  let fast = token_copy(f, sp, defs, above, sp.fast_arms, sp.box, [], f.nvals);
   let zero = fast.nvals;
-  let slow = token_copy(f, sp, defs, sp.slow_arms, zero, [SInst { ir_kind: 0, kind_tag: CONST_INT, result: zero, args: [], imm: 0, str: "" }], zero + 1);
+  let slow = token_copy(f, sp, defs, above, sp.slow_arms, zero, [SInst { ir_kind: 0, kind_tag: CONST_INT, result: zero, args: [], imm: 0, str: "" }], zero + 1);
   let join = token_joined(f, sp, region, fast, slow);
   let after = token_renamed(eb, join.map, true);
   let sunk = write_backs(after.insts, join.insts, sp.box, defs, fast.insts);
