@@ -473,7 +473,7 @@ analysis, which is independent, pure, and de-risks the design.
   rebinding locals, **in-place index writes to an `own` array param** (the
   COW unique branch — no copy), and calls to other `fip` functions +
   whitelisted non-allocating builtins (the `len` method and the builtin
-  functions in `fipNonAllocBuiltins`). Rejected: array/tuple/struct
+  functions in `fip_builtin_callees`). Rejected: array/tuple/struct
   /payload-enum literals, string concat/interpolation, writes through a
   non-`own` heap value, and any call not proven allocation-free. Dogfooded by
   std/sort's `sort_i32_inplace_asc/_desc` until #12722 replaced them with

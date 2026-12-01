@@ -257,7 +257,7 @@ precise, which is why the analysis stays vocabulary-agnostic.
 
 **4.7 The analysis cost is nil.** The pass bails before building anything when no
 function in the program declares a clause — the same early-out
-`checkFipFunctions` takes. `PERFORMANCE-RESEARCH.md` objects to effect rows on
+the E053 pass takes. `PERFORMANCE-RESEARCH.md` objects to effect rows on
 the grounds that they force multi-pass typing; this shape does not, because it
 is not part of type checking at all. It is one post-body walk over an AST the
 checker has already produced.
