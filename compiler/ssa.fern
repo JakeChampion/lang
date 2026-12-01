@@ -10987,7 +10987,7 @@ function mask_select_of(defs: SInst[], r: SInst): SInst {
       }
       for k in 0..2 {
         if (same_value(defs, u.args[k], r.args[i])) {
-          return SInst { ir_kind: 0, kind_tag: SELECT, result: r.result, args: [odd, copy_root(defs, u.args[1 - k]), copy_root(defs, r.args[i])], imm: 0, str: "" };
+          return SInst { ir_kind: 0, kind_tag: SELECT, result: r.result, args: [odd, copy_root(defs, u.args[1 - k]), copy_root(defs, r.args[i])], imm: 0, str: "", counted: false };
         }
       }
     }
