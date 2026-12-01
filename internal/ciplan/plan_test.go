@@ -440,3 +440,28 @@ func TestOwnJobTestRejectsTwoOwners(t *testing.T) {
 		t.Fatal("test with two owning workflows was accepted")
 	}
 }
+
+func TestPerfPinFilesSelectOnlyThePerfLane(t *testing.T) {
+	g, err := Load("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{
+		".github/alloc-baseline.txt",
+		".github/certify-baseline.txt",
+		".github/cliff-baseline.txt",
+		".github/perf-baseline-selfhost.txt",
+		".github/perf-baseline.txt",
+		".github/profile-costs-baseline.txt",
+	} {
+		p := g.Select([]string{file})
+		for lane, on := range p.Lanes {
+			if on && lane != "perf" && lane != "test-units" {
+				t.Errorf("%s selects the %s lane", file, lane)
+			}
+		}
+		if p.Full || !p.Lanes["perf"] {
+			t.Errorf("%s: full=%v perf=%v", file, p.Full, p.Lanes["perf"])
+		}
+	}
+}
