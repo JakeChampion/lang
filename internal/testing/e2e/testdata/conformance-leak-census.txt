@@ -1327,6 +1327,7 @@ socket_udp_round_trip                                0
 some_branch                                          0
 sort_strings_delegation_wasm                         0
 split_once                                           0
+spread_literal_keeps_a_field_that_another_value_reads 0
 sso_concat_inline_plus_inline_heap                   0
 sso_concat_inline_plus_inline_inline                 0
 sso_concat_roundtrip_bytes                           0
