@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -128,6 +129,18 @@ func diffCases(t *testing.T) []invocation {
 	w("dd/b", "other\n")
 	w("e1/x", "same\n")
 	w("e2/x", "same\n")
+
+	fifo := filepath.Join(dir, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// One writer for each run: a program that opens the fifo two times
+	// gets no second writer, and does not stop.
+	feedFifo := func(t *testing.T) {
+		go func() {
+			_ = os.WriteFile(fifo, []byte("a\nb\n"), 0o600)
+		}()
+	}
 
 	c := func(name string, args ...string) invocation {
 		return invocation{name: name, args: args, dir: dir}
@@ -287,14 +300,17 @@ func diffCases(t *testing.T) []invocation {
 		in("second file from stdin", "a\nb\nX\n", "a", "-"),
 		in("stdin with labels", "a\nb\nX\n", "-u", "--label", "in", "--label", "file", "-", "a"),
 		in("stdin with itself", "a\n", "-", "-"),
-		in("stdin with itself, side by side", "a\nb\n", "-y", "-", "-"),
-		in("stdin with itself, side by side, no final newline", "a\nb", "-y", "-", "-"),
-		in("stdin with itself, left column", "a\nb\n", "-y", "--left-column", "-", "-"),
+		in("stdin with itself, side by side", "a\nb\n", "-y", "-W", "20", "-", "-"),
+		in("stdin with itself, side by side, left column", "a\nb\n", "-y", "-W", "20", "--left-column", "-", "-"),
 		in("stdin with itself, ifdef", "a\nb\n", "-D", "X", "-", "-"),
-		in("stdin with itself, line format", "a\nb\n", "--line-format=%dn %L", "-", "-"),
-		in("stdin with itself, reported", "a\n", "-s", "-", "-"),
+		in("stdin with itself, line format", "a\nb\n", "--line-format=%L", "-", "-"),
+		in("stdin with itself, identical", "a\nb\n", "-s", "-y", "-W", "20", "-", "-"),
+		in("stdin with itself, binary", "\x00\x01\n", "-y", "-", "-"),
+		{name: "a fifo with itself, side by side", args: []string{"-y", "-W", "20", "fifo", "fifo"}, dir: dir, prepare: feedFifo},
+		{name: "a fifo with itself", args: []string{"-s", "fifo", "fifo"}, dir: dir, prepare: feedFifo},
+		in("stdin with itself, side by side, no final newline", "a\nb", "-y", "-W", "20", "-", "-"),
 		in("stdin with itself, empty", "", "-y", "-", "-"),
-		{name: "stdin from a file with itself, side by side", args: []string{"-y", "-", "-"}, dir: dir, stdinPath: filepath.Join(dir, "a")},
+		{name: "stdin from a file with itself, side by side", args: []string{"-y", "-W", "20", "-", "-"}, dir: dir, stdinPath: filepath.Join(dir, "a")},
 		in("stdin brief", "zzz\n", "-q", "-", "a"),
 		in("stdin binary", "\x00\x01\n", "-", "a"),
 		in("stdin and a directory", "a\n", "-", "dd"),

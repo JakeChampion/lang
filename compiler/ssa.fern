@@ -621,9 +621,19 @@ pub function term_name(id: i32): string {
 }
 
 function rewrite_args(ins: SInst, resolved: i32[]): SInst {
-  let na: i32[] = [];
+  let moved = false;
   for a in ins.args {
     // An argument below zero names no value.
+    if (a >= 0 && resolved[a] != a) {
+      moved = true;
+      break;
+    }
+  }
+  if (!moved) {
+    return ins;
+  }
+  let na: i32[] = [];
+  for a in ins.args {
     na = na.append(if (a >= 0) { resolved[a] } else { a });
   }
   return SInst { ...ins, args: na };

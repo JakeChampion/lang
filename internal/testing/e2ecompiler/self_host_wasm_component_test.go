@@ -1591,7 +1591,7 @@ func TestSelfHostWasmComponentFullIOClock(t *testing.T) {
 
 	fernBin := buildLangBinForInterp(t)
 	progPath := filepath.Join(dir, "prog.fern")
-	src := `function main(): i32 { let t: i64 = now_unix_ms(); if (t > 0) { write("ok\n"); return 0; } return 1; }`
+	src := `import "std/clock"; function main(): i32 { let t: i64 = clock.unix_millis(); if (t > 0) { write("ok\n"); return 0; } return 1; }`
 	if err := os.WriteFile(progPath, []byte(src), 0o644); err != nil {
 		t.Fatalf("write prog: %v", err)
 	}
@@ -1734,7 +1734,7 @@ func TestSelfHostWasmComponentFullIOClockMono(t *testing.T) {
 
 	fernBin := buildLangBinForInterp(t)
 	progPath := filepath.Join(dir, "prog.fern")
-	src := `function main(): i32 { let t: i64 = monotonic_ns(); if (t > 0) { write("ok\n"); return 0; } return 1; }`
+	src := `import "std/clock"; function main(): i32 { let t: i64 = clock.monotonic_nanos(); if (t > 0) { write("ok\n"); return 0; } return 1; }`
 	if err := os.WriteFile(progPath, []byte(src), 0o644); err != nil {
 		t.Fatalf("write prog: %v", err)
 	}

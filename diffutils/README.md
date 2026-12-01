@@ -96,8 +96,6 @@ the binary does:
 - When only `--changed-group-format` is given, the old and new groups
   also use it.
 - In `--palette`, `^?` gives a DEL and then a `?`.
-- `diff - -` compares standard input with itself. The two operands are
-  one stream, and each format shows each line as a common line.
 - GNU diff closes standard input after the comparison that reads it.
   Thus with `--from-file=-` or `--to-file=-`, each subsequent comparison
   that uses standard input fails with "-: Bad file descriptor" and exit
