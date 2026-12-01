@@ -2062,73 +2062,44 @@ pub function struct_local_tag(type_name: string, s: EmitState): Ty {
   return ty_from_name(type_name);
 }
 
-pub struct TyI32 { tag: i32 }
-
-pub struct TyU32 { tag: i32 }
-
-pub struct TyU64 { tag: i32 }
-
-pub struct TyI64 { tag: i32 }
-
-pub struct TyU8 { tag: i32 }
-
-pub struct TyUsize { tag: i32 }
-
-pub struct TyBool { tag: i32 }
-
-pub struct TyString { tag: i32 }
-
-pub struct TyF64 { tag: i32 }
-
-pub struct TyStruct { tag: i32 }
-
-pub struct TyTuple { tag: i32 }
-
-pub struct TyUnknown { tag: i32 }
-
-pub struct TyArray { tag: i32 }
-
-pub struct TyArrayI32 { tag: i32 }
-
-pub struct TyArrayU32 { tag: i32 }
-
-pub struct TyArrayU64 { tag: i32 }
-
-pub struct TyArrayI64 { tag: i32 }
-
-pub struct TyArrayString { tag: i32 }
-
-pub struct TyFnAny { tag: i32 }
-
-pub struct TyMapAny { tag: i32 }
-
-pub struct TyOption { inner: Ty }
-
-pub struct TyResult { inner: Ty }
-
-pub struct TyFn { ret: Ty }
-
-pub struct TyMapStr { val: Ty }
-
-pub struct TyMapI32 { val: Ty }
-
-pub struct TyCell { val: Ty }
-
-pub struct TyStructNamed { name: string }
-
-pub type Ty = TyI32 | TyU8 | TyU32 | TyU64 | TyI64 | TyUsize | TyBool | TyString | TyF64 | TyStruct
-  | TyTuple | TyUnknown | TyArray | TyArrayI32 | TyArrayU32 | TyArrayU64 | TyArrayI64
-  | TyArrayString | TyFnAny | TyMapAny | TyOption | TyResult | TyFn | TyMapStr | TyMapI32
-  | TyCell | TyStructNamed;
+pub enum Ty {
+  TyI32,
+  TyU8,
+  TyU32,
+  TyU64,
+  TyI64,
+  TyUsize,
+  TyBool,
+  TyString,
+  TyF64,
+  TyStruct,
+  TyTuple,
+  TyUnknown,
+  TyArray,
+  TyArrayI32,
+  TyArrayU32,
+  TyArrayU64,
+  TyArrayI64,
+  TyArrayString,
+  TyFnAny,
+  TyMapAny,
+  TyOption(Ty),
+  TyResult(Ty),
+  TyFn(Ty),
+  TyMapStr(Ty),
+  TyMapI32(Ty),
+  TyCell(Ty),
+  TyStructNamed(string),
+}
 
 pub function ty_named(name: string): Ty {
-  return TyStructNamed { name: name };
+  return TyStructNamed(name);
 }
 
 pub function ty_struct_name(t: Ty): string {
   match (t) {
     TyStructNamed(x) => {
-      return x.name;
+      return x;
     },
     _ => {
       return "";
@@ -2137,103 +2108,103 @@ pub function ty_struct_name(t: Ty): string {
 }
 
 pub function ty_i32(): Ty {
-  return TyI32 { tag: 0 };
+  return TyI32;
 }
 
 pub function ty_u32(): Ty {
-  return TyU32 { tag: 0 };
+  return TyU32;
 }
 
 pub function ty_u64(): Ty {
-  return TyU64 { tag: 0 };
+  return TyU64;
 }
 
 pub function ty_i64(): Ty {
-  return TyI64 { tag: 0 };
+  return TyI64;
 }
 
 pub function ty_u8(): Ty {
-  return TyU8 { tag: 0 };
+  return TyU8;
 }
 
 pub function ty_usize(): Ty {
-  return TyUsize { tag: 0 };
+  return TyUsize;
 }
 
 pub function ty_bool(): Ty {
-  return TyBool { tag: 0 };
+  return TyBool;
 }
 
 pub function ty_string(): Ty {
-  return TyString { tag: 0 };
+  return TyString;
 }
 
 pub function ty_f64(): Ty {
-  return TyF64 { tag: 0 };
+  return TyF64;
 }
 
 pub function ty_struct(): Ty {
-  return TyStruct { tag: 0 };
+  return TyStruct;
 }
 
 pub function ty_tuple(): Ty {
-  return TyTuple { tag: 0 };
+  return TyTuple;
 }
 
 pub function ty_unknown(): Ty {
-  return TyUnknown { tag: 0 };
+  return TyUnknown;
 }
 
 pub function ty_array(): Ty {
-  return TyArray { tag: 0 };
+  return TyArray;
 }
 
 pub function ty_array_i32(): Ty {
-  return TyArrayI32 { tag: 0 };
+  return TyArrayI32;
 }
 
 pub function ty_array_u32(): Ty {
-  return TyArrayU32 { tag: 0 };
+  return TyArrayU32;
 }
 
 pub function ty_array_u64(): Ty {
-  return TyArrayU64 { tag: 0 };
+  return TyArrayU64;
 }
 
 pub function ty_array_i64(): Ty {
-  return TyArrayI64 { tag: 0 };
+  return TyArrayI64;
 }
 
 pub function ty_array_string(): Ty {
-  return TyArrayString { tag: 0 };
+  return TyArrayString;
 }
 
 pub function ty_map_any(): Ty {
-  return TyMapAny { tag: 0 };
+  return TyMapAny;
 }
 
 pub function ty_option(x: Ty): Ty {
-  return TyOption { inner: x };
+  return TyOption(x);
 }
 
 pub function ty_result(x: Ty): Ty {
-  return TyResult { inner: x };
+  return TyResult(x);
 }
 
 pub function ty_fn(x: Ty): Ty {
-  return TyFn { ret: x };
+  return TyFn(x);
 }
 
 pub function ty_map_str(x: Ty): Ty {
-  return TyMapStr { val: x };
+  return TyMapStr(x);
 }
 
 pub function ty_map_i32(x: Ty): Ty {
-  return TyMapI32 { val: x };
+  return TyMapI32(x);
 }
 
 pub function ty_cell(x: Ty): Ty {
-  return TyCell { val: x };
+  return TyCell(x);
 }
 
 pub function is_cell(t: Ty): boolean {
@@ -2250,7 +2221,7 @@ pub function is_cell(t: Ty): boolean {
 pub function cell_val(t: Ty): Ty {
   match (t) {
     TyCell(x) => {
-      return x.val;
+      return x;
     },
     _ => {
       return ty_unknown();
@@ -2260,64 +2231,64 @@ pub function cell_val(t: Ty): Ty {
 
 pub function ty_ord(t: Ty): i32 {
   match (t) {
-    TyI32(_) => {
+    TyI32 => {
       return 0;
     },
-    TyU32(_) => {
+    TyU32 => {
       return 1;
     },
-    TyU64(_) => {
+    TyU64 => {
       return 2;
     },
-    TyI64(_) => {
+    TyI64 => {
       return 3;
     },
-    TyUsize(_) => {
+    TyUsize => {
       return 4;
     },
-    TyBool(_) => {
+    TyBool => {
       return 5;
     },
-    TyString(_) => {
+    TyString => {
       return 6;
     },
-    TyF64(_) => {
+    TyF64 => {
       return 7;
     },
-    TyStruct(_) => {
+    TyStruct => {
       return 8;
     },
-    TyTuple(_) => {
+    TyTuple => {
       return 9;
     },
-    TyUnknown(_) => {
+    TyUnknown => {
       return 10;
     },
-    TyArray(_) => {
+    TyArray => {
       return 11;
     },
-    TyArrayI32(_) => {
+    TyArrayI32 => {
       return 12;
     },
-    TyArrayU32(_) => {
+    TyArrayU32 => {
       return 13;
     },
-    TyArrayU64(_) => {
+    TyArrayU64 => {
       return 14;
     },
-    TyArrayI64(_) => {
+    TyArrayI64 => {
       return 15;
     },
-    TyArrayString(_) => {
+    TyArrayString => {
       return 16;
     },
-    TyFnAny(_) => {
+    TyFnAny => {
       return 17;
     },
-    TyU8(_) => {
+    TyU8 => {
       return 27;
     },
-    TyMapAny(_) => {
+    TyMapAny => {
       return 18;
     },
     TyOption(_) => {
@@ -2349,22 +2320,22 @@ pub function ty_ord(t: Ty): i32 {
 
 pub function is_int_tag(t: Ty): boolean {
   match (t) {
-    TyI32(_) => {
+    TyI32 => {
       return true;
     },
-    TyU32(_) => {
+    TyU32 => {
       return true;
     },
-    TyU64(_) => {
+    TyU64 => {
       return true;
     },
-    TyI64(_) => {
+    TyI64 => {
       return true;
     },
-    TyUsize(_) => {
+    TyUsize => {
       return true;
     },
-    TyU8(_) => {
+    TyU8 => {
       return true;
     },
     _ => {
@@ -2375,16 +2346,16 @@ pub function is_int_tag(t: Ty): boolean {
 
 pub function is_int_array_tag(t: Ty): boolean {
   match (t) {
-    TyArrayI32(_) => {
+    TyArrayI32 => {
       return true;
     },
-    TyArrayU32(_) => {
+    TyArrayU32 => {
       return true;
     },
-    TyArrayU64(_) => {
+    TyArrayU64 => {
       return true;
     },
-    TyArrayI64(_) => {
+    TyArrayI64 => {
       return true;
     },
     _ => {
@@ -2395,7 +2366,7 @@ pub function is_int_array_tag(t: Ty): boolean {
 
 pub function is_map(t: Ty): boolean {
   match (t) {
-    TyMapAny(_) => {
+    TyMapAny => {
       return true;
     },
     TyMapStr(_) => {
@@ -2448,7 +2419,7 @@ pub function is_fn(t: Ty): boolean {
     TyFn(_) => {
       return true;
     },
-    TyFnAny(_) => {
+    TyFnAny => {
       return true;
     },
     _ => {
@@ -2459,7 +2430,7 @@ pub function is_fn(t: Ty): boolean {
 
 pub function ty_is_i32(t: Ty): boolean {
   match (t) {
-    TyI32(_) => {
+    TyI32 => {
       return true;
     },
     _ => {
@@ -2470,7 +2441,7 @@ pub function ty_is_i32(t: Ty): boolean {
 
 pub function ty_is_u8(t: Ty): boolean {
   match (t) {
-    TyU8(_) => {
+    TyU8 => {
       return true;
     },
     _ => {
@@ -2481,7 +2452,7 @@ pub function ty_is_u8(t: Ty): boolean {
 
 pub function ty_is_bool(t: Ty): boolean {
   match (t) {
-    TyBool(_) => {
+    TyBool => {
       return true;
     },
     _ => {
@@ -2492,7 +2463,7 @@ pub function ty_is_bool(t: Ty): boolean {
 
 pub function ty_is_string(t: Ty): boolean {
   match (t) {
-    TyString(_) => {
+    TyString => {
       return true;
     },
     _ => {
@@ -2503,7 +2474,7 @@ pub function ty_is_string(t: Ty): boolean {
 
 pub function ty_is_f64(t: Ty): boolean {
   match (t) {
-    TyF64(_) => {
+    TyF64 => {
       return true;
     },
     _ => {
@@ -2514,7 +2485,7 @@ pub function ty_is_f64(t: Ty): boolean {
 
 pub function ty_is_unknown(t: Ty): boolean {
   match (t) {
-    TyUnknown(_) => {
+    TyUnknown => {
       return true;
     },
     _ => {
@@ -2525,7 +2496,7 @@ pub function ty_is_unknown(t: Ty): boolean {
 
 pub function ty_is_array(t: Ty): boolean {
   match (t) {
-    TyArray(_) => {
+    TyArray => {
       return true;
     },
     _ => {
@@ -2536,7 +2507,7 @@ pub function ty_is_array(t: Ty): boolean {
 
 pub function ty_is_array_i32(t: Ty): boolean {
   match (t) {
-    TyArrayI32(_) => {
+    TyArrayI32 => {
       return true;
     },
     _ => {
@@ -2547,7 +2518,7 @@ pub function ty_is_array_i32(t: Ty): boolean {
 
 pub function ty_is_array_u32(t: Ty): boolean {
   match (t) {
-    TyArrayU32(_) => {
+    TyArrayU32 => {
       return true;
     },
     _ => {
@@ -2558,7 +2529,7 @@ pub function ty_is_array_u32(t: Ty): boolean {
 
 pub function ty_is_array_u64(t: Ty): boolean {
   match (t) {
-    TyArrayU64(_) => {
+    TyArrayU64 => {
       return true;
     },
     _ => {
@@ -2569,7 +2540,7 @@ pub function ty_is_array_u64(t: Ty): boolean {
 
 pub function ty_is_array_i64(t: Ty): boolean {
   match (t) {
-    TyArrayI64(_) => {
+    TyArrayI64 => {
       return true;
     },
     _ => {
@@ -2580,7 +2551,7 @@ pub function ty_is_array_i64(t: Ty): boolean {
 
 pub function ty_is_array_string(t: Ty): boolean {
   match (t) {
-    TyArrayString(_) => {
+    TyArrayString => {
       return true;
     },
     _ => {
@@ -2592,7 +2563,7 @@ pub function ty_is_array_string(t: Ty): boolean {
 pub function option_inner(t: Ty): Ty {
   match (t) {
     TyOption(x) => {
-      return x.inner;
+      return x;
     },
     _ => {
       return ty_unknown();
@@ -2603,7 +2574,7 @@ pub function option_inner(t: Ty): Ty {
 pub function result_inner(t: Ty): Ty {
   match (t) {
     TyResult(x) => {
-      return x.inner;
+      return x;
     },
     _ => {
       return ty_unknown();
@@ -2614,7 +2585,7 @@ pub function result_inner(t: Ty): Ty {
 pub function fn_ret(t: Ty): Ty {
   match (t) {
     TyFn(x) => {
-      return x.ret;
+      return x;
     },
     _ => {
       return ty_unknown();
@@ -2625,10 +2596,10 @@ pub function fn_ret(t: Ty): Ty {
 pub function map_val(t: Ty): Ty {
   match (t) {
     TyMapStr(x) => {
-      return x.val;
+      return x;
     },
     TyMapI32(x) => {
-      return x.val;
+      return x;
     },
     _ => {
       return ty_unknown();
@@ -2638,86 +2609,86 @@ pub function map_val(t: Ty): Ty {
 
 pub function ty_tag(t: Ty): string {
   match (t) {
-    TyI32(_) => {
+    TyI32 => {
       return "i32";
     },
-    TyU32(_) => {
+    TyU32 => {
       return "u32";
     },
-    TyU64(_) => {
+    TyU64 => {
       return "u64";
     },
-    TyI64(_) => {
+    TyI64 => {
       return "i64";
     },
-    TyU8(_) => {
+    TyU8 => {
       return "u8";
     },
-    TyUsize(_) => {
+    TyUsize => {
       return "usize";
     },
-    TyBool(_) => {
+    TyBool => {
       return "bool";
     },
-    TyString(_) => {
+    TyString => {
       return "string";
     },
-    TyF64(_) => {
+    TyF64 => {
       return "f64";
     },
-    TyStruct(_) => {
+    TyStruct => {
       return "struct";
     },
-    TyTuple(_) => {
+    TyTuple => {
       return "tuple";
     },
-    TyUnknown(_) => {
+    TyUnknown => {
       return "unknown";
     },
-    TyArray(_) => {
+    TyArray => {
       return "array";
     },
-    TyArrayI32(_) => {
+    TyArrayI32 => {
       return "array_i32";
     },
-    TyArrayU32(_) => {
+    TyArrayU32 => {
       return "array_u32";
     },
-    TyArrayU64(_) => {
+    TyArrayU64 => {
       return "array_u64";
     },
-    TyArrayI64(_) => {
+    TyArrayI64 => {
       return "array_i64";
     },
-    TyArrayString(_) => {
+    TyArrayString => {
       return "array_string";
     },
-    TyFnAny(_) => {
+    TyFnAny => {
       return "fn";
     },
-    TyMapAny(_) => {
+    TyMapAny => {
       return "map";
     },
     TyOption(x) => {
-      return "option:" + ty_tag(x.inner);
+      return "option:" + ty_tag(x);
     },
     TyResult(x) => {
-      return "result:" + ty_tag(x.inner);
+      return "result:" + ty_tag(x);
     },
     TyFn(x) => {
-      return "fn_" + ty_tag(x.ret);
+      return "fn_" + ty_tag(x);
     },
     TyMapStr(x) => {
-      return "map:" + ty_tag(x.val);
+      return "map:" + ty_tag(x);
     },
     TyMapI32(x) => {
-      return "mapI:" + ty_tag(x.val);
+      return "mapI:" + ty_tag(x);
     },
     TyCell(x) => {
-      return "cell:" + ty_tag(x.val);
+      return "cell:" + ty_tag(x);
     },
     TyStructNamed(x) => {
-      return x.name;
+      return x;
     }
   }
 }
@@ -2727,7 +2698,7 @@ pub function ty_eq(a: Ty, b: Ty): boolean {
     TyOption(x) => {
       match (b) {
         TyOption(y) => {
-          return ty_eq(x.inner, y.inner);
+          return ty_eq(x, y);
         },
         _ => {
           return false;
@@ -2737,7 +2708,7 @@ pub function ty_eq(a: Ty, b: Ty): boolean {
     TyResult(x) => {
       match (b) {
         TyResult(y) => {
-          return ty_eq(x.inner, y.inner);
+          return ty_eq(x, y);
         },
         _ => {
           return false;
@@ -2747,7 +2718,7 @@ pub function ty_eq(a: Ty, b: Ty): boolean {
     TyFn(x) => {
       match (b) {
         TyFn(y) => {
-          return ty_eq(x.ret, y.ret);
+          return ty_eq(x, y);
         },
         _ => {
           return false;
@@ -2757,7 +2728,7 @@ pub function ty_eq(a: Ty, b: Ty): boolean {
     TyMapStr(x) => {
       match (b) {
         TyMapStr(y) => {
-          return ty_eq(x.val, y.val);
+          return ty_eq(x, y);
         },
         _ => {
           return false;
@@ -2767,7 +2738,7 @@ pub function ty_eq(a: Ty, b: Ty): boolean {
     TyMapI32(x) => {
       match (b) {
         TyMapI32(y) => {
-          return ty_eq(x.val, y.val);
+          return ty_eq(x, y);
         },
         _ => {
           return false;
@@ -2777,7 +2748,7 @@ pub function ty_eq(a: Ty, b: Ty): boolean {
     TyCell(x) => {
       match (b) {
         TyCell(y) => {
-          return ty_eq(x.val, y.val);
+          return ty_eq(x, y);
         },
         _ => {
           return false;
@@ -2787,7 +2758,7 @@ pub function ty_eq(a: Ty, b: Ty): boolean {
     TyStructNamed(x) => {
       match (b) {
         TyStructNamed(y) => {
-          return x.name == y.name;
+          return x == y;
         },
         _ => {
           return false;
@@ -2926,31 +2897,31 @@ pub function tuple_ret_tag_at(tt: string, idx: i32): Ty {
 pub function ty_friendly(t: Ty): string {
   match (t) {
     TyOption(x) => {
-      return "Option[" + ty_friendly(x.inner) + "]";
+      return "Option[" + ty_friendly(x) + "]";
     },
     TyResult(x) => {
-      return "Result[" + ty_friendly(x.inner) + ", _]";
+      return "Result[" + ty_friendly(x) + ", _]";
     },
-    TyArrayI32(_) => {
+    TyArrayI32 => {
       return "i32[]";
     },
-    TyArrayU32(_) => {
+    TyArrayU32 => {
       return "u32[]";
     },
-    TyArrayU64(_) => {
+    TyArrayU64 => {
       return "u64[]";
     },
-    TyArrayI64(_) => {
+    TyArrayI64 => {
       return "i64[]";
     },
-    TyArrayString(_) => {
+    TyArrayString => {
       return "string[]";
     },
-    TyBool(_) => {
+    TyBool => {
       return "boolean";
     },
     TyStructNamed(x) => {
-      return x.name;
+      return x;
     },
     _ => {
       return ty_tag(t);
