@@ -147,7 +147,7 @@ would want to maintain.
 ### A `fip` call graph must be `fip` all the way down
 
 `fip` may only call `fip` (E053), and `fbip` may only call `fip` or `fbip`. Both
-may also call the builtins that allocate nothing (`fipNonAllocBuiltins`: the
+may also call the builtins that allocate nothing (`fip_builtin_callees`: the
 byte-scan kernels, the bit counts, `__ptr_width`, the heap counters and
 `monotonic_ns`). In practice this is fine: read-only helpers take their arrays borrowed and carry
 the annotation, and the capacity constants are `fip` functions. It is worth

@@ -181,15 +181,16 @@ Surface: `fip function` / `fbip function` / graded `fip(n)` /
 `fbip(n)`, contextual modifiers (`ast.FuncDecl.Fip` ast.go:2647,
 `Fbip` ast.go:2658, `FipAllowance` ast.go:2664).
 
-Native analysis: `checkFipFunctions`
-(`internal/check/checker/checker.go:6730`), a program-level default-
-deny AST walk over each `fip`/`fbip` body. Rejected with E053:
+Analysis: `e053_diags` (`compiler/checker.fern`), a default-deny
+AST walk over each `fip`/`fbip` body. Only the self-host checker
+implements it. The Go checker of the oracle does not (#16331).
+Rejected with E053:
 array literals, f-strings and string concat, methods off the
-whitelist (`fipNonAllocMethods` = `{len}`; plus `.with(i,v)` on an
+whitelist (`len`; plus `.with(i,v)` on an
 `own` array root — the COW unique-in-place branch), calls to
 non-`fip` functions (fip may call only fip; fbip may call
 fip|fbip), indirect calls, and writes whose root is not an `own`
-param (`fipWriteAllocates`).
+param.
 
 Constructor shapes — struct / tuple literals and payload-carrying
 variant construction — are admitted in EVERY tier, `fip` included
