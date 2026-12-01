@@ -7,7 +7,8 @@ func ReactorSignalProbe(mode string) string {
 }
 `
 	if mode == "native" {
-		deliver = `function deliver(): i32 {
+		deliver = `import "std/clock";
+function deliver(): i32 {
     let child: i32 = proc_fork();
     if (child == 0) {
         proc_exec("/bin/sh", ["-c", "kill -USR1 $PPID"]);
@@ -32,7 +33,7 @@ function parent_exit(drv: async.RealDriver): i32 {
     let child: i32 = proc_fork();
     if (child == 0) {
         if (proc_fork() == 0) { exit(watcher(port)); }
-        sleep_ms(1000 as i64);
+        clock.sleep_millis(1000 as i64);
         exit(0);
     }
     if (child < 0 || proc_waitpid(child) != 0) { return 2; }

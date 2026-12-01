@@ -3832,11 +3832,11 @@ function call_host_wait(name: string, args: Value[]): Value {
     return v_int(poll(arg_i32s(args, 0), arg_i32(args, 1)));
   }
   if (name == "sleep_ms") {
-    sleep_ms(arg_i64(args, 0));
+    clock.sleep_millis(arg_i64(args, 0));
     return v_void();
   }
   if (name == "sleep_ns") {
-    sleep_ns(arg_i64(args, 0));
+    clock.sleep_nanos(arg_i64(args, 0));
     return v_void();
   }
   return v_err("undefined function: " + name);
@@ -3847,8 +3847,8 @@ function call_host_clock(name: string, args: Value[]): Value {
     "now_unix_ms" => v_int64(clock.unix_millis()),
     "now_ns" => v_int64(clock.unix_nanos()),
     "monotonic_ns" => v_int64(clock.monotonic_nanos()),
-    "clock_resolution" => v_int64(clock_resolution()),
-    "clock_set" => void_result_value(clock_set(arg_i64(args, 0), arg_i64(args, 1))),
+    "clock_resolution" => v_int64(clock.resolution_nanos()),
+    "clock_set" => void_result_value(clock.set(arg_i64(args, 0), arg_i64(args, 1))),
     _ => v_err("undefined function: " + name),
   };
 }

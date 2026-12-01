@@ -99,8 +99,9 @@ func buildSandboxedPath(t *testing.T, srcPath string, sandbox bool, patch func(s
 var seccompStatusRe = regexp.MustCompile(`(?m)^Seccomp:\s*(\d+)`)
 
 func TestSeccompFilterIsLoadedAtRuntime(t *testing.T) {
-	const sleeper = `function main(): i32 {
-    sleep_ms(1500);
+	const sleeper = `import "std/clock";
+function main(): i32 {
+    clock.sleep_millis(1500);
     return 0;
 }`
 	for _, tc := range []struct {
@@ -203,7 +204,8 @@ function main(): i32 {
     if (port <= 0) { return 2; }
     return 0;
 }`},
-		{"caught signal", `function main(): i32 {
+		{"caught signal", `import "std/clock";
+function main(): i32 {
     if (signal_catch(10) != 0) { return 1; }
     match (set_process_group(0, 0)) {
         Ok(_) => {},
@@ -219,7 +221,7 @@ function main(): i32 {
             print("caught");
             return 0;
         }
-        sleep_ms(1 as i64);
+        clock.sleep_millis(1 as i64);
         n = n + 1;
     }
     return 4;
