@@ -86,6 +86,17 @@ GNU diff does. The messages, such as "Only in", come after all the pages.
 On WASI, `-l` fails with "could not be invoked", because WASI cannot
 start a process.
 
+An error on the open of a file is the trouble of one comparison. A read
+error ends the run with exit status 2, as in GNU diff. diff3 and sdiff then
+report that their diff failed.
+
+A standard stream that is closed at the start gets a device on which each
+read or write fails. gnulib's `xstdopen` does the same in the four GNU
+programs. Standard input gets `/dev/full`, opened write-only, or `/dev/null`
+where there is no `/dev/full`. Standard output and standard error get
+`/dev/null`, opened read-only. Thus `cmp` with a closed standard output
+finds the null device and writes nothing.
+
 GNU diff 3.10 differs from its manual in some places. The port does as
 the binary does:
 

@@ -26,6 +26,7 @@ type invocation struct {
 	stdin                 string
 	timeout               time.Duration
 	stdinPath             string
+	stdinClosed           bool
 	stdoutPath            string
 	stdoutFile            string
 	follow                []followStep
@@ -663,6 +664,12 @@ func (inv invocation) run(t *testing.T, bin, argv0 string) outcome {
 	}
 	defer applyMask(inv.umask)()
 	cmd.Stdin = strings.NewReader(inv.stdin)
+	if inv.stdinClosed {
+		if inv.stdin != "" || inv.stdinPath != "" || inv.ttyIn {
+			t.Fatalf("%s %s: stdinClosed and another fd 0 mode both claim it", bin, quoteArgs(inv.args))
+		}
+		cmd.Stdin = (*os.File)(nil)
+	}
 	if inv.ttyIn && inv.stdinPath != "" {
 		t.Fatalf("%s %s: ttyIn and stdinPath both claim fd 0", bin, quoteArgs(inv.args))
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -342,6 +343,29 @@ func diffCases(t *testing.T) []invocation {
 		c("operands after a double dash", "--", "a", "b"),
 		{name: "full stdout", args: []string{"a", "b"}, dir: dir, stdout: stdoutFull},
 		{name: "full stdout when identical and reported", args: []string{"-s", "a", "a2"}, dir: dir, stdout: stdoutFull},
+		{name: "closed stdin as both operands", args: []string{"-", "-"}, dir: dir, stdinClosed: true},
+		{name: "closed stdin as both operands, reported", args: []string{"-s", "-", "-"}, dir: dir, stdinClosed: true},
+		{name: "closed stdin as both operands, side by side", args: []string{"-y", "-", "-"}, dir: dir, stdinClosed: true},
+		{name: "closed stdin as the from-file", args: []string{"--from-file=-", "a", "b"}, dir: dir, stdinClosed: true},
+		{name: "closed stdin as the to-file", args: []string{"--to-file=-", "a", "b"}, dir: dir, stdinClosed: true},
+		{name: "closed stdin as a new file", args: []string{"-N", "-", "a"}, dir: dir, stdinClosed: true},
+		{name: "closed stdin as the second new file", args: []string{"-N", "a", "-"}, dir: dir, stdinClosed: true},
+		{name: "closed stdin as one operand", args: []string{"-", "a"}, dir: dir, stdinClosed: true},
+		{name: "closed stdin that no operand reads", args: []string{"a", "b"}, dir: dir, stdinClosed: true},
+		{name: "closed stdout", args: []string{"a", "b"}, dir: dir, stdout: stdoutClosed},
+		{name: "closed stdout when identical", args: []string{"a", "a2"}, dir: dir, stdout: stdoutClosed},
+	}
+	if runtime.GOOS == "linux" {
+		const unreadable = "/proc/self/mem"
+		cases = append(cases,
+			c("read error ends a from-file run", "--from-file=a", unreadable, "b"),
+			c("read error ends a to-file run", "--to-file=a", "b", unreadable, "empty"),
+			c("read error after the output of a comparison", "--from-file=a", "b", unreadable, "empty"),
+			c("read error in the first operand", unreadable, "a"),
+			c("read error and a missing file", unreadable, "nosuch"),
+			c("missing file and a read error", "nosuch", unreadable),
+			c("read error under brief", "-q", "a", unreadable),
+		)
 	}
 	if rawByteNamesHeld(t) {
 		diffMkdir(t, dir, "raw1", "raw2")

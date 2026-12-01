@@ -48,6 +48,46 @@ pub function error(msg: string): void {
   eprint(prog() + ": " + msg);
 }
 
+function is_closed(st: Result[FileStat, IoError]): boolean {
+  return match (st) {
+    Ok(_) => false,
+    Err(e) => errno.of(e) == errno.EBADF,
+  };
+}
+
+// gnulib's xstdopen: a standard stream that is closed at the start gets a
+// device on which each read or write fails.
+pub function stdopen(): void {
+  if (is_closed(stdin().stat())) {
+    match (open_writer_with("/dev/full", 0)) {
+      Ok(w) => stand_in_writer(w),
+      Err(_) => {
+        if let Ok(w) = open_writer_with("/dev/null", 0) {
+          stand_in_writer(w);
+        }
+      }
+    }
+  }
+  if (is_closed(stdout().stat())) {
+    stand_in_reader(1);
+  }
+  if (is_closed(stderr().stat())) {
+    stand_in_reader(2);
+  }
+}
+
+function stand_in_writer(own w: Writer): void {
+  let _ = w.dup_onto(0);
+  let _ = w.close();
+}
+
+function stand_in_reader(fd: i32): void {
+  if let Ok(r) = open_reader("/dev/null") {
+    let _ = r.dup_onto(fd);
+    let _ = r.close();
+  }
+}
+
 // Like GNU error(), these flush stdout first and ignore a failure there: the
 // writer keeps it, and close_stdout reports it.
 pub function error_out(o: io_buffered.BufWriter, msg: string): io_buffered.BufWriter {
