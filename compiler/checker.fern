@@ -26505,7 +26505,8 @@ function lu_field_dies(fx: LuFn, call: ast.Expr, fa: ast.ExprFieldAccess, q: ast
   if (util.has_str(fx.facts.defer_bare, q.name) || util.has_str(fx.facts.defer_fields, q.name + "." + fa.field)) {
     return false;
   }
-  if (!fx.interp && lu_within_literal_base(site.stmts[site.idx], q.name, call)) {
+  let base = lu_literal_base(site.stmts[site.idx], q.name, fa.field, call);
+  if (base.found && (!fx.interp || base.copies)) {
     return false;
   }
   return lu_field_path_dead(fx, site, q, fa.field, replaced);
@@ -26799,7 +26800,9 @@ function lu_replaces(f: LuFacts, line: i32, col: i32, field: string): boolean {
   return false;
 }
 
-struct LuLitBase { name: string, call: ast.Expr, found: boolean }
+// A struct literal based on name that holds call. copies: the literal does not
+// write field, so its base reads name.field after the field values.
+struct LuLitBase { name: string, field: string, call: ast.Expr, found: boolean, copies: boolean }
 
 function lu_lit_base_stmt(st: ast.Stmt, own a: LuLitBase): LuLitBase {
   return a;
@@ -26811,15 +26814,14 @@ function lu_lit_base_expr(e: ast.Expr, own a: LuLitBase): LuLitBase {
   }
   if let ast.ExprStructLit(sl) = e {
     if (sl.has_base && ow_ident_name(sl.base) == a.name) {
-      return LuLitBase { ...a, found: lu_holds_call(e, a.call) };
+      return LuLitBase { ...a, found: lu_holds_call(e, a.call), copies: !util.has_str(sl.field_names, a.field) };
     }
   }
   return a;
 }
 
-function lu_within_literal_base(st: ast.Stmt, name: string, call: ast.Expr): boolean {
-  let a = astwalk.fold_stmt_nodes(st, LuLitBase { name: name, call: call, found: false }, lu_lit_base_stmt, lu_lit_base_expr, astwalk.descend_all);
-  return a.found;
+function lu_literal_base(st: ast.Stmt, name: string, field: string, call: ast.Expr): LuLitBase {
+  return astwalk.fold_stmt_nodes(st, LuLitBase { name: name, field: field, call: call, found: false, copies: false }, lu_lit_base_stmt, lu_lit_base_expr, astwalk.descend_all);
 }
 
 // The call a search looks for, by its position, and whether it was found.
