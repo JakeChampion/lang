@@ -123,7 +123,7 @@ function main(): i32 {
 				if len(flags) > 0 {
 					assertBalancedCensus(t, string(out))
 					for _, bad := range []struct{ arg, report string }{
-						{"double-drop", "use-after-free (touched a quarantined block)"},
+						{"double-drop", "use-after-free (a released block was read)"},
 						{"zero-count", "rc over-release (double free)"},
 					} {
 						run := exec.CommandContext(ctx, bin, bad.arg)
