@@ -1,30 +1,30 @@
 import "std/test";
-import "std/num" as num;
+import "std/array";
 import "core/iter" as iter;
 
 function test_sum_with(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4];
-  return test.assert_eq(num.sum_with(xs, 0), 10);
+  return test.assert_eq(xs.sum_with(0), 10);
 }
 
 function test_product_with(): test.TestOutcome {
   let xs: i32[] = [2, 3, 4];
-  return test.assert_eq(num.product_with(xs, 1), 24);
+  return test.assert_eq(xs.product_with(1), 24);
 }
 
 function test_sum(): test.TestOutcome {
   let xs: i32[] = [5, 10, 15];
-  return test.assert_eq(num.sum(xs), 30);
+  return test.assert_eq(xs.sum(), 30);
 }
 
 function test_product(): test.TestOutcome {
   let xs: i32[] = [2, 5, 10];
-  return test.assert_eq(num.product(xs), 100);
+  return test.assert_eq(xs.product(), 100);
 }
 
 function test_sum_empty(): test.TestOutcome {
   let xs: i32[] = [];
-  return test.assert_eq(num.sum(xs), 0);
+  return test.assert_eq(xs.sum(), 0);
 }
 
 function test_sum_iter(): test.TestOutcome {
