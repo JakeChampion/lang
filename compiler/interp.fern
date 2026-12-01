@@ -218,7 +218,7 @@ function coerce_int_width(val: Value, type_name: string): Value {
 // coerce_scalar is coerce_int_width with the scalar code `k` of `type_name`.
 function coerce_scalar(val: Value, k: i32, type_name: string): Value {
   if (k == ast.SC_OTHER) {
-    return if (type_name.len() == 0) { val } else { coerce_to_declared(val, type_name) };
+    return if (type_name.len() > 0 && takes_shape(val)) { coerce_to_declared(val, type_name, no_types()) } else { val };
   }
   if (k == ast.SC_CHAR) {
     return char_value(val);
@@ -316,11 +316,34 @@ function coerce_scalar(val: Value, k: i32, type_name: string): Value {
   return val;
 }
 
+// coerce_scalar for a caller that has the functions of the module.
+@inline
+function coerce_declared(val: Value, k: i32, type_name: string, funcs: Funcs): Value {
+  if (k == ast.SC_OTHER) {
+    return if (type_name.len() > 0 && takes_shape(val)) { coerce_to_declared(val, type_name, funcs.types) } else { val };
+  }
+  return coerce_scalar(val, k, type_name);
+}
+
+// Reports a value that coerce_to_declared can change.
+function takes_shape(val: Value): boolean {
+  if let VArr(_) = val {
+    return true;
+  }
+  if let VTuple(_) = val {
+    return true;
+  }
+  if let VCell(_) = val {
+    return true;
+  }
+  return false;
+}
+
 // A cell, an array or a tuple takes the shape of its declared type.
-function coerce_to_declared(val: Value, type_name: string): Value {
+function coerce_to_declared(val: Value, type_name: string, types: TypeTable): Value {
   match (val) {
     VCell(c) => {
-      return cell_as_declared(c, parser.parse_type_ref(type_name));
+      return cell_as_declared(c, types.ref_of(type_name));
     },
     VArr(a) => {
       if (a.elem.len() > 0) {
@@ -331,7 +354,7 @@ function coerce_to_declared(val: Value, type_name: string): Value {
           return if (a.view) { val } else { arr_view(a, 0, arr_len(a)) };
         }
       }
-      let ty = parser.parse_type_ref(type_name);
+      let ty = types.ref_of(type_name);
       let is_view = ty.is_view && ty.array_depth == 0;
       if (ty.base == "Cell" || !(type_name.ends_with("[]") || is_view)) {
         return val;
@@ -346,7 +369,7 @@ function coerce_to_declared(val: Value, type_name: string): Value {
       return arr_retyped(a, elem, is_view);
     },
     VTuple(_) => {
-      return coerce_tuple_parts(val, parser.parse_type_ref(type_name));
+      return coerce_tuple_parts(val, types.ref_of(type_name));
     },
     _ => {
       return val;
@@ -1116,7 +1139,98 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // `receiver_args` holds the receiver argument names to check for const bindings.
 // `plain` is true for a function with no receiver whose name no builtin takes.
 // `moves` holds the last-use keys of each declaration (`checker.last_use_keys`).
-pub struct Funcs { params: CallParams[], decls: parser.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[] }
+// `types` holds the parsed type spellings of the declarations.
+pub struct Funcs { params: CallParams[], decls: parser.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[], types: TypeTable }
+
+// The type spellings that the functions of a module write, each parsed one
+// time. `bound` has the result of bound_type_spelling for a frame that binds
+// no type name, or "" when a part of the type can name a constant.
+pub struct TypeTable { index: util.NameIndex, refs: parser.TypeRef[], bound: string[] }
+
+function no_types(): TypeTable {
+  return TypeTable { index: util.name_index([]), refs: [], bound: [] };
+}
+
+function (t: TypeTable) ref_of(spelling: string): parser.TypeRef {
+  let i = t.index.find(spelling);
+  return if (i >= 0) { t.refs[i] } else { parser.parse_type_ref(spelling) };
+}
+
+// A plain name needs no entry: no reader parses it.
+function with_spelling(own acc: util.NameIndex, spelling: string): util.NameIndex {
+  if (spelling.len() == 0 || parser.plain_type_spelling(spelling) || acc.has(spelling)) {
+    return acc;
+  }
+  return util.grown(acc, spelling);
+}
+
+function var_spelling(st: ast.Stmt, own acc: util.NameIndex): util.NameIndex {
+  if let ast.StmtVar(v) = st {
+    return with_spelling(acc, v.type_name);
+  }
+  return acc;
+}
+
+function lambda_spellings(e: ast.Expr, own acc: util.NameIndex): util.NameIndex {
+  if let ast.ExprLambda(lm) = e {
+    for p in lm.params {
+      acc = with_spelling(acc, p.type_name);
+    }
+    return with_spelling(acc, lm.ret_type);
+  }
+  return acc;
+}
+
+function func_spellings(fd: parser.FuncDecl, own acc: util.NameIndex): util.NameIndex {
+  for p in fd.params {
+    acc = with_spelling(acc, p.type_name);
+  }
+  acc = with_spelling(acc, fd.ret_type);
+  for st in fd.body {
+    acc = astwalk.fold_stmt_nodes(st, acc, var_spelling, lambda_spellings, astwalk.descend_all);
+  }
+  return acc;
+}
+
+// False when bound_ref_spelling can read a constant for a part of `ref`.
+function closed_ref(ref: parser.TypeRef, runtime_names: util.NameIndex): boolean {
+  if (runtime_names.chain(ref.base) >= 0) {
+    return false;
+  }
+  for a in ref.args {
+    if (!(a.args.len() == 0 && a.array_depth > 0) && !closed_ref(a, runtime_names)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The result of bound_ref_spelling for a closed `ref`.
+function closed_spelling_of(ref: parser.TypeRef, original: string): string {
+  if (ref.args.len() == 0) {
+    return if (original.len() > 0) { original } else { parser.render_type_ref(ref) };
+  }
+  let args: parser.TypeRef[] = [];
+  for a in ref.args {
+    if (a.args.len() == 0) {
+      args = args.append(a);
+    } else {
+      args = args.append(parser.parse_type_ref(closed_spelling_of(a, "")));
+    }
+  }
+  return parser.render_type_ref(parser.TypeRef { ...ref, args: args });
+}
+
+function type_table(index: util.NameIndex, runtime_names: util.NameIndex): TypeTable {
+  let refs: parser.TypeRef[] = [];
+  let bound: string[] = [];
+  for spelling in index.names {
+    let ref = parser.parse_type_ref(spelling);
+    bound = bound.append(if (closed_ref(ref, runtime_names)) { closed_spelling_of(ref, spelling) } else { "" });
+    refs = refs.append(ref);
+  }
+  return TypeTable { index: index, refs: refs, bound: bound };
+}
 
 function param_layout(fd: parser.FuncDecl): CallParams {
   let names: string[] = [];
@@ -1147,8 +1261,10 @@ function funcs_of(decls: parser.FuncDecl[], keys: util.NameIndex[]): Funcs {
   let captures: string[][][] = [];
   let plain: boolean[] = [];
   let qualifiers = util.name_index([]);
+  let spellings = util.name_index([]);
   for fd in decls {
     params = params.append(param_layout(fd));
+    spellings = func_spellings(fd, spellings);
     let qualifier = name_qualifier(fd.name);
     if (qualifier.len() > 0 && fd.receiver_type.len() == 0 && !qualifiers.has(qualifier)) {
       qualifiers = qualifiers.added(qualifier);
@@ -1172,7 +1288,8 @@ function funcs_of(decls: parser.FuncDecl[], keys: util.NameIndex[]): Funcs {
     plain = plain.append(fd.receiver_type.len() == 0 && !builtin_takes_name(fd.name));
     moves = moves.append(if (moves.len() < keys.len()) { move_keys(fd.body, keys[moves.len()]) } else { interpheap.no_moves() });
   }
-  return Funcs { params: params, decls: decls, runtime_names: util.name_index(names), qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves };
+  let runtime_names = util.name_index(names);
+  return Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(spellings, runtime_names) };
 }
 
 // The part of a function name before its first dot, or "" for a name with no
@@ -1251,7 +1368,7 @@ function (e: Env) bind_type(name: string, v: Value): Env {
 
 function (e: Env) bind_decl(name: string, v: Value, decl_ty: string): Env {
   let ns = e.names.append(name);
-  let vs = e.values.append(coerce_int_width(v, decl_ty));
+  let vs = e.values.append(coerce_declared(v, ast.scalar_code(decl_ty), decl_ty, e.funcs));
   let ts = e.types.append(decl_ty);
   return Env { ...e, names: ns, values: vs, types: ts };
 }
@@ -1282,7 +1399,7 @@ function (e: Env) bind_params(at: i32, own args: Value[], recv: Value, has_recv:
     return frame;
   }
   for i in 0..args.len() {
-    vs = vs.append(coerce_scalar(args[i], layout.codes[offset + i], layout.types[offset + i]));
+    vs = vs.append(coerce_declared(args[i], layout.codes[offset + i], layout.types[offset + i], e.funcs));
   }
   if (e.names.len() == 0) {
     return Env { ...e, names: layout.names, types: layout.types, values: vs };
@@ -6564,7 +6681,15 @@ function bound_type_spelling(spelling: string, env: Env): string {
   if (spelling.len() == 0 || !env.tynames && closed_spelling(spelling, env.funcs)) {
     return spelling;
   }
-  return bound_ref_spelling(parser.parse_type_ref(spelling), spelling, env);
+  let types = env.funcs.types;
+  let i = types.index.find(spelling);
+  if (i < 0) {
+    return bound_ref_spelling(parser.parse_type_ref(spelling), spelling, env);
+  }
+  if (!env.tynames && types.bound[i].len() > 0) {
+    return types.bound[i];
+  }
+  return bound_ref_spelling(types.refs[i], spelling, env);
 }
 
 // Children already have a parsed type. Keep the original spelling at the
@@ -7158,7 +7283,7 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
   if (step.sig != 1) {
     return v_void();
   }
-  return coerce_scalar(unwrap_try(step.ret), funcs.params[ai].result_code, fd.ret_type);
+  return coerce_declared(unwrap_try(step.ret), funcs.params[ai].result_code, fd.ret_type, funcs);
 }
 
 function tyarg_of_value(v: Value): string {
@@ -7871,7 +7996,7 @@ function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: s
     if (step.sig != 1) {
       return v_void();
     }
-    return coerce_scalar(unwrap_try(step.ret), funcs.params[at].result_code, fd.ret_type);
+    return coerce_declared(unwrap_try(step.ret), funcs.params[at].result_code, fd.ret_type, funcs);
   }
   if (name == "to_string" && args.len() == 0) {
     match (recv) {
@@ -10378,7 +10503,7 @@ function call_func_targs(heap: interpheap.Heap, name: string, own args: Value[],
   if (step.sig != 1) {
     return v_void();
   }
-  return coerce_scalar(unwrap_try(step.ret), funcs.params[at].result_code, fd.ret_type);
+  return coerce_declared(unwrap_try(step.ret), funcs.params[at].result_code, fd.ret_type, funcs);
 }
 
 // The function with no receiver whose name no builtin takes, or -1.
