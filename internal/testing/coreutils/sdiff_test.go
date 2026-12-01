@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"testing"
 )
@@ -48,6 +49,7 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 	}
 	assist("empty-count", "i1,\nfirst\ni,1\nsecond\ni1,1\nthird\n")
 	assist("invalid-count", "i1,+\n")
+	assist("one-line", "i1,1\n  a\n")
 	path := diffutilsPath(t)
 	env := func(extra ...string) []string {
 		return append([]string{path, "TMPDIR=" + tmp, "EDITOR=cat"}, extra...)
@@ -75,7 +77,11 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 			},
 		}
 	}
-	return []invocation{
+	closed := func(inv invocation) invocation {
+		inv.stdinClosed = true
+		return inv
+	}
+	cases := []invocation{
 		c("side by side", "a", "b"),
 		c("width", "-w", "30", "a", "b"),
 		c("width long option", "--width=20", "tabs1", "tabs2"),
@@ -164,7 +170,25 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 		merge("merge no newline", "l\nr\n", nil, "nonl", "nonl2"),
 		merge("merge long option", "2\n", nil, "--ignore-case", "nonl", "nonl2"),
 		{name: "full stdout", args: []string{"a", "b"}, dir: dir, env: env(), stdout: stdoutFull},
+		{name: "closed stdout", args: []string{"a", "b"}, dir: dir, env: env(), stdout: stdoutClosed},
+		{name: "closed stdin with itself", args: []string{"-", "-"}, dir: dir, env: env(), stdinClosed: true},
+		{name: "closed stdin", args: []string{"-", "b"}, dir: dir, env: env(), stdinClosed: true},
+		closed(merge("merge a closed stdin", "", nil, "-", "b")),
+		closed(merge("merge into a closed stdin", "", nil, "a", "-")),
+		closed(merge("merge with no commands on a closed stdin", "", nil, "a", "b")),
+		closed(merge("merge a closed stdin that the diff program does not read", "", nil, "--diff-program=./one-line", "-", "b")),
 	}
+	if runtime.GOOS == "linux" {
+		const mem = "/proc/self/mem"
+		cases = append(cases,
+			c("read error", "a", mem),
+			merge("merge a read error in the second file", "", nil, "a", mem),
+			merge("merge a read error in the first file", "", nil, mem, "a"),
+			merge("merge a read error that the diff program does not find", "", nil, "--diff-program=./one-line", mem, "a"),
+			merge("merge a read error in a line that the merge skips", "", nil, "--diff-program=./one-line", "a", mem),
+		)
+	}
+	return cases
 }
 
 func TestSdiffParity(t *testing.T) {
