@@ -1228,6 +1228,11 @@ function compare_links(run: Run, sides: Side[]): i32 {
 function compare_contents(run: Run, nested: boolean, sides: Side[]): i32 {
   let t0 = read_side(sides[0]);
   let t1 = if (sides[1].shared) { t0 } else { read_side(sides[1]) };
+  // GNU diff closes standard input after the comparison that reads it. A
+  // captured run is a child process of GNU diff3, and its close is its own.
+  if (!run.capture && (sides[0].kind == K_STDIN || sides[1].kind == K_STDIN)) {
+    stdin().close();
+  }
   let status = 0;
   for t in [t0, t1] {
     if (t.err.len() > 0) {

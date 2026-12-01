@@ -94,6 +94,7 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 		c("missing file", "a", "nosuch"),
 		in("stdin", "a\nX\n", "-", "b"),
 		in("stdin with itself", "a\nX\n", "-w", "20", "-", "-"),
+		in("stdin with itself, common lines suppressed", "a\nX\n", "-s", "-w", "20", "-", "-"),
 		c("invalid width", "-w", "x", "a", "b"),
 		c("invalid expression", "-I", "[", "a", "b"),
 		c("invalid tab size", "--tabsize=0", "a", "b"),
