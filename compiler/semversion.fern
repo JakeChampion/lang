@@ -225,7 +225,7 @@ function walk(g: ssa.SFunc, at: i32[], all: i32[], start: i32, avoid: i32): i32[
     }
     seen = seen.append(id);
     let term = g.blocks[at[id]].term;
-    for which in 0..2 {
+    for which in 0..ssa.edge_count(term) {
       let next = ssa.successor_id(term, which);
       if (next >= 0) {
         todo = util.stack_push(todo, next);
@@ -244,7 +244,7 @@ function exits_of(g: ssa.SFunc, at: i32[], all: i32[]): i32[] {
     if (term.kind_tag != ssa.TERM_BR && term.kind_tag != ssa.TERM_BRIF) {
       return [];
     }
-    for which in 0..2 {
+    for which in 0..ssa.edge_count(term) {
       let t = ssa.successor_id(term, which);
       if (t >= 0 && util.index_of_i32(all, t) < 0 && util.index_of_i32(exits, t) < 0) {
         exits = exits.append(t);
