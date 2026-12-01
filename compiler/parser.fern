@@ -4015,7 +4015,7 @@ function parse_branch_items(p: Par): (ast.Stmt[], boolean, ast.Expr, Par) {
   let have_tail = false;
   let tail = e_unknown("empty branch");
   while (p.peek_punct() != "}" && !p.at_end()) {
-    if (p.peek_keyword() == "match") {
+    if (p.peek_keyword() == "match" || p.peek_keyword() == "if") {
       let (valueless, stmt, next) = valueless_branch_tail(p);
       if (valueless) {
         leading = leading.append(stmt);
@@ -4130,7 +4130,7 @@ function match_arms_braced(p: Par): boolean {
     if (t == "=>" && depth == 1) {
       let body_start = Par { ...p, pos: p.pos + k + 1, depth: p.depth + BLOCK_NEST_UNITS };
       let (leading, have_tail, tail, ok, after) = parse_block_items(body_start);
-      if (!ok || have_tail || after.type_errs.len() != p.type_errs.len()) {
+      if (!ok || gives_value(after, body_start.pos, have_tail) || after.type_errs.len() != p.type_errs.len()) {
         return false;
       }
       k = after.pos - p.pos;
@@ -4169,8 +4169,18 @@ function nested_block_tail(p: Par): (boolean, Par) {
     return (p.tail_is[k], p);
   }
   let (nb_leading, nb_have_tail, nb_tail, nb_ok, nb_p) = parse_block_items(open);
-  let yes = nb_ok && nb_have_tail && nb_p.peek_punct() == "}";
+  let yes = nb_ok && gives_value(nb_p, open.pos, nb_have_tail) && nb_p.peek_punct() == "}";
   return (yes, Par { ...p, tail_at: nb_p.tail_at.append(open.pos), tail_is: nb_p.tail_is.append(yes) });
+}
+
+// The block that opens at `open` ends in a value. A let-else gives a value
+// only when the rest of its block does, and it records that at the close.
+function gives_value(p: Par, open: i32, have_tail: boolean): boolean {
+  if (!have_tail) {
+    return false;
+  }
+  let k = util.index_of_i32(p.tail_at, p.tables.closers[open]);
+  return k < 0 || p.tail_is[k];
 }
 
 function parse_branch_body(p: Par): (ast.Stmt[], string, Par) {
@@ -4749,6 +4759,8 @@ function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
   p = p.expect_semi();
   if (value) {
     let (leading, have_tail, tail, rp) = parse_branch_items(p);
+    let k = util.index_of_i32(rp.tail_at, rp.pos);
+    rp = Par { ...rp, tail_at: rp.tail_at.append(rp.pos), tail_is: rp.tail_is.append(have_tail && (k < 0 || rp.tail_is[k])) };
     let (rest, rest_rt, _) = finish_branch_body(leading, have_tail, tail, line, col);
     let local = "__il" + dl_itoa(line) + "_" + dl_itoa(col) + "_r";
     return LetElseTail { else_body: value_arm_body(else_body, local), rest: value_arm_body(rest, local), rt: wider_rt(rest_rt, else_rt), value_local: local, par: rp };
@@ -4911,7 +4923,7 @@ function parse_block_body_nested(p: Par, tail_value: boolean, discard_tail: bool
         if (discard_tail) {
           body = body.append(s_expr(tv_expr));
         } else {
-          body = body.append(s_return(tv_expr));
+          body = body.append(s_return_at(tv_expr, ast.expr_line(tv_expr), ast.expr_col(tv_expr)));
         }
         if (discard_tail && tv_p.peek_punct() == ";") {
           p = tv_p.advance();
@@ -8307,8 +8319,16 @@ function parse_fn_decl(p: Par, item: boolean): (FuncDecl, Par) {
     }
     return (FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: params, ret_own: ret_own, ret_type: ret_type, body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_weak: false, all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: fn_ret_fn_ret, ret_fn_param_types: fn_ret_fn_ptys, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe }, p);
   }
-  let (blk_body, blk_p) = parse_block(p);
-  p = blk_p;
+  let blk_body: ast.Stmt[] = [];
+  if (p.peek_punct() == "{") {
+    let (fb_body, fb_p) = parse_lambda_body(p, ret_type.len() == 0 || ret_type == "void");
+    blk_body = fb_body;
+    p = fb_p;
+  } else {
+    let (mb_body, mb_p) = parse_block(p);
+    blk_body = mb_body;
+    p = mb_p;
+  }
   let fbody = prepend_param_destrs(blk_body, pd);
   if (p.type_errs.len() > errs_before) {
     let kept: ast.Stmt[] = [];

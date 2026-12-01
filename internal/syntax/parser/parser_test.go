@@ -4049,3 +4049,46 @@ func TestGenericSupertraitArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestFunctionBodyTailIsItsValue(t *testing.T) {
+	for _, src := range []string{
+		"function f(a: i32): i32 { a + 1 }",
+		"function f(a: i32): i32 { let b = a; if b > 0 { b } else { 0 } }",
+		"function f(): void { print(1) }",
+		"trait T { function (s: Self) f(): i32 { 1 } }",
+	} {
+		prog, err := Parse(src)
+		if err != nil {
+			t.Fatalf("%s: %v", src, err)
+		}
+		var body *ast.Block
+		if len(prog.Funcs) > 0 {
+			body = prog.Funcs[0].Body
+		} else {
+			body = prog.Traits[0].Methods[0].Body
+		}
+		last := body.Stmts[len(body.Stmts)-1]
+		if _, ok := last.(*ast.Return); !ok {
+			t.Errorf("%s: last statement = %T, want *ast.Return", src, last)
+		}
+	}
+}
+
+func TestTrailingStatementIsNotAValue(t *testing.T) {
+	for _, src := range []string{
+		"function f(c: bool): void { { if (c) { print(1); } else { print(2); } } }",
+		"function f(c: bool): i32 { match c { true => { return 1; }, false => { let x = 2; return x; } } }",
+		"function f(c: bool): i32 { if c { return 1; } else { return 2; } }",
+		"function f(o: Option[i32]): i32 { unsafe { let Some(x) = o else { return 0; }; return x; } }",
+		"function f(o: Option[i32]): void { { let Some(x) = o else { return; }; print(x); } }",
+	} {
+		prog, err := Parse(src)
+		if err != nil {
+			t.Fatalf("%s: %v", src, err)
+		}
+		body := prog.Funcs[0].Body
+		if last, ok := body.Stmts[len(body.Stmts)-1].(*ast.Return); ok {
+			t.Errorf("%s: the trailing statement is the value %v", src, last.Value)
+		}
+	}
+}
