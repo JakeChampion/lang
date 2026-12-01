@@ -189,7 +189,10 @@ struct Cmd { a1: Addr, a2: Addr, bang: boolean, op: u8, text: u8[], name: string
 // an address: GNU sed compiles it without groups, and checks the groups when
 // an s command first uses it through an empty regex. `src` and the flags are
 // the regex as --debug prints it.
-struct Rx { re: bre.Bre, empty: boolean, nosub: boolean, src: u8[], icase: boolean, multi: boolean }
+// `syntax` is the syntax of `re`. `dfa` holds the dfa of GNU sed for a regex
+// with the M flag, when whole_test needs a regex other than `re`. `resub`
+// holds the regex that live_rx gives after an s command takes its groups.
+struct Rx { re: bre.Bre, empty: boolean, nosub: boolean, src: u8[], icase: boolean, multi: boolean, syntax: bre.Syntax, dfa: bre.Bre[], resub: Rx[] }
 
 struct ROp { kind: i32, text: u8[], n: i32 }
 
@@ -651,6 +654,13 @@ function no_addr(): Addr {
   return Addr { kind: A_NONE, n: 0, step: 0, rx: -1 };
 }
 
+function make_rx(text: u8[], syntax: bre.Syntax, nosub: boolean): Rx {
+  let re = bre.bre_compile_bytes_syntax(text, syntax);
+  let multi = syntax.multiline;
+  let dfa = if (multi && re.buf_anchor && !re.no_dfa) { [bre.bre_dfa_bytes(text, syntax)] } else { [] };
+  return Rx { re: re, empty: false, nosub: nosub, src: text, icase: syntax.icase, multi: multi, syntax: syntax, dfa: dfa, resub: [] };
+}
+
 function compile_rx(c: Comp, pat: u8[], icase: boolean, multi: boolean, refs: i32, subst: boolean): (Comp, i32) {
   let idx = c.rxs.len();
   if (pat.len() == 0) {
@@ -658,19 +668,19 @@ function compile_rx(c: Comp, pat: u8[], icase: boolean, multi: boolean, refs: i3
       bad_prog(c, "cannot specify modifiers on empty regexp");
     }
     let empty = bre.bre_compile_bytes("".bytes());
-    return (Comp { ...c, rxs: c.rxs.append(Rx { re: empty, empty: true, nosub: false, src: [], icase: false, multi: false }) }, idx);
+    return (Comp { ...c, rxs: c.rxs.append(Rx { re: empty, empty: true, nosub: false, src: [], icase: false, multi: false, syntax: bre.posix_basic(), dfa: [], resub: [] }) }, idx);
   }
   let text = normalize(c, pat, TEXT_REGEX);
-  // A newline is not an anchor for the M flag when -z comes before the regex.
-  let syntax = bre.Syntax { ...bre.sed_syntax(c.o.extended, icase, multi, c.o.posix == POSIX_BASIC), newline_anchor: multi && !c.o.zero, utf8: c.o.utf8 };
-  let re = bre.bre_compile_bytes_syntax(text, syntax);
-  if (re.err.len() > 0) {
-    bad_prog(c, re.err);
+  // The anchor of the M flag is a NUL when -z comes before the regex.
+  let syntax = bre.Syntax { ...bre.sed_syntax(c.o.extended, icase, multi, c.o.posix == POSIX_BASIC), anchor_byte: if (c.o.zero) { 0 } else { 10 }, utf8: c.o.utf8 };
+  let rx = make_rx(text, syntax, !subst);
+  if (rx.re.err.len() > 0) {
+    bad_prog(c, rx.re.err);
   }
-  if (refs > re.ngroups && c.o.posix == POSIX_EXTENDED) {
+  if (refs > rx.re.ngroups && c.o.posix == POSIX_EXTENDED) {
     bad_prog(c, f"invalid reference \\{refs} on `s' command's RHS");
   }
-  return (Comp { ...c, rxs: c.rxs.append(Rx { re: re, empty: false, nosub: !subst, src: text, icase: icase, multi: multi }) }, idx);
+  return (Comp { ...c, rxs: c.rxs.append(rx) }, idx);
 }
 
 function compile_address(c0: Comp, ch: i32): (Comp, Addr, boolean) {
@@ -1430,6 +1440,26 @@ struct Debug { cmds: u8[][], level: Cell[i32], ran: Cell[boolean[]] }
 
 struct Prog { translation: usize, cmds: Cmd[], rxs: Rx[], subs: Sub[], o: Opts, wfiles: WFile[], rnames: string[], where: string, delim: i32, debug: boolean, dbg: Debug }
 
+// late_null_data completes a regex with the M flag that comes before -z. A
+// regex that is only ^ or only $ gets the NUL as its anchor. Each other regex
+// keeps its newline anchors, and it gets the superset dfa when the dfa of
+// GNU sed cannot read the pattern. GNU sed compiles the regex of an address
+// again when an s command takes its groups, and then the anchor is the NUL.
+function late_null_data(rx: Rx): Rx {
+  if (!rx.multi || rx.syntax.anchor_byte == 0) {
+    return rx;
+  }
+  let lone = rx.src.len() == 1 && (rx.src[0] == b'^' || rx.src[0] == b'$');
+  if (!lone && !rx.nosub) {
+    return Rx { ...rx, dfa: if (rx.re.no_dfa) { [bre.bre_dfa_bytes(rx.src, rx.syntax)] } else { rx.dfa } };
+  }
+  let early = make_rx(rx.src, bre.Syntax { ...rx.syntax, anchor_byte: 0 }, rx.nosub);
+  if (lone) {
+    return early;
+  }
+  return Rx { ...rx, dfa: if (rx.re.no_dfa) { [bre.bre_dfa_bytes(rx.src, rx.syntax)] } else { rx.dfa }, resub: [early] };
+}
+
 function finish_program(c0: Comp): Prog {
   let c = c0;
   if (c.blocks.len() > 0) {
@@ -1459,7 +1489,7 @@ function finish_program(c0: Comp): Prog {
   let delim = if (o.zero) { 0 } else { 10 };
   let none: u8[][] = [];
   let translation = if (needs_translation) { buf_new(64) } else { 0 as usize };
-  let p = Prog { translation: translation, cmds: cmds, rxs: c.rxs, subs: c.subs, o: o, wfiles: c.wfiles, rnames: c.rnames, where: where, delim: delim, debug: o.debug, dbg: Debug { cmds: none, level: cell_new(0), ran: cell_new(falses(0)) } };
+  let p = Prog { translation: translation, cmds: cmds, rxs: if (o.zero) { c.rxs.map(late_null_data) } else { c.rxs }, subs: c.subs, o: o, wfiles: c.wfiles, rnames: c.rnames, where: where, delim: delim, debug: o.debug, dbg: Debug { cmds: none, level: cell_new(0), ran: cell_new(falses(0)) } };
   if (!o.debug) {
     return p;
   }
@@ -2437,6 +2467,19 @@ function by_parts(p: Prog, r: Run): boolean {
   return p.o.zero && p.rxs[r.last_rx].multi;
 }
 
+// For a regex with the M flag, GNU sed first runs its dfa on the pattern
+// space from its start. A NUL does not divide the text of the dfa. The result
+// is (decided, hit). The dfa decides an address unless it cannot read the
+// pattern. Without a match of the dfa, the regex cannot match.
+function whole_test(rx: Rx, ps: u8[], address: boolean): (boolean, boolean) {
+  if (rx.syntax.anchor_byte == 0 && (!address || rx.re.no_dfa)) {
+    return (false, true);
+  }
+  let dfa = if (rx.dfa.len() > 0) { rx.dfa[0] } else { rx.re };
+  let found = dfa.search_range_bytes(ps, 0, ps.len());
+  return (!found || address && !rx.re.no_dfa, found);
+}
+
 function part_match(re: bre.Bre, part: Part, from: i32, groups: boolean): bre.BreMatch {
   let lo = part.lo;
   if (!groups) {
@@ -2470,17 +2513,33 @@ function part_search(re: bre.Bre, ps: u8[], at: Part, start: i32, groups: boolea
   return (part, no_groups());
 }
 
+// live_rx gives the regex that resolve_rx gave, as it is compiled now.
+function live_rx(p: Prog, r: Run): Rx {
+  if (p.rxs[r.last_rx].resub.len() > 0 && !r.nosub[r.last_rx]) {
+    return p.rxs[r.last_rx].resub[0];
+  }
+  return p.rxs[r.last_rx];
+}
+
+function live_re(p: Prog, r: Run): bre.Bre {
+  if (p.rxs[r.last_rx].resub.len() > 0 && !r.nosub[r.last_rx]) {
+    return p.rxs[r.last_rx].resub[0].re;
+  }
+  return p.rxs[r.last_rx].re;
+}
+
 function resolve_rx(p: Prog, own r: Run, idx: i32): (Run, bre.Bre) {
   if (!p.rxs[idx].empty) {
-    if (r.last_rx == idx) {
-      return (r, p.rxs[idx].re);
+    if (r.last_rx != idx) {
+      r = Run { ...r, last_rx: idx };
     }
-    return (Run { ...r, last_rx: idx }, p.rxs[idx].re);
+    let re = live_re(p, r);
+    return (r, re);
   }
   if (r.last_rx < 0) {
     runtime_error(p, r, "no previous regular expression");
   }
-  let re = p.rxs[r.last_rx].re;
+  let re = live_re(p, r);
   return (r, re);
 }
 
@@ -2491,6 +2550,12 @@ function match_one(p: Prog, own r: Run, a: Addr): (Run, boolean) {
   }
   if (a.kind == A_RE) {
     let rr: (Run, bre.Bre) = resolve_rx(p, r, a.rx);
+    if (p.rxs[rr.0.last_rx].multi && (p.o.zero || p.rxs[rr.0.last_rx].dfa.len() > 0)) {
+      let (decided, hit) = whole_test(live_rx(p, rr.0), rr.0.ps, true);
+      if (decided) {
+        return (rr.0, hit);
+      }
+    }
     if (by_parts(p, rr.0)) {
       let found = part_search(rr.1, rr.0.ps, part_at(rr.0.ps, 0), 0, false).1.matched;
       return (rr.0, found);
@@ -3100,6 +3165,7 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
   let re = rr.1;
   if (p.rxs[sub.rx].empty && r.nosub[r.last_rx]) {
     r = Run { ...r, nosub: r.nosub.with(r.last_rx, false) };
+    re = live_re(p, r);
     if (sub.refs > re.ngroups && p.o.posix == POSIX_EXTENDED) {
       runtime_error(p, r, f"invalid reference \\{sub.refs} on `s' command's RHS");
     }
@@ -3115,6 +3181,9 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
   let groups = no_groups();
   let parts = by_parts(p, r);
   let part = part_at(ps, 0);
+  if (parts && whole_test(live_rx(p, r), ps, false).0) {
+    start = len + 1;
+  }
   while (start <= len) {
     let m = groups;
     let ms = -1;

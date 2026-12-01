@@ -44,8 +44,11 @@ func sedCases(t *testing.T) []invocation {
 // sedNullDataMultilineCases: with -z, a regex with the M flag matches in one
 // part of the pattern space at a time, and a NUL divides two parts. The
 // anchors match at the ends of each part. A newline is an anchor only when
-// the regex comes before -z on the command line. The command of e stops at
-// a NUL.
+// the regex comes before -z on the command line. GNU sed first runs its dfa
+// on the pattern space, where a NUL divides nothing. The dfa decides an
+// address unless it cannot read the pattern, and its anchor is the NUL only
+// when the regex comes after -z. In the dfa, \` and \' are ^ and $. The
+// command of e stops at a NUL.
 func sedNullDataMultilineCases() []invocation {
 	var cases []invocation
 	const in = "a\nb\x00b\nc\x00d\x00"
@@ -83,8 +86,33 @@ func sedNullDataMultilineCases() []invocation {
 	for _, script := range []string{
 		"s/\\`b/X/Mg", `s/b\'/X/Mg`, `s/b.b/X/Mg`, `s/.*/X/Mg`, `s/.*/X/M3`, `s/^b/X/Mg`, `s/b$/X/Mg`, `s/b$/X/M2`,
 		`s/^./X/M4`, `s/^./X/Mg`, `s/.$/X/M3`, `s/.$/X/Mg`, `s/a*$/X/Mg`, `s/^a*/X/Mg`, `s/^[bd]/X/Mg`, `s/[bc]$/X/Mg`, `/^b/M!d`, `/b$/M!d`,
+		`s/^/</Mg`, `s/$/>/Mg`, `s/^/</M2`, `s/$/>/M2`, `s/^*/</Mg`, `s/\(^\)/</Mg`, `s/^$/E/Mg`, `s/c$/X/M`, `s/^d/Y/M`, `s/c$/X/Mg;s/^d/Y/Mg`,
+		`s/\(c\)$/X/M`, `s/\(c\)\1*$/X/M`, `s/^\(d\)\1*/X/Mg`, `s/^\(b\)\1*/X/Mg`, `s/c.\?$/X/M`, `s/c.*$/X/M`, `s/^b$/X/Mg`, `s/c.d/X/M`,
+		`s/c[[=x=]]*$/X/M`, `s/c[[.x.]]*$/X/Mg`, `s/c\W/X/M`, `s/c\>$/X/M`, `s/[^b]$/X/Mg`, `s/^[b-d]/X/Mg`, `s/C$/X/IM`,
+		`/c$/M!s/c/X/`, `/^d/M!s/d/X/`, `/b.b/M!d`, `/^c.d$/M!d`, `/\(c\).d/M!d`, `/^\(c\)\1*.d$/M!d`, `/\(c\)\1*$/M!d`, `/^\(b\)\1*/M!d`,
+		`/c[[=x=]]*$/M!d`, `/c\>$/M!d`, `/[^b]$/M!d`, `/^b$/Ms//X/`, `/b$/M{s//X/g}`, `/^c/M{s//X/g}`, `/b$/M{s//X/g};/b$/M!d`, `/[bc]$/IM{s//X/g}`,
+		"/\\`b/M!d", `/d\'/M!d`, "s/\\`a/X/Mg",
 	} {
-		cases = append(cases, invocation{name: "sed -e N;N;" + script + " -z", args: []string{"-e", "N;N;" + script, "-z"}, stdin: in})
+		cases = append(cases,
+			invocation{name: "sed -e N;N;" + script + " -z", args: []string{"-e", "N;N;" + script, "-z"}, stdin: in},
+			invocation{name: "sed -e N;N;" + script + " -z UTF-8", args: []string{"-e", "N;N;" + script, "-z"}, stdin: in, env: []string{"LC_ALL=C.UTF-8"}})
+	}
+	for _, addr := range []string{
+		`/b.b/M`, `/b\x00b/M`, `/b[^x]b/M`, `/c.d$/M`, `/\(b\).b/M`, `/b$.^b/M`, `/^b.b/M`, `/b.*d/M`, `/B.B/IM`, `/b\W\+b/M`, `/b\>.\<b/M`,
+		`/b\b.\bb/M`, `/a\nb.b\nc.d/M`, `/b.b/M!`, `/c.d/M,/x/`, `/b\(.\)b/M`, `/\w.\w/M`, `/[a-c].[a-c]/M`, `/b[[=x=]]*.b/M`, `/\(b\)\x00\1/M`,
+		"/b.\\`b/M", `/b\'.b/M`, "/\\`b.b/M", `/c\'/M`,
+	} {
+		cases = append(cases,
+			invocation{name: "sed -z -n N;N;" + addr + "p", args: []string{"-z", "-n", "N;N;" + addr + "p"}, stdin: in},
+			invocation{name: "sed -z -n N;N;" + addr + "p UTF-8", args: []string{"-z", "-n", "N;N;" + addr + "p"}, stdin: in, env: []string{"LC_ALL=C.UTF-8"}},
+			invocation{name: "sed -z -n N;N;" + addr + "{s//X/g;p}", args: []string{"-z", "-n", "N;N;" + addr + "{s//X/g;p}"}, stdin: in})
+	}
+	for _, script := range []string{
+		"/\\`b/Mp", `/a\'/Mp`, "/\\`b/M{s//X/;p}", "/\\`b/p", "s/\\`b/X/Mp", "/\\(a\\)\\1*\\n\\`b/Mp", "/\\`a\\nb/M!p", `/a\'\nb/Mp`,
+	} {
+		cases = append(cases,
+			invocation{name: "sed -n N;" + script, args: []string{"-n", "N;" + script}, stdin: "a\nb\n"},
+			invocation{name: "sed -n N;" + script + " UTF-8", args: []string{"-n", "N;" + script}, stdin: "a\nb\n", env: []string{"LC_ALL=C.UTF-8"}})
 	}
 	return append(cases,
 		invocation{name: "sed -z s///e, a NUL in the command", args: []string{"-z", `s/a/echo x\x00y/e`}, stdin: "ab\x00"},
