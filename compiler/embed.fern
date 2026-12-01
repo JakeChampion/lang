@@ -213,7 +213,7 @@ struct FoldAcc { assets: Assets, errs: util.Diag[] }
 pub function fold_assets(mod: parser.Module, assets: Assets): Folded {
   let acc = FoldAcc { assets: assets, errs: [] };
   let named = util.name_index([ASSET_ALL, ASSET_ALL_BYTES, ASSET_ONE, ASSET_ONE_BYTES]);
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
     if (!astwalk.names_any(fd.body, named)) {
       funcs = funcs.append(fd);
@@ -221,7 +221,7 @@ pub function fold_assets(mod: parser.Module, assets: Assets): Folded {
     }
     let (body, a2) = astwalk.map_stmts_where(fd.body, acc, fa_keep_stmt, fa_expr, ast.is_call);
     acc = a2;
-    funcs = funcs.append(parser.FuncDecl { ...fd, body: body });
+    funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
   }
   if (!astwalk.names_any(mod.top_stmts, named)) {
     return Folded { module: parser.Module { ...mod, funcs: funcs }, errs: acc.errs };

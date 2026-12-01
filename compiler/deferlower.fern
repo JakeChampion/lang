@@ -1,4 +1,5 @@
 import "./parser";
+import "./astbuild";
 import "./ast";
 import "./astwalk";
 import "./util";
@@ -162,9 +163,9 @@ function dl_iter_cleanup(actions: ast.Stmt[], flags: i32[], start: i32, end: i32
     if (flags[i] == 0) {
       body1 = body1.append(actions[i]);
     }
-    body1 = body1.append(parser.s_assign(name, parser.e_bool(false)));
+    body1 = body1.append(astbuild.s_assign(name, astbuild.e_bool(false)));
     let noelse: ast.Stmt[] = [];
-    out = out.append(parser.s_if(parser.e_ident(name), body1, noelse));
+    out = out.append(astbuild.s_if(astbuild.e_ident(name), body1, noelse));
     i -= 1;
   }
   return out;
@@ -281,7 +282,7 @@ function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32
         if (er.armed > armed) {
           armed = er.armed;
         }
-        out = out.append(parser.s_if(ce.expr, tr.stmts, er.stmts));
+        out = out.append(astbuild.s_if(ce.expr, tr.stmts, er.stmts));
       },
       ast.StmtMatch(m) => {
         let se = dl_edges_expr(m.scrutinee, actions, flags, start, armed, label, own_level);
@@ -295,7 +296,7 @@ function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32
           }
           arms = arms.append(ast.MatchArm { pattern: m.arms[ai].pattern, body: ar.stmts, line: m.arms[ai].line, col: m.arms[ai].col, guard: ge.expr, has_guard: m.arms[ai].has_guard, alt_cont: false });
         }
-        out = out.append(parser.s_match(se.expr, arms));
+        out = out.append(astbuild.s_match(se.expr, arms));
       },
       ast.StmtWhile(w) => {
         let wce = dl_edges_expr(w.cond, actions, flags, start, armed, label, own_level);
@@ -398,7 +399,7 @@ function dl_collect_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[]): DeferE
 function dl_collect_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[]): DeferAcc {
   match (st) {
     ast.StmtDefer(d) => {
-      let setflag = parser.s_assign("__dfa" + util.i32_to_string(actions.len()), parser.e_bool(true));
+      let setflag = astbuild.s_assign("__dfa" + util.i32_to_string(actions.len()), astbuild.e_bool(true));
       let one: ast.Stmt[] = [setflag];
       return DeferAcc { stmts: one, actions: actions.append(d.action), flags: flags.append(d.on_error) };
     },
@@ -426,7 +427,7 @@ function dl_collect_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[]): Defer
       let cr = dl_collect_expr(f.cond, actions, flags);
       let tr = dl_collect_stmts(f.then_body, cr.actions, cr.flags);
       let er = dl_collect_stmts(f.else_body, tr.actions, tr.flags);
-      let one: ast.Stmt[] = [parser.s_if(cr.expr, tr.stmts, er.stmts)];
+      let one: ast.Stmt[] = [astbuild.s_if(cr.expr, tr.stmts, er.stmts)];
       return DeferAcc { stmts: one, actions: er.actions, flags: er.flags };
     },
     ast.StmtWhile(w) => {
@@ -457,7 +458,7 @@ function dl_collect_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[]): Defer
         acc = ar.actions;
         afl = ar.flags;
       }
-      let one: ast.Stmt[] = [parser.s_match(sr.expr, arms)];
+      let one: ast.Stmt[] = [astbuild.s_match(sr.expr, arms)];
       return DeferAcc { stmts: one, actions: acc, flags: afl };
     },
     _ => {
@@ -474,7 +475,7 @@ function dl_cleanup_kind(actions: ast.Stmt[], flags: i32[], want: i32, end: i32)
     if (flags[i] == want) {
       let body1: ast.Stmt[] = [actions[i]];
       let noelse: ast.Stmt[] = [];
-      out = out.append(parser.s_if(parser.e_ident("__dfa" + util.i32_to_string(i)), body1, noelse));
+      out = out.append(astbuild.s_if(astbuild.e_ident("__dfa" + util.i32_to_string(i)), body1, noelse));
     }
     i -= 1;
   }
@@ -609,16 +610,16 @@ function dl_expand_return(r: ast.StmtReturn, actions: ast.Stmt[], flags: i32[], 
   }
   let out: ast.Stmt[] = [];
   if (!isvoid) {
-    out = out.append(parser.s_assign("__defret", rv));
+    out = out.append(astbuild.s_assign("__defret", rv));
   }
   out = util.append_all(out, dl_cleanup_kind(actions, flags, 0, at));
   if (!isvoid && dl_is_err_value(rv)) {
     out = util.append_all(out, dl_cleanup_kind(actions, flags, 1, at));
   }
   if (isvoid) {
-    return out.append(parser.s_return(rv));
+    return out.append(astbuild.s_return(rv));
   }
-  return out.append(parser.s_return(parser.e_ident("__defret")));
+  return out.append(astbuild.s_return(astbuild.e_ident("__defret")));
 }
 
 function dl_expand_return_match(m: ast.StmtMatch, actions: ast.Stmt[], flags: i32[], armed: i32): ast.Stmt {
@@ -628,7 +629,7 @@ function dl_expand_return_match(m: ast.StmtMatch, actions: ast.Stmt[], flags: i3
     let body_at = dl_armed_after_expr(a.guard, at);
     arms = arms.append(ast.MatchArm { pattern: a.pattern, body: dl_expand_returns(a.body, actions, flags, body_at), line: a.line, col: a.col, guard: dl_return_expr(a.guard, actions, flags, at), has_guard: a.has_guard, alt_cont: false });
   }
-  return parser.s_match(dl_return_expr(m.scrutinee, actions, flags, armed), arms);
+  return astbuild.s_match(dl_return_expr(m.scrutinee, actions, flags, armed), arms);
 }
 
 function dl_expand_return_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[], armed: i32): ast.Stmt[] {
@@ -650,7 +651,7 @@ function dl_expand_return_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[], 
     },
     ast.StmtIf(f) => {
       let at = dl_armed_after_expr(f.cond, armed);
-      let one: ast.Stmt[] = [parser.s_if(dl_return_expr(f.cond, actions, flags, armed), dl_expand_returns(f.then_body, actions, flags, at), dl_expand_returns(f.else_body, actions, flags, at))];
+      let one: ast.Stmt[] = [astbuild.s_if(dl_return_expr(f.cond, actions, flags, armed), dl_expand_returns(f.then_body, actions, flags, at), dl_expand_returns(f.else_body, actions, flags, at))];
       return one;
     },
     ast.StmtWhile(w) => {
@@ -732,8 +733,8 @@ function dl_hoist_var(v: ast.StmtVar, want: string[], nested: boolean): DeferHoi
     let kept: ast.Stmt[] = [ast.StmtVar { ...v, init: ir.expr }];
     return DeferHoist { stmts: kept, decls: ir.decls };
   }
-  let lifted: ast.Stmt[] = [parser.s_var(v.name, v.type_name, dl_zero_of(v.type_name))];
-  let one: ast.Stmt[] = [parser.s_assign_at(v.name, ir.expr, v.line, v.col, v.line, v.col)];
+  let lifted: ast.Stmt[] = [astbuild.s_var(v.name, v.type_name, dl_zero_of(v.type_name))];
+  let one: ast.Stmt[] = [astbuild.s_assign_at(v.name, ir.expr, v.line, v.col, v.line, v.col)];
   return DeferHoist { stmts: one, decls: util.append_all(lifted, ir.decls) };
 }
 
@@ -746,7 +747,7 @@ function dl_hoist_stmt(st: ast.Stmt, want: string[], nested: boolean): DeferHois
       let cr = dl_hoist_expr(f.cond, want);
       let tr = dl_hoist_stmts(f.then_body, want, true);
       let er = dl_hoist_stmts(f.else_body, want, true);
-      let one: ast.Stmt[] = [parser.s_if(cr.expr, tr.stmts, er.stmts)];
+      let one: ast.Stmt[] = [astbuild.s_if(cr.expr, tr.stmts, er.stmts)];
       return DeferHoist { stmts: one, decls: util.append_all(util.append_all(cr.decls, tr.decls), er.decls) };
     },
     ast.StmtWhile(w) => {
@@ -799,7 +800,7 @@ function dl_hoist_match(m: ast.StmtMatch, want: string[]): DeferHoist {
     arms = arms.append(ast.MatchArm { ...a, guard: gr.expr, body: ar.stmts });
     decls = util.append_all(util.append_all(decls, gr.decls), ar.decls);
   }
-  let one: ast.Stmt[] = [parser.s_match(sr.expr, arms)];
+  let one: ast.Stmt[] = [astbuild.s_match(sr.expr, arms)];
   return DeferHoist { stmts: one, decls: decls };
 }
 
@@ -829,7 +830,7 @@ function dl_hoist_expr(e: ast.Expr, want: string[]): DeferHoistExpr {
 
 function dl_defret_decl(ret: string, fn_ret: string, fn_param_types: string[]): ast.Stmt {
   if (!dl_zeroable(ret)) {
-    return parser.s_var("__defret", "", parser.e_number("0", "", false));
+    return astbuild.s_var("__defret", "", astbuild.e_number("0", "", false));
   }
   return ast.StmtVar { decl_id: 0, name: "__defret", type_name: ret, init: dl_zero_of(ret), line: 0, col: 0, fn_ret: fn_ret, fn_param_types: fn_param_types, destr: ast.no_destr(), header: false };
 }
@@ -869,7 +870,7 @@ function dl_hoist_scope(src: ast.Stmt[], params: string[]): ast.Stmt[] {
   return util.append_all(h.decls, h.stmts);
 }
 
-pub function lower_defers_func(fn: parser.FuncDecl): parser.FuncDecl {
+pub function lower_defers_func(fn: ast.FuncDecl): ast.FuncDecl {
   if (!dl_stmts_have_defer_deep(fn.body)) {
     return fn;
   }
@@ -880,7 +881,7 @@ pub function lower_defers_func(fn: parser.FuncDecl): parser.FuncDecl {
   if (fn.receiver_name.len() > 0) {
     pnames = pnames.append(fn.receiver_name);
   }
-  return parser.FuncDecl { ...fn, body: lower_defers_body(fn.body, pnames, fn.ret_type, fn.ret_fn_ret, fn.ret_fn_param_types) };
+  return ast.FuncDecl { ...fn, body: lower_defers_body(fn.body, pnames, fn.ret_type, fn.ret_fn_ret, fn.ret_fn_param_types) };
 }
 
 function lower_defers_body(body0: ast.Stmt[], params: string[], ret: string, fn_ret: string, fn_param_types: string[]): ast.Stmt[] {
@@ -903,10 +904,10 @@ function lower_defers_body(body0: ast.Stmt[], params: string[], ret: string, fn_
     body = body.append(dl_defret_decl(ret, fn_ret, fn_param_types));
   }
   for i in 0..cr.actions.len() {
-    body = body.append(parser.s_var("__dfa" + util.i32_to_string(i), "boolean", parser.e_bool(false)));
+    body = body.append(astbuild.s_var("__dfa" + util.i32_to_string(i), "boolean", astbuild.e_bool(false)));
   }
-  body = body.append(parser.s_var(parser.DFA_TRYALL, "boolean", parser.e_bool(false)));
-  body = body.append(parser.s_var(parser.DFA_TRYERR, "boolean", parser.e_bool(false)));
+  body = body.append(astbuild.s_var(parser.DFA_TRYALL, "boolean", astbuild.e_bool(false)));
+  body = body.append(astbuild.s_var(parser.DFA_TRYERR, "boolean", astbuild.e_bool(false)));
   for k in 0..expanded.len() {
     body = body.append(expanded[k]);
   }
@@ -914,8 +915,8 @@ function lower_defers_body(body0: ast.Stmt[], params: string[], ret: string, fn_
     body = body.append(cleanup[c]);
   }
   let noelse: ast.Stmt[] = [];
-  body = body.append(parser.s_if(parser.e_ident(parser.DFA_TRYALL), cleanup, noelse));
-  body = body.append(parser.s_if(parser.e_ident(parser.DFA_TRYERR), cleanup_err, noelse));
+  body = body.append(astbuild.s_if(astbuild.e_ident(parser.DFA_TRYALL), cleanup, noelse));
+  body = body.append(astbuild.s_if(astbuild.e_ident(parser.DFA_TRYERR), cleanup_err, noelse));
   return body;
 }
 
@@ -1038,7 +1039,7 @@ function dl_ll_expr_kids(e: ast.Expr): ast.Expr {
 }
 
 pub function lower_defers_module(mod: parser.Module): parser.Module {
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(lower_defers_func(mod.funcs[i]));
   }

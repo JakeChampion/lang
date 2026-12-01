@@ -40,7 +40,7 @@ function read_stmt(st: ast.Stmt, own out: string): string {
     if let ast.StmtAssign(a) = st { return out + "=" + a.target + ";"; }
     return out;
 }
-function reads(fd: parser.FuncDecl): string {
+function reads(fd: ast.FuncDecl): string {
     let out = "";
     for st in fd.body { out = astwalk.fold_stmt_nodes(st, out, read_stmt, read_expr, astwalk.descend_all); }
     return out;

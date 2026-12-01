@@ -1,13 +1,14 @@
 import "../lexer";
 import "../parser";
+import "../ast";
 import "../caps";
 import "../util";
 
 function parse(src: string): parser.Module {
   let mod = parser.parse_module(lexer.tokenize(src));
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for f in mod.funcs {
-    funcs = funcs.append(parser.FuncDecl { ...f, module: util.mangled_module(f.name) });
+    funcs = funcs.append(ast.FuncDecl { ...f, module: util.mangled_module(f.name) });
   }
   return parser.Module { ...mod, funcs: funcs };
 }

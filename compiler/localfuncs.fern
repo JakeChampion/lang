@@ -4,6 +4,7 @@ import "./ast";
 import "./astwalk";
 import "./callsubst";
 import "./parser";
+import "./astbuild";
 import "./util";
 import "std/string";
 
@@ -249,7 +250,7 @@ function hl_cap_type(sc: HlScope, name: string): string {
   return t;
 }
 
-function hl_rewrite_match(m: ast.StmtMatch, sc: HlScope, hoisted: parser.FuncDecl[]): (ast.Stmt[], parser.FuncDecl[]) {
+function hl_rewrite_match(m: ast.StmtMatch, sc: HlScope, hoisted: ast.FuncDecl[]): (ast.Stmt[], ast.FuncDecl[]) {
   let arms: ast.MatchArm[] = [];
   let acc = hoisted;
   for a in 0..m.arms.len() {
@@ -257,13 +258,13 @@ function hl_rewrite_match(m: ast.StmtMatch, sc: HlScope, hoisted: parser.FuncDec
     acc = ar_hoisted;
     arms = arms.append(ast.MatchArm { pattern: m.arms[a].pattern, body: ar_stmts, line: m.arms[a].line, col: m.arms[a].col, guard: m.arms[a].guard, has_guard: m.arms[a].has_guard, alt_cont: false });
   }
-  return ([parser.s_match_at(m.scrutinee, arms, m.line, m.col)], acc);
+  return ([astbuild.s_match_at(m.scrutinee, arms, m.line, m.col)], acc);
 }
 
 // The name of the module function for the nested function name of owner.
 // A `$` is not in a source name, so the name is free unless a function of
 // taken or a name of pending has it.
-function hl_hoisted_name(owner: string, name: string, taken: parser.FuncDecl[], pending: string[]): string {
+function hl_hoisted_name(owner: string, name: string, taken: ast.FuncDecl[], pending: string[]): string {
   let used = pending;
   for f in taken {
     used = used.append(f.name);
@@ -285,30 +286,30 @@ function hl_hoisted_name(owner: string, name: string, taken: parser.FuncDecl[], 
 // that passes the captures when the function has them.
 function hl_fn_value(lam: ast.ExprLambda, hname: string, caps: string[]): ast.Expr {
   if (caps.len() == 0) {
-    return parser.e_ident(hname);
+    return astbuild.e_ident(hname);
   }
   let params: ast.ParamDecl[] = [];
   let args: ast.Expr[] = [];
   for j in 0..lam.params.len() {
     let pname = "__hl_a" + util.i32_to_string(j);
     params = params.append(ast.ParamDecl { ...lam.params[j], name: pname });
-    args = args.append(parser.e_ident(pname));
+    args = args.append(astbuild.e_ident(pname));
   }
   for c in caps {
-    args = args.append(parser.e_ident(c));
+    args = args.append(astbuild.e_ident(c));
   }
-  let call = parser.e_call(parser.e_ident(hname), args);
-  let body: ast.Stmt[] = [parser.s_return(call)];
+  let call = astbuild.e_call(astbuild.e_ident(hname), args);
+  let body: ast.Stmt[] = [astbuild.s_return(call)];
   if (lam.ret_type.len() == 0 || lam.ret_type == "void") {
-    body = [parser.s_expr(call)];
+    body = [astbuild.s_expr(call)];
   }
-  return parser.e_lambda_at(params, lam.ret_type, body, "", lam.line, lam.col, lam.ret_fn_ret, lam.ret_fn_param_types, lam.ret_own);
+  return astbuild.e_lambda_at(params, lam.ret_type, body, "", lam.line, lam.col, lam.ret_fn_ret, lam.ret_fn_param_types, lam.ret_own);
 }
 
 function hl_idents(names: string[]): ast.Expr[] {
   let out: ast.Expr[] = [];
   for n in names {
-    out = out.append(parser.e_ident(n));
+    out = out.append(astbuild.e_ident(n));
   }
   return out;
 }
@@ -389,12 +390,12 @@ function hl_cap_bindings(members: NestedFn[], caps: string[], passed: string[]):
   return out;
 }
 
-struct HlHoist { hoisted: parser.FuncDecl[], names: string[], caps: string[] }
+struct HlHoist { hoisted: ast.FuncDecl[], names: string[], caps: string[] }
 
 // Hoists the functions of one cycle to module functions. Each function gets
 // the captures of the cycle as parameters after its own, and each read of a
 // member in a body names the module function.
-function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: parser.FuncDecl[]): HlHoist {
+function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[]): HlHoist {
   let cycle: string[] = [];
   for mb in members {
     cycle = cycle.append(mb.name);
@@ -416,7 +417,7 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: parser.FuncDe
         pname = "__cap_" + pname;
       }
       fwd = fwd.append(pname);
-      new_params = new_params.append(ast.ParamDecl { recv: false, name: pname, type_name: hl_cap_type(sc, caps[ci]), own: false, send: false, has_default: false, default_value: parser.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 });
+      new_params = new_params.append(ast.ParamDecl { recv: false, name: pname, type_name: hl_cap_type(sc, caps[ci]), own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 });
     }
     let inner_encl = parser.param_names(new_params);
     inner_encl = hl_append_str(inner_encl, hl_collect_var_names(lam.body));
@@ -427,7 +428,7 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: parser.FuncDe
       lifted_body = callsubst.subst_fn(lifted_body, cycle[y], names[y], hl_idents(fwd), hl_cap_bindings(members, caps, fwd), hl_fn_value(members[y].lam, names[y], fwd), parser.param_names(lam.params));
     }
     let notp: string[] = [];
-    acc = acc.append(parser.FuncDecl {
+    acc = acc.append(ast.FuncDecl {
       bound_modules: [], is_unsafe: false,
       stdlib: "", no_inline: false, always_inline: false,
       name: names[m], receiver_name: "", receiver_type: "", receiver_own: false,
@@ -441,7 +442,7 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: parser.FuncDe
   return HlHoist { hoisted: acc, names: names, caps: caps };
 }
 
-function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: parser.FuncDecl[]): (ast.Stmt[], parser.FuncDecl[]) {
+function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]): (ast.Stmt[], ast.FuncDecl[]) {
   if (!hl_has_rec_local(stmts)) {
     return (stmts, hoisted);
   }
@@ -495,7 +496,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: parser.FuncDecl[
               for cap in h.caps {
                 if (util.has_str(rebound, cap)) {
                   let kept = "__hl_cap" + util.i32_to_string(acc.len()) + "_" + cap;
-                  out = out.append(parser.s_var(kept, "", parser.e_ident(cap)));
+                  out = out.append(astbuild.s_var(kept, "", astbuild.e_ident(cap)));
                   sc = HlScope { ...sc, names: sc.names.append(kept), env: sc.env.ebind(kept, sc.env.elook(cap)) };
                   passed = passed.append(kept);
                 } else {
@@ -529,12 +530,12 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: parser.FuncDecl[
         let (tr_stmts, tr_hoisted) = hl_rewrite(f.then_body, sc, acc);
         let (er_stmts, er_hoisted) = hl_rewrite(f.else_body, sc, tr_hoisted);
         acc = er_hoisted;
-        out = out.append(parser.s_if(f.cond, tr_stmts, er_stmts));
+        out = out.append(astbuild.s_if(f.cond, tr_stmts, er_stmts));
       },
       ast.StmtWhile(w) => {
         let (wr_stmts, wr_hoisted) = hl_rewrite(w.body, sc, acc);
         acc = wr_hoisted;
-        out = out.append(parser.s_while(w.cond, wr_stmts));
+        out = out.append(astbuild.s_while(w.cond, wr_stmts));
       },
       ast.StmtFor(fr) => {
         let (fr2_stmts, fr2_hoisted) = hl_rewrite(fr.body, sc, acc);
@@ -565,8 +566,8 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: parser.FuncDecl[
 }
 
 pub function hoist_local_funcs_module(mod: parser.Module): parser.Module {
-  let funcs: parser.FuncDecl[] = [];
-  let hoisted: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
+  let hoisted: ast.FuncDecl[] = [];
   let fns = parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls);
   for i in 0..mod.funcs.len() {
     let fn = mod.funcs[i];
@@ -585,10 +586,10 @@ pub function hoist_local_funcs_module(mod: parser.Module): parser.Module {
     let h = hoisted.len();
     hoisted = r_hoisted;
     while (h < hoisted.len()) {
-      hoisted = hoisted.with(h, parser.FuncDecl { ...hoisted[h], module: fn.module });
+      hoisted = hoisted.with(h, ast.FuncDecl { ...hoisted[h], module: fn.module });
       h += 1;
     }
-    funcs = funcs.append(parser.FuncDecl { ...fn, body: fn_body });
+    funcs = funcs.append(ast.FuncDecl { ...fn, body: fn_body });
   }
   let tencl = hl_collect_var_names(mod.top_stmts);
   let tenv = parser.MEnv { mnames: [], mtypes: [] };

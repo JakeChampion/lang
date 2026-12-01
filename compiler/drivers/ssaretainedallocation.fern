@@ -19,6 +19,7 @@ import "./ssaretainedalignment" as alignmentproof;
 import "./ssauniqueselectedunit" as selectedproof;
 import "../lexer";
 import "../parser";
+import "../ast";
 
 function require(ok: boolean, code: i32): void {
   if (!ok) {
@@ -184,7 +185,7 @@ function selected_parameter(arm: boolean, prelude: string, parameter: string): v
 }
 
 function selected_dotted(g: ircore.Gated, arm: boolean): void {
-  let fd = parser.FuncDecl { ...g.im.funcs[0], receiver_type: "Token" };
+  let fd = ast.FuncDecl { ...g.im.funcs[0], receiver_type: "Token" };
   let renamed = ircore.Gated { ...g, im: parser.Module { ...g.im, funcs: g.im.funcs.with(0, fd) } };
   for aligned in [false, true] {
     for fused in [false, true] {

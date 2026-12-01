@@ -9,7 +9,7 @@ import "./util";
 const INDIRECT: string = "(function value)";
 
 struct Graph {
-  funcs: parser.FuncDecl[],
+  funcs: ast.FuncDecl[],
   edge_at: i32[],
   edges: i32[],
   builtin_at: i32[],
@@ -173,7 +173,7 @@ function fresh_scan(): Scan {
   return Scan { locals: [], lambda_locals: [], callee_pos: [], applied_pos: [], edges: [], builtins: [], indirect: false, escaping: [], esc_builtins: [] };
 }
 
-function scan(ctx: Ctx, funcs: parser.FuncDecl[], fd: parser.FuncDecl): Scan {
+function scan(ctx: Ctx, funcs: ast.FuncDecl[], fd: ast.FuncDecl): Scan {
   let w = Walk { ctx: ctx, s: fresh_scan() };
   for p in fd.params {
     w = Walk { ...w, s: Scan { ...w.s, locals: w.s.locals.append(p.name) } };
@@ -530,7 +530,7 @@ function section(g: Graph, title: string, v: Vocab): string {
   return out;
 }
 
-function display(fd: parser.FuncDecl): string {
+function display(fd: ast.FuncDecl): string {
   if (fd.receiver_type.len() > 0) {
     return fd.receiver_type + "." + fd.name;
   }

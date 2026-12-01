@@ -263,14 +263,14 @@ pub function scale_f64_maps_module(mod: parser.Module): parser.Module {
   }
   let trusted = util.name_index(names);
   let rewrite = (e: ast.Expr): ast.Expr => scale_map_call(e, trusted);
-  let out: parser.FuncDecl[] = [];
+  let out: ast.FuncDecl[] = [];
   for fd in mod.funcs {
-    out = out.append(parser.FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, rewrite) });
+    out = out.append(ast.FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, rewrite) });
   }
   return parser.Module { ...mod, funcs: out };
 }
 
-function stdlib_array_maps(funcs: parser.FuncDecl[]): string[] {
+function stdlib_array_maps(funcs: ast.FuncDecl[]): string[] {
   let names: string[] = [];
   for fd in funcs {
     if (fd.stdlib == "std/array" && fd.name.starts_with("__arrm_map__")) {
@@ -352,7 +352,7 @@ pub function lift_lambdas(mod: parser.Module): parser.Module {
   return lift_lambdas_view(mod, []);
 }
 
-pub function lift_lambdas_view(mod: parser.Module, view: parser.FuncDecl[]): parser.Module {
+pub function lift_lambdas_view(mod: parser.Module, view: ast.FuncDecl[]): parser.Module {
   return with_builtin_enums(lift.lift_lambdas_view(scale_f64_maps_module(mod), view));
 }
 
@@ -475,7 +475,7 @@ pub struct Sub {
   rt_lower: (parser.Module) => physicalbody.Lowered,
   lifted: parser.Module,
   has_lifted: boolean,
-  records: parser.StructDecl[],
+  records: ast.StructDecl[],
   checked: boolean,
   switches: asmcore.Switches,
   refused: util.Diag[],
@@ -500,7 +500,7 @@ pub function with_records(mod: parser.Module, sub: Sub): parser.Module {
   return parser.Module { ...mod, structs: irtables.replaced_decls(mod.structs, sub.records) };
 }
 
-pub function produced(bodies: irtables.LowerResult[], i: i32, fd: parser.FuncDecl): irtables.LowerResult {
+pub function produced(bodies: irtables.LowerResult[], i: i32, fd: ast.FuncDecl): irtables.LowerResult {
   if (i < bodies.len() && bodies[i].ok) {
     return bodies[i];
   }
@@ -566,7 +566,7 @@ pub function gate_program(lifted: parser.Module, sub: Sub): Option[Gated] {
   return Some(Gated { im: im, stab: stab, cache: g.cache, physical: g.physical });
 }
 
-pub struct Units { mods: parser.Module[], caches: irtables.LowerResult[][], loose: parser.FuncDecl[], physical: physicalbody.Collection[] }
+pub struct Units { mods: parser.Module[], caches: irtables.LowerResult[][], loose: ast.FuncDecl[], physical: physicalbody.Collection[] }
 
 pub function split_units(g: Gated, parts: parser.Module[], entry: i32): Units {
   let declared = declared_owners(g, parts);
@@ -575,7 +575,7 @@ pub function split_units(g: Gated, parts: parser.Module[], entry: i32): Units {
   let caches: irtables.LowerResult[][] = [];
   let physical: physicalbody.Collection[] = [];
   for k in 0..parts.len() {
-    let funcs: parser.FuncDecl[] = [];
+    let funcs: ast.FuncDecl[] = [];
     let cache: irtables.LowerResult[] = [];
     let origins: physicalbody.Origin[] = [];
     let i = 0;
@@ -598,7 +598,7 @@ pub function split_units(g: Gated, parts: parser.Module[], entry: i32): Units {
     caches = caches.append(cache);
     physical = physical.append(physicalbody.Collection { producers: g.physical.producers, rows: origins });
   }
-  let loose: parser.FuncDecl[] = [];
+  let loose: ast.FuncDecl[] = [];
   for i in 0..declared.len() {
     if (declared[i] < 0) {
       loose = loose.append(g.im.funcs[i]);
@@ -709,7 +709,7 @@ pub function unit_cache_key(parts: flatten.PerModule[], u: Units, k: UnitKeys, i
   return key + "|ir" + lowered_digest(u.caches[idx]) + ":" + k.view + "|runtime=counted-string-views-2,wasm-string-box-1,tagged-array-views-1,writer-byte-views-1,byte-consumer-ops-379-3,xattr-bytes-377-1,fsstat-type-name-1";
 }
 
-function struct_table_text(structs: parser.StructDecl[]): string {
+function struct_table_text(structs: ast.StructDecl[]): string {
   let parts: string[] = [];
   for sd in structs {
     parts = parts.append("st " + sd.name + "<" + list_text(sd.type_params) + ">" + sd.enum_owner
@@ -866,7 +866,7 @@ pub function body_for_emit(name: string, r: irtables.LowerResult): irtables.Lowe
   return match (irtables.body_payload(r)) { Some(body) => body, None => { eprint("fern: error: internal: superseded body reached emission: " + name); exit(3); } };
 }
 
-function inline_leaf(fd: parser.FuncDecl, r: irtables.LowerResult): boolean {
+function inline_leaf(fd: ast.FuncDecl, r: irtables.LowerResult): boolean {
   if (!r.ok || r.superseded || fd.no_inline || r.n_params > r.n_locals) {
     return false;
   }
@@ -1022,7 +1022,7 @@ pub function refuse_claims(refused: util.Diag[]): void {
   }
 }
 
-pub function fip_claim_diags(funcs: parser.FuncDecl[], bodies: irtables.LowerResult[]): util.Diag[] {
+pub function fip_claim_diags(funcs: ast.FuncDecl[], bodies: irtables.LowerResult[]): util.Diag[] {
   let diags: util.Diag[] = [];
   let i = 0;
   while (i < funcs.len() && i < bodies.len()) {
@@ -1034,7 +1034,7 @@ pub function fip_claim_diags(funcs: parser.FuncDecl[], bodies: irtables.LowerRes
   return diags;
 }
 
-function fn_fip_claim_diags(fn: parser.FuncDecl, r: irtables.LowerResult, acc: util.Diag[]): util.Diag[] {
+function fn_fip_claim_diags(fn: ast.FuncDecl, r: irtables.LowerResult, acc: util.Diag[]): util.Diag[] {
   let claim = irfipverify.FipClaim {
     fn_name: fn.name, is_fip: fn.fip, is_fbip: fn.fbip, allowance: fn.fip_allowance,
   };
