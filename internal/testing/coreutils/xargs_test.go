@@ -369,6 +369,21 @@ func xargsParallelCases() []invocation {
 			seedTree: func(t *testing.T, dir string) {},
 		},
 		xc("a b c\n", `-n 1 -P 2 nosuchcmd`),
+		{
+			name:  "xargs cannot run a command that is open for a write",
+			args:  []string{"./cmd"},
+			stdin: "a\n",
+			seedTree: func(t *testing.T, dir string) {
+				t.Helper()
+				p := filepath.Join(dir, "cmd")
+				writeExecutable(t, p, []byte("#!/bin/sh\n"))
+				f, err := os.OpenFile(p, os.O_WRONLY, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { f.Close() })
+			},
+		},
 		unordered(xc("x\n", `-P 2 --process-slot-var=SLOT sh -c 'echo $SLOT $0'`)),
 	}
 }
@@ -385,9 +400,7 @@ func xargsOutOfOrderCases() []invocation {
 			// The first shell must open the script before the second child
 			// removes it or changes its permissions.
 			script := "#!/bin/sh\nif [ \"$1\" = a ]; then : > started; sleep 1; echo a; exit " + code + "; else while [ ! -e started ]; do :; done; " + body + "; fi\n"
-			if err := os.WriteFile(filepath.Join(dir, "cmd"), []byte(script), 0o755); err != nil {
-				t.Fatal(err)
-			}
+			writeExecutable(t, filepath.Join(dir, "cmd"), []byte(script))
 		}
 	}
 	return []invocation{

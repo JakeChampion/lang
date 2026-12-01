@@ -1993,31 +1993,38 @@ pub function yesno(): boolean {
 pub struct Exec { path: string, errno: i32 }
 
 pub function exec_errno_text(n: i32): string {
-  if (n == 2) {
-    return "No such file or directory";
-  }
-  if (n == 8) {
-    return "Exec format error";
-  }
-  if (n == 13) {
-    return "Permission denied";
-  }
-  if (n == 20) {
-    return "Not a directory";
-  }
-  if (n == 21) {
-    return "Is a directory";
-  }
-  if (n == 22) {
-    return "Invalid argument";
-  }
-  if (n == enametoolong_errno()) {
-    return "File name too long";
-  }
-  if (n == eloop_errno()) {
-    return "Too many levels of symbolic links";
+  let codes = exec_errnos();
+  let i = 0;
+  while (i < codes.len()) {
+    if (codes[i] == n) {
+      return exec_errno_texts()[i];
+    }
+    i += 1;
   }
   return unknown_errno_text(n);
+}
+
+// The errors of exec, fork, wait and sigaction. Each text is at the index of its number.
+function exec_errnos(): i32[] {
+  return [1, 2, 4, 5, 7, 8, 10, 12, 13, 14, 20, 21, 22, 23, 24, 26, eagain_errno(), enosys_errno(), enametoolong_errno(), eloop_errno()];
+}
+
+function exec_errno_texts(): string[] {
+  return ["Operation not permitted", "No such file or directory", "Interrupted system call", "Input/output error", "Argument list too long", "Exec format error", "No child processes", "Cannot allocate memory", "Permission denied", "Bad address", "Not a directory", "Is a directory", "Invalid argument", "Too many open files in system", "Too many open files", "Text file busy", "Resource temporarily unavailable", "Function not implemented", "File name too long", "Too many levels of symbolic links"];
+}
+
+pub function eagain_errno(): i32 {
+  if (target_os() == "darwin") {
+    return 35;
+  }
+  return 11;
+}
+
+pub function enosys_errno(): i32 {
+  if (target_os() == "darwin") {
+    return 78;
+  }
+  return 38;
 }
 
 pub function enametoolong_errno(): i32 {

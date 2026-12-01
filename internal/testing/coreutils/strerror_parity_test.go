@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/tables/strerror"
@@ -65,6 +66,8 @@ func TestGnuFernErrnoNumbersMatchStrerrorTable(t *testing.T) {
 	for _, tc := range []struct{ helper, errno string }{
 		{"enametoolong_errno", "ENAMETOOLONG"},
 		{"eloop_errno", "ELOOP"},
+		{"eagain_errno", "EAGAIN"},
+		{"enosys_errno", "ENOSYS"},
 	} {
 		m := regexp.MustCompile(`(?s)pub function ` + tc.helper + `\(\): i32 \{\s*if \(target_os\(\) == "darwin"\) \{\s*return (\d+);\s*\}\s*return (\d+);`).FindStringSubmatch(src)
 		if m == nil {
@@ -87,6 +90,47 @@ func TestGnuFernErrnoNumbersMatchStrerrorTable(t *testing.T) {
 	}
 	if m[2] != strerror.UnknownPrefix {
 		t.Errorf("unknown_errno_text() says %q off darwin, Go says %q", m[2], strerror.UnknownPrefix)
+	}
+}
+
+func TestGnuFernExecErrnoTextsMatchStrerrorTable(t *testing.T) {
+	src := gnuFernSource(t)
+	list := func(name, typ string) []string {
+		m := regexp.MustCompile(`(?s)function ` + name + `\(\): ` + regexp.QuoteMeta(typ) + ` \{\s*return \[(.*?)\];\s*\}`).FindStringSubmatch(src)
+		if m == nil {
+			t.Fatalf("no %s() found in coreutils/lib/gnu.fern — the extraction pattern has gone stale", name)
+		}
+		return strings.Split(m[1], ", ")
+	}
+	codes, texts := list("exec_errnos", "i32[]"), list("exec_errno_texts", "string[]")
+	if len(codes) != len(texts) {
+		t.Fatalf("exec_errnos() has %d entries and exec_errno_texts() has %d", len(codes), len(texts))
+	}
+	sawBusy := false
+	for i, code := range codes {
+		text, err := strconv.Unquote(texts[i])
+		if err != nil {
+			t.Fatalf("exec_errno_texts()[%d] = %s: %v", i, texts[i], err)
+		}
+		linux, darwin := 0, 0
+		if helper, ok := strings.CutSuffix(code, "_errno()"); ok {
+			name := strings.ToUpper(helper)
+			linux, darwin = strerror.Number(strerror.Linux, name), strerror.Number(strerror.Darwin, name)
+		} else if linux, err = strconv.Atoi(code); err != nil {
+			t.Fatalf("exec_errnos()[%d] = %s: %v", i, code, err)
+		} else {
+			darwin = linux
+		}
+		sawBusy = sawBusy || linux == int(syscall.ETXTBSY)
+		if want := strerror.Text(strerror.Linux, linux); text != want {
+			t.Errorf("exec_errno_texts()[%d] says %q for %s, Table says %q for Linux %d", i, text, code, want, linux)
+		}
+		if want := strerror.Text(strerror.Darwin, darwin); text != want {
+			t.Errorf("exec_errno_texts()[%d] says %q for %s, Table says %q for Darwin %d", i, text, code, want, darwin)
+		}
+	}
+	if !sawBusy {
+		t.Error("exec_errnos() has no ETXTBSY, which exec returns for a file that is open for a write")
 	}
 }
 

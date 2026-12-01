@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -14,6 +15,18 @@ func writeFile(t *testing.T, dir, name, content string) string {
 		t.Fatal(err)
 	}
 	return p
+}
+
+// A fork while the file is open for a write gives the child a copy of the
+// descriptor, and exec of the file then fails with ETXTBSY until that child
+// calls exec. The fork lock keeps a fork out of the write.
+func writeExecutable(t *testing.T, path string, content []byte) {
+	t.Helper()
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	if err := os.WriteFile(path, content, 0o755); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func outFile(t *testing.T, name string) (string, func(*testing.T)) {
