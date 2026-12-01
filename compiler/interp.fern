@@ -48,7 +48,7 @@ pub struct VArr { items: Value[], bytes: u8[], packed: boolean, elem: string, el
 // zero for a value that a builtin builds.
 pub struct VTuple { elements: Value[], key: i64 }
 
-pub struct VFunc { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_values: Value[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, tynames: boolean }
+pub struct VFunc { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_values: Value[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, tynames: boolean, moves: interpheap.MoveKeys }
 
 pub struct VMap { keys: Value[], values: Value[], key: i64 }
 
@@ -1161,7 +1161,7 @@ function interp_char_boundary(s: string, i: i32): boolean {
   return icb < 128 || icb >= 192;
 }
 
-pub struct Env { outer: Option[Env], depth: i32, names: string[], values: Value[], types: string[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: parser.StructDecl[], ret: string, try_cleanup: ast.Stmt[], heap: interpheap.Heap, cells: boolean, tynames: boolean }
+pub struct Env { outer: Option[Env], depth: i32, names: string[], values: Value[], types: string[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: parser.StructDecl[], ret: string, try_cleanup: ast.Stmt[], heap: interpheap.Heap, cells: boolean, tynames: boolean, moves: interpheap.MoveKeys }
 
 pub struct CallParams { names: string[], types: string[], codes: i32[], result_code: i32 }
 
@@ -1173,7 +1173,8 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // `receiver_refs` holds the parsed receiver type of each declaration.
 // `receiver_args` holds the receiver argument names to check for const bindings.
 // `plain` is true for a function with no receiver whose name no builtin takes.
-pub struct Funcs { params: CallParams[], decls: parser.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[] }
+// `moves` holds the last-use keys of each declaration (`checker.last_use_keys`).
+pub struct Funcs { params: CallParams[], decls: parser.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[] }
 
 function param_layout(fd: parser.FuncDecl): CallParams {
   let names: string[] = [];
@@ -1192,7 +1193,8 @@ function param_layout(fd: parser.FuncDecl): CallParams {
   return CallParams { names: names, types: types, codes: codes, result_code: scalar_code(fd.ret_type) };
 }
 
-function funcs_of(decls: parser.FuncDecl[]): Funcs {
+function funcs_of(decls: parser.FuncDecl[], keys: util.NameIndex[]): Funcs {
+  let moves: interpheap.MoveKeys[] = [];
   let params: CallParams[] = [];
   let names: string[] = [];
   let iterator_decls: i32[] = [];
@@ -1226,8 +1228,9 @@ function funcs_of(decls: parser.FuncDecl[]): Funcs {
     captures = captures.append(names_by_stmt);
     cleanups = cleanups.append(deferlower.try_cleanup(fd.body));
     plain = plain.append(fd.receiver_type.len() == 0 && !builtin_takes_name(fd.name));
+    moves = moves.append(if (moves.len() < keys.len()) { move_keys(fd.body, keys[moves.len()]) } else { interpheap.no_moves() });
   }
-  return Funcs { params: params, decls: decls, runtime_names: util.name_index(names), qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain };
+  return Funcs { params: params, decls: decls, runtime_names: util.name_index(names), qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves };
 }
 
 // The part of a function name before its first dot, or "" for a name with no
@@ -1285,14 +1288,14 @@ pub function new_env(heap: interpheap.Heap): Env {
   let fs: parser.FuncDecl[] = [];
   let al: parser.TypeAlias[] = [];
   let no_structs: parser.StructDecl[] = [];
-  return Env { outer: None, depth: 0, names: ns, values: vs, types: ts, funcs: funcs_of(fs), aliases: al, type_decls: module_type_decls(no_structs), ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false };
+  return Env { outer: None, depth: 0, names: ns, values: vs, types: ts, funcs: funcs_of(fs, []), aliases: al, type_decls: module_type_decls(no_structs), ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves() };
 }
 
 function new_module_env(heap: interpheap.Heap, fs: Funcs, al: parser.TypeAlias[], vd: parser.StructDecl[]): Env {
   let ns: string[] = [];
   let vs: Value[] = [];
   let ts: string[] = [];
-  return Env { outer: None, depth: 0, names: ns, values: vs, types: ts, funcs: fs, aliases: al, type_decls: vd, ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false };
+  return Env { outer: None, depth: 0, names: ns, values: vs, types: ts, funcs: fs, aliases: al, type_decls: vd, ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves() };
 }
 
 function (e: Env) bind(name: string, v: Value): Env {
@@ -1313,7 +1316,7 @@ function (e: Env) bind_decl(name: string, v: Value, decl_ty: string): Env {
 
 // Each call supplies new values. The parameter names and types belong to
 // the declaration and can be shared by frames without earlier bindings.
-function (e: Env) bind_params(at: i32, args: Value[], recv: Value, has_recv: boolean): Env {
+function (e: Env) bind_params(at: i32, own args: Value[], recv: Value, has_recv: boolean): Env {
   if (args.len() == 0 && !has_recv) {
     return e;
   }
@@ -1948,7 +1951,7 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
         if (!captured.ok) {
           return (false, edges);
         }
-        let code = interpheap.ClosureCode { params: f.params, ret_type: f.ret_type, body: f.body, captured_names: f.captured_names, captured_types: f.captured_types, generic_name: f.generic_name, self_name: f.self_name, peers: f.peers, cells: f.cells, tynames: f.tynames };
+        let code = interpheap.ClosureCode { params: f.params, ret_type: f.ret_type, body: f.body, captured_names: f.captured_names, captured_types: f.captured_types, generic_name: f.generic_name, self_name: f.self_name, peers: f.peers, cells: f.cells, tynames: f.tynames, moves: f.moves };
         let root = interpheap.allocate_closure(heap, code, captured.text, captured.edges);
         cell_bits_text(h, 70, edges.len() as i64);
         return (true, edges.append(root));
@@ -2206,7 +2209,7 @@ function cell_leaf_value(s: string, at: Cell[i32], edges: interpheap.Root[], hea
     let payload = interpheap.get(root);
     if let Some(code) = payload.closure {
       let captured = cell_parts_value(payload.text, cell_new(0), interpheap.children(root), heap, []);
-      return VFunc { params: code.params, ret_type: code.ret_type, body: code.body, captured_names: code.captured_names, captured_values: captured.values, captured_types: code.captured_types, generic_name: code.generic_name, self_name: code.self_name, peers: code.peers, cells: code.cells, tynames: code.tynames };
+      return VFunc { params: code.params, ret_type: code.ret_type, body: code.body, captured_names: code.captured_names, captured_values: captured.values, captured_types: code.captured_types, generic_name: code.generic_name, self_name: code.self_name, peers: code.peers, cells: code.cells, tynames: code.tynames, moves: code.moves };
     }
     return v_err("function binding has no code");
   }
@@ -5851,6 +5854,84 @@ function eval_number_literal(n: ast.ExprNumber): Value {
   return coerce_int_width(box_i64(n.bits), n.suffix);
 }
 
+// A read of a local at its last use moves the value out of its slot, so that
+// the reader is its one holder. A slot that holds a cell keeps its value.
+function eval_ident(id: ast.ExprIdent, own env: Env): ExprResult {
+  if (env.moves.at.len() > 0 && env.moves.has(id.line, id.col)) {
+    let (depth, i, cell) = env.slot_of(id.name, 0);
+    if (i >= 0 && !cell && counted(env.slot_at(depth, i))) {
+      let v = env.slot_at(depth, i);
+      return with_env(v, env.write_slot(depth, i, moved_value(id.name)));
+    }
+  }
+  return with_env(resolve_ident_value(id.name, env), env);
+}
+
+// A value that the interpreter holds by a count, so that a move can leave it
+// with one holder.
+function counted(v: Value): boolean {
+  if let VArr(_) = v {
+    return true;
+  }
+  if let VStruct(_) = v {
+    return true;
+  }
+  if let VMap(_) = v {
+    return true;
+  }
+  if let VTuple(_) = v {
+    return true;
+  }
+  if let VString(_) = v {
+    return true;
+  }
+  return false;
+}
+
+// `q.f` at the last use of the field, where q is a struct in a plain slot.
+function moves_field(fa: ast.ExprFieldAccess, env: Env): boolean {
+  if (env.moves.fields.len() == 0) {
+    return false;
+  }
+  let ast.ExprIdent(q) = fa.obj else {
+    return false;
+  };
+  if (!env.moves.has_field(q.line, q.col, fa.field)) {
+    return false;
+  }
+  let (depth, i, cell) = env.slot_of(q.name, 0);
+  if (i < 0 || cell) {
+    return false;
+  }
+  let VStruct(sv) = env.slot_at(depth, i) else {
+    return false;
+  };
+  return util.index_of_str(sv.field_names, fa.field) >= 0;
+}
+
+// Moves the field of moves_field out of the struct, which stays in its slot.
+function take_field(fa: ast.ExprFieldAccess, own env: Env): ExprResult {
+  let ast.ExprIdent(qid) = fa.obj else {
+    return with_env(v_err("take_field: not a local"), env);
+  };
+  let q = qid.name;
+  let (depth, i, _) = env.slot_of(q, 0);
+  let whole = env.slot_at(depth, i);
+  env = env.write_slot(depth, i, moved_value(q));
+  let VStruct(sv) = whole else {
+    return with_env(v_err("take_field: not a struct"), env);
+  };
+  let at = util.index_of_str(sv.field_names, fa.field);
+  let v = sv.field_values[at];
+  let rest = VStruct { ...sv, field_values: sv.field_values.with(at, moved_value(q + "." + fa.field)) };
+  return with_env(v, env.write_slot(depth, i, rest));
+}
+
+// What a slot holds after its value moved out. No later read reaches it.
+function moved_value(name: string): Value {
+  return v_err("read of `" + name + "` after its last use");
+}
+
 function resolve_ident_value(name: string, env: Env): Value {
   let idv = env.lookup(name);
   if (is_err(idv)) {
@@ -5890,6 +5971,7 @@ function resolve_ident_value(name: string, env: Env): Value {
           peers: 0,
           cells: env.funcs.captures[vfi].len() > 0,
           tynames: false,
+          moves: env.funcs.moves[vfi],
         };
       }
       vfi = env.funcs.after_named(name, vfi);
@@ -6057,7 +6139,7 @@ function eval_expr(e: ast.Expr, own env: Env): ExprResult {
       return with_env(v_string(s.value), env);
     },
     ast.ExprIdent(id) => {
-      return with_env(resolve_ident_value(id.name, env), env);
+      return eval_ident(id, env);
     },
     ast.ExprBinary(b) => {
       return eval_binary_expr(b, env);
@@ -6175,6 +6257,7 @@ function closure_of(lm: ast.ExprLambda, env: Env): Value {
     peers: 0,
     cells: lambda_needs_cells(lm, env),
     tynames: captured.tynames,
+    moves: env.moves,
   };
 }
 
@@ -6250,7 +6333,9 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
         let recv_read = false;
         match (fa.obj) {
           ast.ExprIdent(oid) => {
-            let probe = resolve_ident_value(oid.name, env);
+            let probe_r = eval_ident(oid, env);
+            env = probe_r.env;
+            let probe = probe_r.value;
             if (is_err(probe)) {
               variant_call = true;
               if (variant_arity(fa.field, env.type_decls) < 0 && assoc_index(env.funcs, oid.name, fa.field) >= 0) {
@@ -6341,7 +6426,7 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
   }
   if (is_method) {
     env.heap.call_at.set((c.line, c.col));
-    return with_env(call_method_targs(env.heap, recv, recv_static, name, arg_vals, targs, env.funcs, env.aliases, env.type_decls), env);
+    return with_env(call_method_targs(env.heap, unsafe { share_unchecked(recv) }, recv_static, name, arg_vals, targs, env.funcs, env.aliases, env.type_decls), env);
   }
   if (targs.len() == 0 && target >= 0 && !is_closure) {
     targs = static_type_args(env.funcs.decls[target], c.args, arg_vals, env);
@@ -6686,7 +6771,7 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
     match (bv) {
       VStruct(sv) => {
         let bnames = sv.field_names;
-        let bvals = sv.field_values;
+        let bvals = superseded_dropped(sv.field_values, bnames, sl.field_names);
         for oi in 0..sl.field_values.len() {
           let oname = sl.field_names[oi];
           let ov_r = eval_expr(sl.field_values[oi], env);
@@ -6726,6 +6811,18 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
   }
   let (names, values) = declared_field_order(decl, sl.field_names, fvs);
   return with_env(v_struct_at(env.heap, sl.type_name, names, values, struct_targs(sl.type_name, env)), env);
+}
+
+// The fields of a spread base, with each field that the literal writes
+// dropped before the written values run. A written value that reads the field
+// from the source local is then its one holder.
+function superseded_dropped(own vals: Value[], names: string[], written: string[]): Value[] {
+  for i in 0..names.len() {
+    if (util.has_str(written, names[i])) {
+      vals = vals.with(i, v_void());
+    }
+  }
+  return vals;
 }
 
 // A literal evaluates its fields in written order, and the value keeps them in
@@ -6825,6 +6922,9 @@ function struct_targs(type_name: string, env: Env): string[] {
 }
 
 function eval_expr_field_access(fa: ast.ExprFieldAccess, own env: Env): ExprResult {
+  if (moves_field(fa, env)) {
+    return take_field(fa, env);
+  }
   let ov_r = eval_expr(fa.obj, env);
   env = ov_r.env;
   let ov = ov_r.value;
@@ -6981,7 +7081,7 @@ function call_closure(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Fu
 }
 
 function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: parser.StructDecl[], inline_value: boolean): Value {
-  let fv = VFunc { params: [], ret_type: "", body: [], captured_names: [], captured_values: [], captured_types: [], generic_name: "", self_name: "", peers: 0, cells: true, tynames: false };
+  let fv = VFunc { params: [], ret_type: "", body: [], captured_names: [], captured_values: [], captured_types: [], generic_name: "", self_name: "", peers: 0, cells: true, tynames: false, moves: interpheap.no_moves() };
   match (cv) {
     VFunc(v) => {
       fv = v;
@@ -6991,12 +7091,12 @@ function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], func
     }
   }
   if (fv.generic_name.len() > 0) {
-    return call_func_targs(heap, fv.generic_name, args, [], "", funcs, aliases, type_decls);
+    return call_func_targs(heap, fv.generic_name, unsafe { share_unchecked(args) }, [], "", funcs, aliases, type_decls);
   }
   if (args.len() != fv.params.len()) {
     return v_err("arity mismatch calling closure");
   }
-  let env = Env { outer: None, depth: 0, names: fv.captured_names, values: fv.captured_values, types: fv.captured_types, funcs: funcs, aliases: aliases, type_decls: type_decls, ret: "", try_cleanup: [], heap: heap, cells: fv.cells, tynames: fv.tynames };
+  let env = Env { outer: None, depth: 0, names: fv.captured_names, values: fv.captured_values, types: fv.captured_types, funcs: funcs, aliases: aliases, type_decls: type_decls, ret: "", try_cleanup: [], heap: heap, cells: fv.cells, tynames: fv.tynames, moves: fv.moves };
   for j in 0..fv.params.len() {
     env = env.bind_decl(fv.params[j].name, args[j], fv.params[j].type_name);
   }
@@ -7091,7 +7191,7 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
     return v_err("arity mismatch calling `" + type_name + "." + name + "`");
   }
   let captures = funcs.captures[ai];
-  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: captures.len() > 0 };
+  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: captures.len() > 0, moves: funcs.moves[ai] };
   if (!parser.plain_type_spelling(type_name)) {
     let targs = parser.parse_type_ref(type_name).args;
     let tps = fd.type_params;
@@ -7104,7 +7204,7 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
       t += 1;
     }
   }
-  env = env.bind_params(ai, args, v_absent(), false);
+  env = env.bind_params(ai, unsafe { share_unchecked(args) }, v_absent(), false);
   let step = call_block(heap, fd.body, unsafe { share_unchecked(env) }, captures);
   if (step.sig != 1) {
     return v_void();
@@ -7461,7 +7561,7 @@ function has_key_eq(k: Value, funcs: Funcs, aliases: parser.TypeAlias[]): boolea
 }
 
 function call_method(heap: interpheap.Heap, recv: Value, name: string, args: Value[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: parser.StructDecl[]): Value {
-  return call_method_targs(heap, recv, "", name, args, [], funcs, aliases, type_decls);
+  return call_method_targs(heap, unsafe { share_unchecked(recv) }, "", name, args, [], funcs, aliases, type_decls);
 }
 
 // .len, .bytes and .as_bytes on a string; None for any other method.
@@ -7554,6 +7654,22 @@ function arr_reserved(heap: interpheap.Heap, reserve: i64[], items: Value[], ele
   return VArr { items: items, bytes: [], packed: false, elem: elem, elem_code: scalar_code(elem), view: false, store: interpheap.allocate(heap, "", words, []), offset: 0 };
 }
 
+// The array methods that array_method always takes. The receiver goes to it
+// whole, so an array with one holder is changed in place.
+function array_takes(v: Value, name: string): boolean {
+  let VArr(av) = v else {
+    return false;
+  };
+  return name == "len" || !av.view && (name == "with" || name == "truncate" || name == "append");
+}
+
+function array_call(heap: interpheap.Heap, own recv: Value, name: string, args: Value[]): Value {
+  let VArr(av) = recv else {
+    return v_err("array." + name + ": not an array");
+  };
+  return match (array_method(heap, av, name, args)) { Some(r) => r, None => v_err("array." + name + ": no method") };
+}
+
 // .len, .with, .truncate, .append and a reserved .concat on an array; None for
 // any other method.
 function array_method(heap: interpheap.Heap, own av: VArr, name: string, args: Value[]): Option[Value] {
@@ -7605,7 +7721,14 @@ function reserved_concat(heap: interpheap.Heap, av: VArr, args: Value[]): Option
   return None;
 }
 
-function call_method_targs(heap: interpheap.Heap, recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: parser.StructDecl[]): Value {
+function call_method_targs(heap: interpheap.Heap, own recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: parser.StructDecl[]): Value {
+  if (array_takes(recv, name)) {
+    return array_call(heap, recv, name, args);
+  }
+  return call_method_on(heap, recv, recv_static, name, args, type_args, funcs, aliases, type_decls);
+}
+
+function call_method_on(heap: interpheap.Heap, recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: parser.StructDecl[]): Value {
   match (recv) {
     VType(tv) => {
       return call_assoc(heap, tv.name, name, args, funcs, aliases, type_decls);
@@ -7788,13 +7911,13 @@ function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: s
       return v_err("arity mismatch calling method `" + name + "`");
     }
     let captures = funcs.captures[at];
-    let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: captures.len() > 0 };
+    let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: captures.len() > 0, moves: funcs.moves[at] };
     env = bind_tyargs(env, fd, true, recv, args, type_args, "");
     let receiver_args = funcs.receiver_args[at];
     if (receiver_args.len() > 0) {
       env = bind_receiver_consts(env, fd.receiver_type, recv_static, receiver_args);
     }
-    env = env.bind_params(at, args, recv, true);
+    env = env.bind_params(at, unsafe { share_unchecked(args) }, recv, true);
     let step = call_block(heap, fd.body, unsafe { share_unchecked(env) }, captures);
     if (step.sig != 1) {
       return v_void();
@@ -9564,7 +9687,7 @@ function str_hash_low32(h: i64): i32 {
 }
 
 function call_func(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: parser.StructDecl[]): Value {
-  return call_func_targs(heap, name, args, [], "", funcs, aliases, type_decls);
+  return call_func_targs(heap, name, unsafe { share_unchecked(args) }, [], "", funcs, aliases, type_decls);
 }
 
 function checked_alloc_length(args: Value[]): Value {
@@ -10278,7 +10401,7 @@ function builtin_takes_name(name: string): boolean {
 
 // The frame of this function is on the stack of each active Fern call. The
 // tests of the builtin names are in call_builtin, so that they add nothing to it.
-function call_func_targs(heap: interpheap.Heap, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, aliases: parser.TypeAlias[], type_decls: parser.StructDecl[]): Value {
+function call_func_targs(heap: interpheap.Heap, name: string, own args: Value[], type_args: string[], expect: string, funcs: Funcs, aliases: parser.TypeAlias[], type_decls: parser.StructDecl[]): Value {
   let at = plain_at(funcs, name);
   if (at < 0) {
     let (taken, value) = call_builtin(heap, name, args, funcs, aliases, type_decls);
@@ -10298,7 +10421,7 @@ function call_func_targs(heap: interpheap.Heap, name: string, args: Value[], typ
     return v_err(import_refusal(name, fd.import_wit, fd.import_iface));
   }
   let captures = funcs.captures[at];
-  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: captures.len() > 0 };
+  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: captures.len() > 0, moves: funcs.moves[at] };
   let no_recv = v_absent();
   env = bind_tyargs(env, fd, false, no_recv, args, type_args, expect);
   env = env.bind_params(at, args, no_recv, false);
@@ -11112,9 +11235,6 @@ pub function eval_stmt(st: ast.Stmt, own env: Env): StepResult {
 }
 
 function eval_assign_stmt(a: ast.StmtAssign, own env: Env): StepResult {
-  if (in_place_array_write(a, env)) {
-    return write_array_in_place(a, env);
-  }
   let av_r = eval_expr(a.value, env);
   env = av_r.env;
   let av = av_r.value;
@@ -11129,88 +11249,6 @@ function eval_assign_stmt(a: ast.StmtAssign, own env: Env): StepResult {
     return step_none(env);
   }
   return step_none(env.write_slot(depth, i, av));
-}
-
-// `x = x.with(i, v)` and `x = x.append(v)`, or a chain of them on x, release
-// x's slot before the writes, so an array that no other value holds is updated
-// in place. The check reads env and the write takes it, so the write holds
-// env's only reference.
-function in_place_array_write(a: ast.StmtAssign, env: Env): boolean {
-  if (array_write_chain(a.value, a.target).len() == 0) {
-    return false;
-  }
-  let value = match (env.raw_value(a.target)) { Some(v) => v, None => { return false; } };
-  let VArr(av) = value else {
-    return false;
-  };
-  if (av.view || interpheap.get(av.store).words.len() > 0) {
-    return false;
-  }
-  return call_target("with", true, false, value, env) < 0 && call_target("append", true, false, value, env) < 0;
-}
-
-// The `.with` and `.append` calls of e, innermost first, when e chains them on
-// the variable `target`. Empty for any other expression.
-function array_write_chain(e: ast.Expr, target: string): ast.ExprCall[] {
-  let ast.ExprCall(c) = e else {
-    return [];
-  };
-  let ast.ExprFieldAccess(fa) = c.callee else {
-    return [];
-  };
-  if (fa.field != "with" && fa.field != "append" || c.type_args.len() > 0) {
-    return [];
-  }
-  if let ast.ExprIdent(id) = fa.obj {
-    if (id.name == target) {
-      return [c];
-    }
-    return [];
-  }
-  let inner = array_write_chain(fa.obj, target);
-  if (inner.len() == 0) {
-    return [];
-  }
-  return inner.append(c);
-}
-
-function write_array_in_place(a: ast.StmtAssign, own env: Env): StepResult {
-  let calls = array_write_chain(a.value, a.target);
-  let names: string[] = [];
-  let args: Value[][] = [];
-  for c in calls {
-    let ast.ExprFieldAccess(fa) = c.callee else {
-      return step_stop(env, v_err("in-place write: not a method call"));
-    };
-    let vs: Value[] = [];
-    for arg in c.args {
-      let v_r = eval_expr(arg, env);
-      env = v_r.env;
-      let v = v_r.value;
-      if (is_err(v)) {
-        return step_stop(env, v);
-      }
-      vs = vs.append(v);
-    }
-    names = names.append(fa.field);
-    args = args.append(vs);
-  }
-  let cur = match (env.raw_value(a.target)) { Some(v) => v, None => { return step_stop(env, v_err("in-place write: missing binding")); } };
-  let released = env.update(a.target, v_int(0));
-  let heap = released.heap;
-  for i in 0..names.len() {
-    let VArr(av) = cur else {
-      return step_stop(released, v_err("in-place write: not an array"));
-    };
-    let Some(out) = array_method(heap, unsafe { share_unchecked(VArr { ...av }) }, names[i], args[i]) else {
-      return step_stop(released, v_err("in-place write: not an array method"));
-    };
-    if (is_err(out)) {
-      return step_stop(released, out);
-    }
-    cur = out;
-  }
-  return step_none(released.update(a.target, cur));
 }
 
 // A packed array, which a loop reads in place rather than as a list of values.
@@ -11474,15 +11512,16 @@ pub function eval_module(raw_mod: parser.Module): Value {
 pub function eval_module_argv(raw_mod: parser.Module, argv: string[]): Value {
   let heap = interpheap.create();
   set_args(argv);
-  let mod = lowered(raw_mod);
+  let (mod, keys) = lowered(raw_mod);
   let all_variants = module_type_decls(mod.structs);
   let all_aliases = aliases_with_enums(mod.aliases, all_variants, mod.enums);
-  let funcs = funcs_of(mod.funcs);
+  let funcs = funcs_of(mod.funcs, keys);
   if (funcs.first_named("main") >= 0) {
     let empty_args: Value[] = [];
     return call_func(heap, "main", empty_args, funcs, all_aliases, all_variants);
   }
-  let env = Env { ...new_module_env(heap, funcs, all_aliases, all_variants), cells: body_needs_cells(mod.top_stmts) };
+  let top = if (keys.len() > mod.funcs.len()) { move_keys(mod.top_stmts, keys[mod.funcs.len()]) } else { interpheap.no_moves() };
+  let env = Env { ...new_module_env(heap, funcs, all_aliases, all_variants), cells: body_needs_cells(mod.top_stmts), moves: top };
   for j in 0..mod.top_stmts.len() {
     env = cellify_captures(env, mod.top_stmts[j], mod.top_stmts);
     let r = eval_stmt(mod.top_stmts[j], unsafe { share_unchecked(env) });
@@ -11499,17 +11538,101 @@ pub struct Session { decls: parser.Module, env: Env }
 pub function new_session(): Session {
   let heap = interpheap.create();
   set_args(["-"]);
-  return Session { decls: parser.parse_module(lexer.tokenize("")), env: new_module_env(heap, funcs_of([]), [], module_type_decls([])) };
+  return Session { decls: parser.parse_module(lexer.tokenize("")), env: new_module_env(heap, funcs_of([], []), [], module_type_decls([])) };
 }
 
-function lowered(raw: parser.Module): parser.Module {
+// The module that the interpreter runs, and the last-use keys of each of its
+// functions and then of its top-level statements.
+function lowered(raw: parser.Module): (parser.Module, util.NameIndex[]) {
   let typed = checker.annotate_module(raw);
   let funcs: parser.FuncDecl[] = [];
   for fd in typed.funcs {
     funcs = funcs.append(lexical.resolve_func(fd).func);
   }
   let resolved = parser.Module { ...typed, funcs: funcs };
-  return defaultargs.fill_module(rangeloops.desugar_ranges_module(deferlower.lower_defers_module(resolved)));
+  let mod = defaultargs.fill_module(rangeloops.desugar_ranges_module(deferlower.lower_defers_module(resolved)));
+  if (mod.funcs.len() != typed.funcs.len()) {
+    return (mod, []);
+  }
+  return (mod, checker.last_use_keys(typed));
+}
+
+// The keys of body that the interpreter applies: each key whose position no
+// other identifier of body has. A lowering pass can copy an identifier, and
+// the copy reads the value again.
+function move_keys(body: ast.Stmt[], keys: util.NameIndex): interpheap.MoveKeys {
+  if (keys.names.len() == 0) {
+    return interpheap.no_moves();
+  }
+  let reads = BodyReads { idents: [], fields: [] };
+  for st in body {
+    reads = astwalk.fold_stmt(st, reads, body_read);
+  }
+  let found: string[] = [];
+  for id in reads.idents {
+    found = found.append(position_key(id.line, id.col));
+  }
+  let positions = util.name_index(found);
+  let at: i64[] = [];
+  for id in reads.idents {
+    let pos = position_key(id.line, id.col);
+    if (keys.has(pos) && single(positions, pos)) {
+      at = at.append(interpheap.move_at(id.line, id.col));
+    }
+  }
+  let fields: interpheap.FieldMove[] = [];
+  for fa in reads.fields {
+    let ast.ExprIdent(q) = fa.obj else {
+      continue;
+    };
+    let pos = position_key(q.line, q.col);
+    if (keys.has(pos + "." + fa.field) && single(positions, pos)) {
+      fields = fields.append(interpheap.FieldMove { at: interpheap.move_at(q.line, q.col), field: fa.field });
+    }
+  }
+  return interpheap.MoveKeys { at: util.sorted_by(at, i64_after), fields: util.sorted_by(fields, field_move_after) };
+}
+
+struct BodyReads { idents: ast.ExprIdent[], fields: ast.ExprFieldAccess[] }
+
+function body_read(e: ast.Expr, own acc: BodyReads): BodyReads {
+  if let ast.ExprIdent(id) = e {
+    return BodyReads { ...acc, idents: acc.idents.append(id) };
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    if let ast.ExprIdent(_) = fa.obj {
+      return BodyReads { ...acc, fields: acc.fields.append(fa) };
+    }
+  }
+  return acc;
+}
+
+function i64_after(a: i64, b: i64): boolean {
+  return a > b;
+}
+
+function field_move_after(a: interpheap.FieldMove, b: interpheap.FieldMove): boolean {
+  return a.at > b.at;
+}
+
+function position_key(line: i32, col: i32): string {
+  return util.i32_to_string(line) + ":" + util.i32_to_string(col);
+}
+
+// True when ix holds name one time.
+function single(ix: util.NameIndex, name: string): boolean {
+  let first = ix.find(name);
+  if (first < 0) {
+    return false;
+  }
+  let i = ix.next[first];
+  while (i >= 0) {
+    if (ix.names[i] == name) {
+      return false;
+    }
+    i = ix.next[i];
+  }
+  return true;
 }
 
 pub function (s: Session) declare(m: parser.Module): Session {
@@ -11531,9 +11654,9 @@ pub function (s: Session) declare(m: parser.Module): Session {
     aliases = aliases.append(a);
   }
   let decls = parser.Module { ...s.decls, funcs: funcs, structs: structs, aliases: aliases };
-  let mod = lowered(decls);
+  let (mod, keys) = lowered(decls);
   let types = module_type_decls(mod.structs);
-  return Session { decls: decls, env: Env { ...s.env, funcs: funcs_of(mod.funcs), aliases: aliases_with_enums(mod.aliases, types, mod.enums), type_decls: types } };
+  return Session { decls: decls, env: Env { ...s.env, funcs: funcs_of(mod.funcs, keys), aliases: aliases_with_enums(mod.aliases, types, mod.enums), type_decls: types } };
 }
 
 function declares_func(m: parser.Module, name: string): boolean {
@@ -11547,12 +11670,17 @@ function declares_func(m: parser.Module, name: string): boolean {
 
 pub function (s: Session) run(m: parser.Module, name: string): (Session, boolean, Value) {
   let body: ast.Stmt[] = [];
-  for f in lowered(m).funcs {
-    if (f.name == name) {
-      body = f.body;
+  let moves = interpheap.no_moves();
+  let (mod, keys) = lowered(m);
+  for i in 0..mod.funcs.len() {
+    if (mod.funcs[i].name == name) {
+      body = mod.funcs[i].body;
+      if (i < keys.len()) {
+        moves = move_keys(body, session_keys(body, keys[i]));
+      }
     }
   }
-  let env = s.env;
+  let env = Env { ...s.env, moves: moves };
   for k in 0..body.len() {
     if (k == body.len() - 1) {
       match (body[k]) {
@@ -11574,13 +11702,56 @@ pub function (s: Session) run(m: parser.Module, name: string): (Session, boolean
   return (Session { ...s, env: session_env(env) }, false, v_void());
 }
 
+// The keys of a REPL input, less those of a name that the input declares at
+// its top level. The session keeps that binding for the next input.
+function session_keys(body: ast.Stmt[], keys: util.NameIndex): util.NameIndex {
+  if (keys.names.len() == 0) {
+    return keys;
+  }
+  let kept: string[] = [];
+  for st in body {
+    kept = astwalk.binders_of(st, kept);
+  }
+  if (kept.len() == 0) {
+    return keys;
+  }
+  let reads: ast.ExprIdent[] = [];
+  for st in body {
+    reads = astwalk.fold_stmt(st, reads, ident_read);
+  }
+  let out: string[] = [];
+  for key in keys.names {
+    let pos = key;
+    if let Some(dot) = key.index_of(".") {
+      pos = slice_unchecked(key, 0, dot).to_owned();
+    }
+    let keep = true;
+    for id in reads {
+      if (position_key(id.line, id.col) == pos && util.has_str(kept, id.name)) {
+        keep = false;
+      }
+    }
+    if (keep) {
+      out = out.append(key);
+    }
+  }
+  return util.name_index(out);
+}
+
+function ident_read(e: ast.Expr, own acc: ast.ExprIdent[]): ast.ExprIdent[] {
+  if let ast.ExprIdent(id) = e {
+    return acc.append(id);
+  }
+  return acc;
+}
+
 function session_env(env: Env): Env {
   let flat = flattened_env(env);
   let names: string[] = [];
   for name in flat.names {
     names = names.append(lexical.source_name(name));
   }
-  return Env { ...flat, names: names };
+  return Env { ...flat, names: names, moves: interpheap.no_moves() };
 }
 
 function returns_void(env: Env, x: ast.Expr): boolean {
