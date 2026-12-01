@@ -933,37 +933,37 @@ function mono_stmt(st: ast.Stmt, env: parser.MEnv, funcs: parser.MFns, ins: pars
       if (ty.len() == 0) {
         ty = parser.mono_infer(v.init, env, funcs);
       }
-      return RStmtOne { rstmt: ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: iv.rexpr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }, renv: parser.menv_bind_destructure(env.ebind(v.name, ty), v.destr, ty), rins2: iv.rins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: iv.rexpr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }), renv: parser.menv_bind_destructure(env.ebind(v.name, ty), v.destr, ty), rins2: iv.rins };
     },
     ast.StmtReturn(r) => {
       let rv = mono_call_expected(r.value, ret_ty, env, funcs, ins);
-      return RStmtOne { rstmt: ast.StmtReturn { value: rv.rexpr, line: r.line, col: r.col }, renv: env, rins2: rv.rins };
+      return RStmtOne { rstmt: ast.StmtReturn(ast.StmtReturn { value: rv.rexpr, line: r.line, col: r.col }), renv: env, rins2: rv.rins };
     },
     ast.StmtExpr(x) => {
       let xv = mono_expr(x.value, env, funcs, ins);
-      return RStmtOne { rstmt: ast.StmtExpr { value: xv.rexpr, line: 0, op: "" }, renv: env, rins2: xv.rins };
+      return RStmtOne { rstmt: ast.StmtExpr(ast.StmtExpr { value: xv.rexpr, line: 0, op: "" }), renv: env, rins2: xv.rins };
     },
     ast.StmtAssign(a) => {
       let av = mono_call_expected(a.value, env.elook(a.target), env, funcs, ins);
-      return RStmtOne { rstmt: ast.StmtAssign { ...a, value: av.rexpr }, renv: env, rins2: av.rins };
+      return RStmtOne { rstmt: ast.StmtAssign(ast.StmtAssign { ...a, value: av.rexpr }), renv: env, rins2: av.rins };
     },
     ast.StmtIf(f) => {
       let cv = mono_expr(f.cond, env, funcs, ins);
       let tb = mono_stmts(f.then_body, env, funcs, cv.rins, ret_ty);
       let eb = mono_stmts(f.else_body, env, funcs, tb.rins3, ret_ty);
-      return RStmtOne { rstmt: ast.StmtIf { cond: cv.rexpr, then_body: tb.rstmts, else_body: eb.rstmts, line: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }, renv: env, rins2: eb.rins3 };
+      return RStmtOne { rstmt: ast.StmtIf(ast.StmtIf { cond: cv.rexpr, then_body: tb.rstmts, else_body: eb.rstmts, line: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }), renv: env, rins2: eb.rins3 };
     },
     ast.StmtWhile(w) => {
       let cv = mono_expr(w.cond, env, funcs, ins);
       let wb = mono_stmts(w.body, env, funcs, cv.rins, ret_ty);
-      return RStmtOne { rstmt: ast.StmtWhile { cond: cv.rexpr, body: wb.rstmts, label: w.label, line: w.line, is_loop: w.is_loop }, renv: env, rins2: wb.rins3 };
+      return RStmtOne { rstmt: ast.StmtWhile(ast.StmtWhile { cond: cv.rexpr, body: wb.rstmts, label: w.label, line: w.line, is_loop: w.is_loop }), renv: env, rins2: wb.rins3 };
     },
     ast.StmtFor(fr) => {
       let it = mono_expr(fr.iter, env, funcs, ins);
       let ety = for_elem_spelling(parser.mono_infer(fr.iter, env, funcs), fr);
       let benv = parser.menv_bind_destructure(env.ebind(fr.var_name, ety), fr.destr, ety);
       let fb = mono_stmts(fr.body, benv, funcs, it.rins, ret_ty);
-      return RStmtOne { rstmt: ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }, renv: env, rins2: fb.rins3 };
+      return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }), renv: env, rins2: fb.rins3 };
     },
     ast.StmtMatch(m) => {
       let sv = mono_expr(m.scrutinee, env, funcs, ins);
@@ -982,11 +982,11 @@ function mono_stmt(st: ast.Stmt, env: parser.MEnv, funcs: parser.MFns, ins: pars
         cur = ab.rins3;
         arms = arms.append(ast.MatchArm { pattern: m.arms[i].pattern, body: ab.rstmts, line: m.arms[i].line, col: m.arms[i].col, guard: guard, has_guard: m.arms[i].has_guard, alt_cont: false });
       }
-      return RStmtOne { rstmt: ast.StmtMatch { ...m, scrutinee: sv.rexpr, arms: arms }, renv: env, rins2: cur };
+      return RStmtOne { rstmt: ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: sv.rexpr, arms: arms }), renv: env, rins2: cur };
     },
     ast.StmtDefer(d) => {
       let act = mono_stmt(d.action, env, funcs, ins, ret_ty);
-      return RStmtOne { rstmt: ast.StmtDefer { ...d, action: act.rstmt }, renv: env, rins2: act.rins2 };
+      return RStmtOne { rstmt: ast.StmtDefer(ast.StmtDefer { ...d, action: act.rstmt }), renv: env, rins2: act.rins2 };
     },
     _ => {
       return RStmtOne { rstmt: st, renv: env, rins2: ins };
@@ -2767,37 +2767,37 @@ function ms_stmt(st: ast.Stmt, env: parser.MEnv, gstructs: ast.StructDecl[], fun
       let ninit = retype_assoc_ctor(iv.rexpr, ta.ty, gstructs, funcs);
       let vr = parser.mg_ty(v.fn_ret, gstructs, iv.rins);
       let vl = mg_ty_list(v.fn_param_types, gstructs, vr.mins);
-      return RStmtOne { rstmt: ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, fn_ret: vr.ty, fn_param_types: vl.tys, destr: destr, header: v.header }, renv: env.ebind(v.name, ms_var_ty(ta.ty, v.init, ninit, env, gstructs, funcs)), rins2: vl.mins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, fn_ret: vr.ty, fn_param_types: vl.tys, destr: destr, header: v.header }), renv: env.ebind(v.name, ms_var_ty(ta.ty, v.init, ninit, env, gstructs, funcs)), rins2: vl.mins };
     },
     ast.StmtReturn(r) => {
       let rv = ms_expr_to(r.value, ret_ty, env, gstructs, funcs, ins);
-      return RStmtOne { rstmt: ast.StmtReturn { value: retype_assoc_ctor(rv.rexpr, ret_ty, gstructs, funcs), line: r.line, col: r.col }, renv: env, rins2: rv.rins };
+      return RStmtOne { rstmt: ast.StmtReturn(ast.StmtReturn { value: retype_assoc_ctor(rv.rexpr, ret_ty, gstructs, funcs), line: r.line, col: r.col }), renv: env, rins2: rv.rins };
     },
     ast.StmtExpr(x) => {
       let xv = ms_expr(x.value, env, gstructs, funcs, ins);
-      return RStmtOne { rstmt: ast.StmtExpr { value: xv.rexpr, line: 0, op: "" }, renv: env, rins2: xv.rins };
+      return RStmtOne { rstmt: ast.StmtExpr(ast.StmtExpr { value: xv.rexpr, line: 0, op: "" }), renv: env, rins2: xv.rins };
     },
     ast.StmtAssign(a) => {
       let dest = env.elook(a.target);
       let av = ms_expr_to(a.value, dest, env, gstructs, funcs, ins);
-      return RStmtOne { rstmt: ast.StmtAssign { ...a, value: retype_assoc_ctor(av.rexpr, dest, gstructs, funcs) }, renv: env, rins2: av.rins };
+      return RStmtOne { rstmt: ast.StmtAssign(ast.StmtAssign { ...a, value: retype_assoc_ctor(av.rexpr, dest, gstructs, funcs) }), renv: env, rins2: av.rins };
     },
     ast.StmtIf(f) => {
       let cv = ms_expr(f.cond, env, gstructs, funcs, ins);
       let tb = ms_stmts(f.then_body, env, gstructs, funcs, cv.rins, ret_ty);
       let eb = ms_stmts(f.else_body, env, gstructs, funcs, tb.rins3, ret_ty);
-      return RStmtOne { rstmt: ast.StmtIf { cond: cv.rexpr, then_body: tb.rstmts, else_body: eb.rstmts, line: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }, renv: env, rins2: eb.rins3 };
+      return RStmtOne { rstmt: ast.StmtIf(ast.StmtIf { cond: cv.rexpr, then_body: tb.rstmts, else_body: eb.rstmts, line: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }), renv: env, rins2: eb.rins3 };
     },
     ast.StmtWhile(w) => {
       let cv = ms_expr(w.cond, env, gstructs, funcs, ins);
       let wb = ms_stmts(w.body, env, gstructs, funcs, cv.rins, ret_ty);
-      return RStmtOne { rstmt: ast.StmtWhile { cond: cv.rexpr, body: wb.rstmts, label: w.label, line: w.line, is_loop: w.is_loop }, renv: env, rins2: wb.rins3 };
+      return RStmtOne { rstmt: ast.StmtWhile(ast.StmtWhile { cond: cv.rexpr, body: wb.rstmts, label: w.label, line: w.line, is_loop: w.is_loop }), renv: env, rins2: wb.rins3 };
     },
     ast.StmtFor(fr) => {
       let it = ms_expr(fr.iter, env, gstructs, funcs, ins);
       let benv = env.ebind(fr.var_name, ms_elem_ty(parser.mono_infer(it.rexpr, env, funcs), gstructs, funcs));
       let fb = ms_stmts(fr.body, benv, gstructs, funcs, it.rins, ret_ty);
-      return RStmtOne { rstmt: ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }, renv: env, rins2: fb.rins3 };
+      return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }), renv: env, rins2: fb.rins3 };
     },
     ast.StmtMatch(m) => {
       let sv = ms_expr(m.scrutinee, env, gstructs, funcs, ins);
@@ -2818,11 +2818,11 @@ function ms_stmt(st: ast.Stmt, env: parser.MEnv, gstructs: ast.StructDecl[], fun
         arms = arms.append(ast.MatchArm { pattern: m.arms[i].pattern, body: ab.rstmts, line: m.arms[i].line, col: m.arms[i].col, guard: guard, has_guard: m.arms[i].has_guard, alt_cont: false });
         i += 1;
       }
-      return RStmtOne { rstmt: ast.StmtMatch { ...m, scrutinee: sv.rexpr, arms: arms }, renv: env, rins2: cur };
+      return RStmtOne { rstmt: ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: sv.rexpr, arms: arms }), renv: env, rins2: cur };
     },
     ast.StmtDefer(d) => {
       let act = ms_stmt(d.action, env, gstructs, funcs, ins, ret_ty);
-      return RStmtOne { rstmt: ast.StmtDefer { ...d, action: act.rstmt }, renv: env, rins2: act.rins2 };
+      return RStmtOne { rstmt: ast.StmtDefer(ast.StmtDefer { ...d, action: act.rstmt }), renv: env, rins2: act.rins2 };
     },
     _ => {
       return RStmtOne { rstmt: st, renv: env, rins2: ins };
@@ -4100,33 +4100,33 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: parser.E
         vty = me_scrutinee_type(v.init, env, enums, structs, funcs, ins);
       }
       let ninit = retype_enum_assoc(iv.rexpr, nslot.ty, enums, funcs);
-      return RStmtOne { rstmt: ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: nslot.ty, init: ninit, line: v.line, col: v.col, fn_ret: nslot.fn_ret, fn_param_types: nslot.fn_params, destr: v.destr, header: v.header }, renv: me_bind_var(env, v, vty, enums, structs, funcs, ins), rins2: cins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: nslot.ty, init: ninit, line: v.line, col: v.col, fn_ret: nslot.fn_ret, fn_param_types: nslot.fn_params, destr: v.destr, header: v.header }), renv: me_bind_var(env, v, vty, enums, structs, funcs, ins), rins2: cins };
     },
     ast.StmtReturn(r) => {
       let rv = me_expr(r.value, ret_ty, env, enums, structs, funcs, ins);
       let rval = retype_enum_assoc(rv.rexpr, me_rewrite_ty(ret_ty, enums), enums, funcs);
-      return RStmtOne { rstmt: ast.StmtReturn { value: rval, line: r.line, col: r.col }, renv: env, rins2: rv.rins };
+      return RStmtOne { rstmt: ast.StmtReturn(ast.StmtReturn { value: rval, line: r.line, col: r.col }), renv: env, rins2: rv.rins };
     },
     ast.StmtExpr(x) => {
       let xv = me_expr(x.value, "", env, enums, structs, funcs, ins);
-      return RStmtOne { rstmt: ast.StmtExpr { value: xv.rexpr, line: 0, op: "" }, renv: env, rins2: xv.rins };
+      return RStmtOne { rstmt: ast.StmtExpr(ast.StmtExpr { value: xv.rexpr, line: 0, op: "" }), renv: env, rins2: xv.rins };
     },
     ast.StmtAssign(a) => {
       let dest = env.elook(a.target);
       let av = me_expr(a.value, dest, env, enums, structs, funcs, ins);
       let aval = retype_enum_assoc(av.rexpr, me_rewrite_ty(dest, enums), enums, funcs);
-      return RStmtOne { rstmt: ast.StmtAssign { ...a, value: aval }, renv: env, rins2: av.rins };
+      return RStmtOne { rstmt: ast.StmtAssign(ast.StmtAssign { ...a, value: aval }), renv: env, rins2: av.rins };
     },
     ast.StmtIf(f) => {
       let cv = me_expr(f.cond, "", env, enums, structs, funcs, ins);
       let tb = me_stmts(f.then_body, env, ret_ty, enums, structs, funcs, cv.rins);
       let eb = me_stmts(f.else_body, env, ret_ty, enums, structs, funcs, tb.rins3);
-      return RStmtOne { rstmt: ast.StmtIf { cond: cv.rexpr, then_body: tb.rstmts, else_body: eb.rstmts, line: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }, renv: env, rins2: eb.rins3 };
+      return RStmtOne { rstmt: ast.StmtIf(ast.StmtIf { cond: cv.rexpr, then_body: tb.rstmts, else_body: eb.rstmts, line: 0, else_chained: false, sugar: astbuild.no_match_sugar(), origin: f.origin }), renv: env, rins2: eb.rins3 };
     },
     ast.StmtWhile(w) => {
       let cv = me_expr(w.cond, "", env, enums, structs, funcs, ins);
       let wb = me_stmts(w.body, env, ret_ty, enums, structs, funcs, cv.rins);
-      return RStmtOne { rstmt: ast.StmtWhile { cond: cv.rexpr, body: wb.rstmts, label: w.label, line: w.line, is_loop: w.is_loop }, renv: env, rins2: wb.rins3 };
+      return RStmtOne { rstmt: ast.StmtWhile(ast.StmtWhile { cond: cv.rexpr, body: wb.rstmts, label: w.label, line: w.line, is_loop: w.is_loop }), renv: env, rins2: wb.rins3 };
     },
     ast.StmtFor(fr) => {
       let it = me_expr(fr.iter, "", env, enums, structs, funcs, ins);
@@ -4137,7 +4137,7 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: parser.E
       }
       let benv = env.ebind(fr.var_name, elty);
       let fb = me_stmts(fr.body, benv, ret_ty, enums, structs, funcs, it.rins);
-      return RStmtOne { rstmt: ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }, renv: env, rins2: fb.rins3 };
+      return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }), renv: env, rins2: fb.rins3 };
     },
     ast.StmtMatch(m) => {
       let sv = me_expr(m.scrutinee, "", env, enums, structs, funcs, ins);
@@ -4165,11 +4165,11 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: parser.E
         cur = ab.rins3;
         arms = arms.append(ast.MatchArm { pattern: npat, body: ab.rstmts, line: m.arms[i].line, col: m.arms[i].col, guard: gv.rexpr, has_guard: m.arms[i].has_guard, alt_cont: false });
       }
-      return RStmtOne { rstmt: ast.StmtMatch { ...m, scrutinee: sv.rexpr, arms: arms }, renv: env, rins2: cur };
+      return RStmtOne { rstmt: ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: sv.rexpr, arms: arms }), renv: env, rins2: cur };
     },
     ast.StmtDefer(d) => {
       let act = me_stmt(d.action, env, ret_ty, enums, structs, funcs, ins);
-      return RStmtOne { rstmt: ast.StmtDefer { ...d, action: act.rstmt }, renv: env, rins2: act.rins2 };
+      return RStmtOne { rstmt: ast.StmtDefer(ast.StmtDefer { ...d, action: act.rstmt }), renv: env, rins2: act.rins2 };
     },
     _ => {
       return RStmtOne { rstmt: st, renv: env, rins2: ins };

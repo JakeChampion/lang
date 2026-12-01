@@ -70,7 +70,7 @@ function erase_view_expr(e: ast.Expr): ast.Expr {
 
 function erase_view_stmt(st: ast.Stmt): ast.Stmt[] {
   if let ast.StmtVar(v) = st {
-    return [ast.StmtVar { ...v, type_name: parser.erase_view_spelling(v.type_name), fn_ret: parser.erase_view_spelling(v.fn_ret), fn_param_types: erase_view_list(v.fn_param_types) }];
+    return [ast.StmtVar(ast.StmtVar { ...v, type_name: parser.erase_view_spelling(v.type_name), fn_ret: parser.erase_view_spelling(v.fn_ret), fn_param_types: erase_view_list(v.fn_param_types) })];
   }
   return [st];
 }

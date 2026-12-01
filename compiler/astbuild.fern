@@ -137,27 +137,27 @@ pub function e_unknown_at(f: ast.Fault, line: i32, col: i32): ast.Expr {
 }
 
 pub function s_var(name: string, type_name: string, init: ast.Expr): ast.Stmt {
-  return ast.StmtVar { decl_id: 0, name: name, type_name: type_name, init: init, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false };
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: name, type_name: type_name, init: init, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
 }
 
 pub function s_var_at(name: string, type_name: string, init: ast.Expr, line: i32, col: i32): ast.Stmt {
-  return ast.StmtVar { decl_id: 0, name: name, type_name: type_name, init: init, line: line, col: col, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false };
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: name, type_name: type_name, init: init, line: line, col: col, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
 }
 
 pub function s_destr_at(d: ast.Destr, init: ast.Expr, line: i32, col: i32): ast.Stmt {
-  return ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init, line: line, col: col, fn_ret: "", fn_param_types: [], destr: d, header: false };
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init, line: line, col: col, fn_ret: "", fn_param_types: [], destr: d, header: false });
 }
 
 pub function s_return(value: ast.Expr): ast.Stmt {
-  return ast.StmtReturn { value: value, line: 0, col: 0 };
+  return ast.StmtReturn(ast.StmtReturn { value: value, line: 0, col: 0 });
 }
 
 pub function s_return_at(value: ast.Expr, line: i32, col: i32): ast.Stmt {
-  return ast.StmtReturn { value: value, line: line, col: col };
+  return ast.StmtReturn(ast.StmtReturn { value: value, line: line, col: col });
 }
 
 pub function s_expr(value: ast.Expr): ast.Stmt {
-  return ast.StmtExpr { value: value, line: 0, op: "" };
+  return ast.StmtExpr(ast.StmtExpr { value: value, line: 0, op: "" });
 }
 
 pub function s_if(cond: ast.Expr, then_body: ast.Stmt[], else_body: ast.Stmt[]): ast.Stmt {
@@ -165,7 +165,7 @@ pub function s_if(cond: ast.Expr, then_body: ast.Stmt[], else_body: ast.Stmt[]):
 }
 
 pub function s_if_origin(cond: ast.Expr, then_body: ast.Stmt[], else_body: ast.Stmt[], origin: string): ast.Stmt {
-  return ast.StmtIf { cond: cond, then_body: then_body, else_body: else_body, line: 0, else_chained: false, sugar: no_match_sugar(), origin: origin };
+  return ast.StmtIf(ast.StmtIf { cond: cond, then_body: then_body, else_body: else_body, line: 0, else_chained: false, sugar: no_match_sugar(), origin: origin });
 }
 
 pub function no_match_sugar(): ast.MatchSugar {
@@ -178,16 +178,16 @@ pub function no_match_sugar(): ast.MatchSugar {
 
 pub function s_if_match(body: ast.Stmt[], sugar: ast.MatchSugar): ast.Stmt {
   let no_else: ast.Stmt[] = [];
-  return ast.StmtIf { cond: e_bool(true), then_body: body, else_body: no_else, line: sugar.line, else_chained: false, sugar: sugar, origin: "" };
+  return ast.StmtIf(ast.StmtIf { cond: e_bool(true), then_body: body, else_body: no_else, line: sugar.line, else_chained: false, sugar: sugar, origin: "" });
 }
 
 pub function s_if_chained(cond: ast.Expr, then_body: ast.Stmt[], else_body: ast.Stmt[], chained: boolean): ast.Stmt {
-  return ast.StmtIf { cond: cond, then_body: then_body, else_body: else_body, line: 0, else_chained: chained, sugar: no_match_sugar(), origin: "" };
+  return ast.StmtIf(ast.StmtIf { cond: cond, then_body: then_body, else_body: else_body, line: 0, else_chained: chained, sugar: no_match_sugar(), origin: "" });
 }
 
 pub function s_if_tagged(body: ast.Stmt[], origin: string): ast.Stmt {
   let no_else: ast.Stmt[] = [];
-  return ast.StmtIf { cond: e_bool(true), then_body: body, else_body: no_else, line: 0, else_chained: false, sugar: no_match_sugar(), origin: origin };
+  return ast.StmtIf(ast.StmtIf { cond: e_bool(true), then_body: body, else_body: no_else, line: 0, else_chained: false, sugar: no_match_sugar(), origin: origin });
 }
 
 pub function s_block(body: ast.Stmt[]): ast.Stmt {
@@ -195,46 +195,46 @@ pub function s_block(body: ast.Stmt[]): ast.Stmt {
 }
 
 pub function s_while(cond: ast.Expr, body: ast.Stmt[]): ast.Stmt {
-  return ast.StmtWhile { cond: cond, body: body, label: "", line: 0, is_loop: false };
+  return ast.StmtWhile(ast.StmtWhile { cond: cond, body: body, label: "", line: 0, is_loop: false });
 }
 
 pub function s_for(var_name: string, iter: ast.Expr, body: ast.Stmt[]): ast.Stmt {
-  return ast.StmtFor { decl_id: 0, var_name: var_name, iter: iter, body: body, label: "", line: 0, col: 0, destr: ast.no_destr() };
+  return ast.StmtFor(ast.StmtFor { decl_id: 0, var_name: var_name, iter: iter, body: body, label: "", line: 0, col: 0, destr: ast.no_destr() });
 }
 
 pub function s_break(): ast.Stmt {
-  return ast.StmtBreak { tag: 0, line: 0, col: 0, label: "" };
+  return ast.StmtBreak(ast.StmtBreak { tag: 0, line: 0, col: 0, label: "" });
 }
 
 pub function s_assign(target: string, value: ast.Expr): ast.Stmt {
-  return ast.StmtAssign { target: target, value: value, line: 0, col: 0, target_line: 0, target_col: 0, op: "" };
+  return ast.StmtAssign(ast.StmtAssign { target: target, value: value, line: 0, col: 0, target_line: 0, target_col: 0, op: "" });
 }
 
 pub function s_assign_at(target: string, value: ast.Expr, line: i32, col: i32, target_line: i32, target_col: i32): ast.Stmt {
-  return ast.StmtAssign { target: target, value: value, line: line, col: col, target_line: target_line, target_col: target_col, op: "" };
+  return ast.StmtAssign(ast.StmtAssign { target: target, value: value, line: line, col: col, target_line: target_line, target_col: target_col, op: "" });
 }
 
 pub function s_match(scrutinee: ast.Expr, arms: ast.MatchArm[]): ast.Stmt {
   let no_sugar: ast.MatchArm[] = [];
-  return ast.StmtMatch { scrutinee: scrutinee, arms: arms, line: 0, col: 0, origin: "", sugar: no_sugar, else_chained: false, arms_open: 0 };
+  return ast.StmtMatch(ast.StmtMatch { scrutinee: scrutinee, arms: arms, line: 0, col: 0, origin: "", sugar: no_sugar, else_chained: false, arms_open: 0 });
 }
 
 pub function s_match_at(scrutinee: ast.Expr, arms: ast.MatchArm[], line: i32, col: i32): ast.Stmt {
   let no_sugar: ast.MatchArm[] = [];
-  return ast.StmtMatch { scrutinee: scrutinee, arms: arms, line: line, col: col, origin: "", sugar: no_sugar, else_chained: false, arms_open: 0 };
+  return ast.StmtMatch(ast.StmtMatch { scrutinee: scrutinee, arms: arms, line: line, col: col, origin: "", sugar: no_sugar, else_chained: false, arms_open: 0 });
 }
 
 pub function s_match_sugared(scrutinee: ast.Expr, arms: ast.MatchArm[], sugar: ast.MatchArm[], line: i32, col: i32): ast.Stmt {
-  return ast.StmtMatch { scrutinee: scrutinee, arms: arms, line: line, col: col, origin: "", sugar: sugar, else_chained: false, arms_open: 0 };
+  return ast.StmtMatch(ast.StmtMatch { scrutinee: scrutinee, arms: arms, line: line, col: col, origin: "", sugar: sugar, else_chained: false, arms_open: 0 });
 }
 
 pub function s_match_origin(scrutinee: ast.Expr, arms: ast.MatchArm[], line: i32, col: i32, origin: string): ast.Stmt {
   let no_sugar: ast.MatchArm[] = [];
-  return ast.StmtMatch { scrutinee: scrutinee, arms: arms, line: line, col: col, origin: origin, sugar: no_sugar, else_chained: false, arms_open: 0 };
+  return ast.StmtMatch(ast.StmtMatch { scrutinee: scrutinee, arms: arms, line: line, col: col, origin: origin, sugar: no_sugar, else_chained: false, arms_open: 0 });
 }
 
 pub function s_match_origin_sugared(scrutinee: ast.Expr, arms: ast.MatchArm[], sugar: ast.MatchArm[], line: i32, col: i32, origin: string): ast.Stmt {
-  return ast.StmtMatch { scrutinee: scrutinee, arms: arms, line: line, col: col, origin: origin, sugar: sugar, else_chained: false, arms_open: 0 };
+  return ast.StmtMatch(ast.StmtMatch { scrutinee: scrutinee, arms: arms, line: line, col: col, origin: origin, sugar: sugar, else_chained: false, arms_open: 0 });
 }
 
 pub function p_variant(type_name: string, binding: string): ast.Pattern {
