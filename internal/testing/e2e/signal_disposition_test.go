@@ -10,9 +10,10 @@ import (
 	"time"
 )
 
-const signalDispositionSrc = `function main(): i32 {
-    if (args().len() == 2) { signal_ignore(13); }
-    if (args().len() == 3) { signal_ignore(13); signal_default(13); }
+const signalDispositionSrc = `import "std/signal";
+function main(): i32 {
+    if (args().len() == 2) { signal.ignore(13); }
+    if (args().len() == 3) { signal.ignore(13); signal.default(13); }
     let i: i32 = 0;
     while (i < 200000) {
         print("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
@@ -62,11 +63,12 @@ func TestInterpSignalDisposition(t *testing.T) {
 }
 
 func TestWASMSignalDispositionIsANoOp(t *testing.T) {
-	src := `function main(): i32 {
+	src := `import "std/signal";
+function main(): i32 {
     let n: i32 = 40;
-    signal_ignore(13);
+    signal.ignore(13);
     n = n + 1;
-    signal_default(2);
+    signal.default(2);
     return n + 1;
 }`
 	if got := runWasm(t, src); got != 42 {

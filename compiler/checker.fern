@@ -10931,6 +10931,33 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "sleep_ns") {
     return "clock.sleep_nanos from \"std/clock\"";
   }
+  if (name == "signal_catch") {
+    return "signal.catch from \"std/signal\"";
+  }
+  if (name == "signal_catch_interrupting") {
+    return "signal.catch_interrupting from \"std/signal\"";
+  }
+  if (name == "signal_default") {
+    return "signal.default from \"std/signal\"";
+  }
+  if (name == "signal_disposition") {
+    return "signal.disposition from \"std/signal\"";
+  }
+  if (name == "signal_ignore") {
+    return "signal.ignore from \"std/signal\"";
+  }
+  if (name == "signal_mask") {
+    return "signal.block, signal.unblock or signal.set_blocked from \"std/signal\"";
+  }
+  if (name == "signal_raise") {
+    return "signal.raise from \"std/signal\"";
+  }
+  if (name == "signal_send") {
+    return "signal.send from \"std/signal\"";
+  }
+  if (name == "signal_taken") {
+    return "signal.taken from \"std/signal\"";
+  }
   return "";
 }
 

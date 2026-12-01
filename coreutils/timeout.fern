@@ -106,7 +106,7 @@ function fork_timer(f: ld.Format, seconds: ld.LD, fwd: i32[]): i32 {
 }
 
 function cancel_timer(pid: i32): void {
-  match (signal_send(pid, 9)) {
+  match (signal.send(pid, 9)) {
     Ok(_) => {},
     Err(_) => {}
   }
@@ -178,7 +178,7 @@ function deliver(sig: i32, cmd: string, cpid: i32, foreground: boolean, verbose:
     gnu.error("sending signal " + shown + " to command " + gnu.quote(cmd));
   }
   if (!foreground && sig != 0) {
-    signal_ignore(sig);
+    signal.ignore(sig);
   }
   send(cpid, sig);
   if (foreground) {
@@ -193,7 +193,7 @@ function deliver(sig: i32, cmd: string, cpid: i32, foreground: boolean, verbose:
 }
 
 function send(pid: i32, sig: i32): void {
-  match (signal_send(pid, sig)) {
+  match (signal.send(pid, sig)) {
     Ok(_) => {},
     Err(_) => {}
   }
