@@ -195,10 +195,10 @@ function shape(f: ssasem.Func, ix: Index, hp: i32): Shape {
 function holds(g: ssa.SFunc, at: i32[], latch: i32, head: i32): i32[] {
   let first = g.blocks[0].id;
   let seen: i32[] = [];
-  let todo: i32[] = [latch];
-  while (todo.len() > 0) {
-    let id = todo[todo.len() - 1];
-    todo = util.drop_last_i32(todo);
+  let todo = util.stack_push(util.stack(), latch);
+  while (util.stack_len(todo) > 0) {
+    let id = util.stack_at(todo, 0);
+    todo = util.stack_pop(todo, 1);
     if (id == head || util.index_of_i32(seen, id) >= 0) {
       continue;
     }
@@ -206,7 +206,9 @@ function holds(g: ssa.SFunc, at: i32[], latch: i32, head: i32): i32[] {
       return [];
     }
     seen = seen.append(id);
-    todo = util.append_all(todo, g.blocks[at[id]].preds);
+    for p in g.blocks[at[id]].preds {
+      todo = util.stack_push(todo, p);
+    }
   }
   return seen;
 }
@@ -214,15 +216,21 @@ function holds(g: ssa.SFunc, at: i32[], latch: i32, head: i32): i32[] {
 // The blocks of `all` that `start` reaches without passing `avoid`.
 function walk(g: ssa.SFunc, at: i32[], all: i32[], start: i32, avoid: i32): i32[] {
   let seen: i32[] = [];
-  let todo: i32[] = [start];
-  while (todo.len() > 0) {
-    let id = todo[todo.len() - 1];
-    todo = util.drop_last_i32(todo);
+  let todo = util.stack_push(util.stack(), start);
+  while (util.stack_len(todo) > 0) {
+    let id = util.stack_at(todo, 0);
+    todo = util.stack_pop(todo, 1);
     if (id == avoid || util.index_of_i32(seen, id) >= 0 || util.index_of_i32(all, id) < 0) {
       continue;
     }
     seen = seen.append(id);
-    todo = util.append_all(todo, ssa.term_targets(g.blocks[at[id]].term));
+    let term = g.blocks[at[id]].term;
+    for which in 0..2 {
+      let next = ssa.successor_id(term, which);
+      if (next >= 0) {
+        todo = util.stack_push(todo, next);
+      }
+    }
   }
   return seen;
 }
@@ -236,8 +244,9 @@ function exits_of(g: ssa.SFunc, at: i32[], all: i32[]): i32[] {
     if (term.kind_tag != ssa.TERM_BR && term.kind_tag != ssa.TERM_BRIF) {
       return [];
     }
-    for t in ssa.term_targets(term) {
-      if (util.index_of_i32(all, t) < 0 && util.index_of_i32(exits, t) < 0) {
+    for which in 0..2 {
+      let t = ssa.successor_id(term, which);
+      if (t >= 0 && util.index_of_i32(all, t) < 0 && util.index_of_i32(exits, t) < 0) {
         exits = exits.append(t);
       }
     }
