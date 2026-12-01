@@ -357,15 +357,23 @@ pub function is_blank(c: i32): boolean {
 }
 
 pub function parse_units(s: string): (u64, i32) {
-  return parse_count(s, true);
+  return parse_count(s, true, false);
+}
+
+// The units of parse_units, and "m" for "M" also.
+pub function parse_units_m(s: string): (u64, i32) {
+  return parse_count(s, true, true);
 }
 
 pub function parse_number(s: string): (u64, i32) {
-  return parse_count(s, false);
+  return parse_count(s, false, false);
 }
 
-function is_suffix(c: i32): boolean {
-  return c == 98 || suffix_power(c) > 0;
+function unit_power(c: i32, small_m: boolean): i32 {
+  if (c == 109 && small_m) {
+    return 2;
+  }
+  return suffix_power(c);
 }
 
 pub function count_malformed(status: i32): boolean {
@@ -376,16 +384,17 @@ pub function count_overflow(status: i32): boolean {
   return status == 2 || status == 3;
 }
 
-function parse_count(s: string, suffixes: boolean): (u64, i32) {
+function parse_count(s: string, suffixes: boolean, small_m: boolean): (u64, i32) {
   let i = 0;
   while (i < s.len() && is_blank(s[i] as i32)) {
     i += 1;
   }
-  if (i < s.len() && s[i] as i32 == 43) {
+  let plus = i < s.len() && s[i] as i32 == 43;
+  if (plus) {
     i += 1;
   }
   let starts = i < s.len() && is_digit(s[i] as i32);
-  if (!starts && !(suffixes && i < s.len() && is_suffix(s[i] as i32))) {
+  if (!starts && !(suffixes && !plus && i < s.len() && (s[i] as i32 == 98 || unit_power(s[i] as i32, small_m) > 0))) {
     return (0 as u64, 1);
   }
   let v = 1 as u64;
@@ -420,7 +429,7 @@ function parse_count(s: string, suffixes: boolean): (u64, i32) {
       mul = 512 as u64;
       i += 1;
     } else {
-      let p = suffix_power(c);
+      let p = unit_power(c, small_m);
       if (p == 0) {
         return (0 as u64, 4);
       }
@@ -448,6 +457,9 @@ function parse_count(s: string, suffixes: boolean): (u64, i32) {
   }
   if (i != s.len()) {
     return (0 as u64, 4);
+  }
+  if (v == 0 as u64 && !digits_over) {
+    return (v, 0);
   }
   if (!over && !digits_over) {
     match (v.checked_mul(mul)) {
@@ -1523,6 +1535,15 @@ pub function (g: Getopt) after_dashdash(): boolean {
 }
 
 pub function (g: Getopt) index(): i32 {
+  return g.i;
+}
+
+// The value of glibc's optind before the next scan: the argument that holds
+// the rest of a cluster, or the first argument not yet read.
+pub function (g: Getopt) scan_index(): i32 {
+  if (g.cluster.len() > 0) {
+    return g.i - 1;
+  }
   return g.i;
 }
 
