@@ -1,8 +1,10 @@
 package coreutils
 
 import (
+	"bytes"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -70,4 +72,30 @@ func seedSocket(t *testing.T, path string) {
 	if err := os.Rename(filepath.Join(shortDir, "s"), path); err != nil {
 		t.Fatalf("move the socket to %s: %v", path, err)
 	}
+}
+
+// seedExecutable writes a file that a test then runs. A child process writes
+// it. If this process wrote it, a child of a parallel test could hold the
+// write descriptor between its fork and its exec, and the kernel would
+// refuse to run the file with ETXTBSY.
+func seedExecutable(t *testing.T, path string, content []byte) {
+	t.Helper()
+	cmd := exec.Command("sh", "-c", `cat > "$1" && chmod 755 "$1"`, "sh", path)
+	cmd.Stdin = bytes.NewReader(content)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("write %s: %v\n%s", path, err, out)
+	}
+}
+
+// seedBusy puts the executable "busy" in dir and keeps it open for a write,
+// so the kernel refuses to run it with ETXTBSY.
+func seedBusy(t *testing.T, dir string) {
+	t.Helper()
+	path := filepath.Join(dir, "busy")
+	seedExecutable(t, path, []byte("#!/bin/sh\n"))
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
 }

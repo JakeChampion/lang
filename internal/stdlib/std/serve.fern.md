@@ -5596,7 +5596,7 @@ function __supervisor_abandon(drv: async.RealDriver, sup: __Supervisor): void {
     s = __supervisor_reap(s);
   }
   for pid in s.pids {
-    match (signal_send(pid, 9)) {
+    match (signal.send(pid, 9)) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -5612,7 +5612,7 @@ function __supervisor_stop(sup: __Supervisor, sig: i32): __Supervisor {
     return sup;
   }
   for pid in sup.pids {
-    match (signal_send(pid, sig)) {
+    match (signal.send(pid, sig)) {
       Ok(_) => {},
       Err(_) => {}
     }

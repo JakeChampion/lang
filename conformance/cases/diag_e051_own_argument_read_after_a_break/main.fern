@@ -1,0 +1,14 @@
+function q(c: i32[]): i32[] { return c.append(1); }
+function gain(own r: i32[]): i32 { return r.len(); }
+function f(own c: i32[]): i32[] {
+  let result = q(c);
+  for i in 0..16 {
+    if (gain(result) >= 4) {
+      break;
+    }
+    c = c.append(i);
+    result = q(c);
+  }
+  return result;
+}
+function main(): i32 { return f([1]).len() - 4; }
