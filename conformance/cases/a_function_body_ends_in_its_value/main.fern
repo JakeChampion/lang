@@ -1,0 +1,68 @@
+// A function body is a block expression: its last expression, with no
+// semicolon after it, is the value of the function.
+
+enum Shape { Circle(i32), Square(i32) }
+
+struct Sq { side: i32 }
+
+trait Area {
+  function (s: Self) area(): i32;
+  function (s: Self) twice(): i32 { s.area() * 2 }
+}
+
+impl Area for Sq {
+  function (q: Self) area(): i32 { q.side * q.side }
+}
+
+function (q: Sq) perimeter(): i32 { 4 * q.side }
+
+function add(a: i32, b: i32): i32 { a + b }
+
+function sign(n: i32): string {
+  if n < 0 { "neg" } else if n == 0 { "zero" } else { "pos" }
+}
+
+function area(s: Shape): i32 {
+  match s { Circle(r) => 3 * r * r, Square(w) => w * w }
+}
+
+function nested(a: i32): i32 {
+  let b = a + 1;
+  { let c = b * 2; c }
+}
+
+function early(n: i32): i32 {
+  if n > 5 {
+    return 5;
+  }
+  n * 2
+}
+
+function outer(n: i32): i32 {
+  function inner(k: i32): i32 { k + 100 }
+  inner(n)
+}
+
+function count[T](xs: T[]): i32 { xs.len() }
+
+function hello(): void { print("hello") }
+
+function main(): i32 {
+  print(add(2, 3));
+  print(sign(-3));
+  print(sign(0));
+  print(sign(9));
+  print(area(Circle(2)));
+  print(area(Square(3)));
+  print(nested(4));
+  print(early(9));
+  print(early(2));
+  print(outer(1));
+  print(count([1, 2, 3]));
+  let s = Sq { side: 3 };
+  print(s.area());
+  print(s.twice());
+  print(s.perimeter());
+  hello();
+  0
+}

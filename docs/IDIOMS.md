@@ -179,8 +179,15 @@ let size = match (shape) {
 };
 ```
 
-A function body is not a block expression. A function returns its value with
-`return`.
+A function body is also a block expression. Its last expression, with no `;`
+after it, is the value that the function returns. In a function with no
+result, that expression must have no value.
+
+```fern
+function area(w: i32, h: i32): i32 { w * h }
+```
+
+`fern -fmt` still writes the value as `return w * h;`.
 
 ### Use f-strings to build text
 
