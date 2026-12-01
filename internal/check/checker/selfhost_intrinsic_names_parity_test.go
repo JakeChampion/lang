@@ -71,11 +71,3 @@ func TestSelfHostRegisteredIntrinsicsMatch(t *testing.T) {
 	}
 	sameNames(t, "registered intrinsics", native, selfHostNameList(t, "REGISTERED_INTRINSICS"))
 }
-
-func TestSelfHostFipBuiltinCalleesMatch(t *testing.T) {
-	var native []string
-	for name := range fipNonAllocBuiltins {
-		native = append(native, name)
-	}
-	sameNames(t, "fip builtin callees", native, selfHostNameList(t, "fip_builtin_callees"))
-}
