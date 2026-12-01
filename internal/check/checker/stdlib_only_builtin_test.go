@@ -34,3 +34,32 @@ func TestClockBuiltinsAreStdlibOnly(t *testing.T) {
 		})
 	}
 }
+
+// A program reaches the signal builtins through std/signal.
+func TestSignalBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ builtin, args, wrapper string }{
+		{"signal_catch", "10", "signal.catch(10)"},
+		{"signal_catch_interrupting", "10", "signal.catch_interrupting(10)"},
+		{"signal_default", "10", "signal.default(10)"},
+		{"signal_disposition", "10", "signal.disposition(10)"},
+		{"signal_ignore", "10", "signal.ignore(10)"},
+		{"signal_mask", "0, 0 as i64", "signal.blocked()"},
+		{"signal_raise", "10", "signal.raise(10)"},
+		{"signal_send", "1, 0", "signal.send(1, 0)"},
+		{"signal_taken", "10", "signal.taken(10)"},
+	} {
+		t.Run(tc.builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.builtin+"("+tc.args+"); return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), "from \"std/signal\"") {
+				t.Fatalf("want E097 naming std/signal, got %v", err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/signal\";\nfunction main(): i32 { let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}

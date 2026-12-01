@@ -1,6 +1,6 @@
 # Results in an area of the caller's frame
 
-Status: [plan] steps 1, 2 and 3 are done. Step 4 is open. Tracking issue: #16964.
+Status: [plan] steps 1 to 4 are done. Step 5 is open. Tracking issue: #16964.
 
 ## The problem
 
@@ -65,6 +65,19 @@ A record with a nested record of parts goes to the area, also when it has
 four parts or less (`semscalarreturn.eligible`). The lanes keep the box of
 the nested record.
 
+The parts of a tuple are its elements, in order. The fields of a record of
+scalars replace that element when it passes the guards of
+`semscalarreturn.split_elements` (`semscalarreturn.area_tuple_parts`). Each
+return of the callee builds the record, and the callee holds no other value
+of its type. The lanes apply the same guards, but they take four parts at
+most.
+
+A tuple goes to the area when the area takes apart a record that the lanes
+leave as a box (`semscalarreturn.area_split`). `(Pt, Pt, i32)` and
+`(Bits, u64, u64)` are such tuples. The guards read the body of the callee.
+Thus one callee of a tuple type can have an area while another returns in
+the lanes.
+
 The callee reads each part through the fields that lead to it
 (`semscalarreturn.area_part_read`). The caller builds each nested record
 from its parts, and then the record (`semscalarreturn.area_part_build`). The
@@ -122,8 +135,10 @@ function (`ssa.view_slots`). An area takes one slot for each three of its
 words, and its address is in the last slot. Each call site has its own area.
 An area holds parts from the instruction that makes its address to the last
 read of that address. Two areas that do not hold parts at the same time take
-the same slots (`ssa.area_slots`). Some areas share no slot. The address of such an area goes to a terminator,
-or to an instruction that is not its call and not a read of a part.
+the same slots (`ssa.area_slots`).
+
+Some areas share no slot. The address of such an area goes to a terminator.
+Or it goes to an instruction that is not its call and not a read of a part.
 
 A part goes through the area as a 64-bit word. The callee converts it with
 `__scalar_bits`, and the caller converts it back with `__scalar_as`, as a lane
@@ -147,6 +162,9 @@ The area is not a box, so nothing releases it.
 - A call through a function value. The caller does not know the callee, so
   it cannot know that the callee writes an area.
 - A value with a view or a finalizer, as above.
+- A callee that calls itself. A tuple that goes to an area only because of
+  `area_split` then returns in the lanes or the pair words, as it does when
+  the callee or its caller suspends.
 
 ## What the callee and caller rewrite must keep
 
@@ -168,7 +186,9 @@ The area is not a box, so nothing releases it.
    three or more parts (`TestSelfHostResultAreaEnum`).
 3. Nested records that each return builds fresh
    (`TestSelfHostResultAreaNested`).
-4. The callers that keep the value whole or give it on.
+4. A tuple result where the split of each record needs more than four
+   lanes (`TestSelfHostPairReturn/tuple-wide`).
+5. The callers that keep the value whole or give it on.
 
    A caller that keeps a nested record builds it again from its parts, so
    the box only moves from the callee to the caller. The box of `Out` in

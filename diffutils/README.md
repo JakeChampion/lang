@@ -86,6 +86,15 @@ GNU diff does. The messages, such as "Only in", come after all the pages.
 On WASI, `-l` fails with "could not be invoked", because WASI cannot
 start a process.
 
+A read error stops diff with exit status 2, as in GNU diff. The comparisons
+that come after it do not run. An error from `stat` or from the open of a
+file does not stop diff.
+
+Each program opens a standard stream that is closed at the start, as
+`xstdopen` of gnulib does. Standard input opens on `/dev/full` with write access only,
+and the two output streams open on `/dev/null` with read access only. Thus `fstat` is
+successful, and each read or write fails with "Bad file descriptor".
+
 GNU diff 3.10 differs from its manual in some places. The port does as
 the binary does:
 
