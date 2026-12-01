@@ -2934,13 +2934,14 @@ function main(): i32 {
     return total;
 }
 `},
-	{name: "os-floor-signals-and-process", atLeast: 2, want: "9|", nativeOnly: true, src: `
+	{name: "os-floor-signals-and-process", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/signal";
+
 function signals(): i32 {
     let n: i32 = 0;
-    if (signal_ignore(2) >= 0) { n = n + 1; }
-    if (signal_disposition(2) >= 0) { n = n + 1; }
-    if (signal_default(2) >= 0) { n = n + 1; }
-    let was: i64 = signal_mask(0, 0i64);
+    if (signal.ignore(2) >= 0) { n = n + 1; }
+    if (signal.disposition(2) >= 0) { n = n + 1; }
+    if (signal.default(2) >= 0) { n = n + 1; }
+    let was: i64 = signal.block(0i64);
     if (was >= 0i64) { n = n + 1; }
     if (priority() > -21) { n = n + 1; }
     let gs: i64[] = getgroups();
@@ -4701,11 +4702,12 @@ function main(): i32 {
 		"runtime __fern_isatty: produced", "runtime __fern_process_alive: produced",
 		"runtime __fern_cpu_count: produced", "runtime __fern_sleep_ms: produced",
 		"runtime __fern_sleep_ns: produced",
-	}, src: `
+	}, src: `import "std/clock";
+
 import "std/rand";
 function main(): i32 {
-    sleep_ms(1 as i64);
-    sleep_ns(1000 as i64);
+    clock.sleep_millis(1 as i64);
+    clock.sleep_nanos(1000 as i64);
     let r: i32 = rand.next_i32();
     let bs: u8[] = rand.bytes(8);
     let n: i32 = cpu_count();
@@ -4827,7 +4829,8 @@ function main(): i32 {
 		"runtime __fern_sp_exec_at: produced", "runtime __fern_proc_fork: produced",
 		"runtime __fern_proc_waitpid: produced", "runtime __fern_signal_mask: produced",
 		"runtime __fern_timer_fd: produced",
-	}, src: `
+	}, src: `import "std/signal";
+
 function main(): i32 {
     let n: i32 = 0;
     let r: ProcessResult = subprocess("/bin/echo", ["hi", "there"], "");
@@ -4836,7 +4839,7 @@ function main(): i32 {
     if (pid == 0) { exit(7); }
     let st: i32 = proc_waitpid(pid);
     n = n + st * 1000;
-    let old: i64 = signal_mask(0, 0 as i64);
+    let old: i64 = signal.block(0 as i64);
     if (old >= (0 as i64)) { n = n + 1; }
     let tfd: i32 = timer_fd(5);
     if (tfd >= 0) { n = n + 1; }

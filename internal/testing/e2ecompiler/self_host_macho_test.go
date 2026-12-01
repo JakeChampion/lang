@@ -374,12 +374,13 @@ function main(): i32 { let a: i64 = clock.monotonic_nanos(); let b: i64 = clock.
 		42)
 
 	runCase("sleep_ms",
-		`function main(): i32 { sleep_ms(5); return 7; }`,
+		`import "std/clock";
+function main(): i32 { clock.sleep_millis(5); return 7; }`,
 		7)
 
 	runCase("sleep_ns",
-		`import "std/clock"; function main(): i32 { sleep_ns(5000000 as i64); sleep_ns(400 as i64); `+
-			`let t0: i64 = clock.monotonic_nanos(); sleep_ns(999999500 as i64); `+
+		`import "std/clock"; function main(): i32 { clock.sleep_nanos(5000000 as i64); clock.sleep_nanos(400 as i64); `+
+			`let t0: i64 = clock.monotonic_nanos(); clock.sleep_nanos(999999500 as i64); `+
 			`if (clock.monotonic_nanos() - t0 < (999999500 as i64)) { return 1; } return 7; }`,
 		7)
 

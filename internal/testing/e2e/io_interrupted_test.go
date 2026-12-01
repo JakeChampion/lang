@@ -20,7 +20,8 @@ import (
 // A write-all that an interrupting signal ends after its first byte continues
 // to the end, so no byte is lost. One that the signal ends before its first
 // byte answers Interrupted, so a caller that sees it knows nothing was written.
-const interruptedWriteAllSource = `import "std/i32";
+const interruptedWriteAllSource = `import "std/signal";
+import "std/i32";
 function block(n: i32): string {
     let s: string = "";
     let i: i32 = 0;
@@ -29,7 +30,7 @@ function block(n: i32): string {
 }
 function main(): i32 {
     let usr1: i32 = 10;
-    if (signal_catch_interrupting(usr1) != 0) { return 10; }
+    if (signal.catch_interrupting(usr1) != 0) { return 10; }
     let w: Writer = stdout();
     print("ready");
     match (w.write(block(100000))) {
@@ -41,12 +42,13 @@ function main(): i32 {
             }
         }
     }
-    if (!signal_taken(usr1)) { return 5; }
+    if (!signal.taken(usr1)) { return 5; }
     return 0;
 }
 `
 
-const interruptedWriteNothingSource = `import "std/i32";
+const interruptedWriteNothingSource = `import "std/signal";
+import "std/i32";
 function block(n: i32): string {
     let s: string = "";
     let i: i32 = 0;
@@ -55,7 +57,7 @@ function block(n: i32): string {
 }
 function main(): i32 {
     let usr1: i32 = 10;
-    if (signal_catch_interrupting(usr1) != 0) { return 10; }
+    if (signal.catch_interrupting(usr1) != 0) { return 10; }
     let w: Writer = stdout();
     match (w.write_some(block(256))) {
         Ok(n) => { if (n != 4096 as i64) { eprint("short fill"); return 11; } },
@@ -70,17 +72,18 @@ function main(): i32 {
             }
         }
     }
-    if (!signal_taken(usr1)) { return 5; }
+    if (!signal.taken(usr1)) { return 5; }
     return 0;
 }
 `
 
 // A read-all that an interrupting signal ends after its first byte continues
 // to the end of the file.
-const interruptedReadAllSource = `import "std/i32";
+const interruptedReadAllSource = `import "std/signal";
+import "std/i32";
 function main(): i32 {
     let usr1: i32 = 10;
-    if (signal_catch_interrupting(usr1) != 0) { return 10; }
+    if (signal.catch_interrupting(usr1) != 0) { return 10; }
     print("ready");
     match (read_file(args()[1])) {
         Ok(s) => { print(s.len().to_string()); },
@@ -91,7 +94,7 @@ function main(): i32 {
             }
         }
     }
-    if (!signal_taken(usr1)) { return 5; }
+    if (!signal.taken(usr1)) { return 5; }
     return 0;
 }
 `

@@ -45,6 +45,7 @@ a_literal_local_takes_the_type_of_an_index_read      0
 a_local_holds_a_void_value                           0
 a_map_holds_named_functions                          0
 a_map_key_eq_may_take_its_keys_owned                 0
+a_match_arm_that_binds_nothing_reads_its_tag         0
 a_match_arm_that_is_a_void_if_falls_through          0
 a_match_value_of_owned_arms_is_owned                 0
 a_module_calls_methods_its_imports_reach             0

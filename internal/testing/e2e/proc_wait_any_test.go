@@ -17,10 +17,11 @@ import (
 // Three children exit with 3, 5 and 7 after 800, 0 and 400 ms. Each line is
 // the index of the child that proc_wait_any names and its raw status word.
 // The last line is the result when no child is left: -ECHILD.
-const procWaitAnySource = `function spawn(code: i32, delay: i64): i32 {
+const procWaitAnySource = `import "std/clock";
+function spawn(code: i32, delay: i64): i32 {
     let pid = proc_fork();
     if (pid == 0) {
-        sleep_ms(delay);
+        clock.sleep_millis(delay);
         exit(code);
     }
     return pid;

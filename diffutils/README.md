@@ -100,10 +100,15 @@ the binary does:
 - With `-E` and `-Z` together, the tabs are not expanded.
 - In the ed formats, a file without a final newline gives the error
   "No newline at end of file" and exit status 2. The last line then
-  compares as a complete line.
+  compares as a complete line. The error comes after the script of the
+  two files.
 - When only `--changed-group-format` is given, the old and new groups
   also use it.
 - In `--palette`, `^?` gives a DEL and then a `?`.
+- GNU diff closes standard input after the comparison that reads it.
+  Thus with `--from-file=-` or `--to-file=-`, each subsequent comparison
+  that uses standard input fails with "-: Bad file descriptor" and exit
+  status 2.
 
 ## diff3
 

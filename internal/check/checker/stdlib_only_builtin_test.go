@@ -10,22 +10,55 @@ import (
 // A program reaches the host clock through std/clock. The builtins below it
 // are E097 in a program, and the std/clock functions that call them check.
 func TestClockBuiltinsAreStdlibOnly(t *testing.T) {
-	for builtin, wrapper := range map[string]string{
-		"now_ns":       "clock.unix_nanos",
-		"now_unix_ms":  "clock.unix_millis",
-		"monotonic_ns": "clock.monotonic_nanos",
+	for _, tc := range []struct{ builtin, wrapper, args string }{
+		{"now_ns", "clock.unix_nanos", ""},
+		{"now_unix_ms", "clock.unix_millis", ""},
+		{"monotonic_ns", "clock.monotonic_nanos", ""},
+		{"clock_resolution", "clock.resolution_nanos", ""},
+		{"clock_set", "clock.set", "0 as i64, 0 as i64"},
+		{"sleep_ms", "clock.sleep_millis", "0 as i64"},
+		{"sleep_ns", "clock.sleep_nanos", "0 as i64"},
 	} {
-		t.Run(builtin, func(t *testing.T) {
-			err := checkSource(t, "function main(): i32 { return ("+builtin+"() % 2 as i64) as i32; }")
-			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), wrapper+" from \"std/clock\"") {
-				t.Fatalf("want E097 naming %s, got %v", wrapper, err)
+		t.Run(tc.builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.builtin+"("+tc.args+"); return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), tc.wrapper+" from \"std/clock\"") {
+				t.Fatalf("want E097 naming %s, got %v", tc.wrapper, err)
 			}
-			prog, _, err := modload.LoadSource("import \"std/clock\";\nfunction main(): i32 { return (" + wrapper + "() % 2 as i64) as i32; }")
+			prog, _, err := modload.LoadSource("import \"std/clock\";\nfunction main(): i32 { let _ = " + tc.wrapper + "(" + tc.args + "); return 0; }")
 			if err == nil {
 				_, err = Check(prog)
 			}
 			if err != nil {
-				t.Fatalf("%s: %v", wrapper, err)
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}
+
+// A program reaches the signal builtins through std/signal.
+func TestSignalBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ builtin, args, wrapper string }{
+		{"signal_catch", "10", "signal.catch(10)"},
+		{"signal_catch_interrupting", "10", "signal.catch_interrupting(10)"},
+		{"signal_default", "10", "signal.default(10)"},
+		{"signal_disposition", "10", "signal.disposition(10)"},
+		{"signal_ignore", "10", "signal.ignore(10)"},
+		{"signal_mask", "0, 0 as i64", "signal.blocked()"},
+		{"signal_raise", "10", "signal.raise(10)"},
+		{"signal_send", "1, 0", "signal.send(1, 0)"},
+		{"signal_taken", "10", "signal.taken(10)"},
+	} {
+		t.Run(tc.builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.builtin+"("+tc.args+"); return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), "from \"std/signal\"") {
+				t.Fatalf("want E097 naming std/signal, got %v", err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/signal\";\nfunction main(): i32 { let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
 			}
 		})
 	}

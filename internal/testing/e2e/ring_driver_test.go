@@ -7,7 +7,8 @@ import (
 	"testing"
 )
 
-const ringDriverProbe = `import "std/async";
+const ringDriverProbe = `import "std/clock";
+import "std/async";
 import "std/time";
 import "std/i32";
 
@@ -66,7 +67,7 @@ function main(): i32 {
     let ai: Socket = tcp_accept(ln);
     let tries: i32 = 0;
     while (ai.fd < 0 && tries < 200) {
-      sleep_ms(5 as i64);
+      clock.sleep_millis(5 as i64);
       ai = tcp_accept(ln);
       tries = tries + 1;
     }
@@ -172,7 +173,8 @@ func TestRingDriverArm64(t *testing.T) {
 	checkRingDriver(t, got, err, qemu == "")
 }
 
-const ringRecvProbe = `import "std/async";
+const ringRecvProbe = `import "std/clock";
+import "std/async";
 import "std/time";
 import "std/i32";
 
@@ -218,7 +220,7 @@ function main(): i32 {
   let a: Socket = tcp_accept(ln);
   let tries: i32 = 0;
   while (a.fd < 0 && tries < 200) {
-    sleep_ms(5 as i64);
+    clock.sleep_millis(5 as i64);
     a = tcp_accept(ln);
     tries = tries + 1;
   }
@@ -239,7 +241,7 @@ function main(): i32 {
   pairs(d, 2000);
   d.watch(a.fd, 1);
   tcp_send_bytes(c, [116u8, 119u8, 111u8]);
-  sleep_ms(50 as i64);
+  clock.sleep_millis(50 as i64);
   print("in order " + text(buf, d.recv_into(a, buf)));
   d.watch(a.fd, 9);
   let forty: Socket[] = [];
@@ -250,7 +252,7 @@ function main(): i32 {
     let ai: Socket = tcp_accept(ln);
     let t: i32 = 0;
     while (ai.fd < 0 && t < 200) {
-      sleep_ms(5 as i64);
+      clock.sleep_millis(5 as i64);
       ai = tcp_accept(ln);
       t = t + 1;
     }
@@ -368,7 +370,8 @@ func TestRingRecvX86_64(t *testing.T) { runRingRecvProbe(t, "x86-64-linux") }
 func TestRingRecvInterp(t *testing.T) { runRingRecvProbe(t, "interp") }
 func TestRingRecvArm64(t *testing.T)  { runRingRecvProbe(t, "arm64-linux") }
 
-const ringZcProbe = `import "std/async";
+const ringZcProbe = `import "std/clock";
+import "std/async";
 import "std/time";
 import "std/i32";
 
@@ -429,7 +432,7 @@ function main(): i32 {
   let a: Socket = tcp_accept(ln);
   let tries: i32 = 0;
   while (a.fd < 0 && tries < 200) {
-    sleep_ms(5 as i64);
+    clock.sleep_millis(5 as i64);
     a = tcp_accept(ln);
     tries = tries + 1;
   }

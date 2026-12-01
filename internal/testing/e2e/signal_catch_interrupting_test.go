@@ -18,7 +18,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const signalInterruptReadSource = `function interrupted(r: Reader): i32 {
+const signalInterruptReadSource = `import "std/signal";
+function interrupted(r: Reader): i32 {
     match (r.read_chunk_bytes(16)) {
         Ok(b) => { return 1; },
         Err(e) => {
@@ -34,53 +35,55 @@ const signalInterruptReadSource = `function interrupted(r: Reader): i32 {
 function main(): i32 {
     let usr1: i32 = 10;
     if (target_os() == "darwin") { usr1 = 30; }
-    if (signal_catch_interrupting(usr1) != 0) { return 10; }
-    if (signal_disposition(usr1) != 2) { return 11; }
-    if (signal_taken(usr1)) { return 12; }
+    if (signal.catch_interrupting(usr1) != 0) { return 10; }
+    if (signal.disposition(usr1) != 2) { return 11; }
+    if (signal.taken(usr1)) { return 12; }
     // The kernel's EINVAL for what cannot be caught, and for no signal.
-    if (signal_catch_interrupting(9) != 0 - 22) { return 13; }
-    if (signal_catch_interrupting(0) != 0 - 22) { return 14; }
-    if (signal_catch_interrupting(65) != 0 - 22) { return 15; }
+    if (signal.catch_interrupting(9) != 0 - 22) { return 13; }
+    if (signal.catch_interrupting(0) != 0 - 22) { return 14; }
+    if (signal.catch_interrupting(65) != 0 - 22) { return 15; }
     let r: Reader = stdin();
     print("ready");
     let rc: i32 = interrupted(r);
     if (rc != 0) { return 20 + rc; }
-    if (!signal_taken(usr1)) { return 24; }
-    if (signal_taken(usr1)) { return 25; }
+    if (!signal.taken(usr1)) { return 24; }
+    if (signal.taken(usr1)) { return 25; }
     // The catch stays installed: the next arrival ends the next read.
     print("again");
     rc = interrupted(r);
     if (rc != 0) { return 30 + rc; }
-    if (!signal_taken(usr1)) { return 34; }
+    if (!signal.taken(usr1)) { return 34; }
     // signal_catch puts SA_RESTART back, so the signal no longer ends the
     // read: it returns the byte written after the signal, and the signal is
     // taken all the same.
-    if (signal_catch(usr1) != 0) { return 40; }
+    if (signal.catch(usr1) != 0) { return 40; }
     print("restart");
     match (r.read_chunk_bytes(16)) {
         Ok(b) => { if (b.len() != 1) { return 41; } },
         Err(e) => { return 42; }
     }
-    if (!signal_taken(usr1)) { return 43; }
+    if (!signal.taken(usr1)) { return 43; }
     print("done");
     return 0;
 }
 `
 
-const signalInterruptWaitSource = `function main(): i32 {
+const signalInterruptWaitSource = `import "std/signal";
+import "std/clock";
+function main(): i32 {
     let usr1: i32 = 10;
     if (target_os() == "darwin") { usr1 = 30; }
-    if (signal_catch_interrupting(usr1) != 0) { return 10; }
+    if (signal.catch_interrupting(usr1) != 0) { return 10; }
     let pid: i32 = proc_fork();
     if (pid < 0) { return 11; }
     if (pid == 0) {
-        sleep_ms(60000 as i64);
+        clock.sleep_millis(60000 as i64);
         exit(0);
     }
     print("ready");
     if (proc_waitpid(pid) != 0 - 4) { return 12; }
-    if (!signal_taken(usr1)) { return 13; }
-    match (signal_send(pid, 9)) {
+    if (!signal.taken(usr1)) { return 13; }
+    match (signal.send(pid, 9)) {
         Ok(_) => {},
         Err(_) => { return 14; }
     }
@@ -266,11 +269,12 @@ func TestArm64DarwinSignalCatchInterrupting(t *testing.T) {
 }
 
 func TestWASMSignalCatchInterruptingTakesNothing(t *testing.T) {
-	src := `function main(): i32 {
+	src := `import "std/signal";
+function main(): i32 {
     let n: i32 = 40;
-    if (signal_catch_interrupting(2) != 0) { return 1; }
+    if (signal.catch_interrupting(2) != 0) { return 1; }
     n = n + 1;
-    if (signal_taken(2)) { return 2; }
+    if (signal.taken(2)) { return 2; }
     return n + 1;
 }`
 	if got := runWasm(t, src); got != 42 {
@@ -279,7 +283,8 @@ func TestWASMSignalCatchInterruptingTakesNothing(t *testing.T) {
 }
 
 func TestWASMSignalCatchInterruptingCapability(t *testing.T) {
-	prog, err := parser.Parse(`function main(): i32 { return signal_catch_interrupting(2); }`)
+	prog, err := parser.Parse(`import "std/signal";
+function main(): i32 { return signal.catch_interrupting(2); }`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
