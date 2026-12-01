@@ -808,8 +808,9 @@ function finish_options(cfg: Cfg): Cfg {
 // palette when the output has colors. `context` is the color context of the
 // output. Under -l, `pager` holds the header of the comparison whose output
 // waits for 'pr', and `queue` the messages that wait for the end. When
-// `capture` is set, the output stays in the buffer for diff3.
-struct Run { cfg: Cfg, widths: u8[], out: usize, zone: tz.Zone, colors: boolean, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[boolean], queue: usize, capture: boolean }
+// `capture` is set, the output stays in the buffer for diff3. `stopped` is
+// set after a read error, and then no further comparison starts.
+struct Run { cfg: Cfg, widths: u8[], out: usize, zone: tz.Zone, colors: boolean, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[boolean], queue: usize, capture: boolean, stopped: Cell[boolean] }
 
 function flush_out(run: Run): void {
   if (buf_len(run.out) == 0 || run.paging.get() || run.capture) {
@@ -1230,7 +1231,7 @@ function compare_contents(run: Run, nested: boolean, sides: Side[]): i32 {
   let t1 = if (sides[1].shared) { t0 } else { read_side(sides[1]) };
   let status = 0;
   for t in [t0, t1] {
-    if (t.err.len() > 0) {
+    if (t.err.len() > 0 && !t.read_failed) {
       fail(run, t.err);
       status = EXIT_TROUBLE;
     }
@@ -1238,12 +1239,30 @@ function compare_contents(run: Run, nested: boolean, sides: Side[]): i32 {
   if (status != 0) {
     return status;
   }
+  for t in [t0, t1] {
+    if (t.read_failed) {
+      fail(run, t.err);
+      run.stopped.set(true);
+      return EXIT_TROUBLE;
+    }
+  }
   return diff_2_files(run, nested, sides, t0, t1);
 }
 
 // A file's contents, as read: the bytes, the block size of the file and an
-// error message when the read failed.
-struct Contents { bytes: u8[], blksize: i64, err: string }
+// error message when the open or the read failed. `read_failed` is set when
+// the file opened and the read failed.
+struct Contents { bytes: u8[], blksize: i64, err: string, read_failed: boolean }
+
+function opens(name: string): boolean {
+  return match (open_reader(name)) {
+    Ok(r) => {
+      r.close();
+      true
+    },
+    Err(_) => false,
+  };
+}
 
 function read_stream(r: Reader, name: string, blksize: i64): Contents {
   let h = buf_new(65536);
@@ -1258,32 +1277,36 @@ function read_stream(r: Reader, name: string, blksize: i64): Contents {
       Err(e) => {
         buf_free(h);
         let none: u8[] = [];
-        return Contents { bytes: none, blksize: blksize, err: name + ": " + gnu.io_error_text(e) };
+        return Contents { bytes: none, blksize: blksize, err: name + ": " + gnu.io_error_text(e), read_failed: true };
       }
     }
   }
   let bytes = buf_take_bytes(h);
   buf_free(h);
-  return Contents { bytes: bytes, blksize: blksize, err: "" };
+  return Contents { bytes: bytes, blksize: blksize, err: "", read_failed: false };
 }
 
 function read_side(s: Side): Contents {
   let none: u8[] = [];
   if (s.kind == K_NONEXISTENT) {
-    return Contents { bytes: none, blksize: -1i64, err: "" };
+    return Contents { bytes: none, blksize: -1i64, err: "", read_failed: false };
   }
   if (s.kind == K_STDIN) {
     return read_stream(stdin(), s.name, s.st.blksize);
   }
   if (filetype.is_reg(s.st.mode)) {
     return match (read_file_bytes(s.name)) {
-      Ok(bytes) => Contents { bytes: bytes, blksize: s.st.blksize, err: "" },
-      Err(e) => Contents { bytes: none, blksize: s.st.blksize, err: s.name + ": " + gnu.io_error_text(e) },
+      Ok(bytes) => Contents { bytes: bytes, blksize: s.st.blksize, err: "", read_failed: false },
+      Err(e) => Contents { bytes: none, blksize: s.st.blksize, err: s.name + ": " + gnu.io_error_text(e), read_failed: opens(s.name) },
     };
   }
   return match (open_reader(s.name)) {
-    Ok(r) => read_stream(r, s.name, s.st.blksize),
-    Err(e) => Contents { bytes: none, blksize: s.st.blksize, err: s.name + ": " + gnu.io_error_text(e) },
+    Ok(r) => {
+      let c = read_stream(r, s.name, s.st.blksize);
+      r.close();
+      c
+    },
+    Err(e) => Contents { bytes: none, blksize: s.st.blksize, err: s.name + ": " + gnu.io_error_text(e), read_failed: false },
   };
 }
 
@@ -1355,7 +1378,7 @@ function diff_dirs(run: Run, parent: Option[Parent], sides: Side[]): i32 {
   let i = 0;
   let j = 0;
   let val = 0;
-  while (i < a.len() || j < b.len()) {
+  while ((i < a.len() || j < b.len()) && !run.stopped.get()) {
     let order = if (i >= a.len()) { 1 } else if (j >= b.len()) { -1 } else { compare_names(run.cfg, a[i], b[j]) };
     if (order == 0 && run.cfg.name_case) {
       if (a[i] < b[j]) {
@@ -3697,6 +3720,9 @@ function compare_operands(run: Run, ops: string[]): i32 {
   if (cfg.from_file.len() > 0 || cfg.to_file.len() > 0) {
     let status = 0;
     for op in ops {
+      if (run.stopped.get()) {
+        break;
+      }
       let v = if (cfg.from_file.len() > 0) { compare_files(run, None, Some(cfg.from_file[0]), Some(op)) } else { compare_files(run, None, Some(op), Some(cfg.to_file[0])) };
       if (v > status) {
         status = v;
@@ -3745,7 +3771,7 @@ function run_with(argv: string[], capture: boolean): (i32, u8[]) {
   if (cfg.style == STYLE_SDIFF) {
     widths = locale.glibc_widths();
   }
-  let run = Run { cfg: cfg, widths: widths, out: buf_new(2 * OUT_CHUNK), zone: tz.local_zone(), colors: colors_on(cfg), palette: palette, context: cell_new(C_RESET), pager: cell_new(""), paging: cell_new(false), queue: buf_new(256), capture: capture };
+  let run = Run { cfg: cfg, widths: widths, out: buf_new(2 * OUT_CHUNK), zone: tz.local_zone(), colors: colors_on(cfg), palette: palette, context: cell_new(C_RESET), pager: cell_new(""), paging: cell_new(false), queue: buf_new(256), capture: capture, stopped: cell_new(false) };
   let status = compare_operands(run, ops);
   let queued = buf_take_bytes(run.queue);
   buf_push_bytes_range(run.out, queued, 0, queued.len());
@@ -3757,5 +3783,6 @@ function run_with(argv: string[], capture: boolean): (i32, u8[]) {
 }
 
 function main(): i32 {
+  gnu.stdopen();
   return run_diff(args());
 }

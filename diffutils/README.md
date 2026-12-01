@@ -33,6 +33,11 @@ $ ./sdiff -o merged a b
 | `diff3` | Done. All options. Refer to [diff3](#diff3). | #15586 |
 | `sdiff` | Done. All options, with the interactive merge. Refer to [sdiff](#sdiff). | #15586 |
 
+The caller can close a standard stream before a program starts. Each
+program then opens a device on it, as the GNU programs do. A read of standard input,
+or a write to standard output or standard error, then fails with "Bad
+file descriptor". WASI has no such step.
+
 ## diff
 
 The port does the steps of GNU diff in the same order. Thus it selects the
@@ -85,6 +90,9 @@ GNU diff 3.10 also gives the same output with and without
 GNU diff does. The messages, such as "Only in", come after all the pages.
 On WASI, `-l` fails with "could not be invoked", because WASI cannot
 start a process.
+
+A read error stops diff with exit status 2, as in GNU diff. No
+subsequent comparison starts. An error of an open does not stop diff.
 
 GNU diff 3.10 differs from its manual in some places. The port does as
 the binary does:

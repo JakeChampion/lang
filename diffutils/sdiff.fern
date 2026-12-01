@@ -727,14 +727,30 @@ function expand_name(name: string, dir: boolean, other: string): string {
   return name + "/" + base;
 }
 
+// A file to merge. An open error is fatal. GNU sdiff reads with fread and
+// does not look at its error, so a read error is the end of the file.
 function read_input(name: string): u8[] {
-  return match (read_file_bytes(name)) {
-    Ok(b) => b,
+  let r = match (open_reader(name)) {
+    Ok(r) => r,
     Err(e) => {
       gnu.error(name + ": " + gnu.io_error_text(e));
       exit(EXIT_TROUBLE);
     },
   };
+  let h = buf_new(65536);
+  while (true) {
+    let Ok(chunk) = r.read_chunk_bytes(65536) else {
+      break;
+    };
+    if (chunk.len() == 0) {
+      break;
+    }
+    buf_push_bytes_range(h, chunk, 0, chunk.len());
+  }
+  r.close();
+  let bytes = buf_take_bytes(h);
+  buf_free(h);
+  return bytes;
 }
 
 // -o: the interactive merge into the file of -o.
@@ -778,6 +794,7 @@ function merge(cfg: Cfg, ops: string[]): i32 {
 }
 
 function main(): i32 {
+  gnu.stdopen();
   let parsed = parse(args());
   let cfg = parsed.0;
   let ops = parsed.1;

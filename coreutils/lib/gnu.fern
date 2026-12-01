@@ -260,6 +260,51 @@ pub function io_error_text(e: IoError): string {
   }
 }
 
+function is_closed(st: Result[FileStat, IoError]): boolean {
+  return match (st) {
+    Ok(_) => false,
+    Err(e) => errno.of(e) == errno.EBADF,
+  };
+}
+
+// gnulib stdopen: a standard stream that is closed at the start gets a device
+// that refuses its direction. A read of 0 and a write to 1 or 2 then fail
+// with EBADF.
+pub function stdopen(): void {
+  if (target_os() == "wasi") {
+    return;
+  }
+  if (is_closed(stdin().stat())) {
+    match (open_writer_with("/dev/full", 0)) {
+      Ok(w) => {
+        refuse_reads(w);
+      },
+      Err(_) => {
+        if let Ok(w) = open_writer_with("/dev/null", 0) {
+          refuse_reads(w);
+        }
+      }
+    }
+  }
+  for fd in 1..3 {
+    if (is_closed(if (fd == 1) { stdout().stat() } else { stderr().stat() })) {
+      if let Ok(r) = open_reader("/dev/null") {
+        refuse_writes(r, fd);
+      }
+    }
+  }
+}
+
+function refuse_reads(own w: Writer): void {
+  let _ = w.dup_onto(0);
+  w.close();
+}
+
+function refuse_writes(own r: Reader, fd: i32): void {
+  let _ = r.dup_onto(fd);
+  r.close();
+}
+
 pub function is_broken_pipe(e: IoError): boolean {
   return errno.of(e) == errno.EPIPE;
 }
@@ -1291,14 +1336,27 @@ function long_parts(a: string): (string, boolean) {
   return (body + "", false);
 }
 
-function print_help(help_text: string, status: i32, fail_status: i32): void {
-  write_out_with(help_text, fail_status);
+function print_help(help_text: string, package: string, status: i32, fail_status: i32): void {
+  write_out_in(package, help_text, fail_status);
   exit(status);
 }
 
 function print_version(name: string, package: string, status: i32, fail_status: i32): void {
-  write_out_with(name + " (Fern " + package + ") " + version() + "\n", fail_status);
+  write_out_in(package, name + " (Fern " + package + ") " + version() + "\n", fail_status);
   exit(status);
+}
+
+// check_stdout of diffutils. A text longer than the stdio buffer fails in a
+// write, and the message has no error text. A shorter text fails in the close.
+function write_out_in(package: string, s: string, status: i32): void {
+  if (package != "diffutils") {
+    write_out_with(s, status);
+    return;
+  }
+  if let Err(e) = stdout().write(s) {
+    error(if (s.len() > 4096) { "write failed" } else { "standard output: " + io_error_text(e) });
+    exit(status);
+  }
 }
 
 pub struct Opt { short: i32, long: string, short_arg: i32, arg: i32, id: i32 }
@@ -1540,7 +1598,7 @@ function short_option(g: Getopt): (Option[OptMatch], Getopt) {
   }
   let o = g.opts[k];
   if (o.id == help_id()) {
-    print_help(g.help, 0, g.fail);
+    print_help(g.help, g.package, 0, g.fail);
   }
   if (o.id == version_id()) {
     print_version(g.name, g.package, 0, g.fail);
@@ -1621,7 +1679,7 @@ function long_option(g: Getopt, a: string): (Option[OptMatch], Getopt) {
     }
   }
   if (o.id == help_id()) {
-    print_help(g.help, 0, g.fail);
+    print_help(g.help, g.package, 0, g.fail);
   }
   if (o.id == version_id()) {
     print_version(g.name, g.package, 0, g.fail);
@@ -1654,7 +1712,7 @@ pub function sole_help_version_with(argv: string[], name: string, help_text: str
     return;
   }
   if (argv[1] == "--help") {
-    print_help(help_text, status, fail_status);
+    print_help(help_text, "coreutils", status, fail_status);
   }
   if (argv[1] == "--version") {
     print_version(name, "coreutils", status, fail_status);

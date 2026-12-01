@@ -2,6 +2,7 @@ package coreutils
 
 import (
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -97,7 +98,7 @@ func diff3Cases(t *testing.T) []invocation {
 			cases = append(cases, c(name, append(append([]string{}, opts...), set...)...))
 		}
 	}
-	return append(cases, []invocation{
+	cases = append(cases, []invocation{
 		c("show all long option", "--show-all", "m3", "o3", "y3"),
 		c("ed long option", "--ed", "m3", "o3", "y3"),
 		c("show overlap long option", "--show-overlap", "m3", "o3", "y3"),
@@ -166,7 +167,25 @@ func diff3Cases(t *testing.T) []invocation {
 		c("diff program cat", "--diff-program=cat", "m3", "o3", "y3"),
 		c("diff program not executable", "--diff-program=/etc/passwd", "m3", "o3", "y3"),
 		{name: "full stdout", args: []string{"m3", "o3", "y3"}, dir: dir, env: []string{path}, stdout: stdoutFull},
+		{name: "closed stdin as the first operand", args: []string{"-", "o3", "y3"}, dir: dir, env: []string{path}, stdinClosed: true},
+		{name: "closed stdin as the last operand", args: []string{"m3", "o3", "-"}, dir: dir, env: []string{path}, stdinClosed: true},
+		{name: "closed stdin that no operand reads", args: []string{"m3", "o3", "y3"}, dir: dir, env: []string{path}, stdinClosed: true},
+		{name: "closed stdout", args: []string{"m3", "o3", "y3"}, dir: dir, env: []string{path}, stdout: stdoutClosed},
+		{name: "help on a closed stdout", args: []string{"--help"}, env: []string{path}, stdout: stdoutClosed},
+		{name: "version on a closed stdout", args: []string{"--version"}, env: []string{path}, stdout: stdoutClosed},
+		{name: "help on a full stdout", args: []string{"--help"}, env: []string{path}, stdout: stdoutFull},
+		{name: "version on a full stdout", args: []string{"--version"}, env: []string{path}, stdout: stdoutFull},
 	}...)
+	if runtime.GOOS == "linux" {
+		// The open of /proc/self/mem is successful and its first read fails.
+		const unreadable = "/proc/self/mem"
+		cases = append(cases,
+			c("read error", "m3", unreadable, "y3"),
+			c("read error of the first operand", unreadable, "o3", "y3"),
+			c("read error under merge", "-m", "m3", "o3", unreadable),
+		)
+	}
+	return cases
 }
 
 func TestDiff3Parity(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"testing"
 )
@@ -75,7 +76,7 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 			},
 		}
 	}
-	return []invocation{
+	cases := []invocation{
 		c("side by side", "a", "b"),
 		c("width", "-w", "30", "a", "b"),
 		c("width long option", "--width=20", "tabs1", "tabs2"),
@@ -163,7 +164,25 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 		merge("merge no newline", "l\nr\n", nil, "nonl", "nonl2"),
 		merge("merge long option", "2\n", nil, "--ignore-case", "nonl", "nonl2"),
 		{name: "full stdout", args: []string{"a", "b"}, dir: dir, env: env(), stdout: stdoutFull},
+		{name: "closed stdin as both operands", args: []string{"-", "-"}, dir: dir, env: env(), stdinClosed: true},
+		{name: "closed stdin as one operand", args: []string{"-", "a"}, dir: dir, env: env(), stdinClosed: true},
+		{name: "closed stdin that no operand reads", args: []string{"a", "b"}, dir: dir, env: env(), stdinClosed: true},
+		{name: "closed stdout", args: []string{"a", "b"}, dir: dir, env: env(), stdout: stdoutClosed},
+		{name: "help on a closed stdout", args: []string{"--help"}, env: env(), stdout: stdoutClosed},
+		{name: "version on a closed stdout", args: []string{"--version"}, env: env(), stdout: stdoutClosed},
+		{name: "help on a full stdout", args: []string{"--help"}, env: env(), stdout: stdoutFull},
+		{name: "version on a full stdout", args: []string{"--version"}, env: env(), stdout: stdoutFull},
 	}
+	if runtime.GOOS == "linux" {
+		// The open of /proc/self/mem is successful and its first read fails.
+		const unreadable = "/proc/self/mem"
+		cases = append(cases,
+			c("read error", "a", unreadable),
+			merge("merge with a read error", "", nil, "a", unreadable),
+			merge("merge with a read error of the first operand", "", nil, unreadable, "a"),
+		)
+	}
+	return cases
 }
 
 func TestSdiffParity(t *testing.T) {
