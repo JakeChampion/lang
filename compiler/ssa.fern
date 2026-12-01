@@ -763,16 +763,8 @@ pub struct FrameSplit { early: boolean[], sites: boolean[] }
 // block that only passes it on to the end of that chain (`forward_target`),
 // and `fwd` has that end for each position.
 function block_successors(at: i32[], fwd: i32[], t: STerm): i32[] {
-  let ids: i32[] = [];
-  if (t.kind_tag == TERM_BR) {
-    ids = [t.target];
-  } else if (t.kind_tag == TERM_BRIF && t.t == t.f) {
-    ids = [t.t];
-  } else if (t.kind_tag == TERM_BRIF) {
-    ids = [t.t, t.f];
-  }
   let out: i32[] = [];
-  for id in ids {
+  for id in successors(t) {
     let to = block_index(at, id);
     out = out.append(if (to >= 0) { fwd[to] } else { to });
   }
@@ -972,7 +964,7 @@ function cold_blocks_with_dominators(f: SFunc, at: i32[], idom: i32[]): boolean[
     span = span.with(i, n + 1);
   }
   for bi in 0..n {
-    for which in 0..2 {
+    for which in 0..edge_count(f.blocks[bi].term) {
       let tgt = distinct_successor_position(at, f.blocks[bi].term, which);
       if (tgt >= 0 && tgt <= bi) {
         for k in tgt..=bi {
@@ -1069,7 +1061,7 @@ function postorder(f: SFunc, at: i32[], entry: i32): i32[] {
     let top = depth - 1;
     let b = stack[top];
     let which = next[top];
-    if (which < 2) {
+    if (which < edge_count(f.blocks[b].term)) {
       next = next.with(top, which + 1);
       let s = distinct_successor_position(at, f.blocks[b].term, which);
       if (s >= 0 && !seen[s]) {
@@ -1290,17 +1282,8 @@ function back_edges(f: SFunc): BackEdges {
   let lstart = 0;
   for lblk in f.blocks {
     let lterm_pos = lstart + lblk.insts.len();
-    for th in 0..2 {
-      let tgt: i32 = -1;
-      if (th == 0) {
-        if (lblk.term.kind_tag == TERM_BR) {
-          tgt = lblk.term.target;
-        } else if (lblk.term.kind_tag == TERM_BRIF) {
-          tgt = lblk.term.t;
-        }
-      } else if (lblk.term.kind_tag == TERM_BRIF) {
-        tgt = lblk.term.f;
-      }
+    for th in 0..edge_count(lblk.term) {
+      let tgt = successor_id(lblk.term, th);
       if (tgt >= 0 && tgt <= top) {
         let hstart = start_of[tgt];
         if (hstart >= 0 && hstart <= lstart) {
@@ -1589,7 +1572,7 @@ function still_holds(ev: i32, hi: i32[], now: i32): boolean {
 function furthest_latches(f: SFunc, at: i32[]): i32[] {
   let latch = util.minus_ones(f.blocks.len());
   for bi in 0..f.blocks.len() {
-    for which in 0..2 {
+    for which in 0..edge_count(f.blocks[bi].term) {
       let tgt = distinct_successor_position(at, f.blocks[bi].term, which);
       if (tgt >= 0 && tgt <= bi && bi > latch[tgt]) {
         latch = latch.with(tgt, bi);
@@ -2181,7 +2164,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   let hard = hard_spans(f, bw, cum, cold, lo, hi, weight, crossing);
   let sole = sole_readers(f);
 
-  let sites = ReadSites { start: [], blk: [], pos: [], succ_a: [], succ_b: [], phi_end: [], nparams: f.nparams };
+  let sites = ReadSites { start: [], blk: [], pos: [], succ_at: [], succ: [], phi_end: [], nparams: f.nparams };
   let phi_side: boolean[] = [];
   let phi_only: boolean[] = [];
   let phi_none: boolean[] = [];
@@ -3975,23 +3958,11 @@ pub function positions_of(blocks: SBlock[]): i32[] {
   return out;
 }
 
-// The distinct blocks a terminator can jump to.
-pub function successors(t: STerm): i32[] {
+// The number of edges that leave a terminator. Two edges can reach one block.
+// `edge_count` and `successor_id` are the only functions that read the
+// targets of a terminator.
+pub function edge_count(t: STerm): i32 {
   if (t.kind_tag == TERM_BR) {
-    return [t.target];
-  }
-  if (t.kind_tag == TERM_BRIF && t.t == t.f) {
-    return [t.t];
-  }
-  if (t.kind_tag == TERM_BRIF) {
-    return [t.t, t.f];
-  }
-  return [];
-}
-
-// The number of distinct blocks a terminator can jump to.
-pub function successor_count(t: STerm): i32 {
-  if (t.kind_tag == TERM_BR || t.kind_tag == TERM_BRIF && t.t == t.f) {
     return 1;
   }
   if (t.kind_tag == TERM_BRIF) {
@@ -4000,6 +3971,7 @@ pub function successor_count(t: STerm): i32 {
   return 0;
 }
 
+// The block that edge `which` of a terminator reaches, or -1 for no edge.
 pub function successor_id(t: STerm, which: i32): i32 {
   if (t.kind_tag == TERM_BR && which == 0) {
     return t.target;
@@ -4015,12 +3987,65 @@ pub function successor_id(t: STerm, which: i32): i32 {
   return -1;
 }
 
-function distinct_successor_position(at: i32[], t: STerm, which: i32): i32 {
+// The first edge of a terminator that reaches block `id`, or -1.
+pub function edge_to(t: STerm, id: i32): i32 {
+  for e in 0..edge_count(t) {
+    if (successor_id(t, e) == id) {
+      return e;
+    }
+  }
+  return -1;
+}
+
+// The block that edge `which` reaches, or -1 when an earlier edge reaches it.
+pub function distinct_successor(t: STerm, which: i32): i32 {
   let id = successor_id(t, which);
-  if (id < 0 || which == 1 && id == t.t) {
+  if (id < 0 || edge_to(t, id) != which) {
     return -1;
   }
-  return position_of(at, id);
+  return id;
+}
+
+// The distinct blocks a terminator can jump to.
+pub function successors(t: STerm): i32[] {
+  let out: i32[] = [];
+  for e in 0..edge_count(t) {
+    let id = distinct_successor(t, e);
+    if (id >= 0) {
+      out = out.append(id);
+    }
+  }
+  return out;
+}
+
+// The number of distinct blocks a terminator can jump to.
+pub function successor_count(t: STerm): i32 {
+  let n = 0;
+  for e in 0..edge_count(t) {
+    if (distinct_successor(t, e) >= 0) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+// The distinct successor `n` of a terminator, for n below `successor_count`.
+pub function nth_successor(t: STerm, n: i32): i32 {
+  let left = n;
+  for e in 0..edge_count(t) {
+    let id = distinct_successor(t, e);
+    if (id >= 0 && left == 0) {
+      return id;
+    }
+    if (id >= 0) {
+      left -= 1;
+    }
+  }
+  return -1;
+}
+
+function distinct_successor_position(at: i32[], t: STerm, which: i32): i32 {
+  return position_of(at, distinct_successor(t, which));
 }
 
 pub function position_of(at: i32[], id: i32): i32 {
@@ -4238,7 +4263,9 @@ function still_in(occ: i32[], hi: i32[], from: i32): i32[] {
   return out;
 }
 
-struct ReadSites { start: i32[], blk: i32[], pos: i32[], succ_a: i32[], succ_b: i32[], phi_end: i32[], nparams: i32 }
+// `succ` has the positions of the distinct successors of each block. The
+// successors of block b are succ[succ_at[b]] to succ[succ_at[b + 1] - 1].
+struct ReadSites { start: i32[], blk: i32[], pos: i32[], succ_at: i32[], succ: i32[], phi_end: i32[], nparams: i32 }
 
 function cached_read_sites(f: SFunc, own sites: ReadSites, at: i32[], blk_start: i32[]): ReadSites {
   if (sites.start.len() == 0) {
@@ -4256,14 +4283,19 @@ function later_interval_end(a: i32, b: i32): i32 {
 
 function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
   let count = __alloc_i32(f.nvals + 1);
-  let succ_a = __alloc_i32(f.blocks.len());
-  let succ_b = __alloc_i32(f.blocks.len());
+  let succ_at: i32[] = [0];
+  let succ: i32[] = [];
   let phi_end: i32[] = [];
   let bi = 0;
   while (bi < f.blocks.len()) {
     let t = f.blocks[bi].term;
-    succ_a = succ_a.with(bi, distinct_successor_position(at, t, 0));
-    succ_b = succ_b.with(bi, distinct_successor_position(at, t, 1));
+    for e in 0..edge_count(t) {
+      let s = distinct_successor_position(at, t, e);
+      if (s >= 0) {
+        succ = succ.append(s);
+      }
+    }
+    succ_at = succ_at.append(succ.len());
     let end = 0;
     let k = 0;
     while (k < f.blocks[bi].insts.len()) {
@@ -4338,7 +4370,7 @@ function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
     }
     pass += 1;
   }
-  return ReadSites { start: start, blk: blk, pos: pos, succ_a: succ_a, succ_b: succ_b, phi_end: phi_end, nparams: f.nparams };
+  return ReadSites { start: start, blk: blk, pos: pos, succ_at: succ_at, succ: succ, phi_end: phi_end, nparams: f.nparams };
 }
 
 // phi marks each phi and each value a phi reads: an edge copy writes outside
@@ -4584,7 +4616,7 @@ function live_at_def(sites: ReadSites, r: i32, a: i32, def_blk: i32[], def_pos: 
   let rb = def_blk[r];
   let first = sites.start[r];
   let last = sites.start[r + 1];
-  let n = sites.succ_a.len();
+  let n = sites.succ_at.len() - 1;
   let walk = __alloc_i32(3 * n);
   for i in first..last {
     walk = walk.with(2 * n + sites.blk[i], 1);
@@ -4592,15 +4624,12 @@ function live_at_def(sites: ReadSites, r: i32, a: i32, def_blk: i32[], def_pos: 
   let top = 0;
   let b = ab;
   while (true) {
-    let s = sites.succ_a[b];
-    if (s >= 0 && s != rb && walk[n + s] == 0) {
-      walk = walk.with(n + s, 1).with(top, s);
-      top += 1;
-    }
-    s = sites.succ_b[b];
-    if (s >= 0 && s != rb && walk[n + s] == 0) {
-      walk = walk.with(n + s, 1).with(top, s);
-      top += 1;
+    for i in sites.succ_at[b]..sites.succ_at[b + 1] {
+      let s = sites.succ[i];
+      if (s != rb && walk[n + s] == 0) {
+        walk = walk.with(n + s, 1).with(top, s);
+        top += 1;
+      }
     }
     if (top == 0) {
       return false;
@@ -4620,7 +4649,7 @@ function no_spill_live(): SpillLive {
 }
 
 function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32): SpillLive {
-  let n = sites.succ_a.len();
+  let n = sites.succ_at.len() - 1;
   let words: i32 = (values.len() + 63) / 64;
   let index = util.minus_ones(nvals);
   let uses = __alloc_i64(n * words);
@@ -4650,11 +4679,8 @@ function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32)
     while (b >= 0) {
       for w in 0..words {
         let out = 0i64;
-        if (sites.succ_a[b] >= 0) {
-          out |= live_in[sites.succ_a[b] * words + w];
-        }
-        if (sites.succ_b[b] >= 0) {
-          out |= live_in[sites.succ_b[b] * words + w];
+        for i in sites.succ_at[b]..sites.succ_at[b + 1] {
+          out |= live_in[sites.succ[i] * words + w];
         }
         let next = uses[b * words + w] | out & (kills[b * words + w] ^ all);
         if (next != live_in[b * words + w]) {
@@ -4686,8 +4712,9 @@ function spill_live_at(live: SpillLive, sites: ReadSites, r: i32, a: i32, def_bl
     return live_at_def(sites, r, a, def_blk, def_pos);
   }
   let ab = def_blk[a];
-  for s in [sites.succ_a[ab], sites.succ_b[ab]] {
-    if (s >= 0 && (live.live_in[s * live.words + k / 64] >> (k % 64) as i64 & 1i64) != 0i64) {
+  for i in sites.succ_at[ab]..sites.succ_at[ab + 1] {
+    let s = sites.succ[i];
+    if ((live.live_in[s * live.words + k / 64] >> (k % 64) as i64 & 1i64) != 0i64) {
       return true;
     }
   }
@@ -5975,9 +6002,9 @@ pub function thread_forwarding(f: SFunc): Threading {
       continue;
     }
     live = live.with(b, true);
-    for which in 0..2 {
-      let id = successor_id(g.blocks[b].term, which);
-      if (id >= 0 && (which == 0 || id != g.blocks[b].term.t)) {
+    for which in 0..edge_count(g.blocks[b].term) {
+      let id = distinct_successor(g.blocks[b].term, which);
+      if (id >= 0) {
         work = work.append(position_of(at, id));
       }
     }
@@ -6049,7 +6076,7 @@ pub function refreshed_preds(f: SFunc): SBlock[] {
   }
   i = 0;
   while (i < f.blocks.len()) {
-    for which in 0..2 {
+    for which in 0..edge_count(f.blocks[i].term) {
       let s = distinct_successor_position(at, f.blocks[i].term, which);
       if (s >= 0 && !has_pred(preds[s], f.blocks[i].id)) {
         preds = preds.with(s, preds[s].append(f.blocks[i].id));
@@ -7066,8 +7093,8 @@ function merge_join(m: Merging, h: i32, j: i32, at: i32[]): Merging {
   if (hb.term.kind_tag != TERM_BR || hb.term.target != jb.id || jb.preds.len() != 1 || jb.preds[0] != hb.id || has_phi(jb)) {
     return m;
   }
-  let succ: i32[] = [distinct_successor_position(at, jb.term, 0), distinct_successor_position(at, jb.term, 1)];
-  if (succ[0] == h || succ[1] == h) {
+  let succ = successors(jb.term).map((id: i32): i32 => position_of(at, id));
+  if (util.has_i32(succ, h)) {
     return m;
   }
   let blocks = m.blocks.with(h, SBlock { ...hb, insts: util.append_all(hb.insts, jb.insts), term: jb.term });
@@ -7884,7 +7911,7 @@ function reads_only(ins: SInst): boolean {
 function entry_counts(f: SFunc, at: i32[]): i32[] {
   let out = __alloc_i32(f.blocks.len());
   for blk in f.blocks {
-    for which in 0..2 {
+    for which in 0..edge_count(blk.term) {
       let s = distinct_successor_position(at, blk.term, which);
       if (s >= 0) {
         out = out.with(s, out[s] + 1);
@@ -10456,13 +10483,11 @@ pub function term_operand(t: STerm): i32 {
 
 // term_targets lists the blocks a terminator can branch to.
 pub function term_targets(t: STerm): i32[] {
-  if (t.kind_tag == TERM_BR) {
-    return [t.target];
+  let out: i32[] = [];
+  for e in 0..edge_count(t) {
+    out = out.append(successor_id(t, e));
   }
-  if (t.kind_tag == TERM_BRIF) {
-    return [t.t, t.f];
-  }
-  return [];
+  return out;
 }
 
 // next_block_id is one more than the largest block id in g.
@@ -10482,7 +10507,7 @@ pub function t_unreachable(): STerm {
 
 // branches_to is true when t can branch to block id.
 pub function branches_to(t: STerm, id: i32): boolean {
-  return t.kind_tag == TERM_BR && t.target == id || t.kind_tag == TERM_BRIF && (t.t == id || t.f == id);
+  return edge_to(t, id) >= 0;
 }
 
 // block_with_id is the index of the block whose id is id, or -1.

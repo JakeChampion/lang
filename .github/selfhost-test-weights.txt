@@ -3110,6 +3110,7 @@ TestSelfHostSSADependencyVerificationIRArm64 4
 TestSelfHostSSADependencyVerificationIRWasm 5
 TestSelfHostSSADependencyVerificationIRX86_64 5
 TestSelfHostSSADependencyVerificationOff 6
+TestSelfHostSSAEdges 2
 TestSelfHostSSAExtraCallerRegisters 6
 TestSelfHostSSAFixedMemoryReads 10
 TestSelfHostSSAFrameSplit 2
