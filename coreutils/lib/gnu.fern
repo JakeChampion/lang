@@ -1984,8 +1984,29 @@ pub function yesno(): boolean {
 pub struct Exec { path: string, errno: i32 }
 
 pub function exec_errno_text(n: i32): string {
+  if (n == 1) {
+    return "Operation not permitted";
+  }
   if (n == 2) {
     return "No such file or directory";
+  }
+  if (n == 5) {
+    return "Input/output error";
+  }
+  if (n == 7) {
+    return "Argument list too long";
+  }
+  if (n == 12) {
+    return "Cannot allocate memory";
+  }
+  if (n == 23) {
+    return "Too many open files in system";
+  }
+  if (n == 24) {
+    return "Too many open files";
+  }
+  if (n == 26) {
+    return "Text file busy";
   }
   if (n == 8) {
     return "Exec format error";
