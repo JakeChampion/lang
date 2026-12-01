@@ -881,6 +881,20 @@ func numfmtCases(t *testing.T) []invocation {
 		{name: "full stdout ignoring", args: []string{"--invalid=ignore", "x"}, stdout: stdoutFull},
 		{name: "full stdout failing", args: []string{"--invalid=fail", "x", "1"}, stdout: stdoutFull},
 		{name: "full stdout with nothing to write", args: []string{}, stdout: stdoutFull},
+		{name: "order: operand output before the failure", args: []string{"--to=si", "1000", "abc", "2000"}, merged: true},
+		{name: "order: operand output around a warning", args: []string{"--to=si", "--invalid=warn", "1000", "abc", "2000"}, merged: true},
+		{name: "order: operand output around a fail-mode diagnostic", args: []string{"--to=si", "--invalid=fail", "1000", "abc", "2000"}, merged: true},
+		{name: "order: stdin lines around a warning", args: []string{"--to=si", "--invalid=warn"}, stdin: "1000\nabc\n2000\n", merged: true},
+		{name: "order: stdin line before the failure", args: []string{"--to=si"}, stdin: "1000\nabc\n2000\n", merged: true},
+		{name: "order: fields of a line before a warning", args: []string{"--field=1-3", "--invalid=warn", "--to=si"}, stdin: "1000 abc 2000\n3000 4000 x\n", merged: true},
+		{name: "order: fields of a line before the failure", args: []string{"--field=1-3", "--to=si"}, stdin: "1000 abc 2000\n", merged: true},
+		{name: "order: debug precision warning after earlier output", args: []string{"--debug", "--to=si", "1000", "99999999999999999999999", "3"}, merged: true},
+		{name: "order: debug summary after the output", args: []string{"--debug", "--invalid=ignore", "--to=si", "1000", "abc", "3"}, merged: true},
+		{name: "order: header line before the failure", args: []string{"--header", "--to=si"}, stdin: "head\nabc\n", merged: true},
+		{name: "stdin is a directory", args: []string{"--to=si"}, stdinPath: "."},
+		{name: "stdin is a directory with debug", args: []string{"--debug", "--to=si"}, stdinPath: "."},
+		{name: "stdin is a directory ignoring invalid input", args: []string{"--invalid=ignore"}, stdinPath: "."},
+		{name: "stdin is a directory with operands", args: []string{"--to=si", "1000"}, stdinPath: "."},
 	}
 }
 
