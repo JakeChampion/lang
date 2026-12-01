@@ -6,7 +6,7 @@ const dynImportedTraitSrc = `import "core/cmp";
 import "core/cmp" as c;
 import "std/i32";
 struct Q { x: i32 }
-impl cmp.Display for Q { function to_string(self: Self): string { return "Q" + self.x.to_string(); } }
+impl cmp.Display for Q { function (self: Self) to_string(): string { return "Q" + self.x.to_string(); } }
 function render(xs: dyn cmp.Display[]): string {
     let out: string = "";
     for x in xs { out = out + x.to_string() + ";"; }
@@ -56,9 +56,9 @@ func TestSelfHostDynImportedTraitWasmIR(t *testing.T) {
 
 const dynF32ImplementorSrc = `import "std/i32";
 import "std/f64";
-trait Show { function show(self: Self): string; }
-impl Show for i32 { function show(self: Self): string { return self.to_string(); } }
-impl Show for f32 { function show(self: Self): string { return self.to_string(); } }
+trait Show { function (self: Self) show(): string; }
+impl Show for i32 { function (self: Self) show(): string { return self.to_string(); } }
+impl Show for f32 { function (self: Self) show(): string { return self.to_string(); } }
 function main(): i32 {
     let xs: dyn Show[] = [41, 42];
     let out: string = "";

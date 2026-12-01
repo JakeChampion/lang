@@ -81,6 +81,12 @@ pub function (a: Abis) lookup(name: string): Abi {
   if (rcsigs.is_children_drop(name)) {
     return abi([children_mode()], false);
   }
+  if (name == rcsigs.late_push_name()) {
+    return abi([counted_mode(), value_mode()], false);
+  }
+  if (name == rcsigs.late_run_name()) {
+    return abi([], false);
+  }
   if (env_closure(name)) {
     return env_abi(name);
   }

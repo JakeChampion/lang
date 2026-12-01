@@ -164,45 +164,45 @@ pub function (m: MockPlatform) with_cancelled(cancelled: boolean): MockPlatform 
 ```fern
 <<5 impl platform.Platform for MockPlatform>>=
 impl platform.Platform for MockPlatform {
-  function log(self: MockPlatform, msg: string): void {
+  function (self: MockPlatform) log(msg: string): void {
     self.record("log", msg);
   }
 
-  function now(self: MockPlatform): time.Timestamp {
+  function (self: MockPlatform) now(): time.Timestamp {
     self.record("now", "");
     return self.wall;
   }
 
-  function instant(self: MockPlatform): time.Instant {
+  function (self: MockPlatform) instant(): time.Instant {
     self.record("instant", "");
     return self.mono;
   }
 
-  function env(self: MockPlatform, name: string): Option[string] {
+  function (self: MockPlatform) env(name: string): Option[string] {
     self.record("env", name);
     return self.envs.get(name);
   }
 
-  function config(self: MockPlatform, name: string): Option[string] {
+  function (self: MockPlatform) config(name: string): Option[string] {
     self.record("config", name);
     return self.configs.get(name);
   }
 
-  function secret(self: MockPlatform, name: string): Option[string] {
+  function (self: MockPlatform) secret(name: string): Option[string] {
     self.record("secret", name);
     return self.secrets.get(name);
   }
 
-  function next_i32(self: MockPlatform): i32 {
+  function (self: MockPlatform) next_i32(): i32 {
     self.record("next_i32", "");
     return self.random;
   }
 
-  function sleep(self: MockPlatform, d: time.Duration): void {
+  function (self: MockPlatform) sleep(d: time.Duration): void {
     self.record("sleep", d.as_millis().to_string());
   }
 
-  function http(self: MockPlatform, req: fetch.Request): Result[HttpResponse, fetch.FetchError] {
+  function (self: MockPlatform) http(req: fetch.Request): Result[HttpResponse, fetch.FetchError] {
     let summary = req.method + " " + req.url;
     self.record("http", summary);
     match (self.answers.get(summary)) {
@@ -215,7 +215,7 @@ impl platform.Platform for MockPlatform {
     }
   }
 
-  function stat(self: MockPlatform, path: string): Result[FileStat, IoError] {
+  function (self: MockPlatform) stat(path: string): Result[FileStat, IoError] {
     self.record("stat", path);
     match (self.files.get(path)) {
       Some(f) => {
@@ -229,22 +229,22 @@ impl platform.Platform for MockPlatform {
     return Err(NotFound(path));
   }
 
-  function deadline(self: MockPlatform): Option[time.Instant] {
+  function (self: MockPlatform) deadline(): Option[time.Instant] {
     self.record("deadline", "");
     return self.deadline;
   }
 
-  function trace(self: MockPlatform): Option[trace.Context] {
+  function (self: MockPlatform) trace(): Option[trace.Context] {
     self.record("trace", "");
     return self.trace;
   }
 
-  function cancelled(self: MockPlatform): boolean {
+  function (self: MockPlatform) cancelled(): boolean {
     self.record("cancelled", "");
     return self.cancelled;
   }
 
-  function peer(self: MockPlatform): Option[net.SocketAddr] {
+  function (self: MockPlatform) peer(): Option[net.SocketAddr] {
     self.record("peer", "");
     return self.peer;
   }

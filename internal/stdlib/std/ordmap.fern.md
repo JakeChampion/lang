@@ -1008,7 +1008,7 @@ function iter_next_leaf[K, V](path: Node[K, V][], at: i32[]): OrdIter[K, V] {
 }
 
 impl[K, V] iter.Iterator[(K, V)] for OrdIter[K, V] {
-  function next(self: OrdIter[K, V]): Option[((K, V), OrdIter[K, V])] {
+  function (self: OrdIter[K, V]) next(): Option[((K, V), OrdIter[K, V])] {
     match (self.leaf) {
       Leaf(pre, ws, ks, vs) => {
         if (self.i < ks.len()) {
@@ -1385,7 +1385,7 @@ pub function (m: OrdMap[K: cmp.Ord, V]) is_valid(): boolean {
 }
 
 impl[K: cmp.Ord, V: cmp.Eq] cmp.Eq for OrdMap[K, V] {
-  function eq(self: OrdMap[K, V], other: OrdMap[K, V]): boolean {
+  function (self: OrdMap[K, V]) eq(other: OrdMap[K, V]): boolean {
     if (self.len() != other.len()) {
       return false;
     }
@@ -1406,7 +1406,7 @@ impl[K: cmp.Ord, V: cmp.Eq] cmp.Eq for OrdMap[K, V] {
 
 // Maps compare as their sorted (key, value) sequences, in lexicographic order.
 impl[K: cmp.Ord, V: cmp.Ord] cmp.Ord for OrdMap[K, V] {
-  function cmp(self: OrdMap[K, V], other: OrdMap[K, V]): i32 {
+  function (self: OrdMap[K, V]) cmp(other: OrdMap[K, V]): i32 {
     let ak = self.keys();
     let bk = other.keys();
     let av = self.values();
@@ -1427,13 +1427,13 @@ impl[K: cmp.Ord, V: cmp.Ord] cmp.Ord for OrdMap[K, V] {
 }
 
 impl[K: cmp.Hash, V: cmp.Hash] cmp.Hash for OrdMap[K, V] {
-  function hash(self: OrdMap[K, V]): i32 {
+  function (self: OrdMap[K, V]) hash(): i32 {
     return self.fold(17, (h: i32, k: K, v: V) => (h * 31 + k.hash()) * 31 + v.hash());
   }
 }
 
 impl[K: cmp.Display, V: cmp.Display] cmp.Display for OrdMap[K, V] {
-  function to_string(self: OrdMap[K, V]): string {
+  function (self: OrdMap[K, V]) to_string(): string {
     let out = "{";
     let ks = self.keys();
     let vs = self.values();

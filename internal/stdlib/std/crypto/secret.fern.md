@@ -108,7 +108,7 @@ impl cmp.Display for SecretError {}
 struct Block { addr: i64, size: i64 }
 
 impl mem.Drop for Block {
-  function drop(self: Block): void {
+  function (self: Block) drop(): void {
     if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
       unsafe {
         secret_unmap(self.addr, self.size);

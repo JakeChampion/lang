@@ -47,7 +47,7 @@ func TestSelfHostSemIRStrict(t *testing.T) {
 		t.Fatalf("a module produced whole: exit %d\n%s", code, out)
 	}
 	strTrait := t.TempDir()
-	if err := os.WriteFile(filepath.Join(strTrait, "leaf.fern"), []byte("pub trait Shout { function shout(self: Self): i32; }\nimpl Shout for str { function shout(self: Self): i32 { return self.len() + 1; } }\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(strTrait, "leaf.fern"), []byte("pub trait Shout { function (self: Self) shout(): i32; }\nimpl Shout for str { function (self: Self) shout(): i32 { return self.len() + 1; } }\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(strTrait, "main.fern"), []byte("import \"./leaf\";\nfunction main(): i32 { let s: str = \"ab\"; return s.shout(); }\n"), 0o644); err != nil {

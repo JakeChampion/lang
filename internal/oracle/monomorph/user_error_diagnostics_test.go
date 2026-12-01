@@ -19,7 +19,7 @@ func TestUserErrorsFromMonomorphAreCodedDiagnostics(t *testing.T) {
 	}{
 		{
 			name: "trait bound violated generic-into-generic",
-			src: `trait Named { function name(self: Self): string; }
+			src: `trait Named { function (self: Self) name(): string; }
 struct B { v: i32 }
 function inner[U: Named](x: U): string { return x.name(); }
 function outer[T](x: T): string { return inner(x); }
@@ -53,14 +53,14 @@ function main(): i32 { print(outer(B { v: 2 })); return 0; }`,
 
 func TestMonomorphBoundCheckAcceptsSatisfiedBounds(t *testing.T) {
 	sources := []struct{ name, src string }{
-		{"direct call with the impl present", `trait Named { function name(self: Self): string; }
+		{"direct call with the impl present", `trait Named { function (self: Self) name(): string; }
 struct A { v: i32 }
-impl Named for A { function name(self: Self): string { return "a"; } }
+impl Named for A { function (self: Self) name(): string { return "a"; } }
 function inner[U: Named](x: U): string { return x.name(); }
 function main(): i32 { print(inner(A { v: 1 })); return 0; }`},
-		{"generic into generic with the impl present", `trait Named { function name(self: Self): string; }
+		{"generic into generic with the impl present", `trait Named { function (self: Self) name(): string; }
 struct A { v: i32 }
-impl Named for A { function name(self: Self): string { return "a"; } }
+impl Named for A { function (self: Self) name(): string { return "a"; } }
 function inner[U: Named](x: U): string { return x.name(); }
 function outer[T](x: T): string { return inner(x); }
 function main(): i32 { print(outer(A { v: 1 })); return 0; }`},
@@ -78,7 +78,7 @@ function main(): i32 { let s = id(S { v: 3 }); return s.v; }`},
 }
 
 func TestMonomorphBoundViolationReportedOnce(t *testing.T) {
-	src := `trait Named { function name(self: Self): string; }
+	src := `trait Named { function (self: Self) name(): string; }
 struct B { v: i32 }
 struct C { v: i32 }
 function inner[U: Named](x: U): string { return x.name(); }

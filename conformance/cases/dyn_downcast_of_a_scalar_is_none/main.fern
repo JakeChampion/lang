@@ -1,25 +1,25 @@
 
 
 trait Named {
-  function name(self: Self): string;
+  function (self: Self) name(): string;
 }
 
 enum Shape { Square(i32), Empty }
 
 impl Named for i32 {
-  function name(self: Self): string {
+  function (self: Self) name(): string {
     return "int";
   }
 }
 
 impl Named for string {
-  function name(self: Self): string {
+  function (self: Self) name(): string {
     return "string";
   }
 }
 
 impl Named for Shape {
-  function name(self: Self): string {
+  function (self: Self) name(): string {
     return "shape";
   }
 }

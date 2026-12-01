@@ -1,10 +1,10 @@
 // impl[T: Eq] Eq for T[] covers an array only when its element type is Eq.
 trait Eq {
-  function eq(self: Self, other: Self): boolean;
+  function (self: Self) eq(other: Self): boolean;
 }
 
 impl[T: Eq] Eq for T[] {
-  function eq(self: T[], other: T[]): boolean {
+  function (self: T[]) eq(other: T[]): boolean {
     return self.len() == other.len();
   }
 }

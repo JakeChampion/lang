@@ -308,11 +308,22 @@ jobs:
       - name: name the failed tests as annotations
         if: failure()
         run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE"
+      # Only the verdicts that this shard read or added: a suite is in one
+      # shard, so no two artifacts have a file of the same name. The legs
+      # download the artifacts at the same time into one directory, and two
+      # writers of one file left a verdict with the tail of another copy.
+      - name: the verdicts of this shard
+        if: ${{ !cancelled() }}
+        run: |
+          own="$RUNNER_TEMP/stdtest-oracle-verdicts"
+          mkdir -p "$own"
+          find "$RUNNER_TEMP/selfhost-unicache" -maxdepth 1 -name '*.verdict' -newer "$RUNNER_TEMP/oracle-verdict-start" -exec cp -p {} "$own/" \;
+          echo "stdtest oracle: $(find "$own" -name '*.verdict' | wc -l) verdict(s) of this shard"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: stdtest-oracle-verdicts-${{ matrix.shard }}
-          path: ${{ runner.temp }}/selfhost-unicache/*.verdict
+          path: ${{ runner.temp }}/stdtest-oracle-verdicts/*.verdict
           retention-days: 1
           if-no-files-found: ignore
       - uses: ./.github/actions/oracle-verdict-save

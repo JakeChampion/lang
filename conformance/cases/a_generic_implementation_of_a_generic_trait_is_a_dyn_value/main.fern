@@ -4,13 +4,13 @@
 // value, and the pinned argument of its result is the argument of the call.
 
 trait Source[M] {
-    function next(self: Self): M;
+    function (self: Self) next(): M;
 }
 
 struct Fixed[M] { v: M }
 
 impl[M] Source[M] for Fixed[M] {
-    function next(self: Fixed[M]): M {
+    function (self: Fixed[M]) next(): M {
         return self.v;
     }
 }

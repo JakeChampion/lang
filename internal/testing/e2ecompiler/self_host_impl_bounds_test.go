@@ -15,33 +15,33 @@ func TestSelfHostImplBounds(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/impl_bounds_run.fern")
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/impl_bounds_run.fern", "impl_bounds_run")
 
-	const src = `trait Ord { function cmp(self: Self, other: Self): i32; }
-trait Show { function show(self: Self): string; }
+	const src = `trait Ord { function (self: Self) cmp(other: Self): i32; }
+trait Show { function (self: Self) show(): string; }
 
 trait Greet {
-    function name(self: Self): string;
-    function hello(self: Self): string { return "hi " + self.name(); }
+    function (self: Self) name(): string;
+    function (self: Self) hello(): string { return "hi " + self.name(); }
 }
 
 struct Box[T] { v: T }
 struct Plain { n: i32 }
 
 impl[T: Ord] Boxy for Box[T] {
-    function rank(self: Self, o: T): i32 { return 0; }
+    function (self: Self) rank(o: T): i32 { return 0; }
     function make(v: T): Box[T] { return Box { v: v }; }
-    function tag[U: Show](self: Self, u: U): string { return "t"; }
+    function (self: Self) tag[U: Show](u: U): string { return "t"; }
 }
 
 impl[T: Ord] Show for Box[T] {
-    function show(self: Self): string { return "b"; }
+    function (self: Self) show(): string { return "b"; }
 }
 
 impl Greet for Plain {
-    function name(self: Self): string { return "p"; }
+    function (self: Self) name(): string { return "p"; }
 }
 
 impl[T: Ord] Greet for Box[T] {
-    function name(self: Self): string { return "b"; }
+    function (self: Self) name(): string { return "b"; }
 }
 
 function (self: Plain) bump(): i32 { return self.n + 1; }

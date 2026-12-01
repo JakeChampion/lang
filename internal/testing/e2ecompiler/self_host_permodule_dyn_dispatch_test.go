@@ -15,7 +15,7 @@ func TestSelfHostPerModuleDynDispatchCrossModule(t *testing.T) {
 
 	proj := t.TempDir()
 	mustWrite(t, proj, "shape.fern", `pub trait Area {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 `)
 	mustWrite(t, proj, "square.fern", `import "./shape";
@@ -23,7 +23,7 @@ func TestSelfHostPerModuleDynDispatchCrossModule(t *testing.T) {
 pub struct Square { side: i32 }
 
 impl shape.Area for Square {
-    function area(self: Self): i32 { return self.side * self.side; }
+    function (self: Self) area(): i32 { return self.side * self.side; }
 }
 
 pub function make(n: i32): Square { return Square { side: n }; }
@@ -41,7 +41,7 @@ import "./measure";
 struct Rect { w: i32, h: i32 }
 
 impl shape.Area for Rect {
-    function area(self: Self): i32 { return self.w * self.h; }
+    function (self: Self) area(): i32 { return self.w * self.h; }
 }
 
 function main(): i32 {

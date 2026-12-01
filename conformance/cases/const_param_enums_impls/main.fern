@@ -25,17 +25,17 @@ function used[const N: i32, T](s: Slot[N, T]): i32 {
 }
 
 trait Capacity {
-  function room(self: Self): i32;
+  function (self: Self) room(): i32;
 }
 
 impl[const N: i32, T] Capacity for Ring[N, T] {
-  function room(self: Ring[N, T]): i32 {
+  function (self: Ring[N, T]) room(): i32 {
     return N - self.items.len();
   }
 }
 
 impl[const N: i32, T] Capacity for Slot[N, T] {
-  function room(self: Slot[N, T]): i32 {
+  function (self: Slot[N, T]) room(): i32 {
     return match (self) {
       Full(r) => r.room(),
       Empty => N,

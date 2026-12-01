@@ -55,12 +55,12 @@ func TestUnreachedBackendsBehindDeadDynDispatchNotEmitted(t *testing.T) {
 		return `import "./backend";
 struct ` + isa + `Emitter { id: i32 }
 impl backend.Backend for ` + isa + `Emitter {
-    function emit(self: Self, n: i32): i32 { print("MARKER-` + isa + `"); return n * 3 + 1; }
+    function (self: Self) emit(n: i32): i32 { print("MARKER-` + isa + `"); return n * 3 + 1; }
 }
 pub function make(): dyn backend.Backend { return ` + isa + `Emitter { id: 1 }; }`
 	}
 	files := map[string]string{
-		"backend.fern":   `pub trait Backend { function emit(self: Self, n: i32): i32; }`,
+		"backend.fern":   `pub trait Backend { function (self: Self) emit(n: i32): i32; }`,
 		"asm_x86.fern":   backend("x86"),
 		"asm_arm64.fern": backend("arm64"),
 		"asm_wasm.fern":  backend("wasm"),

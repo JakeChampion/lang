@@ -8,12 +8,12 @@ import (
 func dynTraitBumpGrowthSrc(n string) string {
 	return `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Boxed { tag: string }
 @noinline function ids(s: string): string { return s; }
 impl Shape for Boxed {
-    function area(self: Self): i32 { return 1; }
+    function (self: Self) area(): i32 { return 1; }
 }
 function main(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
@@ -43,12 +43,12 @@ func TestWASMDynTraitHeapBumpBounded(t *testing.T) {
 func TestWASMDynTraitNoUnderflow(t *testing.T) {
 	src := `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Boxed { tag: string }
 @noinline function ids(s: string): string { return s; }
 impl Shape for Boxed {
-    function area(self: Self): i32 { return 1; }
+    function (self: Self) area(): i32 { return 1; }
 }
 function main(): i32 {
     let i: i32 = 0;
@@ -69,14 +69,14 @@ func TestWASMDynTraitMultiTraitDrop(t *testing.T) {
 	e2eharness.BoxedProbes(t)
 	src := func(n string) string {
 		return `import "std/i32";
-trait A { function a1(self: Self): i32; }
-trait B { function b1(self: Self): i32; function b2(self: Self): i32; }
+trait A { function (self: Self) a1(): i32; }
+trait B { function (self: Self) b1(): i32; function (self: Self) b2(): i32; }
 struct Both { tag: string }
 @noinline function ids(s: string): string { return s; }
-impl A for Both { function a1(self: Self): i32 { return 1; } }
+impl A for Both { function (self: Self) a1(): i32 { return 1; } }
 impl B for Both {
-    function b1(self: Self): i32 { return 2; }
-    function b2(self: Self): i32 { return 3; }
+    function (self: Self) b1(): i32 { return 2; }
+    function (self: Self) b2(): i32 { return 3; }
 }
 function main(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
@@ -104,12 +104,12 @@ func TestWASMDynTraitBorrowedParamNoDrop(t *testing.T) {
 	mk := func(tail string) string {
 		return `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Boxed { tag: string }
 @noinline function ids(s: string): string { return s; }
 impl Shape for Boxed {
-    function area(self: Self): i32 { return 7; }
+    function (self: Self) area(): i32 { return 7; }
 }
 // s is dispatched-only → borrowed; the callee must not drop it.
 function use_it(s: dyn Shape): i32 {

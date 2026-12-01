@@ -8,11 +8,11 @@ import (
 	"testing"
 )
 
-const boxedDynCaptureRebindSrc = `trait Shape { function area(self: Self): i32; }
+const boxedDynCaptureRebindSrc = `trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Self): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Self) area(): i32 { return self.s * self.s; } }
 struct Ci { r: i32 }
-impl Shape for Ci { function area(self: Self): i32 { return self.r * 3i32; } }
+impl Shape for Ci { function (self: Self) area(): i32 { return self.r * 3i32; } }
 
 function main(): i32 {
     let d: dyn Shape = Sq { s: 3i32 };

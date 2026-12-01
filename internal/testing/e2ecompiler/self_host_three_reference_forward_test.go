@@ -25,7 +25,7 @@ func TestSelfHostThreeReferenceForwarding(t *testing.T) {
 
 const threeReferenceForwarding = `import "core/mem";
 struct ForwardDropCell { p: usize }
-impl mem.Drop for ForwardDropCell {function drop(self: Self): void {unsafe {__store_i64(self.p,__load_i64(self.p)+1i64);}}}
+impl mem.Drop for ForwardDropCell {function (self: Self) drop(): void {unsafe {__store_i64(self.p,__load_i64(self.p)+1i64);}}}
 struct ForwardBox { xs: string[], cell: ForwardDropCell }
 @noinline function forward(t: (ForwardBox,ForwardBox,ForwardBox),same: boolean): (ForwardBox,ForwardBox,ForwardBox) {
  if (same) {return t;}

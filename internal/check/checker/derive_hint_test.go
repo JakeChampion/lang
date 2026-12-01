@@ -87,7 +87,7 @@ function main(): i32 {
 }`, `import "core/cmp";
 struct P { x: i32 }
 impl cmp.Eq for P {
-    function eq(self: Self, other: Self): boolean { return self.x == other.x; }
+    function (self: Self) eq(other: Self): boolean { return self.x == other.x; }
 }
 function main(): i32 {
     let a: P = P { x: 1 };
@@ -117,7 +117,7 @@ function main(): i32 {
 }`, `import "core/cmp";
 struct P { x: i32 }
 impl cmp.Ord for P {
-    function cmp(self: Self, other: Self): i32 { return self.x - other.x; }
+    function (self: Self) cmp(other: Self): i32 { return self.x - other.x; }
 }
 function main(): i32 {
     let a: P = P { x: 1 };
@@ -145,7 +145,7 @@ function main(): i32 {
 }`, `import "core/cmp";
 struct P { x: i32 }
 impl cmp.Display for P {
-    function to_string(self: Self): string { return "P"; }
+    function (self: Self) to_string(): string { return "P"; }
 }
 function main(): i32 {
     let a: P = P { x: 1 };
@@ -246,7 +246,7 @@ var foreignHintCases = []struct {
 import "std/result";
 import "core/cmp";
 impl cmp.Eq for regex.Match {
-    function eq(self: Self, other: Self): boolean { return true; }
+    function (self: Self) eq(other: Self): boolean { return true; }
 }
 function main(): i32 { return 0; }`,
 	},
@@ -258,7 +258,7 @@ function main(): i32 { return 0; }`,
 import "std/result";
 import "core/cmp";
 impl cmp.Ord for regex.Match {
-    function cmp(self: Self, other: Self): i32 { return 0; }
+    function (self: Self) cmp(other: Self): i32 { return 0; }
 }
 function main(): i32 { return 0; }`,
 	},
@@ -270,7 +270,7 @@ function main(): i32 { return 0; }`,
 import "std/result";
 import "core/cmp";
 impl cmp.Display for regex.Match {
-    function to_string(self: Self): string { return "m"; }
+    function (self: Self) to_string(): string { return "m"; }
 }
 function main(): i32 { return 0; }`,
 	},

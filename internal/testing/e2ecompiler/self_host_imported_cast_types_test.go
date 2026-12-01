@@ -23,11 +23,11 @@ pub function create(): Cell[Option[Item]] { return cell_new(None as Option[Item]
 match (c.get()) { None => {}, Some(_) => { assert(false); } }
 c.set(Some(model.Item { value: 42 }));
 match (c.get()) { Some(item) => { assert(item.value == 42); }, None => { assert(false); } }`},
-		{"checked-downcast", `pub trait Named { function value(self: Self): i32; }
+		{"checked-downcast", `pub trait Named { function (self: Self) value(): i32; }
 pub struct Item { n: i32 }
 pub struct Other { n: i32 }
-impl Named for Item { function value(self: Self): i32 { return self.n; } }
-impl Named for Other { function value(self: Self): i32 { return self.n; } }
+impl Named for Item { function (self: Self) value(): i32 { return self.n; } }
+impl Named for Other { function (self: Self) value(): i32 { return self.n; } }
 @noinline
 function take(v: dyn Named): i32 {
   match (v as? Item) { Some(item) => { return item.n; }, None => { return 0; } }

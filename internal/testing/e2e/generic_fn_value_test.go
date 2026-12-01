@@ -35,7 +35,7 @@ func TestGenericFnValue(t *testing.T) {
 	})
 	t.Run("bound unmet through a generic callee", func(t *testing.T) {
 		bad := filepath.Join(t.TempDir(), "bad.fern")
-		src := `trait Shape { function area(self: Self): i32; }
+		src := `trait Shape { function (self: Self) area(): i32; }
 function measure[T: Shape](s: T): i32 { return s.area(); }
 function twice[A](f: (A) => i32, v: A): i32 { return f(v) * 2; }
 function main(): i32 { return twice(measure, 5); }

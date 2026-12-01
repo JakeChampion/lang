@@ -178,20 +178,20 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_subset(other: PSet[T]): boolean 
 }
 
 impl[T: cmp.Hash + cmp.Eq] cmp.Eq for PSet[T] {
-  function eq(self: PSet[T], other: PSet[T]): boolean {
+  function (self: PSet[T]) eq(other: PSet[T]): boolean {
     return self.len() == other.len() && self.is_subset(other);
   }
 }
 
 // The sum does not depend on the order of the elements, so equal sets give equal hashes.
 impl[T: cmp.Hash] cmp.Hash for PSet[T] {
-  function hash(self: PSet[T]): i32 {
+  function (self: PSet[T]) hash(): i32 {
     return self.fold(17, (h: i32, x: T) => h + x.hash());
   }
 }
 
 impl[T: cmp.Display] cmp.Display for PSet[T] {
-  function to_string(self: PSet[T]): string {
+  function (self: PSet[T]) to_string(): string {
     let out = "{";
     let xs = self.to_array();
     let i = 0;

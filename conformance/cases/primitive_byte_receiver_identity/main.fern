@@ -2,17 +2,17 @@
 import "std/string";
 
 trait Kind {
-  function kind(self: Self): string;
+  function (self: Self) kind(): string;
 }
 
 impl Kind for i32 {
-  function kind(self: i32): string {
+  function (self: i32) kind(): string {
     return "i32";
   }
 }
 
 impl Kind for u8 {
-  function kind(self: u8): string {
+  function (self: u8) kind(): string {
     return "u8";
   }
 }

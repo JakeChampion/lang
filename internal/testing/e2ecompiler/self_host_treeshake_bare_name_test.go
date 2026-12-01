@@ -28,11 +28,11 @@ function main(): i32 { return run(); }
 
 func TestSelfHostTreeshakeMethodKeptByReceiver(t *testing.T) {
 	cli, stdlib := witSelfHostCLI(t)
-	const decls = `trait G { function get(self: Self): i32; }
+	const decls = `trait G { function (self: Self) get(): i32; }
 struct A { n: i32 }
 struct B { n: i32 }
-impl G for A { function get(self: Self): i32 { return self.n; } }
-impl G for B { function get(self: Self): i32 { return subprocess("true", [], "").exit_code; } }
+impl G for A { function (self: Self) get(): i32 { return self.n; } }
+impl G for B { function (self: Self) get(): i32 { return subprocess("true", [], "").exit_code; } }
 function via[T: G](x: T): i32 { return x.get(); }
 `
 	for _, tc := range []struct {
@@ -68,7 +68,7 @@ function (s: Sock) drop(n: i32): i32 { return subprocess("true", [], "").exit_co
 	}{
 		{"uncalled-method-named-drop", `import "core/mem";
 struct W { n: i32 }
-impl mem.Drop for W { function drop(self: Self): void { print("dropped"); } }
+impl mem.Drop for W { function (self: Self) drop(): void { print("dropped"); } }
 ` + sock + `function main(): i32 { let w: W = W { n: 1 }; return w.n - 1; }
 `, false},
 		{"string-drop-call", `import "std/string";
@@ -76,12 +76,12 @@ impl mem.Drop for W { function drop(self: Self): void { print("dropped"); } }
 `, false},
 		{"drop-impl-still-kept", `import "core/mem";
 struct W { n: i32 }
-impl mem.Drop for W { function drop(self: Self): void { print(subprocess("true", [], "").stdout); } }
+impl mem.Drop for W { function (self: Self) drop(): void { print(subprocess("true", [], "").stdout); } }
 function main(): i32 { let w: W = W { n: 1 }; return w.n - 1; }
 `, true},
-		{"bounded-call-keeps-drop", `trait Shut { function drop(self: Self, n: i32): i32; }
+		{"bounded-call-keeps-drop", `trait Shut { function (self: Self) drop(n: i32): i32; }
 struct Sock { fd: i32 }
-impl Shut for Sock { function drop(self: Self, n: i32): i32 { return subprocess("true", [], "").exit_code + n; } }
+impl Shut for Sock { function (self: Self) drop(n: i32): i32 { return subprocess("true", [], "").exit_code + n; } }
 function shut[T: Shut](x: T): i32 { return x.drop(1); }
 function main(): i32 { return shut(Sock { fd: 3 }); }
 `, true},
@@ -155,11 +155,11 @@ struct Atlas { n: i32 }
 function (a: Atlas) add(w: i32, h: i32, n: i32): i32 { return subprocess("true", [], "").exit_code + w + h + n; }
 function (a: Atlas) neg(n: i32): i32 { return subprocess("true", [], "").exit_code + n; }
 struct P { n: i32 }
-impl ops.Add for P { function add(self: Self, o: Self): Self { return P { n: self.n + o.n }; } }
-impl ops.Neg for P { function neg(self: Self): Self { return P { n: 0 - self.n }; } }
-trait Fill { function add(self: Self, w: i32, h: i32, n: i32): i32; }
+impl ops.Add for P { function (self: Self) add(o: Self): Self { return P { n: self.n + o.n }; } }
+impl ops.Neg for P { function (self: Self) neg(): Self { return P { n: 0 - self.n }; } }
+trait Fill { function (self: Self) add(w: i32, h: i32, n: i32): i32; }
 struct Q { n: i32 }
-impl Fill for Q { function add(self: Self, w: i32, h: i32, n: i32): i32 { return self.n + w + h + n; } }
+impl Fill for Q { function (self: Self) add(w: i32, h: i32, n: i32): i32 { return self.n + w + h + n; } }
 `
 	for _, tc := range []struct {
 		name, main string
@@ -198,7 +198,7 @@ function c_pid(): i32;
 struct Atlas { n: i32 }
 function (a: Atlas) add(w: i32, h: i32, n: i32): i32 { return c_pid() + w + h + n; }
 struct P { n: i32 }
-impl ops.Add for P { function add(self: Self, o: Self): Self { return P { n: self.n + o.n }; } }
+impl ops.Add for P { function (self: Self) add(o: Self): Self { return P { n: self.n + o.n }; } }
 function sum[T: ops.Add](a: T, b: T): T { return a + b; }
 function main(): i32 { return sum(P { n: 1 }, P { n: 2 }).n - 3; }
 `

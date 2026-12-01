@@ -14,14 +14,14 @@ var iterCollectCases = []struct {
 	main string
 	want int
 }{
-	{"collect-i32", `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	{"collect-i32", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct RangeIter { cur: i32, end: i32 }
-impl Iterator[i32] for RangeIter { function next(self: Self): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
+impl Iterator[i32] for RangeIter { function (self: Self) next(): Option[(i32, Self)] { if (self.cur >= self.end) { return None; } return Some((self.cur, RangeIter { cur: self.cur + 1, end: self.end })); } }
 function collect[T, I: Iterator[T]](it: I): T[] { let out: T[] = []; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { out = out.append(t.0); cur = t.1; }, None => { go = false; }, } } return out; }
 function main(): i32 { let xs = collect(RangeIter { cur: 0, end: 4 }); let s = 0; for x in xs { s = s + x; } return s + xs.len(); }`, 10},
-	{"collect-bool", `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+	{"collect-bool", `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct BoolSeq { n: i32 }
-impl Iterator[boolean] for BoolSeq { function next(self: Self): Option[(boolean, Self)] { if (self.n <= 0) { return None; } return Some((true, BoolSeq { n: self.n - 1 })); } }
+impl Iterator[boolean] for BoolSeq { function (self: Self) next(): Option[(boolean, Self)] { if (self.n <= 0) { return None; } return Some((true, BoolSeq { n: self.n - 1 })); } }
 function collect[T, I: Iterator[T]](it: I): T[] { let out: T[] = []; let cur = it; let go = true; while (go) { match (cur.next()) { Some(t) => { out = out.append(t.0); cur = t.1; }, None => { go = false; }, } } return out; }
 function main(): i32 { let xs = collect(BoolSeq { n: 3 }); let c = 0; for b in xs { if (b) { c = c + 1; } } return c; }`, 3},
 }

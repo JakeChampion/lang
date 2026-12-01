@@ -8,11 +8,11 @@ function long_count[const N: i32](v: Vec[N, i64]): i32 {
 }
 
 trait Count {
-  function count(self: Self): i32;
+  function (self: Self) count(): i32;
 }
 
 impl[const N: i32] Count for Vec[N, u8] {
-  function count(self: Vec[N, u8]): i32 {
+  function (self: Vec[N, u8]) count(): i32 {
     return N;
   }
 }

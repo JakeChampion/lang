@@ -4978,10 +4978,10 @@ function dying_unclaimed(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], vr
 // where the value died, does not.
 function claim_ahead(f: ssasem.Func, p: Plan, vr: VariantReads, from: i32, id: i32, slots: i32): boolean {
   let seen = __alloc_bool(f.graph.blocks.len());
-  let work = [id];
-  while (work.len() > 0) {
-    let at = work[work.len() - 1];
-    work = util.drop_last_i32(work);
+  let work = util.stack_push(util.stack(), id);
+  while (util.stack_len(work) > 0) {
+    let at = util.stack_at(work, 0);
+    work = util.stack_pop(work, 1);
     let k = vr.at[at];
     if (seen[k]) {
       continue;
@@ -4995,7 +4995,7 @@ function claim_ahead(f: ssasem.Func, p: Plan, vr: VariantReads, from: i32, id: i
       return false;
     }
     for which in 0..ssa.successor_count(b.term) {
-      work = work.append(ssa.nth_successor(b.term, which));
+      work = util.stack_push(work, ssa.nth_successor(b.term, which));
     }
   }
   return true;

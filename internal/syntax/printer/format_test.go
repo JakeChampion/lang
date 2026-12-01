@@ -53,8 +53,8 @@ func TestFormatConstParams(t *testing.T) {
 	if got := formatSrc(t, in); got != want {
 		t.Errorf("format:\ngot  %q\nwant %q", got, want)
 	}
-	in = "struct Ring[const N: i32, T] { items: T[] }\nenum Slot[const N: i32, T] { Full(Ring[N, T]), Empty }\ntrait Cap { function cap(self: Self): i32; }\nimpl[const N: i32, T] Cap for Ring[N, T] { function cap(self: Ring[N, T]): i32 { return N; } }\n"
-	in += "struct Gone { n: i32 }\ntype Hold[const N: i32] = Ring[N, i32] | Gone;\ntrait Fixed[const N: i32] { function room(self: Self): i32; }\n"
+	in = "struct Ring[const N: i32, T] { items: T[] }\nenum Slot[const N: i32, T] { Full(Ring[N, T]), Empty }\ntrait Cap { function (self: Self) cap(): i32; }\nimpl[const N: i32, T] Cap for Ring[N, T] { function (self: Ring[N, T]) cap(): i32 { return N; } }\n"
+	in += "struct Gone { n: i32 }\ntype Hold[const N: i32] = Ring[N, i32] | Gone;\ntrait Fixed[const N: i32] { function (self: Self) room(): i32; }\n"
 	for _, line := range []string{"enum Slot[const N: i32, T] { Full(Ring[N, T]), Empty }", "impl[const N: i32, T] Cap for Ring[N, T] {", "type Hold[const N: i32] = Ring[N, i32] | Gone;", "trait Fixed[const N: i32] {"} {
 		if got := formatSrc(t, in); !strings.Contains(got, line) {
 			t.Errorf("format:\ngot  %q\nwant a line %q", got, line)
@@ -247,19 +247,19 @@ func TestFormatKeepsTheSpellingOfAnItemReceiver(t *testing.T) {
 	got := formatSrc(t, `trait Shape {
 function (s: Self) area(): i32;
 function (own s: Self) scaled[U](by: U): i32 { return s.area(); }
-function name(self: Self): string;
+function (self: Self) name(): string;
 }
 struct Point { x: i32 }
 impl Shape for Point {
 function (own p: Self) area(): i32 { return p.x; }
-function name(self: Self): string { return "p"; }
+function (self: Self) name(): string { return "p"; }
 }`)
 	for _, want := range []string{
 		"  function (s: Self) area(): i32;\n",
 		"  function (own s: Self) scaled[U](by: U): i32 {\n",
-		"  function name(self: Self): string;\n",
+		"  function (self: Self) name(): string;\n",
 		"  function (own p: Self) area(): i32 {\n",
-		"  function name(self: Self): string {\n",
+		"  function (self: Self) name(): string {\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("expected %q in:\n%s", want, got)
@@ -732,15 +732,15 @@ func TestFormatOwnReceiverRoundTrip(t *testing.T) {
 func TestFormatTraitRoundTrip(t *testing.T) {
 	src := `pub trait Ord[K]: Eq {
   type Item;
-  function cmp(self: Self, other: Self): i32;
-  function max(self: Self): i32 { return 0; }
+  function (self: Self) cmp(other: Self): i32;
+  function (self: Self) max(): i32 { return 0; }
 }`
 	got := formatSrc(t, src)
 	for _, w := range []string{
 		"pub trait Ord[K]: Eq {",
 		"type Item;",
-		"function cmp(self: Self, other: Self): i32;",
-		"function max(self: Self): i32 {",
+		"function (self: Self) cmp(other: Self): i32;",
+		"function (self: Self) max(): i32 {",
 	} {
 		if !strings.Contains(got, w) {
 			t.Errorf("output missing %q; got:\n%s", w, got)
@@ -755,15 +755,15 @@ func TestFormatImplRoundTrip(t *testing.T) {
 	src := `struct Box[T] { xs: T[] }
 trait Maker { function make(): Self; }
 impl Maker for Box[i32] { function make(): Self { return Box { xs: [] }; } }
-trait Sized { function size(self: Self): i32; function same(self: Self, o: Self): Self; }
-impl[T] Sized for Box[T] { function size(self: Self): i32 { return self.xs.len(); } function same(self: Box[T], o: Self): Box[T] { return o; } }`
+trait Sized { function (self: Self) size(): i32; function (self: Self) same(o: Self): Self; }
+impl[T] Sized for Box[T] { function (self: Self) size(): i32 { return self.xs.len(); } function (self: Box[T]) same(o: Self): Box[T] { return o; } }`
 	got := formatSrc(t, src)
 	for _, w := range []string{
 		"impl Maker for Box[i32] {",
 		"function make(): Self {",
 		"impl[T] Sized for Box[T] {",
-		"function size(self: Self): i32",
-		"function same(self: Box[T], o: Self): Box[T] {",
+		"function (self: Self) size(): i32",
+		"function (self: Box[T]) same(o: Self): Box[T] {",
 	} {
 		if !strings.Contains(got, w) {
 			t.Errorf("output missing %q; got:\n%s", w, got)
@@ -779,8 +779,8 @@ impl[T] Sized for Box[T] { function size(self: Self): i32 { return self.xs.len()
 
 func TestFormatImplAssocTypeBinding(t *testing.T) {
 	src := `struct C {}
-trait Iter { type Item; function get(self: Self): i32; }
-impl Iter for C { type Item = i32; function get(self: Self): i32 { return 0; } }`
+trait Iter { type Item; function (self: Self) get(): i32; }
+impl Iter for C { type Item = i32; function (self: Self) get(): i32 { return 0; } }`
 	got := formatSrc(t, src)
 	if !strings.Contains(got, "type Item = i32;") {
 		t.Errorf("expected assoc-type binding; got:\n%s", got)
@@ -1731,20 +1731,20 @@ func TestFormatKeepsUseSugar(t *testing.T) {
 func TestFormatKeepsTraitAndImplMemberCommentsAndBlanks(t *testing.T) {
 	src := `trait Shape {
   // The area, in whatever unit the shape was measured in.
-  function area(self: Self): i32;
+  function (self: Self) area(): i32;
 
-  function name(self: Self): string;  // for the report
+  function (self: Self) name(): string;  // for the report
 }
 
 struct Sq { s: i32 }
 
 impl Shape for Sq {
-  function area(self: Sq): i32 {
+  function (self: Sq) area(): i32 {
     return self.s * self.s;
   }
 
   // A square is named after its side.
-  function name(self: Sq): string {
+  function (self: Sq) name(): string {
     return "square";
   }
 }
@@ -1763,9 +1763,9 @@ function main(): i32 {
 }
 
 func TestFormatImplBoundArgsRoundTrip(t *testing.T) {
-	src := `trait Iter[T] { function next(self: Self): Option[(T, Self)]; }
+	src := `trait Iter[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct W[I, T] { it: I, k: T }
-impl[I: Iter[T], T] Iter[T] for W[I, T] { function next(self: Self): Option[(T, Self)] { return None; } }`
+impl[I: Iter[T], T] Iter[T] for W[I, T] { function (self: Self) next(): Option[(T, Self)] { return None; } }`
 	got := formatSrc(t, src)
 	if !strings.Contains(got, "impl[I: Iter[T], T] Iter[T] for W[I, T] {") {
 		t.Errorf("bound arguments lost:\n%s", got)
@@ -1777,11 +1777,11 @@ impl[I: Iter[T], T] Iter[T] for W[I, T] { function next(self: Self): Option[(T, 
 
 func TestFormatTraitDefaultOwnTypeParams(t *testing.T) {
 	src := `trait Iter[T] {
-  function next(self: Self): Option[(T, Self)];
-  function fold[A](self: Self, init: A, f: (A, T) => A): A { return init; }
+  function (self: Self) next(): Option[(T, Self)];
+  function (self: Self) fold[A](init: A, f: (A, T) => A): A { return init; }
 }`
 	got := formatSrc(t, src)
-	if !strings.Contains(got, "function fold[A](self: Self, init: A, f: (A, T) => A): A {") {
+	if !strings.Contains(got, "function (self: Self) fold[A](init: A, f: (A, T) => A): A {") {
 		t.Errorf("type parameters lost:\n%s", got)
 	}
 	if again := formatSrc(t, got); got != again {
@@ -1823,11 +1823,11 @@ func TestFormatBlankLineAboveALineOfStatements(t *testing.T) {
     return f(a) + g(a);
 }
 
-trait T { function a(self: Self): i32; function b(self: Self): i32; }
+trait T { function (self: Self) a(): i32; function (self: Self) b(): i32; }
 
 struct S { x: i32 }
 
-impl T for S { function a(self: Self): i32 { return 1; } function b(self: Self): i32 { return 2; } }
+impl T for S { function (self: Self) a(): i32 { return 1; } function (self: Self) b(): i32 { return 2; } }
 
 function h(o: Option[i32]): i32 {
     let a = 1;
@@ -1873,17 +1873,17 @@ function u2(): i32 {
 }
 
 trait T {
-  function a(self: Self): i32;
-  function b(self: Self): i32;
+  function (self: Self) a(): i32;
+  function (self: Self) b(): i32;
 }
 
 struct S { x: i32 }
 
 impl T for S {
-  function a(self: Self): i32 {
+  function (self: Self) a(): i32 {
     return 1;
   }
-  function b(self: Self): i32 {
+  function (self: Self) b(): i32 {
     return 2;
   }
 }

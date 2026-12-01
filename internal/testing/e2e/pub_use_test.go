@@ -50,8 +50,8 @@ func TestX86_64PubUseReexport(t *testing.T) {
 var pubUseTypeProject = map[string]string{
 	"orig.fern": `pub struct Point { x: i32, y: i32 }
 pub enum Shape { Circle(i32), Square(i32) }
-pub trait Area { function area(self: Self): i32; }
-impl Area for Point { function area(self: Self): i32 { return self.x * self.y; } }`,
+pub trait Area { function (self: Self) area(): i32; }
+impl Area for Point { function (self: Self) area(): i32 { return self.x * self.y; } }`,
 	"facade.fern": `pub use "./orig".{Point, Shape, Area};`,
 	"main.fern": `import "./facade";
 function describe(s: facade.Shape): i32 { return match (s) { Circle(r) => r, Square(w) => w * 4 }; }

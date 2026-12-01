@@ -10,12 +10,12 @@ import (
 
 const assocTypeSrc = `trait Holder {
     type Item;
-    function get(self: Self): Self::Item;
+    function (self: Self) get(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Holder for IntBox {
     type Item = i32;
-    function get(self: Self): Self::Item { return self.v; }
+    function (self: Self) get(): Self::Item { return self.v; }
 }
 function first[H: Holder](h: H): H::Item { return h.get(); }
 function main(): i32 { return 0; }

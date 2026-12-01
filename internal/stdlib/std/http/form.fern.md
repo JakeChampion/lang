@@ -119,7 +119,7 @@ impl error.Error for FormError {}
 impl cmp.Display for FormError {}
 
 impl http.ToResponse for FormError {
-  function to_response(self: FormError): HttpResponse {
+  function (self: FormError) to_response(): HttpResponse {
     match (self) {
       NotAForm(ct) => {
         if (ct.len() == 0) {

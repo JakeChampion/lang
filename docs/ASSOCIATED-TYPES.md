@@ -8,13 +8,13 @@ fixes — and refer to them in method signatures via a projection:
 ```fern
 trait Iterator {
     type Item;
-    function next(self: Self): Option[Self::Item];
+    function (self: Self) next(): Option[Self::Item];
 }
 
 struct IntRange { lo: i32, hi: i32 }
 impl Iterator for IntRange {
     type Item = i32;
-    function next(self: Self): Option[Self::Item] { ... }
+    function (self: Self) next(): Option[Self::Item] { ... }
 }
 ```
 
@@ -155,11 +155,11 @@ projection in expression position:
 trait Lanes {
     const LANES: i32;                  // every impl binds it
     const NAME: string = "lanes";      // a default an impl may omit
-    function width(self: Self): i32;
+    function (self: Self) width(): i32;
 }
 impl Lanes for f64 {
     const LANES: i32 = 1;
-    function width(self: Self): i32 { return Self.LANES; }
+    function (self: Self) width(): i32 { return Self.LANES; }
 }
 function chunk[T: Lanes](n: i32): i32 { return n / T.LANES; }
 ```

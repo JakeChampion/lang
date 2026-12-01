@@ -11,9 +11,9 @@
 
 
 import "core/int";
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Square { side: i32 }
-impl Shape for Square { function area(self: Self): i32 { return self.side * self.side; } }
+impl Shape for Square { function (self: Self) area(): i32 { return self.side * self.side; } }
 function main(): i32 {
     let s0: Square = Square { side: 3 };
     let d0: dyn Shape = s0;

@@ -12,19 +12,19 @@ var maxOfCases = []struct {
 	main string
 	want int
 }{
-	{"i32-max-min", `pub trait Ord { function cmp(self: Self, other: Self): i32; }
-impl Ord for i32 { function cmp(self: Self, other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }
+	{"i32-max-min", `pub trait Ord { function (self: Self) cmp(other: Self): i32; }
+impl Ord for i32 { function (self: Self) cmp(other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }
 function max_of[T: Ord](xs: T[]): Option[T] { if (xs.len() == 0) { return None; } let best: T = xs[0]; let i: i32 = 1; while (i < xs.len()) { if (xs[i].cmp(best) > 0) { best = xs[i]; } i = i + 1; } return Some(best); }
 function min_of[T: Ord](xs: T[]): Option[T] { if (xs.len() == 0) { return None; } let best: T = xs[0]; let i: i32 = 1; while (i < xs.len()) { if (xs[i].cmp(best) < 0) { best = xs[i]; } i = i + 1; } return Some(best); }
 function unwrap(o: Option[i32]): i32 { match (o) { Some(v) => { return v; }, None => { return 0 - 1; } } }
 function main(): i32 { let a: i32[] = [3, 9, 1, 7, 4]; return unwrap(max_of(a)) * 10 + unwrap(min_of(a)); }`, 91},
-	{"empty-none", `pub trait Ord { function cmp(self: Self, other: Self): i32; }
-impl Ord for i32 { function cmp(self: Self, other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }
+	{"empty-none", `pub trait Ord { function (self: Self) cmp(other: Self): i32; }
+impl Ord for i32 { function (self: Self) cmp(other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }
 function max_of[T: Ord](xs: T[]): Option[T] { if (xs.len() == 0) { return None; } let best: T = xs[0]; let i: i32 = 1; while (i < xs.len()) { if (xs[i].cmp(best) > 0) { best = xs[i]; } i = i + 1; } return Some(best); }
 function min_of[T: Ord](xs: T[]): Option[T] { if (xs.len() == 0) { return None; } let best: T = xs[0]; let i: i32 = 1; while (i < xs.len()) { if (xs[i].cmp(best) < 0) { best = xs[i]; } i = i + 1; } return Some(best); }
 function main(): i32 { let e: i32[] = []; let r = 0; match (max_of(e)) { Some(v) => {}, None => { r = r + 2; } } match (min_of(e)) { Some(v) => {}, None => { r = r + 3; } } return r; }`, 5},
-	{"singleton", `pub trait Ord { function cmp(self: Self, other: Self): i32; }
-impl Ord for i32 { function cmp(self: Self, other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }
+	{"singleton", `pub trait Ord { function (self: Self) cmp(other: Self): i32; }
+impl Ord for i32 { function (self: Self) cmp(other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }
 function max_of[T: Ord](xs: T[]): Option[T] { if (xs.len() == 0) { return None; } let best: T = xs[0]; let i: i32 = 1; while (i < xs.len()) { if (xs[i].cmp(best) > 0) { best = xs[i]; } i = i + 1; } return Some(best); }
 function unwrap(o: Option[i32]): i32 { match (o) { Some(v) => { return v; }, None => { return 0 - 1; } } }
 function main(): i32 { let s: i32[] = [42]; return unwrap(max_of(s)); }`, 42},
@@ -55,7 +55,7 @@ func TestNativeCmpMaxOfModule(t *testing.T) {
 	src := `import "core/cmp" as cmp;
 struct P { v: i32 }
 impl cmp.Ord for P {
-    function cmp(self: Self, other: Self): i32 {
+    function (self: Self) cmp(other: Self): i32 {
         if (self.v < other.v) { return 0 - 1; }
         if (self.v > other.v) { return 1; }
         return 0;

@@ -961,13 +961,12 @@ function loops(g: ssa.SFunc): boolean {
   let depth = 1;
   while (depth > 0) {
     let top = depth - 1;
-    let succ = ssa.term_targets(g.blocks[at[path[top]]].term);
-    if (next[top] >= succ.len()) {
+    let s = ssa.successor_id(g.blocks[at[path[top]]].term, next[top]);
+    if (s < 0) {
       state = state.with(at[path[top]], 2);
       depth = top;
       continue;
     }
-    let s = succ[next[top]];
     next = next.with(top, next[top] + 1);
     if (state[at[s]] == 1) {
       return true;

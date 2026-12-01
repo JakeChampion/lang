@@ -18,11 +18,11 @@ func TestSelfHostPerModuleUnitOwners(t *testing.T) {
 	proj := t.TempDir()
 	for name, src := range map[string]string{
 		"leaf.fern": `pub trait Shout {
-    function shout(self: Self): i32;
+    function (self: Self) shout(): i32;
 }
 
 impl Shout for str {
-    function shout(self: Self): i32 { return self.len() + 1; }
+    function (self: Self) shout(): i32 { return self.len() + 1; }
 }
 
 pub function pick[T](a: T, b: T, first: boolean): T {

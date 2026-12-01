@@ -9,14 +9,14 @@ import (
 )
 
 func TestNestedReceiverRetainsItsImplBound(t *testing.T) {
-	const source = `trait Value { function get(self: Self): i32; }
+	const source = `trait Value { function (self: Self) get(): i32; }
 struct Box[T] { value: T }
 impl[T] Value for Box[T] {
-    function get(self: Box[T]): i32 { return 7; }
+    function (self: Box[T]) get(): i32 { return 7; }
 }
 struct Wrapper[T] { value: T }
 impl[T: Value] Value for Wrapper[T] {
-    function get(self: Wrapper[T]): i32 { return self.value.get(); }
+    function (self: Wrapper[T]) get(): i32 { return self.value.get(); }
 }
 function main(): i32 {
     let r = Wrapper { value: Wrapper { value: Box { value: 7 } } };

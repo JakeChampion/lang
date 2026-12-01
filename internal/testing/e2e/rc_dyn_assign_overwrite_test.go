@@ -12,9 +12,9 @@ func dynAssignOverwriteBumpSrc(n, wider string) string {
 `
 	}
 	return `import "std/i32";
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Boxed { tag: string }
-impl Shape for Boxed { function area(self: Self): i32 { return self.tag.len(); } }
+impl Shape for Boxed { function (self: Self) area(): i32 { return self.tag.len(); } }
 function main(): i32 {
     let d: dyn Shape = Boxed { tag: "the initial value this loop replaces" };
     let sum: i32 = 0;
@@ -30,9 +30,9 @@ function main(): i32 {
 }
 
 const dynAssignOverwriteAliasSrc = `import "core/int";
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Square { side: i32 }
-impl Shape for Square { function area(self: Self): i32 { return self.side * self.side; } }
+impl Shape for Square { function (self: Self) area(): i32 { return self.side * self.side; } }
 function main(): i32 {
     let src: dyn Shape = Square { side: 3 };
     let d: dyn Shape = Square { side: 2 };

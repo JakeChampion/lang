@@ -262,8 +262,9 @@ with it active. It reads the kernel's own records and infers nothing from the em
 (`docs/security/MITIGATION-REPORT.md`).
 
 On arm64-linux, `-harden` startup asks the kernel for synchronous MTE tag
-checks. No memory is tagged yet, so the mode checks no access
-(`docs/security/MTE-DESIGN.md`).
+checks, and the arena is a tagged mapping where the kernel grants them.
+All of the arena has tag 0, so the mode refuses only an access through a
+pointer with a different tag (`docs/security/MTE-DESIGN.md`).
 
 ## Not covered yet
 

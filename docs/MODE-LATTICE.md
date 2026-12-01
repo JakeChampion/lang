@@ -280,6 +280,10 @@ above unable to follow it; refusing the capture keeps "a view is
 visible in its type" true, which is what the return chase leans
 on. Swift's `~Escapable` makes the capturing closure non-escaping
 instead; Fern has no non-escaping closure type to put it in.
+Only the self-host checker implements this rule. The Go checker of
+the oracle does not (#16331), and the `diag_e082` conformance case
+and the `e082-*` rows of `TestSelfHostCheckerCodesX86_64` are its
+second check.
 
 Lending in (#6798): an owned `T[]` argument reaching a `[T]`
 parameter is accepted and rewritten by the checker

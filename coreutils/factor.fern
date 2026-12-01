@@ -964,6 +964,7 @@ function handle_stdin(st: State, exponents: boolean): State {
   let seen = st.seen;
   let h = o.h;
   let carry = 0 as usize;
+  let read_error = "";
   while (true) {
     let chunk: u8[] = [];
     match (r.read_chunk_bytes(chunk_bytes())) {
@@ -971,6 +972,7 @@ function handle_stdin(st: State, exponents: boolean): State {
         chunk = c;
       },
       Err(e) => {
+        read_error = gnu.io_error_text(e);
         break;
       }
     }
@@ -1044,6 +1046,14 @@ function handle_stdin(st: State, exponents: boolean): State {
   }
   if (carry != 0 as usize) {
     buf_free(carry);
+  }
+  if (read_error.len() > 0) {
+    let pending = buf_take(h);
+    if (pending.len() > 0) {
+      out_write(o, pending);
+    }
+    gnu.error("error reading input: " + read_error);
+    status = 1;
   }
   return State { o: o, status: status, pr: pr, seen: seen };
 }

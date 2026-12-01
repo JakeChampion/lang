@@ -4,9 +4,9 @@ import (
 	"testing"
 )
 
-const dynComposeDowncastSrc = `trait P { type Item; function get(self: Self): Self::Item; }
+const dynComposeDowncastSrc = `trait P { type Item; function (self: Self) get(): Self::Item; }
 struct B { v: i32 }
-impl P for B { type Item = i32; function get(self: Self): i32 { return self.v; } }
+impl P for B { type Item = i32; function (self: Self) get(): i32 { return self.v; } }
 function main(): i32 {
     let d: dyn P[Item = i32] = B { v: 41 };
     match (d as? B) {
@@ -16,11 +16,11 @@ function main(): i32 {
 }
 `
 
-const dynComposeMultiSrc = `trait Get[T] { function get(self: Self): T; }
-trait P { type Item; function pi(self: Self): Self::Item; }
+const dynComposeMultiSrc = `trait Get[T] { function (self: Self) get(): T; }
+trait P { type Item; function (self: Self) pi(): Self::Item; }
 struct W { v: i32 }
-impl Get[i32] for W { function get(self: Self): i32 { return self.v; } }
-impl P for W { type Item = i32; function pi(self: Self): i32 { return 1; } }
+impl Get[i32] for W { function (self: Self) get(): i32 { return self.v; } }
+impl P for W { type Item = i32; function (self: Self) pi(): i32 { return 1; } }
 function sum(d: dyn Get[i32] + P[Item = i32]): i32 { return d.get() + d.pi(); }
 function main(): i32 { return sum(W { v: 41 }); }
 `

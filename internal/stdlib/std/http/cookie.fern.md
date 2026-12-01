@@ -205,7 +205,7 @@ pub function (e: CookieError) message(): string {
 ```fern
 <<9 impl http.ToResponse for CookieError>>=
 impl http.ToResponse for CookieError {
-  function to_response(self: CookieError): HttpResponse {
+  function (self: CookieError) to_response(): HttpResponse {
     return http.problem(500, "", self.message());
   }
 }

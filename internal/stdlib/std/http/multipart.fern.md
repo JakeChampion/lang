@@ -195,7 +195,7 @@ pub function (e: MultipartError) message(): string {
 ```fern
 <<9 impl http.ToResponse for MultipartError>>=
 impl http.ToResponse for MultipartError {
-  function to_response(self: MultipartError): HttpResponse {
+  function (self: MultipartError) to_response(): HttpResponse {
     match (self) {
       MultipartBody(e) => {
         return e.to_response();
