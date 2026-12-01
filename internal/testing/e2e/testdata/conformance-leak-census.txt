@@ -1037,6 +1037,7 @@ rc_corpus_generic_enum_ctor_as_argument              0
 rc_corpus_generic_enum_struct_field_churn_free       0
 rc_corpus_generic_enum_struct_field_escapes          0
 rc_corpus_ifexpr_alias_struct_no_free                0
+rc_corpus_imported_variant_keeps_a_lent_view         0
 rc_corpus_indirect_call_result_released              0
 rc_corpus_io_option_box_reclaimed_per_call           0
 rc_corpus_loop_counter_arg_keeps_result_reclaimable  0
