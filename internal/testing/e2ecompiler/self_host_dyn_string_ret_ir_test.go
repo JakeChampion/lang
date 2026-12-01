@@ -10,17 +10,17 @@ var dynStringRetIRCases = []struct {
 	expected int
 }{
 	{"chained-len",
-		`trait Named { function name(self: Self): string; } struct P { tag: string } impl Named for P { function name(self: Self): string { return self.tag; } } function main(): i32 { let p: P = P { tag: "hello" }; let d: dyn Named = p; return d.name().len(); }`, 5},
+		`trait Named { function (self: Self) name(): string; } struct P { tag: string } impl Named for P { function (self: Self) name(): string { return self.tag; } } function main(): i32 { let p: P = P { tag: "hello" }; let d: dyn Named = p; return d.name().len(); }`, 5},
 	{"chained-index",
-		`trait Named { function name(self: Self): string; } struct P { tag: string } impl Named for P { function name(self: Self): string { return self.tag; } } function main(): i32 { let p: P = P { tag: "hello" }; let d: dyn Named = p; if (d.name()[0] == 104) { return 30; } return 3; }`, 30},
+		`trait Named { function (self: Self) name(): string; } struct P { tag: string } impl Named for P { function (self: Self) name(): string { return self.tag; } } function main(): i32 { let p: P = P { tag: "hello" }; let d: dyn Named = p; if (d.name()[0] == 104) { return 30; } return 3; }`, 30},
 	{"chained-concat",
-		`trait Named { function name(self: Self): string; } struct P { tag: string } impl Named for P { function name(self: Self): string { return self.tag; } } function main(): i32 { let p: P = P { tag: "hello" }; let d: dyn Named = p; return (d.name() + "!").len() + 40; }`, 46},
+		`trait Named { function (self: Self) name(): string; } struct P { tag: string } impl Named for P { function (self: Self) name(): string { return self.tag; } } function main(): i32 { let p: P = P { tag: "hello" }; let d: dyn Named = p; return (d.name() + "!").len() + 40; }`, 46},
 	{"via-var",
-		`trait Named { function name(self: Self): string; } struct P { tag: string } impl Named for P { function name(self: Self): string { return self.tag; } } function main(): i32 { let p: P = P { tag: "hello" }; let d: dyn Named = p; let s: string = d.name(); return s.len() + 50; }`, 55},
+		`trait Named { function (self: Self) name(): string; } struct P { tag: string } impl Named for P { function (self: Self) name(): string { return self.tag; } } function main(): i32 { let p: P = P { tag: "hello" }; let d: dyn Named = p; let s: string = d.name(); return s.len() + 50; }`, 55},
 	{"i32-ret-regression",
-		`trait V { function v(self: Self): i32; } struct Q { n: i32 } impl V for Q { function v(self: Self): i32 { return self.n; } } function main(): i32 { let q: Q = Q { n: 60 }; let d: dyn V = q; return d.v() + 1; }`, 61},
+		`trait V { function (self: Self) v(): i32; } struct Q { n: i32 } impl V for Q { function (self: Self) v(): i32 { return self.n; } } function main(): i32 { let q: Q = Q { n: 60 }; let d: dyn V = q; return d.v() + 1; }`, 61},
 	{"arr-ret-regression",
-		`trait M { function make(self: Self): i32[]; } struct R { n: i32 } impl M for R { function make(self: Self): i32[] { return [self.n, self.n]; } } function main(): i32 { let r: R = R { n: 5 }; let d: dyn M = r; return d.make().len() + 70; }`, 72},
+		`trait M { function (self: Self) make(): i32[]; } struct R { n: i32 } impl M for R { function (self: Self) make(): i32[] { return [self.n, self.n]; } } function main(): i32 { let r: R = R { n: 5 }; let d: dyn M = r; return d.make().len() + 70; }`, 72},
 }
 
 func TestSelfHostDynStringRetIRX86_64(t *testing.T) {

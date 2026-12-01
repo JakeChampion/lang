@@ -90,7 +90,7 @@ enum Shade { Light, Dark(i32) }
 struct Plain { n: i32 }
 
 impl cmp.Display for Plain {
-  function to_string(self: Self): string {
+  function (self: Self) to_string(): string {
     return "plain";
   }
 }

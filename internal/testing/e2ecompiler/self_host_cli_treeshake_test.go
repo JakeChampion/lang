@@ -113,7 +113,7 @@ func TestSelfHostTreeshakeKeepsDropFinalizerX86_64(t *testing.T) {
 import "std/i32";
 struct W { n: i32 }
 impl mem.Drop for W {
-    function drop(self: Self): void { print("drop " + self.n.to_string()); }
+    function (self: Self) drop(): void { print("drop " + self.n.to_string()); }
 }
 function main(): i32 {
     let a: W = W { n: 7 };
@@ -160,12 +160,12 @@ struct Sku { code: i32 }
 enum Tag { A(i32), B }
 
 struct Hand { code: i32 }
-impl cmp.Eq for Hand { function eq(self: Self, o: Self): boolean { return self.code == o.code; } }
-impl cmp.Hash for Hand { function hash(self: Self): i32 { return self.code; } }
+impl cmp.Eq for Hand { function (self: Self) eq(o: Self): boolean { return self.code == o.code; } }
+impl cmp.Hash for Hand { function (self: Self) hash(): i32 { return self.code; } }
 
 enum Mode { On(i32), Off }
-impl cmp.Eq for Mode { function eq(self: Self, o: Self): boolean { return true; } }
-impl cmp.Hash for Mode { function hash(self: Self): i32 { return 0; } }
+impl cmp.Eq for Mode { function (self: Self) eq(o: Self): boolean { return true; } }
+impl cmp.Hash for Mode { function (self: Self) hash(): i32 { return 0; } }
 
 function main(): i32 {
     let m: Map[Sku, i32] = map_new(8);
@@ -236,8 +236,8 @@ func TestSelfHostTreeshakeQualifiesArithmeticRootsX86_64(t *testing.T) {
 	const src = `import "core/ops";
 
 struct V { n: i32 }
-impl ops.Add for V { @noinline function add(self: Self, o: Self): Self { return V { n: self.n + o.n }; } }
-impl ops.Neg for V { @noinline function neg(self: Self): V { return V { n: 0 - self.n }; } }
+impl ops.Add for V { @noinline function (self: Self) add(o: Self): Self { return V { n: self.n + o.n }; } }
+impl ops.Neg for V { @noinline function (self: Self) neg(): V { return V { n: 0 - self.n }; } }
 
 function main(): i32 {
     let a: V = V { n: 3 };
@@ -489,10 +489,10 @@ function main(): i32 {
 `, true},
 		{"self-only", `import "core/map";
 struct S { m: Map[i32, i32] }
-trait T { function get(self: Self): i32; }
-impl T for S { function get(self: Self): i32 { return 1; } }
+trait T { function (self: Self) get(): i32; }
+impl T for S { function (self: Self) get(): i32 { return 1; } }
 struct U { n: i32 }
-impl T for U { function get(self: Self): i32 { return self.n; } }
+impl T for U { function (self: Self) get(): i32 { return self.n; } }
 function f(o: dyn T): i32 { return o.get(); }
 function main(): i32 { return f(U { n: 0 }); }
 `, true},

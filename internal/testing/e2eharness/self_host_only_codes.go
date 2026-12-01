@@ -4,8 +4,9 @@ import "regexp"
 
 // selfHostOnlyCodes are the diagnostic codes that only the self-host checker
 // reports. The Go checker does not implement the ownership rules, the
-// `@must_consume` rule or the rules for a view that escapes its storage (#16331).
-var selfHostOnlyCodes = map[string]bool{"E050": true, "E051": true, "E063": true, "E065": true, "E067": true}
+// `@must_consume` rule or the rules for a view that escapes its storage or
+// that a closure captures (#16331).
+var selfHostOnlyCodes = map[string]bool{"E050": true, "E051": true, "E063": true, "E065": true, "E067": true, "E082": true}
 
 var diagCodeRE = regexp.MustCompile(`\bE\d{3}\b`)
 

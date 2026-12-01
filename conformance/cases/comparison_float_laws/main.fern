@@ -22,13 +22,13 @@ function laws[T: cmp.Eq + cmp.Ord + cmp.Hash](values: T[]): i32 {
 
 struct Bucket { n: i32 }
 impl cmp.Eq for Bucket {
-  function eq(self: Self, other: Self): boolean { return (self.n & 1) == (other.n & 1); }
+  function (self: Self) eq(other: Self): boolean { return (self.n & 1) == (other.n & 1); }
 }
 impl cmp.Ord for Bucket {
-  function cmp(self: Self, other: Self): i32 { return (self.n & 1).cmp(other.n & 1); }
+  function (self: Self) cmp(other: Self): i32 { return (self.n & 1).cmp(other.n & 1); }
 }
 impl cmp.Hash for Bucket {
-  function hash(self: Self): i32 { return (self.n & 1).hash(); }
+  function (self: Self) hash(): i32 { return (self.n & 1).hash(); }
 }
 
 function main(): i32 {

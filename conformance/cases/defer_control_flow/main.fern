@@ -15,13 +15,13 @@
 import "std/i32";
 
 trait Describe {
-    function describe(self: Self): string;
+    function (self: Self) describe(): string;
 }
 
 struct Tag { n: i32 }
 
 impl Describe for Tag {
-    function describe(self: Self): string { return "tag" + self.n.to_string(); }
+    function (self: Self) describe(): string { return "tag" + self.n.to_string(); }
 }
 
 function indent_by(body: string, pad: string): string { return pad + body; }

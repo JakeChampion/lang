@@ -25,7 +25,7 @@ function is_separator(b: i32): boolean {
 struct Name { data: u8[], lo: i32, hi: i32, id: i32 }
 
 impl cmp.Eq for Name {
-  function eq(self: Name, other: Name): boolean {
+  function (self: Name) eq(other: Name): boolean {
     if (self.hi - self.lo != other.hi - other.lo) {
       return false;
     }
@@ -41,7 +41,7 @@ impl cmp.Eq for Name {
 }
 
 impl cmp.Ord for Name {
-  function cmp(self: Name, other: Name): i32 {
+  function (self: Name) cmp(other: Name): i32 {
     let i = 0;
     let n = self.hi - self.lo;
     let m = other.hi - other.lo;

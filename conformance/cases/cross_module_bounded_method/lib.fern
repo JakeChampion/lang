@@ -3,7 +3,7 @@
 
 
 
-pub trait Render { function render(self: Self): string; }
+pub trait Render { function (self: Self) render(): string; }
 
 pub function (xs: (T: Render)[]) render_all(): string {
     let out: string = "";

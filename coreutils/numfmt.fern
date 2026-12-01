@@ -1047,14 +1047,14 @@ function zero_pad_width(o: Opts): i32 {
   return 0;
 }
 
-function convert(line: u8[], from: i32, to: i32, o: Opts, auto: i32): Human {
+function convert(line: u8[], from: i32, to: i32, o: Opts, auto: i32, w: io_buffered.BufWriter): Human {
   let body_end = to;
   if (o.suffix.len() > 0 && to - from >= o.suffix.len() && ends_with_at(line, to, o.suffix)) {
     body_end = to - o.suffix.len();
   }
   let n = parse_number(line, from, body_end, o);
   if (o.debug && n.ok && n.loss) {
-    gnu.error("large input value " + quoted_from(line, from, to) + ": possible precision loss");
+    gnu.error_out(w, "large input value " + quoted_from(line, from, to) + ": possible precision loss");
   }
   if (!n.ok) {
     return Human { text: "", zeros: 0 as i64, unit: "", err: n.err, fatal: false, pad: 0 as i64 };
@@ -1124,9 +1124,9 @@ function ends_with_at(s: u8[], to: i32, suffix: string): boolean {
   return true;
 }
 
-function fail_field(msg: string, o: Opts, status: i32): i32 {
+function fail_field(msg: string, o: Opts, status: i32, w: io_buffered.BufWriter): i32 {
   if (o.invalid != inv_ignore()) {
-    gnu.error(msg);
+    gnu.error_out(w, msg);
   }
   if (o.invalid == inv_abort() || o.invalid == inv_fail()) {
     return conv_status();
@@ -1180,13 +1180,13 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
       selected = field_selected(o, field);
     }
     if (selected) {
-      let hm = convert(line, text_start, i, o, auto_width(o, start, text_start, i, field));
+      let hm = convert(line, text_start, i, o, auto_width(o, start, text_start, i, field), w);
       if (hm.fatal) {
-        gnu.error(hm.err);
+        w = gnu.error_out(w, hm.err);
         return Out { w: w, status: 1, failed: true, stopped: true };
       }
       if (hm.err.len() > 0) {
-        status = fail_field(hm.err, o, status);
+        status = fail_field(hm.err, o, status, w);
         failed = true;
         if (o.invalid == inv_abort()) {
           return Out { w: w, status: status, failed: true, stopped: true };
@@ -1426,9 +1426,10 @@ function run_stdin(o: Opts, out0: Out): Out {
           buf_push_bytes_range(carry, chunk, i, chunk.len());
         }
       },
-      Err(_) => {
+      Err(e) => {
         r.close();
-        return finish_stdin(carry, term, line, o, out);
+        out = finish_stdin(carry, term, line, o, out);
+        return Out { w: gnu.error_out(out.w, "error reading input: " + gnu.io_error_text(e)), status: 1, failed: true, stopped: true };
       }
     }
   }
@@ -1504,7 +1505,7 @@ pub function main(): i32 {
     out = run_stdin(o, out);
   }
   if (o.debug && out.failed && !out.stopped) {
-    gnu.error("failed to convert some of the input numbers");
+    gnu.error_out(out.w, "failed to convert some of the input numbers");
   }
   gnu.finish(out.w);
   return out.status;

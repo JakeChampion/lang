@@ -959,7 +959,7 @@ func (p *parser) parseTraitDecl() (*ast.TraitDecl, error) {
 		if _, err := p.expect(lexer.Punct, ")"); err != nil {
 			return nil, err
 		}
-		assoc := !recvClause && (len(params) == 0 || params[0].Name != "self")
+		assoc := !recvClause
 		var ret ast.Type = ast.VoidType{}
 		retOwn := false
 		if _, ok := p.accept(lexer.Punct, ":"); ok {
@@ -1133,7 +1133,7 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 			return nil, nil, p.errorf(fn.P,
 				"impl method %q has no body (only @import functions may omit a body)", fn.Name)
 		}
-		assoc := !fn.RecvClause && (len(fn.Params) == 0 || fn.Params[0].Name != "self")
+		assoc := !fn.RecvClause
 		written := &ast.ImplSig{Result: fn.ReturnType, ResultOwn: fn.ReturnOwn}
 		for _, prm := range fn.Params {
 			written.Params = append(written.Params, prm.Type)

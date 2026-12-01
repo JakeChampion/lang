@@ -2,9 +2,9 @@ package e2ecompiler
 
 import "testing"
 
-const answerPrelude = `trait Answer { function answer(self: Self): i32; }
+const answerPrelude = `trait Answer { function (self: Self) answer(): i32; }
 struct Boom { n: i32 }
-impl Answer for Boom { function answer(self: Self): i32 { return self.n; } }
+impl Answer for Boom { function (self: Self) answer(): i32 { return self.n; } }
 function inner[E: Answer](r: Result[i32, E]): i32 {
     match (r) { Ok(v) => { return v; }, Err(e) => { return e.answer(); } }
     return 0;

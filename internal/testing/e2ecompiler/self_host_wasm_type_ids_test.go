@@ -21,12 +21,12 @@ func TestSelfHostWasmTypeIDGlobalNeeds(t *testing.T) {
   if (part.len() != text.len()) { return 1; }
   return 0;
 }`, false},
-		{"dynamic-records", `trait Size { function size(self: Self): i32; }
+		{"dynamic-records", `trait Size { function (self: Self) size(): i32; }
 struct Unused { n: i32 }
 struct P { n: i32 }
 struct Q { n: i32 }
-impl Size for P { function size(self: P): i32 { return self.n; } }
-impl Size for Q { function size(self: Q): i32 { return self.n + 2; } }
+impl Size for P { function (self: P) size(): i32 { return self.n; } }
+impl Size for Q { function (self: Q) size(): i32 { return self.n + 2; } }
 @noinline function make(flag: boolean): dyn Size {
   if (flag) { return P { n: 42 }; }
   return Q { n: 40 };

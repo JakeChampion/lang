@@ -56,33 +56,33 @@ import "std/http/trace";
 ```fern
 <<3 pub trait Platform>>=
 pub trait Platform {
-  function log(self: Self, msg: string): void;
+  function (self: Self) log(msg: string): void;
 
-  function now(self: Self): time.Timestamp;
+  function (self: Self) now(): time.Timestamp;
 
-  function instant(self: Self): time.Instant;
+  function (self: Self) instant(): time.Instant;
 
-  function env(self: Self, name: string): Option[string];
+  function (self: Self) env(name: string): Option[string];
 
-  function config(self: Self, name: string): Option[string];
+  function (self: Self) config(name: string): Option[string];
 
-  function secret(self: Self, name: string): Option[string];
+  function (self: Self) secret(name: string): Option[string];
 
-  function next_i32(self: Self): i32;
+  function (self: Self) next_i32(): i32;
 
-  function sleep(self: Self, d: time.Duration): void;
+  function (self: Self) sleep(d: time.Duration): void;
 
-  function http(self: Self, req: fetch.Request): Result[HttpResponse, fetch.FetchError];
+  function (self: Self) http(req: fetch.Request): Result[HttpResponse, fetch.FetchError];
 
-  function stat(self: Self, path: string): Result[FileStat, IoError];
+  function (self: Self) stat(path: string): Result[FileStat, IoError];
 
-  function peer(self: Self): Option[net.SocketAddr];
+  function (self: Self) peer(): Option[net.SocketAddr];
 
-  function deadline(self: Self): Option[time.Instant];
+  function (self: Self) deadline(): Option[time.Instant];
 
-  function cancelled(self: Self): boolean;
+  function (self: Self) cancelled(): boolean;
 
-  function trace(self: Self): Option[trace.Context];
+  function (self: Self) trace(): Option[trace.Context];
 }
 
 pub struct Host { reactor: i32, pool: fetch.Idle, jar: Option[cookie.Jar], allow: Option[fetch.Allow], peer: Option[net.SocketAddr], deadline: Option[time.Instant], trace: Option[trace.Context] }
@@ -155,60 +155,60 @@ pub function passed(deadline: Option[time.Instant], now: time.Instant): boolean 
 ```fern
 <<5 impl Platform for Host>>=
 impl Platform for Host {
-  function log(self: Host, msg: string): void {
+  function (self: Host) log(msg: string): void {
     eprint(msg);
   }
 
-  function now(self: Host): time.Timestamp {
+  function (self: Host) now(): time.Timestamp {
     return clock.now();
   }
 
-  function instant(self: Host): time.Instant {
+  function (self: Host) instant(): time.Instant {
     return clock.instant();
   }
 
-  function env(self: Host, name: string): Option[string] {
+  function (self: Host) env(name: string): Option[string] {
     return env(name);
   }
 
-  function config(self: Host, name: string): Option[string] {
+  function (self: Host) config(name: string): Option[string] {
     return config_get(name);
   }
 
-  function secret(self: Host, name: string): Option[string] {
+  function (self: Host) secret(name: string): Option[string] {
     return config_get(name);
   }
 
-  function next_i32(self: Host): i32 {
+  function (self: Host) next_i32(): i32 {
     return random_i32();
   }
 
-  function sleep(self: Host, d: time.Duration): void {
+  function (self: Host) sleep(d: time.Duration): void {
     let none: i32[] = [];
     let woke = async.wait_any(none, Some(clock.instant().add(d)));
   }
 
-  function http(self: Host, req: fetch.Request): Result[HttpResponse, fetch.FetchError] {
+  function (self: Host) http(req: fetch.Request): Result[HttpResponse, fetch.FetchError] {
     return fetch.send_on(fetch.sockets_with(self.pool), traced(req, self.trace, (): i32 => random_i32()), fetch.Policy { ...fetch.public_policy_via(self.pool.proxy_env()), jar: self.jar, allow: self.allow });
   }
 
-  function stat(self: Host, path: string): Result[FileStat, IoError] {
+  function (self: Host) stat(path: string): Result[FileStat, IoError] {
     return stat(path);
   }
 
-  function peer(self: Host): Option[net.SocketAddr] {
+  function (self: Host) peer(): Option[net.SocketAddr] {
     return self.peer;
   }
 
-  function deadline(self: Host): Option[time.Instant] {
+  function (self: Host) deadline(): Option[time.Instant] {
     return self.deadline;
   }
 
-  function cancelled(self: Host): boolean {
+  function (self: Host) cancelled(): boolean {
     return async.task_cancelled() || passed(self.deadline, clock.instant());
   }
 
-  function trace(self: Host): Option[trace.Context] {
+  function (self: Host) trace(): Option[trace.Context] {
     return self.trace;
   }
 }

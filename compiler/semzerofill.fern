@@ -115,14 +115,14 @@ function private_values(f: ssasem.Func, c: semunroll.Counted, phi: i32, step: i3
   return true;
 }
 
-function exit_position(f: ssasem.Func, c: semunroll.Counted): i32 {
+function exit_position(f: ssasem.Func, c: semunroll.Counted): Option[i32] {
   for i in 0..f.graph.blocks.len() {
     let block = f.graph.blocks[i];
     if (block.id == c.exit && block.preds.len() == 1 && block.preds[0] == f.graph.blocks[c.head].id) {
-      return i;
+      return Some(i);
     }
   }
-  return -1;
+  return None;
 }
 
 // The caller first proves the exact scalar append loop through semreserve.
@@ -142,8 +142,10 @@ pub function fill(f: ssasem.Func, c: semunroll.Counted, phi: i32, bound: i32, be
   if (!zero_value(f, append.args[1], 0)) {
     return None;
   }
-  let exit = exit_position(f, c);
-  if (exit < 0 || !private_values(f, c, phi, induction.args[c.latch], append.result)) {
+  let Some(exit) = exit_position(f, c) else {
+    return None;
+  };
+  if (!private_values(f, c, phi, induction.args[c.latch], append.result)) {
     return None;
   }
   return Some(replace(f, c, phi, array.args[c.entry], bound, before, zero, exit));

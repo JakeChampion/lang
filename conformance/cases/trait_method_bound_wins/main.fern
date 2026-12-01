@@ -12,11 +12,11 @@ import "std/i32";
 
 struct P { x: i32 }
 
-trait A { function scale(self: Self): i32; }
-trait B { function scale(self: Self): i32; }
+trait A { function (self: Self) scale(): i32; }
+trait B { function (self: Self) scale(): i32; }
 
-impl A for P { function scale(self: Self): i32 { return self.x; } }
-impl B for P { function scale(self: Self): i32 { return 100; } }
+impl A for P { function (self: Self) scale(): i32 { return self.x; } }
+impl B for P { function (self: Self) scale(): i32 { return 100; } }
 
 function twice[T: A](v: T): i32 { return v.scale() + v.scale(); }
 

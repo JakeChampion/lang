@@ -29,7 +29,7 @@ func TestSelfHostTwoReferenceTailReturns(t *testing.T) {
 
 const twoReferenceLifetime = `import "core/mem";
 struct TwoRefDropCell { p: usize }
-impl mem.Drop for TwoRefDropCell { function drop(self: Self): void { unsafe { __store_i64(self.p, __load_i64(self.p) + 1i64); } } }
+impl mem.Drop for TwoRefDropCell { function (self: Self) drop(): void { unsafe { __store_i64(self.p, __load_i64(self.p) + 1i64); } } }
 struct A { xs: string[], cell: TwoRefDropCell }
 struct B { label: string, cell: TwoRefDropCell }
 @noinline function records(a: A, b: B, n: i32): (A, B, boolean) { return (a, b, n % 2 == 0); }

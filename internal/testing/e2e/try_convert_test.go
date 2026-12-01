@@ -26,7 +26,7 @@ impl convert.TryFrom[i32, RangeError] for Small {
 }
 struct Celsius { deg: i32 }
 impl convert.TryInto[Small, RangeError] for Celsius {
-    function try_into(self: Self): Result[Small, RangeError] {
+    function (self: Self) try_into(): Result[Small, RangeError] {
         return Small.try_from(self.deg);
     }
 }

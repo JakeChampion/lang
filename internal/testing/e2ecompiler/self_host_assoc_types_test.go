@@ -13,12 +13,12 @@ var assocTypeCases = []struct {
 		name: "resolves to the impl's binding",
 		src: `trait Holder {
     type Item;
-    function get(self: Self): Self::Item;
+    function (self: Self) get(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Holder for IntBox {
     type Item = i32;
-    function get(self: Self): Self::Item { return self.v; }
+    function (self: Self) get(): Self::Item { return self.v; }
 }
 function main(): i32 {
     let b: IntBox = IntBox { v: 7 };
@@ -29,12 +29,12 @@ function main(): i32 {
 		name: "resolution is observable at a use site",
 		src: `trait Holder {
     type Item;
-    function get(self: Self): Self::Item;
+    function (self: Self) get(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Holder for IntBox {
     type Item = i32;
-    function get(self: Self): Self::Item { return self.v; }
+    function (self: Self) get(): Self::Item { return self.v; }
 }
 function main(): i32 {
     let b: IntBox = IntBox { v: 7 };
@@ -46,11 +46,11 @@ function main(): i32 {
 		name: "impl must bind every associated type",
 		src: `trait Holder {
     type Item;
-    function get(self: Self): Self::Item;
+    function (self: Self) get(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Holder for IntBox {
-    function get(self: Self): Self::Item { return self.v; }
+    function (self: Self) get(): Self::Item { return self.v; }
 }
 function main(): i32 { return 0; }`,
 	},
@@ -58,13 +58,13 @@ function main(): i32 { return 0; }`,
 		name: "impl may not bind one the trait does not declare",
 		src: `trait Holder {
     type Item;
-    function get(self: Self): Self::Item;
+    function (self: Self) get(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Holder for IntBox {
     type Item = i32;
     type Extra = i32;
-    function get(self: Self): Self::Item { return self.v; }
+    function (self: Self) get(): Self::Item { return self.v; }
 }
 function main(): i32 { return 0; }`,
 	},
@@ -72,12 +72,12 @@ function main(): i32 { return 0; }`,
 		name: "projection through a bounded generic",
 		src: `trait Holder {
     type Item;
-    function get(self: Self): Self::Item;
+    function (self: Self) get(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Holder for IntBox {
     type Item = i32;
-    function get(self: Self): Self::Item { return self.v; }
+    function (self: Self) get(): Self::Item { return self.v; }
 }
 function first[H: Holder](h: H): H::Item { return h.get(); }
 function main(): i32 {
@@ -89,12 +89,12 @@ function main(): i32 {
 		name: "unpinned associated type is not object-safe",
 		src: `trait Holder {
     type Item;
-    function get(self: Self): Self::Item;
+    function (self: Self) get(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Holder for IntBox {
     type Item = i32;
-    function get(self: Self): Self::Item { return self.v; }
+    function (self: Self) get(): Self::Item { return self.v; }
 }
 function take(h: dyn Holder): i32 { return 0; }
 function main(): i32 { return 0; }`,
@@ -103,12 +103,12 @@ function main(): i32 { return 0; }`,
 		name: "pinning the associated type restores object safety",
 		src: `trait Holder {
     type Item;
-    function get(self: Self): Self::Item;
+    function (self: Self) get(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Holder for IntBox {
     type Item = i32;
-    function get(self: Self): Self::Item { return self.v; }
+    function (self: Self) get(): Self::Item { return self.v; }
 }
 function take(h: dyn Holder[Item = i32]): i32 { return 0; }
 function main(): i32 { return 0; }`,
@@ -117,12 +117,12 @@ function main(): i32 { return 0; }`,
 		name: "a pinned dyn array element is object-safe",
 		src: `trait Holder {
     type Item;
-    function get(self: Self): Self::Item;
+    function (self: Self) get(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Holder for IntBox {
     type Item = i32;
-    function get(self: Self): Self::Item { return self.v; }
+    function (self: Self) get(): Self::Item { return self.v; }
 }
 function take(hs: dyn Holder[Item = i32][]): dyn Holder[Item = i32][] { return hs; }
 function main(): i32 {
@@ -134,12 +134,12 @@ function main(): i32 {
 		name: "an unpinned dyn array element is not object-safe",
 		src: `trait Holder {
     type Item;
-    function get(self: Self): Self::Item;
+    function (self: Self) get(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Holder for IntBox {
     type Item = i32;
-    function get(self: Self): Self::Item { return self.v; }
+    function (self: Self) get(): Self::Item { return self.v; }
 }
 function main(): i32 {
     let hs: dyn Holder[] = [IntBox { v: 4 }];
@@ -150,12 +150,12 @@ function main(): i32 {
 		name: "parametric impl binds its own type parameter",
 		src: `trait Carrier {
     type Ok;
-    function get(self: Self): Self::Ok;
+    function (self: Self) get(): Self::Ok;
 }
 struct Box[T] { v: T }
 impl[T] Carrier for Box[T] {
     type Ok = T;
-    function get(self: Self): Self::Ok { return self.v; }
+    function (self: Self) get(): Self::Ok { return self.v; }
 }
 function main(): i32 {
     let b: Box[i32] = Box { v: 7 };
@@ -166,12 +166,12 @@ function main(): i32 {
 		name: "parametric binding is observable at a use site",
 		src: `trait Carrier {
     type Ok;
-    function get(self: Self): Self::Ok;
+    function (self: Self) get(): Self::Ok;
 }
 struct Box[T] { v: T }
 impl[T] Carrier for Box[T] {
     type Ok = T;
-    function get(self: Self): Self::Ok { return self.v; }
+    function (self: Self) get(): Self::Ok { return self.v; }
 }
 function main(): i32 {
     let b: Box[i32] = Box { v: 7 };
@@ -183,11 +183,11 @@ function main(): i32 {
 		name: "parametric impl must bind the trait's associated type",
 		src: `trait Carrier {
     type Ok;
-    function get(self: Self): Self::Ok;
+    function (self: Self) get(): Self::Ok;
 }
 struct Box[T] { v: T }
 impl[T] Carrier for Box[T] {
-    function get(self: Self): Self::Ok { return self.v; }
+    function (self: Self) get(): Self::Ok { return self.v; }
 }
 function main(): i32 { return 0; }`,
 	},

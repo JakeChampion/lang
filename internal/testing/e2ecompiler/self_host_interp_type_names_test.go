@@ -22,11 +22,11 @@ function (r: Ring[T, N]) capacity(): i32 { return N; }
 struct Buf[const N: i32] { bytes: u8[] }
 function (b: Buf[N]) cap(): i32 { return N; }
 
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
 struct Rect { w: i32, h: i32 }
-impl Shape for Sq { function area(self: Sq): i32 { return self.s * self.s; } }
-impl Shape for Rect { function area(self: Rect): i32 { return self.w * self.h; } }
+impl Shape for Sq { function (self: Sq) area(): i32 { return self.s * self.s; } }
+impl Shape for Rect { function (self: Rect) area(): i32 { return self.w * self.h; } }
 
 function total(shapes: dyn Shape[]): i32 {
   let sum = 0;

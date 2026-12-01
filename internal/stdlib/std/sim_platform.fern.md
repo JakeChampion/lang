@@ -115,47 +115,47 @@ pub function (p: SimPlatform) with_trace(span: trace.Context): SimPlatform {
 ```fern
 <<5 impl platform.Platform for SimPlatform>>=
 impl platform.Platform for SimPlatform {
-  function log(self: SimPlatform, msg: string): void {
+  function (self: SimPlatform) log(msg: string): void {
     self.mock.record("log", msg);
   }
 
-  function now(self: SimPlatform): time.Timestamp {
+  function (self: SimPlatform) now(): time.Timestamp {
     self.mock.record("now", "");
     let d = time.duration_nanos(self.drv.clock_ns.get());
     return time.Timestamp { sec: d.sec, nsec: d.nsec };
   }
 
-  function instant(self: SimPlatform): time.Instant {
+  function (self: SimPlatform) instant(): time.Instant {
     self.mock.record("instant", "");
     return self.drv.now();
   }
 
-  function env(self: SimPlatform, name: string): Option[string] {
+  function (self: SimPlatform) env(name: string): Option[string] {
     self.mock.record("env", name);
     return self.mock.envs.get(name);
   }
 
-  function config(self: SimPlatform, name: string): Option[string] {
+  function (self: SimPlatform) config(name: string): Option[string] {
     self.mock.record("config", name);
     return self.mock.configs.get(name);
   }
 
-  function secret(self: SimPlatform, name: string): Option[string] {
+  function (self: SimPlatform) secret(name: string): Option[string] {
     self.mock.record("secret", name);
     return self.mock.secrets.get(name);
   }
 
-  function next_i32(self: SimPlatform): i32 {
+  function (self: SimPlatform) next_i32(): i32 {
     self.mock.record("next_i32", "");
     return self.drv.next_i32();
   }
 
-  function sleep(self: SimPlatform, d: time.Duration): void {
+  function (self: SimPlatform) sleep(d: time.Duration): void {
     self.mock.record("sleep", d.as_millis().to_string());
     let moved = self.drv.advance_to(self.drv.now().add(d));
   }
 
-  function http(self: SimPlatform, req: fetch.Request): Result[HttpResponse, fetch.FetchError] {
+  function (self: SimPlatform) http(req: fetch.Request): Result[HttpResponse, fetch.FetchError] {
     self.mock.record("http", req.method + " " + req.url);
     let drv = self.drv;
     let e = self.mock.envs;
@@ -163,25 +163,25 @@ impl platform.Platform for SimPlatform {
     return fetch.send_on(self.net, platform.traced(req, self.trace, (): i32 => drv.next_i32()), fetch.Policy { ...fetch.public_policy_via(proxies), jar: self.jar, allow: self.allow });
   }
 
-  function stat(self: SimPlatform, path: string): Result[FileStat, IoError] {
+  function (self: SimPlatform) stat(path: string): Result[FileStat, IoError] {
     return self.mock.stat(path);
   }
 
-  function peer(self: SimPlatform): Option[net.SocketAddr] {
+  function (self: SimPlatform) peer(): Option[net.SocketAddr] {
     return self.mock.peer();
   }
 
-  function deadline(self: SimPlatform): Option[time.Instant] {
+  function (self: SimPlatform) deadline(): Option[time.Instant] {
     self.mock.record("deadline", "");
     return self.deadline;
   }
 
-  function trace(self: SimPlatform): Option[trace.Context] {
+  function (self: SimPlatform) trace(): Option[trace.Context] {
     self.mock.record("trace", "");
     return self.trace;
   }
 
-  function cancelled(self: SimPlatform): boolean {
+  function (self: SimPlatform) cancelled(): boolean {
     self.mock.record("cancelled", "");
     return async.task_cancelled() || platform.passed(self.deadline, self.drv.now());
   }

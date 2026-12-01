@@ -13,8 +13,8 @@ function post(send msg: [i32]): i32 { return msg.len(); }
 struct Box { n: i32 }
 struct Pair[T] { a: T, b: T }
 struct Holder { c: Cell[i32] }
-trait Shape { function area(self: Self): i32; }
-impl Shape for Box { function area(self: Self): i32 { return self.n; } }
+trait Shape { function (self: Self) area(): i32; }
+impl Shape for Box { function (self: Self) area(): i32 { return self.n; } }
 @must_consume
 struct Ticket { id: i32 }
 function redeem(own t: Ticket): i32 { return t.id; }

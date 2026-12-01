@@ -10012,64 +10012,6 @@ func (c *checker) freshLambdaCannotReach(v ast.Expr, decl *ast.Var, s *scope) bo
 	return true
 }
 
-func (c *checker) typeHoldsView(t ast.Type, seen map[string]bool) bool {
-	switch v := t.(type) {
-	case ast.StrType, ast.SliceType:
-		return true
-	case ast.ArrayType:
-		return c.typeHoldsView(v.Elem, seen)
-	case ast.TupleType:
-		for _, e := range v.Elems {
-			if c.typeHoldsView(e, seen) {
-				return true
-			}
-		}
-	case ast.StructType:
-		if seen[v.Name] {
-			return false
-		}
-		seen[v.Name] = true
-		for _, a := range v.Args {
-			if c.typeHoldsView(a, seen) {
-				return true
-			}
-		}
-		if sd, ok := c.info.Structs[v.Name]; ok {
-			for _, f := range sd.Fields {
-				if c.typeHoldsView(f.Type, seen) {
-					return true
-				}
-			}
-		}
-	case ast.EnumType:
-		if seen[v.Name] {
-			return false
-		}
-		seen[v.Name] = true
-		for _, a := range v.Args {
-			if c.typeHoldsView(a, seen) {
-				return true
-			}
-		}
-		if ed, ok := c.info.Enums[v.Name]; ok {
-			for _, variant := range ed.Variants {
-				for _, pt := range variant.Payloads {
-					if c.typeHoldsView(pt, seen) {
-						return true
-					}
-				}
-			}
-		}
-	}
-	return false
-}
-
-func (c *checker) captureView(p ast.Position, name string, t ast.Type) {
-	if c.typeHoldsView(t, map[string]bool{}) {
-		c.errfCode(p, "E082", "closure captures %q, which holds a borrowed view: a function value's environment cannot carry a view — copy it into an owned value before the closure (`.to_owned()` on a `str`)", name)
-	}
-}
-
 func declArgs(params []string, args []ast.Type) map[string]ast.Type {
 	if len(params) == 0 || len(params) != len(args) {
 		return nil
@@ -13236,7 +13178,6 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 		if mySiblings[name] != "" {
 			return
 		}
-		c.captureView(fn.P, name, t)
 		captured[name] = t
 		captureOrder = append(captureOrder, name)
 	}
@@ -14097,7 +14038,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 								}
 								n.Callee = &ast.Ident{P: fa.P, Name: mangled}
 							} else {
-								c.errfCode(n.P, "E043", "%s.%s is a method; call it on a value (`v.%s(...)`), not on the type — only associated functions (no `self`) use `%s.%s(...)`",
+								c.errfCode(n.P, "E043", "%s.%s is a method; call it on a value (`v.%s(...)`), not on the type — only associated functions (no receiver) use `%s.%s(...)`",
 									demangle(tid.Name), fa.Field, fa.Field, demangle(tid.Name), fa.Field)
 								return nil
 							}
@@ -15330,7 +15271,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			case ast.LanesType:
 				c.errfCode(n.P, "E085", "a lambda cannot capture %q of type %s; a lane value lives only in a local, a parameter or a result", name, t)
 			default:
-				c.captureView(n.P, name, t)
 				captured[name] = t
 				captureOrder = append(captureOrder, name)
 			}

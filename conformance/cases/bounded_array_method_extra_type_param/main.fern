@@ -5,7 +5,7 @@ import "./lib";
 struct Rev { v: i32 }
 
 impl cmp.Ord for Rev {
-    function cmp(self: Rev, other: Rev): i32 {
+    function (self: Rev) cmp(other: Rev): i32 {
         return other.v.cmp(self.v);
     }
 }

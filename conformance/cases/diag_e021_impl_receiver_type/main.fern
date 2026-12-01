@@ -1,7 +1,7 @@
 
 
 trait Tr {
-  function d(self: i32): i32;
+  function (self: i32) d(): i32;
 }
 
 struct S {
@@ -9,7 +9,7 @@ struct S {
 }
 
 impl Tr for S {
-  function d(self: Self): i32 {
+  function (self: Self) d(): i32 {
     return self.v;
   }
 }

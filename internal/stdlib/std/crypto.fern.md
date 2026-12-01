@@ -103,8 +103,8 @@ import "core/ops";
 
 // An incremental message digest. Each update returns the next state.
 pub trait Digest {
-  function update(self: Self, chunk: [u8]): Self;
-  function finish(self: Self): u8[];
+  function (self: Self) update(chunk: [u8]): Self;
+  function (self: Self) finish(): u8[];
 }
 
 impl Digest for Md5 {}

@@ -10,8 +10,8 @@ import (
 
 func TestConcreteReceiverDoesNotBindMethodTypeParam(t *testing.T) {
 	cases := []struct{ name, src, display string }{
-		{"array", `trait Off { function off(self: Self): i32; }
-impl Off for i32 { function off(self: i32): i32 { return self; } }
+		{"array", `trait Off { function (self: Self) off(): i32; }
+impl Off for i32 { function (self: i32) off(): i32 { return self; } }
 function (xs: u8[]) total[T: Off](values: T[]): i32 { return values.len(); }
 function main(): i32 { let b: u8[] = [1 as u8]; return b.total([]); }`, "Array.total"},
 		{"view", `function (xs: [u8]) take[T](values: T[]): u8 { return xs[0]; }

@@ -836,7 +836,7 @@ pub function (m: PMap[K, V]) is_valid(): boolean {
 }
 
 impl[K: cmp.Hash + cmp.Eq, V: cmp.Eq] cmp.Eq for PMap[K, V] {
-  function eq(self: PMap[K, V], other: PMap[K, V]): boolean {
+  function (self: PMap[K, V]) eq(other: PMap[K, V]): boolean {
     if (self.len() != other.len()) {
       return false;
     }
@@ -862,13 +862,13 @@ impl[K: cmp.Hash + cmp.Eq, V: cmp.Eq] cmp.Eq for PMap[K, V] {
 
 // The sum does not depend on the order of the entries, so equal maps give equal hashes.
 impl[K: cmp.Hash, V: cmp.Hash] cmp.Hash for PMap[K, V] {
-  function hash(self: PMap[K, V]): i32 {
+  function (self: PMap[K, V]) hash(): i32 {
     return self.fold(17, (h: i32, k: K, v: V) => h + (k.hash() * 31 + v.hash()));
   }
 }
 
 impl[K: cmp.Display, V: cmp.Display] cmp.Display for PMap[K, V] {
-  function to_string(self: PMap[K, V]): string {
+  function (self: PMap[K, V]) to_string(): string {
     let out = "{";
     let ks = self.keys();
     let vs = self.values();

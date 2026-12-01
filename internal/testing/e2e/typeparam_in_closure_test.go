@@ -30,9 +30,9 @@ function f[T: Mk](y: T): i32 {
 function main(): i32 { return f[W](W { v: 2 }); }`, 39},
 }
 
-const typeParamInClosureDecls = `trait Mk { function make(): Self; function get(self: Self): i32; }
+const typeParamInClosureDecls = `trait Mk { function make(): Self; function (self: Self) get(): i32; }
 struct W { v: i32 }
-impl Mk for W { function make(): W { return W { v: 41 }; } function get(self: W): i32 { return self.v; } }`
+impl Mk for W { function make(): W { return W { v: 41 }; } function (self: W) get(): i32 { return self.v; } }`
 
 func TestTypeParamInClosure(t *testing.T) {
 	for _, tc := range typeParamInClosureCases {

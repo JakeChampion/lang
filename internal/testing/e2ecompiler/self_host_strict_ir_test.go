@@ -16,9 +16,9 @@ var strictIRCorpus = []struct {
 	want int
 }{
 	{"dyn-view-merged-past-its-source", `import "std/i32";
-trait Size { function size(self: Self): i32; }
+trait Size { function (self: Self) size(): i32; }
 struct P { a: str }
-impl Size for P { function size(self: P): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
+impl Size for P { function (self: P) size(): i32 { return self.a.len() * 10 + (self.a[0] as i32) - 97; } }
 function mk(n: i32): string {
     let s: string = "ab";
     let i: i32 = 0;

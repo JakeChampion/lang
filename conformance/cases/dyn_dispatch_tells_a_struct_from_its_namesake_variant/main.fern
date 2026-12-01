@@ -4,7 +4,7 @@
 import "std/i32";
 
 trait Named {
-  function name(self: Self): string;
+  function (self: Self) name(): string;
 }
 
 struct Square { side: i32 }
@@ -14,19 +14,19 @@ enum Shape { Square(i32), Empty }
 enum Tile { Square(i32), Blank }
 
 impl Named for Square {
-  function name(self: Self): string {
+  function (self: Self) name(): string {
     return "struct";
   }
 }
 
 impl Named for Shape {
-  function name(self: Self): string {
+  function (self: Self) name(): string {
     return "shape";
   }
 }
 
 impl Named for Tile {
-  function name(self: Self): string {
+  function (self: Self) name(): string {
     return "tile";
   }
 }

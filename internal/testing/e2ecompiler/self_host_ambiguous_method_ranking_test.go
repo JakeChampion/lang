@@ -13,8 +13,8 @@ func TestSelfHostAmbiguousMethodRankedByImports(t *testing.T) {
 	fern := buildFernCLIBin(t)
 	files := map[string]string{
 		"shape.fern": "pub struct P { v: i32 }\n",
-		"a.fern":     "import \"./shape\";\npub trait A { function scale(self: Self): i32; }\nimpl A for shape.P { function scale(self: Self): i32 { return self.v; } }\n",
-		"b.fern":     "import \"./shape\";\npub trait B { function scale(self: Self): i32; }\nimpl B for shape.P { function scale(self: Self): i32 { return self.v + 1; } }\n",
+		"a.fern":     "import \"./shape\";\npub trait A { function (self: Self) scale(): i32; }\nimpl A for shape.P { function (self: Self) scale(): i32 { return self.v; } }\n",
+		"b.fern":     "import \"./shape\";\npub trait B { function (self: Self) scale(): i32; }\nimpl B for shape.P { function (self: Self) scale(): i32 { return self.v + 1; } }\n",
 		"ab.fern":    "import \"./a\";\nimport \"./b\";\npub function both(): i32 { return 0; }\n",
 	}
 	cases := []struct {

@@ -3,27 +3,27 @@ import "core/ops";
 struct Bits { v: i32 }
 
 impl ops.Rem for Bits {
-  function rem(self: Bits, o: Bits): Bits { return Bits { v: self.v % o.v }; }
+  function (self: Bits) rem(o: Bits): Bits { return Bits { v: self.v % o.v }; }
 }
 
 impl ops.BitAnd for Bits {
-  function bitand(self: Bits, o: Bits): Bits { return Bits { v: self.v & o.v }; }
+  function (self: Bits) bitand(o: Bits): Bits { return Bits { v: self.v & o.v }; }
 }
 
 impl ops.BitOr for Bits {
-  function bitor(self: Bits, o: Bits): Bits { return Bits { v: self.v | o.v }; }
+  function (self: Bits) bitor(o: Bits): Bits { return Bits { v: self.v | o.v }; }
 }
 
 impl ops.BitXor for Bits {
-  function bitxor(self: Bits, o: Bits): Bits { return Bits { v: self.v ^ o.v }; }
+  function (self: Bits) bitxor(o: Bits): Bits { return Bits { v: self.v ^ o.v }; }
 }
 
 impl ops.Shl for Bits {
-  function shl(self: Bits, o: Bits): Bits { return Bits { v: self.v << o.v }; }
+  function (self: Bits) shl(o: Bits): Bits { return Bits { v: self.v << o.v }; }
 }
 
 impl ops.Shr for Bits {
-  function shr(self: Bits, o: Bits): Bits { return Bits { v: self.v >> o.v }; }
+  function (self: Bits) shr(o: Bits): Bits { return Bits { v: self.v >> o.v }; }
 }
 
 function wrap[T: ops.Rem](a: T, m: T): T {

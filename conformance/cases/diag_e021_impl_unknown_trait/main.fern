@@ -2,7 +2,7 @@
 struct V2 { x: i32 }
 
 impl Nope for V2 {
-  function f(self: Self): i32 {
+  function (self: Self) f(): i32 {
     return self.x;
   }
 }

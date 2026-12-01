@@ -13,19 +13,19 @@ var eqVerbCases = []struct {
 	main string
 	want int
 }{
-	{"contains", `pub trait Eq { function eq(self: Self, other: Self): boolean; }
+	{"contains", `pub trait Eq { function (self: Self) eq(other: Self): boolean; }
 struct P { v: i32 }
-impl Eq for P { function eq(self: Self, other: Self): boolean { return self.v == other.v; } }
+impl Eq for P { function (self: Self) eq(other: Self): boolean { return self.v == other.v; } }
 function contains[T: Eq](xs: T[], target: T): boolean { for x in xs { if (x.eq(target)) { return true; } } return false; }
 function main(): i32 { let xs: P[] = [P { v: 1 }, P { v: 2 }, P { v: 3 }]; let r = 0; if (contains(xs, P { v: 2 })) { r = r + 5; } if (!contains(xs, P { v: 9 })) { r = r + 2; } return r; }`, 7},
-	{"index-of", `pub trait Eq { function eq(self: Self, other: Self): boolean; }
+	{"index-of", `pub trait Eq { function (self: Self) eq(other: Self): boolean; }
 struct P { v: i32 }
-impl Eq for P { function eq(self: Self, other: Self): boolean { return self.v == other.v; } }
+impl Eq for P { function (self: Self) eq(other: Self): boolean { return self.v == other.v; } }
 function index_of[T: Eq](xs: T[], target: T): i32 { let i = 0; for x in xs { if (x.eq(target)) { return i; } i = i + 1; } return 0 - 1; }
 function main(): i32 { let xs: P[] = [P { v: 10 }, P { v: 20 }, P { v: 30 }]; return index_of(xs, P { v: 30 }) * 10 + (index_of(xs, P { v: 99 }) + 1); }`, 20},
-	{"distinct", `pub trait Eq { function eq(self: Self, other: Self): boolean; }
+	{"distinct", `pub trait Eq { function (self: Self) eq(other: Self): boolean; }
 struct P { v: i32 }
-impl Eq for P { function eq(self: Self, other: Self): boolean { return self.v == other.v; } }
+impl Eq for P { function (self: Self) eq(other: Self): boolean { return self.v == other.v; } }
 function contains[T: Eq](xs: T[], target: T): boolean { for x in xs { if (x.eq(target)) { return true; } } return false; }
 function distinct[T: Eq](xs: T[]): T[] { let out: T[] = []; for x in xs { if (!contains(out, x)) { out = out.append(x); } } return out; }
 function main(): i32 { let xs: P[] = [P { v: 1 }, P { v: 2 }, P { v: 1 }, P { v: 3 }, P { v: 2 }]; let d = distinct(xs); return d.len() * 10 + d[0].v + d[2].v; }`, 34},
@@ -70,7 +70,7 @@ func TestNativeEqVerbsArm64(t *testing.T) {
 func TestNativeEqVerbsModule(t *testing.T) {
 	src := `import "core/cmp" as cmp;
 struct P { v: i32 }
-impl cmp.Eq for P { function eq(self: Self, other: Self): boolean { return self.v == other.v; } }
+impl cmp.Eq for P { function (self: Self) eq(other: Self): boolean { return self.v == other.v; } }
 function main(): i32 {
     let xs = [10, 20, 30, 20];
     let a = 0; if (cmp.contains(xs, 30)) { a = 1; }       // 1

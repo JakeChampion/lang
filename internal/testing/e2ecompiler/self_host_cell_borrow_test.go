@@ -25,7 +25,7 @@ struct Err { msg: string, code: i32 }
 struct Clear { state: Cell[Option[Err]] }
 
 impl mem.Drop for Clear {
-    @noinline function drop(self: Self): void { self.state.set(None); }
+    @noinline function (self: Self) drop(): void { self.state.set(None); }
 }
 
 struct Counted { n: i32 }
@@ -33,19 +33,19 @@ struct Counted { n: i32 }
 @noinline function tally(n: i32): i32 { return n * 2; }
 
 impl mem.Drop for Counted {
-    @noinline function drop(self: Self): void { let k = tally(self.n); }
+    @noinline function (self: Self) drop(): void { let k = tally(self.n); }
 }
 
 struct Indirect { state: Cell[Option[Err]] }
 
 impl mem.Drop for Indirect {
-    @noinline function drop(self: Self): void { let k = clear(self.state); }
+    @noinline function (self: Self) drop(): void { let k = clear(self.state); }
 }
 
 struct Nested { state: Cell[Option[Err]] }
 
 impl mem.Drop for Nested {
-    @noinline function drop(self: Self): void { let inner = Clear { state: self.state }; }
+    @noinline function (self: Self) drop(): void { let inner = Clear { state: self.state }; }
 }
 
 @noinline function quiet(c: Cell[Option[Err]]): i32 {

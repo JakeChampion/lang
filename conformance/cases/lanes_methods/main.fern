@@ -5,39 +5,39 @@ import "std/f64";
 import "core/ops";
 
 trait Scale {
-  function scale(self: Self, k: f64): Self;
+  function (self: Self) scale(k: f64): Self;
   function unit(): Self;
-  function first(self: Self): f64;
-  function plus(self: Self, o: Self): Self;
+  function (self: Self) first(): f64;
+  function (self: Self) plus(o: Self): Self;
 }
 
 impl Scale for f64x2 {
-  function scale(self: f64x2, k: f64): f64x2 {
+  function (self: f64x2) scale(k: f64): f64x2 {
     return self * __f64x2_splat(k);
   }
   function unit(): f64x2 {
     return __f64x2_splat(1.0);
   }
-  function first(self: f64x2): f64 {
+  function (self: f64x2) first(): f64 {
     return __f64x2_lane(self, 0);
   }
 
-  function plus(self: f64x2, o: f64x2): f64x2 {
+  function (self: f64x2) plus(o: f64x2): f64x2 {
     return self + o;
   }
 }
 
 impl Scale for f32x4 {
-  function scale(self: f32x4, k: f64): f32x4 {
+  function (self: f32x4) scale(k: f64): f32x4 {
     return self * __f32x4_splat(k as f32);
   }
   function unit(): f32x4 {
     return __f32x4_splat(1.0);
   }
-  function first(self: f32x4): f64 {
+  function (self: f32x4) first(): f64 {
     return __f32x4_lane(self, 0) as f64;
   }
-  function plus(self: f32x4, o: f32x4): f32x4 {
+  function (self: f32x4) plus(o: f32x4): f32x4 {
     return self + o;
   }
 }

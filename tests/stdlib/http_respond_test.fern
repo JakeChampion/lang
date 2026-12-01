@@ -159,7 +159,7 @@ function test_respond_with_keeps_the_state(): test.TestOutcome {
 struct Boom { what: string }
 
 impl error.Error for Boom {
-  function message(self: Boom): string {
+  function (self: Boom) message(): string {
     return "boom: " + self.what;
   }
 }

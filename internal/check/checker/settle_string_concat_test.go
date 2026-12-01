@@ -8,8 +8,8 @@ import (
 )
 
 func TestSettleIntSkipsStringConcatArg(t *testing.T) {
-	const src = `trait Eq { function eq(self: Self, other: Self): boolean; }
-impl Eq for string { function eq(self: Self, other: Self): boolean { return self == other; } }
+	const src = `trait Eq { function (self: Self) eq(other: Self): boolean; }
+impl Eq for string { function (self: Self) eq(other: Self): boolean { return self == other; } }
 function find[T: Eq](xs: T[], target: T): i32 {
     let i: i32 = 0;
     while (i < xs.len()) {
@@ -49,8 +49,8 @@ function main(): i32 {
 }
 
 func TestSettleFloatSkipsStringConcatArg(t *testing.T) {
-	const src = `trait Eq { function eq(self: Self, other: Self): boolean; }
-impl Eq for string { function eq(self: Self, other: Self): boolean { return self == other; } }
+	const src = `trait Eq { function (self: Self) eq(other: Self): boolean; }
+impl Eq for string { function (self: Self) eq(other: Self): boolean { return self == other; } }
 function score[T: Eq](xs: T[], target: T): f64 {
     if (xs[0].eq(target)) { return 1.0; }
     return 0.0;

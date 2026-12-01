@@ -14,8 +14,8 @@ function id[T](x: T): T { return x; }
 struct Box[T] { v: T }
 function (b: Box[i32]) get(): i32 { return b.v; }
 
-trait Doubler { function dbl(self: Self): i32; }
-impl Doubler for i32 { function dbl(self: Self): i32 { return self * 2; } }
+trait Doubler { function (self: Self) dbl(): i32; }
+impl Doubler for i32 { function (self: Self) dbl(): i32 { return self * 2; } }
 
 function apply(f: (i32) => i32, x: i32): i32 { return f(x); }
 
