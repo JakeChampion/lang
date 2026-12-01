@@ -9095,9 +9095,23 @@ function view_recv_key(obj: ast.Expr, s: Scope): string {
     typeinfo.TypeUnion(u) => {
       return util.base_type_name(u.name);
     },
+    typeinfo.TypeArray(a) => {
+      if (!a.view) {
+        return "Array";
+      }
+    },
     _ => {}
   }
   return "";
+}
+
+// The key of the view summary of `fd`. A method of an array has the key that
+// `view_recv_key` gives to the type of its receiver.
+function view_decl_key(fd: parser.FuncDecl): string {
+  if (fd.receiver_type.len() > 0 && parser.receiver_namespace(fd.receiver_type) == "Array") {
+    return "Array." + fd.name;
+  }
+  return parser.decl_key(fd);
 }
 
 function view_callee(c: ast.ExprCall, s: Scope): ViewCallee {
@@ -9199,7 +9213,7 @@ function slc_of_call_result(e: ast.Expr): boolean {
   return false;
 }
 
-function slc_src_roots(e: ast.Expr, cur: Scope, params: string[], localarr: string[], tainted: string[], sums: ViewSum[], vix: ViewIndex): ViewRoots {
+function slc_src_roots(e: ast.Expr, cur: Scope, params: string[], localarr: string[], tainted: string[], held: string[], sums: ViewSum[], vix: ViewIndex): ViewRoots {
   match (e) {
     ast.ExprBytes(_) => {
       return ViewRoots { local: true, params: [] };
@@ -9208,34 +9222,137 @@ function slc_src_roots(e: ast.Expr, cur: Scope, params: string[], localarr: stri
       let none: string[] = [];
       return ViewRoots { local: true, params: none };
     },
+    ast.ExprStructLit(_) => {
+      return ViewRoots { local: true, params: [] };
+    },
+    ast.ExprTuple(_) => {
+      return ViewRoots { local: true, params: [] };
+    },
     ast.ExprSlice(s2) => {
       if (slc_owned_call_storage(s2.array, cur)) {
         return ViewRoots { local: true, params: [] };
       }
-      return slc_src_roots(s2.array, cur, params, localarr, tainted, sums, vix);
+      return slc_src_roots(s2.array, cur, params, localarr, tainted, held, sums, vix);
     },
     ast.ExprCall(c2) => {
+      if let Some(values) = slc_block_values(c2) {
+        let out = no_view_roots();
+        for value in values {
+          out = merge_view_roots(out, slc_src_roots(value, cur, params, localarr, tainted, held, sums, vix));
+        }
+        return out;
+      }
       if (slc_views_string(c2, cur)) {
         return slc_string_roots(call_receiver(c2), cur, params, localarr, tainted, sums, vix);
       }
-      return slc_call_roots(c2, cur, params, localarr, tainted, sums, vix);
+      return slc_call_roots(c2, cur, params, localarr, tainted, held, sums, vix);
     },
     ast.ExprIdent(id) => {
       if (name_in(id.name, params)) {
         let one: string[] = [];
         return ViewRoots { local: false, params: one.append(id.name) };
       }
-      if (name_in(id.name, localarr) || name_in(id.name, tainted)) {
+      if (name_in(id.name, localarr) || name_in(id.name, tainted) || name_in(id.name, held)) {
         let no: string[] = [];
         return ViewRoots { local: true, params: no };
       }
+    },
+    ast.ExprFieldAccess(fa) => {
+      return slc_part_src_roots(e, fa.obj, cur, params, localarr, tainted, held, sums, vix);
+    },
+    ast.ExprIndex(ix) => {
+      return slc_part_src_roots(e, ix.array, cur, params, localarr, tainted, held, sums, vix);
     },
     _ => {}
   }
   return no_view_roots();
 }
 
-function slc_call_roots(c: ast.ExprCall, cur: Scope, params: string[], localarr: string[], tainted: string[], sums: ViewSum[], vix: ViewIndex): ViewRoots {
+// The storage of a part of `holder`. A view part has the storage that it
+// views. Any other part is in the storage of its holder.
+function slc_part_src_roots(part: ast.Expr, holder: ast.Expr, cur: Scope, params: string[], localarr: string[], tainted: string[], held: string[], sums: ViewSum[], vix: ViewIndex): ViewRoots {
+  if (typeinfo.is_array_view(check_expr(part, cur))) {
+    return slc_expr_roots(part, cur, params, localarr, tainted, held, sums, vix);
+  }
+  return slc_src_roots(holder, cur, params, localarr, tainted, held, sums, vix);
+}
+
+// The values that a value block returns: the arms of an `if` or a `match`
+// expression, or the tail of a block. The parser lowers each of these to a
+// lambda that the expression calls at once.
+function slc_block_values(c: ast.ExprCall): Option[ast.Expr[]] {
+  let ast.ExprLambda(lm) = c.callee else {
+    return None;
+  };
+  if (!ow_value_block_call(c, lm)) {
+    return None;
+  }
+  let out: ast.Expr[] = [];
+  return Some(slc_returned_values(lm.body, out));
+}
+
+function slc_returned_values(stmts: ast.Stmt[], own out: ast.Expr[]): ast.Expr[] {
+  for st in stmts {
+    if let ast.StmtReturn(r) = st {
+      out = out.append(r.value);
+    } else if let ast.StmtIf(f) = st {
+      out = slc_returned_values(f.then_body, out);
+      out = slc_returned_values(f.else_body, out);
+    } else if let ast.StmtMatch(m) = st {
+      for arm in m.arms {
+        out = slc_returned_values(arm.body, out);
+      }
+    }
+  }
+  return out;
+}
+
+// A local array, struct or tuple that takes `value` owns local storage, unless
+// `value` only names places that are not local.
+function slc_owns_storage(ty: typeinfo.Type, value: ast.Expr, cur: Scope, params: string[], localarr: string[], tainted: string[], held: string[], sums: ViewSum[], vix: ViewIndex): boolean {
+  if (!slc_storage_type(ty)) {
+    return false;
+  }
+  if (!slc_names_places(value)) {
+    return true;
+  }
+  return slc_src_roots(value, cur, params, localarr, tainted, held, sums, vix).local;
+}
+
+function slc_storage_type(ty: typeinfo.Type): boolean {
+  if let typeinfo.TypeStruct(_) = ty {
+    return true;
+  }
+  return typeinfo.is_tuple(ty) || typeinfo.is_owned_array(ty);
+}
+
+// An initialiser that only names places: a name, a field or an element, or a
+// value block that gives one of these on each path.
+function slc_names_places(e: ast.Expr): boolean {
+  if let ast.ExprIdent(_) = e {
+    return true;
+  }
+  if let ast.ExprFieldAccess(_) = e {
+    return true;
+  }
+  if let ast.ExprIndex(_) = e {
+    return true;
+  }
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let Some(values) = slc_block_values(c) else {
+    return false;
+  };
+  for value in values {
+    if (!slc_names_places(value)) {
+      return false;
+    }
+  }
+  return values.len() > 0;
+}
+
+function slc_call_roots(c: ast.ExprCall, cur: Scope, params: string[], localarr: string[], tainted: string[], held: string[], sums: ViewSum[], vix: ViewIndex): ViewRoots {
   let out = no_view_roots();
   let callee = view_callee(c, cur);
   if (callee.key.len() == 0) {
@@ -9248,15 +9365,17 @@ function slc_call_roots(c: ast.ExprCall, cur: Scope, params: string[], localarr:
       out = merge_view_roots(out, slc_string_roots(callee.args[i], cur, params, localarr, tainted, sums, vix));
     } else if (flags[i] && slc_owned_call_storage(callee.args[i], cur)) {
       out = ViewRoots { local: true, params: out.params };
+    } else if (flags[i] && holds_view_aggregate(view_arg_type(c, i, callee.args[i], cur), cur)) {
+      out = merge_view_roots(out, slc_agg_roots(callee.args[i], view_arg_type(c, i, callee.args[i], cur), cur, params, localarr, tainted, held, sums, vix));
     } else if (flags[i]) {
-      out = merge_view_roots(out, slc_src_roots(callee.args[i], cur, params, localarr, tainted, sums, vix));
+      out = merge_view_roots(out, slc_src_roots(callee.args[i], cur, params, localarr, tainted, held, sums, vix));
     }
     i += 1;
   }
   return out;
 }
 
-function slc_expr_roots(e: ast.Expr, cur: Scope, params: string[], localarr: string[], tainted: string[], sums: ViewSum[], vix: ViewIndex): ViewRoots {
+function slc_expr_roots(e: ast.Expr, cur: Scope, params: string[], localarr: string[], tainted: string[], held: string[], sums: ViewSum[], vix: ViewIndex): ViewRoots {
   match (e) {
     ast.ExprArray(_) => {
       let none: string[] = [];
@@ -9272,13 +9391,20 @@ function slc_expr_roots(e: ast.Expr, cur: Scope, params: string[], localarr: str
       if (slc_owned_call_storage(sl.array, cur)) {
         return ViewRoots { local: true, params: [] };
       }
-      return slc_src_roots(sl.array, cur, params, localarr, tainted, sums, vix);
+      return slc_src_roots(sl.array, cur, params, localarr, tainted, held, sums, vix);
     },
     ast.ExprCall(c) => {
+      if let Some(values) = slc_block_values(c) {
+        let out = no_view_roots();
+        for value in values {
+          out = merge_view_roots(out, slc_expr_roots(value, cur, params, localarr, tainted, held, sums, vix));
+        }
+        return out;
+      }
       if (slc_views_string(c, cur)) {
         return slc_string_roots(call_receiver(c), cur, params, localarr, tainted, sums, vix);
       }
-      return slc_call_roots(c, cur, params, localarr, tainted, sums, vix);
+      return slc_call_roots(c, cur, params, localarr, tainted, held, sums, vix);
     },
     ast.ExprIdent(id) => {
       if (name_in(id.name, params)) {
@@ -9290,9 +9416,20 @@ function slc_expr_roots(e: ast.Expr, cur: Scope, params: string[], localarr: str
         return ViewRoots { local: true, params: no };
       }
     },
+    ast.ExprFieldAccess(fa) => {
+      return slc_holder_roots(fa.obj, cur, params, localarr, tainted, held, sums, vix);
+    },
+    ast.ExprIndex(ix) => {
+      return slc_holder_roots(ix.array, cur, params, localarr, tainted, held, sums, vix);
+    },
     _ => {}
   }
   return no_view_roots();
+}
+
+// The roots of the views that `holder` carries, for a view that is a part of it.
+function slc_holder_roots(holder: ast.Expr, cur: Scope, params: string[], localarr: string[], tainted: string[], held: string[], sums: ViewSum[], vix: ViewIndex): ViewRoots {
+  return slc_agg_roots(holder, check_expr(holder, cur), cur, params, localarr, tainted, held, sums, vix);
 }
 
 pub struct SlcWalk { diags: util.Diag[], viewed: string[] }
@@ -9327,7 +9464,7 @@ function slc_storage_depth(v: ast.StmtVar, cur: Scope, params: string[], after: 
   let vty = bound_type(v, cur);
   for up in 1..d.depth {
     let l = slc_lists_deeper(after, d, d.depth - up);
-    let found = slc_src_roots(v.init, cur, params, l.arrays, l.tainted, sums, vix).local || slc_expr_roots(v.init, cur, params, l.arrays, l.tainted, sums, vix).local;
+    let found = slc_src_roots(v.init, cur, params, l.arrays, l.tainted, l.held, sums, vix).local || slc_expr_roots(v.init, cur, params, l.arrays, l.tainted, l.held, sums, vix).local;
     if (found || holds_view_aggregate(vty, cur) && slc_agg_roots(v.init, vty, cur, params, l.arrays, l.tainted, l.held, sums, vix).local) {
       return d.depth - up + 1;
     }
@@ -9400,10 +9537,15 @@ function slc_walk(stmts: ast.Stmt[], fname: string, s: Scope, params: string[], 
     match (st) {
       ast.StmtAssign(a) => {
         out = util.append_diags(out, slc_store_diags(a, cur, params, localarr, tainted, held, sums, vix, dep));
+        if (!name_in(a.target, localarr) && !name_in(a.target, params) && cur.is_bound(a.target)
+          && slc_owns_storage(cur.lookup(a.target), a.value, cur, params, localarr, tainted, held, sums, vix)) {
+          localarr = localarr.append(a.target);
+          dep = SlcDepths { ...dep, arrays: dep.arrays.append(slc_var_depth(dep, a.target, params)) };
+        }
       },
       ast.StmtVar(v) => {
         if (typeinfo.is_array_view(var_declared_type(v, cur)) && typeinfo.is_owned_array(check_expr(v.init, cur))) {
-          if (slc_of_call_result(v.init) || slc_src_roots(v.init, cur, params, localarr, tainted, sums, vix).local) {
+          if (slc_of_call_result(v.init) || slc_src_roots(v.init, cur, params, localarr, tainted, held, sums, vix).local) {
             tainted = tainted.append(v.name);
           }
         }
@@ -9416,8 +9558,11 @@ function slc_walk(stmts: ast.Stmt[], fname: string, s: Scope, params: string[], 
             localarr = localarr.append(v.name);
           },
           _ => {
-            if (slc_expr_roots(v.init, cur, params, localarr, tainted, sums, vix).local) {
+            if (slc_expr_roots(v.init, cur, params, localarr, tainted, held, sums, vix).local) {
               tainted = tainted.append(v.name);
+            }
+            if (slc_owns_storage(bound_type(v, cur), v.init, cur, params, localarr, tainted, held, sums, vix)) {
+              localarr = localarr.append(v.name);
             }
           }
         }
@@ -9425,7 +9570,7 @@ function slc_walk(stmts: ast.Stmt[], fname: string, s: Scope, params: string[], 
       },
       ast.StmtReturn(r) => {
         if (ret_is_view) {
-          let roots = slc_expr_roots(r.value, cur, params, localarr, tainted, sums, vix);
+          let roots = slc_expr_roots(r.value, cur, params, localarr, tainted, held, sums, vix);
           viewed = merge_view_names(viewed, roots.params);
           if (roots.local) {
             out = out.append(slc_escape_diag(fname, r.line, r.col));
@@ -9732,10 +9877,10 @@ function slc_escape_diag(fname: string, line: i32, col: i32): util.Diag {
 // The roots of every `[T]` view a value of type `to` carries, directly or inside an aggregate.
 function slc_agg_roots(e: ast.Expr, to: typeinfo.Type, cur: Scope, params: string[], localarr: string[], tainted: string[], held: string[], sums: ViewSum[], vix: ViewIndex): ViewRoots {
   if (typeinfo.is_array_view(to)) {
-    return slc_expr_roots(e, cur, params, localarr, tainted, sums, vix);
+    return slc_expr_roots(e, cur, params, localarr, tainted, held, sums, vix);
   }
   if (is_type_variable(to)) {
-    return param_roots_only(slc_expr_roots(e, cur, params, localarr, tainted, sums, vix));
+    return param_roots_only(slc_expr_roots(e, cur, params, localarr, tainted, held, sums, vix));
   }
   if (!holds_view_aggregate(to, cur)) {
     return no_view_roots();
@@ -9743,7 +9888,20 @@ function slc_agg_roots(e: ast.Expr, to: typeinfo.Type, cur: Scope, params: strin
   if let ast.ExprIdent(id) = e {
     return held_roots(id.name, params, held);
   }
+  if let ast.ExprFieldAccess(fa) = e {
+    return slc_holder_roots(fa.obj, cur, params, localarr, tainted, held, sums, vix);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return slc_holder_roots(ix.array, cur, params, localarr, tainted, held, sums, vix);
+  }
   if let ast.ExprCall(c) = e {
+    if let Some(values) = slc_block_values(c) {
+      let out = no_view_roots();
+      for value in values {
+        out = merge_view_roots(out, slc_agg_roots(value, to, cur, params, localarr, tainted, held, sums, vix));
+      }
+      return out;
+    }
     if (!is_view_ctor(e, to, cur)) {
       return slc_agg_call_roots(c, cur, params, localarr, tainted, held, sums, vix);
     }
@@ -9768,7 +9926,7 @@ function slc_agg_call_roots(c: ast.ExprCall, cur: Scope, params: string[], local
       if (holds_view_aggregate(at, cur)) {
         out = merge_view_roots(out, slc_agg_roots(callee.args[i], at, cur, params, localarr, tainted, held, sums, vix));
       } else {
-        out = merge_view_roots(out, slc_src_roots(callee.args[i], cur, params, localarr, tainted, sums, vix));
+        out = merge_view_roots(out, slc_src_roots(callee.args[i], cur, params, localarr, tainted, held, sums, vix));
       }
     }
   }
@@ -34921,7 +35079,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
     let cscope = build_func_scope(cfn, st, stt, ut, methods, imports, call_impls, mod.trait_reqs);
     let cparams = view_positions(cfn);
     slc_functions = slc_functions.append(SlcFunction { scope: cscope, params: cparams });
-    slc_sums = slc_sums.append(ViewSum { key: parser.decl_key(cfn), flags: __alloc_bool(cparams.len()), fresh: false });
+    slc_sums = slc_sums.append(ViewSum { key: view_decl_key(cfn), flags: __alloc_bool(cparams.len()), fresh: false });
   }
   let slc_ix = view_index(slc_sums);
   let slc_calls: util.NameIndex[] = [];
@@ -35147,7 +35305,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
     if (e065_summarised(sfn, slc_functions[sfi].scope)) {
       e065_fns = e065_fns.append(sfn);
       e065_scopes = e065_scopes.append(slc_functions[sfi].scope);
-      e065_sums = e065_sums.append(ViewSum { key: parser.decl_key(sfn), flags: __alloc_bool(view_positions(sfn).len()), fresh: false });
+      e065_sums = e065_sums.append(ViewSum { key: view_decl_key(sfn), flags: __alloc_bool(view_positions(sfn).len()), fresh: false });
     }
   }
   let e065_ix = view_index(e065_sums);
