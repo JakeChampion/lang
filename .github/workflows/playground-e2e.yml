@@ -90,7 +90,10 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/test/playwright/package.json') }}
 
-      - uses: ./.github/actions/playwright-chromium
+      - name: Install the Playwright suite
+        working-directory: web/test/playwright
+        run: npm install
+      - uses: ./.github/actions/playwright-install
         with:
           working-directory: web/test/playwright
 

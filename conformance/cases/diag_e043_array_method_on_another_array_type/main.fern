@@ -1,0 +1,14 @@
+function (xs: i32[]) total(): i32 {
+  return xs.len();
+}
+
+function (xss: T[][]) rows(): i32 {
+  return xss.len();
+}
+
+function main(): i32 {
+  let names: string[] = ["a"];
+  let flat: i32[] = [1, 2];
+  let grid: i32[][] = [flat];
+  return names.total() + flat.rows() + flat.total() + grid.rows();
+}

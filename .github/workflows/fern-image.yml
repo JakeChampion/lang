@@ -100,8 +100,8 @@ jobs:
           FERN: ${{ github.workspace }}/bin/fern
       - uses: ./.github/actions/apt-install
         with:
-          packages: libpng-dev pkg-config
-          cache-name: libpng-dev
+          packages: libpng-dev libjpeg-dev pkg-config
+          cache-name: fern-image
       - name: Check sample transparency with offline libpng
         run: bash fern-image/scripts/test-png-transparency-reference.sh
       - name: Qualify QOI against the pinned reference codec
@@ -136,10 +136,6 @@ jobs:
       - run: ./fern-image/scripts/both-modes.sh ./fern-image/scripts/test-jpeg-quantization.sh
         env:
           FERN: ${{ github.workspace }}/bin/fern
-      - uses: ./.github/actions/apt-install
-        with:
-          packages: libjpeg-dev pkg-config
-          cache-name: libjpeg-dev
       - run: uv run --no-project python -m unittest discover -s fern-image/tests -p qualify_jpeg_entropy_writer_test.py
       - run: ./fern-image/scripts/both-modes.sh ./fern-image/scripts/test-jpeg-entropy-writer.sh
         env:
