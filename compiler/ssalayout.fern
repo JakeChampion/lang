@@ -10,7 +10,11 @@ function successor_table(f: ssa.SFunc, at: i32[]): i32[][] {
   let out: i32[][] = [];
   for b in f.blocks {
     let row: i32[] = [];
-    for id in ssa.successors(b.term) {
+    for which in 0..ssa.edge_count(b.term) {
+      let id = ssa.distinct_successor(b.term, which);
+      if (id < 0) {
+        continue;
+      }
       row = row.append(ssa.position_of(at, id));
     }
     out = out.append(row);

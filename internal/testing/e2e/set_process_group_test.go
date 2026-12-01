@@ -67,7 +67,8 @@ const setProcessGroupSource = `function main(): i32 {
 }
 `
 
-const setProcessGroupDeliverySource = `import "std/clock";
+const setProcessGroupDeliverySource = `import "std/signal";
+import "std/clock";
 function main(): i32 {
     let kid: i32 = proc_fork();
     if (kid < 0) { return 1; }
@@ -90,7 +91,7 @@ function main(): i32 {
     }
     // A negative pid names a process GROUP to kill(2), and this group exists
     // only because the two calls above made it.
-    match (signal_send(0 - kid, 9)) {
+    match (signal.send(0 - kid, 9)) {
         Ok(_) => {},
         Err(_) => { return 3; }
     }

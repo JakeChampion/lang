@@ -1,6 +1,7 @@
 import "std/i32";
 import "std/i64";
 import "std/u32";
+import "std/signal";
 
 function kind(e: IoError): string {
   match (e) {
@@ -146,7 +147,7 @@ function main(): i32 {
   let pr: i32 = priority();
   done("set_priority", set_priority(pr));
   print(f"process_alive(1): {process_alive(1)}");
-  done("signal_send 0", signal_send(1, 0));
+  done("signal_send 0", signal.send(1, 0));
   let r: ProcessResult = subprocess("/bin/echo", ["a", "b"], "");
   print(f"subprocess: [{r.stdout}] [{r.stderr}] {r.exit_code}");
   let r2: ProcessResult = subprocess("/bin/sh", ["-c", "cat; echo err >&2; exit 3"], "in");

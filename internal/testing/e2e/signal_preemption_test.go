@@ -13,7 +13,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const signalPreemptionSource = `import "std/i32";
+const signalPreemptionSource = `import "std/signal";
+import "std/i32";
 import "std/i64";
 
 function work(round: i32): i32 {
@@ -32,14 +33,14 @@ function work(round: i32): i32 {
 
 function main(): i32 {
     let usr1: i32 = 10;
-    if (signal_catch(usr1) != 0) { return 2; }
+    if (signal.catch(usr1) != 0) { return 2; }
     print("ready");
     let sum: i64 = 0;
     let taken: i32 = 0;
     let round: i32 = 0;
     while (round < 20000) {
         sum = sum + (work(round) as i64);
-        if (signal_taken(usr1)) { taken = taken + 1; }
+        if (signal.taken(usr1)) { taken = taken + 1; }
         round = round + 1;
     }
     print(f"sum={sum}");

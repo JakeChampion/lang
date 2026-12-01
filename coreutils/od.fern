@@ -448,6 +448,9 @@ function count_arg(value: string, opt: string): u64 {
     gnu.error("invalid suffix in " + opt + " argument " + gnu.quote(value));
     exit(1);
   }
+  if (v == 0 as u64 && !over) {
+    return v;
+  }
   let scaled = if (over || status != 0) { None } else { v.checked_mul(mul) };
   match (scaled) {
     Some(n) => {
