@@ -1393,7 +1393,7 @@ function chars_of(t: u8[]): u8[][] {
   let out: u8[][] = [];
   let k = 0;
   while (k < t.len()) {
-    let n = bre.utf8_decode(t, k).1;
+    let n = bre.mb_decode(t, k).1;
     out = out.append(__bytes_range(t, k, k + n));
     k += n;
   }
@@ -1403,7 +1403,7 @@ function chars_of(t: u8[]): u8[][] {
 function translate_chars(h: usize, ps: u8[], pairs: u8[][]): u8[] {
   let k = 0;
   while (k < ps.len()) {
-    let n = bre.utf8_decode(ps, k).1;
+    let n = bre.mb_decode(ps, k).1;
     let j = 0;
     while (j < pairs.len() && !same_bytes(pairs[j], ps, k, n)) {
       j += 2;
@@ -3092,7 +3092,7 @@ function push_text_utf8(h: usize, t: u8[], lo: i32, hi: i32, cs0: Cased): Cased 
   let cs = cs0;
   let k = lo;
   while (k < hi) {
-    let d = bre.utf8_decode(t, k);
+    let d = bre.mb_decode(t, k);
     if (d.0 < 0 || k + d.1 > hi) {
       buf_push_byte(h, t[k] as i32);
       cs = Cased { ...cs, once: CASE_ASIS };
