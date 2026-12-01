@@ -11774,6 +11774,7 @@ function ssa_widening_mul(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): 
   return s.write("    " + mnem + " " + ssa_operand(reg_of, y, s) + "\n");
 }
 
+// `first`: the select starts its run, so it makes the flags that the run reads.
 struct SelectCond { fu: SsaFuse, first: boolean }
 
 // Whether the instruction at ii is a select that takes the flags of the compare
@@ -11783,12 +11784,12 @@ function ssa_feeds_select(fr: SsaFrame, blk: ssa.SBlock, ii: i32): boolean {
 }
 
 function ssa_select_fuse(fv: FuseView, blk: ssa.SBlock, ii: i32): SelectCond {
-  let none = SelectCond { fu: ssa_no_fuse(), first: false };
   if (!ssa.select_at(blk, ii)) {
-    return none;
+    return SelectCond { fu: ssa_no_fuse(), first: true };
   }
   let c = blk.insts[ii].args[0];
   let run = ssa.select_run(blk, ii);
+  let none = SelectCond { fu: ssa_no_fuse(), first: ii == run[0] };
   if (run[0] < 1 || fv.uses[c] != run[1] - run[0]) {
     return none;
   }
@@ -11815,7 +11816,7 @@ function ssa_select(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, sc: SelectCond,
       s = ssa_fused_test_emit(fr, reg_of, sc.fu, "", s);
     }
     cc = ir_cmp_jcc(sc.fu.tag, true);
-  } else {
+  } else if (sc.first) {
     s = ssa_read(reg_of, ins.args[0], "%r11", s);
     let c = ssa_src(reg_of, ins.args[0], "%r11");
     s = ssa_test_rr(s, 64, c, c);
