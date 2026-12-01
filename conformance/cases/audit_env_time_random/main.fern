@@ -1,5 +1,6 @@
 import "core/int";
 import "std/rand";
+import "std/clock";
 
 
 
@@ -17,7 +18,7 @@ function main(): i32 {
         None => {}
     }
 
-    if (now_unix_ms() <= 1600000000000) { print("FAIL now"); return 12; }
+    if (clock.unix_millis() <= 1600000000000) { print("FAIL now"); return 12; }
 
     if (rand.bytes(16).len() != 16) { print("FAIL randbytes"); return 14; }
 

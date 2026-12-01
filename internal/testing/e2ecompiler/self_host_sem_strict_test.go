@@ -68,9 +68,10 @@ func TestSelfHostSemIRStrict(t *testing.T) {
 		t.Fatalf("an async function: exit %d\n%s", code, out)
 	}
 
-	helpers := `function main(): i32 {
+	helpers := `import "std/clock";
+function main(): i32 {
     let ids: u32 = geteuid() + getegid() + getuid() + getgid();
-    let t: i64 = monotonic_ns() + now_unix_ms() + now_ns();
+    let t: i64 = clock.monotonic_nanos() + clock.unix_millis() + clock.unix_nanos();
     if (t < 0 || ids == 4294967295 as u32) { return 1; }
     match (termios_get(99)) {
         Ok(words) => { return words.len(); },

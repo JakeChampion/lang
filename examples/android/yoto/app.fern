@@ -24,6 +24,7 @@ import "./native_tools";
 import "./audio_picker";
 import "./tools_panel" as panel_tools;
 import "std/string";
+import "std/clock";
 
 const LISTENER: string = "dev.fern.storydeck.PhoneListener";
 
@@ -599,7 +600,7 @@ function app_main(ctx: usize): usize {
   }).with_effects((m: deck.Model): deck.Model => {
     wifi_only.set(m.playback_tools.saved.wifi_only);
     let next = pin_shortcut(ctx, native_action(ctx, initial.effects(m), recorder, picker));
-    let now = monotonic_ns();
+    let now = clock.monotonic_nanos();
     if (now >= wifi_check.get()) {
       wifi_check.set(now + 1000000000i64);
       next = deck.with_wifi(next, native_tools.on_wifi(ctx));

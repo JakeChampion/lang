@@ -120,14 +120,14 @@ struct Rendered {
 }
 
 function (state: Stats) render(z: i32, x: i64, y: i64, key: Option[string]): Result[Rendered, fractal.RenderError] {
-  let started_ns = now_ns();
+  let started_ns = clock.unix_nanos();
   state.active.set(state.active.get() + 1);
   let next_yield = cell_new(0i64);
   let result = fractal.render_cancellable(z, x, y, (): boolean => request_stopped(state, key, next_yield));
   state.active.set(state.active.get() - 1);
   forget_cancel(state, key);
   let tile = result?;
-  let elapsed_ns = now_ns() - started_ns;
+  let elapsed_ns = clock.unix_nanos() - started_ns;
   state.tiles.set(state.tiles.get() + 1);
   state.iterations.set(state.iterations.get() + tile.iterations);
   state.render_ns.set(state.render_ns.get() + elapsed_ns);
@@ -220,7 +220,7 @@ function session(state: Stats, session_id: string): websocket.Handlers {
   return websocket.Handlers {
     open: (connection: websocket.Conn): void => {
       state.sockets.set(state.sockets.get() + 1);
-      let sent = connection.send_text(state.view(now_unix_ms()).to_json());
+      let sent = connection.send_text(state.view(clock.unix_millis()).to_json());
     },
     message: (connection: websocket.Conn, message: websocket.Message): void => on_message(state, session_id, connection, message),
     drain: (connection: websocket.Conn): void => {},
@@ -348,8 +348,8 @@ function forget_cancel(state: Stats, key: Option[string]): void {
 }
 
 function request_stopped(state: Stats, key: Option[string], next_yield: Cell[i64]): boolean {
-  if (async.in_task() && now_ns() >= next_yield.get()) {
-    next_yield.set(now_ns() + 4000000);
+  if (async.in_task() && clock.unix_nanos() >= next_yield.get()) {
+    next_yield.set(clock.unix_nanos() + 4000000);
     let ready = async.wait_any([], Some(clock.instant().add(time.duration_millis(1))));
   }
   if (async.task_cancelled()) {
@@ -442,7 +442,7 @@ pub function mounted_routes[P: platform.Platform](state: Stats, web: string, sou
 
 function main(): i32 {
   let (binary_bytes, version) = own_binary();
-  let state = stats(hex6(rand.next_i32()), now_unix_ms(), binary_bytes, version);
+  let state = stats(hex6(rand.next_i32()), clock.unix_millis(), binary_bytes, version);
   match (source.load(".")) {
     Ok(sources) => {
       let handler = mounted_routes[platform.Host](state, "web", sources).handler();

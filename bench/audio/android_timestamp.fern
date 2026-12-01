@@ -6,6 +6,7 @@ import "std/video/playback_clock";
 import "std/video/frame";
 import "std/bench";
 import "std/option";
+import "std/clock";
 
 @import("libmediandk.so", "mock_mode")
 function mode(value: i32): void;
@@ -36,7 +37,7 @@ function synchronize(own p: player.Player, channels: i32): player.Tick {
 function measure(own p: player.Player, channels: i32, unavailable: boolean, rounds: i32): player.Player {
   audio_mode(if (unavailable) { 2 } else { 1 });
   let allocations = bench.alloc_count();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   for _ in 0..rounds {
     let next = synchronize(p, channels);
     if let player.Failure(_) = next.event {
@@ -44,7 +45,7 @@ function measure(own p: player.Player, channels: i32, unavailable: boolean, roun
     }
     p = next.player;
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let count = bench.allocs_after(allocations);
   if (audio_calls() != rounds || p.decoder.scratch == 0 as usize || p.pending.is_some()) {
     exit(5);

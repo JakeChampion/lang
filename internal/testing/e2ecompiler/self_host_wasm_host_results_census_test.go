@@ -35,9 +35,9 @@ func TestSelfHostWasmHostResultsBalanceTheCensus(t *testing.T) {
 		{"read_dir_ino", "function main(): i32 {\n" + loop(`    match (read_dir_ino("d")) { Ok(es) => { if (es.len() != 33 || es[0].name.len() == 0) { return 1; } }, Err(_) => { return 2; } }`), true},
 		{"read_dir_missing", "function main(): i32 {\n" + loop(`    match (read_dir("absent")) { Ok(_) => { return 1; }, Err(_) => {} }`), true},
 		{"read_dir_ino_missing", "function main(): i32 {\n" + loop(`    match (read_dir_ino("absent")) { Ok(_) => { return 1; }, Err(_) => {} }`), true},
-		{"env", "function main(): i32 {\n" + loop(`    match (env("FERN_CENSUS_VALUE")) { Some(v) => { if (v != "a value longer than a word") { return 1; } }, None => { return 2; } }
+		{"env", "import \"std/clock\";\nfunction main(): i32 {\n" + loop(`    match (env("FERN_CENSUS_VALUE")) { Some(v) => { if (v != "a value longer than a word") { return 1; } }, None => { return 2; } }
     match (env("FERN_CENSUS_ABSENT")) { Some(_) => { return 3; }, None => {} }
-    if (now_ns() <= 0 as i64 || now_unix_ms() <= 0 as i64) { return 4; }`), true},
+    if (clock.unix_nanos() <= 0 as i64 || clock.unix_millis() <= 0 as i64) { return 4; }`), true},
 		{"reader", "function main(): i32 {\n" + loop(`    match (open_reader("d/fff")) { Ok(r) => { match (r.read_chunk(8)) { Ok(_) => {}, Err(_) => { return 1; } } match (r.close()) { Ok(_) => {}, Err(_) => { return 2; } } }, Err(_) => { return 3; } }`), true},
 		{"args", "function main(): i32 {\n" + loop(`    if (args().len() < 1) { return 1; }`), true},
 		{"environ", "function main(): i32 {\n" + loop(`    if (environ().len() < 1) { return 1; }`), true},

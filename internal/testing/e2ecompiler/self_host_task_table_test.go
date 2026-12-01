@@ -8,21 +8,22 @@ import (
 // A task id comes off a free list, and a finished task goes back on it, so a
 // new task costs the same with 40,000 tasks alive as with none. The program exits with the ratio of the two
 // costs, capped at 100.
-const taskTableProgram = `import "std/async";
+const taskTableProgram = `import "std/clock";
+import "std/async";
 
 function work(n: i32): i32 {
   return n;
 }
 
 function churn(rounds: i32): i64 {
-  let start: i64 = monotonic_ns();
+  let start: i64 = clock.monotonic_nanos();
   for i in 0..rounds {
     match (async.task_start(async.task_new(() => work(i)))) {
       Done(_) => {},
       Suspended(_) => {}
     }
   }
-  return monotonic_ns() - start;
+  return clock.monotonic_nanos() - start;
 }
 
 function main(): i32 {

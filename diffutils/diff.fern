@@ -11,6 +11,7 @@ import "../coreutils/lib/timefmt";
 import "../coreutils/lib/filetype";
 import "../coreutils/lib/bre";
 import "../coreutils/lib/fnmatch";
+import "std/clock";
 
 const EXIT_DIFFER: i32 = 1;
 
@@ -906,7 +907,7 @@ function stdin_side(name: string): Side {
           }
         }
       }
-      let now = now_ns();
+      let now = clock.unix_nanos();
       s = FileStat { ...s, mtime: now / 1000000000i64, mtime_nsec: now % 1000000000i64 };
       return Side { name: name, kind: K_STDIN, st: s, err: 0, err_text: "" };
     },

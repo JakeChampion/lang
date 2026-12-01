@@ -81,7 +81,7 @@ func TestFipAdmitsNonAllocatingBuiltins(t *testing.T) {
 		`__count_byte(s, 44)`, `__count_byte_bytes(set, 44)`, `__count_below_u64(ws, y)`, `__crc32_cksum_array(0, set)`, `__crc32_ieee_array(0, set)`, `__sum_bytes_array(set)`, `__bsd_sum_bytes(set, 0)`, `__sum_bytes(s)`, `__scan_set(s, 0, set)`, `__scan_masks(s, 0, set)`, `__scan_masks_bytes(set, 0, set)`, `__scan_set_bytes(set, 0, set)`, `__count_runs_bytes(set, 0, set)`, `__bsd_sum(s, 0)`,
 		`__count_runs(s, 0, set)`, `__crc32_cksum(0, s)`, `__str_hash(s, 0)`,
 		`__clz32(x)`, `__ctz32(x)`, `__popcount32(x)`, `__clz64(y)`, `__ctz64(y)`, `__popcount64(y)`, `(__mulhi_u64(y, y) as i32)`,
-		`__ptr_width()`, `(__heap_bump_bytes() as i32)`, `(__heap_alloc_count() as i32)`, `(monotonic_ns() as i32)`,
+		`__ptr_width()`, `(__heap_bump_bytes() as i32)`, `(__heap_alloc_count() as i32)`,
 		`(__f64x2_lane(__f64x2_of(1.0, 2.0), 1) as i32)`, `(__f64x2_lane(__f64x2_splat(3.0), 0) as i32)`,
 		`__f64x2_bitmask(__f64x2_lt(__f64x2_of(1.0, 2.0), __f64x2_splat(2.0)))`,
 		`__f64x2_bitmask(__f64x2_ne(__f64x2_of(1.0, 2.0), __f64x2_splat(2.0)))`, `__f32x4_bitmask(v)`,

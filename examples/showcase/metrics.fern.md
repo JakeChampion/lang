@@ -119,7 +119,7 @@ Handler time ends when a handler returns a response. It does not include the lif
 <<Record HTTP requests>>=
 pub function state(canvases: mosaic.State, games: rally.State, fractals: fractal.Stats, arena: gather.State, voxels: blockyard.State, studios: studio.State, lab_state: labs.State): State {
   return State {
-    instance: fractals.instance, started: now_ns(), requests: cell_new(0 as i64), client_errors: cell_new(0 as i64), server_errors: cell_new(0 as i64),
+    instance: fractals.instance, started: clock.unix_nanos(), requests: cell_new(0 as i64), client_errors: cell_new(0 as i64), server_errors: cell_new(0 as i64),
     recent: cell_new([] as Request[]), sampled: cell_new(0 as i64), ticks: cell_new(None as Option[i64]), memory: cell_new(None as Option[Memory]), canvases: canvases, games: games, fractal: fractals, arena: arena, voxels: voxels, studios: studios, labs: lab_state,
   };
 }
@@ -132,7 +132,7 @@ pub function record(state: State, req: HttpRequest, response: HttpResponse, star
   if (response.status >= 500) {
     state.server_errors.set(state.server_errors.get() + 1);
   }
-  let recent = state.recent.get().append(Request { method: req.method, path: common.path(req).take(120), status: response.status, elapsed_us: (now_ns() - started) / 1000, at_ms: now_unix_ms() });
+  let recent = state.recent.get().append(Request { method: req.method, path: common.path(req).take(120), status: response.status, elapsed_us: (clock.unix_nanos() - started) / 1000, at_ms: clock.unix_millis() });
   if (recent.len() > 32) {
     recent = recent.drop(1);
   }
@@ -196,7 +196,7 @@ function file_number(primary: string, fallback: string): Option[i64] {
 }
 
 function measure(state: State): Memory {
-  let now = now_ns();
+  let now = clock.unix_nanos();
   if (now - state.sampled.get() < 500000000) {
     if let Some(memory) = state.memory.get() {
       return memory;
@@ -247,7 +247,7 @@ pub function snapshot(state: State): Snapshot {
   }
   return Snapshot {
     studio_connections: state.studios.live.listeners.get().len(), studio_projects: state.studios.projects.get().len(), factory_units: units, factory_refined: refined,
-    instance: state.instance, at_ms: now_unix_ms(), uptime_ms: (now_ns() - state.started) / 1000000,
+    instance: state.instance, at_ms: clock.unix_millis(), uptime_ms: (clock.unix_nanos() - state.started) / 1000000,
     requests: state.requests.get(), client_errors: state.client_errors.get(), server_errors: state.server_errors.get(),
     allocations_total: __heap_alloc_count(), arena_bytes: __heap_bump_bytes(), memory: measure(state), recent: state.recent.get(),
     arena_players: state.arena.count.get(), voxel_players: blockyard.participants(state.voxels), voxel_blocks: blockyard.edited_blocks(state.voxels), game_rooms: state.games.rooms.get().len(), canvas_rooms: state.canvases.rooms.get().len(), strokes: strokes, websocket_messages: state.labs.inputs.get() + state.studios.inputs.get() + state.games.messages.get() + state.arena.inputs.get() + blockyard.inputs(state.voxels), websocket_connections: peers, rendered_tiles: state.fractal.tiles.get(), active_renders: state.fractal.active.get(),

@@ -8,24 +8,25 @@ import (
 	"testing"
 )
 
-const sleepNsSelfHostSource = `function main(): i32 {
-    let t0: i64 = monotonic_ns();
+const sleepNsSelfHostSource = `import "std/clock";
+function main(): i32 {
+    let t0: i64 = clock.monotonic_nanos();
     sleep_ns(200000 as i64);
-    let d0: i64 = monotonic_ns() - t0;
+    let d0: i64 = clock.monotonic_nanos() - t0;
     if (d0 < (200000 as i64)) { return 1; }
 
-    let t1: i64 = monotonic_ns();
+    let t1: i64 = clock.monotonic_nanos();
     sleep_ns(30000000 as i64);
-    let d1: i64 = monotonic_ns() - t1;
+    let d1: i64 = clock.monotonic_nanos() - t1;
     if (d1 < (30000000 as i64)) { return 2; }
 
     let zero: i64 = 0 as i64;
     let neg: i64 = zero - (5 as i64);
-    let t2: i64 = monotonic_ns();
+    let t2: i64 = clock.monotonic_nanos();
     sleep_ns(zero);
     sleep_ns(neg);
     sleep_ns(0);
-    let d2: i64 = monotonic_ns() - t2;
+    let d2: i64 = clock.monotonic_nanos() - t2;
     if (d2 > (500000000 as i64)) { return 3; }
     return 0;
 }`

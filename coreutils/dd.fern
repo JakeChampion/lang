@@ -8,6 +8,7 @@ import "std/signal";
 import "std/errno";
 import "./lib/gnu";
 import "./lib/signals";
+import "std/clock";
 
 function op_names(): string[] {
   return ["bs", "cbs", "conv", "count", "ibs", "if", "iflag", "iseek", "obs", "of", "oflag", "oseek", "seek", "skip", "status"];
@@ -866,7 +867,7 @@ function info_poll(info: i32, c: Counts, truncated: i64, s: Settings, started: i
   if (progressed) {
     eprint("");
   }
-  report(Counts { ...c, truncated: truncated }, s, (monotonic_ns() - started) as f64 / 1000000000.0);
+  report(Counts { ...c, truncated: truncated }, s, (clock.monotonic_nanos() - started) as f64 / 1000000000.0);
   return false;
 }
 
@@ -887,7 +888,7 @@ function stop_now(st: Stop, c: Counts, progressed: boolean): void {
   if (progressed) {
     eprint("");
   }
-  report(c, st.s, (monotonic_ns() - st.started) as f64 / 1000000000.0);
+  report(c, st.s, (clock.monotonic_nanos() - st.started) as f64 / 1000000000.0);
   signals.die_of(st.intr);
 }
 
@@ -972,7 +973,7 @@ function copy(r: Reader, k0: Sink, s: Settings, bs_given: boolean, in_name: stri
       oc = cache_spent(oc);
     }
     if (s.status == status_progress()) {
-      let now = monotonic_ns();
+      let now = clock.monotonic_nanos();
       if (now - last_tick >= 1000000000 as i64) {
         last_tick = now;
         progress_line(k.c.bytes, whole_seconds(now - started));
@@ -1601,7 +1602,7 @@ pub function main(): i32 {
   if (intr > 0) {
     signal.catch_interrupting(intr);
   }
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let stop = Stop { intr: intr, s: s, started: started };
   if (!skip_input(r, s, stop)) {
     exit(1);
@@ -1644,7 +1645,7 @@ pub function main(): i32 {
     stop_now(stop, run.c, run.progressed);
   }
   let progressed = info_poll(info, run.c, run.c.truncated, s, started, run.progressed);
-  let secs = (monotonic_ns() - started) as f64 / 1000000000.0;
+  let secs = (clock.monotonic_nanos() - started) as f64 / 1000000000.0;
   if (progressed) {
     eprint("");
   }

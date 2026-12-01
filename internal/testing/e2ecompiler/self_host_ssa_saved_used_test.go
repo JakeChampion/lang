@@ -134,9 +134,10 @@ func TestSelfHostSSARuntimeClockEntries(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "clock.fern")
-	const program = `function main(): i32 {
-    let start = monotonic_ns();
-    let end = monotonic_ns();
+	const program = `import "std/clock";
+function main(): i32 {
+    let start = clock.monotonic_nanos();
+    let end = clock.monotonic_nanos();
     if (end < start) { return 1; }
     return 0;
 }

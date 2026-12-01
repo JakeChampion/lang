@@ -24,7 +24,7 @@ var traitDefaultCases = []traitDefaultCase{
 	{"net", "tcp_pollable", `tcp_pollable(1);`, "", nil},
 	{"random", "random_i32", `rand.next_i32();`, "import \"std/rand\";\n", []string{"rand__next_i32"}},
 	{"subprocess", "subprocess", `subprocess("/bin/true", [], "");`, "", nil},
-	{"time", "now_unix_ms", `now_unix_ms();`, "", nil},
+	{"time", "now_unix_ms", `clock.unix_millis();`, "import \"std/clock\";\n", []string{"clock__unix_millis"}},
 }
 
 func pkgByDir(dirs ...string) func(string) string {

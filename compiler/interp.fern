@@ -20,6 +20,7 @@ import "std/utf8";
 import "std/f64";
 import "std/rand";
 import "std/string";
+import "std/clock";
 
 pub struct VInt { v: i32, is_char: boolean, is_byte: boolean }
 
@@ -3730,9 +3731,9 @@ function call_host_wait(name: string, args: Value[]): Value {
 
 function call_host_clock(name: string, args: Value[]): Value {
   return match (name) {
-    "now_unix_ms" => v_int64(now_unix_ms()),
-    "now_ns" => v_int64(now_ns()),
-    "monotonic_ns" => v_int64(monotonic_ns()),
+    "now_unix_ms" => v_int64(clock.unix_millis()),
+    "now_ns" => v_int64(clock.unix_nanos()),
+    "monotonic_ns" => v_int64(clock.monotonic_nanos()),
     "clock_resolution" => v_int64(clock_resolution()),
     "clock_set" => void_result_value(clock_set(arg_i64(args, 0), arg_i64(args, 1))),
     _ => v_err("undefined function: " + name),

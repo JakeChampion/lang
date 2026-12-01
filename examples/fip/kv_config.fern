@@ -7,6 +7,7 @@ import "std/bench";
 import "std/i32";
 import "std/i64";
 import "std/string";
+import "std/clock";
 
 struct RunReport {
   samples: i64[],
@@ -75,7 +76,7 @@ function export_core(db: kv_config_core.Db): void {
 function run_core(c: kv_workload.Config): i32 {
   let startup_mark = bench.alloc_count();
   let startup_fresh = bench.bump_bytes();
-  let startup = monotonic_ns();
+  let startup = clock.monotonic_nanos();
   let tape = kv_workload.build(c);
   let samples = __alloc_i64(c.turns);
   let Some(db) = kv_config_core.new_db(c.capacity, c.key_bytes, c.value_bytes, c.batch) else {
@@ -95,12 +96,12 @@ function run_core(c: kv_workload.Config): i32 {
     i += count;
   }
   let seed_allocs = bench.allocs_after(seed_mark);
-  let startup_ns = monotonic_ns() - startup;
+  let startup_ns = clock.monotonic_nanos() - startup;
   let startup_allocs = bench.allocs_after(startup_mark);
   let startup_bytes = bench.fresh_bytes_after(startup_fresh);
   let mark = bench.alloc_count();
   let fresh_mark = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let responses = 0i64;
   let checks = 0i64;
   let first = 0i64;
@@ -110,15 +111,15 @@ function run_core(c: kv_workload.Config): i32 {
     let duration = 0i64;
     if (c.sharing == "shared") {
       let old = saved_core(db);
-      let t0 = monotonic_ns();
+      let t0 = clock.monotonic_nanos();
       db = kv_config_core.process(db, tape.input, index * c.batch * kv_workload.stride(c), c.batch);
-      duration = monotonic_ns() - t0;
+      duration = clock.monotonic_nanos() - t0;
       observed = probe_core(old, tape, c, index);
     } else {
       observed = probe_core(db, tape, c, index);
-      let t0 = monotonic_ns();
+      let t0 = clock.monotonic_nanos();
       db = kv_config_core.process(db, tape.input, index * c.batch * kv_workload.stride(c), c.batch);
-      duration = monotonic_ns() - t0;
+      duration = clock.monotonic_nanos() - t0;
     }
     if (db.refused) {
       return 4;
@@ -130,7 +131,7 @@ function run_core(c: kv_workload.Config): i32 {
       first = bench.allocs_after(mark);
     }
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark);
   let fresh = bench.fresh_bytes_after(fresh_mark);
   export_core(db);
@@ -157,7 +158,7 @@ function export_map(db: kv_config_map.Db): void {
 function run_map(c: kv_workload.Config): i32 {
   let startup_mark = bench.alloc_count();
   let startup_fresh = bench.bump_bytes();
-  let startup = monotonic_ns();
+  let startup = clock.monotonic_nanos();
   let tape = kv_workload.build(c);
   let samples = __alloc_i64(c.turns);
   let Some(db) = kv_config_map.new_db(c.capacity, c.key_bytes, c.value_bytes, c.batch) else {
@@ -177,12 +178,12 @@ function run_map(c: kv_workload.Config): i32 {
     i += count;
   }
   let seed_allocs = bench.allocs_after(seed_mark);
-  let startup_ns = monotonic_ns() - startup;
+  let startup_ns = clock.monotonic_nanos() - startup;
   let startup_allocs = bench.allocs_after(startup_mark);
   let startup_bytes = bench.fresh_bytes_after(startup_fresh);
   let mark = bench.alloc_count();
   let fresh_mark = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let responses = 0i64;
   let checks = 0i64;
   let first = 0i64;
@@ -192,15 +193,15 @@ function run_map(c: kv_workload.Config): i32 {
     let duration = 0i64;
     if (c.sharing == "shared") {
       let old = saved_map(db);
-      let t0 = monotonic_ns();
+      let t0 = clock.monotonic_nanos();
       db = kv_config_map.process(db, tape.input, index * c.batch * kv_workload.stride(c), c.batch);
-      duration = monotonic_ns() - t0;
+      duration = clock.monotonic_nanos() - t0;
       observed = probe_map(old, tape, c, index);
     } else {
       observed = probe_map(db, tape, c, index);
-      let t0 = monotonic_ns();
+      let t0 = clock.monotonic_nanos();
       db = kv_config_map.process(db, tape.input, index * c.batch * kv_workload.stride(c), c.batch);
-      duration = monotonic_ns() - t0;
+      duration = clock.monotonic_nanos() - t0;
     }
     if (db.refused) {
       return 4;
@@ -212,7 +213,7 @@ function run_map(c: kv_workload.Config): i32 {
       first = bench.allocs_after(mark);
     }
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark);
   let fresh = bench.fresh_bytes_after(fresh_mark);
   export_map(db);
@@ -239,7 +240,7 @@ function export_pmap(db: kv_config_pmap.Db): void {
 function run_pmap(c: kv_workload.Config): i32 {
   let startup_mark = bench.alloc_count();
   let startup_fresh = bench.bump_bytes();
-  let startup = monotonic_ns();
+  let startup = clock.monotonic_nanos();
   let tape = kv_workload.build(c);
   let samples = __alloc_i64(c.turns);
   let Some(db) = kv_config_pmap.new_db(c.capacity, c.key_bytes, c.value_bytes, c.batch) else {
@@ -259,12 +260,12 @@ function run_pmap(c: kv_workload.Config): i32 {
     i += count;
   }
   let seed_allocs = bench.allocs_after(seed_mark);
-  let startup_ns = monotonic_ns() - startup;
+  let startup_ns = clock.monotonic_nanos() - startup;
   let startup_allocs = bench.allocs_after(startup_mark);
   let startup_bytes = bench.fresh_bytes_after(startup_fresh);
   let mark = bench.alloc_count();
   let fresh_mark = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let responses = 0i64;
   let checks = 0i64;
   let first = 0i64;
@@ -274,15 +275,15 @@ function run_pmap(c: kv_workload.Config): i32 {
     let duration = 0i64;
     if (c.sharing == "shared") {
       let old = saved_pmap(db);
-      let t0 = monotonic_ns();
+      let t0 = clock.monotonic_nanos();
       db = kv_config_pmap.process(db, tape.input, index * c.batch * kv_workload.stride(c), c.batch);
-      duration = monotonic_ns() - t0;
+      duration = clock.monotonic_nanos() - t0;
       observed = probe_pmap(old, tape, c, index);
     } else {
       observed = probe_pmap(db, tape, c, index);
-      let t0 = monotonic_ns();
+      let t0 = clock.monotonic_nanos();
       db = kv_config_pmap.process(db, tape.input, index * c.batch * kv_workload.stride(c), c.batch);
-      duration = monotonic_ns() - t0;
+      duration = clock.monotonic_nanos() - t0;
     }
     if (db.refused) {
       return 4;
@@ -294,7 +295,7 @@ function run_pmap(c: kv_workload.Config): i32 {
       first = bench.allocs_after(mark);
     }
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark);
   let fresh = bench.fresh_bytes_after(fresh_mark);
   export_pmap(db);

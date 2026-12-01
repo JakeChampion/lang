@@ -34,6 +34,7 @@ import "./common";
 import "./live";
 import "./foundry";
 import "./labs_store" as store;
+import "std/clock";
 
 @derive(json.Json)
 pub struct Change { kind: string, revision: i64, points: i32[], values: i32[], sender: string }
@@ -104,7 +105,7 @@ pub function room(state: State, app: string, name: string): Result[Room, http.Ht
   if (factory_size > 0) {
     factory = foundry.configure(cells, factory, 256);
   }
-  let initial = Project { name: key, revision: 0, cells: cells, history: [], factory: factory, updated: monotonic_ns(), running: true, packet: [], step_us: 0, epoch_ms: now_unix_ms(), program: [17, 34, 35, 112, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128], delta: [], publication: 0i64, base_publication: 0i64, sent_cargo: [], sent_power: [] };
+  let initial = Project { name: key, revision: 0, cells: cells, history: [], factory: factory, updated: clock.monotonic_nanos(), running: true, packet: [], step_us: 0, epoch_ms: clock.unix_millis(), program: [17, 34, 35, 112, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128], delta: [], publication: 0i64, base_publication: 0i64, sent_cargo: [], sent_power: [] };
   let project = saved_project(state, app, name, initial)?;
   state.projects.set(state.projects.get().append(project));
   return Ok(Room { state: state, at: at });
@@ -112,7 +113,7 @@ pub function room(state: State, app: string, name: string): Result[Room, http.Ht
 
 pub function snapshot(room: Room): Snapshot {
   let p = room.state.projects.get()[room.at];
-  return Snapshot { kind: "snapshot", revision: p.revision, cells: p.cells, persistent: room.state.directory != "", client_id: "", epoch_ms: p.epoch_ms, server_ms: now_unix_ms(), program: p.program };
+  return Snapshot { kind: "snapshot", revision: p.revision, cells: p.cells, persistent: room.state.directory != "", client_id: "", epoch_ms: p.epoch_ms, server_ms: clock.unix_millis(), program: p.program };
 }
 
 pub function edit(room: Room, points: i32[], values: i32[]): Result[i64, http.HttpError] {
@@ -192,7 +193,7 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
   let subscription = live.subscribe(state.live, state.projects.get()[room.at].name)?;
   let cursor = cell_new(-1i64);
   let sequence = cell_new(-1i64);
-  let last = cell_new(monotonic_ns());
+  let last = cell_new(clock.monotonic_nanos());
   let credits = cell_new(32i64);
   let factory_cursor = cell_new(-1i64);
   let handlers = websocket.Handlers {
@@ -201,7 +202,7 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
       factory_pending(room, factory_cursor, connection);
     },
     message: (connection: websocket.Conn, message: websocket.Message): void => {
-      let started = monotonic_ns();
+      let started = clock.monotonic_nanos();
       match (message) {
         Text(text) => {
           let Ok(input) = Input.from_json(text) else {
@@ -222,7 +223,7 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
           }
           match (input.kind) {
             "sync" => {
-              let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: state.projects.get()[room.at].revision, server_us: (monotonic_ns() - started) / 1000, server_ms: now_unix_ms() }.to_json());
+              let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: state.projects.get()[room.at].revision, server_us: (clock.monotonic_nanos() - started) / 1000, server_ms: clock.unix_millis() }.to_json());
             },
             "program" => {
               if (app != "circuit" || input.points.len() != 1 || input.values.len() != 1 || input.points[0] < 0 || input.points[0] > 15 || input.values[0] < 0 || input.values[0] > 143) {
@@ -232,7 +233,7 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
               let old = state.projects.get()[room.at];
               let p = Project { ...old, program: old.program.with(input.points[0], input.values[0]) };
               let saved = record(room, p, Change { kind: "program", revision: p.revision + 1, points: input.points, values: input.values, sender: subscription.listener.id });
-              let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: state.projects.get()[room.at].revision, server_us: (monotonic_ns() - started) / 1000, server_ms: now_unix_ms() }.to_json());
+              let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: state.projects.get()[room.at].revision, server_us: (clock.monotonic_nanos() - started) / 1000, server_ms: clock.unix_millis() }.to_json());
               pending(room, cursor, connection, subscription.listener.id);
             },
             "note" => {
@@ -242,13 +243,13 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
               }
               let p = state.projects.get()[room.at];
               let played = record(room, p, Change { kind: "note", revision: p.revision + 1, points: input.points, values: input.values, sender: subscription.listener.id });
-              let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: state.projects.get()[room.at].revision, server_us: (monotonic_ns() - started) / 1000, server_ms: now_unix_ms() }.to_json());
+              let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: state.projects.get()[room.at].revision, server_us: (clock.monotonic_nanos() - started) / 1000, server_ms: clock.unix_millis() }.to_json());
               pending(room, cursor, connection, subscription.listener.id);
             },
             "edit" => {
               match (apply_edit(room, input.points, input.values, subscription.listener.id)) {
                 Ok(revision) => {
-                  let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: revision, server_us: (monotonic_ns() - started) / 1000, server_ms: now_unix_ms() }.to_json());
+                  let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: revision, server_us: (clock.monotonic_nanos() - started) / 1000, server_ms: clock.unix_millis() }.to_json());
                   pending(room, cursor, connection, subscription.listener.id);
                 },
                 Err(error) => {
@@ -261,7 +262,7 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
                 connection.close(1008, "Unknown project command.");
                 return;
               }
-              let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: state.projects.get()[room.at].revision, server_us: (monotonic_ns() - started) / 1000, server_ms: now_unix_ms() }.to_json());
+              let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: state.projects.get()[room.at].revision, server_us: (clock.monotonic_nanos() - started) / 1000, server_ms: clock.unix_millis() }.to_json());
               factory_pending(room, factory_cursor, connection);
             }
           }
@@ -303,7 +304,7 @@ function push_delay(room: Room, app: string): Option[time.Duration] {
   if (!p.running) {
     return None;
   }
-  return Some(time.duration_millis(((p.updated + foundry.PERIOD - monotonic_ns() + 999999) / 1000000).max(1i64).min(100i64)));
+  return Some(time.duration_millis(((p.updated + foundry.PERIOD - clock.monotonic_nanos() + 999999) / 1000000).max(1i64).min(100i64)));
 }
 
 function put32(bytes: u8[], at: i32, value: i32): u8[] {
@@ -376,9 +377,9 @@ function factory_pending(room: Room, cursor: Cell[i64], connection: websocket.Co
   if (p.factory.cargo.len() == 0) {
     return;
   }
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   let steps = 0;
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   if (now - p.updated > foundry.PERIOD * 8) {
     p = Project { ...p, updated: now - foundry.PERIOD };
   }
@@ -387,7 +388,7 @@ function factory_pending(room: Room, cursor: Cell[i64], connection: websocket.Co
     steps += 1;
   }
   if (steps > 0) {
-    p = Project { ...p, step_us: ((monotonic_ns() - started) / 1000 / steps).min(2147483647i64) as i32 };
+    p = Project { ...p, step_us: ((clock.monotonic_nanos() - started) / 1000 / steps).min(2147483647i64) as i32 };
   }
   if (p.packet.len() == 0) {
     p = packets(p);
@@ -413,13 +414,13 @@ function control(room: Room, command: string): boolean {
       p = Project { ...p, running: false };
     },
     "resume" => {
-      p = Project { ...p, running: true, updated: monotonic_ns() };
+      p = Project { ...p, running: true, updated: clock.monotonic_nanos() };
     },
     "step" => {
       p = Project { ...p, running: false, factory: foundry.step(p.cells, p.factory, 256) };
     },
     "reset" => {
-      p = Project { ...p, factory: foundry.configure(p.cells, foundry.factory(p.cells.len()), 256), updated: monotonic_ns() };
+      p = Project { ...p, factory: foundry.configure(p.cells, foundry.factory(p.cells.len()), 256), updated: clock.monotonic_nanos() };
     },
     _ => {
       return false;

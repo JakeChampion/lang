@@ -17,12 +17,13 @@ func TestExternImportWithBuiltinWallClockViaCLI(t *testing.T) {
 	dir := t.TempDir()
 
 	const want = "wall-clock-ok"
-	src := `@import("wasi:random/random@0.2.0", "get-random-bytes")
+	src := `import "std/clock";
+@import("wasi:random/random@0.2.0", "get-random-bytes")
 function rand_bytes(n: u64): u8[];
 
 function main(): i32 {
 	let b: u8[] = rand_bytes(4 as u64);
-	let t: i64 = now_ns();
+	let t: i64 = clock.unix_nanos();
 	if (b.len() == 4 && t > 0) { write("` + want + `"); } else { write("bad"); }
 	return 0;
 }`

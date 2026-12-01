@@ -10724,6 +10724,15 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "random_bytes") {
     return "rand.bytes from \"std/rand\"";
   }
+  if (name == "now_ns") {
+    return "clock.unix_nanos from \"std/clock\"";
+  }
+  if (name == "now_unix_ms") {
+    return "clock.unix_millis from \"std/clock\"";
+  }
+  if (name == "monotonic_ns") {
+    return "clock.monotonic_nanos from \"std/clock\"";
+  }
   return "";
 }
 

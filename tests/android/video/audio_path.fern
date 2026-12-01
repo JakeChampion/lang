@@ -6,6 +6,7 @@ import "std/audio/mp4/time";
 import "std/video/frame";
 import "std/video/playback_clock";
 import "std/option";
+import "std/clock";
 
 pub struct State { music: audio.Music, samples: i32[], at: i32, first: i32, origin: playback_clock.AudioOrigin, started_ns: i64, paused_ns: Option[i64], failed: boolean, base: i32, total: i32, source: Option[audio_pcm.Stream], path: string, peak: i32 }
 
@@ -56,7 +57,7 @@ function stream_write(own state: State): State {
   if (!next.music.start()) {
     return State { ...next, failed: true };
   }
-  return State { ...next, started_ns: monotonic_ns() };
+  return State { ...next, started_ns: clock.monotonic_nanos() };
 }
 
 pub function pump(own state: State): State {
@@ -155,7 +156,7 @@ pub function create(block: pcm.Block, media_us: i64): Result[State, frame.VideoE
     music.close();
     return Err(frame.Platform);
   }
-  return Ok(State { ...state, started_ns: monotonic_ns() });
+  return Ok(State { ...state, started_ns: clock.monotonic_nanos() });
 }
 
 pub function (state: State) ready(now_ns: i64): boolean {

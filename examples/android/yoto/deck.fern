@@ -23,6 +23,7 @@ import "./player_status";
 import "./travel";
 import "./myo_audio";
 import "std/time";
+import "std/clock";
 
 enum Job {
   Load(string),
@@ -876,7 +877,7 @@ function edit_search(m: Model, query: string, clear_cache: boolean): Model {
     return show_hits(next, hits);
   }
   if (key.len() > 0 && shelf.background_search) {
-    let at = if (clear_cache && shelf.search_due > 0i64) { shelf.search_due } else { monotonic_ns() + 75000000i64 };
+    let at = if (clear_cache && shelf.search_due > 0i64) { shelf.search_due } else { clock.monotonic_nanos() + 75000000i64 };
     return Model { ...next, shelf: Shelf { ...ready, hits: [], sections: [], search_due: at } };
   }
   let work = search_work(next, 0, m.cards.len());
@@ -907,7 +908,7 @@ function collected_search(m: Model, serial: i64, next_at: i32, hits: search.Hit[
   if (serial != shelf.search_serial) {
     return Model { ...m, shelf: shelf };
   }
-  return Model { ...m, shelf: Shelf { ...shelf, search_at: next_at, search_matches: shelf.search_matches.concat(hits), search_due: monotonic_ns() } };
+  return Model { ...m, shelf: Shelf { ...shelf, search_at: next_at, search_matches: shelf.search_matches.concat(hits), search_due: clock.monotonic_nanos() } };
 }
 
 function finished_search(m: Model, serial: i64, hits: Matches): Model {
@@ -1368,7 +1369,7 @@ function should_read_playback(m: Model): boolean {
   if (now.requested) {
     return true;
   }
-  return now.due > 0i64 && monotonic_ns() >= now.due && selected(m).map((player: api.Player): boolean => player.online).unwrap_or(false);
+  return now.due > 0i64 && clock.monotonic_nanos() >= now.due && selected(m).map((player: api.Player): boolean => player.online).unwrap_or(false);
 }
 
 function read_playback(m: Model): Model {
@@ -1384,7 +1385,7 @@ function playback_result(m: Model, generation: i64, revision: i64, result: Resul
   if (generation != m.generation || revision != now.revision) {
     return Model { ...m, now_playing: now };
   }
-  let due = monotonic_ns() + 15000000000i64;
+  let due = clock.monotonic_nanos() + 15000000000i64;
   match (result) {
     Ok(playback) => {
       return Model { ...m, now_playing: NowPlaying { ...now, due: due, playback: Some(playback), note: "" } };
@@ -1432,7 +1433,7 @@ function poll_login(own m: Model): Model {
   let Some(flow) = m.flow else {
     return next;
   };
-  match (oauth.poll(flow, monotonic_ns() / 1000000i64)) {
+  match (oauth.poll(flow, clock.monotonic_nanos() / 1000000i64)) {
     oauth.Waiting(waiting) => {
       return Model { ...next, flow: Some(waiting) };
     },
@@ -1629,7 +1630,7 @@ function continue_bedtime(m: Model, stopped: phone.State, routine: listening.Rou
   if (next.phone.revision == stopped.revision) {
     return Model { ...quiet, playback_tools: PlaybackTools { ...quiet.playback_tools, note: "Could not open the sleep sound." } };
   }
-  let end = monotonic_ns() + routine.minutes as i64 * 60000000000i64;
+  let end = clock.monotonic_nanos() + routine.minutes as i64 * 60000000000i64;
   return Model { ...next, travel_panel: TravelPanel { ...next.travel_panel, bedtime_sleeping: next.phone.card }, playback_tools: PlaybackTools { ...next.playback_tools, sleep_at: end, note: "Sleep sounds are playing." } };
 }
 
@@ -1641,7 +1642,7 @@ function finished_phone(m: Model, next: phone.State): Model {
   if (m.phone.card.len() > 0 && next.card.len() == 0 && next.note.len() == 0) {
     let tools = m.playback_tools;
     let item = listening.Item { id: m.phone.card, title: m.phone.title };
-    let saved = listening.heard(listening.without(tools.saved, item.id), item, true, now_unix_ms());
+    let saved = listening.heard(listening.without(tools.saved, item.id), item, true, clock.unix_millis());
     let ready = Model { ...m, phone: next, playback_tools: PlaybackTools { ...tools, saved: saved, dirty: true } };
     if (m.travel_panel.bedtime_story == m.phone.card) {
       if let Some(routine) = m.travel_panel.bedtime_sound {
@@ -1649,7 +1650,7 @@ function finished_phone(m: Model, next: phone.State): Model {
       }
     }
     if (m.travel_panel.bedtime_sleeping == m.phone.card) {
-      if (tools.sleep_at > monotonic_ns()) {
+      if (tools.sleep_at > clock.monotonic_nanos()) {
         let again = stream_at(phone_target(ready), m.phone.card, "", "", 0i64);
         if (again.phone.revision != next.revision) {
           return again;
@@ -1768,7 +1769,7 @@ function parent_result(m: Model, key: string, accepted: boolean): Model {
   }
   let attempts = saved.attempts + 1;
   let pause = attempts >= 5;
-  let ready = set_saved(m, listening.Saved { ...saved, attempts: if (pause) { 0 } else { attempts }, retry_pin_at: if (pause) { now_unix_ms() + 30000i64 } else { 0i64 } });
+  let ready = set_saved(m, listening.Saved { ...saved, attempts: if (pause) { 0 } else { attempts }, retry_pin_at: if (pause) { clock.unix_millis() + 30000i64 } else { 0i64 } });
   let note = if (pause) { "Try again in 30 seconds." } else { "That PIN did not match." };
   return Model { ...ready, parent: ParentGate { ...parent, code: "", first: "", busy: false, note: note } };
 }
@@ -2039,7 +2040,7 @@ function dim_loaded(own m: Model, revision: i64, result: Result[api.PlayerConfig
       let day = settings.setting_value(config, empty, "dayDisplayBrightness");
       let night = settings.setting_value(config, empty, "nightDisplayBrightness");
       let steps = settings.dim_steps(day, DIM_TARGET).max(settings.dim_steps(night, DIM_TARGET));
-      return Model { ...m, dimming: Some(Dimming { ...d, config: Some(config), day: day, night: night, started: monotonic_ns(), steps: steps, sent: 0, working: false }) };
+      return Model { ...m, dimming: Some(Dimming { ...d, config: Some(config), day: day, night: night, started: clock.monotonic_nanos(), steps: steps, sent: 0, working: false }) };
     },
     Err(err) => {
       return dim_failed(m, err);
@@ -2174,7 +2175,7 @@ function travel_request(m: Model, msg: Msg): Model {
             if (entry.tracks.len() > 0 && stat(m.downloads.catalog.dir + "/" + entry.tracks[0].name).is_ok()) {
               let next = play_download(m, entry, 0);
               let tools = next.playback_tools;
-              return Model { ...next, playback_tools: PlaybackTools { ...tools, trip_test_until: monotonic_ns() + 15000000000i64, note: "Playing a sample from the saved file." } };
+              return Model { ...next, playback_tools: PlaybackTools { ...tools, trip_test_until: clock.monotonic_nanos() + 15000000000i64, note: "Playing a sample from the saved file." } };
             }
           }
         }
@@ -2220,7 +2221,7 @@ function physical_tag(own m: Model, payload: string): Model {
   let uid = if (fields.len() > 1) { fields[0] } else { "" };
   let address = if (fields.len() > 1) { fields[1] } else { payload };
   let panel = m.travel_panel;
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   if (!m.tools_page.scanning || uid.len() > 0 && uid == panel.last_tag && now - panel.last_tag_at < 1500000000i64) {
     return m;
   }
@@ -2523,7 +2524,7 @@ pub function update(own m: Model, msg: Msg): Model {
       return m;
     },
     Tick => {
-      let now = monotonic_ns();
+      let now = clock.monotonic_nanos();
       m = playback_tick(m, now);
       if (m.wifi && m.token.len() > 0 && now >= m.retry_download_at && (m.downloads.paused || !offline.busy(m.downloads))) {
         m = Model { ...m, retry_download_at: now + 60000000000i64, downloads: offline.retry_on_wifi(m.downloads) };
@@ -3308,7 +3309,7 @@ pub function update(own m: Model, msg: Msg): Model {
     ParentSubmit => {
       let parent = m.parent;
       let saved = m.playback_tools.saved;
-      if (parent.busy || !listening.valid_pin(parent.code) || now_unix_ms() < saved.retry_pin_at) {
+      if (parent.busy || !listening.valid_pin(parent.code) || clock.unix_millis() < saved.retry_pin_at) {
         return m;
       }
       if (saved.parent_key.len() == 0 && parent.first.len() == 0) {
@@ -3384,7 +3385,7 @@ pub function update(own m: Model, msg: Msg): Model {
       return Model { ...m, playback_tools: PlaybackTools { ...tools, saved: listening.unpin(tools.saved, id, name), dirty: true, note: "" } };
     },
     SetSleep(minutes) => {
-      let end = if (minutes > 0) { monotonic_ns() + minutes as i64 * 60000000000i64 } else { 0i64 };
+      let end = if (minutes > 0) { clock.monotonic_nanos() + minutes as i64 * 60000000000i64 } else { 0i64 };
       return Model { ...m, phone: phone.chapter_timer(m.phone, false), playback_tools: PlaybackTools { ...m.playback_tools, sleep_at: end, note: "" } };
     },
     CheckTrip => {
@@ -3475,7 +3476,7 @@ pub function update(own m: Model, msg: Msg): Model {
       return dim_saved(m, revision, result);
     },
     DeviceVolume(volume) => {
-      return Model { ...m, volume: volume.max(0).min(100), volume_due: monotonic_ns() + VOLUME_WAIT_NS };
+      return Model { ...m, volume: volume.max(0).min(100), volume_due: clock.monotonic_nanos() + VOLUME_WAIT_NS };
     },
     PhoneResume => {
       if let phone.Idle = m.phone.phase {
@@ -3615,7 +3616,7 @@ function save_listening(m: Model, output: phone.Output, store: (listening.Saved)
           let item = listening.Item { id: phone.card, title: phone.title };
           let name = state.bookmark_name.trim().to_owned();
           let mark = listening.Bookmark { item: item, chapter: track.chapter, key: track.key, position: ms, name: if (name.len() > 0) { name } else { "Bookmark" } };
-          let heard = listening.heard(listening.remember(state.saved, mark), item, false, now_unix_ms());
+          let heard = listening.heard(listening.remember(state.saved, mark), item, false, clock.unix_millis());
           let saved = if (state.bookmark_now) { listening.pin(heard, mark) } else { heard };
           state = PlaybackTools { ...state, dirty: true, saved: saved };
         }
@@ -3660,7 +3661,7 @@ function effects(m: Model, open_browser: (string) => boolean, decode: (u8[], i32
   let gain = if let phone.Playing = sampled.phase {
     let end = saved.playback_tools.sleep_at;
     if (saved.playback_tools.saved.fade && end > 0i64) {
-      (end - monotonic_ns()).max(0i64).min(5000000000i64) as f32 / 5000000000.0f32
+      (end - clock.monotonic_nanos()).max(0i64).min(5000000000i64) as f32 / 5000000000.0f32
     } else { 1.0f32 }
   } else { 1.0f32 };
   let audio = phone.link_gapless(phone.volume(sampled, gain, output), output);
@@ -3696,7 +3697,7 @@ function effects(m: Model, open_browser: (string) => boolean, decode: (u8[], i32
     return t;
   }
   let ready = Model { ...t, open_login: false };
-  match (oauth.begin(ready.client, monotonic_ns() / 1000000i64, ready.tools_page.editing)) {
+  match (oauth.begin(ready.client, clock.monotonic_nanos() / 1000000i64, ready.tools_page.editing)) {
     Ok((flow, address)) => {
       if (open_browser(address)) {
         return Model { ...ready, flow: Some(flow) };
@@ -4689,7 +4690,7 @@ function playback_queue(m: Model): ui.El[Msg] {
       actions_row(buttons),
     ]).wide());
   }
-  let minutes = ((tools.sleep_at - monotonic_ns()).max(0i64) + 59999999999i64) / 60000000000i64;
+  let minutes = ((tools.sleep_at - clock.monotonic_nanos()).max(0i64) + 59999999999i64) / 60000000000i64;
   let timer = if (minutes > 0i64) { "Phone sleep timer · " + minutes.to_string() + " min left" } else { "Phone sleep timer" };
   rows = rows.append(ui.card([
     heading(timer),
@@ -5219,7 +5220,7 @@ function parent_view(m: Model, screen: ui.Screen): ui.El[Msg] {
   let confirming = setup && gate.first.len() > 0;
   let title = if (confirming) { "Confirm parent PIN" } else { if (setup) { "Create parent PIN" } else { "Enter parent PIN" } };
   let rows: ui.El[Msg][] = [];
-  if (gate.busy || saved.retry_pin_at > now_unix_ms()) {
+  if (gate.busy || saved.retry_pin_at > clock.unix_millis()) {
     let status = if (gate.busy) { "Checking PIN…" } else { "Wait 30 seconds before you try again." };
     rows = rows.append(ui.text(status).colored(ui.MUTED));
   } else {
@@ -5686,7 +5687,7 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
 
 function wait(m: Model): i32 {
   if (!m.shelf.search_busy && m.shelf.search_due > 0i64) {
-    return (((m.shelf.search_due - monotonic_ns()) / 1000000i64) as i32).max(0);
+    return (((m.shelf.search_due - clock.monotonic_nanos()) / 1000000i64) as i32).max(0);
   }
   if (m.reconnect || m.load_after_auth || m.transfer_target.len() > 0 || should_read_playback(m) || pending_download(m).is_some() || needs_index_save(m) || m.launch_action.len() > 0 && (m.library_loaded || !m.busy && m.token.len() == 0)) {
     return 0;
@@ -5698,9 +5699,9 @@ function wait(m: Model): i32 {
     return 150;
   }
   if (m.volume_due > 0i64 && !m.busy) {
-    return (((m.volume_due - monotonic_ns()) / 1000000i64) as i32).max(0);
+    return (((m.volume_due - clock.monotonic_nanos()) / 1000000i64) as i32).max(0);
   }
-  let dim = dim_wait(m, monotonic_ns());
+  let dim = dim_wait(m, clock.monotonic_nanos());
   if (dim >= 0) {
     return dim;
   }
@@ -5715,12 +5716,12 @@ function wait(m: Model): i32 {
     return offline_wait;
   }
   if (m.playback_tools.sleep_at > 0i64 || m.playback_tools.trip_test_until > 0i64) {
-    if (m.playback_tools.saved.fade && m.playback_tools.sleep_at > 0i64 && m.playback_tools.sleep_at - monotonic_ns() <= 5000000000i64) {
+    if (m.playback_tools.saved.fade && m.playback_tools.sleep_at > 0i64 && m.playback_tools.sleep_at - clock.monotonic_nanos() <= 5000000000i64) {
       return 150;
     }
     return 500;
   }
-  if (m.playback_tools.saved.wifi_only && m.downloads.queue.len() > 0 || m.downloads.paused || offline.has_failed(m.downloads) || m.parent.open && m.playback_tools.saved.retry_pin_at > now_unix_ms()) {
+  if (m.playback_tools.saved.wifi_only && m.downloads.queue.len() > 0 || m.downloads.paused || offline.has_failed(m.downloads) || m.parent.open && m.playback_tools.saved.retry_pin_at > clock.unix_millis()) {
     return 1000;
   }
   if let phone.Playing = m.phone.phase {

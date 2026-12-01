@@ -19,10 +19,11 @@ func TestSelfHostClockX86_64(t *testing.T) {
 	}
 	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/asm_run.fern", "driver")
 
-	prog := `function main(): i32 {
-    if (now_unix_ms() <= 1000000000000) { return 1; }
-    let a: i64 = monotonic_ns();
-    let b: i64 = monotonic_ns();
+	prog := `import "std/clock";
+function main(): i32 {
+    if (clock.unix_millis() <= 1000000000000) { return 1; }
+    let a: i64 = clock.monotonic_nanos();
+    let b: i64 = clock.monotonic_nanos();
     if (b < a) { return 2; }
     return 7;
 }`
@@ -50,10 +51,11 @@ func TestSelfHostClockArm64(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")
 	driverBin := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_ir_run.fern", "driver")
 
-	clockSrc := `function main(): i32 {
-    if (now_unix_ms() <= 1000000000000) { return 1; }
-    let a: i64 = monotonic_ns();
-    let b: i64 = monotonic_ns();
+	clockSrc := `import "std/clock";
+function main(): i32 {
+    if (clock.unix_millis() <= 1000000000000) { return 1; }
+    let a: i64 = clock.monotonic_nanos();
+    let b: i64 = clock.monotonic_nanos();
     if (b < a) { return 2; }
     return 7;
 }`

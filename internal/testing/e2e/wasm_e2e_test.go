@@ -8435,8 +8435,9 @@ func TestCmdLangComponentWrapCliWithMonotonic(t *testing.T) {
 	}
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "mono.fern")
-	src := []byte(`function main(): i32 {
-    let t: i64 = monotonic_ns();
+	src := []byte(`import "std/clock";
+function main(): i32 {
+    let t: i64 = clock.monotonic_nanos();
     if (t == t) { return 0; }
     return 1;
 }`)
@@ -8476,8 +8477,9 @@ func TestCmdLangComponentWrapCliWithNowNs(t *testing.T) {
 	}
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "now.fern")
-	src := []byte(`function main(): i32 {
-    let t: i64 = now_ns();
+	src := []byte(`import "std/clock";
+function main(): i32 {
+    let t: i64 = clock.unix_nanos();
     if (t >= 0i64) { return 0; }
     return 1;
 }`)
@@ -8517,8 +8519,9 @@ func TestCmdLangComponentWrapCliVoidMain(t *testing.T) {
 	}
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "void.fern")
-	src := []byte(`function main(): void {
-    let t: i64 = monotonic_ns();
+	src := []byte(`import "std/clock";
+function main(): void {
+    let t: i64 = clock.monotonic_nanos();
 }`)
 	if err := os.WriteFile(srcPath, src, 0o644); err != nil {
 		t.Fatalf("write src: %v", err)
@@ -8902,8 +8905,9 @@ func TestCmdLangComponentWrapCliComposedMemTramp(t *testing.T) {
 		return compPath
 	}
 
-	np := build("np", `function main(): i32 {
-    let t: i64 = now_unix_ms();
+	np := build("np", `import "std/clock";
+function main(): i32 {
+    let t: i64 = clock.unix_millis();
     print("tick");
     if (t >= 0) { return 0; }
     return 1;

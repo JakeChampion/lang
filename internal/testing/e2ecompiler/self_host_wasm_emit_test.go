@@ -401,9 +401,9 @@ func TestSelfHostWasmRun(t *testing.T) {
 		{"i64-compare-eq", "function main(): i32 { let a: i64 = 5000000000; let b: i64 = 5000000000; if (a == b) { print_int(1); } else { print_int(0); } return 0; }", 0, "1"},
 		{"i64-loop-accumulate", "function main(): i32 { let sum: i64 = 0; let i: i32 = 0; while (i < 5) { sum = sum + 1000000000; i = i + 1; } print_i64(sum); return 0; }", 0, "5000000000"},
 
-		{"monotonic-non-decreasing", "function main(): i32 { let a: i64 = monotonic_ns(); let b: i64 = monotonic_ns(); if (b - a >= 0) { print_int(1); } else { print_int(0); } return 0; }", 0, "1"},
-		{"now-unix-ms-recent", "function main(): i32 { let t: i64 = now_unix_ms(); if (t > 1000000000000) { print_int(1); } else { print_int(0); } return 0; }", 0, "1"},
-		{"now-ns-positive", "function main(): i32 { let t: i64 = now_ns(); if (t > 0) { print_int(1); } else { print_int(0); } return 0; }", 0, "1"},
+		{"monotonic-non-decreasing", "import \"std/clock\";\nfunction main(): i32 { let a: i64 = clock.monotonic_nanos(); let b: i64 = clock.monotonic_nanos(); if (b - a >= 0) { print_int(1); } else { print_int(0); } return 0; }", 0, "1"},
+		{"now-unix-ms-recent", "import \"std/clock\";\nfunction main(): i32 { let t: i64 = clock.unix_millis(); if (t > 1000000000000) { print_int(1); } else { print_int(0); } return 0; }", 0, "1"},
+		{"now-ns-positive", "import \"std/clock\";\nfunction main(): i32 { let t: i64 = clock.unix_nanos(); if (t > 0) { print_int(1); } else { print_int(0); } return 0; }", 0, "1"},
 
 		{"f64-literal-cast", "function main(): i32 { let x: f64 = 3.5; print_int(x as i32); return 0; }", 0, "3"},
 		{"f64-add", "function main(): i32 { let a: f64 = 2.5; let b: f64 = 1.5; print_int((a + b) as i32); return 0; }", 0, "4"},

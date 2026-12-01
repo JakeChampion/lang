@@ -13,7 +13,8 @@ import (
 )
 
 func clockSelfHostSource(t *testing.T) string {
-	return fmt.Sprintf(`function refused(r: Result[void, IoError], want: string): boolean {
+	return fmt.Sprintf(`import "std/clock";
+function refused(r: Result[void, IoError], want: string): boolean {
     match (r) {
         Ok(_) => { return false; },
         Err(e) => {
@@ -29,7 +30,7 @@ function main(): i32 {
     let res: i64 = %d;
     if (clock_resolution() != res) { return 2; }
     let billion: i64 = 1000000000;
-    let now: i64 = now_ns();
+    let now: i64 = clock.unix_nanos();
     if (!refused(clock_set(now / billion, now %% billion), "Operation not permitted")) { return 3; }
     if (!refused(clock_set(now / billion, billion), "Invalid argument")) { return 4; }
     if (!refused(clock_set(now / billion, 0 - 1), "Invalid argument")) { return 5; }
@@ -104,7 +105,8 @@ func TestSelfHostClockSettimeIRWasm(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/wasm_ir_run.fern")
 	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/wasm_ir_run.fern", "driver")
 
-	src := fmt.Sprintf(`function unsupported(r: Result[void, IoError]): boolean {
+	src := fmt.Sprintf(`import "std/clock";
+function unsupported(r: Result[void, IoError]): boolean {
     match (r) {
         Ok(_) => { return false; },
         Err(e) => {
@@ -120,7 +122,7 @@ function main(): i32 {
     let res: i64 = %d;
     if (clock_resolution() != res) { return 2; }
     let billion: i64 = 1000000000;
-    let now: i64 = now_ns();
+    let now: i64 = clock.unix_nanos();
     if (!unsupported(clock_set(now / billion, now %% billion))) { return 3; }
     return 0;
 }

@@ -6,6 +6,7 @@ import "std/bench";
 import "std/i32";
 import "std/i64";
 import "std/string";
+import "std/clock";
 
 struct Measurement {
   samples: i64[],
@@ -64,24 +65,24 @@ function report(r: Measurement, variant: string, count: i32, ticks: i32, layout:
 function run_persistent(count: i32, ticks: i32, layout: string, sharing: string, export_samples: boolean): i32 {
   let start_allocs = bench.alloc_count();
   let start_fresh = bench.bump_bytes();
-  let start_ns = monotonic_ns();
+  let start_ns = clock.monotonic_nanos();
   let Some(w) = simulation_persistent.new_world(count, layout == "cluster") else {
     return 2;
   };
   w = simulation_persistent.step(w);
   let samples = __alloc_i64(ticks);
-  let startup_ns = monotonic_ns() - start_ns;
+  let startup_ns = clock.monotonic_nanos() - start_ns;
   let startup_allocs = bench.allocs_after(start_allocs);
   let startup_fresh = bench.fresh_bytes_after(start_fresh);
   let mark_allocs = bench.alloc_count();
   let mark_fresh = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let candidates = 0i64;
   let checks = 0i64;
   for i in 0..ticks {
     let expected = w.checksum;
     let observed = 0i64;
-    let t0 = monotonic_ns();
+    let t0 = clock.monotonic_nanos();
     if (sharing == "shared") {
       let saved = snapshot_persistent(w);
       w = simulation_persistent.step(w);
@@ -90,7 +91,7 @@ function run_persistent(count: i32, ticks: i32, layout: string, sharing: string,
       observed = simulation_persistent.checksum(w);
       w = simulation_persistent.step(w);
     }
-    samples = samples.with(i, monotonic_ns() - t0);
+    samples = samples.with(i, clock.monotonic_nanos() - t0);
     if (observed != expected || w.refused != 0
       || w.candidates < count as i64 || w.candidates > count as i64 * (count as i64)) {
       return 1;
@@ -98,7 +99,7 @@ function run_persistent(count: i32, ticks: i32, layout: string, sharing: string,
     checks = (checks + observed) % 1000000007i64;
     candidates += w.candidates;
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark_allocs);
   let fresh = bench.fresh_bytes_after(mark_fresh);
   return report(
@@ -114,24 +115,24 @@ function run_persistent(count: i32, ticks: i32, layout: string, sharing: string,
 function run_fbip(count: i32, ticks: i32, layout: string, sharing: string, export_samples: boolean): i32 {
   let start_allocs = bench.alloc_count();
   let start_fresh = bench.bump_bytes();
-  let start_ns = monotonic_ns();
+  let start_ns = clock.monotonic_nanos();
   let Some(w) = simulation_fbip.new_world(count, layout == "cluster") else {
     return 2;
   };
   w = simulation_fbip.step(w);
   let samples = __alloc_i64(ticks);
-  let startup_ns = monotonic_ns() - start_ns;
+  let startup_ns = clock.monotonic_nanos() - start_ns;
   let startup_allocs = bench.allocs_after(start_allocs);
   let startup_fresh = bench.fresh_bytes_after(start_fresh);
   let mark_allocs = bench.alloc_count();
   let mark_fresh = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let candidates = 0i64;
   let checks = 0i64;
   for i in 0..ticks {
     let expected = w.checksum;
     let observed = 0i64;
-    let t0 = monotonic_ns();
+    let t0 = clock.monotonic_nanos();
     if (sharing == "shared") {
       let saved = snapshot_fbip(w);
       w = simulation_fbip.step(w);
@@ -140,7 +141,7 @@ function run_fbip(count: i32, ticks: i32, layout: string, sharing: string, expor
       observed = simulation_fbip.checksum(w);
       w = simulation_fbip.step(w);
     }
-    samples = samples.with(i, monotonic_ns() - t0);
+    samples = samples.with(i, clock.monotonic_nanos() - t0);
     if (observed != expected || w.refused != 0
       || w.candidates < count as i64 || w.candidates > count as i64 * (count as i64)) {
       return 1;
@@ -148,7 +149,7 @@ function run_fbip(count: i32, ticks: i32, layout: string, sharing: string, expor
     checks = (checks + observed) % 1000000007i64;
     candidates += w.candidates;
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark_allocs);
   let fresh = bench.fresh_bytes_after(mark_fresh);
   return report(
@@ -164,24 +165,24 @@ function run_fbip(count: i32, ticks: i32, layout: string, sharing: string, expor
 function run_fip(count: i32, ticks: i32, layout: string, sharing: string, export_samples: boolean): i32 {
   let start_allocs = bench.alloc_count();
   let start_fresh = bench.bump_bytes();
-  let start_ns = monotonic_ns();
+  let start_ns = clock.monotonic_nanos();
   let Some(w) = simulation_fip.new_world(count, layout == "cluster") else {
     return 2;
   };
   w = simulation_fip.step(w);
   let samples = __alloc_i64(ticks);
-  let startup_ns = monotonic_ns() - start_ns;
+  let startup_ns = clock.monotonic_nanos() - start_ns;
   let startup_allocs = bench.allocs_after(start_allocs);
   let startup_fresh = bench.fresh_bytes_after(start_fresh);
   let mark_allocs = bench.alloc_count();
   let mark_fresh = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let candidates = 0i64;
   let checks = 0i64;
   for i in 0..ticks {
     let expected = w.checksum;
     let observed = 0i64;
-    let t0 = monotonic_ns();
+    let t0 = clock.monotonic_nanos();
     if (sharing == "shared") {
       let saved = snapshot_fip(w);
       w = simulation_fip.step(w);
@@ -190,7 +191,7 @@ function run_fip(count: i32, ticks: i32, layout: string, sharing: string, export
       observed = simulation_fip.checksum(w);
       w = simulation_fip.step(w);
     }
-    samples = samples.with(i, monotonic_ns() - t0);
+    samples = samples.with(i, clock.monotonic_nanos() - t0);
     if (observed != expected || w.refused != 0
       || w.candidates < count as i64 || w.candidates > count as i64 * (count as i64)) {
       return 1;
@@ -198,7 +199,7 @@ function run_fip(count: i32, ticks: i32, layout: string, sharing: string, export
     checks = (checks + observed) % 1000000007i64;
     candidates += w.candidates;
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark_allocs);
   let fresh = bench.fresh_bytes_after(mark_fresh);
   return report(
