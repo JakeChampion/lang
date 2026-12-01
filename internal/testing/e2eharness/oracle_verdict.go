@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -357,11 +356,11 @@ func readOracleVerdict(key string) ([]byte, int, bool) {
 			continue
 		}
 		head, out, ok := bytes.Cut(data, []byte("\n"))
-		if !ok || !bytes.HasPrefix(head, []byte("exit=")) {
+		if !ok {
 			continue
 		}
-		exit, err := strconv.Atoi(string(head[len("exit="):]))
-		if err != nil {
+		var exit, size int
+		if n, err := fmt.Sscanf(string(head), "exit=%d len=%d", &exit, &size); err != nil || n != 2 || size != len(out) {
 			continue
 		}
 		now := time.Now()
@@ -380,7 +379,7 @@ func writeOracleVerdict(key string, out []byte, exit int) {
 	if err != nil {
 		return
 	}
-	fmt.Fprintf(tmp, "exit=%d\n", exit)
+	fmt.Fprintf(tmp, "exit=%d len=%d\n", exit, len(out))
 	_, werr := tmp.Write(out)
 	if cerr := tmp.Close(); werr != nil || cerr != nil {
 		os.Remove(tmp.Name())
