@@ -57,7 +57,7 @@ import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let a: i64 = clock.unix_millis();
     match (env("HOME")) { Some(v) => { }, None => { } }` + tail,
-			want: []string{"3:1 handle env env", "3:1 handle now_unix_ms now"},
+			want: []string{"4:1 handle env env", "4:1 handle now_unix_ms now"},
 		},
 		{
 			name: "the bag by type, in any position",

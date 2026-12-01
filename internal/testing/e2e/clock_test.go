@@ -23,8 +23,7 @@ function main(): i32 {
 }
 `
 
-const clockSetSource = `import "std/clock";
-function report(r: Result[void, IoError]): void {
+const clockSetSource = `function report(r: Result[void, IoError]): void {
     match (r) {
         Ok(_) => { print("ok"); },
         Err(e) => {
@@ -39,7 +38,7 @@ function report(r: Result[void, IoError]): void {
 
 function main(): i32 {
     let billion: i64 = 1000000000;
-    let now: i64 = clock.unix_nanos();
+    let now: i64 = 1700000000 * billion;
     report(clock_set(now / billion, now % billion));
     report(clock_set(now / billion, billion));
     report(clock_set(now / billion, 0 - 1));
