@@ -336,3 +336,14 @@ bootstrap/arm64-linux/stage2.size_bytes	22946584
 bootstrap/arm64-linux/stage3.wall_s	82
 bootstrap/arm64-linux/stage3.peak_rss_mb	2585
 bootstrap/arm64-linux/stage3.size_bytes	22946584
+
+# lane: bootstrap-arm64-darwin
+bootstrap/arm64-darwin/stage1.wall_s	107
+bootstrap/arm64-darwin/stage1.peak_rss_mb	3125
+bootstrap/arm64-darwin/stage1.size_bytes	23319649
+bootstrap/arm64-darwin/stage2.wall_s	104
+bootstrap/arm64-darwin/stage2.peak_rss_mb	2944
+bootstrap/arm64-darwin/stage2.size_bytes	23270113
+bootstrap/arm64-darwin/stage3.wall_s	106
+bootstrap/arm64-darwin/stage3.peak_rss_mb	2859
+bootstrap/arm64-darwin/stage3.size_bytes	23270113
