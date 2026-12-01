@@ -66,13 +66,15 @@ func WasiPollDeadlineCases() []struct{ Name, Source string } {
 		if tc.empty {
 			setup, cleanup = "let ps: i32[] = [];", ""
 		}
-		src := fmt.Sprintf(`function main(): i32 {
+		src := fmt.Sprintf(`import "std/clock";
+
+function main(): i32 {
     let i: i32 = 0;
     while (i < 32) {
-        let before: i64 = monotonic_ns();
+        let before: i64 = clock.monotonic_nanos();
         %s
         let result: i32 = poll(ps, %d);
-        let elapsed: i64 = monotonic_ns() - before;
+        let elapsed: i64 = clock.monotonic_nanos() - before;
         %s
         if (result != %d) { return 1; }
         let minimum: i64 = %d;
