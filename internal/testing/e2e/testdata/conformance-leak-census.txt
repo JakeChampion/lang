@@ -875,6 +875,7 @@ owned_let_arm_result_in_loop                         0
 owned_literal_field_values                           0
 owned_match_results_rebuild_literal                  0
 owned_spread_borrows_its_source                      0
+owned_spread_local_reassigned_in_a_loop              0
 owned_spread_reads_replaced_field                    0
 owned_state_restored_on_each_loop_jump               0
 owner_moved_into_an_argument_lends_through_its_holder 0

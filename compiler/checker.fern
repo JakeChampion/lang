@@ -25016,6 +25016,9 @@ function lu_value_owned(fx: LuFn, target: string, e: ast.Expr, seen: string[]): 
     return lu_owned_name(fx, src.name, seen);
   }
   if let ast.ExprStructLit(sl) = e {
+    if (sl.has_base && ow_ident_name(sl.base) != target) {
+      return lu_admitted_lit(fx, e, sl, seen);
+    }
     return lu_owned_update(fx, target, sl, seen);
   }
   return false;
