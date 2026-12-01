@@ -244,12 +244,10 @@ function type_error_size(arg: string, size: i32, floating: boolean): void {
     what = "floating point";
   }
   gnu.error("invalid type string " + gnu.quote(arg) + ";\nthis system doesn't provide a " + size.to_string() + "-byte " + what + " type");
-  exit(1);
 }
 
 function type_error(arg: string): void {
   gnu.error("invalid type string " + gnu.quote(arg));
-  exit(1);
 }
 
 function int_size_letter(c: i32): i32 {
@@ -292,7 +290,8 @@ function valid_float_size(n: i32): boolean {
   return n == 2 || n == 4 || n == 8 || n == long_double_size();
 }
 
-function parse_type(arg: string, specs: Spec[]): Spec[] {
+// None after the diagnostic of an invalid type string.
+function parse_type(arg: string, specs: Spec[]): Option[Spec[]] {
   let out = specs;
   let i = 0;
   while (i < arg.len()) {
@@ -317,6 +316,7 @@ function parse_type(arg: string, specs: Spec[]): Spec[] {
       floating = true;
     } else {
       invalid_type_char(c, arg);
+      return None;
     }
     let size = 4;
     if (floating) {
@@ -338,14 +338,17 @@ function parse_type(arg: string, specs: Spec[]): Spec[] {
       }
       if (too_big) {
         type_error(arg);
+        return None;
       }
       size = n as i32;
       if (floating) {
         if (!valid_float_size(size)) {
           type_error_size(arg, size, true);
+          return None;
         }
       } else if (!valid_int_size(size)) {
         type_error_size(arg, size, false);
+        return None;
       }
     } else if (i < arg.len()) {
       let letter = 0;
@@ -369,12 +372,11 @@ function parse_type(arg: string, specs: Spec[]): Spec[] {
     }
     out = out.append(new_spec(kind, size, z));
   }
-  return out;
+  return Some(out);
 }
 
 function invalid_type_char(c: i32, arg: string): void {
   byte_error("invalid character '", c, "' in type string " + gnu.quote(arg));
-  exit(1);
 }
 
 function byte_error(prefix: string, c: i32, suffix: string): void {
@@ -1759,6 +1761,7 @@ pub function main(): i32 {
   let modern = false;
   let traditional = false;
   let type_given = false;
+  let types_ok = true;
 
   let g = gnu.getopt_new(argv, declare_options(), "od", help_text(), 1);
   while (true) {
@@ -1779,7 +1782,14 @@ pub function main(): i32 {
         } else if (m.id == opt_format()) {
           modern = true;
           type_given = true;
-          specs = parse_type(m.value, specs);
+          match (parse_type(m.value, specs)) {
+            Some(parsed) => {
+              specs = parsed;
+            },
+            None => {
+              types_ok = false;
+            }
+          }
         } else if (m.id == opt_dups()) {
           modern = true;
           dups = true;
@@ -1821,6 +1831,9 @@ pub function main(): i32 {
     }
   }
 
+  if (!types_ok) {
+    return 1;
+  }
   let operands = g.operands();
   let files: string[] = [];
   let label = 0 as u64;
@@ -1840,6 +1853,10 @@ pub function main(): i32 {
 
   if (specs.len() == 0) {
     specs = specs.append(new_spec(k_octal(), 2, false));
+  }
+  if (limited && skip + limit > 9223372036854775807 as u64) {
+    gnu.error("skip-bytes + read-bytes is too large");
+    exit(1);
   }
   if (strings && type_given) {
     gnu.error("no type may be specified when dumping strings");
@@ -1864,7 +1881,7 @@ pub function main(): i32 {
   let s = Settings { specs: specs, base: base, block: block, wpb: wpb, skip: skip, limit: limit, limited: limited, dups: dups, big: big, strings: strings, min_string: min_string, label: label, labelled: labelled };
 
   let src = src_ensure(src_new(files));
-  if (skip > 0 as u64) {
+  if (skip > 0 as u64 && src.open) {
     src = skip_input(src, skip);
   }
   let t = tables_new();
