@@ -25652,7 +25652,7 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
     let r = LU_CONTINUES;
     let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, field: "" };
     if (lu_same_ident(m.scrutinee, aid)) {
-      r = lu_match_tag_live(reach, m, aid.name);
+      r = lu_match_tag_live(reach, m, aid.name, fx.interp);
     } else if (lu_mentions_at(m.scrutinee, aid)) {
       r = lu_call_tag_settles(reach, m, aid);
     } else {
@@ -25727,10 +25727,12 @@ function lu_same_ident(e: ast.Expr, aid: ast.ExprIdent): boolean {
 // of the taken value. LU_LIVE: an arm that binds a payload reads the taken
 // value. LU_SETTLED: every such arm gives the local a new value or leaves the
 // statement, so the statements after the match do not read the taken value.
-function lu_match_tag_live(reach: LuReach, m: ast.StmtMatch, name: string): i32 {
+// With `whole`, the match takes the local out of its slot, so no arm leaves
+// the local whole.
+function lu_match_tag_live(reach: LuReach, m: ast.StmtMatch, name: string, whole: boolean): i32 {
   let settled = true;
   for arm in m.arms {
-    if (astwalk.pattern_binders(arm.pattern, []).len() == 0) {
+    if (!whole && astwalk.pattern_binders(arm.pattern, []).len() == 0) {
       continue;
     }
     if (arm.has_guard && lu_reach_reads_expr(reach, arm.guard, name)) {

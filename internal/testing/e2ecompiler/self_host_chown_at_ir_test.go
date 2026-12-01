@@ -180,8 +180,8 @@ func TestSelfHostChownAtIR(t *testing.T) {
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v", err)
 	}
-	if !bytes.Contains(asm, []byte("__fern_chown_at")) {
-		t.Fatal("chown_at did not reach the IR runtime path (no __fern_chown_at in the asm)")
+	if !bytes.Contains(asm, []byte("call __fn___fern_chown_at.r\n")) {
+		t.Fatal("chown_at did not lower to a register call (no `call __fn___fern_chown_at.r` in the asm)")
 	}
 	progBin := buildBin(t, gcc, dir, "chown_at_prog", string(asm))
 	run := exec.Command(progBin)
@@ -213,8 +213,7 @@ func TestSelfHostChownAtIRArm64(t *testing.T) {
 		t.Fatalf("driver failed: %v", err)
 	}
 	if !bytes.Contains(asm, []byte("bl __fn___fern_chown_at.r\n")) {
-		t.Fatal("no `bl __fn___fern_chown_at.r` in the emitted asm — it did not lower " +
-			"through the arm64 IR path")
+		t.Fatal("chown_at did not lower to a register call (no `bl __fn___fern_chown_at.r` in the asm)")
 	}
 	bin := buildBinArm64(t, arm64gcc, dir, "chown_at_prog", string(asm))
 	run := runArm64Bin(qemu, bin)
