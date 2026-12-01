@@ -3,6 +3,7 @@ import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/ld";
+import "./lib/setfields";
 
 function help_text(): string {
   let out = "";
@@ -168,13 +169,13 @@ function no_format(): Fmt {
   return Fmt { prefix: "", suffix: "", width: 0, prec: 0 - 1 as i64, zero: false, left: false, group: false, given: false };
 }
 
-struct Opts { ldbl: ld.Format, from: i32, to: i32, from_unit: ld.LD, to_unit: ld.LD, units: boolean, round: i32, suffix: string, padding: i64, grouping: boolean, delim: i32, sep: i32, fields: i32[], all_fields: boolean, debug: boolean, fmt: Fmt, invalid: i32, header: i32, zero: boolean, conv: boolean, ten: ld.LD, thousand: ld.LD, kibi: ld.LD, p10: ld.LD[], fold_safe: i32, zero_width: i32, unit_sep: string, unit_sep_given: boolean }
+struct Opts { ldbl: ld.Format, from: i32, to: i32, from_unit: ld.LD, to_unit: ld.LD, units: boolean, round: i32, suffix: string, padding: i64, grouping: boolean, delim: i32, sep: i32, fields: setfields.Ranges, debug: boolean, fmt: Fmt, invalid: i32, header: i32, zero: boolean, conv: boolean, ten: ld.LD, thousand: ld.LD, kibi: ld.LD, p10: ld.LD[], fold_safe: i32, zero_width: i32, unit_sep: string, unit_sep_given: boolean }
 
 function default_opts(): Opts {
-  let none: i32[] = [];
+  let none: u64[] = [];
   let f = ld.format();
   let one = f.from_i64(1 as i64);
-  return Opts { ldbl: f, from: scale_none(), to: scale_none(), from_unit: one, to_unit: one, units: false, round: ld.round_from_zero(), suffix: "", padding: 0 as i64, grouping: false, delim: 0 - 1, sep: 32, fields: none, all_fields: false, debug: false, fmt: no_format(), invalid: inv_abort(), header: 0, zero: false, conv: false, ten: f.from_i64(10 as i64), thousand: f.from_i64(1000 as i64), kibi: f.from_i64(1024 as i64), p10: pow10_table(f), fold_safe: safe_digits(f), zero_width: 0, unit_sep: "", unit_sep_given: false };
+  return Opts { ldbl: f, from: scale_none(), to: scale_none(), from_unit: one, to_unit: one, units: false, round: ld.round_from_zero(), suffix: "", padding: 0 as i64, grouping: false, delim: 0 - 1, sep: 32, fields: setfields.Ranges { los: none, his: none }, debug: false, fmt: no_format(), invalid: inv_abort(), header: 0, zero: false, conv: false, ten: f.from_i64(10 as i64), thousand: f.from_i64(1000 as i64), kibi: f.from_i64(1024 as i64), p10: pow10_table(f), fold_safe: safe_digits(f), zero_width: 0, unit_sep: "", unit_sep_given: false };
 }
 
 function pow10_table(f: ld.Format): ld.LD[] {
@@ -392,88 +393,24 @@ function parse_header(v: string): i32 {
 }
 
 function parse_fields(v: string, o: Opts): Opts {
-  if (v == "-") {
-    return Opts { ...o, all_fields: true };
+  if (o.fields.los.len() > 0) {
+    gnu.error("multiple field specifications");
+    exit(1);
   }
-  let out = o.fields;
-  let i = 0;
-  let n = v.len();
-  while (i <= n) {
-    let j = i;
-    while (j < n && v[j] as i32 != 44 && !is_blank(v[j] as i32)) {
-      j += 1;
-    }
-    out = add_range(out, slice_unchecked(v, i, j) + "");
-    i = j + 1;
-  }
-  return Opts { ...o, fields: out };
-}
-
-function add_range(out: i32[], tok: string): i32[] {
-  let Some(dash) = tok.index_of("-") else {
-    let only = field_number(tok);
-    return out.append(only).append(only);
-  };
-  let lo_s = slice_unchecked(tok, 0, dash) + "";
-  let hi_s = slice_unchecked(tok, dash + 1, tok.len()) + "";
-  if (hi_s.contains("-")) {
-    gnu.die_usage("invalid field range", 1);
-  }
-  let lo = 1;
-  if (lo_s.len() > 0) {
-    lo = field_number(lo_s);
-  }
-  let hi = 0;
-  if (hi_s.len() > 0) {
-    hi = field_number(hi_s);
-    if (hi < lo) {
-      gnu.die_usage("invalid decreasing range", 1);
-    }
-  }
-  return out.append(lo).append(hi);
-}
-
-function field_number(s: string): i32 {
-  if (s.len() == 0) {
-    gnu.die_usage("fields are numbered from 1", 1);
-  }
-  let k = 0;
-  while (k < s.len()) {
-    if (!is_digit(s[k] as i32)) {
-      gnu.die_usage("invalid field value " + gnu.quote(s), 1);
-    }
-    k += 1;
-  }
-  let acc = 0;
-  k = 0;
-  while (k < s.len()) {
-    if (acc > 200000000) {
-      gnu.die_usage("field number " + gnu.quote(s) + " is too large", 1);
-    }
-    acc = acc * 10 + (s[k] as i32 - 48);
-    k += 1;
-  }
-  if (acc == 0) {
-    gnu.die_usage("fields are numbered from 1", 1);
-  }
-  return acc;
+  return Opts { ...o, fields: setfields.parse(v, true, true) };
 }
 
 function field_selected(o: Opts, field: i32): boolean {
-  if (o.all_fields) {
-    return true;
-  }
-  if (o.fields.len() == 0) {
+  if (o.fields.los.len() == 0) {
     return field == 1;
   }
+  let at = field as u64;
   let k = 0;
-  while (k < o.fields.len()) {
-    let lo = o.fields[k];
-    let hi = o.fields[k + 1];
-    if (field >= lo && (hi == 0 || field <= hi)) {
+  while (k < o.fields.los.len()) {
+    if (at >= o.fields.los[k] && at <= o.fields.his[k]) {
       return true;
     }
-    k += 2;
+    k += 1;
   }
   return false;
 }
@@ -1175,10 +1112,7 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
       buf_push_byte(h, o.sep);
     }
     let converted = false;
-    let selected = field == 1;
-    if (o.all_fields || o.fields.len() > 0) {
-      selected = field_selected(o, field);
-    }
+    let selected = field_selected(o, field);
     if (selected) {
       let hm = convert(line, text_start, i, o, auto_width(o, start, text_start, i, field), w);
       if (hm.fatal) {

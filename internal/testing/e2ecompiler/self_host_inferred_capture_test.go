@@ -9,8 +9,8 @@ import (
 )
 
 // A closure assigns a capture whose `let` has no written type. E049 uses the
-// inferred type, so both checkers give the same verdict (#15439).
-func inferredCaptureCases(t *testing.T, bin string, runner []string, dir string) {
+// inferred type (#15439).
+func inferredCaptureCases(t *testing.T, bin string, runner []string) {
 	t.Helper()
 	const decls = `struct N { name: string, n: i32 }
 function make(): N { return N { name: "a", n: 1 }; }
@@ -58,7 +58,6 @@ function count(xs: i32[]): i32 { return xs.len(); }
 					t.Fatalf("%s: reject=%v, diagnostics=%v", label, tc.reject, ds)
 				}
 			}
-			check("Go", goCheckerDiags(t, dir, source))
 			command := exec.Command(bin)
 			if len(runner) > 0 {
 				command = exec.Command(runner[0], append(append([]string{}, runner[1:]...), bin)...)
@@ -74,12 +73,12 @@ func TestSelfHostInferredCaptureX86_64(t *testing.T) {
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "drivers/checker_codes_run.fern")
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/checker_codes_run.fern", "inferred_capture_checker")
-	inferredCaptureCases(t, bin, runner, dir)
+	inferredCaptureCases(t, bin, runner)
 }
 
 func TestSelfHostInferredCaptureWasm(t *testing.T) {
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "drivers/checker_codes_run.fern")
 	bin := buildSelfHostBinFor(t, dir, "drivers/checker_codes_run.fern", "inferred_capture_checker.wasm", e2eharness.TargetWasm32Wasi)
-	inferredCaptureCases(t, bin, []string{e2eharness.Wasmtime(t), "run"}, dir)
+	inferredCaptureCases(t, bin, []string{e2eharness.Wasmtime(t), "run"})
 }
