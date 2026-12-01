@@ -1,9 +1,14 @@
 package e2ecompiler
 
 import (
-	"bytes"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 var signalCatchCheckerCases = []struct {
@@ -38,18 +43,18 @@ function main(): i32 { return signal.raise("TERM"); }`, false},
 }
 
 func TestSelfHostCheckerSignalCatch(t *testing.T) {
-	checkerBin, runner, dir := buildCheckerCodesBin(t)
+	primary := e2eharness.SelfHostCLI(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
 	for _, tc := range signalCatchCheckerCases {
 		t.Run(tc.name, func(t *testing.T) {
-			var cmd *exec.Cmd
-			if len(runner) == 0 {
-				cmd = exec.Command(checkerBin)
-			} else {
-				cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
+			path := filepath.Join(t.TempDir(), "main.fern")
+			if err := os.WriteFile(path, []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
 			}
-			cmd.Stdin = bytes.NewReader([]byte(tc.src))
-			got := diagLines(driverDiags(runCheckerDriver(t, cmd, tc.name)))
-			want := diagLines(goCheckerDiags(t, dir, tc.src))
+			nativeOut, _ := exec.Command(oracle, "-check", path).CombinedOutput()
+			shOut, _ := exec.Command(primary, "-check", path, stdlib).CombinedOutput()
+			got, want := checkErrorLines(string(shOut)), checkErrorLines(string(nativeOut))
 			if !equalStrings(got, want) {
 				t.Errorf("the two checkers disagree.\nnative:    %s\nself-host: %s\nsrc: %s", joinOrNone(want), joinOrNone(got), tc.src)
 			}
@@ -58,4 +63,22 @@ func TestSelfHostCheckerSignalCatch(t *testing.T) {
 			}
 		})
 	}
+}
+
+// checkErrorLines gives each `error[CODE]: message` of a -check run as
+// "CODE: message", sorted.
+func checkErrorLines(out string) []string {
+	var lines []string
+	for _, line := range strings.Split(out, "\n") {
+		_, rest, ok := strings.Cut(line, "error[")
+		if !ok {
+			continue
+		}
+		code, msg, ok := strings.Cut(rest, "]: ")
+		if ok {
+			lines = append(lines, code+": "+msg)
+		}
+	}
+	sort.Strings(lines)
+	return lines
 }

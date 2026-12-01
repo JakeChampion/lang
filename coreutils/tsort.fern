@@ -215,7 +215,7 @@ function run(text: u8[], fname: string): i32 {
     }
 
     status = 1;
-    gnu.error(fname + ": input contains a loop:");
+    o = gnu.error_out(o, fname + ": input contains a loop:");
     if (order.len() == 0) {
       order = byte_order(names);
     }
