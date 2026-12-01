@@ -537,6 +537,75 @@ func odCases(t *testing.T) []invocation {
 		invocation{name: "closed stdout with nothing to write", args: []string{empty}, stdout: stdoutClosed},
 		invocation{name: "full stdout", args: []string{hello}, stdout: stdoutFull},
 	)
+	// GNU reads a count of -j, -N and -S in the base that its prefix names,
+	// with a sign, and with a suffix. Each value is one case for each option.
+	counts := []string{
+		"010", "0010", "077", "08", "09", "018", "0778", "+010", "-08", "+08",
+		"0b", "0B", "0b1", "0B11", "0b2", "0b12", "0b1k", "0b1b", "0bb", "0b0b1", "0bk", "-0b0",
+		"0x", "0X", "0xg", "0xk", "0xx", "0x1k", "0xfKB", "0xfKiB", "0xb", "0xB", "0xbB", "0x1bb", "0x0k", "0x1p3", "+0x10", "-0x1", "-0x", "0o7",
+		"-0", "-00", "-0k", "-0kB", "-0Z", "-1", "-1k", "-1x", "-1Z", "-5 ", "- 5", "+5", "++5", "+-5", "+ 5", " 5", "\t5", "5 ", " -0", "  +5", " 5k", " k",
+		"k", "K", "m", "M", "g", "G", "t", "T", "P", "E", "Z", "Y", "R", "Q", "+k", "-k",
+		"KB", "kB", "KiB", "kiB", "MB", "mB", "MiB", "miB", "Ki", "KBB", "Kk",
+		"5m", "5mB", "5miB", "5kD", "5MD", "5ki", "5kBB", "5bi", "1c", "1w", "1B", "1D", "1kb", "1bk", "1bB", "1biB", "1gB", "07b", "07B", "07kB",
+		"0Z", "0Q", "00b", "0e", "1e3", "1.5", "1,", "1_0", "1 k", "1k0", "1kB0", "+", "-", " ",
+	}
+	limits := []string{
+		"7E", "8E", "7EB", "9EB", "10EB", "8EiB", "1Z", "1ZB", "1Q", "1QiB",
+		"9223372036854775807", "9223372036854775808", "18446744073709551615", "9223372036854775807k", "99999999999999999999k",
+		"99999999999999999999x", "9223372036854775808x", "-99999999999999999999", "-99999999999999999999x", "-99999999999999999999k",
+		"0x7fffffffffffffff", "0x8000000000000000", "0xffffffffffffffff", "0x10000000000000000",
+		"0777777777777777777777", "01000000000000000000000",
+		"0b111111111111111111111111111111111111111111111111111111111111111", "0b1000000000000000000000000000000000000000000000000000000000000000",
+		"18014398509481983b", "18014398509481984b", "9007199254740991k", "9007199254740992k", "9223372036854775kB", "9223372036854776kB",
+	}
+	for _, v := range counts {
+		cases = append(cases,
+			invocation{name: "read count " + v, args: []string{"-N", v, "-t", "x1", allBytes}},
+			invocation{name: "skip count " + v, args: []string{"-j", v, "-t", "x1", allBytes}},
+		)
+		// GNU allocates the count of -S, and the result of a count of 1 GiB
+		// or more depends on the memory of the host.
+		if v == "G" || v == "T" || v == "P" || v == "E" {
+			continue
+		}
+		cases = append(cases,
+			invocation{name: "strings count " + v, args: []string{"-S", v, strs}},
+			invocation{name: "strings long count " + v, args: []string{"--strings=" + v, strs}},
+		)
+	}
+	for _, v := range limits {
+		cases = append(cases,
+			invocation{name: "read limit " + v, args: []string{"--read-bytes=" + v, "-t", "x1", short}},
+			invocation{name: "skip limit " + v, args: []string{"--skip-bytes=" + v, "-t", "x1", short}},
+		)
+	}
+	// A width is a decimal number above zero, with a sign and with no suffix.
+	widths := []string{
+		"0", "00", "+0", "-0", "-1", "-5", "08", "09", "010", "018", "+16", " 16", "16 ", "0x10", "0x", "-0x", "0b11",
+		"16k", "1k", "k", "b", "B", "4b", "4B", "4c", "1KB", "1M", "1.5", "1e1", "+", "-", "++1", "-1x", "-5 ", "x",
+		"9223372036854775808", "99999999999999999999", "99999999999999999999x", "99999999999999999999k",
+		"-99999999999999999999", "-99999999999999999999x", "0777777777777777777777",
+	}
+	for _, v := range widths {
+		cases = append(cases,
+			invocation{name: "width " + v, args: []string{"-w" + v, "-t", "x1", short}},
+			invocation{name: "width long " + v, args: []string{"--width=" + v, short}},
+		)
+	}
+	// Each option that names a type is refused with -S, in each order.
+	for _, f := range []string{"a", "b", "c", "d", "D", "e", "f", "F", "h", "H", "i", "I", "l", "L", "o", "O", "s", "x", "X", "B"} {
+		cases = append(cases,
+			invocation{name: "strings with -" + f, args: []string{"-S2", "-" + f, strs}},
+			invocation{name: "-" + f + " then strings", args: []string{"-" + f, "--strings", strs}},
+		)
+	}
+	cases = append(cases,
+		invocation{name: "strings with a format", args: []string{"-S", "2", "-t", "x1", strs}},
+		invocation{name: "strings at the largest count", args: []string{"-S", "9223372036854775807", strs}},
+		invocation{name: "strings past the largest count", args: []string{"-S", "8E", strs}},
+		invocation{name: "strings at the largest hex count", args: []string{"-S", "0x7fffffffffffffff", strs}},
+		invocation{name: "strings with an option that names no type", args: []string{"-S2", "-v", "-w4", "-j1", "-N12", "-Ax", "--endian=big", strs}},
+	)
 	return cases
 }
 
