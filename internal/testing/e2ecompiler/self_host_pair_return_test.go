@@ -1541,6 +1541,76 @@ function main(): i32 {
 }
 `
 
+// A tuple with two records of scalars returns each record as its fields.
+const pairTupleRecordTwoProg = `import "std/bench";
+
+struct Pt { x: i32, y: i32 }
+struct Bits { at: i32, bit: i32, bad: boolean }
+struct Flag { on: boolean }
+
+// Both records are built at each return.
+@noinline function two(a: i32): (Pt, Pt) {
+  return (Pt { x: a, y: a + 1 }, Pt { x: a + 2, y: a + 3 });
+}
+
+// Two record types.
+@noinline function mixed(a: i32): (Flag, Bits) {
+  return (Flag { on: a % 2 == 0 }, Bits { at: a, bit: a + 1, bad: false });
+}
+
+// A scalar between the two records.
+@noinline function between(a: i32): (Flag, i32, Pt) {
+  return (Flag { on: a % 2 == 1 }, a, Pt { x: a + 5, y: a + 6 });
+}
+
+// Each branch builds both records.
+@noinline function branch(a: i32, up: boolean): (Pt, Pt) {
+  if (up) {
+    return (Pt { x: a, y: 1 }, Pt { x: 2, y: a });
+  }
+  return (Pt { x: 3, y: a }, Pt { x: a, y: 4 });
+}
+
+// The second record is a parameter, kept whole.
+@noinline function keep(a: i32, own b: Bits): (Flag, Bits) {
+  return (Flag { on: a > 3 }, Bits { ...b, at: b.at + 1 });
+}
+
+function main(): i32 {
+  let total = 0;
+  let kept: Pt[] = [];
+  let u = Bits { at: kept.len(), bit: 5, bad: true };
+  let before: i64 = bench.alloc_count();
+  for i in 0..100 {
+    let (p, q) = two(i);
+    let (f, b) = mixed(i);
+    let (g, n, r) = between(i);
+    let (s, t) = branch(i, i % 3 == 0);
+    let (h, nu) = keep(i, u);
+    u = nu;
+    if (p.x != i || p.y != i + 1 || q.x != i + 2 || q.y != i + 3 || f.on != (i % 2 == 0) || b.at != i || b.bit != i + 1 || b.bad || g.on != (i % 2 == 1) || n != i || r.x != i + 5 || r.y != i + 6 || h.on != (i > 3)) {
+      return 1;
+    }
+    total = total + s.x + s.y + t.x + t.y;
+  }
+  let allocated: i64 = bench.alloc_count() - before;
+  print(allocated.to_string());
+  if (allocated != 0i64) {
+    return 2;
+  }
+  let (z, w) = two(7);
+  kept = kept.append(z);
+  kept = kept.append(w);
+  if (total != 10464 || kept[0].y != 8 || kept[1].x != 9 || u.at != 100 || u.bit != 5 || !u.bad) {
+    return 1;
+  }
+  if (__rc_underflow_count() != 0) {
+    return 99;
+  }
+  return 0;
+}
+`
+
 const pairTupleRecordFlatProg = `import "std/bench";
 
 struct Pt { x: i32, y: i32 }
@@ -2083,7 +2153,7 @@ function main(): i32 {
 
 func TestSelfHostPairReturn(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"tuple-record-flat", pairTupleRecordFlatProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
+	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"tuple-record-flat", pairTupleRecordFlatProg}, {"tuple-record-two", pairTupleRecordTwoProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
 	for _, prog := range progs {
 		for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 			t.Run(prog.name+"/"+target, func(t *testing.T) {

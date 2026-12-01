@@ -23,7 +23,7 @@ pub function eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
     }
     // Only the first element of a tuple is a reference, unless an element can
     // split: `sempair.pair_type` takes the other tuples with a reference.
-    if (!ssasem.is_scalar(t) && parts.tuple && i > 0 && parts.at < 0) {
+    if (!ssasem.is_scalar(t) && parts.tuple && i > 0 && !parts.candidate) {
       return false;
     }
     counted = counted || !ssasem.is_scalar(t);
@@ -52,113 +52,145 @@ function lane_reference(f: ssasem.Func, t: typeinfo.Type): boolean {
 }
 
 // The fields of a record, or the elements of a tuple the two-word pair
-// return cannot carry. Element `at` of a tuple is a record of scalars, of
-// type `first`, that can return as its fields. When it does, its `split`
-// fields are the parts from `at`.
-struct Parts { types: typeinfo.Type[], names: string[], tuple: boolean, at: i32, split: i32, first: typeinfo.Type }
+// return cannot carry, one for each lane. In a tuple, lane `i` is element
+// `element[i]` of type `whole[element[i]]`. When that element is a record of
+// scalars that returns as its fields, the lane is its field `field[i]`.
+// `candidate` says the types let an element split.
+struct Parts { types: typeinfo.Type[], names: string[], tuple: boolean, element: i32[], field: i32[], whole: typeinfo.Type[], candidate: boolean }
+
+function no_parts(tuple: boolean): Parts {
+  return Parts { types: [], names: [], tuple: tuple, element: [], field: [], whole: [], candidate: false };
+}
+
+function splits(parts: Parts): boolean {
+  for k in parts.field {
+    if (k >= 0) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function parts_of(f: ssasem.Func, ty: typeinfo.Type): Parts {
   if let typeinfo.TypeTuple(tup) = ty {
     let e = tup.elements;
-    let at = splittable_element(f, e);
-    if (at >= 0) {
-      return split_element(f, ty, Parts { types: e, names: [], tuple: true, at: at, split: 0, first: e[at] });
+    let candidates = splittable_elements(f, e);
+    if (candidates.len() > 0) {
+      return split_elements(f, ty, e, candidates);
     }
     if (e.len() > 2 || e.len() == 2 && (ssasem.is_wide(e[1]) || ssasem.is_float(e[1]))) {
-      return Parts { types: e, names: [], tuple: true, at: -1, split: 0, first: e[0] };
+      return element_parts(f, e, [], false);
     }
-    return Parts { types: [], names: [], tuple: true, at: -1, split: 0, first: ty };
+    return no_parts(true);
   }
   let at = semrecords.find(f.records, ty);
   if (at < 0) {
-    return Parts { types: [], names: [], tuple: false, at: -1, split: 0, first: ty };
+    return no_parts(false);
   }
-  let types: typeinfo.Type[] = [];
-  let names: string[] = [];
+  let parts = no_parts(false);
   for field in f.records.list[at].fields {
-    types = types.append(field.ty);
-    names = names.append(field.name);
+    parts = Parts { ...parts, types: parts.types.append(field.ty), names: parts.names.append(field.name), element: parts.element.append(parts.element.len()), field: parts.field.append(-1) };
   }
-  return Parts { types: types, names: names, tuple: false, at: -1, split: 0, first: ty };
+  return parts;
 }
 
-// The first element that is a record of scalars, when the fields with the
-// other elements fit in four lanes. Each other element is a scalar or a
-// reference that travels in a lane. Only types decide it, so the layout is
-// the same before and after the callee is lowered.
-function splittable_element(f: ssasem.Func, e: typeinfo.Type[]): i32 {
-  let at = -1;
-  for j in 0..e.len() {
-    if (!ssasem.is_scalar(e[j])) {
-      if (at < 0 && scalar_record(f, e[j], e.len() - 1)) {
-        at = j;
-      } else if (!lane_reference(f, e[j])) {
-        return -1;
-      }
+// The elements that are records of scalars, when the fields with the other
+// elements fit in four lanes. The first such element has priority. Each other
+// element is a scalar or a reference that travels in a lane. Only types
+// decide it, so the layout is the same before and after the callee is
+// lowered. The result is empty when no element can split.
+function splittable_elements(f: ssasem.Func, e: typeinfo.Type[]): boolean[] {
+  let out: boolean[] = [];
+  let lanes = e.len();
+  let found = false;
+  for t in e {
+    let fields: i32 = if (ssasem.is_scalar(t)) { 0 } else { scalar_fields(f, t) };
+    let fits = fields > 0 && lanes + fields - 1 <= 4;
+    if (fits) {
+      lanes = lanes + fields - 1;
+      found = true;
+    } else if (!ssasem.is_scalar(t) && !lane_reference(f, t)) {
+      return [];
     }
+    out = out.append(fits);
   }
-  return at;
+  if (!found) {
+    return [];
+  }
+  return out;
 }
 
-function scalar_record(f: ssasem.Func, t: typeinfo.Type, others: i32): boolean {
+// The number of fields of a record of scalars, or zero for any other type.
+function scalar_fields(f: ssasem.Func, t: typeinfo.Type): i32 {
   let at = semrecords.find(f.records, t);
   if (at < 0 || ssasem.has_finalizer(f, t) || ssasem.holds_view(f, t)) {
-    return false;
+    return 0;
   }
   let fields = f.records.list[at].fields;
-  if (fields.len() == 0 || fields.len() + others > 4) {
-    return false;
-  }
   for field in fields {
     if (!ssasem.is_scalar(field.ty)) {
+      return 0;
+    }
+  }
+  return fields.len();
+}
+
+// The lanes of a tuple. Each element of `split` returns as its fields.
+function element_parts(f: ssasem.Func, e: typeinfo.Type[], split: boolean[], candidate: boolean): Parts {
+  let parts = Parts { ...no_parts(true), whole: e, candidate: candidate };
+  for j in 0..e.len() {
+    if (j < split.len() && split[j]) {
+      let fields = f.records.list[semrecords.find(f.records, e[j])].fields;
+      for k in 0..fields.len() {
+        parts = Parts { ...parts, types: parts.types.append(fields[k].ty), names: parts.names.append(fields[k].name), element: parts.element.append(j), field: parts.field.append(k) };
+      }
+    } else {
+      parts = Parts { ...parts, types: parts.types.append(e[j]), names: parts.names.append(""), element: parts.element.append(j), field: parts.field.append(-1) };
+    }
+  }
+  return parts;
+}
+
+// A candidate element returns as its fields when the callee builds it at
+// each return and holds no other value of its type. The box that a caller
+// builds again from the fields is then the box that the callee does not
+// build.
+function split_elements(f: ssasem.Func, ty: typeinfo.Type, e: typeinfo.Type[], candidates: boolean[]): Parts {
+  if (!semtypes.equal(ty, f.result)) {
+    return element_parts(f, e, [], true);
+  }
+  let defs = ssa.inst_defs(f.graph);
+  let split: boolean[] = [];
+  for j in 0..e.len() {
+    split = split.append(candidates[j] && holds_only_built(f, defs, e[j]) && returns_built(f, defs, j));
+  }
+  return element_parts(f, e, split, true);
+}
+
+function holds_only_built(f: ssasem.Func, defs: ssa.SInst[], record: typeinfo.Type): boolean {
+  for p in f.params {
+    if (semtypes.equal(p, record)) {
       return false;
+    }
+  }
+  for v in 0..f.values.len() {
+    if (semtypes.equal(f.values[v], record) && v < defs.len()) {
+      let k = ssa.copy_source(defs, v).kind_tag;
+      if (k != ssasem.record_new() && k != ssa.PHI && !flat_read(f, defs, v)) {
+        return false;
+      }
     }
   }
   return true;
 }
 
-// The record element returns as its fields when the callee builds it at
-// each return and holds no other value of its type. The box that a caller
-// builds again from the fields is then the box that the callee does not
-// build.
-function split_element(f: ssasem.Func, ty: typeinfo.Type, parts: Parts): Parts {
-  let first = parts.first;
-  if (!semtypes.equal(ty, f.result)) {
-    return parts;
-  }
-  for p in f.params {
-    if (semtypes.equal(p, first)) {
-      return parts;
-    }
-  }
-  let defs = ssa.inst_defs(f.graph);
-  for v in 0..f.values.len() {
-    if (semtypes.equal(f.values[v], first) && v < defs.len()) {
-      let k = ssa.copy_source(defs, v).kind_tag;
-      if (k != ssasem.record_new() && k != ssa.PHI && !flat_read(f, defs, v)) {
-        return parts;
-      }
-    }
-  }
+function returns_built(f: ssasem.Func, defs: ssa.SInst[], at: i32): boolean {
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && !element_built(f, defs, b.term.value, parts.at, 0)) {
-      return parts;
+    if (b.term.kind_tag == ssa.TERM_RET && !element_built(f, defs, b.term.value, at, 0)) {
+      return false;
     }
   }
-  let types: typeinfo.Type[] = [];
-  let names: string[] = [];
-  for i in 0..parts.at {
-    types = types.append(parts.types[i]);
-  }
-  let fields = f.records.list[semrecords.find(f.records, first)].fields;
-  for field in fields {
-    types = types.append(field.ty);
-    names = names.append(field.name);
-  }
-  for i in parts.at + 1..parts.types.len() {
-    types = types.append(parts.types[i]);
-  }
-  return Parts { ...parts, types: types, names: names, split: fields.len() };
+  return true;
 }
 
 function element_built(f: ssasem.Func, defs: ssa.SInst[], v: i32, at: i32, depth: i32): boolean {
@@ -261,14 +293,13 @@ function constant_value(defs: ssa.SInst[], v: i32, depth: i32): boolean {
 }
 
 // The instruction that reads part `i` of `whole`. A split part reads a field
-// of `record`, element `at` of `whole`.
-function part_get(parts: Parts, v: i32, whole: i32, record: i32, i: i32): ssa.SInst {
-  if (parts.split > 0 && i >= parts.at && i < parts.at + parts.split) {
-    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: v, args: [record], imm: i - parts.at, str: parts.names[i - parts.at] };
+// of the record in `records` for its element.
+function part_get(parts: Parts, v: i32, whole: i32, records: i32[], i: i32): ssa.SInst {
+  if (parts.field[i] >= 0) {
+    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: v, args: [records[parts.element[i]]], imm: parts.field[i], str: parts.names[i] };
   }
   if (parts.tuple) {
-    let element: i32 = if (parts.split > 0 && i > parts.at) { i - parts.split + 1 } else { i };
-    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.tuple_get(), result: v, args: [whole], imm: element, str: "" };
+    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.tuple_get(), result: v, args: [whole], imm: parts.element[i], str: "" };
   }
   return ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: v, args: [whole], imm: i, str: parts.names[i] };
 }
@@ -352,16 +383,22 @@ function call(b: Build, name: string, arg: i32, from: typeinfo.Type, to: typeinf
 
 function lower_return(f: ssasem.Func, b: ssa.SBlock, parts: Parts): Build {
   let out = Build { f: f, insts: b.insts, result: -1 };
-  let record: i32 = -1;
-  if (parts.split > 0) {
-    record = out.f.values.len();
-    out = Build { ...out, f: value(out.f, parts.first), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.tuple_get(), result: record, args: [b.term.value], imm: parts.at, str: "" }) };
+  let records: i32[] = [];
+  for j in 0..parts.whole.len() {
+    records = records.append(-1);
+  }
+  for i in 0..parts.types.len() {
+    if (parts.field[i] == 0) {
+      let j = parts.element[i];
+      records = records.with(j, out.f.values.len());
+      out = Build { ...out, f: value(out.f, parts.whole[j]), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.tuple_get(), result: records[j], args: [b.term.value], imm: j, str: "" }) };
+    }
   }
   let primary: i32 = -1;
   for i in 0..parts.types.len() {
     let t = parts.types[i];
     let v = out.f.values.len();
-    out = Build { ...out, f: value(out.f, t), insts: out.insts.append(part_get(parts, v, b.term.value, record, i)) };
+    out = Build { ...out, f: value(out.f, t), insts: out.insts.append(part_get(parts, v, b.term.value, records, i)) };
     if (i == 0 && ssasem.reference(t)) {
       out = Build { ...out, result: v };
     } else {
@@ -434,7 +471,7 @@ pub function area_eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
   }
   let parts = parts_of(f, ty);
   let n = parts.types.len();
-  if (n < 3 || n > 64 || parts.split > 0 || ssasem.has_finalizer(f, ty) || ssasem.holds_view(f, ty) || eligible(f, ty) || three_reference_tuple(ty) || two_reference_tail(ty)) {
+  if (n < 3 || n > 64 || splits(parts) || ssasem.has_finalizer(f, ty) || ssasem.holds_view(f, ty) || eligible(f, ty) || three_reference_tuple(ty) || two_reference_tail(ty)) {
     return false;
   }
   for t in parts.types {
@@ -498,7 +535,7 @@ pub function area_callee(f0: ssasem.Func): ssasem.Func {
         for i in 0..parts.types.len() {
           let t = parts.types[i];
           let v = out.f.values.len();
-          out = area_write(value(out.f, t), out.insts.append(part_get(parts, v, b.term.value, -1, i)), area, i, v, t);
+          out = area_write(value(out.f, t), out.insts.append(part_get(parts, v, b.term.value, [], i)), area, i, v, t);
         }
       }
       let block = ssa.SBlock { ...b, insts: out.insts, term: ssa.t_ret(-1) };
@@ -941,21 +978,23 @@ function rebuilt(f: ssasem.Func, call_ins: ssa.SInst, parts: Parts): Build {
     }
     args = args.append(out.result);
   }
-  if (parts.split > 0) {
-    let record = out.f.graph.nvals;
-    let fields: i32[] = [];
+  if (splits(parts)) {
     let rest: i32[] = [];
+    let fields: i32[] = [];
     for i in 0..args.len() {
-      if (i >= parts.at && i < parts.at + parts.split) {
-        fields = fields.append(args[i]);
-        if (i == parts.at) {
-          rest = rest.append(record);
-        }
-      } else {
+      if (parts.field[i] < 0) {
         rest = rest.append(args[i]);
+      } else {
+        fields = fields.append(args[i]);
+        // The fields of one record are consecutive lanes, from field 0.
+        if (i + 1 == args.len() || parts.field[i + 1] <= 0) {
+          let record = out.f.graph.nvals;
+          out = Build { ...out, f: value(out.f, parts.whole[parts.element[i]]), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_new(), result: record, args: fields, imm: 0, str: "" }) };
+          rest = rest.append(record);
+          fields = [];
+        }
       }
     }
-    out = Build { ...out, f: value(out.f, parts.first), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_new(), result: record, args: fields, imm: 0, str: "" }) };
     args = rest;
   }
   return Build { ...out, f: ssasem.Func { ...out.f, values: f.values.concat(out.f.values) }, insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: built(parts), result: call_ins.result, args: args, imm: 0, str: "" }) };
