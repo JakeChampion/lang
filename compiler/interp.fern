@@ -1207,11 +1207,61 @@ pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: u
 // The type spellings that the functions and the struct fields of a module
 // write, each parsed one time. `bound` has the result of bound_type_spelling for a frame that binds
 // no type name, or "" when a part of the type can name a constant. `targs`
-// has the spelling of each type argument.
-pub struct TypeTable { index: util.NameIndex, refs: parser.TypeRef[], bound: string[], targs: string[][] }
+// has the spelling of each type argument. `substitutable` is true when
+// subst_ref on the parsed type gives what parser.subst_ty gives for the
+// spelling, for type arguments that are plain names.
+pub struct TypeTable { index: util.NameIndex, refs: parser.TypeRef[], bound: string[], targs: string[][], substitutable: boolean[] }
 
 function no_types(): TypeTable {
-  return TypeTable { index: util.name_index([]), refs: [], bound: [], targs: [] };
+  return TypeTable { index: util.name_index([]), refs: [], bound: [], targs: [], substitutable: [] };
+}
+
+// False for each shape that parser.subst_ty spells in a different way from
+// render_type_ref: a function type, a `Vec`, a qualified name, an `own`
+// prefix, and an array of tuples.
+function ref_substitutable(ref: parser.TypeRef): boolean {
+  if (ref.is_fn || ref.is_once || ref.base == "Vec" || util.contains(ref.base, ":") || util.contains(ref.base, " ") || ref.is_tuple && ref.array_depth > 0) {
+    return false;
+  }
+  for a in ref.args {
+    if (!ref_substitutable(a)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function subst_ref(ref: parser.TypeRef, vars: string[], cts: string[]): parser.TypeRef {
+  if (ref.args.len() == 0) {
+    if (!ref.is_tuple && !ref.is_view) {
+      for k in 0..vars.len() {
+        if (vars[k] == ref.base) {
+          return parser.TypeRef { ...ref, base: cts[k] };
+        }
+      }
+    }
+    return ref;
+  }
+  let args: parser.TypeRef[] = [];
+  for a in ref.args {
+    args = args.append(subst_ref(a, vars, cts));
+  }
+  return parser.TypeRef { ...ref, args: args };
+}
+
+// parser.subst_ty(spelling, vars, cts), done on the parsed type when the
+// table holds the spelling and each of `cts` is a plain name.
+function (t: TypeTable) subst(spelling: string, vars: string[], cts: string[]): string {
+  let at = t.index.find(spelling);
+  if (at < 0 || !t.substitutable[at]) {
+    return parser.subst_ty(spelling, vars, cts);
+  }
+  for c in cts {
+    if (!parser.plain_type_spelling(c)) {
+      return parser.subst_ty(spelling, vars, cts);
+    }
+  }
+  return parser.render_type_ref(subst_ref(t.refs[at], vars, cts));
 }
 
 function arg_spellings(ref: parser.TypeRef): string[] {
@@ -1304,13 +1354,15 @@ function type_table(index: util.NameIndex, runtime_names: util.NameIndex): TypeT
   let refs: parser.TypeRef[] = [];
   let bound: string[] = [];
   let targs: string[][] = [];
+  let substitutable: boolean[] = [];
   for spelling in index.names {
     let ref = parser.parse_type_ref(spelling);
     bound = bound.append(if (closed_ref(ref, runtime_names)) { closed_spelling_of(ref, spelling) } else { "" });
     targs = targs.append(arg_spellings(ref));
+    substitutable = substitutable.append(ref_substitutable(ref) && parser.render_type_ref(ref) == spelling);
     refs = refs.append(ref);
   }
-  return TypeTable { index: index, refs: refs, bound: bound, targs: targs };
+  return TypeTable { index: index, refs: refs, bound: bound, targs: targs, substitutable: substitutable };
 }
 
 function param_layout(fd: ast.FuncDecl): CallParams {
@@ -1590,7 +1642,7 @@ function matched_method_result(fd: ast.FuncDecl, d: parser.TypeRef, recv_ty: str
   for a in d.args {
     vars = vars.append(a.base);
   }
-  return Some(parser.subst_ty(fd.ret_type, vars, if (at >= 0) { types.targs[at] } else { arg_spellings(r) }));
+  return Some(types.subst(fd.ret_type, vars, if (at >= 0) { types.targs[at] } else { arg_spellings(r) }));
 }
 
 // Reports a spelling that starts `base[`, the only shape whose parsed base is
@@ -1628,7 +1680,7 @@ function func_ret_type(funcs: Funcs, name: string, targs: string[]): string {
       concrete = concrete.with(i, parser.render_type_ref(funcs.types.ref_of(targs[i])));
     }
   }
-  return parser.subst_ty(fd.ret_type, fd.all_type_params, concrete);
+  return funcs.types.subst(fd.ret_type, fd.all_type_params, concrete);
 }
 
 function (e: Env) lookup(name: string): Value {
