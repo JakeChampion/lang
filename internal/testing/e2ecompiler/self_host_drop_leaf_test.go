@@ -110,11 +110,12 @@ func TestSelfHostDropSkipsAChildlessBox(t *testing.T) {
 		t.Errorf("the drop of E calls a drop helper:\n%s", body)
 	}
 	body := helper("G")
-	down := strings.Index(body, "call __fn___sem_drop_")
-	if down < 0 {
+	// The call of the helper for a box that is too deep comes first.
+	self := regexp.MustCompile(`call __fn___sem_drop_\w*G\.r\b`).FindStringIndex(body)
+	if self == nil {
 		t.Fatalf("the drop of G does not call itself:\n%s", body)
 	}
-	before := body[:down]
+	before := body[:self[0]]
 	unique := strings.LastIndex(before, "cmpl $1, -8(%r")
 	shape := regexp.MustCompile(`-4\(%r\w+\)`).FindAllStringIndex(before, -1)
 	if unique < 0 || len(shape) == 0 || shape[len(shape)-1][0] < unique {
