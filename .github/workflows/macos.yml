@@ -424,7 +424,12 @@ jobs:
             exit 1
           fi
           echo "shard ${{ matrix.shard }}/${{ matrix.nshard }}: $n top-level tests"
-          PAT="^($(printf '%s\n' "$tops" | paste -s -d '|' -))\$"
+          # TestMulticallParity runs each case of the catalogue again as a
+          # subtest in parallel. A worker has one core, so the test has a
+          # process of its own with each core, after the workers.
+          GIANT=TestMulticallParity
+          rest=$(printf '%s\n' "$tops" | grep -vx "$GIANT" || true)
+          PAT="^($(printf '%s\n' "$rest" | paste -s -d '|' -))\$"
           set +e
           LOG="$PWD/corpus-darwin.log"
           # The tests read ../../../coreutils, so the binary runs from the
@@ -433,6 +438,12 @@ jobs:
             -binary "$BIN" -output "$RUNNER_TEMP/corpus-darwin-results" \
             -weights "$W" -workers "$(sysctl -n hw.ncpu)" -timeout 45m \
             -format standard-verbose -run "$PAT") > "$LOG" 2>&1
+          if printf '%s\n' "$tops" | grep -qx "$GIANT"; then
+            (cd internal/testing/coreutils && "$RUNNER_TEMP/ci-test-workers" \
+              -binary "$BIN" -output "$RUNNER_TEMP/corpus-darwin-results-giant" \
+              -weights "$W" -workers 1 -timeout 45m \
+              -format standard-verbose -run "^$GIANT\$") >> "$LOG" 2>&1
+          fi
           echo "EXIT=$?"
           # Deliberately not the step's exit status. The catalogue does not
           # pass on Darwin yet, so a non-zero here is the expected state; what
@@ -534,7 +545,7 @@ jobs:
           fi
       - name: name the failed tests as annotations
         if: failure()
-        run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE" "$RUNNER_TEMP"/corpus-darwin-results/worker-*.jsonl
+        run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE" "$RUNNER_TEMP"/corpus-darwin-results/worker-*.jsonl "$RUNNER_TEMP"/corpus-darwin-results-giant/worker-*.jsonl
 
       - name: Compile + run every example for arm64-darwin (native, default)
         if: ${{ contains(inputs.groups || '["profile","coreutils","native","fixtures","examples"]', 'examples') && (!cancelled() && matrix.shard == 1) }}
