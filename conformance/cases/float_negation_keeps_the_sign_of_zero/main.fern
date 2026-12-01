@@ -1,4 +1,4 @@
-import "std/num";
+import "core/ops";
 
 function main(): i32 {
   let z: f64 = 0.0;
