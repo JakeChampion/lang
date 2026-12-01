@@ -415,7 +415,7 @@ function count_arg(value: string, opt: string): u64 {
     }
     return checked_scale(h.0, mul, value, opt);
   }
-  let r: (u64, i32) = gnu.parse_units(body);
+  let r: (u64, i32) = gnu.parse_units_m(body);
   if (r.1 == 0) {
     return r.0;
   }
@@ -482,7 +482,7 @@ function hex_value(c: i32): i32 {
 }
 
 function suffix_multiplier(s: string): (u64, boolean) {
-  let r: (u64, i32) = gnu.parse_units("1" + s);
+  let r: (u64, i32) = gnu.parse_units_m("1" + s);
   if (r.1 != 0) {
     return (0 as u64, false);
   }
