@@ -22,6 +22,25 @@ function apply(f: (bool) => bool, x: boolean): bool {
     return f(x);
 }
 
+function identity[T](x: T): T {
+    return x;
+}
+
+function explicit_arguments(x: boolean): bool {
+    let direct = identity[bool](x);
+    return match (identity[Option[bool]](Some(direct))) {
+        Some(v) => v,
+        None => false,
+    };
+}
+
+// A local with the name `bool` is a value, so the brackets index the array.
+function typed_and_indexed(): bool {
+    let bool = 0;
+    let fs = [negate];
+    return fs[bool](identity[boolean](false));
+}
+
 function main(): i32 {
     let f = Flag { on: true, name: "a" };
     let b: boolean = negate(f.on);
@@ -36,5 +55,7 @@ function main(): i32 {
     print(picked.to_string());
     print(apply(negate, picked).to_string());
     print(bool.bool().to_string());
+    print(explicit_arguments(picked).to_string());
+    print(typed_and_indexed().to_string());
     return 0;
 }
