@@ -22,6 +22,10 @@ func rcCorpusCases(t *testing.T) []rcCase {
 	}
 	cases := make([]rcCase, 0, len(dirs))
 	for _, d := range dirs {
+		// Each consumer builds a copy of main.fern alone.
+		if modules, _ := filepath.Glob(filepath.Join(d, "*.fern")); len(modules) != 1 {
+			t.Fatalf("%s has %d .fern files; an rc_corpus_* case is one file. Name a case with a sibling module without the prefix", d, len(modules))
+		}
 		src, err := os.ReadFile(filepath.Join(d, "main.fern"))
 		if err != nil {
 			t.Fatalf("read %s: %v", d, err)
