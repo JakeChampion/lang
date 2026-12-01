@@ -1,0 +1,72 @@
+enum J { JNull, JStr(string), JArr(J[]) }
+
+function get(o: Option[J]): Option[J] {
+  return o;
+}
+
+// The arm that binds nothing reads the local again.
+function pick(o: Option[J]): Option[J] {
+  match (get(o)) {
+    Some(fv) => {
+      match (fv) {
+        JNull => {
+          return None;
+        },
+        _ => {
+          return Some(fv);
+        }
+      }
+    },
+    None => {
+      return None;
+    }
+  }
+}
+
+// The arm that binds nothing goes on to a read after the match.
+function size(o: Option[J]): i32 {
+  match (get(o)) {
+    Some(fv) => {
+      match (fv) {
+        JStr(s) => {
+          return s.len();
+        },
+        _ => {}
+      }
+      match (fv) {
+        JArr(items) => {
+          return items.len();
+        },
+        _ => {
+          return -1;
+        }
+      }
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function main(): i32 {
+  match (pick(Some(JStr("x")))) {
+    Some(_) => {
+      print("kept");
+    },
+    None => {
+      print("lost");
+    }
+  }
+  match (pick(Some(JNull))) {
+    Some(_) => {
+      print("kept");
+    },
+    None => {
+      print("none");
+    }
+  }
+  print(size(Some(JStr("four"))));
+  print(size(Some(JArr([JNull, JNull]))));
+  print(size(Some(JNull)));
+  return 0;
+}
