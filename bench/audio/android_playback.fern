@@ -5,6 +5,7 @@ import "std/android/audio/capabilities";
 import "std/android/audio/playback";
 import "std/android/video";
 import "std/bench";
+import "std/clock";
 
 @import("libmediandk.so", "audio_mock_mode")
 function mode(value: i32): void;
@@ -19,7 +20,7 @@ function measure(stream: audio.Music, decoder: codec.Decoder, buffer: video.Outp
   let format = codec.Format { sample_rate: 48000, channels: 2, encoding: codec.PCM_I16, channel_mask: 12 };
   plan(if (direct) { 1 } else { 0 }, 0, -1);
   let allocations = bench.alloc_count();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let accepted = 0;
   for _ in 0..rounds {
     if (direct) {
@@ -28,7 +29,7 @@ function measure(stream: audio.Music, decoder: codec.Decoder, buffer: video.Outp
       accepted += stream.write(samples, 7) / 2;
     }
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let count = bench.allocs_after(allocations);
   if (accepted != rounds * 480) {
     exit(4);

@@ -261,6 +261,10 @@ lists each one, whether the kernel enables it, and whether the process runs
 with it active. It reads the kernel's own records and infers nothing from the emitted code
 (`docs/security/MITIGATION-REPORT.md`).
 
+On arm64-linux, `-harden` startup asks the kernel for synchronous MTE tag
+checks. No memory is tagged yet, so the mode checks no access
+(`docs/security/MTE-DESIGN.md`).
+
 ## Not covered yet
 
 - **Speculation barriers**: none are emitted. Speculation attacks are outside

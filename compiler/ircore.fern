@@ -21,6 +21,7 @@ import "./semrecords";
 import "./physicalbody";
 import "./ssaprepare";
 import "std/string";
+import "std/clock";
 
 pub function release_entry(r: irtables.Lowered, architecture: string, debug: boolean, entries: irtables.SigReg): ssaprepare.ReleaseEntry {
   if (debug || !counted_release_body(r)) {
@@ -198,7 +199,7 @@ pub function ssa_report_on(): boolean {
 // The monotonic clock when a report needs it, and 0 otherwise.
 pub function report_clock(on: boolean): i64 {
   if (on) {
-    return monotonic_ns();
+    return clock.monotonic_nanos();
   }
   return 0i64;
 }

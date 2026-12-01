@@ -367,3 +367,25 @@ func TestStdlibClosureKeyCoversImportedModules(t *testing.T) {
 		}
 	}
 }
+
+func TestOracleVerdictRefusesAFileOfAnotherLength(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FERN_SELFHOST_BUILD_CACHE", dir)
+	writeOracleVerdict("k", []byte("# fail 0\n"), 0)
+	if out, exit, ok := readOracleVerdict("k"); !ok || exit != 0 || string(out) != "# fail 0\n" {
+		t.Fatalf("read = %q exit %d ok %v, want the written verdict", out, exit, ok)
+	}
+	path := filepath.Join(dir, "k.verdict")
+	for name, body := range map[string]string{
+		"longer":    "exit=0 len=9\n# fail 0\nl 0\n",
+		"shorter":   "exit=0 len=9\n# fail",
+		"no length": "exit=0\n# fail 0\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, exit, ok := readOracleVerdict("k"); ok {
+			t.Errorf("%s: read = %q exit %d, want no verdict", name, out, exit)
+		}
+	}
+}

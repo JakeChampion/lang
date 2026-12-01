@@ -35,12 +35,13 @@ func TestSelfHostWasmComponentWaits(t *testing.T) {
 	}
 
 	t.Run("sleep", func(t *testing.T) {
-		comp := component(t, "sleep", `function main(): i32 {
-    let t0: i64 = monotonic_ns();
+		comp := component(t, "sleep", `import "std/clock";
+function main(): i32 {
+    let t0: i64 = clock.monotonic_nanos();
     sleep_ms(80 as i64);
-    let t1: i64 = monotonic_ns();
+    let t1: i64 = clock.monotonic_nanos();
     sleep_ns(5000000 as i64);
-    let t2: i64 = monotonic_ns();
+    let t2: i64 = clock.monotonic_nanos();
     if (t1 - t0 < 80000000 as i64) { print("sleep_ms returned early"); return 1; }
     if (t2 - t1 < 5000000 as i64) { print("sleep_ns returned early"); return 2; }
     print("ok");

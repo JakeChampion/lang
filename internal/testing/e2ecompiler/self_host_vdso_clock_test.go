@@ -9,14 +9,15 @@ import (
 	"time"
 )
 
-const vdsoClockSource = `import "std/i64";
+const vdsoClockSource = `import "std/clock";
+import "std/i64";
 
 function main(): i32 {
-  let first: i64 = monotonic_ns();
+  let first: i64 = clock.monotonic_nanos();
   let prev: i64 = first;
   let i: i32 = 0;
   while (i < 100000) {
-    let now: i64 = monotonic_ns();
+    let now: i64 = clock.monotonic_nanos();
     if (now < prev) {
       return 2;
     }
@@ -26,8 +27,8 @@ function main(): i32 {
   if (prev <= first) {
     return 3;
   }
-  let ms: i64 = now_unix_ms();
-  let ns: i64 = now_ns();
+  let ms: i64 = clock.unix_millis();
+  let ns: i64 = clock.unix_nanos();
   let apart: i64 = ns / 1000000 as i64 - ms;
   if (apart < 0 as i64 || apart > 1000 as i64) {
     return 4;

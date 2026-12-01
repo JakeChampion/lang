@@ -8,6 +8,7 @@ import "std/string";
 import "std/truetype";
 import "../../tests/stdlib/shape_vectors";
 import "../../tests/stdlib/shape_reference";
+import "std/clock";
 
 function main(): i32 {
   let Ok(bytes) = base64.decode(shape_vectors.deva_font()) else {
@@ -36,7 +37,7 @@ function main(): i32 {
   let checksum = 0i64;
   let start = __heap_alloc_count();
   let passes = 3;
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   for pass in 0..passes {
     for word in words {
       let run = match (plan) { Some(p) => p.shape(word), None => shape.shape(font, word, "deva") };
@@ -45,7 +46,7 @@ function main(): i32 {
       }
     }
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocations = __heap_alloc_count() - start;
   // Validate after timing so reference formatting is excluded from both metrics.
   for i in 0..words.len() {

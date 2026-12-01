@@ -1,7 +1,8 @@
 package e2eharness
 
 func ReactorProbe() string {
-	return `import "core/int";
+	return `import "std/clock";
+import "core/int";
 
 function fail(n: i32): i32 {
     print(n.to_string());
@@ -26,12 +27,12 @@ function eagain(): i32 {
 function wait_until(r: i32, events: i32[], timeout_ms: i32): i32 {
     let interrupted: i32 = 0 - 4;
     if (target_os() == "wasi") { interrupted = 0 - 27; }
-    let deadline: i64 = monotonic_ns() + timeout_ms as i64 * (1000000 as i64);
+    let deadline: i64 = clock.monotonic_nanos() + timeout_ms as i64 * (1000000 as i64);
     let remaining: i32 = timeout_ms;
     while (true) {
         let n: i32 = reactor_wait(r, events, remaining);
         if (n != interrupted) { return n; }
-        let ns: i64 = deadline - monotonic_ns();
+        let ns: i64 = deadline - clock.monotonic_nanos();
         if (ns <= (0 as i64)) { return 0; }
         remaining = ((ns + (999999 as i64)) / (1000000 as i64)) as i32;
     }

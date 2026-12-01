@@ -4573,12 +4573,13 @@ function main(): i32 {
     return names(xs) - 1;
 }
 `},
-	{name: "a-literal-takes-its-operands-width", atLeast: 2, want: "0|", src: `
+	{name: "a-literal-takes-its-operands-width", atLeast: 2, want: "0|", src: `import "std/clock";
+
 function ms(recv_deadline_ms: i32): i32 {
-    let read_start_ns: i64 = monotonic_ns();
+    let read_start_ns: i64 = clock.monotonic_nanos();
     let deadline_ns: i64 = (recv_deadline_ms as i64) * 1000000;
-    let remaining_ms: i32 = ((deadline_ns - (monotonic_ns() - read_start_ns)) / 1000000) as i32;
-    let back: i64 = 7000000000 - (monotonic_ns() - read_start_ns);
+    let remaining_ms: i32 = ((deadline_ns - (clock.monotonic_nanos() - read_start_ns)) / 1000000) as i32;
+    let back: i64 = 7000000000 - (clock.monotonic_nanos() - read_start_ns);
     if (back < 6000000000) { return 0 - 1; }
     return remaining_ms;
 }

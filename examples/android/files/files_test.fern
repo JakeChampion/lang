@@ -12,6 +12,7 @@ import "./files";
 import "./prefs";
 import "./smb";
 import "./store";
+import "std/clock";
 
 function test_fonts(): text.Fonts {
   let dir = "examples/android/paper/testfonts";
@@ -446,7 +447,7 @@ function test_folder_sizes(): test.TestOutcome {
   let s = done(sim.tap(simulator(dir, []), "Phone storage"));
   s = done(sim.tap(s, "Measure the folders"));
   preview(s, "15-sizes");
-  let shown = names(s) == "Music,Download,notes.txt,photo.jpg" && sim.shows(s, "6 B · " + store.day_text(now_unix_ms() / 1000i64));
+  let shown = names(s) == "Music,Download,notes.txt,photo.jpg" && sim.shows(s, "6 B · " + store.day_text(clock.unix_millis() / 1000i64));
   let removed = remove_dir_all(dir);
   return test.assert_eq(wrote && shown, true);
 }

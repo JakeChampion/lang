@@ -9795,6 +9795,9 @@ var UnsafeIntrinsics = map[string]bool{
 var StdlibOnlyBuiltins = map[string]string{
 	"random_i32":   "rand.next_i32 from \"std/rand\"",
 	"random_bytes": "rand.bytes from \"std/rand\"",
+	"now_ns":       "clock.unix_nanos from \"std/clock\"",
+	"now_unix_ms":  "clock.unix_millis from \"std/clock\"",
+	"monotonic_ns": "clock.monotonic_nanos from \"std/clock\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

@@ -1,0 +1,4 @@
+On wasm the descriptor number of a socket is the address of its block. The
+"same number" line is true only when the allocator gives the released block
+of the first socket to the second socket. Under -sanitize the quarantine
+keeps the released block, so the line is false there.

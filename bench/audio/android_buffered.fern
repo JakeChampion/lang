@@ -3,11 +3,12 @@
 import "std/android/audio";
 import "std/audio/pcm";
 import "std/bench";
+import "std/clock";
 
 function measure(m: audio.Buffered, samples: [f32], fused: boolean, rounds: i32): void {
   let format = pcm.Format { sample_rate: 48000, channels: 2, bits_per_sample: 16 };
   let allocations = bench.alloc_count();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let accepted = 0;
   for _ in 0..rounds {
     m.flush();
@@ -20,7 +21,7 @@ function measure(m: audio.Buffered, samples: [f32], fused: boolean, rounds: i32)
       accepted += m.write(block.samples);
     }
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let count = bench.allocs_after(allocations);
   if (accepted != rounds * samples.len()) {
     exit(3);

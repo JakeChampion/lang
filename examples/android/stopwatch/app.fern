@@ -10,6 +10,7 @@ import "std/log";
 import "std/rand";
 import "./control";
 import "./stopwatch";
+import "std/clock";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());
@@ -19,7 +20,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 function mono_ms(): i64 {
-  return monotonic_ns() / 1000000i64;
+  return clock.monotonic_nanos() / 1000000i64;
 }
 
 function read_text(path: string): string {
@@ -65,7 +66,7 @@ function close_tone(ptr: usize): void {
 function device(ctx: usize): control.Device {
   return control.Device {
     mono_ms: (): i64 => mono_ms(),
-    wall_ms: (): i64 => now_unix_ms(),
+    wall_ms: (): i64 => clock.unix_millis(),
     utc_offset_ms: (unix_ms: i64): i32 => android.utc_offset_ms(ctx, unix_ms),
     read: (path: string): string => read_text(path),
     write: (path: string, text: string): void => write_text(path, text),

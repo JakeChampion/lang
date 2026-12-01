@@ -413,10 +413,20 @@ jobs:
           BIN="$RUNNER_TEMP/coreutils.test"
           go test -c -o "$BIN" ./internal/testing/coreutils/
           go build -o "$RUNNER_TEMP/ci-test-workers" ./cmd/ci-test-workers
+          # TestMulticallParity runs each case of the catalogue again, a
+          # subtest for each utility, with the cases in parallel. It takes
+          # as long as the other tests together, so the two shards each take
+          # a half of its utilities.
+          GIANT=TestMulticallParity
           tops=$(
             (cd internal/testing/coreutils && "$BIN" -test.list '^Test') |
-              grep -E '^Test' | grep -v '^TestSelfHost' | sort |
+              grep -E '^Test' | grep -v '^TestSelfHost' | grep -vx "$GIANT" | sort |
               scripts/shard-tests "${{ matrix.shard }}" "${{ matrix.nshard }}" "$W"
+          )
+          utils=$(
+            find coreutils diffutils sed findutils -maxdepth 1 -name '*.fern' |
+              sed 's|.*/||; s|\.fern$||' | sort |
+              scripts/shard-tests "${{ matrix.shard }}" "${{ matrix.nshard }}"
           )
           n=$(printf '%s\n' "$tops" | grep -c . || true)
           if [ "$n" -eq 0 ]; then
@@ -425,6 +435,8 @@ jobs:
           fi
           echo "shard ${{ matrix.shard }}/${{ matrix.nshard }}: $n top-level tests"
           PAT="^($(printf '%s\n' "$tops" | paste -s -d '|' -))\$"
+          # The utility `[` is a metacharacter of the pattern.
+          UTIL_PAT="^$GIANT\$/^($(printf '%s\n' "$utils" | sed 's|\[|\\[|' | paste -s -d '|' -))\$"
           set +e
           LOG="$PWD/corpus-darwin.log"
           # The tests read ../../../coreutils, so the binary runs from the
@@ -433,6 +445,12 @@ jobs:
             -binary "$BIN" -output "$RUNNER_TEMP/corpus-darwin-results" \
             -weights "$W" -workers "$(sysctl -n hw.ncpu)" -timeout 45m \
             -format standard-verbose -run "$PAT") > "$LOG" 2>&1
+          # A worker has one core, and the cases of a utility run in
+          # parallel. Thus this half of the utilities has one process with
+          # each core, after the workers.
+          (cd internal/testing/coreutils && gotestsum --format standard-verbose \
+            --jsonfile "$RUNNER_TEMP/corpus-darwin-results/worker-multicall.jsonl" --raw-command -- \
+            go tool test2json -t -p coreutils "$BIN" -test.run "$UTIL_PAT" -test.v -test.count=1 -test.timeout 45m) >> "$LOG" 2>&1
           echo "EXIT=$?"
           # Deliberately not the step's exit status. The catalogue does not
           # pass on Darwin yet, so a non-zero here is the expected state; what

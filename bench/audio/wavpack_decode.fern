@@ -5,6 +5,7 @@ import "std/bench";
 import "std/io";
 import "std/i32";
 import "std/string";
+import "std/clock";
 
 function hash(samples: [i32], count: i32, value: u32): u32 {
   for i in 0..count {
@@ -54,7 +55,7 @@ function peak_rss(): i32 {
 function playback(path: string): i32 {
   let allocs = bench.alloc_count();
   let fresh = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let Ok(reader) = open_reader(path) else {
     return 2;
   };
@@ -77,7 +78,7 @@ function playback(path: string): i32 {
       input.Output(input.Samples(audio)) => {
         if (samples == 0i64) {
           first_frames = audio.frames;
-          first = monotonic_ns() - started;
+          first = clock.monotonic_nanos() - started;
         }
         let count = audio.frames * audio.info.format.channels;
         checksum = hash(output, count, checksum);
@@ -95,7 +96,7 @@ function playback(path: string): i32 {
       _ => {}
     }
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocated = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
   let resident = peak_rss();
@@ -132,11 +133,11 @@ function main(): i32 {
   };
   let allocs = bench.alloc_count();
   let fresh = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let Ok((_, _, checksum, samples)) = consume(state, encoded, storage, rounds) else {
     return 5;
   };
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocated = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
   if (samples != info.total_frames * (info.format.channels as i64) * (rounds as i64)) {

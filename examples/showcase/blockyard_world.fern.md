@@ -32,6 +32,7 @@ import "std/f64";
 import "std/json";
 import "./voxel";
 import "./common";
+import "std/clock";
 
 pub const CAPACITY: i32 = 512;
 
@@ -704,6 +705,6 @@ pub function acknowledgement(seq: i64, started: i64): u8[] {
   let out = __alloc_u8(12);
   out = out.with(0, b'B').with(1, b'A').with(2, 1).with(3, 0);
   out = put32(out, 4, seq);
-  return put32(out, 8, (monotonic_ns() - started) / 1000);
+  return put32(out, 8, (clock.monotonic_nanos() - started) / 1000);
 }
 ```

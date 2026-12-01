@@ -8,6 +8,7 @@ import "std/hex";
 import "std/audio/wire";
 import "std/i32";
 import "std/result";
+import "std/clock";
 
 const FRAME: i32 = 960;
 
@@ -98,7 +99,7 @@ function main(): i32 {
   let pcm = if (encoding) { frames_of(input) } else { [] };
   let packets = if (encoding) { [] } else { packets_of(input) };
   let checksum = 0i64;
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   for _ in 0..iterations {
     let sum = if (encoding) { encode_all(pcm, bitrate, dump) } else { decode_all(packets, dump) };
     if (sum < 0) {
@@ -106,7 +107,7 @@ function main(): i32 {
     }
     checksum += sum;
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   if (!dump) {
     print(elapsed.to_string() + " " + checksum.to_string());
   }

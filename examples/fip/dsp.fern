@@ -6,6 +6,7 @@ import "std/bench";
 import "std/i32";
 import "std/i64";
 import "std/string";
+import "std/clock";
 
 function snapshot(g: dsp_core.Graph): dsp_core.Graph {
   return g;
@@ -30,18 +31,18 @@ function process(own g: dsp_core.Graph, input: f64[], block: i32, variant: strin
 function run(variant: string, block: i32, blocks: i32, delay: i32, sharing: string, export_samples: boolean): i32 {
   let startup_alloc = bench.alloc_count();
   let startup_fresh = bench.bump_bytes();
-  let startup = monotonic_ns();
+  let startup = clock.monotonic_nanos();
   let input = dsp_core.dataset(block);
   let samples = __alloc_i64(blocks);
   let Some(g) = dsp_core.new_graph(block, delay) else {
     return 2;
   };
-  let startup_ns = monotonic_ns() - startup;
+  let startup_ns = clock.monotonic_nanos() - startup;
   let startup_allocs = bench.allocs_after(startup_alloc);
   let startup_bytes = bench.fresh_bytes_after(startup_fresh);
   let mark = bench.alloc_count();
   let fresh_mark = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let current = 0i64;
   let checks = 0i64;
   let first_allocs = 0i64;
@@ -50,15 +51,15 @@ function run(variant: string, block: i32, blocks: i32, delay: i32, sharing: stri
     let duration = 0i64;
     if (sharing == "shared") {
       let saved = snapshot(g);
-      let t0 = monotonic_ns();
+      let t0 = clock.monotonic_nanos();
       g = process(g, input, block, variant);
-      duration = monotonic_ns() - t0;
+      duration = clock.monotonic_nanos() - t0;
       observed = checksum(saved.output, saved.output_count);
     } else {
       observed = checksum(g.output, g.output_count);
-      let t0 = monotonic_ns();
+      let t0 = clock.monotonic_nanos();
       g = process(g, input, block, variant);
-      duration = monotonic_ns() - t0;
+      duration = clock.monotonic_nanos() - t0;
     }
     samples = samples.with(i, duration);
     if (observed != current || g.refused || g.output_count != block) {
@@ -70,7 +71,7 @@ function run(variant: string, block: i32, blocks: i32, delay: i32, sharing: stri
       first_allocs = bench.allocs_after(mark);
     }
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark);
   let fresh = bench.fresh_bytes_after(fresh_mark);
   if (export_samples) {

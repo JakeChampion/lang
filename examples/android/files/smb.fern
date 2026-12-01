@@ -17,6 +17,7 @@ import "std/result";
 import "std/time";
 import "./ntlm";
 import "./smb3";
+import "std/clock";
 
 pub struct Server { host: string, port: i32, share: string, user: string, password: string, domain: string }
 
@@ -398,7 +399,7 @@ function sign_in(sock: Socket, s: Server): Result[State, string] {
   let Some(challenge) = ntlm.challenge(token) else {
     return Err("The server sent a sign-in challenge that is not NTLM.");
   };
-  let now = (now_unix_ms() / 1000i64 + EPOCH_GAP) * 10000000i64;
+  let now = (clock.unix_millis() / 1000i64 + EPOCH_GAP) * 10000000i64;
   let reply = ntlm.authenticate(challenge, s.user, s.domain, s.password, rand.bytes(8), now);
   let st3 = State { ...st2, session: first.session };
   let (st4, answered) = request(sock, st3, SESSION_SETUP, session_body(reply.message));

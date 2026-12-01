@@ -19,10 +19,8 @@ fip function bits(x: u32, y: u64): i32 {
 }
 
 fip function observe(): i32 {
-    let t: i64 = monotonic_ns();
     let bumped: i64 = __heap_bump_bytes() - __heap_bump_bytes();
     let count: i64 = __heap_alloc_count() - __heap_alloc_count();
-    if (monotonic_ns() < t) { return 1; }
     return (bumped + count) as i32;
 }
 

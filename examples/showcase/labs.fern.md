@@ -34,6 +34,7 @@ import "./prism" as trace;
 import "./fernbase";
 import "./lantern";
 import "./labs_store" as store;
+import "std/clock";
 
 @derive(json.Json, json.FromJson)
 struct SavedArchive { revision: i64, documents: lantern.Document[] }
@@ -145,7 +146,7 @@ pub function handle(state: State, application: string, action: string, request: 
   if (application == "lantern" && action != "state" && action != "search" && action != "import" && action != "recover" && action != "export") {
     return Err(http.fail(404, "Unknown archive operation."));
   }
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let at = room(state, request)?;
   let current = state.rooms.get()[at];
   if (action == "recover") {
@@ -181,7 +182,7 @@ pub function handle(state: State, application: string, action: string, request: 
         persist(state, at, "fernbase-" + current.name, checkpoint)?;
         state.rooms.set(state.rooms.get().with(at, Room { ...current, database: result.database }));
       }
-      return Ok(http.json_of(QueryResult { revision: result.database.revision, result: result.output, rows: result.database.rows.len(), persistent: state.directory != "", server_us: (monotonic_ns() - started) / 1000 }).with_header("Cache-Control", "no-store"));
+      return Ok(http.json_of(QueryResult { revision: result.database.revision, result: result.output, rows: result.database.rows.len(), persistent: state.directory != "", server_us: (clock.monotonic_nanos() - started) / 1000 }).with_header("Cache-Control", "no-store"));
     }
     return Ok(http.json_of(DatabaseStatus { revision: current.database.revision, rows: current.database.rows.take(200), total: current.database.rows.len(), persistent: state.directory != "", fault: current.fault }).with_header("Cache-Control", "no-store"));
   }
@@ -208,7 +209,7 @@ pub function handle(state: State, application: string, action: string, request: 
   }
   if (action == "search") {
     let results = lantern.search(current.archive, common.query(request, "q", ""));
-    return Ok(http.json_of(SearchResult { revision: current.revision, result: results, server_us: (monotonic_ns() - started) / 1000 }).with_header("Cache-Control", "no-store"));
+    return Ok(http.json_of(SearchResult { revision: current.revision, result: results, server_us: (clock.monotonic_nanos() - started) / 1000 }).with_header("Cache-Control", "no-store"));
   }
   return Ok(http.json_of(ArchiveStatus { revision: current.revision, documents: current.archive.documents.len(), terms: current.archive.terms.len(), words: current.archive.words, persistent: state.directory != "", fault: current.fault }).with_header("Cache-Control", "no-store"));
 }
@@ -227,7 +228,7 @@ pub function socket(state: State, application: string, req: HttpRequest): Result
   let name = state.rooms.get()[at].name;
   let sequence = cell_new(0i64);
   let credits = cell_new(32i64);
-  let last = cell_new(monotonic_ns());
+  let last = cell_new(clock.monotonic_nanos());
   let handlers = websocket.Handlers {
     open: (connection: websocket.Conn): void => {},
     message: (connection: websocket.Conn, message: websocket.Message): void => {
@@ -239,7 +240,7 @@ pub function socket(state: State, application: string, req: HttpRequest): Result
         connection.close(1008, "Invalid command.");
         return;
       };
-      let now = monotonic_ns();
+      let now = clock.monotonic_nanos();
       let refill = (now - last.get()) / 5000000;
       let available = (credits.get() + refill).min(32i64);
       if (input.seq <= sequence.get() || available <= 0 || input.path.len() > 16384 || input.body.len() > 16384) {
@@ -292,14 +293,14 @@ pub function reference(request: HttpRequest): Result[HttpResponse, http.HttpErro
   let sample = common.integer(request, "sample", 0, 0, 127)?;
   let scene = common.integer(request, "scene", 6324352, 0, 16777215)?;
   let angle = common.integer(request, "angle", 0, -180, 180)?;
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let pixels: i32[] = [];
   for y in 0..height {
     for x in 0..width {
       pixels = pixels.append(trace.pixel(x, y, width, height, sample, scene, angle as f64 * 3.141592653589793 / 180.0));
     }
   }
-  return Ok(http.json_of(Reference { pixels: pixels, width: width, height: height, server_us: (monotonic_ns() - started) / 1000 }).with_header("Cache-Control", "no-store"));
+  return Ok(http.json_of(Reference { pixels: pixels, width: width, height: height, server_us: (clock.monotonic_nanos() - started) / 1000 }).with_header("Cache-Control", "no-store"));
 }
 
 pub function preview(state: State): Result[HttpResponse, http.HttpError] {

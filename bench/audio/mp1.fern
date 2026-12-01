@@ -6,6 +6,7 @@ import "std/io";
 import "std/i32";
 import "std/string";
 import "std/bench";
+import "std/clock";
 
 function hash(sample: f32, previous: u32): u32 {
   let word = f32_bits(sample) as u32;
@@ -75,7 +76,7 @@ function main(): i32 {
   }
   let allocations = bench.alloc_count();
   let fresh = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let checksum = 2166136261u32;
   let samples = 0i64;
   for _ in 0..rounds {
@@ -85,7 +86,7 @@ function main(): i32 {
     checksum = value;
     samples += count;
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocation_count = bench.allocs_after(allocations);
   let fresh_bytes = bench.fresh_bytes_after(fresh);
   print("wall_ns=" + elapsed.to_string());

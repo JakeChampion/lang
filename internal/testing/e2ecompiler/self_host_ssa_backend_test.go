@@ -402,7 +402,8 @@ function main(): i32 {
     return cmp(1.0, 2.0) + cmp(2.0, 2.0) * 3 + cmp(nan, 2.0) * 5;
 }
 `},
-	{name: "host_calls", src: `
+	{name: "host_calls", src: `import "std/clock";
+
 import "std/i32";
 function probe_env(): i32 {
     let n: i32 = 0;
@@ -418,8 +419,8 @@ function probe_fs(path: string): i32 {
     return n;
 }
 function probe_clock(): i32 {
-    let a: i64 = monotonic_ns();
-    let b: i64 = monotonic_ns();
+    let a: i64 = clock.monotonic_nanos();
+    let b: i64 = clock.monotonic_nanos();
     if (a > 0 && b >= a) { return 32; }
     return 600;
 }

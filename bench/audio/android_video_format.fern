@@ -2,6 +2,7 @@
 import "std/android/video";
 import "std/video/frame";
 import "std/bench";
+import "std/clock";
 
 @import("libmediandk.so", "mock_mode")
 function mode(value: i32): void;
@@ -20,7 +21,7 @@ function matches(f: video.OutputFormat, profile: i32): boolean {
 
 function measure(d: video.Decoder, profile: i32, rounds: i32): void {
   let mark = bench.alloc_count();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   for _ in 0..rounds {
     let Ok(_) = d.flush() else {
       exit(4);
@@ -35,7 +36,7 @@ function measure(d: video.Decoder, profile: i32, rounds: i32): void {
       exit(7);
     }
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark);
   print("{\"profile\":" + profile.to_string() + ",\"queries\":" + rounds.to_string() + ",\"wall_ns\":" + elapsed.to_string() + ",\"allocations\":" + allocations.to_string() + "}");
 }

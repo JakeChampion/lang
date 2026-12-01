@@ -192,6 +192,35 @@ func TestSelfHostSanitizeMisalignedAtomic(t *testing.T) {
 	}
 }
 
+// An ordinary raw load or store accepts any address, so -sanitize checks only
+// the atomics. Each access here crosses a word at an odd offset.
+const misalignedRawSrc = `function main(): i32 {
+  unsafe {
+    let p = __alloc(32) as usize;
+    __store_i64(p + 3 as usize, 1234567890123i64);
+    __store_i32(p + 13 as usize, 77);
+    let a = __load_i64(p + 3 as usize);
+    let b = __load_i32(p + 13 as usize);
+    __free(p, 32);
+    if (a == 1234567890123i64 && b == 77) {
+      return 21;
+    }
+    return 1;
+  }
+}
+`
+
+func TestSelfHostSanitizeAcceptsMisalignedRawAccess(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		for _, env := range [][]string{{"FERN_SANITIZE=1"}, nil} {
+			if stderr, code := cli.exitOf(t, misalignedRawSrc, target, env...); code != 21 || strings.Contains(stderr, "fern-sanitizer:") {
+				t.Errorf("%s %v: exit %d, want 21 and no report\n%s", target, env, code, stderr)
+			}
+		}
+	}
+}
+
 // The values on one core: fetch_add and cas give the old word, a cas with a
 // stale expected word changes nothing, and the acquire load sees the last
 // write.

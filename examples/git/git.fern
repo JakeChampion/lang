@@ -57,6 +57,7 @@ import "../../coreutils/lib/fnmatch";
 import "./store";
 import "./walk";
 import "./ws";
+import "std/clock";
 
 const USAGE: string = "usage: git hash-object [-w] [-t KIND] [--stdin] [FILE...]\n   or: git cat-file (-t | -s | -p | -e) NAME\n   or: git cat-file (--batch | --batch-check)\n   or: git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...\n   or: git verify-pack [-v | -s] [--object-format=HASH] FILE.idx...\n   or: git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE\n   or: git log [-n N] [--oneline] [--format=FORMAT] [NAME]\n   or: git index-pack [-o FILE.idx] FILE.pack";
 
@@ -4930,7 +4931,7 @@ function index_pack(argv: string[]): i32 {
     },
   };
   let raw = algo;
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let o = index.Options { width: algo, version: a.version, limit: a.limit, level: level };
   let built = match (index.build_with(bytes, o, (d: string, offsets: i64[]): string[][] => index_names(d, offsets, raw), local_objects(repo, a.thin))) {
     Ok(b) => b,
@@ -4940,7 +4941,7 @@ function index_pack(argv: string[]): i32 {
     },
   };
   if (a.verbose) {
-    let _ = stderr().write_bytes(progress_text(built, algo, a.stdin, monotonic_ns() - started).bytes());
+    let _ = stderr().write_bytes(progress_text(built, algo, a.stdin, clock.monotonic_nanos() - started).bytes());
   }
   let pending: checkpack.Task[] = [];
   if (a.checking.enabled) {

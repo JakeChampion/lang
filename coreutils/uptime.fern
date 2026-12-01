@@ -5,6 +5,7 @@ import "./lib/gnu";
 import "./lib/timefmt";
 import "std/tz";
 import "./lib/utmp";
+import "std/clock";
 
 function help_text(): string {
   let out = "";
@@ -217,7 +218,7 @@ pub function main(): i32 {
       fallback_boot = darwin_boot_time();
     }
   }
-  let r: (string, i32) = report(utmp.read_all_result(path), now_unix_ms() / (1000 as i64), fallback_boot);
+  let r: (string, i32) = report(utmp.read_all_result(path), clock.unix_millis() / (1000 as i64), fallback_boot);
   let o = gnu.put(gnu.out_new(), r.0);
   gnu.finish(o);
   return r.1;

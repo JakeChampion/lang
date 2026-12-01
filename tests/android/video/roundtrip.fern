@@ -6,6 +6,7 @@ import "std/video/frame";
 import "std/jni";
 import "std/log";
 import "./egl";
+import "std/clock";
 
 @import("libc.so", "open")
 function c_open(path: usize, flags: i32, mode: i32): i32;
@@ -106,7 +107,7 @@ pub function export_file(env: usize, api: i32, path: string, surface: boolean): 
     ctx = Some(egl.open(encoder.input_surface)?);
   }
   defer close_gl(ctx);
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let pixels: u8[] = [];
   if (!surface) {
     for i in 0..24576 {
@@ -118,7 +119,7 @@ pub function export_file(env: usize, api: i32, path: string, surface: boolean): 
   let parameters_set = false;
   let progress = Progress { track: -1, packets: 0, ended: false };
   while (!progress.ended) {
-    if (monotonic_ns() - started > 20000000000i64) {
+    if (clock.monotonic_nanos() - started > 20000000000i64) {
       return Err(frame.Platform);
     }
     if (!input_ended) {
@@ -159,7 +160,7 @@ pub function export_file(env: usize, api: i32, path: string, surface: boolean): 
     return Err(frame.Header);
   }
   writer.stop()?;
-  log.warn("videotest: export surface=" + surface.to_string() + " frames=" + progress.packets.to_string() + " elapsed_ns=" + (monotonic_ns() - started).to_string());
+  log.warn("videotest: export surface=" + surface.to_string() + " frames=" + progress.packets.to_string() + " elapsed_ns=" + (clock.monotonic_nanos() - started).to_string());
   return Ok(());
 }
 

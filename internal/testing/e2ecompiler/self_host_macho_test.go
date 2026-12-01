@@ -65,7 +65,8 @@ func TestSelfHostArm64DarwinBuilds(t *testing.T) {
 		{"struct_method", `struct Box { v: i32 } function (b: Box) scale(n: i32): i32 { return b.v * n; } function main(): i32 { let x = Box { v: 4 }; return x.scale(3); }`, 12},
 		{"array_sum", `function main(): i32 { let a = [1, 2, 3, 4, 5]; let i = 0; let s = 0; while (i < a.len()) { s = s + a[i]; i = i + 1; } return s; }`, 15},
 		{"option", `function pick(n: i32): Option[i32] { if (n == 0) { return None; } return Some(n + 1); } function main(): i32 { match (pick(41)) { Some(v) => { return v; }, None => { return 0; } } return 99; }`, 42},
-		{"now_unix_ms", `function main(): i32 { let t: i64 = now_unix_ms(); if (t > 1700000000000) { return 7; } return 1; }`, 7},
+		{"now_unix_ms", `import "std/clock";
+function main(): i32 { let t: i64 = clock.unix_millis(); if (t > 1700000000000) { return 7; } return 1; }`, 7},
 		{"random_bytes", `import "std/rand";
 function main(): i32 { let b: u8[] = rand.bytes(8); if (b.len() != 8) { return 1; } let v: i32 = 0; let i: i32 = 0; while (i < 8) { v = v | (b[i] as i32); i = i + 1; } if (v != 0) { return 7; } return 2; }`, 7},
 		{"memchr", `function main(): i32 { let s = "aaaaaaaaaaaaaaaaaaaa*aaa"; return __memchr(s, 42, 0) + 22; }`, 42},
@@ -304,7 +305,8 @@ function main(): i32 { let e: Expr = Add { l: 40, r: 2 }; return eval(e); }`, 42
 		7)
 
 	runCase("monotonic_ns",
-		`function main(): i32 { let a: i64 = monotonic_ns(); let b: i64 = monotonic_ns(); if (b >= a) { if (a > 0) { return 7; } } return 1; }`,
+		`import "std/clock";
+function main(): i32 { let a: i64 = clock.monotonic_nanos(); let b: i64 = clock.monotonic_nanos(); if (b >= a) { if (a > 0) { return 7; } } return 1; }`,
 		7)
 
 	runCase("temp_dir",
@@ -376,9 +378,9 @@ function main(): i32 { let e: Expr = Add { l: 40, r: 2 }; return eval(e); }`, 42
 		7)
 
 	runCase("sleep_ns",
-		`function main(): i32 { sleep_ns(5000000 as i64); sleep_ns(400 as i64); `+
-			`let t0: i64 = monotonic_ns(); sleep_ns(999999500 as i64); `+
-			`if (monotonic_ns() - t0 < (999999500 as i64)) { return 1; } return 7; }`,
+		`import "std/clock"; function main(): i32 { sleep_ns(5000000 as i64); sleep_ns(400 as i64); `+
+			`let t0: i64 = clock.monotonic_nanos(); sleep_ns(999999500 as i64); `+
+			`if (clock.monotonic_nanos() - t0 < (999999500 as i64)) { return 1; } return 7; }`,
 		7)
 
 	runCase("process_alive",

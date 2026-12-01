@@ -32,6 +32,7 @@ import "./handshake";
 import "./imaging";
 import "std/crypto";
 import "std/rand";
+import "std/clock";
 
 pub struct State { last: Cell[i64] }
 
@@ -40,7 +41,7 @@ pub function state(): State {
 }
 
 function admit(state: State): Result[i64, http.HttpError] {
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   let last = state.last.get();
   if (last != 0 && now - last < 1500000000) {
     return Err(http.fail(429, "Another benchmark ran a moment ago. Try again in two seconds."));
@@ -73,11 +74,11 @@ pub function json_bench(state: State, req: HttpRequest): Result[HttpResponse, ht
   admit(state)?;
   let text = measure.json_document(seed, size);
   let count = rounds(4194304, text.len(), 32);
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let tree = measure.parse_tree(text, count);
-  let middle = monotonic_ns();
+  let middle = clock.monotonic_nanos();
   let tape = measure.parse_tape(text, count);
-  let ended = monotonic_ns();
+  let ended = clock.monotonic_nanos();
   return Ok(http.json_of(JsonResult {
     bytes: text.len(),
     checksum: measure.checksum(text.bytes()),
@@ -110,11 +111,11 @@ pub function compress_bench(state: State, req: HttpRequest): Result[HttpResponse
   let names = ["gzip", "Brotli", "zstd"];
   let codecs: Codec[] = [];
   for codec in 0..3 {
-    let started = monotonic_ns();
+    let started = clock.monotonic_nanos();
     let packed = measure.compress(codec, log, count);
-    let middle = monotonic_ns();
+    let middle = clock.monotonic_nanos();
     let decoded = measure.decompress(codec, packed, log.len(), count);
-    let ended = monotonic_ns();
+    let ended = clock.monotonic_nanos();
     codecs = codecs.append(Codec { name: names[codec], bytes: packed.len(), rounds: count, encode_ns: middle - started, decode_ns: ended - middle, lossless: decoded == sum });
   }
   return Ok(http.json_of(CompressResult { bytes: log.len(), checksum: sum, codecs: codecs }).with_header("Cache-Control", "no-store"));
@@ -136,7 +137,7 @@ struct Offer { ek: string, x: string }
 struct Answer { ciphertext: string, x: string, confirmation: string, nonce: string, sealed: string, server_us: i64 }
 
 pub function exchange(req: HttpRequest): Result[HttpResponse, http.HttpError] {
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let offer = http.body_json[Offer](req).map_err((e: http.BodyError): http.HttpError => http.fail(400, "Send the ek and x keys as JSON."))?;
   let Ok(ek) = hex.decode(offer.ek) else {
     return Err(http.fail(400, "The encapsulation key is not hexadecimal."));
@@ -152,7 +153,7 @@ pub function exchange(req: HttpRequest): Result[HttpResponse, http.HttpError] {
     confirmation: hex.encode(answer.confirmation),
     nonce: hex.encode(answer.nonce),
     sealed: hex.encode(answer.sealed),
-    server_us: (monotonic_ns() - started) / 1000,
+    server_us: (clock.monotonic_nanos() - started) / 1000,
   }).with_header("Cache-Control", "no-store"));
 }
 ```
@@ -179,16 +180,16 @@ pub function image_bench(state: State, req: HttpRequest): Result[HttpResponse, h
     return Err(http.fail(400, "The output must not be wider than the image."));
   }
   admit(state)?;
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let source = imaging.sample(seed, width, height);
-  let sampled = monotonic_ns();
+  let sampled = clock.monotonic_nanos();
   let out_height = imaging.fit(width, height, target);
   let small = imaging.scale(source, width, height, target, filter);
-  let resized = monotonic_ns();
+  let resized = clock.monotonic_nanos();
   let toned = imaging.tone(small, target, out_height, tone);
-  let colored = monotonic_ns();
+  let colored = clock.monotonic_nanos();
   let png = imaging.encode(toned, target, out_height);
-  let encoded = monotonic_ns();
+  let encoded = clock.monotonic_nanos();
   if (png.len() == 0) {
     return Err(http.fail(500, "The image pipeline rejected its input."));
   }
