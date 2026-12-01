@@ -90,15 +90,9 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/test/playwright/package.json') }}
 
-      - uses: ./.github/actions/disable-runner-apt-feeds
-      - name: Install Playwright deps
-        run: |
-          cd web/test/playwright
-          npm install
-          # --with-deps installs the apt packages Chromium needs
-          # under Ubuntu sandbox restrictions, so we don't have to
-          # paper over them with --no-sandbox here.
-          npx playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright-chromium
+        with:
+          working-directory: web/test/playwright
 
       - name: Run Playwright suite
         run: |

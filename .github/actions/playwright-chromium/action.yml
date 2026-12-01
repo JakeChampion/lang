@@ -1,0 +1,39 @@
+name: Install Playwright and Chromium
+description: >
+  Installs the npm packages of a Playwright suite, the Ubuntu packages that
+  Chromium needs, and Chromium. `playwright install --with-deps` runs a bare
+  `apt-get install`, and one unreachable mirror stops it. This action asks
+  Playwright for the missing packages and installs them with the shared apt
+  action, which has a cache of the .debs and retries.
+
+inputs:
+  working-directory:
+    description: The directory of the suite's package.json.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install the npm packages
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npm install
+
+    - name: List the Ubuntu packages that Chromium needs
+      id: deps
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: bash "$GITHUB_ACTION_PATH/missing-packages.sh" >> "$GITHUB_OUTPUT"
+
+    - uses: ./.github/actions/apt-install
+      if: steps.deps.outputs.packages != ''
+      with:
+        packages: ${{ steps.deps.outputs.packages }}
+        cache-name: playwright-chromium
+
+    - name: Install Chromium
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        npx playwright install chromium
+        npx playwright install-deps --dry-run chromium
