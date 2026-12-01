@@ -828,14 +828,18 @@ function union_layout(s: State, name: string): i32 {
 // The variants of an enum and the struct that each one carries, when the
 // box of that struct is the value of the variant. Then the enum has the
 // layout of a union of the structs. Both lists are empty when the enum has
-// type parameters or a trait implementation, or when a variant does not
-// carry exactly one struct of its own with no type parameters. A `drop` and
-// a `dyn` value find the type from the tag of the box.
+// type parameters, is an instance of a generic enum or has a trait
+// implementation, or when a variant does not carry exactly one struct of its
+// own with no type parameters. A `drop` and a `dyn` value find the type from
+// the tag of the box.
 struct CarriedStructs { variants: string[], structs: string[] }
 
 function carried(s: State, owner: string): CarriedStructs {
   let none = CarriedStructs { variants: [], structs: [] };
-  if (owner == "" || checker.union_type_params(s.scope, owner).len() > 0) {
+  let Some(sig) = checker.union_sig(s.scope, owner) else {
+    return none;
+  };
+  if (sig.type_params.len() > 0 || sig.instance != "") {
     return none;
   }
   for imp in s.impls {
