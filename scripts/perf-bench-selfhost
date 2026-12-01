@@ -6,24 +6,15 @@
 #
 #   REPORT  where to write the `metric<TAB>value` report (default: stdout).
 #
-# WHY THIS EXISTS SEPARATELY FROM scripts/perf-bench. That script measures
-# `bin/fern`, the NATIVE compiler. Nothing measured the self-host compiler's
-# output, so its emitted size moved unobserved: the roadmap's standing figure of
-# 353 lines for a small program was stale and not reproducible, and arm64 was
-# emitting a ~400-instruction f64 transcendental bundle into every program,
-# including pure-integer ones, until #2649 gated it. Both are exactly what a
-# size lane exists to surface, and neither was visible from the native numbers.
+# WHY THIS EXISTS SEPARATELY FROM scripts/perf-bench. That lane runs each
+# program under callgrind, so it measures the host target only. This lane
+# counts emitted lines, so one binary measures all three targets. A divergence
+# between backends shows here as two keys that move apart: arm64 once emitted a
+# ~400-instruction f64 transcendental bundle into every program until #2649
+# gated it, and only a per-target count shows that.
 #
-# ONE BINARY, THREE TARGETS. The dynamic half of the native lane has to run the
-# program, which pins it to the host ISA. A static count does not, and the
-# self-host compiler cross-emits, so this lane measures all three targets from
-# one build. That is the coverage the native lane cannot get, and it is the
-# shape that catches a per-backend divergence: arm64 drifting away from x86-64
-# on the same program is visible here as two keys moving apart, which is how the
-# transcendental bundle would have been caught the day it landed.
-#
-# The metric is `.emit` rather than the native lane's `.text` because the two do
-# not measure the same thing. Per target:
+# The metric is `.emit`, not perf-bench's `.text`. The two measure different
+# things. Per target:
 #
 #   x86-64-linux / arm64-linux   indented lines of emitted assembly — one per
 #                                machine instruction (labels and directives sit
@@ -32,7 +23,7 @@
 #                                body lines, a size proxy rather than an
 #                                instruction count.
 #
-# Deterministic for a given commit, like the native lane, so a 1% move is signal
+# Deterministic for a given commit, like perf-bench, so a 1% move is signal
 # rather than noise and the comparator's default tolerance applies unchanged.
 #
 # A compile that fails or emits nothing is a hard error, not a skipped row: a

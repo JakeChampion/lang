@@ -545,8 +545,8 @@ func TestSelfHostStrictIRNamesBailReason(t *testing.T) {
 	seen := map[string]string{}
 	for _, tc := range strictIRBailReasons {
 		t.Run(tc.name, func(t *testing.T) {
-			if out, err := nativeCheck(t, langBin, tc.src); err != nil {
-				t.Fatalf("the native compiler rejects this fixture, so its refusal says nothing about the typed lowering: %v\n%s", err, out)
+			if out, err := oracleCheck(t, langBin, tc.src); err != nil {
+				t.Fatalf("the oracle checker rejects this fixture, so its refusal says nothing about the typed lowering: %v\n%s", err, out)
 			}
 			_, diags, err := cli.tryEmit(t, "x86-64-linux", tc.src)
 			if code := strictExit(t, err); code != 3 {
@@ -568,7 +568,7 @@ func TestSelfHostStrictIRNamesBailReason(t *testing.T) {
 	}
 }
 
-func nativeCheck(t *testing.T, langBin, src string) ([]byte, error) {
+func oracleCheck(t *testing.T, langBin, src string) ([]byte, error) {
 	t.Helper()
 	f := filepath.Join(t.TempDir(), "fixture.fern")
 	if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
