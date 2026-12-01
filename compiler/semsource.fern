@@ -856,24 +856,24 @@ function carried(s: State, owner: string): CarriedStructs {
     if (vs.enum_owner != owner || vs.field_types.len() != 1) {
       return none;
     }
-    let Some(sig) = carried_struct(s, vs.field_types[0]) else {
-      return none;
-    };
-    if (util.has_str(structs, sig.name)) {
+    let member = carried_struct(s, vs.field_types[0]);
+    if (member == "" || util.has_str(structs, member)) {
       return none;
     }
-    structs = structs.append(sig.name);
+    structs = structs.append(member);
   }
   return CarriedStructs { variants: variants, structs: structs };
 }
 
-function carried_struct(s: State, ty: typeinfo.Type): Option[checker.StructSig] {
+// The name of the record of `ty`, or "" when it is not a struct with no type
+// parameters.
+function carried_struct(s: State, ty: typeinfo.Type): string {
   if let typeinfo.TypeStruct(r) = resolved(ty, false, ssasem.unbound(), s.scope) {
-    if (r.args.len() == 0) {
-      return record_declaration(r.name, s);
+    if (r.args.len() == 0 && has_record_schema(r.name, s)) {
+      return r.name;
     }
   }
-  return None;
+  return "";
 }
 
 // The member that stands for variant `name` of a union layout.

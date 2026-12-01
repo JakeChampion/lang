@@ -2170,7 +2170,7 @@ pub function laid_fields(funcs: ssasem.Func[], names: string[], rewrite: boolean
 }
 
 function field_candidates(funcs: ssasem.Func[], rewrite: boolean[]): Layout {
-  let seen = util.name_index([]);
+  let seen = union_members(funcs);
   let list: Relay[] = [];
   let keys: string[] = [];
   for i in 0..funcs.len() {
@@ -2192,6 +2192,26 @@ function field_candidates(funcs: ssasem.Func[], rewrite: boolean[]): Layout {
     }
   }
   return Layout { keys: util.name_index(keys), list: list };
+}
+
+// The keys of the records that are members of a union. A union reads the
+// fields of its members by their declared places, so they stay whole.
+function union_members(funcs: ssasem.Func[]): util.NameIndex {
+  let out = util.name_index([]);
+  for f in funcs {
+    for e in f.enums {
+      if (e.layout != semrecords.layout_member()) {
+        continue;
+      }
+      for v in e.variants {
+        let key = ssasem.type_key(typeinfo.TypeStruct { name: v.name, args: [] });
+        if (!out.has(key)) {
+          out = out.added(key);
+        }
+      }
+    }
+  }
+  return out;
 }
 
 function laid_candidate(f: ssasem.Func, rec: semrecords.Record): boolean {
