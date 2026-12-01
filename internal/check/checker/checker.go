@@ -12979,6 +12979,9 @@ func (c *checker) indexAsType(e ast.Expr, params map[string]bool, s *scope) (ast
 		if x.Name == "str" {
 			return ast.StrType{}, true
 		}
+		if x.Name == "bool" {
+			return ast.BoolType{}, true
+		}
 		_, isStruct := c.info.Structs[x.Name]
 		_, isEnum := c.info.Enums[x.Name]
 		_, isResource := c.info.Resources[x.Name]
