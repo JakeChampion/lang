@@ -328,7 +328,11 @@ function kind_of(s: State, o: Opts): i32 {
 }
 
 function check_section(buf: u8[], lo: i32, hi: i32, o: Opts): i32 {
-  if (o.del1.len() == 0 || hi == lo || buf[lo] as i32 != o.del1[0] as i32) {
+  if (o.del1.len() == 0) {
+    // GNU reads an empty line as the header delimiter when CC is empty.
+    return if (hi == lo) { section_header() } else { -1 };
+  }
+  if (hi == lo || buf[lo] as i32 != o.del1[0] as i32) {
     return -1;
   }
   if (span_is(buf, lo, hi, o.del3)) {
@@ -488,7 +492,7 @@ function fast_lines(buf: u8[], pos0: i32, st: State, o: Opts, w0: io_buffered.Bu
   let pos = pos0;
   while (true) {
     let j = __memchr_bytes(buf, 10, pos);
-    if (j < 0 || j > pos && buf[pos] as i32 == d0) {
+    if (j < 0 || j > pos && buf[pos] as i32 == d0 || j == pos && d0 < 0) {
       break;
     }
     if (kind == style_none() || kind == style_nonempty() && j == pos || kind == style_regex() && !matches_here(buf, pos, j, st, o)) {
