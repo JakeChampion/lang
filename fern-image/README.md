@@ -171,7 +171,6 @@ It does not change encoded JPEG admission or infer a color profile.
 The [Exif-oriented decoder](docs/jpeg-oriented.md) admits one Exif APP1 segment after the JFIF segment and applies its orientation to the decoded RGB8 image.
 
 The [ICC feasibility decision](docs/icc-feasibility.md) defines a staged native profile path and the qualification gates before color integration.
-Complete ICC transforms and metadata-bearing JPEG admission remain unimplemented.
 The [restricted ICC inspector](docs/icc-envelope.md) checks standalone v4.4 RGB input/display envelopes with an XYZ PCS.
 Its owned metadata does not establish required-tag semantics or transform eligibility.
 The [ICC tag readers](docs/icc-tag-data.md) preserve exact XYZ and curve wire values in owned results.
@@ -185,6 +184,7 @@ The [bounded inverse matrix kernel](docs/icc-matrix-solve.md) returns explicit u
 The [scalar sRGB destination kernel](docs/icc-srgb-destination.md) converts relative D50 XYZ to clipped, encoded sRGB bytes under decision 0003.
 The [scalar sRGB transform](docs/icc-srgb-transform.md) converts device RGB bytes through explicit forward data to sRGB bytes under decision 0003.
 The [sRGB row and image transform](docs/icc-srgb-image.md) applies that transform to RGB8 and RGBA8 rows and images through prepared tables.
+The [ICC-managed decoder](docs/jpeg-managed.md) admits ICC APP2 segments in a JFIF file and transforms the decoded pixels to sRGB.
 The [standalone curve inverses](docs/icc-curve-inverses.md) apply explicit monotonic curve policies with independent mathematical observations.
 The [function-zero power inverses](docs/icc-power-inverses.md) qualify the full positive fixed-point exponent domain separately from affine and piecewise inverses.
 The [bounded affine inverses](docs/icc-affine-inverses.md) preserve continuous curve policies and the exact range phase within their declared subset.
