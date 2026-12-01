@@ -1488,6 +1488,15 @@ pub function (g: Getopt) index(): i32 {
   return g.i;
 }
 
+// The value of glibc's optind before the next scan: the argument that holds
+// the rest of a cluster, or the first argument not yet read.
+pub function (g: Getopt) scan_index(): i32 {
+  if (g.cluster.len() > 0) {
+    return g.i - 1;
+  }
+  return g.i;
+}
+
 pub function (g: Getopt) at_negative_number(): boolean {
   if (g.cluster.len() > 0 || g.i >= g.argv.len()) {
     return false;
