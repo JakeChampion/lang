@@ -69,4 +69,7 @@ runs:
         # oracle-verdict-save uploads the verdicts that are newer than this
         # file: the ones that the job reads and the ones that it adds.
         touch "$RUNNER_TEMP/oracle-verdict-start"
+        # The verdicts that the caches gave. A verdict that is not in this
+        # list at the end of the job is one that the job added.
+        (cd "$dir" && find . -maxdepth 1 -name '*.verdict' | sed 's|^\./||' | sort) > "$RUNNER_TEMP/oracle-verdict-before.txt"
         echo "ORACLE_VERDICT_SLOT=${{ inputs.slot }}" >> "$GITHUB_ENV"

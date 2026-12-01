@@ -86,14 +86,6 @@ function bin_sym(k: string): string {
   };
 }
 
-function drop_n(a: i32[], n: i32): i32[] {
-  let out: i32[] = [];
-  for i in 0..a.len() - n {
-    out = out.append(a[i]);
-  }
-  return out;
-}
-
 function fbin_sym(k: string): string {
   return match (k) {
     "fadd" => "+",
@@ -188,18 +180,20 @@ function kind_facts(): KindFacts {
   ];
   let two: string[] = ["str_concat", "str_eq", "str_cmp", "arr_push", "arr_push_owned", "arr_push_i64", "arr_push_f64", "arr_push_owned_i64", "arr_push_owned_f64"];
   let one: string[] = [
-    "umask", "proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status",
+    "umask", "statfs", "map_file", "proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status",
     "str_from_bytes", "alloc", "alloc_u8", "alloc_uninit", "raw_alloc", "print_str", "eprint_str",
     "read_file", "read_file_bytes", "remove_dir_all", "remove_file", "create_dir_all",
     "read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "env", "stat", "lstat", "putchar", "temp_dir", "reader_close", "process_alive", "signal_ignore", "signal_default", "signal_raise", "signal_disposition", "set_priority", "timer_fd", "uname_field", "isatty", "window_size", "termios_get", "sleep_ms", "sleep_ns",
   ];
   let three: string[] = ["chmod_at", "arr_slice", "subprocess", "str_from_bytes_range", "set_window_size", "termios_set", "proc_exec_as"];
-  let two_io: string[] = ["chmod", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
+  let four: string[] = ["mknod", "chown_at"];
+  let six: string[] = ["set_file_times", "writer_set_times"];
+  let two_io: string[] = ["chmod", "truncate", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some_bytes", "writer_write", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
   let host: string[] = [
     "proc_wait_any",
     "syscall3", "syscall4", "syscall5", "syscall6", "exit", "raw_string", "area",
     "raw_scratch", "raw_environ", "raw_splice_pipe", "raw_cover", "line", "raw_task_state", "drop_state", "raw_vdso", "raw_addr", "monotonic_ns", "now_unix_ms", "now_ns", "random_i32", "priority", "rlimit_nofile", "pipe", "clock_resolution",
-    "hostname", "getcwd", "cpu_count", "geteuid", "getegid", "getuid", "getgid", "getgroups", "environ",
+    "hostname", "mounts", "getcwd", "cpu_count", "geteuid", "getegid", "getuid", "getgid", "getgroups", "environ",
     "load", "load_i32", "load_i64", "load_ptr", "store_i32", "store_i64", "store_ptr", "raw_arr_box",
     "map_new", "args", "map_hash_seed", "arr_push_shared_bytes", "arr_push_shared_count",
     "clz", "ctz", "popcount", "bswap", "mmio_load", "mmio_store", "fence", "wfi", "hvc", "smc", "boot_info", "sysreg_read", "sysreg_write", "cache_clean", "cache_flush", "tlb_flush", "tlb_flush_all", "breakpoint", "irq_mask", "irq_unmask", "irq_wait", "irq_pending", "user_run", "cache_sync_code", "atomic_load_acquire", "atomic_store_release", "atomic_fetch_add", "atomic_cas", "secondary_entry", "port_in", "port_out",
@@ -214,6 +208,8 @@ function kind_facts(): KindFacts {
   f = listed(f, two, 0, 2, false);
   f = listed(f, one, 0, 1, false);
   f = listed(f, three, 0, 3, false);
+  f = listed(f, four, 0, 4, false);
+  f = listed(f, six, 0, 6, false);
   f = listed(f, two_io, 0, 2, false);
   f = listed(f, host, 0, 0, true);
   f = listed(f, f64_ops, 4, 0, false);
@@ -266,7 +262,7 @@ function lift_lane_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], insts: s
   for i in stack.len() - argc..stack.len() {
     args = args.append(stack[i]);
   }
-  stack = drop_n(stack, argc);
+  stack = stack.truncate(stack.len() - argc);
   let payload = "";
   if (k == "vextract" || k == "vextract_bits" || k == "vreplace" || k == "vpermute" || k == "viextracts" || k == "viextractu" || k == "vireplace") {
     payload = ":" + util.i32_to_string(op.i32_imm);
@@ -303,7 +299,7 @@ function lift_float_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], insts: 
   for i in stack.len() - argc..stack.len() {
     args = args.append(stack[i]);
   }
-  stack = drop_n(stack, argc);
+  stack = stack.truncate(stack.len() - argc);
   let v = nvals;
   nvals += 1;
   if (fbin_sym(k) != "") {
@@ -581,9 +577,7 @@ function lift_call_indirect_prod(op: ir.Op, lv: LiftVals): LiftVals {
     d -= 1;
   }
   let stack = lv.stack;
-  for e in 0..=argc {
-    stack = util.drop_last_i32(stack);
-  }
+  stack = stack.truncate(stack.len() - (argc + 1));
   let v = lv.nvals;
   let units = "";
   if (ir.call_units(op) >= 0) {
@@ -687,9 +681,7 @@ function lift_pop_push_kind(lv: LiftVals, npop: i32, kind: i32, imm: i32, str: s
     d -= 1;
   }
   let stack = lv.stack;
-  for e in 0..npop {
-    stack = util.drop_last_i32(stack);
-  }
+  stack = stack.truncate(stack.len() - npop);
   let v = lv.nvals;
   let insts = lv.insts.append(ssa.SInst { ir_kind: ir_kind, kind_tag: kind, result: v, args: args, imm: imm, str: str, counted: false });
   return LiftVals { nvals: v + 1, stack: stack.append(v), insts: insts, ok: true };
@@ -700,7 +692,7 @@ function lift_line(op: ir.Op, lv: LiftVals): LiftVals {
   if (!pushed.ok) {
     return pushed;
   }
-  return LiftVals { ...pushed, stack: util.drop_last_i32(pushed.stack) };
+  return LiftVals { ...pushed, stack: pushed.stack.truncate(pushed.stack.len() - 1) };
 }
 
 function lift_store(lv: LiftVals, kind: i32, imm: i32): LiftVals {
@@ -712,7 +704,7 @@ function lift_store(lv: LiftVals, kind: i32, imm: i32): LiftVals {
   if (!pushed.ok) {
     return pushed;
   }
-  return LiftVals { ...pushed, stack: util.drop_last_i32(pushed.stack) };
+  return LiftVals { ...pushed, stack: pushed.stack.truncate(pushed.stack.len() - 1) };
 }
 
 // The number of words of a record of `fields` fields.
@@ -734,9 +726,9 @@ function lift_struct_set_shape_prod(op: ir.Op, lv: LiftVals): LiftVals {
   let insts = shape.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.ST_AT, result: v, args: [box, tag], imm: ssa.tag_offset(), str: "u32", counted: false });
   if (op.i32_imm == 0) {
     insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.ST_AT, result: v + 1, args: [box, tag], imm: 0, str: "", counted: false });
-    return LiftVals { nvals: v + 2, stack: util.drop_last_i32(shape.stack), insts: insts, ok: true };
+    return LiftVals { nvals: v + 2, stack: shape.stack.truncate(shape.stack.len() - 1), insts: insts, ok: true };
   }
-  return LiftVals { nvals: v + 1, stack: util.drop_last_i32(shape.stack), insts: insts, ok: true };
+  return LiftVals { nvals: v + 1, stack: shape.stack.truncate(shape.stack.len() - 1), insts: insts, ok: true };
 }
 
 function lift_variant_is_prod(op: ir.Op, lv: LiftVals): LiftVals {
@@ -770,9 +762,7 @@ function lift_block_make(cap: i32, n: i32, first: i32, shape: string, kind: stri
     d -= 1;
   }
   let stack = lv.stack;
-  for e in 0..n {
-    stack = util.drop_last_i32(stack);
-  }
+  stack = stack.truncate(stack.len() - n);
   let nvals = lv.nvals;
   let box = nvals;
   nvals += 1;
@@ -806,9 +796,7 @@ function lift_packed_make(n: i32, size: i32, mark: string, lv: LiftVals): LiftVa
     d -= 1;
   }
   let stack = lv.stack;
-  for e in 0..n {
-    stack = util.drop_last_i32(stack);
-  }
+  stack = stack.truncate(stack.len() - n);
   let box = lv.nvals;
   let len = box + 1;
   let insts = lv.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.ARR_BOX, result: box, args: [], imm: (n * size + 7) / 8, str: "", counted: false });
@@ -837,7 +825,7 @@ function lift_opt_make_prod(tag: i32, lv: LiftVals): LiftVals {
     return LiftVals { ...lv, ok: false };
   }
   let payload = stack[stack.len() - 1];
-  stack = util.drop_last_i32(stack);
+  stack = stack.truncate(stack.len() - 1);
   let nvals = lv.nvals;
   let box = nvals;
   nvals += 1;
@@ -860,7 +848,7 @@ function lift_int_narrow_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], cu
     return LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: ok };
   }
   let a = stack[stack.len() - 1];
-  stack = util.drop_last_i32(stack);
+  stack = stack.truncate(stack.len() - 1);
   let what = k;
   if (k == "int_cast") {
     what = "int_cast:" + op.str;
@@ -1093,7 +1081,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       } else {
         let sv = stack[stack.len() - 1];
         if (tag == t_store_local) {
-          stack = util.drop_last_i32(stack);
+          stack = stack.truncate(stack.len() - 1);
         }
         let ss = op.i32_imm;
         if (sc_n > 0 && slot_mark[ss] < sc_n - 1) {
@@ -1124,7 +1112,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
         ok = false;
       } else {
         let x = stack[stack.len() - 1];
-        stack = util.drop_last_i32(stack);
+        stack = stack.truncate(stack.len() - 1);
         let nv = nvals;
         nvals += 1;
         cur_insts = cur_insts.append(ssa.SInst { ir_kind: ir.K_NOT, kind_tag: ssa.UNARY, result: nv, args: [x], imm: 0, str: "!", counted: false });
@@ -1153,14 +1141,14 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       if (stack.len() < 1) {
         ok = false;
       } else {
-        stack = util.drop_last_i32(stack);
+        stack = stack.truncate(stack.len() - 1);
       }
     } else if (tag == t_return) {
       if (stack.len() < 1) {
         ok = false;
       } else {
         let rv = stack[stack.len() - 1];
-        stack = util.drop_last_i32(stack);
+        stack = stack.truncate(stack.len() - 1);
         cur_term = STerm_ret(rv);
         if (op.source > 0) {
           source_returns = source_returns.append(ReturnPos { block: cur_id, line: (op.source >> 32) as i32, col: util.i64_to_string(op.source & 4294967295i64) });
@@ -1173,7 +1161,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
         ok = false;
       } else {
         let cond = stack[stack.len() - 1];
-        stack = util.drop_last_i32(stack);
+        stack = stack.truncate(stack.len() - 1);
         let then_id = next_blk;
         next_blk += 1;
         let else_id = next_blk;
@@ -1320,7 +1308,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
             ok_b = false;
           } else {
             cond_b = stack[stack.len() - 1];
-            stack = util.drop_last_i32(stack);
+            stack = stack.truncate(stack.len() - 1);
           }
         }
         if (!ok_b) {
@@ -1924,9 +1912,7 @@ function lift_call_direct(op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SI
       cargs = cargs.append(stack[stack.len() - 1 - d]);
       d -= 1;
     }
-    for e in 0..argc {
-      stack = util.drop_last_i32(stack);
-    }
+    stack = stack.truncate(stack.len() - argc);
     let pv = nvals;
     nvals += 1;
     cur_insts = cur_insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CALL, result: pv, args: cargs, imm: call_mark(op), str: op.str, counted: false });

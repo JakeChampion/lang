@@ -1,25 +1,14 @@
 package e2e
 
 import (
-	"os"
 	"testing"
-
-	"github.com/jakechampion/lang/internal/testing/e2eharness"
-	"github.com/jakechampion/lang/internal/tools/literate"
 )
 
 // brightness sets the brightness of the window on the UI thread through
 // SetFloatField, and the volume calls read and set the music stream on the
 // loop thread. Each call releases the local references that it makes.
 func TestAndroidBrightnessAndVolume(t *testing.T) {
-	raw, err := os.ReadFile(e2eharness.RepoPath("internal", "stdlib", "std", "android.fern.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	src, _, err := literate.Parse(string(raw)).Tangle()
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := androidSource(t)
 	src += `
 pub function context_size(): i32 { return Context.c_size() as i32; }
 pub function wire(ctx: usize, activity: usize, read: i32, write: i32, e: usize): void {

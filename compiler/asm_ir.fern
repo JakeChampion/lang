@@ -13820,40 +13820,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    call __fn___fern_" + helper + "\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need("read_link");
-  } else if (o.kind_tag == ir.K_MAP_FILE) {
-    s = s.write("    call __fn___fern_map_file\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("map_file");
-  } else if (o.kind_tag == ir.K_MKNOD) {
-    s = s.write("    popq %rcx\n    popq %rdx\n    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rcx\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n    call __fn___fern_mknod\n    addq $32, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("mknod");
-  } else if (o.kind_tag == ir.K_CHOWN_AT) {
-    s = s.write("    popq %rcx\n    popq %rdx\n    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rcx\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n    call __fn___fern_chown_at\n    addq $32, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("chown_at");
-  } else if (o.kind_tag == ir.K_TRUNCATE) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_truncate\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("truncate");
-  } else if (o.kind_tag == ir.K_SET_FILE_TIMES || o.kind_tag == ir.K_WRITER_SET_TIMES) {
-    let helper: string = if (o.kind_tag == ir.K_WRITER_SET_TIMES) { "writer_set_times" } else { "set_file_times" };
-    s = s.write("    popq %r9\n    popq %r8\n    popq %rcx\n    popq %rdx\n    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %r9\n    pushq %r8\n    pushq %rcx\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_" + helper + "\n    addq $48, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need(helper);
-  } else if (o.kind_tag == ir.K_STATFS) {
-    s = s.write("    call __fn___fern_statfs\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("statfs");
-  } else if (o.kind_tag == ir.K_MOUNTS) {
-    s = s.write("    call __fn___fern_mounts\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("mounts");
   } else if (o.kind_tag == ir.K_SYSCTL) {
     s = s.write("    call __fn___fern_sysctl\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");

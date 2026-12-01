@@ -870,7 +870,8 @@ function set_color(run: Run, ctx: i32): void {
 }
 
 // One operand of a comparison: its name, how it was found and its status.
-struct Side { name: string, kind: i32, st: FileStat, err: i32, err_text: string }
+// `shared` is set on the second operand when it is the open file of the first.
+struct Side { name: string, kind: i32, st: FileStat, err: i32, err_text: string, shared: boolean }
 
 // The directories that hold the files of a comparison, with the status of
 // each directory above them, to find a loop.
@@ -889,7 +890,7 @@ function is_reg(s: Side): boolean {
 }
 
 function error_side(name: string, e: IoError): Side {
-  return Side { name: name, kind: K_ERROR, st: zero_stat(), err: errno.of(e), err_text: gnu.io_error_text(e) };
+  return Side { name: name, kind: K_ERROR, st: zero_stat(), err: errno.of(e), err_text: gnu.io_error_text(e), shared: false };
 }
 
 function stdin_side(name: string): Side {
@@ -909,7 +910,7 @@ function stdin_side(name: string): Side {
       }
       let now = clock.unix_nanos();
       s = FileStat { ...s, mtime: now / 1000000000i64, mtime_nsec: now % 1000000000i64 };
-      return Side { name: name, kind: K_STDIN, st: s, err: 0, err_text: "" };
+      return Side { name: name, kind: K_STDIN, st: s, err: 0, err_text: "", shared: false };
     },
     Err(e) => {
       return error_side(name, e);
@@ -922,7 +923,7 @@ function stat_side(name: string, follow: boolean): Side {
     return stdin_side(name);
   }
   return match (if (follow) { stat(name) } else { lstat(name) }) {
-    Ok(st) => Side { name: name, kind: K_UNOPENED, st: st, err: 0, err_text: "" },
+    Ok(st) => Side { name: name, kind: K_UNOPENED, st: st, err: 0, err_text: "", shared: false },
     Err(e) => error_side(name, e),
   };
 }
@@ -987,10 +988,10 @@ function label_or(run: Run, f: i32, name: string): string {
 function stat_both(run: Run, parent: Option[Parent], names: string[], present: boolean[]): Side[] {
   let sides: Side[] = [];
   for f in 0..2 {
-    let s = Side { name: names[f], kind: K_NONEXISTENT, st: zero_stat(), err: 0, err_text: "" };
+    let s = Side { name: names[f], kind: K_NONEXISTENT, st: zero_stat(), err: 0, err_text: "", shared: false };
     if (present[f]) {
       if (f == 1 && present[0] && names[1] == names[0]) {
-        s = Side { ...sides[0], name: names[1] };
+        s = Side { ...sides[0], name: names[1], shared: true };
       } else {
         s = stat_side(names[f], !run.cfg.no_dereference);
       }
@@ -1226,7 +1227,12 @@ function compare_links(run: Run, sides: Side[]): i32 {
 
 function compare_contents(run: Run, nested: boolean, sides: Side[]): i32 {
   let t0 = read_side(sides[0]);
-  let t1 = read_side(sides[1]);
+  let t1 = if (sides[1].shared) { t0 } else { read_side(sides[1]) };
+  // GNU diff closes standard input after the comparison that reads it. A
+  // captured run is a child process of GNU diff3, and its close is its own.
+  if (!run.capture && (sides[0].kind == K_STDIN || sides[1].kind == K_STDIN)) {
+    stdin().close();
+  }
   let status = 0;
   for t in [t0, t1] {
     if (t.err.len() > 0) {
@@ -3477,14 +3483,8 @@ function diff_2_files(run: Run, nested: boolean, sides: Side[], c0: Contents, c1
   }
   let a = prepare(cfg, c0.bytes);
   let b = prepare(cfg, c1.bytes);
-  let status = 0;
+  let missing: boolean[] = [ed && a.missing, ed && b.missing];
   if (ed) {
-    for f in 0..2 {
-      if ((if (f == 0) { a } else { b }).missing) {
-        fail(run, label_or(run, f, sides[f].name) + ": No newline at end of file\n");
-        status = EXIT_TROUBLE;
-      }
-    }
     a = Text { ...a, missing: false };
     b = Text { ...b, missing: false };
   }
@@ -3501,8 +3501,12 @@ function diff_2_files(run: Run, nested: boolean, sides: Side[], c0: Contents, c1
     print_script(run, p, s);
     finish_output(run);
   }
-  if (changed && status == 0) {
-    status = EXIT_DIFFER;
+  let status = if (changed) { EXIT_DIFFER } else { 0 };
+  for f in 0..2 {
+    if (missing[f]) {
+      fail(run, label_or(run, f, sides[f].name) + ": No newline at end of file\n");
+      status = EXIT_TROUBLE;
+    }
   }
   return status;
 }

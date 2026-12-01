@@ -3094,19 +3094,40 @@ function repeat(t: string, n: f64): Outputs {
   return one(json.JString(t.repeat(n as i32)));
 }
 
+// One level of a merge: the entries of `b` from `next` go on `out`, and the
+// result goes to `key` of the level above.
+struct MergeFrame { out: json.JsonObject, b: json.JsonObject, keys: string[], next: i32, key: string }
+
 // The entries of `b` on those of `a`. Two objects with one key merge in turn.
+// The levels are on the heap, so the depth of the objects has no limit.
 function merge(a: json.JsonObject, b: json.JsonObject): json.JsonObject {
-  let o = a;
-  for k in b.keys() {
-    let v = b.get_or(k, json.JNull);
-    if let json.JObject(y) = v {
-      if let json.JObject(x) = a.get_or(k, json.JNull) {
-        v = json.JObject(merge(x, y));
+  let frames: MergeFrame[] = [MergeFrame { out: a, b: b, keys: b.keys(), next: 0, key: "" }];
+  while (true) {
+    let last = frames.len() - 1;
+    let f = frames[last];
+    frames = frames.truncate(last);
+    if (f.next < f.keys.len()) {
+      let k = f.keys[f.next];
+      let v = f.b.get_or(k, json.JNull);
+      let inner: Option[MergeFrame] = None;
+      if let json.JObject(y) = v {
+        if let json.JObject(x) = f.out.get_or(k, json.JNull) {
+          inner = Some(MergeFrame { out: x, b: y, keys: y.keys(), next: 0, key: k });
+        }
       }
+      if let Some(m) = inner {
+        frames = frames.append(MergeFrame { ...f, next: f.next + 1 });
+        frames = frames.append(m);
+      } else {
+        frames = frames.append(MergeFrame { ...f, out: f.out.insert(k, v), next: f.next + 1 });
+      }
+    } else if (last == 0) {
+      return f.out;
+    } else {
+      let up = frames[last - 1];
+      frames = frames.with(last - 1, MergeFrame { ...up, out: up.out.insert(f.key, json.JObject(f.out)) });
     }
-    o = o.insert(k, v);
   }
-  return o;
 }
 
 function divide(l: json.JsonValue, r: json.JsonValue): Outputs {

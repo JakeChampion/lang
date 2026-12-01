@@ -44,7 +44,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    if (rand.next_i32() == 0) { return 12; }\n" +
 		"    if (tcp_close(bad_socket()) == 0) { return 13; }\n" +
 		"    if (tcp_accept(bad_socket()).fd >= 0) { return 14; }\n" +
-		"    sleep_ms(1);\n" +
+		"    clock.sleep_millis(1);\n" +
 		"    let pfds: i32[] = [];\n" +
 		"    if (poll(pfds, 0) != 0 - 1) { return 15; }\n" +
 		"    if (proc_waitpid(0 - 1) == 0) { return 16; }\n" +
@@ -187,7 +187,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		"    if (rand.next_i32() == 0) { return 12; }\n" +
 		"    if (tcp_close(bad_socket()) == 0) { return 13; }\n" +
 		"    if (tcp_accept(bad_socket()).fd >= 0) { return 14; }\n" +
-		"    sleep_ms(1);\n" +
+		"    clock.sleep_millis(1);\n" +
 		"    if (tcp_connect_with([127u8, 0u8, 0u8, 1u8], 1, false).fd == 0) { return 15; }\n" +
 		"    if (tcp_recv_into(bad_socket(), [0u8, 0u8, 0u8, 0u8]) >= 0) { return 16; }\n" +
 		"    if (proc_fork() == 123456) { return 17; }\n" +

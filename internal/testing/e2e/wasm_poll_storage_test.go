@@ -40,7 +40,7 @@ func TestWasmPollLifecycleCensus(t *testing.T) {
 }
 
 func TestWasmPollDeadlines(t *testing.T) {
-	for _, tc := range e2eharness.WasiPollDeadlineCases() {
+	for _, tc := range e2eharness.WasiPollDeadlineCases("import \"std/clock\";\n", "clock.monotonic_nanos()") {
 		t.Run(tc.Name, func(t *testing.T) {
 			component := buildLeakCheckCLIComponent(t, tc.Source, false)
 			e2eharness.CheckWasiSocketCensus(t, component)

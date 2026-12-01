@@ -13773,7 +13773,13 @@ function const_bracket_spelling(e: ast.Expr): string {
 
 function rta_type_spelling(e: ast.Expr, types: string[], shadow: string[]): string {
   if let ast.ExprIdent(id) = e {
-    if ((util.has_str(types, id.name) || id.name == "char" || id.name == "str") && !util.has_str(shadow, id.name)) {
+    if (util.has_str(shadow, id.name)) {
+      return "";
+    }
+    if (id.name == "bool") {
+      return "boolean";
+    }
+    if (util.has_str(types, id.name) || id.name == "char" || id.name == "str") {
       return id.name;
     }
     return "";

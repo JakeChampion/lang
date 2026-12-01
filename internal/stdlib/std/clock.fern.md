@@ -6,7 +6,9 @@ This module reads the clocks.
 
 `now` reads the wall clock as a `time.Timestamp`. `instant` reads the monotonic clock as an `Instant`, which never goes back and suits deadlines and elapsed time.
 
-`unix_nanos`, `unix_millis` and `monotonic_nanos` give the same readings as one `i64`. A program reaches the host clock only through this module: the `now_ns`, `now_unix_ms` and `monotonic_ns` builtins are reserved for the standard library (E097).
+`unix_nanos`, `unix_millis` and `monotonic_nanos` give the same readings as one `i64`. `resolution_nanos` gives the resolution of the monotonic clock. `set` sets the wall clock. `sleep_millis` and `sleep_nanos` stop the caller for a time.
+
+A program reaches the host clock only through this module. The `now_ns`, `now_unix_ms`, `monotonic_ns`, `clock_resolution`, `clock_set`, `sleep_ms` and `sleep_ns` builtins are reserved for the standard library (E097).
 
 ## Contracts
 
@@ -77,5 +79,25 @@ pub function unix_millis(): i64 {
 // The monotonic clock in nanoseconds from an unspecified origin.
 pub function monotonic_nanos(): i64 {
   return monotonic_ns();
+}
+
+// The resolution of the monotonic clock in nanoseconds.
+pub function resolution_nanos(): i64 {
+  return clock_resolution();
+}
+
+// Sets the wall clock to `sec` seconds and `nsec` nanoseconds since the Unix epoch.
+pub function set(sec: i64, nsec: i64): Result[void, IoError] {
+  return clock_set(sec, nsec);
+}
+
+// Stops the caller for at least `ms` milliseconds.
+pub function sleep_millis(ms: i64): void {
+  sleep_ms(ms);
+}
+
+// Stops the caller for at least `ns` nanoseconds.
+pub function sleep_nanos(ns: i64): void {
+  sleep_ns(ns);
 }
 ```

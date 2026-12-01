@@ -78,7 +78,8 @@ function main(): i32 {
 }
 
 func UdpReuseProbe() string {
-	return `import "core/int";
+	return `import "std/clock";
+import "core/int";
 
 function fail(n: i32): i32 {
     print(n.to_string());
@@ -110,7 +111,7 @@ function arrival(a: Socket, b: Socket, n: i32, from: u8[]): i32 {
         if (got_a && got_b) { return 3; }
         if (got_a) { return 1; }
         if (got_b) { return 2; }
-        sleep_ms(5);
+        clock.sleep_millis(5);
         tries = tries + 1;
     }
     return 0;
@@ -267,7 +268,8 @@ function main(): i32 {
 }
 
 func ConnectProbe() string {
-	return `import "std/time";
+	return `import "std/clock";
+import "std/time";
 import "std/net";
 
 // recv reads once from sock within five seconds: the bytes, none at the end
@@ -304,7 +306,7 @@ function settle(c: Socket): i32 {
     while (tries < 5000) {
         let r: i32 = tcp_socket_ctl(c, 5, 0);
         if (r != 0 - einprogress()) { return r; }
-        sleep_ms(1);
+        clock.sleep_millis(1);
         tries = tries + 1;
     }
     return 0 - einprogress();
@@ -350,7 +352,8 @@ function main(): i32 {
 }
 
 func NetConnectProbe() string {
-	return `import "std/time";
+	return `import "std/clock";
+import "std/time";
 import "std/net";
 import "std/errno";
 
@@ -382,7 +385,7 @@ function settle(c: Socket): i32 {
             Ok(u) => { return 0; },
             Err(e) => { if (!e.eq(net.InProgress)) { return e.errno(); } },
         }
-        sleep_ms(1);
+        clock.sleep_millis(1);
         tries = tries + 1;
     }
     return 0 - 1;

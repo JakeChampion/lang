@@ -256,6 +256,10 @@ func ddCases(t *testing.T) []invocation {
 		invocation{name: "stdin-to-file", args: []string{"of=out", "bs=3", "status=noxfer"}, stdin: "abcdefghij", seedTree: ddSeed},
 		invocation{name: "stdin-nocache", args: []string{"of=out", "iflag=nocache", "status=noxfer"}, stdin: "abcdefghij", seedTree: ddSeed},
 		invocation{name: "stdin-nocache-count0", args: []string{"of=out", "iflag=nocache", "count=0", "status=noxfer"}, stdin: "abcdefghij", seedTree: ddSeed},
+		invocation{name: "stdin-is-a-directory", args: []string{"status=noxfer"}, stdinPath: "/", seedTree: ddSeed},
+		invocation{name: "stdin-is-a-directory-quietly", args: []string{"status=none"}, stdinPath: "/", seedTree: ddSeed},
+		invocation{name: "stdin-is-a-directory-fullblock", args: []string{"bs=4", "iflag=fullblock", "of=out", "status=noxfer"}, stdinPath: "/", seedTree: ddSeed},
+		invocation{name: "stdin-is-a-directory-one-record", args: []string{"bs=1", "count=1", "status=noxfer"}, stdinPath: "/", seedTree: ddSeed},
 	)
 
 	return cases

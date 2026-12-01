@@ -138,8 +138,8 @@ func TestSelfHostTruncateIRArm64(t *testing.T) {
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v", err)
 	}
-	if !bytes.Contains(asm, []byte("bl __fn___fern_truncate")) {
-		t.Fatal("no `bl __fn___fern_truncate` in the emitted asm — it did not lower through the arm64 IR path")
+	if !bytes.Contains(asm, []byte("bl __fn___fern_truncate.r\n")) {
+		t.Fatal("no `bl __fn___fern_truncate.r` in the emitted asm — it did not lower through the arm64 IR path")
 	}
 	bin := buildBinArm64(t, arm64gcc, dir, "truncate_prog", string(asm))
 	run := runArm64Bin(qemu, bin)
