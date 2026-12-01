@@ -4167,6 +4167,7 @@ func TestSelfHostCheckerBundleDifferentialX86_64(t *testing.T) {
 		{"bound-dest-agrees-ok", "import \"core/iter\";\nfunction rest[T, I: iter.Iterator[T]](it: I): T[] { return it.collect(); }\nfunction main(): i32 { let xs: i32[] = rest(iter.range(0, 5)); let m: Option[i32] = iter.nth(iter.range(0, 5), 1); return xs[0]; }\n"},
 		{"num-sum-assoc-tp-ok", "import \"std/array\"; import \"core/ops\";\nfunction main(): i32 { let xs: i32[] = [1, 2, 3]; return xs.sum(); }\n"},
 		{"num-product-assoc-tp-ok", "import \"std/array\"; import \"core/ops\";\nfunction main(): i32 { let xs: i32[] = [2, 3]; return xs.product(); }\n"},
+		{"stdlib-only-clock-wrapper-ok", "import \"std/clock\";\nfunction main(): i32 { if (clock.unix_nanos() > 0 as i64 && clock.unix_millis() > 0 as i64 && clock.monotonic_nanos() >= 0 as i64) { return 0; } return 1; }\n"},
 		{"assoc-tp-user-generic-ok", "import \"std/num\"; import \"core/ops\";\npub function total[T: ops.Add + ops.Zero](xs: T[]): T { let acc: T = T.zero(); for x in xs { acc = acc.add(x); } return acc; }\nfunction main(): i32 { let xs: i32[] = [1, 2, 3]; return total(xs); }\n"},
 		{"assoc-tp-unbound-e001", "import \"std/num\"; import \"core/ops\";\npub function total[T: ops.Add + ops.Zero](xs: T[]): T { let acc: T = T.nope(); for x in xs { acc = acc.add(x); } return acc; }\nfunction main(): i32 { let xs: i32[] = [1, 2, 3]; return total(xs); }\n"},
 		{"assoc-tp-single-bound-missing", "trait Zero { function zero(): Self; }\nfunction f[T: Zero](x: T): i32 { T.nope(); return 0; }\nfunction main(): i32 { return 0; }\n"},
