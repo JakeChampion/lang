@@ -16,7 +16,7 @@ The types come from `checker.intrinsic_params`, `checker.intrinsic_result`, and 
 | Bounded intrinsics (group C below) | Every source | `is_resolvable_callee` admits them. The operations carry a typed value and a length. |
 | `unsafe function` declarations | Every source | `E095` refuses a call outside an `unsafe` block, a function value, and an unsafe implementation of a safe trait method. |
 | Unsafe built-in methods (below) | Every source, inside an `unsafe` block | `E095` refuses a call outside an `unsafe` block. |
-| An `as` cast between an integer and a heap value | Every source, inside an `unsafe` block | Both checkers refuse the cast outside an `unsafe` block as `E095`, in each direction. A string, an array, a view and a struct are heap values. |
+| An `as` cast between an integer and a heap value | Every source, inside an `unsafe` block | Both checkers refuse the cast outside an `unsafe` block as `E095`, in each direction. A string, an array and a struct are heap values. A view is a heap value only as the source of a cast: no cast forges a view from an address, also inside an `unsafe` block (`E033`). |
 
 The set is `unsafe_intrinsics` in `compiler/checker.fern` and `UnsafeIntrinsics` in `internal/check/checker`.
 `TestUnsafeIntrinsicsMatchSelfHost` pins the two equal.

@@ -123,8 +123,9 @@ The final change must reject unmarked raw operations and preserve ordinary arith
    its caller obligations, and its current source access rules.
    Compiler-generated private helpers must retain their admission checks.
 
-2. Ship the contextual parser and formatter support in a normal bootstrap release.
-   Update the stage0 pin only after bootstrap verification passes.
+2. Done: a normal bootstrap release ships the contextual parser and formatter support.
+   The pin `stage0-20261028-9193717` parses unsafe blocks, and #13731 put them in the standard library that the compiler imports.
+   The compiler and the standard library that it imports carry unsafe blocks, so each later pin must parse them.
 
 3. Done: `E095` retains the unsafe effect through direct calls, methods,
    trait objects, bound type parameters, imports, and public exports.
@@ -157,6 +158,8 @@ The implementation must include these negative cases:
 - A safe function calls an unsafe function through an alias or function value.
 - An import or public re-export conceals an unsafe operation.
 - A safe wrapper returns a view whose foreign owner no longer exists.
+  Done: no cast forges a view from an address, also inside an unsafe block.
+  The refusal is `diag_e033_safe_wrapper_returns_a_foreign_view`, and the control is `secret_bytes_outlive_their_pages` (`SC-04`).
 - A size calculation wraps before a raw allocation or copy. Done: `alloc_size_wrapped_product_stops` (`SC-03`).
 - A resource handle escapes after close or ownership transfer.
 - A thread shares non-atomic reference-counted state without a permitted transfer.

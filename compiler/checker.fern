@@ -9337,21 +9337,25 @@ function slc_storage_depth(v: ast.StmtVar, cur: Scope, params: string[], after: 
 
 // The depths after the declaration `v`, which grew the lists to `after`.
 // The depths of `d` give the lengths of the lists before the declaration.
-function slc_declared(d: SlcDepths, v: ast.StmtVar, cur: Scope, params: string[], after: SlcLists, sums: ViewSum[], vix: ViewIndex): SlcDepths {
-  let vars = d.vars.append(v.name);
-  let by_var = d.by_var.with_last_of(vars);
-  let out = SlcDepths { ...d, vars: vars, by_var: by_var, var_depths: d.var_depths.append(d.depth) };
-  if (after.arrays.len() > d.arrays.len()) {
-    out = SlcDepths { ...out, arrays: out.arrays.append(d.depth) };
+// `d` is owned, so that its lists grow in place.
+function slc_declared(own d: SlcDepths, v: ast.StmtVar, cur: Scope, params: string[], after: SlcLists, sums: ViewSum[], vix: ViewIndex): SlcDepths {
+  let depth = d.depth;
+  let array_grew = after.arrays.len() > d.arrays.len();
+  let tainted_before = d.tainted.len();
+  let held_before = d.held.len();
+  let at = 0;
+  if (after.tainted.len() != tainted_before || after.held.len() != held_before) {
+    at = slc_storage_depth(v, cur, params, after, d, sums, vix);
   }
-  if (after.tainted.len() == d.tainted.len() && after.held.len() == d.held.len()) {
-    return out;
+  let out = SlcDepths { depth: depth, arrays: d.arrays, tainted: d.tainted, held: d.held, vars: d.vars.append(v.name), by_var: d.by_var, var_depths: d.var_depths.append(depth) };
+  out = SlcDepths { ...out, by_var: out.by_var.with_last_of(out.vars) };
+  if (array_grew) {
+    out = SlcDepths { ...out, arrays: out.arrays.append(depth) };
   }
-  let at = slc_storage_depth(v, cur, params, after, d, sums, vix);
-  for i in d.tainted.len()..after.tainted.len() {
+  for i in tainted_before..after.tainted.len() {
     out = SlcDepths { ...out, tainted: out.tainted.append(at) };
   }
-  for i in d.held.len()..after.held.len() {
+  for i in held_before..after.held.len() {
     out = SlcDepths { ...out, held: out.held.append(at) };
   }
   return out;

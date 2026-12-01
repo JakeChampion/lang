@@ -48,7 +48,8 @@ Input updates through an owned alias use normal copy-on-write behavior.
 `Components` rejects another frame identifier sequence.
 
 `Metadata` rejects every additional application segment.
-`Exif(error)` comes only from `jfif.inspect_exif`, which [the oriented decoder](jpeg-oriented.md) describes.
+`Exif(error)` comes only from `jfif.inspect_exif` and `jfif.inspect_icc`, which [the oriented decoder](jpeg-oriented.md) describes.
+`Icc(error)` comes only from `jfif.inspect_icc`, which [the managed decoder](jpeg-managed.md) describes.
 `Cancelled` reports a cooperative cancellation request.
 
 Structural header checks run before the profile checks.
@@ -67,7 +68,7 @@ The raw header and raw plane interfaces keep their independent metadata policies
 The density fields describe aspect ratio or physical density, but this interface applies neither resampling nor orientation changes.
 The thumbnail bytes remain outside the returned image data.
 The profile uses top-down JFIF sample interpretation without an extra gamma correction.
-ICC transforms, EXIF orientation, Adobe color transforms, JFXX thumbnails, and unknown application metadata remain unsupported.
+Adobe color transforms, JFXX thumbnails, and unknown application metadata remain unsupported.
 
 The byte and segment limits are logical admission rules.
 They do not bound array capacity, allocator overhead, caller retention, peak live storage, RSS, or process memory.

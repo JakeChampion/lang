@@ -307,6 +307,52 @@ jobs:
       contents: read
       pull-requests: read
 
+  # ONE STORE OF ORACLE VERDICTS FOR A RUN OF MAIN. Each job that restores
+  # the verdicts uploads the ones that it used (oracle-verdict-save). This
+  # job adds them to the store of the last run and saves one cache, which
+  # each job of the next runs restores (oracle-verdict-cache). A pull request
+  # reads the store of main and does not write one, because a cache that a
+  # pull request saves is not visible to main or to other pull requests.
+  oracle-verdict-store:
+    name: oracle-verdict-store
+    needs: [test-units, test-e2e-other, test-e2e-selfhost, test-affected]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    # A store that does not save costs time in the next run, not a red main.
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Restore the verdict store of main
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/selfhost-unicache/*.verdict
+          key: oracle-verdict-store-v1-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            oracle-verdict-store-v1-${{ runner.os }}-
+      - name: The verdicts that the jobs of this run used
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: oracle-verdicts-used-*
+          path: ${{ runner.temp }}/selfhost-unicache
+          merge-multiple: true
+      - name: Drop the verdicts that no run has read for a week
+        run: |
+          dir="$RUNNER_TEMP/selfhost-unicache"
+          mkdir -p "$dir"
+          stale=$(find "$dir" -maxdepth 1 -name '*.verdict' -mtime +7 -print -delete | wc -l)
+          kept=$(find "$dir" -maxdepth 1 -name '*.verdict' | wc -l)
+          echo "oracle verdict store: $kept verdict(s) kept, $stale stale one(s) dropped"
+          echo "### Oracle verdict store: $kept verdict(s), $(du -sh "$dir" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the verdict store
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/selfhost-unicache/*.verdict
+          key: oracle-verdict-store-v1-${{ runner.os }}-${{ github.run_id }}
+
   reap-test-fernsmith:
     needs: [test-fernsmith]
     if: ${{ !cancelled() && needs.test-fernsmith.result == 'failure' && github.event_name == 'pull_request' }}

@@ -1,6 +1,7 @@
 package gates
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,6 +77,26 @@ function main(): i32 { return 0; }
 				}
 			})
 		}
+	}
+}
+
+// An ill-typed program gets its target findings too, as from the self-host.
+func TestCheckReportsTargetFindingsOfAnIllTypedProgram(t *testing.T) {
+	prog, _, err := modload.LoadSource("function main(): i32 {\n  let x: i32 = \"no\";\n  return timer_fd(10);\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Check("-", prog, "wasm32-wasi", nil)
+	es, _ := err.(diag.Errors)
+	var got []string
+	for _, e := range es {
+		if cd, ok := e.(diag.Coded); ok {
+			p := e.(diag.Positioned).Position()
+			got = append(got, fmt.Sprintf("%d:%d %s", p.Line, p.Col, cd.Code()))
+		}
+	}
+	if want := "2:3 E003,3:18 E066"; strings.Join(got, ",") != want {
+		t.Fatalf("got %v, want %s: %v", got, want, err)
 	}
 }
 

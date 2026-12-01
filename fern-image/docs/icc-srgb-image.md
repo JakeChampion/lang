@@ -2,7 +2,7 @@
 
 The `codecs/icc/srgb_image` package converts RGB8 and RGBA8 device bytes to encoded 8-bit sRGB.
 It is step 3 of [decision 0003](decisions/0003-icc-srgb-destination.md) under #13659.
-It has no JPEG entry point and no change to encoded JPEG admission. Those are step 4.
+[The managed decoder](jpeg-managed.md) is the JPEG entry point of step 4.
 
 ## Prepared tables
 
