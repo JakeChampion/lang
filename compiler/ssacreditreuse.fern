@@ -167,15 +167,16 @@ function narrow_number(v: phi.Value): boolean {
   return v.kind == 0 || v.kind == 3;
 }
 
-function call_index(calls: CheckedCall[], name: string): i32 {
-  let i = 0;
-  for call in calls {
-    if (call.name == name) {
-      return i;
-    }
-    i += 1;
+function scalar_callee(calls: CheckedCall[], op: ssa.SInst): Option[CheckedCall] {
+  if (op.kind_tag != ssa.CALL) {
+    return None;
   }
-  return -1;
+  for call in calls {
+    if (call.name == op.str) {
+      return Some(call);
+    }
+  }
+  return None;
 }
 
 function scalar_call(c: Context, op: ssa.SInst, call: CheckedCall): Context {
@@ -416,8 +417,8 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
     } else {
       return failed(out, "unsupported reuse store");
     }
-  } else if (op.kind_tag == ssa.CALL && call_index(calls, op.str) >= 0) {
-    out = scalar_call(out, op, calls[call_index(calls, op.str)]);
+  } else if let Some(call) = scalar_callee(calls, op) {
+    out = scalar_call(out, op, call);
     kind = 0;
   } else if (op.kind_tag == ssa.CALL && op.str == "__fern_alloc_reuse" && op.args.len() == 2 && ssa.plain_imm(op) == 0) {
     let donor = out.values[op.args[0]];
@@ -699,7 +700,7 @@ function returned(c: Context, value: i32, composed: boolean): Context {
 function check_body(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: string, fields: ScalarField[], assertions: ssa.SFunc[], composed: boolean): helper.Proof {
   let calls: CheckedCall[] = [];
   for assertion in assertions {
-    if (assertion.name == f.name || assertion.name == drop.name || assertion.name == release.name || call_index(calls, assertion.name) >= 0) {
+    if (assertion.name == f.name || assertion.name == drop.name || assertion.name == release.name || calls.any((call: CheckedCall): boolean => call.name == assertion.name)) {
       return helper.Proof { ok: false, function_name: f.name, message: "ambiguous scalar call binding" };
     }
     let checked = scalar_effect.outcomes(assertion);

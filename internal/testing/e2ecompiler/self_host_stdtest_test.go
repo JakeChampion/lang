@@ -288,6 +288,24 @@ func TestSelfHostStdTestInterp(t *testing.T) {
 	}
 }
 
+// TestSelfHostStdTestOracleVerdicts runs the Go interpreter on each suite of
+// the stdlib legs, so that its verdict is in the verdict cache. Each leg asks
+// for the same verdict. A CI job runs this test one time, and the legs take
+// its verdicts.
+func TestSelfHostStdTestOracleVerdicts(t *testing.T) {
+	interpBin := buildLangBinForInterp(t)
+	cases := selfHostStdTestShard(t, append(selfHostStdTestCases(t, false), selfHostStdTestCases(t, true)...))
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			out, exit := e2eharness.InterpVerdict(t, interpBin, tc.src)
+			if wantFail := tc.name == "synthetic_fail"; (exit != 0) != wantFail {
+				t.Fatalf("interp exit = %d for %s\n%s", exit, tc.name, out)
+			}
+		})
+	}
+}
+
 func TestSelfHostStdTestE2EArm64(t *testing.T) { runSelfHostStdTestArm64(t, false) }
 
 func TestSelfHostStdTestE2EArm64TLS(t *testing.T) { runSelfHostStdTestArm64(t, true) }
