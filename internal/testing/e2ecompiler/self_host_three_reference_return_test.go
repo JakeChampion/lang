@@ -82,7 +82,7 @@ function main(): i32 {
 
 const threeReferenceLifetime = `import "core/mem";
 struct ThreeRefDropCell { p: usize }
-impl mem.Drop for ThreeRefDropCell { function drop(self: Self): void { unsafe { __store_i64(self.p,__load_i64(self.p)+1i64); } } }
+impl mem.Drop for ThreeRefDropCell { function (self: Self) drop(): void { unsafe { __store_i64(self.p,__load_i64(self.p)+1i64); } } }
 struct A { xs: string[], cell: ThreeRefDropCell }
 struct B { label: string, cell: ThreeRefDropCell }
 struct C { xs: string[], cell: ThreeRefDropCell }

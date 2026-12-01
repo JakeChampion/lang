@@ -68,11 +68,11 @@ func TestSelfHostImplTraitImportCheck(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				dir := t.TempDir()
-				if err := os.WriteFile(filepath.Join(dir, "proof.fern"), []byte("pub trait Witness { function get(self: Self): i32; }\n"), 0o644); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, "proof.fern"), []byte("pub trait Witness { function (self: Self) get(): i32; }\n"), 0o644); err != nil {
 					t.Fatal(err)
 				}
 				path := filepath.Join(dir, "main.fern")
-				src := tc.imports + "struct Box { v: i32 }\nimpl " + tc.qualifier + ".Witness for Box { function get(self: Self): i32 { return self.v; } }\nfunction main(): i32 { return 0; }\n"
+				src := tc.imports + "struct Box { v: i32 }\nimpl " + tc.qualifier + ".Witness for Box { function (self: Self) get(): i32 { return self.v; } }\nfunction main(): i32 { return 0; }\n"
 				if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 					t.Fatal(err)
 				}

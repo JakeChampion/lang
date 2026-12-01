@@ -11,7 +11,7 @@ func TestBoundDefaultMethodTypeArguments(t *testing.T) {
 		{"result", `let x: string = c.wrap(2); return 0;`, "E003"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := checkSource(t, `trait Cfg { function wrap[U](self: Self, x: U): Option[U] { return Some(x); } }
+			err := checkSource(t, `trait Cfg { function (self: Self) wrap[U](x: U): Option[U] { return Some(x); } }
 function f[P: Cfg](c: P): i32 { `+tc.body+` }
 function main(): i32 { return 0; }`)
 			if got := errCodes(err); got != tc.codes {
@@ -19,7 +19,7 @@ function main(): i32 { return 0; }`)
 			}
 		})
 	}
-	err := checkSource(t, `trait Cfg { function keep[U](self: Self, x: U): Self { return self; } }
+	err := checkSource(t, `trait Cfg { function (self: Self) keep[U](x: U): Self { return self; } }
 function f[P: Cfg](c: P): string { return c.keep(2); }
 function main(): i32 { return 0; }`)
 	if got := errCodes(err); got != "E002" {
@@ -38,7 +38,7 @@ impl Make[Problem] for Product {
 	for _, tc := range []struct{ name, src, codes string }{
 		{"function bound", decls + `function build[T: Make[Problem]](n: i32): Result[T, Problem] { return T.make(n); }
 function main(): i32 { let r: Result[Product, Problem] = build[Product](1); return 0; }`, ""},
-		{"method bound", decls + `trait Maker { function run[T: Make[Problem]](self: Self, n: i32): Result[T, Problem] { return T.make(n); } }
+		{"method bound", decls + `trait Maker { function (self: Self) run[T: Make[Problem]](n: i32): Result[T, Problem] { return T.make(n); } }
 struct M {}
 impl Maker for M {}
 function main(): i32 { let m = M {}; let r: Result[Product, Problem] = m.run(1); return 0; }`, ""},

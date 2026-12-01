@@ -7,10 +7,10 @@ import (
 func dynPrimBumpGrowthSrc(n string) string {
 	return `import "std/i32";
 trait Show {
-    function show(self: Self): i32;
+    function (self: Self) show(): i32;
 }
 impl Show for i32 {
-    function show(self: Self): i32 { return self + 1; }
+    function (self: Self) show(): i32 { return self + 1; }
 }
 function go(k: i32): i32 { let d: dyn Show = k; return d.show(); }
 function main(): i32 {
@@ -28,10 +28,10 @@ function main(): i32 {
 func dynPrimStringBumpGrowthSrc(n string) string {
 	return `import "std/i32";
 trait Show {
-    function show(self: Self): i32;
+    function (self: Self) show(): i32;
 }
 impl Show for string {
-    function show(self: Self): i32 { return self.len(); }
+    function (self: Self) show(): i32 { return self.len(); }
 }
 function go(k: i32): i32 { let d: dyn Show = "hello"; return d.show() + k; }
 function main(): i32 {
@@ -48,14 +48,14 @@ function main(): i32 {
 
 const dynLocalReturnMoveSrc = `import "std/i32";
 trait Show {
-    function show(self: Self): i32;
+    function (self: Self) show(): i32;
 }
 struct Dot { r: i32 }
 impl Show for i32 {
-    function show(self: Self): i32 { return self + 1; }
+    function (self: Self) show(): i32 { return self + 1; }
 }
 impl Show for Dot {
-    function show(self: Self): i32 { return self.r + 1; }
+    function (self: Self) show(): i32 { return self.r + 1; }
 }
 function mkprim(): dyn Show { let d: dyn Show = 41; return d; }
 function mkstruct(): dyn Show { let d: dyn Show = Dot { r: 41 }; return d; }
@@ -119,11 +119,11 @@ func TestX86_64DynTraitLocalReturnMove(t *testing.T) {
 func dynEnumPayloadBumpGrowthSrc(n string) string {
 	return `import "std/i32";
 trait Show {
-    function show(self: Self): i32;
+    function (self: Self) show(): i32;
 }
 enum Op { Add(i32), Neg }
 impl Show for Op {
-    function show(self: Self): i32 { match (self) { Add(v) => { return v + 1; }, Neg => { return 0; } } }
+    function (self: Self) show(): i32 { match (self) { Add(v) => { return v + 1; }, Neg => { return 0; } } }
 }
 function go(k: i32): i32 { let d: dyn Show = Add(41); return d.show() + k; }
 function main(): i32 {
@@ -157,11 +157,11 @@ func TestX86_64DynTraitEnumPayloadHeapBumpBounded(t *testing.T) {
 func dynStructFnExitBumpGrowthSrc(n string) string {
 	return `import "std/i32";
 trait Show {
-    function show(self: Self): i32;
+    function (self: Self) show(): i32;
 }
 struct Dot { r: i32 }
 impl Show for Dot {
-    function show(self: Self): i32 { return self.r * 2; }
+    function (self: Self) show(): i32 { return self.r * 2; }
 }
 function go(k: i32): i32 { let d: dyn Show = Dot { r: 41 }; return d.show() + k; }
 function main(): i32 {
@@ -203,14 +203,14 @@ func TestArm64DynTraitEnumPayloadHeapBumpBounded(t *testing.T) {
 func dynArrFnExitBumpGrowthSrc(n string) string {
 	return `import "std/i32";
 trait Show {
-    function show(self: Self): i32;
+    function (self: Self) show(): i32;
 }
 struct Dot { r: i32 }
 impl Show for i32 {
-    function show(self: Self): i32 { return self + 1; }
+    function (self: Self) show(): i32 { return self + 1; }
 }
 impl Show for Dot {
-    function show(self: Self): i32 { return self.r * 2; }
+    function (self: Self) show(): i32 { return self.r * 2; }
 }
 function go(k: i32): i32 { let xs: dyn Show[] = [k, Dot { r: k }, 7]; return xs[0].show() + xs[1].show() + xs[2].show(); }
 function main(): i32 {
@@ -228,14 +228,14 @@ function main(): i32 {
 func TestWASMDynTraitArrFnExitCorrect(t *testing.T) {
 	src := `import "std/i32";
 trait Show {
-    function show(self: Self): i32;
+    function (self: Self) show(): i32;
 }
 struct Dot { r: i32 }
 impl Show for i32 {
-    function show(self: Self): i32 { return self + 1; }
+    function (self: Self) show(): i32 { return self + 1; }
 }
 impl Show for Dot {
-    function show(self: Self): i32 { return self.r * 2; }
+    function (self: Self) show(): i32 { return self.r * 2; }
 }
 function go(k: i32): i32 { let xs: dyn Show[] = [k, Dot { r: k }, 7]; return xs[0].show() + xs[1].show() + xs[2].show(); }
 function main(): i32 {

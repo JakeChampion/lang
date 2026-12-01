@@ -8,7 +8,7 @@ struct NotFound { what: string }
 struct Interrupted { code: i32 }
 
 impl error.Error for NotFound {
-  function message(self: Self): string {
+  function (self: Self) message(): string {
     return "no " + self.what;
   }
 }

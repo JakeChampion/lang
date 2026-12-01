@@ -547,13 +547,13 @@ function main(): i32 {
 
 const routedMapDynValuesSrc = `import "core/map";
 import "std/i32";
-trait Show { function show(self: Self): i32; }
+trait Show { function (self: Self) show(): i32; }
 struct Dot { r: i32 }
 enum Op { Add(i32), Neg }
-impl Show for i32 { function show(self: Self): i32 { return self + 1; } }
-impl Show for string { function show(self: Self): i32 { return self.len(); } }
-impl Show for Dot { function show(self: Self): i32 { return self.r * 2; } }
-impl Show for Op { function show(self: Self): i32 { match (self) { Add(v) => { return v + 1; }, Neg => { return 0; } } } }
+impl Show for i32 { function (self: Self) show(): i32 { return self + 1; } }
+impl Show for string { function (self: Self) show(): i32 { return self.len(); } }
+impl Show for Dot { function (self: Self) show(): i32 { return self.r * 2; } }
+impl Show for Op { function (self: Self) show(): i32 { match (self) { Add(v) => { return v + 1; }, Neg => { return 0; } } } }
 function main(): i32 {
     let m: Map[string, dyn Show] = Map {};
     m = m.insert("a", 41);
@@ -574,12 +574,12 @@ function main(): i32 {
 
 const routedMapTwoDynValuesSrc = `import "core/map";
 import "std/i32";
-trait Aa { function a(self: Self): i32; }
-trait Bb { function b(self: Self): i32; }
+trait Aa { function (self: Self) a(): i32; }
+trait Bb { function (self: Self) b(): i32; }
 struct Xa { s: string, n: i32 }
 struct Yb { t: string, u: string }
-impl Aa for Xa { function a(self: Self): i32 { return self.s.len() + self.n; } }
-impl Bb for Yb { function b(self: Self): i32 { return self.t.len() + self.u.len(); } }
+impl Aa for Xa { function (self: Self) a(): i32 { return self.s.len() + self.n; } }
+impl Bb for Yb { function (self: Self) b(): i32 { return self.t.len() + self.u.len(); } }
 function main(): i32 {
     let ma: Map[string, dyn Aa] = Map {};
     let mb: Map[string, dyn Bb] = Map {};
@@ -603,11 +603,11 @@ function main(): i32 {
 
 const routedMapGenericDynValuesSrc = `import "core/map";
 import "std/i32";
-trait Tagged[A, B] { function tag(self: Self): i32; }
+trait Tagged[A, B] { function (self: Self) tag(): i32; }
 struct P { a: i32, s: string }
 struct Q { t: string }
-impl Tagged[i32, u32] for P { function tag(self: Self): i32 { return self.a + self.s.len(); } }
-impl Tagged[i32, u32] for Q { function tag(self: Self): i32 { return self.t.len() * 10; } }
+impl Tagged[i32, u32] for P { function (self: Self) tag(): i32 { return self.a + self.s.len(); } }
+impl Tagged[i32, u32] for Q { function (self: Self) tag(): i32 { return self.t.len() * 10; } }
 function main(): i32 {
     let m: Map[string, dyn Tagged[i32, u32]] = Map {};
     let i: i32 = 0;

@@ -313,21 +313,21 @@ pub function (n: Net) sent(i: i32): u8[] {
 ```fern
 <<8 impl fetch.Transport for Net>>=
 impl fetch.Transport for Net {
-  function now(self: Net): time.Instant {
+  function (self: Net) now(): time.Instant {
     return time.instant_from_nanos(self.drv.clock_ns.get());
   }
-  function wall(self: Net): time.Timestamp {
+  function (self: Net) wall(): time.Timestamp {
     let d = time.duration_nanos(self.drv.clock_ns.get());
     return time.Timestamp { sec: d.sec, nsec: d.nsec };
   }
-  function random_bytes(self: Net, n: i32): u8[] {
+  function (self: Net) random_bytes(n: i32): u8[] {
     let out: u8[] = [];
     while (out.len() < n) {
       out = out.append((self.drv.next_i32() & 255) as u8);
     }
     return out;
   }
-  function lookup(self: Net, host: string, checked: boolean): Result[fetch.Lookup, dns.DnsError] {
+  function (self: Net) lookup(host: string, checked: boolean): Result[fetch.Lookup, dns.DnsError] {
     let found = __addrs_of(self, host);
     if (found.len() == 0) {
       return Err(dns.NoSuchName);
@@ -338,7 +338,7 @@ impl fetch.Transport for Net {
     }
     return Ok(fetch.Lookup { dial: found, named: found, judged: found });
   }
-  function connect(self: Net, addrs: net.IpAddr[], port: i32, timeout: time.Duration): Result[i32, net.NetError] {
+  function (self: Net) connect(addrs: net.IpAddr[], port: i32, timeout: time.Duration): Result[i32, net.NetError] {
     let timeout_ms = timeout.as_millis();
     let fallback_ms = dns.dial_options().fallback.as_millis();
     let start_ms: i64 = 0;
@@ -376,7 +376,7 @@ impl fetch.Transport for Net {
     self.conns.set(self.conns.get() + __row(id, best, port, 0 - 1, 0, 0, 0, 1));
     return Ok(id);
   }
-  function write(self: Net, conn: i32, bytes: u8[]): i32 {
+  function (self: Net) write(conn: i32, bytes: u8[]): i32 {
     let row = __conn(self, conn);
     if (row.len() == 0 || row[7] != "1") {
       return -9;
@@ -402,7 +402,7 @@ impl fetch.Transport for Net {
     __set_conn(self, conn, __row(conn, row[1], port, route, answer, 0, self.drv.clock_ns.get() + first_ms * 1000000, 1));
     return bytes.len();
   }
-  function read(self: Net, conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError] {
+  function (self: Net) read(conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError] {
     let row = __conn(self, conn);
     let now = self.drv.clock_ns.get();
     let deadline = now + wait.as_nanos();
@@ -442,7 +442,7 @@ impl fetch.Transport for Net {
     __set_conn(self, conn, __row(conn, row[1], __field(row, 2), route, __field(row, 4), offset + size, self.drv.clock_ns.get() + a.every.as_nanos(), 1));
     return Ok(net.Chunk(out));
   }
-  function close(self: Net, conn: i32): i32 {
+  function (self: Net) close(conn: i32): i32 {
     let k = __peer_at(self, conn);
     if (k >= 0) {
       __peer_set(self, k, Peer { ...self.peers.get()[k], open: false });
@@ -454,13 +454,13 @@ impl fetch.Transport for Net {
     }
     return 0;
   }
-  function idle(self: Net): fetch.Idle {
+  function (self: Net) idle(): fetch.Idle {
     return self.pool;
   }
-  function socket(self: Net, conn: i32): Option[Socket] {
+  function (self: Net) socket(conn: i32): Option[Socket] {
     return None;
   }
-  function datagram_open(self: Net, addrs: net.IpAddr[], port: i32): Result[i32, net.NetError] {
+  function (self: Net) datagram_open(addrs: net.IpAddr[], port: i32): Result[i32, net.NetError] {
     if (addrs.len() == 0) {
       return Err(net.ConnectionRefused);
     }
@@ -471,7 +471,7 @@ impl fetch.Transport for Net {
     self.peers.set(self.peers.get().append(Peer { id: id, endpoint: __endpoint_at(self, addrs[0].to_string(), port), server: None, inbox: inbox, due: due, open: true }));
     return Ok(id);
   }
-  function datagram_send(self: Net, conn: i32, data: u8[]): i32 {
+  function (self: Net) datagram_send(conn: i32, data: u8[]): i32 {
     let k = __peer_at(self, conn);
     if (k < 0) {
       return -9;
@@ -483,7 +483,7 @@ impl fetch.Transport for Net {
     __peer_set(self, k, __h3_delivered(self, self.peers.get()[k], data, at));
     return data.len();
   }
-  function datagram_recv(self: Net, conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError] {
+  function (self: Net) datagram_recv(conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError] {
     let k = __peer_at(self, conn);
     if (k < 0) {
       return Err(net.Other(9));

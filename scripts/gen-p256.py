@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # gen-p256.py: the generated region of std/crypto/p256: the limb arithmetic
 # mod p and mod n as straight-line code, the curve's constants in Montgomery
-# form, and BASE, the affine j * 16^i * G for i in 0..63 and j in 1..15. Run
+# form, BASE, the affine j * 16^i * G for i in 0..63 and j in 1..15, and
+# ODD_G, the affine G, 3G, ..., 127G. Run
 # it after changing anything below; it rewrites the region in place, and
 # checks the formulas it emits against Python's integers first.
 import os, random, sys
@@ -227,6 +228,18 @@ def base_table():
         lines.append("  " + ", ".join(lit(w) for w in words[at:at + 4]) + ",")
     return "// BASE stores `j * 16^i * G` at `((i * 15 + j - 1) * 8)`.\n// Each point stores x before y, with four Montgomery limbs per coordinate.\nconst BASE: u64[] = [\n" + "\n".join(lines) + "\n];\n"
 
+def odd_g_table():
+    words = []
+    twice = ec_add((GX, GY), (GX, GY))
+    acc = (GX, GY)
+    for _ in range(64):
+        words += limbs(acc[0] * R % P) + limbs(acc[1] * R % P)
+        acc = ec_add(acc, twice)
+    lines = []
+    for at in range(0, len(words), 4):
+        lines.append("  " + ", ".join(lit(w) for w in words[at:at + 4]) + ",")
+    return "// ODD_G stores `(2 j + 1) * G` at `j * 8`, for the width-8 NAF of verification.\nconst ODD_G: u64[] = [\n" + "\n".join(lines) + "\n];\n"
+
 def check(fns):
     rnd = random.Random(1)
     rinv = pow(R, -1, P)
@@ -268,6 +281,7 @@ def region():
     parts.append(fe_fn("__fn_one", R % N))
     parts.append(fe_fn("__fn_r2", R * R % N))
     parts.append(base_table())
+    parts.append(odd_g_table())
     return "\n".join(parts)
 
 if __name__ == "__main__":

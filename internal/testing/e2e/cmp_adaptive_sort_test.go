@@ -118,7 +118,7 @@ import "core/cmp";
 
 struct P { key: i32, tag: i32 }
 impl cmp.Ord for P {
-    function cmp(self: Self, other: Self): i32 {
+    function (self: Self) cmp(other: Self): i32 {
         if (self.key < other.key) { return 0 - 1; }
         if (self.key > other.key) { return 1; }
         return 0;

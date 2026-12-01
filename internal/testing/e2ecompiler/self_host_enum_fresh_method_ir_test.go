@@ -16,7 +16,7 @@ var enumFreshMethodIRCases = []struct {
 	{"method-with-arg",
 		`enum E { Has(i32), Nil } function (self: E) addto(k: i32): i32 { match (self) { Has(n) => { return n + k; }, Nil => { return k; } } } function main(): i32 { return Has(5).addto(10); }`, 15},
 	{"derived-eq",
-		`trait Eq { function eq(self: Self, other: Self): boolean; } impl Eq for i32 { function eq(self: Self, other: Self): boolean { return self == other; } } @derive(Eq) enum Opt { Has(i32), Nil } function main(): i32 { let r: i32 = 0; if (Has(5).eq(Has(5))) { r = r + 1; } if (!Has(5).eq(Has(6))) { r = r + 2; } if (!Has(5).eq(Nil)) { r = r + 4; } if (Nil.eq(Nil)) { r = r + 8; } return r; }`, 15},
+		`trait Eq { function (self: Self) eq(other: Self): boolean; } impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } } @derive(Eq) enum Opt { Has(i32), Nil } function main(): i32 { let r: i32 = 0; if (Has(5).eq(Has(5))) { r = r + 1; } if (!Has(5).eq(Has(6))) { r = r + 2; } if (!Has(5).eq(Nil)) { r = r + 4; } if (Nil.eq(Nil)) { r = r + 8; } return r; }`, 15},
 }
 
 func TestSelfHostEnumFreshMethodIR(t *testing.T) {

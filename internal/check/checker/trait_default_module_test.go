@@ -14,14 +14,14 @@ func TestTraitDefaultBodyReachesOwnModulePubHelper(t *testing.T) {
 	err, _ := checkFiles(t, map[string]string{
 		"lib.fern": `pub function secret_helper(): i32 { return 41; }
 pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return secret_helper() + 1; }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return secret_helper() + 1; }
 }
 `,
 		"main.fern": `import "./lib";
 struct R { n: i32 }
 impl lib.Greet for R {
-    function tag(self: Self): i32 { return self.n; }
+    function (self: Self) tag(): i32 { return self.n; }
 }
 function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }
 `,
@@ -35,14 +35,14 @@ func TestTraitDefaultBodyReachesOwnModulePrivateHelper(t *testing.T) {
 	err, _ := checkFiles(t, map[string]string{
 		"lib.fern": `function private_helper(): i32 { return 41; }
 pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return private_helper() + 1; }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return private_helper() + 1; }
 }
 `,
 		"main.fern": `import "./lib";
 struct R { n: i32 }
 impl lib.Greet for R {
-    function tag(self: Self): i32 { return self.n; }
+    function (self: Self) tag(): i32 { return self.n; }
 }
 function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }
 `,
@@ -56,15 +56,15 @@ func TestTraitDefaultBodyIsNotHijackedByTheImplementer(t *testing.T) {
 	prog := loadFiles(t, map[string]string{
 		"lib.fern": `pub function secret_helper(): i32 { return 41; }
 pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return secret_helper() + 1; }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return secret_helper() + 1; }
 }
 `,
 		"main.fern": `import "./lib";
 function secret_helper(): i32 { return 900; }
 struct R { n: i32 }
 impl lib.Greet for R {
-    function tag(self: Self): i32 { return self.n; }
+    function (self: Self) tag(): i32 { return self.n; }
 }
 function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }
 `,
@@ -85,14 +85,14 @@ function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }
 func TestTraitDefaultCarriesDefiningModule(t *testing.T) {
 	prog := loadFiles(t, map[string]string{
 		"lib.fern": `pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return self.tag() + 1; }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return self.tag() + 1; }
 }
 `,
 		"main.fern": `import "./lib";
 struct R { n: i32 }
 impl lib.Greet for R {
-    function tag(self: Self): i32 { return self.n; }
+    function (self: Self) tag(): i32 { return self.n; }
 }
 function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }
 `,
@@ -120,14 +120,14 @@ func TestTraitDefaultBodyReachesOwnModuleOpaqueFields(t *testing.T) {
 		"lib.fern": `pub opaque struct Email { addr: i32 }
 pub function mk(): Email { return Email { addr: 41 }; }
 pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { let e: Email = mk(); return e.addr + 1; }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { let e: Email = mk(); return e.addr + 1; }
 }
 `,
 		"main.fern": `import "./lib";
 struct R { n: i32 }
 impl lib.Greet for R {
-    function tag(self: Self): i32 { return self.n; }
+    function (self: Self) tag(): i32 { return self.n; }
 }
 function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }
 `,
@@ -140,14 +140,14 @@ function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }
 func TestTraitDefaultDiagnosticNamesTheTraitsSource(t *testing.T) {
 	err, paths := checkFiles(t, map[string]string{
 		"lib.fern": `pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return nowhere_at_all() + 1; }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return nowhere_at_all() + 1; }
 }
 `,
 		"main.fern": `import "./lib";
 struct R { n: i32 }
 impl lib.Greet for R {
-    function tag(self: Self): i32 { return self.n; }
+    function (self: Self) tag(): i32 { return self.n; }
 }
 function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }
 `,
@@ -171,10 +171,10 @@ func TestTraitDefaultBodyGenericAndChained(t *testing.T) {
 		"lib.fern": `pub function base(): i32 { return 40; }
 pub struct Wrap { w: i32 }
 pub trait Conv[T] {
-    function seed(self: Self): T;
-    function one(self: Self): i32 { return base() + 1; }
-    function two(self: Self): i32 { return self.one() + 1; }
-    function boxed(self: Self): i32 { let b: Wrap = Wrap { w: base() }; return b.w; }
+    function (self: Self) seed(): T;
+    function (self: Self) one(): i32 { return base() + 1; }
+    function (self: Self) two(): i32 { return self.one() + 1; }
+    function (self: Self) boxed(): i32 { let b: Wrap = Wrap { w: base() }; return b.w; }
 }
 `,
 		"main.fern": `import "./lib";
@@ -182,7 +182,7 @@ function base(): i32 { return 900; }
 struct Wrap { w: i32 }
 struct R { n: i32 }
 impl lib.Conv[i32] for R {
-    function seed(self: Self): i32 { return self.n; }
+    function (self: Self) seed(): i32 { return self.n; }
 }
 function main(): i32 { let r: R = R { n: 1 }; return r.one() + r.two() + r.boxed(); }
 `,

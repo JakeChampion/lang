@@ -25,7 +25,7 @@ function is_separator(b: i32): boolean {
 struct Name { data: u8[], lo: i32, hi: i32, id: i32 }
 
 impl cmp.Eq for Name {
-  function eq(self: Name, other: Name): boolean {
+  function (self: Name) eq(other: Name): boolean {
     if (self.hi - self.lo != other.hi - other.lo) {
       return false;
     }
@@ -41,7 +41,7 @@ impl cmp.Eq for Name {
 }
 
 impl cmp.Ord for Name {
-  function cmp(self: Name, other: Name): i32 {
+  function (self: Name) cmp(other: Name): i32 {
     let i = 0;
     let n = self.hi - self.lo;
     let m = other.hi - other.lo;
@@ -282,7 +282,19 @@ function run(text: u8[], fname: string): i32 {
 
 pub function main(): i32 {
   let argv = args();
-  let operands = gnu.parse_standard_options_only(argv, "tsort", help_text(), 1);
+  // GNU accepts -w, the POSIX option that asks for a failure status on a loop, and already fails on one.
+  let g = gnu.getopt_new(argv, [gnu.flag("w", "", 1)], "tsort", help_text(), 1);
+  while (true) {
+    let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
+    g = r.1;
+    match (r.0) {
+      Some(_) => {},
+      None => {
+        break;
+      }
+    }
+  }
+  let operands = g.operands();
   if (operands.len() > 1) {
     gnu.die_usage("extra operand " + gnu.quote(operands[1]), 1);
   }

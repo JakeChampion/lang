@@ -4,9 +4,9 @@
 
 
 
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Circle { r: i32 }
-impl Shape for Circle { function area(self: Self): i32 { return self.r * self.r * 3; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return self.r * self.r * 3; } }
 struct Square { side: i32 }
 
 function main(): i32 {

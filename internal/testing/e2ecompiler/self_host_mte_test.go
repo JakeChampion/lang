@@ -97,3 +97,104 @@ func TestSelfHostMteRequest(t *testing.T) {
 		})
 	}
 }
+
+const mteArenaSrc = `import "std/mitigations";
+
+function main(): i32 {
+  for row in mitigations.manifest() {
+    if (row.name == "mte") {
+      print(row.line());
+    }
+  }
+  unsafe {
+    let p: usize = __alloc(64);
+    __store_i64(p, 41i64);
+    print("plain " + __load_i64(p).to_string());
+    let q: usize = p | (5usize << 56);
+    print("tagged " + __load_i64(q).to_string());
+  }
+  return 0;
+}
+`
+
+// Where the process has a tag check mode, the arena of a hardened
+// arm64-linux program is a tagged mapping. A load through a pointer whose
+// tag differs from the tag of the memory then faults. The load through the
+// pointer that the allocator returned is the control. A plain build, and a
+// process without the mode, ignore the top byte of the pointer.
+func TestSelfHostMteArena(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the tagged arena needs a Linux host")
+	}
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	_, qemu := arm64Tooling(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "main.fern")
+	if err := os.WriteFile(src, []byte(mteArenaSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, flag string }{
+		{"plain", ""},
+		{"hard", "-harden"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := filepath.Join(dir, tc.name)
+			args := []string{"-target", "arm64-linux", "-o", bin, src, stdlib}
+			if tc.flag != "" {
+				args = append([]string{tc.flag}, args...)
+			}
+			if msg, err := exec.Command(cli, args...).CombinedOutput(); err != nil {
+				t.Fatalf("compile: %v\n%s", err, msg)
+			}
+			out, err := runArm64Bin(qemu, bin).CombinedOutput()
+			text := string(out)
+			lines := strings.Split(text, "\n")
+			if len(lines) < 2 || !strings.HasPrefix(lines[0], "mte ") || lines[1] != "plain 41" {
+				t.Fatalf("output %q (%v), want the mte row and the control load", text, err)
+			}
+			t.Logf("%s", lines[0])
+			if strings.Contains(lines[0], " enabled=yes ") {
+				if err == nil || strings.Contains(text, "tagged 41") {
+					t.Fatalf("the load through the wrong tag did not fault: %v\n%s", err, text)
+				}
+				return
+			}
+			if err != nil || lines[2] != "tagged 41" {
+				t.Fatalf("no tag check mode, and the tagged load failed: %v\n%s", err, text)
+			}
+		})
+	}
+}
+
+// The seccomp filter kills a PR_SET_TAGGED_ADDR_CTRL, so the startup of a
+// hardened program in the sandbox makes the request before it installs the
+// filter. The query that the arena makes later passes the filter.
+func TestSelfHostMteRequestBeforeSandbox(t *testing.T) {
+	asmPath := filepath.Join(t.TempDir(), "out.s")
+	if out, ok := sandboxCompile(t, "arm64-linux", sandboxRuleProg, true, "-harden", "-emit", "asm", "-o", asmPath); !ok {
+		t.Fatalf("compile:\n%s", out)
+	}
+	b, err := os.ReadFile(asmPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asm := string(b)
+	start := strings.Index(asm, "\n_start:\n")
+	if start < 0 {
+		t.Fatal("the asm has no _start")
+	}
+	request := strings.Index(asm[start:], "    movk x1, #0x7, lsl #16\n")
+	install := strings.Index(asm[start:], "    bl __fern_seccomp_install\n")
+	if request < 0 || install < 0 || request > install {
+		t.Fatalf("the MTE request is at %d and the filter install at %d, want the request first", request, install)
+	}
+	const arch, prctl, kill, allow = 0xC00000B7, 167, 0x80000000, 0x7FFF0000
+	f := parseSandboxFilter(t, asm)
+	if got := runSandboxFilter(t, f, arch, prctl, [6]uint64{55, 0x7fff3}); got != kill {
+		t.Errorf("the filter answers %#x to PR_SET_TAGGED_ADDR_CTRL, want the kill", got)
+	}
+	if got := runSandboxFilter(t, f, arch, prctl, [6]uint64{56}); got != allow {
+		t.Errorf("the filter answers %#x to PR_GET_TAGGED_ADDR_CTRL, want the allow", got)
+	}
+}

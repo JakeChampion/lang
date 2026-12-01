@@ -447,13 +447,13 @@ const pairMethodProg = `import "std/bench";
 enum Got { Chunk(string), Empty, Late }
 
 trait Source {
-  function next(self: Self, n: i32): Result[Got, i32];
+  function (self: Self) next(n: i32): Result[Got, i32];
 }
 
 struct Feed { s: string, k: i32 }
 
 impl Source for Feed {
-  @noinline function next(self: Feed, n: i32): Result[Got, i32] {
+  @noinline function (self: Feed) next(n: i32): Result[Got, i32] {
     if (n % 4 == 3) {
       return Err(n);
     }
@@ -467,13 +467,13 @@ impl Source for Feed {
 // A trait reached through a dyn value: the dispatch calls each
 // implementation with the boxed result, so they stay unpaired.
 trait Peer {
-  function next(self: Self, n: i32): Result[Got, i32];
+  function (self: Self) next(n: i32): Result[Got, i32];
 }
 
 struct Other { s: string }
 
 impl Peer for Other {
-  function next(self: Other, n: i32): Result[Got, i32] {
+  function (self: Other) next(n: i32): Result[Got, i32] {
     if (n % 2 == 0) {
       return Ok(Late);
     }
@@ -1684,7 +1684,7 @@ struct Watched { p: usize, s: string }
 struct View { v: [u8], n: i32 }
 
 impl mem.Drop for Watched {
-  function drop(self: Self): void {
+  function (self: Self) drop(): void {
     unsafe { __store_i64(self.p, __load_i64(self.p) + 1i64); }
   }
 }

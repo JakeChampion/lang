@@ -7,12 +7,12 @@ import (
 func dynShapeArraySrc(n string) string {
 	return `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { tag: string }
 struct Rect   { label: string }
-impl Shape for Circle { function area(self: Self): i32 { return 1; } }
-impl Shape for Rect   { function area(self: Self): i32 { return 2; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return 1; } }
+impl Shape for Rect   { function (self: Self) area(): i32 { return 2; } }
 function main(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
@@ -32,12 +32,12 @@ function main(): i32 {
 func dynShapeArrayUnderflowSrc(n string) string {
 	return `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { tag: string }
 struct Rect   { label: string }
-impl Shape for Circle { function area(self: Self): i32 { return 1; } }
-impl Shape for Rect   { function area(self: Self): i32 { return 2; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return 1; } }
+impl Shape for Rect   { function (self: Self) area(): i32 { return 2; } }
 function main(): i32 {
     let i: i32 = 0;
     let sum: i32 = 0;
@@ -83,14 +83,14 @@ func TestArm64DynShapeArrayNoUnderflow(t *testing.T) {
 
 func dynMultiTraitArraySrc(n string) string {
 	return `import "std/i32";
-trait A { function a1(self: Self): i32; }
-trait B { function b1(self: Self): i32; function b2(self: Self): i32; }
+trait A { function (self: Self) a1(): i32; }
+trait B { function (self: Self) b1(): i32; function (self: Self) b2(): i32; }
 struct Both  { tag: string }
 struct Other { name: string }
-impl A for Both  { function a1(self: Self): i32 { return 1; } }
-impl B for Both  { function b1(self: Self): i32 { return 2; } function b2(self: Self): i32 { return 3; } }
-impl A for Other { function a1(self: Self): i32 { return 4; } }
-impl B for Other { function b1(self: Self): i32 { return 5; } function b2(self: Self): i32 { return 6; } }
+impl A for Both  { function (self: Self) a1(): i32 { return 1; } }
+impl B for Both  { function (self: Self) b1(): i32 { return 2; } function (self: Self) b2(): i32 { return 3; } }
+impl A for Other { function (self: Self) a1(): i32 { return 4; } }
+impl B for Other { function (self: Self) b1(): i32 { return 5; } function (self: Self) b2(): i32 { return 6; } }
 function main(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
     let i: i32 = 0;
@@ -154,12 +154,12 @@ func TestWASMDynMultiTraitArrayHeapBumpBounded(t *testing.T) {
 func dynShapeArrayExitSrc(n, tail string) string {
 	return `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { tag: string }
 struct Rect   { label: string }
-impl Shape for Circle { function area(self: Self): i32 { return self.tag.len(); } }
-impl Shape for Rect   { function area(self: Self): i32 { return self.label.len(); } }
+impl Shape for Circle { function (self: Self) area(): i32 { return self.tag.len(); } }
+impl Shape for Rect   { function (self: Self) area(): i32 { return self.label.len(); } }
 function measure(s: dyn Shape): i32 { return s.area(); }
 function keep(s: dyn Shape): dyn Shape { return s; }
 function build(i: i32): i32 {

@@ -606,9 +606,9 @@ function main(): i32 { match (read(1, "GREETING")) { Some(v) => { return 0; }, N
 func TestRunInstantiatesEnumImplForBoundCall(t *testing.T) {
 	prog, err := parser.Parse(`struct Pk[T] { items: T[] }
 enum Box[T] { Full(Pk[T]), Empty }
-trait Size { function size(self: Self): i32; }
+trait Size { function (self: Self) size(): i32; }
 impl[T] Size for Box[T] {
-  function size(self: Box[T]): i32 { return match (self) { Full(p) => p.items.len(), Empty => 0 }; }
+  function (self: Box[T]) size(): i32 { return match (self) { Full(p) => p.items.len(), Empty => 0 }; }
 }
 function size_of[S: Size](s: S): i32 { return s.size(); }
 function main(): i32 { let b: Box[i32] = Full(Pk { items: [1, 2] }); return size_of(b); }`)
@@ -633,11 +633,11 @@ function main(): i32 { let b: Box[i32] = Full(Pk { items: [1, 2] }); return size
 // A parametric impl applies only to the instances whose type arguments satisfy
 // its bounds. An element without the bound trait gets no instance of the impl.
 func TestRunSkipsParametricImplWhoseBoundFails(t *testing.T) {
-	prog, err := parser.Parse(`trait Show { function show(self: Self): i32; }
+	prog, err := parser.Parse(`trait Show { function (self: Self) show(): i32; }
 struct Plain { n: i32 }
 struct Box[T] { x: T }
 impl[T: Show] Show for Box[T] {
-  function show(self: Box[T]): i32 { return 1; }
+  function (self: Box[T]) show(): i32 { return 1; }
 }
 function main(): i32 { let b: Box[Plain] = Box { x: Plain { n: 1 } }; return 0; }`)
 	if err != nil {
@@ -661,8 +661,8 @@ function main(): i32 { let b: Box[Plain] = Box { x: Plain { n: 1 } }; return 0; 
 // into a bound that names that parameter (`F: Fixed[M]` becomes Fixed[4]).
 func TestRunSubstitutesConstBoundArgs(t *testing.T) {
 	prog, err := parser.Parse(`struct Ring[const N: i32, T] { items: T[] }
-trait Fixed[const N: i32] { function room(self: Self): i32; }
-impl[const N: i32, T] Fixed[N] for Ring[N, T] { function room(self: Ring[N, T]): i32 { return N; } }
+trait Fixed[const N: i32] { function (self: Self) room(): i32; }
+impl[const N: i32, T] Fixed[N] for Ring[N, T] { function (self: Ring[N, T]) room(): i32 { return N; } }
 function room_m[const M: i32, F: Fixed[M]](f: F): i32 { return f.room() + M; }
 function main(): i32 { let r: Ring[4, i32] = Ring { items: [] }; return room_m[4, Ring[4, i32]](r); }`)
 	if err != nil {

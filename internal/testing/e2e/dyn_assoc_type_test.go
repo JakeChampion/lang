@@ -10,17 +10,17 @@ import (
 
 const dynAssocTypeSrc = `trait Producer {
     type Item;
-    function get(self: Self): Self::Item;
+    function (self: Self) get(): Self::Item;
 }
 struct IntBox { v: i32 }
 impl Producer for IntBox {
     type Item = i32;
-    function get(self: Self): i32 { return self.v; }
+    function (self: Self) get(): i32 { return self.v; }
 }
 struct Pair { a: i32, b: i32 }
 impl Producer for Pair {
     type Item = i32;
-    function get(self: Self): i32 { return self.a + self.b; }
+    function (self: Self) get(): i32 { return self.a + self.b; }
 }
 function sum(d: dyn Producer[Item = i32]): i32 {
     return d.get();

@@ -26,7 +26,7 @@ pub function make(n: i32): Val { return Val { n: n }; }
 `
 	const progSrc = `import "./bigish";
 
-trait Hash { function hash(self: Self): i32; }
+trait Hash { function (self: Self) hash(): i32; }
 
 impl Hash for bigish.Val { }
 

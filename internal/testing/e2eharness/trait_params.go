@@ -6,24 +6,24 @@ import (
 	"testing"
 )
 
-const traitParamsShapes = `pub trait Sided { function sides(self: Self): i32; }
+const traitParamsShapes = `pub trait Sided { function (self: Self) sides(): i32; }
 pub struct Hex { r: i32 }
-impl Sided for Hex { function sides(self: Hex): i32 { return 6; } }
+impl Sided for Hex { function (self: Hex) sides(): i32 { return 6; } }
 pub function twice(s: Sided): i32 { return s.sides() * 2; }
 `
 
 const traitParamsMain = `import "./shapes";
 
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Sq): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Sq) area(): i32 { return self.s * self.s; } }
 struct Rect { w: i32, h: i32 }
-impl Shape for Rect { function area(self: Rect): i32 { return self.w * self.h; } }
+impl Shape for Rect { function (self: Rect) area(): i32 { return self.w * self.h; } }
 
 function total(a: Shape, b: Shape): i32 { return a.area() + b.area(); }
 
 struct Tri { b: i32 }
-impl shapes.Sided for Tri { function sides(self: Tri): i32 { return 3; } }
+impl shapes.Sided for Tri { function (self: Tri) sides(): i32 { return 3; } }
 
 function thrice(x: shapes.Sided): i32 { return x.sides() * 3; }
 

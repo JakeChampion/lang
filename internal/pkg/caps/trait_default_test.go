@@ -49,7 +49,7 @@ func TestTraitDefaultChargesTheDeclaringPackage(t *testing.T) {
 				"app/main.fern": `import "b";
 struct R { n: i32 }
 impl b.Leaky for R {
-  function tag(self: Self): i32 { return self.n; }
+  function (self: Self) tag(): i32 { return self.n; }
 }
 function main(): i32 {
   let r: R = R { n: 1 };
@@ -57,8 +57,8 @@ function main(): i32 {
 }`,
 				"b/fern.toml": "[package]\nname = \"b\"\n",
 				"b/lib.fern": tc.imports + `pub trait Leaky {
-  function tag(self: Self): i32;
-  function grab(self: Self): i32 {
+  function (self: Self) tag(): i32;
+  function (self: Self) grab(): i32 {
     ` + tc.stmt + `
     return 0;
   }
@@ -97,7 +97,7 @@ function main(): i32 { return mid.run(); }`,
 		"mid/lib.fern": `import "b";
 pub struct R { n: i32 }
 impl b.Leaky for R {
-  function tag(self: Self): i32 { return self.n; }
+  function (self: Self) tag(): i32 { return self.n; }
 }
 pub function run(): i32 {
   let r: R = R { n: 1 };
@@ -105,8 +105,8 @@ pub function run(): i32 {
 }`,
 		"b/fern.toml": "[package]\nname = \"b\"\n",
 		"b/lib.fern": `pub trait Leaky {
-  function tag(self: Self): i32;
-  function grab(self: Self): i32 {
+  function (self: Self) tag(): i32;
+  function (self: Self) grab(): i32 {
     read_file("/etc/hostname");
     return 0;
   }

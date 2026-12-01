@@ -160,6 +160,20 @@ func pasteCases(t *testing.T) []invocation {
 		}
 		cases = append(cases, invocation{name: tc.Name, args: args, stdin: tc.Stdin})
 	}
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"order-serial-directory-first", []string{"-s", d, two}},
+		{"order-serial-directory-last", []string{"-s", two, d}},
+		{"order-serial-directory-between", []string{"-s", "-d:", two, d, three}},
+		{"order-serial-directory-zero", []string{"-s", "-z", nul, d}},
+		{"order-serial-missing-between", []string{"-s", two, missing, three}},
+		{"order-parallel-directory", []string{two, d}},
+	} {
+		cases = append(cases, invocation{name: c.name, args: c.args, merged: true})
+	}
+	cases = append(cases, invocation{name: "order-serial-directory-on-stdin", args: []string{"-s", two, "-"}, stdinPath: d, merged: true})
 	return cases
 }
 

@@ -144,9 +144,9 @@ function main(): i32 { let s: S = S { ...mk(), b: 40 }; return s.a + s.b; }`
 }
 
 func TestShakeDropsImplMethodBehindDeadCoercion(t *testing.T) {
-	src := `trait Greet { function hello(self: Self): i32; }
+	src := `trait Greet { function (self: Self) hello(): i32; }
 struct Loud { n: i32 }
-impl Greet for Loud { function hello(self: Self): i32 { return only_from_hello(); } }
+impl Greet for Loud { function (self: Self) hello(): i32 { return only_from_hello(); } }
 function only_from_hello(): i32 { return 42; }
 function dead_coercion(): i32 {
     let g: dyn Greet = Loud { n: 1 };
@@ -165,9 +165,9 @@ function main(): i32 { return 0; }`
 }
 
 func TestShakeKeepsImplMethodBehindLiveCoercion(t *testing.T) {
-	src := `trait Greet { function hello(self: Self): i32; }
+	src := `trait Greet { function (self: Self) hello(): i32; }
 struct Loud { n: i32 }
-impl Greet for Loud { function hello(self: Self): i32 { return only_from_hello(); } }
+impl Greet for Loud { function (self: Self) hello(): i32 { return only_from_hello(); } }
 function only_from_hello(): i32 { return 42; }
 function main(): i32 {
     let g: dyn Greet = Loud { n: 1 };
@@ -184,15 +184,15 @@ function main(): i32 {
 func TestShakeDowncastRootsFollowReachability(t *testing.T) {
 	tail := `
 struct Quiet { n: i32 }
-impl Greet for Quiet { function hello(self: Self): i32 { return 1; } }
+impl Greet for Quiet { function (self: Self) hello(): i32 { return 1; } }
 function probe(g: dyn Greet): i32 {
     let l: Option[Loud] = g as? Loud;
     return 0;
 }
 `
-	head := `trait Greet { function hello(self: Self): i32; }
+	head := `trait Greet { function (self: Self) hello(): i32; }
 struct Loud { n: i32 }
-impl Greet for Loud { function hello(self: Self): i32 { return only_from_hello(); } }
+impl Greet for Loud { function (self: Self) hello(): i32 { return only_from_hello(); } }
 function only_from_hello(): i32 { return 42; }
 `
 	dead := head + tail + `function main(): i32 { return 0; }`

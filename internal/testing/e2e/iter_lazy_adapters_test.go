@@ -13,7 +13,7 @@ import "std/i64";
 // A user's own iterator gets every adapter and sink from the trait.
 pub struct Countdown { n: i32 }
 impl iter.Iterator[i32] for Countdown {
-  function next(self: Countdown): Option[(i32, Countdown)] {
+  function (self: Countdown) next(): Option[(i32, Countdown)] {
     if (self.n <= 0) { return None; }
     return Some((self.n, Countdown { n: self.n - 1 }));
   }

@@ -39,34 +39,34 @@ func TestSelfHostDynStructReclaimIRX86_64(t *testing.T) {
 		}
 	}
 
-	run(t, `trait Show { function show(self: Self): i32; }
+	run(t, `trait Show { function (self: Self) show(): i32; }
 struct Circle { r: i32, tags: i32[] }
-impl Show for Circle { function show(self: Self): i32 { return self.r * self.r + self.tags[0]; } }
+impl Show for Circle { function (self: Self) show(): i32 { return self.r * self.r + self.tags[0]; } }
 function go(k: i32): i32 { let d: dyn Show = Circle { r: k, tags: [7, 8] }; return d.show(); }
 function churn(m: i32): i32 { let acc: i32 = 0; let i: i32 = 0; while (i < m) { acc = (acc + go(3)) % 251; i = i + 1; } return acc; }
 function main(): i32 { let w: i32 = churn(3000); let b1: i32 = (__heap_bump_bytes() as i32); let x: i32 = churn(3000); let b2: i32 = (__heap_bump_bytes() as i32); if (__rc_underflow_count() != 0) { return 99; } if (b2 - b1 >= 256) { return 98; } if (w != x) { return 97; } return 0; }`,
 		"dyn-struct-reclaim-flat", 0)
 
-	run(t, `trait Show { function show(self: Self): i32; }
+	run(t, `trait Show { function (self: Self) show(): i32; }
 struct Dot { r: i32 }
-impl Show for Dot { function show(self: Self): i32 { return self.r + 1; } }
+impl Show for Dot { function (self: Self) show(): i32 { return self.r + 1; } }
 function go(k: i32): i32 { let d: dyn Show = Dot { r: k }; return d.show(); }
 function churn(m: i32): i32 { let acc: i32 = 0; let i: i32 = 0; while (i < m) { acc = (acc + go(3)) % 251; i = i + 1; } return acc; }
 function main(): i32 { let w: i32 = churn(3000); let b1: i32 = (__heap_bump_bytes() as i32); let x: i32 = churn(3000); let b2: i32 = (__heap_bump_bytes() as i32); if (__rc_underflow_count() != 0) { return 99; } if (b2 - b1 >= 256) { return 98; } if (w != x) { return 97; } return 0; }`,
 		"dyn-scalar-struct-reclaim-flat", 0)
 
-	run(t, `trait Show { function show(self: Self): i32; }
+	run(t, `trait Show { function (self: Self) show(): i32; }
 struct Circle { r: i32, tags: i32[] }
-impl Show for Circle { function show(self: Self): i32 { return self.r + self.tags[0]; } }
+impl Show for Circle { function (self: Self) show(): i32 { return self.r + self.tags[0]; } }
 function mk(k: i32): dyn Show { let d: dyn Show = Circle { r: k, tags: [5, 6] }; return d; }
 function go(k: i32): i32 { let e = mk(k); return e.show(); }
 function churn(m: i32): i32 { let bad: i32 = 0; let i: i32 = 0; while (i < m) { if (go(3) != 8) { bad = 1; } i = i + 1; } return bad; }
 function main(): i32 { let v: i32 = churn(2000); if (__rc_underflow_count() != 0) { return 99; } return v; }`,
 		"dyn-escaping-excluded", 0)
 
-	run(t, `trait Show { function show(self: Self): i32; }
+	run(t, `trait Show { function (self: Self) show(): i32; }
 struct Circle { r: i32, tags: i32[] }
-impl Show for Circle { function show(self: Self): i32 { return self.r; } }
+impl Show for Circle { function (self: Self) show(): i32 { return self.r; } }
 function go(k: i32): i32 { let d: dyn Show = Circle { r: k, tags: [1] }; d = Circle { r: k + 1, tags: [2] }; return d.show(); }
 function churn(m: i32): i32 { let bad: i32 = 0; let i: i32 = 0; while (i < m) { if (go(3) != 4) { bad = 1; } i = i + 1; } return bad; }
 function main(): i32 { let v: i32 = churn(2000); if (__rc_underflow_count() != 0) { return 99; } return v; }`,
@@ -87,15 +87,15 @@ func TestSelfHostDynStructReclaimWasmIR(t *testing.T) {
 		src      string
 		expected int
 	}{
-		{"dyn-struct-reclaim-flat-wasm", `trait Show { function show(self: Self): i32; }
+		{"dyn-struct-reclaim-flat-wasm", `trait Show { function (self: Self) show(): i32; }
 struct Circle { r: i32, tags: i32[] }
-impl Show for Circle { function show(self: Self): i32 { return self.r * self.r + self.tags[0]; } }
+impl Show for Circle { function (self: Self) show(): i32 { return self.r * self.r + self.tags[0]; } }
 function go(k: i32): i32 { let d: dyn Show = Circle { r: k, tags: [7, 8] }; return d.show(); }
 function churn(m: i32): i32 { let acc: i32 = 0; let i: i32 = 0; while (i < m) { acc = (acc + go(3)) % 251; i = i + 1; } return acc; }
 function main(): i32 { let w: i32 = churn(2000); let b1: i32 = (__heap_bump_bytes() as i32); let x: i32 = churn(2000); let b2: i32 = (__heap_bump_bytes() as i32); if (__rc_underflow_count() != 0) { return 99; } if (b2 - b1 >= 256) { return 98; } if (w != x) { return 97; } return 0; }`, 0},
-		{"dyn-escaping-excluded-wasm", `trait Show { function show(self: Self): i32; }
+		{"dyn-escaping-excluded-wasm", `trait Show { function (self: Self) show(): i32; }
 struct Circle { r: i32, tags: i32[] }
-impl Show for Circle { function show(self: Self): i32 { return self.r + self.tags[0]; } }
+impl Show for Circle { function (self: Self) show(): i32 { return self.r + self.tags[0]; } }
 function mk(k: i32): dyn Show { let d: dyn Show = Circle { r: k, tags: [5, 6] }; return d; }
 function go(k: i32): i32 { let e = mk(k); return e.show(); }
 function churn(m: i32): i32 { let bad: i32 = 0; let i: i32 = 0; while (i < m) { if (go(3) != 8) { bad = 1; } i = i + 1; } return bad; }
@@ -137,9 +137,9 @@ func TestSelfHostDynStructReclaimIRArm64(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")
 	driverBin := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_ir_run.fern", "driver")
 
-	prog := `trait Show { function show(self: Self): i32; }
+	prog := `trait Show { function (self: Self) show(): i32; }
 struct Circle { r: i32, tags: i32[] }
-impl Show for Circle { function show(self: Self): i32 { return self.r * self.r + self.tags[0]; } }
+impl Show for Circle { function (self: Self) show(): i32 { return self.r * self.r + self.tags[0]; } }
 function go(k: i32): i32 { let d: dyn Show = Circle { r: k, tags: [7, 8] }; return d.show(); }
 function churn(m: i32): i32 { let acc: i32 = 0; let i: i32 = 0; while (i < m) { acc = (acc + go(3)) % 251; i = i + 1; } return acc; }
 function main(): i32 { let w: i32 = churn(2000); let b1: i32 = (__heap_bump_bytes() as i32); let x: i32 = churn(2000); let b2: i32 = (__heap_bump_bytes() as i32); if (__rc_underflow_count() != 0) { return 99; } if (b2 - b1 >= 256) { return 98; } if (w != x) { return 97; } return 0; }`

@@ -25,7 +25,7 @@ function main(): i32 { let s: string = "hi"; let t: string = s.to_string(); if (
 function main(): i32 { let msg: string = "n=" + (7).to_string(); if (msg.len() != 3) { return 80; } if (msg[0] != 110) { return 81; } if (msg[2] != 55) { return 82; } return msg.len(); }`, 3},
 	{"derive-display",
 		`import "std/i32";
-trait Display { function to_string(self: Self): string; } @derive(Display) struct P { x: i32, y: i32 } function main(): i32 { let p: P = P { x: 1, y: 2 }; let s: string = p.to_string(); if (s.len() < 1) { return 90; } if (s[0] != 80) { return 91; } return 1; }`, 1},
+trait Display { function (self: Self) to_string(): string; } @derive(Display) struct P { x: i32, y: i32 } function main(): i32 { let p: P = P { x: 1, y: 2 }; let s: string = p.to_string(); if (s.len() < 1) { return 90; } if (s[0] != 80) { return 91; } return 1; }`, 1},
 	{"i32-int-min",
 		`import "std/i32";
 function inc(n: i32): i32 { return n + 1; } function main(): i32 { let s: string = inc(2147483647).to_string(); if (s.len() != 11) { return 90; } if (s[0] != 45) { return 91; } if (s[1] != 50) { return 92; } if (s[10] != 56) { return 93; } return 11; }`, 11},

@@ -8,11 +8,11 @@ import (
 	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
-const traitParamDecls = `trait Shape { function area(self: Self): i32; }
+const traitParamDecls = `trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Sq): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Sq) area(): i32 { return self.s * self.s; } }
 struct Rect { w: i32, h: i32 }
-impl Shape for Rect { function area(self: Rect): i32 { return self.w * self.h; } }
+impl Shape for Rect { function (self: Rect) area(): i32 { return self.w * self.h; } }
 `
 
 func TestTraitParamIsAnonymousGeneric(t *testing.T) {
@@ -33,9 +33,9 @@ function main(): i32 { let s: string = same("x"); let k: i32 = pick(Sq { s: 1 },
 }
 
 func TestTraitParamWithTypeArguments(t *testing.T) {
-	src := `trait Sink[T] { function put(self: Self, v: T): i32; }
+	src := `trait Sink[T] { function (self: Self) put(v: T): i32; }
 struct Acc { n: i32 }
-impl Sink[i32] for Acc { function put(self: Acc, v: i32): i32 { return self.n + v; } }
+impl Sink[i32] for Acc { function (self: Acc) put(v: i32): i32 { return self.n + v; } }
 function feed(s: Sink[i32]): i32 { return s.put(4); }
 function main(): i32 { return feed(Acc { n: 3 }); }`
 	prog, err := parser.Parse(src)
@@ -64,8 +64,8 @@ function main(): i32 { return total(5); }`, "type argument T_a = i32 does not im
 function main(): i32 { return 0; }`, "cannot find type \"Shape\" in this scope (`Shape` is a trait"},
 		{"an undeclared type beside a trait-typed parameter", traitParamDecls + `function total(a: Shape, b: Wibble): i32 { return a.area(); }
 function main(): i32 { return 0; }`, "cannot find type \"Wibble\" in this scope"},
-		{"a trait-typed parameter in an impl method", traitParamDecls + `trait Cmp { function eqto(self: Self, o: Shape): boolean; }
-impl Cmp for Sq { function eqto(self: Sq, o: Shape): boolean { return self.s == o.area(); } }
+		{"a trait-typed parameter in an impl method", traitParamDecls + `trait Cmp { function (self: Self) eqto(o: Shape): boolean; }
+impl Cmp for Sq { function (self: Sq) eqto(o: Shape): boolean { return self.s == o.area(); } }
 function main(): i32 { return 0; }`, "cannot find type \"Shape\" in this scope (`Shape` is a trait"},
 		{"trait as a return type", traitParamDecls + `function make(): Shape { return Sq { s: 1 }; }
 function main(): i32 { return 0; }`, "cannot find type \"Shape\" in this scope (`Shape` is a trait: a parameter of trait type makes the function generic over it; anywhere else write `dyn Shape`)"},

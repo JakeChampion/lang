@@ -104,38 +104,38 @@ pub struct Wait { set: i32[], until: Option[time.Instant] }
 pub enum Wake { Woke(i32), TimedOut, Cancelled }
 
 pub trait Driver {
-  function watch(self: Self, fd: i32, interest: i32): i32;
-  function unwatch(self: Self, fd: i32): i32;
-  function oneshot(self: Self): boolean {
+  function (self: Self) watch(fd: i32, interest: i32): i32;
+  function (self: Self) unwatch(fd: i32): i32;
+  function (self: Self) oneshot(): boolean {
     return false;
   }
-  function keeps(self: Self): boolean {
+  function (self: Self) keeps(): boolean {
     return false;
   }
-  function wait_into(self: Self, own events: i32[], timeout: Option[time.Duration]): i32[];
-  function wait(self: Self, max: i32, timeout: Option[time.Duration]): i32[] {
+  function (self: Self) wait_into(own events: i32[], timeout: Option[time.Duration]): i32[];
+  function (self: Self) wait(max: i32, timeout: Option[time.Duration]): i32[] {
     let got = self.wait_into(event_room(max), timeout);
     return got.take(ready_pairs(got) * 2);
   }
-  function watch_signal(self: Self, sig: i32): i32;
-  function unwatch_signal(self: Self, sig: i32): i32;
-  function watch_parent(self: Self): i32;
-  function recv_into(self: Self, sock: Socket, buf: u8[]): i32 {
+  function (self: Self) watch_signal(sig: i32): i32;
+  function (self: Self) unwatch_signal(sig: i32): i32;
+  function (self: Self) watch_parent(): i32;
+  function (self: Self) recv_into(sock: Socket, buf: u8[]): i32 {
     return tcp_recv_into(sock, buf);
   }
-  function send_zc(self: Self, sock: Socket, data: u8[], from: i32): i32 {
+  function (self: Self) send_zc(sock: Socket, data: u8[], from: i32): i32 {
     return -95;
   }
-  function zc_result(self: Self, slot: i32): i32 {
+  function (self: Self) zc_result(slot: i32): i32 {
     return -2;
   }
-  function zc_notified(self: Self, slot: i32): boolean {
+  function (self: Self) zc_notified(slot: i32): boolean {
     return true;
   }
-  function zc_release(self: Self, slot: i32): i32 {
+  function (self: Self) zc_release(slot: i32): i32 {
     return 0;
   }
-  function close(self: Self): i32;
+  function (self: Self) close(): i32;
 }
 ```
 
@@ -411,22 +411,22 @@ pub function (d: RealDriver) handle(): i32 {
 ```fern
 <<13 impl Driver for RealDriver>>=
 impl Driver for RealDriver {
-  function watch(self: RealDriver, fd: i32, interest: i32): i32 {
+  function (self: RealDriver) watch(fd: i32, interest: i32): i32 {
     return __real_ctl(self, 1, fd, interest);
   }
-  function oneshot(self: RealDriver): boolean {
+  function (self: RealDriver) oneshot(): boolean {
     return self.ring.get() < 0 as i64 && target_os() != "wasi" && target_os() != "wasi-http";
   }
-  function keeps(self: RealDriver): boolean {
+  function (self: RealDriver) keeps(): boolean {
     return self.ring.get() < 0 as i64 && target_os() != "wasi" && target_os() != "wasi-http";
   }
-  function unwatch(self: RealDriver, fd: i32): i32 {
+  function (self: RealDriver) unwatch(fd: i32): i32 {
     if (self.ring.get() < 0 as i64 && self.reactor.get() < 0) {
       return 0;
     }
     return __real_ctl(self, 2, fd, 0);
   }
-  function wait_into(self: RealDriver, own events: i32[], timeout: Option[time.Duration]): i32[] {
+  function (self: RealDriver) wait_into(own events: i32[], timeout: Option[time.Duration]): i32[] {
     if (self.ring.get() < 0 as i64 && __real_reactor(self) < 0 || events.len() < 2) {
       return end_pairs(events, 0);
     }
@@ -449,7 +449,7 @@ impl Driver for RealDriver {
     }
     return end_pairs(events, n);
   }
-  function watch_signal(self: RealDriver, sig: i32): i32 {
+  function (self: RealDriver) watch_signal(sig: i32): i32 {
     if (__real_signal_fd(self, sig) >= 0) {
       return 0;
     }
@@ -460,7 +460,7 @@ impl Driver for RealDriver {
     self.signals.set(self.signals.get() + sig.to_string() + ":" + sfd.to_string() + ";");
     return 0;
   }
-  function unwatch_signal(self: RealDriver, sig: i32): i32 {
+  function (self: RealDriver) unwatch_signal(sig: i32): i32 {
     let sfd = __real_signal_fd(self, sig);
     if (sfd < 0) {
       return 0;
@@ -474,37 +474,37 @@ impl Driver for RealDriver {
     self.signals.set(kept);
     return __real_ctl(self, 5, sig, sfd);
   }
-  function watch_parent(self: RealDriver): i32 {
+  function (self: RealDriver) watch_parent(): i32 {
     let watched = self.watch_signal(15);
     if (watched < 0) {
       return watched;
     }
     return __real_ctl(self, 6, 0, 0);
   }
-  function recv_into(self: RealDriver, sock: Socket, buf: u8[]): i32 {
+  function (self: RealDriver) recv_into(sock: Socket, buf: u8[]): i32 {
     let ring = self.ring.get();
     if (ring >= 0 as i64) {
       return __ring_recv(ring, sock.fd, buf);
     }
     return tcp_recv_into(sock, buf);
   }
-  function send_zc(self: RealDriver, sock: Socket, data: u8[], from: i32): i32 {
+  function (self: RealDriver) send_zc(sock: Socket, data: u8[], from: i32): i32 {
     let ring = self.ring.get();
     if (ring >= 0 as i64) {
       return __ring_send_zc(ring, sock.fd, data, from);
     }
     return -95;
   }
-  function zc_result(self: RealDriver, slot: i32): i32 {
+  function (self: RealDriver) zc_result(slot: i32): i32 {
     return __ring_ctl(self.ring.get(), 8, slot, 0);
   }
-  function zc_notified(self: RealDriver, slot: i32): boolean {
+  function (self: RealDriver) zc_notified(slot: i32): boolean {
     return __ring_ctl(self.ring.get(), 9, slot, 0) != 0;
   }
-  function zc_release(self: RealDriver, slot: i32): i32 {
+  function (self: RealDriver) zc_release(slot: i32): i32 {
     return __ring_ctl(self.ring.get(), 10, slot, 0);
   }
-  function close(self: RealDriver): i32 {
+  function (self: RealDriver) close(): i32 {
     let ring = self.ring.get();
     self.signals.set("");
     if (ring >= 0 as i64) {
@@ -1069,7 +1069,7 @@ pub opaque struct Task[T] { id: i32, entry: () => T, shared: Cell[TaskShared] }
 // A task whose last handle goes away is cancelled, so its `defer` blocks run
 // and its record is released. A task that was not started has only a record.
 impl[T] mem.Drop for Task[T] {
-  function drop(self: Task[T]): void {
+  function (self: Task[T]) drop(): void {
     __task_dropped(self.id, self.entry, self.shared.get());
   }
 }

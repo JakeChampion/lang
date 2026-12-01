@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-const dynArrayParamPrelude = `trait Sh { function area(self: Self): i32; }
+const dynArrayParamPrelude = `trait Sh { function (self: Self) area(): i32; }
 struct C { r: i32 }
 struct R { w: i32, h: i32 }
-impl Sh for C { function area(self: Self): i32 { return self.r * self.r; } }
-impl Sh for R { function area(self: Self): i32 { return self.w * self.h; } }
+impl Sh for C { function (self: Self) area(): i32 { return self.r * self.r; } }
+impl Sh for R { function (self: Self) area(): i32 { return self.w * self.h; } }
 `
 
 var dynArrayParamIRCases = []struct {

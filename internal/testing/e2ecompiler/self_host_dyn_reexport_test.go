@@ -26,7 +26,7 @@ func TestSelfHostDynTraitReexportCheck(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			for name, source := range map[string]string{
-				"orig.fern":   "pub trait Area { function area(self: Self): i32; }\n",
+				"orig.fern":   "pub trait Area { function (self: Self) area(): i32; }\n",
 				"middle.fern": "pub use \"./orig\".{Area};\n",
 				"facade.fern": tc.facade,
 				"main.fern":   tc.imports + "function size(d: dyn " + tc.trait + "): i32 { return d.area(); }\nfunction main(): i32 { return 0; }\n",

@@ -13,11 +13,11 @@ import "std/i32";
 enum E[A] { V(A), W }
 
 trait Reset {
-  function reset(self: Self): Self;
+  function (self: Self) reset(): Self;
 }
 
 impl[A] Reset for E[A] {
-  function reset(self: Self): Self {
+  function (self: Self) reset(): Self {
     return W;
   }
 }
@@ -106,11 +106,11 @@ function make[T: cmp.Default](): T {
 enum E[A] { V(A), W }
 
 trait Size {
-  function size(self: Self): i32;
+  function (self: Self) size(): i32;
 }
 
 impl[A] Size for E[A] {
-  function size(self: Self): i32 {
+  function (self: Self) size(): i32 {
     let n: i32 = make();
     match (self) {
       V(_) => {

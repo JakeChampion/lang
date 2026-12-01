@@ -8,9 +8,9 @@ var supertraitIRCases = []struct {
 	expected int
 }{
 	{"bounded-generic",
-		`trait Eq { function eq(self: Self, other: Self): boolean; } trait Ord: Eq { function lt(self: Self, other: Self): boolean; } struct P { x: i32 } impl Eq for P { function eq(self: Self, other: Self): boolean { return self.x == other.x; } } impl Ord for P { function lt(self: Self, other: Self): boolean { return self.x < other.x; } } function rank[T: Ord](a: T, b: T): i32 { if (a.eq(b)) { return 5; } if (a.lt(b)) { return 1; } return 9; } function main(): i32 { let p: P = P { x: 3 }; let q: P = P { x: 5 }; return rank(p, q) + rank(q, p) + rank(p, p); }`, 15},
+		`trait Eq { function (self: Self) eq(other: Self): boolean; } trait Ord: Eq { function (self: Self) lt(other: Self): boolean; } struct P { x: i32 } impl Eq for P { function (self: Self) eq(other: Self): boolean { return self.x == other.x; } } impl Ord for P { function (self: Self) lt(other: Self): boolean { return self.x < other.x; } } function rank[T: Ord](a: T, b: T): i32 { if (a.eq(b)) { return 5; } if (a.lt(b)) { return 1; } return 9; } function main(): i32 { let p: P = P { x: 3 }; let q: P = P { x: 5 }; return rank(p, q) + rank(q, p) + rank(p, p); }`, 15},
 	{"direct",
-		`trait Eq { function eq(self: Self, other: Self): boolean; } trait Ord: Eq { function lt(self: Self, other: Self): boolean; } struct P { x: i32 } impl Eq for P { function eq(self: Self, other: Self): boolean { return self.x == other.x; } } impl Ord for P { function lt(self: Self, other: Self): boolean { return self.x < other.x; } } function main(): i32 { let p: P = P { x: 3 }; let q: P = P { x: 5 }; let r: i32 = 8; if (p.eq(q)) { r = r + 100; } if (p.lt(q)) { r = r + 4; } return r; }`, 12},
+		`trait Eq { function (self: Self) eq(other: Self): boolean; } trait Ord: Eq { function (self: Self) lt(other: Self): boolean; } struct P { x: i32 } impl Eq for P { function (self: Self) eq(other: Self): boolean { return self.x == other.x; } } impl Ord for P { function (self: Self) lt(other: Self): boolean { return self.x < other.x; } } function main(): i32 { let p: P = P { x: 3 }; let q: P = P { x: 5 }; let r: i32 = 8; if (p.eq(q)) { r = r + 100; } if (p.lt(q)) { r = r + 4; } return r; }`, 12},
 }
 
 func TestSelfHostSupertraitIR(t *testing.T) {

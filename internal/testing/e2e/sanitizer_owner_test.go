@@ -433,8 +433,8 @@ function main(): i32 {
 }`
 
 // A dyn box of an i32 leaks.
-const sanWasmDynLeakSrc = `trait Show { function show(self: Self): i32; }
-impl Show for i32 { function show(self: Self): i32 { return self; } }
+const sanWasmDynLeakSrc = `trait Show { function (self: Self) show(): i32; }
+impl Show for i32 { function (self: Self) show(): i32 { return self; } }
 @noinline function boxed(n: i32): dyn Show { return n; }
 function main(): i32 {
   let ds: (dyn Show)[] = [boxed(3)];

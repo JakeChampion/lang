@@ -180,9 +180,9 @@ function main(): i32 { let t: i32 = 0; let i: i32 = 0; while (i < 100) { t = t +
 		},
 		{
 			name: "dyn_collide",
-			src: `trait Show { function id(self: Self): i32; }
+			src: `trait Show { function (self: Self) id(): i32; }
 struct A { v: i32 }
-impl Show for A { function id(self: Self): i32 { return self.v; } }
+impl Show for A { function (self: Self) id(): i32 { return self.v; } }
 function round(i: i32): i32 {
     let keep: dyn Show = A { v: i };
     let t: i32 = 0;
@@ -195,9 +195,9 @@ function main(): i32 { let t: i32 = 0; let i: i32 = 0; while (i < 100) { t = t +
 		},
 		{
 			name: "dyn_renamed",
-			src: `trait Show { function id(self: Self): i32; }
+			src: `trait Show { function (self: Self) id(): i32; }
 struct A { v: i32 }
-impl Show for A { function id(self: Self): i32 { return self.v; } }
+impl Show for A { function (self: Self) id(): i32 { return self.v; } }
 function round(i: i32): i32 {
     let keep: dyn Show = A { v: i };
     let t: i32 = 0;
@@ -284,9 +284,9 @@ function main(): i32 { let t: i32 = 0; let i: i32 = 0; while (i < 100) { t = t +
 		},
 		{
 			name: "credited_dyn",
-			src: `trait Show { function id(self: Self): i32; }
+			src: `trait Show { function (self: Self) id(): i32; }
 struct A { v: i32 }
-impl Show for A { function id(self: Self): i32 { return self.v; } }
+impl Show for A { function (self: Self) id(): i32 { return self.v; } }
 function round(i: i32): i32 {
     let d: dyn Show = A { v: i };
     return d.id();

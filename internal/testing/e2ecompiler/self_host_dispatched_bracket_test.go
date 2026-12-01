@@ -50,11 +50,11 @@ function main(): i32 {
 }
 `, true},
 	{"dyn_array_argument", `trait Grower {
-    function grow(self: Self, xs: i32[]): i32[];
+    function (self: Self) grow(xs: i32[]): i32[];
 }
 struct Adder { v: i32 }
 impl Grower for Adder {
-    function grow(self: Self, xs: i32[]): i32[] { return xs.append(self.v); }
+    function (self: Self) grow(xs: i32[]): i32[] { return xs.append(self.v); }
 }
 function main(): i32 {
     let g: dyn Grower = Adder { v: 7 };
@@ -67,13 +67,13 @@ function main(): i32 {
 }
 `, true},
 	{"dyn_receiver_field", `trait Holder {
-    function add(self: Self, v: i32): i32[];
-    function count(self: Self): i32;
+    function (self: Self) add(v: i32): i32[];
+    function (self: Self) count(): i32;
 }
 struct Bag { items: i32[] }
 impl Holder for Bag {
-    function add(self: Self, v: i32): i32[] { return self.items.append(v); }
-    function count(self: Self): i32 { return self.items.len(); }
+    function (self: Self) add(v: i32): i32[] { return self.items.append(v); }
+    function (self: Self) count(): i32 { return self.items.len(); }
 }
 function main(): i32 {
     let xs: i32[] = [];

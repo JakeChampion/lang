@@ -49,7 +49,7 @@ const dropPrelude = `import "core/mem";
 import "std/i32";
 struct W { n: i32 }
 impl mem.Drop for W {
-    function drop(self: Self): void { print("drop " + self.n.to_string()); }
+    function (self: Self) drop(): void { print("drop " + self.n.to_string()); }
 }
 `
 
@@ -155,7 +155,7 @@ func TestDropTraitOnAllScalarEnum(t *testing.T) {
 import "std/i32";
 enum Sig { Open(i32), Closed }
 impl mem.Drop for Sig {
-    function drop(self: Self): void { print("drop Sig"); }
+    function (self: Self) drop(): void { print("drop Sig"); }
 }
 function main(): i32 {
     let s: Sig = Sig.Open(7);
@@ -172,11 +172,11 @@ func TestDropTraitSelfOverwriteFinalizesEveryValue(t *testing.T) {
 import "std/i32";
 struct W { v: i32[] }
 impl mem.Drop for W {
-    function drop(self: Self): void { print("drop W" + self.v.len().to_string()); }
+    function (self: Self) drop(): void { print("drop W" + self.v.len().to_string()); }
 }
 enum B { Keep(i32[]), Swap(i32[]) }
 impl mem.Drop for B {
-    function drop(self: Self): void { print("drop B"); }
+    function (self: Self) drop(): void { print("drop B"); }
 }
 function main(): i32 {
     let w: W = W { v: [0, 0] };

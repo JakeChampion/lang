@@ -1,7 +1,7 @@
 
 
-trait Eq { function eq(self: Self, other: Self): boolean; }
-impl Eq for i32 { function eq(self: Self, other: Self): boolean { return self == other; } }
+trait Eq { function (self: Self) eq(other: Self): boolean; }
+impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } }
 
 @derive(Eq) struct Point { x: i32, y: i32 }
 @derive(Eq) enum Shape { Dot, Line(i32), Box(i32, i32) }

@@ -32,7 +32,7 @@ Turn identifies the direction of a turn.
 
 ```fern
 pub trait Sized {
-    function size(self: Self): i32;
+    function (self: Self) size(): i32;
 }
 ```
 
@@ -42,7 +42,7 @@ Sized defines a size method.
 
 ```fern
 pub trait Area[T]: Sized {
-    function area(self: Self): T;
+    function (self: Self) area(): T;
 }
 ```
 

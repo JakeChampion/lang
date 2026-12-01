@@ -204,10 +204,10 @@ pub function (s: Sim) now(): time.Instant {
 }
 
 impl async.Driver for Sim {
-  function watch(self: Sim, fd: i32, interest: i32): i32 {
+  function (self: Sim) watch(fd: i32, interest: i32): i32 {
     return __sim_rewatch(self, fd, fd.to_string() + ":" + (interest & 3).to_string() + ";");
   }
-  function unwatch(self: Sim, fd: i32): i32 {
+  function (self: Sim) unwatch(fd: i32): i32 {
     __sim_rewatch(self, fd, "");
     let kept = "";
     for r in __sim_rows(self.readiness.get()) {
@@ -218,7 +218,7 @@ impl async.Driver for Sim {
     self.readiness.set(kept);
     return 0;
   }
-  function wait_into(self: Sim, own events: i32[], timeout: Option[time.Duration]): i32[] {
+  function (self: Sim) wait_into(own events: i32[], timeout: Option[time.Duration]): i32[] {
     let timeout_ms = time.timeout_millis(timeout);
     let room = events.len() / 2;
     if (room <= 0) {
@@ -264,16 +264,16 @@ impl async.Driver for Sim {
     self.readiness.set(kept);
     return async.end_pairs(events, n);
   }
-  function watch_signal(self: Sim, sig: i32): i32 {
+  function (self: Sim) watch_signal(sig: i32): i32 {
     return self.watch(-sig, 1);
   }
-  function unwatch_signal(self: Sim, sig: i32): i32 {
+  function (self: Sim) unwatch_signal(sig: i32): i32 {
     return self.unwatch(-sig);
   }
-  function watch_parent(self: Sim): i32 {
+  function (self: Sim) watch_parent(): i32 {
     return 0;
   }
-  function close(self: Sim): i32 {
+  function (self: Sim) close(): i32 {
     return 0;
   }
 }
@@ -452,14 +452,14 @@ the clock to the wait's deadline and resumes the task.
 ```fern
 <<11 impl worker.Scheduler for Sim>>=
 impl worker.Scheduler for Sim {
-  function admit(self: Sim, run: () => usize): i32 {
+  function (self: Sim) admit(run: () => usize): i32 {
     let t: async.Task[usize] = async.task_new(run);
     let index: i32 = __slot_add(self, WorkerSlot { id: async.task_id(t), root: 0i64, set: [], until: None, done: false });
     __slot_set(self, index, __turned(t, async.task_start(t)));
     __worker_turns(self, 0 - 1);
     return index;
   }
-  function finish(self: Sim, index: i32): usize {
+  function (self: Sim) finish(index: i32): usize {
     __worker_turns(self, index);
     return self.workers.get()[index].root as usize;
   }

@@ -37,6 +37,7 @@ A release that takes the queue past its budget evicts the oldest block until the
 Before the evicted block returns to its free list, the helper reads its poison word and every payload word again.
 A block whose poison is gone was written after its release, and the eviction reports `fern-sanitizer: write-after-free (a quarantined block was written)` with exit 124.
 A raw read through a dangling pointer gets the poison pattern, not the bytes the block held.
+On x86-64 and arm64 the read reports `fern-sanitizer: use-after-free (a released block was read)` with exit 124 first: the release marks the words of the block in the shadow map, and the eviction clears them ([SANITIZER-AUDIT.md](SANITIZER-AUDIT.md)).
 At exit the leak report runs the same check over every block still in the queue, so `-quarantine 0` reports a write after free too.
 
 A large block, 512 KiB and up, returns to the large free list through the same path.

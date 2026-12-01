@@ -16,13 +16,13 @@ func TestInterpTraitImplDispatch(t *testing.T) {
 	if err := os.WriteFile(src, []byte(`import "std/i32";
 
 trait Display {
-    function to_string(self: Self): string;
+    function (self: Self) to_string(): string;
 }
 
 struct Point { x: i32, y: i32 }
 
 impl Display for Point {
-    function to_string(self: Self): string {
+    function (self: Self) to_string(): string {
         return "(" + self.x.to_string() + ", " + self.y.to_string() + ")";
     }
 }
@@ -56,17 +56,17 @@ func TestInterpTraitMultipleImpls(t *testing.T) {
 	if err := os.WriteFile(src, []byte(`import "std/i32";
 
 trait Named {
-    function name(self: Self): string;
+    function (self: Self) name(): string;
 }
 
 struct Dog { age: i32 }
 
 impl Named for Dog {
-    function name(self: Self): string { return "dog"; }
+    function (self: Self) name(): string { return "dog"; }
 }
 
 impl Named for i32 {
-    function name(self: Self): string { return "int"; }
+    function (self: Self) name(): string { return "int"; }
 }
 
 function main(): i32 {
@@ -100,13 +100,13 @@ func TestInterpBoundedGenericDispatch(t *testing.T) {
 	if err := os.WriteFile(src, []byte(`import "std/i32";
 
 trait Display {
-    function to_string(self: Self): string;
+    function (self: Self) to_string(): string;
 }
 
 struct Point { x: i32, y: i32 }
 
 impl Display for Point {
-    function to_string(self: Self): string {
+    function (self: Self) to_string(): string {
         return "Point(" + self.x.to_string() + ")";
     }
 }
@@ -145,11 +145,11 @@ func writeTraitProject(t *testing.T, main string) string {
 	t.Helper()
 	dir := t.TempDir()
 	lib := `pub trait Area {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 pub struct Square { side: i32 }
 impl Area for Square {
-    function area(self: Self): i32 { return self.side * self.side; }
+    function (self: Self) area(): i32 { return self.side * self.side; }
 }
 `
 	if err := os.WriteFile(filepath.Join(dir, "shapes.fern"), []byte(lib), 0o644); err != nil {
@@ -201,7 +201,7 @@ function main(): i32 {
 
 func TestInterpCrossModuleOrphanRejected(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "tr.fern"), []byte(`pub trait Show { function show(self: Self): i32; }
+	if err := os.WriteFile(filepath.Join(dir, "tr.fern"), []byte(`pub trait Show { function (self: Self) show(): i32; }
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestInterpCrossModuleOrphanRejected(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, "main.fern"), []byte(`import "./tr";
 import "./ty";
-impl tr.Show for ty.Widget { function show(self: Self): i32 { return self.id; } }
+impl tr.Show for ty.Widget { function (self: Self) show(): i32 { return self.id; } }
 function main(): i32 { return 0; }
 `), 0o644); err != nil {
 		t.Fatal(err)
@@ -509,18 +509,18 @@ func TestInterpDynTraitDispatch(t *testing.T) {
 	src := filepath.Join(dir, "prog.fern")
 	prog := `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
-    function name(self: Self): string;
+    function (self: Self) area(): i32;
+    function (self: Self) name(): string;
 }
 struct Circle { r: i32 }
 struct Rect { w: i32, h: i32 }
 impl Shape for Circle {
-    function area(self: Self): i32 { return self.r * self.r * 3; }
-    function name(self: Self): string { return "circle"; }
+    function (self: Self) area(): i32 { return self.r * self.r * 3; }
+    function (self: Self) name(): string { return "circle"; }
 }
 impl Shape for Rect {
-    function area(self: Self): i32 { return self.w * self.h; }
-    function name(self: Self): string { return "rect"; }
+    function (self: Self) area(): i32 { return self.w * self.h; }
+    function (self: Self) name(): string { return "rect"; }
 }
 function describe(s: dyn Shape): string {
     return s.name() + "=" + s.area().to_string();
@@ -568,14 +568,14 @@ func TestInterpDynMultiTrait(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "prog.fern")
 	prog := `import "std/i32";
-trait Show { function show(self: Self): string; }
-trait Weigh { function weight(self: Self): i32; }
+trait Show { function (self: Self) show(): string; }
+trait Weigh { function (self: Self) weight(): i32; }
 struct Apple { g: i32 }
 struct Brick { kg: i32 }
-impl Show for Apple { function show(self: Self): string { return "apple"; } }
-impl Weigh for Apple { function weight(self: Self): i32 { return self.g; } }
-impl Show for Brick { function show(self: Self): string { return "brick"; } }
-impl Weigh for Brick { function weight(self: Self): i32 { return self.kg * 1000; } }
+impl Show for Apple { function (self: Self) show(): string { return "apple"; } }
+impl Weigh for Apple { function (self: Self) weight(): i32 { return self.g; } }
+impl Show for Brick { function (self: Self) show(): string { return "brick"; } }
+impl Weigh for Brick { function (self: Self) weight(): i32 { return self.kg * 1000; } }
 function describe(d: dyn Show + Weigh): string {
     // a method from EACH trait, on the same multi-trait object
     return d.show() + "=" + d.weight().to_string();
@@ -629,11 +629,11 @@ func TestInterpDowncast(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "prog.fern")
 	prog := `import "std/i32";
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Circle { r: i32 }
 struct Rect { w: i32, h: i32 }
-impl Shape for Circle { function area(self: Self): i32 { return self.r; } }
-impl Shape for Rect { function area(self: Self): i32 { return self.w * self.h; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return self.r; } }
+impl Shape for Rect { function (self: Self) area(): i32 { return self.w * self.h; } }
 function describe(s: dyn Shape): string {
     // hit binds the concrete value, usable as a Circle (reads .r)
     let c: Option[Circle] = s as? Circle;
@@ -729,13 +729,13 @@ func TestInterpParametricImpl(t *testing.T) {
 struct Box[T] { v: T }
 
 impl[T: cmp.Display] cmp.Display for Box[T] {
-    function to_string(self: Self): string {
+    function (self: Self) to_string(): string {
         return "Box(" + self.v.to_string() + ")";
     }
 }
 
 impl[T: cmp.Eq] cmp.Eq for Box[T] {
-    function eq(self: Self, other: Self): boolean {
+    function (self: Self) eq(other: Self): boolean {
         return self.v.eq(other.v);
     }
 }
@@ -775,7 +775,7 @@ func TestInterpParametricImplBoundRejected(t *testing.T) {
 struct NoDisp {}
 struct Box[T] { v: T }
 impl[T: cmp.Display] cmp.Display for Box[T] {
-    function to_string(self: Self): string { return self.v.to_string(); }
+    function (self: Self) to_string(): string { return self.v.to_string(); }
 }
 function main(): i32 {
     let b = Box { v: NoDisp {} };
@@ -842,7 +842,7 @@ func TestArm64ParametricImplAndDerive(t *testing.T) {
 
 struct Box[T] { v: T }
 impl[T: cmp.Display] cmp.Display for Box[T] {
-    function to_string(self: Self): string { return "Box(" + self.v.to_string() + ")"; }
+    function (self: Self) to_string(): string { return "Box(" + self.v.to_string() + ")"; }
 }
 
 @derive(cmp.Display, cmp.Eq)
@@ -874,17 +874,17 @@ function main(): i32 {
 const traitDefaultMethodSrc = `import "std/i32";
 
 trait Greet {
-    function name(self: Self): string;
-    function greeting(self: Self): string { return "hello, " + self.name(); }
+    function (self: Self) name(): string;
+    function (self: Self) greeting(): string { return "hello, " + self.name(); }
 }
 
 struct Dog { age: i32 }
-impl Greet for Dog { function name(self: Self): string { return "rex"; } }
+impl Greet for Dog { function (self: Self) name(): string { return "rex"; } }
 
 struct Cat { age: i32 }
 impl Greet for Cat {
-    function name(self: Self): string { return "felix"; }
-    function greeting(self: Self): string { return "meow from " + self.name(); }
+    function (self: Self) name(): string { return "felix"; }
+    function (self: Self) greeting(): string { return "meow from " + self.name(); }
 }
 
 function announce[T: Greet](x: T): string { return x.greeting(); }
@@ -928,17 +928,17 @@ func TestInterpTraitDefaultMethod(t *testing.T) {
 const traitDefaultMethodDirectSrc = `import "std/i32";
 
 trait Greet {
-    function name(self: Self): string;
-    function greeting(self: Self): string { return "hello, " + self.name(); }
+    function (self: Self) name(): string;
+    function (self: Self) greeting(): string { return "hello, " + self.name(); }
 }
 
 struct Dog { age: i32 }
-impl Greet for Dog { function name(self: Self): string { return "rex"; } }
+impl Greet for Dog { function (self: Self) name(): string { return "rex"; } }
 
 struct Cat { age: i32 }
 impl Greet for Cat {
-    function name(self: Self): string { return "felix"; }
-    function greeting(self: Self): string { return "meow from " + self.name(); }
+    function (self: Self) name(): string { return "felix"; }
+    function (self: Self) greeting(): string { return "meow from " + self.name(); }
 }
 
 function main(): i32 {
@@ -991,12 +991,12 @@ func TestWASMTraitDefaultMethod(t *testing.T) {
 
 const traitSupertraitSrc = `import "std/i32";
 
-trait Eq { function eq(self: Self, other: Self): boolean; }
-trait Ord: Eq { function lt(self: Self, other: Self): boolean; }
+trait Eq { function (self: Self) eq(other: Self): boolean; }
+trait Ord: Eq { function (self: Self) lt(other: Self): boolean; }
 
 struct P { x: i32 }
-impl Eq for P { function eq(self: Self, other: Self): boolean { return self.x == other.x; } }
-impl Ord for P { function lt(self: Self, other: Self): boolean { return self.x < other.x; } }
+impl Eq for P { function (self: Self) eq(other: Self): boolean { return self.x == other.x; } }
+impl Ord for P { function (self: Self) lt(other: Self): boolean { return self.x < other.x; } }
 
 function rank[T: Ord](a: T, b: T): string {
     if (a.eq(b)) { return "eq"; }   // Eq method via the Ord supertrait bound
@@ -1060,12 +1060,12 @@ func TestWASMTraitSupertrait(t *testing.T) {
 
 const traitSupertraitDirectSrc = `import "std/i32";
 
-trait Eq { function eq(self: Self, other: Self): boolean; }
-trait Ord: Eq { function lt(self: Self, other: Self): boolean; }
+trait Eq { function (self: Self) eq(other: Self): boolean; }
+trait Ord: Eq { function (self: Self) lt(other: Self): boolean; }
 
 struct P { x: i32 }
-impl Eq for P { function eq(self: Self, other: Self): boolean { return self.x == other.x; } }
-impl Ord for P { function lt(self: Self, other: Self): boolean { return self.x < other.x; } }
+impl Eq for P { function (self: Self) eq(other: Self): boolean { return self.x == other.x; } }
+impl Ord for P { function (self: Self) lt(other: Self): boolean { return self.x < other.x; } }
 
 function main(): i32 {
     let p: P = P { x: 3 };

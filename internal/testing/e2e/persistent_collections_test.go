@@ -46,7 +46,7 @@ import "core/cmp";
 @derive(cmp.Eq)
 struct Coarse { bucket: i32, id: i32 }
 impl cmp.Hash for Coarse {
-    function hash(self: Self): i32 { return self.bucket; }
+    function (self: Self) hash(): i32 { return self.bucket; }
 }
 function main(): i32 {
     let m: pmap.PMap[i32, i32] = pmap.new();

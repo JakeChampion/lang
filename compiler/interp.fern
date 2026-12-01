@@ -6836,6 +6836,24 @@ function eval_expr_slice(sl: ast.ExprSlice, own env: Env): ExprResult {
 function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
   let decl = literal_decl(sl, env);
   if (sl.has_base) {
+    // A base that is a name runs after the field values, as the last-use keys
+    // of the checker order them. A read of a name has no other effect.
+    let named = false;
+    if let ast.ExprIdent(_) = sl.base {
+      named = true;
+    }
+    let early: Value[] = [];
+    if (named) {
+      for fi in 0..sl.field_values.len() {
+        let fv_r = eval_expr(sl.field_values[fi], env);
+        env = fv_r.env;
+        let fv = settled_field(decl, sl.field_names[fi], fv_r.value);
+        if (is_err(fv)) {
+          return with_env(fv, env);
+        }
+        early = early.append(fv);
+      }
+    }
     let bv_r = eval_expr(sl.base, env);
     env = bv_r.env;
     let bv = bv_r.value;
@@ -6848,9 +6866,14 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
         let bvals = superseded_dropped(sv.field_values, bnames, sl.field_names);
         for oi in 0..sl.field_values.len() {
           let oname = sl.field_names[oi];
-          let ov_r = eval_expr(sl.field_values[oi], env);
-          env = ov_r.env;
-          let ov2 = settled_field(decl, oname, ov_r.value);
+          let ov2 = v_void();
+          if (named) {
+            ov2 = early[oi];
+          } else {
+            let ov_r = eval_expr(sl.field_values[oi], env);
+            env = ov_r.env;
+            ov2 = settled_field(decl, oname, ov_r.value);
+          }
           if (is_err(ov2)) {
             return with_env(ov2, env);
           }
@@ -6888,8 +6911,7 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
 }
 
 // The fields of a spread base, with each field that the literal writes
-// dropped before the written values run. A written value that reads the field
-// from the source local is then its one holder.
+// dropped, so that each written value is the one holder of its field.
 function superseded_dropped(own vals: Value[], names: string[], written: string[]): Value[] {
   for i in 0..names.len() {
     if (util.has_str(written, names[i])) {

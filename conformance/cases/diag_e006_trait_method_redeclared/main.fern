@@ -1,2 +1,2 @@
-trait T { function a(self: Self): i32; function a(self: Self): i32; }
+trait T { function (self: Self) a(): i32; function (self: Self) a(): i32; }
 function main(): i32 { return 0; }

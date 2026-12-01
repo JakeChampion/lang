@@ -147,7 +147,7 @@ pub struct BufWriter { w: Writer, buf: BufBlock, cap: i32, err: Cell[Option[IoEr
 pub(package) struct BufBlock { h: usize }
 
 impl mem.Drop for BufBlock {
-  function drop(self: BufBlock): void {
+  function (self: BufBlock) drop(): void {
     buf_free(self.h);
   }
 }

@@ -7,11 +7,11 @@ import "./helper";
 struct Item { v: i32 }
 
 trait Read {
-    unsafe function read(self: Self): i32;
+    unsafe function (self: Self) read(): i32;
 }
 
 impl Read for Item {
-    unsafe function read(self: Self): i32 {
+    unsafe function (self: Self) read(): i32 {
         unsafe {
             return self.v;
         }

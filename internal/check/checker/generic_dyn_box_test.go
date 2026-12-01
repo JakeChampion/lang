@@ -6,10 +6,10 @@ import (
 )
 
 func TestGenericErrorBoxingUsesBounds(t *testing.T) {
-	const traits = `trait A { function a(self: Self): i32; }
-trait B: A { function b(self: Self): i32; }
-trait C { function c(self: Self): i32; }
-trait Kind[T] { function tag(self: Self): T; }
+	const traits = `trait A { function (self: Self) a(): i32; }
+trait B: A { function (self: Self) b(): i32; }
+trait C { function (self: Self) c(): i32; }
+trait Kind[T] { function (self: Self) tag(): T; }
 `
 	for _, tc := range []struct {
 		name, bound, target string
@@ -49,7 +49,7 @@ trait Kind[T] { function tag(self: Self): T; }
 	}
 	t.Run("parameter-shadows-concrete-implementation", func(t *testing.T) {
 		src := traits + `struct E { n: i32 }
-impl A for E { function a(self: Self): i32 { return self.n; } }
+impl A for E { function (self: Self) a(): i32 { return self.n; } }
 function f[E](r: Result[i32, E]): Result[i32, dyn A] { let n: i32 = r?; return Ok(n); }`
 		if err := checkSource(t, src); err == nil || !strings.Contains(err.Error(), "cannot box") {
 			t.Fatalf("unbounded E must not use the concrete E's implementation: %v", err)
