@@ -1,0 +1,67 @@
+import "./rgb";
+import "./exif";
+import "./chroma";
+import "./icc_app2";
+import "../icc/envelope";
+import "../icc/matrix_model";
+import "../icc/matrix_trc_eval";
+import "../icc/srgb_image";
+import "../../pixels/pixels";
+import "core/cmp";
+
+@derive(cmp.Eq)
+pub enum ManagedError { Decode(rgb.RgbError), Model(matrix_model.ModelError), Transform(srgb_image.ImageError), Cancelled }
+
+pub struct ManagedLimits { rgb: rgb.RgbLimits, exif: exif.ExifLimits, app2: icc_app2.AssemblyLimits, model: matrix_model.ModelLimits, eval: matrix_trc_eval.EvalLimits, max_table_bytes: i32, image: srgb_image.ImageLimits }
+
+// `source` and `transform` are None when the file has no ICC profile.
+pub struct ManagedPlan { rgb: rgb.RgbPlan, exif: Option[exif.ExifInfo], source: Option[matrix_model.ForwardData], transform: Option[srgb_image.ImagePlan] }
+
+// `managed` is true when the pixels are encoded sRGB from an ICC transform, and false when they are the device RGB of a file with no profile.
+pub struct ManagedImage { image: pixels.Image, exif: Option[exif.ExifInfo], managed: boolean }
+
+pub function default_limits(): ManagedLimits {
+  return ManagedLimits { rgb: rgb.default_limits(), exif: exif.default_limits(), app2: icc_app2.default_limits(), model: matrix_model.default_limits(), eval: matrix_trc_eval.default_limits(), max_table_bytes: srgb_image.table_bytes(), image: srgb_image.default_limits() };
+}
+
+function decode_error(error: rgb.RgbError): ManagedError {
+  return match (error) { rgb.RgbError.Cancelled => ManagedError.Cancelled, _ => ManagedError.Decode(error) };
+}
+
+function model_error(error: matrix_model.ModelError): ManagedError {
+  return match (error) { matrix_model.ModelError.Cancelled => ManagedError.Cancelled, _ => ManagedError.Model(error) };
+}
+
+function transform_error(error: srgb_image.ImageError): ManagedError {
+  return match (error) { srgb_image.ImageError.Cancelled => ManagedError.Cancelled, _ => ManagedError.Transform(error) };
+}
+
+// The decode plan and the transform plan are separate logical byte sums.
+// Only Relative intent is admitted, also for a file with no profile.
+pub function inspect(input: [u8], intent: envelope.Intent, limits: ManagedLimits, cancelled: () => boolean): Result[ManagedPlan, ManagedError] {
+  if (intent != envelope.Intent.Relative) {
+    return Err(ManagedError.Model(matrix_model.ModelError.Intent));
+  }
+  let planned = match (rgb.inspect_icc(input, limits.rgb, limits.exif, limits.app2, cancelled)) { Ok(v) => v, Err(e) => { return Err(decode_error(e)); } };
+  let Some(profile) = planned.icc else {
+    return Ok(ManagedPlan { rgb: planned.plan, exif: planned.exif, source: None, transform: None });
+  };
+  let source = match (matrix_model.read(profile[:], intent, limits.model, cancelled)) { Ok(v) => v, Err(e) => { return Err(model_error(e)); } };
+  if (limits.max_table_bytes < srgb_image.table_bytes()) {
+    return Err(ManagedError.Transform(srgb_image.ImageError.Limit));
+  }
+  let transform = match (srgb_image.plan(planned.plan.layout, limits.image)) { Ok(v) => v, Err(e) => { return Err(transform_error(e)); } };
+  return Ok(ManagedPlan { rgb: planned.plan, exif: planned.exif, source: Some(source), transform: Some(transform) });
+}
+
+// Decision 0003, steps 1 to 9. The pixels keep their stored orientation.
+pub function decode(input: [u8], filter: chroma.Filter, intent: envelope.Intent, limits: ManagedLimits, cancelled: () => boolean): Result[ManagedImage, ManagedError] {
+  let plan = inspect(input, intent, limits, cancelled)?;
+  let decoded = match (rgb.decode_icc(input, filter, limits.rgb, limits.exif, limits.app2, cancelled)) { Ok(v) => v, Err(e) => { return Err(decode_error(e)); } };
+  let Some(source) = plan.source else {
+    return Ok(ManagedImage { image: decoded.image, exif: decoded.exif, managed: false });
+  };
+  let tables = match (srgb_image.prepare(source, limits.eval, limits.max_table_bytes, cancelled)) { Ok(v) => v, Err(e) => { return Err(transform_error(e)); } };
+  let image = match (srgb_image.apply(tables, decoded.image, limits.image, cancelled)) { Ok(v) => v, Err(e) => { return Err(transform_error(e)); } };
+  return Ok(ManagedImage { image: image, exif: decoded.exif, managed: true });
+}

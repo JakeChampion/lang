@@ -2,7 +2,7 @@
 
 `packages/codecs/jpeg/icc_app2.fern` joins caller-supplied ICC APP2 payloads into owned profile bytes.
 It does not traverse JPEG markers, validate a profile, authorize a transform, or change encoded-image admission.
-Existing JFIF/RGB interfaces still reject ICC and Exif metadata.
+`jfif.inspect_icc` collects the APP2 segments of a JFIF file and calls this function, as [the managed decoder](jpeg-managed.md) describes.
 The [ICC envelope inspector](icc-envelope.md) remains an explicit separate call after assembly.
 
 ## API and framing
