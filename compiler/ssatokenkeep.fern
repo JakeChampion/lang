@@ -364,7 +364,7 @@ function word_of_box(f: ssa.SFunc, site: Site, defs: ssa.SInst[], def_at: i32[],
 }
 
 function loads_word(site: Site, st: ssa.SInst, v: ssa.SInst): boolean {
-  return v.kind_tag == ssa.LD_AT && v.args.len() == 1 && v.args[0] == site.box && v.imm == st.imm && ssa.plain_str(v) == st.str;
+  return v.kind_tag == ssa.LD_AT && v.args.len() == 1 && v.args[0] == site.box && v.imm == st.imm && v.str == st.str;
 }
 
 // Whether the block at pos is an arm of the test, or is the test block or
@@ -464,8 +464,8 @@ function alloc_preds(site: Site, head: i32, n: Names): i32[] {
 
 function shape_test(site: Site, n: Names): ssa.SInst[] {
   return [
-    ssa.SInst { ir_kind: 0, kind_tag: ssa.LD_AT, result: n.word, args: [site.tok], imm: ssa.tag_offset(), str: "u32" },
-    ssa.SInst { ir_kind: 0, kind_tag: ssa.SHAPE_ADDR, result: n.want, args: [], imm: 0, str: site.shape },
+    ssa.SInst { ir_kind: 0, kind_tag: ssa.LD_AT, result: n.word, args: [site.tok], imm: ssa.tag_offset(), str: "u32", counted: false },
+    ssa.SInst { ir_kind: 0, kind_tag: ssa.SHAPE_ADDR, result: n.want, args: [], imm: 0, str: site.shape, counted: false },
     ssa.binary_inst(n.same, [n.word, n.want], 64, ir.K_EQ),
   ];
 }
@@ -483,15 +483,15 @@ function split_insts(f: ssa.SFunc, site: Site, n: Names): Parts {
   for k in 0..site.k {
     head = head.append(b.insts[k]);
   }
-  head = head.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: n.zero, args: [], imm: 0, str: "" });
+  head = head.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: n.zero, args: [], imm: 0, str: "", counted: false });
   head = head.append(ssa.binary_inst(n.null, [site.tok, n.zero], 64, ir.K_EQ));
   let mark = if (site.tested) { ssa.REUSE_NULL } else { ssa.REUSE_SPLIT };
   let alloc: ssa.SInst[] = [
     ssa.SInst { ...defs[ins.args[1]], result: n.size },
     ssa.SInst { ...ins, result: n.made, args: [site.tok, n.size], imm: mark },
-    ssa.SInst { ir_kind: 0, kind_tag: ssa.SHAPE_ADDR, result: n.shape, args: [], imm: 0, str: site.shape },
+    ssa.SInst { ir_kind: 0, kind_tag: ssa.SHAPE_ADDR, result: n.shape, args: [], imm: 0, str: site.shape, counted: false },
   ];
-  let rest: ssa.SInst[] = [ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: ins.result, args: [site.tok, n.made], imm: 0, str: "" }];
+  let rest: ssa.SInst[] = [ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: ins.result, args: [site.tok, n.made], imm: 0, str: "", counted: false }];
   for k in site.k + 1..b.insts.len() {
     if (redundant(f, site, defs, def_at, b, k)) {
       alloc = alloc.append(on_fresh(b.insts[k], n));
@@ -556,7 +556,7 @@ function find_move(f: ssa.SFunc): Move {
   let tested = unique_tested(f);
   for bi in 0..f.blocks.len() {
     for ins in f.blocks[bi].insts {
-      if (ins.kind_tag == ssa.LD_AT && ins.str == "" && ins.args.len() == 1 && tested[ins.args[0]]) {
+      if (ins.kind_tag == ssa.LD_AT && ins.str == "" && !ins.counted && ins.args.len() == 1 && tested[ins.args[0]]) {
         let move = load_move(f, at, defs, def_at, ins);
         if (movable(f, at, def_at, move, bi, ins.args[0])) {
           return move;
@@ -698,7 +698,7 @@ function moved(f: ssa.SFunc, move: Move): ssa.SFunc {
         insts = insts.append(ssa.SInst { ...load, result: f.nvals + 2 * j });
       }
       if (bi == move.meets[j]) {
-        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: f.nvals + 2 * j + 1, args: arm_values(b, f.blocks[move.arms[j]].id, f.nvals + 2 * j, load.args[0]), imm: 0, str: "" });
+        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: f.nvals + 2 * j + 1, args: arm_values(b, f.blocks[move.arms[j]].id, f.nvals + 2 * j, load.args[0]), imm: 0, str: "", counted: false });
       }
     }
     let now = value_in(f, move, bi);

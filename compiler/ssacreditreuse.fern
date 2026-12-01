@@ -323,7 +323,7 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
       out = calc(out, 1, 1, identity);
       identity = out.temp;
     }
-  } else if (op.kind_tag == ssa.LD_AT && op.args.len() == 1 && !old_parent_on_path(out, out.values[op.args[0]]) && fields.len() > 0 && ssa.plain_str(op) == "") {
+  } else if (op.kind_tag == ssa.LD_AT && op.args.len() == 1 && !old_parent_on_path(out, out.values[op.args[0]]) && fields.len() > 0 && op.str == "") {
     let base = out.values[op.args[0]];
     out = child(out, base);
     let covered = 0;
@@ -336,7 +336,7 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
     }
     out = equal(out, out.state.path, covered, 1, "missing scalar child field layout");
     kind = 3;
-  } else if (op.kind_tag == ssa.LD_AT && op.args.len() == 1 && (op.imm == 0 || op.imm == 8) && ssa.plain_str(op) == "") {
+  } else if (op.kind_tag == ssa.LD_AT && op.args.len() == 1 && (op.imm == 0 || op.imm == 8) && op.str == "") {
     let base = out.values[op.args[0]];
     out = parent(out, base);
     kind = 1;

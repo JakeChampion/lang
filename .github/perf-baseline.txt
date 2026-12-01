@@ -63,7 +63,7 @@ x86_64/deflate_encode.ir	39049495
 x86_64/deflate_encode.text	7539
 x86_64/enum_match.text	1036
 x86_64/enum_match.ir	29250077
-x86_64/http_hello.text	16580
+x86_64/http_hello.text	19293
 x86_64/http_hello.ir	21396352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
@@ -73,11 +73,11 @@ x86_64/map_probe_chain.text	8699
 x86_64/map_probe_chain.ir	223421679
 x86_64/map_string.text	9594
 x86_64/map_string.ir	45873963	2
-x86_64/ordmap_insert.text	6186
+x86_64/ordmap_insert.text	6510
 x86_64/ordmap_insert.ir	66502789
-x86_64/pmap_insert.text	3679
+x86_64/pmap_insert.text	4023
 x86_64/pmap_insert.ir	48660607
-x86_64/pvec_with.text	3104
+x86_64/pvec_with.text	3373
 x86_64/pvec_with.ir	39803958
 x86_64/record_update.ir	31137597
 x86_64/record_update.text	1109
@@ -103,7 +103,7 @@ x86_64/struct_drop.text	2735
 x86_64/struct_drop.ir	178460244
 x86_64/tokenize.text	1270
 x86_64/tokenize.ir	30310112
-x86_64/utf8_ingest_unchecked.text	8728
+x86_64/utf8_ingest_unchecked.text	9180
 x86_64/utf8_ingest_unchecked.ir	1704864
 x86_64/utf8_ingest_validated.text	9984
 x86_64/utf8_ingest_validated.ir	3189100
@@ -142,7 +142,7 @@ aarch64/deflate_encode.ir	38535352
 aarch64/deflate_encode.text	7882
 aarch64/enum_match.text	1256
 aarch64/enum_match.ir	17325110
-aarch64/http_hello.text	17349
+aarch64/http_hello.text	20207
 aarch64/http_hello.ir	22728522
 aarch64/int_loop.text	375
 aarch64/int_loop.ir	12000103
@@ -152,11 +152,11 @@ aarch64/map_probe_chain.text	8451
 aarch64/map_probe_chain.ir	188953260
 aarch64/map_string.text	9484
 aarch64/map_string.ir	43386206	2
-aarch64/ordmap_insert.text	6488
+aarch64/ordmap_insert.text	6818
 aarch64/ordmap_insert.ir	81246537
-aarch64/pmap_insert.text	3962
+aarch64/pmap_insert.text	4316
 aarch64/pmap_insert.ir	53484801
-aarch64/pvec_with.text	3339
+aarch64/pvec_with.text	3609
 aarch64/pvec_with.ir	40695439
 aarch64/record_update.text	1333
 aarch64/record_update.ir	21309961
@@ -182,7 +182,7 @@ aarch64/struct_drop.text	3012
 aarch64/struct_drop.ir	184980300
 aarch64/tokenize.text	1506
 aarch64/tokenize.ir	31310125
-aarch64/utf8_ingest_unchecked.text	8938
+aarch64/utf8_ingest_unchecked.text	9406
 aarch64/utf8_ingest_unchecked.ir	1740273
 aarch64/utf8_ingest_validated.text	10223
 aarch64/utf8_ingest_validated.ir	3673499
@@ -190,21 +190,21 @@ x86_64/perceus_cfold.text	2316
 x86_64/perceus_cfold.ir	35195331
 x86_64/perceus_deriv.text	3062
 x86_64/perceus_deriv.ir	50976734
-x86_64/perceus_nqueens.text	1731
+x86_64/perceus_nqueens.text	1930
 x86_64/perceus_nqueens.ir	59561468
 x86_64/perceus_rbtree.text	2686
 x86_64/perceus_rbtree.ir	23657738
-x86_64/perceus_rbtree_ck.text	3065
+x86_64/perceus_rbtree_ck.text	3282
 x86_64/perceus_rbtree_ck.ir	30061797
 aarch64/perceus_cfold.text	2561
 aarch64/perceus_cfold.ir	38876881
 aarch64/perceus_deriv.text	3331
 aarch64/perceus_deriv.ir	57476487
-aarch64/perceus_nqueens.text	1970
+aarch64/perceus_nqueens.text	2179
 aarch64/perceus_nqueens.ir	65130359
 aarch64/perceus_rbtree.text	3063
 aarch64/perceus_rbtree.ir	20961549
-aarch64/perceus_rbtree_ck.text	3454
+aarch64/perceus_rbtree_ck.text	3663
 aarch64/perceus_rbtree_ck.ir	26986773
 x86_64/video_qtrle.text 5092
 x86_64/video_qtrle.ir 1327419943
@@ -225,9 +225,9 @@ x86_64/base64_decode.text	2869
 x86_64/base64_decode.ir	307913110
 aarch64/base64_decode.text	2845
 aarch64/base64_decode.ir	220963489
-x86_64/gather_many.text	5874
+x86_64/gather_many.text	6664
 x86_64/gather_many.ir	33806829
-aarch64/gather_many.text	6224
+aarch64/gather_many.text	7082
 aarch64/gather_many.ir	38117604
 aarch64/hex_decode.ir	159025557
 aarch64/utf8_validate.text	2761

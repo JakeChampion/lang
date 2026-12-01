@@ -1556,7 +1556,7 @@ function ssa_emit_tail_call(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, pos: so
   }
   s = ssa_parallel_moves(srcs, dsts, asmcore.ssa_x0_forget(s));
   if (pos.line > 0) {
-    s = asmcore.ssa_line_loc(ssa.SInst { ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col }, s);
+    s = asmcore.ssa_line_loc(ssa.SInst { ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false }, s);
   }
   return ssa_exit(fr, s, target);
 }
@@ -3936,6 +3936,9 @@ function ssa_str_marks(op: string, s: asmcore.EmitState): asmcore.EmitState {
   }
   if (asmcore.ssa_host_need(op) != "") {
     return s.need("heap").need(asmcore.ssa_host_need(op));
+  }
+  if (asmcore.ssa_host_fd(op)) {
+    return s.need("heap").need("reader").need(op);
   }
   if (asmcore.ssa_host_bare(op)) {
     return s.need(op);
@@ -6746,47 +6749,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.need("heap");
     s = s.need("sysctl");
     s = s.write("    bl __fn___fern_sysctl\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_FD_FSYNC) {
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_fsync");
-    s = s.write("    bl __fn___fern_fd_fsync\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_FD_FDATASYNC) {
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_fdatasync");
-    s = s.write("    bl __fn___fern_fd_fdatasync\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_FD_SYNCFS) {
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_syncfs");
-    s = s.write("    bl __fn___fern_fd_syncfs\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_FD_DROP_CACHE) {
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_drop_cache");
-    s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
-    s = s.write("    str x2, [sp, #-16]!\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_fd_drop_cache\n    add sp, sp, #48\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_SYNC) {
-    s = s.need("sync");
-    s = s.write("    bl __fn___fern_sync\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_FD_STAT) {
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_stat");
-    s = s.write("    bl __fn___fern_fd_stat\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_FD_DUP_ONTO) {
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_dup_onto");
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n");
-    s = s.write("    bl __fn___fern_fd_dup_onto\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-  } else if (o.kind_tag == ir.K_FD_FLAGS) {
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_flags");
-    s = s.write("    bl __fn___fern_fd_flags\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
   } else if (o.kind_tag == ir.K_READER_FROM_FD) {
     s = s.need("heap");
     s = s.need("reader");

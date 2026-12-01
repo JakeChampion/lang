@@ -2,7 +2,6 @@ package coreutils
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,6 +24,7 @@ func xargsCases(t *testing.T) []invocation {
 	cases = append(cases, xargsParallelCases()...)
 	cases = append(cases, xargsOutOfOrderCases()...)
 	cases = append(cases, xargsFileCases()...)
+	cases = append(cases, invocation{name: "xargs, the command is open for a write", args: []string{"./busy"}, stdin: "a\n", seedTree: seedBusy})
 	return cases
 }
 
@@ -385,9 +385,7 @@ func xargsOutOfOrderCases() []invocation {
 			// The first shell must open the script before the second child
 			// removes it or changes its permissions.
 			script := "#!/bin/sh\nif [ \"$1\" = a ]; then : > started; sleep 1; echo a; exit " + code + "; else while [ ! -e started ]; do :; done; " + body + "; fi\n"
-			if err := os.WriteFile(filepath.Join(dir, "cmd"), []byte(script), 0o755); err != nil {
-				t.Fatal(err)
-			}
+			seedExecutable(t, filepath.Join(dir, "cmd"), []byte(script))
 		}
 	}
 	return []invocation{
