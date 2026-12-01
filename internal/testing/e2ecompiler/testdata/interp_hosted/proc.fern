@@ -46,14 +46,14 @@ function main(): i32 {
     let ri: i32 = rand.next_i32();
     print(f"random_i32: {ri == ri}");
     let t0: i64 = clock.monotonic_nanos();
-    sleep_ms(2i64);
-    sleep_ns(1000000i64);
+    clock.sleep_millis(2i64);
+    clock.sleep_nanos(1000000i64);
     let t1: i64 = clock.monotonic_nanos();
     print(f"monotonic advanced: {t1 - t0 >= 3000000i64}");
     print(f"now_unix_ms: {clock.unix_millis() > 1600000000000i64}");
     print(f"now_ns: {clock.unix_nanos() > 1600000000000000000i64}");
-    print(f"clock_resolution: {clock_resolution() > 0i64}");
-    match (clock_set(0i64, 2000000000i64)) {
+    print(f"clock_resolution: {clock.resolution_nanos() > 0i64}");
+    match (clock.set(0i64, 2000000000i64)) {
       Ok(_) => { print("clock_set: ok"); },
       Err(e) => { print("clock_set: " + kind(e)); }
     }

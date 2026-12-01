@@ -10,6 +10,7 @@ import "std/android/audio";
 import "std/log";
 import "./tone";
 import "./ring";
+import "std/clock";
 
 struct App { ctx: usize, done: boolean }
 
@@ -73,7 +74,7 @@ function check(ctx: usize): void {
 // the device takes the samples while this thread sleeps.
 function play_buffered(): void {
   let m = audio.buffered(44100, 2);
-  let report = ring.play(m, (): void => sleep_ms(20i64));
+  let report = ring.play(m, (): void => clock.sleep_millis(20i64));
   if (report.started) {
     log_format("buffered", m.stream_format());
     log_timestamp("buffered timestamp", m.timestamp());

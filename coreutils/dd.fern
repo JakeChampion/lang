@@ -1611,7 +1611,7 @@ pub function main(): i32 {
     exit(1);
   }
   let k = sink_new(w, s.out_name, s.obs as i32, counts_new(), (s.conv & conv_sparse()) != 0, intr);
-  let run = copy(r, k, s, scan.bs_given, s.in_name, started, info);
+  let run = copy(r, k, s, scan.bs_given, if (s.have_in) { s.in_name } else { "standard input" }, started, info);
   if (run.stopped) {
     stop_now(stop, run.c, run.progressed);
   }

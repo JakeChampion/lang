@@ -595,6 +595,41 @@ func cpCases(t *testing.T) []invocation {
 		out = append(out, invocation{name: c.name, args: c.args, seedTree: cpWalk, merged: true})
 	}
 
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"slash-after-missing-name", []string{"f1", "nosuch/"}},
+		{"slash-after-file", []string{"f1", "f2/"}},
+		{"slash-after-file-verbose", []string{"-v", "f1", "f2/"}},
+		{"slash-after-link-to-file", []string{"f1", "sl/"}},
+		{"slash-after-dangling-link", []string{"f1", "dangle/"}},
+		{"slash-after-missing-name-in-directory", []string{"f1", "d2/new/"}},
+		{"name-below-file", []string{"f1", "f2/x"}},
+		{"name-below-link-to-file", []string{"f1", "sl/x"}},
+		{"name-below-dangling-link", []string{"f1", "dangle/x"}},
+		{"recursive-slash-after-file", []string{"-r", "d1", "f2/"}},
+		{"recursive-name-below-file", []string{"-r", "d1", "f2/x"}},
+		{"recursive-slash-after-missing-name", []string{"-r", "d1", "new/"}},
+		{"attributes-only-slash-after-missing-name", []string{"--attributes-only", "f1", "nosuch/"}},
+		{"attributes-only-slash-after-file", []string{"--attributes-only", "f1", "f2/"}},
+		{"force-slash-after-file", []string{"-f", "f1", "f2/"}},
+		{"backup-slash-after-file", []string{"-b", "f1", "f2/"}},
+		{"no-clobber-slash-after-file", []string{"-n", "f1", "f2/"}},
+		{"update-slash-after-file", []string{"-u", "f1", "f2/"}},
+		{"remove-destination-slash-after-file", []string{"--remove-destination", "f1", "f2/"}},
+		{"no-target-directory-slash-after-file", []string{"-T", "f1", "f2/"}},
+		{"hard-link-slash-after-missing-name", []string{"-l", "f1", "nosuch/"}},
+		{"hard-link-slash-after-file", []string{"-l", "f1", "f2/"}},
+		{"symlink-slash-after-missing-name", []string{"-s", "f1", "nosuch/"}},
+		{"symlink-slash-after-file", []string{"-s", "f1", "f2/"}},
+		{"symlink-dot-slash-name", []string{"-s", "f1", "./new"}},
+		{"symlink-into-directory-name", []string{"-s", "f1", "d2/new"}},
+		{"symlink-into-directory", []string{"-s", "f1", "d2/"}},
+	} {
+		out = append(out, invocation{name: c.name, args: c.args, seedTree: cpBasic})
+	}
+
 	return out
 }
 

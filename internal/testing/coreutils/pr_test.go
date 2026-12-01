@@ -769,6 +769,19 @@ func prCases(t *testing.T) []invocation {
 	} {
 		cases = append(cases, invocation{name: c.name, args: c.args, merged: true})
 	}
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"directory-on-stdin", []string{"-t"}},
+		{"directory-on-stdin-as-an-operand", []string{"-t", "-"}},
+		{"directory-on-stdin-after-a-file", []string{"-t", f, "-"}},
+		{"directory-on-stdin-in-columns", []string{"-t", "-2", "-"}},
+		{"directory-on-stdin-merged-first", []string{"-t", "-m", "-", f}},
+		{"directory-on-stdin-merged-second", []string{"-t", "-m", f, "-"}},
+	} {
+		cases = append(cases, invocation{name: c.name, args: c.args, stdinPath: d, merged: true})
+	}
 
 	return cases
 }

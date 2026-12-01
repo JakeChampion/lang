@@ -1,7 +1,8 @@
 package e2eharness
 
 func SendQueueProbe() string {
-	return `import "core/int";
+	return `import "std/clock";
+import "core/int";
 import "std/string";
 
 function fail(n: i32): i32 {
@@ -46,7 +47,7 @@ function main(): i32 {
         }
         let waited: i32 = 0;
         while (waited < 200 && tcp_socket_ctl(a, 6, 0) > 0) {
-            sleep_ms(10 as i64);
+            clock.sleep_millis(10 as i64);
             waited = waited + 1;
         }
         if (tcp_socket_ctl(a, 6, 0) != 0) { return fail(11); }

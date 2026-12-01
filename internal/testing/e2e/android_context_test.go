@@ -1,25 +1,14 @@
 package e2e
 
 import (
-	"os"
 	"testing"
-
-	"github.com/jakechampion/lang/internal/testing/e2eharness"
-	"github.com/jakechampion/lang/internal/tools/literate"
 )
 
 // The plain calls of std/android on the Context, the Activity and the
 // classes of the platform go through the typed bindings. Each one leaves
 // no local reference, no local frame and no global reference.
 func TestAndroidContextCalls(t *testing.T) {
-	raw, err := os.ReadFile(e2eharness.RepoPath("internal", "stdlib", "std", "android.fern.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	src, _, err := literate.Parse(string(raw)).Tangle()
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := androidSource(t)
 	src += `
 pub function typed(ctx: usize): i32 { return key_char(ctx, 3, 29, 1); }
 pub function extra(ctx: usize): i32 { return intent_extra(ctx, "name").len(); }

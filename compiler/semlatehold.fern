@@ -238,13 +238,17 @@ function renamed_blocks(g: ssa.SFunc, gr: Graph, cands: Cand[], blocks: ssa.SBlo
     let insts: ssa.SInst[] = [];
     let k = 0;
     for ins in b.insts {
-      let at = original_at(cands, bi, k);
-      if (at >= 0 && ins.kind_tag == ssa.PHI) {
-        insts = insts.append(ssa.SInst { ...ins, args: renamed_phi_args(g, gr, cands, fresh, b, ins.args) });
-      } else if (at >= 0) {
-        insts = insts.append(ssa.SInst { ...ins, args: renamed_args(gr, cands, fresh, bi, at, ins.args) });
-      } else {
-        insts = insts.append(ins);
+      match (original_at(cands, bi, k)) {
+        Some(at) => {
+          if (ins.kind_tag == ssa.PHI) {
+            insts = insts.append(ssa.SInst { ...ins, args: renamed_phi_args(g, gr, cands, fresh, b, ins.args) });
+          } else {
+            insts = insts.append(ssa.SInst { ...ins, args: renamed_args(gr, cands, fresh, bi, at, ins.args) });
+          }
+        },
+        None => {
+          insts = insts.append(ins);
+        }
       }
       k += 1;
     }
@@ -257,21 +261,21 @@ function renamed_blocks(g: ssa.SFunc, gr: Graph, cands: Cand[], blocks: ssa.SBlo
 }
 
 // original_at maps position k of the edited block bi back to the position in
-// the original block, or -1 for an inserted read.
-function original_at(cands: Cand[], bi: i32, k: i32): i32 {
+// the original block, or None for an inserted read.
+function original_at(cands: Cand[], bi: i32, k: i32): Option[i32] {
   for c in cands {
     if (c.block == bi) {
       let n = c.chain.len() - 1;
       if (k < c.at) {
-        return k;
+        return Some(k);
       }
       if (k < c.at + n) {
-        return -1;
+        return None;
       }
-      return k - n;
+      return Some(k - n);
     }
   }
-  return k;
+  return Some(k);
 }
 
 function renamed_args(gr: Graph, cands: Cand[], fresh: i32[], bi: i32, at: i32, args: i32[]): i32[] {

@@ -229,7 +229,7 @@ func TestArm64DarwinMonotonicNs(t *testing.T) {
 		"function main(): i32 {\n" +
 		"    let t0: i64 = clock.monotonic_nanos();\n" +
 		"    if (t0 <= (0 as i64)) { return 91; }\n" +
-		"    sleep_ms(50);\n" +
+		"    clock.sleep_millis(50);\n" +
 		"    let t1: i64 = clock.monotonic_nanos();\n" +
 		"    let ms: i64 = (t1 - t0) / (1000000 as i64);\n" +
 		"    if (ms < (25 as i64)) { return 92; }\n" +
@@ -270,7 +270,7 @@ func TestArm64DarwinSleepNsCarry(t *testing.T) {
 	prog := "import \"std/clock\";\n" +
 		"function main(): i32 {\n" +
 		"    let t0: i64 = clock.monotonic_nanos();\n" +
-		"    sleep_ns(999999500 as i64);\n" +
+		"    clock.sleep_nanos(999999500 as i64);\n" +
 		"    if (clock.monotonic_nanos() - t0 < (999999500 as i64)) { return 94; }\n" +
 		"    return 0;\n" +
 		"}\n"

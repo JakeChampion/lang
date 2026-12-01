@@ -1,4 +1,5 @@
 import "./ld";
+import "std/clock";
 
 function suffix_seconds(b: i32): i64 {
   if (b == 115) {
@@ -54,13 +55,13 @@ pub function sleep_seconds(f: ld.Format, seconds: ld.LD): void {
   match (nanos_ceil(f, seconds)) {
     Some(ns) => {
       if (ns > 0 as i64) {
-        sleep_ns(ns);
+        clock.sleep_nanos(ns);
       }
     },
     None => {
       let hour_ns = 3600 as i64 * (1000000000 as i64);
       while (true) {
-        sleep_ns(hour_ns);
+        clock.sleep_nanos(hour_ns);
       }
     }
   }
