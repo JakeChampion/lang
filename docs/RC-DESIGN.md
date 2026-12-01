@@ -846,7 +846,7 @@ entries it supersedes or walks (`release_helper_name`), so one release
 discipline covers values the frame holds and values a container holds.
 
 The drop helper of a recursive type bounds the stack that a release uses
-(`ssarc.bounds_depth`). A type is recursive when a value of it can hold a
+(`ssarc.late_of`). A type is recursive when a value of it can hold a
 value of it, through each container and each named type
 (`ssarc.recursive`). The helper counts its depth in word 0 of
 `__fern_drop_state` (`ir.op_drop_state`). At a depth of `LATE_DEPTH` (256) it
@@ -861,7 +861,8 @@ list again. Thus the stack of a release holds 256 levels at most, for each
 depth of the data, on each target. The caller of a drop helper frees the box
 when the helper returns, as before, so each fast path of a release is
 unchanged. An enum that links its next node still takes its last child in a
-loop, and that loop does not count as a level.
+loop, and that loop does not count as a level. A helper that takes each
+recursive child in that loop calls no helper, so it has no count.
 
 A `@secret` record, a chain of closures and a chain of `dyn` values do not
 have this bound (#18157).

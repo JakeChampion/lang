@@ -1053,10 +1053,25 @@ function drop_state_stored(own r: irtables.LowerState): irtables.LowerState {
   return emit(r, ir.op_drop());
 }
 
-// Whether the drop helper of `t` counts its depth. The drop of a `@secret`
-// record goes through the wipe helpers.
-function bounds_depth(t: typeinfo.Type, f: ssasem.Func): boolean {
-  return recursive(t, f) && !ssasem.secret_record(t, f);
+struct Late { bounded: boolean, row: irtables.LowerState }
+
+// The helper of `t` for a box that is too deep, and whether the drop helper
+// of `t` counts its depth. It does when that helper has a child to put on the
+// list. A drop that takes each recursive child in its loop calls no helper,
+// so it has no depth. The drop of a `@secret` record goes through the wipe
+// helpers.
+function late_of(t: typeinfo.Type, f: ssasem.Func): Late {
+  if (!recursive(t, f) || ssasem.secret_record(t, f)) {
+    return Late { bounded: false, row: empty("") };
+  }
+  let row = late_helper(t, f);
+  let call = ir.op_call_direct("", 1).kind_tag;
+  for op in row.ops {
+    if (op.kind_tag == call && op.str == rcsigs.late_push_name() || op.kind_tag == ir.K_CONST_STRUCT && util.contains(op.str, "$late$env#")) {
+      return Late { bounded: true, row: row };
+    }
+  }
+  return Late { bounded: false, row: row };
 }
 
 // The start of a drop helper that counts its depth. At LATE_DEPTH the helper
@@ -3074,7 +3089,7 @@ function env_release_helper(t: typeinfo.Type): irtables.LowerState {
   return r;
 }
 
-function one_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
+function one_helper(t: typeinfo.Type, f: ssasem.Func, bounded: boolean): irtables.LowerState {
   let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 1, n_locals: 1, name: drop_helper_name(t),
@@ -3083,7 +3098,6 @@ function one_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   if (finalizer != "") {
     r = helper(r, 0, finalizer);
   }
-  let bounded = bounds_depth(t, f);
   if (bounded) {
     r = depth_enter(r, t);
   }
@@ -3975,14 +3989,15 @@ function append_helpers(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: 
   if (!need_drop && !need_release || !has_children(t, f)) {
     return out;
   }
+  let late = late_of(t, f);
   if (need_drop) {
-    out = Fresh { ...out, types: out.types.append(HelperType { row: out.rows.len(), ty: t, children_only: true }), rows: out.rows.append(one_helper(t, f)) };
+    out = Fresh { ...out, types: out.types.append(HelperType { row: out.rows.len(), ty: t, children_only: true }), rows: out.rows.append(one_helper(t, f, late.bounded)) };
   }
   if (need_release) {
     out = Fresh { ...out, types: out.types.append(HelperType { row: out.rows.len(), ty: t, children_only: false }), rows: out.rows.append(release_helper(t, f)) };
   }
-  if (bounds_depth(t, f)) {
-    out = with_row(out, late_helper(t, f), done);
+  if (late.bounded) {
+    out = with_row(out, late.row, done);
     out = with_row(out, late_run_helper(), done);
   }
   if (recursive(t, f)) {
