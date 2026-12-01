@@ -35,12 +35,18 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	}
 	src = strings.Replace(src, async, "import \"std/platform\";\nimport \"std/rand\";\n"+async, 1)
 	// The fixture is a user program, so the std/time conversions std/serve
-	// may use as a stdlib module are given local copies, and its entropy
-	// goes through std/rand rather than the stdlib-only builtin.
+	// may use as a stdlib module are given local copies, and its entropy and
+	// clock reads go through std/rand and std/clock rather than the
+	// stdlib-only builtins.
 	if strings.Count(src, "random_bytes(") != 4 {
 		t.Fatal("std/serve's entropy reads changed; update its bounded census fixture")
 	}
 	src = strings.ReplaceAll(src, "random_bytes(", "rand.bytes(")
+	if !strings.Contains(src, "now_unix_ms(") || !strings.Contains(src, "monotonic_ns(") {
+		t.Fatal("std/serve's clock reads changed; update its bounded census fixture")
+	}
+	src = strings.ReplaceAll(src, "now_unix_ms(", "clock.unix_millis(")
+	src = strings.ReplaceAll(src, "monotonic_ns(", "clock.monotonic_nanos(")
 	for _, fn := range []string{"millis_timeout", "instant_nanos", "instant_from_nanos"} {
 		src = strings.ReplaceAll(src, "time."+fn+"(", "census_"+fn+"(")
 	}
