@@ -78,6 +78,8 @@ lowered function it:
    moves each pure integer computation in a loop whose operands do not
    change in the loop to the one block that enters the loop
    (`ssa.hoisted_invariants`). A computation of constants only stays. A
+   length that the loop head loads moves with a binary computation that
+   reads it, when nothing in the loop can change a length. A
    constant stays in the loop, where a target can use it as an immediate,
    and the moved computation reads a copy of it. The arm64 backend then
    moves a constant that costs an instruction in each trip
@@ -143,7 +145,11 @@ lowered function it:
    constants of one value match as one operand, and a word whose constant
    is 0 matches in its folded form `x - c` or `x + c`. The constants that a
    carry reads go to the start of the block, so the subtract of a modulus
-   is one chain too (#17029). On x86-64, `a * b` directly before
+   is one chain too (#17029). The branch-free select of constant-time
+   code, `x ^ ((x ^ y) & m)` with the mask `m = 0 - (c & 1)`, becomes a
+   `select` on `c & 1` (`ssa.fuse_mask_selects`, #17029): one `cmov` on
+   x86-64 and one `csel` on arm64, which take the same time for each c.
+   On x86-64, `a * b` directly before
    `__mulhi_u64(a, b)` is one `mulxq` for both halves. The `mulxq` reads
    one factor from `%rdx` and the other from its register or its slot.
    It writes each half into its home register. A low half in a slot goes

@@ -21,11 +21,12 @@ import (
 )
 
 type invocation struct {
-	name                  string
-	args                  []string
-	stdin                 string
-	timeout               time.Duration
-	stdinPath             string
+	name      string
+	args      []string
+	stdin     string
+	timeout   time.Duration
+	stdinPath string
+	// stdinClosed starts the program with no file descriptor 0.
 	stdinClosed           bool
 	stdoutPath            string
 	stdoutFile            string
@@ -664,14 +665,11 @@ func (inv invocation) run(t *testing.T, bin, argv0 string) outcome {
 	}
 	defer applyMask(inv.umask)()
 	cmd.Stdin = strings.NewReader(inv.stdin)
-	if inv.stdinClosed {
-		if inv.ttyIn || inv.stdinPath != "" || inv.stdin != "" {
-			t.Fatalf("%s %s: stdinClosed and another fd 0 mode both claim it", bin, quoteArgs(inv.args))
-		}
-		cmd.Stdin = (*os.File)(nil)
-	}
 	if inv.ttyIn && inv.stdinPath != "" {
 		t.Fatalf("%s %s: ttyIn and stdinPath both claim fd 0", bin, quoteArgs(inv.args))
+	}
+	if inv.stdinClosed && (inv.ttyIn || inv.stdinPath != "" || inv.stdin != "") {
+		t.Fatalf("%s %s: stdinClosed leaves no fd 0 for the input that this case gives", bin, quoteArgs(inv.args))
 	}
 	if (inv.ttyState || len(inv.ttyPre) > 0) && !inv.ttyIn {
 		t.Fatalf("%s %s: ttyState and ttyPre are about fd 0's terminal, which needs ttyIn", bin, quoteArgs(inv.args))
@@ -751,6 +749,9 @@ func (inv invocation) run(t *testing.T, bin, argv0 string) outcome {
 		}
 		defer f.Close()
 		cmd.Stdin = f
+	}
+	if inv.stdinClosed {
+		cmd.Stdin = (*os.File)(nil)
 	}
 
 	killChild := func() {

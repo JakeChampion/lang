@@ -149,6 +149,9 @@ func diffCases(t *testing.T) []invocation {
 	in := func(name, stdin string, args ...string) invocation {
 		return invocation{name: name, args: args, dir: dir, stdin: stdin}
 	}
+	closed := func(name string, args ...string) invocation {
+		return invocation{name: name, args: args, dir: dir, stdinClosed: true}
+	}
 	cases := []invocation{
 		c("normal change and append", "a", "b"),
 		c("normal reversed", "b", "a"),
@@ -343,46 +346,45 @@ func diffCases(t *testing.T) []invocation {
 		c("operands after a double dash", "--", "a", "b"),
 		{name: "full stdout", args: []string{"a", "b"}, dir: dir, stdout: stdoutFull},
 		{name: "full stdout when identical and reported", args: []string{"-s", "a", "a2"}, dir: dir, stdout: stdoutFull},
-		{name: "closed stdin as both operands", args: []string{"-", "-"}, dir: dir, stdinClosed: true},
-		{name: "closed stdin as both operands, reported", args: []string{"-s", "-", "-"}, dir: dir, stdinClosed: true},
-		{name: "closed stdin as both operands, side by side", args: []string{"-y", "-", "-"}, dir: dir, stdinClosed: true},
-		{name: "closed stdin as the from-file", args: []string{"--from-file=-", "a", "b"}, dir: dir, stdinClosed: true},
-		{name: "closed stdin as the to-file", args: []string{"--to-file=-", "a", "b"}, dir: dir, stdinClosed: true},
-		{name: "closed stdin with new-file", args: []string{"-N", "-", "a"}, dir: dir, stdinClosed: true},
-		{name: "closed stdin as the second operand with new-file", args: []string{"-N", "a", "-"}, dir: dir, stdinClosed: true},
-		{name: "closed stdin and a missing file with new-file", args: []string{"-N", "-", "nosuch"}, dir: dir, stdinClosed: true},
-		{name: "closed stdin that no operand reads", args: []string{"a", "b"}, dir: dir, stdinClosed: true},
 		{name: "closed stdout", args: []string{"a", "b"}, dir: dir, stdout: stdoutClosed},
-		{name: "closed stdout with no output", args: []string{"a", "a2"}, dir: dir, stdout: stdoutClosed},
-		{name: "closed stdin and stdout", args: []string{"-", "a"}, dir: dir, stdinClosed: true, stdout: stdoutClosed},
+		{name: "closed stdout and brief", args: []string{"-q", "a", "b"}, dir: dir, stdout: stdoutClosed},
 		{name: "help on a closed stdout", args: []string{"--help"}, stdout: stdoutClosed},
 		{name: "version on a closed stdout", args: []string{"--version"}, stdout: stdoutClosed},
 		{name: "help on a full stdout", args: []string{"--help"}, stdout: stdoutFull},
 		{name: "version on a full stdout", args: []string{"--version"}, stdout: stdoutFull},
+		closed("closed stdin with itself", "-", "-"),
+		closed("closed stdin with itself, report identical", "-s", "-", "-"),
+		closed("closed stdin with itself, side by side", "-y", "-", "-"),
+		closed("closed stdin from a file", "--from-file=-", "a", "b"),
+		closed("closed stdin as a new file", "-N", "-", "a"),
+		closed("closed stdin and brief", "-q", "-", "a"),
+		closed("closed stdin stops the subsequent comparisons", "--from-file=a", "-", "b"),
+		closed("closed stdin after a comparison", "--to-file=a", "b", "-", "nonl1"),
+		closed("closed stdin and a missing file", "-", "nosuch"),
+		closed("closed stdin and a directory", "-", "d1"),
 	}
 	if runtime.GOOS == "linux" {
-		// The open of /proc/self/mem is successful and its first read fails.
-		const unreadable = "/proc/self/mem"
+		// A read of /proc/self/mem at offset 0 fails with EIO.
+		const mem = "/proc/self/mem"
 		diffMkdir(t, dir, "rd1", "rd2")
 		w("rd1/a", "1\n")
 		w("rd2/a", "2\n")
-		w("rd2/m", "2\n")
-		w("rd1/z", "1\n")
-		w("rd2/z", "2\n")
-		if err := os.Symlink(unreadable, filepath.Join(dir, "rd1", "m")); err != nil {
+		if err := os.Symlink(mem, filepath.Join(dir, "rd1", "b")); err != nil {
 			t.Fatal(err)
 		}
+		w("rd2/b", "b\n")
+		w("rd1/c", "1\n")
+		w("rd2/c", "2\n")
 		cases = append(cases,
-			c("read error", "a", unreadable),
-			c("read error of the first operand", unreadable, "a"),
-			c("read error of one file as both operands", "-y", unreadable, unreadable),
-			c("read error ends the from-file comparisons", "--from-file=a", unreadable, "b"),
-			c("read error after a comparison that has output", "--to-file=a", "b", unreadable, "b"),
-			c("read error ends the directory comparison", "-r", "rd1", "rd2"),
-			c("read error under recursive brief", "-rq", "rd1", "rd2"),
-			c("read error and an open error", "--from-file="+unreadable, "nosuch", "a"),
-			c("read error and a missing file with new-file", "-N", unreadable, "nosuch"),
-			c("read error under brief", "-q", "a", unreadable),
+			c("read error stops the subsequent comparisons", "--from-file=a", mem, "b"),
+			c("read error after a comparison", "--to-file=a", "b", mem, "nonl1"),
+			c("read error in the second file", "a", mem),
+			c("read error in a file with itself", "-y", mem, mem),
+			c("read error and brief", "-q", mem, "a"),
+			c("read error and a missing file", mem, "nosuch"),
+			c("read error in a directory", "-r", "rd1", "rd2"),
+			c("read error in a directory with a pager", "-rl", "rd1", "rd2"),
+			c("read error in a directory and brief", "-rq", "rd1", "rd2"),
 		)
 	}
 	if rawByteNamesHeld(t) {

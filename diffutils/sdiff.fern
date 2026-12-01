@@ -204,34 +204,64 @@ function exec_program(cfg: Cfg, argv: string[]): i32 {
 // lines show, and the temporary file of the editor.
 struct Merge { out: usize, merged: usize, file: Writer, input: Cell[u8[]], at: Cell[i32], eof: Cell[boolean], quiet: Cell[boolean], tmp: Cell[string] }
 
-// A file that the merge reads line by line.
-struct Lines { bytes: u8[], pos: Cell[i32] }
+// A file that the merge reads line by line. The first line that the merge
+// needs reads the file, as the first lf_refill of GNU does.
+struct Lines { source: Option[Reader], unread: Cell[boolean], bytes: Cell[u8[]], pos: Cell[i32] }
 
 function lines_of(bytes: u8[]): Lines {
-  return Lines { bytes: bytes, pos: cell_new(0) };
+  return Lines { source: None, unread: cell_new(false), bytes: cell_new(bytes), pos: cell_new(0) };
+}
+
+function lines_from(r: Reader): Lines {
+  return Lines { source: Some(r), unread: cell_new(true), bytes: cell_new([]), pos: cell_new(0) };
+}
+
+function lines_load(m: Merge, f: Lines): void {
+  let Some(r) = f.source else {
+    return;
+  };
+  if (!f.unread.get()) {
+    return;
+  }
+  f.unread.set(false);
+  match (diff.read_stream(r, 0i64)) {
+    Ok(bytes) => {
+      f.bytes.set(bytes);
+    },
+    Err(e) => {
+      die(m, "read failed: " + gnu.io_error_text(e));
+    }
+  }
 }
 
 // The end of `n` lines from the position of a file, or of the file.
-function lines_end(f: Lines, n: i32): i32 {
+function lines_end(m: Merge, f: Lines, n: i32): i32 {
+  lines_load(m, f);
+  let bytes = f.bytes.get();
   let p = f.pos.get();
   let k = n;
-  while (k > 0 && p < f.bytes.len()) {
-    let nl = __memchr_bytes(f.bytes, 10, p);
-    p = if (nl < 0) { f.bytes.len() } else { nl + 1 };
+  while (k > 0 && p < bytes.len()) {
+    let nl = __memchr_bytes(bytes, 10, p);
+    p = if (nl < 0) { bytes.len() } else { nl + 1 };
     k -= 1;
   }
   return p;
 }
 
 // lf_copy: n lines of a file to a buffer.
-function lines_copy(f: Lines, n: i32, h: usize): void {
-  let end = lines_end(f, n);
-  buf_push_bytes_range(h, f.bytes, f.pos.get(), end);
+function lines_copy(m: Merge, f: Lines, n: i32, h: usize): void {
+  if (n <= 0) {
+    return;
+  }
+  let end = lines_end(m, f, n);
+  buf_push_bytes_range(h, f.bytes.get(), f.pos.get(), end);
   f.pos.set(end);
 }
 
-function lines_skip(f: Lines, n: i32): void {
-  f.pos.set(lines_end(f, n));
+function lines_skip(m: Merge, f: Lines, n: i32): void {
+  if (n > 0) {
+    f.pos.set(lines_end(m, f, n));
+  }
 }
 
 function flush_out(m: Merge): void {
@@ -382,13 +412,13 @@ function edit(m: Merge, c: Change): boolean {
     let cmd = read_command(m);
     let c0 = cmd.0;
     if (c0 == 49 || c0 == 108) {
-      lines_copy(c.left, c.llen, out);
-      lines_skip(c.right, c.rlen);
+      lines_copy(m, c.left, c.llen, out);
+      lines_skip(m, c.right, c.rlen);
       return true;
     }
     if (c0 == 50 || c0 == 114) {
-      lines_copy(c.right, c.rlen, out);
-      lines_skip(c.left, c.llen);
+      lines_copy(m, c.right, c.rlen, out);
+      lines_skip(m, c.left, c.llen);
       return true;
     }
     if (c0 == 115) {
@@ -420,17 +450,17 @@ function edit_with_editor(m: Merge, c: Change, how: i32): void {
     buf_push(h, range_header("---", c.lname, c.lline, c.llen));
   }
   if (how == 100 || how == 49 || how == 98 || how == 108) {
-    lines_copy(c.left, c.llen, h);
+    lines_copy(m, c.left, c.llen, h);
   } else {
-    lines_skip(c.left, c.llen);
+    lines_skip(m, c.left, c.llen);
   }
   if (how == 100 && c.rlen > 0) {
     buf_push(h, range_header("+++", c.rname, c.rline, c.rlen));
   }
   if (how == 100 || how == 50 || how == 98 || how == 114) {
-    lines_copy(c.right, c.rlen, h);
+    lines_copy(m, c.right, c.rlen, h);
   } else {
-    lines_skip(c.right, c.rlen);
+    lines_skip(m, c.right, c.rlen);
   }
   let text = buf_take_bytes(h);
   buf_free(h);
@@ -675,14 +705,14 @@ function interact(m: Merge, cmds: u8[], left: Lines, lname: string, right: Lines
     let lmax = if (a.0 > b.0) { a.0 } else { b.0 };
     if (line[0] == b'i') {
       if (m.quiet.get()) {
-        lines_skip(diff_lines, lmax);
+        lines_skip(m, diff_lines, lmax);
       } else {
-        lines_copy(diff_lines, lmax, m.out);
+        lines_copy(m, diff_lines, lmax, m.out);
       }
-      lines_copy(left, a.0, out);
-      lines_skip(right, b.0);
+      lines_copy(m, left, a.0, out);
+      lines_skip(m, right, b.0);
     } else if (line[0] == b'c') {
-      lines_copy(diff_lines, lmax, m.out);
+      lines_copy(m, diff_lines, lmax, m.out);
       let c = Change { left: left, lname: lname, lline: lline, llen: a.0, right: right, rname: rname, rline: rline, rlen: b.0 };
       if (!edit(m, c)) {
         return false;
@@ -727,30 +757,14 @@ function expand_name(name: string, dir: boolean, other: string): string {
   return name + "/" + base;
 }
 
-// A file to merge. An open error is fatal. GNU sdiff reads with fread and
-// does not look at its error, so a read error is the end of the file.
-function read_input(name: string): u8[] {
-  let r = match (open_reader(name)) {
+function open_input(name: string): Reader {
+  return match (open_reader(name)) {
     Ok(r) => r,
     Err(e) => {
       gnu.error(name + ": " + gnu.io_error_text(e));
       exit(EXIT_TROUBLE);
     },
   };
-  let h = buf_new(65536);
-  while (true) {
-    let Ok(chunk) = r.read_chunk_bytes(65536) else {
-      break;
-    };
-    if (chunk.len() == 0) {
-      break;
-    }
-    buf_push_bytes_range(h, chunk, 0, chunk.len());
-  }
-  r.close();
-  let bytes = buf_take_bytes(h);
-  buf_free(h);
-  return bytes;
 }
 
 // -o: the interactive merge into the file of -o.
@@ -762,9 +776,11 @@ function merge(cfg: Cfg, ops: string[]): i32 {
     return EXIT_TROUBLE;
   }
   let lname = expand_name(ops[0], leftdir, ops[1]);
-  let left = lines_of(read_input(lname));
+  let lfile = open_input(lname);
+  let left = lines_from(lfile);
   let rname = expand_name(ops[1], rightdir, ops[0]);
-  let right = lines_of(read_input(rname));
+  let rfile = open_input(rname);
+  let right = lines_from(rfile);
   let w = match (open_writer(cfg.output[0])) {
     Ok(w) => w,
     Err(e) => {
@@ -781,6 +797,8 @@ function merge(cfg: Cfg, ops: string[]): i32 {
   remove_tmp(m);
   buf_free(m.out);
   buf_free(m.merged);
+  lfile.close();
+  rfile.close();
   w.close();
   if (!ok) {
     return EXIT_TROUBLE;
@@ -794,7 +812,7 @@ function merge(cfg: Cfg, ops: string[]): i32 {
 }
 
 function main(): i32 {
-  gnu.stdopen();
+  gnu.open_std_streams(EXIT_TROUBLE);
   let parsed = parse(args());
   let cfg = parsed.0;
   let ops = parsed.1;

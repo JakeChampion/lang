@@ -45,6 +45,7 @@ a_literal_local_takes_the_type_of_an_index_read      0
 a_local_holds_a_void_value                           0
 a_map_holds_named_functions                          0
 a_map_key_eq_may_take_its_keys_owned                 0
+a_mask_select_takes_the_value_its_bit_names          0
 a_match_arm_that_binds_nothing_reads_its_tag         0
 a_match_arm_that_is_a_void_if_falls_through          0
 a_match_value_of_owned_arms_is_owned                 0
@@ -105,6 +106,7 @@ an_empty_map_takes_the_type_of_its_first_use         0
 an_impl_for_one_instance_of_a_generic_struct         0
 an_import_named_like_a_scalar_type                   0
 an_imported_module_does_not_see_the_programs_variants 0
+an_imported_variant_keeps_a_lent_view                0
 an_index_read_gives_a_literal_array_its_element_type 0
 an_integer_literal_array_takes_the_element_type_of_append 0
 an_io_error_pattern_beside_std_net                   0
@@ -400,6 +402,7 @@ factorial_print                                      0
 fib_recursion                                        0
 field_holder_shadows_callee                          0
 field_read_off_a_call_through_a_function_field       0
+field_stays_live_before_a_method_call_on_its_owner   0
 fip_range_for_and_value_blocks                       0
 fizzbuzz                                             0
 float_arith_ops                                      0
@@ -1040,7 +1043,6 @@ rc_corpus_generic_enum_ctor_as_argument              0
 rc_corpus_generic_enum_struct_field_churn_free       0
 rc_corpus_generic_enum_struct_field_escapes          0
 rc_corpus_ifexpr_alias_struct_no_free                0
-rc_corpus_imported_variant_keeps_a_lent_view         0
 rc_corpus_indirect_call_result_released              0
 rc_corpus_io_option_box_reclaimed_per_call           0
 rc_corpus_loop_counter_arg_keeps_result_reclaimable  0
@@ -1325,6 +1327,7 @@ socket_udp_round_trip                                0
 some_branch                                          0
 sort_strings_delegation_wasm                         0
 split_once                                           0
+spread_literal_keeps_a_field_that_another_value_reads 0
 sso_concat_inline_plus_inline_heap                   0
 sso_concat_inline_plus_inline_inline                 0
 sso_concat_roundtrip_bytes                           0

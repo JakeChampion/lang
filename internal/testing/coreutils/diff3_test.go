@@ -98,7 +98,14 @@ func diff3Cases(t *testing.T) []invocation {
 			cases = append(cases, c(name, append(append([]string{}, opts...), set...)...))
 		}
 	}
-	cases = append(cases, []invocation{
+	if runtime.GOOS == "linux" {
+		cases = append(cases,
+			c("read error in the first file", "/proc/self/mem", "o", "y"),
+			c("read error in the common file", "m", "/proc/self/mem", "y"),
+			c("read error in the third file", "-m", "m", "o", "/proc/self/mem"),
+		)
+	}
+	return append(cases, []invocation{
 		c("show all long option", "--show-all", "m3", "o3", "y3"),
 		c("ed long option", "--ed", "m3", "o3", "y3"),
 		c("show overlap long option", "--show-overlap", "m3", "o3", "y3"),
@@ -167,25 +174,16 @@ func diff3Cases(t *testing.T) []invocation {
 		c("diff program cat", "--diff-program=cat", "m3", "o3", "y3"),
 		c("diff program not executable", "--diff-program=/etc/passwd", "m3", "o3", "y3"),
 		{name: "full stdout", args: []string{"m3", "o3", "y3"}, dir: dir, env: []string{path}, stdout: stdoutFull},
-		{name: "closed stdin as the first operand", args: []string{"-", "o3", "y3"}, dir: dir, env: []string{path}, stdinClosed: true},
-		{name: "closed stdin as the last operand", args: []string{"m3", "o3", "-"}, dir: dir, env: []string{path}, stdinClosed: true},
-		{name: "closed stdin that no operand reads", args: []string{"m3", "o3", "y3"}, dir: dir, env: []string{path}, stdinClosed: true},
 		{name: "closed stdout", args: []string{"m3", "o3", "y3"}, dir: dir, env: []string{path}, stdout: stdoutClosed},
 		{name: "help on a closed stdout", args: []string{"--help"}, env: []string{path}, stdout: stdoutClosed},
 		{name: "version on a closed stdout", args: []string{"--version"}, env: []string{path}, stdout: stdoutClosed},
 		{name: "help on a full stdout", args: []string{"--help"}, env: []string{path}, stdout: stdoutFull},
 		{name: "version on a full stdout", args: []string{"--version"}, env: []string{path}, stdout: stdoutFull},
+		{name: "closed stdin as the first file", args: []string{"-", "o", "y"}, dir: dir, env: []string{path}, stdinClosed: true},
+		{name: "closed stdin as the common file", args: []string{"m", "-", "y"}, dir: dir, env: []string{path}, stdinClosed: true},
+		{name: "closed stdin as the third file of a merge", args: []string{"-m", "m", "o", "-"}, dir: dir, env: []string{path}, stdinClosed: true},
+		{name: "closed stdin that no file uses", args: []string{"m", "o", "y"}, dir: dir, env: []string{path}, stdinClosed: true},
 	}...)
-	if runtime.GOOS == "linux" {
-		// The open of /proc/self/mem is successful and its first read fails.
-		const unreadable = "/proc/self/mem"
-		cases = append(cases,
-			c("read error", "m3", unreadable, "y3"),
-			c("read error of the first operand", unreadable, "o3", "y3"),
-			c("read error under merge", "-m", "m3", "o3", unreadable),
-		)
-	}
-	return cases
 }
 
 func TestDiff3Parity(t *testing.T) {

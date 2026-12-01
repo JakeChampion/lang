@@ -59,6 +59,10 @@ function opt_separator(): i32 {
   return 13;
 }
 
+function opt_digit(d: i32): i32 {
+  return 20 + d;
+}
+
 function help_text(): string {
   let out = "";
   out = out + "Usage: " + gnu.prog() + " [OPTION]... [FILE [PREFIX]]\n";
@@ -121,6 +125,10 @@ function mode_chunks(): i32 {
   return 4;
 }
 
+function mode_digits(): i32 {
+  return 5;
+}
+
 function style_bytes(): i32 {
   return 0;
 }
@@ -158,8 +166,28 @@ function set_mode(s: Settings, m: i32): Settings {
   return Settings { ...s, mode: m };
 }
 
+function i64_max(): u64 {
+  return 9223372036854775807 as u64;
+}
+
+function add_digit(s: Settings, digit: u64, restart: boolean): Settings {
+  if (s.mode != mode_none() && s.mode != mode_digits()) {
+    gnu.die_usage("cannot split in more than one way", 1);
+  }
+  let n = s.units;
+  if (s.mode == mode_none() || restart) {
+    n = 0 as u64;
+  }
+  if (n > (i64_max() - digit) / (10 as u64)) {
+    n = i64_max();
+  } else {
+    n = n * (10 as u64) + digit;
+  }
+  return Settings { ...s, mode: mode_digits(), units: n };
+}
+
 function size_operand(value: string, noun: string): u64 {
-  let r: (u64, i32) = gnu.parse_units(value);
+  let r: (u64, i32) = gnu.parse_units_m(value);
   if (gnu.count_malformed(r.1)) {
     gnu.error("invalid number of " + noun + ": " + gnu.quote(value));
     exit(1);
@@ -1340,19 +1368,29 @@ function declare_options(): gnu.Opt[] {
   opts = opts.append(gnu.valued("", "filter", opt_filter()));
   opts = opts.append(gnu.flag("", "verbose", opt_verbose()));
   opts = opts.append(gnu.valued("t", "separator", opt_separator()));
+  let d = 0;
+  while (d < 10) {
+    opts = opts.append(gnu.flag(slice_unchecked("0123456789", d, d + 1) + "", "", opt_digit(d)));
+    d += 1;
+  }
   return opts;
 }
 
 function scan(argv: string[]): (Settings, string[]) {
   let s = settings_new();
   let have_sep = false;
+  let digits_at = 0;
   let g = gnu.getopt_new(argv, declare_options(), "split", help_text(), 1);
   while (true) {
+    let at = g.scan_index();
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
     match (r.0) {
       Some(m) => {
-        if (m.id == opt_bytes()) {
+        if (m.id >= opt_digit(0)) {
+          s = add_digit(s, (m.id - opt_digit(0)) as u64, digits_at != 0 && digits_at != at);
+          digits_at = at;
+        } else if (m.id == opt_bytes()) {
           s = Settings { ...set_mode(s, mode_bytes()), units: size_operand(m.value, "bytes") };
         } else if (m.id == opt_lines()) {
           s = Settings { ...set_mode(s, mode_lines()), units: lines_operand(m.value) };
@@ -1401,7 +1439,7 @@ function scan(argv: string[]): (Settings, string[]) {
   return (s, g.operands());
 }
 
-function make_suffix(s: Settings): Suffix {
+function suffix_shape(s: Settings): (i32, boolean) {
   let width = 2;
   let auto = true;
   if (s.suffix_len > 0) {
@@ -1422,7 +1460,7 @@ function make_suffix(s: Settings): Suffix {
   if (s.have_start) {
     auto = false;
   }
-  return suffix_new(s.alpha, width, auto, s.start);
+  return (width, auto);
 }
 
 function open_input(path: string): Reader {
@@ -1446,6 +1484,19 @@ pub function main(): i32 {
   let r: (Settings, string[]) = scan(argv);
   let s = r.0;
   let operands = r.1;
+  if (s.filter && s.mode == mode_chunks() && s.chunk_k != 0 as u64) {
+    gnu.die_usage("--filter does not process a chunk extracted to standard output", 1);
+  }
+  if (s.mode == mode_none()) {
+    s = Settings { ...s, mode: mode_lines(), units: 1000 as u64 };
+  }
+  if (s.mode == mode_digits()) {
+    if (s.units == 0 as u64) {
+      gnu.die_usage("invalid number of lines: " + gnu.quote("0"), 1);
+    }
+    s = Settings { ...s, mode: mode_lines() };
+  }
+  let shape: (i32, boolean) = suffix_shape(s);
   if (operands.len() > 2) {
     gnu.die_usage("extra operand " + gnu.quote(operands[2]), 1);
   }
@@ -1456,12 +1507,7 @@ pub function main(): i32 {
   if (operands.len() >= 2) {
     s = Settings { ...s, prefix: operands[1] };
   }
-  if (s.mode == mode_none()) {
-    s = Settings { ...s, mode: mode_lines(), units: 1000 as u64 };
-  }
-  if (s.filter && s.mode == mode_chunks() && s.chunk_k != 0 as u64) {
-    gnu.die_usage("--filter does not process a chunk extracted to standard output", 1);
-  }
+  let suffix = suffix_new(s.alpha, shape.0, shape.1, s.start);
   if (s.filter) {
     s = Settings { ...s, sigpipe_default: signal.disposition(sig_pipe()) == 0 };
     signal.ignore(sig_pipe());
@@ -1471,7 +1517,7 @@ pub function main(): i32 {
   let name = path;
   let src = src_new(reader, name);
   let to_stdout = s.mode == mode_chunks() && s.chunk_k != 0 as u64;
-  let out = out_new(s, make_suffix(s), to_stdout);
+  let out = out_new(s, suffix, to_stdout);
 
   if (s.mode == mode_lines()) {
     out = split_lines(s, out, src);

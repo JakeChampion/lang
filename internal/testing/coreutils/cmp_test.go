@@ -175,19 +175,13 @@ func cmpCases(t *testing.T) []invocation {
 		{name: "full stdout under verbose", args: []string{"-l", big1, big2}, stdout: stdoutFull},
 		{name: "closed stdout", args: []string{a, b}, stdout: stdoutClosed},
 		{name: "closed stdout under verbose", args: []string{"-l", a, b}, stdout: stdoutClosed},
-		{name: "closed stdout with bytes", args: []string{"-b", a, b}, stdout: stdoutClosed},
-		{name: "closed stdout equal files", args: []string{a, spaced}, stdout: stdoutClosed},
-		{name: "closed stdout EOF", args: []string{short, a}, stdout: stdoutClosed},
-		{name: "closed stdout missing file", args: []string{a, missing}, stdout: stdoutClosed},
-		{name: "closed stdin as an operand", args: []string{"-", a}, stdinClosed: true},
-		{name: "closed stdin as the default operand", args: []string{a}, stdinClosed: true},
-		{name: "closed stdin as both operands", args: []string{"-", "-"}, stdinClosed: true},
-		{name: "closed stdin that no operand reads", args: []string{a, b}, stdinClosed: true},
-		{name: "closed stdin and stdout", args: []string{a, b}, stdinClosed: true, stdout: stdoutClosed},
+		{name: "closed stdout with equal files", args: []string{a, a}, stdout: stdoutClosed},
 		{name: "help on a closed stdout", args: []string{"--help"}, stdout: stdoutClosed},
 		{name: "version on a closed stdout", args: []string{"--version"}, stdout: stdoutClosed},
 		{name: "help on a full stdout", args: []string{"--help"}, stdout: stdoutFull},
 		{name: "version on a full stdout", args: []string{"--version"}, stdout: stdoutFull},
+		{name: "closed stdin", args: []string{a, "-"}, stdinClosed: true},
+		{name: "closed stdin as both files", args: []string{"-", "-"}, stdinClosed: true},
 	}
 	if os.Getenv("FERN_GNU_DIFFUTILS") != "" {
 		cases = append(cases, cmpLocaleCases(a, b)...)

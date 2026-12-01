@@ -5,6 +5,7 @@
 
 import "./util";
 import "./parser";
+import "./derive";
 
 // A struct with the layout of C: the type and the offset of each field, and
 // the size in bytes. `ok` is false for a type that is not such a struct.
@@ -58,10 +59,10 @@ pub function agg_of(structs: parser.StructDecl[], name: string): Agg {
   let bad = Agg { ok: false, types: none, offs: [], size: 0 };
   for sd in structs {
     if (sd.name == name) {
-      if (!derives_clayout(sd) || !parser.struct_clayout_derivable(sd) || sd.fields.len() == 0) {
+      if (!derives_clayout(sd) || !derive.struct_clayout_derivable(sd) || sd.fields.len() == 0) {
         return bad;
       }
-      let offs = parser.clayout_offsets(sd);
+      let offs = derive.clayout_offsets(sd);
       let types: string[] = [];
       for f in sd.fields {
         types = types.append(f.type_name);
