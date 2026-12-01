@@ -82,23 +82,21 @@ jobs:
           node scripts/check-links.mjs --dist dist
 
       # The browser is a ~170 MB download; caching it keeps most runs off the
-      # network for that half. The shared apt action routes the uncached
-      # system packages through Ubuntu's official archive. Azure's mirror
-      # served the font packages at 35 KB/s and exhausted this job's budget.
+      # network for that half. The install action routes the uncached system
+      # packages through Ubuntu's official archive. Azure's mirror served the
+      # font packages at 35 KB/s and exhausted this job's budget.
       - name: Cache the Playwright browser
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('site/test/playwright/package.json') }}
 
-      - uses: ./.github/actions/disable-runner-apt-feeds
-      - name: Install Playwright deps
+      - name: Install the Playwright suite
         working-directory: site/test/playwright
-        run: |
-          npm install
-          # --with-deps installs the apt packages Chromium needs
-          # under Ubuntu sandbox restrictions.
-          npx playwright install --with-deps chromium
+        run: npm install
+      - uses: ./.github/actions/playwright-install
+        with:
+          working-directory: site/test/playwright
 
       - name: Run docs Playwright suite
         working-directory: site/test/playwright
