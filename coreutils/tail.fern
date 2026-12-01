@@ -57,6 +57,7 @@ import "std/io_buffered";
 import "std/errno";
 import "./lib/gnu";
 import "./lib/lines";
+import "std/clock";
 
 function opt_bytes(): i32 {
   return 1;
@@ -1078,7 +1079,7 @@ function tail_forever(own fs: File[], own o: gnu.Stream, s: Settings, show: bool
       out = gnu.stream_flush(out);
     }
     if (!any_input) {
-      sleep_ms(s.sleep_ms);
+      clock.sleep_millis(s.sleep_ms);
     }
   }
 }

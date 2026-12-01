@@ -370,10 +370,10 @@ Derived placements (all existing spellings, no new ones):
 - **`[T]` / `str` view** = borrowed + frame fact; E063/E065 are
   the borrowed-escape rule.
 - **closure capture (pointer-shaped)** = borrowed, read-only;
-  E049 (checker.go:14908; self-host `e049_*`
-  checker.fern:10691-10980) rejects writes through it — a write
-  needs ≥ owned, a capture is ≤ borrowed. E049 IS a lattice
-  rule.
+  E049 (the `e049_*` functions of `compiler/checker.fern`) rejects
+  writes through it — a write needs ≥ owned, a capture is
+  ≤ borrowed. E049 IS a lattice rule. Only the self-host checker
+  implements it. The Go checker of the oracle does not (#16331).
 - **`@must_consume` type** = axis 2 applied per-type; E067.
 - **`fip`** = a function-level constraint over the same walk:
   no transition may mint a new owned heap value, all writes

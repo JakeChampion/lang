@@ -63,6 +63,7 @@ The context `ctx` that `start` gives to the loop thread is valid until `run` ret
 import "std/android/bindings";
 import "std/android/draw";
 import "std/android/trace";
+import "std/clock";
 import "std/ffi";
 import "std/jni";
 import "std/result";
@@ -1281,7 +1282,7 @@ function message[S](lp: Loop, own state: S, step: (own S, Event) => S): (Loop, S
       c_queue_detach(arg);
       lp = Loop { ...lp, queue: 0 as usize };
     } else if (kind == BACK) {
-      if (new_back(lp.ctx, BACK_FROM_CALLBACK, monotonic_ns())) {
+      if (new_back(lp.ctx, BACK_FROM_CALLBACK, clock.monotonic_nanos())) {
         state = step(state, Key(KEY_BACK, 0));
         state = step(state, Key(KEY_BACK, 1));
       }
@@ -1331,7 +1332,7 @@ function input[S](lp: Loop, own state: S, step: (own S, Event) => S): S {
           Context.c_store_motion(lp.ctx, 0 as usize);
           handled = 1;
         } else if (kind == 1 && back_by_callback(lp.ctx, c_key_code(ev))) {
-          if (queue_back(lp.ctx, c_key_action(ev), monotonic_ns())) {
+          if (queue_back(lp.ctx, c_key_action(ev), clock.monotonic_nanos())) {
             state = step(state, Key(KEY_BACK, 0));
             state = step(state, Key(KEY_BACK, 1));
           }

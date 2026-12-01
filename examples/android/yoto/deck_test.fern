@@ -1491,7 +1491,7 @@ function test_library_search_jobs(): test.TestOutcome {
   let from = clock.monotonic_nanos();
   m = deck.update(m, deck.Search("woodland"));
   let edit_ms = (clock.monotonic_nanos() - from) / 1000000i64;
-  sleep_ms(80i64);
+  clock.sleep_millis(80i64);
   m = deck.update(m, deck.Tick);
   let obsolete = real.start(m, deck.Tick);
   if (obsolete.len() != 1) {
@@ -1505,7 +1505,7 @@ function test_library_search_jobs(): test.TestOutcome {
   if (m.shelf.hits.len() != 0 || m.shelf.search_due == 0i64) {
     return test.fail("discard results from the superseded query");
   }
-  sleep_ms(80i64);
+  clock.sleep_millis(80i64);
   for i in 0..24 {
     if (m.shelf.search_due == 0i64) {
       break;

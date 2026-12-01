@@ -338,7 +338,7 @@ function src_fill(s: Src): Src {
         },
         Err(_) => {}
       }
-      return Src { ...s, buf: [], pos: 0, eof: true, fatal: true, err: gnu.quotef(s.name) + ": " + message, nlat: 0 - 1, ffat: 0 - 1 };
+      return Src { ...s, buf: [], pos: 0, eof: true, fatal: true, err: gnu.quotef(if (s.is_stdin) { "standard input" } else { s.name }) + ": " + message, nlat: 0 - 1, ffat: 0 - 1 };
     }
   }
 }

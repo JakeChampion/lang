@@ -67,7 +67,8 @@ const setProcessGroupSource = `function main(): i32 {
 }
 `
 
-const setProcessGroupDeliverySource = `function main(): i32 {
+const setProcessGroupDeliverySource = `import "std/clock";
+function main(): i32 {
     let kid: i32 = proc_fork();
     if (kid < 0) { return 1; }
     if (kid == 0) {
@@ -76,7 +77,7 @@ const setProcessGroupDeliverySource = `function main(): i32 {
             Ok(_) => {},
             Err(_) => { exit(71); }
         }
-        sleep_ms(60000 as i64);
+        clock.sleep_millis(60000 as i64);
         // Only reachable if nothing was delivered. A distinct code so a child
         // that outlives the sleep is not read as a clean exit.
         exit(70);

@@ -209,8 +209,9 @@ func TestEnforceCapabilitiesRootSilent(t *testing.T) {
   write_file("/tmp/fern-caps-out.txt", "x");
   return 0;
 }`,
-		"bare.fern": `function main(): i32 {
-  sleep_ms(1);
+		"bare.fern": `import "std/clock";
+function main(): i32 {
+  clock.sleep_millis(1);
   return 0;
 }`,
 	})
@@ -281,8 +282,9 @@ pub function one(): i32 { return b.one(); }`,
 
 func TestCapabilitiesReportNoManifest(t *testing.T) {
 	root := writeCapsTree(t, map[string]string{
-		"main.fern": `function main(): i32 {
-  sleep_ms(1);
+		"main.fern": `import "std/clock";
+function main(): i32 {
+  clock.sleep_millis(1);
   return 0;
 }`,
 	})

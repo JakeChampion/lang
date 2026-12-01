@@ -105,7 +105,7 @@ x86_64/tokenize.text	1270
 x86_64/tokenize.ir	30310112
 x86_64/utf8_ingest_unchecked.text	8728
 x86_64/utf8_ingest_unchecked.ir	1704864
-x86_64/utf8_ingest_validated.text	9532
+x86_64/utf8_ingest_validated.text	9984
 x86_64/utf8_ingest_validated.ir	3189100
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
 # Perf workflow's own perf-aarch64 job, because no aarch64 host is available to
@@ -183,26 +183,26 @@ aarch64/struct_drop.ir	184980300
 aarch64/tokenize.text	1506
 aarch64/tokenize.ir	31310125
 aarch64/utf8_ingest_unchecked.text	8938
-aarch64/utf8_ingest_unchecked.ir	1695273
-aarch64/utf8_ingest_validated.text	9755
+aarch64/utf8_ingest_unchecked.ir	1740273
+aarch64/utf8_ingest_validated.text	10223
 aarch64/utf8_ingest_validated.ir	3673499
-x86_64/perceus_cfold.text	2280
+x86_64/perceus_cfold.text	2316
 x86_64/perceus_cfold.ir	35195331
-x86_64/perceus_deriv.text	2999
+x86_64/perceus_deriv.text	3062
 x86_64/perceus_deriv.ir	50976734
 x86_64/perceus_nqueens.text	1731
 x86_64/perceus_nqueens.ir	59561468
-x86_64/perceus_rbtree.text	2630
+x86_64/perceus_rbtree.text	2686
 x86_64/perceus_rbtree.ir	23657738
 x86_64/perceus_rbtree_ck.text	3065
 x86_64/perceus_rbtree_ck.ir	30061797
-aarch64/perceus_cfold.text	2517
+aarch64/perceus_cfold.text	2561
 aarch64/perceus_cfold.ir	38876881
-aarch64/perceus_deriv.text	3287
+aarch64/perceus_deriv.text	3331
 aarch64/perceus_deriv.ir	57476487
 aarch64/perceus_nqueens.text	1970
 aarch64/perceus_nqueens.ir	65130359
-aarch64/perceus_rbtree.text	3019
+aarch64/perceus_rbtree.text	3063
 aarch64/perceus_rbtree.ir	20961549
 aarch64/perceus_rbtree_ck.text	3454
 aarch64/perceus_rbtree_ck.ir	26986773
@@ -276,7 +276,7 @@ aarch64/string_scan.dr	15509910
 aarch64/string_slice.dr	2580011
 aarch64/struct_drop.dr	39960051
 aarch64/tokenize.dr	5490013
-aarch64/utf8_ingest_unchecked.dr	402082
+aarch64/utf8_ingest_unchecked.dr	407882
 aarch64/utf8_ingest_validated.dr	698486
 aarch64/utf8_validate.dr	31626180
 aarch64/video_qtrle.dr	93828773

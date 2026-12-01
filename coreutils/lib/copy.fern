@@ -151,10 +151,10 @@ function fail(s: State, msg: string): State {
   return State { ...s, out: gnu.error_out(s.out, msg), status: 1 };
 }
 
-struct Info { ok: boolean, err: string, is_dir: boolean, is_file: boolean, is_link: boolean, size: i64, mode: u32, nlink: u32, uid: u32, gid: u32, dev: i64, rdev: i64, ino: i64, blksize: i64, blocks: i64, atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64 }
+struct Info { ok: boolean, err: string, absent: boolean, is_dir: boolean, is_file: boolean, is_link: boolean, size: i64, mode: u32, nlink: u32, uid: u32, gid: u32, dev: i64, rdev: i64, ino: i64, blksize: i64, blocks: i64, atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64 }
 
-function no_info(text: string): Info {
-  return Info { ok: false, err: text, is_dir: false, is_file: false, is_link: false, size: 0, mode: 0, nlink: 0, uid: 0, gid: 0, dev: 0, rdev: 0, ino: 0, blksize: 0, blocks: 0, atime: 0, atime_nsec: 0, mtime: 0, mtime_nsec: 0 };
+function no_info(e: IoError): Info {
+  return Info { ok: false, err: gnu.io_error_text(e), absent: errno.of(e) == errno.ENOENT, is_dir: false, is_file: false, is_link: false, size: 0, mode: 0, nlink: 0, uid: 0, gid: 0, dev: 0, rdev: 0, ino: 0, blksize: 0, blocks: 0, atime: 0, atime_nsec: 0, mtime: 0, mtime_nsec: 0 };
 }
 
 function type_nibble(mode: u32): i32 {
@@ -182,7 +182,7 @@ pub function is_sock_mode(mode: u32): boolean {
 }
 
 function info_of(st: FileStat, linkish: boolean): Info {
-  return Info { ok: true, err: "", is_dir: st.is_dir, is_file: st.is_file, is_link: linkish && is_link_mode(st.mode), size: st.size, mode: st.mode, nlink: st.nlink, uid: st.uid, gid: st.gid, dev: st.dev, rdev: st.rdev, ino: st.ino, blksize: st.blksize, blocks: st.blocks, atime: st.atime, atime_nsec: st.atime_nsec, mtime: st.mtime, mtime_nsec: st.mtime_nsec };
+  return Info { ok: true, err: "", absent: false, is_dir: st.is_dir, is_file: st.is_file, is_link: linkish && is_link_mode(st.mode), size: st.size, mode: st.mode, nlink: st.nlink, uid: st.uid, gid: st.gid, dev: st.dev, rdev: st.rdev, ino: st.ino, blksize: st.blksize, blocks: st.blocks, atime: st.atime, atime_nsec: st.atime_nsec, mtime: st.mtime, mtime_nsec: st.mtime_nsec };
 }
 
 function stat_of(path: string): Info {
@@ -191,7 +191,7 @@ function stat_of(path: string): Info {
       return info_of(st, false);
     },
     Err(e) => {
-      return no_info(gnu.io_error_text(e));
+      return no_info(e);
     }
   }
 }
@@ -202,7 +202,7 @@ function lstat_of(path: string): Info {
       return info_of(st, true);
     },
     Err(e) => {
-      return no_info(gnu.io_error_text(e));
+      return no_info(e);
     }
   }
 }
@@ -715,7 +715,7 @@ function copy_file(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
       let made = create_new(dest);
       match (made) {
         Err(e) => {
-          return fail(st, "cannot create regular file " + gnu.quotea(dest) + ": " + gnu.io_error_text(e));
+          return fail(st, "cannot create regular file " + gnu.quotea(dest) + ": " + create_error_text(dest, e));
         },
         Ok(w) => {
           w.close();
@@ -855,6 +855,14 @@ function open_existing_or_new(dest: string, existed: boolean): Result[Writer, Io
   return create_new(dest);
 }
 
+// As GNU, a name with a final slash that open() refuses as a directory is not a directory.
+function create_error_text(dest: string, e: IoError): string {
+  if (errno.of(e) == errno.EISDIR && dest.ends_with("/")) {
+    return gnu.exec_errno_text(errno.ENOTDIR);
+  }
+  return gnu.io_error_text(e);
+}
+
 function open_dest(cfg: Cfg, dest: string, existed: boolean): DestOpen {
   match (open_existing_or_new(dest, existed)) {
     Ok(w) => {
@@ -862,7 +870,7 @@ function open_dest(cfg: Cfg, dest: string, existed: boolean): DestOpen {
     },
     Err(e) => {
       if (!cfg.force || !existed) {
-        return DestOpen { w: None, err: Some("cannot create regular file " + gnu.quotea(dest) + ": " + gnu.io_error_text(e)) };
+        return DestOpen { w: None, err: Some("cannot create regular file " + gnu.quotea(dest) + ": " + create_error_text(dest, e)) };
       }
       match (remove_file(dest)) {
         Err(re) => {
@@ -1025,6 +1033,9 @@ pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: b
     return st;
   }
   let dst = lstat_of(dest);
+  if (!dst.ok && !dst.absent) {
+    return fail(st, "cannot stat " + gnu.quotea(dest) + ": " + dst.err);
+  }
   let existed = dst.ok;
   if (existed && dst.dev == src.dev && dst.ino == src.ino) {
     return fail(st, gnu.quotea(src_path) + " and " + gnu.quotea(dest) + " are the same file");
@@ -1101,14 +1112,7 @@ function relative_link_ok(target: string, dest: string): boolean {
   if (target.len() > 0 && target[0] as i32 == 47) {
     return true;
   }
-  let i = 0;
-  while (i < dest.len()) {
-    if (dest[i] as i32 == 47) {
-      return false;
-    }
-    i += 1;
-  }
-  return true;
+  return gnu.dir_name(dest) == ".";
 }
 
 function make_symlink(s: State, target: string, dest: string, existed: boolean): State {

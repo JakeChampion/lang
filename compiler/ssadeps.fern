@@ -22,7 +22,7 @@ pub function reachable_blocks(f: ssa.SFunc): boolean[] {
   while (depth > 0) {
     depth -= 1;
     let bi = work[depth];
-    for which in 0..2 {
+    for which in 0..ssa.edge_count(f.blocks[bi].term) {
       let id = ssa.successor_id(f.blocks[bi].term, which);
       if (id >= 0 && !reachable[at[id]]) {
         reachable = reachable.with(at[id], true);

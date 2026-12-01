@@ -282,7 +282,19 @@ function run(text: u8[], fname: string): i32 {
 
 pub function main(): i32 {
   let argv = args();
-  let operands = gnu.parse_standard_options_only(argv, "tsort", help_text(), 1);
+  // GNU accepts -w, the POSIX option that asks for a failure status on a loop, and already fails on one.
+  let g = gnu.getopt_new(argv, [gnu.flag("w", "", 1)], "tsort", help_text(), 1);
+  while (true) {
+    let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
+    g = r.1;
+    match (r.0) {
+      Some(_) => {},
+      None => {
+        break;
+      }
+    }
+  }
+  let operands = g.operands();
   if (operands.len() > 1) {
     gnu.die_usage("extra operand " + gnu.quote(operands[1]), 1);
   }
