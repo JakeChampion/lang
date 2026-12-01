@@ -141,9 +141,10 @@ Concretely, in order:
    is refused by both checkers: an array literal of views is a `str[]`
    (E003 / E034), and `append`, `with` and a map `insert` store their
    argument, so the parameter borrow does not reach them (E038, #8635).
-   Capture position is refused by both checkers whatever the view's root
-   (E082): a function value's type does not record its environment, so no
-   return or merge rule could follow a captured view.
+   Capture position is refused whatever the view's root (E082): a function
+   value's type does not record its environment, so no return or merge rule
+   could follow a captured view. Only the self-host checker implements this
+   rule (#16331).
 4. Leak-matrix cells for the view kind (producer, escape shapes), so the
    contract stays measured.
 
