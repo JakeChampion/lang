@@ -470,6 +470,7 @@ func sedDebugCases() []invocation {
 	}
 	for _, args := range [][]string{
 		{"-n", "--debug", `N;N;s/\n/+/;P;D`}, {"-z", "--debug", "s/b/x/;l"}, {"-E", "--debug", `s/(a|b)+/<\1>/g`},
+		{"--debug", `s/a\/b/x\/y/`}, {"--debug", "s|a/b|x/y|g"}, {"--debug", `s|\/|x|`}, {"--debug", "s/[/]/x/"}, {"--debug", "-n", `\,/,,\|/|Ip`}, {"--debug", "y|a/|b/|"},
 		{"--posix", "--debug", `s/a/\U&/`}, {"-s", "--debug", "-n", "$=;F", "f3", "f4"}, {"--debug", "-n", "$p;F", "f3", "-", "na"},
 		{"--debug", "-i", "s/1/X/;$F;w o", "f3", "f4"}, {"--debug", "p", "nosuch", "f3"}, {"--debug", "-i", "p"}, {"--debug", "-u", "-l", "3", "l"},
 	} {
@@ -479,7 +480,12 @@ func sedDebugCases() []invocation {
 	for _, script := range []string{`s/.*/\U&/`, `s/.*/\L&/`, `s/.*/\u&/`, `s/\(.\)\(.*\)/\l\1\U\2/`} {
 		cases = append(cases, invocation{name: "case conversion of bytes above 127 " + script, args: []string{script}, stdin: "a\x80\xc3\xa9z\xff\n"})
 	}
-	for _, script := range []string{"e", "s/^//e", "s/^//ep"} {
+	// The newline at the end of the output depends on the spare line of GNU
+	// sed: a substitution that cuts the pattern space in place does not use it.
+	for _, script := range []string{
+		"e", "s/^//e", "s/^//ep", "s/.*/&/e", "s/^/ /e", "s/ b$//e", "s/x*//ge", "s/o//2e", "s/.*/&/;e", "s/^//;e", "s/q//;s/^//e",
+		"s/.*/&/;s/^//e", "s/e/e/3;$e", "1s/.*/&/;e", "2s/.*/&/;e", "$!{s/^//e;d};e", "$!N;s/\n.*//e", `s/b/\U&/;s/^//e`,
+	} {
 		cases = append(cases, invocation{name: "e on a last line with no newline " + script, args: []string{script}, stdin: "echo a\necho b"})
 	}
 	return cases
@@ -1072,6 +1078,20 @@ func sedOptionCases() []invocation {
 		{name: "sed --sandbox -e W x", args: []string{"--sandbox", "-e", "W x"}, stdin: "aa\n"},
 		{name: "sed --sandbox -e p", args: []string{"--sandbox", "-e", "p"}, stdin: "aa\n"},
 		{name: "sed --posix -e a foo", args: []string{"--posix", "-e", "a foo"}, stdin: "aa\n"},
+		{name: "sed --posix, a text that ends at the backslash", args: []string{"--posix", "a\\"}, stdin: "aa\n"},
+		{name: "sed --posix, an address and i with no text", args: []string{"--posix", "$i\\"}, stdin: "aa\n"},
+		{name: "sed --posix, c with no text in a block", args: []string{"--posix", "{c\\"}, stdin: "aa\n"},
+		{name: "sed --posix, a text does not go on in the next -e", args: []string{"--posix", "-e", "a\\", "-e", "foo"}, stdin: "aa\n"},
+		{name: "sed --posix, a text line that ends in a backslash", args: []string{"--posix", "a\\\nfoo\\"}, stdin: "aa\n"},
+		{name: "sed --posix, a text that ends in a newline", args: []string{"--posix", "a\\\n"}, stdin: "aa\n"},
+		{name: "sed --posix, a text of one line", args: []string{"--posix", "a\\\nfoo"}, stdin: "aa\n"},
+		{name: "sed, a text goes on in the next -e", args: []string{"-e", "a\\", "-e", "foo\\"}, stdin: "aa\n"},
+		{name: "sed s///e on a last line without a newline", args: []string{"s/.*/echo &/e"}, stdin: "x\ny"},
+		{name: "sed s///e, output without a newline", args: []string{"s/.*/printf &/e"}, stdin: "x\ny"},
+		{name: "sed s///e, output with two newlines", args: []string{"-n", `s/.*/printf "&\\n\\n"/e;p`}, stdin: "x\ny"},
+		{name: "sed s///ep on a last line without a newline", args: []string{"-n", "s/.*/echo q/e;h;x;p;p"}, stdin: "x\ny"},
+		{name: "sed -z s///e on a last line without a NUL", args: []string{"-z", "s/.*/echo q/e"}, stdin: "x\ny"},
+		{name: "sed e on a last line without a newline", args: []string{"e"}, stdin: "true\necho y"},
 		{name: "sed --posix -e s/a/b/I", args: []string{"--posix", "-e", "s/a/b/I"}, stdin: "aa\n"},
 		{name: "sed --posix -e F", args: []string{"--posix", "-e", "F"}, stdin: "aa\n"},
 		{name: "sed --posix -e 1,2=", args: []string{"--posix", "-e", "1,2="}, stdin: "aa\n"},

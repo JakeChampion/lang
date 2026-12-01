@@ -1,0 +1,72 @@
+package e2ecompiler
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// A struct literal with written type arguments, a method on a generic
+// receiver, a field of a generic struct and a call with written type
+// arguments read their parsed type from the table of the module. The
+// literal in swap has type arguments that are the type parameters of the
+// method, and the type of q is a spelling that no declaration writes.
+const interpTypeArgsProg = `struct Pair[A, B] { first: A, second: B }
+
+function (p: Pair[A, B]) swap(): Pair[B, A] {
+  return Pair[B, A] { first: p.second, second: p.first };
+}
+
+function (p: Pair[A, B]) left(): A {
+  return p.first;
+}
+
+function pick[T](a: T, b: T): T {
+  return a;
+}
+
+function wrap[T](x: T): Pair[T, T[]] {
+  return Pair[T, T[]] { first: x, second: [x, x] };
+}
+
+function main(): i32 {
+  let sum = 0i64;
+  for i in 0..5 {
+    let p = Pair[i32, i64] { first: i, second: 2i64 };
+    let q = p.swap();
+    sum += q.first + p.second + pick[i64](q.first, 9i64);
+    sum += (p.left() + q.second + pick[i32](1, 2)) as i64;
+    let w = wrap[u8](200u8);
+    sum += (w.first + w.second[1]) as i64 + w.second.len() as i64;
+    let nested = Pair[Pair[i32, i64], string] { first: p, second: "n" };
+    sum += nested.first.second + nested.second.len() as i64;
+  }
+  print("sum " + sum.to_string());
+  let u = wrap[u8](250u8);
+  print("wrap " + (u.first + u.second[0]).to_string());
+  return 0;
+}
+`
+
+func TestSelfHostInterpTypeArgs(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(interpTypeArgsProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	native, err := runX86_64Bin(cli.runner, cli.x86Binary(t, src)).Output()
+	if err != nil {
+		t.Fatalf("x86-64: %v", err)
+	}
+	const want = "sum 800\nwrap 244\n"
+	if string(native) != want {
+		t.Fatalf("x86-64 output:\n%s\nwant:\n%s", native, want)
+	}
+	out, err := runX86_64Bin(cli.runner, cli.bin, "-interp", src, cli.stdlib).CombinedOutput()
+	if err != nil {
+		t.Fatalf("interp: %v\n%s", err, out)
+	}
+	if string(out) != want {
+		t.Fatalf("interp output:\n%s\nwant:\n%s", out, want)
+	}
+}

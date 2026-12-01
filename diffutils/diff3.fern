@@ -602,7 +602,12 @@ function flush(o: Out): void {
   }
   let bytes = buf_take_bytes(o.buf);
   if let Err(e) = stdout().write_bytes(bytes) {
-    gnu.error("standard output: " + gnu.io_error_text(e));
+    // GNU diff3 names standard output only when stdio first writes at the close.
+    if (bytes.len() > gnu.stdio_new().cap) {
+      gnu.error("write failed");
+    } else {
+      gnu.error("standard output: " + gnu.io_error_text(e));
+    }
     exit(EXIT_TROUBLE);
   }
 }

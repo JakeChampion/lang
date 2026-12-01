@@ -18,6 +18,15 @@ type optShapeCase struct {
 }
 
 var optShapeCases = []optShapeCase{
+	{name: "mask_select", fn: "pick", exit: 12, src: `
+@noinline function pick(x: u64, y: u64, c: u64): u64 {
+    let keep = 0u64 - (c & 1u64);
+    return x ^ (x ^ y) & keep;
+}
+function main(): i32 { return (pick(3u64, 9u64, 1u64) + pick(3u64, 9u64, 2u64)) as i32; }
+`,
+		want:   map[string][]string{"x86-64-linux": {`cmovn?eq`}, "arm64-linux": {`csel`}},
+		forbid: map[string][]string{"x86-64-linux": {`xorq`}, "arm64-linux": {`eor`}}},
 	{name: "shift_in_operand_home", fn: "pack", exit: 38, src: `
 @noinline function pack(a: u64, b: u64, c: u64): u64 {
     return (a & 255u64) << 16 | (b & 255u64) << 8 | c;

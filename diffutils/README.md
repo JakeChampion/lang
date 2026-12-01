@@ -95,6 +95,11 @@ Each program opens a standard stream that is closed at the start, as
 and the two output streams open on `/dev/null` with read access only. Thus `fstat` is
 successful, and each read or write fails with "Bad file descriptor".
 
+When a write to standard output fails, `--help`, `--version` and the
+output of diff3 use the words of GNU diffutils. The message is
+"write failed" when stdio writes before the close. It is
+"standard output: ERROR" when the first write is at the close.
+
 GNU diff 3.10 differs from its manual in some places. The port does as
 the binary does:
 

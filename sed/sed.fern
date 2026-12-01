@@ -1023,7 +1023,7 @@ function read_text(c0: Comp, at: i32, lead: i32): Comp {
     c = Comp { ...c, pending: at, pend: [] };
   }
   if (lead == EOF) {
-    return c;
+    return text_goes_on(c);
   }
   let h = buf_new(c.pend.len() + 32);
   buf_push_bytes_range(h, c.pend, 0, c.pend.len());
@@ -1042,7 +1042,7 @@ function read_text(c0: Comp, at: i32, lead: i32): Comp {
       buf_push_byte(h, 10);
       let raw = buf_take_bytes(h);
       buf_free(h);
-      return set_text(Comp { ...c, pend: raw }, raw);
+      return text_goes_on(set_text(Comp { ...c, pend: raw }, raw));
     }
     buf_push_byte(h, c.ch);
     c = inchar(c);
@@ -1052,6 +1052,15 @@ function read_text(c0: Comp, at: i32, lead: i32): Comp {
   buf_free(h);
   let text = normalize(c, raw, TEXT_BUFFER);
   return Comp { ...set_text(c, text), pending: -1, pend: [] };
+}
+
+// A text that ends in a backslash goes on in the next part of the script.
+// That is a GNU extension.
+function text_goes_on(c: Comp): Comp {
+  if (c.o.posix == POSIX_BASIC) {
+    bad_prog(c, "incomplete command");
+  }
+  return c;
 }
 
 function set_text(c: Comp, text: u8[]): Comp {
@@ -1582,7 +1591,10 @@ struct Inp { files: string[], next: i32, r: Reader, open: boolean, name: string,
 
 // The state of the run. The buffer of the open input and the read position
 // in it are fields of their own, as the reading of each line changes them.
-struct Run { ps: u8[], chomped: boolean, hold: u8[], hchomped: boolean, replaced: boolean, line: i64, end: i32, code: i32, got: boolean, ibuf: u8[], ipos: i32, ieof: boolean, apps: App[], ranges: i32[], rend: i64[], last_rx: i32, nosub: boolean[], outs: Out[], missing: boolean[], cur: i32, rfiles: RFile[], inp: Inp, bad: boolean }
+// `schomped` is the newline state of the spare line of GNU sed. A
+// substitution builds its result in that line and then exchanges it with the
+// pattern space, and `e` exchanges the two again.
+struct Run { ps: u8[], chomped: boolean, schomped: boolean, hold: u8[], hchomped: boolean, replaced: boolean, line: i64, end: i32, code: i32, got: boolean, ibuf: u8[], ipos: i32, ieof: boolean, apps: App[], ranges: i32[], rend: i64[], last_rx: i32, nosub: boolean[], outs: Out[], missing: boolean[], cur: i32, rfiles: RFile[], inp: Inp, bad: boolean }
 
 function initial_ranges(p: Prog): i32[] {
   let out: i32[] = [];
@@ -3007,7 +3019,7 @@ function run_shell(r: Run, cmd: u8[]): u8[] {
 function exec_command(p: Prog, own r: Run, cmd: Cmd): Run {
   if (cmd.text.len() == 0) {
     let out = shell(p, r, r.ps);
-    return Run { ...r, ps: chop(p, out), chomped: true };
+    return Run { ...r, ps: chop(p, out), chomped: r.schomped, schomped: r.chomped };
   }
   let out = shell(p, r, cmd.text);
   let cur = r.cur;
@@ -3178,6 +3190,9 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
   let prev = -1;
   let h: usize = 0;
   let did = false;
+  // GNU sed cuts the pattern space in place, without the spare line, when
+  // the first match is at one end and the replacement is empty.
+  let in_place = false;
   let groups = no_groups();
   let parts = by_parts(p, r);
   let part = part_at(ps, 0);
@@ -3218,6 +3233,9 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
       continue;
     }
     count += 1;
+    if (count == 1i64) {
+      in_place = sub.ops.len() == 0 && sub.nth <= 1i64 && (ms == 0 && !sub.global || me == len);
+    }
     prev = me;
     if (count >= sub.nth) {
       if (!did) {
@@ -3236,6 +3254,9 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
       }
     }
     start = if (ms == me) { me + 1 } else { me };
+  }
+  if (count > 0i64 && !in_place) {
+    r = Run { ...r, schomped: r.chomped };
   }
   if (!did) {
     return r;
@@ -3256,7 +3277,7 @@ function after_subst(p: Prog, own r0: Run, sub: Sub): Run {
   }
   if (sub.eval) {
     let out = shell(p, r, r.ps);
-    r = Run { ...r, ps: chop(p, out), chomped: true };
+    r = Run { ...r, ps: chop(p, out), chomped: r.schomped, schomped: r.chomped };
   }
   if (sub.print == 2) {
     r = output_ps(p, r, cur);
@@ -3318,7 +3339,12 @@ function debug_bytes(h: usize, t: u8[]): void {
 
 function debug_regex(h: usize, rx: Rx): void {
   buf_push_byte(h, 47);
-  debug_bytes(h, rx.src);
+  for b in rx.src {
+    if (b == b'/') {
+      buf_push_byte(h, 92);
+    }
+    debug_char(h, b as i32);
+  }
   buf_push_byte(h, 47);
 }
 
@@ -3829,7 +3855,7 @@ function main(): i32 {
     buf_push_bytes_range(outs[OUT_STDOUT].h, prog, 0, prog.len());
     std_call(outs[OUT_STDOUT], prog.len());
   }
-  let r = Run { ps: [], chomped: true, hold: [], hchomped: true, replaced: false, line: 0, end: END_NONE, code: 0, got: false, ibuf: [], ipos: 0, ieof: false, apps: [], ranges: initial_ranges(p), rend: zeros_i64(p.cmds.len()), last_rx: -1, nosub: p.rxs.map((x: Rx) => x.nosub), outs: outs, missing: falses(outs.len()), cur: OUT_STDOUT, rfiles: make_rfiles(p), inp: inp, bad: false };
+  let r = Run { ps: [], chomped: true, schomped: true, hold: [], hchomped: true, replaced: false, line: 0, end: END_NONE, code: 0, got: false, ibuf: [], ipos: 0, ieof: false, apps: [], ranges: initial_ranges(p), rend: zeros_i64(p.cmds.len()), last_rx: -1, nosub: p.rxs.map((x: Rx) => x.nosub), outs: outs, missing: falses(outs.len()), cur: OUT_STDOUT, rfiles: make_rfiles(p), inp: inp, bad: false };
   r = process(p, r);
   close_all(r);
   close_outputs(r);
