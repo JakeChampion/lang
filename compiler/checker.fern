@@ -25728,6 +25728,10 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
       return false;
     }
   }
+  // A break or a continue in a branch of the statement runs after the read.
+  if (lu_jumps_live(fx.noret, site.frames, site.frames.len() - 1, lu_jumps(st), aid.name, scope, "")) {
+    return true;
+  }
   return lu_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope);
 }
 
@@ -26630,6 +26634,9 @@ function lu_field_path_dead(fx: LuFn, site: LuSite, q: ast.ExprIdent, field: str
         return true;
       }
     }
+  }
+  if (lu_jumps_live(fx.noret, site.frames, site.frames.len() - 1, lu_jumps(inner.stmts[inner.idx]), q.name, scope, field)) {
+    return false;
   }
   return !lu_path_live_from(fx.noret, site.frames, site.frames.len() - 1, q.name, scope, field);
 }
