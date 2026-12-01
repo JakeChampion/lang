@@ -31,6 +31,7 @@ func chgrpCases(t *testing.T) []invocation {
 	spec("by number", "1")
 	spec("forced numeric", "+1")
 	spec("hex is not a number", "0x10")
+	spec("the gid_t sentinel", "4294967295")
 	spec("past the sentinel", "4294967296")
 	spec("leading zeros are decimal", "007")
 	spec("a trailing space is a fault", "1 ")
@@ -75,6 +76,21 @@ func chgrpCases(t *testing.T) []invocation {
 	tree("reference verbose", "--reference=d", "-v", "f")
 	tree("reference is not there", "--reference=nope", "f")
 	tree("reference with a spec operand", "--reference=d", "daemon", "f")
+
+	tree("f prefix is from", "--f", "daemon", "f")
+	tree("from that cannot match", "--from=root:daemon", "-v", "daemon", "f")
+	tree("from that cannot match, changes", "--from=root:daemon", "-c", "daemon", "f")
+	tree("from that cannot match, quiet", "--from=root:daemon", "daemon", "f")
+	tree("from group only that cannot match", "--from=:daemon", "-v", "daemon", "f")
+	tree("from user only", "--from=root", "-v", "daemon", "f")
+	tree("from empty matches everything", "--from=", "-v", "daemon", "f")
+	tree("from with an unknown user", "--from=zzznope", "-v", "daemon", "f")
+	tree("from with an unknown group", "--from=:zzznope", "-v", "daemon", "f")
+	tree("from with a dot", "--from=root.daemon", "-v", "daemon", "f")
+	tree("from with the gid_t sentinel", "--from=:4294967295", "-v", "daemon", "f")
+	tree("from as two arguments", "--from", "root", "-v", "daemon", "f")
+	tree("from and reference together", "--from=root", "--reference=d", "-v", "f")
+	tree("from recursive", "-R", "--from=root:daemon", "-v", "daemon", "d")
 
 	return cases
 }

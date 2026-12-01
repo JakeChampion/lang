@@ -27,6 +27,19 @@ function main(): i32 { return (pick(3u64, 9u64, 1u64) + pick(3u64, 9u64, 2u64)) 
 `,
 		want:   map[string][]string{"x86-64-linux": {`cmovn?eq`}, "arm64-linux": {`csel`}},
 		forbid: map[string][]string{"x86-64-linux": {`xorq`}, "arm64-linux": {`eor`}}},
+	{name: "select_run_tests_once", fn: "pick_two", exit: 99, src: `
+@noinline function pick_two(x: u64, y: u64, c: u64): (u64, u64) {
+    let keep = 0u64 - (c & 1u64);
+    return (x ^ (x ^ y) & keep, y ^ (y ^ x) & keep);
+}
+function main(): i32 {
+    let (a, b) = pick_two(3u64, 9u64, 1u64);
+    let (p, q) = pick_two(3u64, 9u64, 2u64);
+    return (a + b * 2u64 + p * 4u64 + q * 8u64) as i32;
+}
+`,
+		want:   map[string][]string{"x86-64-linux": {`(?s)cmov.*cmov`}, "arm64-linux": {`(?s)csel.*csel`}},
+		forbid: map[string][]string{"x86-64-linux": {`(?s)testq.*testq`}, "arm64-linux": {`(?s)cmp .*cmp `}}},
 	{name: "shift_in_operand_home", fn: "pack", exit: 38, src: `
 @noinline function pack(a: u64, b: u64, c: u64): u64 {
     return (a & 255u64) << 16 | (b & 255u64) << 8 | c;
