@@ -10613,6 +10613,9 @@ function ssa_str_marks(op: string, s: asmcore.EmitState): asmcore.EmitState {
   if (asmcore.ssa_host_need(op) != "") {
     return s.need("heap").need(asmcore.ssa_host_need(op));
   }
+  if (asmcore.ssa_host_fd(op)) {
+    return s.need("heap").need("reader").need(op);
+  }
   if (asmcore.ssa_host_bare(op)) {
     return s.need(op);
   }
@@ -11775,6 +11778,7 @@ function ssa_widening_mul(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): 
   return s.write("    " + mnem + " " + ssa_operand(reg_of, y, s) + "\n");
 }
 
+// `first`: the select starts its run, so it makes the flags that the run reads.
 struct SelectCond { fu: SsaFuse, first: boolean }
 
 // Whether the instruction at ii is a select that takes the flags of the compare
@@ -11784,12 +11788,12 @@ function ssa_feeds_select(fr: SsaFrame, blk: ssa.SBlock, ii: i32): boolean {
 }
 
 function ssa_select_fuse(fv: FuseView, blk: ssa.SBlock, ii: i32): SelectCond {
-  let none = SelectCond { fu: ssa_no_fuse(), first: false };
   if (!ssa.select_at(blk, ii)) {
-    return none;
+    return SelectCond { fu: ssa_no_fuse(), first: true };
   }
   let c = blk.insts[ii].args[0];
   let run = ssa.select_run(blk, ii);
+  let none = SelectCond { fu: ssa_no_fuse(), first: ii == run[0] };
   if (run[0] < 1 || fv.uses[c] != run[1] - run[0]) {
     return none;
   }
@@ -11816,7 +11820,7 @@ function ssa_select(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, sc: SelectCond,
       s = ssa_fused_test_emit(fr, reg_of, sc.fu, "", s);
     }
     cc = ir_cmp_jcc(sc.fu.tag, true);
-  } else {
+  } else if (sc.first) {
     s = ssa_read(reg_of, ins.args[0], "%r11", s);
     let c = ssa_src(reg_of, ins.args[0], "%r11");
     s = ssa_test_rr(s, 64, c, c);
@@ -13417,7 +13421,7 @@ function ssa_emit_tail_call(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, pos: so
   }
   s = ssa_parallel_moves(srcs, dsts, asmcore.ssa_x0_forget(s));
   if (pos.line > 0) {
-    s = asmcore.ssa_line_loc(ssa.SInst { ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col }, s);
+    s = asmcore.ssa_line_loc(ssa.SInst { ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false }, s);
   }
   return ssa_emit_exit(fr, s, target);
 }
@@ -13775,46 +13779,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    call __fn___fern_sysctl\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need("sysctl");
-  } else if (o.kind_tag == ir.K_FD_FSYNC) {
-    s = s.write("    call __fn___fern_fd_fsync\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_fsync");
-  } else if (o.kind_tag == ir.K_FD_FDATASYNC) {
-    s = s.write("    call __fn___fern_fd_fdatasync\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_fdatasync");
-  } else if (o.kind_tag == ir.K_FD_SYNCFS) {
-    s = s.write("    call __fn___fern_fd_syncfs\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_syncfs");
-  } else if (o.kind_tag == ir.K_FD_DROP_CACHE) {
-    s = s.write("    popq %rdx\n    popq %rsi\n    popq %rdi\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_fd_drop_cache\n    addq $24, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_drop_cache");
-  } else if (o.kind_tag == ir.K_SYNC) {
-    s = s.write("    call __fn___fern_sync\n    pushq %rax\n");
-    s = s.need("sync");
-  } else if (o.kind_tag == ir.K_FD_STAT) {
-    s = s.write("    call __fn___fern_fd_stat\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_stat");
-  } else if (o.kind_tag == ir.K_FD_DUP_ONTO) {
-    s = s.write("    popq %rsi\n    popq %rdi\n    pushq %rsi\n    pushq %rdi\n");
-    s = s.write("    call __fn___fern_fd_dup_onto\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_dup_onto");
-  } else if (o.kind_tag == ir.K_FD_FLAGS) {
-    s = s.write("    call __fn___fern_fd_flags\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("reader");
-    s = s.need("fd_flags");
   } else if (o.kind_tag == ir.K_READER_FROM_FD) {
     s = s.write("    call __fn___fern_reader_from_fd\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");

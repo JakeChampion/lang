@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -21,12 +20,7 @@ func androidSource(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The probe is a user program, so its clock reads go through std/clock
-	// rather than the stdlib-only builtin.
-	if !strings.Contains(src, "monotonic_ns(") {
-		t.Fatal("std/android no longer reads the monotonic clock; update androidSource")
-	}
-	return "import \"std/clock\";\n" + strings.ReplaceAll(src, "monotonic_ns(", "clock.monotonic_nanos(")
+	return e2eharness.StdlibAsProgram(t, src)
 }
 
 // A step that asks for the next frame between a vsync and its Vsync event

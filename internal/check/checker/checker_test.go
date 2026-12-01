@@ -3101,16 +3101,21 @@ function main(): i32 { let a: i32[] = [1]; return a.first(); }`); err != nil {
 	}
 }
 
-func TestNestedArrayReceiverRejected(t *testing.T) {
-	err := checkSource(t, `function (xs: T[][]) flat(): i32 { return xs.len(); }`)
+func TestNestedArrayReceiver(t *testing.T) {
+	const decl = `function (xss: T[][]) flat(): T[] { let out: T[] = []; for xs in xss { for x in xs { out = out.append(x); } } return out; }
+`
+	if err := checkSource(t, decl+`function main(): i32 { let g: i32[][] = [[1]]; let f: i32[] = g.flat(); return f.len(); }`); err != nil {
+		t.Errorf("a list of lists should take the method, got: %v", err)
+	}
+	err := checkSource(t, decl+`function main(): i32 { let g: i32[] = [1]; return g.flat().len(); }`)
 	if err == nil {
-		t.Fatal("expected error for nested-array receiver")
+		t.Fatal("expected an error for a receiver that is not a list of lists")
 	}
-	if !strings.Contains(err.Error(), "nested array/slice element") {
-		t.Errorf("want the nested-element reason, got: %v", err)
+	if !strings.Contains(err.Error(), `no method "flat" on i32[]`) || !strings.Contains(err.Error(), "is declared for T[][]") {
+		t.Errorf("want E043 with the declared receiver, got: %v", err)
 	}
-	if strings.Contains(err.Error(), "cannot find") {
-		t.Errorf("rejected receiver must still be hoisted for the body walk, got: %v", err)
+	if strings.Contains(err.Error(), "E040") {
+		t.Errorf("a refused receiver must not also report an uninferred type parameter, got: %v", err)
 	}
 }
 

@@ -1090,10 +1090,10 @@ function is_generic_array_method(fd: ast.FuncDecl): boolean {
   if (fd.receiver_name.len() == 0) {
     return false;
   }
-  return parser.looks_type_var(parser.array_method_element(fd.receiver_type));
+  return parser.array_method_var(fd.receiver_type).len() > 0;
 }
 
-// The element type var leads, so a folded call's key starts with the element type.
+// The type var of the receiver leads, so the key of a folded call starts with its binding.
 function array_fold_type_params(fd: ast.FuncDecl, elem: string): (string[], string[]) {
   let tps: string[] = [elem + ""];
   let bounds: string[] = [""];
@@ -1133,7 +1133,7 @@ pub function register_array_method_generics(mod: parser.Module): parser.Module {
       }
       out = out.append(ast.FuncDecl { ...fd, name: parser.concrete_array_method_name(fd.receiver_type, fd.name), receiver_name: "", receiver_type: "", params: params });
     } else if (is_generic_array_method(fd)) {
-      let (tps, bounds) = array_fold_type_params(fd, parser.array_method_element(fd.receiver_type));
+      let (tps, bounds) = array_fold_type_params(fd, parser.array_method_var(fd.receiver_type));
       let nparams: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: fd.receiver_name, type_name: fd.receiver_type, own: fd.receiver_own, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
       for j in 0..fd.params.len() {
         nparams = nparams.append(fd.params[j]);

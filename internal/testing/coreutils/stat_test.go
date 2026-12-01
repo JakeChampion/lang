@@ -311,6 +311,7 @@ func statCases(t *testing.T) []invocation {
 	}
 	for _, name := range []string{"t-epoch", "t-whole", "t-frac", "t-neg", "t-neg-frac"} {
 		add("time-prec-"+name, "-c", "[%.0Y][%.1Y][%.3Y][%.9Y][%.10Y][%.20Y]", name)
+		add("time-bare-prec-"+name, "-c", "[%.X][%.Y][%.Z][%3.Y][%25.Y][%-25.Y][%025.Y][%+.Y]", name)
 	}
 	add("time-sign-flags", "-c", "[%+Y][% Y][%+X][% X]", "t-whole")
 	add("time-sign-flags-negative", "-c", "[%+Y][% Y]", "t-neg")
@@ -520,6 +521,16 @@ func statCases(t *testing.T) []invocation {
 	add("fs-hex-grid", "-f", "-c", "[%#t][%10t][%-10i][%#i][%.12i][%08S]", ".")
 	add("fs-type-name", "-f", "-c", "%T", ".")
 	add("fs-type-name-widths", "-f", "-c", "[%12T][%-12T][%.3T]", ".")
+	add("bare-prec-of-numbers-and-names", "-c", "[%.s][%.a][%.n][%.h][%.d]", "f")
+	add("bare-prec-printf", "--printf", "[%.Y][%.s]\\n", "t-split")
+	for _, spec := range []string{"%5", "%-", "%.", "%.3", "%5.2", "%0", "% ", "%+", "%#", "%'", "x%5", "%n %."} {
+		add("directive-ends-early-"+spec, "-c", spec, "f")
+		add("directive-ends-early-printf-"+spec, "--printf", spec, "f")
+		add("directive-ends-early-fs-"+spec, "-f", "-c", spec, ".")
+	}
+	for _, spec := range []string{"%H", "%L", "%5H", "%.H", "%-L", "%Hq"} {
+		add("modifier-ends-early-"+spec, "-c", spec, "f")
+	}
 	add("fs-type-name-dev", "-f", "-c", "%t|%T", "/dev")
 	stableFS := "/dev"
 	if runtime.GOOS == "linux" {

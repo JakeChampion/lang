@@ -161,6 +161,32 @@ func TestStdErrnoFromHostMatches(t *testing.T) {
 	}
 }
 
+func TestStdErrnoTextMatches(t *testing.T) {
+	b, err := literate.ReadFile("../../stdlib/std/errno.fern")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	texts := fernStrings(t, src, "__texts")
+	darwinTexts := fernStrings(t, src, "__darwin_texts")
+	if len(texts) != len(Table) || len(darwinTexts) != len(Table) {
+		t.Fatalf("std/errno's text tables have %d and %d rows, Table has %d — regenerate with `go run ./internal/tables/strerror/gen_selfhost_lists`", len(texts), len(darwinTexts), len(Table))
+	}
+	for i, e := range Table {
+		if texts[i] != e.Text {
+			t.Errorf("row %d (%s): std/errno says %q, Table says %q", i, e.Name, texts[i], e.Text)
+		}
+		if want := e.TextFor(Darwin); darwinTexts[i] != want {
+			t.Errorf("row %d (%s) on darwin: std/errno says %q, Table says %q", i, e.Name, darwinTexts[i], want)
+		}
+	}
+	for _, prefix := range []string{UnknownPrefix, DarwinUnknownPrefix} {
+		if !strings.Contains(src, `return "`+prefix+`" + n.to_string();`) {
+			t.Errorf("std/errno's text does not build %q and the number", prefix)
+		}
+	}
+}
+
 func TestSelfHostUnknownPrefixMatches(t *testing.T) {
 	src := readSelfHost(t)
 	m := regexp.MustCompile(`(?s)pub function strerror_unknown_prefix\(t: string\): string \{.*?if \(t == "arm64-darwin"\) \{\s*return "([^"]*)";\s*\}\s*return "([^"]*)";`).FindStringSubmatch(src)
