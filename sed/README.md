@@ -166,6 +166,17 @@ the result that POSIX gives:
 - With `\+` in place of the interval in that script, GNU sed 4.9 does not
   terminate. The port gives the same result as for the interval.
 
+These differences come from the `M` flag with `-z` (#18152). With `-z`, such
+a regex matches in one part of the pattern space at a time. A NUL divides
+two parts:
+
+- GNU sed tests an address with its dfa, where a match can go across a NUL.
+  For `sed -z -n 'N;/b.b/Mp'` on `b`, NUL, `b`, NUL, GNU sed 4.9 prints the
+  pattern space and the port prints nothing. The `s` command agrees.
+- When `-z` comes after the script, GNU sed 4.9 has two more effects. A regex
+  that is only `^` or only `$` does not match at a newline. A regex also does
+  not match when no newline-delimited line of the pattern space matches it.
+
 These differences come from the output and from WASI:
 
 - With `--debug`, a write error on standard output can give a different

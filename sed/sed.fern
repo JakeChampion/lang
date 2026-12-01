@@ -661,7 +661,8 @@ function compile_rx(c: Comp, pat: u8[], icase: boolean, multi: boolean, refs: i3
     return (Comp { ...c, rxs: c.rxs.append(Rx { re: empty, empty: true, nosub: false, src: [], icase: false, multi: false }) }, idx);
   }
   let text = normalize(c, pat, TEXT_REGEX);
-  let syntax = bre.Syntax { ...bre.sed_syntax(c.o.extended, icase, multi, c.o.posix == POSIX_BASIC), utf8: c.o.utf8 };
+  // A newline is not an anchor for the M flag when -z comes before the regex.
+  let syntax = bre.Syntax { ...bre.sed_syntax(c.o.extended, icase, multi, c.o.posix == POSIX_BASIC), newline_anchor: multi && !c.o.zero, utf8: c.o.utf8 };
   let re = bre.bre_compile_bytes_syntax(text, syntax);
   if (re.err.len() > 0) {
     bad_prog(c, re.err);
@@ -2416,6 +2417,59 @@ function join(a: u8[], delim: i32, b: u8[]): u8[] {
 // ---------------------------------------------------------------------------
 // Addresses
 
+// With -z, a regex with the M flag matches in one part of the pattern space
+// at a time. A NUL divides two parts. `text` holds the bytes from `lo` to
+// `hi`, and it is the pattern space when `lo` is 0.
+struct Part { lo: i32, hi: i32, text: u8[] }
+
+function part_at(ps: u8[], lo: i32): Part {
+  let k = __memchr_bytes(ps, 0, lo);
+  let hi = if (k < 0) { ps.len() } else { k };
+  if (lo == 0) {
+    return Part { lo: 0, hi: hi, text: ps };
+  }
+  return Part { lo: lo, hi: hi, text: ps.slice(lo, hi) };
+}
+
+// by_parts tells if the regex that resolve_rx gave matches one part at a
+// time.
+function by_parts(p: Prog, r: Run): boolean {
+  return p.o.zero && p.rxs[r.last_rx].multi;
+}
+
+function part_match(re: bre.Bre, part: Part, from: i32, groups: boolean): bre.BreMatch {
+  let lo = part.lo;
+  if (!groups) {
+    let (fs, fe) = re.search_from_bytes(part.text, from, part.hi - lo);
+    if (fs < 0) {
+      return no_groups();
+    }
+    return bre.BreMatch { matched: true, end: fe + lo, starts: [fs + lo], ends: [fe + lo] };
+  }
+  let m = re.search_groups_bytes(part.text, from, part.hi - lo);
+  if (!m.matched || lo == 0) {
+    return m;
+  }
+  let moved = (x: i32) => if (x < 0) { x } else { x + lo };
+  return bre.BreMatch { matched: true, end: m.end + lo, starts: m.starts.map(moved), ends: m.ends.map(moved) };
+}
+
+// part_search gives the leftmost match that starts at or after `start`, in
+// the part `at` or in a part after it. It also gives the part of the match.
+function part_search(re: bre.Bre, ps: u8[], at: Part, start: i32, groups: boolean): (Part, bre.BreMatch) {
+  let part = if (start > at.hi) { part_at(ps, start) } else { at };
+  let from = start - part.lo;
+  while (true) {
+    let m = part_match(re, part, from, groups);
+    if (m.matched || part.hi == ps.len()) {
+      return (part, m);
+    }
+    part = part_at(ps, part.hi + 1);
+    from = 0;
+  }
+  return (part, no_groups());
+}
+
 function resolve_rx(p: Prog, own r: Run, idx: i32): (Run, bre.Bre) {
   if (!p.rxs[idx].empty) {
     if (r.last_rx == idx) {
@@ -2437,6 +2491,10 @@ function match_one(p: Prog, own r: Run, a: Addr): (Run, boolean) {
   }
   if (a.kind == A_RE) {
     let rr: (Run, bre.Bre) = resolve_rx(p, r, a.rx);
+    if (by_parts(p, rr.0)) {
+      let found = part_search(rr.1, rr.0.ps, part_at(rr.0.ps, 0), 0, false).1.matched;
+      return (rr.0, found);
+    }
     let hit = rr.1.search_range_bytes(rr.0.ps, 0, rr.0.ps.len());
     return (rr.0, hit);
   }
@@ -2857,7 +2915,9 @@ function shell(p: Prog, r: Run, cmd: u8[]): u8[] {
 }
 
 function run_shell(r: Run, cmd: u8[]): u8[] {
-  let text = unsafe { string_from_bytes_unchecked(cmd) };
+  // The shell gets a C string, which stops at the first NUL.
+  let nul = __memchr_bytes(cmd, 0, 0);
+  let text = unsafe { string_from_bytes_unchecked(if (nul < 0) { cmd } else { cmd.slice(0, nul) }) };
   let pp = match (pipe()) {
     Ok(made) => made,
     Err(e) => {
@@ -3053,11 +3113,21 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
   let h: usize = 0;
   let did = false;
   let groups = no_groups();
+  let parts = by_parts(p, r);
+  let part = part_at(ps, 0);
   while (start <= len) {
     let m = groups;
     let ms = -1;
     let me = -1;
-    if (sub.refs > 0) {
+    if (parts) {
+      let pm = part_search(re, ps, part, start, sub.refs > 0);
+      part = pm.0;
+      m = pm.1;
+      if (m.matched) {
+        ms = m.starts[0];
+        me = m.ends[0];
+      }
+    } else if (sub.refs > 0) {
       m = re.search_groups_bytes(ps, start, len);
       if (m.matched) {
         ms = m.starts[0];
@@ -3072,7 +3142,7 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
       break;
     }
     if (p.debug && prev == -1) {
-      trace_registers(p, r, re, ps, ms, me);
+      trace_registers(p, r, re, ps, ms, me, parts);
     }
     if (ms == me && ms == prev) {
       start = ms + 1;
@@ -3514,8 +3584,8 @@ function trace_after(p: Prog, r: Run, pc: i32, cmd: Cmd): void {
 
 // trace_registers writes the groups of the first match of s, up to the
 // first group that did not take part.
-function trace_registers(p: Prog, r: Run, re: bre.Bre, ps: u8[], ms: i32, me: i32): void {
-  let m = re.search_groups_bytes(ps, 0, ps.len());
+function trace_registers(p: Prog, r: Run, re: bre.Bre, ps: u8[], ms: i32, me: i32, parts: boolean): void {
+  let m = if (parts) { part_search(re, ps, part_at(ps, 0), 0, true).1 } else { re.search_groups_bytes(ps, 0, ps.len()) };
   let h = r.outs[OUT_STDOUT].h;
   let before = buf_len(h);
   buf_push(h, "MATCHED REGEX REGISTERS\n");
