@@ -103,6 +103,7 @@ an_array_of_generic_struct_literals_takes_the_float_instance 0
 an_at_binding_binds_its_own_alternative              0
 an_empty_map_arm_takes_the_type_of_the_other_arm     0
 an_empty_map_takes_the_type_of_its_first_use         0
+an_enum_of_structs_holds_each_struct_in_its_own_box  0
 an_impl_for_one_instance_of_a_generic_struct         0
 an_import_named_like_a_scalar_type                   0
 an_imported_module_does_not_see_the_programs_variants 0

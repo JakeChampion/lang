@@ -388,6 +388,9 @@ func (f *formatter) formatConstDecl(cd *ast.ConstDecl) {
 func (f *formatter) formatEnumDecl(ed *ast.EnumDecl) {
 	f.writeDeriveAttr(ed.Derives)
 	f.writeMustConsumeAttr(ed.MustConsume)
+	if ed.Try {
+		f.b.WriteString("@try\n")
+	}
 	if ed.PackageScoped {
 		f.b.WriteString("pub(package) ")
 	} else if ed.Public {

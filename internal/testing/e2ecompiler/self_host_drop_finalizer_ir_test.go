@@ -109,6 +109,32 @@ function main(): i32 {
     return 0;
 }
 `, "len 2\nfield 3\npayload 4\nreturned 5\ndrop 1\ndrop 2\ndrop 3\ndrop 4\ndrop 5"},
+	{"enum-of-structs", `import "core/mem";
+import "std/i32";
+struct W { n: i32 }
+impl mem.Drop for W {
+    function (self: Self) drop(): void { print("drop W " + self.n.to_string()); }
+}
+struct V { s: string }
+enum Carried { Wrap(W), Other(V) }
+struct Note { text: string }
+struct Memo { text: string }
+enum Tagged { Note(Note), Memo(Memo) }
+impl mem.Drop for Tagged {
+    function (self: Self) drop(): void { print("drop Tagged"); }
+}
+@noinline function carried(n: i32): Carried { if (n > 0) { return Wrap(W { n: n }); } return Other(V { s: "v" }); }
+@noinline function tagged(n: i32): Tagged { if (n > 0) { return Note(Note { text: "a" }); } return Memo(Memo { text: "b" }); }
+function main(): i32 {
+    let cs: Carried[] = [carried(1), carried(0), carried(2)];
+    for c in cs {
+        match (c) { Wrap(w) => { print("wrap " + w.n.to_string()); }, Other(v) => { print("other " + v.s); } }
+    }
+    let ts: Tagged[] = [tagged(1), tagged(0)];
+    print("tagged " + ts.len().to_string());
+    return 0;
+}
+`, "wrap 1\nother v\nwrap 2\ntagged 2\ndrop W 1\ndrop W 2\ndrop Tagged\ndrop Tagged"},
 	{"static-constant-and-alias", `import "core/mem";
 import "std/i32";
 struct W { n: i32 }

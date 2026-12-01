@@ -3196,6 +3196,9 @@ function print_enum_decl(ed: parser.EnumDecl, structs: ast.StructDecl[], d0: i32
   if (ed.must_consume) {
     out += "@must_consume\n";
   }
+  if (ed.try_marker) {
+    out += "@try\n";
+  }
   if (ed.is_pub) {
     out += "pub ";
   }
