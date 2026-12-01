@@ -60,7 +60,9 @@ function is_closed(st: Result[FileStat, IoError]): boolean {
 pub function stdopen(): void {
   if (is_closed(stdin().stat())) {
     match (open_writer_with("/dev/full", 0)) {
-      Ok(w) => stand_in_writer(w),
+      Ok(w) => {
+        stand_in_writer(w);
+      },
       Err(_) => {
         if let Ok(w) = open_writer_with("/dev/null", 0) {
           stand_in_writer(w);
