@@ -1,3 +1,4 @@
+import "std/errno";
 import "std/string";
 import "std/array";
 import "std/i32";
@@ -1271,15 +1272,15 @@ function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Pie
     exit(127);
   }
   if (pid < 0) {
-    fail(so, "fork system call failed: " + gnu.exec_errno_text(-pid), 1);
+    fail(so, "fork system call failed: " + errno.text(-pid), 1);
   }
   p.r.close();
   ep.w.close();
-  let errno = exec_errno(ep.r);
+  let en = exec_errno(ep.r);
   ep.r.close();
-  if (errno != 0) {
+  if (en != 0) {
     proc_waitpid_status(pid);
-    fail(so, "failed to run command: \"" + prog + " -c " + s.command + "\": " + gnu.exec_errno_text(errno), 1);
+    fail(so, "failed to run command: \"" + prog + " -c " + s.command + "\": " + errno.text(en), 1);
   }
   return Piece { w: p.w, pid: pid };
 }
@@ -1337,7 +1338,7 @@ function piece_wait(s: Settings, so: io_buffered.BufWriter, name: string, pid: i
 function reap(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): void {
   let st = proc_waitpid_status(pid);
   if (st < 0) {
-    fail(so, "waiting for child process: " + gnu.exec_errno_text(-st), 1);
+    fail(so, "waiting for child process: " + errno.text(-st), 1);
   }
   let sig = st & 127;
   if (sig != 0 && sig != sig_pipe()) {

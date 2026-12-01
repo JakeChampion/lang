@@ -5,7 +5,7 @@ Status: [reference] the typed lowering from checked source to semantic values, t
 Part of #8920's self-hosted typed-IR ownership migration, the "typed frontend
 import" step of the [cutover plan](SELFHOST-TYPED-OWNERSHIP-CUTOVER.md).
 `compiler/semsource.fern` produces an `ssasem.Func` from a checked
-`parser.FuncDecl` and the checker's function scope. It is the first
+`ast.FuncDecl` and the checker's function scope. It is the first
 self-hosted producer of the pre-RC representation; until it existed every
 `ssasem` graph was hand-built in a test.
 

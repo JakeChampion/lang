@@ -1,5 +1,6 @@
 import "../lexer";
 import "../parser";
+import "../ast";
 import "../returninfer";
 import "../defaultargs";
 import "./rundriver";
@@ -10,8 +11,8 @@ import "../ircore";
 import "../semlower";
 import "../util";
 
-function slice_funcs(fs: parser.FuncDecl[], lo: i32, hi: i32): parser.FuncDecl[] {
-  let out: parser.FuncDecl[] = [];
+function slice_funcs(fs: ast.FuncDecl[], lo: i32, hi: i32): ast.FuncDecl[] {
+  let out: ast.FuncDecl[] = [];
   for i in lo..hi {
     out = out.append(fs[i]);
   }
@@ -26,7 +27,7 @@ function slice_cache(c: irtables.LowerResult[], lo: i32, hi: i32): irtables.Lowe
   return out;
 }
 
-function with_funcs(m: parser.Module, fs: parser.FuncDecl[]): parser.Module {
+function with_funcs(m: parser.Module, fs: ast.FuncDecl[]): parser.Module {
   return parser.Module {
     funcs: fs,
     structs: m.structs,

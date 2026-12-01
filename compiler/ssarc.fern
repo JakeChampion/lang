@@ -1019,9 +1019,10 @@ function deferring(r: irtables.LowerState): boolean {
   return r.name.ends_with("$late");
 }
 
-// Whether a value of `t` can hold a value of `t`. The data then sets the
-// depth of the release, and the type does not. A function value or a `dyn`
-// value can hold each type.
+// Whether the release of a value of `t` can run the release of a value of `t`
+// inside it. The data then sets the depth of the release, and the type does
+// not. A function value or a `dyn` value can hold each type. A child that the
+// loop of the chain drop takes uses no call, so it does not count.
 function recursive(t: typeinfo.Type, f: ssasem.Func): boolean {
   if (named(t) == "") {
     return false;
@@ -1055,8 +1056,11 @@ function fields_reach(t: typeinfo.Type, target: typeinfo.Type, f: ssasem.Func, o
     }
     seen = Visited { ...seen, enums: seen.enums.append(at) };
     for v in f.enums[at].variants {
-      for field in v.fields {
-        let got = type_reaches(field.ty, target, f, seen);
+      for i in 0..v.fields.len() {
+        if (in_chain_loop(v, i, t, f)) {
+          continue;
+        }
+        let got = type_reaches(v.fields[i].ty, target, f, seen);
         if (got.found) {
           return got;
         }
@@ -1065,6 +1069,15 @@ function fields_reach(t: typeinfo.Type, target: typeinfo.Type, f: ssasem.Func, o
     }
   }
   return Reach { found: false, seen: seen };
+}
+
+// Whether the loop of the chain drop of `t` takes field `i` of variant `v`:
+// the next node, or a child that waits on the stack of the loop.
+function in_chain_loop(v: semrecords.Variant, i: i32, t: typeinfo.Type, f: ssasem.Func): boolean {
+  if (!semtypes.equal(v.fields[i].ty, t) || ssasem.niche_option(f, t) || !self_tail_enum(t, f)) {
+    return false;
+  }
+  return i == self_tail_field(v, t) || holds(waiting_fields(v, t), i);
 }
 
 function type_reaches(t: typeinfo.Type, target: typeinfo.Type, f: ssasem.Func, own seen: Visited): Reach {
@@ -2636,7 +2649,7 @@ function reuse_construct(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SI
         r = emit(r, ir.op_load_local(ins.result));
         if (util.index_of_i32(k.late[at], ins.args[ki]) >= 0) {
           r = emit(r, ir.op_load_local(k.donors[at]));
-          r = field_get(r, f, ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: ins.args[ki], args: [k.donors[at]], imm: ki, str: "" });
+          r = field_get(r, f, ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: ins.args[ki], args: [k.donors[at]], imm: ki, str: "", counted: false });
           if (ssasem.counted(f, fields[ki].ty)) {
             r = emit(r, ir.op_call_direct("__fern_rc_inc", 1));
           }
@@ -3913,7 +3926,7 @@ function send_map(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func):
   r = send_map_slot(r, key, kt);
   r = send_map_slot(r, val, vt);
   let fh = ssasem.Func { ...f, values: [t, typeinfo.t_i32(), t, kt, vt, keys_t, vals_t, typeinfo.t_i32()] };
-  let put = ssa.SInst { ir_kind: 0, kind_tag: ssasem.map_insert(), result: out, args: [out, key, val], imm: 0, str: "" };
+  let put = ssa.SInst { ir_kind: 0, kind_tag: ssasem.map_insert(), result: out, args: [out, key, val], imm: 0, str: "", counted: false };
   r = emit(r, ir.op_load_local(0));
   r = emit(r, ir.op_call_direct("__map_len_impl", 1));
   r = emit(r, ir.op_const_i32(routed_key_tag(kt)));

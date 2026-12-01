@@ -272,7 +272,7 @@ function assert_buf_end(): i32 {
   return 5;
 }
 
-pub struct Bre { shift: Shift, insts: Inst[], classes: u8[], ngroups: i32, nmarks: i32, backref: boolean, err: string, newline_anchor: boolean, anchor_byte: i32, no_dfa: boolean, buf_anchor: boolean, first: u8[], empty_ok: boolean, pre: u8[], pre_bol: boolean, pre_eol: boolean, literal: boolean, alts: u8[][], seen0: i32[], dfa: DfaCache, bclass: u8[], reps: i32[], cx_lo: boolean, cx_nl: boolean, cx_word: boolean, icase: boolean, sparse: boolean, few_paths: boolean, masks: u8[], mb_word: boolean, words: i32[], mb_starts: boolean, gate: Bre[], upfold: boolean }
+pub struct Bre { shift: Shift, insts: Inst[], classes: u8[], ngroups: i32, nmarks: i32, backref: boolean, err: string, newline_anchor: boolean, anchor_byte: i32, no_dfa: boolean, buf_anchor: boolean, first: u8[], empty_ok: boolean, pre: u8[], pre_bol: boolean, pre_eol: boolean, literal: boolean, alts: u8[][], seen0: i32[], dfa: DfaCache, bclass: u8[], reps: i32[], cx_lo: boolean, cx_nl: boolean, cx_word: boolean, icase: boolean, sparse: boolean, few_paths: boolean, masks: u8[], mb_word: boolean, words: i32[], mb_starts: boolean, gate: Bre[], gate_lax: boolean, upfold: boolean }
 
 // The syntax of a pattern. `extended` selects ERE. `gnu_ops` gives the GNU
 // operators: \+, \? and \| in BRE, and \w, \W, \s, \S, \b, \B, \<, \>, \`
@@ -423,7 +423,7 @@ function nd_assert(): i32 {
 // `gap` tells that the dfa and the regex of GNU sed take a different set for
 // an atom, and
 // `vague` that the dfa cannot read the bracket in parse.
-struct P { pat: Input, i: i32, nodes: Node[], classes: u8[], ngroups: i32, done: i32, err: string, emacs: boolean, ext: boolean, icase: boolean, gnu: boolean, inv_dup: boolean, multiline: boolean, no_empty: boolean, dot_not_null: boolean, utf8: boolean, gnulib: boolean, rtabs: i32[], folds: Folds, wide: i32[], gate: boolean, gap: boolean, vague: boolean, hard: boolean, bufs: boolean, units: i32[], chains: i32[] }
+struct P { pat: Input, i: i32, nodes: Node[], classes: u8[], ngroups: i32, done: i32, err: string, emacs: boolean, ext: boolean, icase: boolean, gnu: boolean, inv_dup: boolean, multiline: boolean, no_empty: boolean, dot_not_null: boolean, utf8: boolean, gnulib: boolean, rtabs: i32[], folds: Folds, wide: i32[], gate: boolean, gap: boolean, vague: boolean, hard: boolean, bufs: boolean, units: i32[], chains: i32[], dots: i32[] }
 
 function group_bit(n: i32): i32 {
   return 1 << n - 1;
@@ -824,11 +824,17 @@ function any_table(p0: P): (P, i32) {
 // encoding, and a set of characters is an alternation of byte ranges. A
 // byte that starts no character matches only itself, outside a bracket.
 
-// utf8_at decodes the character at byte k of s, before `hi`. It gives the
-// code point and the length, or -1 and 1 for a byte that starts no
-// character.
-// fern-lint: allow cyclomatic-complexity
+// utf8_at decodes the character at byte k of s, before `hi`, as the mbrtowc
+// of the libc of GNU sed does. It gives the code point and the length, or
+// -1 and 1 for a byte that starts no character.
 function utf8_at(s: Input, k: i32, hi: i32): (i32, i32) {
+  return utf8_read(s, k, hi, libc_ctype.long_utf8());
+}
+
+// utf8_read decodes UTF-8. With `long` it reads the first form of UTF-8
+// also: a character has to 6 bytes, and a code point goes to 0x7fffffff.
+// fern-lint: allow cyclomatic-complexity
+function utf8_read(s: Input, k: i32, hi: i32, long: boolean): (i32, i32) {
   let b0 = s.at(k);
   if (b0 < 128) {
     return (b0, 1);
@@ -849,9 +855,20 @@ function utf8_at(s: Input, k: i32, hi: i32): (i32, i32) {
     n = 4;
     cp = b0 & 7;
     lo1 = if (b0 == 240) { 144 } else { 128 };
-    hi1 = if (b0 == 244) { 143 } else { 191 };
-  } else {
+    hi1 = if (b0 == 244 && !long) { 143 } else { 191 };
+  } else if (!long || b0 < 245 || b0 > 253) {
     return (-1, 1);
+  } else if (b0 <= 247) {
+    n = 4;
+    cp = b0 & 7;
+  } else if (b0 <= 251) {
+    n = 5;
+    cp = b0 & 3;
+    lo1 = if (b0 == 248) { 136 } else { 128 };
+  } else {
+    n = 6;
+    cp = b0 & 1;
+    lo1 = if (b0 == 252) { 132 } else { 128 };
   }
   if (k + n > hi) {
     return (-1, 1);
@@ -868,8 +885,13 @@ function utf8_at(s: Input, k: i32, hi: i32): (i32, i32) {
   return (cp, n);
 }
 
-// utf8_decode is utf8_at over the bytes b.
+// utf8_decode decodes the UTF-8 of RFC 3629 at byte k of b.
 pub function utf8_decode(b: u8[], k: i32): (i32, i32) {
+  return utf8_read(byte_input(b), k, b.len(), false);
+}
+
+// mb_decode is utf8_at over the bytes b.
+pub function mb_decode(b: u8[], k: i32): (i32, i32) {
   return utf8_at(byte_input(b), k, b.len());
 }
 
@@ -915,7 +937,13 @@ pub function utf8_bytes(cp: i32): i32[] {
   if (cp < 65536) {
     return [224 | cp >> 12, 128 | cp >> 6 & 63, 128 | cp & 63];
   }
-  return [240 | cp >> 18, 128 | cp >> 12 & 63, 128 | cp >> 6 & 63, 128 | cp & 63];
+  if (cp < 2097152) {
+    return [240 | cp >> 18, 128 | cp >> 12 & 63, 128 | cp >> 6 & 63, 128 | cp & 63];
+  }
+  if (cp < 67108864) {
+    return [248 | cp >> 24, 128 | cp >> 18 & 63, 128 | cp >> 12 & 63, 128 | cp >> 6 & 63, 128 | cp & 63];
+  }
+  return [252 | cp >> 30, 128 | cp >> 24 & 63, 128 | cp >> 18 & 63, 128 | cp >> 12 & 63, 128 | cp >> 6 & 63, 128 | cp & 63];
 }
 
 // A set of code points is a sorted list of disjoint ranges: the first and
@@ -988,9 +1016,25 @@ function cps_has(s: i32[], cp: i32): boolean {
   return lo < s.len() / 2 && s[2 * lo] <= cp;
 }
 
-// Each code point of UTF-8: all but the surrogates.
+// Each code point that utf8_at gives.
 function cps_valid(): i32[] {
+  if (libc_ctype.long_utf8()) {
+    return [0, 55295, 57344, 2147483647];
+  }
+  return cps_strict();
+}
+
+// Each code point of the UTF-8 of RFC 3629: all but the surrogates. The
+// dfa of GNU sed reads only these.
+function cps_strict(): i32[] {
   return [0, 55295, 57344, 1114111];
+}
+
+// When glibc matches bytes, a period reads the form of a character and not
+// its code point. Thus it takes a surrogate, and it takes each character of
+// the first form of UTF-8 with each libc.
+function cps_formed(): i32[] {
+  return [0, 2147483647];
 }
 
 // uc_class gives the code points of a character class as the libc of GNU
@@ -1116,7 +1160,7 @@ function folds_of(p: P): (P, Folds) {
 // code points whose bytes each vary in a range, as the count of bytes and
 // then the first and the last value of each byte.
 function utf8_rows(own rows: i32[][], lo: i32, hi: i32): i32[][] {
-  for m in [127, 2047, 65535] {
+  for m in [127, 2047, 65535, 2097151, 67108863] {
     if (lo <= m && m < hi) {
       return utf8_rows(utf8_rows(rows, lo, m), m + 1, hi);
     }
@@ -1293,7 +1337,12 @@ function utf8_escaped(p0: P, c: i32): (P, i32) {
 }
 
 function utf8_any(p0: P): (P, i32) {
-  let s = cps_valid();
+  let r: (P, i32) = period_node(p0, if (p0.gate) { cps_strict() } else { cps_valid() });
+  return (P { ...r.0, dots: r.0.dots.append(r.1) }, r.1);
+}
+
+function period_node(p0: P, all: i32[]): (P, i32) {
+  let s = all;
   if (p0.emacs || p0.multiline) {
     s = cps_minus(s, [10, 10]);
   }
@@ -1301,6 +1350,29 @@ function utf8_any(p0: P): (P, i32) {
     s = cps_minus(s, [0, 0]);
   }
   return cps_node(p0, s);
+}
+
+// form_periods gives each period the characters of cps_formed.
+function form_periods(p0: P): P {
+  let r: (P, i32) = period_node(p0, cps_formed());
+  let nodes = r.0.nodes;
+  let formed = nodes[r.1];
+  for d in r.0.dots {
+    nodes = nodes.with(d, formed);
+  }
+  return P { ...r.0, nodes: nodes };
+}
+
+// lax_from tells whether text has, from byte lo, a character of cps_formed
+// that is not in cps_strict.
+function lax_from(text: Input, lo: i32, hi: i32): boolean {
+  for k in lo..hi {
+    let b = text.at(k);
+    if (b >= 237 && (b >= 245 || k + 1 < hi && (b == 237 && text.at(k + 1) >= 160 || b == 244 && text.at(k + 1) >= 144))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function utf8_shorthand(p: P, which: i32): (P, i32) {
@@ -1436,7 +1508,7 @@ function utf8_bracket(p0: P): (P, i32) {
     }
   }
   p = P { ...p, hard: p.hard || p.vague };
-  if (p.gate && p.vague) {
+  if (p.gate && (p.vague || negate)) {
     return any_run(p);
   }
   if (p.icase) {
@@ -1456,13 +1528,16 @@ function utf8_bracket(p0: P): (P, i32) {
   return cps_node(p, s);
 }
 
-// In glibc a range takes two ASCII ends. An end outside ASCII has no place
-// in the collation order of C.UTF-8. In gnulib an end is any character. The
-// flag tells whether the item makes the regex read characters: a class, a
-// range, or a byte outside ASCII.
+// In glibc each end of a range is one byte, and the range holds the code
+// points from the value of the first byte to the value of the second. A
+// character of two bytes or more has no place in the collation order of
+// C.UTF-8. In gnulib an end is any character. The flag tells whether the
+// item makes the regex read characters: a class, a range, or a byte outside
+// ASCII.
 // fern-lint: allow cyclomatic-complexity
 function utf8_bracket_one(p0: P, s: i32[]): (P, i32[], boolean) {
   let p = p0;
+  let lo_at = p.i;
   let lo = utf8_item(p, p.i);
   if (lo.err.len() > 0) {
     return (fail(p, lo.err), s, false);
@@ -1480,7 +1555,8 @@ function utf8_bracket_one(p0: P, s: i32[]): (P, i32[], boolean) {
   if (lo.cp == -2 || lo.equiv) {
     return (fail(p, err_erange()), s, false);
   }
-  let hi = utf8_item(p, p.i + 1);
+  let hi_at = p.i + 1;
+  let hi = utf8_item(p, hi_at);
   if (hi.err.len() > 0) {
     return (fail(p, hi.err), s, false);
   }
@@ -1492,20 +1568,37 @@ function utf8_bracket_one(p0: P, s: i32[]): (P, i32[], boolean) {
   if (hi.cp == -2 || hi.equiv) {
     return (fail(p, err_erange()), s, false);
   }
-  if (lo.cp < 0 || hi.cp < 0 || !p.gnulib && (lo.cp >= 128 || hi.cp >= 128)) {
+  let first = range_end(p, lo, lo_at);
+  let last = range_end(p, hi, hi_at);
+  if (first < 0 || last < 0) {
     return (fail(p, err_ecollate()), s, false);
   }
-  if (p.no_empty && lo.cp > hi.cp) {
+  if (p.no_empty && first > last) {
     return (fail(p, err_erange()), s, false);
   }
-  p = P { ...p, i: hi.next, vague: p.vague || !(lo.cp >= 48 && hi.cp <= 57) };
+  p = P { ...p, i: hi.next, vague: p.vague || !(first >= 48 && last <= 57) };
   if (byte_at(p, p.i) == 45 && byte_at(p, p.i + 1) != 93 && byte_at(p, p.i + 1) >= 0) {
     return (fail(p, err_erange()), s, false);
   }
-  if (lo.cp > hi.cp) {
+  if (first > last) {
     return (p, s, true);
   }
-  return (p, cps_union(s, [lo.cp, hi.cp]), true);
+  return (p, cps_union(s, [first, last]), true);
+}
+
+// The place of a range end in the order of the regex library, or -1 when
+// it has none. `at` is the offset of the item in the pattern.
+function range_end(p: P, item: UItem, at: i32): i32 {
+  if (p.gnulib) {
+    return item.cp;
+  }
+  if (item.cp == -1) {
+    return byte_at(p, at);
+  }
+  if (item.cp >= 128) {
+    return -1;
+  }
+  return item.cp;
 }
 
 // utf8_word_at tells whether the byte k of UTF-8 text belongs to a word for
@@ -1528,7 +1621,7 @@ function utf8_word_at(re: Bre, text: Input, k: i32, lo: i32, hi: i32): boolean {
 // byte k after its first byte, or -1.
 function char_holding(text: Input, k: i32, lo: i32, hi: i32): i32 {
   let j = k - 1;
-  while (j >= lo && j >= k - 3) {
+  while (j >= lo && j >= k - 5) {
     let d: (i32, i32) = utf8_at(text, j, hi);
     if (d.0 >= 0) {
       return if (j + d.1 > k) { j } else { -1 };
@@ -2226,16 +2319,18 @@ function compile_input(pat: Input, syntax: Syntax): Bre {
   return compile_mode(pat, syntax, false);
 }
 
-// Under icase in UTF-8, GNU sed first runs its dfa on the whole text when a
-// search starts at its first byte, and the regex finds the match after it.
-// The two take different sets for a character only when gap_upper holds,
-// and only then the Bre keeps a `gate` that the dfa parse gives.
+// In UTF-8, GNU sed first runs its dfa on the whole text when a search
+// starts at its first byte, and the regex finds the match after it. The two
+// take different sets for a character under icase when gap_upper holds, and
+// for a period when lax_from holds. Only then the Bre keeps a `gate` that
+// the dfa parse gives. `gate_lax` tells that only a period needs the gate.
+// Then a match that has no such character is a match of the dfa also.
 function compile_mode(pat: Input, syntax: Syntax, gate: boolean): Bre {
   let nodes: Node[] = [Node { kind: nd_empty(), a: 0, b: 0, c: 0 }];
   let cls: u8[] = [];
   let no_alts: u8[][] = [];
   let no_ints: i32[] = [];
-  let p = P { pat: pat, i: 0, nodes: nodes, classes: cls, ngroups: 0, done: 0, err: "", emacs: syntax.emacs, ext: syntax.extended, icase: syntax.icase, gnu: syntax.gnu_ops, inv_dup: syntax.invalid_dup, multiline: syntax.multiline, no_empty: syntax.no_empty_ranges, dot_not_null: syntax.dot_not_null, utf8: syntax.utf8, gnulib: syntax.gnulib, rtabs: no_ints, folds: Folds { cps: no_ints, ups: no_ints, moved: no_ints }, wide: no_ints, gate: gate, gap: false, vague: false, hard: false, bufs: false, units: no_ints, chains: no_ints };
+  let p = P { pat: pat, i: 0, nodes: nodes, classes: cls, ngroups: 0, done: 0, err: "", emacs: syntax.emacs, ext: syntax.extended, icase: syntax.icase, gnu: syntax.gnu_ops, inv_dup: syntax.invalid_dup, multiline: syntax.multiline, no_empty: syntax.no_empty_ranges, dot_not_null: syntax.dot_not_null, utf8: syntax.utf8, gnulib: syntax.gnulib, rtabs: no_ints, folds: Folds { cps: no_ints, ups: no_ints, moved: no_ints }, wide: no_ints, gate: gate, gap: false, vague: false, hard: false, bufs: false, units: no_ints, chains: no_ints, dots: no_ints };
   let r: (P, i32) = parse_alt(p);
   p = r.0;
   if (p.err.len() == 0 && !at_end(p)) {
@@ -2243,6 +2338,10 @@ function compile_mode(pat: Input, syntax: Syntax, gate: boolean): Bre {
   }
   if (p.err.len() > 0) {
     return failed_bre(p.err, syntax);
+  }
+  let formed = !gate && p.dots.len() > 0 && !syntax.icase && !reads_chars(p.nodes, p.wide, r.1);
+  if (formed) {
+    p = form_periods(p);
   }
   let empty: Inst[] = [];
   let c = C { insts: empty, nmarks: 0, err: "" };
@@ -2262,13 +2361,13 @@ function compile_mode(pat: Input, syntax: Syntax, gate: boolean): Bre {
   let cx_word = reads_word(c.insts);
   let bclass = byte_classes(c.insts, p.classes, if (cx_nl || syntax.newline_anchor && has_op(c.insts, op_eol())) { syntax.anchor_byte } else { -1 }, cx_word);
   let gates: Bre[] = [];
-  if (p.gap && !gate) {
+  if ((p.gap || p.dots.len() > 0) && !gate) {
     let g = compile_mode(p.pat, syntax, true);
     if (g.err.len() == 0) {
       gates = [g];
     }
   }
-  return Bre { shift: shift_plan(p, r.1, syntax), insts: c.insts, classes: p.classes, ngroups: p.ngroups, nmarks: c.nmarks, backref: has_backref(p.nodes), err: "", newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: p.hard, buf_anchor: p.bufs, first: fm.0, empty_ok: fm.1, pre: pre.0, pre_bol: pre.1, pre_eol: tail.0, literal: tail.1, alts: alts, seen0: fill(c.insts.len(), -1), dfa: dfa_cache(), bclass: bclass, reps: class_reps(bclass), cx_lo: reads_lo(c.insts), cx_nl: cx_nl, cx_word: cx_word, icase: syntax.icase, sparse: !fm.1 && count_set(fm.0) <= sparse_max(), few_paths: few_paths(p.nodes), masks: set_masks(fm.0), mb_word: syntax.utf8 && cx_word, words: if (syntax.utf8 && cx_word) { uc_word() } else { no_ints }, mb_starts: syntax.utf8 && (syntax.icase || reads_chars(p.nodes, p.wide, r.1)), gate: gates, upfold: syntax.utf8 && syntax.icase };
+  return Bre { shift: shift_plan(p, r.1, syntax), insts: c.insts, classes: p.classes, ngroups: p.ngroups, nmarks: c.nmarks, backref: has_backref(p.nodes), err: "", newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: p.hard, buf_anchor: p.bufs, first: fm.0, empty_ok: fm.1, pre: pre.0, pre_bol: pre.1, pre_eol: tail.0, literal: tail.1, alts: alts, seen0: fill(c.insts.len(), -1), dfa: dfa_cache(), bclass: bclass, reps: class_reps(bclass), cx_lo: reads_lo(c.insts), cx_nl: cx_nl, cx_word: cx_word, icase: syntax.icase, sparse: !fm.1 && count_set(fm.0) <= sparse_max(), few_paths: few_paths(p.nodes), masks: set_masks(fm.0), mb_word: syntax.utf8 && cx_word, words: if (syntax.utf8 && cx_word) { uc_word() } else { no_ints }, mb_starts: syntax.utf8 && (syntax.icase || reads_chars(p.nodes, p.wide, r.1)), gate: gates, gate_lax: !p.gap, upfold: syntax.utf8 && syntax.icase };
 }
 
 function failed_bre(err: string, syntax: Syntax): Bre {
@@ -2277,7 +2376,7 @@ function failed_bre(err: string, syntax: Syntax): Bre {
   let no_ints: i32[] = [];
   let no_insts: Inst[] = [];
   let no_gates: Bre[] = [];
-  return Bre { shift: no_shift(), insts: no_insts, classes: no_bytes, ngroups: 0, nmarks: 0, backref: false, err: err, newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: false, buf_anchor: false, first: no_bytes, empty_ok: true, pre: no_bytes, pre_bol: false, pre_eol: false, literal: false, alts: no_alts, seen0: no_ints, dfa: dfa_cache(), bclass: no_bytes, reps: no_ints, cx_lo: false, cx_nl: false, cx_word: false, icase: false, sparse: false, few_paths: false, masks: no_bytes, mb_word: false, words: no_ints, mb_starts: false, gate: no_gates, upfold: false };
+  return Bre { shift: no_shift(), insts: no_insts, classes: no_bytes, ngroups: 0, nmarks: 0, backref: false, err: err, newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: false, buf_anchor: false, first: no_bytes, empty_ok: true, pre: no_bytes, pre_bol: false, pre_eol: false, literal: false, alts: no_alts, seen0: no_ints, dfa: dfa_cache(), bclass: no_bytes, reps: no_ints, cx_lo: false, cx_nl: false, cx_word: false, icase: false, sparse: false, few_paths: false, masks: no_bytes, mb_word: false, words: no_ints, mb_starts: false, gate: no_gates, gate_lax: false, upfold: false };
 }
 
 function fastmap(insts: Inst[], classes: u8[]): (u8[], boolean) {
@@ -3239,9 +3338,20 @@ function lone_tail(re: Bre, text: Input, o: i32, hi: i32): Input {
 }
 
 function (re: Bre) search_from_core(text: Input, lo: i32, hi: i32): (i32, i32) {
-  if (lo == 0 && re.gate.len() > 0 && !re.gate[0].search_range_input(text, 0, hi)) {
+  if (lo != 0 || re.gate.len() == 0) {
+    return re.search_from_regex(text, lo, hi);
+  }
+  if (!re.gate_lax && !re.gate[0].search_range_input(text, 0, hi)) {
     return (-1, -1);
   }
+  let r: (i32, i32) = re.search_from_regex(text, lo, hi);
+  if (re.gate_lax && r.0 >= 0 && lax_from(text, r.0, r.1) && !re.gate[0].search_range_input(text, 0, hi)) {
+    return (-1, -1);
+  }
+  return r;
+}
+
+function (re: Bre) search_from_regex(text: Input, lo: i32, hi: i32): (i32, i32) {
   if (re.literal && !re.pre_bol && !re.pre_eol) {
     let at = find_start(re, text, lo, hi);
     if (at < 0) {
@@ -3325,9 +3435,19 @@ function (re: Bre) search_input(text: Input): boolean {
 }
 
 function (re: Bre) search_range_input(text: Input, lo: i32, hi: i32): boolean {
-  if (lo == 0 && re.gate.len() > 0 && !re.gate[0].search_range_input(text, 0, hi)) {
+  if (lo != 0 || re.gate.len() == 0) {
+    return re.search_range_regex(text, lo, hi);
+  }
+  if (!re.gate_lax && !re.gate[0].search_range_input(text, 0, hi)) {
     return false;
   }
+  if (!re.search_range_regex(text, lo, hi)) {
+    return false;
+  }
+  return !re.gate_lax || !lax_from(text, 0, hi) || re.gate[0].search_range_input(text, 0, hi);
+}
+
+function (re: Bre) search_range_regex(text: Input, lo: i32, hi: i32): boolean {
   if (fold_tail(re, text, lo, hi) >= 0) {
     return re.find_from(text, lo, hi).start >= 0;
   }

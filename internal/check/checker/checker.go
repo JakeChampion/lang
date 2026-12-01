@@ -2648,18 +2648,8 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 				}
 				typeName = rt.Name
 			case ast.ArrayType:
-				if !elemDispatchable(rt.Elem) {
-					c.errfCode(fn.P, "E021", "array-receiver method cannot take a nested array/slice element (%s); make the receiver element-polymorphic (e.g. `(xs: T[])`) or take the array as a plain parameter", fn.Receiver.Type)
-					hoistReceiver(fn)
-					continue
-				}
 				typeName = "Array"
 			case ast.SliceType:
-				if !elemDispatchable(rt.Elem) {
-					c.errfCode(fn.P, "E021", "slice-receiver method cannot take a nested array/slice element (%s); make the receiver element-polymorphic (e.g. `(xs: [T])`) or take the slice as a plain parameter", fn.Receiver.Type)
-					hoistReceiver(fn)
-					continue
-				}
 				typeName = "slice"
 			case ast.TupleType:
 				typeName = ast.TupleNamespace(len(rt.Elems))
@@ -3181,7 +3171,6 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		}
 		c.checkFunction(fn)
 	}
-	c.checkFipFunctions(prog)
 	c.checkNoRCFunctions(prog)
 	c.checkInterruptFunctions(prog)
 	c.checkEarlyFunctions(prog)
@@ -9158,22 +9147,39 @@ func receiverArgParam(fn *ast.FuncDecl, i int) (string, bool) {
 	return pt.Name, ok
 }
 
-func elemDispatchable(elem ast.Type) bool {
-	switch elem.(type) {
-	case ast.ArrayType, ast.SliceType:
+// nestedListReceiver reports a generic method whose receiver is a list of
+// lists, such as `(xss: T[][])`. The element of the receiver at a call is
+// then not a type argument, and the call infers its type parameters from
+// the receiver as it does from each other argument.
+func (c *checker) nestedListReceiver(mangled string) bool {
+	fn, ok := c.info.GenericFuncs[mangled]
+	if !ok || len(fn.Params) == 0 {
 		return false
 	}
-	return true
+	var elem ast.Type
+	switch r := fn.Params[0].Type.(type) {
+	case ast.ArrayType:
+		elem = r.Elem
+	case ast.SliceType:
+		elem = r.Elem
+	}
+	switch elem.(type) {
+	case ast.ArrayType, ast.SliceType:
+		return true
+	}
+	return false
 }
 
-func (c *checker) errArgMismatch(n *ast.Call, i int, recvIsArg0 bool, expected, at ast.Type) {
+// errArgMismatch reports true when the argument is the receiver of a method
+// call. The method then does not apply to the call.
+func (c *checker) errArgMismatch(n *ast.Call, i int, recvIsArg0 bool, expected, at ast.Type) bool {
 	if mentionsUnresolvedQualifier(expected) {
-		return
+		return false
 	}
 	if recvIsArg0 && i == 0 && n.Method != nil {
 		c.errfCode(n.Method.FieldPos, "E043", "no method %q on %s — %q is declared for %s",
 			n.Method.Field, at, n.Method.Field, expected)
-		return
+		return true
 	}
 	num := i + 1
 	if recvIsArg0 {
@@ -9181,6 +9187,7 @@ func (c *checker) errArgMismatch(n *ast.Call, i int, recvIsArg0 bool, expected, 
 	}
 	c.errfCode(n.Args[i].Pos(), "E038", "%s: expected %s, got %s%s",
 		argSubject(n, num), expected, at, assignHint(expected, at))
+	return false
 }
 
 // A type name still spelled `q.T` names a module that was never imported;
@@ -9294,158 +9301,6 @@ func (c *checker) checkUnusedCollectionResult(e ast.Expr) {
 	c.errfCode(call.Method.FieldPos, "E055",
 		"result of `.%s(...)` is unused; assign it back (e.g. `x = x.%s(...)`) — collection operations return a new value, they do not mutate in place (use `let _ = …` to discard intentionally)",
 		call.Method.Field, call.Method.Field)
-}
-
-var fipNonAllocMethods = map[string]bool{"len": true}
-
-var fipNonAllocBuiltins = map[string]bool{
-	"__memchr": true, "__mismatch_bytes": true, "__mismatch_bytes_str": true, "__count_byte_bytes": true, "__count_below_u64": true, "__sum_bytes_array": true, "__bsd_sum_bytes": true, "__memchr_bytes": true, "__rmemchr_bytes": true, "__rmemchr": true, "__ascii_run": true, "__count_byte": true,
-	"__sum_bytes": true, "__scan_set": true, "__scan_masks": true, "__scan_masks_bytes": true, "__scan_set_bytes": true, "__bsd_sum": true, "__str_hash": true, "__count_runs": true, "__count_runs_bytes": true,
-	"__crc32_cksum": true, "__crc32_cksum_array": true, "__crc32_ieee_array": true,
-	"__clz32": true, "__ctz32": true, "__popcount32": true,
-	"__clz64": true, "__ctz64": true, "__popcount64": true, "__mulhi_u64": true,
-	"__ptr_width": true, "__heap_bump_bytes": true, "__heap_alloc_count": true,
-	"monotonic_ns": true,
-	"__f64x2_of":   true, "__f64x2_splat": true, "__f64x2_lane": true,
-	"__f64x2_reverse": true, "__f64x2_swap_halves": true, "__f64x2_zip_lo": true, "__f64x2_zip_hi": true, "__f64x2_lane_bits": true,
-	"__f32x4_reverse": true, "__f32x4_swap_halves": true, "__f32x4_zip_lo": true, "__f32x4_zip_hi": true, "__f32x4_lane_bits": true,
-	"__f64x2_lt": true, "__f64x2_ne": true, "__f64x2_bitmask": true, "__f32x4_bitmask": true,
-}
-
-func (c *checker) checkFipFunctions(prog *ast.Program) {
-	fip := map[string]bool{}
-	fbip := map[string]bool{}
-	declared := map[string]bool{}
-	for _, fn := range prog.Funcs {
-		declared[fn.Name] = true
-		if fn.Fip {
-			fip[fn.Name] = true
-		}
-		if fn.Fbip {
-			fbip[fn.Name] = true
-		}
-	}
-	if len(fip)+len(fbip) == 0 {
-		return
-	}
-	for _, fn := range prog.Funcs {
-		if (!fn.Fip && !fn.Fbip) || fn.Body == nil {
-			continue
-		}
-		kw := "fip"
-		if fn.Fbip {
-			kw = "fbip"
-		}
-		own := map[string]bool{}
-		for _, p := range fn.Params {
-			if p.Own {
-				own[p.Name] = true
-			}
-		}
-		ast.Walk(fn.Body, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.ArrayLit:
-				if x.Const {
-					return false
-				}
-				c.errfCode(x.Pos(), "E053", "`%s` function %q may not allocate (array literal)", kw, fn.Name)
-			case *ast.FString:
-				c.errfCode(x.Pos(), "E053", "`%s` function %q may not allocate (string interpolation)", kw, fn.Name)
-			case *ast.Binary:
-				if x.IsStringConcat {
-					c.errfCode(x.Pos(), "E053", "`%s` function %q may not allocate (string concatenation)", kw, fn.Name)
-				}
-			case *ast.Call:
-				if x.IsVariantCall {
-					return true
-				}
-				if x.Method != nil {
-					if x.Method.Field == "with" && len(x.Args) > 0 && own[fipRootIdent(x.Args[0])] && !fipLinkReadsRoot(x) {
-						return true
-					}
-					if x.Method.Field == "map" && len(x.Args) > 0 && own[fipRootIdent(x.Args[0])] {
-						return true
-					}
-					if !fipNonAllocMethods[x.Method.Field] {
-						c.errfCode(x.Pos(), "E053", "`%s` function %q may not call method %q (not proven allocation-free)", kw, fn.Name, x.Method.Field)
-					}
-					return true
-				}
-				if id, ok := x.Callee.(*ast.Ident); ok {
-					if fipNonAllocBuiltins[id.Name] && !declared[id.Name] {
-						return true
-					}
-					if fn.Fbip {
-						if !fip[id.Name] && !fbip[id.Name] {
-							c.errfCode(x.Pos(), "E053", "`fbip` function %q may only call `fip` or `fbip` functions, not %q", fn.Name, id.Name)
-						}
-					} else if !fip[id.Name] {
-						c.errfCode(x.Pos(), "E053", "`fip` function %q may only call other `fip` functions, not %q", fn.Name, id.Name)
-					}
-					return true
-				}
-				c.errfCode(x.Pos(), "E053", "`%s` function %q may not make an indirect call (not proven allocation-free)", kw, fn.Name)
-			case *ast.Assign:
-				if fipWriteAllocates(x.Target, own) {
-					c.errfCode(x.Pos(), "E053", "`%s` function %q may not write to a non-`own` heap value (triggers a copy-on-write)", kw, fn.Name)
-				}
-			}
-			return true
-		})
-	}
-}
-
-func fipWriteAllocates(target ast.Expr, own map[string]bool) bool {
-	switch t := target.(type) {
-	case *ast.Ident:
-		return false
-	case *ast.Index:
-		return !own[fipRootIdent(t.Array)]
-	case *ast.FieldAccess:
-		return !own[fipRootIdent(t.Target)]
-	}
-	return true
-}
-
-func fipLinkReadsRoot(c *ast.Call) bool {
-	inner, ok := c.Args[0].(*ast.Call)
-	if !ok || inner.Method == nil || inner.Method.Field != "with" {
-		return false
-	}
-	root := fipRootIdent(c.Args[0])
-	for _, a := range c.Args[1:] {
-		mentioned := false
-		ast.Walk(a, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Ident); ok && id.Name == root {
-				mentioned = true
-			}
-			return !mentioned
-		})
-		if mentioned {
-			return true
-		}
-	}
-	return false
-}
-
-func fipRootIdent(e ast.Expr) string {
-	for {
-		switch x := e.(type) {
-		case *ast.Ident:
-			return x.Name
-		case *ast.Index:
-			e = x.Array
-		case *ast.FieldAccess:
-			e = x.Target
-		case *ast.Call:
-			if x.Method == nil || x.Method.Field != "with" || len(x.Args) == 0 {
-				return ""
-			}
-			e = x.Args[0]
-		default:
-			return ""
-		}
-	}
 }
 
 func (c *checker) needCoreMap(pos ast.Position) {
@@ -9799,7 +9654,8 @@ var UnsafeIntrinsics = map[string]bool{
 }
 
 // StdlibOnlyBuiltins maps each builtin only the standard library may name to
-// the std function a program calls instead.
+// the std function a program calls instead. stdlib_only_wrapper in
+// compiler/checker.fern holds the same pairs (TestStdlibOnlyBuiltinsMatchCompiler).
 var StdlibOnlyBuiltins = map[string]string{
 	"random_i32":   "rand.next_i32 from \"std/rand\"",
 	"random_bytes": "rand.bytes from \"std/rand\"",
@@ -14239,11 +14095,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = st.Args, true
 					}
-					if at, ok := tt.(ast.ArrayType); ok {
+					nested := c.nestedListReceiver(mangled)
+					if at, ok := tt.(ast.ArrayType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = []ast.Type{at.Elem}, true
 					}
-					if sl, ok := tt.(ast.SliceType); ok {
+					if sl, ok := tt.(ast.SliceType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = []ast.Type{sl.Elem}, true
 					}
@@ -14348,6 +14205,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var sub map[string]ast.Type
 		var genericFn *ast.FuncDecl
+		recvRefused := false
 		if id, ok := n.Callee.(*ast.Ident); ok && !c.shadowedGenericCalls[n] {
 			if fn, isGen := c.info.GenericFuncs[id.Name]; isGen {
 				genericFn = fn
@@ -14560,7 +14418,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if sub != nil {
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
 					} else if !c.unifyArrayArg(&n.Args[i], expected, at, sub, own) {
-						c.errArgMismatch(n, i, recvIsArg0, substituteType(expected, sub), at)
+						recvRefused = c.errArgMismatch(n, i, recvIsArg0, substituteType(expected, sub), at) || recvRefused
 					}
 				} else if recvWidth {
 				} else if !c.argOK(&n.Args[i], expected, at, own) {
@@ -14653,7 +14511,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				n.TypeArgs = args
 				return c.resolveProj(substituteType(ft.Result, sub))
 			}
-			c.errUninferredParams(n, genericFn, sub)
+			if !recvRefused {
+				c.errUninferredParams(n, genericFn, sub)
+			}
 			return nil
 		}
 		if intrinsic != IntrinsicNone {

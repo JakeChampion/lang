@@ -1,3 +1,4 @@
+import "std/errno";
 import "./lib/gnu";
 import "./lib/owner";
 import "./lib/pwdb";
@@ -216,9 +217,9 @@ function fill_from_passwd(db: owner.Db, ids: Ids, has_groups: boolean, fatal: bo
   }
 }
 
-function fail_exec(cmd: string, errno: i32): void {
-  gnu.error("failed to run command " + gnu.quote(cmd) + ": " + gnu.exec_errno_text(errno));
-  if (errno == 2) {
+function fail_exec(cmd: string, en: i32): void {
+  gnu.error("failed to run command " + gnu.quote(cmd) + ": " + errno.text(en));
+  if (en == 2) {
     exit(127);
   }
   exit(126);

@@ -3,6 +3,7 @@
 import "./ast";
 import "./astwalk";
 import "./parser";
+import "./astbuild";
 
 function tuple_pattern(a: ast.TupArm): ast.Pattern {
   if (a.is_wild) {
@@ -10,7 +11,7 @@ function tuple_pattern(a: ast.TupArm): ast.Pattern {
   }
   return ast.PatVariant(ast.PatVariant {
     type_name: "", binding: "", extra_bindings: [], nested: [], at_binding: a.at_binding,
-    field_names: [], lit_cond: parser.e_bool(true), has_lit_cond: false,
+    field_names: [], lit_cond: astbuild.e_bool(true), has_lit_cond: false,
     tup_kinds: a.elem_kinds, tup_binds: a.binds, tup_lits: a.lits, tup_pats: a.elem_pats,
     record_syntax: false, bare_name: false, scalar_binding: false, scalar_cells: [], rest_written: false,
   });

@@ -38,7 +38,7 @@ pub struct SourceSpan { line: i32, col: i32, len: i32 }
 
 pub function hover(p: Program, line: i32, col: i32): Option[Hover] {
   let q: Query = match (query(p, line, col)) { Some(value) => value, None => { return None; } };
-  let text: string = match (q.f) { Some(f) => { let fd: parser.FuncDecl = q.v.mod.funcs[f.fd]; node_text(scope_at(q.v, fd, q.site), fd, f, q.site) }, None => type_ref_text(checker.module_scope(q.v), type_candidates(q)) };
+  let text: string = match (q.f) { Some(f) => { let fd: ast.FuncDecl = q.v.mod.funcs[f.fd]; node_text(scope_at(q.v, fd, q.site), fd, f, q.site) }, None => type_ref_text(checker.module_scope(q.v), type_candidates(q)) };
   if (text.len() == 0) {
     return None;
   }
@@ -92,7 +92,7 @@ pub function query(p: Program, line: i32, col: i32): Option[Query] {
   return Some(Query { v: view.types, site: site, quals: quals, f: found });
 }
 
-function source_function(v: checker.QueryView, original: parser.FuncDecl): Option[i32] {
+function source_function(v: checker.QueryView, original: ast.FuncDecl): Option[i32] {
   for i in 0..v.mod.funcs.len() {
     let fd = v.mod.funcs[i];
     if (fd.line == original.line && fd.col == original.col && names(fd.name, original.name)) {
@@ -438,7 +438,7 @@ pub function before(l0: i32, c0: i32, l1: i32, c1: i32): boolean {
   return l0 < l1 || l0 == l1 && c0 < c1;
 }
 
-pub function scope_at(v: checker.QueryView, fd: parser.FuncDecl, site: Site): checker.Scope {
+pub function scope_at(v: checker.QueryView, fd: ast.FuncDecl, site: Site): checker.Scope {
   return scope_in(fd.body, checker.func_scope(v, fd), site);
 }
 
@@ -527,7 +527,7 @@ function scope_in_expr(e: ast.Expr, s: checker.Scope, site: Site): checker.Scope
   return s;
 }
 
-pub function binding_of(fd: parser.FuncDecl, site: Site): Option[lexical.Binding] {
+pub function binding_of(fd: ast.FuncDecl, site: Site): Option[lexical.Binding] {
   let r = lexical.resolve_func(fd);
   let p = probe_all(r.func.body, site);
   if let Some(node) = p.node {
@@ -542,7 +542,7 @@ pub function binding_of(fd: parser.FuncDecl, site: Site): Option[lexical.Binding
   return None;
 }
 
-pub function is_param(b: lexical.Binding, fd: parser.FuncDecl): boolean {
+pub function is_param(b: lexical.Binding, fd: ast.FuncDecl): boolean {
   if (b.line == fd.line && b.col == fd.col) {
     return true;
   }
@@ -556,7 +556,7 @@ pub function is_param(b: lexical.Binding, fd: parser.FuncDecl): boolean {
   return false;
 }
 
-function node_text(s: checker.Scope, fd: parser.FuncDecl, f: Found, site: Site): string {
+function node_text(s: checker.Scope, fd: ast.FuncDecl, f: Found, site: Site): string {
   match (f.expr) {
     ast.ExprIdent(id) => {
       if (f.kind == K_QUALIFIED) {
@@ -580,7 +580,7 @@ function node_text(s: checker.Scope, fd: parser.FuncDecl, f: Found, site: Site):
   return "";
 }
 
-function ident_text(s: checker.Scope, fd: parser.FuncDecl, name: string, site: Site): string {
+function ident_text(s: checker.Scope, fd: ast.FuncDecl, name: string, site: Site): string {
   let b: lexical.Binding = match (binding_of(fd, site)) { Some(value) => value, None => { return global_text(s, name, site.name); } };
   let kind = "(var) ";
   if (is_param(b, fd)) {
@@ -863,7 +863,7 @@ function type_ref_text(s: checker.Scope, candidates: string[]): string {
   return "";
 }
 
-function node_def(p: Program, v: checker.QueryView, s: checker.Scope, fd: parser.FuncDecl, f: Found, site: Site): Option[SourceSpan] {
+function node_def(p: Program, v: checker.QueryView, s: checker.Scope, fd: ast.FuncDecl, f: Found, site: Site): Option[SourceSpan] {
   match (f.expr) {
     ast.ExprIdent(id) => {
       if (f.kind == K_IDENT) {

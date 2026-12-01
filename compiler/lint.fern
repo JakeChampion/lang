@@ -150,7 +150,7 @@ pub function rules_listing(): string {
     + "    a statement after a return, a break, a continue, or a branch, match or endless loop that leaves on every path\n";
 }
 
-pub function score(fd: parser.FuncDecl): i32 {
+pub function score(fd: ast.FuncDecl): i32 {
   return 1 + stmts_forks(fd.body);
 }
 
@@ -325,7 +325,7 @@ function expr_forks(e: ast.Expr): i32 {
   }
 }
 
-pub function display_name(fd: parser.FuncDecl): string {
+pub function display_name(fd: ast.FuncDecl): string {
   let t = fd.receiver_type;
   if (t.len() == 0 || util.index_of_sub(t, "[") >= 0 || util.has_str(PRIMITIVES, t)) {
     return fd.name;
@@ -477,14 +477,14 @@ function before(a: Finding, b: Finding): boolean {
   return util.str_less(a.rule, b.rule);
 }
 
-pub function scored(m: parser.Module, fd: parser.FuncDecl): boolean {
+pub function scored(m: parser.Module, fd: ast.FuncDecl): boolean {
   if (fd.is_const || fd.line == 0 || fd.body.len() == 0 && fd.import_wit.len() > 0) {
     return false;
   }
   return fd.impl_trait.len() == 0 || !parser.is_inherited_default(m.impls, m.trait_reqs, fd);
 }
 
-function span_end(fd: parser.FuncDecl): i32 {
+function span_end(fd: ast.FuncDecl): i32 {
   let end = fd.line;
   for st in fd.body {
     end = astwalk.fold_stmt_nodes(st, end, max_stmt_line, max_expr_line, astwalk.descend_all);

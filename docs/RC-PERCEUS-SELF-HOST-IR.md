@@ -58,7 +58,7 @@ shape native walks. Sketch (shared, `asmcore.fern`):
 ```fern
 // compute_precise_drops(fn, s) -> map stmtIdx -> names to drop after that
 // top-level statement. Mirror of native computePreciseDrops (ir.go:4076).
-pub function compute_precise_drops(fn: parser.FuncDecl, s: EmitState): DropTable {
+pub function compute_precise_drops(fn: ast.FuncDecl, s: EmitState): DropTable {
     let stmts: parser.Stmt[] = fn.body;
     let decl_idx: StrIntMap = strintmap_new();
     let reassigned: StrSet = strset_new();

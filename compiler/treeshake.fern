@@ -30,7 +30,7 @@ function ts_op_root(method: string): string {
 
 // `fd` can be the method of an operator: unary minus takes no argument, and
 // each other operator takes one.
-function ts_operator_shaped(fd: parser.FuncDecl): boolean {
+function ts_operator_shaped(fd: ast.FuncDecl): boolean {
   if (fd.receiver_type.len() == 0) {
     return true;
   }
@@ -98,7 +98,7 @@ function ts_with_key_roots(mod: parser.Module, rs: util.NameIndex): util.NameInd
   return rs;
 }
 
-function ts_key_method(fd: parser.FuncDecl): boolean {
+function ts_key_method(fd: ast.FuncDecl): boolean {
   return fd.impl_trait == "Eq" && fd.name == "eq" || fd.impl_trait == "Hash" && fd.name == "hash";
 }
 
@@ -245,7 +245,7 @@ function ts_any_root(method: string): string {
   return ts_qualified_root("*", method);
 }
 
-function ts_widened(names: string[], open: util.NameIndex, members: TsMembers, fd: parser.FuncDecl): string[] {
+function ts_widened(names: string[], open: util.NameIndex, members: TsMembers, fd: ast.FuncDecl): string[] {
   let out = names;
   for n in names {
     let bar = util.index_of_sub(n, "|");
@@ -307,7 +307,7 @@ function ts_names_stmt(st: ast.Stmt, own acc: string[]): string[] {
   return astwalk.fold_stmt(st, acc, ts_name_of);
 }
 
-function ts_func_names(fd: parser.FuncDecl, acc: string[]): string[] {
+function ts_func_names(fd: ast.FuncDecl, acc: string[]): string[] {
   let lt = local_types(fd);
   function name_of(e: ast.Expr, own names: string[]): string[] {
     if let ast.ExprCall(c) = e {
@@ -349,7 +349,7 @@ function ts_interposed_method_name(name: string): string {
   return slice_unchecked(name, last_dot + 1, name.len()).to_owned();
 }
 
-function ts_recv_keys(fd: parser.FuncDecl): string[] {
+function ts_recv_keys(fd: ast.FuncDecl): string[] {
   if (fd.receiver_type.len() == 0) {
     return [];
   }
@@ -394,7 +394,7 @@ function ts_recv_keys(fd: parser.FuncDecl): string[] {
 
 // `fd` is kept by the root of a call by the name `called`, on a type
 // parameter, on the receiver type `base`, or on the trait it implements.
-function ts_recv_keys_as(fd: parser.FuncDecl, base: string, called: string): string[] {
+function ts_recv_keys_as(fd: ast.FuncDecl, base: string, called: string): string[] {
   if (util.has_str(fd.type_params, base)) {
     return [ts_any_root(called)];
   }
@@ -406,7 +406,7 @@ function ts_recv_keys_as(fd: parser.FuncDecl, base: string, called: string): str
 
 pub struct BodyRefs { any: util.NameIndex, methods: util.NameIndex }
 
-pub function body_refs(fd: parser.FuncDecl): BodyRefs {
+pub function body_refs(fd: ast.FuncDecl): BodyRefs {
   let lt = local_types(fd);
   function method_of(e: ast.Expr, own acc: string[]): string[] {
     return method_name_of(e, lt, acc);
@@ -472,7 +472,7 @@ function lt_stmt(st: ast.Stmt, own lt: LocalTypes): LocalTypes {
   }
 }
 
-function local_types(fd: parser.FuncDecl): LocalTypes {
+function local_types(fd: ast.FuncDecl): LocalTypes {
   let lt = LocalTypes { names: util.name_index([]), types: [] };
   if (fd.receiver_name.len() > 0) {
     lt = lt_bind(lt, fd.receiver_name, fd.receiver_type);
@@ -574,7 +574,7 @@ pub function free_names(br: BodyRefs): string[] {
 // function of a row of `methods`, and any reference keeps one of `any`.
 pub struct RefIndex { methods: util.NameIndex, method_rows: i32[], any: util.NameIndex, any_rows: i32[] }
 
-pub function ref_index(funcs: parser.FuncDecl[]): RefIndex {
+pub function ref_index(funcs: ast.FuncDecl[]): RefIndex {
   let methods: string[] = [];
   let method_rows: i32[] = [];
   let any: string[] = [];
@@ -634,7 +634,7 @@ function ts_method_name_of(e: ast.Expr, own acc: string[]): string[] {
   return ts_name_of(e, acc);
 }
 
-function ts_kept_name(fd: parser.FuncDecl, refs: util.NameIndex): boolean {
+function ts_kept_name(fd: ast.FuncDecl, refs: util.NameIndex): boolean {
   return ts_any_held(refs, ts_kept_keys(fd));
 }
 
@@ -648,7 +648,7 @@ function ts_any_held(refs: util.NameIndex, keys: string[]): boolean {
 }
 
 // ts_kept_keys are the names whose presence in the root set keeps `fd`.
-function ts_kept_keys(fd: parser.FuncDecl): string[] {
+function ts_kept_keys(fd: ast.FuncDecl): string[] {
   let keys = [fd.name];
   if (ts_operator_shaped(fd)) {
     keys = keys.append(ts_op_root(fd.name));
@@ -672,7 +672,7 @@ function ts_kept_keys(fd: parser.FuncDecl): string[] {
 
 // `fd` has an interposed name, such as `P.B.scale` for the method `scale`
 // of trait B on P, and a root keeps the method part of that name.
-function ts_interposed_keys(fd: parser.FuncDecl): string[] {
+function ts_interposed_keys(fd: ast.FuncDecl): string[] {
   let im = ts_interposed_method_name(fd.name);
   if (im.len() == 0) {
     return [];
@@ -831,7 +831,7 @@ function ts_add_type_words(names: util.NameIndex, t: string): util.NameIndex {
   return names;
 }
 
-function ts_holds_map(st: parser.StructDecl): boolean {
+function ts_holds_map(st: ast.StructDecl): boolean {
   for fl in st.fields {
     if (util.contains(fl.type_name, "Map[")) {
       return true;
@@ -849,7 +849,7 @@ function ts_mentions_map(types: string[]): boolean {
   return false;
 }
 
-function ts_named_types(fd: parser.FuncDecl): string[] {
+function ts_named_types(fd: ast.FuncDecl): string[] {
   let types: string[] = [fd.ret_type, fd.receiver_type];
   for p in fd.params {
     types = types.append(p.type_name);
@@ -900,7 +900,7 @@ pub function treeshake(mod: parser.Module): parser.Module {
 
 pub function treeshake_roots(mod: parser.Module, own roots: string[]): parser.Module {
   let keep = ts_kept_mask(mod, roots);
-  let kept: parser.FuncDecl[] = [];
+  let kept: ast.FuncDecl[] = [];
   for ki in 0..mod.funcs.len() {
     if (keep[ki]) {
       kept = kept.append(mod.funcs[ki]);
@@ -930,17 +930,17 @@ pub function unreached(mod: parser.Module): boolean[] {
 
 // `mod` with no body in each function of `drop`.
 pub function without_bodies(mod: parser.Module, drop: boolean[]): parser.Module {
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for ki in 0..mod.funcs.len() {
     let fd = mod.funcs[ki];
-    funcs = funcs.append(if (drop[ki]) { parser.FuncDecl { ...fd, body: [] } } else { fd });
+    funcs = funcs.append(if (drop[ki]) { ast.FuncDecl { ...fd, body: [] } } else { fd });
   }
   return parser.Module { ...mod, funcs: funcs };
 }
 
 // A derived function has no position of its own, so the key has the receiver
 // and the name too.
-function ts_source_key(fd: parser.FuncDecl): string {
+function ts_source_key(fd: ast.FuncDecl): string {
   return fd.stdlib + ":" + util.i32_to_string(fd.line) + ":" + util.i32_to_string(fd.col) + ":" + fd.receiver_type + ":" + fd.name;
 }
 
@@ -1033,7 +1033,7 @@ pub function without_extern_callers(mod: parser.Module): parser.Module {
       }
     }
   }
-  let kept: parser.FuncDecl[] = [];
+  let kept: ast.FuncDecl[] = [];
   for f in mod.funcs {
     if (!util.has_str(dropped, f.name)) {
       kept = kept.append(f);
@@ -1042,7 +1042,7 @@ pub function without_extern_callers(mod: parser.Module): parser.Module {
   return parser.Module { ...mod, funcs: kept };
 }
 
-function calls_any(f: parser.FuncDecl, names: string[]): boolean {
+function calls_any(f: ast.FuncDecl, names: string[]): boolean {
   let ids: string[] = [];
   for st in f.body {
     ids = astwalk.collect_idents_stmt(st, ids);

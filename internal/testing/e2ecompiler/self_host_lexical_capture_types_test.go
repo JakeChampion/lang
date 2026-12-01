@@ -42,7 +42,7 @@ function add_lambda(e: ast.Expr, own out: ast.ExprLambda[]): ast.ExprLambda[] {
     if let ast.ExprLambda(lm) = e { return out.append(lm); }
     return out;
 }
-function lambdas(fd: parser.FuncDecl): ast.ExprLambda[] {
+function lambdas(fd: ast.FuncDecl): ast.ExprLambda[] {
     let out: ast.ExprLambda[] = [];
     for st in fd.body { out = astwalk.fold_stmt(st, out, add_lambda); }
     return out;

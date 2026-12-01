@@ -26,7 +26,13 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: ./.github/actions/disable-runner-apt-feeds
+    # The sibling scripts run by path, so the action also works from a
+    # checkout that is not at the workspace root.
+    - name: Prepare the runner apt sources
+      shell: bash
+      run: |
+        sudo bash "$GITHUB_ACTION_PATH/../disable-runner-apt-feeds/disable.sh"
+        sudo bash "$GITHUB_ACTION_PATH/../disable-runner-apt-feeds/prefer-ubuntu-mirror.sh"
 
     # A shell step reads the runner image at runtime. `env.ImageOS` in the
     # cache key of a composite action resolves to an empty string.

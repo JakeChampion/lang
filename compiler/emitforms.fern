@@ -1,6 +1,7 @@
 import "./asmcore";
 import "./ircore";
 import "./parser";
+import "./ast";
 import "./rtmodule";
 import "./util";
 import "./wasm_ir";
@@ -176,7 +177,7 @@ function flat_count(ct: i32[]): i32 {
   return 1;
 }
 
-function async_sig(f: parser.FuncDecl, role: string, mem: boolean): AsyncSig {
+function async_sig(f: ast.FuncDecl, role: string, mem: boolean): AsyncSig {
   if (f.receiver_type.len() > 0 || f.type_params.len() > 0) {
     return sig_refused("an " + role + " must be a free, non-generic function");
   }
@@ -232,7 +233,7 @@ function async_plan(full: parser.Module): AsyncPlan {
   return AsyncPlan { asy: watbin.AsyncSurface { lifts: lifts, lowers: lowers }, refused: "" };
 }
 
-function with_streams(f: parser.FuncDecl, sg: AsyncSig): AsyncSig {
+function with_streams(f: ast.FuncDecl, sg: AsyncSig): AsyncSig {
   if (sg.refused.len() > 0) {
     return sg;
   }

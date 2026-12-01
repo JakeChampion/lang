@@ -12,7 +12,7 @@ func rccertifyCasesSource() string {
 	return `import "./rccertify"; import "./rcsigs"; import "./ssa"; import "./ir"; import "./util";
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-    return ssa.SInst { ir_kind: binary_kind(kind, str), kind_tag: kind, result: result, args: args, imm: imm, str: str };
+    return ssa.SInst { ir_kind: binary_kind(kind, str), kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false };
 }
 function binary_kind(kind: i32, str: string): i32 {
     if (kind != 9) { return 0; }
@@ -25,7 +25,7 @@ function call(result: i32, name: string, args: i32[]): ssa.SInst { return inst(1
 function param(i: i32): ssa.SInst { return inst(6, i, [], i, ""); }
 function const_int(result: i32, v: i32): ssa.SInst { return inst(1, result, [], v, ""); }
 function fresh_box(result: i32): ssa.SInst { return inst(48, result, [], 48, ""); }
-function counted_load(result: i32, base: i32, off: i32): ssa.SInst { return inst(40, result, [base], off, "rc"); }
+function counted_load(result: i32, base: i32, off: i32): ssa.SInst { return ssa.SInst { ...inst(40, result, [base], off, ""), counted: true }; }
 function store(base: i32, off: i32, value: i32): ssa.SInst { return inst(41, 0 - 1, [base, value], off, ""); }
 function ret(v: i32): ssa.STerm { return ssa.STerm { kind_tag: 1, cond: 0, target: 0, t: 0, f: 0, value: v }; }
 function br(target: i32): ssa.STerm { return ssa.STerm { kind_tag: 2, cond: 0, target: target, t: 0, f: 0, value: 0 - 1 }; }
@@ -51,7 +51,7 @@ function sparse(c: Case): Case {
         for x in b.insts {
             let args: i32[] = [];
             for arg in x.args { args = args.append(sparse_value(arg, c.f.nparams)); }
-            insts = insts.append(inst(x.kind_tag, sparse_value(x.result, c.f.nparams), args, x.imm, x.str));
+            insts = insts.append(ssa.SInst { ...x, result: sparse_value(x.result, c.f.nparams), args: args });
         }
         let term = b.term;
         if (term.kind_tag == 1) { term = ret(sparse_value(term.value, c.f.nparams)); }
@@ -701,7 +701,7 @@ function pick(name: string): Case {
         // A store into slot 2 leaves v2 with no unit where v0 is unique.
         let slot: i32 = 1;
         if (name == "element-taken-through-a-second-constant-other-slot") { slot = 2; }
-        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 1), inst(42, 2, [0, 1], 0, "rc"), call(3, "__fern_rc_is_unique", [0])], brif(3, 1, 2));
+        let b0: ssa.SBlock = block(0, [], [param(0), const_int(1, 1), ssa.SInst { ...inst(42, 2, [0, 1], 0, ""), counted: true }, call(3, "__fern_rc_is_unique", [0])], brif(3, 1, 2));
         let b1: ssa.SBlock = block(1, [0], [const_int(4, slot), const_int(5, 0), inst(43, 0 - 1, [0, 4, 5], 0, "")], br(3));
         let b2: ssa.SBlock = block(2, [0], [call(6, "__fern_rc_inc", [2])], br(3));
         let b3: ssa.SBlock = block(3, [1, 2], [call(7, "__fern_rc_dec", [0])], ret(2));

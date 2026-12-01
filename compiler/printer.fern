@@ -1,6 +1,7 @@
 import "./ast";
 import "./lexer";
 import "./parser";
+import "./astbuild";
 import "./util";
 import "core/map";
 import "std/string";
@@ -431,7 +432,7 @@ function print_block_expr(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt)
       }
       let last = lm.body[lm.body.len() - 1];
       if (parser.is_missing_tail(last) || is_made_tail(lm.body)) {
-        return print_value_block(lm.body, parser.e_unknown("block tail"), false, depth, f);
+        return print_value_block(lm.body, astbuild.e_unknown("block tail"), false, depth, f);
       }
       if (print_return_only([last], depth).len() == 0) {
         return ("", f);
@@ -488,7 +489,7 @@ function tail_expr(st: ast.Stmt): ast.Expr {
       return r.value;
     },
     _ => {
-      return parser.e_unknown("block tail");
+      return astbuild.e_unknown("block tail");
     }
   }
 }
@@ -532,7 +533,7 @@ function print_if_value_branch(body: ast.Stmt[], dead: boolean, depth: i32, f: F
   }
   let last = body[body.len() - 1];
   if (parser.is_missing_tail(last)) {
-    return print_value_block(body, parser.e_unknown("block tail"), false, depth, f);
+    return print_value_block(body, astbuild.e_unknown("block tail"), false, depth, f);
   }
   if (print_return_only([last], depth) == "") {
     return ("", f);
@@ -870,7 +871,7 @@ function arm_expr_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32, 
   }
   let last = body[body.len() - 1];
   if (parser.is_missing_tail(last)) {
-    return print_value_block(body, parser.e_unknown("block tail"), false, depth, f);
+    return print_value_block(body, astbuild.e_unknown("block tail"), false, depth, f);
   }
   if (v.len() > 0) {
     return local_arm_value(body, v, bare, depth, f);
@@ -1010,7 +1011,7 @@ function print_let_else_rest(rest: ast.Stmt[], v: string, prev: i32, depth: i32,
 }
 
 function last_tail_unknown(): ast.Expr {
-  return parser.e_unknown("block tail");
+  return astbuild.e_unknown("block tail");
 }
 
 // The let-else of a value branch, without the rest of its block (`stmts` is
@@ -1945,7 +1946,7 @@ function lit_cond_for(cond: ast.Expr, binder: string): ast.Expr {
     },
     _ => {}
   }
-  return parser.e_unknown("");
+  return astbuild.e_unknown("");
 }
 
 function print_tuple_elem(kind: i32, bind: string, lit: ast.Expr, pat: ast.Pattern): string {
@@ -2041,7 +2042,7 @@ function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
   while (i < n) {
     let head = "";
     let body: ast.Stmt[] = [];
-    let guard = parser.e_bool(true);
+    let guard = astbuild.e_bool(true);
     let has_guard = false;
     let line = 0;
     if (sg.tup.len() > 0) {
@@ -2928,7 +2929,7 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
   }
 }
 
-function print_type_params(fd: parser.FuncDecl): string {
+function print_type_params(fd: ast.FuncDecl): string {
   return print_tparam_list(fd.type_params, fd.bound_traits);
 }
 
@@ -2986,7 +2987,7 @@ function print_resource_decl(rd: parser.ResourceDecl): string {
 }
 
 // The @import or @callback line of a body-less function.
-function import_attr(fd: parser.FuncDecl): string {
+function import_attr(fd: ast.FuncDecl): string {
   if (fd.import_iface == parser.CALLBACK_IFACE) {
     return "@callback(" + quote_string(fd.import_wit) + ")\n";
   }
@@ -2999,7 +3000,7 @@ function import_attr(fd: parser.FuncDecl): string {
   return "";
 }
 
-function print_func_decl(fd: parser.FuncDecl, has_inline_hint: boolean, inline_never: boolean, f: Fmt): (string, Fmt) {
+function print_func_decl(fd: ast.FuncDecl, has_inline_hint: boolean, inline_never: boolean, f: Fmt): (string, Fmt) {
   let out = "";
   out += import_attr(fd);
   if (has_inline_hint) {
@@ -3070,7 +3071,7 @@ function print_func_decl(fd: parser.FuncDecl, has_inline_hint: boolean, inline_n
   return (out + " " + body_text + "\n", g);
 }
 
-function print_struct_decl(sd: parser.StructDecl, flines: parser.FieldLines[], f: Fmt): (string, Fmt) {
+function print_struct_decl(sd: ast.StructDecl, flines: parser.FieldLines[], f: Fmt): (string, Fmt) {
   let out = "";
   if (sd.value_type) {
     out += "@value\n";
@@ -3128,7 +3129,7 @@ function print_struct_decl(sd: parser.StructDecl, flines: parser.FieldLines[], f
   return (out + " }\n", f);
 }
 
-function print_const_decl(fd: parser.FuncDecl, f: Fmt): (string, Fmt) {
+function print_const_decl(fd: ast.FuncDecl, f: Fmt): (string, Fmt) {
   let out = "";
   if (fd.is_pub) {
     out += "pub ";
@@ -3160,7 +3161,7 @@ function print_const_decl(fd: parser.FuncDecl, f: Fmt): (string, Fmt) {
 // variant, or -1 for an enum with no variant. The parser appends the variants
 // of an enum in order and together, so a name that the source declares twice
 // still gets its own variants.
-function enum_variant_starts(enums: parser.EnumDecl[], structs: parser.StructDecl[]): i32[] {
+function enum_variant_starts(enums: parser.EnumDecl[], structs: ast.StructDecl[]): i32[] {
   let out: i32[] = [];
   let si = 0;
   for ed in enums {
@@ -3178,7 +3179,7 @@ function enum_variant_starts(enums: parser.EnumDecl[], structs: parser.StructDec
 }
 
 // d0 is the index in structs of the first variant of ed.
-function print_enum_decl(ed: parser.EnumDecl, structs: parser.StructDecl[], d0: i32, flines: parser.FieldLines[], f: Fmt): (string, Fmt) {
+function print_enum_decl(ed: parser.EnumDecl, structs: ast.StructDecl[], d0: i32, flines: parser.FieldLines[], f: Fmt): (string, Fmt) {
   let out = "";
   if (d0 >= 0 && structs[d0].derives.len() > 0) {
     out += "@derive(";
@@ -3229,7 +3230,7 @@ function print_enum_decl(ed: parser.EnumDecl, structs: parser.StructDecl[], d0: 
   return (out + " }\n", f);
 }
 
-function print_enum_variant(sd: parser.StructDecl): string {
+function print_enum_variant(sd: ast.StructDecl): string {
   let out = sd.name;
   if (sd.variant_field_names.len() > 0) {
     out += " {";
@@ -3307,7 +3308,7 @@ function print_impl_decl(id: parser.ImplDecl, f: Fmt): (string, Fmt) {
 
 // head_receiver gives the receiver clause of a function head, and the type
 // parameters that follow the name.
-function head_receiver(fd: parser.FuncDecl): (string, string) {
+function head_receiver(fd: ast.FuncDecl): (string, string) {
   if (fd.receiver_name.len() == 0) {
     return ("", print_type_params(fd));
   }
@@ -3319,14 +3320,14 @@ function head_receiver(fd: parser.FuncDecl): (string, string) {
   return (clause + ") ", print_tparam_list(rp.names, rp.bounds));
 }
 
-function receiver_mode(fd: parser.FuncDecl): string {
+function receiver_mode(fd: ast.FuncDecl): string {
   if (fd.receiver_own) {
     return "own ";
   }
   return "";
 }
 
-function print_const_member(m: parser.FuncDecl, f: Fmt): (string, Fmt) {
+function print_const_member(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
   let out = indent_str(1) + "const " + m.name + ": " + m.ret_type;
   if (m.body.len() > 0) {
     if let ast.StmtReturn(r) = m.body[0] {
@@ -3338,7 +3339,7 @@ function print_const_member(m: parser.FuncDecl, f: Fmt): (string, Fmt) {
   return (out + ";" + tr + "\n", g0);
 }
 
-function print_impl_method(m: parser.FuncDecl, f: Fmt): (string, Fmt) {
+function print_impl_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
   if (m.is_const) {
     return print_const_member(m, f);
   }
@@ -3426,7 +3427,7 @@ function print_trait_decl(td: parser.TraitDecl, f: Fmt): (string, Fmt) {
   return (out + "}\n", g);
 }
 
-function print_trait_method(m: parser.FuncDecl, f: Fmt): (string, Fmt) {
+function print_trait_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
   if (m.is_const) {
     return print_const_member(m, f);
   }
@@ -3520,7 +3521,7 @@ pub function format_parsed(pf: parser.ParsedFmt, comments: lexer.Comment[], blan
   return format_module_with_inline(pf.pmod, pf.ptraits, pf.pimpls, pf.pflines, pf.pinline, pf.pspans, comments, blanks);
 }
 
-function print_annotated_function(fd: parser.FuncDecl, mod: parser.Module, hints: parser.FunctionInlineHint[], cursor: i32, f: Fmt): (string, Fmt, i32) {
+function print_annotated_function(fd: ast.FuncDecl, mod: parser.Module, hints: parser.FunctionInlineHint[], cursor: i32, f: Fmt): (string, Fmt, i32) {
   let prefix = "";
   for mark in mod.marks {
     if (mark.line != fd.line || mark.col != fd.col) {

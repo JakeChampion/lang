@@ -115,8 +115,8 @@ func TestSelfHostSpliceToIR(t *testing.T) {
 	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/asm_ir_run.fern", "driver")
 
 	asm := runCapture(t, gcc, runner, driverBin, []byte(selfHostSpliceToSource(dir, true)))
-	if !bytes.Contains(asm, []byte("call __fn___fern_reader_splice")) {
-		t.Fatal("asm has no `call __fn___fern_reader_splice`: the op did not reach the runtime leaf")
+	if !bytes.Contains(asm, []byte("call __fn___fern_reader_splice.r\n")) {
+		t.Fatal("asm has no `call __fn___fern_reader_splice.r`: the op did not reach the runtime leaf")
 	}
 	progBin := buildBin(t, gcc, dir, "splice_prog", string(asm))
 	stdout, code := runPiped(t, exec.Command(progBin))
@@ -136,8 +136,8 @@ func TestSelfHostSpliceToArm64IR(t *testing.T) {
 	driverBin := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_ir_run.fern", "driver")
 
 	asm := runCapture(t, x86gcc, x86runner, driverBin, []byte(selfHostSpliceToSource(dir, true)), "-target", "arm64-linux")
-	if !bytes.Contains(asm, []byte("bl __fn___fern_reader_splice")) {
-		t.Fatal("asm has no `bl __fn___fern_reader_splice`: the op did not reach the runtime leaf")
+	if !bytes.Contains(asm, []byte("bl __fn___fern_reader_splice.r\n")) {
+		t.Fatal("asm has no `bl __fn___fern_reader_splice.r`: the op did not reach the runtime leaf")
 	}
 	bin := buildBinArm64(t, arm64gcc, dir, "splice_prog_arm64", string(asm))
 	stdout, code := runPiped(t, runArm64Bin(qemu, bin))

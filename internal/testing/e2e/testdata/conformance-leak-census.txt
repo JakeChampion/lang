@@ -142,6 +142,7 @@ array_literal_takes_its_sibling_float_width          0
 array_literal_takes_the_join_of_its_typed_values     0
 array_literal_wide_integer_literal_widens_the_value_beside_it 0
 array_match_wildcard                                 0
+array_method_on_a_list_of_lists                      0
 array_methods                                        0
 array_min_max_by_empty_none                          0
 array_min_max_by_max_min                             0
@@ -569,7 +570,6 @@ if_let_tuple_elems                                   0
 if_let_tuple_literal_elem_else                       0
 if_let_variant_pattern_rename_rest                   0
 imported_enum_qualifies_its_variants                 0
-imported_variant_keeps_a_lent_view                   0
 inclusive_range                                      0
 inclusive_range_type_max                             0
 index_takes_any_integer_type                         0
@@ -1257,6 +1257,7 @@ rc_corpus_with_struct_elem_bare_ident_forced_copy    0
 rc_corpus_with_struct_elem_functional_update_loop    0
 rc_corpus_with_struct_string_elem_functional_update_loop 0
 read_all_stdin_chunks                                0
+read_before_a_break_keeps_its_local                  0
 read_line                                            0
 receiver_writes_its_bounds                           0
 record_holder_assigned_on_a_returning_branch         0

@@ -1921,14 +1921,14 @@ function spans_fields(k: Key): boolean {
   return sfield < efield;
 }
 
-function key_warnings(c: Conf, gkey: Key): void {
+function key_warnings(keys: Key[], tab: i32, gkey_only: boolean, gkey: Key): void {
   gnu.error("text ordering performed using simple byte comparison");
   let ugkey = gkey;
   let span = false;
   let any_numeric = false;
   let i = 0;
-  while (i < c.keys.len()) {
-    let k = c.keys[i];
+  while (i < keys.len()) {
+    let k = keys[i];
     let num = key_numeric(k);
     if (num) {
       any_numeric = true;
@@ -1942,10 +1942,10 @@ function key_warnings(c: Conf, gkey: Key): void {
     }
     let line_offset = k.eword == 0 && k.echar != 0;
     let significant = !k.skipsblanks && !(num || k.month) || !k.skipeblanks && k.echar != 0;
-    if (!zero_width && !c.gkey_only && c.tab == tab_default() && !line_offset && significant) {
+    if (!zero_width && !gkey_only && tab == tab_default() && !line_offset && significant) {
       gnu.error("leading blanks are significant in key " + (i + 1).to_string() + "; consider also specifying 'b'");
     }
-    if (!c.gkey_only && num && spans_fields(k)) {
+    if (!gkey_only && num && spans_fields(k)) {
       gnu.error("key " + (i + 1).to_string() + " is numeric and spans multiple fields");
       span = true;
     }
@@ -1953,11 +1953,11 @@ function key_warnings(c: Conf, gkey: Key): void {
     i += 1;
   }
   if (any_numeric) {
-    numeric_locale_warnings(c.tab, span);
+    numeric_locale_warnings(tab, span);
   }
   if (!default_key_compare(ugkey)) {
     let shown = ugkey;
-    if (!c.gkey_only) {
+    if (!gkey_only) {
       shown = Key { ...shown, reverse: false };
     }
     let opts = key_to_opts(shown);
@@ -1967,7 +1967,7 @@ function key_warnings(c: Conf, gkey: Key): void {
       gnu.error("options '-" + opts + "' are ignored");
     }
   }
-  if (ugkey.reverse && !c.gkey_only && c.keys.len() > 0) {
+  if (ugkey.reverse && !gkey_only && keys.len() > 0) {
     gnu.error("option '-r' only applies to last-resort comparison");
   }
 }
@@ -2333,10 +2333,10 @@ function option(a0: Args, m: gnu.OptMatch): Args {
     if (m.has_value) {
       mode = argmatch(m.value, check_words(), check_vals(), "--check", check_groups());
     }
-    return Args { ...a, checkonly: mode };
+    return check_mode(a, mode);
   }
   if (m.id == o_quietcheck()) {
-    return Args { ...a, checkonly: 67 };
+    return check_mode(a, 67);
   }
   if (m.id == o_merge()) {
     return Args { ...a, merge: true };
@@ -2472,28 +2472,19 @@ function random_seed(a: Args): u8[] {
   return [];
 }
 
+function check_mode(a: Args, mode: i32): Args {
+  if (a.checkonly != 0 && a.checkonly != mode) {
+    die("options '-cC' are incompatible");
+  }
+  return Args { ...a, checkonly: mode };
+}
+
 function default_random_source(): string {
   return "/dev/urandom";
 }
 
 function run(a0: Args): i32 {
   let a = a0;
-  if (a.debug && (a.checkonly != 0 || a.have_out)) {
-    let what = "-o";
-    if (a.checkonly == 99) {
-      what = "-c";
-    } else if (a.checkonly == 67) {
-      what = "-C";
-    }
-    die("options '" + what + " --debug' are incompatible");
-  }
-  if (a.checkonly != 0 && a.have_out) {
-    let letter = "c";
-    if (a.checkonly == 67) {
-      letter = "C";
-    }
-    die("options '-" + letter + "o' are incompatible");
-  }
   let files = a.files;
   if (a.have_files0) {
     if (files.len() > 0) {
@@ -2509,16 +2500,6 @@ function run(a0: Args): i32 {
       }
     }
   }
-  if (a.checkonly != 0 && files.len() > 1) {
-    let letter2 = "c";
-    if (a.checkonly == 67) {
-      letter2 = "C";
-    }
-    die("extra operand " + gnu.quote(files[1]) + " not allowed with -" + letter2);
-  }
-  if (files.len() == 0) {
-    files = files.append("-");
-  }
 
   let keys: Key[] = [];
   let i = 0;
@@ -2532,6 +2513,18 @@ function run(a0: Args): i32 {
     keys = keys.append(a.gkey);
   }
   check_ordering_compatibility(keys);
+  let check_letter = "o";
+  if (a.checkonly == 99) {
+    check_letter = "c";
+  } else if (a.checkonly == 67) {
+    check_letter = "C";
+  }
+  if (a.debug && (a.checkonly != 0 || a.have_out)) {
+    die("options '-" + check_letter + " --debug' are incompatible");
+  }
+  if (a.debug) {
+    key_warnings(keys, a.tab, gkey_only, a.gkey);
+  }
   let need_random = false;
   i = 0;
   while (i < keys.len()) {
@@ -2544,15 +2537,22 @@ function run(a0: Args): i32 {
   if (need_random) {
     seed = random_seed(a);
   }
+  if (a.checkonly != 0) {
+    if (files.len() > 1) {
+      die("extra operand " + gnu.quote(files[1]) + " not allowed with -" + check_letter);
+    }
+    if (a.have_out) {
+      die("options '-" + check_letter + "o' are incompatible");
+    }
+  }
+  if (files.len() == 0) {
+    files = files.append("-");
+  }
   let term = 10;
   if (a.zero) {
     term = 0;
   }
   let c = Conf { keys: keys, tab: a.tab, reverse: a.gkey.reverse, unique: a.unique, stable: a.stable, term: term, seed: seed[:], debug: a.debug, gkey_only: gkey_only };
-  if (c.debug) {
-    key_warnings(c, a.gkey);
-  }
-
   if (a.checkonly != 0) {
     return check_order(c, files[0], a.checkonly == 67);
   }

@@ -293,7 +293,7 @@ This plan's contribution is **policy, not mechanism**:
 1. Document `fip` as the supported way to pin hot paths once the
    value-returning surface lands (today it is framed around arithmetic /
    no-alloc kernels).
-2. Extend `fipNonAllocMethods` (`checker.go:3918`, currently `{len}`) to
+2. Extend the method whitelist of `e053_at_node` (`compiler/checker.fern`, currently `len`) to
    whitelist the builder ops inside a `build` closure, so a `fip`
    function may construct via `Array.build`/`Map.build` without tripping
    the allocation check — the builder's writes are provably in-place.

@@ -83,7 +83,7 @@ function append_hidden_variants(out: string[], en: parser.EnumDecl, prefix: stri
   return out;
 }
 
-function private_top_function(f: parser.FuncDecl): boolean {
+function private_top_function(f: ast.FuncDecl): boolean {
   return !f.is_pub && !f.is_package && f.receiver_name.len() == 0 && f.name.len() > 0;
 }
 
@@ -305,7 +305,7 @@ function enum_exported(mod: parser.Module, name: string): boolean {
   return false;
 }
 
-function struct_exported(mod: parser.Module, sd: parser.StructDecl): boolean {
+function struct_exported(mod: parser.Module, sd: ast.StructDecl): boolean {
   return sd.is_pub || sd.enum_owner.len() > 0 && enum_exported(mod, sd.enum_owner);
 }
 
@@ -463,7 +463,7 @@ function module_diags(cx: VisCtx): util.Diag[] {
 
 // Only parser-generated FromJson bodies can call these stdlib helpers.
 // Source functions keep their positive source line, including manual impls.
-function derived_json_helper(cx: VisCtx, fd: parser.FuncDecl, r: astwalk.QualRef): boolean {
+function derived_json_helper(cx: VisCtx, fd: ast.FuncDecl, r: astwalk.QualRef): boolean {
   if (fd.line != 0 || fd.col != 0 || fd.impl_trait != "FromJson" || fd.name != "from_json_value" || r.line != 0 || r.col != 0) {
     return false;
   }

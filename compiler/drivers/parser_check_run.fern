@@ -1986,7 +1986,7 @@ function check_nested_payload_returns(): test.TestOutcome {
     if (mod.funcs.len() != 1) {
       return test.fail("expected one function");
     }
-    let missing = parser.FuncDecl { ...mod.funcs[0], ret_type: "" };
+    let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
     let inferred = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
     if (inferred.funcs[0].ret_type != payload) {
       return test.fail("expected " + payload + ", got " + inferred.funcs[0].ret_type);
@@ -2008,7 +2008,7 @@ function check_result_payload_returns(): test.TestOutcome {
     if (mod.funcs.len() != 1) {
       return test.fail("expected one function");
     }
-    let missing = parser.FuncDecl { ...mod.funcs[0], ret_type: "" };
+    let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
     let inferred = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
     if (inferred.funcs[0].ret_type != "string") {
       return test.fail("expected string in " + fixture.1 + ", got " + inferred.funcs[0].ret_type);
@@ -2023,7 +2023,7 @@ function check_declared_payload_returns(): test.TestOutcome {
     let source = prefix + " function pick(x: Entry[i32, string], fallback: string): string { match (x) { "
       + pattern + " => { return text; }, _ => { return fallback; } } }";
     let mod = parser.parse_module(lexer.tokenize(source));
-    let missing = parser.FuncDecl { ...mod.funcs[0], ret_type: "" };
+    let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
     let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
     if (out.funcs[0].ret_type != "string") {
       return test.fail("expected string from " + pattern + ", got " + out.funcs[0].ret_type);
@@ -2040,7 +2040,7 @@ function check_generic_call_returns(): test.TestOutcome {
     if (mod.funcs.len() != 3) {
       return test.fail("expected both callees and the caller");
     }
-    let missing = parser.FuncDecl { ...mod.funcs[2], ret_type: "" };
+    let missing = ast.FuncDecl { ...mod.funcs[2], ret_type: "" };
     let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: mod.funcs.with(2, missing) });
     if (out.funcs[2].ret_type != fixture.1) {
       return test.fail("expected " + fixture.1 + " from " + fixture.0 + ", got " + out.funcs[2].ret_type);
@@ -2059,7 +2059,7 @@ function check_generic_result_substitution(): test.TestOutcome {
     if (mod.funcs.len() != 4) {
       return test.fail("expected three generic functions and their caller");
     }
-    let missing = parser.FuncDecl { ...mod.funcs[3], ret_type: "" };
+    let missing = ast.FuncDecl { ...mod.funcs[3], ret_type: "" };
     let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: mod.funcs.with(3, missing) });
     if (out.funcs[3].ret_type != fixture.1) {
       return test.fail("expected " + fixture.1 + " from " + fixture.0 + ", got " + out.funcs[3].ret_type);
