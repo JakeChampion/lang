@@ -34,13 +34,14 @@ import "std/hex";
 import "std/time";
 import "std/utf8";
 import "./common";
+import "std/clock";
 
 pub struct Note { name: string, text: string, timestamp: i64, id: string, author_key: string }
 
 pub struct State { entries: Cell[Note[]], secret: string, started_ms: i64 }
 
 pub function state(): State {
-  return State { entries: cell_new([] as Note[]), secret: common.token(), started_ms: now_unix_ms() };
+  return State { entries: cell_new([] as Note[]), secret: common.token(), started_ms: clock.unix_millis() };
 }
 ```
 
@@ -136,7 +137,7 @@ pub function post(state: State, req: HttpRequest): HttpResponse {
         }
       }
       let author_key = hex.encode(crypto.sha256(token.bytes()));
-      let now = now_unix_ms();
+      let now = clock.unix_millis();
       let entries = state.entries.get();
       for recent in entries {
         if (recent.author_key == author_key && now - recent.timestamp < 3000) {

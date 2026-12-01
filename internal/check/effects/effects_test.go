@@ -112,10 +112,11 @@ function main(): i32 { return apply(noisy, 1); }`)
 }
 
 func TestWitnessExplainsEveryReachedEffect(t *testing.T) {
-	g, sol := solve(t, `
+	g, sol := solve(t, `import "std/clock";
+
 function busy(p: string): i32 {
     write_file(p, "x");
-    return random_i32() + now_unix_ms();
+    return random_i32() + clock.unix_millis();
 }
 function main(): i32 { return busy("a"); }`)
 	w := Witness(g, sol, "busy", sol.Rows["busy"])

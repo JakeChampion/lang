@@ -12,7 +12,8 @@ import (
 // The program reaches string literals, a constant aggregate, a runtime
 // module with its own literals, and the clock, so every data table the
 // writer lays out is present.
-const reproSrc = `import "std/string";
+const reproSrc = `import "std/clock";
+import "std/string";
 struct P { a: i32, b: i32 }
 @noinline function mk(): P { return P { a: 5, b: 9 }; }
 function main(): i32 {
@@ -22,7 +23,7 @@ function main(): i32 {
     Ok(_) => { print("read?"); },
     Err(e) => { print("err " + e.message()); }
   }
-  print(s + " " + (p.a + p.b).to_string() + " " + (now_unix_ms() > 0i64).to_string());
+  print(s + " " + (p.a + p.b).to_string() + " " + (clock.unix_millis() > 0i64).to_string());
   return 0;
 }
 `

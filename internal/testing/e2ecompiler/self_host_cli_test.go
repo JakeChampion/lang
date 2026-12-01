@@ -2221,12 +2221,12 @@ function main(): i32 {
 			t.Errorf("args: stdout = %q, want %q (argv0 + 2)", string(out), "3")
 		}
 
-		clockBin := build(t, "clock", "function main(): i32 { let t: i64 = now_unix_ms(); if (t > 0) { write(\"ok\"); return 0; } return 1; }\n")
+		clockBin := build(t, "clock", "import \"std/clock\";\nfunction main(): i32 { let t: i64 = clock.unix_millis(); if (t > 0) { write(\"ok\"); return 0; } return 1; }\n")
 		if out, _ := exec.Command(wasmtime, "run", clockBin).Output(); string(out) != "ok" {
 			t.Errorf("clock: stdout = %q, want %q", string(out), "ok")
 		}
 
-		monoBin := build(t, "mono", "function main(): i32 { let t: i64 = monotonic_ns(); if (t > 0) { write(\"ok\"); return 0; } return 1; }\n")
+		monoBin := build(t, "mono", "import \"std/clock\";\nfunction main(): i32 { let t: i64 = clock.monotonic_nanos(); if (t > 0) { write(\"ok\"); return 0; } return 1; }\n")
 		if out, _ := exec.Command(wasmtime, "run", monoBin).Output(); string(out) != "ok" {
 			t.Errorf("clock-mono: stdout = %q, want %q", string(out), "ok")
 		}

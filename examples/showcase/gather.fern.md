@@ -78,7 +78,7 @@ struct Welcome { kind: string, id: i32, capacity: i32, snapshot_hz: i32, speed: 
 struct Status { players: i32, capacity: i32, snapshot_hz: i32, inputs: i64, instance: string }
 
 pub function state(instance: string): State {
-  return State { players: cell_new([] as Player[]), seeds: cell_new([] as Seed[]), count: cell_new(0), inputs: cell_new(0 as i64), random: cell_new(rand.rng_seed(monotonic_ns())), updated: cell_new(None as Option[i64]), tick: cell_new(0 as i64), round: cell_new(0), pooled: cell_new(0), ends: cell_new(0 as i64), restart: cell_new(None as Option[i64]), packet: cell_new([] as u8[]), instance: instance };
+  return State { players: cell_new([] as Player[]), seeds: cell_new([] as Seed[]), count: cell_new(0), inputs: cell_new(0 as i64), random: cell_new(rand.rng_seed(clock.monotonic_nanos())), updated: cell_new(None as Option[i64]), tick: cell_new(0 as i64), round: cell_new(0), pooled: cell_new(0), ends: cell_new(0 as i64), restart: cell_new(None as Option[i64]), packet: cell_new([] as u8[]), instance: instance };
 }
 
 function empty_player(): Player {
@@ -111,7 +111,7 @@ function start_round(state: State, now: i64): void {
 }
 
 pub function reserve(state: State): Result[Seat, http.HttpError] {
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   advance(state, now);
   if (state.count.get() >= CAPACITY) {
     return Err(http.fail(503, "the arena is full"));
@@ -151,7 +151,7 @@ pub function release(state: State, seat: Seat): void {
 }
 
 pub function status(state: State): HttpResponse {
-  advance(state, monotonic_ns());
+  advance(state, clock.monotonic_nanos());
   return http.json_of(Status { players: state.count.get(), capacity: CAPACITY, snapshot_hz: 10, inputs: state.inputs.get(), instance: state.instance }).with_header("Cache-Control", "no-store");
 }
 ```
@@ -308,7 +308,7 @@ pub function input(state: State, seat: Seat, bytes: u8[]): Result[i64, string] {
     return Err("input sequence must increase");
   }
   state.players.set([] as Player[]);
-  players = players.with(seat.at, Player { ...old, tx: x, ty: y, seq: seq, seen: monotonic_ns() });
+  players = players.with(seat.at, Player { ...old, tx: x, ty: y, seq: seq, seen: clock.monotonic_nanos() });
   state.players.set(players);
   state.inputs.set(state.inputs.get() + 1);
   return Ok(seq);
@@ -355,7 +355,7 @@ function acknowledgement(seq: i64, started: i64): u8[] {
   let out = __alloc_u8(12);
   out = out.with(0, b'F').with(1, b'A').with(2, 1).with(3, 0);
   out = put32(out, 4, seq);
-  return put32(out, 8, (monotonic_ns() - started) / 1000);
+  return put32(out, 8, (clock.monotonic_nanos() - started) / 1000);
 }
 ```
 
@@ -381,14 +381,14 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
   let sent = cell_new(0 as i64);
   let handlers = websocket.Handlers {
     open: (connection: websocket.Conn): void => {
-      advance(state, monotonic_ns());
+      advance(state, clock.monotonic_nanos());
       let welcome = connection.send_text(Welcome { kind: "welcome", id: seat.at + 1, capacity: CAPACITY, snapshot_hz: 10, speed: 180, instance: state.instance }.to_json());
       let packet = connection.send_binary(state.packet.get());
       sent.set(state.tick.get());
       opened.set(true);
     },
     message: (connection: websocket.Conn, message: websocket.Message): void => {
-      let started = monotonic_ns();
+      let started = clock.monotonic_nanos();
       match (message) {
         Binary(bytes) => {
           match (input(state, seat, bytes)) {
@@ -421,7 +421,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
         let waited = async.wait_any([] as i32[], Some(clock.instant().add(time.duration_millis(1))));
         continue;
       }
-      let now = monotonic_ns();
+      let now = clock.monotonic_nanos();
       if (!connected(state, seat, now)) {
         connection.close(1001, "participant inactive");
         let result = connection.flush();
@@ -439,7 +439,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
           break;
         }
       }
-      let delay = ((state.updated.get().unwrap_or(now) + PERIOD - monotonic_ns() + 999999) / 1000000).max(1).min(100) as i32;
+      let delay = ((state.updated.get().unwrap_or(now) + PERIOD - clock.monotonic_nanos() + 999999) / 1000000).max(1).min(100) as i32;
       let waited = async.wait_any([] as i32[], Some(clock.instant().add(time.duration_millis(delay))));
     }
     alive.set(false);
@@ -466,7 +466,7 @@ An empty arena does no simulation work, so the request then encodes the current 
 ```fern
 <<Spectator snapshot>>=
 pub function spectate(state: State): HttpResponse {
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   advance(state, now);
   let packet = state.packet.get();
   if (state.count.get() == 0 || packet.len() == 0) {

@@ -2,6 +2,7 @@ import "std/android";
 import "std/android/player";
 import "std/string";
 import "./api";
+import "std/clock";
 
 pub enum Phase { Idle, Loading, Preparing, Playing, Paused }
 
@@ -139,7 +140,7 @@ pub function received(s: State, revision: i64, result: Result[api.Stream[], api.
 }
 
 pub function control(s: State, command: api.Command): State {
-  return control_at(s, command, monotonic_ns());
+  return control_at(s, command, clock.monotonic_nanos());
 }
 
 // `now` is the monotonic clock in nanoseconds.
@@ -350,7 +351,7 @@ pub function apply(s: State, output: Output): State {
         return sample(State { ...next, phase: Playing, resume_ms: 0i64, rate: rate }, output);
       }
     } else if (output.pause(media)) {
-      return State { ...sample(s, output), action: None, phase: Paused, paused_at: monotonic_ns() };
+      return State { ...sample(s, output), action: None, phase: Paused, paused_at: clock.monotonic_nanos() };
     }
   }
   close(s, output);

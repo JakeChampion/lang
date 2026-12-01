@@ -9,6 +9,7 @@
 import "std/async";
 import "std/net";
 import "std/time";
+import "std/clock";
 
 function waited(s: Socket): string {
   return match (net.read_deadline(s, 16, time.duration_millis(20000i64))) {
@@ -33,7 +34,7 @@ function main(): i32 {
   let second: Socket = tcp_connect_with(lo, port, false);
   let other: Socket = tcp_accept(ls);
   print("same number " + (second.fd == fd).to_string() + ": stale pair " + async.stale(pairs).to_string());
-  let start = monotonic_ns();
+  let start = clock.monotonic_nanos();
   match (async.block_on(fut)) {
     Some(r) => {
       print("the task was " + r);
@@ -42,7 +43,7 @@ function main(): i32 {
       print("the task was cancelled");
     }
   }
-  print("before the deadline " + (monotonic_ns() - start < 5000000000i64).to_string());
+  print("before the deadline " + (clock.monotonic_nanos() - start < 5000000000i64).to_string());
   let closed: i32 = tcp_close(second) + tcp_close(other) + tcp_close(peer) + tcp_close(ls);
   print("closed " + closed.to_string());
   return 0;

@@ -389,7 +389,7 @@ function job_of(o: options.Options, src: urls.Source): Result[Job, string] {
   let roots = trust(o, required || o.urls != options.URL_ONE, required)?;
   let pem = client_pem(o)?;
   let run = clock.now().sec;
-  let start = monotonic_ns();
+  let start = clock.monotonic_nanos();
   let deadline: i64 = 0;
   let limit = o.requests;
   if let Some(d) = o.duration {
@@ -449,7 +449,7 @@ function run(given: options.Options): i32 {
   } else if (j.connections > 0) {
     tally = parts(j, 0, reactors(o, j.connections));
   }
-  let elapsed = monotonic_ns() - j.start;
+  let elapsed = clock.monotonic_nanos() - j.start;
   return finish(o, tally, elapsed, j.run);
 }
 
@@ -641,7 +641,7 @@ function keys(own r: Run): Run {
   };
   match (stdin().read_chunk_bytes(64)) {
     Ok(got) => {
-      return Run { ...r, live: Some(l.keys(got, monotonic_ns())) };
+      return Run { ...r, live: Some(l.keys(got, clock.monotonic_nanos())) };
     },
     Err(_) => {
       return r;
@@ -657,7 +657,7 @@ function drive(own r: Run): Run {
   }
   while (true) {
     r = start_ready(r);
-    let now = monotonic_ns();
+    let now = clock.monotonic_nanos();
     let (drawn, frame) = draw_live(r, now);
     r = drawn;
     let quic_at: i64 = 0;
@@ -702,7 +702,7 @@ function earlier(a: i64, b: i64): i64 {
 // The wait of the reactor: to the end of -z, to the next timeout, or to the
 // next request of -q when a connection waits for it.
 function timeout(r: Run): Option[time.Duration] {
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   let until = earlier(r.deadline, r.check);
   let left: Option[time.Duration] = None;
   if (until > 0) {
@@ -781,7 +781,7 @@ function start_ready(own r: Run): Run {
 }
 
 function wake(own r: Run): Run {
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   while (r.parked_n > 0 && r.issued < r.limit && r.job.plan.starts(r.issued, now).is_some()) {
     let i = r.parked[r.parked_n - 1];
     r = Run { ...r, parked_n: r.parked_n - 1, ready: r.ready.append(i), conns: r.conns.with(i, Conn { ...r.conns[i], parked: false }) };
@@ -842,7 +842,7 @@ function park(own r: Run, i: i32): Run {
 // when no request is left or the next one is not due: then the connection
 // waits, parked when a request is left.
 function due_now(own r: Run, i: i32): (Run, Option[i64]) {
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   if (r.issued >= r.limit || r.deadline > 0 && now >= r.deadline) {
     return (r, None);
   }
@@ -868,7 +868,7 @@ function begin(own r: Run, i: i32): Run {
     return idle(r, i);
   };
   let o = r.job.o;
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   let started = if (o.correct) { at_due } else { now };
   if let Some(t) = o.timeout {
     r = Run { ...r, check: earlier(r.check, now + t.as_nanos()) };
@@ -981,7 +981,7 @@ function address(own r: Run, at: options.Origin, pick: i32): (Run, Result[net.So
 function open_socket(own r: Run, at: options.Origin, pick: i32): (Run, Result[Socket, string], boolean, i64) {
   let o = r.job.o;
   if (o.unix_socket.len() > 0 && !at.tls) {
-    let looked = monotonic_ns();
+    let looked = clock.monotonic_nanos();
     match (net.connect_unix(o.unix_socket)) {
       Ok(sock) => {
         let _ = net.set_nonblocking(sock, true);
@@ -993,7 +993,7 @@ function open_socket(own r: Run, at: options.Origin, pick: i32): (Run, Result[So
     }
   }
   if (o.vsock_cid >= 0 && !at.tls) {
-    let looked = monotonic_ns();
+    let looked = clock.monotonic_nanos();
     match (net.connect_vsock(o.vsock_cid as i32, o.vsock_port as i32)) {
       Ok(sock) => {
         let _ = net.set_nonblocking(sock, true);
@@ -1006,7 +1006,7 @@ function open_socket(own r: Run, at: options.Origin, pick: i32): (Run, Result[So
   }
   let (found, addr) = address(r, at, pick);
   r = found;
-  let looked = monotonic_ns();
+  let looked = clock.monotonic_nanos();
   let Ok(to) = addr else {
     return (r, Err(addr.err().unwrap_or("no address")), false, looked);
   };
@@ -1041,7 +1041,7 @@ function connect(own r: Run, i: i32): Run {
   while (by_fd.len() <= fd) {
     by_fd = by_fd.append(-1);
   }
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   let c = r.conns[i];
   let check = earlier(r.check, now + r.job.o.connect_timeout.as_nanos());
   let none: Stream[] = [];
@@ -1106,7 +1106,7 @@ function with_dialup(own r: Run, i: i32): Run {
   if (c.hops > 0) {
     return r;
   }
-  return Run { ...r, conns: r.conns.with(i, Conn { ...c, dialup: monotonic_ns() - c.sent }) };
+  return Run { ...r, conns: r.conns.with(i, Conn { ...c, dialup: clock.monotonic_nanos() - c.sent }) };
 }
 
 // The next stage of opening connection `i`: TLS to an https proxy, the
@@ -1612,7 +1612,7 @@ function shaken(own r: Run, i: i32, step: client.Step): Run {
 function received(own r: Run, i: i32, got: u8[]): Run {
   let c = r.conns[i];
   let buf = if (c.buf.len() == 0) { got } else { c.buf.concat(got) };
-  let first = if (c.first == 0) { monotonic_ns() } else { c.first };
+  let first = if (c.first == 0) { clock.monotonic_nanos() } else { c.first };
   match (report.frame(buf, r.job.o.method, false)) {
     report.Done(reply) => {
       r = seen_h1(r, buf, false);
@@ -1655,7 +1655,7 @@ function ended(own r: Run, i: i32): Run {
 
 // The record of a response that the tally counts.
 function response_of(r: Run, status: i32, started: i64, sent: i64, first: i64, bytes: i64, c: Conn, url: options.Origin): report.Response {
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   let o = r.job.o;
   let first_byte = if (bytes > 0 && first > 0) { first - sent } else { -1 };
   let due = if (o.correct && r.job.plan.timed()) { started - r.job.start } else { -1 };
@@ -1754,7 +1754,7 @@ function begin_h2(own r: Run, i: i32): Run {
   if (c.sock.is_some()) {
     return r;
   }
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   if (r.issued >= r.limit || r.deadline > 0 && now >= r.deadline) {
     return r;
   }
@@ -1820,7 +1820,7 @@ function h2_fill(own r: Run, i: i32): Run {
 function h2_request(own r: Run, i: i32, due: i64): (Run, u8[]) {
   let none: u8[] = [];
   let o = r.job.o;
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   let (drawn, url) = draw(r);
   r = Run { ...drawn, issued: drawn.issued + 1 };
   let Ok(at) = url else {
@@ -1888,7 +1888,7 @@ function h2_in(own r: Run, i: i32, data: u8[]): Run {
     return r;
   };
   let step = conn.read(data);
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   let streams = first_data(c.streams, (id: i64): i32 => step.conn.received(id as i32), now);
   r = Run { ...r, conns: r.conns.with(i, Conn { ...c, h2: Some(step.conn), streams: streams }) };
   if (step.output.len() > 0) {
@@ -2054,7 +2054,7 @@ function begin_h3(own r: Run, i: i32): Run {
   if (c.q.is_some()) {
     return if (c.open) { h3_fill(r, i) } else { r };
   }
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   if (r.issued >= r.limit || r.deadline > 0 && now >= r.deadline) {
     return r;
   }
@@ -2068,7 +2068,7 @@ function begin_h3(own r: Run, i: i32): Run {
 function open_h3(own r: Run, i: i32): Run {
   let at = r.conns[i].at;
   let (found, addr) = address(r, at, 0);
-  r = with_lookup(found, i, monotonic_ns());
+  r = with_lookup(found, i, clock.monotonic_nanos());
   let Ok(to) = addr else {
     return lost(r, i, addr.err().unwrap_or("no address"));
   };
@@ -2092,7 +2092,7 @@ function open_h3(own r: Run, i: i32): Run {
       while (by_fd.len() <= fd) {
         by_fd = by_fd.append(-1);
       }
-      let now = monotonic_ns();
+      let now = clock.monotonic_nanos();
       let h = h3q.client(q, h3.config()).with_max_body(1073741824);
       let check = earlier(r.check, now + r.job.o.connect_timeout.as_nanos());
       r = Run { ...r, check: check, by_fd: by_fd.with(fd, i), conns: r.conns.with(i, Conn { ...r.conns[i], sock: Some(sock), q: Some(h), phase: CONNECTING, opened: now, peer: at }) };
@@ -2161,7 +2161,7 @@ function h3_pump(own r: Run, i: i32): Run {
     r = with_dialup(r, i);
     r = Run { ...r, busy: r.busy - 1, conns: r.conns.with(i, Conn { ...r.conns[i], open: true, phase: H3 }) };
   }
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   r = Run { ...r, conns: r.conns.with(i, Conn { ...r.conns[i], streams: first_data(r.conns[i].streams, (id: i64): i32 => cur.received(id), now) }) };
   for e in events {
     r = h3_event(r, i, e, now);
@@ -2224,7 +2224,7 @@ function h3_fill(own r: Run, i: i32): Run {
 // gives false when the connection takes no request.
 function h3_request(own r: Run, i: i32, due: i64): (Run, boolean) {
   let o = r.job.o;
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   let (drawn, url) = draw(r);
   r = Run { ...drawn, issued: drawn.issued + 1 };
   let Ok(at) = url else {

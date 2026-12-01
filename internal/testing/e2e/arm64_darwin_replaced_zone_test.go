@@ -10,7 +10,8 @@ import (
 )
 
 func TestArm64DarwinReplacedZoneLocal(t *testing.T) {
-	const prog = `import "std/string";
+	const prog = `import "std/clock";
+import "std/string";
 import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
@@ -58,7 +59,7 @@ function scan_options(): (Scan, string[]) {
 struct Stamp { sec: i64, nsec: i64 }
 
 function now_stamp(): Stamp {
-  let n: i64 = now_ns();
+  let n: i64 = clock.unix_nanos();
   let s: i64 = n / (1000000000 as i64);
   let r: i64 = n % (1000000000 as i64);
   if (r < 0 as i64) {

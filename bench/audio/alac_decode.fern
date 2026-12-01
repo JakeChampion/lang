@@ -4,6 +4,7 @@ import "std/audio/pcm";
 import "std/bench";
 import "std/io";
 import "std/i32";
+import "std/clock";
 
 struct Packets { cookie: u8[], frames: i64, packets: u8[][] }
 
@@ -106,14 +107,14 @@ function main(): i32 {
   state = Pass { ...state, frames: 0i64 };
   let allocs = bench.alloc_count();
   let fresh = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   for _ in 0..rounds {
     let Ok(next) = pass(state, input, false) else {
       return 4;
     };
     state = next;
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocated = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
   if (state.frames != input.frames * (rounds as i64)) {

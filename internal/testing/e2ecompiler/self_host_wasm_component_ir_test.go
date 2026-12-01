@@ -72,9 +72,11 @@ function main(): i32 { if (rand.next_i32() != 0) { write("r"); } return 0; }`,
 		{"io-random-bytes", true, `import "std/rand";
 function main(): i32 { let b: u8[] = rand.bytes(4); if (b.len() == 4) { write("b"); } return 0; }`,
 			[]string{"wasi:cli/stderr@0.2.0 get-stderr", "wasi:io/streams@0.2.0 [method]output-stream.blocking-write-and-flush", "wasi:cli/stdout@0.2.0 get-stdout", "wasi:random/random@0.2.0 get-random-u64"}},
-		{"io-clock-wall", true, `function main(): i32 { if (now_unix_ms() > 0) { write("w"); } return 0; }`,
+		{"io-clock-wall", true, `import "std/clock";
+function main(): i32 { if (clock.unix_millis() > 0) { write("w"); } return 0; }`,
 			[]string{"wasi:cli/stderr@0.2.0 get-stderr", "wasi:io/streams@0.2.0 [method]output-stream.blocking-write-and-flush", "wasi:cli/stdout@0.2.0 get-stdout", "wasi:clocks/wall-clock@0.2.0 now"}},
-		{"io-clock-mono", true, `function main(): i32 { if (monotonic_ns() > 0) { write("m"); } return 0; }`,
+		{"io-clock-mono", true, `import "std/clock";
+function main(): i32 { if (clock.monotonic_nanos() > 0) { write("m"); } return 0; }`,
 			[]string{"wasi:cli/stderr@0.2.0 get-stderr", "wasi:io/streams@0.2.0 [method]output-stream.blocking-write-and-flush", "wasi:cli/stdout@0.2.0 get-stdout", "wasi:clocks/monotonic-clock@0.2.0 now"}},
 		{"noio-random-refused", false, `import "std/rand";
 function main(): i32 { return rand.next_i32() & 1; }`, nil},
@@ -89,7 +91,7 @@ function main(): i32 { return rand.next_i32() & 1; }`, nil},
 		{"io-write-file", true, `function main(): i32 { match (write_file("o.txt", "x")) { Err(e) => { return 1; }, Ok(_) => { return 0; } } return 2; }`,
 			[]string{"wasi:cli/stderr@0.2.0 get-stderr", "wasi:io/streams@0.2.0 [method]output-stream.blocking-write-and-flush", "wasi:cli/stdout@0.2.0 get-stdout", "wasi:filesystem/preopens@0.2.0 get-directories", "wasi:filesystem/types@0.2.0 [method]descriptor.open-at", "wasi:filesystem/types@0.2.0 [resource-drop]descriptor", "wasi:filesystem/types@0.2.0 [method]descriptor.write-via-stream", "wasi:io/streams@0.2.0 [resource-drop]output-stream"}},
 
-		{"clock-tostring", true, "import \"std/i64\";\nfunction main(): i32 { write(now_unix_ms().to_string()); return 0; }",
+		{"clock-tostring", true, "import \"std/clock\";\nimport \"std/i64\";\nfunction main(): i32 { write(clock.unix_millis().to_string()); return 0; }",
 			[]string{"wasi:cli/stderr@0.2.0 get-stderr", "wasi:io/streams@0.2.0 [method]output-stream.blocking-write-and-flush", "wasi:cli/stdout@0.2.0 get-stdout", "wasi:clocks/wall-clock@0.2.0 now"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

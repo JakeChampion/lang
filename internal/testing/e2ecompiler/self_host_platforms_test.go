@@ -123,7 +123,7 @@ func TestSelfHostTargetCapabilityDifferentialX86_64(t *testing.T) {
 		{"subprocess-native-ok", "x86-64-linux", "function main(): i32 {\n    let argv: string[] = [];\n    let r: i32 = run_it(argv);\n    return r;\n}\nfunction run_it(argv: string[]): i32 {\n    subprocess(\"ls\", argv, \"\");\n    return 0;\n}\n"},
 		{"fs-wasm-ok", "wasm32-wasi", "function main(): i32 {\n    match (read_file(\"x\")) {\n        Ok(s) => { return s.len(); },\n        Err(e) => { return 1; },\n    }\n    return 0;\n}\n"},
 		{"print-wasm-ok", "wasm32-wasi", "function main(): i32 {\n    print(\"hi\");\n    return 0;\n}\n"},
-		{"clock-wasm-ok", "wasm32-wasi", "function main(): i32 {\n    return (now_unix_ms() as i32);\n}\n"},
+		{"clock-wasm-ok", "wasm32-wasi", "import \"std/clock\";\nfunction main(): i32 {\n    return (clock.unix_millis() as i32);\n}\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := filepath.Join(dir, c.name+".fern")

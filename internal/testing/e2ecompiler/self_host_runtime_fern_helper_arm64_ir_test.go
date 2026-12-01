@@ -18,7 +18,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		t.Fatalf("abs stdlib root: %v", err)
 	}
 
-	prog := "import \"std/array\";\nimport \"std/rand\";\n" +
+	prog := "import \"std/array\";\nimport \"std/clock\";\nimport \"std/rand\";\n" +
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
 		"    let b: u8[] = rand.bytes(8);\n" +
@@ -36,8 +36,8 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    let ws: i64[] = [1, 2];\n" +
 		"    let vs: i64[] = ws.with(0, 9);\n" +
 		"    if (ws[0] + vs[0] != (10 as i64)) { return 28; }\n" +
-		"    if (now_unix_ms() < (1577836800000 as i64)) { return 8; }\n" +
-		"    if (now_ns() < (0 as i64)) { return 9; }\n" +
+		"    if (clock.unix_millis() < (1577836800000 as i64)) { return 8; }\n" +
+		"    if (clock.unix_nanos() < (0 as i64)) { return 9; }\n" +
 		"    match (read_dir(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 10; } }\n" +
 		"    match (remove_dir_all(\"/tmp/fern_lockin_nodir\")) { Ok(_) => {}, Err(_) => { return 11; } }\n" +
 		"    match (open_writer(\"/tmp/fern_lockin_w.txt\")) { Ok(_) => {}, Err(_) => { return 26; } }\n" +
@@ -162,7 +162,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/asm_load_run.fern")
 	mmc := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_load_run.fern", "mmc_darwin_rb")
 
-	prog := "import \"std/rand\";\n" +
+	prog := "import \"std/clock\";\nimport \"std/rand\";\n" +
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
 		"    let b: u8[] = rand.bytes(8);\n" +
@@ -178,9 +178,9 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		"    let ws: i64[] = [1, 2];\n" +
 		"    let vs: i64[] = ws.with(0, 9);\n" +
 		"    if (ws[0] + vs[0] != (10 as i64)) { return 28; }\n" +
-		"    if (now_unix_ms() < (1577836800000 as i64)) { return 7; }\n" +
-		"    if (monotonic_ns() < (0 as i64)) { return 8; }\n" +
-		"    if (now_ns() < (0 as i64)) { return 9; }\n" +
+		"    if (clock.unix_millis() < (1577836800000 as i64)) { return 7; }\n" +
+		"    if (clock.monotonic_nanos() < (0 as i64)) { return 8; }\n" +
+		"    if (clock.unix_nanos() < (0 as i64)) { return 9; }\n" +
 		"    match (read_dir(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 10; } }\n" +
 		"    match (remove_dir_all(\"/tmp/fern_lockin_nodir\")) { Ok(_) => {}, Err(_) => { return 11; } }\n" +
 		"    match (open_writer(\"/tmp/fern_lockin_w.txt\")) { Ok(_) => {}, Err(_) => { return 26; } }\n" +

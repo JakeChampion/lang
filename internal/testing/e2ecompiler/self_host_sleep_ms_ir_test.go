@@ -49,10 +49,11 @@ func TestSelfHostSleepMsIRArm64(t *testing.T) {
 func TestSelfHostSleepMsIRWasm(t *testing.T) {
 	cli := newStrictCLI(t)
 
-	const src = `function main(): i32 {
-    let t0: i64 = monotonic_ns();
+	const src = `import "std/clock";
+function main(): i32 {
+    let t0: i64 = clock.monotonic_nanos();
     sleep_ms(50);
-    let t1: i64 = monotonic_ns();
+    let t1: i64 = clock.monotonic_nanos();
     let elapsed: i64 = t1 - t0;
     if (elapsed < 40000000) { return 1; }
     return 0;

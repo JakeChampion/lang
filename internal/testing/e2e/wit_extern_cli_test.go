@@ -53,13 +53,14 @@ func TestManyWasiCategoriesViaCLI(t *testing.T) {
 	}
 	dir := t.TempDir()
 	const want = "many-ok"
-	src := `import "std/rand";
+	src := `import "std/clock";
+import "std/rand";
 function main(): i32 {
 	let a: string[] = args();
 	let g: string = "MISS";
 	match (env("GREETING")) { Some(v) => { g = v; }, None => {} }
 	let b: u8[] = rand.bytes(8);
-	let t: i64 = now_ns();
+	let t: i64 = clock.unix_nanos();
 	if (a.len() == 2 && g == "` + want + `" && b.len() == 8 && t > 0) { write(g); } else { write("bad"); }
 	return 0;
 }`

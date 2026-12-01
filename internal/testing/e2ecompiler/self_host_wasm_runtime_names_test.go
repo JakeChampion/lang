@@ -21,6 +21,7 @@ func TestSelfHostWasmUserNamesDoNotShadowTheRuntime(t *testing.T) {
 		"cabi_realloc", "_start", "_lang_run",
 	}
 	var b strings.Builder
+	b.WriteString("import \"std/clock\";\n")
 	for _, n := range names {
 		fmt.Fprintf(&b, "function %s(n: i32): i32 { if (n <= 0) { return 0; } return %s(n - 1) + 1; }\n", n, n)
 	}
@@ -30,7 +31,7 @@ func TestSelfHostWasmUserNamesDoNotShadowTheRuntime(t *testing.T) {
 	}
 	fmt.Fprintf(&b, `    print("hi");
     match (read_file("absent")) { Ok(_) => { return 100; }, Err(_) => {} }
-    if (now_unix_ms() <= 0 as i64) { return 101; }
+    if (clock.unix_millis() <= 0 as i64) { return 101; }
     match (env("FERN_NAMES")) { Some(v) => { if (v != "set") { return 102; } }, None => { return 103; } }
     return s - %d * k;
 }

@@ -16,6 +16,7 @@ import "../coreutils/lib/timefmt";
 import "../coreutils/lib/datetime";
 import "../coreutils/lib/selinux";
 import "./lib/cmdline";
+import "std/clock";
 
 // The kinds of a node of the expression. The operators come first.
 const N_AND: i32 = 1;
@@ -5009,8 +5010,8 @@ function walk_top(p: Prog, own r1: Run, path: string): Run {
 // The command line
 
 function opts_new(): Opts {
-  let ms = now_unix_ms();
-  let ns = now_ns();
+  let ms = clock.unix_millis();
+  let ns = clock.unix_nanos();
   return Opts { follow: FOLLOW_NEVER, maxdepth: 2147483647, mindepth: 0, depth_first: false, xdev: false, warn: false, posixly_correct: env("POSIXLY_CORRECT") != None, ignore_race: false, regextype: RX_EMACS, now: ns / 1000000000i64, now_nsec: ns % 1000000000i64, daystart: false, files0: "", has_files0: false, delete: false, prune: false, explicit_depth: false, dbg: 0, level: 2 };
 }
 

@@ -7,6 +7,7 @@ import "std/result";
 import "std/ndarray";
 import "std/string";
 import "std/array";
+import "std/clock";
 
 function input(n: i32, bias: i32): ndarray.NdArray[f64] {
   let data: f64[] = [];
@@ -86,9 +87,9 @@ function main(): i32 {
   let mark_bytes = __heap_bump_bytes();
   let elapsed = 0i64;
   for _ in 0..rounds {
-    let start = monotonic_ns();
+    let start = clock.monotonic_nanos();
     let out = run_outer(a, b, variant);
-    elapsed += monotonic_ns() - start;
+    elapsed += clock.monotonic_nanos() - start;
     if (!correct(out, a, b, n, m)) {
       return 2;
     }

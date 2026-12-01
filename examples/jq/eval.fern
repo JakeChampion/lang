@@ -18,6 +18,7 @@ import "./number";
 import "./output";
 import "./reader";
 import "./regex";
+import "std/clock";
 
 // `error` is empty, or it holds the one value of the error. A function of
 // values gives this, and `give` sends it to a sink.
@@ -1655,7 +1656,7 @@ function value0_text(name: string, v: json.JsonValue): Outputs {
     "utf8bytelength" => byte_length(v),
     "env" => one(environment()),
     "builtins" => one(json.JArray(texts(filter.functions()))),
-    "now" => one(computed(now_unix_ms() as f64 / 1000.0)),
+    "now" => one(computed(clock.unix_millis() as f64 / 1000.0)),
     "gmtime" => broken_down(name, v),
     "localtime" => broken_down(name, v),
     "mktime" => make_time(v),

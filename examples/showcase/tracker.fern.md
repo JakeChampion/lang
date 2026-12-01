@@ -28,6 +28,7 @@ import "std/array";
 import "std/option";
 import "./common";
 import "./live";
+import "std/clock";
 
 const MAX_SWARMS: i32 = 64;
 
@@ -70,7 +71,7 @@ function live_swarms(state: State, now: i64): Swarm[] {
 }
 
 function find_swarm(state: State, hash: string): Option[Swarm] {
-  for swarm in live_swarms(state, monotonic_ns()) {
+  for swarm in live_swarms(state, clock.monotonic_nanos()) {
     if (swarm.hash == hash) {
       return Some(swarm);
     }
@@ -106,7 +107,7 @@ pub function register(state: State, req: HttpRequest): Result[HttpResponse, http
   if (offer.name.len() == 0 || offer.name.len() > 200) {
     return Err(http.fail(400, "The file name must have 1 to 200 bytes."));
   }
-  let now = monotonic_ns();
+  let now = clock.monotonic_nanos();
   let swarms = live_swarms(state, now);
   let swarm = Swarm { hash: offer.info_hash, name: offer.name, length: offer.length, expires: now + LIFETIME_NS, peers: [] };
   if let Some(existing) = find_swarm(state, offer.info_hash) {

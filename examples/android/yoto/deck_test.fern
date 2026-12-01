@@ -31,6 +31,7 @@ import "./launcher_icon";
 import "./listening";
 import "./library_cache";
 import "./player_status";
+import "std/clock";
 
 function test_pkce(): test.TestOutcome {
   let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -1487,16 +1488,16 @@ function test_library_search_jobs(): test.TestOutcome {
   }
   let real = deck.program((url: string): boolean => false, (data: u8[], limit: i32): Option[draw.Image] => None, (session: Option[api.Session]): boolean => true, no_audio(), no_downloads(), (state: listening.Saved): boolean => true);
   let m = deck.update(deck.Model { ...deck.start(), tab: 1 }, deck.LibraryLoaded(Ok(api.Library { players: [], cards: cards, groups: Ok([]), note: "" })));
-  let from = monotonic_ns();
+  let from = clock.monotonic_nanos();
   m = deck.update(m, deck.Search("woodland"));
-  let edit_ms = (monotonic_ns() - from) / 1000000i64;
+  let edit_ms = (clock.monotonic_nanos() - from) / 1000000i64;
   sleep_ms(80i64);
   m = deck.update(m, deck.Tick);
   let obsolete = real.start(m, deck.Tick);
   if (obsolete.len() != 1) {
     return test.fail("start one search batch after the delay");
   }
-  let begin = monotonic_ns();
+  let begin = clock.monotonic_nanos();
   m = deck.update(m, deck.Search("night"));
   for job in obsolete {
     m = deck.update(m, job.join());
@@ -1517,14 +1518,14 @@ function test_library_search_jobs(): test.TestOutcome {
   if (m.shelf.hits.len() != 1 || m.shelf.sections != [0, 0, 1]) {
     return test.fail("find and group the radio result");
   }
-  let query_ms = (monotonic_ns() - begin) / 1000000i64;
-  let scroll_started = monotonic_ns();
+  let query_ms = (clock.monotonic_nanos() - begin) / 1000000i64;
+  let scroll_started = clock.monotonic_nanos();
   let shown = simulator(deck.update(m, deck.Search("")));
   let scrolled = shown;
   for turn in 0..3 {
     scrolled = sim.settle(sim.drag(scrolled, 175, 1260, 175, 550, 460i64));
   }
-  let scroll_ms = (monotonic_ns() - scroll_started) / 1000000i64;
+  let scroll_ms = (clock.monotonic_nanos() - scroll_started) / 1000000i64;
   if (scrolled.shell.app.shelf.first_art <= 0) {
     return test.fail("scroll the virtualized large library");
   }
@@ -1593,9 +1594,9 @@ function test_concurrent_download_removal(): test.TestOutcome {
   if (s.shell.app.offline_open.len() == 0 || !sim.shows(s, "Confirm removal")) {
     return test.fail("ask again before a download goes");
   }
-  let start = monotonic_ns();
+  let start = clock.monotonic_nanos();
   s = sim.tap(s, "Confirm removal");
-  let touch_ms = (monotonic_ns() - start) / 1000000i64;
+  let touch_ms = (clock.monotonic_nanos() - start) / 1000000i64;
   if (s.shell.app.offline_open.len() > 0 || removed.get() != 0 || !sim.shows(s, "Downloading " + active.title + " · 0/1 tracks")) {
     return test.fail("leave the track list immediately while the second title downloads");
   }
@@ -1787,7 +1788,7 @@ function test_bedtime_and_stickers(): test.TestOutcome {
   let (ended, value) = player.posted(player.Completed, 0);
   let playing = phone.State { ...m.phone, media: Some(media), phase: phone.Playing };
   m = deck.update(deck.Model { ...m, phone: playing }, deck.PhoneEvent(ended, value));
-  return test.assert_eq(m.phone.card == sound.id && m.playback_tools.sleep_at > monotonic_ns(), true);
+  return test.assert_eq(m.phone.card == sound.id && m.playback_tools.sleep_at > clock.monotonic_nanos(), true);
 }
 
 function test_import_audio_keeps_playlist_and_rejects_stale_results(): test.TestOutcome {

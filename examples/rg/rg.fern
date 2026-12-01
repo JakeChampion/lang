@@ -31,6 +31,7 @@ import "./jsonl";
 import "./matcher";
 import "./search";
 import "./walk";
+import "std/clock";
 
 const FLUSH_BYTES: i32 = 65536;
 
@@ -430,7 +431,7 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
   if (hay.late != "" && counted(p.mode)) {
     return Searched { out: None, nanos: 0i64, errors: [name + ": " + hay.prefix + hay.late] };
   }
-  let t0 = monotonic_ns();
+  let t0 = clock.monotonic_nanos();
   let (text, decoded) = encoding.decode(hay.text, ctx.encoding, ctx.decoder);
   file_logs(ctx, re, it.path, it.explicit, hay, decoded);
   let out = search.search(linked(ctx, it.path), re, text, name, source(ctx, it, cap, decoded || hay.piped), h, written);
@@ -443,7 +444,7 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
   if (failure != "") {
     errors = errors.append(name + ": " + failure);
   }
-  return Searched { out: Some(out), nanos: monotonic_ns() - t0, errors: errors };
+  return Searched { out: Some(out), nanos: clock.monotonic_nanos() - t0, errors: errors };
 }
 
 // Whether the output is a count for each file, which ripgrep does not
@@ -1209,7 +1210,7 @@ function run(o: flags.Options, t0: i64): i32 {
   if (ctx.implicit && !r.searched) {
     r = note(ctx, r, NOTHING_SEARCHED, true);
   }
-  print_totals(ctx, o, r.totals, monotonic_ns() - t0);
+  print_totals(ctx, o, r.totals, clock.monotonic_nanos() - t0);
   return status(r.matched, r.failed, ctx.quiet);
 }
 
@@ -1419,7 +1420,7 @@ function options_of(cli: string[]): Result[flags.Options, string] {
 }
 
 function main(): i32 {
-  let t0 = monotonic_ns();
+  let t0 = clock.monotonic_nanos();
   let argv = args();
   let parsed = match (options_of(argv.drop(1))) {
     Ok(v) => v,

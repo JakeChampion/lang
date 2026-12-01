@@ -5,6 +5,7 @@ import "std/i32";
 import "std/result";
 import "std/array";
 import "std/string";
+import "std/clock";
 
 @noinline
 function pipeline(xs: i64[], filtered: boolean): i64[] {
@@ -74,9 +75,9 @@ function main(): i32 {
   for _ in 0..rounds {
     let a0 = __heap_alloc_count();
     let b0 = __heap_bump_bytes();
-    let t0 = monotonic_ns();
+    let t0 = clock.monotonic_nanos();
     let out = if (use_loop) { hand_loop(xs, filtered) } else { pipeline(xs, filtered) };
-    elapsed += monotonic_ns() - t0;
+    elapsed += clock.monotonic_nanos() - t0;
     calls += __heap_alloc_count() - a0;
     fresh += __heap_bump_bytes() - b0;
     if (!correct(xs, out, filtered)) {

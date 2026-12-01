@@ -5,6 +5,7 @@ import "std/bench";
 import "std/i32";
 import "std/i64";
 import "std/string";
+import "std/clock";
 
 function snapshot(s: storage_core.State): storage_core.State {
   return s;
@@ -76,17 +77,17 @@ function wave(own s: storage_core.State, round: i32, mode: string): storage_core
 function run(depth: i32, waves: i32, mode: string, sharing: string, export_samples: boolean): i32 {
   let start_allocs = bench.alloc_count();
   let start_bytes = bench.bump_bytes();
-  let startup = monotonic_ns();
+  let startup = clock.monotonic_nanos();
   let samples = __alloc_i64(waves);
   let Some(s) = storage_core.new_state(depth, depth, 8, depth, 1) else {
     return 2;
   };
-  let startup_ns = monotonic_ns() - startup;
+  let startup_ns = clock.monotonic_nanos() - startup;
   let startup_allocs = bench.allocs_after(start_allocs);
   let startup_bytes = bench.fresh_bytes_after(start_bytes);
   let mark = bench.alloc_count();
   let fresh_mark = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let checks = 0i64;
   let snapshots = 0i64;
   let latency = 0i64;
@@ -99,15 +100,15 @@ function run(depth: i32, waves: i32, mode: string, sharing: string, export_sampl
     let observed = 0i64;
     if (sharing == "shared") {
       let saved = snapshot(s);
-      let t0 = monotonic_ns();
+      let t0 = clock.monotonic_nanos();
       s = wave(s, i, mode);
-      duration = monotonic_ns() - t0;
+      duration = clock.monotonic_nanos() - t0;
       observed = data_checksum(saved);
     } else {
       observed = data_checksum(s);
-      let t0 = monotonic_ns();
+      let t0 = clock.monotonic_nanos();
       s = wave(s, i, mode);
-      duration = monotonic_ns() - t0;
+      duration = clock.monotonic_nanos() - t0;
     }
     if (s.status != 0 || s.outstanding != 0) {
       return 3;
@@ -124,7 +125,7 @@ function run(depth: i32, waves: i32, mode: string, sharing: string, export_sampl
       first_allocs = bench.allocs_after(mark);
     }
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark);
   let fresh = bench.fresh_bytes_after(fresh_mark);
   if (export_samples) {

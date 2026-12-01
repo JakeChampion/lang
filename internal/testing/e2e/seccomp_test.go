@@ -189,8 +189,9 @@ function main(): i32 { return level(Dim(42)) - 42; }`},
     print("churned");
     return n - 600;
 }`},
-		{"clock", `function main(): i32 {
-    let t: i64 = now_unix_ms();
+		{"clock", `import "std/clock";
+function main(): i32 {
+    let t: i64 = clock.unix_millis();
     if (t > 0) { return 0; }
     return 1;
 }`},

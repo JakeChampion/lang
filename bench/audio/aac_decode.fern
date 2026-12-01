@@ -6,6 +6,7 @@ import "std/bench";
 import "std/io";
 import "std/i32";
 import "core/cmp";
+import "std/clock";
 
 struct Pass { decoder: aac.Decoder, output: f32[], frames: i64, packets: i32, observed: i32 }
 
@@ -40,9 +41,9 @@ function time_frames(own state: Pass, input: [u8], rounds: i32, count: i32): Res
   for _ in 0..rounds {
     let at = 0;
     while (at < input.len()) {
-      let started = monotonic_ns();
+      let started = clock.monotonic_nanos();
       let (next, frame) = decoder.decode_adts_into(input, at, output, limits)?;
-      let elapsed = monotonic_ns() - started;
+      let elapsed = clock.monotonic_nanos() - started;
       decoder = next;
       output = frame.samples;
       if (index < count) {
@@ -152,14 +153,14 @@ function measure(input: [u8], c: config.Config, rounds: i32): i32 {
   state = Pass { ...state, frames: 0i64 };
   let allocs = bench.alloc_count();
   let fresh = bench.bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   for _ in 0..rounds {
     let Ok(next) = pass(state, input) else {
       return 4;
     };
     state = next;
   }
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let allocated = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
   if (state.frames != expected * (rounds as i64)) {

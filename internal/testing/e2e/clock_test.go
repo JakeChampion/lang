@@ -38,7 +38,7 @@ const clockSetSource = `function report(r: Result[void, IoError]): void {
 
 function main(): i32 {
     let billion: i64 = 1000000000;
-    let now: i64 = now_ns();
+    let now: i64 = 1700000000 * billion;
     report(clock_set(now / billion, now % billion));
     report(clock_set(now / billion, billion));
     report(clock_set(now / billion, 0 - 1));

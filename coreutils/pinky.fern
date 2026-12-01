@@ -6,6 +6,7 @@ import "./lib/gnu";
 import "./lib/pwdb";
 import "std/tz";
 import "./lib/utmp";
+import "std/clock";
 
 function opt_long(): i32 {
   return 1;
@@ -260,7 +261,7 @@ function short_format(m: Mode, names: string[]): string {
     out += heading(m);
   }
   let z = tz.local_zone();
-  let now = now_unix_ms() / (1000 as i64);
+  let now = clock.unix_millis() / (1000 as i64);
   let entries = utmp.read_logins(utmp.default_path());
   let i = 0;
   while (i < entries.len()) {

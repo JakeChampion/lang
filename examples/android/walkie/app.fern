@@ -36,6 +36,7 @@ import "./screen";
 import "./server_host";
 import "./ui";
 import "./voice";
+import "std/clock";
 
 const MIC: string = "android.permission.RECORD_AUDIO";
 
@@ -150,7 +151,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 function now_ms(): i64 {
-  return monotonic_ns() / 1000000i64;
+  return clock.monotonic_nanos() / 1000000i64;
 }
 
 function node_id(): i64 {

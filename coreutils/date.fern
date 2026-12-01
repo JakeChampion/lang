@@ -5,6 +5,7 @@ import "./lib/gnu";
 import "std/tz";
 import "./lib/timefmt";
 import "./lib/datetime";
+import "std/clock";
 
 function opt_date(): i32 {
   return 1;
@@ -230,7 +231,7 @@ function trace_bytes(r: datetime.ByteResult): void {
 }
 
 function parse_bytes(s: Show, text: [u8], hint: i64): datetime.ByteResult {
-  let ns = now_ns();
+  let ns = clock.unix_nanos();
   return datetime.parse_full_bytes(text, s.zone, s.tzstring, s.has_tz, ns / (1000000000 as i64), ns % (1000000000 as i64), hint, s.debug);
 }
 
@@ -473,11 +474,11 @@ pub function main(): i32 {
     if (has_operand) {
       set_date = true;
       shown = operand;
-      let pt: (boolean, i64, i64) = datetime.posixtime(operand, 2 + 4 + 8, zone, now_ns() / (1000000000 as i64), 0);
+      let pt: (boolean, i64, i64) = datetime.posixtime(operand, 2 + 4 + 8, zone, clock.unix_nanos() / (1000000000 as i64), 0);
       valid = pt.0;
       when_sec = pt.1;
     } else {
-      let ns = now_ns();
+      let ns = clock.unix_nanos();
       when_sec = ns / (1000000000 as i64);
       when_nsec = ns % (1000000000 as i64);
     }

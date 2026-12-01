@@ -5,6 +5,7 @@ import "std/audio/source";
 import "std/i32";
 import "std/string";
 import "std/result";
+import "std/clock";
 
 function rss(): i32 {
   let Ok(status) = read_file("/proc/self/status") else {
@@ -24,7 +25,7 @@ function rss(): i32 {
 }
 
 function report(started: i64, allocations: i64, fresh: i64, info: caf.Info, packets: i32): void {
-  let elapsed = monotonic_ns() - started;
+  let elapsed = clock.monotonic_nanos() - started;
   let count = __heap_alloc_count() - allocations;
   let bytes = __heap_bump_bytes() - fresh;
   let peak = rss();
@@ -126,7 +127,7 @@ function benchmark_once(): i32 {
   }
   let allocations = __heap_alloc_count();
   let fresh = __heap_bump_bytes();
-  let started = monotonic_ns();
+  let started = clock.monotonic_nanos();
   let result = if (argv[1] == "view") { view(argv[2], started, allocations, fresh) } else { source(argv[2], started, allocations, fresh, argv[1] == "source-with") };
   match (result) {
     Ok(value) => {

@@ -5,6 +5,7 @@ import "std/i32";
 import "std/result";
 import "std/ndarray";
 import "std/string";
+import "std/clock";
 
 @noinline
 function scale(own a: ndarray.NdArray[f64]): ndarray.NdArray[f64] {
@@ -49,16 +50,16 @@ function main(): i32 {
   for _ in 0..rounds {
     if (shared) {
       let alias = current;
-      let start = monotonic_ns();
+      let start = clock.monotonic_nanos();
       current = scale(current);
-      elapsed += monotonic_ns() - start;
+      elapsed += clock.monotonic_nanos() - start;
       if (!correct(alias, n, factor)) {
         return 2;
       }
     } else {
-      let start = monotonic_ns();
+      let start = clock.monotonic_nanos();
       current = scale(current);
-      elapsed += monotonic_ns() - start;
+      elapsed += clock.monotonic_nanos() - start;
     }
     factor *= 2.0;
     if (!correct(current, n, factor)) {

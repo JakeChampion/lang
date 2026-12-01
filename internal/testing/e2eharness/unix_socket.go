@@ -1,7 +1,8 @@
 package e2eharness
 
 func UnixSocketProbe() string {
-	return `import "std/time";
+	return `import "std/clock";
+import "std/time";
 import "std/string";
 import "std/net";
 
@@ -27,7 +28,7 @@ function enametoolong(): i32 {
 }
 
 function main(): i32 {
-    let path: string = "/tmp/fern-unix-" + ((now_unix_ms() % (1000000 as i64)) as i32).to_string();
+    let path: string = "/tmp/fern-unix-" + ((clock.unix_millis() % (1000000 as i64)) as i32).to_string();
     let ln: Socket = unix_listen(path, 4);
     if (ln.fd < 0) { return fail(1); }
     let c: Socket = unix_connect(path);
@@ -59,7 +60,8 @@ function main(): i32 {
 }
 
 func NetUnixProbe() string {
-	return `import "std/time";
+	return `import "std/clock";
+import "std/time";
 import "std/net";
 import "std/errno";
 import "std/string";
@@ -88,7 +90,7 @@ function errno_of[T](r: Result[T, net.NetError]): i32 {
 }
 
 function main(): i32 {
-    let path: string = "/tmp/fern-net-unix-" + ((now_unix_ms() % (1000000 as i64)) as i32).to_string();
+    let path: string = "/tmp/fern-net-unix-" + ((clock.unix_millis() % (1000000 as i64)) as i32).to_string();
     let Ok(ln) = net.listen_unix(path, 4) else { return fail(1); };
     let Ok(c) = net.connect_unix(path) else { return fail(2); };
     let Ok(a) = net.accept(ln) else { return fail(3); };

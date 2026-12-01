@@ -10,6 +10,7 @@ import "./flags";
 import "./hyperlink";
 import "./jsonl";
 import "./matcher";
+import "std/clock";
 
 // How one file is written. `show_name` and `color` are already resolved.
 pub struct Printer {
@@ -1668,7 +1669,7 @@ function push_json_end(h: usize, name: string, s: Scan, out: Outcome, nanos: i64
 // how ripgrep reads the file, and `written` says whether an earlier file
 // wrote output.
 pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string, src: Source, h: usize, written: boolean): Outcome {
-  let t0 = monotonic_ns();
+  let t0 = clock.monotonic_nanos();
   let p = if (p0.multiline) { Printer { ...p0, multiline: re.can_match_byte(p0.term as u8) } } else { p0 };
   let before = buf_len(h);
   let keep = if (p.after > p.before) { p.after } else { p.before };
@@ -1681,7 +1682,7 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   let printed = if (lines) { (buf_len(h) - before) as i64 } else { 0i64 };
   let done = Outcome { ...out, stats: Stats { ...out.stats, printed: printed, searched: text.len() as i64 } };
   if (p.json && printed > 0i64) {
-    push_json_end(h, name, s, done, monotonic_ns() - t0);
+    push_json_end(h, name, s, done, clock.monotonic_nanos() - t0);
   }
   return with_cap(Outcome { ...done, binary_at: if (s.quit && s.offset >= 0) { s.offset } else { -1 } }, s, src, keep, p, probe);
 }
