@@ -178,6 +178,12 @@ func tailCases(t *testing.T) []invocation {
 		{name: "n hex", args: []string{"-n", "0x3", f}},
 		{name: "c kib", args: []string{"-c", "1KiB", big}},
 		{name: "c kb", args: []string{"-c", "1kB", big}},
+		{name: "c m", args: []string{"-c", "1m", big}},
+		{name: "c kD", args: []string{"-c", "1kD", big}},
+		{name: "n m", args: []string{"-n", "1m", big}},
+		{name: "n plus m", args: []string{"-n", "+m", big}},
+		{name: "c plus k", args: []string{"-c", "+k", big}},
+		{name: "c blank k", args: []string{"-c", " k", big}},
 
 		{name: "obsolete bytes", args: []string{"-5c", five}},
 		{name: "obsolete lines", args: []string{"-2", f}},

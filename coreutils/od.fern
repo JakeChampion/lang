@@ -244,12 +244,10 @@ function type_error_size(arg: string, size: i32, floating: boolean): void {
     what = "floating point";
   }
   gnu.error("invalid type string " + gnu.quote(arg) + ";\nthis system doesn't provide a " + size.to_string() + "-byte " + what + " type");
-  exit(1);
 }
 
 function type_error(arg: string): void {
   gnu.error("invalid type string " + gnu.quote(arg));
-  exit(1);
 }
 
 function int_size_letter(c: i32): i32 {
@@ -292,7 +290,8 @@ function valid_float_size(n: i32): boolean {
   return n == 2 || n == 4 || n == 8 || n == long_double_size();
 }
 
-function parse_type(arg: string, specs: Spec[]): Spec[] {
+// None after the diagnostic of an invalid type string.
+function parse_type(arg: string, specs: Spec[]): Option[Spec[]] {
   let out = specs;
   let i = 0;
   while (i < arg.len()) {
@@ -317,6 +316,7 @@ function parse_type(arg: string, specs: Spec[]): Spec[] {
       floating = true;
     } else {
       invalid_type_char(c, arg);
+      return None;
     }
     let size = 4;
     if (floating) {
@@ -338,14 +338,17 @@ function parse_type(arg: string, specs: Spec[]): Spec[] {
       }
       if (too_big) {
         type_error(arg);
+        return None;
       }
       size = n as i32;
       if (floating) {
         if (!valid_float_size(size)) {
           type_error_size(arg, size, true);
+          return None;
         }
       } else if (!valid_int_size(size)) {
         type_error_size(arg, size, false);
+        return None;
       }
     } else if (i < arg.len()) {
       let letter = 0;
@@ -369,12 +372,11 @@ function parse_type(arg: string, specs: Spec[]): Spec[] {
     }
     out = out.append(new_spec(kind, size, z));
   }
-  return out;
+  return Some(out);
 }
 
 function invalid_type_char(c: i32, arg: string): void {
   byte_error("invalid character '", c, "' in type string " + gnu.quote(arg));
-  exit(1);
 }
 
 function byte_error(prefix: string, c: i32, suffix: string): void {
@@ -396,76 +398,104 @@ function byte_str(c: i32): string {
   return unsafe { string_from_bytes_unchecked(b) };
 }
 
+// A count as C strtoimax reads it with base 0, then a unit suffix.
 function count_arg(value: string, opt: string): u64 {
-  let body = value;
-  let mul = 1 as u64;
-  if (body.starts_with("0x") || body.starts_with("0X")) {
-    let h: (u64, boolean, i32) = parse_hex(body);
-    if (!h.1) {
+  let i = 0;
+  while (i < value.len() && gnu.is_blank(value[i] as i32)) {
+    i += 1;
+  }
+  if (i < value.len() && value[i] as i32 == 43) {
+    i += 1;
+  }
+  let base = prefix_base(value, i);
+  if (base == 16 || base == 2) {
+    i += 2;
+  }
+  let v = 0 as u64;
+  let over = false;
+  let from = i;
+  while (i < value.len()) {
+    let d = hex_value(value[i] as i32);
+    if (d < 0 || d >= base) {
+      break;
+    }
+    match (v.checked_mul(base as u64)) {
+      Some(m) => {
+        match (m.checked_add(d as u64)) {
+          Some(sum) => {
+            v = sum;
+          },
+          None => {
+            over = true;
+          }
+        }
+      },
+      None => {
+        over = true;
+      }
+    }
+    i += 1;
+  }
+  if (i == from) {
+    if (i != 0 || value.len() == 0 || !gnu.is_unit_suffix(value[0] as i32, true)) {
       gnu.error("invalid " + opt + " argument " + gnu.quote(value));
       exit(1);
     }
-    if (h.2 < body.len()) {
-      let s: (u64, boolean) = suffix_multiplier(slice_unchecked(body, h.2, body.len()) + "");
-      if (!s.1) {
-        gnu.error("invalid suffix in " + opt + " argument " + gnu.quote(value));
-        exit(1);
-      }
-      mul = s.0;
-    }
-    return checked_scale(h.0, mul, value, opt);
+    v = 1 as u64;
   }
-  let r: (u64, i32) = gnu.parse_units(body);
-  if (r.1 == 0) {
-    return r.0;
-  }
-  if (r.1 == 1) {
-    gnu.error("invalid " + opt + " argument " + gnu.quote(value));
-    exit(1);
-  }
-  if (r.1 == 4) {
+  let (mul, status) = gnu.unit_multiplier(value, i, true);
+  if (status == 4) {
     gnu.error("invalid suffix in " + opt + " argument " + gnu.quote(value));
     exit(1);
+  }
+  let scaled = if (over || status != 0) { None } else { v.checked_mul(mul) };
+  match (scaled) {
+    Some(n) => {
+      if (n <= 9223372036854775807 as u64) {
+        return n;
+      }
+    },
+    None => {}
   }
   gnu.error(opt + " argument " + gnu.quote(value) + " too large");
   exit(1);
   return 0 as u64;
 }
 
-function checked_scale(v: u64, mul: u64, value: string, opt: string): u64 {
-  match (v.checked_mul(mul)) {
-    Some(m) => {
-      return m;
-    },
-    None => {
-      gnu.error(opt + " argument " + gnu.quote(value) + " too large");
-      exit(1);
+// 16 or 2 only when a digit of that base follows the prefix.
+function prefix_base(s: string, at: i32): i32 {
+  if (at >= s.len() || s[at] as i32 != 48) {
+    return 10;
+  }
+  if (at + 2 < s.len()) {
+    let p = s[at + 1] as i32 | 32;
+    let d = hex_value(s[at + 2] as i32);
+    if (p == 120 && d >= 0) {
+      return 16;
+    }
+    if (p == 98 && d >= 0 && d < 2) {
+      return 2;
     }
   }
-  return 0 as u64;
+  return 8;
 }
 
-function parse_hex(s: string): (u64, boolean, i32) {
-  let i = 2;
-  let v = 0 as u64;
-  let any = false;
-  while (i < s.len()) {
-    let d = hex_value(s[i] as i32);
-    if (d < 0) {
-      break;
-    }
-    match (v.checked_mul(16 as u64)) {
-      Some(m) => {
-        v = m + d as u64;
-      },
-      None => {
-        return (0 as u64, false, i);
-      }
-    }
-    any = true;
-    i += 1;
+// A line width is a decimal number above zero, with no suffix.
+function width_arg(value: string, opt: string): u64 {
+  let r: (u64, i32) = gnu.parse_number(value);
+  if (r.1 == 4) {
+    gnu.error("invalid suffix in " + opt + " argument " + gnu.quote(value));
+    exit(1);
   }
-  return (v, any, i);
+  if (r.1 == 1 || r.1 == 0 && r.0 == 0 as u64) {
+    gnu.error("invalid " + opt + " argument " + gnu.quote(value));
+    exit(1);
+  }
+  if (r.1 != 0 || r.0 > 9223372036854775807 as u64) {
+    gnu.error(opt + " argument " + gnu.quote(value) + " too large");
+    exit(1);
+  }
+  return r.0;
 }
 
 function hex_value(c: i32): i32 {
@@ -479,14 +509,6 @@ function hex_value(c: i32): i32 {
     return c - 55;
   }
   return -1;
-}
-
-function suffix_multiplier(s: string): (u64, boolean) {
-  let r: (u64, i32) = gnu.parse_units("1" + s);
-  if (r.1 != 0) {
-    return (0 as u64, false);
-  }
-  return (r.0, true);
 }
 
 function radix_none(): i32 {
@@ -1733,6 +1755,7 @@ pub function main(): i32 {
   let modern = false;
   let traditional = false;
   let type_given = false;
+  let types_ok = true;
 
   let g = gnu.getopt_new(argv, declare_options(), "od", help_text(), 1);
   while (true) {
@@ -1753,7 +1776,14 @@ pub function main(): i32 {
         } else if (m.id == opt_format()) {
           modern = true;
           type_given = true;
-          specs = parse_type(m.value, specs);
+          match (parse_type(m.value, specs)) {
+            Some(parsed) => {
+              specs = parsed;
+            },
+            None => {
+              types_ok = false;
+            }
+          }
         } else if (m.id == opt_dups()) {
           modern = true;
           dups = true;
@@ -1773,12 +1803,7 @@ pub function main(): i32 {
           width_given = true;
           width = 32 as u64;
           if (m.has_value) {
-            let w = count_arg(m.value, width_name(argv));
-            if (w > 9223372036854775807 as u64) {
-              gnu.error(width_name(argv) + " argument " + gnu.quote(m.value) + " too large");
-              exit(1);
-            }
-            width = w;
+            width = width_arg(m.value, width_name(argv));
           }
         } else if (m.id == opt_endian()) {
           big = endian_of(m.value);
@@ -1794,6 +1819,9 @@ pub function main(): i32 {
     }
   }
 
+  if (!types_ok) {
+    return 1;
+  }
   let operands = g.operands();
   let files: string[] = [];
   let label = 0 as u64;
@@ -1813,6 +1841,10 @@ pub function main(): i32 {
 
   if (specs.len() == 0) {
     specs = specs.append(new_spec(k_octal(), 2, false));
+  }
+  if (limited && skip + limit > 9223372036854775807 as u64) {
+    gnu.error("skip-bytes + read-bytes is too large");
+    exit(1);
   }
   if (strings && type_given) {
     gnu.error("no type may be specified when dumping strings");
@@ -1837,7 +1869,7 @@ pub function main(): i32 {
   let s = Settings { specs: specs, base: base, block: block, wpb: wpb, skip: skip, limit: limit, limited: limited, dups: dups, big: big, strings: strings, min_string: min_string, label: label, labelled: labelled };
 
   let src = src_ensure(src_new(files));
-  if (skip > 0 as u64) {
+  if (skip > 0 as u64 && src.open) {
     src = skip_input(src, skip);
   }
   let t = tables_new();
