@@ -918,10 +918,142 @@ function drop_value(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scr
     return drop_value(r, slot, ssasem.niche_payload(f, t), scratch, f);
   }
   if (outlined_release(t, f)) {
+    let box = ssasem.box_shape(t) && ssasem.counted(f, t);
+    if (in_release_helper(r) && bounded(t, f)) {
+      return bounded_release(r, slot, release_helper_name(t), scratch, box);
+    }
     r = helper(r, slot, release_helper_name(t));
-    return if (ssasem.box_shape(t) && ssasem.counted(f, t)) { mark_release(r, ir.box_release) } else { r };
+    return if (box) { mark_release(r, ir.box_release) } else { r };
   }
   return drop_value_inline(r, slot, t, scratch, f);
+}
+
+// The body is a helper that `ssarc` makes, and not a function of the program.
+function in_release_helper(r: irtables.LowerState): boolean {
+  return r.name.starts_with("__sem_");
+}
+
+// The call of the release helper `callee` for the value in `slot`, from the
+// body of a helper, when the type of the value can hold itself. The call
+// counts as one open release. At the limit of open releases, the value waits
+// on the list of the deep release, and the outer release empties the list.
+function bounded_release(own r: irtables.LowerState, slot: i32, callee: string, scratch: i32, box: boolean): irtables.LowerState {
+  let state = scratch;
+  let depth = scratch + 1;
+  r = reserve(r, scratch + 2);
+  r = emit_all(r, [ir.op_drop_state(), ir.op_store_local(state)]);
+  r = emit_all(r, deep_word(state, 0));
+  r = emit_all(r, [
+    ir.op_store_local(depth),
+    ir.op_load_local(depth), ir.op_const_i32(deep_limit()), ptr_bin("lt_u"),
+    ir.op_if(0),
+    ir.op_load_local(state), ir.op_const_i32(0), ir.op_load_local(depth), ir.op_const_i32(1), ptr_bin("add"), ir.op_raw_store_ptr(), ir.op_drop(),
+  ]);
+  r = helper(r, slot, callee);
+  if (box) {
+    r = mark_release(r, ir.box_release);
+  }
+  // The state is read again, so that no value stays in a register across the call.
+  r = emit_all(r, [ir.op_drop_state(), ir.op_store_local(state)]);
+  r = emit_all(r, deep_word(state, 0));
+  r = emit_all(r, [
+    ir.op_const_i32(1), ptr_bin("sub"), ir.op_store_local(depth),
+    ir.op_load_local(state), ir.op_const_i32(0), ir.op_load_local(depth), ir.op_raw_store_ptr(), ir.op_drop(),
+    ir.op_load_local(depth), ir.op_const_i32(0), ptr_bin("eq"),
+    ir.op_if(0),
+  ]);
+  r = emit_all(r, deep_word(state, 1));
+  return emit_all(r, [
+    ir.op_const_i32(0), ptr_bin("ne"),
+    ir.op_if(0), ir.op_call_direct(ssasem.deep_drain_name(), 0), ir.op_drop(), ir.op_end(),
+    ir.op_end(),
+    ir.op_else(),
+    ir.op_load_local(slot), ir.op_const_closure(bounded_closure_name(callee), release_signature()),
+    ir.op_call_direct(ssasem.deep_wait_name(), 2), ir.op_drop(),
+    ir.op_end(),
+  ]);
+}
+
+// The closure that the list of the deep release keeps for a value that the
+// release helper `callee` releases. For the release helper of a type it is
+// the closure of `env_release_name`.
+function bounded_closure_name(callee: string): string {
+  return callee + "$env";
+}
+
+// A value of `t` can hold another value of `t`, so the release of the one
+// reaches the release of the other.
+function holds_own_type(t: typeinfo.Type, f: ssasem.Func): boolean {
+  let level = held_types(t, f);
+  let seen: typeinfo.Type[] = [];
+  while (level.len() > 0) {
+    let next: typeinfo.Type[] = [];
+    for part in level {
+      if (semtypes.equal(part, t)) {
+        return true;
+      }
+      if (holds_type(seen, part)) {
+        continue;
+      }
+      seen = seen.append(part);
+      for inner in held_types(part, f) {
+        next = next.append(inner);
+      }
+    }
+    level = next;
+  }
+  return false;
+}
+
+function holds_type(ts: typeinfo.Type[], t: typeinfo.Type): boolean {
+  for x in ts {
+    if (semtypes.equal(x, t)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The types of the values that a value of `t` holds directly.
+function held_types(t: typeinfo.Type, f: ssasem.Func): typeinfo.Type[] {
+  if (ssasem.niche_option(f, t)) {
+    return [ssasem.niche_payload(f, t)];
+  }
+  if let typeinfo.TypeArray(a) = t {
+    return [a.elem];
+  }
+  if let typeinfo.TypeTuple(tup) = t {
+    return tup.elements;
+  }
+  if (ssasem.is_map(t)) {
+    return [ssasem.map_key(t), ssasem.map_value(t)];
+  }
+  let out: typeinfo.Type[] = [];
+  if let typeinfo.TypeFunc(_) = t {
+    for rec in env_records(f, t) {
+      out = out.append(rec.ty);
+    }
+    return out;
+  }
+  if (typeinfo.is_dyn(t)) {
+    return dyn_concretes(f, t);
+  }
+  let e = semrecords.find_enum(f.enums, t);
+  if (e >= 0) {
+    for v in f.enums[e].variants {
+      for field in v.fields {
+        out = out.append(field.ty);
+      }
+    }
+    return out;
+  }
+  let at = semrecords.find(f.records, t);
+  if (at >= 0) {
+    for field in f.records.list[at].fields {
+      out = out.append(field.ty);
+    }
+  }
+  return out;
 }
 
 function outlined_release(t: typeinfo.Type, f: ssasem.Func): boolean {
@@ -1321,9 +1453,6 @@ function drop_chain_fields(own r: irtables.LowerState, d: i32, v: semrecords.Var
       r = emit(r, ir.op_store_local(CHAIN_FIELD));
       if (secret) {
         r = drop_chain_child(r, CHAIN_FIELD, v.fields[i].ty, t, 6, f, true);
-      } else if (semtypes.equal(v.fields[i].ty, t)) {
-        // A call of the release helper here makes two calls for each level, and the return predictor holds few levels.
-        r = drop_value_inline(r, CHAIN_FIELD, t, 6, f);
       } else {
         r = drop_value(r, CHAIN_FIELD, v.fields[i].ty, 6, f);
       }
@@ -1629,8 +1758,8 @@ function drop_secret_fields(own r: irtables.LowerState, slot: i32, fields: semre
 // numeric array, the bytes of a string, and the scalars and the children of
 // an array of boxes, a record, a tuple or an enum. A child with a finalizer
 // runs it before the walk zeroes its fields. `path` holds the types that the
-// walk is inside. A named type that is already on it goes to its wipe helper,
-// which calls itself for each deeper level.
+// walk is inside. A named type that is already on it goes to the bounded form
+// of its wipe helper.
 function drop_secret_child(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func, path: typeinfo.Type[]): irtables.LowerState {
   if (ssasem.niche_option(f, t)) {
     return drop_secret_child(r, slot, ssasem.niche_payload(f, t), scratch, f, path);
@@ -1641,7 +1770,7 @@ function drop_secret_child(own r: irtables.LowerState, slot: i32, t: typeinfo.Ty
   } else if (ssasem.is_string(t)) {
     r = wipe_sole_string(r, slot);
   } else if (walks(t, f) && named(t) != "" && on_path(t, path)) {
-    return mark_release(helper(r, slot, wipe_helper_name(t)), ir.box_release);
+    return bounded_release(r, slot, wipe_helper_name(t), scratch, true);
   } else if (walks(t, f)) {
     return drop_secret_box(r, slot, t, scratch, f, path.append(t));
   }
@@ -1705,8 +1834,11 @@ function wipe_rows(own out: Fresh, f: ssasem.Func, done: util.NameIndex): Fresh 
       for op in out.rows[k].ops {
         if (op.kind_tag == call && op.str.ends_with("$wipe") && !done.has(op.str) && !util.has_str(row_names_of(out.rows), op.str)) {
           if let Some(t) = wiped_type(f, op.str) {
-            let row = if (op.str == wipe_drop_name(t)) { wipe_chain_helper(t, f) } else { wipe_helper(t, f) };
-            out = Fresh { ...out, rows: out.rows.append(row) };
+            if (op.str == wipe_drop_name(t)) {
+              out = Fresh { ...out, rows: out.rows.append(wipe_chain_helper(t, f)) };
+            } else {
+              out = bounded_rows(Fresh { ...out, rows: out.rows.append(wipe_helper(t, f)) }, op.str, true, f, done);
+            }
           }
         }
       }
@@ -2709,10 +2841,10 @@ function routed_keyed_maps(maps: typeinfo.Type[], f: ssasem.Func): typeinfo.Type
   return out;
 }
 
-function append_keyed_closures(own out: irtables.LowerState[], t: typeinfo.Type, done: util.NameIndex, contracts: ssasem.Contracts): irtables.LowerState[] {
+function append_keyed_closures(own out: irtables.LowerState[], t: typeinfo.Type, done: util.NameIndex, contracts: ssasem.Contracts, f: ssasem.Func): irtables.LowerState[] {
   let k = ssasem.map_key(t);
   let v = ssasem.map_value(t);
-  let fresh: irtables.LowerState[] = [key_closure(k, "hash", 2, contracts), key_closure(k, "eq", 3, contracts), env_release_helper(k), value_env_helper(v)];
+  let fresh: irtables.LowerState[] = [key_closure(k, "hash", 2, contracts), key_closure(k, "eq", 3, contracts), env_release_helper(k, f), value_env_helper(v, f)];
   for h in fresh {
     if (!done.has(h.name) && util.index_of_str(result_names(out), h.name) < 0) {
       out = out.append(h);
@@ -2766,9 +2898,9 @@ function value_env_release(v: typeinfo.Type): string {
   return "__sem_scalar_release$env";
 }
 
-function value_env_helper(v: typeinfo.Type): irtables.LowerState {
+function value_env_helper(v: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   if (routed_box(v)) {
-    return env_release_helper(v);
+    return env_release_helper(v, f);
   }
   let r = irtables.LowerState {
     ...empty(""), ok: true,
@@ -2788,7 +2920,11 @@ function value_env_helper(v: typeinfo.Type): irtables.LowerState {
   return emit(r, ir.op_return());
 }
 
-function env_release_helper(t: typeinfo.Type): irtables.LowerState {
+// The release of a type that can hold itself is a bounded release.
+function env_release_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
+  if (bounded(t, f)) {
+    return bounded_closure(release_helper_name(t), ssasem.box_shape(t) && ssasem.counted(f, t));
+  }
   let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 2, n_locals: 2, name: env_release_name(t),
@@ -2797,6 +2933,108 @@ function env_release_helper(t: typeinfo.Type): irtables.LowerState {
   r = emit(r, ir.op_call_direct(release_helper_name(t), 1));
   r = emit(r, ir.op_return());
   return r;
+}
+
+function bounded(t: typeinfo.Type, f: ssasem.Func): boolean {
+  return outlined_release(t, f) && holds_own_type(t, f);
+}
+
+function bounded_closure(callee: string, box: boolean): irtables.LowerState {
+  let r = irtables.LowerState {
+    ...empty(""), ok: true,
+    n_params: 2, n_locals: 2, name: bounded_closure_name(callee),
+  };
+  r = bounded_release(r, 1, callee, 2, box);
+  return emit_all(r, [ir.op_const_i32(0), ir.op_return()]);
+}
+
+// The most release calls of types that can hold themselves that are open at
+// one time. A deeper release waits on the list.
+function deep_limit(): i32 {
+  return 128;
+}
+
+function ptr_bin(kind: string): ir.Op {
+  return ir.op_bin(kind, ir.width_ptr(), false);
+}
+
+// Word `word` of the state of the deep release, whose address is in `state`.
+// Word 0 is the number of open bounded releases. Word 1 is the list of the
+// values that wait, or zero: an array of pairs, each the address of a value
+// and the closure that releases it.
+function deep_word(state: i32, word: i32): ir.Op[] {
+  return [ir.op_load_local(state), ir.op_const_i32(word), ir.op_raw_load_ptr()];
+}
+
+// The value in local 0 and the closure in local 1 go on the list.
+function deep_wait(): irtables.LowerState {
+  let state = 2;
+  let list = 3;
+  let r = seen_row(ssasem.deep_wait_name(), 2, 4, []);
+  r = emit_all(r, [ir.op_drop_state(), ir.op_store_local(state)]);
+  r = emit_all(r, deep_word(state, 1));
+  return emit_all(r, [
+    ir.op_store_local(list),
+    ir.op_load_local(list), ir.op_const_i32(0), ptr_bin("eq"),
+    ir.op_if(0),
+    ir.op_load_local(0), ir.op_int_extend_ptr(), ir.op_load_local(1), ir.op_int_extend_ptr(), ir.op_arr_make_i64(2), ir.op_store_local(list),
+    ir.op_else(),
+    ir.op_load_local(list), ir.op_load_local(0), ir.op_int_extend_ptr(), ir.op_arr_push_owned_i64(),
+    ir.op_load_local(1), ir.op_int_extend_ptr(), ir.op_arr_push_owned_i64(), ir.op_store_local(list),
+    ir.op_end(),
+    ir.op_load_local(state), ir.op_const_i32(1), ir.op_load_local(list), ir.op_raw_store_ptr(), ir.op_drop(),
+    ir.op_const_i32(0), ir.op_return(),
+  ]);
+}
+
+// The outer release calls each closure of the list with its value, with the
+// number of open releases at 1: a release that starts there does not start
+// this loop again, and it can add to the list.
+function deep_drain(f: ssasem.Func): irtables.LowerState {
+  let state = 0;
+  let list = 1;
+  let at = 2;
+  let value = 3;
+  let closure = 4;
+  let r = seen_row(ssasem.deep_drain_name(), 0, 5, []);
+  r = emit_all(r, [
+    ir.op_drop_state(), ir.op_store_local(state),
+    ir.op_load_local(state), ir.op_const_i32(0), ir.op_const_i32(1), ir.op_raw_store_ptr(), ir.op_drop(),
+    ir.op_const_i32(0), ir.op_store_local(at),
+    ir.op_block(0), ir.op_loop(0),
+  ]);
+  r = emit_all(r, deep_word(state, 1));
+  r = emit_all(r, [
+    ir.op_store_local(list),
+    ir.op_load_local(at), ir.op_load_local(list), ir.op_arr_len(), bin32("ge_s"), ir.op_brif(1),
+    ir.op_load_local(list), ir.op_load_local(at), ir.op_arr_get_i64_nc(), ir.op_int_wrap_ptr(), ir.op_store_local(value),
+    ir.op_load_local(list), ir.op_load_local(at), ir.op_const_i32(1), bin32("add"), ir.op_arr_get_i64_nc(), ir.op_int_wrap_ptr(), ir.op_store_local(closure),
+    ir.op_load_local(at), ir.op_const_i32(2), bin32("add"), ir.op_store_local(at),
+    ir.op_load_local(closure), ir.op_load_local(value),
+  ]);
+  r = body_address(r, closure);
+  r = emit_all(r, [
+    ir.op_call_indirect_sig(2, "", release_signature()), ir.op_drop(),
+    ir.op_br(0),
+    ir.op_end(), ir.op_end(),
+  ]);
+  r = release(r, list, i64_array(), f);
+  return emit_all(r, [
+    ir.op_load_local(state), ir.op_const_i32(1), ir.op_const_i32(0), ir.op_raw_store_ptr(), ir.op_drop(),
+    ir.op_load_local(state), ir.op_const_i32(0), ir.op_const_i32(0), ir.op_raw_store_ptr(), ir.op_drop(),
+    ir.op_const_i32(0), ir.op_return(),
+  ]);
+}
+
+// The closure of the bounded release of `callee`, and the two helpers of the
+// deep release.
+function bounded_rows(own out: Fresh, callee: string, box: boolean, f: ssasem.Func, done: util.NameIndex): Fresh {
+  for row in [bounded_closure(callee, box), deep_wait(), deep_drain(f)] {
+    if (!done.has(row.name) && util.index_of_str(result_names(out.rows), row.name) < 0) {
+      out = Fresh { ...out, rows: out.rows.append(row) };
+    }
+  }
+  return out;
 }
 
 function one_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
@@ -2944,12 +3182,12 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     if (ssasem.is_string_array(v) && !done.has(release_helper_name(v))) {
       out = Fresh { ...out, rows: out.rows.append(release_helper(v, f)) };
     }
-    if (!done.has(env_release_name(v))) {
-      out = Fresh { ...out, rows: out.rows.append(env_release_helper(v)) };
+    if (!done.has(env_release_name(v)) && util.index_of_str(result_names(out.rows), env_release_name(v)) < 0) {
+      out = Fresh { ...out, rows: out.rows.append(env_release_helper(v, f)) };
     }
   }
   for t in routed_keyed_maps(sc.maps, f) {
-    out = Fresh { ...out, rows: append_keyed_closures(out.rows, t, done, contracts) };
+    out = Fresh { ...out, rows: append_keyed_closures(out.rows, t, done, contracts, f) };
   }
   if (holds_secret(f)) {
     out = wipe_rows(out, f, done);
@@ -3682,7 +3920,7 @@ function append_helpers(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: 
   if (need_release) {
     out = Fresh { ...out, types: out.types.append(HelperType { row: out.rows.len(), ty: t, children_only: false }), rows: out.rows.append(release_helper(t, f)) };
   }
-  return out;
+  return if (bounded(t, f)) { bounded_rows(out, release_helper_name(t), ssasem.box_shape(t) && ssasem.counted(f, t), f, done) } else { out };
 }
 
 function row_names(rows: irtables.LowerResult[]): string[] {

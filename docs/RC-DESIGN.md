@@ -845,6 +845,20 @@ The drop helpers the lowering emits per type (`__sem_release_<T>`,
 entries it supersedes or walks (`release_helper_name`), so one release
 discipline covers values the frame holds and values a container holds.
 
+The release of deep data does not use a stack frame for each level. An enum
+that links its next node drops the chain in a loop (`drop_variant_chain`).
+Each other release of a type that can hold itself, from the body of a helper,
+is a bounded release (`bounded_release`). It counts the open releases in word
+0 of `__fern_drop_state` (the `drop_state` op).
+
+At 128 open releases (`deep_limit`) the value waits on a list in word 1
+(`__sem_deep_wait`). The list keeps the closure that releases the value. The
+outer release then calls each closure of the list in a loop
+(`__sem_deep_drain`). A map releases its values through the same closure
+(`env_release_name`), and the wipe of a `@secret` record uses the bounded
+form of its wipe helper. Thus a finalizer of a value below the limit runs
+after the finalizers of its parents, but before the outer release returns.
+
 ### 2.1 One context per heap
 
 Counts and the allocator's freelists are not atomic, and stay that way

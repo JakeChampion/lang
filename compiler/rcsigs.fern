@@ -114,6 +114,9 @@ pub function table(): Table {
   rows = add(rows, task_words(), inert(result_none()));
   rows = add(rows, ["__fern_task_wait"], inert(result_fresh()));
   rows = add(rows, [ssasem.seen_new_name(), ssasem.seen_free_name(), ssasem.seen_insert_name(), ssasem.seen_grow_name()], inert(result_none()));
+  // The list of the deep release takes the value, and releases it later.
+  rows = add(rows, [ssasem.deep_wait_name()], sig(0, effect_release(), result_none()));
+  rows = add(rows, [ssasem.deep_drain_name()], inert(result_none()));
   // A hit returns the copy with a retain of its own, and a miss returns null.
   rows = add(rows, [ssasem.seen_get_name()], inert(result_fresh()));
   // The copy's unit passes through the table to the result.

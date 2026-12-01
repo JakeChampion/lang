@@ -6563,6 +6563,8 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_arm64_op_heap_alloc_count(o, s);
   } else if (o.kind_tag == ir.K_STACK_LEFT) {
     s = emit_arm64_op_stack_left(s);
+  } else if (o.kind_tag == ir.K_DROP_STATE) {
+    s = s.write("    adrp x0, __fern_drop_state\n    add x0, x0, :lo12:__fern_drop_state\n    str x0, [sp, #-16]!\n").need("drop_state");
   } else if (o.kind_tag == ir.K_HEAP_MARK) {
     s = s.need("heap");
     s = s.write("    adrp x0, __fern_heap_ptr\n    add x0, x0, :lo12:__fern_heap_ptr\n    ldr x0, [x0]\n");
@@ -8688,6 +8690,9 @@ function emit_rt_clock_and_print(s: asmcore.EmitState, darwin: boolean): asmcore
   }
   if (s.has_need("raw_cover")) {
     s = s.write("    .section .bss\n    .p2align 3\n__fern_cov_counters: .quad 0\n    .text\n");
+  }
+  if (s.has_need("drop_state")) {
+    s = s.write("    .section .bss\n    .p2align 3\n__fern_drop_state: .quad 0, 0\n    .text\n");
   }
   if (s.has_need("task")) {
     s = s.write("    .section .bss\n    .p2align 3\n__fern_task_state: .quad 0, 0, 0, 0, 0, 0, 0, 0, 0\n    .text\n");

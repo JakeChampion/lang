@@ -2715,6 +2715,14 @@ pub function seen_grow_name(): string {
   return "__sem_seen_grow";
 }
 
+pub function deep_wait_name(): string {
+  return "__sem_deep_wait";
+}
+
+pub function deep_drain_name(): string {
+  return "__sem_deep_drain";
+}
+
 // The per-type helper that `__send_adopt` calls: it returns the address it
 // is given as a value of the type, which the caller then owns.
 pub function adopt_helper_name(t: typeinfo.Type): string {
