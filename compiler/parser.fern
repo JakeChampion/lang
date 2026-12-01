@@ -7945,7 +7945,7 @@ function parse_receiver_type(p: Par): (string, RecvType) {
     tp_toks = tp_toks.append(lexer.punct_tok(",", p.peek_line(), p.peek_col()));
   }
   let end = Par { ...p, pos: stop, type_errs: errs };
-  let eof: lexer.Token = lexer.TokEof { line: end.peek_line(), col: end.peek_col() };
+  let eof: lexer.Token = lexer.TokEof(lexer.TokEof { line: end.peek_line(), col: end.peek_col() });
   let (rname, rret, tp) = parse_type_name(Par { ...end, toks: type_toks.append(eof), pos: 0 });
   if (!tp.at_end()) {
     tp = tp.refused_type("expected \")\", got " + tok_desc(tp.peek()));
