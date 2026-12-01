@@ -13,8 +13,9 @@ import (
 	"time"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
@@ -283,14 +284,16 @@ function main(): i32 {
 }
 
 func TestWASMSignalCatchInterruptingCapability(t *testing.T) {
-	prog, err := parser.Parse(`import "std/signal";
+	prog, _, err := modload.LoadSource(`import "std/signal";
 function main(): i32 { return signal.catch_interrupting(2); }`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	if vs := platforms.Enforce(prog, "wasm32-wasi"); len(vs) != 0 {
 		t.Errorf("wasm32-wasi refused %q on %q; wasi-cli grants signal", vs[0].Builtin, vs[0].Capability)
 	}

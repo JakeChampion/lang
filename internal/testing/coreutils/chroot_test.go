@@ -123,7 +123,5 @@ func seedMismatchedRoot(t *testing.T, dir string) {
 	if err != nil {
 		t.Fatalf("read the id probe: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "id"), probe, 0o755); err != nil {
-		t.Fatalf("install the id probe: %v", err)
-	}
+	seedExecutable(t, filepath.Join(root, "id"), probe)
 }

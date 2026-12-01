@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -55,6 +56,19 @@ const signalReadOpsProg = `function main(): i32 {
     if (signal_disposition(2) != 0) { return 80; }
     return 0;
 }`
+
+// throughStdSignal gives a probe in the form a checking driver accepts: the
+// signal builtins are reserved for std/signal (E097).
+func throughStdSignal(prog string) string {
+	return "import \"std/signal\";\n" + strings.NewReplacer(
+		"signal_mask(0, 0 as i64)", "signal.blocked()",
+		"signal_mask(0, ", "signal.block(",
+		"signal_mask(1, ", "signal.unblock(",
+		"signal_ignore(", "signal.ignore(",
+		"signal_default(", "signal.default(",
+		"signal_disposition(", "signal.disposition(",
+	).Replace(prog)
+}
 
 func runSignalReadOps(t *testing.T, runner []string, prog string) int {
 	t.Helper()
@@ -110,14 +124,18 @@ func TestSelfHostSignalDispositionIRArm64(t *testing.T) {
 	dir := writeSelfHostAsmProject(t)
 	copySelfHostDriver(t, dir, "drivers/asm_load_run.fern")
 	mmc := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_load_run.fern", "signal_arm64_mmc")
+	stdlibRoot, err := filepath.Abs("../../stdlib")
+	if err != nil {
+		t.Fatalf("abs stdlib root: %v", err)
+	}
 
 	srcFile := filepath.Join(t.TempDir(), "signal_disposition.fern")
-	if err := os.WriteFile(srcFile, []byte(signalDispositionProg+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(srcFile, []byte(throughStdSignal(signalDispositionProg)+"\n"), 0o644); err != nil {
 		t.Fatalf("write probe: %v", err)
 	}
-	out, err := runX86_64Bin(x86runner, mmc, srcFile, "-target", "arm64-linux").Output()
+	out, err := runX86_64Bin(x86runner, mmc, srcFile, stdlibRoot, "-target", "arm64-linux").Output()
 	if err != nil {
-		t.Fatalf("self-host arm64 emit failed: %v", err)
+		t.Fatalf("%s: %v\n%s", "self-host arm64 emit failed", err, exitStderr(err))
 	}
 	asm := string(out)
 
@@ -144,12 +162,12 @@ func TestSelfHostSignalDispositionIRArm64(t *testing.T) {
 	}
 
 	readSrc := filepath.Join(t.TempDir(), "signal_read_ops.fern")
-	if err := os.WriteFile(readSrc, []byte(signalReadOpsProg+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(readSrc, []byte(throughStdSignal(signalReadOpsProg)+"\n"), 0o644); err != nil {
 		t.Fatalf("write probe: %v", err)
 	}
-	readOut, err := runX86_64Bin(x86runner, mmc, readSrc, "-target", "arm64-linux").Output()
+	readOut, err := runX86_64Bin(x86runner, mmc, readSrc, stdlibRoot, "-target", "arm64-linux").Output()
 	if err != nil {
-		t.Fatalf("self-host arm64 emit failed for the read ops: %v", err)
+		t.Fatalf("%s: %v\n%s", "self-host arm64 emit failed for the read ops", err, exitStderr(err))
 	}
 	readBin := buildBinArm64(t, gcc, dir, "signal_read_ops", string(readOut))
 	if got := runSignalReadOps(t, runner, readBin); got != 0 {

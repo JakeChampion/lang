@@ -60,8 +60,8 @@ func TestSelfHostDupOntoIR(t *testing.T) {
 	if len(asm) == 0 {
 		t.Fatal("driver emitted no asm")
 	}
-	if !bytes.Contains(asm, []byte("call __fn___fern_fd_dup_onto")) {
-		t.Error("asm has no `call __fn___fern_fd_dup_onto`: the op did not reach the runtime leaf")
+	if !bytes.Contains(asm, []byte("call __fn___fern_fd_dup_onto.r\n")) {
+		t.Error("asm has no `call __fn___fern_fd_dup_onto.r`: the op did not reach the runtime leaf")
 	}
 	progBin := buildBin(t, gcc, dir, "dup_onto_prog", string(asm))
 	stdout, code := runPiped(t, exec.Command(progBin))
@@ -87,8 +87,8 @@ func TestSelfHostDupOntoArm64IR(t *testing.T) {
 	if len(asm) == 0 {
 		t.Fatal("driver emitted no asm")
 	}
-	if !bytes.Contains(asm, []byte("bl __fn___fern_fd_dup_onto")) {
-		t.Error("asm has no `bl __fn___fern_fd_dup_onto`: the op did not reach the runtime leaf")
+	if !bytes.Contains(asm, []byte("bl __fn___fern_fd_dup_onto.r\n")) {
+		t.Error("asm has no `bl __fn___fern_fd_dup_onto.r`: the op did not reach the runtime leaf")
 	}
 	bin := buildBinArm64(t, arm64gcc, dir, "dup_onto_prog_arm64", string(asm))
 	stdout, code := runPiped(t, runArm64Bin(qemu, bin))

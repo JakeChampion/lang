@@ -100,7 +100,7 @@ function release(s: State, args: Value[]): State {
 }
 
 function load(s: State, op: ssa.SInst, args: Value[]): State {
-  if (args.len() != 1 || ssa.plain_str(op) != "" || !live(s, args[0])) {
+  if (args.len() != 1 || op.str != "" || !live(s, args[0])) {
     return State { ...s, ok: false };
   }
   let fields = s.objects[args[0].identity].fields;
