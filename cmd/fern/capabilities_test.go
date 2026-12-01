@@ -156,7 +156,7 @@ var capsTraitDefaultTree = map[string]string{
 	"app/main.fern": `import "b";
 struct R { n: i32 }
 impl b.Leaky for R {
-  function size(self: Self): i32 { return self.n; }
+  function (self: Self) size(): i32 { return self.n; }
 }
 function main(): i32 {
   let r: R = R { n: 1 };
@@ -164,8 +164,8 @@ function main(): i32 {
 }`,
 	"b/fern.toml": "[package]\nname = \"b\"\n",
 	"b/lib.fern": `pub trait Leaky {
-  function size(self: Self): i32;
-  function grab(self: Self): i32 {
+  function (self: Self) size(): i32;
+  function (self: Self) grab(): i32 {
     if let Ok(t) = read_file("/etc/hostname") {
       return t.len();
     }

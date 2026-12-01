@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-const fnValueRecvKeyTrait = `trait Key { function k_id(self: Self): i32; }
-impl Key for i32 { function k_id(self: Self): i32 { return self; } }
-impl Key for string { function k_id(self: Self): i32 { return self.len(); } }
+const fnValueRecvKeyTrait = `trait Key { function (self: Self) k_id(): i32; }
+impl Key for i32 { function (self: Self) k_id(): i32 { return self; } }
+impl Key for string { function (self: Self) k_id(): i32 { return self.len(); } }
 
 function keyed_sum[T, K: Key](xs: T[], key: (T) => K): i32 {
     let acc: i32 = 0;
@@ -30,14 +30,14 @@ struct Row { n: i32, name: string }
 const fnValueRecvScalarTrait = `import "std/i32";
 import "std/f64";
 
-trait Tag { function tag(self: Self): i32; }
-impl Tag for i32 { function tag(self: Self): i32 { return 1; } }
-impl Tag for string { function tag(self: Self): i32 { return 2; } }
-impl Tag for f64 { function tag(self: Self): i32 { return 3; } }
-impl Tag for f32 { function tag(self: Self): i32 { return 4; } }
-impl Tag for boolean { function tag(self: Self): i32 { return 5; } }
-impl Tag for u32 { function tag(self: Self): i32 { return 6; } }
-impl Tag for u64 { function tag(self: Self): i32 { return 7; } }
+trait Tag { function (self: Self) tag(): i32; }
+impl Tag for i32 { function (self: Self) tag(): i32 { return 1; } }
+impl Tag for string { function (self: Self) tag(): i32 { return 2; } }
+impl Tag for f64 { function (self: Self) tag(): i32 { return 3; } }
+impl Tag for f32 { function (self: Self) tag(): i32 { return 4; } }
+impl Tag for boolean { function (self: Self) tag(): i32 { return 5; } }
+impl Tag for u32 { function (self: Self) tag(): i32 { return 6; } }
+impl Tag for u64 { function (self: Self) tag(): i32 { return 7; } }
 
 function pick[T, K: Tag](x: T, key: (T) => K): i32 { return key(x).tag(); }
 

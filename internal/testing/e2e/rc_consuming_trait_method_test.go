@@ -5,9 +5,9 @@ import (
 )
 
 const consumingTraitMethodSrc = `enum List { Cons(i32, List), Nil }
-trait Mapper { function inc(own self: Self): List; }
+trait Mapper { function (own self: Self) inc(): List; }
 impl Mapper for List {
-    function inc(own self: Self): List {
+    function (own self: Self) inc(): List {
         match (self) {
             Cons(h, t) => { return Cons(h + 1, t.inc()); },
             Nil => { return Nil; },

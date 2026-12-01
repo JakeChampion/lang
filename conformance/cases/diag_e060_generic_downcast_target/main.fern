@@ -2,13 +2,13 @@
 // the declaration and not its type arguments, so a generic instance is
 // refused.
 trait Show {
-    function show(self: Self): string;
+    function (self: Self) show(): string;
 }
 
 struct Box[T] { v: T }
 
 impl[T] Show for Box[T] {
-    function show(self: Self): string {
+    function (self: Self) show(): string {
         return "Box";
     }
 }
@@ -16,7 +16,7 @@ impl[T] Show for Box[T] {
 struct Plain { n: i32 }
 
 impl Show for Plain {
-    function show(self: Self): string {
+    function (self: Self) show(): string {
         return "Plain";
     }
 }

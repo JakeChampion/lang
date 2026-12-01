@@ -7,8 +7,8 @@ import (
 )
 
 const crossModuleTraitDefaultLib = `pub trait It[T] {
-  function next(self: Self): Option[(T, Self)];
-  function fold[A](self: Self, init: A, f: (A, T) => A): A {
+  function (self: Self) next(): Option[(T, Self)];
+  function (self: Self) fold[A](init: A, f: (A, T) => A): A {
     let acc: A = init;
     let cur: Self = self;
     let go: boolean = true;
@@ -20,7 +20,7 @@ const crossModuleTraitDefaultLib = `pub trait It[T] {
     }
     return acc;
   }
-  function map[U](self: Self, f: (T) => U): Mapped[Self, T, U] {
+  function (self: Self) map[U](f: (T) => U): Mapped[Self, T, U] {
     return Mapped { it: self, f: f };
   }
 }
@@ -28,7 +28,7 @@ const crossModuleTraitDefaultLib = `pub trait It[T] {
 pub struct Mapped[I, T, U] { it: I, f: (T) => U }
 
 impl[I: It[T], T, U] It[U] for Mapped[I, T, U] {
-  function next(self: Mapped[I, T, U]): Option[(U, Mapped[I, T, U])] {
+  function (self: Mapped[I, T, U]) next(): Option[(U, Mapped[I, T, U])] {
     match (self.it.next()) {
       Some(t) => { return Some((self.f(t.0), Mapped { it: t.1, f: self.f })); },
       None => { return None; }
@@ -42,7 +42,7 @@ import "std/i32";
 
 pub struct Countdown { n: i32 }
 impl lib.It[i32] for Countdown {
-  function next(self: Countdown): Option[(i32, Countdown)] {
+  function (self: Countdown) next(): Option[(i32, Countdown)] {
     if (self.n <= 0) { return None; }
     return Some((self.n, Countdown { n: self.n - 1 }));
   }

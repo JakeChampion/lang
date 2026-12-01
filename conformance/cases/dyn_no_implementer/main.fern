@@ -4,8 +4,8 @@
 
 
 trait Speak {
-    function say(self: Self): i32;
-    function shout(self: Self, n: i32): void;
+    function (self: Self) say(): i32;
+    function (self: Self) shout(n: i32): void;
 }
 
 function talk(own s: dyn Speak): i32 {

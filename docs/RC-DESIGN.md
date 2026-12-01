@@ -845,6 +845,33 @@ The drop helpers the lowering emits per type (`__sem_release_<T>`,
 entries it supersedes or walks (`release_helper_name`), so one release
 discipline covers values the frame holds and values a container holds.
 
+The drop helper of a recursive type bounds the stack that a release uses
+(`ssarc.late_of`). A type is recursive when a value of it can hold a
+value of it, through each container and each named type
+(`ssarc.recursive`). The helper counts its depth in word 0 of
+`__fern_drop_state` (`ir.op_drop_state`). At a depth of `LATE_DEPTH` (256) it
+calls `__sem_drop_<T>$late` and returns. That helper drops the children of
+the box as the drop helper does, but it puts each child of a recursive type
+on a list (`__sem_late_push`), and a map gets a closure that does the same
+for its values (`__sem_release_<T>$late$env`). Word 1 of the drop state is
+the head of the list. Each cell of the list holds a box and the closure that
+releases it. The helper that goes back to depth zero releases each box of
+the list (`__sem_late_run`), and a box that is again too deep goes on the
+list again. Thus the stack of a release holds 256 levels at most, for each
+depth of the data, on each target. The caller of a drop helper frees the box
+when the helper returns, as before, so each fast path of a release is
+unchanged. An enum that links its next node still takes its last child in a
+loop, and that loop does not count as a level. A helper that takes each
+recursive child in that loop calls no helper, so it has no count.
+
+The drop of a function value and of a `dyn` value is inline, and such a
+value can hold each type. Thus the helper for a box that is too deep also
+puts each child of those types on the list (`ssarc.holds_any`), with a
+release helper for the type. The drop helper of a `@secret` record counts its
+depth as each other drop helper does. A wipe helper
+(`__sem_release_<T>$wipe`) releases its box, so at `LATE_DEPTH` it puts the
+box itself on the list, with the closure `__sem_release_<T>$wipe$env`.
+
 ### 2.1 One context per heap
 
 Counts and the allocator's freelists are not atomic, and stay that way

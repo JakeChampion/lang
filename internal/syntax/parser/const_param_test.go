@@ -42,7 +42,7 @@ func TestConstParamOnStruct(t *testing.T) {
 // An enum and an impl declare a const parameter as a struct does. An impl
 // method takes the impl's const parameters as its own.
 func TestConstParamOnEnumAndImpl(t *testing.T) {
-	prog, err := Parse("struct Ring[const N: i32, T] { items: T[] }\nenum Slot[const N: i32, T] { Full(Ring[N, T]), Empty }\ntrait Cap {\n  function cap(self: Self): i32;\n}\nimpl[const N: i32, T] Cap for Ring[N, T] {\n  function cap(self: Ring[N, T]): i32 {\n    return N;\n  }\n}")
+	prog, err := Parse("struct Ring[const N: i32, T] { items: T[] }\nenum Slot[const N: i32, T] { Full(Ring[N, T]), Empty }\ntrait Cap {\n  function (self: Self) cap(): i32;\n}\nimpl[const N: i32, T] Cap for Ring[N, T] {\n  function (self: Ring[N, T]) cap(): i32 {\n    return N;\n  }\n}")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestConstParamOnEnumAndImpl(t *testing.T) {
 // A type alias and a trait declare a const parameter. A bound and an impl
 // write an integer for it.
 func TestConstParamOnAliasAndTrait(t *testing.T) {
-	prog, err := Parse("struct Ring[const N: i32, T] { items: T[] }\nstruct Gone { n: i32 }\ntype Slot[const N: i32] = Ring[N, i32] | Gone;\ntrait Fixed[const N: i32] {\n  function room(self: Self): i32;\n}\nstruct B { n: i32 }\nimpl Fixed[8] for B {\n  function room(self: B): i32 {\n    return 0;\n  }\n}\nfunction f[F: Fixed[4]](x: F): i32 {\n  return 0;\n}")
+	prog, err := Parse("struct Ring[const N: i32, T] { items: T[] }\nstruct Gone { n: i32 }\ntype Slot[const N: i32] = Ring[N, i32] | Gone;\ntrait Fixed[const N: i32] {\n  function (self: Self) room(): i32;\n}\nstruct B { n: i32 }\nimpl Fixed[8] for B {\n  function (self: B) room(): i32 {\n    return 0;\n  }\n}\nfunction f[F: Fixed[4]](x: F): i32 {\n  return 0;\n}")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,8 +125,8 @@ func TestConstParamRefusals(t *testing.T) {
 		{"no type", "function f[const N](): i32 {\n  return 0;\n}", "const parameter N needs a type: write const N: i32"},
 		{"not i32", "function f[const N: i64](): i32 {\n  return 0;\n}", "const parameter N has type i32, got \"i64\""},
 		{"method", "struct B { x: i32 }\nfunction (b: B) get[const N: i32](): i32 {\n  return 0;\n}", "const parameter N: only a function, a struct, an enum, a type alias, an impl or a trait takes a const parameter"},
-		{"impl method", "trait Show {\n  function show(self: Self): i32;\n}\nstruct B { x: i32 }\nimpl Show for B {\n  function show[const N: i32](self: B): i32 {\n    return 0;\n  }\n}", "const parameter N: only a function, a struct, an enum, a type alias, an impl or a trait takes a const parameter"},
-		{"trait method", "trait T {\n  function get[const N: i32](self: Self): i32;\n}", "const parameter N: only a function, a struct, an enum, a type alias, an impl or a trait takes a const parameter"},
+		{"impl method", "trait Show {\n  function (self: Self) show(): i32;\n}\nstruct B { x: i32 }\nimpl Show for B {\n  function (self: B) show[const N: i32](): i32 {\n    return 0;\n  }\n}", "const parameter N: only a function, a struct, an enum, a type alias, an impl or a trait takes a const parameter"},
+		{"trait method", "trait T {\n  function (self: Self) get[const N: i32](): i32;\n}", "const parameter N: only a function, a struct, an enum, a type alias, an impl or a trait takes a const parameter"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

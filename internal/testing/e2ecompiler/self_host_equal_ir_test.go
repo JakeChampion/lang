@@ -2,9 +2,9 @@ package e2ecompiler
 
 import "testing"
 
-const equalIRPrelude = `trait Eq { function eq(self: Self, other: Self): boolean; }
-impl Eq for i32 { function eq(self: Self, other: Self): boolean { return self == other; } }
-impl Eq for string { function eq(self: Self, other: Self): boolean { return self == other; } }
+const equalIRPrelude = `trait Eq { function (self: Self) eq(other: Self): boolean; }
+impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } }
+impl Eq for string { function (self: Self) eq(other: Self): boolean { return self == other; } }
 pub function equal[T: Eq](a: T[], b: T[]): boolean {
     if (a.len() != b.len()) { return false; }
     let i: i32 = 0;

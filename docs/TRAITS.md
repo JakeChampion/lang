@@ -85,31 +85,31 @@ disturbing the static path.
 
 ```fern
 trait Display {
-    function to_string(self: Self): string;
+    function (self: Self) to_string(): string;
 }
 
 trait Eq {
-    function eq(self: Self, other: Self): boolean;
+    function (self: Self) eq(other: Self): boolean;
 }
 
 struct Point { x: i32, y: i32 }
 
 impl Display for Point {
-    function to_string(self: Self): string {
+    function (self: Self) to_string(): string {
         return "(" + self.x.to_string() + ", " + self.y.to_string() + ")";
     }
 }
 
 impl Eq for Point {
-    function eq(self: Self, other: Self): boolean {
+    function (self: Self) eq(other: Self): boolean {
         return self.x == other.x && self.y == other.y;
     }
 }
 ```
 
-- A **trait** is a named set of *signatures*. A **method** has a receiver:
-  a receiver clause, `function (s: Self) name()`, or a first parameter
-  `self: Self`. `Self` is a contextual type that stands for the
+- A **trait** is a named set of *signatures*. A **method** has a receiver
+  clause, `function (s: Self) name()`. The name of a parameter does not
+  make a method. `Self` is a contextual type that stands for the
   implementing type. A signature with no receiver is an
   **associated function** (`ast.TraitMethod.Assoc`) — `core/ops`'s
   `Zero { function zero(): Self; }` and `core/convert`'s
@@ -132,11 +132,11 @@ namespace: `Array`, `slice`, and `tupleN` for a tuple of N elements. So
 
 ```fern
 impl[T: Eq] Eq for T[] {
-    function eq(self: T[], other: T[]): boolean { ... }
+    function (self: T[]) eq(other: T[]): boolean { ... }
 }
 
 impl[A: Ord, B: Ord] Ord for (A, B) {
-    function cmp(self: (A, B), other: (A, B)): i32 { ... }
+    function (self: (A, B)) cmp(other: (A, B)): i32 { ... }
 }
 ```
 
@@ -199,19 +199,19 @@ own to override it.
 
 ```fern
 trait Greet {
-    function name(self: Self): string;                 // abstract — every impl must provide it
-    function greeting(self: Self): string {            // default, expressed via the abstract method
+    function (self: Self) name(): string;                 // abstract — every impl must provide it
+    function (self: Self) greeting(): string {            // default, expressed via the abstract method
         return "hello, " + self.name();
     }
 }
 
 struct Dog { age: i32 }
-impl Greet for Dog { function name(self: Self): string { return "rex"; } }   // greeting inherited
+impl Greet for Dog { function (self: Self) name(): string { return "rex"; } }   // greeting inherited
 
 struct Cat { age: i32 }
 impl Greet for Cat {
-    function name(self: Self): string { return "felix"; }
-    function greeting(self: Self): string { return "meow from " + self.name(); }   // override
+    function (self: Self) name(): string { return "felix"; }
+    function (self: Self) greeting(): string { return "meow from " + self.name(); }   // override
 }
 ```
 
@@ -228,7 +228,7 @@ method. The self-hosted compiler has matching support (same-module) —
 see §7a, self-host slice 10.
 
 A default may declare type parameters of its own, written after its name
-as on a function: `function fold[A](self: Self, init: A, f: (A, T) => A): A
+as on a function: `function (self: Self) fold[A](init: A, f: (A, T) => A): A
 { … }`. Each call binds them, as a generic function's call does. A required
 method may not, because an impl method cannot declare type parameters of its
 own, so nothing could provide it.
@@ -281,8 +281,8 @@ impl From[i32] for Celsius { function from(v: i32): Self { return Celsius { deg:
 
 let c: Celsius = Celsius.from(20);   // associated function, T=i32
 
-trait Container[T] { function get(self: Self): T; }
-impl Container[i32] for IntBox { function get(self: Self): i32 { return self.v; } }
+trait Container[T] { function (self: Self) get(): T; }
+impl Container[i32] for IntBox { function (self: Self) get(): i32 { return self.v; } }
 ```
 
 The conformance check binds the trait's `TypeParams` to the impl's
@@ -326,8 +326,8 @@ A trait can require other traits with a `: Trait + Trait` clause after its
 name. `trait Ord: Eq` means **Eq is a supertrait of Ord**:
 
 ```fern
-trait Eq  { function eq(self: Self, other: Self): boolean; }
-trait Ord: Eq { function lt(self: Self, other: Self): boolean; }
+trait Eq  { function (self: Self) eq(other: Self): boolean; }
+trait Ord: Eq { function (self: Self) lt(other: Self): boolean; }
 ```
 
 Two consequences (Rust's semantics):
@@ -353,7 +353,7 @@ The Go checker reports `cyclic supertrait` and `unknown supertrait` for these er
 A generic parent retains its type arguments:
 
 ```fern
-trait Parent[A] { function value(self: Self): A; }
+trait Parent[A] { function (self: Self) value(): A; }
 trait Child[U]: Parent[Option[U]] {}
 ```
 

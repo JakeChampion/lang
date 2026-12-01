@@ -169,7 +169,7 @@ func TestSelfHostCheckerModloadEmptyImplMangledX86_64(t *testing.T) {
 		"num.fern": "pub struct Num { v: i32 }\n" +
 			"pub function (n: Num) to_string(): string { return \"n\"; }\n",
 		"cross.fern": "import \"./num\";\n" +
-			"pub trait Show {\n    function to_string(self: Self): string;\n}\n" +
+			"pub trait Show {\n    function (self: Self) to_string(): string;\n}\n" +
 			"pub struct Tag { v: i32 }\n" +
 			"pub function (t: Tag) to_string(): string { return \"t\"; }\n" +
 			"impl Show for Tag { }\n" +
@@ -208,23 +208,23 @@ func TestSelfHostCheckerModloadTraitSigMangledX86_64(t *testing.T) {
 	trait := "import \"./other\";\n" +
 		"pub struct Local { n: i32 }\n" +
 		"pub trait Tr {\n" +
-		"    function a(self: Self, x: other.Item): i32;\n" +
-		"    function b(self: Self, x: i32): Result[i32, other.Fault];\n" +
-		"    function c(self: Self, x: other.Item[]): i32;\n" +
-		"    function d(self: Self, x: i32): Local;\n" +
+		"    function (self: Self) a(x: other.Item): i32;\n" +
+		"    function (self: Self) b(x: i32): Result[i32, other.Fault];\n" +
+		"    function (self: Self) c(x: other.Item[]): i32;\n" +
+		"    function (self: Self) d(x: i32): Local;\n" +
 		"}\n" +
 		"pub struct Impl {}\n"
 	matching := "impl Tr for Impl {\n" +
-		"    function a(self: Impl, x: other.Item): i32 { return x.n; }\n" +
-		"    function b(self: Impl, x: i32): Result[i32, other.Fault] { return Ok(x); }\n" +
-		"    function c(self: Impl, x: other.Item[]): i32 { return x.len(); }\n" +
-		"    function d(self: Impl, x: i32): Local { return Local { n: x }; }\n" +
+		"    function (self: Impl) a(x: other.Item): i32 { return x.n; }\n" +
+		"    function (self: Impl) b(x: i32): Result[i32, other.Fault] { return Ok(x); }\n" +
+		"    function (self: Impl) c(x: other.Item[]): i32 { return x.len(); }\n" +
+		"    function (self: Impl) d(x: i32): Local { return Local { n: x }; }\n" +
 		"}\n"
 	mismatched := "impl Tr for Impl {\n" +
-		"    function a(self: Impl, x: other.Item): i32 { return x.n; }\n" +
-		"    function b(self: Impl, x: i32): Result[i32, other.Fault] { return Ok(x); }\n" +
-		"    function c(self: Impl, x: other.Item[]): i32 { return x.len(); }\n" +
-		"    function d(self: Impl, x: i32): other.Item { return other.Item { n: x }; }\n" +
+		"    function (self: Impl) a(x: other.Item): i32 { return x.n; }\n" +
+		"    function (self: Impl) b(x: i32): Result[i32, other.Fault] { return Ok(x); }\n" +
+		"    function (self: Impl) c(x: other.Item[]): i32 { return x.len(); }\n" +
+		"    function (self: Impl) d(x: i32): other.Item { return other.Item { n: x }; }\n" +
 		"}\n"
 	main := "import \"./lib\";\nimport \"./other\";\n" +
 		"function main(): i32 { let i: lib.Impl = lib.Impl {}; return i.a(other.Item { n: 0 }); }\n"

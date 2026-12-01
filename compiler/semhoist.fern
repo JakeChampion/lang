@@ -95,11 +95,10 @@ function feeders(insts: ssa.SInst[], p: i32, q: i32): i32[] {
   while (at > p) {
     if (keep[at]) {
       for a in insts[at].args {
-        let d = defined_at(insts, p, at, a);
-        if (d == p || d > p && !ssasem.reorderable(insts[d])) {
-          return [];
-        }
-        if (d > p) {
+        if let Some(d) = defined_at(insts, p, at, a) {
+          if (d == p || !ssasem.reorderable(insts[d])) {
+            return [];
+          }
           keep = keep.with(d, true);
         }
       }
@@ -115,13 +114,13 @@ function feeders(insts: ssa.SInst[], p: i32, q: i32): i32[] {
   return out;
 }
 
-function defined_at(insts: ssa.SInst[], p: i32, before: i32, v: i32): i32 {
+function defined_at(insts: ssa.SInst[], p: i32, before: i32, v: i32): Option[i32] {
   for i in p..before {
     if (insts[i].result == v) {
-      return i;
+      return Some(i);
     }
   }
-  return -1;
+  return None;
 }
 
 function move_before(insts: ssa.SInst[], p: i32, lifted: i32[]): ssa.SInst[] {

@@ -9,9 +9,9 @@ import (
 const dynF32BoxSrc = `import "core/cmp";
 import "std/i32";
 import "std/f64";
-trait Show { function show(self: Self): string; }
-impl Show for i32 { function show(self: Self): string { return self.to_string(); } }
-impl Show for f32 { function show(self: Self): string { return "f" + self.to_string(); } }
+trait Show { function (self: Self) show(): string; }
+impl Show for i32 { function (self: Self) show(): string { return self.to_string(); } }
+impl Show for f32 { function (self: Self) show(): string { return "f" + self.to_string(); } }
 function main(): i32 {
     let x: f32 = 2.5;
     let y: f32 = 0.1;

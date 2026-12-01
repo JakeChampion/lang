@@ -642,14 +642,14 @@ pub function (v: PVec[T]) is_valid(): boolean {
 }
 
 impl[T: cmp.Eq] cmp.Eq for PVec[T] {
-  function eq(self: PVec[T], other: PVec[T]): boolean {
+  function (self: PVec[T]) eq(other: PVec[T]): boolean {
     return self.len == other.len && self.to_array() == other.to_array();
   }
 }
 
 // Vectors compare element by element, in lexicographic order.
 impl[T: cmp.Ord] cmp.Ord for PVec[T] {
-  function cmp(self: PVec[T], other: PVec[T]): i32 {
+  function (self: PVec[T]) cmp(other: PVec[T]): i32 {
     let xs = self.to_array();
     let ys = other.to_array();
     let i = 0;
@@ -665,13 +665,13 @@ impl[T: cmp.Ord] cmp.Ord for PVec[T] {
 }
 
 impl[T: cmp.Hash] cmp.Hash for PVec[T] {
-  function hash(self: PVec[T]): i32 {
+  function (self: PVec[T]) hash(): i32 {
     return self.fold(17, (h: i32, x: T) => h * 31 + x.hash());
   }
 }
 
 impl[T: cmp.Display] cmp.Display for PVec[T] {
-  function to_string(self: PVec[T]): string {
+  function (self: PVec[T]) to_string(): string {
     let out = "[";
     let xs = self.to_array();
     let i = 0;

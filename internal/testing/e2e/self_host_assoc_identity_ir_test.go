@@ -22,15 +22,15 @@ function main(): i32 { return z_of(7) + 42; }`, 42},
 impl One for i32 { function one(): Self { return 1; } }
 function o_of[T: One](x: T): T { return T.one(); }
 function main(): i32 { return o_of(7) + 41; }`, 42},
-	{"sum-add-zero", `pub trait Add { function add(self: Self, o: Self): Self; }
+	{"sum-add-zero", `pub trait Add { function (self: Self) add(o: Self): Self; }
 pub trait Zero { function zero(): Self; }
-impl Add for i32 { function add(self: Self, o: Self): Self { return self + o; } }
+impl Add for i32 { function (self: Self) add(o: Self): Self { return self + o; } }
 impl Zero for i32 { function zero(): Self { return 0; } }
 function sum[T: Add + Zero](xs: T[]): T { let acc: T = T.zero(); let i = 0; while (i < xs.len()) { acc = acc.add(xs[i]); i = i + 1; } return acc; }
 function main(): i32 { let xs: i32[] = [10, 20, 12]; return sum(xs); }`, 42},
-	{"product-mul-one", `pub trait Mul { function mul(self: Self, o: Self): Self; }
+	{"product-mul-one", `pub trait Mul { function (self: Self) mul(o: Self): Self; }
 pub trait One { function one(): Self; }
-impl Mul for i32 { function mul(self: Self, o: Self): Self { return self * o; } }
+impl Mul for i32 { function (self: Self) mul(o: Self): Self { return self * o; } }
 impl One for i32 { function one(): Self { return 1; } }
 function product[T: Mul + One](xs: T[]): T { let acc: T = T.one(); let i = 0; while (i < xs.len()) { acc = acc.mul(xs[i]); i = i + 1; } return acc; }
 function main(): i32 { let xs: i32[] = [2, 3, 7]; return product(xs); }`, 42},

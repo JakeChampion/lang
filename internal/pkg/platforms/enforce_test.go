@@ -557,9 +557,9 @@ func TestGatedCapabilitiesResolvable(t *testing.T) {
 }
 
 func TestEnforceIgnoresCallsBehindAnUnreachableCoercion(t *testing.T) {
-	src := `trait Greet { function hello(self: Self): i32; }
+	src := `trait Greet { function (self: Self) hello(): i32; }
 struct Loud { n: i32 }
-impl Greet for Loud { function hello(self: Self): i32 { return logs_a_line(); } }
+impl Greet for Loud { function (self: Self) hello(): i32 { return logs_a_line(); } }
 
 function logs_a_line(): i32 {
     print("nothing can reach this");

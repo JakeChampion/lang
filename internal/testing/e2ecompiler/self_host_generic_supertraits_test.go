@@ -15,10 +15,10 @@ struct Marker {}
 impl Parent[string] for Marker { function echo(value: string): string { return value; } }
 impl Child[string] for Marker {}
 `
-	const receiver = `trait Parent[A] { function echo(self: Self, value: A): A; }
+	const receiver = `trait Parent[A] { function (self: Self) echo(value: A): A; }
 trait Child[U]: Parent[U] {}
 struct Marker {}
-impl Parent[string] for Marker { function echo(self: Self, value: string): string { return value; } }
+impl Parent[string] for Marker { function (self: Self) echo(value: string): string { return value; } }
 impl Child[string] for Marker {}
 `
 	cases := []struct{ name, source, code string }{
@@ -47,10 +47,10 @@ function run[T: Child[Problem]](witness: T): i32 {
  if (problem.value != -7) { return 3; } return 0;
 }
 function main(): i32 { return run(Product {}); }`, ""},
-		{"generic-implementation", `trait Parent[A] { function echo(self: Self, value: A): A; }
+		{"generic-implementation", `trait Parent[A] { function (self: Self) echo(value: A): A; }
 trait Child[U]: Parent[U] {}
 struct Box[A] { value: A }
-impl[A] Parent[A] for Box[A] { function echo(self: Self, value: A): A { return value; } }
+impl[A] Parent[A] for Box[A] { function (self: Self) echo(value: A): A { return value; } }
 impl[A] Child[A] for Box[A] {}
 function run[T: Child[string]](witness: T): i32 { if (witness.echo("hello").len() != 5) { return 1; } return 0; }
 function main(): i32 { return run(Box[string] { value: "world" }); }`, ""},
@@ -80,7 +80,7 @@ function run[T: api.Echo[string]](witness: T): i32 { if (T.echo("hello").len() !
 function main(): i32 { return run(Marker {}); }`, ""},
 		{"imported-receiver-shadow", `import "./api" as api;
 struct Marker {}
-impl api.Receiver[string] for Marker { function echo(self: Self, value: string): string { return value; } }
+impl api.Receiver[string] for Marker { function (self: Self) echo(value: string): string { return value; } }
 function run[T: api.Receiver[string]](witness: T): i32 { if (witness.echo("hello").len() != 5) { return 1; } return 0; }
 function main(): i32 { return run(Marker {}); }`, ""},
 		{"imported-default-shadow", `import "./api" as api;
@@ -130,7 +130,7 @@ function main(): i32 { return run(Product {}); }`, ""},
 pub struct U { value: i32 }
 pub struct Problem { value: i32 }
 pub trait Echo[A] { function echo(value: A): A; }
-pub trait Receiver[A] { function echo(self: Self, value: A): A; }
+pub trait Receiver[A] { function (self: Self) echo(value: A): A; }
 pub trait Default[A] { function echo(value: A): A { let copy: A = value; return copy; } }
 pub trait Nested[A] { function echo(value: Option[A]): Option[A]; }
 pub trait Concrete { function echo(value: A): A; }

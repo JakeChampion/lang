@@ -19,9 +19,9 @@ import (
 // test can see the base the kernel chose.
 const pieSrc = `import "std/string";
 struct P { a: i32, b: i32 }
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Self): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Self) area(): i32 { return self.s * self.s; } }
 enum Kind { Circle(i32), Square(i32, i32), Empty }
 function dbl(x: i32): i32 { return x * 2; }
 @noinline function pick(): (i32) => i32 { return dbl; }

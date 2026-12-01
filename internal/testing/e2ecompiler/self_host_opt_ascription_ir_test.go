@@ -29,9 +29,9 @@ function f(x: i32): Option[i32] {
 function main(): i32 { return match (f(7)) { Some(v) => v, None => 1 }; }
 `, 8},
 	{"downcast-guard", `
-trait P { function get(self: Self): i32; }
+trait P { function (self: Self) get(): i32; }
 struct B { v: i32 }
-impl P for B { function get(self: Self): i32 { return self.v; } }
+impl P for B { function (self: Self) get(): i32 { return self.v; } }
 function main(): i32 {
     let d: dyn P = B { v: 9 };
     match (d as? B) { Some(b) => { return b.v; }, None => { return 1; } }

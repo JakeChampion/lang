@@ -19,10 +19,10 @@ impl cmp.Default for P {
     function default(): P { return zero(); }
 }
 impl cmp.Debug for P {
-    function to_debug(self: Self): string { return "p"; }
+    function (self: Self) to_debug(): string { return "p"; }
 }
 impl cmp.Eq for P {
-    function eq(self: P, other: P): boolean { return self.x == other.x; }
+    function (self: P) eq(other: P): boolean { return self.x == other.x; }
 }`,
 		"main.fern": `import "./lib";
 function main(): i32 { return lib.zero().x; }`,
@@ -30,8 +30,8 @@ function main(): i32 { return lib.zero().x; }`,
 	out := printer.Format(loadProg(t, filepath.Join(dir, "main.fern")))
 	for _, want := range []string{
 		"function default(): lib__P {",
-		"function to_debug(self: Self): string {",
-		"function eq(self: lib__P, other: lib__P): boolean {",
+		"function (self: Self) to_debug(): string {",
+		"function (self: lib__P) eq(other: lib__P): boolean {",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("merged program lacks %q:\n%s", want, out)

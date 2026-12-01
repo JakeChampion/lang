@@ -768,7 +768,7 @@ import "std/platform";
 struct NotFound { path: string }
 
 impl ` + q + `.Error for NotFound {
-    function message(self: Self): string { return "no item at " + self.path; }
+    function (self: Self) message(): string { return "no item at " + self.path; }
 }
 
 function lookup(path: string): Result[string, NotFound] {

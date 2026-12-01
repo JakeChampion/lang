@@ -10,9 +10,9 @@ function yes(n: i32, value: boolean): boolean { print(n.to_string()); return val
 function combine(a: i32, b: i32): i32 { print("body"); return a + b; }
 function callable(): (i32, i32) => i32 { print("callee"); return combine; }
 enum Choice { Both(i32, i32), Empty }
-trait TraceAction { function add(self: Self, n: i32): i32; }
+trait TraceAction { function (self: Self) add(n: i32): i32; }
 struct Dynamic { n: i32 }
-impl TraceAction for Dynamic { function add(self: Self, n: i32): i32 { return self.n + n; } }
+impl TraceAction for Dynamic { function (self: Self) add(n: i32): i32 { return self.n + n; } }
 function dyn_receiver(): dyn TraceAction { print("dynamic receiver"); return Dynamic { n: 0 }; }
 struct Pair { a: i32, b: i32 }
 function receiver(): Pair { print("receiver"); return Pair { a: 0, b: 0 }; }

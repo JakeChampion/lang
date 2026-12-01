@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-const dynDispatchHdr = `trait Error { function message(self: Self): string; }
+const dynDispatchHdr = `trait Error { function (self: Self) message(): string; }
 struct NotFound { what: string }
-impl Error for NotFound { function message(self: Self): string { return self.what; } }
+impl Error for NotFound { function (self: Self) message(): string { return self.what; } }
 `
 
 const dynDispatchMatchArm = dynDispatchHdr + `function main(): i32 {

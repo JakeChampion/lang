@@ -2,11 +2,11 @@ package e2e
 
 import "testing"
 
-const dynReturnPrelude = `trait Label { function a(self: Self): i32; }
+const dynReturnPrelude = `trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
-impl Label for Box { function a(self: Self): i32 { return self.name.len(); } }
-impl Label for i32 { function a(self: Self): i32 { return self; } }
-impl Label for string { function a(self: Self): i32 { return self.len(); } }
+impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
+impl Label for i32 { function (self: Self) a(): i32 { return self; } }
+impl Label for string { function (self: Self) a(): i32 { return self.len(); } }
 function pass(l: dyn Label): dyn Label { return l; }
 function viaview(l: dyn Label): dyn Label { let v: dyn Label = l; return v; }
 function other(l: dyn Label): dyn Label { return Box { name: "zz" + "z" }; }
@@ -111,9 +111,9 @@ func TestDynReturnedBorrowBounded(t *testing.T) {
 }
 
 func TestDynReturnedBorrowThroughABranch(t *testing.T) {
-	const head = `trait Label { function a(self: Self): i32; }
+	const head = `trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
-impl Label for Box { function a(self: Self): i32 { return self.name.len(); } }
+impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
 @noinline function ids(s: string): string { return s; }
 `
 	const body = `

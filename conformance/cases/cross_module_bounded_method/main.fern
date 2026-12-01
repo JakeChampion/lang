@@ -8,7 +8,7 @@ import "./lib";
 
 struct Item { id: i32 }
 impl lib.Render for Item {
-    function render(self: Self): string {
+    function (self: Self) render(): string {
         if (self.id == 1) { return "a"; }
         if (self.id == 2) { return "bb"; }
         return "ccc";

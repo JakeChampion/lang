@@ -739,6 +739,50 @@ func prCases(t *testing.T) []invocation {
 		}
 	}
 
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"order-missing-between-files", []string{"-t", f, missing, f}},
+		{"order-missing-last", []string{"-t", f, missing}},
+		{"order-missing-between-column-pages", []string{"-t", "-2", f, missing, f}},
+		{"order-directory-between-files", []string{"-t", f, d, f}},
+		{"order-directory-after-a-headed-page", []string{"-h", "H", "-D", "X", f, d}},
+		{"order-merge-missing", []string{"-t", "-m", f, missing, f}},
+		{"order-merge-directory-second", []string{"-t", "-m", f, d, f}},
+		{"order-merge-directory-third", []string{"-t", "-m", f, other, d}},
+		{"order-merge-directory-with-header", []string{"-m", "-h", "H", "-D", "X", f, d}},
+		{"order-merge-directory-first-with-header", []string{"-m", "-h", "H", "-D", "X", d, f}},
+		{"order-merge-directory-numbered", []string{"-t", "-m", "-n", f, other, d}},
+		{"order-merge-directory-numbered-from", []string{"-t", "-m", "-N5", "-n:", f, d}},
+		{"order-merge-directory-separator", []string{"-t", "-m", "-s:", f, other, d}},
+		{"order-merge-directory-sep-string", []string{"-t", "-m", "-S", " | ", f, other, d}},
+		{"order-merge-directory-joined", []string{"-t", "-m", "-J", f, d}},
+		{"order-merge-directory-offset", []string{"-t", "-m", "-o3", "-n", f, other, d}},
+		{"order-merge-directory-narrow", []string{"-t", "-m", "-w20", f, other, d}},
+		{"order-merge-directory-output-tabs", []string{"-t", "-m", "-i", f, other, d}},
+		{"order-merge-directory-double-space", []string{"-t", "-m", "-d", f, d}},
+		{"order-merge-directory-before-first-page", []string{"-t", "-m", "+2", f, d}},
+		{"order-merge-directory-form-feed", []string{"-m", "-F", "-h", "H", "-D", "X", f, other, d}},
+		{"order-merge-directory-after-missing", []string{"-t", "-m", f, missing, d}},
+		{"order-merge-directory-after-quiet-missing", []string{"-t", "-m", "-r", f, missing, d}},
+	} {
+		cases = append(cases, invocation{name: c.name, args: c.args, merged: true})
+	}
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"directory-on-stdin", []string{"-t"}},
+		{"directory-on-stdin-as-an-operand", []string{"-t", "-"}},
+		{"directory-on-stdin-after-a-file", []string{"-t", f, "-"}},
+		{"directory-on-stdin-in-columns", []string{"-t", "-2", "-"}},
+		{"directory-on-stdin-merged-first", []string{"-t", "-m", "-", f}},
+		{"directory-on-stdin-merged-second", []string{"-t", "-m", f, "-"}},
+	} {
+		cases = append(cases, invocation{name: c.name, args: c.args, stdinPath: d, merged: true})
+	}
+
 	return cases
 }
 

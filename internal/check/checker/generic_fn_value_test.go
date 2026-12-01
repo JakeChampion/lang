@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-const genericFnValueDecls = `trait Shape { function area(self: Self): i32; }
+const genericFnValueDecls = `trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Sq): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Sq) area(): i32 { return self.s * self.s; } }
 function measure[T: Shape](s: T): i32 { return s.area(); }
 function skip[T](s: i32, a: T): T { return a; }
 `

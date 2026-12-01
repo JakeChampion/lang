@@ -3,15 +3,15 @@ import "./locale";
 import "std/utf8";
 
 trait PatternInput {
-  function unit_count(self: Self): i32;
-  function unit_at(self: Self, at: i32): i32;
+  function (self: Self) unit_count(): i32;
+  function (self: Self) unit_at(at: i32): i32;
 }
 
 impl PatternInput for string {
-  function unit_count(self: string): i32 {
+  function (self: string) unit_count(): i32 {
     return self.len();
   }
-  function unit_at(self: string, at: i32): i32 {
+  function (self: string) unit_at(at: i32): i32 {
     return self[at] as i32;
   }
 }
@@ -21,10 +21,10 @@ struct BytesInput { data: [u8] }
 pub struct BytePattern { data: u8[], lo: i32, hi: i32 }
 
 impl PatternInput for BytePattern {
-  function unit_count(self: BytePattern): i32 {
+  function (self: BytePattern) unit_count(): i32 {
     return self.hi - self.lo;
   }
-  function unit_at(self: BytePattern, at: i32): i32 {
+  function (self: BytePattern) unit_at(at: i32): i32 {
     return self.data[self.lo + at] as i32;
   }
 }
@@ -34,10 +34,10 @@ pub function (pat: BytePattern) matches(text: string): boolean {
 }
 
 impl PatternInput for BytesInput {
-  function unit_count(self: BytesInput): i32 {
+  function (self: BytesInput) unit_count(): i32 {
     return self.data.len();
   }
-  function unit_at(self: BytesInput, at: i32): i32 {
+  function (self: BytesInput) unit_at(at: i32): i32 {
     return self.data[at] as i32;
   }
 }
@@ -55,10 +55,10 @@ function fold_flag(fold: boolean): i32 {
 struct WideInput { chars: char[] }
 
 impl PatternInput for WideInput {
-  function unit_count(self: WideInput): i32 {
+  function (self: WideInput) unit_count(): i32 {
     return self.chars.len();
   }
-  function unit_at(self: WideInput, at: i32): i32 {
+  function (self: WideInput) unit_at(at: i32): i32 {
     return self.chars[at] as i32;
   }
 }

@@ -62,8 +62,8 @@ unaffected — though we reserve it as a lexer keyword for simplicity, see
 
 ```fern
 trait Shape {
-    function area(self: Self): f64;
-    function name(self: Self): string;
+    function (self: Self) area(): f64;
+    function (self: Self) name(): string;
 }
 
 struct Circle { r: f64 }
@@ -122,12 +122,12 @@ function main(): i32 {
 
 ```fern
 trait Container[T] {
-    function get(self: Self): T;
+    function (self: Self) get(): T;
 }
 struct BoxI { v: i32 }
 struct Pair { a: i32, b: i32 }
-impl Container[i32] for BoxI { function get(self: Self): i32 { return self.v; } }
-impl Container[i32] for Pair { function get(self: Self): i32 { return self.a + self.b; } }
+impl Container[i32] for BoxI { function (self: Self) get(): i32 { return self.v; } }
+impl Container[i32] for Pair { function (self: Self) get(): i32 { return self.a + self.b; } }
 
 function sum(d: dyn Container[i32]): i32 {
     return d.get();   // dispatched by concrete type; statically typed i32
@@ -181,10 +181,10 @@ A trait with **associated types** is object-unsafe *unless* the `dyn` type
 ```fern
 trait Producer {
     type Item;
-    function get(self: Self): Self::Item;
+    function (self: Self) get(): Self::Item;
 }
 struct IntBox { v: i32 }
-impl Producer for IntBox { type Item = i32; function get(self: Self): i32 { return self.v; } }
+impl Producer for IntBox { type Item = i32; function (self: Self) get(): i32 { return self.v; } }
 
 function sum(d: dyn Producer[Item = i32]): i32 {
     return d.get();   // Self::Item reads as i32
@@ -1293,11 +1293,11 @@ both `A` and `B`. This generalises the single-trait `dyn A` (the
 1-element case, which stays 100% behaviour-identical).
 
 ```fern
-trait Show  { function show(self: Self): string; }
-trait Weigh { function weight(self: Self): i32; }
+trait Show  { function (self: Self) show(): string; }
+trait Weigh { function (self: Self) weight(): i32; }
 struct Apple { g: i32 }
-impl Show  for Apple { function show(self: Self): string { return "apple"; } }
-impl Weigh for Apple { function weight(self: Self): i32 { return self.g; } }
+impl Show  for Apple { function (self: Self) show(): string { return "apple"; } }
+impl Weigh for Apple { function (self: Self) weight(): i32 { return self.g; } }
 
 function describe(d: dyn Show + Weigh): string {
     return d.show() + "=" + d.weight().to_string();   // a method from EACH trait

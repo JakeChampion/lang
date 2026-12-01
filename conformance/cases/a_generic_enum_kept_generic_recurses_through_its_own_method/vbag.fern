@@ -22,7 +22,7 @@ pub function (b: Bag[K, V]) fold[A](init: A, f: (A, K, V) => A): A {
 }
 
 impl[K, V: cmp.Hash] cmp.Hash for Bag[K, V] {
-  function hash(self: Bag[K, V]): i32 {
+  function (self: Bag[K, V]) hash(): i32 {
     return self.fold(17, (h: i32, k: K, v: V) => h * 31 + v.hash());
   }
 }

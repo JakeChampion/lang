@@ -656,8 +656,8 @@ function copy_last_bytes(c: Copy, r: Reader, pretty: string, s: Settings): Copy 
         }
       },
       Err(e) => {
-        let o = gnu.stream_fail(out.o, "error reading " + gnu.quotea(pretty) + ": " + gnu.io_error_text(e));
-        return Copy { ...out, o: o, ok: false };
+        gnu.stream_finish(gnu.stream_fail(out.o, "error reading " + gnu.quotea(pretty) + ": " + gnu.io_error_text(e)));
+        exit(1);
       }
     }
   }

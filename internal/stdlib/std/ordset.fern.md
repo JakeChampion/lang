@@ -143,14 +143,14 @@ pub function (s: OrdSet[T: cmp.Ord]) is_subset(other: OrdSet[T]): boolean {
 }
 
 impl[T: cmp.Ord] cmp.Eq for OrdSet[T] {
-  function eq(self: OrdSet[T], other: OrdSet[T]): boolean {
+  function (self: OrdSet[T]) eq(other: OrdSet[T]): boolean {
     return self.len() == other.len() && self.cmp(other) == 0;
   }
 }
 
 // Sets compare as their sorted element sequences, in lexicographic order.
 impl[T: cmp.Ord] cmp.Ord for OrdSet[T] {
-  function cmp(self: OrdSet[T], other: OrdSet[T]): i32 {
+  function (self: OrdSet[T]) cmp(other: OrdSet[T]): i32 {
     let xs = self.to_array();
     let ys = other.to_array();
     let i = 0;
@@ -166,13 +166,13 @@ impl[T: cmp.Ord] cmp.Ord for OrdSet[T] {
 }
 
 impl[T: cmp.Hash] cmp.Hash for OrdSet[T] {
-  function hash(self: OrdSet[T]): i32 {
+  function (self: OrdSet[T]) hash(): i32 {
     return self.fold(17, (h: i32, x: T) => h * 31 + x.hash());
   }
 }
 
 impl[T: cmp.Display] cmp.Display for OrdSet[T] {
-  function to_string(self: OrdSet[T]): string {
+  function (self: OrdSet[T]) to_string(): string {
     let out = "{";
     let xs = self.to_array();
     let i = 0;

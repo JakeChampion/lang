@@ -83,7 +83,7 @@ func TestSelfHostWasmBinary(t *testing.T) {
 		{"putchar", "function main(): i32 { putchar(72); putchar(105); putchar(10); return 0; }", 0},
 		{"eprint", "function main(): i32 { eprint(\"log\"); write(\"x\"); return 0; }", 0},
 		{"exit", "function main(): i32 { write(\"a\"); exit(0); write(\"b\"); return 0; }", 0},
-		{"dyn-dispatch-blocktype", "trait Sh { function area(self: Self): i32; } impl Sh for i32 { function area(self: Self): i32 { return self + 1; } } function total(xs: dyn Sh[]): i32 { let t: i32 = 0; for x in xs { t = t + x.area(); } return t; } function main(): i32 { return total([3, 4, 14]); }", 24},
+		{"dyn-dispatch-blocktype", "trait Sh { function (self: Self) area(): i32; } impl Sh for i32 { function (self: Self) area(): i32 { return self + 1; } } function total(xs: dyn Sh[]): i32 { let t: i32 = 0; for x in xs { t = t + x.area(); } return t; } function main(): i32 { return total([3, 4, 14]); }", 24},
 	}
 
 	for _, tc := range cases {

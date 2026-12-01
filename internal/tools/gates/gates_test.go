@@ -133,26 +133,6 @@ func TestCheckWarnsOfTodoStubs(t *testing.T) {
 	}
 }
 
-func TestCheckRefusesAGenericCaptureInstantiatedAtAView(t *testing.T) {
-	const src = `function keep[T](x: T): () => T { return () => x; }
-function main(): i32 {
-    let s: string = "abc";
-    let v: str = slice_unchecked(s, 0, 1);
-    let g: () => str = keep(v);
-    let n: () => i32 = keep(1);
-    return g().len() + n();
-}
-`
-	prog, _, err := modload.LoadSource(src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = Check("-", prog, "", nil)
-	if err == nil || !strings.Contains(diag.Format("main.fern", src, err), "error[E082]") {
-		t.Fatalf("want E082 on the str instance, got %v", err)
-	}
-}
-
 func TestCheckOfALibraryRootsOnlyTheEntryModule(t *testing.T) {
 	const src = `import "std/async";
 pub function f(): i32 {

@@ -8,10 +8,10 @@ import (
 
 const dynPrimArgSrc = `import "std/i32";
 trait Adder {
-    function add(self: Self, n: i32): i32;
+    function (self: Self) add(n: i32): i32;
 }
 impl Adder for i32 {
-    function add(self: Self, n: i32): i32 { return self + n; }
+    function (self: Self) add(n: i32): i32 { return self + n; }
 }
 function run(a: dyn Adder, n: i32): i32 { return a.add(n); }
 function main(): i32 {
@@ -38,41 +38,41 @@ import "std/u32";
 import "std/u64";
 import "std/f64";
 trait Take {
-    function add(self: Self, n: i32): i32;
-    function t_i64(self: Self, n: i64): i64;
-    function t_u32(self: Self, n: u32): u32;
-    function t_u64(self: Self, n: u64): u64;
-    function t_u8(self: Self, n: u8): u8;
-    function t_f32(self: Self, n: f32): f32;
-    function t_f64(self: Self, n: f64): f64;
-    function t_bool(self: Self, n: boolean): boolean;
-    function t_char(self: Self, n: char): char;
-    function t_str(self: Self, n: string): string;
+    function (self: Self) add(n: i32): i32;
+    function (self: Self) t_i64(n: i64): i64;
+    function (self: Self) t_u32(n: u32): u32;
+    function (self: Self) t_u64(n: u64): u64;
+    function (self: Self) t_u8(n: u8): u8;
+    function (self: Self) t_f32(n: f32): f32;
+    function (self: Self) t_f64(n: f64): f64;
+    function (self: Self) t_bool(n: boolean): boolean;
+    function (self: Self) t_char(n: char): char;
+    function (self: Self) t_str(n: string): string;
 }
 struct P { k: i32 }
 impl Take for i32 {
-    function add(self: Self, n: i32): i32 { return self + n; }
-    function t_i64(self: Self, n: i64): i64 { return n * 2; }
-    function t_u32(self: Self, n: u32): u32 { return n + 1; }
-    function t_u64(self: Self, n: u64): u64 { return n + 2; }
-    function t_u8(self: Self, n: u8): u8 { return n + 1; }
-    function t_f32(self: Self, n: f32): f32 { return n * 2.0; }
-    function t_f64(self: Self, n: f64): f64 { return n + 0.25; }
-    function t_bool(self: Self, n: boolean): boolean { return !n; }
-    function t_char(self: Self, n: char): char { return n; }
-    function t_str(self: Self, n: string): string { return n + "!"; }
+    function (self: Self) add(n: i32): i32 { return self + n; }
+    function (self: Self) t_i64(n: i64): i64 { return n * 2; }
+    function (self: Self) t_u32(n: u32): u32 { return n + 1; }
+    function (self: Self) t_u64(n: u64): u64 { return n + 2; }
+    function (self: Self) t_u8(n: u8): u8 { return n + 1; }
+    function (self: Self) t_f32(n: f32): f32 { return n * 2.0; }
+    function (self: Self) t_f64(n: f64): f64 { return n + 0.25; }
+    function (self: Self) t_bool(n: boolean): boolean { return !n; }
+    function (self: Self) t_char(n: char): char { return n; }
+    function (self: Self) t_str(n: string): string { return n + "!"; }
 }
 impl Take for P {
-    function add(self: Self, n: i32): i32 { return self.k * n; }
-    function t_i64(self: Self, n: i64): i64 { return n * 3; }
-    function t_u32(self: Self, n: u32): u32 { return n + 10; }
-    function t_u64(self: Self, n: u64): u64 { return n + 20; }
-    function t_u8(self: Self, n: u8): u8 { return n + 2; }
-    function t_f32(self: Self, n: f32): f32 { return n * 4.0; }
-    function t_f64(self: Self, n: f64): f64 { return n + 0.5; }
-    function t_bool(self: Self, n: boolean): boolean { return n; }
-    function t_char(self: Self, n: char): char { return n; }
-    function t_str(self: Self, n: string): string { return n + "?"; }
+    function (self: Self) add(n: i32): i32 { return self.k * n; }
+    function (self: Self) t_i64(n: i64): i64 { return n * 3; }
+    function (self: Self) t_u32(n: u32): u32 { return n + 10; }
+    function (self: Self) t_u64(n: u64): u64 { return n + 20; }
+    function (self: Self) t_u8(n: u8): u8 { return n + 2; }
+    function (self: Self) t_f32(n: f32): f32 { return n * 4.0; }
+    function (self: Self) t_f64(n: f64): f64 { return n + 0.5; }
+    function (self: Self) t_bool(n: boolean): boolean { return n; }
+    function (self: Self) t_char(n: char): char { return n; }
+    function (self: Self) t_str(n: string): string { return n + "?"; }
 }
 function line(d: dyn Take): string {
     let big: i64 = 3000000000;
@@ -106,17 +106,17 @@ import "std/i64";
 import "std/u32";
 import "std/u64";
 import "std/f64";
-trait Show { function show(self: Self, n: i32): string; }
-impl Show for i32 { function show(self: Self, n: i32): string { return "i32:" + (self + n).to_string(); } }
-impl Show for i64 { function show(self: Self, n: i32): string { return "i64:" + (self + (n as i64)).to_string(); } }
-impl Show for u32 { function show(self: Self, n: i32): string { return "u32:" + (self + (n as u32)).to_string(); } }
-impl Show for u64 { function show(self: Self, n: i32): string { return "u64:" + (self + (n as u64)).to_string(); } }
-impl Show for u8 { function show(self: Self, n: i32): string { return "u8:" + ((self as i32) + n).to_string(); } }
-impl Show for f32 { function show(self: Self, n: i32): string { return "f32:" + self.to_string(); } }
-impl Show for f64 { function show(self: Self, n: i32): string { return "f64:" + self.to_string(); } }
-impl Show for boolean { function show(self: Self, n: i32): string { if (self) { return "bool:T"; } return "bool:F"; } }
-impl Show for char { function show(self: Self, n: i32): string { return "char:" + ((self as i32) + n).to_string(); } }
-impl Show for string { function show(self: Self, n: i32): string { return "str:" + self; } }
+trait Show { function (self: Self) show(n: i32): string; }
+impl Show for i32 { function (self: Self) show(n: i32): string { return "i32:" + (self + n).to_string(); } }
+impl Show for i64 { function (self: Self) show(n: i32): string { return "i64:" + (self + (n as i64)).to_string(); } }
+impl Show for u32 { function (self: Self) show(n: i32): string { return "u32:" + (self + (n as u32)).to_string(); } }
+impl Show for u64 { function (self: Self) show(n: i32): string { return "u64:" + (self + (n as u64)).to_string(); } }
+impl Show for u8 { function (self: Self) show(n: i32): string { return "u8:" + ((self as i32) + n).to_string(); } }
+impl Show for f32 { function (self: Self) show(n: i32): string { return "f32:" + self.to_string(); } }
+impl Show for f64 { function (self: Self) show(n: i32): string { return "f64:" + self.to_string(); } }
+impl Show for boolean { function (self: Self) show(n: i32): string { if (self) { return "bool:T"; } return "bool:F"; } }
+impl Show for char { function (self: Self) show(n: i32): string { return "char:" + ((self as i32) + n).to_string(); } }
+impl Show for string { function (self: Self) show(n: i32): string { return "str:" + self; } }
 function main(): i32 {
     let a: i32 = 0 - 4;
     let b: i64 = 6000000000;

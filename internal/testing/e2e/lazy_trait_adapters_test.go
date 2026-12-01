@@ -9,14 +9,14 @@ import (
 const lazyTraitAdaptersSrc = `import "std/i64";
 
 pub trait Iter[T] {
-  function next(self: Self): Option[(T, Self)];
-  function map[U](self: Self, f: (T) => U): MapIt[Self, T, U] {
+  function (self: Self) next(): Option[(T, Self)];
+  function (self: Self) map[U](f: (T) => U): MapIt[Self, T, U] {
     return MapIt { it: self, f: f };
   }
-  function filter(self: Self, keep: (T) => boolean): FilterIt[Self, T] {
+  function (self: Self) filter(keep: (T) => boolean): FilterIt[Self, T] {
     return FilterIt { it: self, keep: keep };
   }
-  function fold[A](self: Self, init: A, f: (A, T) => A): A {
+  function (self: Self) fold[A](init: A, f: (A, T) => A): A {
     let acc: A = init;
     let cur: Self = self;
     let go: boolean = true;
@@ -33,7 +33,7 @@ pub trait Iter[T] {
 pub struct ArrIt[T] { xs: T[], idx: i32 }
 
 impl[T] Iter[T] for ArrIt[T] {
-  function next(self: ArrIt[T]): Option[(T, ArrIt[T])] {
+  function (self: ArrIt[T]) next(): Option[(T, ArrIt[T])] {
     if (self.idx >= self.xs.len()) { return None; }
     return Some((self.xs[self.idx], ArrIt { xs: self.xs, idx: self.idx + 1 }));
   }
@@ -42,7 +42,7 @@ impl[T] Iter[T] for ArrIt[T] {
 pub struct MapIt[I, T, U] { it: I, f: (T) => U }
 
 impl[I: Iter[T], T, U] Iter[U] for MapIt[I, T, U] {
-  function next(self: MapIt[I, T, U]): Option[(U, MapIt[I, T, U])] {
+  function (self: MapIt[I, T, U]) next(): Option[(U, MapIt[I, T, U])] {
     match (self.it.next()) {
       Some(t) => { return Some((self.f(t.0), MapIt { it: t.1, f: self.f })); },
       None => { return None; }
@@ -53,7 +53,7 @@ impl[I: Iter[T], T, U] Iter[U] for MapIt[I, T, U] {
 pub struct FilterIt[I, T] { it: I, keep: (T) => boolean }
 
 impl[I: Iter[T], T] Iter[T] for FilterIt[I, T] {
-  function next(self: FilterIt[I, T]): Option[(T, FilterIt[I, T])] {
+  function (self: FilterIt[I, T]) next(): Option[(T, FilterIt[I, T])] {
     let cur: I = self.it;
     while (true) {
       match (cur.next()) {

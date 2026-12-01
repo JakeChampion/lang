@@ -46,11 +46,11 @@ function (xs: u8[]) choose[T](value: T): u8 {
 }
 
 trait ByteOffset {
-  function offset(self: Self): i32;
+  function (self: Self) offset(): i32;
 }
 
 impl ByteOffset for u8 {
-  function offset(self: u8): i32 {
+  function (self: u8) offset(): i32 {
     return self as i32;
   }
 }

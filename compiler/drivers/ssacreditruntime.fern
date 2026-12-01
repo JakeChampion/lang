@@ -103,7 +103,7 @@ pub function run(src: string, exiting: boolean): void {
   require(selected.declarations.len() == 1 && selected.declarations[0] == "__fern_str_cmp", 126);
   let empty = state.rt_lower(parser.parse_module(lexer.tokenize("")));
   require(empty.declarations.len() == 0 && empty.bodies.len() == 0, 127);
-  let finalizing = "struct Token { n: i32 }\nstruct Other { n: i64 }\ntrait Drop { function drop(self: Self): void; }\nimpl Drop for Token { function drop(self: Self): void {} }\nimpl Drop for Other { function drop(self: Self): void {} }\nfunction read(own x: Token): i32 { return x.n; }\nfunction read_other(own x: Other): i64 { return x.n; }\n";
+  let finalizing = "struct Token { n: i32 }\nstruct Other { n: i64 }\ntrait Drop { function (self: Self) drop(): void; }\nimpl Drop for Token { function (self: Self) drop(): void {} }\nimpl Drop for Other { function (self: Self) drop(): void {} }\nfunction read(own x: Token): i32 { return x.n; }\nfunction read_other(own x: Other): i64 { return x.n; }\n";
   let owned = state.rt_lower(parser.parse_module(lexer.tokenize(finalizing)));
   parity(finalizing, owned);
   require(owned.finalizers.len() == 2 && owned.finalizers[0].receiver == "Token" && owned.finalizers[1].receiver == "Other", 128);
