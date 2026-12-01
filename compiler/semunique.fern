@@ -187,7 +187,11 @@ function used_after(g: ssa.SFunc, at: i32[], from: i32, v: i32, phi: i32): boole
     next += 1;
     if (!seen[bi] && bi != def) {
       seen = seen.with(bi, true);
-      for t in ssa.successors(g.blocks[bi].term) {
+      for which in 0..ssa.edge_count(g.blocks[bi].term) {
+        let t = ssa.distinct_successor(g.blocks[bi].term, which);
+        if (t < 0) {
+          continue;
+        }
         work = work.append(at[t]);
       }
     }

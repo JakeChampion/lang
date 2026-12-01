@@ -768,7 +768,11 @@ pub struct FrameSplit { early: boolean[], sites: boolean[] }
 // and `fwd` has that end for each position.
 function block_successors(at: i32[], fwd: i32[], t: STerm): i32[] {
   let out: i32[] = [];
-  for id in successors(t) {
+  for which in 0..edge_count(t) {
+    let id = distinct_successor(t, which);
+    if (id < 0) {
+      continue;
+    }
     let to = block_index(at, id);
     out = out.append(if (to >= 0) { fwd[to] } else { to });
   }
@@ -8760,7 +8764,11 @@ function def_positions(f: SFunc): i32[] {
 function position_preds(f: SFunc, at: i32[]): i32[][] {
   let preds: i32[][] = f.blocks.map((b: SBlock): i32[] => []);
   for bi in 0..f.blocks.len() {
-    for id in successors(f.blocks[bi].term) {
+    for which in 0..edge_count(f.blocks[bi].term) {
+      let id = distinct_successor(f.blocks[bi].term, which);
+      if (id < 0) {
+        continue;
+      }
       let p = position_of(at, id);
       if (p >= 0 && !util.has_i32(preds[p], bi)) {
         preds = preds.with(p, preds[p].append(bi));
@@ -8981,8 +8989,25 @@ function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
 // of the loop, and it holds a register across the loop there. A lane value of
 // constants takes more than one instruction to make, so it moves. A lane value
 // that `reloaded` marks stays.
+//
+// A length that the loop head loads moves when a binary computation that
+// moves reads it, directly or through casts, as the division in the `len()`
+// of a flat array does. A length that only a compare reads stays, where a
+// target can compare with the word in memory.
 function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reloaded: boolean[]): boolean[] {
   let inv = __alloc_bool(f.nvals);
+  // The head length that a value waits for, plus one, or 0.
+  let waits = __alloc_i32(f.nvals);
+  let moves = __alloc_bool(f.nvals);
+  let waiting = false;
+  if (!changes_lengths(blocks, h, last)) {
+    for ins in blocks[h].insts {
+      if (ins.kind_tag == LD_AT && ins.imm == 0 && ins.str == "" && ins.result >= 0 && ins.result < f.nvals && defined_before(f, def_pos, ins.args[0], h, last)) {
+        waits = waits.with(ins.result, ins.result + 1);
+        waiting = true;
+      }
+    }
+  }
   for bi in h..=last {
     for ins in blocks[bi].insts {
       if (!hoistable(ins, defs) || pure_lane(ins) && reloaded[ins.result]) {
@@ -8990,6 +9015,7 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
       }
       let ok = true;
       let reads_non_constant = false;
+      let length = 0;
       for a in ins.args {
         if (!(a >= 0 && a < f.nvals)) {
           ok = false;
@@ -8997,12 +9023,34 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
           continue;
         } else if (inv[a] || defined_before(f, def_pos, a, h, last)) {
           reads_non_constant = true;
+        } else if (waits[a] > 0) {
+          reads_non_constant = true;
+          length = waits[a];
         } else {
           ok = false;
         }
       }
-      if (ok && (reads_non_constant || pure_lane(ins))) {
+      if (!ok || !reads_non_constant && !pure_lane(ins)) {
+        continue;
+      }
+      if (length == 0) {
         inv = inv.with(ins.result, true);
+        continue;
+      }
+      waits = waits.with(ins.result, length);
+      if (ins.kind_tag == BINARY) {
+        for a in ins.args {
+          if (waits[a] > 0) {
+            moves = moves.with(waits[a] - 1, true);
+          }
+        }
+      }
+    }
+  }
+  if (waiting) {
+    for v in 0..f.nvals {
+      if (waits[v] > 0 && moves[waits[v] - 1]) {
+        inv = inv.with(v, true);
       }
     }
   }
@@ -9186,7 +9234,11 @@ pub function hoisted_static_boxes(f: SFunc): SFunc {
   let looped = __alloc_bool(n);
   let any = false;
   for bi in 0..n {
-    for id in successors(f.blocks[bi].term) {
+    for which in 0..edge_count(f.blocks[bi].term) {
+      let id = distinct_successor(f.blocks[bi].term, which);
+      if (id < 0) {
+        continue;
+      }
       let tgt = position_of(at, id);
       if (tgt >= 0 && tgt <= bi) {
         for k in tgt..=bi {
@@ -12095,7 +12147,11 @@ function area_live_in(f: SFunc, at: i32[], index: i32[], words: i32): i64[] {
     while (b >= 0) {
       for w in 0..words {
         let out = 0i64;
-        for id in successors(f.blocks[b].term) {
+        for which in 0..edge_count(f.blocks[b].term) {
+          let id = distinct_successor(f.blocks[b].term, which);
+          if (id < 0) {
+            continue;
+          }
           let s = position_of(at, id);
           if (s >= 0) {
             out |= live_in[s * words + w];
@@ -12153,7 +12209,11 @@ function area_clashes(f: SFunc, index: i32[], count: i32): i64[] {
   let clash = __alloc_i64(count * words);
   for blk in f.blocks {
     let live = kept;
-    for id in successors(blk.term) {
+    for which in 0..edge_count(blk.term) {
+      let id = distinct_successor(blk.term, which);
+      if (id < 0) {
+        continue;
+      }
       let s = position_of(at, id);
       for w in 0..words {
         if (s >= 0) {

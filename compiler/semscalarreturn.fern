@@ -379,8 +379,12 @@ function call(b: Build, name: string, arg: i32, from: typeinfo.Type, to: typeinf
   return Build { f: f, result: v, insts: b.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arg], imm: 0, str: name, counted: false }) };
 }
 
-function lower_return(f: ssasem.Func, b: ssa.SBlock, parts: Parts): Build {
-  let out = Build { f: f, insts: b.insts, result: -1 };
+struct Values { b: Build, list: i32[] }
+
+// Reads each element of tuple `whole` that returns as its fields. The list
+// holds the value of each such element, by element.
+function split_reads(b: Build, parts: Parts, whole: i32): Values {
+  let out = b;
   let records: i32[] = [];
   for i in 0..parts.types.len() {
     if (parts.split > 0 && parts.field[i] == 0) {
@@ -389,9 +393,41 @@ function lower_return(f: ssasem.Func, b: ssa.SBlock, parts: Parts): Build {
         records = records.append(-1);
       }
       records = records.with(j, out.f.values.len());
-      out = Build { ...out, f: value(out.f, parts.elems[j]), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.tuple_get(), result: records[j], args: [b.term.value], imm: j, str: "", counted: false }) };
+      out = Build { ...out, f: value(out.f, parts.elems[j]), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.tuple_get(), result: records[j], args: [whole], imm: j, str: "", counted: false }) };
     }
   }
+  return Values { b: out, list: records };
+}
+
+// The elements of a tuple from the values of its parts: the fields of each
+// split element make its record again.
+function elements_of(b: Build, parts: Parts, args: i32[]): Values {
+  if (parts.split == 0) {
+    return Values { b: b, list: args };
+  }
+  let out = b;
+  let rest: i32[] = [];
+  let fields: i32[] = [];
+  for i in 0..args.len() {
+    if (parts.field[i] < 0) {
+      rest = rest.append(args[i]);
+    } else {
+      fields = fields.append(args[i]);
+    }
+    if (parts.field[i] >= 0 && (i + 1 == args.len() || parts.elem[i + 1] != parts.elem[i])) {
+      let record = out.f.graph.nvals;
+      out = Build { ...out, f: value(out.f, parts.elems[parts.elem[i]]), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_new(), result: record, args: fields, imm: 0, str: "", counted: false }) };
+      rest = rest.append(record);
+      fields = [];
+    }
+  }
+  return Values { b: out, list: rest };
+}
+
+function lower_return(f: ssasem.Func, b: ssa.SBlock, parts: Parts): Build {
+  let read = split_reads(Build { f: f, insts: b.insts, result: -1 }, parts, b.term.value);
+  let out = read.b;
+  let records = read.list;
   let primary: i32 = -1;
   for i in 0..parts.types.len() {
     let t = parts.types[i];
@@ -480,6 +516,58 @@ pub function area_eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
   return true;
 }
 
+// The parts of a tuple result in an area. An area has no limit of four
+// lanes, so each record of scalars that passes the guards of split_elements
+// is its fields.
+function area_tuple_parts(f: ssasem.Func, ty: typeinfo.Type): Parts {
+  if let typeinfo.TypeTuple(tup) = ty {
+    let e = tup.elements;
+    let can: boolean[] = [];
+    let at = -1;
+    for j in 0..e.len() {
+      let record = scalar_fields(f, e[j]) > 0;
+      if (!record && !ssasem.is_scalar(e[j]) && !lane_reference(f, e[j])) {
+        return parts_of(f, ty);
+      }
+      if (record && at < 0) {
+        at = j;
+      }
+      can = can.append(record);
+    }
+    if (at >= 0) {
+      return split_elements(f, ty, Parts { ...whole_parts(e, true), at: at, can: can });
+    }
+  }
+  return parts_of(f, ty);
+}
+
+// A tuple result where an area takes apart a record that the four lanes
+// leave as a box.
+pub function area_split(f: ssasem.Func): boolean {
+  let wide = area_tuple_parts(f, f.result);
+  if (wide.split == 0 || wide.types.len() > 64 || ssasem.has_finalizer(f, f.result) || ssasem.holds_view(f, f.result)) {
+    return false;
+  }
+  return wide.split > parts_of(f, f.result).split;
+}
+
+// The type of a result that area_split can accept. Only types decide it, so
+// it holds for a callee after its lowering too.
+pub function area_split_type(f: ssasem.Func, ty: typeinfo.Type): boolean {
+  if let typeinfo.TypeTuple(tup) = ty {
+    let record = false;
+    for t in tup.elements {
+      if (scalar_fields(f, t) > 0) {
+        record = true;
+      } else if (!ssasem.is_scalar(t) && !lane_reference(f, t)) {
+        return false;
+      }
+    }
+    return record;
+  }
+  return false;
+}
+
 pub function area_new_prefix(): string {
   return "__area_new:";
 }
@@ -516,7 +604,7 @@ function area_type(): typeinfo.Type {
 // The callee writes the parts of each value that it returns to the area of its
 // last parameter, and returns no value.
 pub function area_callee(f0: ssasem.Func): ssasem.Func {
-  let parts = parts_of(f0, f0.result);
+  let parts = area_tuple_parts(f0, f0.result);
   let flat = result_layout(f0);
   let area = f0.graph.nparams;
   let f = with_area_param(f0);
@@ -530,10 +618,12 @@ pub function area_callee(f0: ssasem.Func): ssasem.Func {
           out = area_write(out.f, out.insts, area, i, out.value, flat.types[i]);
         }
       } else {
+        let read = split_reads(Build { f: out.f, insts: out.insts, result: -1 }, parts, b.term.value);
+        out = Lanes { f: read.b.f, insts: read.b.insts, value: -1 };
         for i in 0..parts.types.len() {
           let t = parts.types[i];
           let v = out.f.values.len();
-          out = area_write(value(out.f, t), out.insts.append(part_get(parts, v, b.term.value, [], i)), area, i, v, t);
+          out = area_write(value(out.f, t), out.insts.append(part_get(parts, v, b.term.value, read.list, i)), area, i, v, t);
         }
       }
       let block = ssa.SBlock { ...b, insts: out.insts, term: ssa.t_ret(-1) };
@@ -896,7 +986,7 @@ function inserted_type(ts: typeinfo.Type[], at: i32, t: typeinfo.Type): typeinfo
 pub function area_caller(f0: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func): ssasem.Func {
   let b = f0.graph.blocks[bi];
   let ins = b.insts[k];
-  let parts = parts_of(callee, callee.result);
+  let parts = area_tuple_parts(callee, callee.result);
   let flat = result_layout(callee);
   let types = parts.types;
   if (flat.types.len() > 0) {
@@ -911,7 +1001,9 @@ pub function area_caller(f0: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func):
     out = area_read(out.f, out.insts, area, i, types[i]);
     args = args.append(out.value);
   }
-  let insts = out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: built(parts), result: ins.result, args: args, imm: 0, str: "", counted: false });
+  let made = elements_of(Build { f: out.f, insts: out.insts, result: -1 }, parts, args);
+  out = Lanes { f: made.b.f, insts: made.b.insts, value: -1 };
+  let insts = out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: built(parts), result: ins.result, args: made.list, imm: 0, str: "", counted: false });
   if (flat.types.len() > 0) {
     out = area_part_build(out.f, out.insts, callee.result, flat, args, ins.result);
     insts = out.insts;
@@ -976,24 +1068,9 @@ function rebuilt(f: ssasem.Func, call_ins: ssa.SInst, parts: Parts): Build {
     }
     args = args.append(out.result);
   }
-  if (parts.split > 0) {
-    let rest: i32[] = [];
-    let fields: i32[] = [];
-    for i in 0..args.len() {
-      if (parts.field[i] < 0) {
-        rest = rest.append(args[i]);
-      } else {
-        fields = fields.append(args[i]);
-      }
-      if (parts.field[i] >= 0 && (i + 1 == args.len() || parts.elem[i + 1] != parts.elem[i])) {
-        let record = out.f.graph.nvals;
-        out = Build { ...out, f: value(out.f, parts.elems[parts.elem[i]]), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_new(), result: record, args: fields, imm: 0, str: "", counted: false }) };
-        rest = rest.append(record);
-        fields = [];
-      }
-    }
-    args = rest;
-  }
+  let made = elements_of(out, parts, args);
+  out = made.b;
+  args = made.list;
   return Build { ...out, f: ssasem.Func { ...out.f, values: f.values.concat(out.f.values) }, insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: built(parts), result: call_ins.result, args: args, imm: 0, str: "", counted: false }) };
 }
 

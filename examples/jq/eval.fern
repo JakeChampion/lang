@@ -2903,13 +2903,13 @@ function sorted(names: string[]): string[] {
   return out;
 }
 
-function compare_arrays(a: json.JsonValue[], b: json.JsonValue[]): i32 {
+function compare_names(a: string[], b: string[]): i32 {
   let n = a.len();
   if (b.len() < n) {
     n = b.len();
   }
   for i in 0..n {
-    let c = order(a[i], b[i]);
+    let c = compare_text(a[i], b[i]);
     if (c != 0) {
       return c;
     }
@@ -2917,39 +2917,7 @@ function compare_arrays(a: json.JsonValue[], b: json.JsonValue[]): i32 {
   return sign(a.len() - b.len());
 }
 
-// Objects compare by their sorted keys, and then by the values in the order
-// of those keys.
-function compare_objects(a: json.JsonObject, b: json.JsonObject): i32 {
-  let ka = sorted(a.keys());
-  let kb = sorted(b.keys());
-  let ja: json.JsonValue[] = [];
-  let jb: json.JsonValue[] = [];
-  for k in ka {
-    ja = ja.append(json.JString(k));
-  }
-  for k in kb {
-    jb = jb.append(json.JString(k));
-  }
-  let c = compare_arrays(ja, jb);
-  if (c != 0) {
-    return c;
-  }
-  for k in ka {
-    let d = order(a.get_or(k, json.JNull), b.get_or(k, json.JNull));
-    if (d != 0) {
-      return d;
-    }
-  }
-  return 0;
-}
-
-// The order of jq: null, false, true, numbers, strings, arrays, objects.
-pub function order(a: json.JsonValue, b: json.JsonValue): i32 {
-  let ra = rank(a);
-  let rb = rank(b);
-  if (ra != rb) {
-    return sign(ra - rb);
-  }
+function order_scalars(a: json.JsonValue, b: json.JsonValue): i32 {
   match (a) {
     json.JNumber(x) => {
       let json.JNumber(y) = b else {
@@ -2963,21 +2931,102 @@ pub function order(a: json.JsonValue, b: json.JsonValue): i32 {
       };
       return compare_text(x, y);
     },
-    json.JArray(x) => {
-      let json.JArray(y) = b else {
-        return 0;
-      };
-      return compare_arrays(x, y);
-    },
-    json.JObject(x) => {
-      let json.JObject(y) = b else {
-        return 0;
-      };
-      return compare_objects(x, y);
-    },
     _ => {
       return 0;
     }
+  }
+}
+
+// The members of two arrays, or of two objects, that `order` compares in
+// sequence. Objects compare by their sorted keys first, and the first result
+// is that order. Their members are the values in the order of those keys.
+function order_members(a: json.JsonValue, b: json.JsonValue): (i32, json.JsonValue[], json.JsonValue[]) {
+  let xs: json.JsonValue[] = [];
+  let ys: json.JsonValue[] = [];
+  match (a) {
+    json.JArray(x) => {
+      if let json.JArray(y) = b {
+        return (0, x, y);
+      }
+    },
+    json.JObject(x) => {
+      if let json.JObject(y) = b {
+        let ka = sorted(x.keys());
+        let c = compare_names(ka, sorted(y.keys()));
+        if (c != 0) {
+          return (c, xs, ys);
+        }
+        for k in ka {
+          xs = xs.append(x.get_or(k, json.JNull));
+          ys = ys.append(y.get_or(k, json.JNull));
+        }
+      }
+    },
+    _ => {}
+  }
+  return (0, xs, ys);
+}
+
+struct OrderFrame { xs: json.JsonValue[], ys: json.JsonValue[], next: i32 }
+
+// The order of jq: null, false, true, numbers, strings, arrays, objects.
+// The members that wait while a nested member compares are frames on the
+// heap, so the depth of a value does not use the machine stack.
+pub function order(a: json.JsonValue, b: json.JsonValue): i32 {
+  let ra = rank(a);
+  if (ra != rank(b)) {
+    return sign(ra - rank(b));
+  }
+  if (ra < 5) {
+    return order_scalars(a, b);
+  }
+  let (first, xs, ys) = order_members(a, b);
+  if (first != 0) {
+    return first;
+  }
+  let parents: OrderFrame[] = [];
+  let i = 0;
+  while (true) {
+    if (i >= xs.len() || i >= ys.len()) {
+      if (xs.len() != ys.len()) {
+        return sign(xs.len() - ys.len());
+      }
+      if (parents.len() == 0) {
+        return 0;
+      }
+      let last = parents.len() - 1;
+      let parent = parents[last];
+      parents = parents.truncate(last);
+      xs = parent.xs;
+      ys = parent.ys;
+      i = parent.next;
+      continue;
+    }
+    let x = xs[i];
+    let y = ys[i];
+    i += 1;
+    let rx = rank(x);
+    if (rx != rank(y)) {
+      return sign(rx - rank(y));
+    }
+    if (rx < 5) {
+      let c = order_scalars(x, y);
+      if (c != 0) {
+        return c;
+      }
+      continue;
+    }
+    let (c, mx, my) = order_members(x, y);
+    if (c != 0) {
+      return c;
+    }
+    // The last member of both sequences needs no frame: nothing waits after it.
+    if (i < xs.len() || i < ys.len()) {
+      parents = parents.append(OrderFrame { xs: xs, ys: ys, next: i });
+    }
+    xs = mx;
+    ys = my;
+    i = 0;
   }
 }
 

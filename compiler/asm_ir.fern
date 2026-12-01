@@ -13662,11 +13662,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
   } else if (o.kind_tag == ir.K_SIGNAL_TAKEN) {
     s = s.write("    popq %rdi\n    call __fern_signal_taken\n    pushq %rax\n");
     s = s.need("signal_taken");
-  } else if (o.kind_tag == ir.K_ACCESS) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_access\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("access");
   } else if (o.kind_tag == ir.K_TCP_SOCKET_CTL) {
     s = s.write("    popq %rdx\n    popq %rsi\n    popq %rdi\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n");
     s = s.write("    call __fn___fern_tcp_socket_ctl\n    addq $24, %rsp\n    pushq %rax\n");
@@ -13744,51 +13739,11 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = emit_ir_op_heap_release_to(o, s);
   } else if (o.kind_tag == ir.K_HEAP_ADOPT) {
     s = emit_ir_op_heap_adopt(o, s);
-  } else if (o.kind_tag == ir.K_CREATE_DIR) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_create_dir\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("create_dir");
-  } else if (o.kind_tag == ir.K_REMOVE_DIR) {
-    s = s.write("    call __fn___fern_remove_dir\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("remove_dir");
-  } else if (o.kind_tag == ir.K_CHDIR) {
-    s = s.write("    call __fn___fern_chdir\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("chdir");
-  } else if (o.kind_tag == ir.K_CHROOT) {
-    s = s.write("    call __fn___fern_chroot\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("chroot");
-  } else if (o.kind_tag == ir.K_SETUID) {
-    s = s.write("    call __fn___fern_setuid\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("setuid");
-  } else if (o.kind_tag == ir.K_SETGID) {
-    s = s.write("    call __fn___fern_setgid\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("setgid");
   } else if (o.kind_tag == ir.K_SETGROUPS) {
     s = s.write("    call __fn___fern_setgroups\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need("setgroups");
-  } else if (o.kind_tag == ir.K_CREATE_LINK) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_create_link\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("create_link");
-  } else if (o.kind_tag == ir.K_CLONE_FILE) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_clone_file\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("clone_file");
-  } else if (o.kind_tag == ir.K_RENAME) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_rename\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("rename");
-  } else if (o.kind_tag == ir.K_RENAME_NOREPLACE || o.kind_tag == ir.K_RENAME_EXCHANGE || o.kind_tag == ir.K_GETXATTR || o.kind_tag == ir.K_LGETXATTR || o.kind_tag == ir.K_GETXATTR_BYTES || o.kind_tag == ir.K_LGETXATTR_BYTES) {
+  } else if (o.kind_tag == ir.K_GETXATTR || o.kind_tag == ir.K_LGETXATTR || o.kind_tag == ir.K_GETXATTR_BYTES || o.kind_tag == ir.K_LGETXATTR_BYTES) {
     let op = ir.kind_name(o.kind_tag);
     if (o.kind_tag >= ir.K_GETXATTR_BYTES && ir.is_packed(o)) {
       op += "_u8";
@@ -13806,11 +13761,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    call __fn___fern_" + op + "\n    addq $24, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need(op);
-  } else if (o.kind_tag == ir.K_CREATE_SYMLINK) {
-    s = s.write("    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_create_symlink\n    addq $16, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("create_symlink");
   } else if (o.kind_tag == ir.K_READ_LINK) {
     let helper = "read_link";
     if (o.i32_imm != 0) {

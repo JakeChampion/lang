@@ -5793,7 +5793,11 @@ function reached(blocks: ssa.SBlock[], at: i32[]): boolean[] {
   let work: i32[] = [blocks[0].id];
   let head = 0;
   while (head < work.len()) {
-    for next in ssa.successors(blocks[at[work[head]]].term) {
+    for which in 0..ssa.edge_count(blocks[at[work[head]]].term) {
+      let next = ssa.distinct_successor(blocks[at[work[head]]].term, which);
+      if (next < 0) {
+        continue;
+      }
       if (next < at.len() && at[next] >= 0 && !seen[next]) {
         seen = seen.with(next, true);
         work = work.append(next);

@@ -210,7 +210,11 @@ function structure(f: ssa.SFunc): Verdict {
       }
       pi += 1;
     }
-    for id in ssa.successors(b.term) {
+    for which in 0..ssa.edge_count(b.term) {
+      let id = ssa.distinct_successor(b.term, which);
+      if (id < 0) {
+        continue;
+      }
       let pos = block_at(f, id);
       if (pos < 0) {
         return verdict(f, 3, bi, "missing successor");
@@ -299,7 +303,11 @@ function loop_members(f: ssa.SFunc, dom: ssadeps.Dom): i32[] {
   let members = filled(f.blocks.len(), 0);
   let from = 0;
   for b in f.blocks {
-    for header in ssa.successors(b.term) {
+    for which in 0..ssa.edge_count(b.term) {
+      let header = ssa.distinct_successor(b.term, which);
+      if (header < 0) {
+        continue;
+      }
       if (ssadeps.dom_holds(dom, from, header)) {
         let seen = filled(f.blocks.len(), 0).with(header, 1);
         let todo: i32[] = [from];
@@ -419,7 +427,11 @@ pub function check(f: ssa.SFunc, boundary: Boundary): Verdict {
           return verdict(f, 3, b.id, "condition lacks available scalar provenance");
         }
       }
-      for id in ssa.successors(b.term) {
+      for which in 0..ssa.edge_count(b.term) {
+        let id = ssa.distinct_successor(b.term, which);
+        if (id < 0) {
+          continue;
+        }
         let pos = block_at(f, id);
         let next = edge(f, f.blocks[pos], b.id, run.accounts);
         if (next.result.status != 0) {

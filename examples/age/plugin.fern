@@ -9,6 +9,7 @@ import "./format";
 import "./source";
 import "./text";
 import "./tty";
+import "std/signal";
 
 const NAME_BYTES: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-._";
 
@@ -275,7 +276,7 @@ function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin:
     }
   }
   chdir(temp_directory());
-  signal_default(SIGPIPE);
+  signal.default(SIGPIPE);
   let rc = proc_exec_as(path, argv, environ());
   let code = 0 - rc;
   status.w.write_bytes(__alloc_u8(1).with(0, (code & 255) as u8));
@@ -312,7 +313,7 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
   let Ok(status) = pipe() else {
     return Err(StartFailure { msg: "pipe: too many open files", missing: false });
   };
-  signal_ignore(SIGPIPE);
+  signal.ignore(SIGPIPE);
   let pid = proc_fork();
   if (pid == 0) {
     exec_plugin(path, [file, "--age-plugin=" + protocol], to_plugin, from_plugin, status, debug);
@@ -343,9 +344,9 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
 pub function close(own c: Conn): void {
   c.w.close();
   c.r.close();
-  signal_send(c.pid, SIGINT);
+  signal.send(c.pid, SIGINT);
   proc_waitpid(c.pid);
-  signal_default(SIGPIPE);
+  signal.default(SIGPIPE);
 }
 
 // age's NotFoundError.
