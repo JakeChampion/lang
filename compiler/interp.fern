@@ -7146,13 +7146,7 @@ function is_array_recv_type(t: string): boolean {
     return false;
   }
   let n = t.len();
-  if (t[n - 2] != b'[' || t[n - 1] != b']') {
-    return false;
-  }
-  if (n >= 5 && t[n - 4] == b'[' && t[n - 3] == b']') {
-    return false;
-  }
-  return true;
+  return t[n - 2] == b'[' && t[n - 1] == b']';
 }
 
 function enum_type_params(enums: parser.EnumDecl[], name: string): string[] {

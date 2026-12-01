@@ -2648,18 +2648,8 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 				}
 				typeName = rt.Name
 			case ast.ArrayType:
-				if !elemDispatchable(rt.Elem) {
-					c.errfCode(fn.P, "E021", "array-receiver method cannot take a nested array/slice element (%s); make the receiver element-polymorphic (e.g. `(xs: T[])`) or take the array as a plain parameter", fn.Receiver.Type)
-					hoistReceiver(fn)
-					continue
-				}
 				typeName = "Array"
 			case ast.SliceType:
-				if !elemDispatchable(rt.Elem) {
-					c.errfCode(fn.P, "E021", "slice-receiver method cannot take a nested array/slice element (%s); make the receiver element-polymorphic (e.g. `(xs: [T])`) or take the slice as a plain parameter", fn.Receiver.Type)
-					hoistReceiver(fn)
-					continue
-				}
 				typeName = "slice"
 			case ast.TupleType:
 				typeName = ast.TupleNamespace(len(rt.Elems))
@@ -9158,22 +9148,39 @@ func receiverArgParam(fn *ast.FuncDecl, i int) (string, bool) {
 	return pt.Name, ok
 }
 
-func elemDispatchable(elem ast.Type) bool {
-	switch elem.(type) {
-	case ast.ArrayType, ast.SliceType:
+// nestedListReceiver reports a generic method whose receiver is a list of
+// lists, such as `(xss: T[][])`. The element of the receiver at a call is
+// then not a type argument, and the call infers its type parameters from
+// the receiver as it does from each other argument.
+func (c *checker) nestedListReceiver(mangled string) bool {
+	fn, ok := c.info.GenericFuncs[mangled]
+	if !ok || len(fn.Params) == 0 {
 		return false
 	}
-	return true
+	var elem ast.Type
+	switch r := fn.Params[0].Type.(type) {
+	case ast.ArrayType:
+		elem = r.Elem
+	case ast.SliceType:
+		elem = r.Elem
+	}
+	switch elem.(type) {
+	case ast.ArrayType, ast.SliceType:
+		return true
+	}
+	return false
 }
 
-func (c *checker) errArgMismatch(n *ast.Call, i int, recvIsArg0 bool, expected, at ast.Type) {
+// errArgMismatch reports true when the argument is the receiver of a method
+// call. The method then does not apply to the call.
+func (c *checker) errArgMismatch(n *ast.Call, i int, recvIsArg0 bool, expected, at ast.Type) bool {
 	if mentionsUnresolvedQualifier(expected) {
-		return
+		return false
 	}
 	if recvIsArg0 && i == 0 && n.Method != nil {
 		c.errfCode(n.Method.FieldPos, "E043", "no method %q on %s — %q is declared for %s",
 			n.Method.Field, at, n.Method.Field, expected)
-		return
+		return true
 	}
 	num := i + 1
 	if recvIsArg0 {
@@ -9181,6 +9188,7 @@ func (c *checker) errArgMismatch(n *ast.Call, i int, recvIsArg0 bool, expected, 
 	}
 	c.errfCode(n.Args[i].Pos(), "E038", "%s: expected %s, got %s%s",
 		argSubject(n, num), expected, at, assignHint(expected, at))
+	return false
 }
 
 // A type name still spelled `q.T` names a module that was never imported;
@@ -14221,11 +14229,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = st.Args, true
 					}
-					if at, ok := tt.(ast.ArrayType); ok {
+					nested := c.nestedListReceiver(mangled)
+					if at, ok := tt.(ast.ArrayType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = []ast.Type{at.Elem}, true
 					}
-					if sl, ok := tt.(ast.SliceType); ok {
+					if sl, ok := tt.(ast.SliceType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = []ast.Type{sl.Elem}, true
 					}
@@ -14330,6 +14339,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var sub map[string]ast.Type
 		var genericFn *ast.FuncDecl
+		recvRefused := false
 		if id, ok := n.Callee.(*ast.Ident); ok && !c.shadowedGenericCalls[n] {
 			if fn, isGen := c.info.GenericFuncs[id.Name]; isGen {
 				genericFn = fn
@@ -14542,7 +14552,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if sub != nil {
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
 					} else if !c.unifyArrayArg(&n.Args[i], expected, at, sub, own) {
-						c.errArgMismatch(n, i, recvIsArg0, substituteType(expected, sub), at)
+						recvRefused = c.errArgMismatch(n, i, recvIsArg0, substituteType(expected, sub), at) || recvRefused
 					}
 				} else if recvWidth {
 				} else if !c.argOK(&n.Args[i], expected, at, own) {
@@ -14635,7 +14645,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				n.TypeArgs = args
 				return c.resolveProj(substituteType(ft.Result, sub))
 			}
-			c.errUninferredParams(n, genericFn, sub)
+			if !recvRefused {
+				c.errUninferredParams(n, genericFn, sub)
+			}
 			return nil
 		}
 		if intrinsic != IntrinsicNone {
