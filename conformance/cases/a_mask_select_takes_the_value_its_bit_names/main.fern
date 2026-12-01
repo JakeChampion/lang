@@ -43,6 +43,8 @@ function main(): i32 {
   print(pick_narrow(7u32, 4000000000u32, 6u32).to_string());
   let (a, b) = pick_four(x, y, 1u64);
   print(a.to_string() + " " + b.to_string());
+  let (p, q) = pick_four(x, y, 2u64);
+  print(p.to_string() + " " + q.to_string());
   print(not_a_bit(x, y, 2u64).to_string());
   print(not_a_mask(x, y, 0xff00ff00ff00ff00u64).to_string());
   return 0;

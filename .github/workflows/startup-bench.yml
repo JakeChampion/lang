@@ -30,11 +30,13 @@ jobs:
       - name: Build fern
         run: make build
 
-      - name: Install hyperfine and Zig
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: hyperfine
+          cache-name: hyperfine
+      - name: Install Zig
         run: |
           set -euo pipefail
-          sudo apt-get update -q
-          sudo apt-get install -y -q hyperfine
           curl -fsSL -o "${{ runner.temp }}/zig.tar.xz" https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz
           mkdir -p "${{ runner.temp }}/zig"
           tar -xJf "${{ runner.temp }}/zig.tar.xz" -C "${{ runner.temp }}/zig" --strip-components=1

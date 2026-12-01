@@ -155,3 +155,63 @@ func TestSelfHostErrnoOf(t *testing.T) {
 		assertBalancedCensus(t, stderr)
 	})
 }
+
+const errnoTextSource = `import "std/errno";
+
+function main(): i32 {
+    print(errno.text(2));
+    print(errno.text(26));
+    print(errno.text(74));
+    print(errno.text(131));
+    print(errno.text(4095));
+    print(errno.text(0));
+    print(errno.text(-5));
+    return 0;
+}
+`
+
+const errnoTextWantLinux = `No such file or directory
+Text file busy
+Unknown error 74
+State not recoverable
+Unknown error 4095
+Unknown error 0
+Unknown error -5
+`
+
+const errnoTextWantWasi = `Permission denied
+Operation now in progress
+Text file busy
+Unknown error 131
+Unknown error 4095
+Unknown error 0
+Unknown error -5
+`
+
+func TestSelfHostErrnoText(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(errnoTextSource), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("interp", func(t *testing.T) {
+		runErrnoProgramWant(t, exec.Command(buildLangBinForInterp(t), "-interp", src), errnoTextWantLinux)
+	})
+	cli := buildSelfHostCLI(t)
+	t.Run("selfhost-interp", func(t *testing.T) {
+		runErrnoProgramWant(t, runX86_64Bin(cli.runner, cli.bin, "-interp", src, cli.stdlib), errnoTextWantLinux)
+	})
+	t.Run("x86-64-linux", func(t *testing.T) {
+		_, stderr := runErrnoProgramWant(t, runX86_64Bin(cli.runner, cli.x86Binary(t, src, "FERN_LEAKCHECK=1")), errnoTextWantLinux)
+		assertBalancedCensus(t, stderr)
+	})
+	t.Run("arm64-linux", func(t *testing.T) {
+		_, qemu := arm64Tooling(t)
+		_, stderr := runErrnoProgramWant(t, runArm64Bin(qemu, cli.arm64Binary(t, src, "FERN_LEAKCHECK=1")), errnoTextWantLinux)
+		assertBalancedCensus(t, stderr)
+	})
+	t.Run("wasm32-wasi-preview1", func(t *testing.T) {
+		wat := cli.emit(t, src, "wasm32-wasi", "FERN_LEAKCHECK=1")
+		_, stderr := runErrnoProgramWant(t, exec.Command(e2eharness.Wasmtime(t), "run", wat), errnoTextWantWasi)
+		assertBalancedCensus(t, stderr)
+	})
+}

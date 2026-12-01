@@ -33,4 +33,6 @@ func main() {
 	fmt.Printf("\nfunction __darwin_errnos(): i32[] {\n  return [%s];\n}\n", strings.Join(darwin, ", "))
 	fmt.Printf("\nfunction __wasi_errnos(): i32[] {\n  return [%s];\n}\n", strings.Join(wasi, ", "))
 	fmt.Printf("\nfunction __carried_errnos(): i32[] {\n  return [%s];\n}\n", strings.Join(carried, ", "))
+	fmt.Printf("\nfunction __texts(): string[] {\n  return [%s];\n}\n", strings.Join(texts, ", "))
+	fmt.Printf("\nfunction __darwin_texts(): string[] {\n  return [%s];\n}\n", strings.Join(darwinTexts, ", "))
 }
