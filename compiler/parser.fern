@@ -12982,7 +12982,7 @@ pub function payload_field_names(v: ast.StructDecl, names: string[]): string[] {
   return out;
 }
 
-function same_names(a: string[], b: string[]): boolean {
+pub function same_names(a: string[], b: string[]): boolean {
   if (a.len() != b.len()) {
     return false;
   }
