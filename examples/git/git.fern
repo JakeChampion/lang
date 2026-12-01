@@ -1300,6 +1300,39 @@ function show_bisect(r: refs.Repo, p: RevParse, terms: string[], excludes: RefEx
   return p;
 }
 
+// The path from the directory of `prefix` to the top of the worktree.
+function cdup(prefix: string): string {
+  let up = "";
+  for b in prefix.bytes() {
+    if (b == 47) {
+      up += "../";
+    }
+  }
+  return up;
+}
+
+// git prints the common directory relative to the current directory only
+// for the `.git` of the worktree that holds the current directory.
+function shown_common_dir(r: refs.Repo): string {
+  if (r.common != r.dir) {
+    return canon.canonicalize(r.common, canon.existing(), false).unwrap_or(r.common);
+  }
+  if (r.top != "" && r.dir == r.top + "/.git" && env("GIT_DIR").is_none()) {
+    return cdup(r.prefix) + ".git";
+  }
+  return r.shown;
+}
+
+function inside_git_dir(r: refs.Repo): boolean {
+  let Ok(cwd) = canon.current_dir() else {
+    return false;
+  };
+  let Ok(dir) = canon.canonicalize(r.dir, canon.existing(), false) else {
+    return false;
+  };
+  return cwd == dir || cwd.starts_with(dir + "/");
+}
+
 function rev_parse(argv: string[]): i32 {
   if (argv.len() > 0 && argv[0] == "--sq-quote") {
     sq_quote(argv);
@@ -1456,6 +1489,25 @@ function rev_parse(argv: string[]): i32 {
         put_line(dir);
       } else if (x == "--git-dir") {
         put_line(r.shown);
+      } else if (x == "--git-common-dir") {
+        put_line(shown_common_dir(r));
+      } else if (x == "--is-inside-work-tree") {
+        put_line(if (r.top != "") { "true" } else { "false" });
+      } else if (x == "--is-inside-git-dir") {
+        put_line(if (inside_git_dir(r)) { "true" } else { "false" });
+      } else if (x == "--is-bare-repository") {
+        put_line(if (r.config.flag("core.bare", false)) { "true" } else { "false" });
+      } else if (x == "--show-toplevel") {
+        if (r.top == "") {
+          return fatal("this operation must be run in a work tree");
+        }
+        put_line(r.top);
+      } else if (x == "--show-prefix") {
+        put_line(r.prefix);
+      } else if (x == "--show-cdup") {
+        if (r.top != "") {
+          put_line(cdup(r.prefix));
+        }
       } else if (x == "--is-shallow-repository") {
         let shallow = p.store.shallow_info();
         if (shallow.error != "") {

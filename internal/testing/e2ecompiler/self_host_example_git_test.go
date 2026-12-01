@@ -243,6 +243,36 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					gitCompare(t, oracle, port, work, "", "cat-file", "-p", "HEAD:d")
 				}
 			})
+			t.Run("repository location", func(t *testing.T) {
+				base := t.TempDir()
+				work := filepath.Join(base, "work")
+				if err := os.Mkdir(work, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				gitFixture(t, oracle, work, run)
+				for _, setup := range [][]string{{"clone", "-q", "--bare", ".", "../bare"}, {"worktree", "add", "-q", "../linked", "side"}} {
+					if _, stderr, code := oracle.run(t, work, "", setup...); code != 0 {
+						t.Fatalf("git %v: exit %d\n%s", setup, code, stderr)
+					}
+				}
+				queries := []string{
+					"--git-dir", "--git-common-dir", "--absolute-git-dir", "--is-inside-work-tree", "--is-inside-git-dir",
+					"--is-bare-repository", "--show-toplevel", "--show-prefix", "--show-cdup",
+				}
+				dirs := []string{"work", "work/d/e", "work/.git", "work/.git/objects", "bare", "bare/refs", "linked", "linked/d/e"}
+				for _, dir := range dirs {
+					at := filepath.Join(base, dir)
+					for _, query := range queries {
+						gitCompare(t, oracle, port, at, "", "rev-parse", query)
+					}
+					gitCompare(t, oracle, port, at, "", "rev-parse", "--show-prefix", "--show-cdup", "--is-bare-repository", "HEAD")
+					gitCompare(t, oracle, port, at, "", "cat-file", "-t", "HEAD")
+				}
+				for _, query := range queries {
+					gitCompareEnv(t, oracle, port, filepath.Join(work, "d"), []string{"GIT_DIR=../.git"}, "rev-parse", query)
+					gitCompareEnv(t, oracle, port, base, []string{"GIT_DIR=bare"}, "rev-parse", query)
+				}
+			})
 			for _, mode := range []string{"--batch", "--batch-check"} {
 				t.Run(mode, func(t *testing.T) { gitInteractiveBatch(t, oracle, port, top, blob, mode) })
 			}

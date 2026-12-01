@@ -17,8 +17,8 @@ import "./store";
 // `dir` is the git directory. `common` holds the objects and the refs: it is
 // `dir`, or the directory that a linked worktree names. `prefix` is the path
 // from the top of the worktree to the current directory, with a `/` at its
-// end, or "". `top` is the top of the worktree, or "" for a bare
-// repository that `GIT_DIR` names. `algo` is the hash of the names of the objects.
+// end, or "". `top` is the top of the worktree, or "" for a repository
+// with no worktree. `algo` is the hash of the names of the objects.
 // `packed` holds the refs of the file `packed-refs`.
 pub struct Repo { version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[boolean, string], dir: string, common: string, object_dir: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
 
@@ -280,8 +280,10 @@ pub function stored_module(dir: string): Option[Repo] {
 const NOT_A_REPOSITORY: string = "fatal: not a git repository (or any of the parent directories): .git";
 
 // The repository of the current directory: `GIT_DIR`, or the `.git` of the
-// directory or of one of its parents. The current directory is the top of
-// the worktree of a `GIT_DIR` that is not bare.
+// directory or of one of its parents, or a parent that is a git directory
+// itself. The current directory is the top of the worktree of a `GIT_DIR`
+// that is not bare. A git directory that holds the current directory has no
+// worktree.
 pub function find(required: boolean): Result[Repo, string] {
   let here = canon.current_dir();
   if let Some(name) = env("GIT_DIR") {
@@ -319,6 +321,9 @@ pub function find(required: boolean): Result[Repo, string] {
       let prefix = if (top == cwd) { "" } else { objects.part(cwd, top.len() + 1, cwd.len()) + "/" };
       let shown = if (top == cwd && dir == top + "/.git") { ".git" } else { dir };
       return Ok(with_object_dir(repo_at(dir, prefix, shown, top)?, top));
+    }
+    if (gitdir_signature(top, "")) {
+      return Ok(with_object_dir(repo_at(top, "", if (top == cwd) { "." } else { top }, "")?, ""));
     }
     if (top == "/") {
       return Err(if (required) { NOT_A_REPOSITORY } else { "" });

@@ -44,6 +44,7 @@ git index-pack [-v] [-o FILE.idx] [--stdin] [--fix-thin] [--keep[=WHY]]
 - Batch modes accept `=FORMAT` with the local header atoms `objectname`, `objecttype`, `objectmode`, `objectsize`, `objectsize:disk`, `deltabase`, and `rest`.
 - `cat-file --batch-command` reads local `info NAME` and `contents NAME` requests. With `--buffer`, `flush` executes the queued requests.
 - `rev-parse --resolve-git-dir PATH` prints a Git directory or the physical target of a gitfile. It also works outside a repository.
+- `rev-parse --git-common-dir`, `--is-inside-work-tree`, `--is-inside-git-dir`, `--is-bare-repository`, `--show-toplevel`, `--show-prefix` and `--show-cdup` describe the repository and the position of the current directory in it. `GIT_WORK_TREE` and `core.worktree` are not read.
 - `rev-parse --local-env-vars` lists the repository-local environment variables, including outside a repository.
 - `rev-parse --revs-only`, `--no-revs`, `--flags` and `--no-flags` filter the remaining arguments. The filters can be combined.
 - `rev-parse --abbrev-ref[=strict|loose]` prints a shortened ref name. The default follows `core.warnAmbiguousRefs`.
@@ -277,7 +278,9 @@ turn the graph off, as in git.
 
 The port finds the repository as git does: `GIT_DIR`, or the `.git` of the
 current directory or of a directory above it. A `.git` file of a linked
-worktree gives the git directory.
+worktree gives the git directory. A directory that is a git directory
+itself, such as a bare repository, is a repository with no worktree for
+each directory in it.
 With `GIT_DIR`, the current directory is the top of the worktree, unless
 `core.bare` is true.
 
