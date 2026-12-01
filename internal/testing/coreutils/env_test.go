@@ -81,6 +81,7 @@ func envCases(t *testing.T) []invocation {
 	add(invocation{name: "no arguments dumps the environment"})
 	add(invocation{name: "dashdash alone still dumps", args: []string{"--"}})
 	add(invocation{name: "a command with no changes", args: []string{"/bin/echo", "hi"}})
+	add(invocation{name: "the command is open for a write", args: []string{"./busy"}, seedTree: seedBusy})
 	add(invocation{name: "help with a value", args: []string{"--help=x"}})
 	add(invocation{name: "version with a value", args: []string{"--version=1"}})
 

@@ -116,7 +116,7 @@ func TestSelfHostSyncIRArm64(t *testing.T) {
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v", err)
 	}
-	for _, sym := range []string{"bl __fn___fern_fd_fsync", "bl __fn___fern_fd_fdatasync", "bl __fn___fern_fd_syncfs", "bl __fn___fern_sync"} {
+	for _, sym := range []string{"bl __fn___fern_fd_fsync.r\n", "bl __fn___fern_fd_fdatasync.r\n", "bl __fn___fern_fd_syncfs.r\n", "bl __fn___fern_sync.r\n"} {
 		if !bytes.Contains(asm, []byte(sym)) {
 			t.Fatalf("no `%s` in the emitted asm — it did not lower through the arm64 IR path", sym)
 		}
