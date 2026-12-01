@@ -10913,6 +10913,55 @@ pub function fuse_carries(f: SFunc): SFunc {
   return gather_carries(prune_dead(t.f));
 }
 
+// `x ^ ((x ^ y) & m)` with the mask `m = 0 - (c & 1)` is y when c is odd,
+// and x when it is even. A SELECT on `c & 1` gives the same value with a
+// conditional move, which takes the same time for each value of c.
+pub function fuse_mask_selects(f: SFunc): SFunc {
+  let t = rewrite_insts(f, inst_defs(f), mask_select_of);
+  if (!t.changed) {
+    return f;
+  }
+  return prune_dead(t.f);
+}
+
+function mask_select_of(defs: SInst[], r: SInst): SInst {
+  if (r.kind_tag != BINARY || r.ir_kind != ir.K_XOR || r.args.len() != 2) {
+    return no_inst();
+  }
+  for i in 0..2 {
+    let t = bin_of(defs, r.args[1 - i], ir.K_AND);
+    if (t.kind_tag == NONE) {
+      continue;
+    }
+    for j in 0..2 {
+      let odd = mask_bit(defs, t.args[1 - j]);
+      let u = bin_of(defs, t.args[j], ir.K_XOR);
+      if (odd < 0 || u.kind_tag == NONE) {
+        continue;
+      }
+      for k in 0..2 {
+        if (same_value(defs, u.args[k], r.args[i])) {
+          return SInst { ir_kind: 0, kind_tag: SELECT, result: r.result, args: [odd, copy_root(defs, u.args[1 - k]), copy_root(defs, r.args[i])], imm: 0, str: "" };
+        }
+      }
+    }
+  }
+  return no_inst();
+}
+
+// The value `c & 1` of a mask `0 - (c & 1)`, or -1.
+function mask_bit(defs: SInst[], v: i32): i32 {
+  let m = bin_of(defs, v, ir.K_SUB);
+  if (m.kind_tag == NONE || !is_const(defs, m.args[0], 0i64)) {
+    return -1;
+  }
+  let b = bin_of(defs, m.args[1], ir.K_AND);
+  if (b.kind_tag == NONE || !is_const(defs, b.args[0], 1i64) && !is_const(defs, b.args[1], 1i64)) {
+    return -1;
+  }
+  return copy_root(defs, m.args[1]);
+}
+
 // The roles of the instructions of a carry chain. The emitters keep the
 // carry of a chain in the flags, so no instruction between two members of a
 // chain can change the flags.
