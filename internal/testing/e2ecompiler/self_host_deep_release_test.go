@@ -15,8 +15,9 @@ import (
 // it is the first element of an array, a value of a map, a field of a record
 // in an array, a field of a tuple, or the payload of an Option. A @secret
 // record, a closure that holds a closure and a dyn value that holds a dyn
-// value drop through other helpers (#18157). The release of each one must
-// use a stack that does not grow with the depth.
+// value drop through other helpers (#18157). A list of lists drops in loops
+// only, and a list whose element holds the list does not. The release of
+// each one must use a stack that does not grow with the depth.
 const deepReleaseProg = `import "core/map";
 
 enum Tree {
@@ -160,15 +161,15 @@ function chain(n: i32): () => i32 {
   return f;
 }
 
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 
 struct Crate { inner: dyn Shape[], n: i32 }
 
 struct Dot { n: i32, tag: string }
 
-impl Shape for Crate { function area(self: Self): i32 { return self.n; } }
+impl Shape for Crate { function (self: Self) area(): i32 { return self.n; } }
 
-impl Shape for Dot { function area(self: Self): i32 { return self.n; } }
+impl Shape for Dot { function (self: Self) area(): i32 { return self.n; } }
 
 function nest(n: i32): dyn Shape {
   let s: dyn Shape = Dot { n: 1, tag: "d" };
@@ -185,6 +186,36 @@ function held(n: i32): i32 {
   return n;
 }
 
+enum Row { RowEnd, RowCell(i32, Row) }
+
+enum Rows { RowsEnd, RowsCell(Row, Rows) }
+
+function rows(n: i32): Rows {
+  let long = Row.RowEnd;
+  let rs = Rows.RowsEnd;
+  let i = 0;
+  while (i < n) {
+    long = Row.RowCell(i, long);
+    rs = Rows.RowsCell(Row.RowCell(i, Row.RowEnd), rs);
+    i += 1;
+  }
+  return Rows.RowsCell(long, rs);
+}
+
+enum Kids { NoKid, Kid(Fam, Kids) }
+
+enum Fam { One(i32), Many(Kids) }
+
+function fam(n: i32): Fam {
+  let f = Fam.One(1);
+  let i = 0;
+  while (i < n) {
+    f = Fam.Many(Kids.Kid(f, Kids.Kid(Fam.One(2), Kids.NoKid)));
+    i += 1;
+  }
+  return f;
+}
+
 function main(): i32 {
   let n = 200000;
   print(tag(tree(n, false)).to_string());
@@ -198,11 +229,13 @@ function main(): i32 {
   print(Vault { root: grow(n), pin: 7i64 }.pin.to_string());
   print(held(n).to_string());
   print(nest(n).area().to_string());
+  print(match (rows(n)) { RowsEnd => 0, RowsCell(_, _) => 1 }.to_string());
+  print(match (fam(n)) { One(_) => 0, Many(_) => 1 }.to_string());
   return 0;
 }
 `
 
-const deepReleaseWant = "1\n2\nn\n199999\n2\n1\n1\n2\n7\n200000\n199999\n"
+const deepReleaseWant = "1\n2\nn\n199999\n2\n1\n1\n2\n7\n200000\n199999\n1\n1\n"
 
 func deepReleaseRun(t *testing.T, label string, argv []string) {
 	t.Helper()
@@ -257,4 +290,54 @@ func TestSelfHostDeepDataReleasesOnABoundedStack(t *testing.T) {
 	wasm := filepath.Join(dir, "deep.wasm")
 	compile("wasm32-wasi", wasm)
 	deepReleaseRun(t, "wasm32-wasi", []string{wasmtime, wasm})
+}
+
+// A list drops in the loop of its chain drop, so its release has a depth of
+// one frame. A type that holds only such lists needs no depth count, and its
+// program needs none of the helpers of the list of late boxes (#18180).
+const listOfListsProg = `enum Row { RowEnd, RowCell(i32, Row) }
+
+enum Rows { RowsEnd, RowsCell(Row, Rows) }
+
+function rows(n: i32): Rows {
+  let rs = Rows.RowsEnd;
+  let i = 0;
+  while (i < n) {
+    rs = Rows.RowsCell(Row.RowCell(i, Row.RowEnd), rs);
+    i += 1;
+  }
+  return rs;
+}
+
+function main(): i32 {
+  return match (rows(3)) { RowsEnd => 1, RowsCell(_, _) => 0 };
+}
+`
+
+func TestSelfHostAListOfListsHasNoDepthCount(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "rows.fern")
+	if err := os.WriteFile(src, []byte(listOfListsProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tg := range h.targets {
+		out := filepath.Join(dir, tg.target+".s")
+		cmd := exec.Command(h.cli, "-target", tg.target, "-emit", "asm", "-o", out, src, h.stdlib)
+		if combined, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v\n%s", tg.target, err, combined)
+		}
+		asm, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(asm), "__sem_drop_Rows") {
+			t.Fatalf("%s: the assembly has no drop helper of Rows", tg.target)
+		}
+		for _, name := range []string{"$late", "__sem_late_run", "__sem_late_push", "__fern_drop_state"} {
+			if strings.Contains(string(asm), name) {
+				t.Errorf("%s: the assembly of a list of lists has %s", tg.target, name)
+			}
+		}
+	}
 }
