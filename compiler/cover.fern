@@ -1,6 +1,7 @@
 import "./ast";
 import "./astwalk";
 import "./parser";
+import "./astbuild";
 import "./util";
 import "./asmcore";
 import "./checker";
@@ -13,13 +14,13 @@ pub function instrument(mod: parser.Module, files: string[], entry: string): par
   let m = asmcore.synth_script_main(mod);
   let ret = main_ret(m);
   let wrap = ret == "i32" || ret == "" || ret == "void";
-  let marked: parser.FuncDecl[] = [];
+  let marked: ast.FuncDecl[] = [];
   for f in m.funcs {
     let body = cover_stmts(f.body, Ctx { files: files, entry: entry, exits: checker.builtin_exit_calls(m, f) }, true);
     if (wrap && f.name == "main" && f.receiver_type == "") {
-      marked = marked.append(parser.FuncDecl { ...f, name: "__fern_cov_main", body: body });
+      marked = marked.append(ast.FuncDecl { ...f, name: "__fern_cov_main", body: body });
     } else {
-      marked = marked.append(parser.FuncDecl { ...f, body: body });
+      marked = marked.append(ast.FuncDecl { ...f, body: body });
     }
   }
   let t = util.name_index([]);
@@ -31,9 +32,9 @@ pub function instrument(mod: parser.Module, files: string[], entry: string): par
   function numbered(e: ast.Expr): ast.Expr {
     return number_site(e, t);
   }
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for f in marked {
-    funcs = funcs.append(parser.FuncDecl { ...f, body: astwalk.map_stmts(f.body, numbered) });
+    funcs = funcs.append(ast.FuncDecl { ...f, body: astwalk.map_stmts(f.body, numbered) });
   }
   let helpers = helper_module(t.names, ret);
   for h in helpers.funcs {
@@ -92,7 +93,7 @@ function number_site(e: ast.Expr, t: util.NameIndex): ast.Expr {
   if (key == "") {
     return e;
   }
-  let n: ast.Expr = parser.e_number(util.i32_to_string(t.find(key)), "", false);
+  let n: ast.Expr = astbuild.e_number(util.i32_to_string(t.find(key)), "", false);
   return ast.ExprCall { callee: ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false }, args: [n], line: 0, col: 0, type_args: [], ty: "" };
 }
 
@@ -341,7 +342,7 @@ function cover_value_lambda(lm: ast.ExprLambda, c: Ctx): ast.Expr {
     }
   }
   let inner: ast.Expr = ast.ExprCall { callee: ast.ExprLambda { ...lm, body: body }, args: [], line: 0, col: 0, type_args: [], ty: "" };
-  return ast.ExprLambda { ...lm, origin: parser.ORIGIN_BLOCK, body: prefix.append(parser.s_return(inner)) };
+  return ast.ExprLambda { ...lm, origin: parser.ORIGIN_BLOCK, body: prefix.append(astbuild.s_return(inner)) };
 }
 
 function helper_module(keys: string[], ret: string): parser.Module {
@@ -355,15 +356,15 @@ function helper_module(keys: string[], ret: string): parser.Module {
   for key in keys {
     names = names.append(key + "\n");
   }
-  let values: ast.Expr[] = [parser.e_number(util.i32_to_string(keys.len()), "", false), ast.ExprString { value: util.str_join_chunks(names), line: 0, col: 0 }];
+  let values: ast.Expr[] = [astbuild.e_number(util.i32_to_string(keys.len()), "", false), ast.ExprString { value: util.str_join_chunks(names), line: 0, col: 0 }];
   let mod = rtmodule.template(roots, ["__FERN_COVER_COUNT", "__FERN_COVER_NAMES"], values);
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
     let name = fd.name;
     if (name == "__fern_cov_entry_i32" || name == "__fern_cov_entry_void") {
       name = "main";
     }
-    funcs = funcs.append(parser.FuncDecl { ...fd, name: name });
+    funcs = funcs.append(ast.FuncDecl { ...fd, name: name });
   }
   return parser.Module { ...mod, funcs: funcs };
 }

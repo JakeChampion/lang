@@ -19,9 +19,9 @@ function module_has_default_params(mod: parser.Module): boolean {
 
 // The functions with no receiver, by name. The first function of a name is
 // the one that a call of the name means.
-pub struct FreeFuncs { funcs: parser.FuncDecl[], names: util.NameIndex, at: i32[] }
+pub struct FreeFuncs { funcs: ast.FuncDecl[], names: util.NameIndex, at: i32[] }
 
-pub function free_funcs(funcs: parser.FuncDecl[]): FreeFuncs {
+pub function free_funcs(funcs: ast.FuncDecl[]): FreeFuncs {
   let names: string[] = [];
   let at: i32[] = [];
   for i in 0..funcs.len() {
@@ -265,7 +265,7 @@ pub function fill_stmts(stmts: ast.Stmt[], params: ast.ParamDecl[], funcs: FreeF
   return (out, tail.diags);
 }
 
-function fda_const_value(name: string, funcs: parser.FuncDecl[]): (ast.Expr, boolean) {
+function fda_const_value(name: string, funcs: ast.FuncDecl[]): (ast.Expr, boolean) {
   for fd in funcs {
     if (fd.is_const && fd.receiver_type.len() == 0 && fd.name == name && fd.body.len() == 1) {
       match (fd.body[0]) {
@@ -279,7 +279,7 @@ function fda_const_value(name: string, funcs: parser.FuncDecl[]): (ast.Expr, boo
   return (ast.ExprBool { value: false, line: 0, col: 0 }, false);
 }
 
-function fda_fold_consts(e: ast.Expr, funcs: parser.FuncDecl[], depth: i32): ast.Expr {
+function fda_fold_consts(e: ast.Expr, funcs: ast.FuncDecl[], depth: i32): ast.Expr {
   if (depth > 16) {
     return e;
   }
@@ -304,7 +304,7 @@ function fda_fold_consts(e: ast.Expr, funcs: parser.FuncDecl[], depth: i32): ast
 }
 
 function fda_fold_default_consts(mod: parser.Module): parser.Module {
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
     let params: ast.ParamDecl[] = [];
     for param in fd.params {
@@ -314,7 +314,7 @@ function fda_fold_default_consts(mod: parser.Module): parser.Module {
         params = params.append(param);
       }
     }
-    funcs = funcs.append(parser.FuncDecl { ...fd, params: params });
+    funcs = funcs.append(ast.FuncDecl { ...fd, params: params });
   }
   return parser.Module { ...mod, funcs: funcs };
 }
@@ -412,11 +412,11 @@ pub function fill_with_diags(raw: parser.Module): (parser.Module, util.Diag[]) {
 
 function fda_fill(mod: parser.Module): (parser.Module, util.Diag[]) {
   let free = free_funcs(mod.funcs);
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   let diags: util.Diag[] = [];
   for fd in mod.funcs {
     let (body, fdiags) = fill_stmts(fd.body, fd.params, free);
-    funcs = funcs.append(parser.FuncDecl { ...fd, body: body });
+    funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
     diags = util.append_diags(diags, fdiags);
   }
   let no_params: ast.ParamDecl[] = [];

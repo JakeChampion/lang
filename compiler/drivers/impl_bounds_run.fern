@@ -1,5 +1,5 @@
 import "../lexer";
-import "../parser";
+import "../ast";
 import "./rundriver";
 import "../util";
 
@@ -10,7 +10,7 @@ function bound_at(bt: string[], i: i32): string {
   return "<missing>";
 }
 
-function pairs_of(fd: parser.FuncDecl): string {
+function pairs_of(fd: ast.FuncDecl): string {
   let out = "";
   for i in 0..fd.type_params.len() {
     if (i > 0) {

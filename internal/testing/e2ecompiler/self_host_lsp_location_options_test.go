@@ -39,12 +39,13 @@ function main():i32 {
 const lspMissingDeclarationContract = `import "./lspquery";
 import "./lsprefs";
 import "./parser";
+import "./ast";
 import "./lexer";
 
 function main():i32 {
  let source="function add(a:i32):i32{return a;}\nfunction main():i32{return add(1);}";
  let parsed=parser.parse_module(lexer.tokenize(source));
- let hidden=parser.FuncDecl{...parsed.funcs[0],line:0,col:0};
+ let hidden=ast.FuncDecl{...parsed.funcs[0],line:0,col:0};
  let mod=parser.Module{...parsed,funcs:parsed.funcs.with(0,hidden)};
  let p=lspquery.program(mod,mod,[],[source]);
  match(lspquery.definition(p,2,28)){Some(_)=>{return 1;},None=>{}}

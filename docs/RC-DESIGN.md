@@ -860,9 +860,11 @@ that the lowering read, and each emitter stops the compile when its own table
 gives the shapes a different order (`ircore.require_variant_order`).
 
 The drop helper of a recursive type bounds the stack that a release uses
-(`ssarc.late_of`). A type is recursive when a value of it can hold a
-value of it, through each container and each named type
-(`ssarc.recursive`). The helper counts its depth in word 0 of
+(`ssarc.late_of`). A type is recursive when the release of a value of it
+can run the release of a value of it, through each container and each named
+type (`ssarc.recursive`). A child that the loop of a chain drop takes uses no
+call, so a list whose only link is its next node is not recursive, and a type
+that holds such a list has no count for it. The helper counts its depth in word 0 of
 `__fern_drop_state` (`ir.op_drop_state`). At a depth of `LATE_DEPTH` (256) it
 calls `__sem_drop_<T>$late` and returns. That helper drops the children of
 the box as the drop helper does, but it puts each child of a recursive type

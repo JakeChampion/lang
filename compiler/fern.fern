@@ -3,6 +3,7 @@ import "./viewerase";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./ast";
 import "./defaultargs";
 import "./astpasses";
 import "./astwalk";
@@ -852,7 +853,7 @@ function import_stub(k: i32): string {
   return "__fern_import_" + util.i32_to_string(k);
 }
 
-function c_import_floats(f: parser.FuncDecl): i32 {
+function c_import_floats(f: ast.FuncDecl): i32 {
   let n = 0;
   for p in f.params {
     if (cabi.is_float(p.type_name)) {
@@ -862,7 +863,7 @@ function c_import_floats(f: parser.FuncDecl): i32 {
   return n;
 }
 
-function c_import_refusal(f: parser.FuncDecl, structs: parser.StructDecl[], target: string): string {
+function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: string): string {
   let what = "@import " + f.name + ": ";
   let floats = c_import_floats(f);
   let ints = f.params.len() - floats;
@@ -913,7 +914,7 @@ function got_label(stub: string): string {
   return "__fern_got" + slice_unchecked(stub, "__fern_import".len(), stub.len());
 }
 
-function is_callback(f: parser.FuncDecl): boolean {
+function is_callback(f: ast.FuncDecl): boolean {
   return f.import_iface == parser.CALLBACK_IFACE;
 }
 
@@ -962,7 +963,7 @@ function entry_names(merged: parser.Module, roots: string[]): string[] {
 
 // The body of callback declaration `f`: it returns the address of the C
 // entry of its target.
-function callback_entry(f: parser.FuncDecl, arm64: boolean): string {
+function callback_entry(f: ast.FuncDecl, arm64: boolean): string {
   let entry = "__fern_export_" + f.import_wit;
   if (arm64) {
     return "__fn_" + f.name + ":\n    adrp x0, " + entry + "\n    add x0, x0, :lo12:" + entry + "\n    ret\n";
@@ -1024,7 +1025,7 @@ function import_stub_names(merged: parser.Module): string[] {
 }
 
 // The declaration of stub `k`, which keeps the @import of `f`.
-function stub_decl(f: parser.FuncDecl, k: i32): string {
+function stub_decl(f: ast.FuncDecl, k: i32): string {
   let weak = "";
   if (f.import_weak) {
     weak = ", weak";
@@ -1033,7 +1034,7 @@ function stub_decl(f: parser.FuncDecl, k: i32): string {
 }
 
 // The source of the body that calls C import `f` through stub `k`.
-function c_import_body(f: parser.FuncDecl, k: i32, structs: parser.StructDecl[], arm64: boolean): string {
+function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], arm64: boolean): string {
   if (c_import_floats(f) > 0 || f.params.len() > 6 || cabi.has_struct(f)) {
     return cabi.body(f, structs, arm64, "body_" + util.i32_to_string(k), import_stub(k) + "()") + stub_decl(f, k);
   }
@@ -1074,7 +1075,7 @@ pub function native_imports(m: parser.Module, target: string, shared: boolean): 
   if (!is_native_target(target) || !shared || !has_c_imports(m)) {
     return m;
   }
-  let funcs: parser.FuncDecl[] = [];
+  let funcs: ast.FuncDecl[] = [];
   for k in 0..m.funcs.len() {
     let f = m.funcs[k];
     if (!is_c_library(f.import_iface)) {
@@ -1083,8 +1084,8 @@ pub function native_imports(m: parser.Module, target: string, shared: boolean): 
       let gen = parser.parse_module(lexer.tokenize(c_import_body(f, k, m.structs, target.starts_with("arm64"))));
       let body = gen.funcs[0];
       let stub = gen.funcs[1];
-      funcs = funcs.append(parser.FuncDecl { ...f, body: body.body, import_iface: "", import_wit: "", import_weak: false });
-      funcs = funcs.append(parser.FuncDecl { ...stub, module: f.module, stdlib: f.stdlib, line: f.line, col: f.col });
+      funcs = funcs.append(ast.FuncDecl { ...f, body: body.body, import_iface: "", import_wit: "", import_weak: false });
+      funcs = funcs.append(ast.FuncDecl { ...stub, module: f.module, stdlib: f.stdlib, line: f.line, col: f.col });
     }
   }
   return parser.Module { ...m, funcs: funcs };
@@ -1093,7 +1094,7 @@ pub function native_imports(m: parser.Module, target: string, shared: boolean): 
 // A JNI method from @jni(class, declaration). The declaration is Java:
 // "[static] result name(type, ...)". `symbol` is the JNI symbol of the
 // generated wrapper that calls `func`.
-struct JniMethod { func: parser.FuncDecl, class: string, superclass: string, interfaces: string[], is_static: boolean, result: string, name: string, types: string[], params: string[], symbol: string }
+struct JniMethod { func: ast.FuncDecl, class: string, superclass: string, interfaces: string[], is_static: boolean, result: string, name: string, types: string[], params: string[], symbol: string }
 
 // The class argument of @jni: a class name, with "extends S" and
 // "implements A, B" after it as a Java class head has them. `superclass` is
@@ -1232,7 +1233,7 @@ function jni_mangle(s: string): string {
   return out;
 }
 
-function jni_bad(f: parser.FuncDecl, why: string): (JniMethod, string) {
+function jni_bad(f: ast.FuncDecl, why: string): (JniMethod, string) {
   let none: string[] = [];
   return (JniMethod { func: f, class: "", superclass: "", interfaces: none, is_static: false, result: "", name: "", types: none, params: none, symbol: "" }, "@jni " + f.name + ": " + why);
 }
@@ -1270,7 +1271,7 @@ function java_decl(class: string, decl: string): JavaDecl {
 }
 
 // Why the Fern signature of `f` does not fit the Java declaration `jd`, or "".
-function jni_signature_refusal(f: parser.FuncDecl, jd: JavaDecl): string {
+function jni_signature_refusal(f: ast.FuncDecl, jd: JavaDecl): string {
   if (f.params.len() != jd.types.len() + 2) {
     return "it takes the JNIEnv*, the jobject or jclass and " + util.i32_to_string(jd.types.len()) + " arguments, so it needs " + util.i32_to_string(jd.types.len() + 2) + " parameters (it has " + util.i32_to_string(f.params.len()) + ")";
   }
@@ -1295,7 +1296,7 @@ function jni_signature_refusal(f: parser.FuncDecl, jd: JavaDecl): string {
 
 // The JNI method of `f`, or a refusal: the Java declaration must parse, and
 // each Fern type must have the width of its Java type.
-function jni_method(f: parser.FuncDecl, class_text: string, decl: string): (JniMethod, string) {
+function jni_method(f: ast.FuncDecl, class_text: string, decl: string): (JniMethod, string) {
   let head = java_class_head(class_text);
   if (!head.ok) {
     return jni_bad(f, "the class \"" + class_text + "\" is not \"name [extends class] [implements interface, ...]\"");
@@ -1424,7 +1425,7 @@ pub function jni_wrappers(m: parser.Module, methods: JniMethod[]): parser.Module
   for i in 0..gen.funcs.len() {
     let g = gen.funcs[i];
     let f = methods[i].func;
-    funcs = funcs.append(parser.FuncDecl { ...g, module: f.module, stdlib: f.stdlib, line: f.line, col: f.col });
+    funcs = funcs.append(ast.FuncDecl { ...g, module: f.module, stdlib: f.stdlib, line: f.line, col: f.col });
   }
   return parser.Module { ...m, funcs: funcs, exports: exports };
 }
@@ -1595,7 +1596,7 @@ function jni_width(t: string): boolean {
 // A JNI method named Java_* takes the JNIEnv* and a jobject or jclass, then
 // its arguments. The JVM passes a 32-bit jint in a 64-bit register with
 // undefined upper bits, so each type must have the width of its JNI type.
-function jni_export_refusal(f: parser.FuncDecl): string {
+function jni_export_refusal(f: ast.FuncDecl): string {
   if (!f.name.starts_with("Java_")) {
     return "";
   }
@@ -1690,7 +1691,7 @@ pub function freestanding_exports(merged: parser.Module, names: string[], arm64:
 // from more than one thread. The entry of a `@norc` function is `unshared`:
 // that function touches no heap, so the entry takes no lock and leaves the
 // state of the thread that holds the heap alone.
-function export_entry(f: parser.FuncDecl, name: string, harden: boolean, locked: boolean, unshared: boolean): string {
+function export_entry(f: ast.FuncDecl, name: string, harden: boolean, locked: boolean, unshared: boolean): string {
   let ints: string[] = ["%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9"];
   let srcs: string[] = [];
   let ni = 0;
@@ -1751,7 +1752,7 @@ function export_arg(src: string, t: string): string {
   return load;
 }
 
-function export_entry_arm64(f: parser.FuncDecl, name: string, harden: boolean, locked: boolean, unshared: boolean): string {
+function export_entry_arm64(f: ast.FuncDecl, name: string, harden: boolean, locked: boolean, unshared: boolean): string {
   let srcs: string[] = [];
   let ni = 0;
   let nf = 0;

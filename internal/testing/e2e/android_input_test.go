@@ -20,7 +20,7 @@ func androidSource(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return src
+	return e2eharness.StdlibAsProgram(t, src)
 }
 
 // A step that asks for the next frame between a vsync and its Vsync event

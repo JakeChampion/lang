@@ -4432,17 +4432,6 @@ compare both; `-h`, which succeeds on a broken link, is compared with `-v` in
 full. `chown.fern` fills the clause from the `lstat` it already did, which is
 the link's real ownership.
 
-**`chgrp --from=` and `chgrp`'s refusal of `(gid_t) -1` are 9.10 behaviour that
-9.1 does not have, and neither is in the corpus.** Measured on both: 9.1's
-chgrp answers `unrecognized option '--from='` and accepts `4294967295` as a
-gid, where 9.10 takes the option and answers `invalid group: '4294967295'`.
-chgrp reached GNU's shared `parse_user_spec` somewhere between the two. The
-corpus was held to "9.4 or newer" when these were written, and a case could
-only assert what every version in that range did, so the two are implemented
-to 9.10 and left uncompared. Now that the corpus names one version they could
-be compared instead; nothing has needed it yet. `chown` is unaffected
-— it has had both since long before 9.1, and its cases cover them.
-
 **Three rm paths are outside the corpus.** `--one-file-system` and
 `--preserve-root=all` only act across a mount point and the harness cannot
 mount one, so they stand in the corpus as the inert invocations that prove

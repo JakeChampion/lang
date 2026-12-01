@@ -19,7 +19,7 @@ per-function type overlay, the shared signature seed, loop context:
 ```
 struct BState { name: string, blocks: SBlock[], cur: SBlock,
                 var_names: string[], var_vals: i32[],
-                structs: parser.StructDecl[], vt_names: string[],
+                structs: ast.StructDecl[], vt_names: string[],
                 vt_types: string[], seed: Seed, lc: LoopCtx, ... }
 ```
 

@@ -10,6 +10,7 @@ import (
 const lspReferenceOptionProbe = `import "./lspquery";
 import "./lsprefs";
 import "./parser";
+import "./ast";
 import "./lexer";
 import "./util";
 import "./drivers/rundriver";
@@ -18,7 +19,7 @@ function main():i32 {
  let source=rundriver.read_stdin("reference_probe");
  let parsed=parser.parse_module(lexer.tokenize(source));
  let av=args();
- let mod=if(av.len()>3){parser.Module{...parsed,funcs:parsed.funcs.with(0,parser.FuncDecl{...parsed.funcs[0],line:0,col:0})}}else{parsed};
+ let mod=if(av.len()>3){parser.Module{...parsed,funcs:parsed.funcs.with(0,ast.FuncDecl{...parsed.funcs[0],line:0,col:0})}}else{parsed};
  let p=lspquery.viewed(lspquery.program(mod,mod,[],[source]));
  let refs=lsprefs.references(p,util.digits_to_i32(av[1]),util.digits_to_i32(av[2]));
  print(refs.len());

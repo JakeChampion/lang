@@ -1528,13 +1528,16 @@ function utf8_bracket(p0: P): (P, i32) {
   return cps_node(p, s);
 }
 
-// In glibc a range takes two ASCII ends. An end outside ASCII has no place
-// in the collation order of C.UTF-8. In gnulib an end is any character. The
-// flag tells whether the item makes the regex read characters: a class, a
-// range, or a byte outside ASCII.
+// In glibc each end of a range is one byte, and the range holds the code
+// points from the value of the first byte to the value of the second. A
+// character of two bytes or more has no place in the collation order of
+// C.UTF-8. In gnulib an end is any character. The flag tells whether the
+// item makes the regex read characters: a class, a range, or a byte outside
+// ASCII.
 // fern-lint: allow cyclomatic-complexity
 function utf8_bracket_one(p0: P, s: i32[]): (P, i32[], boolean) {
   let p = p0;
+  let lo_at = p.i;
   let lo = utf8_item(p, p.i);
   if (lo.err.len() > 0) {
     return (fail(p, lo.err), s, false);
@@ -1552,7 +1555,8 @@ function utf8_bracket_one(p0: P, s: i32[]): (P, i32[], boolean) {
   if (lo.cp == -2 || lo.equiv) {
     return (fail(p, err_erange()), s, false);
   }
-  let hi = utf8_item(p, p.i + 1);
+  let hi_at = p.i + 1;
+  let hi = utf8_item(p, hi_at);
   if (hi.err.len() > 0) {
     return (fail(p, hi.err), s, false);
   }
@@ -1564,20 +1568,37 @@ function utf8_bracket_one(p0: P, s: i32[]): (P, i32[], boolean) {
   if (hi.cp == -2 || hi.equiv) {
     return (fail(p, err_erange()), s, false);
   }
-  if (lo.cp < 0 || hi.cp < 0 || !p.gnulib && (lo.cp >= 128 || hi.cp >= 128)) {
+  let first = range_end(p, lo, lo_at);
+  let last = range_end(p, hi, hi_at);
+  if (first < 0 || last < 0) {
     return (fail(p, err_ecollate()), s, false);
   }
-  if (p.no_empty && lo.cp > hi.cp) {
+  if (p.no_empty && first > last) {
     return (fail(p, err_erange()), s, false);
   }
-  p = P { ...p, i: hi.next, vague: p.vague || !(lo.cp >= 48 && hi.cp <= 57) };
+  p = P { ...p, i: hi.next, vague: p.vague || !(first >= 48 && last <= 57) };
   if (byte_at(p, p.i) == 45 && byte_at(p, p.i + 1) != 93 && byte_at(p, p.i + 1) >= 0) {
     return (fail(p, err_erange()), s, false);
   }
-  if (lo.cp > hi.cp) {
+  if (first > last) {
     return (p, s, true);
   }
-  return (p, cps_union(s, [lo.cp, hi.cp]), true);
+  return (p, cps_union(s, [first, last]), true);
+}
+
+// The place of a range end in the order of the regex library, or -1 when
+// it has none. `at` is the offset of the item in the pattern.
+function range_end(p: P, item: UItem, at: i32): i32 {
+  if (p.gnulib) {
+    return item.cp;
+  }
+  if (item.cp == -1) {
+    return byte_at(p, at);
+  }
+  if (item.cp >= 128) {
+    return -1;
+  }
+  return item.cp;
 }
 
 // utf8_word_at tells whether the byte k of UTF-8 text belongs to a word for

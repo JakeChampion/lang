@@ -10,6 +10,7 @@ import "./ir";
 import "./physicalbody";
 import "./lift";
 import "./parser";
+import "./ast";
 import "./returninfer";
 import "./astpasses";
 import "./platforms";
@@ -385,7 +386,7 @@ function unmarked(keys: string[], marks: boolean[]): string[] {
   return out;
 }
 
-struct Inference { built: semsource.Built, rows: Rows, records: parser.StructDecl[], structs: irtables.StructTab }
+struct Inference { built: semsource.Built, rows: Rows, records: ast.StructDecl[], structs: irtables.StructTab }
 
 function lowers_whole_module(built: semsource.Built, keep: boolean[]): boolean {
   for i in 0..keep.len() {
@@ -451,8 +452,8 @@ function produced_rows(mod: parser.Module, structs: irtables.StructTab, opts: se
   return inf;
 }
 
-function instance_records(built: semsource.Built): parser.StructDecl[] {
-  let out: parser.StructDecl[] = [];
+function instance_records(built: semsource.Built): ast.StructDecl[] {
+  let out: ast.StructDecl[] = [];
   let names: string[] = [];
   for p in util.append_all(built.decls, built.instances) {
     for rec in p.func.records.list {
@@ -460,11 +461,11 @@ function instance_records(built: semsource.Built): parser.StructDecl[] {
         let name = ssasem.type_key(rec.ty);
         if (r.args.len() > 0 && !semtypes.is_env(rec.ty) && util.index_of_str(names, name) < 0) {
           names = names.append(name);
-          let fields: parser.StructFieldDecl[] = [];
+          let fields: ast.StructFieldDecl[] = [];
           for fl in rec.fields {
             fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
           }
-          out = out.append(parser.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
+          out = out.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
         }
       }
     }
@@ -474,16 +475,16 @@ function instance_records(built: semsource.Built): parser.StructDecl[] {
 
 // The declarations of the records whose fields are laid out as their parts,
 // to stand in for the module's own.
-function laid_decls(structs: irtables.StructTab, built: semsource.Built): parser.StructDecl[] {
-  let out: parser.StructDecl[] = [];
+function laid_decls(structs: irtables.StructTab, built: semsource.Built): ast.StructDecl[] {
+  let out: ast.StructDecl[] = [];
   for rec in built.laid {
-    let fields: parser.StructFieldDecl[] = [];
+    let fields: ast.StructFieldDecl[] = [];
     for fl in rec.fields {
       fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
     }
     let at = irtables.decl_index_of(structs, ssasem.type_key(rec.ty));
     if (at >= 0) {
-      out = out.append(parser.StructDecl { ...structs.decls[at], fields: fields });
+      out = out.append(ast.StructDecl { ...structs.decls[at], fields: fields });
     }
   }
   return out;
@@ -491,8 +492,8 @@ function laid_decls(structs: irtables.StructTab, built: semsource.Built): parser
 
 // The declarations of the variants whose narrow fields share one word, to
 // stand in for the module's own at the same index.
-function packed_decls(structs: irtables.StructTab, built: semsource.Built): parser.StructDecl[] {
-  let out: parser.StructDecl[] = [];
+function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.StructDecl[] {
+  let out: ast.StructDecl[] = [];
   let seen = util.name_index([]);
   for p in util.append_all(built.decls, built.instances) {
     for e in p.func.enums {
@@ -503,19 +504,19 @@ function packed_decls(structs: irtables.StructTab, built: semsource.Built): pars
           continue;
         }
         seen = seen.added(shape);
-        let fields: parser.StructFieldDecl[] = [];
+        let fields: ast.StructFieldDecl[] = [];
         for fl in v.fields {
           fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
         }
-        out = out.append(parser.StructDecl { ...structs.decls[at], fields: fields });
+        out = out.append(ast.StructDecl { ...structs.decls[at], fields: fields });
       }
     }
   }
   return out;
 }
 
-function instance_variants(built: semsource.Built): parser.StructDecl[] {
-  let out: parser.StructDecl[] = [];
+function instance_variants(built: semsource.Built): ast.StructDecl[] {
+  let out: ast.StructDecl[] = [];
   let names: string[] = [];
   for p in util.append_all(built.decls, built.instances) {
     for e in p.func.enums {
@@ -528,11 +529,11 @@ function instance_variants(built: semsource.Built): parser.StructDecl[] {
           continue;
         }
         names = names.append(name);
-        let fields: parser.StructFieldDecl[] = [];
+        let fields: ast.StructFieldDecl[] = [];
         for fl in v.fields {
           fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
         }
-        out = out.append(parser.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: ssasem.type_key(e.ty), must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
+        out = out.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: ssasem.type_key(e.ty), must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
       }
     }
   }
@@ -855,10 +856,10 @@ pub function runtime_bodies(src: string): irtables.Lowered[] {
   return runtime_lowering(src).bodies;
 }
 
-function unpositioned(structs: parser.StructDecl[]): parser.StructDecl[] {
-  let out: parser.StructDecl[] = [];
+function unpositioned(structs: ast.StructDecl[]): ast.StructDecl[] {
+  let out: ast.StructDecl[] = [];
   for i in 0..structs.len() {
-    out = out.append(parser.StructDecl { ...structs[i], line: 0, col: 0 });
+    out = out.append(ast.StructDecl { ...structs[i], line: 0, col: 0 });
   }
   return out;
 }
