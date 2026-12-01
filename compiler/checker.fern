@@ -3543,6 +3543,28 @@ function (s: Scope) array_recv_method(field: string, view: boolean): Option[Meth
   return None;
 }
 
+// The declared receiver of method `field` when no visible array or slice
+// method of that name takes `recv`. None when one takes it, or none exists.
+function (s: Scope) array_receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, field: string, view: boolean): Option[string] {
+  let declared: Option[string] = None;
+  let i = s.methods.names.chain(field);
+  while (i >= 0) {
+    let method = s.methods.methods[i];
+    if (method.name == field && array_receiver_matches(method.receiver_type, view) && s.method_visible(method)) {
+      let rb = receiver_binding(method, [], recv, s);
+      let want = type_from_ref_subst(parser.parse_type_ref(method.receiver_type), rb.names, rb.types, s.type_names());
+      if (is_unknown(want) || bound_arg_accepts(obj, recv, want, s)) {
+        return None;
+      }
+      if (declared.is_none()) {
+        declared = Some(method.receiver_type);
+      }
+    }
+    i = s.methods.names.next[i];
+  }
+  return declared;
+}
+
 function (s: Scope) array_method_ret_type(c: ast.ExprCall, recv_ty: typeinfo.Type, field: string): typeinfo.Type {
   match (recv_ty) {
     typeinfo.TypeArray(array) => {
@@ -15777,7 +15799,9 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         avk = 1;
       }
       out = util.append_diags(out, inherent_tie_diags(mfa, "", avk, s));
-      if let Some(asig) = s.array_recv_method(mfa.field, ar.view) {
+      if let Some(declared) = s.array_receiver_mismatch(mfa.obj, recv, mfa.field, ar.view) {
+        out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on " + type_label(recv) + " — \"" + mfa.field + "\" is declared for " + declared, mfa.line, mfa.col + 1));
+      } else if let Some(asig) = s.array_recv_method(mfa.field, ar.view) {
         out = util.append_diags(out, uninferred_method_diags(c, arr_label, mfa.field, asig, s));
         if (c.args.len() == asig.param_types.len()) {
           out = util.append_diags(out, method_arg_diags(c, mfa.field, asig, recv, s));
@@ -19342,20 +19366,6 @@ function list_type_elem(t: string): Option[string] {
   return None;
 }
 
-// A method dispatches on the element type of an array or slice receiver, so
-// that element cannot be an array or a slice itself.
-function nested_receiver_diags(fd: parser.FuncDecl): util.Diag[] {
-  let rt = fd.receiver_type;
-  let Some(elem) = list_type_elem(rt) else {
-    return [];
-  };
-  if (list_type_elem(elem).is_none()) {
-    return [];
-  }
-  let (kind, spelled) = if (rt.ends_with("[]")) { ("array", "T[]") } else { ("slice", "[T]") };
-  return [dg_at("E021", kind + "-receiver method cannot take a nested array/slice element (" + rt + "); make the receiver element-polymorphic (e.g. `(xs: " + spelled + ")`) or take the " + kind + " as a plain parameter", fd.line, fd.col)];
-}
-
 function receiver_type_ok(rt: string, mod: parser.Module): boolean {
   if (rt.len() == 0) {
     return true;
@@ -20203,8 +20213,6 @@ function collect_decl_diags(mod: parser.Module): util.Diag[] {
     }
     if (f2.receiver_name.len() > 0 && !receiver_type_ok(f2.receiver_type, mod)) {
       out = out.append(dg_at("E021", "method receiver type must be a struct, enum, array, slice, tuple, or built-in type, got " + util.base_type_name(f2.receiver_type), f2.line, f2.col));
-    } else if (f2.receiver_name.len() > 0) {
-      out = util.append_diags(out, nested_receiver_diags(f2));
     }
   }
   out = util.append_diags(out, trait_redeclared_diags(mod));
