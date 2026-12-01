@@ -11,7 +11,7 @@ function run_pipeline(src: string): interp.Value {
   let folded = constfold.fold_module(mod);
   let mt = checker.check_module(folded);
   if (!mt.all_well_typed) {
-    return interp.VErr { msg: "pipeline: program does not type-check", abort: false };
+    return interp.VErr(interp.VErr { msg: "pipeline: program does not type-check", abort: false });
   }
   return interp.eval_module(folded);
 }
