@@ -278,13 +278,12 @@ standalone pass to gain init-expression type inference — tracked
 separately, not a correctness hazard for the common annotated / literal
 forms.
 
-The enclosing-scope half of `E049` (#8440) is in both checkers. The
-self-host's (`e049_cell_stores`) judges the variable's DECLARED type, where
-native judges the stored value's; a value is assignable to the slot, so a
-declared type that reaches no function holds none, and both refuse the same
-spellings in `conformance/cases/diag_e049_enclosing_cycle`. An unannotated
-`let` is typed only when its initialiser is a closure literal, the same
-under-approximation as the paragraph above.
+The enclosing-scope half of `E049` (#8440) is `e049_cell_stores` in the
+self-host checker. Only the self-host checker implements E049 (#16331). It
+judges the DECLARED type of the variable. A declared type that reaches no
+function holds no function. An unannotated `let` is typed only when its
+initialiser is a closure literal, the same under-approximation as the
+paragraph above.
 
 ## Related
 
