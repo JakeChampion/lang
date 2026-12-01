@@ -5,6 +5,7 @@ import "std/i64";
 import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/ld";
+import "std/errno";
 
 struct Operand { v: ld.LD, width: i32, prec: i32 }
 
@@ -1114,7 +1115,7 @@ function emit_term(own o: io_buffered.BufWriter, b: Block, f: Fmt, v: ld.LD): (i
 
 function write_overflow(own o: io_buffered.BufWriter): void {
   gnu.finish(o);
-  gnu.error("write error: " + gnu.eoverflow_text());
+  gnu.error("write error: " + errno.text(errno.EOVERFLOW));
   exit(1);
 }
 

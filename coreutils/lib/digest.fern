@@ -6,6 +6,7 @@ import "std/hex";
 import "std/base64";
 import "std/io_buffered";
 import "./gnu";
+import "std/errno";
 
 pub struct Algo { name: string, tag: string, bits: i32, kind: i32, variable: boolean, fam: i32, rfc: string }
 
@@ -1029,7 +1030,7 @@ pub function parse_bits_value(v: string): i32 {
       j += 1;
     }
     if (nd > 0 && j == v.len()) {
-      gnu.error("invalid length: " + gnu.quote(v) + ": " + gnu.eoverflow_text());
+      gnu.error("invalid length: " + gnu.quote(v) + ": " + errno.text(errno.EOVERFLOW));
       exit(1);
     }
   }

@@ -1,4 +1,5 @@
 import "./lib/gnu";
+import "std/errno";
 
 function help_text(): string {
   let out = "";
@@ -195,9 +196,9 @@ pub function main(): i32 {
   return 126;
 }
 
-function fail_exec(cmd: string, errno: i32): void {
-  gnu.error(gnu.quote(cmd) + ": " + gnu.exec_errno_text(errno));
-  if (errno == 2) {
+function fail_exec(cmd: string, code: i32): void {
+  gnu.error(gnu.quote(cmd) + ": " + errno.host_text(code));
+  if (code == 2) {
     exit(127);
   }
   exit(126);

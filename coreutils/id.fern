@@ -4,6 +4,7 @@ import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/pwdb";
 import "./lib/selinux";
+import "std/errno";
 
 function opt_context(): i32 {
   return 1;
@@ -98,7 +99,7 @@ function operand_uid(spec: string): Result[i64, string] {
     return Err("");
   }
   if (exceeds_ulong(spec, sig, i)) {
-    return Err(gnu.erange_text());
+    return Err(errno.text(errno.ERANGE));
   }
   if (i < spec.len() || i - sig > 10) {
     return Err("");

@@ -211,7 +211,7 @@ function darwin_slash_refusal(cfg: Cfg, src: string, path: string): Option[IoErr
       }
     }
   }
-  return Some(Other(src, gnu.exec_errno_text(20), errno.ENOTDIR));
+  return Some(Other(src, errno.text(errno.ENOTDIR), errno.ENOTDIR));
 }
 
 function ends_in_slash(p: string): boolean {

@@ -1055,7 +1055,7 @@ function depth_arg(own ps0: Parser, name: string): (i32, Parser) {
   }
   let v = decimal(a, 0, a.len(), 2147483647i64);
   if (v == -2i64) {
-    fail(a + ": " + gnu.erange_text());
+    fail(a + ": " + errno.text(errno.ERANGE));
   }
   if (v < 0i64) {
     fail("Expected a positive decimal integer argument to " + name + ", but got " + q(a));
@@ -1510,7 +1510,7 @@ function numeric_account_id(a: string, group: boolean): i64 {
   }
   let v = decimal(a, 0, end, 2147483647i64);
   if (v < 0i64) {
-    fail(a + ": " + gnu.erange_text());
+    fail(a + ": " + errno.text(errno.ERANGE));
   }
   return v;
 }
@@ -4451,7 +4451,7 @@ function exec_dir(e: Ent): (string, string) {
 function exec_outcome(own r: Run, spec: cmdline.Spec, cmd: string, res: cmdline.Outcome): Run {
   if (res.errno != 0) {
     let keep = r.status;
-    let r1 = report(r, q(cmd) + ": " + gnu.exec_errno_text(res.errno));
+    let r1 = report(r, q(cmd) + ": " + errno.host_text(res.errno));
     return Run { ...r1, status: if (spec.plus) { 1 } else { keep } };
   }
   if (res.signal != 0) {

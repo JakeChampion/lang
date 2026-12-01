@@ -4,6 +4,7 @@ import "std/i64";
 import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/bre";
+import "std/errno";
 
 function opt_header(): i32 {
   return 1;
@@ -234,10 +235,10 @@ function number_option(value: string, what: string, min: i64, max: i64, min_rang
     return out;
   }
   if (range) {
-    gnu.error("invalid " + what + ": " + gnu.quote(value) + ": " + gnu.erange_text());
+    gnu.error("invalid " + what + ": " + gnu.quote(value) + ": " + errno.text(errno.ERANGE));
     exit(1);
   }
-  gnu.error("invalid " + what + ": " + gnu.quote(value) + ": " + gnu.eoverflow_text());
+  gnu.error("invalid " + what + ": " + gnu.quote(value) + ": " + errno.text(errno.EOVERFLOW));
   exit(1);
   return out;
 }

@@ -249,7 +249,7 @@ function parse_size(text: string): Size {
   }
   let p = parse_len(rest);
   if (p.status == st_overflow()) {
-    gnu.error("Invalid number: " + gnu.quote(rest) + ": " + gnu.eoverflow_text());
+    gnu.error("Invalid number: " + gnu.quote(rest) + ": " + errno.text(errno.EOVERFLOW));
     exit(1);
   }
   if (p.status == st_invalid()) {

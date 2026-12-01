@@ -161,6 +161,38 @@ func TestStdErrnoFromHostMatches(t *testing.T) {
 	}
 }
 
+func TestStdErrnoTextsMatch(t *testing.T) {
+	b, err := literate.ReadFile("../../stdlib/std/errno.fern")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	texts := map[string][]string{
+		Linux:  fernStrings(t, src, "__texts"),
+		Darwin: fernStrings(t, src, "__darwin_texts"),
+	}
+	for os, rows := range texts {
+		if len(rows) != len(Table) {
+			t.Fatalf("std/errno has %d texts for %s, Table has %d rows — regenerate with `go run ./internal/tables/strerror/gen_selfhost_lists`", len(rows), os, len(Table))
+		}
+		for i, e := range Table {
+			if want := e.TextFor(os); rows[i] != want {
+				t.Errorf("row %d (%s) on %s: std/errno says %q, Table says %q", i, e.Name, os, rows[i], want)
+			}
+		}
+	}
+	m := regexp.MustCompile(`(?s)if \(darwin\) \{\s*return "([^"]*)" \+ n\.to_string\(\);\s*\}\s*return "([^"]*)" \+ n\.to_string\(\);`).FindStringSubmatch(src)
+	if m == nil {
+		t.Fatal("no unknown-error text found in std/errno — the extraction pattern has gone stale")
+	}
+	if m[1] != DarwinUnknownPrefix {
+		t.Errorf("std/errno says %q on darwin, Go says %q", m[1], DarwinUnknownPrefix)
+	}
+	if m[2] != UnknownPrefix {
+		t.Errorf("std/errno says %q off darwin, Go says %q", m[2], UnknownPrefix)
+	}
+}
+
 func TestSelfHostUnknownPrefixMatches(t *testing.T) {
 	src := readSelfHost(t)
 	m := regexp.MustCompile(`(?s)pub function strerror_unknown_prefix\(t: string\): string \{.*?if \(t == "arm64-darwin"\) \{\s*return "([^"]*)";\s*\}\s*return "([^"]*)";`).FindStringSubmatch(src)

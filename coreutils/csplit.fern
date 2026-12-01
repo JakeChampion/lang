@@ -3,6 +3,7 @@ import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/bre";
+import "std/errno";
 
 function opt_digits(): i32 {
   return 1;
@@ -442,15 +443,15 @@ function digits_value(s: string): i32 {
     exit(1);
   }
   if (over) {
-    gnu.error(bad + ": " + gnu.eoverflow_text());
+    gnu.error(bad + ": " + errno.text(errno.EOVERFLOW));
     exit(1);
   }
   if (neg && v > 0 as i64) {
-    gnu.error(bad + ": " + gnu.eoverflow_text());
+    gnu.error(bad + ": " + errno.text(errno.EOVERFLOW));
     exit(1);
   }
   if (v > 2147483647 as i64) {
-    gnu.error(bad + ": " + gnu.eoverflow_text());
+    gnu.error(bad + ": " + errno.text(errno.EOVERFLOW));
     exit(1);
   }
   return v as i32;

@@ -5,6 +5,7 @@ import "./lib/gnu";
 import "./lib/duration";
 import "./lib/ld";
 import "./lib/signals";
+import "std/errno";
 
 function opt_preserve(): i32 {
   return 1;
@@ -200,9 +201,9 @@ function send(pid: i32, sig: i32): void {
 }
 
 function run_child(cmd: string, argv: string[]): void {
-  let errno = gnu.exec_command(cmd, argv, environ());
-  gnu.error("failed to run command " + gnu.quote(cmd) + ": " + gnu.exec_errno_text(errno));
-  if (errno == 2) {
+  let code = gnu.exec_command(cmd, argv, environ());
+  gnu.error("failed to run command " + gnu.quote(cmd) + ": " + errno.host_text(code));
+  if (code == 2) {
     exit(127);
   }
   exit(126);
@@ -288,7 +289,7 @@ pub function main(): i32 {
 
   let cpid = proc_fork();
   if (cpid < 0) {
-    gnu.error("fork system call failed: " + gnu.exec_errno_text(-cpid));
+    gnu.error("fork system call failed: " + errno.host_text(-cpid));
     return status_canceled();
   }
   if (cpid == 0) {
@@ -311,11 +312,11 @@ function supervise(f: ld.Format, cfg: Cfg, wait_for: ld.LD, cmd: string, cpid: i
   let w = Watch { tpid: 0, timer_sig: cfg.sig, kill_after: cfg.kill_after, timed_out: false };
   if (!wait_for.is_zero()) {
     if (target_os() == "darwin" && over_setitimer_bound(f, wait_for)) {
-      gnu.error("warning: setitimer: " + gnu.exec_errno_text(22));
+      gnu.error("warning: setitimer: " + errno.text(errno.EINVAL));
     } else {
       let tpid = fork_timer(f, wait_for, fwd);
       if (tpid < 0) {
-        gnu.error("fork system call failed: " + gnu.exec_errno_text(-tpid));
+        gnu.error("fork system call failed: " + errno.host_text(-tpid));
         return status_canceled();
       }
       w = Watch { ...w, tpid: tpid };

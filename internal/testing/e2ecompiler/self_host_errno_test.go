@@ -155,3 +155,68 @@ func TestSelfHostErrnoOf(t *testing.T) {
 		assertBalancedCensus(t, stderr)
 	})
 }
+
+const errnoTextSource = `import "std/errno";
+
+function main(): i32 {
+    print(errno.text(errno.ETXTBSY));
+    print(errno.text(errno.ENAMETOOLONG));
+    print(errno.text(errno.ENODATA));
+    print(errno.text(errno.EOPNOTSUPP));
+    print(errno.text(errno.ENOTRECOVERABLE));
+    print(errno.text(0));
+    print(errno.text(4095));
+    print(errno.host_text(4095));
+    let enoent = 2;
+    if (target_os() == "wasi") {
+        enoent = 44;
+    }
+    print(errno.host_text(enoent));
+    if (errno.text(errno.from_host(enoent)) != errno.host_text(enoent)) { return 1; }
+    return 0;
+}
+`
+
+const errnoTextWant = `Text file busy
+File name too long
+No data available
+Operation not supported
+State not recoverable
+Unknown error 0
+Unknown error 4095
+Unknown error 4095
+No such file or directory
+`
+
+func TestSelfHostErrnoText(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(errnoTextSource), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("interp", func(t *testing.T) {
+		runErrnoProgramWant(t, exec.Command(buildLangBinForInterp(t), "-interp", src), errnoTextWant)
+	})
+	cli := buildSelfHostCLI(t)
+	t.Run("selfhost-interp", func(t *testing.T) {
+		runErrnoProgramWant(t, runX86_64Bin(cli.runner, cli.bin, "-interp", src, cli.stdlib), errnoTextWant)
+	})
+	t.Run("x86-64-linux", func(t *testing.T) {
+		_, stderr := runErrnoProgramWant(t, runX86_64Bin(cli.runner, cli.x86Binary(t, src, "FERN_LEAKCHECK=1")), errnoTextWant)
+		assertBalancedCensus(t, stderr)
+	})
+	t.Run("arm64-linux", func(t *testing.T) {
+		_, qemu := arm64Tooling(t)
+		_, stderr := runErrnoProgramWant(t, runArm64Bin(qemu, cli.arm64Binary(t, src, "FERN_LEAKCHECK=1")), errnoTextWant)
+		assertBalancedCensus(t, stderr)
+	})
+	t.Run("wasm32-wasi-preview1", func(t *testing.T) {
+		wat := cli.emit(t, src, "wasm32-wasi", "FERN_LEAKCHECK=1")
+		_, stderr := runErrnoProgramWant(t, exec.Command(e2eharness.Wasmtime(t), "run", wat), errnoTextWant)
+		assertBalancedCensus(t, stderr)
+	})
+	t.Run("wasm32-wasi-preview2", func(t *testing.T) {
+		comp := cli.wasmComponent(t, src, "FERN_LEAKCHECK=1")
+		_, stderr := runErrnoProgramWant(t, exec.Command(e2eharness.Wasmtime(t), "run", comp), errnoTextWant)
+		assertBalancedCensus(t, stderr)
+	})
+}

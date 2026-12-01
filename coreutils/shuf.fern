@@ -2,6 +2,7 @@ import "std/array";
 import "std/u64";
 import "std/io_buffered";
 import "./lib/gnu";
+import "std/errno";
 
 function opt_echo(): i32 {
   return 1;
@@ -288,7 +289,7 @@ function scan_u64(text: string, from: i32): Scan {
 function range_fatal(text: string, over: boolean): void {
   let msg = "invalid input range: " + gnu.quote(text);
   if (over) {
-    msg = msg + ": " + gnu.eoverflow_text();
+    msg = msg + ": " + errno.text(errno.EOVERFLOW);
   }
   gnu.error(msg);
   exit(1);

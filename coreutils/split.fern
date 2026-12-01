@@ -6,6 +6,7 @@ import "./lib/gnu";
 import "./lib/signals";
 import "std/rand";
 import "std/signal";
+import "std/errno";
 
 function opt_bytes(): i32 {
   return 1;
@@ -228,18 +229,18 @@ function suffix_length_operand(value: string): i32 {
   let r: (u64, i32) = gnu.parse_number(value);
   if (gnu.count_malformed(r.1)) {
     if (negated_number(value)) {
-      gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + gnu.eoverflow_text());
+      gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + errno.text(errno.EOVERFLOW));
       exit(1);
     }
     gnu.error("invalid suffix length: " + gnu.quote(value));
     exit(1);
   }
   if (gnu.count_overflow(r.1)) {
-    gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + gnu.eoverflow_text());
+    gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + errno.text(errno.EOVERFLOW));
     exit(1);
   }
   if (r.0 > 1000000 as u64) {
-    gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + gnu.eoverflow_text());
+    gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + errno.text(errno.EOVERFLOW));
     exit(1);
   }
   return r.0 as i32;
@@ -1271,15 +1272,15 @@ function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Pie
     exit(127);
   }
   if (pid < 0) {
-    fail(so, "fork system call failed: " + gnu.exec_errno_text(-pid), 1);
+    fail(so, "fork system call failed: " + errno.host_text(-pid), 1);
   }
   p.r.close();
   ep.w.close();
-  let errno = exec_errno(ep.r);
+  let code = exec_errno(ep.r);
   ep.r.close();
-  if (errno != 0) {
+  if (code != 0) {
     proc_waitpid_status(pid);
-    fail(so, "failed to run command: \"" + prog + " -c " + s.command + "\": " + gnu.exec_errno_text(errno), 1);
+    fail(so, "failed to run command: \"" + prog + " -c " + s.command + "\": " + errno.host_text(code), 1);
   }
   return Piece { w: p.w, pid: pid };
 }
@@ -1337,7 +1338,7 @@ function piece_wait(s: Settings, so: io_buffered.BufWriter, name: string, pid: i
 function reap(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): void {
   let st = proc_waitpid_status(pid);
   if (st < 0) {
-    fail(so, "waiting for child process: " + gnu.exec_errno_text(-st), 1);
+    fail(so, "waiting for child process: " + errno.host_text(-st), 1);
   }
   let sig = st & 127;
   if (sig != 0 && sig != sig_pipe()) {

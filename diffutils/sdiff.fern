@@ -1,6 +1,7 @@
 import "std/rand";
 import "../coreutils/lib/gnu";
 import "diff";
+import "std/errno";
 
 const EXIT_TROUBLE: i32 = 2;
 
@@ -186,7 +187,7 @@ function side_by_side(cfg: Cfg, ops: string[]): i32 {
     return diff.run_diff(argv);
   }
   if (target_os() == "wasi") {
-    gnu.error(program(cfg) + ": " + gnu.exec_errno_text(38));
+    gnu.error(program(cfg) + ": " + errno.text(errno.ENOSYS));
     return EXIT_TROUBLE;
   } else {
     return exec_program(cfg, argv);
@@ -195,7 +196,7 @@ function side_by_side(cfg: Cfg, ops: string[]): i32 {
 
 function exec_program(cfg: Cfg, argv: string[]): i32 {
   let rc = gnu.exec_command(program(cfg), argv, environ());
-  gnu.error(program(cfg) + ": " + gnu.exec_errno_text(rc));
+  gnu.error(program(cfg) + ": " + errno.host_text(rc));
   return EXIT_TROUBLE;
 }
 
@@ -546,7 +547,7 @@ function spawn_editor(m: Merge, editor: string, name: string): void {
     exit(if (rc == 2) { 127 } else { 126 });
   }
   if (pid < 0) {
-    die(m, "fork: " + gnu.exec_errno_text(-pid));
+    die(m, "fork: " + errno.host_text(-pid));
   }
   check_child(m, editor, proc_waitpid_status(pid), 0);
 }
@@ -615,7 +616,7 @@ function forked_commands(cfg: Cfg, argv: string[]): (u8[], i32) {
     exit(if (rc == 2) { 127 } else { 126 });
   }
   if (pid < 0) {
-    gnu.error("fork: " + gnu.exec_errno_text(-pid));
+    gnu.error("fork: " + errno.host_text(-pid));
     exit(EXIT_TROUBLE);
   }
   p.w.close();

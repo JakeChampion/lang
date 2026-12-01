@@ -2,6 +2,7 @@ import "./lib/gnu";
 import "./lib/owner";
 import "./lib/pwdb";
 import "./lib/canon";
+import "std/errno";
 
 function opt_groups(): i32 {
   return 1;
@@ -216,9 +217,9 @@ function fill_from_passwd(db: owner.Db, ids: Ids, has_groups: boolean, fatal: bo
   }
 }
 
-function fail_exec(cmd: string, errno: i32): void {
-  gnu.error("failed to run command " + gnu.quote(cmd) + ": " + gnu.exec_errno_text(errno));
-  if (errno == 2) {
+function fail_exec(cmd: string, code: i32): void {
+  gnu.error("failed to run command " + gnu.quote(cmd) + ": " + errno.host_text(code));
+  if (code == 2) {
     exit(127);
   }
   exit(126);

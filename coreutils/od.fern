@@ -5,6 +5,7 @@ import "std/f32";
 import "std/f64";
 import "./lib/gnu";
 import "./lib/ld";
+import "std/errno";
 
 function opt_skip(): i32 {
   return 1;
@@ -1671,7 +1672,7 @@ function parse_old_offset(s: string): (u64, boolean) {
     return (0 as u64, false);
   }
   if (over) {
-    gnu.error(gnu.quotef(s) + ": " + gnu.erange_text());
+    gnu.error(gnu.quotef(s) + ": " + errno.text(errno.ERANGE));
     exit(1);
   }
   return (v, true);

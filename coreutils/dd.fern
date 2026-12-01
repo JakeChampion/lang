@@ -272,7 +272,7 @@ function has_sign(v: string): boolean {
 function bad_number(v: string, status: i32): void {
   let msg = "invalid number: " + gnu.quote(v);
   if (status == num_over()) {
-    msg = msg + ": " + gnu.eoverflow_text();
+    msg = msg + ": " + errno.text(errno.EOVERFLOW);
   }
   gnu.error(msg);
   exit(1);

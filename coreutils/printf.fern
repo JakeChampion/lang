@@ -5,6 +5,7 @@ import "std/i64";
 import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/ld";
+import "std/errno";
 
 // Like glibc's printf, a failed write is not answered where it happens: `o`
 // keeps it, stream_failed reads it, and close_stdout reports it.
@@ -497,7 +498,7 @@ function verify_numeric(own p: Pf, s: string, erange: boolean, end: i32): Pf {
     return Pf { ...diag(p, gnu.quote(s) + ": expected a numeric value"), status: 1 };
   }
   if (erange) {
-    return Pf { ...diag(p, gnu.quote(s) + ": " + gnu.erange_text()), status: 1 };
+    return Pf { ...diag(p, gnu.quote(s) + ": " + errno.text(errno.ERANGE)), status: 1 };
   }
   if (end < s.len()) {
     return Pf { ...diag(p, gnu.quote(s) + ": value not completely converted"), status: 1 };
