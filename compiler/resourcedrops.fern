@@ -140,20 +140,20 @@ function insert_drop_defers(stmts: ast.Stmt[], body: ast.Stmt[], resources: pars
     let ns = s;
     match (s) {
       ast.StmtIf(f) => {
-        ns = ast.StmtIf { ...f, then_body: insert_drop_defers(f.then_body, body, resources, funcs), else_body: insert_drop_defers(f.else_body, body, resources, funcs) };
+        ns = ast.StmtIf(ast.StmtIf { ...f, then_body: insert_drop_defers(f.then_body, body, resources, funcs), else_body: insert_drop_defers(f.else_body, body, resources, funcs) });
       },
       ast.StmtWhile(w) => {
-        ns = ast.StmtWhile { ...w, body: insert_drop_defers(w.body, body, resources, funcs) };
+        ns = ast.StmtWhile(ast.StmtWhile { ...w, body: insert_drop_defers(w.body, body, resources, funcs) });
       },
       ast.StmtFor(fr) => {
-        ns = ast.StmtFor { ...fr, body: insert_drop_defers(fr.body, body, resources, funcs) };
+        ns = ast.StmtFor(ast.StmtFor { ...fr, body: insert_drop_defers(fr.body, body, resources, funcs) });
       },
       ast.StmtMatch(m) => {
         let arms: ast.MatchArm[] = [];
         for k in 0..m.arms.len() {
           arms = arms.append(ast.MatchArm { ...m.arms[k], body: insert_drop_defers(m.arms[k].body, body, resources, funcs) });
         }
-        ns = ast.StmtMatch { ...m, arms: arms };
+        ns = ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
       },
       _ => {}
     }

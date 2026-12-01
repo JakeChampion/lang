@@ -1042,9 +1042,9 @@ function value_let_else(e: ast.Expr): ValueLetElse {
       return none;
     }
     if (m.sugar.len() > 0) {
-      return ValueLetElse { stmts: [ast.StmtMatch { ...m, sugar: m.sugar.with(0, ast.MatchArm { ...m.sugar[0], body: [] }) }], rest: m.sugar[0].body, v: v };
+      return ValueLetElse { stmts: [ast.StmtMatch(ast.StmtMatch { ...m, sugar: m.sugar.with(0, ast.MatchArm { ...m.sugar[0], body: [] }) })], rest: m.sugar[0].body, v: v };
     }
-    return ValueLetElse { stmts: [ast.StmtMatch { ...m, arms: m.arms.with(0, ast.MatchArm { ...m.arms[0], body: [] }) }], rest: m.arms[0].body, v: v };
+    return ValueLetElse { stmts: [ast.StmtMatch(ast.StmtMatch { ...m, arms: m.arms.with(0, ast.MatchArm { ...m.arms[0], body: [] }) })], rest: m.arms[0].body, v: v };
   }
   let ast.StmtIf(f) = lm.body[1] else {
     return none;
@@ -1061,7 +1061,7 @@ function value_let_else(e: ast.Expr): ValueLetElse {
   } else {
     sg = ast.MatchSugar { ...sg, lits: sg.lits.with(0, ast.LitArm { ...sg.lits[0], body: [] }) };
   }
-  return ValueLetElse { stmts: [ast.StmtIf { ...f, sugar: sg }], rest: rest, v: v };
+  return ValueLetElse { stmts: [ast.StmtIf(ast.StmtIf { ...f, sugar: sg })], rest: rest, v: v };
 }
 
 function print_value_tail(tail: ast.Expr, after_stmt: boolean, depth: i32, f: Fmt): (string, Fmt) {

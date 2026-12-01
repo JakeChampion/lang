@@ -290,6 +290,35 @@ pub function enum_grouped(decls: ast.StructDecl[]): ast.StructDecl[] {
   return out;
 }
 
+struct TagPlace { read: i32, now: i32, shape: string }
+
+function place_after(a: TagPlace, b: TagPlace): boolean {
+  return a.read > b.read;
+}
+
+// Each `variant_below` op of `ops` has the index of its shape that the
+// lowering read. The result names the first shape whose place in the order of
+// `structs` is not its place in that order, or it is "" when the two orders
+// agree.
+pub function variant_order_fault(ops: ir.Op[], structs: StructTab): string {
+  let places: TagPlace[] = [];
+  for op in ops {
+    if (op.kind_tag == ir.K_VARIANT_BELOW) {
+      places = places.append(TagPlace { read: op.i32_imm, now: shape_index(structs, op.str), shape: op.str });
+    }
+  }
+  places = util.sorted_by(places, place_after);
+  for k in 0..places.len() {
+    let same_read = k > 0 && places[k].read == places[k - 1].read;
+    let same_now = k > 0 && places[k].now == places[k - 1].now;
+    let moved = places[k].now < 0 || same_read != same_now || k > 0 && places[k].now < places[k - 1].now;
+    if (moved) {
+      return "the tag order of " + places[k].shape + " changed after the lowering";
+    }
+  }
+  return "";
+}
+
 pub function struct_tab_empty(): StructTab {
   return StructTab { decls: [], head: [], next: [], ehead: [], enext: [] };
 }

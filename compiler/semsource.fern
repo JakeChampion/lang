@@ -5648,17 +5648,17 @@ function discarded_tail(body: ast.Stmt[]): ast.Stmt[] {
     if (parser.bare_return(r.value)) {
       return body;
     }
-    return out.append(ast.StmtExpr { value: r.value, line: r.line, op: "" });
+    return out.append(ast.StmtExpr(ast.StmtExpr { value: r.value, line: r.line, op: "" }));
   }
   if let ast.StmtIf(f) = tail {
-    return out.append(ast.StmtIf { ...f, then_body: discarded_tail(f.then_body), else_body: discarded_tail(f.else_body) });
+    return out.append(ast.StmtIf(ast.StmtIf { ...f, then_body: discarded_tail(f.then_body), else_body: discarded_tail(f.else_body) }));
   }
   if let ast.StmtMatch(m) = tail {
     let arms: ast.MatchArm[] = [];
     for arm in m.arms {
       arms = arms.append(ast.MatchArm { ...arm, body: discarded_tail(arm.body) });
     }
-    return out.append(ast.StmtMatch { ...m, arms: arms });
+    return out.append(ast.StmtMatch(ast.StmtMatch { ...m, arms: arms }));
   }
   return body;
 }

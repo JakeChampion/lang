@@ -211,23 +211,23 @@ function fda_stmt_at(st: ast.Stmt, w: FdaWalk): (ast.Stmt, FdaWalk, boolean) {
       if (!recursive) {
         tail = fda_bind(tail, ast.append_var_names([], v));
       }
-      return (ast.StmtVar { ...v, init: init }, tail, true);
+      return (ast.StmtVar(ast.StmtVar { ...v, init: init }), tail, true);
     },
     ast.StmtIf(f) => {
       let (cond, cw) = fda_expr(f.cond, w);
       let (tb, tw) = fda_body(f.then_body, cw);
       let (eb, ew) = fda_body(f.else_body, fda_leave(tw, cw));
-      return (ast.StmtIf { ...f, cond: cond, then_body: tb, else_body: eb }, fda_leave(ew, w), true);
+      return (ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: tb, else_body: eb }), fda_leave(ew, w), true);
     },
     ast.StmtWhile(wh) => {
       let (cond, cw) = fda_expr(wh.cond, w);
       let (bs, tail) = fda_body(wh.body, cw);
-      return (ast.StmtWhile { ...wh, cond: cond, body: bs }, fda_leave(tail, w), true);
+      return (ast.StmtWhile(ast.StmtWhile { ...wh, cond: cond, body: bs }), fda_leave(tail, w), true);
     },
     ast.StmtFor(f) => {
       let (iter, iw) = fda_expr(f.iter, w);
       let (bs, tail) = fda_body(f.body, fda_bind(iw, ast.append_for_names([], f)));
-      return (ast.StmtFor { ...f, iter: iter, body: bs }, fda_leave(tail, w), true);
+      return (ast.StmtFor(ast.StmtFor { ...f, iter: iter, body: bs }), fda_leave(tail, w), true);
     },
     ast.StmtMatch(m) => {
       let (scrutinee, cur) = fda_expr(m.scrutinee, w);
@@ -245,11 +245,11 @@ function fda_stmt_at(st: ast.Stmt, w: FdaWalk): (ast.Stmt, FdaWalk, boolean) {
         arms = arms.append(ast.MatchArm { ...arm, guard: guard, body: bs });
         cur = fda_leave(tail, cur);
       }
-      return (ast.StmtMatch { ...m, scrutinee: scrutinee, arms: arms }, cur, true);
+      return (ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: scrutinee, arms: arms }), cur, true);
     },
     ast.StmtDefer(d) => {
       let (action, tail, handled) = astwalk.map_stmt_where(d.action, w, fda_stmt_at, fda_expr_at, astwalk.descend_all);
-      return (ast.StmtDefer { ...d, action: action }, fda_leave(tail, w), true);
+      return (ast.StmtDefer(ast.StmtDefer { ...d, action: action }), fda_leave(tail, w), true);
     },
     _ => {
       return (st, w, false);

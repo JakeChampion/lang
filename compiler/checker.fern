@@ -19012,11 +19012,11 @@ function assign_match_diags(m: ast.StmtMatch, cur: Scope, unions: UnionSig[]): u
     let arm_scope = annotate_arm_scope(arm, cur, whole);
     out = util.append_diags(out, stmts_assign_diags(arm.body, arm_scope, unions));
   }
-  let subject: ast.Stmt = ast.StmtExpr { value: m.scrutinee, line: m.line, op: "" };
+  let subject: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: m.scrutinee, line: m.line, op: "" });
   out = util.append_diags(out, assign_stmt_own_lambdas(subject, cur, unions));
   for arm in m.arms {
     if (arm.has_guard) {
-      let guard: ast.Stmt = ast.StmtExpr { value: arm.guard, line: arm.line, op: "" };
+      let guard: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: arm.guard, line: arm.line, op: "" });
       out = util.append_diags(out, assign_stmt_own_lambdas(guard, annotate_arm_scope(arm, cur, whole), unions));
     }
   }
@@ -20305,7 +20305,7 @@ function ocl_param(param: ast.ParamDecl): OclDef {
 }
 
 function ocl_var(v: ast.StmtVar, own defs: OclDef[]): OclDef[] {
-  let names = lu_var_names(v, []);
+  let names = lu_var_names(ast.StmtVar(v), []);
   if (names.len() == 1 && names[0] == v.name) {
     return defs.append(OclDef { name: v.name, value: v.init, spelling: parser.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types), binder: false, assignment: false, line: 0, col: 0 });
   }
@@ -20624,7 +20624,7 @@ function ocl_place_stmt(st: ast.Stmt, scope: OclPlaces): (ast.Stmt, OclPlaces, b
       return (st, scope, false);
     }
     if (ocl_place(alias, scope, []).1) {
-      return (ast.StmtVar { ...v, init: ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 } }, scope, true);
+      return (ast.StmtVar(ast.StmtVar { ...v, init: ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 } }), scope, true);
     }
   }
   return (st, scope, false);
@@ -25282,7 +25282,7 @@ function lu_mentions(st: ast.Stmt, name: string): i32 {
 }
 
 function lu_no_stmt(): ast.Stmt {
-  return ast.StmtUnknown { fault: ast.fault_mark(""), line: 0, col: 0 };
+  return ast.StmtUnknown(ast.StmtUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
 }
 
 function lu_plain_frame(stmts: ast.Stmt[]): LuFrame {
@@ -27370,7 +27370,7 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
           // A match that takes its scrutinee, a fresh value or an own
           // parameter, binds each payload as a fresh local.
           let fresh = lu_bind_lifetimes(sc, site.frames, names, sc.loop_depth, taken.len() > 0 && !lu_scrutinee_is_param(fx, m.scrutinee) || lu_scrutinee_owned(fx, m.scrutinee), arm.body, fx);
-          let head = LuFrame { ...lu_plain_frame(arm.body), head: ast.StmtMatch { ...m, arms: [arm] } };
+          let head = LuFrame { ...lu_plain_frame(arm.body), head: ast.StmtMatch(ast.StmtMatch { ...m, arms: [arm] }) };
           acc = lu_stmts(arm.body, LuScope { ...sc, frames: site.frames, head: head, binders: bound, bindings: fresh }, outer, has_outer, fx, acc);
         }
       },
@@ -28584,7 +28584,7 @@ function ow_value_arms(st: ast.Stmt): ast.Stmt {
       for arm in m.arms {
         arms = arms.append(ast.MatchArm { ...arm, body: ow_branch_stmts(arm.body) });
       }
-      return ast.StmtMatch { ...m, arms: arms };
+      return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
     },
     ast.StmtIf(f) => {
       let els = ow_branch_stmts(f.else_body);
@@ -28593,7 +28593,7 @@ function ow_value_arms(st: ast.Stmt): ast.Stmt {
           els = [ow_value_arms(f.else_body[0])];
         }
       }
-      return ast.StmtIf { ...f, then_body: ow_branch_stmts(f.then_body), else_body: els };
+      return ast.StmtIf(ast.StmtIf { ...f, then_body: ow_branch_stmts(f.then_body), else_body: els });
     },
     _ => {
       return st;
@@ -36994,7 +36994,7 @@ function annotate_match_stmt(m: ast.StmtMatch, s: Scope): ast.Stmt {
     }
     narms = narms.append(ast.MatchArm { ...arm, pattern: pattern, body: annotate_block(arm.body, asc), guard: g });
   }
-  return ast.StmtMatch { ...m, scrutinee: scrutinee.e, arms: narms };
+  return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: scrutinee.e, arms: narms });
 }
 
 function annotate_var_init(v: ast.StmtVar, s: Scope): Typed {
@@ -37011,12 +37011,12 @@ function annotate_var(v: ast.StmtVar, init: ast.Expr, s: Scope, t: typeinfo.Type
   }
   let callable = decltypes.fn_param_from_type(v.name, t);
   if (callable.type_name == "fn") {
-    return ast.StmtVar {
+    return ast.StmtVar(ast.StmtVar {
       ...v, type_name: "fn", init: init,
       fn_ret: callable.fn_ret, fn_param_types: callable.fn_param_types,
-    };
+    });
   }
-  return ast.StmtVar { ...v, init: init };
+  return ast.StmtVar(ast.StmtVar { ...v, init: init });
 }
 
 function annotate_stmt(st: ast.Stmt, s: Scope, after: Scope): ast.Stmt {
@@ -37025,19 +37025,19 @@ function annotate_stmt(st: ast.Stmt, s: Scope, after: Scope): ast.Stmt {
       return annotate_var(v, annotate_var_init(v, s).e, s, after.lookup(v.name));
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { value: settle_at(annotate_expr(r.value, s), s.ret_type, s), line: r.line, col: r.col };
+      return ast.StmtReturn(ast.StmtReturn { value: settle_at(annotate_expr(r.value, s), s.ret_type, s), line: r.line, col: r.col });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, value: annotate_expr(x.value, s) };
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: annotate_expr(x.value, s) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf { ...f, cond: annotate_expr(f.cond, s), then_body: annotate_block(f.then_body, s), else_body: annotate_block(f.else_body, s) };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: annotate_expr(f.cond, s), then_body: annotate_block(f.then_body, s), else_body: annotate_block(f.else_body, s) });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { cond: annotate_expr(w.cond, s), body: annotate_block(w.body, s), label: w.label, line: w.line, is_loop: w.is_loop };
+      return ast.StmtWhile(ast.StmtWhile { cond: annotate_expr(w.cond, s), body: annotate_block(w.body, s), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign { ...a, value: settle_at(annotate_expr(a.value, s), s.lookup(a.target), s) };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: settle_at(annotate_expr(a.value, s), s.lookup(a.target), s) });
     },
     ast.StmtMatch(m) => {
       return annotate_match_stmt(m, s);
@@ -37053,10 +37053,10 @@ function annotate_stmt(st: ast.Stmt, s: Scope, after: Scope): ast.Stmt {
         }
         body = iterable_binding(fr, it, s).scope;
       }
-      return ast.StmtFor { ...fr, iter: annotate_expr(fr.iter, s), body: annotate_block(fr.body, body) };
+      return ast.StmtFor(ast.StmtFor { ...fr, iter: annotate_expr(fr.iter, s), body: annotate_block(fr.body, body) });
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer { action: annotate_stmt(d.action, s, after), on_error: d.on_error, line: d.line };
+      return ast.StmtDefer(ast.StmtDefer { action: annotate_stmt(d.action, s, after), on_error: d.on_error, line: d.line });
     },
     _ => {
       return st;
@@ -37683,7 +37683,7 @@ function vb_retype_dest(e: ast.Expr, s: Scope, dest: string): ast.Expr {
             return e;
           }
           if (tag.len() > 0) {
-            nbody = nbody.append(ast.StmtVar { ...v, init: vb_zero_of(tag) });
+            nbody = nbody.append(ast.StmtVar(ast.StmtVar { ...v, init: vb_zero_of(tag) }));
           } else {
             tag = vb_annotation_of(want, s);
             if (tag.len() == 0 && dest.len() > 0 && vb_wants_annotation(want)) {
@@ -37692,7 +37692,7 @@ function vb_retype_dest(e: ast.Expr, s: Scope, dest: string): ast.Expr {
             if (tag.len() == 0) {
               return e;
             }
-            nbody = nbody.append(ast.StmtVar { ...v, type_name: tag });
+            nbody = nbody.append(ast.StmtVar(ast.StmtVar { ...v, type_name: tag }));
           }
         },
         _ => {
@@ -37804,7 +37804,7 @@ function pretype_if(st: ast.Stmt, f: ast.StmtIf, s: Scope): ast.Stmt {
     }
   }
   let ready = pretype_tuple_if(f, s);
-  return ast.StmtIf { ...ready, cond: pretype_expr(ready.cond, s), then_body: pretype_stmts(ready.then_body, s), else_body: pretype_stmts(ready.else_body, s) };
+  return ast.StmtIf(ast.StmtIf { ...ready, cond: pretype_expr(ready.cond, s), then_body: pretype_stmts(ready.then_body, s), else_body: pretype_stmts(ready.else_body, s) });
 }
 
 function pretype_match(m: ast.StmtMatch, s: Scope): ast.Stmt {
@@ -37822,7 +37822,7 @@ function pretype_match(m: ast.StmtMatch, s: Scope): ast.Stmt {
     }
     narms = narms.append(ast.MatchArm { ...arm, body: pretype_stmts(arm.body, asc), guard: g });
   }
-  return ast.StmtMatch { ...m, scrutinee: pretype_expr(m.scrutinee, s), arms: narms };
+  return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: pretype_expr(m.scrutinee, s), arms: narms });
 }
 
 function pretype_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
@@ -37832,31 +37832,31 @@ function pretype_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
       if (v.type_name.len() > 0) {
         init = vb_retype_dest(init, s, v.type_name);
       }
-      return ast.StmtVar { ...v, init: init };
+      return ast.StmtVar(ast.StmtVar { ...v, init: init });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { ...r, value: vb_retype_at(pretype_expr(r.value, s), s.ret_type, s) };
+      return ast.StmtReturn(ast.StmtReturn { ...r, value: vb_retype_at(pretype_expr(r.value, s), s.ret_type, s) });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, value: pretype_expr(x.value, s) };
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: pretype_expr(x.value, s) });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign { ...a, value: vb_retype_at(pretype_expr(a.value, s), assign_dest_type(a, s), s) };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: vb_retype_at(pretype_expr(a.value, s), assign_dest_type(a, s), s) });
     },
     ast.StmtIf(f) => {
       return pretype_if(st, f, s);
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { ...w, cond: pretype_expr(w.cond, s), body: pretype_stmts(w.body, s) };
+      return ast.StmtWhile(ast.StmtWhile { ...w, cond: pretype_expr(w.cond, s), body: pretype_stmts(w.body, s) });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor { ...fr, iter: pretype_expr(fr.iter, s), body: pretype_stmts(fr.body, for_body_scope(fr, s)) };
+      return ast.StmtFor(ast.StmtFor { ...fr, iter: pretype_expr(fr.iter, s), body: pretype_stmts(fr.body, for_body_scope(fr, s)) });
     },
     ast.StmtMatch(m) => {
       return pretype_match(m, s);
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer { ...d, action: pretype_stmt(d.action, s) };
+      return ast.StmtDefer(ast.StmtDefer { ...d, action: pretype_stmt(d.action, s) });
     },
     _ => {
       return st;
@@ -38348,35 +38348,35 @@ function qualify_stmt(st: ast.Stmt, s: Scope, coll: util.NameIndex): ast.Stmt {
   let none = t_unknown("no expected type");
   match (st) {
     ast.StmtVar(v) => {
-      return ast.StmtVar { ...v, init: qualify_expr(v.init, var_dest_type(v, s), s, coll) };
+      return ast.StmtVar(ast.StmtVar { ...v, init: qualify_expr(v.init, var_dest_type(v, s), s, coll) });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { ...r, value: qualify_expr(r.value, s.ret_type, s, coll) };
+      return ast.StmtReturn(ast.StmtReturn { ...r, value: qualify_expr(r.value, s.ret_type, s, coll) });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, value: qualify_expr(x.value, none, s, coll) };
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: qualify_expr(x.value, none, s, coll) });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign { ...a, value: qualify_expr(a.value, assign_dest_type(a, s), s, coll) };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: qualify_expr(a.value, assign_dest_type(a, s), s, coll) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf { ...f, cond: qualify_expr(f.cond, none, s, coll), then_body: qualify_stmts(f.then_body, s, coll), else_body: qualify_stmts(f.else_body, s, coll) };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: qualify_expr(f.cond, none, s, coll), then_body: qualify_stmts(f.then_body, s, coll), else_body: qualify_stmts(f.else_body, s, coll) });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { ...w, cond: qualify_expr(w.cond, none, s, coll), body: qualify_stmts(w.body, s, coll) };
+      return ast.StmtWhile(ast.StmtWhile { ...w, cond: qualify_expr(w.cond, none, s, coll), body: qualify_stmts(w.body, s, coll) });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor { ...fr, iter: qualify_expr(fr.iter, none, s, coll), body: qualify_stmts(fr.body, for_body_scope(fr, s), coll) };
+      return ast.StmtFor(ast.StmtFor { ...fr, iter: qualify_expr(fr.iter, none, s, coll), body: qualify_stmts(fr.body, for_body_scope(fr, s), coll) });
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
       for arm in m.arms {
         arms = arms.append(ast.MatchArm { ...arm, body: qualify_stmts(arm.body, s, coll) });
       }
-      return ast.StmtMatch { ...m, scrutinee: qualify_expr(m.scrutinee, none, s, coll), arms: arms };
+      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: qualify_expr(m.scrutinee, none, s, coll), arms: arms });
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer { ...d, action: qualify_stmt(d.action, s, coll) };
+      return ast.StmtDefer(ast.StmtDefer { ...d, action: qualify_stmt(d.action, s, coll) });
     },
     _ => {
       return st;
@@ -38479,7 +38479,7 @@ function qualify_value_body(body: ast.Stmt[], s: Scope, want: typeinfo.Type, col
   let none = t_unknown("no expected type");
   let last = body[body.len() - 1];
   if let ast.StmtIf(f) = last {
-    return out.append(ast.StmtIf { ...f, cond: qualify_expr(f.cond, none, cur, coll), then_body: qualify_value_body(f.then_body, cur, want, coll), else_body: qualify_value_body(f.else_body, cur, want, coll) });
+    return out.append(ast.StmtIf(ast.StmtIf { ...f, cond: qualify_expr(f.cond, none, cur, coll), then_body: qualify_value_body(f.then_body, cur, want, coll), else_body: qualify_value_body(f.else_body, cur, want, coll) }));
   }
   if let ast.StmtMatch(m) = last {
     let arms: ast.MatchArm[] = [];
@@ -38487,7 +38487,7 @@ function qualify_value_body(body: ast.Stmt[], s: Scope, want: typeinfo.Type, col
     for arm in m.arms {
       arms = arms.append(ast.MatchArm { ...arm, body: qualify_value_body(arm.body, annotate_arm_scope(arm, cur, scrut), want, coll) });
     }
-    return out.append(ast.StmtMatch { ...m, scrutinee: qualify_expr(m.scrutinee, none, cur, coll), arms: arms });
+    return out.append(ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: qualify_expr(m.scrutinee, none, cur, coll), arms: arms }));
   }
   // A tail after a statement that leaves is the copy of that `return` that
   // the parser adds, so it expects what the function returns.
@@ -41099,7 +41099,7 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
         return (st, rw, false);
       }
       let (ie, ia, ih) = astwalk.map_expr_where(v.init, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
-      return (ast.StmtVar { ...v, type_name: rw.tags[at], init: ie }, rw, true);
+      return (ast.StmtVar(ast.StmtVar { ...v, type_name: rw.tags[at], init: ie }), rw, true);
     },
     ast.StmtFor(fr) => {
       if (!for_iter_is_range(fr.iter)) {
@@ -41123,7 +41123,7 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
         iter = ast.ExprCall { ...c, args: nb };
       }
       let (body, ba) = astwalk.map_stmts_where(fr.body, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
-      return (ast.StmtFor { ...fr, iter: iter, body: body }, rw, true);
+      return (ast.StmtFor(ast.StmtFor { ...fr, iter: iter, body: body }), rw, true);
     },
     _ => {
       return (st, rw, false);

@@ -336,7 +336,7 @@ pub function path_sep_message(): string {
 // st, marked as a binding that the header of its block makes.
 function as_header(st: ast.Stmt): ast.Stmt {
   if let ast.StmtVar(v) = st {
-    return ast.StmtVar { ...v, header: true };
+    return ast.StmtVar(ast.StmtVar { ...v, header: true });
   }
   return st;
 }
@@ -513,10 +513,10 @@ pub function with_loop_label(st: ast.Stmt, label: string): ast.Stmt {
   }
   match (st) {
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { cond: w.cond, body: w.body, label: label, line: w.line, is_loop: w.is_loop };
+      return ast.StmtWhile(ast.StmtWhile { cond: w.cond, body: w.body, label: label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: fr.body, label: label, line: fr.line, col: fr.col, destr: fr.destr };
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: fr.body, label: label, line: fr.line, col: fr.col, destr: fr.destr });
     },
     _ => {
       return st;
@@ -578,13 +578,13 @@ function rewrite_builder_stmt(s: ast.Stmt, b: string): ast.Stmt {
       }
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf { ...f, cond: f.cond, then_body: rewrite_builder_stmts(f.then_body, b), else_body: rewrite_builder_stmts(f.else_body, b) };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: f.cond, then_body: rewrite_builder_stmts(f.then_body, b), else_body: rewrite_builder_stmts(f.else_body, b) });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { cond: w.cond, body: rewrite_builder_stmts(w.body, b), label: w.label, line: w.line, is_loop: w.is_loop };
+      return ast.StmtWhile(ast.StmtWhile { cond: w.cond, body: rewrite_builder_stmts(w.body, b), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: rewrite_builder_stmts(fr.body, b), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: rewrite_builder_stmts(fr.body, b), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
@@ -592,7 +592,7 @@ function rewrite_builder_stmt(s: ast.Stmt, b: string): ast.Stmt {
         let arm = m.arms[ai];
         arms = arms.append(ast.MatchArm { ...arm, body: rewrite_builder_stmts(arm.body, b) });
       }
-      return ast.StmtMatch { ...m, scrutinee: m.scrutinee, arms: arms };
+      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: m.scrutinee, arms: arms });
     },
     _ => {
       return s;
@@ -823,7 +823,7 @@ function s_unknown(p: Par, f: ast.Fault): ast.Stmt {
 }
 
 function s_unknown_at(f: ast.Fault, line: i32, col: i32): ast.Stmt {
-  return ast.StmtUnknown { fault: f, line: line, col: col };
+  return ast.StmtUnknown(ast.StmtUnknown { fault: f, line: line, col: col });
 }
 
 // The P001 error of a node the parser could not read.
@@ -933,11 +933,11 @@ function defer_action(st: ast.Stmt, p: Par): ast.Stmt {
 }
 
 pub function s_defer(action: ast.Stmt): ast.Stmt {
-  return ast.StmtDefer { action: action, on_error: 0, line: 0 };
+  return ast.StmtDefer(ast.StmtDefer { action: action, on_error: 0, line: 0 });
 }
 
 function s_errdefer(action: ast.Stmt): ast.Stmt {
-  return ast.StmtDefer { action: action, on_error: 1, line: 0 };
+  return ast.StmtDefer(ast.StmtDefer { action: action, on_error: 1, line: 0 });
 }
 
 function label_depth(labels: string[], name: string): i32 {
@@ -961,7 +961,7 @@ function resolve_labels_stmt(st: ast.Stmt, labels: string[]): ast.Stmt {
       if (d < 0) {
         d = 0;
       }
-      return ast.StmtBreak { tag: d, line: b.line, col: b.col, label: b.label };
+      return ast.StmtBreak(ast.StmtBreak { tag: d, line: b.line, col: b.col, label: b.label });
     },
     ast.StmtContinue(c) => {
       if (c.label.len() == 0) {
@@ -971,16 +971,16 @@ function resolve_labels_stmt(st: ast.Stmt, labels: string[]): ast.Stmt {
       if (d2 < 0) {
         d2 = 0;
       }
-      return ast.StmtContinue { tag: d2, line: c.line, col: c.col, label: c.label };
+      return ast.StmtContinue(ast.StmtContinue { tag: d2, line: c.line, col: c.col, label: c.label });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { cond: rl_expr(w.cond, labels), body: resolve_labels_block(w.body, labels.append(w.label)), label: w.label, line: w.line, is_loop: w.is_loop };
+      return ast.StmtWhile(ast.StmtWhile { cond: rl_expr(w.cond, labels), body: resolve_labels_block(w.body, labels.append(w.label)), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: rl_expr(fr.iter, labels), body: resolve_labels_block(fr.body, labels.append(fr.label)), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: rl_expr(fr.iter, labels), body: resolve_labels_block(fr.body, labels.append(fr.label)), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf { ...f, cond: rl_expr(f.cond, labels), then_body: resolve_labels_block(f.then_body, labels), else_body: resolve_labels_block(f.else_body, labels) };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: rl_expr(f.cond, labels), then_body: resolve_labels_block(f.then_body, labels), else_body: resolve_labels_block(f.else_body, labels) });
     },
     ast.StmtMatch(m) => {
       let arms2: ast.MatchArm[] = [];
@@ -992,22 +992,22 @@ function resolve_labels_stmt(st: ast.Stmt, labels: string[]): ast.Stmt {
         }
         arms2 = arms2.append(ast.MatchArm { ...a, body: resolve_labels_block(a.body, labels), guard: ag });
       }
-      return ast.StmtMatch { ...m, scrutinee: rl_expr(m.scrutinee, labels), arms: arms2 };
+      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rl_expr(m.scrutinee, labels), arms: arms2 });
     },
     ast.StmtDefer(dd) => {
-      return ast.StmtDefer { action: resolve_labels_stmt(dd.action, labels), on_error: dd.on_error, line: dd.line };
+      return ast.StmtDefer(ast.StmtDefer { action: resolve_labels_stmt(dd.action, labels), on_error: dd.on_error, line: dd.line });
     },
     ast.StmtVar(v) => {
-      return ast.StmtVar { ...v, init: rl_expr(v.init, labels) };
+      return ast.StmtVar(ast.StmtVar { ...v, init: rl_expr(v.init, labels) });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { ...r, value: rl_expr(r.value, labels) };
+      return ast.StmtReturn(ast.StmtReturn { ...r, value: rl_expr(r.value, labels) });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, value: rl_expr(x.value, labels) };
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: rl_expr(x.value, labels) });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign { ...a, value: rl_expr(a.value, labels) };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: rl_expr(a.value, labels) });
     },
     _ => {
       return st;
@@ -3113,7 +3113,7 @@ function literal_arm_test(a: ast.LitArm, scrut: ast.Expr): ast.Expr {
 function with_match_sugar(st: ast.Stmt, sugar: ast.MatchSugar): ast.Stmt {
   match (st) {
     ast.StmtIf(i) => {
-      return ast.StmtIf { ...i, sugar: sugar };
+      return ast.StmtIf(ast.StmtIf { ...i, sugar: sugar });
     },
     _ => {
       return st;
@@ -3132,7 +3132,7 @@ pub function is_literal_scrut_local(name: string): boolean {
 function with_written_scrut(st: ast.Stmt, written: ast.Expr): ast.Stmt {
   match (st) {
     ast.StmtIf(i) => {
-      return ast.StmtIf { ...i, sugar: ast.MatchSugar { ...i.sugar, scrut: written } };
+      return ast.StmtIf(ast.StmtIf { ...i, sugar: ast.MatchSugar { ...i.sugar, scrut: written } });
     },
     _ => {
       return st;
@@ -3144,10 +3144,10 @@ function with_written_scrut(st: ast.Stmt, written: ast.Expr): ast.Stmt {
 function with_sugar_origin(st: ast.Stmt, origin: string, else_chained: boolean): ast.Stmt {
   match (st) {
     ast.StmtIf(i) => {
-      return ast.StmtIf { ...i, sugar: ast.MatchSugar { ...i.sugar, origin: origin, else_chained: else_chained } };
+      return ast.StmtIf(ast.StmtIf { ...i, sugar: ast.MatchSugar { ...i.sugar, origin: origin, else_chained: else_chained } });
     },
     ast.StmtMatch(m) => {
-      return ast.StmtMatch { ...m, origin: origin, else_chained: else_chained };
+      return ast.StmtMatch(ast.StmtMatch { ...m, origin: origin, else_chained: else_chained });
     },
     _ => {
       return st;
@@ -3679,7 +3679,7 @@ function exiting_if_tail(e: ast.Expr): Option[ast.Stmt] {
       }
       if let ast.StmtIf(f) = lam.body[0] {
         if (branch_exits_early(f.then_body) && branch_exits_early(f.else_body)) {
-          return Some(ast.StmtIf { ...f, then_body: without_last(f.then_body), else_body: without_last(f.else_body) });
+          return Some(ast.StmtIf(ast.StmtIf { ...f, then_body: without_last(f.then_body), else_body: without_last(f.else_body) }));
         }
       }
     }
@@ -3996,7 +3996,7 @@ function parse_if_chain(p: Par): IfChain {
   } else if (else_dead) {
     origin = ORIGIN_IF_DEAD_ELSE;
   }
-  let stmt: ast.Stmt = ast.StmtIf { cond: condr_expr, then_body: then_body, else_body: else_body, line: 0, else_chained: chained, sugar: astbuild.no_match_sugar(), origin: origin };
+  let stmt: ast.Stmt = ast.StmtIf(ast.StmtIf { cond: condr_expr, then_body: then_body, else_body: else_body, line: 0, else_chained: chained, sugar: astbuild.no_match_sugar(), origin: origin });
   return IfChain { par: p, stmt: stmt, rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
 }
 
@@ -4011,10 +4011,10 @@ function parse_match_expr(p: Par): IfChain {
 function with_arms_open(st: ast.Stmt, line: i32): ast.Stmt {
   match (st) {
     ast.StmtIf(i) => {
-      return ast.StmtIf { ...i, sugar: ast.MatchSugar { ...i.sugar, arms_open: line } };
+      return ast.StmtIf(ast.StmtIf { ...i, sugar: ast.MatchSugar { ...i.sugar, arms_open: line } });
     },
     ast.StmtMatch(m) => {
-      return ast.StmtMatch { ...m, arms_open: line };
+      return ast.StmtMatch(ast.StmtMatch { ...m, arms_open: line });
     },
     _ => {
       return st;
@@ -5668,7 +5668,7 @@ pub function stmts_mention(stmts: ast.Stmt[], name: string): boolean {
 function parse_loop_stmt(p: Par): (ast.Stmt, Par) {
   let p2 = p.advance();
   let (lb_body, lb_p) = parse_block(p2);
-  return (ast.StmtWhile { cond: astbuild.e_bool(true), body: lb_body, label: "", line: 0, is_loop: true }, lb_p);
+  return (ast.StmtWhile(ast.StmtWhile { cond: astbuild.e_bool(true), body: lb_body, label: "", line: 0, is_loop: true }), lb_p);
 }
 
 const THREE_PART_FOR_MESSAGE: string = "Fern has no three-part `for (init; cond; step)`. Write `for i in lo..hi { … }` or a `while` loop";
@@ -5696,7 +5696,7 @@ function parse_for_stmt(p: Par): (ast.Stmt, Par) {
     let (kvb_body, kvb_p) = parse_block(p);
     p = kvb_p;
     p = Par { ...p, decl_count: p.decl_count + 1 };
-    return (ast.StmtFor { decl_id: p.decl_count, var_name: "", iter: kvi_expr, body: kvb_body, label: "", line: 0, col: for_col, destr: kvdestr }, p);
+    return (ast.StmtFor(ast.StmtFor { decl_id: p.decl_count, var_name: "", iter: kvi_expr, body: kvb_body, label: "", line: 0, col: for_col, destr: kvdestr }), p);
   }
   let fpre: ast.Stmt[] = [];
   let fvar = "";
@@ -5763,7 +5763,7 @@ function parse_for_stmt(p: Par): (ast.Stmt, Par) {
     fpre = fpre.append(fb_body[fbi]);
   }
   p = Par { ...p, decl_count: p.decl_count + 1 };
-  return (ast.StmtFor { decl_id: p.decl_count, var_name: fvar, iter: iter_expr, body: fpre, label: "", line: 0, col: for_col, destr: ast.no_destr() }, p);
+  return (ast.StmtFor(ast.StmtFor { decl_id: p.decl_count, var_name: fvar, iter: iter_expr, body: fpre, label: "", line: 0, col: for_col, destr: ast.no_destr() }), p);
 }
 
 function for_refused(p: Par, f: ast.Fault): (ast.Stmt, Par) {
@@ -5778,19 +5778,19 @@ function for_refused(p: Par, f: ast.Fault): (ast.Stmt, Par) {
 function with_stmt_line(st: ast.Stmt, line: i32): ast.Stmt {
   match (st) {
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, line: line };
+      return ast.StmtExpr(ast.StmtExpr { ...x, line: line });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf { ...f, line: line };
+      return ast.StmtIf(ast.StmtIf { ...f, line: line });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { cond: w.cond, body: w.body, label: w.label, line: line, is_loop: w.is_loop };
+      return ast.StmtWhile(ast.StmtWhile { cond: w.cond, body: w.body, label: w.label, line: line, is_loop: w.is_loop });
     },
     ast.StmtFor(fo) => {
-      return ast.StmtFor { decl_id: fo.decl_id, var_name: fo.var_name, iter: fo.iter, body: fo.body, label: fo.label, line: line, col: fo.col, destr: fo.destr };
+      return ast.StmtFor(ast.StmtFor { decl_id: fo.decl_id, var_name: fo.var_name, iter: fo.iter, body: fo.body, label: fo.label, line: line, col: fo.col, destr: fo.destr });
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer { action: d.action, on_error: d.on_error, line: line };
+      return ast.StmtDefer(ast.StmtDefer { action: d.action, on_error: d.on_error, line: line });
     },
     _ => {
       return st;
@@ -5889,7 +5889,7 @@ function parse_let_value(p: Par, name: string, vline: i32, vcol: i32): (ast.Stmt
   }
   let id = p.decl_count + 1;
   p = Par { ...p, decl_count: id };
-  return (ast.StmtVar { decl_id: id, name: discard_name(name, vline, vcol, 0), type_name: type_name, init: init_expr, line: vline, col: vcol, fn_ret: v_fn_ret, fn_param_types: v_fn_ptys, destr: ast.no_destr(), header: false }, p);
+  return (ast.StmtVar(ast.StmtVar { decl_id: id, name: discard_name(name, vline, vcol, 0), type_name: type_name, init: init_expr, line: vline, col: vcol, fn_ret: v_fn_ret, fn_param_types: v_fn_ptys, destr: ast.no_destr(), header: false }), p);
 }
 
 function parse_let_stmt(p: Par): (ast.Stmt, Par) {
@@ -6222,7 +6222,7 @@ function parse_break_stmt(p: Par): (ast.Stmt, Par) {
     p = p.advance();
   }
   p = p.expect_semi();
-  return (ast.StmtBreak { tag: 0, line: bkline, col: bkcol, label: blbl }, p);
+  return (ast.StmtBreak(ast.StmtBreak { tag: 0, line: bkline, col: bkcol, label: blbl }), p);
 }
 
 function parse_continue_stmt(p: Par): (ast.Stmt, Par) {
@@ -6236,7 +6236,7 @@ function parse_continue_stmt(p: Par): (ast.Stmt, Par) {
     p = p.advance();
   }
   p = p.expect_semi();
-  return (ast.StmtContinue { tag: 0, line: ckline, col: ckcol, label: clbl }, p);
+  return (ast.StmtContinue(ast.StmtContinue { tag: 0, line: ckline, col: ckcol, label: clbl }), p);
 }
 
 function parse_expression_stmt(p: Par): (ast.Stmt, Par) {
@@ -6504,10 +6504,10 @@ function assign_to(target: ast.Expr, rhs: ast.Expr, line: i32, col: i32): ast.St
 
 function with_compound_op(st: ast.Stmt, op: string): ast.Stmt {
   if let ast.StmtAssign(a) = st {
-    return ast.StmtAssign { ...a, op: op };
+    return ast.StmtAssign(ast.StmtAssign { ...a, op: op });
   }
   if let ast.StmtExpr(x) = st {
-    return ast.StmtExpr { ...x, op: op };
+    return ast.StmtExpr(ast.StmtExpr { ...x, op: op });
   }
   return st;
 }
@@ -11363,35 +11363,35 @@ pub function subst_stmts(stmts: ast.Stmt[], tparams: string[], cts: string[]): a
     let st = stmts[i];
     match (st) {
       ast.StmtVar(v) => {
-        out = out.append(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: subst_ty(v.type_name, tparams, cts), init: subst_expr(v.init, tparams, cts), line: v.line, col: v.col, fn_ret: subst_ty(v.fn_ret, tparams, cts), fn_param_types: subst_ty_each(v.fn_param_types, tparams, cts), destr: v.destr, header: v.header });
+        out = out.append(ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: subst_ty(v.type_name, tparams, cts), init: subst_expr(v.init, tparams, cts), line: v.line, col: v.col, fn_ret: subst_ty(v.fn_ret, tparams, cts), fn_param_types: subst_ty_each(v.fn_param_types, tparams, cts), destr: v.destr, header: v.header }));
       },
       ast.StmtReturn(r) => {
-        out = out.append(ast.StmtReturn { value: subst_expr(r.value, tparams, cts), line: r.line, col: r.col });
+        out = out.append(ast.StmtReturn(ast.StmtReturn { value: subst_expr(r.value, tparams, cts), line: r.line, col: r.col }));
       },
       ast.StmtExpr(x) => {
-        out = out.append(ast.StmtExpr { ...x, value: subst_expr(x.value, tparams, cts) });
+        out = out.append(ast.StmtExpr(ast.StmtExpr { ...x, value: subst_expr(x.value, tparams, cts) }));
       },
       ast.StmtAssign(a) => {
-        out = out.append(ast.StmtAssign { ...a, value: subst_expr(a.value, tparams, cts) });
+        out = out.append(ast.StmtAssign(ast.StmtAssign { ...a, value: subst_expr(a.value, tparams, cts) }));
       },
       ast.StmtIf(f) => {
-        out = out.append(ast.StmtIf { ...f, cond: subst_expr(f.cond, tparams, cts), then_body: subst_stmts(f.then_body, tparams, cts), else_body: subst_stmts(f.else_body, tparams, cts) });
+        out = out.append(ast.StmtIf(ast.StmtIf { ...f, cond: subst_expr(f.cond, tparams, cts), then_body: subst_stmts(f.then_body, tparams, cts), else_body: subst_stmts(f.else_body, tparams, cts) }));
       },
       ast.StmtWhile(w) => {
-        out = out.append(ast.StmtWhile { cond: subst_expr(w.cond, tparams, cts), body: subst_stmts(w.body, tparams, cts), label: w.label, line: w.line, is_loop: w.is_loop });
+        out = out.append(ast.StmtWhile(ast.StmtWhile { cond: subst_expr(w.cond, tparams, cts), body: subst_stmts(w.body, tparams, cts), label: w.label, line: w.line, is_loop: w.is_loop }));
       },
       ast.StmtFor(fr) => {
-        out = out.append(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: subst_expr(fr.iter, tparams, cts), body: subst_stmts(fr.body, tparams, cts), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
+        out = out.append(ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: subst_expr(fr.iter, tparams, cts), body: subst_stmts(fr.body, tparams, cts), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }));
       },
       ast.StmtMatch(m) => {
         let arms: ast.MatchArm[] = [];
         for j in 0..m.arms.len() {
           arms = arms.append(ast.MatchArm { pattern: m.arms[j].pattern, body: subst_stmts(m.arms[j].body, tparams, cts), line: m.arms[j].line, col: m.arms[j].col, guard: subst_expr(m.arms[j].guard, tparams, cts), has_guard: m.arms[j].has_guard, alt_cont: false });
         }
-        out = out.append(ast.StmtMatch { ...m, scrutinee: subst_expr(m.scrutinee, tparams, cts), arms: arms });
+        out = out.append(ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: subst_expr(m.scrutinee, tparams, cts), arms: arms }));
       },
       ast.StmtDefer(d) => {
-        out = out.append(ast.StmtDefer { ...d, action: subst_stmts([d.action], tparams, cts)[0] });
+        out = out.append(ast.StmtDefer(ast.StmtDefer { ...d, action: subst_stmts([d.action], tparams, cts)[0] }));
       },
       _ => {
         out = out.append(st);
@@ -11603,16 +11603,16 @@ function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, boolean) {
         ty = mono_infer(v.init, ctx.env, ctx.funcs);
       }
       let bound = menv_bind_destructure(ctx.env.ebind(v.name, ty), v.destr, ty);
-      return (ast.StmtVar { ...v, init: bc_rewrite(v.init, ctx) }, BoundUse { ...ctx, env: bound }, true);
+      return (ast.StmtVar(ast.StmtVar { ...v, init: bc_rewrite(v.init, ctx) }), BoundUse { ...ctx, env: bound }, true);
     },
     ast.StmtIf(f) => {
       let (tb, ta) = bc_body(f.then_body, ctx);
       let (eb, ea) = bc_body(f.else_body, ctx);
-      return (ast.StmtIf { ...f, cond: bc_rewrite(f.cond, ctx), then_body: tb, else_body: eb }, ctx, true);
+      return (ast.StmtIf(ast.StmtIf { ...f, cond: bc_rewrite(f.cond, ctx), then_body: tb, else_body: eb }), ctx, true);
     },
     ast.StmtWhile(w) => {
       let (wb, wa) = bc_body(w.body, ctx);
-      return (ast.StmtWhile { ...w, cond: bc_rewrite(w.cond, ctx), body: wb }, ctx, true);
+      return (ast.StmtWhile(ast.StmtWhile { ...w, cond: bc_rewrite(w.cond, ctx), body: wb }), ctx, true);
     },
     ast.StmtFor(fr) => {
       let ety = "";
@@ -11621,7 +11621,7 @@ function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, boolean) {
         ety = elem_spelling(ity);
       }
       let (fb, fa) = bc_body(fr.body, BoundUse { ...ctx, env: ctx.env.ebind(fr.var_name, ety) });
-      return (ast.StmtFor { ...fr, iter: bc_rewrite(fr.iter, ctx), body: fb }, ctx, true);
+      return (ast.StmtFor(ast.StmtFor { ...fr, iter: bc_rewrite(fr.iter, ctx), body: fb }), ctx, true);
     },
     ast.StmtMatch(m) => {
       let sty = mono_infer(m.scrutinee, ctx.env, ctx.funcs);
@@ -11635,7 +11635,7 @@ function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, boolean) {
         }
         arms = arms.append(ast.MatchArm { ...arm, body: ab, guard: g });
       }
-      return (ast.StmtMatch { ...m, scrutinee: bc_rewrite(m.scrutinee, ctx), arms: arms }, ctx, true);
+      return (ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: bc_rewrite(m.scrutinee, ctx), arms: arms }), ctx, true);
     },
     _ => {
       return (st, ctx, false);
@@ -12883,7 +12883,7 @@ pub function iterator_loop(fr: ast.StmtFor, subject: ast.Expr, col: i32): ast.St
     ast.MatchArm { pattern: astbuild.p_variant("None", ""), body: [astbuild.s_break()], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false },
   ];
   let pull = astbuild.s_match(astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(it), "next"), []), arms);
-  let walk: ast.Stmt = ast.StmtWhile { cond: astbuild.e_bool(true), body: [pull], label: fr.label, line: fr.line, is_loop: false };
+  let walk: ast.Stmt = ast.StmtWhile(ast.StmtWhile { cond: astbuild.e_bool(true), body: [pull], label: fr.label, line: fr.line, is_loop: false });
   return astbuild.s_block([astbuild.s_var(it, "", subject), walk]);
 }
 
@@ -13142,35 +13142,35 @@ function rvf_expr(e: ast.Expr, structs: ast.StructDecl[]): ast.Expr {
 function rvf_stmt(st: ast.Stmt, structs: ast.StructDecl[]): ast.Stmt {
   match (st) {
     ast.StmtVar(v) => {
-      return ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: rvf_expr(v.init, structs), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header };
+      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: rvf_expr(v.init, structs), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { value: rvf_expr(r.value, structs), line: r.line, col: r.col };
+      return ast.StmtReturn(ast.StmtReturn { value: rvf_expr(r.value, structs), line: r.line, col: r.col });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, value: rvf_expr(x.value, structs) };
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: rvf_expr(x.value, structs) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf { ...f, cond: rvf_expr(f.cond, structs), then_body: rvf_block(f.then_body, structs), else_body: rvf_block(f.else_body, structs), sugar: rvf_sugar(f.sugar, structs) };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: rvf_expr(f.cond, structs), then_body: rvf_block(f.then_body, structs), else_body: rvf_block(f.else_body, structs), sugar: rvf_sugar(f.sugar, structs) });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { cond: rvf_expr(w.cond, structs), body: rvf_block(w.body, structs), label: w.label, line: w.line, is_loop: w.is_loop };
+      return ast.StmtWhile(ast.StmtWhile { cond: rvf_expr(w.cond, structs), body: rvf_block(w.body, structs), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign { ...a, value: rvf_expr(a.value, structs) };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: rvf_expr(a.value, structs) });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: rvf_expr(fr.iter, structs), body: rvf_block(fr.body, structs), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: rvf_expr(fr.iter, structs), body: rvf_block(fr.body, structs), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer { action: rvf_stmt(d.action, structs), on_error: d.on_error, line: d.line };
+      return ast.StmtDefer(ast.StmtDefer { action: rvf_stmt(d.action, structs), on_error: d.on_error, line: d.line });
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
       for a in 0..m.arms.len() {
         arms = arms.append(ast.MatchArm { pattern: rvf_pattern(m.arms[a].pattern, structs), body: rvf_block(m.arms[a].body, structs), line: m.arms[a].line, col: m.arms[a].col, guard: rvf_expr(m.arms[a].guard, structs), has_guard: m.arms[a].has_guard, alt_cont: false });
       }
-      return ast.StmtMatch { ...m, scrutinee: rvf_expr(m.scrutinee, structs), arms: arms };
+      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rvf_expr(m.scrutinee, structs), arms: arms });
     },
     _ => {
       return st;
@@ -14561,13 +14561,13 @@ function tv_obj_expr(e: ast.Expr, sc: TvScope): (ast.Expr, TvScope, boolean) {
 function tv_obj_stmt(st: ast.Stmt, sc: TvScope): (ast.Stmt, TvScope, boolean) {
   match (st) {
     ast.StmtIf(f) => {
-      return (ast.StmtIf { ...f, cond: tv_obj_in(f.cond, sc), then_body: tv_obj_body(f.then_body, sc), else_body: tv_obj_body(f.else_body, sc) }, sc, true);
+      return (ast.StmtIf(ast.StmtIf { ...f, cond: tv_obj_in(f.cond, sc), then_body: tv_obj_body(f.then_body, sc), else_body: tv_obj_body(f.else_body, sc) }), sc, true);
     },
     ast.StmtWhile(w) => {
-      return (ast.StmtWhile { ...w, cond: tv_obj_in(w.cond, sc), body: tv_obj_body(w.body, sc) }, sc, true);
+      return (ast.StmtWhile(ast.StmtWhile { ...w, cond: tv_obj_in(w.cond, sc), body: tv_obj_body(w.body, sc) }), sc, true);
     },
     ast.StmtFor(fo) => {
-      return (ast.StmtFor { ...fo, iter: tv_obj_in(fo.iter, sc), body: tv_obj_body(fo.body, tv_shadow(sc, ast.append_for_names([], fo))) }, sc, true);
+      return (ast.StmtFor(ast.StmtFor { ...fo, iter: tv_obj_in(fo.iter, sc), body: tv_obj_body(fo.body, tv_shadow(sc, ast.append_for_names([], fo))) }), sc, true);
     },
     ast.StmtMatch(mt) => {
       let arms: ast.MatchArm[] = [];
@@ -14579,7 +14579,7 @@ function tv_obj_stmt(st: ast.Stmt, sc: TvScope): (ast.Stmt, TvScope, boolean) {
         }
         arms = arms.append(ast.MatchArm { ...arm, guard: g, body: tv_obj_body(arm.body, asc) });
       }
-      return (ast.StmtMatch { ...mt, scrutinee: tv_obj_in(mt.scrutinee, sc), arms: arms }, sc, true);
+      return (ast.StmtMatch(ast.StmtMatch { ...mt, scrutinee: tv_obj_in(mt.scrutinee, sc), arms: arms }), sc, true);
     },
     _ => {
       return (st, sc, false);
@@ -14598,26 +14598,26 @@ function rename_tv_annots(stmts: ast.Stmt[], vars: string[], cts: string[]): ast
 function rename_tv_annot(st: ast.Stmt, vars: string[], cts: string[]): ast.Stmt {
   match (st) {
     ast.StmtVar(v) => {
-      return ast.StmtVar { ...v, type_name: subst_ty(v.type_name, vars, cts), fn_ret: subst_ty(v.fn_ret, vars, cts), fn_param_types: subst_ty_each(v.fn_param_types, vars, cts) };
+      return ast.StmtVar(ast.StmtVar { ...v, type_name: subst_ty(v.type_name, vars, cts), fn_ret: subst_ty(v.fn_ret, vars, cts), fn_param_types: subst_ty_each(v.fn_param_types, vars, cts) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf { ...f, then_body: rename_tv_annots(f.then_body, vars, cts), else_body: rename_tv_annots(f.else_body, vars, cts) };
+      return ast.StmtIf(ast.StmtIf { ...f, then_body: rename_tv_annots(f.then_body, vars, cts), else_body: rename_tv_annots(f.else_body, vars, cts) });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { ...w, body: rename_tv_annots(w.body, vars, cts) };
+      return ast.StmtWhile(ast.StmtWhile { ...w, body: rename_tv_annots(w.body, vars, cts) });
     },
     ast.StmtFor(fo) => {
-      return ast.StmtFor { ...fo, body: rename_tv_annots(fo.body, vars, cts) };
+      return ast.StmtFor(ast.StmtFor { ...fo, body: rename_tv_annots(fo.body, vars, cts) });
     },
     ast.StmtMatch(mt) => {
       let arms: ast.MatchArm[] = [];
       for arm in mt.arms {
         arms = arms.append(ast.MatchArm { ...arm, body: rename_tv_annots(arm.body, vars, cts) });
       }
-      return ast.StmtMatch { ...mt, arms: arms };
+      return ast.StmtMatch(ast.StmtMatch { ...mt, arms: arms });
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer { ...d, action: rename_tv_annot(d.action, vars, cts) };
+      return ast.StmtDefer(ast.StmtDefer { ...d, action: rename_tv_annot(d.action, vars, cts) });
     },
     _ => {
       return st;
@@ -16358,7 +16358,7 @@ function settle_if_branches(f: ast.StmtIf): ast.Stmt {
   if (!chained) {
     nelse = settle_branch_body(f.else_body);
   }
-  return ast.StmtIf { ...f, then_body: settle_branch_body(f.then_body), else_body: nelse };
+  return ast.StmtIf(ast.StmtIf { ...f, then_body: settle_branch_body(f.then_body), else_body: nelse });
 }
 
 function match_arms_float_settleable(m: ast.StmtMatch): boolean {
@@ -16379,7 +16379,7 @@ function settle_match_arms(m: ast.StmtMatch): ast.Stmt {
   for arm in m.arms {
     arms = arms.append(ast.MatchArm { ...arm, body: settle_branch_body(arm.body) });
   }
-  return ast.StmtMatch { ...m, arms: arms };
+  return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
 }
 
 function settle_float_value_branches(e: ast.Expr): ast.Expr {
@@ -16661,26 +16661,26 @@ function settle_stmt(st: ast.Stmt, ret_type: string, locals: SettleLocals, fns: 
   match (st) {
     ast.StmtVar(v) => {
       let init = settle_to_name(settle_expr(v.init, locals, fns, structs), v.type_name);
-      return ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: init, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header };
+      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: init, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { value: settle_to_name(settle_expr(r.value, locals, fns, structs), ret_type), line: r.line, col: r.col };
+      return ast.StmtReturn(ast.StmtReturn { value: settle_to_name(settle_expr(r.value, locals, fns, structs), ret_type), line: r.line, col: r.col });
     },
     ast.StmtAssign(a) => {
       let val = settle_to_name(settle_expr(a.value, locals, fns, structs), settle_local_type(locals, a.target));
-      return ast.StmtAssign { ...a, value: val };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: val });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, value: settle_expr(x.value, locals, fns, structs) };
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: settle_expr(x.value, locals, fns, structs) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf { ...f, cond: settle_expr(f.cond, locals, fns, structs), then_body: settle_block(f.then_body, ret_type, locals, fns, structs), else_body: settle_block(f.else_body, ret_type, locals, fns, structs) };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: settle_expr(f.cond, locals, fns, structs), then_body: settle_block(f.then_body, ret_type, locals, fns, structs), else_body: settle_block(f.else_body, ret_type, locals, fns, structs) });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { cond: settle_expr(w.cond, locals, fns, structs), body: settle_block(w.body, ret_type, locals, fns, structs), label: w.label, line: w.line, is_loop: w.is_loop };
+      return ast.StmtWhile(ast.StmtWhile { cond: settle_expr(w.cond, locals, fns, structs), body: settle_block(w.body, ret_type, locals, fns, structs), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: settle_expr(fr.iter, locals, fns, structs), body: settle_block(fr.body, ret_type, locals, fns, structs), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: settle_expr(fr.iter, locals, fns, structs), body: settle_block(fr.body, ret_type, locals, fns, structs), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
@@ -16688,10 +16688,10 @@ function settle_stmt(st: ast.Stmt, ret_type: string, locals: SettleLocals, fns: 
         let a = m.arms[ai];
         arms = arms.append(ast.MatchArm { ...a, body: settle_block(a.body, ret_type, locals, fns, structs) });
       }
-      return ast.StmtMatch { ...m, scrutinee: settle_expr(m.scrutinee, locals, fns, structs), arms: arms };
+      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: settle_expr(m.scrutinee, locals, fns, structs), arms: arms });
     },
     ast.StmtDefer(dd) => {
-      return ast.StmtDefer { action: settle_stmt(dd.action, ret_type, locals, fns, structs), on_error: dd.on_error, line: dd.line };
+      return ast.StmtDefer(ast.StmtDefer { action: settle_stmt(dd.action, ret_type, locals, fns, structs), on_error: dd.on_error, line: dd.line });
     },
     _ => {
       return st;

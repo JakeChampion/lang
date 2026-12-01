@@ -269,7 +269,7 @@ function prune_arm(body: ast.Stmt[]): ast.Stmt[] {
   let last = body[body.len() - 1];
   match (last) {
     ast.StmtIf(f) => {
-      return out.append(ast.StmtIf { ...f, cond: fold_expr(f.cond), then_body: prune_arm(f.then_body), else_body: prune_arm(f.else_body) });
+      return out.append(ast.StmtIf(ast.StmtIf { ...f, cond: fold_expr(f.cond), then_body: prune_arm(f.then_body), else_body: prune_arm(f.else_body) }));
     },
     _ => {
       for st in prune_block([last]) {
@@ -296,11 +296,11 @@ function pruned_if(f: ast.StmtIf): ast.Stmt {
   let none: ast.Stmt[] = [];
   if let ast.ExprBool(lit) = cond {
     if (lit.value) {
-      return ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: none, else_chained: false };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: none, else_chained: false });
     }
-    return ast.StmtIf { ...f, cond: lit_bool(true), then_body: prune_block(f.else_body), else_body: none, else_chained: false };
+    return ast.StmtIf(ast.StmtIf { ...f, cond: lit_bool(true), then_body: prune_block(f.else_body), else_body: none, else_chained: false });
   }
-  return ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: prune_block(f.else_body) };
+  return ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: prune_block(f.else_body) });
 }
 
 const TARGET_OS_BUILTIN: string = "target_os";

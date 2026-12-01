@@ -147,11 +147,11 @@ function dl_expr_has_defer(e: ast.Expr): boolean {
 }
 
 function dl_while(w: ast.StmtWhile, body: ast.Stmt[]): ast.Stmt {
-  return ast.StmtWhile { cond: w.cond, body: body, label: w.label, line: w.line, is_loop: w.is_loop };
+  return ast.StmtWhile(ast.StmtWhile { cond: w.cond, body: body, label: w.label, line: w.line, is_loop: w.is_loop });
 }
 
 function dl_for(fr: ast.StmtFor, body: ast.Stmt[]): ast.Stmt {
-  return ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: body, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr };
+  return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: fr.iter, body: body, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
 }
 
 function dl_iter_cleanup(actions: ast.Stmt[], flags: i32[], start: i32, end: i32): ast.Stmt[] {
@@ -234,24 +234,24 @@ function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32
       ast.StmtAssign(a) => {
         let ave = dl_edges_expr(a.value, actions, flags, start, armed, label, own_level);
         armed = ave.armed;
-        let ast = ast.StmtAssign { ...a, value: ave.expr };
-        armed = armed_after_assign(ast, armed);
-        out = out.append(ast);
+        let assign = ast.StmtAssign { ...a, value: ave.expr };
+        armed = armed_after_assign(assign, armed);
+        out = out.append(ast.StmtAssign(assign));
       },
       ast.StmtVar(v) => {
         let vve = dl_edges_expr(v.init, actions, flags, start, armed, label, own_level);
         armed = vve.armed;
-        out = out.append(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: vve.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header });
+        out = out.append(ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: vve.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }));
       },
       ast.StmtExpr(x) => {
         let xve = dl_edges_expr(x.value, actions, flags, start, armed, label, own_level);
         armed = xve.armed;
-        out = out.append(ast.StmtExpr { ...x, value: xve.expr });
+        out = out.append(ast.StmtExpr(ast.StmtExpr { ...x, value: xve.expr }));
       },
       ast.StmtReturn(r) => {
         let rve = dl_edges_expr(r.value, actions, flags, start, armed, label, own_level);
         armed = rve.armed;
-        out = out.append(ast.StmtReturn { value: rve.expr, line: r.line, col: r.col });
+        out = out.append(ast.StmtReturn(ast.StmtReturn { value: rve.expr, line: r.line, col: r.col }));
       },
       ast.StmtBreak(b) => {
         if (own_level && b.label.len() == 0 || label.len() > 0 && b.label == label) {
@@ -405,22 +405,22 @@ function dl_collect_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[]): Defer
     },
     ast.StmtVar(v) => {
       let ir = dl_collect_expr(v.init, actions, flags);
-      let one: ast.Stmt[] = [ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: ir.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }];
+      let one: ast.Stmt[] = [ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: ir.expr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header })];
       return DeferAcc { stmts: one, actions: ir.actions, flags: ir.flags };
     },
     ast.StmtReturn(r) => {
       let vr = dl_collect_expr(r.value, actions, flags);
-      let one: ast.Stmt[] = [ast.StmtReturn { value: vr.expr, line: r.line, col: r.col }];
+      let one: ast.Stmt[] = [ast.StmtReturn(ast.StmtReturn { value: vr.expr, line: r.line, col: r.col })];
       return DeferAcc { stmts: one, actions: vr.actions, flags: vr.flags };
     },
     ast.StmtExpr(x) => {
       let xr = dl_collect_expr(x.value, actions, flags);
-      let one: ast.Stmt[] = [ast.StmtExpr { ...x, value: xr.expr }];
+      let one: ast.Stmt[] = [ast.StmtExpr(ast.StmtExpr { ...x, value: xr.expr })];
       return DeferAcc { stmts: one, actions: xr.actions, flags: xr.flags };
     },
     ast.StmtAssign(a) => {
       let ar = dl_collect_expr(a.value, actions, flags);
-      let one: ast.Stmt[] = [ast.StmtAssign { ...a, value: ar.expr }];
+      let one: ast.Stmt[] = [ast.StmtAssign(ast.StmtAssign { ...a, value: ar.expr })];
       return DeferAcc { stmts: one, actions: ar.actions, flags: ar.flags };
     },
     ast.StmtIf(f) => {
@@ -559,11 +559,11 @@ function dl_expand_returns_vb(body: ast.Stmt[], actions: ast.Stmt[], flags: i32[
 function dl_vb_value_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[], armed: i32): ast.Stmt {
   match (st) {
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { ...r, value: dl_return_expr(r.value, actions, flags, armed) };
+      return ast.StmtReturn(ast.StmtReturn { ...r, value: dl_return_expr(r.value, actions, flags, armed) });
     },
     ast.StmtIf(f) => {
       let at = dl_armed_after_expr(f.cond, armed);
-      return ast.StmtIf { ...f, cond: dl_return_expr(f.cond, actions, flags, armed), then_body: dl_expand_returns_vb(f.then_body, actions, flags, at), else_body: dl_expand_returns_vb(f.else_body, actions, flags, at) };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: dl_return_expr(f.cond, actions, flags, armed), then_body: dl_expand_returns_vb(f.then_body, actions, flags, at), else_body: dl_expand_returns_vb(f.else_body, actions, flags, at) });
     },
     ast.StmtMatch(m) => {
       let at = dl_armed_after_expr(m.scrutinee, armed);
@@ -572,7 +572,7 @@ function dl_vb_value_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[], armed
         let body_at = dl_armed_after_expr(a.guard, at);
         arms = arms.append(ast.MatchArm { ...a, body: dl_expand_returns_vb(a.body, actions, flags, body_at), guard: dl_return_expr(a.guard, actions, flags, at) });
       }
-      return ast.StmtMatch { ...m, scrutinee: dl_return_expr(m.scrutinee, actions, flags, armed), arms: arms };
+      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: dl_return_expr(m.scrutinee, actions, flags, armed), arms: arms });
     },
     _ => {
       return st;
@@ -638,15 +638,15 @@ function dl_expand_return_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[], 
       return dl_expand_return(r, actions, flags, armed);
     },
     ast.StmtVar(v) => {
-      let one: ast.Stmt[] = [ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: dl_return_expr(v.init, actions, flags, armed), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header }];
+      let one: ast.Stmt[] = [ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: dl_return_expr(v.init, actions, flags, armed), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header })];
       return one;
     },
     ast.StmtExpr(x) => {
-      let one: ast.Stmt[] = [ast.StmtExpr { ...x, value: dl_return_expr(x.value, actions, flags, armed) }];
+      let one: ast.Stmt[] = [ast.StmtExpr(ast.StmtExpr { ...x, value: dl_return_expr(x.value, actions, flags, armed) })];
       return one;
     },
     ast.StmtAssign(a) => {
-      let one: ast.Stmt[] = [ast.StmtAssign { ...a, value: dl_return_expr(a.value, actions, flags, armed) }];
+      let one: ast.Stmt[] = [ast.StmtAssign(ast.StmtAssign { ...a, value: dl_return_expr(a.value, actions, flags, armed) })];
       return one;
     },
     ast.StmtIf(f) => {
@@ -730,7 +730,7 @@ function dl_hoist_stmts(stmts: ast.Stmt[], want: string[], nested: boolean): Def
 function dl_hoist_var(v: ast.StmtVar, want: string[], nested: boolean): DeferHoist {
   let ir = dl_hoist_expr(v.init, want);
   if (!nested || !util.has_str(want, v.name) || !dl_zeroable(v.type_name)) {
-    let kept: ast.Stmt[] = [ast.StmtVar { ...v, init: ir.expr }];
+    let kept: ast.Stmt[] = [ast.StmtVar(ast.StmtVar { ...v, init: ir.expr })];
     return DeferHoist { stmts: kept, decls: ir.decls };
   }
   let lifted: ast.Stmt[] = [astbuild.s_var(v.name, v.type_name, dl_zero_of(v.type_name))];
@@ -767,17 +767,17 @@ function dl_hoist_stmt(st: ast.Stmt, want: string[], nested: boolean): DeferHois
     },
     ast.StmtReturn(r) => {
       let vr = dl_hoist_expr(r.value, want);
-      let one: ast.Stmt[] = [ast.StmtReturn { ...r, value: vr.expr }];
+      let one: ast.Stmt[] = [ast.StmtReturn(ast.StmtReturn { ...r, value: vr.expr })];
       return DeferHoist { stmts: one, decls: vr.decls };
     },
     ast.StmtExpr(x) => {
       let xr = dl_hoist_expr(x.value, want);
-      let one: ast.Stmt[] = [ast.StmtExpr { ...x, value: xr.expr }];
+      let one: ast.Stmt[] = [ast.StmtExpr(ast.StmtExpr { ...x, value: xr.expr })];
       return DeferHoist { stmts: one, decls: xr.decls };
     },
     ast.StmtAssign(a) => {
       let ar = dl_hoist_expr(a.value, want);
-      let one: ast.Stmt[] = [ast.StmtAssign { ...a, value: ar.expr }];
+      let one: ast.Stmt[] = [ast.StmtAssign(ast.StmtAssign { ...a, value: ar.expr })];
       return DeferHoist { stmts: one, decls: ar.decls };
     },
     ast.StmtBreak(_) => {},
@@ -832,7 +832,7 @@ function dl_defret_decl(ret: string, fn_ret: string, fn_param_types: string[]): 
   if (!dl_zeroable(ret)) {
     return astbuild.s_var("__defret", "", astbuild.e_number("0", "", false));
   }
-  return ast.StmtVar { decl_id: 0, name: "__defret", type_name: ret, init: dl_zero_of(ret), line: 0, col: 0, fn_ret: fn_ret, fn_param_types: fn_param_types, destr: ast.no_destr(), header: false };
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: "__defret", type_name: ret, init: dl_zero_of(ret), line: 0, col: 0, fn_ret: fn_ret, fn_param_types: fn_param_types, destr: ast.no_destr(), header: false });
 }
 
 function dl_hoistable(want: string[], src: ast.Stmt[], params: string[]): string[] {
@@ -949,25 +949,25 @@ function dl_lower_lambda_bodies(stmts: ast.Stmt[]): ast.Stmt[] {
 function dl_ll_stmt(st: ast.Stmt): ast.Stmt {
   match (st) {
     ast.StmtVar(v) => {
-      return ast.StmtVar { ...v, init: dl_ll_expr(v.init) };
+      return ast.StmtVar(ast.StmtVar { ...v, init: dl_ll_expr(v.init) });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { ...r, value: dl_ll_expr(r.value) };
+      return ast.StmtReturn(ast.StmtReturn { ...r, value: dl_ll_expr(r.value) });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, value: dl_ll_expr(x.value) };
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: dl_ll_expr(x.value) });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign { ...a, value: dl_ll_expr(a.value) };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: dl_ll_expr(a.value) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf { ...f, cond: dl_ll_expr(f.cond), then_body: dl_lower_lambda_bodies(f.then_body), else_body: dl_lower_lambda_bodies(f.else_body) };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: dl_ll_expr(f.cond), then_body: dl_lower_lambda_bodies(f.then_body), else_body: dl_lower_lambda_bodies(f.else_body) });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { ...w, cond: dl_ll_expr(w.cond), body: dl_lower_lambda_bodies(w.body) };
+      return ast.StmtWhile(ast.StmtWhile { ...w, cond: dl_ll_expr(w.cond), body: dl_lower_lambda_bodies(w.body) });
     },
     ast.StmtFor(fo) => {
-      return ast.StmtFor { ...fo, iter: dl_ll_expr(fo.iter), body: dl_lower_lambda_bodies(fo.body) };
+      return ast.StmtFor(ast.StmtFor { ...fo, iter: dl_ll_expr(fo.iter), body: dl_lower_lambda_bodies(fo.body) });
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
@@ -978,10 +978,10 @@ function dl_ll_stmt(st: ast.Stmt): ast.Stmt {
         }
         arms = arms.append(ast.MatchArm { ...m.arms[i], body: dl_lower_lambda_bodies(m.arms[i].body), guard: g });
       }
-      return ast.StmtMatch { ...m, scrutinee: dl_ll_expr(m.scrutinee), arms: arms };
+      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: dl_ll_expr(m.scrutinee), arms: arms });
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer { ...d, action: dl_ll_stmt(d.action) };
+      return ast.StmtDefer(ast.StmtDefer { ...d, action: dl_ll_stmt(d.action) });
     },
     _ => {
       return st;
