@@ -13975,12 +13975,17 @@ function fork_reclaim(s: asmcore.EmitState): boolean {
 }
 
 // eax holds the result of the fork. Each process that the fork gives records
-// the bump cursor, because each block below it can share its pages.
+// the bump cursor, because each block below it can share its pages. The child
+// moves its cursor to the next 2 MiB, so that it does not copy the rest of the
+// shared huge page 4 KiB at a time.
 function fork_mark(s: asmcore.EmitState): asmcore.EmitState {
   let failed = asmcore.fresh_label(s);
-  s = failed.state;
+  let parent = asmcore.fresh_label(failed.state);
+  s = parent.state;
   s = s.write("    testl %eax, %eax\n    js " + failed.name + "\n");
   s = s.write("    movq __fern_heap_ptr(%rip), %rcx\n    movq %rcx, __fern_fork_mark(%rip)\n");
+  s = s.write("    jnz " + parent.name + "\n    addq $2097151, %rcx\n    andq $-2097152, %rcx\n");
+  s = s.write("    cmpq __fern_heap_end(%rip), %rcx\n    cmovaq __fern_heap_end(%rip), %rcx\n    movq %rcx, __fern_heap_ptr(%rip)\n" + parent.name + ":\n");
   s = s.write("    movq __fern_reclaimed_used(%rip), %rcx\n    testq %rcx, %rcx\n    jz " + failed.name + "\n    movq $0, __fern_reclaimed_used(%rip)\n    pushq %rax\n    leaq __fern_reclaimed(%rip), %rdi\n    subq %rdi, %rcx\n    shrq $3, %rcx\n    xorl %eax, %eax\n    rep stosq\n    popq %rax\n");
   return s.write(failed.name + ":\n");
 }

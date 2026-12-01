@@ -880,7 +880,11 @@ thread (#12169).
 After a fork, each block of the heap below the bump cursor shares its pages
 with the other process. A write to a shared page copies it, 4 KiB at a time,
 also inside a huge page. Thus each process that `proc_fork` gives records
-that cursor in `__fern_fork_mark`.
+that cursor in `__fern_fork_mark`. The child then moves its cursor to the next
+2 MiB, at most to the end of the heap. Its fresh memory thus starts in a huge
+page that it does not share. The parent keeps its cursor. A program that forks
+for each request would otherwise lose up to 2 MiB of its arena each time.
+`TestSelfHostWorkerFreshMemoryAfterFork` counts the faults.
 
 A large block is a block of 512 KiB or more. When `__fern_alloc` takes a large
 block below the mark from its free list, it calls `__fern_large_reclaim`.
