@@ -201,6 +201,24 @@ function main(): i32 {
     a = [20, 1];
     return direct() + keep[0]();
 }`, 41},
+	{"escape-through-calling-closure",
+		`function main(): i32 {
+    let n: i32 = 1;
+    let f: (i32) => i32 = (x: i32): i32 => { return n + x; };
+    n = 7;
+    let g: (i32) => i32 = (y: i32): i32 => { return f(y); };
+    n = 40;
+    return [g][0](2);
+}`, 42},
+	{"escape-through-calling-closure-i64",
+		`function main(): i32 {
+    let n: i64 = 1i64;
+    let f: (i32) => i32 = (x: i32): i32 => { return (n as i32) + x; };
+    n = 7i64;
+    let g: (i32) => i32 = (y: i32): i32 => { return f(y); };
+    n = 40i64;
+    return [g][0](2);
+}`, 42},
 }
 
 func TestSelfHostOuterMutCaptureIRX86_64(t *testing.T) {

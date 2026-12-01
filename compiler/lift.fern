@@ -3551,32 +3551,49 @@ function wcap_stmt(st: ast.Stmt, fd: parser.FuncDecl, gfns: string[], structs: i
   }
 }
 
-function wcap_stmt_needs_env_box(stmts: ast.Stmt[], i: i32, uses: ValueUses): boolean {
-  let bname = "";
-  match (stmts[i]) {
-    ast.StmtVar(v) => {
-      match (v.init) {
-        ast.ExprLambda(_) => {
-          bname = v.name;
-        },
-        _ => {}
+// Whether the lambda of each statement stays a closure. The lift takes a
+// closure binding when each later use is a call and no lambda that stays a
+// closure reads it. A lambda that stays a closure captures each name it reads,
+// its callees too.
+function stays_closure(stmts: ast.Stmt[]): boolean[] {
+  let stays: boolean[] = [];
+  for _ in stmts {
+    stays = stays.append(true);
+  }
+  if (!binds_lambda(stmts)) {
+    return stays;
+  }
+  let uses = binding_value_uses(stmts);
+  let captured: string[] = [];
+  let i = stmts.len() - 1;
+  while (i >= 0) {
+    let st = stmts[i];
+    if let ast.StmtVar(v) = st {
+      if let ast.ExprLambda(lam) = v.init {
+        if (uses.used_after(v.name, i) || util.has_str(captured, v.name)) {
+          captured = astwalk.collect_lambda_idents(lam, captured);
+        } else {
+          stays = stays.with(i, false);
+        }
+        i -= 1;
+        continue;
       }
-    },
-    _ => {}
+    }
+    for lam in astwalk.fold_stmt_pruned(st, [], astwalk.collect_lambda, astwalk.not_lambda) {
+      captured = astwalk.collect_lambda_idents(lam, captured);
+    }
+    i -= 1;
   }
-  if (bname.len() == 0) {
-    return true;
-  }
-  return uses.used_after(bname, i);
+  return stays;
 }
 
 function box_wide_captures_stmts(stmts: ast.Stmt[], fd: parser.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs, atargets: string[]): WCapBody {
   let out: ast.Stmt[] = [];
   let changed = false;
-  let uses = binding_value_uses(stmts);
+  let closures = stays_closure(stmts);
   let i = 0;
   while (i < stmts.len()) {
-    if (!wcap_stmt_needs_env_box(stmts, i, uses)) {
+    if (!closures[i]) {
       out = out.append(stmts[i]);
       i += 1;
       continue;
@@ -3826,12 +3843,11 @@ struct BoxScan { names: string[], types: string[] }
 
 function box_scan_stmts(stmts: ast.Stmt[], fd: parser.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs, otargets: string[], dvars: string[], future: captureflow.Scope, acc: BoxScan): BoxScan {
   let writes = captureflow.block(stmts, future);
-  let uses = binding_value_uses(stmts);
+  let closures = stays_closure(stmts);
   let boxed = acc.names;
   let btypes = acc.types;
   for i in 0..stmts.len() {
     let lam_ok = false;
-    let bname = "";
     let lam = ast.ExprLambda { params: [], ret_own: false, ret_type: "", body: [], use_infer: false, origin: "", line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false };
     let nested: ast.ExprLambda[] = [];
     match (stmts[i]) {
@@ -3840,7 +3856,6 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: parser.FuncDecl, structs: irtable
           ast.ExprLambda(l) => {
             lam = l;
             lam_ok = true;
-            bname = v.name;
           },
           _ => {
             nested = box_nested_lambdas(v.init, nested);
@@ -3899,11 +3914,7 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: parser.FuncDecl, structs: irtable
       btypes = nacc.types;
     }
     if (lam_ok) {
-      let esc = true;
-      if (bname.len() > 0) {
-        esc = uses.used_after(bname, i);
-      }
-      let applied = box_apply_lambda(lam, esc, fd, structs, mfuncs, otargets, dvars, captureflow.following(writes, i, true), BoxScan { names: boxed, types: btypes });
+      let applied = box_apply_lambda(lam, closures[i], fd, structs, mfuncs, otargets, dvars, captureflow.following(writes, i, true), BoxScan { names: boxed, types: btypes });
       boxed = applied.names;
       btypes = applied.types;
     }
