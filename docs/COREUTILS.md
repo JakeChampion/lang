@@ -513,6 +513,9 @@ coreutils/
                     and padding, plus every decode rule and diagnostic
   lib/tabs.fern     the `-t` tab-stop grammar and lookup expand and
                     unexpand share
+  lib/setfields.fern
+                    the LIST grammar and its faults that cut and
+                    numfmt --field share
   lib/digest.fern   md5sum, sha1sum, sha224sum, sha256sum, sha384sum,
                     sha512sum, b2sum and the ten digests of cksum,
                     which GNU also builds from one source: the option
