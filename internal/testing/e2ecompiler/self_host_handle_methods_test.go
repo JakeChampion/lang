@@ -157,7 +157,7 @@ func TestSelfHostHandleMethodsIR(t *testing.T) {
 	if len(asm) == 0 {
 		t.Fatal("driver emitted no asm")
 	}
-	for _, sym := range []string{"call __fn___fern_fd_stat", "call __fn___fern_reader_seek", "call __fn___fern_writer_truncate"} {
+	for _, sym := range []string{"call __fn___fern_fd_stat.r\n", "call __fn___fern_reader_seek", "call __fn___fern_writer_truncate"} {
 		if !bytes.Contains(asm, []byte(sym)) {
 			t.Errorf("asm has no `%s`: the op did not reach the runtime leaf", sym)
 		}
@@ -185,7 +185,7 @@ func TestSelfHostHandleMethodsArm64IR(t *testing.T) {
 	if len(asm) == 0 {
 		t.Fatal("driver emitted no asm")
 	}
-	for _, sym := range []string{"bl __fn___fern_fd_stat", "bl __fn___fern_reader_seek", "bl __fn___fern_writer_truncate"} {
+	for _, sym := range []string{"bl __fn___fern_fd_stat.r\n", "bl __fn___fern_reader_seek", "bl __fn___fern_writer_truncate"} {
 		if !bytes.Contains(asm, []byte(sym)) {
 			t.Errorf("asm has no `%s`: the op did not reach the runtime leaf", sym)
 		}
