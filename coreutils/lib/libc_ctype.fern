@@ -37,3 +37,9 @@ pub function lower(cp: i32): i32 {
   }
   return glibc_ctype.lower(cp);
 }
+
+// The mbrtowc of glibc reads the first form of UTF-8: a character has to 6
+// bytes, and a code point goes to 0x7fffffff.
+pub function long_utf8(): boolean {
+  return target_os() != "darwin";
+}

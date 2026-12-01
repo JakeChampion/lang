@@ -152,12 +152,18 @@ jobs:
       - name: Install oha, rust and zig (mise.toml, mise.net-nightly.toml)
         run: mise install oha rust zig
       - name: Install h2o
-        run: sudo apt-get install -y --no-install-recommends h2o
+        uses: ./.github/actions/apt-install
+        with:
+          packages: h2o
+          cache-name: h2o
       # h2load and h2o with HTTP/3, built by scripts/net-bench.d/h3tools
       # at the pins it holds; libev is h2load's event loop and c-ares the
       # resolver nghttp2's applications require.
       - name: Install the HTTP/3 tools' build dependencies
-        run: sudo apt-get install -y --no-install-recommends libev-dev libc-ares-dev zlib1g-dev cmake pkg-config
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libev-dev libc-ares-dev zlib1g-dev cmake pkg-config
+          cache-name: h3tools
       - name: Cache the HTTP/3 tools
         uses: actions/cache@v5
         with:
@@ -228,7 +234,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
       - name: Install nginx, h2o and h2load
-        run: sudo apt-get install -y --no-install-recommends nginx h2o nghttp2-client
+        uses: ./.github/actions/apt-install
+        with:
+          packages: nginx h2o nghttp2-client
+          cache-name: nginx-h2o-h2load
       - name: Run the client and server against them
         run: scripts/net-interop
 
@@ -244,10 +253,13 @@ jobs:
       # openssl, curl, cmake and Go are the runner image's; the Rust
       # toolchain that builds rustls' examples is mise.net-nightly.toml's,
       # and ninja builds bssl. The report names the versions.
-      - name: Install rust (mise.net-nightly.toml) and ninja
-        run: |
-          mise install rust
-          sudo apt-get install -y --no-install-recommends ninja-build
+      - name: Install rust (mise.net-nightly.toml)
+        run: mise install rust
+      - name: Install ninja
+        uses: ./.github/actions/apt-install
+        with:
+          packages: ninja-build
+          cache-name: ninja
       - name: Restore the peers built from source
         uses: actions/cache@v6
         with:
@@ -368,7 +380,10 @@ jobs:
       # h2o with HTTP/3, the second peer, built by scripts/net-bench.d/h3tools
       # with the same cache key as the bench job.
       - name: Install the HTTP/3 tools' build dependencies
-        run: sudo apt-get install -y --no-install-recommends libev-dev libc-ares-dev zlib1g-dev cmake pkg-config
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libev-dev libc-ares-dev zlib1g-dev cmake pkg-config
+          cache-name: h3tools
       - name: Cache the HTTP/3 tools
         uses: actions/cache@v5
         with:
