@@ -84,6 +84,7 @@ wasmtime --version
   tests/icc_srgb_destination_test.fern \
   tests/icc_srgb_transform_test.fern \
   tests/icc_srgb_image_test.fern \
+  tests/jpeg_managed_test.fern \
   tests/png_incremental_test.fern \
   tests/icc_quadratic_inverse_test.fern \
   tests/icc_inverse_test.fern
