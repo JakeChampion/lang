@@ -4,13 +4,13 @@
 
 import "std/i32";
 
-trait Named { function name(self: Self): i32; }
+trait Named { function (self: Self) name(): i32; }
 
 enum A { X(i32), Y }
 enum B { X(i32), Z }
 
-impl Named for A { function name(self: Self): i32 { return 100; } }
-impl Named for B { function name(self: Self): i32 { return 200; } }
+impl Named for A { function (self: Self) name(): i32 { return 100; } }
+impl Named for B { function (self: Self) name(): i32 { return 200; } }
 
 struct Box[T] { v: T }
 

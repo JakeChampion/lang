@@ -26,7 +26,7 @@ pub function (b: Bag[K, V]) len(): i32 {
 }
 
 impl[K: cmp.Hash, V: cmp.Hash] cmp.Hash for Bag[K, V] {
-  function hash(self: Bag[K, V]): i32 {
+  function (self: Bag[K, V]) hash(): i32 {
     return self.fold(17, (h: i32, k: K, v: V) => (h * 31 + k.hash()) * 31 + v.hash());
   }
 }
@@ -34,7 +34,7 @@ impl[K: cmp.Hash, V: cmp.Hash] cmp.Hash for Bag[K, V] {
 pub struct Wrap[T] { x: T }
 
 impl[T: cmp.Hash] cmp.Hash for Wrap[T] {
-  function hash(self: Wrap[T]): i32 {
+  function (self: Wrap[T]) hash(): i32 {
     return self.x.hash() + 1;
   }
 }

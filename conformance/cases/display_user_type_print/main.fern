@@ -3,7 +3,7 @@ import "core/cmp";
 struct Point { x: i32, y: i32 }
 
 impl cmp.Display for Point {
-  function to_string(self: Point): string {
+  function (self: Point) to_string(): string {
     return "(" + self.x.to_string() + ", " + self.y.to_string() + ")";
   }
 }
@@ -11,7 +11,7 @@ impl cmp.Display for Point {
 enum Light { Red, Green }
 
 impl cmp.Display for Light {
-  function to_string(self: Light): string {
+  function (self: Light) to_string(): string {
     match (self) {
       Red => { return "red"; },
       Green => { return "green"; }

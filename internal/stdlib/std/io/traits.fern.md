@@ -55,15 +55,15 @@ impl error.Error for ReadError {}
 impl cmp.Display for ReadError {}
 
 pub trait Read {
-  function pull_bytes(own self: Self): Result[(Option[u8[]], Self), ReadError];
+  function (own self: Self) pull_bytes(): Result[(Option[u8[]], Self), ReadError];
 }
 
 pub trait Write {
-  function put_bytes(own self: Self, bytes: u8[]): Result[Self, IoError];
+  function (own self: Self) put_bytes(bytes: u8[]): Result[Self, IoError];
 }
 
 impl Read for Reader {
-  function pull_bytes(own self: Self): Result[(Option[u8[]], Reader), ReadError] {
+  function (own self: Self) pull_bytes(): Result[(Option[u8[]], Reader), ReadError] {
     match (self.read_chunk_bytes(4096)) {
       Ok(bytes) => {
         if (bytes.len() == 0) {
@@ -79,14 +79,14 @@ impl Read for Reader {
 }
 
 impl Write for Writer {
-  function put_bytes(own self: Self, bytes: u8[]): Result[Writer, IoError] {
+  function (own self: Self) put_bytes(bytes: u8[]): Result[Writer, IoError] {
     self.write_bytes(bytes)?;
     return Ok(self);
   }
 }
 
 impl Read for buffered.ByteLineReader {
-  function pull_bytes(own self: Self): Result[(Option[u8[]], buffered.ByteLineReader), ReadError] {
+  function (own self: Self) pull_bytes(): Result[(Option[u8[]], buffered.ByteLineReader), ReadError] {
     match (self.next_chunk_bytes()) {
       Ok(step) => {
         return Ok(step);
@@ -99,19 +99,19 @@ impl Read for buffered.ByteLineReader {
 }
 
 impl Write for buffered.BytesWriter {
-  function put_bytes(own self: Self, bytes: u8[]): Result[buffered.BytesWriter, IoError] {
+  function (own self: Self) put_bytes(bytes: u8[]): Result[buffered.BytesWriter, IoError] {
     return Ok(self.write_bytes(bytes));
   }
 }
 
 impl Write for buffered.BufWriter {
-  function put_bytes(own self: Self, bytes: u8[]): Result[buffered.BufWriter, IoError] {
+  function (own self: Self) put_bytes(bytes: u8[]): Result[buffered.BufWriter, IoError] {
     return self.write_bytes(bytes);
   }
 }
 
 impl Read for ByteStream {
-  function pull_bytes(own self: Self): Result[(Option[u8[]], ByteStream), ReadError] {
+  function (own self: Self) pull_bytes(): Result[(Option[u8[]], ByteStream), ReadError] {
     let (bytes, next) = self.read_some();
     if (bytes.len() != 0) {
       return Ok((Some(bytes), next));

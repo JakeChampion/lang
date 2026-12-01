@@ -61,7 +61,7 @@ func TestSelfHostBoundTraitImportCheck(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				dir := t.TempDir()
-				if err := os.WriteFile(filepath.Join(dir, "proof.fern"), []byte("pub trait Witness { function get(self: Self): i32; }\n"), 0o644); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, "proof.fern"), []byte("pub trait Witness { function (self: Self) get(): i32; }\n"), 0o644); err != nil {
 					t.Fatal(err)
 				}
 				path := filepath.Join(dir, "main.fern")

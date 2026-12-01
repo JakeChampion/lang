@@ -78,9 +78,9 @@ function main(): i32 { return (apply(4i64) % 83i64) as i32; }`},
 }
 function main(): i32 { return (apply(4i64) % 83i64) as i32; }`},
 
-	{"shadowed-dyn", `trait Show { function show(self: Self): i32; }
+	{"shadowed-dyn", `trait Show { function (self: Self) show(): i32; }
 struct A { v: i32 }
-impl Show for A { function show(self: Self): i32 { return self.v; } }
+impl Show for A { function (self: Self) show(): i32 { return self.v; } }
 function run(k: i32): i32 {
     let d: (dyn Show) => i32 = (s: dyn Show) => s.show();
     let t: i32 = d(A { v: k });
@@ -95,9 +95,9 @@ function main(): i32 {
     while (i < 100) { t = t + run(i); i = i + 1; }
     return t % 83;
 }`},
-	{"shadowed-dyn-rename-control", `trait Show { function show(self: Self): i32; }
+	{"shadowed-dyn-rename-control", `trait Show { function (self: Self) show(): i32; }
 struct A { v: i32 }
-impl Show for A { function show(self: Self): i32 { return self.v; } }
+impl Show for A { function (self: Self) show(): i32 { return self.v; } }
 function run(k: i32): i32 {
     let d: (dyn Show) => i32 = (s: dyn Show) => s.show();
     let t: i32 = d(A { v: k });

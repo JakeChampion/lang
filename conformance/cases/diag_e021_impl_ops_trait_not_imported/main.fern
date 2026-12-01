@@ -5,7 +5,7 @@ import "std/array";
 struct V2 { x: i32 }
 
 impl ops.Add for V2 {
-  function add(self: Self, o: Self): Self {
+  function (self: Self) add(o: Self): Self {
     return V2 { x: self.x + o.x };
   }
 }

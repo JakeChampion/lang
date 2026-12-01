@@ -39,7 +39,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<2 pub trait Error>>=
 pub trait Error {
-  function message(self: Self): string;
+  function (self: Self) message(): string;
 }
 ```
 

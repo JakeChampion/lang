@@ -2,11 +2,11 @@ package e2ecompiler
 
 import "testing"
 
-const dynArrayArgPrelude = `trait Sh { function area(self: Self): i32; }
+const dynArrayArgPrelude = `trait Sh { function (self: Self) area(): i32; }
 struct C { r: i32 }
-impl Sh for C { function area(self: Self): i32 { return self.r * self.r; } }
-impl Sh for i32 { function area(self: Self): i32 { return self + 1; } }
-impl Sh for string { function area(self: Self): i32 { return self.len(); } }
+impl Sh for C { function (self: Self) area(): i32 { return self.r * self.r; } }
+impl Sh for i32 { function (self: Self) area(): i32 { return self + 1; } }
+impl Sh for string { function (self: Self) area(): i32 { return self.len(); } }
 function total(xs: dyn Sh[]): i32 { let t: i32 = 0; for x in xs { t = t + x.area(); } return t; }
 `
 

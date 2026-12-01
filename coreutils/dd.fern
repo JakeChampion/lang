@@ -585,7 +585,7 @@ function apply_sync(piece: u8[], s: Settings): u8[] {
 struct BufBlock { h: usize }
 
 impl mem.Drop for BufBlock {
-  function drop(self: BufBlock): void {
+  function (self: BufBlock) drop(): void {
     buf_free(self.h);
   }
 }

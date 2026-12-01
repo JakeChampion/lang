@@ -150,7 +150,7 @@ func TestTypeParamsBeforeFunctionNameIsP008(t *testing.T) {
 function [U] (b: B[T]) f(u: U): U { return u; }`,
 		`struct B[T] { v: T }
 function [T] (b: B[T]) f(): T { return b.v; }`,
-		`trait Show { function show(self: Self): string; }
+		`trait Show { function (self: Self) show(): string; }
 struct B { n: i32 }
 impl Show for B { function [U] show(self: Self): string { return "b"; } }`,
 	} {

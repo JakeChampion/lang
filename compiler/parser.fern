@@ -4015,7 +4015,7 @@ function parse_branch_items(p: Par): (ast.Stmt[], boolean, ast.Expr, Par) {
   let have_tail = false;
   let tail = e_unknown("empty branch");
   while (p.peek_punct() != "}" && !p.at_end()) {
-    if (p.peek_keyword() == "match") {
+    if (p.peek_keyword() == "match" || p.peek_keyword() == "if") {
       let (valueless, stmt, next) = valueless_branch_tail(p);
       if (valueless) {
         leading = leading.append(stmt);
@@ -4130,7 +4130,7 @@ function match_arms_braced(p: Par): boolean {
     if (t == "=>" && depth == 1) {
       let body_start = Par { ...p, pos: p.pos + k + 1, depth: p.depth + BLOCK_NEST_UNITS };
       let (leading, have_tail, tail, ok, after) = parse_block_items(body_start);
-      if (!ok || have_tail || after.type_errs.len() != p.type_errs.len()) {
+      if (!ok || gives_value(after, body_start.pos, have_tail) || after.type_errs.len() != p.type_errs.len()) {
         return false;
       }
       k = after.pos - p.pos;
@@ -4169,8 +4169,18 @@ function nested_block_tail(p: Par): (boolean, Par) {
     return (p.tail_is[k], p);
   }
   let (nb_leading, nb_have_tail, nb_tail, nb_ok, nb_p) = parse_block_items(open);
-  let yes = nb_ok && nb_have_tail && nb_p.peek_punct() == "}";
+  let yes = nb_ok && gives_value(nb_p, open.pos, nb_have_tail) && nb_p.peek_punct() == "}";
   return (yes, Par { ...p, tail_at: nb_p.tail_at.append(open.pos), tail_is: nb_p.tail_is.append(yes) });
+}
+
+// The block that opens at `open` ends in a value. A let-else gives a value
+// only when the rest of its block does, and it records that at the close.
+function gives_value(p: Par, open: i32, have_tail: boolean): boolean {
+  if (!have_tail) {
+    return false;
+  }
+  let k = util.index_of_i32(p.tail_at, p.tables.closers[open]);
+  return k < 0 || p.tail_is[k];
 }
 
 function parse_branch_body(p: Par): (ast.Stmt[], string, Par) {
@@ -4749,6 +4759,8 @@ function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
   p = p.expect_semi();
   if (value) {
     let (leading, have_tail, tail, rp) = parse_branch_items(p);
+    let k = util.index_of_i32(rp.tail_at, rp.pos);
+    rp = Par { ...rp, tail_at: rp.tail_at.append(rp.pos), tail_is: rp.tail_is.append(have_tail && (k < 0 || rp.tail_is[k])) };
     let (rest, rest_rt, _) = finish_branch_body(leading, have_tail, tail, line, col);
     let local = "__il" + dl_itoa(line) + "_" + dl_itoa(col) + "_r";
     return LetElseTail { else_body: value_arm_body(else_body, local), rest: value_arm_body(rest, local), rt: wider_rt(rest_rt, else_rt), value_local: local, par: rp };
@@ -4911,7 +4923,7 @@ function parse_block_body_nested(p: Par, tail_value: boolean, discard_tail: bool
         if (discard_tail) {
           body = body.append(s_expr(tv_expr));
         } else {
-          body = body.append(s_return(tv_expr));
+          body = body.append(s_return_at(tv_expr, ast.expr_line(tv_expr), ast.expr_col(tv_expr)));
         }
         if (discard_tail && tv_p.peek_punct() == ";") {
           p = tv_p.advance();
@@ -8101,19 +8113,6 @@ function parse_item_receiver(open: Par): (ast.ParamDecl, Par) {
   return (ast.ParamDecl { recv: true, name: name, type_name: tr.name, own: own, send: false, has_default: false, default_value: e_unknown(""), fn_ret: tr.fn_ret, fn_param_types: tr.fn_params, line: line, col: col }, p);
 }
 
-// A trait item or an impl item can also write its receiver as a first
-// parameter with the name `self`.
-function mark_item_receiver(params: ast.ParamDecl[]): ast.ParamDecl[] {
-  if (params.len() == 0 || params[0].recv || params[0].name != "self") {
-    return params;
-  }
-  let out: ast.ParamDecl[] = [ast.ParamDecl { ...params[0], recv: true }];
-  for i in 1..params.len() {
-    out = out.append(params[i]);
-  }
-  return out;
-}
-
 function parse_fn_decl(p: Par, item: boolean): (FuncDecl, Par) {
   let decl_unsafe = unsafe_function_head(p);
   if (decl_unsafe) {
@@ -8244,9 +8243,6 @@ function parse_fn_decl(p: Par, item: boolean): (FuncDecl, Par) {
   if (p.peek_punct() == ")") {
     p = p.advance();
   }
-  if (item) {
-    params = mark_item_receiver(params);
-  }
   let ret_own = false;
   let ret_type = "";
   let fn_ret_fn_ret = "";
@@ -8307,8 +8303,16 @@ function parse_fn_decl(p: Par, item: boolean): (FuncDecl, Par) {
     }
     return (FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: params, ret_own: ret_own, ret_type: ret_type, body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_weak: false, all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: fn_ret_fn_ret, ret_fn_param_types: fn_ret_fn_ptys, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe }, p);
   }
-  let (blk_body, blk_p) = parse_block(p);
-  p = blk_p;
+  let blk_body: ast.Stmt[] = [];
+  if (p.peek_punct() == "{") {
+    let (fb_body, fb_p) = parse_lambda_body(p, ret_type.len() == 0 || ret_type == "void");
+    blk_body = fb_body;
+    p = fb_p;
+  } else {
+    let (mb_body, mb_p) = parse_block(p);
+    blk_body = mb_body;
+    p = mb_p;
+  }
   let fbody = prepend_param_destrs(blk_body, pd);
   if (p.type_errs.len() > errs_before) {
     let kept: ast.Stmt[] = [];
@@ -13567,14 +13571,18 @@ pub function declares_func(name: string, funcs: FuncDecl[]): boolean {
 
 pub function retag_type_arg_indexes(mod: Module): Module {
   let generics: string[] = [];
+  let methods: string[] = [];
   let types: string[] = [];
   for fd in mod.funcs {
     if (fd.all_type_params.len() > 0 && fd.receiver_type.len() == 0) {
       generics = generics.append(fd.name);
     }
+    if (fd.all_type_params.len() > 0 && fd.receiver_type.len() > 0) {
+      methods = methods.append(fd.name);
+    }
   }
   let const_firsts = const_first_generics(mod.funcs);
-  if (generics.len() == 0) {
+  if (generics.len() == 0 && methods.len() == 0) {
     return mod;
   }
   let top_site = rta_has_index_call(mod.top_stmts);
@@ -13628,7 +13636,7 @@ pub function retag_type_arg_indexes(mod: Module): Module {
       ftypes = rta_type_names(fd.receiver_type, ftypes);
     }
     function rw(x: ast.Expr): ast.Expr {
-      return rta_call_of(x, generics, const_firsts, ftypes, shadow);
+      return rta_call_of(x, generics, methods, const_firsts, ftypes, shadow);
     }
     funcs = funcs.append(FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, rw) });
   }
@@ -13637,7 +13645,7 @@ pub function retag_type_arg_indexes(mod: Module): Module {
   }
   let top_shadow = astwalk.collect_bound_stmts(mod.top_stmts, consts);
   function top_rw(x: ast.Expr): ast.Expr {
-    return rta_call_of(x, generics, const_firsts, types, top_shadow);
+    return rta_call_of(x, generics, methods, const_firsts, types, top_shadow);
   }
   return Module { ...mod, funcs: funcs, top_stmts: astwalk.map_stmts(mod.top_stmts, top_rw) };
 }
@@ -13678,7 +13686,7 @@ function rta_type_names(ty: string, acc: string[]): string[] {
   return acc;
 }
 
-function rta_call_of(x: ast.Expr, generics: string[], const_firsts: string[], types: string[], shadow: string[]): ast.Expr {
+function rta_call_of(x: ast.Expr, generics: string[], methods: string[], const_firsts: string[], types: string[], shadow: string[]): ast.Expr {
   if let ast.ExprCall(c) = x {
     if (c.type_args.len() > 0) {
       return x;
@@ -13686,6 +13694,11 @@ function rta_call_of(x: ast.Expr, generics: string[], const_firsts: string[], ty
     if let ast.ExprIndex(ix) = c.callee {
       let fname = rta_callee_name(ix.array, shadow);
       let targ = rta_type_spelling(ix.index, types, shadow);
+      if let ast.ExprFieldAccess(fa) = ix.array {
+        if (targ.len() > 0 && !util.has_str(generics, fname) && util.has_str(methods, fa.field)) {
+          return ast.ExprCall { ...c, callee: ix.array, type_args: [targ] };
+        }
+      }
       if (targ.len() == 0 && fname.len() > 0 && util.has_str(const_firsts, fname)) {
         return ast.ExprCall { ...c, callee: ix.array, type_args: [const_bracket_spelling(ix.index)] };
       }

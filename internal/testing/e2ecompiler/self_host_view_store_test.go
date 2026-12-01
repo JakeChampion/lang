@@ -9,8 +9,9 @@ import (
 )
 
 // A view that is stored in a variable of an outer block must not view the
-// storage of an inner block (#14991). Both checkers give the same verdict.
-func viewStoreCases(t *testing.T, bin string, runner []string, dir string) {
+// storage of an inner block (#14991). Only the self-host checker reports
+// E063 (#16331).
+func viewStoreCases(t *testing.T, bin string, runner []string) {
 	t.Helper()
 	const decls = `struct H { v: [i32] }
 function first(xs: i32[]): [i32] { return xs[0:1]; }
@@ -46,27 +47,23 @@ function gather[T](v: T): Option[T[]] { let none: T[] = []; return Some(fill(v, 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			source := decls + "function work(n: i32, xs: i32[], p: [i32]): i32 { " + tc.body + " } function main(): i32 { return 0; }"
-			check := func(label string, ds []driverDiag) {
-				t.Helper()
-				if !tc.reject && len(ds) == 0 {
-					return
-				}
-				if tc.reject {
-					for _, d := range ds {
-						if d.code == "E063" {
-							return
-						}
-					}
-				}
-				t.Fatalf("%s: reject=%v, diagnostics=%v", label, tc.reject, ds)
-			}
-			check("Go", goCheckerDiags(t, dir, source))
 			command := exec.Command(bin)
 			if len(runner) > 0 {
 				command = exec.Command(runner[0], append(append([]string{}, runner[1:]...), bin)...)
 			}
 			command.Stdin = strings.NewReader(source)
-			check("self-host", driverDiags(runCheckerDriver(t, command, tc.name)))
+			ds := driverDiags(runCheckerDriver(t, command, tc.name))
+			if !tc.reject && len(ds) == 0 {
+				return
+			}
+			if tc.reject {
+				for _, d := range ds {
+					if d.code == "E063" {
+						return
+					}
+				}
+			}
+			t.Fatalf("reject=%v, diagnostics=%v", tc.reject, ds)
 		})
 	}
 }
@@ -76,12 +73,12 @@ func TestSelfHostViewStoreX86_64(t *testing.T) {
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "drivers/checker_codes_run.fern")
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/checker_codes_run.fern", "view_store_checker")
-	viewStoreCases(t, bin, runner, dir)
+	viewStoreCases(t, bin, runner)
 }
 
 func TestSelfHostViewStoreWasm(t *testing.T) {
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "drivers/checker_codes_run.fern")
 	bin := buildSelfHostBinFor(t, dir, "drivers/checker_codes_run.fern", "view_store_checker.wasm", e2eharness.TargetWasm32Wasi)
-	viewStoreCases(t, bin, []string{e2eharness.Wasmtime(t), "run"}, dir)
+	viewStoreCases(t, bin, []string{e2eharness.Wasmtime(t), "run"})
 }

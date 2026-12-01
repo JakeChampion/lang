@@ -76,8 +76,8 @@ func sortedKeys[V any](m map[string]V) []string {
 
 func TestTraitMethodTablesImplMethod(t *testing.T) {
 	info := checkInfo(t, `struct P { x: i32 }
-trait Area { function area(self: Self): i32; }
-impl Area for P { function area(self: Self): i32 { return self.x; } }
+trait Area { function (self: Self) area(): i32; }
+impl Area for P { function (self: Self) area(): i32 { return self.x; } }
 function main(): i32 { let p = P { x: 1 }; return p.area(); }`)
 
 	wantTraitMethod(t, info, "Area", "P", "area", "__method_P_area")
@@ -94,8 +94,8 @@ function main(): i32 { return i32.default(); }`)
 }
 
 func TestTraitMethodTablesDerivedMethod(t *testing.T) {
-	info := checkInfo(t, `trait Eq { function eq(self: Self, other: Self): boolean; }
-impl Eq for i32 { function eq(self: Self, other: Self): boolean { return self == other; } }
+	info := checkInfo(t, `trait Eq { function (self: Self) eq(other: Self): boolean; }
+impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } }
 @derive(Eq)
 struct P { x: i32 }
 function main(): i32 { let a = P { x: 1 }; let b = P { x: 2 }; if (a.eq(b)) { return 1; } return 0; }`)
@@ -107,10 +107,10 @@ function main(): i32 { let a = P { x: 1 }; let b = P { x: 2 }; if (a.eq(b)) { re
 func TestTraitMethodTablesInheritedDefault(t *testing.T) {
 	info := checkInfo(t, `struct P { x: i32 }
 trait Greet {
-  function name(self: Self): i32;
-  function greet(self: Self): i32 { return self.name() + 1; }
+  function (self: Self) name(): i32;
+  function (self: Self) greet(): i32 { return self.name() + 1; }
 }
-impl Greet for P { function name(self: Self): i32 { return self.x; } }
+impl Greet for P { function (self: Self) name(): i32 { return self.x; } }
 function main(): i32 { let p = P { x: 1 }; return p.greet(); }`)
 
 	wantTraitMethod(t, info, "Greet", "P", "name", "__method_P_name")
@@ -138,10 +138,10 @@ function main(): i32 { let p = P { x: 1 }; return p.area(); }`)
 
 func TestSameMethodFromTwoTraitsIsNotARedeclaration(t *testing.T) {
 	info := checkInfo(t, `struct P { x: i32 }
-trait A { function go(self: Self): i32; }
-trait B { function go(self: Self): i32; }
-impl A for P { function go(self: Self): i32 { return 1; } }
-impl B for P { function go(self: Self): i32 { return 2; } }
+trait A { function (self: Self) go(): i32; }
+trait B { function (self: Self) go(): i32; }
+impl A for P { function (self: Self) go(): i32 { return 1; } }
+impl B for P { function (self: Self) go(): i32 { return 2; } }
 function main(): i32 { let p = P { x: 1 }; return p.x; }`)
 
 	wantOwners(t, info, "P", "go", []string{"A", "B"})
@@ -156,9 +156,9 @@ function main(): i32 { let p = P { x: 1 }; return p.x; }`)
 func TestSameTraitTwiceStillRedeclares(t *testing.T) {
 	for name, src := range map[string]string{
 		"same trait twice": `struct P { x: i32 }
-trait A { function go(self: Self): i32; }
-impl A for P { function go(self: Self): i32 { return 1; } }
-impl A for P { function go(self: Self): i32 { return 2; } }
+trait A { function (self: Self) go(): i32; }
+impl A for P { function (self: Self) go(): i32 { return 1; } }
+impl A for P { function (self: Self) go(): i32 { return 2; } }
 function main(): i32 { let p = P { x: 1 }; return p.go(); }`,
 		"two inherent": `struct P { x: i32 }
 function (p: P) go(): i32 { return 1; }
@@ -183,14 +183,14 @@ function main(): i32 { return P.make().x; }`,
 func TestInherentAndTraitMethodCollide(t *testing.T) {
 	for name, src := range map[string]string{
 		"inherent declared second": `struct P { x: i32 }
-trait A { function go(self: Self): i32; }
-impl A for P { function go(self: Self): i32 { return 1; } }
+trait A { function (self: Self) go(): i32; }
+impl A for P { function (self: Self) go(): i32 { return 1; } }
 function (p: P) go(): i32 { return 2; }
 function main(): i32 { let p = P { x: 1 }; return p.go(); }`,
 		"inherent declared first": `struct P { x: i32 }
 function (p: P) go(): i32 { return 2; }
-trait A { function go(self: Self): i32; }
-impl A for P { function go(self: Self): i32 { return 1; } }
+trait A { function (self: Self) go(): i32; }
+impl A for P { function (self: Self) go(): i32 { return 1; } }
 function main(): i32 { let p = P { x: 1 }; return p.go(); }`,
 	} {
 		err := checkSource(t, src)
@@ -205,10 +205,10 @@ function main(): i32 { let p = P { x: 1 }; return p.go(); }`,
 
 func TestAmbiguousCallSiteNamesBothTraitsAndPositions(t *testing.T) {
 	err := checkSource(t, `struct P { x: i32 }
-trait A { function go(self: Self): i32; }
-trait B { function go(self: Self): i32; }
-impl A for P { function go(self: Self): i32 { return 1; } }
-impl B for P { function go(self: Self): i32 { return 2; } }
+trait A { function (self: Self) go(): i32; }
+trait B { function (self: Self) go(): i32; }
+impl A for P { function (self: Self) go(): i32 { return 1; } }
+impl B for P { function (self: Self) go(): i32 { return 2; } }
 function main(): i32 { let p = P { x: 1 }; return p.go(); }`)
 	if err == nil {
 		t.Fatal("expected E074 for a call with two equally-ranked candidates")
@@ -263,8 +263,8 @@ func TestInstForReceiverPicksMatchingEnumInstantiation(t *testing.T) {
 
 func TestResolveMethodPrefersNamedTrait(t *testing.T) {
 	info := checkInfo(t, `struct P { x: i32 }
-trait Area { function area(self: Self): i32; }
-impl Area for P { function area(self: Self): i32 { return self.x; } }
+trait Area { function (self: Self) area(): i32; }
+impl Area for P { function (self: Self) area(): i32 { return self.x; } }
 function main(): i32 { let p = P { x: 1 }; return p.area(); }`)
 
 	for _, prefer := range [][]string{nil, {"Area"}, {""}, {"Unrelated"}} {
@@ -325,8 +325,8 @@ func TestResolveMethodOwnerRoundTripsToSameImpl(t *testing.T) {
 
 func TestAmbiguousDeclReportedAtTheProgramsImpl(t *testing.T) {
 	err := checkModuleSource(t, `import "std/i32";
-trait Parity { function is_even(self: Self): boolean; }
-impl Parity for i32 { function is_even(self: Self): boolean { return true; } }
+trait Parity { function (self: Self) is_even(): boolean; }
+impl Parity for i32 { function (self: Self) is_even(): boolean { return true; } }
 function main(): i32 { return 0; }`)
 	var errs diag.Errors
 	if !errors.As(err, &errs) || len(errs) == 0 {

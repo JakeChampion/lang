@@ -2590,8 +2590,8 @@ func TestArenaIsNotReserved(t *testing.T) {
 
 func TestTraitDeclParses(t *testing.T) {
 	prog, err := Parse(`trait Display {
-    function to_string(self: Self): string;
-    function debug(self: Self, verbose: boolean): string;
+    function (self: Self) to_string(): string;
+    function (self: Self) debug(verbose: boolean): string;
 }`)
 	if err != nil {
 		t.Fatalf("trait decl should parse: %v", err)
@@ -2616,8 +2616,8 @@ func TestTraitDeclParses(t *testing.T) {
 
 func TestTraitDefaultMethodParses(t *testing.T) {
 	prog, err := Parse(`trait Greet {
-    function name(self: Self): string;
-    function greeting(self: Self): string { return "hi " + self.name(); }
+    function (self: Self) name(): string;
+    function (self: Self) greeting(): string { return "hi " + self.name(); }
 }`)
 	if err != nil {
 		t.Fatalf("trait with default method should parse: %v", err)
@@ -2704,7 +2704,7 @@ impl From[i32] for Celsius { function from(v: i32): Self { return Celsius { deg:
 
 func TestInherentImplRejected(t *testing.T) {
 	for _, tc := range []struct{ src, typ string }{
-		{"struct Pt { x: i32 }\nimpl Pt {\n\tfunction sum(self: Self): i32 { return self.x; }\n}\nfunction main(): i32 { return 0; }", "Pt"},
+		{"struct Pt { x: i32 }\nimpl Pt {\n\tfunction (self: Self) sum(): i32 { return self.x; }\n}\nfunction main(): i32 { return 0; }", "Pt"},
 		{"struct Box[T] { v: T }\nimpl[T] Box[T] {\n\tfunction of(v: T): Box[T] { return Box { v: v }; }\n}\nfunction main(): i32 { return 0; }", "Box[T]"},
 	} {
 		_, err := Parse(tc.src)
@@ -2724,12 +2724,12 @@ func TestInherentImplRejected(t *testing.T) {
 func TestAssociatedTypesParse(t *testing.T) {
 	prog, err := Parse(`trait Iterator {
     type Item;
-    function next(self: Self): Self::Item;
+    function (self: Self) next(): Self::Item;
 }
 struct B { v: i32 }
 impl Iterator for B {
     type Item = i32;
-    function next(self: Self): Self::Item { return self.v; }
+    function (self: Self) next(): Self::Item { return self.v; }
 }
 function first[I: Iterator](it: I): I::Item { return it.next(); }`)
 	if err != nil {
@@ -2765,9 +2765,9 @@ function first[I: Iterator](it: I): I::Item { return it.next(); }`)
 }
 
 func TestTraitSupertraitsParse(t *testing.T) {
-	prog, err := Parse(`trait Eq { function eq(self: Self, other: Self): boolean; }
-trait Hash { function hash(self: Self): i32; }
-trait Ord: Eq + Hash { function lt(self: Self, other: Self): boolean; }`)
+	prog, err := Parse(`trait Eq { function (self: Self) eq(other: Self): boolean; }
+trait Hash { function (self: Self) hash(): i32; }
+trait Ord: Eq + Hash { function (self: Self) lt(other: Self): boolean; }`)
 	if err != nil {
 		t.Fatalf("trait with supertraits should parse: %v", err)
 	}
@@ -2792,10 +2792,10 @@ trait Ord: Eq + Hash { function lt(self: Self, other: Self): boolean; }`)
 }
 
 func TestImplDeclDesugarsToReceiverMethods(t *testing.T) {
-	prog, err := Parse(`trait Display { function to_string(self: Self): string; }
+	prog, err := Parse(`trait Display { function (self: Self) to_string(): string; }
 struct Point { x: i32, y: i32 }
 impl Display for Point {
-    function to_string(self: Self): string { return "p"; }
+    function (self: Self) to_string(): string { return "p"; }
 }`)
 	if err != nil {
 		t.Fatalf("impl decl should parse: %v", err)
@@ -2878,7 +2878,7 @@ impl Shape for Point {
 }
 
 func TestDynTraitTypeParse(t *testing.T) {
-	prog, err := Parse(`trait Shape { function area(self: Self): i32; }
+	prog, err := Parse(`trait Shape { function (self: Self) area(): i32; }
 function one(d: dyn Shape): i32 { return d.area(); }
 function many(ds: dyn Shape[]): i32 { return 0; }`)
 	if err != nil {
@@ -2910,7 +2910,7 @@ function many(ds: dyn Shape[]): i32 { return 0; }`)
 }
 
 func TestDynGenericTraitTypeParse(t *testing.T) {
-	prog, err := Parse(`trait Container[T] { function get(self: Self): T; }
+	prog, err := Parse(`trait Container[T] { function (self: Self) get(): T; }
 function take(d: dyn Container[i32]): i32 { return d.get(); }`)
 	if err != nil {
 		t.Fatalf("dyn generic type should parse: %v", err)
@@ -2941,7 +2941,7 @@ function take(d: dyn Container[i32]): i32 { return d.get(); }`)
 }
 
 func TestDynAssocTypeParse(t *testing.T) {
-	prog, err := Parse(`trait Producer { type Item; function get(self: Self): Self::Item; }
+	prog, err := Parse(`trait Producer { type Item; function (self: Self) get(): Self::Item; }
 function take(d: dyn Producer[Item = i32]): i32 { return 0; }`)
 	if err != nil {
 		t.Fatalf("dyn assoc-pin type should parse: %v", err)
@@ -2975,9 +2975,9 @@ function take(d: dyn Producer[Item = i32]): i32 { return 0; }`)
 }
 
 func TestDynMultiTraitParse(t *testing.T) {
-	prog, err := Parse(`trait A { function a(self: Self): i32; }
-trait B { function b(self: Self): i32; }
-trait C { function c(self: Self): i32; }
+	prog, err := Parse(`trait A { function (self: Self) a(): i32; }
+trait B { function (self: Self) b(): i32; }
+trait C { function (self: Self) c(): i32; }
 function f(d: dyn B + A): i32 { return 0; }
 function g(d: dyn C + A + B): i32 { return 0; }
 function h(ds: dyn A + B[]): i32 { return 0; }`)
@@ -3012,7 +3012,7 @@ function h(ds: dyn A + B[]): i32 { return 0; }`)
 	if d := ast.NewDynTraitType("A", "A"); len(d.Traits) != 1 {
 		t.Errorf("dyn A + A should dedup to [A], got %#v", d.Traits)
 	}
-	if _, err := Parse(`trait A { function a(self: Self): i32; }
+	if _, err := Parse(`trait A { function (self: Self) a(): i32; }
 function bad(d: dyn A +): i32 { return 0; }`); err == nil {
 		t.Errorf("trailing `+` in dyn type should be a parse error")
 	}
@@ -3078,10 +3078,10 @@ func TestOwnBorrowStillIdentifiers(t *testing.T) {
 }
 
 func TestParametricImplDecl(t *testing.T) {
-	prog, err := Parse(`trait Display { function to_string(self: Self): string; }
+	prog, err := Parse(`trait Display { function (self: Self) to_string(): string; }
 struct Box[T] { v: T }
 impl[T: Display] Display for Box[T] {
-    function to_string(self: Self): string { return "b"; }
+    function (self: Self) to_string(): string { return "b"; }
 }`)
 	if err != nil {
 		t.Fatalf("parametric impl should parse: %v", err)
@@ -3115,8 +3115,8 @@ impl[T: Display] Display for Box[T] {
 }
 
 func TestParametricImplMethodOwnTypeParamsRejected(t *testing.T) {
-	if _, err := Parse(`trait T { function f(self: Self): void; }
-impl[A] T for Box[A] { function f[B](self: Self): void {} }`); err == nil {
+	if _, err := Parse(`trait T { function (self: Self) f(): void; }
+impl[A] T for Box[A] { function (self: Self) f[B](): void {} }`); err == nil {
 		t.Error("impl-method with its own type params inside a parametric impl should be a parse error")
 	}
 }
@@ -3130,8 +3130,8 @@ func TestTraitImplParseErrors(t *testing.T) {
 	if _, err := Parse(`impl T Point { }`); err == nil {
 		t.Error("`impl T Point` without `for` should be a parse error")
 	}
-	if _, err := Parse(`trait T { function f(self: Self): void; }
-impl T for Self { function f(self: Self): void {} }`); err == nil {
+	if _, err := Parse(`trait T { function (self: Self) f(): void; }
+impl T for Self { function (self: Self) f(): void {} }`); err == nil {
 		t.Error("`impl T for Self` should be a parse error")
 	}
 }
@@ -3184,7 +3184,7 @@ func TestTypeParamNoBounds(t *testing.T) {
 }
 
 func TestQualifiedTraitNames(t *testing.T) {
-	prog, err := Parse(`impl shapes.Area for Square { function area(self: Self): i32 { return 1; } }
+	prog, err := Parse(`impl shapes.Area for Square { function (self: Self) area(): i32 { return 1; } }
 function f[T: shapes.Area + cmp.Ord](v: T): i32 { return 0; }`)
 	if err != nil {
 		t.Fatalf("qualified trait names should parse: %v", err)
@@ -3951,10 +3951,10 @@ func TestQualifiedStructLitTakesPostfix(t *testing.T) {
 }
 
 func TestParametricImplKeepsBoundArgs(t *testing.T) {
-	prog, err := Parse(`trait Iter[T] { function next(self: Self): Option[(T, Self)]; }
+	prog, err := Parse(`trait Iter[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct W[I, T] { it: I, k: T }
 impl[I: Iter[T], T] Iter[T] for W[I, T] {
-  function next(self: W[I, T]): Option[(T, W[I, T])] { return None; }
+  function (self: W[I, T]) next(): Option[(T, W[I, T])] { return None; }
 }`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
@@ -3981,8 +3981,8 @@ impl[I: Iter[T], T] Iter[T] for W[I, T] {
 
 func TestTraitDefaultOwnTypeParams(t *testing.T) {
 	prog, err := Parse(`trait Iter[T] {
-  function next(self: Self): Option[(T, Self)];
-  function fold[A: Copy](self: Self, init: A, f: (A, T) => A): A { return init; }
+  function (self: Self) next(): Option[(T, Self)];
+  function (self: Self) fold[A: Copy](init: A, f: (A, T) => A): A { return init; }
 }`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
@@ -3991,7 +3991,7 @@ func TestTraitDefaultOwnTypeParams(t *testing.T) {
 	if len(m.TypeParams) != 1 || m.TypeParams[0] != "A" || len(m.Bounds["A"]) != 1 || m.Bounds["A"][0] != "Copy" {
 		t.Errorf("fold type params = %v bounds = %v, want [A] with A: Copy", m.TypeParams, m.Bounds)
 	}
-	if _, err := Parse(`trait Iter[T] { function map[U](self: Self, f: (T) => U): U; }`); err == nil || !strings.Contains(err.Error(), "must have a default body") {
+	if _, err := Parse(`trait Iter[T] { function (self: Self) map[U](f: (T) => U): U; }`); err == nil || !strings.Contains(err.Error(), "must have a default body") {
 		t.Errorf("required method with its own type parameters: got %v", err)
 	}
 }
@@ -4046,6 +4046,49 @@ func TestGenericSupertraitArguments(t *testing.T) {
 	for i, want := range []string{"Option[U]", "(string, u8)"} {
 		if got := td.SupertraitArgs[0][i].String(); got != want {
 			t.Errorf("argument %d: %s, want %s", i, got, want)
+		}
+	}
+}
+
+func TestFunctionBodyTailIsItsValue(t *testing.T) {
+	for _, src := range []string{
+		"function f(a: i32): i32 { a + 1 }",
+		"function f(a: i32): i32 { let b = a; if b > 0 { b } else { 0 } }",
+		"function f(): void { print(1) }",
+		"trait T { function (s: Self) f(): i32 { 1 } }",
+	} {
+		prog, err := Parse(src)
+		if err != nil {
+			t.Fatalf("%s: %v", src, err)
+		}
+		var body *ast.Block
+		if len(prog.Funcs) > 0 {
+			body = prog.Funcs[0].Body
+		} else {
+			body = prog.Traits[0].Methods[0].Body
+		}
+		last := body.Stmts[len(body.Stmts)-1]
+		if _, ok := last.(*ast.Return); !ok {
+			t.Errorf("%s: last statement = %T, want *ast.Return", src, last)
+		}
+	}
+}
+
+func TestTrailingStatementIsNotAValue(t *testing.T) {
+	for _, src := range []string{
+		"function f(c: bool): void { { if (c) { print(1); } else { print(2); } } }",
+		"function f(c: bool): i32 { match c { true => { return 1; }, false => { let x = 2; return x; } } }",
+		"function f(c: bool): i32 { if c { return 1; } else { return 2; } }",
+		"function f(o: Option[i32]): i32 { unsafe { let Some(x) = o else { return 0; }; return x; } }",
+		"function f(o: Option[i32]): void { { let Some(x) = o else { return; }; print(x); } }",
+	} {
+		prog, err := Parse(src)
+		if err != nil {
+			t.Fatalf("%s: %v", src, err)
+		}
+		body := prog.Funcs[0].Body
+		if last, ok := body.Stmts[len(body.Stmts)-1].(*ast.Return); ok {
+			t.Errorf("%s: the trailing statement is the value %v", src, last.Value)
 		}
 	}
 }

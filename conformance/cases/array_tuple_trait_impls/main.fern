@@ -2,25 +2,25 @@
 // receiver of a method. A parametric impl covers a type only when the parts
 // it binds meet its bounds, and == and < call the impl's eq and cmp.
 trait Eq {
-  function eq(self: Self, other: Self): boolean;
+  function (self: Self) eq(other: Self): boolean;
 }
 
 trait Ord {
-  function cmp(self: Self, other: Self): i32;
+  function (self: Self) cmp(other: Self): i32;
 }
 
 trait Size {
-  function size(self: Self): i32;
+  function (self: Self) size(): i32;
 }
 
 impl Eq for i32 {
-  function eq(self: i32, other: i32): boolean {
+  function (self: i32) eq(other: i32): boolean {
     return self - other == 0;
   }
 }
 
 impl Ord for i32 {
-  function cmp(self: i32, other: i32): i32 {
+  function (self: i32) cmp(other: i32): i32 {
     if (self - other < 0) {
       return -1;
     }
@@ -32,13 +32,13 @@ impl Ord for i32 {
 }
 
 impl Eq for string {
-  function eq(self: string, other: string): boolean {
+  function (self: string) eq(other: string): boolean {
     return self == other;
   }
 }
 
 impl[T: Eq] Eq for T[] {
-  function eq(self: T[], other: T[]): boolean {
+  function (self: T[]) eq(other: T[]): boolean {
     if (self.len() != other.len()) {
       return false;
     }
@@ -52,13 +52,13 @@ impl[T: Eq] Eq for T[] {
 }
 
 impl[A: Eq, B: Eq] Eq for (A, B) {
-  function eq(self: (A, B), other: (A, B)): boolean {
+  function (self: (A, B)) eq(other: (A, B)): boolean {
     return self.0.eq(other.0) && self.1.eq(other.1);
   }
 }
 
 impl[A: Ord, B: Ord] Ord for (A, B) {
-  function cmp(self: (A, B), other: (A, B)): i32 {
+  function (self: (A, B)) cmp(other: (A, B)): i32 {
     let c: i32 = self.0.cmp(other.0);
     if (c != 0) {
       return c;
@@ -68,19 +68,19 @@ impl[A: Ord, B: Ord] Ord for (A, B) {
 }
 
 impl[T] Size for T[] {
-  function size(self: T[]): i32 {
+  function (self: T[]) size(): i32 {
     return self.len();
   }
 }
 
 impl[T] Size for [T] {
-  function size(self: [T]): i32 {
+  function (self: [T]) size(): i32 {
     return self.len() + 100;
   }
 }
 
 impl[A, B, C] Size for (A, B, C) {
-  function size(self: (A, B, C)): i32 {
+  function (self: (A, B, C)) size(): i32 {
     return 3;
   }
 }

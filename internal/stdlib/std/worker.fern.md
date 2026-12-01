@@ -753,9 +753,9 @@ A scheduler runs worker bodies and keeps their results. A body reaches it as a t
 /// Runs worker bodies and keeps their results until each is joined.
 pub trait Scheduler {
   /// Starts `run` as a worker and returns its index.
-  function admit(self: Self, run: () => usize): i32;
+  function (self: Self) admit(run: () => usize): i32;
   /// Runs the workers until worker `index` has its result, and returns its root.
-  function finish(self: Self, index: i32): usize;
+  function (self: Self) finish(index: i32): usize;
 }
 
 /// The scheduler of an engine without threads: a body runs at `spawn`.
@@ -781,7 +781,7 @@ pub function exit_status(code: i32): i32 {
 }
 
 impl Scheduler for Inline {
-  function admit(self: Inline, run: () => usize): i32 {
+  function (self: Inline) admit(run: () => usize): i32 {
     unsafe {
       __task_inline(1);
     }
@@ -793,7 +793,7 @@ impl Scheduler for Inline {
     self.roots.set(roots.append(root as i64));
     return roots.len();
   }
-  function finish(self: Inline, index: i32): usize {
+  function (self: Inline) finish(index: i32): usize {
     return self.roots.get()[index] as usize;
   }
 }

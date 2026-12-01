@@ -173,7 +173,7 @@ pub function (e: UpgradeError) message(): string {
 ```fern
 <<9 impl http.ToResponse for UpgradeError>>=
 impl http.ToResponse for UpgradeError {
-  function to_response(self: UpgradeError): HttpResponse {
+  function (self: UpgradeError) to_response(): HttpResponse {
     match (self) {
       KeyMissing => {
         return http.problem(400, "", self.message());

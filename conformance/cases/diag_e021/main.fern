@@ -2,6 +2,6 @@
 
 
 
-  trait Ord { function cmp(self: Self, other: Self): i32; }
+  trait Ord { function (self: Self) cmp(other: Self): i32; }
   @derive(Ord)
   struct Foo { x: i32 }

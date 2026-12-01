@@ -5,11 +5,11 @@ import (
 	"testing"
 )
 
-const vecDecls = `trait Wide { function first(self: Self): f64; function add(self: Self, o: Self): Self; }
-impl Wide for f64x2 { function first(self: f64x2): f64 { return __f64x2_lane(self, 0); } function add(self: f64x2, o: f64x2): f64x2 { return self + o; } }
-impl Wide for f32x4 { function first(self: f32x4): f64 { return __f32x4_lane(self, 0) as f64; } function add(self: f32x4, o: f32x4): f32x4 { return self + o; } }
-trait Narrow { function only(self: Self): i32; }
-impl Narrow for f64x2 { function only(self: f64x2): i32 { return 2; } }
+const vecDecls = `trait Wide { function (self: Self) first(): f64; function (self: Self) add(o: Self): Self; }
+impl Wide for f64x2 { function (self: f64x2) first(): f64 { return __f64x2_lane(self, 0); } function (self: f64x2) add(o: f64x2): f64x2 { return self + o; } }
+impl Wide for f32x4 { function (self: f32x4) first(): f64 { return __f32x4_lane(self, 0) as f64; } function (self: f32x4) add(o: f32x4): f32x4 { return self + o; } }
+trait Narrow { function (self: Self) only(): i32; }
+impl Narrow for f64x2 { function (self: f64x2) only(): i32 { return 2; } }
 function head[const N: i32, T](v: Vec[N, T]): f64 { return v.first(); }
 function twice[const N: i32, T](v: Vec[N, T]): Vec[N, T] { return v + v; }
 `
@@ -28,8 +28,8 @@ func TestVecLaneSpelling(t *testing.T) {
 		"explicit":         `function f(): f64 { return head[2, f64](__f64x2_splat(1.0)); }`,
 		"one lane type":    `function g(v: Vec[2, f64]): i32 { return v.only(); } function h[const N: i32](v: Vec[N, f64]): i32 { return v.only(); }`,
 		"element type":     `function el[const N: i32, T](v: Vec[N, T], x: T): T { return x; } function f(): f32 { let y: f32 = 1.0; return el(__f32x4_splat(1.0), y); }`,
-		"generic impl":     `trait Total { function total(self: Self): f64; function twice(self: Self): f64 { return self.total() * 2.0; } } impl[const N: i32, T] Total for Vec[N, T] { function total(self: Vec[N, T]): f64 { return self.first() + (N as f64); } } function sum[X: Total](x: X): f64 { return x.total(); } function f(): f64 { let a: f64 = sum(__f32x4_splat(1.0)); return a + __f64x2_splat(1.0).twice(); }`,
-		"impl one lane":    `trait Count { function count(self: Self): i32; } impl[const N: i32] Count for Vec[N, f64] { function count(self: Vec[N, f64]): i32 { return N + self.only(); } } function f(): i32 { return __f64x2_splat(1.0).count(); }`,
+		"generic impl":     `trait Total { function (self: Self) total(): f64; function (self: Self) twice(): f64 { return self.total() * 2.0; } } impl[const N: i32, T] Total for Vec[N, T] { function (self: Vec[N, T]) total(): f64 { return self.first() + (N as f64); } } function sum[X: Total](x: X): f64 { return x.total(); } function f(): f64 { let a: f64 = sum(__f32x4_splat(1.0)); return a + __f64x2_splat(1.0).twice(); }`,
+		"impl one lane":    `trait Count { function (self: Self) count(): i32; } impl[const N: i32] Count for Vec[N, f64] { function (self: Vec[N, f64]) count(): i32 { return N + self.only(); } } function f(): i32 { return __f64x2_splat(1.0).count(); }`,
 	} {
 		if err := checkSource(t, vecDecls+src); err != nil {
 			t.Errorf("%s: want accepted, got %v", name, err)
@@ -42,9 +42,9 @@ func TestVecLaneSpelling(t *testing.T) {
 		"no generic pair":  {`function f[T](v: Vec[8, T]): i32 { return 0; }`, "E096", "Vec[8, T] names no lane type"},
 		"not common":       {`function f[const N: i32, T](v: Vec[N, T]): i32 { return v.only(); }`, "E021", `no method "only" on Vec[N, T]`},
 		"wrong lanes":      {`function f(): f64 { return head2(__f32x4_splat(1.0)); } function head2[const N: i32](v: Vec[N, f64]): f64 { return v.first(); }`, "E038", "got f32x4"},
-		"impl no pair":     {`trait Count { function count(self: Self): i32; } impl[T] Count for Vec[3, T] { function count(self: Vec[3, T]): i32 { return 0; } }`, "E096", "Vec[3, T] names no lane type"},
-		"impl one lane":    {`trait Count { function count(self: Self): i32; } impl[const N: i32, T] Count for Vec[N, T] { function count(self: Vec[N, T]): i32 { return self.only(); } }`, "E043", `no method "only" on f32x4`},
-		"not impl":         {`trait Count { function count(self: Self): i32; } impl[const N: i32] Count for Vec[N, f64] { function count(self: Vec[N, f64]): i32 { return N; } } function f(): i32 { return __f32x4_splat(1.0).count(); }`, "E043", `no method "count" on f32x4`},
+		"impl no pair":     {`trait Count { function (self: Self) count(): i32; } impl[T] Count for Vec[3, T] { function (self: Vec[3, T]) count(): i32 { return 0; } }`, "E096", "Vec[3, T] names no lane type"},
+		"impl one lane":    {`trait Count { function (self: Self) count(): i32; } impl[const N: i32, T] Count for Vec[N, T] { function (self: Vec[N, T]) count(): i32 { return self.only(); } }`, "E043", `no method "only" on f32x4`},
+		"not impl":         {`trait Count { function (self: Self) count(): i32; } impl[const N: i32] Count for Vec[N, f64] { function (self: Vec[N, f64]) count(): i32 { return N; } } function f(): i32 { return __f32x4_splat(1.0).count(); }`, "E043", `no method "count" on f32x4`},
 	} {
 		err := checkSource(t, vecDecls+tc.src)
 		if err == nil || !hasCode(err, tc.code) {
@@ -58,8 +58,8 @@ func TestVecLaneSpelling(t *testing.T) {
 }
 
 func TestVecImplDropsUnfitMethods(t *testing.T) {
-	err := checkSource(t, `trait Count { function count(self: Self): i32; }
-impl[T] Count for Vec[3, T] { function count(self: Vec[3, T]): i32 { return 0; } }`)
+	err := checkSource(t, `trait Count { function (self: Self) count(): i32; }
+impl[T] Count for Vec[3, T] { function (self: Vec[3, T]) count(): i32 { return 0; } }`)
 	if err == nil || !hasCode(err, "E096") || strings.Count(err.Error(), "names no lane type") != 1 || hasCode(err, "E021") {
 		t.Errorf("want one E096 and no E021, got %v", err)
 	}

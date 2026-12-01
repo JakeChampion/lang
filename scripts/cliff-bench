@@ -7,10 +7,10 @@
 #
 #   REPORT  where to write the `metric<TAB>value` report (default: stdout).
 #
-# WHY THIS EXISTS SEPARATELY FROM perf-bench. perf-bench measures programs in
-# bench: small, fast, and compiled by the native compiler. This
-# measures the self-hosted compiler compiling a real module, which is the only
-# place a copy regression in the compiler's own data structures shows up.
+# WHY THIS EXISTS SEPARATELY FROM perf-bench. perf-bench measures the small,
+# fast programs in bench. This measures the compiler while it compiles a real
+# module. Only there does a copy regression in the compiler's own data
+# structures show up.
 # #6911 is the case in point: docs/LOCAL-DEV-LOOP.md recorded this workload at
 # 188 crossings / 812 bytes on 2026-08-04, and it now copies over 21 GB. Nothing
 # noticed for twelve days, because nothing measured it outside a human typing

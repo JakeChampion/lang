@@ -25,12 +25,12 @@ var fmtParityCases = []struct {
 	{"item-receiver-clause", `trait Shape {
 function (s: Self) area(): i32;
 function (own s: Self) scaled[U](by: U): i32 { return s.area(); }
-function name(self: Self): string;
+function (self: Self) name(): string;
 }
 struct Point { x: i32 }
 impl Shape for Point {
 function (own p: Self) area(): i32 { return p.x; }
-function name(self: Self): string { return "p"; }
+function (self: Self) name(): string { return "p"; }
 }
 struct Box[T] { v: T }
 trait Get[T] { function (self: Self) get(): T; }
@@ -181,21 +181,21 @@ function g(a: i32): i32 {
 }
 `},
 	{"comment-on-a-trait-or-impl-header", `trait Speak { // the trait
-  function speak(self: Self): i32; // required
+  function (self: Self) speak(): i32; // required
 }
 
 trait Sized { // sized
   type Item;
-  function size(self: Self): i32;
+  function (self: Self) size(): i32;
 }
 
 struct Dog { age: i32 }
 
 impl Speak for Dog { // the impl
-  function speak(self: Self): i32 { return self.age; }
+  function (self: Self) speak(): i32 { return self.age; }
 }
 
-impl Sized for Dog { type Item = i32; function size(self: Self): i32 { return 1; } } // one line
+impl Sized for Dog { type Item = i32; function (self: Self) size(): i32 { return 1; } } // one line
 `},
 	{"comment-after-a-call-with-type-arguments-and-on-a-pattern-parameter-header", `struct P { x: i32 }
 
@@ -248,11 +248,11 @@ function f(e: E): i32 {
     return f(a) + g(a);
 }
 
-trait T { function a(self: Self): i32; function b(self: Self): i32; }
+trait T { function (self: Self) a(): i32; function (self: Self) b(): i32; }
 
 struct S { x: i32 }
 
-impl T for S { function a(self: Self): i32 { return 1; } function b(self: Self): i32 { return 2; } }
+impl T for S { function (self: Self) a(): i32 { return 1; } function (self: Self) b(): i32 { return 2; } }
 
 function h(o: Option[i32]): i32 {
     let a = 1;
@@ -539,11 +539,11 @@ function main(): i32 { return 0; }
 `},
 	{"tuple-binding-trailing-comment", "function main(): i32 {\n  let (a, b) = (1, 2); // pair\n  return a + b;\n}\n"},
 	{"checked-trait-cast", `trait Named {
-  function name(self: Self): string;
+  function (self: Self) name(): string;
 }
 struct Square { side: i32 }
 impl Named for Square {
-  function name(self: Self): string { return "square"; }
+  function (self: Self) name(): string { return "square"; }
 }
 function recover(value: dyn Named): Option[Square] {
   return value as? Square;
@@ -566,12 +566,12 @@ function unwrap(value: i64): Option[u8] {
 	{"lambda-return-as-written", fmtLambdaAsWrittenSrc},
 	{"opaque-struct-kept", "pub opaque struct A { a: i32 }\npub(package) opaque struct B { b: i32 }\n@must_consume pub opaque struct C { c: i32 }\ntrait Default { function default(): Self; }\n@derive(Default) opaque struct D { d: i32 }\nfunction main(): i32 { return 0; }\n"},
 	{"omitted-return-type-as-written", "function helper() {}\n\nfunction main(): i32 {\n  return 0;\n}\n"},
-	{"assoc-const-as-written", "trait Lanes {\n  const LANES: i32;\n  const NAME: string = \"lanes\";\n  function width(self: Self): i32;\n}\n\nstruct V2 { a: f64 }\n\nimpl Lanes for V2 {\n  const LANES: i32 = 2;\n  function width(self: Self): i32 {\n    return Self.LANES;\n  }\n}\n\nfunction chunk[T: Lanes](n: i32): i32 {\n  return n / T.LANES + f64.LANES;\n}\n\nfunction main(): i32 {\n  return 0;\n}\n"},
+	{"assoc-const-as-written", "trait Lanes {\n  const LANES: i32;\n  const NAME: string = \"lanes\";\n  function (self: Self) width(): i32;\n}\n\nstruct V2 { a: f64 }\n\nimpl Lanes for V2 {\n  const LANES: i32 = 2;\n  function (self: Self) width(): i32 {\n    return Self.LANES;\n  }\n}\n\nfunction chunk[T: Lanes](n: i32): i32 {\n  return n / T.LANES + f64.LANES;\n}\n\nfunction main(): i32 {\n  return 0;\n}\n"},
 	{"const-struct-params-as-written", "struct Ring[const N: i32, T] { items: T[], head: i32 }\n\nfunction (r: Ring[N, T]) cap(): i32 {\n  return N;\n}\n\nfunction main(): i32 {\n  let r: Ring[0x4, i32] = Ring[4, i32] { items: [], head: 0 };\n  return r.cap();\n}\n"},
-	{"const-enum-impl-params-as-written", "struct Ring[const N: i32, T] { items: T[] }\n\nenum Slot[const N: i32, T] { Full(Ring[N, T]), Empty }\n\ntrait Cap {\n  function cap(self: Self): i32;\n}\n\nimpl[const N: i32, T] Cap for Ring[N, T] {\n  function cap(self: Ring[N, T]): i32 {\n    return N;\n  }\n}\n"},
+	{"const-enum-impl-params-as-written", "struct Ring[const N: i32, T] { items: T[] }\n\nenum Slot[const N: i32, T] { Full(Ring[N, T]), Empty }\n\ntrait Cap {\n  function (self: Self) cap(): i32;\n}\n\nimpl[const N: i32, T] Cap for Ring[N, T] {\n  function (self: Ring[N, T]) cap(): i32 {\n    return N;\n  }\n}\n"},
 	{"vec-lane-spelling-as-written", "function head(v: Vec[2, f64]): f64 {\n  return 0.0;\n}\n\nfunction sum[const N: i32, T](v: Vec[N, T], w: Vec[4, f32]): Vec[N, T] {\n  return v;\n}\n"},
-	{"vec-generic-impl-and-inline-method-as-written", "trait Total {\n  function total(self: Self): f64;\n}\n\nimpl[const N: i32, T] Total for Vec[N, T] {\n  @inline\n  function total(self: Vec[N, T]): f64 {\n    return N as f64;\n  }\n\n  @noinline\n  function other(self: Vec[N, T]): f64 {\n    return 0.0;\n  }\n}\n"},
-	{"const-alias-trait-params-as-written", "struct Ring[const N: i32, T] { items: T[] }\n\nstruct Gone { n: i32 }\n\ntype Slot[const N: i32] = Ring[N, i32] | Gone;\n\ntrait Fixed[const N: i32] {\n  function room(self: Self): i32;\n}\n\nimpl Fixed[8] for Gone {\n  function room(self: Gone): i32 {\n    return 8;\n  }\n}\n\nfunction f[F: Fixed[4]](x: F): i32 {\n  return 0;\n}\n"},
+	{"vec-generic-impl-and-inline-method-as-written", "trait Total {\n  function (self: Self) total(): f64;\n}\n\nimpl[const N: i32, T] Total for Vec[N, T] {\n  @inline\n  function (self: Vec[N, T]) total(): f64 {\n    return N as f64;\n  }\n\n  @noinline\n  function (self: Vec[N, T]) other(): f64 {\n    return 0.0;\n  }\n}\n"},
+	{"const-alias-trait-params-as-written", "struct Ring[const N: i32, T] { items: T[] }\n\nstruct Gone { n: i32 }\n\ntype Slot[const N: i32] = Ring[N, i32] | Gone;\n\ntrait Fixed[const N: i32] {\n  function (self: Self) room(): i32;\n}\n\nimpl Fixed[8] for Gone {\n  function (self: Gone) room(): i32 {\n    return 8;\n  }\n}\n\nfunction f[F: Fixed[4]](x: F): i32 {\n  return 0;\n}\n"},
 	{"const-params-as-written", "function filled[const N: i32](x: f64): f64[] {\n  return [x];\n}\n\nfunction count[const N: i32, T](x: T): i32 {\n  return N;\n}\n\nfunction main(): i32 {\n  return filled[0x4](1.0).len() + count[1_000, string](\"a\") + count[0o17, i32](1);\n}\n"},
 	{"value-block-statements-span-lines", `function g(c: boolean, n: i32): i32 {
   let total: i32 = 0;
@@ -639,11 +639,11 @@ function (c: Counter) peek(): i32 {
 }
 
 trait Consume {
-function take(own self: Self): i32;
+function (own self: Self) take(): i32;
 }
 
 impl Consume for Counter {
-function take(own self: Self): i32 {
+function (own self: Self) take(): i32 {
 return self.n;
 }
 }
@@ -1427,20 +1427,20 @@ function main(): i32 {
 `},
 	{"trait-and-impl-member-comments", `trait Shape {
   // The area, in whatever unit the shape was measured in.
-  function area(self: Self): i32;
+  function (self: Self) area(): i32;
 
-  function name(self: Self): string;  // for the report
+  function (self: Self) name(): string;  // for the report
 }
 
 struct Sq { s: i32 }
 
 impl Shape for Sq {
-  function area(self: Sq): i32 {
+  function (self: Sq) area(): i32 {
     return self.s * self.s;
   }
 
   // A square is named after its side.
-  function name(self: Sq): string {
+  function (self: Sq) name(): string {
     return "square";
   }
 }
@@ -1450,18 +1450,18 @@ function main(): i32 {
 }
 `},
 	{"trait-declarations", `pub trait Display {
-function to_string(self: Self): string;
+function (self: Self) to_string(): string;
 }
 
 trait Empty {}
 
 pub trait Ord: Display {
-function cmp(self: Self, other: Self): i32;
+function (self: Self) cmp(other: Self): i32;
 }
 
 pub trait Greet[T] {
-function hi(self: Self, x: T): string;
-function loud(self: Self, x: T): string {
+function (self: Self) hi(x: T): string;
+function (self: Self) loud(x: T): string {
 return self.hi(x);
 }
 }
@@ -1473,7 +1473,7 @@ return 0;
 	{"impl-blocks", `import "core/cmp";
 
 trait Display {
-function to_string(self: Self): string;
+function (self: Self) to_string(): string;
 }
 
 struct Box[T] { item: T }
@@ -1481,7 +1481,7 @@ struct Box[T] { item: T }
 impl Display for i32 {}
 
 impl Display for boolean {
-function to_string(self: Self): string {
+function (self: Self) to_string(): string {
 if (self) {
 return "true";
 }
@@ -1490,7 +1490,7 @@ return "false";
 }
 
 impl[T: cmp.Eq] cmp.Eq for Box[T] {
-function eq(self: Self, other: Self): boolean {
+function (self: Self) eq(other: Self): boolean {
 return self.item == other.item;
 }
 }
@@ -1500,11 +1500,11 @@ return 0;
 }
 `},
 	{"comments-inside-impl-bodies", `trait Display {
-function to_string(self: Self): string;
+function (self: Self) to_string(): string;
 }
 
 impl Display for boolean {
-function to_string(self: Self): string {
+function (self: Self) to_string(): string {
 // leading comment inside the method
 let s: string = "t";  // trailing on a statement
 return s;
@@ -1807,8 +1807,8 @@ trait Maker {
 function make(): Self;
 }
 trait Sized {
-function size(self: Self): i32;
-function same(self: Self, o: Self): Self;
+function (self: Self) size(): i32;
+function (self: Self) same(o: Self): Self;
 }
 impl Maker for Box[i32] {
 function make(): Self {
@@ -1816,10 +1816,10 @@ return Box { xs: [] };
 }
 }
 impl[T] Sized for Box[T] {
-function size(self: Self): i32 {
+function (self: Self) size(): i32 {
 return self.xs.len();
 }
-function same(self: Box[T], o: Self): Box[T] {
+function (self: Box[T]) same(o: Self): Box[T] {
 return o;
 }
 }

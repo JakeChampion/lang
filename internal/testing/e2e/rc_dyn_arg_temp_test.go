@@ -3,12 +3,12 @@ package e2e
 import "testing"
 
 func dynArgTempSrc(n string) string {
-	return `trait Label { function a(self: Self): i32; }
+	return `trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
-impl Label for Box { function a(self: Self): i32 { return self.name.len(); } }
+impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
 enum Shape { Dot, Line(i32) }
 impl Label for Shape {
-    function a(self: Self): i32 {
+    function (self: Self) a(): i32 {
         match (self) {
             Dot => { return 1; },
             Line(len) => { return 2 + len; }
@@ -37,10 +37,10 @@ func dynArgTempBumpSrc(n, wider string) string {
 `
 	}
 	return `import "std/i32";
-trait Label { function a(self: Self): i32; }
+trait Label { function (self: Self) a(): i32; }
 enum Tagged { Blank, Named(string) }
 impl Label for Tagged {
-    function a(self: Self): i32 {
+    function (self: Self) a(): i32 {
         match (self) {
             Blank => { return 0; },
             Named(s) => { return s.len(); }
@@ -110,20 +110,20 @@ func TestDynCoercedArgTempBounded(t *testing.T) {
 }
 
 func dynArgNonFreshSrc(n string) string {
-	return `trait Label { function a(self: Self): i32; }
+	return `trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
-impl Label for Box { function a(self: Self): i32 { return self.name.len(); } }
+impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
 enum Shape { Dot, Line(i32) }
 impl Label for Shape {
-    function a(self: Self): i32 {
+    function (self: Self) a(): i32 {
         match (self) {
             Dot => { return 1; },
             Line(len) => { return len; }
         }
     }
 }
-impl Label for i32 { function a(self: Self): i32 { return self; } }
-impl Label for string { function a(self: Self): i32 { return self.len(); } }
+impl Label for i32 { function (self: Self) a(): i32 { return self; } }
+impl Label for string { function (self: Self) a(): i32 { return self.len(); } }
 function show(l: dyn Label): i32 { return l.a(); }
 function main(): i32 {
     let t: i32 = 0;
@@ -149,19 +149,19 @@ func dynArgNonFreshBumpSrc(n, wider string) string {
     }
 `
 	}
-	return `trait Label { function a(self: Self): i32; }
+	return `trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
-impl Label for Box { function a(self: Self): i32 { return self.name.len(); } }
+impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
 enum Shape { Dot, Line(i32) }
 impl Label for Shape {
-    function a(self: Self): i32 {
+    function (self: Self) a(): i32 {
         match (self) {
             Dot => { return 1; },
             Line(len) => { return len; }
         }
     }
 }
-impl Label for i32 { function a(self: Self): i32 { return self; } }
+impl Label for i32 { function (self: Self) a(): i32 { return self; } }
 function show(l: dyn Label): i32 { return l.a(); }
 function main(): i32 {
     let sum: i32 = 0;

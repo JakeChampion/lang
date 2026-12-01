@@ -284,7 +284,7 @@ func TestSuggestionsExistInStdPlatform(t *testing.T) {
 		t.Fatal(err)
 	}
 	methods := map[string]bool{}
-	for _, m := range regexp.MustCompile(`\n  function ([a-z_0-9]+)\(self: Self`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`\n  function \(self: Self\) ([a-z_0-9]+)\(`).FindAllStringSubmatch(string(src), -1) {
 		methods[m[1]] = true
 	}
 	for builtin, method := range BagMethods() {

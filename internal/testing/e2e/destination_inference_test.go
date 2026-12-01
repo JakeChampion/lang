@@ -84,9 +84,9 @@ func TestWasmDestinationInference(t *testing.T) {
 	}
 }
 
-const assignedDynArraySrc = `trait Show { function show(self: Self): i32; }
-impl Show for i32 { function show(self: Self): i32 { return self; } }
-impl Show for string { function show(self: Self): i32 { return self.len(); } }
+const assignedDynArraySrc = `trait Show { function (self: Self) show(): i32; }
+impl Show for i32 { function (self: Self) show(): i32 { return self; } }
+impl Show for string { function (self: Self) show(): i32 { return self.len(); } }
 function main(): i32 {
   let xs: dyn Show[] = [1];
   xs = [2, "ab"];

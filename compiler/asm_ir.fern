@@ -11161,6 +11161,7 @@ function sym_addr_need(sym: string): string {
     "__fern_splice_pipe" => "raw_splice_pipe",
     "__fern_cov_counters" => "raw_cover",
     "__fern_task_state" => "task",
+    "__fern_drop_state" => "drop_state",
     "__fern_vdso" => "vdso",
     _ => "",
   };
@@ -15633,6 +15634,9 @@ function emit_entry_runtime_part_5(s: asmcore.EmitState): asmcore.EmitState {
   }
   if (s.has_need("task")) {
     s = s.write("    .section .bss\n    .align 8\n__fern_task_state: .quad 0, 0, 0, 0, 0, 0, 0, 0, 0\n    .text\n");
+  }
+  if (s.has_need("drop_state")) {
+    s = s.write("    .section .bss\n    .align 8\n__fern_drop_state: .quad 0, 0\n    .text\n");
   }
   if (s.has_need("str_print")) {
     s = s.write("    .text\n");

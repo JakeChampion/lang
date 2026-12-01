@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-const genericTraitSrc = `trait Container[T] { function get(self: Self): T; }
+const genericTraitSrc = `trait Container[T] { function (self: Self) get(): T; }
 struct IntBox { v: i32 }
-impl Container[i32] for IntBox { function get(self: Self): i32 { return self.v; } }
+impl Container[i32] for IntBox { function (self: Self) get(): i32 { return self.v; } }
 trait From[T] { function from(v: T): Self; }
 struct Celsius { deg: i32 }
 impl From[i32] for Celsius { function from(v: i32): Self { return Celsius { deg: v }; } }

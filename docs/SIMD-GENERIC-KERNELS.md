@@ -165,17 +165,17 @@ pub trait Lanes: ops.Num + ops.Neg {
     type Elem;
     const LANES: i32;
     function splat(x: Self::Elem): Self;        // every lane = x
-    function lane(self: Self, i: i32): Self::Elem;
-    function mul_add(self: Self, b: Self, c: Self): Self;   // self * b + c, the type's own roundings
-    function sqrt(self: Self): Self;
-    function abs(self: Self): Self;
-    function floor(self: Self): Self;
-    function min(self: Self, o: Self): Self;
-    function max(self: Self, o: Self): Self;
-    function lt(self: Self, o: Self): Self::Mask;
-    function ne(self: Self, o: Self): Self::Mask;      // 1 for a NaN operand; `eq` is a helper built on it
+    function (self: Self) lane(i: i32): Self::Elem;
+    function (self: Self) mul_add(b: Self, c: Self): Self;   // self * b + c, the type's own roundings
+    function (self: Self) sqrt(): Self;
+    function (self: Self) abs(): Self;
+    function (self: Self) floor(): Self;
+    function (self: Self) min(o: Self): Self;
+    function (self: Self) max(o: Self): Self;
+    function (self: Self) lt(o: Self): Self::Mask;
+    function (self: Self) ne(o: Self): Self::Mask;      // 1 for a NaN operand; `eq` is a helper built on it
     function select(mask: Self::Mask, a: Self, b: Self): Self;
-    function to_bits(self: Self): Self::Bits;   // for exponent manipulation in exp / log
+    function (self: Self) to_bits(): Self::Bits;   // for exponent manipulation in exp / log
     function from_bits(b: Self::Bits): Self;
 }
 ```

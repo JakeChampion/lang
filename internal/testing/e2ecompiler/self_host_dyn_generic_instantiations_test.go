@@ -7,11 +7,11 @@ import (
 )
 
 const dynGenericTwoInstantiationsSrc = `import "std/i32";
-trait Pair[A, B] { function snd(self: Self): B; }
+trait Pair[A, B] { function (self: Self) snd(): B; }
 struct P { s: string }
 struct Q { b: u32 }
-impl Pair[i32, u32] for P { function snd(self: Self): u32 { return self.s.len() as u32; } }
-impl Pair[i32, i32] for Q { function snd(self: Self): i32 { return self.b as i32; } }
+impl Pair[i32, u32] for P { function (self: Self) snd(): u32 { return self.s.len() as u32; } }
+impl Pair[i32, i32] for Q { function (self: Self) snd(): i32 { return self.b as i32; } }
 function main(): i32 {
     let d: dyn Pair[i32, u32] = P { s: "abc" };
     let e: dyn Pair[i32, i32] = Q { b: 4 as u32 };
@@ -22,11 +22,11 @@ function main(): i32 {
 
 const dynGenericTwoInstantiationsMapsSrc = `import "core/map";
 import "std/i32";
-trait Pair[A, B] { function fst(self: Self): A; function snd(self: Self): B; }
+trait Pair[A, B] { function (self: Self) fst(): A; function (self: Self) snd(): B; }
 struct P { a: i32, s: string }
 struct Q { t: string, b: u32 }
-impl Pair[i32, u32] for P { function fst(self: Self): i32 { return self.a; } function snd(self: Self): u32 { return self.s.len() as u32; } }
-impl Pair[i32, i32] for Q { function fst(self: Self): i32 { return self.t.len(); } function snd(self: Self): i32 { return self.b as i32; } }
+impl Pair[i32, u32] for P { function (self: Self) fst(): i32 { return self.a; } function (self: Self) snd(): u32 { return self.s.len() as u32; } }
+impl Pair[i32, i32] for Q { function (self: Self) fst(): i32 { return self.t.len(); } function (self: Self) snd(): i32 { return self.b as i32; } }
 function main(): i32 {
     let m: Map[string, dyn Pair[i32, u32]] = Map {};
     let n: Map[string, dyn Pair[i32, i32]] = Map {};
@@ -48,11 +48,11 @@ function main(): i32 {
 `
 
 const dynMixedPinSrc = `import "std/i32";
-trait Conv[A] { type Out; function conv(self: Self, x: A): Self::Out; }
+trait Conv[A] { type Out; function (self: Self) conv(x: A): Self::Out; }
 struct P { }
 struct Q { }
-impl Conv[i32] for P { type Out = i32; function conv(self: Self, x: i32): i32 { return x + 1; } }
-impl Conv[u32] for Q { type Out = u32; function conv(self: Self, x: u32): u32 { return x + 2; } }
+impl Conv[i32] for P { type Out = i32; function (self: Self) conv(x: i32): i32 { return x + 1; } }
+impl Conv[u32] for Q { type Out = u32; function (self: Self) conv(x: u32): u32 { return x + 2; } }
 function main(): i32 {
     let d: dyn Conv[i32, Out = i32] = P { };
     print(((d.conv(1) as i32) + 10).to_string());
@@ -61,11 +61,11 @@ function main(): i32 {
 `
 
 const dynAssocPinSrc = `import "std/i32";
-trait Holder { type Item; function get(self: Self): Self::Item; }
+trait Holder { type Item; function (self: Self) get(): Self::Item; }
 struct A { v: i32 }
 struct B { v: u32 }
-impl Holder for A { type Item = i32; function get(self: Self): i32 { return self.v; } }
-impl Holder for B { type Item = u32; function get(self: Self): u32 { return self.v; } }
+impl Holder for A { type Item = i32; function (self: Self) get(): i32 { return self.v; } }
+impl Holder for B { type Item = u32; function (self: Self) get(): u32 { return self.v; } }
 function main(): i32 {
     let d: dyn Holder[Item = i32] = A { v: 7 };
     print((d.get() + 10).to_string());
@@ -74,9 +74,9 @@ function main(): i32 {
 `
 
 const dynAssocPinArraySrc = `import "std/i32";
-trait Holder { type Item; function get(self: Self): Self::Item; }
+trait Holder { type Item; function (self: Self) get(): Self::Item; }
 struct B { v: i32 }
-impl Holder for B { type Item = i32; function get(self: Self): Self::Item { return self.v; } }
+impl Holder for B { type Item = i32; function (self: Self) get(): Self::Item { return self.v; } }
 function mk(): dyn Holder[Item = i32][] { return [B { v: 5 }, B { v: 6 }]; }
 function sum(hs: dyn Holder[Item = i32][]): i32 {
     let t = 0;

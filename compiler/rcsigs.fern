@@ -181,6 +181,16 @@ pub function releases_operand(name: string): boolean {
   return util.index_of_str(release_helpers(), name) >= 0 || util.index_of_str(move_helpers(), name) >= 0 || is_generated_release(name);
 }
 
+// The helpers of the list of the releases that wait: the push takes the unit
+// of a box, and the run releases each box of the list.
+pub function late_push_name(): string {
+  return "__sem_late_push";
+}
+
+pub function late_run_name(): string {
+  return "__sem_late_run";
+}
+
 pub function children_drop_prefix(): string {
   return "__sem_drop_";
 }

@@ -1050,7 +1050,7 @@ function check_visibility_and_destructuring(): test.TestOutcome {
 }
 
 function check_traits_and_impls(): test.TestOutcome {
-  let srcTr = "pub trait Greet[T]: Display { function hi(self: Self, x: T): string; function loud(self: Self, x: T): string { return self.hi(x); } } function main(): i32 { return 0; }";
+  let srcTr = "pub trait Greet[T]: Display { function (self: Self) hi(x: T): string; function (self: Self) loud(x: T): string { return self.hi(x); } } function main(): i32 { return 0; }";
   let pfTr = parser.parse_module_verbatim(lexer.tokenize(srcTr));
   let outTr = printer.format_module(pfTr.pmod, pfTr.ptraits, pfTr.pimpls, pfTr.pflines, [], []);
   let rtTr = parser.parse_module_verbatim(lexer.tokenize(outTr));
@@ -1106,7 +1106,7 @@ function check_traits_and_impls(): test.TestOutcome {
     return test.fail("!util.contains(printer.format_module(pfQ.pmod, pfQ.ptraits, pfQ.pimpls, pfQ.pflines, [], []), \"pub trait Sortable: cmp.Ord {}\")");
   }
 
-  let srcIm = "trait Display { function to_string(self: Self): string; } impl Display for i32 {} impl Display for boolean { function to_string(self: Self): string { return \"t\"; } } function main(): i32 { return 0; }";
+  let srcIm = "trait Display { function (self: Self) to_string(): string; } impl Display for i32 {} impl Display for boolean { function (self: Self) to_string(): string { return \"t\"; } } function main(): i32 { return 0; }";
   let pfIm = parser.parse_module_verbatim(lexer.tokenize(srcIm));
   if (pfIm.pimpls.len() != 2) {
     return test.fail("pfIm.pimpls.len() != 2");
@@ -1130,8 +1130,8 @@ function check_traits_and_impls(): test.TestOutcome {
   if (!util.contains(outIm, "impl Display for i32 {}")) {
     return test.fail("!util.contains(outIm, \"impl Display for i32 {}\")");
   }
-  if (!util.contains(outIm, "function to_string(self: Self): string {")) {
-    return test.fail("!util.contains(outIm, \"function to_string(self: Self): string {\")");
+  if (!util.contains(outIm, "function (self: Self) to_string(): string {")) {
+    return test.fail("!util.contains(outIm, \"function (self: Self) to_string(): string {\")");
   }
   let rtIm = parser.parse_module_verbatim(lexer.tokenize(outIm));
   if (rtIm.pimpls.len() != 2) {
@@ -1139,7 +1139,7 @@ function check_traits_and_impls(): test.TestOutcome {
   }
 
   let pfPa: parser.ParsedFmt = parser.parse_module_verbatim(lexer.tokenize(
-    "import \"core/cmp\"; struct Box[T] { item: T } impl[T: cmp.Eq] cmp.Eq for Box[T] { function eq(self: Self, other: Self): boolean { return true; } } function main(): i32 { return 0; }",
+    "import \"core/cmp\"; struct Box[T] { item: T } impl[T: cmp.Eq] cmp.Eq for Box[T] { function (self: Self) eq(other: Self): boolean { return true; } } function main(): i32 { return 0; }",
   ));
   if (pfPa.pimpls.len() != 1) {
     return test.fail("pfPa.pimpls.len() != 1");
@@ -1148,8 +1148,8 @@ function check_traits_and_impls(): test.TestOutcome {
   if (!util.contains(outPa, "impl[T: cmp.Eq] cmp.Eq for Box[T] {")) {
     return test.fail("!util.contains(outPa, \"impl[T: cmp.Eq] cmp.Eq for Box[T] {\")");
   }
-  if (!util.contains(outPa, "function eq(self: Self, other: Self): boolean {")) {
-    return test.fail("!util.contains(outPa, \"function eq(self: Self, other: Self): boolean {\")");
+  if (!util.contains(outPa, "function (self: Self) eq(other: Self): boolean {")) {
+    return test.fail("!util.contains(outPa, \"function (self: Self) eq(other: Self): boolean {\")");
   }
 
   let pfOor: parser.ParsedFmt = parser.parse_module_verbatim(lexer.tokenize(

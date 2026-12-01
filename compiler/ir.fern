@@ -824,6 +824,10 @@ pub function op_raw_task_state(): Op {
   return op0(K_RAW_TASK_STATE);
 }
 
+pub function op_drop_state(): Op {
+  return op0(K_DROP_STATE);
+}
+
 pub function op_raw_vdso(): Op {
   return op0(K_RAW_VDSO);
 }
@@ -3681,6 +3685,10 @@ pub const K_AREA_GET: i32 = 589;
 // The bytes of the program's own stack below the stack pointer, or -1.
 pub const K_STACK_LEFT: i32 = 590;
 
+// The address of the two words of the deferred drops: the depth of the
+// releases that run, and the list of the boxes that wait.
+pub const K_DROP_STATE: i32 = 591;
+
 pub const K_BUF_PUSH_DECIMAL: i32 = 485;
 
 pub const K_TCP_ADDR_INTO: i32 = 486;
@@ -4310,6 +4318,7 @@ const KIND_NAMES: string[] = [
   "area_set",  // 588
   "area_get",  // 589
   "stack_left",  // 590
+  "drop_state",  // 591
 ];
 
 // BEGIN GENERATED KIND ORDER (cmd/irkindgen) — do not edit by hand.
@@ -4367,7 +4376,7 @@ function pops0(t: i32): boolean {
     || t == K_RAW_SPLICE_PIPE
     || t == K_RAW_COVER
     || t == K_LINE
-    || t == K_RAW_TASK_STATE
+    || t == K_RAW_TASK_STATE || t == K_DROP_STATE
     || t == K_RAW_VDSO
     || t == K_ARR_PUSH_SHARED_COUNT || t == K_ARR_PUSH_SHARED_BYTES || t == K_CONST_STRUCT
     || t == K_MAP_HASH_SEED

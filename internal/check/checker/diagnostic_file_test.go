@@ -105,7 +105,7 @@ func TestRedeclarationDiagnosticsNameTheirOwnModule(t *testing.T) {
 		{"struct", "pub struct R { x: i32 }\npub struct R { y: i32 }\n", `struct "lib.R" redeclared`},
 		{"enum", "pub enum E { A }\npub enum E { B }\n", `enum "lib.E" redeclared`},
 		{"trait", "pub trait T { }\npub trait T { }\n", `trait "lib.T" redeclared`},
-		{"trait method", "pub trait T { function a(self: Self): i32; function a(self: Self): i32; }\n", `trait method "a" redeclared`},
+		{"trait method", "pub trait T { function (self: Self) a(): i32; function (self: Self) a(): i32; }\n", `trait method "a" redeclared`},
 		{"impl", "pub trait T { }\npub struct R { x: i32 }\nimpl T for R { }\nimpl T for R { }\n", "duplicate impl: lib.T is already implemented for lib.R"},
 		{"method", "pub struct R { x: i32 }\nfunction (r: R) a(): i32 { return 1; }\nfunction (r: R) a(): i32 { return 2; }\n", `method "a" on lib.R redeclared`},
 	} {

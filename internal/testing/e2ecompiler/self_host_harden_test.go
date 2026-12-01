@@ -20,11 +20,11 @@ import (
 
 const selfHostHardenSrc = `import "std/i32";
 
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
 struct Rect { w: i32, h: i32 }
-impl Shape for Sq { function area(self: Self): i32 { return self.s * self.s; } }
-impl Shape for Rect { function area(self: Self): i32 { return self.w * self.h; } }
+impl Shape for Sq { function (self: Self) area(): i32 { return self.s * self.s; } }
+impl Shape for Rect { function (self: Self) area(): i32 { return self.w * self.h; } }
 
 @noinline
 function apply(f: (i32) => i32, x: i32): i32 {

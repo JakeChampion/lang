@@ -104,32 +104,32 @@ import "core/utf8_scalar";
 ```fern
 <<3 pub trait Display>>=
 pub trait Display {
-  function to_string(self: Self): string;
+  function (self: Self) to_string(): string;
 }
 
 pub trait Eq {
-  function eq(self: Self, other: Self): boolean;
+  function (self: Self) eq(other: Self): boolean;
 }
 
 pub trait Ord {
-  function cmp(self: Self, other: Self): i32;
+  function (self: Self) cmp(other: Self): i32;
 
   // Eight bytes from offset of an encoding whose byte order is the order of cmp, as a big-endian word.
   // For a and b that share their first offset bytes, a.cmp(b) < 0 gives
   // a.cmp_prefix(offset) <= b.cmp_prefix(offset), and equal values give equal words.
-  function cmp_prefix(self: Self, offset: i32): u64 {
+  function (self: Self) cmp_prefix(offset: i32): u64 {
     return 0u64;
   }
 
   // The number of leading bytes that the encodings of self and other share. A type
   // whose cmp_prefix ignores its offset keeps this default, so the offset is always 0.
-  function cmp_shared(self: Self, other: Self): i32 {
+  function (self: Self) cmp_shared(other: Self): i32 {
     return 0;
   }
 }
 
 pub trait Hash {
-  function hash(self: Self): i32;
+  function (self: Self) hash(): i32;
 }
 
 pub trait Default {
@@ -137,18 +137,18 @@ pub trait Default {
 }
 
 pub trait Debug {
-  function to_debug(self: Self): string;
+  function (self: Self) to_debug(): string;
 }
 
 impl Display for i32 {
   // The decimal text of `self`, with a leading `-` when it is negative.
-  function to_string(self: i32): string {
+  function (self: i32) to_string(): string {
     return int.int_to_string(self);
   }
 }
 
 impl Display for i64 {
-  function to_string(self: i64): string {
+  function (self: i64) to_string(): string {
     if (self < 0) {
       return int.__int_to_string_u64(-self, 1);
     }
@@ -157,37 +157,37 @@ impl Display for i64 {
 }
 
 impl Display for u32 {
-  function to_string(self: u32): string {
+  function (self: u32) to_string(): string {
     return int.__int_to_string_u64(self as i64 & 4294967295 as i64, 0);
   }
 }
 
 impl Display for u64 {
-  function to_string(self: u64): string {
+  function (self: u64) to_string(): string {
     return int.__int_to_string_u64(self as i64, 0);
   }
 }
 
 impl Display for usize {
-  function to_string(self: usize): string {
+  function (self: usize) to_string(): string {
     return int.__int_to_string_u64(self as i64, 0);
   }
 }
 
 impl Display for f64 {
-  function to_string(self: f64): string {
+  function (self: f64) to_string(): string {
     return f64_text.__primitive_f64_to_string(self);
   }
 }
 
 impl Display for f32 {
-  function to_string(self: f32): string {
+  function (self: f32) to_string(): string {
     return f64_text.__primitive_f32_to_string(self);
   }
 }
 
 impl Display for string {
-  function to_string(self: string): string {
+  function (self: string) to_string(): string {
     return self;
   }
 }
@@ -197,13 +197,13 @@ impl Display for IoError {}
 impl Display for StreamFault {}
 
 impl Display for u8 {
-  function to_string(self: u8): string {
+  function (self: u8) to_string(): string {
     return (self as i32).to_string();
   }
 }
 
 impl Display for boolean {
-  function to_string(self: boolean): string {
+  function (self: boolean) to_string(): string {
     if (self) {
       return "true";
     }
@@ -212,7 +212,7 @@ impl Display for boolean {
 }
 
 impl Display for char {
-  function to_string(self: char): string {
+  function (self: char) to_string(): string {
     return utf8_scalar.from_codepoint(self);
   }
 }
@@ -220,61 +220,61 @@ impl Display for char {
 // ---- Eq --------------------------------------------------------
 
 impl Eq for i32 {
-  function eq(self: i32, other: i32): boolean {
+  function (self: i32) eq(other: i32): boolean {
     return self == other;
   }
 }
 
 impl Eq for i64 {
-  function eq(self: i64, other: i64): boolean {
+  function (self: i64) eq(other: i64): boolean {
     return self == other;
   }
 }
 
 impl Eq for u32 {
-  function eq(self: u32, other: u32): boolean {
+  function (self: u32) eq(other: u32): boolean {
     return self == other;
   }
 }
 
 impl Eq for u64 {
-  function eq(self: u64, other: u64): boolean {
+  function (self: u64) eq(other: u64): boolean {
     return self == other;
   }
 }
 
 impl Eq for usize {
-  function eq(self: usize, other: usize): boolean {
+  function (self: usize) eq(other: usize): boolean {
     return self == other;
   }
 }
 
 impl Eq for u8 {
-  function eq(self: u8, other: u8): boolean {
+  function (self: u8) eq(other: u8): boolean {
     return self == other;
   }
 }
 
 impl Eq for string {
-  function eq(self: string, other: string): boolean {
+  function (self: string) eq(other: string): boolean {
     return self == other;
   }
 }
 
 impl Eq for boolean {
-  function eq(self: boolean, other: boolean): boolean {
+  function (self: boolean) eq(other: boolean): boolean {
     return self == other;
   }
 }
 
 impl Eq for char {
-  function eq(self: char, other: char): boolean {
+  function (self: char) eq(other: char): boolean {
     return self == other;
   }
 }
 
 impl Eq for f64 {
-  function eq(self: f64, other: f64): boolean {
+  function (self: f64) eq(other: f64): boolean {
     if (self != self) {
       return other != other;
     }
@@ -283,7 +283,7 @@ impl Eq for f64 {
 }
 
 impl Eq for f32 {
-  function eq(self: f32, other: f32): boolean {
+  function (self: f32) eq(other: f32): boolean {
     if (self != self) {
       return other != other;
     }
@@ -294,7 +294,7 @@ impl Eq for f32 {
 // ---- Ord -------------------------------------------------------
 
 impl Ord for boolean {
-  function cmp(self: boolean, other: boolean): i32 {
+  function (self: boolean) cmp(other: boolean): i32 {
     if (self == other) {
       return 0;
     }
@@ -304,7 +304,7 @@ impl Ord for boolean {
     return -1;
   }
 
-  function cmp_prefix(self: boolean, offset: i32): u64 {
+  function (self: boolean) cmp_prefix(offset: i32): u64 {
     if (self) {
       return 1u64;
     }
@@ -316,7 +316,7 @@ impl Ord for boolean {
 // The orders follow declaration order, as in Rust: None < Some, Ok < Err.
 
 impl[T: Eq] Eq for Option[T] {
-  function eq(self: Option[T], other: Option[T]): boolean {
+  function (self: Option[T]) eq(other: Option[T]): boolean {
     match (self) {
       Some(a) => {
         if let Some(b) = other {
@@ -335,7 +335,7 @@ impl[T: Eq] Eq for Option[T] {
 }
 
 impl[T: Ord] Ord for Option[T] {
-  function cmp(self: Option[T], other: Option[T]): i32 {
+  function (self: Option[T]) cmp(other: Option[T]): i32 {
     match (self) {
       Some(a) => {
         if let Some(b) = other {
@@ -354,7 +354,7 @@ impl[T: Ord] Ord for Option[T] {
 }
 
 impl[T: Hash] Hash for Option[T] {
-  function hash(self: Option[T]): i32 {
+  function (self: Option[T]) hash(): i32 {
     if let Some(a) = self {
       return __hash_mix_i32(a.hash() + 1);
     }
@@ -363,7 +363,7 @@ impl[T: Hash] Hash for Option[T] {
 }
 
 impl[T: Eq, E: Eq] Eq for Result[T, E] {
-  function eq(self: Result[T, E], other: Result[T, E]): boolean {
+  function (self: Result[T, E]) eq(other: Result[T, E]): boolean {
     match (self) {
       Ok(a) => {
         if let Ok(b) = other {
@@ -382,7 +382,7 @@ impl[T: Eq, E: Eq] Eq for Result[T, E] {
 }
 
 impl[T: Ord, E: Ord] Ord for Result[T, E] {
-  function cmp(self: Result[T, E], other: Result[T, E]): i32 {
+  function (self: Result[T, E]) cmp(other: Result[T, E]): i32 {
     match (self) {
       Ok(a) => {
         match (other) {
@@ -409,7 +409,7 @@ impl[T: Ord, E: Ord] Ord for Result[T, E] {
 }
 
 impl[T: Hash, E: Hash] Hash for Result[T, E] {
-  function hash(self: Result[T, E]): i32 {
+  function (self: Result[T, E]) hash(): i32 {
     match (self) {
       Ok(a) => {
         return __hash_mix_i32(a.hash() * 2);
@@ -426,7 +426,7 @@ impl[T: Hash, E: Hash] Hash for Result[T, E] {
 // by its first element, then by the next.
 
 impl[T: Eq] Eq for T[] {
-  function eq(self: T[], other: T[]): boolean {
+  function (self: T[]) eq(other: T[]): boolean {
     if (self.len() != other.len()) {
       return false;
     }
@@ -440,7 +440,7 @@ impl[T: Eq] Eq for T[] {
 }
 
 impl[T: Ord] Ord for T[] {
-  function cmp(self: T[], other: T[]): i32 {
+  function (self: T[]) cmp(other: T[]): i32 {
     let n = self.len();
     if (other.len() < n) {
       n = other.len();
@@ -456,7 +456,7 @@ impl[T: Ord] Ord for T[] {
 }
 
 impl[T: Hash] Hash for T[] {
-  function hash(self: T[]): i32 {
+  function (self: T[]) hash(): i32 {
     let h = self.len();
     for x in self {
       h = h * 31 + x.hash();
@@ -466,13 +466,13 @@ impl[T: Hash] Hash for T[] {
 }
 
 impl[A: Eq, B: Eq] Eq for (A, B) {
-  function eq(self: (A, B), other: (A, B)): boolean {
+  function (self: (A, B)) eq(other: (A, B)): boolean {
     return self.0.eq(other.0) && self.1.eq(other.1);
   }
 }
 
 impl[A: Ord, B: Ord] Ord for (A, B) {
-  function cmp(self: (A, B), other: (A, B)): i32 {
+  function (self: (A, B)) cmp(other: (A, B)): i32 {
     let c = self.0.cmp(other.0);
     if (c != 0) {
       return c;
@@ -482,19 +482,19 @@ impl[A: Ord, B: Ord] Ord for (A, B) {
 }
 
 impl[A: Hash, B: Hash] Hash for (A, B) {
-  function hash(self: (A, B)): i32 {
+  function (self: (A, B)) hash(): i32 {
     return __hash_mix_i32(self.0.hash() * 31 + self.1.hash());
   }
 }
 
 impl[A: Eq, B: Eq, C: Eq] Eq for (A, B, C) {
-  function eq(self: (A, B, C), other: (A, B, C)): boolean {
+  function (self: (A, B, C)) eq(other: (A, B, C)): boolean {
     return self.0.eq(other.0) && self.1.eq(other.1) && self.2.eq(other.2);
   }
 }
 
 impl[A: Ord, B: Ord, C: Ord] Ord for (A, B, C) {
-  function cmp(self: (A, B, C), other: (A, B, C)): i32 {
+  function (self: (A, B, C)) cmp(other: (A, B, C)): i32 {
     let c = self.0.cmp(other.0);
     if (c != 0) {
       return c;
@@ -508,19 +508,19 @@ impl[A: Ord, B: Ord, C: Ord] Ord for (A, B, C) {
 }
 
 impl[A: Hash, B: Hash, C: Hash] Hash for (A, B, C) {
-  function hash(self: (A, B, C)): i32 {
+  function (self: (A, B, C)) hash(): i32 {
     return __hash_mix_i32((self.0.hash() * 31 + self.1.hash()) * 31 + self.2.hash());
   }
 }
 
 impl[A: Eq, B: Eq, C: Eq, D: Eq] Eq for (A, B, C, D) {
-  function eq(self: (A, B, C, D), other: (A, B, C, D)): boolean {
+  function (self: (A, B, C, D)) eq(other: (A, B, C, D)): boolean {
     return self.0.eq(other.0) && self.1.eq(other.1) && self.2.eq(other.2) && self.3.eq(other.3);
   }
 }
 
 impl[A: Ord, B: Ord, C: Ord, D: Ord] Ord for (A, B, C, D) {
-  function cmp(self: (A, B, C, D), other: (A, B, C, D)): i32 {
+  function (self: (A, B, C, D)) cmp(other: (A, B, C, D)): i32 {
     let c = self.0.cmp(other.0);
     if (c != 0) {
       return c;
@@ -538,7 +538,7 @@ impl[A: Ord, B: Ord, C: Ord, D: Ord] Ord for (A, B, C, D) {
 }
 
 impl[A: Hash, B: Hash, C: Hash, D: Hash] Hash for (A, B, C, D) {
-  function hash(self: (A, B, C, D)): i32 {
+  function (self: (A, B, C, D)) hash(): i32 {
     return __hash_mix_i32(((self.0.hash() * 31 + self.1.hash()) * 31 + self.2.hash()) * 31 + self.3.hash());
   }
 }
@@ -548,7 +548,7 @@ impl[A: Hash, B: Hash, C: Hash, D: Hash] Hash for (A, B, C, D) {
 ```fern
 <<4 impl Ord for i32>>=
 impl Ord for i32 {
-  function cmp(self: i32, other: i32): i32 {
+  function (self: i32) cmp(other: i32): i32 {
     if (self < other) {
       return 0 - 1;
     }
@@ -558,13 +558,13 @@ impl Ord for i32 {
     return 0;
   }
 
-  function cmp_prefix(self: i32, offset: i32): u64 {
+  function (self: i32) cmp_prefix(offset: i32): u64 {
     return (self as i64) as u64 ^ 1u64 << 63u64;
   }
 }
 
 impl Ord for i64 {
-  function cmp(self: i64, other: i64): i32 {
+  function (self: i64) cmp(other: i64): i32 {
     if (self < other) {
       return 0 - 1;
     }
@@ -574,13 +574,13 @@ impl Ord for i64 {
     return 0;
   }
 
-  function cmp_prefix(self: i64, offset: i32): u64 {
+  function (self: i64) cmp_prefix(offset: i32): u64 {
     return self as u64 ^ 1u64 << 63u64;
   }
 }
 
 impl Ord for u32 {
-  function cmp(self: u32, other: u32): i32 {
+  function (self: u32) cmp(other: u32): i32 {
     if (self < other) {
       return 0 - 1;
     }
@@ -590,13 +590,13 @@ impl Ord for u32 {
     return 0;
   }
 
-  function cmp_prefix(self: u32, offset: i32): u64 {
+  function (self: u32) cmp_prefix(offset: i32): u64 {
     return self as u64;
   }
 }
 
 impl Ord for u64 {
-  function cmp(self: u64, other: u64): i32 {
+  function (self: u64) cmp(other: u64): i32 {
     if (self < other) {
       return 0 - 1;
     }
@@ -606,13 +606,13 @@ impl Ord for u64 {
     return 0;
   }
 
-  function cmp_prefix(self: u64, offset: i32): u64 {
+  function (self: u64) cmp_prefix(offset: i32): u64 {
     return self as u64;
   }
 }
 
 impl Ord for usize {
-  function cmp(self: usize, other: usize): i32 {
+  function (self: usize) cmp(other: usize): i32 {
     if (self < other) {
       return -1;
     }
@@ -622,13 +622,13 @@ impl Ord for usize {
     return 0;
   }
 
-  function cmp_prefix(self: usize, offset: i32): u64 {
+  function (self: usize) cmp_prefix(offset: i32): u64 {
     return self as u64;
   }
 }
 
 impl Ord for u8 {
-  function cmp(self: u8, other: u8): i32 {
+  function (self: u8) cmp(other: u8): i32 {
     if (self < other) {
       return -1;
     }
@@ -638,13 +638,13 @@ impl Ord for u8 {
     return 0;
   }
 
-  function cmp_prefix(self: u8, offset: i32): u64 {
+  function (self: u8) cmp_prefix(offset: i32): u64 {
     return self as u64;
   }
 }
 
 impl Ord for char {
-  function cmp(self: char, other: char): i32 {
+  function (self: char) cmp(other: char): i32 {
     let a = self as i32;
     let b = other as i32;
     if (a < b) {
@@ -656,13 +656,13 @@ impl Ord for char {
     return 0;
   }
 
-  function cmp_prefix(self: char, offset: i32): u64 {
+  function (self: char) cmp_prefix(offset: i32): u64 {
     return (self as i32) as u64;
   }
 }
 
 impl Ord for f64 {
-  function cmp(self: f64, other: f64): i32 {
+  function (self: f64) cmp(other: f64): i32 {
     if (self < other) {
       return 0 - 1;
     }
@@ -683,7 +683,7 @@ impl Ord for f64 {
 }
 
 impl Ord for f32 {
-  function cmp(self: f32, other: f32): i32 {
+  function (self: f32) cmp(other: f32): i32 {
     if (self < other) {
       return 0 - 1;
     }
@@ -708,7 +708,7 @@ impl Ord for f32 {
 ```fern
 <<5 impl Ord for string>>=
 impl Ord for string {
-  function cmp(self: string, other: string): i32 {
+  function (self: string) cmp(other: string): i32 {
     if (self < other) {
       return 0 - 1;
     }
@@ -718,7 +718,7 @@ impl Ord for string {
     return 0;
   }
 
-  function cmp_prefix(self: string, offset: i32): u64 {
+  function (self: string) cmp_prefix(offset: i32): u64 {
     let w: u64 = 0u64;
     let i = offset;
     while (i < offset + 8) {
@@ -731,7 +731,7 @@ impl Ord for string {
     return w;
   }
 
-  function cmp_shared(self: string, other: string): i32 {
+  function (self: string) cmp_shared(other: string): i32 {
     let n = self.len();
     if (other.len() < n) {
       n = other.len();
@@ -759,31 +759,31 @@ function __hash_mix_i32(x: i32): i32 {
 ```fern
 <<7 impl Hash for i32>>=
 impl Hash for i32 {
-  function hash(self: i32): i32 {
+  function (self: i32) hash(): i32 {
     return __hash_mix_i32(self);
   }
 }
 
 impl Hash for u8 {
-  function hash(self: u8): i32 {
+  function (self: u8) hash(): i32 {
     return __hash_mix_i32(self as i32);
   }
 }
 
 impl Hash for u32 {
-  function hash(self: u32): i32 {
+  function (self: u32) hash(): i32 {
     return __hash_mix_i32(self as i32);
   }
 }
 
 impl Hash for char {
-  function hash(self: char): i32 {
+  function (self: char) hash(): i32 {
     return __hash_mix_i32(self as i32);
   }
 }
 
 impl Hash for i64 {
-  function hash(self: i64): i32 {
+  function (self: i64) hash(): i32 {
     let lo = self as i32;
     let hi = (self >> 32 as i64) as i32;
     return __hash_mix_i32(lo ^ hi);
@@ -791,7 +791,7 @@ impl Hash for i64 {
 }
 
 impl Hash for u64 {
-  function hash(self: u64): i32 {
+  function (self: u64) hash(): i32 {
     let lo = self as i32;
     let hi = (self >> 32 as u64) as i32;
     return __hash_mix_i32(lo ^ hi);
@@ -800,7 +800,7 @@ impl Hash for u64 {
 
 // Float hashes follow Eq: both zeros share a hash, and all NaNs share a hash.
 impl Hash for f64 {
-  function hash(self: f64): i32 {
+  function (self: f64) hash(): i32 {
     if (self == 0.0) {
       return __hash_mix_i32(0);
     }
@@ -813,7 +813,7 @@ impl Hash for f64 {
 }
 
 impl Hash for f32 {
-  function hash(self: f32): i32 {
+  function (self: f32) hash(): i32 {
     if (self == 0.0 as f32) {
       return __hash_mix_i32(0);
     }
@@ -826,7 +826,7 @@ impl Hash for f32 {
 
 // Folded through u64 so a 32-bit usize (wasm) never shifts by its own width.
 impl Hash for usize {
-  function hash(self: usize): i32 {
+  function (self: usize) hash(): i32 {
     let w = self as u64;
     let lo = w as i32;
     let hi = (w >> 32 as u64) as i32;
@@ -835,7 +835,7 @@ impl Hash for usize {
 }
 
 impl Hash for boolean {
-  function hash(self: boolean): i32 {
+  function (self: boolean) hash(): i32 {
     if (self) {
       return 1;
     }
@@ -844,7 +844,7 @@ impl Hash for boolean {
 }
 
 impl Hash for string {
-  function hash(self: string): i32 {
+  function (self: string) hash(): i32 {
     // FNV-1a over the bytes.
     let h: u32 = 2166136261u32;
     for i in 0..self.len() {
@@ -909,19 +909,19 @@ impl Default for f64 {
 }
 
 impl Debug for i32 {
-  function to_debug(self: i32): string {
+  function (self: i32) to_debug(): string {
     return self.to_string();
   }
 }
 
 impl Debug for i64 {
-  function to_debug(self: i64): string {
+  function (self: i64) to_debug(): string {
     return self.to_string();
   }
 }
 
 impl Debug for u32 {
-  function to_debug(self: u32): string {
+  function (self: u32) to_debug(): string {
     return self.to_string();
   }
 }
@@ -931,31 +931,31 @@ impl Debug for u32 {
 ```fern
 <<8 impl Debug for u64>>=
 impl Debug for u64 {
-  function to_debug(self: u64): string {
+  function (self: u64) to_debug(): string {
     return self.to_string();
   }
 }
 
 impl Debug for u8 {
-  function to_debug(self: u8): string {
+  function (self: u8) to_debug(): string {
     return (self as i32).to_string();
   }
 }
 
 impl Debug for f64 {
-  function to_debug(self: f64): string {
+  function (self: f64) to_debug(): string {
     return self.to_string();
   }
 }
 
 impl Debug for f32 {
-  function to_debug(self: f32): string {
+  function (self: f32) to_debug(): string {
     return self.to_string();
   }
 }
 
 impl Debug for boolean {
-  function to_debug(self: boolean): string {
+  function (self: boolean) to_debug(): string {
     if (self) {
       return "true";
     }
@@ -964,7 +964,7 @@ impl Debug for boolean {
 }
 
 impl Debug for string {
-  function to_debug(self: string): string {
+  function (self: string) to_debug(): string {
     let out: u8[] = [];
     let i = 0;
     let n = self.len();

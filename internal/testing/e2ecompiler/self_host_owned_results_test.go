@@ -81,11 +81,11 @@ function borrowed_source(source: H[]): i32 { let xs: H[] = source; return keep(v
 `, "E051"},
 		{"resource counterpart e051-result-borrowed-through-a-bounded-generic", `struct H { fd: i32 } function (own h: H) close(): void {}
 trait Named {
-  function name(self: Self): string;
+  function (self: Self) name(): string;
 }
 struct N { s: string }
 impl Named for N {
-  function name(self: N): string { return self.s; }
+  function (self: N) name(): string { return self.s; }
 }
 function keep(own ys: H[]): i32 { return ys[0].fd; }
 function first[T: Named](t: T, xs: H[]): H[] { return xs; }

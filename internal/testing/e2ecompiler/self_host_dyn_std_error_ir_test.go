@@ -9,7 +9,7 @@ import (
 const dynStdErrorSrc = `import "core/error" as error;
 import "std/i32";
 struct NotFound { what: string }
-impl error.Error for NotFound { function message(self: Self): string { return self.what; } }
+impl error.Error for NotFound { function (self: Self) message(): string { return self.what; } }
 function find(ok: boolean): Result[i32, NotFound] {
     if (ok) { return Ok(42); }
     return Err(NotFound { what: "miss" + "ing" });

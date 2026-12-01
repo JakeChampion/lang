@@ -28,10 +28,10 @@ func TestSelfHostDiagnosticTextParity(t *testing.T) {
 		{"value_required", `function main(): i32 { let x: i32 = { let a: i32 = 1; a + 1; }; return x; }`},
 		{"if_arms", `function main(): i32 { let x = if (true) { 1 } else { "a" }; return 0; }`},
 		{"providers", `struct P { x: i32 }
-trait Meters { function scale(self: Self): i32; }
-trait Feet { function scale(self: Self): i32; }
-impl Meters for P { function scale(self: Self): i32 { return self.x; } }
-impl Feet for P { function scale(self: Self): i32 { return self.x * 3; } }
+trait Meters { function (self: Self) scale(): i32; }
+trait Feet { function (self: Self) scale(): i32; }
+impl Meters for P { function (self: Self) scale(): i32 { return self.x; } }
+impl Feet for P { function (self: Self) scale(): i32 { return self.x * 3; } }
 function main(): i32 { return P { x: 1 }.scale(); }`},
 	}
 	codeAndText := regexp.MustCompile(`error\[([EP][0-9]{3})\]: ([^\n]*)`)

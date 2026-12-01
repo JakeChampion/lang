@@ -19,9 +19,9 @@ func TestSelfHostImportedCastTypes(t *testing.T) {
 	writeTree(t, dir, map[string]string{
 		"main.fern": `import "./store"; function main(): i32 { return store.check(); }`,
 		"store.fern": `import "std/option"; import "std/array";
-trait Value { function number(self: Self): i32; }
+trait Value { function (self: Self) number(): i32; }
 struct Item { n: i32 }
-impl Value for Item { function number(self: Self): i32 { return self.n; } }
+impl Value for Item { function (self: Self) number(): i32 { return self.n; } }
 pub function check(): i32 {
  let items = cell_new([] as Item[]);
  let current = cell_new(None as Option[Item]);

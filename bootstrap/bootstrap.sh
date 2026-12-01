@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # bootstrap/bootstrap.sh — build the self-host compiler from a checkout with
-# NO Go toolchain and NO native backend on the path.
+# NO Go toolchain on the path.
 #
 #   bootstrap.sh build       (make bootstrap)  stage0 -> stage1, install it
 #   bootstrap.sh distcheck   (make distcheck)  stage1 -> stage2 -> stage3, stage2 == stage3

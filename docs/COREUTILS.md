@@ -178,6 +178,10 @@ cosmetic and are not:
   usage error never prints the full help.
 - Per-utility exit codes for usage errors: 1 for most, 2 for `sort`, `expr`,
   `test`, … Each utility's sub-issue records its number.
+- The order of standard output and standard error on one descriptor. GNU
+  `error()` writes the pending standard output before a diagnostic. A case
+  with `merged: true` compares the two streams as one, so call
+  `gnu.error_out` where output can be pending.
 
 ## Nothing is copied from GNU
 

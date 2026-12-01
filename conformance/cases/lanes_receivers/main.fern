@@ -5,24 +5,24 @@
 import "std/f64";
 
 trait Doubled {
-  function doubled(self: Self): Self;
-  function first(self: Self): f64;
+  function (self: Self) doubled(): Self;
+  function (self: Self) first(): f64;
 }
 
 impl Doubled for f64x2 {
-  function doubled(self: f64x2): f64x2 {
+  function (self: f64x2) doubled(): f64x2 {
     return self + self;
   }
-  function first(self: f64x2): f64 {
+  function (self: f64x2) first(): f64 {
     return __f64x2_lane(self, 0);
   }
 }
 
 impl Doubled for f32x4 {
-  function doubled(self: f32x4): f32x4 {
+  function (self: f32x4) doubled(): f32x4 {
     return self * __f32x4_splat(2.0);
   }
-  function first(self: f32x4): f64 {
+  function (self: f32x4) first(): f64 {
     return __f32x4_lane(self, 0) as f64;
   }
 }

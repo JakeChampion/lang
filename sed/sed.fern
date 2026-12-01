@@ -189,7 +189,10 @@ struct Cmd { a1: Addr, a2: Addr, bang: boolean, op: u8, text: u8[], name: string
 // an address: GNU sed compiles it without groups, and checks the groups when
 // an s command first uses it through an empty regex. `src` and the flags are
 // the regex as --debug prints it.
-struct Rx { re: bre.Bre, empty: boolean, nosub: boolean, src: u8[], icase: boolean, multi: boolean }
+// `syntax` is the syntax of `re`. `dfa` holds the dfa of GNU sed for a regex
+// with the M flag, when whole_test needs a regex other than `re`. `resub`
+// holds the regex that live_rx gives after an s command takes its groups.
+struct Rx { re: bre.Bre, empty: boolean, nosub: boolean, src: u8[], icase: boolean, multi: boolean, syntax: bre.Syntax, dfa: bre.Bre[], resub: Rx[] }
 
 struct ROp { kind: i32, text: u8[], n: i32 }
 
@@ -651,6 +654,13 @@ function no_addr(): Addr {
   return Addr { kind: A_NONE, n: 0, step: 0, rx: -1 };
 }
 
+function make_rx(text: u8[], syntax: bre.Syntax, nosub: boolean): Rx {
+  let re = bre.bre_compile_bytes_syntax(text, syntax);
+  let multi = syntax.multiline;
+  let dfa = if (multi && re.buf_anchor && !re.no_dfa) { [bre.bre_dfa_bytes(text, syntax)] } else { [] };
+  return Rx { re: re, empty: false, nosub: nosub, src: text, icase: syntax.icase, multi: multi, syntax: syntax, dfa: dfa, resub: [] };
+}
+
 function compile_rx(c: Comp, pat: u8[], icase: boolean, multi: boolean, refs: i32, subst: boolean): (Comp, i32) {
   let idx = c.rxs.len();
   if (pat.len() == 0) {
@@ -658,18 +668,19 @@ function compile_rx(c: Comp, pat: u8[], icase: boolean, multi: boolean, refs: i3
       bad_prog(c, "cannot specify modifiers on empty regexp");
     }
     let empty = bre.bre_compile_bytes("".bytes());
-    return (Comp { ...c, rxs: c.rxs.append(Rx { re: empty, empty: true, nosub: false, src: [], icase: false, multi: false }) }, idx);
+    return (Comp { ...c, rxs: c.rxs.append(Rx { re: empty, empty: true, nosub: false, src: [], icase: false, multi: false, syntax: bre.posix_basic(), dfa: [], resub: [] }) }, idx);
   }
   let text = normalize(c, pat, TEXT_REGEX);
-  let syntax = bre.Syntax { ...bre.sed_syntax(c.o.extended, icase, multi, c.o.posix == POSIX_BASIC), utf8: c.o.utf8 };
-  let re = bre.bre_compile_bytes_syntax(text, syntax);
-  if (re.err.len() > 0) {
-    bad_prog(c, re.err);
+  // The anchor of the M flag is a NUL when -z comes before the regex.
+  let syntax = bre.Syntax { ...bre.sed_syntax(c.o.extended, icase, multi, c.o.posix == POSIX_BASIC), anchor_byte: if (c.o.zero) { 0 } else { 10 }, utf8: c.o.utf8 };
+  let rx = make_rx(text, syntax, !subst);
+  if (rx.re.err.len() > 0) {
+    bad_prog(c, rx.re.err);
   }
-  if (refs > re.ngroups && c.o.posix == POSIX_EXTENDED) {
+  if (refs > rx.re.ngroups && c.o.posix == POSIX_EXTENDED) {
     bad_prog(c, f"invalid reference \\{refs} on `s' command's RHS");
   }
-  return (Comp { ...c, rxs: c.rxs.append(Rx { re: re, empty: false, nosub: !subst, src: text, icase: icase, multi: multi }) }, idx);
+  return (Comp { ...c, rxs: c.rxs.append(rx) }, idx);
 }
 
 function compile_address(c0: Comp, ch: i32): (Comp, Addr, boolean) {
@@ -1429,6 +1440,26 @@ struct Debug { cmds: u8[][], level: Cell[i32], ran: Cell[boolean[]] }
 
 struct Prog { translation: usize, cmds: Cmd[], rxs: Rx[], subs: Sub[], o: Opts, wfiles: WFile[], rnames: string[], where: string, delim: i32, debug: boolean, dbg: Debug }
 
+// late_null_data completes a regex with the M flag that comes before -z. A
+// regex that is only ^ or only $ gets the NUL as its anchor. Each other regex
+// keeps its newline anchors, and it gets the superset dfa when the dfa of
+// GNU sed cannot read the pattern. GNU sed compiles the regex of an address
+// again when an s command takes its groups, and then the anchor is the NUL.
+function late_null_data(rx: Rx): Rx {
+  if (!rx.multi || rx.syntax.anchor_byte == 0) {
+    return rx;
+  }
+  let lone = rx.src.len() == 1 && (rx.src[0] == b'^' || rx.src[0] == b'$');
+  if (!lone && !rx.nosub) {
+    return Rx { ...rx, dfa: if (rx.re.no_dfa) { [bre.bre_dfa_bytes(rx.src, rx.syntax)] } else { rx.dfa } };
+  }
+  let early = make_rx(rx.src, bre.Syntax { ...rx.syntax, anchor_byte: 0 }, rx.nosub);
+  if (lone) {
+    return early;
+  }
+  return Rx { ...rx, dfa: if (rx.re.no_dfa) { [bre.bre_dfa_bytes(rx.src, rx.syntax)] } else { rx.dfa }, resub: [early] };
+}
+
 function finish_program(c0: Comp): Prog {
   let c = c0;
   if (c.blocks.len() > 0) {
@@ -1458,7 +1489,7 @@ function finish_program(c0: Comp): Prog {
   let delim = if (o.zero) { 0 } else { 10 };
   let none: u8[][] = [];
   let translation = if (needs_translation) { buf_new(64) } else { 0 as usize };
-  let p = Prog { translation: translation, cmds: cmds, rxs: c.rxs, subs: c.subs, o: o, wfiles: c.wfiles, rnames: c.rnames, where: where, delim: delim, debug: o.debug, dbg: Debug { cmds: none, level: cell_new(0), ran: cell_new(falses(0)) } };
+  let p = Prog { translation: translation, cmds: cmds, rxs: if (o.zero) { c.rxs.map(late_null_data) } else { c.rxs }, subs: c.subs, o: o, wfiles: c.wfiles, rnames: c.rnames, where: where, delim: delim, debug: o.debug, dbg: Debug { cmds: none, level: cell_new(0), ran: cell_new(falses(0)) } };
   if (!o.debug) {
     return p;
   }
@@ -2416,17 +2447,99 @@ function join(a: u8[], delim: i32, b: u8[]): u8[] {
 // ---------------------------------------------------------------------------
 // Addresses
 
+// With -z, a regex with the M flag matches in one part of the pattern space
+// at a time. A NUL divides two parts. `text` holds the bytes from `lo` to
+// `hi`, and it is the pattern space when `lo` is 0.
+struct Part { lo: i32, hi: i32, text: u8[] }
+
+function part_at(ps: u8[], lo: i32): Part {
+  let k = __memchr_bytes(ps, 0, lo);
+  let hi = if (k < 0) { ps.len() } else { k };
+  if (lo == 0) {
+    return Part { lo: 0, hi: hi, text: ps };
+  }
+  return Part { lo: lo, hi: hi, text: ps.slice(lo, hi) };
+}
+
+// by_parts tells if the regex that resolve_rx gave matches one part at a
+// time.
+function by_parts(p: Prog, r: Run): boolean {
+  return p.o.zero && p.rxs[r.last_rx].multi;
+}
+
+// For a regex with the M flag, GNU sed first runs its dfa on the pattern
+// space from its start. A NUL does not divide the text of the dfa. The result
+// is (decided, hit). The dfa decides an address unless it cannot read the
+// pattern. Without a match of the dfa, the regex cannot match.
+function whole_test(rx: Rx, ps: u8[], address: boolean): (boolean, boolean) {
+  if (rx.syntax.anchor_byte == 0 && (!address || rx.re.no_dfa)) {
+    return (false, true);
+  }
+  let dfa = if (rx.dfa.len() > 0) { rx.dfa[0] } else { rx.re };
+  let found = dfa.search_range_bytes(ps, 0, ps.len());
+  return (!found || address && !rx.re.no_dfa, found);
+}
+
+function part_match(re: bre.Bre, part: Part, from: i32, groups: boolean): bre.BreMatch {
+  let lo = part.lo;
+  if (!groups) {
+    let (fs, fe) = re.search_from_bytes(part.text, from, part.hi - lo);
+    if (fs < 0) {
+      return no_groups();
+    }
+    return bre.BreMatch { matched: true, end: fe + lo, starts: [fs + lo], ends: [fe + lo] };
+  }
+  let m = re.search_groups_bytes(part.text, from, part.hi - lo);
+  if (!m.matched || lo == 0) {
+    return m;
+  }
+  let moved = (x: i32) => if (x < 0) { x } else { x + lo };
+  return bre.BreMatch { matched: true, end: m.end + lo, starts: m.starts.map(moved), ends: m.ends.map(moved) };
+}
+
+// part_search gives the leftmost match that starts at or after `start`, in
+// the part `at` or in a part after it. It also gives the part of the match.
+function part_search(re: bre.Bre, ps: u8[], at: Part, start: i32, groups: boolean): (Part, bre.BreMatch) {
+  let part = if (start > at.hi) { part_at(ps, start) } else { at };
+  let from = start - part.lo;
+  while (true) {
+    let m = part_match(re, part, from, groups);
+    if (m.matched || part.hi == ps.len()) {
+      return (part, m);
+    }
+    part = part_at(ps, part.hi + 1);
+    from = 0;
+  }
+  return (part, no_groups());
+}
+
+// live_rx gives the regex that resolve_rx gave, as it is compiled now.
+function live_rx(p: Prog, r: Run): Rx {
+  if (p.rxs[r.last_rx].resub.len() > 0 && !r.nosub[r.last_rx]) {
+    return p.rxs[r.last_rx].resub[0];
+  }
+  return p.rxs[r.last_rx];
+}
+
+function live_re(p: Prog, r: Run): bre.Bre {
+  if (p.rxs[r.last_rx].resub.len() > 0 && !r.nosub[r.last_rx]) {
+    return p.rxs[r.last_rx].resub[0].re;
+  }
+  return p.rxs[r.last_rx].re;
+}
+
 function resolve_rx(p: Prog, own r: Run, idx: i32): (Run, bre.Bre) {
   if (!p.rxs[idx].empty) {
-    if (r.last_rx == idx) {
-      return (r, p.rxs[idx].re);
+    if (r.last_rx != idx) {
+      r = Run { ...r, last_rx: idx };
     }
-    return (Run { ...r, last_rx: idx }, p.rxs[idx].re);
+    let re = live_re(p, r);
+    return (r, re);
   }
   if (r.last_rx < 0) {
     runtime_error(p, r, "no previous regular expression");
   }
-  let re = p.rxs[r.last_rx].re;
+  let re = live_re(p, r);
   return (r, re);
 }
 
@@ -2437,6 +2550,16 @@ function match_one(p: Prog, own r: Run, a: Addr): (Run, boolean) {
   }
   if (a.kind == A_RE) {
     let rr: (Run, bre.Bre) = resolve_rx(p, r, a.rx);
+    if (p.rxs[rr.0.last_rx].multi && (p.o.zero || p.rxs[rr.0.last_rx].dfa.len() > 0)) {
+      let (decided, hit) = whole_test(live_rx(p, rr.0), rr.0.ps, true);
+      if (decided) {
+        return (rr.0, hit);
+      }
+    }
+    if (by_parts(p, rr.0)) {
+      let found = part_search(rr.1, rr.0.ps, part_at(rr.0.ps, 0), 0, false).1.matched;
+      return (rr.0, found);
+    }
     let hit = rr.1.search_range_bytes(rr.0.ps, 0, rr.0.ps.len());
     return (rr.0, hit);
   }
@@ -2857,7 +2980,9 @@ function shell(p: Prog, r: Run, cmd: u8[]): u8[] {
 }
 
 function run_shell(r: Run, cmd: u8[]): u8[] {
-  let text = unsafe { string_from_bytes_unchecked(cmd) };
+  // The shell gets a C string, which stops at the first NUL.
+  let nul = __memchr_bytes(cmd, 0, 0);
+  let text = unsafe { string_from_bytes_unchecked(if (nul < 0) { cmd } else { cmd.slice(0, nul) }) };
   let pp = match (pipe()) {
     Ok(made) => made,
     Err(e) => {
@@ -3040,6 +3165,7 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
   let re = rr.1;
   if (p.rxs[sub.rx].empty && r.nosub[r.last_rx]) {
     r = Run { ...r, nosub: r.nosub.with(r.last_rx, false) };
+    re = live_re(p, r);
     if (sub.refs > re.ngroups && p.o.posix == POSIX_EXTENDED) {
       runtime_error(p, r, f"invalid reference \\{sub.refs} on `s' command's RHS");
     }
@@ -3053,11 +3179,24 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
   let h: usize = 0;
   let did = false;
   let groups = no_groups();
+  let parts = by_parts(p, r);
+  let part = part_at(ps, 0);
+  if (parts && whole_test(live_rx(p, r), ps, false).0) {
+    start = len + 1;
+  }
   while (start <= len) {
     let m = groups;
     let ms = -1;
     let me = -1;
-    if (sub.refs > 0) {
+    if (parts) {
+      let pm = part_search(re, ps, part, start, sub.refs > 0);
+      part = pm.0;
+      m = pm.1;
+      if (m.matched) {
+        ms = m.starts[0];
+        me = m.ends[0];
+      }
+    } else if (sub.refs > 0) {
       m = re.search_groups_bytes(ps, start, len);
       if (m.matched) {
         ms = m.starts[0];
@@ -3072,7 +3211,7 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
       break;
     }
     if (p.debug && prev == -1) {
-      trace_registers(p, r, re, ps, ms, me);
+      trace_registers(p, r, re, ps, ms, me, parts);
     }
     if (ms == me && ms == prev) {
       start = ms + 1;
@@ -3514,8 +3653,8 @@ function trace_after(p: Prog, r: Run, pc: i32, cmd: Cmd): void {
 
 // trace_registers writes the groups of the first match of s, up to the
 // first group that did not take part.
-function trace_registers(p: Prog, r: Run, re: bre.Bre, ps: u8[], ms: i32, me: i32): void {
-  let m = re.search_groups_bytes(ps, 0, ps.len());
+function trace_registers(p: Prog, r: Run, re: bre.Bre, ps: u8[], ms: i32, me: i32, parts: boolean): void {
+  let m = if (parts) { part_search(re, ps, part_at(ps, 0), 0, true).1 } else { re.search_groups_bytes(ps, 0, ps.len()) };
   let h = r.outs[OUT_STDOUT].h;
   let before = buf_len(h);
   buf_push(h, "MATCHED REGEX REGISTERS\n");

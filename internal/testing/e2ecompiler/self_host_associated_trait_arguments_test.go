@@ -58,6 +58,33 @@ function main(): i32 {
   if (problem.value != -7) { return 2; }
   return run(Product { value: 0 });
 }`, ""},
+		{"bound-enum-argument", `trait Make[E] { function make(n: i32): Result[Self, E]; }
+enum Fault { Negative }
+struct Product { value: i32 }
+impl Make[Fault] for Product {
+  function make(n: i32): Result[Product, Fault] { if (n < 0) { return Err(Negative); } return Ok(Product { value: n }); }
+}
+function build[T: Make[Fault]](n: i32): Result[T, Fault] { return T.make(n); }
+function main(): i32 {
+  let r: Result[Product, Fault] = build(4);
+  let Ok(p) = r else { return 1; };
+  let bad: Result[Product, Fault] = build(-1);
+  let Err(Negative()) = bad else { return 2; };
+  return p.value - 4;
+}`, ""},
+		{"method-result-parameter", `trait Make { function make(n: i32): Self; }
+struct Product { value: i32 }
+impl Make for Product { function make(n: i32): Product { return Product { value: n }; } }
+struct Maker {}
+function (self: Maker) run[T: Make](n: i32): T { return T.make(n); }
+function main(): i32 { let m = Maker {}; let p: Product = m.run(5); return p.value - 5; }`, ""},
+		{"default-method-result-parameter", `trait Make { function make(n: i32): Self; }
+struct Product { value: i32 }
+impl Make for Product { function make(n: i32): Product { return Product { value: n }; } }
+trait Maker { function (self: Self) run[T: Make](n: i32): T { return T.make(n); } }
+struct M {}
+impl Maker for M {}
+function main(): i32 { let m = M {}; let p: Product = m.run(6); return p.value - 6; }`, ""},
 		{"concrete-argument", factory + `function main(): i32 { let result = Product.make("wrong"); return 0; }`, "E038"},
 		{"bound-argument", echo + `function bad[T: Echo[string]](witness: T): string { return T.echo(7); }
 function main(): i32 { return 0; }`, "E038"},

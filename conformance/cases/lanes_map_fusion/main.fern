@@ -4,11 +4,11 @@ import "std/simd" as simd;
 import "core/ops";
 
 trait Tag {
-  function tag(self: Self): f64;
+  function (self: Self) tag(): f64;
 }
 
 impl Tag for f64 {
-  function tag(self: f64): f64 {
+  function (self: f64) tag(): f64 {
     return self * 10.0;
   }
 }
@@ -42,18 +42,18 @@ function tagged[T: Tag + ops.Add](x: T): T {
 }
 
 trait Trace {
-  function trace(self: Self): Self;
+  function (self: Self) trace(): Self;
 }
 
 impl Trace for f64 {
-  function trace(self: f64): f64 {
+  function (self: f64) trace(): f64 {
     print("trace");
     return self;
   }
 }
 
 impl Trace for f64x2 {
-  function trace(self: f64x2): f64x2 {
+  function (self: f64x2) trace(): f64x2 {
     print("trace");
     return self;
   }

@@ -5,14 +5,14 @@ import (
 )
 
 const dynVtableParamSrc = `trait Shape {
-    function area(self: Self): i32;
-    function scaled(self: Self, by: Factor): i32;
+    function (self: Self) area(): i32;
+    function (self: Self) scaled(by: Factor): i32;
 }
 struct Factor { k: i32 }
 struct Square { side: i32 }
 impl Shape for Square {
-    function area(self: Self): i32 { return self.side * self.side; }
-    function scaled(self: Self, by: Factor): i32 { return self.side * by.k; }
+    function (self: Self) area(): i32 { return self.side * self.side; }
+    function (self: Self) scaled(by: Factor): i32 { return self.side * by.k; }
 }
 function main(): i32 {
     let f: Factor = Factor { k: 5 };
@@ -54,9 +54,9 @@ func dynVtableParamBumpSrc(n, wider string) string {
 `
 	}
 	return `import "std/i32";
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Boxed { tag: string }
-impl Shape for Boxed { function area(self: Self): i32 { return self.tag.len(); } }
+impl Shape for Boxed { function (self: Self) area(): i32 { return self.tag.len(); } }
 function main(): i32 {
     let sum: i32 = 0;
     let i: i32 = 0;

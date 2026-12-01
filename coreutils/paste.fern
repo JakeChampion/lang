@@ -174,6 +174,7 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
     let di = 0;
     let first_line = true;
     let in_line = false;
+    let read_error = "";
     while (true) {
       if (pos >= chunk.len()) {
         if (eof) {
@@ -186,7 +187,7 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
             piece = c;
           },
           Err(e) => {
-            o = gnu.error_out(o, gnu.quotef(name) + ": " + gnu.io_error_text(e));
+            read_error = gnu.quotef(name) + ": " + gnu.io_error_text(e);
             ok = false;
             read_ok = false;
           }
@@ -236,6 +237,9 @@ function run_serial(files: string[], delims: u32[], term: i32): i32 {
       }
     }
     buf_push_byte(h, term);
+    if (read_error.len() > 0) {
+      o = gnu.error_out(o, read_error);
+    }
     if (!is_stdin) {
       r.close();
     }

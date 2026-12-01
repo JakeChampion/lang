@@ -21,13 +21,13 @@ const scalarParamsLib = `import "std/time";
 pub struct Mix { a: i32, b: i64, c: f64, d: boolean }
 
 pub trait Waiter {
-  function wait(self: Self, timeout: Option[time.Duration]): i64;
+  function (self: Self) wait(timeout: Option[time.Duration]): i64;
 }
 
 pub struct Real { k: i64 }
 
 impl Waiter for Real {
-  function wait(self: Real, timeout: Option[time.Duration]): i64 {
+  function (self: Real) wait(timeout: Option[time.Duration]): i64 {
     match (timeout) {
       Some(d) => {
         return d.sec * 1000 + (d.nsec / 1000000) as i64 + self.k;
@@ -111,7 +111,7 @@ pub struct Line { pos: i32, pend: i32, tab: boolean }
 }
 
 pub trait Bump {
-  function bumped(self: Self, by: f64): f64;
+  function (self: Self) bumped(by: f64): f64;
 }
 
 pub struct S0 { f0: f64, f1: boolean, f2: f64 }
@@ -121,7 +121,7 @@ pub struct S0 { f0: f64, f1: boolean, f2: f64 }
 }
 
 impl Bump for S0 {
-  function bumped(self: S0, by: f64): f64 {
+  function (self: S0) bumped(by: f64): f64 {
     let (head, kept) = tg0(self, S0 { ...self, f2: self.f2 + by }, 2);
     let flag: f64 = 0.0;
     if (kept.f1) {

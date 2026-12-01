@@ -64,7 +64,7 @@ function main(): i32 {
 const inlineRefusedCalleeProgram = `import "core/mem";
 struct Blk { h: usize }
 impl mem.Drop for Blk {
-  function drop(self: Blk): void { buf_push_byte(self.h, 9); }
+  function (self: Blk) drop(): void { buf_push_byte(self.h, 9); }
 }
 @noinline function probe(n: i32): i32 { return n; }
 function count(b: Blk): i32 { return probe(buf_len(b.h)); }

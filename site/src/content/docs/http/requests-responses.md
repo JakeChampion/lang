@@ -144,7 +144,7 @@ import "std/platform";
 enum ShopError { OutOfStock(string), Closed }
 
 impl http.ToResponse for ShopError {
-    function to_response(self: ShopError): HttpResponse {
+    function (self: ShopError) to_response(): HttpResponse {
         match (self) {
             OutOfStock(item) => { return http.problem(409, "Out of stock", item + " is sold out"); },
             Closed => { return http.problem(503, "", "the shop is closed").with_header("retry-after", "3600"); }

@@ -311,7 +311,13 @@ function origin_schema_controls(sub: ircore.Sub): void {
         changed = changed.append(semrecords.Record { ...r, views: true });
       }
     }
-    let why = ((): string => if (boundary == 0) { return "missing origin caller schema"; } else { if (boundary == 2) { return "origin caller child is not flat"; } else { return "unsupported origin caller layout"; } })();
+    let why = ((): string => if (boundary == 0) { return "missing origin caller schema"; } else {
+      if (boundary == 2) {
+        return "origin caller child is not flat";
+      } else {
+        return "unsupported origin caller layout";
+      }
+    })();
     origin_caller_expect(ircore.Sub { ...sub, physical_records: semrecords.records_of(changed) }, "select_parent", why);
   }
 }
@@ -393,10 +399,10 @@ function source(mode: i32): string {
   if (mode >= 6) {
     let finalizer = "";
     if (mode == 7 || mode == 9) {
-      finalizer = "trait Drop { function drop(self: Self): void; }\nimpl[T] Drop for Leaf[T] { function drop(self: Self): void {} }\n";
+      finalizer = "trait Drop { function (self: Self) drop(): void; }\nimpl[T] Drop for Leaf[T] { function (self: Self) drop(): void {} }\n";
     }
     if (mode == 9) {
-      finalizer = "trait Other { function drop(self: Self): void; }\nimpl[T] Other for Leaf[T] { function drop(self: Self): void {} }\n" + finalizer;
+      finalizer = "trait Other { function (self: Self) drop(): void; }\nimpl[T] Other for Leaf[T] { function (self: Self) drop(): void {} }\n" + finalizer;
     }
     if (mode == 8) {
       finalizer = "function (self: Leaf[T]) drop(): void {}\n";
@@ -420,7 +426,7 @@ function source(mode: i32): string {
     if (mode == 3) {
       name = "Parent";
     }
-    finalizer = "trait Drop { function drop(self: Self): void; }\nimpl Drop for " + name + " { function drop(self: Self): void {} }\n";
+    finalizer = "trait Drop { function (self: Self) drop(): void; }\nimpl Drop for " + name + " { function (self: Self) drop(): void {} }\n";
   }
   if (mode == 4) {
     leaf = "struct Leaf { n: string }\n";
@@ -507,7 +513,7 @@ function replacement_source(mode: i32): string {
     if (mode == 2) {
       name = "Leaf";
     }
-    finalizer = "trait Drop { function drop(self: Self): void; }\nimpl Drop for " + name + " { function drop(self: Self): void {} }\n";
+    finalizer = "trait Drop { function (self: Self) drop(): void; }\nimpl Drop for " + name + " { function (self: Self) drop(): void {} }\n";
   }
   if (mode == 3) {
     leaf = "struct Leaf { n: string }\n";
@@ -596,7 +602,7 @@ function selected_source(mode: i32): string {
     value = "Other { n: 8, a:8, b:8, c:8, d:8 }";
   }
   if (mode == 2) {
-    declarations += "trait Drop { function drop(self: Self): void; }\nimpl Drop for Other { function drop(self: Self): void {} }\n";
+    declarations += "trait Drop { function (self: Self) drop(): void; }\nimpl Drop for Other { function (self: Self) drop(): void {} }\n";
   }
   if (mode == 3) {
     declarations = "struct Other { n: string }\n";
@@ -710,7 +716,7 @@ function partial_source(mode: i32): string {
     value = "Other { n: 8, a: 0, b: 0, c: 0, d: 0 }";
   }
   if (mode == 3) {
-    declarations += "trait Drop { function drop(self: Self): void; }\nimpl Drop for Other { function drop(self: Self): void {} }\n";
+    declarations += "trait Drop { function (self: Self) drop(): void; }\nimpl Drop for Other { function (self: Self) drop(): void {} }\n";
   }
   if (mode == 4) {
     declarations = "struct Other { n: string }\n";
@@ -721,7 +727,7 @@ function partial_source(mode: i32): string {
     if (mode == 6) {
       name = "Leaf";
     }
-    declarations = "trait Drop { function drop(self: Self): void; }\nimpl Drop for " + name + " { function drop(self: Self): void {} }\n";
+    declarations = "trait Drop { function (self: Self) drop(): void; }\nimpl Drop for " + name + " { function (self: Self) drop(): void {} }\n";
   }
   if (mode == 7) {
     marker = ", marker: i32";
@@ -934,7 +940,7 @@ function producer_source(mode: i32): string {
   let finalizer = "";
   if (mode == 3 || mode == 4) {
     let subject = if (mode == 3) { "Parent" } else { "Leaf" };
-    finalizer = "trait Drop { function drop(self: Self): void; }\nimpl Drop for " + subject + " { function drop(self: Self): void {} }\n";
+    finalizer = "trait Drop { function (self: Self) drop(): void; }\nimpl Drop for " + subject + " { function (self: Self) drop(): void {} }\n";
   }
   return "import \"core/map\";\n" + leaf + "struct Parent { left: " + child + ", right: " + right + extra + " }\n" + finalizer
     + "@noinline\nfunction leaf(n: " + number + "): " + child + " { return Leaf { n: n }; }\n"

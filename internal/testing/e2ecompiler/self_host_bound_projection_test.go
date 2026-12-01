@@ -6,21 +6,21 @@ import (
 	"testing"
 )
 
-const boundProjectionSrc = `trait Holder { type Item; function get(self: Self): Self::Item; }
+const boundProjectionSrc = `trait Holder { type Item; function (self: Self) get(): Self::Item; }
 struct SBox { v: string }
 struct ABox { xs: string[] }
 struct Box[T] { v: T }
 impl Holder for SBox {
     type Item = string;
-    function get(self: Self): Self::Item { return self.v; }
+    function (self: Self) get(): Self::Item { return self.v; }
 }
 impl Holder for ABox {
     type Item = string[];
-    function get(self: Self): Self::Item { return self.xs; }
+    function (self: Self) get(): Self::Item { return self.xs; }
 }
 impl[T] Holder for Box[T] {
     type Item = T;
-    function get(self: Self): Self::Item { return self.v; }
+    function (self: Self) get(): Self::Item { return self.v; }
 }
 function first[H: Holder](h: H): H::Item { return h.get(); }
 function main(): i32 {

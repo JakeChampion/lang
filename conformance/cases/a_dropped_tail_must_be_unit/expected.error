@@ -1,0 +1,1 @@
+main.fern:6:34: error[E002]: return value: expected void, got i32
