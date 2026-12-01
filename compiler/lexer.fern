@@ -22,7 +22,16 @@ pub struct FStringPart { lit: string, expr: string, is_expr: boolean, line: i32,
 
 pub struct TokFString { parts: FStringPart[], line: i32, col: i32 }
 
-pub type Token = TokEof | TokNumber | TokIdent | TokKeyword | TokPunct | TokString | TokError | TokFString;
+pub enum Token {
+  TokEof(TokEof),
+  TokNumber(TokNumber),
+  TokIdent(TokIdent),
+  TokKeyword(TokKeyword),
+  TokPunct(TokPunct),
+  TokString(TokString),
+  TokError(TokError),
+  TokFString(TokFString),
+}
 
 pub function is_saturating_op(op: string): boolean {
   return op == "+|" || op == "-|" || op == "*|" || op == "<<|";
@@ -460,43 +469,43 @@ function skip_trivia(own l: Lex, keep: boolean): Lex {
 struct NumResult { lex: Lex, tok: Token }
 
 pub function eof_tok(line: i32, col: i32): Token {
-  return TokEof { line: line, col: col };
+  return TokEof(TokEof { line: line, col: col });
 }
 
 pub function string_tok(value: string, line: i32, col: i32): Token {
-  return TokString { value: value, line: line, col: col };
+  return TokString(TokString { value: value, line: line, col: col });
 }
 
 pub function ident_tok(name: string, line: i32, col: i32): Token {
-  return TokIdent { name: name, line: line, col: col };
+  return TokIdent(TokIdent { name: name, line: line, col: col });
 }
 
 pub function keyword_tok(name: string, line: i32, col: i32): Token {
-  return TokKeyword { name: name, line: line, col: col };
+  return TokKeyword(TokKeyword { name: name, line: line, col: col });
 }
 
 pub function punct_tok(text: string, line: i32, col: i32): Token {
-  return TokPunct { text: text, line: line, col: col };
+  return TokPunct(TokPunct { text: text, line: line, col: col });
 }
 
 pub function number_tok(text: string, suffix: string, is_float: boolean, line: i32, col: i32): Token {
-  return TokNumber { text: text, raw: "", flags: numeric_flags(numeric_suffix_tag(suffix), is_float), line: line, col: col };
+  return TokNumber(TokNumber { text: text, raw: "", flags: numeric_flags(numeric_suffix_tag(suffix), is_float), line: line, col: col });
 }
 
 pub function quoted_tok(text: string, suffix: string, raw: string, line: i32, col: i32): Token {
-  return TokNumber { text: text, raw: raw, flags: numeric_suffix_tag(suffix), line: line, col: col };
+  return TokNumber(TokNumber { text: text, raw: raw, flags: numeric_suffix_tag(suffix), line: line, col: col });
 }
 
 pub function error_tok(msg: string, line: i32, col: i32): Token {
-  return TokError { msg: msg, code: "P001", line: line, col: col };
+  return TokError(TokError { msg: msg, code: "P001", line: line, col: col });
 }
 
 function num_error_tok(msg: string, line: i32, col: i32): Token {
-  return TokError { msg: msg, code: "P002", line: line, col: col };
+  return TokError(TokError { msg: msg, code: "P002", line: line, col: col });
 }
 
 pub function fstring_tok(parts: FStringPart[], line: i32, col: i32): Token {
-  return TokFString { parts: parts, line: line, col: col };
+  return TokFString(TokFString { parts: parts, line: line, col: col });
 }
 
 function offset_line(base_line: i32, line: i32): i32 {
@@ -538,7 +547,7 @@ pub function rebase_tokens(toks: Token[], base_line: i32, base_col: i32): Token[
         out = out.append(eof_tok(offset_line(base_line, x.line), offset_col(base_col, x.line, x.col)));
       },
       TokNumber(x) => {
-        out = out.append(TokNumber { ...x, line: offset_line(base_line, x.line), col: offset_col(base_col, x.line, x.col) });
+        out = out.append(TokNumber(TokNumber { ...x, line: offset_line(base_line, x.line), col: offset_col(base_col, x.line, x.col) }));
       },
       TokIdent(x) => {
         out = out.append(ident_tok(x.name, offset_line(base_line, x.line), offset_col(base_col, x.line, x.col)));
@@ -553,7 +562,7 @@ pub function rebase_tokens(toks: Token[], base_line: i32, base_col: i32): Token[
         out = out.append(string_tok(x.value, offset_line(base_line, x.line), offset_col(base_col, x.line, x.col)));
       },
       TokError(x) => {
-        out = out.append(TokError { msg: x.msg, code: x.code, line: offset_line(base_line, x.line), col: offset_col(base_col, x.line, x.col) });
+        out = out.append(TokError(TokError { msg: x.msg, code: x.code, line: offset_line(base_line, x.line), col: offset_col(base_col, x.line, x.col) }));
       },
       TokFString(x) => {
         out = out.append(fstring_tok(rebase_parts(x.parts, base_line, base_col), offset_line(base_line, x.line), offset_col(base_col, x.line, x.col)));
@@ -673,9 +682,9 @@ function scan_number(own l: Lex, after_dot: boolean, start_line: i32, start_col:
   let digits = without_separators(spelled);
   if (digits.len() != spelled.len()) {
     let raw = slice_unchecked(l.src, begin, l.i).to_owned();
-    return NumResult { lex: l, tok: TokNumber { text: digits, raw: raw, flags: numeric_flags(suffix_tag, is_float), line: start_line, col: start_col } };
+    return NumResult { lex: l, tok: TokNumber(TokNumber { text: digits, raw: raw, flags: numeric_flags(suffix_tag, is_float), line: start_line, col: start_col }) };
   }
-  let tok: Token = TokNumber { text: digits, raw: "", flags: numeric_flags(suffix_tag, is_float), line: start_line, col: start_col };
+  let tok: Token = TokNumber(TokNumber { text: digits, raw: "", flags: numeric_flags(suffix_tag, is_float), line: start_line, col: start_col });
   return NumResult { lex: l, tok: tok };
 }
 
@@ -723,7 +732,7 @@ function scan_radix_number(own l0: Lex, base: i32, start_line: i32, start_col: i
     }
   }
   let raw = slice_unchecked(l.src, begin, l.i).to_owned();
-  return NumResult { lex: l, tok: TokNumber { text: radix_digits_hex(l.src, run_start, e, base), raw: raw, flags: suffix_tag, line: start_line, col: start_col } };
+  return NumResult { lex: l, tok: TokNumber(TokNumber { text: radix_digits_hex(l.src, run_start, e, base), raw: raw, flags: suffix_tag, line: start_line, col: start_col }) };
 }
 
 // Scan once from the right so separators and leading zeros need no padding.
@@ -1258,7 +1267,7 @@ function tokenize_impl(src: string, keep: boolean, first_line: i32): LexResult {
   while (true) {
     l = skip_trivia(l, keep);
     if (l.at_end()) {
-      out = out.append(TokEof { line: l.line, col: l.col });
+      out = out.append(TokEof(TokEof { line: l.line, col: l.col }));
       return LexResult { tokens: out, comments: l.comments };
     }
     let start_line = l.line;
@@ -1326,14 +1335,14 @@ function tokenize_impl(src: string, keep: boolean, first_line: i32): LexResult {
     let mp = match_multipunct(l.src, l.i, l.n);
     if (mp.len() > 0) {
       l = l.skip(mp.len());
-      out = out.append(TokPunct { text: mp, line: start_line, col: start_col });
+      out = out.append(TokPunct(TokPunct { text: mp, line: start_line, col: start_col }));
       after_dot = false;
       continue;
     }
     let text = single_punct(b);
     if (text.len() > 0) {
       l = l.skip(1);
-      out = out.append(TokPunct { text: text, line: start_line, col: start_col });
+      out = out.append(TokPunct(TokPunct { text: text, line: start_line, col: start_col }));
       after_dot = b == 46;
       continue;
     }
