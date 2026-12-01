@@ -12,11 +12,13 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const signalRaiseSource = `function wait_taken(sig: i32): boolean {
+const signalRaiseSource = `import "std/signal";
+import "std/clock";
+function wait_taken(sig: i32): boolean {
     let n: i32 = 0;
     while (n < 5000) {
-        if (signal_taken(sig)) { return true; }
-        sleep_ms(1 as i64);
+        if (signal.taken(sig)) { return true; }
+        clock.sleep_millis(1 as i64);
         n = n + 1;
     }
     return false;
@@ -25,19 +27,19 @@ const signalRaiseSource = `function wait_taken(sig: i32): boolean {
 function main(): i32 {
     let usr1: i32 = 10;
     if (target_os() == "darwin") { usr1 = 30; }
-    if (signal_catch(usr1) != 0) { return 2; }
-    if (signal_raise(usr1) != 0) { return 3; }
+    if (signal.catch(usr1) != 0) { return 2; }
+    if (signal.raise(usr1) != 0) { return 3; }
     if (!wait_taken(usr1)) { return 4; }
     // 0 is kill's existence check; a number past the last signal is EINVAL.
-    if (signal_raise(0) != 0) { return 5; }
-    if (signal_raise(65) != 0 - 22) { return 6; }
-    if (signal_raise(0 - 1) != 0 - 22) { return 7; }
+    if (signal.raise(0) != 0) { return 5; }
+    if (signal.raise(65) != 0 - 22) { return 6; }
+    if (signal.raise(0 - 1) != 0 - 22) { return 7; }
     if (args().len() > 1) {
         print("census");
         return 0;
     }
     print("raising");
-    signal_raise(15);
+    signal.raise(15);
     print("survived");
     return 8;
 }
@@ -109,9 +111,10 @@ func TestArm64DarwinSignalRaise(t *testing.T) {
 }
 
 func TestWASMSignalRaiseUnsupported(t *testing.T) {
-	src := `function main(): i32 {
+	src := `import "std/signal";
+function main(): i32 {
     let n: i32 = 40;
-    if (signal_raise(15) != 0 - 58) { return 1; }
+    if (signal.raise(15) != 0 - 58) { return 1; }
     n = n + 1;
     return n + 1;
 }`

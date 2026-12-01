@@ -15,6 +15,7 @@ import "../../goflag";
 import "../../plugin";
 import "../../pluginserver";
 import "../../text";
+import "std/clock";
 
 function mode(): string {
   return env("AGE_TEST_PLUGIN").unwrap_or("");
@@ -47,7 +48,7 @@ function ask(own s: pluginserver.Session): (pluginserver.Session, Option[string]
     return (s, Some("the test plugin refuses"));
   }
   if (m == "slow") {
-    sleep_ms(6000);
+    clock.sleep_millis(6000);
   }
   return (s, None);
 }

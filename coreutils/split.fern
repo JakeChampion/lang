@@ -5,6 +5,7 @@ import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/signals";
 import "std/rand";
+import "std/signal";
 
 function opt_bytes(): i32 {
   return 1;
@@ -158,7 +159,7 @@ function set_mode(s: Settings, m: i32): Settings {
 }
 
 function size_operand(value: string, noun: string): u64 {
-  let r: (u64, i32) = gnu.parse_units(value);
+  let r: (u64, i32) = gnu.parse_units_m(value);
   if (gnu.count_malformed(r.1)) {
     gnu.error("invalid number of " + noun + ": " + gnu.quote(value));
     exit(1);
@@ -1235,7 +1236,7 @@ function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Pie
   if (pid == 0) {
     p.r.dup_onto(0);
     if (s.sigpipe_default) {
-      signal_default(sig_pipe());
+      signal.default(sig_pipe());
     }
     let rc = proc_exec_as(prog, [gnu.base_name(prog), "-c", s.command], envp);
     ep.w.write((-rc).to_string());
@@ -1462,8 +1463,8 @@ pub function main(): i32 {
     gnu.die_usage("--filter does not process a chunk extracted to standard output", 1);
   }
   if (s.filter) {
-    s = Settings { ...s, sigpipe_default: signal_disposition(sig_pipe()) == 0 };
-    signal_ignore(sig_pipe());
+    s = Settings { ...s, sigpipe_default: signal.disposition(sig_pipe()) == 0 };
+    signal.ignore(sig_pipe());
   }
 
   let reader = open_input(path);

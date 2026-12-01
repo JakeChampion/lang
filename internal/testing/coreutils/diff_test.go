@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -147,6 +148,9 @@ func diffCases(t *testing.T) []invocation {
 	}
 	in := func(name, stdin string, args ...string) invocation {
 		return invocation{name: name, args: args, dir: dir, stdin: stdin}
+	}
+	closed := func(name string, args ...string) invocation {
+		return invocation{name: name, args: args, dir: dir, stdinClosed: true}
 	}
 	cases := []invocation{
 		c("normal change and append", "a", "b"),
@@ -308,6 +312,9 @@ func diffCases(t *testing.T) []invocation {
 		in("stdin with itself, binary", "\x00\x01\n", "-y", "-", "-"),
 		{name: "a fifo with itself, side by side", args: []string{"-y", "-W", "20", "fifo", "fifo"}, dir: dir, prepare: feedFifo},
 		{name: "a fifo with itself", args: []string{"-s", "fifo", "fifo"}, dir: dir, prepare: feedFifo},
+		in("stdin with itself, side by side, no final newline", "a\nb", "-y", "-W", "20", "-", "-"),
+		in("stdin with itself, empty", "", "-y", "-", "-"),
+		{name: "stdin from a file with itself, side by side", args: []string{"-y", "-W", "20", "-", "-"}, dir: dir, stdinPath: filepath.Join(dir, "a")},
 		in("stdin brief", "zzz\n", "-q", "-", "a"),
 		in("stdin binary", "\x00\x01\n", "-", "a"),
 		in("stdin and a directory", "a\n", "-", "dd"),
@@ -339,6 +346,42 @@ func diffCases(t *testing.T) []invocation {
 		c("operands after a double dash", "--", "a", "b"),
 		{name: "full stdout", args: []string{"a", "b"}, dir: dir, stdout: stdoutFull},
 		{name: "full stdout when identical and reported", args: []string{"-s", "a", "a2"}, dir: dir, stdout: stdoutFull},
+		{name: "closed stdout", args: []string{"a", "b"}, dir: dir, stdout: stdoutClosed},
+		{name: "closed stdout and brief", args: []string{"-q", "a", "b"}, dir: dir, stdout: stdoutClosed},
+		closed("closed stdin with itself", "-", "-"),
+		closed("closed stdin with itself, report identical", "-s", "-", "-"),
+		closed("closed stdin with itself, side by side", "-y", "-", "-"),
+		closed("closed stdin from a file", "--from-file=-", "a", "b"),
+		closed("closed stdin as a new file", "-N", "-", "a"),
+		closed("closed stdin and brief", "-q", "-", "a"),
+		closed("closed stdin stops the subsequent comparisons", "--from-file=a", "-", "b"),
+		closed("closed stdin after a comparison", "--to-file=a", "b", "-", "nonl1"),
+		closed("closed stdin and a missing file", "-", "nosuch"),
+		closed("closed stdin and a directory", "-", "d1"),
+	}
+	if runtime.GOOS == "linux" {
+		// A read of /proc/self/mem at offset 0 fails with EIO.
+		const mem = "/proc/self/mem"
+		diffMkdir(t, dir, "rd1", "rd2")
+		w("rd1/a", "1\n")
+		w("rd2/a", "2\n")
+		if err := os.Symlink(mem, filepath.Join(dir, "rd1", "b")); err != nil {
+			t.Fatal(err)
+		}
+		w("rd2/b", "b\n")
+		w("rd1/c", "1\n")
+		w("rd2/c", "2\n")
+		cases = append(cases,
+			c("read error stops the subsequent comparisons", "--from-file=a", mem, "b"),
+			c("read error after a comparison", "--to-file=a", "b", mem, "nonl1"),
+			c("read error in the second file", "a", mem),
+			c("read error in a file with itself", "-y", mem, mem),
+			c("read error and brief", "-q", mem, "a"),
+			c("read error and a missing file", mem, "nosuch"),
+			c("read error in a directory", "-r", "rd1", "rd2"),
+			c("read error in a directory with a pager", "-rl", "rd1", "rd2"),
+			c("read error in a directory and brief", "-rq", "rd1", "rd2"),
+		)
 	}
 	if rawByteNamesHeld(t) {
 		diffMkdir(t, dir, "raw1", "raw2")

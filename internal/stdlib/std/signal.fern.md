@@ -10,6 +10,8 @@ Signal helpers install an ignore, default, or catch policy. Poll helpers report 
 
 These operations change process state. A signal number is the number of the host. Each public constant has one number on Linux and on Darwin, and `sigchld()` gives the number of the host.
 
+A program reaches the signal builtins only through this module. The `signal_*` builtins are reserved for the standard library (E097).
+
 ## Module assembly
 
 The root chunk preserves the declaration order. The chunks below contain the complete implementation.
@@ -81,6 +83,11 @@ pub function catch_interrupting(sig: i32): i32 {
 
 pub function raise(sig: i32): i32 {
   return signal_raise(sig);
+}
+
+// Sends `sig` to the process `pid`.
+pub function send(pid: i32, sig: i32): Result[void, IoError] {
+  return signal_send(pid, sig);
 }
 
 pub function taken(sig: i32): boolean {

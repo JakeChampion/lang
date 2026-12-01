@@ -1,0 +1,21 @@
+// A method call reads its receiver whole, so a field of the receiver is not
+// at its last use in an earlier call. An own parameter cannot take it.
+
+struct Inner { v: string }
+
+struct Outer { a: Inner, b: Inner }
+
+function (o: Outer) both(): string {
+  return o.a.v + o.b.v;
+}
+
+function take(own x: Inner): string {
+  return x.v;
+}
+
+function main(): i32 {
+  let o = Outer { a: Inner { v: "a" }, b: Inner { v: "b" } };
+  print(take(o.a));
+  print(o.both());
+  return 0;
+}

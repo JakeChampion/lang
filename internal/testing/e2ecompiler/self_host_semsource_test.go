@@ -3500,7 +3500,7 @@ enum MS { One(MV), Two(MV, MV), Zero }
 // the register legs and refuses growth past the floor on wasm, which is the
 // assertion that leak could not pass.
 @noinline function napped(n: i32): i32 {
-    sleep_ns(1000 as i64);
+    clock.sleep_nanos(1000 as i64);
     return n;
 }
 // tick_ns is the fixture's only HOST-builtin caller: a produced callee reaching

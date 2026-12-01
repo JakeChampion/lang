@@ -617,6 +617,7 @@ function stdout_is_null(): boolean {
 }
 
 function main(): i32 {
+  gnu.open_std_streams(EXIT_TROUBLE);
   let argv = args();
   let parsed = parse(argv);
   let cfg = parsed.0;

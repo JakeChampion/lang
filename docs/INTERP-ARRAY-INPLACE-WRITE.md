@@ -276,6 +276,9 @@ ways:
   replaces it (`x = f(x)`). This is how a binding of a REPL session moves.
 - A key that can read out of a borrowed structure moves. A slot holds its
   own reference.
+- The tag of a match is a key only when no arm reads the local again. The
+  compiler leaves the local whole on an arm that binds nothing. The
+  interpreter moves the local on each arm.
 
 The interpreter applies a key only when these conditions are true:
 

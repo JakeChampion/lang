@@ -12,11 +12,13 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const signalCatchSource = `function wait_taken(sig: i32): boolean {
+const signalCatchSource = `import "std/signal";
+import "std/clock";
+function wait_taken(sig: i32): boolean {
     let n: i32 = 0;
     while (n < 5000) {
-        if (signal_taken(sig)) { return true; }
-        sleep_ms(1 as i64);
+        if (signal.taken(sig)) { return true; }
+        clock.sleep_millis(1 as i64);
         n = n + 1;
     }
     return false;
@@ -26,38 +28,38 @@ function main(): i32 {
     let usr1: i32 = 10;
     if (target_os() == "darwin") { usr1 = 30; }
     // Nothing is taken before anything is caught.
-    if (signal_taken(usr1)) { return 1; }
-    if (signal_catch(usr1) != 0) { return 2; }
-    if (signal_disposition(usr1) != 2) { return 3; }
+    if (signal.taken(usr1)) { return 1; }
+    if (signal.catch(usr1) != 0) { return 2; }
+    if (signal.disposition(usr1) != 2) { return 3; }
     // Catching sets nothing by itself.
-    if (signal_taken(usr1)) { return 4; }
+    if (signal.taken(usr1)) { return 4; }
     match (set_process_group(0, 0)) {
         Ok(_) => {},
         Err(_) => { return 5; }
     }
-    match (signal_send(0, usr1)) {
+    match (signal.send(0, usr1)) {
         Ok(_) => {},
         Err(_) => { return 6; }
     }
     if (!wait_taken(usr1)) { return 7; }
     // The poll cleared it.
-    if (signal_taken(usr1)) { return 8; }
+    if (signal.taken(usr1)) { return 8; }
     // And the catch is still installed: a second arrival is taken too.
-    match (signal_send(0, usr1)) {
+    match (signal.send(0, usr1)) {
         Ok(_) => {},
         Err(_) => { return 9; }
     }
     if (!wait_taken(usr1)) { return 10; }
-    if (signal_taken(usr1)) { return 11; }
+    if (signal.taken(usr1)) { return 11; }
     // SIGKILL cannot be caught, and numbers outside 1..64 name no signal:
     // the kernel's EINVAL, and nothing to take.
-    if (signal_catch(9) != 0 - 22) { return 12; }
-    if (signal_catch(0) != 0 - 22) { return 13; }
-    if (signal_catch(65) != 0 - 22) { return 14; }
-    if (signal_taken(0) || signal_taken(65) || signal_taken(0 - 1)) { return 15; }
+    if (signal.catch(9) != 0 - 22) { return 12; }
+    if (signal.catch(0) != 0 - 22) { return 13; }
+    if (signal.catch(65) != 0 - 22) { return 14; }
+    if (signal.taken(0) || signal.taken(65) || signal.taken(0 - 1)) { return 15; }
     // signal_default takes the catch back off.
-    if (signal_default(usr1) != 0) { return 16; }
-    if (signal_disposition(usr1) != 0) { return 17; }
+    if (signal.default(usr1) != 0) { return 16; }
+    if (signal.disposition(usr1) != 0) { return 17; }
     print("caught");
     return 0;
 }
@@ -109,11 +111,12 @@ func TestArm64DarwinSignalCatch(t *testing.T) {
 }
 
 func TestWASMSignalCatchTakesNothing(t *testing.T) {
-	src := `function main(): i32 {
+	src := `import "std/signal";
+function main(): i32 {
     let n: i32 = 40;
-    if (signal_catch(10) != 0) { return 1; }
+    if (signal.catch(10) != 0) { return 1; }
     n = n + 1;
-    if (signal_taken(10)) { return 2; }
+    if (signal.taken(10)) { return 2; }
     return n + 1;
 }`
 	if got := runWasm(t, src); got != 42 {
@@ -122,7 +125,8 @@ func TestWASMSignalCatchTakesNothing(t *testing.T) {
 }
 
 func TestWASMSignalCatchCapability(t *testing.T) {
-	prog, err := parser.Parse(`function main(): i32 { signal_catch(10); if (signal_taken(10)) { return 1; } return 0; }`)
+	prog, err := parser.Parse(`import "std/signal";
+function main(): i32 { signal.catch(10); if (signal.taken(10)) { return 1; } return 0; }`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}

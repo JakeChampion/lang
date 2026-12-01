@@ -2,6 +2,7 @@
 // network of the phone that takes a connection on the SMB port.
 import "std/net";
 import "std/result";
+import "std/clock";
 
 // The address of the phone on its network, or None with no network. The
 // UDP socket sends nothing: its peer only picks the interface.
@@ -34,7 +35,7 @@ pub function open_hosts(ip: u8[], first: i32, last: i32, port: i32, wait_ms: i64
       }
     }
   }
-  sleep_ms(wait_ms);
+  clock.sleep_millis(wait_ms);
   let out: string[] = [];
   for pair in started {
     if (net.connect_result(pair.1).is_ok()) {
