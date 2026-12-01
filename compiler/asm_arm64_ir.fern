@@ -7727,6 +7727,9 @@ function emit_ir_start(s: asmcore.EmitState, darwin: boolean): asmcore.EmitState
     s = emit_stack_switch(s, darwin);
     if (s.harden) {
       s = emit_canary_init(s);
+      if (!darwin) {
+        s = emit_mte_request(s);
+      }
     }
   }
   s = emit_start_profile(s, darwin);
@@ -8033,6 +8036,15 @@ function emit_canary_init(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    cmp x0, #16\n    b.ne .Lfern_canary_read_failed\n");
   s = s.write(quar_addr("x0", "__fern_rng_state"));
   return s.write("    ldr x1, [x0]\n    orr x1, x1, #1\n    str x1, [x0]\n");
+}
+
+// prctl(PR_SET_TAGGED_ADDR_CTRL) asks for the tagged address ABI and
+// synchronous tag-check faults, with tags 1 to 15 for irg. A kernel or a
+// processor without MTE answers an error, which leaves the process as it was.
+// std/mitigations reports the outcome.
+function emit_mte_request(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    mov x0, #55\n    movz x1, #0xfff3\n    movk x1, #0x7, lsl #16\n    mov x2, #0\n    mov x3, #0\n    mov x4, #0\n    mov x8, #167\n");
+  return s.svc(167);
 }
 
 function emit_startup_failure(s: asmcore.EmitState, label: string, msg: string): asmcore.EmitState {
