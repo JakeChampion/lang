@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-const receiverBoundTraits = `trait Ord { function cmp(self: Self, other: Self): i32; }
-impl Ord for i32 { function cmp(self: Self, other: Self): i32 { return self - other; } }
+const receiverBoundTraits = `trait Ord { function (self: Self) cmp(other: Self): i32; }
+impl Ord for i32 { function (self: Self) cmp(other: Self): i32 { return self - other; } }
 struct Box[T] { v: T }
 struct Pair[A, B] { a: A, b: B }
 struct NoOrd { n: i32 }

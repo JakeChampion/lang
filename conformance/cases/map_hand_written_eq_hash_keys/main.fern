@@ -8,13 +8,13 @@ import "std/i32";
 
 
 struct K { a: i32, junk: i32 }
-impl cmp.Eq for K { function eq(self: Self, o: Self): boolean { return self.a == o.a; } }
-impl cmp.Hash for K { function hash(self: Self): i32 { return self.a; } }
+impl cmp.Eq for K { function (self: Self) eq(o: Self): boolean { return self.a == o.a; } }
+impl cmp.Hash for K { function (self: Self) hash(): i32 { return self.a; } }
 
 
 enum Shape { Circle(i32), Square(i32), Dot }
-impl cmp.Eq for Shape { function eq(self: Self, o: Self): boolean { return self.size() == o.size(); } }
-impl cmp.Hash for Shape { function hash(self: Self): i32 { return self.size(); } }
+impl cmp.Eq for Shape { function (self: Self) eq(o: Self): boolean { return self.size() == o.size(); } }
+impl cmp.Hash for Shape { function (self: Self) hash(): i32 { return self.size(); } }
 function (sh: Shape) size(): i32 {
   match (sh) {
     Circle(r) => { return r; },
@@ -26,7 +26,7 @@ function (sh: Shape) size(): i32 {
 
 @derive(cmp.Hash)
 struct Mixed { a: i32, junk: i32 }
-impl cmp.Eq for Mixed { function eq(self: Self, o: Self): boolean { return self.a == o.a; } }
+impl cmp.Eq for Mixed { function (self: Self) eq(o: Self): boolean { return self.a == o.a; } }
 
 
 

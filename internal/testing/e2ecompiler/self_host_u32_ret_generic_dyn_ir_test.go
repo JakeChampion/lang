@@ -50,8 +50,8 @@ func TestSelfHostU32RetGenericDynWasmIR(t *testing.T) {
 		{"generic-shr", `function idg[T](x: T): T { return x; } function main(): i32 { let a: u32 = 2147483649 as u32; return (idg(a) >> 25) as i32; }`, 64},
 		{"generic-twocall-div", `function idg[T](x: T): T { return x; } function main(): i32 { let a: u32 = 4000000000 as u32; let b: u32 = 7 as u32; return ((idg(a) / idg(b)) % (100 as u32)) as i32; }`, 71},
 		{"iife-shr", `function main(): i32 { let a: u32 = 2147483649 as u32; let r: u32 = (if (a > (0 as u32)) { a } else { 0 as u32 }) >> 25; return r as i32; }`, 64},
-		{"dyn-shr", `trait Val { function v(self: Self): u32; } struct B { n: u32 } impl Val for B { function v(self: Self): u32 { return self.n; } } function main(): i32 { let b: B = B { n: 2147483649 as u32 }; let d: dyn Val = b; return (d.v() >> 25) as i32; }`, 64},
-		{"dyn-twocall-div", `trait Val { function v(self: Self): u32; function d7(self: Self): u32; } struct B { n: u32, d: u32 } impl Val for B { function v(self: Self): u32 { return self.n; } function d7(self: Self): u32 { return self.d; } } function main(): i32 { let b: B = B { n: 4000000000 as u32, d: 7 as u32 }; let d: dyn Val = b; return ((d.v() / d.d7()) % (100 as u32)) as i32; }`, 71},
+		{"dyn-shr", `trait Val { function (self: Self) v(): u32; } struct B { n: u32 } impl Val for B { function (self: Self) v(): u32 { return self.n; } } function main(): i32 { let b: B = B { n: 2147483649 as u32 }; let d: dyn Val = b; return (d.v() >> 25) as i32; }`, 64},
+		{"dyn-twocall-div", `trait Val { function (self: Self) v(): u32; function (self: Self) d7(): u32; } struct B { n: u32, d: u32 } impl Val for B { function (self: Self) v(): u32 { return self.n; } function (self: Self) d7(): u32 { return self.d; } } function main(): i32 { let b: B = B { n: 4000000000 as u32, d: 7 as u32 }; let d: dyn Val = b; return ((d.v() / d.d7()) % (100 as u32)) as i32; }`, 71},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

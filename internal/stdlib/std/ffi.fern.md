@@ -54,6 +54,6 @@ pub trait CLayout {
   // The struct at the address `p`.
   unsafe function c_load(p: usize): Self;
   // Writes the struct at the address `p`.
-  unsafe function c_store(self: Self, p: usize): void;
+  unsafe function (self: Self) c_store(p: usize): void;
 }
 ```

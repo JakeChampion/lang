@@ -8113,19 +8113,6 @@ function parse_item_receiver(open: Par): (ast.ParamDecl, Par) {
   return (ast.ParamDecl { recv: true, name: name, type_name: tr.name, own: own, send: false, has_default: false, default_value: e_unknown(""), fn_ret: tr.fn_ret, fn_param_types: tr.fn_params, line: line, col: col }, p);
 }
 
-// A trait item or an impl item can also write its receiver as a first
-// parameter with the name `self`.
-function mark_item_receiver(params: ast.ParamDecl[]): ast.ParamDecl[] {
-  if (params.len() == 0 || params[0].recv || params[0].name != "self") {
-    return params;
-  }
-  let out: ast.ParamDecl[] = [ast.ParamDecl { ...params[0], recv: true }];
-  for i in 1..params.len() {
-    out = out.append(params[i]);
-  }
-  return out;
-}
-
 function parse_fn_decl(p: Par, item: boolean): (FuncDecl, Par) {
   let decl_unsafe = unsafe_function_head(p);
   if (decl_unsafe) {
@@ -8255,9 +8242,6 @@ function parse_fn_decl(p: Par, item: boolean): (FuncDecl, Par) {
   }
   if (p.peek_punct() == ")") {
     p = p.advance();
-  }
-  if (item) {
-    params = mark_item_receiver(params);
   }
   let ret_own = false;
   let ret_type = "";

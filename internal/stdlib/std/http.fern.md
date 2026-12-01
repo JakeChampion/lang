@@ -335,7 +335,7 @@ pub function plain(body: string): HttpResponse {
 ```fern
 <<6 pub trait ToResponse>>=
 pub trait ToResponse {
-  function to_response(self: Self): HttpResponse;
+  function (self: Self) to_response(): HttpResponse;
 }
 ```
 
@@ -437,19 +437,19 @@ pub function fail(status: i32, detail: string): HttpError {
 ```fern
 <<12 impl ToResponse for HttpError>>=
 impl ToResponse for HttpError {
-  function to_response(self: HttpError): HttpResponse {
+  function (self: HttpError) to_response(): HttpResponse {
     return problem(self.status, self.title, self.detail);
   }
 }
 
 impl ToResponse for json.JsonError {
-  function to_response(self: json.JsonError): HttpResponse {
+  function (self: json.JsonError) to_response(): HttpResponse {
     return problem(400, "Malformed JSON", self.message + " at line " + self.line.to_string() + ", column " + self.col.to_string());
   }
 }
 
 impl ToResponse for string {
-  function to_response(self: string): HttpResponse {
+  function (self: string) to_response(): HttpResponse {
     return problem(500, "", "");
   }
 }
@@ -504,7 +504,7 @@ impl error.Error for BodyError {}
 impl cmp.Display for BodyError {}
 
 impl ToResponse for BodyError {
-  function to_response(self: BodyError): HttpResponse {
+  function (self: BodyError) to_response(): HttpResponse {
     match (self) {
       NotUtf8 => {
         return problem(400, "", "body is not valid UTF-8");

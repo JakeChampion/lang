@@ -13,7 +13,7 @@ import "core/mem";
 struct Sink { n: i32 }
 
 impl mem.Drop for Sink {
-    function drop(self: Self): void { print("closed"); }
+    function (self: Self) drop(): void { print("closed"); }
 }
 
 function main(): i32 {

@@ -131,7 +131,7 @@ spelling can stand for:
 
 ```fern
 impl[const N: i32, T] Total for Vec[N, T] {
-  function total(self: Vec[N, T]): f64 { ... }
+  function (self: Vec[N, T]) total(): f64 { ... }
 }
 ```
 

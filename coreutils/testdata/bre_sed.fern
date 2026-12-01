@@ -440,8 +440,72 @@ function check_nul(): i32 {
   return 0;
 }
 
+function nul_anchor(pat: string, subj: u8[]): string {
+  let re = bre.bre_compile_syntax(pat, bre.Syntax { ...bre.sed_syntax(false, false, true, false), anchor_byte: 0 });
+  let m = re.search_groups_bytes(subj, 0, subj.len());
+  if (m.matched != re.search_range_bytes(subj, 0, subj.len())) {
+    return "the two searches differ";
+  }
+  if (!m.matched) {
+    return "none";
+  }
+  return f"{m.starts[0]},{m.ends[0]};";
+}
+
+// With the NUL as the anchor byte, ^ and $ match at a NUL and not at a
+// newline. A . matches the NUL and not the newline.
+function check_anchor_byte(): i32 {
+  let azb: u8[] = [97, 0, 98];
+  let anb: u8[] = [97, 10, 98];
+  if (nul_anchor("^b", azb) != "2,3;" || nul_anchor("a$", azb) != "0,1;" || nul_anchor("^b", anb) != "none" || nul_anchor("a$", anb) != "none") {
+    return 91;
+  }
+  if (nul_anchor("a.b", azb) != "0,3;" || nul_anchor("a.b", anb) != "none" || nul_anchor("a$.^b", azb) != "none" || nul_anchor("^$", [98, 0, 0, 98]) != "2,2;") {
+    return 92;
+  }
+  if (nul_anchor("\\(a\\)$.^b", azb) != "none" || nul_anchor("\\(^b\\)\\1*", azb) != "2,3;" || nul_anchor("x*$", anb) != "3,3;") {
+    return 93;
+  }
+  return 0;
+}
+
+function dfa_of(pat: string, subj: string, utf8: boolean): string {
+  let syntax = bre.Syntax { ...bre.sed_syntax(false, false, true, false), utf8: utf8 };
+  let re = bre.bre_compile_syntax(pat, syntax);
+  let hit = bre.bre_dfa_bytes(pat.bytes(), syntax).search_bytes(subj.bytes());
+  return f"{re.no_dfa} {re.buf_anchor} {hit}";
+}
+
+// The dfa of GNU sed reads \` and \' as ^ and $. It cannot read a back
+// reference or a collating element. In UTF-8 it also cannot read a word
+// assertion, \w, \s or a bracket that needs characters. Its superset dfa
+// matches each run of bytes in place of such a part.
+function check_dfa(): i32 {
+  if (dfa_of("\\`b", "a\nb", false) != "false true true" || dfa_of("a\\'", "a\nb", false) != "false true true" || dfa_of("\\`b", "ab", false) != "false true false") {
+    return 94;
+  }
+  if (dfa_of("\\(a\\)\\1c", "abc", false) != "true false true" || dfa_of("\\(a\\)\\1c", "ab", false) != "true false false" || dfa_of("a[[=x=]]c", "abbc", false) != "true false true" || dfa_of("a[[.x.]]c", "axd", false) != "true false false") {
+    return 95;
+  }
+  if (dfa_of("a\\wc", "a--c", false) != "false false false" || dfa_of("a\\wc", "a--c", true) != "true false true" || dfa_of("a\\>c", "ac", true) != "true false true" || dfa_of("a\\>c", "ac", false) != "false false false") {
+    return 96;
+  }
+  if (dfa_of("a[^x]c", "a--c", true) != "true false true" || dfa_of("a[a-c]c", "a--c", true) != "true false true" || dfa_of("a[0-9]c", "a--c", true) != "false false false" || dfa_of("a[bx]c", "a--c", true) != "false false false" || dfa_of("a[^x]c", "a--c", false) != "false false false") {
+    return 97;
+  }
+  return 0;
+}
+
 function main(): i32 {
   let r = check_nul();
+  if (r != 0) {
+    return r;
+  }
+  r = check_anchor_byte();
+  if (r != 0) {
+    return r;
+  }
+  r = check_dfa();
   if (r != 0) {
     return r;
   }

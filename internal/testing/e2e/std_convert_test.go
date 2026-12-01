@@ -12,7 +12,7 @@ const stdConvertSrc = `import "core/convert" as convert;
 struct Celsius { deg: i32 }
 struct Fahrenheit { deg: i32 }
 impl convert.From[i32] for Celsius { function from(v: i32): Self { return Celsius { deg: v }; } }
-impl convert.Into[Fahrenheit] for Celsius { function into(self: Self): Fahrenheit { return Fahrenheit { deg: self.deg * 9 / 5 + 32 }; } }
+impl convert.Into[Fahrenheit] for Celsius { function (self: Self) into(): Fahrenheit { return Fahrenheit { deg: self.deg * 9 / 5 + 32 }; } }
 function main(): i32 {
     let c: Celsius = Celsius.from(20);
     let f: Fahrenheit = c.into();

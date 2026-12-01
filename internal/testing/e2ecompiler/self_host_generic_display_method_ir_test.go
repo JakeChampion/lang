@@ -2,10 +2,10 @@ package e2ecompiler
 
 import "testing"
 
-const genericDisplayMethodIRPrelude = `trait Display { function to_string(self: Self): string; }
-impl Display for string { function to_string(self: Self): string { return self; } }
+const genericDisplayMethodIRPrelude = `trait Display { function (self: Self) to_string(): string; }
+impl Display for string { function (self: Self) to_string(): string { return self; } }
 struct Tag { name: string }
-impl Display for Tag { function to_string(self: Self): string { return self.name; } }
+impl Display for Tag { function (self: Self) to_string(): string { return self.name; } }
 pub function join_d[T: Display](xs: T[], sep: string): string {
     let out: string = "";
     let i: i32 = 0;

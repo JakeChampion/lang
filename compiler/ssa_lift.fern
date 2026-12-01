@@ -198,7 +198,7 @@ function kind_facts(): KindFacts {
   let host: string[] = [
     "proc_wait_any",
     "syscall3", "syscall4", "syscall5", "syscall6", "exit", "raw_string", "area",
-    "raw_scratch", "raw_environ", "raw_splice_pipe", "raw_cover", "line", "raw_task_state", "raw_vdso", "raw_addr", "monotonic_ns", "now_unix_ms", "now_ns", "random_i32", "priority", "rlimit_nofile", "pipe", "clock_resolution",
+    "raw_scratch", "raw_environ", "raw_splice_pipe", "raw_cover", "line", "raw_task_state", "drop_state", "raw_vdso", "raw_addr", "monotonic_ns", "now_unix_ms", "now_ns", "random_i32", "priority", "rlimit_nofile", "pipe", "clock_resolution",
     "hostname", "getcwd", "cpu_count", "geteuid", "getegid", "getuid", "getgid", "getgroups", "environ",
     "load", "load_i32", "load_i64", "load_ptr", "store_i32", "store_i64", "store_ptr", "raw_arr_box",
     "map_new", "args", "map_hash_seed", "arr_push_shared_bytes", "arr_push_shared_count",
@@ -426,6 +426,9 @@ function lift_prod_host(k: string, op: ir.Op, lv: LiftVals): LiftVals {
   }
   if (k == "raw_task_state") {
     return lift_pop_push(lv, 0, 58, 0, "__fern_task_state");
+  }
+  if (k == "drop_state") {
+    return lift_pop_push(lv, 0, 58, 0, "__fern_drop_state");
   }
   if (k == "raw_vdso") {
     return lift_pop_push(lv, 0, 58, 0, "__fern_vdso");

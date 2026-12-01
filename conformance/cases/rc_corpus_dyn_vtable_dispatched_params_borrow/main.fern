@@ -10,14 +10,14 @@
 
 import "core/int";
 trait Shape {
-    function area(self: Self): i32;
-    function scaled(self: Self, by: Factor): i32;
+    function (self: Self) area(): i32;
+    function (self: Self) scaled(by: Factor): i32;
 }
 struct Factor { k: i32 }
 struct Square { side: i32 }
 impl Shape for Square {
-    function area(self: Self): i32 { return self.side * self.side; }
-    function scaled(self: Self, by: Factor): i32 { return self.side * by.k; }
+    function (self: Self) area(): i32 { return self.side * self.side; }
+    function (self: Self) scaled(by: Factor): i32 { return self.side * by.k; }
 }
 function main(): i32 {
     let f: Factor = Factor { k: 5 };

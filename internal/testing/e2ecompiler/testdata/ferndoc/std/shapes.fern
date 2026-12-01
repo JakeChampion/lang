@@ -16,12 +16,12 @@ pub enum Turn {
 
 // Sized defines a size method.
 pub trait Sized {
-  function size(self: Self): i32;
+  function (self: Self) size(): i32;
 }
 
 // Area defines an area method with result type T.
 pub trait Area[T]: Sized {
-  function area(self: Self): T;
+  function (self: Self) area(): T;
 }
 
 // LIMIT is the largest coordinate.
@@ -56,7 +56,7 @@ function hidden(): i32 {
 }
 
 impl Sized for Point {
-  function size(self: Point): i32 {
+  function (self: Point) size(): i32 {
     return 2;
   }
 }

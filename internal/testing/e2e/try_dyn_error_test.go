@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-const tryDynErrorSrc = `trait Error { function message(self: Self): string; }
+const tryDynErrorSrc = `trait Error { function (self: Self) message(): string; }
 struct NotFound { what: string }
-impl Error for NotFound { function message(self: Self): string { return self.what; } }
+impl Error for NotFound { function (self: Self) message(): string { return self.what; } }
 function find(ok: boolean): Result[i32, NotFound] {
     if (ok) { return Ok(42); }
     return Err(NotFound { what: "missing" });
@@ -60,11 +60,11 @@ func TestWASMTryDynError(t *testing.T) {
 	}
 }
 
-const tryDynMultiTraitSrc = `trait Code { function code(self: Self): i32; }
-trait Msg { function msg(self: Self): i32; }
+const tryDynMultiTraitSrc = `trait Code { function (self: Self) code(): i32; }
+trait Msg { function (self: Self) msg(): i32; }
 struct E { c: i32 }
-impl Code for E { function code(self: Self): i32 { return self.c; } }
-impl Msg for E { function msg(self: Self): i32 { return 100; } }
+impl Code for E { function (self: Self) code(): i32 { return self.c; } }
+impl Msg for E { function (self: Self) msg(): i32 { return 100; } }
 function find(ok: boolean): Result[i32, E] {
     if (ok) { return Ok(42); }
     return Err(E { c: 7 });
@@ -114,11 +114,11 @@ func TestWASMTryDynMultiTrait(t *testing.T) {
 	}
 }
 
-const directDynErrorSrc = `trait Error { function message(self: Self): string; }
+const directDynErrorSrc = `trait Error { function (self: Self) message(): string; }
 struct NotFound { what: string }
-impl Error for NotFound { function message(self: Self): string { return self.what; } }
+impl Error for NotFound { function (self: Self) message(): string { return self.what; } }
 struct Timeout { secs: i32 }
-impl Error for Timeout { function message(self: Self): string { return "timeout"; } }
+impl Error for Timeout { function (self: Self) message(): string { return "timeout"; } }
 function handler(which: i32): Result[i32, dyn Error] {
     if (which == 0) { return Ok(43); }
     if (which == 1) { return Err(NotFound { what: "missing" }); }

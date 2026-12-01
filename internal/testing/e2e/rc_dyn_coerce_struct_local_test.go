@@ -3,9 +3,9 @@ package e2e
 import "testing"
 
 func dynCoerceLocalSrc(n string) string {
-	return `trait Shape { function area(self: Self): i32; }
+	return `trait Shape { function (self: Self) area(): i32; }
 struct Square { side: i32 }
-impl Shape for Square { function area(self: Self): i32 { return self.side * self.side; } }
+impl Shape for Square { function (self: Self) area(): i32 { return self.side * self.side; } }
 function main(): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
@@ -19,9 +19,9 @@ function main(): i32 {
 }`
 }
 
-const dynCoerceLocalNoLoopSrc = `trait Shape { function area(self: Self): i32; }
+const dynCoerceLocalNoLoopSrc = `trait Shape { function (self: Self) area(): i32; }
 struct Square { side: i32 }
-impl Shape for Square { function area(self: Self): i32 { return self.side * self.side; } }
+impl Shape for Square { function (self: Self) area(): i32 { return self.side * self.side; } }
 function main(): i32 {
     let s: Square = Square { side: 3 };
     let d: dyn Shape = s;
@@ -39,9 +39,9 @@ func dynCoerceLocalBumpSrc(n, wider string) string {
 `
 	}
 	return `import "std/i32";
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Boxed { tag: string }
-impl Shape for Boxed { function area(self: Self): i32 { return self.tag.len(); } }
+impl Shape for Boxed { function (self: Self) area(): i32 { return self.tag.len(); } }
 function main(): i32 {
     let sum: i32 = 0;
     let i: i32 = 0;

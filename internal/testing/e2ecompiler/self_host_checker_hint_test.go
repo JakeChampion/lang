@@ -27,9 +27,9 @@ func TestSelfHostCheckerFallbackHint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const dynPrelude = `trait Greet { function hi(self: Self): i32; }
+	const dynPrelude = `trait Greet { function (self: Self) hi(): i32; }
 struct Dog {}
-impl Greet for Dog { function hi(self: Self): i32 { return 7; } }
+impl Greet for Dog { function (self: Self) hi(): i32 { return 7; } }
 `
 	for _, tc := range []struct {
 		name     string
@@ -127,8 +127,8 @@ function main(): i32 { let c: boolean = true; let b = if (c) { Full(1) } else { 
 		{"value-if-literal-local-tuple-elem", `function main(): i32 { let c: boolean = true; let x = 1; let t = if (c) { (x, 2) } else { (3.5, 4) }; if (t.0 > 0.5) { return 1; } return 0; }`, 0},
 		{"generic-impl-operator-result", `import "core/ops";
 struct Pair[T] { a: T, b: T }
-impl[T] ops.Add for Pair[T] { function add(self: Pair[T], o: Pair[T]): Pair[T] { return Pair { a: o.a, b: self.b }; } }
-impl[T] ops.Neg for Pair[T] { function neg(self: Pair[T]): Pair[T] { return Pair { a: self.b, b: self.a }; } }
+impl[T] ops.Add for Pair[T] { function (self: Pair[T]) add(o: Pair[T]): Pair[T] { return Pair { a: o.a, b: self.b }; } }
+impl[T] ops.Neg for Pair[T] { function (self: Pair[T]) neg(): Pair[T] { return Pair { a: self.b, b: self.a }; } }
 function main(): i32 { let p: Pair[i32] = Pair { a: 1, b: 2 }; let q = -(p + p); if (q.a != 2) { return 1; } return 0; }`, 0},
 		{"stdlib-generic-impl-operator-result", `import "std/simd" as simd;
 function main(): i32 {

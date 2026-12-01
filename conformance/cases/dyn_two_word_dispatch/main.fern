@@ -3,14 +3,14 @@
 
 
 trait Named {
-    function score(self: Self, prefix: string): i32;
-    function tag(self: Self, n: i32): string;
+    function (self: Self) score(prefix: string): i32;
+    function (self: Self) tag(n: i32): string;
 }
 
 struct Cat { lives: i32 }
 impl Named for Cat {
-    function score(self: Self, prefix: string): i32 { return prefix.len() + self.lives; }
-    function tag(self: Self, n: i32): string {
+    function (self: Self) score(prefix: string): i32 { return prefix.len() + self.lives; }
+    function (self: Self) tag(n: i32): string {
         if (n > 5) { return "cat!"; }
         return "cat";
     }

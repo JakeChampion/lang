@@ -462,7 +462,8 @@ function job_stat(path: string): Result[FileStat, IoError] {
   return stat(path);
 }
 
-struct Done { counts: Counts, counted: boolean, failed: boolean, w: io_buffered.BufWriter }
+// wc reports read_error after the counts line of its file.
+struct Done { counts: Counts, counted: boolean, failed: boolean, read_error: string, w: io_buffered.BufWriter }
 
 function job_label(job: Job): string {
   if (job.name.len() == 0) {
@@ -497,7 +498,7 @@ function count_job(job: Job, show: Show, o: io_buffered.BufWriter, stdin_names: 
   let w = o;
   if (stdin_names && job.path == "-") {
     w = gnu.error_out(w, "when reading file names from standard input, no file name of '-' allowed");
-    return Done { counts: zero_counts(), counted: false, failed: true, w: w };
+    return Done { counts: zero_counts(), counted: false, failed: true, read_error: "", w: w };
   }
   if (job.path.len() == 0) {
     let where = "";
@@ -505,7 +506,7 @@ function count_job(job: Job, show: Show, o: io_buffered.BufWriter, stdin_names: 
       where = job.origin + ": ";
     }
     w = gnu.error_out(w, where + "invalid zero-length file name");
-    return Done { counts: zero_counts(), counted: false, failed: true, w: w };
+    return Done { counts: zero_counts(), counted: false, failed: true, read_error: "", w: w };
   }
   let r = stdin();
   if (job.path != "-") {
@@ -515,7 +516,7 @@ function count_job(job: Job, show: Show, o: io_buffered.BufWriter, stdin_names: 
       },
       Err(e) => {
         w = gnu.error_out(w, job_label(job) + ": " + gnu.io_error_text(e));
-        return Done { counts: zero_counts(), counted: false, failed: true, w: w };
+        return Done { counts: zero_counts(), counted: false, failed: true, read_error: "", w: w };
       }
     }
   }
@@ -526,12 +527,11 @@ function count_job(job: Job, show: Show, o: io_buffered.BufWriter, stdin_names: 
   let c = res.0;
   match (res.1) {
     Some(e) => {
-      w = gnu.error_out(w, job_label(job) + ": " + gnu.io_error_text(e));
-      return Done { counts: c, counted: true, failed: true, w: w };
+      return Done { counts: c, counted: true, failed: true, read_error: job_label(job) + ": " + gnu.io_error_text(e), w: w };
     },
     None => {}
   }
-  return Done { counts: c, counted: true, failed: false, w: w };
+  return Done { counts: c, counted: true, failed: false, read_error: "", w: w };
 }
 
 pub function main(): i32 {
@@ -632,6 +632,9 @@ pub function main(): i32 {
       if (total_when != total_only()) {
         out = gnu.put(out, line_for(res.counts, show, width, jobs[i].name, jobs[i].name.len() > 0));
       }
+    }
+    if (res.read_error.len() > 0) {
+      out = gnu.error_out(out, res.read_error);
     }
     i += 1;
   }

@@ -846,7 +846,7 @@ impl cmp.Default for BigInt {
 }
 
 impl cmp.Debug for BigInt {
-  function to_debug(self: BigInt): string {
+  function (self: BigInt) to_debug(): string {
     return self.to_string();
   }
 }

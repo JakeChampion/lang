@@ -49,10 +49,10 @@ func TestArrayIterCombinators(t *testing.T) {
 	}
 }
 
-const parametricGenericTraitProg = `pub trait Iterator[T] { function next(self: Self): Option[(T, Self)]; }
+const parametricGenericTraitProg = `pub trait Iterator[T] { function (self: Self) next(): Option[(T, Self)]; }
 struct One[T] { v: T, done: boolean }
 impl[T] Iterator[T] for One[T] {
-    function next(self: Self): Option[(T, Self)] {
+    function (self: Self) next(): Option[(T, Self)] {
         if (self.done) { return None; }
         return Some((self.v, One { v: self.v, done: true }));
     }

@@ -4,20 +4,20 @@
 
 
 trait Shape {
-    function area(self: Self): i32;
-    function sides(self: Self): i32;
+    function (self: Self) area(): i32;
+    function (self: Self) sides(): i32;
 }
 
 struct Square { side: i32 }
 impl Shape for Square {
-    function area(self: Self): i32 { return self.side * self.side; }
-    function sides(self: Self): i32 { return 4; }
+    function (self: Self) area(): i32 { return self.side * self.side; }
+    function (self: Self) sides(): i32 { return 4; }
 }
 
 struct Triangle { base: i32, height: i32 }
 impl Shape for Triangle {
-    function area(self: Self): i32 { return (self.base * self.height) / 2; }
-    function sides(self: Self): i32 { return 3; }
+    function (self: Self) area(): i32 { return (self.base * self.height) / 2; }
+    function (self: Self) sides(): i32 { return 3; }
 }
 
 function describe(s: dyn Shape): i32 {

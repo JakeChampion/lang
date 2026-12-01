@@ -121,6 +121,22 @@ locale, the counterparts leave out U+1C80 to U+1C88. Thus `s/т/X/I` changes
 a range before the upper case, so `[a-C]` matches nothing. The port runs
 the dfa step only for a regex that has such a character or range.
 
+A regex with the `M` flag also takes the dfa step. GNU sed 4.9 shows the
+step in these cases:
+
+- The dfa decides an address unless it cannot read the pattern. It cannot
+  read a back-reference or a collating element. In a UTF-8 locale it also
+  cannot read a word assertion, `\w`, `\s`, or a bracket expression that
+  needs characters. The dfa reads `` \` `` and `\'` as `^` and `$`. Thus
+  ``sed -n 'N;/\`b/Mp'`` prints the lines `a` and `b`.
+- With `-z`, the regex matches in one part of the pattern space at a time,
+  and a NUL divides two parts. The dfa reads the whole pattern space. Thus
+  `sed -z -n 'N;/b.b/Mp'` prints the pattern space `b`, NUL, `b`.
+- A regex that comes before `-z` on the command line keeps the newline as
+  its anchor. Its dfa rejects a pattern space in which no line matches. A
+  regex that is only `^` or only `$` takes the NUL. A regex of an address
+  takes the NUL after an `s` command with an empty regex uses it.
+
 The regular expressions are the BRE and ERE of GNU sed, with character
 classes and back references. The GNU operators are `\+`, `\?`, `\|`, `\w`,
 `\W`, `\s`, `\S`, `\b`, `\B`, `\<`, `\>`, `` \` `` and `\'`. An empty

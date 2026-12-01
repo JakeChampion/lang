@@ -2,18 +2,18 @@
 
 
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 
 struct Square { side: i32 }
 struct Rect { w: i32, h: i32 }
 
 impl Shape for Square {
-    function area(self: Square): i32 { return self.side * self.side; }
+    function (self: Square) area(): i32 { return self.side * self.side; }
 }
 
 impl Shape for Rect {
-    function area(self: Rect): i32 { return self.w * self.h; }
+    function (self: Rect) area(): i32 { return self.w * self.h; }
 }
 
 function doubled[T: Shape](s: T): i32 {

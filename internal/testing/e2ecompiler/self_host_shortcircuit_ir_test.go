@@ -23,7 +23,7 @@ var shortCircuitIRCases = []struct {
 	{"or-rhs-true",
 		`function rhs(): boolean { return true; } function main(): i32 { let f: boolean = false; if (f || rhs()) { return 5; } return 1; }`, 5},
 	{"and-chain-eq-methods",
-		`trait Eq { function eq(self: Self, other: Self): boolean; } impl Eq for i32 { function eq(self: Self, other: Self): boolean { return self == other; } } struct P { x: i32, y: i32 } function (p: P) same(o: P): boolean { return p.x.eq(o.x) && p.y.eq(o.y); } function main(): i32 { let a: P = P { x: 1, y: 2 }; let b: P = P { x: 1, y: 2 }; let c: P = P { x: 1, y: 9 }; let r: i32 = 0; if (a.same(b)) { r = r + 1; } if (!a.same(c)) { r = r + 2; } return r; }`, 3},
+		`trait Eq { function (self: Self) eq(other: Self): boolean; } impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } } struct P { x: i32, y: i32 } function (p: P) same(o: P): boolean { return p.x.eq(o.x) && p.y.eq(o.y); } function main(): i32 { let a: P = P { x: 1, y: 2 }; let b: P = P { x: 1, y: 2 }; let c: P = P { x: 1, y: 9 }; let r: i32 = 0; if (a.same(b)) { r = r + 1; } if (!a.same(c)) { r = r + 2; } return r; }`, 3},
 }
 
 func TestSelfHostShortCircuitIRX86_64(t *testing.T) {

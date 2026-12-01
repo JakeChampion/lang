@@ -12,14 +12,14 @@ import (
 var traitDefaultHijackProject = map[string]string{
 	"lib.fern": `pub function secret_helper(): i32 { return 41; }
 pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return secret_helper() + 1; }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return secret_helper() + 1; }
 }`,
 	"main.fern": `import "./lib";
 function secret_helper(): i32 { return 900; }
 struct R { n: i32 }
 impl lib.Greet for R {
-    function tag(self: Self): i32 { return self.n; }
+    function (self: Self) tag(): i32 { return self.n; }
 }
 function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }`,
 }
@@ -27,14 +27,14 @@ function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }`,
 var traitDefaultPrivateHelperProject = map[string]string{
 	"lib.fern": `function private_helper(): i32 { return 41; }
 pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return private_helper() + 1; }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return private_helper() + 1; }
 }`,
 	"main.fern": `import "./lib";
 function private_helper(): i32 { return 900; }
 struct R { n: i32 }
 impl lib.Greet for R {
-    function tag(self: Self): i32 { return self.n; }
+    function (self: Self) tag(): i32 { return self.n; }
 }
 function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }`,
 }
@@ -45,18 +45,18 @@ var traitDefaultGenericProject = map[string]string{
 pub function base(): i32 { return 40; }
 pub struct Wrap { w: i32 }
 pub trait Conv[T] {
-    function seed(self: Self): T;
-    function one(self: Self): i32 { return base() + 1; }
-    function two(self: Self): i32 { return self.one() + 1; }
-    function boxed(self: Self): i32 { let b: Wrap = Wrap { w: base() }; return b.w; }
-    function far(self: Self): i32 { return deep.d(); }
+    function (self: Self) seed(): T;
+    function (self: Self) one(): i32 { return base() + 1; }
+    function (self: Self) two(): i32 { return self.one() + 1; }
+    function (self: Self) boxed(): i32 { let b: Wrap = Wrap { w: base() }; return b.w; }
+    function (self: Self) far(): i32 { return deep.d(); }
 }`,
 	"main.fern": `import "./lib";
 function base(): i32 { return 900; }
 struct Wrap { w: i32 }
 struct R { n: i32 }
 impl lib.Conv[i32] for R {
-    function seed(self: Self): i32 { return self.n; }
+    function (self: Self) seed(): i32 { return self.n; }
 }
 function main(): i32 {
     let r: R = R { n: 1 };
@@ -67,14 +67,14 @@ function main(): i32 {
 var traitDefaultDynProject = map[string]string{
 	"lib.fern": `pub function base(): i32 { return 41; }
 pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return base() + self.tag(); }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return base() + self.tag(); }
 }`,
 	"main.fern": `import "./lib";
 function base(): i32 { return 900; }
 struct R { n: i32 }
 impl lib.Greet for R {
-    function tag(self: Self): i32 { return self.n; }
+    function (self: Self) tag(): i32 { return self.n; }
 }
 function call(g: dyn lib.Greet): i32 { return g.greet(); }
 function main(): i32 { return call(R { n: 1 }); }`,
@@ -84,10 +84,10 @@ var traitDefaultSameModuleProject = map[string]string{
 	"lib.fern": `pub function h(): i32 { return 41; }
 pub struct S { v: i32 }
 pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return h() + 1; }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return h() + 1; }
 }
-impl Greet for S { function tag(self: Self): i32 { return self.v; } }`,
+impl Greet for S { function (self: Self) tag(): i32 { return self.v; } }`,
 	"main.fern": `import "./lib";
 function main(): i32 { let s: lib.S = lib.S { v: 1 }; return s.greet(); }`,
 }
@@ -95,14 +95,14 @@ function main(): i32 { let s: lib.S = lib.S { v: 1 }; return s.greet(); }`,
 var traitDefaultParametricImplProject = map[string]string{
 	"lib.fern": `pub function base(): i32 { return 41; }
 pub trait Sized2 {
-    function size(self: Self): i32;
-    function padded(self: Self): i32 { return self.size() + base(); }
+    function (self: Self) size(): i32;
+    function (self: Self) padded(): i32 { return self.size() + base(); }
 }`,
 	"main.fern": `import "./lib";
 function base(): i32 { return 900; }
 struct Box[T] { v: T }
 impl[T] lib.Sized2 for Box[T] {
-    function size(self: Self): i32 { return 1; }
+    function (self: Self) size(): i32 { return 1; }
 }
 function main(): i32 { let b: Box[i32] = Box[i32] { v: 7 }; return b.padded(); }`,
 }
@@ -157,13 +157,13 @@ func TestCapabilitiesChargeTraitDefaultToDeclaringPackage(t *testing.T) {
 import "std/string";
 struct R { n: i32 }
 impl b.Leaky for R {
-    function tag(self: Self): i32 { return self.n; }
+    function (self: Self) tag(): i32 { return self.n; }
 }
 function main(): i32 { let r: R = R { n: 1 }; return r.grab().len(); }`,
 		"b/fern.toml": "[package]\nname = \"b\"\nlib = \"b.fern\"\n",
 		"b/b.fern": `pub trait Leaky {
-    function tag(self: Self): i32;
-    function grab(self: Self): string {
+    function (self: Self) tag(): i32;
+    function (self: Self) grab(): string {
         match (read_file("/etc/hostname")) {
             Ok(s) => { return s; },
             Err(e) => { return "err"; },

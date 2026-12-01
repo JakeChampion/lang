@@ -158,7 +158,7 @@ function main(): i32 { return P.choose(7, id(42)); }`, 42},
 		"function f(sh: Shape): i32 { let s = 0; match (sh) { Shape.Run(n) => { for i in 0..n { s = s + i; } }, Shape.Pair => { for k in 1..=2 { s = s + 1; } } } return s; }\n" +
 		"function main(): i32 { return f(Shape.Run(4)) + f(Shape.Pair); }", 8},
 	{"range-in-defer", "function main(): i32 { let t = 0; loop { defer { for k in 0..3 { t = t + 1; } } break; } return t; }", 3},
-	{"generic-trait-default-method", "trait Greet[T] { function greet(self: Self): i32 { return 42; } } struct P { x: i32 } impl Greet[i32] for P {} function main(): i32 { let p = P { x: 1 }; return p.greet(); }", 42},
+	{"generic-trait-default-method", "trait Greet[T] { function (self: Self) greet(): i32 { return 42; } } struct P { x: i32 } impl Greet[i32] for P {} function main(): i32 { let p = P { x: 1 }; return p.greet(); }", 42},
 	{"slice-open-low", "function main(): i32 { let a = [10, 20, 30]; let b = a[:2]; return b[0] + b[1]; }", 30},
 	{"lexer-formfeed-ws", "function main(): i32 {\freturn 42; }", 42},
 	{"bit-and", "function main(): i32 { return 5 & 3; }", 1},

@@ -8,8 +8,8 @@ import (
 var monoGuardCases = []struct {
 	name, src, want string
 }{
-	{"bounded-generic-call", `trait Tr { function m(self: Self, x: i32): i32; }
-impl Tr for i32 { function m(self: Self, x: i32): i32 { return self - x; } }
+	{"bounded-generic-call", `trait Tr { function (self: Self) m(x: i32): i32; }
+impl Tr for i32 { function (self: Self) m(x: i32): i32 { return self - x; } }
 function tg[T: Tr](a: T, x: i32): i32 { return a.m(x); }
 function pick(o: Option[i32]): string {
     match (o) {

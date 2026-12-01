@@ -309,8 +309,8 @@ They are the only way a value crosses a scheduler.
 
 ```fern
 pub trait Scheduler {
-  function admit(self: Self, run: () => usize): i32;
-  function finish(self: Self, index: i32): usize;
+  function (self: Self) admit(run: () => usize): i32;
+  function (self: Self) finish(index: i32): usize;
 }
 ```
 

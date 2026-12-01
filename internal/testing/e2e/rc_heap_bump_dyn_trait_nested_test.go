@@ -4,10 +4,10 @@ import "testing"
 
 func dynEnumPayloadSrc(n string) string {
 	return `trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { tag: string }
-impl Shape for Circle { function area(self: Self): i32 { return 1; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return 1; } }
 enum Box { Wrap(dyn Shape), Empty }
 function main(): i32 {
     let before: i32 = (__heap_bump_bytes() as i32);
@@ -28,10 +28,10 @@ function main(): i32 {
 
 func dynEnumPayloadUnderflowSrc(n string) string {
 	return `trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { tag: string }
-impl Shape for Circle { function area(self: Self): i32 { return 1; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return 1; } }
 enum Box { Wrap(dyn Shape), Empty }
 function main(): i32 {
     let i: i32 = 0;

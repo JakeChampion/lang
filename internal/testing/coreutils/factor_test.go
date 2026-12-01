@@ -223,6 +223,9 @@ func factorCases(t *testing.T) []invocation {
 		{name: "stdin token longer than a chunk", stdin: strings.Repeat("x", 70000) + "\n5\n"},
 		{name: "stdin token spanning four chunks", stdin: strings.Repeat("a", 200000) + "\n"},
 		{name: "stdin tokens around a three-chunk token", stdin: strings.Repeat("b", 140000) + " 15 " + strings.Repeat("c", 70000) + "\n77\n"},
+		{name: "stdin is a directory", stdinPath: "."},
+		{name: "stdin is a directory with exponents", args: []string{"-h"}, stdinPath: "."},
+		{name: "stdin is a directory with operands", args: []string{"6"}, stdinPath: "."},
 	}
 }
 

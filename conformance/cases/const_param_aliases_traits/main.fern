@@ -20,20 +20,20 @@ function cap[const N: i32](s: Slot[N]): i32 {
 }
 
 trait Fixed[const N: i32] {
-  function room(self: Self): i32;
-  function size(self: Self): i32 {
+  function (self: Self) room(): i32;
+  function (self: Self) size(): i32 {
     return N * 10;
   }
 }
 
 impl[const M: i32, T] Fixed[M] for Ring[M, T] {
-  function room(self: Ring[M, T]): i32 {
+  function (self: Ring[M, T]) room(): i32 {
     return M - self.items.len();
   }
 }
 
 impl Fixed[8] for Box {
-  function room(self: Box): i32 {
+  function (self: Box) room(): i32 {
     return 8 - self.n;
   }
 }

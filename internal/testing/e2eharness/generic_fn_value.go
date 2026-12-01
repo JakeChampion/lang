@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-const GenericFnValueProgram = `trait Shape { function area(self: Self): i32; }
+const GenericFnValueProgram = `trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Sq): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Sq) area(): i32 { return self.s * self.s; } }
 struct Rect { w: i32, h: i32 }
-impl Shape for Rect { function area(self: Rect): i32 { return self.w * self.h; } }
+impl Shape for Rect { function (self: Rect) area(): i32 { return self.w * self.h; } }
 
 function measure[T: Shape](s: T): i32 { return s.area(); }
 function ident[T](x: T): T { return x; }

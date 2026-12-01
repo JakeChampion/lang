@@ -9,21 +9,21 @@ func TestAssociatedConstsAccepted(t *testing.T) {
 	src := `trait Lanes {
     const LANES: i32;
     const NAME: string = "lanes";
-    function width(self: Self): i32;
+    function (self: Self) width(): i32;
 }
 struct V2 { a: f64 }
 enum Shape { Dot, Line(i32) }
 impl Lanes for V2 {
     const LANES: i32 = 2;
-    function width(self: Self): i32 { return Self.LANES; }
+    function (self: Self) width(): i32 { return Self.LANES; }
 }
 impl Lanes for f64 {
     const LANES: i32 = 1;
-    function width(self: Self): i32 { return Self.LANES; }
+    function (self: Self) width(): i32 { return Self.LANES; }
 }
 impl Lanes for Shape {
     const LANES: i32 = 3;
-    function width(self: Self): i32 { return Shape.LANES; }
+    function (self: Self) width(): i32 { return Shape.LANES; }
 }
 function chunk[T: Lanes](n: i32): i32 { return n / T.LANES; }
 function main(): i32 {
@@ -81,16 +81,16 @@ function main(): i32 { let k: Kind = Kind.C; return 0; }`, `enum Kind has no var
 func TestAssocTypeBindingProjectsOwnParameter(t *testing.T) {
 	src := `trait Lanes {
     type Elem;
-    function first(self: Self): Self::Elem;
+    function (self: Self) first(): Self::Elem;
 }
 impl Lanes for f64 {
     type Elem = f64;
-    function first(self: Self): Self::Elem { return self; }
+    function (self: Self) first(): Self::Elem { return self; }
 }
 struct Dual[T] { v: T, d: T }
 impl[T: Lanes] Lanes for Dual[T] {
     type Elem = T::Elem;
-    function first(self: Self): Self::Elem { return self.v.first(); }
+    function (self: Self) first(): Self::Elem { return self.v.first(); }
 }
 function main(): i32 {
     let x: Dual[f64] = Dual { v: 1.5, d: 1.0 };
