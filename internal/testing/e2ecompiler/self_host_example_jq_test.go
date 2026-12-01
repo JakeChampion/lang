@@ -247,6 +247,7 @@ func TestSelfHostExampleJqDeepRecursion(t *testing.T) {
 		{"def f: if . == 0 then 0 else range(.-1;.) | f end; 5000 | f", "0"},
 		{"def f: if . == 0 then 0 else range(.-1;.-2;-1) | f end; 5000 | f", "0"},
 		{`(reduce range(5000) as $i (1; [.])) as $a | $a | [contains($a), inside($a)]`, "[true,true]"},
+		{`(reduce range(5000) as $i (1; {a: .})) as $x | (reduce range(5000) as $i (2; {a: .})) as $y | $x * $y | getpath([range(5000) | "a"])`, "2"},
 		{"def f: if . == 0 then 0 else reduce (. - 1 | f) as $x (1; . + $x) end; 5000 | f", "5000"},
 		{`def f: if . == 0 then 0 else [.-1] | (.[(.[0] | f)] = 0) | .[0] end; 5000 | f`, "0"},
 		{`def f: if . == 0 then 0 else [.-1] | del(.[(.[0] | f)]) | length end; 5000 | f`, "0"},

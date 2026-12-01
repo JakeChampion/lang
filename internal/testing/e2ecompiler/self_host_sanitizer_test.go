@@ -172,7 +172,7 @@ const uncertified = "FERN_RC_CERTIFY=0"
 func TestSelfHostSanitizeBoxFreeIsQuarantined(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	cases := []struct{ name, src, finding string }{
-		{"double-drop", sanMapDoubleDropSrc, "fern-sanitizer: use-after-free (touched a quarantined block)"},
+		{"double-drop", sanMapDoubleDropSrc, "fern-sanitizer: use-after-free (a released block was read)"},
 		{"over-release", sanMapOverReleaseSrc, "fern-sanitizer: rc over-release (double free)"},
 	}
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
@@ -230,7 +230,7 @@ var sanBacktraceRe = regexp.MustCompile(`backtrace:\n(  0x[0-9a-f]{16}\n)+`)
 func TestSelfHostSanitizeReportCarriesBacktrace(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	cases := []struct{ name, src, finding string }{
-		{"use-after-free", sanMapDoubleDropSrc, "fern-sanitizer: use-after-free (touched a quarantined block)\n"},
+		{"use-after-free", sanMapDoubleDropSrc, "fern-sanitizer: use-after-free (a released block was read)\n"},
 		{"over-release", sanMapOverReleaseSrc, "fern-sanitizer: rc over-release (double free)\n"},
 	}
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {

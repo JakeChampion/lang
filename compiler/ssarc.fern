@@ -926,6 +926,9 @@ function drop_value(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scr
     }
     return helper_release(r, slot, t, f);
   }
+  if (deferring(r) && holds_any(t, f)) {
+    return late_push(r, slot, t);
+  }
   return drop_value_inline(r, slot, t, scratch, f);
 }
 
@@ -945,6 +948,70 @@ function late_drop_name(t: typeinfo.Type): string {
 
 function late_env_name(t: typeinfo.Type): string {
   return release_helper_name(t) + "$late$env";
+}
+
+// Whether `t` is a function type or a `dyn` type whose value has children.
+// Such a value can hold each type, and its drop is inline, so a helper for a
+// box that is too deep puts it on the list.
+function holds_any(t: typeinfo.Type, f: ssasem.Func): boolean {
+  if let typeinfo.TypeFunc(_) = t {
+    return has_children(t, f);
+  }
+  return typeinfo.is_dyn(t) && has_children(t, f);
+}
+
+// Whether a child of type `t` goes on the list in a helper for a box that is
+// too deep.
+function waits_late(t: typeinfo.Type, f: ssasem.Func): boolean {
+  if (ssasem.niche_option(f, t)) {
+    return waits_late(ssasem.niche_payload(f, t), f);
+  }
+  return if (outlined_release(t, f)) { recursive(t, f) } else { holds_any(t, f) };
+}
+
+// The types of the function values and the `dyn` values that the drop of a
+// value of `t` reaches with no helper between them.
+function inline_holders(t: typeinfo.Type, f: ssasem.Func, own out: typeinfo.Type[]): typeinfo.Type[] {
+  if (ssasem.niche_option(f, t)) {
+    return inline_holders(ssasem.niche_payload(f, t), f, out);
+  }
+  if (holds_any(t, f)) {
+    return if (has_type_key(out, t)) { out } else { out.append(t) };
+  }
+  let parts: typeinfo.Type[] = [];
+  if let typeinfo.TypeArray(a) = t {
+    parts = [a.elem];
+  }
+  if let typeinfo.TypeTuple(tup) = t {
+    parts = tup.elements;
+  }
+  if let typeinfo.TypeMap(m) = t {
+    parts = [m.key, m.value];
+  }
+  if (typeinfo.is_cell(t)) {
+    parts = [semtypes.cell_elem(t)];
+  }
+  for part in parts {
+    out = inline_holders(part, f, out);
+  }
+  return out;
+}
+
+function field_holders(t: typeinfo.Type, f: ssasem.Func): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
+  if let typeinfo.TypeStruct(_) = t {
+    for field in ssasem.record_fields(t, f) {
+      out = inline_holders(field.ty, f, out);
+    }
+  }
+  if let typeinfo.TypeUnion(_) = t {
+    for v in variants_of(t, f) {
+      for field in v.fields {
+        out = inline_holders(field.ty, f, out);
+      }
+    }
+  }
+  return out;
 }
 
 // Whether `r` is the body of a drop helper that puts its children on the list.
@@ -1058,10 +1125,9 @@ struct Late { bounded: boolean, row: irtables.LowerState }
 // The helper of `t` for a box that is too deep, and whether the drop helper
 // of `t` counts its depth. It does when that helper has a child to put on the
 // list. A drop that takes each recursive child in its loop calls no helper,
-// so it has no depth. The drop of a `@secret` record goes through the wipe
-// helpers.
+// so it has no depth.
 function late_of(t: typeinfo.Type, f: ssasem.Func): Late {
-  if (!recursive(t, f) || ssasem.secret_record(t, f)) {
+  if (!recursive(t, f)) {
     return Late { bounded: false, row: empty("") };
   }
   let row = late_helper(t, f);
@@ -1077,11 +1143,20 @@ function late_of(t: typeinfo.Type, f: ssasem.Func): Late {
 // The start of a drop helper that counts its depth. At LATE_DEPTH the helper
 // of the name `$late` takes the box, and this helper returns.
 function depth_enter(own r: irtables.LowerState, t: typeinfo.Type): irtables.LowerState {
+  r = too_deep(r);
+  r = helper(r, 0, late_drop_name(t));
+  return depth_counted(r);
+}
+
+// Opens the code that runs at LATE_DEPTH. `depth_counted` closes it.
+function too_deep(own r: irtables.LowerState): irtables.LowerState {
   r = drop_state_word(r, 0);
   r = emit(r, ir.op_const_i32(LATE_DEPTH));
   r = emit(r, ir.op_bin("ge_s", 0, false));
-  r = emit(r, ir.op_if(0));
-  r = helper(r, 0, late_drop_name(t));
+  return emit(r, ir.op_if(0));
+}
+
+function depth_counted(own r: irtables.LowerState): irtables.LowerState {
   r = emit(r, ir.op_const_i32(0));
   r = emit(r, ir.op_return());
   r = emit(r, ir.op_end());
@@ -1125,7 +1200,7 @@ function late_push(own r: irtables.LowerState, slot: i32, t: typeinfo.Type): irt
 // In a helper that puts its children on the list, the closure puts the value
 // on the list.
 function column_release_name(late: boolean, t: typeinfo.Type, f: ssasem.Func): string {
-  if (late && outlined_release(t, f) && recursive(t, f)) {
+  if (late && waits_late(t, f)) {
     return late_env_name(t);
   }
   return env_release_name(t);
@@ -1955,6 +2030,12 @@ function wipe_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 1, n_locals: 1, name: wipe_helper_name(t),
   };
+  r = too_deep(r);
+  r = emit(r, ir.op_load_local(0));
+  r = emit(r, ir.op_const_closure(wipe_env_name(t), release_signature()));
+  r = emit(r, ir.op_call_direct(rcsigs.late_push_name(), 2));
+  r = emit(r, ir.op_drop());
+  r = depth_counted(r);
   if (wipes_chain(t, f)) {
     r = emit(r, ir.op_load_local(0));
     r = emit(r, aligned_unique_of(t, f));
@@ -1965,7 +2046,23 @@ function wipe_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   } else {
     r = drop_secret_box(r, 0, t, 1, f, [t]);
   }
+  r = depth_leave(r);
   r = emit(r, ir.op_const_i32(0));
+  return emit(r, ir.op_return());
+}
+
+function wipe_env_name(t: typeinfo.Type): string {
+  return wipe_helper_name(t) + "$env";
+}
+
+// The closure that the list calls for a box that waits for its wipe.
+function wipe_env_helper(t: typeinfo.Type): irtables.LowerState {
+  let r = irtables.LowerState {
+    ...empty(""), ok: true,
+    n_params: 2, n_locals: 2, name: wipe_env_name(t),
+  };
+  r = emit(r, ir.op_load_local(1));
+  r = emit(r, ir.op_call_direct(wipe_helper_name(t), 1));
   return emit(r, ir.op_return());
 }
 
@@ -1997,6 +2094,11 @@ function wipe_rows(own out: Fresh, f: ssasem.Func, done: util.NameIndex): Fresh 
           if let Some(t) = wiped_type(f, op.str) {
             let row = if (op.str == wipe_drop_name(t)) { wipe_chain_helper(t, f) } else { wipe_helper(t, f) };
             out = Fresh { ...out, rows: out.rows.append(row) };
+            if (op.str == wipe_helper_name(t)) {
+              out = with_row(out, wipe_env_helper(t), done);
+              out = with_row(out, late_push_helper(), done);
+              out = with_row(out, late_run_helper(), done);
+            }
           }
         }
       }
@@ -3999,6 +4101,11 @@ function append_helpers(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: 
   if (late.bounded) {
     out = with_row(out, late.row, done);
     out = with_row(out, late_run_helper(), done);
+    for holder in field_holders(t, f) {
+      out = with_row(out, release_helper(holder, f), done);
+      out = with_row(out, env_release_helper(holder), done);
+      out = with_row(out, late_push_helper(), done);
+    }
   }
   if (recursive(t, f)) {
     out = with_row(out, env_release_helper(t), done);
@@ -4008,10 +4115,15 @@ function append_helpers(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: 
 }
 
 function with_late_env(own out: Fresh, t: typeinfo.Type, f: ssasem.Func, done: util.NameIndex): Fresh {
-  if (outlined_release(t, f) && recursive(t, f)) {
-    return with_row(out, late_env_helper(t), done);
+  if (!waits_late(t, f)) {
+    return out;
   }
-  return out;
+  for holder in inline_holders(t, f, []) {
+    out = with_row(out, release_helper(holder, f), done);
+    out = with_row(out, env_release_helper(holder), done);
+  }
+  out = with_row(out, late_push_helper(), done);
+  return with_row(out, late_env_helper(t), done);
 }
 
 function with_row(own out: Fresh, row: irtables.LowerState, done: util.NameIndex): Fresh {

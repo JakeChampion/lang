@@ -80,8 +80,8 @@ func TestSelfHostStatfsIR(t *testing.T) {
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v", err)
 	}
-	if !bytes.Contains(asm, []byte("__fn___fern_statfs")) {
-		t.Fatal("statfs did not reach the IR runtime path (no __fn___fern_statfs in the asm)")
+	if !bytes.Contains(asm, []byte("call __fn___fern_statfs.r\n")) {
+		t.Fatal("statfs did not lower to a register call (no `call __fn___fern_statfs.r` in the asm)")
 	}
 	progBin := buildBin(t, gcc, dir, "statfs_prog", string(asm))
 	run := exec.Command(progBin)
@@ -106,8 +106,8 @@ func TestSelfHostStatfsArm64IR(t *testing.T) {
 	if len(asm) == 0 {
 		t.Fatal("self-host arm64 compiler emitted 0 bytes for the statfs program")
 	}
-	if !bytes.Contains(asm, []byte("bl __fn___fern_statfs")) {
-		t.Fatal("statfs did not reach the arm64 IR runtime path (no `bl __fn___fern_statfs` in the asm)")
+	if !bytes.Contains(asm, []byte("bl __fn___fern_statfs.r\n")) {
+		t.Fatal("statfs did not lower to a register call (no `bl __fn___fern_statfs.r` in the asm)")
 	}
 	progBin := buildBin(t, arm64gcc, dir, "statfs_prog", string(asm))
 	run := runArm64Bin(qemu, progBin)
