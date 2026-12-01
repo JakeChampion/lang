@@ -10012,58 +10012,6 @@ func (c *checker) freshLambdaCannotReach(v ast.Expr, decl *ast.Var, s *scope) bo
 	return true
 }
 
-func (c *checker) typeHoldsView(t ast.Type, seen map[string]bool) bool {
-	switch v := t.(type) {
-	case ast.StrType, ast.SliceType:
-		return true
-	case ast.ArrayType:
-		return c.typeHoldsView(v.Elem, seen)
-	case ast.TupleType:
-		for _, e := range v.Elems {
-			if c.typeHoldsView(e, seen) {
-				return true
-			}
-		}
-	case ast.StructType:
-		if seen[v.Name] {
-			return false
-		}
-		seen[v.Name] = true
-		for _, a := range v.Args {
-			if c.typeHoldsView(a, seen) {
-				return true
-			}
-		}
-		if sd, ok := c.info.Structs[v.Name]; ok {
-			for _, f := range sd.Fields {
-				if c.typeHoldsView(f.Type, seen) {
-					return true
-				}
-			}
-		}
-	case ast.EnumType:
-		if seen[v.Name] {
-			return false
-		}
-		seen[v.Name] = true
-		for _, a := range v.Args {
-			if c.typeHoldsView(a, seen) {
-				return true
-			}
-		}
-		if ed, ok := c.info.Enums[v.Name]; ok {
-			for _, variant := range ed.Variants {
-				for _, pt := range variant.Payloads {
-					if c.typeHoldsView(pt, seen) {
-						return true
-					}
-				}
-			}
-		}
-	}
-	return false
-}
-
 func declArgs(params []string, args []ast.Type) map[string]ast.Type {
 	if len(params) == 0 || len(params) != len(args) {
 		return nil
