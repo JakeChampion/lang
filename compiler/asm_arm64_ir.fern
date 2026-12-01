@@ -7183,9 +7183,8 @@ function emit_arm64_op_stack_left(s: asmcore.EmitState): asmcore.EmitState {
   if (!asmcore.owns_stack(s)) {
     return s.write("    mov x0, #-1\n    str x0, [sp, #-16]!\n");
   }
-  let room = (asmcore.stack_size() - asmcore.stack_guard()) as i64;
   s = s.write("    adrp x0, __fern_stack_top\n    add x0, x0, :lo12:__fern_stack_top\n    ldr x0, [x0]\n    mov x1, sp\n    sub x0, x1, x0\n");
-  s = s.write(mov_imm64("x1", room - 16i64) + "    add x0, x0, x1\n" + mov_imm64("x1", room) + "    cmp x0, x1\n    csinv x0, x0, xzr, lo\n    str x0, [sp, #-16]!\n");
+  s = s.write(mov_imm64("x1", asmcore.max_owned_stack_depth() as i64) + "    add x0, x0, x1\n    cmp x0, x1\n    csinv x0, x0, xzr, ls\n    str x0, [sp, #-16]!\n");
   return s;
 }
 

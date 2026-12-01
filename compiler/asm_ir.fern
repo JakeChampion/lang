@@ -13900,9 +13900,9 @@ function emit_ir_op_stack_left(own s: asmcore.EmitState): asmcore.EmitState {
   if (!asmcore.owns_stack(s)) {
     return s.write("    pushq $-1\n");
   }
-  let room = asmcore.stack_size() - asmcore.stack_guard();
-  s = s.write("    movq %rsp, %rax\n    subq __fern_stack_top(%rip), %rax\n    addq $" + util.i32_to_string(room - 16) + ", %rax\n");
-  s = s.write("    movq $-1, %rcx\n    cmpq $" + util.i32_to_string(room) + ", %rax\n    cmovbq %rax, %rcx\n    pushq %rcx\n");
+  let depth = util.i32_to_string(asmcore.max_owned_stack_depth());
+  s = s.write("    movq %rsp, %rax\n    subq __fern_stack_top(%rip), %rax\n    addq $" + depth + ", %rax\n");
+  s = s.write("    movq $-1, %rcx\n    cmpq $" + depth + ", %rax\n    cmovbeq %rax, %rcx\n    pushq %rcx\n");
   return s;
 }
 

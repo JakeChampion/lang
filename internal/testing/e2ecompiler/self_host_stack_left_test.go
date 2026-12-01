@@ -11,15 +11,17 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-// A process owns a stack of 1 GiB with a guard of 1 MiB. main starts near the
-// top of it, and each active call takes bytes from it.
+// A process owns a stack of 1 GiB with a guard of 1 MiB. Its top is 16 bytes
+// below the end of the mapping, and each active call takes 16 bytes or more.
 const stackLeftProgram = `function down(n: i32): i64 {
   if (n == 0) {
     return __stack_left();
   }
-  let r = down(n - 1);
-  print(n.to_string());
-  return r;
+  let below = down(n - 1);
+  if (__stack_left() <= below) {
+    return -2i64;
+  }
+  return below;
 }
 
 function main(): i32 {
@@ -27,11 +29,12 @@ function main(): i32 {
   if (top == -1i64) {
     return 9;
   }
-  if (top > 1073741824i64 - 1048576i64 || top < 1073741824i64 - 1048576i64 - 65536i64) {
+  let depth = 1073741824i64 - 1048576i64 - 16i64;
+  if (top > depth || top < depth - 65536i64) {
     return 1;
   }
-  let deep = down(3);
-  if (deep >= top || top - deep > 4096i64) {
+  let low = down(10000);
+  if (low < 0i64 || top - low < 160000i64 || top - low > 40960000i64) {
     return 2;
   }
   return 7;
