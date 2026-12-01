@@ -504,7 +504,8 @@ emitted, in the order it was admitted:
   flat backend's, fixed and documented at the top of `asm_arm64_ir.fern`, so
   `struct_get` is a load at the field's slot, `arr_len` a load at 0,
   `str_len` a load at 8, `variant_is` a load of the shape word compared with
-  the variant's shape address, a construction an allocation followed by
+  the variant's shape address, `variant_below` the same load with an
+  unsigned compare, a construction an allocation followed by
   stores, a string op or a push the same runtime call the flat arm makes,
   `call_indirect` a call through a scratch register, a folded aggregate the
   address of its interned box.

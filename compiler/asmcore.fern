@@ -4475,11 +4475,11 @@ pub function synth_script_main(mod: parser.Module): parser.Module {
     _ => {}
   }
   if (!ends_in_return) {
-    body = body.append(ast.StmtReturn {
+    body = body.append(ast.StmtReturn(ast.StmtReturn {
       value: ast.ExprNumber { text: "0", suffix: "", raw: "", is_float: false, bits: 0, line: 0, col: 0 },
       line: 0,
       col: 0,
-    });
+    }));
   }
   let entry = ast.FuncDecl {
     bound_modules: [], is_unsafe: false,

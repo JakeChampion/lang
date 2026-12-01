@@ -174,7 +174,7 @@ function kind_facts(): KindFacts {
   ];
   let mem: string[] = [
     "struct_get", "struct_set", "tuple_set", "arr_len", "str_len", "str_data", "tuple_get", "opt_tag", "opt_payload", "opt_set_payload",
-    "arr_get", "arr_set", "str_index", "const_func", "const_str", "variant_is", "struct_set_shape",
+    "arr_get", "arr_set", "str_index", "const_func", "const_str", "variant_is", "variant_below", "struct_set_shape",
     "struct_make", "arr_make", "tuple_make", "opt_make", "str_slice",
     "raw_load_ptr", "raw_store_ptr", "raw_load8", "raw_store8", "const_struct", "call_indirect",
   ];
@@ -546,6 +546,9 @@ function lift_prod_mem(kt: KindTable, tag: i32, k: string, op: ir.Op, nvals: i32
   if (k == "variant_is") {
     return lift_variant_is_prod(op, lv);
   }
+  if (k == "variant_below") {
+    return lift_variant_below_prod(op, lv);
+  }
   if (k == "struct_set_shape") {
     return lift_struct_set_shape_prod(op, lv);
   }
@@ -743,6 +746,14 @@ function lift_variant_is_prod(op: ir.Op, lv: LiftVals): LiftVals {
   }
   let shape = lift_pop_push(tag, 0, 46, 0, op.str);
   return lift_binary(shape, 0, ir.K_EQ);
+}
+
+function lift_variant_below_prod(op: ir.Op, lv: LiftVals): LiftVals {
+  let tag = lift_pop_push(lv, 1, 40, ssa.tag_offset(), "u32");
+  if (!tag.ok) {
+    return tag;
+  }
+  return lift_binary(lift_pop_push(tag, 0, 46, 0, op.str), 0, ir.K_LT_U);
 }
 
 function lift_box_make(cap: i32, n: i32, first: i32, shape: string, lv: LiftVals): LiftVals {

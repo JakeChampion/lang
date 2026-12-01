@@ -120,12 +120,12 @@ function step_continue_stmt(st: ast.Stmt, ctx: StepCtx): (ast.Stmt, StepCtx, boo
     },
     ast.StmtWhile(w) => {
       let (body, inner) = step_continues(w.body, nested_step(ctx, w.label));
-      return (ast.StmtWhile { ...w, body: body }, StepCtx { ...ctx, shadowed: inner.shadowed }, true);
+      return (ast.StmtWhile(ast.StmtWhile { ...w, body: body }), StepCtx { ...ctx, shadowed: inner.shadowed }, true);
     },
     ast.StmtFor(f) => {
       let (body, inner) = step_continues(f.body, nested_step(ctx, f.label));
       let shadowed = inner.shadowed || util.has_str(astwalk.binders_of(st, []), ctx.var_name);
-      return (ast.StmtFor { ...f, body: body }, StepCtx { ...ctx, shadowed: shadowed }, true);
+      return (ast.StmtFor(ast.StmtFor { ...f, body: body }), StepCtx { ...ctx, shadowed: shadowed }, true);
     },
     ast.StmtDefer(_) => {
       return (st, StepCtx { ...ctx, shadowed: true }, true);
@@ -228,35 +228,35 @@ function desugar_ranges_one(st: ast.Stmt): ast.Stmt[] {
       if (rargs.len() == 2) {
         return range_loop(written, dbody, rargs);
       }
-      return [ast.StmtFor { ...written, iter: dr_expr(written.iter), body: dbody }];
+      return [ast.StmtFor(ast.StmtFor { ...written, iter: dr_expr(written.iter), body: dbody })];
     },
     ast.StmtIf(f) => {
-      return [ast.StmtIf { ...f, cond: dr_expr(f.cond), then_body: desugar_ranges_block(f.then_body), else_body: desugar_ranges_block(f.else_body) }];
+      return [ast.StmtIf(ast.StmtIf { ...f, cond: dr_expr(f.cond), then_body: desugar_ranges_block(f.then_body), else_body: desugar_ranges_block(f.else_body) })];
     },
     ast.StmtWhile(w) => {
-      return [ast.StmtWhile { ...w, cond: dr_expr(w.cond), body: desugar_ranges_block(w.body) }];
+      return [ast.StmtWhile(ast.StmtWhile { ...w, cond: dr_expr(w.cond), body: desugar_ranges_block(w.body) })];
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
       for arm in m.arms {
         arms = arms.append(ast.MatchArm { ...arm, body: desugar_ranges_block(arm.body), guard: dr_expr(arm.guard) });
       }
-      return [ast.StmtMatch { ...m, scrutinee: dr_expr(m.scrutinee), arms: arms }];
+      return [ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: dr_expr(m.scrutinee), arms: arms })];
     },
     ast.StmtDefer(d) => {
-      return [ast.StmtDefer { action: desugar_ranges_one(d.action)[0], on_error: d.on_error, line: d.line }];
+      return [ast.StmtDefer(ast.StmtDefer { action: desugar_ranges_one(d.action)[0], on_error: d.on_error, line: d.line })];
     },
     ast.StmtVar(v) => {
-      return [ast.StmtVar { ...v, init: dr_expr(v.init) }];
+      return [ast.StmtVar(ast.StmtVar { ...v, init: dr_expr(v.init) })];
     },
     ast.StmtReturn(r2) => {
-      return [ast.StmtReturn { ...r2, value: dr_expr(r2.value) }];
+      return [ast.StmtReturn(ast.StmtReturn { ...r2, value: dr_expr(r2.value) })];
     },
     ast.StmtExpr(x) => {
-      return [ast.StmtExpr { ...x, value: dr_expr(x.value) }];
+      return [ast.StmtExpr(ast.StmtExpr { ...x, value: dr_expr(x.value) })];
     },
     ast.StmtAssign(a) => {
-      return [ast.StmtAssign { ...a, value: dr_expr(a.value) }];
+      return [ast.StmtAssign(ast.StmtAssign { ...a, value: dr_expr(a.value) })];
     },
     _ => {
       return [st];

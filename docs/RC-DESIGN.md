@@ -852,6 +852,20 @@ The drop helpers the lowering emits per type (`__sem_release_<T>`,
 entries it supersedes or walks (`release_helper_name`), so one release
 discipline covers values the frame holds and values a container holds.
 
+The drop helper of an enum or of a `type A | B` union finds the member of
+its box before it releases the fields (`ssarc.drop_variant_fields`, and
+`ssarc.drop_variant_chain` for a type that holds itself). With four or fewer
+members that hold a counted field, it tests each of them in turn with
+`variant_is`. With more, it does a binary search on the tag with the op
+`variant_below` (`ssarc.variant_search`). The bounds of the search are the
+members that have an arm, and the member that follows each of them in the
+order of the tags (`ssarc.tag_bounds`). A box with a tag from one bound up to
+the next bound takes the arm of the first one, so the search ends with no
+equality test. The order of the tags is the order of the shapes in the struct
+table, which `ssarc.Helpers` holds. Each `variant_below` op keeps the index
+that the lowering read, and each emitter stops the compile when its own table
+gives the shapes a different order (`ircore.require_variant_order`).
+
 The drop helper of a recursive type bounds the stack that a release uses
 (`ssarc.late_of`). A type is recursive when the release of a value of it
 can run the release of a value of it, through each container and each named

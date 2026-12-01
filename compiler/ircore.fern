@@ -210,6 +210,16 @@ pub function ssa_refuse(name: string, why: string): i32 {
   return 0;
 }
 
+// A search on the tag of an enum is correct only when the emitter gives the
+// variants the order that the lowering read.
+pub function require_variant_order(name: string, ops: ir.Op[], structs: irtables.StructTab): void {
+  let fault = irtables.variant_order_fault(ops, structs);
+  if (fault != "") {
+    eprint("fern: error: internal: " + name + ": " + fault);
+    exit(3);
+  }
+}
+
 pub function flat_arm_missing(o: ir.Op): i32 {
   eprint("fern: error: internal: no stack-machine arm for op " + ir.kind_name(o.kind_tag) + " — the register path bridges it through emit_stack_op, which has no arm for it");
   exit(3);
