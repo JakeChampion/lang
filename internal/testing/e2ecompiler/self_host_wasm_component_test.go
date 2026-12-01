@@ -1591,8 +1591,7 @@ func TestSelfHostWasmComponentFullIOClock(t *testing.T) {
 
 	fernBin := buildLangBinForInterp(t)
 	progPath := filepath.Join(dir, "prog.fern")
-	src := `import "std/clock";
-function main(): i32 { let t: i64 = clock.unix_millis(); if (t > 0) { write("ok\n"); return 0; } return 1; }`
+	src := `function main(): i32 { let t: i64 = now_unix_ms(); if (t > 0) { write("ok\n"); return 0; } return 1; }`
 	if err := os.WriteFile(progPath, []byte(src), 0o644); err != nil {
 		t.Fatalf("write prog: %v", err)
 	}
@@ -1706,8 +1705,7 @@ func TestSelfHostWasmComponentClock(t *testing.T) {
 	}
 
 	t.Run("now-positive", func(t *testing.T) {
-		comp := build(t, `import "std/clock";
-function main(): i32 { let t: i64 = clock.unix_millis(); if (t > 1577836800000) { write("recent\n"); return 0; } write("bad\n"); return 1; }`)
+		comp := build(t, `function main(): i32 { let t: i64 = now_unix_ms(); if (t > 1577836800000) { write("recent\n"); return 0; } write("bad\n"); return 1; }`)
 		out, _ := exec.Command(wasmtime, "run", comp).Output()
 		if string(out) != "recent\n" {
 			t.Errorf("now-positive: stdout = %q, want %q", string(out), "recent\n")
@@ -1715,8 +1713,7 @@ function main(): i32 { let t: i64 = clock.unix_millis(); if (t > 1577836800000) 
 	})
 
 	t.Run("now-ns-bigger-than-ms", func(t *testing.T) {
-		comp := build(t, `import "std/clock";
-function main(): i32 { let ns: i64 = clock.unix_nanos(); let ms: i64 = clock.unix_millis(); if (ns > ms) { write("ns>ms\n"); return 0; } return 1; }`)
+		comp := build(t, `function main(): i32 { let ns: i64 = now_ns(); let ms: i64 = now_unix_ms(); if (ns > ms) { write("ns>ms\n"); return 0; } return 1; }`)
 		out, _ := exec.Command(wasmtime, "run", comp).Output()
 		if string(out) != "ns>ms\n" {
 			t.Errorf("now-ns: stdout = %q, want %q", string(out), "ns>ms\n")
@@ -1737,8 +1734,7 @@ func TestSelfHostWasmComponentFullIOClockMono(t *testing.T) {
 
 	fernBin := buildLangBinForInterp(t)
 	progPath := filepath.Join(dir, "prog.fern")
-	src := `import "std/clock";
-function main(): i32 { let t: i64 = clock.monotonic_nanos(); if (t > 0) { write("ok\n"); return 0; } return 1; }`
+	src := `function main(): i32 { let t: i64 = monotonic_ns(); if (t > 0) { write("ok\n"); return 0; } return 1; }`
 	if err := os.WriteFile(progPath, []byte(src), 0o644); err != nil {
 		t.Fatalf("write prog: %v", err)
 	}
@@ -1852,8 +1848,7 @@ func TestSelfHostWasmComponentClockMono(t *testing.T) {
 	}
 
 	t.Run("monotonic-advances", func(t *testing.T) {
-		comp := build(t, `import "std/clock";
-function main(): i32 { let a: i64 = clock.monotonic_nanos(); let s: i64 = 0i64; let i: i32 = 0; while (i < 100000) { s = s + 1i64; i = i + 1; } let b: i64 = clock.monotonic_nanos(); if (b >= a) { write("monotonic\n"); return 0; } return 1; }`)
+		comp := build(t, `function main(): i32 { let a: i64 = monotonic_ns(); let s: i64 = 0i64; let i: i32 = 0; while (i < 100000) { s = s + 1i64; i = i + 1; } let b: i64 = monotonic_ns(); if (b >= a) { write("monotonic\n"); return 0; } return 1; }`)
 		out, _ := exec.Command(wasmtime, "run", comp).Output()
 		if string(out) != "monotonic\n" {
 			t.Errorf("monotonic-advances: stdout = %q, want %q", string(out), "monotonic\n")

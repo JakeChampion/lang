@@ -13,11 +13,10 @@ func TestSelfHostSleepMsI64IR(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")
 	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/asm_ir_run.fern", "driver")
 
-	const src = `import "std/clock";
-function main(): i32 {
-    let a: i64 = clock.monotonic_nanos();
+	const src = `function main(): i32 {
+    let a: i64 = monotonic_ns();
     sleep_ms(1 as i64);
-    let b: i64 = clock.monotonic_nanos();
+    let b: i64 = monotonic_ns();
     if (b < a) { return 1; }
     return 0;
 }`

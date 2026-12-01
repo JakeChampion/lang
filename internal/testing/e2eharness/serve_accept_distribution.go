@@ -14,7 +14,8 @@ import (
 // AcceptDistributionServerSource is a supervised server whose workers
 // answer with an id of their own. Port 0 serves an inherited listener.
 func AcceptDistributionServerSource(port, workers int) string {
-	return fmt.Sprintf(`import "std/http";
+	return fmt.Sprintf(`import "std/clock";
+import "std/http";
 import "std/serve";
 import "std/i64";
 import "std/platform";
@@ -22,7 +23,7 @@ function main(): i32 {
     let id: Cell[i64] = cell_new(0 as i64);
     let opts: serve.Config = serve.Config { ...serve.config(), workers: %d, max_connections: 16384, max_connections_per_ip: 0 };
     return serve.exit_code(serve.supervise(%d, opts, (req: HttpRequest, plat: platform.Host): HttpResponse => {
-        if (id.get() == (0 as i64)) { id.set(monotonic_ns()); }
+        if (id.get() == (0 as i64)) { id.set(clock.monotonic_nanos()); }
         return http.ok(id.get().to_string());
     }));
 }

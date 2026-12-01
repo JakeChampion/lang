@@ -12,12 +12,9 @@ import (
 var clockIRCases = []struct {
 	name, src, helper string
 }{
-	{"monotonic", `import "std/clock";
-function main(): i32 { let a: i64 = clock.monotonic_nanos(); let b: i64 = clock.monotonic_nanos(); if (b >= a) { return 7; } return 1; }`, "__fern_monotonic_ns"},
-	{"now_unix", `import "std/clock";
-function main(): i32 { let a: i64 = clock.unix_millis(); let b: i64 = clock.unix_millis(); if (b >= a) { return 7; } return 1; }`, "__fern_now_unix_ms"},
-	{"now_ns", `import "std/clock";
-function main(): i32 { let a: i64 = clock.unix_nanos(); let b: i64 = clock.unix_nanos(); if (b >= a) { return 7; } return 1; }`, "__fern_now_ns"},
+	{"monotonic", `function main(): i32 { let a: i64 = monotonic_ns(); let b: i64 = monotonic_ns(); if (b >= a) { return 7; } return 1; }`, "__fern_monotonic_ns"},
+	{"now_unix", `function main(): i32 { let a: i64 = now_unix_ms(); let b: i64 = now_unix_ms(); if (b >= a) { return 7; } return 1; }`, "__fern_now_unix_ms"},
+	{"now_ns", `function main(): i32 { let a: i64 = now_ns(); let b: i64 = now_ns(); if (b >= a) { return 7; } return 1; }`, "__fern_now_ns"},
 }
 
 func TestSelfHostClockIRX86_64(t *testing.T) {

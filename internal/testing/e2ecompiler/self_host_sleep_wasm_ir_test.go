@@ -63,11 +63,10 @@ func TestSelfHostSleepWasm(t *testing.T) {
 	}{
 		{
 			name: "sleep-ms-i64-count",
-			src: `import "std/clock";
-function main(): i32 {
-    let a: i64 = clock.monotonic_nanos();
+			src: `function main(): i32 {
+    let a: i64 = monotonic_ns();
     sleep_ms(1 as i64);
-    let b: i64 = clock.monotonic_nanos();
+    let b: i64 = monotonic_ns();
     if (b < a) { return 1; }
     return 7;
 }`,

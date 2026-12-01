@@ -46,15 +46,13 @@ func TestSelfHostWasmIRWasiHelpers(t *testing.T) {
 			stdout: "roundtrip!",
 		},
 		{
-			name: "clock-monotonic-non-decreasing",
-			src: `import "std/clock";
-function main(): i32 { let a: i64 = clock.monotonic_nanos(); let b: i64 = clock.monotonic_nanos(); if (b >= a) { print_int(1); } else { print_int(0); } return 0; }`,
+			name:   "clock-monotonic-non-decreasing",
+			src:    `function main(): i32 { let a: i64 = monotonic_ns(); let b: i64 = monotonic_ns(); if (b >= a) { print_int(1); } else { print_int(0); } return 0; }`,
 			stdout: "1",
 		},
 		{
-			name: "clock-now-ns-positive",
-			src: `import "std/clock";
-function main(): i32 { let t: i64 = clock.unix_nanos(); if (t > 0) { print_int(1); } else { print_int(0); } return 0; }`,
+			name:   "clock-now-ns-positive",
+			src:    `function main(): i32 { let t: i64 = now_ns(); if (t > 0) { print_int(1); } else { print_int(0); } return 0; }`,
 			stdout: "1",
 		},
 		{
