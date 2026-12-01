@@ -283,10 +283,12 @@ jobs:
     timeout-minutes: 35
     strategy:
       fail-fast: false
+      # Eight shards: with four, a shard with no verdict in the store took
+      # 2075 s of its limit of 2100 s in main run 46663326703.
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
-      FERN_STDTEST_SHARD: "${{ matrix.shard }}/4"
+      FERN_STDTEST_SHARD: "${{ matrix.shard }}/8"
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
