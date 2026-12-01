@@ -72,10 +72,6 @@ func (c *checker) computeResultBorrows(prog *ast.Program) {
 }
 
 func (c *checker) funcResultBorrows(fn *ast.FuncDecl) bool {
-	return c.funcResultBorrowsWith(fn, false)
-}
-
-func (c *checker) funcResultBorrowsWith(fn *ast.FuncDecl, ownedResult bool) bool {
 	if fn.Body == nil {
 		return false
 	}
@@ -83,20 +79,14 @@ func (c *checker) funcResultBorrowsWith(fn *ast.FuncDecl, ownedResult bool) bool
 	if fn.ReturnType != nil && definitelyScalar(fn.ReturnType) {
 		return false
 	}
-	if ownedResult && c.valueData(fn.ReturnType, map[string]bool{}) {
-		return false
-	}
-	if ownedResult {
-		defer distinctBindings(fn)()
-	}
-	b, ok := c.paramBorrowScope(fn, ownedResult)
+	b, ok := c.paramBorrowScope(fn)
 	return ok && c.resultBlockBorrows(fn.Body, b)
 }
 
 // paramBorrowScope is the scope of the parameters of fn that can lend, and of
 // the locals that borrow from them. It is false when no parameter can lend.
-func (c *checker) paramBorrowScope(fn *ast.FuncDecl, ownedResult bool) (borrowScope, bool) {
-	b := borrowScope{borrowed: map[string]bool{}, values: map[string]bool{}, handlesOnly: !c.holdsNoHandle(fn.ReturnType), ownedResult: ownedResult}
+func (c *checker) paramBorrowScope(fn *ast.FuncDecl) (borrowScope, bool) {
+	b := borrowScope{borrowed: map[string]bool{}, values: map[string]bool{}, handlesOnly: !c.holdsNoHandle(fn.ReturnType)}
 	for _, p := range fn.Params {
 		if c.callbackCanLend(p.Type) || !p.Own && p.Type != nil && mayRetainBorrow(p.Type) {
 			b.borrowed[p.Name] = true
@@ -120,20 +110,6 @@ func (c *checker) resultBlockBorrows(body *ast.Block, b borrowScope) bool {
 		}
 		switch s := n.(type) {
 		case *ast.Lambda:
-			return false
-		case *ast.Match:
-			if !b.ownedResult {
-				return true
-			}
-			lends := c.exprBorrows(s.Tag, b)
-			for _, arm := range s.Arms {
-				inner := b.binding(arm.Binders(), lends)
-				inner.locals = c.borrowedLocals(&ast.FuncDecl{Body: arm.Body}, inner)
-				if c.resultBlockBorrows(arm.Body, inner) {
-					found = true
-					break
-				}
-			}
 			return false
 		case *ast.Return:
 			if s.Value != nil && c.exprBorrows(s.Value, b) {
@@ -240,7 +216,6 @@ type borrowScope struct {
 	// owned names the bindings that borrowedLocals leaves out.
 	owned       map[string]bool
 	handlesOnly bool
-	ownedResult bool
 }
 
 // binding is the scope inside a pattern that binds names. They shadow the
@@ -249,7 +224,7 @@ func (b borrowScope) binding(names []string, lends bool) borrowScope {
 	if len(names) == 0 {
 		return b
 	}
-	out := borrowScope{borrowed: map[string]bool{}, locals: map[string]bool{}, values: b.values, handlesOnly: b.handlesOnly, ownedResult: b.ownedResult}
+	out := borrowScope{borrowed: map[string]bool{}, locals: map[string]bool{}, values: b.values, handlesOnly: b.handlesOnly}
 	for k, v := range b.borrowed {
 		out.borrowed[k] = v
 	}
@@ -289,55 +264,7 @@ func letsOnly(stmts []ast.Stmt) bool {
 	return len(stmts) > 0
 }
 
-func (c *checker) resultPartBorrows(e ast.Expr, b borrowScope) bool {
-	return !c.resultCopyParts[e] && c.exprBorrows(e, b)
-}
-
 func (c *checker) exprBorrows(e ast.Expr, b borrowScope) bool {
-	if b.ownedResult {
-		if c.scalarArgs[e] || c.valueArgs[e] {
-			return false
-		}
-		switch x := e.(type) {
-		case *ast.BlockExpr:
-			return x.Tail == nil || c.exprBorrows(x.Tail, b)
-		case *ast.StructLit:
-			if x.Base != nil && c.resultPartBorrows(x.Base, b) {
-				return true
-			}
-			for _, f := range x.Fields {
-				if c.resultPartBorrows(f.Value, b) {
-					return true
-				}
-			}
-			return false
-		case *ast.ArrayLit:
-			return slices.ContainsFunc(x.Elems, func(e ast.Expr) bool { return c.resultPartBorrows(e, b) })
-		case *ast.TupleLit:
-			return slices.ContainsFunc(x.Elems, func(e ast.Expr) bool { return c.resultPartBorrows(e, b) })
-		case *ast.MapLit:
-			for _, entry := range x.Entries {
-				if c.resultPartBorrows(entry.Key, b) || c.resultPartBorrows(entry.Value, b) {
-					return true
-				}
-			}
-			return false
-		case *ast.Call:
-			if c.callOwnResults[x] {
-				return false
-			}
-			if c.exprBorrows(x.Callee, b) {
-				return true
-			}
-			flags := c.ownFlagsOf(x)
-			for i, arg := range x.Args {
-				if (i >= len(flags) || !flags[i] || c.resultCallbackParts[arg]) && c.resultPartBorrows(arg, b) {
-					return true
-				}
-			}
-			return false
-		}
-	}
 	switch x := e.(type) {
 	case *ast.TryOp:
 		// Both the unwrapped value and the propagated error come from inner.
@@ -440,15 +367,6 @@ func (c *checker) calleeResultBorrows(x *ast.Call) bool {
 	return c.signatureResultBorrows(id.Name)
 }
 
-// ownFlagsOf reports which arguments of x go to own parameters.
-func (c *checker) ownFlagsOf(x *ast.Call) []bool {
-	flags := c.callOwnFlags[x]
-	if id, ok := x.Callee.(*ast.Ident); ok && flags == nil {
-		flags = c.ownFuncs[id.Name]
-	}
-	return flags
-}
-
 // callSiteBorrows reports a plain call whose result can borrow: the callee's
 // result can hold a handle and borrows, and an argument that can lend a
 // handle is not a fresh value.
@@ -524,7 +442,7 @@ func (c *checker) lambdaResultBorrows(lm *ast.Lambda, outer borrowScope) bool {
 	if lm.ReturnType != nil && definitelyScalar(lm.ReturnType) {
 		return false
 	}
-	b := borrowScope{borrowed: map[string]bool{}, values: outer.values, handlesOnly: lm.ReturnType != nil && !c.holdsNoHandle(lm.ReturnType), ownedResult: outer.ownedResult}
+	b := borrowScope{borrowed: map[string]bool{}, values: outer.values, handlesOnly: lm.ReturnType != nil && !c.holdsNoHandle(lm.ReturnType)}
 	for name := range outer.borrowed {
 		b.borrowed[name] = true
 	}
@@ -568,10 +486,6 @@ func (c *checker) lambdaRetainsCapture(lm *ast.Lambda, b borrowScope) bool {
 			}
 			return !found
 		case *ast.ArrayLit, *ast.TupleLit, *ast.MapLit:
-			if b.ownedResult {
-				found = c.exprBorrows(x.(ast.Expr), b)
-				return false
-			}
 			ast.Walk(n, func(part ast.Node) bool {
 				if id, ok := part.(*ast.Ident); ok && (b.borrowed[id.Name] || b.locals[id.Name]) {
 					found = true
