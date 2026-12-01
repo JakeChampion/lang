@@ -1,0 +1,30 @@
+struct Cursor { buf: u8[], at: i32, bytes: u8[] }
+
+function cut(b: u8[], from: i32, to: i32): u8[] {
+  let out: u8[] = [];
+  for i in from..to {
+    out = out.append(b[i]);
+  }
+  return out;
+}
+
+// The literal does not write buf, so its base copies buf after the values.
+function take(own r: Cursor, k: i32): Cursor {
+  return Cursor { ...r, at: r.at + k, bytes: cut(r.buf, r.at, r.at + k) };
+}
+
+// The literal writes buf, so the value can take the old buf.
+function grow(own r: Cursor, v: u8): Cursor {
+  return Cursor { ...r, buf: r.buf.append(v) };
+}
+
+function main(): i32 {
+  let r = Cursor { buf: [1u8, 2u8, 3u8], at: 0, bytes: [] };
+  r = take(r, 2);
+  print(r.bytes.len().to_string());
+  r = take(r, 1);
+  print((r.bytes[0] as i32).to_string());
+  r = grow(r, 9u8);
+  print(r.buf.len().to_string());
+  return r.at - 3;
+}
