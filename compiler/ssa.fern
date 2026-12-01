@@ -8995,8 +8995,25 @@ function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
 // of the loop, and it holds a register across the loop there. A lane value of
 // constants takes more than one instruction to make, so it moves. A lane value
 // that `reloaded` marks stays.
+//
+// A length that the loop head loads moves when a binary computation that
+// moves reads it, directly or through casts, as the division in the `len()`
+// of a flat array does. A length that only a compare reads stays, where a
+// target can compare with the word in memory.
 function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reloaded: boolean[]): boolean[] {
   let inv = __alloc_bool(f.nvals);
+  // The head length that a value waits for, plus one, or 0.
+  let waits = __alloc_i32(f.nvals);
+  let moves = __alloc_bool(f.nvals);
+  let waiting = false;
+  if (!changes_lengths(blocks, h, last)) {
+    for ins in blocks[h].insts {
+      if (ins.kind_tag == LD_AT && ins.imm == 0 && ins.str == "" && ins.result >= 0 && ins.result < f.nvals && defined_before(f, def_pos, ins.args[0], h, last)) {
+        waits = waits.with(ins.result, ins.result + 1);
+        waiting = true;
+      }
+    }
+  }
   for bi in h..=last {
     for ins in blocks[bi].insts {
       if (!hoistable(ins, defs) || pure_lane(ins) && reloaded[ins.result]) {
@@ -9004,6 +9021,7 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
       }
       let ok = true;
       let reads_non_constant = false;
+      let length = 0;
       for a in ins.args {
         if (!(a >= 0 && a < f.nvals)) {
           ok = false;
@@ -9011,12 +9029,34 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
           continue;
         } else if (inv[a] || defined_before(f, def_pos, a, h, last)) {
           reads_non_constant = true;
+        } else if (waits[a] > 0) {
+          reads_non_constant = true;
+          length = waits[a];
         } else {
           ok = false;
         }
       }
-      if (ok && (reads_non_constant || pure_lane(ins))) {
+      if (!ok || !reads_non_constant && !pure_lane(ins)) {
+        continue;
+      }
+      if (length == 0) {
         inv = inv.with(ins.result, true);
+        continue;
+      }
+      waits = waits.with(ins.result, length);
+      if (ins.kind_tag == BINARY) {
+        for a in ins.args {
+          if (waits[a] > 0) {
+            moves = moves.with(waits[a] - 1, true);
+          }
+        }
+      }
+    }
+  }
+  if (waiting) {
+    for v in 0..f.nvals {
+      if (waits[v] > 0 && moves[waits[v] - 1]) {
+        inv = inv.with(v, true);
       }
     }
   }
