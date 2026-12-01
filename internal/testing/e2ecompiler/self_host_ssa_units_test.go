@@ -40,7 +40,7 @@ function drops(s: ssaunits.Step, expected: i32[]): boolean {
 `
 
 const unitDuplicate = `
-let stored: typeinfo.Type = typeinfo.TypeTuple { elements: [sa, sa] };
+let stored: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [sa, sa] });
 params = [sa]; types = [sa, stored]; result = types[1]; modes = [3];
 graph = ssa.SFunc { name: "duplicate", nparams: 1, nvals: 2, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.tuple_new(), 1, [0, 0], 0)], term: ret(1) }
@@ -48,8 +48,8 @@ graph = ssa.SFunc { name: "duplicate", nparams: 1, nvals: 2, entry: 7, takes_env
 `
 
 const unitByteViewHandback = `
-let byte: typeinfo.Type = typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false };
-let bv: typeinfo.Type = typeinfo.TypeArray { elem: byte, view: true };
+let byte: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false });
+let bv: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: true });
 types = [st, i32t, i32t, view, st, bv]; params = [st]; result = bv; modes = [2];
 calls = [contract("borrow_bytes", [st], [2], bv)];
 anchors = [ssasem.Anchor { name: "borrow_bytes", params: [0] }];
@@ -86,7 +86,7 @@ graph = ssa.SFunc { name: "concat", nparams: 1, nvals: 3, entry: 7, takes_env: f
 `
 
 const unitHeld = `
-let pt: typeinfo.Type = typeinfo.TypeTuple { elements: [sa, st] };
+let pt: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [sa, st] });
 params = [sa, st, i32t]; types = [sa, st, i32t, st, sa, pt]; result = pt; modes = [3, 3, 1];
 graph = ssa.SFunc { name: "held", nparams: 3, nvals: 6, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2), inst(ssasem.array_get(), 3, [0, 2], 0), inst(ssasem.with(), 4, [0, 2, 1], 0), inst(ssasem.tuple_new(), 5, [4, 3], 0)], term: ret(5) }
@@ -189,7 +189,7 @@ if (!p.owned[3] || p.owned[4]) { return 60; }
 if (!supply(find(p, 7, ssaunits.edge_point(), 17), 0, 1, 0, ssaunits.retain_unit())) { return 61; }
 if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 4, 0, ssaunits.retain_unit())) { return 62; }
 `, "", ""},
-		{"unused-parameter", unitDuplicate + `result = typeinfo.TypeVoid { tag: 0 }; graph = ssa.SFunc { ...graph, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0 - 1) }] }; types = [sa];`, `if (!drops(find(p, 7, ssaunits.entry_point(), 0 - 1), [0])) { return 23; }`, "", ""},
+		{"unused-parameter", unitDuplicate + `result = typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 }); graph = ssa.SFunc { ...graph, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0 - 1) }] }; types = [sa];`, `if (!drops(find(p, 7, ssaunits.entry_point(), 0 - 1), [0])) { return 23; }`, "", ""},
 		{"byte-view-handback", unitByteViewHandback, `if (p.frame_views[3]) { return 63; }`, "", ""},
 		{"byte-view-static-handback", unitByteViewHandback + `anchors = [ssasem.Anchor { name: "borrow_bytes", params: [] }];`, `if (!p.frame_views[3]) { return 64; }`, "", ""},
 		{"byte-view-direct-handback", unitByteViewHandback + `graph = change(graph, 5, inst(ssasem.str_byte_view(), 5, [4], 0));`, `if (p.frame_views[3]) { return 65; }`, "", ""},
@@ -331,7 +331,7 @@ bad = ssaunits.plan(f, [1, 1], ssaunits.no_view());
 if (bad.ok || bad.steps.len() != 0 || bad.why != "reference parameter mode") { return 32; }
 bad = ssaunits.plan(f, [3, 3], ssaunits.no_view());
 if (bad.ok || bad.steps.len() != 0 || bad.why != "scalar parameter mode") { return 33; }
-let opaque_types: typeinfo.Type[] = [typeinfo.TypeStruct { name: "Box", args: [] }];
+let opaque_types: typeinfo.Type[] = [typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [] })];
 for opaque in opaque_types {
     let g = ssa.SFunc { name: "opaque", nparams: 1, nvals: 1, entry: 7, takes_env: false, blocks: [
         ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }

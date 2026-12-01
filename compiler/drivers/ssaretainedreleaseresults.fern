@@ -15,7 +15,7 @@ function changed(row: ssaprepare.Emitted, f: ssa.SFunc): ssaprepare.Emitted {
 
 function check(rows: ssaprepare.Emitted[], arch: string, error: string): void {
   let p = bound.release_selected(rows, "__sem_release_Parent", "__sem_drop_Parent", arch);
-  let raw = bound.release(rows, "__sem_release_Parent", "__sem_drop_Parent", arch, typeinfo.TypeStruct { name: "Parent", args: [] });
+  let raw = bound.release(rows, "__sem_release_Parent", "__sem_drop_Parent", arch, typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Parent", args: [] }));
   require(p.error == error && raw.error == error, 226);
   require(p.rows.len() == (if (error == "") { 2 } else { 0 }) && raw.rows.len() == p.rows.len(), 227);
 }

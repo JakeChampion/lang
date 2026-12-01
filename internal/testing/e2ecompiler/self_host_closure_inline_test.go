@@ -13,7 +13,7 @@ import "./sourcepos";
 import "./seminline";
 import "./semrecords";
 import "./typeinfo";
-function word(): typeinfo.Type { return typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false }; }
+function word(): typeinfo.Type { return typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false }); }
 function inst(k: i32, v: i32, args: i32[], imm: i32, text: string): ssa.SInst {
   return ssa.lifted_inst(k, v, args, imm, text);
 }
@@ -25,7 +25,7 @@ function body(name: string, params: typeinfo.Type[], types: typeinfo.Type[], ops
     enums: [], calls: [], envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [] };
 }
 function callback(captured: boolean, reads_env: boolean, size: i32): ssasem.Func {
-  let env: typeinfo.Type = typeinfo.TypeArray { elem: word(), view: false };
+  let env: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: word(), view: false });
   if (captured) { env = ssasem.env_type("cb", [word()], false); }
   let ops = [inst(ssasem.param(), 0, [], 0, ""), inst(ssasem.param(), 1, [], 1, "")];
   let types = [env, word()];

@@ -277,14 +277,14 @@ pub function retype(p: Plan, t: typeinfo.Type): typeinfo.Type {
     for x in tup.elements {
       elements = elements.append(retype(p, x));
     }
-    return typeinfo.TypeTuple { elements: elements };
+    return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: elements });
   }
   let at = flat_of(p, t);
   if (at < 0) {
     return t;
   }
   if let typeinfo.TypeArray(a) = t {
-    return typeinfo.TypeArray { elem: p.flats[at].slot, view: a.view };
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: p.flats[at].slot, view: a.view });
   }
   return t;
 }
@@ -632,7 +632,7 @@ function literal(own b: Body, fl: Flat, ins: ssa.SInst): Body {
 
 // A length is never negative, and an unsigned division by k is the shorter one.
 function length(own b: Body, fl: Flat, ins: ssa.SInst): Body {
-  let unsigned = typeinfo.TypeI32 { width: 32, unsigned: true, is_char: false, polymorphic: false };
+  let unsigned = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: true, is_char: false, polymorphic: false });
   b = def(b, ssasem.length(), ins.args, ins.imm, ins.str, typeinfo.t_i32());
   let words = b.at;
   b = def(b, ssasem.cast(), [words], 0, "", unsigned);
