@@ -774,7 +774,11 @@ pub struct FrameSplit { early: boolean[], sites: boolean[] }
 // and `fwd` has that end for each position.
 function block_successors(at: i32[], fwd: i32[], t: STerm): i32[] {
   let out: i32[] = [];
-  for id in successors(t) {
+  for which in 0..edge_count(t) {
+    let id = distinct_successor(t, which);
+    if (id < 0) {
+      continue;
+    }
     let to = block_index(at, id);
     out = out.append(if (to >= 0) { fwd[to] } else { to });
   }
@@ -8766,7 +8770,11 @@ function def_positions(f: SFunc): i32[] {
 function position_preds(f: SFunc, at: i32[]): i32[][] {
   let preds: i32[][] = f.blocks.map((b: SBlock): i32[] => []);
   for bi in 0..f.blocks.len() {
-    for id in successors(f.blocks[bi].term) {
+    for which in 0..edge_count(f.blocks[bi].term) {
+      let id = distinct_successor(f.blocks[bi].term, which);
+      if (id < 0) {
+        continue;
+      }
       let p = position_of(at, id);
       if (p >= 0 && !util.has_i32(preds[p], bi)) {
         preds = preds.with(p, preds[p].append(bi));
@@ -9192,7 +9200,11 @@ pub function hoisted_static_boxes(f: SFunc): SFunc {
   let looped = __alloc_bool(n);
   let any = false;
   for bi in 0..n {
-    for id in successors(f.blocks[bi].term) {
+    for which in 0..edge_count(f.blocks[bi].term) {
+      let id = distinct_successor(f.blocks[bi].term, which);
+      if (id < 0) {
+        continue;
+      }
       let tgt = position_of(at, id);
       if (tgt >= 0 && tgt <= bi) {
         for k in tgt..=bi {
@@ -12101,7 +12113,11 @@ function area_live_in(f: SFunc, at: i32[], index: i32[], words: i32): i64[] {
     while (b >= 0) {
       for w in 0..words {
         let out = 0i64;
-        for id in successors(f.blocks[b].term) {
+        for which in 0..edge_count(f.blocks[b].term) {
+          let id = distinct_successor(f.blocks[b].term, which);
+          if (id < 0) {
+            continue;
+          }
           let s = position_of(at, id);
           if (s >= 0) {
             out |= live_in[s * words + w];
@@ -12159,7 +12175,11 @@ function area_clashes(f: SFunc, index: i32[], count: i32): i64[] {
   let clash = __alloc_i64(count * words);
   for blk in f.blocks {
     let live = kept;
-    for id in successors(blk.term) {
+    for which in 0..edge_count(blk.term) {
+      let id = distinct_successor(blk.term, which);
+      if (id < 0) {
+        continue;
+      }
       let s = position_of(at, id);
       for w in 0..words {
         if (s >= 0) {
