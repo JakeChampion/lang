@@ -518,7 +518,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
           if let ast.ExprLambda(lam) = v.init {
             let (lb_stmts, lb_hoisted) = hl_rewrite(lam.body, hl_lambda_scope(sc, lam), acc);
             if (lb_hoisted.len() > acc.len()) {
-              kept = ast.StmtVar { ...v, init: ast.ExprLambda { ...lam, body: lb_stmts } };
+              kept = ast.StmtVar(ast.StmtVar { ...v, init: ast.ExprLambda { ...lam, body: lb_stmts } });
             }
             acc = lb_hoisted;
           }
@@ -540,7 +540,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
       ast.StmtFor(fr) => {
         let (fr2_stmts, fr2_hoisted) = hl_rewrite(fr.body, sc, acc);
         acc = fr2_hoisted;
-        out = out.append(ast.StmtFor { ...fr, body: fr2_stmts, label: "", line: 0, col: 0 });
+        out = out.append(ast.StmtFor(ast.StmtFor { ...fr, body: fr2_stmts, label: "", line: 0, col: 0 }));
       },
       ast.StmtMatch(m) => {
         let (mr_stmts, mr_hoisted) = hl_rewrite_match(m, sc, acc);

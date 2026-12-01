@@ -312,6 +312,8 @@ func statCases(t *testing.T) []invocation {
 	for _, name := range []string{"t-epoch", "t-whole", "t-frac", "t-neg", "t-neg-frac"} {
 		add("time-prec-"+name, "-c", "[%.0Y][%.1Y][%.3Y][%.9Y][%.10Y][%.20Y]", name)
 		add("time-bare-prec-"+name, "-c", "[%.X][%.Y][%.Z][%3.Y][%25.Y][%-25.Y][%025.Y][%+.Y]", name)
+		add("time-narrow-prec-"+name, "-c", "[%3.Y][%-3.Y][%12.Y][%-12.Y][%5.3Y][%11.12Y][%+3.Y]", name)
+		add("time-zero-prec0-"+name, "-c", "[%05.0Y][%+05.0Y][%03.0Y][%-05.0Y]", name)
 	}
 	add("time-sign-flags", "-c", "[%+Y][% Y][%+X][% X]", "t-whole")
 	add("time-sign-flags-negative", "-c", "[%+Y][% Y]", "t-neg")

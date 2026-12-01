@@ -295,7 +295,7 @@ function var_at(v: ast.StmtVar, s: Scope, mutual: string[]): (ast.Stmt, Scope) {
   if (!recursive && !util.has_str(mutual, v.name)) {
     tail = bind_var(tail, v);
   }
-  return (ast.StmtVar { ...v, name: lookup(tail, v.name), init: init, destr: destr_in(v.destr, tail) }, tail);
+  return (ast.StmtVar(ast.StmtVar { ...v, name: lookup(tail, v.name), init: init, destr: destr_in(v.destr, tail) }), tail);
 }
 
 function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, boolean) {
@@ -306,25 +306,25 @@ function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, boolean) {
     },
     ast.StmtAssign(a) => {
       let (value, tail) = expr(a.value, s);
-      return (ast.StmtAssign { ...a, target: names(s, a.target), value: value }, tail, true);
+      return (ast.StmtAssign(ast.StmtAssign { ...a, target: names(s, a.target), value: value }), tail, true);
     },
     ast.StmtIf(f) => {
       let (cond, cs) = expr(f.cond, s);
       let (tb, ts) = body(f.then_body, cs);
       let (eb, es) = body(f.else_body, leave(ts, cs));
       let out = leave(es, s);
-      return (ast.StmtIf { ...f, cond: cond, then_body: tb, else_body: eb, sugar: written_literals(f.sugar, out) }, out, true);
+      return (ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: tb, else_body: eb, sugar: written_literals(f.sugar, out) }), out, true);
     },
     ast.StmtWhile(w) => {
       let (cond, cs) = expr(w.cond, s);
       let (bs, tail) = body(w.body, cs);
-      return (ast.StmtWhile { ...w, cond: cond, body: bs }, leave(tail, s), true);
+      return (ast.StmtWhile(ast.StmtWhile { ...w, cond: cond, body: bs }), leave(tail, s), true);
     },
     ast.StmtFor(f) => {
       let (iter, cs) = expr(f.iter, s);
       let inner = bind_all(cs, ast.append_for_names([], f), f.line, 0);
       let (bs, tail) = body(f.body, inner);
-      return (ast.StmtFor { ...f, var_name: lookup(inner, f.var_name), iter: iter, body: bs, destr: destr_in(f.destr, inner) }, leave(tail, s), true);
+      return (ast.StmtFor(ast.StmtFor { ...f, var_name: lookup(inner, f.var_name), iter: iter, body: bs, destr: destr_in(f.destr, inner) }), leave(tail, s), true);
     },
     ast.StmtMatch(m) => {
       let (scrutinee, cur) = expr(m.scrutinee, s);
@@ -345,11 +345,11 @@ function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, boolean) {
         arms = arms.append(ast.MatchArm { ...arm, pattern: p, guard: guard, body: bs });
         cur = leave(tail, cur);
       }
-      return (ast.StmtMatch { ...m, scrutinee: scrutinee, arms: arms }, cur, true);
+      return (ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: scrutinee, arms: arms }), cur, true);
     },
     ast.StmtDefer(d) => {
       let (action, tail, handled) = astwalk.map_stmt_where(d.action, s, stmt_at, expr_at, astwalk.descend_all);
-      return (ast.StmtDefer { ...d, action: action }, leave(tail, s), true);
+      return (ast.StmtDefer(ast.StmtDefer { ...d, action: action }), leave(tail, s), true);
     },
     _ => {
       return (st, s, false);

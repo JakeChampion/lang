@@ -11232,7 +11232,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
           bodyEnv = cellify_env(bodyEnv, names);
         }
         if (arm.has_guard) {
-          let guard_stmt: ast.Stmt = ast.StmtExpr { value: arm.guard, line: arm.line, op: "" };
+          let guard_stmt: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: arm.guard, line: arm.line, op: "" });
           bodyEnv = cellify_env(bodyEnv, stmt_capture_names(guard_stmt, assigned));
         }
       }

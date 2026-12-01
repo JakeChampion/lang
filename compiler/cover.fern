@@ -119,7 +119,7 @@ function hit(key: string): ast.Expr {
 }
 
 function hit_stmt(key: string): ast.Stmt {
-  return ast.StmtExpr { value: hit(key), line: 0, op: "" };
+  return ast.StmtExpr(ast.StmtExpr { value: hit(key), line: 0, op: "" });
 }
 
 function and(a: ast.Expr, b: ast.Expr): ast.Expr {
@@ -128,7 +128,7 @@ function and(a: ast.Expr, b: ast.Expr): ast.Expr {
 
 function report_stmt(): ast.Stmt {
   let none: ast.Expr[] = [];
-  return ast.StmtExpr { value: ast.ExprCall { callee: ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false }, args: none, line: 0, col: 0, type_args: [], ty: "" }, line: 0, op: "" };
+  return ast.StmtExpr(ast.StmtExpr { value: ast.ExprCall { callee: ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false }, args: none, line: 0, col: 0, type_args: [], ty: "" }, line: 0, op: "" });
 }
 
 function cover_stmts(stmts: ast.Stmt[], c: Ctx, exprs: boolean): ast.Stmt[] {
@@ -213,36 +213,36 @@ function maybe(e: ast.Expr, c: Ctx, exprs: boolean): ast.Expr {
 function cover_stmt(st: ast.Stmt, c: Ctx, exprs: boolean): ast.Stmt {
   match (st) {
     ast.StmtVar(v) => {
-      return ast.StmtVar { ...v, init: maybe(v.init, c, exprs) };
+      return ast.StmtVar(ast.StmtVar { ...v, init: maybe(v.init, c, exprs) });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { ...r, value: maybe(r.value, c, exprs) };
+      return ast.StmtReturn(ast.StmtReturn { ...r, value: maybe(r.value, c, exprs) });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, value: maybe(x.value, c, exprs) };
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: maybe(x.value, c, exprs) });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign { ...a, value: maybe(a.value, c, exprs) };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: maybe(a.value, c, exprs) });
     },
     ast.StmtIf(f) => {
       let tb = cover_stmts(f.then_body, c, exprs);
       let eb = cover_stmts(f.else_body, c, exprs);
       if (f.line > 0 && f.origin == "" && !ast.is_true_literal(f.cond)) {
         let taken = branch_key(c, f.line, start_col(f.cond), "T");
-        return ast.StmtIf { ...f, cond: guarded(f.cond, c, f.line, exprs), then_body: opened(taken, tb), else_body: eb };
+        return ast.StmtIf(ast.StmtIf { ...f, cond: guarded(f.cond, c, f.line, exprs), then_body: opened(taken, tb), else_body: eb });
       }
-      return ast.StmtIf { ...f, cond: maybe(f.cond, c, exprs), then_body: tb, else_body: eb };
+      return ast.StmtIf(ast.StmtIf { ...f, cond: maybe(f.cond, c, exprs), then_body: tb, else_body: eb });
     },
     ast.StmtWhile(w) => {
       let body = cover_stmts(w.body, c, exprs);
       if (w.line > 0 && !w.is_loop && !ast.is_true_literal(w.cond)) {
         let taken = branch_key(c, w.line, start_col(w.cond), "T");
-        return ast.StmtWhile { ...w, cond: guarded(w.cond, c, w.line, exprs), body: opened(taken, body) };
+        return ast.StmtWhile(ast.StmtWhile { ...w, cond: guarded(w.cond, c, w.line, exprs), body: opened(taken, body) });
       }
-      return ast.StmtWhile { ...w, cond: maybe(w.cond, c, exprs), body: body };
+      return ast.StmtWhile(ast.StmtWhile { ...w, cond: maybe(w.cond, c, exprs), body: body });
     },
     ast.StmtFor(fo) => {
-      return ast.StmtFor { ...fo, iter: maybe(fo.iter, c, exprs), body: cover_stmts(fo.body, c, exprs) };
+      return ast.StmtFor(ast.StmtFor { ...fo, iter: maybe(fo.iter, c, exprs), body: cover_stmts(fo.body, c, exprs) });
     },
     ast.StmtMatch(mt) => {
       let arms: ast.MatchArm[] = [];
@@ -253,7 +253,7 @@ function cover_stmt(st: ast.Stmt, c: Ctx, exprs: boolean): ast.Stmt {
         }
         arms = arms.append(ast.MatchArm { ...arm, body: cover_stmts(arm.body, c, exprs), guard: g });
       }
-      return ast.StmtMatch { ...mt, scrutinee: maybe(mt.scrutinee, c, exprs), arms: arms };
+      return ast.StmtMatch(ast.StmtMatch { ...mt, scrutinee: maybe(mt.scrutinee, c, exprs), arms: arms });
     },
     _ => {
       return st;

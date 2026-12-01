@@ -388,13 +388,13 @@ pub function with_handler_main(entry: parser.Module, target: string): parser.Mod
   let opts: ast.Expr = ast.ExprCall { callee: serve_ref(qual, "config"), args: [], line: 0, col: 0, type_args: [], ty: "" };
   let state: ast.Expr = init_call;
   if (init_kind == 3) {
-    body = body.append(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init_call, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.tuple_destr(["__fern_opts", "__fern_state"]), header: false });
+    body = body.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init_call, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.tuple_destr(["__fern_opts", "__fern_state"]), header: false }));
     opts = ast.ExprIdent { name: "__fern_opts", line: 0, col: 0, ty: "", builtin: false };
     state = ast.ExprIdent { name: "__fern_state", line: 0, col: 0, ty: "", builtin: false };
   } else if (init_kind == 2) {
     opts = init_call;
   } else if (init_index.is_some() && init_kind == 0) {
-    body = body.append(ast.StmtExpr { value: init_call, line: 0, op: "" });
+    body = body.append(ast.StmtExpr(ast.StmtExpr { value: init_call, line: 0, op: "" }));
   }
   let supervised = target.len() == 0 || platforms.has_capability(target, "proc");
   let entry_name = "run";
@@ -412,7 +412,7 @@ pub function with_handler_main(entry: parser.Module, target: string): parser.Mod
   }
   let serve: ast.Expr = ast.ExprCall { callee: serve_ref(qual, entry_name), args: args, line: 0, col: 0, type_args: [], ty: "" };
   let status: ast.Expr = ast.ExprCall { callee: serve_ref(qual, "exit_code"), args: [serve], line: 0, col: 0, type_args: [], ty: "" };
-  body = body.append(ast.StmtReturn { value: status, line: 0, col: 0 });
+  body = body.append(ast.StmtReturn(ast.StmtReturn { value: status, line: 0, col: 0 }));
   let main = ast.FuncDecl {
     bound_modules: [], is_unsafe: false,
     stdlib: "", no_inline: false, always_inline: false,
@@ -471,7 +471,7 @@ pub function with_result_handler(entry: parser.Module, error_pfx: string, http_p
     adapter = mangled_name(http_pfx, adapter);
   }
   let call: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: adapter, line: 0, col: 0, ty: "", builtin: false }, args: adapter_args, line: 0, col: 0, type_args: [], ty: "" };
-  let wrapper = ast.FuncDecl { ...handle, name: "handle", ret_type: ret, body: [ast.StmtReturn { value: call, line: 0, col: 0 }], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, ret_fn_ret: "", ret_fn_param_types: [] };
+  let wrapper = ast.FuncDecl { ...handle, name: "handle", ret_type: ret, body: [ast.StmtReturn(ast.StmtReturn { value: call, line: 0, col: 0 })], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, ret_fn_ret: "", ret_fn_param_types: [] };
   let funcs: ast.FuncDecl[] = [];
   for i in 0..entry.funcs.len() {
     if (i == hi) {
@@ -996,7 +996,7 @@ function rewrite_destr(d: ast.Destr, ctx: RewriteCtx): ast.Destr {
 function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
   match (st) {
     ast.StmtVar(v) => {
-      return ast.StmtVar {
+      return ast.StmtVar(ast.StmtVar {
         decl_id: v.decl_id,
         name: v.name,
         type_name: rewrite_type_name(v.type_name, ctx),
@@ -1006,32 +1006,32 @@ function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
         fn_param_types: rewrite_type_name_list(v.fn_param_types, ctx),
         destr: rewrite_destr(v.destr, ctx),
         header: v.header,
-      };
+      });
     },
     ast.StmtReturn(r) => {
-      return ast.StmtReturn { value: rewrite_expr(r.value, ctx), line: r.line, col: r.col };
+      return ast.StmtReturn(ast.StmtReturn { value: rewrite_expr(r.value, ctx), line: r.line, col: r.col });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr { ...x, value: rewrite_expr(x.value, ctx) };
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: rewrite_expr(x.value, ctx) });
     },
     ast.StmtAssign(a) => {
-      return ast.StmtAssign { ...a, value: rewrite_expr(a.value, ctx) };
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: rewrite_expr(a.value, ctx) });
     },
     ast.StmtIf(f) => {
-      return ast.StmtIf {
+      return ast.StmtIf(ast.StmtIf {
         ...f,
         cond: rewrite_expr(f.cond, ctx),
         then_body: rewrite_block(f.then_body, ctx),
         else_body: rewrite_block(f.else_body, ctx),
         sugar: rewrite_match_sugar(f.sugar, ctx),
-      };
+      });
     },
     ast.StmtWhile(w) => {
-      return ast.StmtWhile { cond: rewrite_expr(w.cond, ctx), body: rewrite_block(w.body, ctx), label: w.label, line: w.line, is_loop: w.is_loop };
+      return ast.StmtWhile(ast.StmtWhile { cond: rewrite_expr(w.cond, ctx), body: rewrite_block(w.body, ctx), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(f) => {
       let loop_locals = ctx.locals;
-      return ast.StmtFor {
+      return ast.StmtFor(ast.StmtFor {
         decl_id: f.decl_id,
         var_name: f.var_name,
         iter: rewrite_expr(f.iter, ctx),
@@ -1040,13 +1040,13 @@ function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
         line: f.line,
         col: f.col,
         destr: f.destr,
-      };
+      });
     },
     ast.StmtMatch(m) => {
-      return ast.StmtMatch { ...m, scrutinee: rewrite_expr(m.scrutinee, ctx), arms: rewrite_match_arms(m.arms, ctx), sugar: rewrite_match_arms(m.sugar, ctx) };
+      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rewrite_expr(m.scrutinee, ctx), arms: rewrite_match_arms(m.arms, ctx), sugar: rewrite_match_arms(m.sugar, ctx) });
     },
     ast.StmtDefer(d) => {
-      return ast.StmtDefer { action: rewrite_stmt(d.action, ctx), on_error: d.on_error, line: d.line };
+      return ast.StmtDefer(ast.StmtDefer { action: rewrite_stmt(d.action, ctx), on_error: d.on_error, line: d.line });
     },
     _ => {
       return st;
