@@ -1,3 +1,4 @@
+import "std/errno";
 import "../coreutils/lib/gnu";
 import "diff";
 
@@ -234,7 +235,7 @@ function spawn_diff(prog: string, argv: string[]): u8[] {
     exit(if (rc == 2) { 127 } else { 126 });
   }
   if (pid < 0) {
-    fatal("fork: " + gnu.exec_errno_text(-pid));
+    fatal("fork: " + errno.text(-pid));
   }
   p.w.close();
   let h = buf_new(65536);
