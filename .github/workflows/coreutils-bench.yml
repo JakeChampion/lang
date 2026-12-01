@@ -39,11 +39,13 @@ jobs:
           host: x86_64
           version: "9.12"
 
-      - name: Install hyperfine and uutils
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: hyperfine rust-coreutils
+          cache-name: hyperfine-uutils
+      - name: Report hyperfine and uutils
         run: |
           set -euo pipefail
-          sudo apt-get update -q
-          sudo apt-get install -y -q hyperfine rust-coreutils
           hyperfine --version
           /usr/bin/coreutils --version 2>&1 | head -1 || true
 
