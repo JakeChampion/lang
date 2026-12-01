@@ -30,13 +30,16 @@ A typed box is zero-filled at allocation. A read of an unwritten typed slot is a
 The suites that pin the detectors run on both native targets and under the sanitizer differential. They cover the clean run, the double free, the use after free, the quarantine, the leak verdict and the map handle cases. The 60 leak-check and sanitized-construction tests of `internal/testing/e2e` cover the ownership lowering.
 `TestSelfHostSanitizeQuarantineGrowth` pins the cost of the quarantine, and `TestSelfHostSanitizeReportCarriesBacktrace` pins the report shape.
 
+Alignment is checked only where the contract requires it. Each `__atomic_*` builtin must get an address that is a multiple of 8, and under `-sanitize` on a hosted target a misaligned address reports `fern-sanitizer: misaligned atomic` with exit 124 (`TestSelfHostSanitizeMisalignedAtomic`, and `TestArm64DarwinSanitize` on Apple Silicon).
+An ordinary `__load_*` or `__store_*` is valid at any address on each hosted target ([UNSAFE-INVENTORY.md](UNSAFE-INVENTORY.md)), so a misaligned one is not a fault and gets no report (`TestSelfHostSanitizeAcceptsMisalignedRawAccess`). The runtime uses such loads, for example to read a directory entry name 8 bytes at a time.
+The `__mem_*` and `__mmio_*` accesses must be aligned, but only a kernel or a freestanding target grants them, and the compiler refuses `-sanitize` there.
+
 ## What the detectors do not see
 
 - A raw read after free. `__load_*` through a dangling raw pointer touches no count, so the quarantine never sees it. The quarantine fills the payload with the poison pattern, so the read returns the pattern and not the bytes the block held ([QUARANTINE.md](QUARANTINE.md)).
 - A write far past a block or far before it. The redzone after each block is 16 bytes, and the release of the block reads it. The link record after the redzone has a check word, and its bytes are the last 40 bytes before the next block (16 on wasm). A write into the record from either side reports a write between two blocks (the `before-the-start` case of `TestSelfHostQuarantinePolicy`, and `TestWasmSanitizeReportsWriteBeforeBlock`). A write beyond the record lands in the header or the payload of another block. The next release or increment of that block then reports an over-release or nothing at all.
 - A write in the class past the request of a block that is never released. The leak census at exit reads the redzone after the class of each live block, on the native targets and on wasm. It does not read the words of the class past the request, because a string grows into those words.
 - An uninitialised raw read. Under `-sanitize` a fresh raw block holds the poison pattern, so the read gives the same value on each run. Nothing reports the read, because the sanitizer has no shadow memory to tell a written byte from an unwritten one.
-- A misaligned ordinary raw access. The native targets accept a misaligned `__load_*` and `__store_*`. Under `-sanitize` on a hosted target, each `__atomic_*` builtin checks that its address is a multiple of 8. A misaligned address reports `fern-sanitizer: misaligned atomic` with exit 124 (`TestSelfHostSanitizeMisalignedAtomic`, and `TestArm64DarwinSanitize` on Apple Silicon). A kernel image has no check, because the report needs a host.
 - A reference cycle. The census names the shapes of its blocks, but not which of them make the cycle.
 - A stale reference that is only read through raw builtins, which is the first case again.
 

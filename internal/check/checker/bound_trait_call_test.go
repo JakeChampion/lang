@@ -26,3 +26,48 @@ function main(): i32 { return 0; }`)
 		t.Fatalf("enclosing type parameter was rebound: %q: %v", got, err)
 	}
 }
+
+func TestBoundEnumTraitArgument(t *testing.T) {
+	const decls = `trait Make[E] { function make(n: i32): Result[Self, E]; }
+enum Problem { Empty }
+struct Product { v: i32 }
+impl Make[Problem] for Product {
+	function make(n: i32): Result[Product, Problem] { if (n < 0) { return Err(Empty); } return Ok(Product { v: n }); }
+}
+`
+	for _, tc := range []struct{ name, src, codes string }{
+		{"function bound", decls + `function build[T: Make[Problem]](n: i32): Result[T, Problem] { return T.make(n); }
+function main(): i32 { let r: Result[Product, Problem] = build[Product](1); return 0; }`, ""},
+		{"method bound", decls + `trait Maker { function run[T: Make[Problem]](self: Self, n: i32): Result[T, Problem] { return T.make(n); } }
+struct M {}
+impl Maker for M {}
+function main(): i32 { let m = M {}; let r: Result[Product, Problem] = m.run(1); return 0; }`, ""},
+		{"wrong argument", decls + `enum Other { Bad }
+function build[T: Make[Other]](n: i32): i32 { return 0; }
+function main(): i32 { return build[Product](1); }`, "E021"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := errCodes(checkSource(t, tc.src)); got != tc.codes {
+				t.Fatalf("codes %q, want %q", got, tc.codes)
+			}
+		})
+	}
+}
+
+func TestMethodTypeArgumentUserType(t *testing.T) {
+	const decls = `struct P { v: i32 }
+struct M { fs: ((i32) => i32)[] }
+function (self: M) id[T](x: T): T { return x; }
+`
+	for _, tc := range []struct{ name, main, codes string }{
+		{"user type", `function main(): i32 { let m = M { fs: [] }; let a = m.id[P](P { v: 3 }); return a.v; }`, ""},
+		{"wrong argument", `function main(): i32 { let m = M { fs: [] }; let a = m.id[P](3); return 0; }`, "E038"},
+		{"index by a value", `function main(): i32 { let m = M { fs: [] }; let k = 0; return m.fs[k](1); }`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := errCodes(checkSource(t, decls+tc.main)); got != tc.codes {
+				t.Fatalf("codes %q, want %q", got, tc.codes)
+			}
+		})
+	}
+}

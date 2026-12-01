@@ -244,12 +244,12 @@ selfhost-cli: bin/fern-oracle
 	@if [ "$(SELFHOST_TARGET)" = "$(HOST_TARGET)" ]; then ./bin/fern-oracle -selfhost-key > bin/fern-selfhost.key; else rm -f bin/fern-selfhost.key; fi
 	@echo "built bin/fern-selfhost ($(SELFHOST_TARGET)) — see the Makefile comment for the loop"
 
-# Build the same bin/fern-selfhost with NO Go toolchain and NO native backend:
+# Build the same bin/fern-selfhost with NO Go toolchain:
 # a pinned earlier self-host compiler (bootstrap/stage0.lock, fetched once into
 # build/bootstrap/) compiles the current source, and the result must compile
 # and run a program before it is installed. This is the path a checkout has to
-# a Fern compiler once the native backends are gone (docs/NATIVE-CONVERGENCE.md
-# §3a), and the one bin/fern is built through. Deliberately not dependent on
+# a Fern compiler (docs/NATIVE-CONVERGENCE.md §3a), and the one bin/fern is
+# built through. Deliberately not dependent on
 # bin/fern-oracle. `STAGE0=bin/fern-selfhost make
 # bootstrap` runs from a local candidate instead of the pin — how a refresh is
 # checked before it is published. Runbook: docs/BOOTSTRAP.md.

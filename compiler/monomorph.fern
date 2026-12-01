@@ -787,6 +787,9 @@ function mono_call_expected(e: ast.Expr, expected: string, env: parser.MEnv, fun
                 }
               }
             }
+            if let Some(method) = mono_method_expected(c, fac, expected, env, funcs, ins) {
+              return method;
+            }
           },
           _ => {}
         }
@@ -835,6 +838,41 @@ function mono_array_expected(a: ast.ExprArray, elem: string, env: parser.MEnv, f
     els = els.append(re.rexpr);
   }
   return RExpr { rexpr: ast.ExprArray { ...a, elements: els }, rins: cur };
+}
+
+// A call of a method with its own type parameters, where only `expected`
+// binds a type parameter that the arguments leave open.
+function mono_method_expected(c: ast.ExprCall, fac: ast.ExprFieldAccess, expected: string, env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts): Option[RExpr] {
+  if (!parser.smm_any(funcs, fac.field)) {
+    return None;
+  }
+  let base = parser.fold_base(parser.mono_infer(fac.obj, env, funcs), fac.field, funcs);
+  if (base.len() == 0) {
+    return None;
+  }
+  let name = parser.smm_name(base, fac.field);
+  let at = parser.bg_find(funcs, name);
+  if (at < 0) {
+    return None;
+  }
+  let raw: ast.Expr[] = [fac.obj];
+  for arg in c.args {
+    raw = raw.append(arg);
+  }
+  if (infer_folded_inst(funcs.decls[at], raw, c.type_args, env, funcs).len() > 0) {
+    return None;
+  }
+  let key = infer_inst_ret(funcs.decls[at], raw, expected, env, funcs);
+  if (key.len() == 0) {
+    return None;
+  }
+  let (nargs, cur) = mono_call_args(c, env, funcs, ins);
+  let receiver = mono_expr(fac.obj, env, funcs, cur);
+  let folded: ast.Expr[] = [receiver.rexpr];
+  for arg in nargs {
+    folded = folded.append(arg);
+  }
+  return Some(RExpr { rexpr: ast.ExprCall { callee: ast.ExprIdent { name: parser.instance_name(name, key), line: fac.line, col: fac.col, ty: "", builtin: false }, args: folded, line: c.line, col: c.col, type_args: [], ty: c.ty }, rins: receiver.rins.iadd(name, key) });
 }
 
 // A method call whose receiver is a call that needs an expected type. The
