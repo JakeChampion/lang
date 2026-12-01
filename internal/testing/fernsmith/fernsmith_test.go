@@ -1186,7 +1186,7 @@ func TestGenReachesOwnershipShapes(t *testing.T) {
 		{"closure cluster: parameter and capture of one type (23%)", 0.10, regexp.MustCompile(`let __clo_r\d+: i32 = `)},
 		{"user trait with an impl (38%)", 0.18, regexp.MustCompile(`impl Tr0 for `)},
 		{"two implementers of the trait (13%)", 0.06, regexp.MustCompile(`impl Tr0 for [^\n]*\nimpl Tr0 for `)},
-		{"impl overriding the default method (20%)", 0.10, regexp.MustCompile(`; \} function t0_d\(self: Self\)`)},
+		{"impl overriding the default method (20%)", 0.10, regexp.MustCompile(`; \} function \(self: Self\) t0_d\(\)`)},
 		{"bounded generic call (22%)", 0.10, regexp.MustCompile(`tg0\(`)},
 		{"call through a dyn parameter (21%)", 0.10, regexp.MustCompile(`(\(|, |\|> |= |return )dg0\(`)},
 		{"trait cluster: a dyn array and a reassigned dyn local (15%)", 0.07, regexp.MustCompile(`let __dyn_a\d+: dyn Tr0\[\] = `)},
