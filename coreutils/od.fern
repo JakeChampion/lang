@@ -1174,6 +1174,13 @@ function src_ensure(own s0: Src): Src {
   return s;
 }
 
+function input_label(s: Src): string {
+  if (s.is_stdin) {
+    return "standard input";
+  }
+  return s.files[s.at - 1];
+}
+
 function src_close(own s: Src): Src {
   let closed = Src { ...s, r: stdin(), open: false };
   if (s.open && !s.is_stdin) {
@@ -1245,7 +1252,7 @@ function src_read(own s0: Src, want: i32): (u8[], Src) {
         }
       },
       Err(e) => {
-        gnu.error(gnu.quotef(s.files[s.at - 1]) + ": " + gnu.io_error_text(e));
+        gnu.error(gnu.quotef(input_label(s)) + ": " + gnu.io_error_text(e));
         let fails = s.fails + 1;
         let closed = src_close(s);
         s = Src { ...closed, fails: fails };
@@ -1332,7 +1339,7 @@ function skip_in_file(own s0: Src, left0: u64): (u64, Src) {
         left = left - chunk.len() as u64;
       },
       Err(e) => {
-        gnu.error(gnu.quotef(s.files[s.at - 1]) + ": " + gnu.io_error_text(e));
+        gnu.error(gnu.quotef(input_label(s)) + ": " + gnu.io_error_text(e));
         return (left, Src { ...s, fails: s.fails + 1 });
       }
     }

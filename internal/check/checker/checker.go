@@ -6088,9 +6088,6 @@ type checker struct {
 	// receiver names.
 	resolvingConsts []string
 
-	capturedVars map[*ast.Var]bool
-	cellStores   []cellStore
-
 	// mutualRecSiblings maps a local function of a cycle to the first function of the cycle.
 	mutualRecSiblings map[string]string
 	lateBinders       map[*ast.FuncDecl]map[string]bool
@@ -9809,6 +9806,11 @@ var StdlibOnlyBuiltins = map[string]string{
 	"now_ns":       "clock.unix_nanos from \"std/clock\"",
 	"now_unix_ms":  "clock.unix_millis from \"std/clock\"",
 	"monotonic_ns": "clock.monotonic_nanos from \"std/clock\"",
+
+	"clock_resolution": "clock.resolution_nanos from \"std/clock\"",
+	"clock_set":        "clock.set from \"std/clock\"",
+	"sleep_ms":         "clock.sleep_millis from \"std/clock\"",
+	"sleep_ns":         "clock.sleep_nanos from \"std/clock\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {
@@ -9906,23 +9908,9 @@ func (c *checker) checkUnsafeImpls(prog *ast.Program) {
 	}
 }
 
-type cellStore struct {
-	pos      ast.Position
-	name     string
-	decl     *ast.Var
-	declType ast.Type
-	valType  ast.Type
-}
-
 func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	c.current = fn
 	defer func() { c.current = nil }()
-	c.capturedVars = nil
-	c.cellStores = nil
-	defer func() {
-		c.capturedVars = nil
-		c.cellStores = nil
-	}()
 
 	if fn.Body == nil {
 		return
@@ -9976,40 +9964,6 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	if fn.Body != nil && !isVoidReturn(fn.ReturnType) && !c.funcBodyExits(fn.Body) {
 		c.errfCode(fn.P, "E052", "missing return: %q has return type %s but can fall off the end without returning a value", c.funcDisplayName(fn), fn.ReturnType.String())
 	}
-	c.checkCaptureCycleStores()
-}
-
-func (c *checker) checkCaptureCycleStores() {
-	for _, st := range c.cellStores {
-		if !c.capturedVars[st.decl] {
-			continue
-		}
-		if st.valType == nil {
-			continue
-		}
-		if !c.typeReachesFunc(st.valType, map[string]bool{}) {
-			continue
-		}
-		c.errfCode(st.pos, "E049",
-			"cannot assign a value of type %s to captured %s %q: a captured variable is shared by reference, so storing a value that can reach a closure would close a reference cycle the runtime cannot collect; keep the closure in a variable it does not capture",
-			st.valType, st.declType, st.name)
-	}
-}
-
-func (c *checker) freshLambdaCannotReach(v ast.Expr, decl *ast.Var, s *scope) bool {
-	lam, ok := v.(*ast.Lambda)
-	if !ok {
-		return false
-	}
-	for _, capture := range lam.Captures {
-		if s.lookupVarDecl(capture.Name) == decl {
-			return false
-		}
-		if c.typeReachesFunc(capture.Type, map[string]bool{}) {
-			return false
-		}
-	}
-	return true
 }
 
 func declArgs(params []string, args []ast.Type) map[string]ast.Type {
@@ -10021,71 +9975,6 @@ func declArgs(params []string, args []ast.Type) map[string]ast.Type {
 		sub[p] = args[i]
 	}
 	return sub
-}
-
-func (c *checker) typeReachesFunc(t ast.Type, seen map[string]bool) bool {
-	switch v := t.(type) {
-	case nil:
-		return false
-	case *ast.FuncType:
-		return true
-	case ast.DynTraitType, ast.ParamType, ast.SelfType, ast.ProjType:
-		return true
-	case ast.ArrayType:
-		return c.typeReachesFunc(v.Elem, seen)
-	case ast.SliceType:
-		return c.typeReachesFunc(v.Elem, seen)
-	case ast.StreamType:
-		return c.typeReachesFunc(v.Elem, seen)
-	case ast.TupleType:
-		for _, e := range v.Elems {
-			if c.typeReachesFunc(e, seen) {
-				return true
-			}
-		}
-		return false
-	case ast.StructType:
-		if seen[v.Name] {
-			return false
-		}
-		seen[v.Name] = true
-		for _, a := range v.Args {
-			if c.typeReachesFunc(a, seen) {
-				return true
-			}
-		}
-		if sd, ok := c.info.Structs[v.Name]; ok {
-			sub := declArgs(sd.TypeParams, v.Args)
-			for _, f := range sd.Fields {
-				if c.typeReachesFunc(substituteType(f.Type, sub), seen) {
-					return true
-				}
-			}
-		}
-		return false
-	case ast.EnumType:
-		if seen[v.Name] {
-			return false
-		}
-		seen[v.Name] = true
-		for _, a := range v.Args {
-			if c.typeReachesFunc(a, seen) {
-				return true
-			}
-		}
-		if ed, ok := c.info.Enums[v.Name]; ok {
-			sub := declArgs(ed.TypeParams, v.Args)
-			for _, variant := range ed.Variants {
-				for _, pt := range variant.Payloads {
-					if c.typeReachesFunc(substituteType(pt, sub), seen) {
-						return true
-					}
-				}
-			}
-		}
-		return false
-	}
-	return false
 }
 
 // fitsOpen reports whether `open` has a type parameter that nothing in
@@ -12979,6 +12868,9 @@ func (c *checker) indexAsType(e ast.Expr, params map[string]bool, s *scope) (ast
 		if x.Name == "str" {
 			return ast.StrType{}, true
 		}
+		if x.Name == "bool" {
+			return ast.BoolType{}, true
+		}
 		_, isStruct := c.info.Structs[x.Name]
 		_, isEnum := c.info.Enums[x.Name]
 		_, isResource := c.info.Resources[x.Name]
@@ -13592,10 +13484,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 					if decl := ent.scope.lookupVarDecl(n.Name); decl != nil {
 						c.noteLitIdent(n, t, decl)
-						if c.capturedVars == nil {
-							c.capturedVars = map[*ast.Var]bool{}
-						}
-						c.capturedVars[decl] = true
 					}
 					return t
 				}
@@ -15214,19 +15102,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.errfCode(id.Pos(), "E100",
 					"closure passed to `send` parameter %q assigns the captured variable %q: a worker has its own copy, so the write does not reach the variable",
 					pname, id.Name)
-			}
-			if ct, isCap := c.capturedType(id.Name, s); isCap && ast.IsPointerType(ct) {
-				c.errfCode(id.Pos(), "E049",
-					"cannot assign to captured %s %q: a reference-typed closure capture is read-only (it could close a reference cycle); return the new value from the closure instead",
-					ct, id.Name)
-			} else if decl := s.lookupVarDecl(id.Name); decl != nil && lt != nil && ast.IsPointerType(lt) && !c.freshLambdaCannotReach(n.Value, decl, s) {
-				c.cellStores = append(c.cellStores, cellStore{
-					pos:      id.Pos(),
-					name:     id.Name,
-					decl:     decl,
-					declType: lt,
-					valType:  rt,
-				})
 			}
 		}
 		return lt

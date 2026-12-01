@@ -1,22 +1,11 @@
 package e2e
 
 import (
-	"os"
 	"testing"
-
-	"github.com/jakechampion/lang/internal/testing/e2eharness"
-	"github.com/jakechampion/lang/internal/tools/literate"
 )
 
 func TestAndroidImmersiveRestoresBars(t *testing.T) {
-	raw, err := os.ReadFile(e2eharness.RepoPath("internal", "stdlib", "std", "android.fern.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	src, _, err := literate.Parse(string(raw)).Tangle()
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := androidSource(t)
 	// These entries call the same private function as the focus callback.
 	src += `
 pub function focus(activity: usize): void { apply_system_bars(activity); }

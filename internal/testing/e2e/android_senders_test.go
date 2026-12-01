@@ -1,25 +1,14 @@
 package e2e
 
 import (
-	"os"
 	"testing"
-
-	"github.com/jakechampion/lang/internal/testing/e2eharness"
-	"github.com/jakechampion/lang/internal/tools/literate"
 )
 
 // The loop keeps up to 8 senders. A callback finds the slot of a sender of
 // the live loop by its number, a freed slot takes the next sender, and the
 // number 0 is never a sender.
 func TestAndroidSenders(t *testing.T) {
-	raw, err := os.ReadFile(e2eharness.RepoPath("internal", "stdlib", "std", "android.fern.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	src, _, err := literate.Parse(string(raw)).Tangle()
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := androidSource(t)
 	src += `
 pub function sender_ctx(activity: usize): usize { return new_context(activity); }
 pub function add(ctx: usize, id: i64): i32 { return add_sender(ctx, id); }

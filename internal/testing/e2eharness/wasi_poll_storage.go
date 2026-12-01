@@ -46,7 +46,10 @@ func WasiPollCensusProbe(expr string) string {
 }`
 }
 
-func WasiPollDeadlineCases() []struct{ Name, Source string } {
+// WasiPollDeadlineCases reads the monotonic clock with the expression
+// monotonic. header holds the imports that the expression needs. The stdin
+// drivers of the compiler load no module, so they pass a builtin and no header.
+func WasiPollDeadlineCases(header, monotonic string) []struct{ Name, Source string } {
 	var cases []struct{ Name, Source string }
 	for _, tc := range []struct {
 		name      string
@@ -66,13 +69,13 @@ func WasiPollDeadlineCases() []struct{ Name, Source string } {
 		if tc.empty {
 			setup, cleanup = "let ps: i32[] = [];", ""
 		}
-		src := fmt.Sprintf(`function main(): i32 {
+		src := header + fmt.Sprintf(`function main(): i32 {
     let i: i32 = 0;
     while (i < 32) {
-        let before: i64 = monotonic_ns();
+        let before: i64 = %s;
         %s
         let result: i32 = poll(ps, %d);
-        let elapsed: i64 = monotonic_ns() - before;
+        let elapsed: i64 = %s - before;
         %s
         if (result != %d) { return 1; }
         let minimum: i64 = %d;
@@ -80,7 +83,7 @@ func WasiPollDeadlineCases() []struct{ Name, Source string } {
         i = i + 1;
     }
     return 0;
-}`, setup, tc.ms, cleanup, tc.want, tc.minimumNS)
+}`, monotonic, setup, tc.ms, monotonic, cleanup, tc.want, tc.minimumNS)
 		cases = append(cases, struct{ Name, Source string }{tc.name, src})
 	}
 	return cases

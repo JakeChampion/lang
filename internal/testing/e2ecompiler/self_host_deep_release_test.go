@@ -13,8 +13,10 @@ import (
 // Each loop builds data of depth 200,000, and no function of the program
 // recurses. The child that holds the depth is not the last child of its node:
 // it is the first element of an array, a value of a map, a field of a record
-// in an array, a field of a tuple, or the payload of an Option. The release
-// of each one must use a stack that does not grow with the depth.
+// in an array, a field of a tuple, or the payload of an Option. A @secret
+// record, a closure that holds a closure and a dyn value that holds a dyn
+// value drop through other helpers (#18157). The release of each one must
+// use a stack that does not grow with the depth.
 const deepReleaseProg = `import "core/map";
 
 enum Tree {
@@ -115,6 +117,74 @@ function keyed(n: i32): Keyed {
   return t;
 }
 
+@secret
+struct Key { bytes: u8[], next: Key[] }
+
+function keys(n: i32): Key {
+  let k = Key { bytes: [1u8], next: [] };
+  let i = 0;
+  while (i < n) {
+    k = Key { bytes: [2u8], next: [k, Key { bytes: [3u8], next: [] }] };
+    i += 1;
+  }
+  return k;
+}
+
+enum Node { Tip(i64), Fork(Node[], i64), Twin(Node, Node[]) }
+
+@secret
+struct Vault { root: Node, pin: i64 }
+
+function grow(n: i32): Node {
+  let t = Node.Tip(1i64);
+  let i = 0;
+  while (i < n) {
+    if (i % 2 == 0) {
+      t = Node.Fork([t, Node.Tip(2i64)], 3i64);
+    } else {
+      t = Node.Twin(t, [Node.Tip(4i64)]);
+    }
+    i += 1;
+  }
+  return t;
+}
+
+function chain(n: i32): () => i32 {
+  let f: () => i32 = () => 1;
+  let i = 0;
+  while (i < n) {
+    let g = f;
+    f = () => g() + 0;
+    i += 1;
+  }
+  return f;
+}
+
+trait Shape { function area(self: Self): i32; }
+
+struct Crate { inner: dyn Shape[], n: i32 }
+
+struct Dot { n: i32, tag: string }
+
+impl Shape for Crate { function area(self: Self): i32 { return self.n; } }
+
+impl Shape for Dot { function area(self: Self): i32 { return self.n; } }
+
+function nest(n: i32): dyn Shape {
+  let s: dyn Shape = Dot { n: 1, tag: "d" };
+  let i = 0;
+  while (i < n) {
+    s = Crate { inner: [s, Dot { n: 2, tag: "e" }], n: i };
+    i += 1;
+  }
+  return s;
+}
+
+function held(n: i32): i32 {
+  let f = chain(n);
+  return n;
+}
+
 function main(): i32 {
   let n = 200000;
   print(tag(tree(n, false)).to_string());
@@ -124,11 +194,15 @@ function main(): i32 {
   print(match (mixed(n)) { End(_) => 0, Both(_, _) => 1, Pair(_) => 2 }.to_string());
   print(match (opt(n)) { Nil => 0, Wrap(_, _) => 1 }.to_string());
   print(match (keyed(n)) { K(_) => 0, M(_, _) => 1 }.to_string());
+  print(keys(n).next.len().to_string());
+  print(Vault { root: grow(n), pin: 7i64 }.pin.to_string());
+  print(held(n).to_string());
+  print(nest(n).area().to_string());
   return 0;
 }
 `
 
-const deepReleaseWant = "1\n2\nn\n199999\n2\n1\n1\n"
+const deepReleaseWant = "1\n2\nn\n199999\n2\n1\n1\n2\n7\n200000\n199999\n"
 
 func deepReleaseRun(t *testing.T, label string, argv []string) {
 	t.Helper()
@@ -155,7 +229,7 @@ func deepReleaseRun(t *testing.T, label string, argv []string) {
 }
 
 // The release of deep data traps on wasm32 with `call stack exhausted` when
-// each level of the data uses a frame (#18144).
+// each level of the data uses a frame (#18144, #18157).
 func TestSelfHostDeepDataReleasesOnABoundedStack(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	dir := t.TempDir()

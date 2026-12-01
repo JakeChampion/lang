@@ -30,7 +30,7 @@ pub function main(): i32 {
     match (internet.step(q, now_ms())) {
       internet.Pending(next) => {
         q = next;
-        sleep_ms(5i64);
+        clock.sleep_millis(5i64);
       },
       internet.Done(reply, room) => {
         print(rooms.reply_line(reply).trim_end());

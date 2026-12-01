@@ -7,6 +7,7 @@ import "std/time";
 import "std/string";
 import "std/url";
 import "./oauth";
+import "std/clock";
 
 const API: string = "https://api.yotoplay.com";
 
@@ -765,7 +766,7 @@ function myo_transcode(token: string, upload: string): Result[json.JsonValue, Fa
         return Ok(media);
       }
     }
-    sleep_ms(1000i64);
+    clock.sleep_millis(1000i64);
   }
   return Err(failure("Yoto has not finished converting the audio. Try again later."));
 }

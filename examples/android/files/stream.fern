@@ -13,6 +13,7 @@ import "std/string";
 import "std/utf8";
 import "./open";
 import "./store";
+import "std/clock";
 
 // The most bytes of one read from the place of the file.
 pub const PIECE: i32 = 4194304;
@@ -103,7 +104,7 @@ pub function stop(port: i32, token: string): void {
   }
   if let Ok(sock) = net.connect(net.socket_addr(net.ipv4_loopback(), port)) {
     let sent = tcp_send_bytes(sock, ("GET /" + token + "/stop HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").bytes());
-    sleep_ms(100i64);
+    clock.sleep_millis(100i64);
     let closed = tcp_close(sock);
   }
 }

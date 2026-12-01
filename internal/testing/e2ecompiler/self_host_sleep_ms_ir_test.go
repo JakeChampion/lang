@@ -9,10 +9,14 @@ var sleepMsIRCases = []struct {
 	name, src string
 	exit      int
 }{
-	{"basic", `function main(): i32 { sleep_ms(1); return 5; }`, 5},
-	{"zero-noop", `function main(): i32 { sleep_ms(0); return 9; }`, 9},
-	{"negative-noop", `function main(): i32 { sleep_ms(0 - 3); return 4; }`, 4},
-	{"computed-arg", `function ms(): i32 { return 1; } function main(): i32 { sleep_ms(ms() as i64); return 7; }`, 7},
+	{"basic", `import "std/clock";
+function main(): i32 { clock.sleep_millis(1); return 5; }`, 5},
+	{"zero-noop", `import "std/clock";
+function main(): i32 { clock.sleep_millis(0); return 9; }`, 9},
+	{"negative-noop", `import "std/clock";
+function main(): i32 { clock.sleep_millis(0 - 3); return 4; }`, 4},
+	{"computed-arg", `import "std/clock";
+function ms(): i32 { return 1; } function main(): i32 { clock.sleep_millis(ms() as i64); return 7; }`, 7},
 }
 
 func TestSelfHostSleepMsIRX86_64(t *testing.T) {
@@ -52,7 +56,7 @@ func TestSelfHostSleepMsIRWasm(t *testing.T) {
 	const src = `import "std/clock";
 function main(): i32 {
     let t0: i64 = clock.monotonic_nanos();
-    sleep_ms(50);
+    clock.sleep_millis(50);
     let t1: i64 = clock.monotonic_nanos();
     let elapsed: i64 = t1 - t0;
     if (elapsed < 40000000) { return 1; }

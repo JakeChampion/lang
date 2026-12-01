@@ -314,7 +314,8 @@ func TestEnforceLogAndClockUniversal(t *testing.T) {
 		"eprint": `function main(): i32 { eprint("hi"); return 0; }`,
 		"clock": `import "std/clock";
 function main(): i32 { return (clock.unix_millis() as i32); }`,
-		"sleep": `function main(): i32 { sleep_ms(1); return 0; }`,
+		"sleep": `import "std/clock";
+function main(): i32 { clock.sleep_millis(1); return 0; }`,
 	}
 	for name, src := range srcs {
 		for _, target := range platforms.Targets() {

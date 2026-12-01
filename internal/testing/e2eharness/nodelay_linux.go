@@ -138,13 +138,14 @@ func CheckServeNoDelay(t *testing.T, cmd *exec.Cmd, addr string) {
 }
 
 func NetNoDelayProbe() string {
-	return `import "std/net";
+	return `import "std/clock";
+import "std/net";
 function main(): i32 {
     let Ok(ln) = net.listen_with(0, net.listen_options()) else { return 1; };
     let Ok(c) = net.connect(net.socket_addr(net.ipv4_loopback(), tcp_local_port(ln))) else { return 2; };
     let Ok(a) = net.accept(ln) else { return 3; };
     print("ready");
-    sleep_ms(60000 as i64);
+    clock.sleep_millis(60000 as i64);
     return 0;
 }
 `

@@ -4661,7 +4661,7 @@ function quiet_region(g: ssa.SFunc, at: i32[], own limit: i32[], bi: i32): i32[]
   if (limit[bi] != g.blocks[bi].insts.len()) {
     return limit;
   }
-  for which in 0..2 {
+  for which in 0..ssa.edge_count(g.blocks[bi].term) {
     let s = ssa.successor_id(g.blocks[bi].term, which);
     if (s < 0 || s >= at.len() || at[s] < 0 || s == g.entry) {
       continue;
