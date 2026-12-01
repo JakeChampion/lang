@@ -1,0 +1,882 @@
+import "std/string";
+import "./ast";
+import "./astbuild";
+import "./util";
+
+function dv_self_field(f: string): ast.Expr {
+  return astbuild.e_field_access(astbuild.e_ident("self"), f);
+}
+
+function dv_other_field(f: string): ast.Expr {
+  return astbuild.e_field_access(astbuild.e_ident("other"), f);
+}
+
+function dv_call0(recv: ast.Expr, m: string): ast.Expr {
+  let noargs: ast.Expr[] = [];
+  return astbuild.e_call(astbuild.e_field_access(recv, m), noargs);
+}
+
+pub function dv_call1(recv: ast.Expr, m: string, arg: ast.Expr): ast.Expr {
+  let args: ast.Expr[] = [arg];
+  return astbuild.e_call(astbuild.e_field_access(recv, m), args);
+}
+
+function synth_struct_display(sd: ast.StructDecl): ast.FuncDecl {
+  let expr = astbuild.e_string(sd.name + " {");
+  for i in 0..sd.fields.len() {
+    let sep = " ";
+    if (i > 0) {
+      sep = ", ";
+    }
+    expr = astbuild.e_binary("+", expr, astbuild.e_string(sep + sd.fields[i].name + ": "));
+    expr = astbuild.e_binary("+", expr, dv_call0(dv_self_field(sd.fields[i].name), "to_string"));
+  }
+  if (sd.fields.len() == 0) {
+    expr = astbuild.e_binary("+", expr, astbuild.e_string("}"));
+  } else {
+    expr = astbuild.e_binary("+", expr, astbuild.e_string(" }"));
+  }
+  let body: ast.Stmt[] = [astbuild.s_return(expr)];
+  let notp: string[] = [];
+  let noparams: ast.ParamDecl[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_string", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Display", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function dv_is_debug_scalar(t: string): boolean {
+  return t == "i32" || t == "i64" || t == "u8" || t == "u16" || t == "i16" || t == "u32" || t == "u64"
+    || t == "f32" || t == "f64" || t == "boolean";
+}
+
+function dv_debug_render(value: ast.Expr, t: string): ast.Expr {
+  if (t == "string") {
+    return astbuild.e_binary("+", astbuild.e_binary("+", astbuild.e_string("\""), value), astbuild.e_string("\""));
+  }
+  if (dv_is_debug_scalar(t)) {
+    return dv_call0(value, "to_string");
+  }
+  return dv_call0(value, "to_debug");
+}
+
+function synth_struct_debug(sd: ast.StructDecl): ast.FuncDecl {
+  let expr = astbuild.e_string(sd.name + " {");
+  for i in 0..sd.fields.len() {
+    let sep = " ";
+    if (i > 0) {
+      sep = ", ";
+    }
+    expr = astbuild.e_binary("+", expr, astbuild.e_string(sep + sd.fields[i].name + ": "));
+    expr = astbuild.e_binary("+", expr, dv_debug_render(dv_self_field(sd.fields[i].name), sd.fields[i].type_name));
+  }
+  if (sd.fields.len() == 0) {
+    expr = astbuild.e_binary("+", expr, astbuild.e_string("}"));
+  } else {
+    expr = astbuild.e_binary("+", expr, astbuild.e_string(" }"));
+  }
+  let body: ast.Stmt[] = [astbuild.s_return(expr)];
+  let notp: string[] = [];
+  let noparams: ast.ParamDecl[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_debug", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Debug", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function synth_struct_eq(sd: ast.StructDecl): ast.FuncDecl {
+  let expr = astbuild.e_bool(true);
+  for i in 0..sd.fields.len() {
+    let cm = dv_eq_expr(sd.fields[i].type_name, dv_self_field(sd.fields[i].name), dv_other_field(sd.fields[i].name));
+    if (i == 0) {
+      expr = cm;
+    } else {
+      expr = astbuild.e_binary("&&", expr, cm);
+    }
+  }
+  let body: ast.Stmt[] = [astbuild.s_return(expr)];
+  let notp: string[] = [];
+  let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "other", type_name: derived_self_type(sd), own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "eq", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "boolean", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Eq", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function synth_struct_ord(sd: ast.StructDecl): ast.FuncDecl {
+  let stmts: ast.Stmt[] = [];
+  for i in 0..sd.fields.len() {
+    let vn = "__c" + util.i32_to_string(i);
+    let cs = dv_cmp_stmts(vn, sd.fields[i].type_name, dv_self_field(sd.fields[i].name), dv_other_field(sd.fields[i].name));
+    for k in 0..cs.len() {
+      stmts = stmts.append(cs[k]);
+    }
+    let cond = astbuild.e_binary("!=", astbuild.e_ident(vn), astbuild.e_number("0", "", false));
+    let thenb: ast.Stmt[] = [astbuild.s_return(astbuild.e_ident(vn))];
+    let elseb: ast.Stmt[] = [];
+    stmts = stmts.append(astbuild.s_if(cond, thenb, elseb));
+  }
+  stmts = stmts.append(astbuild.s_return(astbuild.e_number("0", "", false)));
+  let notp: string[] = [];
+  let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "other", type_name: derived_self_type(sd), own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "cmp", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "i32", body: stmts, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Ord", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function synth_struct_hash(sd: ast.StructDecl): ast.FuncDecl {
+  let stmts: ast.Stmt[] = [astbuild.s_var("__h", "i32", astbuild.e_number("17", "", false))];
+  for i in 0..sd.fields.len() {
+    let fs = dv_hash_stmts("__h", sd.fields[i].type_name, dv_self_field(sd.fields[i].name), util.i32_to_string(i));
+    for k in 0..fs.len() {
+      stmts = stmts.append(fs[k]);
+    }
+  }
+  stmts = stmts.append(astbuild.s_return(astbuild.e_ident("__h")));
+  let notp: string[] = [];
+  let noparams: ast.ParamDecl[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "hash", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "i32", body: stmts, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Hash", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function synth_struct_json(sd: ast.StructDecl): ast.FuncDecl {
+  let expr = astbuild.e_string("{");
+  for i in 0..sd.fields.len() {
+    let sep = "";
+    if (i > 0) {
+      sep = ",";
+    }
+    expr = astbuild.e_binary("+", expr, astbuild.e_string(sep + "\"" + sd.fields[i].name + "\":"));
+    expr = astbuild.e_binary("+", expr, dv_call0(dv_self_field(sd.fields[i].name), "to_json"));
+  }
+  expr = astbuild.e_binary("+", expr, astbuild.e_string("}"));
+  let body: ast.Stmt[] = [astbuild.s_return(expr)];
+  let notp: string[] = [];
+  let noparams: ast.ParamDecl[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_json", receiver_name: "self", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Json", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+pub function fromjson_container(t: string): string {
+  if (t.len() > 2 && t.ends_with("[]")) {
+    return "array";
+  }
+  if (t.len() > 8 && t.starts_with("Option[") && t[t.len() - 1] == b']') {
+    return "option";
+  }
+  return "";
+}
+
+pub function fromjson_elem(t: string): string {
+  let c = fromjson_container(t);
+  if (c == "array") {
+    return slice_unchecked(t, 0, t.len() - 2).to_owned();
+  }
+  if (c == "option") {
+    return slice_unchecked(t, 7, t.len() - 1).to_owned();
+  }
+  return t;
+}
+
+function fj_value_name(json_alias: string): string {
+  if (json_alias == "v") {
+    return "__from_json_value";
+  }
+  return "v";
+}
+
+function fj_text_name(json_alias: string): string {
+  if (json_alias == "s") {
+    return "__from_json_text";
+  }
+  return "s";
+}
+
+function fj_local_prefix(json_alias: string): string {
+  if (json_alias.starts_with("__fj_")) {
+    return "__fja_";
+  }
+  return "__fj_";
+}
+
+function synth_from_json_value(json_alias: string, sd: ast.StructDecl): ast.FuncDecl {
+  let fnames: string[] = [];
+  let fvals: ast.Expr[] = [];
+  for k in 0..sd.fields.len() {
+    fnames = fnames.append(sd.fields[k].name);
+    fvals = fvals.append(astbuild.e_ident(fj_local_prefix(json_alias) + sd.fields[k].name));
+  }
+  let lit: ast.Expr = ast.ExprStructLit { type_name: sd.name, field_names: fnames, field_lines: [], field_cols: [], field_values: fvals, has_base: false, base: astbuild.e_unknown("no-base"), line: 0, col: 0, written: derived_self_type(sd), enum_owner: "" };
+  let body: ast.Stmt[] = [astbuild.s_return(astbuild.e_call(astbuild.e_ident("Ok"), [lit]))];
+  let fi = sd.fields.len() - 1;
+  while (fi >= 0) {
+    let fname = sd.fields[fi].name;
+    let fty = sd.fields[fi].type_name;
+    let value = fj_local_prefix(json_alias) + "v_" + fname;
+    let ebind = fj_local_prefix(json_alias) + "e_" + fname;
+    let getter = "from_json_field";
+    if (fromjson_container(fty) == "option") {
+      getter = "from_json_optional_field";
+    }
+    let at_err = astbuild.e_call(astbuild.e_ident("Err"), [fj_call(json_alias, "from_json_at", [astbuild.e_string(fname), astbuild.e_ident(ebind)])]);
+    let inner = astbuild.s_match(fromjson_decode(json_alias, fty, value), [fj_arm("Ok", fj_local_prefix(json_alias) + fname, body), fj_arm("Err", ebind, [astbuild.s_return(at_err)])]);
+    let outer_arms: ast.MatchArm[] = [fj_arm("Ok", value, [inner]), fj_arm("Err", ebind, [astbuild.s_return(astbuild.e_call(astbuild.e_ident("Err"), [astbuild.e_ident(ebind)]))])];
+    body = [astbuild.s_match(fj_call(json_alias, getter, [astbuild.e_ident(fj_value_name(json_alias)), astbuild.e_string(fname)]), outer_arms)];
+    fi -= 1;
+  }
+  let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: fj_value_name(json_alias), type_name: json_alias + ".JsonValue", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  let notp: string[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "from_json_value", receiver_name: "", receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "Result[" + derived_self_type(sd) + ", " + json_alias + ".JsonError]", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "FromJson", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function derived_self_type(sd: ast.StructDecl): string {
+  return applied_type(sd.name, sd.type_params);
+}
+
+function applied_type(name: string, type_params: string[]): string {
+  if (type_params.len() == 0) {
+    return name;
+  }
+  let tps = "";
+  for ti in 0..type_params.len() {
+    if (ti > 0) {
+      tps += ", ";
+    }
+    tps += type_params[ti];
+  }
+  return name + "[" + tps + "]";
+}
+
+function synth_from_json_text(json_alias: string, name: string, self_ty: string): ast.FuncDecl {
+  let call: ast.Expr = ast.ExprCall { callee: astbuild.e_field_access(astbuild.e_ident(json_alias), "decode"), args: [astbuild.e_ident(fj_text_name(json_alias))], line: 0, col: 0, type_args: [self_ty], ty: "" };
+  let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: fj_text_name(json_alias), type_name: "string", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  let notp: string[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "from_json", receiver_name: "", receiver_type: name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "Result[" + name + ", " + json_alias + ".JsonError]", body: [astbuild.s_return(call)], line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "FromJson", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function fromjson_decode(json_alias: string, t: string, value: string): ast.Expr {
+  let c = fromjson_container(t);
+  let reader = "from_json_elem";
+  if (c == "array") {
+    reader = "from_json_array";
+  }
+  if (c == "option") {
+    reader = "from_json_option";
+  }
+  return ast.ExprCall { callee: astbuild.e_field_access(astbuild.e_ident(json_alias), reader), args: [astbuild.e_ident(value)], line: 0, col: 0, type_args: [fromjson_elem(t)], ty: "" };
+}
+
+function fj_call(json_alias: string, f: string, args: ast.Expr[]): ast.Expr {
+  return astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(json_alias), f), args);
+}
+
+function fj_arm(variant: string, bind: string, body: ast.Stmt[]): ast.MatchArm {
+  return ast.MatchArm { pattern: astbuild.p_variant(variant, bind), body: body, line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false };
+}
+
+function fj_in(json_alias: string, variant: string, why: ast.Expr): ast.Stmt[] {
+  return [astbuild.s_return(astbuild.e_call(astbuild.e_ident("Err"), [fj_call(json_alias, "from_json_in", [astbuild.e_string(variant), why])]))];
+}
+
+function synth_enum_from_json_value(json_alias: string, ename: string, self_ty: string, variants: ast.StructDecl[]): ast.FuncDecl {
+  let stmts: ast.Stmt[] = [];
+  for v in variants {
+    stmts = stmts.append(astbuild.s_if(astbuild.e_binary("==", astbuild.e_ident(fj_local_prefix(json_alias) + "tag"), astbuild.e_string(v.name)), enum_from_json_variant(json_alias, v, self_ty), []));
+  }
+  stmts = stmts.append(astbuild.s_return(astbuild.e_call(astbuild.e_ident("Err"), [fj_call(json_alias, "from_json_unknown_variant", [astbuild.e_ident(fj_local_prefix(json_alias) + "tag")])])));
+  let arms: ast.MatchArm[] = [fj_arm("Ok", fj_local_prefix(json_alias) + "tag", stmts), fj_arm("Err", fj_local_prefix(json_alias) + "e", [astbuild.s_return(astbuild.e_call(astbuild.e_ident("Err"), [astbuild.e_ident(fj_local_prefix(json_alias) + "e")]))])];
+  let body: ast.Stmt[] = [astbuild.s_match(fj_call(json_alias, "from_json_variant", [astbuild.e_ident(fj_value_name(json_alias))]), arms), astbuild.s_return(astbuild.e_call(astbuild.e_ident("Err"), [fj_call(json_alias, "error", [astbuild.e_string("")])]))];
+  let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: fj_value_name(json_alias), type_name: json_alias + ".JsonValue", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  let notp: string[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "from_json_value", receiver_name: "", receiver_type: ename, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "Result[" + self_ty + ", " + json_alias + ".JsonError]", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "FromJson", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function enum_from_json_variant(json_alias: string, v: ast.StructDecl, self_ty: string): ast.Stmt[] {
+  let value = astbuild.e_ident(v.name);
+  if (v.fields.len() > 0) {
+    let args: ast.Expr[] = [];
+    for a in 0..v.fields.len() {
+      args = args.append(astbuild.e_ident(fj_local_prefix(json_alias) + v.name + "_" + util.i32_to_string(a)));
+    }
+    value = astbuild.e_call(astbuild.e_ident(v.name), args);
+  }
+  let body: ast.Stmt[] = [astbuild.s_var(fj_local_prefix(json_alias) + "r", self_ty, value), astbuild.s_return(astbuild.e_call(astbuild.e_ident("Ok"), [astbuild.e_ident(fj_local_prefix(json_alias) + "r")]))];
+  let k = v.fields.len() - 1;
+  while (k >= 0) {
+    body = enum_from_json_payload(json_alias, v, k, body);
+    k -= 1;
+  }
+  return body;
+}
+
+function enum_from_json_payload(json_alias: string, v: ast.StructDecl, k: i32, body: ast.Stmt[]): ast.Stmt[] {
+  let n = v.fields.len();
+  let pt = v.fields[k].type_name;
+  let tag = v.name + "_" + util.i32_to_string(k);
+  let value = fj_local_prefix(json_alias) + "v_" + tag;
+  let ebind = fj_local_prefix(json_alias) + "e_" + tag;
+  let optional = "";
+  if (fromjson_container(pt) == "option") {
+    optional = "optional_";
+  }
+  let payload = fj_call(json_alias, "from_json_payload", [astbuild.e_ident(fj_value_name(json_alias))]);
+  let why = astbuild.e_ident(ebind);
+  let get = fj_call(json_alias, "from_json_" + optional + "item", [payload, astbuild.e_number(util.i32_to_string(k), "", false), astbuild.e_number(util.i32_to_string(n), "", false)]);
+  if (v.variant_field_names.len() == n) {
+    let fname = v.variant_field_names[k];
+    get = fj_call(json_alias, "from_json_" + optional + "field", [payload, astbuild.e_string(fname)]);
+    why = fj_call(json_alias, "from_json_at", [astbuild.e_string(fname), why]);
+  } else if (n > 1) {
+    why = fj_call(json_alias, "from_json_index", [astbuild.e_number(util.i32_to_string(k), "", false), why]);
+  }
+  let inner = astbuild.s_match(fromjson_decode(json_alias, pt, value), [fj_arm("Ok", fj_local_prefix(json_alias) + tag, body), fj_arm("Err", ebind, fj_in(json_alias, v.name, why))]);
+  return [astbuild.s_match(get, [fj_arm("Ok", value, [inner]), fj_arm("Err", ebind, fj_in(json_alias, v.name, astbuild.e_ident(ebind)))])];
+}
+
+function synth_enum_display(ename: string, variants: ast.StructDecl[]): ast.FuncDecl {
+  let arms: ast.MatchArm[] = [];
+  for i in 0..variants.len() {
+    let v = variants[i];
+    if (v.fields.len() > 0) {
+      let named = v.variant_field_names.len() == v.fields.len();
+      let e = astbuild.e_string(v.name + "(");
+      if (named) {
+        e = astbuild.e_string(v.name + " { ");
+      }
+      for dj in 0..v.fields.len() {
+        if (dj > 0) {
+          e = astbuild.e_binary("+", e, astbuild.e_string(", "));
+        }
+        if (named) {
+          e = astbuild.e_binary("+", e, astbuild.e_string(v.variant_field_names[dj] + ": "));
+        }
+        e = astbuild.e_binary("+", e, dv_call0(astbuild.e_ident("__p" + util.i32_to_string(dj)), "to_string"));
+      }
+      if (named) {
+        e = astbuild.e_binary("+", e, astbuild.e_string(" }"));
+      } else {
+        e = astbuild.e_binary("+", e, astbuild.e_string(")"));
+      }
+      arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(v.name, "__p", v.fields.len()), body: [astbuild.s_return(e)], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+    } else {
+      arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant(v.name, ""), body: [astbuild.s_return(astbuild.e_string(v.name))], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+    }
+  }
+  let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_string(""))];
+  let notp: string[] = [];
+  let noparams: ast.ParamDecl[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_string", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Display", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function synth_enum_debug(ename: string, variants: ast.StructDecl[]): ast.FuncDecl {
+  let arms: ast.MatchArm[] = [];
+  for i in 0..variants.len() {
+    let v = variants[i];
+    if (v.fields.len() > 0) {
+      let e = astbuild.e_string(v.name + "(");
+      for dj in 0..v.fields.len() {
+        if (dj > 0) {
+          e = astbuild.e_binary("+", e, astbuild.e_string(", "));
+        }
+        e = astbuild.e_binary("+", e, dv_debug_render(astbuild.e_ident("__p" + util.i32_to_string(dj)), v.fields[dj].type_name));
+      }
+      e = astbuild.e_binary("+", e, astbuild.e_string(")"));
+      arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(v.name, "__p", v.fields.len()), body: [astbuild.s_return(e)], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+    } else {
+      arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant(v.name, ""), body: [astbuild.s_return(astbuild.e_string(v.name))], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+    }
+  }
+  let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_string(""))];
+  let notp: string[] = [];
+  let noparams: ast.ParamDecl[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_debug", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Debug", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function synth_enum_eq(ename: string, self_ty: string, variants: ast.StructDecl[]): ast.FuncDecl {
+  let arms: ast.MatchArm[] = [];
+  for i in 0..variants.len() {
+    let v = variants[i];
+    let inner: ast.MatchArm[] = [];
+    if (v.fields.len() > 0) {
+      let eqx = dv_eq_expr(v.fields[0].type_name, astbuild.e_ident("__s0"), astbuild.e_ident("__o0"));
+      for qj in 1..v.fields.len() {
+        eqx = astbuild.e_binary("&&", eqx, dv_eq_expr(v.fields[qj].type_name, astbuild.e_ident("__s" + util.i32_to_string(qj)), astbuild.e_ident("__o" + util.i32_to_string(qj))));
+      }
+      inner = inner.append(ast.MatchArm { pattern: astbuild.p_variant_n(v.name, "__o", v.fields.len()), body: [astbuild.s_return(eqx)], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+      inner = inner.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: [astbuild.s_return(astbuild.e_bool(false))], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+      arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(v.name, "__s", v.fields.len()), body: [astbuild.s_match(astbuild.e_ident("other"), inner)], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+    } else {
+      inner = inner.append(ast.MatchArm { pattern: astbuild.p_variant(v.name, ""), body: [astbuild.s_return(astbuild.e_bool(true))], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+      inner = inner.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: [astbuild.s_return(astbuild.e_bool(false))], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+      arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant(v.name, ""), body: [astbuild.s_match(astbuild.e_ident("other"), inner)], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+    }
+  }
+  let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_bool(false))];
+  let notp: string[] = [];
+  let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "other", type_name: self_ty, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "eq", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "boolean", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Eq", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function synth_enum_ord(ename: string, self_ty: string, variants: ast.StructDecl[]): ast.FuncDecl {
+  let arms: ast.MatchArm[] = [];
+  for i in 0..variants.len() {
+    let vi = variants[i];
+    let inner: ast.MatchArm[] = [];
+    for j in 0..variants.len() {
+      let vj = variants[j];
+      let obn = vj.fields.len();
+      let ibody: ast.Stmt[] = [];
+      if (j < i) {
+        ibody = [astbuild.s_return(astbuild.e_number("1", "", false))];
+      } else {
+        if (j > i) {
+          ibody = [astbuild.s_return(astbuild.e_binary("-", astbuild.e_number("0", "", false), astbuild.e_number("1", "", false)))];
+        } else {
+          if (vi.fields.len() > 0) {
+            let cstmts: ast.Stmt[] = [];
+            let emptyb: ast.Stmt[] = [];
+            for cj in 0..vi.fields.len() {
+              let cn = "__c" + util.i32_to_string(cj);
+              let cs1 = dv_cmp_stmts(cn, vi.fields[cj].type_name, astbuild.e_ident("__s" + util.i32_to_string(cj)), astbuild.e_ident("__o" + util.i32_to_string(cj)));
+              for ck in 0..cs1.len() {
+                cstmts = cstmts.append(cs1[ck]);
+              }
+              cstmts = cstmts.append(astbuild.s_if(astbuild.e_binary("!=", astbuild.e_ident(cn), astbuild.e_number("0", "", false)), [astbuild.s_return(astbuild.e_ident(cn))], emptyb));
+            }
+            cstmts = cstmts.append(astbuild.s_return(astbuild.e_number("0", "", false)));
+            ibody = cstmts;
+          } else {
+            ibody = [astbuild.s_return(astbuild.e_number("0", "", false))];
+          }
+        }
+      }
+      inner = inner.append(ast.MatchArm { pattern: astbuild.p_variant_n(vj.name, "__o", obn), body: ibody, line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+    }
+    arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(vi.name, "__s", vi.fields.len()), body: [astbuild.s_match(astbuild.e_ident("other"), inner)], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+  }
+  let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_number("0", "", false))];
+  let notp: string[] = [];
+  let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "other", type_name: self_ty, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "cmp", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "i32", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Ord", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function synth_enum_hash(ename: string, variants: ast.StructDecl[]): ast.FuncDecl {
+  let arms: ast.MatchArm[] = [];
+  for i in 0..variants.len() {
+    let v = variants[i];
+    let stmts: ast.Stmt[] = [astbuild.s_var("__h", "i32", astbuild.e_number(util.i32_to_string(17 + i), "", false))];
+    for hj in 0..v.fields.len() {
+      let fs = dv_hash_stmts("__h", v.fields[hj].type_name, astbuild.e_ident("__p" + util.i32_to_string(hj)), util.i32_to_string(i) + "_" + util.i32_to_string(hj));
+      for k in 0..fs.len() {
+        stmts = stmts.append(fs[k]);
+      }
+    }
+    stmts = stmts.append(astbuild.s_return(astbuild.e_ident("__h")));
+    arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(v.name, "__p", v.fields.len()), body: stmts, line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+  }
+  let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_number("0", "", false))];
+  let notp: string[] = [];
+  let noparams: ast.ParamDecl[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "hash", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "i32", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Hash", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function synth_enum_json(ename: string, variants: ast.StructDecl[]): ast.FuncDecl {
+  let arms: ast.MatchArm[] = [];
+  for i in 0..variants.len() {
+    let v = variants[i];
+    if (v.fields.len() > 0) {
+      let e = astbuild.e_binary("+", astbuild.e_string("{\"" + v.name + "\":"), enum_json_payloads(v));
+      e = astbuild.e_binary("+", e, astbuild.e_string("}"));
+      arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(v.name, "__p", v.fields.len()), body: [astbuild.s_return(e)], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+    } else {
+      arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant(v.name, ""), body: [astbuild.s_return(astbuild.e_string("\"" + v.name + "\""))], line: 0, col: 0, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+    }
+  }
+  let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_string(""))];
+  let notp: string[] = [];
+  let noparams: ast.ParamDecl[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "to_json", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: "string", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Json", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+function enum_json_payloads(v: ast.StructDecl): ast.Expr {
+  let named = v.variant_field_names.len() == v.fields.len();
+  let open = "[";
+  let close = "]";
+  if (named) {
+    open = "{";
+    close = "}";
+  } else if (v.fields.len() == 1) {
+    open = "";
+    close = "";
+  }
+  let e = astbuild.e_string(open);
+  for pj in 0..v.fields.len() {
+    let sep = "";
+    if (pj > 0) {
+      sep = ",";
+    }
+    if (named) {
+      sep = sep + "\"" + v.variant_field_names[pj] + "\":";
+    }
+    e = astbuild.e_binary("+", e, astbuild.e_string(sep));
+    e = astbuild.e_binary("+", e, dv_call0(astbuild.e_ident("__p" + util.i32_to_string(pj)), "to_json"));
+  }
+  return astbuild.e_binary("+", e, astbuild.e_string(close));
+}
+
+function enum_default_derivable(variants: ast.StructDecl[]): boolean {
+  if (variants.len() == 0) {
+    return false;
+  }
+  let v0 = variants[0];
+  for i in 0..v0.fields.len() {
+    if (!dv_default_derivable(v0.fields[i].type_name)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function synth_enum_default(ename: string, type_params: string[], variants: ast.StructDecl[]): ast.FuncDecl {
+  let v0 = variants[0];
+  let value = astbuild.e_ident(v0.name);
+  if (v0.fields.len() > 0) {
+    let args: ast.Expr[] = [];
+    for i in 0..v0.fields.len() {
+      args = args.append(dv_default_expr(v0.fields[i].type_name));
+    }
+    value = astbuild.e_call(astbuild.e_ident(v0.name), args);
+  }
+  let body: ast.Stmt[] = [astbuild.s_return(value)];
+  let notp: string[] = [];
+  let noparams: ast.ParamDecl[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "default", receiver_name: "", receiver_type: ename, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: applied_type(ename, type_params), body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Default", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+// The derived methods of an enum, added to funcs. variants holds the declared
+// variants with each view type erased. kinds holds the simple trait names.
+pub function synth_enum_derives(ename: string, type_params: string[], declared: ast.StructDecl[], variants: ast.StructDecl[], kinds: string[], funcs: ast.FuncDecl[], json_alias: string): ast.FuncDecl[] {
+  for kind in kinds {
+    if (kind == "Display") {
+      funcs = funcs.append(synth_enum_display(ename, variants));
+    }
+    if (kind == "Debug") {
+      funcs = funcs.append(synth_enum_debug(ename, variants));
+    }
+    if (kind == "Eq") {
+      funcs = funcs.append(synth_enum_eq(ename, applied_type(ename, type_params), variants));
+    }
+    if (kind == "Ord") {
+      funcs = funcs.append(synth_enum_ord(ename, applied_type(ename, type_params), variants));
+    }
+    if (kind == "Hash") {
+      funcs = funcs.append(synth_enum_hash(ename, variants));
+    }
+    funcs = synth_enum_json_derive(kind, ename, type_params, variants, funcs, json_alias);
+    if (kind == "Default") {
+      if (enum_default_derivable(declared)) {
+        funcs = funcs.append(synth_enum_default(ename, type_params, variants));
+      }
+    }
+  }
+  return funcs;
+}
+
+function synth_enum_json_derive(kind: string, ename: string, type_params: string[], variants: ast.StructDecl[], funcs: ast.FuncDecl[], json_alias: string): ast.FuncDecl[] {
+  if (kind == "Json") {
+    return funcs.append(synth_enum_json(ename, variants));
+  }
+  if (kind == "FromJson" && json_alias.len() > 0) {
+    let self_ty = applied_type(ename, type_params);
+    return funcs.append(synth_enum_from_json_value(json_alias, ename, self_ty, variants)).append(synth_from_json_text(json_alias, ename, self_ty));
+  }
+  return funcs;
+}
+
+function dv_default_derivable(t: string): boolean {
+  if (dv_is_scalar(t)) {
+    return true;
+  }
+  if (t.len() == 0 || t == "str") {
+    return false;
+  }
+  for i in 0..t.len() {
+    let c = t[i] as i32;
+    if (c == 91 || c == 93 || c == 40 || c == 41 || c == 44 || c == 32) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function dv_eq_expr(ty: string, lhs: ast.Expr, rhs: ast.Expr): ast.Expr {
+  if (dv_is_scalar(ty)) {
+    return astbuild.e_binary("==", lhs, rhs);
+  }
+  return dv_call1(lhs, "eq", rhs);
+}
+
+function dv_cmp_stmts(vn: string, ty: string, lhs: ast.Expr, rhs: ast.Expr): ast.Stmt[] {
+  if (dv_is_num_scalar(ty) || ty == "string") {
+    let neg1 = astbuild.e_binary("-", astbuild.e_number("0", "", false), astbuild.e_number("1", "", false));
+    let out: ast.Stmt[] = [astbuild.s_var(vn, "i32", astbuild.e_number("0", "", false))];
+    out = out.append(astbuild.s_if(astbuild.e_binary("<", lhs, rhs), [astbuild.s_assign(vn, neg1)], []));
+    out = out.append(astbuild.s_if(astbuild.e_binary(">", lhs, rhs), [astbuild.s_assign(vn, astbuild.e_number("1", "", false))], []));
+    return out;
+  }
+  return [astbuild.s_var(vn, "i32", dv_call1(lhs, "cmp", rhs))];
+}
+
+function dv_hash_stmts(hv: string, ty: string, recv: ast.Expr, sfx: string): ast.Stmt[] {
+  let mul = astbuild.e_binary("*", astbuild.e_ident(hv), astbuild.e_number("31", "", false));
+  if (ty == "string") {
+    let iv = "__hsi" + sfx;
+    let body: ast.Stmt[] = [astbuild.s_assign(hv, astbuild.e_binary(
+      "+",
+      astbuild.e_binary("*", astbuild.e_ident(hv), astbuild.e_number("31", "", false)),
+      astbuild.e_cast("i32", astbuild.e_index(recv, astbuild.e_ident(iv), 0, 0)),
+    ))];
+    body = body.append(astbuild.s_assign(iv, astbuild.e_binary("+", astbuild.e_ident(iv), astbuild.e_number("1", "", false))));
+    let out: ast.Stmt[] = [astbuild.s_assign(hv, mul)];
+    out = out.append(astbuild.s_var(iv, "i32", astbuild.e_number("0", "", false)));
+    out = out.append(astbuild.s_while(astbuild.e_binary("<", astbuild.e_ident(iv), dv_call0(recv, "len")), body));
+    return out;
+  }
+  if (ty == "boolean") {
+    let t: ast.Stmt[] = [astbuild.s_assign(hv, astbuild.e_binary("+", astbuild.e_ident(hv), astbuild.e_number("1", "", false)))];
+    return [astbuild.s_assign(hv, mul), astbuild.s_if(recv, t, [])];
+  }
+  if (dv_is_num_scalar(ty)) {
+    let v = recv;
+    if (ty != "i32") {
+      v = astbuild.e_cast("i32", recv);
+    }
+    return [astbuild.s_assign(hv, astbuild.e_binary("+", mul, v))];
+  }
+  return [astbuild.s_assign(hv, astbuild.e_binary("+", mul, dv_call0(recv, "hash")))];
+}
+
+function struct_default_derivable(sd: ast.StructDecl): boolean {
+  for i in 0..sd.fields.len() {
+    if (!dv_default_derivable(sd.fields[i].type_name)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function synth_struct_default(sd: ast.StructDecl): ast.FuncDecl {
+  let fnames: string[] = [];
+  let fvals: ast.Expr[] = [];
+  for i in 0..sd.fields.len() {
+    fnames = fnames.append(sd.fields[i].name);
+    fvals = fvals.append(dv_default_expr(sd.fields[i].type_name));
+  }
+  let lit = astbuild.e_struct_lit(sd.name, fnames, [], [], fvals, 0, 0);
+  let body: ast.Stmt[] = [astbuild.s_return(lit)];
+  let notp: string[] = [];
+  let noparams: ast.ParamDecl[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "default", receiver_name: "", receiver_type: sd.name, receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: derived_self_type(sd), body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Default", dyn_traits: [], streams: [], is_unsafe: false };
+}
+
+// The size in bytes of a field type in a C struct, which is also its
+// alignment, or 0 when the type has no C form.
+pub function clayout_width(t: string): i32 {
+  if (t == "u8") {
+    return 1;
+  }
+  if (t == "i32" || t == "u32" || t == "f32") {
+    return 4;
+  }
+  if (t == "i64" || t == "u64" || t == "usize" || t == "f64") {
+    return 8;
+  }
+  return 0;
+}
+
+function clayout_round(n: i32, align: i32): i32 {
+  return (n + align - 1) / align * align;
+}
+
+// The C offset of each field of `sd`, and then the size of the struct. The
+// size rounds up to the largest alignment of a field.
+pub function clayout_offsets(sd: ast.StructDecl): i32[] {
+  let out: i32[] = [];
+  let off = 0;
+  let align = 1;
+  for f in sd.fields {
+    let w = clayout_width(f.type_name);
+    off = clayout_round(off, w);
+    out = out.append(off);
+    off += w;
+    align = align.max(w);
+  }
+  return out.append(clayout_round(off, align));
+}
+
+pub function struct_clayout_derivable(sd: ast.StructDecl): boolean {
+  if (sd.type_params.len() > 0) {
+    return false;
+  }
+  for f in sd.fields {
+    if (clayout_width(f.type_name) == 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function cl_addr(off: i32): ast.Expr {
+  if (off == 0) {
+    return astbuild.e_ident("p");
+  }
+  return astbuild.e_binary("+", astbuild.e_ident("p"), astbuild.e_number(util.i32_to_string(off), "usize", false));
+}
+
+function cl_call(name: string, args: ast.Expr[]): ast.Expr {
+  return astbuild.e_call(astbuild.e_ident(name), args);
+}
+
+// The value of type `t` at the address `addr`.
+function cl_load(t: string, addr: ast.Expr): ast.Expr {
+  return match (t) {
+    "u8" => astbuild.e_cast("u8", cl_call("__load_u8", [addr])),
+    "i32" => cl_call("__load_i32", [addr]),
+    "u32" => astbuild.e_cast("u32", cl_call("__load_i32", [addr])),
+    "f32" => cl_call("f32_from_bits", [cl_call("__load_i32", [addr])]),
+    "i64" => cl_call("__load_i64", [addr]),
+    "u64" => astbuild.e_cast("u64", cl_call("__load_i64", [addr])),
+    "f64" => cl_call("f64_from_bits", [cl_call("__load_i64", [addr])]),
+    _ => cl_call("__load_ptr", [addr]),
+  };
+}
+
+// The statement that writes `v` of type `t` at the address `addr`.
+function cl_store(t: string, addr: ast.Expr, v: ast.Expr): ast.Stmt {
+  if (t == "u8" || t == "u32") {
+    let name = "__store_i32";
+    if (t == "u8") {
+      name = "__store_u8";
+    }
+    return astbuild.s_expr(cl_call(name, [addr, astbuild.e_cast("i32", v)]));
+  }
+  if (t == "i32") {
+    return astbuild.s_expr(cl_call("__store_i32", [addr, v]));
+  }
+  if (t == "f32") {
+    return astbuild.s_expr(cl_call("__store_i32", [addr, cl_call("f32_bits", [v])]));
+  }
+  if (t == "i64") {
+    return astbuild.s_expr(cl_call("__store_i64", [addr, v]));
+  }
+  if (t == "u64") {
+    return astbuild.s_expr(cl_call("__store_i64", [addr, astbuild.e_cast("i64", v)]));
+  }
+  if (t == "f64") {
+    return astbuild.s_expr(cl_call("__store_i64", [addr, cl_call("f64_bits", [v])]));
+  }
+  return astbuild.s_expr(cl_call("__store_ptr", [addr, v]));
+}
+
+function cl_param(name: string, type_name: string): ast.ParamDecl {
+  return ast.ParamDecl { recv: false, name: name, type_name: type_name, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
+}
+
+function cl_func(sd: ast.StructDecl, name: string, receiver: string, params: ast.ParamDecl[], ret: string, body: ast.Stmt[], unsafe_body: boolean, impl_trait: string): ast.FuncDecl {
+  let stmts = body;
+  if (unsafe_body) {
+    stmts = [astbuild.s_if_tagged(body, "unsafe")];
+  }
+  let notp: string[] = [];
+  return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver, receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: ret, body: stmts, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: impl_trait, dyn_traits: [], streams: [], is_unsafe: unsafe_body };
+}
+
+// The functions of @derive(CLayout): `c_size`, the unsafe `c_load` and
+// `c_store` of the whole struct, and for each field F its `c_offset_F` and an
+// unsafe `c_load_F` and `c_store_F`.
+function synth_struct_clayout(sd: ast.StructDecl, funcs: ast.FuncDecl[]): ast.FuncDecl[] {
+  let offs = clayout_offsets(sd);
+  let noparams: ast.ParamDecl[] = [];
+  let size = astbuild.e_number(util.i32_to_string(offs[sd.fields.len()]), "usize", false);
+  funcs = funcs.append(cl_func(sd, "c_size", "", noparams, "usize", [astbuild.s_return(size)], false, "CLayout"));
+  let fnames: string[] = [];
+  let fvals: ast.Expr[] = [];
+  let stores: ast.Stmt[] = [];
+  for i in 0..sd.fields.len() {
+    let f = sd.fields[i];
+    fnames = fnames.append(f.name);
+    fvals = fvals.append(cl_load(f.type_name, cl_addr(offs[i])));
+    stores = stores.append(cl_store(f.type_name, cl_addr(offs[i]), dv_self_field(f.name)));
+    funcs = funcs.append(cl_func(sd, "c_offset_" + f.name, "", noparams, "usize", [astbuild.s_return(astbuild.e_number(util.i32_to_string(offs[i]), "usize", false))], false, ""));
+    funcs = funcs.append(cl_func(sd, "c_load_" + f.name, "", [cl_param("p", "usize")], f.type_name, [astbuild.s_return(cl_load(f.type_name, cl_addr(offs[i])))], true, ""));
+    funcs = funcs.append(cl_func(sd, "c_store_" + f.name, "", [cl_param("p", "usize"), cl_param("v", f.type_name)], "void", [cl_store(f.type_name, cl_addr(offs[i]), astbuild.e_ident("v"))], true, ""));
+  }
+  let lit = astbuild.e_struct_lit(sd.name, fnames, [], [], fvals, 0, 0);
+  funcs = funcs.append(cl_func(sd, "c_load", "", [cl_param("p", "usize")], sd.name, [astbuild.s_return(lit)], true, "CLayout"));
+  return funcs.append(cl_func(sd, "c_store", "self", [cl_param("p", "usize")], "void", stores, true, "CLayout"));
+}
+
+// The derived methods of a struct, added to funcs. sd is the declared struct
+// with each view type erased. kinds holds the simple trait names.
+pub function synth_derives(declared: ast.StructDecl, sd: ast.StructDecl, kinds: string[], funcs: ast.FuncDecl[], json_alias: string): ast.FuncDecl[] {
+  for kind in kinds {
+    if (kind == "Display") {
+      funcs = funcs.append(synth_struct_display(sd));
+    }
+    if (kind == "Debug") {
+      funcs = funcs.append(synth_struct_debug(sd));
+    }
+    if (kind == "Eq") {
+      funcs = funcs.append(synth_struct_eq(sd));
+    }
+    if (kind == "Ord") {
+      funcs = funcs.append(synth_struct_ord(sd));
+    }
+    if (kind == "Hash") {
+      funcs = funcs.append(synth_struct_hash(sd));
+    }
+    if (kind == "Json") {
+      funcs = funcs.append(synth_struct_json(sd));
+    }
+    if (kind == "FromJson" && json_alias.len() > 0) {
+      funcs = funcs.append(synth_from_json_value(json_alias, sd));
+      funcs = funcs.append(synth_from_json_text(json_alias, sd.name, derived_self_type(sd)));
+    }
+    if (kind == "Default") {
+      if (struct_default_derivable(declared)) {
+        funcs = funcs.append(synth_struct_default(sd));
+      }
+    }
+    if (kind == "CLayout" && struct_clayout_derivable(declared)) {
+      funcs = synth_struct_clayout(declared, funcs);
+    }
+  }
+  return funcs;
+}
+
+pub function dv_is_scalar(t: string): boolean {
+  return t == "i32" || t == "i64" || t == "u8" || t == "u16" || t == "i16" || t == "u32" || t == "u64"
+    || t == "f32" || t == "f64" || t == "boolean" || t == "string";
+}
+
+pub function dv_default_expr(t: string): ast.Expr {
+  if (t == "string") {
+    return astbuild.e_string("");
+  }
+  if (t == "boolean") {
+    return astbuild.e_bool(false);
+  }
+  if (t == "f32" || t == "f64") {
+    return astbuild.e_number("0.0", t, true);
+  }
+  if (dv_is_scalar(t)) {
+    return astbuild.e_number("0", t, false);
+  }
+  let noargs: ast.Expr[] = [];
+  return astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(t), "default"), noargs);
+}
+
+pub function dv_is_num_scalar(t: string): boolean {
+  return t == "i32" || t == "i64" || t == "u32" || t == "u64"
+    || t == "f32" || t == "f64";
+}
+
+pub function dv_num_identity_expr(t: string, one: boolean): ast.Expr {
+  if (t == "f32" || t == "f64") {
+    if (one) {
+      return astbuild.e_number("1.0", t, true);
+    }
+    return astbuild.e_number("0.0", t, true);
+  }
+  if (one) {
+    return astbuild.e_number("1", t, false);
+  }
+  return astbuild.e_number("0", t, false);
+}

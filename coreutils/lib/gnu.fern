@@ -369,7 +369,7 @@ pub function parse_number(s: string): (u64, i32) {
   return parse_count(s, false, false);
 }
 
-pub function is_unit_suffix(c: i32, mega: boolean): boolean {
+function is_unit_suffix(c: i32, mega: boolean): boolean {
   return c == 98 || suffix_power(c) > 0 || mega && c == 109;
 }
 
@@ -383,7 +383,7 @@ pub function count_overflow(status: i32): boolean {
 
 // The multiplier of the unit suffix that is the rest of `s` from `at`. The
 // status is 0, 3 for a multiplier above u64, or 4 for an invalid suffix.
-pub function unit_multiplier(s: string, at: i32, mega: boolean): (u64, i32) {
+function unit_multiplier(s: string, at: i32, mega: boolean): (u64, i32) {
   let i = at;
   if (i >= s.len()) {
     return (1 as u64, 0);
@@ -1539,6 +1539,15 @@ pub function (g: Getopt) after_dashdash(): boolean {
 }
 
 pub function (g: Getopt) index(): i32 {
+  return g.i;
+}
+
+// The value of glibc's optind before the next scan: the argument that holds
+// the rest of a cluster, or the first argument not yet read.
+pub function (g: Getopt) scan_index(): i32 {
+  if (g.cluster.len() > 0) {
+    return g.i - 1;
+  }
   return g.i;
 }
 
