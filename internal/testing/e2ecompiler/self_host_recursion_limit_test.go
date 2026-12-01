@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -93,5 +94,52 @@ func TestSelfHostREPLRecursionLimit(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err != nil || string(out) != want {
 		t.Errorf("%v\n--- got ---\n%s\n--- want ---\n%s", err, out, want)
+	}
+}
+
+// Each call of this recursion holds more native frames than the smallest
+// shape: a match arm, a loop and an array literal lie between two calls.
+const deepCallSrc = `enum Step { Go(i32), Stop }
+function down(n: i32): i32 {
+  let s = if (n == 0) { Step.Stop } else { Step.Go(n) };
+  match (s) {
+    Go(k) => {
+      let t = 0;
+      for i in 0..1 {
+        t = t + [down(k - 1)][0] + 1;
+      }
+      return t;
+    },
+    Stop => {
+      return 0;
+    },
+  }
+}
+`
+
+// A recursion whose calls take more stack stops on the bytes of stack that
+// remain, before the limit on calls. It does not end with a stack overflow, in
+// -interp or in -repl. The number of calls is different on each build, so the
+// test does not compare it.
+func TestSelfHostRecursionLimitDeepCall(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := deepCallSrc + "function main(): i32 {\n  print(down(2000000).to_string());\n  return 0;\n}\n"
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, errText, code := runInterpCLI(t, runX86_64Bin(cli.runner, cli.bin, "-interp", src, cli.stdlib), "")
+	want := regexp.MustCompile(`^fern: recursion limit\n  [0-9]+ calls are active, at line 8 column 22\n$`)
+	if code != 134 || !want.MatchString(errText) {
+		t.Errorf("-interp: exit %d, stderr %q; want 134 and %v", code, errText, want)
+	}
+
+	in := strings.Join([]string{strings.ReplaceAll(deepCallSrc, "\n", " "), "down(2000000)", "1 + 2", ""}, "\n")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-repl", e2eharness.SelfHostStdlibRoot(t))
+	cmd.Stdin = strings.NewReader(in)
+	out, err := cmd.CombinedOutput()
+	wantREPL := regexp.MustCompile(`^fern REPL — Ctrl\+D to exit\n> > fern: -repl: fern: recursion limit\n  [0-9]+ calls are active, at line 1 column [0-9]+\n> 3\n> \n$`)
+	if err != nil || !wantREPL.MatchString(string(out)) {
+		t.Errorf("-repl: %v\n%s", err, out)
 	}
 }
