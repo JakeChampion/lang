@@ -360,7 +360,7 @@ pub function parse_units(s: string): (u64, i32) {
   return parse_count(s, true, false);
 }
 
-// As parse_units, and `m` is a second spelling of the `M` suffix.
+// The units of parse_units, and "m" for "M" also.
 pub function parse_units_m(s: string): (u64, i32) {
   return parse_count(s, true, true);
 }
@@ -369,8 +369,11 @@ pub function parse_number(s: string): (u64, i32) {
   return parse_count(s, false, false);
 }
 
-function is_unit_suffix(c: i32, mega: boolean): boolean {
-  return c == 98 || suffix_power(c) > 0 || mega && c == 109;
+function unit_power(c: i32, small_m: boolean): i32 {
+  if (c == 109 && small_m) {
+    return 2;
+  }
+  return suffix_power(c);
 }
 
 pub function count_malformed(status: i32): boolean {
@@ -381,63 +384,59 @@ pub function count_overflow(status: i32): boolean {
   return status == 2 || status == 3;
 }
 
-// The multiplier of the unit suffix that is the rest of `s` from `at`. The
-// status is 0, 3 for a multiplier above u64, or 4 for an invalid suffix.
-function unit_multiplier(s: string, at: i32, mega: boolean): (u64, i32) {
-  let i = at;
-  if (i >= s.len()) {
-    return (1 as u64, 0);
-  }
+// The multiplier of the size suffix at `i`, whether it is too large for a
+// u64, and the index after the suffix. The index is -1 for a byte that
+// starts no suffix. A power letter can have `iB` after it, or `B` or `D` for
+// powers of 1000.
+pub function size_suffix(s: string, i: i32, small_m: boolean): (u64, boolean, i32) {
   let c = s[i] as i32;
   if (c == 98) {
-    return (512 as u64, if (i + 1 == s.len()) { 0 } else { 4 });
+    return (512 as u64, false, i + 1);
   }
-  let p = if (mega && c == 109) { 2 } else { suffix_power(c) };
+  let p = unit_power(c, small_m);
   if (p == 0) {
-    return (0 as u64, 4);
+    return (0 as u64, false, -1);
   }
-  i += 1;
+  let end = i + 1;
   let base = 1024 as u64;
-  if (i < s.len() && (s[i] as i32 == 66 || s[i] as i32 == 68)) {
+  if (end < s.len() && (s[end] as i32 == 66 || s[end] as i32 == 68)) {
     base = 1000 as u64;
-    i += 1;
-  } else if (i + 1 < s.len() && s[i] as i32 == 105 && s[i + 1] as i32 == 66) {
-    i += 2;
-  }
-  if (i != s.len()) {
-    return (0 as u64, 4);
+    end += 1;
+  } else if (end + 1 < s.len() && s[end] as i32 == 105 && s[end + 1] as i32 == 66) {
+    end += 2;
   }
   let mul = 1 as u64;
-  for _ in 0..p {
+  for k in 0..p {
     match (mul.checked_mul(base)) {
       Some(m) => {
         mul = m;
       },
       None => {
-        return (0 as u64, 3);
+        return (0 as u64, true, end);
       }
     }
   }
-  return (mul, 0);
+  return (mul, false, end);
 }
 
-function parse_count(s: string, suffixes: boolean, mega: boolean): (u64, i32) {
+function parse_count(s: string, suffixes: boolean, small_m: boolean): (u64, i32) {
   let i = 0;
   while (i < s.len() && is_blank(s[i] as i32)) {
     i += 1;
   }
-  if (i < s.len() && s[i] as i32 == 43) {
+  let plus = i < s.len() && s[i] as i32 == 43;
+  if (plus) {
     i += 1;
   }
   let starts = i < s.len() && is_digit(s[i] as i32);
-  // A suffix with no number is 1 of that unit, and only as the first byte.
-  if (!starts && !(suffixes && i == 0 && s.len() > 0 && is_unit_suffix(s[0] as i32, mega))) {
+  if (!starts && !(suffixes && !plus && i < s.len() && (s[i] as i32 == 98 || unit_power(s[i] as i32, small_m) > 0))) {
     return (0 as u64, 1);
   }
   let v = 1 as u64;
   if (starts) {
     v = 0 as u64;
   }
+  let over = false;
   let digits_over = false;
   while (i < s.len() && is_digit(s[i] as i32)) {
     let d = (s[i] as i32 - 48) as u64;
@@ -458,30 +457,39 @@ function parse_count(s: string, suffixes: boolean, mega: boolean): (u64, i32) {
     }
     i += 1;
   }
-  if (i < s.len() && !suffixes) {
+  let mul = 1 as u64;
+  if (i < s.len() && suffixes) {
+    let unit: (u64, boolean, i32) = size_suffix(s, i, small_m);
+    if (unit.2 < 0) {
+      return (0 as u64, 4);
+    }
+    mul = unit.0;
+    over = unit.1;
+    i = unit.2;
+  }
+  if (i != s.len()) {
     return (0 as u64, 4);
   }
-  let (mul, status) = unit_multiplier(s, i, mega);
-  if (status == 4) {
-    return (0 as u64, 4);
+  if (v == 0 as u64 && !digits_over) {
+    return (v, 0);
+  }
+  if (!over && !digits_over) {
+    match (v.checked_mul(mul)) {
+      Some(m) => {
+        v = m;
+      },
+      None => {
+        over = true;
+      }
+    }
   }
   if (digits_over) {
     return (0 as u64, 2);
   }
-  if (v == 0 as u64) {
-    return (v, 0);
-  }
-  if (status != 0) {
+  if (over) {
     return (0 as u64, 3);
   }
-  match (v.checked_mul(mul)) {
-    Some(m) => {
-      return (m, 0);
-    },
-    None => {
-      return (0 as u64, 3);
-    }
-  }
+  return (v, 0);
 }
 
 pub function posix2_version(): i64 {
@@ -2021,76 +2029,6 @@ pub function yesno(): boolean {
 }
 
 pub struct Exec { path: string, errno: i32 }
-
-pub function exec_errno_text(n: i32): string {
-  if (n == 1) {
-    return "Operation not permitted";
-  }
-  if (n == 2) {
-    return "No such file or directory";
-  }
-  if (n == 5) {
-    return "Input/output error";
-  }
-  if (n == 7) {
-    return "Argument list too long";
-  }
-  if (n == 12) {
-    return "Cannot allocate memory";
-  }
-  if (n == 23) {
-    return "Too many open files in system";
-  }
-  if (n == 24) {
-    return "Too many open files";
-  }
-  if (n == 26) {
-    return "Text file busy";
-  }
-  if (n == 8) {
-    return "Exec format error";
-  }
-  if (n == 13) {
-    return "Permission denied";
-  }
-  if (n == 20) {
-    return "Not a directory";
-  }
-  if (n == 21) {
-    return "Is a directory";
-  }
-  if (n == 22) {
-    return "Invalid argument";
-  }
-  if (n == enametoolong_errno()) {
-    return "File name too long";
-  }
-  if (n == eloop_errno()) {
-    return "Too many levels of symbolic links";
-  }
-  return unknown_errno_text(n);
-}
-
-pub function enametoolong_errno(): i32 {
-  if (target_os() == "darwin") {
-    return 63;
-  }
-  return 36;
-}
-
-pub function eloop_errno(): i32 {
-  if (target_os() == "darwin") {
-    return 62;
-  }
-  return 40;
-}
-
-pub function unknown_errno_text(n: i32): string {
-  if (target_os() == "darwin") {
-    return "Unknown error: " + n.to_string();
-  }
-  return "Unknown error " + n.to_string();
-}
 
 pub function resolve_command(cmd: string, envp: string[]): Exec {
   if (cmd.len() == 0) {

@@ -63,7 +63,7 @@ pub struct EmitState {
   slit_next: i32[],
   needed: string[],
   struct_decls: irtables.StructTab,
-  funcs: parser.FuncDecl[],
+  funcs: ast.FuncDecl[],
   local_types: Ty[],
   str_ns: string,
   // The output is one unit of several, and another unit can have the runtime.
@@ -619,7 +619,7 @@ pub function (s: EmitState) finish(pre: Prelift, r: irtables.Lowered, selected: 
 pub function new_state(): EmitState {
   let ns: string[] = [];
   let sl: string[] = [];
-  let fns: parser.FuncDecl[] = [];
+  let fns: ast.FuncDecl[] = [];
   let lts: Ty[] = [];
   let nd: string[] = [];
   let s = EmitState {
@@ -890,7 +890,7 @@ pub function rc_trace_deep_on(): boolean {
   return util.debug_flag("FERN_DEBUG_RC_TRACE_DEEP", "FERN_RC_TRACE_DEEP");
 }
 
-pub function with_funcs(s: EmitState, funcs: parser.FuncDecl[]): EmitState {
+pub function with_funcs(s: EmitState, funcs: ast.FuncDecl[]): EmitState {
   let names: string[] = [];
   for fd in funcs {
     names = names.append(fd.name);
@@ -4446,7 +4446,7 @@ pub function has_main(mod: parser.Module): boolean {
   return declares_main(mod.funcs);
 }
 
-pub function declares_main(funcs: parser.FuncDecl[]): boolean {
+pub function declares_main(funcs: ast.FuncDecl[]): boolean {
   for fd in funcs {
     if (fd.name == "main") {
       return true;
@@ -4481,7 +4481,7 @@ pub function synth_script_main(mod: parser.Module): parser.Module {
       col: 0,
     });
   }
-  let entry = parser.FuncDecl {
+  let entry = ast.FuncDecl {
     bound_modules: [], is_unsafe: false,
     stdlib: "", no_inline: false, always_inline: false,
     name: "main", receiver_name: "", receiver_type: "", receiver_own: false, type_params: [],
@@ -4969,7 +4969,7 @@ pub function check_stmts(stmts: ast.Stmt[], want: Ty, fname: string, ctx: CheckC
   return ctx;
 }
 
-pub function check_func(fd: parser.FuncDecl, s: EmitState): util.Diag[] {
+pub function check_func(fd: ast.FuncDecl, s: EmitState): util.Diag[] {
   let want = ty_from_name(fd.ret_type);
   let s2 = s.reset_locals();
   if (fd.receiver_type.len() > 0) {
@@ -5589,7 +5589,7 @@ pub function check_top_level_stmts(mod: parser.Module): util.Diag[] {
 // entry, do not carry: a module that did not lex, and top-level statements.
 pub function imported_parse_errors(mods: parser.Module[]): util.Diag[] {
   let errs: util.Diag[] = [];
-  let none: parser.FuncDecl[] = [];
+  let none: ast.FuncDecl[] = [];
   for m in mods {
     errs = util.append_diags(errs, parse_unknown_errors_module(parser.Module { ...m, funcs: none }));
     for st in m.top_stmts {
@@ -5911,7 +5911,7 @@ pub function shape_tag(s: EmitState, name: string): i64 {
 // A runtime routine and a free program function with one name would be two
 // definitions of one symbol. The build stops and names the function. A method
 // of that name has its own symbol.
-pub function refuse_runtime_name(s: EmitState, fns: parser.FuncDecl[]): void {
+pub function refuse_runtime_name(s: EmitState, fns: ast.FuncDecl[]): void {
   for f in fns {
     if (!s.has_named(f.name) && top_level_fn(f.name, s) >= 0) {
       eprint("fern: the program defines function \"" + f.name + "\", which is the name of a runtime routine; rename it");
@@ -5920,7 +5920,7 @@ pub function refuse_runtime_name(s: EmitState, fns: parser.FuncDecl[]): void {
   }
 }
 
-pub function export_runtime_fns(s: EmitState, fns: parser.FuncDecl[]): EmitState {
+pub function export_runtime_fns(s: EmitState, fns: ast.FuncDecl[]): EmitState {
   if (s.str_ns.len() == 0) {
     return s;
   }
@@ -6214,9 +6214,9 @@ pub function ssa_host_bare(op: string): boolean {
   return op == "umask" || op == "sync" || op == "process_alive" || op == "signal_ignore" || op == "signal_default" || op == "signal_raise" || op == "signal_mask" || op == "signal_disposition" || op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "rlimit_nofile" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "sleep_ms" || op == "sleep_ns" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid";
 }
 
-// A descriptor op. Its helper reads the reader runtime.
+// A descriptor or handle op. Its helper reads the reader runtime.
 pub function ssa_host_fd(op: string): boolean {
-  return util.has_str(["fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "fd_dup_onto", "fd_drop_cache"], op);
+  return util.has_str(["fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "fd_dup_onto", "fd_drop_cache", "reader_from_fd", "reader_seek", "reader_splice", "reader_copy_range", "writer_truncate", "writer_nonblocking"], op);
 }
 
 pub function ssa_host_kind(op: string): boolean {

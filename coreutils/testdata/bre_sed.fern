@@ -157,7 +157,21 @@ function utf8_span(pat: string, subj: string, gnulib: boolean): string {
   return f"{m.starts[0]},{m.ends[0]};";
 }
 
-// In UTF-8 the regex of glibc refuses a range end outside ASCII. The regex
+function glibc_span(pat: u8[], subj: u8[]): string {
+  let re = bre.bre_compile_bytes_syntax(pat, bre.Syntax { ...bre.sed_syntax(false, false, false, false), utf8: true, gnulib: false });
+  if (re.err.len() > 0) {
+    return "error " + re.err;
+  }
+  let m = re.search_groups_bytes(subj, 0, subj.len());
+  if (!m.matched) {
+    return "none";
+  }
+  return f"{m.starts[0]},{m.ends[0]};";
+}
+
+// In UTF-8 the regex of glibc refuses a character outside ASCII as a range
+// end. A byte that starts no character is a range end with the value of the
+// byte, and the range holds the characters of those code points. The regex
 // of gnulib compares the code points of the ends, and refuses a byte that
 // starts no character.
 function check_ranges(): i32 {
@@ -175,6 +189,16 @@ function check_ranges(): i32 {
   let byte_end = bre.bre_compile_bytes_syntax(lone, bre.Syntax { ...bre.sed_syntax(false, false, false, false), utf8: true, gnulib: true });
   if (utf8_span("[ê-à]", "x", true) != "error Invalid range end" || byte_end.err != "Invalid collation character") {
     return 84;
+  }
+  let high: u8[] = [91, 128, 45, 255, 93];
+  if (glibc_span(high, "aé".bytes()) != "1,3;" || glibc_span(high, [97, 128, 255, 196, 128]) != "none") {
+    return 85;
+  }
+  if (glibc_span([91, 97, 45, 255, 93], "Zÿ".bytes()) != "1,3;" || glibc_span([91, 255, 45, 128, 93], "x".bytes()) != "error Invalid range end") {
+    return 86;
+  }
+  if (glibc_span([91, 128, 45, 195, 191, 93], "x".bytes()) != ecollate || glibc_span([91, 128, 93], [128, 194, 128]) != "none") {
+    return 87;
   }
   return 0;
 }

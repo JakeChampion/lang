@@ -8,8 +8,6 @@ import "./lexer";
 import "./builtinsigs";
 import "./typeinfo";
 import "std/option";
-pub use "./ast".{FuncDecl, StructFieldDecl, StructDecl};
-pub use "./astbuild".{e_number, literal_bits, e_ident, e_bool, e_binary, e_unary, e_cast, e_call, e_index, e_field_access, e_lambda_at, e_unknown, e_unknown_at, s_var, s_return, s_expr, s_if, no_match_sugar, s_block, s_while, s_break, s_assign, s_assign_at, s_match, s_match_at};
 
 struct ParamDestr { pattern: ast.Destr, synth: string, line: i32, col: i32 }
 
