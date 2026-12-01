@@ -212,8 +212,8 @@ func TestSelfHostChownAtIRArm64(t *testing.T) {
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v", err)
 	}
-	if !bytes.Contains(asm, []byte("bl __fn___fern_chown_at")) {
-		t.Fatal("no `bl __fn___fern_chown_at` in the emitted asm — it did not lower " +
+	if !bytes.Contains(asm, []byte("bl __fn___fern_chown_at.r\n")) {
+		t.Fatal("no `bl __fn___fern_chown_at.r` in the emitted asm — it did not lower " +
 			"through the arm64 IR path")
 	}
 	bin := buildBinArm64(t, arm64gcc, dir, "chown_at_prog", string(asm))

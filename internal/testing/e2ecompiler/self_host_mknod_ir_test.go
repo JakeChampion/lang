@@ -176,8 +176,8 @@ func TestSelfHostMknodIRArm64(t *testing.T) {
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v", err)
 	}
-	if !bytes.Contains(asm, []byte("bl __fn___fern_mknod")) {
-		t.Fatal("no `bl __fn___fern_mknod` in the emitted asm — it did not lower through the arm64 IR path")
+	if !bytes.Contains(asm, []byte("bl __fn___fern_mknod.r\n")) {
+		t.Fatal("no `bl __fn___fern_mknod.r` in the emitted asm — it did not lower through the arm64 IR path")
 	}
 	bin := buildBinArm64(t, arm64gcc, dir, "mknod_prog", string(asm))
 	run := runArm64Bin(qemu, bin)
