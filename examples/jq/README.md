@@ -172,6 +172,15 @@ def f: if . == 0 then 0 else foreach (.-1|f) as $x (1; .+$x) end; 5000|f
 def f($n): if $n == 0 then .a else f($n-1) end; path(f(5000))
 ```
 
+The order of two values keeps the members that wait on the heap, not on the
+machine stack. Thus `==`, `<`, `sort`, `unique`, `group_by`, `index` and the
+subtraction of arrays accept a value of each depth. On wasm32-wasi with
+Wasmtime's default stack, this program gives `[true,false,1]`:
+
+```
+reduce range(100000) as $i (1; [., 1]) | . as $a | [$a == $a, $a < $a, ([$a, $a] | unique | length)]
+```
+
 ## Numbers
 
 jq 1.7 writes a number in one of two forms, and the port does the same:
