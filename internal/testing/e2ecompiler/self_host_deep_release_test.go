@@ -13,8 +13,9 @@ import (
 // Each loop builds data of depth 200,000, and no function of the program
 // recurses. The child that holds the depth is not the last child of its node:
 // it is the first element of an array, a value of a map, a field of a record
-// in an array, a field of a tuple, or the payload of an Option. The release
-// of each one must use a stack that does not grow with the depth.
+// in an array, a field of a tuple, or the payload of an Option. A @secret
+// record holds the depth in its own type, or in a record that it wipes. The
+// release of each one must use a stack that does not grow with the depth.
 const deepReleaseProg = `import "core/map";
 
 enum Tree {
@@ -115,6 +116,34 @@ function keyed(n: i32): Keyed {
   return t;
 }
 
+@secret
+struct Key { bytes: u8[], next: Key[] }
+
+function keys(n: i32): Key {
+  let k = Key { bytes: [1u8], next: [] };
+  let i = 0;
+  while (i < n) {
+    k = Key { bytes: [2u8], next: [k, Key { bytes: [3u8], next: [] }] };
+    i += 1;
+  }
+  return k;
+}
+
+struct Part { bytes: u8[], kids: Part[] }
+
+@secret
+struct Vault { root: Part }
+
+function vault(n: i32): Vault {
+  let p = Part { bytes: [1u8], kids: [] };
+  let i = 0;
+  while (i < n) {
+    p = Part { bytes: [2u8], kids: [p, Part { bytes: [3u8], kids: [] }] };
+    i += 1;
+  }
+  return Vault { root: p };
+}
+
 function main(): i32 {
   let n = 200000;
   print(tag(tree(n, false)).to_string());
@@ -124,11 +153,13 @@ function main(): i32 {
   print(match (mixed(n)) { End(_) => 0, Both(_, _) => 1, Pair(_) => 2 }.to_string());
   print(match (opt(n)) { Nil => 0, Wrap(_, _) => 1 }.to_string());
   print(match (keyed(n)) { K(_) => 0, M(_, _) => 1 }.to_string());
+  print(keys(n).next.len().to_string());
+  print(vault(n).root.kids.len().to_string());
   return 0;
 }
 `
 
-const deepReleaseWant = "1\n2\nn\n199999\n2\n1\n1\n"
+const deepReleaseWant = "1\n2\nn\n199999\n2\n1\n1\n2\n2\n"
 
 func deepReleaseRun(t *testing.T, label string, argv []string) {
 	t.Helper()

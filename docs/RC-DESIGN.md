@@ -864,8 +864,14 @@ unchanged. An enum that links its next node still takes its last child in a
 loop, and that loop does not count as a level. A helper that takes each
 recursive child in that loop calls no helper, so it has no count.
 
-A `@secret` record, a chain of closures and a chain of `dyn` values do not
-have this bound (#18157).
+A `@secret` record has the same bound. Its drop helper counts its depth as
+each drop helper does. The wipe helper of a type that the record wipes
+(`__sem_release_<T>$wipe`) counts its depth in the same word. At
+`LATE_DEPTH` it puts its box on the list with the closure
+`__sem_release_<T>$wipe$env`, and the wipe of that box runs from depth zero.
+
+A chain of closures and a chain of `dyn` values do not have this bound
+(#18157).
 
 ### 2.1 One context per heap
 

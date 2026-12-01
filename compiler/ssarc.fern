@@ -1058,10 +1058,9 @@ struct Late { bounded: boolean, row: irtables.LowerState }
 // The helper of `t` for a box that is too deep, and whether the drop helper
 // of `t` counts its depth. It does when that helper has a child to put on the
 // list. A drop that takes each recursive child in its loop calls no helper,
-// so it has no depth. The drop of a `@secret` record goes through the wipe
-// helpers.
+// so it has no depth.
 function late_of(t: typeinfo.Type, f: ssasem.Func): Late {
-  if (!recursive(t, f) || ssasem.secret_record(t, f)) {
+  if (!recursive(t, f)) {
     return Late { bounded: false, row: empty("") };
   }
   let row = late_helper(t, f);
@@ -1077,11 +1076,21 @@ function late_of(t: typeinfo.Type, f: ssasem.Func): Late {
 // The start of a drop helper that counts its depth. At LATE_DEPTH the helper
 // of the name `$late` takes the box, and this helper returns.
 function depth_enter(own r: irtables.LowerState, t: typeinfo.Type): irtables.LowerState {
+  r = too_deep(r);
+  r = helper(r, 0, late_drop_name(t));
+  return deeper(r);
+}
+
+// Opens the arm of a helper for a box at LATE_DEPTH or deeper.
+function too_deep(own r: irtables.LowerState): irtables.LowerState {
   r = drop_state_word(r, 0);
   r = emit(r, ir.op_const_i32(LATE_DEPTH));
   r = emit(r, ir.op_bin("ge_s", 0, false));
-  r = emit(r, ir.op_if(0));
-  r = helper(r, 0, late_drop_name(t));
+  return emit(r, ir.op_if(0));
+}
+
+// Closes the arm of `too_deep` with a return, and adds one to the depth.
+function deeper(own r: irtables.LowerState): irtables.LowerState {
   r = emit(r, ir.op_const_i32(0));
   r = emit(r, ir.op_return());
   r = emit(r, ir.op_end());
@@ -1115,8 +1124,14 @@ function depth_leave(own r: irtables.LowerState): irtables.LowerState {
 
 // Puts the child in `slot` on the list. Its release runs from depth zero.
 function late_push(own r: irtables.LowerState, slot: i32, t: typeinfo.Type): irtables.LowerState {
+  return late_push_with(r, slot, env_release_name(t));
+}
+
+// Puts the box in `slot` on the list, with the closure `name` that the list
+// calls for it.
+function late_push_with(own r: irtables.LowerState, slot: i32, name: string): irtables.LowerState {
   r = emit(r, ir.op_load_local(slot));
-  r = emit(r, ir.op_const_closure(env_release_name(t), release_signature()));
+  r = emit(r, ir.op_const_closure(name, release_signature()));
   r = emit(r, ir.op_call_direct(rcsigs.late_push_name(), 2));
   return emit(r, ir.op_drop());
 }
@@ -1920,7 +1935,7 @@ function drop_secret_fields(own r: irtables.LowerState, slot: i32, fields: semre
 // an array of boxes, a record, a tuple or an enum. A child with a finalizer
 // runs it before the walk zeroes its fields. `path` holds the types that the
 // walk is inside. A named type that is already on it goes to its wipe helper,
-// which calls itself for each deeper level.
+// which counts its depth as a drop helper does.
 function drop_secret_child(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func, path: typeinfo.Type[]): irtables.LowerState {
   if (ssasem.niche_option(f, t)) {
     return drop_secret_child(r, slot, ssasem.niche_payload(f, t), scratch, f, path);
@@ -1948,13 +1963,33 @@ pub function wipe_drop_name(t: typeinfo.Type): string {
   return drop_helper_name(t) + "$wipe";
 }
 
+function wipe_env_name(t: typeinfo.Type): string {
+  return wipe_helper_name(t) + "$env";
+}
+
+// The closure that the list calls to wipe a box that was too deep.
+function wipe_env_helper(t: typeinfo.Type): irtables.LowerState {
+  let r = irtables.LowerState {
+    ...empty(""), ok: true,
+    n_params: 2, n_locals: 2, name: wipe_env_name(t),
+  };
+  r = emit(r, ir.op_load_local(1));
+  r = emit(r, ir.op_call_direct(wipe_helper_name(t), 1));
+  return emit(r, ir.op_return());
+}
+
 // An enum that links its next node wipes each node in the loop of the chain
-// drop of `wipe_drop_name`, so a long list needs no call for each node.
+// drop of `wipe_drop_name`, so a long list needs no call for each node. At
+// LATE_DEPTH the helper puts its box on the list, and the wipe runs from
+// depth zero.
 function wipe_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   let r = irtables.LowerState {
     ...empty(""), ok: true,
     n_params: 1, n_locals: 1, name: wipe_helper_name(t),
   };
+  r = too_deep(r);
+  r = late_push_with(r, 0, wipe_env_name(t));
+  r = deeper(r);
   if (wipes_chain(t, f)) {
     r = emit(r, ir.op_load_local(0));
     r = emit(r, aligned_unique_of(t, f));
@@ -1965,6 +2000,7 @@ function wipe_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   } else {
     r = drop_secret_box(r, 0, t, 1, f, [t]);
   }
+  r = depth_leave(r);
   r = emit(r, ir.op_const_i32(0));
   return emit(r, ir.op_return());
 }
@@ -1995,8 +2031,14 @@ function wipe_rows(own out: Fresh, f: ssasem.Func, done: util.NameIndex): Fresh 
       for op in out.rows[k].ops {
         if (op.kind_tag == call && op.str.ends_with("$wipe") && !done.has(op.str) && !util.has_str(row_names_of(out.rows), op.str)) {
           if let Some(t) = wiped_type(f, op.str) {
-            let row = if (op.str == wipe_drop_name(t)) { wipe_chain_helper(t, f) } else { wipe_helper(t, f) };
-            out = Fresh { ...out, rows: out.rows.append(row) };
+            if (op.str == wipe_drop_name(t)) {
+              out = Fresh { ...out, rows: out.rows.append(wipe_chain_helper(t, f)) };
+            } else {
+              out = Fresh { ...out, rows: out.rows.append(wipe_helper(t, f)) };
+              out = with_row(out, wipe_env_helper(t), done);
+              out = with_row(out, late_push_helper(), done);
+              out = with_row(out, late_run_helper(), done);
+            }
           }
         }
       }
