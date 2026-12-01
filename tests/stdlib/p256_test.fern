@@ -182,6 +182,60 @@ function test_decompress(): test.TestOutcome {
   return test.assert_eq_array(got, [G, ZERO_X_EVEN, ZERO_X_ODD, "none", "none", "none", "none"]);
 }
 
+// a - b mod n, for a and b below n, in big-endian bytes.
+function sub_mod_n(a: u8[], b: u8[]): u8[] {
+  let out = __alloc_u8(32);
+  let borrow = 0;
+  let i = 31;
+  while (i >= 0) {
+    let d = a[i] as i32 - b[i] as i32 - borrow;
+    borrow = if (d < 0) { 1 } else { 0 };
+    out = out.with(i, (d + 256 * borrow) as u8);
+    i -= 1;
+  }
+  if (borrow == 0) {
+    return out;
+  }
+  let n = bytes(N);
+  let carry = 0;
+  i = 31;
+  while (i >= 0) {
+    let t = out[i] as i32 + n[i] as i32 + carry;
+    carry = t / 256;
+    out = out.with(i, (t % 256) as u8);
+    i -= 1;
+  }
+  return out;
+}
+
+// With Q = G, r = x(kG) mod n and e = k - r, the sum e G + r G is kG, so s = 1
+// verifies. s = n - 1 negates the sum, and the negation keeps x. Each valid s
+// has n - s beside it. s = 0 and s = n have no inverse.
+function test_verify_rs_edge_s(): test.TestOutcome {
+  let one = bytes(one_hot(31, 1 as u8));
+  let k = bytes(MIXED);
+  let r = p256.sign_rs(one, one, k).0;
+  let e = sub_mod_n(k, r);
+  let d = bytes(TOP_BIT);
+  let q = p256.base_point(d);
+  let msg = bytes("44acf6b7e36c1342c2c5897204fe09504e1e2efb1a900377dbc4e7a6a133ec56");
+  let rs = p256.sign_rs(d, msg, bytes(N_MINUS_1));
+  let got = [
+    p256.verify_rs(bytes(G), e, r, one),
+    p256.verify_rs(bytes(G), e, r, bytes(N_MINUS_1)),
+    p256.verify_rs(bytes(G), e, r, bytes(one_hot(31, 2 as u8))),
+    p256.verify_rs(q, msg, rs.0, rs.1),
+    p256.verify_rs(q, msg, rs.0, sub_mod_n(__alloc_u8(32), rs.1)),
+    p256.verify_rs(bytes(G), e, r, __alloc_u8(32)),
+    p256.verify_rs(bytes(G), e, r, bytes(N)),
+  ];
+  let shown: string[] = [];
+  for g in got {
+    shown = shown.append(g.to_string());
+  }
+  return test.assert_eq_array(shown, ["true", "true", "false", "true", "true", "false", "false"]);
+}
+
 function test_compress(): test.TestOutcome {
   let got = [hex.encode(p256.compress(bytes(G))), hex.encode(p256.compress(bytes(ZERO_X_ODD)))];
   return test.assert_eq_array(got, ["03" + G[2:66].unwrap_or(""), "03" + "00".repeat(32)]);
@@ -191,6 +245,7 @@ function main(): i32 {
   let r = test.new("std/crypto/p256");
   r = r.it("verify_rs accepts only the signature of the key", test_verify_rs);
   r = r.it("verify_rs adds equal and opposite products", test_verify_rs_shared_points);
+  r = r.it("verify_rs inverts s = 1, s = n - 1 and n - s", test_verify_rs_edge_s);
   r = r.it("[k]G", test_base_point);
   r = r.it("[k]Q", test_scalar_mul);
   r = r.it("[k]Q refuses a point off the curve", test_scalar_mul_refusals);

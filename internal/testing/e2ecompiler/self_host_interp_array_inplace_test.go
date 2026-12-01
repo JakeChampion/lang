@@ -7,9 +7,10 @@ import (
 	"time"
 )
 
-// `x = x.with(i, v)` and `x = x.append(v)` release x's slot first, so the
-// write is in place only when no other value holds the array. Each case
-// keeps a second holder or checks a value the write must not change.
+// A read at the last use of a local moves the value out of its slot, so a
+// write through `with` or `append` is in place only when no other value holds
+// the array. Each case keeps a second holder, or checks a value that the move
+// or the write must not change.
 var interpArrayInPlaceCases = []struct {
 	name string
 	src  string
@@ -21,6 +22,12 @@ var interpArrayInPlaceCases = []struct {
 	{"closure-capture", "function main(): i32 {\n  let a: i32[] = [1, 2];\n  let first = (): i32 => { return a[0]; };\n  let b: i32[] = a;\n  b = b.with(0, 5);\n  if (first() != 1 || b[0] != 5) { return 1; }\n  return 7;\n}\n"},
 	{"byte-elements", "function main(): i32 {\n  let a: u8[] = [250, 251];\n  a = a.with(0, 255 as u8);\n  a = a.append(3 as u8);\n  let sum: i32 = 0;\n  for b in a { sum = sum + b as i32; }\n  if (sum != 509) { return 1; }\n  return 7;\n}\n"},
 	{"chain-alias", "function main(): i32 {\n  let a: i32[] = [1, 2];\n  let b: i32[] = a;\n  a = a.with(0, 5).append(a[1]).with(1, a[0]);\n  if (b[0] != 1 || b.len() != 2) { return 1; }\n  if (a[0] != 5 || a[1] != 1 || a[2] != 2) { return 2; }\n  return 7;\n}\n"},
+	{"own-param-keeps-caller-alias", "function push(own acc: i32[], x: i32): i32[] {\n  return acc.append(x);\n}\nfunction main(): i32 {\n  let a: i32[] = [1, 2, 3];\n  let b: i32[] = a;\n  let c: i32[] = push(a, 4);\n  if (b.len() != 3 || c.len() != 4) { return 1; }\n  return 7;\n}\n"},
+	{"own-param-in-loop", "function sum(xs: i32[]): i32 {\n  let t = 0;\n  for x in xs { t += x; }\n  return t;\n}\nfunction thrice(own xs: i32[]): i32 {\n  let n = 0;\n  for i in 0..3 { n += sum(xs); }\n  return n;\n}\nfunction main(): i32 {\n  if (thrice([1, 2, 3]) != 18) { return 1; }\n  return 7;\n}\n"},
+	{"spread-reads-field-again", "struct B { xs: i32[], n: i32 }\nfunction add(own b: B, x: i32): B {\n  return B { ...b, xs: b.xs.append(x), n: b.xs.len() + b.n };\n}\nfunction main(): i32 {\n  let b = B { xs: [], n: 0 };\n  for i in 0..5 { b = add(b, i); }\n  if (b.xs.len() != 5 || b.n != 10) { return 1; }\n  return 7;\n}\n"},
+	{"field-then-whole", "struct B { xs: i32[], n: i32 }\nfunction push(own acc: i32[], x: i32): i32[] {\n  return acc.append(x);\n}\nfunction take(own b: B): i32 {\n  let ys = push(b.xs, 7);\n  return ys.len() * 10 + b.n;\n}\nfunction main(): i32 {\n  if (take(B { xs: [1], n: 4 }) != 24) { return 1; }\n  return 7;\n}\n"},
+	{"receiver-read-in-argument", "function grow(own xs: i32[]): i32[] {\n  return xs.append(xs.len());\n}\nfunction main(): i32 {\n  let a = grow([5, 6]);\n  if (a.len() != 3 || a[2] != 2) { return 1; }\n  return 7;\n}\n"},
+	{"closure-called-twice", "function main(): i32 {\n  let base: i32[] = [1];\n  let f = (x: i32): i32[] => {\n    let local: i32[] = base;\n    return local.append(x);\n  };\n  let r1 = f(2);\n  let r2 = f(3);\n  if (base.len() != 1 || r1.len() != 2 || r2[1] != 3) { return 1; }\n  return 7;\n}\n"},
 	{"loop-fill", "function main(): i32 {\n  let a: i32[] = [];\n  for i in 0..100 { a = a.append(0); }\n  let keep: i32[] = a;\n  for i in 0..100 { a = a.with(i, i * 2); }\n  if (keep[99] != 0 || a[99] != 198 || a.len() != 100) { return 1; }\n  return 7;\n}\n"},
 }
 
@@ -54,17 +61,34 @@ func TestSelfHostInterpArrayInPlace(t *testing.T) {
 	}
 
 	// A quadratic fill takes sixteen times as long for four times the
-	// elements. The bound of eight leaves room for timing noise.
-	fill := func(n int) time.Duration {
-		src := fmt.Sprintf("function main(): i32 {\n  let a: u8[] = [];\n  for i in 0..%d { a = a.append(0 as u8); }\n  for i in 0..%d { a = a.with(i, (i %% 251) as u8); }\n  if (a[%d] != (%d %% 251) as u8) { return 1; }\n  return 7;\n}\n", n, n, n-1, n-1)
-		start := time.Now()
-		if got := runDriverExit(t, runner, driverBin, []byte(src)); got != 7 {
-			t.Fatalf("fill of %d elements exited %d, want 7", n, got)
-		}
-		return time.Since(start)
+	// elements. The bound of eight leaves room for timing noise. Each shape
+	// gives the array to the write with no second holder.
+	for _, shape := range interpArrayFillShapes {
+		t.Run("scale-"+shape.name, func(t *testing.T) {
+			fill := func(n int) time.Duration {
+				src := fmt.Sprintf(shape.src, n, n-1)
+				start := time.Now()
+				if got := runDriverExit(t, runner, driverBin, []byte(src)); got != 7 {
+					t.Fatalf("fill of %d elements exited %d, want 7", n, got)
+				}
+				return time.Since(start)
+			}
+			small, large := fill(20000), fill(80000)
+			if large > 8*small {
+				t.Errorf("a fill of 80000 elements took %v and 20000 took %v: the writes copy the array", large, small)
+			}
+		})
 	}
-	small, large := fill(20000), fill(80000)
-	if large > 8*small {
-		t.Errorf("a fill of 80000 elements took %v and 20000 took %v: the writes copy the array", large, small)
-	}
+}
+
+// Each source takes the element count and the last index.
+var interpArrayFillShapes = []struct {
+	name string
+	src  string
+}{
+	{"assign", "function main(): i32 {\n  let a: u8[] = [];\n  for i in 0..%[1]d { a = a.append(0 as u8); }\n  for i in 0..%[1]d { a = a.with(i, (i %% 251) as u8); }\n  if (a[%[2]d] != (%[2]d %% 251) as u8) { return 1; }\n  return 7;\n}\n"},
+	{"own-param", "function push(own acc: i32[], x: i32): i32[] {\n  return acc.append(x);\n}\nfunction main(): i32 {\n  let a: i32[] = [];\n  for i in 0..%[1]d { a = push(a, i); }\n  if (a[%[2]d] != %[2]d) { return 1; }\n  return 7;\n}\n"},
+	{"spread", "struct B { xs: i32[], n: i32 }\nfunction add(own b: B, x: i32): B {\n  return B { ...b, xs: b.xs.append(x) };\n}\nfunction main(): i32 {\n  let b = B { xs: [], n: 0 };\n  for i in 0..%[1]d { b = add(b, i); }\n  if (b.xs[%[2]d] != %[2]d) { return 1; }\n  return 7;\n}\n"},
+	{"second-local", "function main(): i32 {\n  let a: i32[] = [];\n  for i in 0..%[1]d {\n    let next = a.append(i);\n    a = next;\n  }\n  if (a[%[2]d] != %[2]d) { return 1; }\n  return 7;\n}\n"},
+	{"closure", "function main(): i32 {\n  let push = (own acc: i32[], x: i32): i32[] => {\n    return acc.append(x);\n  };\n  let a: i32[] = [];\n  for i in 0..%[1]d { a = push(a, i); }\n  if (a[%[2]d] != %[2]d) { return 1; }\n  return 7;\n}\n"},
 }

@@ -2,11 +2,13 @@ package e2ecompiler
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
@@ -290,5 +292,46 @@ function main(): i32 {
 
 	if out, code := effectsRun(t, "function main(): i32 { return \"s\"; }\n"); code != 1 || !strings.Contains(out, "error[E002]") {
 		t.Errorf("exit %d\n%s", code, out)
+	}
+}
+
+// A binding that an input declares stays in the session after a read at its
+// last use in that input. A loop that replaces a session binding with an
+// update of it changes the array in place.
+func TestSelfHostREPLMovesKeepSession(t *testing.T) {
+	run := func(in string) string {
+		cmd := exec.Command(e2eharness.SelfHostCLI(t), "-repl", e2eharness.SelfHostStdlibRoot(t))
+		cmd.Stdin = strings.NewReader(in)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("fern -repl: %v\n%s", err, out)
+		}
+		return string(out)
+	}
+	in := strings.Join([]string{
+		"let a: i32[] = [1, 2];",
+		"let b = a.append(3); let c = a.append(4);",
+		"a.len()",
+		"b.len() + c.len()",
+		"let d: i32[] = []; for i in 0..3 { d = d.append(i); }",
+		"d",
+		"",
+	}, "\n")
+	want := "fern REPL — Ctrl+D to exit\n> > > 2\n> 6\n> > [0, 1, 2]\n> \n"
+	if got := run(in); got != want {
+		t.Errorf("--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+
+	fill := func(n int) time.Duration {
+		start := time.Now()
+		got := run(fmt.Sprintf("let xs: i32[] = [];\nfor i in 0..%d { xs = xs.append(i); }\nxs.len()\n", n))
+		if !strings.Contains(got, fmt.Sprintf("> %d\n", n)) {
+			t.Fatalf("fill of %d elements printed %q", n, got)
+		}
+		return time.Since(start)
+	}
+	small, large := fill(20000), fill(80000)
+	if large > 8*small {
+		t.Errorf("a fill of 80000 elements took %v and 20000 took %v: the writes copy the array", large, small)
 	}
 }

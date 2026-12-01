@@ -37,6 +37,17 @@ runs:
         key="oracle-verdicts-v1-${{ runner.os }}-${{ inputs.slot }}-${{ github.sha }}"
         echo "ORACLE_VERDICT_KEY=$key" >> "$GITHUB_ENV"
         echo "key=$key" >> "$GITHUB_OUTPUT"
+    # The store has the verdicts of each job of the last run of main. Each
+    # job of each run restores it, so it is the cache that is used most often.
+    # A cache of one slot of an earlier run was not there when the next run
+    # looked for it.
+    - name: Restore the verdict store of main
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/selfhost-unicache/*.verdict
+        key: oracle-verdict-store-v1-${{ runner.os }}-${{ github.run_id }}
+        restore-keys: |
+          oracle-verdict-store-v1-${{ runner.os }}-
     - name: Restore the oracle verdicts
       uses: actions/cache/restore@v6
       with:
@@ -55,3 +66,7 @@ runs:
         stale=$(find "$dir" -maxdepth 1 -name '*.verdict' -mtime +7 -print -delete | wc -l)
         kept=$(find "$dir" -maxdepth 1 -name '*.verdict' | wc -l)
         echo "oracle verdict cache: $kept verdict(s) restored, $stale stale one(s) dropped"
+        # oracle-verdict-save uploads the verdicts that are newer than this
+        # file: the ones that the job reads and the ones that it adds.
+        touch "$RUNNER_TEMP/oracle-verdict-start"
+        echo "ORACLE_VERDICT_SLOT=${{ inputs.slot }}" >> "$GITHUB_ENV"

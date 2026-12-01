@@ -60,6 +60,10 @@ func TestSelfHostWideCaptureIR(t *testing.T) {
 		{"iife-i64-beside-closure-local", "function main(): i32 {\n    let v1: i64 = 40i64;\n    let g: () => i32 = (() => 2i32);\n    let r: i64 = (if (false) { 9i64 } else { (v1 | v1) });\n    return (((r as i32) + g()) & 63i32);\n}", 42},
 		{"iife-match-i64-beside-closure-local", "enum S { A, B }\nfunction main(): i32 {\n    let v1: i64 = 40i64;\n    let g: () => i32 = (() => 2i32);\n    let r: i64 = (match (B) { A => 9i64, B => (v1 | v1) });\n    return (((r as i32) + g()) & 63i32);\n}", 42},
 		{"iife-i32-two-value-blocks-control", "function main(): i32 {\n    let v1: i32 = 40i32;\n    let q: i32 = (if (true) { 2i32 } else { 3i32 });\n    let r: i32 = (if (false) { 9i32 } else { (v1 | v1) });\n    return (r + q) & 63i32;\n}", 42},
+		{"u64-closure-called-by-escaping-closure", "function main(): i32 { let r: u64 = 3u64; let f: (i32) => i32 = ((x: i32) => if (r < 281u64) { 40 + x } else { 0 }); let g: (i32) => i32 = ((y: i32) => f(y)); return [g][0](2); }", 42},
+		{"f64-closure-called-by-array-lambda", "function main(): i32 { let d: f64 = 40.0; let f: (i32) => i32 = ((x: i32) => (d as i32) + x); let fs: ((i32) => i32)[] = [((y: i32) => f(y))]; return fs[0](2); }", 42},
+		{"i64-closure-called-through-two-closures", "function main(): i32 { let n: i64 = 20i64; let f: (i32) => i32 = ((x: i32) => (n as i32) + x); let g: (i32) => i32 = ((y: i32) => f(y)); let h: (i32) => i32 = ((z: i32) => g(z) * 2); return [h][0](1); }", 42},
+		{"i64-closure-called-by-lifted-closure-control", "function main(): i32 { let n: i64 = 40i64; let f: (i32) => i32 = ((x: i32) => (n as i32) + x); let g: (i32) => i32 = ((y: i32) => f(y)); return g(2); }", 42},
 		{"iife-beside-escaping-closure", outcome + "function check(): i32 {\n    let b: i64 = 20 as i64;\n    let v: i64 = if (b > 4i64) { b | b } else { 7i64 };\n    return run((): Outcome => { return Fail((v + 22i64) as i32); });\n}\nfunction main(): i32 { return check(); }", 42},
 	}
 
