@@ -1,11 +1,7 @@
 package e2e
 
 import (
-	"os"
 	"testing"
-
-	"github.com/jakechampion/lang/internal/testing/e2eharness"
-	"github.com/jakechampion/lang/internal/tools/literate"
 )
 
 // The loop thread publishes a tree of two items. The UI thread adds the view
@@ -15,14 +11,7 @@ import (
 // to the loop thread as a message. The same tree again sends no request.
 // Each call releases each local reference that it makes.
 func TestAndroidAccessTree(t *testing.T) {
-	raw, err := os.ReadFile(e2eharness.RepoPath("internal", "stdlib", "std", "android.fern.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	src, _, err := literate.Parse(string(raw)).Tangle()
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := androidSource(t)
 	src += `
 pub function access_ctx(activity: usize): usize { return new_context(activity); }
 pub function message_fd(ctx: usize): i32 { unsafe { return Context.c_load_message_read(ctx); } }
