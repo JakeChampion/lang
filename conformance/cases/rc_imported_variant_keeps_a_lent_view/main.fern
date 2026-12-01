@@ -1,0 +1,50 @@
+// A function of an imported module keeps its parameter in a variant. The
+// caller passes a view of a string that it frees before it reads the variant.
+import "./tokens";
+
+function is_word(b: u8): boolean {
+  return b >= b'a' && b <= b'z';
+}
+
+function words(src: string): tokens.Tok[] {
+  let out: tokens.Tok[] = [];
+  let i = 0;
+  while (i < src.len()) {
+    if (is_word(src[i])) {
+      let e = i;
+      while (e < src.len() && is_word(src[e])) {
+        e += 1;
+      }
+      out = out.append(tokens.word_tok(slice_unchecked(src, i, e), i));
+      i = e;
+    } else {
+      i += 1;
+    }
+  }
+  return out;
+}
+
+function lex(n: i32): tokens.Tok[] {
+  let src = "";
+  let i = 0;
+  while (i < n) {
+    src = src + "alpha beta" + i.to_string() + " ";
+    i += 1;
+  }
+  return words(src);
+}
+
+function main(): i32 {
+  let toks = lex(40);
+  let junk = "";
+  let i = 0;
+  while (i < 40) {
+    junk = junk + "XXXXXXXXXX" + i.to_string() + " ";
+    i += 1;
+  }
+  print(toks.len().to_string());
+  print(tokens.tok_name(toks[0]));
+  print(tokens.tok_name(toks[79]));
+  print(junk.len().to_string());
+  return 0;
+}

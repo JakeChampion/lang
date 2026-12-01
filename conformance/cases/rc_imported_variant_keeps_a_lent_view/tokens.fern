@@ -1,0 +1,18 @@
+pub struct Word { name: string, col: i32 }
+
+pub enum Tok {
+  TWord(Word),
+  TEnd(i32),
+}
+
+@noinline
+pub function word_tok(name: string, col: i32): Tok {
+  return TWord(Word { name: name, col: col });
+}
+
+pub function tok_name(t: Tok): string {
+  return match (t) {
+    TWord(w) => w.name,
+    TEnd(_) => "",
+  };
+}

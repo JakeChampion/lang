@@ -7634,7 +7634,8 @@ function method_name_of(key: string): string {
 // receiver is parameter 0. `method_masks` joins the methods that have one
 // name. `statics` holds the keys of the functions of a type that have no
 // receiver, and `static_masks` joins them by name. `method_names` names each
-// method, and `closure_fields` each field of a function type.
+// method, `closure_fields` each field of a function type, and `variants`
+// each variant of an enum.
 pub struct Handers {
   keys: util.NameIndex,
   masks: i64[],
@@ -7648,6 +7649,7 @@ pub struct Handers {
   static_stores: i64[],
   method_names: util.NameIndex,
   closure_fields: util.NameIndex,
+  variants: util.NameIndex,
 }
 
 // Each parameter after the 62nd has the bit of the 62nd.
@@ -7869,7 +7871,7 @@ function stores_argument(name: string): boolean {
 
 function kept_params(call: ast.ExprCall, c: Carried, known: Handers): i64 {
   if let ast.ExprIdent(id) = call.callee {
-    if (stores_argument(id.name) || c.values.has(id.name)) {
+    if (stores_argument(id.name) || known.variants.has(id.name) || c.values.has(id.name)) {
       return every_param();
     }
     return known.mask(id.name);
@@ -8027,6 +8029,18 @@ function closure_fields(mod: parser.Module): string[] {
   return out;
 }
 
+// The names of the variants. A variant of an imported module has the
+// mangled name, which starts with the name of the module.
+function enum_variant_names(mod: parser.Module): string[] {
+  let out: string[] = [];
+  for ed in mod.enums {
+    for vn in ed.variant_names {
+      out = out.append(vn);
+    }
+  }
+  return out;
+}
+
 function handers(mod: parser.Module): Handers {
   let bodies: FlowBody[] = [];
   for fd in mod.funcs {
@@ -8047,6 +8061,7 @@ function handers(mod: parser.Module): Handers {
     keys: util.name_index(none), masks: [], stores: [], methods: util.name_index(none), method_masks: [], method_stores: [],
     statics: util.name_index(statics), static_names: util.name_index(none), static_masks: [], static_stores: [],
     method_names: util.name_index(methods), closure_fields: util.name_index(closure_fields(mod)),
+    variants: util.name_index(enum_variant_names(mod)),
   };
   let changed = true;
   while (changed) {

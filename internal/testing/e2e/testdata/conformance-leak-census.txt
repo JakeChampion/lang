@@ -1251,6 +1251,7 @@ rc_corpus_with_receiver_released_on_early_return     0
 rc_corpus_with_struct_elem_bare_ident_forced_copy    0
 rc_corpus_with_struct_elem_functional_update_loop    0
 rc_corpus_with_struct_string_elem_functional_update_loop 0
+rc_imported_variant_keeps_a_lent_view                0
 read_all_stdin_chunks                                0
 read_line                                            0
 receiver_writes_its_bounds                           0
