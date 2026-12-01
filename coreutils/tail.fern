@@ -195,7 +195,7 @@ function count_of(value: string, lines: boolean, s: Settings): Settings {
   if (lines) {
     noun = "lines";
   }
-  let r: (u64, i32) = gnu.parse_units(body);
+  let r: (u64, i32) = gnu.parse_units_m(body);
   if (gnu.count_malformed(r.1)) {
     gnu.error("invalid number of " + noun + ": " + gnu.quote(body));
     exit(1);
@@ -482,7 +482,7 @@ function obsolete(argv: string[], s: Settings): (boolean, Settings) {
   }
   let count = default_count;
   if (digits.len() > 0) {
-    let r: (u64, i32) = gnu.parse_units(digits + mult);
+    let r: (u64, i32) = gnu.parse_units_m(digits + mult);
     count = r.0;
     if (r.1 != 0 || count > count_max()) {
       count = count_max();
