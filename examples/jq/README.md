@@ -161,6 +161,9 @@ at the selected output, including when a downstream filter has suspended.
 
 Wide object constructors resume between fields on the evaluator stack.
 
+The multiplication of two objects keeps the levels of its merge on the heap.
+Thus two objects of 5,000 levels merge on each target.
+
 The source and update of a `reduce` or `foreach` resume on the evaluator
 stack. A recursive function used by `path` can suspend there too. On
 x86-64 Linux and wasm32-wasi with Wasmtime's default stack, these programs

@@ -614,7 +614,7 @@ function spends(ins: ssa.SInst): boolean {
 function spend_phi_inputs(g: ssa.SFunc, pos: i32[], b: ssa.SBlock, spent0: i32[][], parent: boolean[], bi: i32): i32[][] {
   let spent = spent0;
   for which in 0..ssa.successor_count(b.term) {
-    let sid = ssa.successor_id(b.term, which);
+    let sid = ssa.nth_successor(b.term, which);
     let s = g.blocks[pos[sid]];
     let slot = util.index_of_i32(s.preds, b.id);
     for phi in s.insts {
@@ -757,7 +757,7 @@ function rereads_any(rd: Reads, g: ssa.SFunc, bi: i32, b: ssa.SBlock): boolean {
     return true;
   }
   for which in 0..ssa.successor_count(b.term) {
-    let sid = ssa.successor_id(b.term, which);
+    let sid = ssa.nth_successor(b.term, which);
     let s = g.blocks[rd.pos[sid]];
     let slot = util.index_of_i32(s.preds, b.id);
     for phi in s.insts {
@@ -797,7 +797,7 @@ function sink_block(rd: Reads, g: ssa.SFunc, bi: i32, b: ssa.SBlock, values: typ
   }
   let edits: PhiEdit[] = [];
   for which in 0..ssa.successor_count(b.term) {
-    let sid = ssa.successor_id(b.term, which);
+    let sid = ssa.nth_successor(b.term, which);
     let si = rd.pos[sid];
     let s = g.blocks[si];
     let k = 0;

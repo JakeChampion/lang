@@ -254,8 +254,6 @@ function emit_quarantine(s: asmcore.EmitState): asmcore.EmitState {
   if (san_redzone_on(s)) {
     s = san_redzone_check(s);
   }
-  s = s.write("    cmpq $3, %rsi\n");
-  s = s.write("    jb .Lquar_ret\n");
   // A block of a worker region the parent is forgetting does not enter the
   // quarantine: the region goes back to the kernel at the join.
   if (s.has_need("worker_regions")) {
@@ -265,6 +263,12 @@ function emit_quarantine(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    jb .Lquar_ret\n");
     s = s.write(".Lquar_keep:\n");
   }
+  // A block of fewer than 3 words is never used again, so its mark stays.
+  if (san_redzone_on(s)) {
+    s = s.write("    pushq %rdx\n    movl $1, %edx\n    call __fern_san_shadow_set\n    popq %rdx\n");
+  }
+  s = s.write("    cmpq $3, %rsi\n");
+  s = s.write("    jb .Lquar_ret\n");
   s = s.write("    pushq %rax\n");
   s = s.write("    pushq %rcx\n");
   s = s.write("    pushq %r8\n");
@@ -313,6 +317,9 @@ function emit_quarantine(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    movl $0, 8(%rdi)\n");
     s = s.write(".Lquar_recycle:\n");
     s = quar_payload(s, "scan", "    cmpq %rax, (%r8)\n    jne __fern_san_abort_waf\n");
+    if (san_redzone_on(s)) {
+      s = s.write("    pushq %rdx\n    xorl %edx, %edx\n    call __fern_san_shadow_set\n    popq %rdx\n");
+    }
     s = s.write("    leaq 0(,%rsi,8), %rax\n");
     s = s.write("    subq %rax, __fern_quar_bytes(%rip)\n");
     s = s.write("    cmpq $65536, %rsi\n");
@@ -357,6 +364,37 @@ function emit_raw_alloc(s: asmcore.EmitState): asmcore.EmitState {
 // class, so the end of the class does not move.
 function san_redzone_on(s: asmcore.EmitState): boolean {
   return s.sanitize;
+}
+
+// Under -sanitize the arena mapping ends with a shadow map: one byte for each
+// word of the arena. A byte that is not 0 marks a word of a released block.
+function san_shadow_bytes(s: asmcore.EmitState): i64 {
+  return if (san_redzone_on(s)) { s.heap_limit / 8i64 } else { 0i64 };
+}
+
+// Under -sanitize a raw load first checks the shadow byte of the address `at`.
+// The check keeps each register and the flags.
+function san_read(s: asmcore.EmitState, at: string): asmcore.EmitState {
+  if (!san_redzone_on(s)) {
+    return s;
+  }
+  return s.write("    pushq %rax\n    leaq " + at + ", %rax\n    call __fern_san_rd\n    popq %rax\n");
+}
+
+// __fern_san_shadow_set: %rdi is the base of a block, %rsi its words and %dl
+// the byte to write into their shadow. A block outside the arena has no shadow.
+// __fern_san_rd: %rax is an address. A load from a released block reports.
+function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    .section .bss\n    .align 8\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
+  s = s.write("__fern_san_shadow_set:\n    pushq %rax\n    pushq %rcx\n    movq %rdi, %rax\n");
+  s = s.write("    cmpq __fern_san_hi(%rip), %rax\n    jae .Lsan_set_ret\n    subq __fern_san_lo(%rip), %rax\n    jb .Lsan_set_ret\n");
+  s = s.write("    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    movq %rsi, %rcx\n    testq %rcx, %rcx\n    jz .Lsan_set_ret\n");
+  s = s.write(".Lsan_set_loop:\n    movb %dl, (%rax)\n    addq $1, %rax\n    subq $1, %rcx\n    jnz .Lsan_set_loop\n");
+  s = s.write(".Lsan_set_ret:\n    popq %rcx\n    popq %rax\n    ret\n");
+  s = s.write("__fern_san_rd:\n    pushfq\n    cmpq __fern_san_hi(%rip), %rax\n    jae .Lsan_rd_ret\n    subq __fern_san_lo(%rip), %rax\n    jb .Lsan_rd_ret\n");
+  s = s.write("    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    cmpb $0, (%rax)\n    jne __fern_san_abort_raf\n");
+  s = s.write(".Lsan_rd_ret:\n    popfq\n    ret\n");
+  return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
 }
 
 // %rsi words to the words of their size class, as the allocator rounds them.
@@ -4481,7 +4519,7 @@ function emit_arena_map(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    pushq %r10\n");
   s = s.write("    pushq %r11\n");
   s = s.write("    movl $0x10000000, %edi\n");
-  s = s.write("    movabs $" + (s.heap_limit + rawmap_bytes(s)).to_string() + ", %rsi\n");
+  s = s.write("    movabs $" + (s.heap_limit + rawmap_bytes(s) + san_shadow_bytes(s)).to_string() + ", %rsi\n");
   s = s.write("    movl $3, %edx\n");
   s = s.write("    movl $0x4022, %r10d\n");
   s = s.write("    movq $-1, %r8\n");
@@ -4497,6 +4535,10 @@ function emit_arena_map(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    movq %rcx, __fern_heap_end(%rip)\n");
   if (s.has_need("raw_alloc")) {
     s = s.write("    movq %rax, __fern_rawmap_lo(%rip)\n    movq %rcx, __fern_rawmap(%rip)\n");
+  }
+  if (san_redzone_on(s)) {
+    s = s.write("    movq %rax, __fern_san_lo(%rip)\n    movq %rcx, __fern_san_hi(%rip)\n");
+    s = s.write("    movabs $" + rawmap_bytes(s).to_string() + ", %rdi\n    addq %rcx, %rdi\n    movq %rdi, __fern_san_shadow(%rip)\n");
   }
   s = arena_huge_pages(s);
   s = s.write("    popq %r11\n");
@@ -8970,6 +9012,10 @@ function ssa_unary_asm(ins: ssa.SInst, lb: string, d: string): string {
   return "";
 }
 
+function ssa_unary_load(ins: ssa.SInst): boolean {
+  return ins.ir_kind == ir.K_LOAD_I32 || ins.ir_kind == ir.K_LOAD;
+}
+
 function ssa_unary_from(ins: ssa.SInst, src: string, d: string): string {
   if (ins.ir_kind == ir.K_ROTR) {
     let n = util.i32_to_string(ssa.rotr_count(ins));
@@ -10342,6 +10388,7 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   s = ssa_load(reg_of, ins.args[0], a, s);
   let d = ssa_dst(reg_of, ins.result);
   if (k == ssa.LD_AT) {
+    s = san_read(s, ssa_mem(a, ins.imm, false));
     return ssa_store(reg_of, ins.result, d, ssa_load_at(ins, a, d, s));
   }
   if (k >= ssa.ARR_AT && imm.is_imm[ins.args[1]]) {
@@ -11915,6 +11962,9 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     }
   }
   let d = ssa_dst(reg_of, ins.result);
+  if (k == ssa.LD_IDX || k == ssa.LD_SUM) {
+    s = san_read(s, at);
+  }
   if (k == ssa.LD_IDX) {
     s = s.write("    movq " + at + ", " + d + "\n");
     return ssa_store(reg_of, ins.result, d, s);
@@ -12168,9 +12218,15 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
       }
       s = s.bytes(x86_native.x86_rec_movslq_rr(ssa_xreg(d), ssa_xreg(src)));
     } else if (from != "") {
+      if (ssa_unary_load(ins)) {
+        s = san_read(s, "(" + src + ")");
+      }
       s = s.write(from);
     } else {
       s = ssa_load(reg_of, ins.args[0], d, s);
+      if (ssa_unary_load(ins)) {
+        s = san_read(s, "(" + d + ")");
+      }
       s = s.write(ssa_unary_asm(ins, lp + "u" + util.i32_to_string(ins.result), d));
     }
   } else {
@@ -12504,9 +12560,11 @@ function ssa_load_compare(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, s: asmcore.E
   s = ssa_read(reg_of, fu.a, "%r11", s);
   let a = ssa_src(reg_of, fu.a, "%r11");
   if (!fu.load_right && fr.imm.is_imm[fu.b] && fu.load_bits == 8) {
+    s = san_read(s, ssa_mem(a, fu.load_at, false));
     return s.write("    cmpb $" + util.i64_to_string(fr.imm.value[fu.b]) + ", " + ssa_mem(a, fu.load_at, false) + "\n");
   }
   if (!fu.load_right && fr.imm.is_imm[fu.b]) {
+    s = san_read(s, ssa_mem(a, fu.load_at, false));
     return ssa_alu_im(s, 7, fu.load_bits, fr.imm.value[fu.b] as i32, a, fu.load_at);
   }
   // The base of the load can be in %rcx: the fixed table keeps only %r11
@@ -12514,6 +12572,7 @@ function ssa_load_compare(fr: SsaFrame, reg_of: i32[], fu: SsaFuse, s: asmcore.E
   let scratch = if (a == "%rcx") { "%rdx" } else { "%rcx" };
   s = ssa_read(reg_of, fu.b, scratch, s);
   let b = ssa_src(reg_of, fu.b, scratch);
+  s = san_read(s, ssa_mem(if (fu.load_right) { b } else { a }, fu.load_at, false));
   if (fu.load_right) {
     return ssa_alu_rm(s, 7, 64, true, a, b, fu.load_at);
   }
@@ -13761,20 +13820,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    call __fn___fern_" + helper + "\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need("read_link");
-  } else if (o.kind_tag == ir.K_MAP_FILE) {
-    s = s.write("    call __fn___fern_map_file\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("map_file");
-  } else if (o.kind_tag == ir.K_MKNOD) {
-    s = s.write("    popq %rcx\n    popq %rdx\n    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rcx\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n    call __fn___fern_mknod\n    addq $32, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("mknod");
-  } else if (o.kind_tag == ir.K_CHOWN_AT) {
-    s = s.write("    popq %rcx\n    popq %rdx\n    popq %rsi\n    popq %rdi\n");
-    s = s.write("    pushq %rcx\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n    call __fn___fern_chown_at\n    addq $32, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("chown_at");
   } else if (o.kind_tag == ir.K_TRUNCATE) {
     s = s.write("    popq %rsi\n    popq %rdi\n");
     s = s.write("    pushq %rsi\n    pushq %rdi\n    call __fn___fern_truncate\n    addq $16, %rsp\n    pushq %rax\n");
@@ -13787,14 +13832,6 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     s = s.write("    call __fn___fern_" + helper + "\n    addq $48, %rsp\n    pushq %rax\n");
     s = s.need("heap");
     s = s.need(helper);
-  } else if (o.kind_tag == ir.K_STATFS) {
-    s = s.write("    call __fn___fern_statfs\n    addq $8, %rsp\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("statfs");
-  } else if (o.kind_tag == ir.K_MOUNTS) {
-    s = s.write("    call __fn___fern_mounts\n    pushq %rax\n");
-    s = s.need("heap");
-    s = s.need("mounts");
   } else if (o.kind_tag == ir.K_SYSCTL) {
     s = s.write("    call __fn___fern_sysctl\n    addq $8, %rsp\n    pushq %rax\n");
     s = s.need("heap");
@@ -15352,6 +15389,9 @@ function emit_entry_environment(s: asmcore.EmitState): asmcore.EmitState {
     s = emit_san_waf_abort(s);
     s = emit_san_hbo_abort(s);
     s = emit_san_mis_abort(s);
+    if (san_redzone_on(s)) {
+      s = emit_san_shadow(s);
+    }
   }
   if (asmcore.vdso_wanted(s, "x86-64-linux")) {
     s = s.need("ccall:__c_call2");

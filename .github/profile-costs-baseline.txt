@@ -12,8 +12,8 @@
 
 profile/arm64-linux/array_append.diagnostic.bytes	18576
 profile/arm64-linux/array_append.diagnostic.emit	2552
-profile/arm64-linux/array_append.hardened.bytes	8376
-profile/arm64-linux/array_append.hardened.emit	1806
+profile/arm64-linux/array_append.hardened.bytes	8472
+profile/arm64-linux/array_append.hardened.emit	1828
 profile/arm64-linux/array_append.minimal.bytes	6472
 profile/arm64-linux/array_append.minimal.emit	1380
 profile/arm64-linux/array_append.safe.bytes	6824
@@ -29,7 +29,7 @@ profile/arm64-linux/call_overhead.safe.emit	447
 profile/arm64-linux/closure_call.diagnostic.bytes	18304
 profile/arm64-linux/closure_call.diagnostic.emit	2378
 profile/arm64-linux/closure_call.hardened.bytes	7688
-profile/arm64-linux/closure_call.hardened.emit	1628
+profile/arm64-linux/closure_call.hardened.emit	1647
 profile/arm64-linux/closure_call.minimal.bytes	5896
 profile/arm64-linux/closure_call.minimal.emit	1227
 profile/arm64-linux/closure_call.safe.bytes	6136

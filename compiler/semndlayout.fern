@@ -82,31 +82,30 @@ function from_flat(name: string): boolean {
   return name.starts_with("ndarray__from_flat__") || name.starts_with("ndarray__from_flat$");
 }
 
-function library_layout(ins: ssa.SInst, values: i32[]): i32 {
+function library_layout(ins: ssa.SInst, values: i32[]): Option[i32] {
   if (from_flat(ins.str)) {
-    return packed();
+    return Some(packed());
   }
   let v = operation(ins.str);
   if (packed_result(v)) {
-    return packed();
+    return Some(packed());
   }
   if (strided_result(v)) {
-    return strided();
+    return Some(strided());
   }
   if (v == "reshape" && ins.args.len() > 0) {
     let recv = values[ins.args[0]];
     if (recv == unseen() || recv == packed()) {
-      return recv;
+      return Some(recv);
     }
-    return row_major();
+    return Some(row_major());
   }
-  return -1;
+  return None;
 }
 
 function called_layout(ins: ssa.SInst, values: i32[], returns: i32[], index: util.NameIndex, trusted: util.NameIndex): i32 {
   if (trusted.has(ins.str)) {
-    let fact = library_layout(ins, values);
-    if (fact >= 0) {
+    if let Some(fact) = library_layout(ins, values) {
       return fact;
     }
   }

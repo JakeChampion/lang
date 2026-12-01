@@ -25727,7 +25727,8 @@ function lu_same_ident(e: ast.Expr, aid: ast.ExprIdent): boolean {
 // of the taken value. LU_LIVE: an arm that binds a payload reads the taken
 // value. LU_SETTLED: every such arm gives the local a new value or leaves the
 // statement, so the statements after the match do not read the taken value.
-// With `whole`, the match takes the local on each arm, as the interpreter does.
+// With `whole`, the match takes the local out of its slot, so no arm leaves
+// the local whole.
 function lu_match_tag_live(reach: LuReach, m: ast.StmtMatch, name: string, whole: boolean): i32 {
   let settled = true;
   for arm in m.arms {

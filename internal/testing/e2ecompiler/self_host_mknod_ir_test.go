@@ -146,8 +146,8 @@ func TestSelfHostMknodIR(t *testing.T) {
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v", err)
 	}
-	if !bytes.Contains(asm, []byte("__fern_mknod")) {
-		t.Fatal("mknod did not reach the IR runtime path (no __fern_mknod in the asm)")
+	if !bytes.Contains(asm, []byte("call __fn___fern_mknod.r\n")) {
+		t.Fatal("mknod did not lower to a register call (no `call __fn___fern_mknod.r` in the asm)")
 	}
 	progBin := buildBin(t, gcc, dir, "mknod_prog", string(asm))
 	run := exec.Command(progBin)
@@ -176,8 +176,8 @@ func TestSelfHostMknodIRArm64(t *testing.T) {
 	if err != nil || len(asm) == 0 {
 		t.Fatalf("driver failed: %v", err)
 	}
-	if !bytes.Contains(asm, []byte("bl __fn___fern_mknod")) {
-		t.Fatal("no `bl __fn___fern_mknod` in the emitted asm — it did not lower through the arm64 IR path")
+	if !bytes.Contains(asm, []byte("bl __fn___fern_mknod.r\n")) {
+		t.Fatal("mknod did not lower to a register call (no `bl __fn___fern_mknod.r` in the asm)")
 	}
 	bin := buildBinArm64(t, arm64gcc, dir, "mknod_prog", string(asm))
 	run := runArm64Bin(qemu, bin)

@@ -267,6 +267,8 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
   let live: boolean[] = [];
   let stdins: boolean[] = [];
   let slot: i32[] = [];
+  // Each operand that shares standard input reports its read error.
+  let stdin_error = "";
   let stdin_slot = -1;
   let i = 0;
   while (i < files.len()) {
@@ -346,7 +348,11 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
               piece = c;
             },
             Err(e) => {
-              o = gnu.error_out(o, gnu.quotef(files[i]) + ": " + gnu.io_error_text(e));
+              if (stdins[i]) {
+                stdin_error = gnu.io_error_text(e);
+              } else {
+                o = gnu.error_out(o, gnu.quotef(files[i]) + ": " + gnu.io_error_text(e));
+              }
               ok = false;
               read_ok = false;
             }
@@ -378,7 +384,11 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
                     more = c;
                   },
                   Err(e) => {
-                    o = gnu.error_out(o, gnu.quotef(files[i]) + ": " + gnu.io_error_text(e));
+                    if (stdins[i]) {
+                      stdin_error = gnu.io_error_text(e);
+                    } else {
+                      o = gnu.error_out(o, gnu.quotef(files[i]) + ": " + gnu.io_error_text(e));
+                    }
                     ok = false;
                     read2 = false;
                   }
@@ -416,6 +426,9 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
         if (live[i]) {
           live = live.with(i, false);
           open_count -= 1;
+          if (stdins[i] && stdin_error.len() > 0) {
+            o = gnu.error_out(o, gnu.quotef(files[i]) + ": " + stdin_error);
+          }
           if (!stdins[i]) {
             let (done, rest) = rs.swap_at(k, stdin());
             rs = rest;
