@@ -2130,7 +2130,7 @@ function type_shaped_bracket(p: Par): boolean {
       if (is_type_keyword_tok(p, j + 1) || p.peek_punct_at(j + 1) == "]") {
         shaped = true;
       }
-    } else if (pk == "," && parens == 0 && (depth == 1 || (named_at >> depth & 1) == 1) || pk == "=>" && depth == 1) {
+    } else if (pk == "," && (is_type_keyword_tok(p, j + 1) || parens == 0 && (depth == 1 || (named_at >> depth & 1) == 1)) || pk == "=>" && depth == 1) {
       shaped = true;
     } else if (pk == "{") {
       return false;
@@ -13549,6 +13549,19 @@ function rta_type_spelling(e: ast.Expr, types: string[], shadow: string[]): stri
     let arg = rta_type_spelling(ix.index, types, shadow);
     if (head.len() > 0 && arg.len() > 0) {
       return head + "[" + arg + "]";
+    }
+  }
+  if let ast.ExprTuple(tl) = e {
+    let parts: string[] = [];
+    for el in tl.elements {
+      let part = rta_type_spelling(el, types, shadow);
+      if (part.len() == 0) {
+        return "";
+      }
+      parts = parts.append(part);
+    }
+    if (parts.len() > 1) {
+      return "(" + parts.join(", ") + ")";
     }
   }
   return "";
