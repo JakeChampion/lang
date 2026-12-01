@@ -10925,8 +10925,8 @@ function raw_call_diag(name: string, line: i32, col: i32): util.Diag {
 }
 
 // The builtins only the standard library may name, each with the std
-// function a program calls instead. internal/check/checker's
-// StdlibOnlyBuiltins holds the same pairs.
+// function a program calls instead. StdlibOnlyBuiltins in internal/check/checker
+// holds the same pairs, and TestStdlibOnlyBuiltinsMatchCompiler compares them.
 function stdlib_only_wrapper(name: string): string {
   if (name == "random_i32") {
     return "rand.next_i32 from \"std/rand\"";

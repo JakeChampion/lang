@@ -9654,7 +9654,8 @@ var UnsafeIntrinsics = map[string]bool{
 }
 
 // StdlibOnlyBuiltins maps each builtin only the standard library may name to
-// the std function a program calls instead.
+// the std function a program calls instead. stdlib_only_wrapper in
+// compiler/checker.fern holds the same pairs (TestStdlibOnlyBuiltinsMatchCompiler).
 var StdlibOnlyBuiltins = map[string]string{
 	"random_i32":   "rand.next_i32 from \"std/rand\"",
 	"random_bytes": "rand.bytes from \"std/rand\"",
