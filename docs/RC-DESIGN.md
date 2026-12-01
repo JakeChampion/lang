@@ -864,8 +864,13 @@ unchanged. An enum that links its next node still takes its last child in a
 loop, and that loop does not count as a level. A helper that takes each
 recursive child in that loop calls no helper, so it has no count.
 
-A `@secret` record, a chain of closures and a chain of `dyn` values do not
-have this bound (#18157).
+The drop of a function value and of a `dyn` value is inline, and such a
+value can hold each type. Thus the helper for a box that is too deep also
+puts each child of those types on the list (`ssarc.holds_any`), with a
+release helper for the type. The drop helper of a `@secret` record counts its
+depth as each other drop helper does. A wipe helper
+(`__sem_release_<T>$wipe`) releases its box, so at `LATE_DEPTH` it puts the
+box itself on the list, with the closure `__sem_release_<T>$wipe$env`.
 
 ### 2.1 One context per heap
 
