@@ -12862,7 +12862,11 @@ function ssa_shape_plan(f: ssa.SFunc, imm: ssa.Imms, shared: boolean): ShapePlan
 }
 
 function ssa_shape_compare(ins: ssa.SInst, o: i32, imm: ssa.Imms, shape: boolean[]): boolean {
-  if (ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || ins.ir_kind != ir.K_EQ && ins.ir_kind != ir.K_NE) {
+  if (ins.kind_tag != ssa.BINARY || ins.args.len() != 2) {
+    return false;
+  }
+  let below = ins.ir_kind == ir.K_LT_U && o == 0;
+  if (ins.ir_kind != ir.K_EQ && ins.ir_kind != ir.K_NE && !below) {
     return false;
   }
   let other = ins.args[o];
@@ -13510,6 +13514,7 @@ function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected,
   if (why != "") {
     ircore.ssa_refuse(label_name, why);
   }
+  ircore.require_variant_order(label_name, r.ops, s.struct_decls);
   let lift_ms: i64 = (ircore.report_clock(timed) - t_lift) / 1000000i64;
   let t_emit = ircore.report_clock(timed);
   let certified = s.finish(pre, r, selected, lifted);

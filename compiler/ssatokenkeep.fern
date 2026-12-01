@@ -61,7 +61,7 @@ function find_site(f: ssa.SFunc): Site {
     let b = f.blocks[bi];
     for k in 0..b.insts.len() {
       if (unsplit(b.insts[k])) {
-        let site = proven(f, at, defs, token_site(f, at, defs, def_at, bi, k));
+        let site = proven(f, at, defs, def_at, token_site(f, at, defs, def_at, bi, k));
         if (site.b >= 0) {
           return site;
         }
@@ -142,7 +142,7 @@ function arm(b: ssa.SBlock, meet: i32): boolean {
 
 // The site with the shape that its allocation builds, when the size is a
 // constant and no store to the box can run first.
-function proven(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], site: Site): Site {
+function proven(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], site: Site): Site {
   if (site.b < 0) {
     return site;
   }
@@ -153,7 +153,7 @@ function proven(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], site: Site): Site {
     return no_site();
   }
   let out = Site { ...site, shape: shape, tested: proves_shape(f, at, defs, site.p, site.box, shape) };
-  if (!out.tested && !keeps_word(f, out, defs, b)) {
+  if (!out.tested && !keeps_word(f, at, out, defs, def_at, b)) {
     return no_site();
   }
   return out;
@@ -162,10 +162,9 @@ function proven(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], site: Site): Site {
 // Whether a store of a word of the box is redundant. A token of an untested
 // shape can have another shape, as in a reuse across two record types. A
 // shape test of it is of no use when the box side keeps no word.
-function keeps_word(f: ssa.SFunc, site: Site, defs: ssa.SInst[], b: ssa.SBlock): boolean {
-  let def_at = def_blocks(f);
+function keeps_word(f: ssa.SFunc, at: i32[], site: Site, defs: ssa.SInst[], def_at: i32[], b: ssa.SBlock): boolean {
   for k in site.k + 1..b.insts.len() {
-    if (b.insts[k].kind_tag == ssa.ST_AT && b.insts[k].imm != ssa.tag_offset() && redundant(f, site, defs, def_at, b, k)) {
+    if (b.insts[k].kind_tag == ssa.ST_AT && b.insts[k].imm != ssa.tag_offset() && redundant(f, at, site, defs, def_at, b, k)) {
       return true;
     }
   }
@@ -348,15 +347,15 @@ function stores_at(b: ssa.SBlock, base: i32, offset: i32): i32 {
 
 // Whether the store writes the word that the box has at the same offset: a
 // load before the arms meet, or the phi of the loads of the two arms.
-function word_of_box(f: ssa.SFunc, site: Site, defs: ssa.SInst[], def_at: i32[], st: ssa.SInst, v: ssa.SInst): boolean {
+function word_of_box(f: ssa.SFunc, at: i32[], site: Site, defs: ssa.SInst[], def_at: i32[], st: ssa.SInst, v: ssa.SInst): boolean {
   if (loads_word(site, st, v)) {
-    return before_meet(f, site, def_at[v.result]);
+    return before_meet(f, at, site, def_at[v.result]);
   }
   if (v.kind_tag != ssa.PHI || v.args.len() != 2 || def_at[v.result] != site.m) {
     return false;
   }
   for a in v.args {
-    if (!loads_word(site, st, defs[a]) || !before_meet(f, site, def_at[a])) {
+    if (!loads_word(site, st, defs[a]) || !before_meet(f, at, site, def_at[a])) {
       return false;
     }
   }
@@ -369,11 +368,10 @@ function loads_word(site: Site, st: ssa.SInst, v: ssa.SInst): boolean {
 
 // Whether the block at pos is an arm of the test, or is the test block or
 // one of the eight blocks above it.
-function before_meet(f: ssa.SFunc, site: Site, pos: i32): boolean {
+function before_meet(f: ssa.SFunc, at: i32[], site: Site, pos: i32): boolean {
   if (pos == site.fast || pos == site.slow) {
     return true;
   }
-  let at = ssa.block_positions(f);
   let cur = site.p;
   for steps in 0..8 {
     if (cur == pos) {
@@ -404,7 +402,7 @@ function def_blocks(f: ssa.SFunc): i32[] {
 }
 
 // Whether the box and its shape make the store at index k of b redundant.
-function redundant(f: ssa.SFunc, site: Site, defs: ssa.SInst[], def_at: i32[], b: ssa.SBlock, k: i32): boolean {
+function redundant(f: ssa.SFunc, at: i32[], site: Site, defs: ssa.SInst[], def_at: i32[], b: ssa.SBlock, k: i32): boolean {
   let ins = b.insts[k];
   let built = b.insts[site.k].result;
   if (k <= site.k || ins.kind_tag != ssa.ST_AT || ins.args.len() != 2 || ins.args[0] != built || stores_at(b, built, ins.imm) != 1) {
@@ -414,7 +412,7 @@ function redundant(f: ssa.SFunc, site: Site, defs: ssa.SInst[], def_at: i32[], b
   if (ins.imm == ssa.tag_offset() && v.kind_tag == ssa.SHAPE_ADDR && v.str == site.shape) {
     return true;
   }
-  return word_of_box(f, site, defs, def_at, ins, v);
+  return word_of_box(f, at, site, defs, def_at, ins, v);
 }
 
 // The values and blocks that the split of a site adds. zero and null are the
@@ -475,6 +473,7 @@ struct Parts { head: ssa.SInst[], alloc: ssa.SInst[], rest: ssa.SInst[] }
 // A token with a tested shape is null on the side that allocates, so that
 // side calls the fresh entry of the helper.
 function split_insts(f: ssa.SFunc, site: Site, n: Names): Parts {
+  let at = ssa.block_positions(f);
   let defs = ssa.inst_defs(f);
   let def_at = def_blocks(f);
   let b = f.blocks[site.b];
@@ -493,7 +492,7 @@ function split_insts(f: ssa.SFunc, site: Site, n: Names): Parts {
   ];
   let rest: ssa.SInst[] = [ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: ins.result, args: [site.tok, n.made], imm: 0, str: "", counted: false }];
   for k in site.k + 1..b.insts.len() {
-    if (redundant(f, site, defs, def_at, b, k)) {
+    if (redundant(f, at, site, defs, def_at, b, k)) {
       alloc = alloc.append(on_fresh(b.insts[k], n));
     } else {
       rest = rest.append(b.insts[k]);

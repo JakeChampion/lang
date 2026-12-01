@@ -244,12 +244,10 @@ function type_error_size(arg: string, size: i32, floating: boolean): void {
     what = "floating point";
   }
   gnu.error("invalid type string " + gnu.quote(arg) + ";\nthis system doesn't provide a " + size.to_string() + "-byte " + what + " type");
-  exit(1);
 }
 
 function type_error(arg: string): void {
   gnu.error("invalid type string " + gnu.quote(arg));
-  exit(1);
 }
 
 function int_size_letter(c: i32): i32 {
@@ -292,7 +290,8 @@ function valid_float_size(n: i32): boolean {
   return n == 2 || n == 4 || n == 8 || n == long_double_size();
 }
 
-function parse_type(arg: string, specs: Spec[]): Spec[] {
+// None after the diagnostic of an invalid type string.
+function parse_type(arg: string, specs: Spec[]): Option[Spec[]] {
   let out = specs;
   let i = 0;
   while (i < arg.len()) {
@@ -317,6 +316,7 @@ function parse_type(arg: string, specs: Spec[]): Spec[] {
       floating = true;
     } else {
       invalid_type_char(c, arg);
+      return None;
     }
     let size = 4;
     if (floating) {
@@ -338,14 +338,17 @@ function parse_type(arg: string, specs: Spec[]): Spec[] {
       }
       if (too_big) {
         type_error(arg);
+        return None;
       }
       size = n as i32;
       if (floating) {
         if (!valid_float_size(size)) {
           type_error_size(arg, size, true);
+          return None;
         }
       } else if (!valid_int_size(size)) {
         type_error_size(arg, size, false);
+        return None;
       }
     } else if (i < arg.len()) {
       let letter = 0;
@@ -369,12 +372,11 @@ function parse_type(arg: string, specs: Spec[]): Spec[] {
     }
     out = out.append(new_spec(kind, size, z));
   }
-  return out;
+  return Some(out);
 }
 
 function invalid_type_char(c: i32, arg: string): void {
   byte_error("invalid character '", c, "' in type string " + gnu.quote(arg));
-  exit(1);
 }
 
 function byte_error(prefix: string, c: i32, suffix: string): void {
@@ -1168,10 +1170,12 @@ function other_line(h: usize, t: Tables, sp: Spec, block: u8[], base: i32, field
   return used;
 }
 
-struct Src { files: string[], at: i32, r: Reader, open: boolean, is_stdin: boolean, buf: u8[], pos: i32, eof: boolean, fails: i32, opened: boolean }
+// `fail_got` is the count of bytes that the last `src_read` gave before its
+// first failure after an input opened, or -1.
+struct Src { files: string[], at: i32, r: Reader, open: boolean, is_stdin: boolean, buf: u8[], pos: i32, eof: boolean, fails: i32, opened: boolean, fail_got: i32 }
 
 function src_new(files: string[]): Src {
-  return Src { files: files, at: 0, r: stdin(), open: false, is_stdin: false, buf: [], pos: 0, eof: false, fails: 0, opened: false };
+  return Src { files: files, at: 0, r: stdin(), open: false, is_stdin: false, buf: [], pos: 0, eof: false, fails: 0, opened: false, fail_got: -1 };
 }
 
 function read_size(): i32 {
@@ -1238,6 +1242,7 @@ function copy_bytes(bytes: u8[], lo: i32, hi: i32): u8[] {
 
 function src_read(own s0: Src, want: i32): (u8[], Src) {
   let s = s0;
+  s = Src { ...s, fail_got: -1 };
   let held = 0 as usize;
   let got = 0;
   while (true) {
@@ -1264,7 +1269,12 @@ function src_read(own s0: Src, want: i32): (u8[], Src) {
     if (got >= want) {
       break;
     }
+    let was_opened = s.opened;
+    let fails_before = s.fails;
     s = src_ensure(s);
+    if (was_opened && s.fails > fails_before && s.fail_got < 0) {
+      s = Src { ...s, fail_got: got };
+    }
     if (!s.open) {
       s = Src { ...s, eof: true };
       break;
@@ -1280,8 +1290,12 @@ function src_read(own s0: Src, want: i32): (u8[], Src) {
       Err(e) => {
         gnu.error(gnu.quotef(input_label(s)) + ": " + gnu.io_error_text(e));
         let fails = s.fails + 1;
+        let fail_got = s.fail_got;
+        if (fail_got < 0) {
+          fail_got = got;
+        }
         let closed = src_close(s);
-        s = Src { ...closed, fails: fails };
+        s = Src { ...closed, fails: fails, fail_got: fail_got };
       }
     }
   }
@@ -1402,8 +1416,17 @@ function dump(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own src0: S
       break;
     }
     left = left - chunk.len() as u64;
+    let end = chunk.len();
+    let stop = false;
+    if (src.fail_got >= 0) {
+      let fail_end = (src.fail_got / s.block + 1) * s.block;
+      if (fail_end <= chunk.len()) {
+        end = fail_end;
+        stop = true;
+      }
+    }
     let at = 0;
-    while (at + s.block <= chunk.len()) {
+    while (at + s.block <= end) {
       let repeat = false;
       if (!s.dups && have_prev) {
         if (at >= s.block) {
@@ -1425,6 +1448,10 @@ function dump(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own src0: S
       off = off + s.block as u64;
       at += s.block;
     }
+    if (stop) {
+      off = write_stale_block(h, t, s, chunk, at, carry, folded, off);
+      break;
+    }
     w = gnu.settle(w);
     if (at < chunk.len()) {
       let tail = chunk.len() - at;
@@ -1444,6 +1471,28 @@ function dump(own w0: io_buffered.BufWriter, t: Tables, s: Settings, own src0: S
     buf_push_byte(h, 10);
   }
   return (gnu.check_kept(w), src);
+}
+
+// GNU od stops after the block that a read error falls in. When that block
+// is full, it then writes its other buffer again: the block before, or
+// zeros at the start.
+function write_stale_block(h: usize, t: Tables, s: Settings, chunk: u8[], at: i32, carry: u8[], folded: boolean, off: u64): u64 {
+  let last = at - s.block;
+  let stale = if (last >= s.block) {
+    copy_bytes(chunk, last - s.block, last)
+  } else if (carry.len() == s.block) {
+    carry
+  } else {
+    pad_block([], 0, s.block)
+  };
+  if (!s.dups && __mismatch_bytes(stale, 0, chunk, last, s.block) == s.block) {
+    if (!folded) {
+      buf_push(h, "*\n");
+    }
+  } else {
+    write_block(h, t, s, stale, 0, s.block, off);
+  }
+  return off + s.block as u64;
 }
 
 function pad_block(chunk: u8[], at: i32, n: i32): u8[] {
@@ -1759,6 +1808,7 @@ pub function main(): i32 {
   let modern = false;
   let traditional = false;
   let type_given = false;
+  let types_ok = true;
 
   let g = gnu.getopt_new(argv, declare_options(), "od", help_text(), 1);
   while (true) {
@@ -1779,7 +1829,14 @@ pub function main(): i32 {
         } else if (m.id == opt_format()) {
           modern = true;
           type_given = true;
-          specs = parse_type(m.value, specs);
+          match (parse_type(m.value, specs)) {
+            Some(parsed) => {
+              specs = parsed;
+            },
+            None => {
+              types_ok = false;
+            }
+          }
         } else if (m.id == opt_dups()) {
           modern = true;
           dups = true;
@@ -1821,6 +1878,9 @@ pub function main(): i32 {
     }
   }
 
+  if (!types_ok) {
+    return 1;
+  }
   let operands = g.operands();
   let files: string[] = [];
   let label = 0 as u64;
@@ -1840,6 +1900,10 @@ pub function main(): i32 {
 
   if (specs.len() == 0) {
     specs = specs.append(new_spec(k_octal(), 2, false));
+  }
+  if (limited && skip + limit > 9223372036854775807 as u64) {
+    gnu.error("skip-bytes + read-bytes is too large");
+    exit(1);
   }
   if (strings && type_given) {
     gnu.error("no type may be specified when dumping strings");
@@ -1864,7 +1928,7 @@ pub function main(): i32 {
   let s = Settings { specs: specs, base: base, block: block, wpb: wpb, skip: skip, limit: limit, limited: limited, dups: dups, big: big, strings: strings, min_string: min_string, label: label, labelled: labelled };
 
   let src = src_ensure(src_new(files));
-  if (skip > 0 as u64) {
+  if (skip > 0 as u64 && src.open) {
     src = skip_input(src, skip);
   }
   let t = tables_new();
