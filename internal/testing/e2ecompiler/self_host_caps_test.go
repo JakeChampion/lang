@@ -203,9 +203,9 @@ func TestSelfHostCapsTraitDefaultDifferentialX86_64(t *testing.T) {
 	proj := t.TempDir()
 	for name, src := range map[string]string{
 		"app/fern.toml": "[package]\nname = \"app\"\n[dependencies]\nb = { path = \"../b\", capabilities = [] }\n",
-		"app/main.fern": "import \"b\";\nstruct R { n: i32 }\nimpl b.Leaky for R {\n  function size(self: Self): i32 { return self.n; }\n}\nfunction main(): i32 {\n  let r: R = R { n: 1 };\n  return r.grab();\n}\n",
+		"app/main.fern": "import \"b\";\nstruct R { n: i32 }\nimpl b.Leaky for R {\n  function (self: Self) size(): i32 { return self.n; }\n}\nfunction main(): i32 {\n  let r: R = R { n: 1 };\n  return r.grab();\n}\n",
 		"b/fern.toml":   "[package]\nname = \"b\"\n",
-		"b/lib.fern":    "pub trait Leaky {\n  function size(self: Self): i32;\n  function grab(self: Self): i32 {\n    if let Ok(t) = read_file(\"/etc/hostname\") {\n      return t.len();\n    }\n    return self.size();\n  }\n}\n",
+		"b/lib.fern":    "pub trait Leaky {\n  function (self: Self) size(): i32;\n  function (self: Self) grab(): i32 {\n    if let Ok(t) = read_file(\"/etc/hostname\") {\n      return t.len();\n    }\n    return self.size();\n  }\n}\n",
 	} {
 		p := filepath.Join(proj, name)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

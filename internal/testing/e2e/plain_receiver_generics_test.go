@@ -10,8 +10,8 @@ const plainReceiverGenericsSrc = `import "std/i32";
 import "std/i64";
 
 pub trait It[T] {
-  function next(self: Self): Option[(T, Self)];
-  function fold[A](self: Self, init: A, f: (A, T) => A): A {
+  function (self: Self) next(): Option[(T, Self)];
+  function (self: Self) fold[A](init: A, f: (A, T) => A): A {
     let acc: A = init;
     let cur: Self = self;
     let go: boolean = true;
@@ -23,17 +23,17 @@ pub trait It[T] {
     }
     return acc;
   }
-  function count(self: Self): i32 {
+  function (self: Self) count(): i32 {
     return self.fold(0, (n: i32, v: T): i32 => n + 1);
   }
-  function zip[U, J: It[U]](self: Self, other: J): Zipped[Self, T, J, U] {
+  function (self: Self) zip[U, J: It[U]](other: J): Zipped[Self, T, J, U] {
     return Zipped[Self, T, J, U] { a: self, b: other };
   }
 }
 
 pub struct Upto { at: i32, end: i32 }
 impl It[i32] for Upto {
-  function next(self: Upto): Option[(i32, Upto)] {
+  function (self: Upto) next(): Option[(i32, Upto)] {
     if (self.at >= self.end) { return None; }
     return Some((self.at, Upto { at: self.at + 1, end: self.end }));
   }
@@ -41,7 +41,7 @@ impl It[i32] for Upto {
 
 pub struct Arr { xs: i64[], idx: i32 }
 impl It[i64] for Arr {
-  function next(self: Arr): Option[(i64, Arr)] {
+  function (self: Arr) next(): Option[(i64, Arr)] {
     if (self.idx >= self.xs.len()) { return None; }
     return Some((self.xs[self.idx], Arr { xs: self.xs, idx: self.idx + 1 }));
   }
@@ -50,7 +50,7 @@ impl It[i64] for Arr {
 // T and U are phantom: no field holds them.
 pub struct Zipped[I, T, J, U] { a: I, b: J }
 impl[I: It[T], T, J: It[U], U] It[(T, U)] for Zipped[I, T, J, U] {
-  function next(self: Zipped[I, T, J, U]): Option[((T, U), Zipped[I, T, J, U])] {
+  function (self: Zipped[I, T, J, U]) next(): Option[((T, U), Zipped[I, T, J, U])] {
     match (self.a.next()) {
       Some(x) => {
         match (self.b.next()) {

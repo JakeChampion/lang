@@ -161,7 +161,7 @@ function change_count(counter: Cell[Counts], r: Ref, delta: i32, fresh: boolean)
 
 impl mem.Drop for Root {
   @noinline
-  function drop(self: Self): void {
+  function (self: Self) drop(): void {
     change_count(self.heap.counts, self.reference, -1, false);
   }
 }

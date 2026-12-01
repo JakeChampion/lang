@@ -45,14 +45,14 @@ func TestTraitDefaultBodyManglesInDeclaringModule(t *testing.T) {
 		"lib.fern": `pub function pub_helper(): i32 { return 41; }
 function priv_helper(): i32 { return 1; }
 pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return pub_helper() + priv_helper(); }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return pub_helper() + priv_helper(); }
 }`,
 		"main.fern": `import "./lib";
 function pub_helper(): i32 { return 900; }
 struct R { n: i32 }
 impl lib.Greet for R {
-    function tag(self: Self): i32 { return self.n; }
+    function (self: Self) tag(): i32 { return self.n; }
 }
 function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }`,
 	})
@@ -88,10 +88,10 @@ func TestTraitDefaultBodySameModuleImpl(t *testing.T) {
 		"lib.fern": `pub function h(): i32 { return 41; }
 pub struct S { v: i32 }
 pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return h() + 1; }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return h() + 1; }
 }
-impl Greet for S { function tag(self: Self): i32 { return self.v; } }`,
+impl Greet for S { function (self: Self) tag(): i32 { return self.v; } }`,
 		"main.fern": `import "./lib";
 function main(): i32 { let s: lib.S = lib.S { v: 1 }; return s.greet(); }`,
 	})
@@ -114,11 +114,11 @@ func TestTraitDefaultBodyEntryModuleKeepsBareNames(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"main.fern": `function h(): i32 { return 41; }
 trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return h() + 1; }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return h() + 1; }
 }
 struct R { n: i32 }
-impl Greet for R { function tag(self: Self): i32 { return self.n; } }
+impl Greet for R { function (self: Self) tag(): i32 { return self.n; } }
 function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }`,
 	})
 	prog := loadProg(t, filepath.Join(dir, "main.fern"))
@@ -141,12 +141,12 @@ func TestTraitDefaultBodyQualifiedImportRewrites(t *testing.T) {
 		"deep.fern": `pub function d(): i32 { return 41; }`,
 		"lib.fern": `import "./deep";
 pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { return deep.d() + 1; }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { return deep.d() + 1; }
 }`,
 		"main.fern": `import "./lib";
 struct R { n: i32 }
-impl lib.Greet for R { function tag(self: Self): i32 { return self.n; } }
+impl lib.Greet for R { function (self: Self) tag(): i32 { return self.n; } }
 function main(): i32 { let r: R = R { n: 1 }; return r.greet(); }`,
 	})
 	prog := loadProg(t, filepath.Join(dir, "main.fern"))

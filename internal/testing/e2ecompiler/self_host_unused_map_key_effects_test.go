@@ -13,7 +13,7 @@ func TestSelfHostUnusedMapKeyMethodsStayUnreachable(t *testing.T) {
 import "core/map";
 struct Unused { code: i32 }
 impl cmp.Hash for Unused {
-  function hash(self: Unused): i32 { subprocess("true", [], ""); return 0; }
+  function (self: Unused) hash(): i32 { subprocess("true", [], ""); return 0; }
 }
 function main(): i32 { MAIN }
 `

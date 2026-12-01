@@ -795,9 +795,9 @@ function main(): i32 {
 }
 
 func TestCallEvaluatesDynamicReceiverBeforeArguments(t *testing.T) {
-	got := evalProgramValue(t, `trait Add { function add(self: Self, n: i32): i32; }
+	got := evalProgramValue(t, `trait Add { function (self: Self) add(n: i32): i32; }
 struct Box { n: i32 }
-impl Add for Box { function add(self: Self, n: i32): i32 { return self.n + n; } }
+impl Add for Box { function (self: Self) add(n: i32): i32 { return self.n + n; } }
 function main(): i32 {
     let trace = 0;
     let choose = (): dyn Add => { trace = trace * 10 + 1; return Box { n: 0 }; };

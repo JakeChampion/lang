@@ -12,16 +12,16 @@ import "core/ops";
 
 struct P { x: i32 }
 
-trait A { function scale(self: Self): i32; }
-trait B { function scale(self: Self): i32; }
-trait C: B { function tag(self: Self): i32; }
+trait A { function (self: Self) scale(): i32; }
+trait B { function (self: Self) scale(): i32; }
+trait C: B { function (self: Self) tag(): i32; }
 
-impl A for P { function scale(self: Self): i32 { return self.x; } }
-impl B for P { function scale(self: Self): i32 { return 100; } }
-impl C for P { function tag(self: Self): i32 { return 1000; } }
+impl A for P { function (self: Self) scale(): i32 { return self.x; } }
+impl B for P { function (self: Self) scale(): i32 { return 100; } }
+impl C for P { function (self: Self) tag(): i32 { return 1000; } }
 
-trait MyAdd { function add(self: Self, o: Self): Self; }
-impl MyAdd for i32 { function add(self: Self, o: Self): Self { return self * 10 + o; } }
+trait MyAdd { function (self: Self) add(o: Self): Self; }
+impl MyAdd for i32 { function (self: Self) add(o: Self): Self { return self * 10 + o; } }
 
 function via_a[T: A](v: T): i32 { return v.scale(); }
 function via_b[T: B](v: T): i32 { return v.scale(); }
@@ -34,14 +34,14 @@ function via_b_lambda[T: B](vs: T[]): i32 {
 function mine[T: MyAdd](a: T, b: T): T { return a.add(b); }
 function theirs[T: ops.Add](a: T, b: T): T { return a.add(b); }
 
-trait Show { function show(self: Self): i32; }
+trait Show { function (self: Self) show(): i32; }
 
 struct Q[T] { v: T }
-impl[T: B] Show for Q[T] { function show(self: Self): i32 { return self.v.scale(); } }
+impl[T: B] Show for Q[T] { function (self: Self) show(): i32 { return self.v.scale(); } }
 
 enum E[T] { One(T), Zero }
 impl[T: B] Show for E[T] {
-  function show(self: Self): i32 {
+  function (self: Self) show(): i32 {
     match (self) {
       One(v) => { return v.scale(); },
       Zero => { return 0; }
@@ -51,7 +51,7 @@ impl[T: B] Show for E[T] {
 
 struct Pair[T] { a: T, b: T }
 impl[T: cmp.Ord] Show for Pair[T] {
-  function show(self: Self): i32 {
+  function (self: Self) show(): i32 {
     if (self.a > self.b) {
       return 1;
     }
@@ -132,21 +132,21 @@ import "core/ops";
 
 struct P { x: i32 }
 
-trait A { function zero(): Self; function make(n: i32): Self; function val(self: Self): i32; }
-trait B { function zero(): Self; function make(n: i32): Self; function val(self: Self): i32; }
-trait C: B { function tag(self: Self): i32; }
+trait A { function zero(): Self; function make(n: i32): Self; function (self: Self) val(): i32; }
+trait B { function zero(): Self; function make(n: i32): Self; function (self: Self) val(): i32; }
+trait C: B { function (self: Self) tag(): i32; }
 
 impl A for P {
   function zero(): Self { return P { x: 1 }; }
   function make(n: i32): Self { return P { x: n }; }
-  function val(self: Self): i32 { return self.x; }
+  function (self: Self) val(): i32 { return self.x; }
 }
 impl B for P {
   function zero(): Self { return P { x: 100 }; }
   function make(n: i32): Self { return P { x: n * 100 }; }
-  function val(self: Self): i32 { return self.x + 5; }
+  function (self: Self) val(): i32 { return self.x + 5; }
 }
-impl C for P { function tag(self: Self): i32 { return self.x + 1000; } }
+impl C for P { function (self: Self) tag(): i32 { return self.x + 1000; } }
 
 trait MyZero { function zero(): Self; }
 impl MyZero for i32 { function zero(): Self { return 7; } }

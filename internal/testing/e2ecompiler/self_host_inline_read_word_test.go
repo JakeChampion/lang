@@ -15,7 +15,7 @@ import (
 const inlineReadWordProgram = `import "core/mem";
 struct Blk { h: usize }
 impl mem.Drop for Blk {
-  function drop(self: Blk): void { buf_push_byte(self.h, 9); }
+  function (self: Blk) drop(): void { buf_push_byte(self.h, 9); }
 }
 struct W { blk: Blk, tag: i32 }
 function (w: W) count(): i32 { return buf_len(w.blk.h); }
@@ -37,7 +37,7 @@ function main(): i32 {
 const inlineReadDirectWordProgram = `import "core/mem";
 struct Blk { h: usize }
 impl mem.Drop for Blk {
-  function drop(self: Blk): void { buf_push_byte(self.h, 9); }
+  function (self: Blk) drop(): void { buf_push_byte(self.h, 9); }
 }
 function count(b: Blk): i32 { return buf_len(b.h); }
 @noinline function make(h: usize): Blk { return Blk { h: h }; }
@@ -55,7 +55,7 @@ function main(): i32 {
 
 const inlineOpaqueWordProgram = `import "core/mem";
 struct Blk { h: usize }
-impl mem.Drop for Blk { function drop(self: Blk): void { buf_push_byte(self.h, 9); } }
+impl mem.Drop for Blk { function (self: Blk) drop(): void { buf_push_byte(self.h, 9); } }
 @noinline function read_handle(b: Blk): usize { return b.h; }
 function count(b: Blk): i32 { return buf_len(read_handle(b)); }
 @noinline function make(h: usize): Blk { return Blk { h: h }; }
@@ -73,7 +73,7 @@ function main(): i32 {
 
 const inlineCastWordProgram = `import "core/mem";
 struct Blk { h: usize }
-impl mem.Drop for Blk { function drop(self: Blk): void { buf_push_byte(self.h, 9); } }
+impl mem.Drop for Blk { function (self: Blk) drop(): void { buf_push_byte(self.h, 9); } }
 function count(b: Blk): i32 { let wide: u64 = b.h as u64; return buf_len(wide as usize); }
 @noinline function make(h: usize): Blk { return Blk { h: h }; }
 function main(): i32 {
@@ -90,7 +90,7 @@ function main(): i32 {
 
 const inlineU64GetterProgram = `import "core/mem";
 struct Blk { h: usize }
-impl mem.Drop for Blk { function drop(self: Blk): void { buf_push_byte(self.h, 9); } }
+impl mem.Drop for Blk { function (self: Blk) drop(): void { buf_push_byte(self.h, 9); } }
 @noinline function read_handle(b: Blk): u64 { return b.h as u64; }
 function count(b: Blk): i32 { return buf_len(read_handle(b) as usize); }
 @noinline function make(h: usize): Blk { return Blk { h: h }; }
@@ -108,7 +108,7 @@ function main(): i32 {
 
 const inlineU64FieldProgram = `import "core/mem";
 struct Blk { h: u64 }
-impl mem.Drop for Blk { function drop(self: Blk): void { buf_push_byte(self.h as usize, 9); } }
+impl mem.Drop for Blk { function (self: Blk) drop(): void { buf_push_byte(self.h as usize, 9); } }
 function count(b: Blk): i32 { let wide: u64 = b.h as u64; return buf_len(wide as usize); }
 @noinline function make(h: usize): Blk { return Blk { h: h as u64 }; }
 function main(): i32 {
@@ -125,7 +125,7 @@ function main(): i32 {
 
 const inlineOpaqueConsumerProgram = `import "core/mem";
 struct Blk { h: usize }
-impl mem.Drop for Blk { function drop(self: Blk): void { buf_push_byte(self.h, 9); } }
+impl mem.Drop for Blk { function (self: Blk) drop(): void { buf_push_byte(self.h, 9); } }
 @noinline function read_handle(b: Blk): u64 { return b.h as u64; }
 @noinline function consume(h: u64): i32 { return buf_len(h as usize); }
 function count(b: Blk): i32 { return consume(read_handle(b)); }
@@ -144,7 +144,7 @@ function main(): i32 {
 
 const inlineWrappedWordProgram = `import "core/mem";
 struct Blk { h: usize }
-impl mem.Drop for Blk { function drop(self: Blk): void { buf_push_byte(self.h, 9); } }
+impl mem.Drop for Blk { function (self: Blk) drop(): void { buf_push_byte(self.h, 9); } }
 enum BorrowedWord { Word(usize), Empty }
 @noinline function read_handle(b: Blk): BorrowedWord { return Word(b.h); }
 @noinline function consume(h: BorrowedWord): i32 { match (h) { Word(v) => { return buf_len(v); }, Empty => { return -1; } } }
@@ -205,7 +205,7 @@ func TestSelfHostInlineKeepsReadWordOwner(t *testing.T) {
 
 const inlineParentOwnerProgram = `import "core/mem";
 struct Blk { h: usize }
-impl mem.Drop for Blk { function drop(self: Blk): void { buf_push_byte(self.h, 9); } }
+impl mem.Drop for Blk { function (self: Blk) drop(): void { buf_push_byte(self.h, 9); } }
 struct Owner { h: usize, keep: Blk }
 function count(o: Owner): i32 { return buf_len(o.h); }
 @noinline function make(h: usize): Owner { return Owner { h: h, keep: Blk { h: h } }; }
@@ -241,7 +241,7 @@ function main(): i32 {
 
 const inlineParentWideOwnerProgram = `import "core/mem";
 struct Blk { h: usize }
-impl mem.Drop for Blk { function drop(self: Blk): void { buf_push_byte(self.h, 9); } }
+impl mem.Drop for Blk { function (self: Blk) drop(): void { buf_push_byte(self.h, 9); } }
 struct Owner { h: u64, keep: Blk }
 function count(o: Owner): i32 { return buf_len(o.h as usize); }
 @noinline function make(h: usize): Owner { return Owner { h: h as u64, keep: Blk { h: h } }; }
@@ -559,7 +559,7 @@ pub function test_word_flow_checks(): i32 {
 
 const inlineParentClosureOwnerProgram = `import "core/mem";
 struct Blk { h: usize }
-impl mem.Drop for Blk { function drop(self: Blk): void { buf_push_byte(self.h, 9); } }
+impl mem.Drop for Blk { function (self: Blk) drop(): void { buf_push_byte(self.h, 9); } }
 struct Owner { h: u64, keep: () => usize }
 function count(o: Owner): i32 { return buf_len(o.h as usize); }
 @noinline function make(h: usize): Owner { let keep: Blk = Blk { h: h }; return Owner { h: h as u64, keep: (): usize => { return keep.h; } }; }
@@ -577,9 +577,9 @@ function main(): i32 {
 
 const inlineUnusedFinalizerArgumentProgram = `import "core/mem";
 struct Source { h: usize }
-impl mem.Drop for Source { function drop(self: Source): void { buf_push_byte(self.h, 9); } }
+impl mem.Drop for Source { function (self: Source) drop(): void { buf_push_byte(self.h, 9); } }
 struct Borrowed { h: usize, out: usize }
-impl mem.Drop for Borrowed { function drop(self: Borrowed): void { for i in 0..buf_len(self.h) { buf_push_byte(self.out, 1); } } }
+impl mem.Drop for Borrowed { function (self: Borrowed) drop(): void { for i in 0..buf_len(self.h) { buf_push_byte(self.out, 1); } } }
 @noinline function borrowed(s: Source, out: usize): Borrowed { return Borrowed { h: s.h, out: out }; }
 @noinline function ignore(b: Borrowed): i32 { return 0; }
 @noinline function make_source(h: usize): Source { return Source { h: h }; }
@@ -602,7 +602,7 @@ function main(): i32 {
 const inlineUnusedRecordWordOwnerProgram = `import "core/mem";
 struct Blk { h: usize }
 struct Holder { b: Blk }
-impl mem.Drop for Blk { function drop(self: Blk): void { buf_push_byte(self.h, 9); } }
+impl mem.Drop for Blk { function (self: Blk) drop(): void { buf_push_byte(self.h, 9); } }
 @noinline function read_handle(b: Blk): u64 { return b.h as u64; }
 @noinline function consume(h: u64): i32 { return buf_len(h as usize); }
 @noinline function make(h: usize): Blk { return Blk { h: h }; }
@@ -617,7 +617,7 @@ function main(): i32 {
 const inlineUnusedTupleWordOwnerProgram = `import "core/mem";
 struct Blk { h: usize }
 struct Holder { b: Blk }
-impl mem.Drop for Blk { function drop(self: Blk): void { buf_push_byte(self.h, 9); } }
+impl mem.Drop for Blk { function (self: Blk) drop(): void { buf_push_byte(self.h, 9); } }
 @noinline function read_handle(b: Blk): u64 { return b.h as u64; }
 @noinline function consume(h: u64): i32 { return buf_len(h as usize); }
 @noinline function make(h: usize): Blk { return Blk { h: h }; }

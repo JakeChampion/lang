@@ -1,1 +1,1 @@
-pub trait Holder { type Item; function get(self: Self): Self::Item; }
+pub trait Holder { type Item; function (self: Self) get(): Self::Item; }

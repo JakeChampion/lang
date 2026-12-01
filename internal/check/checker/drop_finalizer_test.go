@@ -8,9 +8,9 @@ import (
 )
 
 func TestExplicitDropCallRejected(t *testing.T) {
-	const dropImpl = `trait Drop { function drop(self: Self): void; }
+	const dropImpl = `trait Drop { function (self: Self) drop(): void; }
 struct R { n: i32 }
-impl Drop for R { function drop(self: Self): void { } }
+impl Drop for R { function (self: Self) drop(): void { } }
 `
 	for _, tc := range []struct{ name, src string }{
 		{"statement call", dropImpl +
@@ -57,15 +57,15 @@ func TestOrdinaryDropMethodAccepted(t *testing.T) {
 			 function (q: Q) drop(): i32 { return q.n; }
 			 function main(): i32 { let q: Q = Q { n: 3 }; return q.drop(); }`},
 		{"other method on a Drop type",
-			`trait Drop { function drop(self: Self): void; }
+			`trait Drop { function (self: Self) drop(): void; }
 			 struct R { n: i32 }
-			 impl Drop for R { function drop(self: Self): void { } }
+			 impl Drop for R { function (self: Self) drop(): void { } }
 			 function (r: R) size(): i32 { return r.n; }
 			 function main(): i32 { let r: R = R { n: 4 }; return r.size(); }`},
 		{"a Drop type never dropped by hand",
-			`trait Drop { function drop(self: Self): void; }
+			`trait Drop { function (self: Self) drop(): void; }
 			 struct R { n: i32 }
-			 impl Drop for R { function drop(self: Self): void { } }
+			 impl Drop for R { function (self: Self) drop(): void { } }
 			 function main(): i32 { let r: R = R { n: 5 }; return r.n; }`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

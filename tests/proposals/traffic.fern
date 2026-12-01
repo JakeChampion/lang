@@ -10,11 +10,11 @@ struct Flow {
 }
 
 trait Describe {
-  function describe(self: Self): string;
+  function (self: Self) describe(): string;
 }
 
 impl Describe for Flow {
-  function describe(self: Flow): string {
+  function (self: Flow) describe(): string {
     return "density=" + density_permille(self).to_string()
       + " flow=" + flow_permille(self).to_string();
   }

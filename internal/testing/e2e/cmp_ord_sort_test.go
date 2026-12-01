@@ -13,22 +13,22 @@ var ordSortCases = []struct {
 	main string
 	want int
 }{
-	{"i32-ascending", `pub trait Ord { function cmp(self: Self, other: Self): i32; }
-impl Ord for i32 { function cmp(self: Self, other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }
+	{"i32-ascending", `pub trait Ord { function (self: Self) cmp(other: Self): i32; }
+impl Ord for i32 { function (self: Self) cmp(other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }
 function sort[T: Ord](xs: T[]): T[] { let out: T[] = []; for x in xs { out = out.append(x); let i: i32 = out.len() - 1; while (i > 0 && out[i - 1].cmp(out[i]) > 0) { let tmp: T = out[i - 1]; out = out.with(i - 1, out[i]); out = out.with(i, tmp); i = i - 1; } } return out; }
 function main(): i32 { let s = sort([3, 1, 2]); return s[0] * 100 + s[1] * 10 + s[2]; }`, 123},
-	{"i32-five", `pub trait Ord { function cmp(self: Self, other: Self): i32; }
-impl Ord for i32 { function cmp(self: Self, other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }
+	{"i32-five", `pub trait Ord { function (self: Self) cmp(other: Self): i32; }
+impl Ord for i32 { function (self: Self) cmp(other: Self): i32 { if (self < other) { return 0 - 1; } if (self > other) { return 1; } return 0; } }
 function sort[T: Ord](xs: T[]): T[] { let out: T[] = []; for x in xs { out = out.append(x); let i: i32 = out.len() - 1; while (i > 0 && out[i - 1].cmp(out[i]) > 0) { let tmp: T = out[i - 1]; out = out.with(i - 1, out[i]); out = out.with(i, tmp); i = i - 1; } } return out; }
 function main(): i32 { let s = sort([5, 4, 3, 2, 1]); return s[0] * 100 + s[2] * 5 + s[4]; }`, 120},
-	{"struct", `pub trait Ord { function cmp(self: Self, other: Self): i32; }
+	{"struct", `pub trait Ord { function (self: Self) cmp(other: Self): i32; }
 struct P { v: i32 }
-impl Ord for P { function cmp(self: Self, other: Self): i32 { if (self.v < other.v) { return 0 - 1; } if (self.v > other.v) { return 1; } return 0; } }
+impl Ord for P { function (self: Self) cmp(other: Self): i32 { if (self.v < other.v) { return 0 - 1; } if (self.v > other.v) { return 1; } return 0; } }
 function sort[T: Ord](xs: T[]): T[] { let out: T[] = []; for x in xs { out = out.append(x); let i: i32 = out.len() - 1; while (i > 0 && out[i - 1].cmp(out[i]) > 0) { let tmp: T = out[i - 1]; out = out.with(i - 1, out[i]); out = out.with(i, tmp); i = i - 1; } } return out; }
 function main(): i32 { let xs: P[] = [P { v: 2 }, P { v: 1 }, P { v: 3 }]; let s = sort(xs); return s[0].v * 100 + s[1].v * 10 + s[2].v; }`, 123},
-	{"stable", `pub trait Ord { function cmp(self: Self, other: Self): i32; }
+	{"stable", `pub trait Ord { function (self: Self) cmp(other: Self): i32; }
 struct P { key: i32, tag: i32 }
-impl Ord for P { function cmp(self: Self, other: Self): i32 { if (self.key < other.key) { return 0 - 1; } if (self.key > other.key) { return 1; } return 0; } }
+impl Ord for P { function (self: Self) cmp(other: Self): i32 { if (self.key < other.key) { return 0 - 1; } if (self.key > other.key) { return 1; } return 0; } }
 function sort[T: Ord](xs: T[]): T[] { let out: T[] = []; for x in xs { out = out.append(x); let i: i32 = out.len() - 1; while (i > 0 && out[i - 1].cmp(out[i]) > 0) { let tmp: T = out[i - 1]; out = out.with(i - 1, out[i]); out = out.with(i, tmp); i = i - 1; } } return out; }
 function main(): i32 { let xs: P[] = [P { key: 1, tag: 2 }, P { key: 1, tag: 1 }, P { key: 0, tag: 0 }]; let s = sort(xs); return s[0].tag * 100 + s[1].tag * 10 + s[2].tag; }`, 21},
 }
@@ -73,7 +73,7 @@ func TestNativeOrdSortModule(t *testing.T) {
 	src := `import "core/cmp" as cmp;
 struct P { v: i32 }
 impl cmp.Ord for P {
-    function cmp(self: Self, other: Self): i32 {
+    function (self: Self) cmp(other: Self): i32 {
         if (self.v < other.v) { return 0 - 1; }
         if (self.v > other.v) { return 1; }
         return 0;

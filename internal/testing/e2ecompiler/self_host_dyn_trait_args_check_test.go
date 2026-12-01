@@ -20,11 +20,11 @@ func TestSelfHostDynTraitArgsCheck(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stdlib path: %v", err)
 	}
-	const decls = `trait P { type Item; function get(self: Self): Self::Item; function opt(self: Self): Option[Self::Item]; }
-trait Tc[T] { function tc(self: Self, d: T): T; }
+	const decls = `trait P { type Item; function (self: Self) get(): Self::Item; function (self: Self) opt(): Option[Self::Item]; }
+trait Tc[T] { function (self: Self) tc(d: T): T; }
 struct B { v: i32 }
-impl P for B { type Item = i32; function get(self: Self): Self::Item { return self.v; } function opt(self: Self): Option[Self::Item] { return Some(self.v); } }
-impl Tc[i32] for B { function tc(self: Self, d: i32): i32 { return self.v + d; } }
+impl P for B { type Item = i32; function (self: Self) get(): Self::Item { return self.v; } function (self: Self) opt(): Option[Self::Item] { return Some(self.v); } }
+impl Tc[i32] for B { function (self: Self) tc(d: i32): i32 { return self.v + d; } }
 `
 	cases := []struct {
 		name, body string

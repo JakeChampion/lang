@@ -14,11 +14,11 @@ func TestSelfHostInterpDynProvider(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/interp_run.fern")
 	interpDriver := buildSelfHostBin(t, gcc, dir, "drivers/interp_run.fern", "interp_run")
 
-	const twoProviders = `trait A { function m(self: Self): i32; }
-trait B { function m(self: Self): i32; }
+	const twoProviders = `trait A { function (self: Self) m(): i32; }
+trait B { function (self: Self) m(): i32; }
 struct S { v: i32 }
-impl A for S { function m(self: Self): i32 { return self.v; } }
-impl B for S { function m(self: Self): i32 { return 7; } }
+impl A for S { function (self: Self) m(): i32 { return self.v; } }
+impl B for S { function (self: Self) m(): i32 { return 7; } }
 `
 
 	for _, tc := range []struct {
@@ -49,22 +49,22 @@ function main(): i32 { return mk().d.m(); }`},
 		{"dyn-call-result-binding", twoProviders + `function mk(): dyn B { return S { v: 3 }; }
 function main(): i32 { let d = mk(); return d.m(); }`},
 
-		{"only-trait-a", `trait A { function m(self: Self): i32; }
+		{"only-trait-a", `trait A { function (self: Self) m(): i32; }
 struct S { v: i32 }
-impl A for S { function m(self: Self): i32 { return self.v; } }
+impl A for S { function (self: Self) m(): i32 { return self.v; } }
 function main(): i32 { let d: dyn A = S { v: 3 }; return d.m(); }`},
-		{"only-trait-b", `trait B { function m(self: Self): i32; }
+		{"only-trait-b", `trait B { function (self: Self) m(): i32; }
 struct S { v: i32 }
-impl B for S { function m(self: Self): i32 { return 7; } }
+impl B for S { function (self: Self) m(): i32 { return 7; } }
 function main(): i32 { let d: dyn B = S { v: 3 }; return d.m(); }`},
 
 		{"concrete-receiver-alongside-collision", twoProviders + `struct T { w: i32 }
-impl B for T { function m(self: Self): i32 { return self.w + 1; } }
+impl B for T { function (self: Self) m(): i32 { return self.w + 1; } }
 function main(): i32 { let d: dyn B = T { w: 40 }; let t: T = T { w: 5 }; return d.m() + t.m(); }`},
 		{"inherent-method", `struct P { v: i32 } function (p: P) get(x: i32): i32 { return p.v + x; } function main(): i32 { let p: P = P { v: 10 }; return p.get(5); }`},
-		{"concrete-single-trait", `trait A { function m(self: Self): i32; }
+		{"concrete-single-trait", `trait A { function (self: Self) m(): i32; }
 struct S { v: i32 }
-impl A for S { function m(self: Self): i32 { return self.v; } }
+impl A for S { function (self: Self) m(): i32 { return self.v; } }
 function main(): i32 { let s: S = S { v: 3 }; return s.m(); }`},
 
 		{"i64-width-binding", `function main(): i32 { let x: i64 = 100000; let y: i64 = x * 100000; if (y > 4294967296) { return 42; } return 1; }`},

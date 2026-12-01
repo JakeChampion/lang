@@ -71,9 +71,9 @@ function mk(): P[] { return [P { v: 42 }]; }
 function main(): i32 { return mk()[0].rank(); }`},
 	{"scalar_ret_call_method", `function w(): u64 { return 4294967338u64; }
 function main(): i32 { return (w() % 100u64) as i32; }`},
-	{"dyn_struct_field_method", `trait Shape { function area(self: Self): i32; }
+	{"dyn_struct_field_method", `trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Self): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Self) area(): i32 { return self.s * self.s; } }
 struct Holder { sh: dyn Shape }
 function main(): i32 { let h: Holder = Holder { sh: Sq { s: 6 } }; return h.sh.area() + 6; }`},
 	{"scalar_struct_field_method", `struct B { v: f64 }

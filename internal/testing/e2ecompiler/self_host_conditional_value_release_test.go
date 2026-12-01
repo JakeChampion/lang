@@ -55,9 +55,9 @@ function main(): i32 {
 `
 
 const condStructReleaseSrc = `struct P { x: i32, y: i32 }
-trait Shape { function area(self: Self): i32; }
+trait Shape { function (self: Self) area(): i32; }
 struct Square { side: i32 }
-impl Shape for Square { function area(self: Self): i32 { return self.side * self.side; } }
+impl Shape for Square { function (self: Self) area(): i32 { return self.side * self.side; } }
 function measure(d: dyn Shape): i32 { return d.area(); }
 function px(p: P): i32 { return p.x; }
 function mkp(j: i32): P { return P { x: j, y: 4 }; }
@@ -103,8 +103,8 @@ function main(): i32 {
 `
 
 const condElemHandoutSrc = `struct P { x: i32, y: i32 }
-trait Shape { function area(self: Self): i32; }
-impl Shape for P { function area(self: Self): i32 { return self.x * self.y; } }
+trait Shape { function (self: Self) area(): i32; }
+impl Shape for P { function (self: Self) area(): i32 { return self.x * self.y; } }
 function keep(q: P[], i: i32): P { return q[i]; }
 function get[T](xs: T[], i: i32): T { return xs[i]; }
 function pick(q: P[], i: i32): dyn Shape { return q[i]; }
@@ -183,9 +183,9 @@ function main(): i32 {
 }
 `
 
-const condAliasDynSrc = `trait Shape { function area(self: Self): i32; }
+const condAliasDynSrc = `trait Shape { function (self: Self) area(): i32; }
 struct Square { side: i32 }
-impl Shape for Square { function area(self: Self): i32 { return self.side * self.side; } }
+impl Shape for Square { function (self: Self) area(): i32 { return self.side * self.side; } }
 function measure(d: dyn Shape): i32 { return d.area(); }
 function bind_one(j: i32): i32 {
     let d: dyn Shape = Square { side: j + 2 };
@@ -250,11 +250,11 @@ function main(): i32 {
 }
 `
 
-const condNotOwnedSrc = `trait Shape { function area(self: Self): i32; }
+const condNotOwnedSrc = `trait Shape { function (self: Self) area(): i32; }
 struct Square { side: i32 }
 struct Rect { w: i32, h: i32, tag: string }
-impl Shape for Square { function area(self: Self): i32 { return self.side * self.side; } }
-impl Shape for Rect { function area(self: Self): i32 { return self.w * self.h + self.tag.len(); } }
+impl Shape for Square { function (self: Self) area(): i32 { return self.side * self.side; } }
+impl Shape for Rect { function (self: Self) area(): i32 { return self.w * self.h + self.tag.len(); } }
 function measure(d: dyn Shape): i32 { return d.area(); }
 function slen(s: string): i32 { return s.len(); }
 function sum(xs: i32[]): i32 { let t: i32 = 0; for x in xs { t = t + x; } return t; }
@@ -307,8 +307,8 @@ function main(): i32 {
 `
 
 const condRowHandoutSrc = `struct P { x: i32, y: i32 }
-trait Shape { function area(self: Self): i32; }
-impl Shape for P { function area(self: Self): i32 { return self.x * self.y; } }
+trait Shape { function (self: Self) area(): i32; }
+impl Shape for P { function (self: Self) area(): i32 { return self.x * self.y; } }
 @noinline function id(p: P): P { return p; }
 function idg[T](v: T): T { return v; }
 function todyn(p: P): dyn Shape { return p; }

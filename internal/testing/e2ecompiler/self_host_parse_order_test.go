@@ -20,7 +20,7 @@ func TestSelfHostFirstParseErrorInSourceOrder(t *testing.T) {
 		"struct match { x: i32 }",
 		"struct 123 { x: i32 }",
 		"enum match { A, B }",
-		"trait use { function conv(self: Self): i32; }",
+		"trait use { function (self: Self) conv(): i32; }",
 		"trait 123 { }",
 		"type match = i32;",
 		"const use: i32 = 1;",

@@ -6,13 +6,13 @@ import (
 )
 
 const dynShapeDecls = `trait Shape {
-    function area(self: Self): i32;
-    function sides(self: Self): i32;
+    function (self: Self) area(): i32;
+    function (self: Self) sides(): i32;
 }
 struct Square { side: i32 }
 impl Shape for Square {
-    function area(self: Self): i32 { return self.side * self.side; }
-    function sides(self: Self): i32 { return 4; }
+    function (self: Self) area(): i32 { return self.side * self.side; }
+    function (self: Self) sides(): i32 { return 4; }
 }
 function describe(s: dyn Shape): i32 { return s.area() * 10 + s.sides(); }
 `
@@ -88,8 +88,8 @@ func TestDirectDynRefusalHasNoContainerHint(t *testing.T) {
 		src  string
 	}{
 		{"str-view", `impl Shape for str {
-    function area(self: Self): i32 { return self.len(); }
-    function sides(self: Self): i32 { return 0; }
+    function (self: Self) area(): i32 { return self.len(); }
+    function (self: Self) sides(): i32 { return 0; }
 }
 function main(): i32 { let s: str = "ab"; let d: dyn Shape = s; return d.area(); }`},
 		{"no-impl", `function main(): i32 { let d: dyn Shape = 5; return d.area(); }`},

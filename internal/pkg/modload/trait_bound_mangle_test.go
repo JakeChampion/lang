@@ -11,11 +11,11 @@ import (
 func TestImportedTraitBoundsAreQualified(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"seq.fern": `pub trait It[T] {
-    function next(self: Self): Option[(T, Self)];
-    function zip[U, J: It[U]](self: Self, other: J): Pair[Self, J] {
+    function (self: Self) next(): Option[(T, Self)];
+    function (self: Self) zip[U, J: It[U]](other: J): Pair[Self, J] {
         return Pair { a: self, b: other };
     }
-    function count(self: Self): i32 {
+    function (self: Self) count(): i32 {
         let n: i32 = 0;
         let cur: Self = self;
         let go: boolean = true;
@@ -30,14 +30,14 @@ func TestImportedTraitBoundsAreQualified(t *testing.T) {
 }
 pub struct Upto { at: i32, end: i32 }
 impl It[i32] for Upto {
-    function next(self: Upto): Option[(i32, Upto)] {
+    function (self: Upto) next(): Option[(i32, Upto)] {
         if (self.at >= self.end) { return None; }
         return Some((self.at, Upto { at: self.at + 1, end: self.end }));
     }
 }
 pub struct Pair[I, J] { a: I, b: J }
 impl[I: It[i32], J: It[i32]] It[i32] for Pair[I, J] {
-    function next(self: Pair[I, J]): Option[(i32, Pair[I, J])] {
+    function (self: Pair[I, J]) next(): Option[(i32, Pair[I, J])] {
         match (self.a.next()) {
             Some(x) => {
                 match (self.b.next()) {

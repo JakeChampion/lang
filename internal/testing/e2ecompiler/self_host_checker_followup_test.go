@@ -40,18 +40,18 @@ function main(): i32 { return 0; }`},
 		{"if-branches", `function main(): i32 { let x = if (true) { 1 } else { "s" }; return 0; }`},
 		{"match-arms", `function main(): i32 { let x = match (true) { true => 1, false => "s" }; return 0; }`},
 		{"block-value", `function main(): i32 { let x: i32 = { let a: i32 = 1; a + 1; }; return 0; }`},
-		{"dyn-parameter", `trait Bad { function copy(self: Self): Self; }
+		{"dyn-parameter", `trait Bad { function (self: Self) copy(): Self; }
 function f(x: dyn Bad): i32 { return 0; }
 function main(): i32 { return 0; }`},
-		{"dyn-return", `trait Bad { function copy(self: Self): Self; }
+		{"dyn-return", `trait Bad { function (self: Self) copy(): Self; }
 function f(): dyn Bad { return 0; }
 function main(): i32 { return 0; }`},
-		{"dyn-local", `trait Bad { function copy(self: Self): Self; }
+		{"dyn-local", `trait Bad { function (self: Self) copy(): Self; }
 function main(): i32 { let d: dyn Bad = 0; return 0; }`},
-		{"dyn-repeated", `trait Bad { function copy(self: Self): Self; }
+		{"dyn-repeated", `trait Bad { function (self: Self) copy(): Self; }
 function f(x: dyn Bad, y: dyn Bad): i32 { return 0; }
 function main(): i32 { let d: dyn Bad = 0; return 0; }`},
-		{"dyn-self-argument", `trait Bad { function copy(self: Self, other: Self): i32; }
+		{"dyn-self-argument", `trait Bad { function (self: Self) copy(other: Self): i32; }
 function f(x: dyn Bad): i32 { return 0; }
 function main(): i32 { return 0; }`},
 		{"use-noncallback", `function take(n: i32): i32 { return n; }
@@ -94,7 +94,7 @@ function main(): i32 { let f = (): i32 => { use n <- add(1); return n; }; return
 
 func TestSelfHostCheckerSignatureDiagnosticsPrecedeDyn(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "case.fern")
-	source := `trait Bad { function copy(self: Self): Self; }
+	source := `trait Bad { function (self: Self) copy(): Self; }
 function g(x: Bogus): i32 { return 0; }
 function f(x: dyn Bad): i32 { return 0; }
 `

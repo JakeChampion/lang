@@ -22,9 +22,9 @@ function make(b: Box): (i32) => i32 { return (x: i32): i32 => { return x + b.nam
 			`let f: (i32) => i32 = make([i, i + 1]);
         t = t + f(0);`, 21},
 		{"dyn",
-			`trait Label { function a(self: Self): i32; }
+			`trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
-impl Label for Box { function a(self: Self): i32 { return self.name.len(); } }
+impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
 function make(l: dyn Label): (i32) => i32 { return (x: i32): i32 => { return x + l.a(); }; }`,
 			`let x: Box = Box { name: "b" + "c" };
         let f: (i32) => i32 = make(x);

@@ -38,7 +38,7 @@ func TestUnsafeSyntaxRoundTrip(t *testing.T) {
 }
 
 func TestUnsafeTraitSyntaxRoundTrip(t *testing.T) {
-	source := "struct Item {} trait Read { unsafe function read(self: Self): i32; } impl Read for Item { unsafe function read(self: Self): i32 { unsafe { return 42; } } }"
+	source := "struct Item {} trait Read { unsafe function (self: Self) read(): i32; } impl Read for Item { unsafe function (self: Self) read(): i32 { unsafe { return 42; } } }"
 	prog, err := parser.Parse(source)
 	if err != nil {
 		t.Fatal(err)

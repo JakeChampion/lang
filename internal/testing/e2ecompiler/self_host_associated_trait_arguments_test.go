@@ -81,7 +81,7 @@ function main(): i32 { let m = Maker {}; let p: Product = m.run(5); return p.val
 		{"default-method-result-parameter", `trait Make { function make(n: i32): Self; }
 struct Product { value: i32 }
 impl Make for Product { function make(n: i32): Product { return Product { value: n }; } }
-trait Maker { function run[T: Make](self: Self, n: i32): T { return T.make(n); } }
+trait Maker { function (self: Self) run[T: Make](n: i32): T { return T.make(n); } }
 struct M {}
 impl Maker for M {}
 function main(): i32 { let m = M {}; let p: Product = m.run(6); return p.value - 6; }`, ""},

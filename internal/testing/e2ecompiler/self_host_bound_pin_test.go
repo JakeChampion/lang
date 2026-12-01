@@ -10,7 +10,7 @@ import (
 
 func TestSelfHostBoundPinRefused(t *testing.T) {
 	h := selfHostCLIForHost(t)
-	const decls = "trait P { type Item; function get(self: Self): Self::Item; }\n"
+	const decls = "trait P { type Item; function (self: Self) get(): Self::Item; }\n"
 	cases := []struct {
 		name, src string
 		ok        bool

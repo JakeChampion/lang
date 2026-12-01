@@ -43,13 +43,13 @@ function main(): i32 { return 0; }`)
 }
 
 func TestInlineHintOnImplMethods(t *testing.T) {
-	prog, err := Parse(`trait Pick { function a(self: Self): i32; function b(self: Self): i32; function c(self: Self): i32; }
+	prog, err := Parse(`trait Pick { function (self: Self) a(): i32; function (self: Self) b(): i32; function (self: Self) c(): i32; }
 impl Pick for f64x2 {
   @inline
-  function a(self: f64x2): i32 { return 1; }
+  function (self: f64x2) a(): i32 { return 1; }
   @noinline
-  function b(self: f64x2): i32 { return 2; }
-  function c(self: f64x2): i32 { return 3; }
+  function (self: f64x2) b(): i32 { return 2; }
+  function (self: f64x2) c(): i32 { return 3; }
 }`)
 	if err != nil {
 		t.Fatal(err)
@@ -63,10 +63,10 @@ impl Pick for f64x2 {
 }
 
 func TestOtherAttributeOnImplMethodRejected(t *testing.T) {
-	_, err := Parse(`trait Pick { function a(self: Self): i32; }
+	_, err := Parse(`trait Pick { function (self: Self) a(): i32; }
 impl Pick for f64x2 {
   @must_consume
-  function a(self: f64x2): i32 { return 1; }
+  function (self: f64x2) a(): i32 { return 1; }
 }`)
 	if err == nil || !strings.Contains(err.Error(), "an impl method takes only @inline or @noinline") {
 		t.Errorf("want the impl method attribute rule, got: %v", err)

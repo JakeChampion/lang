@@ -27,7 +27,7 @@ import "core/cmp";
 
 @derive(cmp.Eq)
 struct K { bucket: i32, id: i32 }
-impl cmp.Hash for K { function hash(self: K): i32 { return self.bucket; } }
+impl cmp.Hash for K { function (self: K) hash(): i32 { return self.bucket; } }
 function main(): i32 {
     let m: pmap.PMap[K, i32] = pmap.new();
     let i: i32 = 0;

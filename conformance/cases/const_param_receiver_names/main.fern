@@ -9,11 +9,11 @@ function (r: Ring[K, T]) cap(): i32 {
 }
 
 trait Room {
-  function room(self: Self): i32;
+  function (self: Self) room(): i32;
 }
 
 impl[const M: i32, T] Room for Ring[M, T] {
-  function room(self: Ring[M, T]): i32 {
+  function (self: Ring[M, T]) room(): i32 {
     return M - self.items.len();
   }
 }

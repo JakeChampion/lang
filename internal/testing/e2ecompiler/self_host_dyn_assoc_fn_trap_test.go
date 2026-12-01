@@ -13,9 +13,9 @@ function twice(own m: dyn Mk, b1: Box, b2: Box): i32 { return m.make(b1) + m.mak
 function main(): i32 { return twice(P { v: 0 }, Box { v: 3 }, Box { v: 4 }); }`
 
 const dynSelfMethodSrc = `struct Box { v: i32 }
-trait Mk { function make(self: Self, b: Box): i32; }
+trait Mk { function (self: Self) make(b: Box): i32; }
 struct P { v: i32 }
-impl Mk for P { function make(self: Self, b: Box): i32 { return b.v + self.v; } }
+impl Mk for P { function (self: Self) make(b: Box): i32 { return b.v + self.v; } }
 function twice(m: dyn Mk, b1: Box, b2: Box): i32 { return m.make(b1) + m.make(b2); }
 function main(): i32 { return twice(P { v: 0 }, Box { v: 3 }, Box { v: 4 }); }`
 

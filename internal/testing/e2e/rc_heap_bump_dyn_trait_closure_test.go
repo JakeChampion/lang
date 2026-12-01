@@ -4,10 +4,10 @@ import "testing"
 
 func dynClosureCaptureSrc(n string) string {
 	return `trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { tag: string }
-impl Shape for Circle { function area(self: Self): i32 { return 1; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return 1; } }
 function make(seed: i32): () => i32 {
     let dc: dyn Shape = Circle { tag: "a heap string owned by a circle behind a captured dyn" };
     return (): i32 => { return dc.area(); };
@@ -27,10 +27,10 @@ function main(): i32 {
 
 func dynClosureCaptureUnderflowSrc(n string) string {
 	return `trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { tag: string }
-impl Shape for Circle { function area(self: Self): i32 { return 1; } }
+impl Shape for Circle { function (self: Self) area(): i32 { return 1; } }
 function make(seed: i32): () => i32 {
     let dc: dyn Shape = Circle { tag: "a heap string owned by a circle behind a captured dyn" };
     return (): i32 => { return dc.area(); };

@@ -31,11 +31,11 @@ func dynInterpStdout(t *testing.T, src string) string {
 func TestWASMDynTraitStructDispatch(t *testing.T) {
 	src := `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { r: i32 }
 impl Shape for Circle {
-    function area(self: Self): i32 { return self.r * self.r; }
+    function (self: Self) area(): i32 { return self.r * self.r; }
 }
 function main(): i32 {
     let d: dyn Shape = Circle { r: 5 };
@@ -56,18 +56,18 @@ function main(): i32 {
 func TestWASMDynTraitHeterogeneousArray(t *testing.T) {
 	src := `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
-    function name(self: Self): string;
+    function (self: Self) area(): i32;
+    function (self: Self) name(): string;
 }
 struct Circle { r: i32 }
 struct Rect { w: i32, h: i32 }
 impl Shape for Circle {
-    function area(self: Self): i32 { return self.r * self.r * 3; }
-    function name(self: Self): string { return "circle"; }
+    function (self: Self) area(): i32 { return self.r * self.r * 3; }
+    function (self: Self) name(): string { return "circle"; }
 }
 impl Shape for Rect {
-    function area(self: Self): i32 { return self.w * self.h; }
-    function name(self: Self): string { return "rect"; }
+    function (self: Self) area(): i32 { return self.w * self.h; }
+    function (self: Self) name(): string { return "rect"; }
 }
 function describe(s: dyn Shape): string {
     return s.name() + "=" + s.area().to_string();
@@ -98,11 +98,11 @@ function main(): i32 {
 func TestX86_64DynTraitStructDispatch(t *testing.T) {
 	src := `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { r: i32 }
 impl Shape for Circle {
-    function area(self: Self): i32 { return self.r * self.r; }
+    function (self: Self) area(): i32 { return self.r * self.r; }
 }
 function main(): i32 {
     let d: dyn Shape = Circle { r: 5 };
@@ -127,18 +127,18 @@ function main(): i32 {
 func TestX86_64DynTraitHeterogeneousArray(t *testing.T) {
 	src := `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
-    function name(self: Self): string;
+    function (self: Self) area(): i32;
+    function (self: Self) name(): string;
 }
 struct Circle { r: i32 }
 struct Rect { w: i32, h: i32 }
 impl Shape for Circle {
-    function area(self: Self): i32 { return self.r * self.r * 3; }
-    function name(self: Self): string { return "circle"; }
+    function (self: Self) area(): i32 { return self.r * self.r * 3; }
+    function (self: Self) name(): string { return "circle"; }
 }
 impl Shape for Rect {
-    function area(self: Self): i32 { return self.w * self.h; }
-    function name(self: Self): string { return "rect"; }
+    function (self: Self) area(): i32 { return self.w * self.h; }
+    function (self: Self) name(): string { return "rect"; }
 }
 function describe(s: dyn Shape): string {
     return s.name() + "=" + s.area().to_string();
@@ -173,11 +173,11 @@ function main(): i32 {
 func TestArm64DynTraitStructDispatch(t *testing.T) {
 	src := `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { r: i32 }
 impl Shape for Circle {
-    function area(self: Self): i32 { return self.r * self.r; }
+    function (self: Self) area(): i32 { return self.r * self.r; }
 }
 function main(): i32 {
     let d: dyn Shape = Circle { r: 5 };
@@ -202,18 +202,18 @@ function main(): i32 {
 func TestArm64DynTraitHeterogeneousArray(t *testing.T) {
 	src := `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
-    function name(self: Self): string;
+    function (self: Self) area(): i32;
+    function (self: Self) name(): string;
 }
 struct Circle { r: i32 }
 struct Rect { w: i32, h: i32 }
 impl Shape for Circle {
-    function area(self: Self): i32 { return self.r * self.r * 3; }
-    function name(self: Self): string { return "circle"; }
+    function (self: Self) area(): i32 { return self.r * self.r * 3; }
+    function (self: Self) name(): string { return "circle"; }
 }
 impl Shape for Rect {
-    function area(self: Self): i32 { return self.w * self.h; }
-    function name(self: Self): string { return "rect"; }
+    function (self: Self) area(): i32 { return self.w * self.h; }
+    function (self: Self) name(): string { return "rect"; }
 }
 function describe(s: dyn Shape): string {
     return s.name() + "=" + s.area().to_string();
@@ -247,10 +247,10 @@ function main(): i32 {
 
 const dynPrimI32Src = `import "std/i32";
 trait Show {
-    function show(self: Self): i32;
+    function (self: Self) show(): i32;
 }
 impl Show for i32 {
-    function show(self: Self): i32 { return self + 100; }
+    function (self: Self) show(): i32 { return self + 100; }
 }
 function run(s: dyn Show): i32 { return s.show(); }
 function main(): i32 {
@@ -304,10 +304,10 @@ func TestWASMDynTraitPrimitiveReceiver(t *testing.T) {
 func TestDynTraitPrimitiveI64(t *testing.T) {
 	src := `import "std/i64";
 trait Show {
-    function show(self: Self): i64;
+    function (self: Self) show(): i64;
 }
 impl Show for i64 {
-    function show(self: Self): i64 { return self + (1000 as i64); }
+    function (self: Self) show(): i64 { return self + (1000 as i64); }
 }
 function run(s: dyn Show): i64 { return s.show(); }
 function main(): i32 {
@@ -322,10 +322,10 @@ function main(): i32 {
 func TestDynTraitPrimitiveF64(t *testing.T) {
 	src := `import "std/f64";
 trait Show {
-    function show(self: Self): f64;
+    function (self: Self) show(): f64;
 }
 impl Show for f64 {
-    function show(self: Self): f64 { return self * 2.5; }
+    function (self: Self) show(): f64 { return self * 2.5; }
 }
 function run(s: dyn Show): f64 { return s.show(); }
 function main(): i32 {
@@ -340,10 +340,10 @@ function main(): i32 {
 func TestDynTraitPrimitiveString(t *testing.T) {
 	src := `import "std/i32";
 trait Show {
-    function show(self: Self): i32;
+    function (self: Self) show(): i32;
 }
 impl Show for string {
-    function show(self: Self): i32 { return self.len(); }
+    function (self: Self) show(): i32 { return self.len(); }
 }
 function run(s: dyn Show): i32 { return s.show(); }
 function main(): i32 {
@@ -358,13 +358,13 @@ function main(): i32 {
 func TestDynTraitPrimitiveHeterogeneous(t *testing.T) {
 	src := `import "std/i32";
 trait Show {
-    function show(self: Self): i32;
+    function (self: Self) show(): i32;
 }
 impl Show for string {
-    function show(self: Self): i32 { return self.len(); }
+    function (self: Self) show(): i32 { return self.len(); }
 }
 impl Show for i32 {
-    function show(self: Self): i32 { return self + 100; }
+    function (self: Self) show(): i32 { return self + 100; }
 }
 function main(): i32 {
     let xs: dyn Show[] = ["hi", 7, "world"];
@@ -382,10 +382,10 @@ function main(): i32 {
 func TestDynTraitPrimitiveMethodArg(t *testing.T) {
 	src := `import "std/i32";
 trait Adder {
-    function add(self: Self, n: i32): i32;
+    function (self: Self) add(n: i32): i32;
 }
 impl Adder for i32 {
-    function add(self: Self, n: i32): i32 { return self + n; }
+    function (self: Self) add(n: i32): i32 { return self + n; }
 }
 function run(a: dyn Adder, n: i32): i32 { return a.add(n); }
 function main(): i32 {
@@ -400,10 +400,10 @@ function main(): i32 {
 func TestDynTraitPrimitiveStringMethodArg(t *testing.T) {
 	src := `import "std/i32";
 trait Joiner {
-    function joined_len(self: Self, other: string): i32;
+    function (self: Self) joined_len(other: string): i32;
 }
 impl Joiner for string {
-    function joined_len(self: Self, other: string): i32 { return self.len() + other.len(); }
+    function (self: Self) joined_len(other: string): i32 { return self.len() + other.len(); }
 }
 function run(j: dyn Joiner, other: string): i32 { return j.joined_len(other); }
 function main(): i32 {
@@ -418,15 +418,15 @@ function main(): i32 {
 func TestDowncastStructHitMiss(t *testing.T) {
 	src := `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { r: i32 }
 struct Rect { w: i32, h: i32 }
 impl Shape for Circle {
-    function area(self: Self): i32 { return self.r * self.r; }
+    function (self: Self) area(): i32 { return self.r * self.r; }
 }
 impl Shape for Rect {
-    function area(self: Self): i32 { return self.w * self.h; }
+    function (self: Self) area(): i32 { return self.w * self.h; }
 }
 function describe(s: dyn Shape): string {
     let c: Option[Circle] = s as? Circle;
@@ -455,15 +455,15 @@ function main(): i32 {
 func TestDowncastHeterogeneousArrayCount(t *testing.T) {
 	src := `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { r: i32 }
 struct Rect { w: i32, h: i32 }
 impl Shape for Circle {
-    function area(self: Self): i32 { return self.r * self.r; }
+    function (self: Self) area(): i32 { return self.r * self.r; }
 }
 impl Shape for Rect {
-    function area(self: Self): i32 { return self.w * self.h; }
+    function (self: Self) area(): i32 { return self.w * self.h; }
 }
 function main(): i32 {
     let shapes: dyn Shape[] = [Circle { r: 2 }, Rect { w: 3, h: 4 }, Circle { r: 1 }, Rect { w: 1, h: 1 }];
@@ -487,12 +487,12 @@ function main(): i32 {
 func TestDowncastEnumTarget(t *testing.T) {
 	src := `import "std/i32";
 trait Describe {
-    function tag(self: Self): i32;
+    function (self: Self) tag(): i32;
 }
 enum Box { Pair(i32, i32), Single(i32) }
 struct Dot { n: i32 }
 impl Describe for Box {
-    function tag(self: Self): i32 {
+    function (self: Self) tag(): i32 {
         match (self) {
             Pair(a, b) => { return a + b; },
             Single(v) => { return v; },
@@ -500,7 +500,7 @@ impl Describe for Box {
     }
 }
 impl Describe for Dot {
-    function tag(self: Self): i32 { return 100 + self.n; }
+    function (self: Self) tag(): i32 { return 100 + self.n; }
 }
 function check(d: dyn Describe): i32 {
     let c: Option[Box] = d as? Box;
@@ -523,15 +523,15 @@ function main(): i32 {
 func TestDowncastOnlyTargetRooted(t *testing.T) {
 	src := `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { r: i32 }
 struct Rect { w: i32, h: i32 }
 impl Shape for Circle {
-    function area(self: Self): i32 { return self.r * self.r; }
+    function (self: Self) area(): i32 { return self.r * self.r; }
 }
 impl Shape for Rect {
-    function area(self: Self): i32 { return self.w * self.h; }
+    function (self: Self) area(): i32 { return self.w * self.h; }
 }
 function main(): i32 {
     let d: dyn Shape = Circle { r: 5 };
@@ -553,11 +553,11 @@ function main(): i32 {
 
 func TestDynMultiTraitDispatch(t *testing.T) {
 	src := `import "std/i32";
-trait Show  { function show(self: Self): string; }
-trait Weigh { function weight(self: Self): i32; }
+trait Show  { function (self: Self) show(): string; }
+trait Weigh { function (self: Self) weight(): i32; }
 struct Apple { g: i32 }
-impl Show  for Apple { function show(self: Self): string { return "apple"; } }
-impl Weigh for Apple { function weight(self: Self): i32 { return self.g; } }
+impl Show  for Apple { function (self: Self) show(): string { return "apple"; } }
+impl Weigh for Apple { function (self: Self) weight(): i32 { return self.g; } }
 function describe(d: dyn Show + Weigh): string {
     return d.show() + "=" + d.weight().to_string();
 }
@@ -573,14 +573,14 @@ function main(): i32 {
 
 func TestDynMultiTraitHeterogeneousArray(t *testing.T) {
 	src := `import "std/i32";
-trait Show  { function show(self: Self): string; }
-trait Weigh { function weight(self: Self): i32; }
+trait Show  { function (self: Self) show(): string; }
+trait Weigh { function (self: Self) weight(): i32; }
 struct Apple { g: i32 }
 struct Brick { kg: i32 }
-impl Show  for Apple { function show(self: Self): string { return "apple"; } }
-impl Weigh for Apple { function weight(self: Self): i32 { return self.g; } }
-impl Show  for Brick { function show(self: Self): string { return "brick"; } }
-impl Weigh for Brick { function weight(self: Self): i32 { return self.kg * 1000; } }
+impl Show  for Apple { function (self: Self) show(): string { return "apple"; } }
+impl Weigh for Apple { function (self: Self) weight(): i32 { return self.g; } }
+impl Show  for Brick { function (self: Self) show(): string { return "brick"; } }
+impl Weigh for Brick { function (self: Self) weight(): i32 { return self.kg * 1000; } }
 function describe(d: dyn Show + Weigh): string {
     return d.show() + "=" + d.weight().to_string();
 }
@@ -600,13 +600,13 @@ function main(): i32 {
 
 func TestDynThreeTraitMiddleSegment(t *testing.T) {
 	src := `import "std/i32";
-trait Aa { function a1(self: Self): i32; function a2(self: Self): i32; }
-trait Bb { function b1(self: Self): i32; }
-trait Cc { function c1(self: Self): i32; }
+trait Aa { function (self: Self) a1(): i32; function (self: Self) a2(): i32; }
+trait Bb { function (self: Self) b1(): i32; }
+trait Cc { function (self: Self) c1(): i32; }
 struct S { x: i32 }
-impl Aa for S { function a1(self: Self): i32 { return self.x; } function a2(self: Self): i32 { return self.x + 1; } }
-impl Bb for S { function b1(self: Self): i32 { return self.x * 10; } }
-impl Cc for S { function c1(self: Self): i32 { return self.x * 100; } }
+impl Aa for S { function (self: Self) a1(): i32 { return self.x; } function (self: Self) a2(): i32 { return self.x + 1; } }
+impl Bb for S { function (self: Self) b1(): i32 { return self.x * 10; } }
+impl Cc for S { function (self: Self) c1(): i32 { return self.x * 100; } }
 function sum(d: dyn Aa + Bb + Cc): i32 {
     return d.a1() + d.a2() + d.b1() + d.c1();
 }
@@ -621,14 +621,14 @@ function main(): i32 {
 
 func TestDowncastMultiTraitHitMiss(t *testing.T) {
 	src := `import "std/i32";
-trait Show  { function show(self: Self): string; }
-trait Weigh { function weight(self: Self): i32; }
+trait Show  { function (self: Self) show(): string; }
+trait Weigh { function (self: Self) weight(): i32; }
 struct Apple { g: i32 }
 struct Brick { kg: i32 }
-impl Show  for Apple { function show(self: Self): string { return "apple"; } }
-impl Weigh for Apple { function weight(self: Self): i32 { return self.g; } }
-impl Show  for Brick { function show(self: Self): string { return "brick"; } }
-impl Weigh for Brick { function weight(self: Self): i32 { return self.kg * 1000; } }
+impl Show  for Apple { function (self: Self) show(): string { return "apple"; } }
+impl Weigh for Apple { function (self: Self) weight(): i32 { return self.g; } }
+impl Show  for Brick { function (self: Self) show(): string { return "brick"; } }
+impl Weigh for Brick { function (self: Self) weight(): i32 { return self.kg * 1000; } }
 function describe(d: dyn Show + Weigh): string {
     let a: Option[Apple] = d as? Apple;
     match (a) {
@@ -655,14 +655,14 @@ function main(): i32 {
 
 func TestDowncastMultiTraitOnlyTargetRooted(t *testing.T) {
 	src := `import "std/i32";
-trait Show  { function show(self: Self): string; }
-trait Weigh { function weight(self: Self): i32; }
+trait Show  { function (self: Self) show(): string; }
+trait Weigh { function (self: Self) weight(): i32; }
 struct Apple { g: i32 }
 struct Brick { kg: i32 }
-impl Show  for Apple { function show(self: Self): string { return "apple"; } }
-impl Weigh for Apple { function weight(self: Self): i32 { return self.g; } }
-impl Show  for Brick { function show(self: Self): string { return "brick"; } }
-impl Weigh for Brick { function weight(self: Self): i32 { return self.kg * 1000; } }
+impl Show  for Apple { function (self: Self) show(): string { return "apple"; } }
+impl Weigh for Apple { function (self: Self) weight(): i32 { return self.g; } }
+impl Show  for Brick { function (self: Self) show(): string { return "brick"; } }
+impl Weigh for Brick { function (self: Self) weight(): i32 { return self.kg * 1000; } }
 function main(): i32 {
     // only Apple is ever coerced; Brick appears only as a downcast target
     let d: dyn Show + Weigh = Apple { g: 7 };
@@ -684,17 +684,17 @@ function main(): i32 {
 
 func TestDowncastThreeTrait(t *testing.T) {
 	src := `import "std/i32";
-trait Aa { function a1(self: Self): i32; }
-trait Bb { function b1(self: Self): i32; }
-trait Cc { function c1(self: Self): i32; }
+trait Aa { function (self: Self) a1(): i32; }
+trait Bb { function (self: Self) b1(): i32; }
+trait Cc { function (self: Self) c1(): i32; }
 struct S { x: i32 }
 struct Tee { y: i32 }
-impl Aa for S { function a1(self: Self): i32 { return self.x; } }
-impl Bb for S { function b1(self: Self): i32 { return self.x * 10; } }
-impl Cc for S { function c1(self: Self): i32 { return self.x * 100; } }
-impl Aa for Tee { function a1(self: Self): i32 { return self.y; } }
-impl Bb for Tee { function b1(self: Self): i32 { return self.y * 10; } }
-impl Cc for Tee { function c1(self: Self): i32 { return self.y * 100; } }
+impl Aa for S { function (self: Self) a1(): i32 { return self.x; } }
+impl Bb for S { function (self: Self) b1(): i32 { return self.x * 10; } }
+impl Cc for S { function (self: Self) c1(): i32 { return self.x * 100; } }
+impl Aa for Tee { function (self: Self) a1(): i32 { return self.y; } }
+impl Bb for Tee { function (self: Self) b1(): i32 { return self.y * 10; } }
+impl Cc for Tee { function (self: Self) c1(): i32 { return self.y * 100; } }
 function check(d: dyn Aa + Bb + Cc): i32 {
     let s: Option[S] = d as? S;
     match (s) {

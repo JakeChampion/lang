@@ -9,11 +9,11 @@ import (
 
 const dynZeroPrelude = `import "std/i32";
 trait Shape {
-    function area(self: Self): i32;
+    function (self: Self) area(): i32;
 }
 struct Circle { r: i32 }
 impl Shape for Circle {
-    function area(self: Self): i32 { return self.r * self.r; }
+    function (self: Self) area(): i32 { return self.r * self.r; }
 }
 function dirty(): i32 {
     let a: i32 = 1094795585;

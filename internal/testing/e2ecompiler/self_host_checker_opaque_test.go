@@ -29,8 +29,8 @@ pub function get(b: Box[i32]): i32 { return b.v; }
 		"greet.fern": `pub opaque struct Token { id: i32 }
 pub function mk(): Token { return Token { id: 41 }; }
 pub trait Greet {
-    function tag(self: Self): i32;
-    function greet(self: Self): i32 { let t: Token = mk(); return t.id + self.tag(); }
+    function (self: Self) tag(): i32;
+    function (self: Self) greet(): i32 { let t: Token = mk(); return t.id + self.tag(); }
 }
 `,
 	}
@@ -45,7 +45,7 @@ pub trait Greet {
 		{"field-read-generic-instance", "import \"./gbox\";\nfunction main(): i32 { let b: gbox.Box[i32] = gbox.mk(3); return b.v; }\n", e021},
 		{"field-read-unknown-field", "import \"./email\";\nfunction main(): i32 { let e: email.Email = email.make(\"x\"); return e.zzz; }\n", []string{"E021", "E043"}},
 		{"field-read-in-a-receiver-declared-elsewhere", "import \"./email\";\nfunction (e: email.Email) peek(): i32 { return e.n; }\nfunction main(): i32 { return email.make(\"x\").peek(); }\n", e021},
-		{"field-read-in-an-impl-method-declared-elsewhere", "import \"./greet\";\nstruct R { n: i32 }\nimpl greet.Greet for R { function tag(self: Self): i32 { let t: greet.Token = greet.mk(); return t.id; } }\nfunction main(): i32 { let r: R = R { n: 1 }; return r.greet(); }\n", e021},
+		{"field-read-in-an-impl-method-declared-elsewhere", "import \"./greet\";\nstruct R { n: i32 }\nimpl greet.Greet for R { function (self: Self) tag(): i32 { let t: greet.Token = greet.mk(); return t.id; } }\nfunction main(): i32 { let r: R = R { n: 1 }; return r.greet(); }\n", e021},
 		{"field-assign", "import \"./email\";\nfunction main(): i32 { let e: email.Email = email.make(\"x\"); e.n = 3; return 0; }\n", []string{"E021", "E048"}},
 		{"construct", "import \"./email\";\nfunction main(): i32 { let e: email.Email = email.Email { addr: \"x\", n: 2 }; return 0; }\n", e021},
 		{"construct-missing-field", "import \"./email\";\nfunction main(): i32 { let e: email.Email = email.Email { addr: \"x\" }; return 0; }\n", []string{"E005", "E021"}},
@@ -53,7 +53,7 @@ pub trait Greet {
 		{"let-destructure", "import \"./email\";\nfunction main(): i32 { let e: email.Email = email.make(\"x\"); let email__Email { n, .. } = e; return n; }\n", e021},
 		{"factory-and-method", "import \"./email\";\nfunction main(): i32 { let e: email.Email = email.make(\"ab\"); return e.domain().len() + email.inside(e); }\n", nil},
 		{"generic-through-accessor", "import \"./gbox\";\nfunction main(): i32 { let b: gbox.Box[i32] = gbox.mk(3); return gbox.get(b); }\n", nil},
-		{"trait-default-in-the-declaring-module", "import \"./greet\";\nstruct R { n: i32 }\nimpl greet.Greet for R { function tag(self: Self): i32 { return self.n; } }\nfunction main(): i32 { let r: R = R { n: 1 }; return r.greet(); }\n", nil},
+		{"trait-default-in-the-declaring-module", "import \"./greet\";\nstruct R { n: i32 }\nimpl greet.Greet for R { function (self: Self) tag(): i32 { return self.n; } }\nfunction main(): i32 { let r: R = R { n: 1 }; return r.greet(); }\n", nil},
 		{"pub-struct-not-opaque", "import \"./email\";\nfunction main(): i32 { let o: email.Open = email.open(\"x\"); let p: email.Open = email.Open { ...o, n: 3 }; let q: email.Open = email.Open { addr: \"y\", n: 4 }; return o.n + p.n + q.addr.len(); }\n", nil},
 		{"entry-module-opaque", "pub opaque struct S { x: i32 }\nfunction main(): i32 { let s: S = S { x: 3 }; let t: S = S { ...s, x: 4 }; let S { x } = t; match (s) { S { x: y } => { return x + y + t.x - 10; } } }\n", nil},
 	}

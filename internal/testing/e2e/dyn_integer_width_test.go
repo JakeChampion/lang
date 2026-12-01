@@ -7,20 +7,20 @@ var dynIntegerWidthCases = []struct {
 	src      string
 	expected int
 }{
-	{"i64-beside-i32", `trait Show { function show(self: Self): i32; }
-impl Show for i32 { function show(self: Self): i32 { return 100; } }
-impl Show for i64 { function show(self: Self): i32 { return 200; } }
+	{"i64-beside-i32", `trait Show { function (self: Self) show(): i32; }
+impl Show for i32 { function (self: Self) show(): i32 { return 100; } }
+impl Show for i64 { function (self: Self) show(): i32 { return 200; } }
 function main(): i32 {
     let n: i64 = 1;
     let a: dyn Show = n;
     return a.show() - 150;
 }`, 50},
-	{"every-width", `trait Show { function show(self: Self): i32; }
-impl Show for i32 { function show(self: Self): i32 { return 1; } }
-impl Show for i64 { function show(self: Self): i32 { return (self as i32) * 10; } }
-impl Show for u64 { function show(self: Self): i32 { return 3; } }
-impl Show for u32 { function show(self: Self): i32 { return 4; } }
-impl Show for u8 { function show(self: Self): i32 { return 5; } }
+	{"every-width", `trait Show { function (self: Self) show(): i32; }
+impl Show for i32 { function (self: Self) show(): i32 { return 1; } }
+impl Show for i64 { function (self: Self) show(): i32 { return (self as i32) * 10; } }
+impl Show for u64 { function (self: Self) show(): i32 { return 3; } }
+impl Show for u32 { function (self: Self) show(): i32 { return 4; } }
+impl Show for u8 { function (self: Self) show(): i32 { return 5; } }
 function total(xs: dyn Show[]): i32 {
     let t: i32 = 0;
     for x in xs { t = t + x.show(); }

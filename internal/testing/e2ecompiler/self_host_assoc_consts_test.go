@@ -14,16 +14,16 @@ var assocConstCases = []struct {
 		src: `trait Lanes {
     const LANES: i32;
     const NAME: string = "lanes";
-    function width(self: Self): i32;
+    function (self: Self) width(): i32;
 }
 struct V2 { a: f64 }
 impl Lanes for V2 {
     const LANES: i32 = 2;
-    function width(self: Self): i32 { return Self.LANES; }
+    function (self: Self) width(): i32 { return Self.LANES; }
 }
 impl Lanes for f64 {
     const LANES: i32 = 1;
-    function width(self: Self): i32 { return Self.LANES; }
+    function (self: Self) width(): i32 { return Self.LANES; }
 }
 function chunk[T: Lanes](n: i32): i32 { return n / T.LANES; }
 function main(): i32 {

@@ -2,9 +2,9 @@ package e2ecompiler
 
 import "testing"
 
-const jsonArrayPrelude = `trait Json { function to_json(self: Self): string; }
-impl Json for i32 { function to_json(self: Self): string { return self.to_string(); } }
-impl Json for string { function to_json(self: Self): string { return "\"" + self + "\""; } }
+const jsonArrayPrelude = `trait Json { function (self: Self) to_json(): string; }
+impl Json for i32 { function (self: Self) to_json(): string { return self.to_string(); } }
+impl Json for string { function (self: Self) to_json(): string { return "\"" + self + "\""; } }
 pub function (xs: (T: Json)[]) to_json(): string {
     let out: string = "[";
     let i: i32 = 0;

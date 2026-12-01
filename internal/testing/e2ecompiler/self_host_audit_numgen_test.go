@@ -22,7 +22,7 @@ var auditNumGenCases = []struct {
 	{"generic-fn", `function id[T](x: T): T { return x; } function main(): i32 { return id(42); }`, 42},
 	{"generic-struct", `struct Box[T] { v: T } function main(): i32 { let b: Box[i32] = Box { v: 33 }; return b.v; }`, 33},
 	{"generic-method", `struct Box[T] { v: T } function (b: Box[i32]) get(): i32 { return b.v; } function main(): i32 { let b: Box[i32] = Box { v: 33 }; return b.get(); }`, 33},
-	{"trait-dispatch", `trait Doubler { function dbl(self: Self): i32; } impl Doubler for i32 { function dbl(self: Self): i32 { return self * 2; } } function main(): i32 { return (21).dbl(); }`, 42},
+	{"trait-dispatch", `trait Doubler { function (self: Self) dbl(): i32; } impl Doubler for i32 { function (self: Self) dbl(): i32 { return self * 2; } } function main(): i32 { return (21).dbl(); }`, 42},
 	{"lambda", `function main(): i32 { let f: (i32) => i32 = (x: i32): i32 => { return x + 1; }; return f(41); }`, 42},
 	{"closure-capture", `function main(): i32 { let n: i32 = 10; let f: (i32) => i32 = (x: i32): i32 => { return x + n; }; return f(5); }`, 15},
 	{"fn-value", `function dbl(x: i32): i32 { return x * 2; } function main(): i32 { let f: (i32) => i32 = dbl; return f(21); }`, 42},

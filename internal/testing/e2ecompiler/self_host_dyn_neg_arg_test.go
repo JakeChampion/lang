@@ -6,8 +6,8 @@ import (
 )
 
 const dynNegArgSrc = `import "std/i32";
-trait Tr { function m(self: Self, x: i32): i32; function d(self: Self): i32 { return 3; } }
-impl Tr for i32 { function m(self: Self, x: i32): i32 { return self - x; } }
+trait Tr { function (self: Self) m(x: i32): i32; function (self: Self) d(): i32 { return 3; } }
+impl Tr for i32 { function (self: Self) m(x: i32): i32 { return self - x; } }
 function dg(d: dyn Tr, x: i32): i32 { return d.m(x) * 10 + d.d(); }
 function main(): i32 {
     let a: i32 = dg(-1, 1);
