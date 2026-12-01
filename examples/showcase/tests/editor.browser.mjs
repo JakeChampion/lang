@@ -51,10 +51,9 @@ assert.match(await statusText(), /did not compile/);
 assert.equal(await kernel(), "edited", "a failed compile keeps the running kernel");
 console.log("compile error reported at its line OK");
 
-const unsupportedImport = source.replace(
-  "seed(index, 1)",
-  "seed(index, monotonic_ns() as i32)",
-);
+const unsupportedImport = source
+  .replace('import "std/f64";', 'import "std/clock";\nimport "std/f64";')
+  .replace("seed(index, 1)", "seed(index, clock.monotonic_nanos() as i32)");
 assert.notEqual(unsupportedImport, source, "the test must add the clock import");
 await compile(unsupportedImport);
 assert.match(
