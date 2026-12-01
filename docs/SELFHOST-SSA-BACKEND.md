@@ -149,6 +149,7 @@ lowered function it:
    code, `x ^ ((x ^ y) & m)` with the mask `m = 0 - (c & 1)`, becomes a
    `select` on `c & 1` (`ssa.fuse_mask_selects`, #17029): one `cmov` on
    x86-64 and one `csel` on arm64, which take the same time for each c.
+   Selects on one condition that follow each other test it one time.
    On x86-64, `a * b` directly before
    `__mulhi_u64(a, b)` is one `mulxq` for both halves. The `mulxq` reads
    one factor from `%rdx` and the other from its register or its slot.
