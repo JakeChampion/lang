@@ -91,6 +91,27 @@ func shredCases(t *testing.T) []invocation {
 	add("source-size-suffix-m", "--random-source=src", "-n", "1", "-v", "-s", "1m", "f")
 	add("source-size-suffix-after-plus", "--random-source=src", "-n", "1", "-v", "-s", "+k", "f")
 	add("source-size-exact", "--random-source=src", "-n", "1", "-v", "-s", "3", "-x", "f")
+	for _, size := range []string{"1c", "2B", "3b", "c", "B", "b", "K", "0x10", "0X1f", "0x1b", "0x1c", "0x1B", "0x1K", "010", "0", "00", "0b", "0Y", "0Q", " 7", "+7", "1kB", "1KiB"} {
+		add("source-size-"+size, "--random-source=src", "-n", "1", "-v", "-x", "-s", size, "f")
+	}
+	for _, size := range []string{"1w", "+B", "+c", "+", "", "1 ", "1x", "1.5", "0x", "0xg", "08", "018", "1cc", "1cB", "1BB", "1Bi", "1bB", "1ciB", "1Ki", "1m", "-1", "k1", "99999999999999999999999x"} {
+		add("size-malformed-"+size, "-n", "0", "-s", size, "f")
+	}
+	for _, size := range []string{"8E", "16E", "9EB", "1Z", "1Q", "9223372036854775808", "18446744073709551616", "99999999999999999999999", "0x8000000000000000", "01000000000000000000000"} {
+		add("size-too-large-"+size, "-n", "0", "-s", size, "f")
+	}
+	for _, size := range []string{"7E", "8EB", "9223372036854775807", "0x7fffffffffffffff", "0777777777777777777777"} {
+		add("size-at-the-limit-"+size, "-n", "0", "-s", size, "f")
+	}
+	add("passes-leading-zero", "--random-source=src", "-n", "03", "-v", "f")
+	add("passes-plus", "--random-source=src", "-n", "+2", "-v", "f")
+	add("passes-blank", "--random-source=src", "-n", " 2", "-v", "f")
+	for _, n := range []string{"2c", "2b", "2K", "2kB", "0x2", "", "x", "-1", "2 ", "+", "1.0", "3x"} {
+		add("passes-malformed-"+n, "-n", n, "f")
+	}
+	for _, n := range []string{"4611686018427387904", "18446744073709551615", "18446744073709551616", "99999999999999999999999"} {
+		add("passes-too-large-"+n, "-n", n, "f")
+	}
 	add("source-force", "--random-source=src", "-n", "1", "-v", "-f", "f")
 	add("source-force-readonly", "--random-source=src", "-n", "1", "-v", "-f", "ro")
 	add("source-readonly-no-force", "--random-source=src", "-n", "1", "-v", "ro")
