@@ -60,8 +60,7 @@ struct Parts { types: typeinfo.Type[], names: string[], tuple: boolean, at: i32,
 function parts_of(f: ssasem.Func, ty: typeinfo.Type): Parts {
   if let typeinfo.TypeTuple(tup) = ty {
     let e = tup.elements;
-    let at = splittable_element(f, e);
-    if (at >= 0) {
+    if let Some(at) = splittable_element(f, e) {
       return split_element(f, ty, Parts { types: e, names: [], tuple: true, at: at, split: 0, first: e[at] });
     }
     if (e.len() > 2 || e.len() == 2 && (ssasem.is_wide(e[1]) || ssasem.is_float(e[1]))) {
@@ -86,14 +85,14 @@ function parts_of(f: ssasem.Func, ty: typeinfo.Type): Parts {
 // other elements fit in four lanes. Each other element is a scalar or a
 // reference that travels in a lane. Only types decide it, so the layout is
 // the same before and after the callee is lowered.
-function splittable_element(f: ssasem.Func, e: typeinfo.Type[]): i32 {
-  let at = -1;
+function splittable_element(f: ssasem.Func, e: typeinfo.Type[]): Option[i32] {
+  let at: Option[i32] = None;
   for j in 0..e.len() {
     if (!ssasem.is_scalar(e[j])) {
-      if (at < 0 && scalar_record(f, e[j], e.len() - 1)) {
-        at = j;
+      if (at.is_none() && scalar_record(f, e[j], e.len() - 1)) {
+        at = Some(j);
       } else if (!lane_reference(f, e[j])) {
-        return -1;
+        return None;
       }
     }
   }
