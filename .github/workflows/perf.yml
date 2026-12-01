@@ -177,13 +177,8 @@ jobs:
           FERN_PERF_CORRECTED_OUT: ${{ runner.temp }}/corrected/cliff-baseline.txt
         run: scripts/ci-check-perf .github/cliff-baseline.txt "${{ runner.temp }}/cliff-report.txt"
 
-      # What the SELF-HOST compiler EMITS, for all three targets from one build.
-      #
-      # `bench` above measures the native compiler, so the self-host compiler's
-      # own output was never measured and moved unobserved: the roadmap's
-      # 353-line figure was stale and unreproducible, and arm64 shipped a
-      # ~400-instruction f64 transcendental bundle in every program — pure-integer
-      # ones included — until #2649 gated it.
+      # What the compiler EMITS, for all three targets from one build.
+      # `Benchmark` above runs the programs, so it sees the host target only.
       - name: Measure the self-host compiler's emitted size
         if: ${{ !cancelled() && matrix.host == 'x86_64' }}
         run: scripts/perf-bench-selfhost "${{ runner.temp }}/selfhost-size-report.txt"

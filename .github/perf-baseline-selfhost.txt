@@ -5,7 +5,7 @@
 # selfhost/<target>/<benchmark>.emit — indented lines of emitted output, which
 # is one per machine instruction for the two native targets and one per WAT
 # s-expression body line for wasm32-wasi. See scripts/perf-bench-selfhost for
-# why this is `.emit` and not the native lane's `.text`: they do not measure
+# why this is `.emit` and not perf-baseline.txt's `.text`: they do not measure
 # the same thing and should not share a name.
 #
 # EXACT. Every figure here is a property of the emitted text for a given commit
@@ -15,9 +15,8 @@
 # own tolerance. That is the whole reason the lane measures emitted size rather
 # than anything timed.
 #
-# WHY THIS FILE IS SEPARATE FROM perf-baseline.txt. That one measures the
-# NATIVE compiler and is namespaced by HOST arch, because its dynamic half has
-# to execute. This lane is namespaced by TARGET: one self-host binary
+# WHY THIS FILE IS SEPARATE FROM perf-baseline.txt. That file keys its rows by
+# HOST arch, because its dynamic half has to execute. This lane is namespaced by TARGET: one self-host binary
 # cross-emits all three, so both CI hosts produce these same numbers, and a
 # divergence between hosts is itself a defect this file would catch.
 #
