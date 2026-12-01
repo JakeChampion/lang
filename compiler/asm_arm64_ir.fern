@@ -7715,6 +7715,11 @@ function emit_ir_start(s: asmcore.EmitState, darwin: boolean): asmcore.EmitState
   s = s.write("_start:\n");
   s = emit_ir_reloc(s, darwin);
   s = emit_relro_protect(s, reloc_wanted(s, darwin));
+  // The seccomp filter admits no PR_SET_TAGGED_ADDR_CTRL, so the request
+  // goes before it.
+  if (!darwin && !s.shared && s.harden) {
+    s = emit_mte_request(s);
+  }
   if (!darwin && s.sandbox) {
     s = s.write("    bl __fern_seccomp_install\n");
   }
@@ -7727,9 +7732,6 @@ function emit_ir_start(s: asmcore.EmitState, darwin: boolean): asmcore.EmitState
     s = emit_stack_switch(s, darwin);
     if (s.harden) {
       s = emit_canary_init(s);
-      if (!darwin) {
-        s = emit_mte_request(s);
-      }
     }
   }
   s = emit_start_profile(s, darwin);
@@ -10871,6 +10873,17 @@ function arena_huge_pages(s: asmcore.EmitState): asmcore.EmitState {
   return s.svc(233);
 }
 
+// x2 holds the protection of the arena. PROT_MTE joins it where
+// prctl(PR_GET_TAGGED_ADDR_CTRL) answers a tag check mode, because a kernel
+// without MTE refuses a mapping that has the bit. x0 and x1 stay as they are.
+function arena_mte_prot(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    stp x0, x1, [sp, #-16]!\n");
+  s = s.write("    mov x0, #56\n    mov x1, #0\n    mov x2, #0\n    mov x3, #0\n    mov x4, #0\n    mov x8, #167\n");
+  s = s.svc(167);
+  s = s.write("    bic x0, x0, x0, asr #63\n    mov x2, #3\n    mov x3, #0x23\n    tst x0, #6\n    csel x2, x3, x2, ne\n");
+  return s.write("    ldp x0, x1, [sp], #16\n");
+}
+
 // The first allocation maps the arena, and leaves x1 at __fern_heap_ptr.
 function emit_arena_map(s: asmcore.EmitState, darwin: boolean): asmcore.EmitState {
   s = s.write("    stp x4, x5, [sp, #-16]!\n");
@@ -10884,6 +10897,9 @@ function emit_arena_map(s: asmcore.EmitState, darwin: boolean): asmcore.EmitStat
   s = s.write("    lsl x0, x0, #28\n");
   s = s.write(mov_imm64("x1", s.heap_limit + rawmap_bytes(s)));
   s = s.write("    mov x2, #3\n");
+  if (s.harden && !darwin) {
+    s = arena_mte_prot(s);
+  }
   if (darwin) {
     s = s.write("    mov x3, #0x1002\n");
   } else {
