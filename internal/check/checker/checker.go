@@ -6141,6 +6141,7 @@ func (c *checker) resolveTypeNames(prog *ast.Program) {
 				c.resolveType(&td.Methods[i].Params[j].Type, mparams, td.Methods[i].P)
 			}
 			c.resolveType(&td.Methods[i].Result, mparams, td.Methods[i].P)
+			c.resolveBoundArgs(td.Methods[i].BoundArgs, mparams, td.Methods[i].P)
 		}
 	}
 	for _, fn := range prog.Funcs {
@@ -6160,6 +6161,7 @@ func (c *checker) resolveTypeNames(prog *ast.Program) {
 			c.resolveType(&fn.Params[i].Type, params, orPos(fn.Params[i].NamePos, fn.P))
 		}
 		c.resolveType(&fn.ReturnType, params, fn.P)
+		c.resolveBoundArgs(fn.BoundArgs, params, fn.P)
 		if fn.Body != nil {
 			c.resolveTypesInBlock(fn.Body, params)
 		}
@@ -6196,12 +6198,12 @@ func (c *checker) resolveTypeNames(prog *ast.Program) {
 		c.resolvingConsts = nil
 	}
 	for _, impl := range prog.Impls {
+		params := typeParamSet(impl.TypeParams)
+		for i := range impl.TraitArgs {
+			c.resolveType(&impl.TraitArgs[i], params, impl.P)
+		}
 		if len(impl.TypeParams) == 0 {
 			continue
-		}
-		params := make(map[string]bool, len(impl.TypeParams))
-		for _, n := range impl.TypeParams {
-			params[n] = true
 		}
 		c.resolvingConsts = impl.ConstParams
 		c.resolveType(&impl.Type, params, impl.P)
@@ -6210,6 +6212,18 @@ func (c *checker) resolveTypeNames(prog *ast.Program) {
 			impl.AssocTypeBindings[name] = bt
 		}
 		c.resolvingConsts = nil
+	}
+}
+
+// resolveBoundArgs resolves the type arguments of each trait bound, as
+// resolveType does for a parameter, so an enum argument is an EnumType.
+func (c *checker) resolveBoundArgs(boundArgs map[string][][]ast.Type, params map[string]bool, pos ast.Position) {
+	for _, lists := range boundArgs {
+		for _, args := range lists {
+			for i := range args {
+				c.resolveType(&args[i], params, pos)
+			}
+		}
 	}
 }
 
@@ -12868,6 +12882,18 @@ func (c *checker) calleeIsGenericFunc(id *ast.Ident, s *scope) bool {
 func (c *checker) retagIndexAsTypeArgs(n *ast.Call, s *scope) {
 	ix, ok := n.Callee.(*ast.Index)
 	if !ok || len(n.TypeArgs) > 0 {
+		return
+	}
+	if fa, ok := ix.Array.(*ast.FieldAccess); ok {
+		// No value is indexed by a type, so a type in the brackets is a
+		// type argument of the method.
+		params := c.typeParamsInScope()
+		if t, ok := c.indexAsType(ix.Idx, params, s); ok {
+			c.resolveType(&t, params, ix.Idx.Pos())
+			n.Callee = fa
+			n.TypeArgs = []ast.Type{t}
+			n.TypeArgsWritten = true
+		}
 		return
 	}
 	fn, ok := ix.Array.(*ast.Ident)

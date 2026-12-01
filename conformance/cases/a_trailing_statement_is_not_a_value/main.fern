@@ -1,0 +1,82 @@
+// A body that ends in a statement gives no value. A block that ends in an
+// if statement is a statement. A let-else gives a value only when the rest
+// of its block does.
+
+enum K { A, B }
+
+function report(vk: i32): void {
+  unsafe {
+    if (vk == 2) {
+      return;
+    }
+    if (vk == 3) {
+      print("three");
+    } else {
+      print("other");
+    }
+  }
+}
+
+function pick(k: K, o: Option[i32]): Result[i32, string] {
+  match k {
+    A => {
+      let Some(v) = o else {
+        return Err("none");
+      };
+      return Ok(v);
+    },
+    B => {
+      return Ok(0);
+    }
+  }
+}
+
+function first(o: Option[i32]): i32 {
+  unsafe {
+    let Some(f) = o else {
+      return -1;
+    };
+    return f;
+  }
+}
+
+function log(o: Option[i32]): void {
+  unsafe {
+    let Some(x) = o else {
+      return;
+    };
+    print(x);
+  }
+}
+
+function next(o: Option[i32]): i32 {
+  {
+    let Some(x) = o else {
+      return -2;
+    };
+    x + 1
+  }
+}
+
+function show(r: Result[i32, string]): void {
+  match r { Ok(v) => print(v), Err(e) => print(e) }
+}
+
+function main(): i32 {
+  report(2);
+  report(3);
+  report(4);
+  let f = (vk: i32): void => { { if (vk == 3) { print("lambda three"); } else { print("lambda other"); } } };
+  f(3);
+  f(5);
+  show(pick(A, Some(5)));
+  show(pick(A, None));
+  show(pick(B, None));
+  print(first(Some(4)));
+  print(first(None));
+  log(Some(7));
+  log(None);
+  print(next(Some(1)));
+  print(next(None));
+  0
+}

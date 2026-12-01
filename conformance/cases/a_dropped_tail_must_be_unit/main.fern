@@ -1,0 +1,12 @@
+// A function with no result can end in an expression only when that
+// expression has no value.
+
+function log(n: i32): void { print(n) }
+
+function total(n: i32): void { n + 1 }
+
+function main(): i32 {
+  log(1);
+  total(2);
+  0
+}

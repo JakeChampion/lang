@@ -52,9 +52,14 @@ Where block-expressions may appear:
 - A branch that is a **single expression with no leading statements**
   stays a bare expression (`{ 1 }` is the value `1`, not a `BlockExpr`),
   so existing single-expression `if`/`match` expressions are unchanged.
-- **Statement-position `if`/`match`** (function bodies, loop bodies,
-  general statement blocks) are **untouched**. Only the if/match
-  *expression*-branch parse path changed.
+- **A function body** is a block-with-tail, the same as a lambda body
+  with braces. Its tail is the value that the function returns. In a
+  function with no result, the tail must have no value (`E002`). A
+  trailing `if` or `match` whose branches give no value is a statement.
+  A block that ends in a let-else gives a value only when the rest of the
+  block does.
+- **Statement-position `if`/`match`** (loop bodies, general statement
+  blocks) are **untouched**.
 - **Any value position** (`let n = { … };`, a call argument) parses a
   `{ … }` as a block-expression (`#4521`).
 - **A nested `{ … }` at the end of a block-with-tail** is that block's
