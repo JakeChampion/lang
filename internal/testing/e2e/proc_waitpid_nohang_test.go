@@ -8,7 +8,8 @@ import (
 	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
-const procWaitpidNohangSource = `import "std/clock";
+const procWaitpidNohangSource = `import "std/signal";
+import "std/clock";
 function main(): i32 {
     // No children at all: -ECHILD, the same failure the blocking sibling
     // reports. Not -1, which would claim a child is still running.
@@ -40,7 +41,7 @@ function main(): i32 {
         clock.sleep_millis(60000 as i64);
         exit(70);
     }
-    match (signal_send(k2, 9)) {
+    match (signal.send(k2, 9)) {
         Ok(_) => {},
         Err(_) => { return 7; }
     }

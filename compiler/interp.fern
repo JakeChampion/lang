@@ -21,6 +21,7 @@ import "std/f64";
 import "std/rand";
 import "std/string";
 import "std/clock";
+import "std/signal";
 
 pub struct VInt { v: i32, is_char: boolean, is_byte: boolean }
 
@@ -3853,17 +3854,31 @@ function call_host_clock(name: string, args: Value[]): Value {
   };
 }
 
+// The previous mask, or -22 (EINVAL) for a `how` the host does not know.
+function signal_mask_by_how(how: i32, mask: i64): i64 {
+  if (how == 0) {
+    return signal.block(mask);
+  }
+  if (how == 1) {
+    return signal.unblock(mask);
+  }
+  if (how == 2) {
+    return signal.set_blocked(mask);
+  }
+  return -(22 as i64);
+}
+
 function call_host_signal(name: string, args: Value[]): Value {
   let sig = arg_i32(args, 0);
   return match (name) {
-    "signal_ignore" => v_int(signal_ignore(sig)),
-    "signal_default" => v_int(signal_default(sig)),
-    "signal_catch" => v_int(signal_catch(sig)),
-    "signal_catch_interrupting" => v_int(signal_catch_interrupting(sig)),
-    "signal_disposition" => v_int(signal_disposition(sig)),
-    "signal_raise" => v_int(signal_raise(sig)),
-    "signal_taken" => v_bool(signal_taken(sig)),
-    "signal_mask" => v_int64(signal_mask(sig, arg_i64(args, 1))),
+    "signal_ignore" => v_int(signal.ignore(sig)),
+    "signal_default" => v_int(signal.default(sig)),
+    "signal_catch" => v_int(signal.catch(sig)),
+    "signal_catch_interrupting" => v_int(signal.catch_interrupting(sig)),
+    "signal_disposition" => v_int(signal.disposition(sig)),
+    "signal_raise" => v_int(signal.raise(sig)),
+    "signal_taken" => v_bool(signal.taken(sig)),
+    "signal_mask" => v_int64(signal_mask_by_how(sig, arg_i64(args, 1))),
     _ => v_err("undefined function: " + name),
   };
 }
@@ -4286,7 +4301,7 @@ function call_host_proc(name: string, args: Value[]): Value {
     return v_bool(process_alive(arg_i32(args, 0)));
   }
   if (name == "signal_send") {
-    return void_result_value(signal_send(arg_i32(args, 0), arg_i32(args, 1)));
+    return void_result_value(signal.send(arg_i32(args, 0), arg_i32(args, 1)));
   }
   if (name == "set_process_group") {
     return void_result_value(set_process_group(arg_i32(args, 0), arg_i32(args, 1)));

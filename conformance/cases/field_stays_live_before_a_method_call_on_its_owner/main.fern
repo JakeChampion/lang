@@ -1,0 +1,33 @@
+// A method call reads its receiver whole. A field that an earlier call
+// reads is live until then, so no implementation can move it out.
+
+struct Inner { v: string }
+
+struct Outer { a: Inner, b: Inner }
+
+function (o: Outer) both(): string {
+  return o.a.v + o.b.v;
+}
+
+function (i: Inner) with_other(x: Inner): string {
+  return i.v + x.v;
+}
+
+function show(x: Inner): string {
+  return x.v;
+}
+
+function make(s: string): Result[Outer, string] {
+  return Ok(Outer { a: Inner { v: s + "a" }, b: Inner { v: s + "b" } });
+}
+
+function main(): i32 {
+  let Ok(o) = make("x") else {
+    return 1;
+  };
+  if (show(o.a) != "xa" || o.b.with_other(o.a) != "xbxa") {
+    return 2;
+  }
+  print(o.both());
+  return 0;
+}

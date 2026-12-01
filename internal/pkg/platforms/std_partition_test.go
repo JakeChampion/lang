@@ -404,7 +404,7 @@ var stdlibModuleReach = map[string]string{
 	"std/shape/indic":                         "",
 	"std/shape/presentation":                  "",
 	"std/shape/universal":                     "",
-	"std/signal":                              "signal",
+	"std/signal":                              "proc,signal",
 	"std/sim":                                 "arena,fs,log,mmio,now,pollable,privileged,proc,random,reactor,signal,tcp,uring",
 	"std/sim_fetch":                           "arena,config,env,fs,host,ktls,log,mmio,mmsg,namelookup,now,pollable,privileged,proc,random,reactor,signal,tcp,unix,uring,userid,vsock",
 	"std/sim_platform":                        "arena,config,env,fs,host,ktls,log,mmio,mmsg,namelookup,now,pollable,privileged,proc,random,reactor,signal,tcp,unix,uring,userid,vsock",

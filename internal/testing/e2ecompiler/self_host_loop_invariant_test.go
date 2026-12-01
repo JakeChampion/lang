@@ -14,7 +14,9 @@ import (
 // computations from different blocks of the loop become one value in front
 // of it. When an outer loop moves a value that an inner loop moved, each
 // operand of the value is defined in front of it, also a constant copy that
-// merged.
+// merged. A length that the loop head loads moves with a division that reads
+// it through a cast. It stays when no binary computation reads it, and when
+// the loop has a store that is not a store of an element.
 func TestSelfHostLoopInvariantHoist(t *testing.T) {
 	const src = `import "./ssa";
 
@@ -78,6 +80,30 @@ function nested(): ssa.SFunc {
   return ssa.SFunc { name: "nested", nparams: 2, nvals: 13, blocks: blocks, entry: 0, takes_env: false };
 }
 
+function lengths(stores: boolean): ssa.SFunc {
+  let head = [
+    inst(ssa.PHI, 2, [1, 8], 0, ""),
+    inst(ssa.LD_AT, 3, [0], 0, ""),
+    inst(ssa.UNARY, 4, [3], 0, "int_extend"),
+    inst(ssa.CONST_INT, 5, [], 3, ""),
+    inst(ssa.BINARY, 6, [4, 5], 32, "div_u"),
+    inst(ssa.LD_AT, 9, [1], 0, ""),
+    inst(ssa.UNARY, 10, [9], 0, "int_extend"),
+    inst(ssa.BINARY, 7, [2, 6], 32, "lt_s")
+  ];
+  let step = [inst(ssa.BINARY, 8, [2, 10], 32, "add")];
+  if (stores) {
+    step = step.append(inst(ssa.ST_AT, -1, [0, 8], 0, ""));
+  }
+  let blocks = [
+    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, "")], term: ssa.t_br(1) },
+    ssa.SBlock { id: 1, preds: [0, 2], insts: head, term: ssa.t_brif(7, 2, 3) },
+    ssa.SBlock { id: 2, preds: [1], insts: step, term: ssa.t_br(1) },
+    ssa.SBlock { id: 3, preds: [1], insts: [], term: ssa.t_ret(2) }
+  ];
+  return ssa.SFunc { name: "lengths", nparams: 2, nvals: 11, blocks: blocks, entry: 0, takes_env: false };
+}
+
 // Each operand of an instruction of the block is defined in front of it in the block.
 function ordered(b: ssa.SBlock): boolean {
   let seen: i32[] = [];
@@ -138,6 +164,17 @@ function main(): i32 {
   let n = ssa.hoisted_invariants(nested()).f;
   if (!ordered(n.blocks[0]) || n.blocks[0].insts.len() < 5) {
     return 8;
+  }
+  let l = ssa.hoisted_invariants(lengths(false)).f;
+  if (!same(results(l.blocks[0].insts), [0, 1, 3, 4, 11, 6])) {
+    return 9;
+  }
+  if (!same(results(l.blocks[1].insts), [2, 5, 9, 10, 7])) {
+    return 10;
+  }
+  let kept = ssa.hoisted_invariants(lengths(true)).f;
+  if (kept.blocks[0].insts.len() != 2 || kept.blocks[1].insts.len() != 8) {
+    return 11;
   }
   return 0;
 }`
