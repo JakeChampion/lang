@@ -3477,14 +3477,8 @@ function diff_2_files(run: Run, nested: boolean, sides: Side[], c0: Contents, c1
   }
   let a = prepare(cfg, c0.bytes);
   let b = prepare(cfg, c1.bytes);
-  let status = 0;
+  let missing: boolean[] = [ed && a.missing, ed && b.missing];
   if (ed) {
-    for f in 0..2 {
-      if ((if (f == 0) { a } else { b }).missing) {
-        fail(run, label_or(run, f, sides[f].name) + ": No newline at end of file\n");
-        status = EXIT_TROUBLE;
-      }
-    }
     a = Text { ...a, missing: false };
     b = Text { ...b, missing: false };
   }
@@ -3501,8 +3495,12 @@ function diff_2_files(run: Run, nested: boolean, sides: Side[], c0: Contents, c1
     print_script(run, p, s);
     finish_output(run);
   }
-  if (changed && status == 0) {
-    status = EXIT_DIFFER;
+  let status = if (changed) { EXIT_DIFFER } else { 0 };
+  for f in 0..2 {
+    if (missing[f]) {
+      fail(run, label_or(run, f, sides[f].name) + ": No newline at end of file\n");
+      status = EXIT_TROUBLE;
+    }
   }
   return status;
 }

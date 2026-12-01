@@ -50,12 +50,21 @@ func diffFormatCases(t *testing.T) []invocation {
 	diffMkdir(t, dir, "d1", "d2")
 	w("d1/f", "x\ny\n")
 	w("d2/f", "x\nY\n")
+	diffMkdir(t, dir, "e1", "e2")
+	w("e1/f", "x\ny")
+	w("e2/f", "x\nY\n")
+	w("e1/g", "p\nq\n")
+	w("e2/g", "p\nQ")
 
 	c := func(name string, args ...string) invocation {
 		return invocation{name: name, args: args, dir: dir}
 	}
 	in := func(name, stdin string, args ...string) invocation {
 		return invocation{name: name, args: args, dir: dir, stdin: stdin}
+	}
+	// One pipe for fd 1 and fd 2, which shows the order of a script and a message.
+	both := func(name string, args ...string) invocation {
+		return invocation{name: name, args: args, dir: dir, merged: true}
 	}
 	cases := []invocation{
 		c("ed script", "-e", "a", "b"),
@@ -79,6 +88,12 @@ func diffFormatCases(t *testing.T) []invocation {
 		c("forward ed script reversed", "--forward-ed", "b", "a"),
 		c("forward ed script with a dot line", "-f", "a", "dot"),
 		c("forward ed script with no newline", "-f", "nonl", "a"),
+		both("ed script before the message of no newline", "-e", "nonl", "a"),
+		both("ed script before the messages of two files", "-e", "nonl2", "nonl"),
+		both("message of no newline with an empty ed script", "-e", "nonl", "nonl"),
+		both("forward ed script before the message of no newline", "-f", "a", "nonl"),
+		both("each ed script of a directory before its message", "-e", "-r", "e1", "e2"),
+		both("brief report before the message of no newline", "-e", "-q", "a", "nonl"),
 		c("RCS", "-n", "a", "b"),
 		c("RCS reversed", "--rcs", "b", "a"),
 		c("RCS with a dot line", "-n", "a", "dot"),
