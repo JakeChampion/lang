@@ -14097,7 +14097,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 								}
 								n.Callee = &ast.Ident{P: fa.P, Name: mangled}
 							} else {
-								c.errfCode(n.P, "E043", "%s.%s is a method; call it on a value (`v.%s(...)`), not on the type — only associated functions (no `self`) use `%s.%s(...)`",
+								c.errfCode(n.P, "E043", "%s.%s is a method; call it on a value (`v.%s(...)`), not on the type — only associated functions (no receiver) use `%s.%s(...)`",
 									demangle(tid.Name), fa.Field, fa.Field, demangle(tid.Name), fa.Field)
 								return nil
 							}

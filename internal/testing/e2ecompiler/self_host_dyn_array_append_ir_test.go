@@ -19,37 +19,37 @@ func TestSelfHostDynArrayAppendIR(t *testing.T) {
 		want int
 	}{
 		{"emptyinit-append-index",
-			`trait Shape { function area(self: Self): i32; }
+			`trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Self): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Self) area(): i32 { return self.s * self.s; } }
 function main(): i32 { let ds: (dyn Shape)[] = []; ds = ds.append(Sq { s: 3 }); return ds[0].area(); }`,
 			9},
 		{"litinit-append-read-original",
-			`trait Shape { function area(self: Self): i32; }
+			`trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Self): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Self) area(): i32 { return self.s * self.s; } }
 function main(): i32 { let ds: (dyn Shape)[] = [Sq { s: 3 }]; ds = ds.append(Sq { s: 4 }); return ds[0].area() + ds[1].area(); }`,
 			25},
 		{"heterogeneous-append-loop",
-			`trait Shape { function area(self: Self): i32; }
+			`trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Self): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Self) area(): i32 { return self.s * self.s; } }
 struct Rect { w: i32, h: i32 }
-impl Shape for Rect { function area(self: Self): i32 { return self.w * self.h; } }
+impl Shape for Rect { function (self: Self) area(): i32 { return self.w * self.h; } }
 function main(): i32 { let ds: (dyn Shape)[] = []; ds = ds.append(Sq { s: 3 }); ds = ds.append(Rect { w: 2, h: 5 }); let s: i32 = 0; let i: i32 = 0; while (i < ds.len()) { s = s + ds[i].area(); i = i + 1; } return s; }`,
 			19},
 		{"append-forin",
-			`trait Shape { function area(self: Self): i32; }
+			`trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Self): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Self) area(): i32 { return self.s * self.s; } }
 function main(): i32 { let ds: (dyn Shape)[] = []; ds = ds.append(Sq { s: 3 }); ds = ds.append(Sq { s: 4 }); let s: i32 = 0; for d in ds { s = s + d.area(); } return s; }`,
 			25},
 		{"scalar-dyn-reassign-still-coerces",
-			`trait Shape { function area(self: Self): i32; }
+			`trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Self): i32 { return self.s * self.s; } }
+impl Shape for Sq { function (self: Self) area(): i32 { return self.s * self.s; } }
 struct Rect { w: i32, h: i32 }
-impl Shape for Rect { function area(self: Self): i32 { return self.w * self.h; } }
+impl Shape for Rect { function (self: Self) area(): i32 { return self.w * self.h; } }
 function main(): i32 { let d: dyn Shape = Sq { s: 3 }; d = Rect { w: 2, h: 6 }; return d.area(); }`,
 			12},
 	}

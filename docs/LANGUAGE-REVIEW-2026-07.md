@@ -304,7 +304,7 @@ than a diagnostic (`IMPROVEMENTS.md` I3).
 **Traits.** The abstraction story is unusually complete for a language this
 young (`TRAITS.md`, `DYN-TRAITS.md`, `ASSOCIATED-TYPES.md`):
 
-- Nominal, MoonBit-flavored: `trait Display { function to_string(self: Self): string; }`,
+- Nominal, MoonBit-flavored: `trait Display { function (self: Self) to_string(): string; }`,
   `impl Display for Point`, default methods, empty impls that adopt
   pre-existing methods, inherent impls, bounded generics
   (`[T: Display + Eq]`), an orphan/coherence rule, and

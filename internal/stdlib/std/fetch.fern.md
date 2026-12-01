@@ -340,7 +340,7 @@ pub function (e: FetchError) to_string(): string {
 impl error.Error for FetchError {}
 
 impl http.ToResponse for FetchError {
-  function to_response(self: FetchError): HttpResponse {
+  function (self: FetchError) to_response(): HttpResponse {
     match (self) {
       Timeout(_) => {
         return http.problem(504, "", "");
@@ -715,19 +715,19 @@ function __asks_codings(req: Request): boolean {
 ```fern
 <<14 pub trait Transport>>=
 pub trait Transport {
-  function now(self: Self): time.Instant;
-  function wall(self: Self): time.Timestamp;
-  function random_bytes(self: Self, n: i32): u8[];
-  function lookup(self: Self, host: string, checked: boolean): Result[Lookup, dns.DnsError];
-  function connect(self: Self, addrs: net.IpAddr[], port: i32, timeout: time.Duration): Result[i32, net.NetError];
-  function write(self: Self, conn: i32, data: u8[]): i32;
-  function read(self: Self, conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError];
-  function close(self: Self, conn: i32): i32;
-  function idle(self: Self): Idle;
-  function socket(self: Self, conn: i32): Option[Socket];
-  function datagram_open(self: Self, addrs: net.IpAddr[], port: i32): Result[i32, net.NetError];
-  function datagram_send(self: Self, conn: i32, data: u8[]): i32;
-  function datagram_recv(self: Self, conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError];
+  function (self: Self) now(): time.Instant;
+  function (self: Self) wall(): time.Timestamp;
+  function (self: Self) random_bytes(n: i32): u8[];
+  function (self: Self) lookup(host: string, checked: boolean): Result[Lookup, dns.DnsError];
+  function (self: Self) connect(addrs: net.IpAddr[], port: i32, timeout: time.Duration): Result[i32, net.NetError];
+  function (self: Self) write(conn: i32, data: u8[]): i32;
+  function (self: Self) read(conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError];
+  function (self: Self) close(conn: i32): i32;
+  function (self: Self) idle(): Idle;
+  function (self: Self) socket(conn: i32): Option[Socket];
+  function (self: Self) datagram_open(addrs: net.IpAddr[], port: i32): Result[i32, net.NetError];
+  function (self: Self) datagram_send(conn: i32, data: u8[]): i32;
+  function (self: Self) datagram_recv(conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError];
 }
 
 pub struct Idle { kept: Cell[Kept[]], max: i32, idle: time.Duration, shared: Option[Shared], names: dns.Resolver, proxies: Cell[Option[ProxyEnv]], armed: Option[Cell[u8[]]], socks: Cell[Option[Socket][]], alternatives: Cell[Alternative[]], tickets: Cell[Resumable[]] }
@@ -1791,16 +1791,16 @@ pub function sockets_with(pool: Idle): Sockets {
 ```fern
 <<33 impl Transport for Sockets>>=
 impl Transport for Sockets {
-  function now(self: Sockets): time.Instant {
+  function (self: Sockets) now(): time.Instant {
     return clock.instant();
   }
-  function wall(self: Sockets): time.Timestamp {
+  function (self: Sockets) wall(): time.Timestamp {
     return clock.now();
   }
-  function random_bytes(self: Sockets, n: i32): u8[] {
+  function (self: Sockets) random_bytes(n: i32): u8[] {
     return random_bytes(n);
   }
-  function lookup(self: Sockets, host: string, checked: boolean): Result[Lookup, dns.DnsError] {
+  function (self: Sockets) lookup(host: string, checked: boolean): Result[Lookup, dns.DnsError] {
     let none: net.IpAddr[] = [];
     let names = self.pool.names;
     if (!checked) {
@@ -1821,7 +1821,7 @@ impl Transport for Sockets {
     }
     return Ok(Lookup { dial: names.synthesized(plain), named: plain, judged: carried });
   }
-  function connect(self: Sockets, addrs: net.IpAddr[], port: i32, timeout: time.Duration): Result[i32, net.NetError] {
+  function (self: Sockets) connect(addrs: net.IpAddr[], port: i32, timeout: time.Duration): Result[i32, net.NetError] {
     match (dns.connect_race(addrs, port, dns.DialOptions { ...dns.dial_options(), timeout: timeout })) {
       Ok(sock) => {
         return Ok(__keep_sock(self.pool.socks, sock));
@@ -1831,7 +1831,7 @@ impl Transport for Sockets {
       }
     }
   }
-  function write(self: Sockets, conn: i32, data: u8[]): i32 {
+  function (self: Sockets) write(conn: i32, data: u8[]): i32 {
     match (__sock_at(self.pool.socks, conn)) {
       Some(sock) => {
         return tcp_send_bytes(sock, data);
@@ -1840,7 +1840,7 @@ impl Transport for Sockets {
     }
     return -9;
   }
-  function read(self: Sockets, conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError] {
+  function (self: Sockets) read(conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError] {
     match (__sock_at(self.pool.socks, conn)) {
       Some(sock) => {
         return net.read_watched_until(sock, max, wait, self.pool.read_interest(conn), self.cancel);
@@ -1849,7 +1849,7 @@ impl Transport for Sockets {
     }
     return Err(net.Other(9));
   }
-  function close(self: Sockets, conn: i32): i32 {
+  function (self: Sockets) close(conn: i32): i32 {
     match (self.pool.armed) {
       Some(c) => {
         __mark_fd(c, conn, 0);
@@ -1858,13 +1858,13 @@ impl Transport for Sockets {
     }
     return __drop_sock(self.pool.socks, conn);
   }
-  function idle(self: Sockets): Idle {
+  function (self: Sockets) idle(): Idle {
     return self.pool;
   }
-  function socket(self: Sockets, conn: i32): Option[Socket] {
+  function (self: Sockets) socket(conn: i32): Option[Socket] {
     return __sock_at(self.pool.socks, conn);
   }
-  function datagram_open(self: Sockets, addrs: net.IpAddr[], port: i32): Result[i32, net.NetError] {
+  function (self: Sockets) datagram_open(addrs: net.IpAddr[], port: i32): Result[i32, net.NetError] {
     if (addrs.len() == 0) {
       return Err(net.ConnectionRefused);
     }
@@ -1879,7 +1879,7 @@ impl Transport for Sockets {
       }
     }
   }
-  function datagram_send(self: Sockets, conn: i32, data: u8[]): i32 {
+  function (self: Sockets) datagram_send(conn: i32, data: u8[]): i32 {
     let Some(sock) = __sock_at(self.pool.socks, conn) else {
       return -9;
     };
@@ -1892,7 +1892,7 @@ impl Transport for Sockets {
       }
     }
   }
-  function datagram_recv(self: Sockets, conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError] {
+  function (self: Sockets) datagram_recv(conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError] {
     let Some(sock) = __sock_at(self.pool.socks, conn) else {
       return Err(net.Other(9));
     };

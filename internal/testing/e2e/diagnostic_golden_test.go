@@ -24,7 +24,7 @@ var diagnosticGoldenCases = []struct {
 	{"E005_missing_field", "struct P { x: i32, y: i32 }\nfunction main(): i32 { let p = P { x: 1 }; return p.x; }\n"},
 	{"E006_redeclared", "function dup(): i32 { return 1; }\nfunction dup(): i32 { return 2; }\nfunction main(): i32 { return 0; }\n"},
 	{"E008_nonbool_if", "function main(): i32 { if (3) { return 1; } return 0; }\n"},
-	{"E021_bound_conformance", "trait Ord { function cmp(self: Self, other: Self): i32; }\nstruct Foo { x: i32 }\nfunction pick[T: Ord](a: T): T { return a; }\nfunction main(): i32 { let p: Foo = Foo { x: 1 }; let r: Foo = pick(p); return r.x; }\n"},
+	{"E021_bound_conformance", "trait Ord { function (self: Self) cmp(other: Self): i32; }\nstruct Foo { x: i32 }\nfunction pick[T: Ord](a: T): T { return a; }\nfunction main(): i32 { let p: Foo = Foo { x: 1 }; let r: Foo = pick(p); return r.x; }\n"},
 	{"E052_missing_return", "function f(): i32 { let x = 1; }\nfunction main(): i32 { return 0; }\n"},
 	{"P001_parse_error", "function main(): i32 { return 1 +; }\n"},
 	{"E003_assign_mismatch", "function main(): i32 { let x: i32 = \"s\"; return x; }\n"},

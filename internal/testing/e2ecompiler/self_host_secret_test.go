@@ -749,11 +749,11 @@ struct Alt { v: i32 }
 struct Bare { id: i32 }
 
 impl mem.Drop for Res {
-    @noinline function drop(self: Self): void { print("res " + self.name); }
+    @noinline function (self: Self) drop(): void { print("res " + self.name); }
 }
 
 impl mem.Drop for Bare {
-    @noinline function drop(self: Self): void { print("bare " + self.id.to_string()); }
+    @noinline function (self: Self) drop(): void { print("bare " + self.id.to_string()); }
 }
 
 type Any = Res | Alt | Bare;
@@ -799,13 +799,13 @@ struct Res { a: u64, b: u64, words: u64[] }
 enum Part { Words(u64, u64[]), Empty }
 
 impl mem.Drop for Res {
-  @noinline function drop(self: Self): void {
+  @noinline function (self: Self) drop(): void {
     print("res " + (self.a == self.b && self.words[5] == self.a).to_string());
   }
 }
 
 impl mem.Drop for Part {
-  @noinline function drop(self: Self): void {
+  @noinline function (self: Self) drop(): void {
     let whole = match (self) { Words(v, w) => w[5] == v, Empty => false };
     print("part " + whole.to_string());
   }
@@ -889,7 +889,7 @@ const secretDeepFinalizedSrc = `import "core/mem";
 struct Res { a: u64, b: u64, words: u64[] }
 
 impl mem.Drop for Res {
-  @noinline function drop(self: Self): void {
+  @noinline function (self: Self) drop(): void {
     print("res " + (self.a == self.b && self.words[5] == self.a).to_string());
   }
 }

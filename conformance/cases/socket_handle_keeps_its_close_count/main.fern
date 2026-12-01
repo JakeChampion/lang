@@ -10,13 +10,13 @@ struct Pool { socks: Socket[], spare: Option[Socket] }
 enum Slot { Empty, Held(Socket), Named(string, Socket) }
 
 trait Dialer {
-  function dial(self: Self, port: i32): Socket;
+  function (self: Self) dial(port: i32): Socket;
 }
 
 struct Local { n: i32 }
 
 impl Dialer for Local {
-  function dial(self: Local, port: i32): Socket {
+  function (self: Local) dial(port: i32): Socket {
     return tcp_connect_with([127u8, 0u8, 0u8, 1u8], port, false);
   }
 }

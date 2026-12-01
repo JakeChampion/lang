@@ -12,12 +12,12 @@ const genericTraitDefaultSrc = `import "std/i32";
 import "std/i64";
 
 pub trait Holder[T] {
-  function get(self: Self): T;
-  function get_or(self: Self, d: T): T {
+  function (self: Self) get(): T;
+  function (self: Self) get_or(d: T): T {
     let v: T = self.get();
     return v;
   }
-  function both(self: Self, other: T): (T, T) {
+  function (self: Self) both(other: T): (T, T) {
     return (self.get(), other);
   }
 }
@@ -25,19 +25,19 @@ pub trait Holder[T] {
 pub struct IntBox { v: i32 }
 
 impl Holder[i32] for IntBox {
-  function get(self: IntBox): i32 { return self.v; }
+  function (self: IntBox) get(): i32 { return self.v; }
 }
 
 pub struct Wrap[S] { v: S }
 
 impl[S] Holder[S] for Wrap[S] {
-  function get(self: Wrap[S]): S { return self.v; }
+  function (self: Wrap[S]) get(): S { return self.v; }
 }
 
 pub struct Pair[A, B] { a: A, b: B }
 
 impl[A, B] Holder[B] for Pair[A, B] {
-  function get(self: Pair[A, B]): B { return self.b; }
+  function (self: Pair[A, B]) get(): B { return self.b; }
 }
 
 function main(): i32 {
@@ -89,8 +89,8 @@ func TestWasmGenericTraitDefault(t *testing.T) {
 const traitDefaultOwnParamSrc = `import "std/i32";
 
 pub trait Iter[T] {
-  function next(self: Self): Option[(T, Self)];
-  function map[U](self: Self, f: (T) => U): MapIt[Self, T, U] {
+  function (self: Self) next(): Option[(T, Self)];
+  function (self: Self) map[U](f: (T) => U): MapIt[Self, T, U] {
     return MapIt { it: self, f: f };
   }
 }
@@ -98,7 +98,7 @@ pub trait Iter[T] {
 pub struct ArrIt[T] { xs: T[], idx: i32 }
 
 impl[T] Iter[T] for ArrIt[T] {
-  function next(self: ArrIt[T]): Option[(T, ArrIt[T])] {
+  function (self: ArrIt[T]) next(): Option[(T, ArrIt[T])] {
     if (self.idx >= self.xs.len()) { return None; }
     return Some((self.xs[self.idx], ArrIt { xs: self.xs, idx: self.idx + 1 }));
   }
@@ -107,7 +107,7 @@ impl[T] Iter[T] for ArrIt[T] {
 pub struct MapIt[I, T, U] { it: I, f: (T) => U }
 
 impl[I: Iter[T], T, U] Iter[U] for MapIt[I, T, U] {
-  function next(self: MapIt[I, T, U]): Option[(U, MapIt[I, T, U])] {
+  function (self: MapIt[I, T, U]) next(): Option[(U, MapIt[I, T, U])] {
     match (self.it.next()) {
       Some(t) => { return Some((self.f(t.0), MapIt { it: t.1, f: self.f })); },
       None => { return None; }
@@ -167,7 +167,7 @@ func TestWasmTraitDefaultOwnParam(t *testing.T) {
 
 func TestSelfHostTraitRequiredMethodOwnParamsRefused(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "prog.fern")
-	src := "trait Iter[T] { function map[U](self: Self, f: (T) => U): U; }\nfunction main(): i32 { return 0; }\n"
+	src := "trait Iter[T] { function (self: Self) map[U](f: (T) => U): U; }\nfunction main(): i32 { return 0; }\n"
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}

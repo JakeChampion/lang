@@ -23,7 +23,7 @@ enum Fault { Lost, Late }
 struct Pixel { c: Color, n: i32 }
 
 impl error.Error for Fault {
-  function message(self: Fault): string {
+  function (self: Fault) message(): string {
     return match (self) { Lost => "lost", Late => "late" };
   }
 }

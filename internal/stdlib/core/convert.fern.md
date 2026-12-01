@@ -37,7 +37,7 @@ pub trait From[T] {
 }
 
 pub trait Into[T] {
-  function into(self: Self): T;
+  function (self: Self) into(): T;
 }
 
 // TryFrom and TryInto supply conversions that can fail.
@@ -49,6 +49,6 @@ pub trait TryFrom[T, E] {
 }
 
 pub trait TryInto[T, E] {
-  function try_into(self: Self): Result[T, E];
+  function (self: Self) try_into(): Result[T, E];
 }
 ```

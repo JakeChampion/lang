@@ -5,8 +5,8 @@ import "testing"
 // A float destination settles only a type argument that the call returns, so
 // it leaves X = f32x4 of a call that returns f64 (#13821).
 func TestFloatDestinationKeepsOtherTypeArgs(t *testing.T) {
-	src := `trait Total { function total(self: Self): f64; }
-impl Total for f32x4 { function total(self: f32x4): f64 { return 4.0; } }
+	src := `trait Total { function (self: Self) total(): f64; }
+impl Total for f32x4 { function (self: f32x4) total(): f64 { return 4.0; } }
 function twice[X: Total](x: X): f64 { return x.total() * 2.0; }
 function id[T](x: T): T { return x; }
 function main(): i32 {

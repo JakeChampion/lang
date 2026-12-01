@@ -8,8 +8,8 @@ import (
 
 const defaultCallsOwnParamDefaultSrc = `import "std/i32";
 pub trait It[T] {
-  function next(self: Self): Option[(T, Self)];
-  function fold[A](self: Self, init: A, f: (A, T) => A): A {
+  function (self: Self) next(): Option[(T, Self)];
+  function (self: Self) fold[A](init: A, f: (A, T) => A): A {
     let acc: A = init;
     let cur: Self = self;
     let go: boolean = true;
@@ -21,20 +21,20 @@ pub trait It[T] {
     }
     return acc;
   }
-  function count(self: Self): i32 {
+  function (self: Self) count(): i32 {
     return self.fold(0, (n: i32, v: T): i32 => n + 1);
   }
 }
 pub struct ArrIt[T] { xs: T[], idx: i32 }
 impl[T] It[T] for ArrIt[T] {
-  function next(self: ArrIt[T]): Option[(T, ArrIt[T])] {
+  function (self: ArrIt[T]) next(): Option[(T, ArrIt[T])] {
     if (self.idx >= self.xs.len()) { return None; }
     return Some((self.xs[self.idx], ArrIt { xs: self.xs, idx: self.idx + 1 }));
   }
 }
 pub struct R { lo: i32, hi: i32 }
 impl It[i32] for R {
-  function next(self: R): Option[(i32, R)] {
+  function (self: R) next(): Option[(i32, R)] {
     if (self.lo >= self.hi) { return None; }
     return Some((self.lo, R { lo: self.lo + 1, hi: self.hi }));
   }

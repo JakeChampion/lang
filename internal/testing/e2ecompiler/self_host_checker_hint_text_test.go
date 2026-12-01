@@ -90,7 +90,7 @@ var hintTextCases = []hintTextCase{
 	{name: "E043 generic receiver is not IoError", src: `function probe[A](x: Option[A]): void { x.failure(); } function main(): i32 { return 0; }`, code: "E043", spelling: `no stdlib module declares one`},
 	{name: "E043 narrow Option receiver", src: `function main(): i32 { let x: Option[i32] = Some(1); x.failure(); return 0; }`, code: "E043", spelling: `no stdlib module declares one`},
 	{name: "E043 nested Option receiver", src: `function main(): i32 { let x: Option[i32] = Some(1); x.unzip(); return 0; }`, code: "E043", spelling: `"unzip" is declared for Option[(T, U)]`},
-	{name: "E021 unsafe object reason", src: `trait Bad { function copy(self: Self): Self; } function f(x: dyn Bad): i32 { return 0; } function main(): i32 { return 0; }`, code: "E021", spelling: `method "copy" returns Self, so it cannot be used as`},
+	{name: "E021 unsafe object reason", src: `trait Bad { function (self: Self) copy(): Self; } function f(x: dyn Bad): i32 { return 0; } function main(): i32 { return 0; }`, code: "E021", spelling: `method "copy" returns Self, so it cannot be used as`},
 	{name: "E032 empty use callback", src: `function take(f: () => i32): i32 { return f(); } function main(): i32 { use x <- take(); return 0; }`, code: "E032", spelling: `callback takes no arguments`},
 
 	{name: "E052 unannotated try fallthrough", src: `function f(x: Option[i32]) { let y = x?; } function main(): i32 { return 0; }`, code: "E052", spelling: `"f" has return type Option[i32]`},
@@ -209,7 +209,7 @@ function main(): i32 {
 	},
 	{
 		name: "E021 underivable field",
-		src: `trait Ord { function cmp(self: Self, other: Self): i32; }
+		src: `trait Ord { function (self: Self) cmp(other: Self): i32; }
 @derive(Ord)
 struct Foo { x: i32 }
 function main(): i32 { return 0; }`,

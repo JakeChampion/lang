@@ -3,13 +3,13 @@
 
 
 trait Tr {
-    function code(self: Self): i32;
+    function (self: Self) code(): i32;
 }
 
 struct A { n: i32 }
 
 impl Tr for A {
-    function code(self: A): i32 { return self.n; }
+    function (self: A) code(): i32 { return self.n; }
 }
 
 function unwrap[E: Tr](r: Result[i32, E]): i32 {

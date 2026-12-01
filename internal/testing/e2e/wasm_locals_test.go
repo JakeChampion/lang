@@ -33,11 +33,11 @@ const wasmLocalsProbeSrc = `import "std/i32";
 import "std/i64";
 import "std/f64";
 
-trait Shape { function area(self: Self, k: i32): i32; }
+trait Shape { function (self: Self) area(k: i32): i32; }
 struct Sq { s: i32 }
-impl Shape for Sq { function area(self: Self, k: i32): i32 { return self.s * self.s + k; } }
+impl Shape for Sq { function (self: Self) area(k: i32): i32 { return self.s * self.s + k; } }
 struct Ci { r: i32 }
-impl Shape for Ci { function area(self: Self, k: i32): i32 { return self.r * 3i32 - k; } }
+impl Shape for Ci { function (self: Self) area(k: i32): i32 { return self.r * 3i32 - k; } }
 
 @noinline
 function carried(n: i32): i32 {

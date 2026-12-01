@@ -10,10 +10,10 @@ import (
 
 const dynImplDispatchPrimSrc = `import "std/i32";
 trait Adder {
-    function add(self: Self, n: i32): i32;
+    function (self: Self) add(n: i32): i32;
 }
 impl Adder for i32 {
-    function add(self: Self, n: i32): i32 { return self * n; }
+    function (self: Self) add(n: i32): i32 { return self * n; }
 }
 function run(a: dyn Adder, n: i32): i32 { return a.add(n); }
 function main(): i32 {
@@ -26,16 +26,16 @@ function main(): i32 {
 const dynImplDispatchMixedSrc = `import "std/i32";
 import "std/i64";
 trait Adder {
-    function add(self: Self, n: i32): i32;
+    function (self: Self) add(n: i32): i32;
 }
 struct Acc { base: i32 }
 struct Other { v: i32 }
 struct Wide { v: i64 }
 impl Adder for i32 {
-    function add(self: Self, n: i32): i32 { return self * n; }
+    function (self: Self) add(n: i32): i32 { return self * n; }
 }
 impl Adder for Acc {
-    function add(self: Self, n: i32): i32 { return self.base - n; }
+    function (self: Self) add(n: i32): i32 { return self.base - n; }
 }
 function (o: Other) add(n: i32): i32 { return o.v + n + 1000; }
 function (w: Wide) add(n: i32): i64 { return w.v + (n as i64); }
@@ -54,17 +54,17 @@ function main(): i32 {
 
 const dynImplDispatchSuperSrc = `import "std/i32";
 trait Add2 {
-    function add(self: Self, n: i32): i32;
+    function (self: Self) add(n: i32): i32;
 }
 trait Sub2 {
-    function sub(self: Self, n: i32): i32;
+    function (self: Self) sub(n: i32): i32;
 }
 trait Num2: Add2 + Sub2 {}
 impl Add2 for i32 {
-    function add(self: Self, n: i32): i32 { return self * n; }
+    function (self: Self) add(n: i32): i32 { return self * n; }
 }
 impl Sub2 for i32 {
-    function sub(self: Self, n: i32): i32 { return self - n - 100; }
+    function (self: Self) sub(n: i32): i32 { return self - n - 100; }
 }
 impl Num2 for i32 {}
 function run(d: dyn Num2 + Add2 + Sub2): i32 { return d.add(3) + d.sub(1); }

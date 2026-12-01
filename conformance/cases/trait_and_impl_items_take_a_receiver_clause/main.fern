@@ -27,7 +27,7 @@ struct Rect { w: i32, h: i32 }
 
 // A trait item and its impl item can use different spellings.
 impl Shape for Rect {
-    function area(self: Self): i32 {
+    function (self: Self) area(): i32 {
         return self.w * self.h;
     }
     function (r: Self) scaled(by: i32): i32 {
@@ -39,7 +39,7 @@ impl Shape for Rect {
 }
 
 trait Named {
-    function name(self: Self): string;
+    function (self: Self) name(): string;
 }
 
 impl Named for Sq {

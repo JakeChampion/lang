@@ -3,9 +3,9 @@ package e2e
 import "testing"
 
 func dynAliasSrc(n string) string {
-	return `trait Label { function a(self: Self): i32; }
+	return `trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
-impl Label for Box { function a(self: Self): i32 { return self.name.len(); } }
+impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
 struct Holder { l: dyn Label }
 function hold(l: dyn Label): Holder { return Holder { l: l }; }
 function pair(l: dyn Label): dyn Label[] { return [l, l]; }
@@ -36,9 +36,9 @@ func dynAliasBumpSrc(n, wider string) string {
     }
 `
 	}
-	return `trait Label { function a(self: Self): i32; }
+	return `trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
-impl Label for Box { function a(self: Self): i32 { return self.name.len(); } }
+impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
 struct Holder { l: dyn Label }
 function hold(l: dyn Label): Holder { return Holder { l: l }; }
 function pair(l: dyn Label): dyn Label[] { return [l, l]; }
@@ -87,9 +87,9 @@ func TestDynAliasStoredPastTheBorrow(t *testing.T) {
 }
 
 func TestDynCaptureStoredPastTheBorrow(t *testing.T) {
-	src := `trait Label { function a(self: Self): i32; }
+	src := `trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
-impl Label for Box { function a(self: Self): i32 { return self.name.len(); } }
+impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
 function later(l: dyn Label): () => i32 { return () => l.a(); }
 function main(): i32 {
     let t: i32 = 0;
@@ -120,9 +120,9 @@ function main(): i32 {
 }
 
 func TestDynOnlyCaptureDroppedLocallyBounded(t *testing.T) {
-	src := `trait Label { function a(self: Self): i32; }
+	src := `trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
-impl Label for Box { function a(self: Self): i32 { return self.name.len(); } }
+impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
 function run(n: i32): i32 {
     let sum: i32 = 0;
     let i: i32 = 0;
@@ -164,9 +164,9 @@ function main(): i32 {
 }
 
 func TestDynCaptureBesideOtherCaptures(t *testing.T) {
-	src := `trait Label { function a(self: Self): i32; }
+	src := `trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
-impl Label for Box { function a(self: Self): i32 { return self.name.len(); } }
+impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
 function later(l: dyn Label, k: i32, s: string, m: dyn Label): () => i32 {
     return () => l.a() * 1000 + k * 100 + s.len() * 10 + m.a();
 }
@@ -210,10 +210,10 @@ func TestDynAliasStoredPastTheBorrowBounded(t *testing.T) {
 	})
 }
 
-const dynFieldPrelude = `trait Label { function a(self: Self): i32; }
+const dynFieldPrelude = `trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
-impl Label for Box { function a(self: Self): i32 { return self.name.len(); } }
-impl Label for i32 { function a(self: Self): i32 { return self; } }
+impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
+impl Label for i32 { function (self: Self) a(): i32 { return self; } }
 struct Holder { l: dyn Label }
 struct Two { n: i32, l: dyn Label, s: string }
 function hold(l: dyn Label): Holder { return Holder { l: l }; }

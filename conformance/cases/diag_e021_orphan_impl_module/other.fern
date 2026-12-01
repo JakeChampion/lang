@@ -2,7 +2,7 @@ import "core/cmp";
 import "./lib";
 
 
-impl cmp.Eq for lib.Box { function eq(self: lib.Box, other: lib.Box): boolean { return self.v == other.v; } }
+impl cmp.Eq for lib.Box { function (self: lib.Box) eq(other: lib.Box): boolean { return self.v == other.v; } }
 
 pub function f(): i32 {
     return 1;

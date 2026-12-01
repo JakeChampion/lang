@@ -97,11 +97,11 @@ func checkBalancedOnEveryBackend(t *testing.T, name, src string, want int) {
 	})
 }
 
-const dynShapesPrelude = `trait Shape { function area(self: Self): i32; }
+const dynShapesPrelude = `trait Shape { function (self: Self) area(): i32; }
 struct Square { side: i32 }
 struct Rect { w: i32, h: i32, tag: string }
-impl Shape for Square { function area(self: Self): i32 { return self.side * self.side; } }
-impl Shape for Rect { function area(self: Self): i32 { return self.w * self.h + self.tag.len(); } }
+impl Shape for Square { function (self: Self) area(): i32 { return self.side * self.side; } }
+impl Shape for Rect { function (self: Self) area(): i32 { return self.w * self.h + self.tag.len(); } }
 function measure(d: dyn Shape): i32 { return d.area(); }
 function total(xs: dyn Shape[]): i32 { let t = 0; for x in xs { t = t + x.area(); } return t; }
 `
@@ -111,9 +111,9 @@ func TestValueBlockDynCoercionIsRetained(t *testing.T) {
 		name, src string
 		want      int
 	}{
-		{"issue-10529", `trait Shape { function area(self: Self): i32; }
+		{"issue-10529", `trait Shape { function (self: Self) area(): i32; }
 struct Square { side: i32 }
-impl Shape for Square { function area(self: Self): i32 { return self.side * self.side; } }
+impl Shape for Square { function (self: Self) area(): i32 { return self.side * self.side; } }
 @noinline
 function side(): i32 { return 3; }
 function main(): i32 {

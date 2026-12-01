@@ -4,10 +4,10 @@
 import "core/int";
 import "std/i32";
 
-trait Count { function count(self: Self): i32; }
+trait Count { function (self: Self) count(): i32; }
 enum Bag[T] { Items(T[]), Empty }
 impl[T] Count for Bag[T] {
-    function count(self: Self): i32 {
+    function (self: Self) count(): i32 {
         match (self) {
             Items(xs) => { return xs.len(); },
             Empty => { return 0; }

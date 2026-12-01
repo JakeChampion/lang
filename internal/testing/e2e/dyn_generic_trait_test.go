@@ -9,15 +9,15 @@ import (
 )
 
 const dynGenericTraitSrc = `trait Container[T] {
-    function get(self: Self): T;
+    function (self: Self) get(): T;
 }
 struct BoxI { v: i32 }
 impl Container[i32] for BoxI {
-    function get(self: Self): i32 { return self.v; }
+    function (self: Self) get(): i32 { return self.v; }
 }
 struct Pair { a: i32, b: i32 }
 impl Container[i32] for Pair {
-    function get(self: Self): i32 { return self.a + self.b; }
+    function (self: Self) get(): i32 { return self.a + self.b; }
 }
 function sum(d: dyn Container[i32]): i32 {
     return d.get();
@@ -64,15 +64,15 @@ func TestWASMDynGenericTrait(t *testing.T) {
 }
 
 const dynGenericImplSrc = `trait Source[M] {
-    function next(self: Self): M;
+    function (self: Self) next(): M;
 }
 struct Fixed[M] { v: M }
 impl[M] Source[M] for Fixed[M] {
-    function next(self: Fixed[M]): M { return self.v; }
+    function (self: Fixed[M]) next(): M { return self.v; }
 }
 enum Hold[M] { One(M), Zero }
 impl[M] Source[Option[M]] for Hold[M] {
-    function next(self: Hold[M]): Option[M] {
+    function (self: Hold[M]) next(): Option[M] {
         return match (self) { One(m) => Some(m), Zero => None };
     }
 }
@@ -125,9 +125,9 @@ func TestWASMDynGenericImpl(t *testing.T) {
 	}
 }
 
-const dynGenericDowncastSrc = `trait Container[T] { function get(self: Self): T; }
+const dynGenericDowncastSrc = `trait Container[T] { function (self: Self) get(): T; }
 struct BoxI { v: i32 }
-impl Container[i32] for BoxI { function get(self: Self): i32 { return self.v; } }
+impl Container[i32] for BoxI { function (self: Self) get(): i32 { return self.v; } }
 function main(): i32 {
     let d: dyn Container[i32] = BoxI { v: 41 };
     match (d as? BoxI) {
@@ -171,11 +171,11 @@ func TestWASMDynGenericDowncast(t *testing.T) {
 	}
 }
 
-const dynGenericMultiTraitSrc = `trait Get[T] { function get(self: Self): T; }
-trait Name { function name(self: Self): i32; }
+const dynGenericMultiTraitSrc = `trait Get[T] { function (self: Self) get(): T; }
+trait Name { function (self: Self) name(): i32; }
 struct W { v: i32 }
-impl Get[i32] for W { function get(self: Self): i32 { return self.v; } }
-impl Name for W { function name(self: Self): i32 { return 1; } }
+impl Get[i32] for W { function (self: Self) get(): i32 { return self.v; } }
+impl Name for W { function (self: Self) name(): i32 { return 1; } }
 function main(): i32 {
     let d: dyn Get[i32] + Name = W { v: 41 };
     return d.get() + d.name();

@@ -9,7 +9,7 @@ import "core/map";
 struct Coarse { bucket: i32, id: i32 }
 
 impl cmp.Hash for Coarse {
-  function hash(self: Coarse): i32 {
+  function (self: Coarse) hash(): i32 {
     return self.bucket;
   }
 }
