@@ -11,16 +11,16 @@ var numImplicitReducerCases = []struct {
 	main string
 	want int
 }{
-	{"sum-i32", `import "std/num";
-function main(): i32 { let a: i32[] = [10, 20, 12]; return num.sum(a); }`, 42},
-	{"product-u32", `import "std/num";
-function main(): i32 { let a: u32[] = [2, 3, 7]; return (num.product(a) as i32); }`, 42},
-	{"sum-i64", `import "std/num";
-function main(): i32 { let b: i64[] = [40, 2]; return (num.sum(b) as i32); }`, 42},
-	{"empty-identities", `import "std/num";
-function main(): i32 { let e: i32[] = []; return num.sum(e) + num.product(e); }`, 1},
-	{"product-i32", `import "std/num";
-function main(): i32 { let a: i32[] = [1, 2, 3, 4]; return num.product(a); }`, 24},
+	{"sum-i32", `import "std/array";
+function main(): i32 { let a: i32[] = [10, 20, 12]; return a.sum(); }`, 42},
+	{"product-u32", `import "std/array";
+function main(): i32 { let a: u32[] = [2, 3, 7]; return (a.product() as i32); }`, 42},
+	{"sum-i64", `import "std/array";
+function main(): i32 { let b: i64[] = [40, 2]; return (b.sum() as i32); }`, 42},
+	{"empty-identities", `import "std/array";
+function main(): i32 { let e: i32[] = []; return e.sum() + e.product(); }`, 1},
+	{"product-i32", `import "std/array";
+function main(): i32 { let a: i32[] = [1, 2, 3, 4]; return a.product(); }`, 24},
 }
 
 func TestNumImplicitReducers(t *testing.T) {

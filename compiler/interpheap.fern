@@ -5,7 +5,52 @@ import "./ast";
 pub struct Ref { slot: i32, generation: i64 }
 
 // Closure code has no runtime values. Captures use heap edges.
-pub struct ClosureCode { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, tynames: boolean }
+pub struct ClosureCode { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, tynames: boolean, moves: MoveKeys }
+
+// The last-use keys of one function: the positions of the reads that move
+// their value, and of the field reads that move, each with its field. Both
+// lists are sorted by position.
+pub struct MoveKeys { at: i64[], fields: FieldMove[] }
+
+pub struct FieldMove { at: i64, field: string }
+
+pub function no_moves(): MoveKeys {
+  return MoveKeys { at: [], fields: [] };
+}
+
+pub function move_at(line: i32, col: i32): i64 {
+  return line as i64 * 4294967296 + col as i64;
+}
+
+pub function (k: MoveKeys) has(line: i32, col: i32): boolean {
+  let want = move_at(line, col);
+  let lo = 0;
+  let hi = k.at.len();
+  while (lo < hi) {
+    let mid = (lo + hi) / 2;
+    if (k.at[mid] < want) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo < k.at.len() && k.at[lo] == want;
+}
+
+pub function (k: MoveKeys) has_field(line: i32, col: i32, field: string): boolean {
+  let want = move_at(line, col);
+  let lo = 0;
+  let hi = k.fields.len();
+  while (lo < hi) {
+    let mid = (lo + hi) / 2;
+    if (k.fields[mid].at < want) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo < k.fields.len() && k.fields[lo].at == want && k.fields[lo].field == field;
+}
 
 // Payloads contain data and internal references, without host cells or root handles.
 pub struct NativeHandle { reader: Option[Reader], writer: Option[Writer], directory: Option[Dir] }

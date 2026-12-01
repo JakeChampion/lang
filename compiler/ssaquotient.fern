@@ -83,18 +83,29 @@ function grouped(f: ssasem.Func, divisor: Divisors): Groups {
     member = member.append(util.minus_ones(f.graph.blocks[bi].insts.len()));
   }
   let gs = Groups { x: [], y: [], block: [], index: [], has_div: [], has_rem: [], member: [], any: false };
+  // The groups of each dividend: `newest` has the last group of a value, and
+  // `older` the group before each group with the same dividend.
+  let newest = util.minus_ones(f.values.len());
+  let older: i32[] = [];
   for at in by_pre {
     if (at < 0) {
       continue;
     }
     let ii = 0;
+    let groups = util.minus_ones(f.graph.blocks[at].insts.len());
     for ins in f.graph.blocks[at].insts {
       if (divides(f, divisor, ins)) {
-        let g = 0;
-        while (g < gs.x.len() && !(gs.x[g] == ins.args[0] && same_divisor(divisor, gs.y[g], ins.args[1]) && ssadeps.dom_holds(d, at, gs.block[g]))) {
-          g += 1;
+        let g = gs.x.len();
+        let c = newest[ins.args[0]];
+        while (c >= 0) {
+          if (c < g && same_divisor(divisor, gs.y[c], ins.args[1]) && ssadeps.dom_holds(d, at, gs.block[c])) {
+            g = c;
+          }
+          c = older[c];
         }
         if (g == gs.x.len()) {
+          older = older.append(newest[ins.args[0]]);
+          newest = newest.with(ins.args[0], g);
           gs = Groups {
             ...gs, x: gs.x.append(ins.args[0]), y: gs.y.append(ins.args[1]), block: gs.block.append(at),
             index: gs.index.append(ii), has_div: gs.has_div.append(false), has_rem: gs.has_rem.append(false),
@@ -108,10 +119,11 @@ function grouped(f: ssasem.Func, divisor: Divisors): Groups {
         if (gs.has_div[g] && gs.has_rem[g]) {
           gs = Groups { ...gs, any: true };
         }
-        member = member.with(at, member[at].with(ii, g));
+        groups = groups.with(ii, g);
       }
       ii += 1;
     }
+    member = member.with(at, groups);
   }
   return Groups { ...gs, member: member };
 }
