@@ -884,9 +884,10 @@ the compiler pays about 15% for it; a warm one pays a digest per function.
 `FERN_DEBUG_IR_VERIFY=1` prints `FERN_RC_CERTIFY: memo hits=… misses=…` at the end
 of a compile. An entry names the bytes of the compiler that wrote it, so a compiler
 built from changed sources certifies every function again. An entry is two
-64-bit digests. Before a compile writes the memo, it reads the entries on
-disk again. It writes a file beside the memo and renames that file over it.
-Thus two compiles at the same time keep the entries of both. `stamps-<version>.txt`
+64-bit digests. A compile appends its entries to the memo, so two compiles
+at the same time keep the entries of both. The memo keeps the newest 200,000
+entries: when the file has 225,000 lines, a compile writes the newest
+200,000 and its own to a file beside the memo and renames that file over it. `stamps-<version>.txt`
 beside the memo maps a binary's inode and modification time to that digest,
 so a compiler hashes its own bytes only on its first compile. To certify everything again, delete the directory or set
 `FERN_DEBUG_RC_CERTIFY_MEMO=0`; to keep a test's memo apart, point

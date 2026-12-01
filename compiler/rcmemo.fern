@@ -7,7 +7,8 @@ import "std/rand";
 import "std/string";
 
 // stamp is a digest of the compiler's bytes, so an entry another build wrote is not a hit.
-pub struct Memo { on: boolean, path: string, known: util.NameIndex, adds: usize, hits: usize, misses: usize, call_kind: i32, stamp: string }
+// stored is the count of lines in the file when the compile opened it.
+pub struct Memo { on: boolean, path: string, stored: i32, known: util.NameIndex, adds: usize, hits: usize, misses: usize, call_kind: i32, stamp: string }
 
 function version(): string {
   return "13";
@@ -17,9 +18,14 @@ function keep(): i32 {
   return 200000;
 }
 
+// The file can pass keep() by this count of lines before a compile cuts it.
+function slack(): i32 {
+  return 25000;
+}
+
 pub function off(): Memo {
   let none: string[] = [];
-  return Memo { on: false, path: "", known: util.name_index(none), adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, call_kind: 0, stamp: "" };
+  return Memo { on: false, path: "", stored: 0, known: util.name_index(none), adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, call_kind: 0, stamp: "" };
 }
 
 function root(): string {
@@ -44,7 +50,8 @@ pub function open(target: string): Memo {
     return off();
   };
   let path = dir + "/certified/" + version() + "-" + target + ".txt";
-  return Memo { on: true, path: path, known: util.name_index(lines_of(path)), adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), call_kind: ir.K_CALL_DIRECT, stamp: stamp };
+  let lines = lines_of(path);
+  return Memo { on: true, path: path, stored: lines.len(), known: util.name_index(newest(lines)), adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), call_kind: ir.K_CALL_DIRECT, stamp: stamp };
 }
 
 // A digest of the running compiler's bytes. Builds from the same sources are
@@ -126,7 +133,7 @@ function has_slash(s: string): boolean {
 function lines_of(path: string): string[] {
   match (read_file(path)) {
     Ok(text) => {
-      return newest(split_lines(text));
+      return split_lines(text);
     },
     Err(e) => {
       return [];
@@ -226,9 +233,11 @@ pub function close(m: Memo): string {
   return summary;
 }
 
-// The entries on disk now, which another compile may have added to, and this
-// compile's, written beside the memo and renamed over it. A reader sees the
-// old file or the new one, never part of one.
+// A compile appends its entries. When the file has too many lines, the
+// compile writes the newest of them beside the memo and renames that file
+// over it, so a reader sees the old file or the new one, never part of one.
+// A torn line from two appends at one time costs one certification, never a
+// hit.
 function write(m: Memo, adds: string): void {
   let cut = m.path.len();
   while (cut > 0 && m.path[cut - 1] != b'/') {
@@ -240,8 +249,15 @@ function write(m: Memo, adds: string): void {
       return;
     }
   }
+  if (m.stored < keep() + slack()) {
+    if let Ok(w) = open_appender(m.path) {
+      let written = w.write(adds);
+      let closed = w.close();
+    }
+    return;
+  }
   let chunks: string[] = [];
-  for k in lines_of(m.path) {
+  for k in newest(lines_of(m.path)) {
     chunks = chunks.append(k + "\n");
   }
   chunks = chunks.append(adds);
