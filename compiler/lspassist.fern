@@ -98,15 +98,15 @@ function global_items(s: checker.Scope, mod: parser.Module, m: i32, own: string,
   return acc;
 }
 
-function offered_func(fd: parser.FuncDecl, shown: string): boolean {
+function offered_func(fd: ast.FuncDecl, shown: string): boolean {
   return fd.receiver_type.len() == 0 && visible(shown);
 }
 
-function offered_struct(sd: parser.StructDecl): boolean {
+function offered_struct(sd: ast.StructDecl): boolean {
   return sd.enum_owner.len() == 0 && visible(sd.name);
 }
 
-function struct_item(sd: parser.StructDecl, prefix: string): Item {
+function struct_item(sd: ast.StructDecl, prefix: string): Item {
   let shown = util.unqualified(sd.name, prefix);
   return Item { label: shown, kind: CI_STRUCT, detail: "struct " + shown + ferndoc.join_type_params(sd.type_params) };
 }
@@ -290,7 +290,7 @@ function method_item(name: string, parts: Option[lspquery.Parts]): Item {
 
 struct Bound { name: string, t: typeinfo.Type, param: boolean, let_line: i32, let_col: i32, annotated: boolean }
 
-function bound_in_func(v: checker.QueryView, fd: parser.FuncDecl): Bound[] {
+function bound_in_func(v: checker.QueryView, fd: ast.FuncDecl): Bound[] {
   let s = checker.func_scope(v, fd);
   return bound_in(fd.body, s, added(0, s, true, 0, 0, true, []));
 }
@@ -601,7 +601,7 @@ function member_symbol(toks: lspquery.Tok[], i: i32, name: string, detail: strin
   return Symbol { name: name, detail: detail, kind: kind, line: t.line, col: t.col, end_line: t.line, end_col: t.col + name.len(), name_line: t.line, name_col: t.col, children: [] };
 }
 
-function struct_symbol(toks: lspquery.Tok[], sd: parser.StructDecl): Symbol {
+function struct_symbol(toks: lspquery.Tok[], sd: ast.StructDecl): Symbol {
   let s = decl_symbol(toks, sd.line, sd.col, sd.name, "struct", SK_STRUCT, false);
   let open = lspquery.after(toks, s.name_line, s.name_col);
   let fields: Symbol[] = [];
@@ -643,7 +643,7 @@ function variant_tok(toks: lspquery.Tok[], from: i32, name: string): Option[i32]
   return None;
 }
 
-function decl_sig(fd: parser.FuncDecl): string {
+function decl_sig(fd: ast.FuncDecl): string {
   let ps: string[] = [];
   for pd in fd.params {
     ps = ps.append(pd.type_name);
@@ -655,7 +655,7 @@ function decl_sig(fd: parser.FuncDecl): string {
   return util.show_type_vars(lspquery.parts_text(fd.name, lspquery.Parts { params: ps, ret: ret }));
 }
 
-function const_type(p: lspquery.Program, m: i32, fd: parser.FuncDecl): string {
+function const_type(p: lspquery.Program, m: i32, fd: ast.FuncDecl): string {
   if (fd.ret_type.len() > 0) {
     return util.show_type_vars(fd.ret_type);
   }

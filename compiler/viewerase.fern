@@ -158,10 +158,10 @@ function erase_view_body(body: ast.Stmt[]): ast.Stmt[] {
   return astwalk.splice_stmts(astwalk.map_stmts(body, erase_view_expr), erase_view_stmt);
 }
 
-function erase_view_funcs(fds: parser.FuncDecl[]): parser.FuncDecl[] {
-  let out: parser.FuncDecl[] = [];
+function erase_view_funcs(fds: ast.FuncDecl[]): ast.FuncDecl[] {
+  let out: ast.FuncDecl[] = [];
   for fd in fds {
-    out = out.append(parser.FuncDecl { ...fd, receiver_type: parser.erase_view_spelling(fd.receiver_type), params: erase_view_params(fd.params), ret_type: parser.erase_view_spelling(fd.ret_type), ret_fn_ret: parser.erase_view_spelling(fd.ret_fn_ret), ret_fn_param_types: erase_view_list(fd.ret_fn_param_types), body: erase_view_body(fd.body) });
+    out = out.append(ast.FuncDecl { ...fd, receiver_type: parser.erase_view_spelling(fd.receiver_type), params: erase_view_params(fd.params), ret_type: parser.erase_view_spelling(fd.ret_type), ret_fn_ret: parser.erase_view_spelling(fd.ret_fn_ret), ret_fn_param_types: erase_view_list(fd.ret_fn_param_types), body: erase_view_body(fd.body) });
   }
   return out;
 }
