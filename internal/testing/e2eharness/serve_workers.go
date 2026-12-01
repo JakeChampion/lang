@@ -150,14 +150,15 @@ func CheckWorkersStopWithSupervisor(t *testing.T, cmd *exec.Cmd, addr string) {
 }
 
 func ParentGoneProbe() string {
-	return `import "std/async";
+	return `import "std/clock";
+import "std/async";
 function main(): i32 {
     let pid: i32 = proc_fork();
     if (pid != 0) {
         print(pid.to_string());
         return 0;
     }
-    sleep_ms(500 as i64);
+    clock.sleep_millis(500 as i64);
     let drv: async.RealDriver = async.real_driver();
     print(drv.watch_parent().to_string());
     return 0;

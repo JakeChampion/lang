@@ -4701,11 +4701,12 @@ function main(): i32 {
 		"runtime __fern_isatty: produced", "runtime __fern_process_alive: produced",
 		"runtime __fern_cpu_count: produced", "runtime __fern_sleep_ms: produced",
 		"runtime __fern_sleep_ns: produced",
-	}, src: `
+	}, src: `import "std/clock";
+
 import "std/rand";
 function main(): i32 {
-    sleep_ms(1 as i64);
-    sleep_ns(1000 as i64);
+    clock.sleep_millis(1 as i64);
+    clock.sleep_nanos(1000 as i64);
     let r: i32 = rand.next_i32();
     let bs: u8[] = rand.bytes(8);
     let n: i32 = cpu_count();

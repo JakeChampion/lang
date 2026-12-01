@@ -12,11 +12,12 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const signalCatchSource = `function wait_taken(sig: i32): boolean {
+const signalCatchSource = `import "std/clock";
+function wait_taken(sig: i32): boolean {
     let n: i32 = 0;
     while (n < 5000) {
         if (signal_taken(sig)) { return true; }
-        sleep_ms(1 as i64);
+        clock.sleep_millis(1 as i64);
         n = n + 1;
     }
     return false;

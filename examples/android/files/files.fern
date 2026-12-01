@@ -1217,7 +1217,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       Advance(revision, src, dst, step, offset, wait) => {
         if (wait > 0i64) {
-          sleep_ms(wait);
+          clock.sleep_millis(wait);
         }
         return Advanced(revision, store.advance(src, dst, step, offset));
       },

@@ -9809,6 +9809,11 @@ var StdlibOnlyBuiltins = map[string]string{
 	"now_ns":       "clock.unix_nanos from \"std/clock\"",
 	"now_unix_ms":  "clock.unix_millis from \"std/clock\"",
 	"monotonic_ns": "clock.monotonic_nanos from \"std/clock\"",
+
+	"clock_resolution": "clock.resolution_nanos from \"std/clock\"",
+	"clock_set":        "clock.set from \"std/clock\"",
+	"sleep_ms":         "clock.sleep_millis from \"std/clock\"",
+	"sleep_ns":         "clock.sleep_nanos from \"std/clock\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

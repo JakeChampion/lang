@@ -66,6 +66,7 @@ import "std/option";
 import "core/error";
 import "std/rand";
 import "std/string";
+import "std/clock";
 
 function blank_line_map(src: string): boolean[] {
   let out: boolean[] = [false];
@@ -6818,7 +6819,7 @@ function apk_launch(adb: string, path: string, app: apk.App): i32 {
   while (pid.len() == 0 && tries < 50) {
     pid = strip_lines(subprocess(adb, ["shell", "pidof", app.package], "").stdout);
     if (pid.len() == 0) {
-      sleep_ms(100i64);
+      clock.sleep_millis(100i64);
     }
     tries += 1;
   }

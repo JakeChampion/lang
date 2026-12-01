@@ -589,7 +589,7 @@ function test_wallpaper_from_worker(): test.TestOutcome {
   let first = r.s.wall.width.to_string() + " " + r.s.wall_job.is_some().to_string() + " " + (control.timeout(r.s, r.now) <= 20).to_string();
   let steps = 0;
   while (r.s.wall_job.is_some() && steps < 3000) {
-    sleep_ms(10i64);
+    clock.sleep_millis(10i64);
     r = at(r, 10, android.Tick);
     steps += 1;
   }

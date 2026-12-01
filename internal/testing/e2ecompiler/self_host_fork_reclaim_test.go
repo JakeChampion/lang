@@ -37,7 +37,8 @@ function fill(n: i32, v: u8): u8[] {
 
 // Each reuse takes the same freed block of 20 MiB again and writes all of it.
 // The pad keeps that block in the part of the arena that asks for huge pages.
-const forkReclaimProg = forkProbeHelpers + `
+const forkReclaimProg = forkProbeHelpers + `import "std/clock";
+
 function reuse(n: i32, v: u8): i64 {
   let before = minflt();
   let a = fill(n, v);
@@ -55,7 +56,7 @@ function main(): i32 {
   let quiet = reuse(n, 3u8);
   let _ = reuse(n / 2, 8u8);
   let w = worker.spawn((): i32 => {
-    sleep_ms(200i64);
+    clock.sleep_millis(200i64);
     return reuse(n, 5u8) as i32;
   });
   let forked = reuse(n, 4u8);
@@ -63,7 +64,7 @@ function main(): i32 {
   let _ = reuse(n / 2, 9u8);
   let repeated = reuse(n, 6u8);
   let child = w.join();
-  let other = worker.spawn((): i32 => { sleep_ms(200i64); return 0; });
+  let other = worker.spawn((): i32 => { clock.sleep_millis(200i64); return 0; });
   let again = reuse(n, 7u8);
   if (other.join() != 0) { return 7; }
   if (pad[4194303] != 1u8) { return 8; }

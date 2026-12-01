@@ -67,14 +67,15 @@ function main(): i32 {
 }
 `
 
-const signalInterruptWaitSource = `function main(): i32 {
+const signalInterruptWaitSource = `import "std/clock";
+function main(): i32 {
     let usr1: i32 = 10;
     if (target_os() == "darwin") { usr1 = 30; }
     if (signal_catch_interrupting(usr1) != 0) { return 10; }
     let pid: i32 = proc_fork();
     if (pid < 0) { return 11; }
     if (pid == 0) {
-        sleep_ms(60000 as i64);
+        clock.sleep_millis(60000 as i64);
         exit(0);
     }
     print("ready");
