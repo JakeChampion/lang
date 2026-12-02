@@ -100,6 +100,33 @@ function prefixes(): test.TestOutcome {
   return test.pass();
 }
 
+function narrow_pcm(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  for storage in [8, 16, 24, 32] {
+    let valid = storage - 4;
+    let midpoint = 1i32 << valid - 1;
+    let data: u8[] = [];
+    for sample in [-midpoint, -1, 0, midpoint - 1] {
+      let biased = if (storage == 8) { sample + midpoint } else { sample };
+      data = wire.put_le(data, biased as u64 << 4u64, storage / 8);
+    }
+    let fmt = field(field(format(storage, true), 24, 4, 1u64), 18, 2, valid as u64);
+    let input = riff(join(chunk("fmt ", fmt), chunk("data", data)));
+    let Ok(layout) = wav.inspect_start(input[0:68], input.len() as i64, limits) else {
+      return test.fail("narrow PCM prefix");
+    };
+    let Ok(block) = wav.decode(input, limits) else {
+      return test.fail("narrow PCM data");
+    };
+    if (layout.format.bits != valid || layout.format.storage_bits != storage || block.format.bits_per_sample != valid
+      || block.samples.len() != 4 || block.samples[0] != -midpoint || block.samples[1] != -1
+      || block.samples[2] != 0 || block.samples[3] != midpoint - 1) {
+      return test.fail("left-aligned PCM samples");
+    }
+  }
+  return test.pass();
+}
+
 function formats(): test.TestOutcome {
   let input = fixture(32, false, [0u8, 0u8, 0u8, 0u8]);
   for changed in [
@@ -259,6 +286,7 @@ function data_padding(): test.TestOutcome {
 function main(): i32 {
   let runner = test.new("WAVE float headers, payloads, and reusable ranges");
   runner = runner.it("ordinary/extensible float bits, suffixes, and live aliases", samples);
+  runner = runner.it("extensible integers with fewer valid bits than storage", narrow_pcm);
   runner = runner.it("every incomplete byte prefix", prefixes);
   runner = runner.it("format fields, channel masks, GUIDs, and chunk order", formats);
   runner = runner.it("non-finite float payloads", float_errors);

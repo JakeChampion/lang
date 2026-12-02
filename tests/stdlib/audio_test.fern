@@ -396,7 +396,7 @@ function wave_extensible(): test.TestOutcome {
   if (block.format.channels != 2 || block.format.bits_per_sample != 16 || block.format.sample_rate != 48000 || sum(block.samples) != sum([-32768, 32767, 1, -1])) {
     return test.fail("extensible samples");
   }
-  match (wav.decode(bytes.with(48, 15), pcm.default_limits())) {
+  match (wav.decode(bytes.with(48, 17), pcm.default_limits())) {
     Err(pcm.Unsupported) => {},
     _ => {
       return test.fail("valid bit depth");
