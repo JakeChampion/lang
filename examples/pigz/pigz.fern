@@ -976,7 +976,7 @@ function tested(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run,
 // The decompression of the input, with the output to `out` as it decodes.
 function decoded(r: Run, own f: gz.Feed, h: gz.Header, path: string, out: (u8[]) => Result[void, gz.Fail]): Result[gz.Decoded, gz.Fail] {
   if (h.method == 8) {
-    return gz.infchk(f, h, path, r.o, r.now, out);
+    return gz.inflate_stream(f, h, path, r.o, r.now, r.o.list, out);
   }
   if (h.method == 257) {
     return gz.unlzw(gz.Feed { ...f, at: h.next }, path, out);
