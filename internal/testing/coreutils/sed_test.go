@@ -45,12 +45,41 @@ func sedCases(t *testing.T) []invocation {
 
 // sedReadNewlineCases: glibc takes a ^ in the middle of a regex as true
 // after a newline that the match reads, also without the M flag. A newline
-// before the start of the match does not count. With -z the dfa of GNU sed
-// first runs on the whole text when a search starts at its first byte. Its
-// line end is the NUL, so it refuses such a match.
+// before the start of the match does not count. A $ is true before a newline
+// that the match reads next. With -z the dfa of GNU sed first runs on the
+// whole text when a search starts at its first byte. Its line end is the
+// NUL, so it refuses such a match.
+//
+// The pass of glibc for the groups does not take such a $. It runs for an s
+// command when the regex has a group, and for each regex with a
+// backreference. It keeps only the paths to the first end node of the last
+// state: the node with no anchor before it, else the node of the first
+// anchor. Without a path that it keeps, the match from that start is lost.
 func sedReadNewlineCases() []invocation {
 	two := "ab\nc\n"
+	ba := "b\na\n"
+	bc := "b\nc\n"
 	cases := []invocation{
+		{name: "$ before a read newline", args: []string{"-E", "N;s/b$\\n/X/"}, stdin: ba},
+		{name: "$ before a read newline in a bracket", args: []string{"-E", "N;s/b$[^a]/X/"}, stdin: ba},
+		{name: "$ before a newline that the match does not read", args: []string{"-E", "N;s/b$/X/g"}, stdin: ba},
+		{name: "$ then a newline then $", args: []string{"-E", "N;s/b$\\nc$/X/"}, stdin: bc},
+		{name: "$ then a word boundary", args: []string{"-E", "N;s/b$\\b\\n/X/;s/b$\\B\\n/Y/"}, stdin: bc},
+		{name: "$ before a read newline in an address", args: []string{"-E", "-n", "N;/(b)$\\n/p"}, stdin: ba},
+		{name: "BRE $ before a group close", args: []string{"N;s/\\(b$\\)\\n/X/;s/b$\\n/Y/"}, stdin: bc},
+		{name: "group loses $ before a read newline", args: []string{"-E", "N;s/(b)$\\n/X/"}, stdin: ba},
+		{name: "group loses the start, search goes on", args: []string{"-E", "N;s/(b)$\\n|a/X/g"}, stdin: "b\nab\n"},
+		{name: "group loses the longest end", args: []string{"-E", "N;s/(b$\\n)?b?/X/g"}, stdin: bc},
+		{name: "group with another path to the end", args: []string{"-E", "N;s/(b$|b)\\n/X/"}, stdin: bc},
+		{name: "group after a match", args: []string{"-E", "N;s/a|(b)$\\n/X/g"}, stdin: two},
+		{name: "first end node has no anchor", args: []string{"-E", "N;N;s/(x)|$\\n|\\n$/[&]/g"}, stdin: "\nb\n\n"},
+		{name: "first end node of a later $", args: []string{"-E", "N;N;s/(x)|$\\n$|\\n$/[&]/g"}, stdin: "\nb\n\n"},
+		{name: "first end node of an earlier $", args: []string{"-E", "N;N;s/(x)|\\n$|$\\n$/[&]/g"}, stdin: "\nb\n\n"},
+		{name: "first end node of \\B", args: []string{"-E", "N;N;s/(x)|$\\n\\B|\\n$/[&]/g"}, stdin: "\nb\n\n"},
+		{name: "backreference in an address", args: []string{"-E", "-n", "N;/(b)$\\n\\1/p;/(b)\\n\\1/p"}, stdin: "b\nb\n"},
+		{name: "backreference takes a shorter end", args: []string{"-E", "N;s/(b)$\\n\\1|b/[&]/"}, stdin: "b\nb\n"},
+		{name: "-z first search refuses $ before a newline", args: []string{"-z", "-E", "s/b$\\n/X/"}, stdin: ba},
+		{name: "-z later search takes $ before a newline", args: []string{"-z", "-E", "s/a|b$\\n/X/g"}, stdin: ba},
 		{name: "read newline then ^", args: []string{"-E", "N;s/\\n^/[&]/"}, stdin: two},
 		{name: "read newline then ^ in a group", args: []string{"-E", "N;s/(\\n)^|c/[&]/"}, stdin: two},
 		{name: "read newline then ^ before a letter", args: []string{"-E", "N;s/b\\n^c/[&]/"}, stdin: two},
