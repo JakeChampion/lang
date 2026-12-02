@@ -11,19 +11,25 @@
 #ifdef WAVPACK_COUNT_ALLOCATIONS
 #include <stdatomic.h>
 static _Atomic uint64_t allocation_calls;
+static _Atomic uint64_t requested_bytes;
 extern void *__libc_malloc(size_t);
 extern void *__libc_calloc(size_t, size_t);
 extern void *__libc_realloc(void *, size_t);
 
-static void *count_call(void *result) {
-    if (result) atomic_fetch_add_explicit(&allocation_calls, 1, memory_order_relaxed);
+static void *count_call(void *result, size_t bytes) {
+    if (result) {
+        atomic_fetch_add_explicit(&allocation_calls, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&requested_bytes, bytes, memory_order_relaxed);
+    }
     return result;
 }
-void *malloc(size_t bytes) { return count_call(__libc_malloc(bytes)); }
-void *calloc(size_t count, size_t bytes) { return count_call(__libc_calloc(count, bytes)); }
-void *realloc(void *p, size_t bytes) { return count_call(__libc_realloc(p, bytes)); }
-#define START_COUNT() uint64_t initial_calls = atomic_load(&allocation_calls)
-#define REPORT_COUNT() printf("allocs=%llu\n", (unsigned long long)(atomic_load(&allocation_calls) - initial_calls))
+void *malloc(size_t bytes) { return count_call(__libc_malloc(bytes), bytes); }
+void *calloc(size_t count, size_t bytes) { return count_call(__libc_calloc(count, bytes), count * bytes); }
+void *realloc(void *p, size_t bytes) { return count_call(__libc_realloc(p, bytes), bytes); }
+#define START_COUNT() uint64_t initial_calls = atomic_load(&allocation_calls), initial_bytes = atomic_load(&requested_bytes)
+#define REPORT_COUNT() printf("allocs=%llu\nrequested_bytes=%llu\n", \
+    (unsigned long long)(atomic_load(&allocation_calls) - initial_calls), \
+    (unsigned long long)(atomic_load(&requested_bytes) - initial_bytes))
 #else
 #define START_COUNT() ((void)0)
 #define REPORT_COUNT() ((void)0)

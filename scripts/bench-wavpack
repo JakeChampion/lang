@@ -288,7 +288,7 @@ def main():
                             target, "-o", str(profiled_fern), str(ROOT / "bench/audio/wavpack_decode.fern")],
                            check=True, env=dict(env, FERN_PROFILE="alloc"))
             result["profile_binary_sha256"] = {"fern": sha(profiled_fern), "libwavpack": sha(profiled_c)}
-            result["fresh_bytes"] = "New Fern runtime heap storage. The separate C profile counts successful external glibc malloc, calloc and realloc calls within the measured decode scope."
+            result["fresh_bytes"] = "New Fern runtime heap storage. The separate C profile records successful external glibc malloc, calloc and realloc calls and their requested bytes within the measured decode scope. Each realloc contributes its full requested size."
         decoder = temp / "verify"
         subprocess.run(
             [
@@ -388,7 +388,9 @@ def main():
                     counts["samples"] += 1
                     counts["estimated_bytes"] += int(weight)
                 result["cases"][name]["allocation_profile"] = {
-                    "libwavpack_calls": c_row["allocs"], "fern_header": header, "fern_stacks": weights}
+                    "libwavpack_calls": c_row["allocs"],
+                    "libwavpack_requested_bytes": c_row["requested_bytes"],
+                    "fern_header": header, "fern_stacks": weights}
             if "baseline_fern" in trials:
                 paired = [
                     trials["fern"][i]["wall_ns"] / trials["baseline_fern"][i]["wall_ns"]
