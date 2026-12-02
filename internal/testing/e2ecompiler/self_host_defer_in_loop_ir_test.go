@@ -32,9 +32,9 @@ function main(): i32 { let a: Cell[i32] = cell_new(0); return f(a); }`, 33},
 function main(): i32 { let a: Cell[i32] = cell_new(0); return f(a); }`, 46},
 	{"match_arm_in_loop_member", `struct A { name: string, x: i32 }
 struct B { y: i32 }
-type E = A | B;
+enum E { A(A), B(B) }
 function g(e: E): i32 { match (e) { A(p) => { return p.x + p.name.len(); }, B(q) => { return q.y; } } return 0; }
-function f(a: Cell[i32]): i32 { let i: i32 = 0; while (i < 3) { let o: E = A { name: "ab" + "c", x: 2 }; if (i == 1) { o = B { y: 7 }; } match (o) { A(m) => { defer a.set(a.get() * 10 + g(m)); }, B(n) => { } } i = i + 1; } return a.get(); }
+function f(a: Cell[i32]): i32 { let i: i32 = 0; while (i < 3) { let o: E = A(A { name: "ab" + "c", x: 2 }); if (i == 1) { o = B(B { y: 7 }); } match (o) { A(m) => { defer a.set(a.get() * 10 + g(A(m))); }, B(n) => { } } i = i + 1; } return a.get(); }
 function main(): i32 { let a: Cell[i32] = cell_new(0); return f(a); }`, 55},
 	{"labelled_continue_ends_both_iterations", `function f(a: Cell[i32]): i32 { let i: i32 = 0; outer: while (i < 2) { defer a.set(a.get() * 3 + 2); i = i + 1; let j: i32 = 0; while (j < 3) { defer a.set(a.get() * 3 + 1); if (j == 0) { continue outer; } j = j + 1; } } return a.get(); }
 function main(): i32 { let a: Cell[i32] = cell_new(0); return f(a); }`, 50},

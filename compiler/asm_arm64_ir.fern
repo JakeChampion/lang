@@ -3989,7 +3989,7 @@ function ssa_sysreg(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
 // an MMIO store, because x9 and x10 can hold one of them.
 function ssa_atomic(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   if (ins.str == "dev_atomic_load_acquire") {
-    s = san_atomic_align(ssa_load(reg_of, ins.args[0], "x9", s));
+    s = san_atomic_access(ssa_load(reg_of, ins.args[0], "x9", s), false);
     s = s.write("    ldar x0, [x9]\n");
     return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
   }
@@ -3997,25 +3997,28 @@ function ssa_atomic(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
     s = ssa_push_operand(reg_of, ins.args[i], 16 * i, s);
   }
   if (ins.str == "dev_atomic_cas") {
-    s = san_atomic_align(s.write("    ldr x10, [sp], #16\n    ldr x0, [sp], #16\n    ldr x9, [sp], #16\n"));
+    s = san_atomic_access(s.write("    ldr x10, [sp], #16\n    ldr x0, [sp], #16\n    ldr x9, [sp], #16\n"), true);
     s = s.write("    casal x0, x10, [x9]\n");
   } else if (ins.str == "dev_atomic_fetch_add") {
-    s = san_atomic_align(s.write("    ldr x10, [sp], #16\n    ldr x9, [sp], #16\n"));
+    s = san_atomic_access(s.write("    ldr x10, [sp], #16\n    ldr x9, [sp], #16\n"), true);
     s = s.write("    ldaddal x10, x0, [x9]\n");
   } else {
-    s = san_atomic_align(s.write("    ldr x10, [sp], #16\n    ldr x9, [sp], #16\n"));
+    s = san_atomic_access(s.write("    ldr x10, [sp], #16\n    ldr x9, [sp], #16\n"), true);
     s = s.write("    stlr x10, [x9]\n    mov x0, #0\n");
   }
   return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
 }
 
-// The address of the atomic is in x9. The report clobbers only x30.
-function san_atomic_align(s: asmcore.EmitState): asmcore.EmitState {
+// The address of the atomic is in x9. The report clobbers only x30. An
+// aligned word of a released block reports as a raw load or a raw store does:
+// the acquire load reads the word, and each other atomic writes it.
+function san_atomic_access(s: asmcore.EmitState, write: boolean): asmcore.EmitState {
   if (!asmcore.san_atomic_check(s)) {
     return s;
   }
   let lo = asmcore.fresh_label(s);
-  return lo.state.need("san_misaligned").write("    tst x9, #7\n    b.eq " + lo.name + "\n    bl __fern_san_abort_mis\n" + lo.name + ":\n");
+  s = lo.state.need("san_misaligned").write("    tst x9, #7\n    b.eq " + lo.name + "\n    bl __fern_san_abort_mis\n" + lo.name + ":\n");
+  return if (write) { san_write(s, "x9", "", 0, 0i64) } else { san_read(s, "x9", "", 0, 0i64) };
 }
 
 // A cache or TLB op. A TLB op orders the table writes before it with dsb ishst,
@@ -10169,7 +10172,11 @@ function capw_class(s: asmcore.EmitState, words: string): asmcore.EmitState {
 
 // Pushes ptr on the free list of its class.
 function freelist_push_classed(s: asmcore.EmitState, ptr: string, words: string, base: string, tmp: string): asmcore.EmitState {
-  s = s.write(granule_words(s, words));
+  if (granule_blocks(s)) {
+    // Above 256 words a class from __fern_capw is even, or 65535 for blocks of 65536 words.
+    let l = asmcore.fresh_label(s);
+    s = l.state.write("    cmp " + words + ", #256\n    b.hi " + l.name + "\n" + granule_words(s, words) + l.name + ":\n");
+  }
   return freelist_push_slot(s, ptr, words + ", lsl #3", base, base + ", " + words + ", lsl #3", tmp);
 }
 
@@ -10890,7 +10897,8 @@ function top_byte_ignored(s: asmcore.EmitState): boolean {
 
 // Under -harden on Linux and Android each block is a whole number of 16-byte
 // granules, the unit of a memory tag. The free lists of an odd number of
-// words stay empty.
+// words up to 256 stay empty, and the class of 65535 words holds blocks of
+// 65536 words.
 function granule_blocks(s: asmcore.EmitState): boolean {
   return s.harden && top_byte_ignored(s);
 }
@@ -11076,7 +11084,7 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   s = s.write("    mov x10, #0x10000\n");
   s = s.write("    cmp x9, x10\n");
   s = s.write("    b.lo .Lcapw_store\n");
-  s = s.write(if (granule_blocks(s)) { "    mov x9, #65534\n" } else { "    mov x9, #65535\n" });
+  s = s.write("    mov x9, #65535\n");
   s = s.write(".Lcapw_store:\n");
   s = s.write("    str x9, [sp, #32]\n");
   s = s.write(".Lcapw_ret:\n");
@@ -11098,14 +11106,11 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   s = emit_profile_alloc_hook(s);
   s = lc_bump_alloc(s);
   s = alloc_count_bump(s);
-  if (granule_blocks(s)) {
-    s = s.write(granule_words(s, "x3") + "    lsl x0, x3, #3\n");
-  }
   s = s.write("    mov x2, #0x10000\n");
   s = s.write("    cmp x3, x2\n");
   s = s.write("    b.hs .Lalloc_large\n");
   let l = asmcore.fresh_label(s);
-  s = l.state.write("    cmp x3, #256\n");
+  s = l.state.write(granule_words(s, "x3") + "    cmp x3, #256\n");
   s = s.write("    b.ls " + l.name + "\n");
   s = s.write("    str x3, [sp, #-16]!\n");
   s = s.write("    bl __fern_capw\n");

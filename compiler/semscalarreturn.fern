@@ -362,15 +362,13 @@ function conversion(prefix: string, t: typeinfo.Type): string {
 struct Build { f: ssasem.Func, insts: ssa.SInst[], result: i32 }
 
 function call(b: Build, name: string, arg: i32, from: typeinfo.Type, to: typeinfo.Type): Build {
-  let v = b.f.graph.nvals;
-  let f = contract(value(b.f, to), name, from, to);
-  return Build { f: f, result: v, insts: b.insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arg], imm: 0, str: name, counted: false }) };
+  return lane_call(b, name, arg, from, to, false);
 }
 
-// The last call of `b` moves a reference and its count through its word when `c`.
-function counted_lane(b: Build, c: boolean): Build {
-  let last = b.insts.len() - 1;
-  return Build { ...b, insts: b.insts.with(last, ssa.SInst { ...b.insts[last], counted: c }) };
+function lane_call(b: Build, name: string, arg: i32, from: typeinfo.Type, to: typeinfo.Type, carried: boolean): Build {
+  let v = b.f.graph.nvals;
+  let f = contract(value(b.f, to), name, from, to);
+  return Build { f: f, result: v, insts: b.insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arg], imm: 0, str: name, counted: carried }) };
 }
 
 struct Values { b: Build, list: i32[] }
@@ -435,7 +433,8 @@ function lower_return(f: ssasem.Func, b: ssa.SBlock, parts: Parts): Build {
     if (i == 0) {
       primary = out.result;
     } else {
-      out = counted_lane(call(out, set_prefix() + util.i32_to_string(i - 1), out.result, word_type(), typeinfo.t_i32()), counted(out.f, t));
+      let carried = counted(out.f, t);
+      out = lane_call(out, set_prefix() + util.i32_to_string(i - 1), out.result, word_type(), typeinfo.t_i32(), carried);
     }
   }
   return Build { ...out, result: primary };
@@ -622,18 +621,20 @@ pub function area_callee(f0: ssasem.Func): ssasem.Func {
 // area_new makes an area of `n` words. area_write writes `v`, of type `t`, to
 // word `slot` of the area, and area_read reads it back.
 pub function area_new(f: ssasem.Func, insts: ssa.SInst[], n: i32): Lanes {
-  let out = area_call(Build { f: f, insts: insts, result: -1 }, area_new_prefix() + util.i32_to_string(n), [], [], area_type());
+  let out = area_call(Build { f: f, insts: insts, result: -1 }, area_new_prefix() + util.i32_to_string(n), [], [], area_type(), false);
   return Lanes { f: out.f, insts: out.insts, value: out.result };
 }
 
 pub function area_write(f: ssasem.Func, insts: ssa.SInst[], area: i32, slot: i32, v: i32, t: typeinfo.Type): Lanes {
   let out = call(Build { f: f, insts: insts, result: v }, conversion(bits_name(), t), v, t, word_type());
-  out = counted_lane(area_call(out, area_set_prefix() + util.i32_to_string(slot), [area, out.result], [area_type(), word_type()], typeinfo.t_i32()), counted(out.f, t));
+  let carried = counted(out.f, t);
+  out = area_call(out, area_set_prefix() + util.i32_to_string(slot), [area, out.result], [area_type(), word_type()], typeinfo.t_i32(), carried);
   return Lanes { f: out.f, insts: out.insts, value: -1 };
 }
 
 pub function area_read(f: ssasem.Func, insts: ssa.SInst[], area: i32, slot: i32, t: typeinfo.Type): Lanes {
-  let out = counted_lane(area_call(Build { f: f, insts: insts, result: -1 }, area_get_prefix() + util.i32_to_string(slot), [area], [area_type()], word_type()), counted(f, t));
+  let carried = counted(f, t);
+  let out = area_call(Build { f: f, insts: insts, result: -1 }, area_get_prefix() + util.i32_to_string(slot), [area], [area_type()], word_type(), carried);
   out = call(out, conversion(as_name(), t), out.result, word_type(), t);
   return Lanes { f: out.f, insts: out.insts, value: out.result };
 }
@@ -1041,7 +1042,7 @@ pub function area_enum_words(f: ssasem.Func, ty: typeinfo.Type): i32 {
   return n;
 }
 
-function area_call(b: Build, name: string, args: i32[], params: typeinfo.Type[], result: typeinfo.Type): Build {
+function area_call(b: Build, name: string, args: i32[], params: typeinfo.Type[], result: typeinfo.Type, carried: boolean): Build {
   let v = b.f.values.len();
   let f = value(b.f, result);
   if (ssasem.find_contract_in(f.calls, name) < 0) {
@@ -1051,7 +1052,7 @@ function area_call(b: Build, name: string, args: i32[], params: typeinfo.Type[],
     }
     f = ssasem.Func { ...f, calls: f.calls.append(ssasem.Contract { name: name, params: params, modes: modes, result: result }) };
   }
-  return Build { f: f, result: v, insts: b.insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: v, args: args, imm: 0, str: name, counted: false }) };
+  return Build { f: f, result: v, insts: b.insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: v, args: args, imm: 0, str: name, counted: carried }) };
 }
 
 // The callee with a parameter for the area after its parameters. The values
@@ -1415,15 +1416,16 @@ pub function capture_imm(base: i32, count: i32): i32 {
   return -(base * 4 + count);
 }
 
-// The parts a parameter can travel as: the fields of a record of one to four
-// fields that no finalizer owns, each a scalar or a part that travels_counted
-// takes, or for an Option of a record of scalars or of a scalar, whether it is
-// Some followed by the payload's parts. Empty when the parameter stays whole.
+// The parts a parameter can travel as: the fields of a record that no
+// finalizer owns, each a scalar or a part that travels_counted takes, or for
+// an Option of a record of scalars or of a scalar, whether it is Some followed
+// by the payload's parts. A record has one to four fields, or up to eight when
+// each field is a scalar. Empty when the parameter stays whole.
 pub function param_parts(f: ssasem.Func, ty: typeinfo.Type): typeinfo.Type[] {
   if (option_payload(f, ty).len() == 1) {
     return laid_parts(f, ty);
   }
-  return record_parts(f, ty, true);
+  return record_parts(f, ty, true, 8);
 }
 
 // The parts a field can be laid out as in the box of its record: as
@@ -1431,7 +1433,7 @@ pub function param_parts(f: ssasem.Func, ty: typeinfo.Type): typeinfo.Type[] {
 pub function laid_parts(f: ssasem.Func, ty: typeinfo.Type): typeinfo.Type[] {
   let payload = option_payload(f, ty);
   if (payload.len() == 1) {
-    let parts = record_parts(f, payload[0], false);
+    let parts = record_parts(f, payload[0], false, 4);
     if (ssasem.is_scalar(payload[0])) {
       parts = payload;
     }
@@ -1441,7 +1443,7 @@ pub function laid_parts(f: ssasem.Func, ty: typeinfo.Type): typeinfo.Type[] {
     let out: typeinfo.Type[] = [typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })];
     return util.append_all(out, parts);
   }
-  return record_parts(f, ty, false);
+  return record_parts(f, ty, false, 4);
 }
 
 // The Some payload's type of an Option that no finalizer owns, or nothing.
@@ -1462,13 +1464,14 @@ pub function option_payload(f: ssasem.Func, ty: typeinfo.Type): typeinfo.Type[] 
   return [];
 }
 
-function record_parts(f: ssasem.Func, ty: typeinfo.Type, counted: boolean): typeinfo.Type[] {
+// A record of scalars has `scalars` fields at most, and other records four.
+function record_parts(f: ssasem.Func, ty: typeinfo.Type, counted: boolean, scalars: i32): typeinfo.Type[] {
   let parts = parts_of(f, ty);
-  if (parts.tuple || parts.types.len() == 0 || parts.types.len() > 4 || ssasem.has_finalizer(f, ty)) {
+  if (parts.tuple || parts.types.len() == 0 || parts.types.len() > scalars || ssasem.has_finalizer(f, ty)) {
     return [];
   }
   for t in parts.types {
-    if (!ssasem.is_scalar(t) && !(counted && travels_counted(f, t))) {
+    if (!ssasem.is_scalar(t) && (parts.types.len() > 4 || !(counted && travels_counted(f, t)))) {
       return [];
     }
   }
@@ -1794,7 +1797,7 @@ function option_words(w0: Words, a: i32, payload: typeinfo.Type, defs: ssa.SInst
     w = emitted(w, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: 0, args: [], imm: 0, str: "", counted: false });
     let parts: typeinfo.Type[] = [payload];
     if (!ssasem.is_scalar(payload)) {
-      parts = record_parts(w.b.f, payload, false);
+      parts = record_parts(w.b.f, payload, false, 4);
     }
     for t in parts {
       w = emitted(w, t, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.zero(), result: 0, args: [], imm: 0, str: "", counted: false });

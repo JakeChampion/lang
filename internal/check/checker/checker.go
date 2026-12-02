@@ -50,30 +50,15 @@ var _ diag.FileSetter = (*Error)(nil)
 
 type Info struct {
 	// ArrayFieldCopies records primitive COW array fields that cannot retain a resource alias.
-	ArrayFieldCopies map[*ast.FieldAccess]bool
-	VarTypes         map[*ast.Var]ast.Type
-	Target           string
-	IntrinsicCalls   map[*ast.Call]IntrinsicCall
-	StatefulHandler  bool
-	Locals           map[*ast.FuncDecl][]*ast.Var
-	FuncSigs         map[string]*ast.FuncType
-	OwnFuncs         map[string][]bool
-	// CallBorrows reports a plain call whose result can borrow from one of
-	// its arguments at this site.
-	CallBorrows func(*ast.Call) bool
-	// CallOwnedResult reports the checked type or immutable-data copy contract.
-	CallOwnedResult func(*ast.Call) bool
-	// CallValueLoan reports a call of a function value whose result type is
-	// not `own` and can hold a handle. The result can be a capture of the value.
-	CallValueLoan func(*ast.Call) bool
-	// DeclaredMethod reports a method with a body in this program.
-	DeclaredMethod func(*ast.Call) bool
-	// CallScopedFresh checks each input that can lend in a compound result.
-	CallScopedFresh   func(*ast.Call) bool
+	ArrayFieldCopies  map[*ast.FieldAccess]bool
+	VarTypes          map[*ast.Var]ast.Type
+	Target            string
+	IntrinsicCalls    map[*ast.Call]IntrinsicCall
+	StatefulHandler   bool
+	Locals            map[*ast.FuncDecl][]*ast.Var
+	FuncSigs          map[string]*ast.FuncType
+	OwnFuncs          map[string][]bool
 	TypeHoldsNoHandle func(ast.Type) bool
-	// StructLitOwned reports a struct literal whose field values are each
-	// owned, as owned decides, or hold no handle.
-	StructLitOwned func(*ast.StructLit, func(ast.Expr) bool) bool
 	// LocalCallees holds each direct call whose callee is a local.
 	LocalCallees    map[*ast.Call]bool
 	Structs         map[string]*ast.StructDecl
@@ -2339,12 +2324,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	// A scalar builtin method is a signature with no Methods entry, so a
 	// declared method of the name takes over the dispatch and the signature
 	// (builtinScalarMethod, isScalarBuiltinMethod).
-	for name, recv := range map[string]ast.Type{
-		"i32": ast.NumberType{}, "i64": ast.NumberType{Width: 64, Signed: true},
-		"u8": ast.NumberType{Width: 8}, "u32": ast.NumberType{Width: 32}, "u64": ast.NumberType{Width: 64},
-		"usize": ast.NumberType{Width: ast.WidthPtr}, "f32": ast.FloatType{Width: 32}, "f64": ast.FloatType{Width: 64},
-		"boolean": ast.BoolType{}, "char": ast.CharType{}, "string": ast.StringType{},
-	} {
+	for name, recv := range scalarToStringReceivers {
 		method, _ := builtinScalarMethod(name, "to_string")
 		c.info.FuncSigs[method] = &ast.FuncType{Params: []ast.Type{recv}, Result: ast.StringType{}}
 	}
@@ -3148,20 +3128,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	// Type declarations and consuming methods are complete.
 	c.handleFreeTypes = map[handleTypeKey]bool{}
 	c.checkValueTypes(prog)
-	c.computeResultBorrows(prog)
-	c.info.CallBorrows = c.callSiteBorrows
-	c.info.CallOwnedResult = func(call *ast.Call) bool { return c.callOwnResults[call] }
-	c.info.CallValueLoan = func(call *ast.Call) bool {
-		result, isValue := c.callValueResults[call]
-		return isValue && !c.callOwnResults[call] && !c.copyableCallResult(result)
-	}
-	c.info.DeclaredMethod = func(call *ast.Call) bool {
-		id, ok := call.Callee.(*ast.Ident)
-		return ok && call.Method != nil && c.resultAnalysed[id.Name]
-	}
 	c.info.TypeHoldsNoHandle = c.holdsNoHandle
-	c.info.CallScopedFresh = c.scopedCallFresh
-	c.info.StructLitOwned = c.structLitOwned
 
 	c.rewriteAssocConstReads(prog)
 	c.checkConsts(prog)
@@ -4088,7 +4055,6 @@ func (c *checker) checkDynMethodCall(n *ast.Call, fa *ast.FieldAccess, dt ast.Dy
 	}
 	n.Method = &ast.MethodCallSite{Field: fa.Field, FieldPos: fa.FieldPos, Receiver: dt, OwnerTrait: ownerTrait}
 	n.DynTrait = ownerTrait
-	c.recordOwnedResult(n, tm.ResultOwn)
 	return ast.SubstSelf(tm.Result, dt)
 }
 
@@ -4214,12 +4180,20 @@ func deriveHint(tn, derive, trait string) string {
 	return fmt.Sprintf("add %s in module `%s`, which declares it and needs %s there%s", routes, mod, cmpImport, orphan)
 }
 
+// derivableTraits are the traits that @derive accepts, in the order that E021
+// names them.
+var derivableTraits = []string{"Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "CLayout"}
+
 func deriveKind(name string) string {
-	switch simple := SimpleTraitName(name); simple {
-	case "Eq", "Display", "Ord", "Hash", "Json", "FromJson", "Default", "Debug", "CLayout":
+	if simple := SimpleTraitName(name); slices.Contains(derivableTraits, simple) {
 		return simple
 	}
 	return ""
+}
+
+func notDerivable(name string) string {
+	last := len(derivableTraits) - 1
+	return fmt.Sprintf("cannot @derive(%s): only %s, and %s are derivable", demangle(name), strings.Join(derivableTraits[:last], ", "), derivableTraits[last])
 }
 
 func hasStdJson(prog *ast.Program) bool {
@@ -4441,7 +4415,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			}
 			kind := deriveKind(dn)
 			if kind == "" {
-				c.errfCode(sd.P, "E021", "cannot @derive(%s): only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable", demangle(dn))
+				c.errfCode(sd.P, "E021", "%s", notDerivable(dn))
 				continue
 			}
 			labels := make([]string, len(sd.Fields))
@@ -4568,7 +4542,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				}
 				method = m
 			default:
-				c.errfCode(ed.P, "E021", "cannot @derive(%s): only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable", demangle(dn))
+				c.errfCode(ed.P, "E021", "%s", notDerivable(dn))
 				continue
 			}
 			method.SourceModule = ed.SourceModule
@@ -5920,21 +5894,32 @@ func (c *checker) typeImplementsDisplay(t ast.Type) bool {
 	return c.implementsNamed(t, "Display")
 }
 
+// scalarToStringReceivers holds each scalar type with a builtin `to_string`.
+var scalarToStringReceivers = map[string]ast.Type{
+	"i32": ast.NumberType{}, "i64": ast.NumberType{Width: 64, Signed: true},
+	"u8": ast.NumberType{Width: 8}, "u32": ast.NumberType{Width: 32}, "u64": ast.NumberType{Width: 64},
+	"usize": ast.NumberType{Width: ast.WidthPtr}, "f32": ast.FloatType{Width: 32}, "f64": ast.FloatType{Width: 64},
+	"boolean": ast.BoolType{}, "char": ast.CharType{}, "string": ast.StringType{},
+}
+
+// displayOwners maps a type to the type whose `to_string` shows it, as
+// display_owner in compiler/typeinfo.fern does.
+var displayOwners = map[string]string{"u16": "u32", "i16": "i32"}
+
 func builtinScalarMethod(typeName, name string) (string, bool) {
-	if name == "to_string" {
-		if typeName == "boolean" {
-			return "__method_boolean_to_string", true
-		}
-		switch typeName {
-		case "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "char", "string":
-			return "__primitive_" + typeName + "_to_string", true
-		case "u16":
-			return "__primitive_u32_to_string", true
-		case "i16":
-			return "__primitive_i32_to_string", true
-		}
+	if name != "to_string" {
+		return "", false
 	}
-	return "", false
+	if owner, ok := displayOwners[typeName]; ok {
+		typeName = owner
+	}
+	if _, ok := scalarToStringReceivers[typeName]; !ok {
+		return "", false
+	}
+	if typeName == "boolean" {
+		return "__method_boolean_to_string", true
+	}
+	return "__primitive_" + typeName + "_to_string", true
 }
 
 func isScalarBuiltinMethod(mangled string) bool {
@@ -6021,31 +6006,12 @@ type checker struct {
 
 	// sendFuncs holds, per function with a `send` parameter, which parameter
 	// slots are worker boundaries; sendParamNames holds their names.
-	sendFuncs           map[string][]bool
-	sendParamNames      map[string][]string
-	callbackResultCalls map[*ast.Call]bool
-	callbackValues      map[ast.Expr]bool
-	// localUseTypes has the type of each use of a local.
-	localUseTypes  map[*ast.Ident]ast.Type
-	resultBorrows  map[string]bool
-	resultAnalysed map[string]bool
-	// declaredMethods names the methods the program declares.
-	declaredMethods map[string]bool
-	// handleFreeResults names the functions whose result type cannot hold a handle.
-	handleFreeResults map[string]bool
-	handleFreeTypes   map[handleTypeKey]bool
+	sendFuncs       map[string][]bool
+	sendParamNames  map[string][]string
+	handleFreeTypes map[handleTypeKey]bool
 	// consumingTypes names the types with a method that consumes its
 	// receiver. Such a type is a user-defined handle.
-	consumingTypes   map[string]bool
-	callOwnResults   map[*ast.Call]bool
-	callValueCallees map[*ast.Call]bool
-	callValueResults map[*ast.Call]ast.Type
-	// onceCalls holds each call of a value of a `once` function type. The
-	// call consumes its callee.
-	onceCalls     map[*ast.Call]bool
-	callCopyTypes map[string]bool
-	// handleFreeArgs holds the name arguments whose type cannot hold a handle.
-	handleFreeArgs map[ast.Expr]bool
+	consumingTypes map[string]bool
 
 	shadowedGenericCalls map[*ast.Call]bool
 
@@ -10000,6 +9966,21 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 	return a, false
 }
 
+// callNeverReturns reports a call that never returns: one that resolved to
+// the builtin exit, or a direct call of a name noReturn holds that no local
+// takes.
+func (info *Info) callNeverReturns(e ast.Expr, noReturn map[string]bool) bool {
+	call, ok := e.(*ast.Call)
+	if !ok || info == nil {
+		return false
+	}
+	if info.IntrinsicCalls[call].Kind == IntrinsicExit {
+		return true
+	}
+	id, ok := call.Callee.(*ast.Ident)
+	return ok && !id.Builtin && !info.LocalCallees[call] && noReturn[id.Name]
+}
+
 func (c *checker) ownedExprDiverges(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.BlockExpr:
@@ -13046,39 +13027,6 @@ func (c *checker) checkExpr(e ast.Expr, s *scope) ast.Type {
 			delete(c.info.ArrayFieldCopies, field)
 		}
 	}
-	_, callbackValue := t.(*ast.FuncType)
-	_, genericValue := t.(ast.ParamType)
-	if id, ok := e.(*ast.Ident); ok && id.Local {
-		if c.localUseTypes == nil {
-			c.localUseTypes = map[*ast.Ident]ast.Type{}
-		}
-		c.localUseTypes[id] = t
-	}
-	if callbackValue || genericValue {
-		if c.callbackValues == nil {
-			c.callbackValues = map[ast.Expr]bool{}
-		}
-		c.callbackValues[e] = true
-	} else {
-		delete(c.callbackValues, e)
-	}
-	// A call returns its own reference to immutable data, even when the
-	// returned value shares storage with a borrowed input.
-	if call, ok := e.(*ast.Call); ok {
-		if c.copyableCallResult(t) {
-			c.recordOwnedResult(call, true)
-		}
-		_, callback := t.(*ast.FuncType)
-		_, generic := t.(ast.ParamType)
-		if callback || generic {
-			if c.callbackResultCalls == nil {
-				c.callbackResultCalls = map[*ast.Call]bool{}
-			}
-			c.callbackResultCalls[call] = true
-		} else {
-			delete(c.callbackResultCalls, call)
-		}
-	}
 	if sl, ok := e.(*ast.StructLit); ok && t != nil {
 		if c.litTypes == nil {
 			c.litTypes = map[*ast.StructLit]ast.Type{}
@@ -13698,7 +13646,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				c.cellElemError(n.Args[0].Pos(), at)
 				n.TypeArgs = []ast.Type{at}
-				c.recordOwnedResult(n, c.copyableCallResult(at))
 				return ast.StructType{Name: "Cell", Args: []ast.Type{at}}
 			}
 		}
@@ -13715,7 +13662,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							return nil
 						}
 						if found && tm.Assoc {
-							c.recordOwnedResult(n, tm.ResultOwn)
 							if !c.assocConstReadOK(n, tid.Name, fa.Field, tm.Const) {
 								return nil
 							}
@@ -14229,43 +14175,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				calleeOwnFlags = c.info.OwnFuncs[cid.Name]
 			}
 		}
-		if calleeIsValue {
-			if c.callValueCallees == nil {
-				c.callValueCallees = map[*ast.Call]bool{}
-			}
-			c.callValueCallees[n] = true
-		} else {
-			delete(c.callValueCallees, n)
-		}
-		if calleeIsValue && ft != nil && ft.Result != nil {
-			if c.callValueResults == nil {
-				c.callValueResults = map[*ast.Call]ast.Type{}
-			}
-			c.callValueResults[n] = ft.Result
-		} else {
-			delete(c.callValueResults, n)
-		}
 		if len(calleeOwnFlags) == 0 && ft != nil {
 			calleeOwnFlags = ft.ParamOwn
-		}
-		if ft != nil && ft.Once && calleeIsValue {
-			if c.onceCalls == nil {
-				c.onceCalls = map[*ast.Call]bool{}
-			}
-			c.onceCalls[n] = true
-			if c.holdsNoHandle(ft) {
-				if c.handleFreeArgs == nil {
-					c.handleFreeArgs = map[ast.Expr]bool{}
-				}
-				c.handleFreeArgs[n.Callee] = true
-			}
-		}
-		if ft != nil {
-			c.recordOwnedResult(n, ft.ResultOwn)
-			if c.callbackValues == nil {
-				c.callbackValues = map[ast.Expr]bool{}
-			}
-			c.callbackValues[n.Callee] = true
 		}
 		type deferredEmptyArg struct {
 			i        int
@@ -14322,12 +14233,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.expectedType = nil
 			}
 			c.elemHint = nil
-			if _, isName := n.Args[i].(*ast.Ident); isName && at != nil && c.holdsNoHandle(at) {
-				if c.handleFreeArgs == nil {
-					c.handleFreeArgs = map[ast.Expr]bool{}
-				}
-				c.handleFreeArgs[n.Args[i]] = true
-			}
 			if i < len(ft.Params) && at != nil {
 				expected := ft.Params[i]
 				if sub != nil {

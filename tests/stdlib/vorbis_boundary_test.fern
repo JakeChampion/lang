@@ -187,14 +187,20 @@ function floor_bounds(): test.TestOutcome {
   for _ in 0..32 {
     output = output.append(0.0f32);
   }
-  if let Err(pcm.Header) = floor1.synth(floor1.Data { used: true, y: [86, 0] }, config, 32, dsp.zeros(32)) {} else {
+  if let Err(pcm.Header) = floor1.synth(floor1.Data { used: true, points: 2, y: [86, 0], active: [] }, config, 32, dsp.zeros(32)) {} else {
     return test.fail("multiplier-three range");
   }
-  let Ok(values) = floor1.synth(floor1.Data { used: true, y: [85, 85] }, config, 32, output) else {
+  let Ok((values, kept)) = floor1.synth(floor1.Data { used: true, points: 2, y: [85, 85], active: [] }, config, 32, output) else {
     return test.fail("floor extent beyond spectral block");
   };
   if (values[0] != 1.0f32 || values[31] != 1.0f32) {
     return test.fail("constant maximum floor");
+  }
+  let Ok((reused, _)) = floor1.synth(floor1.Data { ...kept, y: [85, 85, 3, 7], active: [0, 0, 1, 1] }, config, 32, dsp.zeros(32)) else {
+    return test.fail("floor with stale points after the count");
+  };
+  if (reused[0] != 1.0f32 || reused[31] != 1.0f32) {
+    return test.fail("stale points after the count change the floor");
   }
   let bytes: u8[] = [255u8, 255u8, 255u8, 255u8, 255u8, 255u8, 255u8, 127u8];
   let Ok((end, amplitude)) = bits.wide(bytes, bits.create(), 63) else {
@@ -220,10 +226,10 @@ function floor_bounds(): test.TestOutcome {
     return test.fail("wide config");
   };
   let base = match (parsed.floors[0]) { setup.Zero(value) => value, _ => { return test.fail("type-zero floor fixture"); } };
-  let Ok(narrow) = floor0.synth(floor0.Data { amplitude: 255u64, coefficients: [1.0806046f32] }, base, 6, dsp.zeros(32)) else {
+  let Ok(narrow) = floor0.synth(floor0.Data { amplitude: 255u64, count: 1, coefficients: [1.0806046f32] }, base, 6, dsp.zeros(32)) else {
     return test.fail("narrow amplitude scale");
   };
-  let Ok(wide) = floor0.synth(floor0.Data { amplitude: 9223372036854775807u64, coefficients: [1.0806046f32] }, floor0.Setup { ...base, amplitude_bits: 63 }, 6, dsp.zeros(32)) else {
+  let Ok(wide) = floor0.synth(floor0.Data { amplitude: 9223372036854775807u64, count: 1, coefficients: [1.0806046f32] }, floor0.Setup { ...base, amplitude_bits: 63 }, 6, dsp.zeros(32)) else {
     return test.fail("wide amplitude scale");
   };
   if (narrow != wide) {
@@ -250,7 +256,7 @@ function residue_end(): test.TestOutcome {
   for kind in 0..3 {
     let original = config.residues[0];
     let current = residue.Setup { ...original, kind: kind };
-    let Ok(work) = residue.read([0u8], bits.create(), current, config.books, [0], [1], 32, 32, dsp.zeros(32)) else {
+    let Ok(work) = residue.read([0u8], bits.create(), current, config.books, [0], [1], 32, 32, dsp.zeros(32), residue.lists()) else {
       return test.fail("legal residue packet end");
     };
     if (!work.eof || work.reader.at != 1 || work.reader.bit != 0) {

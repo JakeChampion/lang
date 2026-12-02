@@ -19,7 +19,7 @@ A profile changes no language semantics.
 A bounds check, an arena check or an integer rule holds the same way under every profile, and a profile only adds detection or hardening.
 
 A profile fails closed.
-`-profile hardened` on a target without `-harden`, such as wasm or Darwin, is the same refusal as `-harden` itself, with exit 2.
+`-profile hardened` on a target without `-harden` or `-pie`, such as wasm or Darwin, is the same refusal as that flag, with exit 2.
 An unknown profile name exits 2 and names the four profiles.
 
 ## The build manifest

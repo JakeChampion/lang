@@ -43,7 +43,7 @@ The canvas is transparent at the start. A frame with the blend flag is blended o
 | Part of the format | Status |
 | --- | --- |
 | RIFF container, `VP8X`, and `ICCP`, `EXIF`, `XMP ` and unknown chunks | Read. The metadata chunks are skipped. |
-| Lossless still image (`VP8L`) | Decoded by `decode`. Written by `encode_lossless`, with the subtract-green transform and copies, and with no other transform and no color cache. |
+| Lossless still image (`VP8L`) | Decoded by `decode`. Written by `encode_lossless`, with the subtract-green transform, copies and a color cache, and with no other transform. |
 | Lossy still image (`VP8 `), key frames | Decoded by `decode`. Not written. |
 | Alpha of a lossy image (`ALPH`), raw or lossless, with each filter | Decoded by `decode`. |
 | Animation (`ANIM`, `ANMF` with `VP8L` frames or `VP8 ` frames with alpha) | Decoded by `decode_animation`. Written by `animate`. |
@@ -3131,7 +3131,9 @@ pub function decode_animation(file: [u8]): Result[Animation, DecodeError] {
 
 ### `lossless encoding`
 
-`encode_lossless` writes a still file with one `VP8L` chunk. It applies the subtract-green transform, and then it codes the pixels with one group of prefix codes and with no color cache. A copy takes the longest match of three candidates: the pixel to the left, the pixel above, and the last position whose two pixels have the same hash. A copy must have three pixels or more.
+`encode_lossless` writes a still file with one `VP8L` chunk. It applies the subtract-green transform, and then it codes the pixels with one group of prefix codes. A copy takes the longest match of three candidates: the pixel to the left, the pixel above, and the last position whose two pixels have the same hash. A copy must have three pixels or more.
+
+A literal pixel that the color cache holds is coded as its slot in the cache. The encoder tries each size of the cache, from none to 2048 entries. It keeps the size that gives the fewest bits for the codes and the symbols.
 
 Each prefix code is a Huffman code of the counts of its symbols, with no code longer than 15 bits. The code of code lengths has no code longer than 7 bits. When a Huffman code is too long, each count below a floor goes up to the floor. The floor doubles until the code is short enough. A code with one or two symbols below 256 is a simple code.
 
@@ -3547,16 +3549,54 @@ function counted(own counts: i32[], s: i32): i32[] {
   return counts.with(s, counts[s] + 1);
 }
 
-// The lengths of the codes of green, red, blue, alpha and distance.
-function token_codes(t: Tokens): i32[][] {
-  let green = __alloc_i32(280);
+// The slot of each literal in a color cache of `bits` bits when the cache
+// holds the literal, or -1. A copy gives -1. Each pixel goes into the cache.
+function cache_hits(px: [i32], t: Tokens, bits: i32): i32[] {
+  let n = t.lengths.len();
+  let hits = __alloc_i32(n);
+  if (bits == 0) {
+    for k in 0..n {
+      hits = hits.with(k, -1);
+    }
+    return hits;
+  }
+  let colors = __alloc_i32(1 << bits);
+  let known = __alloc_u8(1 << bits);
+  let at = 0;
+  for k in 0..n {
+    let run = t.lengths[k];
+    let hit = -1;
+    if (run == 0) {
+      let slot = cache_slot(px[at], bits);
+      if (known[slot] == 1u8 && colors[slot] == px[at]) {
+        hit = slot;
+      }
+      run = 1;
+    }
+    hits = hits.with(k, hit);
+    for j in at..at + run {
+      let slot = cache_slot(px[j], bits);
+      colors = colors.with(slot, px[j]);
+      known = known.with(slot, 1u8);
+    }
+    at += run;
+  }
+  return hits;
+}
+
+// The counts of the symbols of green, red, blue, alpha and distance, with a
+// color cache of `cache` entries.
+function token_counts(t: Tokens, hits: [i32], cache: i32): i32[][] {
+  let green = __alloc_i32(280 + cache);
   let red = __alloc_i32(256);
   let blue = __alloc_i32(256);
   let alpha = __alloc_i32(256);
   let dist = __alloc_i32(40);
   for k in 0..t.lengths.len() {
     let v = t.values[k];
-    if (t.lengths[k] == 0) {
+    if (hits[k] >= 0) {
+      green = counted(green, 280 + hits[k]);
+    } else if (t.lengths[k] == 0) {
       green = counted(green, byte_of(v, 8));
       red = counted(red, byte_of(v, 16));
       blue = counted(blue, byte_of(v, 0));
@@ -3568,7 +3608,46 @@ function token_codes(t: Tokens): i32[][] {
       dist = counted(dist, ds);
     }
   }
-  return [limited_lengths(green, 15), limited_lengths(red, 15), limited_lengths(blue, 15), limited_lengths(alpha, 15), limited_lengths(dist, 15)];
+  return [green, red, blue, alpha, dist];
+}
+
+// The bits of the codes and of the symbols that they code. The extra bits
+// of copies are not counted, because the color cache does not change them.
+function coded_bits(counts: [i32[]], lengths: [i32[]]): i64 {
+  let total = 0i64;
+  for k in 0..counts.len() {
+    let w = put_code(Writer { out: [], word: 0i64, count: 0 }, lengths[k]);
+    total += (w.out.len() * 8 + w.count) as i64;
+    for s in 0..counts[k].len() {
+      total += counts[k][s] as i64 * (lengths[k][s] as i64);
+    }
+  }
+  return total;
+}
+
+// The size of the color cache in bits, the cache slot of each token, and
+// the lengths of the codes.
+struct Coding { cache_bits: i32, hits: i32[], lengths: i32[][] }
+
+// The cache and the codes for `t` that give the fewest bits. The cache
+// can have no entries.
+function cheapest_coding(px: [i32], t: Tokens): Coding {
+  let best = Coding { cache_bits: 0, hits: [], lengths: [] };
+  let best_bits = 0i64;
+  for bits in 0..12 {
+    let hits = cache_hits(px, t, bits);
+    let counts = token_counts(t, hits, if (bits == 0) { 0 } else { 1 << bits });
+    let lengths: i32[][] = [];
+    for c in counts {
+      lengths = lengths.append(limited_lengths(c, 15));
+    }
+    let cost = coded_bits(counts, lengths);
+    if (bits == 0 || cost < best_bits) {
+      best = Coding { cache_bits: bits, hits: hits, lengths: lengths };
+      best_bits = cost;
+    }
+  }
+  return best;
 }
 
 // The pixels of `image` as words, with green taken from red and from blue.
@@ -3596,11 +3675,13 @@ function has_alpha(image: Image): boolean {
 }
 
 // The bits of the pixels, as the codes `codes` give them.
-function put_tokens(own w: Writer, t: Tokens, codes: [Prefix]): Writer {
+function put_tokens(own w: Writer, t: Tokens, hits: [i32], codes: [Prefix]): Writer {
   for k in 0..t.lengths.len() {
     let v = t.values[k];
     let n = t.lengths[k];
-    if (n == 0) {
+    if (hits[k] >= 0) {
+      w = put_symbol(w, codes[0], 280 + hits[k]);
+    } else if (n == 0) {
       w = put_symbol(w, codes[0], byte_of(v, 8));
       w = put_symbol(w, codes[1], byte_of(v, 16));
       w = put_symbol(w, codes[2], byte_of(v, 0));
@@ -3632,8 +3713,9 @@ pub function encode_lossless(image: Image): Result[u8[], EncodeError] {
   if let Some(e) = image_error(image) {
     return Err(e);
   }
-  let tokens = matched(green_subtracted(image), image.width);
-  let lengths = token_codes(tokens);
+  let px = green_subtracted(image);
+  let tokens = matched(px, image.width);
+  let coding = cheapest_coding(px, tokens);
   let out = riff_header();
   for c in "VP8L".as_bytes() {
     out = out.append(c);
@@ -3641,15 +3723,17 @@ pub function encode_lossless(image: Image): Result[u8[], EncodeError] {
   let w = Writer { out: le32(out, 0).append(47u8), word: 0i64, count: 0 };
   w = put(put(w, image.width - 1, 14), image.height - 1, 14);
   w = put(put(w, if (has_alpha(image)) { 1 } else { 0 }, 1), 0, 3);
-  // The subtract-green transform, no other transform, no color cache, and
-  // no entropy image.
-  w = put(put(put(w, 1, 1), 2, 2), 0, 3);
+  // The subtract-green transform and no other transform.
+  w = put(put(put(w, 1, 1), 2, 2), 0, 1);
+  w = if (coding.cache_bits > 0) { put(put(w, 1, 1), coding.cache_bits, 4) } else { put(w, 0, 1) };
+  // No entropy image.
+  w = put(w, 0, 1);
   let codes: Prefix[] = [];
-  for l in lengths {
+  for l in coding.lengths {
     w = put_code(w, l);
     codes = codes.append(prefix_of(l));
   }
-  w = put_tokens(w, tokens, codes);
+  w = put_tokens(w, tokens, coding.hits, codes);
   out = flushed(w);
   let size = out.len() - 20;
   out = set_le32(out, 16, size);

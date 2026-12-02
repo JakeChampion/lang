@@ -11,6 +11,7 @@
 aac 46
 aac_960 60
 aac_boundary 71
+aac_cce 90
 aac_crc 110
 aac_kernel 51
 aac_pce 110
@@ -269,6 +270,7 @@ mp3_input_smoke 94
 mp3_seek 99
 mp3_seek_smoke 95
 mp4 53
+mp4_960 54
 mp4_alac 265
 mp4_alac_boundary 10
 mp4_alac_reader 122

@@ -655,7 +655,7 @@ function leafOf(t: Tree[i32]): i32 {
 function main(): i32 {
     let a: Tree[i32] = Tree.Leaf(Leaf[i32] { v: 4 });
     let b: Tree[i32] = Pair[i32] { a: 5, b: 6 };
-    let c: Tree[i32] = Lit { v: 7 };
+    let c: Tree[i32] = Lit(Lit { v: 7 });
     if (leafOf(a) + leafOf(b) + leafOf(c) == 22) { return 0; }
     return 1;
 }`
@@ -1507,13 +1507,13 @@ function eval(e: Expr): i32 {
 }
 
 function mk_add(l: i32, r: i32): Expr {
-    return Add { l: l, r: r };
+    return Add(Add { l: l, r: r });
 }
 
 function main(): i32 {
-    let a: Expr = Add { l: 2, r: 3 };
-    let sum: i32 = eval(Lit { v: 5 });
-    a = Mul { l: 2, r: sum };
+    let a: Expr = Add(Add { l: 2, r: 3 });
+    let sum: i32 = eval(Lit(Lit { v: 5 }));
+    a = Mul(Mul { l: 2, r: sum });
     let built: Expr = mk_add(1, 2);
     return eval(a) + eval(built) + sum;
 }`
@@ -14150,8 +14150,8 @@ function main(): i32 {
 func TestWASMRcDropEnumPayload(t *testing.T) {
 	fresh := `struct W { a: i32[] }
 struct V2 { b: i32 }
-type U = W | V2;
-function mk(): U { return W { a: [1, 2, 3] }; }
+enum U { W(W), V2(V2) }
+function mk(): U { return W(W { a: [1, 2, 3] }); }
 function build(): i32 {
     let u: U = mk();
     match (u) { W(w) => { return w.a[1] + __rc_underflow_count(); }, V2(x) => { return x.b; } }
@@ -14164,10 +14164,10 @@ function main(): i32 { return build() - 2; }`
 
 	aliased := `struct W { a: i32 }
 struct V2 { b: i32 }
-type U = W | V2;
+enum U { W(W), V2(V2) }
 function main(): i32 {
     let w: W = W { a: 7 };
-    let u: U = w;
+    let u: U = W(w);
     return w.a + __rc_underflow_count() - 7;
 }`
 	if got := runWasm(t, aliased); got != 0 {

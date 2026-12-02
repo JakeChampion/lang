@@ -441,6 +441,9 @@ function set_switch(o: Options, name: string, flag: string): Result[Options, str
   if (name == "search-zip") {
     return Ok(Options { ...with_bit(o, SEARCH_ZIP, true), pre: "" });
   }
+  if (name == "passthru") {
+    return Ok(Options { ...with_bit(o, PASSTHRU, true), after: -1, before: -1, context: -1 });
+  }
   if (is_mode(name)) {
     return Ok(set_mode(o, name));
   }
@@ -699,9 +702,9 @@ function set_size(o: Options, name: string, n: i64): Result[Options, string] {
 
 function set_count(o: Options, name: string, n: i32): Options {
   return match (name) {
-    "after-context" => Options { ...o, after: n },
-    "before-context" => Options { ...o, before: n },
-    "context" => Options { ...o, context: n },
+    "after-context" => Options { ...with_bit(o, PASSTHRU, false), after: n },
+    "before-context" => Options { ...with_bit(o, PASSTHRU, false), before: n },
+    "context" => Options { ...with_bit(o, PASSTHRU, false), context: n },
     "threads" => Options { ...o, threads: n },
     "max-count" => Options { ...o, max_count: n },
     "max-columns" => Options { ...o, max_columns: n },
@@ -963,7 +966,9 @@ function ignores_case(o: Options): boolean {
 pub function pattern(o: Options): string {
   let body = joined(o);
   if (o.has(LINE)) {
-    body = "^(?:" + body + ")$";
+    // Fixed strings are escaped. Only the -x wrapper supplies anchors.
+    let lines = o.has(FIXED) && o.eol == "\x00";
+    body = if (lines) { "(?m:^(?:" + body + ")$)" } else { "^(?:" + body + ")$" };
   } else if (o.has(WORD)) {
     body = "\\b{start-half}(?:" + body + ")\\b{end-half}";
   }

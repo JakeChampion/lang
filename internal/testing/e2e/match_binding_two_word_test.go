@@ -5,7 +5,7 @@ import "testing"
 const matchBindingTwoWordSrc = `
 struct SN { text: string }
 struct ST { elements: i32[] }
-type E = SN | ST;
+enum E { SN(SN), ST(ST) }
 
 function eval(e: E): i32 {
     match (e) {
@@ -26,7 +26,7 @@ function eval(e: E): i32 {
     return 0 - 1;
 }
 function main(): i32 {
-    let e: E = ST { elements: [40, 2] };
+    let e: E = ST(ST { elements: [40, 2] });
     return eval(e);
 }`
 

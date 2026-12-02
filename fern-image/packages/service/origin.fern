@@ -1,0 +1,109 @@
+import "std/fetch";
+import "std/tls/verify";
+import "std/url";
+import "./request";
+
+// `Fetch` holds the refusal of std/fetch. Its `Blocked` names a host that is
+// not on the allow-list, or an address that is not global.
+pub enum OriginError { Base, Hosts, Status(i32), Location, Downgrade, Redirects, Fetch(fetch.FetchError) }
+
+pub function (e: OriginError) message(): string {
+  return match (e) {
+    Base => "the origin base is not an https URL with a path that ends in /",
+    Hosts => "an allow-list entry is not a host, a host:port or a *.domain",
+    Status(code) => "the origin answered " + code.to_string(),
+    Location => "a redirect has no Location that is a URL",
+    Downgrade => "a redirect leaves https",
+    Redirects => "the origin redirects more times than the limit",
+    Fetch(f) => f.message(),
+  };
+}
+
+// The source of a request is a path below `base`. Each address of each hop
+// must be global, and each host must be on the allow-list.
+pub struct Origin { base: string, policy: fetch.Policy, redirects: i32 }
+
+// The base has no user, query or fragment, so the fetched URL is the base and
+// the signed source joined, with one text form.
+function check_base(base: string): Result[void, OriginError] {
+  let Ok(u) = url.parse(base) else {
+    return Err(OriginError.Base);
+  };
+  if (u.scheme != "https" || u.host == "" || !base.starts_with("https://" + u.host)) {
+    return Err(OriginError.Base);
+  }
+  if (base.contains("@") || base.contains("%") || base.contains("?") || base.contains("#")) {
+    return Err(OriginError.Base);
+  }
+  if (!u.path.starts_with("/") || !u.path.ends_with("/") || url.remove_dot_segments(u.path) != u.path) {
+    return Err(OriginError.Base);
+  }
+  return Ok(());
+}
+
+// An origin with no proxy, so the address checks apply to the origin itself.
+pub function origin(base: string, hosts: string[], redirects: i32): Result[Origin, OriginError] {
+  check_base(base)?;
+  let Ok(allow) = fetch.allow(hosts) else {
+    return Err(OriginError.Hosts);
+  };
+  let policy = fetch.Policy { ...fetch.public_policy_via(fetch.proxies("", "", "")), allow: Some(allow) };
+  return Ok(Origin { base: base, policy: policy, redirects: redirects });
+}
+
+// An origin whose certificates chain to `roots` in place of the system roots.
+pub function (o: Origin) trusting(roots: verify.Roots): Origin {
+  return Origin { ...o, policy: fetch.Policy { ...o.policy, roots: Some(roots) } };
+}
+
+pub function (o: Origin) url_of(r: request.Request): string {
+  return o.base + r.source;
+}
+
+function redirect(status: i32): boolean {
+  return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+}
+
+// The hop after a redirect from `from`. The next URL must stay on https, and
+// std/fetch checks its host and addresses again when it sends the hop.
+function next_hop(from: string, resp: HttpResponse): Result[string, OriginError] {
+  let Some(location) = resp.headers.get("location") else {
+    return Err(OriginError.Location);
+  };
+  let Ok(next) = url.resolve(from, location) else {
+    return Err(OriginError.Location);
+  };
+  let Ok(u) = url.parse(next) else {
+    return Err(OriginError.Location);
+  };
+  if (u.scheme.to_ascii_lower() != "https") {
+    return Err(OriginError.Downgrade);
+  }
+  return Ok(next);
+}
+
+// The source of a signed request. Each hop is a separate send, so this
+// module applies the https rule and the limit to each redirect.
+pub function fetch_source[T: fetch.Transport](tr: T, o: Origin, r: request.Request): Result[HttpResponse, OriginError] {
+  let target = o.url_of(r);
+  let hops = 0;
+  while (true) {
+    let resp = match (fetch.send_on(tr, fetch.get(target).with_redirects(0), o.policy)) {
+      Ok(got) => got,
+      Err(e) => {
+        return Err(OriginError.Fetch(e));
+      },
+    };
+    if (!redirect(resp.status)) {
+      if (resp.status < 200 || resp.status > 299) {
+        return Err(OriginError.Status(resp.status));
+      }
+      return Ok(resp);
+    }
+    if (hops >= o.redirects) {
+      return Err(OriginError.Redirects);
+    }
+    target = next_hop(target, resp)?;
+    hops += 1;
+  }
+}

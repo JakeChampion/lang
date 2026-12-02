@@ -140,11 +140,11 @@ func TestSelfHostDynDerivedMethod(t *testing.T) {
 const unbuiltMemberProg = `import "std/i32";
 struct Built { n: i32 }
 struct Unbuilt { s: string }
-type Plain = Built | Unbuilt;
+enum Plain { Built(Built), Unbuilt(Unbuilt) }
 enum Carried { Made(Built), Never(Unbuilt) }
 @noinline function only_plain(u: Unbuilt): i32 { return u.s.len() + 1000; }
 @noinline function only_carried(u: Unbuilt): i32 { return u.s.len() + 2000; }
-@noinline function plain(n: i32): Plain { return Built { n: n }; }
+@noinline function plain(n: i32): Plain { return Built(Built { n: n }); }
 @noinline function carried(n: i32): Carried { return Made(Built { n: n }); }
 function plain_value(p: Plain): i32 { match (p) { Built(b) => { return b.n; }, Unbuilt(u) => { return only_plain(u); } } }
 function carried_value(c: Carried): i32 { match (c) { Made(b) => { return b.n; }, Never(u) => { return only_carried(u); } } }

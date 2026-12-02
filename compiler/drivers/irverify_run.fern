@@ -1169,7 +1169,8 @@ function rc_carried_checks(): i32 {
     ir.op_load_local(2), ir.op_call_direct("__fern_rc_inc", 1), ir.op_drop(),
     ir.op_end(),
   ];
-  let direct_use: ir.Op[] = [ir.op_load_local(1), ir.op_const_i32(3), ir.op_call_direct("__fern_alloc_reuse", 2)];
+  let direct_call: ir.Op[] = [ir.op_load_local(1), ir.op_const_i32(3), ir.op_call_direct("__fern_alloc_reuse", 2), ir.op_drop()];
+  let direct_use = concat_ops(direct_call, [ir.op_const_i32(0), ir.op_store_local(1)]);
   let direct_tail = concat_ops(retain_field, direct_use);
   if (!counts_kept(concat_ops(hold_gate(1), direct_tail)) || !counts_kept(concat_ops(keep_gate(1, 7), direct_tail))) {
     return 165;
@@ -1180,6 +1181,18 @@ function rc_carried_checks(): i32 {
   let fresh: ir.Op[] = [ir.op_call_direct("g", 0), ir.op_store_local(1)];
   if (!rc_only_skip(concat_ops(fresh, direct_tail), "token select has no decline arm")) {
     return 167;
+  }
+  let uncleared = "direct token's donor is not cleared after the reuse call";
+  if (!rc_only_skip(concat_ops(concat_ops(hold_gate(1), retain_field), direct_call), uncleared)) {
+    return 168;
+  }
+  let reads = concat_ops(direct_call, [ir.op_load_local(1), ir.op_drop(), ir.op_const_i32(0), ir.op_store_local(1)]);
+  if (!rc_only_skip(concat_ops(hold_gate(1), reads), uncleared)) {
+    return 168;
+  }
+  let branches = concat_ops(direct_call, [ir.op_block(0), ir.op_br(0), ir.op_end(), ir.op_const_i32(0), ir.op_store_local(1)]);
+  if (!rc_only_skip(concat_ops(hold_gate(1), branches), uncleared)) {
+    return 168;
   }
   return 0;
 }
