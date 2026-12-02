@@ -355,7 +355,7 @@ function builds_area_payloads(f: ssasem.Func): boolean {
       return false;
     }
     for arg in d.args {
-      if (semscalarreturn.area_parts(f, f.values[arg]).types.len() > 0 && !semscalarreturn.built_value(defs, arg, 0)) {
+      if (semscalarreturn.payload_layout(f, f.values[arg], []).types.len() > 0 && !semscalarreturn.built_value(defs, arg, 0)) {
         return false;
       }
     }
@@ -1012,7 +1012,7 @@ function area_shape(f: ssasem.Func): Shape {
   for i in 0..sh.payloads.len() {
     let lay = semscalarreturn.AreaParts { types: [], outer: [], inner: [] };
     if (sh.has[i]) {
-      lay = semscalarreturn.area_layout(f, sh.payloads[i], semscalarreturn.fresh_fields(f, sh.payloads[i], returned_payloads(f, sh.names[i])));
+      lay = semscalarreturn.payload_layout(f, sh.payloads[i], semscalarreturn.fresh_fields(f, sh.payloads[i], returned_payloads(f, sh.names[i])));
     }
     parts = parts.append(lay.types);
     layouts = layouts.append(lay);
