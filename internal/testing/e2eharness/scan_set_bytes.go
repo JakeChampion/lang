@@ -13,7 +13,26 @@ func ScanSetBytesSource(allocations bool) string {
     }
     if (__heap_alloc_count() != before) { return 12; }`
 	}
-	return strings.Replace(scanSetBytesProgram, "// Allocation probe", probe, 1)
+	return notDigitsConst() + strings.Replace(scanSetBytesProgram, "// Allocation probe", probe, 1)
+}
+
+// NOT_DIGITS holds every byte but the ASCII digits. Its complement is one
+// range, so the x86-64 block scan takes the inverted shape.
+func notDigitsConst() string {
+	var b strings.Builder
+	b.WriteString("const NOT_DIGITS: u8[] = [")
+	for i := 0; i < 256; i++ {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		if i >= '0' && i <= '9' {
+			b.WriteString("0u8")
+		} else {
+			b.WriteString("1u8")
+		}
+	}
+	b.WriteString("];\n")
+	return b.String()
 }
 
 const scanSetBytesProgram = `const DIGITS: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
@@ -61,7 +80,7 @@ function main(): i32 {
         }
         if (!check(all, 0 - 2147483647 - 1, set) || !check(all, 2147483647, set)) { return 2; }
     }
-    let lengths: i32[] = [0, 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, 33];
+    let lengths: i32[] = [0, 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 32, 33, 47, 48, 49, 63, 64, 65];
     for n in lengths {
         let bytes: u8[] = __alloc_u8(n);
         let at: i32 = 0;
@@ -80,6 +99,21 @@ function main(): i32 {
             at = at + 1;
         }
         if (__scan_set_bytes(bytes, 0, DIGITS) != n) { return 5; }
+        let digits: u8[] = __alloc_u8(n);
+        at = 0;
+        while (at < n) {
+            digits = digits.with(at, 53 as u8);
+            at = at + 1;
+        }
+        if (__scan_set_bytes(digits, 0, NOT_DIGITS) != n) { return 6; }
+        at = 0;
+        while (at < n) {
+            digits = digits.with(at, 200 as u8);
+            if (__scan_set_bytes(digits, 0, NOT_DIGITS) != at || __scan_set_bytes(digits, at + 1, NOT_DIGITS) != n) { return 7; }
+            if (!check(digits, 0, NOT_DIGITS) || !check(digits, at, NOT_DIGITS)) { return 8; }
+            digits = digits.with(at, 53 as u8);
+            at = at + 1;
+        }
     }
     return 0;
 }`
