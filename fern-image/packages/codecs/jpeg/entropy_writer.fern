@@ -84,23 +84,22 @@ function raw_byte(writer: BitOutput, value: u8): Result[BitOutput, EncodeError] 
 }
 
 function put(writer: BitOutput, value: i32, size: i32, cancelled: () => boolean): Result[BitOutput, EncodeError] {
+  // At most 7 held bits and a 16-bit code, so 23 bits fit in pending.
+  let used = writer.used + size;
+  let pending = writer.pending << size | value & (1 << size) - 1;
   let w = writer;
-  for i in 0..size {
-    let used = w.used + 1;
-    let pending = w.pending * 2 + (value >> size - i - 1 & 1);
-    w = BitOutput { ...w, pending: pending, used: used };
-    if (used == 8) {
-      if (cancelled()) {
-        return Err(EncodeError.Cancelled);
-      }
-      w = raw_byte(w, pending as u8)?;
-      if (pending == 255) {
-        w = raw_byte(w, 0)?;
-      }
-      w = BitOutput { ...w, pending: 0, used: 0 };
+  while (used >= 8) {
+    used -= 8;
+    let byte = pending >> used & 255;
+    if (cancelled()) {
+      return Err(EncodeError.Cancelled);
+    }
+    w = raw_byte(w, byte as u8)?;
+    if (byte == 255) {
+      w = raw_byte(w, 0)?;
     }
   }
-  return Ok(w);
+  return Ok(BitOutput { ...w, pending: pending & (1 << used) - 1, used: used });
 }
 
 function symbol(writer: BitOutput, table: Codes, value: i32, cancelled: () => boolean): Result[BitOutput, EncodeError] {
