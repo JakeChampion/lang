@@ -526,13 +526,14 @@ function test_encode_lossless_round_trip(): test.TestOutcome {
 }
 
 // The encoded size of an image of 16384 bytes: a flat image takes less than
-// 1% of its pixels, a gradient less than 5%, and noise at most 2% more.
+// 1% of its pixels, and noise at most 2% more. A gradient also takes less
+// than 1%, because the predictor transform leaves residuals of 0.
 // Eight colors in random order take less than 1 byte a pixel. The color
 // cache codes each pixel as one green symbol.
 function test_encode_lossless_size(): test.TestOutcome {
   let flat = webp.Image { width: 64, height: 64, pixels: __alloc_u8(64 * 64 * 4) };
   let images = [flat, made_image(64, 64, 1, 3), made_image(64, 64, 0, 5), made_image(64, 64, 5, 7)];
-  let limits = [163, 819, 16712, 2048];
+  let limits = [163, 164, 16712, 2048];
   let over: string[] = [];
   for k in 0..images.len() {
     let n = webp.encode_lossless(images[k]).unwrap_or([]).len();
