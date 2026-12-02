@@ -2348,15 +2348,24 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
   }
   let at = 1;
   let from_top = false;
-  let exclude = false;
+  let unsupported: string[] = [];
   if (arg.starts_with(":(")) {
     let close = arg.index_of(")").unwrap_or(arg.len());
     let words = objects.part(arg, 2, close).split(",");
-    if (words.any((w: string): boolean => w != "" && w != "literal" && w != "top")) {
+    if (words.any((w: string): boolean => w != "" && w != "literal" && w != "top" && w != "glob" && w != "icase" && w != "exclude" && w != "attr")) {
       return item_of(prefix, arg, r);
     }
     if (close == arg.len()) {
       return Err("Missing ')' at the end of pathspec magic in '" + arg + "'");
+    }
+    if (words.any((w: string): boolean => w == "literal") && words.any((w: string): boolean => w == "glob")) {
+      return Err(arg + ": 'literal' and 'glob' are incompatible");
+    }
+    for name in ["glob", "icase", "exclude", "attr"] {
+      if (words.any((w: string): boolean => w == name)) {
+        let label = if (name == "exclude") { "'exclude' (mnemonic: '!')" } else { "'" + name + "'" };
+        unsupported = unsupported.append(label);
+      }
     }
     from_top = words.any((w: string): boolean => w == "top");
     at = close + 1;
@@ -2368,7 +2377,7 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
         break;
       }
       if (c == b'!' || c == b'^') {
-        exclude = true;
+        unsupported = ["'exclude' (mnemonic: '!')"];
       } else if (c == b'/') {
         from_top = true;
       } else {
@@ -2383,8 +2392,8 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
   }
   let path = objects.part(arg, at, arg.len());
   let item = if (from_top) { path } else if (path == "") { prefix } else { item_of(prefix, path, r, arg)? };
-  if (exclude) {
-    return Err(arg + ": pathspec magic not supported by this command: 'exclude' (mnemonic: '!')");
+  if (unsupported.len() > 0) {
+    return Err(arg + ": pathspec magic not supported by this command: " + unsupported.join(", "));
   }
   return Ok(item);
 }
