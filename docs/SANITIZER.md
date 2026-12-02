@@ -169,7 +169,10 @@ Real, and the reason this is opt-in:
   Each raw store calls `__fern_san_wr` first. A set byte reports
   `fern-sanitizer: write-after-free (a quarantined block was written)` at the
   store (the `write-after-free-at-the-store` case). A `__memcpy` or a
-  `__memset` into a released block is found at the eviction or at exit. A read
+  `__memset` first checks each word of its destination in the same way, and a
+  `__memcpy` checks each word of its source with the read check (the
+  `bulk-after-free` case). A write by a vector store, an atomic or the kernel
+  is found at the eviction or at exit. A read
   or a write of a block that the quarantine evicted is not found.
 - **A fresh raw block holds the poison pattern.** `__alloc(n)` fills the `n`
   bytes rounded to 8, and `__alloc_u8_uninit(n)` fills its elements. Without
@@ -294,6 +297,8 @@ bit reports `fern-sanitizer: use-after-free (a released block was read)`.
 Each raw store passes its address through `__fern_san_wr` first. A set bit
 reports `fern-sanitizer: write-after-free (a quarantined block was written)`
 (`TestWasmSanitizeReportsStoreAfterFree`). A
+`__memcpy` or a `__memset` checks each word of its ranges first
+(`TestWasmSanitizeReportsBulkAfterFree`). A
 read or a write of a block that the quarantine evicted is not found.
 
 Each block also has 16 bytes after its redzone that link it into
@@ -424,9 +429,9 @@ whose reference outlived the count.
   unwritten byte from a byte that holds the pattern. The shadow map holds only
   whether a word is released, not whether it was written. A typed box is not filled: the language writes
   each field and each element before a read.
-- **A bulk write through a stale reference.** A `__memcpy` or a `__memset`
-  into a released block has no check at the store. The eviction or the exit
-  scan finds the write.
+- **A write through a stale reference that has no store check.** A write by
+  a vector store, an atomic or the kernel into a released block has no check
+  at the store. The eviction or the exit scan finds the write.
 - **A write inside the rounding of a string or an array, or far past a block.** The
   allocator puts the poison in the word that holds the end of each request. A
   raw `__free(p, n)` checks the bytes of that word past `n`, so a raw write in

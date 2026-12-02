@@ -402,7 +402,8 @@ function san_probe_body(probe: string, abort: string): string {
 // __fern_san_shadow_set: %rdi is the base of a block, %rsi its words and %dl
 // the byte to write into their shadow. A block outside the arena has no shadow.
 // __fern_san_rd and __fern_san_wr: %rax is an address. A load from a released
-// block or a store to it reports.
+// block or a store to it reports. __fern_san_rd_n and __fern_san_wr_n check
+// the %r10 bytes from %rax in the same way.
 function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .section .bss\n    .align 8\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
   s = s.write("__fern_san_shadow_set:\n    pushq %rax\n    pushq %rcx\n    movq %rdi, %rax\n");
@@ -411,7 +412,21 @@ function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(".Lsan_set_loop:\n    movb %dl, (%rax)\n    addq $1, %rax\n    subq $1, %rcx\n    jnz .Lsan_set_loop\n");
   s = s.write(".Lsan_set_ret:\n    popq %rcx\n    popq %rax\n    ret\n");
   s = s.write(san_probe_body("rd", "raf") + san_probe_body("wr", "waf"));
+  s = s.write(san_range_body("rd", "raf") + san_range_body("wr", "waf"));
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
+}
+
+// The check `probe` of each word of the %r10 bytes from %rax. The part of the
+// range past the arena has no shadow. It keeps each register but %rax.
+function san_range_body(probe: string, abort: string): string {
+  let l = ".Lsan_" + probe + "_n";
+  let o = "__fern_san_" + probe + "_n:\n    pushfq\n    pushq %r10\n    pushq %r11\n    testq %r10, %r10\n    jz " + l + "_ret\n";
+  o += "    cmpq __fern_san_hi(%rip), %rax\n    jae " + l + "_ret\n    subq __fern_san_lo(%rip), %rax\n    jb " + l + "_ret\n";
+  o += "    leaq -1(%rax,%r10), %r10\n    movq __fern_san_hi(%rip), %r11\n    subq __fern_san_lo(%rip), %r11\n    subq $1, %r11\n";
+  o += "    cmpq %r11, %r10\n    cmovaq %r11, %r10\n    shrq $3, %rax\n    shrq $3, %r10\n";
+  o += "    movq __fern_san_shadow(%rip), %r11\n    addq %r11, %rax\n    addq %r11, %r10\n";
+  o += l + "_loop:\n    cmpb $0, (%rax)\n    jne __fern_san_abort_" + abort + "\n    addq $1, %rax\n    cmpq %r10, %rax\n    jbe " + l + "_loop\n";
+  return o + l + "_ret:\n    popq %r11\n    popq %r10\n    popfq\n    ret\n";
 }
 
 // %rsi words to the words of their size class, as the allocator rounds them.
@@ -11004,12 +11019,20 @@ function ssa_host_call(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
   return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
 }
 
-function ir_memcpy_asm(): string {
-  return "    popq %rdx\n    popq %rsi\n    popq %rdi\n    call __fern_memcpy\n    pushq $0\n";
+function ir_memcpy_asm(s: asmcore.EmitState): string {
+  let check = "";
+  if (san_redzone_on(s)) {
+    check = "    movq %rdi, %rax\n    movq %rdx, %r10\n    call __fern_san_wr_n\n    movq %rsi, %rax\n    call __fern_san_rd_n\n";
+  }
+  return "    popq %rdx\n    popq %rsi\n    popq %rdi\n" + check + "    call __fern_memcpy\n    pushq $0\n";
 }
 
-function ir_memset_asm(): string {
-  return "    popq %rcx\n    popq %rax\n    popq %rdi\n    cld\n    rep stosb\n    pushq $0\n";
+function ir_memset_asm(s: asmcore.EmitState): string {
+  let check = "";
+  if (san_redzone_on(s)) {
+    check = "    pushq %rax\n    movq %rdi, %rax\n    movq %rcx, %r10\n    call __fern_san_wr_n\n    popq %rax\n";
+  }
+  return "    popq %rcx\n    popq %rax\n    popq %rdi\n" + check + "    cld\n    rep stosb\n    pushq $0\n";
 }
 
 function ssa_dyn_dispatch(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
@@ -13706,9 +13729,9 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
   }
 
   if (o.kind_tag == ir.K_MEMCPY) {
-    s = s.write(ir_memcpy_asm()).need("memcpy");
+    s = s.write(ir_memcpy_asm(s)).need("memcpy");
   } else if (o.kind_tag == ir.K_MEMSET) {
-    s = s.write(ir_memset_asm());
+    s = s.write(ir_memset_asm(s));
   } else if (o.kind_tag == ir.K_FREE) {
     s = s.write("    popq %rsi\n    popq %rdi\n");
     let owned = s.leak_check && s.rt_owned_allocs;
