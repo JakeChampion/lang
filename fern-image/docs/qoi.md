@@ -78,3 +78,5 @@ Use `--target wasm32-wasi --runner wasmtime --runner run` for Wasm.
 The output directory must not exist.
 The collector records source and tool hashes with the observations.
 Finite checks do not establish broad compatibility or production certification.
+
+The differential and timing collectors also generate a 193×2 dashed line and its 2×193 transpose. Both retain RGB values under fully transparent pixels and include partially covered edges. The long dimension crosses the QOI 62-pixel run limit. These project-generated fixtures have no external dataset dependency.
