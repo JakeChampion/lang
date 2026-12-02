@@ -553,7 +553,7 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 					}
 				})
 			}
-			if oracle != "" && os.Getenv("FERN_PIGZ_UPDATE") == "1" && target == "x86-64-linux" {
+			if oracle != "" && os.Getenv("FERN_PIGZ_UPDATE") == "1" && target == "x86-64-linux" && len(update) == len(pigzCases) && !t.Failed() {
 				data, err := json.MarshalIndent(update, "", "  ")
 				if err != nil {
 					t.Fatal(err)
