@@ -1087,6 +1087,7 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
 	g.write(".git/info/attributes", "file.txt text ident\n")
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
+	g.git("config", "filter.custom.clean", "cat")
 	g.write(".git/info/attributes", "file.txt text filter=custom\n")
 	refuse("merge.renormalize", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
 }
@@ -1141,7 +1142,7 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 				g.write("printable.txt", "\b\t\x1b\fleft\nb\nright\n")
 			})
 			g.git("config", "merge.renormalize", "true")
-			for _, attrs := range []string{"text", "eol=crlf", "crlf=input", "-text eol=lf", "ident", "text ident", "-text ident", "eol=crlf ident", "text ident=value", "text -ident", "text=auto", "text=auto eol=crlf", "text=auto ident", "-text text=auto", "text=other", "text=other crlf=input", "text=other eol=crlf", "crlf=other", "eol=other", "text eol=other"} {
+			for _, attrs := range []string{"text", "eol=crlf", "crlf=input", "-text eol=lf", "ident", "text ident", "-text ident", "eol=crlf ident", "text ident=value", "text -ident", "text=auto", "text=auto eol=crlf", "text=auto ident", "-text text=auto", "text ident filter", "text ident filter=missing", "text ident -filter", "text ident !filter", "text=other", "text=other crlf=input", "text=other eol=crlf", "crlf=other", "eol=other", "text eol=other"} {
 				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
 				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
 			}
@@ -1224,6 +1225,26 @@ func TestSelfHostExampleGitRemergeRootAttributes(t *testing.T) {
 			scenario("content-union", "attrs", union, "*.txt -text merge=union\n")
 			// A clean deletion: both checks read the worktree.
 			scenario("deleted", "attrs", "", text)
+			// A deletion with a conflict: both checks read the base.
+			scenario("modify-delete", "attrs", "*.txt -text\n", "")
+			scenario("delete-modify", "attrs", "", "*.txt -text\n")
+			scenario("delete-delete", "attrs", "", "")
+			// Side 1 alone: the index has stage 1, which no check reads.
+			scenario("first", "base", text, "")
+			scenario("untouched", "attrs", text, text)
+			scenario("macro", "base", "", "[attr]lf text\n*.txt lf\n")
+			// "-x.txt" comes before ".gitattributes" in the order of the
+			// paths. Git resolves the root file before the index exists, so
+			// the index holds the file of side 1.
+			g.scenario("before", "base", func() {
+				g.write(".gitattributes", text)
+				g.write("-x.txt", "left\nb\nc\n")
+			}, func() {
+				g.write("-x.txt", "a\r\nb\r\nright\r\n")
+			}, func() {
+				g.write("-x.txt", "left\nb\nright\n")
+			})
+			merges = append(merges, "before-1")
 			// Two merge bases with an add/add conflict. The checks keep what
 			// they read in the merge of the bases.
 			g.git("checkout", "-q", "-b", "cross-1", "base")
@@ -1257,6 +1278,105 @@ func TestSelfHostExampleGitRemergeRootAttributes(t *testing.T) {
 				}
 				for _, m := range merges {
 					gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", m)
+				}
+			}
+			// `working-tree-encoding` with no value stops git, also when
+			// only .gitattributes has it.
+			os.Remove(filepath.Join(dir, ".gitattributes"))
+			for _, attrs := range []string{".gitattributes working-tree-encoding\n", "f.txt working-tree-encoding\n", "* -working-tree-encoding\n"} {
+				g.write(".git/info/attributes", attrs)
+				for _, m := range []string{"same-1", "untouched-1", "first-1"} {
+					gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", m)
+				}
+			}
+			os.Remove(filepath.Join(dir, ".git", "info", "attributes"))
+		})
+	}
+}
+
+// TestSelfHostExampleGitRemergeRootAttributesOrder compares more merges
+// with a root .gitattributes and merge.renormalize: a modify/delete, which
+// reads the index first, conflict-marker-size, a file that only side 2
+// adds, and a path that git merges after .gitattributes, when that file
+// is already clean.
+func TestSelfHostExampleGitRemergeRootAttributesOrder(t *testing.T) {
+	oracle := gitOracle(t)
+	cli := buildSelfHostCLI(t)
+	for _, run := range gitRuns() {
+		t.Run(run.target+"-"+run.format, func(t *testing.T) {
+			port := gitPort(t, cli, run.target)
+			dir := t.TempDir()
+			gitInit(t, oracle, dir, run)
+			g := &gitRemergeRepo{t: t, oracle: oracle, dir: dir, when: 1700000000}
+			// The commits keep CR bytes because info/attributes comes last.
+			g.write(".git/info/attributes", "* -text\n")
+			g.write("content.txt", "a\r\nb\r\nc\r\n")
+			g.write("deleted.txt", "x\r\ny\r\n")
+			g.write("union.txt", "u\n")
+			g.write("marker.txt", "m\n")
+			g.write("-early.txt", "a\r\nb\r\nc\r\n")
+			g.commit("no attributes")
+			g.git("tag", "noattr")
+			g.write(".gitattributes", "*.txt text\nunion.txt merge=union\nmarker.txt conflict-marker-size=10\n")
+			g.commit("base")
+			g.git("tag", "base")
+			left := func(attrs string) func() {
+				return func() {
+					g.write("content.txt", "left\nb\nc\n")
+					g.write("deleted.txt", "x\ny\n")
+					g.write("union.txt", "left\n")
+					g.write("marker.txt", "left\n")
+					if attrs != "" {
+						g.write(".gitattributes", attrs)
+					}
+				}
+			}
+			right := func(attrs string) func() {
+				return func() {
+					g.write("content.txt", "a\r\nb\r\nright\r\n")
+					g.git("rm", "-q", "deleted.txt")
+					g.write("union.txt", "right\n")
+					g.write("marker.txt", "right\n")
+					if attrs != "" {
+						g.write(".gitattributes", attrs)
+					}
+				}
+			}
+			resolve := func(attrs string) func() {
+				return func() {
+					g.write("content.txt", "left\nb\nright\n")
+					g.git("rm", "-q", "-f", "--ignore-unmatch", "deleted.txt")
+					g.write("union.txt", "left\nright\n")
+					g.write("marker.txt", "merged\n")
+					if attrs != "" {
+						g.write(".gitattributes", attrs)
+					}
+				}
+			}
+			g.scenario("clean", "base", left(""), right(""), resolve(""))
+			g.scenario("conflict", "base", left("*.txt -text\nleft\n"), right("*.txt -text\nright\n"), resolve("*.txt -text\n"))
+			g.scenario("added", "noattr", left("*.txt -text\n"), right("*.txt text\n"), resolve("*.txt text\n"))
+			g.scenario("left-only", "noattr", left("*.txt text\n"), right(""), resolve("*.txt text\n"))
+			g.scenario("right-only", "noattr", left(""), right("*.txt text\n"), resolve("*.txt text\n"))
+			// -early.txt sorts before .gitattributes, so git merges it last.
+			g.scenario("early", "noattr", func() {
+				g.write("-early.txt", "left\nb\nc\n")
+				g.write(".gitattributes", "*.txt text\n")
+			}, func() {
+				g.write("-early.txt", "a\r\nb\r\nright\r\n")
+			}, func() {
+				g.write("-early.txt", "left\nb\nright\n")
+			})
+			g.write(".git/info/attributes", "")
+			g.git("config", "merge.renormalize", "true")
+			root := filepath.Join(dir, ".gitattributes")
+			for _, worktree := range []string{"missing", "*.txt -text\n", "*.txt text\n", ""} {
+				os.Remove(root)
+				if worktree != "missing" {
+					g.write(".gitattributes", worktree)
+				}
+				for _, name := range []string{"clean", "conflict", "added", "left-only", "right-only", "early"} {
+					gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", name+"-1")
 				}
 			}
 		})

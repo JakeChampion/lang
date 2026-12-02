@@ -9306,19 +9306,19 @@ func (c *checker) needCoreMap(pos ast.Position) {
 	c.errfCode(pos, "E001", "Map operations require `import \"core/map\";`")
 }
 
-var retiredNames = map[string]string{
-	"string_from_bytes": "string_from_bytes_unchecked",
-}
+// retiredName is the name that replaces a retired builtin, and the note after it in the fix.
+type retiredName struct{ to, note string }
 
-var retiredHints = map[string]string{
-	"string_from_bytes": " inside an unsafe block (or `std/utf8.from_bytes`, which validates and returns `Result[string, Utf8Error]`)",
+var retiredNames = map[string]retiredName{
+	"string_from_bytes": {"string_from_bytes_unchecked", " inside an unsafe block (or `std/utf8.from_bytes`, which validates and returns `Result[string, Utf8Error]`)"},
 }
 
 func (c *checker) errIdent(n *ast.Ident, s *scope, format string, args ...any) {
 	cands := c.collectNames(s)
 	suggestion := diag.Suggest(n.Name, cands)
-	if r, ok := retiredNames[n.Name]; ok {
-		suggestion = r
+	retired, isRetired := retiredNames[n.Name]
+	if isRetired {
+		suggestion = retired.to
 	}
 	e := c.report(c.currentModule(), n.P, "E001", fmt.Sprintf(format, args...))
 	if e == nil {
@@ -9330,7 +9330,7 @@ func (c *checker) errIdent(n *ast.Ident, s *scope, format string, args ...any) {
 			Pos:         n.P,
 			Length:      len(n.Name),
 			Replacement: suggestion,
-			Title:       fmt.Sprintf("replace `%s` with `%s`%s", n.Name, suggestion, retiredHints[n.Name]),
+			Title:       fmt.Sprintf("replace `%s` with `%s`%s", n.Name, suggestion, retired.note),
 		}
 	}
 }
@@ -12753,6 +12753,16 @@ func (c *checker) indexAsType(e ast.Expr, params map[string]bool, s *scope) (ast
 			return nil, false
 		}
 		return ast.StructType{Name: st.Name, Args: append(st.Args, arg)}, true
+	case *ast.TupleLit:
+		elems := make([]ast.Type, len(x.Elems))
+		for i, el := range x.Elems {
+			t, ok := c.indexAsType(el, params, s)
+			if !ok {
+				return nil, false
+			}
+			elems[i] = t
+		}
+		return ast.TupleType{Elems: elems}, len(elems) > 1
 	}
 	return nil, false
 }

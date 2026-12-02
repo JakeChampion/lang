@@ -67,7 +67,7 @@ function transforms(): test.TestOutcome {
     }
     at += 2 * n * 4;
   }
-  return test.assert_true(count == 8);
+  return test.assert_true(count == 4);
 }
 
 function windows(): test.TestOutcome {
@@ -81,34 +81,27 @@ function windows(): test.TestOutcome {
     let n = ref.word(bytes, at);
     at += 4 + n * 12;
   }
-  let sections = ref.word(bytes, at);
+  let count = ref.word(bytes, at);
   at += 4;
-  let frames = 0;
-  for _ in 0..sections {
-    let n = ref.word(bytes, at);
-    let count = ref.word(bytes, at + 4);
+  let work = dsp.Work { delay: dsp.zeros(1024), scratch: dsp.create(), pcm: dsp.zeros(1024) };
+  let previous = 0;
+  for _ in 0..count {
+    let sequence = ref.word(bytes, at);
+    let shape = ref.word(bytes, at + 4);
     at += 8;
-    let work = dsp.Work { delay: dsp.zeros(n), scratch: dsp.create(), pcm: dsp.zeros(n) };
-    let previous = 0;
-    for _ in 0..count {
-      let sequence = ref.word(bytes, at);
-      let shape = ref.word(bytes, at + 4);
-      at += 8;
-      let input = ref.floats(bytes, at, 1024);
-      at += 4096;
-      let Ok(next) = dsp.synth(input, work, n, 0, 1, 0, sequence, shape, previous) else {
-        return test.fail("window synthesis, N=" + n.to_string());
-      };
-      work = next;
-      if (!ref.compare(work.pcm, n, bytes, at)) {
-        return test.fail("independent window/overlap equation, N=" + n.to_string() + ", sequence=" + sequence.to_string());
-      }
-      at += 4 * n;
-      previous = shape;
-      frames += 1;
+    let input = ref.floats(bytes, at, 1024);
+    at += 4096;
+    let Ok(next) = dsp.synth(input, work, 1024, 0, 1, 0, sequence, shape, previous) else {
+      return test.fail("window synthesis");
+    };
+    work = next;
+    if (!ref.compare(work.pcm, 1024, bytes, at)) {
+      return test.fail("independent window/overlap equation, sequence=" + sequence.to_string());
     }
+    at += 4096;
+    previous = shape;
   }
-  return test.assert_true(sections == 2 && frames == 12 && at == bytes.len());
+  return test.assert_true(count == 6 && at == bytes.len());
 }
 
 function bit_ranges(): test.TestOutcome {
@@ -161,8 +154,8 @@ function configs(): test.TestOutcome {
 function main(): i32 {
   let runner = test.new("AAC bit input, codebooks, transforms, and configuration");
   runner = runner.it("all pinned raw Huffman codewords and partial byte input", codewords);
-  runner = runner.it("inverse transforms of 1024, 128, 960 and 120 points against an independent C double equation", transforms);
-  runner = runner.it("all window sequences and shapes of 1024- and 960-sample frames against independent C overlap", windows);
+  runner = runner.it("inverse transforms against an independent C double equation", transforms);
+  runner = runner.it("all window sequences and shapes against independent C overlap", windows);
   runner = runner.it("MSB input ranges, incomplete words, and empty codebooks", bit_ranges);
   runner = runner.it("common LC configuration and explicit unsupported profiles", configs);
   return runner.finish();

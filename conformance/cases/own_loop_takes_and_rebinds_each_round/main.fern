@@ -2,17 +2,19 @@
 // a new value before the next round. The else arm of a let-else reads the
 // local whole: its pattern did not take the payload. (#13936)
 struct A { items: Writer[], n: i32 }
+
 struct B { w: Writer }
-type V = A | B;
+
+enum V { A(A), B(B) }
 
 function step(own a: A, k: i32): Option[V] {
-  return Some(A { ...a, n: a.n + k });
+  return Some(A(A { ...a, n: a.n + k }));
 }
 
 function chained(own a: A, ks: i32[]): V {
   let found: Option[V] = step(a, 0);
   let Some(cur) = found else {
-    return B { w: stdout() };
+    return B(B { w: stdout() });
   };
   let i: i32 = 0;
   while (i < ks.len()) {
@@ -20,7 +22,7 @@ function chained(own a: A, ks: i32[]): V {
       return cur;
     };
     let Some(out) = step(av, ks[i]) else {
-      return B { w: stdout() };
+      return B(B { w: stdout() });
     };
     cur = out;
     i = i + 1;
@@ -35,7 +37,7 @@ function rounds(own cur: V, ks: i32[]): V {
       return cur;
     };
     let Some(out) = step(av, ks[i]) else {
-      return B { w: stdout() };
+      return B(B { w: stdout() });
     };
     cur = out;
     i = i + 1;
@@ -44,7 +46,7 @@ function rounds(own cur: V, ks: i32[]): V {
 }
 
 function main(): i32 {
-  let r: V = rounds(A { items: [], n: 1 }, [1, 2, 3]);
+  let r: V = rounds(A(A { items: [], n: 1 }), [1, 2, 3]);
   let A(ra) = r else {
     return 1;
   };
@@ -54,7 +56,7 @@ function main(): i32 {
     return 2;
   };
   print(f"{ca.n}");
-  let b: V = rounds(B { w: stdout() }, [1]);
+  let b: V = rounds(B(B { w: stdout() }), [1]);
   let B(bb) = b else {
     return 3;
   };

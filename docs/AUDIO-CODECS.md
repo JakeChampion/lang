@@ -18,7 +18,7 @@ The Opus packet API reuses the Fern CELT implementation.
 | MP3 | Yes | Partial | Indexed-bitrate and free-format MPEG-1/2/2.5 Layer III, mono/stereo, long/short/mixed blocks, bit reservoir, and recognized Xing/LAME gapless metadata. The encoder writes MPEG-1 constant-bitrate long-block frames, with mid-side stereo, after an Info frame with gapless fields. |
 | MP1 | Yes | No | Indexed-bitrate and free-format MPEG-1/2 Layer I raw streams, all six sample rates and four channel modes, with protected-frame CRC checks. |
 | MP2 | Yes | No | Indexed-bitrate and free-format MPEG-1/2 Layer II at all six sample rates. Mono, stereo, dual channel, joint stereo, and protected frames. Raw frames and complete compatible streams. |
-| AAC-LC | Yes | No | Raw access units and ADTS with or without CRC protection, 1024 samples per block (960 in a raw access unit or M4A), all 13 ADTS rates, and declared channel configurations 1 through 7. |
+| AAC-LC | Yes | No | Raw access units and ADTS with or without CRC protection, 1024 samples per block, all 13 ADTS rates, and declared channel configurations 1 through 7. |
 | MP4/M4A | AAC-LC, ALAC | No | Self-contained audio tracks, sample tables, decoder configuration, track selection, and edit-list trimming. Byte-view playback and indexed packet reads from seekable files. |
 | Vorbis | Yes | No | Version one, one through eight channels, both floor types, all residue types, and standard block sizes. Incremental Ogg files and borrowed readers apply initial and final sample boundaries. |
 | ALAC | Yes | No | Version zero, 16/20/24/32-bit integer PCM, one through eight channels, raw and compressed packets, and standard layouts. CAF and M4A supply file playback. Compressed stereo requires at most 32 predictor bits. |
@@ -394,9 +394,7 @@ See [the notice](../licenses/vorbis/NOTICE.txt) for attribution, reference scope
 It checks cumulative input and output limits. A format change returns `Unsupported` in this whole-file API.
 
 `std/audio/aac/config.inspect` reads an MPEG-4 AudioSpecificConfig.
-Its frame length flag selects 960 samples per raw access unit. `Config.frame_size` holds 1024 or 960.
 Create a decoder with `aac.create`, then call `Decoder.decode_packet` for each raw access unit.
-An ADTS frame always holds blocks of 1024 samples.
 The packet API is suitable for a container demuxer that supplies complete access units.
 `std/audio/mp4` supplies complete-view MP4/M4A demux and playback.
 
@@ -407,7 +405,7 @@ Both packet methods have an `_into` form that consumes a reusable PCM buffer.
 The valid sample prefix has `frames * channels` entries. The remaining buffer entries retain their values.
 
 Decoder state retains channel overlap, window shapes, element tags, and a noise seed.
-The transform scratch uses 5,184 float entries. Channel overlap uses one entry per channel for each sample of a frame.
+The transform scratch uses 5,184 float entries. Channel overlap uses 1,024 entries per channel.
 Channel syntax and spectral arrays still allocate during decode. The API does not promise an allocation-free audio callback.
 
 Output uses WAVE speaker order for the declared AAC configuration.
@@ -420,19 +418,21 @@ It also supports mid-side stereo, intensity stereo, noise substitution, and temp
 Packet errors consume the decoder. The caller can create a new one from its retained configuration.
 `Decoder.reset` clears overlap and noise state while retaining transform storage.
 
-A frame of 960 samples uses the 960-sample band tables, transforms of 960 and 120 points, and windows of the same lengths.
-The inverse transform of 960 or 120 points uses a complex FFT of 480 or 60 points: 15 radix-2 transforms, then one 15-point sum for each output.
-No common encoder writes 960-sample AAC-LC. `scripts/gen-aac-960-vectors.py` takes FFmpeg 1024-sample frames with a cutoff below the first band where the two layouts differ.
-FFmpeg decodes the same access units as 960-sample frames to give the reference PCM.
 HE-AAC/SBR/PS and coupling-channel elements return `Unsupported`.
+A raw access unit can hold 960 samples per channel when its AudioSpecificConfig sets `frameLengthFlag`.
+The inverse transform of that frame is a 15-point DFT for each block, then radix-2 stages.
+FFmpeg decodes FFmpeg-encoded access units as 960-sample frames to give the reference PCM (`scripts/gen-aac-960-vectors.py`).
+An MP4 track of 960-sample frames decodes and seeks when each packet lasts 960 ticks of a clock at the sample rate (`scripts/gen-mp4-960-vectors.py`).
 The decoder accepts a program configuration element in a raw data block when it describes the declared layout and its element tags.
 
 Channel configuration 0 takes its layout from a program configuration element.
 The AudioSpecificConfig holds it, or the first raw data block of an ADTS stream holds it.
 Each element of the layout must have one WAVE speaker position, and output is in WAVE speaker order.
-The front section can hold one single channel and one pair, and the side section can hold one pair.
+The front section can hold one single channel and two pairs, and the side section can hold one pair.
+The first front pair is front left and right. The second is front left and right of centre, as in configuration 7.
 The back section can hold one pair and one single channel, and the LFE section can hold one channel.
 Another layout returns `Unsupported`.
+The elements of a raw data block match the layout by kind and tag, in any order.
 
 Protected ADTS frames verify the header CRC and the CRC of each raw data block. A mismatch returns `Checksum`.
 FDK AAC writes the protected test frames and their CRCs (`scripts/gen-aac-crc-vectors.py`).
@@ -1181,7 +1181,7 @@ Each line names the issue that owns the work.
 
 - MPEG Layers I and II: decoder CPU performance ([#14689](https://github.com/JakeChampion/lang/issues/14689)).
 - MP3: damaged-stream synchronization and more tag formats. No issue owns this work.
-- AAC: HE-AAC/SBR/PS, coupling-channel elements, and 960-sample frames ([#14517](https://github.com/JakeChampion/lang/issues/14517)).
+- AAC: HE-AAC/SBR/PS and coupling-channel elements ([#14517](https://github.com/JakeChampion/lang/issues/14517)).
 - MP4/M4A: decode timeline gaps, composition offsets, and further codecs ([#14518](https://github.com/JakeChampion/lang/issues/14518)).
 - ALAC: native ARM64 and Android measurements, and ARM64 Android qualification ([#14685](https://github.com/JakeChampion/lang/issues/14685)).
 - Encoders: AAC and Vorbis have no encoder. The MP3 encoder has no psychoacoustic model, short blocks, bit reservoir, or intensity stereo. The Opus encoder is partial, and further FLAC encoder work remains ([#14688](https://github.com/JakeChampion/lang/issues/14688)).

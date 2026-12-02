@@ -1,28 +1,34 @@
-
-
-
-
-
-
-
-
-
 import "core/int";
 import "core/map";
+
 struct VI { v: i32[] }
+
 struct VA { v: i32[] }
-type Value = VI | VA;
+
+enum Value { VI(VI), VA(VA) }
+
 function mk(seed: i32): i32 {
-    let m: Map[i32, Value] = map_new(8);
-    m = m.insert(seed, VI { v: [seed, seed + 1] });
-    let v: Value = m.get_or(seed, VA { v: [0] });
-    let got: i32 = 0;
-    match (v) { VI(a) => { got = a.v[1]; }, VA(b) => { got = b.v[0]; } }
-    return got;
+  let m: Map[i32, Value] = map_new(8);
+  m = m.insert(seed, VI(VI { v: [seed, seed + 1] }));
+  let v: Value = m.get_or(seed, VA(VA { v: [0] }));
+  let got: i32 = 0;
+  match (v) {
+    VI(a) => {
+      got = a.v[1];
+    },
+    VA(b) => {
+      got = b.v[0];
+    }
+  }
+  return got;
 }
+
 function main(): i32 {
-    let total: i32 = 0;
-    let k: i32 = 0;
-    while (k < 200) { total = total + mk(k); k = k + 1; }
-    return (total - 20100) + __rc_underflow_count();
+  let total: i32 = 0;
+  let k: i32 = 0;
+  while (k < 200) {
+    total = total + mk(k);
+    k = k + 1;
+  }
+  return total - 20100 + __rc_underflow_count();
 }

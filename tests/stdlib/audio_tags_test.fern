@@ -496,6 +496,66 @@ function test_tag_prefix_bounds(): test.TestOutcome {
   return test.pass();
 }
 
+// One complete tag of each format, with texts, a picture, lyrics and a gain.
+function mutation_fixtures(): u8[][] {
+  let apic = joined([[1u8], bytes_of("image/jpeg"), [0u8, 3u8], utf16le("x"), [0u8, 0u8], image()]);
+  let lyrics = joined([[0u8], bytes_of("eng"), [0u8], bytes_of("words")]);
+  let v23 = id3(3u8, 0u8, joined([frame3("TIT2", 1u8, utf16le("Fern")), frame3("TPE1", 0u8, joined([bytes_of("Caf"), [233u8]])), frame3("TCON", 0u8, bytes_of("(12)")), bytes_of("USLT"), wire.put_be([], lyrics.len() as u64, 4), [0u8, 0u8], lyrics, bytes_of("APIC"), wire.put_be([], apic.len() as u64, 4), [0u8, 0u8], apic]));
+  let pic = joined([[0u8], bytes_of("JPG"), [3u8, 0u8], image()]);
+  let v22 = id3(2u8, 0u8, joined([bytes_of("TT2"), wire.put_be([], 5u64, 3), [0u8], bytes_of("Fern"), bytes_of("PIC"), wire.put_be([], pic.len() as u64, 3), pic]));
+  let list = joined([comment("fern encoder"), wire.put_le([], 4u64, 4), comment("TITLE=Morning Fern"), comment("TRACKNUMBER=3"), comment("REPLAYGAIN_TRACK_GAIN=-6.5 dB"), comment("metadata_block_picture=" + base64.encode(picture_block()))]);
+  let block = picture_block();
+  let flac = joined([bytes_of("fLaC"), [4u8], wire.put_be([], list.len() as u64, 3), list, [134u8], wire.put_be([], block.len() as u64, 3), block]);
+  let info = joined([bytes_of("INFO"), chunk("INAM", bytes_of("Slow Water\x00")), chunk("ITRK", bytes_of("2"))]);
+  let wav = riff(joined([chunk("fmt ", [1u8, 0u8, 2u8, 0u8]), chunk("LIST", info), chunk("id3 ", id3(3u8, 0u8, frame3("TPE1", 0u8, bytes_of("Fern"))))]));
+  let items = joined([item(named("nam"), bytes_of("Morning Fern")), item(bytes_of("trkn"), [0u8, 0u8, 0u8, 3u8, 0u8, 12u8, 0u8, 0u8]), item(bytes_of("covr"), image())]);
+  let mp4 = joined([box(bytes_of("ftyp"), bytes_of("M4A ")), metadata(items)]);
+  return [v23, v22, flac, wav, mp4, opus_comments(list)];
+}
+
+// A field that a reader gives must come from the bytes of the input. A
+// Latin-1 byte or a UTF-16 unit becomes at most 3 bytes, and a genre number
+// becomes a name of at most 22 bytes.
+function bounded(t: tags.Tags, n: i32): boolean {
+  let limit = 3 * n + 32;
+  for text in [t.title, t.artist, t.album, t.album_artist, t.genre, t.lyrics] {
+    if (text.len() > limit) {
+      return false;
+    }
+  }
+  return t.gain.is_finite() && t.album_gain.is_finite();
+}
+
+// A flipped bit in a complete tag can give other fields. Each reader must
+// return, give bounded fields, and give a picture from the bytes of the
+// input. An update that succeeds must give the new title.
+function test_tag_mutations(): test.TestOutcome {
+  let fresh = tags.Tags { ...tags.none(), title: "new" };
+  let seed = 9029u32;
+  for file in mutation_fixtures() {
+    if (tags.read(file).empty() || tags.picture(file).len() == 0 && !wire.tag(file, 0, "RIFF")) {
+      return test.fail("a mutation fixture gives no tags");
+    }
+    for _ in 0..96 {
+      seed = seed * 1664525u32 + 1013904223u32;
+      let at = (seed >> 8) as i32 % file.len();
+      let changed = file.with(at, file[at] ^ 1u8 << (seed & 7u32) as u8);
+      if (!bounded(tags.read(changed), changed.len())) {
+        return test.fail("a mutated tag gives a field that is not bounded at byte " + at.to_string());
+      }
+      if (tags.picture(changed).len() > changed.len()) {
+        return test.fail("a mutated tag gives a picture larger than its input at byte " + at.to_string());
+      }
+      if let Some(out) = tags.retagged(changed, fresh) {
+        if (tags.read(out).title != "new") {
+          return test.fail("a mutated tag loses the new title at byte " + at.to_string());
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
 function test_retagged_length_bounds(): test.TestOutcome {
   let fresh = tags.Tags { ...tags.none(), title: "new" };
   let lyrics = joined([[0u8], bytes_of("eng"), [0u8], bytes_of("kept")]);
@@ -667,5 +727,6 @@ function main(): i32 {
   r = r.it("MP4 boxes retain their available fields", test_mp4_length_bounds);
   r = r.it("all incomplete tag prefixes return", test_tag_prefix_bounds);
   r = r.it("tag updates keep bounded prior fields", test_retagged_length_bounds);
+  r = r.it("seeded bit mutations give bounded tags and pictures", test_tag_mutations);
   return r.finish();
 }

@@ -1,0 +1,222 @@
+import "core/cmp";
+import "std/crypto";
+import "std/hex";
+import "std/string";
+
+@derive(cmp.Eq, cmp.Debug)
+pub enum RequestError { Syntax, Source, Key, Value, Limit, Signature, SecretKey }
+
+@derive(cmp.Eq, cmp.Debug)
+pub enum Fit { Contain, Cover, Fill }
+
+@derive(cmp.Eq, cmp.Debug)
+pub enum Format { Auto, Png, Jpeg, Webp, Qoi }
+
+pub struct Limits { max_width: i32, max_height: i32, max_pixels: i64, max_source_bytes: i32 }
+
+pub struct Transform { width: i32, height: i32, fit: Fit, format: Format, quality: i32 }
+
+pub struct Request { source: string, transform: Transform, canonical: string }
+
+const QUERY_KEYS: string[] = ["w", "h", "fit", "fmt", "q", "sig"];
+
+const DOMAIN: string = "fern-image-request-v1\n";
+
+const MIN_SECRET_BYTES: i32 = 32;
+
+const SOURCE_BYTES: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/";
+
+pub function default_limits(): Limits {
+  return Limits { max_width: 8192, max_height: 8192, max_pixels: 40000000i64, max_source_bytes: 1024 };
+}
+
+function fit_name(fit: Fit): string {
+  return match (fit) { Contain => "contain", Cover => "cover", Fill => "fill" };
+}
+
+pub function format_name(format: Format): string {
+  return match (format) { Auto => "auto", Png => "png", Jpeg => "jpeg", Webp => "webp", Qoi => "qoi" };
+}
+
+function parse_fit(text: string): Result[Fit, RequestError] {
+  return match (text) {
+    "contain" => Ok(Fit.Contain), "cover" => Ok(Fit.Cover), "fill" => Ok(Fit.Fill), _ => Err(RequestError.Value),
+  };
+}
+
+function parse_format(text: string): Result[Format, RequestError] {
+  return match (text) {
+    "auto" => Ok(Format.Auto), "png" => Ok(Format.Png), "jpeg" => Ok(Format.Jpeg),
+    "webp" => Ok(Format.Webp), "qoi" => Ok(Format.Qoi), _ => Err(RequestError.Value),
+  };
+}
+
+// One spelling for each number: ASCII digits, no sign and no leading zero.
+function parse_count(text: string): Result[i32, RequestError] {
+  let bytes = text.as_bytes();
+  if (bytes.len() == 0 || bytes.len() > 9 || bytes[0] == 48 && bytes.len() > 1) {
+    return Err(RequestError.Value);
+  }
+  let value = 0;
+  for b in bytes {
+    if (b < 48 || b > 57) {
+      return Err(RequestError.Value);
+    }
+    value = value * 10 + (b - 48) as i32;
+  }
+  return Ok(value);
+}
+
+// A source is a relative path of unreserved bytes. Each segment is a name,
+// so a source cannot climb out of the origin root or have two spellings.
+function check_source(source: string, limits: Limits): Result[void, RequestError] {
+  let bytes = source.as_bytes();
+  if (bytes.len() == 0 || bytes.len() > limits.max_source_bytes) {
+    return Err(RequestError.Source);
+  }
+  if (!source.contains_only(SOURCE_BYTES)) {
+    return Err(RequestError.Source);
+  }
+  for segment in source.split("/") {
+    if (segment == "" || segment == "." || segment == "..") {
+      return Err(RequestError.Source);
+    }
+  }
+  return Ok(());
+}
+
+function check_transform(t: Transform, limits: Limits): Result[void, RequestError] {
+  if (t.width < 1 || t.height < 1 || t.quality < 1 || t.quality > 100) {
+    return Err(RequestError.Value);
+  }
+  if (t.width > limits.max_width || t.height > limits.max_height || t.width as i64 * (t.height as i64) > limits.max_pixels) {
+    return Err(RequestError.Limit);
+  }
+  return Ok(());
+}
+
+pub function canonical(source: string, t: Transform): string {
+  return source + "?w=" + t.width.to_string() + "&h=" + t.height.to_string() + "&fit=" + fit_name(t.fit)
+    + "&fmt=" + format_name(t.format) + "&q=" + t.quality.to_string();
+}
+
+function mac(secret: [u8], canonical: string): u8[] {
+  return crypto.hmac_sha256(secret, (DOMAIN + canonical).as_bytes());
+}
+
+// The signed target of a transform. The secret must hold at least 32 bytes.
+pub function sign(source: string, t: Transform, secret: [u8], limits: Limits): Result[string, RequestError] {
+  if (secret.len() < MIN_SECRET_BYTES) {
+    return Err(RequestError.SecretKey);
+  }
+  check_source(source, limits)?;
+  check_transform(t, limits)?;
+  let text = canonical(source, t);
+  return Ok(text + "&sig=" + hex.encode(mac(secret, text)));
+}
+
+// The values of a query whose keys are QUERY_KEYS, each once and in order.
+function query_values(query: string): Result[string[], RequestError] {
+  let pairs = query.split("&");
+  if (pairs.len() != QUERY_KEYS.len()) {
+    return Err(RequestError.Key);
+  }
+  let values: string[] = [];
+  for i in 0..pairs.len() {
+    let Some(eq) = pairs[i].index_of("=") else {
+      return Err(RequestError.Syntax);
+    };
+    let (key, value) = pairs[i].split_at(eq);
+    if (key != QUERY_KEYS[i]) {
+      return Err(RequestError.Key);
+    }
+    values = values.append(value.split_at(1).1);
+  }
+  return Ok(values);
+}
+
+function transform_of(values: [string]): Result[Transform, RequestError] {
+  return Ok(Transform {
+    width: parse_count(values[0])?,
+    height: parse_count(values[1])?,
+    fit: parse_fit(values[2])?,
+    format: parse_format(values[3])?,
+    quality: parse_count(values[4])?,
+  });
+}
+
+// Only lowercase hexadecimal passes, so a signature has one spelling.
+function check_signature(secret: [u8], text: string, sig: string): Result[void, RequestError] {
+  let Ok(given) = hex.decode(sig) else {
+    return Err(RequestError.Signature);
+  };
+  if (sig != hex.encode(given) || !crypto.hmac_sha256_verify(secret, (DOMAIN + text).as_bytes(), given)) {
+    return Err(RequestError.Signature);
+  }
+  return Ok(());
+}
+
+// Accepts only the canonical target that `sign` makes: the keys in a fixed
+// order, each once, with one spelling for each value. The signature is
+// checked in constant time before the request is returned.
+pub function parse(target: string, secret: [u8], limits: Limits): Result[Request, RequestError] {
+  if (secret.len() < MIN_SECRET_BYTES) {
+    return Err(RequestError.SecretKey);
+  }
+  let Some(mark) = target.index_of("?") else {
+    return Err(RequestError.Syntax);
+  };
+  let (source, rest) = target.split_at(mark);
+  check_source(source, limits)?;
+  let values = query_values(rest.split_at(1).1)?;
+  let t = transform_of(values)?;
+  check_transform(t, limits)?;
+  let text = canonical(source, t);
+  check_signature(secret, text, values[5])?;
+  return Ok(Request { source: source, transform: t, canonical: text });
+}
+
+// True when an Accept media range names `media` with a nonzero weight.
+// A wildcard range does not select a format: only an explicit type does.
+function accepts(accept: string, media: string): boolean {
+  for range in accept.split(",") {
+    let params = range.split(";");
+    if (params[0].trim().to_ascii_lower() != media) {
+      continue;
+    }
+    let weight = true;
+    for i in 1..params.len() {
+      let p = params[i].trim();
+      if (p.to_ascii_lower().starts_with("q=")) {
+        weight = !p.split_at(2).1.trim_chars("0.").is_empty();
+      }
+    }
+    if (weight) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The output format of a request. An explicit format is kept. For `auto`,
+// WebP when the client names it, PNG when the image keeps alpha, else JPEG.
+pub function negotiate(format: Format, accept: string, alpha: boolean): Format {
+  if (format != Format.Auto) {
+    return format;
+  }
+  if (accepts(accept, "image/webp")) {
+    return Format.Webp;
+  }
+  return if (alpha) { Format.Png } else { Format.Jpeg };
+}
+
+// The Vary header of a response: only `auto` reads the Accept header.
+pub function vary(format: Format): string {
+  return if (format == Format.Auto) { "Accept" } else { "" };
+}
+
+// The cache key of a variant. It holds the negotiated format, so a key
+// never serves a variant that the Accept header of the request did not select.
+pub function cache_key(request: Request, output: Format): string {
+  return "v1/" + format_name(output) + "/" + request.canonical;
+}

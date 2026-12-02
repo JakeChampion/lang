@@ -15,7 +15,6 @@ This module is available under MPL-2.0. See `licenses/aac/NOTICE.txt`.
 // See licenses/aac/MPL-2.0.txt or https://mozilla.org/MPL/2.0/.
 
 import "std/audio/aac/bits";
-import "std/audio/aac/config";
 import "std/audio/aac/dsp";
 import "std/audio/aac/tables";
 import "std/audio/pcm";
@@ -66,8 +65,8 @@ function filter(input: [u8], reader: bits.Reader, short: boolean, resolution: i3
 
 // Read per-window TNS filters with the short and long block bounds.
 // fern-lint: allow cyclomatic-complexity
-pub function read(input: [u8], reader: bits.Reader, c: config.Config, short: boolean): Result[(bits.Reader, Filter[]), pcm.AudioError] {
-  if (!config.valid_frame(c)) {
+pub function read(input: [u8], reader: bits.Reader, grid: tables.Grid, short: boolean): Result[(bits.Reader, Filter[]), pcm.AudioError] {
+  if (!tables.valid(grid)) {
     return Err(pcm.Header);
   }
   let (b1, present) = bits.read(input, reader, 1)?;
@@ -76,7 +75,7 @@ pub function read(input: [u8], reader: bits.Reader, c: config.Config, short: boo
   if (present == 0u32) {
     return Ok((reader, filters));
   }
-  let bands = tables.bands(c.rate_index, c.frame_size, short);
+  let bands = tables.bands(grid, short);
   let windows = if (short) { 8 } else { 1 };
   for window in 0..windows {
     let (b2, count) = bits.read(input, reader, if (short) { 1 } else { 2 })?;
@@ -112,12 +111,13 @@ function apply_filter(own values: f32[], f: Filter, start: i32, end: i32): f32[]
 
 // Check filter spans before each forward or reverse spectral filter.
 // fern-lint: allow cyclomatic-complexity
-pub function apply(own values: f32[], filters: Filter[], c: config.Config, short: boolean, max_sfb: i32): Result[f32[], pcm.AudioError] {
-  if (!config.valid_frame(c) || values.len() < 1024) {
+pub function apply(own values: f32[], filters: Filter[], grid: tables.Grid, short: boolean, max_sfb: i32): Result[f32[], pcm.AudioError] {
+  if (!tables.valid(grid) || values.len() < grid.frame) {
     return Err(pcm.Header);
   }
-  let bands = tables.bands(c.rate_index, c.frame_size, short);
-  let limit = if (short) { tables.TNS_SHORT_BANDS[c.rate_index] } else { tables.TNS_LONG_BANDS[c.rate_index] };
+  let bands = tables.bands(grid, short);
+  let width = tables.window(grid, true);
+  let limit = if (short) { tables.TNS_SHORT_BANDS[grid.rate] } else { tables.TNS_LONG_BANDS[grid.rate] };
   limit = if (limit < max_sfb) { limit } else { max_sfb };
   for f in filters {
     if (f.window < 0 || f.window >= (if (short) { 8 } else { 1 }) || f.bottom < 0 || f.top < f.bottom || f.top >= bands.count || limit < 0 || limit >= bands.count) {
@@ -125,8 +125,8 @@ pub function apply(own values: f32[], filters: Filter[], c: config.Config, short
     }
     let bottom = if (f.bottom < limit) { f.bottom } else { limit };
     let top = if (f.top < limit) { f.top } else { limit };
-    let start = f.window * 128 + tables.BANDS[bands.start + bottom];
-    let end = f.window * 128 + tables.BANDS[bands.start + top];
+    let start = f.window * width + tables.BANDS[bands.start + bottom];
+    let end = f.window * width + tables.BANDS[bands.start + top];
     values = apply_filter(values, f, start, end);
   }
   return Ok(values);

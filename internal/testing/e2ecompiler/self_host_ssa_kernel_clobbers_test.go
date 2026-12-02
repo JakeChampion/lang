@@ -8,7 +8,23 @@ import (
 	"testing"
 )
 
-const ssaKernelClobbersProg = `function scan(s: string, a: i32, b: i32, c: i32): i32 {
+const ssaKernelClobbersProg = `const DIGITS: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8];
+function digits(s: string, a: i32, b: i32, c: i32): i32 {
+    let i: i32 = 0;
+    let runs: i32 = 0;
+    let acc: i32 = 0;
+    while (i < s.len()) {
+        let j: i32 = __scan_set(s, i, DIGITS);
+        runs = runs + 1;
+        acc = acc + (j - i) * a + b * runs - c;
+        i = j + 1;
+    }
+    return acc + runs;
+}
+function scan(s: string, a: i32, b: i32, c: i32): i32 {
     let i: i32 = 0;
     let runs: i32 = 0;
     let acc: i32 = 0;
@@ -76,6 +92,7 @@ function main(): i32 {
     if (sparse(s, 3, 5, 7) != 213) { return 6; }
     if (f != 171) { return 3; }
     if (g != 12572) { return 4; }
+    if (digits(s + "12" + s + "3", 3, 5, 7) + digits(t, 1, 2, 3) != 449) { return 7; }
     return ((f + g) & 63) + 64;
 }
 `
@@ -86,7 +103,8 @@ var ssaKernelLine = regexp.MustCompile(`(?m)^\s+\d+: v\d+ (\w+) cold=(\d+)$`)
 // that its text names. A value that lives across the kernel keeps one of the
 // other caller registers. scan has seven values that live across
 // __ascii_run, and five saved registers: three of the values had a frame
-// slot, and each pass of the loop read them from the frame.
+// slot, and each pass of the loop read them from the frame. The block form
+// of __scan_set, which digits calls, is a kernel as well.
 func TestSelfHostSSAKernelClobbers(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
@@ -98,6 +116,7 @@ func TestSelfHostSSAKernelClobbers(t *testing.T) {
 		"sparse": {"ascii_run"},
 		"fields": {"memchr", "rmemchr"},
 		"sums":   {"str_hash", "count_byte", "bsd_sum"},
+		"digits": {"scan_set"},
 	}
 	for fn, want := range kernels {
 		cmd := runX86_64Bin(cli.runner, cli.bin, "-target", "x86-64-linux", "-o", filepath.Join(t.TempDir(), "out"), src, cli.stdlib)

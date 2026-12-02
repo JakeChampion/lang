@@ -1,9 +1,10 @@
 # AAC-LC tables
 
-These fixed tables support AAC-LC spectral decoding and inverse transforms.
+These fixed tables support AAC-LC spectral decoding and inverse transforms for 1024-sample and 960-sample frames.
 The codebooks and band boundaries follow Symphonia v0.5.5 at `6d533f26150953a882a6a111ebd13f0abf7129d5`.
 Generated prefix tables preserve every codeword in the pinned reference.
-The band boundaries of 960-sample frames follow ISO/IEC 14496-3, 4.5.4.
+The band edges of a 960-sample frame are the 1024-sample edges below 960, then 960, as ISO/IEC 14496-3 gives them.
+The short-window edges of that frame end at 120 in the same way.
 Window and transform coefficients use binary32 values generated from their mathematical definitions.
 
 This module is available under MPL-2.0. See `licenses/aac/MPL-2.0.txt` and `licenses/aac/NOTICE.txt`.
@@ -2390,9 +2391,20 @@ pub const TNS_COEFFICIENTS: f32[] = [
 
 pub struct Bands { start: i32, count: i32 }
 
-// The band layout of a rate index, a frame of 1024 or 960 samples, and a window kind.
-pub function bands(rate: i32, frame: i32, short: boolean): Bands {
-  let index = rate + (if (short) { 13 } else { 0 }) + (if (frame == 960) { 26 } else { 0 });
+// The sampling rate index and the samples of one frame, 1024 or 960, select the band edges.
+pub struct Grid { rate: i32, frame: i32 }
+
+pub function valid(grid: Grid): boolean {
+  return grid.rate >= 0 && grid.rate < 13 && (grid.frame == 1024 || grid.frame == 960);
+}
+
+// The samples of one window: the frame, or one eighth of it for a short window.
+pub function window(grid: Grid, short: boolean): i32 {
+  return if (short) { grid.frame / 8 } else { grid.frame };
+}
+
+pub function bands(grid: Grid, short: boolean): Bands {
+  let index = grid.rate + (if (short) { 13 } else { 0 }) + (if (grid.frame == 960) { 26 } else { 0 });
   let start = BAND_START[index];
   return Bands { start: start, count: BAND_LENGTH[index] };
 }

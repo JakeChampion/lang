@@ -236,3 +236,42 @@ func TestSelfHostMteTaggedFree(t *testing.T) {
 		})
 	}
 }
+
+const mteGranuleSrc = `function main(): i32 {
+  unsafe {
+    let a: usize = __alloc(8);
+    let b: usize = __alloc(24);
+    let c: usize = __alloc(40);
+    __free(b, 24);
+    let d: usize = __alloc(32);
+    print("low bits " + ((a | b | c) & 15usize).to_string());
+    print(if (d == b) { "reused" } else { "fresh" });
+    return 0;
+  }
+}
+`
+
+// Under -harden on arm64-linux each block is a whole number of 16-byte
+// granules, the unit of a memory tag. Blocks of 8, 24 and 40 bytes from the
+// bump then start on a granule. A freed block of 24 bytes is a block of 32,
+// so the next allocation of 32 bytes takes it. The release build, with
+// blocks of whole words, is the control.
+func TestSelfHostMteGranuleBlocks(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	_, qemu := arm64Tooling(t)
+	for _, tc := range []struct{ profile, want string }{
+		{"release", "low bits 8\nfresh\n"},
+		{"-harden", "low bits 0\nreused\n"},
+	} {
+		t.Run(tc.profile, func(t *testing.T) {
+			var flags []string
+			if tc.profile != "release" {
+				flags = []string{tc.profile}
+			}
+			stdout, stderr, code := runRawFreeProbe(t, cli, qemu, "arm64-linux", mteGranuleSrc, flags...)
+			if code != 0 || stdout != tc.want {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want exit 0 and %q", code, stdout, stderr, tc.want)
+			}
+		})
+	}
+}

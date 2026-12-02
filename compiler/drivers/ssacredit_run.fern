@@ -77,6 +77,31 @@ function flow_checks(): void {
   expect(ssa.SFunc { ...f, blocks: [entry, left, right, merge, orphan] }, [2, 0], false, 2, "cycle or unreachable", 44);
 }
 
+// A large sparse graph takes the indexed path. The successors precede their
+// predecessors in storage and the final block has the largest signed ID.
+function sparse_chain(): void {
+  let blocks: ssa.SBlock[] = [];
+  for k in 0..40 {
+    let id = 2147483647 - 17 * k;
+    let preds: i32[] = [];
+    let ops: ssa.SInst[] = [];
+    if (k == 39) {
+      ops = [inst(ssa.PARAM, 0, [], 0, "")];
+    } else {
+      preds = [id - 17];
+    }
+    let term = if (k == 0) { ret(0) } else { br(id + 17) };
+    blocks = blocks.append(ssa.SBlock { id: id, preds: preds, insts: ops, term: term });
+  }
+  let f = ssa.SFunc { name: "sparse_chain", nparams: 1, nvals: 1, entry: blocks[39].id, takes_env: false, blocks: blocks };
+  expect(f, [0], false, 0, "certified", 45);
+  let duplicate = ssacredit.check(ssa.SFunc { ...f, blocks: blocks.append(blocks[39]) }, ssacredit.Boundary { params: [0], owned_result: false });
+  if (duplicate.status != 3 || duplicate.point != 40 || duplicate.message != "invalid or duplicate block ID") {
+    print(ssacredit.render(duplicate));
+    exit(46);
+  }
+}
+
 function loop_checks(): void {
   let entry = ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.PARAM, 0, [], 0, ""), inst(ssa.PARAM, 1, [], 1, ""), inst(ssa.CONST_INT, 2, [], 0, "")], term: br(17) };
   let header = ssa.SBlock { id: 17, preds: [7, 27], insts: [inst(ssa.PHI, 3, [0, 5], 0, "")], term: ssa.STerm { kind_tag: ssa.TERM_BRIF, value: 0, target: 0, t: 27, f: 37, cond: 1 } };
@@ -168,6 +193,7 @@ function main(): i32 {
   let mutated = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), "emitted_extra_release", 1, 1, bad, false)) { Ok(l) => l, Err(message) => { print(message); return 28; } };
   expect(mutated.func, [2], true, 1, "emitted_extra_release", 29);
   flow_checks();
+  sparse_chain();
   loop_checks();
   print("physical credit pilot: all controls agree\n");
   return 0;

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Freeze AAC-LC access units of 960 samples and their independent FFmpeg float PCM.
+"""Freeze 960-sample AAC-LC raw access units and their independent float PCM.
 
-No common encoder writes 960-sample AAC-LC. FFmpeg encodes 1024-sample frames
-with a cutoff below the first band where the 1024 and 960 band layouts differ.
-Each coded band then has the same span in both layouts, so the same access
-units are valid 960-sample frames. The script sets the frame length flag of
-the AudioSpecificConfig in an MP4 file, and FFmpeg decodes that file.
-Each vector also holds an M4A file of the same access units, with no edit list
-and 960 media ticks for each packet.
+No common encoder writes 960-sample AAC-LC frames. The FFmpeg encoder writes
+1024-sample frames. Their raw access units are also valid 960-sample access
+units when each section stays below the band count of the 960-sample table.
+A cutoff at 0.35 of the sampling rate keeps each section below the last band
+of a long and of a short window, where the two tables differ.
+Thus each case keeps the FFmpeg access units and sets `frameLengthFlag` in the
+AudioSpecificConfig. FFmpeg then decodes them from an MP4 file as 960-sample
+frames, and that PCM is the reference.
 """
-import struct
 import argparse
 import base64
 import hashlib
@@ -21,127 +21,100 @@ import tempfile
 import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
-AAC = runpy.run_path(str(ROOT / 'scripts/gen-aac-vectors.py'))
-TABLES = runpy.run_path(str(ROOT / 'scripts/gen-aac-tables.py'))
-LONG = ['96', '96', '64', '48', '48', '32', '24', '24', '16', '16', '16', '8', '8']
-SHORT = ['64', '64', '64', '48', '48', '48', '24', '24', '16', '16', '16', '8', '8']
-# name, rate, channels, signal, noise substitution, temporal noise shaping
-CASES = [('mono-96000', 96000, 1, 'tone', False, False),
-         ('mono-64000', 64000, 1, 'tone', False, False),
-         ('stereo-48000', 48000, 2, 'tone', False, False),
-         ('mono-32000', 32000, 1, 'tone', False, False),
-         ('mono-24000', 24000, 1, 'tone', False, False),
-         ('mono-16000', 16000, 1, 'tone', False, False),
-         ('mono-8000', 8000, 1, 'tone', False, False),
-         ('short-transients', 44100, 2, 'transient', False, True),
-         ('intensity-stereo', 44100, 2, 'correlated', False, False),
-         ('noise-substitution', 48000, 2, 'noise', True, True),
-         ('layout-6', 48000, 6, 'tone', False, False)]
+VECTORS = runpy.run_path(str(ROOT / 'scripts/gen-aac-vectors.py'))
+RATES = VECTORS['RATES']
+LAYOUTS = {1: 'mono', 2: 'stereo', 6: '5.1'}
+CONFIGS = {1: 1, 2: 2, 6: 6}
 
 
-def shared_limit(index, common):
-    """Return the first spectral line past the bands that both layouts share."""
-    limits = []
-    for table, other in [(TABLES['array'](common, f'SWB_OFFSET_{LONG[index]}K_LONG'), TABLES['OFFSETS_960'][LONG[index]]),
-                         (TABLES['array'](common, f'SWB_OFFSET_{SHORT[index]}K_SHORT'), TABLES['OFFSETS_120'][SHORT[index]])]:
-        same = 0
-        while same + 1 < min(len(table), len(other)) and table[same + 1] == other[same + 1]:
-            same += 1
-        limits.append(other[same] / table[-1])
-    return min(limits)
+def run(args):
+    subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-y', *args], check=True)
 
 
-def frames(stream):
+def packets(stream):
+    out = []
     at = 0
     while at < len(stream):
-        assert stream[at] == 255 and stream[at + 1] & 0xf6 == 0xf0 and stream[at + 1] & 1, 'unprotected ADTS'
-        assert stream[at + 6] & 3 == 0, 'one raw data block a frame'
+        assert stream[at] == 255 and stream[at + 1] & 1 == 1 and stream[at + 6] & 3 == 0
         size = (stream[at + 3] & 3) << 11 | stream[at + 4] << 3 | stream[at + 5] >> 5
-        yield stream[at + 7:at + size]
+        out.append(stream[at + 7:at + size])
         at += size
+    return out
 
 
-def short_frames(movie):
-    """Set the frame length flag of the AudioSpecificConfig in an MP4 file."""
-    data = bytearray(movie)
-    at = data.find(b'\x05\x80\x80\x80')
-    assert at >= 0 and data.find(b'\x05\x80\x80\x80', at + 1) < 0, 'one decoder-specific descriptor'
-    start = at + 5
-    config = bytes(data[start:start + data[at + 4]])
-    assert config[1] & 4 == 0
-    data[start + 1] |= 4
-    return bytes(data), bytes(data[start:start + data[at + 4]])
+def shaped(stream, shapes):
+    """Set the window_shape bit of the single-channel element of each frame.
+
+    The bit is bit 18 of the element, after its identifier, tag, global gain,
+    reserved bit and window sequence. It changes no other field of the syntax.
+    """
+    out = bytearray(stream)
+    at = 0
+    for shape in shapes:
+        assert out[at + 7] >> 5 == 0
+        size = (out[at + 3] & 3) << 11 | out[at + 4] << 3 | out[at + 5] >> 5
+        out[at + 9] = out[at + 9] & ~0x20 | shape << 5
+        at += size
+    assert at == len(out)
+    return bytes(out)
 
 
-def box(data, kind, start=0):
-    at = data.find(kind, start) - 4
-    assert at >= 0 and data.find(kind, at + 8) < 0, kind
-    return at
-
-
-def movie_960(movie, rate, packets):
-    """Set the frame length flag and give each packet 960 ticks of a clock at the sample rate."""
-    data = bytearray(short_frames(movie)[0])
-    stts = box(data, b'stts')
-    assert data[stts + 12:stts + 24] == struct.pack('>III', 1, packets, 1024)
-    data[stts + 20:stts + 24] = struct.pack('>I', 960)
-    mdhd = box(data, b'mdhd')
-    assert data[mdhd + 8] == 0 and struct.unpack('>I', data[mdhd + 20:mdhd + 24])[0] == rate
-    data[mdhd + 24:mdhd + 28] = struct.pack('>I', 960 * packets)
-    mvhd = box(data, b'mvhd')
-    scale = struct.unpack('>I', data[mvhd + 20:mvhd + 24])[0]
-    duration = (960 * packets * scale + rate // 2) // rate
-    data[mvhd + 24:mvhd + 28] = struct.pack('>I', duration)
-    tkhd = box(data, b'tkhd')
-    data[tkhd + 28:tkhd + 32] = struct.pack('>I', duration)
-    return bytes(data)
+def config(rate, channels, short):
+    value = 2 << 11 | RATES.index(rate) << 7 | CONFIGS[channels] << 3 | int(short) << 2
+    return bytes([value >> 8, value & 255])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
-    parser.add_argument('--source-dir', type=Path)
     args = parser.parse_args()
-    common = TABLES['reference']('common.rs', args.source_dir)
     version = subprocess.check_output(['ffmpeg', '-version'], text=True).splitlines()[0]
+    cases = [(f'mono-{rate}', rate, 1, 'tone', False, False, None) for rate in RATES]
+    # A long-start, a short and a short frame: Kaiser-Bessel, Kaiser-Bessel, sine.
+    cases += [(f'kbd-{rate}', rate, 1, 'tone', False, False, [1, 1, 0]) for rate in [96000, 48000, 8000]]
+    cases += [('short-transients', 44100, 2, 'transient', False, True, None),
+              ('intensity-stereo', 44100, 2, 'correlated', False, False, None),
+              ('noise-substitution', 48000, 2, 'noise', True, True, None),
+              ('layout-6', 48000, 6, 'tone', False, False, None)]
     binary = Path(shutil.which('ffmpeg')).resolve()
     text = '// Generated by scripts/gen-aac-960-vectors.py.\n'
     text += '// Independent encoder and decoder: ' + version + '\n'
     text += '// FFmpeg executable SHA-256: ' + hashlib.sha256(binary.read_bytes()).hexdigest() + '\n'
-    text += 'pub struct Vector { name: string, rate: i32, channels: i32, config: string, sizes: i32[], count: i32, bytes: string, movie: string, pcm: string }\n\n'
+    text += '// Each packet in `packets` has a two-byte big-endian length before it.\n'
+    text += 'pub struct Vector { name: string, rate: i32, channels: i32, config: string, count: i32, packets: string, pcm: string }\n\n'
     text += 'pub function vectors(): Vector[] {\n  return [\n'
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
-        for name, rate, channels, mode, pns, tns in CASES:
-            index = AAC['RATES'].index(rate)
-            cutoff = int(.8 * shared_limit(index, common) * rate / 2)
-            (temp / 'input.f32').write_bytes(AAC['signal'](channels, 4096, mode))
+        for name, rate, channels, mode, pns, tns, shapes in cases:
+            (temp / 'input.f32').write_bytes(VECTORS['signal'](channels, 2048 if channels == 1 else 4096, mode))
             bitrate = 24000 if name == 'intensity-stereo' else min(rate * channels * 2, 64000 * channels)
-            layout = {1: 'mono', 2: 'stereo', 6: '5.1'}[channels]
-            AAC['run'](['-f', 'f32le', '-ar', str(rate), '-ac', str(channels), '-channel_layout', layout, '-i', str(temp / 'input.f32'),
-                        '-c:a', 'aac', '-b:a', str(bitrate), '-cutoff', str(cutoff), '-aac_pns', str(int(pns)), '-aac_tns', str(int(tns)),
-                        '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-f', 'adts', str(temp / 'packet.aac')])
-            packets = list(frames((temp / 'packet.aac').read_bytes()))
-            AAC['run'](['-i', str(temp / 'packet.aac'), '-c', 'copy', '-fflags', '+bitexact', '-f', 'mp4', str(temp / 'long.m4a')])
-            movie, config = short_frames((temp / 'long.m4a').read_bytes())
-            (temp / 'short.m4a').write_bytes(movie)
-            AAC['run'](['-ignore_editlist', '1', '-i', str(temp / 'short.m4a'), '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'output.f32')])
+            run(['-f', 'f32le', '-ar', str(rate), '-ac', str(channels), '-channel_layout', LAYOUTS[channels], '-i', str(temp / 'input.f32'),
+                 '-c:a', 'aac', '-b:a', str(bitrate), '-cutoff', str(rate * 35 // 100), '-aac_pns', str(int(pns)), '-aac_tns', str(int(tns)),
+                 '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-f', 'adts', str(temp / 'packet.aac')])
+            if shapes:
+                (temp / 'packet.aac').write_bytes(shaped((temp / 'packet.aac').read_bytes(), shapes))
+            units = packets((temp / 'packet.aac').read_bytes())
+            run(['-i', str(temp / 'packet.aac'), '-c', 'copy', '-fflags', '+bitexact', '-f', 'mp4', str(temp / 'packet.m4a')])
+            movie = bytearray((temp / 'packet.m4a').read_bytes())
+            descriptor = b'\x05\x80\x80\x80\x02' + config(rate, channels, False)
+            assert movie.count(descriptor) == 1, name
+            at = movie.index(descriptor) + 5
+            movie[at:at + 2] = config(rate, channels, True)
+            (temp / 'packet.m4a').write_bytes(movie)
+            run(['-ignore_editlist', '1', '-i', str(temp / 'packet.m4a'), '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'output.f32')])
             pcm = (temp / 'output.f32').read_bytes()
-            assert len(pcm) == 4 * 960 * channels * len(packets), name
-            AAC['run'](['-i', str(temp / 'packet.aac'), '-c', 'copy', '-use_editlist', '0', '-fflags', '+bitexact', '-f', 'mp4', str(temp / 'plain.m4a')])
-            plain = movie_960((temp / 'plain.m4a').read_bytes(), rate, len(packets))
-            sizes = ', '.join(str(len(p)) for p in packets)
-            encoded = base64.b64encode(zlib.compress(b''.join(packets), 9)).decode()
+            assert len(pcm) == 4 * 960 * channels * len(units), (name, len(pcm), len(units))
+            joined = b''.join(len(unit).to_bytes(2, 'big') + unit for unit in units)
+            encoded = base64.b64encode(zlib.compress(joined, 9)).decode()
             reference = base64.b64encode(zlib.compress(pcm, 9)).decode()
-            text += (f'    Vector {{ name: "{name}", rate: {rate}, channels: {channels}, config: "{config.hex()}", '
-                     f'sizes: [{sizes}], count: {len(pcm) // 4}, bytes: "{encoded}", '
-                     f'movie: "{base64.b64encode(zlib.compress(plain, 9)).decode()}", pcm: "{reference}" }},\n')
-            print(name, 'cutoff', cutoff, 'packets', len(packets), 'PCM samples', len(pcm) // 4)
+            asc = config(rate, channels, True).hex()
+            text += f'    Vector {{ name: "{name}", rate: {rate}, channels: {channels}, config: "{asc}", count: {len(pcm) // 4}, packets: "{encoded}", pcm: "{reference}" }},\n'
+            print(name, 'packets', len(units), 'PCM samples', len(pcm) // 4)
     text += '  ];\n}\n'
     target = ROOT / 'tests/stdlib/aac_960_vectors.fern'
     if args.check:
         if not target.exists() or target.read_text() != text:
-            parser.exit(1, 'AAC 960-sample vectors are stale; run scripts/gen-aac-960-vectors.py\n')
+            parser.exit(1, 'AAC 960 vectors are stale; run scripts/gen-aac-960-vectors.py\n')
     else:
         target.write_text(text)
 

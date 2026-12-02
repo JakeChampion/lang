@@ -2,7 +2,7 @@
 
 This module reads MPEG-4 AudioSpecificConfig and ADTS frame boundaries.
 It identifies AAC-LC with 1024 or 960 samples per raw data block and declared channel layouts.
-An AudioSpecificConfig selects 960 samples with its frame length flag. ADTS frames always hold 1024.
+The `frameLengthFlag` of an AudioSpecificConfig selects 960 samples. An ADTS frame always holds 1024 samples per block.
 Unsupported profiles return an explicit error.
 
 Channel configuration 0 takes its layout from a program configuration element.
@@ -11,7 +11,8 @@ An ADTS stream holds it as the first element of the first raw data block.
 A later ADTS frame of configuration 0 has no layout of its own.
 `follows` gives that frame the layout of the current configuration.
 
-The front section can hold one single channel and one pair, and the side section can hold one pair.
+The front section can hold one single channel and two pairs, and the side section can hold one pair.
+The first front pair is front left and right. The second is front left and right of centre, as in configuration 7.
 The back section can hold one pair and one single channel, and the LFE section can hold one channel.
 Each element then has one WAVE speaker position, and output is in WAVE speaker order.
 Any other layout is unsupported.
@@ -27,6 +28,7 @@ This module is available under MPL-2.0. See `licenses/aac/NOTICE.txt`.
 // See licenses/aac/MPL-2.0.txt or https://mozilla.org/MPL/2.0/.
 
 import "std/audio/aac/bits";
+import "std/audio/aac/tables";
 import "std/audio/pcm";
 import "core/cmp";
 
@@ -84,6 +86,9 @@ pub function speakers(layout: [i32]): Result[i32[], pcm.AudioError] {
       }
     }
     let place = PLACES[layout[i] >> 4];
+    if (place == 0 && (used & 3) != 0) {
+      place = 6;
+    }
     if (place < 0) {
       return Err(pcm.Unsupported);
     }
@@ -128,8 +133,13 @@ function unplaced(object_type: i32, rate: i32): Result[Config, pcm.AudioError] {
 
 // Check that each field of a configuration agrees with its channel configuration or its layout.
 pub function canonical(c: Config): Result[Config, pcm.AudioError] {
-  let base = if (c.channel_config == 0) { programmed(c.object_type, c.sample_rate, c.layout)? } else { create(c.object_type, c.sample_rate, c.channel_config)? };
-  return Ok(Config { ...base, frame_size: if (c.frame_size == 960) { 960 } else { 1024 } });
+  if (c.frame_size != 1024 && c.frame_size != 960) {
+    return Err(pcm.Header);
+  }
+  if (c.channel_config == 0) {
+    return Ok(Config { ...programmed(c.object_type, c.sample_rate, c.layout)?, frame_size: c.frame_size });
+  }
+  return Ok(Config { ...create(c.object_type, c.sample_rate, c.channel_config)?, frame_size: c.frame_size });
 }
 
 // An ADTS frame of configuration 0 with no program configuration continues the current layout.
@@ -188,9 +198,8 @@ pub function program(input: [u8], at: bits.Reader): Result[(bits.Reader, i32[]),
   return Ok((bits.skip(input, b1, 8 * (comment as i32))?, found));
 }
 
-// The rate index and the frame size select a band layout of the tables.
-pub function valid_frame(c: Config): boolean {
-  return c.rate_index >= 0 && c.rate_index < SAMPLE_RATES.len() && (c.frame_size == 1024 || c.frame_size == 960);
+pub function grid(c: Config): tables.Grid {
+  return tables.Grid { rate: c.rate_index, frame: c.frame_size };
 }
 
 function frequency(input: [u8], reader: bits.Reader): Result[(bits.Reader, i32), pcm.AudioError] {
@@ -282,12 +291,12 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Config, pcm.AudioE
   if (core != 0u32 || extension != 0u32) {
     return Err(pcm.Unsupported);
   }
-  let frame_size = if (short != 0u32) { 960 } else { 1024 };
+  let frame = if (short != 0u32) { 960 } else { 1024 };
   if let Some(fixed) = config {
-    return sync_extension(input, b6, Config { ...fixed, frame_size: frame_size });
+    return sync_extension(input, b6, Config { ...fixed, frame_size: frame });
   }
   let (b7, layout) = program(input, b6)?;
-  return sync_extension(input, b7, Config { ...programmed(profile, rate, layout)?, frame_size: frame_size });
+  return sync_extension(input, b7, Config { ...programmed(profile, rate, layout)?, frame_size: frame });
 }
 
 // Validate transport lengths and channel fields before returning the frame boundary.
