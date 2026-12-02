@@ -364,6 +364,12 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				}
 				compare(linked, query)
 				compare(filepath.Join(linked, "sub"), query)
+				for _, dir := range []string{repo, filepath.Join(repo, "sub"), linked, filepath.Join(linked, "sub")} {
+					compare(dir, "rev-parse --git-path")
+					compare(dir, "rev-parse --git-path HEAD --git-path config.lock --git-path refs/heads/x --git-path refs/worktree/x")
+					compare(dir, "rev-parse --git-path info/sparse-checkout --git-path logs/HEAD --git-path logs/refs/heads/x")
+					compare(dir, "rev-parse --path-format=absolute --git-path missing/a --path-format=relative --git-path objects/pack")
+				}
 				compare(repo, "rev-parse --path-format")
 				compare(repo, "rev-parse --path-format relative")
 				compare(repo, "rev-parse --path-format=unexpected")
