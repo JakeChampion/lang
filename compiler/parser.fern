@@ -16082,27 +16082,19 @@ function settle_fns_of(decls: ast.FuncDecl[]): SettleFns {
   return SettleFns { decls: decls, index: util.name_index(names) };
 }
 
-function settle_param_type_names(f: ast.FuncDecl): string[] {
-  let out: string[] = [];
-  for pi in 0..f.params.len() {
-    out = out.append(f.params[pi].type_name);
-  }
-  return out;
-}
-
-function settle_param_types(fns: SettleFns, name: string): string[] {
+function settle_call_params(fns: SettleFns, name: string): ast.ParamDecl[] {
   let i = fns.index.chain(name);
   while (i >= 0) {
     let f = fns.decls[i];
     if (f.name == name && f.receiver_name.len() == 0) {
-      return settle_param_type_names(f);
+      return f.params;
     }
     i = fns.index.next[i];
   }
   return [];
 }
 
-function settle_method_param_types(fns: SettleFns, recv_type: string, name: string): string[] {
+function settle_method_params(fns: SettleFns, recv_type: string, name: string): ast.ParamDecl[] {
   if (recv_type.len() == 0) {
     return [];
   }
@@ -16110,7 +16102,7 @@ function settle_method_param_types(fns: SettleFns, recv_type: string, name: stri
   while (i >= 0) {
     let f = fns.decls[i];
     if (f.name == name && f.receiver_type == recv_type) {
-      return settle_param_type_names(f);
+      return f.params;
     }
     i = fns.index.next[i];
   }
@@ -16169,30 +16161,30 @@ function settle_expr(e: ast.Expr, locals: SettleLocals, fns: SettleFns, structs:
       return ast.ExprUnary(ast.rebuild_unary(u, settle_expr(u.operand, locals, fns, structs), u.line, u.col, u.ty));
     },
     ast.ExprCall(c) => {
-      let ptypes: string[] = [];
+      let params: ast.ParamDecl[] = [];
       match (c.callee) {
         ast.ExprIdent(id) => {
-          ptypes = settle_param_types(fns, id.name);
+          params = settle_call_params(fns, id.name);
         },
         ast.ExprFieldAccess(mfa) => {
           match (mfa.obj) {
             ast.ExprIdent(rid) => {
-              ptypes = settle_method_param_types(fns, settle_local_type(locals, rid.name), mfa.field);
+              params = settle_method_params(fns, settle_local_type(locals, rid.name), mfa.field);
             },
             _ => {
-              ptypes = [];
+              params = [];
             }
           }
         },
         _ => {
-          ptypes = [];
+          params = [];
         }
       }
       let args: ast.Expr[] = [];
       for ai in 0..c.args.len() {
         let arg = settle_expr(c.args[ai], locals, fns, structs);
-        if (ai < ptypes.len()) {
-          arg = settle_to_name(arg, ptypes[ai]);
+        if (ai < params.len()) {
+          arg = settle_to_name(arg, params[ai].type_name);
         }
         args = args.append(arg);
       }
