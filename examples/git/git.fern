@@ -382,6 +382,35 @@ function hash_stdin_paths(a: HashArgs, repo: refs.Repo[]): i32 {
   }
 }
 
+// For a small regular file Git reads exactly its stat size from the current offset.
+function hash_stdin_bytes(input: Reader, failed: string): Result[u8[], string] {
+  if let Ok(info) = input.stat() {
+    if (info.is_file && info.size >= 0 && info.size <= 32768) {
+      let bytes: u8[] = [];
+      while (bytes.len() < info.size as i32) {
+        let chunk = match (input.read_chunk_bytes(info.size as i32 - bytes.len())) {
+          Ok(data) => data,
+          Err(e) => {
+            let reason = if (errno.of(e) == errno.EBADF) { "Bad file descriptor" } else { why(e) };
+            eprint("error: read error while indexing <unknown>: " + reason);
+            return Err(failed);
+          },
+        };
+        if (chunk.len() == 0) {
+          eprint("error: short read while indexing <unknown>");
+          return Err(failed);
+        }
+        bytes = bytes.concat(chunk);
+      }
+      return Ok(bytes);
+    }
+  }
+  return match (io.read_all_bytes(input)) {
+    Ok(bytes) => Ok(bytes),
+    Err(e) => Err(if (errno.of(e) == errno.EISDIR) { failed } else { "unable to read the standard input: " + e.message() }),
+  };
+}
+
 function hash_object(argv: string[]): i32 {
   let a = match (hash_args(argv)) {
     Ok(args) => args,
@@ -413,15 +442,17 @@ function hash_object(argv: string[]): i32 {
     if (!objects.is_kind(a.kind)) {
       return fatal("invalid object type \"" + a.kind + "\"");
     }
-    let body = match (io.read_all_stdin_bytes()) {
+    let input = stdin();
+    let failed = if (a.write) { "Unable to add (null) to database" } else { "Unable to hash (null)" };
+    let result = hash_stdin_bytes(input, failed);
+    let closed = input.close();
+    let body = match (result) {
       Ok(bytes) => bytes,
-      Err(e) => {
-        if (errno.of(e) == errno.EISDIR) {
-          return fatal(if (a.write) { "Unable to add (null) to database" } else { "Unable to hash (null)" });
-        }
-        return fatal("unable to read the standard input: " + e.message());
-      },
+      Err(message) => { return fatal(message); },
     };
+    if let Err(e) = closed {
+      return fatal("unable to read the standard input: " + e.message());
+    }
     let status = hash_one(a, repo, body);
     if (status != 0) {
       return status;

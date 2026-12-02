@@ -555,6 +555,30 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 				}
 			}
+			t.Run("hash-object short regular stdin", func(t *testing.T) {
+				f, err := os.Open(filepath.Join(top, "a.txt"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer f.Close()
+				var want []byte
+				for _, tool := range []gitTool{oracle, port} {
+					if _, err := f.Seek(1, io.SeekStart); err != nil {
+						t.Fatal(err)
+					}
+					cmd := tool.cmd("hash-object", "--stdin")
+					cmd.Dir, cmd.Stdin = top, f
+					output, err := cmd.CombinedOutput()
+					if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 128 {
+						t.Fatalf("%s: %v (%s)", tool.name, err, output)
+					}
+					if want == nil {
+						want = output
+					} else if !bytes.Equal(want, output) {
+						t.Errorf("got %q, want %q", output, want)
+					}
+				}
+			})
 			t.Run("hash-object directory stdin", func(t *testing.T) {
 				input, err := os.Open(top)
 				if err != nil {
