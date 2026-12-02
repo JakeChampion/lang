@@ -1671,7 +1671,23 @@ function search_inverted_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: 
     c = advance(c, end);
     g = step_line(p, re, h, name, s, start, end, c.ln, yes, g);
   }
-  return finish_lines(p, h, name, s, g, s.text.len());
+  // The cursor has passed the next excluded region before the search emits
+  // selected lines in the preceding gap. Adjacent excluded regions produce
+  // no gap, so their context is delivered with the following gap.
+  if (g.stopped && k < rs.len()) {
+    if (c.start > rs[k]) {
+      let end = rs[k + 1];
+      k += 2;
+      while (k < rs.len() && rs[k] == end) {
+        end = rs[k + 1];
+        k += 2;
+      }
+    }
+    if (k < rs.len()) {
+      return finish_lines(p, h, name, s, g, rs[k + 1]);
+    }
+  }
+  return finish_lines(p, h, name, s, g, s.end);
 }
 
 // The multiline summary printer counts the lines between matches in its
