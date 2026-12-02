@@ -2690,11 +2690,14 @@ function is_word_at(re: Bre, text: Input, k: i32, lo: i32, hi: i32, from: i32): 
 // A newline that the match reads puts glibc in its newline context, also
 // without newline_anchor. A newline before `start` counts only with it.
 function bol_holds(re: Bre, text: Input, pos: i32, lo: i32, start: i32): boolean {
-  if (pos == lo) {
-    return true;
-  }
-  let b = text.at(pos - 1) as i32;
-  return re.newline_anchor && b == re.anchor_byte || re.read_nl && pos > start && b == 10;
+  return bol_in_context(re, text, pos, lo) || re.read_nl && pos > start && text.at(pos - 1) as i32 == 10;
+}
+
+// bol_in_context tells whether ^ holds in the context of the text alone.
+// glibc uses only this context from the start of a group to the end of a
+// backreference to it, and so refuses there a ^ after a read newline.
+function bol_in_context(re: Bre, text: Input, pos: i32, lo: i32): boolean {
+  return pos == lo || re.newline_anchor && text.at(pos - 1) as i32 == re.anchor_byte;
 }
 
 function eol_holds(re: Bre, text: Input, pos: i32, hi: i32): boolean {
@@ -2741,12 +2744,16 @@ function byte_matches(re: Bre, in: Inst, b: i32): boolean {
 // `tail` is the halt key of the path: 0 when no anchor comes after the last
 // byte that the path reads, else 1 more than the pc of the first such anchor.
 // glibc gives each such anchor its own end node, in the order of the regex.
-function step(m0: M, pc0: i32, pos0: i32, zw0: boolean, tail0: i32): (boolean, M) {
+// `nl` is the last position where a ^ holds only after a newline that the
+// path reads, else -1. `ref_end` is the end of the last backreference, else -1.
+function step(m0: M, pc0: i32, pos0: i32, zw0: boolean, tail0: i32, nl0: i32, ref_end0: i32): (boolean, M) {
   let m = m0;
   let pc = pc0;
   let pos = pos0;
   let zw = zw0;
   let tail = tail0;
+  let nl = nl0;
+  let ref_end = ref_end0;
   while (true) {
     let in = m.re.insts[pc];
     if (in.op == op_char()) {
@@ -2789,6 +2796,12 @@ function step(m0: M, pc0: i32, pos0: i32, zw0: boolean, tail0: i32): (boolean, M
       if (!bol_holds(m.re, m.text, pos, m.lo, m.start)) {
         return (false, m);
       }
+      if (!bol_in_context(m.re, m.text, pos, m.lo)) {
+        if (pos == ref_end) {
+          return (false, m);
+        }
+        nl = pos;
+      }
       if (tail == 0) {
         tail = pc + 1;
       }
@@ -2829,7 +2842,7 @@ function step(m0: M, pc0: i32, pos0: i32, zw0: boolean, tail0: i32): (boolean, M
     if (in.op == op_backref()) {
       let s = m.caps[(in.a - 1) * 2];
       let e = m.caps[(in.a - 1) * 2 + 1];
-      if (s < 0 || e < 0) {
+      if (s < 0 || e < 0 || nl >= s) {
         return (false, m);
       }
       let n = e - s;
@@ -2839,27 +2852,28 @@ function step(m0: M, pc0: i32, pos0: i32, zw0: boolean, tail0: i32): (boolean, M
       }
       pc += 1;
       pos = to;
+      ref_end = to;
       if (n > 0) {
         zw = false;
         tail = 0;
       }
       continue;
     }
-    return branch(m, pc, pos, in, zw, tail);
+    return branch(m, pc, pos, in, zw, tail, nl, ref_end);
   }
 }
 
-function branch(m0: M, pc: i32, pos: i32, in: Inst, zw: boolean, tail: i32): (boolean, M) {
+function branch(m0: M, pc: i32, pos: i32, in: Inst, zw: boolean, tail: i32, nl: i32, ref_end: i32): (boolean, M) {
   if (in.op == op_split()) {
-    let r: (boolean, M) = step(m0, in.a, pos, zw, tail);
+    let r: (boolean, M) = step(m0, in.a, pos, zw, tail, nl, ref_end);
     if (r.0) {
       return r;
     }
-    return step(r.1, in.b, pos, zw, tail);
+    return step(r.1, in.b, pos, zw, tail, nl, ref_end);
   }
   if (in.op == op_save()) {
     let old = m0.caps;
-    let r2: (boolean, M) = step(M { ...m0, caps: regs_at_save(slice_i32(old, 0, old.len()), in, pos, m0.re.ngroups) }, pc + 1, pos, zw, tail);
+    let r2: (boolean, M) = step(M { ...m0, caps: regs_at_save(slice_i32(old, 0, old.len()), in, pos, m0.re.ngroups) }, pc + 1, pos, zw, tail, nl, ref_end);
     if (r2.0) {
       return r2;
     }
@@ -2867,7 +2881,7 @@ function branch(m0: M, pc: i32, pos: i32, in: Inst, zw: boolean, tail: i32): (bo
   }
   if (in.op == op_mark()) {
     let oldm = m0.marks[in.a];
-    let r3: (boolean, M) = step(M { ...m0, marks: m0.marks.with(in.a, pos) }, pc + 1, pos, zw, tail);
+    let r3: (boolean, M) = step(M { ...m0, marks: m0.marks.with(in.a, pos) }, pc + 1, pos, zw, tail, nl, ref_end);
     if (r3.0) {
       return r3;
     }
@@ -4053,7 +4067,7 @@ function exec_backtrack(re: Bre, text: Input, start: i32, lo: i32, hi: i32, regs
 function exec_backtrack_to(re: Bre, text: Input, start: i32, end: i32, lo: i32, hi: i32, regs: boolean, want: i32, from: i32): BreMatch {
   let no: i32[] = [];
   let m = M { text: text, lo: lo, hi: hi, start: start, from: from, re: re, target: end, regs: regs, want: want, caps: fresh_caps(re.ngroups * 4), marks: fresh_caps(re.nmarks), have_zw: false, zw_caps: no };
-  let r: (boolean, M) = step(m, 0, start, false, 0);
+  let r: (boolean, M) = step(m, 0, start, false, 0, -1, -1);
   if (r.0) {
     return caps_to_match(r.1.caps, re, start, end);
   }

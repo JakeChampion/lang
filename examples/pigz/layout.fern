@@ -604,11 +604,11 @@ pub function lazy_forget(own l: Lazy, at: i64): Lazy {
   return forget(l, at);
 }
 
-// The bytes of `l` from `from` to `to`.
-pub function lazy_bytes(l: Lazy, from: i64, to: i64): u8[] {
+// The bytes of `l` from `from` to `to`, then `room` bytes for the caller.
+pub function lazy_bytes(l: Lazy, from: i64, to: i64, room: i32): u8[] {
   let at = (from - l.base) as i32;
   let n = (to - from) as i32;
-  return __bytes_into(__alloc_u8(n), 0, l.buf, at, n);
+  return __bytes_into(__alloc_u8(n + room), 0, l.buf, at, n);
 }
 
 // The deflate data of the jobs of parallel_compress in data[start:end], one for
