@@ -45,6 +45,26 @@ def fixtures():
                     yield pattern, Descriptor(width, height, channels, color), raw
 
     yield portrait_fixture()
+    yield from thin_line_art()
+
+
+def thin_line_art():
+    # The two scan orders traverse the same drawing: long transparent runs
+    # interrupted by a dashed line, including a partially covered edge.
+    background = bytes((19, 47, 83, 0))
+    ink = bytes((242, 232, 210, 255))
+    edge = bytes((242, 232, 210, 96))
+    for width, height in ((193, 2), (2, 193)):
+        raw = bytearray()
+        for y in range(height):
+            for x in range(width):
+                along, across = (x, y) if width > height else (y, x)
+                if along % 67 < 3:
+                    raw.extend(ink if across == 0 else edge)
+                else:
+                    raw.extend(background)
+        yield f"line-art-{width}x{height}", Descriptor(width, height, 4, 0), bytes(raw)
+
 
 
 def portrait_fixture():

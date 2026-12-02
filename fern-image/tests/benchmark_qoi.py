@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import time
 
-from qualify_qoi import Descriptor, PORTRAIT, REFERENCE_REVISION, REFERENCE_SHA256, portrait_fixture
+from qualify_qoi import Descriptor, PORTRAIT, REFERENCE_REVISION, REFERENCE_SHA256, portrait_fixture, thin_line_art
 
 
 def digest(path):
@@ -70,6 +70,7 @@ def fixtures(side):
                 yield f"{channels}-{color}-{pattern}", Descriptor(side, side, channels, color), raw
 
     yield portrait_fixture()
+    yield from thin_line_art()
 
 
 def trial_order(fixture_index, mode_index, trials):
