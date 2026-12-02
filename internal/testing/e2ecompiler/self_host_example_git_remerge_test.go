@@ -1087,8 +1087,13 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
 	g.write(".git/info/attributes", "file.txt text ident\n")
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
+	// A filter with no driver in the configuration does nothing. The
+	// port has no long-running filter process.
 	g.write(".git/info/attributes", "file.txt text filter=custom\n")
+	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
+	g.git("config", "filter.custom.process", "custom-filter")
 	refuse("merge.renormalize", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
+	g.git("config", "--remove-section", "filter.custom")
 }
 
 func TestSelfHostExampleGitRemergeText(t *testing.T) {
@@ -1258,6 +1263,71 @@ func TestSelfHostExampleGitRemergeRootAttributes(t *testing.T) {
 				for _, m := range merges {
 					gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", m)
 				}
+			}
+		})
+	}
+}
+
+// TestSelfHostExampleGitRemergeFilter compares `merge.renormalize` with
+// git when the path has a `filter` attribute. git runs the smudge command
+// and then the clean command on each blob. A smudge filter also gets the
+// CRLF of the worktree.
+func TestSelfHostExampleGitRemergeFilter(t *testing.T) {
+	oracle := gitOracle(t)
+	cli := buildSelfHostCLI(t)
+	for _, run := range gitRuns() {
+		t.Run(run.target+"-"+run.format, func(t *testing.T) {
+			port := gitPort(t, cli, run.target)
+			dir := t.TempDir()
+			gitInit(t, oracle, dir, run)
+			g := &gitRemergeRepo{t: t, oracle: oracle, dir: dir, when: 1700000000}
+			g.write("f.txt", "a\nb\nc\n")
+			g.write("m.txt", "x\ny\n")
+			g.commit("base")
+			g.git("tag", "base")
+			g.scenario("filter", "base", func() {
+				g.write("f.txt", "left\nb\nc\n")
+				g.write("m.txt", "X\nY\n")
+			}, func() {
+				g.write("f.txt", "A\nB\nRIGHT\n")
+				g.git("rm", "-q", "m.txt")
+			}, func() {
+				g.write("f.txt", "left\nb\nright\n")
+			})
+			g.git("config", "merge.renormalize", "true")
+			config := filepath.Join(dir, ".git", "config")
+			base, err := os.ReadFile(config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range []struct{ attrs, config string }{
+				{"*.txt filter=low", "[filter \"low\"]\n\tclean = tr A-Z a-z\n"},
+				{"*.txt filter=low", "[filter \"low\"]\n\tclean = false\n"},
+				{"*.txt filter=low", "[filter \"low\"]\n\tclean = no-such-filter\n"},
+				{"*.txt filter=low", "[filter \"low\"]\n\tclean = echo %f %% %x >&2; cat\n"},
+				{"*.txt filter=low", "[filter \"low\"]\n\tsmudge = sed s/^/S/\n\tclean = sed s/^S//\n"},
+				{"*.txt filter=low", "[filter \"low\"]\n\tclean = tr A-Z a-z\n[filter \"other\"]\n\tclean = false\n"},
+				{"*.txt filter=other", "[filter \"low\"]\n\tclean = false\n"},
+				// With `required`, a failed or missing command stops git.
+				{"*.txt filter=low", "[filter \"low\"]\n\tclean = exit 3\n\trequired\n"},
+				{"*.txt filter=low", "[filter \"low\"]\n\tsmudge = cat\n\tclean = exit 3\n\trequired = yes\n"},
+				{"*.txt filter=low", "[filter \"low\"]\n\tsmudge = false\n\trequired = true\n"},
+				{"*.txt filter=low", "[filter \"low\"]\n\tclean = cat\n\trequired = maybe\n"},
+				{"*.txt filter=low", "[filter \"low\"]\n\tclean\n"},
+				// A smudge filter sees the CRLF of the worktree. An empty
+				// smudge command does not run, but it selects the CRLF.
+				{"*.txt filter=low", "[core]\n\tautocrlf = true\n[filter \"low\"]\n\tsmudge = tr '\\\\r' R\n"},
+				{"*.txt filter=low", "[core]\n\tautocrlf = input\n[filter \"low\"]\n\tsmudge = tr '\\\\r' R\n"},
+				{"*.txt filter=low", "[core]\n\tautocrlf = true\n[filter \"low\"]\n\tsmudge =\n\tclean = tr '\\\\r' R\n"},
+				{"*.txt filter=low", "[core]\n\tautocrlf = true\n[filter \"low\"]\n\tclean = tr '\\\\r' R\n"},
+				{"*.txt filter=low text", "[core]\n\teol = crlf\n[filter \"low\"]\n\tsmudge = tr '\\\\r' R\n"},
+				{"*.txt filter=low text", "[filter \"low\"]\n\tsmudge = tr '\\\\r' R\n"},
+				{"*.txt filter=low text=auto eol=crlf", "[filter \"low\"]\n\tsmudge = tr '\\\\r' R\n"},
+				{"*.txt filter=low eol=crlf ident", "[filter \"low\"]\n\tsmudge = tr '\\\\r' R\n"},
+			} {
+				g.write(".git/info/attributes", c.attrs+"\n")
+				g.write(".git/config", string(base)+c.config)
+				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "filter-1")
 			}
 		})
 	}

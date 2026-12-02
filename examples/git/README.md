@@ -387,9 +387,13 @@ With git 2.43, these settings, messages and merges are also different:
   paths. A worktree-specific gitdir setting overrides the shared one.
   The second part is
   `merge.renormalize` for a three-way blob merge or a modify/delete
-  comparison when the path has a `filter` or a nondefault working-tree encoding.
+  comparison when the path has a nondefault working-tree encoding, or a
+  `filter` whose driver has a `process` command.
   When the merge has a root `.gitattributes`, the port reads it before the
-  file of the worktree, as git does. A `text`, `crlf` or `eol`
+  file of the worktree, as git does. A filter driver with `smudge` and
+  `clean` commands runs as in git: the smudge command and then the clean
+  command for each blob, with `required`. A smudge command also gets the
+  CRLF of the worktree. A `text`, `crlf` or `eol`
   value that git does not know is unspecified, as in git. With no
   conversion attributes for the path and automatic CRLF conversion
   disabled, the port uses the original blob bytes. Explicit text conversion (`text`, legacy `crlf` or

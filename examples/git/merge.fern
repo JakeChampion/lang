@@ -33,12 +33,17 @@ import "./walk";
 // its directory with no conflict. `default_driver` is `merge.default`,
 // and `drivers` holds the drivers of the configuration by name.
 // With a `verbosity` of 5 or more, the messages of an inner merge are kept. `abbrev` is the least length of a short name.
-// `attrs` holds the attributes, or nothing.
-pub struct Options { repo: Option[refs.Repo], style: i32, algo: linediff.Options, renames: boolean, renormalize: boolean, autocrlf: boolean, patch_headers: boolean, dir_renames: boolean, dir_moves: boolean, rename_limit: i64, default_driver: string, driver_error: Option[(string, string)], drivers: Map[string, Driver], verbosity: i32, abbrev: i32, attrs: attr.Attrs[] }
+// `attrs` holds the attributes, or nothing. `filters` holds the filter
+// drivers by name. `autocrlf_input` is true for `core.autocrlf=input`, and
+// `eol_crlf` is true when a `text` file gets CRLF in the worktree.
+pub struct Options { repo: Option[refs.Repo], style: i32, algo: linediff.Options, renames: boolean, renormalize: boolean, autocrlf: boolean, autocrlf_input: boolean, eol_crlf: boolean, filters: Map[string, Filter], filter_error: Option[(string, string)], patch_headers: boolean, dir_renames: boolean, dir_moves: boolean, rename_limit: i64, default_driver: string, driver_error: Option[(string, string)], drivers: Map[string, Driver], verbosity: i32, abbrev: i32, attrs: attr.Attrs[] }
 
 // A merge driver of the configuration (`merge.NAME.*`). `command` is
 // `merge.NAME.driver`, and `recursive` names the driver of an inner merge.
 pub struct Driver { command: Option[string], recursive: string }
+
+// A filter driver of the configuration (`filter.NAME.*`).
+pub struct Filter { clean: Option[string], smudge: Option[string], process: Option[string], required: boolean }
 
 // The text of a gap: a part of a merge that the port does not have.
 function gap(what: string): string {
@@ -47,7 +52,7 @@ function gap(what: string): string {
 
 // The settings of git with no configuration.
 pub function defaults(): Options {
-  return Options { repo: None, style: linediff.STYLE_MERGE, algo: linediff.Options { algorithm: linediff.HISTOGRAM, minimal: false, indent_heuristic: false }, renames: true, renormalize: false, autocrlf: false, patch_headers: true, dir_renames: true, dir_moves: false, rename_limit: 7000, default_driver: "", driver_error: None, drivers: Map { }, verbosity: 2, abbrev: 7, attrs: [] };
+  return Options { repo: None, style: linediff.STYLE_MERGE, algo: linediff.Options { algorithm: linediff.HISTOGRAM, minimal: false, indent_heuristic: false }, renames: true, renormalize: false, autocrlf: false, autocrlf_input: false, eol_crlf: false, filters: Map { }, filter_error: None, patch_headers: true, dir_renames: true, dir_moves: false, rename_limit: 7000, default_driver: "", driver_error: None, drivers: Map { }, verbosity: 2, abbrev: 7, attrs: [] };
 }
 
 // The settings of a merge from the configuration, or the message of git
@@ -86,8 +91,13 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
     }
   }
   for e in last_entry(c, "core.autocrlf") {
-    o = Options { ...o, autocrlf: e.maybe_bool() != 0 };
+    o = Options { ...o, autocrlf: e.maybe_bool() != 0, autocrlf_input: !e.bare && e.value.to_ascii_lower() == "input" };
   }
+  let core_eol_crlf = false;
+  for e in last_entry(c, "core.eol") {
+    core_eol_crlf = !e.bare && e.value.to_ascii_lower() == "crlf";
+  }
+  o = Options { ...o, eol_crlf: if (o.autocrlf) { !o.autocrlf_input } else { core_eol_crlf } };
   for e in last_entry(c, "merge.renormalize") {
     let b = e.maybe_bool();
     if (b < 0) {
@@ -163,6 +173,33 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
     // Git reads the driver settings only when a blob merge selects a driver.
     if (e.bare && needs_value && o.driver_error.is_none()) {
       o = Options { ...o, driver_error: Some(("error: " + config.missing_value(e), c.bad(e))) };
+    }
+    // Git reads the filter settings at the first conversion of a merge
+    // with `merge.renormalize`.
+    if (e.name.starts_with("filter.") && last > 7) {
+      let name = objects.part(e.name, 7, last);
+      let key = objects.part(e.name, last + 1, e.name.len());
+      let f = o.filters.get_or(name, Filter { clean: None, smudge: None, process: None, required: false });
+      if (key == "clean" || key == "smudge" || key == "process") {
+        if (e.bare) {
+          if (o.filter_error.is_none()) {
+            o = Options { ...o, filter_error: Some(("error: " + config.missing_value(e) + "\n", c.bad(e))) };
+          }
+        } else if (key == "clean") {
+          f = Filter { ...f, clean: Some(e.value) };
+        } else if (key == "smudge") {
+          f = Filter { ...f, smudge: Some(e.value) };
+        } else {
+          f = Filter { ...f, process: Some(e.value) };
+        }
+      } else if (key == "required") {
+        let b = e.maybe_bool();
+        if (b < 0 && o.filter_error.is_none()) {
+          o = Options { ...o, filter_error: Some(("", "bad boolean config value '" + e.value + "' for '" + e.name + "'")) };
+        }
+        f = Filter { ...f, required: b == 1 };
+      }
+      o = Options { ...o, filters: o.filters.insert(name, f) };
     }
     if (is_driver) {
       let name = objects.part(e.name, 6, last);
@@ -798,9 +835,15 @@ function driver_command(format: string, files: string[], marker: i32, path: stri
 // A new file `.merge_file_XXXXXX` in the current directory with the
 // content `data`, as `mkstemp` of git makes it, or "".
 function merge_file(data: u8[]): string {
+  return temp_file("", data);
+}
+
+// A new file `.merge_file_XXXXXX` with the content `data`, after the
+// prefix `dir`, or "".
+function temp_file(dir: string, data: u8[]): string {
   let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   for tries in 0..64 {
-    let name = ".merge_file_";
+    let name = dir + ".merge_file_";
     for b in rand.bytes(6) {
       name += objects.part(letters, (b % 62u8) as i32, (b % 62u8) as i32 + 1);
     }
@@ -811,6 +854,17 @@ function merge_file(data: u8[]): string {
     }
   }
   return "";
+}
+
+// True when the command `line` has no character special to the shell.
+// git then runs it without the shell (`prepare_shell_cmd` of git).
+function shell_free(line: string): boolean {
+  for b in line.bytes() {
+    if (__memchr("|&;<>()$`\\\"' \t\n*?[#~=%", b as i32, 0) >= 0) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // The merge of a driver of the configuration (`ll_ext_merge` of git). The
@@ -837,17 +891,9 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
     return (State { ...st, fatal: "unable to write temp-file" }, failed);
   }
   let line = driver_command(command, files, marker, path, l);
-  // A command with no character special to the shell runs without it
-  // (`prepare_shell_cmd` of git).
-  let direct = true;
-  for b in line.bytes() {
-    if (__memchr("|&;<>()$`\\\"' \t\n*?[#~=%", b as i32, 0) >= 0) {
-      direct = false;
-    }
-  }
   let status = -1;
   let now = st;
-  match (if (direct) { process.run(line, [], "") } else { process.run("/bin/sh", ["-c", line, line], "") }) {
+  match (if (shell_free(line)) { process.run(line, [], "") } else { process.run("/bin/sh", ["-c", line, line], "") }) {
     Ok(out) => {
       now = State { ...now, output: now.output.concat(out.stdout) };
       if (out.stderr.len() > 0) {
@@ -906,6 +952,11 @@ function start_convert(st_in: State, hash: string): State {
   if (st_in.checks.convert_ready) {
     return st_in;
   }
+  if let Some(err) = st_in.o.filter_error {
+    let (warning, fatal) = err;
+    let warnings = if (warning.len() > 0) { st_in.warnings.append(warning) } else { st_in.warnings };
+    return State { ...st_in, warnings: warnings, fatal: fatal, checks: Checks { ...st_in.checks, convert_ready: true } };
+  }
   let (st, attrs) = root_attrs(st_in, hash);
   return State { ...st, checks: Checks { ...st.checks, convert_ready: true, convert: attrs } };
 }
@@ -961,23 +1012,166 @@ function attrs_of(st_in: State, convert: boolean): (State, attr.Attrs[]) {
   return (State { ...st, checks: Checks { ...st.checks, merge_ready: true, merge: attrs } }, attrs);
 }
 
-function conversion(st_in: State, path: string): (State, Conversion) {
+// The conversion of a path for `renormalize_buffer` of git. `filter` is
+// the filter driver named `name`, and `to_crlf` is the conversion of LF to
+// CRLF for the worktree: 0 for none, 1 for text and 2 for automatic.
+struct Plan { how: Conversion, name: string, filter: Option[Filter], to_crlf: i32 }
+
+function conversion(st_in: State, path: string): (State, Plan) {
+  let none = Plan { how: Unchanged, name: "", filter: None, to_crlf: 0 };
   if (!st_in.o.renormalize) {
-    return (st_in, Unchanged);
+    return (st_in, none);
   }
   let (st, attrs) = attrs_of(st_in, true);
+  if (st.fatal.len() > 0) {
+    return (st, none);
+  }
   let how = conversion_by(st, attrs, path);
-  return (st, how);
+  let name = if (attrs.len() > 0) { attr.value_of(attrs[0], path, "filter") } else { attr.UNSPECIFIED };
+  let filter = if (name == attr.SET || name == attr.UNSET || name == attr.UNSPECIFIED) { None } else { st.o.filters.get(name) };
+  if let Some(f) = filter {
+    if (f.process.unwrap_or("").len() > 0) {
+      how = Unsupported;
+    }
+  }
+  return (st, Plan { how: how, name: name, filter: filter, to_crlf: worktree_crlf(st.o, attrs, path) });
+}
+
+// The conversion of LF to CRLF for the worktree (`convert_attrs` and
+// `output_eol` of git): 0 for none, 1 for text and 2 for automatic.
+function worktree_crlf(o: Options, attrs: attr.Attrs[], path: string): i32 {
+  let action = "undefined";
+  for a in attrs {
+    let text = crlf_action(attr.value_of(a, path, "text"));
+    if (text == attr.UNSPECIFIED) {
+      text = crlf_action(attr.value_of(a, path, "crlf"));
+    }
+    action = if (text == attr.SET) { "text" } else if (text == attr.UNSET) { "binary" } else if (text == "input") { "input" } else if (text == "auto") { "auto" } else { "undefined" };
+    if (action != "binary") {
+      let eol = attr.value_of(a, path, "eol");
+      if (action == "auto" && eol == "lf") {
+        action = "auto-input";
+      } else if (action == "auto" && eol == "crlf") {
+        action = "auto-crlf";
+      } else if (eol == "lf") {
+        action = "input";
+      } else if (eol == "crlf") {
+        action = "crlf";
+      }
+    }
+  }
+  if (action == "text") {
+    action = if (o.eol_crlf) { "crlf" } else { "input" };
+  }
+  if (action == "undefined") {
+    action = if (!o.autocrlf) { "binary" } else if (o.autocrlf_input) { "auto-input" } else { "auto-crlf" };
+  }
+  return if (action == "crlf") { 1 } else if (action == "auto-crlf" || action == "auto" && o.eol_crlf) { 2 } else { 0 };
+}
+
+// LF becomes CRLF for the worktree (`crlf_to_worktree` of git). Automatic
+// conversion keeps a file with a CR or a file that git finds binary.
+function crlf_to_worktree(bytes: u8[], to_crlf: i32): u8[] {
+  if (to_crlf == 0) {
+    return bytes;
+  }
+  let lone_lf = 0;
+  let cr = 0;
+  for i in 0..bytes.len() {
+    if (bytes[i] == 13u8) {
+      cr += 1;
+    } else if (bytes[i] == 10u8 && (i == 0 || bytes[i - 1] != 13u8)) {
+      lone_lf += 1;
+    }
+  }
+  if (lone_lf == 0 || to_crlf == 2 && (cr > 0 || binary_text(bytes))) {
+    return bytes;
+  }
+  let out: u8[] = [];
+  for i in 0..bytes.len() {
+    if (bytes[i] == 10u8 && (i == 0 || bytes[i - 1] != 13u8)) {
+      out = out.append(13u8);
+    }
+    out = out.append(bytes[i]);
+  }
+  return out;
+}
+
+// The command line of the filter command `cmd` for `path`: `%f` is the
+// quoted path and `%%` is `%`.
+function filter_command(cmd: string, path: string): string {
+  let out = "";
+  let i = 0;
+  while (i < cmd.len()) {
+    if (cmd[i] == b'%' && i + 1 < cmd.len() && cmd[i + 1] == b'%') {
+      out += "%";
+      i += 2;
+    } else if (cmd[i] == b'%' && i + 1 < cmd.len() && cmd[i + 1] == b'f') {
+      out += shell_quoted(path);
+      i += 2;
+    } else {
+      out += objects.part(cmd, i, i + 1);
+      i += 1;
+    }
+  }
+  return out;
+}
+
+// The output of the filter command `cmd` on `input` for `path`, or nothing
+// when it fails (`apply_single_file_filter` of git). The command runs from
+// the top of the worktree.
+function run_filter(st: State, cmd: string, path: string, input: u8[]): (State, Option[u8[]]) {
+  // process.run reads the standard input from a file, so the input goes to
+  // a temporary file in the git directory.
+  let back = canon.current_dir().unwrap_or("");
+  let source = "";
+  if (input.len() > 0) {
+    let dir = match (st.o.repo) {
+      Some(r) => if (r.common.starts_with("/")) { r.common + "/" } else { back + "/" + r.common + "/" },
+      None => back + "/",
+    };
+    source = temp_file(dir, input);
+  }
+  if let Some(r) = st.o.repo {
+    if (r.top.len() > 0) {
+      let _ = chdir(r.top);
+    }
+  }
+  let line = filter_command(cmd, path);
+  let ran = if (input.len() > 0 && source.len() == 0) { Err(Other("write", source, 0)) } else if (shell_free(line)) { process.run(line, [], source) } else { process.run("/bin/sh", ["-c", line, line], source) };
+  let _ = chdir(back);
+  if (source.len() > 0) {
+    let _ = remove_file(source);
+  }
+  let now = st;
+  let failed = "error: external filter '" + cmd + "' failed\n";
+  match (ran) {
+    Ok(out) => {
+      if (out.stderr.len() > 0) {
+        now = State { ...now, warnings: now.warnings.append(unsafe { string_from_bytes_unchecked(out.stderr) }) };
+      }
+      if (out.status > 128) {
+        return (State { ...now, fatal: gap("a filter that stops with the status " + out.status.to_string()) }, None);
+      }
+      if (out.status != 0) {
+        return (State { ...now, warnings: now.warnings.append("error: external filter '" + cmd + "' failed " + out.status.to_string() + "\n").append(failed) }, None);
+      }
+      return (now, Some(out.stdout));
+    },
+    Err(e) => {
+      let text = match (e) {
+        PermissionDenied(_) => "fatal: cannot exec '" + line + "': Permission denied\n",
+        _ => "error: cannot run " + line + ": No such file or directory\n",
+      };
+      return (State { ...now, warnings: now.warnings.append(text).append("error: cannot fork to run external filter '" + cmd + "'\n").append(failed) }, None);
+    }
+  }
 }
 
 function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion {
   let ident = false;
   for a in attrs {
     ident = attr.value_of(a, path, "ident") == attr.SET;
-    let filter = attr.value_of(a, path, "filter");
-    if (filter != attr.UNSPECIFIED && filter != attr.UNSET) {
-      return Unsupported;
-    }
     let enc = attr.value_of(a, path, "working-tree-encoding");
     if (enc != attr.UNSPECIFIED && enc != attr.UNSET && enc != "") {
       let name = enc.to_ascii_lower();
@@ -1074,14 +1268,52 @@ function binary_text(bytes: u8[]): boolean {
   return printable >> 7 < control;
 }
 
-// Forced text conversion removes one CR immediately before each LF. Automatic
-// conversion does the same, but it keeps the bytes of a binary file.
-function normalized(input: u8[], how: Conversion, oid: string): u8[] {
+// The blob `input` of `path` after a checkout and a check-in
+// (`renormalize_buffer` of git). A smudge or a process filter also gets
+// the CRLF of the worktree. Forced text conversion removes one CR
+// immediately before each LF. Automatic conversion does the same, but it
+// keeps the bytes of a binary file.
+function normalized(st_in: State, path: string, input: u8[], p: Plan, oid: string): (State, u8[]) {
+  let st = st_in;
+  let how = p.how;
   let bytes = input;
   let ident = how == Ident || how == TextIdent || how == AutoIdent;
   if (ident) {
     bytes = ident_keywords(bytes, ("$Id: " + oid + " $").bytes(), true);
   }
+  if let Some(f) = p.filter {
+    if (f.smudge.is_some() || f.process.is_some()) {
+      bytes = crlf_to_worktree(bytes, p.to_crlf);
+    }
+    let (st1, smudged) = run_step(st, f.smudge, path, bytes);
+    st = st1;
+    if (smudged.is_none() && f.required) {
+      return (State { ...st, fatal: path + ": smudge filter " + p.name + " failed" }, bytes);
+    }
+    bytes = smudged.unwrap_or(bytes);
+    let (st2, cleaned) = run_step(st, f.clean, path, bytes);
+    st = st2;
+    if (cleaned.is_none() && f.required) {
+      return (State { ...st, fatal: path + ": clean filter '" + p.name + "' failed" }, bytes);
+    }
+    bytes = cleaned.unwrap_or(bytes);
+  }
+  return (st, checked_in(bytes, how));
+}
+
+// One filter command, when it is not empty.
+function run_step(st: State, cmd: Option[string], path: string, bytes: u8[]): (State, Option[u8[]]) {
+  let line = cmd.unwrap_or("");
+  if (line.len() == 0) {
+    return (st, None);
+  }
+  return run_filter(st, line, path, bytes);
+}
+
+// The check-in of `bytes` (`crlf_to_git` and `ident_to_git` of git).
+function checked_in(input: u8[], how: Conversion): u8[] {
+  let bytes = input;
+  let ident = how == Ident || how == TextIdent || how == AutoIdent;
   if (how == Unchanged) {
     return bytes;
   }
@@ -1100,8 +1332,11 @@ function normalized(input: u8[], how: Conversion, oid: string): u8[] {
 // The merge of the blobs `o`, `a` and `b` for `path`, and the name of its
 // blob (`merge_3way` of git). The names of the three sides are `names`.
 function merge_3way(st_in: State, path: string, o: string, a: string, b: string, names: string[], extra_marker: i32): (State, i32, string) {
-  let (st_c, how) = conversion(init_attr_index(st_in), path);
-  if (how == Unsupported) {
+  let (st_c, plan) = conversion(init_attr_index(st_in), path);
+  if (st_c.fatal.len() > 0) {
+    return (st_c, CLEAN, "");
+  }
+  if (plan.how == Unsupported) {
     return (State { ...st_c, fatal: gap("merge.renormalize") }, CLEAN, "");
   }
   let plain = names[0] == names[1] && names[1] == names[2];
@@ -1109,7 +1344,14 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
   let (st0, base) = blob_of(st_c, o);
   let (st1, ours) = blob_of(st0, a);
   let (st2, theirs) = blob_of(st1, b);
-  let (st3, attrs) = attrs_of(st2, false);
+  // `ll_merge` of git normalizes the three blobs before it reads `merge`.
+  let (n0, base_n) = normalized(st2, path, base, plan, o);
+  let (n1, ours_n) = if (n0.fatal.len() > 0) { (n0, ours) } else { normalized(n0, path, ours, plan, a) };
+  let (n2, theirs_n) = if (n1.fatal.len() > 0) { (n1, theirs) } else { normalized(n1, path, theirs, plan, b) };
+  if (n2.fatal.len() > 0) {
+    return (n2, CLEAN, "");
+  }
+  let (st3, attrs) = attrs_of(n2, false);
   let (st4, driver) = driver_of(st3, attrs, path);
   let st = st4;
   if (st.fatal.len() > 0) {
@@ -1124,10 +1366,10 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
   let text = Text { status: CLEAN, bytes: [] };
   match (driver) {
     Builtin(name) => {
-      text = merge_text(st.o, name, marker + extra_marker, st.depth > 0, normalized(base, how, o), normalized(ours, how, a), normalized(theirs, how, b), l);
+      text = merge_text(st.o, name, marker + extra_marker, st.depth > 0, base_n, ours_n, theirs_n, l);
     },
     External(command) => {
-      let (st4, ran) = external_merge(st, command, path, marker + extra_marker, normalized(base, how, o), normalized(ours, how, a), normalized(theirs, how, b), l);
+      let (st4, ran) = external_merge(st, command, path, marker + extra_marker, base_n, ours_n, theirs_n, l);
       st = st4;
       text = ran;
       if (st.fatal.len() > 0) {
@@ -2055,20 +2297,31 @@ function process_entry(st_in: State, d_in: Dirs, path_in: string, ci_in: Info): 
     // Matching object IDs already establish equality without converting the blob.
     if (st.o.renormalize) {
       st = init_attr_index(st);
+      if (st.fatal.len() > 0) {
+        return (st, d);
+      }
     }
     if (st.o.renormalize && ci.stages[0].mode == ci.stages[side].mode) {
       let unchanged = ci.stages[0].hash == ci.stages[side].hash;
       if (!unchanged) {
-        let (st1, how) = conversion(st, path);
+        let (st1, plan) = conversion(st, path);
         st = st1;
-        if (how == Unsupported) {
+        if (st.fatal.len() > 0) {
+          return (st, d);
+        }
+        if (plan.how == Unsupported) {
           return (State { ...st, fatal: gap("merge.renormalize") }, d);
         }
-        if (how != Unchanged) {
+        if (plan.how != Unchanged || plan.filter.is_some()) {
           let (s1, base) = blob_of(st, ci.stages[0].hash);
           let (s2, changed) = blob_of(s1, ci.stages[side].hash);
-          st = s2;
-          unchanged = normalized(base, how, ci.stages[0].hash) == normalized(changed, how, ci.stages[side].hash);
+          let (s3, base_n) = normalized(s2, path, base, plan, ci.stages[0].hash);
+          let (s4, changed_n) = if (s3.fatal.len() > 0) { (s3, changed) } else { normalized(s3, path, changed, plan, ci.stages[side].hash) };
+          st = s4;
+          if (st.fatal.len() > 0) {
+            return (st, d);
+          }
+          unchanged = base_n == changed_n;
         }
       }
       if (unchanged && !ci.path_conflict) {
