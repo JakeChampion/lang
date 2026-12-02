@@ -254,6 +254,11 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				if _, stderr, code := oracle.run(t, repo, "", "worktree", "add", "--detach", linked, "HEAD"); code != 0 {
 					t.Fatal(stderr)
 				}
+				t.Cleanup(func() {
+					if _, stderr, code := oracle.run(t, repo, "", "worktree", "remove", linked); code != 0 {
+						t.Error(stderr)
+					}
+				})
 				for _, dir := range []string{repo, filepath.Join(repo, "sub"), linked, filepath.Join(linked, "sub")} {
 					compare(dir, "rev-parse --git-common-dir --path-format=relative --git-dir --git-common-dir --absolute-git-dir --path-format=absolute --git-common-dir")
 				}
