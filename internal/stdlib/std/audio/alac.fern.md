@@ -134,14 +134,23 @@ function raw_element(input: [u8], info: config.Info, fields: ElementHeader, coun
   let width = info.format.bits_per_sample as i64;
   let end = bits.skip(input, at, fields.frames as i64 * (count as i64) * width)?;
   let unused = 64i64 - width;
+  if (count == 2 && width == 32i64) {
+    // The full window includes the ninth byte when the pair is unaligned.
+    for i in 0..fields.frames {
+      let pair = bits.window(input, at);
+      let start = i * info.format.channels;
+      output = output.with(start + first_channel, (pair >> 32u64) as i32).with(start + second_channel, pair as i32);
+      at += 64i64;
+    }
+    return Ok((end, output));
+  }
   for i in 0..fields.frames {
     let start = i * info.format.channels;
     let word = bits.window_prefix(input, at);
     output = output.with(start + first_channel, (word as i64 >> unused) as i32);
     at += width;
     if (count == 2) {
-      // Two 16-, 20-, or 24-bit samples fit in the 57 exact prefix bits.
-      let second = if (width == 32i64) { bits.window_prefix(input, at) } else { word << width as u64 };
+      let second = word << width as u64;
       output = output.with(start + second_channel, (second as i64 >> unused) as i32);
       at += width;
     }
