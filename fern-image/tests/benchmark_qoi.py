@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import time
 
-from qualify_qoi import Descriptor, PORTRAIT, REFERENCE_REVISION, REFERENCE_SHA256, portrait_fixture, thin_line_art
+from qualify_qoi import Descriptor, PORTRAIT, REFERENCE_REVISION, REFERENCE_SHA256, check_framing, portrait_fixture, thin_line_art
 
 
 def digest(path):
@@ -224,6 +224,7 @@ def main():
                     result, wall = run(label, [paths['timer'], *timer_flags, binary, mode, input_path, raw_path, prefix, options.iterations], check_heap)
                     saved = prefix.with_name(prefix.name + '.qoi').read_bytes()
                     pixels = prefix.with_name(prefix.name + '.raw').read_bytes()
+                    check_framing(saved, description)
                     actual = Descriptor()
                     pointer = codec.qoi_decode(ctypes.c_char_p(saved), len(saved), ctypes.byref(actual), 0)
                     if not pointer:

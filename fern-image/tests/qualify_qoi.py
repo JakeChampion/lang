@@ -8,6 +8,7 @@ from pathlib import Path
 import random
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -23,6 +24,29 @@ PORTRAIT_SHA256 = "de7644cedc754783efd9d94dbe8989a4a7ed48868ca0f14c1f454331fbf4d
 class Descriptor(ctypes.Structure):
     _fields_ = [("width", ctypes.c_uint), ("height", ctypes.c_uint),
                 ("channels", ctypes.c_ubyte), ("colorspace", ctypes.c_ubyte)]
+
+
+def check_framing(encoded, wanted):
+    header = struct.pack(">4sIIBB", b"qoif", wanted.width, wanted.height, wanted.channels, wanted.colorspace)
+    if not encoded.startswith(header) or not encoded.endswith(b"\0" * 7 + b"\1"):
+        raise ValueError("incorrect QOI header or end marker")
+    end = len(encoded) - 8
+    offset = len(header)
+    pixels = 0
+    while offset < end:
+        tag = encoded[offset]
+        offset += 1
+        pixels += 1
+        if tag == 0xfe:
+            offset += 3
+        elif tag == 0xff:
+            offset += 4
+        elif tag >> 6 == 2:
+            offset += 1
+        elif tag >> 6 == 3:
+            pixels += tag & 63
+    if offset != end or pixels != wanted.width * wanted.height:
+        raise ValueError("QOI chunks do not cover the declared pixels exactly")
 
 
 def digest(path):
@@ -152,6 +176,7 @@ def main():
     assert leak and int(leak[1]) > 0, run.stderr
     for row, (wanted, raw) in zip(rows, expected):
         encoded = bytes.fromhex(row)
+        check_framing(encoded, wanted)
         actual = Descriptor()
         pointer = ref.qoi_decode(ctypes.c_char_p(encoded), len(encoded), ctypes.byref(actual), wanted.channels)
         assert pointer, "reference refuses Fern encoding"
