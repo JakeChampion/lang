@@ -107,6 +107,21 @@ pub function common_prefix(input: [u8], size: i32, compressed: boolean): Result[
   return Ok(Common { format: linear.Format { sample_rate: rate, channels: channels, bits: depth, storage_bits: storage, little_endian: little, kind: kind }, frames: frames as i32 });
 }
 
+// A FORM with zero frames can omit SSND. Anchor its empty range at EOF.
+pub function sound_index(size: i32, desc: Option[Common], sound: i32, sound_bytes: i32, compressed: boolean, version: boolean, limits: pcm.Limits): Result[linear.Index, pcm.AudioError] {
+  let Some(description) = desc else {
+    return Err(pcm.Header);
+  };
+  if (compressed && !version) {
+    return Err(pcm.Header);
+  }
+  let index = linear.create_extent(size, if (sound < 0) { size } else { sound }, sound_bytes, description.format, limits)?;
+  if (index.information().frames != description.frames) {
+    return Err(pcm.Header);
+  }
+  return Ok(index);
+}
+
 // Chunk extents, singleton records, and sound offsets share one bounded scan.
 // fern-lint: allow cyclomatic-complexity
 pub function inspect(input: [u8], limits: Limits): Result[linear.Index, pcm.AudioError] {
@@ -183,17 +198,7 @@ pub function inspect(input: [u8], limits: Limits): Result[linear.Index, pcm.Audi
       at += 1;
     }
   }
-  let Some(description) = desc else {
-    return Err(pcm.Header);
-  };
-  if (sound < 0 || compressed && !version) {
-    return Err(pcm.Header);
-  }
-  let index = linear.create(input, sound, sound_bytes, description.format, limits.audio)?;
-  if (index.information().frames != description.frames) {
-    return Err(pcm.Header);
-  }
-  return Ok(index);
+  return sound_index(input.len(), desc, sound, sound_bytes, compressed, version, limits.audio);
 }
 
 pub function decode(input: [u8], limits: Limits): Result[pcm.Block, pcm.AudioError] {
