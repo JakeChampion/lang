@@ -303,6 +303,13 @@ pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => 
         return Err(Cancelled);
       }
       let row = y * layout.stride;
+      // A row of at least 32 bytes can use the bulk array copy.
+      if (y > 0 && layout.stride >= 32) {
+        for i in 0..layout.stride {
+          data = data.with(row + i, data[i]);
+        }
+        continue;
+      }
       for x in 0..width {
         let i = row + x * 4;
         data = data.with(i, red).with(i + 1, p.g).with(i + 2, blue).with(i + 3, p.a);
