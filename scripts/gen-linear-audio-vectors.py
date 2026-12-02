@@ -114,10 +114,13 @@ def main():
                 extra = [('pcm_s16le', 16), ('pcm_s24le', 24), ('pcm_s32le', 32), ('pcm_f32le', 32), ('pcm_f64le', 64)]
             selected = codecs + extra
             if container == 3:
-                selected = [('pcm_u8', 8), ('pcm_s16le', 16), ('pcm_s24le', 24), ('pcm_s32le', 32), ('pcm_f32le', 32), ('pcm_f64le', 64)]
+                selected = [('pcm_u8', 8), ('pcm_s16le', 16), ('pcm_s24le', 24), ('pcm_s32le', 32), ('pcm_f32le', 32), ('pcm_f64le', 64),
+                            ('pcm_alaw', 16), ('pcm_mulaw', 16)]
             for codec, bits in selected:
                 every_layout = codec == 'pcm_s16be' or container == 3 and codec in ('pcm_s16le', 'pcm_f32le', 'pcm_f64le')
                 layouts = list(range(1, 9)) if every_layout else [1, 2]
+                if container == 3 and codec in ('pcm_alaw', 'pcm_mulaw'):
+                    layouts = [1, 2, 6]
                 for channels in layouts:
                     rate = [8000, 44100, 48000, 96000, 192000][(channels + bits) % 5]
                     floating = codec.startswith('pcm_f')
