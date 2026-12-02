@@ -1866,17 +1866,38 @@ function classes(cfg: Cfg, texts: Text[], first: i32, lens: i32[]): Classes {
   let eq0 = __alloc_i32(lens[0]);
   let eq1 = __alloc_i32(lens[1]);
   let tx = Sources { buf0: texts[0].buf, buf1: texts[1].buf, starts0: texts[0].starts, starts1: texts[1].starts, part0: partial_line(cfg, texts[0]), part1: partial_line(cfg, texts[1]) };
+  let end0 = if (tx.part0 >= 0) { tx.part0.min(first + lens[0]) } else { first + lens[0] };
+  let end1 = if (tx.part1 >= 0) { tx.part1.min(first + lens[1]) } else { first + lens[1] };
   for f in 0..2 {
     let buf = if (f == 0) { tx.buf0 } else { tx.buf1 };
     let starts = if (f == 0) { tx.starts0 } else { tx.starts1 };
     let part = if (f == 0) { tx.part0 } else { tx.part1 };
     let guess = 0;
     let after = 0;
-    for k in 0..lens[f] {
+    let k = 0;
+    while (k < lens[f]) {
       let i = first + k;
       let c = 0;
       if (guess > 0 && same_lines(cfg, tx.buf0, tx.starts0, tx.part0, first + after, buf, starts, part, i)) {
         c = guess;
+        if (f == 1 && plain) {
+          // The previous class predicts both positions. Compare the following
+          // bytes once and reuse the classes of all complete matching lines.
+          // A synthesized final newline must still pass the partial-line test.
+          let left = first + after;
+          if (left + 1 < end0 && i + 1 < end1) {
+            let a = tx.starts0[left + 1];
+            let b = starts[i + 1];
+            let n = (tx.starts0[end0] - a).min(starts[end1] - b);
+            let stop = b + __mismatch_bytes(tx.buf0, a, buf, b, n);
+            while (k + first + 2 <= end1 && starts[k + first + 2] <= stop) {
+              eq1 = eq1.with(k, c);
+              k += 1;
+              after += 1;
+              c = eq0[after];
+            }
+          }
+        }
       } else {
         let lo = starts[i];
         let hi = starts[i + 1] - 1;
@@ -1915,6 +1936,7 @@ function classes(cfg: Cfg, texts: Text[], first: i32, lens: i32[]): Classes {
       if ((key & 2147483648i64) == 0i64 && after < lens[0] && (f == 1 || after <= k)) {
         guess = eq0[after];
       }
+      k += 1;
     }
   }
   return Classes { eq0: eq0, eq1: eq1, count: count + 1 };
