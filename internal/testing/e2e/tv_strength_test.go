@@ -37,7 +37,7 @@ func TestDifferential_TranslationValidationStrengthSeed198889(t *testing.T) {
 	proveStrengthSeeds(t, []uint64{198889})
 }
 
-// A remainder by literal zero precedes a shift and a multiplication chain.
+// Removing remainder by zero leaves two equal shift and multiplication chains.
 func TestDifferential_TranslationValidationStrengthSeed206021(t *testing.T) {
 	proveStrengthSeeds(t, []uint64{206021})
 }

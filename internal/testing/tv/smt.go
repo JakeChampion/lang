@@ -126,8 +126,9 @@ type Mismatch struct{ Reason string }
 func (m *Mismatch) Error() string { return m.Reason }
 
 type value struct {
-	term  string
-	width int
+	term    string
+	width   int
+	literal bool
 }
 
 type definition struct {
@@ -137,11 +138,11 @@ type definition struct {
 }
 
 type encoder struct {
-	hasDivision bool
-	inputs      map[string]int
-	order       []string
-	defs        []definition
-	err         error
+	symbolicDivisor bool
+	inputs          map[string]int
+	order           []string
+	defs            []definition
+	err             error
 }
 
 func (e *encoder) input(name string) value {
@@ -207,7 +208,7 @@ func (s *side) local(n int) value {
 func (s *side) define(w int, expr string) value {
 	name := s.tag + strconv.Itoa(s.temps)
 	s.temps++
-	s.e.defs = append(s.e.defs, definition{name, w, expr})
+	s.e.defs = append(s.e.defs, definition{name: name, width: w, expr: expr})
 	return value{term: name, width: w}
 }
 
@@ -228,16 +229,16 @@ func opWidth(op Op) int {
 func (s *side) step(op Op) {
 	switch op.Kind {
 	case kConstI32:
-		s.push(value{term: lit(int64(op.I32), 32), width: 32})
+		s.push(value{term: lit(int64(op.I32), 32), width: 32, literal: true})
 	case kConstI32Text:
 		v, _ := strconv.ParseInt(op.Str, 10, 32)
-		s.push(value{term: lit(v, 32), width: 32})
+		s.push(value{term: lit(v, 32), width: 32, literal: true})
 	case kConstI64:
 		v := op.I64
 		if op.Str != "" {
 			v, _ = strconv.ParseInt(op.Str, 10, 64)
 		}
-		s.push(value{term: lit(v, 64), width: 64})
+		s.push(value{term: lit(v, 64), width: 64, literal: true})
 	case kLoadLocal:
 		s.push(s.local(int(op.I32)))
 	case kStoreLocal:
@@ -276,15 +277,15 @@ func (s *side) convert(op Op) {
 		}
 	default:
 		w := opWidth(op)
-		b := s.e.use(s.pop(), w)
-		a := s.e.use(s.pop(), w)
+		rhs := s.pop()
 		switch op.Kind {
 		case kDivS, kDivU, kRemS, kRemU:
-			// Z3 can discard a literal zero divisor's dead branch immediately.
-			if b != lit(0, w) {
-				s.e.hasDivision = true
+			if !rhs.literal {
+				s.e.symbolicDivisor = true
 			}
 		}
+		b := s.e.use(rhs, w)
+		a := s.e.use(s.pop(), w)
 		expr, rw := binary(op.Kind, a, b, w)
 		s.push(s.define(rw, expr))
 	}
@@ -344,11 +345,11 @@ func Encode(p Pair) (string, error) {
 		fmt.Fprintf(&q, "(declare-const %s (_ BitVec %d))\n", name, w)
 	}
 	for _, d := range e.defs {
-		if e.hasDivision {
-			// Separate constraints let Z3 simplify the divisor before substitution.
+		if e.symbolicDivisor {
+			// Simplify the divisor before substituting the intermediate definitions.
 			fmt.Fprintf(&q, "(declare-const %s (_ BitVec %d))\n(assert (= %s %s))\n", d.name, d.width, d.name, d.expr)
 		} else {
-			// Inline expressions so Z3 shares equivalent arithmetic chains.
+			// Inline arithmetic chains so Z3 shares equivalent subexpressions.
 			fmt.Fprintf(&q, "(define-fun %s () (_ BitVec %d) %s)\n", d.name, d.width, d.expr)
 		}
 	}
