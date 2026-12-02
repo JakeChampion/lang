@@ -45,6 +45,10 @@ They do not establish an aggregate process memory limit or a hard CPU deadline.
 The native and Wasm image scripts include the QOI tests.
 They check every opcode, initial state, wraparound arithmetic, run boundaries,
 both declarations, row padding, caller aliases, truncation, limits and cancellation.
+A mutation test changes each bit of an RGB stream and an RGBA stream that hold every opcode.
+It also writes each opcode boundary value at each byte position.
+A reference decoder in the test follows the specification.
+For each changed stream, the two decoders give the same result and the same pixels.
 
 The separate reference collector uses an offline copy of the
 [reference codec](https://github.com/phoboslab/qoi/blob/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h).

@@ -46,6 +46,23 @@ pub function utf8(ctype_only: boolean = false): boolean {
   return parts.has_codeset && utf8_codeset(parts.codeset);
 }
 
+// gnulib's hard_locale: the category has a locale other than C and POSIX
+// after setlocale (LC_ALL, ""). As in utf8, a locale whose LC_CTYPE is not
+// UTF-8 counts as one that does not load.
+pub function hard(category: string): boolean {
+  let name = category_name(category);
+  if (name == "C" || name == "POSIX") {
+    return false;
+  }
+  if (target_os() == "darwin") {
+    return load_darwin(false);
+  }
+  if (target_os() == "linux") {
+    return load_glibc(false);
+  }
+  return utf8();
+}
+
 // The parts of a locale name of the form language_territory.codeset@modifier.
 struct Parts {
   language: string,
@@ -557,6 +574,12 @@ pub function widths(): Widths {
     return Widths { glibc: [], control: gnulib_tables.control_ranges(), zero: gnulib_tables.zero_ranges(), two: gnulib_tables.wide_ranges() };
   }
   return Widths { ...no_widths(), glibc: glibc_widths() };
+}
+
+// Whether the widths have a table, which they have when wide() is true and
+// the table of the locale loads.
+pub function widths_loaded(w: Widths): boolean {
+  return w.glibc.len() > 0 || w.two.len() > 0;
 }
 
 // The width of a code point, or `nonprinting` for one that does not print.

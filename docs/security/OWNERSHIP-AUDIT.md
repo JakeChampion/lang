@@ -118,6 +118,25 @@ A `[T]` payload then looked owned, and a `str` payload got the `E063` text.
 The walk now looks the variant up in the enum that the return type names.
 The normative case is `diag_e063_variant_name_shared_by_two_enums`.
 
+## Probes of 2026-12-02, third round
+
+| Pattern | Result |
+|---|---|
+| An owned parameter moved by an assignment to a local, then consumed | `E050` |
+| An owned parameter consumed in a `while` condition, a compound assignment, a value `if`, an `if let` scrutinee or a `let else` scrutinee, then used | `E050` |
+| An owned parameter consumed before a labelled `break`, then used after the loop | `E050` |
+| An owned parameter assigned to a local in each turn of a loop | `E050` |
+| A closure that returns its captured owned parameter, then the parameter consumed | `E050` |
+| An owned parameter given a new value after a consume, then consumed again | Accepted, sound |
+| An owned parameter stored by a built-in `append` or `with`, then used | Was accepted. Now `E050` |
+
+A built-in `append` or `with` borrowed its new element in the ownership walk.
+An array literal moves its elements.
+The lattice also admits `append` or `with` on an owned array with an owned element as an owned value.
+Thus `close_all(ws.append(w))` closed a `Writer`, and a later `w.close()` closed it again.
+The walk now moves the element of a built-in `append` or `with`, as for an array literal.
+The normative case is `diag_e050_array_update_moves_owned`.
+
 ## Limits
 
 These probes are scoped evidence for the current Perceus and borrow implementation.
