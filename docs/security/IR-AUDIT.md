@@ -55,7 +55,7 @@ On the compiler's own 9905 functions the count is zero.
 | Effects and provenance | Not represented | No pass can prove an access is in bounds from the IR alone; bounds stay a runtime check (`docs/security/BOUNDS-AUDIT.md`) |
 | Atomics | No shared heap | SEC-009 decides the model first |
 | Dominance | Control flow is structured | Scope nesting and branch depth are the whole CFG rule |
-| A reuse site whose gate the verifier does not find | The walk back from a carried reuse follows one fact of the form `local == const` from the then-arm of an `if`, so it does not take a path that the resume state of a function that can suspend makes impossible. It does not model the task frame: a donor that a resume loads from the frame is not traced to the gate before the suspend | The reuse site is skipped and counted. On an x86-64 compile of the compiler's own sources 18 of 3906 sites are skipped: 1 for a path with no gate (`dns.Resolver.prefixes`, a donor loaded from the frame), and 17 for a token or a select that the verifier does not read |
+| A reuse site whose gate the verifier does not find | The walk back from a carried reuse follows one fact of the form `local == const` from the then-arm of an `if`, so it does not take a path that the resume state of a function that can suspend makes impossible. It does not model the task frame: a donor that a resume loads from the frame is not traced to the gate before the suspend | The reuse site is skipped and counted. On an x86-64 compile of the compiler's own sources 13 of 3906 sites are skipped: 1 for a path with no gate (`dns.Resolver.prefixes`, a donor loaded from the frame), and 12 for a token or a select that the verifier does not read |
 
 ## Differential and translation validation
 
