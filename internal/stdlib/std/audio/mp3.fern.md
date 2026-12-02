@@ -164,9 +164,7 @@ function frame_side(input: [u8], at: i32, h: header.Header, start: i32, end: i32
 
 // Frame decode keeps reservoir, granule, and synthesis state in stream order.
 // fern-lint: allow cyclomatic-complexity
-function decode_valid(own d: Decoder, input: [u8], at: i32, own output: f32[], limits: pcm.Limits): Result[(Decoder, Frame), pcm.AudioError] {
-  let h = current_header(d, input, at, limits)?;
-  let count = pcm.sample_count(h.frames, h.channels, limits)?;
+function decode_resolved(own d: Decoder, input: [u8], at: i32, h: header.Header, count: i32, own output: f32[]): Result[(Decoder, Frame), pcm.AudioError] {
   if (input.len() - at < h.bytes) {
     return Err(pcm.Truncated);
   }
@@ -271,17 +269,24 @@ function decode_valid(own d: Decoder, input: [u8], at: i32, own output: f32[], l
   return Ok((state, Frame { sample_rate: h.sample_rate, channels: h.channels, frames: h.frames, bytes_read: h.bytes, needs_history: false, samples: output }));
 }
 
-pub function (own d: Decoder) decode_frame_into(input: [u8], at: i32, own output: f32[], limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
-  return match (decode_valid(d, input, at, output, limits)) {
+function checked_frame(own d: Decoder, input: [u8], at: i32, own output: f32[], limits: pcm.Limits, allocate: boolean): (Decoder, Result[Frame, pcm.AudioError]) {
+  let h = match (current_header(d, input, at, limits)) { Ok(v) => v, Err(e) => { return (decoder(), Err(e)); } };
+  let count = match (pcm.sample_count(h.frames, h.channels, limits)) { Ok(v) => v, Err(e) => { return (decoder(), Err(e)); } };
+  if (allocate) {
+    output = spectral.zeros(count);
+  }
+  return match (decode_resolved(d, input, at, h, count, output)) {
     Ok((next, frame)) => (next, Ok(frame)),
     Err(e) => (decoder(), Err(e)),
   };
 }
 
+pub function (own d: Decoder) decode_frame_into(input: [u8], at: i32, own output: f32[], limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
+  return checked_frame(d, input, at, output, limits, false);
+}
+
 pub function (own d: Decoder) decode_frame(input: [u8], at: i32, limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
-  let h = match (current_header(d, input, at, limits)) { Ok(v) => v, Err(e) => { return (decoder(), Err(e)); } };
-  let count = match (pcm.sample_count(h.frames, h.channels, limits)) { Ok(v) => v, Err(e) => { return (decoder(), Err(e)); } };
-  return d.decode_frame_into(input, at, spectral.zeros(count), limits);
+  return checked_frame(d, input, at, [], limits, true);
 }
 
 pub function audio_start(input: [u8], limits: pcm.Limits): Result[i32, pcm.AudioError] {
@@ -313,12 +318,8 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
     if (samples.len() > limits.max_samples - count) {
       return Err(pcm.Limit);
     }
-    if (h.bitrate == 0 && d.free_bytes == 0) {
-      d = Decoder { ...d, free_bytes: framing.extent(h, 0) };
-    }
-    let (next, value) = d.decode_frame(coded, at, limits);
+    let (next, frame) = decode_resolved(d, coded, at, h, count, spectral.zeros(count))?;
     d = next;
-    let frame = value?;
     if (frame.needs_history) {
       return Err(pcm.Header);
     }
