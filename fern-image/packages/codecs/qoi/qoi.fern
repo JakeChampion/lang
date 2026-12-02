@@ -210,9 +210,6 @@ function emit(own bytes: u8[], token: u64, count: i32, limit: i32): Result[u8[],
 }
 
 function flush(own state: Encoder, limit: i32): Result[Encoder, QoiError] {
-  if (state.run == 0) {
-    return Ok(state);
-  }
   return Ok(Encoder { ...state, bytes: emit(state.bytes, (192 | state.run - 1) as u64, 1, limit)?, run: 0 });
 }
 
@@ -248,13 +245,17 @@ function encode_pixel(own state: Encoder, p: u32, limit: i32): Result[Encoder, Q
     }
     return Ok(state);
   }
-  state = flush(state, limit)?;
+  if (state.run > 0) {
+    state = flush(state, limit)?;
+  }
   let slot = hash(p);
   let seen = state.index[slot];
   let bytes = state.bytes;
   if (seen == p) {
     bytes = emit(bytes, slot as u64, 1, limit)?;
-  } else if (channel(p, 0) != channel(state.previous, 0)) {
+    return Ok(Encoder { ...state, bytes: bytes, previous: p });
+  }
+  if (channel(p, 0) != channel(state.previous, 0)) {
     bytes = emit(bytes, 255u64 << 32 | p as u64, 5, limit)?;
   } else {
     bytes = rgb_token(bytes, p, state.previous, limit)?;
@@ -294,7 +295,9 @@ pub function encode(image: pixels.Image, color_space: ColorSpace, max_bytes: i32
   let l = source_layout(image)?;
   let state = Encoder { bytes: header_bytes(l, color_space), previous: initial_pixel(), index: empty_index(), run: 0 };
   state = encode_rows(state, image, max_bytes, cancelled)?;
-  state = flush(state, max_bytes)?;
+  if (state.run > 0) {
+    state = flush(state, max_bytes)?;
+  }
   let bytes = state.bytes;
   for _ in 0..7 {
     bytes = bytes.append(0);
