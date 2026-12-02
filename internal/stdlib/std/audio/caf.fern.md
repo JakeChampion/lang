@@ -246,6 +246,11 @@ pub function decode(input: [u8], limits: Limits): Result[Decoded, pcm.AudioError
     };
     let start = audio.start * info.format.channels;
     let end = start + audio.frames * info.format.channels;
+    // Keep the first whole playable packet as the start of the result.
+    if (output.len() == 0 && start == 0 && end == audio.samples.len()) {
+      output = audio.samples;
+      continue;
+    }
     for sample in audio.samples[start:end] {
       output = output.append(sample);
     }
