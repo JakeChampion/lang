@@ -18,7 +18,19 @@ pub struct Counts { matches: i32, lines: i32, printed: i64, searched: i64, searc
 function push_string(h: usize, text: string, lo: i32, hi: i32): void {
   buf_push_byte(h, 34);
   let done = lo;
-  for i in lo..hi {
+  let i = lo;
+  if (hi - lo >= 32) {
+    let bytes = text.as_bytes();
+    while (hi - i >= 16) {
+      let v = __u8x16_load_view(bytes, i);
+      let quoted = __u8x16_or(__u8x16_eq(v, __u8x16_splat(34 as u8)), __u8x16_eq(v, __u8x16_splat(92 as u8)));
+      if (__u8x16_bitmask(__u8x16_or(quoted, __u8x16_lt(v, __u8x16_splat(32 as u8)))) != 0) {
+        break;
+      }
+      i += 16;
+    }
+  }
+  for i in i..hi {
     let b = text[i] as i32;
     if (b >= 32 && b != 34 && b != 92) {
       continue;
