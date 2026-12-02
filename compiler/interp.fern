@@ -698,14 +698,23 @@ function arr_len(a: VArr): i32 {
 }
 
 function arr_at(a: VArr, i: i32): Value {
+  return coerce_scalar(arr_raw_at(a, i), a.elem_code, a.elem);
+}
+
+// arr_at for a caller that has the functions of the module.
+function arr_at_in(a: VArr, i: i32, funcs: Funcs): Value {
+  return coerce_declared(arr_raw_at(a, i), a.elem_code, a.elem, funcs);
+}
+
+function arr_raw_at(a: VArr, i: i32): Value {
   let st = interpheap.get(a.store).words;
   if (st.len() == 0) {
     if (a.packed) {
-      return coerce_scalar(v_int(a.bytes[i] as i32), a.elem_code, a.elem);
+      return v_int(a.bytes[i] as i32);
     }
-    return coerce_scalar(a.items[i], a.elem_code, a.elem);
+    return a.items[i];
   }
-  return coerce_scalar(v_int(st[1 + a.offset + i] as i32), a.elem_code, a.elem);
+  return v_int(st[1 + a.offset + i] as i32);
 }
 
 // The elements of an array the caller hands over, moved out when nothing
@@ -1280,12 +1289,14 @@ function (t: TypeTable) ref_of(spelling: string): parser.TypeRef {
   return if (i >= 0) { t.refs[i] } else { parser.parse_type_ref(spelling) };
 }
 
-// A plain name needs no entry: no reader parses it.
+// A plain name needs no entry: no reader parses it. An array spelling also
+// adds the spelling of its element, which an index read coerces to.
 function with_spelling(own acc: util.NameIndex, spelling: string): util.NameIndex {
   if (spelling.len() == 0 || parser.plain_type_spelling(spelling) || acc.has(spelling)) {
     return acc;
   }
-  return util.grown(acc, spelling);
+  let grown = util.grown(acc, spelling);
+  return if (spelling.ends_with("[]")) { with_spelling(grown, parser.elem_spelling(spelling)) } else { grown };
 }
 
 // The type spellings of a module, and each call of a named function that
@@ -6991,7 +7002,7 @@ function eval_expr_index(x: ast.ExprIndex, own env: Env): ExprResult {
       if (i < 0) {
         return with_env(index_abort(aborts.arr_oob(), value_text(iv), arr_len(arr)), env);
       }
-      return with_env(arr_at(arr, i), env);
+      return with_env(arr_at_in(arr, i, env.funcs), env);
     },
     VString(s) => {
       let si = index_in(iv, s.v.len());
@@ -7461,13 +7472,13 @@ function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], func
       return VControl(VControl { box: leading.ret, sig: leading.sig });
     }
     let tail = eval_stmt(fv.body[fv.body.len() - 1], leading.env);
-    return coerce_int_width(tail.ret, fv.ret_type);
+    return coerce_declared(tail.ret, ast.scalar_code(fv.ret_type), fv.ret_type, funcs);
   }
   let step = call_block(heap, fv.body, unsafe { share_unchecked(env) }, []);
   if (step.sig != 1) {
     return v_void();
   }
-  return coerce_int_width(unwrap_try(step.ret), fv.ret_type);
+  return coerce_declared(unwrap_try(step.ret), ast.scalar_code(fv.ret_type), fv.ret_type, funcs);
 }
 
 function assoc_index(funcs: Funcs, type_name: string, name: string): i32 {
