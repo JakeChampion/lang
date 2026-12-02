@@ -1109,6 +1109,13 @@ function rc_carried_checks(): i32 {
   if (!counts_changed(carried(in_keep, []))) {
     return 69;
   }
+  let made_gate = concat_ops([ir.op_call_direct("make", 0)], keep_gate(1, 7).with(0, ir.op_tee_local(1)));
+  if (!counts_kept(carried(made_gate, []))) {
+    return 68;
+  }
+  if (!counts_changed(carried(insert_ops(made_gate, 10, count_call(1, "__fern_rc_inc")), []))) {
+    return 69;
+  }
   if (!rc_only_skip(carried_use(1), "a path to the carried reuse has no uniqueness gate")) {
     return 169;
   }
