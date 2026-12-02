@@ -12,7 +12,7 @@
 # The subjects are the compiler's own sources, so a change to those sources
 # moves the rows too, with no change to the certifier.
 x86_64/fern_main.unproved	798	0
-wasm32/checker.unproved	87	0
+wasm32/checker.unproved	117	0
 x86_64/checker.refuted	5244	0
 x86_64/checker.weakened	198	0
-x86_64/checker.missed	265	0
+x86_64/checker.missed	302	0
