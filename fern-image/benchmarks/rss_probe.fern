@@ -112,13 +112,19 @@ function eager(count: i32, retain: boolean): Result[Observation, i32] {
 @noinline
 function png_decodes(count: i32, retain: boolean): Result[Observation, i32] {
   let limits = pixels.default_limits();
-  let Ok(blank) = pixels.create(128, 128, 512, pixels.RGBA8, limits) else { return Err(33); };
+  let Ok(blank) = pixels.create(128, 128, 512, pixels.RGBA8, limits) else {
+    return Err(33);
+  };
   let input = update(blank, 1)?;
-  let Ok(encoded) = png.encode(input, 131072) else { return Err(34); };
+  let Ok(encoded) = png.encode(input, 131072) else {
+    return Err(34);
+  };
   let kept: pixels.Image[] = [];
   let checksum = 0;
   for i in 0..count {
-    let Ok(output) = png.decode(encoded, limits) else { return Err(35); };
+    let Ok(output) = png.decode(encoded, limits) else {
+      return Err(35);
+    };
     if (output.data.len() != 65536 || !pixel_is(output, 0, 0, 17, 128)
       || !pixel_is(output, 127, 127, 0, 0)) {
       return Err(36);
@@ -133,7 +139,9 @@ function png_decodes(count: i32, retain: boolean): Result[Observation, i32] {
     return Err(37);
   }
   for output in kept {
-    if (!pixel_is(output, 0, 0, 17, 128)) { return Err(38); }
+    if (!pixel_is(output, 0, 0, 17, 128)) {
+      return Err(38);
+    }
   }
   return Ok(observed);
 }
