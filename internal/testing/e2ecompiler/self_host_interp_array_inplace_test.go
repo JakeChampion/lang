@@ -9,8 +9,9 @@ import (
 
 // A read at the last use of a local moves the value out of its slot, so a
 // write through `with` or `append` is in place only when no other value holds
-// the array. Each case keeps a second holder, or checks a value that the move
-// or the write must not change.
+// the array. `a.with(i, a[i].append(x))` at the last use of a takes the
+// element out of a first. Each case keeps a second holder, or checks a value
+// that the move or the write must not change.
 var interpArrayInPlaceCases = []struct {
 	name string
 	src  string
@@ -34,6 +35,11 @@ var interpArrayInPlaceCases = []struct {
 	{"loop-fill", "function main(): i32 {\n  let a: i32[] = [];\n  for i in 0..100 { a = a.append(0); }\n  let keep: i32[] = a;\n  for i in 0..100 { a = a.with(i, i * 2); }\n  if (keep[99] != 0 || a[99] != 198 || a.len() != 100) { return 1; }\n  return 7;\n}\n"},
 	{"match-wildcard-arm-then-read", "function make(n: i32): Option[i32[]] {\n  if (n == 0) { return None; }\n  return Some([n, n, n]);\n}\nfunction total(xs: Option[i32[]]): i32 {\n  match (xs) {\n    Some(v) => { return v.len(); },\n    None => { return 5; }\n  }\n}\nfunction probe(n: i32): i32 {\n  let first = make(n);\n  match (first) {\n    None => { return 0; },\n    _ => {}\n  }\n  return total(first);\n}\nfunction main(): i32 {\n  if (probe(2) != 3 || probe(0) != 0) { return 1; }\n  return 7;\n}\n"},
 	{"if-let-then-read", "function make(n: i32): Option[i32[]] {\n  if (n == 0) { return None; }\n  return Some([n, n, n]);\n}\nfunction total(xs: Option[i32[]]): i32 {\n  match (xs) {\n    Some(v) => { return v.len(); },\n    None => { return 5; }\n  }\n}\nfunction probe(n: i32): i32 {\n  let first = make(n);\n  if let None = first {\n    return 0;\n  }\n  return total(first);\n}\nfunction main(): i32 {\n  if (probe(2) != 3 || probe(0) != 0) { return 1; }\n  return 7;\n}\n"},
+	{"element-append-keeps-alias", "function main(): i32 {\n  let a: i32[][] = [[1], [2]];\n  let b: i32[][] = a;\n  let inner: i32[] = a[0];\n  a = a.with(0, a[0].append(3));\n  if (b[0].len() != 1 || inner.len() != 1) { return 1; }\n  if (a[0].len() != 2 || a[0][1] != 3 || a[1][0] != 2) { return 2; }\n  return 7;\n}\n"},
+	{"element-append-other-index", "function main(): i32 {\n  let a: i32[][] = [[1], [2]];\n  a = a.with(0, a[1].append(5));\n  if (a[0].len() != 2 || a[0][0] != 2 || a[0][1] != 5) { return 1; }\n  if (a[1].len() != 1 || a[1][0] != 2) { return 2; }\n  return 7;\n}\n"},
+	{"element-append-chain", "function main(): i32 {\n  let a: i32[][] = [[], [1]];\n  let i = 1;\n  a = a.with(i, a[i].append(7).append(a.len()));\n  if (a[1].len() != 3 || a[1][1] != 7 || a[1][2] != 2 || a[0].len() != 0) { return 1; }\n  return 7;\n}\n"},
+	{"element-append-into-let", "function grown(xs: i32[][]): i32[][] {\n  let a: i32[][] = xs;\n  let b = a.with(0, a[0].append(4));\n  return b;\n}\nfunction main(): i32 {\n  let xs: i32[][] = [[3]];\n  let ys = grown(xs);\n  if (xs[0].len() != 1 || ys[0].len() != 2 || ys[0][1] != 4) { return 1; }\n  return 7;\n}\n"},
+	{"element-struct-method", "struct P { xs: i32[] }\nfunction (p: P) pushed(x: i32): P {\n  return P { xs: p.xs.append(x) };\n}\nfunction main(): i32 {\n  let ps: P[] = [P { xs: [] }, P { xs: [1] }];\n  for k in 0..4 { ps = ps.with(1, ps[1].pushed(k)); }\n  if (ps[1].xs.len() != 5 || ps[1].xs[4] != 3 || ps[0].xs.len() != 0) { return 1; }\n  return 7;\n}\n"},
 	{"match-arm-returns-then-read", "function make(n: i32): Option[i32[]] {\n  if (n == 0) { return None; }\n  return Some([n, n, n]);\n}\nfunction total(xs: Option[i32[]]): i32 {\n  match (xs) {\n    Some(v) => { return v.len(); },\n    None => { return 5; }\n  }\n}\nfunction probe(n: i32): i32 {\n  let first = make(n);\n  match (first) {\n    Some(v) => { return v.len(); },\n    None => {}\n  }\n  return total(first);\n}\nfunction main(): i32 {\n  if (probe(2) != 3 || probe(0) != 5) { return 1; }\n  return 7;\n}\n"},
 }
 
@@ -96,5 +102,6 @@ var interpArrayFillShapes = []struct {
 	{"own-param", "function push(own acc: i32[], x: i32): i32[] {\n  return acc.append(x);\n}\nfunction main(): i32 {\n  let a: i32[] = [];\n  for i in 0..%[1]d { a = push(a, i); }\n  if (a[%[2]d] != %[2]d) { return 1; }\n  return 7;\n}\n"},
 	{"spread", "struct B { xs: i32[], n: i32 }\nfunction add(own b: B, x: i32): B {\n  return B { ...b, xs: b.xs.append(x) };\n}\nfunction main(): i32 {\n  let b = B { xs: [], n: 0 };\n  for i in 0..%[1]d { b = add(b, i); }\n  if (b.xs[%[2]d] != %[2]d) { return 1; }\n  return 7;\n}\n"},
 	{"second-local", "function main(): i32 {\n  let a: i32[] = [];\n  for i in 0..%[1]d {\n    let next = a.append(i);\n    a = next;\n  }\n  if (a[%[2]d] != %[2]d) { return 1; }\n  return 7;\n}\n"},
+	{"element-append", "function main(): i32 {\n  let a: i32[][] = [[], []];\n  for i in 0..%[1]d { a = a.with(1, a[1].append(i)); }\n  if (a[1][%[2]d] != %[2]d || a[0].len() != 0) { return 1; }\n  return 7;\n}\n"},
 	{"closure", "function main(): i32 {\n  let push = (own acc: i32[], x: i32): i32[] => {\n    return acc.append(x);\n  };\n  let a: i32[] = [];\n  for i in 0..%[1]d { a = push(a, i); }\n  if (a[%[2]d] != %[2]d) { return 1; }\n  return 7;\n}\n"},
 }
