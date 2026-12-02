@@ -25,7 +25,7 @@ changes the code the backend emits — so it goes on the build, not on the run.
 | heap-buffer-overflow | a release finds that the redzone after a block was written | `fern-sanitizer: heap-buffer-overflow (a block was written past its end)` + backtrace, exit 124 |
 | heap-buffer-overflow, between two blocks | a release, an allocation or the census finds that the link record after a redzone was written | `fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)` + backtrace, exit 124 |
 | raw read after free | a raw load reads a word of a block in the quarantine | `fern-sanitizer: use-after-free (a released block was read)` + backtrace, exit 124 |
-| raw write after free | a raw store writes a word of a block in the quarantine (x86-64 and arm64) | `fern-sanitizer: write-after-free (a quarantined block was written)` + backtrace, exit 124 |
+| raw write after free | a raw store writes a word of a block in the quarantine | `fern-sanitizer: write-after-free (a quarantined block was written)` + backtrace, exit 124 |
 | misaligned atomic | an `__atomic_*` builtin gets an address that is not a multiple of 8 | `fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of 8)` + backtrace, exit 124 |
 | second context | a context that does not own the heap allocates or releases a block | `fern-sanitizer: second context (a thread or stack that does not own the heap used it)` + backtrace, exit 124 |
 | leak census | `main` returns with live bytes outstanding | `leakcheck: …` summary + `fern-sanitizer: leak <K> bytes in <N> blocks`, then one line for each shape that leaked |
@@ -290,8 +290,11 @@ word. Its directory has a slot for each MiB of memory. A slot holds a leaf of
 from the heap cursor the first time a release marks a word of its MiB. A
 release into the quarantine sets the bits of its block, and an eviction clears
 them. Each raw load passes its address through `__fern_san_rd` first. A set
-bit reports `fern-sanitizer: use-after-free (a released block was read)`. A
-read of a block that the quarantine evicted is not found.
+bit reports `fern-sanitizer: use-after-free (a released block was read)`.
+Each raw store passes its address through `__fern_san_wr` first. A set bit
+reports `fern-sanitizer: write-after-free (a quarantined block was written)`
+(`TestWasmSanitizeReportsStoreAfterFree`). A
+read or a write of a block that the quarantine evicted is not found.
 
 Each block also has 16 bytes after its redzone that link it into
 `__fern_san_live`: the next block, the previous block, a check word and the
@@ -421,10 +424,9 @@ whose reference outlived the count.
   unwritten byte from a byte that holds the pattern. The shadow map holds only
   whether a word is released, not whether it was written. A typed box is not filled: the language writes
   each field and each element before a read.
-- **A raw write through a stale reference, on wasm.** The count detector
-  fires on the `inc`/`dec`, and the shadow bitmap finds a raw load from a block
-  in the quarantine. A raw store on wasm has no check. The eviction or the
-  exit scan finds the write.
+- **A bulk write through a stale reference.** A `__memcpy` or a `__memset`
+  into a released block has no check at the store. The eviction or the exit
+  scan finds the write.
 - **A write inside the rounding of a string or an array, or far past a block.** The
   allocator puts the poison in the word that holds the end of each request. A
   raw `__free(p, n)` checks the bytes of that word past `n`, so a raw write in
