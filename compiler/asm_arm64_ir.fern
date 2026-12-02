@@ -4293,6 +4293,9 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
     s = s.need("arr_push");
     sym = "__fern_arr_push";
   }
+  if (ins.str == "arr_push_owned_i64" && ins.args.len() == 3) {
+    return ssa_push_pair(ins, reg_of, lp + "apair" + util.i32_to_string(ins.result), saves, s);
+  }
   if (ssa.fused_push(ins)) {
     return ssa_fused_push(ins, reg_of, lp + "apush" + util.i32_to_string(ins.result), saves, s);
   }
@@ -4318,6 +4321,23 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
   if (ins.str == "alloc" && s.leak_check && s.rt_owned_allocs) {
     s = lc_rt_uncount(s, "__fern_lc_alloc_bytes", "__fern_lc_alloc_count");
   }
+  return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
+}
+
+// Append two words to a unique array, keeping the ordinary growth path.
+function ssa_push_pair(ins: ssa.SInst, reg_of: i32[], l: string, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
+  s = s.need("arr_push_pair");
+  s = ssa_load_abi_args(reg_of, ins.args, 3, s);
+  let slow = asmcore.lab_new(s, l + "s");
+  let end = asmcore.lab_new(slow.state, l + "e");
+  s = end.state;
+  if (!s.rc_free_debug) {
+    s = s.write("    ldr x3, [x0]\n    add x3, x3, #2\n    ldur x30, [x0, #-16]\n    cmp x3, x30\n");
+    s = ssa_bcond(s, CC_GT, slow.lab);
+    s = s.write("    str x3, [x0]\n    add x3, x0, x3, lsl #3\n    stp x1, x2, [x3, #-8]\n");
+    s = ssa_b(s, end.lab).lab_def(slow.lab);
+  }
+  s = ssa_bl_saving(s, "__fern_arr_push_pair", saves).lab_def(end.lab);
   return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
 }
 
@@ -9707,6 +9727,10 @@ function emit_alloc_packed(s: asmcore.EmitState, sfx: string, shift: i32): asmco
 function emit_packed_arrays(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("arr_push_u8")) {
     s = emit_arr_push_packed(s, "u8", 3, ".Lapou");
+  }
+  if (s.has_need("arr_push_pair")) {
+    s = s.write("__fern_arr_push_pair:\n" + rt_frame(s) + "    mov x29, sp\n    str x2, [sp, #-16]!\n");
+    s = s.write("    bl __fern_arr_push_owned\n    ldr x1, [sp], #16\n" + rt_unframe(s) + "    b __fern_arr_push_owned\n");
   }
   if (s.has_need("arr_pushn_u8")) {
     s = emit_arr_pushn_u8(s);

@@ -4172,6 +4172,9 @@ function direct_need_deps(name: string): string[] {
     let du8: string[] = ["heap"];
     return du8;
   }
+  if (name == "arr_push_pair") {
+    return ["arr_push_owned"];
+  }
   if (name == "arr_pushn_u8") {
     let dn8: string[] = ["heap", "arr_push_u8"];
     return dn8;
@@ -5934,7 +5937,7 @@ pub function emit_runtime_globls(s: EmitState): EmitState {
     "__fern_str_oob_abort",
     "__fern_slice_abort",
     "__fern_alloc_size_abort",
-    "__fern_arr_push_owned",
+    "__fern_arr_push_owned", "__fern_arr_push_pair",
     "__fern_alloc_bytes", "__fern_arr_push_u8", "__fern_arr_push_owned_u8", "__fern_arr_pushn_owned_u8",
     "__fern_alloc_u16", "__fern_arr_push_u16", "__fern_arr_push_owned_u16",
     "__fern_alloc_u32", "__fern_arr_push_u32", "__fern_arr_push_owned_u32",

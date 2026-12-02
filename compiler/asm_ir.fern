@@ -1177,6 +1177,9 @@ function emit_packed_arrays(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("arr_push_u8")) {
     s = emit_arr_push_packed(s, "u8", 3, ".Lapou");
   }
+  if (s.has_need("arr_push_pair")) {
+    s = s.write("__fern_arr_push_pair:\n    pushq %rdx\n    call __fern_arr_push_owned\n    popq %rsi\n    movq %rax, %rdi\n    jmp __fern_arr_push_owned\n");
+  }
   if (s.has_need("arr_pushn_u8")) {
     s = emit_arr_pushn_u8(s);
   }
@@ -11380,6 +11383,9 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
     s = s.need("arr_push");
     sym = "__fern_arr_push";
   }
+  if (ins.str == "arr_push_owned_i64" && ins.args.len() == 3) {
+    return ssa_push_pair(ins, reg_of, lp + "apair" + util.i32_to_string(ins.result), saves, s);
+  }
   if (ssa.fused_push(ins)) {
     return ssa_fused_push(ins, reg_of, lp + "apush" + util.i32_to_string(ins.result), saves, s);
   }
@@ -11413,6 +11419,23 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
   if (ins.str == "alloc" && s.leak_check && s.rt_owned_allocs) {
     s = lc_rt_uncount(s, "__fern_lc_alloc_bytes", "__fern_lc_alloc_count");
   }
+  return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
+}
+
+// Append two words to a unique array, keeping the ordinary growth path.
+function ssa_push_pair(ins: ssa.SInst, reg_of: i32[], l: string, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
+  s = s.need("arr_push_pair");
+  let srcs = [reg_of[ins.args[0]], reg_of[ins.args[1]], reg_of[ins.args[2]]];
+  s = ssa_parallel_moves(srcs, [2, 1, 7], s);
+  let ls = arr_push_labs(l, s);
+  s = ls.state;
+  if (!s.rc_free_debug) {
+    s = s.write("    movq (%rdi), %rcx\n    leaq 2(%rcx), %rax\n    cmpq -16(%rdi), %rax\n");
+    s = ssa_branch(s, J_JG, ls.slow);
+    s = s.write("    movq %rsi, 8(%rdi,%rcx,8)\n    movq %rdx, 16(%rdi,%rcx,8)\n    movq %rax, (%rdi)\n");
+    s = ssa_branch(ssa_mov_rr(s, "%rax", "%rdi"), J_JMP, ls.end).lab_def(ls.slow);
+  }
+  s = ssa_call_saving(s, "__fern_arr_push_pair", saves).lab_def(ls.end);
   return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
 }
 
