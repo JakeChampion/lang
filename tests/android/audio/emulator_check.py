@@ -32,10 +32,10 @@ BUFFERED_UNDERRUNS = re.compile(r"audiotest: buffered underruns (?:unavailable|\
 BUFFERED = re.compile(r"audiotest: buffered rate ([1-9]\d*), channels 2, wrote 44100 samples, played true, "
                       r"last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200$", re.MULTILINE)
 LINES = (
-    re.compile(r"audiotest: sdk (\d+), record permission true"),
-    re.compile(r"audiotest: capture rate ([1-9]\d*), read ([1-9]\d*) samples"),
-    re.compile(r"audiotest: playback rate ([1-9]\d*), wrote 24000 samples"),
-    re.compile(r"audiotest: music rate ([1-9]\d*), channels 2, wrote 44100 samples, 0 odd, 4 after the flush"),
+    re.compile(r"audiotest: sdk (\d+), record permission true$", re.MULTILINE),
+    re.compile(r"audiotest: capture rate ([1-9]\d*), read ([1-9]\d*) samples$", re.MULTILINE),
+    re.compile(r"audiotest: playback rate ([1-9]\d*), wrote 24000 samples$", re.MULTILINE),
+    re.compile(r"audiotest: music rate ([1-9]\d*), channels 2, wrote 44100 samples, 0 odd, 4 after the flush$", re.MULTILINE),
     re.compile(r"audiotest: capture stream format channels 1 sample_format 1$", re.MULTILINE),
     re.compile(r"audiotest: playback stream format channels 1 sample_format 1$", re.MULTILINE),
     re.compile(r"audiotest: music stream format channels 2 sample_format 1$", re.MULTILINE),
