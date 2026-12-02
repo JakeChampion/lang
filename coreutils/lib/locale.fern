@@ -2,6 +2,7 @@ import "core/cmp";
 import "std/string";
 import "std/u8";
 import "./gnulib_tables";
+import "./darwin_ctype";
 
 // The locale that setlocale (LC_ALL, "") of the libc gives a program. The
 // libc loads each category from the files of the system, and when one
@@ -516,6 +517,14 @@ pub function blanks(): Class {
     return Class { glibc: [], ranges: if (utf8()) { gnulib_tables.blank_ranges() } else { [] } };
   }
   return Class { glibc: glibc_blanks(), ranges: [] };
+}
+
+// The printable character class used for quoting filenames.
+pub function prints(): Class {
+  if (target_os() == "darwin") {
+    return Class { glibc: [], ranges: if (utf8()) { darwin_ctype.class_ranges("print") } else { [] } };
+  }
+  return Class { glibc: glibc_ctype_table(6), ranges: [] };
 }
 
 // Whether the class has a table, which it has when wide() is true and the
