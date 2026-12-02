@@ -139,7 +139,7 @@ function eval(e: Expr): i32 {
 }
 
 function main(): i32 {
-    let e: Expr = Add { l: 10, r: 32 };
+    let e: Expr = Add(Add { l: 10, r: 32 });
     return eval(e);
 }`)
 	_ = cmd.Run()

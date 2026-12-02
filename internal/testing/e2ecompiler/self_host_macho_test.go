@@ -73,9 +73,9 @@ function main(): i32 { let b: u8[] = rand.bytes(8); if (b.len() != 8) { return 1
 		{"ascii_run", `function main(): i32 { let s = "aaaaaaaaaaaaaaaaaaaaaaaa"; return __ascii_run(s, 0) + 18; }`, 42},
 		{"const_agg_union", `struct Add { l: i32, r: i32 }
 struct Lit { v: i32 }
-type Expr = Add | Lit;
+enum Expr { Add(Add), Lit(Lit) }
 function eval(e: Expr): i32 { match (e) { Add(a) => { return a.l + a.r; }, Lit(l) => { return l.v; } } }
-function main(): i32 { let e: Expr = Add { l: 40, r: 2 }; return eval(e); }`, 42},
+function main(): i32 { let e: Expr = Add(Add { l: 40, r: 2 }); return eval(e); }`, 42},
 	}
 
 	darwinKnownGaps := map[string]string{}
