@@ -9496,11 +9496,7 @@ function quiet_cycles(rows: ownership.Escapes[], ix: ownership.Index, all: Produ
   let comp = ownership.cycles(succ);
   let out_rows: ownership.Escapes[] = [];
   for k in 0..rows.len() {
-    let eager: boolean[] = [];
-    if (comp[k] >= 0) {
-      eager = slots[k];
-    }
-    out_rows = out_rows.append(ownership.Escapes { ...rows[k], cycle: comp[k], quiet: slots[k], eager: eager });
+    out_rows = out_rows.append(ownership.Escapes { ...rows[k], cycle: comp[k], quiet: slots[k], eager: slots[k] });
   }
   return out_rows;
 }
@@ -9577,9 +9573,14 @@ function infer_rows(all: Produced[], names: string[], pinned: string[]): ownersh
   }
   let ix = ownership.index(rows);
   let own_row: i32[] = [];
+  let row_owner = util.minus_ones(rows.len());
   i = 0;
   while (i < all.len() && i < names.len()) {
-    own_row = own_row.append(ownership.find(rows, ix, names[i]));
+    let at = ownership.find(rows, ix, names[i]);
+    own_row = own_row.append(at);
+    if (at >= 0) {
+      row_owner = row_owner.with(at, i);
+    }
     i += 1;
   }
   let dependents = row_dependents(all, own_row, rows, ix);
@@ -9608,6 +9609,13 @@ function infer_rows(all: Produced[], names: string[], pinned: string[]): ownersh
       if (!same_bits(rows[at].bits, next) || lends != rows[at].lends) {
         rows = rows.with(at, ownership.Escapes { ...rows[at], bits: next, lends: lends });
         again = again.append(at);
+      }
+    }
+    for row in lazy.again {
+      if (row_owner[row] >= 0) {
+        let next = with_queued(Worklist { work: work, queued: queued }, [row_owner[row]]);
+        work = next.work;
+        queued = next.queued;
       }
     }
     for row in again {
@@ -10183,7 +10191,7 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
   for i in 0..all.len() {
     let p = Produced { ...all[i], func: out.funcs[i], modes: out.modes[i] };
     if (out.rewritten[i]) {
-      p = Produced { ...p, func: if (opts.passes.range_proofs) { ssabounds.proven_indices(p.func) } else { p.func }, analysis: None };
+      p = Produced { ...p, func: if (opts.passes.range_proofs) { range_rewrites(p.func) } else { p.func }, analysis: None };
     }
     result = result.append(p);
   }

@@ -100,6 +100,24 @@ The walk treated it as a call with borrowed arguments.
 It now walks the arguments as it walks the parts of a tuple.
 The normative case is `diag_e050_variant_payload_moves_owned`.
 
+## Probes of 2026-12-02, second round
+
+| Pattern | Result |
+|---|---|
+| An owned parameter moved by a pipe, by a value `match`, or by a struct spread, then used | `E050` |
+| An owned parameter passed twice to `own` parameters of one call | `E050` |
+| An owned parameter consumed in a `while` body | `E050` |
+| A handle moved into a tuple, an `Option`, a `Result`, a variant or a struct, then closed | `E050` |
+| A slice of a local array returned in `Some`, `Ok`, a variant, an array literal, or through a generic identity function | `E063` |
+| A closure that consumes its captured owned parameter, called twice | Accepted, sound: each call takes a new reference to the capture |
+| A slice of a local array returned in a variant whose name another enum also declares | Was refused only by the late backstop, at the function. Now `E063` at the return |
+
+The view walk found the payload type of a variant by its bare name.
+An enum declared earlier can have a variant with the same name. The walk then read the payload type of that variant.
+A `[T]` payload then looked owned, and a `str` payload got the `E063` text.
+The walk now looks the variant up in the enum that the return type names.
+The normative case is `diag_e063_variant_name_shared_by_two_enums`.
+
 ## Limits
 
 These probes are scoped evidence for the current Perceus and borrow implementation.

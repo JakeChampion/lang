@@ -106,7 +106,7 @@ env:
   # self-builds) measure 50 to 165 seconds each and ride the shards.
   # Gather's server and 512-participant client need CPU time together. Its
   # unchanged throughput assertions run in cli after the compiler workers.
-  OWN_JOB_TESTS: "TestSelfHostStdTestOracleVerdicts|TestSelfHostStdTestE2E|TestSelfHostStdTestE2ETLS|TestSelfHostStdTestHarden|TestSelfHostStdTestHardenArm64|TestSelfHostStdTestFewRegisters|TestSelfHostStdTestInterp|TestSelfHostStdTestE2EArm64|TestSelfHostStdTestE2EArm64TLS|TestSelfHostCryptoSuitesWasm|TestSelfHostStdTestWasm|TestSelfHostStdTestWasmSanitize|TestSelfHostCheckAgreesWithGoOnStdlibTests|TestSelfHostCheckAgreesWithGoOnExamples|TestSelfHostGatherConcurrency|TestSelfHostKernelBootsOnQemu|TestSelfHostKernelLinuxImageOnQemu|TestSelfHostKernelEarlyHookOnQemu|TestSelfHostKernelUserModeOnQemu|TestSelfHostKernelX86UserModeOnQemu|TestSelfHostKernelX86UserModeMasksLegacyPIC|TestSelfHostKernelX86ProcessOnQemu|TestSelfHostKernelX86SchedulerOnQemu|TestSelfHostKernelAtomicsOnQemu|TestSelfHostKernelX86AtomicsOnQemu|TestSelfHostKernelSecondaryCountsOnQemu|TestSelfHostKernelTwoCoreSchedulerOnQemu|TestSelfHostKernelSavesItsRootOnQemu|TestSelfHostKernelServesFromAProcessOnQemu|TestSelfHostKernelProcessOnQemu|TestSelfHostKernelSchedulerOnQemu|TestSelfHostKernelCompilesOnQemu|TestSelfHostKernelSelfCompilesOnQemu|TestSelfHostKernelX86EarlyHookOnQemu|TestSelfHostKernelX86BootsOnQemu|TestSelfHostKernelTicksOnQemu|TestSelfHostKernelX86TicksOnQemu|TestSelfHostKernelFramesOnQemu|TestSelfHostKernelX86FramesOnQemu|TestSelfHostKernelMapsOnQemu|TestSelfHostKernelX86MapsOnQemu|TestSelfHostKernelDMAOnQemu|TestSelfHostKernelX86DMAOnQemu|TestSelfHostKernelRawOnQemu|TestSelfHostKernelX86RawOnQemu|TestSelfHostKernelVirtioNetOnQemu|TestSelfHostKernelX86VirtioNetOnQemu|TestSelfHostKernelVirtioBlkOnQemu|TestSelfHostKernelX86VirtioBlkOnQemu|TestSelfHostKernelUDPEchoOnQemu|TestSelfHostKernelX86UDPEchoOnQemu|TestSelfHostKernelHTTPOnQemu|TestSelfHostKernelX86HTTPOnQemu|TestSelfHostKernelHTTPByInterruptOnQemu|TestSelfHostKernelX86HTTPByInterruptOnQemu|TestSelfHostKernelServeMatchesHostedOnQemu|TestSelfHostKernelX86ServeMatchesHostedOnQemu"
+  OWN_JOB_TESTS: "TestSelfHostStdTestOracleVerdicts|TestSelfHostStdTestE2E|TestSelfHostStdTestE2ETLS|TestSelfHostStdTestHarden|TestSelfHostStdTestHardenArm64|TestSelfHostStdTestFewRegisters|TestSelfHostStdTestInterp|TestSelfHostStdTestE2EArm64|TestSelfHostStdTestE2EArm64TLS|TestSelfHostCryptoSuitesWasm|TestSelfHostStdTestWasm|TestSelfHostStdTestWasmSanitize|TestSelfHostStdTestWasmHarden|TestSelfHostCheckAgreesWithGoOnStdlibTests|TestSelfHostCheckAgreesWithGoOnExamples|TestSelfHostGatherConcurrency|TestSelfHostKernelBootsOnQemu|TestSelfHostKernelLinuxImageOnQemu|TestSelfHostKernelEarlyHookOnQemu|TestSelfHostKernelUserModeOnQemu|TestSelfHostKernelX86UserModeOnQemu|TestSelfHostKernelX86UserModeMasksLegacyPIC|TestSelfHostKernelX86ProcessOnQemu|TestSelfHostKernelX86SchedulerOnQemu|TestSelfHostKernelAtomicsOnQemu|TestSelfHostKernelX86AtomicsOnQemu|TestSelfHostKernelSecondaryCountsOnQemu|TestSelfHostKernelTwoCoreSchedulerOnQemu|TestSelfHostKernelSavesItsRootOnQemu|TestSelfHostKernelServesFromAProcessOnQemu|TestSelfHostKernelProcessOnQemu|TestSelfHostKernelSchedulerOnQemu|TestSelfHostKernelCompilesOnQemu|TestSelfHostKernelSelfCompilesOnQemu|TestSelfHostKernelX86EarlyHookOnQemu|TestSelfHostKernelX86BootsOnQemu|TestSelfHostKernelTicksOnQemu|TestSelfHostKernelX86TicksOnQemu|TestSelfHostKernelFramesOnQemu|TestSelfHostKernelX86FramesOnQemu|TestSelfHostKernelMapsOnQemu|TestSelfHostKernelX86MapsOnQemu|TestSelfHostKernelDMAOnQemu|TestSelfHostKernelX86DMAOnQemu|TestSelfHostKernelRawOnQemu|TestSelfHostKernelX86RawOnQemu|TestSelfHostKernelVirtioNetOnQemu|TestSelfHostKernelX86VirtioNetOnQemu|TestSelfHostKernelVirtioBlkOnQemu|TestSelfHostKernelX86VirtioBlkOnQemu|TestSelfHostKernelUDPEchoOnQemu|TestSelfHostKernelX86UDPEchoOnQemu|TestSelfHostKernelHTTPOnQemu|TestSelfHostKernelX86HTTPOnQemu|TestSelfHostKernelHTTPByInterruptOnQemu|TestSelfHostKernelX86HTTPByInterruptOnQemu|TestSelfHostKernelServeMatchesHostedOnQemu|TestSelfHostKernelX86ServeMatchesHostedOnQemu"
   # QUARANTINED: tests excluded from shard selection (they still run locally)
   # while their root cause is fixed. EXACT names only, each with its issue in
   # the comment, and re-run the list when that issue closes: a quarantine with
@@ -392,15 +392,22 @@ jobs:
           - { leg: wasm-sanitize, shard: 4, count: 7 }
           - { leg: wasm-sanitize, shard: 5, count: 7 }
           - { leg: wasm-sanitize, shard: 6, count: 7 }
+          - { leg: wasm-harden, shard: 0, count: 7 }
+          - { leg: wasm-harden, shard: 1, count: 7 }
+          - { leg: wasm-harden, shard: 2, count: 7 }
+          - { leg: wasm-harden, shard: 3, count: 7 }
+          - { leg: wasm-harden, shard: 4, count: 7 }
+          - { leg: wasm-harden, shard: 5, count: 7 }
+          - { leg: wasm-harden, shard: 6, count: 7 }
     # .github/stdtest-weights.txt sets which cases each shard runs.
-    # A pull request does not run five of the legs: main runs them. On wasm
+    # A pull request does not run six of the legs: main runs them. On wasm
     # the sanitized leg makes each comparison of the plain leg and adds the
     # checks of the sanitizer, so the plain leg adds nothing to it. The legs
     # under -harden and with one register run the suites of the plain legs
     # through other code generation. Such a leg starts and does no step.
     env:
       FERN_STDTEST_SHARD: "${{ matrix.shard }}/${{ matrix.count }}"
-      LEG_RUNS: ${{ inputs.extras || !contains(fromJSON('["wasm", "x86-64-harden", "arm64-harden", "arm64-harden-bidi", "x86-64-few-registers"]'), matrix.leg) }}
+      LEG_RUNS: ${{ inputs.extras || !contains(fromJSON('["wasm", "x86-64-harden", "arm64-harden", "arm64-harden-bidi", "wasm-harden", "x86-64-few-registers"]'), matrix.leg) }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
@@ -533,6 +540,15 @@ jobs:
           cd internal/testing/e2ecompiler
           gotestsum --format standard-verbose --raw-command -- \
             go tool test2json -t -p e2ecompiler "$BIN" -test.run '^TestSelfHostStdTestWasmSanitize$' -test.v -test.timeout 33m
+      - name: stdlib suites on wasm under -harden
+        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && matrix.leg == 'wasm-harden') }}
+        run: |
+          set -euo pipefail
+          chmod +x e2ecompiler.test
+          BIN="$PWD/e2ecompiler.test"
+          cd internal/testing/e2ecompiler
+          gotestsum --format standard-verbose --raw-command -- \
+            go tool test2json -t -p e2ecompiler "$BIN" -test.run '^TestSelfHostStdTestWasmHarden$' -test.v -test.timeout 33m
       - name: name the failed tests as annotations
         if: failure()
         run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE"
@@ -1168,6 +1184,7 @@ jobs:
           - { leg: arm64-harden, test: "TestFernFixturesSelfHostArm64Harden", wasmtime: "false", qemu: "true" }
           - { leg: wasm-core-component-http, test: "TestFernFixturesSelfHostWasm|TestFernFixturesSelfHostWasmComponent|TestFernFixturesSelfHostWasiHttp", wasmtime: "true", qemu: "false" }
           - { leg: wasm-sanitize, test: "TestFernFixturesSelfHostWasmSanitize", wasmtime: "true", qemu: "false" }
+          - { leg: wasm-harden, test: "TestFernFixturesSelfHostWasmHarden", wasmtime: "true", qemu: "false" }
           - { leg: front-end, test: "TestFernFixturesSelfHostInterp|TestFernFixturesSelfHostCheck|TestGrammarDerivesSelfHostParsedSources", wasmtime: "false", qemu: "false" }
     steps:
       - uses: actions/checkout@v7

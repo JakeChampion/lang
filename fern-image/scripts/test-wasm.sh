@@ -19,6 +19,7 @@ wasmtime --version
   tests/webp_prefix_test.fern \
   tests/qoi_test.fern \
   tests/service_request_test.fern \
+  tests/service_origin_test.fern \
   tests/png_grayscale_test.fern \
   tests/png_packed_test.fern \
   tests/png_palette_test.fern \

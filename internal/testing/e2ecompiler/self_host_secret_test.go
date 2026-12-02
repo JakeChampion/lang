@@ -620,13 +620,13 @@ function main(): i32 {
 
 // secretRun compiles src for target and gives a function that runs the
 // program in one mode and splits its output into fields.
-// A record of a `@secret` struct also wipes a value of a `type A | B` union
+// A record of a `@secret` struct also wipes a struct in an enum variant
 // that it holds alone: the scalars and the array of a Pass, and the scalars
-// of a Token. "held" keeps a `@secret` Seed in a union inside a plain record,
-// so the drop of the union must run the wipe of Seed. "shared" returns the
+// of a Token. "held" keeps a `@secret` Seed in an enum inside a plain record,
+// so the drop of the enum must run the wipe of Seed. "shared" returns the
 // Pass from the key, so the Pass must keep its fields. The control is the
 // same record without the attribute.
-const secretUnionSrc = `struct Pass { a: u64, b: u64, ws: u64[] }
+const secretVariantSrc = `struct Pass { a: u64, b: u64, ws: u64[] }
 
 struct Token { t: u64, n: i32 }
 
@@ -656,7 +656,7 @@ function pass(v: u64): Cred {
 
 @noinline
 function token(v: u64): Cred {
-  return Token { t: v, n: 1094795585 };
+  return Cred.Token(Token { t: v, n: 1094795585 });
 }
 
 @noinline
@@ -737,10 +737,10 @@ function main(): i32 {
 }
 `
 
-// The drop of a `type A | B` union value runs the finalizer of its member
-// type: Res holds a string, and Bare holds only a scalar. Alt has no
+// The drop of an enum value runs the finalizer of the struct in its
+// variant: Res holds a string, and Bare holds only a scalar. Alt has no
 // finalizer.
-const unionMemberDropSrc = `import "core/mem";
+const variantDropSrc = `import "core/mem";
 
 struct Res { id: i32, name: string }
 
@@ -1257,10 +1257,10 @@ func TestSelfHostSecretRecordWipesItsArraysOfBoxes(t *testing.T) {
 	}
 }
 
-func TestSelfHostSecretRecordWipesItsUnions(t *testing.T) {
+func TestSelfHostSecretRecordWipesItsStructVariants(t *testing.T) {
 	for _, target := range secretTargets {
 		t.Run(target, func(t *testing.T) {
-			run := secretRun(t, target, secretUnionSrc)
+			run := secretRun(t, target, secretVariantSrc)
 			if got := secretCount(t, "plain", run("plain")); got < 76 {
 				t.Fatalf("plain read %d secret bytes back, want at least 76; the raw allocations no longer observe the released union values", got)
 			}
@@ -1345,11 +1345,11 @@ func TestSelfHostSecretRecordWipesItsRecursiveValues(t *testing.T) {
 	}
 }
 
-func TestSelfHostUnionDropRunsMemberFinalizer(t *testing.T) {
+func TestSelfHostEnumDropRunsVariantFinalizer(t *testing.T) {
 	want := []string{"res", "r1", "bare", "2", "res", "r7", "bare", "8", "end", "9"}
 	for _, target := range secretTargets {
 		t.Run(target, func(t *testing.T) {
-			got := secretRun(t, target, unionMemberDropSrc)("run")
+			got := secretRun(t, target, variantDropSrc)("run")
 			if strings.Join(got, " ") != strings.Join(want, " ") {
 				t.Fatalf("printed %q, want %q", got, want)
 			}

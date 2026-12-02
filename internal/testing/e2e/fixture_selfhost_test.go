@@ -46,10 +46,17 @@ func TestFernFixturesSelfHostWasm(t *testing.T) {
 	})
 }
 
-// wasm refuses -harden, so -sanitize is the wasm leg of the release-storage
-// differential: a released block holds the poison word until the quarantine
-// evicts it, and an rc operation on a released box is a finding.
+// The wasm legs of the release-storage differential. Under -sanitize a
+// released block holds the poison word until the quarantine evicts it, and an
+// rc operation on a released box is a finding. Under -harden a released block
+// is zero.
 func TestFernFixturesSelfHostWasmSanitize(t *testing.T) {
+	runSelfHostFixtureLegWasmUnder(t, "-sanitize")
+}
+
+func TestFernFixturesSelfHostWasmHarden(t *testing.T) { runSelfHostFixtureLegWasmUnder(t, "-harden") }
+
+func runSelfHostFixtureLegWasmUnder(t *testing.T, flag string) {
 	requireSelfHostFixtureLeg(t)
 	wasmtime := e2eharness.Wasmtime(t)
 	runSelfHostFixtureLeg(t, selfHostLeg{
@@ -58,16 +65,16 @@ func TestFernFixturesSelfHostWasmSanitize(t *testing.T) {
 		skipStdin: true,
 		check: func(t *testing.T, fernBin, stdlibRoot string, f *fixtureSpec, failf failFunc) {
 			watPath := filepath.Join(t.TempDir(), "prog.wat")
-			cmd := fixtureCompile(fernBin, "-sanitize", "-target", "wasm32-wasi", "-emit", "asm", "-o", watPath, f.mainPath, stdlibRoot)
+			cmd := fixtureCompile(fernBin, flag, "-target", "wasm32-wasi", "-emit", "asm", "-o", watPath, f.mainPath, stdlibRoot)
 			if out, err := cmd.CombinedOutput(); err != nil {
-				failf("self-host -sanitize compile failed: %v\n%s", err, out)
+				failf("self-host %s compile failed: %v\n%s", flag, err, out)
 				return
 			}
 			run := exec.Command(wasmtime, "run", watPath)
 			if wat, err := os.ReadFile(watPath); err == nil && bytes.Contains(wat, []byte("wasi:sockets/")) {
 				compPath := filepath.Join(t.TempDir(), "prog.wasm")
-				if out, err := fixtureCompile(fernBin, "-sanitize", "-target", "wasm32-wasi", "-o", compPath, f.mainPath, stdlibRoot).CombinedOutput(); err != nil {
-					failf("self-host -sanitize component compile failed: %v\n%s", err, out)
+				if out, err := fixtureCompile(fernBin, flag, "-target", "wasm32-wasi", "-o", compPath, f.mainPath, stdlibRoot).CombinedOutput(); err != nil {
+					failf("self-host %s component compile failed: %v\n%s", flag, err, out)
 					return
 				}
 				run = exec.Command(wasmtime, "run", "-S", "inherit-network", compPath)

@@ -46,15 +46,19 @@ function time_frames(own state: Pass, input: [u8], rounds: i32, count: i32): Res
       let elapsed = clock.monotonic_nanos() - started;
       decoder = next;
       output = frame.samples;
-      if (index < count) {
-        times = times.with(index, elapsed);
+      if (index >= count) {
+        return Err(pcm.AudioError.Buffer);
       }
+      times = times.with(index, elapsed);
       index += 1;
       frames += frame.frames as i64;
       packets += 1;
       observed ^= f32_bits(output[0]);
       at += frame.bytes_read;
     }
+  }
+  if (index != count) {
+    return Err(pcm.AudioError.Buffer);
   }
   return Ok(Timed { state: Pass { decoder: decoder, output: output, frames: frames, packets: packets, observed: observed }, times: cmp.sort(times) });
 }
@@ -150,7 +154,7 @@ function measure(input: [u8], c: config.Config, rounds: i32): i32 {
   }
   let expected = state.frames / 4i64;
   let packets = state.packets / 4;
-  state = Pass { ...state, frames: 0i64 };
+  state = Pass { ...state, frames: 0i64, packets: 0 };
   let allocs = bench.alloc_count();
   let fresh = bench.bump_bytes();
   let started = clock.monotonic_nanos();
@@ -163,11 +167,11 @@ function measure(input: [u8], c: config.Config, rounds: i32): i32 {
   let elapsed = clock.monotonic_nanos() - started;
   let allocated = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
-  if (state.frames != expected * (rounds as i64)) {
+  let count = packets * rounds;
+  if (state.frames != expected * (rounds as i64) || state.packets != count) {
     return 5;
   }
   let samples = state.frames * (channels as i64);
-  let count = packets * rounds;
   let Ok(timed) = time_frames(state, input, rounds, count) else {
     return 4;
   };

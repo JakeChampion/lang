@@ -6,9 +6,6 @@ import "./coefficient_order";
 pub enum QuantizationError { Shape, Quantizer, NonFinite, Coefficient, Cancelled }
 
 function quantized(coefficient: f64, step: u8): Result[i32, QuantizationError] {
-  if (step == 0) {
-    return Err(QuantizationError.Quantizer);
-  }
   if (!coefficient.is_finite()) {
     return Err(QuantizationError.NonFinite);
   }
@@ -32,16 +29,20 @@ pub function quantize(coefficients: [f64], quantizers: [u8], cancelled: () => bo
   if (cancelled()) {
     return Err(QuantizationError.Cancelled);
   }
-  let output: i32[] = [];
-  for i in 0..64 {
-    output = output.append(0);
-  }
+  let output = __alloc_i32(64);
   for i in 0..64 {
     if (i % 8 == 0 && cancelled()) {
       return Err(QuantizationError.Cancelled);
     }
     let natural = coefficient_order.ZIGZAG[i];
-    output = output.with(natural, quantized(coefficients[natural], quantizers[i])?);
+    let step = quantizers[i];
+    if (step == 0) {
+      return Err(QuantizationError.Quantizer);
+    }
+    let coefficient = coefficients[natural];
+    if (coefficient != 0.0) {
+      output = output.with(natural, quantized(coefficient, step)?);
+    }
   }
   if (cancelled()) {
     return Err(QuantizationError.Cancelled);

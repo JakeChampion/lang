@@ -142,9 +142,11 @@ two parts:
 
 The output does not depend on the count of processes above 1, or on the
 size of the jobs. As in pigz, the compression is a queue of jobs, and a
-`std/worker` worker compresses each job. The first n jobs are about 1 MiB
+`std/worker` worker compresses each job. The first n jobs are about 256 KiB
 of whole blocks, so a small input still runs on each process. Each later
-job is two times as large as the job before it, up to 2 MiB.
+job is two times as large as the job before it, up to 512 KiB. The parent
+and each worker hold a few jobs, so a larger job uses more memory. Jobs of
+256 KiB at most used more time than jobs of 512 KiB.
 
 When the input is a regular file, its size is known. Then a job is at most
 the rest of the input divided by 2n, in whole blocks. It is at least the
@@ -159,8 +161,9 @@ idle process when any job ends, and it writes the output of each job in
 order. At most 2n jobs are between the next job to write and the last job
 that started. So a slow job does not stop the other processes.
 
-With `-R`, a worker of `worker.spawn` compresses each group of jobs, and
-the parent starts a group when any group ends (`worker.wait_any`).
+With `-R`, the same pool compresses groups of jobs. A group is the input
+from the 32 KiB before its first job, then the position and the lengths of
+each job in it.
 
 On macOS and on wasm32-wasi, `std/worker` runs the workers inline
 (#15584).
@@ -213,8 +216,10 @@ pigz. The decompression rows read the `-6` output of pigz.
 The port compresses in the same CPU time as pigz, to within 4%, at each
 level and process count. It decompresses in 0.4 to 0.6 times the CPU time
 of pigz. The memory column is the peak resident size of the largest
-process. With four processes, the largest process of the port uses
-25 MB. #18421 tracks the cause in the allocator.
+process. The table has jobs of up to 2 MiB. With jobs of up to 512 KiB
+and `-p 4`, on 50 MB of compiler sources and binaries on 2026-12-02, the
+largest process of the port used 6.2 MB and not 20 MB. pigz used 5.2 MB.
+The CPU time did not change.
 
 Level 11 is slower. The input was the first 300,000 bytes of the `fern`
 binary, with `-11 -p 1`. pigz used 1.04 s of CPU time, and the port used

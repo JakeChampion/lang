@@ -86,6 +86,14 @@ function alpha(): test.TestOutcome {
   return test.assert_true(match (pixels.write_pixel(image, 0, 0, p)) { Ok(_) => false, Err(e) => e == pixels.Alpha });
 }
 
+function packed(): test.TestOutcome {
+  let data = [9u8, 1, 2, 3, 4, 5, 6, 7];
+  let rgb = pixels.packed_pixel(data, 1, 3);
+  let rgba = pixels.packed_pixel(data, 4, 4);
+  return test.assert_true(rgb.r == 1 && rgb.g == 2 && rgb.b == 3 && rgb.a == 255
+    && rgba.r == 4 && rgba.g == 5 && rgba.b == 6 && rgba.a == 7);
+}
+
 function main(): i32 {
   let r = test.new("pixels M0");
   r = r.it("invalid dimensions and strides", dimensions);
@@ -95,5 +103,6 @@ function main(): i32 {
   r = r.it("read and write bounds", bounds);
   r = r.it("untrusted public representation", invalid_storage);
   r = r.it("RGB rejects nonopaque alpha", alpha);
+  r = r.it("packed reads take three or four channels at an offset", packed);
   return r.finish();
 }

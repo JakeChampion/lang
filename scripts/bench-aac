@@ -126,7 +126,7 @@ def main():
             "source_sha256": {path.name if not path.is_relative_to(ROOT) else str(path.relative_to(ROOT)): sha(path) for path in sources},
             "encoder": "FFmpeg native AAC-LC encoder, ADTS, constant bit rate " + ", ".join(f"{c} ch {b}" for c, b in BITRATE.items()),
             "measurement": "decode of every ADTS frame into reusable output, four warmup rounds; file read and decoder setup excluded",
-            "frame_latency": "a second pass of the same rounds after the throughput region times each ADTS frame decode; "
+            "frame_latency": "a second pass of the same rounds after the throughput region times each packet from ADTS framing through decode; "
                              "each percentile is nearest-rank within a trial, then the median across trials; the maximum is across all trials",
             "agreement": "one decode of each file by a fresh decoder; the largest absolute difference of one interleaved f32 sample",
             "peak_rss": "Linux process peak resident set after decode, including code, input, libraries and output",

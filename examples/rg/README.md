@@ -60,7 +60,7 @@ searches the current directory, and it writes each name without the leading
 | `-r R` | `--replace R` | Write each match as R, with `$1`, `$name`, `${name}` and `$$`. |
 | | `--trim` | Write no white space at the start of a line. |
 | `-M N` | `--max-columns N`, `--max-columns-preview` | A line longer than N bytes is a note, or the first N characters and a note. |
-| | `--passthru` | Write each line: the selected lines and the others as context. |
+| | `--passthru` | Write each line: the selected lines and the others as context. A later `-A`, `-B` or `-C` switches back to bounded context. |
 | `-c` | `--count` | The count of selected lines, or with `-o` of matches. |
 | | `--count-matches` | The count of matches. |
 | | `--include-zero` | With `-c`, also the files with a count of 0. |
@@ -342,10 +342,11 @@ order of the walk.
   tests of ripgrep 14.1.1 (`testdata/ripgrep-tests.json`, from
   `tests/*.rs`) with the port and with `/usr/bin/rg`. Each case makes its
   files in a new directory, and each run gets `--path-separator / -j1`.
-  `testdata/ripgrep-pass.txt` names the 302 of 306 cases that give the
+  `testdata/ripgrep-pass.txt` names all 306 cases that give the
   output of ripgrep. The test fails when a named case fails, and when a case
-  that it does not name passes. The four other cases compare the times of
-  `--stats`. The licence is in
+  that it does not name passes. The four `--stats` cases compare every count
+  and ignore elapsed times.
+  The parallel case permits either file to finish first. The licence is in
   `licenses/ripgrep/`.
 
 ## Performance

@@ -3670,6 +3670,10 @@ function variant_payload_type_at(s: Scope, type_name: string, idx: i32): typeinf
   let Some(ss) = variant_payload_struct(s, type_name) else {
     return t_unknown("built-in variant payload `" + type_name + "`");
   };
+  return payload_slot_type(ss, idx);
+}
+
+function payload_slot_type(ss: StructSig, idx: i32): typeinfo.Type {
   let want = parser.variant_payload_name(idx);
   for i in 0..ss.field_names.len() {
     if (ss.field_names[i] == want) {
@@ -3708,6 +3712,14 @@ function variant_pattern_payload_type(s: Scope, name: string, whole: typeinfo.Ty
   let g = generic_variant_payload_type(s, name, whole, index);
   if (!is_unknown(g) || lit_id(g) >= 0 || unbound_enum_argument(g)) {
     return g;
+  }
+  // A bare variant name can belong to more than one enum. The expected enum picks the variant.
+  if let typeinfo.TypeUnion(u) = whole {
+    if let Some(ss) = s.lookup_owned_struct(variant_pattern_name(name), u.name) {
+      if (ss.enum_owner == u.name) {
+        return payload_slot_type(ss, index);
+      }
+    }
   }
   return variant_payload_type_at(s, name, index);
 }
@@ -6872,6 +6884,10 @@ function check_slice_expr(sl: ast.ExprSlice, s: Scope): typeinfo.Type {
   let at = check_expr(sl.array, s);
   let st = check_expr(sl.start, s);
   let et = check_expr(sl.end, s);
+  return slice_result_type(at, st, et);
+}
+
+function slice_result_type(at: typeinfo.Type, st: typeinfo.Type, et: typeinfo.Type): typeinfo.Type {
   if (!is_integer(st)) {
     return t_unknown("slice start must be i32");
   }
@@ -13082,6 +13098,10 @@ function nested_binder_diags(p: ast.Pattern, t: typeinfo.Type, s: Scope, line: i
   if (pv.type_name.len() == 0 && pv.tup_kinds.len() > 0) {
     return tuple_binder_diags(pv.tup_kinds, pv.tup_binds, pv.tup_pats, s, t, line, col);
   }
+  // A variant with a tuple payload, as in `Ok((a, b))`, holds the elements of the tuple.
+  if (pv.tup_kinds.len() > 0) {
+    return tuple_binder_diags(pv.tup_kinds, pv.tup_binds, pv.tup_pats, s, variant_pattern_payload_type(s, pv.type_name, t, 0), line, col);
+  }
   if let typeinfo.TypeStruct(st) = t {
     if (parser.is_record_pattern(pv) && pv.type_name == st.name) {
       return record_binder_diags(pv, st, s, line, col);
@@ -13109,10 +13129,9 @@ function tuple_binder_diags(kinds: i32[], binds: string[], pats: ast.Pattern[], 
         out = out.append(payloadless_binder_diag(nm, u.name, "a tuple element", line, col));
       }
     }
-    if (kinds[i] == 4 && i < pats.len()) {
-      if let ast.PatVariant(inner) = pats[i] {
-        out = util.append_diags(out, tuple_binder_diags(inner.tup_kinds, inner.tup_binds, inner.tup_pats, s, tt.elements[i], line, col));
-      }
+    // A nested tuple is kind 4, and a variant pattern is kind 3.
+    if ((kinds[i] == 4 || kinds[i] == 3) && i < pats.len()) {
+      out = util.append_diags(out, nested_binder_diags(pats[i], tt.elements[i], s, line, col));
     }
     i += 1;
   }
@@ -17888,6 +17907,11 @@ function sugar_shape_diags(sg: ast.MatchSugar, t: typeinfo.Type, s: Scope): util
   let out: util.Diag[] = [];
   for arm in sg.arms {
     out = util.append_diags(out, cover_shape_diags(typed_pattern_cover(arm.pattern, t, s), t, s, arm.line, arm.col));
+    if let ast.PatVariant(pv) = arm.pattern {
+      if (pv.type_name.len() > 0 && pv.tup_kinds.len() > 0) {
+        out = util.append_diags(out, nested_binder_diags(arm.pattern, t, s, arm.line, arm.col));
+      }
+    }
   }
   for arm in sg.tup {
     if (!arm.is_wild) {
@@ -20156,7 +20180,7 @@ struct OwnReturns { synthetic: boolean, moved: MovedEntry[] }
 // Assignments contribute to the row of their uniquely named binding.
 // binder marks a match binder. It has each loan of the matched value, and each
 // loan covers its whole source.
-struct OclDef { name: string, value: ast.Expr, spelling: string, binder: boolean, assignment: boolean, line: i32, col: i32 }
+struct OclDef { name: string, value: ast.Expr, spelling: string, binder: boolean, part: boolean, assignment: boolean, line: i32, col: i32 }
 
 // lent marks the loan of a local that reads its lender, not a capture.
 struct OclCapture { name: string, type_name: string, result: string, source: string, direct: boolean, wide: boolean, lent: boolean }
@@ -20180,7 +20204,7 @@ struct OclPlaces { name: string, defs: OclDef[], names: util.NameIndex, aggregat
 struct OclContainers { names: util.NameIndex, holds: boolean[] }
 
 function ocl_unknown(name: string): OclDef {
-  return OclDef { name: name, value: ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }), spelling: "", binder: false, assignment: false, line: 0, col: 0 };
+  return OclDef { name: name, value: ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }), spelling: "", binder: false, part: false, assignment: false, line: 0, col: 0 };
 }
 
 function ocl_param(param: ast.ParamDecl): OclDef {
@@ -20190,12 +20214,14 @@ function ocl_param(param: ast.ParamDecl): OclDef {
 function ocl_var(v: ast.StmtVar, own defs: OclDef[]): OclDef[] {
   let names = lu_var_names(ast.StmtVar(v), []);
   if (names.len() == 1 && names[0] == v.name) {
-    return defs.append(OclDef { name: v.name, value: v.init, spelling: parser.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types), binder: false, assignment: false, line: 0, col: 0 });
+    return defs.append(OclDef { name: v.name, value: v.init, spelling: parser.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types), binder: false, part: false, assignment: false, line: 0, col: 0 });
   }
   return ocl_destr_defs(v.destr, v.init, defs);
 }
 
-// Each name of a pattern takes the field or the element of whole that it binds.
+// Each name of a pattern takes the field or the element of whole that it
+// binds. The pattern moves its parts out or reads them, so a name borrows
+// what its part borrows, not the whole local.
 function ocl_destr_defs(d: ast.Destr, whole: ast.Expr, own defs: OclDef[]): OclDef[] {
   for i in 0..d.binds.len() {
     let b = d.binds[i];
@@ -20211,7 +20237,7 @@ function ocl_destr_defs(d: ast.Destr, whole: ast.Expr, own defs: OclDef[]): OclD
     if (b.nested.len() > 0) {
       defs = ocl_destr_defs(b.nested[0], part, defs);
     } else {
-      defs = defs.append(OclDef { name: b.name, value: part, spelling: "", binder: false, assignment: false, line: 0, col: 0 });
+      defs = defs.append(OclDef { name: b.name, value: part, spelling: "", binder: false, part: true, assignment: false, line: 0, col: 0 });
     }
   }
   return defs;
@@ -20223,16 +20249,16 @@ function ocl_stmt(st: ast.Stmt, own defs: OclDef[]): OclDef[] {
       return ocl_var(v, defs);
     },
     ast.StmtAssign(a) => {
-      return defs.append(OclDef { name: a.target, value: a.value, spelling: "", binder: false, assignment: true, line: a.line, col: a.col });
+      return defs.append(OclDef { name: a.target, value: a.value, spelling: "", binder: false, part: false, assignment: true, line: a.line, col: a.col });
     },
     ast.StmtFor(f) => {
       for name in for_top_names(f) {
-        defs = defs.append(OclDef { name: name, value: f.iter, spelling: "", binder: true, assignment: false, line: 0, col: 0 });
+        defs = defs.append(OclDef { name: name, value: f.iter, spelling: "", binder: true, part: false, assignment: false, line: 0, col: 0 });
       }
     },
     ast.StmtMatch(m) => {
       for name in lu_arm_binders(st, []) {
-        defs = defs.append(OclDef { name: name, value: m.scrutinee, spelling: "", binder: true, assignment: false, line: 0, col: 0 });
+        defs = defs.append(OclDef { name: name, value: m.scrutinee, spelling: "", binder: true, part: false, assignment: false, line: 0, col: 0 });
       }
     },
     _ => {}
@@ -20610,6 +20636,17 @@ function ocl_value(value: ast.Expr, facts: OclFacts): OclCapture[] {
     _ => {}
   }
   return ocl_aggregate(value, facts);
+}
+
+// The loans of a part that a pattern binds, without a loan of its root local.
+function ocl_part_value(value: ast.Expr, facts: OclFacts): OclCapture[] {
+  if let ast.ExprIdent(id) = value {
+    return ocl_lookup(facts, id.name);
+  }
+  if let ast.ExprFieldAccess(fa) = value {
+    return ocl_project(ocl_part_value(fa.obj, facts), callbackpaths.field(fa.field));
+  }
+  return ocl_value(value, facts);
 }
 
 // A value of plain data holds no callback, so it has no loan.
@@ -21276,7 +21313,7 @@ function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDa
 // The loans that definition i gives to row at. An update folds a recursive
 // path by the declared type, or else by the type of the first value.
 function ocl_def_loans(defs: OclDef[], i: i32, at: i32, copy: boolean, at_def: i32[], facts: OclFacts): OclCapture[] {
-  let loans = ocl_value(defs[i].value, facts);
+  let loans = if (defs[i].part) { ocl_part_value(defs[i].value, facts) } else { ocl_value(defs[i].value, facts) };
   if (copy) {
     loans = ocl_environment(loans);
   }
@@ -26249,6 +26286,12 @@ function lu_each_binding(fx: LuFn, site: LuSite, name: string): boolean {
 }
 
 function lu_dies(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, has_outer: boolean, site: LuSite): boolean {
+  return lu_dies_at(fx, call, aid, outer, has_outer, site, false);
+}
+
+// With `reread`, the call can mention the name again: the use is still its
+// last one, but the call itself reads it more than one time.
+function lu_dies_at(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, has_outer: boolean, site: LuSite, reread: boolean): boolean {
   let name = aid.name;
   let elem = lu_elem_fresh(fx, site, name) || lu_each_binding(fx, site, name);
   if (fx.interp && lu_decl_count(fx, name) == 0 && !util.has_str(fx.params, name) && lu_rebind_site(site, name)) {
@@ -26267,15 +26310,32 @@ function lu_dies(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, 
   if (lu_rebind_site(site, name) || lu_returns_after_reads(fx, site, call, aid)) {
     return true;
   }
-  if (!once && !lu_reads_before(fx, call, aid)) {
+  if (!once && !reread && !lu_reads_before(fx, call, aid)) {
     return false;
   }
   // An enclosing call can mention the name elsewhere only in reads of a
   // field that holds no handle, before the call.
-  if (has_outer && astwalk.count_ident_expr(outer, name) > 1 && !lu_outer_reads_before(fx, outer, call, name)) {
+  let mentions = if (reread) { astwalk.count_ident_expr(call, name) } else { 1 };
+  if (has_outer && astwalk.count_ident_expr(outer, name) > mentions && !lu_outer_reads_before(fx, outer, call, name)) {
     return false;
   }
+  if (reread) {
+    return !lu_live_after(fx, site, call, lu_last_mention(call, aid));
+  }
   return !lu_live_after(fx, site, call, aid);
+}
+
+// The mention of the name of aid in e that comes last in the source.
+function lu_last_mention(e: ast.Expr, aid: ast.ExprIdent): ast.ExprIdent {
+  function later(x: ast.Expr, own last: ast.ExprIdent): ast.ExprIdent {
+    if let ast.ExprIdent(id) = x {
+      if (id.name == last.name && (id.line > last.line || id.line == last.line && id.col > last.col)) {
+        return id;
+      }
+    }
+    return last;
+  }
+  return astwalk.fold_expr(e, ast.ExprIdent { ...aid }, later);
 }
 
 // The use keeps its conditional handle-free tag. The ownership walk checks
@@ -27008,7 +27068,11 @@ function lu_call(c: ast.ExprCall, e: ast.Expr, outer: ast.Expr, has_outer: boole
   if let ast.ExprFieldAccess(fa) = c.callee {
     if (fx.ofuncs.methods.has(fa.field)) {
       for p in lu_arg_parts(fa.obj, []) {
+        let before = acc.len();
         acc = lu_method_arg(p, e, outer, has_outer, site, fx, acc);
+        if (acc.len() == before && fx.interp && fa.field == "with") {
+          acc = lu_reread_receiver(p, e, outer, has_outer, site, fx, acc);
+        }
       }
     }
     for p in lu_call_parts(c.args) {
@@ -27085,6 +27149,18 @@ function lu_arg_parts(a: ast.Expr, own out: ast.Expr[]): ast.Expr[] {
     return out;
   }
   return out.append(a);
+}
+
+// The receiver of an array `with` at its last use, where the arguments read
+// it again. Its key carries "~": the interpreter takes the element that the
+// value reads before it reads the receiver.
+function lu_reread_receiver(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite, fx: LuFn, own acc: string[]): string[] {
+  if let ast.ExprIdent(id) = a {
+    if (lu_dies_at(fx, e, id, outer, has_outer, site, true)) {
+      return acc.append(lu_key(id.line, id.col) + lu_loose_tag(fx, site, id.name) + "~");
+    }
+  }
+  return acc;
 }
 
 function lu_method_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite, fx: LuFn, own acc: string[]): string[] {
@@ -31280,7 +31356,7 @@ function own_setup(mod: parser.Module, env: ModuleEnv, typed: ast.FuncDecl[]): O
 // array update is a key, so that the update can take it. A slot of the
 // interpreter holds its own reference, so a key that can read out of a
 // borrowed structure ("^") moves too. A key whose call reads the name again
-// ("~") is left out.
+// keeps its "~": the interpreter orders the reads of an array update itself.
 pub function last_use_keys(mod: parser.Module): util.NameIndex[] {
   let s = own_setup(mod, module_env(mod), mod.funcs);
   let methods = s.ofuncs.methods;
@@ -31294,7 +31370,9 @@ pub function last_use_keys(mod: parser.Module): util.NameIndex[] {
     for key in lu_last_use_args(lu_resolved(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }), ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret, true) {
       if (key.ends_with("^")) {
         keys = keys.append(slice_unchecked(key, 0, key.len() - 1).to_owned());
-      } else if (!key.ends_with("~")) {
+      } else if (key.ends_with("^~")) {
+        keys = keys.append(slice_unchecked(key, 0, key.len() - 2).to_owned() + "~");
+      } else {
         keys = keys.append(key);
       }
     }
@@ -33900,6 +33978,30 @@ function fromjson_field_shape(elem: string): boolean {
   return !(elem.len() > 3 && elem.starts_with("fn("));
 }
 
+// The traits that @derive accepts, in the order that E021 names them.
+function derivable_traits(): string[] {
+  return ["Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "CLayout"];
+}
+
+function is_derivable_trait(kind: string): boolean {
+  for name in derivable_traits() {
+    if (name == kind) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function derivable_trait_list(): string {
+  let names = derivable_traits();
+  let last = names.len() - 1;
+  let out = "";
+  for i in 0..last {
+    out = out + names[i] + ", ";
+  }
+  return out + "and " + names[last];
+}
+
 function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, labels: string[], ftys: string[], tps: string[], ln: i32, cl: i32): util.Diag[] {
   let kind = parser.derive_simple_name(tr);
   let tidx = derive_trait_idx(tr, mod.trait_reqs);
@@ -33909,8 +34011,8 @@ function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, lab
     }
     return [dg_at("E021", "@derive(" + tr + "): unknown trait", ln, cl)];
   }
-  if (kind != "Eq" && kind != "Ord" && kind != "Hash" && kind != "Display" && kind != "Debug" && kind != "Json" && kind != "FromJson" && kind != "Default" && kind != "CLayout") {
-    return [dg_at("E021", "cannot @derive(" + tr + "): only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable", ln, cl)];
+  if (!is_derivable_trait(kind)) {
+    return [dg_at("E021", "cannot @derive(" + tr + "): only " + derivable_trait_list() + " are derivable", ln, cl)];
   }
   if (kind == "CLayout") {
     return e021_clayout_diags(tr, tname, labels, ftys, tps, ln, cl);
@@ -36380,8 +36482,11 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
     },
     ast.ExprSlice(sl) => {
       let aa = annotate_typed(sl.array, s);
+      let start = annotate_typed(sl.start, s);
+      let end = annotate_typed(sl.end, s);
       let at = typed_type(aa, sl.array, s);
-      return Typed { e: ast.ExprSlice(ast.ExprSlice { ...sl, array: aa.e, start: annotate_expr(sl.start, s), end: annotate_expr(sl.end, s), ty: type_to_arrtag(at) }), ty: at, known: false };
+      let result = slice_result_type(at, typed_type(start, sl.start, s), typed_type(end, sl.end, s));
+      return Typed { e: ast.ExprSlice(ast.ExprSlice { ...sl, array: aa.e, start: start.e, end: end.e, ty: type_to_arrtag(at) }), ty: result, known: true };
     },
     ast.ExprArray(a) => {
       let na: ast.Expr[] = [];

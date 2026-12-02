@@ -518,7 +518,7 @@ function area_tuple_parts(f: ssasem.Func, ty: typeinfo.Type): Parts {
     let can: boolean[] = [];
     let at = -1;
     for j in 0..e.len() {
-      let record = scalar_fields(f, e[j]) > 0;
+      let record = area_fields(f, e[j]).len() > 0;
       if (!record && !ssasem.is_scalar(e[j]) && !lane_reference(f, e[j])) {
         return parts_of(f, ty);
       }
@@ -550,7 +550,7 @@ pub function area_split_type(f: ssasem.Func, ty: typeinfo.Type): boolean {
   if let typeinfo.TypeTuple(tup) = ty {
     let record = false;
     for t in tup.elements {
-      if (scalar_fields(f, t) > 0) {
+      if (area_fields(f, t).len() > 0) {
         record = true;
       } else if (!ssasem.is_scalar(t) && !lane_reference(f, t)) {
         return false;
@@ -675,8 +675,18 @@ function area_fields(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
 // The parts of a record for an area: its fields, with a field that is a
 // record of area parts replaced by the fields of that record. `outer` names
 // the field of each part, and `inner` its field in the nested record, or -1.
+// In a tuple payload, `inner` can also name the flag or the payload of an
+// Option of a scalar (`option_flag_part`, `option_value_part`).
 // Empty when the record cannot go to an area.
 pub struct AreaParts { types: typeinfo.Type[], outer: i32[], inner: i32[] }
+
+pub function option_flag_part(): i32 {
+  return -2;
+}
+
+pub function option_value_part(): i32 {
+  return -3;
+}
 
 pub function area_parts(f: ssasem.Func, t: typeinfo.Type): AreaParts {
   return area_layout(f, t, []);
@@ -720,7 +730,9 @@ pub function area_layout(f: ssasem.Func, t: typeinfo.Type, flatten: boolean[]): 
 
 // The parts of a variant payload for an area. A tuple payload has its
 // elements, with each record of scalars that `flatten` names replaced by its
-// fields. It has no parts unless the area can take apart one of its records.
+// fields, and each Option of a scalar that `flatten` names replaced by its
+// flag and its payload. It has no parts unless the area can take apart one
+// of its records.
 pub function payload_layout(f: ssasem.Func, t: typeinfo.Type, flatten: boolean[]): AreaParts {
   let none = AreaParts { types: [], outer: [], inner: [] };
   if let typeinfo.TypeTuple(tup) = t {
@@ -736,12 +748,18 @@ pub function payload_layout(f: ssasem.Func, t: typeinfo.Type, flatten: boolean[]
     let e = tup.elements;
     for j in 0..e.len() {
       let nested = area_fields(f, e[j]);
-      if (nested.len() > 0 && (flatten.len() == 0 || j < flatten.len() && flatten[j])) {
+      let wanted = flatten.len() == 0 || j < flatten.len() && flatten[j];
+      let payload = option_payload(f, e[j]);
+      if (nested.len() > 0 && wanted) {
         for k in 0..nested.len() {
           types = types.append(nested[k]);
           outer = outer.append(j);
           inner = inner.append(k);
         }
+      } else if (payload.len() == 1 && ssasem.is_scalar(payload[0]) && wanted) {
+        types = types.append(typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })).append(payload[0]);
+        outer = outer.append(j).append(j);
+        inner = inner.append(option_flag_part()).append(option_value_part());
       } else if (ssasem.is_scalar(e[j]) || lane_reference(f, e[j])) {
         types = types.append(e[j]);
         outer = outer.append(j);
@@ -806,7 +824,7 @@ function selected_payloads(defs: ssa.SInst[], read: ssa.SInst): i32[] {
 
 // A tuple projection can forward a record of an already split enum area.
 function fresh_record(defs: ssa.SInst[], element: ssa.SInst): boolean {
-  if (element.kind_tag == ssasem.zero()) {
+  if (element.kind_tag == ssasem.zero() || element.kind_tag == ssasem.variant_new()) {
     return true;
   }
   if (element.kind_tag == ssasem.record_new()) {
@@ -920,6 +938,12 @@ pub function nested_parts(flat: AreaParts): boolean {
 pub function area_part_read(f: ssasem.Func, insts: ssa.SInst[], v: i32, t: typeinfo.Type, flat: AreaParts, i: i32): Lanes {
   let (outer_ty, outer_read) = outer_element(f, t, v, flat.outer[i], f.values.len());
   let x = f.values.len();
+  if (flat.inner[i] == option_flag_part() || flat.inner[i] == option_value_part()) {
+    let kind = if (flat.inner[i] == option_flag_part()) { ssasem.variant_is() } else { ssasem.variant_get() };
+    let g = value(value(f, outer_ty), flat.types[i]);
+    let reads = insts.append(outer_read);
+    return Lanes { f: g, insts: reads.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: x + 1, args: [x], imm: 0, str: "Some", counted: false }), value: x + 1 };
+  }
   if (flat.inner[i] < 0) {
     return Lanes { f: value(f, flat.types[i]), insts: insts.append(outer_read), value: x };
   }
@@ -952,7 +976,9 @@ function outer_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
 }
 
 // area_part_build builds record or tuple `result`, of type `t`, from its parts
-// `vals`, with each nested record first.
+// `vals`, with each nested record first. An Option of a scalar is a select on
+// its flag between `Some` of its payload and `None`. The caller makes the
+// select a branch (`sempair.branched_selects`).
 pub function area_part_build(f0: ssasem.Func, insts0: ssa.SInst[], t: typeinfo.Type, flat: AreaParts, vals: i32[], result: i32): Lanes {
   let f = f0;
   let insts = insts0;
@@ -961,14 +987,27 @@ pub function area_part_build(f0: ssasem.Func, insts0: ssa.SInst[], t: typeinfo.T
   for j in 0..fields.len() {
     let parts: i32[] = [];
     let whole = -1;
+    let flag = -1;
     for i in 0..flat.types.len() {
       if (flat.outer[i] == j && flat.inner[i] >= 0) {
+        parts = parts.append(vals[i]);
+      } else if (flat.outer[i] == j && flat.inner[i] == option_flag_part()) {
+        flag = vals[i];
+      } else if (flat.outer[i] == j && flat.inner[i] == option_value_part()) {
         parts = parts.append(vals[i]);
       } else if (flat.outer[i] == j) {
         whole = vals[i];
       }
     }
-    if (whole < 0) {
+    if (flag >= 0) {
+      let some = f.values.len();
+      let none = some + 1;
+      whole = some + 2;
+      f = value(value(value(f, fields[j]), fields[j]), fields[j]);
+      insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_new(), result: some, args: parts, imm: 0, str: "Some", counted: false });
+      insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_new(), result: none, args: [], imm: 0, str: "None", counted: false });
+      insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.SELECT, result: whole, args: [flag, some, none], imm: 0, str: "", counted: false });
+    } else if (whole < 0) {
       whole = f.values.len();
       f = value(f, fields[j]);
       insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_new(), result: whole, args: parts, imm: 0, str: "", counted: false });

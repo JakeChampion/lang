@@ -11,16 +11,17 @@ import "./zopfli";
 pub const DICT: i32 = 32768;
 
 // The input bytes of the first jobs of parallel_compress: whole blocks,
-// about 1 MiB, so that a small input still runs on each process.
+// about 256 KiB, so that a small input still runs on each process.
 pub function job_size(block: i32): i32 {
-  if (block >= 1048576) {
+  if (block >= 262144) {
     return block;
   }
-  return 1048576 / block * block;
+  return 262144 / block * block;
 }
 
-// The largest job that `grown` makes.
-pub const MAX_JOB: i32 = 2097152;
+// The largest job that `grown` makes. The parent and each worker hold a few
+// jobs, so the memory of a run grows with this size.
+pub const MAX_JOB: i32 = 524288;
 
 // The size of the job after a job of `size` bytes. Each job goes to a
 // worker through a pipe, so the jobs after the first ones double up to
@@ -603,11 +604,11 @@ pub function lazy_forget(own l: Lazy, at: i64): Lazy {
   return forget(l, at);
 }
 
-// The bytes of `l` from `from` to `to`.
-pub function lazy_bytes(l: Lazy, from: i64, to: i64): u8[] {
+// The bytes of `l` from `from` to `to`, then `room` bytes for the caller.
+pub function lazy_bytes(l: Lazy, from: i64, to: i64, room: i32): u8[] {
   let at = (from - l.base) as i32;
   let n = (to - from) as i32;
-  return __bytes_into(__alloc_u8(n), 0, l.buf, at, n);
+  return __bytes_into(__alloc_u8(n + room), 0, l.buf, at, n);
 }
 
 // The deflate data of the jobs of parallel_compress in data[start:end], one for

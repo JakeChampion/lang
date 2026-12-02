@@ -78,7 +78,7 @@ Its control is the same record without the attribute, which must read the secret
 
 `TestSelfHostSecretRecordWipesItsScalars` does the same for the scalar fields, `TestSelfHostSecretRecordWipesItsNestedBoxes` for a nested record and a tuple, and `TestSelfHostSecretRecordWipesItsEnums` for an enum value.
 `TestSelfHostSecretRecordWipesItsStrings` does the same for a string, and `TestSelfHostSecretRecordWipesItsArraysOfBoxes` for the elements of a `u8[][]` and of an array of records.
-`TestSelfHostSecretRecordWipesItsUnions` does the same for a union value, and `TestSelfHostSecretRecordWipesItsFinalizedFields` for a field with a finalizer.
+`TestSelfHostSecretRecordWipesItsStructVariants` does the same for a struct in an enum variant, and `TestSelfHostSecretRecordWipesItsFinalizedFields` for a field with a finalizer.
 
 `TestSelfHostSecretRecordWipesItsBuiltStrings` does the same for the strings that the runtime builds, and for a mapped file that the drop must leave.
 It runs on x86-64 and arm64 only, because it maps a file.

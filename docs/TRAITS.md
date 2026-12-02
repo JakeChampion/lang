@@ -708,7 +708,8 @@ impls. The checker already walks field layouts; generation is mechanical.
 This is what makes traits *ergonomic* and is the lever that finally
 collapses the `assert_eq_*` family.
 
-Nine traits are derivable today (`deriveKind`, `synthesizeDerives`):
+Nine traits are derivable today (`derivableTraits` in Go, `derivable_traits` in
+the self-host checker, which `TestDerivableTraitsMatchCompiler` compares):
 
 | Trait     | Synthesised method      | Shape |
 |-----------|-------------------------|-------|
