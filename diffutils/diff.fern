@@ -1597,7 +1597,7 @@ function line_count(t: Text): i32 {
   return t.starts.len() - 1;
 }
 
-// The line index that starts at byte `off`, which is a line start.
+// The first line start at or after byte `off`, including the end sentinel.
 function line_at(t: Text, off: i32): i32 {
   let lo = 0;
   let hi = t.starts.len() - 1;
@@ -1634,8 +1634,8 @@ function identical_ends(a: Text, b: Text, horizon: i64): (i32, i32, i32) {
   }
   let first = prefix_line - horizon.min(prefix_line as i64) as i32;
   let prefix_end = a.starts[first];
-  let lines0 = a.starts.len() - 1;
-  let lines1 = b.starts.len() - 1;
+  let lines0 = line_count(a);
+  let lines1 = line_count(b);
   let suffix_lines = 0;
   if (a.missing == b.missing) {
     let p0 = n0;
