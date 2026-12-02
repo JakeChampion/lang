@@ -480,19 +480,34 @@ function ungrouped(own s: App): App {
   return App { ...s, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None, group_broadcast: None, group_role: lan.ROLE_ANY, node: node.with_role(n, lan.ROLE_ANY, node_id()), drawn: "" };
 }
 
+function same_owner(previous: Option[net.IpAddr], current: Option[net.IpAddr]): boolean {
+  let Some(before) = previous else {
+    return current.is_none();
+  };
+  let Some(after) = current else {
+    return false;
+  };
+  return before.eq(after);
+}
+
 function grouped(own s: App, g: p2p.Group): App {
   if (!g.formed) {
     log.info("walkie: no Wi-Fi Direct group");
     return ungrouped(s);
   }
-  let t = App { ...s, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None };
-  log.info("walkie: Wi-Fi Direct group, owner " + g.owner_address + ", this phone owns it " + g.owner.to_string());
-  let n: node.Node = node.noticed(t.node, "");
-  if (g.owner) {
-    return App { ...t, group_broadcast: subnet_broadcast(g.owner_address), group_role: lan.ROLE_LEAD, node: node.with_role(n, lan.ROLE_LEAD, node_id()), listener: control.listen(lan.PORT), drawn: "" };
+  let role = if (g.owner) { lan.ROLE_LEAD } else { lan.ROLE_FOLLOW };
+  let owner = net.ip_parse(g.owner_address).ok();
+  if (s.group_role == role && same_owner(s.owner_ip, owner)) {
+    if (g.owner && s.listener.is_none()) {
+      return App { ...s, listener: control.listen(lan.PORT) };
+    }
+    return s;
   }
-  let owner: Option[net.IpAddr] = net.ip_parse(g.owner_address).ok();
-  return App { ...t, group_broadcast: subnet_broadcast(g.owner_address), group_role: lan.ROLE_FOLLOW, node: node.with_role(n, lan.ROLE_FOLLOW, node_id()), owner_ip: owner, dial_at: 0i64, drawn: "" };
+  let t = ungrouped(s);
+  log.info("walkie: Wi-Fi Direct group, owner " + g.owner_address + ", this phone owns it " + g.owner.to_string());
+  let n = node.with_role(node.noticed(t.node, ""), role, node_id());
+  let listener = if (g.owner) { control.listen(lan.PORT) } else { None };
+  return App { ...t, group_broadcast: subnet_broadcast(g.owner_address), group_role: role, node: n, listener: listener, owner_ip: owner, dial_at: 0i64, drawn: "" };
 }
 
 function nearby_permission(ctx: usize): string {
@@ -1007,12 +1022,12 @@ function accepted(own s: App): App {
 }
 
 function dialled(own s: App, now: i64): App {
+  if (s.group_role != lan.ROLE_FOLLOW || s.stream.is_some() || now < s.dial_at) {
+    return s;
+  }
   let Some(ip) = s.owner_ip else {
     return s;
   };
-  if (s.stream.is_some() || now < s.dial_at) {
-    return s;
-  }
   return App { ...s, stream: control.dial(ip, lan.PORT), dial_at: now + 1000i64 };
 }
 

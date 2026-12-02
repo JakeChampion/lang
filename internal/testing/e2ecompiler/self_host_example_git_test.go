@@ -287,6 +287,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				// past the name, which gives the full name.
 				{"", []string{"rev-parse", "--short=41", "HEAD", "v1"}},
 				{"", []string{"rev-parse", "--short=50", "HEAD"}},
+				{"", []string{"rev-parse", "--show-prefix", "--show-cdup", "--is-inside-git-dir", "--is-inside-work-tree", "--is-bare-repository"}},
 				{"", []string{"rev-parse", "--short=63", "HEAD"}},
 				{"", []string{"rev-parse", "--short=64", "HEAD"}},
 				{"", []string{"rev-parse", "--short=99", "HEAD"}},
@@ -323,6 +324,31 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-e", "HEAD"}},
 				{"", []string{"cat-file", "-e", zero}},
 				{"HEAD:a.txt  \tinput label\nmissing trailing\n", []string{"cat-file", "--batch-check=%(objectmode)|%(objectname)|%(rest)"}},
+				{"HEAD\n", []string{"cat-file", "--batch-ch=%(objectname)", "--no-b"}},
+				{"info HEAD\nflush\n", []string{"cat-file", "--batch-co", "--bu"}},
+				{"", []string{"cat-file", "--batch-c=fmt"}},
+				{"", []string{"cat-file", "--batch-a=yes"}},
+				{"", []string{"cat-file", "-th"}},
+				{"", []string{"cat-file", "--help-all"}},
+				{"", []string{"cat-file", "--allow-unknown-type", "-s", "HEAD"}},
+				{"", []string{"cat-file", "--no-allow-unknown-type", "-t", "--end-of-options", "HEAD"}},
+				{"", []string{"cat-file", "HEAD", "-t"}},
+				{"", []string{"cat-file", "-ss", "HEAD", "--"}},
+				{"", []string{"cat-file", "tree", "--", "HEAD"}},
+				{"", []string{"cat-file", "-ps", "HEAD"}},
+				{"", []string{"cat-file", "-e"}},
+				{"", []string{"cat-file", "HEAD", "--batch-check"}},
+				{"", []string{"cat-file", "--batch", "-t"}},
+				{"HEAD\nmissing\n", []string{"cat-file", "--batch", "--"}},
+				{"info HEAD\x00", []string{"cat-file", "-Z", "--batch-command", "--"}},
+				{"", []string{"cat-file", "--batch-check", "--", "--batch"}},
+				{"", []string{"cat-file", "--batch-check", "HEAD", "--batch"}},
+				{"HEAD\n", []string{"cat-file", "--batch", "--batch"}},
+				{"", []string{"cat-file", "--batch-command=%(bad)", "--buffer", "--batch-check"}},
+				{"HEAD\nmissing\nHEAD\n", []string{"cat-file", "--batch", "--buffer"}},
+				{"HEAD\x00missing\x00HEAD\x00", []string{"cat-file", "--batch-check", "-Z", "--buffer"}},
+				{"HEAD\nmissing\n", []string{"cat-file", "--no-buffer", "--batch"}},
+				{"HEAD\x00missing\x00", []string{"cat-file", "--batch-check", "-Z", "--buffer", "--no-buffer"}},
 				{"info HEAD label\ncontents HEAD:a.txt\nflush\n", []string{"cat-file", "--buffer", "--batch-command=%% %(rest) %(objectsize)"}},
 				{"", []string{"cat-file", "--batch-check=%(bad)"}},
 				{"", []string{"cat-file", "--batch-check=%(unfinished"}},
@@ -400,6 +426,10 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"ls-tree", "--abbrev=10", "-r", "HEAD"}},
 				{"", []string{"ls-tree", "--full-name", "HEAD"}},
 				{"", []string{"ls-tree", "--full-name", "-r", "HEAD"}},
+				{"", []string{"ls-tree", "--full-name", "--no-full-name", "-r", "HEAD"}},
+				{"", []string{"ls-tree", "--full-tree", "--no-full-tree", "HEAD", "."}},
+				{"", []string{"ls-tree", "--full-name", "--full-tree", "--no-full-tree", "HEAD"}},
+				{"", []string{"ls-tree", "--no-full-name=1", "HEAD"}},
 				{"", []string{"ls-tree", "--full-tree", "HEAD"}},
 				{"", []string{"ls-tree", "--full-tree", "HEAD", "d"}},
 				{"", []string{"ls-tree", "HEAD", "."}},
@@ -446,6 +476,16 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"abc", []string{"hash-object", "--stdin"}},
 				{"abc", []string{"hash-object", "--stdin", "a.txt"}},
 			}
+			for _, dir := range []string{filepath.Join(top, ".git"), filepath.Join(top, ".git", "objects")} {
+				gitCompare(t, oracle, port, dir, "", "rev-parse", "--show-prefix", "--show-cdup", "--is-inside-git-dir", "--is-inside-work-tree", "--is-bare-repository")
+			}
+			t.Run("explicit worktree", func(t *testing.T) {
+				t.Setenv("GIT_DIR", filepath.Join(top, ".git"))
+				t.Setenv("GIT_WORK_TREE", filepath.Join(top, "d"))
+				for _, dir := range []string{top, filepath.Join(top, "d", "e")} {
+					gitCompare(t, oracle, port, dir, "", "rev-parse", "--show-prefix", "--show-cdup", "--is-inside-git-dir", "--is-inside-work-tree", "--is-bare-repository")
+				}
+			})
 			for _, dir := range []string{top, filepath.Join(top, "d"), filepath.Join(top, "d", "e")} {
 				for _, c := range cases {
 					args := c.args

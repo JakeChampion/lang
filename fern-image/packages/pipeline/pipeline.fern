@@ -217,6 +217,26 @@ function packed_row(width: i32, format: pixels.Format, limits: Limits): Result[p
   return match (pixels.create(width, 1, width * pixels.channels(format), format, row_limits)) { Ok(v) => Ok(v), Err(e) => Err(Pixel(e)) };
 }
 
+function put_pixel(own data: u8[], at: i32, channels: i32, pixel: pixels.Pixel): u8[] {
+  data = data.with(at, pixel.r).with(at + 1, pixel.g).with(at + 2, pixel.b);
+  return if (channels == 4) { data.with(at + 3, pixel.a) } else { data };
+}
+
+// Graph analysis validates the source pixel, including opaque alpha for RGB.
+function solid_row(node: Node, pixel: pixels.Pixel, limits: Limits, cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+  let pixels.Image { layout, data } = packed_row(node.width, node.format, limits)?;
+  let channels = pixels.channels(layout.format);
+  let at = 0;
+  for x in 0..node.width {
+    if (x % 64 == 0 && cancelled()) {
+      return Err(Cancelled);
+    }
+    data = put_pixel(data, at, channels, pixel);
+    at += channels;
+  }
+  return Ok(pixels.Image { layout: layout, data: data });
+}
+
 function fill_row(node: Node, limits: Limits, cancelled: () => boolean, sample: (i32) => Result[pixels.Pixel, PipelineError]): Result[pixels.Image, PipelineError] {
   let pixels.Image { layout, data } = packed_row(node.width, node.format, limits)?;
   let channels = pixels.channels(layout.format);
@@ -229,10 +249,7 @@ function fill_row(node: Node, limits: Limits, cancelled: () => boolean, sample: 
     if (channels == 3 && pixel.a != 255) {
       return Err(Pixel(pixels.Alpha));
     }
-    data = data.with(at, pixel.r).with(at + 1, pixel.g).with(at + 2, pixel.b);
-    if (channels == 4) {
-      data = data.with(at + 3, pixel.a);
-    }
+    data = put_pixel(data, at, channels, pixel);
     at += channels;
   }
   return Ok(pixels.Image { layout: layout, data: data });
@@ -338,7 +355,7 @@ function render_uncached(graph: Graph, at: i32, y: i32, limits: Limits, provider
       return image_row(image, y, limits, cancelled);
     },
     SolidSource(value) => {
-      return fill_row(node, limits, cancelled, (_x: i32): Result[pixels.Pixel, PipelineError] => Ok(value));
+      return solid_row(node, value, limits, cancelled);
     },
     ProviderSource(spec) => {
       return render_provider(providers, node, at, y, spec.access, cancelled);
@@ -381,14 +398,42 @@ function cache_get(cache: Option[Cell[RowCache]], at: i32, y: i32): Option[pixel
   return None;
 }
 
-function cache_remove(state: RowCache, at: i32): RowCache {
-  let entries: CacheEntry[] = [];
+// Keep the newest two rows per node. Make room under both FIFO limits
+// before rebuilding the surviving entries once in their original order.
+function cache_room(state: RowCache, node: i32, added: i32): RowCache {
+  let first = -1;
+  let skip = -1;
   for i in 0..state.entries.len() {
-    if (i != at) {
-      entries = entries.append(state.entries[i]);
+    if (state.entries[i].node == node) {
+      if (first >= 0) {
+        skip = first;
+        break;
+      }
+      first = i;
     }
   }
-  return RowCache { ...state, entries: entries, bytes: state.bytes - state.entries[at].row.layout.bytes };
+  let bytes = state.bytes;
+  let count = state.entries.len();
+  if (skip >= 0) {
+    bytes -= state.entries[skip].row.layout.bytes;
+    count -= 1;
+  } else if (bytes + added <= state.limit && count < state.max_entries) {
+    return state;
+  }
+  let entries: CacheEntry[] = [];
+  for i in 0..state.entries.len() {
+    if (i == skip) {
+      continue;
+    }
+    let entry = state.entries[i];
+    if (bytes + added > state.limit || count >= state.max_entries) {
+      bytes -= entry.row.layout.bytes;
+      count -= 1;
+    } else {
+      entries = entries.append(entry);
+    }
+  }
+  return RowCache { ...state, entries: entries, bytes: bytes };
 }
 
 function cache_put(cache: Option[Cell[RowCache]], at: i32, y: i32, row: pixels.Image): void {
@@ -397,22 +442,7 @@ function cache_put(cache: Option[Cell[RowCache]], at: i32, y: i32, row: pixels.I
     if (row.layout.bytes > state.limit) {
       return;
     }
-    let count = 0;
-    let first = 0;
-    for i in 0..state.entries.len() {
-      if (state.entries[i].node == at) {
-        if (count == 0) {
-          first = i;
-        }
-        count += 1;
-      }
-    }
-    if (count == 2) {
-      state = cache_remove(state, first);
-    }
-    while (state.entries.len() > 0 && (state.bytes + row.layout.bytes > state.limit || state.entries.len() >= state.max_entries)) {
-      state = cache_remove(state, 0);
-    }
+    state = cache_room(state, at, row.layout.bytes);
     let entries = state.entries.append(CacheEntry { node: at, y: y, row: row });
     let bytes = state.bytes + row.layout.bytes;
     let peak_bytes = if (bytes > state.stats.peak_cache_bytes) { bytes } else { state.stats.peak_cache_bytes };

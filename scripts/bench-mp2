@@ -96,15 +96,17 @@ def main():
         workspace_driver.write_text(source_text)
     candidate_driver = workspace_driver if args.workspace else driver
     binaries = {'fern': work / 'fern', 'scalar': work / 'scalar', 'simd': work / 'simd'}
-    commands = {'fern': [args.compiler.resolve(), '-stdlib', ROOT / 'internal/stdlib',
+    build_flags = {'fern': ['-O'], 'scalar': ['-O3', '-ffp-contract=off', '-DFERN_MPEG_LAYERS_12']}
+    build_flags['simd'] = [*build_flags['scalar'], '-DFERN_MP3_BENCH_SIMD']
+    commands = {'fern': [args.compiler.resolve(), *build_flags['fern'], '-stdlib', ROOT / 'internal/stdlib',
                          '-target', target, '-o', binaries['fern'], candidate_driver]}
     if args.baseline_stdlib:
         binaries['baseline'] = work / 'baseline'
-        commands['baseline'] = [args.compiler.resolve(), '-stdlib', args.baseline_stdlib.resolve(),
+        build_flags['baseline'] = build_flags['fern']
+        commands['baseline'] = [args.compiler.resolve(), *build_flags['baseline'], '-stdlib', args.baseline_stdlib.resolve(),
                                 '-target', target, '-o', binaries['baseline'], workspace_driver if args.baseline_workspace else driver]
     for name in ['scalar', 'simd']:
-        commands[name] = ['cc', '-O3', '-ffp-contract=off', '-DFERN_MPEG_LAYERS_12',
-                          *(['-DFERN_MP3_BENCH_SIMD'] if name == 'simd' else []),
+        commands[name] = ['cc', *build_flags[name],
                           '-I', work, source, '-o', binaries[name]]
     for name, command in commands.items():
         with (work / (name + '-build.log')).open('w') as log:
@@ -174,7 +176,7 @@ def main():
             allocations = {c['name']: c['medians']['allocs'] for c in comparisons
                            if c['input'] == kind and c['mode'] == 'frames' and c['name'] in ('fern', 'baseline')}
             assert allocations['fern'] < allocations['baseline'], (kind, allocations)
-    report = {'machine': platform.platform(), 'target': target,
+    report = {'machine': platform.platform(), 'target': target, 'build_flags': build_flags,
               'cpu': Path('/proc/cpuinfo').read_text().splitlines()[4],
               'compiler_sha256': sha(args.compiler), 'stdlib_sha256': tree_hash(ROOT / 'internal/stdlib'),
               'reference_revision': vectors.REVISION, 'headers': HEADERS,

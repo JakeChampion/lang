@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import importlib.util
+from itertools import islice
 import json
 import math
 import os
@@ -45,7 +46,6 @@ def fixtures():
 def signal(name, channels, frames):
     """Returns interleaved signed 16-bit samples at 48 kHz for one named case."""
     rng = random.Random(14515)
-    out = []
     for frame in range(frames):
         t = frame / 48000
         for channel in range(channels):
@@ -64,8 +64,15 @@ def signal(name, channels, frames):
                 value = int(tone * 4800) + rng.randrange(-64, 65)
             else:
                 value = rng.randrange(-32768, 32768)
-            out.append(max(-32768, min(32767, value)))
-    return out
+            yield max(-32768, min(32767, value))
+
+
+def write_signal(path, name, channels, frames):
+    samples = signal(name, channels, frames)
+    with wave.open(str(path), "wb") as output:
+        output.setparams((channels, 2, 48000, frames, "NONE", "not compressed"))
+        while chunk := tuple(islice(samples, 4096 * channels)):
+            output.writeframesraw(struct.pack(f"<{len(chunk)}h", *chunk))
 
 
 def pcm_checksum(path, samples):
@@ -153,11 +160,7 @@ def main():
         for name, channels in selected:
             source = temp / (name + ".wav")
             encoded = temp / (name + ".qoa")
-            with wave.open(str(source), "wb") as output:
-                output.setnchannels(channels)
-                output.setsampwidth(2)
-                output.setframerate(48000)
-                output.writeframes(b"".join(s.to_bytes(2, "little", signed=True) for s in signal(name, channels, args.frames)))
+            write_signal(source, name, channels, args.frames)
             decoded = temp / (name + ".pcm")
             subprocess.run([str(temp / "encode"), str(source), str(encoded), str(decoded)], check=True)
             checksum = pcm_checksum(decoded, args.frames * channels)

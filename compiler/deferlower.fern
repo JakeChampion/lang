@@ -212,7 +212,7 @@ function dl_edges_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[], start: i3
     },
     _ => {}
   }
-  let kids = parser.dl_expr_kids(e);
+  let kids = astwalk.expr_children(e);
   if (kids.len() == 0) {
     return DeferEdgeExpr { expr: e, armed: armed0 };
   }
@@ -223,7 +223,7 @@ function dl_edges_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[], start: i3
     out = out.append(r.expr);
     armed = r.armed;
   }
-  return DeferEdgeExpr { expr: parser.dl_expr_with_kids(e, out), armed: armed };
+  return DeferEdgeExpr { expr: astwalk.with_expr_children(e, out), armed: armed };
 }
 
 function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32[], start: i32, armed0: i32, label: string, own_level: boolean): DeferEdges {
@@ -380,7 +380,7 @@ function dl_collect_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[]): DeferE
     },
     _ => {}
   }
-  let kids = parser.dl_expr_kids(e);
+  let kids = astwalk.expr_children(e);
   if (kids.len() == 0) {
     return DeferExprAcc { expr: e, actions: actions, flags: flags };
   }
@@ -393,7 +393,7 @@ function dl_collect_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[]): DeferE
     acc = r.actions;
     afl = r.flags;
   }
-  return DeferExprAcc { expr: parser.dl_expr_with_kids(e, out), actions: acc, flags: afl };
+  return DeferExprAcc { expr: astwalk.with_expr_children(e, out), actions: acc, flags: afl };
 }
 
 function dl_collect_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[]): DeferAcc {
@@ -588,7 +588,7 @@ function dl_return_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[], armed: i
       }
     }
   }
-  let kids = parser.dl_expr_kids(e);
+  let kids = astwalk.expr_children(e);
   if (kids.len() == 0) {
     return e;
   }
@@ -598,7 +598,7 @@ function dl_return_expr(e: ast.Expr, actions: ast.Stmt[], flags: i32[], armed: i
     out = out.append(dl_return_expr(k, actions, flags, at));
     at = dl_armed_after_expr(k, at);
   }
-  return parser.dl_expr_with_kids(e, out);
+  return astwalk.with_expr_children(e, out);
 }
 
 function dl_expand_return(r: ast.StmtReturn, actions: ast.Stmt[], flags: i32[], armed: i32): ast.Stmt[] {
@@ -813,7 +813,7 @@ function dl_hoist_expr(e: ast.Expr, want: string[]): DeferHoistExpr {
       }
     }
   }
-  let kids = parser.dl_expr_kids(e);
+  let kids = astwalk.expr_children(e);
   let none: ast.Stmt[] = [];
   if (kids.len() == 0) {
     return DeferHoistExpr { expr: e, decls: none };
@@ -825,7 +825,7 @@ function dl_hoist_expr(e: ast.Expr, want: string[]): DeferHoistExpr {
     out = out.append(r.expr);
     decls = util.append_all(decls, r.decls);
   }
-  return DeferHoistExpr { expr: parser.dl_expr_with_kids(e, out), decls: decls };
+  return DeferHoistExpr { expr: astwalk.with_expr_children(e, out), decls: decls };
 }
 
 function dl_defret_decl(ret: string, fn_ret: string, fn_param_types: string[]): ast.Stmt {
@@ -1035,7 +1035,7 @@ function dl_is_source_iife(c: ast.ExprCall): boolean {
 }
 
 function dl_ll_expr_kids(e: ast.Expr): ast.Expr {
-  return parser.map_expr_kids(e, dl_ll_expr);
+  return astwalk.map_expr_children(e, dl_ll_expr);
 }
 
 pub function lower_defers_module(mod: parser.Module): parser.Module {

@@ -698,6 +698,47 @@ func TestWasmSanitizeReportsBulkAfterFree(t *testing.T) {
 	}
 }
 
+// A vector load out of a block in the quarantine, or a vector store into one,
+// reports before the program prints. An access that starts in the middle of a
+// word checks each word that it touches. The same accesses on a live block are
+// clean.
+func TestWasmSanitizeReportsVectorAfterFree(t *testing.T) {
+	const waf = "fern-sanitizer: write-after-free (a quarantined block was written)"
+	const raf = "fern-sanitizer: use-after-free (a released block was read)"
+	const src = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    let q: usize = __alloc(64);
+    __free(p, 64);
+    VECTOR;
+    __free(q, 64);
+  }
+  print("survived");
+  return 0;
+}`
+	for _, tc := range []struct{ vector, report string }{
+		{"__i64x2_store(q, __i64x2_load_ptr(p + 40))", raf},
+		{"__i64x2_store(q, __i64x2_load_ptr(p + 44))", raf},
+		{"__i64x2_store(p + 40, __i64x2_splat(1i64))", waf},
+		{"__i64x2_store(p + 44, __i64x2_splat(1i64))", waf},
+	} {
+		prog := strings.Replace(src, "VECTOR", tc.vector, 1)
+		stdout, stderr, code := runSanitizeWasmFlags(t, prog, "-sanitize")
+		if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, tc.report) || stdout != "" {
+			t.Errorf("%s: exit=%d, want %d with %q and no output\nstdout: %s\nstderr: %s", tc.vector, code, e2eharness.ExitSanitizer, tc.report, stdout, stderr)
+		}
+		stdout, stderr, code = runSanitizeWasmFlags(t, prog)
+		if code != 0 || strings.TrimSpace(stdout) != "survived" {
+			t.Errorf("%s, release build: exit=%d, printed %q\nstderr: %s", tc.vector, code, stdout, stderr)
+		}
+	}
+	live := strings.Replace(src, "VECTOR", "__i64x2_store(q + 44, __i64x2_splat(3i64));\n    __i64x2_store(q + 8, __i64x2_load_ptr(q + 44))", 1)
+	stdout, stderr, code := runSanitizeWasmFlags(t, live, "-sanitize")
+	if code != 0 || strings.TrimSpace(stdout) != "survived" {
+		t.Errorf("vectors on a live block: exit=%d, want a clean run\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+}
+
 func runSanitizeWasmFlags(t *testing.T, src string, flags ...string) (string, string, int) {
 	t.Helper()
 	dir := t.TempDir()

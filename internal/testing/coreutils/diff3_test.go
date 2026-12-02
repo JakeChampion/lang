@@ -106,6 +106,8 @@ func diff3Cases(t *testing.T) []invocation {
 		)
 	}
 	return append(cases, []invocation{
+		c("only the first input differs", "big1", "big0", "big0"),
+		c("only the third input differs in merge", "-m", "big0", "big0", "big1"),
 		c("show all long option", "--show-all", "m3", "o3", "y3"),
 		c("ed long option", "--ed", "m3", "o3", "y3"),
 		c("show overlap long option", "--show-overlap", "m3", "o3", "y3"),

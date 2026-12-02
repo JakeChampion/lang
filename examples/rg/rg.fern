@@ -218,7 +218,7 @@ function file_logs(ctx: Ctx, re: matcher.Matcher, path: string, explicit: boolea
   spawn_log(level, hay);
   let module = "grep_searcher::searcher";
   let file = logs.source("grep-searcher-0.1.13", "searcher/mod.rs");
-  let whole = p.multiline && (ctx.pcre || re.can_match_byte(p.term as u8));
+  let whole = p.multiline && (ctx.pcre || re.needs_multiline(p.term as u8));
   let named = "Some(" + logs.quoted(shown) + ")";
   let generic = path == "-" || hay.piped;
   if (!generic && ctx.mmap && !decoded) {
@@ -242,7 +242,7 @@ function file_logs(ctx: Ctx, re: matcher.Matcher, path: string, explicit: boolea
     }
   }
   if (!whole) {
-    let fast = !p.passthru && !ctx.pcre && p.term != 0 && !(p.multiline && re.can_match_byte(10u8));
+    let fast = !p.passthru && !ctx.pcre && p.term != 0 && !(p.multiline && re.needs_multiline(10u8));
     logs.trace(level, "grep_searcher::searcher::core", logs.source("grep-searcher-0.1.13", "searcher/core.rs"), if (fast) { 65 } else { 67 }, if (fast) { "searcher core: will use fast line searcher" } else { "searcher core: will use slow line searcher" });
   }
 }
@@ -866,6 +866,8 @@ function time_of(path: string, kind: string): Option[(i64, i64)] {
   };
 }
 
+struct TimedFile { item: walk.Item, time: Option[(i64, i64)] }
+
 // The files in the order of --sortr path, or of a sort by a time. The
 // messages come first. Ascending times put a file with no time last.
 function sorted(o: flags.Options, items: walk.Item[]): walk.Item[] {
@@ -882,8 +884,18 @@ function sorted(o: flags.Options, items: walk.Item[]): walk.Item[] {
     let by = cmp.sort_by(files, (a: walk.Item, b: walk.Item): i32 => path_order(b.path, a.path));
     return msgs.concat(by);
   }
-  let keyed = cmp.sort_by(files, (a: walk.Item, b: walk.Item): i32 => time_order(time_of(a.path, o.sort), time_of(b.path, o.sort), o.sort_reverse));
-  return msgs.concat(keyed);
+  if (files.len() < 2) {
+    return msgs.concat(files);
+  }
+  let timed: TimedFile[] = [];
+  for file in files {
+    timed = timed.append(TimedFile { item: file, time: time_of(file.path, o.sort) });
+  }
+  let ordered = cmp.sort_by(timed, (a: TimedFile, b: TimedFile): i32 => time_order(a.time, b.time, o.sort_reverse));
+  for item in ordered {
+    msgs = msgs.append(item.item);
+  }
+  return msgs;
 }
 
 function time_order(a: Option[(i64, i64)], b: Option[(i64, i64)], reverse: boolean): i32 {
