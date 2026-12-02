@@ -388,7 +388,7 @@ With git 2.43, these settings, messages and merges are also different:
   The second part is
   `merge.renormalize` for a three-way blob merge or a modify/delete
   comparison when the merge has a root attribute file, or when the path has
-  a `filter`, a `working-tree-encoding`, or a `text` or `eol` value that
+  a `filter` naming a configured driver, a `working-tree-encoding`, or a `text` or `eol` value that
   git does not know. With no conversion attributes for the path and
   automatic CRLF conversion disabled, the port uses the original blob
   bytes. Explicit text conversion (`text`, legacy `crlf` or
