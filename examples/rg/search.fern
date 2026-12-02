@@ -991,14 +991,14 @@ function binary_message(p: Printer, h: usize, name: string, s: Scan): void {
 // The counts of a summary: of the selected lines, or with -o of their
 // matches, and of the selected lines, and whether the searcher found that
 // the file is binary. `matches` counts the matches for --stats.
-struct Counted { n: i32, lines: i32, binary: boolean, upto: i32, matches: i32 }
+struct Counted { n: i32, lines: i32, binary: boolean, offset: i32, upto: i32, matches: i32 }
 
 // The counts of the selected lines. The count stops at -m, with
 // `stop_first` at the first selected line, and with --stop-on-nonmatch at
 // a line after a selected line that is not selected.
 function count(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boolean): Counted {
   let text = s.text;
-  let n = Counted { n: 0, lines: 0, binary: false, upto: text.len(), matches: 0 };
+  let n = Counted { n: 0, lines: 0, binary: false, offset: s.offset, upto: text.len(), matches: 0 };
   let (by_match, all) = count_modes(p);
   let jumps = skips(p, 0, 0);
   let below = jump_lines(p);
@@ -1056,8 +1056,14 @@ function count_stops(p: Printer, n: Counted, yes: boolean, stop_first: boolean):
 // count is of the matches and not of the lines.
 function count_line(re: matcher.Matcher, s: Scan, start: i32, end: i32, n: Counted, all: boolean, by_match: boolean): Counted {
   let line = slice_unchecked(s.text, start, end);
-  if (s.check_lines && s.quit && __memchr(line, 0, 0) >= 0) {
-    return Counted { ...n, n: 0, binary: true };
+  if (s.check_lines && n.offset < 0) {
+    let nul = __memchr(line, 0, 0);
+    if (nul >= 0) {
+      n = Counted { ...n, offset: start + nul };
+      if (s.quit) {
+        return Counted { ...n, n: 0, binary: true };
+      }
+    }
   }
   if (!all) {
     return Counted { ...n, n: n.n + (if (by_match) { 0 } else { 1 }), lines: n.lines + 1 };
@@ -1660,12 +1666,12 @@ function search_inverted_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: 
 // The counts of -U: of the matches. With -v, ripgrep 14.1.0 counts none.
 function multi_counted(p: Printer, re: matcher.Matcher, s: Scan): Counted {
   if (p.invert) {
-    return Counted { n: 0, lines: 0, binary: false, upto: s.text.len(), matches: 0 };
+    return Counted { n: 0, lines: 0, binary: false, offset: s.offset, upto: s.text.len(), matches: 0 };
   }
   let ms = text_matches(re, s);
   let k = ms.len() / 2;
   let n = if (p.max_count >= 0 && k > p.max_count) { p.max_count } else { k };
-  return Counted { n: n, lines: block_lines(s, text_blocks(s.text, s.term, ms)), binary: false, upto: s.text.len(), matches: n };
+  return Counted { n: n, lines: block_lines(s, text_blocks(s.text, s.term, ms)), binary: false, offset: s.offset, upto: s.text.len(), matches: n };
 }
 
 // The end of a search in lines: the message for a binary file in which the
@@ -1693,16 +1699,16 @@ function summary(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usiz
   let c = if (p.multiline) { multi_counted(p, re, s) } else { count(p, re, s, (first || p.quiet) && !p.counts) };
   let stats = Stats { matches: c.matches, lines: c.lines, printed: 0i64, searched: 0i64 };
   if (c.binary) {
-    return Outcome { ...outcome(p.mode == flags.Without && !p.quiet, written, c.upto), stats: stats };
+    return Outcome { ...outcome(p.mode == flags.Without && !p.quiet, written, c.upto), binary_at: c.offset, stats: stats };
   }
   if (p.quiet) {
-    return Outcome { ...outcome(c.lines > 0, written, c.upto), stats: stats };
+    return Outcome { ...outcome(c.lines > 0, written, c.upto), binary_at: c.offset, stats: stats };
   }
   if (!listed(p, c)) {
-    return Outcome { ...outcome(false, written, c.upto), stats: stats };
+    return Outcome { ...outcome(false, written, c.upto), binary_at: c.offset, stats: stats };
   }
   push_summary(p, h, name, c);
-  return Outcome { ...outcome(c.lines > 0 || p.mode == flags.Without, true, c.upto), stats: stats };
+  return Outcome { ...outcome(c.lines > 0 || p.mode == flags.Without, true, c.upto), binary_at: c.offset, stats: stats };
 }
 
 // Whether a summary mode writes the line of a file.
