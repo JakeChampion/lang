@@ -1,0 +1,19 @@
+cat=[abcdefghijXY] 12
+cat-empty-right=[abcdefghij] 10
+cat-empty-left=[abcdefghij] 10
+cat-empties=[] 0
+cat-long=[abcdefghij] 10
+repeat=[ababab] 6
+repeat-zero=[] 0
+repeat-empty=[] 0
+trim=[inner text] 10
+trim-all=[] 0
+trim-none=[abcdefghij] 10
+replace=[a+=b+=c+=] 9
+replace-tail=[xxyy] 4
+replace-none=[abcdefghij] 10
+replace-whole=[W] 1
+replace-empty-old=[abcdefghij] 10
+split-join=[a::::b::c] 9
+join-empty-sep=[xyz] 3
+join-none=[] 0

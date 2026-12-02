@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 const noRangeProofs = "FERN_DEBUG_NO_RANGE_PROOFS=1"
@@ -73,11 +75,12 @@ func runProofProgram(t *testing.T, cmd *exec.Cmd) proofRun {
 }
 
 // FERN_DEBUG_NO_RANGE_PROOFS=1 keeps each check that a proof of a range
-// removes. A program then does the same with and without the proofs: the
-// same lines, the same exit code, and the same abort or none.
+// removes. A program then does the same with and without the proofs on each
+// target: the same lines, the same exit code, and the same abort or none.
 func TestSelfHostRangeProofsOff(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	_, qemu := arm64Tooling(t)
+	wasmtime := e2eharness.Wasmtime(t)
 	write := func(t *testing.T, program string) string {
 		src := filepath.Join(t.TempDir(), "main.fern")
 		if err := os.WriteFile(src, []byte(program+"\n"), 0o644); err != nil {
@@ -122,6 +125,7 @@ func TestSelfHostRangeProofsOff(t *testing.T) {
 			engines := map[string]func(env ...string) *exec.Cmd{
 				"x86-64-linux": func(env ...string) *exec.Cmd { return runX86_64Bin(cli.runner, cli.x86Binary(t, src, env...)) },
 				"arm64-linux":  func(env ...string) *exec.Cmd { return runArm64Bin(qemu, cli.arm64Binary(t, src, env...)) },
+				"wasm32-wasi":  func(env ...string) *exec.Cmd { return exec.Command(wasmtime, "run", cli.wasmComponent(t, src, env...)) },
 			}
 			for target, engine := range engines {
 				with, without := runProofProgram(t, engine()), runProofProgram(t, engine(noRangeProofs))

@@ -10843,6 +10843,12 @@ function arena_huge_pages(s: asmcore.EmitState): asmcore.EmitState {
   return s.svc(233);
 }
 
+// Linux and Android ignore the top byte of a data address, which holds the
+// memory tag. A free strips it, so the block enters its list untagged.
+function top_byte_ignored(s: asmcore.EmitState): boolean {
+  return s.runtime_target != "arm64-darwin" && asmcore.process_entry(s);
+}
+
 // x2 holds the protection of the arena. PROT_MTE joins it where
 // prctl(PR_GET_TAGGED_ADDR_CTRL) answers a tag check mode, because a kernel
 // without MTE refuses a mapping that has the bit. x0 and x1 stay as they are.
@@ -12125,6 +12131,9 @@ function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(rt_frame(s));
   s = s.write("    mov x29, sp\n");
   s = s.write("    cbz x0, .Lrawfree_done\n");
+  if (top_byte_ignored(s)) {
+    s = s.write("    and x0, x0, #0xffffffffffffff\n");
+  }
   if (s.has_need("heap_adopt")) {
     s = s.write("    adrp x9, __fern_image_lo\n    add x9, x9, :lo12:__fern_image_lo\n    ldr x9, [x9]\n    cmp x0, x9\n    b.lo .Lrawfree_own\n");
     s = s.write("    adrp x9, __fern_image_hi\n    add x9, x9, :lo12:__fern_image_hi\n    ldr x9, [x9]\n    cmp x0, x9\n    b.lo .Lrawfree_done\n");

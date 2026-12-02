@@ -99,3 +99,37 @@ func sortedNames(m map[string]bool) []string {
 	sort.Strings(out)
 	return out
 }
+
+// freshBuiltinMethods and ow_fresh_builtin_method_names in
+// compiler/checker.fern are one table: a method that only one of them lists
+// gives a borrowed result in one checker and a fresh result in the other.
+func TestSelfHostFreshBuiltinMethodsMatchChecker(t *testing.T) {
+	src, err := os.ReadFile("../../../compiler/checker.fern")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := regexp.MustCompile(`(?s)function ow_fresh_builtin_method_names\(\): string\[\] \{\n  return \[(.*?)\];\n\}`).FindStringSubmatch(string(src))
+	if fn == nil {
+		t.Fatal("compiler/checker.fern has no `function ow_fresh_builtin_method_names(): string[] { return [...]; }`")
+	}
+	fern := map[string]bool{}
+	for _, m := range regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(fn[1], -1) {
+		if fern[m[1]] {
+			t.Errorf("ow_fresh_builtin_method_names names %s two times", m[1])
+		}
+		fern[m[1]] = true
+	}
+	if len(fern) == 0 {
+		t.Fatal("ow_fresh_builtin_method_names names no method")
+	}
+	for _, name := range sortedNames(freshBuiltinMethods) {
+		if !fern[name] {
+			t.Errorf("%s: the Go checker gives a fresh result, ow_fresh_builtin_method_names does not list it", name)
+		}
+	}
+	for _, name := range sortedNames(fern) {
+		if !freshBuiltinMethods[name] {
+			t.Errorf("%s: ow_fresh_builtin_method_names lists it, the Go checker does not give a fresh result", name)
+		}
+	}
+}
