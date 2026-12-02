@@ -81,6 +81,21 @@ function formats(): test.TestOutcome {
     if let Err(_) = caf.inspect(good, caf.default_limits()) {
       return test.fail("G.711 description");
     }
+    let codes: u8[] = [];
+    for code in 0..256 {
+      codes = codes.append(code as u8);
+    }
+    let eight = file(description(8000f64, tag, 0u64, 8, 1, 1), [], codes);
+    let zero = field(eight, 48, 4, 0u64);
+    let Ok(expected) = caf.decode(eight, caf.default_limits()) else {
+      return test.fail("G.711 codewords");
+    };
+    let Ok(decoded) = caf.decode(zero, caf.default_limits()) else {
+      return test.fail("G.711 with unspecified bits per channel");
+    };
+    if (decoded.samples != expected.samples || decoded.format.bits_per_sample != 16) {
+      return test.fail("G.711 decoded PCM");
+    }
     for changed in [field(good, 32, 4, 1u64), field(good, 48, 4, 16u64)] {
       if let Err(pcm.Header) = caf.inspect(changed, caf.default_limits()) {} else {
         return test.fail("invalid G.711 fields");
