@@ -623,11 +623,14 @@ function test_encoding(): test.TestOutcome {
     decoded([239u8, 187u8, 191u8, 99u8], ""),
     decoded([239u8, 187u8, 191u8, 99u8], "none"),
     decoded([99u8, 0u8], ""),
+    decoded([239u8, 187u8, 191u8, 255u8], "windows-1252"),
+    decoded([239u8, 187u8, 191u8, 255u8], "UTF-8"),
+    decoded([255u8, 254u8, 255u8, 254u8, 97u8, 0u8], ""),
   ];
   return test.assert_eq_array(got, [
     "windows-1252", "UTF-8", "UTF-16LE", "UTF-16BE", "none", "", "Shift_JIS", "",
     "cé|d", "c😀|d", "c��|d", "cé€|d", "c� �|d", "あA|d", "あ|d", "가|d", "\u{0080}�|d", "一|d", "あa|d", "П|d",
-    "c|d", "\u{FEFF}c|r", "c\x00|r",
+    "c|d", "\u{FEFF}c|r", "c\x00|r", "ÿ|d", "�|d", "a|d",
   ]);
 }
 
