@@ -322,8 +322,8 @@ x86_64/string_scan.dr	16463525
 x86_64/string_slice.dr	2580009
 x86_64/struct_drop.dr	44460036
 x86_64/tokenize.dr	6270008
-x86_64/utf8_ingest_unchecked.dr	435173
-x86_64/utf8_ingest_validated.dr	690573
+x86_64/utf8_ingest_unchecked.dr	426773
+x86_64/utf8_ingest_validated.dr	681973
 x86_64/utf8_validate.dr	31776244
 x86_64/video_qtrle.dr	241205955
 aarch64/draw_blend.text	2050
