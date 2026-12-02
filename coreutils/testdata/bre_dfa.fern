@@ -163,6 +163,30 @@ function check_positions(): i32 {
   return 0;
 }
 
+// A regex that must start with ^ matches only at the start of the range.
+function check_bol_lead(): i32 {
+  let fn = bre.bre_compile("^[[:alpha:]$_]");
+  if (fn.search_range("12 ab", 0, 5) || !fn.search_range("12 ab", 3, 5) || fn.search_range("12 ab", 2, 5)) {
+    return 60;
+  }
+  if (!fn.search_range_bytes([120u8, 49u8], 0, 2) || fn.search_range_bytes([49u8, 120u8], 0, 2)) {
+    return 61;
+  }
+  if (!bre.bre_compile("^a\\|b").search_range("xb", 0, 2) || !bre.bre_compile("\\(^a\\)*b").search("xb")) {
+    return 62;
+  }
+  if (!bre.bre_compile("\\(^a\\|^b\\)c").search("bc") || bre.bre_compile("\\(^a\\|^b\\)c").search("xbc")) {
+    return 63;
+  }
+  let one = bre.bre_compile("^b");
+  let f = one.search_from("ab", 0, 2);
+  let g = one.search_from("ba", 0, 2);
+  if (f.0 != -1 || g.0 != 0 || g.1 != 1) {
+    return 64;
+  }
+  return 0;
+}
+
 function main(): i32 {
   let r: i32 = check_exec();
   if (r != 0) {
@@ -177,6 +201,10 @@ function main(): i32 {
     return r;
   }
   r = check_search();
+  if (r != 0) {
+    return r;
+  }
+  r = check_bol_lead();
   if (r != 0) {
     return r;
   }

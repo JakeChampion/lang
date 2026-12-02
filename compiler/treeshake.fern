@@ -274,12 +274,6 @@ struct TsMembers { types: util.NameIndex, unions: string[] }
 function ts_alias_members(mod: parser.Module): TsMembers {
   let types: string[] = [];
   let unions: string[] = [];
-  for al in mod.aliases {
-    for v in al.variants {
-      types = types.append(canonical_tag(util.base_type_name(v)));
-      unions = unions.append(al.name);
-    }
-  }
   return TsMembers { types: util.name_index(types), unions: unions };
 }
 
@@ -293,9 +287,6 @@ function ts_open_tags(mod: parser.Module): util.NameIndex {
   }
   for ed in mod.enums {
     names = util.append_all(names, ed.type_params);
-  }
-  for al in mod.aliases {
-    names = names.append(al.name);
   }
   for td in mod.trait_decls {
     names = names.append(td.name);
@@ -454,22 +445,24 @@ function lt_bind(own lt: LocalTypes, name: string, ty0: string): LocalTypes {
 }
 
 function lt_stmt(st: ast.Stmt, own lt: LocalTypes): LocalTypes {
-  match (st) {
-    ast.StmtVar(v) => {
-      if (v.type_name.len() == 0) {
-        if let ast.ExprStructLit(lit) = v.init {
-          return lt_bind(lt, v.name, lit.type_name);
-        }
+  let typed = "";
+  if let ast.StmtVar(v) = st {
+    typed = v.name;
+    let ty = v.type_name;
+    if (ty.len() == 0) {
+      if let ast.ExprStructLit(lit) = v.init {
+        ty = lit.type_name;
       }
-      return lt_bind(lt, v.name, v.type_name);
-    },
-    ast.StmtFor(f) => {
-      return lt_bind(lt, f.var_name, "");
-    },
-    _ => {
-      return lt;
+    }
+    lt = lt_bind(lt, v.name, ty);
+  }
+  // A name that a pattern binds has a type that the shaker does not know.
+  for name in astwalk.binders_of(st, []) {
+    if (name != typed) {
+      lt = lt_bind(lt, name, "");
     }
   }
+  return lt;
 }
 
 function local_types(fd: ast.FuncDecl): LocalTypes {

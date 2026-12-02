@@ -168,10 +168,6 @@ function erase_view_funcs(fds: ast.FuncDecl[]): ast.FuncDecl[] {
 
 pub function erase_view_module(mod: parser.Module): parser.Module {
   let structs = parser.erase_view_structs(mod.structs);
-  let aliases: parser.TypeAlias[] = [];
-  for al in mod.aliases {
-    aliases = aliases.append(parser.TypeAlias { ...al, variants: erase_view_list(al.variants), variant_args: al.variant_args.map((a: string[]): string[] => erase_view_list(a)) });
-  }
   let impls: parser.ImplInfo[] = [];
   for im in mod.impls {
     impls = impls.append(parser.ImplInfo { ...im, impl_type: parser.erase_view_spelling(im.impl_type), trait_spelling: parser.erase_view_spelling(im.trait_spelling), trait_ref: parser.erase_view_spelling(im.trait_ref), assoc_values: erase_view_list(im.assoc_values) });
@@ -184,5 +180,5 @@ pub function erase_view_module(mod: parser.Module): parser.Module {
   for td in mod.trait_decls {
     tdecls = tdecls.append(parser.TraitDecl { ...td, methods: erase_view_funcs(td.methods) });
   }
-  return parser.Module { ...mod, funcs: erase_view_funcs(mod.funcs), structs: structs, aliases: aliases, top_stmts: erase_view_body(mod.top_stmts), impls: impls, trait_reqs: reqs, trait_decls: tdecls };
+  return parser.Module { ...mod, funcs: erase_view_funcs(mod.funcs), structs: structs, top_stmts: erase_view_body(mod.top_stmts), impls: impls, trait_reqs: reqs, trait_decls: tdecls };
 }

@@ -64,11 +64,6 @@ function visible_names(mod: parser.Module, with_package: boolean): util.NameInde
   for en in mod.enums {
     names = visible_enum_names(en, with_package, names);
   }
-  for al in mod.aliases {
-    if (declaration_visible(al.is_pub, al.is_package, with_package)) {
-      names = names.append(al.name);
-    }
-  }
   return util.name_index(names);
 }
 
@@ -108,11 +103,6 @@ function private_keys(loaded: flatten.LoadedModule[]): string[] {
       if (!en.is_pub && !en.is_package) {
         out = out.append(module_key(lm) + "." + en.name);
         out = append_hidden_variants(out, en, module_key(lm), visible);
-      }
-    }
-    for al in lm.mod.aliases {
-      if (!al.is_pub && !al.is_package) {
-        out = out.append(module_key(lm) + "." + al.name);
       }
     }
   }
@@ -210,11 +200,6 @@ function package_keys(loaded: flatten.LoadedModule[]): string[] {
         out = append_hidden_variants(out, en, lm.ident, exported);
       }
     }
-    for al in lm.mod.aliases {
-      if (al.is_package) {
-        out = out.append(lm.ident + "." + al.name);
-      }
-    }
   }
   return out;
 }
@@ -234,9 +219,6 @@ function declared_keys(loaded: flatten.LoadedModule[]): string[] {
     }
     for en in lm.mod.enums {
       out = out.append(prefix + en.name);
-    }
-    for al in lm.mod.aliases {
-      out = out.append(prefix + al.name);
     }
     for im in lm.mod.imports {
       if (im.is_reexport) {
@@ -583,11 +565,6 @@ function declares_private_type(mod: parser.Module, name: string): boolean {
       return !mod.enums[e].is_pub && !mod.enums[e].is_package;
     }
   }
-  for a in 0..mod.aliases.len() {
-    if (mod.aliases[a].name == name) {
-      return !mod.aliases[a].is_pub && !mod.aliases[a].is_package;
-    }
-  }
   return false;
 }
 
@@ -852,11 +829,6 @@ function public_value_name(mod: parser.Module, name: string): boolean {
 function public_aggregate_name(mod: parser.Module, name: string): boolean {
   for sd in mod.structs {
     if (sd.is_pub && sd.enum_owner.len() == 0 && sd.name == name) {
-      return true;
-    }
-  }
-  for al in mod.aliases {
-    if (al.is_pub && al.name == name) {
       return true;
     }
   }

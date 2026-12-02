@@ -54,7 +54,7 @@ func TestPrimitiveTypeNamesMatchCompiler(t *testing.T) {
 // types included. `void` is no impl target.
 func TestTraitFunctionOnTypeKeyword(t *testing.T) {
 	for _, ty := range []string{"i32", "i64", "u8", "u16", "i16", "u32", "u64", "usize", "f32", "f64", "f64x2", "f32x4",
-		"u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "u64x2", "i64x2", "string", "boolean", "char"} {
+		"u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "u64x2", "i64x2", "string", "str", "boolean", "char"} {
 		src := "trait Named { function label(): string; }\n" +
 			"impl Named for " + ty + " { function label(): string { return \"" + ty + "\"; } }\n" +
 			"function main(): i32 { let s = " + ty + ".label(); return s.len(); }\n"

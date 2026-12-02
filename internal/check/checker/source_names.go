@@ -44,9 +44,6 @@ func importedDeclNames(prog *ast.Program) map[string]bool {
 	for _, d := range prog.Enums {
 		add(d.Name, d.SourceModule)
 	}
-	for _, d := range prog.Unions {
-		add(d.Name, d.SourceModule)
-	}
 	for _, d := range prog.Traits {
 		add(d.Name, d.SourceModule)
 	}

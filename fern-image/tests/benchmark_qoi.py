@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import time
 
-from qualify_qoi import Descriptor, REFERENCE_REVISION, REFERENCE_SHA256
+from qualify_qoi import Descriptor, PORTRAIT, REFERENCE_REVISION, REFERENCE_SHA256, portrait_fixture
 
 
 def digest(path):
@@ -62,6 +62,8 @@ def fixtures(side):
                 else:
                     raw = bytes(rng.randrange(256) for _ in range(size))
                 yield f"{channels}-{color}-{pattern}", Descriptor(side, side, channels, color), raw
+
+    yield portrait_fixture()
 
 
 def trial_order(fixture_index, mode_index, trials):
@@ -125,6 +127,8 @@ def main():
              "collector": Path(__file__).resolve(), "fixture_tools": Path(__file__).with_name("qualify_qoi.py"),
              "collector_tests": Path(__file__).with_name("benchmark_qoi_test.py"),
              "timer": options.time.resolve()}
+    for path in (PORTRAIT, PORTRAIT.with_suffix('.md')):
+        paths[str(path.relative_to(root))] = path
     for folder in ['compiler', 'internal/stdlib', 'internal/syntax/diag/explanations', 'fern-image/packages']:
         for path in sorted((root / folder).rglob('*')):
             if path.is_file():
@@ -135,6 +139,7 @@ def main():
     record = dict(status='running', scope='Pipeline smoke observations only. Host load is uncontrolled. No performance ranking, physical memory bound or fastest implementation claim.',
                   target=fern_target, host=platform.platform(), machine=platform.machine(), load_before=os.getloadavg(),
                   reference_revision=REFERENCE_REVISION, reference_header_sha256=REFERENCE_SHA256,
+                  fixture_provenance={'nasa-astronaut': str(PORTRAIT.with_suffix('.md').relative_to(root))},
                   side=options.side, iterations=options.iterations, trials=options.trials, warmup_iterations=2,
                   timer=f'{clock_source} in both release workers; excludes file I/O, startup, preflight and warmup. Zero intervals remain explicitly resolution-limited.',
                   memory=f'{rss_source}; complete process including startup and preflight',
@@ -223,6 +228,8 @@ def main():
                     observed = observation(result.stdout.decode(), result.stderr.decode(), value,
                                            options.iterations, wall, check_heap, system)
                     record['samples'].append(dict(name=name, mode=mode, implementation=implementation, trial=trial,
+                                                  width=description.width, height=description.height,
+                                                  channels=description.channels, colorspace=description.colorspace,
                                                   input_sha256=digest(input_path), raw_sha256=digest(raw_path),
                                                   encoded_sha256=hashlib.sha256(saved).hexdigest(), **observed))
                     if not check_heap:

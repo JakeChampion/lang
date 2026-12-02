@@ -4,12 +4,12 @@ struct TId { text: string }
 
 struct TEof {  }
 
-type Tok = TId | TEof;
+enum Tok { TId(TId), TEof(TEof) }
 
 struct Res { lex: Lx, tok: Tok }
 
 function scan(l: Lx): Res {
-  let t: Tok = TId { text: slice_unchecked(l.src, l.i, l.i + 1) + "" };
+  let t: Tok = TId(TId { text: slice_unchecked(l.src, l.i, l.i + 1) + "" });
   return Res { lex: Lx { src: l.src, i: l.i + 1 }, tok: t };
 }
 

@@ -1848,9 +1848,10 @@ function lines_equal(cfg: Cfg, a: u8[], alo: i32, ahi0: i32, b: u8[], blo: i32, 
 // holds the first line of each class, which later lines compare against:
 // its hash, its file in bit 31 and its line.
 //
-// Before a table lookup, the loop compares a line with the class of the line
-// after the last match. Most lines of the second file follow the first, and
-// such a line needs no hash.
+// Before a table lookup, the loop compares a line with the line of the first
+// file after the first line of the last class. That line is in the class that
+// it guesses. Most lines of the second file follow the first, and such a line
+// needs no hash.
 function classes(cfg: Cfg, texts: Text[], first: i32, lens: i32[]): Classes {
   let lines = lens[0] + lens[1];
   let bits = 9;
@@ -1865,15 +1866,38 @@ function classes(cfg: Cfg, texts: Text[], first: i32, lens: i32[]): Classes {
   let eq0 = __alloc_i32(lens[0]);
   let eq1 = __alloc_i32(lens[1]);
   let tx = Sources { buf0: texts[0].buf, buf1: texts[1].buf, starts0: texts[0].starts, starts1: texts[1].starts, part0: partial_line(cfg, texts[0]), part1: partial_line(cfg, texts[1]) };
+  let end0 = if (tx.part0 >= 0) { tx.part0.min(first + lens[0]) } else { first + lens[0] };
+  let end1 = if (tx.part1 >= 0) { tx.part1.min(first + lens[1]) } else { first + lens[1] };
   for f in 0..2 {
     let buf = if (f == 0) { tx.buf0 } else { tx.buf1 };
     let starts = if (f == 0) { tx.starts0 } else { tx.starts1 };
+    let part = if (f == 0) { tx.part0 } else { tx.part1 };
     let guess = 0;
-    for k in 0..lens[f] {
+    let after = 0;
+    let k = 0;
+    while (k < lens[f]) {
       let i = first + k;
       let c = 0;
-      if (guess > 0 && same_line(cfg, tx, keys[guess], f, i)) {
+      if (guess > 0 && same_lines(cfg, tx.buf0, tx.starts0, tx.part0, first + after, buf, starts, part, i)) {
         c = guess;
+        if (f == 1 && plain) {
+          // The previous class predicts both positions. Compare the following
+          // bytes once and reuse the classes of all complete matching lines.
+          // A synthesized final newline must still pass the partial-line test.
+          let left = first + after;
+          if (left + 1 < end0 && i + 1 < end1) {
+            let a = tx.starts0[left + 1];
+            let b = starts[i + 1];
+            let n = (tx.starts0[end0] - a).min(starts[end1] - b);
+            let stop = b + __mismatch_bytes(tx.buf0, a, buf, b, n);
+            while (k + first + 2 <= end1 && starts[k + first + 2] <= stop) {
+              eq1 = eq1.with(k, c);
+              k += 1;
+              after += 1;
+              c = eq0[after];
+            }
+          }
+        }
       } else {
         let lo = starts[i];
         let hi = starts[i + 1] - 1;
@@ -1907,11 +1931,12 @@ function classes(cfg: Cfg, texts: Text[], first: i32, lens: i32[]): Classes {
         eq1 = eq1.with(k, c);
       }
       let key = keys[c];
-      let after = (key & 2147483647i64) as i32 + 1 - first;
+      after = (key & 2147483647i64) as i32 + 1 - first;
       guess = 0;
       if ((key & 2147483648i64) == 0i64 && after < lens[0] && (f == 1 || after <= k)) {
         guess = eq0[after];
       }
+      k += 1;
     }
   }
   return Classes { eq0: eq0, eq1: eq1, count: count + 1 };
@@ -1922,26 +1947,28 @@ struct Sources { buf0: u8[], buf1: u8[], starts0: i32[], starts1: i32[], part0: 
 
 // Whether line i of file f equals the first line of a class, given its key.
 function same_line(cfg: Cfg, tx: Sources, key: i64, f: i32, i: i32): boolean {
-  let rf = (key >> 31i64 & 1i64) as i32;
   let rl = (key & 2147483647i64) as i32;
-  let rpart = rl == (if (rf == 0) { tx.part0 } else { tx.part1 });
-  let part = i == (if (f == 0) { tx.part0 } else { tx.part1 });
-  if (rpart != part) {
+  if ((key >> 31i64 & 1i64) == 0i64) {
+    return same_lines(cfg, tx.buf0, tx.starts0, tx.part0, rl, if (f == 0) { tx.buf0 } else { tx.buf1 }, if (f == 0) { tx.starts0 } else { tx.starts1 }, if (f == 0) { tx.part0 } else { tx.part1 }, i);
+  }
+  return same_lines(cfg, tx.buf1, tx.starts1, tx.part1, rl, tx.buf1, tx.starts1, tx.part1, i);
+}
+
+// Whether line a of one file equals line b of another. `apart` and `bpart`
+// are the partial lines of the two files, as partial_line gives them.
+function same_lines(cfg: Cfg, abuf: u8[], astarts: i32[], apart: i32, a: i32, bbuf: u8[], bstarts: i32[], bpart: i32, b: i32): boolean {
+  if (a == apart != (b == bpart)) {
     return false;
   }
-  let rbuf = if (rf == 0) { tx.buf0 } else { tx.buf1 };
-  let rstarts = if (rf == 0) { tx.starts0 } else { tx.starts1 };
-  let buf = if (f == 0) { tx.buf0 } else { tx.buf1 };
-  let starts = if (f == 0) { tx.starts0 } else { tx.starts1 };
-  let rlo = rstarts[rl];
-  let rhi = rstarts[rl + 1] - 1;
-  let lo = starts[i];
-  let hi = starts[i + 1] - 1;
+  let alo = astarts[a];
+  let ahi = astarts[a + 1] - 1;
+  let blo = bstarts[b];
+  let bhi = bstarts[b + 1] - 1;
   if (cfg.white == WS_NONE && !cfg.ignore_case) {
-    let n = hi - lo;
-    return rhi - rlo == n && __mismatch_bytes(rbuf, rlo, buf, lo, n) >= n;
+    let n = bhi - blo;
+    return ahi - alo == n && __mismatch_bytes(abuf, alo, bbuf, blo, n) >= n;
   }
-  return lines_equal(cfg, rbuf, rlo, rhi, buf, lo, hi);
+  return lines_equal(cfg, abuf, alo, ahi, bbuf, blo, bhi);
 }
 
 // The line of a file that is in a class of its own because it has no

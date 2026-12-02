@@ -389,8 +389,6 @@ pub use "./x".{y}; // reexport
 const A: i32 = 1; // about A
 const B: i32 = 2;
 
-type S = P | Q; // about S
-
 struct P { x: i32 } // about P
 struct Q { x: i32 }
 
@@ -404,8 +402,6 @@ pub use "./x".{y};  // reexport
 const A: i32 = 1;  // about A
 
 const B: i32 = 2;
-
-type S = P | Q;  // about S
 
 struct P { x: i32 }  // about P
 

@@ -1,0 +1,52 @@
+// A built-in `append` or `with` stores its element in the array that it
+// returns, as an array literal does. The call moves an owned element, so a
+// later use of the parameter is a use after move. Here the array closes the
+// Writer, and the second close is refused. The controls use only the array.
+
+function close_all(own ws: Writer[]): i32 {
+  let n = 0;
+  for w in ws {
+    match (w.close()) {
+      Ok(_) => {
+        n += 1;
+      },
+      Err(_) => {}
+    }
+  }
+  return n;
+}
+
+function closed_twice(own ws: Writer[], own w: Writer): i32 {
+  let n = close_all(ws.append(w));
+  match (w.close()) {
+    Ok(_) => {
+      return n;
+    },
+    Err(_) => {
+      return n + 1;
+    }
+  }
+}
+
+function take(own xs: i32[]): i32 {
+  return xs.len();
+}
+
+function with_then_used(own xs: i32[]): i32 {
+  let rows: i32[][] = [[]];
+  let kept = rows.with(0, xs);
+  return take(xs) + kept.len();
+}
+
+function appended_only(own ws: Writer[], own w: Writer): i32 {
+  return close_all(ws.append(w));
+}
+
+function with_only(own xs: i32[]): i32 {
+  let rows: i32[][] = [[]];
+  return rows.with(0, xs).len();
+}
+
+function main(): i32 {
+  return with_then_used([1]) + with_only([2]);
+}

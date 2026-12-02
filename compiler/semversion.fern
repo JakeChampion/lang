@@ -831,7 +831,7 @@ function versioned(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Option[s
       let (base, count) = capture_range(ins);
       for k in 0..count {
         vmap = vmap.with(base + k, values.len());
-        source = copied_value(source, base + k, values.len());
+        source = sourcepos.copied_value(source, base + k, values.len());
         values = values.append(f.values[base + k]);
       }
     }
@@ -840,7 +840,7 @@ function versioned(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Option[s
     for ins in g.blocks[at[id]].insts {
       if (ins.result >= 0 && vmap[ins.result] < 0) {
         vmap = vmap.with(ins.result, values.len());
-        source = copied_value(source, ins.result, values.len());
+        source = sourcepos.copied_value(source, ins.result, values.len());
         values = values.append(f.values[ins.result]);
       }
     }
@@ -932,17 +932,6 @@ function versioned(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Option[s
 // The block that one version leaves to exit `k` through.
 function out_block(gid: i32, k: i32, copy: boolean): i32 {
   return gid + 3 + 2 * k + (if (copy) { 1 } else { 0 });
-}
-
-function copied_value(source: sourcepos.SourceInfo, from: i32, to: i32): sourcepos.SourceInfo {
-  if (source.entry.line == 0) {
-    return source;
-  }
-  let rows = source.values;
-  while (rows.len() <= to) {
-    rows = rows.append(sourcepos.SourcePos { line: 0, col: "0" });
-  }
-  return sourcepos.SourceInfo { ...source, values: rows.with(to, sourcepos.at(source.values, from)) };
 }
 
 function retarget(t: ssa.STerm, from: i32, to: i32): ssa.STerm {

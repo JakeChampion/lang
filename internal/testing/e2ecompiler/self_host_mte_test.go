@@ -275,3 +275,37 @@ func TestSelfHostMteGranuleBlocks(t *testing.T) {
 		})
 	}
 }
+
+const mteTaggedShadowSrc = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    let q: usize = __alloc(64);
+    __store_u8(p + 40usize, 7);
+    __store_u8(q + 40usize, 9);
+    __free(p, 64);
+    print(__load_u8((q | (5usize << 56)) + 40usize).to_string());
+    print(__load_u8((p | (5usize << 56)) + 40usize).to_string());
+    __free(q, 64);
+  }
+  return 0;
+}
+`
+
+// The -sanitize shadow check strips the tag from the top byte before it
+// compares the address with the arena. A read of a released block through a
+// tagged pointer thus reports, and a read of a live block through a tagged
+// pointer does not. Without the strip the tagged address is above the arena,
+// and the read of the released block passes. The release build is the control.
+func TestSelfHostMteTaggedSanitizerRead(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	_, qemu := arm64Tooling(t)
+	const report = "fern-sanitizer: use-after-free (a released block was read)"
+	stdout, stderr, code := runRawFreeProbe(t, cli, qemu, "arm64-linux", mteTaggedShadowSrc, "-sanitize")
+	if code != 124 || stdout != "9\n" || !strings.Contains(stderr, report) {
+		t.Fatalf("-sanitize: exit %d, stdout %q, stderr %q; want 124 after the live read, with the use-after-free report", code, stdout, stderr)
+	}
+	stdout, stderr, code = runRawFreeProbe(t, cli, qemu, "arm64-linux", mteTaggedShadowSrc)
+	if code != 0 || !strings.HasPrefix(stdout, "9\n") || strings.Contains(stderr, "fern-sanitizer") {
+		t.Fatalf("release: exit %d, stdout %q, stderr %q; want exit 0 with no report", code, stdout, stderr)
+	}
+}

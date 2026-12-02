@@ -61,8 +61,8 @@ x86_64/deflate_decode.ir	26280225
 x86_64/deflate_decode.text	14851
 x86_64/deflate_encode.ir	39049495
 x86_64/deflate_encode.text	7539
-x86_64/enum_match.text	1111
-x86_64/enum_match.ir	29250077
+x86_64/enum_match.text	1088
+x86_64/enum_match.ir	13275096
 x86_64/http_hello.text	19293
 x86_64/http_hello.ir	21396352
 x86_64/int_loop.text	298
@@ -141,7 +141,7 @@ aarch64/deflate_decode.text	15470
 aarch64/deflate_encode.ir	38535352
 aarch64/deflate_encode.text	7882
 aarch64/enum_match.text	1332
-aarch64/enum_match.ir	17325110
+aarch64/enum_match.ir	11250110
 aarch64/http_hello.text	20207
 aarch64/http_hello.ir	22728522
 aarch64/int_loop.text	385
@@ -208,7 +208,7 @@ aarch64/perceus_rbtree_ck.text	3530
 aarch64/perceus_rbtree_ck.ir	26986773
 x86_64/video_qtrle.text 5092
 x86_64/video_qtrle.ir 1327419943
-aarch64/video_qtrle.text 5686
+aarch64/video_qtrle.text 5571
 aarch64/video_qtrle.ir 1103113782
 x86_64/hex_encode.text	1790
 x86_64/hex_encode.ir	53831741
@@ -322,7 +322,7 @@ x86_64/string_scan.dr	16463525
 x86_64/string_slice.dr	2580009
 x86_64/struct_drop.dr	44460036
 x86_64/tokenize.dr	6270008
-x86_64/utf8_ingest_unchecked.dr	435373
+x86_64/utf8_ingest_unchecked.dr	428573
 x86_64/utf8_ingest_validated.dr	690573
 x86_64/utf8_validate.dr	31776244
 x86_64/video_qtrle.dr	241205955
