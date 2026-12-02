@@ -42,7 +42,8 @@ class Writer:
         self.data = []
 
     def put(self, value, width):
-        assert 0 <= value < 1 << width
+        if not 0 <= value < 1 << width:
+            raise ValueError('value does not fit field width')
         self.data += [value >> (width - 1 - i) & 1 for i in range(width)]
 
     def align(self):
@@ -91,10 +92,13 @@ def frames(stream):
 
 
 def first_program(stream):
-    assert stream[1] & 1, 'unprotected ADTS'
-    assert ((stream[2] & 1) << 2 | stream[3] >> 6) == 0, 'channel configuration 0'
+    if not stream[1] & 1:
+        raise ValueError('unprotected ADTS')
+    if ((stream[2] & 1) << 2 | stream[3] >> 6) != 0:
+        raise ValueError('channel configuration 0')
     reader = Reader(stream, 7 * 8)
-    assert reader.read(3) == 5, 'program configuration first'
+    if reader.read(3) != 5:
+        raise ValueError('program configuration first')
     writer = Writer()
     return program(reader, writer), writer
 
@@ -107,7 +111,8 @@ def order(layout):
         if place == 0 and 0 in places:
             place = 6
         places += [place, place + 1] if kind == 1 else [place]
-    assert len(set(places)) == len(places)
+    if len(set(places)) != len(places):
+        raise ValueError('duplicate speaker positions')
     ranked = sorted(places)
     return [ranked.index(place) for place in places]
 
@@ -165,7 +170,8 @@ def main():
                             '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'out.f32')], check=True)
             pcm = (temp / 'out.f32').read_bytes()
             outputs = order(elements)
-            assert len(outputs) == count and len(pcm) % (4 * count) == 0
+            if len(outputs) != count or len(pcm) % (4 * count):
+                raise ValueError('channel layout or PCM frame size mismatch')
             placed = bytearray(len(pcm))
             for frame in range(len(pcm) // (4 * count)):
                 for channel in range(count):

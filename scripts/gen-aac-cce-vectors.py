@@ -57,9 +57,12 @@ def bit_text(data):
 def frames(stream):
     out = list(PCE.frames(stream))
     for frame in out:
-        assert frame[0] == 0xff and frame[1] & 0xf6 == 0xf0, 'ADTS sync'
-        assert frame[1] & 1, 'unprotected ADTS'
-        assert frame[6] & 3 == 0, 'one raw data block'
+        if frame[0] != 0xff or frame[1] & 0xf6 != 0xf0:
+            raise ValueError('ADTS sync')
+        if not frame[1] & 1:
+            raise ValueError('unprotected ADTS')
+        if frame[6] & 3 != 0:
+            raise ValueError('one raw data block')
     return out
 
 
@@ -67,7 +70,8 @@ def block(frame):
     """The bits of the raw data block of one ADTS frame, to the end of its END element."""
     text = bit_text(frame)
     last = text.rindex('1') + 1
-    assert text[last - 3:last] == '111', 'END element'
+    if text[last - 3:last] != '111':
+        raise ValueError('END element')
     return text[56:last]
 
 
@@ -75,7 +79,8 @@ def ics(frame):
     """The individual channel stream of the single channel element of a mono frame."""
     text = block(frame)
     reader = Bits(text)
-    assert reader.read(3) == 0, 'single channel element first'
+    if reader.read(3) != 0:
+        raise ValueError('single channel element first')
     reader.read(4)
     return text[reader.at:len(text) - 3]
 
@@ -93,7 +98,8 @@ def books(stream):
         width = 3
     else:
         max_sfb = reader.read(6)
-        assert reader.read(1) == 0, 'no prediction'
+        if reader.read(1) != 0:
+            raise ValueError('no prediction')
         width = 5
     out = []
     for _ in range(groups):
@@ -108,7 +114,8 @@ def books(stream):
                     break
             out += [book] * length
             band += length
-        assert band == max_sfb
+        if band != max_sfb:
+            raise ValueError('section lengths do not match the scale-factor band count')
     return out
 
 
@@ -159,7 +166,8 @@ class Coupling:
         writer.put(self.scale, 2)
         writer.data += [int(bit) for bit in stream]
         coded = [book for book in books(stream) if book != 0]
-        assert len(self.gains) == self.count() - 1
+        if len(self.gains) != self.count() - 1:
+            raise ValueError('coupling gain count mismatch')
         for gain in self.gains:
             if self.independent:
                 sf.put(writer, gain)
@@ -249,7 +257,8 @@ def main():
 
         def run(*argv):
             result = subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-y', *argv], capture_output=True, text=True)
-            assert result.returncode == 0 and not result.stderr, result.stderr
+            if result.returncode or result.stderr:
+                raise RuntimeError(f'FFmpeg exited {result.returncode}: {result.stderr}')
 
         def encode(name, source, layout, bitrate):
             run('-f', 'lavfi', '-i', source, '-af', f'aformat=channel_layouts={layout}', '-c:a', 'aac',
@@ -269,19 +278,23 @@ def main():
         }
         for name, base, couplings in VARIANTS:
             for c in couplings:
-                assert len(donors[c.donor]) == len(frames(bases[base])), 'donor frame count'
+                if len(donors[c.donor]) != len(frames(bases[base])):
+                    raise ValueError('donor frame count')
             stream = coupled(bases[base], donors, LAYOUTS[base], couplings, sf)
             (temp / 'in.aac').write_bytes(stream)
             run('-i', str(temp / 'in.aac'), '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'out.f32'))
             run('-i', str(temp / FILES[base]), '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'plain.f32'))
             pcm = (temp / 'out.f32').read_bytes()
             plain = (temp / 'plain.f32').read_bytes()
-            assert pcm != plain, name + ': coupling changes no sample'
+            if pcm == plain:
+                raise ValueError(name + ': coupling changes no sample')
             (temp / 'in.aac').write_bytes(coupled(bases[base], donors, LAYOUTS[base], [], sf))
             run('-i', str(temp / 'in.aac'), '-c:a', 'pcm_f32le', '-f', 'f32le', str(temp / 'layout.f32'))
-            assert (temp / 'layout.f32').read_bytes() == plain, name + ': FFmpeg channel order'
+            if (temp / 'layout.f32').read_bytes() != plain:
+                raise ValueError(name + ': FFmpeg channel order')
             count = 2 if base == 'stereo' else 3
-            assert len(pcm) % (4 * count) == 0
+            if len(pcm) % (4 * count) != 0:
+                raise ValueError('partial FFmpeg PCM frame')
             rows.append(f'    aac_vectors.Vector {{ name: "{name}", rate: {RATE}, channels: {count}, '
                         f'count: {len(pcm) // 4}, bytes: "{PCE.packed(stream)}", pcm: "{PCE.packed(pcm)}" }}')
             print(name, 'frames', len(frames(stream)))
