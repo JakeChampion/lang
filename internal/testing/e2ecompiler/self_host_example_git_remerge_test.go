@@ -1079,7 +1079,7 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", rightMerge)
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
 	g.git("config", "core.autocrlf", "input")
-	refuse("merge.renormalize", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
+	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--format=%s", "-n", "1", "driver-1")
 	g.git("config", "core.autocrlf", "false")
 	if err := os.WriteFile(filepath.Join(dir, ".git", "info", "attributes"), []byte("file.txt text\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -1105,6 +1105,12 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 			g.write("overlap.txt", "a $Id: one two $Id$ $Id: incomplete\n")
 			g.write("deleted.txt", "x\r\ny\r")
 			g.write("ident-deleted.txt", "x\r\n$Id: binary\x00payload$ $Id$ $Id: broken\ny\r")
+			g.write("text-deleted.txt", "x\r\ny\r\n")
+			// For automatic conversion, a DEL or a control byte makes a file
+			// binary, a final DOS EOF does not, and BS, HT, ESC and FF are text.
+			g.write("control.txt", "\x01\x7fa\r\nb\r\nc\r\n")
+			g.write("dos-eof.txt", "a\r\nb\r\nc\r\n\x1a")
+			g.write("printable.txt", "\b\t\x1b\fa\r\nb\r\nc\r\n")
 			g.commit("base")
 			g.git("tag", "base")
 			g.scenario("mixed", "base", func() {
@@ -1113,22 +1119,41 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 				g.write("overlap.txt", "left $Id: one two $Id$ $Id: incomplete\n")
 				g.write("deleted.txt", "x\ny\r")
 				g.write("ident-deleted.txt", "x\n$Id$ $Id: other $ $Id: broken\ny\r")
+				g.write("text-deleted.txt", "x\ny\n")
+				g.write("control.txt", "\x01\x7fleft\nb\nc\n")
+				g.write("dos-eof.txt", "left\nb\nc\n\x1a")
+				g.write("printable.txt", "\b\t\x1b\fleft\nb\nc\n")
 			}, func() {
 				g.write("content.txt", "a\r\nb\r\nright\r\n")
 				g.write("ident.txt", "a\r\n$Id: right $\r\nright\r\n")
 				g.write("overlap.txt", "right $Id: one two $Id$ $Id: incomplete\n")
-				g.git("rm", "deleted.txt", "ident-deleted.txt")
+				g.git("rm", "deleted.txt", "ident-deleted.txt", "text-deleted.txt")
+				g.write("control.txt", "\x01\x7fa\r\nb\r\nright\r\n")
+				g.write("dos-eof.txt", "a\r\nb\r\nright\r\n\x1a")
+				g.write("printable.txt", "\b\t\x1b\fa\r\nb\r\nright\r\n")
 			}, func() {
 				g.write("content.txt", "left\nb\nright\n")
 				g.write("ident.txt", "left\n$Id$\nright\n")
 				g.write("overlap.txt", "merged $Id: one two $Id$ $Id: incomplete\n")
-				g.git("rm", "-f", "--ignore-unmatch", "deleted.txt", "ident-deleted.txt")
+				g.git("rm", "-f", "--ignore-unmatch", "deleted.txt", "ident-deleted.txt", "text-deleted.txt")
+				g.write("control.txt", "\x01\x7fleft\nb\nright\n")
+				g.write("dos-eof.txt", "left\nb\nright\n\x1a")
+				g.write("printable.txt", "\b\t\x1b\fleft\nb\nright\n")
 			})
 			g.git("config", "merge.renormalize", "true")
-			for _, attrs := range []string{"text", "eol=crlf", "crlf=input", "-text eol=lf", "ident", "text ident", "-text ident", "eol=crlf ident", "text ident=value", "text -ident"} {
+			for _, attrs := range []string{"text", "eol=crlf", "crlf=input", "-text eol=lf", "ident", "text ident", "-text ident", "eol=crlf ident", "text ident=value", "text -ident", "text=auto", "text=auto eol=crlf", "text=auto ident", "-text text=auto"} {
 				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
 				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
 			}
+			// With no text attribute, core.autocrlf selects automatic conversion.
+			for _, autocrlf := range []string{"true", "input"} {
+				g.git("config", "core.autocrlf", autocrlf)
+				for _, attrs := range []string{"", "*.txt ident", "*.txt -text"} {
+					g.write(".git/info/attributes", attrs+"\n")
+					gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
+				}
+			}
+			g.git("config", "--unset", "core.autocrlf")
 		})
 	}
 }
