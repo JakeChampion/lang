@@ -3010,10 +3010,11 @@ function __h3_pump[T: Transport](tr: T, fd: i32, h: h3q.Conn, most: i64): Result
 }
 
 function __attempt_h3_opened[T: Transport](tr: T, req: Request, t: __Target, started: i64, at: __Place, conn: __Conn): Result[HttpResponse, FetchError] {
-  let Some(h) = conn.h3 else {
+  let Some(kept) = conn.h3 else {
     tr.close(conn.fd);
     return Err(Protocol("HTTP/3: no connection"));
   };
+  let h = kept.with_max_body(req.limits.body as i64);
   let early = h.early();
   match (__h3_asked(h, req, t)) {
     Ok(asked) => {
@@ -3171,6 +3172,11 @@ function __h3_answer(events: h3q.Event[], id: i64): Option[Result[HttpResponse, 
       h3q.StreamDropped(sid, code) => {
         if (sid == id) {
           return Some(Err(Protocol("HTTP/3: the server reset the stream with code " + code.to_string())));
+        }
+      },
+      h3q.PastLimit(sid) => {
+        if (sid == id) {
+          return Some(Err(BodyLimit));
         }
       },
       h3q.Ended(why) => {

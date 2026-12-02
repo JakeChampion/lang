@@ -2,11 +2,11 @@
 
 `packages/service/origin.fern` is the second part of the HTTP image service (M6, #13217).
 It fetches the source of a signed request from the origin of a tenant.
-It does not bound the time or the bytes of a fetch, and it does not cache.
+It does not cache.
 
 ## Origin
 
-`origin(base, hosts, redirects)` makes an origin.
+`origin(base, hosts, bounds)` makes an origin.
 
 - `base` is an `https` URL with a path that ends in `/`.
   The module refuses a user, a query, a fragment, a percent escape and a dot segment.
@@ -14,11 +14,22 @@ It does not bound the time or the bytes of a fetch, and it does not cache.
 - `hosts` is the allow-list.
   An entry is a host, a `host:port` or a `*.domain`, as `fetch.allow` reads it.
   The host of the base must also be on the list, or `std/fetch` refuses each fetch.
-- `redirects` is the largest number of redirects that one fetch follows.
+- `bounds` holds the limits of a fetch. The next section gives them.
 
 The fetched URL is the base and the source of the request, joined.
 The source comes only from `request.parse`, after its signature passes.
 Thus a client cannot name an origin URL. It can only name a path below the base.
+
+## Bounds
+
+`Bounds` has three fields. `default_bounds` gives the values in parentheses.
+
+- `redirects` is the largest number of redirects that one fetch follows (3).
+- `timeouts` holds the connect, inactivity and total limits of `std/fetch` (5 s, 10 s and 20 s).
+  The total limit applies to the whole fetch, with each redirect.
+  Each hop gets only the time that is left, and a fetch with no time left stops with `Timeout(Total)`.
+- `input_bytes` is the largest body of one response (50 MiB).
+  A larger body stops the fetch with `BodyLimit`.
 
 ## Address checks
 
@@ -54,8 +65,9 @@ It uses the scripted network of `std/sim_fetch` over HTTP/3 with a test certific
 It checks a fetch from a global address, and the refusal of private, loopback, link-local and mapped addresses.
 It checks that one private address in an answer refuses the name, and that a refused origin gets no connection.
 It checks each redirect rule and each refused base.
+It checks the body limit, and it checks that the total limit stops a chain of redirects that one hop does not reach.
 
 ## What stays open
 
 The other clauses of #13217 are still open.
-They are resource bounds, caches, quotas and the HTTP server.
+They are the bounds of a transform (decoded pixels, CPU and memory), request concurrency, caches, quotas and the HTTP server.

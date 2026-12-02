@@ -8,7 +8,7 @@ The adapter owns a QUIC connection and an HTTP/3 session. It translates their pr
 
 ## Contracts
 
-The caller supplies datagrams and time progress and sends the returned datagrams. Body limits bound collected request or response data.
+The caller supplies datagrams and time progress and sends the returned datagrams. Body limits bound collected request or response data. A body past `max_body` resets its stream and gives the `PastLimit` event, not `StreamDropped`.
 
 A client sends a body in parts with `request_producing`. Each call to `write` gives a part, and `end` closes the body.
 
@@ -71,7 +71,8 @@ import "std/time";
 
 ```fern
 <<3 pub enum Event>>=
-pub enum Event { Requested(i64, HttpRequest), Responded(i64, HttpResponse), StreamDropped(i64, i64), Ended(conn.Close) }
+// `PastLimit`: this side reset a stream whose body passed `max_body`.
+pub enum Event { Requested(i64, HttpRequest), Responded(i64, HttpResponse), StreamDropped(i64, i64), PastLimit(i64), Ended(conn.Close) }
 
 pub struct Step { conn: Conn, output: u8[][], events: Event[], tickets: conn.Ticket[], ecn: i32 }
 
@@ -485,7 +486,7 @@ function (c: Conn) __data(id: i64, data: u8[]): Conn {
   let p = c.partials[i];
   if ((p.body.len() + data.len()) as i64 > c.max_body) {
     let s = c.session.abort(id, h3.H3_REQUEST_REJECTED);
-    return Conn { ...c, session: s, partials: __without(c.partials, id), events: c.events.append(StreamDropped(id, h3.H3_REQUEST_REJECTED)) };
+    return Conn { ...c, session: s, partials: __without(c.partials, id), events: c.events.append(PastLimit(id)) };
   }
   return Conn { ...c, partials: c.partials.with(i, Partial { ...p, body: p.body.concat(data) }) };
 }
