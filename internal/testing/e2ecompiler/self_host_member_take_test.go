@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// Each step takes a struct-union value out of an array slot and grows an
-// array field of its member, 20,000 times. A grown array that nothing else
-// holds must grow in place, so every count printed must be 0 (#13415):
+// Each step takes an enum value out of an array slot and grows an array
+// field of the struct in its variant, 20,000 times. A grown array that
+// nothing else holds must grow in place, so every count printed must be 0 (#13415):
 //   - call: the member is handed to a callee that rebuilds it.
 //   - spliced: the same callee, small enough to be spliced into the caller.
 //   - method: the slot is emptied by a method the record is handed to.

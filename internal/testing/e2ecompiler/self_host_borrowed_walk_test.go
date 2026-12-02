@@ -190,7 +190,7 @@ struct Scope { outer: Option[Scope], names: string[], values: Val[] }
     }
     i -= 1;
   }
-  return match (e.outer) { Some(parent) => parent.lookup(name), None => Num { n: 0 } };
+  return match (e.outer) { Some(parent) => parent.lookup(name), None => Num(Num { n: 0 }) };
 }
 
 function num(v: Val): i32 {
