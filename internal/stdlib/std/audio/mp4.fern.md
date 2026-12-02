@@ -65,6 +65,9 @@ pub(package) function packet_config(track: Track): Result[aac_config.Config, pcm
     return Err(pcm.Header);
   }
   let first = track.configurations[0];
+  if (first.frame_size != 1024) {
+    return Err(pcm.Unsupported);
+  }
   let canonical = aac_config.create(first.object_type, first.sample_rate, first.channel_config)?;
   if (canonical != first) {
     return Err(pcm.Header);

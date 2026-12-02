@@ -1,8 +1,9 @@
 # AAC configuration and ADTS headers
 
 This module reads MPEG-4 AudioSpecificConfig and ADTS frame boundaries.
-It identifies AAC-LC with 1024 samples per raw data block and declared channel layouts.
-Unsupported profiles and frame lengths return an explicit error.
+It identifies AAC-LC with 1024 or 960 samples per raw data block and declared channel layouts.
+The `frameLengthFlag` of an AudioSpecificConfig selects 960 samples. An ADTS frame always holds 1024 samples per block.
+Unsupported profiles return an explicit error.
 
 ADTS headers expose protection and raw-data-block counts.
 Header inspection does not verify a transport CRC or decode spectral data.
@@ -15,6 +16,7 @@ This module is available under MPL-2.0. See `licenses/aac/NOTICE.txt`.
 // See licenses/aac/MPL-2.0.txt or https://mozilla.org/MPL/2.0/.
 
 import "std/audio/aac/bits";
+import "std/audio/aac/tables";
 import "std/audio/pcm";
 import "core/cmp";
 
@@ -49,6 +51,10 @@ pub function create(object_type: i32, rate: i32, channel_config: i32): Result[Co
     return Err(pcm.Unsupported);
   }
   return Ok(Config { object_type: object_type, sample_rate: rate, rate_index: rate_index(rate), channel_config: channel_config, channels: CHANNELS[channel_config], frame_size: 1024 });
+}
+
+pub function grid(c: Config): tables.Grid {
+  return tables.Grid { rate: c.rate_index, frame: c.frame_size };
 }
 
 function frequency(input: [u8], reader: bits.Reader): Result[(bits.Reader, i32), pcm.AudioError] {
@@ -136,10 +142,10 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Config, pcm.AudioE
   let (b4, short) = bits.read(input, b3, 1)?;
   let (b5, core) = bits.read(input, b4, 1)?;
   let (b6, extension) = bits.read(input, b5, 1)?;
-  if (short != 0u32 || core != 0u32 || extension != 0u32) {
+  if (core != 0u32 || extension != 0u32) {
     return Err(pcm.Unsupported);
   }
-  return sync_extension(input, b6, config);
+  return sync_extension(input, b6, Config { ...config, frame_size: if (short != 0u32) { 960 } else { 1024 } });
 }
 
 // Validate transport lengths and channel fields before returning the frame boundary.

@@ -405,7 +405,7 @@ Both packet methods have an `_into` form that consumes a reusable PCM buffer.
 The valid sample prefix has `frames * channels` entries. The remaining buffer entries retain their values.
 
 Decoder state retains channel overlap, window shapes, element tags, and a noise seed.
-The transform scratch uses 4,224 float entries. Channel overlap uses 1,024 entries per channel.
+The transform scratch uses 5,184 float entries. Channel overlap uses 1,024 entries per channel.
 Channel syntax and spectral arrays still allocate during decode. The API does not promise an allocation-free audio callback.
 
 Output uses WAVE speaker order for the declared AAC configuration.
@@ -418,7 +418,11 @@ It also supports mid-side stereo, intensity stereo, noise substitution, and temp
 Packet errors consume the decoder. The caller can create a new one from its retained configuration.
 `Decoder.reset` clears overlap and noise state while retaining transform storage.
 
-HE-AAC/SBR/PS, coupling-channel elements, a program configuration that sets the layout, and 960-sample frames return `Unsupported`.
+HE-AAC/SBR/PS, coupling-channel elements, and a program configuration that sets the layout return `Unsupported`.
+A raw access unit can hold 960 samples per channel when its AudioSpecificConfig sets `frameLengthFlag`.
+The inverse transform of that frame is a 15-point DFT for each block, then radix-2 stages.
+FFmpeg decodes FFmpeg-encoded access units as 960-sample frames to give the reference PCM (`scripts/gen-aac-960-vectors.py`).
+An MP4 track with 960-sample frames returns `Unsupported`.
 The decoder accepts a program configuration element in a raw data block when it describes the declared layout and its element tags.
 Protected ADTS frames verify the header CRC and the CRC of each raw data block. A mismatch returns `Checksum`.
 FDK AAC writes the protected test frames and their CRCs (`scripts/gen-aac-crc-vectors.py`).
@@ -1166,8 +1170,8 @@ Each line names the issue that owns the work.
 
 - MPEG Layers I and II: decoder CPU performance ([#14689](https://github.com/JakeChampion/lang/issues/14689)).
 - MP3: damaged-stream synchronization and more tag formats. No issue owns this work.
-- AAC: HE-AAC/SBR/PS, coupling-channel elements, a program configuration that sets the layout (channel configuration 0), and 960-sample frames ([#14517](https://github.com/JakeChampion/lang/issues/14517)).
-- MP4/M4A: decode timeline gaps, composition offsets, and further codecs ([#14518](https://github.com/JakeChampion/lang/issues/14518)).
+- AAC: HE-AAC/SBR/PS, coupling-channel elements, and a program configuration that sets the layout (channel configuration 0) ([#14517](https://github.com/JakeChampion/lang/issues/14517)).
+- MP4/M4A: decode timeline gaps, composition offsets, 960-sample AAC frames, and further codecs ([#14518](https://github.com/JakeChampion/lang/issues/14518)).
 - ALAC: native ARM64 and Android measurements, and ARM64 Android qualification ([#14685](https://github.com/JakeChampion/lang/issues/14685)).
 - Encoders: AAC and Vorbis have no encoder. The MP3 encoder has no psychoacoustic model, short blocks, bit reservoir, or intensity stereo. The Opus encoder is partial, and further FLAC encoder work remains ([#14688](https://github.com/JakeChampion/lang/issues/14688)).
 - Conformance: independent corpora and malformed-stream qualification for each decoder ([#14520](https://github.com/JakeChampion/lang/issues/14520)).
