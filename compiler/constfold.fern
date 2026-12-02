@@ -9,7 +9,7 @@ function lit_int(v: i64, suffix: string): ast.Expr {
   if (v >= 0) {
     return num_lit(s, suffix);
   }
-  return ast.unary("-", num_lit(slice_unchecked(s, 1, s.len()), suffix), 0, 0, "");
+  return ast.ExprUnary(ast.unary("-", num_lit(slice_unchecked(s, 1, s.len()), suffix), 0, 0, ""));
 }
 
 function num_lit(text: string, suffix: string): ast.Expr {
@@ -27,11 +27,11 @@ function fits(v: i64, suffix: string, peak: i64): boolean {
 }
 
 function lit_bool(b: boolean): ast.Expr {
-  return ast.ExprBool { value: b, line: 0, col: 0 };
+  return ast.ExprBool(ast.ExprBool { value: b, line: 0, col: 0 });
 }
 
 function lit_string(s: string): ast.Expr {
-  return ast.ExprString { value: s, line: 0, col: 0 };
+  return ast.ExprString(ast.ExprString { value: s, line: 0, col: 0 });
 }
 
 struct IntLiteral { v: i64, suffix: string }
@@ -247,7 +247,7 @@ function keep_expr(e: ast.Expr, a: i32): (ast.Expr, i32, boolean) {
   match (e) {
     ast.ExprLambda(lm) => {
       if (lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR) {
-        return (ast.ExprLambda { ...lm, body: prune_arm(lm.body) }, a, true);
+        return (ast.ExprLambda(ast.ExprLambda { ...lm, body: prune_arm(lm.body) }), a, true);
       }
       return (e, a, false);
     },
@@ -353,10 +353,10 @@ function to_expr(e: ast.Expr, a: TargetAcc): (ast.Expr, TargetAcc, boolean) {
       match (c.callee) {
         ast.ExprIdent(id) => {
           if (id.name == TARGET_OS_BUILTIN) {
-            return (ast.ExprString { value: a.env, line: c.line, col: c.col }, a, true);
+            return (ast.ExprString(ast.ExprString { value: a.env, line: c.line, col: c.col }), a, true);
           }
           if (id.name == TARGET_ARCH_BUILTIN) {
-            return (ast.ExprString { value: a.arch, line: c.line, col: c.col }, a, true);
+            return (ast.ExprString(ast.ExprString { value: a.arch, line: c.line, col: c.col }), a, true);
           }
         },
         _ => {}

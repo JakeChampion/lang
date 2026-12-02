@@ -44,7 +44,7 @@ function top_init(mod: parser.Module, at: i32): ast.Expr {
   if let ast.StmtVar(v) = mod.top_stmts[at] {
     return v.init;
   }
-  return ast.ExprString { value: "not a let statement", line: 0, col: 0 };
+  return ast.ExprString(ast.ExprString { value: "not a let statement", line: 0, col: 0 });
 }
 
 function test_top_level_initialisers(): test.TestOutcome {

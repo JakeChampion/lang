@@ -66,9 +66,27 @@ pub struct ExprFString { lits: string[], exprs: Expr[], is_expr: boolean[], line
 
 pub struct ExprZero { type_name: string, line: i32, col: i32 }
 
-pub type Expr = ExprNumber | ExprIdent | ExprString | ExprBool | ExprBinary | ExprUnary | ExprCall
-  | ExprArray | ExprTuple | ExprIndex | ExprSlice | ExprStructLit | ExprFieldAccess | ExprLambda
-  | ExprMapLit | ExprFString | ExprUnknown | ExprZero | ExprBytes;
+pub enum Expr {
+  ExprNumber(ExprNumber),
+  ExprIdent(ExprIdent),
+  ExprString(ExprString),
+  ExprBool(ExprBool),
+  ExprBinary(ExprBinary),
+  ExprUnary(ExprUnary),
+  ExprCall(ExprCall),
+  ExprArray(ExprArray),
+  ExprTuple(ExprTuple),
+  ExprIndex(ExprIndex),
+  ExprSlice(ExprSlice),
+  ExprStructLit(ExprStructLit),
+  ExprFieldAccess(ExprFieldAccess),
+  ExprLambda(ExprLambda),
+  ExprMapLit(ExprMapLit),
+  ExprFString(ExprFString),
+  ExprUnknown(ExprUnknown),
+  ExprZero(ExprZero),
+  ExprBytes(ExprBytes),
+}
 
 pub const ORIGIN_NESTED_FN: string = "nested_fn";
 

@@ -8,12 +8,12 @@ pub function cell_name(name: string): string {
 }
 
 function cell_read(name: string, line: i32, col: i32): ast.Expr {
-  let cell: ast.Expr = ast.ExprIdent { name: cell_name(name), line: line, col: col, ty: "", builtin: false };
-  return ast.ExprCall { callee: ast.ExprFieldAccess { obj: cell, field: "get", line: line, col: col, ty: "", const_read: false, display: false }, args: [], line: line, col: col, type_args: [], ty: "" };
+  let cell: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: cell_name(name), line: line, col: col, ty: "", builtin: false });
+  return ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: cell, field: "get", line: line, col: col, ty: "", const_read: false, display: false }), args: [], line: line, col: col, type_args: [], ty: "" });
 }
 
 pub function cell_decl(name: string, ty: string, init: ast.Expr, line: i32, col: i32): ast.Stmt {
-  let cell: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: "cell_new", line: line, col: col, ty: "", builtin: false }, args: [init], line: line, col: col, type_args: [], ty: "" };
+  let cell: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "cell_new", line: line, col: col, ty: "", builtin: false }), args: [init], line: line, col: col, type_args: [], ty: "" });
   return ast.StmtVar(ast.StmtVar { decl_id: 0, name: cell_name(name), type_name: "Cell[" + ty + "]", init: cell, line: line, col: col, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
 }
 
@@ -37,17 +37,17 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
       return e;
     },
     ast.ExprBinary(b) => {
-      return ast.binary(b.op, box_rewrite_expr(b.left, boxed, btypes, bsites, bound), box_rewrite_expr(b.right, boxed, btypes, bsites, bound), b.line, b.col, b.ty);
+      return ast.ExprBinary(ast.binary(b.op, box_rewrite_expr(b.left, boxed, btypes, bsites, bound), box_rewrite_expr(b.right, boxed, btypes, bsites, bound), b.line, b.col, b.ty));
     },
     ast.ExprUnary(u) => {
-      return ast.rebuild_unary(u, box_rewrite_expr(u.operand, boxed, btypes, bsites, bound), u.line, u.col, u.ty);
+      return ast.ExprUnary(ast.rebuild_unary(u, box_rewrite_expr(u.operand, boxed, btypes, bsites, bound), u.line, u.col, u.ty));
     },
     ast.ExprCall(c) => {
       let nargs: ast.Expr[] = [];
       for arg in c.args {
         nargs = nargs.append(box_rewrite_expr(arg, boxed, btypes, bsites, bound));
       }
-      return ast.ExprCall { callee: box_rewrite_expr(c.callee, boxed, btypes, bsites, bound), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
+      return ast.ExprCall(ast.ExprCall { callee: box_rewrite_expr(c.callee, boxed, btypes, bsites, bound), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
     },
     ast.ExprArray(a) => {
       let ne: ast.Expr[] = [];
@@ -56,20 +56,20 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
         ne = ne.append(box_rewrite_expr(a.elements[i], boxed, btypes, bsites, bound));
         i += 1;
       }
-      return ast.ExprArray { ...a, elements: ne };
+      return ast.ExprArray(ast.ExprArray { ...a, elements: ne });
     },
     ast.ExprTuple(t) => {
       let ne: ast.Expr[] = [];
       for el in t.elements {
         ne = ne.append(box_rewrite_expr(el, boxed, btypes, bsites, bound));
       }
-      return ast.ExprTuple { elements: ne, line: t.line, col: t.col };
+      return ast.ExprTuple(ast.ExprTuple { elements: ne, line: t.line, col: t.col });
     },
     ast.ExprIndex(x) => {
-      return ast.ExprIndex { array: box_rewrite_expr(x.array, boxed, btypes, bsites, bound), index: box_rewrite_expr(x.index, boxed, btypes, bsites, bound), unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col };
+      return ast.ExprIndex(ast.ExprIndex { array: box_rewrite_expr(x.array, boxed, btypes, bsites, bound), index: box_rewrite_expr(x.index, boxed, btypes, bsites, bound), unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col });
     },
     ast.ExprSlice(sl) => {
-      return ast.ExprSlice { ...sl, array: box_rewrite_expr(sl.array, boxed, btypes, bsites, bound), start: box_rewrite_expr(sl.start, boxed, btypes, bsites, bound), end: box_rewrite_expr(sl.end, boxed, btypes, bsites, bound) };
+      return ast.ExprSlice(ast.ExprSlice { ...sl, array: box_rewrite_expr(sl.array, boxed, btypes, bsites, bound), start: box_rewrite_expr(sl.start, boxed, btypes, bsites, bound), end: box_rewrite_expr(sl.end, boxed, btypes, bsites, bound) });
     },
     ast.ExprStructLit(sl) => {
       let nv: ast.Expr[] = [];
@@ -80,10 +80,10 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
       if (sl.has_base) {
         nbase = box_rewrite_expr(sl.base, boxed, btypes, bsites, bound);
       }
-      return ast.ExprStructLit { ...sl, field_values: nv, base: nbase };
+      return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nbase });
     },
     ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess { ...fa, obj: box_rewrite_expr(fa.obj, boxed, btypes, bsites, bound) };
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: box_rewrite_expr(fa.obj, boxed, btypes, bsites, bound) });
     },
     ast.ExprLambda(lm) => {
       let lb = bound;
@@ -101,7 +101,7 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
           }
         }
       }
-      return ast.ExprLambda { ...lm, body: box_rewrite_stmts(lm.body, boxed, btypes, bsites, lb), captures: caps };
+      return ast.ExprLambda(ast.ExprLambda { ...lm, body: box_rewrite_stmts(lm.body, boxed, btypes, bsites, lb), captures: caps });
     },
     ast.ExprMapLit(m) => {
       let keys: ast.Expr[] = [];
@@ -112,7 +112,7 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
       for value in m.vals {
         vals = vals.append(box_rewrite_expr(value, boxed, btypes, bsites, bound));
       }
-      return ast.ExprMapLit { ...m, keys: keys, vals: vals };
+      return ast.ExprMapLit(ast.ExprMapLit { ...m, keys: keys, vals: vals });
     },
     ast.ExprFString(f) => {
       let exprs: ast.Expr[] = [];
@@ -123,7 +123,7 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
           exprs = exprs.append(f.exprs[i]);
         }
       }
-      return ast.ExprFString { ...f, exprs: exprs };
+      return ast.ExprFString(ast.ExprFString { ...f, exprs: exprs });
     },
     ast.ExprNumber(_) => {
       return e;
@@ -160,8 +160,8 @@ function box_rewrite_stmt(st: ast.Stmt, boxed: string[], btypes: string[], bsite
     },
     ast.StmtAssign(a) => {
       if (util.index_of_str(boxed, a.target) >= 0 && util.index_of_str(bound, a.target) < 0) {
-        let recv: ast.Expr = ast.ExprIdent { name: cell_name(a.target), line: a.target_line, col: a.target_col, ty: "", builtin: false };
-        let scall: ast.Expr = ast.ExprCall { callee: ast.ExprFieldAccess { obj: recv, field: "set", line: a.line, col: a.col, ty: "", const_read: false, display: false }, args: [box_rewrite_expr(a.value, boxed, btypes, bsites, bound)], line: a.line, col: a.col, type_args: [], ty: "" };
+        let recv: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: cell_name(a.target), line: a.target_line, col: a.target_col, ty: "", builtin: false });
+        let scall: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: "set", line: a.line, col: a.col, ty: "", const_read: false, display: false }), args: [box_rewrite_expr(a.value, boxed, btypes, bsites, bound)], line: a.line, col: a.col, type_args: [], ty: "" });
         return ast.StmtExpr(ast.StmtExpr { value: scall, line: a.line, op: "" });
       }
       return ast.StmtAssign(ast.StmtAssign { ...a, value: box_rewrite_expr(a.value, boxed, btypes, bsites, bound) });

@@ -140,7 +140,7 @@ function lift_call_arg(e: ast.Expr, acc: LiftAcc, gfns: string[]): LiftExpr {
         let tp: string[] = [];
         let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: tp, params: lam.params, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
         let nacc = LiftAcc { funcs: acc.funcs.append(nf), counter: acc.counter + 1 };
-        return LiftExpr { expr: ast.ExprIdent { name: nm, line: 0, col: 0, ty: "", builtin: false }, acc: nacc };
+        return LiftExpr { expr: ast.ExprIdent(ast.ExprIdent { name: nm, line: 0, col: 0, ty: "", builtin: false }), acc: nacc };
       }
       return lift_lambda_body_only(lam, acc, gfns);
     },
@@ -165,7 +165,7 @@ function lift_call_callee(c: ast.ExprCall, acc: LiftAcc, gfns: string[]): LiftEx
 }
 
 function lift_capturing_iife(c: ast.ExprCall, lam: ast.ExprLambda, acc: LiftAcc, gfns: string[]): LiftExpr {
-  let declined = LiftExpr { expr: ast.ExprCall { ...c }, acc: acc };
+  let declined = LiftExpr { expr: ast.ExprCall(ast.ExprCall { ...c }), acc: acc };
   if (lam.captures.len() == 0) {
     return declined;
   }
@@ -180,7 +180,7 @@ function lift_capturing_iife(c: ast.ExprCall, lam: ast.ExprLambda, acc: LiftAcc,
       return declined;
     }
     params = params.append(ast.ParamDecl { ...cp, own: false, send: false, has_default: false, default_value: astbuild.e_unknown("") });
-    capargs = capargs.append(ast.ExprIdent { name: cap.name, line: 0, col: 0, ty: "", builtin: false });
+    capargs = capargs.append(ast.ExprIdent(ast.ExprIdent { name: cap.name, line: 0, col: 0, ty: "", builtin: false }));
   }
   let nm = parser.lambda_name(acc.counter);
   let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: params, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lam.body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
@@ -194,7 +194,7 @@ function lift_capturing_iife(c: ast.ExprCall, lam: ast.ExprLambda, acc: LiftAcc,
   for ca in capargs {
     nargs = nargs.append(ca);
   }
-  return LiftExpr { expr: ast.ExprCall { callee: ast.ExprIdent { name: nm, line: c.line, col: c.col, ty: "", builtin: false }, args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }, acc: a };
+  return LiftExpr { expr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: nm, line: c.line, col: c.col, ty: "", builtin: false }), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), acc: a };
 }
 
 function lift_lambda_body_only(lam: ast.ExprLambda, acc: LiftAcc, gfns: string[]): LiftExpr {
@@ -207,7 +207,7 @@ function lift_lambda_body_only(lam: ast.ExprLambda, acc: LiftAcc, gfns: string[]
       nb = nb.append(br.stmts[bj]);
     }
   }
-  return LiftExpr { expr: ast.ExprLambda { ...lam, body: nb }, acc: ba };
+  return LiftExpr { expr: ast.ExprLambda(ast.ExprLambda { ...lam, body: nb }), acc: ba };
 }
 
 function lift_expr_walk(e: ast.Expr, acc: LiftAcc, gfns: string[]): LiftExpr {
@@ -230,7 +230,7 @@ function lift_expr_walk(e: ast.Expr, acc: LiftAcc, gfns: string[]): LiftExpr {
         a = r.acc;
         nargs = nargs.append(r.expr);
       }
-      return LiftExpr { expr: ast.ExprCall { callee: ce.expr, args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }, acc: a };
+      return LiftExpr { expr: ast.ExprCall(ast.ExprCall { callee: ce.expr, args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), acc: a };
     },
     ast.ExprTuple(tu) => {
       let ta = acc;
@@ -240,7 +240,7 @@ function lift_expr_walk(e: ast.Expr, acc: LiftAcc, gfns: string[]): LiftExpr {
         ta = ter.acc;
         nte = nte.append(ter.expr);
       }
-      return LiftExpr { expr: ast.ExprTuple { elements: nte, line: tu.line, col: tu.col }, acc: ta };
+      return LiftExpr { expr: ast.ExprTuple(ast.ExprTuple { elements: nte, line: tu.line, col: tu.col }), acc: ta };
     },
     ast.ExprArray(arr) => {
       let aa = acc;
@@ -250,7 +250,7 @@ function lift_expr_walk(e: ast.Expr, acc: LiftAcc, gfns: string[]): LiftExpr {
         aa = er.acc;
         nelems = nelems.append(er.expr);
       }
-      return LiftExpr { expr: ast.ExprArray { ...arr, elements: nelems }, acc: aa };
+      return LiftExpr { expr: ast.ExprArray(ast.ExprArray { ...arr, elements: nelems }), acc: aa };
     },
     ast.ExprStructLit(sl) => {
       let sa = acc;
@@ -266,31 +266,31 @@ function lift_expr_walk(e: ast.Expr, acc: LiftAcc, gfns: string[]): LiftExpr {
         sa = br.acc;
         nbase = br.expr;
       }
-      return LiftExpr { expr: ast.ExprStructLit { ...sl, field_values: nvals, base: nbase }, acc: sa };
+      return LiftExpr { expr: ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nvals, base: nbase }), acc: sa };
     },
     ast.ExprBinary(b) => {
       let blr = lift_expr_walk(b.left, acc, gfns);
       let brr = lift_expr_walk(b.right, blr.acc, gfns);
-      return LiftExpr { expr: ast.binary(b.op, blr.expr, brr.expr, b.line, b.col, b.ty), acc: brr.acc };
+      return LiftExpr { expr: ast.ExprBinary(ast.binary(b.op, blr.expr, brr.expr, b.line, b.col, b.ty)), acc: brr.acc };
     },
     ast.ExprUnary(u) => {
       let uor = lift_expr_walk(u.operand, acc, gfns);
-      return LiftExpr { expr: ast.rebuild_unary(u, uor.expr, u.line, u.col, u.ty), acc: uor.acc };
+      return LiftExpr { expr: ast.ExprUnary(ast.rebuild_unary(u, uor.expr, u.line, u.col, u.ty)), acc: uor.acc };
     },
     ast.ExprIndex(ix) => {
       let ixar = lift_expr_walk(ix.array, acc, gfns);
       let ixir = lift_expr_walk(ix.index, ixar.acc, gfns);
-      return LiftExpr { expr: ast.ExprIndex { array: ixar.expr, index: ixir.expr, unchecked: ix.unchecked, ty: ix.ty, line: ix.line, col: ix.col }, acc: ixir.acc };
+      return LiftExpr { expr: ast.ExprIndex(ast.ExprIndex { array: ixar.expr, index: ixir.expr, unchecked: ix.unchecked, ty: ix.ty, line: ix.line, col: ix.col }), acc: ixir.acc };
     },
     ast.ExprSlice(sl) => {
       let slar = lift_expr_walk(sl.array, acc, gfns);
       let slsr = lift_expr_walk(sl.start, slar.acc, gfns);
       let sler = lift_expr_walk(sl.end, slsr.acc, gfns);
-      return LiftExpr { expr: ast.ExprSlice { ...sl, array: slar.expr, start: slsr.expr, end: sler.expr }, acc: sler.acc };
+      return LiftExpr { expr: ast.ExprSlice(ast.ExprSlice { ...sl, array: slar.expr, start: slsr.expr, end: sler.expr }), acc: sler.acc };
     },
     ast.ExprFieldAccess(fa) => {
       let faor = lift_expr_walk(fa.obj, acc, gfns);
-      return LiftExpr { expr: ast.ExprFieldAccess { ...fa, obj: faor.expr }, acc: faor.acc };
+      return LiftExpr { expr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: faor.expr }), acc: faor.acc };
     },
     _ => {
       return LiftExpr { expr: e, acc: acc };
@@ -313,7 +313,7 @@ function lamret_slot(rn: string, value: ast.Expr, sig: RetSig, line: i32, col: i
   let init = value;
   if let ast.ExprLambda(lm) = value {
     if (lm.ret_type.len() == 0 && sig.fn_ret.len() > 0 && !parser.is_coarse_fn_tag(sig.fn_ret)) {
-      init = ast.ExprLambda { ...lm, ret_type: sig.fn_ret };
+      init = ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: sig.fn_ret });
     }
   }
   return ast.StmtVar(ast.StmtVar { decl_id: 0, name: rn, type_name: sig.tag, init: init, line: line, col: col, fn_ret: sig.fn_ret, fn_param_types: sig.fn_ptys, destr: ast.no_destr(), header: false });
@@ -440,7 +440,7 @@ function desugar_lambda_returns(body: ast.Stmt[], counter: i32, sig: RetSig): De
           let rn = "$lamret$" + util.i32_to_string(c);
           c += 1;
           out = out.append(lamret_slot(rn, r.value, sig, r.line, r.col));
-          out = out.append(ast.StmtReturn(ast.StmtReturn { value: ast.ExprIdent { name: rn, line: r.line, col: r.col, ty: "", builtin: false }, line: r.line, col: r.col }));
+          out = out.append(ast.StmtReturn(ast.StmtReturn { value: ast.ExprIdent(ast.ExprIdent { name: rn, line: r.line, col: r.col, ty: "", builtin: false }), line: r.line, col: r.col }));
         } else {
           out = out.append(body[i]);
         }
@@ -848,7 +848,7 @@ function lift_binding_at(own lb: LiftBody, idx: i32, fname: string, lam: ast.Exp
     let capargs: ast.Expr[] = [];
     let stop = first_decl_after(lb, fname, idx);
     for cap in caps {
-      capargs = capargs.append(ast.ExprIdent { name: cap, line: 0, col: 0, ty: "", builtin: false });
+      capargs = capargs.append(ast.ExprIdent(ast.ExprIdent { name: cap, line: 0, col: 0, ty: "", builtin: false }));
       let d = first_decl_after(lb, cap, idx);
       if (d < stop) {
         stop = d;
@@ -1082,12 +1082,12 @@ function make_clo_func(lam: ast.ExprLambda, cloname: string, fd: ast.FuncDecl, g
   }
   let bd: ast.Stmt[] = [];
   for cj in 0..caps.len() {
-    let env: ast.Expr = ast.ExprIdent { name: "__env", line: 0, col: 0, ty: "", builtin: false };
+    let env: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "__env", line: 0, col: 0, ty: "", builtin: false });
     let at: ast.Expr = astbuild.e_number(util.i32_to_string(1 + cj), "", false);
-    let read: ast.Expr = ast.ExprIndex { array: env, index: at, unchecked: false, ty: "", line: 0, col: 0 };
+    let read: ast.Expr = ast.ExprIndex(ast.ExprIndex { array: env, index: at, unchecked: false, ty: "", line: 0, col: 0 });
     // The body of a `once` lambda takes its captures out of the environment.
     if (lam.once) {
-      read = ast.ExprCall { callee: ast.ExprIdent { name: "__env_take", line: 0, col: 0, ty: "", builtin: true }, args: [env, at], line: 0, col: 0, type_args: [], ty: ctys[cj] };
+      read = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__env_take", line: 0, col: 0, ty: "", builtin: true }), args: [env, at], line: 0, col: 0, type_args: [], ty: ctys[cj] });
     }
     bd = bd.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: caps[cj], type_name: ctys[cj], init: read, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false }));
   }
@@ -1106,18 +1106,18 @@ struct InlineCloAcc { funcs: ast.FuncDecl[], counter: i32 }
 function try_inline_closure(lam: ast.ExprLambda, fd: ast.FuncDecl, funcs: ast.FuncDecl[], counter: i32, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): InlineCloRes {
   let caps = lambda_captures(lam, fd);
   if (caps.len() == 0) {
-    return InlineCloRes { expr: ast.ExprLambda { ...lam, body: lam.body }, funcs: funcs, counter: counter };
+    return InlineCloRes { expr: ast.ExprLambda(ast.ExprLambda { ...lam, body: lam.body }), funcs: funcs, counter: counter };
   }
   let cloname = parser.decl_key(fd) + "$clo" + util.i32_to_string(counter);
   if let Some(clo) = make_clo_func(lam, cloname, fd, gfns, structs, mfuncs) {
     let capargs: ast.Expr[] = [];
     for ci in 0..caps.len() {
-      capargs = capargs.append(ast.ExprIdent { name: caps[ci], line: 0, col: 0, ty: "", builtin: false });
+      capargs = capargs.append(ast.ExprIdent(ast.ExprIdent { name: caps[ci], line: 0, col: 0, ty: "", builtin: false }));
     }
-    let marker: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: parser.mkclo_name(cloname), line: 0, col: 0, ty: "", builtin: false }, args: capargs, line: 0, col: 0, type_args: [], ty: "" };
+    let marker: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.mkclo_name(cloname), line: 0, col: 0, ty: "", builtin: false }), args: capargs, line: 0, col: 0, type_args: [], ty: "" });
     return InlineCloRes { expr: marker, funcs: funcs.append(clo), counter: counter + 1 };
   }
-  return InlineCloRes { expr: ast.ExprLambda { ...lam, body: lam.body }, funcs: funcs, counter: counter };
+  return InlineCloRes { expr: ast.ExprLambda(ast.ExprLambda { ...lam, body: lam.body }), funcs: funcs, counter: counter };
 }
 
 function make_wrap_lambda_func(lam: ast.ExprLambda, wrapname: string): ast.FuncDecl {
@@ -1139,9 +1139,9 @@ function make_wrap_named_func(fnname: string, wrapname: string, mfuncs: MFuncs):
   let args: ast.Expr[] = [];
   for pj in 0..tgt.params.len() {
     ps = ps.append(tgt.params[pj]);
-    args = args.append(ast.ExprIdent { name: tgt.params[pj].name, line: 0, col: 0, ty: "", builtin: false });
+    args = args.append(ast.ExprIdent(ast.ExprIdent { name: tgt.params[pj].name, line: 0, col: 0, ty: "", builtin: false }));
   }
-  let call: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: fnname, line: 0, col: 0, ty: "", builtin: false }, args: args, line: 0, col: 0, type_args: [], ty: "" };
+  let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: fnname, line: 0, col: 0, ty: "", builtin: false }), args: args, line: 0, col: 0, type_args: [], ty: "" });
   let body: ast.Stmt = ast.StmtReturn(ast.StmtReturn { value: call, line: 0, col: 0 });
   if (tgt.ret_type == "void") {
     body = ast.StmtExpr(ast.StmtExpr { value: call, line: 0, op: "" });
@@ -1176,7 +1176,7 @@ function try_fn_field_value(e: ast.Expr, fd: ast.FuncDecl, vars: VarDecls, funcs
       }
       let wn = parser.decl_key(fd) + "$wrap" + util.i32_to_string(counter);
       let wf = make_wrap_lambda_func(lam, wn);
-      let marker: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: parser.mkclo_name(wn), line: 0, col: 0, ty: "", builtin: false }, args: [], line: 0, col: 0, type_args: [], ty: "" };
+      let marker: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.mkclo_name(wn), line: 0, col: 0, ty: "", builtin: false }), args: [], line: 0, col: 0, type_args: [], ty: "" });
       return InlineCloRes { expr: marker, funcs: funcs.append(wf), counter: counter + 1 };
     },
     ast.ExprIdent(id) => {
@@ -1185,7 +1185,7 @@ function try_fn_field_value(e: ast.Expr, fd: ast.FuncDecl, vars: VarDecls, funcs
       }
       let wn2 = named_wrap_name(id.name, fd, counter, mfuncs);
       if let Some(wrapped) = make_wrap_named_func(id.name, wn2, mfuncs) {
-        let marker2: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: parser.mkclo_name(wn2), line: 0, col: 0, ty: "", builtin: false }, args: [], line: 0, col: 0, type_args: [], ty: "" };
+        let marker2: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.mkclo_name(wn2), line: 0, col: 0, ty: "", builtin: false }), args: [], line: 0, col: 0, type_args: [], ty: "" });
         return InlineCloRes { expr: marker2, funcs: with_hoisted(funcs, wrapped), counter: counter + 1 };
       }
       return InlineCloRes { expr: e, funcs: funcs, counter: counter };
@@ -1199,8 +1199,8 @@ function try_fn_field_value(e: ast.Expr, fd: ast.FuncDecl, vars: VarDecls, funcs
           let (cnds, cnda) = lift_iife_body(il.body, fd, vars, funcs, counter, gfns, mfuncs, structs);
           let walked = InlineCloRes { expr: e, funcs: funcs, counter: counter };
           if (cnda.counter > counter) {
-            let cl2: ast.Expr = ast.ExprLambda { ...il, body: cnds };
-            walked = InlineCloRes { expr: ast.ExprCall { callee: cl2, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }, funcs: cnda.funcs, counter: cnda.counter };
+            let cl2: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...il, body: cnds });
+            walked = InlineCloRes { expr: ast.ExprCall(ast.ExprCall { callee: cl2, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), funcs: cnda.funcs, counter: cnda.counter };
           }
           if (!iife_arms_all_boxable(cnds, iife_scope_fd(fd, cnds), mfuncs)) {
             return walked;
@@ -1210,8 +1210,8 @@ function try_fn_field_value(e: ast.Expr, fd: ast.FuncDecl, vars: VarDecls, funcs
           if (bra.counter == cnda.counter || !iife_arms_all_marked(brs, mfuncs)) {
             return walked;
           }
-          let nlam: ast.Expr = ast.ExprLambda { ...il, body: brs };
-          let niife: ast.Expr = ast.ExprCall { callee: nlam, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
+          let nlam: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...il, body: brs });
+          let niife: ast.Expr = ast.ExprCall(ast.ExprCall { callee: nlam, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
           return InlineCloRes { expr: niife, funcs: bra.funcs, counter: bra.counter };
         },
         ast.ExprIdent(cid) => {
@@ -1237,7 +1237,7 @@ function try_fn_field_value(e: ast.Expr, fd: ast.FuncDecl, vars: VarDecls, funcs
           if (pct == counter) {
             return InlineCloRes { expr: e, funcs: funcs, counter: counter };
           }
-          return InlineCloRes { expr: ast.ExprCall { callee: c.callee, args: pargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }, funcs: pfs, counter: pct };
+          return InlineCloRes { expr: ast.ExprCall(ast.ExprCall { callee: c.callee, args: pargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), funcs: pfs, counter: pct };
         },
         _ => {
           return lift_inline_closures_expr(e, fd, vars, funcs, counter, gfns, structs, mfuncs);
@@ -1761,7 +1761,7 @@ function passthrough_rebuilt_with(e: ast.Expr, repl: ast.Expr, mfuncs: MFuncs): 
           na = na.append(c.args[k]);
         }
       }
-      return ast.ExprCall { callee: c.callee, args: na, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
+      return ast.ExprCall(ast.ExprCall { callee: c.callee, args: na, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
     },
     _ => {
       return e;
@@ -2359,7 +2359,7 @@ function box_iife_arm_array_elems(stmts: ast.Stmt[], fd: ast.FuncDecl, vars: Var
               ct = er.counter;
               nelems = nelems.append(er.expr);
             }
-            nv = ast.ExprArray { ...arr, elements: nelems };
+            nv = ast.ExprArray(ast.ExprArray { ...arr, elements: nelems });
           },
           ast.ExprCall(rc) => {
             match (rc.callee) {
@@ -2368,8 +2368,8 @@ function box_iife_arm_array_elems(stmts: ast.Stmt[], fd: ast.FuncDecl, vars: Var
                   let (nbs, nba) = box_iife_arm_array_elems(ril.body, iife_scope_fd(fd, ril.body), iife_scope_vars(vars, ril.body), fs, ct, gfns, structs, mfuncs);
                   fs = nba.funcs;
                   ct = nba.counter;
-                  let nlam: ast.Expr = ast.ExprLambda { ...ril, body: nbs };
-                  nv = ast.ExprCall { callee: nlam, args: rc.args, line: rc.line, col: rc.col, type_args: rc.type_args, ty: rc.ty };
+                  let nlam: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...ril, body: nbs });
+                  nv = ast.ExprCall(ast.ExprCall { callee: nlam, args: rc.args, line: rc.line, col: rc.col, type_args: rc.type_args, ty: rc.ty });
                 }
               },
               ast.ExprIdent(_) => {
@@ -2384,15 +2384,15 @@ function box_iife_arm_array_elems(stmts: ast.Stmt[], fd: ast.FuncDecl, vars: Var
                         ct = per.counter;
                         pnel = pnel.append(per.expr);
                       }
-                      nv = passthrough_rebuilt_with(r.value, ast.ExprArray { ...parr2, elements: pnel }, mfuncs);
+                      nv = passthrough_rebuilt_with(r.value, ast.ExprArray(ast.ExprArray { ...parr2, elements: pnel }), mfuncs);
                     },
                     ast.ExprCall(pc2) => {
                       if let ast.ExprLambda(pil2) = pc2.callee {
                         let (pbs, pba) = box_iife_arm_array_elems(pil2.body, iife_scope_fd(fd, pil2.body), iife_scope_vars(vars, pil2.body), fs, ct, gfns, structs, mfuncs);
                         fs = pba.funcs;
                         ct = pba.counter;
-                        let plam: ast.Expr = ast.ExprLambda { ...pil2, body: pbs };
-                        nv = passthrough_rebuilt_with(r.value, ast.ExprCall { callee: plam, args: pc2.args, line: pc2.line, col: pc2.col, type_args: pc2.type_args, ty: pc2.ty }, mfuncs);
+                        let plam: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...pil2, body: pbs });
+                        nv = passthrough_rebuilt_with(r.value, ast.ExprCall(ast.ExprCall { callee: plam, args: pc2.args, line: pc2.line, col: pc2.col, type_args: pc2.type_args, ty: pc2.ty }), mfuncs);
                       }
                     },
                     _ => {}
@@ -2461,10 +2461,10 @@ function hoist_value_iife(lam: ast.ExprLambda, fd: ast.FuncDecl, funcs: ast.Func
   for ci in 0..caps.len() {
     let cp = lambda_capture_param(lam, caps[ci]);
     if (cp.type_name.len() == 0) {
-      return InlineCloRes { expr: ast.ExprLambda { ...lam, body: lam.body }, funcs: funcs, counter: counter };
+      return InlineCloRes { expr: ast.ExprLambda(ast.ExprLambda { ...lam, body: lam.body }), funcs: funcs, counter: counter };
     }
     ps = ps.append(cp);
-    args = args.append(ast.ExprIdent { name: caps[ci], line: 0, col: 0, ty: "", builtin: false });
+    args = args.append(ast.ExprIdent(ast.ExprIdent { name: caps[ci], line: 0, col: 0, ty: "", builtin: false }));
   }
   let nm = parser.iife_name(parser.decl_key(fd), counter);
   let notp: string[] = [];
@@ -2477,7 +2477,7 @@ function hoist_value_iife(lam: ast.ExprLambda, fd: ast.FuncDecl, funcs: ast.Func
   }
   let dlr = desugar_lambda_returns(lam.body, 0, ret_sig_of("fn", fnret, fnptys));
   let nf = ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: nm, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: ps, ret_own: false, ret_type: "fn", body: dlr.body, line: 0, col: 0, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: fnret, ret_fn_param_types: fnptys, is_package: false, module: fd.module, impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false };
-  let ncall: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: nm, line: 0, col: 0, ty: "", builtin: false }, args: args, line: 0, col: 0, type_args: [], ty: "" };
+  let ncall: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: nm, line: 0, col: 0, ty: "", builtin: false }), args: args, line: 0, col: 0, type_args: [], ty: "" });
   return InlineCloRes { expr: ncall, funcs: funcs.append(nf), counter: counter + 1 };
 }
 
@@ -2536,7 +2536,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
             if (ibra.counter > ct) {
               fs = ibra.funcs;
               ct = ibra.counter;
-              ncallee = ast.ExprLambda { ...ielam, body: ibrs };
+              ncallee = ast.ExprLambda(ast.ExprLambda { ...ielam, body: ibrs });
             }
           }
           if (call.args.len() == 0 && ielam.params.len() == 0) {
@@ -2548,7 +2548,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
             if (icra.counter > ct) {
               fs = icra.funcs;
               ct = icra.counter;
-              ncallee = ast.ExprLambda { ...ielam, body: icrs };
+              ncallee = ast.ExprLambda(ast.ExprLambda { ...ielam, body: icrs });
             }
           }
           if (call.args.len() == 0 && ielam.params.len() == 0) {
@@ -2560,7 +2560,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
             if (ava.counter > ct) {
               fs = ava.funcs;
               ct = ava.counter;
-              ncallee = ast.ExprLambda { ...ielam, body: avs };
+              ncallee = ast.ExprLambda(ast.ExprLambda { ...ielam, body: avs });
             }
           }
         },
@@ -2571,7 +2571,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
           ncallee = cr.expr;
         }
       }
-      return (ast.ExprCall { callee: ncallee, args: nargs, line: call.line, col: call.col, type_args: call.type_args, ty: call.ty }, InlineCloAcc { funcs: fs, counter: ct }, true);
+      return (ast.ExprCall(ast.ExprCall { callee: ncallee, args: nargs, line: call.line, col: call.col, type_args: call.type_args, ty: call.ty }), InlineCloAcc { funcs: fs, counter: ct }, true);
     },
     ast.ExprArray(arr) => {
       let fs = acc.funcs;
@@ -2625,7 +2625,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
         }
         i += 1;
       }
-      return (ast.ExprArray { ...arr, elements: nelems }, InlineCloAcc { funcs: fs, counter: ct }, true);
+      return (ast.ExprArray(ast.ExprArray { ...arr, elements: nelems }), InlineCloAcc { funcs: fs, counter: ct }, true);
     },
     ast.ExprTuple(tl) => {
       let tfs = acc.funcs;
@@ -2662,7 +2662,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
           tnelems = tnelems.append(ter.expr);
         }
       }
-      return (ast.ExprTuple { elements: tnelems, line: tl.line, col: tl.col }, InlineCloAcc { funcs: tfs, counter: tct }, true);
+      return (ast.ExprTuple(ast.ExprTuple { elements: tnelems, line: tl.line, col: tl.col }), InlineCloAcc { funcs: tfs, counter: tct }, true);
     },
     ast.ExprStructLit(sl) => {
       let fs = acc.funcs;
@@ -2690,7 +2690,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
         ct = br.counter;
         nbase = br.expr;
       }
-      return (ast.ExprStructLit { ...sl, field_values: nvals, base: nbase }, InlineCloAcc { funcs: fs, counter: ct }, true);
+      return (ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nvals, base: nbase }), InlineCloAcc { funcs: fs, counter: ct }, true);
     },
     ast.ExprLambda(_) => {
       return (e, acc, true);
@@ -2986,7 +2986,7 @@ function ilc_stmt_at(st: ast.Stmt, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Va
           if (!lift_ident_is_param(fd, vid.name) && lift_names_fn_value(mfuncs, vid.name)) {
             let wn = named_wrap_name(vid.name, fd, ct, mfuncs);
             if let Some(wrapped) = make_wrap_named_func(vid.name, wn, mfuncs) {
-              let marker: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: parser.mkclo_name(wn), line: 0, col: 0, ty: "", builtin: false }, args: [], line: 0, col: 0, type_args: [], ty: "" };
+              let marker: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.mkclo_name(wn), line: 0, col: 0, ty: "", builtin: false }), args: [], line: 0, col: 0, type_args: [], ty: "" });
               return (ast.StmtVar(ast.StmtVar { ...v, init: marker }), InlineCloAcc { funcs: with_hoisted(fs, wrapped), counter: ct + 1 }, true);
             }
           }
@@ -3321,13 +3321,13 @@ function wcaps_join(a: WCaps, b: WCaps): WCaps {
 }
 
 function wcap_cell_decl(c: string, ty: string): ast.Stmt {
-  let src: ast.Expr = ast.ExprIdent { name: c, line: 0, col: 0, ty: "", builtin: false };
-  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: wcap_cell_name(c), type_name: ty + "[]", init: ast.ExprArray { elements: [src], elem_ty: ty, line: 0, col: 0 }, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
+  let src: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: c, line: 0, col: 0, ty: "", builtin: false });
+  return ast.StmtVar(ast.StmtVar { decl_id: 0, name: wcap_cell_name(c), type_name: ty + "[]", init: ast.ExprArray(ast.ExprArray { elements: [src], elem_ty: ty, line: 0, col: 0 }), line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
 }
 
 function wcap_cell_read(c: string, ty: string): ast.Stmt {
-  let cell: ast.Expr = ast.ExprIdent { name: wcap_cell_name(c), line: 0, col: 0, ty: "", builtin: false };
-  let idx: ast.Expr = ast.ExprIndex { array: cell, index: ast.ExprNumber { text: "0", suffix: "", raw: "", is_float: false, bits: 0, line: 0, col: 0 }, unchecked: false, ty: "", line: 0, col: 0 };
+  let cell: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: wcap_cell_name(c), line: 0, col: 0, ty: "", builtin: false });
+  let idx: ast.Expr = ast.ExprIndex(ast.ExprIndex { array: cell, index: ast.ExprNumber(ast.ExprNumber { text: "0", suffix: "", raw: "", is_float: false, bits: 0, line: 0, col: 0 }), unchecked: false, ty: "", line: 0, col: 0 });
   return ast.StmtVar(ast.StmtVar { decl_id: 0, name: c, type_name: ty, init: idx, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false });
 }
 
@@ -3367,16 +3367,16 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, gfns: string[], structs: irtab
           typed_caps = typed_caps.append(cap);
         }
       }
-      return WCapExpr { expr: ast.ExprLambda { ...lm, body: full, captures: typed_caps }, caps: wcaps_join(inner, mine), changed: bchanged || mine.names.len() > 0 };
+      return WCapExpr { expr: ast.ExprLambda(ast.ExprLambda { ...lm, body: full, captures: typed_caps }), caps: wcaps_join(inner, mine), changed: bchanged || mine.names.len() > 0 };
     },
     ast.ExprBinary(b) => {
       let l = wcap_expr(b.left, fd, gfns, structs, mfuncs, acc, atargets);
       let r = wcap_expr(b.right, fd, gfns, structs, mfuncs, l.caps, atargets);
-      return WCapExpr { expr: ast.binary(b.op, l.expr, r.expr, b.line, b.col, b.ty), caps: r.caps, changed: l.changed || r.changed };
+      return WCapExpr { expr: ast.ExprBinary(ast.binary(b.op, l.expr, r.expr, b.line, b.col, b.ty)), caps: r.caps, changed: l.changed || r.changed };
     },
     ast.ExprUnary(u) => {
       let o = wcap_expr(u.operand, fd, gfns, structs, mfuncs, acc, atargets);
-      return WCapExpr { expr: ast.rebuild_unary(u, o.expr, u.line, u.col, u.ty), caps: o.caps, changed: o.changed };
+      return WCapExpr { expr: ast.ExprUnary(ast.rebuild_unary(u, o.expr, u.line, u.col, u.ty)), caps: o.caps, changed: o.changed };
     },
     ast.ExprCall(c) => {
       if let ast.ExprLambda(ilm) = c.callee {
@@ -3400,8 +3400,8 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, gfns: string[], structs: irtab
           }
           iargs = iargs.append(iar.expr);
         }
-        let ilam: ast.Expr = ast.ExprLambda { ...ilm, body: ib };
-        return WCapExpr { expr: ast.ExprCall { callee: ilam, args: iargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }, caps: iacc, changed: ichanged };
+        let ilam: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...ilm, body: ib });
+        return WCapExpr { expr: ast.ExprCall(ast.ExprCall { callee: ilam, args: iargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), caps: iacc, changed: ichanged };
       }
       let cal = wcap_expr(c.callee, fd, gfns, structs, mfuncs, acc, atargets);
       let a = cal.caps;
@@ -3415,7 +3415,7 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, gfns: string[], structs: irtab
         }
         na = na.append(ar.expr);
       }
-      return WCapExpr { expr: ast.ExprCall { callee: cal.expr, args: na, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }, caps: a, changed: cchanged };
+      return WCapExpr { expr: ast.ExprCall(ast.ExprCall { callee: cal.expr, args: na, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), caps: a, changed: cchanged };
     },
     ast.ExprArray(ar) => {
       let a = acc;
@@ -3429,7 +3429,7 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, gfns: string[], structs: irtab
         }
         ne = ne.append(er.expr);
       }
-      return WCapExpr { expr: ast.ExprArray { ...ar, elements: ne }, caps: a, changed: achanged };
+      return WCapExpr { expr: ast.ExprArray(ast.ExprArray { ...ar, elements: ne }), caps: a, changed: achanged };
     },
     ast.ExprTuple(t) => {
       let a = acc;
@@ -3443,18 +3443,18 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, gfns: string[], structs: irtab
         }
         ne = ne.append(er.expr);
       }
-      return WCapExpr { expr: ast.ExprTuple { elements: ne, line: t.line, col: t.col }, caps: a, changed: tchanged };
+      return WCapExpr { expr: ast.ExprTuple(ast.ExprTuple { elements: ne, line: t.line, col: t.col }), caps: a, changed: tchanged };
     },
     ast.ExprIndex(x) => {
       let ax = wcap_expr(x.array, fd, gfns, structs, mfuncs, acc, atargets);
       let ix = wcap_expr(x.index, fd, gfns, structs, mfuncs, ax.caps, atargets);
-      return WCapExpr { expr: ast.ExprIndex { array: ax.expr, index: ix.expr, unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col }, caps: ix.caps, changed: ax.changed || ix.changed };
+      return WCapExpr { expr: ast.ExprIndex(ast.ExprIndex { array: ax.expr, index: ix.expr, unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col }), caps: ix.caps, changed: ax.changed || ix.changed };
     },
     ast.ExprSlice(sl) => {
       let sa = wcap_expr(sl.array, fd, gfns, structs, mfuncs, acc, atargets);
       let ss = wcap_expr(sl.start, fd, gfns, structs, mfuncs, sa.caps, atargets);
       let se = wcap_expr(sl.end, fd, gfns, structs, mfuncs, ss.caps, atargets);
-      return WCapExpr { expr: ast.ExprSlice { ...sl, array: sa.expr, start: ss.expr, end: se.expr }, caps: se.caps, changed: sa.changed || ss.changed || se.changed };
+      return WCapExpr { expr: ast.ExprSlice(ast.ExprSlice { ...sl, array: sa.expr, start: ss.expr, end: se.expr }), caps: se.caps, changed: sa.changed || ss.changed || se.changed };
     },
     ast.ExprStructLit(sl) => {
       let a = acc;
@@ -3477,11 +3477,11 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, gfns: string[], structs: irtab
         }
         nbase = br.expr;
       }
-      return WCapExpr { expr: ast.ExprStructLit { ...sl, field_values: nv, base: nbase }, caps: a, changed: schanged };
+      return WCapExpr { expr: ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nbase }), caps: a, changed: schanged };
     },
     ast.ExprFieldAccess(fa) => {
       let o = wcap_expr(fa.obj, fd, gfns, structs, mfuncs, acc, atargets);
-      return WCapExpr { expr: ast.ExprFieldAccess { ...fa, obj: o.expr }, caps: o.caps, changed: o.changed };
+      return WCapExpr { expr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: o.expr }), caps: o.caps, changed: o.changed };
     },
     _ => {
       return WCapExpr { expr: e, caps: acc, changed: false };
@@ -3786,7 +3786,7 @@ function box_mutated_scalar_captures(fd: ast.FuncDecl, gfns: string[], structs: 
       continue;
     }
     if (is_param_name(fd.params, boxed[pi])) {
-      let pref: ast.Expr = ast.ExprIdent { name: boxed[pi], line: fd.line, col: fd.col, ty: "", builtin: false };
+      let pref: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: boxed[pi], line: fd.line, col: fd.col, ty: "", builtin: false });
       pcells = pcells.append(capturebox.cell_decl(boxed[pi], btypes[pi], pref, fd.line, fd.col));
     }
   }
