@@ -102,6 +102,7 @@ int main(int argc, char **argv) {
     uint64_t elapsed = now_ns() - started;
     if (frames != (long long)desc.samples * rounds) return 5;
     long count = (long)((desc.samples + QOA_FRAME_LEN - 1) / QOA_FRAME_LEN) * rounds;
+    long decode_peak = peak_rss_kb();
     uint64_t *times = malloc(sizeof(uint64_t) * count);
     if (!times || time_frames(input, size, first, desc, output, &observed, rounds, times, count)) return 4;
     qsort(times, count, sizeof(uint64_t), compare);
@@ -114,6 +115,7 @@ int main(int argc, char **argv) {
     printf("frame_p90_ns=%llu\n", (unsigned long long)rank(times, count, 900));
     printf("frame_p99_ns=%llu\n", (unsigned long long)rank(times, count, 990));
     printf("frame_max_ns=%llu\n", (unsigned long long)rank(times, count, 1000));
+    printf("decode_peak_rss_kb=%ld\n", decode_peak);
     printf("peak_rss_kb=%ld\n", peak_rss_kb());
     printf("observed=%d\n", observed);
     free(times);

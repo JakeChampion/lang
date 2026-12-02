@@ -164,6 +164,7 @@ function measure(input: [u8], c: config.Config, rounds: i32): i32 {
   let elapsed = clock.monotonic_nanos() - started;
   let allocated = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
+  let decode_peak = peak_rss();
   if (state.frames != expected * (rounds as i64) || state.packets != count) {
     return 5;
   }
@@ -182,6 +183,7 @@ function measure(input: [u8], c: config.Config, rounds: i32): i32 {
   print("frame_p90_ns=" + latency.rank(times, 900).to_string());
   print("frame_p99_ns=" + latency.rank(times, 990).to_string());
   print("frame_max_ns=" + latency.rank(times, 1000).to_string());
+  print("decode_peak_rss_kb=" + decode_peak.to_string());
   print("peak_rss_kb=" + peak_rss().to_string());
   print("observed=" + timed.state.observed.to_string());
   return 0;
