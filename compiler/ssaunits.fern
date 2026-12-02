@@ -4368,10 +4368,10 @@ function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem
   return verify_reuse(f, p, reachable, idx);
 }
 
-pub struct Reuse { pairs: ReusePairs[], keeps: Keeps[], carry: Carry, reads: VariantReads, disabled: boolean }
+pub struct Reuse { pairs: ReusePairs[], keeps: Keeps[], carry: Carry, reads: VariantReads, verdicts: Verdicts, disabled: boolean }
 
 pub function no_reuse(): Reuse {
-  return Reuse { pairs: [], keeps: [], carry: no_carry(), reads: VariantReads { at: [], dom: ssadeps.Dom { pre: [], post: [], idom: [], by_clock: [] }, sites: [], names: [], shared: [], empty: [] }, disabled: false };
+  return Reuse { pairs: [], keeps: [], carry: no_carry(), reads: VariantReads { at: [], dom: ssadeps.Dom { pre: [], post: [], idom: [], by_clock: [] }, sites: [], names: [], shared: [], empty: [] }, verdicts: no_verdicts(), disabled: false };
 }
 
 pub function reuse_layer_disabled(name: string): boolean {
@@ -4403,7 +4403,7 @@ pub function reuse_planned(f: ssasem.Func, p: Plan, idx: i32[][], dom: ssadeps.D
     keeps = keeps.append(block_keeps(f, p, idx, b, bi, pr, carry, links, uses));
     pairs = pairs.append(pr);
   }
-  return Plan { ...p, links: links, chained: chained_withs(f, links), reuse: Reuse { pairs: pairs, keeps: keeps, carry: carry, reads: vr, disabled: off } };
+  return Plan { ...p, links: links, chained: chained_withs(f, links), reuse: Reuse { pairs: pairs, keeps: keeps, carry: carry, reads: vr, verdicts: verdicts_of(f, p, keeps, dom), disabled: off } };
 }
 
 pub function static_box(p: Plan, d: i32): boolean {
@@ -5540,6 +5540,80 @@ function tested(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, pairs: Reu
         last = end;
       }
     }
+  }
+  return out;
+}
+
+// A tested run in a block that dominates a classified death of the same
+// record donor cleared the slots it took where its one uniqueness read found
+// the donor unique. The run keeps that read in a function-wide local, and the
+// death drops none of those slots where the local is not null. Each row is a
+// (block, keep row) pair: a tested run writes its local, a death reads it.
+pub struct Verdicts { block: i32[], row: i32[], local: i32[], cleared: boolean[][], count: i32 }
+
+pub function no_verdicts(): Verdicts {
+  return Verdicts { block: [], row: [], local: [], cleared: [], count: 0 };
+}
+
+pub function verdict_at(v: Verdicts, block: i32, row: i32): i32 {
+  for i in 0..v.block.len() {
+    if (v.block[i] == block && v.row[i] == row) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function verdicts_of(f: ssasem.Func, p: Plan, keeps: Keeps[], dom: ssadeps.Dom): Verdicts {
+  let out = no_verdicts();
+  for bd in 0..keeps.len() {
+    let k = keeps[bd];
+    for rd in 0..k.donors.len() {
+      if (k.built[rd] < 0 && !k.lives[rd] && semrecords.find(f.records, f.values[k.donors[rd]]) >= 0) {
+        out = death_verdict(f, p, keeps, dom, out, bd, rd);
+      }
+    }
+  }
+  return out;
+}
+
+function death_verdict(f: ssasem.Func, p: Plan, keeps: Keeps[], dom: ssadeps.Dom, own out: Verdicts, bd: i32, rd: i32): Verdicts {
+  let d = keeps[bd].donors[rd];
+  for bt in 0..keeps.len() {
+    if (bt != bd && ssadeps.dom_holds(dom, bd, bt)) {
+      let k = keeps[bt];
+      for rt in 0..k.donors.len() {
+        let cleared = run_cleared(f, p, k.moved[rt], keeps[bd].freed[rd], d);
+        if (k.lives[rt] && k.donors[rt] == d && cleared.len() > 0) {
+          let local = verdict_at(out, bt, rt);
+          if (local < 0) {
+            out = Verdicts { block: out.block.append(bt), row: out.row.append(rt), local: out.local.append(out.count), cleared: out.cleared.append([]), count: out.count + 1 };
+            local = out.count - 1;
+          } else {
+            local = out.local[local];
+          }
+          return Verdicts { ...out, block: out.block.append(bd), row: out.row.append(rd), local: out.local.append(local), cleared: out.cleared.append(cleared) };
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// The slots that a tested run took from d and that the death does not free,
+// or none.
+function run_cleared(f: ssasem.Func, p: Plan, moved: i32[], freed: boolean[], d: i32): boolean[] {
+  let out = __alloc_bool(freed.len());
+  let any = false;
+  for v in moved {
+    let get = p.defs[v];
+    if (get.kind_tag == ssasem.record_get() && get.args.len() == 1 && get.args[0] == d && get.imm >= 0 && get.imm < freed.len() && !freed[get.imm]) {
+      out = out.with(get.imm, true);
+      any = true;
+    }
+  }
+  if (!any) {
+    return [];
   }
   return out;
 }
