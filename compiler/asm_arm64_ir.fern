@@ -6768,6 +6768,7 @@ function emit_arm64_op_memset(s: asmcore.EmitState): asmcore.EmitState {
   s = tag.state;
   let t = tag.name;
   s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+  s = san_bulk_check(s, false);
   // The op is a call for the register allocator, so v16 is free. The last
   // store of a fill of 16 bytes or more ends at the end of the range, and
   // can write again some bytes that an earlier store wrote.
@@ -7008,6 +7009,7 @@ function emit_arm64_op_memcpy(s: asmcore.EmitState): asmcore.EmitState {
   let tag = asmcore.fresh_label(s);
   let t = tag.name;
   s = tag.state.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+  s = san_bulk_check(s, true);
   // The op is a call for the register allocator, so v16 and v17 are free.
   s = arm64_copy_bytes_wide(s, CopyRegs { dst: "x0", src: "x1", n: "x2", tmp: "x4", src_end: "x9", dst_end: "x10" }, t + "mcv", t + "mc", t + "mct", t + "mcb", t + "mcd");
   s = s.write("    mov x0, #0\n    str x0, [sp, #-16]!\n");
@@ -9142,12 +9144,42 @@ function san_probe_body(probe: string, abort: string): string {
   return o + ret + ":\n    ldr x17, [sp], #16\n    msr nzcv, x17\n    ret\n";
 }
 
+// The check `probe` of each word of the x17 bytes from x16. The part of the
+// range past the arena has no shadow. It keeps each register but x16, x17
+// and the flags.
+function san_range_body(probe: string, abort: string): string {
+  let l = ".Lsan_" + probe + "_n";
+  let o = "__fern_san_" + probe + "_n:\n    cbz x17, " + l + "_ret\n    stp x12, x13, [sp, #-16]!\n";
+  o += quar_addr("x12", "__fern_san_hi") + "    ldr x12, [x12]\n    cmp x16, x12\n    b.hs " + l + "_pop\n";
+  o += quar_addr("x13", "__fern_san_lo") + "    ldr x13, [x13]\n    subs x16, x16, x13\n    b.lo " + l + "_pop\n";
+  o += "    sub x12, x12, x13\n    sub x12, x12, #1\n    add x17, x16, x17\n    sub x17, x17, #1\n    cmp x17, x12\n    csel x17, x17, x12, ls\n";
+  o += quar_addr("x13", "__fern_san_shadow") + "    ldr x13, [x13]\n    add x17, x13, x17, lsr #3\n    add x16, x13, x16, lsr #3\n";
+  o += l + "_loop:\n    ldrb w12, [x16], #1\n    cbz w12, " + l + "_next\n    b __fern_san_abort_" + abort + "\n";
+  o += l + "_next:\n    cmp x16, x17\n    b.ls " + l + "_loop\n";
+  return o + l + "_pop:\n    ldp x12, x13, [sp], #16\n" + l + "_ret:\n    ret\n";
+}
+
+// Under -sanitize a __memcpy or a __memset first checks each word of its
+// destination, and a __memcpy each word of its source. x0 is the
+// destination, x1 the source and x2 the byte count.
+function san_bulk_check(s: asmcore.EmitState, copy: boolean): asmcore.EmitState {
+  if (!san_redzone_on(s)) {
+    return s;
+  }
+  s = s.write("    mov x16, x0\n    mov x17, x2\n    bl __fern_san_wr_n\n");
+  if (copy) {
+    s = s.write("    mov x16, x1\n    mov x17, x2\n    bl __fern_san_rd_n\n");
+  }
+  return s;
+}
+
 // __fern_san_rd and __fern_san_wr: x16 is an address. A load from a released
 // block or a store to it reports. Each keeps each register but x16 and x17,
-// and the flags.
+// and the flags. __fern_san_rd_n and __fern_san_wr_n check a range.
 function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .bss\n    .align 3\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
   s = s.write(san_probe_body("rd", "raf") + san_probe_body("wr", "waf"));
+  s = s.write(san_range_body("rd", "raf") + san_range_body("wr", "waf"));
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
 }
 
