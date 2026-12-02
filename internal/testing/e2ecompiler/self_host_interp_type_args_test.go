@@ -10,7 +10,9 @@ import (
 // receiver, a field of a generic struct and a call with written type
 // arguments read their parsed type from the table of the module. The
 // literal in swap has type arguments that are the type parameters of the
-// method, and the type of q is a spelling that no declaration writes.
+// method, and the type of q is a spelling that no declaration writes. Two
+// generic receivers declare left, so a method result picks the declaration
+// whose receiver matches.
 const interpTypeArgsProg = `struct Pair[A, B] { first: A, second: B }
 
 function (p: Pair[A, B]) swap(): Pair[B, A] {
@@ -19,6 +21,12 @@ function (p: Pair[A, B]) swap(): Pair[B, A] {
 
 function (p: Pair[A, B]) left(): A {
   return p.first;
+}
+
+struct Box[T] { item: T }
+
+function (b: Box[T]) left(): T {
+  return b.item;
 }
 
 function pick[T](a: T, b: T): T {
@@ -56,6 +64,10 @@ function main(): i32 {
   print("deep " + (d.first.first + d.second[0][0]).to_string());
   let ps = Pair[u8, u8] { first: 130u8, second: 140u8 }.twice();
   print("twice " + (ps[1].first + ps[0].second).to_string());
+  let bx = Box[u8] { item: 250u8 };
+  let pr = Pair[u8, i64] { first: 251u8, second: 0i64 };
+  let sw = pr.swap();
+  print("methods " + (bx.left() + 10u8).to_string() + " " + (pr.left() + 10u8).to_string() + " " + (sw.swap().left() + 10u8).to_string());
   return 0;
 }
 `
@@ -70,7 +82,7 @@ func TestSelfHostInterpTypeArgs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("x86-64: %v", err)
 	}
-	const want = "sum 800\nwrap 244\ndeep 224\ntwice 14\n"
+	const want = "sum 800\nwrap 244\ndeep 224\ntwice 14\nmethods 4 5 5\n"
 	if string(native) != want {
 		t.Fatalf("x86-64 output:\n%s\nwant:\n%s", native, want)
 	}
