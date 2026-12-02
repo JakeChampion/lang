@@ -161,6 +161,38 @@ class DiagnosticTest(unittest.TestCase):
             self.assertIn("deadline reached", Path(directory, "diagnostics.txt").read_text())
 
 
+class ForegroundTalkTest(unittest.TestCase):
+    def replay(self, sender, hearing):
+        before = ("I/fern(101): walkie: node 1, port 47120, socket 3, speaker rate 48000\n"
+                  "I/fern(101): walkie: state TRANSMITTING\n"
+                  "I/fern(202): walkie: hearing the peer\n"
+                  "I/fern(101): walkie: state CONNECTED_LISTENING\n")
+        current = before
+        if sender:
+            current += "I/fern(101): walkie: state TRANSMITTING\n"
+        later = current
+        if hearing:
+            later += "I/fern(202): walkie: hearing the peer\n"
+        final = later + "I/fern(101): walkie: state CONNECTED_LISTENING\n"
+
+        logs = iter((before, current, later, final))
+        ticks = iter(range(60))
+        with mock.patch.object(walkie, "logcat", side_effect=lambda: next(logs, final)), mock.patch.object(
+            walkie, "adb"
+        ), mock.patch.object(walkie, "to_front"), mock.patch.object(
+            walkie.time, "monotonic", side_effect=lambda: next(ticks)
+        ), mock.patch.object(walkie.time, "sleep"):
+            walkie.talk(walkie.FIRST, "101", "202", 480, 800)
+
+    def test_fresh_sender_and_delayed_listener(self):
+        self.replay(True, True)
+
+    def test_stale_sender_or_listener_is_rejected(self):
+        for sender, hearing in [(False, True), (True, False)]:
+            with self.subTest(sender=sender, hearing=hearing), self.assertRaises(walkie.Failure):
+                self.replay(sender, hearing)
+
+
 class NotificationTalkTest(unittest.TestCase):
     def replay(self, talker, same_flush, hears=True):
         listener = "202" if talker == "101" else "101"
