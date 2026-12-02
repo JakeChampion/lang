@@ -66,18 +66,16 @@ function object_of(st: Rev, hash: string): (Rev, Option[objects.Object]) {
 
 // The object after any tags and its kind. A failed read returns the unread
 // object name with an empty kind.
-function deref_tag(st: Rev, hash: string): (Rev, string, string) {
+pub function peel_tags(st: store.Store, hash: string): (store.Store, string, string) {
   let at = hash;
   let s = st;
-  for step in 0..64 {
-    let (now, read) = object_of(s, at);
-    s = now;
-    let Some(o) = read else {
+  let seen: Map[string, boolean] = Map { };
+  while (!seen.contains(at)) {
+    let got = store.read(s, at);
+    s = got.store;
+    let Ok(o) = got.object else {
       return (s, at, "");
     };
-    if (o.kind == "commit" && s.store.shallow_info().error != "") {
-      return (die(s, s.store.shallow_info().error), "", "");
-    }
     if (o.kind != "tag") {
       return (s, at, o.kind);
     }
@@ -85,9 +83,19 @@ function deref_tag(st: Rev, hash: string): (Rev, string, string) {
     if (next.len() == 0) {
       return (s, "", "");
     }
+    seen = seen.insert(at, true);
     at = next[0];
   }
   return (s, "", "");
+}
+
+function deref_tag(st: Rev, hash: string): (Rev, string, string) {
+  let (objects_read, at, kind) = peel_tags(st.store, hash);
+  let s = Rev { ...st, store: objects_read };
+  if (kind == "commit" && s.store.shallow_info().error != "") {
+    return (die(s, s.store.shallow_info().error), "", "");
+  }
+  return (s, at, kind);
 }
 
 // The commit that `hash` names after its tags, or "" with the error of git
@@ -153,7 +161,8 @@ function ancestor(st: Rev, n: i32): Rev {
 function peel_to(st: Rev, name: string, hash: string, kind: string): Rev {
   let s = st;
   let at = hash;
-  for step in 0..64 {
+  let seen: Map[string, boolean] = Map { };
+  while (!seen.contains(at)) {
     let (now, read) = object_of(s, at);
     s = now;
     let Some(o) = read else {
@@ -172,6 +181,7 @@ function peel_to(st: Rev, name: string, hash: string, kind: string): Rev {
       }
       return fail(s);
     }
+    seen = seen.insert(at, true);
     at = next[0];
   }
   return fail(s);

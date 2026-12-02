@@ -190,6 +190,19 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Errorf("git %v in %s:\n got exit %d, stdout %q, stderr %q\nwant exit %d, stdout %q, stderr %q", args, filepath.Base(dir), gotCode, gotOut, gotErr, wantCode, wantOut, wantErr)
 				}
 			}
+			t.Run("deep annotated tags", func(t *testing.T) {
+				g := &gitRemergeRepo{t: t, oracle: oracle, dir: repo, when: 1700000000}
+				target := g.git("rev-parse", "HEAD")
+				for i := 0; i < 70; i++ {
+					g.git("tag", "-f", "-a", "-m", "nested", "deep", target)
+					target = g.git("rev-parse", "refs/tags/deep")
+				}
+				for _, suffix := range []string{"^{}", "^{commit}", "^{tree}", "^0", "~0"} {
+					gitCompare(t, oracle, port, repo, "", "rev-parse", "--verify", "deep"+suffix)
+				}
+				gitCompare(t, oracle, port, repo, "", "log", "-1", "--format=%H", "deep")
+				g.git("tag", "-d", "deep")
+			})
 			t.Run("object directory override", func(t *testing.T) {
 				oid, stderr, code := oracle.run(t, conflict, "", "rev-parse", "HEAD")
 				if code != 0 {

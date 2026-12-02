@@ -3445,34 +3445,12 @@ function log_rev(r: refs.Repo, w_in: revwalk.Walk, name: string, excluded: boole
     return (w, true, "ambiguous argument '" + name + "': both revision and filename\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'");
   }
   // A tag that names no commit, a tree and a blob add nothing to the walk.
-  let (s, at, kind) = peel_commit(w.g.store, named.hash);
+  let (s, at, kind) = rev.peel_tags(w.g.store, named.hash);
   w = revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s } };
   if (kind == "commit") {
     w = revwalk.add_named(w, at, if (not) { on } else { off }, plain);
   }
   return (w, true, "");
-}
-
-// The object after the tags of `hash`, and its kind.
-function peel_commit(s: store.Store, hash: string): (store.Store, string, string) {
-  let st = s;
-  let at = hash;
-  for step in 0..64 {
-    let got = store.read(st, at);
-    st = got.store;
-    let Ok(o) = got.object else {
-      return (st, "", "");
-    };
-    if (o.kind != "tag") {
-      return (st, at, o.kind);
-    }
-    let next = objects.header_values(o.body, "object");
-    if (next.len() == 0) {
-      return (st, "", "");
-    }
-    at = next[0];
-  }
-  return (st, "", "");
 }
 
 // The refs of `--all`, `--branches`, `--tags` and `--remotes`.
@@ -4331,7 +4309,7 @@ function log_command(argv: string[]): i32 {
       if (prefix.len() > 0) {
         for e in refs.all_refs(r) {
           if (e.name.starts_with(prefix)) {
-            let (s, at, kind) = peel_commit(w.g.store, e.hash);
+            let (s, at, kind) = rev.peel_tags(w.g.store, e.hash);
             w = revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s } };
             if (kind == "commit") {
               w = revwalk.add_named(w, at, if (excluded) { revwalk.UNINTERESTING | revwalk.BOTTOM } else { 0 }, e.name);
@@ -4511,7 +4489,7 @@ function log_command(argv: string[]): i32 {
       }
       return fatal("ambiguous argument 'HEAD'" + AMBIGUOUS);
     }
-    let (s, at, kind) = peel_commit(w.g.store, head.hash);
+    let (s, at, kind) = rev.peel_tags(w.g.store, head.hash);
     w = revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: s } };
     if (kind == "commit") {
       w = revwalk.add_named(w, at, 0, "HEAD");
