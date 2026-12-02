@@ -1196,6 +1196,11 @@ func TestSelfHostExampleGitRemergeFilter(t *testing.T) {
 				}
 				g.git("config", "--unset", key)
 			}
+			g.git("config", "filter.accent.smudge", "sed 's/b/café/'")
+			g.git("config", "filter.accent.clean", "cat")
+			compare("*.txt text filter=accent working-tree-encoding=ASCII\n")
+			g.git("config", "filter.accent.clean", "sed 's/café/b/'")
+			compare("*.txt text filter=accent working-tree-encoding=ASCII\n")
 			// A command that fails, and a command that is not there.
 			g.git("config", "filter.bad.clean", "echo oops %f >&2; exit 3")
 			compare("*.txt filter=bad\n")
@@ -1240,7 +1245,7 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 			dir := t.TempDir()
 			gitInit(t, oracle, dir, run)
 			g := &gitRemergeRepo{t: t, oracle: oracle, dir: dir, when: 1700000000}
-			g.write("content.txt", "a\r\nb\r\nc\r\n")
+			g.write("content.txt", "a\r\ncafé\r\nc\r\n")
 			g.write("ident.txt", "a\r\n$Id$\r\nc\r\n")
 			g.write("overlap.txt", "a $Id: one two $Id$ $Id: incomplete\n")
 			g.write("deleted.txt", "x\r\ny\r")
@@ -1254,7 +1259,7 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 			g.commit("base")
 			g.git("tag", "base")
 			g.scenario("mixed", "base", func() {
-				g.write("content.txt", "left\nb\nc\n")
+				g.write("content.txt", "left\ncafé\nc\n")
 				g.write("ident.txt", "left\n$Id: one two $\nc\n")
 				g.write("overlap.txt", "left $Id: one two $Id$ $Id: incomplete\n")
 				g.write("deleted.txt", "x\ny\r")
@@ -1264,7 +1269,7 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 				g.write("dos-eof.txt", "left\nb\nc\n\x1a")
 				g.write("printable.txt", "\b\t\x1b\fleft\nb\nc\n")
 			}, func() {
-				g.write("content.txt", "a\r\nb\r\nright\r\n")
+				g.write("content.txt", "a\r\ncafé\r\nright\r\n")
 				g.write("ident.txt", "a\r\n$Id: right $\r\nright\r\n")
 				g.write("overlap.txt", "right $Id: one two $Id$ $Id: incomplete\n")
 				g.git("rm", "deleted.txt", "ident-deleted.txt", "text-deleted.txt")
@@ -1272,7 +1277,7 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 				g.write("dos-eof.txt", "a\r\nb\r\nright\r\n\x1a")
 				g.write("printable.txt", "\b\t\x1b\fa\r\nb\r\nright\r\n")
 			}, func() {
-				g.write("content.txt", "left\nb\nright\n")
+				g.write("content.txt", "left\ncafé\nright\n")
 				g.write("ident.txt", "left\n$Id$\nright\n")
 				g.write("overlap.txt", "merged $Id: one two $Id$ $Id: incomplete\n")
 				g.git("rm", "-f", "--ignore-unmatch", "deleted.txt", "ident-deleted.txt", "text-deleted.txt")
@@ -1285,7 +1290,7 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
 				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
 			}
-			for _, attrs := range []string{"working-tree-encoding=UTF-8", "text working-tree-encoding=uTf8", "ident text working-tree-encoding=Utf-8", "text working-tree-encoding="} {
+			for _, attrs := range []string{"working-tree-encoding=UTF-8", "text working-tree-encoding=uTf8", "ident text working-tree-encoding=Utf-8", "text working-tree-encoding=", "working-tree-encoding=ASCII", "text ident working-tree-encoding=uS-aScIi"} {
 				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
 				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
 			}

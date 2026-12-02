@@ -1047,7 +1047,7 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
     let enc = attr.value_of(a, path, "working-tree-encoding");
     if (enc != attr.UNSPECIFIED && enc != attr.UNSET && enc != "") {
       let name = enc.to_ascii_lower();
-      if (name != "utf-8" && name != "utf8") {
+      if (name != "utf-8" && name != "utf8" && name != "ascii" && name != "us-ascii") {
         return Unsupported;
       }
     }
@@ -1138,12 +1138,6 @@ function binary_text(bytes: u8[]): boolean {
     control -= 1;
   }
   return printable >> 7 < control;
-}
-
-// Forced text conversion removes one CR immediately before each LF. Automatic
-// conversion does the same, but it keeps the bytes of a binary file.
-function normalized(input: u8[], how: Conversion, oid: string): u8[] {
-  return git_form(worktree_ident(input, how, oid), how);
 }
 
 function has_ident(how: Conversion): boolean {
@@ -1237,20 +1231,34 @@ function with_crlf(bytes: u8[], how: i32): u8[] {
   return out;
 }
 
+// ASCII and UTF-8 encode ASCII bytes identically. If either conversion
+// encounters a high byte, Git reports that direction and keeps the input.
+function ascii_conversion(st: State, path: string, encoding: string, bytes: u8[], checkout: boolean): State {
+  if (encoding == "" || !bytes.any((b: u8): boolean => b >= 128u8)) {
+    return st;
+  }
+  let direction = if (checkout) { "UTF-8 to " + encoding } else { encoding + " to UTF-8" };
+  return State { ...st, warnings: st.warnings.append("error: failed to encode '" + path + "' from " + direction + "\n") };
+}
+
 // The bytes of a blob after `renormalize_buffer` of git: the conversion to
 // the worktree, then the conversion to git. A filter driver runs its
 // smudge command and then its clean command between the two.
 function renormalized(st_in: State, path: string, input: u8[], how: Conversion, oid: string): (State, u8[]) {
   let (st, attrs) = attrs_of(st_in, true);
+  let bytes = worktree_ident(input, how, oid);
+  let encoding = if (attrs.len() != 0) { attr.value_of(attrs[0], path, "working-tree-encoding") } else { "" };
+  let lower = encoding.to_ascii_lower();
+  let ascii = if (lower == "ascii" || lower == "us-ascii") { encoding } else { "" };
+  let checkout = ascii_conversion(st, path, ascii, bytes, true);
   let Some(found) = filter_of(st.o, attrs, path) else {
-    return (st, normalized(input, how, oid));
+    return (ascii_conversion(checkout, path, ascii, bytes, false), git_form(bytes, how));
   };
   let (name, f) = found;
-  let bytes = worktree_ident(input, how, oid);
   if (f.smudge.is_some() || f.process.is_some()) {
     bytes = with_crlf(bytes, worktree_crlf(st.o, attrs, path));
   }
-  let (st1, smudged, ok1) = run_filter(st, path, bytes, if (f.process.is_some()) { None } else { f.smudge });
+  let (st1, smudged, ok1) = run_filter(checkout, path, bytes, if (f.process.is_some()) { None } else { f.smudge });
   if (st1.fatal.len() > 0 || !ok1 && f.required) {
     return (State { ...st1, fatal: if (st1.fatal.len() > 0) { st1.fatal } else { path + ": smudge filter " + name + " failed" } }, []);
   }
@@ -1258,7 +1266,7 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
   if (st2.fatal.len() > 0 || !ok2 && f.required) {
     return (State { ...st2, fatal: if (st2.fatal.len() > 0) { st2.fatal } else { path + ": clean filter '" + name + "' failed" } }, []);
   }
-  return (st2, git_form(cleaned, how));
+  return (ascii_conversion(st2, path, ascii, cleaned, false), git_form(cleaned, how));
 }
 
 // The bytes from the command `command` of a filter driver with the input
