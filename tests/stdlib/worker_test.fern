@@ -326,6 +326,39 @@ function test_a_pool_returns_each_output_with_its_ticket(): test.TestOutcome {
   return test.assert_eq(seen.len().to_string() + " " + total.to_string(), "7 21");
 }
 
+// A worker reads a large input in pieces of the size of a pipe. A read that
+// asked for the rest of the input each time left a block of each large size
+// class on the free lists: about 13 MB for an input of 2 MiB.
+function bump_of(out: u8[]): i64 {
+  let n = 0i64;
+  for k in 0..8 {
+    n |= out[k] as i64 << (8 * k) as i64;
+  }
+  return n;
+}
+
+function test_a_pool_reads_a_large_input_in_one_buffer(): test.TestOutcome {
+  let p = worker.pool(1, (input: u8[]): u8[] => {
+    let b: i64 = __heap_bump_bytes();
+    let out: u8[] = [];
+    for k in 0..8 {
+      out = out.append((b >> (8 * k) as i64 & 255i64) as u8);
+    }
+    return out;
+  });
+  let (p1, _) = worker.submit(p, [1 as u8]);
+  let (p2, _, small) = worker.wait_pool(p1);
+  let n = 2097152;
+  let (p3, _) = worker.submit(p2, __alloc_u8(n));
+  let (p4, _, large) = worker.wait_pool(p3);
+  worker.close(p4);
+  let grown = bump_of(large) - bump_of(small);
+  if (grown > (3 * n) as i64) {
+    return test.fail("the read of " + n.to_string() + " bytes took " + grown.to_string() + " bytes of the heap");
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let r = test.new("std/worker");
   r = r.it("spawn and join a scalar", test_spawn_join_scalar);
@@ -342,5 +375,6 @@ function main(): i32 {
   r = r.it("an event loop holds a worker across polls", test_an_event_loop_holds_a_worker);
   r = r.it("wait_any returns the first worker to finish", test_wait_any_returns_the_first_to_finish);
   r = r.it("a pool returns each output with its ticket", test_a_pool_returns_each_output_with_its_ticket);
+  r = r.it("a pool reads a large input in one buffer", test_a_pool_reads_a_large_input_in_one_buffer);
   return r.finish();
 }
