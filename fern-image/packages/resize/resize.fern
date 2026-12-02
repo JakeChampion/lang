@@ -185,8 +185,8 @@ function nearest_image(source: pixels.Image, layout: pixels.Layout): pixels.Imag
   // Advance its quotient and remainder together without dividing for every pixel.
   let step = source.layout.width / layout.width;
   let extra = source.layout.width % layout.width;
-  let first = (source.layout.width / 2) / layout.width;
-  let phase = (source.layout.width / 2) % layout.width;
+  let first = source.layout.width / 2 / layout.width;
+  let phase = source.layout.width / 2 % layout.width;
   let data = __alloc_u8(layout.bytes);
   for y in 0..layout.height {
     let from = center_index(y, source.layout.height, layout.height) * source.layout.stride;

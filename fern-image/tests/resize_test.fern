@@ -112,7 +112,7 @@ function nearest_widths(): test.TestOutcome {
         return test.fail("resize");
       };
       for x in 0..output {
-        if (row.data[3 * x] != (((2 * x + 1) * width) / (2 * output)) as u8) {
+        if (row.data[3 * x] != ((2 * x + 1) * width / (2 * output)) as u8) {
           return test.fail("nearest center");
         }
       }
