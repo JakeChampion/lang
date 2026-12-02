@@ -331,9 +331,9 @@ function evaluate_for(p: [i32], q: [i32], root: i32, x: i32): i32 {
 function root_between(p: [i32], q: [i32], root: i32, k: i32, own xlo: i32, own ylo: i32, own xhi: i32, own yhi: i32): i32 {
   let fraction = -256;
   for m in 0..ROOT_HALVINGS {
-    let xmid = (xlo + xhi >> 1) + ((xlo + xhi) & 1);
+    let xmid = (xlo + xhi >> 1) + (xlo + xhi & 1);
     let ymid = evaluate_for(p, q, root, xmid);
-    if ((ylo <= 0 && ymid >= 0) || (ylo >= 0 && ymid <= 0)) {
+    if (ylo <= 0 && ymid >= 0 || ylo >= 0 && ymid <= 0) {
       xhi = xmid;
       yhi = ymid;
     } else {
@@ -345,10 +345,10 @@ function root_between(p: [i32], q: [i32], root: i32, k: i32, own xlo: i32, own y
   if (math.abs32(ylo) < 65536) {
     let den = ylo - yhi;
     if (den != 0) {
-      fraction += ((ylo << (8 - ROOT_HALVINGS)) + (den >> 1)) / den;
+      fraction += ((ylo << 8 - ROOT_HALVINGS) + (den >> 1)) / den;
     }
   } else {
-    fraction += ylo / (ylo - yhi >> (8 - ROOT_HALVINGS));
+    fraction += ylo / (ylo - yhi >> 8 - ROOT_HALVINGS);
   }
   let value = (k << 8) + fraction;
   return if (value < 32767) { value } else { 32767 };
@@ -371,7 +371,7 @@ function find_roots(p: [i32], q: [i32], order: i32): Option[i32[]] {
   while (true) {
     let xhi = grid_cosine(k);
     let yhi = evaluate_for(p, q, root, xhi);
-    if ((ylo <= 0 && yhi >= threshold) || (ylo >= 0 && yhi <= -threshold)) {
+    if (ylo <= 0 && yhi >= threshold || ylo >= 0 && yhi <= -threshold) {
       threshold = if (yhi == 0) { 1 } else { 0 };
       output = output.with(root, root_between(p, q, root, k, xlo, ylo, xhi, yhi));
       root += 1;
@@ -379,7 +379,7 @@ function find_roots(p: [i32], q: [i32], order: i32): Option[i32[]] {
         return Some(output);
       }
       xlo = grid_cosine(k - 1);
-      ylo = (1 - (root & 2)) << 12;
+      ylo = 1 - (root & 2) << 12;
     } else {
       k += 1;
       xlo = xhi;
