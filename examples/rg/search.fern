@@ -559,8 +559,20 @@ function shown(p: Printer, s: Scan, start: i32, end: i32): Shown {
 }
 
 // The end of the line from `start` to `end` before the CR of --crlf.
+@inline
 function cr_stop(p: Printer, text: string, start: i32, end: i32): i32 {
-  return if (p.eol == "\r\n" && end < text.len() && text[end] == 10u8 && end > start && text[end - 1] == 13u8) { end - 1 } else { end };
+  return body_end(p.eol == "\r\n", text, start, end);
+}
+
+@inline
+function body_end(crlf: boolean, text: string, start: i32, end: i32): i32 {
+  return if (crlf && end < text.len() && text[end] == 10u8 && end > start && text[end - 1] == 13u8) { end - 1 } else { end };
+}
+
+// PCRE2 already strips a CR when it receives a full line.
+@inline
+function match_crlf(p: Printer, re: matcher.Matcher): boolean {
+  return p.eol == "\r\n" && !re.strip_cr;
 }
 
 // Whether the printer writes each line as it is, after its fields.
@@ -685,7 +697,7 @@ function json_matches(p: Printer, re: matcher.Matcher, s: Scan, start: i32, end:
   if (sep != ":" || p.invert) {
     return out;
   }
-  let line = slice_unchecked(s.text, start, end);
+  let line = slice_unchecked(s.text, start, body_end(match_crlf(p, re), s.text, start, end));
   let at = 0;
   let last = -1;
   while (true) {
@@ -846,7 +858,7 @@ function roll_start(text: string, start: i32, last: i32, keep: i32, p: Printer, 
   let end = last;
   while (end > floor) {
     let from = previous_line(text, end, p.term);
-    if (re.is_match(slice_unchecked(text, from, end - 1)) != p.invert) {
+    if (re.is_match(slice_unchecked(text, from, body_end(match_crlf(p, re), text, from, end - 1))) != p.invert) {
       let visited = end;
       for _ in 0..p.after {
         if (visited == last) {
@@ -975,6 +987,7 @@ function count(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boolean): C
   let jumps = skips(p, 0, 0);
   let below = jump_lines(p);
   let c = begin();
+  let crlf = match_crlf(p, re);
   while (c.start < s.end) {
     if (jumps && n.lines < below) {
       c = jump(re, text, c, s.end, s.term, false);
@@ -983,12 +996,13 @@ function count(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boolean): C
       }
     }
     let end = line_end(text, c.start, s.end, s.term);
-    let (yes, next) = selected(re, text, c, end, s.term, p.invert);
+    let stop = body_end(crlf, text, c.start, end);
+    let (yes, next) = selected(re, text, c, stop, s.term, p.invert);
     if (re.failed()) {
       break;
     }
     if (yes) {
-      n = count_line(re, s, c.start, end, n, all, by_match);
+      n = count_line(re, s, c.start, stop, n, all, by_match);
     }
     if (count_stops(p, n, yes, stop_first)) {
       return Counted { ...n, upto: end };
@@ -1202,7 +1216,7 @@ function line_matches(p: Printer, re: matcher.Matcher, s: Scan, start: i32, end:
   if (!p.counts || p.invert) {
     return 0;
   }
-  return count_matches(re, slice_unchecked(s.text, start, end));
+  return count_matches(re, slice_unchecked(s.text, start, body_end(match_crlf(p, re), s.text, start, end)));
 }
 
 // A selected line past -m: the sink of ripgrep writes it as a match in the
@@ -1274,6 +1288,7 @@ function search_lines(p: Printer, re: matcher.Matcher, s: Scan, name: string, h:
   let g = Group { last: 0, after_left: 0, wrote: written, count: 0, known: false, stopped: false, offset: s.offset, matches: 0 };
   let c = begin();
   let upto = s.text.len();
+  let crlf = match_crlf(p, re);
   while (c.start < s.end && !g.stopped) {
     if (skips(p, g.count, g.after_left)) {
       c = jump(re, s.text, c, s.end, s.term, numbered(p));
@@ -1283,7 +1298,8 @@ function search_lines(p: Printer, re: matcher.Matcher, s: Scan, name: string, h:
     }
     let start = c.start;
     let end = line_end(s.text, start, s.end, s.term);
-    let (yes, next) = selected(re, s.text, c, end, s.term, p.invert);
+    let stop = body_end(crlf, s.text, start, end);
+    let (yes, next) = selected(re, s.text, c, stop, s.term, p.invert);
     if (re.failed()) {
       break;
     }

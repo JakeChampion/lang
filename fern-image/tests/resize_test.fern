@@ -206,6 +206,68 @@ function checkerboard(): test.TestOutcome {
   return test.assert_true(p.r == 188 && p.g == 188 && p.b == 188 && n.r == 0);
 }
 
+// Fill a padded source with varied bytes, and with some zero alpha.
+function varied(width: i32, height: i32, format: pixels.Format): Result[pixels.Image, pixels.ImageError] {
+  let n = pixels.channels(format);
+  let image = pixels.create(width, height, width * n + 5, format, pixels.default_limits())?;
+  let data = image.data;
+  for i in 0..data.len() {
+    data = data.with(i, ((i * 73 + i / 7 * 31) % 256) as u8);
+  }
+  if (n == 4) {
+    for y in 0..height {
+      data = data.with(y * image.layout.stride + 3, 0u8);
+    }
+  }
+  return Ok(pixels.Image { ...image, data: data });
+}
+
+function reference(source: pixels.Image, x: i32, y: i32, width: i32, height: i32): Result[pixels.Pixel, pixels.ImageError] {
+  let ax = resize.bilinear_axis(x, source.layout.width, width)?;
+  let ay = resize.bilinear_axis(y, source.layout.height, height)?;
+  return resize.interpolate(
+    pixels.read_pixel(source, ax.first, ay.first)?, pixels.read_pixel(source, ax.second, ay.first)?,
+    pixels.read_pixel(source, ax.first, ay.second)?, pixels.read_pixel(source, ax.second, ay.second)?, ax.weight, ay.weight,
+  );
+}
+
+function bilinear_matches(format: pixels.Format, width: i32, height: i32, out_width: i32, out_height: i32): boolean {
+  let Ok(source) = varied(width, height, format) else {
+    return false;
+  };
+  let Ok(output) = resize.resize(source, out_width, out_height, resize.Bilinear, pixels.default_limits()) else {
+    return false;
+  };
+  let n = pixels.channels(format);
+  if (output.layout.stride != out_width * n || output.data.len() != out_width * out_height * n) {
+    return false;
+  }
+  for y in 0..out_height {
+    for x in 0..out_width {
+      let Ok(want) = reference(source, x, y, out_width, out_height) else {
+        return false;
+      };
+      let Ok(got) = pixels.read_pixel(output, x, y) else {
+        return false;
+      };
+      if (got.r != want.r || got.g != want.g || got.b != want.b || got.a != want.a) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function bilinear_reference(): test.TestOutcome {
+  for format in [pixels.RGB8, pixels.RGBA8] {
+    if (!bilinear_matches(format, 7, 5, 13, 9) || !bilinear_matches(format, 13, 9, 4, 3)
+      || !bilinear_matches(format, 6, 6, 6, 6) || !bilinear_matches(format, 1, 7, 5, 2)) {
+      return test.fail("bilinear output differs from the per-pixel reference");
+    }
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let r = test.new("resize M2");
   r = r.it("solid images, odd dimensions, single rows and columns", edges);
@@ -219,5 +281,6 @@ function main(): i32 {
   r = r.it("RGB8 two-dimensional bilinear grid", rgb_grid);
   r = r.it("independent linear-light gradient golden", gradient);
   r = r.it("checkerboard downscale follows the scalar sampling contract", checkerboard);
+  r = r.it("padded bilinear output matches the per-pixel reference", bilinear_reference);
   return r.finish();
 }
