@@ -11,7 +11,11 @@
 aac 46
 aac_960 60
 aac_boundary 71
-aac_cce 90
+# AAC coupling cases include a cold Go oracle run for all 384 seeded mutations.
+aac_cce 840
+aac_cce_shard1 899
+aac_cce_shard2 946
+aac_cce_shard3 1335
 aac_crc 110
 aac_kernel 51
 aac_pce 110

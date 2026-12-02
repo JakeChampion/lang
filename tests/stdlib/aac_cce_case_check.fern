@@ -1,0 +1,97 @@
+import "std/audio/aac";
+import "std/audio/aac/config";
+import "std/audio/pcm";
+import "std/test";
+import "aac_kernel_check" as ref;
+import "aac_cce_vectors";
+
+function frame_size(bytes: [u8], at: i32): i32 {
+  if (at + 6 > bytes.len()) {
+    return 0;
+  }
+  return (bytes[at + 3] as i32 & 3) << 11 | bytes[at + 4] as i32 << 3 | bytes[at + 5] as i32 >> 5;
+}
+
+function finite(samples: [f32]): boolean {
+  for sample in samples {
+    if (!sample.is_finite()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Decode the frames from `at` to the end with one decoder. A mutated frame can fail, and each frame that decodes must be finite.
+function frames(bytes: [u8], at: i32, limits: pcm.Limits): Result[i32, string] {
+  let Ok(header) = config.adts(bytes, 0, limits) else {
+    return Err("header");
+  };
+  let Ok(decoder) = aac.create(header.config, limits) else {
+    return Err("create");
+  };
+  let decoded = 0;
+  while (at < bytes.len()) {
+    let size = frame_size(bytes, at);
+    if (size < 7) {
+      return Ok(decoded);
+    }
+    let Ok((next, frame)) = decoder.decode_adts(bytes, at, limits) else {
+      return Ok(decoded);
+    };
+    if (frame.samples.len() != frame.frames * frame.channels || !finite(frame.samples)) {
+      return Err("mutated frame output");
+    }
+    decoder = next;
+    decoded += 1;
+    at += frame.bytes_read;
+  }
+  return Ok(decoded);
+}
+
+const FLIPS_PER_STREAM: i32 = 96;
+
+function next_seed(seed: u32): u32 {
+  seed ^= seed << 13;
+  seed ^= seed >> 17;
+  return seed ^ seed << 5;
+}
+
+// Flip seeded bits in each stream. Each frame that decodes keeps its size and finite samples, and the clean stream still decodes after the flips.
+pub function mutations(shard: i32): test.TestOutcome {
+  let limits = pcm.Limits { max_input_bytes: 65536, max_samples: 65536 };
+  let seed = 2463534242u32;
+  let vectors = aac_cce_vectors.vectors();
+  for index in 0..vectors.len() {
+    // Advance past the other shards' draws to preserve the original sequence.
+    if (index % 4 != shard) {
+      for _ in 0..FLIPS_PER_STREAM {
+        seed = next_seed(seed);
+      }
+      continue;
+    }
+    let v = vectors[index];
+    let Ok(bytes) = ref.unpack(v.bytes) else {
+      return test.fail("reference");
+    };
+    for _ in 0..FLIPS_PER_STREAM {
+      seed = next_seed(seed);
+      let at = (seed % (bytes.len() as u32)) as i32;
+      let changed = bytes.with(at, bytes[at] ^ 1u8 << (seed >> 24 & 7u32) as u8);
+      if let Err(message) = frames(changed, 0, limits) {
+        return test.fail(v.name + " bit " + at.to_string() + ": " + message);
+      }
+      if let Ok(value) = aac.decode(changed, limits) {
+        if (value.samples.len() > limits.max_samples || !finite(value.samples)) {
+          return test.fail(v.name + " mutated stream at " + at.to_string());
+        }
+      }
+    }
+    let Ok(count) = frames(bytes, 0, limits) else {
+      return test.fail(v.name + " clean stream");
+    };
+    if (count * 1024 * v.channels != v.count) {
+      return test.fail(v.name + " clean stream frames " + count.to_string());
+    }
+  }
+  return test.pass();
+}

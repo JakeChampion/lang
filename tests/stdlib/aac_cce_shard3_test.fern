@@ -1,0 +1,12 @@
+import "std/test";
+import "aac_cce_case_check";
+
+function mutations(): test.TestOutcome {
+  return aac_cce_case_check.mutations(3);
+}
+
+function main(): i32 {
+  let runner = test.new("AAC-LC coupling channel mutation shard 4 of 4");
+  runner = runner.it("seeded bit flips in streams with coupling channel elements", mutations);
+  return runner.finish();
+}
