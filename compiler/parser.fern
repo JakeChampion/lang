@@ -1030,7 +1030,7 @@ function rl_expr(e: ast.Expr, labels: string[]): ast.Expr {
 }
 
 function rl_expr_kids(e: ast.Expr, labels: string[]): ast.Expr {
-  return map_expr_kids(e, (k: ast.Expr): ast.Expr => rl_expr(k, labels));
+  return astwalk.map_expr_children(e, (k: ast.Expr): ast.Expr => rl_expr(k, labels));
 }
 
 pub function resolve_labels_block(stmts: ast.Stmt[], labels: string[]): ast.Stmt[] {
@@ -12424,140 +12424,6 @@ pub function dl_vb_rebuild(c: ast.ExprCall, body: ast.Stmt[]): ast.Expr {
       return ast.ExprCall(ast.ExprCall { callee: c.callee, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
     }
   }
-}
-
-pub function dl_expr_kids(e: ast.Expr): ast.Expr[] {
-  match (e) {
-    ast.ExprBinary(b) => {
-      return [b.left, b.right];
-    },
-    ast.ExprUnary(u) => {
-      return [u.operand];
-    },
-    ast.ExprCall(c) => {
-      let out: ast.Expr[] = [c.callee];
-      let i = 0;
-      while (i < c.args.len()) {
-        out = out.append(c.args[i]);
-        i += 1;
-      }
-      return out;
-    },
-    ast.ExprArray(a) => {
-      return a.elements;
-    },
-    ast.ExprTuple(t) => {
-      return t.elements;
-    },
-    ast.ExprIndex(x) => {
-      return [x.array, x.index];
-    },
-    ast.ExprSlice(sl) => {
-      return [sl.array, sl.start, sl.end];
-    },
-    ast.ExprStructLit(s) => {
-      let out: ast.Expr[] = [s.base];
-      let i = 0;
-      while (i < s.field_values.len()) {
-        out = out.append(s.field_values[i]);
-        i += 1;
-      }
-      return out;
-    },
-    ast.ExprFieldAccess(fa) => {
-      return [fa.obj];
-    },
-    ast.ExprMapLit(m) => {
-      let out: ast.Expr[] = [];
-      for i in 0..m.keys.len() {
-        out = out.append(m.keys[i]);
-      }
-      for j in 0..m.vals.len() {
-        out = out.append(m.vals[j]);
-      }
-      return out;
-    },
-    ast.ExprFString(f) => {
-      return f.exprs;
-    },
-    _ => {
-      let none: ast.Expr[] = [];
-      return none;
-    }
-  }
-}
-
-pub function dl_expr_with_kids(e: ast.Expr, kids: ast.Expr[]): ast.Expr {
-  match (e) {
-    ast.ExprBinary(b) => {
-      return ast.binary(b.op, kids[0], kids[1], b.line, b.col, b.ty);
-    },
-    ast.ExprUnary(u) => {
-      return ast.ExprUnary(ast.rebuild_unary(u, kids[0], u.line, u.col, u.ty));
-    },
-    ast.ExprCall(c) => {
-      let args: ast.Expr[] = [];
-      let i = 1;
-      while (i < kids.len()) {
-        args = args.append(kids[i]);
-        i += 1;
-      }
-      return ast.ExprCall(ast.ExprCall { callee: kids[0], args: args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
-    },
-    ast.ExprArray(a) => {
-      return ast.ExprArray(ast.ExprArray { ...a, elements: kids });
-    },
-    ast.ExprTuple(t) => {
-      return ast.ExprTuple(ast.ExprTuple { elements: kids, line: t.line, col: t.col });
-    },
-    ast.ExprIndex(x) => {
-      return ast.ExprIndex(ast.ExprIndex { array: kids[0], index: kids[1], unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col });
-    },
-    ast.ExprSlice(sl) => {
-      return ast.ExprSlice(ast.ExprSlice { ...sl, array: kids[0], start: kids[1], end: kids[2] });
-    },
-    ast.ExprStructLit(s) => {
-      let vals: ast.Expr[] = [];
-      let i = 1;
-      while (i < kids.len()) {
-        vals = vals.append(kids[i]);
-        i += 1;
-      }
-      return ast.ExprStructLit(ast.ExprStructLit { ...s, field_values: vals, base: kids[0] });
-    },
-    ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: kids[0] });
-    },
-    ast.ExprMapLit(m) => {
-      let ks: ast.Expr[] = [];
-      for i in 0..m.keys.len() {
-        ks = ks.append(kids[i]);
-      }
-      let vs: ast.Expr[] = [];
-      for j in m.keys.len()..kids.len() {
-        vs = vs.append(kids[j]);
-      }
-      return ast.ExprMapLit(ast.ExprMapLit { keys: ks, vals: vs, line: m.line, col: m.col });
-    },
-    ast.ExprFString(f) => {
-      return ast.ExprFString(ast.ExprFString { lits: f.lits, exprs: kids, is_expr: f.is_expr, line: f.line, col: f.col });
-    },
-    _ => {
-      return e;
-    }
-  }
-}
-
-pub function map_expr_kids(e: ast.Expr, f: (ast.Expr) => ast.Expr): ast.Expr {
-  let kids = dl_expr_kids(e);
-  if (kids.len() == 0) {
-    return e;
-  }
-  let nk: ast.Expr[] = [];
-  for i in 0..kids.len() {
-    nk = nk.append(f(kids[i]));
-  }
-  return dl_expr_with_kids(e, nk);
 }
 
 pub function param_names(params: ast.ParamDecl[]): string[] {
