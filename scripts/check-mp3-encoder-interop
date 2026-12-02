@@ -15,7 +15,7 @@ os.chdir(root)
 compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
 target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
 # The last field makes the two channels equal, so the encoder uses mid-side stereo.
-CONFIGS = [(44100, 1, 128, False), (44100, 2, 128, False), (48000, 1, 64, False), (48000, 2, 320, False), (32000, 2, 32, False), (32000, 1, 320, False), (44100, 2, 64, True), (48000, 2, 128, True)]
+CONFIGS = [(44100, 1, 128, False), (44100, 2, 128, False), (48000, 1, 64, False), (48000, 2, 320, False), (32000, 2, 32, False), (32000, 1, 320, False), (44100, 2, 64, True), (48000, 2, 128, True), (22050, 1, 64, False), (24000, 2, 96, False), (16000, 1, 8, False), (16000, 2, 160, False), (22050, 2, 32, True)]
 
 
 def floats(data):
