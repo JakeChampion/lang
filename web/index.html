@@ -1033,7 +1033,7 @@ import "std/i32";
 struct Add { l: i32, r: i32 }
 struct Mul { l: i32, r: i32 }
 struct Lit { v: i32 }
-type Expr = Add | Mul | Lit;
+enum Expr { Add(Add), Mul(Mul), Lit(Lit) }
 
 function eval(e: Expr): i32 {
     match (e) {
@@ -1044,8 +1044,8 @@ function eval(e: Expr): i32 {
 }
 
 function main(): i32 {
-    let sum: Expr = Add { l: 2, r: 3 };
-    let prod: Expr = Mul { l: eval(sum), r: 4 };
+    let sum: Expr = Add(Add { l: 2, r: 3 });
+    let prod: Expr = Mul(Mul { l: eval(sum), r: 4 });
     let v: i32 = eval(prod);   // (2+3) * 4 = 20
     print("(2+3) * 4 = " + v.to_string());
     return v;
@@ -1082,14 +1082,10 @@ function main(): i32 {
 import "std/i32";
 import "std/array";
 // Tiny arithmetic interpreter — lexer + parser + eval in Fern.
-struct TokInt   { value: i32 }
-struct TokPunct { ch: i32 }
-struct TokEof   { _pad: i32 }
-type Token = TokInt | TokPunct | TokEof;
+enum Token { TokInt(i32), TokPunct(i32), TokEof }
 
-struct Num   { value: i32 }
 struct BinOp { op: i32, left: Expr, right: Expr }
-type Expr = Num | BinOp;
+enum Expr { Num(i32), BinOp(BinOp) }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -1104,13 +1100,13 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(v));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(b));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof);
     return toks;
 }
 
@@ -1118,19 +1114,19 @@ function peek_kind(toks: Token[], pos: i32): i32 {
     match (toks[pos]) {
         TokInt(_)   => { return 0; },
         TokPunct(_) => { return 1; },
-        TokEof(_)   => { return 2; },
+        TokEof   => { return 2; },
     }
 }
 function peek_punct(toks: Token[], pos: i32): i32 {
-    match (toks[pos]) { TokPunct(p) => { return p.ch; }, _ => { return 0; } }
+    match (toks[pos]) { TokPunct(p) => { return p; }, _ => { return 0; } }
 }
 function peek_int(toks: Token[], pos: i32): i32 {
-    match (toks[pos]) { TokInt(t) => { return t.value; }, _ => { return 0; } }
+    match (toks[pos]) { TokInt(t) => { return t; }, _ => { return 0; } }
 }
 
 function eval(e: Expr): i32 {
     match (e) {
-        Num(n) => { return n.value; },
+        Num(n) => { return n; },
         BinOp(b) => {
             let l: i32 = eval(b.left);
             let r: i32 = eval(b.right);
@@ -1142,42 +1138,42 @@ function eval(e: Expr): i32 {
     }
 }
 
-function parse_factor(toks: Token[], cur: i32[]): Expr {
-    let pos: i32 = cur[0];
+function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
+    let pos: i32 = cur.get();
     if (peek_kind(toks, pos) == 0) {
-        cur = cur.with(0, pos + 1);
-        return Num { value: peek_int(toks, pos) };
+        cur.set(pos + 1);
+        return Num(peek_int(toks, pos));
     }
-    cur = cur.with(0, pos + 1);
+    cur.set(pos + 1);
     let inner: Expr = parse_expr(toks, cur);
-    cur = cur.with(0, cur[0] + 1);
+    cur.set(cur.get() + 1);
     return inner;
 }
 
-function parse_term(toks: Token[], cur: i32[]): Expr {
+function parse_term(toks: Token[], cur: Cell[i32]): Expr {
     let lhs: Expr = parse_factor(toks, cur);
     while (true) {
-        let pos: i32 = cur[0];
+        let pos: i32 = cur.get();
         if (peek_kind(toks, pos) != 1) { return lhs; }
         let op: i32 = peek_punct(toks, pos);
         if (op != 42 && op != 47) { return lhs; }
-        cur = cur.with(0, pos + 1);
+        cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
 
-function parse_expr(toks: Token[], cur: i32[]): Expr {
+function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
     let lhs: Expr = parse_term(toks, cur);
     while (true) {
-        let pos: i32 = cur[0];
+        let pos: i32 = cur.get();
         if (peek_kind(toks, pos) != 1) { return lhs; }
         let op: i32 = peek_punct(toks, pos);
         if (op != 43 && op != 45) { return lhs; }
-        cur = cur.with(0, pos + 1);
+        cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -1185,7 +1181,7 @@ function parse_expr(toks: Token[], cur: i32[]): Expr {
 function main(): i32 {
     let src: string = "(1 + 2) * 3 - 4";
     let toks: Token[] = tokenize(src);
-    let cur: i32[] = [0];
+    let cur = cell_new(0);
     let ast: Expr = parse_expr(toks, cur);
     let v: i32 = eval(ast);
     print(src + " = " + v.to_string());

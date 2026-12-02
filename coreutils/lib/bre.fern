@@ -2757,7 +2757,7 @@ function step(m0: M, pc0: i32, pos0: i32, zw0: boolean, tail0: i32, nl0: i32, re
   while (true) {
     let in = m.re.insts[pc];
     if (in.op == op_char()) {
-      if (pos >= m.hi || m.text.at(pos) as i32 != in.a) {
+      if (pos >= m.target || m.text.at(pos) as i32 != in.a) {
         return (false, m);
       }
       pc += 1;
@@ -2767,7 +2767,7 @@ function step(m0: M, pc0: i32, pos0: i32, zw0: boolean, tail0: i32, nl0: i32, re
       continue;
     }
     if (in.op == op_class()) {
-      if (pos >= m.hi || !class_has_byte(m.re, in.a, m.text.at(pos) as i32)) {
+      if (pos >= m.target || !class_has_byte(m.re, in.a, m.text.at(pos) as i32)) {
         return (false, m);
       }
       pc += 1;
@@ -2847,7 +2847,7 @@ function step(m0: M, pc0: i32, pos0: i32, zw0: boolean, tail0: i32, nl0: i32, re
       }
       let n = e - s;
       let to = backref_end(m.re, m.text, pos, s, n, m.hi);
-      if (to < 0) {
+      if (to < 0 || to > m.target) {
         return (false, m);
       }
       pc += 1;
@@ -3844,7 +3844,9 @@ function halt_key(re: Bre, text: Input, start: i32, end: i32, lo: i32, hi: i32, 
 
 // groups_to gives the groups of a match from `start` to `end`.
 function groups_to(re: Bre, text: Input, start: i32, end: i32, hi: i32, from: i32): BreMatch {
-  if (re.few_paths) {
+  // Even a single repeated byte can use one backtracking frame per byte.
+  // Use the iterative thread matcher for long captures.
+  if (re.few_paths && end - start <= 256) {
     return exec_backtrack_to(re, text, start, end, 0, hi, true, -1, from);
   }
   return exec_threads_from(re, text, start, end, 0, hi, from);
