@@ -5,8 +5,9 @@ import "./semtypes";
 import "./semscalarreturn";
 import "./util";
 
-// eager marks a quiet slot of a cycle that consumes its argument all the same:
-// each call gives it a value that the caller owns and does not use again.
+// eager marks a slot whose every call gives it a value that the caller owns
+// and does not use again. A quiet slot of a cycle that is eager consumes its
+// argument all the same.
 pub struct Escapes { name: string, bits: boolean[], lends: boolean, cycle: i32, quiet: boolean[], eager: boolean[] }
 
 pub struct Index { head: i32[], next: i32[] }
@@ -176,10 +177,11 @@ function phi_owned(f: ssasem.Func, sc: Scope, ins: ssa.SInst, ok: boolean): bool
 struct Scope { rows: Escapes[], ix: Index, me: i32, defs: ssa.SInst[] }
 
 // The frame owns the value: it is a part of a parameter that the frame
-// consumes, the result of a call, a new box, or a phi of such values.
+// consumes and that no caller keeps alive, the result of a call, a new box,
+// or a phi of such values.
 function owned_root(f: ssasem.Func, sc: Scope, v: i32, seen: i32[]): boolean {
   if (v >= 0 && v < f.params.len()) {
-    return sc.me >= 0 && consumed_at(sc.rows, sc.me, v);
+    return sc.me >= 0 && consumed_at(sc.rows, sc.me, v) && eager_slot(sc.rows, sc.me, v);
   }
   let d = ssa.copy_source(sc.defs, v);
   if (slot_phi(d)) {
@@ -503,14 +505,14 @@ function carried_values(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: 
   return continued(reusable(out, f, a), f, a);
 }
 
-// A value that the function takes apart is carried when the function also
-// builds a variant of the same type: the box of the value can then supply
-// the construction, and a box that the frame does not own cannot.
+// A value that the function takes apart is carried when the function can
+// build a variant of the same type after it: the box of the value can then
+// supply the construction, and a box that the frame does not own cannot.
 function reusable(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis): boolean[] {
   let built: typeinfo.Type[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.variant_new() && ins.args.len() > 0 && ins.result >= 0) {
+      if (ins.kind_tag == ssasem.variant_new() && ins.args.len() > 0 && ins.result >= 0 && !type_listed(built, f.values[ins.result])) {
         built = built.append(f.values[ins.result]);
       }
     }
@@ -518,19 +520,102 @@ function reusable(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis): boole
   if (built.len() == 0) {
     return out;
   }
-  for b in f.graph.blocks {
-    for ins in b.insts {
+  let pos = ssa.block_positions(f.graph);
+  let preds = block_preds(f.graph, pos);
+  let before: boolean[][] = [];
+  for t in built {
+    before = before.append(reaches_build(f, pos, preds, t));
+  }
+  for bi in 0..f.graph.blocks.len() {
+    let b = f.graph.blocks[bi];
+    for at in 0..b.insts.len() {
+      let ins = b.insts[at];
       if (ins.kind_tag == ssasem.variant_get() && ins.args.len() == 1 && !out[ins.args[0]]) {
-        for t in built {
-          if (semtypes.equal(t, f.values[ins.args[0]])) {
-            out = carry(out, f, a, ins.args[0], false);
-            break;
-          }
+        let k = type_index(built, f.values[ins.args[0]]);
+        if (k >= 0 && builds_after(f, pos, before[k], built[k], bi, at)) {
+          out = carry(out, f, a, ins.args[0], false);
         }
       }
     }
   }
   return out;
+}
+
+function type_index(ts: typeinfo.Type[], t: typeinfo.Type): i32 {
+  for i in 0..ts.len() {
+    if (semtypes.equal(ts[i], t)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function type_listed(ts: typeinfo.Type[], t: typeinfo.Type): boolean {
+  return type_index(ts, t) >= 0;
+}
+
+function builds(ins: ssa.SInst, f: ssasem.Func, t: typeinfo.Type): boolean {
+  return ins.kind_tag == ssasem.variant_new() && ins.args.len() > 0 && ins.result >= 0 && semtypes.equal(f.values[ins.result], t);
+}
+
+// The predecessors of each block, by block index.
+function block_preds(g: ssa.SFunc, pos: i32[]): i32[][] {
+  let out: i32[][] = [];
+  for b in g.blocks {
+    out = out.append([]);
+  }
+  for bi in 0..g.blocks.len() {
+    for id in ssa.successors(g.blocks[bi].term) {
+      let si = ssa.block_index(pos, id);
+      if (si >= 0) {
+        out = out.with(si, out[si].append(bi));
+      }
+    }
+  }
+  return out;
+}
+
+// Each block from whose start a construction of `t` can run.
+function reaches_build(f: ssasem.Func, pos: i32[], preds: i32[][], t: typeinfo.Type): boolean[] {
+  let seen = __alloc_bool(f.graph.blocks.len());
+  let work: i32[] = [];
+  for bi in 0..f.graph.blocks.len() {
+    for ins in f.graph.blocks[bi].insts {
+      if (builds(ins, f, t)) {
+        seen = seen.with(bi, true);
+        work = work.append(bi);
+        break;
+      }
+    }
+  }
+  while (work.len() > 0) {
+    let b = work[work.len() - 1];
+    work = work.truncate(work.len() - 1);
+    for p in preds[b] {
+      if (!seen[p]) {
+        seen = seen.with(p, true);
+        work = work.append(p);
+      }
+    }
+  }
+  return seen;
+}
+
+// A construction of `t` can run after the instruction at `at` in block `bi`.
+function builds_after(f: ssasem.Func, pos: i32[], before: boolean[], t: typeinfo.Type, bi: i32, at: i32): boolean {
+  let b = f.graph.blocks[bi];
+  for k in at + 1..b.insts.len() {
+    if (builds(b.insts[k], f, t)) {
+      return true;
+    }
+  }
+  for id in ssa.successors(b.term) {
+    let si = ssa.block_index(pos, id);
+    if (si >= 0 && before[si]) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function escaping_from(f: ssasem.Func, carried: boolean[], lent: boolean[]): boolean[] {
