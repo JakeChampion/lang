@@ -1490,13 +1490,16 @@ function __json_t_array(s: string, start: i32, own tape: u64[], depth: i32): (u6
       return (tape, end);
     }
     count += 1;
-    i = __json_ws(s, end);
-    let b = __json_byte(s, i);
-    if (b == 93) {
-      return (__json_t_close(tape, node, JSON_T_ARRAY, count), i + 1);
-    }
-    if (b != 44) {
-      return (tape, -1 - i);
+    i = end;
+    if (__json_byte(s, i) != 44) {
+      i = __json_ws(s, end);
+      let b = __json_byte(s, i);
+      if (b == 93) {
+        return (__json_t_close(tape, node, JSON_T_ARRAY, count), i + 1);
+      }
+      if (b != 44) {
+        return (tape, -1 - i);
+      }
     }
     i = __json_ws(s, i + 1);
   }
@@ -1522,13 +1525,16 @@ function __json_t_object(s: string, start: i32, own tape: u64[], depth: i32): (u
       return (tape, end);
     }
     count += 1;
-    i = __json_ws(s, end);
-    let b = __json_byte(s, i);
-    if (b == 125) {
-      return (__json_t_close(tape, node, JSON_T_OBJECT, count), i + 1);
-    }
-    if (b != 44) {
-      return (tape, -1 - i);
+    i = end;
+    if (__json_byte(s, i) != 44) {
+      i = __json_ws(s, end);
+      let b = __json_byte(s, i);
+      if (b == 125) {
+        return (__json_t_close(tape, node, JSON_T_OBJECT, count), i + 1);
+      }
+      if (b != 44) {
+        return (tape, -1 - i);
+      }
     }
     i = __json_ws(s, i + 1);
   }
