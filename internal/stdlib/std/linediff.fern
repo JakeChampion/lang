@@ -412,12 +412,7 @@ function same_line(a: Lines, i: i32, b: Lines, j: i32): boolean {
   if (b.starts[j + 1] - s2 != n) {
     return false;
   }
-  for k in 0..n {
-    if (a.data[s1 + k] != b.data[s2 + k]) {
-      return false;
-    }
-  }
-  return true;
+  return __mismatch_bytes(a.data, s1, b.data, s2, n) == n;
 }
 
 function line_hash(l: Lines, i: i32): u64 {
