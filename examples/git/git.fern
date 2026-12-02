@@ -1547,7 +1547,7 @@ function inside_repo_path(cwd: string, path: string): boolean {
   return path != "" && (cwd == path || path == "/" || cwd.starts_with(path + "/"));
 }
 
-function show_worktree_path(r: refs.Repo, option: string): i32 {
+function show_worktree_path(r: refs.Repo, option: string, format: string): i32 {
   let top = match (rev_worktree(r)) {
     Ok(path) => path,
     Err(message) => { return fatal(message); },
@@ -1559,6 +1559,17 @@ function show_worktree_path(r: refs.Repo, option: string): i32 {
   let Ok(cwd) = canon.current_dir() else {
     return fatal("unable to read current working directory");
   };
+  if (option == "--show-toplevel") {
+    if (top == "") {
+      return fatal("this operation must be run in a work tree");
+    }
+    if (format == "relative") {
+      put(relative_to(top.bytes(), cwd).append(b'\n'));
+    } else {
+      put_line(top);
+    }
+    return 0;
+  }
   let inside = inside_repo_path(cwd, top);
   if (option == "--is-inside-work-tree") {
     put_line(if (inside) { "true" } else { "false" });
@@ -1758,8 +1769,8 @@ function rev_parse(argv: string[]): i32 {
           return fatal(shallow.error);
         }
         put_line(if (shallow.present) { "true" } else { "false" });
-      } else if (x == "--show-prefix" || x == "--show-cdup" || x == "--is-bare-repository" || x == "--is-inside-git-dir" || x == "--is-inside-work-tree") {
-        let code = show_worktree_path(r, x);
+      } else if (x == "--show-toplevel" || x == "--show-prefix" || x == "--show-cdup" || x == "--is-bare-repository" || x == "--is-inside-git-dir" || x == "--is-inside-work-tree") {
+        let code = show_worktree_path(r, x, path_format);
         if (code != 0) {
           return code;
         }

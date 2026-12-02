@@ -295,6 +295,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				// past the name, which gives the full name.
 				{"", []string{"rev-parse", "--short=41", "HEAD", "v1"}},
 				{"", []string{"rev-parse", "--short=50", "HEAD"}},
+				{"", []string{"rev-parse", "--show-toplevel", "--path-format=relative", "--show-toplevel", "--path-format=absolute", "--show-toplevel"}},
 				{"", []string{"rev-parse", "--show-prefix", "--show-cdup", "--is-inside-git-dir", "--is-inside-work-tree", "--is-bare-repository"}},
 				{"", []string{"rev-parse", "--short=63", "HEAD"}},
 				{"", []string{"rev-parse", "--short=64", "HEAD"}},
@@ -509,13 +510,13 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"abc", []string{"hash-object", "--stdin", "a.txt"}},
 			}
 			for _, dir := range []string{filepath.Join(top, ".git"), filepath.Join(top, ".git", "objects")} {
-				gitCompare(t, oracle, port, dir, "", "rev-parse", "--show-prefix", "--show-cdup", "--is-inside-git-dir", "--is-inside-work-tree", "--is-bare-repository")
+				gitCompare(t, oracle, port, dir, "", "rev-parse", "--show-prefix", "--show-cdup", "--is-inside-git-dir", "--is-inside-work-tree", "--is-bare-repository", "--show-toplevel")
 			}
 			t.Run("explicit worktree", func(t *testing.T) {
 				t.Setenv("GIT_DIR", filepath.Join(top, ".git"))
 				t.Setenv("GIT_WORK_TREE", filepath.Join(top, "d"))
 				for _, dir := range []string{top, filepath.Join(top, "d", "e")} {
-					gitCompare(t, oracle, port, dir, "", "rev-parse", "--show-prefix", "--show-cdup", "--is-inside-git-dir", "--is-inside-work-tree", "--is-bare-repository")
+					gitCompare(t, oracle, port, dir, "", "rev-parse", "--show-prefix", "--show-cdup", "--is-inside-git-dir", "--is-inside-work-tree", "--is-bare-repository", "--show-toplevel")
 				}
 			})
 			for _, dir := range []string{top, filepath.Join(top, "d"), filepath.Join(top, "d", "e")} {
