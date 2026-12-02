@@ -1,4 +1,5 @@
 import "./ast";
+import "./ownership";
 import "./ssa";
 import "./util";
 import "./ssasem";
@@ -1936,19 +1937,83 @@ function param_candidates(funcs: ssasem.Func[], names: string[], ix: util.NameIn
   let refs = refs_of(funcs, ix, rewrite);
   let anchored = util.name_index(anchored_callees(funcs));
   let out: boolean[][] = [];
+  let wide: i32[][] = [];
+  let any_wide = false;
   for i in 0..funcs.len() {
     let f = funcs[i];
     let ok = refs.calls[i] > 0 && !refs.other[i] && rewrite[i] && unnamed[i] && !anchored.has(names[i]) && modes[i].len() == f.params.len() && f.graph.nparams == f.params.len();
     let row: boolean[] = [];
-    for t in f.params {
+    let positions: i32[] = [];
+    for p in 0..f.params.len() {
+      let t = f.params[p];
       let parts = semscalarreturn.param_parts(f, t);
       // A record with a counted part stays whole when the result has as many
       // fields: the plan can reuse the box of the parameter for the result.
-      row = row.append(ok && parts.len() > 0 && !(counts_a_part(parts) && field_count(f, f.result) == parts.len()));
+      let eligible = ok && parts.len() > 0 && !(counts_a_part(parts) && field_count(f, f.result) == parts.len());
+      row = row.append(eligible);
+      if (eligible && parts.len() > 4 && field_count(f, t) > 4) {
+        positions = positions.append(p);
+        any_wide = true;
+      }
     }
+    wide = wide.append(positions);
     out = out.append(row);
   }
+  if (any_wide) {
+    for caller in funcs {
+      out = keep_loop_arguments(caller.graph, wide, ix, out);
+    }
+  }
   return out;
+}
+
+// A loop-invariant record already has a home outside the loop. Passing all
+// its fields on every iteration trades one pointer for a wide argument list.
+function keep_loop_arguments(g: ssa.SFunc, wide: i32[][], ix: util.NameIndex, own split: boolean[][]): boolean[][] {
+  let cycles: i32[] = [];
+  let blocks: i32[] = [];
+  for bi in 0..g.blocks.len() {
+    for ins in g.blocks[bi].insts {
+      if (ins.kind_tag != ssasem.call()) {
+        continue;
+      }
+      let callee = ix.find(ins.str);
+      if (callee < 0) {
+        continue;
+      }
+      for p in wide[callee] {
+        if (p >= ins.args.len() || !split[callee][p]) {
+          continue;
+        }
+        if (cycles.len() == 0) {
+          cycles = block_cycles(g);
+        }
+        if (cycles[bi] >= 0) {
+          if (blocks.len() == 0) {
+            blocks = ssa.def_sites_of(g).block;
+          }
+          let at = blocks[ins.args[p]];
+          if (at >= 0 && cycles[at] != cycles[bi]) {
+            split = split.with(callee, split[callee].with(p, false));
+          }
+        }
+      }
+    }
+  }
+  return split;
+}
+
+function block_cycles(g: ssa.SFunc): i32[] {
+  let at = ssa.block_positions(g);
+  let edges: i32[][] = [];
+  for b in g.blocks {
+    let row: i32[] = [];
+    for id in ssa.successors(b.term) {
+      row = row.append(ssa.position_of(at, id));
+    }
+    edges = edges.append(row);
+  }
+  return ownership.cycles(edges);
 }
 
 function counts_a_part(parts: typeinfo.Type[]): boolean {
