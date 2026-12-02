@@ -866,6 +866,8 @@ function time_of(path: string, kind: string): Option[(i64, i64)] {
   };
 }
 
+struct TimedFile { item: walk.Item, time: Option[(i64, i64)] }
+
 // The files in the order of --sortr path, or of a sort by a time. The
 // messages come first. Ascending times put a file with no time last.
 function sorted(o: flags.Options, items: walk.Item[]): walk.Item[] {
@@ -882,8 +884,18 @@ function sorted(o: flags.Options, items: walk.Item[]): walk.Item[] {
     let by = cmp.sort_by(files, (a: walk.Item, b: walk.Item): i32 => path_order(b.path, a.path));
     return msgs.concat(by);
   }
-  let keyed = cmp.sort_by(files, (a: walk.Item, b: walk.Item): i32 => time_order(time_of(a.path, o.sort), time_of(b.path, o.sort), o.sort_reverse));
-  return msgs.concat(keyed);
+  if (files.len() < 2) {
+    return msgs.concat(files);
+  }
+  let timed: TimedFile[] = [];
+  for file in files {
+    timed = timed.append(TimedFile { item: file, time: time_of(file.path, o.sort) });
+  }
+  let ordered = cmp.sort_by(timed, (a: TimedFile, b: TimedFile): i32 => time_order(a.time, b.time, o.sort_reverse));
+  for item in ordered {
+    msgs = msgs.append(item.item);
+  }
+  return msgs;
 }
 
 function time_order(a: Option[(i64, i64)], b: Option[(i64, i64)], reverse: boolean): i32 {
