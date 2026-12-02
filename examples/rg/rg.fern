@@ -218,7 +218,7 @@ function file_logs(ctx: Ctx, re: matcher.Matcher, path: string, explicit: boolea
   spawn_log(level, hay);
   let module = "grep_searcher::searcher";
   let file = logs.source("grep-searcher-0.1.13", "searcher/mod.rs");
-  let whole = p.multiline && (ctx.pcre || re.can_match_byte(p.term as u8));
+  let whole = p.multiline && (ctx.pcre || re.needs_multiline(p.term as u8));
   let named = "Some(" + logs.quoted(shown) + ")";
   let generic = path == "-" || hay.piped;
   if (!generic && ctx.mmap && !decoded) {
@@ -242,7 +242,7 @@ function file_logs(ctx: Ctx, re: matcher.Matcher, path: string, explicit: boolea
     }
   }
   if (!whole) {
-    let fast = !p.passthru && !ctx.pcre && p.term != 0 && !(p.multiline && re.can_match_byte(10u8));
+    let fast = !p.passthru && !ctx.pcre && p.term != 0 && !(p.multiline && re.needs_multiline(10u8));
     logs.trace(level, "grep_searcher::searcher::core", logs.source("grep-searcher-0.1.13", "searcher/core.rs"), if (fast) { 65 } else { 67 }, if (fast) { "searcher core: will use fast line searcher" } else { "searcher core: will use slow line searcher" });
   }
 }
