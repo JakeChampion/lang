@@ -37,6 +37,11 @@ func TestDifferential_TranslationValidationStrengthSeed198889(t *testing.T) {
 	proveStrengthSeeds(t, []uint64{198889})
 }
 
+// A remainder by literal zero precedes a shift and a multiplication chain.
+func TestDifferential_TranslationValidationStrengthSeed206021(t *testing.T) {
+	proveStrengthSeeds(t, []uint64{206021})
+}
+
 func proveStrengthSeeds(t *testing.T, seeds []uint64) {
 	t.Helper()
 	z3 := tv.Z3(t)

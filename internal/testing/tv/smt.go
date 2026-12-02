@@ -130,11 +130,17 @@ type value struct {
 	width int
 }
 
+type definition struct {
+	name  string
+	width int
+	expr  string
+}
+
 type encoder struct {
 	hasDivision bool
 	inputs      map[string]int
 	order       []string
-	defs        []string
+	defs        []definition
 	err         error
 }
 
@@ -201,13 +207,7 @@ func (s *side) local(n int) value {
 func (s *side) define(w int, expr string) value {
 	name := s.tag + strconv.Itoa(s.temps)
 	s.temps++
-	if s.e.hasDivision {
-		// Constrain intermediates separately so Z3 simplifies the divisor before substitution.
-		s.e.defs = append(s.e.defs, fmt.Sprintf("(declare-const %s (_ BitVec %d))\n(assert (= %s %s))", name, w, name, expr))
-	} else {
-		// Inline expressions so Z3 can share equivalent terms in long arithmetic chains.
-		s.e.defs = append(s.e.defs, fmt.Sprintf("(define-fun %s () (_ BitVec %d) %s)", name, w, expr))
-	}
+	s.e.defs = append(s.e.defs, definition{name, w, expr})
 	return value{term: name, width: w}
 }
 
@@ -278,6 +278,13 @@ func (s *side) convert(op Op) {
 		w := opWidth(op)
 		b := s.e.use(s.pop(), w)
 		a := s.e.use(s.pop(), w)
+		switch op.Kind {
+		case kDivS, kDivU, kRemS, kRemU:
+			// Z3 can discard a literal zero divisor's dead branch immediately.
+			if b != lit(0, w) {
+				s.e.hasDivision = true
+			}
+		}
 		expr, rw := binary(op.Kind, a, b, w)
 		s.push(s.define(rw, expr))
 	}
@@ -310,10 +317,6 @@ func binary(kind int, a, b string, w int) (string, int) {
 func Encode(p Pair) (string, error) {
 	e := &encoder{inputs: map[string]int{}}
 	for _, op := range append(append([]Op{}, p.Before...), p.After...) {
-		switch op.Kind {
-		case kDivS, kDivU, kRemS, kRemU:
-			e.hasDivision = true
-		}
 		if !Modelled(op) {
 			return "", fmt.Errorf("tv: %s is outside the model; Split keeps it out of every pair", op)
 		}
@@ -341,7 +344,13 @@ func Encode(p Pair) (string, error) {
 		fmt.Fprintf(&q, "(declare-const %s (_ BitVec %d))\n", name, w)
 	}
 	for _, d := range e.defs {
-		q.WriteString(d + "\n")
+		if e.hasDivision {
+			// Separate constraints let Z3 simplify the divisor before substitution.
+			fmt.Fprintf(&q, "(declare-const %s (_ BitVec %d))\n(assert (= %s %s))\n", d.name, d.width, d.name, d.expr)
+		} else {
+			// Inline expressions so Z3 shares equivalent arithmetic chains.
+			fmt.Fprintf(&q, "(define-fun %s () (_ BitVec %d) %s)\n", d.name, d.width, d.expr)
+		}
 	}
 	// Run the bit-vector preprocessing for each query, even inside Prove's push/pop batch.
 	fmt.Fprintf(&q, "(assert (not (and true %s)))\n(check-sat-using qfbv)\n", strings.Join(eqs, " "))
