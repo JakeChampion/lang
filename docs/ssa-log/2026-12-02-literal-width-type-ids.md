@@ -12,6 +12,7 @@ Callgrind counted instructions with IR verification on and the proof cache off.
 | Workload | Base instructions | Type ID instructions |
 | --- | ---: | ---: |
 | Check the checker driver | 19,134,492,949 | 19,134,345,286 |
+| Compile the checker driver | 99,362,337,555 | 99,362,265,345 |
 | Compile the string sort benchmark | 1,064,991,947 | 1,064,977,142 |
 | Compile the draw blend benchmark | 1,962,209,489 | 1,962,191,361 |
 
@@ -70,3 +71,9 @@ Each compiler built the same base source with the same arguments. Both benchmark
 Ten focused Go tests passed. They cover literal scopes, inferred returns, numeric folds and target widths.
 The first run reached its ten-minute limit after four tests. A second run completed the other six.
 The formatter accepted the checker and rejected a deliberately unformatted file.
+
+On the integrated checker driver, the trace matched for 3,117 groups in 1,285 bodies.
+The comparison covered the exact type fields and the union parent of each group.
+
+The integrated conformance comparison covered 2,150 source files and three targets.
+Both compilers emitted 4,551 identical binaries and refused the same 1,899 inputs.
