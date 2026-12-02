@@ -805,7 +805,7 @@ function or_start(v: i32, zero: i32): i32 {
 struct Span { insts: ssa.SInst[], types: typeinfo.Type[], count: i32, from: i32, at: i32 }
 
 function wide(): typeinfo.Type {
-  return typeinfo.TypeI32 { is_char: false, width: 64, unsigned: false, polymorphic: false };
+  return typeinfo.TypeI32(typeinfo.TypeI32 { is_char: false, width: 64, unsigned: false, polymorphic: false });
 }
 
 function emit(sp: Span, kind: i32, args: i32[], text: string, t: typeinfo.Type, next: i32): Span {

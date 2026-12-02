@@ -99,6 +99,29 @@ function nearest(): test.TestOutcome {
   return test.assert_true(first.r == 255 && first.b == 0 && mid.r == 0 && mid.b == 255);
 }
 
+function nearest_padded(): test.TestOutcome {
+  let Ok(image) = pixels.create(2, 2, 10, pixels.RGBA8, pixels.default_limits()) else {
+    return test.fail("source");
+  };
+  let source = pixels.Image { ...image, data: [1u8, 2, 3, 0, 4, 5, 6, 7, 99, 99, 8, 9, 10, 11, 12, 13, 14, 15, 99, 99] };
+  for width in [2, 3] {
+    let Ok(out) = resize.resize(source, width, 3, resize.Nearest, pixels.default_limits()) else {
+      return test.fail("resize");
+    };
+    for y in 0..3 {
+      for x in 0..width {
+        let from = (if (y == 0) { 0 } else { 10 }) + (if (x == 0) { 0 } else { 4 });
+        for channel in 0..4 {
+          if (out.data[(y * width + x) * 4 + channel] != source.data[from + channel]) {
+            return test.fail("sample");
+          }
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
 function aspect(): test.TestOutcome {
   let Ok(a) = resize.fit_dimensions(7, 3, 5, 5) else {
     return test.fail("fit");
@@ -190,6 +213,7 @@ function main(): i32 {
   r = r.it("transparent color does not bleed", transparency);
   r = r.it("two-dimensional mixed-alpha golden", mixed_alpha_grid);
   r = r.it("nearest center map", nearest);
+  r = r.it("nearest rows skip padding and preserve transparent RGB", nearest_padded);
   r = r.it("aspect ratio and extreme dimensions", aspect);
   r = r.it("unsafe output and source rejection", rejection);
   r = r.it("RGB8 two-dimensional bilinear grid", rgb_grid);

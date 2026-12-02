@@ -39,15 +39,18 @@ func TestSelfHostSemanticTypeBoundary(t *testing.T) {
 		{"traits:string"}, {"resource:string", "borrowed:boolean"}, {"tag:i32"}, {"reason:string"}, {"name:string", "declared:boolean"}, {"param:string"}, {"kind:i32", "id:i32", "name:string", "ids:i32[]"}, {"name:string"}, {"tag:i32"},
 		{"value:string"},
 	}
-	if len(p.Structs) != len(wantNames) || len(p.Unions) != 1 || p.Unions[0].Name != "Type" {
+	if len(p.Structs) != len(wantNames) || len(p.Unions) != 0 || len(p.Enums) != 1 || p.Enums[0].Name != "Type" {
 		t.Fatal("semantic type declarations changed; audit all semantic consumers")
 	}
-	var members []string
-	for _, m := range p.Unions[0].Members {
-		members = append(members, m.String())
+	var variants []string
+	for _, v := range p.Enums[0].Variants {
+		if len(v.Payloads) != 1 || len(v.FieldNames) != 0 || !ast.Equal(v.Payloads[0], ast.StructType{Name: v.Name}) {
+			t.Errorf("semantic variant %s must carry the struct %s", v.Name, v.Name)
+		}
+		variants = append(variants, v.Name)
 	}
-	if !slices.Equal(members, wantNames) {
-		t.Fatalf("semantic union order = %v, want %v", members, wantNames)
+	if !slices.Equal(variants, wantNames) {
+		t.Fatalf("semantic enum order = %v, want %v", variants, wantNames)
 	}
 	for i, d := range p.Structs {
 		var fields []string
@@ -64,9 +67,9 @@ func TestSelfHostSemanticTypeBoundary(t *testing.T) {
 			t.Errorf("checker duplicates shared semantic type %s", d.Name)
 		}
 	}
-	for _, d := range checker.Unions {
+	for _, d := range checker.Enums {
 		if d.Name == "Type" {
-			t.Error("checker duplicates the shared Type union")
+			t.Error("checker duplicates the shared Type enum")
 		}
 	}
 	found := false

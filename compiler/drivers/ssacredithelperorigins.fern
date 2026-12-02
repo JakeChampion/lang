@@ -68,11 +68,11 @@ function runtime(source: string): void {
     }
     i += 1;
   }
-  nominal(rows, typeinfo.TypeUnion { name: "List", args: [] });
+  nominal(rows, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "List", args: [] }));
   require(ircore.lowered_digest(irtables.lowered_results(lowered.bodies)) == ircore.lowered_digest(irtables.lowered_results(semlower.runtime_bodies(source))), 241);
   let other = semlower.runtime_lowering("enum List { Last(i32), Empty } function read(x: List): List { return x; }");
   require(other.enums.len() > 0 && lowered.enums[0].variants[0].name == "Cons", 242);
-  nominal(physicalbody.collection(lowered).rows, typeinfo.TypeUnion { name: "List", args: [] });
+  nominal(physicalbody.collection(lowered).rows, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "List", args: [] }));
 }
 
 function mapping(source: string): void {
@@ -101,7 +101,7 @@ function mapping(source: string): void {
 function generic(target: string): void {
   let source = "struct Box[T] { value: T } @noinline function discard(own x: Box[string]): i32 { return 0; } @noinline function keyed(m: Map[(i32, i32), i32]): Map[(i32, i32), i32] { return m; } function main(): i32 { let drop_box: (own Box[string]) => i32 = discard; return drop_box(Box { value: \"x\" }); }";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
-  nominal(sub.physical_origins.extra, typeinfo.TypeStruct { name: "Box__string", args: [] });
+  nominal(sub.physical_origins.extra, typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box__string", args: [] }));
   require(sub.physical_origins.producers.len() == 2, 251);
   let keys = 0;
   for origin in sub.physical_origins.extra {
@@ -118,8 +118,8 @@ pub function run(target: string): void {
   let d = semlower.driven(parser.parse_module(lexer.tokenize(source)), target);
   let g = semlower.program(d);
   require(g.physical.rows.len() == g.cache.len(), 248);
-  nominal(d.sub.physical_origins.extra, typeinfo.TypeUnion { name: "List", args: [] });
-  nominal(g.physical.rows, typeinfo.TypeUnion { name: "List", args: [] });
+  nominal(d.sub.physical_origins.extra, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "List", args: [] }));
+  nominal(g.physical.rows, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "List", args: [] }));
   for row in d.sub.physical_origins.declarations {
     require(unknown(row), 249);
   }

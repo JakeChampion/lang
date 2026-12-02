@@ -14,11 +14,11 @@ import "./semrecords";
 import "./semoption";
 import "./typeinfo";
 function fixture(row: i32): ssasem.Func {
-  let word: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false };
-  let flag: typeinfo.Type = typeinfo.TypeBool { tag: 0 };
+  let word: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
+  let flag: typeinfo.Type = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   let payload = word;
-  if (row == 6) { payload = typeinfo.TypeString { tag: 0 }; }
-  let whole: typeinfo.Type = typeinfo.TypeUnion { name: "Option", args: [payload] };
+  if (row == 6) { payload = typeinfo.TypeString(typeinfo.TypeString { tag: 0 }); }
+  let whole: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [payload] });
   let variants = [semrecords.Variant { name: "Some", fields: [semrecords.Field { name: "value", ty: payload }] },
     semrecords.Variant { name: "None", fields: [] }];
   let layout = semrecords.layout_option();
@@ -47,7 +47,7 @@ function fixture(row: i32): ssasem.Func {
   }
   if (row == 2) {
     insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.array_new(), result: 5, args: [1], imm: 0, str: "", counted: false });
-    values = values.append(typeinfo.TypeArray { elem: whole, view: false });
+    values = values.append(typeinfo.TypeArray(typeinfo.TypeArray { elem: whole, view: false }));
   }
   insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_is(), result: 2, args: [1], imm: 0, str: "Some", counted: false });
   let blocks = [ssa.SBlock { id: 0, preds: [], insts: insts,

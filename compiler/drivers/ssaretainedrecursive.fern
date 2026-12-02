@@ -109,7 +109,7 @@ function refusals(out: ssaprepare.Output, name: string): void {
   let described = 0;
   for row in [drop, release] {
     if let Some(helper) = row.body.selected.origin.helper {
-      require(semtypes.equal(helper.ty, typeinfo.TypeUnion { name: name, args: [] }), 215);
+      require(semtypes.equal(helper.ty, typeinfo.TypeUnion(typeinfo.TypeUnion { name: name, args: [] })), 215);
       require(helper.children_only == (row.label_name == drop.label_name), 216);
       described += 1;
     }

@@ -132,18 +132,40 @@ pub struct TypeNever { tag: i32 }
 // as its decimal digits. It is a type argument, and no value has it.
 pub struct TypeConst { value: string }
 
-pub type Type = TypeI32 | TypeBool | TypeString | TypeFloat | TypeLanes | TypeArray | TypeStruct | TypeTuple | TypeFunc | TypeMap | TypeUnion | TypeDyn | TypeHandle | TypeVoid | TypeUnknown | TypeVar | TypeUnbound | TypePending | TypeErased | TypeNever | TypeConst;
+pub enum Type {
+  TypeI32(TypeI32),
+  TypeBool(TypeBool),
+  TypeString(TypeString),
+  TypeFloat(TypeFloat),
+  TypeLanes(TypeLanes),
+  TypeArray(TypeArray),
+  TypeStruct(TypeStruct),
+  TypeTuple(TypeTuple),
+  TypeFunc(TypeFunc),
+  TypeMap(TypeMap),
+  TypeUnion(TypeUnion),
+  TypeDyn(TypeDyn),
+  TypeHandle(TypeHandle),
+  TypeVoid(TypeVoid),
+  TypeUnknown(TypeUnknown),
+  TypeVar(TypeVar),
+  TypeUnbound(TypeUnbound),
+  TypePending(TypePending),
+  TypeErased(TypeErased),
+  TypeNever(TypeNever),
+  TypeConst(TypeConst),
+}
 
 pub function t_i32(): Type {
-  return TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false };
+  return TypeI32(TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
 }
 
 pub function t_i64(): Type {
-  return TypeI32 { width: 64, unsigned: false, is_char: false, polymorphic: false };
+  return TypeI32(TypeI32 { width: 64, unsigned: false, is_char: false, polymorphic: false });
 }
 
 pub function t_u8(): Type {
-  return TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false };
+  return TypeI32(TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false });
 }
 
 // The type whose `to_string` shows a value of the type `name`: a 16-bit integer
@@ -170,51 +192,51 @@ pub function displayed_by(owner: string): string[] {
 }
 
 pub function t_u16(): Type {
-  return TypeI32 { width: 16, unsigned: true, is_char: false, polymorphic: false };
+  return TypeI32(TypeI32 { width: 16, unsigned: true, is_char: false, polymorphic: false });
 }
 
 pub function t_i16(): Type {
-  return TypeI32 { width: 16, unsigned: false, is_char: false, polymorphic: false };
+  return TypeI32(TypeI32 { width: 16, unsigned: false, is_char: false, polymorphic: false });
 }
 
 pub function t_u32(): Type {
-  return TypeI32 { width: 32, unsigned: true, is_char: false, polymorphic: false };
+  return TypeI32(TypeI32 { width: 32, unsigned: true, is_char: false, polymorphic: false });
 }
 
 pub function t_u64(): Type {
-  return TypeI32 { width: 64, unsigned: true, is_char: false, polymorphic: false };
+  return TypeI32(TypeI32 { width: 64, unsigned: true, is_char: false, polymorphic: false });
 }
 
 pub function t_usize(): Type {
-  return TypeI32 { width: width_ptr(), unsigned: true, is_char: false, polymorphic: false };
+  return TypeI32(TypeI32 { width: width_ptr(), unsigned: true, is_char: false, polymorphic: false });
 }
 
 pub function t_char(): Type {
-  return TypeI32 { width: 32, unsigned: false, is_char: true, polymorphic: false };
+  return TypeI32(TypeI32 { width: 32, unsigned: false, is_char: true, polymorphic: false });
 }
 
 pub function t_bool(): Type {
-  return TypeBool { tag: 0 };
+  return TypeBool(TypeBool { tag: 0 });
 }
 
 pub function t_string(): Type {
-  return TypeString { tag: 0 };
+  return TypeString(TypeString { tag: 0 });
 }
 
 pub function t_str(): Type {
-  return TypeString { tag: 1 };
+  return TypeString(TypeString { tag: 1 });
 }
 
 pub function t_f64(): Type {
-  return TypeFloat { width: 64, polymorphic: false };
+  return TypeFloat(TypeFloat { width: 64, polymorphic: false });
 }
 
 pub function t_f32(): Type {
-  return TypeFloat { width: 32, polymorphic: false };
+  return TypeFloat(TypeFloat { width: 32, polymorphic: false });
 }
 
 pub function t_void(): Type {
-  return TypeVoid { tag: 0 };
+  return TypeVoid(TypeVoid { tag: 0 });
 }
 
 // Whether p holds for a type directly inside t: the element of an array, an
@@ -293,7 +315,7 @@ pub function depth(t: Type, limit: i32): i32 {
 }
 
 pub function unchecked(): Type {
-  return TypeUnknown { reason: "not yet checked" };
+  return TypeUnknown(TypeUnknown { reason: "not yet checked" });
 }
 
 pub function is_array(t: Type): boolean {
@@ -461,9 +483,9 @@ pub function renamed_nominals(t: Type, clone_of: (Type) => string): Type {
       n = clone_of(t);
     }
     if (n.len() > 0) {
-      return TypeStruct { name: n, args: [] };
+      return TypeStruct(TypeStruct { name: n, args: [] });
     }
-    return TypeStruct { ...s, args: renamed_list(s.args, clone_of) };
+    return TypeStruct(TypeStruct { ...s, args: renamed_list(s.args, clone_of) });
   }
   if let TypeUnion(u) = t {
     let n = "";
@@ -471,21 +493,21 @@ pub function renamed_nominals(t: Type, clone_of: (Type) => string): Type {
       n = clone_of(t);
     }
     if (n.len() > 0) {
-      return TypeUnion { name: n, args: [] };
+      return TypeUnion(TypeUnion { name: n, args: [] });
     }
-    return TypeUnion { ...u, args: renamed_list(u.args, clone_of) };
+    return TypeUnion(TypeUnion { ...u, args: renamed_list(u.args, clone_of) });
   }
   if let TypeArray(a) = t {
-    return TypeArray { ...a, elem: renamed_nominals(a.elem, clone_of) };
+    return TypeArray(TypeArray { ...a, elem: renamed_nominals(a.elem, clone_of) });
   }
   if let TypeTuple(tup) = t {
-    return TypeTuple { elements: renamed_list(tup.elements, clone_of) };
+    return TypeTuple(TypeTuple { elements: renamed_list(tup.elements, clone_of) });
   }
   if let TypeMap(m) = t {
-    return TypeMap { key: renamed_nominals(m.key, clone_of), value: renamed_nominals(m.value, clone_of) };
+    return TypeMap(TypeMap { key: renamed_nominals(m.key, clone_of), value: renamed_nominals(m.value, clone_of) });
   }
   if let TypeFunc(f) = t {
-    return TypeFunc { ...f, param_types: renamed_list(f.param_types, clone_of), ret_type: renamed_nominals(f.ret_type, clone_of) };
+    return TypeFunc(TypeFunc { ...f, param_types: renamed_list(f.param_types, clone_of), ret_type: renamed_nominals(f.ret_type, clone_of) });
   }
   return t;
 }
@@ -519,7 +541,7 @@ pub function lanes_spelling(width: i32, kind: i32): string {
 // The lane type with the name `t`. Call it for a name that lanes_width
 // accepts.
 pub function lanes_named(t: string): Type {
-  return TypeLanes { width: lanes_width(t), kind: lanes_kind(t) };
+  return TypeLanes(TypeLanes { width: lanes_width(t), kind: lanes_kind(t) });
 }
 
 // The kind of an element of the lane type with the name `t`.
@@ -539,15 +561,15 @@ pub function integer_lane_types(): string[] {
 // type of its width and sign has the element i32.
 pub function lane_elem(l: TypeLanes): Type {
   if (l.kind == LANE_FLOAT) {
-    return TypeFloat { width: l.width, polymorphic: false };
+    return TypeFloat(TypeFloat { width: l.width, polymorphic: false });
   }
   if (l.width == 64) {
-    return TypeI32 { is_char: false, width: 64, unsigned: l.kind == LANE_UNSIGNED, polymorphic: false };
+    return TypeI32(TypeI32 { is_char: false, width: 64, unsigned: l.kind == LANE_UNSIGNED, polymorphic: false });
   }
   if (l.kind == LANE_UNSIGNED && l.width != 16) {
-    return TypeI32 { is_char: false, width: l.width, unsigned: true, polymorphic: false };
+    return TypeI32(TypeI32 { is_char: false, width: l.width, unsigned: true, polymorphic: false });
   }
-  return TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false };
+  return TypeI32(TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false });
 }
 
 // The lane type of a lane builtin, from the start of its name.
@@ -631,7 +653,7 @@ pub function lane_vec_args(t: Type): Type[] {
   if (nt.len() == 0) {
     return [];
   }
-  return [TypeConst { value: nt[0] }, lane_elem(l)];
+  return [TypeConst(TypeConst { value: nt[0] }), lane_elem(l)];
 }
 
 pub function lanes_width(t: string): i32 {
@@ -687,10 +709,10 @@ pub function lane_builtin_verb(name: string): string {
 pub function lane_builtin_params(name: string): Type[] {
   let w = lane_builtin_width(name);
   let lanes = lane_builtin_lanes(name);
-  let lt: Type = lanes;
+  let lt = TypeLanes(lanes);
   let e: Type = lane_elem(lanes);
-  let i: Type = TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false };
-  let arr: Type = TypeArray { elem: e, view: false };
+  let i: Type = TypeI32(TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false });
+  let arr: Type = TypeArray(TypeArray { elem: e, view: false });
   let v = lane_builtin_verb(name);
   if (v == "reverse" || v == "swap_halves") {
     return [lt];
@@ -699,13 +721,13 @@ pub function lane_builtin_params(name: string): Type[] {
     return [lt, lt];
   }
   if (v == "load_ptr" || v == "load_f32_ptr") {
-    return [TypeI32 { is_char: false, width: -1, unsigned: true, polymorphic: false }];
+    return [TypeI32(TypeI32 { is_char: false, width: -1, unsigned: true, polymorphic: false })];
   }
   if (v == "store") {
-    return [TypeI32 { is_char: false, width: -1, unsigned: true, polymorphic: false }, lt];
+    return [TypeI32(TypeI32 { is_char: false, width: -1, unsigned: true, polymorphic: false }), lt];
   }
   if (v == "pack") {
-    return [TypeLanes { width: 64, kind: LANE_FLOAT }, TypeLanes { width: 64, kind: LANE_FLOAT }];
+    return [TypeLanes(TypeLanes { width: 64, kind: LANE_FLOAT }), TypeLanes(TypeLanes { width: 64, kind: LANE_FLOAT })];
   }
   if (v == "splat") {
     return [e];
@@ -722,10 +744,10 @@ pub function lane_builtin_params(name: string): Type[] {
   }
   if (lanes.kind != LANE_FLOAT) {
     // An integer lane type reads and writes 16 bytes.
-    arr = TypeArray { elem: TypeI32 { is_char: false, width: 8, unsigned: true, polymorphic: false }, view: false };
+    arr = TypeArray(TypeArray { elem: TypeI32(TypeI32 { is_char: false, width: 8, unsigned: true, polymorphic: false }), view: false });
   }
   if (v == "load_bytes" || v == "with_bytes") {
-    let bytes: Type = TypeArray { elem: TypeI32 { is_char: false, width: 8, unsigned: true, polymorphic: false }, view: false };
+    let bytes: Type = TypeArray(TypeArray { elem: TypeI32(TypeI32 { is_char: false, width: 8, unsigned: true, polymorphic: false }), view: false });
     if (v == "load_bytes") {
       return [bytes, i];
     }
@@ -735,7 +757,7 @@ pub function lane_builtin_params(name: string): Type[] {
     return [arr, i];
   }
   if (v == "load_view") {
-    return [TypeArray { elem: TypeI32 { is_char: false, width: 8, unsigned: true, polymorphic: false }, view: true }, i];
+    return [TypeArray(TypeArray { elem: TypeI32(TypeI32 { is_char: false, width: 8, unsigned: true, polymorphic: false }), view: true }), i];
   }
   if (v == "with") {
     return [arr, i, lt];
@@ -757,17 +779,17 @@ pub function lane_builtin_result(name: string): Type {
   let w = lane_builtin_width(name);
   let v = lane_builtin_verb(name);
   return match (v) {
-    "lane_bits" => TypeI32 { is_char: false, width: w, unsigned: true, polymorphic: false },
-    "store" => TypeVoid { tag: 0 },
-    "bitmask" => TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false },
+    "lane_bits" => TypeI32(TypeI32 { is_char: false, width: w, unsigned: true, polymorphic: false }),
+    "store" => TypeVoid(TypeVoid { tag: 0 }),
+    "bitmask" => TypeI32(TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false }),
     "lane" => lane_elem(lane_builtin_lanes(name)),
-    "with_bytes" => TypeArray { elem: TypeI32 { is_char: false, width: 8, unsigned: true, polymorphic: false }, view: false },
+    "with_bytes" => TypeArray(TypeArray { elem: TypeI32(TypeI32 { is_char: false, width: 8, unsigned: true, polymorphic: false }), view: false }),
     "with" => lane_builtin_params(name)[0],
-    "widen_lo" => TypeLanes { width: w * 2, kind: lane_builtin_kind(name) },
-    "widen_hi" => TypeLanes { width: w * 2, kind: lane_builtin_kind(name) },
-    "narrow" => TypeLanes { width: w / 2, kind: lane_builtin_kind(name) },
-    "narrow_u" => TypeLanes { width: w / 2, kind: LANE_UNSIGNED },
-    _ => lane_builtin_lanes(name),
+    "widen_lo" => TypeLanes(TypeLanes { width: w * 2, kind: lane_builtin_kind(name) }),
+    "widen_hi" => TypeLanes(TypeLanes { width: w * 2, kind: lane_builtin_kind(name) }),
+    "narrow" => TypeLanes(TypeLanes { width: w / 2, kind: lane_builtin_kind(name) }),
+    "narrow_u" => TypeLanes(TypeLanes { width: w / 2, kind: LANE_UNSIGNED }),
+    _ => TypeLanes(lane_builtin_lanes(name)),
   };
 }
 
@@ -957,14 +979,14 @@ pub function mixed_integer_join(left: Type, right: Type): Type {
     if let TypeI32(b) = right {
       if (fixed_integer(a) && fixed_integer(b) && a.unsigned != b.unsigned) {
         let width = signed_join_width(a, b);
-        let target: Type = TypeI32 { is_char: false, width: width, unsigned: false, polymorphic: false };
+        let target: Type = TypeI32(TypeI32 { is_char: false, width: width, unsigned: false, polymorphic: false });
         if (fits_signed_join(a, left, width, target) && fits_signed_join(b, right, width, target)) {
           return target;
         }
       }
     }
   }
-  return TypeUnknown { reason: "integer operands have no lossless common type" };
+  return TypeUnknown(TypeUnknown { reason: "integer operands have no lossless common type" });
 }
 
 function fixed_integer(t: TypeI32): boolean {

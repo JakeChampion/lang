@@ -39,6 +39,7 @@ A block whose poison is gone was written after its release, and the eviction rep
 A raw read through a dangling pointer gets the poison pattern, not the bytes the block held.
 The read reports `fern-sanitizer: use-after-free (a released block was read)` with exit 124 first: the release marks the words of the block in the shadow map, and the eviction clears them ([SANITIZER-AUDIT.md](SANITIZER-AUDIT.md)).
 At exit the leak report runs the same check over every block still in the queue, so `-quarantine 0` reports a write after free too.
+On x86-64 and arm64 the shadow map gives the same report at a raw store to a block in the queue. The eviction and exit checks find the writes that have no store check: `__memcpy`, `__memset`, and a raw store on wasm.
 
 A large block, 512 KiB and up, returns to the large free list through the same path.
 A raw block below three words cannot carry the link. It stays out of the queue, as every released block did before.
@@ -90,9 +91,10 @@ A released block holds its box of 88 bytes. It also holds its redzone of 16 byte
 
 `TestSelfHostQuarantinePolicy` runs on both targets:
 
-- `write-after-free`: a raw block is released and then written. The next 40000 releases under `-quarantine 1M` evict it, and the run exits 124 with the report. The release build prints `survived`.
+- `write-after-free`: a raw block is released and then written by a `__memset`. The next 40000 releases under `-quarantine 1M` evict it, and the run exits 124 with the report. The release build prints `survived`.
 - `payload-write-after-free`: the same, with the write at byte 40 of the block, in its payload. The run exits 124 with the report, and the release build prints `survived`.
-- `write-after-free-at-exit`: a raw block is released and written, and the program exits with the block still in the queue. Under `-sanitize` and under `-sanitize -quarantine 0` the run exits 124 with the report. The release build prints `survived`.
+- `write-after-free-at-the-store`: a raw store of each width to a released block. The stores include the first word, the last byte, an index that is not a constant and a scaled index. The run exits 124 with the report before the program prints. The release build prints `survived`.
+- `write-after-free-at-exit`: a raw block is released and written by a `__memset`, and the program exits with the block still in the queue. Under `-sanitize` and under `-sanitize -quarantine 0` the run exits 124 with the report. The release build prints `survived`.
 - `payload-read-after-free`: a raw block holds 7 at byte 40 and is released, and the program reads that byte back. Under `-sanitize` it reads 206, the low byte of the poison pattern. The release build reads 7.
 - `placement`: 16 blocks of one class are released and taken again 32 times. The release build takes the last released block first on all 32 rounds. The `-harden` build did so on 4 rounds on x86-64 and 2 on arm64 in one run, and the test requires fewer than 32.
 - `guard-page`: 70 one-MiB raw blocks come from the bump. Under `-harden` a read one byte past the 64th block faults, and the same read past the 63rd and the 65th does not. The release build reads past the 64th.

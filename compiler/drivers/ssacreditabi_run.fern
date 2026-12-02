@@ -37,7 +37,7 @@ function widened_records(sub: ircore.Sub): semrecords.Record[] {
     for field in record.fields {
       let ty = field.ty;
       if let typeinfo.TypeI32(n) = ty {
-        ty = typeinfo.TypeI32 { ...n, width: 64 };
+        ty = typeinfo.TypeI32(typeinfo.TypeI32 { ...n, width: 64 });
       }
       fields = fields.append(semrecords.Field { ...field, ty: ty });
     }
@@ -834,10 +834,10 @@ function assertion_checks(target: string): void {
   assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, modes: [1, 2] }] }, "assertion", false, "two scalar", 215);
   assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, result: c.params[0] }] }, "assertion", false, "void result", 216);
   assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, params: [c.params[1], c.params[0]] }] }, "assertion", false, "boolean", 217);
-  let reference: typeinfo.Type = typeinfo.TypeArray { elem: c.params[1], view: false };
+  let reference: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: c.params[1], view: false });
   assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, params: [c.params[0], reference] }] }, "assertion", false, "signed i32", 218);
   if let typeinfo.TypeI32(i) = c.params[1] {
-    let wrong: typeinfo.Type[] = [typeinfo.TypeI32 { ...i, width: 64 }, typeinfo.TypeI32 { ...i, unsigned: true }, typeinfo.TypeI32 { ...i, is_char: true }, typeinfo.TypeI32 { ...i, polymorphic: true }];
+    let wrong: typeinfo.Type[] = [typeinfo.TypeI32(typeinfo.TypeI32 { ...i, width: 64 }), typeinfo.TypeI32(typeinfo.TypeI32 { ...i, unsigned: true }), typeinfo.TypeI32(typeinfo.TypeI32 { ...i, is_char: true }), typeinfo.TypeI32(typeinfo.TypeI32 { ...i, polymorphic: true })];
     for t in wrong {
       assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, params: [c.params[0], t] }] }, "assertion", false, "signed i32", 219);
     }

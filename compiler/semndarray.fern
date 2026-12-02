@@ -158,8 +158,8 @@ function closure_factor(f: ssasem.Func, v: i32, funcs: ssasem.Func[], index: uti
 }
 
 function kernel_contract(): ssasem.Contract {
-  let t: typeinfo.Type = typeinfo.TypeFloat { width: 64, polymorphic: false };
-  let a: typeinfo.Type = typeinfo.TypeArray { elem: t, view: false };
+  let t: typeinfo.Type = typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false });
+  let a: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: t, view: false });
   return ssasem.Contract { name: "__scale_f64", params: [a, t], modes: [ssasem.borrow_mode(), ssasem.value_mode()], result: a };
 }
 
@@ -313,7 +313,7 @@ function outer_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index:
   let ctor = from_flat_contract(funcs, index, trusted, usable, f.values[ins.result]);
   let dims = shape_type();
   let join = metadata_helper(funcs, index, trusted, usable, "ndarray__join", [dims, dims], dims);
-  let check = metadata_helper(funcs, index, trusted, usable, "ndarray__check_shape", [dims], typeinfo.TypeVoid { tag: 0 });
+  let check = metadata_helper(funcs, index, trusted, usable, "ndarray__check_shape", [dims], typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 }));
   if (ctor < 0 || join < 0 || check < 0) {
     return no_plan(semarrayreport.kernel_constructor_unavailable());
   }
@@ -370,7 +370,7 @@ function site_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index: 
 }
 
 function shape_type(): typeinfo.Type {
-  return typeinfo.TypeArray { elem: typeinfo.TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false }, view: false };
+  return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeI32(typeinfo.TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false }), view: false });
 }
 
 struct Emitted { values: typeinfo.Type[], insts: ssa.SInst[], calls: ssasem.Contract[] }
@@ -392,7 +392,7 @@ function outer_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], va
   let data = kernel_contract().result;
   let dims = shape_type();
   let contract = ssasem.Contract { name: "__outer_mul_f64", params: [data, data], modes: [ssasem.borrow_mode(), ssasem.borrow_mode()], result: data };
-  values = values.append(data).append(data).append(dims).append(dims).append(dims).append(typeinfo.TypeVoid { tag: 0 }).append(data);
+  values = values.append(data).append(data).append(dims).append(dims).append(dims).append(typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 })).append(data);
   insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: n, args: [ins.args[0]], imm: 0, str: "data", counted: false });
   insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: n + 1, args: [ins.args[1]], imm: 0, str: "data", counted: false });
   insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: n + 2, args: [ins.args[0]], imm: 1, str: "shape", counted: false });
