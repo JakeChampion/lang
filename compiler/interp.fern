@@ -1290,6 +1290,9 @@ function arg_spellings(ref: parser.TypeRef): string[] {
 }
 
 function (t: TypeTable) ref_of(spelling: string): parser.TypeRef {
+  if (parser.plain_type_spelling(spelling)) {
+    return parser.parse_type_ref(spelling);
+  }
   let i = t.index.find(spelling);
   return if (i >= 0) { t.refs[i] } else { parser.parse_type_ref(spelling) };
 }
@@ -7079,10 +7082,19 @@ function bound_type_spelling(spelling: string, env: Env): string {
 // Children already have a parsed type. Keep the original spelling at the
 // outermost level, where the caller can observe its spelling directly.
 function bound_ref_spelling(ref: parser.TypeRef, original: string, env: Env): string {
-  let base = ref.base;
-  match (type_binding(base, env)) {
+  let base = bound_base(ref, env);
+  if (ref.args.len() == 0 && base == ref.base) {
+    return if (original.len() > 0) { original } else { parser.render_type_ref(ref) };
+  }
+  return parser.render_type_ref(parser.TypeRef { ...ref, base: base, args: bound_args(ref.args, env) });
+}
+
+// What `ref.base` names in `env`: the bound type, the value of a constant
+// that a bare name binds, or the base itself.
+function bound_base(ref: parser.TypeRef, env: Env): string {
+  match (type_binding(ref.base, env)) {
     VType(tv) => {
-      base = tv.name;
+      return tv.name;
     },
     VInt(iv) => {
       if (ref.args.len() == 0) {
@@ -7091,18 +7103,21 @@ function bound_ref_spelling(ref: parser.TypeRef, original: string, env: Env): st
     },
     _ => {}
   }
-  if (ref.args.len() == 0 && base == ref.base) {
-    return if (original.len() > 0) { original } else { parser.render_type_ref(ref) };
-  }
-  let args: parser.TypeRef[] = [];
-  for a in ref.args {
+  return ref.base;
+}
+
+// The type arguments `args` with the names that `env` binds replaced, as
+// parsed types that render as bound_ref_spelling spells them.
+function bound_args(args: parser.TypeRef[], env: Env): parser.TypeRef[] {
+  let out: parser.TypeRef[] = [];
+  for a in args {
     if (!env.tynames && a.args.len() == 0 && (a.array_depth > 0 || env.funcs.runtime_names.chain(a.base) < 0)) {
-      args = args.append(a);
+      out = out.append(a);
     } else {
-      args = args.append(parser.parse_type_ref(bound_ref_spelling(a, "", env)));
+      out = out.append(parser.TypeRef { ...a, base: bound_base(a, env), args: bound_args(a.args, env) });
     }
   }
-  return parser.render_type_ref(parser.TypeRef { ...ref, base: base, args: args });
+  return out;
 }
 
 function eval_expr_index(x: ast.ExprIndex, own env: Env): ExprResult {
@@ -11477,7 +11492,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolea
                   first += 1;
                 }
                 if (first < count) {
-                  let r = parser.parse_type_ref(bound_type_spelling(env.static_type_of(m.scrutinee), env));
+                  let r = env.funcs.types.ref_of(bound_type_spelling(env.static_type_of(m.scrutinee), env));
                   let simple = parser.derive_simple_name(pv.type_name);
                   let owner = r.base;
                   if (simple.len() < pv.type_name.len()) {
