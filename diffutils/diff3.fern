@@ -809,16 +809,17 @@ function output_merge(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i
     }
     let copy = b.lo[FILE0] - read - 1;
     read += copy;
+    let start = pos;
     for _ in 0..copy {
       let end = __memchr_bytes(src, 10, pos);
       if (end < 0) {
-        flush_source(o, src, pos, src.len());
+        flush_source(o, src, start, src.len());
         flush(o);
         fatal("input file shrank");
       }
-      flush_source(o, src, pos, end + 1);
       pos = end + 1;
     }
+    flush_source(o, src, start, pos);
     if (take.1) {
       conflicts = true;
       if (kind == DIFF_ALL) {
@@ -856,9 +857,15 @@ function output_merge(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i
 }
 
 function flush_source(o: Out, src: u8[], from: i32, to: i32): void {
-  buf_push_bytes_range(o.buf, src, from, to);
-  if (buf_len(o.buf) >= 65536) {
-    flush(o);
+  let at = from;
+  while (at < to) {
+    let room = 65536 - buf_len(o.buf);
+    let count = if (to - at < room) { to - at } else { room };
+    buf_push_bytes_range(o.buf, src, at, at + count);
+    at += count;
+    if (count == room) {
+      flush(o);
+    }
   }
 }
 
