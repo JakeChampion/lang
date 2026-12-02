@@ -1654,8 +1654,8 @@ function search_inverted_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: 
 
 // The counts of -U: of the matches. With -v, ripgrep 14.1.0 counts none.
 function multi_counted(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boolean): Counted {
-  let n = Counted { n: 0, lines: 0, binary: false, offset: s.offset, upto: s.end, matches: 0 };
-  if (p.invert) {
+  let n = Counted { n: 0, lines: 0, binary: s.quit && s.offset >= 0, offset: s.offset, upto: s.end, matches: 0 };
+  if (n.binary || p.invert) {
     return n;
   }
   let ms = text_matches(re, s);
