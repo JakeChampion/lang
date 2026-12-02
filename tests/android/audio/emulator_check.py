@@ -14,6 +14,7 @@ build, APK identity and per-stream playback readings, and before/after battery a
 These snapshots record what the selected device reports during this check.
 """
 
+from contextlib import ExitStack
 import hashlib
 import json
 from pathlib import Path
@@ -105,23 +106,25 @@ def main(apk, out):
     adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
     adb("logcat", "-c")
     capture_device_state(directory, "before")
-    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
     log = ""
-    deadline = time.time() + 40
-    while time.time() < deadline:
-        log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F")
-        if all(p.search(log) for p in LINES):
-            break
-        time.sleep(0.5)
-    record["playback"] = playback_readings(log)
-    (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
-    capture_device_state(directory, "after")
-    with open(f"{out}/logcat.txt", "w") as f:
-        f.write(log)
+    with ExitStack() as cleanup:
+        cleanup.callback(adb, "shell", "am", "force-stop", PACKAGE)
+        cleanup.callback(capture_device_state, directory, "after")
+        try:
+            adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
+            deadline = time.monotonic() + 40
+            while time.monotonic() < deadline:
+                log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F")
+                if all(p.search(log) for p in LINES):
+                    break
+                time.sleep(0.5)
+        finally:
+            (directory / "logcat.txt").write_text(log)
+            record["playback"] = playback_readings(log)
+            (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     print("\n".join(line for line in log.splitlines() if "audiotest" in line), flush=True)
     failures = [f"no line matching {p.pattern!r}" for p in LINES if not p.search(log)]
     failures += ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
-    adb("shell", "am", "force-stop", PACKAGE)
     for f in failures:
         print("FAIL " + f, flush=True)
     if failures:

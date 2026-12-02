@@ -79,6 +79,37 @@ class DeviceState(unittest.TestCase):
                 self.assertLessEqual(snapshot["battery"]["host_end_ns"], snapshot["thermalservice"]["host_start_ns"])
 
 
+class PlaybackCleanup(unittest.TestCase):
+    def test_interrupted_logcat_preserves_evidence_and_allows_retry(self):
+        logs = iter(["first audio reading", subprocess.CalledProcessError(1, "adb"), "complete"])
+        lifecycle = []
+
+        def fake_adb(*args):
+            if args[:2] == ("shell", "am"):
+                lifecycle.append(args[2])
+            if args[:2] == ("logcat", "-d"):
+                reading = next(logs)
+                if isinstance(reading, Exception):
+                    raise reading
+                return reading
+            return ""
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", fake_adb), \
+                patch.object(audio.time, "sleep"), patch.object(audio, "LINES", (re.compile("complete"),)):
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
+            apk.write_bytes(b"apk")
+            with self.assertRaises(subprocess.CalledProcessError):
+                audio.main(apk, directory)
+            self.assertEqual((directory / "logcat.txt").read_text(), "first audio reading")
+            self.assertTrue((directory / "device-after.json").is_file())
+            self.assertEqual(lifecycle, ["start", "force-stop"])
+
+            audio.main(apk, directory)
+            self.assertEqual((directory / "logcat.txt").read_text(), "complete")
+            self.assertEqual(lifecycle, ["start", "force-stop", "start", "force-stop"])
+
+
 class TimestampDiagnostics(unittest.TestCase):
     def test_partial_playback_readings(self):
         log = "\n".join("W/fern (123): audiotest: " + diagnostic for diagnostic in (
