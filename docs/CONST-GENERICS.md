@@ -233,12 +233,12 @@ places each compiler has to change.
   methods (#13786). The gates are the conformance cases
   `const_param_enums_impls` and `const_param_receiver_names` on every engine.
 
-- **CG1d (done).** A const parameter on a type alias and a trait:
-  `type Slot[const N: i32] = Ring[N, i32] | Gone`, `trait Fixed[const N: i32]`.
-  A bound and an impl write an argument for it: `F: Fixed[4]`,
-  `impl Fixed[8] for Box`. A default method of the trait reads N as the
-  impl's argument. A member literal of a union alias takes its type
-  arguments from the expected alias instance (#13784). The gate is the
+- **CG1d (done).** A const parameter on an enum and a trait:
+  `enum Slot[const N: i32] { Ring(Ring[N, i32]), Gone(Gone) }`,
+  `trait Fixed[const N: i32]`. A bound and an impl write an argument for it:
+  `F: Fixed[4]`, `impl Fixed[8] for Box`. A default method of the trait reads
+  N as the impl's argument. The struct literal in a variant takes its type
+  arguments from the expected enum instance (#13784). The gate is the
   conformance case `const_param_aliases_traits` on every engine.
 
 - **CG2 (done).** `Vec[N, T]` as the second spelling of the lane types, and

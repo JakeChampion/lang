@@ -623,9 +623,7 @@ function type_text(s: checker.Scope, name: string): string {
     }
   }
   if let Some(u) = checker.enum_sig(s, name) {
-    if (u.is_enum) {
-      return enum_text(s, u);
-    }
+    return enum_text(s, u);
   }
   return "";
 }
@@ -633,9 +631,7 @@ function type_text(s: checker.Scope, name: string): string {
 pub function enum_qualifier(s: checker.Scope, fa: ast.ExprFieldAccess): string {
   if let ast.ExprIdent(q) = fa.obj {
     if let Some(u) = checker.enum_sig(s, q.name) {
-      if (u.is_enum) {
-        return q.name;
-      }
+      return q.name;
     }
   }
   return "";

@@ -1,0 +1,1 @@
+a "type" declaration is not part of Fern: declare an enum, for example "enum Shape { Circle(Circle), Square(Square) }"

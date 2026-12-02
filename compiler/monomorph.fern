@@ -2262,9 +2262,9 @@ function ms_lambda(lm: ast.ExprLambda, dest: string, env: parser.MEnv, gstructs:
 }
 
 // member_lit_dest is the type of a literal of the struct `name` whose
-// destination is an instance of a union that has `name` as a member:
+// destination is an instance of an enum whose variant `name` carries it:
 // `P[string]` for `P { ... }` with the destination `U[string]` or
-// `U__string`, where `type U[T] = P[T] | Q`.
+// `U__string`, where `enum U[T] { P(P[T]), Q(Q) }`.
 function member_lit_dest(dest: string, name: string, funcs: parser.MFns): string {
   for ed in funcs.enums {
     if (ed.type_params.len() == 0) {
@@ -4614,7 +4614,7 @@ pub function monomorphize_enums(mod: parser.Module): parser.Module {
           cl_structs = cl_structs.append(ast.StructDecl { name: util.mangled(vn0, key), fields: nf, type_params: [], const_params: [], derives: vs.derives, line: vs.line, col: vs.col, enum_owner: mname, must_consume: vs.must_consume, secret: vs.secret, value_type: vs.value_type, variant_field_names: vs.variant_field_names, is_pub: true, is_package: false, opaque: vs.opaque, module: vs.module });
         }
       }
-      cl_enums = cl_enums.append(parser.EnumDecl { name: mname, variant_names: nvn, type_params: [], const_params: [], line: ed.line, col: ed.col, must_consume: ed.must_consume, try_marker: ed.try_marker, is_pub: true, is_package: false, module: ed.module, instance: ed.name + "[" + parser.subst_ty_join(cts, ",", [], []) + "]", visible_from: ed.visible_from, from_union: ed.from_union });
+      cl_enums = cl_enums.append(parser.EnumDecl { name: mname, variant_names: nvn, type_params: [], const_params: [], line: ed.line, col: ed.col, must_consume: ed.must_consume, try_marker: ed.try_marker, is_pub: true, is_package: false, module: ed.module, instance: ed.name + "[" + parser.subst_ty_join(cts, ",", [], []) + "]", visible_from: ed.visible_from });
       for mi in 0..mod.funcs.len() {
         let mm = mod.funcs[mi];
         if (mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base) {

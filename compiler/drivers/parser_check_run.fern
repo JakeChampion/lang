@@ -23,8 +23,8 @@ function main(): i32 {
   r = r.it("slice expressions", check_slice_expressions);
   r = r.it("module functions", check_module_functions);
   r = r.it("struct declarations", check_struct_declarations);
+  r = r.it("a type declaration is refused", check_type_decl_refused);
   r = r.it("struct literals", check_struct_literals);
-  r = r.it("type aliases", check_type_aliases);
   r = r.it("match statements", check_match_statements);
   r = r.it("let-else in a value branch", check_let_else_value_tail);
   r = r.it("let-else in a lambda body", check_let_else_lambda_tail);
@@ -636,6 +636,26 @@ function check_struct_declarations(): test.TestOutcome {
   return test.pass();
 }
 
+function check_type_decl_refused(): test.TestOutcome {
+  let m = parser.parse_module(lexer.tokenize("struct A { x: i32 }\npub type U = A | A;\nfunction main(): i32 { return 0; }"));
+  let faults = 0;
+  for st in m.top_stmts {
+    if let ast.StmtUnknown(u) = st {
+      if (u.fault.code != "P001" || u.fault.message != parser.TYPE_DECL_GONE || u.line != 2 || u.col != 5) {
+        return test.fail("the refusal is not P001 at 2:5 with parser.TYPE_DECL_GONE");
+      }
+      faults += 1;
+    }
+  }
+  if (faults != 1) {
+    return test.fail("want one fault for the type declaration");
+  }
+  if (m.funcs.len() != 1 || m.funcs[0].name != "main" || m.structs.len() != 1) {
+    return test.fail("the parse does not resume at the next declaration");
+  }
+  return test.pass();
+}
+
 function check_struct_literals(): test.TestOutcome {
   let srcL = "let p = Point { x: 3, y: 4 }; return 0;";
   let progL = parser.parse_program(lexer.tokenize(srcL));
@@ -737,104 +757,6 @@ function check_struct_literals(): test.TestOutcome {
     _ => {
       return test.fail("unexpected variant of progCh[0]");
     }
-  }
-
-  return test.pass();
-}
-
-function check_type_aliases(): test.TestOutcome {
-  let srcTy = "pub type Shape = Circle | Square | Triangle; pub type Cell = Empty | Wall; struct Circle { r: i32 } function main(): i32 { return 0; }";
-  let modTy = parser.parse_module(lexer.tokenize(srcTy));
-  if (modTy.aliases.len() != 2) {
-    return test.fail("modTy.aliases.len() != 2");
-  }
-  if (modTy.aliases[0].name != "Shape") {
-    return test.fail("modTy.aliases[0].name != \"Shape\"");
-  }
-  if (modTy.aliases[0].variants.len() != 3) {
-    return test.fail("modTy.aliases[0].variants.len() != 3");
-  }
-  if (modTy.aliases[0].variants[0] != "Circle") {
-    return test.fail("modTy.aliases[0].variants[0] != \"Circle\"");
-  }
-  if (modTy.aliases[0].variants[1] != "Square") {
-    return test.fail("modTy.aliases[0].variants[1] != \"Square\"");
-  }
-  if (modTy.aliases[0].variants[2] != "Triangle") {
-    return test.fail("modTy.aliases[0].variants[2] != \"Triangle\"");
-  }
-  if (modTy.aliases[1].name != "Cell") {
-    return test.fail("modTy.aliases[1].name != \"Cell\"");
-  }
-  if (modTy.aliases[1].variants.len() != 2) {
-    return test.fail("modTy.aliases[1].variants.len() != 2");
-  }
-  if (modTy.aliases[1].variants[0] != "Empty") {
-    return test.fail("modTy.aliases[1].variants[0] != \"Empty\"");
-  }
-  if (modTy.aliases[1].variants[1] != "Wall") {
-    return test.fail("modTy.aliases[1].variants[1] != \"Wall\"");
-  }
-  if (modTy.structs.len() != 1) {
-    return test.fail("modTy.structs.len() != 1");
-  }
-  if (modTy.structs[0].name != "Circle") {
-    return test.fail("modTy.structs[0].name != \"Circle\"");
-  }
-  if (modTy.funcs.len() != 1) {
-    return test.fail("modTy.funcs.len() != 1");
-  }
-  if (modTy.funcs[0].name != "main") {
-    return test.fail("modTy.funcs[0].name != \"main\"");
-  }
-  let srcGen = "struct Leaf[T] { v: T } struct Lit { v: i32 } type Tree[T] = Leaf[T] | Lit; type Slot = Leaf[i32] | Lit; function main(): i32 { return 0; }";
-  let modGen = parser.parse_module(lexer.tokenize(srcGen));
-  if (modGen.aliases.len() != 0 || modGen.enums.len() != 2) {
-    return test.fail("modGen.aliases.len() != 0 || modGen.enums.len() != 2");
-  }
-  if (modGen.enums[0].name != "Tree" || modGen.enums[0].type_params.len() != 1 || modGen.enums[0].type_params[0] != "0_T") {
-    return test.fail("modGen.enums[0].name != \"Tree\" || modGen.enums[0].type_params.len() != 1 || modGen.enums[0].type_params[0] != \"0_T\"");
-  }
-  if (modGen.enums[0].variant_names.len() != 2 || modGen.enums[0].variant_names[0] != "Leaf" || modGen.enums[0].variant_names[1] != "Lit") {
-    return test.fail("modGen.enums[0].variant_names.len() != 2 || modGen.enums[0].variant_names[0] != \"Leaf\" || modGen.enums[0].variant_names[1] != \"Lit\"");
-  }
-  let leaf_payload = "";
-  let lit_payload = "";
-  let slot_payload = "";
-  for sd in modGen.structs {
-    if (sd.enum_owner == "Tree" && sd.name == "Leaf") {
-      leaf_payload = sd.fields[0].type_name;
-    }
-    if (sd.enum_owner == "Tree" && sd.name == "Lit") {
-      lit_payload = sd.fields[0].type_name;
-    }
-    if (sd.enum_owner == "Slot" && sd.name == "Leaf") {
-      slot_payload = sd.fields[0].type_name;
-    }
-  }
-  if (leaf_payload != "Leaf[0_T]" || lit_payload != "Lit" || slot_payload != "Leaf[i32]") {
-    return test.fail("leaf_payload != \"Leaf[0_T]\" || lit_payload != \"Lit\" || slot_payload != \"Leaf[i32]\"");
-  }
-  if (modGen.enums[1].name != "Slot" || modGen.enums[1].type_params.len() != 0) {
-    return test.fail("modGen.enums[1].name != \"Slot\" || modGen.enums[1].type_params.len() != 0");
-  }
-  let fmtGen = parser.parse_module_verbatim(lexer.tokenize(srcGen)).pmod;
-  if (fmtGen.aliases.len() != 2 || fmtGen.enums.len() != 0) {
-    return test.fail("fmtGen.aliases.len() != 2 || fmtGen.enums.len() != 0");
-  }
-  if (fmtGen.aliases[0].type_params.len() != 1 || fmtGen.aliases[0].type_params[0] != "T") {
-    return test.fail("fmtGen.aliases[0].type_params.len() != 1 || fmtGen.aliases[0].type_params[0] != \"T\"");
-  }
-  if (fmtGen.aliases[0].variant_args.len() != 2 || fmtGen.aliases[0].variant_args[0].join(", ") != "T" || fmtGen.aliases[0].variant_args[1].join(", ") != "") {
-    return test.fail("fmtGen.aliases[0].variant_args.len() != 2 || fmtGen.aliases[0].variant_args[0].join(\", \") != \"T\" || fmtGen.aliases[0].variant_args[1].join(\", \") != \"\"");
-  }
-  if (fmtGen.aliases[1].variant_args[0].join(", ") != "i32") {
-    return test.fail("fmtGen.aliases[1].variant_args[0].join(\", \") != \"i32\"");
-  }
-  let srcBad = "struct Leaf[T] { v: T } struct Lit { v: i32 } type Tree = Leaf | Lit; function main(): i32 { return 0; }";
-  let modBad = parser.parse_module(lexer.tokenize(srcBad));
-  if (modBad.aliases.len() != 1 || modBad.enums.len() != 0) {
-    return test.fail("modBad.aliases.len() != 1 || modBad.enums.len() != 0");
   }
 
   return test.pass();

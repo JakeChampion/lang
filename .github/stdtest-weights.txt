@@ -409,7 +409,6 @@ u64 3
 u64_roots 13
 u8_traits 5
 uint_midpoint 2
-unions_migrated 3
 url 45
 utf8 4
 utf8_lanes 5

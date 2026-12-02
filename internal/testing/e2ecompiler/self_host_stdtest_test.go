@@ -760,7 +760,6 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"set_eq", langSrcAbs(t, "tests/stdlib/set_eq_test.fern"), ""},
 		{"string_count_and_dir_listing", langSrcAbs(t, "tests/stdlib/string_count_and_dir_listing_test.fern"), ""},
 		{"timing", langSrcAbs(t, "tests/stdlib/timing_test.fern"), ""},
-		{"unions_migrated", langSrcAbs(t, "tests/stdlib/unions_migrated_test.fern"), ""},
 		{"math", langSrcAbs(t, "tests/stdlib/math_test.fern"), ""},
 		{"path", langSrcAbs(t, "tests/stdlib/path_test.fern"), ""},
 		{"hex", langSrcAbs(t, "tests/stdlib/hex_test.fern"), ""},

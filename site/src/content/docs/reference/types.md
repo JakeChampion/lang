@@ -1,6 +1,6 @@
 ---
 title: Type system
-description: Built-in types, integer arithmetic, strings, arrays, generics, unions, Cell, Option and Result.
+description: Built-in types, integer arithmetic, strings, arrays, generics, Cell, Option and Result.
 sidebar:
   order: 2
 ---
@@ -344,7 +344,7 @@ distinct instantiation before codegen, so there's no runtime cost.
 
 A function's type parameter can carry a **trait bound** (`[T: Display]`)
 to constrain it to types implementing a trait — see [Traits](../traits/).
-A struct, enum or union declaration cannot: a bound belongs on the
+A struct or enum declaration cannot: a bound belongs on the
 `impl[T: Display] … for Pair[T]` that needs it.
 
 A method's receiver introduces the type parameters that its type names,
@@ -354,14 +354,15 @@ the element of an array receiver, write the element as a group:
 `function (xs: (T: Display)[]) join(): string`. The method's own `[...]`
 declares only the type parameters that the receiver does not name.
 
-## Union types
+## Sums of structs
 
-A union is a closed sum over struct types:
+An enum variant can carry a struct of the same name. That is how to write a
+closed sum over struct types:
 
 ```fern
 struct Add { l: i32, r: i32 }
 struct Mul { l: i32, r: i32 }
-type Expr = Add | Mul;
+enum Expr { Add(Add), Mul(Mul) }
 
 function eval(e: Expr): i32 {
     match (e) {
@@ -371,32 +372,10 @@ function eval(e: Expr): i32 {
 }
 ```
 
-A struct value converts to the union implicitly (`eval(Add { l: 1, r: 2 })`),
-and each match arm names a member struct. A union lists at least two
-structs; `type` declares nothing else, so there is no single-type alias.
-
-Unions can be generic, and a member can be named explicitly with
-`Union.Member(value)` when the implicit conversion has nothing to go by:
-
-```fern
-struct Leaf[T] { v: T }
-struct Pair[T] { a: T, b: T }
-type Tree[T] = Leaf[T] | Pair[T];
-
-function sum(t: Tree[i32]): i32 {
-    match (t) {
-        Leaf(l) => { return l.v; },
-        Pair(p) => { return p.a + p.b; },
-    }
-}
-
-let a: Tree[i32] = Tree.Leaf(Leaf[i32] { v: 4 });
-let b: Tree[i32] = Pair[i32] { a: 5, b: 6 };
-```
-
-The checker desugars unions to synthetic enums with one variant per
-member; everything downstream (IR / codegen) treats them as
-ordinary enums.
+A struct value does not convert to the enum. Build the variant:
+`eval(Add(Add { l: 1, r: 2 }))`. The arm `Add(a)` binds the struct. A
+generic enum carries a generic struct the same way:
+`enum Tree[T] { Leaf(Leaf[T]), Pair(Pair[T]) }`.
 
 ## Shared mutable state — `Cell[T]`
 

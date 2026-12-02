@@ -71,10 +71,6 @@ function main(): i32 { if (isdir(".")) { return 0; } return ((x: i32): i32 => { 
 		{"generic-empty-literal-and-fn-value", `function fold[T](n: i32, acc: T, visit: (i32, T) => T): T { return visit(n, acc); }
 function add(n: i32, acc: i32[]): i32[] { return acc.append(n); }
 function main(): i32 { let t = 0; for u in fold(3, [], add) { t = t + u; } return t; }`, 0},
-		{"union-variant-reassign", `struct Circle { r: i32 }
-struct Square { s: i32 }
-type Shape = Circle | Square;
-function main(): i32 { let sh: Shape = Circle { r: 1 }; sh = Square { s: 2 }; return 0; }`, 0},
 		{"written-type-arg-under-try", `struct Item { name: string }
 enum E { Bad }
 function get[T](x: i32): Result[T, E] { return Err(E.Bad); }

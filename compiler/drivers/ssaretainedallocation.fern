@@ -162,7 +162,7 @@ function selected_uniqueness(arm: boolean): void {
   selected_parameter(arm, "enum Choice { Full(i32), Empty } ", "Choice");
   selected_parameter(arm, "enum Box[T] { Full(T), Empty } ", "Box[i32]");
   selected_parameter(arm, "enum Box[T] { Full(T), Empty } ", "Box[string]");
-  selected_parameter(arm, "struct Left { n: i32, text: string } struct Right { flag: boolean } type Choice = Left | Right; ", "Choice");
+  selected_parameter(arm, "struct Left { n: i32, text: string } struct Right { flag: boolean } enum Choice { Left(Left), Right(Right) } ", "Choice");
 }
 
 function selected_parameter(arm: boolean, prelude: string, parameter: string): void {

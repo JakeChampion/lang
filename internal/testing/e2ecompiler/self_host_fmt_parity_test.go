@@ -155,8 +155,6 @@ pub use "./x".{y}; // reexport
 const A: i32 = 1; // about A
 const B: i32 = 2;
 
-type S = P | Q; // about S
-
 struct P { x: i32 } // about P
 struct Q { x: i32 }
 
@@ -765,7 +763,6 @@ function main(): i32 { return plain(1) + pattern(Half(2), 4); }
 `},
 	{"pub-package", `pub(package) struct S { n: i32 }
 pub(package) enum E { A, B }
-pub(package) type T = S | S;
 pub(package) function helper(n: i32): i32 { return n + 1; }
 pub function api(n: i32): i32 { return helper(n); }
 function main(): i32 { return api(1); }
@@ -1277,10 +1274,6 @@ struct Shut { y: i32 }
 pub enum Colour { Red, Green }
 
 enum Hidden { On, Off }
-
-pub type Either = Open | Shut;
-
-type Private = Open | Shut;
 
 pub function use_them(o: Open, c: Colour): i32 {
 return o.x;
@@ -2096,23 +2089,6 @@ function main(): i32 {
   return g(a,
     a == 1
       || t == 2) + s.len() + u;
-}
-`},
-	{"union-written-across-lines", `struct A { n: i32 }
-struct B { n: i32 }
-struct C { n: i32 }
-struct D { n: i32 }
-pub type Lead = A | B
-  | C | D;
-type Trail = A | B |
-  C |
-  D;
-type Flat = A | B | C;
-function main(): i32 {
-  let l: Lead = C { n: 1 };
-  let t: Trail = D { n: 2 };
-  let f: Flat = A { n: 3 };
-  return 0;
 }
 `},
 	{"list-interior-comments", `struct S { a: i32, b: i32 }

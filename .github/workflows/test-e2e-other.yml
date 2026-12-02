@@ -30,7 +30,7 @@ name: Test e2e other
 #     dependent (TestF32F64MixRejected, TestI64ImplicitWidening
 #     Accepted, TestMixedSignednessRejected, TestPolymorphicLiteral
 #     I32Overflow, TestSubI32LiteralOverflow, TestU32SignedMix
-#     Rejected, TestUnionUnknownMemberErrors).
+#     Rejected).
 #   - the wasm-component interop tests without a dedicated prefix
 #     (TestExternVariant*, TestCmdLang*, TestComponent*, …). These
 #     need wasmtime + wasm-tools + the WASI adapter (setup-fern's

@@ -1,0 +1,10 @@
+// A `type` declaration is not part of the language. An enum declares a sum
+// type.
+struct Circle { r: i32 }
+struct Square { s: i32 }
+
+type Shape = Circle | Square;
+
+function main(): i32 {
+  return 0;
+}

@@ -48,7 +48,6 @@ live until the wider campaign cuts over.
 | Fern file                                  | Original                                                                                                              |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
 | `string_prelude_migrated_test.fern`        | `TestInterpScriptStringPrelude` ([#874](https://github.com/JakeChampion/lang/pull/874))                               |
-| `unions_migrated_test.fern`                | `TestInterpScriptUnions` ([#878](https://github.com/JakeChampion/lang/pull/878))                                      |
 | `header_map_migrated_test.fern`            | `TestInterpScriptHeaderMap` ([#880](https://github.com/JakeChampion/lang/pull/880))                                   |
 | `http_request_headers_migrated_test.fern`  | `TestInterpScriptHttpRequestHeaders` ([#882](https://github.com/JakeChampion/lang/pull/882))                          |
 | `http_response_headers_migrated_test.fern` | `TestInterpScriptHttpResponseHeaders` ([#886](https://github.com/JakeChampion/lang/pull/886))                         |

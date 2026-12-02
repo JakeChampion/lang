@@ -1187,12 +1187,12 @@ function qualified_owner(qual: string, name: string, types: TypeDecls): string {
   return variant_owner(name, types);
 }
 
-function variant_of_enum(v: Value, base: string, aliases: parser.TypeAlias[]): boolean {
+function variant_of_enum(v: Value, base: string, sums: EnumVariants[]): boolean {
   if let VStruct(sv) = v {
     if (sv.owner.len() > 0) {
       return sv.owner == base;
     }
-    return is_variant_of_alias_interp(sv.type_name, base, aliases);
+    return is_variant_of_enum(sv.type_name, base, sums);
   }
   return false;
 }
@@ -1205,7 +1205,7 @@ function interp_char_boundary(s: string, i: i32): boolean {
   return icb < 128 || icb >= 192;
 }
 
-pub struct Env { outer: Option[Env], depth: i32, names: string[], values: Value[], types: string[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls, ret: string, try_cleanup: ast.Stmt[], heap: interpheap.Heap, cells: boolean, tynames: boolean, moves: interpheap.MoveKeys }
+pub struct Env { outer: Option[Env], depth: i32, names: string[], values: Value[], types: string[], funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls, ret: string, try_cleanup: ast.Stmt[], heap: interpheap.Heap, cells: boolean, tynames: boolean, moves: interpheap.MoveKeys }
 
 pub struct CallParams { names: string[], types: string[], codes: i32[], result_code: i32 }
 
@@ -1684,16 +1684,16 @@ pub function new_env(heap: interpheap.Heap): Env {
   let vs: Value[] = [];
   let ts: string[] = [];
   let fs: ast.FuncDecl[] = [];
-  let al: parser.TypeAlias[] = [];
+  let al: EnumVariants[] = [];
   let no_structs: ast.StructDecl[] = [];
-  return Env { outer: None, depth: 0, names: ns, values: vs, types: ts, funcs: funcs_of(fs, [], no_structs), aliases: al, type_decls: module_type_decls(no_structs), ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves() };
+  return Env { outer: None, depth: 0, names: ns, values: vs, types: ts, funcs: funcs_of(fs, [], no_structs), sums: al, type_decls: module_type_decls(no_structs), ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves() };
 }
 
-function new_module_env(heap: interpheap.Heap, fs: Funcs, al: parser.TypeAlias[], vd: TypeDecls): Env {
+function new_module_env(heap: interpheap.Heap, fs: Funcs, al: EnumVariants[], vd: TypeDecls): Env {
   let ns: string[] = [];
   let vs: Value[] = [];
   let ts: string[] = [];
-  return Env { outer: None, depth: 0, names: ns, values: vs, types: ts, funcs: fs, aliases: al, type_decls: vd, ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves() };
+  return Env { outer: None, depth: 0, names: ns, values: vs, types: ts, funcs: fs, sums: al, type_decls: vd, ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves() };
 }
 
 function (e: Env) bind(name: string, v: Value): Env {
@@ -6146,10 +6146,10 @@ function eval_unary_as_f32(ov: Value): Value {
   }
 }
 
-function eval_unary_try(ov: Value, aliases: parser.TypeAlias[]): Value {
+function eval_unary_try(ov: Value, sums: EnumVariants[]): Value {
   match (ov) {
     VStruct(sv) => {
-      let at = try_variant_index(sv, aliases);
+      let at = try_variant_index(sv, sums);
       if (at == 0) {
         if (sv.field_values.len() == 0) {
           return v_err("`?` on a payload-less " + sv.type_name);
@@ -6169,9 +6169,9 @@ function eval_unary_try(ov: Value, aliases: parser.TypeAlias[]): Value {
 
 // 0 for the success variant and 1 for the failure variant. A `@try` enum
 // declares its success variant first.
-function try_variant_index(sv: VStruct, aliases: parser.TypeAlias[]): i32 {
+function try_variant_index(sv: VStruct, sums: EnumVariants[]): i32 {
   let owner = util.base_type_name(sv.owner);
-  for a in aliases {
+  for a in sums {
     if (a.name == owner) {
       return util.index_of_str(a.variants, sv.type_name);
     }
@@ -6400,7 +6400,7 @@ function resolve_ident_value(name: string, env: Env): Value {
       let cfd = env.funcs.decls[ci];
       if (cfd.name == name && cfd.receiver_type.len() == 0 && cfd.params.len() == 0 && cfd.is_const) {
         let no_args: Value[] = [];
-        return call_func(env.heap, name, no_args, env.funcs, env.aliases, env.type_decls);
+        return call_func(env.heap, name, no_args, env.funcs, env.sums, env.type_decls);
       }
       ci = env.funcs.after_named(name, ci);
     }
@@ -6480,13 +6480,13 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
   }
   let overload = struct_op_method(b.op, lv);
   if (overload.len() > 0) {
-    return with_env(call_method(env.heap, lv, overload, [rv], env.funcs, env.aliases, env.type_decls), env);
+    return with_env(call_method(env.heap, lv, overload, [rv], env.funcs, env.sums, env.type_decls), env);
   }
   if (ast.is_checked_code(b.code)) {
     return with_env(eval_checked(b.op, lv, rv, checked_operand_type(b, lv)), env);
   }
-  if ((b.code == ast.OP_EQ || b.code == ast.OP_NE) && has_eq_method(lv, env.funcs, env.aliases)) {
-    let e = call_method(env.heap, lv, "eq", [rv], env.funcs, env.aliases, env.type_decls);
+  if ((b.code == ast.OP_EQ || b.code == ast.OP_NE) && has_eq_method(lv, env.funcs, env.sums)) {
+    let e = call_method(env.heap, lv, "eq", [rv], env.funcs, env.sums, env.type_decls);
     if let VBool(eb) = e {
       if (b.code == ast.OP_NE) {
         return with_env(v_bool(!eb.v), env);
@@ -6495,7 +6495,7 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
     return with_env(e, env);
   }
   if (ast.is_order_code(b.code) && orders_by_cmp(lv)) {
-    let c = call_method(env.heap, lv, "cmp", [rv], env.funcs, env.aliases, env.type_decls);
+    let c = call_method(env.heap, lv, "cmp", [rv], env.funcs, env.sums, env.type_decls);
     if (is_err(c)) {
       return with_env(c, env);
     }
@@ -6661,11 +6661,11 @@ function eval_unary_expr(u: ast.ExprUnary, own env: Env): ExprResult {
   }
   if (u.op == "-") {
     if let VStruct(_) = ov {
-      return with_env(call_method(env.heap, ov, "neg", [], env.funcs, env.aliases, env.type_decls), env);
+      return with_env(call_method(env.heap, ov, "neg", [], env.funcs, env.sums, env.type_decls), env);
     }
   }
   if (u.op == "try_") {
-    return with_env(eval_unary_try(ov, env.aliases), env);
+    return with_env(eval_unary_try(ov, env.sums), env);
   }
   // Negate the wide magnitude before conversion to the checked result width.
   return with_env(coerce_int_width(eval_unary(u.op, u.cast, ov), u.ty), env);
@@ -6892,7 +6892,7 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
   }
   if (is_method) {
     env.heap.call_at.set((c.line, c.col));
-    return with_env(call_method_targs(env.heap, unsafe { share_unchecked(recv) }, recv_static, name, arg_vals, targs, expect, env.funcs, env.aliases, env.type_decls), env);
+    return with_env(call_method_targs(env.heap, unsafe { share_unchecked(recv) }, recv_static, name, arg_vals, targs, expect, env.funcs, env.sums, env.type_decls), env);
   }
   if (targs.len() == 0 && target >= 0 && !is_closure) {
     targs = static_type_args(env.funcs.decls[target], c.args, arg_vals, env);
@@ -6907,24 +6907,24 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
       }
     }
     env.heap.call_at.set((c.line, c.col));
-    return with_env(call_closure_mode(env.heap, closure_val, arg_vals, env.funcs, env.aliases, env.type_decls, inline_value), env);
+    return with_env(call_closure_mode(env.heap, closure_val, arg_vals, env.funcs, env.sums, env.type_decls, inline_value), env);
   }
   if (target < 0) {
-    if let Some(member) = union_member_value(name, arg_vals, env.aliases) {
+    if let Some(member) = union_member_value(name, arg_vals, env.sums) {
       return with_env(member, env);
     }
   }
   env.heap.call_at.set((c.line, c.col));
-  return with_env(call_func_targs(env.heap, name, arg_vals, targs, expect, env.funcs, env.aliases, env.type_decls), env);
+  return with_env(call_func_targs(env.heap, name, arg_vals, targs, expect, env.funcs, env.sums, env.type_decls), env);
 }
 
-function union_member_value(name: string, args: Value[], aliases: parser.TypeAlias[]): Option[Value] {
+function union_member_value(name: string, args: Value[], sums: EnumVariants[]): Option[Value] {
   if (args.len() != 1) {
     return None;
   }
   if let VStruct(member) = args[0] {
     if (member.type_name == name) {
-      for alias in aliases {
+      for alias in sums {
         if (util.has_str(alias.variants, name)) {
           return Some(args[0]);
         }
@@ -7061,7 +7061,7 @@ function type_binding(name: string, env: Env): Value {
   while (ci >= 0) {
     let cfd = env.funcs.decls[ci];
     if (cfd.name == name && cfd.receiver_type.len() == 0 && cfd.params.len() == 0 && cfd.is_const) {
-      return call_func(env.heap, name, [], env.funcs, env.aliases, env.type_decls);
+      return call_func(env.heap, name, [], env.funcs, env.sums, env.type_decls);
     }
     ci = env.funcs.after_named(name, ci);
   }
@@ -7488,12 +7488,12 @@ function socket_field(ov: Value, field: string): Value {
   return v_err("can only field-access a struct or tuple");
 }
 
-function is_variant_of_alias_interp(struct_name: string, union_name: string, aliases: parser.TypeAlias[]): boolean {
-  for i in 0..aliases.len() {
-    if (aliases[i].name == union_name) {
+function is_variant_of_enum(struct_name: string, enum_name: string, sums: EnumVariants[]): boolean {
+  for i in 0..sums.len() {
+    if (sums[i].name == enum_name) {
       let j = 0;
-      while (j < aliases[i].variants.len()) {
-        if (aliases[i].variants[j] == struct_name) {
+      while (j < sums[i].variants.len()) {
+        if (sums[i].variants[j] == struct_name) {
           return true;
         }
         j += 1;
@@ -7525,20 +7525,22 @@ function enum_type_params(enums: parser.EnumDecl[], name: string): string[] {
   return none;
 }
 
-function aliases_with_enums(aliases: parser.TypeAlias[], types: ast.StructDecl[], enums: parser.EnumDecl[]): parser.TypeAlias[] {
-  let out = aliases;
-  let base = aliases.len();
+// The variant structs of each enum, in declaration order.
+pub struct EnumVariants { name: string, variants: string[], type_params: string[] }
+
+function enum_variant_table(types: ast.StructDecl[], enums: parser.EnumDecl[]): EnumVariants[] {
+  let out: EnumVariants[] = [];
   for i in 0..types.len() {
     let owner = types[i].enum_owner;
     if (owner.len() > 0) {
-      let k = base;
+      let k = 0;
       while (k < out.len() && out[k].name != owner) {
         k += 1;
       }
       if (k == out.len()) {
-        out = out.append(parser.TypeAlias { name: owner, variants: [types[i].name], variant_args: [], variant_lines: [], type_params: enum_type_params(enums, owner), const_params: [], line: 0, col: 0, is_pub: true, is_package: false, module: "" });
+        out = out.append(EnumVariants { name: owner, variants: [types[i].name], type_params: enum_type_params(enums, owner) });
       } else {
-        out = out.with(k, parser.TypeAlias { ...out[k], variants: out[k].variants.append(types[i].name) });
+        out = out.with(k, EnumVariants { ...out[k], variants: out[k].variants.append(types[i].name) });
       }
     }
   }
@@ -7577,11 +7579,11 @@ function call_block(heap: interpheap.Heap, body: ast.Stmt[], own env: Env, captu
   return step;
 }
 
-function call_closure(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls): Value {
-  return call_closure_mode(heap, cv, args, funcs, aliases, type_decls, false);
+function call_closure(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls): Value {
+  return call_closure_mode(heap, cv, args, funcs, sums, type_decls, false);
 }
 
-function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls, inline_value: boolean): Value {
+function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls, inline_value: boolean): Value {
   let fv = VFunc { params: [], ret_type: "", body: [], captured_names: [], captured_values: [], captured_types: [], generic_name: "", self_name: "", peers: 0, cells: true, tynames: false, moves: interpheap.no_moves() };
   match (cv) {
     VFunc(v) => {
@@ -7592,12 +7594,12 @@ function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], func
     }
   }
   if (fv.generic_name.len() > 0) {
-    return call_func_targs(heap, fv.generic_name, unsafe { share_unchecked(args) }, [], "", funcs, aliases, type_decls);
+    return call_func_targs(heap, fv.generic_name, unsafe { share_unchecked(args) }, [], "", funcs, sums, type_decls);
   }
   if (args.len() != fv.params.len()) {
     return v_err("arity mismatch calling closure");
   }
-  let env = Env { outer: None, depth: 0, names: fv.captured_names, values: fv.captured_values, types: fv.captured_types, funcs: funcs, aliases: aliases, type_decls: type_decls, ret: "", try_cleanup: [], heap: heap, cells: fv.cells, tynames: fv.tynames, moves: fv.moves };
+  let env = Env { outer: None, depth: 0, names: fv.captured_names, values: fv.captured_values, types: fv.captured_types, funcs: funcs, sums: sums, type_decls: type_decls, ret: "", try_cleanup: [], heap: heap, cells: fv.cells, tynames: fv.tynames, moves: fv.moves };
   for j in 0..fv.params.len() {
     env = env.bind_decl(fv.params[j].name, args[j], fv.params[j].type_name);
   }
@@ -7667,12 +7669,12 @@ function applied_in_ref(r: parser.TypeRef, base: string): string {
   return "";
 }
 
-function decl_type_params(types: TypeDecls, aliases: parser.TypeAlias[], name: string): string[] {
+function decl_type_params(types: TypeDecls, sums: EnumVariants[], name: string): string[] {
   let at = types.first(name);
   if (at >= 0) {
     return types.decls[at].type_params;
   }
-  for a in aliases {
+  for a in sums {
     if (a.name == name) {
       return a.type_params;
     }
@@ -7681,7 +7683,7 @@ function decl_type_params(types: TypeDecls, aliases: parser.TypeAlias[], name: s
   return none;
 }
 
-function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args: Value[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls): Value {
+function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args: Value[], funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls): Value {
   let ai = assoc_index(funcs, type_name, name);
   if (ai < 0) {
     return v_err("undefined associated function `" + name + "` on `" + type_name + "`");
@@ -7691,12 +7693,12 @@ function call_assoc(heap: interpheap.Heap, type_name: string, name: string, args
     return v_err("arity mismatch calling `" + type_name + "." + name + "`");
   }
   let captures = funcs.captures[ai];
-  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: captures.len() > 0, moves: funcs.moves[ai] };
+  let env = Env { ...new_module_env(heap, funcs, sums, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: captures.len() > 0, moves: funcs.moves[ai] };
   if (!parser.plain_type_spelling(type_name)) {
     let targs = parser.parse_type_ref(type_name).args;
     let tps = fd.type_params;
     if (tps.len() == 0) {
-      tps = decl_type_params(type_decls, aliases, util.base_type_name(type_name));
+      tps = decl_type_params(type_decls, sums, util.base_type_name(type_name));
     }
     let t = 0;
     while (t < tps.len() && t < targs.len()) {
@@ -8012,11 +8014,11 @@ function dispatch_type_name(v: Value): string {
   return value_type_name(v);
 }
 
-function map_key_index(heap: interpheap.Heap, m: VMap, k: Value, funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls): i32 {
-  let by_eq = has_key_eq(k, funcs, aliases);
+function map_key_index(heap: interpheap.Heap, m: VMap, k: Value, funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls): i32 {
+  let by_eq = has_key_eq(k, funcs, sums);
   for i in 0..m.keys.len() {
     if (by_eq) {
-      if let VBool(b) = call_method(heap, m.keys[i], "eq", [k], funcs, aliases, type_decls) {
+      if let VBool(b) = call_method(heap, m.keys[i], "eq", [k], funcs, sums, type_decls) {
         if (b.v) {
           return i;
         }
@@ -8030,13 +8032,13 @@ function map_key_index(heap: interpheap.Heap, m: VMap, k: Value, funcs: Funcs, a
 
 // `==` on a struct or an enum value calls an `eq` method of its type, as
 // the compiled code does, whether an impl declares it or the type itself.
-function has_eq_method(v: Value, funcs: Funcs, aliases: parser.TypeAlias[]): boolean {
+function has_eq_method(v: Value, funcs: Funcs, sums: EnumVariants[]): boolean {
   if let VStruct(sv) = v {
     let at = funcs.first_named("eq");
     while (at >= 0) {
       let fd = funcs.decls[at];
       let base = util.base_type_name(fd.receiver_type);
-      if (fd.name == "eq" && (base == sv.type_name || variant_of_enum(v, base, aliases))) {
+      if (fd.name == "eq" && (base == sv.type_name || variant_of_enum(v, base, sums))) {
         return true;
       }
       at = funcs.after_named("eq", at);
@@ -8045,13 +8047,13 @@ function has_eq_method(v: Value, funcs: Funcs, aliases: parser.TypeAlias[]): boo
   return false;
 }
 
-function has_key_eq(k: Value, funcs: Funcs, aliases: parser.TypeAlias[]): boolean {
+function has_key_eq(k: Value, funcs: Funcs, sums: EnumVariants[]): boolean {
   if let VStruct(sv) = k {
     let at = funcs.first_named("eq");
     while (at >= 0) {
       let fd = funcs.decls[at];
       let base = util.base_type_name(fd.receiver_type);
-      if (fd.name == "eq" && fd.impl_trait == "Eq" && (base == sv.type_name || variant_of_enum(k, base, aliases))) {
+      if (fd.name == "eq" && fd.impl_trait == "Eq" && (base == sv.type_name || variant_of_enum(k, base, sums))) {
         return true;
       }
       at = funcs.after_named("eq", at);
@@ -8060,8 +8062,8 @@ function has_key_eq(k: Value, funcs: Funcs, aliases: parser.TypeAlias[]): boolea
   return false;
 }
 
-function call_method(heap: interpheap.Heap, recv: Value, name: string, args: Value[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls): Value {
-  return call_method_targs(heap, unsafe { share_unchecked(recv) }, "", name, args, [], "", funcs, aliases, type_decls);
+function call_method(heap: interpheap.Heap, recv: Value, name: string, args: Value[], funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls): Value {
+  return call_method_targs(heap, unsafe { share_unchecked(recv) }, "", name, args, [], "", funcs, sums, type_decls);
 }
 
 // .len, .bytes and .as_bytes on a string; None for any other method.
@@ -8221,17 +8223,17 @@ function reserved_concat(heap: interpheap.Heap, av: VArr, args: Value[]): Option
   return None;
 }
 
-function call_method_targs(heap: interpheap.Heap, own recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls): Value {
+function call_method_targs(heap: interpheap.Heap, own recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls): Value {
   if (array_takes(recv, name)) {
     return array_call(heap, recv, name, args);
   }
-  return call_method_on(heap, recv, recv_static, name, args, type_args, expect, funcs, aliases, type_decls);
+  return call_method_on(heap, recv, recv_static, name, args, type_args, expect, funcs, sums, type_decls);
 }
 
-function call_method_on(heap: interpheap.Heap, recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls): Value {
+function call_method_on(heap: interpheap.Heap, recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls): Value {
   match (recv) {
     VType(tv) => {
-      return call_assoc(heap, tv.name, name, args, funcs, aliases, type_decls);
+      return call_assoc(heap, tv.name, name, args, funcs, sums, type_decls);
     },
     VCell(uc) => {
       return cell_method(uc, name, args);
@@ -8260,7 +8262,7 @@ function call_method_on(heap: interpheap.Heap, recv: Value, recv_static: string,
         if (args.len() != 2) {
           return v_err("map.set: need 2 args");
         }
-        let i = map_key_index(heap, m, args[0], funcs, aliases, type_decls);
+        let i = map_key_index(heap, m, args[0], funcs, sums, type_decls);
         if (i >= 0) {
           let nvs: Value[] = [];
           for j in 0..m.values.len() {
@@ -8278,7 +8280,7 @@ function call_method_on(heap: interpheap.Heap, recv: Value, recv_static: string,
         if (args.len() != 1) {
           return v_err("map.get: need 1 arg");
         }
-        let oi = map_key_index(heap, m, args[0], funcs, aliases, type_decls);
+        let oi = map_key_index(heap, m, args[0], funcs, sums, type_decls);
         if (oi >= 0) {
           return v_variant("Some", [m.values[oi]]);
         }
@@ -8289,7 +8291,7 @@ function call_method_on(heap: interpheap.Heap, recv: Value, recv_static: string,
         if (args.len() != 2) {
           return v_err("map.get_or: need 2 args");
         }
-        let gi = map_key_index(heap, m, args[0], funcs, aliases, type_decls);
+        let gi = map_key_index(heap, m, args[0], funcs, sums, type_decls);
         if (gi >= 0) {
           return m.values[gi];
         }
@@ -8299,13 +8301,13 @@ function call_method_on(heap: interpheap.Heap, recv: Value, recv_static: string,
         if (args.len() != 1) {
           return v_err("map.contains: need 1 arg");
         }
-        return v_bool(map_key_index(heap, m, args[0], funcs, aliases, type_decls) >= 0);
+        return v_bool(map_key_index(heap, m, args[0], funcs, sums, type_decls) >= 0);
       }
       if (name == "remove") {
         if (args.len() != 1) {
           return v_err("map.remove: need 1 arg");
         }
-        let at = map_key_index(heap, m, args[0], funcs, aliases, type_decls);
+        let at = map_key_index(heap, m, args[0], funcs, sums, type_decls);
         let last = m.keys.len() - 1;
         let nk: Value[] = [];
         let nv: Value[] = [];
@@ -8341,7 +8343,7 @@ function call_method_on(heap: interpheap.Heap, recv: Value, recv_static: string,
       if (ti >= 0 && ti < tv.elements.len()) {
         match (tv.elements[ti]) {
           VFunc(_) => {
-            return call_closure(heap, tv.elements[ti], args, funcs, aliases, type_decls);
+            return call_closure(heap, tv.elements[ti], args, funcs, sums, type_decls);
           },
           _ => {}
         }
@@ -8349,13 +8351,13 @@ function call_method_on(heap: interpheap.Heap, recv: Value, recv_static: string,
     },
     _ => {}
   }
-  return call_declared_method(heap, recv, recv_static, name, args, type_args, expect, funcs, aliases, type_decls);
+  return call_declared_method(heap, recv, recv_static, name, args, type_args, expect, funcs, sums, type_decls);
 }
 
 // The declaration that a call of method `name` on `recv` runs, or -1. A
 // method of the receiver's own type wins over a method of the enum that holds
 // the variant. An array receiver takes the first method of an array type.
-function method_target(funcs: Funcs, name: string, recv: Value, recv_type: string, aliases: parser.TypeAlias[]): i32 {
+function method_target(funcs: Funcs, name: string, recv: Value, recv_type: string, sums: EnumVariants[]): i32 {
   let first_array = -1;
   let fallback = -1;
   let at = funcs.first_named(name);
@@ -8371,7 +8373,7 @@ function method_target(funcs: Funcs, name: string, recv: Value, recv_type: strin
       if (array_hit && first_array < 0) {
         first_array = at;
       }
-      if (fallback < 0 && (array_hit || variant_of_enum(recv, funcs.receivers[at], aliases))) {
+      if (fallback < 0 && (array_hit || variant_of_enum(recv, funcs.receivers[at], sums))) {
         fallback = at;
       }
     }
@@ -8382,7 +8384,7 @@ function method_target(funcs: Funcs, name: string, recv: Value, recv_type: strin
 
 // A method of the static union type wins over a method of the member that the
 // value holds, as in compiled code. -1 when the static type has no such method.
-function static_union_method(funcs: Funcs, name: string, recv: Value, recv_type: string, recv_static: string, aliases: parser.TypeAlias[]): i32 {
+function static_union_method(funcs: Funcs, name: string, recv: Value, recv_type: string, recv_static: string, sums: EnumVariants[]): i32 {
   if (recv_static.len() == 0) {
     return -1;
   }
@@ -8390,20 +8392,20 @@ function static_union_method(funcs: Funcs, name: string, recv: Value, recv_type:
     return -1;
   };
   let owner = runtime_receiver_name(recv_static);
-  if (owner == recv_type || !variant_of_enum(recv, owner, aliases)) {
+  if (owner == recv_type || !variant_of_enum(recv, owner, sums)) {
     return -1;
   }
   return receiver_method_index(funcs, name, owner);
 }
 
-function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls): Value {
+function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls): Value {
   let recv_type = dispatch_type_name(recv);
   if (recv_type.len() == 0) {
     return v_err("method `" + name + "`: receiver has no type name to dispatch on");
   }
-  let at = static_union_method(funcs, name, recv, recv_type, recv_static, aliases);
+  let at = static_union_method(funcs, name, recv, recv_type, recv_static, sums);
   if (at < 0) {
-    at = method_target(funcs, name, recv, recv_type, aliases);
+    at = method_target(funcs, name, recv, recv_type, sums);
   }
   if (at >= 0) {
     let fd = funcs.decls[at];
@@ -8411,7 +8413,7 @@ function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: s
       return v_err("arity mismatch calling method `" + name + "`");
     }
     let captures = funcs.captures[at];
-    let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: captures.len() > 0, moves: funcs.moves[at] };
+    let env = Env { ...new_module_env(heap, funcs, sums, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: captures.len() > 0, moves: funcs.moves[at] };
     env = bind_tyargs(env, fd, true, recv, args, type_args, expect);
     let receiver_args = funcs.receiver_args[at];
     if (receiver_args.len() > 0) {
@@ -8456,7 +8458,7 @@ function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: s
         if (sv2.field_names[fi] == name) {
           match (sv2.field_values[fi]) {
             VFunc(_) => {
-              return call_closure(heap, sv2.field_values[fi], args, funcs, aliases, type_decls);
+              return call_closure(heap, sv2.field_values[fi], args, funcs, sums, type_decls);
             },
             _ => {}
           }
@@ -10186,8 +10188,8 @@ function str_hash_low32(h: i64): i32 {
   return lo as i32;
 }
 
-function call_func(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls): Value {
-  return call_func_targs(heap, name, unsafe { share_unchecked(args) }, [], "", funcs, aliases, type_decls);
+function call_func(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls): Value {
+  return call_func_targs(heap, name, unsafe { share_unchecked(args) }, [], "", funcs, sums, type_decls);
 }
 
 function checked_alloc_length(args: Value[]): Value {
@@ -10207,7 +10209,7 @@ const CALL_FUNC_TARGS_SET2: string[] = ["__clz32", "__ctz32", "__popcount32", "_
 
 const CALL_FUNC_TARGS_SET3: string[] = ["getxattr", "lgetxattr", "setxattr", "lsetxattr", "getxattr_bytes", "lgetxattr_bytes", "setxattr_bytes", "lsetxattr_bytes"];
 
-function builtin_print(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls): Value {
+function builtin_print(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls): Value {
   if (args.len() != 1) {
     return v_err(name + " takes exactly 1 argument");
   }
@@ -10216,7 +10218,7 @@ function builtin_print(heap: interpheap.Heap, name: string, args: Value[], funcs
     VString(_) => {},
     _ => {
       let no_args: Value[] = [];
-      text_val = call_method(heap, args[0], "to_string", no_args, funcs, aliases, type_decls);
+      text_val = call_method(heap, args[0], "to_string", no_args, funcs, sums, type_decls);
     }
   }
   match (text_val) {
@@ -10733,9 +10735,9 @@ function builtin_f32_from_bits(args: Value[]): Value {
   return v_float32(f32_from_bits(vint_bits(args[0])) as f64);
 }
 
-function builtin_group_print(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls): Value {
+function builtin_group_print(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls): Value {
   if (name == "print" || name == "write" || name == "eprint") {
-    return builtin_print(heap, name, args, funcs, aliases, type_decls);
+    return builtin_print(heap, name, args, funcs, sums, type_decls);
   }
   if (name == "putchar") {
     return builtin_putchar(args);
@@ -10901,10 +10903,10 @@ function builtin_takes_name(name: string): boolean {
 
 // The frame of this function is on the stack of each active Fern call. The
 // tests of the builtin names are in call_builtin, so that they add nothing to it.
-function call_func_targs(heap: interpheap.Heap, name: string, own args: Value[], type_args: string[], expect: string, funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls): Value {
+function call_func_targs(heap: interpheap.Heap, name: string, own args: Value[], type_args: string[], expect: string, funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls): Value {
   let at = plain_at(funcs, name);
   if (at < 0) {
-    let (taken, value) = call_builtin(heap, name, args, funcs, aliases, type_decls);
+    let (taken, value) = call_builtin(heap, name, args, funcs, sums, type_decls);
     if (taken) {
       return value;
     }
@@ -10921,7 +10923,7 @@ function call_func_targs(heap: interpheap.Heap, name: string, own args: Value[],
     return v_err(import_refusal(name, fd.import_wit, fd.import_iface));
   }
   let captures = funcs.captures[at];
-  let env = Env { ...new_module_env(heap, funcs, aliases, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: captures.len() > 0, moves: funcs.moves[at] };
+  let env = Env { ...new_module_env(heap, funcs, sums, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[at], cells: captures.len() > 0, moves: funcs.moves[at] };
   let no_recv = v_absent();
   env = bind_tyargs(env, fd, false, no_recv, args, type_args, expect);
   env = env.bind_params(at, args, no_recv, false);
@@ -10958,9 +10960,9 @@ function declared_at(funcs: Funcs, name: string): i32 {
 
 // The result of the builtin that takes a call of `name`. The first part is
 // false when no builtin takes it.
-function call_builtin(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, aliases: parser.TypeAlias[], type_decls: TypeDecls): (boolean, Value) {
+function call_builtin(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, sums: EnumVariants[], type_decls: TypeDecls): (boolean, Value) {
   if (util.has_str(BUILTIN_GROUP_PRINT_NAMES, name)) {
-    return (true, builtin_group_print(heap, name, args, funcs, aliases, type_decls));
+    return (true, builtin_group_print(heap, name, args, funcs, sums, type_decls));
   }
   if (util.has_str(CALL_FUNC_TARGS_SET, name)) {
     return (true, builtin_call_func_targs_set(heap, name, args));
@@ -11392,7 +11394,7 @@ function payload_decl_type(env: Env, owner: string, vname: string, k: i32, r: pa
     let sd = env.type_decls.decls[i];
     if (sd.enum_owner.len() > 0 && k < sd.fields.len()) {
       if (sd.enum_owner == r.base) {
-        return applied_spelling(sd.fields[k].type_name, decl_type_params(env.type_decls, env.aliases, sd.enum_owner), r.args);
+        return applied_spelling(sd.fields[k].type_name, decl_type_params(env.type_decls, env.sums, sd.enum_owner), r.args);
       }
       if (sd.enum_owner == owner) {
         return bound_type_spelling(sd.fields[k].type_name, env);
@@ -12019,14 +12021,14 @@ pub function eval_module_argv(raw_mod: parser.Module, argv: string[]): Value {
   set_args(argv);
   let (mod, keys) = lowered(raw_mod);
   let all_variants = module_type_decls(mod.structs);
-  let all_aliases = aliases_with_enums(mod.aliases, all_variants.decls, mod.enums);
+  let all_sums = enum_variant_table(all_variants.decls, mod.enums);
   let funcs = funcs_of(mod.funcs, keys, all_variants.decls);
   if (funcs.first_named("main") >= 0) {
     let empty_args: Value[] = [];
-    return call_func(heap, "main", empty_args, funcs, all_aliases, all_variants);
+    return call_func(heap, "main", empty_args, funcs, all_sums, all_variants);
   }
   let top = if (keys.len() > mod.funcs.len()) { move_keys(mod.top_stmts, keys[mod.funcs.len()]) } else { interpheap.no_moves() };
-  let env = Env { ...new_module_env(heap, funcs, all_aliases, all_variants), cells: body_needs_cells(mod.top_stmts), moves: top };
+  let env = Env { ...new_module_env(heap, funcs, all_sums, all_variants), cells: body_needs_cells(mod.top_stmts), moves: top };
   for j in 0..mod.top_stmts.len() {
     env = cellify_captures(env, mod.top_stmts[j], mod.top_stmts);
     let r = eval_stmt(mod.top_stmts[j], unsafe { share_unchecked(env) });
@@ -12154,14 +12156,10 @@ pub function (s: Session) declare(m: parser.Module): Session {
   for d in m.structs {
     structs = structs.append(d);
   }
-  let aliases = s.decls.aliases;
-  for a in m.aliases {
-    aliases = aliases.append(a);
-  }
-  let decls = parser.Module { ...s.decls, funcs: funcs, structs: structs, aliases: aliases };
+  let decls = parser.Module { ...s.decls, funcs: funcs, structs: structs };
   let (mod, keys) = lowered(decls);
   let types = module_type_decls(mod.structs);
-  return Session { decls: decls, env: Env { ...s.env, funcs: funcs_of(mod.funcs, keys, types.decls), aliases: aliases_with_enums(mod.aliases, types.decls, mod.enums), type_decls: types } };
+  return Session { decls: decls, env: Env { ...s.env, funcs: funcs_of(mod.funcs, keys, types.decls), sums: enum_variant_table(types.decls, mod.enums), type_decls: types } };
 }
 
 function declares_func(m: parser.Module, name: string): boolean {
@@ -12283,7 +12281,7 @@ pub function (s: Session) show(v: Value): string {
     return value_text(v);
   }
   if (method_ret_type(s.env.funcs, value_type_name(v), "to_string") == "string") {
-    match (call_method(s.env.heap, v, "to_string", [], s.env.funcs, s.env.aliases, s.env.type_decls)) {
+    match (call_method(s.env.heap, v, "to_string", [], s.env.funcs, s.env.sums, s.env.type_decls)) {
       VString(t) => {
         let text = t.v;
         return text;
