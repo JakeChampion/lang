@@ -54,7 +54,8 @@ def frame(version, rate_index, mode, ext, seq, dense=False, bitrate_index=14, fr
     payload = int(bits, 2).to_bytes(len(bits) // 8, "big")
     data = header + (struct.pack(">H", crc) if protected else b"") + payload
     size = 4 * ((12000 * bitrate // rate if bitrate_index else free_slots) + padding)
-    assert len(data) <= size
+    if len(data) > size:
+        raise ValueError("Layer I payload exceeds its frame size")
     return data.ljust(size, bytes(1))
 
 
@@ -64,7 +65,8 @@ def main():
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     header = args.minimp3.read_bytes()
-    assert hashlib.sha256(header).hexdigest() == MP2["HEADER_SHA"]
+    if hashlib.sha256(header).hexdigest() != MP2["HEADER_SHA"]:
+        raise SystemExit("minimp3 header differs from the pinned revision")
     rows = []
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
@@ -94,7 +96,8 @@ def main():
             pcm = work / "out.pcm"
             subprocess.run([oracle, stream, pcm, "layer1"], check=True)
             channels = 1 if modes[0][0] == 3 else 2
-            assert pcm.stat().st_size == 3 * 384 * channels * 4
+            if pcm.stat().st_size != 3 * 384 * channels * 4:
+                raise ValueError("unexpected Layer I PCM length")
             sample_rate = [44100, 48000, 32000][rate] // version
             rows.append(f'    Vector {{ rate: {sample_rate}, channels: {channels}, '
                         f'encoded: "{MP2["packed"](data)}", pcm: "{MP2["packed"](pcm.read_bytes())}" }}')
