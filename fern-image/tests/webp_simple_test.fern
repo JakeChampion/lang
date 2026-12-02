@@ -75,23 +75,29 @@ function solid_transformed_rows(): test.TestOutcome {
   // A 1-by-13 transparent image. libwebp keeps RGB under zero alpha.
   let src: u8[] = [47, 0, 0, 3, 16, 69, 251, 171, 80, 130, 8];
   let limits = pixels.default_limits();
-  let Ok(image) = vp8l.decode_simple(src, limits, active) else {
-    return test.fail("solid subtract-green");
-  };
   let pixel: u8[] = [7, 253, 1, 0];
-  for i in 0..52 {
-    if (image.data[i] != pixel[i % 4]) {
-      return test.fail("transparent RGB");
-    }
-  }
-  for stop_at in 1..15 {
-    let polls = cell_new(0);
-    let cancel = (): boolean => {
-      polls.set(polls.get() + 1);
-      return polls.get() == stop_at;
+  for width in [1, 7, 8, 9] {
+    let stream = src.with(1, (width - 1) as u8);
+    let Ok(image) = vp8l.decode_simple(stream, limits, active) else {
+      return test.fail("solid subtract-green");
     };
-    if (!match (vp8l.decode_simple(src, limits, cancel)) { Err(vp8l.DecodeError.Cancelled) => true, _ => false }) {
-      return test.fail("solid row cancellation");
+    if (image.data.len() != width * 13 * 4) {
+      return test.fail("solid dimensions");
+    }
+    for i in 0..image.data.len() {
+      if (image.data[i] != pixel[i % 4]) {
+        return test.fail("transparent RGB");
+      }
+    }
+    for stop_at in 1..15 {
+      let polls = cell_new(0);
+      let cancel = (): boolean => {
+        polls.set(polls.get() + 1);
+        return polls.get() == stop_at;
+      };
+      if (!match (vp8l.decode_simple(stream, limits, cancel)) { Err(vp8l.DecodeError.Cancelled) => true, _ => false }) {
+        return test.fail("solid row cancellation");
+      }
     }
   }
   return test.pass();
