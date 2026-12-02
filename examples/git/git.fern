@@ -767,13 +767,6 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
 }
 
 // Report a missing driver value or an invalid binary setting.
-function driver_config_status(r: refs.Repo): i32 {
-  if let Some(e) = userdiff.bad_entry(r.config) {
-    return bad_driver_config(r, e);
-  }
-  return 0;
-}
-
 function bad_driver_config(r: refs.Repo, e: config.Entry): i32 {
   if (!e.bare) {
     return fatal("bad boolean config value '" + e.value + "' for '" + e.name + "'");
@@ -3625,15 +3618,15 @@ function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, pare
 function name_lines(changes: treediff.Change[], o: LogOpts): string {
   let out = "";
   for ch in changes {
-    let path = unsafe { string_from_bytes_unchecked(objects.quoted(ch.path)) };
+    let path = unsafe { string_from_bytes_unchecked(objects.quoted(ch.path, o.patch.quote_high)) };
     let status = unsafe { string_from_bytes_unchecked([ch.status]) };
     if (o.diff == "name-only") {
       out += path + "\n";
     } else if (ch.status == b'R' || ch.status == b'C') {
-      let old = unsafe { string_from_bytes_unchecked(objects.quoted(ch.old_path)) };
+      let old = unsafe { string_from_bytes_unchecked(objects.quoted(ch.old_path, o.patch.quote_high)) };
       out += status + (ch.score * 100 / 60000).to_string().pad_start_str(3, "0") + "\t" + old + "\t" + path + "\n";
     } else {
-      out += status + "\t" + unsafe { string_from_bytes_unchecked(objects.quoted(ch.old_path)) } + "\n";
+      out += status + "\t" + unsafe { string_from_bytes_unchecked(objects.quoted(ch.old_path, o.patch.quote_high)) } + "\n";
     }
   }
   return out;
@@ -4519,10 +4512,10 @@ function log_command(argv: string[]): i32 {
     return status;
   }
   let r = repo[0];
-  if (driver_config_status(r) != 0) {
+  let Ok(quote_high) = quote_high_setting(r, true) else {
     return 128;
-  }
-  let o = LogOpts { lines: [], hi: log.no_highlight(), gpg: gpg_programs(r), show_signature: r.config.flag("log.showsignature", false), notes: [], notes_given: false, show_notes: false, notes_default: -1, notes_extra: [], find: treediff.detect_default(), moved_default: moved.NO, word_regex: None, merges: "", merges_default: "separate", merges_need: false, imply_patch: false, remerge: [], pick: patch.no_pickaxe(), follow: false, walk_reflogs: argv.any((a: string): boolean => a == "-g" || a == "--walk-reflogs"), reflog_names: [], date_explicit: false, left_right: false, ancestry_names: [], mm: mailmap.empty(), use_mailmap: r.config.flag("log.mailmap", true), limit: -1, skip: 0, form: "medium", format: "", terminator: false, abbrev_commit: false, dates: date.normal_mode(), reverse: false, parents: false, graph: false, diff: "", patch: patch.defaults(), no_output: false, names_twice: false, full_diff: false, renames: true, decorate: 0, decorate_filter: DecorationFilter { include: [], exclude: [], config_exclude: r.config.all("log.excludedecoration").map((p: string): string => ref_pattern(p)), clear: r.config.get("log.initialdecorationset").unwrap_or("") == "all" }, walk: revwalk.options(), bad: "" };
+  };
+  let o = LogOpts { lines: [], hi: log.no_highlight(), gpg: gpg_programs(r), show_signature: r.config.flag("log.showsignature", false), notes: [], notes_given: false, show_notes: false, notes_default: -1, notes_extra: [], find: treediff.detect_default(), moved_default: moved.NO, word_regex: None, merges: "", merges_default: "separate", merges_need: false, imply_patch: false, remerge: [], pick: patch.no_pickaxe(), follow: false, walk_reflogs: argv.any((a: string): boolean => a == "-g" || a == "--walk-reflogs"), reflog_names: [], date_explicit: false, left_right: false, ancestry_names: [], mm: mailmap.empty(), use_mailmap: r.config.flag("log.mailmap", true), limit: -1, skip: 0, form: "medium", format: "", terminator: false, abbrev_commit: false, dates: date.normal_mode(), reverse: false, parents: false, graph: false, diff: "", patch: patch.Opts { ...patch.defaults(), quote_high: quote_high }, no_output: false, names_twice: false, full_diff: false, renames: true, decorate: 0, decorate_filter: DecorationFilter { include: [], exclude: [], config_exclude: r.config.all("log.excludedecoration").map((p: string): string => ref_pattern(p)), clear: r.config.get("log.initialdecorationset").unwrap_or("") == "all" }, walk: revwalk.options(), bad: "" };
   let g = GrepArgs { authors: [], committers: [], body: [], all_match: false, invert: false, icase: false, kind: "basic" };
   for e in r.config.entries {
     if (e.name == "diff.renames") {

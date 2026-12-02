@@ -249,6 +249,9 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 						t.Fatalf("setting core.quotePath: %s", stderr)
 					}
 					gitCompare(t, oracle, port, work, "", "cat-file", "-p", "HEAD:d")
+					for _, flag := range []string{"--name-only", "--name-status", "--raw", "--numstat", "--summary", "--stat", "-p"} {
+						gitCompare(t, oracle, port, work, "", "log", "--format=", flag, "HEAD")
+					}
 					for _, args := range [][]string{{"-r", "HEAD"}, {"--name-only", "HEAD:d"}, {"-rz", "HEAD"}, {"--format=[%(path)]", "-rz", "HEAD"}, {"-h"}} {
 						gitCompare(t, oracle, port, work, "", append([]string{"ls-tree"}, args...)...)
 					}

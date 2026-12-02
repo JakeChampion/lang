@@ -83,7 +83,7 @@ pub function raw_line(s: store.Store, p: Path, form: string, o: patch.Opts, leas
     }
     out += "\t";
   }
-  return out + unsafe { string_from_bytes_unchecked(objects.quoted(p.path)) };
+  return out + unsafe { string_from_bytes_unchecked(objects.quoted(p.path, o.quote_high)) };
 }
 
 // A line that the merge lost, and the bits of the parents that had it.
@@ -521,7 +521,7 @@ function dump(t_in: patch.Text, at_call: i32, st: Lines, lb: linediff.Lines, c: 
 // git. A change of mode that is not a deletion has its line without the
 // graph, as in git.
 function header(t_in: patch.Text, at_call: i32, s: store.Store, p: Path, o: patch.Opts, dense: boolean, least: i32, mode_differs: boolean, file_header: boolean, c: Colors): patch.Text {
-  let t = patch.add(t_in, at_call, c.meta + (if (dense) { "diff --cc " } else { "diff --combined " }) + patch.quote_two("", p.path) + c.reset);
+  let t = patch.add(t_in, at_call, c.meta + (if (dense) { "diff --cc " } else { "diff --combined " }) + patch.quote_two("", p.path, o.quote_high) + c.reset);
   let index = c.meta + "index ";
   for i in 0..p.parents.len() {
     index += (if (i > 0) { "," } else { "" }) + patch.abbrev_of(s, p.parents[i].hash, least, o.full_index);
@@ -544,8 +544,8 @@ function header(t_in: patch.Text, at_call: i32, s: store.Store, p: Path, o: patc
   if (!file_header) {
     return t;
   }
-  t = patch.add(t, at_call, c.meta + "--- " + (if (added && mode_differs) { "/dev/null" } else { patch.quote_two(o.src, p.path) }) + c.reset);
-  return patch.add(t, at_call, c.meta + "+++ " + (if (deleted && mode_differs) { "/dev/null" } else { patch.quote_two(o.dst, p.path) }) + c.reset);
+  t = patch.add(t, at_call, c.meta + "--- " + (if (added && mode_differs) { "/dev/null" } else { patch.quote_two(o.src, p.path, o.quote_high) }) + c.reset);
+  return patch.add(t, at_call, c.meta + "+++ " + (if (deleted && mode_differs) { "/dev/null" } else { patch.quote_two(o.dst, p.path, o.quote_high) }) + c.reset);
 }
 
 // The combined patch of one path, as `show_patch_diff` of git writes it,
