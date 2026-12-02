@@ -206,7 +206,7 @@ var interpSlowStdTests = map[string]bool{
 	// Seek boundaries take 65 seconds. Exact seek smoke stays in the interpreter gate.
 	"vorbis_seek_boundary": true,
 	// Full MP4 corpora exceed a minute. Independent M4A smoke stays here.
-	"mp4": true, "mp4_boundary": true,
+	"mp4": true, "mp4_960": true, "mp4_boundary": true,
 	// The full M4A ALAC bank uses compiled gates. Its exact integer smoke stays here.
 	"mp4_alac": true, "mp4_alac_reader": true,
 	// Full AAC corpora exceed a minute. Independent AAC PCM smoke stays here.
@@ -564,6 +564,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"mp4_alac_boundary", langSrcAbs(t, "tests/stdlib/mp4_alac_boundary_test.fern"), ""},
 		{"mp4_alac_smoke", langSrcAbs(t, "tests/stdlib/mp4_alac_smoke_test.fern"), ""},
 		{"mp4", langSrcAbs(t, "tests/stdlib/mp4_test.fern"), ""},
+		{"mp4_960", langSrcAbs(t, "tests/stdlib/mp4_960_test.fern"), ""},
 		{"mp4_file", langSrcAbs(t, "tests/stdlib/mp4_file_test.fern"), ""},
 		{"mp4_file_boundary", langSrcAbs(t, "tests/stdlib/mp4_file_boundary_test.fern"), ""},
 		{"mp4_cursor", langSrcAbs(t, "tests/stdlib/mp4_cursor_test.fern"), ""},
@@ -740,6 +741,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"array_prefix_suffix_subseq", langSrcAbs(t, "tests/stdlib/array_prefix_suffix_subseq_test.fern"), ""},
 		{"batch7", langSrcAbs(t, "tests/stdlib/batch7_test.fern"), ""},
 		{"io_buffered", langSrcAbs(t, "tests/stdlib/io_buffered_test.fern"), ""},
+		{"io_read_up_to", langSrcAbs(t, "tests/stdlib/io_read_up_to_test.fern"), ""},
 		{"io_traits", langSrcAbs(t, "tests/stdlib/io_traits_test.fern"), ""},
 		{"kv", langSrcAbs(t, "tests/stdlib/kv_test.fern"), ""},
 		{"bidi", langSrcAbs(t, "tests/stdlib/bidi_test.fern"), ""},

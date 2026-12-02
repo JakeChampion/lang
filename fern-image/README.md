@@ -56,6 +56,7 @@ The [restricted JFIF inspector](docs/jpeg-jfif.md) identifies explicit Y or YCbC
 The [restricted JFIF RGB decoder](docs/jpeg-rgb.md) assembles canonical YCbCr planes with an explicit centered filter.
 
 The [signed request module](docs/service-requests.md) reads canonical transformation requests, checks their HMAC signature, and selects the output format.
+The [origin module](docs/service-origins.md) fetches the source of a signed request from an allow-listed https origin at global addresses only.
 The HTTP service and CDN remain unimplemented.
 
 | Format | Read | Write |

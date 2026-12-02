@@ -3,7 +3,7 @@
 `packages/service/request.fern` is the first part of the HTTP image service (M6, #13217).
 It reads and signs the target of a transformation request.
 It also selects the output format and gives the `Vary` header and the cache key of a variant.
-It does not fetch an origin, run a transform, or serve HTTP.
+It does not run a transform or serve HTTP.
 
 ## Canonical form
 
@@ -61,5 +61,6 @@ Each refused form has a control that passes.
 
 ## What stays open
 
+`docs/service-origins.md` describes the origin fetch.
 The other clauses of #13217 are still open.
-They are origin fetch with its address checks, resource bounds, caches, quotas and the HTTP server.
+They are resource bounds, caches, quotas and the HTTP server.

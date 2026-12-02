@@ -101,21 +101,10 @@ function procs(o: gz.Options): i32 {
 
 // readn(): up to `n` bytes, fewer only at the end of the input.
 function readn(rd: Reader, n: i32, path: string): Result[u8[], gz.Fail] {
-  let out: u8[] = [];
-  while (out.len() < n) {
-    match (rd.read_chunk_bytes(n - out.len())) {
-      Ok(chunk) => {
-        if (chunk.len() == 0) {
-          return Ok(out);
-        }
-        out = if (out.len() == 0) { chunk } else { out.concat(chunk) };
-      },
-      Err(e) => {
-        return Err(fatal("read", path, e));
-      }
-    }
-  }
-  return Ok(out);
+  return match (io.read_up_to(rd, n)) {
+    Ok(bytes) => Ok(bytes),
+    Err(e) => Err(fatal("read", path, e)),
+  };
 }
 
 function settings(o: gz.Options): layout.Settings {

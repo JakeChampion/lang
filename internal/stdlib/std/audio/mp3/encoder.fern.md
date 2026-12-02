@@ -8,8 +8,8 @@ The encoder does not use intensity stereo.
 The analysis filterbank uses the ISO 11172-3 window, and each granule uses the long-block MDCT.
 The encoder does not use short blocks, scalefactors, or a psychoacoustic model.
 Thus the quantization noise has the same shape as the spectrum, and a transient can spread before its attack.
-The encoder does not use the bit reservoir. Each frame holds its own main data.
-The granules of one frame share the main data bytes of that frame.
+The encoder uses the bit reservoir. The main data of a frame starts in the bytes that earlier frames did not use.
+A frame can use its own bytes and up to 511 bytes before them. The granules of one frame share these bits.
 In each granule, the channel with less energy is coded first, and the other channel gets the bits that it does not use.
 
 Quantization selects the smallest global gain whose Huffman code fits the bits of its granule.
@@ -22,7 +22,8 @@ The tag also holds the frame count, the byte count, and the CRC-16 of the audio 
 The encoder does not write an ID3 tag.
 
 `encoder` creates bounded state. `push` appends each complete frame to the caller's output buffer.
-It keeps less than one frame of PCM. `finish` codes the remaining PCM and enough silence to flush the delay.
+It keeps less than one frame of PCM. It keeps a coded frame until the main data of the next frames fills its bytes.
+Thus it keeps less than one frame of main data, and the headers of the frames whose bytes are not full. `finish` codes the remaining PCM and enough silence to flush the delay.
 After `finish`, `tag` gives the Info frame. The caller writes it before the first frame that `push` gave.
 `encode` codes a complete input through the same state.
 
@@ -54,7 +55,9 @@ pub struct Options { bitrate: i32 }
 
 struct Transform { analysis: f32[], matrix: f32[], mdct: f32[], cs: f32[], ca: f32[], codes: codes.Codes, bounds: i32[] }
 
-pub opaque struct Encoder { sample_rate: i32, channels: i32, bitrate_index: i32, rate_index: i32, transform: Transform, history: f32[], offset: i32, previous: f32[], pending: f32[], remainder: i32, consumed: i64, coded: i64, audio_bytes: i64, crc: i32 }
+// `heads` holds the header and the side information of each coded frame that is not written, and `slots` the size of its main data bytes.
+// `main` holds the main data from the first byte of the first of these frames.
+pub opaque struct Encoder { sample_rate: i32, channels: i32, bitrate_index: i32, rate_index: i32, transform: Transform, history: f32[], offset: i32, previous: f32[], pending: f32[], remainder: i32, consumed: i64, coded: i64, audio_bytes: i64, crc: i32, heads: u8[][], slots: i32[], main: u8[] }
 
 pub function default_options(): Options {
   return Options { bitrate: 128 };
@@ -120,7 +123,7 @@ pub function encoder(sample_rate: i32, channels: i32, options: Options): Result[
   if (rate_index == 3) {
     return Err(pcm.Unsupported);
   }
-  return Ok(Encoder { sample_rate: sample_rate, channels: channels, bitrate_index: index, rate_index: rate_index, transform: transform(sample_rate), history: f32_zeros(512 * channels), offset: 0, previous: f32_zeros(576 * channels), pending: [], remainder: 0, consumed: 0i64, coded: 0i64, audio_bytes: 0i64, crc: 0 });
+  return Ok(Encoder { sample_rate: sample_rate, channels: channels, bitrate_index: index, rate_index: rate_index, transform: transform(sample_rate), history: f32_zeros(512 * channels), offset: 0, previous: f32_zeros(576 * channels), pending: [], remainder: 0, consumed: 0i64, coded: 0i64, audio_bytes: 0i64, crc: 0, heads: [], slots: [], main: [] });
 }
 
 // Window the ring of one channel, and fold the 64 sums into the 32 inputs of the cosine matrix.
@@ -298,9 +301,12 @@ function to_midside(spectra: [f32[]]): f32[][] {
   return output;
 }
 
-// Code the 1152 frames of PCM that start at frame `start` of `input`.
+// The largest value of main_data_begin in an MPEG-1 frame.
+const RESERVOIR: i32 = 511;
+
+// Code the 1152 frames of PCM that start at frame `start` of `input`. `emit` writes the frame.
 // fern-lint: allow cyclomatic-complexity
-function frame(own e: Encoder, input: [f32], start: i32, own output: u8[]): (Encoder, u8[]) {
+function frame(own e: Encoder, input: [f32], start: i32): Encoder {
   let numerator = 144000 * BITRATES[e.bitrate_index];
   let padding = 0;
   let remainder = e.remainder + numerator % e.sample_rate;
@@ -310,7 +316,18 @@ function frame(own e: Encoder, input: [f32], start: i32, own output: u8[]): (Enc
   }
   let bytes = numerator / e.sample_rate + padding;
   let side_bytes = if (e.channels == 1) { 17 } else { 32 };
-  let available = (bytes - 4 - side_bytes) * 8;
+  let slot = bytes - 4 - side_bytes;
+  let main = e.main;
+  let begin = -main.len();
+  for s in e.slots {
+    begin += s;
+  }
+  // Bytes that are more than RESERVOIR before this frame hold no main data.
+  while (begin > RESERVOIR) {
+    main = main.append(0u8);
+    begin -= 1;
+  }
+  let available = (begin + slot) * 8;
   let history = e.history;
   let offset = e.offset;
   let previous = e.previous;
@@ -347,23 +364,62 @@ function frame(own e: Encoder, input: [f32], start: i32, own output: u8[]): (Enc
       granules = if (first == 0) { granules.append(a).append(b) } else { granules.append(b).append(a) };
     }
   }
-  let b = codes.Bits { data: __alloc_u8(bytes), pos: 0 };
+  let b = codes.Bits { data: __alloc_u8(4 + side_bytes), pos: 0 };
   b = b.put(65531, 16).put(e.bitrate_index, 4).put(e.rate_index, 2).put(padding, 1).put(0, 1);
   // Mode 1 is joint stereo. Mode extension 2 sets mid-side stereo, with no intensity stereo.
   let mode = if (e.channels == 1) { 3 } else if (midside) { 1 } else { 0 };
   b = b.put(mode, 2).put(if (midside) { 2 } else { 0 }, 2).put(0, 1).put(1, 1).put(0, 2);
-  b = b.put(0, 9).put(0, if (e.channels == 1) { 5 } else { 3 }).put(0, 4 * e.channels);
+  b = b.put(begin, 9).put(0, if (e.channels == 1) { 5 } else { 3 }).put(0, 4 * e.channels);
   for g in granules {
     b = side(b, g);
   }
+  let m = codes.Bits { data: __alloc_u8(begin + slot), pos: 0 };
   for g in granules {
-    b = codes.write(e.transform.codes, b, g.ix, g.negative, g.plan, e.transform.bounds);
+    m = codes.write(e.transform.codes, m, g.ix, g.negative, g.plan, e.transform.bounds);
   }
-  for byte in b.data {
-    output = output.append(byte);
+  for i in 0..(m.pos + 7) / 8 {
+    main = main.append(m.data[i]);
   }
-  let crc = crc16(b.data, e.crc);
-  return (Encoder { ...e, history: history, offset: offset, previous: previous, remainder: remainder, coded: e.coded + 1152i64, audio_bytes: e.audio_bytes + bytes as i64, crc: crc }, output);
+  return Encoder { ...e, history: history, offset: offset, previous: previous, remainder: remainder, coded: e.coded + 1152i64, heads: e.heads.append(b.data), slots: e.slots.append(slot), main: main };
+}
+
+// Write each coded frame whose main data bytes are full. `flush` fills the bytes of the other frames with zeros and writes them.
+function emit(own e: Encoder, own output: u8[], limits: pcm.Limits, flush: boolean): Result[(Encoder, u8[]), pcm.AudioError] {
+  let at = 0;
+  let main = e.main;
+  let crc = e.crc;
+  let audio_bytes = e.audio_bytes;
+  while (at < e.heads.len() && (flush || main.len() >= e.slots[at])) {
+    let slot = e.slots[at];
+    while (main.len() < slot) {
+      main = main.append(0u8);
+    }
+    let head = e.heads[at];
+    if (output.len() as i64 + (head.len() + slot) as i64 > limits.max_input_bytes as i64) {
+      return Err(pcm.Limit);
+    }
+    for byte in head {
+      output = output.append(byte);
+    }
+    for i in 0..slot {
+      output = output.append(main[i]);
+    }
+    crc = crc16(main[:slot], crc16(head, crc));
+    audio_bytes += (head.len() + slot) as i64;
+    let rest: u8[] = [];
+    for i in slot..main.len() {
+      rest = rest.append(main[i]);
+    }
+    main = rest;
+    at += 1;
+  }
+  let heads: u8[][] = [];
+  let slots: i32[] = [];
+  for i in at..e.heads.len() {
+    heads = heads.append(e.heads[i]);
+    slots = slots.append(e.slots[i]);
+  }
+  return Ok((Encoder { ...e, heads: heads, slots: slots, main: main, crc: crc, audio_bytes: audio_bytes }, output));
 }
 
 function valid(samples: [f32], channels: i32): boolean {
@@ -378,10 +434,6 @@ function valid(samples: [f32], channels: i32): boolean {
   return true;
 }
 
-function frame_limit(e: Encoder, limits: pcm.Limits, output: [u8]): boolean {
-  return output.len() as i64 + (144000 * BITRATES[e.bitrate_index] / e.sample_rate + 1) as i64 <= limits.max_input_bytes as i64;
-}
-
 // Append each complete frame of `samples` to `output`.
 pub function (own e: Encoder) push(samples: [f32], own output: u8[], limits: pcm.Limits): Result[(Encoder, u8[]), pcm.AudioError] {
   if (!valid(samples, e.channels)) {
@@ -394,11 +446,8 @@ pub function (own e: Encoder) push(samples: [f32], own output: u8[], limits: pcm
   let span = 1152 * e.channels;
   let at = 0;
   while (pending.len() - at >= span) {
-    if (!frame_limit(e, limits, output)) {
-      return Err(pcm.Limit);
-    }
     let first = at / e.channels;
-    let (next, out) = frame(e, pending, first, output);
+    let (next, out) = emit(frame(e, pending, first), output, limits, false)?;
     e = next;
     output = out;
     at += span;
@@ -410,7 +459,7 @@ pub function (own e: Encoder) push(samples: [f32], own output: u8[], limits: pcm
   return Ok((Encoder { ...e, pending: rest, consumed: e.consumed + (samples.len() / e.channels) as i64 }, output));
 }
 
-// Code the remaining PCM, then silence until the decoder has output each input sample.
+// Code the remaining PCM, then silence until the decoder has output each input sample. Then write each coded frame.
 pub function (own e: Encoder) finish(own output: u8[], limits: pcm.Limits): Result[(Encoder, u8[]), pcm.AudioError] {
   let pending = e.pending;
   let span = 1152 * e.channels;
@@ -419,16 +468,13 @@ pub function (own e: Encoder) finish(own output: u8[], limits: pcm.Limits): Resu
     while (pending.len() - at < span) {
       pending = pending.append(0.0f32);
     }
-    if (!frame_limit(e, limits, output)) {
-      return Err(pcm.Limit);
-    }
     let first = at / e.channels;
-    let (next, out) = frame(e, pending, first, output);
+    let (next, out) = emit(frame(e, pending, first), output, limits, false)?;
     e = next;
     output = out;
     at += span;
   }
-  return Ok((Encoder { ...e, pending: [] }, output));
+  return emit(Encoder { ...e, pending: [] }, output, limits, true);
 }
 
 // CRC-16/ARC, the checksum of the LAME tag and of the audio frames that it describes.
@@ -453,7 +499,7 @@ function put_be(own data: u8[], at: i32, value: i64, count: i32): u8[] {
 // fern-lint: allow cyclomatic-complexity
 pub function (e: Encoder) tag(): Result[u8[], pcm.AudioError] {
   let trailing = e.coded - e.consumed - DELAY as i64;
-  if (e.pending.len() != 0 || trailing < 0i64) {
+  if (e.pending.len() != 0 || e.heads.len() != 0 || trailing < 0i64) {
     return Err(pcm.Truncated);
   }
   let bytes = 144000 * BITRATES[e.bitrate_index] / e.sample_rate;

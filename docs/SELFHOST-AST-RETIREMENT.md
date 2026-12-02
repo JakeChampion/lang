@@ -3555,7 +3555,7 @@ the fix the same all-reversed build gives 17652 idents, a different checksum,
 and a SIGSEGV. Sweep order is no longer load-bearing.
 
 **A 40-line repro that miscompiles on `main`, no probe harness needed** —
-`internal/testing/e2e/rc_self_reassign_field_test.go`'s `unionThreadedParamSrc`
+`internal/testing/e2e/rc_self_reassign_field_test.go`'s `enumThreadedParamSrc`
 (x86-64 / arm64 / wasm). A union-typed param rebound into a node that keeps it
 reads back a payload the interpreter gets right and the native backends do not:
 pre-fix the fixture returns its value-mismatch code 100 on x86-64 and arm64 and
@@ -3593,7 +3593,7 @@ under-count. It does not, and the tables are not the place to look:
 `consumed_params_of` / `free_eligible_of` / `array_set_incs_of` feed ONLY
 `rc_plan_dump` (the #4482 differential harness) — nothing in self-host lowering
 reads them. Measured, not inferred: an `asm_ir_run` driver compiles
-`unionThreadedParamSrc` to a binary that exits 0, the interpreter's answer. The
+`enumThreadedParamSrc` to a binary that exits 0, the interpreter's answer. The
 self-host's own reclamation is gated on the much more conservative
 `slot_is_reclaimable_*` predicates, which never admit a param slot, so it emits
 no param overwrite dec to be unbalanced. What the restriction DOES produce is a

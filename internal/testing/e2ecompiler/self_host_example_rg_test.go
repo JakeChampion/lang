@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -344,10 +345,17 @@ func rgFlagCases() []rgCase {
 		"--no-encoding foo u16le.txt", "foo bom8.txt", "-E none caf bom8.txt", "-p foo a.txt", "--no-unicode \\w+ uni.txt",
 		"-c foo a.txt --stats", "foo a.txt --stats", "-j1 foo a.txt nothing.txt --stats", "--stats zzz a.txt",
 		"--stats -q foo a.txt", "--stats -l foo a.txt", "--stats -v foo a.txt", "--stats -o foo a.txt",
-		"--stats -C1 -j1 foo a.txt w.txt", "--stats --heading -j1 foo a.txt w.txt", "--json foo a.txt", "--json -C1 foo a.txt",
+		"--no-mmap --stats -m1 foo a.txt", "--no-mmap --json -m1 last a.txt", "--no-mmap -c --stats -m1 last a.txt",
+		"--mmap --stats -m1 foo a.txt", "--mmap -c --stats --stop-on-nonmatch foo a.txt",
+		"--mmap --json foo bin.dat", "--mmap --stats -m1 foo bin.dat", "--mmap --json -m1 foo a.txt", "--stats -q -j1 foo a.txt w.txt", "--stats -q -j2 foo a.txt a.txt a.txt a.txt",
+		"--stats --files-without-match -j1 foo a.txt empty.txt", "-q --json -j1 zzz a.txt w.txt", "-q --json --stats -j1 foo a.txt w.txt",
+		"--stats -C1 -j1 foo a.txt w.txt", "--stats --heading -j1 foo a.txt w.txt", "--heading --crlf -j1 foo a.txt w.txt",
+		"--heading --null-data -j1 foo a.txt w.txt",
+		"--heading --crlf --stats -j2 foo a.txt a.txt a.txt a.txt", "--null-data -B1 --stats -j2 foo a.txt a.txt a.txt a.txt", "--json foo a.txt", "--json -C1 foo a.txt",
 		"-c --json foo a.txt", "-l --json foo a.txt", "--files --json foo a.txt",
 		"-c --json --no-json foo a.txt", "--json -c --no-json foo a.txt", "--json --files a.txt",
-		"--json -c foo a.txt", "--json zzz a.txt", "--json -v foo a.txt", "--json -n --column -b foo w.txt",
+		"--json -B1 foo a.txt", "--crlf -B1 foo a.txt", "--json -v --passthru foo a.txt", "-von -B1 foo a.txt", "-v --vimgrep --passthru foo a.txt",
+		"-v --column --passthru foo a.txt", "-v -o -M1 --passthru foo a.txt", "--json -c foo a.txt", "--json zzz a.txt", "--json -v foo a.txt", "--json -n --column -b foo w.txt",
 		"--json -N -C1 foo a.txt", "-N --json foo w.txt", "--json -N -n foo a.txt",
 		"-U --json -N abc\\ndef ml.txt",
 		"--json --stats foo w.txt", "--json foo bom8.txt", "--json -j1 foo a.txt w.txt",
@@ -1015,7 +1023,32 @@ func (s *rgVendorSuite) run(t *testing.T, prog func(args ...string) *exec.Cmd, c
 		t.Fatalf("%s did not start: %s", cmd.Path, &stderr)
 	}
 	// The temporary directory in a message differs from run to run.
-	return rgResult{stdout.String(), strings.ReplaceAll(stderr.String(), dir, "DIR"), cmd.ProcessState.ExitCode()}
+	out := stdout.String()
+	if slices.Contains(c.Args, "--stats") {
+		// A blank line separates the summary from the matching lines.
+		start := strings.LastIndex(out, "\n\n") + 1
+		matches, stats := out[:start], out[start:]
+		if slices.Contains(c.Args, "-j2") {
+			// Workers print a file as a unit, but may finish in either order.
+			var files []string
+			var previous string
+			for line := range strings.SplitAfterSeq(matches, "\n") {
+				if line == "" {
+					continue
+				}
+				path, _, _ := strings.Cut(line, ":")
+				if len(files) == 0 || path != previous {
+					files = append(files, "")
+					previous = path
+				}
+				files[len(files)-1] += line
+			}
+			sort.Strings(files)
+			matches = strings.Join(files, "")
+		}
+		out = matches + rgMasked(stats)
+	}
+	return rgResult{out, strings.ReplaceAll(stderr.String(), dir, "DIR"), cmd.ProcessState.ExitCode()}
 }
 
 // TestSelfHostExampleRgVendoredCases runs the cases of the integration
