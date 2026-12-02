@@ -1140,6 +1140,21 @@ func TestFormatMustConsumeAttr(t *testing.T) {
 	}
 }
 
+func TestFormatTryAttr(t *testing.T) {
+	src := "struct A { n: i32 } struct B { m: i32 } @try enum R { Good(A), Bad(B) } function twice(r: R): R { let a = r?; return Good(A { n: a.n * 2 }); }"
+	out := formatSrc(t, src)
+	prog, err := parser.Parse(out)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(prog.Enums) != 1 || !prog.Enums[0].Try {
+		t.Errorf("the formatted file has no @try enum:\n%s", out)
+	}
+	if _, err := checker.Check(prog); err != nil {
+		t.Errorf("the formatted file does not check: %v\n%s", err, out)
+	}
+}
+
 func TestFormatOpaqueStruct(t *testing.T) {
 	for _, src := range []string{
 		"pub opaque struct E { a: i32 }\n",

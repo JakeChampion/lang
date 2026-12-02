@@ -5945,24 +5945,43 @@ function eval_unary_as_f32(ov: Value): Value {
   }
 }
 
-function eval_unary_try(ov: Value): Value {
+function eval_unary_try(ov: Value, aliases: parser.TypeAlias[]): Value {
   match (ov) {
     VStruct(sv) => {
-      if (sv.type_name == "Some" || sv.type_name == "Ok") {
+      let at = try_variant_index(sv, aliases);
+      if (at == 0) {
         if (sv.field_values.len() == 0) {
           return v_err("`?` on a payload-less " + sv.type_name);
         }
         return sv.field_values[0];
       }
-      if (sv.type_name == "None" || sv.type_name == "Err") {
+      if (at == 1) {
         return VTry(VTry { box: ov });
       }
-      return v_err("`?` operand is not an Option or Result: " + sv.type_name);
+      return v_err("`?` operand is not an Option, a Result or a `@try` enum: " + sv.type_name);
     },
     _ => {
-      return v_err("`?` operand is not an Option or Result");
+      return v_err("`?` operand is not an Option, a Result or a `@try` enum");
     }
   }
+}
+
+// 0 for the success variant and 1 for the failure variant. A `@try` enum
+// declares its success variant first.
+function try_variant_index(sv: VStruct, aliases: parser.TypeAlias[]): i32 {
+  let owner = util.base_type_name(sv.owner);
+  for a in aliases {
+    if (a.name == owner) {
+      return util.index_of_str(a.variants, sv.type_name);
+    }
+  }
+  if (sv.type_name == "Some" || sv.type_name == "Ok") {
+    return 0;
+  }
+  if (sv.type_name == "None" || sv.type_name == "Err") {
+    return 1;
+  }
+  return -1;
 }
 
 function eval_unary_as_checked(target: string, ov: Value): Value {
@@ -5989,9 +6008,6 @@ function eval_unary(op: string, target: string, ov: Value): Value {
   }
   if (op == "~") {
     return bitwise_not(ov);
-  }
-  if (op == "try_") {
-    return eval_unary_try(ov);
   }
   return v_err("unknown unary op: " + op);
 }
@@ -6443,6 +6459,9 @@ function eval_unary_expr(u: ast.ExprUnary, own env: Env): ExprResult {
     if let VStruct(_) = ov {
       return with_env(call_method(env.heap, ov, "neg", [], env.funcs, env.aliases, env.type_decls), env);
     }
+  }
+  if (u.op == "try_") {
+    return with_env(eval_unary_try(ov, env.aliases), env);
   }
   // Negate the wide magnitude before conversion to the checked result width.
   return with_env(coerce_int_width(eval_unary(u.op, u.cast, ov), u.ty), env);

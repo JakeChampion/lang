@@ -136,3 +136,36 @@ func TestSelfHostDynDerivedMethod(t *testing.T) {
 		}
 	}
 }
+
+const unbuiltMemberProg = `import "std/i32";
+struct Built { n: i32 }
+struct Unbuilt { s: string }
+type Plain = Built | Unbuilt;
+enum Carried { Made(Built), Never(Unbuilt) }
+@noinline function only_plain(u: Unbuilt): i32 { return u.s.len() + 1000; }
+@noinline function only_carried(u: Unbuilt): i32 { return u.s.len() + 2000; }
+@noinline function plain(n: i32): Plain { return Built { n: n }; }
+@noinline function carried(n: i32): Carried { return Made(Built { n: n }); }
+function plain_value(p: Plain): i32 { match (p) { Built(b) => { return b.n; }, Unbuilt(u) => { return only_plain(u); } } }
+function carried_value(c: Carried): i32 { match (c) { Made(b) => { return b.n; }, Never(u) => { return only_carried(u); } } }
+@noinline function alone(n: i32): Unbuilt { return Unbuilt { s: n.to_string() }; }
+function main(): i32 { return plain_value(plain(20)) + carried_value(carried(22)) + alone(7).s.len() - 1; }
+`
+
+// The program builds Unbuilt, but no construction makes it a member of Plain
+// or Carried. So semreach drops the arm that reads it there, and the
+// function that only that arm calls.
+func TestSelfHostSemReachDropsArmOfUnbuiltMember(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	path := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(path, []byte(unbuiltMemberProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	asm := readFile(t, cli.emit(t, path, "x86-64-linux"))
+	if m := regexp.MustCompile(`(?m)^__fn_only_(plain|carried):`).FindString(asm); m != "" {
+		t.Errorf("emitted %q, which only the arm of an unbuilt member calls", m)
+	}
+	if _, code := cli.exitOfFile(t, path, "x86-64-linux", nil); code != 42 {
+		t.Errorf("exit %d, want 42", code)
+	}
+}
