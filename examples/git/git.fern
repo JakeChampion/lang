@@ -2292,33 +2292,43 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
       return item_of(prefix, arg, r);
     }
   }
-  if (arg.starts_with(":(top)")) {
-    return Ok(objects.part(arg, 6, arg.len()));
-  }
-  if (!arg.starts_with(":") || arg.starts_with(":(")) {
+  if (!arg.starts_with(":")) {
     return item_of(prefix, arg, r);
   }
   let at = 1;
   let from_top = false;
   let exclude = false;
-  while (at < arg.len()) {
-    let c = arg[at];
-    if (c == b':') {
-      at += 1;
-      break;
+  if (arg.starts_with(":(")) {
+    let close = arg.index_of(")").unwrap_or(arg.len());
+    let words = objects.part(arg, 2, close).split(",");
+    if (words.any((w: string): boolean => w != "" && w != "literal" && w != "top")) {
+      return item_of(prefix, arg, r);
     }
-    if (c == b'!' || c == b'^') {
-      exclude = true;
-    } else if (c == b'/') {
-      from_top = true;
-    } else {
-      let ch = objects.part(arg, at, at + 1);
-      if ("\"#%&',-;<=>@_`~".contains(ch)) {
-        return Err("Unimplemented pathspec magic '" + ch + "' in '" + arg + "'");
+    if (close == arg.len()) {
+      return Err("Missing ')' at the end of pathspec magic in '" + arg + "'");
+    }
+    from_top = words.any((w: string): boolean => w == "top");
+    at = close + 1;
+  } else {
+    while (at < arg.len()) {
+      let c = arg[at];
+      if (c == b':') {
+        at += 1;
+        break;
       }
-      break;
+      if (c == b'!' || c == b'^') {
+        exclude = true;
+      } else if (c == b'/') {
+        from_top = true;
+      } else {
+        let ch = objects.part(arg, at, at + 1);
+        if ("\"#%&',-;<=>@_`~".contains(ch)) {
+          return Err("Unimplemented pathspec magic '" + ch + "' in '" + arg + "'");
+        }
+        break;
+      }
+      at += 1;
     }
-    at += 1;
   }
   let path = objects.part(arg, at, arg.len());
   let item = if (from_top) { path } else if (path == "") { prefix } else { item_of(prefix, path, r, arg)? };
