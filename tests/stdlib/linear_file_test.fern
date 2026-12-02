@@ -151,14 +151,36 @@ function reference_file(v: linear_audio_vectors.Vector, damaged: boolean): Resul
   return check_vector(reader, v);
 }
 
-// A valid COMM can describe zero frames without a Sound Data chunk.
-function no_sound(compressed: boolean, frames: u8): test.TestOutcome {
+// Describe mono 16-bit PCM at 44100 Hz in either container.
+function aiff_fixture(compressed: boolean, frames: u8, aligned: boolean): u8[] {
   let prefix = if (compressed) { "464f524d00000030414946434656455200000004a2805140434f4d4d00000018" } else { "464f524d0000001e41494646434f4d4d00000012" };
   let suffix = if (compressed) { "4e4f4e450000" } else { "" };
   let Ok(data) = hex.decode(prefix + "0001000000000010400eac44000000000000" + suffix) else {
-    return test.fail("fixture hex");
+    return [];
   };
   let bytes = data.with(if (compressed) { 37 } else { 25 }, frames);
+  if (aligned) {
+    let offset = (16 - (bytes.len() + 16) % 16) % 16;
+    let chunk = wire.put_be("SSND".bytes(), (8 + offset + 16) as u64, 4);
+    chunk = wire.put_be(chunk, offset as u64, 4);
+    chunk = wire.put_be(chunk, 16u64, 4);
+    for _ in 0..offset {
+      chunk = chunk.append(77u8);
+    }
+    chunk = wire.put_be(chunk, 2147516415u64, 4);
+    for _ in 0..12 {
+      chunk = chunk.append(55u8);
+    }
+    for byte in chunk {
+      bytes = bytes.append(byte);
+    }
+    bytes = bytes.with(7, (bytes.len() - 8) as u8);
+  }
+  return bytes;
+}
+
+function sound_extent(compressed: boolean, frames: u8, aligned: boolean): test.TestOutcome {
+  let bytes = aiff_fixture(compressed, frames, aligned);
   let path = "fern-aiff-" + hex.encode(rand.bytes(8));
   let Ok(writer) = open_exclusive(path) else {
     return test.fail("create AIFF");
@@ -175,6 +197,27 @@ function no_sound(compressed: boolean, frames: u8): test.TestOutcome {
   defer reader.close();
   let memory = aiff.inspect(bytes, aiff.default_limits());
   let disk = file.inspect_aiff(reader, aiff.default_limits());
+  if (aligned && frames == 2u8) {
+    let Ok(m) = memory else {
+      return test.fail("aligned memory index");
+    };
+    let Ok(d) = disk else {
+      return test.fail("aligned file index");
+    };
+    if (m.data_offset() % 16 != 0 || m.data_offset() != d.data_offset() || m.data_bytes() != 4 || d.data_bytes() != 4) {
+      return test.fail("aligned PCM window");
+    }
+    let Ok(block) = file.read_integer_into(reader, d, 0, 2, [0, 0, 71], pcm.default_limits()) else {
+      return test.fail("aligned file samples");
+    };
+    let Ok(original) = m.read_integer_into(bytes, 0, 2, [0, 0, 71], pcm.default_limits()) else {
+      return test.fail("aligned memory samples");
+    };
+    if (original.samples != block.samples) {
+      return test.fail("aligned reader disagreement");
+    }
+    return test.assert_eq_array(block.samples, [-32768, 32767, 71]);
+  }
   if (frames != 0u8) {
     if let Err(pcm.Header) = memory {
       if let Err(source.ReadAudio(pcm.Header)) = disk {
@@ -201,7 +244,13 @@ function no_sound(compressed: boolean, frames: u8): test.TestOutcome {
 function optional_sound(): test.TestOutcome {
   for compressed in [false, true] {
     for frames in [0u8, 1u8] {
-      let result = no_sound(compressed, frames);
+      let result = sound_extent(compressed, frames, false);
+      if let test.Fail(_) = result {
+        return result;
+      }
+    }
+    for frames in [2u8, 9u8] {
+      let result = sound_extent(compressed, frames, true);
       if let test.Fail(_) = result {
         return result;
       }
@@ -232,6 +281,6 @@ function main(): i32 {
   let runner = test.new("linear PCM file ranges");
   runner = runner.it("inspect only the AU header and seek directly to bounded sample ranges", file_ranges);
   runner = runner.it("seek and compare every sample in 124 FFmpeg fixtures", reference_files);
-  runner = runner.it("SSND is optional only for zero-frame AIFF and AIFC", optional_sound);
+  runner = runner.it("empty and block-aligned sound extents in AIFF and AIFC", optional_sound);
   return runner.finish();
 }
