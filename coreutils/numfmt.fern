@@ -1,3 +1,5 @@
+import "std/i32";
+import "std/simd";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -1100,9 +1102,7 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
         i += 1;
       }
     } else {
-      while (i < n && line[i] as i32 != o.delim) {
-        i += 1;
-      }
+      i = byte_end(line, i, n, o.delim as u8);
     }
     let raw_from = start;
     if (field > 1 && o.delim < 0) {
@@ -1385,10 +1385,7 @@ function read_size(): i32 {
 function one_line(text: u8[], from: i32, to0: i32, had_term: boolean, term: i32, line: i32, o: Opts, out: Out): Out {
   let to = to0;
   if (term != 0) {
-    let nul = nul_before(text, from, to);
-    if (nul >= 0) {
-      to = nul;
-    }
+    to = byte_end(text, from, to, 0u8);
   }
   if (line <= o.header) {
     let w = gnu.check(out.w.write_bytes_range(text, from, to));
@@ -1403,15 +1400,22 @@ function one_line(text: u8[], from: i32, to0: i32, had_term: boolean, term: i32,
   return process_line(text, from, to, -1, o, out);
 }
 
-function nul_before(text: u8[], from: i32, to: i32): i32 {
+function byte_end(text: u8[], from: i32, end: i32, byte: u8): i32 {
   let at = from;
-  while (at < to) {
-    if (text[at] == 0) {
-      return at;
+  if (end - at >= 16) {
+    let needle = simd.splat_u8x16(byte);
+    while (end - at >= 16) {
+      let mask = simd.bitmask_u8x16(simd.eq_u8x16(simd.load_u8x16(text, at), needle));
+      if (mask != 0) {
+        return at + mask.trailing_zeros();
+      }
+      at += 16;
     }
+  }
+  while (at < end && text[at] != byte) {
     at += 1;
   }
-  return -1;
+  return at;
 }
 
 function run_operands(operands: string[], o: Opts, out0: Out): Out {
