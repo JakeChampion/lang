@@ -146,7 +146,8 @@ def main():
         for mode, (compiler, stdlib) in modes.items():
             result['compiler_sha256'][mode] = sha(compiler)
             result.setdefault('codec_sha256', {})[mode] = {str(p.relative_to(stdlib)): sha(p) for p in sorted((stdlib / 'std/audio/flac').glob('*.fern.md'))}
-            result.setdefault('core_sha256', {})[mode] = sha(compiler.parent / 'fern-selfhost')
+            core = compiler.with_name('fern-selfhost')
+            result.setdefault('core_sha256', {})[mode] = sha(core) if core.is_file() else None
             binary = temp / mode
             use_lpc = mode == 'fern' and args.lpc_order or mode == 'baseline' and args.baseline_lpc_order
             driver = 'flac_lpc_encode.fern' if use_lpc else 'flac_encode.fern'
@@ -162,6 +163,7 @@ def main():
         result['cc'] = subprocess.check_output([cc, '--version'], text=True).splitlines()[0]
         result['reference_binary_sha256'] = sha(reference)
         binaries['libflac'] = reference
+        result['binary_sha256'] = {mode: sha(binary) for mode, binary in binaries.items()}
         cases = [('music-2ch', 24, 2), ('music-8ch', 24, 8), ('noise-2ch', 16, 2), ('silence-2ch', 24, 2)]
         if args.wide:
             cases += [('music-32bit-2ch', 32, 2), ('noise-32bit-2ch', 32, 2)]

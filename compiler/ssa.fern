@@ -5705,7 +5705,8 @@ function folded_cast(ins: SInst, a: i64): Option[i64] {
 
 // f32_bits and an f32x4 splat each round their operand to f32, so an f32_round
 // before them is redundant. On an f32 made from bits x, they take x directly:
-// the bits are x sign-extended, and the splat is an i32x4 splat of x.
+// the bits are x sign-extended, and the splat is an i32x4 splat of x. The bits
+// of an f32x4 lane are the signed i32x4 lane.
 function fold_f32_round_trips(f: SFunc): SFunc {
   let defs = inst_defs(f);
   let blocks = f.blocks;
@@ -5722,7 +5723,10 @@ function fold_f32_round_trips(f: SFunc): SFunc {
       while (src >= 0 && src < defs.len() && f32_unary(defs[src], ir.K_F32_ROUND)) {
         src = defs[src].args[0];
       }
-      if (src >= 0 && src < defs.len() && f32_unary(defs[src], ir.K_F32_FROM_BITS)) {
+      if (bits && src >= 0 && src < defs.len() && f32_unary(defs[src], ir.K_VEXTRACT) && defs[src].imm == 32) {
+        insts = insts.with(k, SInst { ...defs[src], ir_kind: ir.K_VIEXTRACTS, result: ins.result, counted: false });
+        edited = true;
+      } else if (src >= 0 && src < defs.len() && f32_unary(defs[src], ir.K_F32_FROM_BITS)) {
         let raw = defs[src].args[0];
         insts = insts.with(k, if (bits) {
           SInst { ir_kind: ir.K_INT_CAST, kind_tag: UNARY, result: ins.result, args: [raw], imm: 0, str: "int_cast:i32", counted: false }

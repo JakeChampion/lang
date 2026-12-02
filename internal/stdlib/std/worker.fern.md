@@ -343,12 +343,11 @@ pub function (own w: Worker[T: Send]) poll(): Polled[T] {
 
 ### `16 dependencies`
 
-`wait_any` sleeps on the exit signal of a child with the driver of `std/async`. A pool reads each message of a pipe with `std/io`.
+`wait_any` sleeps on the exit signal of a child with the driver of `std/async`.
 
 ```fern
 <<16 dependencies>>=
 import "std/async";
-import "std/io";
 import "std/result";
 import "std/signal";
 ```
@@ -674,14 +673,42 @@ function __pool_read(r: Reader): Option[u8[]] {
   return __pool_read_n(r, n as i32);
 }
 
+// A read asks for at most the 64 KiB of a pipe. A read allocates a box of the
+// size it asks for, and a larger request on each short read would leave a box
+// of each large size class on the free lists.
+function __pool_chunk(n: i32): i32 {
+  if (n > 65536) {
+    return 65536;
+  }
+  return n;
+}
+
 function __pool_read_n(r: Reader, n: i32): Option[u8[]] {
-  let Ok(bytes) = io.read_up_to(r, n) else {
+  if (n == 0) {
+    return Some([]);
+  }
+  let Ok(first) = r.read_chunk_bytes(__pool_chunk(n)) else {
     return None;
   };
-  if (bytes.len() != n) {
+  if (first.len() == n) {
+    return Some(first);
+  }
+  if (first.len() == 0) {
     return None;
   }
-  return Some(bytes);
+  let got = first.len();
+  let out = __bytes_into(__alloc_u8(n), 0, first, 0, got);
+  while (got < n) {
+    let Ok(chunk) = r.read_chunk_bytes(__pool_chunk(n - got)) else {
+      return None;
+    };
+    if (chunk.len() == 0) {
+      return None;
+    }
+    out = __bytes_into(out, got, chunk, 0, chunk.len());
+    got += chunk.len();
+  }
+  return Some(out);
 }
 
 function __pool_write(w: Writer, bytes: u8[]): boolean {

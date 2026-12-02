@@ -63,6 +63,24 @@ function main(): i32 {
     return r;
 }`
 
+// An f32 store of an f32x4 lane stores the bits of the lane, with no
+// conversion through f64, so a signalling NaN keeps its bits.
+const f32LaneStoreSrc = `@noinline function lanes(own out: f32[], v: f32x4): f32[] {
+    out = out.with(0, __f32x4_lane(v, 0));
+    out = out.with(1, __f32x4_lane(v, 1));
+    return out.with(2, __f32x4_lane(v, 3));
+}
+function main(): i32 {
+    let src: f32[] = [f32_from_bits(2141192192), -0.0f32, 7.0f32, f32_from_bits(1)];
+    let v = __f32x4_load(src, 0);
+    let out = lanes([0.0f32, 0.0f32, 0.0f32], v);
+    let r = 0;
+    if (f32_bits(out[0]) == 2141192192) { r = r + 1; }
+    if (f32_bits(out[1]) == f32_bits(-0.0f32)) { r = r + 2; }
+    if (f32_bits(out[2]) == 1) { r = r + 4; }
+    return r;
+}`
+
 func TestSelfHostF32RoundTripFoldsX86_64(t *testing.T) {
 	runX86ShapeCases(t, []shapeCase{
 		{
@@ -85,6 +103,12 @@ func TestSelfHostF32RoundTripFoldsX86_64(t *testing.T) {
 			src:   f32StoreRoundSrc,
 			want:  3,
 			lacks: map[string][]string{"scaled": {`cvtsd2ss[^\n]*\n\s*cvtss2sd`}},
+		},
+		{
+			name:  "lane",
+			src:   f32LaneStoreSrc,
+			want:  7,
+			lacks: map[string][]string{"lanes": {`cvtss2sd`, `cvtsd2ss`}},
 		},
 	})
 }
@@ -111,6 +135,12 @@ func TestSelfHostF32RoundTripFoldsArm64(t *testing.T) {
 			src:   f32StoreRoundSrc,
 			want:  3,
 			lacks: map[string][]string{"scaled": {`fcvt s0, d[0-9]+\n\s*fcvt d[0-9]+, s0`}},
+		},
+		{
+			name:  "lane",
+			src:   f32LaneStoreSrc,
+			want:  7,
+			lacks: map[string][]string{"lanes": {`fcvt`}},
 		},
 	})
 }

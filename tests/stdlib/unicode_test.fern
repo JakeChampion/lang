@@ -253,8 +253,19 @@ function test_invalid_utf8_replaced(): test.TestOutcome {
   return test.assert_eq(unsafe { string_from_bytes_unchecked(bad) }.to_lower(), "a�b");
 }
 
+function test_grapheme_end(): test.TestOutcome {
+  let text = "á🇯🇵\r\n";
+  return test.assert_true(unicode.grapheme_end(text, 0) == Some(3)
+    && unicode.grapheme_end(text, 3) == Some(11)
+    && unicode.grapheme_end(text, 11) == Some(13)
+    && unicode.grapheme_end(text, 2).is_none()
+    && unicode.grapheme_end(text, -1).is_none()
+    && unicode.grapheme_end(text, text.len()).is_none());
+}
+
 function main(): i32 {
   let r = test.new("std/unicode");
+  r = r.it("the byte after one grapheme", test_grapheme_end);
   r = r.it("ascii", test_ascii);
   r = r.it("latin-1", test_latin1);
   r = r.it("greek", test_greek);

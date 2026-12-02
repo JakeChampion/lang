@@ -1,0 +1,50 @@
+// spec: RH-56
+// A local that a loop variable gives a handle is usable before the close of
+// the handle. A loop variable of plain data lends nothing, so a local that
+// keeps it is usable after the close.
+function keep(dir: string): Result[i32, IoError] {
+  let w: Writer = open_writer(dir + "/a.txt")?;
+  let ws: Writer[] = [w];
+  let last: Writer[] = [];
+  for x in ws {
+    last = [x];
+  }
+  last[0].write("kept")?;
+  let sizes: i32[] = [ws.len(), 4];
+  let total = 0;
+  for n in sizes {
+    total = total + n;
+  }
+  w.close()?;
+  return Ok(total);
+}
+
+function main(): i32 {
+  match (temp_dir("fern-loop-variable-lends")) {
+    Err(_) => {
+      print("temp_dir failed");
+      return 1;
+    },
+    Ok(dir) => {
+      match (keep(dir)) {
+        Ok(n) => {
+          print("total " + n.to_string());
+        },
+        Err(_) => {
+          print("keep failed");
+        }
+      }
+      match (read_file(dir + "/a.txt")) {
+        Ok(text) => {
+          print("a.txt " + text);
+        },
+        Err(_) => {
+          print("a.txt missing");
+        }
+      }
+      let _ = remove_file(dir + "/a.txt");
+      let _ = remove_dir(dir);
+      return 0;
+    }
+  }
+}

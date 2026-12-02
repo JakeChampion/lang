@@ -114,3 +114,28 @@ function main(): i32 {
 			growth, small, large)
 	}
 }
+
+func TestSelfHostWasmLargeFreelistSplitsDonor(t *testing.T) {
+	const source = `function main(): i32 {
+  unsafe {
+    let donor = __alloc(2097152);
+    __free(donor, 2097152);
+    let before = __heap_bump_bytes();
+    let first = __alloc(1310720);
+    let second = __alloc(655360);
+    let small = __alloc(131072);
+    assert(first == donor);
+    assert(second == donor + 1310720);
+    assert(small == donor + 1966080);
+    assert(__heap_bump_bytes() == before);
+    __free(first, 1310720);
+    __free(second, 655360);
+    __free(small, 131072);
+    return 0;
+  }
+}`
+	cli := buildSelfHostCLI(t)
+	if stderr, code := cli.exitOf(t, source, "wasm32-wasi", "FERN_LEAKCHECK=1"); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+}

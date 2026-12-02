@@ -20306,7 +20306,9 @@ function ocl_stmt(st: ast.Stmt, own defs: OclDef[]): OclDef[] {
       return defs.append(OclDef { name: a.target, value: a.value, spelling: "", binder: false, assignment: true, line: a.line, col: a.col });
     },
     ast.StmtFor(f) => {
-      return defs.append(ocl_unknown(f.var_name));
+      for name in for_top_names(f) {
+        defs = defs.append(OclDef { name: name, value: f.iter, spelling: "", binder: true, assignment: false, line: 0, col: 0 });
+      }
     },
     ast.StmtMatch(m) => {
       for name in lu_arm_binders(st, []) {
