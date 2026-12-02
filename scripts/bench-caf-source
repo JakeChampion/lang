@@ -31,6 +31,22 @@ def chunk(tag, data):
     return tag + struct.pack('>q', len(data)) + data
 
 
+def first_packet_reference(packet, frames, channels):
+    text = (ROOT / 'tests/stdlib/alac_smoke_vectors.fern').read_text()
+    def unpack(field):
+        encoded = re.search(rf'{field}: "([A-Za-z0-9+/=]+)"', text)[1]
+        return zlib.decompress(base64.b64decode(encoded))
+    if unpack('packets') != struct.pack('<II', 1, len(packet)) + packet:
+        raise ValueError('CAF packet differs from the frozen ALAC reference')
+    pcm = unpack('pcm')
+    if len(pcm) != frames * channels * 4:
+        raise ValueError('reference PCM does not cover one complete packet')
+    checksum = 2166136261
+    for byte in pcm:
+        checksum = ((checksum ^ byte) * 16777619) & 0xffffffff
+    return {'pcm_sha256': hashlib.sha256(pcm).hexdigest(), 'checksum': checksum}
+
+
 def fixture(count):
     text = (ROOT / 'tests/stdlib/caf_smoke_vectors.fern').read_text()
     encoded = re.search(r'encoded: "([A-Za-z0-9+/=]+)"', text)[1]
@@ -50,7 +66,8 @@ def fixture(count):
     rows = (variable(len(packet)) + variable(frames)) * count
     table = struct.pack('>qqii', count, frames * count, 0, 0) + rows
     data = b'caff\0\1\0\0' + chunk(b'desc', desc) + chunk(b'kuki', pieces[b'kuki'])
-    return data + chunk(b'pakt', table) + chunk(b'data', bytes(4) + packet * count), frames
+    reference = first_packet_reference(packet, frames, struct.unpack_from('>I', desc, 24)[0])
+    return data + chunk(b'pakt', table) + chunk(b'data', bytes(4) + packet * count), frames, reference
 
 
 def main():
@@ -68,26 +85,27 @@ def main():
     compiler = args.compiler.resolve()
     binary = work / 'caf-source'
     driver = ROOT / 'bench/audio/caf_source.fern'
-    command = [str(compiler), '-target', target, '-o', str(binary), str(driver), str(ROOT / 'internal/stdlib')]
+    command = [str(compiler), '-O', '-target', target, '-o', str(binary), str(driver), str(ROOT / 'internal/stdlib')]
     with (work / 'build.log').open('w') as log:
         subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT, timeout=300)
     rows, inputs = [], {}
     for count in args.counts:
-        data, frames = fixture(count)
+        data, frames, reference = fixture(count)
         path = work / f'{count}.caf'
         path.write_bytes(data)
-        inputs[str(count)] = {'sha256': sha(path), 'bytes': len(data), 'frames': count * frames}
-        checksums = set()
+        inputs[str(count)] = {'sha256': sha(path), 'bytes': len(data), 'frames': count * frames,
+                              'first_packet_reference': reference}
         for trial in range(args.trials):
             for mode in (['view', 'source', 'source-with'] if trial % 2 == 0 else ['source-with', 'source', 'view']):
                 run = subprocess.run([str(binary), mode, str(path)], capture_output=True, text=True, check=True, timeout=300)
                 row = {key: int(value) for key, value in (line.split('=', 1) for line in run.stdout.splitlines())}
-                assert row['packets'] == count and row['frames'] == count * frames
-                checksums.add(row['checksum'])
+                observed = row['packets'], row['frames'], row['checksum']
+                expected = count, count * frames, reference['checksum']
+                if observed != expected:
+                    raise ValueError(f'{mode} trial {trial}: got {observed}, expected {expected}')
                 row.update(mode=mode, trial=trial, input_packets=count)
                 rows.append(row)
                 print(json.dumps(row), flush=True)
-        assert len(checksums) == 1
     digest = hashlib.sha256()
     for path in sorted((ROOT / 'internal/stdlib').rglob('*')):
         if path.is_file():
