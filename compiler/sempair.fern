@@ -34,20 +34,24 @@ pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: boolea
   let ix = Callees { ix: util.name_index(names), vd: valued(funcs, util.name_index(names), rewrite, unnamed, whole) };
   let pg = without_parked_areas(funcs, names, ix, pairable(funcs, ix, rewrite, unnamed));
   let paired = pg.ok;
+  let order = callee_first(funcs, ix, paired);
+  // A callee takes its area shape from its body after its own calls are
+  // rewritten. A callee that a caller reaches before it keeps the shape of
+  // its body as written, so that each side uses one shape.
+  let late: boolean[] = [];
   let areas: Option[Shape][] = [];
   for i in 0..funcs.len() {
-    if (paired[i] && area_enum_at(funcs[i], pg.split[i])) {
-      areas = areas.append(Some(area_shape(funcs[i])));
-    } else {
-      areas = areas.append(None);
-    }
+    let enum_area = paired[i] && area_enum_at(funcs[i], pg.split[i]);
+    let after = enum_area && !order.early[i] && enum_callee(funcs[i], pg, i);
+    late = late.append(after);
+    areas = areas.append(if (enum_area && !after) { Some(area_shape(funcs[i])) } else { None });
   }
-  let out: ssasem.Func[] = [];
-  let changed: boolean[] = [];
-  for i in 0..funcs.len() {
+  let out = funcs;
+  let changed = __alloc_bool(funcs.len());
+  for i in order.list {
     let f = funcs[i];
     let c = false;
-    if (paired[i]) {
+    if (paired[i] && !late[i]) {
       if (pg.wide[i]) {
         f = semscalarreturn.area_callee(f);
       } else if (semscalarreturn.eligible(f, f.result)) {
@@ -65,10 +69,74 @@ pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: boolea
       f = rebuild_calls(f, funcs, ix, pg, areas);
       c = true;
     }
-    out = out.append(f);
-    changed = changed.append(c);
+    if (late[i]) {
+      let sh = area_shape(f);
+      areas = areas.with(i, Some(sh));
+      f = area_enum_callee(f, sh);
+      c = true;
+    }
+    out = out.with(i, f);
+    changed = changed.with(i, c);
   }
   return Paired { funcs: out, changed: changed };
+}
+
+// The enum callee returns in an area, and no other result form comes first.
+function enum_callee(f: ssasem.Func, pg: Pairing, at: i32): boolean {
+  return !pg.wide[at] && !semscalarreturn.eligible(f, f.result) && !area_result(f, f.result);
+}
+
+// Each function after the paired callees that it calls. A callee is early when
+// a caller in a cycle with it comes first.
+struct Order { list: i32[], early: boolean[] }
+
+function callee_first(funcs: ssasem.Func[], ix: Callees, paired: boolean[]): Order {
+  let edges: i32[][] = [];
+  for f in funcs {
+    let out: i32[] = [];
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        let at = paired_callee(f, ins, ix, paired);
+        if (at >= 0) {
+          out = out.append(at);
+        }
+      }
+    }
+    edges = edges.append(out);
+  }
+  let state = __alloc_i32(funcs.len());
+  let early = __alloc_bool(funcs.len());
+  let list: i32[] = [];
+  for root in 0..funcs.len() {
+    if (state[root] != 0) {
+      continue;
+    }
+    let stack = [root];
+    let next = [0];
+    state = state.with(root, 1);
+    while (stack.len() > 0) {
+      let top = stack.len() - 1;
+      let v = stack[top];
+      let e = next[top];
+      if (e == edges[v].len()) {
+        state = state.with(v, 2);
+        list = list.append(v);
+        stack = stack.truncate(top);
+        next = next.truncate(top);
+        continue;
+      }
+      next = next.with(top, e + 1);
+      let w = edges[v][e];
+      if (state[w] == 1) {
+        early = early.with(w, true);
+      } else if (state[w] == 0) {
+        state = state.with(w, 1);
+        stack = stack.append(w);
+        next = next.append(0);
+      }
+    }
+  }
+  return Order { list: list, early: early };
 }
 
 // A result in an area of the caller's frame (docs/RESULT-AREA.md), where the
@@ -2017,10 +2085,10 @@ function joins_of(f: ssasem.Func, v: i32): Option[i32[]] {
 }
 
 // A result whose return carries each record of scalars as its fields. A
-// record in a payload of an enum result stays whole in the pair words.
+// record in a payload of an enum result is its fields in an area.
 function returns_apart(f: ssasem.Func): boolean {
   if (semrecords.find_enum(f.enums, f.result) >= 0) {
-    return false;
+    return semscalarreturn.area_enum(f, f.result);
   }
   return semscalarreturn.eligible(f, f.result) || semscalarreturn.area_split_type(f, f.result) || semscalarreturn.area_eligible(f, f.result);
 }
