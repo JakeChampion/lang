@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -119,8 +120,9 @@ function main(): i32 {
 
 // Where the process has a tag check mode, the arena of a hardened
 // arm64-linux program is a tagged mapping. A load through a pointer whose
-// tag differs from the tag of the memory then faults. The load through the
-// pointer that the allocator returned is the control. A plain build, and a
+// tag differs from the tag of the memory then faults: the program writes
+// "fern: memory tag mismatch" and a backtrace, and ends by SIGSEGV. The load
+// through the pointer that the allocator returned is the control. A plain build, and a
 // process without the mode, ignore the top byte of the pointer.
 func TestSelfHostMteArena(t *testing.T) {
 	if runtime.GOOS != "linux" {
@@ -157,6 +159,9 @@ func TestSelfHostMteArena(t *testing.T) {
 			if strings.Contains(lines[0], " enabled=yes ") {
 				if err == nil || strings.Contains(text, "tagged 41") {
 					t.Fatalf("the load through the wrong tag did not fault: %v\n%s", err, text)
+				}
+				if got := signalOf(err); got != syscall.SIGSEGV || !strings.Contains(text, "\nfern: memory tag mismatch\nbacktrace:\n  0x") {
+					t.Fatalf("ended by %v (%v), want SIGSEGV after the tag report\n%s", got, err, text)
 				}
 				return
 			}

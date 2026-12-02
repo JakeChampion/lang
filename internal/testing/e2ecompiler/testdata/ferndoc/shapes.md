@@ -43,6 +43,7 @@ Sized defines a size method.
 ```fern
 pub trait Area[T]: Sized {
     function (self: Self) area(): T;
+    function (own self: Self) scaled(k: i32): Self;
 }
 ```
 
@@ -63,6 +64,14 @@ pub function dist(a: Point, b: Point): i32
 ```
 
 dist returns the sum of the coordinate differences.
+
+## `moved`
+
+```fern
+pub function (own p: Point) moved(dx: i32): Point
+```
+
+moved returns p moved by dx on the x axis.
 
 ## `first`
 

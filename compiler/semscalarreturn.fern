@@ -335,7 +335,7 @@ function counted(f: ssasem.Func, t: typeinfo.Type): boolean {
 }
 
 pub function word_type(): typeinfo.Type {
-  return typeinfo.TypeI32 { width: 64, unsigned: true, is_char: false, polymorphic: false };
+  return typeinfo.TypeI32(typeinfo.TypeI32 { width: 64, unsigned: true, is_char: false, polymorphic: false });
 }
 
 function value(f: ssasem.Func, t: typeinfo.Type): ssasem.Func {
@@ -1275,7 +1275,7 @@ pub function laid_parts(f: ssasem.Func, ty: typeinfo.Type): typeinfo.Type[] {
     if (parts.len() == 0 || parts.len() > 4) {
       return [];
     }
-    let out: typeinfo.Type[] = [typeinfo.TypeBool { tag: 0 }];
+    let out: typeinfo.Type[] = [typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })];
     return util.append_all(out, parts);
   }
   return record_parts(f, ty, false);
@@ -1566,7 +1566,7 @@ function option_words(w0: Words, a: i32, payload: typeinfo.Type, defs: ssa.SInst
   let d = ssa.copy_source(defs, a);
   let w = w0;
   if (d.kind_tag == ssasem.variant_new() && d.str == "None") {
-    w = emitted(w, typeinfo.TypeBool { tag: 0 }, ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: 0, args: [], imm: 0, str: "", counted: false });
+    w = emitted(w, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: 0, args: [], imm: 0, str: "", counted: false });
     let parts: typeinfo.Type[] = [payload];
     if (!ssasem.is_scalar(payload)) {
       parts = record_parts(w.b.f, payload, false);
@@ -1578,10 +1578,10 @@ function option_words(w0: Words, a: i32, payload: typeinfo.Type, defs: ssa.SInst
   }
   let inner: i32 = -1;
   if (d.kind_tag == ssasem.variant_new() && d.args.len() == 1) {
-    w = emitted(w, typeinfo.TypeBool { tag: 0 }, ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: 0, args: [], imm: 1, str: "", counted: false });
+    w = emitted(w, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: 0, args: [], imm: 1, str: "", counted: false });
     inner = d.args[0];
   } else {
-    w = emitted(w, typeinfo.TypeBool { tag: 0 }, ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_is(), result: 0, args: [a], imm: 0, str: "Some", counted: false });
+    w = emitted(w, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_is(), result: 0, args: [a], imm: 0, str: "Some", counted: false });
     let read = emitted(w, payload, ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_get(), result: 0, args: [a], imm: 0, str: "Some", counted: false });
     inner = read.b.result;
     w = Words { b: read.b, args: w.args };
@@ -1611,7 +1611,7 @@ pub struct Branch { f: ssasem.Func, head: ssa.SInst[], flag: i32, some: ssa.SIns
 
 pub function branch_parts(f0: ssasem.Func, a: i32, ty: typeinfo.Type): Branch {
   let payload = option_payload(f0, ty)[0];
-  let w = emitted(Words { b: Build { f: f0, insts: [], result: -1 }, args: [] }, typeinfo.TypeBool { tag: 0 }, ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_is(), result: 0, args: [a], imm: 0, str: "Some", counted: false });
+  let w = emitted(Words { b: Build { f: f0, insts: [], result: -1 }, args: [] }, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_is(), result: 0, args: [a], imm: 0, str: "Some", counted: false });
   let flag = w.b.result;
   let head = w.b.insts;
   let read = emitted(Words { b: Build { f: w.b.f, insts: [], result: -1 }, args: [] }, payload, ssa.SInst { ir_kind: 0, kind_tag: ssasem.variant_get(), result: 0, args: [a], imm: 0, str: "Some", counted: false });
@@ -1642,7 +1642,7 @@ function flag_constant(b: Build): Build {
 }
 
 pub function flag_pair(f: ssasem.Func, insts: ssa.SInst[], lo: i32, hi: i32, slot: i32): Lanes {
-  let t: typeinfo.Type = typeinfo.TypeBool { tag: 0 };
+  let t: typeinfo.Type = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   let b = call(Build { f: f, insts: insts, result: -1 }, conversion(bits_name(), t), lo, t, word_type());
   let low = b.result;
   b = call(b, conversion(bits_name(), t), hi, t, word_type());
@@ -1667,7 +1667,7 @@ pub function flag_part(f: ssasem.Func, insts: ssa.SInst[], packed: i32, which: i
   }
   let masked = b.f.values.len();
   b = Build { f: value(b.f, word_type()), insts: b.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: masked, args: [source, one], imm: 0, str: "&", counted: false }), result: masked };
-  let t: typeinfo.Type = typeinfo.TypeBool { tag: 0 };
+  let t: typeinfo.Type = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   b = call(b, conversion(as_name(), t), masked, word_type(), t);
   return Lanes { f: b.f, insts: b.insts, value: b.result };
 }

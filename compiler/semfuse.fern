@@ -698,7 +698,7 @@ function call_step(f: ssasem.Func, st: Stepped, v: string, fn: i32): Stepped {
     let m = emit(st.s, ssasem.call_value(), ssasem.func_result(f.values[fn]), [fn, st.e], 0, "");
     return Stepped { ...st, s: m.s, e: m.v };
   }
-  let keep = emit(st.s, ssasem.call_value(), typeinfo.TypeBool { tag: 0 }, [fn, st.e], 0, "");
+  let keep = emit(st.s, ssasem.call_value(), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [fn, st.e], 0, "");
   let from = keep.s.id;
   let yes = keep.s.next;
   if (v == "take_while") {
@@ -860,7 +860,7 @@ struct Opened { s: Build, l: Loop, yes: i32 }
 
 function enter(f: ssasem.Func, c: Chain, s: Build, acc_t: typeinfo.Type, seed: i32): Opened {
   let i32t = typeinfo.t_i32();
-  let bool_t: typeinfo.Type = typeinfo.TypeBool { tag: 0 };
+  let bool_t: typeinfo.Type = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   let n = Emitted { s: s, v: c.hi };
   if (c.hi < 0) {
     n = emit(s, ssasem.length(), i32t, [c.base], 0, "");
@@ -921,7 +921,7 @@ function seed_inits(verb: string, sink: ssa.SInst, s: Build, acc_t: typeinfo.Typ
   if (verb == "len") {
     return Opened { s: s, l: Loop { ...no_loop(), inits: [start] }, yes: -1 };
   }
-  let bool_t: typeinfo.Type = typeinfo.TypeBool { tag: 0 };
+  let bool_t: typeinfo.Type = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   let z = emit(s, ssasem.zero(), acc_t, [], 0, "");
   let no = emit(z.s, 2, bool_t, [], 0, "");
   let y = emit(no.s, 2, bool_t, [], 1, "");
@@ -930,7 +930,7 @@ function seed_inits(verb: string, sink: ssa.SInst, s: Build, acc_t: typeinfo.Typ
 
 function loop_head(o: Opened, n: i32): Opened {
   let head = o.l.head;
-  let more = emit(o.s, 9, typeinfo.TypeBool { tag: 0 }, [o.l.i, n], 0, "<");
+  let more = emit(o.s, 9, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [o.l.i, n], 0, "<");
   let s = close(more.s, ssa.t_brif(more.v, head + 1, head + 2));
   let one = emit(open(s, head + 1, [head]), 1, typeinfo.t_i32(), [], 1, "");
   let step = emit(one.s, 9, typeinfo.t_i32(), [o.l.i, one.v], 0, "+");
@@ -944,7 +944,7 @@ function guards(c: Chain, o: Opened, from: i32, exit: i32): Opened {
   let j = 0;
   while (j < c.stages.len() && (j < from || c.verbs[j] != "flat_map")) {
     if (c.verbs[j] == "take" && j >= from) {
-      let below = emit(s, 9, typeinfo.TypeBool { tag: 0 }, [l.cur[l.count_at + k], c.fns[j]], 0, "<");
+      let below = emit(s, 9, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [l.cur[l.count_at + k], c.fns[j]], 0, "<");
       let at = below.s.id;
       let on = below.s.next;
       s = open(close(fresh(below.s, 1), ssa.t_brif(below.v, on, exit)), on, [at]);
@@ -973,7 +973,7 @@ function peel_seed(f: ssasem.Func, c: Chain, s: Build): Peeled {
   let i32t = typeinfo.t_i32();
   let n = emit(s, ssasem.length(), i32t, [c.base], 0, "");
   let zero = emit(n.s, 1, i32t, [], 0, "");
-  let nonempty = emit(zero.s, 9, typeinfo.TypeBool { tag: 0 }, [n.v, zero.v], 0, ">");
+  let nonempty = emit(zero.s, 9, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [n.v, zero.v], 0, ">");
   let from = s.id;
   let empty = s.next;
   s = close(fresh(nonempty.s, 3), ssa.t_brif(nonempty.v, empty + 1, empty));

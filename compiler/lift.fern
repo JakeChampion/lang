@@ -577,20 +577,20 @@ function lambda_captures(lam: ast.ExprLambda, fd: ast.FuncDecl): string[] {
 // closure is lifted when the function has its concrete types.
 function named_tvars(t: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeErased(e) = t {
-    return typeinfo.TypeStruct { name: e.name, args: [] };
+    return typeinfo.TypeStruct(typeinfo.TypeStruct { name: e.name, args: [] });
   }
   let tv = checker.tvar_name(t);
   if (tv.len() > 0) {
-    return typeinfo.TypeStruct { name: tv, args: [] };
+    return typeinfo.TypeStruct(typeinfo.TypeStruct { name: tv, args: [] });
   }
   if let typeinfo.TypeArray(a) = t {
-    return typeinfo.TypeArray { ...a, elem: named_tvars(a.elem) };
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: named_tvars(a.elem) });
   }
   if let typeinfo.TypeTuple(p) = t {
-    return typeinfo.TypeTuple { elements: named_tvars_each(p.elements) };
+    return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: named_tvars_each(p.elements) });
   }
   if let typeinfo.TypeFunc(f) = t {
-    return typeinfo.TypeFunc { ...f, param_types: named_tvars_each(f.param_types), ret_type: named_tvars(f.ret_type) };
+    return typeinfo.TypeFunc(typeinfo.TypeFunc { ...f, param_types: named_tvars_each(f.param_types), ret_type: named_tvars(f.ret_type) });
   }
   return t;
 }
@@ -3362,7 +3362,7 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, gfns: string[], structs: irtab
       let typed_caps: ast.TypedBinding[] = [];
       for cap in lm.captures {
         if (util.has_str(mine.names, cap.name)) {
-          typed_caps = typed_caps.append(ast.TypedBinding { name: wcap_cell_name(cap.name), ty: typeinfo.TypeArray { elem: cap.ty, view: false } });
+          typed_caps = typed_caps.append(ast.TypedBinding { name: wcap_cell_name(cap.name), ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: cap.ty, view: false }) });
         } else {
           typed_caps = typed_caps.append(cap);
         }
