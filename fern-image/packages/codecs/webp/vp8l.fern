@@ -25,23 +25,29 @@ function bit(input: [u8], at: i64): Result[i32, DecodeError] {
 }
 
 // Reject a code that is empty, over-subscribed or incomplete, as libwebp does.
-function build(lengths: i32[]): Result[Code, DecodeError] {
+function build(lengths: i32[], end: i32): Result[Code, DecodeError] {
   let counts = __alloc_i32(16);
   let used = 0;
-  for n in lengths {
+  let last = 0;
+  for s in 0..end {
+    let n = lengths[s];
     if (n > 0) {
       counts = counts.with(n, counts[n] + 1);
       used += 1;
+      last = s;
     }
   }
   if (used == 0) {
     return Err(InvalidCode);
   }
+  if (used == 1) {
+    return Ok(Code { counts: counts, symbols: [last] });
+  }
   let symbols = __alloc_i32(used);
   let k = 0;
   for n in 1..16 {
     if (counts[n] > 0) {
-      for s in 0..lengths.len() {
+      for s in 0..last + 1 {
         if (lengths[s] == n) {
           symbols = symbols.with(k, s);
           k += 1;
@@ -49,17 +55,15 @@ function build(lengths: i32[]): Result[Code, DecodeError] {
       }
     }
   }
-  if (used > 1) {
-    let open = 1;
-    for n in 1..16 {
-      open = open * 2 - counts[n];
-      if (open < 0) {
-        return Err(InvalidCode);
-      }
-    }
-    if (open != 0) {
+  let open = 1;
+  for n in 1..16 {
+    open = open * 2 - counts[n];
+    if (open < 0) {
       return Err(InvalidCode);
     }
+  }
+  if (open != 0) {
+    return Err(InvalidCode);
   }
   return Ok(Code { counts: counts, symbols: symbols });
 }
@@ -125,7 +129,7 @@ function normal_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), D
     code_lengths = code_lengths.with(order[i], l.value as i32);
     next = l.next;
   }
-  let lengths_code = build(code_lengths)?;
+  let lengths_code = build(code_lengths, code_lengths.len())?;
   // `tokens` counts the code-length symbols to read, repeat codes included.
   let tokens = alphabet;
   let bounded = field(input, next, 1)?;
@@ -142,16 +146,18 @@ function normal_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), D
   let lengths = __alloc_i32(alphabet);
   let symbol = 0;
   let previous = 8;
+  let end = 0;
   while (symbol < alphabet && tokens > 0) {
     tokens -= 1;
     let (token, after) = read(input, lengths_code, next)?;
     next = after;
     if (token < 16) {
-      lengths = lengths.with(symbol, token);
-      symbol += 1;
       if (token != 0) {
+        lengths = lengths.with(symbol, token);
         previous = token;
+        end = symbol + 1;
       }
+      symbol += 1;
     } else {
       let width = if (token == 16) { 2 } else if (token == 17) { 3 } else { 7 };
       let r = field(input, next, width)?;
@@ -160,14 +166,16 @@ function normal_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), D
       if (symbol + repeat > alphabet) {
         return Err(InvalidCode);
       }
-      let value = if (token == 16) { previous } else { 0 };
-      for _ in 0..repeat {
-        lengths = lengths.with(symbol, value);
-        symbol += 1;
+      if (token == 16) {
+        end = symbol + repeat;
+        for i in symbol..end {
+          lengths = lengths.with(i, previous);
+        }
       }
+      symbol += repeat;
     }
   }
-  return Ok((build(lengths)?, next));
+  return Ok((build(lengths, end)?, next));
 }
 
 function code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), DecodeError] {
