@@ -173,6 +173,16 @@ pub function load(r: refs.Repo): Attrs {
   let global = read_lines(global_path, "", true);
   let root = if (r.top.len() > 0) { read_lines(r.top + "/.gitattributes", "", true) } else { [] };
   let info = read_lines(r.common + "/info/attributes", "", true);
+  return assemble(r.top, global, root, info);
+}
+
+// The attributes of `a` with the bytes `root` in place of the file at the
+// top of the worktree.
+pub function with_root(a: Attrs, root: u8[]): Attrs {
+  return assemble(a.top, a.global, parse(unsafe { string_from_bytes_unchecked(root) }, "", true), a.info);
+}
+
+function assemble(top: string, global: Line[], root: Line[], info: Line[]): Attrs {
   let macros: Map[string, Line] = Map { };
   macros = macros.insert("binary", Line { macro: "binary", pattern: "", prefix: 0, nodir: false, dir_only: false, ends_with: false, base: "", names: ["diff", "merge", "text"], values: [UNSET, UNSET, UNSET] });
   for l in global.concat(root).concat(info) {
@@ -180,7 +190,7 @@ pub function load(r: refs.Repo): Attrs {
       macros = macros.insert(l.macro, l);
     }
   }
-  return Attrs { top: r.top, global: global, root: root, info: info, macros: macros };
+  return Attrs { top: top, global: global, root: root, info: info, macros: macros };
 }
 
 // True when the line `l` matches `path`, a path of a file from the top:
