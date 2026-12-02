@@ -1,0 +1,33 @@
+import "std/audio/aac";
+import "std/audio/pcm";
+import "std/test";
+import "aac_check";
+import "aac_kernel_check" as ref;
+import "aac_cce_vectors";
+
+function reference(): test.TestOutcome {
+  for v in aac_cce_vectors.vectors() {
+    if let Err(message) = aac_check.reference(v) {
+      return test.fail(message);
+    }
+  }
+  return test.pass();
+}
+
+// Two coupling channel elements with one tag in one raw data block are a header error.
+function repeated_tag(): test.TestOutcome {
+  let Ok(bytes) = ref.unpack(aac_cce_vectors.REPEATED) else {
+    return test.fail("reference");
+  };
+  if let Err(pcm.Header) = aac.decode(bytes, pcm.default_limits()) {
+    return test.pass();
+  }
+  return test.fail("a repeated coupling channel tag");
+}
+
+function main(): i32 {
+  let runner = test.new("AAC-LC coupling channel elements");
+  runner = runner.it("FFmpeg-decoded streams with dependent and independent coupling, in WAVE order", reference);
+  runner = runner.it("two coupling channel elements with one tag", repeated_tag);
+  return runner.finish();
+}

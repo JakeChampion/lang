@@ -1,0 +1,15 @@
+// spec: RH-57
+// Each name of a destructured let borrows from its initializer, as a match
+// binder borrows from its scrutinee. A use of a handle name after the close
+// of the handle is refused.
+function keep(path: string): Result[void, IoError] {
+  let w: Writer = open_writer(path)?;
+  let (a, n) = (w, 1);
+  w.close()?;
+  a.write("x")?;
+  return Ok(());
+}
+
+function main(): i32 {
+  return 0;
+}

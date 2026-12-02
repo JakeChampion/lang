@@ -56,8 +56,8 @@ func TestSelfHostConstructorLeavesOff(t *testing.T) {
 
 const unionConstructorLeafProgram = `struct Known { width: i32 }
 struct Unknown { reason: string }
-type Ty = Known | Unknown;
-function unknown(reason: string): Ty { return Unknown { reason: reason }; }
+enum Ty { Known(Known), Unknown(Unknown) }
+function unknown(reason: string): Ty { return Unknown(Unknown { reason: reason }); }
 function weigh(t: Ty): i32 {
     if let Unknown(u) = t { return u.reason.len(); }
     return 1;

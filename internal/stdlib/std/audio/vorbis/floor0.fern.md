@@ -6,6 +6,7 @@ the full 63-bit input range without integer overflow.
 
 Products use binary64 to bound intermediate values for all 255 coefficients.
 The decoder rejects nonfinite output before it reaches the inverse transform.
+`read` writes the coefficients into storage that the caller passes, and `Data` gives that storage back.
 This module is available under MPL-2.0. See `licenses/vorbis/NOTICE.txt`.
 
 ```fern
@@ -23,7 +24,11 @@ import "std/f64";
 
 pub struct Setup { order: i32, amplitude_bits: i32, amplitude_offset: i32, map_size: i32, small_exponent: i32, large_exponent: i32, small: i32[], large: i32[], books: i32[] }
 
-pub struct Data { amplitude: u64, coefficients: f32[] }
+pub struct Data { amplitude: u64, count: i32, coefficients: f32[] }
+
+function put(own values: f32[], at: i32, value: f32): f32[] {
+  return if (at < values.len()) { values.with(at, value) } else { values.append(value) };
+}
 
 function bark(x: f64): f64 {
   return 13.1 * (0.00074 * x).atan() + 2.24 * (0.0000000185 * x * x).atan() + 0.0001 * x;
@@ -75,13 +80,13 @@ pub function setup(input: [u8], reader: bits.Reader, small: i32, large: i32, boo
 
 // Keep amplitude, LSP vector bounds, and finite accumulation checks in packet order.
 // fern-lint: allow cyclomatic-complexity
-pub function read(input: [u8], reader: bits.Reader, setup: Setup, books: [codebook.Book]): Result[(bits.Reader, Data), pcm.AudioError] {
+pub function read(input: [u8], reader: bits.Reader, setup: Setup, books: [codebook.Book], own coefficients: f32[]): Result[(bits.Reader, Data), pcm.AudioError] {
   if (setup.order < 1 || setup.order > 255 || setup.amplitude_bits < 0 || setup.amplitude_bits > 63 || setup.books.len() < 1 || setup.books.len() > 16) {
     return Err(pcm.Header);
   }
   let (b1, amplitude) = bits.wide(input, reader, setup.amplitude_bits)?;
   if (amplitude == 0u64) {
-    return Ok((b1, Data { amplitude: 0u64, coefficients: [] }));
+    return Ok((b1, Data { amplitude: 0u64, count: 0, coefficients: coefficients }));
   }
   let (b2, selector) = bits.read(input, b1, types.ilog(setup.books.len()))?;
   if (selector >= setup.books.len() as u32) {
@@ -96,29 +101,30 @@ pub function read(input: [u8], reader: bits.Reader, setup: Setup, books: [codebo
     return Err(pcm.Header);
   }
   reader = b2;
-  let coefficients: f32[] = [];
+  let count = 0;
   let last = 0.0f32;
-  while (coefficients.len() < setup.order) {
+  while (count < setup.order) {
     let (next, entry) = codebook.scalar(input, reader, book)?;
     reader = next;
     if (entry < 0 || entry >= book.entries) {
       return Err(pcm.Header);
     }
-    let remaining = setup.order - coefficients.len();
-    let count = if (remaining < book.dimensions) { remaining } else { book.dimensions };
-    for i in 0..count {
+    let remaining = setup.order - count;
+    let width = if (remaining < book.dimensions) { remaining } else { book.dimensions };
+    for i in 0..width {
       let value = last + book.vectors[entry * book.dimensions + i];
       if (!value.is_finite()) {
         return Err(pcm.Header);
       }
-      coefficients = coefficients.append(value);
+      coefficients = put(coefficients, count, value);
+      count += 1;
     }
-    last = coefficients[coefficients.len() - 1];
+    last = coefficients[count - 1];
   }
-  for i in 0..coefficients.len() {
+  for i in 0..count {
     coefficients = coefficients.with(i, 2.0f32 * coefficients[i].cos());
   }
-  return Ok((reader, Data { amplitude: amplitude, coefficients: coefficients }));
+  return Ok((reader, Data { amplitude: amplitude, count: count, coefficients: coefficients }));
 }
 
 function gain(coefficients: [f32], omega: f64, amplitude: f64, offset: i32): Result[f32, pcm.AudioError] {
@@ -165,7 +171,7 @@ pub function synth(data: Data, setup: Setup, exponent: i32, own output: f32[]): 
     }
     return Ok(output);
   }
-  if (data.coefficients.len() != setup.order || setup.order < 1 || setup.order > 255 || setup.map_size < 1 || setup.amplitude_bits < 1 || setup.amplitude_bits > 63 || setup.amplitude_offset < 0 || setup.amplitude_offset > 255) {
+  if (data.count != setup.order || data.coefficients.len() < data.count || setup.order < 1 || setup.order > 255 || setup.map_size < 1 || setup.amplitude_bits < 1 || setup.amplitude_bits > 63 || setup.amplitude_offset < 0 || setup.amplitude_offset > 255) {
     return Err(pcm.Header);
   }
   let map = if (exponent == setup.small_exponent) { setup.small } else { setup.large };
@@ -183,7 +189,7 @@ pub function synth(data: Data, setup: Setup, exponent: i32, own output: f32[]): 
     if (current < 0 || current >= setup.map_size) {
       return Err(pcm.Header);
     }
-    let value = gain(data.coefficients, 3.141592653589793 * (current as f64) / (setup.map_size as f64), amplitude, setup.amplitude_offset)?;
+    let value = gain(data.coefficients[0:data.count], 3.141592653589793 * (current as f64) / (setup.map_size as f64), amplitude, setup.amplitude_offset)?;
     while (i < n && map[i] == current) {
       output = output.with(i, value);
       i += 1;

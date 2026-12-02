@@ -756,16 +756,16 @@ impl mem.Drop for Bare {
     @noinline function (self: Self) drop(): void { print("bare " + self.id.to_string()); }
 }
 
-type Any = Res | Alt | Bare;
+enum Any { Res(Res), Alt(Alt), Bare(Bare) }
 
 @noinline function make(n: i32): Any {
     if (n % 3 == 1) {
-        return Res { id: n, name: "r" + n.to_string() };
+        return Res(Res { id: n, name: "r" + n.to_string() });
     }
     if (n % 3 == 2) {
-        return Bare { id: n };
+        return Bare(Bare { id: n });
     }
-    return Alt { v: n };
+    return Alt(Alt { v: n });
 }
 
 @noinline function weigh(a: Any): i32 {
