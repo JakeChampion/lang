@@ -571,16 +571,12 @@ function color_option(cfg: Cfg, m: gnu.OptMatch): Cfg {
 }
 
 function compile_re(pat: string): bre.Bre {
-  let re = bre.bre_compile_syntax(pat, diff_syntax());
+  let re = bre.bre_compile_syntax(pat, bre.Syntax { ...bre.posix_basic(), utf8: locale.utf8() });
   if (re.err.len() > 0) {
     gnu.error(pat + ": " + re.err);
     exit(EXIT_TROUBLE);
   }
   return re;
-}
-
-function diff_syntax(): bre.Syntax {
-  return bre.posix_basic();
 }
 
 // GNU records the filename case mode when each exclusion is added.
@@ -805,12 +801,13 @@ function finish_options(cfg: Cfg): Cfg {
 }
 
 // The state of one run: the options, the output buffer, the time zone and the
-// palette when the output has colors. `context` is the color context of the
+// palette when the output has colors. `time_format` gives the time of a file
+// in a header. `context` is the color context of the
 // output. Under -l, `pager` holds the header of the comparison whose output
-// waits for 'pr', and `queue` the messages that wait for the end. When
+// waits for 'pr', and `queue` the output that waits for the end. When
 // `capture` is set, the output stays in the buffer for diff3. `stopped` is
 // set after a read error, which ends the run.
-struct Run { cfg: Cfg, widths: u8[], out: usize, zone: tz.Zone, colors: boolean, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[boolean], queue: usize, capture: boolean, stopped: Cell[boolean] }
+struct Run { cfg: Cfg, widths: locale.Widths, out: usize, zone: tz.Zone, time_format: string, colors: boolean, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[boolean], queue: usize, capture: boolean, stopped: Cell[boolean] }
 
 function flush_out(run: Run): void {
   if (buf_len(run.out) == 0 || run.paging.get() || run.capture) {
@@ -2477,8 +2474,7 @@ function raw_line(run: Run, t: Text, i: i32): void {
 }
 
 function time_text(run: Run, st: FileStat): string {
-  let fmt = if (run.cfg.style == STYLE_UNIFIED) { "%Y-%m-%d %H:%M:%S.%N %z" } else { "%a %b %e %T %Y" };
-  return timefmt.strftime(fmt, run.zone, st.mtime, st.mtime_nsec);
+  return timefmt.strftime(run.time_format, run.zone, st.mtime, st.mtime_nsec);
 }
 
 function header_line(run: Run, p: Pair, f: i32, mark: string): void {
@@ -3279,6 +3275,7 @@ function tab_from_to(run: Run, from: i64, to: i64): i64 {
 // starts at column `indent`. It gives the column where the text ends.
 function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
   let ts = run.cfg.tabsize;
+  let wide = locale.widths_loaded(run.widths);
   let in_pos = 0i64;
   let out_pos = 0i64;
   let lo = t.starts[i];
@@ -3301,12 +3298,12 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
       k = e;
       continue;
     }
-    if (c >= 128 && run.widths.len() > 0) {
+    if (c >= 128 && wide) {
       let (cp, size) = bre.utf8_decode(t.buf, k);
       if (cp >= 0) {
-        in_pos += locale.glibc_width(run.widths, cp) as i64;
+        in_pos += locale.width(run.widths, cp) as i64;
         if (in_pos <= bound) {
-          buf_push_bytes_range(run.out, t.buf, k, k + size);
+          buf_push_bytes_range(side_stream(run), t.buf, k, k + size);
           out_pos = in_pos;
         }
       } else if (in_pos < bound) {
@@ -3361,10 +3358,17 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
       }
     } else if (in_pos <= bound) {
       out_pos = in_pos;
-      buf_push_byte(run.out, c);
+      buf_push_byte(side_stream(run), c);
     }
   }
   return out_pos;
+}
+
+// GNU diff writes a multibyte character, and a byte that it cannot print, of
+// a side by side line to its own standard output. Under -l that output goes
+// after the output of 'pr'.
+function side_stream(run: Run): usize {
+  return if (run.paging.get()) { run.queue } else { run.out };
 }
 
 function buf_byte(t: Text, k: i32): i32 {
@@ -3782,11 +3786,10 @@ function run_with(argv: string[], capture: boolean): (i32, u8[]) {
     }
   }
   let palette: Cell[string[]] = cell_new([]);
-  let widths: u8[] = [];
-  if (cfg.style == STYLE_SDIFF) {
-    widths = locale.glibc_widths();
-  }
-  let run = Run { cfg: cfg, widths: widths, out: buf_new(2 * OUT_CHUNK), zone: tz.local_zone(), colors: colors_on(cfg), palette: palette, context: cell_new(C_RESET), pager: cell_new(""), paging: cell_new(false), queue: buf_new(256), capture: capture, stopped: cell_new(false) };
+  let widths = if (cfg.style == STYLE_SDIFF) { locale.widths() } else { locale.no_widths() };
+  // The context format keeps the time of ctime in a locale that is not hard.
+  let time_format = if (cfg.style == STYLE_CONTEXT && !locale.hard("LC_TIME")) { "%a %b %e %T %Y" } else { "%Y-%m-%d %H:%M:%S.%N %z" };
+  let run = Run { cfg: cfg, widths: widths, out: buf_new(2 * OUT_CHUNK), zone: tz.local_zone(), time_format: time_format, colors: colors_on(cfg), palette: palette, context: cell_new(C_RESET), pager: cell_new(""), paging: cell_new(false), queue: buf_new(256), capture: capture, stopped: cell_new(false) };
   let status = compare_operands(run, ops);
   let queued = buf_take_bytes(run.queue);
   buf_push_bytes_range(run.out, queued, 0, queued.len());
