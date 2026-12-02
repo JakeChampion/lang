@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import platform
 import random
+import re
 import resource
 import shutil
 import statistics
@@ -241,7 +242,8 @@ def main():
                 timeout=30,
             ).read()
         )
-        assert hashlib.sha256(header).hexdigest() == HEADER_SHA
+        if hashlib.sha256(header).hexdigest() != HEADER_SHA:
+            raise ValueError("WavPack reference header hash mismatch")
         (temp / "wavpack.h").write_bytes(header)
         binaries = {"fern": temp / "fern", "libwavpack": temp / "libwavpack"}
         subprocess.run(
@@ -353,7 +355,8 @@ def main():
                     elif row["setup_ns"] <= 0:
                         raise ValueError(f"{name} {mode} recorded invalid decoder setup time")
                     verify_output(row, expected_count, checksum, name, mode)
-                    assert row["wall_ns"] > 0 and row["native_peak_rss_kb"] > 0
+                    if row["wall_ns"] <= 0 or row["native_peak_rss_kb"] <= 0:
+                        raise ValueError(f"{name} {mode} trial {trial + 1}: nonpositive wall time or peak RSS")
                     row["pcm_frames_per_second"] = (row["samples"] // channels) * 1_000_000_000 / row["wall_ns"]
                     trials[mode].append(row)
             medians = {
@@ -395,7 +398,9 @@ def main():
                     verify_first_group(c_row, first_group_frames, name, "profiled C")
                     verify_first_group(measurements, first_group_frames, name, "profiled Fern")
                 header, *stacks = profile.stderr.splitlines()
-                assert header.startswith("# fern allocation profile samples="), header
+                match = re.fullmatch(r"# fern allocation profile samples=([0-9]+) dropped=[0-9]+ interval=64 weight=rounded-bytes", header)
+                if not match or int(match[1]) != len(stacks):
+                    raise ValueError(f"{name}: allocation profile header disagrees with {len(stacks)} stack records: {header}")
                 weights = {}
                 for line in stacks:
                     stack, weight = line.rsplit(" ", 1)
