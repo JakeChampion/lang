@@ -130,7 +130,9 @@ function repo_or_fail(): (refs.Repo[], i32) {
 }
 
 function suggests_long_switch(word: string, long_names: string[]): boolean {
-  if (word.len() < 3) { return false; }
+  if (word.len() < 3) {
+    return false;
+  }
   let suggest = word.starts_with("no-");
   for name in long_names {
     if (name.starts_with(word)) {
@@ -809,12 +811,16 @@ function cat_conflict(option: string, previous: string): i32 {
   return 129;
 }
 
-// An exact batch mode wins over longer options. For an ambiguous prefix
+// An exact option wins over longer options. For an ambiguous prefix
 // Git reports the last two candidates in its option table.
-function cat_batch_option(opt: string, arg: string): Result[string, i32] {
+function cat_long_option(opt: string, arg: string): Result[string, i32] {
   let previous = "";
   let last = "";
-  for name in ["--batch", "--batch-check", "--batch-command", "--batch-all-objects", "--buffer", "--no-buffer"] {
+  for name in [
+    "--allow-unknown-type", "--no-allow-unknown-type", "--no-use-mailmap", "--no-mailmap",
+    "--batch", "--batch-check", "--batch-command", "--batch-all-objects", "--buffer", "--no-buffer",
+    "--no-follow-symlinks", "--no-unordered", "--no-path", "--no-filter",
+  ] {
     if (name == opt) {
       return Ok(name);
     }
@@ -861,12 +867,8 @@ function cat_file(argv: string[]): i32 {
     }
     let eq = arg.index_of("=").unwrap_or(arg.len());
     let opt = objects.part(arg, 0, eq);
-    if (opt.starts_with("--a") && "--allow-unknown-type".starts_with(opt)) {
-      opt = "--allow-unknown-type";
-    } else if (opt.starts_with("--no-a") && "--no-allow-unknown-type".starts_with(opt)) {
-      opt = "--no-allow-unknown-type";
-    } else if (opt.starts_with("--b") || opt.starts_with("--no-b")) {
-      opt = match (cat_batch_option(opt, arg)) {
+    if (opt.starts_with("--a") || opt.starts_with("--b") || opt.starts_with("--no-") && opt.len() > 5) {
+      opt = match (cat_long_option(opt, arg)) {
         Ok(name) => name,
         Err(status) => { return status; },
       };
@@ -880,9 +882,9 @@ function cat_file(argv: string[]): i32 {
       if (eq < arg.len()) {
         template = objects.part(arg, eq + 1, arg.len());
       }
-    } else if (opt == "--batch-all-objects" || opt == "--buffer" || opt == "--no-buffer" || opt == "--allow-unknown-type" ||
-               opt == "--no-allow-unknown-type" || opt == "--no-mailmap" || opt == "--no-use-mailmap" ||
-               opt == "--no-follow-symlinks" || opt == "--no-unordered" || opt == "--no-path" || opt == "--no-filter") {
+    } else if (opt == "--batch-all-objects" || opt == "--buffer" || opt == "--no-buffer" || opt == "--allow-unknown-type"
+      || opt == "--no-allow-unknown-type" || opt == "--no-mailmap" || opt == "--no-use-mailmap"
+      || opt == "--no-follow-symlinks" || opt == "--no-unordered" || opt == "--no-path" || opt == "--no-filter") {
       if (eq < arg.len()) {
         eprint("error: option `" + objects.part(opt, 2, opt.len()) + "' takes no value");
         return 129;
