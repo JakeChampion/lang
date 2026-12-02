@@ -1771,11 +1771,13 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   if (src.mapped && s.offset >= 0 && s.offset < searched) {
     searched = s.offset;
   }
-  let buffered_stop = raw_file && !src.mapped && p.counts && !p.multiline && !p.invert && keep == 0
-    && s.offset < 0 && out.upto < text.len();
+  // After-context and an inverted --stop-on-nonmatch can consume a later
+  // buffer than the one containing the last selected line.
+  let buffered_stop = raw_file && !src.mapped && p.counts && !p.multiline && p.after == 0
+    && (!p.invert || !p.stop_on_nonmatch) && s.offset < 0 && out.upto < text.len();
   let cap = src.cap;
   if (buffered_stop) {
-    let fill = fill_to(text, out.upto, 0, cap, p, probe, true);
+    let fill = fill_to(text, out.upto, keep, cap, p, probe, true);
     searched = fill.at;
     cap = fill.cap;
   }
