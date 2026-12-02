@@ -212,9 +212,13 @@ pub function required_cache(graph: Graph, limits: Limits): Result[i32, PipelineE
   return Ok(cost.min_cache as i32);
 }
 
-function fill_row(node: Node, limits: Limits, cancelled: () => boolean, sample: (i32) => Result[pixels.Pixel, PipelineError]): Result[pixels.Image, PipelineError] {
+function packed_row(width: i32, format: pixels.Format, limits: Limits): Result[pixels.Image, PipelineError] {
   let row_limits = pixels.Limits { max_pixels: limits.max_pixels, max_bytes: limits.max_row_bytes };
-  let row = match (pixels.create(node.width, 1, node.width * pixels.channels(node.format), node.format, row_limits)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
+  return match (pixels.create(width, 1, width * pixels.channels(format), format, row_limits)) { Ok(v) => Ok(v), Err(e) => Err(Pixel(e)) };
+}
+
+function fill_row(node: Node, limits: Limits, cancelled: () => boolean, sample: (i32) => Result[pixels.Pixel, PipelineError]): Result[pixels.Image, PipelineError] {
+  let row = packed_row(node.width, node.format, limits)?;
   for x in 0..node.width {
     if (x % 64 == 0 && cancelled()) {
       return Err(Cancelled);
@@ -223,6 +227,25 @@ function fill_row(node: Node, limits: Limits, cancelled: () => boolean, sample: 
     row = match (pixels.write_pixel(row, x, 0, pixel)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
   }
   return Ok(row);
+}
+
+// analyze checked the source layout and storage. Copy only the visible
+// pixels into a packed row, preserving the cancellation interval of fill_row.
+function image_row(image: pixels.Image, y: i32, limits: Limits, cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+  let pixels.Image { layout, data } = packed_row(image.layout.width, image.layout.format, limits)?;
+  let channels = pixels.channels(layout.format);
+  let source = y * image.layout.stride;
+  let at = 0;
+  while (at < layout.bytes) {
+    if (cancelled()) {
+      return Err(Cancelled);
+    }
+    let remaining = layout.bytes - at;
+    let count = if (remaining < 64 * channels) { remaining } else { 64 * channels };
+    data = __bytes_into(data, at, image.data, source + at, count);
+    at += count;
+  }
+  return Ok(pixels.Image { layout: layout, data: data });
 }
 
 function read(image: pixels.Image, x: i32, y: i32): Result[pixels.Pixel, PipelineError] {
@@ -300,7 +323,7 @@ function render_uncached(graph: Graph, at: i32, y: i32, limits: Limits, provider
   let node = graph.nodes[at];
   match (node.operation) {
     ImageSource(image) => {
-      return fill_row(node, limits, cancelled, (x: i32): Result[pixels.Pixel, PipelineError] => read(image, x, y));
+      return image_row(image, y, limits, cancelled);
     },
     SolidSource(value) => {
       return fill_row(node, limits, cancelled, (_x: i32): Result[pixels.Pixel, PipelineError] => Ok(value));

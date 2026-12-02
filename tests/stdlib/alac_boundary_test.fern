@@ -362,11 +362,10 @@ function steady_state(): test.TestOutcome {
       return test.fail("packet fixture");
     };
     // Interpreters return zero for the allocator counters. The scratch arrays
-    // and the predictor taps stay in the decoder. A packet can allocate only
-    // its two returned records and one predictor record for each channel (#16964).
-    let limit = 4i64 * (ref.word(packets, 0) as i64) * (2i64 + value.channels as i64);
+    // and the predictor taps stay in the decoder, and the predictor record of
+    // each channel travels as its fields, so a packet allocates nothing.
     let allocations = packet_allocations(configuration, packets, value.channels, 5);
-    if (allocations < 0i64 || allocations > limit) {
+    if (allocations != 0i64) {
       return test.fail(value.name + ": allocations for 4 steady-state passes: " + allocations.to_string());
     }
   }
