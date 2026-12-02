@@ -1425,17 +1425,30 @@ function search_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: string, h
   while (k < bs.len() && !g.stopped) {
     g = push_between(p, re, h, name, s, pos, bs[k], ln, g);
     if (g.stopped) {
-      break;
+      if (k + 2 == bs.len() && !g.known && p.after > 0) {
+        // The final flush retries the context line whose sink returned false.
+        let at = pos;
+        for _ in ln..g.last {
+          at = line_after(s.text, at, s.term);
+        }
+        push_line(p, re, h, name, s, at, line_end(s.text, at, s.end, s.term), g.last, "-");
+      }
+    } else {
+      ln += lines_in(s, pos, bs[k]);
+      let previous_count = g.count;
+      g = push_block_group(p, re, h, name, s, bs[k], bs[k + 1], ln, ms, g);
+      let n = lines_in(s, bs[k], bs[k + 1]);
+      if (g.count > previous_count) {
+        selected += n;
+        if (g.stopped && !g.known && k + 2 == bs.len() && p.after > 0) {
+          // The last match stopped the sink before the searcher advanced
+          // past its block. Its first line is still pending as context.
+          push_line(p, re, h, name, s, bs[k], line_end(s.text, bs[k], s.end, s.term), ln, "-");
+        }
+      }
+      ln += n;
     }
-    ln += lines_in(s, pos, bs[k]);
-    let previous_count = g.count;
-    g = push_block_group(p, re, h, name, s, bs[k], bs[k + 1], ln, ms, g);
-    let n = lines_in(s, bs[k], bs[k + 1]);
-    ln += n;
-    if (g.count > previous_count) {
-      selected += n;
-    }
-    if (g.stopped && p.after == 0) {
+    if (g.stopped) {
       let next = 0;
       while (next < ms.len() && ms[next] < bs[k + 1]) {
         next += 2;
@@ -1495,7 +1508,9 @@ function push_block_group(p: Printer, re: matcher.Matcher, h: usize, name: strin
   push_first(p, h, name, g);
   push_block(p, re, h, name, s, lo, hi, ln, found);
   let last = ln + lines_in(s, lo, hi) - 1;
-  return Group { ...g, last: last, after_left: p.after, wrote: true, count: count, stopped: count >= p.max_count && p.max_count >= 0, matches: matches };
+  let limited = p.max_count >= 0 && count >= p.max_count;
+  let left = if (limited && count > p.max_count) { g.after_left - 1 } else { p.after };
+  return Group { ...g, last: last, after_left: left, wrote: true, count: count, stopped: limited && left == 0, matches: matches };
 }
 
 // The spans of `ms` that start in the block from `lo` to `hi`.
