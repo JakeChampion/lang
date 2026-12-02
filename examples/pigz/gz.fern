@@ -1028,12 +1028,8 @@ function gzip_prefix(data: u8[], at: i32, save: boolean, h0: Header): (Header, i
 }
 
 function zero_at(data: u8[], from: i32): Option[i32] {
-  for i in from..data.len() {
-    if (data[i] == 0 as u8) {
-      return Some(i);
-    }
-  }
-  return None;
+  let at = __memchr_bytes(data, 0, from);
+  return if (at >= 0) { Some(at) } else { None };
 }
 
 // The message that pigz prints for a header that get_header() refused,
