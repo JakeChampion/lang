@@ -1,4 +1,5 @@
 import "./linux_rss";
+import "../packages/codecs/png/png";
 import "../packages/pixels/pixels";
 import "../packages/resize/resize";
 import "../packages/pipeline/pipeline";
@@ -108,6 +109,35 @@ function eager(count: i32, retain: boolean): Result[Observation, i32] {
   return Ok(result);
 }
 
+@noinline
+function png_decodes(count: i32, retain: boolean): Result[Observation, i32] {
+  let limits = pixels.default_limits();
+  let Ok(blank) = pixels.create(128, 128, 512, pixels.RGBA8, limits) else { return Err(33); };
+  let input = update(blank, 1)?;
+  let Ok(encoded) = png.encode(input, 131072) else { return Err(34); };
+  let kept: pixels.Image[] = [];
+  let checksum = 0;
+  for i in 0..count {
+    let Ok(output) = png.decode(encoded, limits) else { return Err(35); };
+    if (output.data.len() != 65536 || !pixel_is(output, 0, 0, 17, 128)
+      || !pixel_is(output, 127, 127, 0, 0)) {
+      return Err(36);
+    }
+    checksum += output.data[0] as i32;
+    if (retain) {
+      kept = kept.append(output);
+    }
+  }
+  let observed = observe(checksum)?;
+  if (encoded.len() < 8 || encoded[0] != 137 || !pixel_is(input, 0, 0, 17, 128)) {
+    return Err(37);
+  }
+  for output in kept {
+    if (!pixel_is(output, 0, 0, 17, 128)) { return Err(38); }
+  }
+  return Ok(observed);
+}
+
 function never_cancel(): boolean {
   return false;
 }
@@ -212,7 +242,7 @@ function main(): i32 {
   };
   let allocated = __heap_alloc_count();
   let bump = __heap_bump_bytes();
-  let work = match (av[1]) { "unique" => unique(count), "shared" => shared(count), "retained" => retained(count), "eager" => eager(count, false), "eager-retained" => eager(count, true), "rows" => rows(count, false), "rows-retained" => rows(count, true), "rows-cancelled" => cancelled_rows(count), "tiles" => tiles(count, false), "tiles-retained" => tiles(count, true), _ => { return 3; } };
+  let work = match (av[1]) { "unique" => unique(count), "shared" => shared(count), "retained" => retained(count), "png" => png_decodes(count, false), "png-retained" => png_decodes(count, true), "eager" => eager(count, false), "eager-retained" => eager(count, true), "rows" => rows(count, false), "rows-retained" => rows(count, true), "rows-cancelled" => cancelled_rows(count), "tiles" => tiles(count, false), "tiles-retained" => tiles(count, true), _ => { return 3; } };
   let observation = match (work) { Ok(v) => v, Err(code) => { return code; } };
   let allocations = __heap_alloc_count() - allocated;
   let fresh = __heap_bump_bytes() - bump;
