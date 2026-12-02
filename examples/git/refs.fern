@@ -10,6 +10,7 @@ import "std/i64";
 import "core/cmp";
 import "core/map";
 import "./config";
+import "./dircache";
 import "../../coreutils/lib/canon";
 import "./objects";
 import "./store";
@@ -305,14 +306,67 @@ pub function resolve_gitdir(name: string, cwd: string): Result[string, string] {
 // Open the repository at this exact worktree. A submodule can have a
 // .git directory or a .git file that points into the parent's module store.
 pub function checkout_at(top: string): Option[Repo] {
-  let dir = git_dir_of(top).unwrap_or("");
+  return checkout(top).unwrap_or(None);
+}
+
+function checkout(top: string): Result[Option[Repo], string] {
+  let dir = git_dir_of(top)?;
   if (dir == "" || !is_file(dir + "/HEAD")) {
-    return None;
+    return Ok(None);
   }
-  return match (repo_at(dir, "", dir, top)) {
-    Ok(r) => Some(r),
-    Err(_) => None,
+  return Ok(Some(repo_at(dir, "", dir, top)?));
+}
+
+// Git resolves symlinks in ceiling directories up to the first empty entry.
+// Later entries are supplied as absolute physical paths.
+function discovery_ceilings(): string[] {
+  let out: string[] = [];
+  let Some(value) = env("GIT_CEILING_DIRECTORIES") else {
+    return out;
   };
+  let resolve = true;
+  for path in value.split(":") {
+    if (path == "") {
+      resolve = false;
+    } else if (path.starts_with("/")) {
+      let dir = if (resolve) { canon.canonicalize(path, canon.existing(), false).unwrap_or("") } else if (path.trim_end_matches("/") == "") { "/" } else { path.trim_end_matches("/") };
+      if (dir != "") {
+        out = out.append(dir);
+      }
+    }
+  }
+  return out;
+}
+
+// Look for a gitlink in the enclosing checkout's own index. Environment
+// overrides for the inner repository do not select the outer index.
+pub function superproject(path: string): string {
+  if (path == "" || path == "/") {
+    return "";
+  }
+  let top = parent(path);
+  let ceilings = discovery_ceilings();
+  loop {
+    let Ok(found) = checkout(top) else {
+      return "";
+    };
+    if let Some(repo) = found {
+      let name = objects.part(path, if (top == "/") { 1 } else { top.len() + 1 }, path.len()).bytes();
+      let index = dircache.read(repo.dir + "/index", repo.width);
+      let at = dircache.first_of(index, name);
+      if (dircache.has_path(index, at, name) && index.entries[at].mode == 57344) {
+        return top;
+      }
+      return "";
+    }
+    if (top == "/" || gitdir_signature(top, "")) {
+      return "";
+    }
+    top = parent(top);
+    if (ceilings.contains(top)) {
+      return "";
+    }
+  }
 }
 
 // Open a module store that has no associated checkout.
@@ -359,6 +413,7 @@ pub function find(required: boolean): Result[Repo, string] {
     },
   };
   let top = cwd;
+  let ceilings = discovery_ceilings();
   while (true) {
     let dir = match (git_dir_of(top)) {
       Ok(path) => path,
@@ -373,7 +428,7 @@ pub function find(required: boolean): Result[Repo, string] {
       let shown = if (top == cwd) { "." } else { top };
       return Ok(with_object_dir(repo_at(top, "", shown, "")?, ""));
     }
-    if (top == "/") {
+    if (top == "/" || ceilings.contains(parent(top))) {
       return Err(if (required) { NOT_A_REPOSITORY } else { "" });
     }
     top = parent(top);
