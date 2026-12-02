@@ -1,0 +1,96 @@
+// Fuse the two word appends in xs.append(a).append(b) on the unique branch.
+// The shared branch keeps the original copy, release, and second append.
+import "./ir";
+import "./ssa";
+
+function word_push(ins: ssa.SInst, name: string): boolean {
+  return ins.kind_tag == ssa.RT_CALL && ins.str == name && ins.args.len() == 2 && ins.result >= 0;
+}
+
+function word_operand(ins: ssa.SInst): boolean {
+  return ins.kind_tag == ssa.CONST_I64 || ins.kind_tag == ssa.UNARY && ins.ir_kind == ir.K_INT_EXTEND;
+}
+
+function candidate(join: ssa.SBlock): i32 {
+  if (join.preds.len() != 2 || join.insts.len() < 2 || join.insts[0].kind_tag != ssa.PHI || join.insts[0].args.len() != 2) {
+    return -1;
+  }
+  let i = if (word_operand(join.insts[1])) { 2 } else { 1 };
+  if (i >= join.insts.len()) {
+    return -1;
+  }
+  let push = join.insts[i];
+  if (!word_push(push, "arr_push_owned_i64") || push.args[0] != join.insts[0].result) {
+    return -1;
+  }
+  if (i == 2 && push.args[1] != join.insts[1].result) {
+    return -1;
+  }
+  return i;
+}
+
+function fuse(own blocks: ssa.SBlock[], pos: i32[], uses: i32[], j: i32, k: i32): ssa.SBlock[] {
+  let join = blocks[j];
+  let phi = join.insts[0];
+  if (uses[phi.result] != 1) {
+    return blocks;
+  }
+  let u = pos[join.preds[0]];
+  let c = pos[join.preds[1]];
+  let ui = 0;
+  if (blocks[u].insts.len() == 0 || !word_push(blocks[u].insts[blocks[u].insts.len() - 1], "arr_push_owned_i64")) {
+    ui = 1;
+    u = pos[join.preds[1]];
+    c = pos[join.preds[0]];
+  }
+  let unique = blocks[u];
+  let shared = blocks[c];
+  if (unique.preds.len() != 1 || shared.preds.len() != 1 || unique.preds[0] != shared.preds[0] || unique.term.kind_tag != ssa.TERM_BR || shared.term.kind_tag != ssa.TERM_BR || unique.insts.len() < 1 || shared.insts.len() < 2) {
+    return blocks;
+  }
+  let last = unique.insts.len() - 1;
+  let first = unique.insts[last];
+  let copy = shared.insts[shared.insts.len() - 2];
+  let drop = shared.insts[shared.insts.len() - 1];
+  if (!word_push(first, "arr_push_owned_i64") || (first.imm & 1) == 0 || !word_push(copy, "arr_push_i64") || first.args[0] != copy.args[0] || first.result != phi.args[ui] || copy.result != phi.args[1 - ui] || uses[first.result] != 1) {
+    return blocks;
+  }
+  if (drop.kind_tag != ssa.CALL || drop.str != "__fern_rc_dec" || drop.args.len() != 1 || drop.args[0] != copy.args[0]) {
+    return blocks;
+  }
+  let second = join.insts[k];
+  // The only optional computation before the append is a constant or a
+  // widening of a dominating value. Its operand cannot be the consumed phi.
+  if (k == 2) {
+    let h = pos[unique.preds[0]];
+    let head = blocks[h];
+    blocks = blocks.with(h, ssa.SBlock { ...head, insts: head.insts.append(join.insts[1]) });
+  }
+  let fused = ssa.SInst { ...first, args: [first.args[0], first.args[1], second.args[1]] };
+  blocks = blocks.with(u, ssa.SBlock { ...unique, insts: unique.insts.with(last, fused) });
+  let tail = ssa.SInst { ...second, args: [copy.result, second.args[1]], result: phi.result };
+  blocks = blocks.with(c, ssa.SBlock { ...shared, insts: shared.insts.append(tail) });
+  let args = phi.args.with(1 - ui, tail.result);
+  let rest = [ssa.SInst { ...phi, result: second.result, args: args }];
+  for i in k + 1..join.insts.len() {
+    rest = rest.append(join.insts[i]);
+  }
+  return blocks.with(j, ssa.SBlock { ...join, insts: rest });
+}
+
+pub function pairs(f: ssa.SFunc): ssa.SFunc {
+  let pos: i32[] = [];
+  let uses: i32[] = [];
+  let blocks = f.blocks;
+  for j in 0..blocks.len() {
+    let k = candidate(blocks[j]);
+    if (k >= 0) {
+      if (pos.len() == 0) {
+        pos = ssa.positions_of(blocks);
+        uses = ssa.use_counts(f);
+      }
+      blocks = fuse(blocks, pos, uses, j, k);
+    }
+  }
+  return ssa.SFunc { ...f, blocks: blocks };
+}
