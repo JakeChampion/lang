@@ -34,6 +34,19 @@ function main(): i32 { return half([1, 2, 3, 4, 5]) as i32; }`},
 function main(): i32 { return nib(100u8); }`},
 	{"i64_negative_dividend", `@noinline function q(k: i32): i64 { return ((k as i64) / 8i64 + 10i64) * 10i64 + (k as i64) % 8i64 + 10i64; }
 function main(): i32 { return q(0 - 13) as i32; }`},
+	{"i64_guarded", `@noinline function q(k: i64): i64 { if (k >= 0i64) { return k / 16i64 * 10i64 + k % 4i64; } return 1i64; }
+function main(): i32 { return (q(77i64) + q(0i64 - 77i64)) as i32; }`},
+	{"i64_guard_admits_negative", `@noinline function q(k: i64): i64 { if (k > 0i64 - 2i64) { return (k / 2i64 + 10i64) * 10i64 + k % 2i64 + 10i64; } return 1i64; }
+function main(): i32 { return q(0i64 - 1i64) as i32; }`},
+	{"inlined_and_guard", `function ok(k: i64, n: i64): boolean { return k >= 0i64 && k < n; }
+@noinline function q(k: i64, n: i64): i64 { if (!ok(k, n)) { return 1i64; } return k / 8i64 * 10i64 + k % 8i64; }
+function main(): i32 { return (q(77i64, 100i64) + q(0i64 - 77i64, 100i64)) as i32; }`},
+	{"inlined_three_way_guard", `function ok(k: i64, end: i64, n: i32): boolean { return k >= 0i64 && end >= k && end <= n as i64 * 8i64; }
+@noinline function q(k: i64, end: i64, n: i32): i64 { if (n < 0 || !ok(k, end, n)) { return 1i64; } return k / 8i64 * 10i64 + k % 8i64; }
+function main(): i32 { return (q(77i64, 80i64, 10) + q(0i64 - 77i64, 80i64, 10)) as i32; }`},
+	{"inlined_or_admits_negative", `function loose(k: i64, n: i64): boolean { return k >= 0i64 || k < n; }
+@noinline function q(k: i64, n: i64): i64 { if (!loose(k, n)) { return 1i64; } return (k / 8i64 + 10i64) * 10i64 + k % 8i64 + 10i64; }
+function main(): i32 { return q(0i64 - 13i64, 100i64) as i32; }`},
 }
 
 var nonnegQuotientTwins = []struct{ name, proven, unproven string }{
@@ -55,6 +68,12 @@ var nonnegQuotientTwins = []struct{ name, proven, unproven string }{
 	{"widened_byte",
 		`@noinline function nib(b: u8): i32 { return (b as i32) / 16; } function main(): i32 { return nib(100u8); }`,
 		`@noinline function nib(b: u8): i32 { return ((b as i32) - 1) / 16; } function main(): i32 { return nib(100u8); }`},
+	{"i64_guarded",
+		`@noinline function q(k: i64): i64 { if (k >= 0i64) { return k / 8i64; } return 0i64; } function main(): i32 { return q(80i64) as i32; }`,
+		`@noinline function q(k: i64): i64 { if (k > 0i64 - 2i64) { return k / 8i64; } return 0i64; } function main(): i32 { return q(80i64) as i32; }`},
+	{"inlined_and",
+		`function ok(k: i64, n: i64): boolean { return k >= 0i64 && k < n; } @noinline function q(k: i64, n: i64): i64 { if (!ok(k, n)) { return 0i64; } return k / 8i64; } function main(): i32 { return q(80i64, 100i64) as i32; }`,
+		`function ok(k: i64, n: i64): boolean { return k >= 0i64 || k < n; } @noinline function q(k: i64, n: i64): i64 { if (!ok(k, n)) { return 0i64; } return k / 8i64; } function main(): i32 { return q(80i64, 100i64) as i32; }`},
 }
 
 func TestSelfHostNonnegQuotientX86_64(t *testing.T) {
