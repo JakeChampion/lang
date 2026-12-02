@@ -1,6 +1,6 @@
 # AArch64 memory tagging
 
-Status: steps 1 and 2 are done, and steps 3 to 6 are a design, for [SEC-034](https://github.com/JakeChampion/lang/issues/13536).
+Status: steps 1, 2 and 6 are done, step 5 is done for the raw free, and steps 3 and 4 are a design, for [SEC-034](https://github.com/JakeChampion/lang/issues/13536).
 Parent: [security epic](https://github.com/JakeChampion/lang/issues/13502).
 The allocator is described in [ALLOCATOR-AUDIT.md](ALLOCATOR-AUDIT.md) and the process report in [MITIGATION-REPORT.md](MITIGATION-REPORT.md).
 
@@ -18,6 +18,8 @@ QEMU 8.2.2 emulates it, and `std/mitigations` reports `mte` as present in the em
 3. A box allocation rounds its size to a 16-byte granule, which changes the size classes from multiples of 8 to multiples of 16. It tags the granules with a fresh random tag (`irg`, `st2g`), and the box pointer carries the tag.
 4. A release retags the block with a different tag before it enters a free list, so a stale pointer faults on its next access. That is the use-after-free detector the sanitizer provides today without hardware.
 5. The raw `__free` bounds check and every arena comparison strip the top byte before they compare.
+   Done for the raw free on arm64 Linux and Android, in each profile: `__free` clears the top byte of its address first, so the block enters its free list untagged.
+   The box and view comparisons follow with step 3, which first gives a box pointer a tag.
 6. Done: the fault handler reads `si_code`. A tag-check fault (`SEGV_MTESERR` or `SEGV_MTEAERR`) writes `fern: memory tag mismatch` and a backtrace. The process then ends by `SIGSEGV`, as after a `SIGILL` or a `SIGBUS` that the kernel raised.
 
 ## Costs and open questions
@@ -36,7 +38,7 @@ QEMU 8.2.2 emulates it, and `std/mitigations` reports `mte` as present in the em
 
 ## Remaining limits
 
-The startup request, the tagged arena and the fault report are the parts that are implemented.
+The startup request, the tagged arena, the tag strip of the raw free and the fault report are the parts that are implemented.
 Every granule of the arena and every pointer into it has tag 0. A use after free and a read past a box thus pass the check.
 A load or a store through a pointer with a different tag faults. This is the only access that the mode refuses today.
 
@@ -45,3 +47,4 @@ The next step gives each box a tag. It is gated on the size-class change, which 
 `TestSelfHostMteRequest` checks the request in the image and the mode that the kernel reports, under QEMU.
 `TestSelfHostMteArena` checks the fault of a load through a wrong tag and its report, with the load through the correct pointer as its control.
 `TestSelfHostMteRequestBeforeSandbox` checks that the request comes before the seccomp filter.
+`TestSelfHostMteTaggedFree` checks that a raw free of a tagged pointer frees the block of the untagged address, in each profile.
