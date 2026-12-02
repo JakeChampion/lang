@@ -1539,44 +1539,8 @@ function show_repo_dir(r: refs.Repo, option: string, format: string): i32 {
   return 0;
 }
 
-// Git can use an explicit worktree, the discovered checkout, or no worktree.
-function rev_worktree(r: refs.Repo): Result[string, string] {
-  let explicit = env("GIT_WORK_TREE");
-  let configured = r.config.get("core.worktree");
-  if (explicit.is_none() && r.config.flag("core.bare", false)) {
-    return Ok("");
-  }
-  if (explicit.is_some() || configured.is_some()) {
-    let name = explicit.unwrap_or(configured.unwrap_or(""));
-    if (name == "") {
-      return Err("The empty string is not a valid path");
-    }
-    let path = if (explicit.is_some() || name.starts_with("/")) { name } else { r.dir + "/" + name };
-    return match (canon.canonicalize(path, canon.missing(), false)) {
-      Ok(top) => Ok(top),
-      Err(_) => Err("unable to resolve work tree: " + path),
-    };
-  }
-  if (env("GIT_DIR").is_some()) {
-    if let Some(value) = env("GIT_IMPLICIT_WORK_TREE") {
-      let flag = config.Entry { name: "", value: value, line: 0, bare: false }.maybe_bool();
-      if (flag < 0) {
-        return Err("bad boolean environment value '" + value + "' for 'GIT_IMPLICIT_WORK_TREE'");
-      }
-      if (flag == 0) {
-        return Ok("");
-      }
-    }
-  }
-  return Ok(r.top);
-}
-
-function inside_repo_path(cwd: string, path: string): boolean {
-  return path != "" && (cwd == path || path == "/" || cwd.starts_with(path + "/"));
-}
-
 function show_worktree_path(r: refs.Repo, option: string, format: string): i32 {
-  let top = match (rev_worktree(r)) {
+  let top = match (r.worktree()) {
     Ok(path) => path,
     Err(message) => { return fatal(message); },
   };
@@ -1598,7 +1562,7 @@ function show_worktree_path(r: refs.Repo, option: string, format: string): i32 {
     }
     return 0;
   }
-  let inside = inside_repo_path(cwd, top);
+  let inside = refs.inside_path(cwd, top);
   if (option == "--is-inside-work-tree") {
     put_line(if (inside) { "true" } else { "false" });
   } else if (option == "--is-inside-git-dir") {
@@ -1606,7 +1570,7 @@ function show_worktree_path(r: refs.Repo, option: string, format: string): i32 {
       return fatal("could not resolve Git directory: " + r.dir);
     };
     // Repository setup moves to the worktree root when invoked from inside it.
-    put_line(if (inside_repo_path(if (inside) { top } else { cwd }, dir)) { "true" } else { "false" });
+    put_line(if (refs.inside_path(if (inside) { top } else { cwd }, dir)) { "true" } else { "false" });
   } else if (!inside) {
     if (option == "--show-prefix" || top != "") {
       put_line(if (option == "--show-prefix") { "" } else { top });

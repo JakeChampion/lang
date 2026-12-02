@@ -190,6 +190,12 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Errorf("git %v in %s:\n got exit %d, stdout %q, stderr %q\nwant exit %d, stdout %q, stderr %q", args, filepath.Base(dir), gotCode, gotOut, gotErr, wantCode, wantOut, wantErr)
 				}
 			}
+			t.Run("relative alternate index from a subdirectory", func(t *testing.T) {
+				t.Setenv("GIT_INDEX_FILE", ".git/index")
+				sub := filepath.Join(repo, "sub")
+				gitCompare(t, oracle, port, sub, "", "rev-parse", "--verify", ":a")
+				gitCompare(t, oracle, port, sub, "", "cat-file", "-p", ":0:a")
+			})
 			t.Run("deep annotated tags", func(t *testing.T) {
 				g := &gitRemergeRepo{t: t, oracle: oracle, dir: repo, when: 1700000000}
 				target := g.git("rev-parse", "HEAD")
