@@ -12753,6 +12753,16 @@ func (c *checker) indexAsType(e ast.Expr, params map[string]bool, s *scope) (ast
 			return nil, false
 		}
 		return ast.StructType{Name: st.Name, Args: append(st.Args, arg)}, true
+	case *ast.TupleLit:
+		elems := make([]ast.Type, len(x.Elems))
+		for i, el := range x.Elems {
+			t, ok := c.indexAsType(el, params, s)
+			if !ok {
+				return nil, false
+			}
+			elems[i] = t
+		}
+		return ast.TupleType{Elems: elems}, len(elems) > 1
 	}
 	return nil, false
 }

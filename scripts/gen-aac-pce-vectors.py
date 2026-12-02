@@ -18,9 +18,10 @@ import tempfile
 import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
-LAYOUTS = ['2.1', 'quad', 'hexagonal', '7.0']
-# FFmpeg writes two front pairs for 6.0(front) and a side single channel for 6.1.
-UNSUPPORTED = ['6.0(front)', '6.1']
+# FFmpeg writes the pairs of 6.0(front) in an element order that is not the order of its program configuration.
+LAYOUTS = ['2.1', 'quad', 'hexagonal', '7.0', '6.0(front)']
+# FFmpeg writes a side single channel for 6.1.
+UNSUPPORTED = ['6.1']
 # The WAVE position of the first channel of each (section, kind), as in std/audio/aac/config.
 PLACES = {(0, 0): 2, (0, 1): 0, (1, 1): 9, (2, 0): 8, (2, 1): 4, (3, 3): 3}
 
@@ -103,6 +104,8 @@ def order(layout):
     places = []
     for section, kind in layout:
         place = PLACES[(section, kind)]
+        if place == 0 and 0 in places:
+            place = 6
         places += [place, place + 1] if kind == 1 else [place]
     assert len(set(places)) == len(places)
     ranked = sorted(places)

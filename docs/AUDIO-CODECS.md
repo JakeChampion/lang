@@ -428,9 +428,11 @@ The decoder accepts a program configuration element in a raw data block when it 
 Channel configuration 0 takes its layout from a program configuration element.
 The AudioSpecificConfig holds it, or the first raw data block of an ADTS stream holds it.
 Each element of the layout must have one WAVE speaker position, and output is in WAVE speaker order.
-The front section can hold one single channel and one pair, and the side section can hold one pair.
+The front section can hold one single channel and two pairs, and the side section can hold one pair.
+The first front pair is front left and right. The second is front left and right of centre, as in configuration 7.
 The back section can hold one pair and one single channel, and the LFE section can hold one channel.
 Another layout returns `Unsupported`.
+The elements of a raw data block match the layout by kind and tag, in any order.
 
 Protected ADTS frames verify the header CRC and the CRC of each raw data block. A mismatch returns `Checksum`.
 FDK AAC writes the protected test frames and their CRCs (`scripts/gen-aac-crc-vectors.py`).

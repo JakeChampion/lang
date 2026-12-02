@@ -473,6 +473,24 @@ function san_wr_top(san: boolean): string {
   return if (san) { "    call $__fern_san_wr\n" } else { "" };
 }
 
+// Under -sanitize a __memcpy or a __memset first checks each word of its
+// destination, and a __memcpy each word of its source. The three operands wait
+// in locals `d`, `v` and `n` during the checks.
+function san_bulk(san: boolean, copy: boolean, d: i32, v: i32, n: i32): string {
+  if (!san) {
+    return "";
+  }
+  let ds = util.i32_to_string(d);
+  let vs = util.i32_to_string(v);
+  let ns = util.i32_to_string(n);
+  let o = "    local.set " + ns + "\n    local.set " + vs + "\n    local.set " + ds + "\n";
+  o += "    local.get " + ds + "\n    local.get " + ns + "\n    call $__fern_san_wr_n\n";
+  if (copy) {
+    o += "    local.get " + vs + "\n    local.get " + ns + "\n    call $__fern_san_rd_n\n";
+  }
+  return o + "    local.get " + ds + "\n    local.get " + vs + "\n    local.get " + ns + "\n";
+}
+
 // The same check when the address is under the value on the stack. The value
 // waits in local `tmp`.
 function san_wr(san: boolean, tmp: i32): string {
@@ -5154,9 +5172,9 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if (o.kind_tag == ir.K_ARR_PUSH_SHARED_COUNT) {
     parts = parts.append("    i32.const " + util.i32_to_string(arr_push_shared_addr()) + "\n    i32.load\n");
   } else if (o.kind_tag == ir.K_MEMCPY) {
-    parts = parts.append("    memory.copy\n    i32.const 0\n");
+    parts = parts.append(san_bulk(cx.san, true, arrtmp, eltmp, bctmp) + "    memory.copy\n    i32.const 0\n");
   } else if (o.kind_tag == ir.K_MEMSET) {
-    parts = parts.append("    memory.fill\n    i32.const 0\n");
+    parts = parts.append(san_bulk(cx.san, false, arrtmp, eltmp, bctmp) + "    memory.fill\n    i32.const 0\n");
   } else if (o.kind_tag == ir.K_FREE) {
     parts = parts.append("    call $__fern_user_free\n    i32.const 0\n");
   } else if (ir.is_device_kind(o.kind_tag)) {
@@ -9632,7 +9650,19 @@ function san_shadow_funcs(h: WasmHeap): string {
   o += "      (local.set $p (i32.add (local.get $p) (i32.const 8)))\n";
   o += "      (br $sm)))\n  )\n";
   // Each raw load and each raw store passes its address through a check first.
-  return o + san_probe_wat("rd", "raf", h, slot, byte, bit) + san_probe_wat("wr", "waf", h, slot, byte, bit);
+  o = o + san_probe_wat("rd", "raf", h, slot, byte, bit) + san_probe_wat("wr", "waf", h, slot, byte, bit);
+  return o + san_range_wat("rd") + san_range_wat("wr");
+}
+
+// The check `probe` of each word of the `$n` bytes from `$p`.
+function san_range_wat(probe: string): string {
+  let o = "  (func $__fern_san_" + probe + "_n (param $p i32) (param $n i32)\n    (local $e i32)\n";
+  o += "    (if (i32.eqz (local.get $n)) (then (return)))\n";
+  o += "    (local.set $e (i32.add (local.get $p) (local.get $n)))\n";
+  o += "    (local.set $p (i32.and (local.get $p) (i32.const -8)))\n";
+  o += "    (block $done (loop $next\n      (drop (call $__fern_san_" + probe + " (local.get $p)))\n";
+  o += "      (local.set $p (i32.add (local.get $p) (i32.const 8)))\n";
+  return o + "      (br_if $next (i32.lt_u (local.get $p) (local.get $e))))))\n";
 }
 
 // The check `probe` of an address in a released block calls the report `abort`.
@@ -11014,6 +11044,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
     parts = parts.append(rc_runtime_helpers(heap.base, san));
   } else if (san) {
     parts = parts.append("  (func $__fern_san_rd (param $p i32) (result i32) (local.get $p))\n  (func $__fern_san_wr (param $p i32) (result i32) (local.get $p))\n");
+    parts = parts.append("  (func $__fern_san_rd_n (param $p i32) (param $n i32))\n  (func $__fern_san_wr_n (param $p i32) (param $n i32))\n");
   }
   if (need(needs, "@calls_set_args")) {
     parts = parts.append(set_args_func());
