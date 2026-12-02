@@ -136,10 +136,13 @@ function raw_element(input: [u8], info: config.Info, fields: ElementHeader, coun
   let unused = 64i64 - width;
   for i in 0..fields.frames {
     let start = i * info.format.channels;
-    output = output.with(start + first_channel, (bits.window_prefix(input, at) as i64 >> unused) as i32);
+    let word = bits.window_prefix(input, at);
+    output = output.with(start + first_channel, (word as i64 >> unused) as i32);
     at += width;
     if (count == 2) {
-      output = output.with(start + second_channel, (bits.window_prefix(input, at) as i64 >> unused) as i32);
+      // Two 16-, 20-, or 24-bit samples fit in the 57 exact prefix bits.
+      let second = if (width == 32i64) { bits.window_prefix(input, at) } else { word << width as u64 };
+      output = output.with(start + second_channel, (second as i64 >> unused) as i32);
       at += width;
     }
   }
