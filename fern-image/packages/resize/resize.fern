@@ -118,12 +118,39 @@ pub function interpolate(a: pixels.Pixel, b: pixels.Pixel, c: pixels.Pixel, d: p
   });
 }
 
-function bilinear(source: pixels.Image, x: BilinearAxis, y: BilinearAxis): Result[pixels.Pixel, pixels.ImageError] {
-  let a = pixels.read_pixel(source, x.first, y.first)?;
-  let b = pixels.read_pixel(source, x.second, y.first)?;
-  let c = pixels.read_pixel(source, x.first, y.second)?;
-  let d = pixels.read_pixel(source, x.second, y.second)?;
-  return interpolate(a, b, c, d, x.weight, y.weight);
+function sample(data: u8[], at: i32, n: i32): pixels.Pixel {
+  let alpha: u8 = if (n == 4) { data[at + 3] } else { 255 };
+  return pixels.Pixel { r: data[at], g: data[at + 1], b: data[at + 2], a: alpha };
+}
+
+// Both layouts have been validated.
+function bilinear_image(source: pixels.Image, layout: pixels.Layout): Result[pixels.Image, pixels.ImageError] {
+  let n = pixels.channels(layout.format);
+  let data = __alloc_u8(layout.bytes);
+  for y in 0..layout.height {
+    let ay = bilinear_axis(y, source.layout.height, layout.height)?;
+    let top = ay.first * source.layout.stride;
+    let bottom = ay.second * source.layout.stride;
+    let to = y * layout.stride;
+    for x in 0..layout.width {
+      let ax = bilinear_axis(x, source.layout.width, layout.width)?;
+      let left = ax.first * n;
+      let right = ax.second * n;
+      let p = interpolate(
+        sample(source.data, top + left, n), sample(source.data, top + right, n),
+        sample(source.data, bottom + left, n), sample(source.data, bottom + right, n), ax.weight, ay.weight,
+      )?;
+      if (n == 3 && p.a != 255) {
+        return Err(pixels.Alpha);
+      }
+      data = data.with(to, p.r).with(to + 1, p.g).with(to + 2, p.b);
+      if (n == 4) {
+        data = data.with(to + 3, p.a);
+      }
+      to += n;
+    }
+  }
+  return Ok(pixels.Image { layout: layout, data: data });
 }
 
 // Both layouts have been validated. Sample the original packed channels,
@@ -161,16 +188,9 @@ pub function resize(source: pixels.Image, width: i32, height: i32, filter: Filte
   let Some(stride) = width *? pixels.channels(source.layout.format) else {
     return Err(pixels.Overflow);
   };
-  if let Nearest = filter {
-    let layout = pixels.checked_layout(width, height, stride, source.layout.format, limits)?;
-    return Ok(nearest_image(source, layout));
-  }
-  let output = pixels.create(width, height, stride, source.layout.format, limits)?;
-  for y in 0..height {
-    for x in 0..width {
-      let value = bilinear(source, bilinear_axis(x, source.layout.width, width)?, bilinear_axis(y, source.layout.height, height)?)?;
-      output = pixels.write_pixel(output, x, y, value)?;
-    }
-  }
-  return Ok(output);
+  let layout = pixels.checked_layout(width, height, stride, source.layout.format, limits)?;
+  return match (filter) {
+    Nearest => Ok(nearest_image(source, layout)),
+    Bilinear => bilinear_image(source, layout),
+  };
 }
