@@ -161,12 +161,39 @@ const HASH_USAGE: string = "usage: git hash-object [-t <type>] [-w] [--path=<fil
 
 struct HashArgs { write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
 
+// Resolve the stdin and literally option families before parsing their values.
+function hash_input_option(arg: string): Result[string, i32] {
+  let end = arg.index_of("=").unwrap_or(arg.len());
+  let name = objects.part(arg, 0, end);
+  let prefix = if (name.starts_with("--no-")) { "--no-" } else { "--" };
+  let word = objects.part(name, prefix.len(), end);
+  if (word != "") {
+    if ("stdin".starts_with(word) && word != "stdin") {
+      eprint("error: ambiguous option: " + switch_text(objects.part(arg, 2, arg.len())) + " (could be " + prefix + "stdin or " + prefix + "stdin-paths)");
+      eprint(HASH_USAGE);
+      return Err(129);
+    }
+    for option in ["stdin", "stdin-paths", "literally"] {
+      if (option.starts_with(word)) {
+        return Ok(prefix + option + objects.part(arg, end, arg.len()));
+      }
+    }
+  }
+  return Ok(arg);
+}
+
 function hash_args(argv: string[]): Result[HashArgs, i32] {
   let a = HashArgs { write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [] };
   let i = 0;
   let flags = true;
   while (i < argv.len()) {
     let x = argv[i];
+    if (flags && x.starts_with("--")) {
+      x = match (hash_input_option(x)) {
+        Ok(option) => option,
+        Err(status) => { return Err(status); },
+      };
+    }
     if (flags && (x == "--" || x == "--end-of-options")) {
       flags = false;
     } else if (flags && (x == "--help-all" || x == "--help" && i > 0)) {
@@ -204,6 +231,16 @@ function hash_args(argv: string[]): Result[HashArgs, i32] {
         }
       }
     } else if (flags && x.starts_with("--")) {
+      let end = x.index_of("=").unwrap_or(x.len());
+      if (end < x.len()) {
+        let option = objects.part(x, 2, end);
+        let flags_without_values = ["stdin", "no-stdin", "stdin-paths", "no-stdin-paths", "literally", "no-literally", "no-filters", "filters", "no-no-filters", "no-path"];
+        if (flags_without_values.contains(option)) {
+          let name = if (option == "filters") { "no-no-filters" } else { option };
+          eprint("error: option `" + name + "' takes no value");
+          return Err(129);
+        }
+      }
       return Err(usage());
     } else {
       a = HashArgs { ...a, files: a.files.append(x) };
@@ -304,13 +341,14 @@ function hash_file(a: HashArgs, repo: refs.Repo[], path: string, shown: string):
   let body = match (read_file_bytes(path)) {
     Ok(bytes) => bytes,
     Err(e) => {
-      let name = if (a.stdin_paths) { shown.bytes() } else { shown_path(repo, shown).bytes() };
-      for i in 0..name.len() {
-        if (name[i] < 32u8 && name[i] != 10u8 && name[i] != 9u8 || name[i] == 127u8) {
-          name = name.with(i, b'?');
+      let name = switch_text(if (a.stdin_paths) { shown } else { shown_path(repo, shown) });
+      if (errno.of(e) == errno.EISDIR) {
+        if (!objects.is_kind(a.kind)) {
+          return fatal("invalid object type \"" + a.kind + "\"");
         }
+        return fatal(if (a.write) { "Unable to add " + name + " to database" } else { "Unable to hash " + name });
       }
-      return fatal("could not open '" + unsafe { string_from_bytes_unchecked(name) } + "' for reading: " + why(e));
+      return fatal("could not open '" + name + "' for reading: " + why(e));
     },
   };
   return hash_one(a, repo, body);

@@ -35545,11 +35545,13 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       body_diags = util.append_diags(body_diags, e045_annot_diags(field.type_name, fl, fc, fld_scope));
     }
   }
+  let unresolved_field = false;
   for esd in mod.structs {
     if (esd.type_params.len() == 0 && esd.enum_owner.len() == 0) {
       for field in esd.fields {
         let fu = e064_unknown_name(parser.fn_tag_spelling(field.type_name, field.fn_ret, field.fn_param_types), e064_tn, e064_extra, esd.type_params);
         if (fu.len() > 0) {
+          unresolved_field = true;
           let (fl, fc) = field_pos(field, esd.line, esd.col);
           body_diags = body_diags.append(unknown_type_diag(fu, e064_traits, fl, fc));
         }
@@ -35571,7 +35573,12 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   leading = util.append_diags(leading, signature_diags);
   leading = util.append_diags(leading, e021_object_safety_diags(mod, focus));
   leading = util.append_diags(leading, e021_unknown_dyn_trait_diags(mod, focus));
-  let dd = thin_map_import_diags(util.append_diags(util.append_diags(util.append_diags(leading, body_diags), own_diags(mod, env, focus, typed)), util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus))));
+  // Callback ownership depends on the types of captures held in records.
+  let ownership: util.Diag[] = [];
+  if (!unresolved_field) {
+    ownership = own_diags(mod, env, focus, typed);
+  }
+  let dd = thin_map_import_diags(util.append_diags(util.append_diags(util.append_diags(leading, body_diags), ownership), util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus))));
   if (dd.len() > 0) {
     well_typed = false;
   }
