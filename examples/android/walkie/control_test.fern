@@ -72,9 +72,15 @@ function test_a_connection_on_loopback(): test.TestOutcome {
     }
     clock.sleep_millis(5i64);
   }
+  // Close after two complete frames and the leading byte of another length.
+  client = control.send(control.send(client, [11u8]), [12u8, 13u8]);
+  client = control.step(control.Stream { ...client, pending: client.pending.append(0u8) });
+  let sent = client.pending.len() == 0;
   control.close(client);
+  let final: u8[][] = [];
   for k in 0..200 {
     owner = control.step(owner);
+    final = final.concat(owner.frames);
     if (owner.lost) {
       break;
     }
@@ -83,6 +89,9 @@ function test_a_connection_on_loopback(): test.TestOutcome {
   let lost = owner.lost;
   control.close(owner);
   let closed = net.close(listener);
+  if (!sent || final.len() != 2 || final[0] != [11u8] || final[1] != [12u8, 13u8]) {
+    return test.fail("complete frames before close");
+  }
   return test.assert_eq(heard_owner.to_string() + " " + heard_client.to_string() + " " + lost.to_string(), "1 1 true");
 }
 
