@@ -23,9 +23,10 @@ for output, architecture, flags in [(binary, target, ['-sanitize']), (binary.wit
                     '-o', str(output), 'scripts/audio-reference/mp4-cursor.fern'], check=True)
 
 
-def output(path, mode, wasm=False, start=0):
+def output(path, mode, wasm=False, start=0, track=None):
     command = ['wasmtime', 'run', '--dir', '.', str(binary.with_suffix('.wasm'))] if wasm else [str(binary)]
-    result = subprocess.run([*command, path.name, mode], cwd=path.parent, capture_output=True, text=True, check=True)
+    selection = [] if track is None else [str(track)]
+    result = subprocess.run([*command, path.name, mode, *selection], cwd=path.parent, capture_output=True, text=True, check=True)
     label = f'{path.name} {"WASI" if wasm else "native"} {mode}'
     if not wasm and ('live_bytes=0' not in result.stderr or 'fern-sanitizer:' in result.stderr):
         raise SystemExit(f'{label}: sanitizer check failed: {result.stderr}')
@@ -50,21 +51,22 @@ def output(path, mode, wasm=False, start=0):
     return (rate, channels, frames), samples
 
 
-def verify(path, expected=None):
+def verify(path, expected=None, track=None):
+    selection = f"a:{0 if track is None else track}"
     results = []
     for index, wasm in enumerate((False, True)):
         target = 'WASI' if wasm else 'native'
-        cursor = output(path, 'cursor', wasm)
-        reference = output(path, 'whole', wasm) if expected is None else expected[index]
+        cursor = output(path, 'cursor', wasm, track=track)
+        reference = output(path, 'whole', wasm, track=track) if expected is None else expected[index]
         if cursor != reference:
             raise SystemExit(f'{path.name} {target}: cursor and reference PCM differ')
         header, pcm = cursor
         cut = 1234 * header[1] * 4
-        if output(path, 'seek', wasm, start=1234) != (header, pcm[cut:]):
+        if output(path, 'seek', wasm, start=1234, track=track) != (header, pcm[cut:]):
             raise SystemExit(f'{path.name} {target}: seek output differs from the cursor suffix')
         results.append(cursor)
     native, wasi = results
-    description = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'a:0',
+    description = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', selection,
                                                      '-show_streams', '-show_packets', '-of', 'json', str(path)]))
     probe = description['streams'][0]
     rate, channels, frames = native[0]
@@ -74,7 +76,7 @@ def verify(path, expected=None):
         raise SystemExit(f'{path.name}: track rate or channel count differs from ffprobe')
     # The applied movie edit can round the last packet duration as well as the stream duration.
     original = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-ignore_editlist', '1',
-                                                  '-select_streams', 'a:0', '-show_packets', '-of', 'json', str(path)]))
+                                                  '-select_streams', selection, '-show_packets', '-of', 'json', str(path)]))
     endpoint = max(Fraction(int(p['pts']) + int(p['duration'])) for p in original['packets'])
     side_data = [s for s in description['packets'][0].get('side_data_list', []) if s['side_data_type'] == 'Skip Samples']
     skip = int(side_data[0]['skip_samples']) if side_data else 0
@@ -83,7 +85,7 @@ def verify(path, expected=None):
     duration = min(physical, edited)
     if duration != frames:
         raise SystemExit(f'{path.name}: expected {duration} frames, got {frames}')
-    raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(path), '-map', '0:a:0',
+    raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(path), '-map', f'0:{selection}',
                                    '-af', f'atrim=end_sample={frames}', '-c:a', 'pcm_f32le', '-f', 'f32le', '-'])
     if len(raw) != frames * channels * 4:
         raise SystemExit(f'{path.name}: FFmpeg returned {len(raw)} PCM bytes for {frames} frames')
@@ -99,7 +101,7 @@ def verify(path, expected=None):
         if peak > 0.000001:
             raise SystemExit(f'{path.name} {target}: peak PCM difference {peak} exceeds 0.000001')
         peaks.append(peak)
-    print(path.name, frames, 'frames, every native/WASI sample within existing AAC tolerance', peaks)
+    print(path.name, selection, frames, 'frames, every native/WASI sample within existing AAC tolerance', peaks)
     return native, wasi
 
 
@@ -108,7 +110,6 @@ with tempfile.TemporaryDirectory() as directory:
     for name, rate, channels, flags in [
         ('mono', 44100, 1, []), ('stereo', 48000, 2, ['-movflags', '+faststart']),
         ('surround', 48000, 6, []), ('high-rate', 96000, 2, []),
-        ('two-tracks', 48000, 2, ['-map', '0:a', '-map', '0:a']),
         ('no-edits', 44100, 2, ['-use_editlist', '0']),
     ]:
         raw = temp / 'input.f32'
@@ -122,6 +123,11 @@ with tempfile.TemporaryDirectory() as directory:
             sparse = temp / 'sparse.m4a'
             FIXTURE['sparse_movie'](path, sparse)
             verify(sparse, expected)
+    path = temp / 'two-tracks.m4a'
+    AAC['run'](['-i', str(temp / 'mono.m4a'), '-i', str(temp / 'stereo.m4a'),
+                '-map', '0:a:0', '-map', '1:a:0', '-c', 'copy', str(path)])
+    verify(path, track=0)
+    verify(path, track=1)
     path = temp / 'interleaved.mp4'
     FIXTURE['interleaved_movie'](raw, path)
     verify(path)
