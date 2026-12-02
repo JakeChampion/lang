@@ -25,23 +25,24 @@ pub function decoder(name: string): whatwg.Decoder {
 
 // The text of a file with the encoding of `d`, and whether it is decoded.
 // `bytes` holds the bytes of the file with no check of UTF-8. `name` is the
-// name of the encoding, "none" or "". A byte order mark of UTF-8 or UTF-16
-// takes precedence over the encoding, and the text does not keep it. "none"
-// keeps the bytes, and "" decodes only a file with a byte order mark. A
-// decode makes each malformed sequence U+FFFD, but the bytes after a byte
-// order mark of UTF-8 stay as they are.
+// name of the encoding, "none" or "". UTF-16 marks select the byte order;
+// a UTF-8 mark leaves an explicit decoder in effect. With automatic UTF-8
+// detection the remaining bytes pass through, including malformed bytes.
 pub function decode(bytes: string, name: string, d: whatwg.Decoder): (string, boolean) {
   if (name == "none") {
     return (bytes, false);
   }
-  if (starts(bytes, [239u8, 187u8, 191u8])) {
-    return (slice_unchecked(bytes, 3, bytes.len()).to_owned(), true);
+  if (starts(bytes, 0, [239u8, 187u8, 191u8])) {
+    if (name == "") {
+      return (slice_unchecked(bytes, 3, bytes.len()).to_owned(), true);
+    }
+    return (decode_marked(bytes, 3, name, d), true);
   }
-  if (starts(bytes, [255u8, 254u8])) {
-    return (whatwg.decoder("UTF-16LE").decode(bytes.bytes().drop(2)), true);
+  if (starts(bytes, 0, [255u8, 254u8])) {
+    return (decode_marked(bytes, 2, "UTF-16LE", whatwg.decoder("UTF-16LE")), true);
   }
-  if (starts(bytes, [254u8, 255u8])) {
-    return (whatwg.decoder("UTF-16BE").decode(bytes.bytes().drop(2)), true);
+  if (starts(bytes, 0, [254u8, 255u8])) {
+    return (decode_marked(bytes, 2, "UTF-16BE", whatwg.decoder("UTF-16BE")), true);
   }
   if (name == "") {
     return (bytes, false);
@@ -49,12 +50,23 @@ pub function decode(bytes: string, name: string, d: whatwg.Decoder): (string, bo
   return (d.decode(bytes.bytes()), true);
 }
 
-function starts(bytes: string, mark: u8[]): boolean {
-  if (bytes.len() < mark.len()) {
+// The decoder consumes its own optional mark after the reader removes the first.
+function decode_marked(bytes: string, at: i32, name: string, d: whatwg.Decoder): string {
+  let start = at;
+  if (name == "UTF-8" && starts(bytes, at, [239u8, 187u8, 191u8])) {
+    start += 3;
+  } else if (name == "UTF-16LE" && starts(bytes, at, [255u8, 254u8]) || name == "UTF-16BE" && starts(bytes, at, [254u8, 255u8])) {
+    start += 2;
+  }
+  return d.decode(bytes.bytes().drop(start));
+}
+
+function starts(bytes: string, at: i32, mark: u8[]): boolean {
+  if (bytes.len() - at < mark.len()) {
     return false;
   }
   for k in 0..mark.len() {
-    if (bytes[k] != mark[k]) {
+    if (bytes[at + k] != mark[k]) {
       return false;
     }
   }
