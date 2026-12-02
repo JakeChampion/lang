@@ -10,14 +10,8 @@ import (
 
 func WriteQuoteBytesFixture(t testing.TB) string {
 	t.Helper()
-	lib, err := os.ReadFile(RepoPath("coreutils", "lib", "gnu.fern"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "gnu.fern"), lib, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	CopyCoreutilsLib(t, dir, "gnu")
 	var want strings.Builder
 	want.WriteByte('\'')
 	for b := 0; b < 256; b++ {
