@@ -153,10 +153,12 @@ function limits(): test.TestOutcome {
     return test.fail("output budget");
   }
   let unknown = field(input, 56, 8, 18446744073709551615u64);
-  let Ok(all) = caf.decode(unknown, caf.default_limits()) else {
+  // A nonzero edit count precedes the PCM even when the final size is unknown.
+  let edited = field(unknown, 64, 4, 4294967295u64);
+  let Ok(all) = caf.decode(edited, caf.default_limits()) else {
     return test.fail("unknown final data size");
   };
-  if (all.samples.len() != 3) {
+  if (all.samples.len() != 3 || all.samples[0] != -32768 || all.samples[2] != 32767) {
     return test.fail("unknown final data extent");
   }
   return test.pass();

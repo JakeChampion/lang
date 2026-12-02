@@ -81,10 +81,6 @@ function caf_index(reader: Reader, size: i32, chunks: source_chunks.File, limits
   }
   let desc = bytes_at(reader, chunks.description.start, 32)?;
   let table = caf_table(reader, chunks)?;
-  let edit = bytes_at(reader, chunks.data.start, 4)?;
-  if (wire.be(edit, 0, 4) != 0u64) {
-    return Err(source.ReadAudio(pcm.Unsupported));
-  }
   let start = chunks.data.start as i32 + 4;
   let index = match (caf_linear.inspect_metadata(size, start, chunks.data.end as i32 - start, desc, table, limits)) {
     Ok(value) => value,

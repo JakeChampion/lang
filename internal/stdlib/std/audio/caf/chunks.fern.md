@@ -92,9 +92,7 @@ pub function inspect(input: [u8], maximum: i32): Result[File, pcm.AudioError] {
   if (audio.end - audio.start < 4) {
     return Err(pcm.Truncated);
   }
-  if (wire.be(input, audio.start, 4) != 0u64) {
-    return Err(pcm.Unsupported);
-  }
+  // The four-byte edit count tracks metadata freshness. Audio follows it.
   return Ok(File { description: desc, cookie: cookie, packets: packets, channels: channels, data: Chunk { start: audio.start + 4, end: audio.end } });
 }
 ```
