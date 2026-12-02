@@ -39,7 +39,7 @@ A block whose poison is gone was written after its release, and the eviction rep
 A raw read through a dangling pointer gets the poison pattern, not the bytes the block held.
 The read reports `fern-sanitizer: use-after-free (a released block was read)` with exit 124 first: the release marks the words of the block in the shadow map, and the eviction clears them ([SANITIZER-AUDIT.md](SANITIZER-AUDIT.md)).
 At exit the leak report runs the same check over every block still in the queue, so `-quarantine 0` reports a write after free too.
-The shadow map gives the same report at a raw store to a block in the queue. A `__memcpy` or a `__memset` into the block reports at the call. The eviction and exit checks find the writes that have no store check: the vector stores, the atomics and the kernel.
+The shadow map gives the same report at a raw store or an atomic write to a block in the queue. A `__memcpy` or a `__memset` into the block reports at the call. The eviction and exit checks find the writes that have no store check: the vector stores and the kernel.
 
 A large block, 512 KiB and up, returns to the large free list through the same path.
 A raw block below three words cannot carry the link. It stays out of the queue, as every released block did before.

@@ -171,8 +171,10 @@ Real, and the reason this is opt-in:
   store (the `write-after-free-at-the-store` case). A `__memcpy` or a
   `__memset` first checks each word of its destination in the same way, and a
   `__memcpy` checks each word of its source with the read check (the
-  `bulk-after-free` case). A write by a vector store, an atomic or the kernel
-  is found at the eviction or at exit. A read
+  `bulk-after-free` case). An `__atomic_*` builtin gets the read check when it
+  only loads and the write check when it writes (the `atomic-after-free` case).
+  A write by a vector store or the kernel is found at the eviction or at exit.
+  A read
   or a write of a block that the quarantine evicted is not found.
 - **A fresh raw block holds the poison pattern.** `__alloc(n)` fills the `n`
   bytes rounded to 8, and `__alloc_u8_uninit(n)` fills its elements. Without
@@ -430,7 +432,7 @@ whose reference outlived the count.
   whether a word is released, not whether it was written. A typed box is not filled: the language writes
   each field and each element before a read.
 - **A write through a stale reference that has no store check.** A write by
-  a vector store, an atomic or the kernel into a released block has no check
+  a vector store or the kernel into a released block has no check
   at the store. The eviction or the exit scan finds the write.
 - **A write inside the rounding of a string or an array, or far past a block.** The
   allocator puts the poison in the word that holds the end of each request. A

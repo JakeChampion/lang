@@ -3989,7 +3989,7 @@ function ssa_sysreg(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
 // an MMIO store, because x9 and x10 can hold one of them.
 function ssa_atomic(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   if (ins.str == "dev_atomic_load_acquire") {
-    s = san_atomic_align(ssa_load(reg_of, ins.args[0], "x9", s));
+    s = san_atomic(ssa_load(reg_of, ins.args[0], "x9", s), "rd");
     s = s.write("    ldar x0, [x9]\n");
     return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
   }
@@ -3997,25 +3997,28 @@ function ssa_atomic(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
     s = ssa_push_operand(reg_of, ins.args[i], 16 * i, s);
   }
   if (ins.str == "dev_atomic_cas") {
-    s = san_atomic_align(s.write("    ldr x10, [sp], #16\n    ldr x0, [sp], #16\n    ldr x9, [sp], #16\n"));
+    s = san_atomic(s.write("    ldr x10, [sp], #16\n    ldr x0, [sp], #16\n    ldr x9, [sp], #16\n"), "wr");
     s = s.write("    casal x0, x10, [x9]\n");
   } else if (ins.str == "dev_atomic_fetch_add") {
-    s = san_atomic_align(s.write("    ldr x10, [sp], #16\n    ldr x9, [sp], #16\n"));
+    s = san_atomic(s.write("    ldr x10, [sp], #16\n    ldr x9, [sp], #16\n"), "wr");
     s = s.write("    ldaddal x10, x0, [x9]\n");
   } else {
-    s = san_atomic_align(s.write("    ldr x10, [sp], #16\n    ldr x9, [sp], #16\n"));
+    s = san_atomic(s.write("    ldr x10, [sp], #16\n    ldr x9, [sp], #16\n"), "wr");
     s = s.write("    stlr x10, [x9]\n    mov x0, #0\n");
   }
   return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
 }
 
-// The address of the atomic is in x9. The report clobbers only x30.
-function san_atomic_align(s: asmcore.EmitState): asmcore.EmitState {
+// The address of the atomic is in x9. Under -sanitize it must be a multiple of
+// 8, and the shadow check `probe` of a raw load or store applies to it. The
+// report clobbers only x30.
+function san_atomic(s: asmcore.EmitState, probe: string): asmcore.EmitState {
   if (!asmcore.san_atomic_check(s)) {
     return s;
   }
   let lo = asmcore.fresh_label(s);
-  return lo.state.need("san_misaligned").write("    tst x9, #7\n    b.eq " + lo.name + "\n    bl __fern_san_abort_mis\n" + lo.name + ":\n");
+  s = lo.state.need("san_misaligned").write("    tst x9, #7\n    b.eq " + lo.name + "\n    bl __fern_san_abort_mis\n" + lo.name + ":\n");
+  return san_probe(s, probe, "x9", "", 0, 0i64);
 }
 
 // A cache or TLB op. A TLB op orders the table writes before it with dsb ishst,
