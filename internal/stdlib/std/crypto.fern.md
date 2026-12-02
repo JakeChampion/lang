@@ -830,9 +830,13 @@ pub struct Sha256 {
 }
 
 pub function sha256_new(): Sha256 {
+  return __sha256_iv(__zero_u8(64));
+}
+
+function __sha256_iv(own buf: u8[]): Sha256 {
   return Sha256 {
     h0: 0x6a09e667, h1: 0xbb67ae85, h2: 0x3c6ef372, h3: 0xa54ff53a, h4: 0x510e527f, h5: 0x9b05688c, h6: 0x1f83d9ab, h7: 0x5be0cd19,
-    buf: __zero_u8(64), buf_len: 0, total: 0 as u64, out_len: 32,
+    buf: buf, buf_len: 0, total: 0 as u64, out_len: 32,
   };
 }
 
@@ -1281,9 +1285,13 @@ pub function sha512_new(): Sha512 {
 }
 
 pub function sha384_new(): Sha512 {
+  return __sha384_iv(__zero_u8(128));
+}
+
+function __sha384_iv(own buf: u8[]): Sha512 {
   return Sha512 {
     h0: 0xcbbb9d5dc1059ed8 as u64, h1: 0x629a292a367cd507 as u64, h2: 0x9159015a3070dd17 as u64, h3: 0x152fecd8f70e5939 as u64, h4: 0x67332667ffc00b31 as u64, h5: 0x8eb44a8768581511 as u64, h6: 0xdb0c2e0d64f98fa7 as u64, h7: 0x47b5481dbefa4fa4 as u64,
-    buf: __zero_u8(128), buf_len: 0, total: 0 as u64, out_len: 48,
+    buf: buf, buf_len: 0, total: 0 as u64, out_len: 48,
   };
 }
 
@@ -3584,12 +3592,16 @@ function __pad_block(bs: i32, key: [u8], pad: i32): u8[] {
   return out;
 }
 
-function __mac_digest2(hlen: i32, a: [u8], b: [u8]): u8[] {
+// Hashes the key pad and then `msg`. The pad becomes the buffer of the
+// state, and the digest erases it.
+function __mac_digest2(hlen: i32, own pad: u8[], msg: [u8]): u8[] {
   if (hlen == 48) {
-    let last = sha384_new().update(a).update(b);
+    let st = __sha512_blocks(__sha384_iv([]), pad, 0, 1);
+    let last = Sha512 { ...st, buf: pad, total: 128 as u64 }.update(msg);
     return __sha512_last(last);
   }
-  let last = sha256_new().update(a).update(b);
+  let st = __sha256_blocks(__sha256_iv([]), pad, 0, 1);
+  let last = Sha256 { ...st, buf: pad, total: 64 as u64 }.update(msg);
   return __sha256_last(last);
 }
 
@@ -3601,12 +3613,9 @@ function __hmac(hlen: i32, key: [u8], msg: [u8]): u8[] {
     erase(hashed);
     return out;
   }
-  let ipad = __pad_block(bs, key, 0x36);
-  let inner = __mac_digest2(hlen, ipad, msg);
-  erase(ipad);
-  let opad = __pad_block(bs, key, 0x5c);
-  let out = __mac_digest2(hlen, opad, inner);
-  erase(opad);
+  let inner = __mac_digest2(hlen, __pad_block(bs, key, 0x36), msg);
+  let out = __mac_digest2(hlen, __pad_block(bs, key, 0x5c), inner);
+  erase(inner);
   return out;
 }
 ```
