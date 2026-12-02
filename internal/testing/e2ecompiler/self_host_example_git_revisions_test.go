@@ -327,6 +327,13 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				for _, dir := range []string{repo, filepath.Join(repo, "sub"), linked, filepath.Join(linked, "sub")} {
 					compare(dir, "rev-parse --git-common-dir --path-format=relative --git-dir --git-common-dir --absolute-git-dir --path-format=absolute --git-common-dir")
 				}
+				query := "rev-parse --shared-index-path --path-format=absolute --shared-index-path --path-format=relative --shared-index-path"
+				compare(linked, query)
+				if _, stderr, code := oracle.run(t, linked, "", "update-index", "--split-index"); code != 0 {
+					t.Fatal(stderr)
+				}
+				compare(linked, query)
+				compare(filepath.Join(linked, "sub"), query)
 				compare(repo, "rev-parse --path-format")
 				compare(repo, "rev-parse --path-format relative")
 				compare(repo, "rev-parse --path-format=unexpected")

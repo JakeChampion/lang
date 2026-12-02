@@ -36,6 +36,7 @@ import "./fsck";
 import "./checkpack";
 import "./graph";
 import "./index";
+import "./dircache";
 import "./log";
 import "./mailmap";
 import "./merge";
@@ -1502,6 +1503,71 @@ function show_bisect(r: refs.Repo, p: RevParse, terms: string[], excludes: RefEx
   return p;
 }
 
+function check_index_header(b: u8[], name: string, width: i32): i32 {
+  if (b.len() < 12 + width) {
+    return fatal(name + ": index file smaller than expected");
+  }
+  if (b[0] != b'D' || b[1] != b'I' || b[2] != b'R' || b[3] != b'C') {
+    eprint("error: bad signature 0x" + hex.encode([b[3], b[2], b[1], b[0]]));
+    return fatal("index file corrupt");
+  }
+  let version = b[4] as u32 << 24 | b[5] as u32 << 16 | b[6] as u32 << 8 | b[7] as u32;
+  if (version < 2 || version > 4) {
+    eprint("error: bad index version " + version.to_string());
+    return fatal("index file corrupt");
+  }
+  return 0;
+}
+
+function index_read_error(name: string, e: IoError): i32 {
+  if (errno.of(e) == errno.EISDIR) {
+    return fatal(name + ": unable to map index file: No such device");
+  }
+  return fatal(name + ": index file open failed: " + why(e));
+}
+
+function show_shared_index(r: refs.Repo, format: string): i32 {
+  let dir = if (r.prefix != "" && r.dir == r.top + "/.git" && env("GIT_DIR").is_none()) { ".git" } else { r.shown };
+  let name = env("GIT_INDEX_FILE").unwrap_or(dir + "/index");
+  let b = match (read_file_bytes(r.index_path())) {
+    Ok(bytes) => bytes,
+    Err(e) => { return if (errno.of(e) == errno.ENOENT) { 0 } else { index_read_error(name, e) }; },
+  };
+  let code = check_index_header(b, name, r.width);
+  if (code != 0) {
+    return code;
+  }
+  let hash = dircache.shared_hash(b, r.width);
+  if (hash == "" || hash.trim_start_matches("0") == "") {
+    return 0;
+  }
+  let suffix = "/sharedindex." + hash;
+  let path = r.dir + suffix;
+  let shown = dir + suffix;
+  let shared = match (read_file_bytes(path)) {
+    Ok(bytes) => bytes,
+    Err(e) => { return index_read_error(shown, e); },
+  };
+  code = check_index_header(shared, shown, r.width);
+  if (code != 0) {
+    return code;
+  }
+  let actual = hex.encode(array.slice(shared, shared.len() - r.width, shared.len()));
+  if (actual != hash) {
+    return fatal("broken index, expect " + hash + " in " + shown + ", got " + actual);
+  }
+  let physical = canon.canonicalize(path, canon.existing(), false).unwrap_or(path);
+  if (format == "absolute") {
+    put_line(physical);
+  } else {
+    let Ok(cwd) = canon.current_dir() else {
+      return fatal("could not get current working directory");
+    };
+    put(relative_to(physical.bytes(), cwd).append(b'\n'));
+  }
+  return 0;
+}
+
 // Git keeps a relative common directory relative to the worktree root.
 // Explicit formats resolve symlinks and are relative to the caller's cwd.
 function show_repo_dir(r: refs.Repo, option: string, format: string): i32 {
@@ -1760,6 +1826,11 @@ function rev_parse(argv: string[]): i32 {
         path_format = objects.part(x, "--path-format=".len(), x.len());
         if (path_format != "relative" && path_format != "absolute") {
           return fatal("unknown argument to --path-format: " + path_format);
+        }
+      } else if (x == "--shared-index-path") {
+        let code = show_shared_index(r, path_format);
+        if (code != 0) {
+          return code;
         }
       } else if (x == "--git-dir" || x == "--absolute-git-dir" || x == "--git-common-dir") {
         let code = show_repo_dir(r, x, path_format);

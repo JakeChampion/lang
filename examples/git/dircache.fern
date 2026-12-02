@@ -12,7 +12,7 @@ import "./objects";
 
 pub struct Entry { path: u8[], stage: i32, mode: i32, hash: string }
 
-pub struct Index { entries: Entry[] }
+pub struct Index { entries: Entry[], extensions_at: i32 }
 
 function be32(b: u8[], at: i32): i32 {
   return b[at] as i32 << 24 | b[at + 1] as i32 << 16 | b[at + 2] as i32 << 8 | b[at + 3] as i32;
@@ -22,13 +22,13 @@ function be32(b: u8[], at: i32): i32 {
 // sound file.
 pub function read(path: string, a: i32): Index {
   let Ok(b) = read_file_bytes(path) else {
-    return Index { entries: [] };
+    return Index { entries: [], extensions_at: 0 };
   };
   return parse(b, a);
 }
 
 pub function parse(b: u8[], a: i32): Index {
-  let none = Index { entries: [] };
+  let none = Index { entries: [], extensions_at: 0 };
   if (b.len() < 12 || b[0] != b'D' || b[1] != b'I' || b[2] != b'R' || b[3] != b'C') {
     return none;
   }
@@ -103,7 +103,24 @@ pub function parse(b: u8[], a: i32): Index {
     last = path;
     entries = entries.append(Entry { path: path, stage: flags >> 12 & 3, mode: mode, hash: hash });
   }
-  return Index { entries: entries };
+  return Index { entries: entries, extensions_at: at };
+}
+
+// The link extension starts with the object name of the shared index.
+pub function shared_hash(b: u8[], width: i32): string {
+  let at = parse(b, width).extensions_at;
+  let end = b.len() - width;
+  while (at >= 12 && at <= end - 8) {
+    let size = be32(b, at + 4);
+    if (size < 0 || size > end - at - 8) {
+      break;
+    }
+    if (b[at] == b'l' && b[at + 1] == b'i' && b[at + 2] == b'n' && b[at + 3] == b'k' && size >= width) {
+      return hex.encode(array.slice(b, at + 8, at + 8 + width));
+    }
+    at += 8 + size;
+  }
+  return "";
 }
 
 function compare(a: u8[], b: u8[]): i32 {
