@@ -24,6 +24,7 @@ from fixtures.generate_png_transparency import vector as transparency_vector
 
 
 SEED = 0xF3A123
+PORTRAIT = Path(__file__).parent / "fixtures/astronaut-32x32.rgb"
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
@@ -80,6 +81,16 @@ def corpus():
         if len(data) > 65536:
             raise ValueError("campaign input limit exceeded")
         cases.append({"name": name, "data": data, "expected": expected})
+
+    portrait = PORTRAIT.read_bytes()
+    if sha(portrait) != "de7644cedc754783efd9d94dbe8989a4a7ed48868ca0f14c1f454331fbf4d36d":
+        raise ValueError("portrait fixture hash differs from its provenance record")
+    photo = io.BytesIO()
+    Image.frombytes("RGB", (32, 32), portrait).save(photo, format="PNG")
+    expected = ((32, 32), "RGB", portrait)
+    if reference(photo.getvalue()) != expected:
+        raise ValueError("reference encoder changed portrait pixels")
+    add("astronaut-rgb-32x32", photo.getvalue(), expected)
 
     dimensions = [(1, 1), (1, 31), (31, 1), (2, 3), (3, 2), (7, 9), (16, 17), (31, 29)]
     for depth, color in [(1, 0), (2, 0), (4, 0), (8, 0), (8, 2)]:
@@ -323,6 +334,7 @@ def main():
              "python": Path(sys.executable).resolve()}
     if getattr(zlib, "__file__", None):
         paths["python_zlib"] = Path(zlib.__file__)
+    paths["fern-image/tests/fixtures/astronaut-32x32.rgb"] = PORTRAIT
     paths["fern-image/tests/png_corpus.fern"] = root / "tests/png_corpus.fern"
     paths["fern-image/tests/fixtures/generate_png_packed.py"] = root / "tests/fixtures/generate_png_packed.py"
     paths["fern-image/tests/fixtures/generate_png_indexed.py"] = root / "tests/fixtures/generate_png_indexed.py"
@@ -449,7 +461,7 @@ def main():
                       "Python_zlib_module": zlib.__spec__.origin}, "sha256": hashes,
         "limits": {"input_bytes": 65536, "pixels": 65536, "decoded_bytes": 262144,
                    "encoded_bytes": 1048576, "cases_per_process": 16, "process_deadline_seconds": 20, "concurrency": 1},
-        "provenance": "Algorithmic gradients and seeded noise, with generated PNG structures. No external source artwork. The repository does not assign a new dataset license. Photographs and licensed external datasets remain unqualified.",
+        "provenance": "Algorithmic gradients and seeded noise, with generated PNG structures. The 32x32 photograph uses the public-domain NASA portrait documented in tests/fixtures/astronaut-32x32.md. Broader photographic coverage remains unqualified.",
         "limitations": "Finite deterministic qualification, not an unbounded fuzz campaign or a broad compatibility claim. Pillow and Python zlib are offline references only. No throughput, visual-quality, process memory bound, aggregate service, or production-safety claim. Native sanitization and Wasm leak census have different capabilities.",
         "samples": samples, "batches": batch_records,
     }

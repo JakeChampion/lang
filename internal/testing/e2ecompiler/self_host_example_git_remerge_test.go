@@ -1141,7 +1141,7 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 				g.write("printable.txt", "\b\t\x1b\fleft\nb\nright\n")
 			})
 			g.git("config", "merge.renormalize", "true")
-			for _, attrs := range []string{"text", "eol=crlf", "crlf=input", "-text eol=lf", "ident", "text ident", "-text ident", "eol=crlf ident", "text ident=value", "text -ident", "text=auto", "text=auto eol=crlf", "text=auto ident", "-text text=auto"} {
+			for _, attrs := range []string{"text", "eol=crlf", "crlf=input", "-text eol=lf", "ident", "text ident", "-text ident", "eol=crlf ident", "text ident=value", "text -ident", "text=auto", "text=auto eol=crlf", "text=auto ident", "-text text=auto", "text=other", "text=other crlf=input", "text=other eol=crlf", "crlf=other", "eol=other", "text eol=other"} {
 				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
 				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
 			}
@@ -1152,7 +1152,7 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 			// With no text attribute, core.autocrlf selects automatic conversion.
 			for _, autocrlf := range []string{"true", "input"} {
 				g.git("config", "core.autocrlf", autocrlf)
-				for _, attrs := range []string{"", "*.txt ident", "*.txt -text"} {
+				for _, attrs := range []string{"", "*.txt ident", "*.txt -text", "*.txt text=other", "*.txt eol=other"} {
 					g.write(".git/info/attributes", attrs+"\n")
 					gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
 				}

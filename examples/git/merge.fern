@@ -872,6 +872,12 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
 @derive(cmp.Eq)
 enum Conversion { Unchanged, Text, Ident, TextIdent, Auto, AutoIdent, Unsupported }
 
+// The value of a `text` or `crlf` attribute that `git_path_check_crlf`
+// knows. Git reads any other value as unspecified.
+function crlf_action(value: string): string {
+  return if (value == attr.SET || value == attr.UNSET || value == "input" || value == "auto") { value } else { attr.UNSPECIFIED };
+}
+
 // Git builds a temporary attribute index from the merge's root
 // .gitattributes. Otherwise the path uses checkout and config attributes.
 function conversion(st: State, path: string): Conversion {
@@ -895,9 +901,9 @@ function conversion(st: State, path: string): Conversion {
         return Unsupported;
       }
     }
-    let text = attr.value_of(a, path, "text");
+    let text = crlf_action(attr.value_of(a, path, "text"));
     if (text == attr.UNSPECIFIED) {
-      text = attr.value_of(a, path, "crlf");
+      text = crlf_action(attr.value_of(a, path, "crlf"));
     }
     if (text == attr.UNSET) {
       return if (ident) { Ident } else { Unchanged };
@@ -908,15 +914,9 @@ function conversion(st: State, path: string): Conversion {
     if (text == "auto") {
       return if (ident) { AutoIdent } else { Auto };
     }
-    if (text != attr.UNSPECIFIED) {
-      return Unsupported;
-    }
     let eol = attr.value_of(a, path, "eol");
     if (eol == "lf" || eol == "crlf") {
       return if (ident) { TextIdent } else { Text };
-    }
-    if (eol != attr.UNSPECIFIED && eol != attr.UNSET) {
-      return Unsupported;
     }
   }
   if (st.o.autocrlf) {

@@ -3,6 +3,7 @@ package coreutils
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -50,7 +51,7 @@ func tailCases(t *testing.T) []invocation {
 	poll := []string{"---disable-inotify", "-s", "0.05"}
 	fol := func(args ...string) []string { return append(append([]string{}, poll...), args...) }
 
-	return []invocation{
+	cases := []invocation{
 		{name: "default ten", args: []string{twelve}},
 		{name: "n 3", args: []string{"-n", "3", f}},
 		{name: "n 0", args: []string{"-n", "0", f}},
@@ -342,6 +343,10 @@ func tailCases(t *testing.T) []invocation {
 		{name: "stdout closed while following", args: []string{"-f", "-n", "0", x}, stdout: stdoutClosed},
 		{name: "stdout closed while following with output", args: []string{"-f", "-n", "1", x}, stdout: stdoutClosed},
 	}
+	if runtime.GOOS == "linux" {
+		cases = append(cases, invocation{name: "seekable device byte suffix across blocks", args: []string{"-c", "8193", "/dev/zero"}})
+	}
+	return cases
 }
 
 func seqLines(n int) string {

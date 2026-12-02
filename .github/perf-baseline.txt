@@ -132,7 +132,7 @@ aarch64/byte_copy_append.text	1596
 aarch64/byte_copy_append.ir	8756538
 aarch64/byte_copy_with.text	1630
 aarch64/byte_copy_with.ir	8158863
-aarch64/call_overhead.text	447
+aarch64/call_overhead.text	457
 aarch64/call_overhead.ir	7275522
 aarch64/closure_call.text	1297
 aarch64/closure_call.ir	38814191
@@ -144,7 +144,7 @@ aarch64/enum_match.text	1256
 aarch64/enum_match.ir	17325110
 aarch64/http_hello.text	20207
 aarch64/http_hello.ir	22728522
-aarch64/int_loop.text	375
+aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
 aarch64/map_int.text	8440
 aarch64/map_int.ir	20129044

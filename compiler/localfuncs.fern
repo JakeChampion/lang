@@ -518,7 +518,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
           if let ast.ExprLambda(lam) = v.init {
             let (lb_stmts, lb_hoisted) = hl_rewrite(lam.body, hl_lambda_scope(sc, lam), acc);
             if (lb_hoisted.len() > acc.len()) {
-              kept = ast.StmtVar(ast.StmtVar { ...v, init: ast.ExprLambda { ...lam, body: lb_stmts } });
+              kept = ast.StmtVar(ast.StmtVar { ...v, init: ast.ExprLambda(ast.ExprLambda { ...lam, body: lb_stmts }) });
             }
             acc = lb_hoisted;
           }

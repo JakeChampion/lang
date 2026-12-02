@@ -365,7 +365,7 @@ pub function with_handler_main(entry: parser.Module, target: string): parser.Mod
       if (!parser.is_platform_param(entry.funcs[ii], 0, parser.std_qualifier(entry, "platform"))) {
         return entry;
       }
-      let plat: ast.Expr = ast.ExprCall { callee: serve_ref(qual, "__init_platform"), args: [], line: 0, col: 0, type_args: [], ty: "" };
+      let plat: ast.Expr = ast.ExprCall(ast.ExprCall { callee: serve_ref(qual, "__init_platform"), args: [], line: 0, col: 0, type_args: [], ty: "" });
       init_args = [plat];
     }
   }
@@ -380,17 +380,17 @@ pub function with_handler_main(entry: parser.Module, target: string): parser.Mod
       return entry;
     }
   }
-  let port: ast.Expr = ast.ExprCall { callee: serve_ref(qual, "__port_from_env"), args: [ast.ExprString { value: "PORT", line: 0, col: 0 }, astbuild.e_number("8080", "", false)], line: 0, col: 0, type_args: [], ty: "" };
-  let handle: ast.Expr = ast.ExprIdent { name: "handle", line: 0, col: 0, ty: "", builtin: false };
-  let init_call: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: "init", line: 0, col: 0, ty: "", builtin: false }, args: init_args, line: 0, col: 0, type_args: [], ty: "" };
-  let hook: ast.Expr = ast.ExprIdent { name: "shutdown", line: 0, col: 0, ty: "", builtin: false };
+  let port: ast.Expr = ast.ExprCall(ast.ExprCall { callee: serve_ref(qual, "__port_from_env"), args: [ast.ExprString(ast.ExprString { value: "PORT", line: 0, col: 0 }), astbuild.e_number("8080", "", false)], line: 0, col: 0, type_args: [], ty: "" });
+  let handle: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "handle", line: 0, col: 0, ty: "", builtin: false });
+  let init_call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "init", line: 0, col: 0, ty: "", builtin: false }), args: init_args, line: 0, col: 0, type_args: [], ty: "" });
+  let hook: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "shutdown", line: 0, col: 0, ty: "", builtin: false });
   let body: ast.Stmt[] = [];
-  let opts: ast.Expr = ast.ExprCall { callee: serve_ref(qual, "config"), args: [], line: 0, col: 0, type_args: [], ty: "" };
+  let opts: ast.Expr = ast.ExprCall(ast.ExprCall { callee: serve_ref(qual, "config"), args: [], line: 0, col: 0, type_args: [], ty: "" });
   let state: ast.Expr = init_call;
   if (init_kind == 3) {
     body = body.append(ast.StmtVar(ast.StmtVar { decl_id: 0, name: "", type_name: "", init: init_call, line: 0, col: 0, fn_ret: "", fn_param_types: [], destr: ast.tuple_destr(["__fern_opts", "__fern_state"]), header: false }));
-    opts = ast.ExprIdent { name: "__fern_opts", line: 0, col: 0, ty: "", builtin: false };
-    state = ast.ExprIdent { name: "__fern_state", line: 0, col: 0, ty: "", builtin: false };
+    opts = ast.ExprIdent(ast.ExprIdent { name: "__fern_opts", line: 0, col: 0, ty: "", builtin: false });
+    state = ast.ExprIdent(ast.ExprIdent { name: "__fern_state", line: 0, col: 0, ty: "", builtin: false });
   } else if (init_kind == 2) {
     opts = init_call;
   } else if (init_index.is_some() && init_kind == 0) {
@@ -410,8 +410,8 @@ pub function with_handler_main(entry: parser.Module, target: string): parser.Mod
     entry_name += "_shutdown";
     args = args.append(hook);
   }
-  let serve: ast.Expr = ast.ExprCall { callee: serve_ref(qual, entry_name), args: args, line: 0, col: 0, type_args: [], ty: "" };
-  let status: ast.Expr = ast.ExprCall { callee: serve_ref(qual, "exit_code"), args: [serve], line: 0, col: 0, type_args: [], ty: "" };
+  let serve: ast.Expr = ast.ExprCall(ast.ExprCall { callee: serve_ref(qual, entry_name), args: args, line: 0, col: 0, type_args: [], ty: "" });
+  let status: ast.Expr = ast.ExprCall(ast.ExprCall { callee: serve_ref(qual, "exit_code"), args: [serve], line: 0, col: 0, type_args: [], ty: "" });
   body = body.append(ast.StmtReturn(ast.StmtReturn { value: status, line: 0, col: 0 }));
   let main = ast.FuncDecl {
     bound_modules: [], is_unsafe: false,
@@ -458,19 +458,19 @@ pub function with_result_handler(entry: parser.Module, error_pfx: string, http_p
   }
   let args: ast.Expr[] = [];
   for p in handle.params {
-    args = args.append(ast.ExprIdent { name: p.name, line: 0, col: 0, ty: "", builtin: false });
+    args = args.append(ast.ExprIdent(ast.ExprIdent { name: p.name, line: 0, col: 0, ty: "", builtin: false }));
   }
-  let inner: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: "__fern_handle_result", line: 0, col: 0, ty: "", builtin: false }, args: args, line: 0, col: 0, type_args: [], ty: "" };
+  let inner: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_handle_result", line: 0, col: 0, ty: "", builtin: false }), args: args, line: 0, col: 0, type_args: [], ty: "" });
   let adapter = "respond" + with_state;
   let adapter_args: ast.Expr[] = [inner];
   if (result_err_is_dyn_error(error_pfx, result)) {
     adapter = "respond_error" + with_state;
-    adapter_args = adapter_args.append(ast.ExprIdent { name: handle.params[handle.params.len() - 1].name, line: 0, col: 0, ty: "", builtin: false });
+    adapter_args = adapter_args.append(ast.ExprIdent(ast.ExprIdent { name: handle.params[handle.params.len() - 1].name, line: 0, col: 0, ty: "", builtin: false }));
   }
   if (http_pfx.len() > 0) {
     adapter = mangled_name(http_pfx, adapter);
   }
-  let call: ast.Expr = ast.ExprCall { callee: ast.ExprIdent { name: adapter, line: 0, col: 0, ty: "", builtin: false }, args: adapter_args, line: 0, col: 0, type_args: [], ty: "" };
+  let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: adapter, line: 0, col: 0, ty: "", builtin: false }), args: adapter_args, line: 0, col: 0, type_args: [], ty: "" });
   let wrapper = ast.FuncDecl { ...handle, name: "handle", ret_type: ret, body: [ast.StmtReturn(ast.StmtReturn { value: call, line: 0, col: 0 })], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, ret_fn_ret: "", ret_fn_param_types: [] };
   let funcs: ast.FuncDecl[] = [];
   for i in 0..entry.funcs.len() {
@@ -535,9 +535,9 @@ function tuple_halves(t: string): (string, string) {
 
 function serve_ref(qual: string, name: string): ast.Expr {
   if (qual.len() == 0) {
-    return ast.ExprIdent { name: name, line: 0, col: 0, ty: "", builtin: false };
+    return ast.ExprIdent(ast.ExprIdent { name: name, line: 0, col: 0, ty: "", builtin: false });
   }
-  return ast.ExprFieldAccess { obj: ast.ExprIdent { name: qual, line: 0, col: 0, ty: "", builtin: false }, field: name, line: 0, col: 0, ty: "", const_read: false, display: false };
+  return ast.ExprFieldAccess(ast.ExprFieldAccess { obj: ast.ExprIdent(ast.ExprIdent { name: qual, line: 0, col: 0, ty: "", builtin: false }), field: name, line: 0, col: 0, ty: "", const_read: false, display: false });
 }
 
 function import_prefixes(mod: parser.Module, ids: string[], pfxs: string[]): string[] {
@@ -837,16 +837,16 @@ function method_path_call(c: ast.ExprCall, ctx: RewriteCtx): Option[ast.Expr] {
     rest = rest.append(c.args[i]);
   }
   let callee = ast.ExprFieldAccess { ...fa, obj: c.args[0], ty: "" };
-  return Some(ast.ExprCall { ...c, callee: callee, args: rest });
+  return Some(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(callee), args: rest }));
 }
 
 pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
   match (e) {
     ast.ExprIdent(id) => {
       if (id.builtin || ctx.locals.has(id.name)) {
-        return ast.ExprIdent { ...id };
+        return ast.ExprIdent(ast.ExprIdent { ...id });
       }
-      return ast.ExprIdent { ...id, name: mangle_bare_value(id.name, ctx) };
+      return ast.ExprIdent(ast.ExprIdent { ...id, name: mangle_bare_value(id.name, ctx) });
     },
     ast.ExprFieldAccess(fa) => {
       match (fa.obj) {
@@ -859,10 +859,10 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
             }
             // `ty: ""` and not `id.ty`: the result names a module-qualified
             // FUNCTION, so the module ident's own tag says nothing about it.
-            return ast.ExprIdent { ...id, name: mangled, ty: "" };
+            return ast.ExprIdent(ast.ExprIdent { ...id, name: mangled, ty: "" });
           }
           if (!ctx.locals.has(id.name) && is_in(id.name, ctx.enumnames)) {
-            return ast.ExprFieldAccess { ...fa, obj: ast.ExprIdent { ...id, name: mangle_bare(id.name, ctx) }, field: mangle_bare(fa.field, ctx) };
+            return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: ast.ExprIdent(ast.ExprIdent { ...id, name: mangle_bare(id.name, ctx) }), field: mangle_bare(fa.field, ctx) });
           }
         },
         _ => {}
@@ -872,11 +872,11 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
         if let ast.ExprIdent(id) = obj {
           let owner = imported_enum_prefix(id.name, ctx);
           if (owner.len() > 0 && !ctx.locals.has(id.name)) {
-            return ast.ExprFieldAccess { ...fa, obj: obj, field: mangled_name(owner, fa.field) };
+            return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj, field: mangled_name(owner, fa.field) });
           }
         }
       }
-      return ast.ExprFieldAccess { ...fa, obj: obj };
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj });
     },
     ast.ExprCall(c) => {
       if let Some(m) = method_path_call(c, ctx) {
@@ -892,7 +892,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
       for ta in c.type_args {
         targs = targs.append(rewrite_type_name(ta, ctx));
       }
-      return ast.ExprCall { callee: rewrite_expr(c.callee, ctx), args: args, line: c.line, col: c.col, type_args: targs, ty: c.ty };
+      return ast.ExprCall(ast.ExprCall { callee: rewrite_expr(c.callee, ctx), args: args, line: c.line, col: c.col, type_args: targs, ty: c.ty });
     },
     ast.ExprBinary(b) => {
       return ast.binary(b.op, rewrite_expr(b.left, ctx), rewrite_expr(b.right, ctx), b.line, b.col, b.ty);
@@ -902,23 +902,23 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
       if (cast.len() > 0) {
         cast = rewrite_type_name(cast, ctx);
       }
-      return ast.with_cast(ast.rebuild_unary(u, rewrite_expr(u.operand, ctx), u.line, u.col, u.ty), cast);
+      return ast.ExprUnary(ast.with_cast(ast.rebuild_unary(u, rewrite_expr(u.operand, ctx), u.line, u.col, u.ty), cast));
     },
     ast.ExprIndex(x) => {
-      return ast.ExprIndex {
+      return ast.ExprIndex(ast.ExprIndex {
         array: rewrite_expr(x.array, ctx),
         index: rewrite_expr(x.index, ctx),
         unchecked: x.unchecked,
         ty: x.ty, line: x.line, col: x.col,
-      };
+      });
     },
     ast.ExprSlice(sl) => {
-      return ast.ExprSlice {
+      return ast.ExprSlice(ast.ExprSlice {
         ...sl,
         array: rewrite_expr(sl.array, ctx),
         start: rewrite_expr(sl.start, ctx),
         end: rewrite_expr(sl.end, ctx),
-      };
+      });
     },
     ast.ExprTuple(t) => {
       let elems: ast.Expr[] = [];
@@ -927,7 +927,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
         elems = elems.append(rewrite_expr(t.elements[i], ctx));
         i += 1;
       }
-      return ast.ExprTuple { elements: elems, line: t.line, col: t.col };
+      return ast.ExprTuple(ast.ExprTuple { elements: elems, line: t.line, col: t.col });
     },
     ast.ExprArray(a) => {
       let elems: ast.Expr[] = [];
@@ -936,7 +936,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
         elems = elems.append(rewrite_expr(a.elements[i], ctx));
         i += 1;
       }
-      return ast.ExprArray { ...a, elements: elems };
+      return ast.ExprArray(ast.ExprArray { ...a, elements: elems });
     },
     ast.ExprStructLit(slit) => {
       let fvs: ast.Expr[] = [];
@@ -947,7 +947,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
       if (slit.has_base) {
         new_base = rewrite_expr(slit.base, ctx);
       }
-      return ast.ExprStructLit { ...slit, type_name: rewrite_type_name(slit.type_name, ctx), field_values: fvs, base: new_base, written: rewrite_written(slit.written, ctx) };
+      return ast.ExprStructLit(ast.ExprStructLit { ...slit, type_name: rewrite_type_name(slit.type_name, ctx), field_values: fvs, base: new_base, written: rewrite_written(slit.written, ctx) });
     },
     ast.ExprLambda(lm) => {
       let inner = ctx.locals;
@@ -955,14 +955,14 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
         inner = inner.added(lp.name);
       }
       let lctx = RewriteCtx { ...ctx, locals: inner };
-      return ast.ExprLambda {
+      return ast.ExprLambda(ast.ExprLambda {
         ...lm,
         params: rewrite_params(lm.params, ctx),
         ret_type: rewrite_type_name(lm.ret_type, ctx),
         ret_fn_ret: rewrite_type_name(lm.ret_fn_ret, ctx),
         ret_fn_param_types: rewrite_type_name_list(lm.ret_fn_param_types, ctx),
         body: rewrite_block(lm.body, lctx),
-      };
+      });
     },
     _ => {
       return e;
@@ -1399,7 +1399,7 @@ function entry_shadow_names(names: string[]): string[] {
 function builtin_shadows(mod: parser.Module): string[] {
   let out: string[] = [];
   for fd in mod.funcs {
-    if (fd.receiver_type.len() == 0 && !fd.is_const && !fd.name.starts_with("__method_") && (builtinsigs.builtin_row(fd.name).len() > 0 || caps.is_builtin(fd.name)) && !util.has_str(out, fd.name)) {
+    if (fd.receiver_type.len() == 0 && !fd.is_const && !fd.name.starts_with("__method_") && (builtinsigs.is_builtin(fd.name) || caps.is_builtin(fd.name)) && !util.has_str(out, fd.name)) {
       out = out.append(fd.name);
     }
   }

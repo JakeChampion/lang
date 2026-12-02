@@ -2,6 +2,9 @@ import "std/string";
 import "std/array";
 import "std/errno";
 import "./lib/gnu";
+import "std/utf8";
+import "./lib/locale";
+import "./lib/libc_ctype";
 
 function help_text(): string {
   let out = "";
@@ -57,6 +60,11 @@ function component_end(s: string, start: i32): i32 {
   return j;
 }
 
+// Load the printable character classes only when producing a diagnostic.
+function diagnostic_printable(): i32[] {
+  return if (locale.utf8()) { libc_ctype.class_ranges("print") } else { [] };
+}
+
 function check_leading_dash(name: string): boolean {
   let i = 0;
   while (i < name.len()) {
@@ -65,7 +73,7 @@ function check_leading_dash(name: string): boolean {
       return true;
     }
     if (name[start] as i32 == 45) {
-      gnu.error("leading '-' in a component of file name " + gnu.quotea(name));
+      gnu.error("leading '-' in a component of file name " + gnu.quote_style_with(name, 4, ":", diagnostic_printable()));
       return false;
     }
     i = component_end(name, start);
@@ -73,19 +81,32 @@ function check_leading_dash(name: string): boolean {
   return true;
 }
 
+function nonportable(name: string, at: i32): void {
+  let printable = diagnostic_printable();
+  let width = 1;
+  if (printable.len() > 0 && name[at] >= 128u8) {
+    if let Some((_, bytes)) = utf8.decode_at(name, at) {
+      width = bytes;
+    }
+  }
+  let character = slice_unchecked(name, at, at + width);
+  gnu.error("non-portable character " + gnu.quote_style_with(character, 8, "", printable)
+    + " in file name " + gnu.quote_style_with(name, 4, ":", printable));
+}
+
 function check_posix_minimums(name: string): boolean {
   let i = 0;
   while (i < name.len()) {
     let b = name[i] as i32;
     if (!is_portable(b)) {
-      gnu.error("non-portable character " + gnu.quote(slice_unchecked(name, i, i + 1) + "") + " in file name " + gnu.quotea(name));
+      nonportable(name, i);
       return false;
     }
     i += 1;
   }
   let path_limit = posix_path_max() - 1;
   if (name.len() > path_limit) {
-    gnu.error("limit " + path_limit.to_string() + " exceeded by length " + name.len().to_string() + " of file name " + gnu.quotea(name));
+    gnu.error("limit " + path_limit.to_string() + " exceeded by length " + name.len().to_string() + " of file name " + gnu.quote_style_with(name, 4, ":", diagnostic_printable()));
     return false;
   }
   i = 0;
@@ -96,7 +117,7 @@ function check_posix_minimums(name: string): boolean {
     }
     let end = component_end(name, start);
     if (end - start > posix_name_max()) {
-      gnu.error("limit " + posix_name_max().to_string() + " exceeded by length " + (end - start).to_string() + " of file name component " + gnu.quotea(slice_unchecked(name, start, end) + ""));
+      gnu.error("limit " + posix_name_max().to_string() + " exceeded by length " + (end - start).to_string() + " of file name component " + gnu.quote_style_with(slice_unchecked(name, start, end), 8, "", diagnostic_printable()));
       return false;
     }
     i = end;
@@ -148,7 +169,7 @@ function check_filesystem_lengths(name: string): boolean {
       }
     }
     if (limit >= 0 as i64 && (end - start) as i64 > limit) {
-      gnu.error("limit " + limit.to_string() + " exceeded by length " + (end - start).to_string() + " of file name component " + gnu.quotea(slice_unchecked(name, start, end) + ""));
+      gnu.error("limit " + limit.to_string() + " exceeded by length " + (end - start).to_string() + " of file name component " + gnu.quote_style_with(slice_unchecked(name, start, end), 8, "", diagnostic_printable()));
       return false;
     }
     i = end;
@@ -165,7 +186,7 @@ function check_filesystem(name: string): boolean {
       if (name.len() > 0 && errno.of(e) == errno.ENOENT) {
         return check_filesystem_lengths(name);
       }
-      gnu.error(gnu.quotef(name) + ": " + gnu.io_error_text(e));
+      gnu.error(gnu.quote_style_with(name, 3, ":", diagnostic_printable()) + ": " + gnu.io_error_text(e));
       return false;
     }
   }

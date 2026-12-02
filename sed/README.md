@@ -134,6 +134,18 @@ Under the `I` flag, the port matches in the two steps of GNU sed:
 The escaped bytes and the names of classes keep their case in the regex.
 Thus `\q` matches nothing, and `[Z-a]` is an invalid range.
 
+Under `I`, glibc keeps the state of mbrtowc after a character that the end
+of the text cuts. The next bytes can complete that character. A cut
+character of 5 bytes has 3 bytes left, and one of 6 bytes has 4 bytes
+left. It reads its second and third bytes again as its last 2 bytes. Thus
+`s/[^q]/[&]/Ig` changes the line F8 88 80 to F8, `[`, 88 80, `]`.
+
+The first byte of the cut character starts no character. The dfa does not
+read the joined character, so a period that takes it needs the dfa step.
+Each search starts with a new state, so a search that starts after the
+first byte does not join the bytes. The darwin targets do not read
+characters of 5 or 6 bytes, and they do not join bytes.
+
 The two steps disagree only for some characters and ranges. In a UTF-8
 locale, the counterparts leave out U+1C80 to U+1C88. Thus `s/т/X/I` changes
 `ᲄ т` to `X т`, but it does not change `ᲄ`. In the C locale, the dfa reads

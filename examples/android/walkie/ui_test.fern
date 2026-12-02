@@ -168,6 +168,13 @@ function test_dot_font(): test.TestOutcome {
   return test.assert_eq(rows + " " + lower.to_string() + " " + matrix.lit(35u8, 2, 3).to_string() + " " + matrix.width("AB", 3).to_string(), ".###./#...#/#...#/#...#/#####/#...#/#...#/ true false 33");
 }
 
+function test_invitation_notice(): test.TestOutcome {
+  if (ui.invitation_notice("Radio", false) != "could not invite Radio: tap to try again") {
+    return test.fail("a failed request must offer a retry");
+  }
+  return test.assert_eq(ui.invitation_notice("Radio", true), "inviting Radio: accept on the other phone");
+}
+
 function test_identity_error(): test.TestOutcome {
   let reason = "The identity key is unavailable.";
   let s = sim.start(reason.to_owned(), identity_error.program(), text.from_faces([], []), 720, 1600, 2.0);
@@ -183,6 +190,7 @@ function main(): i32 {
   r = r.it("talking and listening fill the button", test_talking_fills_the_button);
   r = r.it("the code has two pills", test_compare_has_two_pills);
   r = r.it("the search shows peers and rooms", test_search_shows_peers_and_rooms);
+  r = r.it("the invitation notice reflects the connect result", test_invitation_notice);
   r = r.it("the keypad draws its keys", test_keypad);
   r = r.it("the search has the mode button", test_search_has_the_mode_button);
   r = r.it("the settings screen shows the modes", test_settings_screen);

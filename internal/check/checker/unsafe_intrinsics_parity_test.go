@@ -3,6 +3,7 @@ package checker
 import (
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -10,8 +11,8 @@ import (
 	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
-// The self-host checker and this checker must refuse the same raw builtins
-// outside an unsafe block, or a program passes one oracle and fails the other.
+// The self-host checker and this checker must refuse the same raw builtins and
+// built-in methods outside an unsafe block, or a program passes one oracle and fails the other.
 func TestUnsafeIntrinsicsMatchSelfHost(t *testing.T) {
 	const path = "../../../compiler/checker.fern"
 	b, err := os.ReadFile(path)
@@ -45,6 +46,21 @@ func TestUnsafeIntrinsicsMatchSelfHost(t *testing.T) {
 	if len(onlyGo) > 0 || len(onlySelfHost) > 0 {
 		t.Fatalf("the unsafe builtin sets differ\nonly in internal/check/checker: %s\nonly in %s: %s",
 			strings.Join(onlyGo, ", "), path, strings.Join(onlySelfHost, ", "))
+	}
+	methods := regexp.MustCompile(`(?s)function unsafe_builtin_methods\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(string(b))
+	if methods == nil {
+		t.Fatalf("%s no longer defines unsafe_builtin_methods() as one array literal", path)
+	}
+	var selfHostMethods []string
+	for _, q := range regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(methods[1], -1) {
+		selfHostMethods = append(selfHostMethods, q[1])
+	}
+	goMethods := slices.Clone(UnsafeBuiltinMethods)
+	sort.Strings(selfHostMethods)
+	sort.Strings(goMethods)
+	if !slices.Equal(goMethods, selfHostMethods) {
+		t.Fatalf("the unsafe builtin methods differ\ninternal/check/checker: %s\n%s: %s",
+			strings.Join(goMethods, ", "), path, strings.Join(selfHostMethods, ", "))
 	}
 	prog, err := parser.Parse(`function main(): i32 { return 0; }`)
 	if err != nil {
