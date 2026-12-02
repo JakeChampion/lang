@@ -567,11 +567,30 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			}
 			// The port writes a loose object, and git reads it and finds the store sound.
 			text := "written by the port\n" + strings.Repeat("line\n", 4000)
+			want, errText, status := oracle.run(t, top, text, "hash-object", "--stdin")
+			if status != 0 || len(strings.TrimSpace(want)) != run.digits {
+				t.Fatalf("git hash-object: %q, %s", want, errText)
+			}
+			// Preserve a temporary file that belongs to a different writer.
+			fanout := filepath.Join(top, ".git", "objects", want[:2])
+			if err := os.MkdirAll(fanout, 0755); err != nil {
+				t.Fatal(err)
+			}
+			unfinished := filepath.Join(fanout, "tmp_obj_"+want[2:14])
+			if err := os.WriteFile(unfinished, []byte("in progress"), 0600); err != nil {
+				t.Fatal(err)
+			}
 			name, stderr, code := port.run(t, top, text, "hash-object", "-w", "--stdin")
 			if code != 0 {
 				t.Fatalf("hash-object -w: exit %d\n%s", code, stderr)
 			}
-			if want, _, _ := oracle.run(t, top, text, "hash-object", "--stdin"); name != want {
+			if got, err := os.ReadFile(unfinished); err != nil || string(got) != "in progress" {
+				t.Fatalf("another writer's file changed: %q, %v", got, err)
+			}
+			if err := os.Remove(unfinished); err != nil {
+				t.Fatal(err)
+			}
+			if name != want {
 				t.Errorf("hash-object -w gave %q, and git gives %q", name, want)
 			}
 			if back, _, _ := oracle.run(t, top, "", "cat-file", "-p", strings.TrimSpace(name)); back != text {
