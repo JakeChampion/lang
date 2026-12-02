@@ -106,7 +106,7 @@ x86_64/tokenize.ir	30310112
 x86_64/utf8_ingest_unchecked.text	9757
 x86_64/utf8_ingest_unchecked.ir	1582262
 x86_64/utf8_ingest_validated.text	10536
-x86_64/utf8_ingest_validated.ir	3045686
+x86_64/utf8_ingest_validated.ir	3077286
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
 # Perf workflow's own perf-aarch64 job, because no aarch64 host is available to
 # the dev container — paste its block in verbatim. The `.text` half needs no
@@ -322,7 +322,7 @@ x86_64/string_scan.dr	16463525
 x86_64/string_slice.dr	2580009
 x86_64/struct_drop.dr	44460036
 x86_64/tokenize.dr	6270008
-x86_64/utf8_ingest_unchecked.dr	428573
+x86_64/utf8_ingest_unchecked.dr	435173
 x86_64/utf8_ingest_validated.dr	690573
 x86_64/utf8_validate.dr	31776244
 x86_64/video_qtrle.dr	241205955
