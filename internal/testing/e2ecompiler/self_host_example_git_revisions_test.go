@@ -190,6 +190,23 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Errorf("git %v in %s:\n got exit %d, stdout %q, stderr %q\nwant exit %d, stdout %q, stderr %q", args, filepath.Base(dir), gotCode, gotOut, gotErr, wantCode, wantOut, wantErr)
 				}
 			}
+			t.Run("split index entries and conflict stages", func(t *testing.T) {
+				data, err := os.ReadFile(filepath.Join(conflict, ".git", "index"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				alternate := filepath.Join(t.TempDir(), "index")
+				if err := os.WriteFile(alternate, data, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("GIT_INDEX_FILE", alternate)
+				g := &gitRemergeRepo{t: t, oracle: oracle, dir: conflict, when: 1700000000}
+				g.git("update-index", "--split-index")
+				compare(conflict, "rev-parse :1:f :2:f :3:f :k")
+				g.git("-c", "splitIndex.maxPercentChange=100", "update-index", "--force-remove", "k")
+				compare(conflict, "cat-file -p :3:f")
+				compare(conflict, "rev-parse :k")
+			})
 			t.Run("relative alternate index from a subdirectory", func(t *testing.T) {
 				t.Setenv("GIT_INDEX_FILE", ".git/index")
 				sub := filepath.Join(repo, "sub")
