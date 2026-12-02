@@ -304,16 +304,12 @@ function give_up(own v: i32[], sp: Space, xoff: i32, xlim: i32, yoff: i32, ylim:
   return part(v, sp, bxbest, bxybest - bxbest, false, true);
 }
 
-function push5(own s: i32[], top: i32, a: i32, b: i32, c: i32, d: i32, e: i32): i32[] {
-  let vals: i32[] = [a, b, c, d, e];
-  for k in 0..5 {
-    if (top + k < s.len()) {
-      s = s.with(top + k, vals[k]);
-    } else {
-      s = s.append(vals[k]);
-    }
+// Stack entries occupy five slots. A popped entry can be overwritten whole.
+function push_box(own stack: i32[], top: i32, xoff: i32, xlim: i32, yoff: i32, ylim: i32, minimal: i32): i32[] {
+  if (top == stack.len()) {
+    return stack.append(xoff).append(xlim).append(yoff).append(ylim).append(minimal);
   }
-  return s;
+  return stack.with(top, xoff).with(top + 1, xlim).with(top + 2, yoff).with(top + 3, ylim).with(top + 4, minimal);
 }
 
 // The box [xoff, xlim) x [yoff, ylim) without the snakes at its two ends.
@@ -353,7 +349,7 @@ pub function compareseq(own flags: u8[], xv: i32[], xreal: i32[], yv: i32[], yre
   let diags = n + m + 3;
   let sp = Space { fo: m + 1, bo: diags + m + 1, ps: 2 * diags, s: s };
   let v = __alloc_i32(2 * diags + 4);
-  let stack = push5(__alloc_i32(0), 0, 0, n, 0, m, if (minimal) { 1 } else { 0 });
+  let stack = [0, n, 0, m, if (minimal) { 1 } else { 0 }];
   let top = 5;
   while (top > 0) {
     top -= 5;
@@ -381,7 +377,7 @@ pub function compareseq(own flags: u8[], xv: i32[], xreal: i32[], yv: i32[], yre
       let ymid = v[sp.ps + 1];
       let lo_min = v[sp.ps + 2];
       let hi_min = v[sp.ps + 3];
-      stack = push5(stack, top, xmid, xlim, ymid, ylim, hi_min);
+      stack = push_box(stack, top, xmid, xlim, ymid, ylim, hi_min);
       top += 5;
       xlim = xmid;
       ylim = ymid;
