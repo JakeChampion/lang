@@ -1554,11 +1554,15 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
 // Empty lines and lines starting with # do not name an alternate object store.
 function may_have_alternates(objects_dir: string): boolean {
   let path = objects_dir + "/info/alternates";
-  let Ok(st) = stat(path) else { return false; };
+  let Ok(st) = stat(path) else {
+    return false;
+  };
   if (!st.is_file) {
     return true;
   }
-  let Ok(bytes) = read_file_bytes(path) else { return true; };
+  let Ok(bytes) = read_file_bytes(path) else {
+    return true;
+  };
   let start = true;
   for b in bytes {
     if (start && b != b'\n' && b != b'#') {
