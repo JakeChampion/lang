@@ -354,9 +354,9 @@ func TestSelfHostFeatureCensus(t *testing.T) {
 	logCensus(t, srcs, c)
 
 	pinned(t, c, "generic functions", 18,
-		"Nine on astwalk's fold spine, six on its accumulator-carrying map spine (map_expr_where / map_exprs_where / map_stmt_where / map_stmts_where / map_stmts_where_changed / map_pattern_where, which maps the expressions of a literal pattern, #15603), util.append_all, util.sorted_by, and checker.agreed_tags for agreement across call-site and expression keys. The diagnostics source-order sort added sorted_by in #12993. This code exercises generic function monomorphisation on the fixpoint path.")
+		"Each generic function on the self-host path exercises function monomorphisation. Check the listed declarations when the count changes.")
 	pinned(t, c, "generic structs", 0,
-		"The self-host declares no generic struct, so nothing on the fixpoint path monomorphises a generic TYPE — only generic functions. This is load-bearing, not incidental: a generic struct in a signature promotes its type param to the monomorphiser, and the per-module emit path runs no monomorphiser, so the un-cloned template fails IR verify there — the accumulator spine returns bare tuples for exactly that reason.")
+		"A generic struct in a signature needs monomorphisation before per-module emission. The IR verifier rejects an unspecialised template.")
 	pinned(t, c, "try op", 45,
 		"The dexer propagates errors with `?` in dexer and dexfile. The LSP propagates absent indices in lspquery and lsprefs. The literate engine propagates tangle errors.")
 	pinned(t, c, "Map type spellings", 20,
