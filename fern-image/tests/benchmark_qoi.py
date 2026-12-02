@@ -41,9 +41,15 @@ def observation(stdout, stderr, value, iterations, wall, sanitized, system="Darw
         memory = dict(peak_rss_time_l_raw=raw, peak_rss_bytes=raw)
     else:
         raise ValueError('invalid Darwin RSS observation')
-    census = re.findall(r'leakcheck: allocs=(\d+) frees=(\d+) live_bytes=(\d+)', stderr)
-    if sanitized and (len(census) != 1 or int(census[0][0]) <= 0 or census[0][0] != census[0][1] or census[0][2] != '0'):
-        raise ValueError('sanitized heap does not balance')
+    if sanitized:
+        lines = [line for line in stderr.splitlines() if line.startswith('leakcheck:')]
+        census = re.fullmatch(r'leakcheck: allocs=(\d+) frees=(\d+) live_bytes=(\d+)', lines[0]) if len(lines) == 1 else None
+        if census is None:
+            raise ValueError('missing or invalid sanitized heap census')
+        allocs, frees, live_bytes = map(int, census.groups())
+        if allocs <= 0 or allocs != frees or live_bytes != 0:
+            raise ValueError('sanitized heap does not balance')
+        memory['worker_heap'] = dict(allocs=allocs, frees=frees, live_bytes=live_bytes)
     return dict(output_bytes=size, inner_ns=elapsed, process_wall_ns=wall,
                 **memory, timer_resolution_limited=elapsed == 0,
                 checksum=checksum, warmup_checksum=warmup)
@@ -98,18 +104,19 @@ def main():
     parser.add_argument("--time", type=Path, default=Path('/usr/bin/time'))
     options = parser.parse_args()
     system = platform.system()
-    if (system, platform.machine()) == ('Darwin', 'arm64'):
+    machine = platform.machine()
+    if (system, machine) == ('Darwin', 'arm64'):
         fern_target = 'arm64-darwin'
         timer_flags = ['-l']
         clock_source = 'ARM virtual counter with integer nanosecond conversion'
         rss_source = 'Darwin time -l maximum resident set size in bytes'
-    elif (system, platform.machine()) == ('Linux', 'x86_64'):
-        fern_target = 'x86-64-linux'
+    elif system == 'Linux' and machine in ('x86_64', 'aarch64'):
+        fern_target = 'arm64-linux' if machine == 'aarch64' else 'x86-64-linux'
         timer_flags = ['-f', 'peak_rss_kib=%M']
         clock_source = 'CLOCK_MONOTONIC'
         rss_source = 'GNU time %M in KiB, converted to bytes. Zero indicates unavailable RSS'
     else:
-        parser.error('requires native Apple Silicon macOS or x86-64 Linux')
+        parser.error('requires native Apple Silicon macOS or x86-64/ARM64 Linux')
     if not 1 <= options.side <= 1024 or not 1 <= options.iterations <= 1000000:
         parser.error("side must be 1..1024 and iterations must be 1..1000000")
     if options.trials < 1:
@@ -177,7 +184,7 @@ def main():
         sanitized = out / 'fern-qoi-sanitized'
         reference = out / 'reference-qoi'
         source = root / 'fern-image/benchmarks/qoi_worker.fern'
-        for label, target, flags in [('build-fern', fern, []), ('build-sanitized', sanitized, ['-sanitize'])]:
+        for label, target, flags in [('build-fern', fern, ['-O']), ('build-sanitized', sanitized, ['-sanitize'])]:
             run(label, [options.fern.resolve(), '-target', fern_target, *flags, '-o', target, source, root / 'internal/stdlib'])
         run('build-reference', [options.cc, '-O3', '-DNDEBUG', '-Wall', '-Wextra', '-Werror',
                                 '-I', options.reference_header.resolve().parent,

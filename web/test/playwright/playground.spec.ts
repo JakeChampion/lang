@@ -247,6 +247,18 @@ async function readExampleNames(page) {
     );
 }
 
+// Both arithmetic examples print their answer. A run can compile and exit
+// normally even when the parser loses its cursor and evaluates only a prefix.
+async function expectExampleOutput(page, name: string) {
+  const output = page.locator("#out");
+  await expect(output).not.toContainText("[stderr]");
+  if (name === "union") {
+    await expect(output).toHaveText("(2+3) * 4 = 20");
+  } else if (name === "interp") {
+    await expect(output).toHaveText("(1 + 2) * 3 - 4 = 5");
+  }
+}
+
 test("every example runs cleanly via Run (interp)", async ({ page }) => {
   await gotoReady(page);
   const names = await readExampleNames(page);
@@ -259,12 +271,12 @@ test("every example runs cleanly via Run (interp)", async ({ page }) => {
     if (name === "http") continue;
     await page.locator("#example").selectOption(name);
     await page.locator("#run").click();
-    // The exit chip is only set on a successful run; the interp's
-    // error branch writes "[error]" / "[stderr]" into #out and leaves
-    // meta empty. Asserting on the chip is a single tight signal.
+    // The exit chip appears when the interpreter returns, including when
+    // it returns a diagnostic. Check the output after the run completes.
     await expect(
       page.locator("#meta .exit-ok, #meta .exit-err"),
     ).toBeVisible({ timeout: 15_000 });
+    await expectExampleOutput(page, name);
     await expect(page.locator("#out")).not.toContainText("[error]");
     await expect(page.locator("#out")).not.toContainText(
       "program produced no output",
@@ -291,6 +303,7 @@ test("every cli example runs cleanly via Run (wasm)", async ({ page }) => {
     await expect(page.locator("#meta")).toContainText("compiled to wasm", {
       timeout: 15_000,
     });
+    await expectExampleOutput(page, name);
     await expect(page.locator("#out")).not.toContainText("[compile error]");
     await expect(page.locator("#out")).not.toContainText("JS error");
   }

@@ -50,6 +50,8 @@ Full image feature completeness remains an independent requirement.
 This harness changes no public codec API or runtime behavior.
 
 
+On native x86-64 and ARM64 Linux, both workers use `CLOCK_MONOTONIC`. The collector converts GNU time’s peak RSS from KiB to bytes.
+
 Use `--trials N` to run each release worker in N fresh processes per fixture and
 operation. The default is one. The order of the Fern and C workers alternates
 between trials. Each worker warms up twice before timing its batch. The sanitized
