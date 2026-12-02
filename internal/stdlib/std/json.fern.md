@@ -823,17 +823,28 @@ function __json_fail(at: Cell[i32], pos: i32): void {
   }
 }
 
-function __json_hex_value(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
-    return c - 48;
-  }
-  if (c >= 97 && c <= 102) {
-    return c - 87;
-  }
-  if (c >= 65 && c <= 70) {
-    return c - 55;
-  }
-  return -1;
+// Each byte maps to a hexadecimal digit plus one, or zero for an invalid byte.
+const JSON_HEX_DIGITS: u8[] = [
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+];
+
+function __json_hex_value(c: u8): i32 {
+  return JSON_HEX_DIGITS[c as i32] as i32 - 1;
 }
 
 function __json_number_end(s: string, start: i32, first: i32): (i32, boolean) {
@@ -936,7 +947,7 @@ function __json_p_uhex(s: string, i: i32, at: Cell[i32]): i32 {
   let u = 0;
   let k = 0;
   while (k < 4) {
-    let hv = __json_hex_value(s[i + k] as i32);
+    let hv = __json_hex_value(s[i + k]);
     if (hv < 0) {
       __json_fail(at, i + k);
       return -1;
@@ -1386,7 +1397,7 @@ function __json_escape_end(s: string, i: i32): i32 {
   }
   let k = 0;
   while (k < 4) {
-    if (__json_hex_value(s[h + k] as i32) < 0) {
+    if (__json_hex_value(s[h + k]) < 0) {
       return -1 - (h + k);
     }
     k += 1;
