@@ -39,7 +39,7 @@ Six more comparisons covered numeric literals in imported functions and closures
 For each optimization mode, the two compilers produced identical binaries and execution results.
 The targets were x86-64 Linux, ARM64 Linux and WASI. Both compiler lint checks passed.
 
-All 554 JSON diagnostic comparisons matched, including the exit status and both output streams.
+For all 554 JSON diagnostic comparisons, the exit status and both output streams matched.
 
 | Input source | Base compiler, shared appends | Type ID compiler, shared appends | Bytes copied by either compiler |
 | --- | ---: | ---: | ---: |
@@ -55,3 +55,18 @@ The earlier 31.06% difference between main and its byte pin needs a separate mea
 The strict certifier check passed all five rows. Both builds left 751 cases unproved for the native driver and 87 for the WASI checker.
 Both stage-2 compilers reproduced themselves byte for byte at stage 3.
 The base compiler was 22,686,576 bytes. The type ID compiler was 22,689,328 bytes.
+
+Nine comparisons matched on Linux, Android, Darwin, WASI, WASI HTTP and the targets `arm64-freestanding` and `x86-64-freestanding`.
+The full checker build allocated 73,942,665 objects, down from 73,943,522. Both compilers freed every object.
+The build with 64 mixed locals allocated 77,731 objects, up from 77,729. Both pairs produced identical binaries.
+
+| Optimized stage-2 build | Base instructions | Type ID instructions | Instructions saved |
+| --- | ---: | ---: | ---: |
+| String sort | 700,021,345 | 700,020,520 | 825 |
+| Draw blend | 1,370,342,558 | 1,370,342,149 | 409 |
+
+Each compiler built the same base source with the same arguments. Both benchmarks produced identical binaries.
+
+Ten focused Go tests passed. They cover literal scopes, inferred returns, numeric folds and target widths.
+The first run reached its ten-minute limit after four tests. A second run completed the other six.
+The formatter accepted the checker and rejected a deliberately unformatted file.
