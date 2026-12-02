@@ -7,8 +7,8 @@ func TestEnumNameShadowedByLocal(t *testing.T) {
 		{"entry union named like an import's local", `import "std/string";
 struct A { n: i32 }
 struct B { n: i32 }
-type R = A | B;
-function main(): i32 { let r: R = A { n: 1 }; return 0; }
+enum R { A(A), B(B) }
+function main(): i32 { let r: R = A(A { n: 1 }); return 0; }
 `},
 		{"method on a local", `enum R { X, Y }
 function f(): i32 { let R: string = "ab"; return R.len(); }

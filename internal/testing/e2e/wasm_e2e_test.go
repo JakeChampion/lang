@@ -637,33 +637,6 @@ function main(): i32 {
 	}
 }
 
-func TestWASMGenericUnions(t *testing.T) {
-	src := `struct Leaf[T] { v: T }
-struct Pair[T] { a: T, b: T }
-struct Lit { v: i32 }
-
-type Tree[T] = Leaf[T] | Pair[T] | Lit;
-
-function leafOf(t: Tree[i32]): i32 {
-    match (t) {
-        Leaf(l) => { return l.v; },
-        Pair(p) => { return p.a + p.b; },
-        Lit(x) => { return x.v; },
-    }
-}
-
-function main(): i32 {
-    let a: Tree[i32] = Tree.Leaf(Leaf[i32] { v: 4 });
-    let b: Tree[i32] = Pair[i32] { a: 5, b: 6 };
-    let c: Tree[i32] = Lit(Lit { v: 7 });
-    if (leafOf(a) + leafOf(b) + leafOf(c) == 22) { return 0; }
-    return 1;
-}`
-	if got := runWasm(t, src); got != 0 {
-		t.Errorf("generic union on wasm: got %d, want 0 (the three arms must sum to 22)", got)
-	}
-}
-
 func runWasm(t *testing.T, src string) int {
 	t.Helper()
 	stdout, _ := invokeWasmtime(t, src)
@@ -1444,81 +1417,6 @@ function main(): i32 {
 }`
 	if got := runWasm(t, src); got != 0 {
 		t.Errorf("got %d, want 0 (string split)", got)
-	}
-}
-
-func TestWASMUnions(t *testing.T) {
-	src := `struct Add { l: i32, r: i32 }
-struct Mul { l: i32, r: i32 }
-struct Lit { v: i32 }
-
-type Expr = Add | Mul | Lit;
-
-function eval(e: Expr): i32 {
-    match (e) {
-        Add(a) => { return a.l + a.r; },
-        Mul(m) => { return m.l * m.r; },
-        Lit(l) => { return l.v; },
-    }
-}
-
-function main(): i32 {
-    let lhs: Expr = Add(Add { l: 2, r: 3 });
-    let rhs: Expr = Lit(Lit { v: 4 });
-    let prod: Expr = Mul(Mul { l: eval(lhs), r: eval(rhs) });
-    return eval(prod);
-}`
-	if got := runWasm(t, src); got != 20 {
-		t.Errorf("got %d, want 20 ((2+3)*4)", got)
-	}
-}
-
-func TestUnionUnknownMemberErrors(t *testing.T) {
-	src := `struct A { x: i32 }
-type Foo = A | Missing;
-
-function main(): i32 { return 0; }`
-	prog, perr := parser.Parse(src)
-	if perr != nil {
-		t.Fatalf("parse: %v", perr)
-	}
-	_, cerr := checker.Check(prog)
-	if cerr == nil {
-		t.Fatalf("expected checker error for unknown union member, got none")
-	}
-	if !strings.Contains(cerr.Error(), "does not name a struct") {
-		t.Errorf("unexpected error: %v", cerr)
-	}
-}
-
-func TestWASMUnionImplicitWrap(t *testing.T) {
-	src := `struct Add { l: i32, r: i32 }
-struct Mul { l: i32, r: i32 }
-struct Lit { v: i32 }
-
-type Expr = Add | Mul | Lit;
-
-function eval(e: Expr): i32 {
-    match (e) {
-        Add(a) => { return a.l + a.r; },
-        Mul(m) => { return m.l * m.r; },
-        Lit(l) => { return l.v; },
-    }
-}
-
-function mk_add(l: i32, r: i32): Expr {
-    return Add(Add { l: l, r: r });
-}
-
-function main(): i32 {
-    let a: Expr = Add(Add { l: 2, r: 3 });
-    let sum: i32 = eval(Lit(Lit { v: 5 }));
-    a = Mul(Mul { l: 2, r: sum });
-    let built: Expr = mk_add(1, 2);
-    return eval(a) + eval(built) + sum;
-}`
-	if got := runWasm(t, src); got != 18 {
-		t.Errorf("got %d, want 18", got)
 	}
 }
 

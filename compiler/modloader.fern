@@ -764,7 +764,6 @@ pub function merge_builtins(dir: string, merged: parser.Module): parser.Module {
       return parser.Module {
         funcs: merged.funcs,
         structs: util.append_all(merged.structs, bmod.structs),
-        aliases: merged.aliases,
         imports: merged.imports,
         top_stmts: merged.top_stmts,
         enums: util.append_all(merged.enums, bmod.enums),

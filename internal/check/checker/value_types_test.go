@@ -19,7 +19,7 @@ func TestCheckedValueTypes(t *testing.T) {
 		"inferred handle":     `struct Handle { fd: i32 } function (own h: Handle) close(): void {} @value struct Bad { handle: Handle }`,
 		"obligation":          `@must_consume struct Part { bytes: u8[] } @value struct Bad { part: Part }`,
 		"enum obligation":     `@must_consume enum Part { SomeData(u8[]), Empty } @value struct Bad { part: Part }`,
-		"union cell":          `struct A { data: Cell[i32] } struct B { n: i32 } type Choice = A | B; @value struct Bad { data: Choice }`,
+		"enum cell":           `struct A { data: Cell[i32] } struct B { n: i32 } enum Choice { A(A), B(B) } @value struct Bad { data: Choice }`,
 	} {
 		t.Run(name, func(t *testing.T) { wantE051(t, name, body) })
 	}

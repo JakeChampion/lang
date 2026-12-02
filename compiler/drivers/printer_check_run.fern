@@ -28,7 +28,7 @@ function main(): i32 {
   r = r.it("expressions and control flow", check_expressions_and_control_flow);
   r = r.it("checked casts", check_checked_casts);
   r = r.it("string and slice literals", check_string_and_slice_literals);
-  r = r.it("structs and aliases", check_structs_and_aliases);
+  r = r.it("structs", check_structs);
   r = r.it("match statements", check_match_statements);
   r = r.it("annotations and receivers", check_annotations_and_receivers);
   r = r.it("imports", check_imports);
@@ -204,7 +204,7 @@ function check_string_and_slice_literals(): test.TestOutcome {
   return test.pass();
 }
 
-function check_structs_and_aliases(): test.TestOutcome {
+function check_structs(): test.TestOutcome {
   let src7 = "struct Point { x: i32, y: i32 } function main(): i32 { let p = Point { x: 3, y: 4 }; return p.x; }";
   let rt7 = roundtrip_module(src7);
   if (rt7.structs.len() != 1) {
@@ -218,26 +218,6 @@ function check_structs_and_aliases(): test.TestOutcome {
   }
   if (rt7.funcs.len() != 1) {
     return test.fail("rt7.funcs.len() != 1");
-  }
-
-  let src8 = "struct Circle { r: i32 } struct Square { s: i32 } type Shape = Circle | Square; function main(): i32 { return 0; }";
-  let rt8 = roundtrip_module(src8);
-  if (rt8.aliases.len() != 1) {
-    return test.fail("rt8.aliases.len() != 1");
-  }
-  if (rt8.aliases[0].name != "Shape") {
-    return test.fail("rt8.aliases[0].name != \"Shape\"");
-  }
-  if (rt8.aliases[0].variants.len() != 2) {
-    return test.fail("rt8.aliases[0].variants.len() != 2");
-  }
-  let src8g = "struct Leaf[T] { v: T } struct Lit { v: i32 } pub type Tree[T, U] = Leaf[T] | Lit | Leaf[Leaf[U]]; function main(): i32 { return 0; }";
-  let rt8g = roundtrip_verbatim(src8g);
-  if (rt8g.aliases.len() != 1 || rt8g.aliases[0].type_params.len() != 2 || rt8g.aliases[0].type_params[1] != "U") {
-    return test.fail("rt8g.aliases.len() != 1 || rt8g.aliases[0].type_params.len() != 2 || rt8g.aliases[0].type_params[1] != \"U\"");
-  }
-  if (rt8g.aliases[0].variant_args.len() != 3 || rt8g.aliases[0].variant_args[0].join(", ") != "T" || rt8g.aliases[0].variant_args[1].join(", ") != "" || rt8g.aliases[0].variant_args[2].join(", ") != "Leaf[U]") {
-    return test.fail("rt8g.aliases[0].variant_args.len() != 3 || rt8g.aliases[0].variant_args[0].join(\", \") != \"T\" || rt8g.aliases[0].variant_args[1].join(\", \") != \"\" || rt8g.aliases[0].variant_args[2].join(\", \") != \"Leaf[U]\"");
   }
 
   return test.pass();
@@ -967,7 +947,7 @@ function check_const_and_for_sugar(): test.TestOutcome {
 }
 
 function check_visibility_and_destructuring(): test.TestOutcome {
-  let srcVis = "pub struct A { x: i32 } struct B { y: i32 } pub enum C { P } enum D { Q } pub type E = A | B; type F = A | B; function main(): i32 { return 0; }";
+  let srcVis = "pub struct A { x: i32 } struct B { y: i32 } pub enum C { P } enum D { Q } function main(): i32 { return 0; }";
   let rtVis = roundtrip_module(srcVis);
   if (!rtVis.structs[struct_index(rtVis.structs, "A")].is_pub) {
     return test.fail("!rtVis.structs[struct_index(rtVis.structs, \"A\")].is_pub");
@@ -983,15 +963,6 @@ function check_visibility_and_destructuring(): test.TestOutcome {
   }
   if (rtVis.enums[1].name != "D" || rtVis.enums[1].is_pub) {
     return test.fail("expected private enum D second");
-  }
-  if (rtVis.aliases.len() != 2) {
-    return test.fail("rtVis.aliases.len() != 2");
-  }
-  if (!rtVis.aliases[0].is_pub) {
-    return test.fail("!rtVis.aliases[0].is_pub");
-  }
-  if (rtVis.aliases[1].is_pub) {
-    return test.fail("rtVis.aliases[1].is_pub");
   }
 
   let srcTd = "function pair(): (i32, i32) { return (1, 2); } function main(): i32 { let (a, b) = pair(); return a + b; }";

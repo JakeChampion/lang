@@ -64,7 +64,7 @@ function application(target: string): void {
 }
 
 function members(target: string): void {
-  let source = "struct Left { n: i32 } struct Right { text: string } type Choice = Left | Right; function read(x: Choice): Choice { return x; }";
+  let source = "struct Left { n: i32 } struct Right { text: string } enum Choice { Left(Left), Right(Right) } function read(x: Choice): Choice { return x; }";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   let at = semrecords.find_enum(sub.physical_enums, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Choice", args: [] }));
   require(at >= 0 && count(sub.physical_enums, "Choice") == 1, 210);

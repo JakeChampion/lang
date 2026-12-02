@@ -586,7 +586,7 @@ representation per backend, and the remaining gaps.
 
 ## See also
 
-- [Type system](../types/) — generics, unions, `Option` / `Result`.
+- [Type system](../types/) — generics, `Cell`, `Option` / `Result`.
 - [`core/cmp`](../../stdlib/cmp/) — the reference for the trait set above.
 - The full design of record lives in [`docs/TRAITS.md`][traits].
 [traits]: https://github.com/JakeChampion/lang/blob/main/docs/TRAITS.md
