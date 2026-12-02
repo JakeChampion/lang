@@ -1378,7 +1378,7 @@ function git_form(input: u8[], how: Conversion): u8[] {
   if (how == Unchanged) {
     return bytes;
   }
-  if (how == Ident || (how == Auto || how == AutoIdent) && binary_text(bytes)) {
+  if (how == Ident || __memchr_bytes(bytes, 13, 0) < 0 || (how == Auto || how == AutoIdent) && binary_text(bytes)) {
     return if (ident) { ident_keywords(bytes, "$Id$".bytes(), false) } else { bytes };
   }
   let out: u8[] = [];
