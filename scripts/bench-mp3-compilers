@@ -39,8 +39,10 @@ def main():
     parser.add_argument('--rounds', type=int, default=50)
     parser.add_argument('--trials', type=int, default=7)
     args = parser.parse_args()
-    assert args.rounds > 0 and args.trials >= 3
-    assert platform.system() == 'Linux'
+    if args.rounds < 1 or args.trials < 3:
+        parser.error('use positive rounds and at least three trials')
+    if platform.system() != 'Linux':
+        parser.error('peak RSS uses Linux /proc')
     target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux'}[platform.machine()]
     codec = args.codec_root.resolve()
     work = args.output.resolve()
@@ -54,7 +56,8 @@ def main():
     frame_samples = []
     for at, _, rate, channels in vectors.frame_offsets(indexed):
         frame_samples.append((1152 if rate >= 32000 else 576) * channels)
-        assert free[at + 1] & 1
+        if not free[at + 1] & 1:
+            raise ValueError('the matched input must have no CRC')
         free[at + 2] &= 15
     inputs = {'indexed': work / 'indexed.mp3', 'free': work / 'free.mp3'}
     inputs['indexed'].write_bytes(indexed)
@@ -87,25 +90,30 @@ def main():
                 row.update(name=name, input=kind, mode=mode, trial=trial,
                            process_cpu_seconds=after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime)
                 digest = sha(pcm)
-                assert hashes.setdefault(key, digest) == digest
+                if hashes.setdefault(key, digest) != digest:
+                    raise ValueError(f'{key} trial {trial}: PCM changed between trials')
                 rows.append(row)
                 print(json.dumps(row), flush=True)
     for simd in [False, True]:
-        assert len({(row['checksum'], row['samples']) for row in rows if (row['name'] == 'simd') == simd}) == 1
+        measured = {(row['checksum'], row['samples']) for row in rows if (row['name'] == 'simd') == simd}
+        if len(measured) != 1:
+            raise ValueError(f'simd={simd}: timed checksums or sample counts disagree')
     raw_reference = (work / 'scalar-indexed-whole.f32').read_bytes()
     expected = struct.unpack('<' + 'f' * (len(raw_reference) // 4), raw_reference)
     expected_metrics = {}
     summaries = []
     for key, digest in hashes.items():
         raw = (work / (key + '.f32')).read_bytes()
-        assert len(raw) == len(raw_reference)
+        if len(raw) != len(raw_reference):
+            raise ValueError(f'{key}: PCM length differs from reference')
         values = struct.unpack('<' + 'f' * (len(raw) // 4), raw)
         if not all(map(math.isfinite, values)):
             raise ValueError(f"nonfinite PCM in {key}")
         error = max(abs(a - b) for a, b in zip(values, expected))
-        assert error < 0.00002
-        if not key.startswith('simd-'):
-            assert raw == raw_reference
+        if error >= 0.00002:
+            raise ValueError(f'{key}: maximum PCM error {error} exceeds tolerance')
+        if not key.startswith('simd-') and raw != raw_reference:
+            raise ValueError(f'{key}: PCM differs from scalar reference')
         group = [row for row in rows if key == f"{row['name']}-{row['input']}-{row['mode']}"]
         if digest not in expected_metrics:
             expected_metrics[digest] = timed_metrics(raw, frame_samples, group[0]['mode'], 'checksum', args.rounds)
