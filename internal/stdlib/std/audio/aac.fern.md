@@ -11,7 +11,7 @@ The reusable-buffer methods retain storage beyond the valid output prefix.
 ADTS configuration changes reset overlap state before the new format is decoded.
 
 Channel configuration 0 takes its layout from a program configuration element, as `std/audio/aac/config` describes.
-The elements of each raw data block must then come in the order of that layout, with its tags.
+Each element of a raw data block must then match an element of that layout by kind and tag. The elements can come in any order.
 
 A raw data block can contain a program configuration element.
 For configuration 0, it must give the layout of the configuration.
@@ -84,11 +84,19 @@ pub function (own decoder: Decoder) reset(): Decoder {
   return Decoder { config: config, order: order, delay: delay, scratch: scratch, shapes: shapes, seed: 523124044u32, elements: [] };
 }
 
-function expected_element(c: config.Config, index: i32): i32 {
-  if (c.channel_config == 0) {
-    return if (index >= 0 && index < c.layout.len()) { c.layout[index] >> 4 & 3 } else { -1 };
+// The first channel of the layout element with this kind and tag, in layout order.
+function layout_channel(layout: i32[], kind: i32, tag: i32): Result[i32, audio.AudioError] {
+  let channel = 0;
+  for e in layout {
+    if ((e >> 4 & 3) == kind && (e & 15) == tag) {
+      return Ok(channel);
+    }
+    channel += if ((e >> 4 & 3) == 1) { 2 } else { 1 };
   }
-  let config = c.channel_config;
+  return Err(audio.Header);
+}
+
+function expected_element(config: i32, index: i32): i32 {
   if (config < 1 || config > 7 || index < 0) {
     return -1;
   }
@@ -143,16 +151,15 @@ function element(own run: Run, kind: i32, tag: i32): Result[(Run, i32), audio.Au
       return Err(audio.Header);
     }
     index = run.elements.len();
-    if (kind != expected_element(run.config, index)) {
+    let first_channel = run.channels;
+    if (run.config.channel_config == 0) {
+      first_channel = layout_channel(run.config.layout, kind, tag)?;
+    } else if (kind != expected_element(run.config.channel_config, index)) {
       return Err(audio.Header);
-    }
-    if (run.config.channel_config == 0 && (run.config.layout[index] & 15) != tag) {
-      return Err(audio.Header);
-    }
-    if (index < run.program.len() && (run.program[index] & 15) != tag) {
+    } else if (index < run.program.len() && (run.program[index] & 15) != tag) {
       return Err(audio.Unsupported);
     }
-    run = Run { ...run, elements: run.elements.append(Element { kind: kind, tag: tag, channel: run.channels }) };
+    run = Run { ...run, elements: run.elements.append(Element { kind: kind, tag: tag, channel: first_channel }) };
   }
   for used in run.seen {
     if (used == index) {

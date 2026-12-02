@@ -105,7 +105,7 @@ function raw_units(): test.TestOutcome {
   return test.pass();
 }
 
-// A layout with two elements at one speaker position is unsupported.
+// A layout with two elements at one speaker position, or with no position for an element, is unsupported.
 function unsupported(): test.TestOutcome {
   let limits = pcm.default_limits();
   for packed in aac_pce_vectors.unsupported() {
@@ -131,10 +131,20 @@ function unsupported(): test.TestOutcome {
   if let Err(pcm.Header) = config.speakers([]) {} else {
     return test.fail("no channels");
   }
+  if let Err(pcm.Unsupported) = config.speakers([16, 17, 18]) {} else {
+    return test.fail("three front pairs");
+  }
   let Ok(order) = config.speakers([16, 0, 145, 129, 240]) else {
     return test.fail("five elements");
   };
-  return test.assert_true(order == [0, 1, 2, 4, 5, 6, 3]);
+  if (order != [0, 1, 2, 4, 5, 6, 3]) {
+    return test.fail("order of five elements");
+  }
+  // The second front pair is front left and right of centre, after the back pair.
+  let Ok(wide) = config.speakers([17, 16, 146]) else {
+    return test.fail("two front pairs");
+  };
+  return test.assert_true(wide == [0, 1, 4, 5, 2, 3]);
 }
 
 // The elements must match the tags of the layout, and a later layout must be the same.

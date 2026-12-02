@@ -10,7 +10,8 @@ An ADTS stream holds it as the first element of the first raw data block.
 A later ADTS frame of configuration 0 has no layout of its own.
 `follows` gives that frame the layout of the current configuration.
 
-The front section can hold one single channel and one pair, and the side section can hold one pair.
+The front section can hold one single channel and two pairs, and the side section can hold one pair.
+The first front pair is front left and right. The second is front left and right of centre, as in configuration 7.
 The back section can hold one pair and one single channel, and the LFE section can hold one channel.
 Each element then has one WAVE speaker position, and output is in WAVE speaker order.
 Any other layout is unsupported.
@@ -83,6 +84,9 @@ pub function speakers(layout: [i32]): Result[i32[], pcm.AudioError] {
       }
     }
     let place = PLACES[layout[i] >> 4];
+    if (place == 0 && (used & 3) != 0) {
+      place = 6;
+    }
     if (place < 0) {
       return Err(pcm.Unsupported);
     }
