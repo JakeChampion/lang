@@ -28,7 +28,7 @@ pub function contract_body_collections(): i32 {
     keep: [true, false, false, false, false, false, false, true, false],
     why: ["", "", "", "", "", "declaration refusal", "", "", "instance refusal"],
   };
-  let decl = declaration_bodies(built, rows);
+  let decl = declaration_bodies(built, rows, inf.structs);
   if (decl.count != 5 || decl.bodies.len() != 6) { return 3; }
   match (decl.bodies[0]) {
     Ok(body) => { match (body) { Some(r) => { if (r.name != data.name || r.n_params != data.n_params || r.ops.len() != data.ops.len()) { return 4; } }, None => { return 5; } } },

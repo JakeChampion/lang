@@ -7084,11 +7084,12 @@ function eval_expr_slice(sl: ast.ExprSlice, own env: Env): ExprResult {
 function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
   let decl = literal_decl(sl, env);
   if (sl.has_base) {
-    // A base that is a name runs after the field values, as the last-use keys
-    // of the checker order them. A read of a name has no other effect.
+    // A base that is the last use of a name runs after the field values, as
+    // the last-use keys of the checker order them. Another base runs first,
+    // because a field value can hold the last use of the name of the base.
     let named = false;
-    if let ast.ExprIdent(_) = sl.base {
-      named = true;
+    if let ast.ExprIdent(bid) = sl.base {
+      named = env.moves.at.len() > 0 && env.moves.has(bid.line, bid.col);
     }
     let early: Value[] = [];
     if (named) {

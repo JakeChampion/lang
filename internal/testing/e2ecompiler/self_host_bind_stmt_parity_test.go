@@ -126,7 +126,9 @@ function main(): i32 {
 	},
 }
 
-var stmtUnionRE = regexp.MustCompile(`(?s)pub type Stmt =(.*?);`)
+var stmtEnumRE = regexp.MustCompile(`(?s)pub enum Stmt \{(.*?)\}`)
+
+var stmtVariantRE = regexp.MustCompile(`^(\w+)\((\w+)\)$`)
 
 func astStmtForms(t *testing.T) []string {
 	t.Helper()
@@ -138,23 +140,24 @@ func astStmtForms(t *testing.T) []string {
 	if err != nil {
 		t.Fatalf("read ast.fern: %v", err)
 	}
-	m := stmtUnionRE.FindStringSubmatch(string(src))
+	m := stmtEnumRE.FindStringSubmatch(string(src))
 	if m == nil {
-		t.Fatalf("ast.fern no longer declares `pub type Stmt = …;`, so this gate cannot tell which statement forms the corpus has to cover")
+		t.Fatalf("ast.fern no longer declares `pub enum Stmt { … }`, so this gate cannot tell which statement forms the corpus has to cover")
 	}
 	var out []string
-	for _, part := range strings.Split(m[1], "|") {
-		name := strings.TrimSpace(part)
-		if name == "" {
+	for _, part := range strings.Split(m[1], ",") {
+		variant := strings.TrimSpace(part)
+		if variant == "" {
 			continue
 		}
-		if !strings.HasPrefix(name, "Stmt") {
-			t.Fatalf("read %q out of ast.fern's Stmt union, which is not a statement form — the declaration's shape changed and this gate is reading it wrong", name)
+		v := stmtVariantRE.FindStringSubmatch(variant)
+		if v == nil || v[1] != v[2] || !strings.HasPrefix(v[1], "Stmt") {
+			t.Fatalf("read %q out of ast.fern's Stmt enum, which is not a statement form — the declaration's shape changed and this gate is reading it wrong", variant)
 		}
-		out = append(out, name)
+		out = append(out, v[1])
 	}
 	if len(out) < 8 {
-		t.Fatalf("ast.fern's Stmt union read as only %d forms (%s); the coverage check below would be vacuous", len(out), strings.Join(out, ", "))
+		t.Fatalf("ast.fern's Stmt enum read as only %d forms (%s); the coverage check below would be vacuous", len(out), strings.Join(out, ", "))
 	}
 	sort.Strings(out)
 	return out
