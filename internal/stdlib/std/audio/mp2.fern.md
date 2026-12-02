@@ -187,8 +187,14 @@ pub function (own d: Decoder) decode_packet_with(packet: [u8], own output: f32[]
   if (sized.bytes != packet.len()) {
     return (d, work, Err(pcm.Header));
   }
+  if let Err(e) = pcm.check_input(packet, limits) {
+    return (d, work, Err(e));
+  }
+  if let Err(e) = pcm.sample_count(1152, sized.channels, limits) {
+    return (d, work, Err(e));
+  }
   let before = d.free_bytes;
-  let (next, scratch, result) = Decoder { ...d, free_bytes: free }.decode_frame_with(packet, 0, output, work, limits);
+  let (next, scratch, result) = decode_located_with(d, packet, 0, sized, output, work);
   if let Err(e) = result {
     return (Decoder { ...next, free_bytes: before }, scratch, Err(e));
   }
