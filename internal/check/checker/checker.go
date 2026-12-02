@@ -13694,9 +13694,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if n.Method != nil && n.Method.Assoc && n.Method.OwnerTrait != "" {
 							prefer = []string{n.Method.OwnerTrait}
 						}
-						if mangled, _, tied, ok := c.info.ResolveMethodFrom(c.currentModule(), tid.Name, fa.Field, prefer); ok {
+						owner := tid.Name
+						if owner == "str" {
+							owner = "string"
+						}
+						if mangled, _, tied, ok := c.info.ResolveMethodFrom(c.currentModule(), owner, fa.Field, prefer); ok {
 							if len(tied) > 0 {
-								c.errAmbiguousMethod(fa.FieldPos, tid.Name, fa.Field, c.info.methodCands(tid.Name, fa.Field, tied))
+								c.errAmbiguousMethod(fa.FieldPos, tid.Name, fa.Field, c.info.methodCands(owner, fa.Field, tied))
 							}
 							if strings.HasPrefix(mangled, "__assoc_") {
 								if !c.assocConstReadOK(n, tid.Name, fa.Field, c.info.AssocConsts[mangled]) {

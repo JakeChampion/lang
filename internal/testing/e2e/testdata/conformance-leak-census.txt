@@ -1358,6 +1358,7 @@ static_variant_of_an_unsettled_generic_enum          0
 stdin_double                                         0
 stdin_line                                           0
 stdlib_errors_box_through_try                        0
+str_associated_namespace                             0
 str_to_owned_into_own_param                          0
 strarrarr_struct_field                               0
 strconcat                                            0
@@ -1442,6 +1443,7 @@ trailing_commas                                      0
 trait_and_impl_items_take_a_receiver_clause          0
 trait_function_on_type_keyword                       0
 trait_method_bound_wins                              0
+treeshake_keeps_method_of_pattern_bound_name         0
 trmc_map                                             0
 try_binding_takes_its_success_payload                0
 try_op_in_closure                                    0

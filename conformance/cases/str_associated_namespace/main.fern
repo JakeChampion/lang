@@ -1,0 +1,31 @@
+trait Label {
+  const MARK: i32;
+  function label(): string;
+}
+
+trait Answer {
+  function answer(): Self;
+}
+
+impl Label for str {
+  const MARK: i32 = 7;
+  function label(): string {
+    return "shared";
+  }
+}
+
+impl Answer for string {
+  function answer(): Self {
+    return "42";
+  }
+}
+
+function main(): i32 {
+  print(str.label());
+  print(string.label());
+  let owned: string = str.answer();
+  print(owned);
+  print(string.answer());
+  print(str.MARK + string.MARK);
+  return 0;
+}

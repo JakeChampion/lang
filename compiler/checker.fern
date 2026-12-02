@@ -2946,8 +2946,9 @@ function (s: Scope) is_bound(name: string): boolean {
 }
 
 pub function (s: Scope) lookup_assoc_sig(tyname: string, field: string): Option[FuncSig] {
+  let owner = receiver_namespace(tyname);
   for sig in s.sigs.sigs {
-    if (sig.name == field && sig.receiver.len() > 0 && util.base_type_name(sig.receiver) == tyname) {
+    if (sig.name == field && sig.receiver.len() > 0 && receiver_namespace(util.base_type_name(sig.receiver)) == owner) {
       return Some(sig);
     }
   }
@@ -14851,9 +14852,9 @@ function tp_receiver(recv: typeinfo.Type, s: Scope): string {
 }
 
 function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
-  let base = util.base_type_name(tyname);
+  let base = receiver_namespace(util.base_type_name(tyname));
   for imp in s.impls {
-    if (imp.impl_type == base && util.has_str(imp.method_names, field)) {
+    if (receiver_namespace(imp.impl_type) == base && util.has_str(imp.method_names, field)) {
       if let None = s.lookup_method(field, base) {
         let spelling = imp.trait_ref;
         if (spelling.len() == 0) {
@@ -14861,6 +14862,13 @@ function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
         }
         let h = trait_assoc_req(s.trait_reqs, spelling, field, []);
         if (h.found) {
+          if (base == "string" && imp.impl_type != tyname) {
+            let params: string[] = [];
+            for param in h.params {
+              params = params.append(parser.subst_self(param, imp.impl_type));
+            }
+            return AssocHit { ...h, ret: parser.subst_self(h.ret, imp.impl_type), params: params };
+          }
           return h;
         }
         let is_const: boolean = match (s.lookup_assoc_sig(base, field)) { Some(sig) => sig.is_const, None => false };
@@ -19362,7 +19370,7 @@ function dup_name_before(names: string[], idx: i32): boolean {
   return false;
 }
 
-function receiver_namespace(rt: string): string {
+pub function receiver_namespace(rt: string): string {
   if (rt == "str") {
     return "string";
   }
@@ -28436,10 +28444,13 @@ function ow_walk_call(c: ast.ExprCall, moved: MovedEntry[], ctx: OwnCtx): OwnWal
     m = rc.moved;
     d = util.append_diags(d, rc.diags);
   }
+  let stored = ow_array_update_element(c, ctx);
   for i in 0..oc.args.len() {
     let ra = ru_borrow(oc.args[i], m, ctx);
     if (i < oc.flags.len() && oc.flags[i]) {
       ra = ow_consume_arg(oc.args[i], m, ctx);
+    } else if (i == stored) {
+      ra = ru_expr(oc.args[i], m, ctx);
     }
     m = ra.moved;
     d = util.append_diags(d, ra.diags);
@@ -28453,6 +28464,30 @@ function ow_walk_call(c: ast.ExprCall, moved: MovedEntry[], ctx: OwnCtx): OwnWal
     return OwnWalk { moved: ow_lambda_moved_out(m, inner.moved, lm.params), diags: util.append_diags(d, inner.diags) };
   }
   return OwnWalk { moved: m, diags: d };
+}
+
+// The index of the argument that a built-in `append` or `with` stores in the
+// array it returns, or -1. The array takes the element as a literal does.
+function ow_array_update_element(c: ast.ExprCall, ctx: OwnCtx): i32 {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return -1;
+  };
+  if (fa.field != "append" && fa.field != "with" || ow_method_key(c, ctx).len() > 0) {
+    return -1;
+  }
+  let typeinfo.TypeArray(array) = check_expr(fa.obj, ctx.scope) else {
+    return -1;
+  };
+  if (array.view) {
+    return -1;
+  }
+  if (fa.field == "append" && c.args.len() == 1) {
+    return 0;
+  }
+  if (fa.field == "with" && c.args.len() == 2) {
+    return 1;
+  }
+  return -1;
 }
 
 function ow_consume_arg(a: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
@@ -31556,34 +31591,41 @@ function own_setup(mod: parser.Module, env: ModuleEnv, typed: ast.FuncDecl[]): O
   return OwnSetup { ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders(mod, ofuncs, decls, kinds), fresh_methods: fresh_methods } };
 }
 
-// The last-use keys of the interpreter for each function of mod, in order,
-// and then for its top-level statements. mod is annotated. The receiver of an
-// array update is a key, so that the update can take it. A slot of the
-// interpreter holds its own reference, so a key that can read out of a
-// borrowed structure ("^") moves too. A key whose call reads the name again
-// keeps its "~": the interpreter orders the reads of an array update itself.
-pub function last_use_keys(mod: parser.Module): util.NameIndex[] {
+// The facts for the last-use keys of the interpreter in mod. mod is
+// annotated.
+pub function interp_last_uses(mod: parser.Module): InterpLastUses {
   let s = own_setup(mod, module_env(mod), mod.funcs);
   let methods = s.ofuncs.methods;
   for name in ["append", "with", "truncate"] {
     methods = methods.added(name);
   }
-  let ofuncs = OwnFuncs { ...s.ofuncs, methods: methods };
-  let out: util.NameIndex[] = [];
-  for fn in mod.funcs.append(top_func(mod)) {
-    let keys: string[] = [];
-    for key in lu_last_use_args(lu_resolved(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }), ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret, true) {
-      if (key.ends_with("^")) {
-        keys = keys.append(slice_unchecked(key, 0, key.len() - 1).to_owned());
-      } else if (key.ends_with("^~")) {
-        keys = keys.append(slice_unchecked(key, 0, key.len() - 2).to_owned() + "~");
-      } else {
-        keys = keys.append(key);
-      }
+  return InterpLastUses { setup: OwnSetup { ...s, ofuncs: OwnFuncs { ...s.ofuncs, methods: methods } }, funcs: mod.funcs.append(top_func(mod)) };
+}
+
+// The facts that keys_of reads. `funcs` holds the functions of a module and
+// then its top-level statements as one function.
+pub struct InterpLastUses { setup: OwnSetup, funcs: ast.FuncDecl[] }
+
+// The last-use keys of function i of the module, or of its top-level
+// statements when i is the number of its functions. The receiver of an array
+// update is a key, so that the update can take it. A slot of the interpreter
+// holds its own reference, so a key that can read out of a borrowed structure
+// ("^") moves too. A key whose call reads the name again keeps its "~": the
+// interpreter orders the reads of an array update itself.
+pub function (lu: InterpLastUses) keys_of(i: i32): util.NameIndex {
+  let s = lu.setup;
+  let fn = lu.funcs[i];
+  let keys: string[] = [];
+  for key in lu_last_use_args(lu_resolved(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }), s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret, true) {
+    if (key.ends_with("^")) {
+      keys = keys.append(slice_unchecked(key, 0, key.len() - 1).to_owned());
+    } else if (key.ends_with("^~")) {
+      keys = keys.append(slice_unchecked(key, 0, key.len() - 2).to_owned() + "~");
+    } else {
+      keys = keys.append(key);
     }
-    out = out.append(util.name_index(keys));
   }
-  return out;
+  return util.name_index(keys);
 }
 
 // The top-level statements of mod as the body of a function with no
