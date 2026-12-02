@@ -2088,7 +2088,7 @@ function parse_action(own ps: Parser, name: string): (boolean, Parser) {
     return (true, p2);
   }
   if (name == "-quit") {
-    return (true, add_node(Parser { ...ps, has_action: true }, traits(node(A_QUIT), 1.0 as f32, 0, true), name));
+    return (true, add_node(ps, traits(node(A_QUIT), 1.0 as f32, 0, true), name));
   }
   if (name == "-delete") {
     let o2 = Opts { ...ps.o, delete: true, depth_first: true };
