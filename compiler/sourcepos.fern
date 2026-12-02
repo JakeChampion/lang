@@ -49,6 +49,18 @@ pub function continued(source: SourceInfo, block: i32, cont: i32): SourceInfo {
   return SourceInfo { ...out, terms: out.terms.with(cont, source.terms[block]) };
 }
 
+// The value `to` takes the position of the value `from`.
+pub function copied_value(source: SourceInfo, from: i32, to: i32): SourceInfo {
+  if (source.entry.line == 0) {
+    return source;
+  }
+  let rows = source.values;
+  while (rows.len() <= to) {
+    rows = rows.append(SourcePos { line: 0, col: "0" });
+  }
+  return SourceInfo { ...source, values: rows.with(to, at(source.values, from)) };
+}
+
 pub function at(rows: SourcePos[], id: i32): SourcePos {
   if (id < 0 || id >= rows.len()) {
     return SourcePos { line: 0, col: "0" };
