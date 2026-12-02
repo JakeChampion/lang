@@ -135,6 +135,20 @@ function main(): i32 {
     return t % 97;
 }
 `},
+		{name: "enum_struct_variant", rounds: rounds, src: `struct A { n: i32, s: string }
+struct B { m: i32 }
+enum T { VA(A), VB(B) }
+function mk(i: i32, s: string): T { if (i % 2 == 0) { return VA(A { n: i, s: s }); } return VB(B { m: i }); }
+function get(t: T): i32 { match (t) { VA(a) => { return a.n + a.s.len(); }, VB(b) => { return b.m; } } }
+function round(i: i32): i32 { let xs: T[] = [mk(i, "abc")]; return get(xs[0]); }
+function main(): i32 {
+    let t: i32 = 0;
+    let r: i32 = 0;
+    while (r < 100) { t = t + round(r); r = r + 1; }
+    if (__rc_underflow_count() != 0) { return 99; }
+    return t % 97;
+}
+`},
 	}
 }
 

@@ -769,6 +769,13 @@ pointer that flows through the program points past the header.
   shape in its first slot.
 - A value of an enum whose variants hold no field is the index of its
   variant, and not an address (`ssasem.immediate_enum`).
+- A value of an **enum of structs** is the box of the struct that its variant
+  holds (`semsource.carried`). Each variant of such an enum holds one struct
+  with no type parameters, and no two variants hold the same struct. The
+  enum has no type parameters and no trait implementation, because a `dyn`
+  value and a `drop` find the type from the tag of the box. The typed
+  lowering gives the enum the layout of a union of the structs, so a
+  construction is `variant_up` and a match arm is `variant_as`.
 - A **variant with no field** of an enum of boxes is a static box with an
   immortal count (`ssaunits.empty_variant`). The program has one such box for
   each shape, with a label that does not depend on the unit

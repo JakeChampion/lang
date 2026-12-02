@@ -8,7 +8,8 @@ import "std/string";
 
 // `ir_kind` is the IR kind of a lifted binary or lane instruction. It is 0
 // when the instruction has no IR kind. `counted` marks a load that gives its
-// result a count.
+// result a count, or a scalar lane call whose word holds a reference and its
+// count.
 pub struct SInst { kind_tag: i32, result: i32, args: i32[], imm: i32, str: string, ir_kind: i32, counted: boolean }
 
 pub struct STerm { kind_tag: i32, cond: i32, target: i32, t: i32, f: i32, value: i32 }

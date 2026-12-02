@@ -1202,16 +1202,69 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // `plain` is true for a function with no receiver whose name no builtin takes.
 // `moves` holds the last-use keys of each declaration (`checker.last_use_keys`).
 // `types` holds the parsed type spellings of the declarations.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[], types: TypeTable }
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[], types: TypeTable, ret_instances: RetInstance[][] }
+
+// The result type of a generic function for one list of bound type arguments.
+struct RetInstance { type_args: string[], ret: string }
 
 // The type spellings that the functions and the struct fields of a module
 // write, each parsed one time. `bound` has the result of bound_type_spelling for a frame that binds
 // no type name, or "" when a part of the type can name a constant. `targs`
-// has the spelling of each type argument.
-pub struct TypeTable { index: util.NameIndex, refs: parser.TypeRef[], bound: string[], targs: string[][] }
+// has the spelling of each type argument. `substitutable` is true when
+// subst_ref on the parsed type gives what parser.subst_ty gives for the
+// spelling, for type arguments that are plain names.
+pub struct TypeTable { index: util.NameIndex, refs: parser.TypeRef[], bound: string[], targs: string[][], substitutable: boolean[] }
 
 function no_types(): TypeTable {
-  return TypeTable { index: util.name_index([]), refs: [], bound: [], targs: [] };
+  return TypeTable { index: util.name_index([]), refs: [], bound: [], targs: [], substitutable: [] };
+}
+
+// False for each shape that parser.subst_ty spells in a different way from
+// render_type_ref: a function type, a `Vec`, a qualified name, an `own`
+// prefix, and an array of tuples.
+function ref_substitutable(ref: parser.TypeRef): boolean {
+  if (ref.is_fn || ref.is_once || ref.base == "Vec" || util.contains(ref.base, ":") || util.contains(ref.base, " ") || ref.is_tuple && ref.array_depth > 0) {
+    return false;
+  }
+  for a in ref.args {
+    if (!ref_substitutable(a)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function subst_ref(ref: parser.TypeRef, vars: string[], cts: string[]): parser.TypeRef {
+  if (ref.args.len() == 0) {
+    if (!ref.is_tuple && !ref.is_view) {
+      for k in 0..vars.len() {
+        if (vars[k] == ref.base) {
+          return parser.TypeRef { ...ref, base: cts[k] };
+        }
+      }
+    }
+    return ref;
+  }
+  let args: parser.TypeRef[] = [];
+  for a in ref.args {
+    args = args.append(subst_ref(a, vars, cts));
+  }
+  return parser.TypeRef { ...ref, args: args };
+}
+
+// parser.subst_ty(spelling, vars, cts), done on the parsed type when the
+// table holds the spelling and each of `cts` is a plain name.
+function (t: TypeTable) subst(spelling: string, vars: string[], cts: string[]): string {
+  let at = t.index.find(spelling);
+  if (at < 0 || !t.substitutable[at]) {
+    return parser.subst_ty(spelling, vars, cts);
+  }
+  for c in cts {
+    if (!parser.plain_type_spelling(c)) {
+      return parser.subst_ty(spelling, vars, cts);
+    }
+  }
+  return parser.render_type_ref(subst_ref(t.refs[at], vars, cts));
 }
 
 function arg_spellings(ref: parser.TypeRef): string[] {
@@ -1235,36 +1288,53 @@ function with_spelling(own acc: util.NameIndex, spelling: string): util.NameInde
   return util.grown(acc, spelling);
 }
 
-function var_spelling(st: ast.Stmt, own acc: util.NameIndex): util.NameIndex {
+// The type spellings of a module, and each call of a named function that
+// writes type arguments.
+struct Spellings { index: util.NameIndex, calls: GenericCall[] }
+
+struct GenericCall { name: string, type_args: string[] }
+
+function var_spelling(st: ast.Stmt, own acc: Spellings): Spellings {
   if let ast.StmtVar(v) = st {
-    return with_spelling(acc, v.type_name);
+    return Spellings { ...acc, index: with_spelling(acc.index, v.type_name) };
   }
   return acc;
 }
 
-function expr_spellings(e: ast.Expr, own acc: util.NameIndex): util.NameIndex {
+function expr_spellings(e: ast.Expr, own acc: Spellings): Spellings {
   if let ast.ExprLambda(lm) = e {
+    let index = acc.index;
     for p in lm.params {
-      acc = with_spelling(acc, p.type_name);
+      index = with_spelling(index, p.type_name);
     }
-    return with_spelling(acc, lm.ret_type);
+    return Spellings { ...acc, index: with_spelling(index, lm.ret_type) };
   }
   if let ast.ExprStructLit(sl) = e {
-    return with_spelling(with_spelling(acc, sl.type_name), sl.written);
+    return Spellings { ...acc, index: with_spelling(with_spelling(acc.index, sl.type_name), sl.written) };
   }
   if let ast.ExprCall(c) = e {
-    for t in c.type_args {
-      acc = with_spelling(acc, t);
+    if (c.type_args.len() == 0) {
+      return acc;
     }
+    let index = acc.index;
+    for t in c.type_args {
+      index = with_spelling(index, t);
+    }
+    let calls = acc.calls;
+    if let ast.ExprIdent(id) = c.callee {
+      calls = calls.append(GenericCall { name: id.name, type_args: c.type_args });
+    }
+    return Spellings { index: index, calls: calls };
   }
   return acc;
 }
 
-function func_spellings(fd: ast.FuncDecl, own acc: util.NameIndex): util.NameIndex {
+function func_spellings(fd: ast.FuncDecl, own acc: Spellings): Spellings {
+  let index = acc.index;
   for p in fd.params {
-    acc = with_spelling(acc, p.type_name);
+    index = with_spelling(index, p.type_name);
   }
-  acc = with_spelling(acc, fd.ret_type);
+  acc = Spellings { ...acc, index: with_spelling(index, fd.ret_type) };
   for st in fd.body {
     acc = astwalk.fold_stmt_nodes(st, acc, var_spelling, expr_spellings, astwalk.descend_all);
   }
@@ -1304,13 +1374,15 @@ function type_table(index: util.NameIndex, runtime_names: util.NameIndex): TypeT
   let refs: parser.TypeRef[] = [];
   let bound: string[] = [];
   let targs: string[][] = [];
+  let substitutable: boolean[] = [];
   for spelling in index.names {
     let ref = parser.parse_type_ref(spelling);
     bound = bound.append(if (closed_ref(ref, runtime_names)) { closed_spelling_of(ref, spelling) } else { "" });
     targs = targs.append(arg_spellings(ref));
+    substitutable = substitutable.append(ref_substitutable(ref) && parser.render_type_ref(ref) == spelling);
     refs = refs.append(ref);
   }
-  return TypeTable { index: index, refs: refs, bound: bound, targs: targs };
+  return TypeTable { index: index, refs: refs, bound: bound, targs: targs, substitutable: substitutable };
 }
 
 function param_layout(fd: ast.FuncDecl): CallParams {
@@ -1342,7 +1414,7 @@ function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.St
   let captures: string[][][] = [];
   let plain: boolean[] = [];
   let qualifiers = util.name_index([]);
-  let spellings = util.name_index([]);
+  let spellings = Spellings { index: util.name_index([]), calls: [] };
   for fd in decls {
     params = params.append(param_layout(fd));
     spellings = func_spellings(fd, spellings);
@@ -1369,13 +1441,63 @@ function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.St
     plain = plain.append(fd.receiver_type.len() == 0 && !builtin_takes_name(fd.name));
     moves = moves.append(if (moves.len() < keys.len()) { move_keys(fd.body, keys[moves.len()]) } else { interpheap.no_moves() });
   }
+  let index = spellings.index;
   for sd in structs {
     for field in sd.fields {
-      spellings = with_spelling(spellings, field.type_name);
+      index = with_spelling(index, field.type_name);
     }
   }
   let runtime_names = util.name_index(names);
-  return Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(spellings, runtime_names) };
+  let no_results: RetInstance[][] = [];
+  for fd in decls {
+    no_results = no_results.append([]);
+  }
+  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(index, runtime_names), ret_instances: no_results };
+  return Funcs { ...funcs, ret_instances: ret_instances_of(funcs, spellings.calls) };
+}
+
+// The result type of each generic call in `calls` whose type arguments are
+// closed. func_ret_type reads it and does no substitution.
+function ret_instances_of(funcs: Funcs, calls: GenericCall[]): RetInstance[][] {
+  let out = funcs.ret_instances;
+  for call in calls {
+    let at = declared_at(funcs, call.name);
+    if (at < 0 || call.type_args.len() != funcs.decls[at].all_type_params.len()) {
+      continue;
+    }
+    let targs: string[] = [];
+    for t in call.type_args {
+      let b = closed_bound_spelling(t, funcs);
+      if (b.len() == 0) {
+        break;
+      }
+      targs = targs.append(b);
+    }
+    if (targs.len() < call.type_args.len() || find_ret_instance(out[at], targs) >= 0) {
+      continue;
+    }
+    out = out.with(at, out[at].append(RetInstance { type_args: targs, ret: substituted_ret_type(funcs, funcs.decls[at], targs) }));
+  }
+  return out;
+}
+
+// The result of bound_type_spelling in a frame that binds no type name, or ""
+// when a part of `spelling` can name a constant.
+function closed_bound_spelling(spelling: string, funcs: Funcs): string {
+  if (closed_spelling(spelling, funcs)) {
+    return spelling;
+  }
+  let i = funcs.types.index.find(spelling);
+  return if (i >= 0) { funcs.types.bound[i] } else { "" };
+}
+
+function find_ret_instance(list: RetInstance[], targs: string[]): i32 {
+  for i in 0..list.len() {
+    if (parser.same_names(list[i].type_args, targs)) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 // The part of a function name before its first dot, or "" for a name with no
@@ -1590,7 +1712,7 @@ function matched_method_result(fd: ast.FuncDecl, d: parser.TypeRef, recv_ty: str
   for a in d.args {
     vars = vars.append(a.base);
   }
-  return Some(parser.subst_ty(fd.ret_type, vars, if (at >= 0) { types.targs[at] } else { arg_spellings(r) }));
+  return Some(types.subst(fd.ret_type, vars, if (at >= 0) { types.targs[at] } else { arg_spellings(r) }));
 }
 
 // Reports a spelling that starts `base[`, the only shape whose parsed base is
@@ -1622,13 +1744,21 @@ function func_ret_type(funcs: Funcs, name: string, targs: string[]): string {
   if (targs.len() == 0 || targs.len() != fd.all_type_params.len()) {
     return fd.ret_type;
   }
+  let known = find_ret_instance(funcs.ret_instances[at], targs);
+  if (known >= 0) {
+    return funcs.ret_instances[at][known].ret;
+  }
+  return substituted_ret_type(funcs, fd, targs);
+}
+
+function substituted_ret_type(funcs: Funcs, fd: ast.FuncDecl, targs: string[]): string {
   let concrete = targs;
   for i in 0..targs.len() {
     if (!parser.plain_type_spelling(targs[i])) {
       concrete = concrete.with(i, parser.render_type_ref(funcs.types.ref_of(targs[i])));
     }
   }
-  return parser.subst_ty(fd.ret_type, fd.all_type_params, concrete);
+  return funcs.types.subst(fd.ret_type, fd.all_type_params, concrete);
 }
 
 function (e: Env) lookup(name: string): Value {
@@ -5867,24 +5997,43 @@ function eval_unary_as_f32(ov: Value): Value {
   }
 }
 
-function eval_unary_try(ov: Value): Value {
+function eval_unary_try(ov: Value, aliases: parser.TypeAlias[]): Value {
   match (ov) {
     VStruct(sv) => {
-      if (sv.type_name == "Some" || sv.type_name == "Ok") {
+      let at = try_variant_index(sv, aliases);
+      if (at == 0) {
         if (sv.field_values.len() == 0) {
           return v_err("`?` on a payload-less " + sv.type_name);
         }
         return sv.field_values[0];
       }
-      if (sv.type_name == "None" || sv.type_name == "Err") {
+      if (at == 1) {
         return VTry(VTry { box: ov });
       }
-      return v_err("`?` operand is not an Option or Result: " + sv.type_name);
+      return v_err("`?` operand is not an Option, a Result or a `@try` enum: " + sv.type_name);
     },
     _ => {
-      return v_err("`?` operand is not an Option or Result");
+      return v_err("`?` operand is not an Option, a Result or a `@try` enum");
     }
   }
+}
+
+// 0 for the success variant and 1 for the failure variant. A `@try` enum
+// declares its success variant first.
+function try_variant_index(sv: VStruct, aliases: parser.TypeAlias[]): i32 {
+  let owner = util.base_type_name(sv.owner);
+  for a in aliases {
+    if (a.name == owner) {
+      return util.index_of_str(a.variants, sv.type_name);
+    }
+  }
+  if (sv.type_name == "Some" || sv.type_name == "Ok") {
+    return 0;
+  }
+  if (sv.type_name == "None" || sv.type_name == "Err") {
+    return 1;
+  }
+  return -1;
 }
 
 function eval_unary_as_checked(target: string, ov: Value): Value {
@@ -5911,9 +6060,6 @@ function eval_unary(op: string, target: string, ov: Value): Value {
   }
   if (op == "~") {
     return bitwise_not(ov);
-  }
-  if (op == "try_") {
-    return eval_unary_try(ov);
   }
   return v_err("unknown unary op: " + op);
 }
@@ -6365,6 +6511,9 @@ function eval_unary_expr(u: ast.ExprUnary, own env: Env): ExprResult {
     if let VStruct(_) = ov {
       return with_env(call_method(env.heap, ov, "neg", [], env.funcs, env.aliases, env.type_decls), env);
     }
+  }
+  if (u.op == "try_") {
+    return with_env(eval_unary_try(ov, env.aliases), env);
   }
   // Negate the wide magnitude before conversion to the checked result width.
   return with_env(coerce_int_width(eval_unary(u.op, u.cast, ov), u.ty), env);

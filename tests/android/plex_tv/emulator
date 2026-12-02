@@ -23,6 +23,9 @@ fi
 printf 'hw.cpu.ncore=2\nhw.ramSize=2048M\n' >> "$avd/config.ini"
 
 mkdir -p "$(dirname "$log")"
+# The server makes ~/.android/adbkey. The emulator gives the public half of
+# that key to the image at boot, so both must see the same key.
+adb start-server
 "$ANDROID_HOME/emulator/emulator" -avd plex-tv -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim > "$log" 2>&1 &
 emulator=$!
 trap 'adb emu kill > /dev/null 2>&1 || kill "$emulator" 2> /dev/null || true; wait "$emulator" || true' EXIT

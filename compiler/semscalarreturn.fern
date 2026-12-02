@@ -325,19 +325,6 @@ pub function word_prefix(): string {
   return "__scalar_word:";
 }
 
-// After the slot in a set or word name: the lane holds a reference and its count.
-pub function counted_mark(): string {
-  return "+";
-}
-
-function lane_name(f: ssasem.Func, prefix: string, slot: i32, t: typeinfo.Type): string {
-  let name = prefix + util.i32_to_string(slot);
-  if (counted(f, t)) {
-    return name + counted_mark();
-  }
-  return name;
-}
-
 // An enum of unit variants is a reference with no count. It travels as a
 // plain word.
 function counted(f: ssasem.Func, t: typeinfo.Type): boolean {
@@ -377,6 +364,12 @@ function call(b: Build, name: string, arg: i32, from: typeinfo.Type, to: typeinf
   let v = b.f.graph.nvals;
   let f = contract(value(b.f, to), name, from, to);
   return Build { f: f, result: v, insts: b.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arg], imm: 0, str: name, counted: false }) };
+}
+
+// The last call of `b` moves a reference and its count through its word when `c`.
+function counted_lane(b: Build, c: boolean): Build {
+  let last = b.insts.len() - 1;
+  return Build { ...b, insts: b.insts.with(last, ssa.SInst { ...b.insts[last], counted: c }) };
 }
 
 struct Values { b: Build, list: i32[] }
@@ -441,7 +434,7 @@ function lower_return(f: ssasem.Func, b: ssa.SBlock, parts: Parts): Build {
     if (i == 0) {
       primary = out.result;
     } else {
-      out = call(out, lane_name(out.f, set_prefix(), i - 1, t), out.result, word_type(), typeinfo.t_i32());
+      out = counted_lane(call(out, set_prefix() + util.i32_to_string(i - 1), out.result, word_type(), typeinfo.t_i32()), counted(out.f, t));
     }
   }
   return Build { ...out, result: primary };
@@ -582,19 +575,11 @@ pub function area_get_prefix(): string {
 
 // The slot of an area set or get name after `prefix`.
 pub function area_slot(name: string, prefix: string): i32 {
-  let end = name.len();
-  if (name.ends_with(counted_mark())) {
-    end -= 1;
-  }
   let n = 0;
-  for i in prefix.len()..end {
+  for i in prefix.len()..name.len() {
     n = n * 10 + (name[i] as i32 - 48);
   }
   return n;
-}
-
-pub function area_counted(name: string): boolean {
-  return name.ends_with(counted_mark());
 }
 
 function area_type(): typeinfo.Type {
@@ -642,12 +627,12 @@ pub function area_new(f: ssasem.Func, insts: ssa.SInst[], n: i32): Lanes {
 
 pub function area_write(f: ssasem.Func, insts: ssa.SInst[], area: i32, slot: i32, v: i32, t: typeinfo.Type): Lanes {
   let out = call(Build { f: f, insts: insts, result: v }, conversion(bits_name(), t), v, t, word_type());
-  out = area_call(out, lane_name(out.f, area_set_prefix(), slot, t), [area, out.result], [area_type(), word_type()], typeinfo.t_i32());
+  out = counted_lane(area_call(out, area_set_prefix() + util.i32_to_string(slot), [area, out.result], [area_type(), word_type()], typeinfo.t_i32()), counted(out.f, t));
   return Lanes { f: out.f, insts: out.insts, value: -1 };
 }
 
 pub function area_read(f: ssasem.Func, insts: ssa.SInst[], area: i32, slot: i32, t: typeinfo.Type): Lanes {
-  let out = area_call(Build { f: f, insts: insts, result: -1 }, lane_name(f, area_get_prefix(), slot, t), [area], [area_type()], word_type());
+  let out = counted_lane(area_call(Build { f: f, insts: insts, result: -1 }, area_get_prefix() + util.i32_to_string(slot), [area], [area_type()], word_type()), counted(f, t));
   out = call(out, conversion(as_name(), t), out.result, word_type(), t);
   return Lanes { f: out.f, insts: out.insts, value: out.result };
 }
@@ -1058,8 +1043,9 @@ function rebuilt(f: ssasem.Func, call_ins: ssa.SInst, parts: Parts): Build {
     if (i > 0) {
       let primary = primary_type(parts);
       let suffix: string = if (ssasem.reference(primary)) { ":" + typeinfo.spelling(primary) } else { "" };
-      let name = lane_name(out.f, word_prefix(), i - 1, parts.types[i]) + suffix;
-      out = Build { ...out, f: contract(out.f, name, primary, word_type()), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: lane, args: [first], imm: 0, str: name, counted: false }) };
+      let name = word_prefix() + util.i32_to_string(i - 1) + suffix;
+      let carried = counted(out.f, parts.types[i]);
+      out = Build { ...out, f: contract(out.f, name, primary, word_type()), insts: out.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: lane, args: [first], imm: 0, str: name, counted: carried }) };
     }
     if (i == 0 && ssasem.reference(parts.types[i])) {
       out = Build { ...out, result: lane };

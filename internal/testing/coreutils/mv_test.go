@@ -629,6 +629,16 @@ func mvCases(t *testing.T) []invocation {
 		{name: "stdout full with a verbose line", args: []string{"-v", "a", "c"}, seedTree: mvBasic, stdout: stdoutFull},
 		{name: "stdout full with nothing to write", args: []string{"a", "c"}, seedTree: mvBasic, stdout: stdoutFull},
 		{name: "stdout full on a fault", args: []string{"-v", "nosuch", "c"}, seedTree: mvBasic, stdout: stdoutFull},
+
+		{name: "a name the run just made", args: []string{"-v", "a", "x/a", "dir"}, seedTree: seedRepeats, merged: true},
+		{name: "a name the run just made, target directory", args: []string{"-t", "dir", "a", "x/a"}, seedTree: seedRepeats},
+		{name: "a name the run just made, force", args: []string{"-f", "a", "x/a", "dir"}, seedTree: seedRepeats},
+		{name: "a name the run just made, simple backup", args: []string{"-b", "a", "x/a", "dir"}, seedTree: seedRepeats},
+		{name: "a name the run just made, numbered backup", args: []string{"--backup=numbered", "a", "x/a", "dir"}, seedTree: seedRepeats},
+		{name: "a name the run just made, no clobber", args: []string{"-n", "a", "x/a", "dir"}, seedTree: seedRepeats},
+		{name: "a name the run just made, interactive yes", args: []string{"-i", "a", "x/a", "dir"}, stdin: "y\n", seedTree: seedRepeats},
+		{name: "a name the run just made, interactive no", args: []string{"-i", "a", "x/a", "dir"}, stdin: "n\n", seedTree: seedRepeats},
+		{name: "an empty directory the run just made", args: []string{"z", "x/z", "dir"}, seedTree: seedRepeats},
 	}
 }
 

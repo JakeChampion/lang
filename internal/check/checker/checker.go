@@ -6037,18 +6037,13 @@ type checker struct {
 	// consumingTypes names the types with a method that consumes its
 	// receiver. Such a type is a user-defined handle.
 	consumingTypes   map[string]bool
-	callOwnFlags     map[*ast.Call][]bool
 	callOwnResults   map[*ast.Call]bool
 	callValueCallees map[*ast.Call]bool
 	callValueResults map[*ast.Call]ast.Type
 	// onceCalls holds each call of a value of a `once` function type. The
 	// call consumes its callee.
-	onceCalls           map[*ast.Call]bool
-	callCopyTypes       map[string]bool
-	resultCopyParts     map[ast.Expr]bool
-	resultCallbackParts map[ast.Expr]bool
-	scalarArgs          map[ast.Expr]bool
-	valueArgs           map[ast.Expr]bool
+	onceCalls     map[*ast.Call]bool
+	callCopyTypes map[string]bool
 	// handleFreeArgs holds the name arguments whose type cannot hold a handle.
 	handleFreeArgs map[ast.Expr]bool
 
@@ -12959,13 +12954,6 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 		fn.Captures = append(fn.Captures, ast.Param{Name: name, Type: captured[name]})
 	}
 	c.restampLitCaptures(fn.Captures, outer)
-	if fn.ReturnOwn {
-		checked := *fn
-		checked.Params = append(append([]ast.Param(nil), fn.Captures...), fn.Params...)
-		if c.funcResultBorrowsWith(&checked, true) {
-			c.errfCode(fn.Pos(), "E051", "an `own` result must not borrow a closure capture or parameter")
-		}
-	}
 }
 
 // checkConsts type-checks the initializers constfold left in prog.Consts,
@@ -13079,38 +13067,6 @@ func (c *checker) checkExpr(e ast.Expr, s *scope) ast.Type {
 			c.callbackResultCalls[call] = true
 		} else {
 			delete(c.callbackResultCalls, call)
-		}
-	}
-	if definitelyScalar(t) {
-		if c.scalarArgs == nil {
-			c.scalarArgs = map[ast.Expr]bool{}
-		}
-		c.scalarArgs[e] = true
-	} else {
-		delete(c.scalarArgs, e)
-	}
-	if c.current != nil && c.current.ReturnOwn {
-		// Callbacks can lend captured resources, even when their representation
-		// holds no resource handle. Only immutable data has a copy contract.
-		callback, isCallback := t.(*ast.FuncType)
-		callbackCopies := isCallback && (callback.ResultOwn || c.copyableCallResult(callback.Result))
-		if c.copyableCallResult(t) || callbackCopies {
-			if c.resultCopyParts == nil {
-				c.resultCopyParts = map[ast.Expr]bool{}
-			}
-			c.resultCopyParts[e] = true
-		}
-		if c.callbackCanLend(t) {
-			if c.resultCallbackParts == nil {
-				c.resultCallbackParts = map[ast.Expr]bool{}
-			}
-			c.resultCallbackParts[e] = true
-		}
-		if st, ok := t.(ast.StructType); ok && c.valueType(st.Name) && c.valueData(t, map[string]bool{}) {
-			if c.valueArgs == nil {
-				c.valueArgs = map[ast.Expr]bool{}
-			}
-			c.valueArgs[e] = true
 		}
 	}
 	if sl, ok := e.(*ast.StructLit); ok && t != nil {
@@ -14301,12 +14257,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.callbackValues[n.Callee] = true
 		}
-		if (len(calleeOwnFlags) > 0 || calleeIsValue) && !recvIsArg0 && n.Method == nil {
-			if c.callOwnFlags == nil {
-				c.callOwnFlags = map[*ast.Call][]bool{}
-			}
-			c.callOwnFlags[n] = calleeOwnFlags
-		}
 		type deferredEmptyArg struct {
 			i        int
 			expected ast.Type
@@ -14362,18 +14312,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.expectedType = nil
 			}
 			c.elemHint = nil
-			if st, ok := at.(ast.StructType); ok && c.valueType(st.Name) && c.valueData(at, map[string]bool{}) {
-				if c.valueArgs == nil {
-					c.valueArgs = map[ast.Expr]bool{}
-				}
-				c.valueArgs[n.Args[i]] = true
-			}
-			if definitelyScalar(at) {
-				if c.scalarArgs == nil {
-					c.scalarArgs = map[ast.Expr]bool{}
-				}
-				c.scalarArgs[n.Args[i]] = true
-			}
 			if _, isName := n.Args[i].(*ast.Ident); isName && at != nil && c.holdsNoHandle(at) {
 				if c.handleFreeArgs == nil {
 					c.handleFreeArgs = map[ast.Expr]bool{}

@@ -10,6 +10,18 @@ import (
 	"testing"
 )
 
+const appleNoBinaryPrefix = "Apple's strtoumax reads no 0b prefix, which glibc 2.38 reads"
+
+// odBinaryDefect is appleNoBinaryPrefix for a count that glibc reads as a
+// binary number.
+func odBinaryDefect(v string) string {
+	v = strings.TrimPrefix(v, "-")
+	if len(v) > 2 && v[0] == '0' && (v[1] == 'b' || v[1] == 'B') && (v[2] == '0' || v[2] == '1') {
+		return appleNoBinaryPrefix
+	}
+	return ""
+}
+
 func odFile(t *testing.T, dir, name string, content []byte) string {
 	t.Helper()
 	p := filepath.Join(dir, name)
@@ -310,9 +322,9 @@ func odCases(t *testing.T) []invocation {
 		{name: "octal count with a suffix", args: []string{"-N", "010b", "-t", "x1", allBytes}},
 		{name: "8 is not an octal digit", args: []string{"-N", "08", "-t", "x1", allBytes}},
 		{name: "9 after an octal digit", args: []string{"-j", "019", "-t", "x1", allBytes}},
-		{name: "binary count", args: []string{"-N", "0b11", "-t", "x1", allBytes}},
-		{name: "binary count in capitals", args: []string{"-N", "0B10", "-t", "x1", allBytes}},
-		{name: "binary count with a suffix", args: []string{"-N", "0b1k", "-t", "x1", allBytes}},
+		{name: "binary count", darwinLibcDefect: appleNoBinaryPrefix, args: []string{"-N", "0b11", "-t", "x1", allBytes}},
+		{name: "binary count in capitals", darwinLibcDefect: appleNoBinaryPrefix, args: []string{"-N", "0B10", "-t", "x1", allBytes}},
+		{name: "binary count with a suffix", darwinLibcDefect: appleNoBinaryPrefix, args: []string{"-N", "0b1k", "-t", "x1", allBytes}},
 		{name: "2 is not a binary digit", args: []string{"-N", "0b2", "-t", "x1", allBytes}},
 		{name: "zero blocks", args: []string{"-N", "0b", "-t", "x1", allBytes}},
 		{name: "hex prefix with no digit", args: []string{"-N", "0x", "-t", "x1", allBytes}},
@@ -656,8 +668,8 @@ func odCases(t *testing.T) []invocation {
 	}
 	for _, v := range counts {
 		cases = append(cases,
-			invocation{name: "read count " + v, args: []string{"-N", v, "-t", "x1", allBytes}},
-			invocation{name: "skip count " + v, args: []string{"-j", v, "-t", "x1", allBytes}},
+			invocation{name: "read count " + v, args: []string{"-N", v, "-t", "x1", allBytes}, darwinLibcDefect: odBinaryDefect(v)},
+			invocation{name: "skip count " + v, args: []string{"-j", v, "-t", "x1", allBytes}, darwinLibcDefect: odBinaryDefect(v)},
 		)
 		// GNU allocates the count of -S, and the result of a count of 1 GiB
 		// or more depends on the memory of the host.
@@ -665,14 +677,14 @@ func odCases(t *testing.T) []invocation {
 			continue
 		}
 		cases = append(cases,
-			invocation{name: "strings count " + v, args: []string{"-S", v, strs}},
-			invocation{name: "strings long count " + v, args: []string{"--strings=" + v, strs}},
+			invocation{name: "strings count " + v, args: []string{"-S", v, strs}, darwinLibcDefect: odBinaryDefect(v)},
+			invocation{name: "strings long count " + v, args: []string{"--strings=" + v, strs}, darwinLibcDefect: odBinaryDefect(v)},
 		)
 	}
 	for _, v := range limits {
 		cases = append(cases,
-			invocation{name: "read limit " + v, args: []string{"--read-bytes=" + v, "-t", "x1", short}},
-			invocation{name: "skip limit " + v, args: []string{"--skip-bytes=" + v, "-t", "x1", short}},
+			invocation{name: "read limit " + v, args: []string{"--read-bytes=" + v, "-t", "x1", short}, darwinLibcDefect: odBinaryDefect(v)},
+			invocation{name: "skip limit " + v, args: []string{"--skip-bytes=" + v, "-t", "x1", short}, darwinLibcDefect: odBinaryDefect(v)},
 		)
 	}
 	// A width is a decimal number above zero, with a sign and with no suffix.

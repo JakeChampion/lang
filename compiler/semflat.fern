@@ -309,7 +309,11 @@ function renamed(p: Plan, name: string, t: typeinfo.Type): string {
 struct Body { values: typeinfo.Type[], insts: ssa.SInst[], at: i32 }
 
 function put(own b: Body, kind: i32, result: i32, args: i32[], imm: i32, str: string): Body {
-  return Body { ...b, insts: b.insts.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false }), at: result };
+  return keep(b, ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false });
+}
+
+function keep(own b: Body, ins: ssa.SInst): Body {
+  return Body { ...b, insts: b.insts.append(ins), at: ins.result };
 }
 
 // The result of the new instruction is the next value.
@@ -687,7 +691,7 @@ function range_concat(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   let from = b.at;
   b = counted_slots(b, ins.args[3], k);
   let n = b.at;
-  return put(b, ins.kind_tag, ins.result, [ins.args[0], ins.args[1], from, n], ins.imm, ins.str);
+  return keep(b, ssa.SInst { ...ins, args: [ins.args[0], ins.args[1], from, n] });
 }
 
 function reserve(own b: Body, fl: Flat, ins: ssa.SInst): Body {
@@ -711,11 +715,11 @@ function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: s
     return put(b, ssa.COPY, ins.result, [parts.fields[ins.args[0]][ins.imm]], 0, "");
   }
   if (k == ssasem.call() && ins.result >= 0) {
-    return put(b, k, ins.result, ins.args, ins.imm, renamed(p, ins.str, f.values[ins.result]));
+    return keep(b, ssa.SInst { ...ins, str: renamed(p, ins.str, f.values[ins.result]) });
   }
   let base = ssasem.update_base(ins);
   if (base >= 0 && base < parts.fields.len() && parts.fields[base].len() > 0) {
-    return put(b, ins.kind_tag, ins.result, ins.args, 0, ins.str);
+    return keep(b, ssa.SInst { ...ins, imm: 0 });
   }
   if (k == ssasem.length() && ins.args.len() == 1) {
     let at = flat_of(p, f.values[ins.args[0]]);
@@ -748,7 +752,7 @@ function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: s
       }
     }
   }
-  return put(b, ins.kind_tag, ins.result, ins.args, ins.imm, ins.str);
+  return keep(b, ins);
 }
 
 pub struct Rewritten { f: ssasem.Func, changed: boolean }

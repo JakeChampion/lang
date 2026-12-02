@@ -302,6 +302,34 @@ pub function is_broken_pipe(e: IoError): boolean {
   return errno.of(e) == errno.EPIPE;
 }
 
+// On Darwin, the link and linkat of gnulib refuse a name that ends in a
+// slash with ENOTDIR unless the source is a directory. Linux leaves the
+// name to the kernel, so this gives None there.
+pub function link_slash_refusal(src: string, dest: string, follow: boolean): Option[IoError] {
+  if (target_os() != "darwin" || !ends_in_slash(src) && !ends_in_slash(dest)) {
+    return None;
+  }
+  let r = lstat(src);
+  if (follow) {
+    r = stat(src);
+  }
+  match (r) {
+    Err(e) => {
+      return Some(e);
+    },
+    Ok(st) => {
+      if (st.is_dir) {
+        return None;
+      }
+    }
+  }
+  return Some(Other(src, errno.text(20), errno.ENOTDIR));
+}
+
+function ends_in_slash(p: string): boolean {
+  return p.len() > 0 && p[p.len() - 1] as i32 == 47;
+}
+
 pub function write_out(s: string): void {
   write_out_with(s, 1);
 }
