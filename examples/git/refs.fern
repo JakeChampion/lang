@@ -11,6 +11,7 @@ import "core/cmp";
 import "core/map";
 import "./config";
 import "./dircache";
+import "../../coreutils/lib/pwdb";
 import "../../coreutils/lib/canon";
 import "./objects";
 import "./store";
@@ -178,6 +179,67 @@ function cleaned(path: string): string {
     kept = kept.append(part);
   }
   return kept.join("/");
+}
+
+// Refs and logs private to one worktree override the shared directory
+// containing them. Lockfiles live beside the corresponding unlocked path.
+function common_git_path(path: string): boolean {
+  let key = path.strip_suffix(".lock").unwrap_or(path);
+  while (key.contains("//")) {
+    key = key.replace("//", "/");
+  }
+  for name in ["info/sparse-checkout", "logs/HEAD", "logs/refs/bisect", "logs/refs/rewritten", "logs/refs/worktree", "refs/bisect", "refs/rewritten", "refs/worktree"] {
+    if (key == name || key.starts_with(name + "/")) {
+      return false;
+    }
+  }
+  let slash = key.index_of("/").unwrap_or(key.len());
+  let first = objects.part(key, 0, slash);
+  return ["branches", "common", "hooks", "info", "logs", "lost-found", "objects", "refs", "remotes", "worktrees", "rr-cache", "svn"].contains(first)
+    || ["config", "gc.pid", "packed-refs", "shallow"].contains(key);
+}
+
+function append_git_path(dir: string, name: string): string {
+  return dir + (if (dir.ends_with("/") || dir == "") { "" } else { "/" }) + name;
+}
+
+function hook_path(value: string): Result[string, string] {
+  if (value.starts_with("%(prefix)/")) {
+    return Ok("/usr/local/" + objects.part(value, 10, value.len()));
+  }
+  if (!value.starts_with("~")) {
+    return Ok(value);
+  }
+  let slash = value.index_of("/").unwrap_or(value.len());
+  let home = if (slash == 1) { env("HOME") } else {
+    match (pwdb.user_by_name(objects.part(value, 1, slash))) { Some(user) => Some(user.dir), None => None }
+  };
+  let Some(dir) = home else {
+    return Err("failed to expand user dir in: '" + value + "'");
+  };
+  return Ok(dir + objects.part(value, slash, value.len()));
+}
+
+pub function (r: Repo) git_path(name: string): Result[string, string] {
+  let dir = if (env("GIT_DIR").is_none() && r.dir == r.top + "/.git") { ".git" } else { r.shown };
+  let common = env("GIT_COMMON_DIR").unwrap_or(if (r.dir == r.common) { dir } else { canon.canonicalize(r.common, canon.missing(), false).unwrap_or(r.common) });
+  let out = append_git_path(dir, name);
+  if (name == "index") {
+    out = env("GIT_INDEX_FILE").unwrap_or(dir + "/index");
+  } else if (name.starts_with("info/") && objects.part(name, 4, name.len()).trim_start_matches("/") == "grafts") {
+    out = env("GIT_GRAFT_FILE").unwrap_or(common + "/info/grafts");
+  } else if (name == "objects" || name.starts_with("objects/")) {
+    out = env("GIT_OBJECT_DIRECTORY").unwrap_or(common + "/objects") + objects.part(name, 7, name.len());
+  } else {
+    let configured = r.config.get("core.hookspath");
+    let hooks = match (configured) { Some(value) => hook_path(value)?, None => "" };
+    if (configured.is_some() && (name == "hooks" || name.starts_with("hooks/"))) {
+      out = hooks + objects.part(name, 5, name.len());
+    } else if (dir != common && common_git_path(name)) {
+      out = append_git_path(common, name);
+    }
+  }
+  return Ok(if (out.starts_with("./")) { objects.part(out, 2, out.len()).trim_start_matches("/") } else { out });
 }
 
 // The name of the file `config` in a message of git. git reads the file

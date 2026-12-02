@@ -1606,6 +1606,41 @@ function show_shared_index(r: refs.Repo, format: string, prefix_override: Option
   return 0;
 }
 
+function show_git_path(r: refs.Repo, name: string, format: string, prefix: Option[string]): i32 {
+  let path = match (r.git_path(name)) { Ok(value) => value, Err(message) => { return fatal(message); } };
+  if (format == "") {
+    if (path.starts_with("/") == r.prefix.starts_with("/")) {
+      put(relative_to(path.bytes(), r.prefix).append(b'\n'));
+    } else {
+      put_line(path);
+    }
+    return 0;
+  }
+  let physical = path;
+  if (format == "absolute" || !path.starts_with("/")) {
+    let full = if (path.starts_with("/")) { path } else { setup_directory(r) + "/" + path };
+    if (path == "") {
+      return fatal("The empty string is not a valid path");
+    }
+    physical = match (canon.canonicalize_with_link_limit(full, canon.allow_missing_names(), false, 33)) {
+      Ok(real) => real,
+      Err(e) => {
+        let failed = match (e) { NotFound(p) | PermissionDenied(p) | Other(p, _, _) => p, _ => full };
+        if (errno.of(e) == errno.ELOOP) {
+          return fatal("More than 32 nested symlinks on path '" + path + "'");
+        }
+        let reason = if (errno.of(e) == errno.ENOTDIR) { "Not a directory" } else { why(e) };
+        return fatal("Invalid path '" + failed + "': " + reason);
+      },
+    };
+  }
+  if (format == "relative") {
+    return show_relative(r, physical, prefix);
+  }
+  put_line(physical);
+  return 0;
+}
+
 // Git keeps a relative common directory relative to the worktree root.
 // Explicit formats resolve symlinks and are relative to the caller's cwd.
 function show_repo_dir(r: refs.Repo, option: string, format: string, prefix_override: Option[string]): i32 {
@@ -1893,6 +1928,15 @@ function rev_parse(argv: string[]): i32 {
         if (path_format != "relative" && path_format != "absolute") {
           return fatal("unknown argument to --path-format: " + path_format);
         }
+      } else if (x == "--git-path") {
+        if (i == argv.len()) {
+          return fatal("--git-path requires an argument");
+        }
+        let code = show_git_path(r, argv[i], path_format, prefix_override);
+        if (code != 0) {
+          return code;
+        }
+        i += 1;
       } else if (x == "--shared-index-path") {
         let code = show_shared_index(r, path_format, prefix_override);
         if (code != 0) {
