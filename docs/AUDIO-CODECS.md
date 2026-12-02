@@ -112,7 +112,7 @@ The bank also covers short-packet sequences, exact edit trimming, fast-start fil
 The manifest identifies cases outside the FFmpeg decoder's packet support.
 
 Both the byte-view and seekable-file indexes accept ALAC packets from movie fragments on a continuous decode timeline.
-Encryption, external references, configuration changes, and ALAC compressed stereo with 33 predictor bits remain unsupported.
+Encryption, external references, configuration changes, and ALAC compressed stereo with 33 predictor bits are unsupported.
 For packet playback from a seekable Reader, call `std/audio/mp4/file.inspect_alac`,
 open the selected track with `index.stream`, and pass its packet number and an owned
 PCM buffer to `read_alac_packet_into`. Each call reads only that packet under the
@@ -277,6 +277,11 @@ The 38 independent cases cover all eight channel layouts, sample depths, special
 Apple's pinned ALAC decoder supplies exact PCM. FFmpeg supplies a second reference for its supported cases.
 The reference adapters explicitly reorder surround channels to the documented WAVE speaker order.
 Source provenance and licenses are in `licenses/alac/NOTICE.txt`.
+
+A compressed stereo element with 32-bit samples and no shifted bytes returns `Unsupported`.
+The stereo transform adds one bit, so its predictor needs 33 bits.
+Apple's encoder always shifts 16 bits off 32-bit stereo, and so it never writes this case.
+Apple's decoder and FFmpeg also do not decode it, so no reference defines its output.
 
 `scripts/bench-alac` compares packet decode with Apple's pinned decoder on the same packets.
 The [2026-11-25 report](benchmarks/alac-decode-2026-11-25/README.md) measures x86-64.
