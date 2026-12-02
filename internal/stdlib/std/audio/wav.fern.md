@@ -1,7 +1,8 @@
 # RIFF WAVE integer and float PCM
 
 The decoder supports integer PCM at 8, 16, 24, and 32 bits, including WAVE_FORMAT_EXTENSIBLE PCM.
-Eight-bit WAVE samples are unsigned on disk. The API converts them to signed PCM.
+Extensible integer PCM can use fewer valid bits than its container, with samples aligned to the most significant bit.
+Eight-bit WAVE containers are unsigned on disk. The API converts them to signed PCM.
 
 `inspect_linear` also accepts IEEE float at 32 or 64 bits, including its extensible subformat.
 Its linear index supports exact frame ranges and reusable integer or float output.
@@ -49,15 +50,13 @@ pub function format_prefix(input: [u8], size: i32): Result[linear.Format, pcm.Au
   let byte_rate = wire.le(input, 8, 4);
   let align = wire.le(input, 12, 2) as i32;
   let bits = wire.le(input, 14, 2) as i32;
+  let valid_bits = bits;
   if (kind == 65534) {
     if (size < 40 || input.len() < 40 || wire.le(input, 16, 2) < 22u64
       || wire.le(input, 16, 2) > (size - 18) as u64) {
       return Err(pcm.Header);
     }
-    let valid_bits = wire.le(input, 18, 2) as i32;
-    if (valid_bits != bits) {
-      return Err(pcm.Unsupported);
-    }
+    valid_bits = wire.le(input, 18, 2) as i32;
     let guid: u8[] = [1, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113];
     kind = wire.le(input, 24, 4) as i32;
     for i in 4..16 {
@@ -88,6 +87,9 @@ pub function format_prefix(input: [u8], size: i32): Result[linear.Format, pcm.Au
     || kind == 3 && bits != 32 && bits != 64) {
     return Err(pcm.Unsupported);
   }
+  if (valid_bits < 1 || valid_bits > bits || kind == 3 && valid_bits != bits) {
+    return Err(pcm.Unsupported);
+  }
   if (rate < 1u64 || rate > 16777215u64) {
     return Err(pcm.Header);
   }
@@ -96,7 +98,7 @@ pub function format_prefix(input: [u8], size: i32): Result[linear.Format, pcm.Au
     return Err(pcm.Header);
   }
   let encoding = if (kind == 3) { linear.Float } else if (bits == 8) { linear.Unsigned } else { linear.Signed };
-  return Ok(linear.Format { sample_rate: rate as i32, channels: channels, bits: bits, storage_bits: bits, little_endian: true, kind: encoding });
+  return Ok(linear.Format { sample_rate: rate as i32, channels: channels, bits: valid_bits, storage_bits: bits, little_endian: true, kind: encoding });
 }
 
 pub function inspect_linear(input: [u8], limits: pcm.Limits): Result[linear.Index, pcm.AudioError] {
