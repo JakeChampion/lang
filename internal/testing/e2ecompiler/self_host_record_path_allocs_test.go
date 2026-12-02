@@ -92,6 +92,52 @@ function main(): i32 {
 }
 `
 
+// A loop carries a record of scalars from a call that is not inlined: walk
+// takes it as a parameter and returns it in its Result, total returns only its
+// fields. Neither needs a box for each iteration (#18588).
+const loopCarriedRecordProgram = `enum Fault { Short }
+struct Cur { at: i32, bit: i32 }
+@noinline function read(input: u8[], reader: Cur, count: i32): Result[(Cur, u32), Fault] {
+  if (reader.at >= input.len()) { return Err(Fault.Short); }
+  let tail = reader.bit + count;
+  let value = (input[reader.at] as u32 >> (reader.bit as u32)) & ((1u32 << count as u32) - 1u32);
+  return Ok((Cur { at: reader.at + tail / 8, bit: tail % 8 }, value));
+}
+@noinline function walk(input: u8[], reader: Cur, n: i32): Result[(Cur, u32), Fault] {
+  let sum = 0u32;
+  for k in 0..n {
+    let (next, value) = read(input, reader, 1 + k % 3)?;
+    reader = next;
+    if (value != 0u32) {
+      let (after, more) = read(input, reader, 1)?;
+      reader = after;
+      sum += more;
+    }
+    sum += value;
+  }
+  return Ok((reader, sum));
+}
+@noinline function total(input: u8[], reader: Cur, n: i32): Result[(i32, u32), Fault] {
+  let sum = 0u32;
+  for k in 0..n {
+    let (next, value) = read(input, reader, 2)?;
+    reader = next;
+    sum += value;
+  }
+  return Ok((reader.at * 8 + reader.bit, sum));
+}
+function main(): i32 {
+  let input: u8[] = [];
+  for i in 0..4000 { input = input.append((i * 7919 % 251) as u8); }
+  let before = __heap_alloc_count();
+  let a = match (walk(input, Cur { at: 0, bit: 0 }, 1000)) { Ok((r, s)) => r.at * 8 + r.bit + s as i32, Err(_) => -1 };
+  let b = match (total(input, Cur { at: 1, bit: 3 }, 1000)) { Ok((r, s)) => r + s as i32, Err(_) => -1 };
+  if (__heap_alloc_count() - before > 4i64) { return 1; }
+  if (a != 4481 || b != 3244) { return 2; }
+  return 0;
+}
+`
+
 func TestSelfHostRecordPathAllocs(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
@@ -100,6 +146,7 @@ func TestSelfHostRecordPathAllocs(t *testing.T) {
 		}{
 			{"byte-view-slice", byteViewSliceProgram},
 			{"enum-payload-take", enumPayloadTakeProgram},
+			{"loop-carried-record", loopCarriedRecordProgram},
 		} {
 			t.Run(target+"/"+probe.name, func(t *testing.T) {
 				stderr, code := cli.exitOf(t, probe.program, target, "FERN_SANITIZE=1", "FERN_LEAKCHECK=1")
