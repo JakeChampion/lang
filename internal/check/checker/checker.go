@@ -15430,13 +15430,16 @@ func (c *checker) refineCallTypeArgsFromDest(e ast.Expr, dst ast.Type) {
 	}
 }
 
-func isPrimitiveTypeName(name string) bool {
-	switch name {
-	case "i32", "i64", "u8", "u16", "i16", "u32", "u64", "usize", "f32", "f64", "f64x2", "f32x4", "string", "boolean", "char":
-		return true
-	}
-	return false
+// primitiveTypeNames are the names of the builtin types, as
+// is_primitive_type_name in compiler/typeinfo.fern names them.
+var primitiveTypeNames = map[string]bool{
+	"i32": true, "i64": true, "u8": true, "u16": true, "i16": true, "u32": true, "u64": true, "usize": true,
+	"f32": true, "f64": true, "f64x2": true, "f32x4": true,
+	"u8x16": true, "i8x16": true, "u16x8": true, "i16x8": true, "u32x4": true, "i32x4": true, "u64x2": true, "i64x2": true,
+	"boolean": true, "bool": true, "string": true, "str": true, "char": true, "void": true,
 }
+
+func isPrimitiveTypeName(name string) bool { return primitiveTypeNames[name] }
 
 func (c *checker) refineSingleCallTypeArgs(call *ast.Call, dst ast.Type) {
 	id, ok := call.Callee.(*ast.Ident)

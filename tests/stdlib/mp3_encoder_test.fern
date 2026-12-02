@@ -114,7 +114,7 @@ function snr(input: [f32], output: [f32], channels: i32, channel: i32, delay: i3
   return 10.0 * (signal / noise).log10();
 }
 
-// MPEG-2 frames hold 576 samples, at 16000, 22050 and 24000 Hz.
+// MPEG-2 and MPEG-2.5 frames hold 576 samples, at the rates below 32000 Hz.
 function frame_samples(rate: i32): i32 {
   return if (rate < 32000) { 576 } else { 1152 };
 }
@@ -127,7 +127,7 @@ function tag_size(bytes: [u8]): i32 {
 // Each frame header is valid, and the padding gives the mean frame size of the bitrate.
 function frames_valid(bytes: [u8], rate: i32, channels: i32, bitrate: i32, count: i32): boolean {
   let unit = 125i64 * (frame_samples(rate) as i64);
-  let version = if (rate < 32000) { 2 } else { 1 };
+  let version = if (rate >= 32000) { 1 } else if (rate >= 16000) { 2 } else { 25 };
   let at = 0;
   let total = 0i64;
   for _ in 0..count {
@@ -147,7 +147,7 @@ function frames_valid(bytes: [u8], rate: i32, channels: i32, bitrate: i32, count
 // Decode with std/audio/mp3 and compare each channel with the input.
 // fern-lint: allow cyclomatic-complexity
 function round_trip(): test.TestOutcome {
-  let configs = [[44100, 1, 128, 60], [44100, 2, 128, 50], [48000, 1, 64, 52], [32000, 2, 32, 38], [48000, 2, 320, 70], [32000, 1, 320, 64], [22050, 1, 64, 55], [24000, 2, 96, 55], [16000, 1, 8, 30], [16000, 2, 160, 55]];
+  let configs = [[44100, 1, 128, 60], [44100, 2, 128, 50], [48000, 1, 64, 52], [32000, 2, 32, 38], [48000, 2, 320, 70], [32000, 1, 320, 64], [22050, 1, 64, 55], [24000, 2, 96, 55], [16000, 1, 8, 30], [16000, 2, 160, 55], [8000, 1, 8, 40], [11025, 2, 32, 40], [12000, 1, 64, 55]];
   for config in configs {
     let rate = config[0];
     let channels = config[1];
@@ -309,7 +309,7 @@ function arc(bytes: [u8]): i64 {
 // fern-lint: allow cyclomatic-complexity
 function info_tag(): test.TestOutcome {
   // At 16000 Hz and 8 kbit/s a frame has 36 bytes. The Info frame then takes a larger bitrate, so that the tag fits.
-  for config in [[48000, 1, 32, 96], [48000, 2, 32, 96], [16000, 1, 8, 72], [16000, 2, 8, 108]] {
+  for config in [[48000, 1, 32, 96], [48000, 2, 32, 96], [16000, 1, 8, 72], [16000, 2, 8, 108], [8000, 2, 8, 144]] {
     let rate = config[0];
     let channels = config[1];
     let spf = frame_samples(rate);
@@ -361,7 +361,7 @@ function begins(bytes: [u8]): i32[] {
 // fern-lint: allow cyclomatic-complexity
 function reservoir(): test.TestOutcome {
   // main_data_begin has 9 bits in MPEG-1 and 8 bits in MPEG-2.
-  for config in [[44100, 1, 64, 511], [44100, 2, 64, 511], [22050, 1, 32, 255], [22050, 2, 32, 255]] {
+  for config in [[44100, 1, 64, 511], [44100, 2, 64, 511], [22050, 1, 32, 255], [22050, 2, 32, 255], [11025, 1, 32, 255]] {
     let rate = config[0];
     let channels = config[1];
     let most = config[3];
@@ -443,7 +443,7 @@ function rejects(): test.TestOutcome {
       return test.fail("bitrate " + bitrate.to_string());
     }
   }
-  for rate in [8000, 11025, 12000, 96000] {
+  for rate in [7999, 32001, 96000] {
     if (!error_is(encoder.encode(input, rate, 2, encoder.default_options(), limits), pcm.Unsupported)) {
       return test.fail("sample rate " + rate.to_string());
     }
