@@ -817,12 +817,10 @@ pub function encode(image: pixels.Image, max_bytes: i32): Result[u8[], PngError]
   if (filtered_size > 16777216) {
     return Err(PngError.Limit);
   }
-  let raw: u8[] = [];
+  // Each zero-initialized row starts with filter type 0.
+  let raw = __alloc_u8(filtered_size);
   for y in 0..image.layout.height {
-    raw = raw.append(0);
-    for x in 0..row {
-      raw = raw.append(image.data[y * image.layout.stride + x]);
-    }
+    raw = __bytes_into(raw, y * (row + 1) + 1, image.data, y * image.layout.stride, row);
   }
   let compressed = deflate.deflate(raw);
   let checksum = deflate.adler32(raw);
