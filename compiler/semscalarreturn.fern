@@ -637,14 +637,15 @@ pub function area_read(f: ssasem.Func, insts: ssa.SInst[], area: i32, slot: i32,
   return Lanes { f: out.f, insts: out.insts, value: out.result };
 }
 
-// The parts that a variant payload goes to an area as: the fields of a record,
-// each a scalar or a reference that a lane can carry, or else the payload
-// itself. Empty when the payload cannot go to an area.
+// The parts that a variant payload goes to an area as: the fields of a record
+// or the elements of a tuple, each a scalar or a reference that a lane can
+// carry, or else the payload itself. Empty when the payload cannot go to an
+// area.
 pub function area_payload(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
   if (ssasem.is_scalar(t)) {
     return [t];
   }
-  let parts = area_parts(f, t);
+  let parts = payload_layout(f, t, []);
   if (parts.types.len() > 0) {
     return parts.types;
   }
@@ -688,17 +689,38 @@ pub function area_layout(f: ssasem.Func, t: typeinfo.Type, flatten: boolean[]): 
   if (at < 0 || ssasem.has_finalizer(f, t) || ssasem.holds_view(f, t)) {
     return AreaParts { types: [], outer: [], inner: [] };
   }
-  let fields = f.records.list[at].fields;
-  for field in fields {
-    if (area_fields(f, field.ty).len() == 0 && !ssasem.is_scalar(field.ty) && !lane_reference(f, field.ty)) {
+  let tys: typeinfo.Type[] = [];
+  for field in f.records.list[at].fields {
+    tys = tys.append(field.ty);
+  }
+  return layout_of(f, t, tys, flatten);
+}
+
+// The parts of a variant payload for an area: the parts of a record as
+// area_layout gives them, or the elements of a tuple, with an element that
+// is a record of area parts replaced by its fields where `flatten` names it.
+pub function payload_layout(f: ssasem.Func, t: typeinfo.Type, flatten: boolean[]): AreaParts {
+  if let typeinfo.TypeTuple(tup) = t {
+    if (ssasem.holds_view(f, t)) {
+      return AreaParts { types: [], outer: [], inner: [] };
+    }
+    return layout_of(f, t, tup.elements, flatten);
+  }
+  return area_layout(f, t, flatten);
+}
+
+// The area parts of `t`, whose fields or elements have the types `tys`.
+function layout_of(f: ssasem.Func, t: typeinfo.Type, tys: typeinfo.Type[], flatten: boolean[]): AreaParts {
+  for ft in tys {
+    if (area_fields(f, ft).len() == 0 && !ssasem.is_scalar(ft) && !lane_reference(f, ft)) {
       return AreaParts { types: [], outer: [], inner: [] };
     }
   }
   let types: typeinfo.Type[] = [];
   let outer: i32[] = [];
   let inner: i32[] = [];
-  for j in 0..fields.len() {
-    let ft = fields[j].ty;
+  for j in 0..tys.len() {
+    let ft = tys[j];
     let nested = area_fields(f, ft);
     let wanted = flatten.len() == 0 || j < flatten.len() && flatten[j];
     if (nested.len() > 0 && wanted && !semtypes.equal(ft, t)) {
@@ -720,13 +742,13 @@ pub function area_layout(f: ssasem.Func, t: typeinfo.Type, flatten: boolean[]): 
 // construction with no box to reuse. An update in place keeps its box, so
 // the area does not take such a field apart.
 pub function fresh_fields(f: ssasem.Func, t: typeinfo.Type, values: i32[]): boolean[] {
-  let at = semrecords.find(f.records, t);
   let out: boolean[] = [];
-  if (at < 0) {
+  let n = part_types(f, t).len();
+  if (n == 0) {
     return out;
   }
   let defs = ssa.inst_defs(f.graph);
-  for j in 0..f.records.list[at].fields.len() {
+  for j in 0..n {
     let fresh = values.len() > 0;
     for v in values {
       fresh = fresh && fresh_field(defs, v, j, 0);
@@ -749,7 +771,7 @@ function fresh_field(defs: ssa.SInst[], v: i32, j: i32, depth: i32): boolean {
     }
     return d.args.len() > 0;
   }
-  if (d.kind_tag != ssasem.record_new() || j >= d.args.len()) {
+  if (d.kind_tag != ssasem.record_new() && d.kind_tag != ssasem.tuple_new() || j >= d.args.len()) {
     return false;
   }
   let e = ssa.copy_source(defs, d.args[j]);
@@ -781,25 +803,50 @@ pub function nested_parts(flat: AreaParts): boolean {
   return false;
 }
 
-// area_part_read reads part `i` of record `v`, of type `t`.
+// The types of the fields of record `t` or of the elements of tuple `t`, or
+// empty.
+function part_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
+  if let typeinfo.TypeTuple(tup) = t {
+    return tup.elements;
+  }
+  let at = semrecords.find(f.records, t);
+  let out: typeinfo.Type[] = [];
+  if (at >= 0) {
+    for field in f.records.list[at].fields {
+      out = out.append(field.ty);
+    }
+  }
+  return out;
+}
+
+// The read of field or element `j` of `v`, a record or a tuple of type `t`.
+function outer_get(f: ssasem.Func, t: typeinfo.Type, x: i32, v: i32, j: i32): ssa.SInst {
+  if let typeinfo.TypeTuple(_) = t {
+    return ssa.SInst { ir_kind: 0, kind_tag: ssasem.tuple_get(), result: x, args: [v], imm: j, str: "", counted: false };
+  }
+  let field = f.records.list[semrecords.find(f.records, t)].fields[j];
+  return ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: x, args: [v], imm: j, str: field.name, counted: false };
+}
+
+// area_part_read reads part `i` of `v`, a record or a tuple of type `t`.
 pub function area_part_read(f: ssasem.Func, insts: ssa.SInst[], v: i32, t: typeinfo.Type, flat: AreaParts, i: i32): Lanes {
-  let field = f.records.list[semrecords.find(f.records, t)].fields[flat.outer[i]];
+  let ft = part_types(f, t)[flat.outer[i]];
   let x = f.values.len();
   if (flat.inner[i] < 0) {
-    return Lanes { f: value(f, flat.types[i]), insts: insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: x, args: [v], imm: flat.outer[i], str: field.name, counted: false }), value: x };
+    return Lanes { f: value(f, flat.types[i]), insts: insts.append(outer_get(f, t, x, v, flat.outer[i])), value: x };
   }
-  let inner = f.records.list[semrecords.find(f.records, field.ty)].fields[flat.inner[i]];
-  let g = value(value(f, field.ty), flat.types[i]);
-  let reads = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: x, args: [v], imm: flat.outer[i], str: field.name, counted: false });
+  let inner = f.records.list[semrecords.find(f.records, ft)].fields[flat.inner[i]];
+  let g = value(value(f, ft), flat.types[i]);
+  let reads = insts.append(outer_get(f, t, x, v, flat.outer[i]));
   return Lanes { f: g, insts: reads.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: x + 1, args: [x], imm: flat.inner[i], str: inner.name, counted: false }), value: x + 1 };
 }
 
-// area_part_build builds record `result`, of type `t`, from its parts `vals`, with
-// each nested record first.
+// area_part_build builds `result`, a record or a tuple of type `t`, from its
+// parts `vals`, with each nested record first.
 pub function area_part_build(f0: ssasem.Func, insts0: ssa.SInst[], t: typeinfo.Type, flat: AreaParts, vals: i32[], result: i32): Lanes {
   let f = f0;
   let insts = insts0;
-  let fields = f.records.list[semrecords.find(f.records, t)].fields;
+  let fields = part_types(f, t);
   let args: i32[] = [];
   for j in 0..fields.len() {
     let parts: i32[] = [];
@@ -813,18 +860,28 @@ pub function area_part_build(f0: ssasem.Func, insts0: ssa.SInst[], t: typeinfo.T
     }
     if (whole < 0) {
       whole = f.values.len();
-      f = value(f, fields[j].ty);
+      f = value(f, fields[j]);
       insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_new(), result: whole, args: parts, imm: 0, str: "", counted: false });
     }
     args = args.append(whole);
   }
-  return Lanes { f: f, insts: insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_new(), result: result, args: args, imm: 0, str: "", counted: false }), value: result };
+  let kind = ssasem.record_new();
+  if let typeinfo.TypeTuple(_) = t {
+    kind = ssasem.tuple_new();
+  }
+  return Lanes { f: f, insts: insts.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: 0, str: "", counted: false }), value: result };
 }
 
 // with_records_of gives `f` the record of `t` and of each record field of
 // `t` that the callee knows and `f` does not.
 pub function with_records_of(f0: ssasem.Func, callee: ssasem.Func, t: typeinfo.Type): ssasem.Func {
   let f = f0;
+  if let typeinfo.TypeTuple(tup) = t {
+    for e in tup.elements {
+      f = with_records_of(f, callee, e);
+    }
+    return f;
+  }
   let at = semrecords.find(callee.records, t);
   if (at < 0) {
     return f;

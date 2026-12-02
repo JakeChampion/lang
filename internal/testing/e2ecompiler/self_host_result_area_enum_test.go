@@ -203,3 +203,116 @@ function main(): i32 {
   return 0;
 }
 `
+
+// An enum result whose payload is a tuple goes to an area as the elements of
+// the tuple, and a record of scalars in the tuple that each return builds is
+// its fields there. Neither `step` nor `trio` takes a box. `walk` returns the
+// record of a loop, which the area keeps whole, so the test checks only its
+// values.
+func TestSelfHostResultAreaEnumTuple(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		t.Run(target, func(t *testing.T) {
+			src := filepath.Join(t.TempDir(), "main.fern")
+			if err := os.WriteFile(src, []byte(resultAreaEnumTupleMain), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			stderr, code := cli.exitOfFile(t, src, target, nil, "FERN_LEAKCHECK=1", "FERN_STRICT_IR=1")
+			if code != 0 {
+				t.Errorf("exit %d, want 0 (1: a wrong value, 2: a result took a box)\n%s", code, stderr)
+			}
+			if !strings.Contains(stderr, "live_bytes=0") {
+				t.Errorf("%q, want every block freed", stderr)
+			}
+		})
+	}
+}
+
+const resultAreaEnumTupleMain = `import "std/bench";
+
+struct Cur { at: i32, bit: i32 }
+enum Fault { Short, Bad(string) }
+
+@noinline function step(input: u8[], c: Cur, n: i32): Result[(Cur, u32), Fault] {
+  if (n < 0) {
+    return Err(Bad("n"));
+  }
+  if (c.at + 1 >= input.len()) {
+    return Err(Short);
+  }
+  let v = input[c.at] as u32 + n as u32;
+  return Ok((Cur { at: c.at + 1, bit: (c.bit + n) % 8 }, v));
+}
+
+@noinline function walk(input: u8[], c: Cur, n: i32): Result[(Cur, u32), Fault] {
+  let v = 0u32;
+  let used = 0;
+  while (used < n) {
+    v += input[c.at] as u32;
+    c = Cur { at: c.at + 1, bit: c.bit };
+    used += 1;
+  }
+  return Ok((c, v));
+}
+
+@noinline function trio(i: i32): Option[(i32, i64, boolean)] {
+  if (i % 3 == 0) {
+    return None;
+  }
+  return Some((i, i as i64 * 3i64, i % 2 == 0));
+}
+
+function main(): i32 {
+  let input: u8[] = [];
+  for i in 0..64 {
+    input = input.append(i as u8);
+  }
+  let t = 0i64;
+  let a0 = bench.alloc_count();
+  for i in 0..1000 {
+    match (step(input, Cur { at: i % 70, bit: 1 }, i % 5)) {
+      Ok((c, v)) => {
+        t += (c.at + c.bit) as i64 + v as i64;
+      },
+      Err(e) => {
+        if let Bad(m) = e {
+          t += m.len() as i64;
+        }
+        t += 2i64;
+      },
+    }
+  }
+  for i in 0..1000 {
+    match (trio(i)) {
+      Some((a, b, c)) => {
+        t += a as i64 + b;
+        if (c) {
+          t += 1i64;
+        }
+      },
+      None => {
+        t += 4i64;
+      },
+    }
+  }
+  let made = bench.alloc_count() - a0;
+  for i in 0..300 {
+    match (walk(input, Cur { at: i % 20, bit: 3 }, i % 4)) {
+      Ok((c, v)) => {
+        t += (c.at * 2 + c.bit) as i64 + v as i64;
+      },
+      Err(_) => {
+        t += 9i64;
+      },
+    }
+  }
+  print(t.to_string() + " " + made.to_string());
+  if (t != 1405375i64) {
+    return 1;
+  }
+  if (made != 0i64) {
+    return 2;
+  }
+  return 0;
+}
+`
