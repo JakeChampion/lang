@@ -1626,7 +1626,7 @@ function push_block_only(p: Printer, re: matcher.Matcher, h: usize, name: string
     let n = ln + __count_byte(slice_unchecked(m.text, 0, at), p.term);
     let col = at + 1;
     let start = at;
-    while (start < m.spans[k + 1] || start == at) {
+    while (start < m.spans[k + 1]) {
       let nl = __memchr(m.text, p.term, start);
       let end = if (nl < 0 || nl > m.spans[k + 1]) { m.spans[k + 1] } else { nl };
       push_prefix(p, h, name, n, col, lo + at, ":");
@@ -1644,6 +1644,11 @@ function push_block_vimgrep(p: Printer, re: matcher.Matcher, h: usize, name: str
   let k = 0;
   while (k < found.len()) {
     let start = line_start(s.text, found[k], s.term);
+    // A zero-width match at the start of a line overlaps no printed line.
+    if (p.replace == None && found[k] == start && found[k + 1] == start) {
+      k += 2;
+      continue;
+    }
     let end = line_end(s.text, start, s.text.len(), s.term);
     let n = ln + lines_in(s, lo, start);
     let w = shown(p, s, start, end, true);

@@ -377,6 +377,8 @@ func rgFlagCases() []rgCase {
 		"-U --json -N abc\\ndef ml.txt",
 		"--json --stats foo w.txt", "--json foo bom8.txt", "--json -j1 foo a.txt w.txt",
 		"-U abc\\ndef ml.txt", "-Un abc\\ndef ml.txt hw.txt", "-Uc abc\\ndef ml.txt", "-U --count-matches abc\\ndef ml.txt",
+		"-Uo (?m)^|abc\\ndef ml.txt", "-U --vimgrep (?m)^|abc\\ndef ml.txt",
+		"-Uo -r X (?m)^|abc\\ndef ml.txt", "-U --vimgrep \\b|abc\\ndef ml.txt",
 		"-Uno abc\\ndef ml.txt", "-Uno -b --column c\\nd ml.txt", "-Uno --column -r X c\\nd ml.txt",
 		"-Un --column abc\\ndef ml.txt", "-Un --vimgrep c\\nd ml.txt", "-Un -r X abc\\ndef ml.txt", "-Unv abc\\ndef ml.txt",
 		"-Uvc abc\\ndef ml.txt", "-Un -C1 abc\\ndef ml.txt", "-Un -m1 abc\\ndef ml.txt", "-U --json abc\\ndef ml.txt",
