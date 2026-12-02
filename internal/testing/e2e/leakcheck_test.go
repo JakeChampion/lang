@@ -272,10 +272,10 @@ func TestLeakCheckRetainedParamArm64(t *testing.T) {
 const resultThreadReclaimSrc = `struct Lx { src: string, i: i32 }
 struct TId { text: string }
 struct TEof {}
-type Tok = TId | TEof;
+enum Tok { TId(TId), TEof(TEof) }
 struct Res { lex: Lx, tok: Tok }
 function scan(l: Lx): Res {
-    let t: Tok = TId { text: slice_unchecked(l.src, l.i, l.i + 1) + "" };
+    let t: Tok = TId(TId { text: slice_unchecked(l.src, l.i, l.i + 1) + "" });
     return Res { lex: Lx { src: l.src, i: l.i + 1 }, tok: t };
 }
 function run(src: string): i32 {
@@ -330,10 +330,10 @@ const scalarThreadReclaimSrc = `struct Lx { src: string, i: i32, line: i32 }
 struct TId { text: string, line: i32 }
 struct TPunct { text: string, line: i32 }
 struct TEof { line: i32 }
-type Tok = TId | TPunct | TEof;
+enum Tok { TId(TId), TPunct(TPunct), TEof(TEof) }
 struct Res { lex: Lx, tok: Tok }
 function scan(l: Lx, start_line: i32): Res {
-    let t: Tok = TId { text: slice_unchecked(l.src, l.i, l.i + 1) + "", line: start_line };
+    let t: Tok = TId(TId { text: slice_unchecked(l.src, l.i, l.i + 1) + "", line: start_line });
     return Res { lex: Lx { src: l.src, i: l.i + 1, line: l.line + 1 }, tok: t };
 }
 function run(src: string): i32 {
@@ -342,7 +342,7 @@ function run(src: string): i32 {
     while (l.i < 8) {
         let start_line: i32 = l.line;
         if (l.src[l.i] == 46) {
-            out = out.append(TPunct { text: ".", line: start_line });
+            out = out.append(TPunct(TPunct { text: ".", line: start_line }));
             l = Lx { src: l.src, i: l.i + 1, line: l.line };
             continue;
         }

@@ -6,14 +6,14 @@ const staticBoxProgram = `struct P { x: i32, y: i32, on: boolean }
 struct TInt { width: i32, signed: boolean }
 struct TVoid {}
 struct TName { n: string }
-type Ty = TInt | TVoid | TName;
+enum Ty { TInt(TInt), TVoid(TVoid), TName(TName) }
 enum Shade { Dark, Light(i32), Mixed(i32, boolean) }
 struct Inst { kind: i32, args: i32[] }
 struct U { x: u32 }
 @noinline function origin(): P { return P { x: 0 - 3, y: 7, on: true }; }
-@noinline function t_int(): Ty { return TInt { width: 32, signed: true }; }
-@noinline function t_void(): Ty { return TVoid {}; }
-@noinline function named(): Ty { return TName { n: "q" }; }
+@noinline function t_int(): Ty { return TInt(TInt { width: 32, signed: true }); }
+@noinline function t_void(): Ty { return TVoid(TVoid {}); }
+@noinline function named(): Ty { return TName(TName { n: "q" }); }
 @noinline function mixed(): Shade { return Shade.Mixed(0 - 2, true); }
 @noinline function fresh(i: i32): P { return P { x: i, y: 1, on: false }; }
 @noinline function width(t: Ty): i32 {

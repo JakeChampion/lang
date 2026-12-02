@@ -1,3 +1,6 @@
+import "std/audio/mp2";
+import "std/audio/mp3/spectral";
+import "std/audio/pcm";
 import "std/test";
 import "aac_kernel_check" as ref;
 import "mp2_check";
@@ -19,6 +22,82 @@ pub function run(shard: i32): test.TestOutcome {
     };
     if let Err(e) = mp2_check.run(encoded, expected, vector.rate, vector.channels, vector.frames) {
       return test.fail(vector.name + ": " + e);
+    }
+    visited += 1;
+  }
+  return test.assert_true(visited > 0);
+}
+
+function bounded(frame: mp2.Frame, count: i32, limit: i32): boolean {
+  if (frame.channels < 1 || frame.channels > 2 || frame.frames != 1152 || frame.bytes_read < 1 || frame.bytes_read > limit || frame.samples[count] != 321.5f32) {
+    return false;
+  }
+  for sample in frame.samples[:1152 * frame.channels] {
+    if (!sample.is_finite()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function decoded_bounds(decoded: mp2.Decoded, limits: pcm.Limits): boolean {
+  if (decoded.channels < 1 || decoded.channels > 2 || decoded.samples.len() > limits.max_samples || decoded.samples.len() % (1152 * decoded.channels) != 0) {
+    return false;
+  }
+  for sample in decoded.samples {
+    if (!sample.is_finite()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Flip seeded bits of each stream of the shard, then decode the clean stream with the same decoder and workspace.
+pub function mutations(shard: i32): test.TestOutcome {
+  let vectors = mp2_vectors.vectors();
+  let state = mp2.decoder();
+  let work = mp2.workspace();
+  let visited = 0;
+  for i in 0..vectors.len() {
+    if (i % 4 != shard) {
+      continue;
+    }
+    let vector = vectors[i];
+    let Ok(encoded) = ref.unpack(vector.encoded) else {
+      return test.fail("encoded fixture");
+    };
+    let Ok(expected) = ref.unpack(vector.pcm) else {
+      return test.fail("PCM fixture");
+    };
+    let limits = pcm.Limits { max_input_bytes: encoded.len(), max_samples: vector.frames * vector.channels };
+    let seed = 7919u32 + encoded.len() as u32;
+    for flip in 0..8 {
+      seed = seed * 1664525u32 + 1013904223u32;
+      let at = (seed >> 8) as i32 % encoded.len();
+      let bytes = encoded.with(at, encoded[at] ^ 1u8 << (seed & 7u32) as u8);
+      if (flip % 2 == 0) {
+        let (next, scratch, result) = state.decode_frame_with(bytes, 0, spectral.zeros(2305).with(2304, 321.5f32), work, limits);
+        state = next;
+        work = scratch;
+        if let Ok(frame) = result {
+          if (!bounded(frame, 2304, bytes.len())) {
+            return test.fail(vector.name + ": mutated frame bounds at byte " + at.to_string());
+          }
+        }
+      } else if let Ok(decoded) = mp2.decode_raw(bytes, limits) {
+        if (!decoded_bounds(decoded, limits)) {
+          return test.fail(vector.name + ": mutated stream bounds at byte " + at.to_string());
+        }
+      }
+    }
+    let (next, scratch, result) = state.reset().decode_frame_with(encoded, 0, spectral.zeros(2305).with(2304, 321.5f32), work, pcm.default_limits());
+    state = next;
+    work = scratch;
+    let Ok(frame) = result else {
+      return test.fail(vector.name + ": clean frame after mutations");
+    };
+    if let Err(e) = mp2_check.samples(frame.samples, 1152 * vector.channels, expected, 0) {
+      return test.fail(vector.name + ": clean frame after mutations: " + e);
     }
     visited += 1;
   }

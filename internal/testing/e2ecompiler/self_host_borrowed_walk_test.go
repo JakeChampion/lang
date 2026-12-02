@@ -178,7 +178,7 @@ func TestSelfHostMethodWalkOfAKeptChainBorrows(t *testing.T) {
 const borrowedHoldingWalkProg = `struct Num { n: i32 }
 struct Text { s: string }
 struct Clo { s: Scope }
-type Val = Num | Text | Clo;
+enum Val { Num(Num), Text(Text), Clo(Clo) }
 
 struct Scope { outer: Option[Scope], names: string[], values: Val[] }
 
@@ -205,8 +205,8 @@ function num(v: Val): i32 {
 }
 
 function main(): i32 {
-  let g = Scope { outer: None, names: ["a", "b"], values: [Num { n: 1 }, Num { n: 2 }] };
-  let f = Scope { outer: Some(g), names: ["c"], values: [Num { n: 4 }] };
+  let g = Scope { outer: None, names: ["a", "b"], values: [Num(Num { n: 1 }), Num(Num { n: 2 })] };
+  let f = Scope { outer: Some(g), names: ["c"], values: [Num(Num { n: 4 })] };
   let sum = 0;
   for round in 0..3 {
     sum += probe(f, "a") + probe(f, "b");

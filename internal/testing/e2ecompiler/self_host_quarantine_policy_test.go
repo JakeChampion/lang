@@ -594,6 +594,31 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 					}
 				}
 			})
+			t.Run("atomic-after-free", func(t *testing.T) {
+				const waf = "fern-sanitizer: write-after-free (a quarantined block was written)"
+				const raf = "fern-sanitizer: use-after-free (a released block was read)"
+				for _, tc := range []struct{ op, report string }{
+					{"__atomic_load_acquire(p + 40)", raf},
+					{"__atomic_store_release(p + 40, 1i64)", waf},
+					{"__atomic_fetch_add(p + 40, 1i64)", waf},
+					{"__atomic_cas(p + 40, 0i64, 1i64)", waf},
+				} {
+					src := strings.Replace(quarantineBulkSrc, "BULK", tc.op, 1)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, tc.report) || r.stdout != "" {
+						t.Fatalf("%s: exit %d, want 124 with %q and no output\n%s%s", tc.op, r.code, tc.report, r.stdout, r.stderr)
+					}
+					plain := quarantineBuild(t, cli, qemu, target, src, nil)
+					if plain.code != 0 || strings.TrimSpace(plain.stdout) != "survived" {
+						t.Fatalf("%s, release build: exit %d, printed %q\n%s", tc.op, plain.code, plain.stdout, plain.stderr)
+					}
+				}
+				live := strings.Replace(quarantineBulkSrc, "BULK", "__atomic_store_release(q + 40, 5i64);\n    __atomic_fetch_add(q + 40, 1i64);\n    __atomic_cas(q + 40, 6i64, 7i64);\n    __atomic_load_acquire(q + 40)", 1)
+				r := quarantineBuild(t, cli, qemu, target, live, []string{"-sanitize"})
+				if r.code != 0 || strings.TrimSpace(r.stdout) != "survived" || strings.Contains(r.stderr, "fern-sanitizer") {
+					t.Fatalf("atomics on a live block: exit %d, want a clean run\n%s%s", r.code, r.stdout, r.stderr)
+				}
+			})
 			t.Run("read-after-free", func(t *testing.T) {
 				const report = "fern-sanitizer: use-after-free (a released block was read)"
 				for name, read := range quarantineReads {

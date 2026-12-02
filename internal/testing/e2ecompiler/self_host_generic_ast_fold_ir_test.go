@@ -14,7 +14,7 @@ var genericASTFoldIRCases = []struct {
 }{
 	{"generic-fold-top-level-visitor", `struct ENum { v: i32 }
 struct EAdd { left: Expr, right: Expr }
-type Expr = ENum | EAdd;
+enum Expr { ENum(ENum), EAdd(EAdd) }
 
 function fold_expr[T](e: Expr, acc: T, visit: (Expr, T) => T): T {
     acc = visit(e, acc);
@@ -31,12 +31,12 @@ function fold_expr[T](e: Expr, acc: T, visit: (Expr, T) => T): T {
 function count_node(e: Expr, acc: i32): i32 { return acc + 1i32; }
 
 function main(): i32 {
-    let e: Expr = EAdd { left: ENum { v: 1i32 }, right: EAdd { left: ENum { v: 2i32 }, right: ENum { v: 3i32 } } };
+    let e: Expr = EAdd(EAdd { left: ENum(ENum { v: 1i32 }), right: EAdd(EAdd { left: ENum(ENum { v: 2i32 }), right: ENum(ENum { v: 3i32 }) }) });
     return fold_expr(e, 0i32, count_node);
 }`, 5},
 	{"capturing-visitor-decides-the-answer", `struct ENum { v: i32 }
 struct EAdd { left: Expr, right: Expr }
-type Expr = ENum | EAdd;
+enum Expr { ENum(ENum), EAdd(EAdd) }
 
 function fold_expr[T](e: Expr, acc: T, visit: (Expr, T) => T): T {
     acc = visit(e, acc);
@@ -65,18 +65,18 @@ function count_over(e: Expr, want: i32): i32 {
 }
 
 function main(): i32 {
-    let e: Expr = EAdd { left: ENum { v: 1i32 }, right: EAdd { left: ENum { v: 5i32 }, right: ENum { v: 9i32 } } };
+    let e: Expr = EAdd(EAdd { left: ENum(ENum { v: 1i32 }), right: EAdd(EAdd { left: ENum(ENum { v: 5i32 }), right: ENum(ENum { v: 9i32 }) }) });
     return count_over(e, 0i32) * 10i32 + count_over(e, 5i32);
 }`, 31},
 	{"callback-through-mutual-recursion", `struct ENum { v: i32 }
 struct EIdent { name: string }
 struct ECall { callee: Expr, args: Expr[] }
 struct ELambda { body: Stmt[] }
-type Expr = ENum | EIdent | ECall | ELambda;
+enum Expr { ENum(ENum), EIdent(EIdent), ECall(ECall), ELambda(ELambda) }
 
 struct SExpr { value: Expr }
 struct SReturn { value: Expr }
-type Stmt = SExpr | SReturn;
+enum Stmt { SExpr(SExpr), SReturn(SReturn) }
 
 function fold_expr[T](e: Expr, acc: T, visit: (Expr, T) => T): T {
     acc = visit(e, acc);
@@ -138,16 +138,16 @@ function collect(body: Stmt[], want: string): string[] {
 }
 
 function main(): i32 {
-    let inner: Stmt[] = [SReturn { value: ECall { callee: EIdent { name: "open" }, args: [ENum { v: 1i32 }] } }];
+    let inner: Stmt[] = [SReturn(SReturn { value: ECall(ECall { callee: EIdent(EIdent { name: "open" }), args: [ENum(ENum { v: 1i32 })] }) })];
     let body: Stmt[] = [
-        SExpr { value: ECall { callee: EIdent { name: "open" }, args: [ECall { callee: EIdent { name: "read" }, args: [] }] } },
-        SExpr { value: ELambda { body: inner } }
+        SExpr(SExpr { value: ECall(ECall { callee: EIdent(EIdent { name: "open" }), args: [ECall(ECall { callee: EIdent(EIdent { name: "read" }), args: [] })] }) }),
+        SExpr(SExpr { value: ELambda(ELambda { body: inner }) })
     ];
     return collect(body, "open").len() * 10i32 + collect(body, "read").len();
 }`, 21},
 	{"struct-array-accumulator", `struct ENum { v: i32 }
 struct EAdd { left: Expr, right: Expr }
-type Expr = ENum | EAdd;
+enum Expr { ENum(ENum), EAdd(EAdd) }
 
 struct Hit { v: i32 }
 
@@ -179,7 +179,7 @@ function hits_over(e: Expr, want: i32): Hit[] {
 }
 
 function main(): i32 {
-    let e: Expr = EAdd { left: ENum { v: 2i32 }, right: EAdd { left: ENum { v: 7i32 }, right: ENum { v: 4i32 } } };
+    let e: Expr = EAdd(EAdd { left: ENum(ENum { v: 2i32 }), right: EAdd(EAdd { left: ENum(ENum { v: 7i32 }), right: ENum(ENum { v: 4i32 }) }) });
     let hs: Hit[] = hits_over(e, 3i32);
     let sum: i32 = 0;
     let i: i32 = 0;
@@ -190,7 +190,7 @@ function main(): i32 {
 	{"pruned-fold-descent-decides-the-answer", `struct ENum { v: i32 }
 struct EAdd { left: Expr, right: Expr }
 struct ELam { body: Expr }
-type Expr = ENum | EAdd | ELam;
+enum Expr { ENum(ENum), EAdd(EAdd), ELam(ELam) }
 
 function descend_all(e: Expr): boolean { return true; }
 
@@ -229,13 +229,13 @@ function sum_num(e: Expr, acc: i32): i32 {
 }
 
 function main(): i32 {
-    let e: Expr = EAdd { left: ENum { v: 3i32 }, right: ELam { body: ENum { v: 4i32 } } };
+    let e: Expr = EAdd(EAdd { left: ENum(ENum { v: 3i32 }), right: ELam(ELam { body: ENum(ENum { v: 4i32 }) }) });
     return fold_expr(e, 0i32, sum_num) * 10i32 + fold_expr_pruned(e, 0i32, sum_num, not_lambda);
 }`, 73},
 	{"prune-computes-its-own-subtree", `struct EIdent { name: string }
 struct EAdd { left: Expr, right: Expr }
 struct ELam { param: string, body: Expr }
-type Expr = EIdent | EAdd | ELam;
+enum Expr { EIdent(EIdent), EAdd(EAdd), ELam(ELam) }
 
 function descend_all(e: Expr): boolean { return true; }
 
@@ -288,15 +288,15 @@ function free_vars(e: Expr): string[] {
 }
 
 function main(): i32 {
-    let lam: Expr = ELam { param: "y", body: EAdd { left: EIdent { name: "x" }, right: EIdent { name: "y" } } };
-    let e: Expr = EAdd { left: EIdent { name: "z" }, right: lam };
+    let lam: Expr = ELam(ELam { param: "y", body: EAdd(EAdd { left: EIdent(EIdent { name: "x" }), right: EIdent(EIdent { name: "y" }) }) });
+    let e: Expr = EAdd(EAdd { left: EIdent(EIdent { name: "z" }), right: lam });
     let seed: string[] = [];
     return free_vars(e).len() * 10i32 + fold_expr(e, seed, free_of).len();
 }`, 24},
 	{"prune-with-a-capturing-visitor", `struct EIdent { name: string }
 struct EAdd { left: Expr, right: Expr }
 struct ELam { body: Expr }
-type Expr = EIdent | EAdd | ELam;
+enum Expr { EIdent(EIdent), EAdd(EAdd), ELam(ELam) }
 
 function descend_all(e: Expr): boolean { return true; }
 
@@ -355,13 +355,13 @@ function count_named_all(e: Expr, want: string): i32 {
 }
 
 function main(): i32 {
-    let e: Expr = EAdd { left: EIdent { name: "x" }, right: EAdd { left: EIdent { name: "x" }, right: ELam { body: EIdent { name: "y" } } } };
+    let e: Expr = EAdd(EAdd { left: EIdent(EIdent { name: "x" }), right: EAdd(EAdd { left: EIdent(EIdent { name: "x" }), right: ELam(ELam { body: EIdent(EIdent { name: "y" }) }) }) });
     return count_named(e, "x") * 10i32 + count_named_all(e, "y") * 3i32 + count_named(e, "y");
 }`, 23},
 	{"three-instantiations-sharing-a-binding-name", `struct ENum { v: i32 }
 struct EStr { s: string }
 struct EAdd { left: Expr, right: Expr }
-type Expr = ENum | EStr | EAdd;
+enum Expr { ENum(ENum), EStr(EStr), EAdd(EAdd) }
 
 struct Hit { v: i32 }
 
@@ -404,7 +404,7 @@ function hit_of(e: Expr, acc: Hit[]): Hit[] {
 }
 
 function main(): i32 {
-    let e: Expr = EAdd { left: ENum { v: 5i32 }, right: EStr { s: "a" } };
+    let e: Expr = EAdd(EAdd { left: ENum(ENum { v: 5i32 }), right: EStr(EStr { s: "a" }) });
     let s0: string[] = [];
     let h0: Hit[] = [];
     let ns: string[] = fold_expr(e, s0, name_of);
@@ -416,12 +416,12 @@ function main(): i32 {
 struct EIdent { name: string }
 struct EAdd { left: Expr, right: Expr }
 struct ELambda { body: Stmt[] }
-type Expr = ENum | EIdent | EAdd | ELambda;
+enum Expr { ENum(ENum), EIdent(EIdent), EAdd(EAdd), ELambda(ELambda) }
 
 struct SVar { name: string, init: Expr }
 struct SExpr { value: Expr }
 struct SAssign { target: string, value: Expr }
-type Stmt = SVar | SExpr | SAssign;
+enum Stmt { SVar(SVar), SExpr(SExpr), SAssign(SAssign) }
 
 function descend_all(e: Expr): boolean { return true; }
 function descend_none(e: Expr): boolean { return false; }
@@ -503,22 +503,22 @@ function binders(body: Stmt[], into_lambdas: boolean): string[] {
 }
 
 function main(): i32 {
-    let inner: Stmt[] = [SVar { name: "q", init: EIdent { name: "w" } }];
+    let inner: Stmt[] = [SVar(SVar { name: "q", init: EIdent(EIdent { name: "w" }) })];
     let body: Stmt[] = [
-        SVar { name: "x", init: ENum { v: 1i32 } },
-        SAssign { target: "y", value: EAdd { left: EIdent { name: "x" }, right: EIdent { name: "z" } } },
-        SExpr { value: ELambda { body: inner } }
+        SVar(SVar { name: "x", init: ENum(ENum { v: 1i32 }) }),
+        SAssign(SAssign { target: "y", value: EAdd(EAdd { left: EIdent(EIdent { name: "x" }), right: EIdent(EIdent { name: "z" }) }) }),
+        SExpr(SExpr { value: ELambda(ELambda { body: inner }) })
     ];
     return reads(body).len() * 20i32 + binders(body, true).len() * 5i32 + binders(body, false).len();
 }`, 91},
 	{"no-op-stmt-visitor-through-the-generic-wrappers", `struct ENum { v: i32 }
 struct EIdent { name: string }
 struct EAdd { left: Expr, right: Expr }
-type Expr = ENum | EIdent | EAdd;
+enum Expr { ENum(ENum), EIdent(EIdent), EAdd(EAdd) }
 
 struct SExpr { value: Expr }
 struct SRet { value: Expr }
-type Stmt = SExpr | SRet;
+enum Stmt { SExpr(SExpr), SRet(SRet) }
 
 struct Hit { v: i32 }
 
@@ -566,7 +566,7 @@ function hit_of(e: Expr, acc: Hit[]): Hit[] {
 }
 
 function main(): i32 {
-    let st: Stmt = SRet { value: EAdd { left: EIdent { name: "a" }, right: EAdd { left: ENum { v: 2i32 }, right: ENum { v: 3i32 } } } };
+    let st: Stmt = SRet(SRet { value: EAdd(EAdd { left: EIdent(EIdent { name: "a" }), right: EAdd(EAdd { left: ENum(ENum { v: 2i32 }), right: ENum(ENum { v: 3i32 }) }) }) });
     let seed_names: string[] = [];
     let seed_hits: Hit[] = [];
     let nodes: i32 = fold_stmt(st, 0i32, count_node);
