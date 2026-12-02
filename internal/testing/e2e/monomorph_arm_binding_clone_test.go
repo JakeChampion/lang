@@ -8,7 +8,7 @@ import (
 
 const armBindingCloneShapes = `struct Slice { arr: i32 }
 struct Lit { has_base: boolean }
-type E = Slice | Lit;
+enum E { Slice(Slice), Lit(Lit) }
 
 function fold[T](e: E, acc: T, visit: (E, T) => T): T {
     acc = visit(e, acc);
@@ -26,7 +26,7 @@ function bump(e: E, acc: i32): i32 { return acc + 1i32; }
 function tag(e: E, acc: string[]): string[] { return acc.append("t"); }
 
 function main(): i32 {
-    let e: E = Lit { has_base: true };
+    let e: E = Lit(Lit { has_base: true });
     let n: i32 = fold(e, 0i32, bump);
     let seed: string[] = [];
     let ss: string[] = fold(e, seed, tag);
@@ -36,7 +36,7 @@ function main(): i32 {
 
 const armBindingCloneSameShape = `struct Lo { v: i32 }
 struct Hi { v: i32 }
-type E = Lo | Hi;
+enum E { Lo(Lo), Hi(Hi) }
 
 function fold[T](e: E, acc: T, visit: (E, T) => T): T {
     match (e) {
@@ -50,8 +50,8 @@ function bump(e: E, acc: i32): i32 { return acc + 1i32; }
 function tag(e: E, acc: string[]): string[] { return acc.append("t"); }
 
 function main(): i32 {
-    let lo: E = Lo { v: 1i32 };
-    let hi: E = Hi { v: 200i32 };
+    let lo: E = Lo(Lo { v: 1i32 });
+    let hi: E = Hi(Hi { v: 200i32 });
     let n: i32 = fold(lo, 0i32, bump) + fold(hi, 0i32, bump);
     let seed: string[] = [];
     let ss: string[] = fold(hi, seed, tag);

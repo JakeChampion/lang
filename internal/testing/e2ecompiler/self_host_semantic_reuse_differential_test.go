@@ -49,7 +49,7 @@ function main(): i32 {
 
 	{"cross-type", `struct Mote { text: string, k: i32 }
 struct Glyph { xs: i32[], k: i32 }
-type Sigil = Mote | Glyph;
+enum Sigil { Mote(Mote), Glyph(Glyph) }
 struct Trio { a: string, b: i32[], c: i32 }
 function sigil_code(g: Sigil): i32 {
     match (g) {
@@ -61,12 +61,12 @@ function sigil_code(g: Sigil): i32 {
 function cross_step(seed: i32): Sigil {
     let a: Mote = Mote { text: "nn", k: seed };
     let s: i32 = a.k + a.text.len();
-    return Glyph { xs: [s, s + 1], k: s };
+    return Glyph(Glyph { xs: [s, s + 1], k: s });
 }
 function cross_back(seed: i32): Sigil {
     let a: Glyph = Glyph { xs: [seed], k: seed };
     let s: i32 = a.k + a.xs[0];
-    return Mote { text: "mm", k: s };
+    return Mote(Mote { text: "mm", k: s });
 }
 function cross_wide(n: i32): i32 {
     let p: Mote = Mote { text: "pp", k: n };
