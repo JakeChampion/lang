@@ -14909,7 +14909,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		seeded := map[string]bool{}
 		if len(sd.TypeParams) > 0 {
 			sub = make(map[string]ast.Type, len(sd.TypeParams))
-			if et, ok := c.memberExpected(c.expectedType, sd.Name).(ast.StructType); ok && et.Name == sd.Name && len(et.Args) == len(sd.TypeParams) {
+			if et, ok := c.expectedType.(ast.StructType); ok && et.Name == sd.Name && len(et.Args) == len(sd.TypeParams) {
 				seedScope := c.typeParamsInScope()
 				for i, tp := range sd.TypeParams {
 					if _, escaped := paramTypeNotIn(et.Args[i], seedScope); escaped {
@@ -15228,33 +15228,6 @@ func (c *checker) requireInteger(p ast.Position, t ast.Type, op string) {
 func isRuntimeGenericStruct(name string) bool {
 	// Map uses one struct and helper set across all (K, V) via a
 	return name == "Map" || name == "Cell"
-}
-
-// memberExpected is the type a struct literal of name takes from an expected
-// enum instance with a variant that wraps that struct: P[string] for
-// `P { ... }` where a U[string] is expected and `enum U[T] { P(P[T]), Q(Q) }`.
-func (c *checker) memberExpected(expected ast.Type, name string) ast.Type {
-	et, ok := expected.(ast.EnumType)
-	if !ok {
-		return expected
-	}
-	ed := c.info.Enums[et.Name]
-	if ed == nil || len(ed.TypeParams) != len(et.Args) {
-		return expected
-	}
-	for _, v := range ed.Variants {
-		if v.Name != name || len(v.Payloads) != 1 {
-			continue
-		}
-		if st, ok := v.Payloads[0].(ast.StructType); ok && st.Name == name {
-			sub := make(map[string]ast.Type, len(et.Args))
-			for i, p := range ed.TypeParams {
-				sub[p] = et.Args[i]
-			}
-			return substituteType(st, sub)
-		}
-	}
-	return expected
 }
 
 func (c *checker) stampStructTypeArgs(e ast.Expr, dst ast.Type) {
