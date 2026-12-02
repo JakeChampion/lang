@@ -2031,7 +2031,7 @@ function param_read_apart(funcs: ssasem.Func[], ix: util.NameIndex, split: boole
   if (ins.kind_tag == ssa.PHI || ins.kind_tag == ssasem.tuple_new() && semscalarreturn.area_enum(f, f.result)) {
     // A record with a counted part stays whole: a loop can update its box in place.
     let t = f.params[ins.args[pos]];
-    return semscalarreturn.option_payload(f, t).len() == 0 && !counts_a_part(semscalarreturn.param_parts(f, t)) && joined_apart(f, ins.result);
+    return semscalarreturn.option_payload(f, t).len() == 0 && !counts_a_part(semscalarreturn.param_parts(f, t)) && joined_apart(funcs, ix, split, f, ins.result);
   }
   if (ins.kind_tag != ssasem.call()) {
     return false;
@@ -2041,10 +2041,10 @@ function param_read_apart(funcs: ssasem.Func[], ix: util.NameIndex, split: boole
 }
 
 // True when phi `v` and each value that it reaches through phis and
-// constructions are only read apart, or returned in a result that the return
-// takes apart. A split parameter that such a phi takes is built again from
+// constructions are only read apart, handed to a split parameter, or returned
+// in a result that the return takes apart. A split parameter that such a phi takes is built again from
 // its parts at the entry, and that construction is fresh, so no box is made.
-function joined_apart(f: ssasem.Func, v: i32): boolean {
+function joined_apart(funcs: ssasem.Func[], ix: util.NameIndex, split: boolean[][], f: ssasem.Func, v: i32): boolean {
   let seen = __alloc_bool(f.graph.nvals).with(v, true);
   let work = [v];
   let rets = semscalarreturn.returned_values(f);
@@ -2052,7 +2052,7 @@ function joined_apart(f: ssasem.Func, v: i32): boolean {
   while (work.len() > 0) {
     let next: i32[] = [];
     for w in work {
-      let Some(joined) = joins_of(f, w) else {
+      let Some(joined) = joins_of(funcs, ix, split, f, w) else {
         return false;
       };
       for r in joined {
@@ -2070,14 +2070,14 @@ function joined_apart(f: ssasem.Func, v: i32): boolean {
 
 // The phis and constructions that take `v`, or nothing when another
 // instruction or a branch uses it whole.
-function joins_of(f: ssasem.Func, v: i32): Option[i32[]] {
+function joins_of(funcs: ssasem.Func[], ix: util.NameIndex, split: boolean[][], f: ssasem.Func, v: i32): Option[i32[]] {
   let out: i32[] = [];
   for b in f.graph.blocks {
     if (b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == v) {
       return None;
     }
     for ins in b.insts {
-      if (!util.has_i32(ins.args, v) || reads_apart(ins.kind_tag) && ins.args.len() == 1) {
+      if (!util.has_i32(ins.args, v) || reads_apart(ins.kind_tag) && ins.args.len() == 1 || split_argument(funcs, ix, split, f, ins, v)) {
         continue;
       }
       let k = ins.kind_tag;
@@ -2089,6 +2089,23 @@ function joins_of(f: ssasem.Func, v: i32): Option[i32[]] {
     }
   }
   return Some(out);
+}
+
+// True when call `ins` hands `v` only to parameters of its callee that split.
+function split_argument(funcs: ssasem.Func[], ix: util.NameIndex, split: boolean[][], f: ssasem.Func, ins: ssa.SInst, v: i32): boolean {
+  let at = -1;
+  if (ins.kind_tag == ssasem.call()) {
+    at = ix.find(ins.str);
+  }
+  if (at < 0) {
+    return false;
+  }
+  for pos in 0..ins.args.len() {
+    if (ins.args[pos] == v && !(pos < split[at].len() && split[at][pos] && semtypes.equal(funcs[at].params[pos], f.values[v]))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // A result whose return carries each record of scalars as its fields. A
