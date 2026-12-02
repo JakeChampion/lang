@@ -1,0 +1,27 @@
+// The loop sets `s` from a literal based on `c`, and then reads `c` again.
+// Thus the literal does not take `c`, and `s` cannot go to an `own` parameter.
+struct S { r: Reader, open: boolean, n: i32 }
+
+function close_it(own s: S): S {
+  let out = S { ...s, r: stdin(), open: false };
+  if (s.open) {
+    s.r.close();
+  }
+  return out;
+}
+
+function f(own s0: S): S {
+  let s = S { ...s0, n: 1 };
+  while (s.n < 3) {
+    let k = s.n;
+    let c = close_it(s);
+    s = S { ...c, n: k + 1 };
+    let m = c.n;
+  }
+  return s;
+}
+
+function main(): i32 {
+  let s = f(S { r: stdin(), open: false, n: 0 });
+  return s.n;
+}

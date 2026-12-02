@@ -1,0 +1,23 @@
+// The loop sets `s` from a literal based on the borrowed parameter `b`. Thus
+// `s` can hold the reader of `b`, and it cannot go to an `own` parameter.
+struct S { r: Reader, open: boolean, n: i32 }
+
+function close_it(own s: S): S {
+  return S { ...s, open: false };
+}
+
+function f(own s0: S, b: S): S {
+  let s = S { ...s0, n: 1 };
+  while (s.n < 3) {
+    let k = s.n;
+    let c = close_it(s);
+    s = S { ...b, n: k + 1 };
+  }
+  return s;
+}
+
+function main(): i32 {
+  let b = S { r: stdin(), open: false, n: 0 };
+  let s = f(S { r: stdin(), open: false, n: 0 }, b);
+  return s.n;
+}
