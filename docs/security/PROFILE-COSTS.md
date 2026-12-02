@@ -108,7 +108,7 @@ The percentage is the change against `safe`.
 | `diagnostic` | yes | yes | yes | yes | yes | check-only, exit 2 |
 | `minimal` | yes | yes | yes | yes | yes | check-only, exit 2 |
 
-`TestSelfHostProfiles` pins the refusal of `hardened` on wasm32-wasi. The refusal message names the two targets that accept it.
+`TestSelfHostProfiles` pins the refusal of `hardened` on wasm32-wasi. wasm32-wasi accepts `-harden` but refuses `-pie`, so the message is the `-pie` refusal.
 
 ## Limits
 

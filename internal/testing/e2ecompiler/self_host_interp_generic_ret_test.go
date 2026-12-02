@@ -79,3 +79,61 @@ func TestSelfHostInterpGenericRet(t *testing.T) {
 		t.Fatalf("x86-64 output:\n%s\nwant:\n%s", native, interpGenericRetWant)
 	}
 }
+
+// A local takes the result type of a generic method. The interpreter keeps
+// that type for each method name and receiver type, so the second turn of the
+// loop reads it. Two receivers with a method of the same name each keep
+// their own result, and a u8 result must wrap.
+const interpGenericMethodRetProg = `
+struct Pair[A, B] { a: A, b: B }
+struct Box[T] { v: T }
+
+function (p: Pair[A, B]) swap(): Pair[B, A] { return Pair[B, A] { a: p.b, b: p.a }; }
+
+function (p: Pair[A, B]) first(): A { return p.a; }
+
+function (b: Box[T]) first(): T { return b.v; }
+
+function main(): i32 {
+  for i in 0..3 {
+    let p = Pair[i32, u8] { a: 1000 + i, b: (250 + i) as u8 };
+    let q = p.swap();
+    let x = q.first();
+    print(x + (10 as u8));
+    let r = q.swap();
+    let z = r.first();
+    print(z + 10);
+    let bx = Box[u8] { v: (254 + i) as u8 };
+    let w = bx.first();
+    print(w + (1 as u8));
+    let bi = Box[i64] { v: 254 + i as i64 };
+    let wi = bi.first();
+    print(wi + 1);
+  }
+  return 0;
+}
+`
+
+const interpGenericMethodRetWant = "4\n1010\n255\n255\n5\n1011\n0\n256\n6\n1012\n1\n257\n"
+
+func TestSelfHostInterpGenericMethodRet(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(interpGenericMethodRetProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runX86_64Bin(cli.runner, cli.bin, "-interp", src, cli.stdlib).CombinedOutput()
+	if err != nil {
+		t.Fatalf("interp: %v\n%s", err, out)
+	}
+	if string(out) != interpGenericMethodRetWant {
+		t.Fatalf("interp output:\n%s\nwant:\n%s", out, interpGenericMethodRetWant)
+	}
+	native, err := runX86_64Bin(cli.runner, cli.x86Binary(t, src)).Output()
+	if err != nil {
+		t.Fatalf("x86-64: %v", err)
+	}
+	if string(native) != interpGenericMethodRetWant {
+		t.Fatalf("x86-64 output:\n%s\nwant:\n%s", native, interpGenericMethodRetWant)
+	}
+}
