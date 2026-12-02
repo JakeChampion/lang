@@ -873,6 +873,13 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", missingBase)
 	// With s0 as the base, the checkout lacks just the right side, s2.
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", rightMerge)
+	for _, contents := range []string{"", "\n# no alternate object store\n\n# last comment"} {
+		g.write("module/.git/objects/info/alternates", contents)
+		gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", rightMerge)
+	}
+	if err := os.Remove(filepath.Join(dir, "module", ".git", "objects", "info", "alternates")); err != nil {
+		t.Fatal(err)
+	}
 	// A gitlink can also name an available object of the wrong type.
 	for _, object := range []string{"HEAD:file.txt", "HEAD^{tree}"} {
 		hash := g.git("rev-parse", object)
