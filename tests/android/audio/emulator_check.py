@@ -39,6 +39,8 @@ LINES = (
     re.compile(r"audiotest: capture stream format channels 1 sample_format 1$", re.MULTILINE),
     re.compile(r"audiotest: playback stream format channels 1 sample_format 1$", re.MULTILINE),
     re.compile(r"audiotest: music stream format channels 2 sample_format 1$", re.MULTILINE),
+    *(re.compile(rf"audiotest: {name} device id (?:unavailable|[1-9]\d*)$", re.MULTILINE)
+      for name in ("capture", "playback", "music", "music after flush", "buffered")),
     TIMESTAMP,
     MUSIC_TIMESTAMP,
     re.compile(r"audiotest: playback pending frames (?:unavailable|\d+)$", re.MULTILINE),
