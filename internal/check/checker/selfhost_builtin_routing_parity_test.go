@@ -27,9 +27,11 @@ func TestSelfHostRoutesEveryNativeBuiltin(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", f, err)
 		}
-		for _, m := range regexp.MustCompile(`"([A-Za-z_][A-Za-z0-9_]*)"`).FindAllStringSubmatch(stripLineComments(string(b)), -1) {
+		src := stripLineComments(string(b))
+		for _, m := range regexp.MustCompile(`"([A-Za-z_][A-Za-z0-9_]*)"`).FindAllStringSubmatch(src, -1) {
 			routed[m[1]] = true
 		}
+		addLaneBuiltins(t, src, routed)
 	}
 	// Default display builtins route to ordinary private runtime functions.
 	// Parse their actual bodies so a missing definition fails this gate.

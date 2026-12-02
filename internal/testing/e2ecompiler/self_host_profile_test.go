@@ -207,7 +207,7 @@ func TestSelfHostProfiles(t *testing.T) {
 		if _, errout, code := fern("-profile", "bogus", "-target", "x86-64-linux", "-o", filepath.Join(dir, "x"), src, cli.stdlib); code != 2 || !strings.Contains(errout, "fern: -profile takes safe, hardened, diagnostic or minimal (got \"bogus\")") {
 			t.Errorf("a bad profile: exit %d, stderr %q", code, errout)
 		}
-		if _, errout, code := fern("-profile", "hardened", "-target", "wasm32-wasi", "-o", filepath.Join(dir, "x.wasm"), src, cli.stdlib); code != 2 || !strings.Contains(errout, "-harden is only supported") {
+		if _, errout, code := fern("-profile", "hardened", "-target", "wasm32-wasi", "-o", filepath.Join(dir, "x.wasm"), src, cli.stdlib); code != 2 || !strings.Contains(errout, "-pie is only supported") {
 			t.Errorf("a hardened wasm build: exit %d, stderr %q", code, errout)
 		}
 		if out, errout, code := fern("-manifest", src); code != 1 || !strings.Contains(errout, "no build manifest in") || out != "" {

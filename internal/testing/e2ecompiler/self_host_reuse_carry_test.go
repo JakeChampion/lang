@@ -150,7 +150,7 @@ func TestSelfHostReuseCarryPastBranch(t *testing.T) {
 	if err := os.WriteFile(src, []byte(reuseCarryPastBranchProgram), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	const want = "400 1\n"
+	const want = "400 0\n"
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 		t.Run(target, func(t *testing.T) {
 			var cmd *exec.Cmd

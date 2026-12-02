@@ -22,7 +22,7 @@ var bindStmtParityCases = []bindStmtParityCase{
 		name: "let forms",
 		src: `struct P { x: i32, y: string }
 struct G { v: i32 }
-type Shape = P | G;
+enum Shape { P(P), G(G) }
 function mk(): P { return P { x: 1, y: "a" }; }
 function main(): i32 {
   let inferred = 41;
@@ -34,7 +34,7 @@ function main(): i32 {
   let arr: i32[] = [1, 2, 3];
   let arr2: string[][] = [];
   let p: P = mk();
-  let u: Shape = mk();
+  let u: Shape = P(mk());
   let m: Map[string, i32] = {};
   let tup: (i32, string) = (1, "a");
   let fnv: fn = (z: i32): i32 => { return z; };
@@ -111,9 +111,9 @@ function main(): i32 { return top + topInferred + ta + tb; }`,
 		name: "match arms",
 		src: `struct P { x: i32 }
 struct Q { r: string }
-type Shape = P | Q;
+enum Shape { P(P), Q(Q) }
 function main(): i32 {
-  let sh: Shape = P { x: 2 };
+  let sh: Shape = P(P { x: 2 });
   let n: i32 = 0;
   match (sh) {
     P(pp) => { let mv: i32 = pp.x; n = n + mv; },

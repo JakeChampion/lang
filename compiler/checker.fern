@@ -562,26 +562,6 @@ function is_f64_primitive(name: string): boolean {
   return false;
 }
 
-function is_lane_builtin(name: string): boolean {
-  let names: string[] = [
-    "__f64x2_swap_halves", "__f64x2_reverse", "__f64x2_zip_lo", "__f64x2_zip_hi", "__f64x2_splat", "__f64x2_of", "__f64x2_lane_bits", "__f64x2_lane", "__f64x2_bitmask", "__f64x2_mul_add", "__f64x2_sqrt",
-    "__f64x2_abs", "__f64x2_floor", "__f64x2_round", "__f64x2_min", "__f64x2_max",
-    "__f64x2_lt", "__f64x2_ne", "__f64x2_select", "__f64x2_load", "__f64x2_with", "__f64x2_load_bytes", "__f64x2_with_bytes", "__f64x2_store", "__f64x2_load_ptr", "__f64x2_load_f32_ptr",
-    "__f32x4_swap_halves", "__f32x4_reverse", "__f32x4_zip_lo", "__f32x4_zip_hi", "__f32x4_splat", "__f32x4_of", "__f32x4_lane_bits", "__f32x4_lane", "__f32x4_bitmask", "__f32x4_mul_add", "__f32x4_sqrt",
-    "__f32x4_abs", "__f32x4_floor", "__f32x4_round", "__f32x4_min", "__f32x4_max",
-    "__f32x4_lt", "__f32x4_ne", "__f32x4_select", "__f32x4_load", "__f32x4_with", "__f32x4_load_bytes", "__f32x4_with_bytes", "__f32x4_store", "__f32x4_load_ptr", "__f32x4_pack",
-    "__u8x16_splat", "__u8x16_of", "__u8x16_lane", "__u8x16_bitmask", "__u8x16_min", "__u8x16_max", "__u8x16_eq", "__u8x16_ne", "__u8x16_lt", "__u8x16_and", "__u8x16_or", "__u8x16_xor", "__u8x16_select", "__u8x16_load", "__u8x16_load_view", "__u8x16_with", "__u8x16_load_ptr", "__u8x16_store", "__u8x16_shl", "__u8x16_shr", "__u8x16_add_sat", "__u8x16_sub_sat", "__u8x16_avg", "__u8x16_widen_lo", "__u8x16_widen_hi", "__u8x16_swizzle",
-    "__i8x16_splat", "__i8x16_of", "__i8x16_lane", "__i8x16_bitmask", "__i8x16_min", "__i8x16_max", "__i8x16_eq", "__i8x16_ne", "__i8x16_lt", "__i8x16_and", "__i8x16_or", "__i8x16_xor", "__i8x16_select", "__i8x16_load", "__i8x16_load_view", "__i8x16_with", "__i8x16_load_ptr", "__i8x16_store", "__i8x16_shl", "__i8x16_shr", "__i8x16_add_sat", "__i8x16_sub_sat", "__i8x16_abs", "__i8x16_widen_lo", "__i8x16_widen_hi",
-    "__u16x8_splat", "__u16x8_of", "__u16x8_lane", "__u16x8_bitmask", "__u16x8_min", "__u16x8_max", "__u16x8_eq", "__u16x8_ne", "__u16x8_lt", "__u16x8_and", "__u16x8_or", "__u16x8_xor", "__u16x8_select", "__u16x8_load", "__u16x8_load_view", "__u16x8_with", "__u16x8_load_ptr", "__u16x8_store", "__u16x8_shl", "__u16x8_shr", "__u16x8_add_sat", "__u16x8_sub_sat", "__u16x8_avg", "__u16x8_widen_lo", "__u16x8_widen_hi", "__u16x8_narrow",
-    "__i16x8_splat", "__i16x8_of", "__i16x8_lane", "__i16x8_bitmask", "__i16x8_min", "__i16x8_max", "__i16x8_eq", "__i16x8_ne", "__i16x8_lt", "__i16x8_and", "__i16x8_or", "__i16x8_xor", "__i16x8_select", "__i16x8_load", "__i16x8_load_view", "__i16x8_with", "__i16x8_load_ptr", "__i16x8_store", "__i16x8_shl", "__i16x8_shr", "__i16x8_add_sat", "__i16x8_sub_sat", "__i16x8_abs", "__i16x8_widen_lo", "__i16x8_widen_hi", "__i16x8_narrow", "__i16x8_narrow_u",
-    "__u32x4_splat", "__u32x4_of", "__u32x4_lane", "__u32x4_bitmask", "__u32x4_min", "__u32x4_max", "__u32x4_eq", "__u32x4_ne", "__u32x4_lt", "__u32x4_and", "__u32x4_or", "__u32x4_xor", "__u32x4_select", "__u32x4_load", "__u32x4_load_view", "__u32x4_with", "__u32x4_load_ptr", "__u32x4_store", "__u32x4_shl", "__u32x4_shr", "__u32x4_narrow",
-    "__i32x4_splat", "__i32x4_of", "__i32x4_lane", "__i32x4_bitmask", "__i32x4_min", "__i32x4_max", "__i32x4_eq", "__i32x4_ne", "__i32x4_lt", "__i32x4_and", "__i32x4_or", "__i32x4_xor", "__i32x4_select", "__i32x4_load", "__i32x4_load_view", "__i32x4_with", "__i32x4_load_ptr", "__i32x4_store", "__i32x4_shl", "__i32x4_shr", "__i32x4_abs", "__i32x4_narrow", "__i32x4_narrow_u",
-    "__u64x2_splat", "__u64x2_of", "__u64x2_lane", "__u64x2_bitmask", "__u64x2_eq", "__u64x2_ne", "__u64x2_lt", "__u64x2_and", "__u64x2_or", "__u64x2_xor", "__u64x2_select", "__u64x2_load", "__u64x2_load_view", "__u64x2_with", "__u64x2_load_ptr", "__u64x2_store", "__u64x2_shl", "__u64x2_shr",
-    "__i64x2_splat", "__i64x2_of", "__i64x2_lane", "__i64x2_bitmask", "__i64x2_eq", "__i64x2_ne", "__i64x2_lt", "__i64x2_and", "__i64x2_or", "__i64x2_xor", "__i64x2_select", "__i64x2_load", "__i64x2_load_view", "__i64x2_with", "__i64x2_load_ptr", "__i64x2_store", "__i64x2_shl", "__i64x2_shr",
-  ];
-  return typeinfo.lane_builtin_width(name) > 0 && util.has_str(names, name);
-}
-
 function is_bit_count(name: string): boolean {
   let names: string[] = ["__clz32", "__ctz32", "__popcount32", "__clz64", "__ctz64", "__popcount64"];
   for n in names {
@@ -610,7 +590,7 @@ function intrinsic_result(name: string, argc: i32, t: SigTable): typeinfo.Type {
   if (argc == 3 && name == "__fma_f32") {
     return typeinfo.t_f32();
   }
-  if (is_lane_builtin(name) && argc == typeinfo.lane_builtin_params(name).len()) {
+  if (typeinfo.is_lane_builtin(name) && argc == typeinfo.lane_builtin_params(name).len()) {
     return typeinfo.lane_builtin_result(name);
   }
   return intrinsic_result_part_1(name, argc, t);
@@ -932,7 +912,7 @@ function intrinsic_params(name: string, t: SigTable): (typeinfo.Type[], boolean)
   if (name == "__fma_f32") {
     return ([typeinfo.t_f32(), typeinfo.t_f32(), typeinfo.t_f32()], true);
   }
-  if (is_lane_builtin(name)) {
+  if (typeinfo.is_lane_builtin(name)) {
     return (typeinfo.lane_builtin_params(name), true);
   }
   if (name == "__clz32" || name == "__ctz32" || name == "__popcount32") {
@@ -1370,7 +1350,7 @@ function sysreg_name_diags(name: string, c: ast.ExprCall): util.Diag[] {
 }
 
 function lane_index_diags(name: string, c: ast.ExprCall): util.Diag[] {
-  if (c.args.len() != 2 || !is_lane_builtin(name) || typeinfo.lane_builtin_verb(name) != "lane" && typeinfo.lane_builtin_verb(name) != "lane_bits") {
+  if (c.args.len() != 2 || !typeinfo.is_lane_builtin(name) || typeinfo.lane_builtin_verb(name) != "lane" && typeinfo.lane_builtin_verb(name) != "lane_bits") {
     return [];
   }
   let lanes = 128 / typeinfo.lane_builtin_width(name);
@@ -15537,7 +15517,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
         }
       }
       let receiver = check_expr(mfa.obj, s);
-      out = dest_call_diags(mfa.obj, receiver_dest(mfa, receiver, dest, s), s);
+      out = util.append_diags(out, dest_call_diags(mfa.obj, receiver_dest(mfa, receiver, dest, s), s));
       match (receiver) {
         typeinfo.TypeTuple(mtt) => {
           let tdg = tuple_field_diags(mfa.field, mtt, mfa.line, mfa.col);
@@ -15580,7 +15560,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
       }
     },
     _ => {
-      out = callee_diags(c, s, dest);
+      out = util.append_diags(out, callee_diags(c, s, dest));
       if (c.args.len() > 0) {
         out = call_argument_diags(c, dest, [], s, out);
       }
@@ -19767,7 +19747,7 @@ function e079_visit_stmt(st: ast.Stmt, own acc: util.Diag[]): util.Diag[] {
 
 // Every intrinsic name is a reserved name, so other names skip the list.
 function is_registered_intrinsic(name: string): boolean {
-  return util.is_reserved_name(name) && util.has_str(REGISTERED_INTRINSICS, name);
+  return util.is_reserved_name(name) && (util.has_str(REGISTERED_INTRINSICS, name) || typeinfo.is_lane_builtin(name));
 }
 
 const REGISTERED_INTRINSICS: string[] = [
@@ -19790,16 +19770,6 @@ const REGISTERED_INTRINSICS: string[] = [
   "__round_f64", "__scale_f64", "__outer_mul_f64", "__inner_mul_add_f64", "__scan_set", "__scan_masks", "__scan_masks_bytes", "__scan_set_bytes", "__sqrt_f64", "__store_i32", "__store_i64",
   "__store_ptr", "__store_u8", "__str_bytes", "__bytes_data", "__str_hash", "__sum_bytes", "__syscall3", "__syscall4", "__syscall5", "__syscall6", "__trunc_f64",
   "__fd_close", "__tcp_close_unchecked", "__socket_from_fd",
-  "__f64x2_swap_halves", "__f64x2_reverse", "__f64x2_zip_lo", "__f64x2_zip_hi", "__f64x2_splat", "__f64x2_of", "__f64x2_lane_bits", "__f64x2_lane", "__f64x2_bitmask", "__f64x2_mul_add", "__f64x2_sqrt", "__f64x2_abs", "__f64x2_floor", "__f64x2_round", "__f64x2_min", "__f64x2_max", "__f64x2_lt", "__f64x2_ne", "__f64x2_select", "__f64x2_load", "__f64x2_with", "__f64x2_load_bytes", "__f64x2_with_bytes", "__f64x2_store", "__f64x2_load_ptr", "__f64x2_load_f32_ptr",
-  "__f32x4_swap_halves", "__f32x4_reverse", "__f32x4_zip_lo", "__f32x4_zip_hi", "__f32x4_splat", "__f32x4_of", "__f32x4_lane_bits", "__f32x4_lane", "__f32x4_bitmask", "__f32x4_mul_add", "__f32x4_sqrt", "__f32x4_abs", "__f32x4_floor", "__f32x4_round", "__f32x4_min", "__f32x4_max", "__f32x4_lt", "__f32x4_ne", "__f32x4_select", "__f32x4_load", "__f32x4_with", "__f32x4_load_bytes", "__f32x4_with_bytes", "__f32x4_store", "__f32x4_load_ptr", "__f32x4_pack",
-  "__u8x16_splat", "__u8x16_of", "__u8x16_lane", "__u8x16_bitmask", "__u8x16_min", "__u8x16_max", "__u8x16_eq", "__u8x16_ne", "__u8x16_lt", "__u8x16_and", "__u8x16_or", "__u8x16_xor", "__u8x16_select", "__u8x16_load", "__u8x16_load_view", "__u8x16_with", "__u8x16_load_ptr", "__u8x16_store", "__u8x16_shl", "__u8x16_shr", "__u8x16_add_sat", "__u8x16_sub_sat", "__u8x16_avg", "__u8x16_widen_lo", "__u8x16_widen_hi", "__u8x16_swizzle",
-  "__i8x16_splat", "__i8x16_of", "__i8x16_lane", "__i8x16_bitmask", "__i8x16_min", "__i8x16_max", "__i8x16_eq", "__i8x16_ne", "__i8x16_lt", "__i8x16_and", "__i8x16_or", "__i8x16_xor", "__i8x16_select", "__i8x16_load", "__i8x16_load_view", "__i8x16_with", "__i8x16_load_ptr", "__i8x16_store", "__i8x16_shl", "__i8x16_shr", "__i8x16_add_sat", "__i8x16_sub_sat", "__i8x16_abs", "__i8x16_widen_lo", "__i8x16_widen_hi",
-  "__u16x8_splat", "__u16x8_of", "__u16x8_lane", "__u16x8_bitmask", "__u16x8_min", "__u16x8_max", "__u16x8_eq", "__u16x8_ne", "__u16x8_lt", "__u16x8_and", "__u16x8_or", "__u16x8_xor", "__u16x8_select", "__u16x8_load", "__u16x8_load_view", "__u16x8_with", "__u16x8_load_ptr", "__u16x8_store", "__u16x8_shl", "__u16x8_shr", "__u16x8_add_sat", "__u16x8_sub_sat", "__u16x8_avg", "__u16x8_widen_lo", "__u16x8_widen_hi", "__u16x8_narrow",
-  "__i16x8_splat", "__i16x8_of", "__i16x8_lane", "__i16x8_bitmask", "__i16x8_min", "__i16x8_max", "__i16x8_eq", "__i16x8_ne", "__i16x8_lt", "__i16x8_and", "__i16x8_or", "__i16x8_xor", "__i16x8_select", "__i16x8_load", "__i16x8_load_view", "__i16x8_with", "__i16x8_load_ptr", "__i16x8_store", "__i16x8_shl", "__i16x8_shr", "__i16x8_add_sat", "__i16x8_sub_sat", "__i16x8_abs", "__i16x8_widen_lo", "__i16x8_widen_hi", "__i16x8_narrow", "__i16x8_narrow_u",
-  "__u32x4_splat", "__u32x4_of", "__u32x4_lane", "__u32x4_bitmask", "__u32x4_min", "__u32x4_max", "__u32x4_eq", "__u32x4_ne", "__u32x4_lt", "__u32x4_and", "__u32x4_or", "__u32x4_xor", "__u32x4_select", "__u32x4_load", "__u32x4_load_view", "__u32x4_with", "__u32x4_load_ptr", "__u32x4_store", "__u32x4_shl", "__u32x4_shr", "__u32x4_narrow",
-  "__i32x4_splat", "__i32x4_of", "__i32x4_lane", "__i32x4_bitmask", "__i32x4_min", "__i32x4_max", "__i32x4_eq", "__i32x4_ne", "__i32x4_lt", "__i32x4_and", "__i32x4_or", "__i32x4_xor", "__i32x4_select", "__i32x4_load", "__i32x4_load_view", "__i32x4_with", "__i32x4_load_ptr", "__i32x4_store", "__i32x4_shl", "__i32x4_shr", "__i32x4_abs", "__i32x4_narrow", "__i32x4_narrow_u",
-  "__u64x2_splat", "__u64x2_of", "__u64x2_lane", "__u64x2_bitmask", "__u64x2_eq", "__u64x2_ne", "__u64x2_lt", "__u64x2_and", "__u64x2_or", "__u64x2_xor", "__u64x2_select", "__u64x2_load", "__u64x2_load_view", "__u64x2_with", "__u64x2_load_ptr", "__u64x2_store", "__u64x2_shl", "__u64x2_shr",
-  "__i64x2_splat", "__i64x2_of", "__i64x2_lane", "__i64x2_bitmask", "__i64x2_eq", "__i64x2_ne", "__i64x2_lt", "__i64x2_and", "__i64x2_or", "__i64x2_xor", "__i64x2_select", "__i64x2_load", "__i64x2_load_view", "__i64x2_with", "__i64x2_load_ptr", "__i64x2_store", "__i64x2_shl", "__i64x2_shr",
 ];
 
 function qualified_trait(module: string, name: string): string {
@@ -20317,8 +20287,27 @@ function ocl_var(v: ast.StmtVar, own defs: OclDef[]): OclDef[] {
   if (names.len() == 1 && names[0] == v.name) {
     return defs.append(OclDef { name: v.name, value: v.init, spelling: parser.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types), binder: false, assignment: false, line: 0, col: 0 });
   }
-  for name in names {
-    defs = defs.append(ocl_unknown(name));
+  return ocl_destr_defs(v.destr, v.init, defs);
+}
+
+// Each name of a pattern takes the field or the element of whole that it binds.
+function ocl_destr_defs(d: ast.Destr, whole: ast.Expr, own defs: OclDef[]): OclDef[] {
+  for i in 0..d.binds.len() {
+    let b = d.binds[i];
+    let field = i.to_string();
+    if (ast.record_destr(d)) {
+      if (i >= d.fields.len()) {
+        defs = defs.append(ocl_unknown(b.name));
+        continue;
+      }
+      field = d.fields[i];
+    }
+    let part = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: whole, field: field, line: 0, col: 0, ty: "", const_read: false, display: false });
+    if (b.nested.len() > 0) {
+      defs = ocl_destr_defs(b.nested[0], part, defs);
+    } else {
+      defs = defs.append(OclDef { name: b.name, value: part, spelling: "", binder: false, assignment: false, line: 0, col: 0 });
+    }
   }
   return defs;
 }
@@ -20700,6 +20689,13 @@ function ocl_value(value: ast.Expr, facts: OclFacts): OclCapture[] {
       }
       return ocl_project(ocl_value(x.array, facts), "a:*");
     },
+    ast.ExprUnary(u) => {
+      // A `?` gives the payload, which keeps each loan of its Result or Option.
+      if (u.op != "try_" || ocl_plain(u.ty, facts)) {
+        return [];
+      }
+      return ocl_flatten(ocl_value(u.operand, facts));
+    },
     ast.ExprCall(c) => {
       if (parser.is_value_block(c)) {
         return ocl_block(c, facts);
@@ -21001,7 +20997,8 @@ function ocl_callback_result(c: ast.ExprCall, ref: parser.TypeRef, facts: OclFac
 
 function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
   let ref = parser.ref_ungroup(parser.parse_type_ref(ocl_callable_spelling(c.callee, facts)));
-  if (!ocl_callback_result(c, ref, facts)) {
+  let callback = ocl_callback_result(c, ref, facts);
+  if (!callback && (facts.summary || !ocl_handle_or_callback(parser.parse_type_ref(c.ty)))) {
     return [];
   }
   let out = ocl_flatten(ocl_environment(ocl_value(c.callee, facts)));
@@ -21017,7 +21014,16 @@ function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
       }
     }
   }
-  return out;
+  if (callback) {
+    return out;
+  }
+  // A handle that the callback returns can be one that its environment or
+  // its arguments hold, so the result borrows from each of them.
+  let lent: OclCapture[] = [];
+  for loan in out {
+    lent = ocl_merge(lent, [OclCapture { ...loan, lent: true }]);
+  }
+  return lent;
 }
 
 function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, proofs: Cell[OwnDataProofs]): OclFactories {
@@ -28985,10 +28991,12 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
   match (st) {
     ast.StmtVar(v) => {
       let rv = ru_expr(v.init, moved, ow_superseded_ctx(v.init, false, ctx));
-      if (v.destr.binds.len() == 0) {
-        ow_take(v.name, v.init, moved, rv.moved, ctx);
+      let out = rv.moved;
+      for name in lu_var_names(st, []) {
+        ow_take(name, v.init, moved, rv.moved, ctx);
+        out = ow_drop_stale_loans(out, name);
       }
-      return OwnWalk { ...rv, moved: ow_drop_stale_loans(rv.moved, v.name) };
+      return OwnWalk { ...rv, moved: out };
     },
     ast.StmtReturn(r) => {
       let actx = ow_superseded_ctx(r.value, true, ctx);
@@ -29054,7 +29062,10 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         ri = ru_expr(fr.iter, moved, ctx);
         ow_take(OW_LOOP_TAKER, fr.iter, moved, ri.moved, ctx);
       }
-      let fctx = ow_bind_ctx(ctx, fr.var_name);
+      let fctx = ctx;
+      for name in for_top_names(fr) {
+        fctx = ow_bind_ctx(fctx, name);
+      }
       let inner = for_body_scope(fr, ctx.scope);
       // A loop over a borrowed array lends each element. An element that
       // holds no handle is a copy, so the body can give it away.
@@ -29193,7 +29204,9 @@ function ow_stmts(stmts: ast.Stmt[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk 
         m = ow_moves_without(m, [v.name]);
         c = ow_shadow_names_ctx(c, [v.name]);
       }
-      c = ow_bind_ctx(c, v.name);
+      for name in lu_var_names(stmt, []) {
+        c = ow_bind_ctx(c, name);
+      }
     }
     c = OwnCtx { ...c, scope: bind_stmt(stmt, c.scope) };
   }

@@ -153,7 +153,7 @@ The build manifest has the value as `cpu_limit`, and 0 means no limit.
 
 ## Verification
 
-- `TestSelfHostHardenScrubsReleasedBlocks` compiles one program for x86-64-linux and arm64-linux, in the release build and under `-harden`. It releases a 48-byte secret and a 600000-byte secret and reads each one back through raw allocations of its size. It reads the first word of a block that it frees and takes back.
+- `TestSelfHostHardenScrubsReleasedBlocks` compiles one program for x86-64-linux, arm64-linux and wasm32-wasi, in the release build and under `-harden`. wasm32-wasi has no `__heap_release_to`, so its program has no rewind case. It releases a 48-byte secret and a 600000-byte secret and reads each one back through raw allocations of its size. It reads the first word of a block that it frees and takes back.
 It reads a block that the bump hands out again after `__heap_release_to`. The release build must read each secret, the link and the rewound bytes back, and the hardened build must read zero in each case. On the compiler before the change, every hardened case read the bytes back.
 - `TestSelfHostEraseZeroesStorage` compiles one program for x86-64-linux and arm64-linux. It releases a 48-byte `u8[]` secret and a six-word `u64[]` secret. Each control run must read at least 48 secret bytes back, and each erase run must read 0. Both targets pass, the arm64 one under QEMU.
 - `TestSelfHostHeapLimit` keeps 256 one-megabyte arrays live. Under `-heap-limit 64M` the program must stop with the cause after its 32nd array and before its 64th, on x86-64, on arm64 and on wasm32-wasi. A native program must exit 125, and a wasm program must trap. Without the flag every array fits.
