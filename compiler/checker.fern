@@ -21969,7 +21969,7 @@ function ow_add_taker(ctx: OwnCtx, name: string, line: i32, col: i32): void {
 
 // The consume that ends the value that holder borrows, from the consume at
 // `at`. A local that took the value keeps it until its own consume.
-function ow_lender_end(moved: MovedEntry[], holder: string, at: MovedEntry, ctx: OwnCtx, depth: i32): Option[MovedEntry] {
+function ow_lender_end(moved: MovedEntry[], holder: string, at: MovedEntry, part: string, ctx: OwnCtx, depth: i32): Option[MovedEntry] {
   let takers = ctx.lends.get().takers;
   let taken = false;
   for row in takers {
@@ -21987,15 +21987,34 @@ function ow_lender_end(moved: MovedEntry[], holder: string, at: MovedEntry, ctx:
     return None;
   }
   for row in takers {
-    if (row.mline == at.mline && row.mcol == at.mcol) {
+    if (row.mline == at.mline && row.mcol == at.mcol && ow_taker_covers(row.mname, at.mname, part, ctx)) {
       if let Some(next) = ow_moved_entry(moved, ow_taker_key(row.mname, ctx)) {
-        if let Some(end) = ow_lender_end(moved, holder, next, ctx, depth + 1) {
+        if let Some(end) = ow_lender_end(moved, holder, next, "", ctx, depth + 1) {
           return Some(end);
         }
       }
     }
   }
   return None;
+}
+
+// A taker that holds only other fields of the lender than part, such as a
+// sibling name of one destructuring, does not end a loan of part.
+function ow_taker_covers(taker: string, lender: string, part: string, ctx: OwnCtx): boolean {
+  if (part.len() == 0) {
+    return true;
+  }
+  let found = false;
+  for loan in ocl_lookup(ow_callback_facts(ctx), taker) {
+    if (loan.name == lender) {
+      let head = callbackpaths.path_head(loan.source);
+      if (loan.wide || head.len() == 0 || head == part) {
+        return true;
+      }
+      found = true;
+    }
+  }
+  return !found;
 }
 
 // The consumed field of the lender that the loan covers: the field that the
@@ -22050,7 +22069,9 @@ function ow_lent_diags(id: ast.ExprIdent, spelling: string, moved: MovedEntry[],
     }
     let end: Option[MovedEntry] = None;
     if let Some(at) = ow_moved_entry(moved, key) {
-      end = ow_lender_end(moved, id.name, at, ctx, 0);
+      let head = callbackpaths.path_head(loan.source);
+      let part = if (!loan.wide && head.starts_with("f:")) { head } else { "" };
+      end = ow_lender_end(moved, id.name, MovedEntry { ...at, mname: loan.name }, part, ctx, 0);
     }
     if (end.is_none()) {
       end = ow_lent_path_end(moved, loan);
