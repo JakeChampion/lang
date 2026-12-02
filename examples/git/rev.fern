@@ -193,7 +193,8 @@ function peel_onion(repo: refs.Repo, st: Rev, name: string): Option[Rev] {
     return None;
   }
   let sub = if (kind == "commit" || kind == "/") { COMMITTISH } else if (kind == "tree") { TREEISH } else { ANY };
-  let outer = get_oid_1(repo, st, objects.part(name, 0, sp - 1), sub);
+  let refname = objects.part(name, 0, sp - 1);
+  let outer = get_oid_1(repo, st, refname, sub);
   if (outer.hash.len() == 0) {
     return Some(outer);
   }
@@ -203,6 +204,9 @@ function peel_onion(repo: refs.Repo, st: Rev, name: string): Option[Rev] {
   }
   if (kind == "") {
     let (t, at, final_kind) = deref_tag(s, outer.hash);
+    if (final_kind == "" && at != "") {
+      return Some(error(t, "missing object referenced by '" + refname + "'"));
+    }
     return Some(if (final_kind == "") { fail(t) } else { found(t, at) });
   }
   let c = peel_to(s, name, outer.hash, if (kind == "/") { "commit" } else { kind });

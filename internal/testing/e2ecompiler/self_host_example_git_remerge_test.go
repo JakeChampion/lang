@@ -1033,6 +1033,9 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 		t.Fatal(err)
 	}
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)
+	for _, args := range [][]string{{"outer^{}"}, {"--verify", "refs/tags/outer^{}"}, {"--quiet", "--verify", "outer^{}^{}"}} {
+		gitCompare(t, oracle, port, filepath.Join(dir, "module"), "", append([]string{"rev-parse"}, args...)...)
+	}
 	g.git("-C", "module", "tag", "-d", "outer")
 	g.git("-C", "module", "update-ref", "--no-deref", "HEAD", solution)
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-1", diverged)
