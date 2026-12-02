@@ -1371,18 +1371,22 @@ function closed_spelling_of(ref: parser.TypeRef, original: string): string {
 }
 
 function type_table(index: util.NameIndex, runtime_names: util.NameIndex): TypeTable {
-  let refs: parser.TypeRef[] = [];
-  let bound: string[] = [];
-  let targs: string[][] = [];
-  let substitutable: boolean[] = [];
+  let t = no_types();
   for spelling in index.names {
-    let ref = parser.parse_type_ref(spelling);
-    bound = bound.append(if (closed_ref(ref, runtime_names)) { closed_spelling_of(ref, spelling) } else { "" });
-    targs = targs.append(arg_spellings(ref));
-    substitutable = substitutable.append(ref_substitutable(ref) && parser.render_type_ref(ref) == spelling);
-    refs = refs.append(ref);
+    t = with_type(t, spelling, runtime_names);
   }
-  return TypeTable { index: index, refs: refs, bound: bound, targs: targs, substitutable: substitutable };
+  return t;
+}
+
+// The table with `spelling` parsed and added, if it is not there yet.
+function with_type(own t: TypeTable, spelling: string, runtime_names: util.NameIndex): TypeTable {
+  if (spelling.len() == 0 || parser.plain_type_spelling(spelling) || t.index.has(spelling)) {
+    return t;
+  }
+  let ref = parser.parse_type_ref(spelling);
+  let bound = if (closed_ref(ref, runtime_names)) { closed_spelling_of(ref, spelling) } else { "" };
+  let substitutable = ref_substitutable(ref) && parser.render_type_ref(ref) == spelling;
+  return TypeTable { index: util.grown(t.index, spelling), refs: t.refs.append(ref), bound: t.bound.append(bound), targs: t.targs.append(arg_spellings(ref)), substitutable: t.substitutable.append(substitutable) };
 }
 
 function param_layout(fd: ast.FuncDecl): CallParams {
@@ -1453,7 +1457,14 @@ function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.St
     no_results = no_results.append([]);
   }
   let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(index, runtime_names), ret_instances: no_results };
-  return Funcs { ...funcs, ret_instances: ret_instances_of(funcs, spellings.calls) };
+  let instances = ret_instances_of(funcs, spellings.calls);
+  let types = funcs.types;
+  for list in instances {
+    for r in list {
+      types = with_type(types, r.ret, runtime_names);
+    }
+  }
+  return Funcs { ...funcs, types: types, ret_instances: instances };
 }
 
 // The result type of each generic call in `calls` whose type arguments are

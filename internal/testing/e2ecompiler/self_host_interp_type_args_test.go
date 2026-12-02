@@ -10,7 +10,8 @@ import (
 // receiver, a field of a generic struct and a call with written type
 // arguments read their parsed type from the table of the module. The
 // literal in swap has type arguments that are the type parameters of the
-// method, and the type of q is a spelling that no declaration writes.
+// method, and the type of q is a spelling that no declaration writes. The
+// call of head infers T from the type of u, which is the result of wrap[u8].
 const interpTypeArgsProg = `struct Pair[A, B] { first: A, second: B }
 
 function (p: Pair[A, B]) swap(): Pair[B, A] {
@@ -33,6 +34,10 @@ function deep[T](x: T): Pair[Pair[T, i64], T[][]] {
   return Pair[Pair[T, i64], T[][]] { first: Pair[T, i64] { first: x, second: 1i64 }, second: [[x]] };
 }
 
+function head[T](p: Pair[T, T[]]): T {
+  return p.second[0];
+}
+
 function (p: Pair[A, B]) twice(): Pair[A, B][] {
   return [p, p];
 }
@@ -52,6 +57,7 @@ function main(): i32 {
   print("sum " + sum.to_string());
   let u = wrap[u8](250u8);
   print("wrap " + (u.first + u.second[0]).to_string());
+  print("head " + (head(u) + head(u)).to_string());
   let d = deep[u8](240u8);
   print("deep " + (d.first.first + d.second[0][0]).to_string());
   let ps = Pair[u8, u8] { first: 130u8, second: 140u8 }.twice();
@@ -70,7 +76,7 @@ func TestSelfHostInterpTypeArgs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("x86-64: %v", err)
 	}
-	const want = "sum 800\nwrap 244\ndeep 224\ntwice 14\n"
+	const want = "sum 800\nwrap 244\nhead 244\ndeep 224\ntwice 14\n"
 	if string(native) != want {
 		t.Fatalf("x86-64 output:\n%s\nwant:\n%s", native, want)
 	}
