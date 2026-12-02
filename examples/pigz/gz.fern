@@ -1577,10 +1577,14 @@ function read_zip_comment(own f: Feed, offset: i32, len: i32): Result[Option[u8[
   if (f.buf.len() - f.at < offset + len) {
     return Ok(None);
   }
-  let bytes: u8[] = [];
-  for i in 0..len {
-    let b = f.buf[f.at + offset + i];
-    bytes = bytes.append(if (b == 0u8) { b' ' } else { b });
+  let bytes = __bytes_into(__alloc_u8(len), 0, f.buf, f.at + offset, len);
+  let at = __memchr_bytes(bytes, 0, 0);
+  if (at >= 0) {
+    for i in at..len {
+      if (bytes[i] == 0u8) {
+        bytes = bytes.with(i, b' ');
+      }
+    }
   }
   return Ok(Some(bytes));
 }
