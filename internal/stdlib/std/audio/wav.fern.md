@@ -167,9 +167,6 @@ function layout(input: [u8], size: i64, limits: pcm.Limits): Result[Layout, pcm.
       }
       data_at = at + 8;
       data_bytes = chunk;
-      if (!whole) {
-        return Ok(Layout { format: format, data_offset: data_at, data_bytes: data_bytes });
-      }
     }
     at += 8 + chunk;
     if (chunk % 2 != 0) {
@@ -177,6 +174,9 @@ function layout(input: [u8], size: i64, limits: pcm.Limits): Result[Layout, pcm.
         return Err(pcm.Truncated);
       }
       at += 1;
+    }
+    if (!whole && data_at >= 0) {
+      return Ok(Layout { format: format, data_offset: data_at, data_bytes: data_bytes });
     }
   }
   if (!have_format || data_at < 0) {

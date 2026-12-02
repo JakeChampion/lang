@@ -128,6 +128,7 @@ func commCases(t *testing.T) []invocation {
 		{name: "missing name that needs quoting", args: []string{filepath.Join(dir, "no such"), c2}},
 		{name: "missing name with a quote", args: []string{filepath.Join(dir, "no'such"), c2}},
 		{name: "missing name that is not valid UTF-8", args: []string{filepath.Join(dir, "no\xffsuch"), c2}},
+		{name: "first read error precedes second open error", args: []string{d, missing}},
 		{name: "first is a directory", args: []string{d, c2}},
 		{name: "second is a directory", args: []string{c1, d}},
 		{name: "name with a space", args: []string{spaced, bare}},

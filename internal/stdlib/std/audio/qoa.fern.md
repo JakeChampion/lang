@@ -101,6 +101,10 @@ function read_lms(input: [u8], at: i32): Lms {
 
 // fern-lint: allow cyclomatic-complexity
 // One check per field of the frame header.
+function frame_bytes(frames: i32, channels: i32): i32 {
+  return 8 + 16 * channels + 8 * ((frames + 19) / 20) * channels;
+}
+
 function frame_header(input: [u8], at: i32, limits: pcm.Limits): Result[FrameHeader, pcm.AudioError] {
   pcm.check_input(input, limits)?;
   if (at < 0 || at > input.len()) {
@@ -116,7 +120,7 @@ function frame_header(input: [u8], at: i32, limits: pcm.Limits): Result[FrameHea
   if (!pcm.valid(format) || frames < 1 || frames > FRAME_LEN) {
     return Err(pcm.Header);
   }
-  let expected = 8 + 16 * channels + 8 * ((frames + 19) / 20) * channels;
+  let expected = frame_bytes(frames, channels);
   if (size != expected) {
     return Err(pcm.Header);
   }
@@ -290,12 +294,16 @@ pub function encode_frame(own enc: Encoder, samples: [i32], limits: pcm.Limits):
   if (enc.format.bits_per_sample != 16 || frames < 1 || frames > FRAME_LEN || enc.state.len() != enc.format.channels) {
     return Err(pcm.Header);
   }
-  let cc = enc.format.channels;
-  let size = 8 + 16 * cc + 8 * ((frames + 19) / 20) * cc;
+  let size = frame_bytes(frames, enc.format.channels);
   if (limits.max_input_bytes < size) {
     return Err(pcm.Limit);
   }
-  let out: u8[] = [cc as u8];
+  return Ok(append_frame(enc, samples, frames, size, []));
+}
+
+function append_frame(own enc: Encoder, samples: [i32], frames: i32, size: i32, own out: u8[]): EncodedFrame {
+  let cc = enc.format.channels;
+  out = out.append(cc as u8);
   out = wire.put_be(out, enc.format.sample_rate as u64, 3);
   out = wire.put_be(out, frames as u64, 2);
   out = wire.put_be(out, size as u64, 2);
@@ -315,7 +323,7 @@ pub function encode_frame(own enc: Encoder, samples: [i32], limits: pcm.Limits):
     }
     base += n;
   }
-  return Ok(EncodedFrame { encoder: Encoder { format: enc.format, state: states }, bytes: out });
+  return EncodedFrame { encoder: Encoder { format: enc.format, state: states }, bytes: out };
 }
 
 pub function encode(samples: [i32], format: pcm.Format, limits: pcm.Limits): Result[u8[], pcm.AudioError] {
@@ -334,11 +342,11 @@ pub function encode(samples: [i32], format: pcm.Format, limits: pcm.Limits): Res
   let base = 0;
   while (base < frames) {
     let n = clamp(frames - base, 0, FRAME_LEN);
-    let frame = encode_frame(enc, samples[base * format.channels:(base + n) * format.channels], limits)?;
+    let cc = format.channels;
+    let size = frame_bytes(n, cc);
+    let frame = append_frame(enc, samples[base * cc:(base + n) * cc], n, size, out);
     enc = frame.encoder;
-    for b in frame.bytes {
-      out = out.append(b);
-    }
+    out = frame.bytes;
     base += n;
   }
   return Ok(out);

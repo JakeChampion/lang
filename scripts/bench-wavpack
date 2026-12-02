@@ -2,6 +2,7 @@
 """Compare native lossless WavPack decode with the pinned C reference."""
 
 import argparse
+from array import array
 import hashlib
 import json
 import math
@@ -30,16 +31,19 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+CASE_SPECS = [
+    ("music2", 2, 24, False, 0),
+    ("music8", 8, 24, False, 0),
+    ("noise2", 2, 24, False, 0),
+    ("silence2", 2, 24, False, 0),
+    ("integer32", 2, 32, False, 0x40000000),
+    ("float2", 2, 32, True, 0x40000000),
+]
+
+
 def cases(frames):
     rng = random.Random(14779)
-    for name, channels, bits, floating, flags in [
-        ("music2", 2, 24, False, 0),
-        ("music8", 8, 24, False, 0),
-        ("noise2", 2, 24, False, 0),
-        ("silence2", 2, 24, False, 0),
-        ("integer32", 2, 32, False, 0x40000000),
-        ("float2", 2, 32, True, 0x40000000),
-    ]:
+    for name, channels, bits, floating, flags in CASE_SPECS:
         samples = []
         for frame in range(frames):
             for channel in range(channels):
@@ -149,12 +153,12 @@ def main():
     env = dict(os.environ)
     env.pop("FERN_PROFILE", None)
     env.pop("FERN_PROFILE_FILE", None)
-    selected = list(cases(args.frames))
+    selected = cases(args.frames)
     if args.cases:
-        unknown = set(args.cases) - {case[0] for case in selected}
+        unknown = set(args.cases) - {case[0] for case in CASE_SPECS}
         if unknown:
             parser.error("unknown cases: " + ", ".join(sorted(unknown)))
-        selected = [case for case in selected if case[0] in args.cases]
+        selected = (case for case in selected if case[0] in args.cases)
     sources = [
         ROOT / path
         for path in [
@@ -210,6 +214,12 @@ def main():
             native_peak_rss="whole Linux process VmHWM after reading the file",
             process_cpu="whole child process user and system CPU time, including startup and teardown",
             limitations="one host; no physical Android latency, power or thermal measurements",
+        )
+    else:
+        result["setup_ns"] = (
+            "Once per process after loading the encoded bytes and before warmup or PCM output allocation. "
+            "Fern inspects the stream and constructs its indexed reader. libwavpack opens its memory-backed "
+            "decoder context and reads channel and mode metadata. The two libraries perform different work here."
         )
     result["cpu_model"] = next(
         (
@@ -322,8 +332,11 @@ def main():
                 capture_output=True,
                 env=env,
             )
-            expected = b"".join(struct.pack("<i", sample) for sample in samples)
-            assert pcm.read_bytes() == expected, (name, "independent PCM differs")
+            expected = array("i", samples)
+            if sys.byteorder != "little":
+                expected.byteswap()
+            if pcm.read_bytes() != expected.tobytes():
+                raise ValueError(f"{name}: independent PCM differs")
             checksum = 2166136261
             for _ in range(args.rounds):
                 for value in samples:
@@ -337,6 +350,8 @@ def main():
                     row = run([str(binaries[mode]), str(path), argument], env, process_cpu=args.source)
                     if args.source:
                         verify_first_group(row, first_group_frames, name, mode)
+                    elif row["setup_ns"] <= 0:
+                        raise ValueError(f"{name} {mode} recorded invalid decoder setup time")
                     verify_output(row, expected_count, checksum, name, mode)
                     assert row["wall_ns"] > 0 and row["native_peak_rss_kb"] > 0
                     row["pcm_frames_per_second"] = (row["samples"] // channels) * 1_000_000_000 / row["wall_ns"]

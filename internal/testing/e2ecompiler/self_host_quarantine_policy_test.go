@@ -619,6 +619,31 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 					t.Fatalf("atomics on a live block: exit %d, want a clean run\n%s%s", r.code, r.stdout, r.stderr)
 				}
 			})
+			t.Run("vector-after-free", func(t *testing.T) {
+				const waf = "fern-sanitizer: write-after-free (a quarantined block was written)"
+				const raf = "fern-sanitizer: use-after-free (a released block was read)"
+				for _, tc := range []struct{ op, report string }{
+					{"__i64x2_store(q, __i64x2_load_ptr(p + 40))", raf},
+					{"__i64x2_store(q, __i64x2_load_ptr(p + 44))", raf},
+					{"__i64x2_store(p + 40, __i64x2_splat(1i64))", waf},
+					{"__i64x2_store(p + 44, __i64x2_splat(1i64))", waf},
+				} {
+					src := strings.Replace(quarantineBulkSrc, "BULK", tc.op, 1)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, tc.report) || r.stdout != "" {
+						t.Fatalf("%s: exit %d, want 124 with %q and no output\n%s%s", tc.op, r.code, tc.report, r.stdout, r.stderr)
+					}
+					plain := quarantineBuild(t, cli, qemu, target, src, nil)
+					if plain.code != 0 || strings.TrimSpace(plain.stdout) != "survived" {
+						t.Fatalf("%s, release build: exit %d, printed %q\n%s", tc.op, plain.code, plain.stdout, plain.stderr)
+					}
+				}
+				live := strings.Replace(quarantineBulkSrc, "BULK", "__i64x2_store(q + 44, __i64x2_splat(3i64));\n    __i64x2_store(q + 8, __i64x2_load_ptr(q + 44))", 1)
+				r := quarantineBuild(t, cli, qemu, target, live, []string{"-sanitize"})
+				if r.code != 0 || strings.TrimSpace(r.stdout) != "survived" || strings.Contains(r.stderr, "fern-sanitizer") {
+					t.Fatalf("vectors on a live block: exit %d, want a clean run\n%s%s", r.code, r.stdout, r.stderr)
+				}
+			})
 			t.Run("read-after-free", func(t *testing.T) {
 				const report = "fern-sanitizer: use-after-free (a released block was read)"
 				for name, read := range quarantineReads {

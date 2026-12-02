@@ -1,8 +1,25 @@
 """Reject invalid benchmark evidence before any performance comparison."""
 
+import struct
 import unittest
 
 from benchmark_qoi import observation, timing_summary, trial_order
+from qualify_qoi import Descriptor, check_framing
+
+
+class FramingTests(unittest.TestCase):
+    def test_chunk_boundaries_and_pixel_count(self):
+        desc = Descriptor(1, 1, 4, 0)
+        header = struct.pack(">4sIIBB", b"qoif", 1, 1, 4, 0)
+        marker = bytes(7) + b"\1"
+        for body in [b"\0", b"\x40", b"\x80\0", b"\xc0", b"\xfeRGB", b"\xffRGBA"]:
+            check_framing(header + body + marker, desc)
+        for body in [b"", b"\0\0", b"\xc1", b"\x80", b"\xfeRG", b"\xffRGB"]:
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                check_framing(header + body + marker, desc)
+        for ending in [bytes(8), marker + b"\0", marker * 2]:
+            with self.subTest(ending=ending), self.assertRaises(ValueError):
+                check_framing(header + b"\0" + ending, desc)
 
 
 class ObservationTests(unittest.TestCase):
@@ -59,6 +76,9 @@ class TrialTests(unittest.TestCase):
         result = timing_summary(list(range(20, 0, -1)), 100, 2)
         self.assertEqual((result['p50_batch_ns'], result['p95_batch_ns']), (10, 19))
         self.assertEqual(result['pixels_per_second'], 4000 * 1_000_000_000 / 210)
+        self.assertEqual(result['p99_batch_ns'], 20)
+        self.assertEqual(timing_summary(list(range(100, 0, -1)), 1, 1)['p99_batch_ns'], 99)
+        self.assertEqual(timing_summary([0], 1, 1)['p99_batch_ns'], 0)
         result = timing_summary([2, 0], 3, 1)
         self.assertEqual(result['resolution_limited_trials'], 1)
         self.assertIsNone(result['pixels_per_second'])

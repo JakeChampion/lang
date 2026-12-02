@@ -146,10 +146,12 @@ int main(int argc, char **argv) {
     if (!data || fread(data, 1, (size_t)bytes, file) != (size_t)bytes || fclose(file)) return 2;
     Input input = { .data = data, .bytes = bytes, .at = 0 };
     char error[100];
+    int64_t setup_started = nanoseconds();
     WavpackContext *context = WavpackOpenFileInputEx64(&reader, &input, NULL, error, 0, 0);
     if (!context) { fprintf(stderr, "%s\n", error); return 3; }
     int channels = WavpackGetNumChannels(context);
     if (channels < 1 || channels > 8 || WavpackGetMode(context) & MODE_HYBRID) return 3;
+    int64_t setup_ns = nanoseconds() - setup_started;
     int32_t *output = malloc((size_t)4096 * (size_t)channels * sizeof(*output));
     uint32_t checksum; uint64_t samples;
     if (!output || !consume(context, output, channels, 4, &checksum, &samples)) return 4;
@@ -160,6 +162,7 @@ int main(int argc, char **argv) {
     REPORT_COUNT();
     uint64_t expected = (uint64_t)WavpackGetNumSamples64(context) * (uint64_t)channels * (uint64_t)rounds;
     if (samples != expected) return 6;
+    printf("setup_ns=%lld\n", (long long)setup_ns);
     printf("samples=%llu\nchecksum=%u\nwall_ns=%lld\nnative_peak_rss_kb=%ld\n",
         (unsigned long long)samples, checksum, (long long)elapsed, peak_rss());
     WavpackCloseFile(context); free(output); free(data); return 0;
