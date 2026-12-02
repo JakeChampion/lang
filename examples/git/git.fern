@@ -787,10 +787,15 @@ function cat_quote_high(r: refs.Repo): Result[boolean, i32] {
   return Ok(quote_high);
 }
 
-const CAT_FILE_USAGE: string = "usage: git cat-file <type> <object>\n   or: git cat-file (-e | -p | -t | -s) <object>\n   or: git cat-file (--textconv | --filters)\n                    [<rev>:<path|tree-ish> | --path=<path|tree-ish> <rev>]\n   or: git cat-file (--batch | --batch-check | --batch-command) [--batch-all-objects]\n                    [--buffer] [--follow-symlinks] [--unordered]\n                    [--textconv | --filters] [-Z]\n\nCheck object existence or emit object contents\n    -e                    check if <object> exists\n    -p                    pretty-print <object> content\n\nEmit [broken] object attributes\n    -t                    show object type (one of 'blob', 'tree', 'commit', 'tag', ...)\n    -s                    show object size\n    --[no-]use-mailmap    use mail map file\n    --[no-]mailmap ...    alias of --use-mailmap\n\nBatch objects requested on stdin (or --batch-all-objects)\n    --batch[=<format>]    show full <object> or <rev> contents\n    --batch-check[=<format>]\n                          like --batch, but don't emit <contents>\n    -Z                    stdin and stdout is NUL-terminated\n    --batch-command[=<format>]\n                          read commands from stdin\n    --batch-all-objects   with --batch[-check]: ignores stdin, batches all known objects\n\nChange or optimize batch output\n    --[no-]buffer         buffer --batch output\n    --[no-]follow-symlinks\n                          follow in-tree symlinks\n    --[no-]unordered      do not order objects before emitting them\n\nEmit object (blob or tree) with conversion or filter (stand-alone, or with batch)\n    --textconv            run textconv on object's content\n    --filters             run filters on object's content\n    --[no-]path blob|tree use a <path> for (--textconv | --filters); Not with 'batch'\n    --[no-]filter <args>  object filtering\n";
+function cat_usage(help: boolean, all: boolean): string {
+  let unknown = if (all) { "    --[no-]allow-unknown-type\n                          historical option -- no-op\n" } else { "" };
+  let alias = if (help) { "--[no-]mailmap    " } else { "--[no-]mailmap ..." };
+  let nul = if (all) { "    -z                    stdin is NUL-terminated\n" } else { "" };
+  return "usage: git cat-file <type> <object>\n   or: git cat-file (-e | -p | -t | -s) <object>\n   or: git cat-file (--textconv | --filters)\n                    [<rev>:<path|tree-ish> | --path=<path|tree-ish> <rev>]\n   or: git cat-file (--batch | --batch-check | --batch-command) [--batch-all-objects]\n                    [--buffer] [--follow-symlinks] [--unordered]\n                    [--textconv | --filters] [-Z]\n\nCheck object existence or emit object contents\n    -e                    check if <object> exists\n    -p                    pretty-print <object> content\n\nEmit [broken] object attributes\n    -t                    show object type (one of 'blob', 'tree', 'commit', 'tag', ...)\n    -s                    show object size\n" + unknown + "    --[no-]use-mailmap    use mail map file\n    " + alias + "    alias of --use-mailmap\n\nBatch objects requested on stdin (or --batch-all-objects)\n    --batch[=<format>]    show full <object> or <rev> contents\n    --batch-check[=<format>]\n                          like --batch, but don't emit <contents>\n" + nul + "    -Z                    stdin and stdout is NUL-terminated\n    --batch-command[=<format>]\n                          read commands from stdin\n    --batch-all-objects   with --batch[-check]: ignores stdin, batches all known objects\n\nChange or optimize batch output\n    --[no-]buffer         buffer --batch output\n    --[no-]follow-symlinks\n                          follow in-tree symlinks\n    --[no-]unordered      do not order objects before emitting them\n\nEmit object (blob or tree) with conversion or filter (stand-alone, or with batch)\n    --textconv            run textconv on object's content\n    --filters             run filters on object's content\n    --[no-]path blob|tree use a <path> for (--textconv | --filters); Not with 'batch'\n    --[no-]filter <args>  object filtering\n";
+}
 
 function cat_usage_error(message: string): i32 {
-  eprint("fatal: " + message + "\n\n" + CAT_FILE_USAGE);
+  eprint("fatal: " + message + "\n\n" + cat_usage(false, false));
   return 129;
 }
 
@@ -810,14 +815,19 @@ function cat_file(argv: string[]): i32 {
   let input_term: u8 = 10;
   let output_term = "\n";
   let lower_z = false;
-  for arg in argv {
+  for index in 0..argv.len() {
+    let arg = argv[index];
     if (!options || arg == "-" || !arg.starts_with("-")) {
       args = args.append(arg);
       continue;
     }
-    if (arg == "--") {
+    if (arg == "--" || arg == "--end-of-options") {
       options = false;
       continue;
+    }
+    if (arg == "--help-all" || arg == "--help" && index > 0) {
+      put_line(cat_usage(true, arg == "--help-all"));
+      return 0;
     }
     let eq = arg.index_of("=").unwrap_or(arg.len());
     let opt = objects.part(arg, 0, eq);
@@ -830,6 +840,12 @@ function cat_file(argv: string[]): i32 {
       if (eq < arg.len()) {
         template = objects.part(arg, eq + 1, arg.len());
       }
+    } else if (opt == "--allow-unknown-type" || opt == "--no-allow-unknown-type") {
+      // Git accepts this historical switch without changing object lookup.
+      if (eq < arg.len()) {
+        eprint("error: option `" + objects.part(opt, 2, opt.len()) + "' takes no value");
+        return 129;
+      }
     } else if (arg == "--batch-all-objects") {
       if (operation != "" && operation != arg) {
         return cat_conflict(arg, operation);
@@ -841,6 +857,10 @@ function cat_file(argv: string[]): i32 {
     } else {
       for i in 1..arg.len() {
         let ch = arg[i];
+        if (ch == b'h') {
+          put_line(cat_usage(true, false));
+          return 0;
+        }
         if (ch == b'Z' || ch == b'z') {
           input_term = 0;
           if (ch == b'Z') {
@@ -878,7 +898,7 @@ function cat_file(argv: string[]): i32 {
     }
     if (operation == "" && args.len() != 2) {
       if (args.len() == 0) {
-        eprint(CAT_FILE_USAGE);
+        eprint(cat_usage(false, false));
         return 129;
       }
       return cat_usage_error("only two arguments allowed in <type> <object> mode, not " + args.len().to_string());
