@@ -33,7 +33,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<6 pub function (e: KeyError) message(): string>>
 
-<<7 function __d[T](r: Result[T, der.DerError]): Result[T, KeyError]>>
+<<7 function __d[T](own r: Result[T, der.DerError]): Result[T, KeyError]>>
 
 <<8 const P256_OID: string>>
 
@@ -166,11 +166,11 @@ pub function (e: KeyError) message(): string {
 }
 ```
 
-### `7 function __d[T](r: Result[T, der.DerError]): Result[T, KeyError]`
+### `7 function __d[T](own r: Result[T, der.DerError]): Result[T, KeyError]`
 
 ```fern
-<<7 function __d[T](r: Result[T, der.DerError]): Result[T, KeyError]>>=
-function __d[T](r: Result[T, der.DerError]): Result[T, KeyError] {
+<<7 function __d[T](own r: Result[T, der.DerError]): Result[T, KeyError]>>=
+function __d[T](own r: Result[T, der.DerError]): Result[T, KeyError] {
   match (r) {
     Ok(v) => {
       return Ok(v);
