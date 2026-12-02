@@ -250,15 +250,13 @@ function (l: Line) flush(c: Cfg): Line {
   let p = l.pos - l.pend;
   let rem = l.pend;
   let tw = c.out_tab_width;
-  let stop = false;
-  while (rem > 1 && p >= 0 && !stop) {
+  if (rem > 1 && p >= 0) {
+    // Each stop after the first is a whole tab width on.
     let h = tw - p % tw;
-    if (rem < h) {
-      stop = true;
-    } else {
+    while (rem > 1 && rem >= h) {
       buf_push_byte(l.buf, c.out_tab);
-      p += h;
       rem -= h;
+      h = tw;
     }
   }
   push_spaces(l.buf, rem);

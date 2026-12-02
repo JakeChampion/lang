@@ -6,6 +6,7 @@ required by the Vorbis specification, including steps that share channels.
 
 An incomplete floor becomes unused. An early residue end preserves its completed values.
 Packet type and mode fields must be complete.
+`Lists` holds the index arrays of one packet. The decoder passes it back on each packet, so a packet after the first allocates none of them.
 This module is available under MPL-2.0. See `licenses/vorbis/NOTICE.txt`.
 
 ```fern
@@ -26,47 +27,61 @@ import "std/audio/pcm";
 import "std/f32";
 import "std/f64";
 
-struct Floors { reader: bits.Reader, active: i32[], output: f32[], curve: f32[] }
+pub struct Lists { active: i32[], selected: i32[], points: floor1.Data, coefficients: f32[], residue: residue.Lists }
 
-pub struct Run { work: dsp.Work, spectra: f32[], floors: f32[], curve: f32[], exponent: i32 }
+struct Curve { reader: bits.Reader, used: boolean, values: f32[], points: floor1.Data, coefficients: f32[] }
+
+struct Floors { reader: bits.Reader, active: i32[], output: f32[], curve: f32[], points: floor1.Data, coefficients: f32[] }
+
+pub struct Run { work: dsp.Work, spectra: f32[], floors: f32[], curve: f32[], lists: Lists, exponent: i32 }
+
+pub function lists(): Lists {
+  return Lists { active: [], selected: [], points: floor1.data(), coefficients: [], residue: residue.lists() };
+}
+
+function put(own values: i32[], at: i32, value: i32): i32[] {
+  return if (at < values.len()) { values.with(at, value) } else { values.append(value) };
+}
 
 // Handle both floor types and legal early endings before returning one curve.
 // fern-lint: allow cyclomatic-complexity
-function floor(input: [u8], reader: bits.Reader, value: setup.Floor, books: [codebook.Book], exponent: i32, own curve: f32[]): Result[(bits.Reader, boolean, f32[]), pcm.AudioError] {
+function floor(input: [u8], reader: bits.Reader, value: setup.Floor, books: [codebook.Book], exponent: i32, own curve: f32[], own points: floor1.Data, own coefficients: f32[]): Result[Curve, pcm.AudioError] {
   return match (value) {
-    setup.Zero(config) => match (floor0.read(input, reader, config, books)) {
+    setup.Zero(config) => match (floor0.read(input, reader, config, books, coefficients)) {
       Ok((next, data)) => {
-        let used = data.amplitude != 0u64;
-        Ok((next, used, floor0.synth(data, config, exponent, curve)?))
+        let values = floor0.synth(data, config, exponent, curve)?;
+        Ok(Curve { reader: next, used: data.amplitude != 0u64, values: values, points: points, coefficients: data.coefficients })
       },
-      Err(pcm.Truncated) => Ok((bits.Reader { at: input.len(), bit: 0 }, false, curve)),
+      Err(pcm.Truncated) => Ok(Curve { reader: bits.Reader { at: input.len(), bit: 0 }, used: false, values: curve, points: points, coefficients: [] }),
       Err(error) => Err(error),
     },
-    setup.One(config) => match (floor1.read(input, reader, config, books)) {
+    setup.One(config) => match (floor1.read(input, reader, config, books, points)) {
       Ok((next, data)) => {
         let used = data.used;
-        Ok((next, used, floor1.synth(data, config, 1 << exponent - 1, curve)?))
+        let (values, kept) = floor1.synth(data, config, 1 << exponent - 1, curve)?;
+        Ok(Curve { reader: next, used: used, values: values, points: kept, coefficients: coefficients })
       },
-      Err(pcm.Truncated) => Ok((bits.Reader { at: input.len(), bit: 0 }, false, curve)),
+      Err(pcm.Truncated) => Ok(Curve { reader: bits.Reader { at: input.len(), bit: 0 }, used: false, values: curve, points: floor1.data(), coefficients: coefficients }),
       Err(error) => Err(error),
     },
   };
 }
 
-function floors(input: [u8], reader: bits.Reader, config: setup.Setup, mapping: setup.Mapping, channels: i32, exponent: i32, stride: i32, own output: f32[], own curve: f32[]): Result[Floors, pcm.AudioError] {
-  let active: i32[] = [];
+function floors(input: [u8], reader: bits.Reader, config: setup.Setup, mapping: setup.Mapping, channels: i32, exponent: i32, stride: i32, own output: f32[], own curve: f32[], own active: i32[], own points: floor1.Data, own coefficients: f32[]): Result[Floors, pcm.AudioError] {
   let n = 1 << exponent - 1;
   for channel in 0..channels {
     let index = mapping.submaps[mapping.multiplex[channel]].floor;
-    let (next, used, values) = floor(input, reader, config.floors[index], config.books, exponent, curve)?;
+    let Curve { reader: next, used, values, points: kept, coefficients: stored } = floor(input, reader, config.floors[index], config.books, exponent, curve, points, coefficients)?;
     reader = next;
     curve = values;
-    active = active.append(if (used) { 1 } else { 0 });
+    points = kept;
+    coefficients = stored;
+    active = put(active, channel, if (used) { 1 } else { 0 });
     for i in 0..n {
       output = output.with(channel * stride + i, if (used) { curve[i] } else { 0.0f32 });
     }
   }
-  return Ok(Floors { reader: reader, active: active, output: output, curve: curve });
+  return Ok(Floors { reader: reader, active: active, output: output, curve: curve, points: points, coefficients: coefficients });
 }
 
 // Keep all four sign quadrants beside channel and finite-output checks.
@@ -135,7 +150,7 @@ pub function layout_exponent(input: [u8], info: types.Info, modes: [setup.Mode])
 
 // Keep packet stage order explicit through nonzero propagation and submap decoding.
 // fern-lint: allow cyclomatic-complexity
-pub function read(input: [u8], info: types.Info, config: setup.Setup, previous: i32, own work: dsp.Work, own spectra: f32[], own floor_values: f32[], own curve: f32[]): Result[Run, pcm.AudioError] {
+pub function read(input: [u8], info: types.Info, config: setup.Setup, previous: i32, own work: dsp.Work, own spectra: f32[], own floor_values: f32[], own curve: f32[], own lists: Lists): Result[Run, pcm.AudioError] {
   let (b2, mode) = mode(input, config.modes)?;
   let exponent = if (mode.long) { info.large_exponent } else { info.small_exponent };
   let reader = b2;
@@ -149,7 +164,8 @@ pub function read(input: [u8], info: types.Info, config: setup.Setup, previous: 
     return Err(pcm.Buffer);
   }
   let mapping = config.mappings[mode.mapping];
-  let Floors { reader: next, active, output, curve: curve_output } = floors(input, reader, config, mapping, channels, exponent, stride, floor_values, curve)?;
+  let Lists { active: flags, selected, points: storage, coefficients: stored, residue: indices } = lists;
+  let Floors { reader: next, active, output, curve: curve_output, points, coefficients } = floors(input, reader, config, mapping, channels, exponent, stride, floor_values, curve, flags, storage, stored)?;
   reader = next;
   for pair in mapping.couplings {
     if (active[pair.magnitude] != 0 || active[pair.angle] != 0) {
@@ -163,18 +179,20 @@ pub function read(input: [u8], info: types.Info, config: setup.Setup, previous: 
   }
   let eof = false;
   for submap in 0..mapping.submaps.len() {
-    let selected: i32[] = [];
+    let count = 0;
     for channel in 0..channels {
       if (mapping.multiplex[channel] == submap) {
-        selected = selected.append(channel);
+        selected = put(selected, count, channel);
+        count += 1;
       }
     }
-    if (selected.len() == 0 || eof) {
+    if (count == 0 || eof) {
       continue;
     }
-    let residue.Work { reader: end, output: values, eof: ended } = residue.read(input, reader, config.residues[mapping.submaps[submap].residue], config.books, selected, active, n, stride, spectra)?;
+    let residue.Work { reader: end, output: values, lists: kept, eof: ended } = residue.read(input, reader, config.residues[mapping.submaps[submap].residue], config.books, selected[0:count], active[0:channels], n, stride, spectra, indices)?;
     reader = end;
     spectra = values;
+    indices = kept;
     eof = ended;
   }
   spectra = uncouple(spectra, mapping.couplings, channels, n, stride)?;
@@ -189,6 +207,6 @@ pub function read(input: [u8], info: types.Info, config: setup.Setup, previous: 
     }
     work = dsp.synth(spectra[base:base + n], work, output_channel(channels, channel), channels, info.large_exponent, exponent, previous)?;
   }
-  return Ok(Run { work: work, spectra: spectra, floors: output, curve: curve_output, exponent: exponent });
+  return Ok(Run { work: work, spectra: spectra, floors: output, curve: curve_output, lists: Lists { active: active, selected: selected, points: points, coefficients: coefficients, residue: indices }, exponent: exponent });
 }
 ```

@@ -3,6 +3,7 @@
 This module reads and reconstructs piecewise-linear Vorbis floor curves.
 Setup validates codebook references and all implicit and explicit x positions.
 Each floor has at most 65 points. Neighbor indices and point order are prepared once.
+A `Data` value keeps its point arrays between packets, so a decoder that passes it back reuses the storage.
 
 Synthesis checks the reconstructed amplitude range before table access.
 Line rendering clips to the current spectral block.
@@ -24,7 +25,15 @@ pub struct Class { dimensions: i32, subclass_bits: i32, master: i32, books: i32[
 
 pub struct Setup { partitions: i32[], classes: Class[], multiplier: i32, x: i32[], low: i32[], high: i32[], order: i32[] }
 
-pub struct Data { used: boolean, y: i32[] }
+pub struct Data { used: boolean, points: i32, y: i32[], active: i32[] }
+
+pub function data(): Data {
+  return Data { used: false, points: 0, y: [], active: [] };
+}
+
+function put(own values: i32[], at: i32, value: i32): i32[] {
+  return if (at < values.len()) { values.with(at, value) } else { values.append(value) };
+}
 
 function class(input: [u8], reader: bits.Reader, books: i32): Result[(bits.Reader, Class), pcm.AudioError] {
   let (b1, dimensions) = bits.read(input, reader, 3)?;
@@ -133,14 +142,15 @@ function range(multiplier: i32): i32 {
 
 // Keep subclass decoding beside range and point-count checks.
 // fern-lint: allow cyclomatic-complexity
-pub function read(input: [u8], reader: bits.Reader, setup: Setup, books: [codebook.Book]): Result[(bits.Reader, Data), pcm.AudioError] {
+pub function read(input: [u8], reader: bits.Reader, setup: Setup, books: [codebook.Book], own data: Data): Result[(bits.Reader, Data), pcm.AudioError] {
+  let Data { y, active, .. } = data;
   let count = range(setup.multiplier);
   if (count == 0) {
     return Err(pcm.Header);
   }
   let (b1, used) = bits.read(input, reader, 1)?;
   if (used == 0u32) {
-    return Ok((b1, Data { used: false, y: [] }));
+    return Ok((b1, Data { used: false, points: 0, y: y, active: active }));
   }
   let width = types.ilog(count - 1);
   let (b2, first) = bits.read(input, b1, width)?;
@@ -149,7 +159,8 @@ pub function read(input: [u8], reader: bits.Reader, setup: Setup, books: [codebo
     return Err(pcm.Header);
   }
   reader = b3;
-  let y: i32[] = [first as i32, second as i32];
+  y = put(put(y, 0, first as i32), 1, second as i32);
+  let points = 2;
   for partition in setup.partitions {
     if (partition < 0 || partition >= setup.classes.len()) {
       return Err(pcm.Header);
@@ -179,16 +190,17 @@ pub function read(input: [u8], reader: bits.Reader, setup: Setup, books: [codebo
         reader = next;
         symbol = current;
       }
-      if (y.len() >= 65) {
+      if (points >= 65) {
         return Err(pcm.Header);
       }
-      y = y.append(symbol);
+      y = put(y, points, symbol);
+      points += 1;
     }
   }
-  if (y.len() != setup.x.len()) {
+  if (points != setup.x.len()) {
     return Err(pcm.Header);
   }
-  return Ok((reader, Data { used: true, y: y }));
+  return Ok((reader, Data { used: true, points: points, y: y, active: active }));
 }
 
 function predicted(x0: i32, y0: i32, x1: i32, y1: i32, x: i32): i32 {
@@ -200,20 +212,19 @@ function predicted(x0: i32, y0: i32, x1: i32, y1: i32, x: i32): i32 {
 
 // Keep the specification unfolding cases beside neighbor and amplitude bounds.
 // fern-lint: allow cyclomatic-complexity
-function reconstruct(own y: i32[], setup: Setup): Result[(i32[], i32[]), pcm.AudioError] {
+function reconstruct(own data: Data, setup: Setup): Result[Data, pcm.AudioError] {
+  let Data { used, points, y, active } = data;
   let count = range(setup.multiplier);
-  if (count == 0 || y.len() < 2 || y.len() > 65 || setup.x.len() != y.len() || setup.low.len() != y.len() || setup.high.len() != y.len()) {
+  if (count == 0 || points < 2 || points > 65 || y.len() < points || setup.x.len() != points || setup.low.len() != points || setup.high.len() != points) {
     return Err(pcm.Header);
   }
   if (y[0] < 0 || y[0] >= count || y[1] < 0 || y[1] >= count) {
     return Err(pcm.Header);
   }
-  let active: i32[] = [];
-  for _ in 0..y.len() {
-    active = active.append(0);
+  for i in 0..points {
+    active = put(active, i, if (i < 2) { 1 } else { 0 });
   }
-  active = active.with(0, 1).with(1, 1);
-  for i in 2..y.len() {
+  for i in 2..points {
     let lo = setup.low[i];
     let hi = setup.high[i];
     if (lo < 0 || hi < 0 || lo >= i || hi >= i || setup.x[lo] >= setup.x[i] || setup.x[hi] <= setup.x[i]) {
@@ -235,7 +246,7 @@ function reconstruct(own y: i32[], setup: Setup): Result[(i32[], i32[]), pcm.Aud
       y = y.with(i, prediction);
     }
   }
-  return Ok((y, active));
+  return Ok(Data { used: used, points: points, y: y, active: active });
 }
 
 // Keep integer line steps beside clipping and inverse-decibel table bounds.
@@ -276,31 +287,30 @@ function line(own output: f32[], n: i32, x0: i32, y0: i32, x1: i32, y1: i32): Re
 
 // Check active-point indices and render only the valid spectral prefix.
 // fern-lint: allow cyclomatic-complexity
-pub function synth(own data: Data, setup: Setup, n: i32, own output: f32[]): Result[f32[], pcm.AudioError] {
+pub function synth(own data: Data, setup: Setup, n: i32, own output: f32[]): Result[(f32[], Data), pcm.AudioError] {
   if (n < 1 || n > 4096 || output.len() < n) {
     return Err(pcm.Buffer);
   }
-  let Data { used, y } = data;
-  if (!used) {
+  if (!data.used) {
     for i in 0..n {
       output = output.with(i, 0.0f32);
     }
-    return Ok(output);
+    return Ok((output, data));
   }
-  let (values, active) = reconstruct(y, setup)?;
-  if (setup.order.len() != values.len()) {
+  let points = reconstruct(data, setup)?;
+  if (setup.order.len() != points.points) {
     return Err(pcm.Header);
   }
   let x = 0;
-  let value = values[0] * setup.multiplier;
+  let value = points.y[0] * setup.multiplier;
   for j in 1..setup.order.len() {
     let i = setup.order[j];
-    if (i < 0 || i >= values.len()) {
+    if (i < 0 || i >= points.points) {
       return Err(pcm.Header);
     }
-    if (active[i] != 0) {
+    if (points.active[i] != 0) {
       let end = setup.x[i];
-      let next = values[i] * setup.multiplier;
+      let next = points.y[i] * setup.multiplier;
       output = line(output, n, x, value, end, next)?;
       x = end;
       value = next;
@@ -309,6 +319,6 @@ pub function synth(own data: Data, setup: Setup, n: i32, own output: f32[]): Res
   if (x < n) {
     output = line(output, n, x, value, n, value)?;
   }
-  return Ok(output);
+  return Ok((output, points));
 }
 ```

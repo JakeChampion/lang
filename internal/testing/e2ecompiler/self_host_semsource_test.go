@@ -460,7 +460,8 @@ function count_byte(s: string, b: u8): i32 {
     return n;
 }
 
-// A tuple literal and an array literal hold enum values.
+// A variant in a tuple or array literal takes the sum type that the
+// destination declares.
 function leaf_pair(n: i32): (Node, i32) {
     let p: (Node, i32) = (Leaf(Leaf { n: n }), n);
     return p;

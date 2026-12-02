@@ -2,7 +2,7 @@
 
 Status: [reference] shipped. `-harden` is opt-in on the arm64-linux,
 x86-64-linux, arm64-android and x86-64-android executables and shared
-objects. The Android lane of CI runs a `-harden` build of
+objects, and on the wasm32-wasi and wasm32-wasi-http outputs. The Android lane of CI runs a `-harden` build of
 `examples/android/native` on the x86-64 emulator, under Android's loader
 and its app seccomp filter.
 
@@ -186,6 +186,20 @@ Startup reads the process canary from `getrandom` after the stack switch. A
 short or failed read prints `fern: could not read the stack canary` and exits
 with status 134 before `main`. Leaf functions and bare frames hold no slots,
 so they carry no canary. The hand-written runtime frames carry none either.
+
+## WebAssembly
+
+On wasm32-wasi and wasm32-wasi-http, `-harden` makes the runtime write zero
+to each released block before the block goes to its free list. The
+WebAssembly runtime already gives the other protections: an indirect call
+goes through a typed table, and the return addresses are not in linear
+memory. The free lists keep plain links, because the module cannot read a
+secret before its first allocation.
+
+After the zero fill, a read of released storage gives a wrong value. Thus the
+`-harden` runs of `docs/TEST-GATES.md` also compare the wasm outputs.
+`TestSelfHostHardenScrubsReleasedBlocks` reads a released block back on
+each target.
 
 ## How it is verified
 
