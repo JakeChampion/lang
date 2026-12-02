@@ -95,7 +95,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   let laid = fields_all(scalars.out, names, rewrite);
   // Layout analysis needs the result of a trusted ndarray call as a record.
   // Preserve the same calls here that the splice plan keeps above.
-  let paired = paired_all(laid, names, rewrite, unnamed, whole);
+  let paired = paired_all(laid, names, rewrite, unnamed, whole, scalars.modes);
   let modes1 = area_modes(paired.funcs, scalars.modes);
   let out = scrutinee_reads_all(split_all(paired, rewrite, modes1));
   dump_wanted(out.funcs);
@@ -1379,8 +1379,12 @@ function fields_all(prev: Inlined, names: string[], rewrite: boolean[]): Inlined
   return Inlined { ...prev, funcs: funcs, rewritten: rewritten, laid: l.records };
 }
 
-function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean): Inlined {
-  let p = sempair.pair_returns(prev.funcs, names, rewrite, unnamed, whole);
+function split_result_fields(f: ssasem.Func, modes: i32[]): ssasem.Func {
+  return split_constructions(f, modes).f;
+}
+
+function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean, modes: i32[][]): Inlined {
+  let p = sempair.pair_returns(prev.funcs, names, rewrite, unnamed, whole, modes, split_result_fields);
   let funcs = p.funcs;
   let rewritten = prev.rewritten;
   let i = 0;
