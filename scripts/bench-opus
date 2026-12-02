@@ -19,6 +19,7 @@ import statistics
 import struct
 import subprocess
 import tempfile
+import time
 
 root = Path(__file__).resolve().parent.parent
 os.chdir(root)
@@ -104,8 +105,9 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         fern, c = tmp / 'fern', tmp / 'c'
-        subprocess.run([compiler, '-stdlib', 'internal/stdlib', '-target', target, '-o', str(fern), 'bench/audio/opus_codec.fern'], check=True)
-        subprocess.run(['cc', '-O2', '-o', str(c), 'scripts/audio-reference/opus_bench.c', library], check=True)
+        build_flags = {'fern': ['-O', '-stdlib', 'internal/stdlib', '-target', target], 'libopus_driver': ['-O2']}
+        subprocess.run([compiler, *build_flags['fern'], '-o', str(fern), 'bench/audio/opus_codec.fern'], check=True)
+        subprocess.run(['cc', *build_flags['libopus_driver'], '-o', str(c), 'scripts/audio-reference/opus_bench.c', library], check=True)
         pcm = tmp / 'speech.f32'
         pcm.write_bytes(speech(args.seconds))
 
@@ -132,21 +134,27 @@ def main():
         encode_bytes = {side: sum(len(packet) // 2 for packet in packets) * args.iterations
                         for side, packets in [('fern', fern_packets), ('libopus', c_packets)]}
         seconds = {f'{side}_{mode}': [] for side in ['fern', 'libopus'] for mode in ['encode', 'decode']}
+        process_seconds = {name: [] for name in seconds}
         for trial in range(args.trials):
             order = [('fern', fern), ('libopus', c)]
             for side, program in (order if trial % 2 == 0 else order[::-1]):
                 for mode, path in [('encode', pcm), ('decode', stream)]:
-                    ns, checksum = run(program, mode, path, args.iterations, args.bitrate, 'time').split()
-                    if mode == 'encode' and int(checksum) != encode_bytes[side]:
+                    start = time.monotonic_ns()
+                    ns, checksum = map(int, run(program, mode, path, args.iterations, args.bitrate, 'time').split())
+                    wall_ns = time.monotonic_ns() - start
+                    if not 0 < ns <= wall_ns:
+                        raise SystemExit(f"{side} {mode} trial {trial + 1}: codec {ns} ns, process {wall_ns} ns")
+                    process_seconds[f'{side}_{mode}'].append(wall_ns / 1e9)
+                    if mode == 'encode' and checksum != encode_bytes[side]:
                         raise SystemExit(f"{side} trial {trial + 1}: encoded {checksum} bytes, expected {encode_bytes[side]}")
-                    seconds[f'{side}_{mode}'].append(int(ns) / 1e9)
-                    if mode == 'decode' and int(checksum) != decode_checksum:
+                    seconds[f'{side}_{mode}'].append(ns / 1e9)
+                    if mode == 'decode' and checksum != decode_checksum:
                         raise SystemExit(f"{side} trial {trial + 1}: decode checksum {checksum}, expected {decode_checksum}")
         audio = args.seconds * args.iterations
         median = {name: statistics.median(values) for name, values in seconds.items()}
         print(json.dumps({
             'machine': platform.platform(), 'cpu': platform.processor() or os.uname().machine,
-            'compiler_sha256': sha256_file(compiler),
+            'compiler_sha256': sha256_file(compiler), 'build_flags': build_flags,
             'libopus': library, 'libopus_sha256': sha256_file(library),
             'input_sha256': {'speech_f32le': sha256_file(pcm), 'libopus_framed_packets': sha256_file(stream)},
             'driver_sha256': {'fern': sha256_file(fern), 'libopus': sha256_file(c)},
@@ -157,7 +165,8 @@ def main():
             'decode_checksum_per_trial': decode_checksum, 'identical_packets': f'{same}/{len(c_packets)}',
             'max_decode_difference': verification['libopus']['max_decode_difference'],
             'encoded_stream_verification': verification,
-            'seconds': seconds, 'median_seconds': median,
+            'seconds': seconds, 'median_seconds': median, 'process_seconds': process_seconds,
+            'timing_scope': 'Codec loop includes codec state creation per iteration. Process wall time also includes startup and input loading.',
             'realtime_factor': {name: audio / value for name, value in median.items()},
             'fern_over_libopus': {mode: median[f'fern_{mode}'] / median[f'libopus_{mode}'] for mode in ['encode', 'decode']},
         }, indent=2))
