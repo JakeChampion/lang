@@ -246,6 +246,17 @@ the function keeps then counts nothing
 (`TestSelfHostWalkOfAKeptListBorrows`,
 `TestSelfHostWhileWalkOfAKeptListBorrows`).
 
+A join that is not a loop header borrows its arguments in the same way
+(`ssaunits.borrows_held`). Each argument is a borrowed parameter, a string
+constant, or a value that the frame holds, or a part of one. Each held value
+has a use after each read of the join and of each value that borrows from it.
+No operation takes a unit of the join, because the certifier then counts one
+in it.
+
+Thus `if (c) { a } else { b }` retains neither array when the function
+keeps both (`TestSelfHostJoinOfHeldValuesBorrows`). A loop header is left
+out: an argument from the back edge is the value of the iteration before.
+
 `tail_recursion` also takes a self call whose result returns through the phi
 of a join, as in `a && f(x)`: the block of the call returns the result itself
 (`returned_self_calls`).

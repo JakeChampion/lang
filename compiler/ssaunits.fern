@@ -692,6 +692,81 @@ function borrows_entry(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, ow
       return false;
     }
   }
+  return held_past_reads(f, a, phi, [held]);
+}
+
+// A join borrows its arguments when each is a borrowed parameter, a string
+// constant, or a value that the frame holds, or a part of one, after each
+// read of the join and of each value that borrows from it. No operation may
+// take a unit of the join, because the certifier then counts one in it.
+function borrows_held(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, owned: boolean[], phi: ssa.SInst): boolean {
+  if (phi.args.len() < 2) {
+    return false;
+  }
+  let held: i32[] = [];
+  for arg in phi.args {
+    if (arg < 0) {
+      return false;
+    }
+    let r = lent_root(f, defs, arg);
+    if (r == phi.result) {
+      return false;
+    }
+    if (owned[r]) {
+      if (!util.has_i32(held, r)) {
+        held = held.append(r);
+      }
+    } else if (defs[r].kind_tag != ssa.PARAM && defs[r].kind_tag != ssa.CONST_STR) {
+      return false;
+    }
+  }
+  return held.len() > 0 && !loop_header(f, phi.result) && !takes_unit_of(f, a, phi.result) && held_past_reads(f, a, phi, held);
+}
+
+// Whether the block that defines v has a predecessor at or after it. An
+// argument of such a phi can come from the iteration before.
+function loop_header(f: ssasem.Func, v: i32): boolean {
+  let blocks = f.graph.blocks;
+  for bi in 0..blocks.len() {
+    for ins in blocks[bi].insts {
+      if (ins.result != v) {
+        continue;
+      }
+      for pi in 0..blocks.len() {
+        if (pi >= bi && util.has_i32(blocks[bi].preds, blocks[pi].id)) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+  return true;
+}
+
+// Whether an operation takes a unit of v or of a value that borrows from it.
+function takes_unit_of(f: ssasem.Func, a: ssasem.Analysis, v: i32): boolean {
+  let borrowed = __alloc_bool(f.graph.nvals).with(v, true);
+  for k in a.anchored.start[v]..a.anchored.start[v + 1] {
+    borrowed = borrowed.with(a.anchored.at[k], true);
+  }
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.PARAM || ins.kind_tag == ssa.PHI) {
+        continue;
+      }
+      for s in operation_supplies(f, ins) {
+        if (s.value >= 0 && s.value < borrowed.len() && borrowed[s.value]) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+// No return and no other phi takes the phi or a borrow of it, and each held
+// value is used after each read of them.
+function held_past_reads(f: ssasem.Func, a: ssasem.Analysis, phi: ssa.SInst, held: i32[]): boolean {
   let borrowed = __alloc_bool(f.graph.nvals).with(phi.result, true);
   for k in a.anchored.start[phi.result]..a.anchored.start[phi.result + 1] {
     borrowed = borrowed.with(a.anchored.at[k], true);
@@ -707,10 +782,19 @@ function borrows_entry(f: ssasem.Func, defs: ssa.SInst[], a: ssasem.Analysis, ow
         continue;
       }
       for arg in ins.args {
-        if (arg >= 0 && arg < borrowed.len() && borrowed[arg] && (ins.kind_tag == ssa.PHI || !ssasem.used_after(a, bi, pos, held))) {
+        if (arg >= 0 && arg < borrowed.len() && borrowed[arg] && (ins.kind_tag == ssa.PHI || !all_used_after(a, bi, pos, held))) {
           return false;
         }
       }
+    }
+  }
+  return true;
+}
+
+function all_used_after(a: ssasem.Analysis, bi: i32, pos: i32, held: i32[]): boolean {
+  for h in held {
+    if (!ssasem.used_after(a, bi, pos, h)) {
+      return false;
     }
   }
   return true;
@@ -765,7 +849,7 @@ function phi_ownership(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[], anal
   let settled = out;
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssa.PHI && settled[ins.result] && borrows_entry(f, defs, analysis, settled, ins)) {
+      if (ins.kind_tag == ssa.PHI && settled[ins.result] && (borrows_entry(f, defs, analysis, settled, ins) || borrows_held(f, defs, analysis, settled, ins))) {
         out = out.with(ins.result, false);
       }
     }
