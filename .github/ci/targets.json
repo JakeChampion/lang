@@ -263,7 +263,10 @@
       "inputs": [
         ".github/workflows/bootstrap.yml",
         "coreutils/tr.fern",
-        "coreutils/lib/gnu.fern"
+        "coreutils/lib/gnu.fern",
+        "coreutils/lib/locale.fern",
+        "coreutils/lib/gnulib_tables.fern",
+        "coreutils/lib/darwin_ctype.fern"
       ]
     },
     "macos": {
