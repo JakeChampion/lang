@@ -5080,25 +5080,22 @@ function settle_shared_literal_typevars(c: ast.ExprCall, nargs: ast.Expr[], s: S
 }
 
 pub function builtin_sig(name: string): typeinfo.Type {
-  let row = builtinsigs.builtin_row(name);
-  if (row.len() == 0) {
+  let i = builtinsigs.builtin_index(name);
+  if (i < 0) {
     return t_unknown("not a builtin: " + name);
   }
-  let close = util.index_of_sub(row, "): ");
-  let inner = slice_unchecked(row, name.len() + 1, close).to_owned();
+  let sig = builtinsigs.BUILTIN_SIGS[i];
   let names = type_names([], [], []);
   let params: typeinfo.Type[] = [];
-  if (inner.len() > 0) {
-    for p in parser.split_top_commas(inner) {
-      params = params.append(type_from_spelling(p, names));
-    }
+  for p in sig.params {
+    params = params.append(type_from_spelling(p, names));
   }
-  return t_func(params, type_from_spelling(slice_unchecked(row, close + 3, row.len()).to_owned(), names));
+  return t_func(params, type_from_spelling(sig.result, names));
 }
 
 // Scalar display signatures are completed by private runtime source bodies.
 function is_scalar_display_builtin(name: string): boolean {
-  return name == "__method_boolean_to_string" || name.starts_with("__primitive_") && builtinsigs.builtin_row(name).len() > 0;
+  return name == "__method_boolean_to_string" || name.starts_with("__primitive_") && builtinsigs.is_builtin(name);
 }
 
 // builtin_method_sig is a builtin method's callable without its receiver, or
@@ -11050,7 +11047,7 @@ function is_unsafe_intrinsic(name: string): boolean {
 // A builtin a program names without calling it; a local or a declared
 // function of the same name is the program's own value.
 function builtin_value_named(name: string, s: Scope): boolean {
-  return (builtinsigs.builtin_row(name).len() > 0 || is_registered_intrinsic(name)) && !s.defines(name) && !s.has_sig(name);
+  return (builtinsigs.is_builtin(name) || is_registered_intrinsic(name)) && !s.defines(name) && !s.has_sig(name);
 }
 
 function unsafe_value_diag(name: string, line: i32, col: i32): util.Diag {
@@ -19884,7 +19881,7 @@ function redeclares(funcs: ast.FuncDecl[], names: util.NameIndex, array_symbols:
   }
   // A free function named like a builtin, an intrinsic, or the symbol of a
   // preregistered method or a declared array method redeclares it.
-  if (f2.receiver_type.len() == 0 && !is_scalar_display_builtin(f2.name) && (builtinsigs.builtin_row(f2.name).len() > 0 || is_registered_intrinsic(f2.name) || is_preregistered_symbol(f2.name) || array_symbols.has(f2.name))) {
+  if (f2.receiver_type.len() == 0 && !is_scalar_display_builtin(f2.name) && (builtinsigs.is_builtin(f2.name) || is_registered_intrinsic(f2.name) || is_preregistered_symbol(f2.name) || array_symbols.has(f2.name))) {
     earlier = true;
   }
   return earlier;
@@ -35924,10 +35921,9 @@ pub function methods_on(s: Scope, recv: string): MethodSig[] {
 pub function builtin_method_names(recv: string): string[] {
   let head = "__method_" + recv + "_";
   let out: string[] = [];
-  for row in builtinsigs.builtin_sigs() {
-    let open = util.index_of_sub(row, "(");
-    if (open > head.len() && row.starts_with(head)) {
-      out = out.append(slice_unchecked(row, head.len(), open).to_owned());
+  for sig in builtinsigs.BUILTIN_SIGS {
+    if (sig.name.len() > head.len() && sig.name.starts_with(head)) {
+      out = out.append(slice_unchecked(sig.name, head.len(), sig.name.len()).to_owned());
     }
   }
   return out;

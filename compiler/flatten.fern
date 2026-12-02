@@ -1399,7 +1399,7 @@ function entry_shadow_names(names: string[]): string[] {
 function builtin_shadows(mod: parser.Module): string[] {
   let out: string[] = [];
   for fd in mod.funcs {
-    if (fd.receiver_type.len() == 0 && !fd.is_const && !fd.name.starts_with("__method_") && (builtinsigs.builtin_row(fd.name).len() > 0 || caps.is_builtin(fd.name)) && !util.has_str(out, fd.name)) {
+    if (fd.receiver_type.len() == 0 && !fd.is_const && !fd.name.starts_with("__method_") && (builtinsigs.is_builtin(fd.name) || caps.is_builtin(fd.name)) && !util.has_str(out, fd.name)) {
       out = out.append(fd.name);
     }
   }
