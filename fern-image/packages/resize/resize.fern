@@ -181,6 +181,12 @@ function nearest_image(source: pixels.Image, layout: pixels.Layout): pixels.Imag
     return source;
   }
   let n = pixels.channels(layout.format);
+  // The center sample is floor((x * source_width + floor(source_width / 2)) / output_width).
+  // Advance its quotient and remainder together without dividing for every pixel.
+  let step = source.layout.width / layout.width;
+  let extra = source.layout.width % layout.width;
+  let first = (source.layout.width / 2) / layout.width;
+  let phase = (source.layout.width / 2) % layout.width;
   let data = __alloc_u8(layout.bytes);
   for y in 0..layout.height {
     let from = center_index(y, source.layout.height, layout.height) * source.layout.stride;
@@ -189,13 +195,21 @@ function nearest_image(source: pixels.Image, layout: pixels.Layout): pixels.Imag
       data = __bytes_into(data, to, source.data, from, layout.stride);
       continue;
     }
-    for x in 0..layout.width {
-      let at = from + center_index(x, source.layout.width, layout.width) * n;
+    let sx = first;
+    let remainder = phase;
+    for _ in 0..layout.width {
+      let at = from + sx * n;
       data = data.with(to, source.data[at]).with(to + 1, source.data[at + 1]).with(to + 2, source.data[at + 2]);
       if (n == 4) {
         data = data.with(to + 3, source.data[at + 3]);
       }
       to += n;
+      sx += step;
+      remainder += extra;
+      if (remainder >= layout.width) {
+        remainder -= layout.width;
+        sx += 1;
+      }
     }
   }
   return pixels.Image { layout: layout, data: data };
