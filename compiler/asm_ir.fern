@@ -933,6 +933,41 @@ function large_class(s: asmcore.EmitState): asmcore.EmitState {
   return s.write("    subq $72, %rdx\n");
 }
 
+// __fern_large_take: %rax is a large class and %rdi its size in bytes. The
+// block comes from the first list at or above that class that is not empty,
+// in %rax, or %rax is zero. The tail of a larger block goes back as blocks of
+// exact classes. A tail below 512 KiB is a multiple of 128 KiB, so it is a
+// small class. Only %rax changes.
+function emit_large_take(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("__fern_large_take:\n    pushq %rcx\n    pushq %rdx\n    pushq %rsi\n    pushq %r8\n    pushq %r9\n");
+  s = s.write("    leaq __fern_large_freelist(%rip), %rdx\n    movq %rax, %rcx\n");
+  s = s.write(".Lltake_scan:\n    cmpq $60, %rcx\n    ja .Lltake_none\n    cmpq $0, (%rdx,%rcx,8)\n    jne .Lltake_found\n    incq %rcx\n    jmp .Lltake_scan\n");
+  s = s.write(".Lltake_none:\n    xorl %eax, %eax\n    jmp .Lltake_ret\n.Lltake_found:\n");
+  if (s.harden) {
+    s = s.write("    pushq %rdi\n    leaq (%rdx,%rcx,8), %rdi\n    call __fern_freelist_take\n    popq %rdi\n");
+  } else {
+    s = s.write("    movq (%rdx,%rcx,8), %rax\n    movq (%rax), %rsi\n    movq %rsi, (%rdx,%rcx,8)\n    movq $0, (%rax)\n");
+  }
+  s = s.write("    movq %rcx, %rsi\n    andl $3, %esi\n    addl $4, %esi\n    shrq $2, %rcx\n    addl $17, %ecx\n    shlq %cl, %rsi\n");
+  s = s.write("    subq %rdi, %rsi\n    leaq (%rax,%rdi), %r8\n");
+  s = s.write(".Lltake_split:\n    testq %rsi, %rsi\n    jz .Lltake_ret\n    cmpq $524288, %rsi\n    jb .Lltake_small\n");
+  s = s.write("    bsrq %rsi, %rcx\n    subl $2, %ecx\n    movq $-1, %r9\n    shlq %cl, %r9\n    andq %rsi, %r9\n");
+  s = s.write("    movq %r9, %rdx\n    shrq %cl, %rdx\n    shlq $2, %rcx\n    addq %rcx, %rdx\n");
+  s = s.write("    leaq __fern_large_freelist(%rip), %rcx\n    leaq -576(%rcx,%rdx,8), %rdx\n");
+  s = large_take_link(s);
+  s = s.write("    addq %r9, %r8\n    subq %r9, %rsi\n    jmp .Lltake_split\n");
+  s = s.write(".Lltake_small:\n    leaq __fern_freelist(%rip), %rdx\n    addq %rsi, %rdx\n");
+  s = large_take_link(s);
+  return s.write(".Lltake_ret:\n    popq %r9\n    popq %r8\n    popq %rsi\n    popq %rdx\n    popq %rcx\n    ret\n");
+}
+
+// Pushes the block at %r8 on the list whose head is at (%rdx).
+function large_take_link(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    movq (%rdx), %rcx\n");
+  s = freelist_encode(s, "%r8", "%rcx", "%r9");
+  return s.write("    movq %rcx, (%r8)\n    movq %r8, (%rdx)\n");
+}
+
 function buf_block_free(s: asmcore.EmitState, ptr: string, words: string, lbl: string): asmcore.EmitState {
   s = s.write("    cmpq $65536, " + words + "\n");
   s = s.write("    jae ." + lbl + "_large\n");
@@ -4814,28 +4849,11 @@ function emit_ir_runtime_part_1(s: asmcore.EmitState): asmcore.EmitState {
   s = large_class(s);
   s = s.write("    movq %rax, %rdi\n");
   s = s.write("    movq %rdx, %rax\n");
-  s = s.write("    leaq __fern_large_freelist(%rip), %rdx\n");
-  if (s.harden) {
-    s = s.write("    pushq %rdi\n");
-    s = s.write("    leaq (%rdx,%rax,8), %rdi\n");
-    s = s.write("    call __fern_freelist_take\n");
-    s = s.write("    popq %rdi\n");
-    s = s.write("    testq %rax, %rax\n");
-    s = s.write("    jz .Lalloc_nofl\n");
-    if (fork_reclaim(s)) {
-      s = s.write("    movq %rax, %rcx\n    call __fern_large_reclaim\n");
-    }
-  } else {
-    s = s.write("    movq (%rdx,%rax,8), %rcx\n");
-    s = s.write("    testq %rcx, %rcx\n");
-    s = s.write("    jz .Lalloc_nofl\n");
-    if (fork_reclaim(s)) {
-      s = s.write("    call __fern_large_reclaim\n");
-    }
-    s = s.write("    movq (%rcx), %rdi\n");
-    s = s.write("    movq %rdi, (%rdx,%rax,8)\n");
-    s = s.write("    movq $0, (%rcx)\n");
-    s = s.write("    movq %rcx, %rax\n");
+  s = s.write("    call __fern_large_take\n");
+  s = s.write("    testq %rax, %rax\n");
+  s = s.write("    jz .Lalloc_nofl\n");
+  if (fork_reclaim(s)) {
+    s = s.write("    movq %rax, %rcx\n    call __fern_large_reclaim\n");
   }
   s = s.write("    popq %rdx\n");
   s = s.write("    popq %rcx\n");
@@ -5046,6 +5064,7 @@ function emit_ir_runtime_part_4(s: asmcore.EmitState): asmcore.EmitState {
   if (s.harden) {
     s = emit_freelist_take(s);
   }
+  s = emit_large_take(s);
   s = s.write("__fern_raw_free:\n");
   s = s.write("    testq %rdi, %rdi\n");
   s = s.write("    jz .Lrawfree_ret\n");

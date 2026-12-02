@@ -11049,7 +11049,7 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   s = s.write("    lsl x0, x3, #3\n");
   s = s.write("    adrp x1, __fern_freelist\n");
   s = s.write("    add x1, x1, :lo12:__fern_freelist\n");
-  s = alloc_take(s, "x3", false);
+  s = alloc_take(s, "x3");
   s = s.write(rt_unframe(s));
   s = s.write("    ret\n");
   s = s.write(".Lalloc_large:\n");
@@ -11058,9 +11058,12 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   s = s.write("    cmp x0, x1\n");
   s = s.write("    b.hi .Lalloc_nofl\n");
   s = arm64_large_class(s, "x0", "x3", "x1");
-  s = s.write("    adrp x1, __fern_large_freelist\n");
-  s = s.write("    add x1, x1, :lo12:__fern_large_freelist\n");
-  s = alloc_take(s, "x3", fork_reclaim(s));
+  s = s.write("    bl __fern_large_take\n");
+  s = s.write("    cbz x2, .Lalloc_nofl\n");
+  if (fork_reclaim(s)) {
+    s = s.write("    bl __fern_large_reclaim\n");
+  }
+  s = s.write("    mov x0, x2\n");
   s = s.write(rt_unframe(s));
   s = s.write("    ret\n");
   // __fern_arr_box calls this entry when the list of its size class is
@@ -11994,26 +11997,58 @@ function arm64_large_class(s: asmcore.EmitState, n: string, cls: string, t: stri
 // Takes a block of the class in `cls` from the list at x1 into x0, leaving
 // to .Lalloc_nofl when the list is empty; x0 holds the byte count on entry
 // and keeps it on that exit. Under -harden the block is one of the first
-// eight, otherwise the head. With `reclaim`, the block goes to
-// __fern_large_reclaim with x2 holding it and x0 its size.
-function alloc_take(s: asmcore.EmitState, cls: string, reclaim: boolean): asmcore.EmitState {
-  let call = if (reclaim) { "    bl __fern_large_reclaim\n" } else { "" };
+// eight, otherwise the head.
+function alloc_take(s: asmcore.EmitState, cls: string): asmcore.EmitState {
   if (s.harden) {
     s = s.write("    str x0, [sp, #-16]!\n");
     s = s.write("    add x0, x1, " + cls + ", lsl #3\n");
     s = s.write("    bl __fern_freelist_take\n");
     s = s.write("    mov x2, x0\n");
     s = s.write("    ldr x0, [sp], #16\n");
-    s = s.write("    cbz x2, .Lalloc_nofl\n" + call);
+    s = s.write("    cbz x2, .Lalloc_nofl\n");
     return s.write("    mov x0, x2\n");
   }
   s = s.write("    ldr x2, [x1, " + cls + ", lsl #3]\n");
-  s = s.write("    cbz x2, .Lalloc_nofl\n" + call);
+  s = s.write("    cbz x2, .Lalloc_nofl\n");
   s = s.write("    ldr x0, [x2]\n");
   s = s.write("    str x0, [x1, " + cls + ", lsl #3]\n");
   // The first word of a raw block held the address of the next free block.
   s = s.write("    str xzr, [x2]\n");
   return s.write("    mov x0, x2\n");
+}
+
+// __fern_large_take: x3 is a large class and x0 its size in bytes. The block
+// comes from the first list at or above that class that is not empty, in x2,
+// or x2 is zero. The tail of a larger block goes back as blocks of exact
+// classes. A tail below 512 KiB is a multiple of 128 KiB, so it is a small
+// class. x0 and x4 to x8 are kept.
+function emit_large_take(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("__fern_large_take:\n" + rt_frame(s) + "    mov x29, sp\n" + quar_addr("x9", "__fern_large_freelist"));
+  s = s.write(".Lltake_scan:\n    cmp x3, #60\n    b.hi .Lltake_none\n    ldr x2, [x9, x3, lsl #3]\n    cbnz x2, .Lltake_found\n    add x3, x3, #1\n    b .Lltake_scan\n");
+  s = s.write(".Lltake_none:\n    mov x2, #0\n    b .Lltake_ret\n.Lltake_found:\n");
+  if (s.harden) {
+    s = s.write("    mov x1, x0\n    add x0, x9, x3, lsl #3\n    bl __fern_freelist_take\n    mov x2, x0\n    mov x0, x1\n");
+  } else {
+    s = s.write("    ldr x10, [x2]\n    str x10, [x9, x3, lsl #3]\n    str xzr, [x2]\n");
+  }
+  s = s.write("    and x11, x3, #3\n    add x11, x11, #4\n    lsr x12, x3, #2\n    add x12, x12, #17\n    lsl x11, x11, x12\n");
+  s = s.write("    sub x11, x11, x0\n    add x12, x2, x0\n");
+  s = s.write(".Lltake_split:\n    cbz x11, .Lltake_ret\n    mov x13, #1\n    lsl x13, x13, #19\n    cmp x11, x13\n    b.lo .Lltake_small\n");
+  s = s.write("    clz x13, x11\n    mov x1, #61\n    sub x1, x1, x13\n    mov x13, #-1\n    lsl x13, x13, x1\n    and x13, x13, x11\n");
+  s = s.write("    lsr x3, x13, x1\n    add x3, x3, x1, lsl #2\n    sub x3, x3, #72\n");
+  s = s.write(quar_addr("x9", "__fern_large_freelist") + "    add x9, x9, x3, lsl #3\n");
+  s = large_take_link(s);
+  s = s.write("    add x12, x12, x13\n    sub x11, x11, x13\n    b .Lltake_split\n");
+  s = s.write(".Lltake_small:\n" + quar_addr("x9", "__fern_freelist") + "    add x9, x9, x11\n");
+  s = large_take_link(s);
+  return s.write(".Lltake_ret:\n" + rt_unframe(s) + "    ret\n");
+}
+
+// Pushes the block at x12 on the list whose head is at [x9].
+function large_take_link(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    ldr x10, [x9]\n");
+  s = freelist_encode(s, "x12", "x10");
+  return s.write("    str x10, [x12]\n    str x12, [x9]\n");
 }
 
 function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
@@ -12050,6 +12085,7 @@ function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
   if (s.harden) {
     s = emit_freelist_take(s);
   }
+  s = emit_large_take(s);
   s = s.write("__fern_raw_free:\n");
   s = s.write(rt_frame(s));
   s = s.write("    mov x29, sp\n");
