@@ -24,7 +24,8 @@ def rewrite(data, change):
     at = 0
     while at < len(data):
         size, kind = struct.unpack_from('>I4s', data, at)
-        assert size >= 8 and at + size <= len(data)
+        if size < 8 or at + size > len(data):
+            raise ValueError(f"invalid {kind!r} box size {size} at offset {at}")
         body = data[at + 8:at + size]
         if kind in [b'moov', b'trak', b'mdia', b'minf', b'stbl']:
             body = rewrite(body, change)
@@ -61,7 +62,9 @@ def sparse_movie(path, output):
         out.seek(base)
         out.write(top[b'mdat'][1])
         out.write(movie)
-    assert output.stat().st_size > base and output.stat().st_blocks * 512 < 1024**2
+    info = output.stat()
+    if info.st_size <= base or info.st_blocks * 512 >= 1024**2:
+        raise ValueError(f"{output} does not have the expected sparse layout")
 
 
 
@@ -81,6 +84,11 @@ def main():
             nonlocal text, smoke
             source = temp / 'reference.m4a'
             source.write_bytes(data)
+            if name == 'audio-with-video':
+                streams = json.loads(subprocess.check_output(['ffprobe', '-v', 'error',
+                    '-show_entries', 'stream=codec_type', '-of', 'json', str(source)]))['streams']
+                if sorted(stream['codec_type'] for stream in streams) != ['audio', 'video']:
+                    raise ValueError(f"{name}: expected one audio track and one video track")
             probe = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'a:0',
                 '-show_streams', '-show_packets', '-of', 'json', str(source)]))
             stream = probe['streams'][0]
@@ -92,8 +100,10 @@ def main():
             reference = (temp / 'reference.f32').read_bytes()
             # FFmpeg can emit final codec padding beyond the container duration.
             # The independent track clock, rather than Fern output, bounds PCM.
-            assert len(reference) >= frames * channels * 4, name
-            reference = reference[:frames * channels * 4]
+            expected_bytes = frames * channels * 4
+            if len(reference) < expected_bytes:
+                raise ValueError(f"{name}: expected at least {expected_bytes} PCM bytes, got {len(reference)}")
+            reference = reference[:expected_bytes]
             packet = base64.b64encode(zlib.compress(data, 9)).decode()
             pcm = base64.b64encode(zlib.compress(reference, 9)).decode()
             row = f'    Vector {{ name: "{name}", rate: {rate}, channels: {channels}, frames: {frames}, packets: {len(raw_probe["packets"])}, bytes: "{packet}", pcm: "{pcm}" }}'
@@ -130,7 +140,8 @@ def main():
 
         AAC['run'](['-f', 'lavfi', '-i', 'color=c=black:size=32x32:rate=10:duration=0.15',
             '-f', 'f32le', '-ar', '44100', '-ac', '2', '-i', str(temp / 'input.f32'),
-            '-c:v', 'mpeg4', '-c:a', 'aac', '-b:a', '96000', '-aac_pns', '0', '-shortest',
+            '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'mpeg4', '-threads:v', '1',
+            '-c:a', 'aac', '-b:a', '96000', '-aac_pns', '0',
             '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', str(temp / 'video.mp4')])
         freeze('audio-with-video', (temp / 'video.mp4').read_bytes())
 
@@ -148,7 +159,8 @@ def main():
                     return box(kind, body)
                 fixed, count = struct.unpack_from('>II', body, 4)
                 values = [fixed] * count if fixed else list(struct.unpack_from(f'>{count}I', body, 12))
-                assert all(0 < v < 1 << width for v in values)
+                if any(v <= 0 or v >= 1 << width for v in values):
+                    raise ValueError(f"sample size outside the {width}-bit compact table range")
                 if width == 4:
                     values += [0] * (count % 2)
                     packed = bytes(values[i] << 4 | values[i+1] for i in range(0, len(values), 2))
