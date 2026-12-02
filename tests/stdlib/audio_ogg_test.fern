@@ -265,6 +265,33 @@ function continuation(): test.TestOutcome {
   return test.assert_true(expect_error(first, ogg.default_limits(), pcm.Truncated));
 }
 
+// A page with 255 full laces can finish no packet. The zero lace that
+// terminates an exact multiple belongs to the following page.
+function writer_page_boundary(): test.TestOutcome {
+  let full = __alloc_u8(255);
+  for i in 0..255 {
+    full = full.with(i, 255u8);
+  }
+  for extra in -1..2 {
+    let size = 255 * 255 + extra;
+    let packet = repeated(size);
+    let (bytes, next) = ogg.paged([packet, [], [42u8]], 9u32, 4294967295u32, 51i64);
+    if (next != 1u32) {
+      return test.fail("two pages across sequence rollover");
+    }
+    let cut = if (extra < 0) { size } else { 255 * 255 };
+    let laces = if (extra < 0) { full.with(254, 254u8) } else { full };
+    let first = make_page(9u32, 4294967295u32, 0u8, if (extra < 0) { 51i64 } else { -1i64 }, laces, packet[:cut]);
+    let tail: u8[] = if (extra == 1) { [packet[cut], 42u8] } else { [42u8] };
+    let last_laces: u8[] = if (extra < 0) { [0u8, 1u8] } else { [extra as u8, 0u8, 1u8] };
+    let last = make_page(9u32, 0u32, if (extra < 0) { 0u8 } else { 1u8 }, 51i64, last_laces, tail);
+    if let test.Fail(reason) = test.assert_eq_array(bytes, joined(first, last)) {
+      return test.fail("packet of " + size.to_string() + " bytes: " + reason);
+    }
+  }
+  return test.pass();
+}
+
 function limits(): test.TestOutcome {
   let small = ogg.Limits { max_streams: 1, max_packet_bytes: 255, max_pending_bytes: 255 };
   let exact = make_page(42u32, 0u32, 6u8, 1i64, [255u8, 0u8], repeated(255));
@@ -411,6 +438,7 @@ function main(): i32 {
   runner = runner.it("a seeded bit flip in a reference stream fails", mutations);
   runner = runner.it("stream start, sequence, and continuation rules", stream_rules);
   runner = runner.it("continued packets and exact multiples of 255 bytes", continuation);
+  runner = runner.it("writer lacing at a full page boundary", writer_page_boundary);
   runner = runner.it("packet, stream, and aggregate memory limits", limits);
   runner = runner.it("continued packets release their share of a multiplexed budget", multiplexed_budget);
   runner = runner.it("invalid limits and byte offset overflow", invalid_limits);
