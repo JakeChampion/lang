@@ -38785,6 +38785,8 @@ const LIT_OPEN_WIDTH: i32 = 0;
 
 const LIT_I64_WIDTH: i32 = 1;
 
+const LIT_I32_WIDTH: i32 = 3;
+
 const LIT_FLOAT_LITERAL_WIDTH: i32 = 2;
 
 function pending(kind: i32, id: i32, name: string, ids: i32[]): typeinfo.Type {
@@ -39357,6 +39359,14 @@ function lit_new(st: LitInfer, key: LitBindingSite): LitInfer {
 // polymorphic literal to agree with a concrete type of the same width.
 function lit_width_index(types: typeinfo.Type[], w: typeinfo.Type): i32 {
   if let typeinfo.TypeI32(a) = w {
+    if (!a.unsigned && !a.polymorphic) {
+      if (a.width == 32) {
+        return LIT_I32_WIDTH;
+      }
+      if (a.width == 64) {
+        return LIT_I64_WIDTH;
+      }
+    }
     for i in 1..types.len() {
       if let typeinfo.TypeI32(b) = types[i] {
         if (a.width == b.width && a.unsigned == b.unsigned && a.polymorphic == b.polymorphic) {
@@ -40217,12 +40227,13 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
     }
     let k = lit_id(original);
     if (k >= 0) {
-      let w = st.width_types[st.width[lit_find(st, k)]];
-      if (is_unknown(w)) {
-        w = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: true });
+      let id = st.width[lit_find(st, k)];
+      if (id == LIT_OPEN_WIDTH) {
+        types = types.with(i, typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: true }));
         lits = lits.added(s.names[i]);
+      } else {
+        types = types.with(i, st.width_types[id]);
       }
-      types = types.with(i, w);
     } else {
       types = types.with(i, lit_typed_type(original, st, true));
     }
@@ -40233,11 +40244,11 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
 function lit_typed_type(t: typeinfo.Type, st: LitInfer, poly: boolean): typeinfo.Type {
   let k = lit_id(t);
   if (k >= 0) {
-    let w = st.width_types[st.width[lit_find(st, k)]];
-    if (is_unknown(w)) {
+    let id = st.width[lit_find(st, k)];
+    if (id == LIT_OPEN_WIDTH) {
       return typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: poly });
     }
-    return w;
+    return st.width_types[id];
   }
   if let typeinfo.TypeTuple(tt) = t {
     let elems: typeinfo.Type[] = [];
@@ -41004,9 +41015,9 @@ function lit_struct_tags(st: LitInfer): (LitBindingSite[], string[]) {
       let a = st.sargs[i];
       if (st.sids[i] >= 0) {
         a = "i32";
-        let w = st.width_types[st.width[lit_find(st, st.sids[i])]];
-        if (!is_unknown(w)) {
-          a = typeinfo.spelling(w);
+        let id = st.width[lit_find(st, st.sids[i])];
+        if (id != LIT_OPEN_WIDTH) {
+          a = typeinfo.spelling(st.width_types[id]);
         }
         moved = moved || a != "i32";
       }
@@ -41047,10 +41058,10 @@ function lit_rewrites(st: LitInfer): LitRewrite {
       tags = tags.append("");
       continue;
     }
-    let w = st.width_types[st.width[lit_find(st, k)]];
+    let id = st.width[lit_find(st, k)];
     let tag = "i32";
-    if (!is_unknown(w)) {
-      tag = typeinfo.spelling(w);
+    if (id != LIT_OPEN_WIDTH) {
+      tag = typeinfo.spelling(st.width_types[id]);
     }
     let first = ix.find(site);
     if (first == k) {
@@ -41089,10 +41100,10 @@ function lit_rewrites(st: LitInfer): LitRewrite {
   let call_keys = st.cargs;
   let call_tags = st.ctags;
   for ei in 0..st.eargs.len() {
-    let width = st.width_types[st.width[lit_find(st, st.eids[ei])]];
-    if (!is_unknown(width)) {
+    let id = st.width[lit_find(st, st.eids[ei])];
+    if (id != LIT_OPEN_WIDTH) {
       call_keys = call_keys.append(st.eargs[ei]);
-      call_tags = call_tags.append(typeinfo.spelling(width));
+      call_tags = call_tags.append(typeinfo.spelling(st.width_types[id]));
     }
   }
   let (ck, ct) = agreed_tags(call_keys, call_tags, lit_arg_index);
@@ -41463,9 +41474,9 @@ function needs_lit_settle(stmts: ast.Stmt[], generics: string[]): boolean {
 function lit_resolve_pending(st: LitInfer): LitInfer {
   let out = st;
   for i in 0..st.pend.len() {
-    let w = out.width_types[out.width[lit_find(out, st.pend_id[i])]];
-    if (!is_unknown(w)) {
-      out = demand_open(st.pend[i], w, st.pend_scope[i], out);
+    let id = out.width[lit_find(out, st.pend_id[i])];
+    if (id != LIT_OPEN_WIDTH) {
+      out = demand_open(st.pend[i], out.width_types[id], st.pend_scope[i], out);
     }
   }
   return out;
@@ -41515,7 +41526,7 @@ function lit_settle_hits(mod: parser.Module, focus: Focus): BodyHits {
 }
 
 function lit_settled(mod: parser.Module, env: ModuleEnv, hits: BodyHits): parser.Module {
-  let types: typeinfo.Type[] = [t_unknown("open"), typeinfo.t_i64(), typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: true })];
+  let types: typeinfo.Type[] = [t_unknown("open"), typeinfo.t_i64(), typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: true }), typeinfo.t_i32()];
   let nfuncs: ast.FuncDecl[] = [];
   let k = 0;
   for func in mod.funcs {
