@@ -1747,7 +1747,8 @@ function inverted_regions(re: matcher.Matcher, s: Scan): i32[] {
   let out: i32[] = [];
   let at = 0;
   while (at <= s.end) {
-    let Some(m) = (if (re.text_anchor) { anchored_match(re, s, at) } else { re.find_at(s.text, at) }) else {
+    let found = if (re.text_anchor) { anchored_match(re, s, at) } else { re.find_at(s.text, at) };
+    let Some(m) = found else {
       return out;
     };
     let (lo, hi) = match_lines(s.text, s.term, m.start, m.end);
