@@ -552,7 +552,7 @@ struct Shown { start: i32, end: i32, eol: string }
 
 function shown(p: Printer, s: Scan, start: i32, end: i32, matching: boolean): Shown {
   let stop = cr_stop(p, s.text, start, end);
-  if (stop < end || end >= s.text.len() || (matching && aware(p))) {
+  if (stop < end || end >= s.text.len() || matching && aware(p)) {
     return Shown { start: start, end: stop, eol: p.eol };
   }
   return Shown { start: start, end: end, eol: if (p.term == 0) { "\x00" } else { "\n" } };
@@ -606,7 +606,8 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
     }
     return;
   }
-  let matching = (sep == ":") != p.invert;
+  let selected = sep == ":";
+  let matching = selected != p.invert;
   let w = shown(p, s, start, end, matching);
   let line = slice_unchecked(s.text, w.start, w.end);
   if (matching && p.only_matching) {
@@ -619,7 +620,7 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
   }
   let col = if (matching && needs_column(p)) { first_column(re, line) } else { -1 };
   push_prefix(p, h, name, ln, col, start, sep);
-  let exceeded = push_body(p, re, h, line, sep == ":", input_term_bytes(p, s, end, w.end, matching));
+  let exceeded = push_body(p, re, h, line, selected, input_term_bytes(p, s, end, w.end, matching));
   buf_push(h, if (exceeded) { p.eol } else { w.eol });
 }
 
@@ -693,7 +694,8 @@ function json_kind(sep: string): string {
 // With -v the context lines hold the regex matches.
 function json_matches(p: Printer, re: matcher.Matcher, s: Scan, start: i32, end: i32, sep: string): i32[] {
   let out: i32[] = [];
-  if ((sep == ":") == p.invert) {
+  let selected = sep == ":";
+  if (selected == p.invert) {
     return out;
   }
   let line = slice_unchecked(s.text, start, body_end(match_crlf(p, re), s.text, start, end));
@@ -1093,7 +1095,7 @@ pub function file_separator(p: Printer, parallel: boolean = false): string {
 // The line between groups of context: the separator and a line terminator,
 // or "" without context or with --no-context-separator.
 function context_line(p: Printer, eol: string): string {
-  if (p.json || (p.after == 0 && p.before == 0)) {
+  if (p.json || p.after == 0 && p.before == 0) {
     return "";
   }
   return match (p.context_separator) {

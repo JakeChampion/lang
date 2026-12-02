@@ -340,7 +340,7 @@ function tally(ctx: Ctx, t: Totals, out: search.Outcome, nanos: i64): Totals {
   let s = out.stats;
   let c = jsonl.Counts {
     matches: s.matches, lines: s.lines, printed: s.printed, searched: s.searched, searches: 1,
-    with_match: if (out.matched) { 1 } else { 0 },
+    with_match: if (s.lines > 0) { 1 } else { 0 },
   };
   let json = if (ctx.p.json && s.printed > 0i64) { add(t.json, c) } else { t.json };
   return Totals { all: add(t.all, c), json: json, nanos: t.nanos + nanos };
@@ -398,7 +398,7 @@ function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usiz
     if (!flush(h, ctx.line_buffered)) {
       return Part { ...r, failed: true };
     }
-    if (r.matched && ctx.quiet) {
+    if (r.matched && ctx.quiet && !ctx.p.counts) {
       break;
     }
   }
@@ -624,7 +624,7 @@ function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: u
       }
       buf_push(h, buf_take(file_buf));
     }
-    if (r.matched && ctx.quiet) {
+    if (r.matched && ctx.quiet && !ctx.p.counts) {
       break;
     }
   }
@@ -1230,8 +1230,8 @@ function run(o: flags.Options, t0: i64): i32 {
 
 // The last message of --json, or the lines of --stats.
 function print_totals(ctx: Ctx, o: flags.Options, t: Totals, total: i64): void {
-  if (ctx.p.json && o.mode == flags.Lines && !ctx.quiet) {
-    print_raw(jsonl.summary(t.json, t.nanos, total));
+  if (ctx.p.json && o.mode == flags.Lines) {
+    print_raw(jsonl.summary(if (ctx.quiet) { t.all } else { t.json }, t.nanos, total));
   } else if (o.has(flags.STATS)) {
     print_raw(stats_text(t, total));
   }

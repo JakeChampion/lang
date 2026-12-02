@@ -345,6 +345,8 @@ func rgFlagCases() []rgCase {
 		"--no-encoding foo u16le.txt", "foo bom8.txt", "-E none caf bom8.txt", "-p foo a.txt", "--no-unicode \\w+ uni.txt",
 		"-c foo a.txt --stats", "foo a.txt --stats", "-j1 foo a.txt nothing.txt --stats", "--stats zzz a.txt",
 		"--stats -q foo a.txt", "--stats -l foo a.txt", "--stats -v foo a.txt", "--stats -o foo a.txt",
+		"--stats -q -j1 foo a.txt w.txt", "--stats -q -j2 foo a.txt a.txt a.txt a.txt",
+		"--stats --files-without-match -j1 foo a.txt empty.txt", "-q --json -j1 zzz a.txt w.txt", "-q --json --stats -j1 foo a.txt w.txt",
 		"--stats -C1 -j1 foo a.txt w.txt", "--stats --heading -j1 foo a.txt w.txt", "--heading --crlf -j1 foo a.txt w.txt",
 		"--heading --null-data -j1 foo a.txt w.txt",
 		"--heading --crlf --stats -j2 foo a.txt a.txt a.txt a.txt", "--null-data -B1 --stats -j2 foo a.txt a.txt a.txt a.txt", "--json foo a.txt", "--json -C1 foo a.txt",
