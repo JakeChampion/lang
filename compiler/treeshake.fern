@@ -453,23 +453,23 @@ function lt_bind(own lt: LocalTypes, name: string, ty0: string): LocalTypes {
   return LocalTypes { names: lt.names, types: lt.types.with(k, "") };
 }
 
+// A name that a pattern binds has no known type, so a later binding of the
+// same name with a type cannot type it.
 function lt_stmt(st: ast.Stmt, own lt: LocalTypes): LocalTypes {
-  match (st) {
-    ast.StmtVar(v) => {
+  if let ast.StmtVar(v) = st {
+    if (!ast.destructures(v)) {
       if (v.type_name.len() == 0) {
         if let ast.ExprStructLit(lit) = v.init {
           return lt_bind(lt, v.name, lit.type_name);
         }
       }
       return lt_bind(lt, v.name, v.type_name);
-    },
-    ast.StmtFor(f) => {
-      return lt_bind(lt, f.var_name, "");
-    },
-    _ => {
-      return lt;
     }
   }
+  for name in astwalk.binders_of(st, []) {
+    lt = lt_bind(lt, name, "");
+  }
+  return lt;
 }
 
 function local_types(fd: ast.FuncDecl): LocalTypes {
