@@ -14,7 +14,8 @@ import (
 // writes. Two generic receivers declare left, so a method result picks the
 // declaration whose receiver matches. A method call on the result of
 // wrap[u8] and a match on the result of boxed[u8] read the substituted result
-// type from the table.
+// type from the table. nest gives a result deeper than its receiver, so the
+// derivation at load must stop, and n5 is five steps from a written spelling.
 const interpTypeArgsProg = `struct Pair[A, B] { first: A, second: B }
 enum Boxed[T] { Full { v: T }, Empty }
 
@@ -34,6 +35,10 @@ struct Box[T] { item: T }
 
 function (b: Box[T]) left(): T {
   return b.item;
+}
+
+function (b: Box[T]) nest(): Box[Box[T]] {
+  return Box[Box[T]] { item: b };
 }
 
 function pick[T](a: T, b: T): T {
@@ -80,6 +85,13 @@ function main(): i32 {
   let sw = pr.swap();
   print("methods " + (bx.left() + 10u8).to_string() + " " + (pr.left() + 10u8).to_string() + " " + (sw.swap().left() + 10u8).to_string());
   print("left " + (wrap[u8](200u8).left() + 100u8).to_string());
+  let n1 = Box[u8] { item: 250u8 }.nest();
+  let n2 = n1.nest();
+  let n3 = n2.nest();
+  let n4 = n3.nest();
+  let n5 = n4.nest();
+  let deepest: Box[Box[Box[Box[Box[i64]]]]] = Box[i64] { item: 7i64 }.nest().nest().nest().nest();
+  print("nest " + (n5.item.item.item.item.item.left() + 10u8).to_string() + " " + deepest.item.item.item.item.left().to_string());
   match (boxed[u8](210u8)) {
     Boxed.Full { v } => { print("boxed " + (v + 50u8).to_string()); },
     Boxed.Empty => {}
@@ -98,7 +110,7 @@ func TestSelfHostInterpTypeArgs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("x86-64: %v", err)
 	}
-	const want = "sum 800\nwrap 244\ndeep 224\ntwice 14\nchain 88\nmethods 4 5 5\nleft 44\nboxed 4\n"
+	const want = "sum 800\nwrap 244\ndeep 224\ntwice 14\nchain 88\nmethods 4 5 5\nleft 44\nnest 4 7\nboxed 4\n"
 	if string(native) != want {
 		t.Fatalf("x86-64 output:\n%s\nwant:\n%s", native, want)
 	}
