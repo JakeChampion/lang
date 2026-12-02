@@ -282,6 +282,21 @@ Thus the port spends more on each line before the script runs: about 400
 instructions for `d`. Half of that is the copy of the line into the
 pattern space, with its allocation and its release.
 
+The table above is for the C locale. In a UTF-8 locale a shorthand, a
+period or a bracket reads one character through more than one byte node.
+The table below is the CPU time on the same input with `LC_ALL=C.UTF-8`,
+2026-12-02.
+
+| Script | GNU sed 4.9 | Fern sed |
+|---|--:|--:|
+| `s/\(fox\) \(\w*\)/\2 \1/g` | 0.950 s | 1.052 s |
+| `s/\(o\w\)\+/<\1>/g` | 3.308 s | 12.082 s |
+
+The first script found its groups with the thread matcher, and took
+11.0 s. The backtracking walk now takes a character node in a repetition,
+as it takes a class. A repeated group still needs the thread matcher. For
+each byte, that matcher follows each branch of the byte nodes of `\w`.
+
 The regex `[0-9]x\|q[a-z]*z` has no literal string at the start of a match.
 The port now finds each byte that can start a match with `__scan_masks`.
 The scan tests 16 or 32 bytes at a time, and no longer one byte. That takes the
