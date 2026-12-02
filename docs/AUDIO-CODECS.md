@@ -15,7 +15,7 @@ The Opus packet API reuses the Fern CELT implementation.
 | ULC2 | Yes | Yes | Example library under `examples/ulc`, with block APIs, transient windows, and VBR/CBR/ABR encoding. |
 | Opus | Yes | Partial | SILK, hybrid, and CELT packets, multistream channel maps, loss concealment, and forward error correction. Ogg files decode at 48 kHz with gain and exact sample boundaries. The CELT encoder uses 48 kHz fullband mono or stereo. |
 | Ogg | Pages | No | Incremental pages and packets, checksums, interleaved streams, and chained streams. The Opus and Vorbis layers supply file playback. |
-| MP3 | Yes | Partial | Indexed-bitrate and free-format MPEG-1/2/2.5 Layer III, mono/stereo, long/short/mixed blocks, bit reservoir, and recognized Xing/LAME gapless metadata. The encoder writes MPEG-1 constant-bitrate long-block frames, with mid-side stereo and the bit reservoir, after an Info frame with gapless fields. |
+| MP3 | Yes | Partial | Indexed-bitrate and free-format MPEG-1/2/2.5 Layer III, mono/stereo, long/short/mixed blocks, bit reservoir, and recognized Xing/LAME gapless metadata. The encoder writes MPEG-1 and MPEG-2 constant-bitrate long-block frames, with mid-side stereo and the bit reservoir, after an Info frame with gapless fields. |
 | MP1 | Yes | No | Indexed-bitrate and free-format MPEG-1/2 Layer I raw streams, all six sample rates and four channel modes, with protected-frame CRC checks. |
 | MP2 | Yes | No | Indexed-bitrate and free-format MPEG-1/2 Layer II at all six sample rates. Mono, stereo, dual channel, joint stereo, and protected frames. Raw frames and complete compatible streams. |
 | AAC-LC | Yes | No | Raw access units and ADTS with or without CRC protection, 1024 samples per block, all 13 ADTS rates, and declared channel configurations 1 through 7. |
@@ -578,8 +578,11 @@ The frame API does not scan damaged input for synchronization.
 
 ## Native MP3 encoding
 
-`std/audio/mp3/encoder` encodes normalized `f32` PCM as MPEG-1 Layer III frames at a constant bitrate.
-It accepts 32000, 44100 and 48000 Hz, one or two channels, and the MPEG-1 bitrates from 32 to 320 kbit/s.
+`std/audio/mp3/encoder` encodes normalized `f32` PCM as MPEG Layer III frames at a constant bitrate, with one or two channels.
+At 32000, 44100 and 48000 Hz it writes MPEG-1 frames at the bitrates from 32 to 320 kbit/s.
+At 16000, 22050 and 24000 Hz it writes MPEG-2 frames of one granule at the bitrates from 8 to 160 kbit/s.
+An MPEG-2 frame has no scalefactor bits and a reservoir of at most 255 bytes.
+At a low MPEG-2 bitrate the Info frame takes the smallest larger bitrate that holds the LAME tag.
 `encode` codes a complete input. `encoder` creates bounded state, and `push` appends each complete frame to an output buffer.
 The state keeps less than one frame of PCM. `finish` codes the remaining PCM and the silence that flushes the codec delay.
 The state also keeps each coded frame until the main data of the next frames fills its bytes. This is less than one frame of main data.
@@ -600,7 +603,7 @@ This is a first encoder with a limited scope:
 
 The stream starts with an Info frame. Its LAME tag gives the encoder delay (`encoder.DELAY`, 1057 samples) and the final padding.
 `std/audio/mp3.decode` and FFmpeg then give exactly the input samples.
-`decode_raw` decodes the Info frame as 1152 samples of silence, before the delay.
+`decode_raw` decodes the Info frame as one frame of silence, 1152 or 576 samples, before the delay.
 `tag` gives the Info frame of a streamed encode after `finish`. The tag also holds the frame count, the byte count, and the CRC-16 of the audio frames.
 
 `tests/stdlib/mp3_encoder_test.fern` decodes each supported rate with `std/audio/mp3`.

@@ -5,6 +5,7 @@ import "std/opus/silk/core";
 import "std/test";
 import "opus_silk_frame_vectors";
 import "opus_silk_gain_vectors";
+import "opus_silk_nlsf_quant_vectors";
 
 function equal(a: [i32], b: [i32]): boolean {
   if (a.len() != b.len()) {
@@ -365,6 +366,107 @@ function quantized_gains_decode(): test.TestOutcome {
   return test.assert_eq(checked, 24);
 }
 
+// Each case of the NLSF quantizer vectors holds 6 + 5 * order values.
+struct LsfCase { order: i32, voiced: boolean, survivors: i32, mu: i32, lsf: [i32], laroia: [i32], weights: [i32], first: i32, indices: [i32], quantized: [i32], distortion: i32 }
+
+function lsf_case(v: [i32], at: i32): LsfCase {
+  let d = v[at];
+  let x = at + 4;
+  return LsfCase {
+    order: d, voiced: v[at + 1] == 2, survivors: v[at + 2], mu: v[at + 3],
+    lsf: v[x:x + d], laroia: v[x + d:x + 2 * d], weights: v[x + 2 * d:x + 3 * d],
+    first: v[x + 3 * d], indices: v[x + 3 * d + 1:x + 4 * d + 1], quantized: v[x + 4 * d + 1:x + 5 * d + 1],
+    distortion: v[x + 5 * d + 1],
+  };
+}
+
+function libopus_lsf_quantizer(): test.TestOutcome {
+  let v = opus_silk_nlsf_quant_vectors.CASES;
+  let at = 0;
+  let cases = 0;
+  while (at < v.len()) {
+    let c = lsf_case(v, at);
+    let name = " in case " + cases.to_string();
+    let Ok(weights) = entropy.lsf_weights(c.lsf) else {
+      return test.fail("NLSFs rejected by the weights" + name);
+    };
+    if (!equal(weights, c.laroia)) {
+      return test.fail("Laroia weights differ from libopus" + name);
+    }
+    let Ok(choice) = entropy.quantize_lsf(c.lsf, c.weights, c.mu, c.survivors, c.voiced) else {
+      return test.fail("NLSFs rejected by the quantizer" + name);
+    };
+    if (choice.first != c.first || !equal(choice.indices, c.indices)) {
+      return test.fail("NLSF indices differ from libopus" + name);
+    }
+    if (!equal(choice.lsf, c.quantized) || choice.distortion_q25 != c.distortion) {
+      return test.fail("quantized NLSFs or distortion differ from libopus" + name);
+    }
+    at += 6 + 5 * c.order;
+    cases += 1;
+  }
+  return test.assert_eq(cases, 96);
+}
+
+// The frame of `x` codes and decodes to `x`, and its NLSFs are `lsf`.
+function decodes_to(x: entropy.Indices, lsf: [i32]): boolean {
+  let Ok(e) = encode_frame(x, 400) else {
+    return false;
+  };
+  let Ok(again) = decode_frame(e.done().bytes()) else {
+    return false;
+  };
+  let Ok((_, control)) = entropy.dequantize(again, entropy.history(), 16, 20, true) else {
+    return false;
+  };
+  return same_indices(x, again) && equal(control.lsf, lsf);
+}
+
+// The wideband choices of the quantizer code and decode to the same indices,
+// and the decoder gives the NLSFs that the quantizer gives.
+function quantized_lsf_decode(): test.TestOutcome {
+  let (_, base) = match (libopus_indices()) {
+    Ok(values) => values,
+    Err(_) => { return test.fail("libopus indices rejected"); },
+  };
+  let v = opus_silk_nlsf_quant_vectors.CASES;
+  let at = 0;
+  let checked = 0;
+  while (at < v.len()) {
+    let c = lsf_case(v, at);
+    at += 6 + 5 * c.order;
+    if (c.order != 16) {
+      continue;
+    }
+    let Ok(choice) = entropy.quantize_lsf(c.lsf, c.weights, c.mu, c.survivors, base.signal == 3) else {
+      return test.fail("NLSFs rejected by the quantizer");
+    };
+    let x = entropy.Indices { ...base, lsf_first: choice.first, lsf: choice.indices };
+    if (!decodes_to(x, choice.lsf)) {
+      return test.fail("decoded NLSFs differ from the quantizer");
+    }
+    checked += 1;
+  }
+  return test.assert_eq(checked, 48);
+}
+
+function refused(r: Result[entropy.LsfChoice, pcm.AudioError]): boolean {
+  return match (r) { Err(pcm.Header) => true, _ => false };
+}
+
+function invalid_lsf_quantizer(): test.TestOutcome {
+  let lsf = [2000, 5000, 8000, 11000, 14000, 17000, 20000, 23000, 26000, 29000];
+  let weights = [100, 100, 100, 100, 100, 100, 100, 100, 100, 100];
+  let order = refused(entropy.quantize_lsf(lsf[:8], weights[:8], 3000, 4, false));
+  let lengths = refused(entropy.quantize_lsf(lsf, weights[:9], 3000, 4, false));
+  let weight = refused(entropy.quantize_lsf(lsf, weights.with(3, -1), 3000, 4, false));
+  let mu = refused(entropy.quantize_lsf(lsf, weights, 32768, 4, false)) && refused(entropy.quantize_lsf(lsf, weights, -1, 4, false));
+  let survivors = refused(entropy.quantize_lsf(lsf, weights, 3000, 0, false)) && refused(entropy.quantize_lsf(lsf, weights, 3000, 33, false));
+  let laroia = match (entropy.lsf_weights(lsf[:8])) { Err(pcm.Header) => true, _ => false };
+  let accepted = !refused(entropy.quantize_lsf(lsf, weights, 3000, 32, true));
+  return test.assert_true(order && lengths && weight && mu && survivors && laroia && accepted);
+}
+
 function main(): i32 {
   let runner = test.new("SILK entropy reference frames");
   runner = runner.it("pinned libopus frame parameters", libopus_frame);
@@ -377,5 +479,8 @@ function main(): i32 {
   runner = runner.it("invalid indices fail to encode and to dequantize", invalid_indices);
   runner = runner.it("gain quantizer matches libopus", libopus_gain_quantizer);
   runner = runner.it("decoded gains match the gain quantizer", quantized_gains_decode);
+  runner = runner.it("NLSF quantizer and Laroia weights match libopus", libopus_lsf_quantizer);
+  runner = runner.it("decoded NLSFs match the NLSF quantizer", quantized_lsf_decode);
+  runner = runner.it("the NLSF quantizer refuses invalid parameters", invalid_lsf_quantizer);
   return runner.finish();
 }

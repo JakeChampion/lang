@@ -518,7 +518,7 @@ function area_tuple_parts(f: ssasem.Func, ty: typeinfo.Type): Parts {
     let can: boolean[] = [];
     let at = -1;
     for j in 0..e.len() {
-      let record = scalar_fields(f, e[j]) > 0;
+      let record = area_fields(f, e[j]).len() > 0;
       if (!record && !ssasem.is_scalar(e[j]) && !lane_reference(f, e[j])) {
         return parts_of(f, ty);
       }
@@ -550,7 +550,7 @@ pub function area_split_type(f: ssasem.Func, ty: typeinfo.Type): boolean {
   if let typeinfo.TypeTuple(tup) = ty {
     let record = false;
     for t in tup.elements {
-      if (scalar_fields(f, t) > 0) {
+      if (area_fields(f, t).len() > 0) {
         record = true;
       } else if (!ssasem.is_scalar(t) && !lane_reference(f, t)) {
         return false;

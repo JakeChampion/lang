@@ -13,8 +13,11 @@ A frame has two forms. `Indices` holds the coded symbols of the frame.
 An inactive frame has the signal type 1. A voiced frame has the type 3, and each other frame has the type 2.
 `quantize_gains` gives the gain indices of the subframe gains, as libopus does. It also gives the gains that the decoder computes from them.
 
+`quantize_lsf` gives the NLSF indices of a frame, as libopus does. It also gives the NLSFs that the decoder computes from them.
+`lsf_weights` gives the Laroia weights of the NLSFs, which `quantize_lsf` takes.
+
 The decoder derives from [Pion Opus](https://github.com/pion/opus/tree/e7b8aa55508cfd30a968dbc695d4272a8e04f2f2) and RFC 6716.
-The encoder derives from `encode_indices.c`, `encode_pulses.c` and `gain_quant.c` of libopus `22244de5`.
+The encoder derives from `encode_indices.c`, `encode_pulses.c`, `gain_quant.c`, `NLSF_encode.c`, `NLSF_VQ.c`, `NLSF_del_dec_quant.c` and `NLSF_VQ_weights_laroia.c` of libopus `22244de5`.
 Copyright 2026 The Pion community. Copyright 2006–2011 Skype Limited.
 The source uses the MIT and BSD-3-Clause licenses in `licenses/opus/`.
 
@@ -111,6 +114,56 @@ const MAX_DELTA_GAIN: i32 = 36;
 const PULSE_ESCAPE: i32 = 17;
 
 const MAX_SHIFTS: i32 = 10;
+
+// The stage-two NLSF quantizer of libopus. A stage-two index is from
+// -LSF_INDEX_EXTENSION to LSF_INDEX_EXTENSION, and the entropy table covers
+// -LSF_INDEX_LIMIT to LSF_INDEX_LIMIT.
+const LSF_STEP_NARROWBAND_Q16: i32 = 11796;
+
+const LSF_STEP_WIDEBAND_Q16: i32 = 9830;
+
+const LSF_INVERSE_STEP_NARROWBAND_Q6: i32 = 356;
+
+const LSF_INVERSE_STEP_WIDEBAND_Q6: i32 = 427;
+
+const LSF_LEVEL_ADJUST_Q10: i32 = 102;
+
+const LSF_INDEX_LIMIT: i32 = 4;
+
+const LSF_INDEX_EXTENSION: i32 = 10;
+
+const LSF_STAGE_ONE_VECTORS: i32 = 32;
+
+// The trellis keeps this many paths. It must be a power of two.
+const LSF_TRELLIS_STATES: i32 = 4;
+
+// The rate in Q5 of a stage-two index that the extension table codes.
+const LSF_EXTENSION_RATE_Q5: i32 = 280;
+
+const LSF_EXTENSION_STEP_RATE_Q5: i32 = 43;
+
+// The rate in Q5 of each stage-two index from -4 to 4, for each row of
+// ICDF_NORMALIZED_LSF_STAGE_TWO_INDEX: the eight narrowband rows, then the
+// eight wideband rows. From silk_NLSF_CB2_BITS_NB_MB_Q5 and
+// silk_NLSF_CB2_BITS_WB_Q5 of libopus.
+const LSF_STAGE_TWO_RATES_Q5: i32[] = [
+  255, 255, 255, 131, 6, 145, 255, 255, 255,
+  255, 255, 236, 93, 15, 96, 255, 255, 255,
+  255, 255, 194, 83, 25, 71, 221, 255, 255,
+  255, 255, 162, 73, 34, 66, 162, 255, 255,
+  255, 210, 126, 73, 43, 57, 173, 255, 255,
+  255, 201, 125, 71, 48, 58, 130, 255, 255,
+  255, 166, 110, 73, 57, 62, 104, 210, 255,
+  255, 251, 123, 65, 55, 68, 100, 171, 255,
+  255, 255, 255, 156, 4, 154, 255, 255, 255,
+  255, 255, 227, 102, 15, 92, 255, 255, 255,
+  255, 255, 213, 83, 24, 72, 236, 255, 255,
+  255, 255, 150, 76, 33, 63, 214, 255, 255,
+  255, 190, 121, 77, 43, 55, 185, 255, 255,
+  255, 245, 137, 71, 43, 59, 139, 255, 255,
+  255, 255, 131, 66, 50, 66, 107, 194, 255,
+  255, 166, 116, 76, 55, 53, 125, 255, 255,
+];
 
 pub function history(): History {
   return History { gain: 0, lag: 0, voiced: false, decoded: false, lsf: [] };
@@ -235,41 +288,59 @@ function lsf_indices(own decoder: range.Decoder, wide: boolean, first: i32): (ra
   return (decoder, indices);
 }
 
-function lsf_residuals(indices: [i32], wide: boolean, first: i32): i32[] {
-  let order = indices.len();
+// The weight in Q8 that predicts stage-two residual `k` of stage-one vector
+// `first` from residual `k + 1`. The last residual has no prediction.
+function stage_two_predictor(wide: boolean, first: i32, k: i32, order: i32): i32 {
+  if (k + 1 >= order) {
+    return 0;
+  }
   let weights = if (wide) { tables.PREDICTION_WEIGHT_FOR_WIDEBAND_NORMALIZED_LSF } else { tables.PREDICTION_WEIGHT_FOR_NARROWBAND_AND_MEDIUMBAND_NORMALIZED_LSF };
   let selection = if (wide) { tables.PREDICTION_WEIGHT_SELECTION_FOR_WIDEBAND_NORMALIZED_LSF } else { tables.PREDICTION_WEIGHT_SELECTION_FOR_NARROWBAND_AND_MEDIUMBAND_NORMALIZED_LSF };
-  let step = if (wide) { 9830 } else { 11796 };
+  return weights[selection[first * (order - 1) + k] as i32 * (order - 1) + k] as i32;
+}
+
+function lsf_residuals(indices: [i32], wide: boolean, first: i32): i32[] {
+  let order = indices.len();
+  let step = if (wide) { LSF_STEP_WIDEBAND_Q16 } else { LSF_STEP_NARROWBAND_Q16 };
   let residual = pcm.zeros(order);
   let k = order - 1;
   while (k >= 0) {
     let prediction = 0;
     if (k + 1 < order) {
-      let weight = weights[selection[first * (order - 1) + k] as i32 * (order - 1) + k] as i32;
-      prediction = residual[k + 1] * weight >> 8;
+      prediction = residual[k + 1] * stage_two_predictor(wide, first, k, order) >> 8;
     }
     let index = indices[k];
     let sign = if (index < 0) { -1 } else if (index > 0) { 1 } else { 0 };
-    residual = residual.with(k, math.s16(prediction + (((index << 10) - sign * 102) * step >> 16)));
+    residual = residual.with(k, math.s16(prediction + (((index << 10) - sign * LSF_LEVEL_ADJUST_Q10) * step >> 16)));
     k -= 1;
   }
   return residual;
 }
 
+function stage_one_codebook(wide: boolean): u8[] {
+  return if (wide) { tables.CODEBOOK_NORMALIZED_LSF_STAGE_ONE_WIDEBAND } else { tables.CODEBOOK_NORMALIZED_LSF_STAGE_ONE_NARROWBAND_OR_MEDIUMBAND };
+}
+
+// The weight in Q9 of value `k` of stage-one vector `first`.
+function stage_one_weight(codebook: [u8], first: i32, k: i32, order: i32): i32 {
+  let at = first * order + k;
+  let current = codebook[at] as i32;
+  let previous = if (k == 0) { 0 } else { codebook[at - 1] as i32 };
+  let next = if (k + 1 == order) { 256 } else { codebook[at + 1] as i32 };
+  let squared = 1024 / (current - previous) + 1024 / (next - current) << 16;
+  let bits = math.ilog(squared);
+  let fraction = squared >> bits - 8 & 127;
+  let y = (if ((bits & 1) == 0) { 46214 } else { 32768 }) >> (32 - bits >> 1);
+  return math.s16(y + (213 * fraction * y >> 16));
+}
+
 function lsf_coefficients(residual: [i32], wide: boolean, first: i32): Result[i32[], pcm.AudioError] {
   let order = residual.len();
-  let codebook = if (wide) { tables.CODEBOOK_NORMALIZED_LSF_STAGE_ONE_WIDEBAND } else { tables.CODEBOOK_NORMALIZED_LSF_STAGE_ONE_NARROWBAND_OR_MEDIUMBAND };
+  let codebook = stage_one_codebook(wide);
   let output: i32[] = [];
   for k in 0..order {
-    let at = first * order + k;
-    let current = codebook[at] as i32;
-    let previous = if (k == 0) { 0 } else { codebook[at - 1] as i32 };
-    let next = if (k + 1 == order) { 256 } else { codebook[at + 1] as i32 };
-    let squared = 1024 / (current - previous) + 1024 / (next - current) << 16;
-    let bits = math.ilog(squared);
-    let fraction = squared >> bits - 8 & 127;
-    let y = (if ((bits & 1) == 0) { 46214 } else { 32768 }) >> (32 - bits >> 1);
-    let weight = math.s16(y + (213 * fraction * y >> 16));
+    let current = codebook[first * order + k] as i32;
+    let weight = stage_one_weight(codebook, first, k, order);
     output = output.append(math.clamp(0, (current << 7) + (residual[k] << 14) / weight, 32767));
   }
   return predict.stabilize(output, wide);
@@ -284,6 +355,313 @@ function lsf_interpolate(factor: i32, previous: [i32], current: [i32], decoded: 
     output = output.append(math.s16(previous[i] + (factor * (current[i] - previous[i]) >> 2)));
   }
   return (factor, output);
+}
+
+// The choice of the NLSF quantizer: the stage-one index, the stage-two
+// indices that `Indices.lsf` holds, the NLSFs in Q15 that the decoder gives
+// for them, and the rate-distortion value in Q25.
+pub struct LsfChoice { first: i32, indices: i32[], lsf: i32[], distortion_q25: i32 }
+
+// The Laroia weights in Q2 of the NLSFs `lsf` in Q15, as
+// silk_NLSF_VQ_weights_laroia of libopus gives them.
+pub function lsf_weights(lsf: [i32]): Result[i32[], pcm.AudioError] {
+  let order = lsf.len();
+  if (order != 10 && order != 16) {
+    return Err(pcm.Header);
+  }
+  let low = laroia(lsf[0]);
+  let high = laroia(lsf[1] - lsf[0]);
+  let output = [laroia_sum(low, high)];
+  let k = 1;
+  while (k < order - 1) {
+    low = laroia(lsf[k + 1] - lsf[k]);
+    output = output.append(laroia_sum(low, high));
+    high = laroia(lsf[k + 2] - lsf[k + 1]);
+    output = output.append(laroia_sum(low, high));
+    k += 2;
+  }
+  low = laroia(32768 - lsf[order - 1]);
+  return Ok(output.append(laroia_sum(low, high)));
+}
+
+function laroia(gap: i32): i32 {
+  return (1 << 17) / (if (gap < 1) { 1 } else { gap });
+}
+
+function laroia_sum(low: i32, high: i32): i32 {
+  return if (low + high > 32767) { 32767 } else { low + high };
+}
+
+// Quantizes the NLSFs `lsf` in Q15 with the weights `weights_q2`, as
+// silk_NLSF_encode of libopus does. The `survivors` stage-one vectors with
+// the smallest weighted error go to the trellis, and `mu_q20` weighs the
+// rate against the distortion.
+pub function quantize_lsf(lsf: [i32], weights_q2: [i32], mu_q20: i32, survivors: i32, voiced: boolean): Result[LsfChoice, pcm.AudioError] {
+  if (!valid_lsf_request(lsf, weights_q2, mu_q20, survivors)) {
+    return Err(pcm.Header);
+  }
+  let wide = lsf.len() == 16;
+  let values: i32[] = [];
+  for value in lsf {
+    values = values.append(value);
+  }
+  let stable = predict.stabilize(values, wide)?;
+  let candidates = smallest(stage_one_errors(stable, stage_one_codebook(wide)), survivors);
+  let best = lsf_candidate(stable, weights_q2, mu_q20, voiced, candidates[0]);
+  for first in candidates[1:] {
+    let choice = lsf_candidate(stable, weights_q2, mu_q20, voiced, first);
+    if (choice.distortion_q25 < best.distortion_q25) {
+      best = choice;
+    }
+  }
+  let quantized = lsf_coefficients(lsf_residuals(best.indices, wide, best.first), wide, best.first)?;
+  return Ok(LsfChoice { ...best, lsf: quantized });
+}
+
+function valid_lsf_request(lsf: [i32], weights_q2: [i32], mu_q20: i32, survivors: i32): boolean {
+  let order = lsf.len();
+  if (order != 10 && order != 16 || weights_q2.len() != order || !in_range(mu_q20, 0, 32767) || !in_range(survivors, 1, LSF_STAGE_ONE_VECTORS)) {
+    return false;
+  }
+  for weight in weights_q2 {
+    if (!in_range(weight, 0, 32767)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The trellis result for stage-one vector `first`, with the rate of `first`
+// added. The NLSFs of the result are empty.
+function lsf_candidate(stable: [i32], weights_q2: [i32], mu_q20: i32, voiced: boolean, first: i32): LsfChoice {
+  let order = stable.len();
+  let wide = order == 16;
+  let codebook = stage_one_codebook(wide);
+  let residual: i32[] = [];
+  let adjusted: i32[] = [];
+  for i in 0..order {
+    let weight = stage_one_weight(codebook, first, i, order);
+    residual = residual.append(math.s16(math.smulbb(stable[i] - (codebook[first * order + i] as i32 << 7), weight) >> 14));
+    adjusted = adjusted.append(math.s16(math.div32_varq(weights_q2[i], math.smulbb(weight, weight), 21)));
+  }
+  let (indices, distortion) = lsf_trellis(residual, adjusted, wide, first, mu_q20);
+  let icdf = stage_one_icdf(wide, voiced);
+  let probability = if (first == 0) { 256 - icdf[0] as i32 } else { icdf[first - 1] as i32 - icdf[first] as i32 };
+  let total = math.smlabb(distortion, (8 << 7) - math.lin2log(probability), mu_q20 >> 2);
+  return LsfChoice { first: first, indices: indices, lsf: [], distortion_q25: total };
+}
+
+function stage_one_icdf(wide: boolean, voiced: boolean): u8[] {
+  if (wide) {
+    return if (voiced) { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_WIDEBAND_VOICED } else { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_WIDEBAND_UNVOICED };
+  }
+  return if (voiced) { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_NARROWBAND_OR_MEDIUMBAND_VOICED } else { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_NARROWBAND_OR_MEDIUMBAND_UNVOICED };
+}
+
+// The weighted error of `lsf` against each stage-one vector, with each
+// weighted difference predicted from the next one, as silk_NLSF_VQ does.
+function stage_one_errors(lsf: [i32], codebook: [u8]): i32[] {
+  let order = lsf.len();
+  let errors: i32[] = [];
+  for vector in 0..LSF_STAGE_ONE_VECTORS {
+    let sum = 0;
+    let previous = 0;
+    let m = order - 1;
+    while (m >= 0) {
+      let weighted = math.smulbb(lsf[m] - (codebook[vector * order + m] as i32 << 7), stage_one_weight(codebook, vector, m, order));
+      sum += math.abs32(weighted - (previous >> 1));
+      previous = weighted;
+      m -= 1;
+    }
+    errors = errors.append(sum);
+  }
+  return errors;
+}
+
+// The positions of the `count` smallest of `values`, smallest first. Of two
+// equal values the first comes first, as silk_insertion_sort_increasing gives.
+function smallest(values: [i32], count: i32): i32[] {
+  let sorted: i32[] = [];
+  let positions: i32[] = [];
+  for i in 0..values.len() {
+    let value = values[i];
+    let j = count - 2;
+    if (i < count) {
+      sorted = sorted.append(value);
+      positions = positions.append(i);
+      j = i - 1;
+    } else if (value >= sorted[count - 1]) {
+      continue;
+    }
+    while (j >= 0 && value < sorted[j]) {
+      sorted = sorted.with(j + 1, sorted[j]);
+      positions = positions.with(j + 1, positions[j]);
+      j -= 1;
+    }
+    sorted = sorted.with(j + 1, value);
+    positions = positions.with(j + 1, i);
+  }
+  return positions;
+}
+
+// The rates in Q5 of stage-two index `index` and of `index + 1` in the
+// entropy table row that starts at `row`.
+function lsf_rates(row: i32, index: i32): (i32, i32) {
+  let rates = LSF_STAGE_TWO_RATES_Q5;
+  let base = LSF_EXTENSION_RATE_Q5 - LSF_EXTENSION_STEP_RATE_Q5 * LSF_INDEX_LIMIT;
+  if (index + 1 > LSF_INDEX_LIMIT) {
+    let rate = math.smlabb(base, LSF_EXTENSION_STEP_RATE_Q5, index);
+    return (rate, rate + LSF_EXTENSION_STEP_RATE_Q5);
+  }
+  if (index + 1 == LSF_INDEX_LIMIT) {
+    return (rates[row + index + LSF_INDEX_LIMIT], LSF_EXTENSION_RATE_Q5);
+  }
+  if (index < -LSF_INDEX_LIMIT) {
+    let rate = math.smlabb(base, -LSF_EXTENSION_STEP_RATE_Q5, index);
+    return (rate, rate - LSF_EXTENSION_STEP_RATE_Q5);
+  }
+  if (index == -LSF_INDEX_LIMIT) {
+    return (LSF_EXTENSION_RATE_Q5, rates[row + index + 1 + LSF_INDEX_LIMIT]);
+  }
+  return (rates[row + index + LSF_INDEX_LIMIT], rates[row + index + 1 + LSF_INDEX_LIMIT]);
+}
+
+// The output in Q10 of each stage-two index from -LSF_INDEX_EXTENSION, and of
+// the index one higher.
+function lsf_levels(step_q16: i32): (i32[], i32[]) {
+  let low: i32[] = [];
+  let high: i32[] = [];
+  for i in -LSF_INDEX_EXTENSION..LSF_INDEX_EXTENSION {
+    let below = i << 10;
+    let above = below + 1024;
+    if (i > 0) {
+      below -= LSF_LEVEL_ADJUST_Q10;
+      above -= LSF_LEVEL_ADJUST_Q10;
+    } else if (i == 0) {
+      above -= LSF_LEVEL_ADJUST_Q10;
+    } else if (i == -1) {
+      below += LSF_LEVEL_ADJUST_Q10;
+    } else {
+      below += LSF_LEVEL_ADJUST_Q10;
+      above += LSF_LEVEL_ADJUST_Q10;
+    }
+    low = low.append(math.smulbb(below, step_q16) >> 16);
+    high = high.append(math.smulbb(above, step_q16) >> 16);
+  }
+  return (low, high);
+}
+
+// Quantizes the stage-two residuals in Q10 of stage-one vector `first` from
+// the last to the first, keeping LSF_TRELLIS_STATES paths, as
+// silk_NLSF_del_dec_quant of libopus does. Gives the indices of the best path
+// and its rate-distortion value in Q25.
+// fern-lint: allow cyclomatic-complexity
+function lsf_trellis(residual: [i32], weights_q5: [i32], wide: boolean, first: i32, mu_q20: i32): (i32[], i32) {
+  let order = residual.len();
+  let states_max = LSF_TRELLIS_STATES;
+  let step = if (wide) { LSF_STEP_WIDEBAND_Q16 } else { LSF_STEP_NARROWBAND_Q16 };
+  let inverse = if (wide) { LSF_INVERSE_STEP_WIDEBAND_Q6 } else { LSF_INVERSE_STEP_NARROWBAND_Q6 };
+  let rows = if (wide) { tables.CODEBOOK_NORMALIZED_LSF_STAGE_TWO_INDEX_WIDEBAND } else { tables.CODEBOOK_NORMALIZED_LSF_STAGE_TWO_INDEX_NARROWBAND_OR_MEDIUMBAND };
+  let (low, high) = lsf_levels(step);
+  let states = 1;
+  let distortion = pcm.zeros(2 * states_max);
+  let outputs = pcm.zeros(2 * states_max);
+  let paths = pcm.zeros(states_max * order);
+  let k = order - 1;
+  while (k >= 0) {
+    let row = rows[first * order + k] as i32 * (2 * LSF_INDEX_LIMIT + 1);
+    let input = residual[k];
+    let predictor = stage_two_predictor(wide, first, k, order);
+    for j in 0..states {
+      let prediction = math.smulbb(predictor, outputs[j]) >> 8;
+      let index = math.clamp(-LSF_INDEX_EXTENSION, math.smulbb(inverse, input - prediction) >> 16, LSF_INDEX_EXTENSION - 1);
+      paths = paths.with(j * order + k, index);
+      let below = math.s16(low[index + LSF_INDEX_EXTENSION] + prediction);
+      let above = math.s16(high[index + LSF_INDEX_EXTENSION] + prediction);
+      outputs = outputs.with(j, below).with(j + states, above);
+      let (rate_below, rate_above) = lsf_rates(row, index);
+      let base = distortion[j];
+      let miss_below = input - below;
+      let miss_above = input - above;
+      distortion = distortion.with(j, math.smlabb(base + math.smulbb(miss_below, miss_below) * weights_q5[k], mu_q20, rate_below));
+      distortion = distortion.with(j + states, math.smlabb(base + math.smulbb(miss_above, miss_above) * weights_q5[k], mu_q20, rate_above));
+    }
+    if (states <= states_max / 2) {
+      for j in 0..states {
+        paths = paths.with((j + states) * order + k, paths[j * order + k] + 1);
+      }
+      states *= 2;
+      for j in states..states_max {
+        paths = paths.with(j * order + k, paths[(j - states) * order + k]);
+      }
+    } else {
+      // Keep the states_max paths with the smallest values. A path of the
+      // upper half takes index + 1.
+      let sources = pcm.zeros(states_max);
+      let smaller = pcm.zeros(states_max);
+      let larger = pcm.zeros(states_max);
+      for j in 0..states_max {
+        let lower = distortion[j];
+        let upper = distortion[j + states_max];
+        if (lower > upper) {
+          smaller = smaller.with(j, upper);
+          larger = larger.with(j, lower);
+          distortion = distortion.with(j, upper).with(j + states_max, lower);
+          let output = outputs[j];
+          outputs = outputs.with(j, outputs[j + states_max]).with(j + states_max, output);
+          sources = sources.with(j, j + states_max);
+        } else {
+          smaller = smaller.with(j, lower);
+          larger = larger.with(j, upper);
+          sources = sources.with(j, j);
+        }
+      }
+      while (true) {
+        let least_larger = math.MAX32;
+        let most_smaller = 0;
+        let at_least_larger = 0;
+        let at_most_smaller = 0;
+        for j in 0..states_max {
+          if (least_larger > larger[j]) {
+            least_larger = larger[j];
+            at_least_larger = j;
+          }
+          if (most_smaller < smaller[j]) {
+            most_smaller = smaller[j];
+            at_most_smaller = j;
+          }
+        }
+        if (least_larger >= most_smaller) {
+          break;
+        }
+        sources = sources.with(at_most_smaller, sources[at_least_larger] ^ states_max);
+        distortion = distortion.with(at_most_smaller, distortion[at_least_larger + states_max]);
+        outputs = outputs.with(at_most_smaller, outputs[at_least_larger + states_max]);
+        smaller = smaller.with(at_most_smaller, 0);
+        larger = larger.with(at_least_larger, math.MAX32);
+        for i in 0..order {
+          paths = paths.with(at_most_smaller * order + i, paths[at_least_larger * order + i]);
+        }
+      }
+      for j in 0..states_max {
+        paths = paths.with(j * order + k, paths[j * order + k] + sources[j] / states_max);
+      }
+    }
+    k -= 1;
+  }
+  let winner = 0;
+  let least = math.MAX32;
+  for j in 0..2 * states_max {
+    if (least > distortion[j]) {
+      least = distortion[j];
+      winner = j;
+    }
+  }
+  let indices: i32[] = [];
+  for i in 0..order {
+    indices = indices.append(paths[winner % states_max * order + i]);
+  }
+  return (indices.with(0, indices[0] + winner / states_max), least);
 }
 
 function contour_table(rate: i32, duration: i32): u8[] {
