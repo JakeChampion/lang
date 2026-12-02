@@ -152,7 +152,7 @@ pub function split(f: ssasem.Func): ssasem.Func {
       p = values.len();
       let at = option_schema(f, f.values[v]);
       values = values.append(f.enums[at].variants[0].fields[0].ty);
-      values = values.with(v, typeinfo.TypeBool { tag: 0 });
+      values = values.with(v, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }));
     }
     payloads = payloads.append(p);
   }

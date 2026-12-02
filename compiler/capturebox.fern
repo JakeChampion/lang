@@ -18,7 +18,7 @@ pub function cell_decl(name: string, ty: string, init: ast.Expr, line: i32, col:
 }
 
 function cell_type(elem: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeStruct { name: "Cell", args: [elem] };
+  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Cell", args: [elem] });
 }
 
 function same_decl(v: ast.StmtVar, site: Option[ast.StmtVar]): boolean {
