@@ -1,0 +1,122 @@
+import "std/audio/aac";
+import "std/audio/aac/config";
+import "std/audio/pcm";
+import "std/test";
+import "aac_cce_vectors";
+import "aac_check";
+import "aac_kernel_check" as ref;
+
+function stream(name: string): Result[u8[], string] {
+  for v in aac_cce_vectors.vectors() {
+    if (v.name == name) {
+      return ref.unpack(v.bytes);
+    }
+  }
+  return Err("no vector " + name);
+}
+
+function frame_size(bytes: [u8], at: i32): i32 {
+  return (bytes[at + 3] as i32 & 3) << 11 | bytes[at + 4] as i32 << 3 | bytes[at + 5] as i32 >> 5;
+}
+
+function reference(): test.TestOutcome {
+  for v in aac_cce_vectors.vectors() {
+    if let Err(message) = aac_check.reference(v) {
+      return test.fail(message);
+    }
+  }
+  return test.pass();
+}
+
+// Decode the raw data blocks of an ADTS stream one at a time with one decoder.
+function blocks(own decoder: aac.Decoder, bytes: [u8]): Result[(aac.Decoder, f32[]), string] {
+  let limits = pcm.default_limits();
+  let samples: f32[] = [];
+  let at = 0;
+  while (at < bytes.len()) {
+    let size = frame_size(bytes, at);
+    let Ok((next, frame)) = decoder.decode_packet(bytes[at + 7:at + size], limits) else {
+      return Err("raw access unit at " + at.to_string());
+    };
+    decoder = next;
+    for sample in frame.samples {
+      samples = samples.append(sample);
+    }
+    at += size;
+  }
+  return Ok((decoder, samples));
+}
+
+// Raw access units decode as ADTS does, and a reset clears the overlap of an independent coupling channel.
+function raw_units(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  for name in ["pair-independent", "single-independent", "pair-before-tns"] {
+    let Ok(bytes) = stream(name) else {
+      return test.fail(name);
+    };
+    let Ok(expected) = aac.decode(bytes, limits) else {
+      return test.fail(name + " ADTS");
+    };
+    let Ok(header) = config.adts(bytes, 0, limits) else {
+      return test.fail(name + " header");
+    };
+    let Ok(decoder) = aac.create(header.config, limits) else {
+      return test.fail(name + " decoder");
+    };
+    let Ok((used, first)) = blocks(decoder, bytes) else {
+      return test.fail(name + " raw access units");
+    };
+    if (first != expected.samples) {
+      return test.fail(name + ": raw access units and ADTS differ");
+    }
+    let Ok((_, second)) = blocks(used.reset(), bytes) else {
+      return test.fail(name + " after a reset");
+    };
+    if (second != expected.samples) {
+      return test.fail(name + ": a reset decoder gives other samples");
+    }
+  }
+  return test.pass();
+}
+
+// Two coupling-channel elements with one tag in a block are an error.
+function duplicate(): test.TestOutcome {
+  let Ok(bytes) = ref.unpack(aac_cce_vectors.DUPLICATE) else {
+    return test.fail("duplicate reference");
+  };
+  if let Err(pcm.Header) = aac.decode(bytes, pcm.default_limits()) {} else {
+    return test.fail("two coupling-channel elements with tag 0");
+  }
+  return test.pass();
+}
+
+// Each prefix of a block with a coupling-channel element is an error.
+function prefixes(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  let Ok(bytes) = stream("pair-after-tns") else {
+    return test.fail("pair-after-tns");
+  };
+  let Ok(header) = config.adts(bytes, 0, limits) else {
+    return test.fail("header");
+  };
+  let at = frame_size(bytes, 0);
+  let end = at + frame_size(bytes, at);
+  for stop in at + 7..end {
+    let Ok(decoder) = aac.create(header.config, limits) else {
+      return test.fail("decoder");
+    };
+    if let Ok(_) = decoder.decode_packet(bytes[at + 7:stop], limits) {
+      return test.fail("prefix of " + (stop - at - 7).to_string() + " bytes");
+    }
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let runner = test.new("AAC-LC coupling-channel elements");
+  runner = runner.it("coupled streams against FFmpeg", reference);
+  runner = runner.it("raw access units, ADTS frames and a reset", raw_units);
+  runner = runner.it("two coupling-channel elements with one tag", duplicate);
+  runner = runner.it("each prefix of a coupled block", prefixes);
+  return runner.finish();
+}

@@ -18,10 +18,12 @@ A raw data block can contain a program configuration element.
 For configuration 0, it must give the layout of the configuration.
 For another configuration, it must describe the declared layout in the section order of that layout.
 Its element tags must match the tags of the elements in the stream.
-HE-AAC and coupling-channel elements are explicit unsupported cases.
+A raw data block can contain coupling-channel elements, as `std/audio/aac/couple` describes.
+The decoder synthesizes the channels of a block after its end element, so a coupling-channel element can come before or after its targets.
+HE-AAC is an explicit unsupported case.
 
 Protected ADTS frames verify the header CRC and the CRC of each raw data block, and a mismatch returns `Checksum`.
-The CRC covers the first 192 bits of each single-channel and LFE element, and each complete data element.
+The CRC covers the first 192 bits of each single-channel, coupling-channel and LFE element, and each complete data element.
 For a channel pair, it covers the first 192 bits and the first 128 bits of the second channel.
 Fill elements are outside the CRC.
 This module is available under MPL-2.0. See `licenses/aac/NOTICE.txt`.
@@ -36,12 +38,20 @@ This module is available under MPL-2.0. See `licenses/aac/NOTICE.txt`.
 
 import "std/audio/aac/bits";
 import "std/audio/aac/config";
+import "std/audio/aac/couple";
 import "std/audio/aac/dsp";
 import "std/audio/aac/ics";
 import "std/audio/aac/stereo";
+import "std/audio/aac/tables";
 import "std/audio/pcm" as audio;
 
 struct Element { kind: i32, tag: i32, channel: i32 }
+
+// A channel element of the current block that waits for synthesis after the end element.
+struct Pending { pair: boolean, tag: i32, channel: i32, left: ics.Channel, right: Option[ics.Channel] }
+
+// The overlap state of an independent coupling-channel element.
+struct Overlap { tag: i32, delay: f32[], shape: i32 }
 
 const ELEMENT_STARTS: i32[] = [0, 0, 1, 2, 4, 7, 10, 14, 19];
 
@@ -50,13 +60,13 @@ const ELEMENT_KINDS: i32[] = [0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 3, 0, 1, 1,
 // The program configuration section of each element: front 0, side 1, back 2, LFE 3.
 const ELEMENT_SECTIONS: i32[] = [0, 0, 0, 0, 0, 0, 2, 0, 0, 2, 0, 0, 2, 3, 0, 0, 0, 2, 3];
 
-pub opaque struct Decoder { config: config.Config, order: i32[], delay: f32[], scratch: dsp.Scratch, shapes: i32[], seed: u32, elements: Element[] }
+pub opaque struct Decoder { config: config.Config, order: i32[], delay: f32[], scratch: dsp.Scratch, shapes: i32[], seed: u32, elements: Element[], overlaps: Overlap[] }
 
 pub struct Frame { sample_rate: i32, channels: i32, channel_config: i32, frames: i32, bytes_read: i32, samples: f32[] }
 
 pub struct Decoded { sample_rate: i32, channels: i32, channel_config: i32, samples: f32[] }
 
-struct Run { config: config.Config, order: i32[], reader: bits.Reader, work: dsp.Work, shapes: i32[], seed: u32, elements: Element[], seen: i32[], program: i32[], channels: i32, count: i32, first: boolean, out_at: i32, protected: boolean, crc: u32 }
+struct Run { config: config.Config, order: i32[], reader: bits.Reader, work: dsp.Work, shapes: i32[], seed: u32, elements: Element[], overlaps: Overlap[], pending: Pending[], couplings: couple.Coupling[], seen: i32[], program: i32[], channels: i32, count: i32, first: boolean, out_at: i32, protected: boolean, crc: u32 }
 
 pub function create(c: config.Config, limits: audio.Limits): Result[Decoder, audio.AudioError] {
   let canonical = config.canonical(c)?;
@@ -67,7 +77,7 @@ pub function create(c: config.Config, limits: audio.Limits): Result[Decoder, aud
   if (limits.max_input_bytes < 0) {
     return Err(audio.Limit);
   }
-  return Ok(Decoder { config: canonical, order: order(canonical)?, delay: dsp.zeros(c.channels * 1024), scratch: dsp.create(), shapes: audio.zeros(c.channels), seed: 523124044u32, elements: [] });
+  return Ok(Decoder { config: canonical, order: order(canonical)?, delay: dsp.zeros(c.channels * 1024), scratch: dsp.create(), shapes: audio.zeros(c.channels), seed: 523124044u32, elements: [], overlaps: [] });
 }
 
 pub function (decoder: Decoder) configuration(): config.Config {
@@ -75,14 +85,14 @@ pub function (decoder: Decoder) configuration(): config.Config {
 }
 
 pub function (own decoder: Decoder) reset(): Decoder {
-  let Decoder { config, order, delay, scratch, shapes, seed, elements } = decoder;
+  let Decoder { config, order, delay, scratch, shapes, seed, elements, overlaps } = decoder;
   for i in 0..delay.len() {
     delay = delay.with(i, 0.0f32);
   }
   for i in 0..shapes.len() {
     shapes = shapes.with(i, 0);
   }
-  return Decoder { config: config, order: order, delay: delay, scratch: scratch, shapes: shapes, seed: 523124044u32, elements: [] };
+  return Decoder { config: config, order: order, delay: delay, scratch: scratch, shapes: shapes, seed: 523124044u32, elements: [], overlaps: [] };
 }
 
 // The first channel of the layout element with this kind and tag, in layout order.
@@ -175,8 +185,7 @@ function element(own run: Run, kind: i32, tag: i32): Result[(Run, i32), audio.Au
   return Ok((Run { ...run, seen: run.seen.append(index), channels: run.channels + count }, channel));
 }
 
-function synthesize(own run: Run, own channel: ics.Channel, at: i32): Result[Run, audio.AudioError] {
-  let shaped = ics.shape(channel, config.grid(run.config))?;
+function synthesize(own run: Run, own shaped: ics.Channel, at: i32): Result[Run, audio.AudioError] {
   let previous = run.shapes[at];
   let work = dsp.synth(shaped.coefficients, run.work, run.config.frame_size, run.order[at], run.config.channels, run.out_at, shaped.info.sequence, shaped.info.shape, previous)?;
   return Ok(Run { ...run, work: work, shapes: run.shapes.with(at, shaped.info.shape) });
@@ -194,7 +203,8 @@ function single(input: [u8], own run: Run, kind: i32): Result[Run, audio.AudioEr
   let (b1, tag) = bits.read(input, run.reader, 4)?;
   let (next, channel) = element(Run { ...run, reader: b1 }, kind, tag as i32)?;
   let (end, value, seed) = ics.decode(input, next.reader, None, config.grid(next.config), next.seed, None, [])?;
-  return synthesize(checked(input, Run { ...next, reader: end, seed: seed }, start, 192)?, value, channel);
+  run = checked(input, Run { ...next, reader: end, seed: seed }, start, 192)?;
+  return Ok(Run { ...run, pending: run.pending.append(Pending { pair: false, tag: tag as i32, channel: channel, left: value, right: None }) });
 }
 
 // Keep common-window stereo flags beside channel-pair decode.
@@ -220,9 +230,92 @@ function pair(input: [u8], own run: Run): Result[Run, audio.AudioError] {
   run = checked(input, checked(input, Run { ...run, reader: b6, seed: seed2 }, start, 192)?, b5, 128)?;
   if (common_window != 0u32) {
     let (l, r) = stereo.apply(left, right, mask, config.grid(run.config))?;
-    return synthesize(synthesize(run, l, channel)?, r, channel + 1);
+    return Ok(Run { ...run, pending: run.pending.append(Pending { pair: true, tag: tag as i32, channel: channel, left: l, right: Some(r) }) });
   }
-  return synthesize(synthesize(run, left, channel)?, right, channel + 1);
+  return Ok(Run { ...run, pending: run.pending.append(Pending { pair: true, tag: tag as i32, channel: channel, left: left, right: Some(right) }) });
+}
+
+function coupling(input: [u8], own run: Run): Result[Run, audio.AudioError] {
+  let start = run.reader;
+  let (end, value, seed) = couple.read(input, run.reader, config.grid(run.config), run.seed)?;
+  for c in run.couplings {
+    if (c.tag == value.tag) {
+      return Err(audio.Header);
+    }
+  }
+  run = checked(input, Run { ...run, reader: end, seed: seed }, start, 192)?;
+  return Ok(Run { ...run, couplings: run.couplings.append(value) });
+}
+
+// Apply the dependent couplings around noise shaping. Side 0 is the first channel of the element.
+function prepared(own channel: ics.Channel, couplings: [couple.Coupling], pair: boolean, tag: i32, side: i32, grid: tables.Grid): Result[ics.Channel, audio.AudioError] {
+  if (couplings.len() == 0) {
+    return ics.shape(channel, grid);
+  }
+  let ics.Channel { info, books, scales, coefficients, filters } = channel;
+  let before = couple.dependent(coefficients, couplings, couple.BEFORE_TNS, pair, tag, side, grid);
+  let shaped = ics.shape(ics.Channel { info: info, books: books, scales: scales, coefficients: before, filters: filters }, grid)?;
+  let ics.Channel { info: i2, books: b2, scales: s2, coefficients: c2, filters: f2 } = shaped;
+  let after = couple.dependent(c2, couplings, couple.AFTER_TNS, pair, tag, side, grid);
+  return Ok(ics.Channel { info: i2, books: b2, scales: s2, coefficients: after, filters: f2 });
+}
+
+// Synthesize an independent coupling channel and add it to the output of each target channel.
+function independent(own run: Run, c: couple.Coupling, targets: [Pending]): Result[Run, audio.AudioError] {
+  let at = -1;
+  for i in 0..run.overlaps.len() {
+    if (run.overlaps[i].tag == c.tag) {
+      at = i;
+    }
+  }
+  if (at < 0) {
+    at = run.overlaps.len();
+    run = Run { ...run, overlaps: run.overlaps.append(Overlap { tag: c.tag, delay: dsp.zeros(1024), shape: 0 }) };
+  }
+  let frame = run.config.frame_size;
+  let info = c.channel.info;
+  let state = run.overlaps[at];
+  let synthesized = dsp.synth(c.channel.coefficients, dsp.Work { delay: state.delay, scratch: run.work.scratch, pcm: dsp.zeros(frame) }, frame, 0, 1, 0, info.sequence, info.shape, state.shape)?;
+  let dsp.Work { delay, scratch, pcm: signal } = synthesized;
+  let channels = run.config.channels;
+  let output = run.work.pcm;
+  for p in targets {
+    let sides = if (p.pair) { 2 } else { 1 };
+    for side in 0..sides {
+      let place = run.order[p.channel + side];
+      for list in couple.lists(c, p.pair, p.tag, side) {
+        let gain = c.gains[list * c.width];
+        for i in 0..frame {
+          let index = run.out_at + i * channels + place;
+          output = output.with(index, output[index] + gain * signal[i]);
+        }
+      }
+    }
+  }
+  let work = dsp.Work { delay: run.work.delay, scratch: scratch, pcm: output };
+  return Ok(Run { ...run, work: work, overlaps: run.overlaps.with(at, Overlap { tag: c.tag, delay: delay, shape: info.shape }) });
+}
+
+// Synthesize each channel of the block, then add the independent couplings in tag order.
+function render(own run: Run): Result[Run, audio.AudioError] {
+  let pending = run.pending;
+  let couplings = run.couplings;
+  run = Run { ...run, pending: [], couplings: [] };
+  let grid = config.grid(run.config);
+  for p in pending {
+    run = synthesize(run, prepared(p.left, couplings, p.pair, p.tag, 0, grid)?, p.channel)?;
+    if let Some(right) = p.right {
+      run = synthesize(run, prepared(right, couplings, p.pair, p.tag, 1, grid)?, p.channel + 1)?;
+    }
+  }
+  for t in 0..16 {
+    for c in couplings {
+      if (c.tag == t && c.point == couple.AFTER_SYNTHESIS) {
+        run = independent(run, c, pending)?;
+      }
+    }
+  }
+  return Ok(run);
 }
 
 function data_element(input: [u8], own run: Run): Result[Run, audio.AudioError] {
@@ -305,6 +398,9 @@ function step(input: [u8], own run: Run): Result[(Run, boolean), audio.AudioErro
     1u32 => {
       return Ok((pair(input, run)?, false));
     },
+    2u32 => {
+      return Ok((coupling(input, run)?, false));
+    },
     3u32 => {
       return Ok((single(input, run, 3)?, false));
     },
@@ -338,7 +434,8 @@ function block(input: [u8], own run: Run): Result[Run, audio.AudioError] {
   if (run.channels != run.config.channels || run.seen.len() != run.elements.len()) {
     return Err(audio.Header);
   }
-  return Ok(Run { ...run, reader: bits.align(input, run.reader)? });
+  let rendered = render(run)?;
+  return Ok(Run { ...rendered, reader: bits.align(input, rendered.reader)? });
 }
 
 function begin(own decoder: Decoder, own output: f32[], at: i32, blocks: i32, limits: audio.Limits): Result[Run, audio.AudioError] {
@@ -346,14 +443,14 @@ function begin(own decoder: Decoder, own output: f32[], at: i32, blocks: i32, li
   if (output.len() < count) {
     return Err(audio.Buffer);
   }
-  let Decoder { config, order, delay, scratch, shapes, seed, elements } = decoder;
-  return Ok(Run { config: config, order: order, reader: bits.Reader { at: at, bit: 0 }, work: dsp.Work { delay: delay, scratch: scratch, pcm: output }, shapes: shapes, seed: seed, elements: elements, seen: [], program: [], channels: 0, count: 0, first: false, out_at: 0, protected: false, crc: 65535u32 });
+  let Decoder { config, order, delay, scratch, shapes, seed, elements, overlaps } = decoder;
+  return Ok(Run { config: config, order: order, reader: bits.Reader { at: at, bit: 0 }, work: dsp.Work { delay: delay, scratch: scratch, pcm: output }, shapes: shapes, seed: seed, elements: elements, overlaps: overlaps, pending: [], couplings: [], seen: [], program: [], channels: 0, count: 0, first: false, out_at: 0, protected: false, crc: 65535u32 });
 }
 
 function finish(own run: Run, frames: i32, bytes: i32): (Decoder, Frame) {
-  let Run { config, order, reader, work, shapes, seed, elements, seen, program, channels, count, first, out_at, protected, crc } = run;
+  let Run { config, order, reader, work, shapes, seed, elements, overlaps, pending, couplings, seen, program, channels, count, first, out_at, protected, crc } = run;
   let dsp.Work { delay, scratch, pcm } = work;
-  let decoder = Decoder { config: config, order: order, delay: delay, scratch: scratch, shapes: shapes, seed: seed, elements: elements };
+  let decoder = Decoder { config: config, order: order, delay: delay, scratch: scratch, shapes: shapes, seed: seed, elements: elements, overlaps: overlaps };
   let frame = Frame { sample_rate: config.sample_rate, channels: config.channels, channel_config: config.channel_config, frames: frames, bytes_read: bytes, samples: pcm };
   return (decoder, frame);
 }
