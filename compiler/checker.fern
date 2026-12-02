@@ -19262,10 +19262,21 @@ function undefined_name(name: string, s: Scope, line: i32, col: i32): util.Diag 
     return dg_at("E001", range_import_msg(), line, col);
   }
   let d = util.Diag { ...dg_at("E001", "cannot find \"" + name + "\" in this scope", line, col), length: util.show_type_vars(name).len() };
-  if (name == "string_from_bytes") {
-    return with_fix(d, name, line, col, "string_from_bytes_unchecked", " inside an unsafe block (or `std/utf8.from_bytes`, which validates and returns `Result[string, Utf8Error]`)");
+  let retired = retired_name(name);
+  if (retired.to.len() > 0) {
+    return with_fix(d, name, line, col, retired.to, retired.note);
   }
   return with_fix(d, name, line, col, util.suggest(name, s.visible_names()), "");
+}
+
+// The name that replaces a retired builtin, and the note after it in the fix.
+struct RetiredName { to: string, note: string }
+
+function retired_name(name: string): RetiredName {
+  if (name == "string_from_bytes") {
+    return RetiredName { to: "string_from_bytes_unchecked", note: " inside an unsafe block (or `std/utf8.from_bytes`, which validates and returns `Result[string, Utf8Error]`)" };
+  }
+  return RetiredName { to: "", note: "" };
 }
 
 function (s: Scope) visible_names(): string[] {
