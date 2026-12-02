@@ -71,6 +71,32 @@ function subtract_green(): test.TestOutcome {
   return test.pass();
 }
 
+function solid_transformed_rows(): test.TestOutcome {
+  // A 1-by-13 transparent image. libwebp keeps RGB under zero alpha.
+  let src: u8[] = [47, 0, 0, 3, 16, 69, 251, 171, 80, 130, 8];
+  let limits = pixels.default_limits();
+  let Ok(image) = vp8l.decode_simple(src, limits, active) else {
+    return test.fail("solid subtract-green");
+  };
+  let pixel: u8[] = [7, 253, 1, 0];
+  for i in 0..52 {
+    if (image.data[i] != pixel[i % 4]) {
+      return test.fail("transparent RGB");
+    }
+  }
+  for stop_at in 1..15 {
+    let polls = cell_new(0);
+    let cancel = (): boolean => {
+      polls.set(polls.get() + 1);
+      return polls.get() == stop_at;
+    };
+    if (!match (vp8l.decode_simple(src, limits, cancel)) { Err(vp8l.DecodeError.Cancelled) => true, _ => false }) {
+      return test.fail("solid row cancellation");
+    }
+  }
+  return test.pass();
+}
+
 function rejects(): test.TestOutcome {
   let src = mixed();
   let limits = pixels.default_limits();
@@ -258,6 +284,7 @@ function transform_order(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("VP8L simple literal payloads");
   r = r.it("independent RGBA samples", samples);
+  r = r.it("solid transformed pixels and row cancellation", solid_transformed_rows);
   r = r.it("bounds and unsupported features", rejects);
   r = r.it("single-chunk RIFF files and size limits", files);
   r = r.it("inverse subtract-green with modular channel sums", subtract_green);
