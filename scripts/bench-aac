@@ -129,7 +129,8 @@ def main():
             "frame_latency": "a second pass of the same rounds after the throughput region times each packet from ADTS framing through decode; "
                              "each percentile is nearest-rank within a trial, then the median across trials; the maximum is across all trials",
             "agreement": "one decode of each file by a fresh decoder; the largest absolute difference of one interleaved f32 sample",
-            "peak_rss": "Linux process peak resident set after decode, including code, input, libraries and output",
+            "decode_peak_rss": "Linux process peak resident set through the timed decode, before allocating frame latency samples",
+            "peak_rss": "Linux process peak resident set through the frame latency pass, including its storage",
             "cases": {},
         }
         for name, channels in selected:
@@ -183,6 +184,7 @@ def main():
                                                 for key in ("p50", "p90", "p99")},
                                              "max": max(row["frame_max_ns"] for row in side_rows)}
                                      for side, side_rows in rows.items()},
+                "decode_peak_rss_kb": {side: max(row["decode_peak_rss_kb"] for row in side_rows) for side, side_rows in rows.items()},
                 "peak_rss_kb": {side: max(row["peak_rss_kb"] for row in side_rows) for side, side_rows in rows.items()},
                 "trials": rows,
             }
