@@ -477,6 +477,7 @@ function test_trim_and_max_columns(): test.TestOutcome {
 function test_passthru_and_stop(): test.TestOutcome {
   let text = "alpha foo\nbeta foo\nnothing\nfoo end\n";
   let got = [
+    run(["-U", "--passthru", "-m1", "-n", "-b", "-r!", "^", "a"], "a\nb\nc\n"),
     run(["--passthru", "-n", "foo", "a"], text),
     run(["--passthrough", "-o", "foo", "a"], text),
     run(["--passthru", "-C0", "foo", "a"], text),
@@ -488,6 +489,7 @@ function test_passthru_and_stop(): test.TestOutcome {
     run(["--stop-on-nonmatch", "-v", "foo", "a"], text),
   ];
   return test.assert_eq_array(got, [
+    "1:0:!a\n2:3:!b\n3:6:!c\n1-0-a\n0",
     "1:alpha foo\n2:beta foo\n3-nothing\n4:foo end\n0",
     "foo\nfoo\nnothing\nfoo\n0",
     "alpha foo\nbeta foo\nfoo end\n0",

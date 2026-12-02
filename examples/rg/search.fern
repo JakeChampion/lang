@@ -1456,13 +1456,13 @@ function search_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: string, h
   while (k < bs.len() && !g.stopped) {
     g = push_between(p, re, h, name, s, pos, bs[k], ln, g);
     if (g.stopped) {
-      if (k + 2 == bs.len() && !g.known && p.after > 0) {
+      if (k + 2 == bs.len() && !g.known && (p.after > 0 || p.passthru)) {
         // The final flush retries the context line whose sink returned false.
         let at = pos;
         for _ in ln..g.last {
           at = line_after(s.text, at, s.term);
         }
-        push_line(p, re, h, name, s, at, line_end(s.text, at, s.end, s.term), g.last, "-");
+        push_line(Printer { ...p, replace: None, match_colored: false }, re, h, name, s, at, line_end(s.text, at, s.end, s.term), g.last, "-");
       }
     } else {
       ln += lines_in(s, pos, bs[k]);
@@ -1471,10 +1471,10 @@ function search_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: string, h
       let n = lines_in(s, bs[k], bs[k + 1]);
       if (g.count > previous_count) {
         selected += n;
-        if (g.stopped && !g.known && k + 2 == bs.len() && p.after > 0) {
+        if (g.stopped && !g.known && k + 2 == bs.len() && (p.after > 0 || p.passthru)) {
           // The last match stopped the sink before the searcher advanced
           // past its block. Its first line is still pending as context.
-          push_line(p, re, h, name, s, bs[k], line_end(s.text, bs[k], s.end, s.term), ln, "-");
+          push_line(Printer { ...p, replace: None, match_colored: false }, re, h, name, s, bs[k], line_end(s.text, bs[k], s.end, s.term), ln, "-");
         }
       }
       ln += n;
