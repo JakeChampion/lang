@@ -238,6 +238,15 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				gitCompare(t, oracle, port, sub, "", "rev-parse", "--verify", ":a")
 				gitCompare(t, oracle, port, sub, "", "cat-file", "-p", ":0:a")
 			})
+			t.Run("positional path prefix", func(t *testing.T) {
+				for _, dir := range []string{repo, filepath.Join(repo, "sub")} {
+					compare(dir, "rev-parse --prefix")
+					compare(dir, "rev-parse --show-prefix --prefix other/ --show-prefix --show-cdup")
+					compare(dir, "rev-parse --prefix sub/ --sq HEAD -- ./x /tmp/file -x")
+					compare(dir, "rev-parse --prefix sub/ --prefix new/ -- ../x")
+					compare(dir, "rev-parse --prefix sub/ --path-format=relative --git-dir --show-toplevel")
+				}
+			})
 			t.Run("deep annotated tags", func(t *testing.T) {
 				g := &gitRemergeRepo{t: t, oracle: oracle, dir: repo, when: 1700000000}
 				target := g.git("rev-parse", "HEAD")
