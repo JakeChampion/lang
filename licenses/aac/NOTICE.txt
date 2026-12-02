@@ -8,3 +8,8 @@ The reference AAC files include NihAV code relicensed for Symphonia with the aut
 
 These Fern AAC source files are available under the Mozilla Public License 2.0.
 The full license is in MPL-2.0.txt. Each covered module identifies this license.
+
+The SBR tables in internal/stdlib/std/audio/aac/sbr_tables.fern.md are the numeric
+tables of ISO/IEC 14496-3, 4.A.6. scripts/gen-aac-sbr-tables.py reads them from the
+copy in FFmpeg n7.1, commit b08d7969c550a804a59511c7b83f2dd8cc0499b8, and checks the
+digest of each source file.

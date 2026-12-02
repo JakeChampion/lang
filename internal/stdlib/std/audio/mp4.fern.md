@@ -3,6 +3,7 @@
 This module indexes self-contained AAC tracks in a complete ISO base media byte view.
 It validates packet ranges against media-data boxes before decode.
 The AAC-LC packet decoder supplies PCM without a platform codec.
+An HE-AAC track returns `Unsupported`.
 
 Track times and edit lists control encoder-delay and final-padding removal.
 The whole-track API retains interleaved float PCM within explicit cumulative limits.
@@ -65,7 +66,7 @@ pub(package) function packet_config(track: Track): Result[aac_config.Config, pcm
     return Err(pcm.Header);
   }
   let first = track.configurations[0];
-  if (first.frame_size != 1024) {
+  if (first.frame_size != 1024 || first.sbr) {
     return Err(pcm.Unsupported);
   }
   let canonical = aac_config.canonical(first)?;
@@ -104,6 +105,9 @@ function render(input: [u8], track: Track, configuration: aac_config.Config, pla
     let (next, frame) = decoder.decode_packet_into(input[at:at + packet.bytes], buffer, limits)?;
     decoder = next;
     buffer = frame.samples;
+    if (frame.frames != 1024) {
+      return Err(pcm.Unsupported);
+    }
     for span in plan.spans {
       let start = if (span.start > first) { span.start } else { first };
       let end = if (span.end < first + 1024i64) { span.end } else { first + 1024i64 };

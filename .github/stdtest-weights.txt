@@ -15,6 +15,7 @@ aac_cce 90
 aac_crc 110
 aac_kernel 51
 aac_pce 110
+aac_sbr 60
 aac_smoke 10
 aes 19
 aes_gcm 9
