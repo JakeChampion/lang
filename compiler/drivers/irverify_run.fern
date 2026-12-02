@@ -1296,6 +1296,38 @@ function rc_held_checks(): i32 {
   return 0;
 }
 
+// The reuse call reads the held donor's local itself, with no move.
+function held_direct(): ir.Op[] {
+  let gate = held_reuse(1, 1);
+  let out: ir.Op[] = [];
+  for i in 0..13 {
+    out = out.append(gate[i]);
+  }
+  return concat_ops(out, [ir.op_load_local(1), ir.op_const_i32(3), ir.op_call_direct("__fern_alloc_reuse", 2)]);
+}
+
+function rc_held_direct_checks(): i32 {
+  if (!counts_kept(held_direct())) {
+    return 60;
+  }
+  if (!counts_changed(insert_ops(held_direct(), 13, count_call(1, "__fern_rc_inc")))) {
+    return 61;
+  }
+  let read = irverifyrc.verify_rc_fn("f", concat_ops(held_direct(), concat_ops([ir.op_store_local(4)], count_call(1, "__fern_rc_dec"))), rcsigs.table());
+  if (read.checked != 1 || read.problems.len() != 1 || !util.contains(read.problems[0].msg, "after the reuse call took its box")) {
+    return 62;
+  }
+  let rebound: ir.Op[] = [ir.op_store_local(4), ir.op_load_local(5), ir.op_store_local(1), ir.op_load_local(1), ir.op_call_direct("__fern_rc_dec", 1), ir.op_drop()];
+  if (!counts_kept(concat_ops(held_direct(), rebound))) {
+    return 63;
+  }
+  let ungated: ir.Op[] = [ir.op_load_local(1), ir.op_const_i32(3), ir.op_call_direct("__fern_alloc_reuse", 2)];
+  if (!rc_only_skip(ungated, "no token select before the reuse call")) {
+    return 64;
+  }
+  return 0;
+}
+
 function rc_checks(): i32 {
   let sh = irverifyrc.verify_rc_fn("f", selfhost_reuse(1, 1), rcsigs.table());
   if (sh.problems.len() != 0) {
@@ -1492,6 +1524,10 @@ function rc_checks(): i32 {
   let held = rc_held_checks();
   if (held != 0) {
     return held;
+  }
+  let held_direct_paths = rc_held_direct_checks();
+  if (held_direct_paths != 0) {
+    return held_direct_paths;
   }
   if (!util.contains(irverifyrc.rc_coverage_str(sh), "reuse sites modelled 1/1")) {
     return 209;
