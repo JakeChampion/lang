@@ -124,30 +124,6 @@ function main(): i32 {
 	run("", 0)
 }
 
-func TestInterpScriptUnions(t *testing.T) {
-	bin := buildLangBinForInterp(t)
-	cmd := exec.Command(bin, "-interp", "-")
-	cmd.Stdin = strings.NewReader(`struct Add { l: i32, r: i32 }
-struct Lit { v: i32 }
-type Expr = Add | Lit;
-
-function eval(e: Expr): i32 {
-    match (e) {
-        Add(a) => { return a.l + a.r; },
-        Lit(l) => { return l.v; },
-    }
-}
-
-function main(): i32 {
-    let e: Expr = Add(Add { l: 10, r: 32 });
-    return eval(e);
-}`)
-	_ = cmd.Run()
-	if code := cmd.ProcessState.ExitCode(); code != 42 {
-		t.Errorf("exit = %d, want 42 (union via interp)", code)
-	}
-}
-
 func TestInterpScriptStringPrelude(t *testing.T) {
 	bin := buildLangBinForInterp(t)
 	cmd := exec.Command(bin, "-interp", "-")

@@ -6,6 +6,7 @@ import "std/test";
 import "opus_silk_frame_vectors";
 import "opus_silk_gain_vectors";
 import "opus_silk_nlsf_quant_vectors";
+import "opus_silk_process_nlsf_vectors";
 
 function equal(a: [i32], b: [i32]): boolean {
   if (a.len() != b.len()) {
@@ -467,6 +468,103 @@ function invalid_lsf_quantizer(): test.TestOutcome {
   return test.assert_true(order && lengths && weight && mu && survivors && laroia && accepted);
 }
 
+// Each case of the NLSF processing vectors holds 7 + 6 * order values.
+struct ProcessCase { order: i32, voiced: boolean, activity: i32, subframes: i32, survivors: i32, interpolation: i32, previous: [i32], lsf: [i32], first: i32, indices: [i32], quantized: [i32], first_lpc: [i32], lpc: [i32] }
+
+function process_case(v: [i32], at: i32): ProcessCase {
+  let d = v[at];
+  let x = at + 6;
+  return ProcessCase {
+    order: d, voiced: v[at + 1] == 2, activity: v[at + 2], subframes: v[at + 3], survivors: v[at + 4], interpolation: v[at + 5],
+    previous: v[x:x + d], lsf: v[x + d:x + 2 * d], first: v[x + 2 * d], indices: v[x + 2 * d + 1:x + 3 * d + 1],
+    quantized: v[x + 3 * d + 1:x + 4 * d + 1], first_lpc: v[x + 4 * d + 1:x + 5 * d + 1], lpc: v[x + 5 * d + 1:x + 6 * d + 1],
+  };
+}
+
+function libopus_lsf_processing(): test.TestOutcome {
+  let v = opus_silk_process_nlsf_vectors.CASES;
+  let at = 0;
+  let cases = 0;
+  let interpolated = 0;
+  while (at < v.len()) {
+    let c = process_case(v, at);
+    let name = " in case " + cases.to_string();
+    let Ok(frame) = entropy.process_lsf(c.lsf, c.previous, c.interpolation, c.activity, c.subframes, c.survivors, c.voiced) else {
+      return test.fail("NLSFs rejected by the processing" + name);
+    };
+    if (frame.choice.first != c.first || !equal(frame.choice.indices, c.indices) || !equal(frame.choice.lsf, c.quantized)) {
+      return test.fail("NLSF indices differ from libopus" + name);
+    }
+    if (!equal(frame.first_lpc, c.first_lpc) || !equal(frame.lpc, c.lpc)) {
+      return test.fail("prediction filters differ from libopus" + name);
+    }
+    if (c.interpolation < 4) {
+      interpolated += 1;
+    }
+    at += 7 + 6 * c.order;
+    cases += 1;
+  }
+  return test.assert_true(cases == 96 && interpolated > 40);
+}
+
+function owned(values: [i32]): i32[] {
+  let output: i32[] = [];
+  for value in values {
+    output = output.append(value);
+  }
+  return output;
+}
+
+// The decoder gives the filters of the NLSF processing for each wideband
+// frame of 4 subframes.
+function processed_lsf_decode(): test.TestOutcome {
+  let (_, base) = match (libopus_indices()) {
+    Ok(values) => values,
+    Err(_) => { return test.fail("libopus indices rejected"); },
+  };
+  let v = opus_silk_process_nlsf_vectors.CASES;
+  let at = 0;
+  let checked = 0;
+  while (at < v.len()) {
+    let c = process_case(v, at);
+    at += 7 + 6 * c.order;
+    if (c.order != 16 || c.subframes != 4) {
+      continue;
+    }
+    let Ok(frame) = entropy.process_lsf(c.lsf, c.previous, c.interpolation, c.activity, 4, c.survivors, base.signal == 3) else {
+      return test.fail("NLSFs rejected by the processing");
+    };
+    let x = entropy.Indices { ...base, lsf_first: frame.choice.first, lsf: frame.choice.indices, interpolation: c.interpolation };
+    let previous = entropy.History { ...entropy.history(), decoded: true, lsf: owned(c.previous) };
+    let Ok((_, control)) = entropy.dequantize(x, previous, 16, 20, true) else {
+      return test.fail("processed indices rejected by the decoder");
+    };
+    let first_lpc = if (c.interpolation < 4) { control.first_lpc } else { control.lpc };
+    if (!equal(control.lpc, frame.lpc) || !equal(first_lpc, frame.first_lpc)) {
+      return test.fail("decoded filters differ from the encoder");
+    }
+    checked += 1;
+  }
+  return test.assert_true(checked > 30);
+}
+
+function refused_frame(r: Result[entropy.LsfFrame, pcm.AudioError]): boolean {
+  return match (r) { Err(pcm.Header) => true, _ => false };
+}
+
+function invalid_lsf_processing(): test.TestOutcome {
+  let lsf = [2000, 5000, 8000, 11000, 14000, 17000, 20000, 23000, 26000, 29000];
+  let previous = [2500, 5500, 8500, 11500, 14500, 17500, 20500, 23500, 26500, 29500];
+  let factor = refused_frame(entropy.process_lsf(lsf, previous, 5, 128, 4, 4, false)) && refused_frame(entropy.process_lsf(lsf, previous, -1, 128, 4, 4, false));
+  let activity = refused_frame(entropy.process_lsf(lsf, previous, 2, 257, 4, 4, false)) && refused_frame(entropy.process_lsf(lsf, previous, 2, -1, 4, 4, false));
+  let subframes = refused_frame(entropy.process_lsf(lsf, previous, 4, 128, 3, 4, false)) && refused_frame(entropy.process_lsf(lsf, previous, 2, 128, 2, 4, false));
+  let history = refused_frame(entropy.process_lsf(lsf, previous[:9], 2, 128, 4, 4, false));
+  let order = refused_frame(entropy.process_lsf(lsf[:8], previous[:8], 4, 128, 4, 4, false));
+  let survivors = refused_frame(entropy.process_lsf(lsf, previous, 2, 128, 4, 0, false));
+  let accepted = !refused_frame(entropy.process_lsf(lsf, [], 4, 128, 2, 4, true)) && !refused_frame(entropy.process_lsf(lsf, previous, 0, 0, 4, 32, false));
+  return test.assert_true(factor && activity && subframes && history && order && survivors && accepted);
+}
+
 function main(): i32 {
   let runner = test.new("SILK entropy reference frames");
   runner = runner.it("pinned libopus frame parameters", libopus_frame);
@@ -482,5 +580,8 @@ function main(): i32 {
   runner = runner.it("NLSF quantizer and Laroia weights match libopus", libopus_lsf_quantizer);
   runner = runner.it("decoded NLSFs match the NLSF quantizer", quantized_lsf_decode);
   runner = runner.it("the NLSF quantizer refuses invalid parameters", invalid_lsf_quantizer);
+  runner = runner.it("NLSF processing and prediction filters match libopus", libopus_lsf_processing);
+  runner = runner.it("decoded filters match the NLSF processing", processed_lsf_decode);
+  runner = runner.it("the NLSF processing refuses invalid parameters", invalid_lsf_processing);
   return runner.finish();
 }

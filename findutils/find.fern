@@ -398,6 +398,9 @@ struct Run {
   group_width: i32,
   pd: Option[Dir],
   level: i32,
+  // An empty start point makes GNU find skip its cleanup at exit: the
+  // pending commands of -exec ... + and the -D rates report.
+  empty_start: boolean,
 }
 
 // What -D search and -D rates keep across the walk: the depth of the last
@@ -969,9 +972,9 @@ function follows_link(e: Ent): boolean {
 }
 
 // The type of the entry, as the walk sees it, without a stat when readdir
-// gave it.
+// gave it. A stat that failed leaves the type of readdir in use.
 function type_of(p: Prog, own r: Run): (u32, Run) {
-  if (r.e.have == ST_NONE && r.e.dtype != 0u32 && (r.e.dtype != S_IFLNK || !follows(p, r.e))) {
+  if (r.e.have != ST_OK && r.e.dtype != 0u32 && (r.e.dtype != S_IFLNK || !follows(p, r.e))) {
     return (r.e.dtype, r);
   }
   r = with_stat(p, r);
@@ -1548,7 +1551,11 @@ function id_node(kind: i32, v: i64): Pred {
 function samefile_test(own ps0: Parser): Parser {
   let (f, ps) = arg_of(ps0, "-samefile");
   let st = ref_stat(ps, f);
-  ref_debug(ps, f);
+  // GNU find opens the file and traces a second stat, but the open of a link
+  // fails under -P, and so does the open of a link that leads nowhere.
+  if ((st.mode & S_IFMT) != S_IFLNK) {
+    ref_debug(ps, f);
+  }
   return add_node(ps, traits(Pred { ...node(P_SAMEFILE), num: st.dev, num2: st.ino }, 0.01 as f32, NEED_STAT, false), "-samefile");
 }
 
@@ -1562,13 +1569,13 @@ function out_file(own ps: Parser, f: string): (i32, Parser) {
     }
     i += 1;
   }
-  let w = Out { ...ps.writers[0], err: cell_new(None) };
+  let w = ps.writers[0];
   if (f == "/dev/stderr") {
-    w = Out { w: stderr(), h: buf_new(256), kind: OUT_STDERR, name: f, err: cell_new(None) };
+    w = Out { w: stderr(), h: buf_new(256), kind: OUT_STDERR, name: f, err: cell_new(None), ls: None };
   } else if (f != "/dev/stdout") {
     match (open_writer(f)) {
       Ok(fw) => {
-        w = Out { w: fw, h: buf_new(FILE_BLOCK), kind: OUT_FILE, name: f, err: cell_new(None) };
+        w = Out { w: fw, h: buf_new(FILE_BLOCK), kind: OUT_FILE, name: f, err: cell_new(None), ls: None };
       },
       Err(e) => {
         fail(q(f) + ": " + why(e));
@@ -1664,7 +1671,7 @@ function exec_action(own ps0: Parser, name: string): Parser {
     }
     let last = words[words.len() - 1];
     if (last != "{}") {
-      fail("In '" + name + " ... {} +' the '{}' must appear by itself, but you specified " + q(last));
+      fail("In " + q(name + " ... {} +") + " the " + q("{}") + " must appear by itself, but you specified " + q(last));
     }
   }
   if (dir) {
@@ -2088,7 +2095,7 @@ function parse_action(own ps: Parser, name: string): (boolean, Parser) {
     return (true, p2);
   }
   if (name == "-quit") {
-    return (true, add_node(Parser { ...ps, has_action: true }, traits(node(A_QUIT), 1.0 as f32, 0, true), name));
+    return (true, add_node(ps, traits(node(A_QUIT), 1.0 as f32, 0, true), name));
   }
   if (name == "-delete") {
     let o2 = Opts { ...ps.o, delete: true, depth_first: true };
@@ -3556,12 +3563,14 @@ function group_name(own r: Run, gid: u32): (string, Run) {
   return (name, Run { ...r, names: names });
 }
 
-// The SELinux context of an entry. WASI has no extended attributes. On
-// Darwin, GNU find has the getfilecon of gnulib, which fails with ENOTSUP.
+// The SELinux context of an entry. WASI has no extended attributes. A
+// followed entry that does not resolve gives the context of the link, as in
+// GNU find. On Darwin, GNU find has the getfilecon of gnulib, which fails
+// with ENOTSUP.
 // For an entry below a start point, gnulib first changes the working
 // directory to the directory of the entry. Darwin has no /proc to name the
 // entry through, and the change needs search permission on that directory.
-function file_context(e: Ent, follow: boolean): Result[string, IoError] {
+function file_context(p: Prog, e: Ent): Result[string, IoError] {
   if (target_os() == "wasi") {
     return Err(Unsupported);
   } else {
@@ -3570,7 +3579,18 @@ function file_context(e: Ent, follow: boolean): Result[string, IoError] {
         return Err(err);
       }
     }
-    return selinux.file_context(e.path, follow);
+    let follow = follows(p, e);
+    let got = selinux.file_context(e.path, follow);
+    if let Err(err) = got {
+      let n = errno.of(err);
+      if (follow && (n == errno.ENOENT || n == errno.ENOTDIR)) {
+        if ((p.o.dbg & D_STAT) != 0) {
+          dbg_out("fallback_getfilecon(): getfilecon(" + acc_path(p, e) + ") failed; falling back on lgetfilecon()\n");
+        }
+        return selinux.file_context(e.path, false);
+      }
+    }
+    return got;
   }
 }
 
@@ -3676,13 +3696,16 @@ function name_dir(p: Prog, own r: Run, d: Piece): (string, Run) {
   }
   if (c == 108) {
     let r4 = with_lstat(r);
-    if (r4.e.lhave == ST_OK && (r4.e.lst.mode & S_IFMT) == S_IFLNK) {
-      return (pad_text(d, link_target(e.path)), r4);
+    if (r4.e.lhave != ST_OK || (r4.e.lst.mode & S_IFMT) != S_IFLNK) {
+      return (pad_text(d, ""), r4);
     }
-    return (pad_text(d, ""), r4);
+    if (r4.e.have == ST_OK && (r4.e.st.mode & S_IFMT) != S_IFLNK && follows(p, r4.e)) {
+      return (pad_text(d, ""), r4);
+    }
+    return (pad_text(d, link_target(e.path)), r4);
   }
   if (c == 90) {
-    match (file_context(e, follows(p, e))) {
+    match (file_context(p, e)) {
       Ok(ctx) => {
         return (pad_text(d, ctx), r);
       },
@@ -3772,7 +3795,7 @@ function mode_string(m: u32): string {
 // An output of the run. Standard output keeps a large buffer, a file keeps
 // the buffer of stdio, and standard error has none. `err` keeps the first
 // error of a write.
-struct Out { w: Writer, h: usize, kind: i32, name: string, err: Cell[Option[IoError]] }
+struct Out { w: Writer, h: usize, kind: i32, name: string, err: Cell[Option[IoError]], ls: Option[Cell[gnu.Stdio]] }
 
 const OUT_STDOUT: i32 = 0;
 
@@ -3803,7 +3826,19 @@ function write_out(o: Out, n: i32): void {
 }
 
 function flush_stdout(outs: Out[]): void {
-  write_out(outs[0], buf_len(outs[0].h));
+  flush_stream(outs[0]);
+}
+
+function flush_stream(o: Out): void {
+  if let Some(stream) = o.ls {
+    let s = stream.get().fflush();
+    if let Some(e) = s.err {
+      o.err.set(Some(e));
+    }
+    stream.set(gnu.Stdio { ...s, err: None });
+  } else {
+    write_out(o, buf_len(o.h));
+  }
 }
 
 function settle(o: Out): void {
@@ -3819,14 +3854,50 @@ function settle(o: Out): void {
   }
 }
 
-function emit(r: Run, dest: i32, s: string): void {
-  let o = r.outs[dest];
-  buf_push(o.h, s);
-  settle(o);
+// Each list field is one stdio operation. A prior failed write remains
+// observable at exit but does not prevent subsequent operations from writing.
+const FORMAT_STAGE: i32 = -1;
+
+function list_field(outs: Out[], o: Out, stream: Cell[gnu.Stdio], text: string, stage: i32): void {
+  list_result(outs, o, stream, stream.get().fwrite(text), stage);
+}
+
+function list_result(outs: Out[], o: Out, stream: Cell[gnu.Stdio], s: gnu.Stdio, stage: i32): void {
+  if (o.kind == OUT_STDERR) {
+    s = s.fflush();
+  }
+  if let Some(e) = s.err {
+    o.err.set(Some(e));
+    stream.set(gnu.Stdio { ...s, err: None });
+    if (stage == FORMAT_STAGE) {
+      gnu.error(q(o.name) + ": " + why(e));
+    } else if (stage > 0) {
+      gnu.error("Failed to write output (at stage " + stage.to_string() + "): " + why(e));
+      let failed = outs[0].err.get().is_some();
+      flush_stdout(outs);
+      if let Some(err) = outs[0].err.get() {
+        gnu.error(if (failed) { "write error" } else { "write error: " + why(err) });
+      } else {
+        for other in outs {
+          if (other.kind != OUT_STDOUT) {
+            flush_stream(other);
+          }
+        }
+      }
+      exit(1);
+    }
+  } else {
+    stream.set(s);
+  }
 }
 
 function emit_line(r: Run, dest: i32, s: string, end: i32): void {
   let o = r.outs[dest];
+  if let Some(stream) = o.ls {
+    list_field(r.outs, o, stream, s, 0);
+    list_field(r.outs, o, stream, if (end == 0) { "\x00" } else { "\n" }, 0);
+    return;
+  }
   buf_push(o.h, s);
   buf_push_byte(o.h, end);
   settle(o);
@@ -3893,7 +3964,7 @@ function dev_minor(rdev: i64): i64 {
 // The owner and the group of -ls. A name pads to the width of its column;
 // an id that has no name pads to 8. GNU widens the columns after an id, the
 // owner's to one more than the id, and the group's to the id.
-function ls_owner(own r0: Run, st: FileStat): (string, Run) {
+function ls_owner(own r0: Run, st: FileStat): (string, string, Run) {
   let (u, r) = user_name(r0, st.uid);
   let (g, r2) = group_name(r, st.gid);
   let uw = r2.user_width;
@@ -3917,44 +3988,91 @@ function ls_owner(own r0: Run, st: FileStat): (string, Run) {
   } else {
     gs = left(g, gw) + " ";
   }
-  return (us + gs, Run { ...r2, user_width: uw, group_width: gw });
+  return (us, gs, Run { ...r2, user_width: uw, group_width: gw });
 }
 
-function ls_line(p: Prog, own r0: Run): (string, Run) {
+function ls_line(p: Prog, own r0: Run, dest: i32, stream: Cell[gnu.Stdio]): Run {
   let r = with_stat(p, r0);
   let st = r.e.st;
-  let (owner, r3) = ls_owner(r, st);
+  let (user, group, r3) = ls_owner(r, st);
+  let o = r3.outs[dest];
   let kind = st.mode & S_IFMT;
-  let size = st.size.to_string();
-  if (kind == S_IFCHR || kind == S_IFBLK) {
-    size = right(dev_major(st.rdev).to_string(), 3) + ", " + right(dev_minor(st.rdev).to_string(), 3);
-  }
   let k = (st.blocks * 512i64 + 1023i64) / 1024i64;
   let recent = st.mtime >= p.o.now - 15778476i64 && st.mtime <= p.o.now;
   let datefmt = if (recent) { "%b %e %H:%M" } else { "%b %e  %Y" };
-  let line = right(st.ino.to_string(), 9) + " " + right(k.to_string(), 6) + " " + mode_string(st.mode) + " " + right((st.nlink as i64).to_string(), 3) + " " + owner + right(size, 8) + " " + timefmt.strftime(datefmt, p.zone, st.mtime, 0i64) + " " + ls_quote(r3.e.path);
-  if (kind == S_IFLNK) {
-    line = line + " -> " + ls_quote(link_target(r3.e.path));
+  let ino = right(st.ino.to_string(), 9);
+  let blocks = right(k.to_string(), 6);
+  let mode = mode_string(st.mode) + " ";
+  let links = right((st.nlink as i64).to_string(), 3);
+  let device = kind == S_IFCHR || kind == S_IFBLK;
+  let size = if (device) { right(dev_major(st.rdev).to_string(), 3) + ", " + right(dev_minor(st.rdev).to_string(), 3) } else { right(st.size.to_string(), 8) };
+  let date = timefmt.strftime(datefmt, p.zone, st.mtime, 0i64) + " ";
+  let path = ls_quote(r3.e.path);
+  let target = if (kind == S_IFLNK) { ls_quote(link_target(r3.e.path)) } else { "" };
+  let tail = if (kind == S_IFLNK) { " -> " + target + "\n" } else { "\n" };
+  let line = ino + " " + blocks + " " + mode + links + " " + user + group + size + " " + date + path + tail;
+  // A complete line that fits in the stream buffer cannot trigger a write.
+  // Only a boundary or an unbuffered stream needs the individual GNU stages.
+  let pending = stream.get();
+  if (o.kind != OUT_STDERR && line.len() < pending.cap - pending.buf.len()) {
+    stream.set(pending.fwrite(line));
+    return r3;
   }
-  return (line + "\n", r3);
+  list_field(r3.outs, o, stream, ino, 100);
+  list_field(r3.outs, o, stream, " ", 150);
+  list_field(r3.outs, o, stream, blocks, 200);
+  list_field(r3.outs, o, stream, " ", 250);
+  list_field(r3.outs, o, stream, mode, 275);
+  list_field(r3.outs, o, stream, links, 300);
+  list_field(r3.outs, o, stream, " ", 0);
+  list_field(r3.outs, o, stream, user, 400);
+  list_field(r3.outs, o, stream, group, 500);
+  if (device) {
+    list_field(r3.outs, o, stream, right(dev_major(st.rdev).to_string(), 3), 600);
+    list_field(r3.outs, o, stream, ", ", 625);
+    list_field(r3.outs, o, stream, right(dev_minor(st.rdev).to_string(), 3), 650);
+  } else {
+    list_field(r3.outs, o, stream, size, 800);
+  }
+  list_field(r3.outs, o, stream, " ", 850);
+  list_field(r3.outs, o, stream, date, 900);
+  list_field(r3.outs, o, stream, path, 1200);
+  if (kind == S_IFLNK) {
+    list_field(r3.outs, o, stream, " -> ", 1300);
+    list_field(r3.outs, o, stream, target, 1350);
+  }
+  list_field(r3.outs, o, stream, "\n", 1400);
+  return r3;
 }
 
 function run_format(p: Prog, own r0: Run, f: Fmt, dest: i32): Run {
   let r = r0;
-  let h = r.outs[dest].h;
+  let o = r.outs[dest];
+  let h = o.h;
   for piece in f.pieces {
     if (piece.dir == 0) {
-      buf_push_bytes_range(h, piece.text, 0, piece.text.len());
+      if let Some(stream) = o.ls {
+        list_result(r.outs, o, stream, stream.get().fwrite_bytes(piece.text), FORMAT_STAGE);
+      } else {
+        buf_push_bytes_range(h, piece.text, 0, piece.text.len());
+      }
       continue;
     }
     if (piece.dir == STOP_DIR) {
+      if let Some(stream) = o.ls {
+        list_result(r.outs, o, stream, stream.get().fflush(), FORMAT_STAGE);
+      }
       break;
     }
     let (s, r2) = directive(p, r, piece);
     r = r2;
-    buf_push(h, s);
+    if let Some(stream) = o.ls {
+      list_field(r.outs, o, stream, s, FORMAT_STAGE);
+    } else {
+      buf_push(h, s);
+    }
   }
-  settle(r.outs[dest]);
+  settle(o);
   return r;
 }
 
@@ -4353,7 +4471,7 @@ function eval_test(p: Prog, n: Node, own r: Run): Run {
   }
   if (k == P_CONTEXT) {
     let ok2 = false;
-    if let Ok(ctx) = file_context(r.e, follows(p, r.e)) {
+    if let Ok(ctx) = file_context(p, r.e) {
       ok2 = fnmatch.fnmatch(n.s, ctx);
     }
     return set_ok(r, ok2);
@@ -4400,9 +4518,12 @@ function eval_action(p: Prog, n: Node, own r: Run): Run {
     return set_ok(r3, true);
   }
   if (k == A_LS) {
-    let (line, r4) = ls_line(p, r);
-    emit(r4, out_dest(p, n.b), line);
-    return set_ok(r4, true);
+    let dest = out_dest(p, n.b);
+    if let Some(stream) = r.outs[dest].ls {
+      return set_ok(ls_line(p, r, dest, stream), true);
+    }
+    fail("missing listing stream");
+    return r;
   }
   if (k == A_PRUNE) {
     if (p.o.depth_first) {
@@ -4448,6 +4569,36 @@ function exec_dir(e: Ent): (string, string) {
   return (slice_unchecked(e.path, 0, e.base) + "", "./" + name);
 }
 
+// GNU find opens the directory of the entry before the first argument of a
+// command, and stops when it cannot. Through the directory that the walk
+// holds open, the open needs search permission on that directory.
+function open_exec_dir(p: Prog, r: Run, e: Ent, d: string): Result[void, IoError] {
+  if (e.rel && p.o.follow != FOLLOW_ALL) {
+    if let Some(pd) = r.pd {
+      let here = pd.open_dir(".");
+      match (here) {
+        Ok(h) => {
+          h.close();
+          return Ok(());
+        },
+        Err(err) => {
+          return Err(err);
+        }
+      }
+    }
+  }
+  let got = open_dir(d);
+  match (got) {
+    Ok(h2) => {
+      h2.close();
+      return Ok(());
+    },
+    Err(err2) => {
+      return Err(err2);
+    }
+  }
+}
+
 function exec_outcome(own r: Run, spec: cmdline.Spec, cmd: string, res: cmdline.Outcome): Run {
   if (res.errno != 0) {
     let keep = r.status;
@@ -4482,6 +4633,12 @@ function eval_exec_here(p: Prog, x: i32, own r0: Run): Run {
     let (d, a) = exec_dir(e);
     dir = d;
     arg = a;
+    if (!spec.plus || r0.batches[x].args.len() == 0) {
+      if let Err(err) = open_exec_dir(p, r0, e, d) {
+        let r3 = report(r0, "Failed to save working directory in order to run a command on " + q(acc_path(p, e)) + ": " + why(err));
+        exit(finish(r3, false));
+      }
+    }
   }
   if (spec.plus) {
     let r1 = add_to_batch(p, r0, x, dir, arg);
@@ -4539,6 +4696,14 @@ function run_batch(p: Prog, own r0: Run, x: i32): Run {
     return r0;
   }
   let spec = p.execs[x];
+  if (spec.dir) {
+    // GNU find changes into the directory of the batch before it starts the
+    // command, and stops when it cannot.
+    if let Err(err) = access(b.dir, 1) {
+      let r1 = report(r0, "failed to return to initial working directory: " + why(err));
+      exit(finish(r1, false));
+    }
+  }
   let r = flush_out(r0);
   let argv = cmdline.batch_argv(spec, b);
   let res = run_traced(p, argv, b.dir, false);
@@ -4988,6 +5153,9 @@ function top_ent(path: string): Ent {
 
 function walk_top(p: Prog, own r1: Run, path: string): Run {
   let r0 = Run { ...r1, level: NO_LEVEL };
+  if (path.len() == 0) {
+    return Run { ...report(r0, q(path) + ": " + why(NotFound(path))), empty_start: true };
+  }
   let e = top_ent(path);
   let got = stat_entry(follows(p, e), path);
   let Ok(st) = got else {
@@ -5155,7 +5323,7 @@ function walk_files0_reader(p: Prog, own r: Run, rd: Reader, origin: string): Ru
           n -= 1;
         }
         if (n == 0) {
-          r = report(r, q(origin) + ":" + ordinal.to_string() + ": invalid zero-length file name");
+          r = Run { ...report(r, q(origin) + ":" + ordinal.to_string() + ": invalid zero-length file name"), empty_start: true };
         } else {
           r = walk_top(p, r, unsafe { string_from_bytes_range_unchecked(bytes, 0, n) });
         }
@@ -5208,7 +5376,7 @@ function main(): i32 {
     paths = paths.append(argv[i]);
     i += 1;
   }
-  let stdout_out = Out { w: stdout(), h: buf_new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None) };
+  let stdout_out = Out { w: stdout(), h: buf_new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None), ls: None };
   let ps = Parser { start_paths: paths, argv: argv, i: i, o: o2, nodes: [], toks: [], globs: [], rxs: [], fmts: [], outs: [OutSpec { name: "" }], execs: [], has_action: false, first_test: "", last_arg: "", last_pred: "", names: false, writers: [stdout_out] };
   while (ps.i < ps.argv.len()) {
     ps = parse_one(ps);
@@ -5220,6 +5388,20 @@ function main(): i32 {
   let outs = ps.outs;
   let execs = ps.execs;
   let writers = ps.writers;
+  for node in ps.nodes {
+    if (node.kind == A_LS) {
+      let index = if (writers[node.b].kind == OUT_STDOUT) { 0 } else { node.b };
+      let o = writers[index];
+      if (o.ls.is_none()) {
+        writers = writers.with(index, Out { ...o, ls: Some(cell_new(gnu.stdio_for(o.w))) });
+      }
+    }
+  }
+  for j in 1..writers.len() {
+    if (writers[j].kind == OUT_STDOUT) {
+      writers = writers.with(j, Out { ...writers[j], ls: writers[0].ls });
+    }
+  }
   let needs_names = ps.names;
   let (root0, nodes0) = build_tree(ps);
   let (preds, root) = optimise(nodes0, root0, opts, execs);
@@ -5253,7 +5435,7 @@ function main(): i32 {
   for s in execs {
     batches = batches.append(cmdline.batch_new(s));
   }
-  let r = Run { e: top_ent("."), ok: false, outs: writers, status: 0, prune: false, quit: false, names: pwdb.names_new(needs_names, needs_names), mounts: [], have_mounts: false, batches: batches, stdout_tty: false, user_width: 8, group_width: 8, pd: None, level: NO_LEVEL };
+  let r = Run { e: top_ent("."), ok: false, outs: writers, status: 0, prune: false, quit: false, names: pwdb.names_new(needs_names, needs_names), mounts: [], have_mounts: false, batches: batches, stdout_tty: false, user_width: 8, group_width: 8, pd: None, level: NO_LEVEL, empty_start: false };
   if (opts.has_files0) {
     r = walk_files0(p, r, opts.files0);
   } else {
@@ -5264,22 +5446,27 @@ function main(): i32 {
       }
     }
   }
-  if ((p.o.dbg & D_RATES) != 0 && !r.quit) {
+  let cleanup = !r.empty_start || r.quit;
+  if ((p.o.dbg & D_RATES) != 0 && !r.quit && !r.empty_start) {
     let o = Opt { nodes: p.preds, root: p.root, level: p.o.level, dbg: p.o.dbg };
     dbg_out("Predicate success rates after completion:\n" + optlist_text(o, p.root, p.trace.get().visits, p.trace.get().wins) + "\n");
   }
-  r = run_batches(p, r);
-  return finish(r);
+  if (cleanup) {
+    r = run_batches(p, r);
+  }
+  return finish(r, cleanup);
 }
 
 // Writes what the outputs still hold, and reports the outputs that failed.
-function finish(r: Run): i32 {
+// Without the cleanup of GNU find, stdio flushes the files at exit and
+// reports no error, and only close_stdout reports standard output.
+function finish(r: Run, cleanup: boolean): i32 {
   let status = r.status;
   let k = 1;
   while (k < r.outs.len()) {
     let o = r.outs[k];
-    write_out(o, buf_len(o.h));
-    if (o.kind == OUT_FILE) {
+    flush_stream(o);
+    if (o.kind == OUT_FILE && cleanup) {
       if let Some(e) = o.err.get() {
         gnu.error(q(o.name) + ": " + why(e));
         status = 1;
@@ -5291,9 +5478,13 @@ function finish(r: Run): i32 {
     k += 1;
   }
   let so = r.outs[0];
-  write_out(so, buf_len(so.h));
+  flush_stream(so);
   buf_free(so.h);
   if let Some(e2) = so.err.get() {
+    if (!cleanup) {
+      gnu.error("write error: " + why(e2));
+      return 1;
+    }
     gnu.error(q("standard output") + ": " + why(e2));
     if (errno.of(e2) == errno.EBADF) {
       gnu.error("write error: " + why(e2));

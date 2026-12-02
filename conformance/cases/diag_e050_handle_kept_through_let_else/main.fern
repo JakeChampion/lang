@@ -1,0 +1,20 @@
+// spec: RH-63
+// The name that `let ... else` binds borrows from its initializer. A use of
+// the name after the close of the handle is refused.
+function opt(w: Writer): Option[Writer] {
+  return Some(w);
+}
+
+function keep(path: string): Result[void, IoError] {
+  let w: Writer = open_writer(path)?;
+  let Some(a) = opt(w) else {
+    return Ok(());
+  };
+  w.close()?;
+  a.write("x")?;
+  return Ok(());
+}
+
+function main(): i32 {
+  return 0;
+}

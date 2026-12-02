@@ -671,9 +671,6 @@ function main(): i32 {
 			src  string
 		}{
 			{"untyped-literal-at-i64-field", "struct W { a: i32, b: i64 }\nfunction mk(n: i32): W { return W { a: n, b: 0 }; }\nfunction main(): i32 { return mk(1).a; }\n"},
-			{"member-widens-to-union-field", "struct Lf { v: i32 }\nstruct Tw { xs: i32[] }\ntype Node = Lf | Tw;\nstruct Holds { t: Node, n: i32 }\nfunction mk(n: i32): Holds { return Holds { t: Lf { v: n }, n: n }; }\nfunction main(): i32 { return mk(1).n; }\n"},
-			{"member-widens-in-struct-update", "struct Lf { v: i32 }\nstruct Tw { xs: i32[] }\ntype Node = Lf | Tw;\nstruct Holds { t: Node, n: i32 }\nfunction upd(h: Holds, n: i32): Holds { return Holds { ...h, t: Lf { v: n } }; }\nfunction main(): i32 { return upd(Holds { t: Lf { v: 1 }, n: 2 }, 3).n; }\n"},
-			{"same-value-via-local", "struct Lf { v: i32 }\nstruct Tw { xs: i32[] }\ntype Node = Lf | Tw;\nstruct Holds { t: Node, n: i32 }\nfunction mk(n: i32): Holds { let t: Node = Lf { v: n }; return Holds { t: t, n: n }; }\nfunction main(): i32 { return mk(1).n; }\n"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				srcPath := filepath.Join(dir, "typed_field.fern")
@@ -1244,9 +1241,7 @@ function main(): i32 {
 	})
 
 	t.Run("check-position-union-collision", func(t *testing.T) {
-		for _, c := range []struct{ name, src, want string }{
-			{"name_collision", "struct A { x: i32 }\nstruct B { y: i32 }\nstruct C { z: i32 }\npub type B = A | C;\nfunction main(): i32 { return 0; }\n", "4:5: error[E016]"},
-		} {
+		for _, c := range []struct{ name, src, want string }{} {
 			sp := filepath.Join(dir, c.name+".fern")
 			if err := os.WriteFile(sp, []byte(c.src), 0o644); err != nil {
 				t.Fatalf("write %s: %v", c.name, err)
@@ -1275,7 +1270,7 @@ function main(): i32 {
 
 	t.Run("check-position-foreign-variant", func(t *testing.T) {
 		for _, c := range []struct{ name, src, want string }{
-			{"foreign_variant", "struct A { x: i32 }\nstruct B { y: i32 }\nstruct C { z: i32 }\npub type U = A | B;\nfunction f(u: U): i32 { match (u) { A(a) => { return a.x; }, C(c) => { return c.z; }, _ => { return 0; } } return 0; }\nfunction main(): i32 { return f(A { x: 1 }); }\n", "5:62: error[E014]"},
+			{"foreign_variant", "struct A { x: i32 }\nstruct B { y: i32 }\nstruct C { z: i32 }\npub enum U { A(A), B(B) }\nfunction f(u: U): i32 { match (u) { A(a) => { return a.x; }, C(c) => { return c.z; }, _ => { return 0; } } return 0; }\nfunction main(): i32 { return f(A(A { x: 1 })); }\n", "5:62: error[E014]"},
 		} {
 			sp := filepath.Join(dir, c.name+".fern")
 			if err := os.WriteFile(sp, []byte(c.src), 0o644); err != nil {
@@ -1290,7 +1285,7 @@ function main(): i32 {
 
 	t.Run("check-position-exhaustiveness", func(t *testing.T) {
 		for _, c := range []struct{ name, src, want string }{
-			{"missing_variant", "struct A { x: i32 }\nstruct B { y: i32 }\npub type U = A | B;\nfunction f(u: U): i32 { match (u) { A(a) => { return a.x; } } return 0; }\nfunction main(): i32 { return f(A { x: 1 }); }\n", "4:25: error[E030]"},
+			{"missing_variant", "struct A { x: i32 }\nstruct B { y: i32 }\npub enum U { A(A), B(B) }\nfunction f(u: U): i32 { match (u) { A(a) => { return a.x; } } return 0; }\nfunction main(): i32 { return f(A(A { x: 1 })); }\n", "4:25: error[E030]"},
 			{"enum_missing_variant", "enum E { A, B }\nfunction f(e: E): i32 { match (e) { A => { return 1; } } return 0; }\nfunction main(): i32 { return f(A); }\n", "2:25: error[E030]"},
 		} {
 			sp := filepath.Join(dir, c.name+".fern")

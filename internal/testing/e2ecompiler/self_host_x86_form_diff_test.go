@@ -325,6 +325,7 @@ func vexFormCases() []string {
 		"bswapq %rax",
 		"bswapq %r11",
 		"notl %edx",
+		"incl %edx",
 		"xorl $65535, %edx",
 		"vpsubusb %ymm12, %ymm2, %ymm5",
 		"vpsubusb %xmm13, %xmm3, %xmm6",

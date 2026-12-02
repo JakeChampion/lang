@@ -105,6 +105,74 @@ function mark(own out: boolean[], f: ssasem.Func, v: i32, strings: boolean): boo
   return out;
 }
 
+// carry_out is carry for an escape. A parameter that `v` is only a part of
+// leaves the frame only where its slot is eager: a caller that keeps the
+// parameter alive keeps its own count, so the frame could not take the part.
+function carry_out(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, fr: Frame, v: i32, strings: boolean): boolean[] {
+  if (v < 0 || v >= out.len()) {
+    return out;
+  }
+  out = mark(out, f, v, strings);
+  let root = fr.parts[v];
+  for dep in a.dependencies[v] {
+    if (dep >= 0 && dep < out.len() && (dep != root || fr.eager[root])) {
+      out = mark(out, f, dep, strings);
+    }
+  }
+  return out;
+}
+
+// The parameter that each value is a part of, through field, element and
+// payload reads with copies and casts between them, or -1.
+function part_roots(f: ssasem.Func): i32[] {
+  let defs = ssa.inst_defs(f.graph);
+  let out = util.minus_ones(f.graph.nvals);
+  for v in f.params.len()..f.graph.nvals {
+    out = out.with(v, part_root(f, defs, v));
+  }
+  return out;
+}
+
+function part_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
+  let part = false;
+  let x = v;
+  for _ in 0..64 {
+    if (x < f.params.len()) {
+      break;
+    }
+    let d = defs[x];
+    if (d.result != x || d.args.len() == 0) {
+      return -1;
+    }
+    if (part_read(d.kind_tag)) {
+      part = true;
+    } else if (!same_box(d.kind_tag)) {
+      return -1;
+    }
+    x = d.args[0];
+  }
+  if (part && x >= 0 && x < f.params.len()) {
+    return x;
+  }
+  return -1;
+}
+
+function part_read(k: i32): boolean {
+  return k == ssasem.record_get() || k == ssasem.tuple_get() || k == ssasem.variant_get() || k == ssasem.array_get();
+}
+
+function same_box(k: i32): boolean {
+  return k == ssa.COPY || k == ssasem.variant_up() || k == ssasem.variant_as() || k == ssasem.dyn_up() || k == ssasem.dyn_as();
+}
+
+function eager_params(rows: Escapes[], me: i32, n: i32): boolean[] {
+  let out = __alloc_bool(n);
+  for i in 0..n {
+    out = out.with(i, eager_slot(rows, me, i));
+  }
+  return out;
+}
+
 function same_cycle(rows: Escapes[], caller: i32, callee: i32): boolean {
   return caller >= 0 && callee >= 0 && rows[caller].cycle >= 0 && rows[caller].cycle == rows[callee].cycle;
 }
@@ -312,7 +380,7 @@ function call_carried(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, in
       if (row < 0 && ins.str.starts_with(semscalarreturn.bits_name() + ":")) {
         out = mark(out, f, ins.args[i], false);
       } else {
-        out = carry(out, f, a, ins.args[i], true);
+        out = carry_out(out, f, a, fr, ins.args[i], true);
       }
     }
   }
@@ -325,7 +393,7 @@ function unchanged_slot(fr: Frame, value: i32, slot: i32): boolean {
 
 // name is the name that a call of the function has. The graph of a method
 // has the bare name of the method.
-struct Frame { name: string, me: i32, forwards: i32[] }
+struct Frame { name: string, me: i32, forwards: i32[], parts: i32[], eager: boolean[] }
 
 function forwarded(f: ssasem.Func, name: string): i32[] {
   let out = util.minus_ones(f.graph.nvals);
@@ -348,14 +416,14 @@ function only_forwards(ins: ssa.SInst): boolean {
   return true;
 }
 
-function indirect_carried(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, ins: ssa.SInst): boolean[] {
+function indirect_carried(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, ins: ssa.SInst, fr: Frame): boolean[] {
   let callee = f.values[ins.args[0]];
   if (ssasem.func_once(callee)) {
-    out = carry(out, f, a, ins.args[0], true);
+    out = carry_out(out, f, a, fr, ins.args[0], true);
   }
   for i in 1..ins.args.len() {
     if (ssasem.func_param_own(callee, i - 1) && ssasem.counted(f, f.values[ins.args[i]])) {
-      out = carry(out, f, a, ins.args[i], true);
+      out = carry_out(out, f, a, fr, ins.args[i], true);
     }
   }
   return out;
@@ -368,7 +436,7 @@ function slot_carried(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, in
   }
   for i in 1..ins.args.len() {
     if (ins.args[i] != ins.result && ssasem.counted(f, f.values[ins.args[i]])) {
-      out = carry(out, f, a, ins.args[i], true);
+      out = carry_out(out, f, a, fr, ins.args[i], true);
     }
   }
   return out;
@@ -378,7 +446,7 @@ function slot_phi(ins: ssa.SInst): boolean {
   return ins.kind_tag == ssa.PHI && ins.str != "";
 }
 
-function continued(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis): boolean[] {
+function continued(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, fr: Frame): boolean[] {
   let phis: ssa.SInst[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -401,7 +469,7 @@ function continued(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis): bool
       for i in 0..n {
         let arg = ins.args[i];
         if (arg >= 0 && arg < out.len() && !out[arg] && ssasem.counted(f, f.values[arg])) {
-          out = carry(out, f, a, arg, true);
+          out = carry_out(out, f, a, fr, arg, true);
           changed = true;
         }
       }
@@ -418,15 +486,15 @@ function instruction_carried(own out: boolean[], f: ssasem.Func, a: ssasem.Analy
     return slot_carried(out, f, a, ins, rows, ix, fr);
   }
   if (ins.kind_tag == ssasem.call_value()) {
-    return indirect_carried(out, f, a, ins);
+    return indirect_carried(out, f, a, ins, fr);
   }
   if (ssasem.update_base(ins) >= 0) {
-    out = carry(out, f, a, ssasem.update_base(ins), false);
+    out = carry_out(out, f, a, fr, ssasem.update_base(ins), false);
   }
   if (builds_out(ins.kind_tag)) {
     for arg in ins.args {
       if (ssasem.counted(f, f.values[arg])) {
-        out = carry(out, f, a, arg, false);
+        out = carry_out(out, f, a, fr, arg, false);
       }
     }
     return out;
@@ -434,7 +502,7 @@ function instruction_carried(own out: boolean[], f: ssasem.Func, a: ssasem.Analy
   if (stores_after_receiver(ins.kind_tag)) {
     for i in 1..ins.args.len() {
       if (ssasem.counted(f, f.values[ins.args[i]])) {
-        out = carry(out, f, a, ins.args[i], false);
+        out = carry_out(out, f, a, fr, ins.args[i], false);
       }
     }
   }
@@ -484,7 +552,8 @@ function lends_from(f: ssasem.Func, lent: boolean[]): boolean {
 
 function carried_values(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: Escapes[], ix: Index): boolean[] {
   let out = __alloc_bool(f.graph.nvals);
-  let fr = Frame { name: name, me: find(rows, ix, name), forwards: [] };
+  let me = find(rows, ix, name);
+  let fr = Frame { name: name, me: me, forwards: [], parts: part_roots(f), eager: eager_params(rows, me, f.params.len()) };
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
     for pos in 0..b.insts.len() {
@@ -502,13 +571,13 @@ function carried_values(f: ssasem.Func, name: string, a: ssasem.Analysis, rows: 
       out = mark(out, f, b.term.value, false);
     }
   }
-  return continued(reusable(out, f, a), f, a);
+  return continued(reusable(out, f, a, fr), f, a, fr);
 }
 
 // A value that the function takes apart is carried when the function can
 // build a variant of the same type after it: the box of the value can then
 // supply the construction, and a box that the frame does not own cannot.
-function reusable(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis): boolean[] {
+function reusable(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis, fr: Frame): boolean[] {
   let built: typeinfo.Type[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -533,7 +602,7 @@ function reusable(own out: boolean[], f: ssasem.Func, a: ssasem.Analysis): boole
       if (ins.kind_tag == ssasem.variant_get() && ins.args.len() == 1 && !out[ins.args[0]]) {
         let k = type_index(built, f.values[ins.args[0]]);
         if (k >= 0 && builds_after(f, pos, before[k], built[k], bi, at)) {
-          out = carry(out, f, a, ins.args[0], false);
+          out = carry_out(out, f, a, fr, ins.args[0], false);
         }
       }
     }

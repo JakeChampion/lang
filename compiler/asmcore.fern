@@ -5506,11 +5506,6 @@ pub function check_decl_names(mod: parser.Module): util.Diag[] {
       errs = errs.append(util.Diag { related: [], length: 0, code: "P001", message: malformed_type_decl_message("enum"), line: en.line, col: en.col, fix: None });
     }
   }
-  for al in mod.aliases {
-    if (al.name.len() == 0) {
-      errs = errs.append(util.Diag { related: [], length: 0, code: "P001", message: malformed_type_decl_message("type alias"), line: al.line, col: al.col, fix: None });
-    }
-  }
   return errs;
 }
 

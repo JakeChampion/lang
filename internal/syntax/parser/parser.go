@@ -586,19 +586,10 @@ func (p *parser) parseProgram() *ast.Program {
 			continue
 		}
 		if p.match(lexer.Keyword, "type") {
-			ud, err := p.parseUnionDecl()
-			if err != nil {
-				p.errors = append(p.errors, err)
-				p.syncToTopLevel()
-				if p.i == before {
-					p.advance()
-				}
-				continue
-			}
-			if ud != nil {
-				ud.Public = isPub
-				ud.PackageScoped = isPackage
-				prog.Unions = append(prog.Unions, ud)
+			p.errors = append(p.errors, p.errorfCode(p.peek().Pos, "P001", "`type` declares nothing: a sum type is an enum, for example `enum Shape { Circle(Circle), Rect(Rect) }`"))
+			p.syncToTopLevel()
+			if p.i == before {
+				p.advance()
 			}
 			continue
 		}
@@ -1145,10 +1136,8 @@ func (p *parser) parseImplDecl() (*ast.ImplDecl, []*ast.FuncDecl, error) {
 		fn.ReturnType = ast.SubstSelf(fn.ReturnType, implType)
 		fn.ImplTrait = trait
 		if assoc {
-			if st, ok := implType.(ast.StructType); ok {
-				fn.AssocType = st.Name
-			} else if et, ok := implType.(ast.EnumType); ok {
-				fn.AssocType = et.Name
+			if owner, ok := ast.ReceiverTypeName(implType); ok {
+				fn.AssocType = owner
 			} else {
 				fn.AssocType = implType.String()
 			}
@@ -1653,7 +1642,7 @@ func (p *parser) refuseConstParams(pos ast.Position) error {
 	}
 	name := p.constParams[0]
 	p.constParams = nil
-	return p.errorfCode(pos, "P001", "const parameter %s: only a function, a struct, an enum, a type alias, an impl or a trait takes a const parameter", name)
+	return p.errorfCode(pos, "P001", "const parameter %s: only a function, a struct, an enum, an impl or a trait takes a const parameter", name)
 }
 
 func (p *parser) parseOptBoundsWithArgs() ([]string, [][]ast.Type, error) {
@@ -2153,86 +2142,6 @@ func (p *parser) parseEnumDecl() (*ast.EnumDecl, error) {
 		return nil, err
 	}
 	return &ast.EnumDecl{P: kw.Pos, Name: name.Text, TypeParams: typeParams, ConstParams: constParams, Variants: variants}, nil
-}
-
-func (p *parser) parseUnionDecl() (*ast.UnionDecl, error) {
-	kw, err := p.expect(lexer.Keyword, "type")
-	if err != nil {
-		return nil, err
-	}
-	name, err := p.expect(lexer.Ident, "")
-	if err != nil {
-		return nil, err
-	}
-	var typeParams, constParams []string
-	if _, ok := p.accept(lexer.Punct, "["); ok {
-		typeParams, err = p.parseDeclTypeParams("type", name.Text)
-		if err != nil {
-			return nil, err
-		}
-		constParams, p.constParams = p.constParams, nil
-	}
-	if _, err := p.expect(lexer.Punct, "="); err != nil {
-		return nil, err
-	}
-	var members []ast.StructType
-	var lines []int
-	for {
-		lines = append(lines, p.peek().Pos.Line)
-		mem, err := p.parseUnionMember()
-		if err != nil {
-			return nil, err
-		}
-		members = append(members, mem)
-		if !p.match(lexer.Punct, "|") {
-			break
-		}
-		p.advance()
-	}
-	if _, err := p.expect(lexer.Punct, ";"); err != nil {
-		return nil, err
-	}
-	if len(members) < 2 {
-		return nil, p.errorfCode(name.Pos, "P001", "union %q must list two or more struct members", name.Text)
-	}
-	return &ast.UnionDecl{P: kw.Pos, Name: name.Text, TypeParams: typeParams, ConstParams: constParams, Members: members, MemberLines: lines}, nil
-}
-
-func (p *parser) parseUnionMember() (ast.StructType, error) {
-	name, err := p.expect(lexer.Ident, "")
-	if err != nil {
-		return ast.StructType{}, err
-	}
-	st := ast.StructType{Name: name.Text}
-	if p.match(lexer.Punct, "[") && p.peekAt(1).Text == "]" {
-		return ast.StructType{}, unionArrayMember(p, name.Pos)
-	}
-	if p.match(lexer.Punct, "[") {
-		p.advance()
-		for {
-			arg, err := p.parseTypeArg()
-			if err != nil {
-				return ast.StructType{}, err
-			}
-			st.Args = append(st.Args, arg)
-			if p.match(lexer.Punct, ",") {
-				p.advance()
-				continue
-			}
-			break
-		}
-		if _, err := p.expect(lexer.Punct, "]"); err != nil {
-			return ast.StructType{}, err
-		}
-		if p.match(lexer.Punct, "[") {
-			return ast.StructType{}, unionArrayMember(p, name.Pos)
-		}
-	}
-	return st, nil
-}
-
-func unionArrayMember(p *parser, pos ast.Position) *Error {
-	return p.errorfCode(pos, "P001", "a union member names a struct, not an array type")
 }
 
 func (p *parser) parenListIsFuncParams() bool {
@@ -3685,13 +3594,16 @@ func integerLanes(s string) bool {
 	return ok
 }
 
-func isTypeKeyword(s string) bool {
-	switch s {
-	case "i32", "i64", "u8", "u16", "i16", "u32", "u64", "usize", "f32", "f64", "f64x2", "f32x4", "u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "u64x2", "i64x2", "string", "boolean", "void":
-		return true
-	}
-	return false
+// typeKeywords are the keywords that spell a type, as is_type_keyword in
+// compiler/parser.fern names them.
+var typeKeywords = map[string]bool{
+	"i32": true, "i64": true, "u8": true, "u16": true, "i16": true, "u32": true, "u64": true, "usize": true,
+	"f32": true, "f64": true, "f64x2": true, "f32x4": true,
+	"u8x16": true, "i8x16": true, "u16x8": true, "i16x8": true, "u32x4": true, "i32x4": true, "u64x2": true, "i64x2": true,
+	"string": true, "boolean": true, "void": true,
 }
+
+func isTypeKeyword(s string) bool { return typeKeywords[s] }
 
 // parseTypeArg parses one argument of a type application: a type, or an
 // unsuffixed integer literal as a const argument.
@@ -5699,28 +5611,6 @@ func (p *parser) parseMapLit(pos ast.Position) (ast.Expr, error) {
 	return &ast.MapLit{P: pos, Entries: entries}, nil
 }
 
-var keywordModuleQualifier = map[string]bool{
-	"string": true,
-	"i32":    true,
-	"i64":    true,
-	"u32":    true,
-	"u64":    true,
-	"u8":     true,
-	"f32":    true,
-	"f64":    true,
-	"f64x2":  true,
-	"f32x4":  true,
-	"u8x16":  true,
-	"i8x16":  true,
-	"u16x8":  true,
-	"i16x8":  true,
-	"u32x4":  true,
-	"i32x4":  true,
-	"u64x2":  true,
-	"i64x2":  true,
-	"usize":  true,
-}
-
 func (p *parser) parsePrimary() (ast.Expr, error) {
 	t := p.peek()
 	if t.Kind == lexer.Ident && t.Text == "unsafe" && !p.noStructLit && p.i+1 < len(p.tokens) &&
@@ -5854,7 +5744,7 @@ func (p *parser) parsePrimary() (ast.Expr, error) {
 			return nil, p.errorfCode(t.Pos, "P006",
 				"`function` introduces a named declaration; write an anonymous function as an arrow lambda — `(x: T): R => …`")
 		}
-		if keywordModuleQualifier[t.Text] &&
+		if isTypeKeyword(t.Text) &&
 			p.i+1 < len(p.tokens) &&
 			p.tokens[p.i+1].Kind == lexer.Punct && (p.tokens[p.i+1].Text == "." || p.tokens[p.i+1].Text == "::") {
 			p.advance()

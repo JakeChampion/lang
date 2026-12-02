@@ -172,11 +172,6 @@ func declaresVec(prog *ast.Program) bool {
 			return true
 		}
 	}
-	for _, ud := range prog.Unions {
-		if ud.Name == "Vec" {
-			return true
-		}
-	}
 	for _, td := range prog.Traits {
 		if td.Name == "Vec" {
 			return true

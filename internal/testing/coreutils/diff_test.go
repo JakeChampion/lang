@@ -92,6 +92,10 @@ func diffCases(t *testing.T) []invocation {
 	w("m6", "{\nfoo\n}\n{\nbaz\n}\n{\nbar\n}\n")
 	w("m7", "a\na\na\nb\na\na\n")
 	w("m8", "a\nb\na\na\na\na\na\n")
+	// The first line of the class of "y" comes before the line after "x".
+	w("g1", "Y\nx\ny\nz\nq")
+	w("g2", "x\ny\nz\nq\n")
+	w("g3", "x\nY\nz\nq")
 	big1, big2 := diffBig(50000)
 	w("big1", big1)
 	w("big2", big2)
@@ -232,6 +236,10 @@ func diffCases(t *testing.T) []invocation {
 		c("ignore case", "-i", "case1", "case2"),
 		c("ignore case, unified", "-iu", "case1", "case2"),
 		c("ignore case and space", "-ib", "ws1", "case2"),
+		c("ignore case, a guessed class", "-i", "g1", "g2"),
+		c("ignore case, a guessed class, both without newline", "-i", "g1", "g3"),
+		c("ignore case and space, a guessed class", "-ib", "g1", "g2"),
+		c("a guessed class, both without newline", "g3", "g1"),
 		c("ignore blank lines", "-B", "blank1", "blank2"),
 		c("ignore blank lines, all ignored", "-B", "blank1", "blank3"),
 		c("ignore blank lines, unified", "-Bu", "blank1", "blank2"),

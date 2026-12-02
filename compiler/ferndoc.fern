@@ -196,9 +196,6 @@ pub function first_decl_line(mod: parser.Module): i32 {
   for ei in 0..mod.enums.len() {
     min = min_line(min, mod.enums[ei].line);
   }
-  for ti in 0..mod.aliases.len() {
-    min = min_line(min, mod.aliases[ti].line);
-  }
   for tdi in 0..mod.trait_decls.len() {
     min = min_line(min, mod.trait_decls[tdi].line);
   }

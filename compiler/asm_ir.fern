@@ -6303,7 +6303,7 @@ function ir_cmp_jcc(tag: i32, when_true: boolean): i32 {
   } else if (tag == ir.K_LE_U) {
     direct = J_JBE;
     neg = J_JA;
-  } else if (tag == ir.K_GT_U) {
+  } else if (tag == ir.K_GT_U || tag == ir.K_FGT) {
     direct = J_JA;
     neg = J_JBE;
   }
@@ -6655,16 +6655,13 @@ function scan_set_loop(names: string[], shape: asmcore.ScanShape, setup: string)
   let r = "    leaq (%rax,%rcx), %r9\n    leaq -16(%rax,%r8), %r10\n    cmpq %r10, %r9\n    jg " + l_tail + "\n" + setup;
   r = r + l_loop + ":\n    leaq 16(%r9), %rdx\n    cmpq %r10, %rdx\n    jg " + l_half + "\n";
   r = r + "    vmovdqu (%r9), %ymm0\n" + scan_set_classify(shape, "ymm") + "    vpmovmskb %ymm1, %edx\n";
-  if (shape.invert) {
-    r += "    notl %edx\n";
-  }
-  r = r + "    testl %edx, %edx\n    jnz " + l_hit16 + "\n    addq $32, %r9\n    jmp " + l_loop + "\n";
+  // The lowest clear bit of a mask is the lowest set bit of the mask plus one.
+  r += if (shape.invert) { "    incl %edx\n" } else { "    testl %edx, %edx\n" };
+  r = r + "    jnz " + l_hit16 + "\n    addq $32, %r9\n    jmp " + l_loop + "\n";
   r = r + l_half + ":\n    cmpq %r10, %r9\n    jg " + l_rest + "\n";
   r = r + "    vmovdqu (%r9), %xmm0\n" + scan_set_classify(shape, "xmm") + "    vpmovmskb %xmm1, %edx\n";
-  if (shape.invert) {
-    r += "    xorl $65535, %edx\n";
-  }
-  r = r + "    testl %edx, %edx\n    jnz " + l_hit16 + "\n    addq $16, %r9\n";
+  r += if (shape.invert) { "    xorl $65535, %edx\n" } else { "    testl %edx, %edx\n" };
+  r = r + "    jnz " + l_hit16 + "\n    addq $16, %r9\n";
   r = r + l_rest + ":\n    vzeroupper\n    movq %r9, %rcx\n    subq %rax, %rcx\n";
   r = r + l_tail + ":\n    cmpq %r8, %rcx\n    jge " + l_end + "\n";
   r = r + "    movzbq (%rax,%rcx), %r9\n    cmpb $0, 96(%r11,%r9)\n    jne " + l_done + "\n    addq $1, %rcx\n    jmp " + l_tail + "\n";
@@ -9294,13 +9291,14 @@ function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
   let d = ssa_dst(reg_of, ins.result);
   let r8 = ssa_r8(d);
   let cc = "";
-  if (ins.ir_kind == ir.K_FLT) {
-    cc = "    setb " + r8 + "\n    setnp %dl\n    andb %dl, " + r8 + "\n";
-  } else if (ins.ir_kind == ir.K_FLE) {
-    cc = "    setbe " + r8 + "\n    setnp %dl\n    andb %dl, " + r8 + "\n";
-  } else if (ins.ir_kind == ir.K_FGT) {
+  if (ins.ir_kind == ir.K_FLT || ins.ir_kind == ir.K_FLE) {
+    let t = a;
+    a = b;
+    b = t;
+  }
+  if (ins.ir_kind == ir.K_FGT || ins.ir_kind == ir.K_FLT) {
     cc = "    seta " + r8 + "\n";
-  } else if (ins.ir_kind == ir.K_FGE) {
+  } else if (ins.ir_kind == ir.K_FGE || ins.ir_kind == ir.K_FLE) {
     cc = "    setae " + r8 + "\n";
   } else if (ins.ir_kind == ir.K_FEQ) {
     cc = "    sete " + r8 + "\n    setnp %dl\n    andb %dl, " + r8 + "\n";
@@ -11618,12 +11616,7 @@ function ssa_fuse(fv: FuseView, blk: ssa.SBlock): SsaFuse {
     return ssa_no_fuse();
   }
   if (ssa.float_cmp(cmp.ir_kind)) {
-    let tag = cmp.ir_kind;
-    if (tag == ir.K_FLT || tag == ir.K_FLE) {
-      let flipped = if (tag == ir.K_FLT) { ir.K_FGT } else { ir.K_FGE };
-      return SsaFuse { n: n, tag: flipped, inverted: inverted, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false };
-    }
-    return SsaFuse { n: n, tag: tag, inverted: inverted, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false };
+    return SsaFuse { ...ssa_float_flags(cmp), n: n, inverted: inverted };
   }
   if (fv.imm.is_imm[cmp.args[0]]) {
     return ssa_int_fuse(fv, blk, cmp, SsaFuse { n: n, tag: ircore.flip_int_cmp_kind(cmp.ir_kind), inverted: inverted, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false });
@@ -11935,10 +11928,33 @@ function ssa_select_fuse(fv: FuseView, blk: ssa.SBlock, ii: i32): SelectCond {
     return none;
   }
   let cmp = blk.insts[run[0] - 1];
-  if (cmp.result != c || cmp.kind_tag != ssa.BINARY || !ir.is_int_cmp_kind(cmp.ir_kind)) {
+  if (cmp.result != c || cmp.kind_tag != ssa.BINARY) {
+    return none;
+  }
+  if (ssa_ordered_float(cmp.ir_kind)) {
+    return SelectCond { fu: ssa_float_flags(cmp), first: ii == run[0] };
+  }
+  if (!ir.is_int_cmp_kind(cmp.ir_kind)) {
     return none;
   }
   return SelectCond { fu: ssa_cmp_flags(fv, cmp), first: ii == run[0] };
+}
+
+// One condition code reads each of these after `ucomisd`. Equality also needs
+// the parity flag, so a select cannot take it.
+function ssa_ordered_float(tag: i32): boolean {
+  return tag == ir.K_FLT || tag == ir.K_FLE || tag == ir.K_FGT || tag == ir.K_FGE;
+}
+
+// The flags of a float compare. `a < b` is `b > a`, so that an unordered
+// compare gives false through the carry flag alone.
+function ssa_float_flags(cmp: ssa.SInst): SsaFuse {
+  let tag = cmp.ir_kind;
+  if (tag == ir.K_FLT || tag == ir.K_FLE) {
+    let flipped = if (tag == ir.K_FLT) { ir.K_FGT } else { ir.K_FGE };
+    return SsaFuse { n: 1, tag: flipped, inverted: false, a: cmp.args[1], b: cmp.args[0], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false };
+  }
+  return SsaFuse { n: 1, tag: tag, inverted: false, a: cmp.args[0], b: cmp.args[1], unique: false, aligned: false, test: false, load_bits: 0, load_at: 0, load_right: false, narrow: false };
 }
 
 function ssa_cmp_flags(fv: FuseView, cmp: ssa.SInst): SsaFuse {
@@ -12622,20 +12638,8 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
 }
 
 function ssa_cmp_branch(s: asmcore.EmitState, fu: SsaFuse, when_true: boolean, target: asmcore.Lab): asmcore.EmitState {
-  if (!ssa.float_cmp(fu.tag)) {
+  if (!ssa.float_cmp(fu.tag) || fu.tag == ir.K_FGT || fu.tag == ir.K_FGE) {
     return ssa_branch(s, ir_cmp_jcc(fu.tag, when_true), target);
-  }
-  if (fu.tag == ir.K_FGT) {
-    if (when_true) {
-      return ssa_branch(s, J_JA, target);
-    }
-    return ssa_branch(s, J_JBE, target);
-  }
-  if (fu.tag == ir.K_FGE) {
-    if (when_true) {
-      return ssa_branch(s, J_JAE, target);
-    }
-    return ssa_branch(s, J_JB, target);
   }
   if (fu.tag == ir.K_FEQ == when_true) {
     let fresh = asmcore.fresh_label(s);

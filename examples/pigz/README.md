@@ -100,7 +100,12 @@ Two cases keep more:
 
 - `-R` reads the input in blocks, as pigz does. The port keeps the input
   from the start of the current block, because the block ends at a hit of
-  the hash. Level 11 also keeps the 32 KiB before the block.
+  the hash. Level 11 also keeps the 32 KiB before the block. The buffer of
+  that input has a length that is a power of two, so the buffers of a run
+  fall in few size classes of the heap. On 50 MB of compiler sources with
+  `-6 -R`, the port used 2.0 MB with one process, and pigz 2.8 used 2.6 MB.
+  With four processes, the largest process of the port used 6.1 to 8.3 MB,
+  and pigz used 5.0 MB.
 When data does not decode, the standard output has the output before the
 error, as in pigz. For deflate data, that is the output of each symbol
 before the error. For compress data, it is each full buffer of 32 KiB. A

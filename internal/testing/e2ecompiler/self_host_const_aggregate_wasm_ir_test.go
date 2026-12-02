@@ -18,7 +18,7 @@ var constAggWasmCases = []struct {
 	noBoxes bool
 }{
 	{"nullary-ctors",
-		`struct TypeI32 { is_char: boolean, width: i32, unsigned: boolean } struct TypeString { tag: i32 } type Type = TypeI32 | TypeString; function t_i32(): Type { return TypeI32 { is_char: false, width: 32, unsigned: false }; } function t_u64(): Type { return TypeI32 { is_char: false, width: 64, unsigned: true }; } function t_str(): Type { return TypeString { tag: 0 }; } function w(t: Type): i32 { match (t) { TypeI32(v) => { return v.width; }, TypeString(_) => { return 7; } } return 0; } function main(): i32 { let a: Type = t_i32(); let b: Type = t_u64(); let c: Type = t_str(); return (w(a) + w(b) + w(c)) % 200; }`,
+		`struct TypeI32 { is_char: boolean, width: i32, unsigned: boolean } struct TypeString { tag: i32 } enum Type { TypeI32(TypeI32), TypeString(TypeString) } function t_i32(): Type { return TypeI32(TypeI32 { is_char: false, width: 32, unsigned: false }); } function t_u64(): Type { return TypeI32(TypeI32 { is_char: false, width: 64, unsigned: true }); } function t_str(): Type { return TypeString(TypeString { tag: 0 }); } function w(t: Type): i32 { match (t) { TypeI32(v) => { return v.width; }, TypeString(_) => { return 7; } } return 0; } function main(): i32 { let a: Type = t_i32(); let b: Type = t_u64(); let c: Type = t_str(); return (w(a) + w(b) + w(c)) % 200; }`,
 		103, 3, true},
 	{"identical-literals-intern",
 		`struct P { a: i32, b: i32 } function one(): P { return P { a: 1, b: 2 }; } function two(): P { return P { a: 1, b: 2 }; } function three(): P { return P { a: 9, b: 9 }; } function main(): i32 { return (one().a + two().b + three().a) % 200; }`,

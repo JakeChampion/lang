@@ -1241,32 +1241,6 @@ function rewrite_module_bodies(mod: parser.Module, ctx: RewriteCtx): parser.Modu
       module: ctx.prefix,
     });
   }
-  let aliases: parser.TypeAlias[] = [];
-  for k in 0..mod.aliases.len() {
-    let tctx = with_type_params(ctx, mod.aliases[k].type_params);
-    let variants: string[] = [];
-    let v = 0;
-    while (v < mod.aliases[k].variants.len()) {
-      variants = variants.append(rewrite_type_name(mod.aliases[k].variants[v], tctx));
-      v += 1;
-    }
-    let vargs: string[][] = [];
-    for a in mod.aliases[k].variant_args {
-      vargs = vargs.append(rewrite_type_name_list(a, tctx));
-    }
-    aliases = aliases.append(parser.TypeAlias {
-      name: mangle_bare(mod.aliases[k].name, ctx),
-      variants: variants,
-      variant_args: vargs,
-      variant_lines: mod.aliases[k].variant_lines,
-      type_params: mod.aliases[k].type_params,
-      const_params: mod.aliases[k].const_params,
-      line: mod.aliases[k].line,
-      col: mod.aliases[k].col,
-      is_pub: true,
-      is_package: false, module: ctx.prefix,
-    });
-  }
   let exports: parser.ExportBinding[] = [];
   for binding in mod.exports {
     exports = exports.append(parser.ExportBinding { ...binding, func_name: mangle_bare(binding.func_name, ctx) });
@@ -1275,7 +1249,7 @@ function rewrite_module_bodies(mod: parser.Module, ctx: RewriteCtx): parser.Modu
   for pv in mod.marks {
     marks = marks.append(parser.FuncMark { ...pv, func_name: mangle_bare(pv.func_name, ctx) });
   }
-  return parser.Module { ...mod, funcs: funcs, structs: structs, aliases: aliases, exports: exports, marks: marks, top_stmts: rewrite_block(mod.top_stmts, RewriteCtx { ...ctx, type_params: [], locals: util.name_index([]) }), enums: mangle_enum_decls(mod.enums, ctx), impls: mangle_impls(mod.impls, ctx), trait_reqs: mangle_trait_reqs(mod.trait_reqs, ctx) };
+  return parser.Module { ...mod, funcs: funcs, structs: structs, exports: exports, marks: marks, top_stmts: rewrite_block(mod.top_stmts, RewriteCtx { ...ctx, type_params: [], locals: util.name_index([]) }), enums: mangle_enum_decls(mod.enums, ctx), impls: mangle_impls(mod.impls, ctx), trait_reqs: mangle_trait_reqs(mod.trait_reqs, ctx) };
 }
 
 function rewrite_trait_ref(spelling: string, ctx: RewriteCtx): string {
@@ -1359,7 +1333,6 @@ function mangle_enum_decls(enums: parser.EnumDecl[], ctx: RewriteCtx): parser.En
       is_package: e.is_package, module: ctx.prefix,
       instance: rewrite_type_name(e.instance, with_type_params(ctx, e.type_params)),
       visible_from: e.visible_from,
-      from_union: e.from_union,
     });
   }
   return out;
@@ -1427,9 +1400,6 @@ pub function collect_decl_names(mod: parser.Module): string[] {
   }
   for j in 0..mod.structs.len() {
     names = names.append(mod.structs[j].name);
-  }
-  for k in 0..mod.aliases.len() {
-    names = names.append(mod.aliases[k].name);
   }
   for en in 0..mod.enums.len() {
     names = names.append(mod.enums[en].name);
@@ -1673,7 +1643,6 @@ pub function bundle_with_prefixes(entry0: parser.Module, imports0: LoadedModule[
   let (entry, imports) = desugar_imported_trait_params(with_handler_main(entry0, target), imports0);
   let funcs: ast.FuncDecl[] = [];
   let structs: ast.StructDecl[] = [];
-  let aliases: parser.TypeAlias[] = [];
   let enums: parser.EnumDecl[] = [];
   let resources: parser.ResourceDecl[] = [];
   let exports: parser.ExportBinding[] = [];
@@ -1708,7 +1677,6 @@ pub function bundle_with_prefixes(entry0: parser.Module, imports0: LoadedModule[
     let m = md.mod;
     funcs = util.append_all(funcs, m.funcs);
     structs = util.append_all(structs, m.structs);
-    aliases = util.append_all(aliases, m.aliases);
     enums = util.append_all(enums, m.enums);
     for ri in 0..m.resources.len() {
       resources = resources.append(m.resources[ri]);
@@ -1731,7 +1699,6 @@ pub function bundle_with_prefixes(entry0: parser.Module, imports0: LoadedModule[
   let e = disambiguate_methods(inherit_trait_defaults(flat, "", renamed.defaults), "__entry", mclaims).mod;
   funcs = util.append_all(funcs, e.funcs);
   structs = util.append_all(structs, e.structs);
-  aliases = util.append_all(aliases, e.aliases);
   enums = util.append_all(enums, e.enums);
   for rj in 0..e.resources.len() {
     resources = resources.append(e.resources[rj]);
@@ -1770,7 +1737,6 @@ pub function bundle_with_prefixes(entry0: parser.Module, imports0: LoadedModule[
   let merged = parser.Module {
     funcs: funcs,
     structs: structs,
-    aliases: aliases,
     imports: closure,
     top_stmts: e.top_stmts,
     enums: enums,
@@ -1826,11 +1792,6 @@ pub function is_method_path(mod: parser.Module, name: string): boolean {
   }
   for en in mod.enums {
     if (en.name == name) {
-      return false;
-    }
-  }
-  for al in mod.aliases {
-    if (al.name == name) {
       return false;
     }
   }

@@ -1,6 +1,0 @@
-
-
-
-
-struct Either { value: i32 }
-type Either = Foo | Bar;

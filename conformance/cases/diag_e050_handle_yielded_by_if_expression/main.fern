@@ -1,0 +1,16 @@
+// spec: RH-64
+// A local that an `if` expression gives a handle borrows from the handle that
+// each branch yields. A use of the local after the close is refused.
+function keep(path: string, c: boolean): Result[void, IoError] {
+  let w: Writer = open_writer(path)?;
+  let v: Writer = open_writer(path)?;
+  let a = if (c) { w } else { v };
+  w.close()?;
+  a.write("x")?;
+  v.close()?;
+  return Ok(());
+}
+
+function main(): i32 {
+  return 0;
+}

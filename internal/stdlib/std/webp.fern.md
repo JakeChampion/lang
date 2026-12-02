@@ -43,7 +43,7 @@ The canvas is transparent at the start. A frame with the blend flag is blended o
 | Part of the format | Status |
 | --- | --- |
 | RIFF container, `VP8X`, and `ICCP`, `EXIF`, `XMP ` and unknown chunks | Read. The metadata chunks are skipped. |
-| Lossless still image (`VP8L`) | Decoded by `decode`. Written by `encode_lossless`, with the subtract-green, predictor and color-indexing transforms, copies and a color cache. The color transform is not written. |
+| Lossless still image (`VP8L`) | Decoded by `decode`. Written by `encode_lossless`, with the subtract-green, predictor, color and color-indexing transforms, copies and a color cache. |
 | Lossy still image (`VP8 `), key frames | Decoded by `decode`. Not written. |
 | Alpha of a lossy image (`ALPH`), raw or lossless, with each filter | Decoded by `decode`. |
 | Animation (`ANIM`, `ANMF` with `VP8L` frames or `VP8 ` frames with alpha) | Decoded by `decode_animation`. Written by `animate`. |
@@ -3133,9 +3133,9 @@ pub function decode_animation(file: [u8]): Result[Animation, DecodeError] {
 
 `encode_lossless` writes a still file with one `VP8L` chunk. It applies the subtract-green transform, and then it codes the pixels with one group of prefix codes. A copy takes the longest match of three candidates: the pixel to the left, the pixel above, and the last position whose two pixels have the same hash. A copy must have three pixels or more.
 
-The encoder also makes a second stream with the predictor transform after the subtract-green transform. For each block of 16 by 16 pixels, it selects the mode from 0 to 13 that gives the smallest sum of the residual bytes, each byte a signed number. The image of the modes is coded as the pixels are coded. When the image has 256 colors or fewer, the encoder makes a third stream with the color-indexing transform only. The palette holds the colors in increasing order, as unsigned numbers. The encoder keeps the shortest stream.
+The encoder also makes a second stream with the predictor transform after the subtract-green transform. For each block of 16 by 16 pixels, it selects the mode from 0 to 13 that gives the smallest sum of the residual bytes, each byte a signed number. The image of the modes is coded as the pixels are coded. Another stream adds the color transform after the predictor. For each block of 32 by 32 pixels, it selects the multipliers from green to red, from green to blue and then from red to blue. Each multiplier gives the smallest sum of the residual bytes, first among the multiples of 8 from -64 to 64, and then a step of 4, 2 and 1 to each side of the best so far. When the image has 256 colors or fewer, the encoder makes another stream with the color-indexing transform only. The palette holds the colors in increasing order, as unsigned numbers. The encoder keeps the shortest stream.
 
-A literal pixel that the color cache holds is coded as its slot in the cache. The encoder tries each size of the cache, from none to 2048 entries. It keeps the size that gives the fewest bits for the codes and the symbols.
+A literal pixel that the color cache holds is coded as its slot in the cache. The encoder tries each size of the cache, from none to 2048 entries, and it stops when the count of bits rises two times in sequence. It keeps the size that gives the fewest bits for the codes and the symbols.
 
 Each prefix code is a Huffman code of the counts of its symbols, with no code longer than 15 bits. The code of code lengths has no code longer than 7 bits. When a Huffman code is too long, each count below a floor goes up to the floor. The floor doubles until the code is short enough. A code with one or two symbols below 256 is a simple code.
 
@@ -3636,6 +3636,8 @@ struct Coding { cache_bits: i32, hits: i32[], lengths: i32[][] }
 function cheapest_coding(px: [i32], t: Tokens): Coding {
   let best = Coding { cache_bits: 0, hits: [], lengths: [] };
   let best_bits = 0i64;
+  let last = 0i64;
+  let rises = 0;
   for bits in 0..12 {
     let hits = cache_hits(px, t, bits);
     let counts = token_counts(t, hits, if (bits == 0) { 0 } else { 1 << bits });
@@ -3648,6 +3650,11 @@ function cheapest_coding(px: [i32], t: Tokens): Coding {
       best = Coding { cache_bits: bits, hits: hits, lengths: lengths };
       best_bits = cost;
     }
+    rises = if (bits > 0 && cost > last) { rises + 1 } else { 0 };
+    if (rises == 2) {
+      break;
+    }
+    last = cost;
   }
   return best;
 }
@@ -3847,6 +3854,105 @@ function best_modes(px: [i32], width: i32, height: i32): i32[] {
   return modes;
 }
 
+// The predictor transform with the mode of each block in `modes`.
+function put_predictor(own w: Writer, modes: [i32], width: i32): Writer {
+  w = put(put(put(w, 1, 1), 0, 2), PREDICT_BITS - 2, 3);
+  return put_image(w, modes, blocks(width, PREDICT_BITS), false);
+}
+
+// A block of the color transform is 32 by 32 pixels.
+const COLOR_BITS: i32 = 5;
+
+// The pixels of the block at `bx`, `by` of the color transform.
+function color_block(px: [i32], width: i32, height: i32, bx: i32, by: i32): i32[] {
+  let out: i32[] = [];
+  for y in by << COLOR_BITS..(by + 1 << COLOR_BITS).min(height) {
+    for x in bx << COLOR_BITS..(bx + 1 << COLOR_BITS).min(width) {
+      out = out.append(px[y * width + x]);
+    }
+  }
+  return out;
+}
+
+function red_cost(block: [i32], green_to_red: i32): i64 {
+  let cost = 0i64;
+  for p in block {
+    cost += signed(byte_of(p, 16) - delta(green_to_red, byte_of(p, 8))).abs() as i64;
+  }
+  return cost;
+}
+
+function blue_cost(block: [i32], green_to_blue: i32, red_to_blue: i32): i64 {
+  let cost = 0i64;
+  for p in block {
+    cost += signed(byte_of(p, 0) - delta(green_to_blue, byte_of(p, 8)) - delta(red_to_blue, byte_of(p, 16))).abs() as i64;
+  }
+  return cost;
+}
+
+// The multiplier with the smallest cost: first each multiple of 8 from -64
+// to 64, then a step of 4, 2 and 1 to each side of the best so far. Equal
+// costs keep the earlier value, and 0 comes first.
+function cheapest_multiplier(cost: (i32) => i64): i32 {
+  let best = 0;
+  let best_cost = cost(0);
+  for k in -8..9 {
+    let c = cost(k * 8);
+    if (c < best_cost) {
+      best = k * 8;
+      best_cost = c;
+    }
+  }
+  for step in [4, 2, 1] {
+    let center = best;
+    for m in [center - step, center + step] {
+      let c = cost(m);
+      if (c < best_cost) {
+        best = m;
+        best_cost = c;
+      }
+    }
+  }
+  return best;
+}
+
+// The element of the color transform of each block: green to red in the
+// low byte, green to blue in the next byte and red to blue in the third
+// byte. Red to blue is selected after green to blue.
+function color_elements(px: [i32], width: i32, height: i32): i32[] {
+  let across = blocks(width, COLOR_BITS);
+  let down = blocks(height, COLOR_BITS);
+  let elements = __alloc_i32(across * down);
+  for by in 0..down {
+    for bx in 0..across {
+      let block = color_block(px, width, height, bx, by);
+      let to_red = cheapest_multiplier((m: i32): i64 => red_cost(block, m));
+      let to_blue = cheapest_multiplier((m: i32): i64 => blue_cost(block, m, 0));
+      let red_to_blue = cheapest_multiplier((m: i32): i64 => blue_cost(block, to_blue, m));
+      elements = elements.with(by * across + bx, -16777216 | (red_to_blue & 255) << 16 | (to_blue & 255) << 8 | to_red & 255);
+    }
+  }
+  return elements;
+}
+
+// The pixels less their color transform, as `uncolor` adds it back.
+function color_residuals(px: [i32], width: i32, height: i32, elements: [i32]): i32[] {
+  let across = blocks(width, COLOR_BITS);
+  let out = __alloc_i32(px.len());
+  for y in 0..height {
+    for x in 0..width {
+      let e = elements[(y >> COLOR_BITS) * across + (x >> COLOR_BITS)];
+      let p = px[y * width + x];
+      let green = byte_of(p, 8);
+      let red = byte_of(p, 16);
+      let r = red - delta(e, green) & 255;
+      let b = byte_of(p, 0) - delta(e >> 8, green) - delta(e >> 16, red) & 255;
+      out = out.with(y * width + x, p & -16711936 | r << 16 | b);
+    }
+  }
+  return out;
+}
+
 // The pixels less their predictions with the modes `modes`.
 function predicted_residuals(px: [i32], width: i32, height: i32, modes: [i32]): i32[] {
   let across = blocks(width, PREDICT_BITS);
@@ -3921,10 +4027,15 @@ pub function encode_lossless(image: Image): Result[u8[], EncodeError] {
   let px = green_subtracted(image);
   let plain = put_image(put(put_subtract_green(vp8l_head(image)), 0, 1), px, width, true);
   let modes = best_modes(px, width, height);
-  let predictor = put(put(put(put_subtract_green(vp8l_head(image)), 1, 1), 0, 2), PREDICT_BITS - 2, 3);
-  predictor = put_image(predictor, modes, blocks(width, PREDICT_BITS), false);
-  predictor = put_image(put(predictor, 0, 1), predicted_residuals(px, width, height, modes), width, true);
+  let residual = predicted_residuals(px, width, height, modes);
+  let predictor = put_predictor(put_subtract_green(vp8l_head(image)), modes, width);
+  predictor = put_image(put(predictor, 0, 1), residual, width, true);
   let best = if (bit_count(predictor) < bit_count(plain)) { predictor } else { plain };
+  let elements = color_elements(residual, width, height);
+  let colored = put_predictor(put_subtract_green(vp8l_head(image)), modes, width);
+  colored = put_image(put(put(put(colored, 1, 1), 1, 2), COLOR_BITS - 2, 3), elements, blocks(width, COLOR_BITS), false);
+  colored = put_image(put(colored, 0, 1), color_residuals(residual, width, height, elements), width, true);
+  best = if (bit_count(colored) < bit_count(best)) { colored } else { best };
   let argb = argb_pixels(image);
   let colors = palette_colors(argb);
   if (colors.len() > 0) {
