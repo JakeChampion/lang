@@ -547,6 +547,17 @@ func sedUTF8Cases() []invocation {
 		{"é\xf8\x88\x80\n", []string{"s/.$/[&]/I"}},
 		{"é\xf8\x88\x80\n", []string{"/.$/Id"}},
 		{"\xf8\x88\x80\n", []string{"/[^q]$/Id"}},
+		// A cut character that 1 byte completes gives its second byte the
+		// code point of the whole character, when the search starts at or
+		// before its first byte.
+		{"\xf0\x90\x80\n", []string{"s/\\B/[&]/Ig"}},
+		{"\xf0\x90\x80\n", []string{"s/\\>/[&]/Ig"}},
+		{"\xf0\x90\x80\n", []string{"s/\\B/[&]/2I"}},
+		{"a\xf0\x90\x80\n", []string{"s/\\b/[&]/Ig"}},
+		{"\xe0\xa0\n", []string{"s/\\B/[&]/Ig"}},
+		{"b \xe0\xa0\n", []string{"s/\\>/[&]/Ig"}},
+		{"\xf0\x90\x80\n", []string{"s/\\(.\\)\\b/<\\1>/Ig"}},
+		{"\xf0\x90\x80\n", []string{"-n", "/\\B/Ip"}},
 	} {
 		for _, locale := range []string{"C.UTF-8", "C"} {
 			cases = append(cases, invocation{name: "locale " + locale + " " + strings.Join(c.args, " ") + " " + strconv.Quote(c.in), args: c.args, stdin: c.in, env: []string{"LC_ALL=" + locale}})
