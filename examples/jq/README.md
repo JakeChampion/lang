@@ -164,15 +164,15 @@ Wide object constructors resume between fields on the evaluator stack.
 The multiplication of two objects keeps the levels of its merge on the heap.
 Thus two objects of 5,000 levels merge on each target.
 
-The source and update of a `reduce` or `foreach` resume on the evaluator
-stack. A recursive function used by `path` can suspend there too. On
-x86-64 Linux and wasm32-wasi with Wasmtime's default stack, these programs
-give `5000`, `5000` and `["a"]`, respectively.
+The source and update of a `reduce` or `foreach` also resume on the heap. A
+recursive function used by `path` does too. On x86-64 Linux and on
+wasm32-wasi with the default stack of Wasmtime, these programs give
+`3000000`, `3000000` and `["a"]`:
 
 ```
-def f: if . == 0 then 0 else reduce (.-1|f) as $x (1; .+$x) end; 5000|f
-def f: if . == 0 then 0 else foreach (.-1|f) as $x (1; .+$x) end; 5000|f
-def f($n): if $n == 0 then .a else f($n-1) end; path(f(5000))
+def f: if . == 0 then 0 else reduce (.-1|f) as $x (1; .+$x) end; 3000000|f
+def f: if . == 0 then 0 else foreach (.-1|f) as $x (1; .+$x) end; 3000000|f
+def f($n): if $n == 0 then .a else f($n-1) end; path(f(3000000))
 ```
 
 The order of two values keeps the members that wait on the heap, not on the
