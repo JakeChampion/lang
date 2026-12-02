@@ -1,4 +1,6 @@
 import "std/fetch";
+import "std/http";
+import "std/time";
 import "std/tls/verify";
 import "std/url";
 import "./request";
@@ -19,9 +21,20 @@ pub function (e: OriginError) message(): string {
   };
 }
 
+// `timeouts.total` bounds the whole fetch, redirects included.
+// `input_bytes` bounds the body of each response.
+pub struct Bounds { redirects: i32, timeouts: fetch.Timeouts, input_bytes: i32 }
+
 // The source of a request is a path below `base`. Each address of each hop
 // must be global, and each host must be on the allow-list.
-pub struct Origin { base: string, policy: fetch.Policy, redirects: i32 }
+pub struct Origin { base: string, policy: fetch.Policy, bounds: Bounds }
+
+pub function default_bounds(): Bounds {
+  let timeouts = fetch.Timeouts {
+    connect: time.duration_seconds(5i64), inactivity: time.duration_seconds(10i64), total: time.duration_seconds(20i64),
+  };
+  return Bounds { redirects: 3, timeouts: timeouts, input_bytes: 50 * 1024 * 1024 };
+}
 
 // The base has no user, query or fragment, so the fetched URL is the base and
 // the signed source joined, with one text form.
@@ -42,13 +55,13 @@ function check_base(base: string): Result[void, OriginError] {
 }
 
 // An origin with no proxy, so the address checks apply to the origin itself.
-pub function origin(base: string, hosts: string[], redirects: i32): Result[Origin, OriginError] {
+pub function origin(base: string, hosts: string[], bounds: Bounds): Result[Origin, OriginError] {
   check_base(base)?;
   let Ok(allow) = fetch.allow(hosts) else {
     return Err(OriginError.Hosts);
   };
   let policy = fetch.Policy { ...fetch.public_policy_via(fetch.proxies("", "", "")), allow: Some(allow) };
-  return Ok(Origin { base: base, policy: policy, redirects: redirects });
+  return Ok(Origin { base: base, policy: policy, bounds: bounds });
 }
 
 // An origin whose certificates chain to `roots` in place of the system roots.
@@ -82,13 +95,27 @@ function next_hop(from: string, resp: HttpResponse): Result[string, OriginError]
   return Ok(next);
 }
 
+// The request of one hop. Its total bound is the time that is left of the
+// whole fetch.
+function hop_request[T: fetch.Transport](tr: T, b: Bounds, target: string, started: time.Instant): Result[fetch.Request, OriginError] {
+  let left = b.timeouts.total.as_nanos() - tr.now().since(started).as_nanos();
+  if (left <= 0i64) {
+    return Err(OriginError.Fetch(fetch.FetchError.Timeout(fetch.Phase.Total)));
+  }
+  let timeouts = fetch.Timeouts { ...b.timeouts, total: time.duration_nanos(left) };
+  let limits = http.HttpLimits { ...http.limits(), body: b.input_bytes };
+  return Ok(fetch.get(target).with_redirects(0).with_timeouts(timeouts).with_limits(limits));
+}
+
 // The source of a signed request. Each hop is a separate send, so this
-// module applies the https rule and the limit to each redirect.
+// module applies the https rule and the bounds to each redirect.
 pub function fetch_source[T: fetch.Transport](tr: T, o: Origin, r: request.Request): Result[HttpResponse, OriginError] {
+  let started = tr.now();
   let target = o.url_of(r);
   let hops = 0;
   while (true) {
-    let resp = match (fetch.send_on(tr, fetch.get(target).with_redirects(0), o.policy)) {
+    let req = hop_request(tr, o.bounds, target, started)?;
+    let resp = match (fetch.send_on(tr, req, o.policy)) {
       Ok(got) => got,
       Err(e) => {
         return Err(OriginError.Fetch(e));
@@ -100,7 +127,7 @@ pub function fetch_source[T: fetch.Transport](tr: T, o: Origin, r: request.Reque
       }
       return Ok(resp);
     }
-    if (hops >= o.redirects) {
+    if (hops >= o.bounds.redirects) {
       return Err(OriginError.Redirects);
     }
     target = next_hop(target, resp)?;
