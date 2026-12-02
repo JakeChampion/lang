@@ -1063,6 +1063,17 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	advance := g.git("commit-tree", "-p", "module-1", "-m", "advance", rightTree)
 	rewindMerge := g.git("commit-tree", "-p", rewind, "-p", advance, "-m", "take advance", rightTree)
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", rewindMerge)
+	// Once the first parent rewinds, Git never walks the other side's history.
+	middle := g.git("-C", "module", "commit-tree", subTree, "-p", links[1], "-m", "missing ancestor")
+	tip := g.git("-C", "module", "commit-tree", subTree, "-p", middle, "-m", "incomplete history")
+	g.git("update-index", "--add", "--cacheinfo", "160000,"+tip+",module")
+	tipTree := g.git("write-tree")
+	incomplete := g.git("commit-tree", tipTree, "-p", "module-1", "-m", "incomplete submodule")
+	rewindFirst := g.git("commit-tree", tipTree, "-p", rewind, "-p", incomplete, "-m", "first parent rewound")
+	if err := os.Remove(filepath.Join(module, ".git", "objects", middle[:2], middle[2:])); err != nil {
+		t.Fatal(err)
+	}
+	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", rewindFirst)
 	// Reading s1 registers its parent s0. If that object is missing,
 	// Git also emits a read error on stderr when it looks up s0.
 	s0Object := filepath.Join(dir, "module", ".git", "objects", links[0][:2], links[0][2:])

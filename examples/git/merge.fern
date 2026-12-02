@@ -1627,19 +1627,21 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
     g = next;
     commits = commits.append(h);
   }
-  let (ga, forward_a) = walk.reaches(g, commits[1], commits[0]);
-  let (gb, forward_b) = walk.reaches(ga, commits[2], commits[0]);
-  if (!forward_a || !forward_b) {
-    // An incomplete walk cannot establish that a side rewound.
-    for entry in gb.nodes.entries() {
-      let (_, n) = entry;
-      if (!n.ok) {
-        return Unresolved;
+  for side in [commits[1], commits[2]] {
+    let (next, forward) = walk.reaches(g, side, commits[0]);
+    g = next;
+    if (!forward) {
+      // An incomplete walk cannot establish that this side rewound.
+      for entry in g.nodes.entries() {
+        let (_, n) = entry;
+        if (!n.ok) {
+          return Unresolved;
+        }
       }
+      return Rewind;
     }
-    return Rewind;
   }
-  let (gab, includes_a) = walk.reaches(gb, commits[2], commits[1]);
+  let (gab, includes_a) = walk.reaches(g, commits[2], commits[1]);
   if (includes_a) {
     return FastForward(b);
   }
