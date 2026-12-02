@@ -5550,8 +5550,9 @@ function tested(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, pairs: Reu
 // keeps that read in a function-wide local, and the death drops nothing where
 // the local is not null. Each row is a
 // (block, keep row) pair: a tested run writes its local, a death reads it.
-// The donor is not a phi: a loop defines the word of its run again, and the
-// certifier then cannot tell the two arms of the run apart.
+// The donor is a parameter: the certifier gives a box that a call or a phi
+// makes a unit for each child at its shell release, and does not read the
+// local there.
 pub struct Verdicts { block: i32[], row: i32[], local: i32[], count: i32 }
 
 pub function no_verdicts(): Verdicts {
@@ -5573,7 +5574,7 @@ function verdicts_of(f: ssasem.Func, p: Plan, keeps: Keeps[], dom: ssadeps.Dom):
     let k = keeps[bd];
     for rd in 0..k.donors.len() {
       let d = k.donors[rd];
-      if (k.built[rd] < 0 && !k.lives[rd] && semrecords.find(f.records, f.values[d]) >= 0 && p.defs[d].kind_tag != ssa.PHI) {
+      if (k.built[rd] < 0 && !k.lives[rd] && semrecords.find(f.records, f.values[d]) >= 0 && p.defs[d].kind_tag == ssa.PARAM) {
         out = death_verdict(f, p, keeps, dom, out, bd, rd);
       }
     }
