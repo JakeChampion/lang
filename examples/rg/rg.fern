@@ -270,8 +270,16 @@ function bans_pattern_nul(o: flags.Options, terminators: u8[]): boolean {
     return false;
   }
   let pat = o.patterns[0];
-  if (!o.has(flags.FIXED) && pat.contains("|")) {
-    return false;
+  if (!o.has(flags.FIXED)) {
+    let i = 0;
+    while (i < pat.len()) {
+      if (pat[i] == 92) {  // Skip the escaped byte, including a literal pipe.
+        i += 1;
+      } else if (pat[i] == 124) {
+        return false;
+      }
+      i += 1;
+    }
   }
   for b in terminators {
     if (__memchr(pat, b as i32, 0) >= 0) {
