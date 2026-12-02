@@ -26,35 +26,19 @@ struct Name { data: u8[], lo: i32, hi: i32, id: i32 }
 
 impl cmp.Eq for Name {
   function (self: Name) eq(other: Name): boolean {
-    if (self.hi - self.lo != other.hi - other.lo) {
-      return false;
-    }
-    let i = 0;
-    while (i < self.hi - self.lo) {
-      if (self.data[self.lo + i] != other.data[other.lo + i]) {
-        return false;
-      }
-      i += 1;
-    }
-    return true;
+    let n = self.hi - self.lo;
+    return n == other.hi - other.lo && __mismatch_bytes(self.data, self.lo, other.data, other.lo, n) == n;
   }
 }
 
 impl cmp.Ord for Name {
   function (self: Name) cmp(other: Name): i32 {
-    let i = 0;
     let n = self.hi - self.lo;
     let m = other.hi - other.lo;
-    while (i < n && i < m) {
-      let a = self.data[self.lo + i];
-      let b = other.data[other.lo + i];
-      if (a < b) {
-        return -1;
-      }
-      if (a > b) {
-        return 1;
-      }
-      i += 1;
+    let common = if (n < m) { n } else { m };
+    let i = __mismatch_bytes(self.data, self.lo, other.data, other.lo, common);
+    if (i < common) {
+      return self.data[self.lo + i] as i32 - other.data[other.lo + i] as i32;
     }
     if (n < m) {
       return -1;
