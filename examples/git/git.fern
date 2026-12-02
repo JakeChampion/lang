@@ -2203,20 +2203,20 @@ function ls_walk(own l: Listing, hash: string, base: u8[], all_in: boolean, o: L
   return now;
 }
 
-function outside_item(arg: string, repo: refs.Repo): string {
+function outside_item(arg: string, repo: refs.Repo, original: string): string {
   let where = repo.top;
   if (where == "") {
     where = if (repo.dir.starts_with("/")) { repo.dir } else { canon.current_dir().unwrap_or("") + "/" + repo.dir };
   }
-  return arg + ": '" + arg + "' is outside repository at '" + where + "'";
+  return (if (original == "") { arg } else { original }) + ": '" + arg + "' is outside repository at '" + where + "'";
 }
 
 // Strip the physical worktree prefix. Once inside, pathspec components are
 // tree names, including symlinks that are tracked in the tree.
-function absolute_item(path: string, arg: string, repo: refs.Repo): Result[string, string] {
+function absolute_item(path: string, arg: string, repo: refs.Repo, original: string): Result[string, string] {
   let top = repo.top;
   if (top == "") {
-    return Err(outside_item(arg, repo));
+    return Err(outside_item(arg, repo, original));
   }
   if (path == top || path.starts_with(top + "/") || top == "/") {
     let start = if (top == "/" || path == top) { top.len() } else { top.len() + 1 };
@@ -2249,13 +2249,13 @@ function absolute_item(path: string, arg: string, repo: refs.Repo): Result[strin
     }
     end += 1;
   }
-  return Err(outside_item(arg, repo));
+  return Err(outside_item(arg, repo, original));
 }
 
 // The path `arg` from the directory `prefix`, with `.`, `..` and the
 // doubled slashes taken out, as a pathspec of git holds it. A `/` at the
 // end stays. Paths outside the worktree produce a diagnostic.
-function item_of(prefix: string, arg: string, repo: refs.Repo): Result[string, string] {
+function item_of(prefix: string, arg: string, repo: refs.Repo, original: string = ""): Result[string, string] {
   if (arg.len() == 0) {
     return Err("empty string is not a valid pathspec. please use . instead if you meant to match all paths");
   }
@@ -2265,7 +2265,7 @@ function item_of(prefix: string, arg: string, repo: refs.Repo): Result[string, s
   for p in input.split("/") {
     if (p == "..") {
       if (parts.len() == 0) {
-        return Err(outside_item(arg, repo));
+        return Err(outside_item(arg, repo, original));
       }
       parts = array.slice(parts, 0, parts.len() - 1);
     } else if (p.len() > 0 && p != ".") {
@@ -2275,7 +2275,7 @@ function item_of(prefix: string, arg: string, repo: refs.Repo): Result[string, s
   let path = parts.join("/");
   let dir = arg.ends_with("/") || arg == "." || arg.ends_with("/.") || arg == ".." || arg.ends_with("/..");
   let normalized = if (dir && path.len() > 0) { path + "/" } else { path };
-  return if (absolute) { absolute_item("/" + normalized, arg, repo) } else { Ok(normalized) };
+  return if (absolute) { absolute_item("/" + normalized, arg, repo, original) } else { Ok(normalized) };
 }
 
 // Top pathspecs use tree names verbatim, including any dot components.
@@ -2295,10 +2295,11 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
   if (arg.starts_with(":(top)")) {
     return Ok(objects.part(arg, 6, arg.len()));
   }
-  if (!arg.starts_with(":/")) {
+  if (!arg.starts_with(":") || arg.starts_with(":(")) {
     return item_of(prefix, arg, r);
   }
-  let at = 2;
+  let at = 1;
+  let from_top = false;
   let exclude = false;
   while (at < arg.len()) {
     let c = arg[at];
@@ -2308,7 +2309,9 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
     }
     if (c == b'!' || c == b'^') {
       exclude = true;
-    } else if (c != b'/') {
+    } else if (c == b'/') {
+      from_top = true;
+    } else {
       let ch = objects.part(arg, at, at + 1);
       if ("\"#%&',-;<=>@_`~".contains(ch)) {
         return Err("Unimplemented pathspec magic '" + ch + "' in '" + arg + "'");
@@ -2317,10 +2320,12 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
     }
     at += 1;
   }
+  let path = objects.part(arg, at, arg.len());
+  let item = if (from_top) { path } else if (path == "") { prefix } else { item_of(prefix, path, r, arg)? };
   if (exclude) {
     return Err(arg + ": pathspec magic not supported by this command: 'exclude' (mnemonic: '!')");
   }
-  return Ok(objects.part(arg, at, arg.len()));
+  return Ok(item);
 }
 
 const LS_TREE_USAGE: string = "usage: git ls-tree [<options>] <tree-ish> [<path>...]\n\n    -d                    only show trees\n    -r                    recurse into subtrees\n    -t                    show trees when recursing\n    -z                    terminate entries with NUL byte\n    -l, --long            include object size\n    --name-only           list only filenames\n    --name-status         list only filenames\n    --object-only         list only objects\n    --[no-]full-name      use full path names\n    --[no-]full-tree      list entire tree; not just current directory (implies --full-name)\n    --format <format>     format to use for the output\n    --[no-]abbrev[=<n>]   use <n> digits to display object names\n";
