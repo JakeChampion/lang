@@ -1,0 +1,39 @@
+import "std/simd";
+
+trait Named {
+  function label(): string;
+}
+
+impl Named for u16 {
+  function label(): string {
+    return "u16";
+  }
+}
+
+impl Named for i16 {
+  function label(): string {
+    return "i16";
+  }
+}
+
+impl Named for boolean {
+  function label(): string {
+    return "boolean";
+  }
+}
+
+impl Named for u8x16 {
+  function label(): string {
+    return "u8x16";
+  }
+}
+
+impl Named for i64x2 {
+  function label(): string {
+    return "i64x2";
+  }
+}
+
+function main(): void {
+  print(u16.label() + " " + i16.label() + " " + boolean.label() + " " + u8x16.label() + " " + i64x2.label());
+}
