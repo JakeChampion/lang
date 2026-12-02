@@ -1628,8 +1628,9 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[void, Fai
     return lzw_failed(path + ": invalid lzw code");
   }
   z = Lzw { ...z, pos: pos, pend: z.pend.append(last as u8) };
-  let prefix = filled(65536, 0);
-  let suffix = __alloc_u8(65536);
+  let entries = 1 << max;
+  let prefix = __alloc_i32(entries);
+  let suffix = __alloc_u8(entries);
   let stack: u8[] = [];
   loop {
     z = lzw_fill(z)?;
@@ -1730,14 +1731,6 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[void, Fai
   let size = z.f.start + z.f.buf.len() as i64;
   z = lzw_flush(z, out)?;
   return Ok(decoded([Member { form: -1, check: 0u32, clen: size - 3i64, ulen: z.total }]));
-}
-
-function filled(n: i32, v: i32): i32[] {
-  let out = __alloc_i32(n);
-  for i in 0..n {
-    out = out.with(i, v);
-  }
-  return out;
 }
 
 // The lines of a listing. `first` prints the title line before them.
