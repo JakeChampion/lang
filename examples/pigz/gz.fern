@@ -1689,6 +1689,19 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[void, Fai
       z = Lzw { ...z, pos: pos };
       continue;
     }
+    // A literal is already in output order. The full-buffer case goes
+    // through the normal flush path, which preserves partial output on errors.
+    if (code < 256 && z.pend.len() < LZW_OUT) {
+      if (end < mask) {
+        end += 1;
+        prefix = prefix.with(end, prev);
+        suffix = suffix.with(end, code as u8);
+      }
+      last = code;
+      prev = code;
+      z = Lzw { ...z, pos: pos, pend: z.pend.append(code as u8) };
+      continue;
+    }
     let temp = code;
     stack = stack.truncate(0);
     if (code > end) {
