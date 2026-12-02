@@ -1,6 +1,7 @@
 import "std/audio/pcm";
 import "std/opus/silk/predict";
 import "std/test";
+import "opus_silk_nlsf_vectors";
 import "opus_silk_predict_vectors";
 
 function reference_filters(): test.TestOutcome {
@@ -62,10 +63,41 @@ function invalid_filters(): test.TestOutcome {
   return test.assert_true(bad_order && bad_range && bad_lpc == 0 && predict.inverse_gain([]) == 0);
 }
 
+// Each case of the NLSF vectors holds 1 + 2 * order values.
+function libopus_nlsf(): test.TestOutcome {
+  let v = opus_silk_nlsf_vectors.CASES;
+  let at = 0;
+  let cases = 0;
+  while (at < v.len()) {
+    let order = v[at];
+    let normalized = match (predict.to_nlsf(v[at + 1:at + 1 + order], order == 16)) {
+      Ok(values) => values,
+      Err(_) => { return test.fail("filter rejected in case " + cases.to_string()); },
+    };
+    let expected = v[at + 1 + order:at + 1 + 2 * order];
+    for i in 0..order {
+      if (normalized[i] != expected[i]) {
+        return test.fail("NLSF " + i.to_string() + " differs from libopus in case " + cases.to_string());
+      }
+    }
+    at += 1 + 2 * order;
+    cases += 1;
+  }
+  return test.assert_eq(cases, 64);
+}
+
+function invalid_nlsf_order(): test.TestOutcome {
+  let narrow = match (predict.to_nlsf([0, 0, 0, 0, 0, 0, 0, 0, 0, 0], true)) { Err(pcm.Header) => true, _ => false };
+  let empty = match (predict.to_nlsf([], false)) { Err(pcm.Header) => true, _ => false };
+  return test.assert_true(narrow && empty);
+}
+
 function main(): i32 {
   let runner = test.new("SILK prediction reference filters");
   runner = runner.it("NLSF spacing and LPC reconstruction", reference_filters);
   runner = runner.it("inverse prediction gain and stability", reference_gains);
   runner = runner.it("invalid filter shape and range", invalid_filters);
+  runner = runner.it("LPC to NLSF matches libopus", libopus_nlsf);
+  runner = runner.it("LPC to NLSF refuses a wrong order", invalid_nlsf_order);
   return runner.finish();
 }
