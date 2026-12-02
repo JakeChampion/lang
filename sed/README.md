@@ -39,7 +39,11 @@ The parts of `s` and the escapes:
 - In a replacement: `&`, `\0` to `\9`, `\L`, `\U`, `\l`, `\u`, `\E` and a
   newline.
 - The escapes `\a`, `\f`, `\n`, `\r`, `\t`, `\v`, `\cX`, `\dNNN`, `\oNNN` and
-  `\xHH` in a regex, a replacement, `y` and a text.
+  `\xHH` in a regex, a replacement, `y` and a text. With `--posix` or
+  POSIXLY_CORRECT, an escape in a bracket expression of a regex stays as it
+  is.
+- The check of the dfa of GNU sed for a bracket such as `[:alpha:]`. Without
+  POSIXLY_CORRECT, the port stops with exit status 4.
 
 The options are `-n`, `-e`, `-f`, `-E` and `-r`, `-s`, `-i[SUFFIX]`,
 `-l N`, `-z`, `-u` and `-b`. The long options `--debug`, `--posix`,

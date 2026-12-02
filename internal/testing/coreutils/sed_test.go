@@ -27,6 +27,7 @@ func sedCases(t *testing.T) []invocation {
 	cases = append(cases, sedDebugCases()...)
 	cases = append(cases, sedUTF8Cases()...)
 	cases = append(cases, sedNullDataMultilineCases()...)
+	cases = append(cases, sedBracketEscapeCases()...)
 	if rawByteNamesHeld(t) {
 		cases = append(cases, invocation{
 			name: "in-place backup through a raw-byte symlink target",
@@ -37,6 +38,56 @@ func sedCases(t *testing.T) []invocation {
 				seedSymlink(t, dir, "middle", "link")
 			},
 		})
+	}
+	return cases
+}
+
+// sedBracketEscapeCases: in POSIX mode (--posix or POSIXLY_CORRECT) sed
+// converts no escape inside a bracket expression of a regex. A ] just after
+// [ or [^ ends the bracket for this rule. \n is one of these escapes, and an
+// escaped delimiter n is the byte n. The dfa refuses a bracket such as
+// [:alpha:] in each mode, and POSIXLY_CORRECT turns that check off.
+func sedBracketEscapeCases() []invocation {
+	in := "A\tB\\d65x\\\\n:d65 [A\n"
+	posix := []string{"POSIXLY_CORRECT=1"}
+	cases := []invocation{
+		{name: "posix bracket keeps a decimal escape", args: []string{"--posix", "s/[\\d65]/Z/g"}, stdin: in},
+		{name: "posix ERE bracket keeps a hex escape", args: []string{"--posix", "-E", "s/[\\x41]/Z/g"}, stdin: in},
+		{name: "POSIXLY_CORRECT bracket keeps a tab escape", args: []string{"s/[\\t]/Z/g"}, stdin: in, env: posix},
+		{name: "posix bracket keeps \\cA", args: []string{"--posix", "s/[\\cA]/Z/g"}, stdin: in},
+		{name: "posix range of escapes", args: []string{"--posix", "s/[\\d65-\\d66]/Z/g"}, stdin: in},
+		{name: "posix escape after a class", args: []string{"--posix", "s/[[:alpha:]\\d65]/Z/g"}, stdin: in},
+		{name: "posix ] after [ ends the bracket", args: []string{"--posix", "s/[]\\d65]/Z/g"}, stdin: in},
+		{name: "posix ] after [^ ends the bracket", args: []string{"--posix", "s/[^]\\d65]/Z/g"}, stdin: in},
+		{name: "posix escape after a bracket", args: []string{"--posix", "s/[[]\\d65/Z/g"}, stdin: in},
+		{name: "posix escaped [ opens no bracket", args: []string{"--posix", "s/\\[\\d65/Z/g"}, stdin: in},
+		{name: "posix backslash in a bracket", args: []string{"--posix", "s/[\\]\\d65/Z/g"}, stdin: in},
+		{name: "posix escape after [:]", args: []string{"--posix", "s/[:]\\d65/Z/g"}, stdin: in},
+		{name: "posix escape after [.a.]", args: []string{"--posix", "-E", "s/[.a.]\\n/<&>/g"}, stdin: "a.n\\na\n"},
+		{name: "posix newline escape in a bracket", args: []string{"--posix", "N;s/[a\\n]/X/g"}, stdin: ".\nb\\n\n"},
+		{name: "posix newline escape after [.]", args: []string{"--posix", "N;s/[.]\\nb/X/"}, stdin: ".\nb\\n\n"},
+		{name: "newline escape in a bracket", args: []string{"N;s/[a\\n]/X/g"}, stdin: ".\nb\\n\n"},
+		{name: "decimal escape in a bracket", args: []string{"s/[\\d65]/Z/g"}, stdin: in},
+		{name: "escaped delimiter n", args: []string{"sn\\nnXn"}, stdin: "n\nab\n"},
+		{name: "escaped delimiter n after N", args: []string{"N;sn\\nnXn"}, stdin: "n\nab\n"},
+		{name: "escaped delimiter n in a bracket", args: []string{"N;sn[\\n]nXn"}, stdin: "n\nab\n"},
+		{name: "escaped delimiter n in an address", args: []string{"N;\\n\\nnd"}, stdin: "n\nab\n"},
+	}
+	for _, rx := range []string{"[:alpha:]", "[:a:]", "[^:a:]", "[:é:]", "[:a\\:]", "[::]", "[:a]", "[:]a:]", "[]:a:]", "[:a-b:]", "[:a[:alpha:]:]", "[:a[=a=]:]", "[:a[.a.]:]", "[:-:]"} {
+		cases = append(cases,
+			invocation{name: "colon bracket " + rx, args: []string{"s/" + rx + "/X/"}, stdin: "a:b\n"},
+			invocation{name: "colon bracket -E " + rx, args: []string{"-E", "s/" + rx + "/X/"}, stdin: "a:b\n"})
+	}
+	cases = append(cases,
+		invocation{name: "colon bracket with --posix", args: []string{"--posix", "s/[:a:]/X/"}, stdin: "a:b\n"},
+		invocation{name: "colon bracket with POSIXLY_CORRECT", args: []string{"s/[:a:]/X/"}, stdin: "a:b\n", env: posix},
+		invocation{name: "colon bracket in an address", args: []string{"-n", "$!d;/[:a:]/p"}},
+		invocation{name: "colon bracket with I", args: []string{"s/[:a:]/X/I"}, stdin: "a:b\n"},
+		invocation{name: "colon bracket before a bad regex", args: []string{"s/[:a:]/X/;s/\\(/X/"}, stdin: "a:b\n"},
+		invocation{name: "colon bracket after a bad regex", args: []string{"s/[:a:]\\(/X/"}, stdin: "a:b\n"},
+		invocation{name: "colon bracket after a bad reference", args: []string{"s/[:a:]/\\1/"}, stdin: "a:b\n"})
+	for _, c := range cases {
+		cases = append(cases, invocation{name: "C.UTF-8 " + c.name, args: c.args, stdin: c.stdin, env: append([]string{"LC_ALL=C.UTF-8"}, c.env...)})
 	}
 	return cases
 }
