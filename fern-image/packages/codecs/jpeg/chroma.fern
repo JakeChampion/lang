@@ -83,12 +83,36 @@ pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i
   let p = source.layout;
   let vertical = axis(row, p.vertical, grid.max_vertical, p.height);
   let near_y = nearest(row, p.vertical, grid.max_vertical, p.height);
-  for x in 0..grid.width {
-    if (x % 64 == 0 && cancelled()) {
+  // Equal sampling factors put each destination center on its source sample.
+  let full = p.horizontal == grid.max_horizontal && p.vertical == grid.max_vertical;
+  let x = 0;
+  while (x < grid.width) {
+    if (cancelled()) {
       return Err(ChromaError.Cancelled);
     }
-    let value = match (filter) { Filter.Nearest => source.data[near_y * p.stride + nearest(x, p.horizontal, grid.max_horizontal, p.width)], Filter.Bilinear => interpolate(source, axis(x, p.horizontal, grid.max_horizontal, p.width), vertical) };
-    output = output.with(x, value);
+    let end = if (grid.width - x < 64) { grid.width } else { x + 64 };
+    if (full) {
+      output = __bytes_into(output, x, source.data, row * p.stride + x, end - x);
+      x = end;
+    } else {
+      match (filter) {
+        Filter.Nearest => {
+          let start = near_y * p.stride;
+          while (x < end) {
+            let at = nearest(x, p.horizontal, grid.max_horizontal, p.width);
+            output = output.with(x, source.data[start + at]);
+            x += 1;
+          }
+        },
+        Filter.Bilinear => {
+          while (x < end) {
+            let horizontal = axis(x, p.horizontal, grid.max_horizontal, p.width);
+            output = output.with(x, interpolate(source, horizontal, vertical));
+            x += 1;
+          }
+        }
+      }
+    }
   }
   if (cancelled()) {
     return Err(ChromaError.Cancelled);

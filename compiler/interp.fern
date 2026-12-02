@@ -688,7 +688,11 @@ function v_view_of(heap: interpheap.Heap, elements: Value[], elem: string): Valu
 }
 
 function arr_len(a: VArr): i32 {
-  let st = interpheap.get(a.store).words;
+  return arr_len_in(a, interpheap.get(a.store).words);
+}
+
+// arr_len for the words `st` of the store of `a`.
+function arr_len_in(a: VArr, st: i64[]): i32 {
   if (st.len() == 0 || a.view) {
     if (a.packed) {
       return a.bytes.len();
@@ -702,13 +706,12 @@ function arr_at(a: VArr, i: i32): Value {
   return coerce_scalar(arr_raw_at(a, i), a.elem_code, a.elem);
 }
 
-// arr_at for a caller that has the functions of the module.
-function arr_at_in(a: VArr, i: i32, funcs: Funcs): Value {
-  return coerce_declared(arr_raw_at(a, i), a.elem_code, a.elem, funcs);
+function arr_raw_at(a: VArr, i: i32): Value {
+  return arr_raw_at_in(a, interpheap.get(a.store).words, i);
 }
 
-function arr_raw_at(a: VArr, i: i32): Value {
-  let st = interpheap.get(a.store).words;
+// arr_raw_at for the words `st` of the store of `a`.
+function arr_raw_at_in(a: VArr, st: i64[], i: i32): Value {
   if (st.len() == 0) {
     if (a.packed) {
       return v_int(a.bytes[i] as i32);
@@ -993,6 +996,13 @@ function v_void(): Value {
 
 function v_absent(): Value {
   return VErr(VErr { msg: "__absent__", abort: false });
+}
+
+function is_absent(v: Value): boolean {
+  if let VErr(e) = v {
+    return e.msg == "__absent__";
+  }
+  return false;
 }
 
 function is_err(v: Value): boolean {
@@ -1917,7 +1927,7 @@ function (e: Env) slot_named(name: string): Value {
     }
     i -= 1;
   }
-  return match (e.outer) { Some(parent) => parent.slot_named(name), None => v_err("undefined identifier: " + name) };
+  return match (e.outer) { Some(parent) => parent.slot_named(name), None => v_absent() };
 }
 
 function deref_cell(v: Value): Value {
@@ -6429,6 +6439,12 @@ function resolve_ident_value(name: string, env: Env): Value {
       }
       vfi = env.funcs.after_named(name, vfi);
     }
+    if (is_absent(idv)) {
+      return v_err("undefined identifier: " + name);
+    }
+  }
+  if (is_absent(idv)) {
+    return v_err("undefined identifier: " + name);
   }
   return idv;
 }
@@ -7141,11 +7157,13 @@ function eval_expr_index(x: ast.ExprIndex, own env: Env): ExprResult {
   }
   match (av) {
     VArr(arr) => {
-      let i = index_in(iv, arr_len(arr));
+      let st = interpheap.get(arr.store).words;
+      let n = arr_len_in(arr, st);
+      let i = index_in(iv, n);
       if (i < 0) {
-        return with_env(index_abort(aborts.arr_oob(), value_text(iv), arr_len(arr)), env);
+        return with_env(index_abort(aborts.arr_oob(), value_text(iv), n), env);
       }
-      return with_env(arr_at_in(arr, i, env.funcs), env);
+      return with_env(coerce_declared(arr_raw_at_in(arr, st, i), arr.elem_code, arr.elem, env.funcs), env);
     },
     VString(s) => {
       let si = index_in(iv, s.v.len());

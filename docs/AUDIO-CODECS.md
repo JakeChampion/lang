@@ -186,10 +186,11 @@ Use frame APIs for long tracks:
 
 - `qoa.decode_frame_into` consumes a reusable `i32[]` output buffer. A frame needs at most `5120 * channels` entries.
 - `flac.decode_frame_into` consumes a reusable output buffer. STREAMINFO supplies the maximum block size, at most 65,535 frames.
+- `flac.decode_frame_with` also consumes and returns a `flac.Workspace` that holds the subframes. The workspace grows to the largest frame and is then reused.
 - `mp3.Decoder.decode_frame_into` consumes a reusable `f32[]` buffer of at most 2304 required entries. The decoder retains bounded history between frames.
 - Each result declares its valid frame count and consumed byte count. Buffer entries after the valid samples retain their previous values.
 - QOA frame state permits independent decode and seek. FLAC frame decode uses the format from STREAMINFO.
-- FLAC still allocates bounded channel scratch space for each frame. These APIs do not promise zero allocations.
+- Without a workspace, FLAC allocates bounded channel scratch space for each frame. With one, a frame allocates only the boxes of its bit cursor (#18402). These APIs do not promise zero allocations.
 
 The frame APIs need one complete encoded frame. They can return `Truncated` when a caller supplies an incomplete frame.
 They do not own a file reader or retain encoded input between calls.
@@ -1192,7 +1193,7 @@ Each line names the issue that owns the work.
 - AAC: HE-AAC/SBR/PS ([#14517](https://github.com/JakeChampion/lang/issues/14517)).
 - MP4/M4A: decode timeline gaps, composition offsets, and further codecs ([#14518](https://github.com/JakeChampion/lang/issues/14518)).
 - ALAC: native ARM64 and Android measurements, and ARM64 Android qualification ([#14685](https://github.com/JakeChampion/lang/issues/14685)).
-- Encoders: AAC and Vorbis have no encoder. The MP3 encoder has no psychoacoustic model, short blocks, bit reservoir, or intensity stereo. The Opus encoder is partial, and further FLAC encoder work remains ([#14688](https://github.com/JakeChampion/lang/issues/14688)).
+- Encoders: AAC and Vorbis have no encoder. The MP3 encoder has no psychoacoustic model, scalefactors, short blocks, or intensity stereo. The Opus encoder is partial, and further FLAC encoder work remains ([#14688](https://github.com/JakeChampion/lang/issues/14688)).
 - Conformance: independent corpora and malformed-stream qualification for each decoder ([#14520](https://github.com/JakeChampion/lang/issues/14520)).
 - Performance: reference baselines ([#14515](https://github.com/JakeChampion/lang/issues/14515)) and the measured CPU and allocation gaps ([#14516](https://github.com/JakeChampion/lang/issues/14516), [#16437](https://github.com/JakeChampion/lang/issues/16437)).
 - Android: the playback and measurement harness, with physical-device memory, power, thermal, and sustained-playback measurements ([#14514](https://github.com/JakeChampion/lang/issues/14514)).

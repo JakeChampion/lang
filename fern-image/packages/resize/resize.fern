@@ -118,11 +118,6 @@ pub function interpolate(a: pixels.Pixel, b: pixels.Pixel, c: pixels.Pixel, d: p
   });
 }
 
-function sample(data: u8[], at: i32, n: i32): pixels.Pixel {
-  let alpha: u8 = if (n == 4) { data[at + 3] } else { 255 };
-  return pixels.Pixel { r: data[at], g: data[at + 1], b: data[at + 2], a: alpha };
-}
-
 // Both layouts have been validated.
 function bilinear_image(source: pixels.Image, layout: pixels.Layout): Result[pixels.Image, pixels.ImageError] {
   let n = pixels.channels(layout.format);
@@ -137,8 +132,8 @@ function bilinear_image(source: pixels.Image, layout: pixels.Layout): Result[pix
       let left = ax.first * n;
       let right = ax.second * n;
       let p = interpolate(
-        sample(source.data, top + left, n), sample(source.data, top + right, n),
-        sample(source.data, bottom + left, n), sample(source.data, bottom + right, n), ax.weight, ay.weight,
+        pixels.packed_pixel(source.data, top + left, n), pixels.packed_pixel(source.data, top + right, n),
+        pixels.packed_pixel(source.data, bottom + left, n), pixels.packed_pixel(source.data, bottom + right, n), ax.weight, ay.weight,
       )?;
       if (n == 3 && p.a != 255) {
         return Err(pixels.Alpha);
