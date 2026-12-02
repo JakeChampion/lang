@@ -1,3 +1,4 @@
+import "std/option";
 import "std/string";
 import "std/utf8";
 import "std/array";
@@ -32,12 +33,25 @@ pub function decimal_len(n: u64): i32 {
   return d;
 }
 
-pub function prog(): string {
+function invocation_name(): string {
   let argv = args();
   if (argv.len() == 0) {
     return "";
   }
   return argv[0];
+}
+
+// gnulib set_program_name hides the temporary executable created by libtool.
+pub function prog(): string {
+  let name = invocation_name();
+  let Some(slash) = name.last_index_of("/") else {
+    return name;
+  };
+  if (slash < 6 || slice_unchecked(name, slash - 6, slash + 1) != "/.libs/") {
+    return name;
+  }
+  let base = slice_unchecked(name, slash + 1, name.len());
+  return base.strip_prefix("lt-").unwrap_or(base);
 }
 
 pub function version(): string {
@@ -1490,7 +1504,7 @@ pub function (g: Getopt) fault_hint(line: string): Getopt {
 
 // GNU sed writes its whole usage after a bad option, not the hint.
 function die_fault(g: Getopt, msg: string): void {
-  error(msg);
+  eprint(invocation_name() + ": " + msg);
   if (g.hint.len() > 0) {
     eprint(g.hint);
   }
