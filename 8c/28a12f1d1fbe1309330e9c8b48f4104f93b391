@@ -708,3 +708,14 @@ wasm32/checker.unproved	117
 x86_64/checker.refuted	5244
 x86_64/checker.weakened	198
 x86_64/checker.missed	302
+
+# lane: bootstrap-arm64-darwin
+bootstrap/arm64-darwin/stage1.wall_s	135
+bootstrap/arm64-darwin/stage1.peak_rss_mb	2898
+bootstrap/arm64-darwin/stage1.size_bytes	25508897
+bootstrap/arm64-darwin/stage2.wall_s	132
+bootstrap/arm64-darwin/stage2.peak_rss_mb	2606
+bootstrap/arm64-darwin/stage2.size_bytes	22747201
+bootstrap/arm64-darwin/stage3.wall_s	120
+bootstrap/arm64-darwin/stage3.peak_rss_mb	2829
+bootstrap/arm64-darwin/stage3.size_bytes	22747201
