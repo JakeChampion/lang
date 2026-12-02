@@ -1074,6 +1074,17 @@ function carried(gate: ir.Op[], between: ir.Op[]): ir.Op[] {
   return concat_ops(concat_ops(gate, between), carried_use(1));
 }
 
+// A function that can suspend: the gate and the reuse are two parts, each
+// under a test of the resume state in local 8. The gate's part tests
+// `8 == -1`, the reuse's part tests `8 == use_state`.
+function resumed(use_state: i32, between: ir.Op[], after_gate: ir.Op[]): ir.Op[] {
+  let test: ir.Op[] = [ir.op_load_local(8), ir.op_const_i32(-1), ir.op_bin("eq", 0, false), ir.op_if(0)];
+  let use_test: ir.Op[] = [ir.op_load_local(8), ir.op_const_i32(use_state), ir.op_bin("eq", 0, false), ir.op_if(0)];
+  let out = concat_ops(concat_ops(concat_ops(test, hold_gate(1)), after_gate), [ir.op_end()]);
+  out = concat_ops(concat_ops(out, between), use_test);
+  return concat_ops(concat_ops(out, carried_use(1)), [ir.op_end()]);
+}
+
 function rc_carried_checks(): i32 {
   if (!counts_kept(carried(hold_gate(1), []))) {
     return 58;
@@ -1099,6 +1110,23 @@ function rc_carried_checks(): i32 {
     return 69;
   }
   if (!rc_only_skip(carried_use(1), "a path to the carried reuse has no uniqueness gate")) {
+    return 169;
+  }
+  if (!counts_kept(concat_ops([ir.op_const_i32(0), ir.op_store_local(1)], carried_use(1)))) {
+    return 169;
+  }
+  let no_write: ir.Op[] = [];
+  if (!counts_kept(resumed(-1, no_write, []))) {
+    return 69;
+  }
+  if (!counts_changed(resumed(-1, no_write, count_call(1, "__fern_rc_inc")))) {
+    return 69;
+  }
+  let rewrites: ir.Op[] = [ir.op_const_i32(0), ir.op_store_local(8)];
+  if (!rc_only_skip(resumed(-1, rewrites, []), "a path to the carried reuse has no uniqueness gate")) {
+    return 169;
+  }
+  if (!rc_only_skip(resumed(0, no_write, []), "a path to the carried reuse has no uniqueness gate")) {
     return 169;
   }
   let one_arm = concat_ops([ir.op_const_i32(1), ir.op_if(0)], hold_gate(1));

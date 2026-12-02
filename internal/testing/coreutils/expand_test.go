@@ -1,10 +1,14 @@
 package coreutils
 
 import (
+	"context"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func tabFile(t *testing.T, dir, name, content string) string {
@@ -181,6 +185,9 @@ func expandCases(t *testing.T) []invocation {
 		{name: "large tabbed file", args: []string{"-t4", big}},
 		{name: "large file with no tabs", args: []string{plain}},
 		{name: "line longer than one read block", args: []string{"-t4"}, stdin: strings.Repeat("z", 70000) + "\ta\n"},
+		{name: "initial stops after nonblank across reads", args: []string{"-i"}, stdin: "x" + strings.Repeat(" ", 131100) + "\t\n\t"},
+		{name: "initial blanks continue across reads", args: []string{"-i", "-t7"}, stdin: strings.Repeat(" ", 131100) + "\t"},
+		{name: "backspace after explicit stops across reads", args: []string{"-t2,4,+7"}, stdin: "\t\t" + strings.Repeat("x", 131100) + "\b\x00\t"},
 		{name: "tabs across read blocks", args: []string{"-t4"}, stdin: strings.Repeat("a\tb\n", 30000)},
 		{name: "a wide tab stop", args: []string{"-t", "5000"}, stdin: "\ta\n"},
 	}
@@ -199,4 +206,40 @@ func TestExpandHelpVersion(t *testing.T) {
 	requireVersion(t, "expand", []string{"--vers"}, 0)
 	requireHelp(t, "expand", []string{"--tabs=0", "--help"}, 0)
 	requireVersion(t, "expand", []string{"--tabs=4,2", "--version"}, 0)
+}
+
+func TestExpandStreamsBeforeEOF(t *testing.T) {
+	prefix := strings.Repeat("x", 131072)
+	path := tabFile(t, t.TempDir(), "prefix", prefix)
+	argv := crossArgv(fernBin(t, "expand"), path, "-")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// Keep stdin open until expand emits the preceding unterminated file.
+	first := make([]byte, 1)
+	_, readErr := io.ReadFull(out, first)
+	in.Close()
+	rest, err := io.ReadAll(out)
+	waitErr := cmd.Wait()
+	if readErr != nil {
+		t.Fatalf("waiting for output before EOF: %v", readErr)
+	}
+	if err != nil || waitErr != nil {
+		t.Fatalf("reading output: %v; wait: %v", err, waitErr)
+	}
+	if string(first)+string(rest) != prefix {
+		t.Fatal("unterminated line changed")
+	}
 }

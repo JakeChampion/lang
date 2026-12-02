@@ -3,6 +3,7 @@ package coreutils
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -273,6 +274,34 @@ func tsortCases(t *testing.T) []invocation {
 
 func TestTsortParity(t *testing.T) {
 	requireParity(t, "tsort", tsortCases(t))
+}
+
+func TestTsortNamedPipe(t *testing.T) {
+	bin := fernBin(t, "tsort")
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "edges")
+	if err := syscall.Mkfifo(fifo, 0600); err != nil {
+		t.Fatal(err)
+	}
+	written := make(chan error, 1)
+	go func() {
+		f, err := os.OpenFile(fifo, os.O_WRONLY, 0)
+		if err == nil {
+			defer f.Close()
+			err = os.Remove(fifo)
+			if err == nil {
+				_, err = f.WriteString("a b\nb c\n")
+			}
+		}
+		written <- err
+	}()
+	got := (invocation{dir: dir, args: []string{"edges"}}).run(t, bin, "tsort")
+	if got.how() != "exit 0" || string(got.stdout) != "a\nb\nc\n" || len(got.stderr) != 0 {
+		t.Fatalf("tsort: %s, stdout %q, stderr %q", got.how(), got.stdout, got.stderr)
+	}
+	if err := <-written; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestTsortHelpVersion(t *testing.T) {

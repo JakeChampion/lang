@@ -394,6 +394,16 @@ function test_a_talk_from_the_notification_stops_by_itself(): test.TestOutcome {
   return test.assert_eq(during.to_string() + " " + session.transmitting(after.sess).to_string() + " " + after.notice, "true false the talk from the notification stopped after a minute");
 }
 
+function test_control_loss_during_talk(): test.TestOutcome {
+  let s = run_nodes(phones([key_of(2)], [key_of(1)]), Network { loss: 0i64, delay: 5i64, jitter: 0i64 }, [], 8000i64);
+  let (first, _) = take(s.nodes, 0);
+  let a = node.press(first, 8000i64);
+  let b = node.transport_lost(a, addr(2).ip, 8010i64);
+  let talking = b.capture && session.transmitting(b.sess);
+  let c = node.transport_lost(b, addr(1).ip, 8020i64);
+  return test.assert_eq(talking.to_string() + " " + node.reconnecting(c).to_string() + " " + c.capture.to_string(), "true true false");
+}
+
 function main(): i32 {
   let r = test.new("walkie nodes");
   r = r.it("two nodes talk on a clean network", test_clean_network);
@@ -410,5 +420,6 @@ function main(): i32 {
   r = r.it("a peer that goes silent while pairing ends the search", test_a_peer_that_goes_silent_while_pairing);
   r = r.it("a spoofed handshake does not end the pairing", test_spoofed_handshake_does_not_end_pairing);
   r = r.it("a talk from the notification stops by itself", test_a_talk_from_the_notification_stops_by_itself);
+  r = r.it("only losing the active peer stops capture and starts reconnection", test_control_loss_during_talk);
   return r.finish();
 }

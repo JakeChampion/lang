@@ -190,7 +190,7 @@ function expr_at(e: ast.Expr, s: Scope): (ast.Expr, Scope, boolean) {
       if (symbol == i.name) {
         return (e, s, false);
       }
-      return (ast.ExprIdent { ...i, name: symbol }, s, true);
+      return (ast.ExprIdent(ast.ExprIdent { ...i, name: symbol }), s, true);
     },
     ast.ExprLambda(lm) => {
       let captures: ast.TypedBinding[] = [];
@@ -199,7 +199,7 @@ function expr_at(e: ast.Expr, s: Scope): (ast.Expr, Scope, boolean) {
       }
       let (ps, inner) = params(lm.params, s, lm.line, lm.col);
       let (bs, tail) = body(lm.body, inner);
-      return (ast.ExprLambda { ...lm, params: ps, body: bs, captures: captures }, leave(tail, s), true);
+      return (ast.ExprLambda(ast.ExprLambda { ...lm, params: ps, body: bs, captures: captures }), leave(tail, s), true);
     },
     _ => {
       return (e, s, false);

@@ -1142,7 +1142,7 @@ function environment_read(ix: ast.ExprIndex, container: i32, s: State): Value {
 
 // The prelude of a `once` body: `__env_take(__env, k)` owns capture k.
 function environment_take(c: ast.ExprCall, s: State): Value {
-  if (!takes_env_slot(c, env_slot_of(c))) {
+  if (!takes_env_slot(ast.ExprCall(c), env_slot_of(c))) {
     return refused(s, "environment take");
   }
   let env = expr(c.args[0], s, typeinfo.unchecked());
@@ -3088,8 +3088,8 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
   if (fa.field == "insert" || fa.field == "set") {
     if (ssasem.is_map(expected)) {
       want = expected;
-    } else if (ssasem.is_map(checked(c, s))) {
-      want = checked(c, s);
+    } else if (ssasem.is_map(checked(ast.ExprCall(c), s))) {
+      want = checked(ast.ExprCall(c), s);
     }
   }
   let produced = expr(fa.obj, s, want);
@@ -3191,7 +3191,7 @@ function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
   let traits = parser.dyn_trait_set(typeinfo.spelling(receiver));
   let arms = dyn_arms(s.funcs, s.impls, fa.field, traits);
   if (arms.len() == 0 && !any_implementer(s.impls, traits)) {
-    let ty = checked(c, s);
+    let ty = checked(ast.ExprCall(c), s);
     if (statement) {
       ty = typeinfo.t_void();
     }
@@ -5176,7 +5176,7 @@ function bind_scalar_pattern(a: ast.MatchArm, scrut: i32, s: State): State {
   let whole = s.values[scrut];
   s = State { ...s, scope: checker.arm_scope(a, s.scope, whole) };
   for name in cells {
-    let init: ast.Expr = ast.ExprIdent { name: name, line: a.line, col: a.col, ty: "", builtin: false };
+    let init: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: name, line: a.line, col: a.col, ty: "", builtin: false });
     s = stmt(capturebox.cell_decl(name, typeinfo.spelling(whole), init, a.line, a.col), s);
   }
   return s;

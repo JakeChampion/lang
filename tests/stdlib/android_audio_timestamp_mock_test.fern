@@ -72,6 +72,26 @@ function pending(ptr: usize, written: i64, read: i64, expected: Option[i64]): bo
   return stereo == expected && calls() == wanted_calls;
 }
 
+function routed_devices(): boolean {
+  for ptr in [0 as usize, 123 as usize] {
+    let s = audio.Stream { ptr: ptr, rate: 48000 };
+    let music = audio.Music { ptr: ptr, rate: 48000, channels: 2 };
+    for m in [0, 1, 2] {
+      let expected = if (ptr != 0 as usize && m == 0) { Some(42) } else { None };
+      let wanted_calls = if (ptr == 0 as usize) { 0 } else { 1 };
+      mode(m);
+      if (s.device_id() != expected || calls() != wanted_calls) {
+        return false;
+      }
+      mode(m);
+      if (music.device_id() != expected || calls() != wanted_calls) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 function format_readings(): boolean {
   for m in [11, 12, 13] {
     for ptr in [0 as usize, 123 as usize] {
@@ -97,6 +117,9 @@ function format_readings(): boolean {
 }
 
 function main(): i32 {
+  if (!routed_devices()) {
+    return 91;
+  }
   if (!format_readings()) {
     return 90;
   }

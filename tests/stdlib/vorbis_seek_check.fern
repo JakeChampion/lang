@@ -60,6 +60,19 @@ pub function complete(encoded: [u8], formats: [u8], expected: [u8], index: seek.
   return Ok(());
 }
 
+// Crossing an empty link still checks its setup and packet payloads.
+function pending_limit(links: [seek.Link], link: i32, position: i64): i32 {
+  let limit = 8;
+  if (position == links[link].frames) {
+    let i = link + 1;
+    while (i < links.len() && links[i].frames == 0i64) {
+      limit += 2 + links[i].packets;
+      i += 1;
+    }
+  }
+  return limit;
+}
+
 pub function positions(encoded: [u8], formats: [u8], expected: [u8], index: seek.Index): Result[void, string] {
   let state = seek.cursor(index);
   let links = index.links();
@@ -74,13 +87,14 @@ pub function positions(encoded: [u8], formats: [u8], expected: [u8], index: seek
       let position = target;
       let outputs = 0;
       let pending = 0;
+      let limit = pending_limit(links, current, position);
       while (outputs < 2) {
         let (next, event) = match (state.step(encoded)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
         state = next;
         match (event) {
           seek.Pending => {
             pending += 1;
-            if (pending > 8) {
+            if (pending > limit) {
               return Err("seek preroll or setup work is unbounded");
             }
           },
@@ -95,6 +109,8 @@ pub function positions(encoded: [u8], formats: [u8], expected: [u8], index: seek
             audio(value, formats, expected, current, position, links[current].initial_granule)?;
             position += value.frames as i64;
             outputs += 1;
+            pending = 0;
+            limit = pending_limit(links, current, position);
           },
           seek.Finished => {
             while (current < links.len() && position == links[current].frames) {

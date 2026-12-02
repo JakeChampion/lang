@@ -206,10 +206,23 @@ function wide_line(h: usize, buf: u8[], lo: i32, hi: i32, ends: i32[], stops: ta
   flush_blanks(h, buf, start, pending, pending > 1 && at_stop);
 }
 
+function emit_spaces(o: io_buffered.BufWriter, count: u64): io_buffered.BufWriter {
+  let spaces = "                                                                ";
+  let h = o.handle();
+  while (count > 0u64) {
+    let take = if (count < spaces.len() as u64) { count as i32 } else { spaces.len() };
+    buf_push_range(h, spaces, 0, take);
+    count -= take as u64;
+    if (buf_len(h) >= block_size()) {
+      o = gnu.flush(o);
+    }
+  }
+  return o;
+}
+
 function run(files: string[], stops: tabs.Tabs, convert_all: boolean): i32 {
   let o = gnu.out_with(block_size());
   let h = o.handle();
-  let pad = "        ";
   let ok = true;
   let step = stops.size;
   let wide = locale.wide();
@@ -235,6 +248,12 @@ function run(files: string[], stops: tabs.Tabs, convert_all: boolean): i32 {
   let pos = 0;
   let carry = 0 as usize;
   let final = false;
+  let column = 0u64;
+  let idx = 0;
+  let convert = true;
+  let pending = 0u64;
+  let held = false;
+  let after_nb = false;
 
   while (true) {
     if (pos >= chunk.len()) {
@@ -322,7 +341,7 @@ function run(files: string[], stops: tabs.Tabs, convert_all: boolean): i32 {
 
     let j = __memchr_bytes(chunk, 10, pos);
     if (j < 0) {
-      if (!final) {
+      if (wide && !final) {
         if (carry == 0 as usize) {
           carry = buf_new(chunk.len() - pos);
         }
@@ -350,17 +369,12 @@ function run(files: string[], stops: tabs.Tabs, convert_all: boolean): i32 {
     if (wide) {
       wide_line(h, buf, lo, hi, file_ends, stops, convert_all, classes);
       file_ends = [];
-    } else if (!convert_all && lead != 32 && lead != 9) {
+    } else if (!convert || pending == 0u64 && !convert_all && lead != 32 && lead != 9) {
+      convert = false;
       buf_push_bytes_range(h, buf, lo, hi);
     } else {
       let end = hi;
       let p = lo;
-      let column = 0 as u64;
-      let idx = 0;
-      let convert = true;
-      let pending = 0;
-      let held = false;
-      let after_nb = false;
       while (p < end) {
         let c = buf[p] as i32;
         if (convert && (c == 32 || c == 9)) {
@@ -374,10 +388,7 @@ function run(files: string[], stops: tabs.Tabs, convert_all: boolean): i32 {
           }
           if (target == 0 as u64) {
             convert = false;
-            while (pad.len() < pending) {
-              pad += "                                ";
-            }
-            buf_push_range(h, pad, 0, pending);
+            o = emit_spaces(o, pending);
             pending = 0;
             held = false;
             buf_push_bytes_range(h, buf, p, end);
@@ -410,11 +421,10 @@ function run(files: string[], stops: tabs.Tabs, convert_all: boolean): i32 {
             p += 1;
           }
         } else {
-          while (pad.len() < pending) {
-            pad += "                                ";
+          if (pending > 0u64) {
+            o = emit_spaces(o, pending);
+            pending = 0;
           }
-          buf_push_range(h, pad, 0, pending);
-          pending = 0;
           held = false;
           if (!convert) {
             buf_push_bytes_range(h, buf, p, end);
@@ -448,16 +458,20 @@ function run(files: string[], stops: tabs.Tabs, convert_all: boolean): i32 {
           }
         }
       }
-      while (pad.len() < pending) {
-        pad += "                                ";
-      }
-      buf_push_range(h, pad, 0, pending);
+    }
+    if (!wide && buf[hi - 1] == 10u8) {
+      column = 0u64;
+      idx = 0;
+      convert = true;
+      held = false;
+      after_nb = false;
     }
     if (buf_len(h) >= block_size()) {
       o = gnu.flush(o);
     }
   }
 
+  o = emit_spaces(o, pending);
   gnu.finish(o);
   if (!ok) {
     return 1;

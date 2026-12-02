@@ -1,3 +1,4 @@
+import "std/option";
 import "std/string";
 import "std/utf8";
 import "std/array";
@@ -5,6 +6,7 @@ import "std/io";
 import "std/io_buffered";
 import "std/errno";
 import "std/u64";
+import "./locale";
 
 pub function push_signed_decimal(h: usize, n: i64): void {
   if (n < 0 as i64) {
@@ -32,12 +34,25 @@ pub function decimal_len(n: u64): i32 {
   return d;
 }
 
-pub function prog(): string {
+function invocation_name(): string {
   let argv = args();
   if (argv.len() == 0) {
     return "";
   }
   return argv[0];
+}
+
+// gnulib set_program_name hides the temporary executable created by libtool.
+pub function prog(): string {
+  let name = invocation_name();
+  let Some(slash) = name.last_index_of("/") else {
+    return name;
+  };
+  if (slash < 6 || slice_unchecked(name, slash - 6, slash + 1) != "/.libs/") {
+    return name;
+  }
+  let base = slice_unchecked(name, slash + 1, name.len());
+  return base.strip_prefix("lt-").unwrap_or(base);
 }
 
 pub function version(): string {
@@ -769,12 +784,18 @@ pub function quote_bytes(bytes: u8[]): string {
   return text;
 }
 
+function filename_print(s: string): locale.Class {
+  return if (s.is_ascii_only()) { locale.no_class() } else { locale.prints() };
+}
+
 pub function quotea(s: string): string {
-  return shell_quote(s, false, true, "", [], false);
+  let cls = filename_print(s);
+  return shell_quote(s, false, true, "", cls.ranges, false, cls.glibc);
 }
 
 pub function quotef(s: string): string {
-  return shell_quote(s, true, true, ":", [], false);
+  let cls = filename_print(s);
+  return shell_quote(s, true, true, ":", cls.ranges, false, cls.glibc);
 }
 
 pub function quoting_style_names(): string[] {
@@ -818,7 +839,7 @@ pub function quote_style_with(s: string, style: i32, extra: string, printable: [
     return s;
   }
   if (style < 5) {
-    return shell_quote(s, style == 1 || style == 3, style >= 3, extra, printable, false);
+    return shell_quote(s, style == 1 || style == 3, style >= 3, extra, printable, false, []);
   }
   if (style == 5) {
     return c_quote(s, 34, false, extra, printable);
@@ -839,7 +860,7 @@ pub function quote_style_with(s: string, style: i32, extra: string, printable: [
 // of the print class of a UTF-8 locale, and is empty in other locales. A
 // character of that class is not an escape.
 pub function quote_shell_findutils(s: string, style: i32, printable: [i32]): string {
-  return shell_quote(s, style == 1 || style == 3, style >= 3, "", printable, true);
+  return shell_quote(s, style == 1 || style == 3, style >= 3, "", printable, true, []);
 }
 
 // The byte count of the printable multibyte character at `i`, or 0.
@@ -850,6 +871,20 @@ function printable_at(s: string, i: i32, printable: [i32]): i32 {
   if let Some((cp, width)) = utf8.decode_at(s, i) {
     if (in_class_ranges(cp, printable)) {
       return width;
+    }
+  }
+  return 0;
+}
+
+function shell_printable_at(s: string, i: i32, printable: [i32], table: u8[]): i32 {
+  if (table.len() == 0) {
+    return printable_at(s, i, printable);
+  }
+  if (s[i] >= 128u8) {
+    if let Some((cp, width)) = utf8.decode_at(s, i) {
+      if (locale.glibc_class_member(table, cp)) {
+        return width;
+      }
     }
   }
   return 0;
@@ -970,7 +1005,7 @@ function shell_special(b: i32, leading: boolean): boolean {
   return b == 32 || b == 39 || b == 34 || b == 92 || b == 36 || b == 42 || b == 59 || b == 61 || b == 33 || b == 63 || b == 91 || b == 40 || b == 41 || b == 38 || b == 124 || b == 60 || b == 62 || b == 96 || b == 94;
 }
 
-function shell_needs_quotes(s: string, escapes: boolean, extra: string, printable: [i32]): boolean {
+function shell_needs_quotes(s: string, escapes: boolean, extra: string, printable: [i32], table: u8[]): boolean {
   if (s.len() == 0) {
     return true;
   }
@@ -980,7 +1015,7 @@ function shell_needs_quotes(s: string, escapes: boolean, extra: string, printabl
   let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
-    let wide = printable_at(s, i, printable);
+    let wide = shell_printable_at(s, i, printable, table);
     if (wide > 0) {
       i += wide;
       continue;
@@ -1010,8 +1045,8 @@ function double_quote_unsafe(b: i32, leading: boolean): boolean {
 // `stale` selects the gnulib of findutils 4.9.0. It writes a string that has
 // a single quote in a second pass, and it does not clear the state of the
 // first pass before it.
-function shell_quote(s: string, elide: boolean, escapes: boolean, extra: string, printable: [i32], stale: boolean): string {
-  if (elide && !shell_needs_quotes(s, escapes, extra, printable)) {
+function shell_quote(s: string, elide: boolean, escapes: boolean, extra: string, printable: [i32], stale: boolean, table: u8[]): string {
+  if (elide && !shell_needs_quotes(s, escapes, extra, printable, table)) {
     return s;
   }
   let double_ok = true;
@@ -1019,7 +1054,7 @@ function shell_quote(s: string, elide: boolean, escapes: boolean, extra: string,
   let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
-    let wide = printable_at(s, i, printable);
+    let wide = shell_printable_at(s, i, printable, table);
     if (wide > 0) {
       i += wide;
       continue;
@@ -1035,9 +1070,9 @@ function shell_quote(s: string, elide: boolean, escapes: boolean, extra: string,
   if (has_quote && double_ok) {
     return "\"" + s + "\"";
   }
-  let (first, pending) = shell_pass(s, escapes, printable, false);
+  let (first, pending) = shell_pass(s, escapes, printable, false, table);
   if (stale && has_quote && pending) {
-    let (second, _) = shell_pass(s, escapes, printable, true);
+    let (second, _) = shell_pass(s, escapes, printable, true, table);
     return second;
   }
   return first;
@@ -1045,13 +1080,13 @@ function shell_quote(s: string, elide: boolean, escapes: boolean, extra: string,
 
 // One pass of gnulib over a string in single quotes. `pending` says that a
 // $'...' escape is open. The second value is that state at the end.
-function shell_pass(s: string, escapes: boolean, printable: [i32], pending0: boolean): (string, boolean) {
+function shell_pass(s: string, escapes: boolean, printable: [i32], pending0: boolean, table: u8[]): (string, boolean) {
   let pending = pending0;
   let bs: u8[] = [39 as u8];
   let i = 0;
   while (i < s.len()) {
     let b = s[i] as i32;
-    let wide = printable_at(s, i, printable);
+    let wide = shell_printable_at(s, i, printable, table);
     if (b == 39) {
       bs = bs.append(39 as u8).append(92 as u8).append(39 as u8).append(39 as u8);
       pending = false;
@@ -1522,7 +1557,7 @@ pub function (g: Getopt) fault_hint(line: string): Getopt {
 
 // GNU sed writes its whole usage after a bad option, not the hint.
 function die_fault(g: Getopt, msg: string): void {
-  error(msg);
+  eprint(invocation_name() + ": " + msg);
   if (g.hint.len() > 0) {
     eprint(g.hint);
   }

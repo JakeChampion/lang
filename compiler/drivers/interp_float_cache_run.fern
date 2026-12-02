@@ -15,7 +15,7 @@ function main(): i32 {
       }
       // Keep the parsed bits, but replace the text with a different value.
       let zero = if (number.is_float) { "0.0" } else { "0" };
-      let changed: ast.Expr = ast.ExprNumber { ...number, text: zero, raw: zero };
+      let changed: ast.Expr = ast.ExprNumber(ast.ExprNumber { ...number, text: zero, raw: zero });
       let probe = parser.Module { ...mod, top_stmts: [ast.StmtReturn(ast.StmtReturn { ...ret, value: changed })] };
       let expected = number.bits;
       for i in 0..16 {
