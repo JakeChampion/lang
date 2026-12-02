@@ -50,8 +50,10 @@ def main():
     parser.add_argument('--channels', type=int, choices=[1, 2], default=2)
     parser.add_argument('--timing', choices=['decode', 'checksum'], default='decode')
     args = parser.parse_args()
-    assert args.rounds > 0 and args.trials >= 3
-    assert platform.system() == 'Linux', 'peak RSS uses Linux /proc'
+    if args.rounds < 1 or args.trials < 3:
+        parser.error('use positive rounds and at least three trials')
+    if platform.system() != 'Linux':
+        parser.error('peak RSS uses Linux /proc')
     target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux'}[platform.machine()]
     work = args.output.resolve()
     work.mkdir(parents=True, exist_ok=True)
@@ -61,8 +63,10 @@ def main():
     if args.reference_dir:
         for name, expected in [('minimp3.h', vectors.tables.SHA), ('minimp3_ex.h', vectors.EX_SHA)]:
             header = args.reference_dir / name
-            assert sha(header) == expected, name
-            (work / name).write_bytes(header.read_bytes())
+            contents = header.read_bytes()
+            if hashlib.sha256(contents).hexdigest() != expected:
+                raise ValueError(f'{name}: reference header hash mismatch')
+            (work / name).write_bytes(contents)
     else:
         vectors.reference(work)
     data = vectors.encoded(work, args.sample_rate, args.channels,
@@ -71,7 +75,8 @@ def main():
     frame_samples = []
     for at, _, rate, channels in vectors.frame_offsets(data):
         frame_samples.append((1152 if rate >= 32000 else 576) * channels)
-        assert free[at + 1] & 1, 'the matched input must have no CRC'
+        if not free[at + 1] & 1:
+            raise ValueError('the matched input must have no CRC')
         free[at + 2] &= 15
     inputs = {'indexed': work / 'indexed.mp3', 'free': work / 'free.mp3'}
     inputs['indexed'].write_bytes(data)
@@ -111,26 +116,32 @@ def main():
                                process_cpu_seconds=after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime)
                 digest = sha(pcm)
                 key = f'{name}-{kind}-{mode}'
-                assert pcm_hashes.setdefault(key, digest) == digest
+                if pcm_hashes.setdefault(key, digest) != digest:
+                    raise ValueError(f'{key} trial {trial}: PCM changed between trials')
                 rows.append(metrics)
                 print(json.dumps(metrics), flush=True)
     comparisons = []
     for simd in [False, True]:
         for mode in ['whole', 'frames']:
-            assert len({(row['checksum'], row['samples']) for row in rows
-                        if (row['name'] == 'simd') == simd and row['mode'] == mode}) == 1
+            measured = {(row['checksum'], row['samples']) for row in rows
+                        if (row['name'] == 'simd') == simd and row['mode'] == mode}
+            if len(measured) != 1:
+                raise ValueError(f'{mode} simd={simd}: timed checksums or sample counts disagree')
     reference = (work / 'scalar-indexed-whole.f32').read_bytes()
     expected = struct.unpack('<' + 'f' * (len(reference) // 4), reference)
     metrics_cache = {}
     for key, digest in pcm_hashes.items():
         raw = (work / (key + '.f32')).read_bytes()
-        assert len(raw) == len(reference), key
+        if len(raw) != len(reference):
+            raise ValueError(f'{key}: PCM length differs from reference')
         values = struct.unpack('<' + 'f' * (len(raw) // 4), raw)
-        assert all(map(math.isfinite, values)), key
+        if not all(map(math.isfinite, values)):
+            raise ValueError(f'{key}: nonfinite PCM sample')
         error = max(abs(a - b) for a, b in zip(values, expected))
-        assert error < 0.00002, (key, error)
-        if not key.startswith('simd-'):
-            assert raw == reference, key
+        if error >= 0.00002:
+            raise ValueError(f'{key}: maximum PCM error {error} exceeds tolerance')
+        if not key.startswith('simd-') and raw != reference:
+            raise ValueError(f'{key}: PCM differs from scalar reference')
         group = [row for row in rows if key == f"{row['name']}-{row['input']}-{row['mode']}"]
         mode = group[0]['mode']
         cache_key = (digest, mode if args.timing == 'decode' else 'all')
