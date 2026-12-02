@@ -13183,6 +13183,10 @@ function nested_binder_diags(p: ast.Pattern, t: typeinfo.Type, s: Scope, line: i
   if (pv.type_name.len() == 0 && pv.tup_kinds.len() > 0) {
     return tuple_binder_diags(pv.tup_kinds, pv.tup_binds, pv.tup_pats, s, t, line, col);
   }
+  // A variant with a tuple payload, as in `Ok((a, b))`, holds the elements of the tuple.
+  if (pv.tup_kinds.len() > 0) {
+    return tuple_binder_diags(pv.tup_kinds, pv.tup_binds, pv.tup_pats, s, variant_pattern_payload_type(s, pv.type_name, t, 0), line, col);
+  }
   if let typeinfo.TypeStruct(st) = t {
     if (parser.is_record_pattern(pv) && pv.type_name == st.name) {
       return record_binder_diags(pv, st, s, line, col);
@@ -13210,10 +13214,9 @@ function tuple_binder_diags(kinds: i32[], binds: string[], pats: ast.Pattern[], 
         out = out.append(payloadless_binder_diag(nm, u.name, "a tuple element", line, col));
       }
     }
-    if (kinds[i] == 4 && i < pats.len()) {
-      if let ast.PatVariant(inner) = pats[i] {
-        out = util.append_diags(out, tuple_binder_diags(inner.tup_kinds, inner.tup_binds, inner.tup_pats, s, tt.elements[i], line, col));
-      }
+    // A nested tuple is kind 4, and a variant pattern is kind 3.
+    if ((kinds[i] == 4 || kinds[i] == 3) && i < pats.len()) {
+      out = util.append_diags(out, nested_binder_diags(pats[i], tt.elements[i], s, line, col));
     }
     i += 1;
   }
@@ -17989,6 +17992,11 @@ function sugar_shape_diags(sg: ast.MatchSugar, t: typeinfo.Type, s: Scope): util
   let out: util.Diag[] = [];
   for arm in sg.arms {
     out = util.append_diags(out, cover_shape_diags(typed_pattern_cover(arm.pattern, t, s), t, s, arm.line, arm.col));
+    if let ast.PatVariant(pv) = arm.pattern {
+      if (pv.type_name.len() > 0 && pv.tup_kinds.len() > 0) {
+        out = util.append_diags(out, nested_binder_diags(arm.pattern, t, s, arm.line, arm.col));
+      }
+    }
   }
   for arm in sg.tup {
     if (!arm.is_wild) {
