@@ -1454,6 +1454,85 @@ function show_bisect(r: refs.Repo, p: RevParse, terms: string[], excludes: RefEx
   return p;
 }
 
+// Git can use an explicit worktree, the discovered checkout, or no worktree.
+function rev_worktree(r: refs.Repo): Result[string, string] {
+  let explicit = env("GIT_WORK_TREE");
+  let configured = r.config.get("core.worktree");
+  if (explicit.is_none() && r.config.flag("core.bare", false)) {
+    return Ok("");
+  }
+  if (explicit.is_some() || configured.is_some()) {
+    let name = explicit.unwrap_or(configured.unwrap_or(""));
+    if (name == "") {
+      return Err("The empty string is not a valid path");
+    }
+    let path = if (explicit.is_some() || name.starts_with("/")) { name } else { r.dir + "/" + name };
+    return match (canon.canonicalize(path, canon.missing(), false)) {
+      Ok(top) => Ok(top),
+      Err(_) => Err("unable to resolve work tree: " + path),
+    };
+  }
+  if (env("GIT_DIR").is_some()) {
+    if let Some(value) = env("GIT_IMPLICIT_WORK_TREE") {
+      let flag = config.Entry { name: "", value: value, line: 0, bare: false }.maybe_bool();
+      if (flag < 0) {
+        return Err("bad boolean environment value '" + value + "' for 'GIT_IMPLICIT_WORK_TREE'");
+      }
+      if (flag == 0) {
+        return Ok("");
+      }
+    }
+  }
+  return Ok(r.top);
+}
+
+function inside_repo_path(cwd: string, path: string): boolean {
+  return path != "" && (cwd == path || path == "/" || cwd.starts_with(path + "/"));
+}
+
+function show_worktree_path(r: refs.Repo, option: string): i32 {
+  let top = match (rev_worktree(r)) {
+    Ok(path) => path,
+    Err(message) => { return fatal(message); },
+  };
+  if (option == "--is-bare-repository") {
+    put_line(if (top == "" && r.config.flag("core.bare", true)) { "true" } else { "false" });
+    return 0;
+  }
+  let Ok(cwd) = canon.current_dir() else {
+    return fatal("unable to read current working directory");
+  };
+  let inside = inside_repo_path(cwd, top);
+  if (option == "--is-inside-work-tree") {
+    put_line(if (inside) { "true" } else { "false" });
+  } else if (option == "--is-inside-git-dir") {
+    let Ok(dir) = canon.canonicalize(r.dir, canon.existing(), false) else {
+      return fatal("could not resolve Git directory: " + r.dir);
+    };
+    // Repository setup moves to the worktree root when invoked from inside it.
+    put_line(if (inside_repo_path(if (inside) { top } else { cwd }, dir)) { "true" } else { "false" });
+  } else if (!inside) {
+    if (option == "--show-prefix" || top != "") {
+      put_line(if (option == "--show-prefix") { "" } else { top });
+    }
+  } else {
+    let start = if (top == "/") { 1 } else { top.len() + 1 };
+    let prefix = if (cwd == top) { "" } else { objects.part(cwd, start, cwd.len()) + "/" };
+    if (option == "--show-prefix") {
+      put_line(prefix);
+    } else {
+      let depth = 0;
+      for byte in prefix {
+        if (byte == b'/') {
+          depth += 1;
+        }
+      }
+      put_line("../".repeat(depth));
+    }
+  }
+  return 0;
+}
+
 function rev_parse(argv: string[]): i32 {
   if (argv.len() > 0 && argv[0] == "--sq-quote") {
     sq_quote(argv);
@@ -1616,6 +1695,11 @@ function rev_parse(argv: string[]): i32 {
           return fatal(shallow.error);
         }
         put_line(if (shallow.present) { "true" } else { "false" });
+      } else if (x == "--show-prefix" || x == "--show-cdup" || x == "--is-bare-repository" || x == "--is-inside-git-dir" || x == "--is-inside-work-tree") {
+        let code = show_worktree_path(r, x);
+        if (code != 0) {
+          return code;
+        }
       } else if (x == "--show-ref-format") {
         put_line(r.config.get("extensions.refstorage").unwrap_or("files"));
       } else if (x == "--show-object-format" || x.starts_with("--show-object-format=")) {
