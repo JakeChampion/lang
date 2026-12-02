@@ -283,6 +283,26 @@ function data_padding(): test.TestOutcome {
   return test.pass();
 }
 
+function partial_frames(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  for channels in [1, 2] {
+    let Ok(file) = wav.encode(if (channels == 1) { [1] } else { [1, 2] }, pcm.Format { sample_rate: 8000, channels: channels, bits_per_sample: 24 }, limits) else {
+      return test.fail("encode PCM frame");
+    };
+    let stride = channels * 3;
+    for count in 1..stride {
+      let data = file[44:44 + count];
+      let malformed = riff(join(join([], file[12:36]), chunk("data", data)));
+      for n in 44..malformed.len() + 1 {
+        if let Err(pcm.Header) = wav.inspect_start(malformed[0:n], malformed.len() as i64, limits) {} else {
+          return test.fail("partial PCM frame accepted");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let runner = test.new("WAVE float headers, payloads, and reusable ranges");
   runner = runner.it("ordinary/extensible float bits, suffixes, and live aliases", samples);
@@ -294,5 +314,6 @@ function main(): i32 {
   runner = runner.it("every-byte mutations remain bounded", mutations);
   runner = runner.it("the start of a file gives its layout, and a part gives its samples", starts);
   runner = runner.it("odd final data requires a pad byte even for a partial head", data_padding);
+  runner = runner.it("prefixes reject data ending inside a PCM frame", partial_frames);
   return runner.finish();
 }

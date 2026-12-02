@@ -112,7 +112,12 @@ pub function inspect_start(head: [u8], size: i64, limits: pcm.Limits): Result[La
   if (size < head.len() as i64 || size > 2147483647i64) {
     return Err(pcm.Header);
   }
-  return layout(head, size, limits);
+  let found = layout(head, size, limits)?;
+  let stride = found.format.channels * (found.format.storage_bits / 8);
+  if (found.data_bytes % stride != 0) {
+    return Err(pcm.Header);
+  }
+  return Ok(found);
 }
 
 // The layout of a file of `size` bytes whose start is `input`. When the
