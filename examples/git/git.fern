@@ -161,12 +161,39 @@ const HASH_USAGE: string = "usage: git hash-object [-t <type>] [-w] [--path=<fil
 
 struct HashArgs { write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
 
+// Resolve the stdin and literally option families before parsing their values.
+function hash_input_option(arg: string): Result[string, i32] {
+  let end = arg.index_of("=").unwrap_or(arg.len());
+  let name = objects.part(arg, 0, end);
+  let prefix = if (name.starts_with("--no-")) { "--no-" } else { "--" };
+  let word = objects.part(name, prefix.len(), end);
+  if (word != "") {
+    if ("stdin".starts_with(word) && word != "stdin") {
+      eprint("error: ambiguous option: " + switch_text(objects.part(arg, 2, arg.len())) + " (could be " + prefix + "stdin or " + prefix + "stdin-paths)");
+      eprint(HASH_USAGE);
+      return Err(129);
+    }
+    for option in ["stdin", "stdin-paths", "literally"] {
+      if (option.starts_with(word)) {
+        return Ok(prefix + option + objects.part(arg, end, arg.len()));
+      }
+    }
+  }
+  return Ok(arg);
+}
+
 function hash_args(argv: string[]): Result[HashArgs, i32] {
   let a = HashArgs { write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [] };
   let i = 0;
   let flags = true;
   while (i < argv.len()) {
     let x = argv[i];
+    if (flags && x.starts_with("--")) {
+      x = match (hash_input_option(x)) {
+        Ok(option) => option,
+        Err(status) => { return Err(status); },
+      };
+    }
     if (flags && (x == "--" || x == "--end-of-options")) {
       flags = false;
     } else if (flags && (x == "--help-all" || x == "--help" && i > 0)) {
