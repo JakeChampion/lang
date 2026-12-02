@@ -2203,6 +2203,10 @@ function ls_mode_compatible(previous: string, next: string): boolean {
 }
 
 function ls_tree(argv: string[]): i32 {
+  if (argv.len() == 1 && (argv[0] == "-h" || argv[0] == "--help-all")) {
+    put_line(LS_TREE_USAGE);
+    return 0;
+  }
   let (repo, status) = repo_or_fail();
   if (status != 0) {
     return status;
@@ -2219,12 +2223,18 @@ function ls_tree(argv: string[]): i32 {
   while (arg < argv.len()) {
     let x = argv[arg];
     arg += 1;
-    if (flags && x == "--") {
+    if (flags && (x == "--" || x == "--end-of-options")) {
       flags = false;
+    } else if (flags && (x == "--help-all" || x == "--help" && arg > 1)) {
+      put_line(LS_TREE_USAGE);
+      return 0;
     } else if (flags && x.starts_with("-") && x.len() > 1 && !x.starts_with("--")) {
       for i in 1..x.len() {
         let c = x[i];
-        if (c == b'r') {
+        if (c == b'h') {
+          put_line(LS_TREE_USAGE);
+          return 0;
+        } else if (c == b'r') {
           o = LsOpts { ...o, recurse: true };
         } else if (c == b't') {
           o = LsOpts { ...o, trees: true };
@@ -2271,7 +2281,7 @@ function ls_tree(argv: string[]): i32 {
       o = LsOpts { ...o, abbrev: store.short_length(r.store()) };
     } else if (flags && x == "--no-abbrev") {
       o = LsOpts { ...o, abbrev: 0 };
-    } else if (flags && (x.starts_with("--no-abbrev=") || x.starts_with("--full-name=") || x.starts_with("--no-full-name=") || x.starts_with("--full-tree=") || x.starts_with("--no-full-tree="))) {
+    } else if (flags && (x.starts_with("--long=") || x.starts_with("--object-only=") || x.starts_with("--name-only=") || x.starts_with("--name-status=") || x.starts_with("--no-abbrev=") || x.starts_with("--full-name=") || x.starts_with("--no-full-name=") || x.starts_with("--full-tree=") || x.starts_with("--no-full-tree="))) {
       eprint("error: option `" + objects.part(x, 2, x.index_of("=").unwrap_or(x.len())) + "' takes no value");
       return 129;
     } else if (flags && x.starts_with("--abbrev=")) {
