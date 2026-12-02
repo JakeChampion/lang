@@ -1338,46 +1338,81 @@ function show_bisect(r: refs.Repo, p: RevParse, terms: string[], excludes: RefEx
   return p;
 }
 
-// The worktree can be explicitly rooted somewhere other than the checkout
-// we discovered. Git prints that root for --show-cdup when cwd lies outside.
-function show_worktree_path(r: refs.Repo, upward: boolean): i32 {
+// Git can use an explicit worktree, the discovered checkout, or no worktree.
+function rev_worktree(r: refs.Repo): Result[string, string] {
+  let explicit = env("GIT_WORK_TREE");
   let configured = r.config.get("core.worktree");
-  let override = env("GIT_WORK_TREE");
-  let prefix = r.prefix;
-  if (override.is_some() || configured.is_some()) {
-    let name = override.unwrap_or(configured.unwrap_or(""));
-    if (name == "") {
-      return fatal("The empty string is not a valid path");
-    }
-    let path = if (override.is_some() || name.starts_with("/")) { name } else { r.dir + "/" + name };
-    let Ok(top) = canon.canonicalize(path, canon.missing(), false) else {
-      return fatal("unable to resolve work tree: " + path);
-    };
-    let Ok(cwd) = canon.current_dir() else {
-      return fatal("unable to read current working directory");
-    };
-    let start = if (top == "/") { "/" } else { top + "/" };
-    if (cwd != top && !cwd.starts_with(start)) {
-      put_line(if (upward) { top } else { "" });
-      return 0;
-    }
-    prefix = if (cwd == top) { "" } else { objects.part(cwd, start.len(), cwd.len()) + "/" };
-  } else if (r.top == "" || r.config.flag("core.bare", false)) {
-    if (!upward) {
-      put_line("");
-    }
-    return 0;
+  if (explicit.is_none() && r.config.flag("core.bare", false)) {
+    return Ok("");
   }
-  if (upward) {
-    let depth = 0;
-    for byte in prefix {
-      if (byte == b'/') {
-        depth += 1;
+  if (explicit.is_some() || configured.is_some()) {
+    let name = explicit.unwrap_or(configured.unwrap_or(""));
+    if (name == "") {
+      return Err("The empty string is not a valid path");
+    }
+    let path = if (explicit.is_some() || name.starts_with("/")) { name } else { r.dir + "/" + name };
+    return match (canon.canonicalize(path, canon.missing(), false)) {
+      Ok(top) => Ok(top),
+      Err(_) => Err("unable to resolve work tree: " + path),
+    };
+  }
+  if (env("GIT_DIR").is_some()) {
+    if let Some(value) = env("GIT_IMPLICIT_WORK_TREE") {
+      let flag = config.Entry { name: "", value: value, line: 0, bare: false }.maybe_bool();
+      if (flag < 0) {
+        return Err("bad boolean environment value '" + value + "' for 'GIT_IMPLICIT_WORK_TREE'");
+      }
+      if (flag == 0) {
+        return Ok("");
       }
     }
-    put_line("../".repeat(depth));
+  }
+  return Ok(r.top);
+}
+
+function inside_repo_path(cwd: string, path: string): boolean {
+  return path != "" && (cwd == path || path == "/" || cwd.starts_with(path + "/"));
+}
+
+function show_worktree_path(r: refs.Repo, option: string): i32 {
+  let top = match (rev_worktree(r)) {
+    Ok(path) => path,
+    Err(message) => { return fatal(message); },
+  };
+  if (option == "--is-bare-repository") {
+    put_line(if (top == "" && r.config.flag("core.bare", true)) { "true" } else { "false" });
+    return 0;
+  }
+  let Ok(cwd) = canon.current_dir() else {
+    return fatal("unable to read current working directory");
+  };
+  let inside = inside_repo_path(cwd, top);
+  if (option == "--is-inside-work-tree") {
+    put_line(if (inside) { "true" } else { "false" });
+  } else if (option == "--is-inside-git-dir") {
+    let Ok(dir) = canon.canonicalize(r.dir, canon.existing(), false) else {
+      return fatal("could not resolve Git directory: " + r.dir);
+    };
+    // Repository setup moves to the worktree root when invoked from inside it.
+    put_line(if (inside_repo_path(if (inside) { top } else { cwd }, dir)) { "true" } else { "false" });
+  } else if (!inside) {
+    if (option == "--show-prefix" || top != "") {
+      put_line(if (option == "--show-prefix") { "" } else { top });
+    }
   } else {
-    put_line(prefix);
+    let start = if (top == "/") { 1 } else { top.len() + 1 };
+    let prefix = if (cwd == top) { "" } else { objects.part(cwd, start, cwd.len()) + "/" };
+    if (option == "--show-prefix") {
+      put_line(prefix);
+    } else {
+      let depth = 0;
+      for byte in prefix {
+        if (byte == b'/') {
+          depth += 1;
+        }
+      }
+      put_line("../".repeat(depth));
+    }
   }
   return 0;
 }
@@ -1544,8 +1579,8 @@ function rev_parse(argv: string[]): i32 {
           return fatal(shallow.error);
         }
         put_line(if (shallow.present) { "true" } else { "false" });
-      } else if (x == "--show-prefix" || x == "--show-cdup") {
-        let code = show_worktree_path(r, x == "--show-cdup");
+      } else if (x == "--show-prefix" || x == "--show-cdup" || x == "--is-bare-repository" || x == "--is-inside-git-dir" || x == "--is-inside-work-tree") {
+        let code = show_worktree_path(r, x);
         if (code != 0) {
           return code;
         }
