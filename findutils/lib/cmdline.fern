@@ -352,7 +352,7 @@ function child(argv: string[], dir: string, stdin_mode: i32, envp: string[], ew:
   }
   if (dir.len() > 0) {
     if let Err(e) = chdir(dir) {
-      ew.write(errno.of(e).to_string());
+      gnu.error("Failed to change directory: " + gnu.io_error_text(e));
       exit(1);
     }
   }

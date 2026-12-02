@@ -38,6 +38,10 @@ func findCases(t *testing.T) []invocation {
 				args: []string{"-maxdepth", operand}, dir: shared, env: []string{"LC_ALL=" + locale}})
 		}
 	}
+	for _, locale := range []string{"C", "C.UTF-8"} {
+		cases = append(cases, invocation{name: "find -exec + quotes " + locale,
+			args: []string{"-exec", "x{}y", "+"}, dir: shared, env: []string{"LC_ALL=" + locale}})
+	}
 	cases = append(cases, findFoldedNameCases(t)...)
 	cases = append(cases, findLines(shared, findTestLines)...)
 	cases = append(cases, findLines(shared, findPrintfLines)...)
@@ -55,6 +59,7 @@ func findCases(t *testing.T) []invocation {
 	cases = append(cases,
 		invocation{name: "find files0 empty between paths", args: []string{"-files0-from", "-", "-maxdepth", "0"}, stdin: "old\x00\x00small", dir: shared},
 		invocation{name: "find files0 quit before empty", args: []string{"-files0-from", "-", "-print", "-quit"}, stdin: "small\x00\x00", dir: shared},
+		invocation{name: "find files0 empty skips the exec batch", args: []string{"-files0-from", "-", "-maxdepth", "0", "-exec", "echo", "{}", "+"}, stdin: "old\x00\x00", dir: shared},
 		invocation{name: "find files0 conflicts with okdir", args: []string{"-files0-from", "-", "-okdir", "echo", ";", "-print"}, dir: shared},
 	)
 	cases = append(cases, findChangeCases()...)
@@ -491,6 +496,10 @@ var findTestLines = []string{
 	`-name small -quit`,
 	`-print -quit`,
 	`-name mid -print -quit -print`,
+	`-maxdepth 1 -true -o -quit`,
+	`-maxdepth 1 ! -name 's*' -o -quit`,
+	`'(' -name sub -o -quit ')'`,
+	`-D tree -maxdepth 0 -quit`,
 	`-maxdepth 0`,
 	`-maxdepth 1`,
 	`-maxdepth 2 -mindepth 2`,
@@ -687,6 +696,9 @@ var findSymlinkLines = []string{
 	`-L -newer lsmall`,
 	`-H -samefile lsmall lsmall small hardlink`,
 	`-L -lname '*' -printf '%p %l\n'`,
+	`-L -maxdepth 1 -printf '%p|%l\n'`,
+	`-H lsub lsmall dangling sub/up -maxdepth 0 -printf '%p|%l\n'`,
+	`-L -maxdepth 1 '(' -name 'l*' -o -name dangling ')' -printf '%p %Z\n'`,
 }
 
 var findExecLines = []string{
@@ -948,6 +960,12 @@ var findStartLines = []string{
 	`nosuch`,
 	`. nosuch`,
 	`nosuch sub -maxdepth 0`,
+	`'' . -maxdepth 0`,
+	`'' . -maxdepth 1 -name 's*' -exec echo '{}' +`,
+	`sub '' . -maxdepth 1 -name 's*' -execdir echo '{}' +`,
+	`'' . -maxdepth 0 -exec echo '{}' + -quit`,
+	`'' . -maxdepth 0 -exec echo '{}' + -name x -quit`,
+	`'' . -maxdepth 0 -execdir echo '{}' ';'`,
 	`small/`,
 	`''`,
 	`')' -print`,
@@ -1039,6 +1057,14 @@ var findDebugLines = []string{
 	`-D search -maxdepth 1`,
 	`-D search,stat -maxdepth 1 -type f`,
 	`-D stat -maxdepth 1 -size +0`,
+	`-D stat -maxdepth 0 -samefile lsmall`,
+	`-D stat -L -maxdepth 1 -name dangling -printf '%p %Z\n'`,
+	`-D stat -maxdepth 0 -samefile small`,
+	`-D stat -L -maxdepth 0 -samefile dangling`,
+	`-D stat -H -maxdepth 0 -samefile lsub`,
+	`-D search '' sub -maxdepth 0`,
+	`-D rates '' . -maxdepth 0 -false`,
+	`-D rates '' . -maxdepth 0 -quit`,
 	`-D search sub -maxdepth 2`,
 	`-D search sub -depth -mindepth 1 -maxdepth 2`,
 	`-D search,stat sub -name deep -prune -o -size +0`,
@@ -1063,6 +1089,8 @@ var findDebugLines = []string{
 	`unsearchable -size +0 -o -name f`,
 	`-O3 unsearchable -empty -o -type f`,
 	`unsearchable -empty , -name x`,
+	`unsearchable -size +0 , -type f,d -printf '%p\n'`,
+	`unsearchable -size +0 -o -xtype f -printf '%p %y\n'`,
 	`unsearchable -prune -name x`,
 	`-depth unsearchable -prune -name x`,
 }
@@ -1088,6 +1116,13 @@ func findMaskedCases(dir string) []invocation {
 		`-D exec sub/b.h sub/deep -name b.h -execdir echo '{}' + -o -name est.c -exec echo est ';'`,
 		`-D exec sub -name a.c -exec nosuchcmd ';' -exec nosuchcmd '{}' +`,
 		`-D exec,rates sub -name '*.c' -exec echo X '{}' + -o -name b.h -exec true ';'`,
+		// -execdir stops find in a directory without search permission:
+		// at the open of the directory, or at the change into it.
+		`-D exec unsearchable -execdir echo '{}' ';'`,
+		`-D exec unsearchable . -maxdepth 1 -execdir echo '{}' + -name 's*'`,
+		`-D exec -L unsearchable -execdir echo '{}' ';'`,
+		`-D exec -L unsearchable -execdir echo '{}' +`,
+		`-D exec -L unsearchable/f unsearchable -execdir echo '{}' +`,
 		`-D time -maxdepth 0`,
 		`-D opt -path './sub/*' -prune -a -prune , -writable -fstype nosuchfs -and -printf '%p %s\n' '(' -links 2 ')' -type l,f -or -mtime -1`,
 		`-D time,tree -maxdepth 0 -mtime 1 -mtime -1 -mtime +3 -mmin 5 -atime 0.5 -daystart -ctime 0`,
@@ -1193,6 +1228,12 @@ func findOutputCases(dir string) []invocation {
 		{name: "find empty POSIX mode suppresses terminal warnings", args: []string{".", "-name", "a/b", "-d"}, env: []string{"POSIXLY_CORRECT="}, ttyIn: true, dir: dir},
 		{name: "find warn on a terminal", args: []string{".", "-name", "x", "-maxdepth", "1"}, ttyIn: true, dir: dir},
 		{name: "find nowarn on a terminal", args: []string{".", "-nowarn", "-name", "x", "-maxdepth", "1"}, ttyIn: true, dir: dir},
+		{name: "find empty start to a full stdout", args: []string{"", ".", "-maxdepth", "0"}, stdout: stdoutFull, dir: dir},
+		{name: "find empty start -fprint to a full device", args: []string{"", ".", "-maxdepth", "0", "-fprint", "/dev/full"}, dir: dir},
+		{name: "find empty start -fprint to a full device and quit", args: []string{"", ".", "-maxdepth", "0", "-fprint", "/dev/full", "-quit"}, dir: dir},
+		{name: "find -fprint /dev/stdout to a full stdout", args: []string{"-maxdepth", "0", "-fprint", "/dev/stdout"}, stdout: stdoutFull, dir: dir},
+		{name: "find -print0 and -fprint /dev/stdout to a full stdout", args: []string{"-maxdepth", "0", "-print0", "-fprint", "/dev/stdout"}, stdout: stdoutFull, dir: dir},
+		{name: "find empty start -fprint /dev/stdout to a full stdout", args: []string{"", ".", "-maxdepth", "0", "-print0", "-fprint", "/dev/stdout"}, stdout: stdoutFull, dir: dir},
 		{name: "find to a closed stdout", args: []string{"-maxdepth", "0"}, stdout: stdoutClosed, dir: dir},
 		{name: "find -fls to a file", args: []string{dir, "-name", "k*", "-fls", "outl"}, artifacts: []string{"outl"}},
 		{name: "find -fprintf to a file", args: []string{dir, "-name", "*.c", "-fprintf", "outp", "%i %p\n", "-fprint0", "out0"}, artifacts: []string{"outp", "out0"}},
