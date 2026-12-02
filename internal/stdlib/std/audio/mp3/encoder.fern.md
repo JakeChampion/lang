@@ -3,6 +3,7 @@
 This module encodes normalized `f32` PCM as MPEG Layer III frames at a constant bitrate, with one or two channels.
 At 32000, 44100 and 48000 Hz it writes MPEG-1 frames of 1152 samples, at the 14 MPEG-1 bitrates from 32 to 320 kbit/s.
 At 16000, 22050 and 24000 Hz it writes MPEG-2 frames of 576 samples, at the 14 MPEG-2 bitrates from 8 to 160 kbit/s.
+At 8000, 11025 and 12000 Hz it writes MPEG-2.5 frames, with the frame layout and the bitrates of MPEG-2.
 Each stereo frame uses mid-side stereo when it halves the product of the channel energies, and left and right otherwise.
 The encoder does not use intensity stereo.
 
@@ -10,7 +11,7 @@ The analysis filterbank uses the ISO 11172-3 window, and each granule uses the l
 The encoder does not use short blocks, scalefactors, or a psychoacoustic model.
 Thus the quantization noise has the same shape as the spectrum, and a transient can spread before its attack.
 The encoder uses the bit reservoir. The main data of a frame starts in the bytes that earlier frames did not use.
-A frame can use its own bytes and up to 511 bytes before them, or 255 bytes in MPEG-2. The granules of one frame share these bits.
+A frame can use its own bytes and up to 511 bytes before them, or 255 bytes in MPEG-2 and MPEG-2.5. The granules of one frame share these bits.
 In each granule, the channel with less energy is coded first, and the other channel gets the bits that it does not use.
 
 Quantization selects the smallest global gain whose Huffman code fits the bits of its granule.
@@ -35,7 +36,7 @@ The encoder does not claim competitive quality or speed.
 
 ```fern
 <<*>>=
-// Encode MPEG-1 and MPEG-2 Layer III frames from normalized PCM.
+// Encode MPEG-1, MPEG-2 and MPEG-2.5 Layer III frames from normalized PCM.
 
 import "std/audio/pcm";
 import "std/audio/mp3/codes";
@@ -50,7 +51,7 @@ pub const DELAY: i32 = 1057;
 
 const BITRATES: i32[] = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
 
-// The bitrates of MPEG-2 Layer III, at 16000, 22050 and 24000 Hz.
+// The bitrates of MPEG-2 and MPEG-2.5 Layer III, at the rates below 32000 Hz.
 const LSF_BITRATES: i32[] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
 
 const ALIAS: f64[] = [-0.6, -0.535, -0.33, -0.185, -0.095, -0.041, -0.0142, -0.0037];
@@ -61,7 +62,7 @@ struct Transform { analysis: f32[], matrix: f32[], mdct: f32[], cs: f32[], ca: f
 
 // `heads` holds the header and the side information of each coded frame that is not written, and `slots` the size of its main data bytes.
 // `main` holds the main data from the first byte of the first of these frames.
-// `lsf` is true for an MPEG-2 stream. Its frames hold one granule of each channel.
+// `lsf` is true for an MPEG-2 or MPEG-2.5 stream. Its frames hold one granule of each channel.
 pub opaque struct Encoder { sample_rate: i32, channels: i32, lsf: boolean, bitrate_index: i32, rate_index: i32, transform: Transform, history: f32[], offset: i32, previous: f32[], pending: f32[], remainder: i32, consumed: i64, coded: i64, audio_bytes: i64, crc: i32, heads: u8[][], slots: i32[], main: u8[] }
 
 pub function default_options(): Options {
@@ -91,8 +92,8 @@ function side_size(lsf: boolean, channels: i32): i32 {
 }
 
 // The first two header bytes: the sync word, the version, Layer III and no CRC.
-function sync(lsf: boolean): i32 {
-  return if (lsf) { 65523 } else { 65531 };
+function sync(sample_rate: i32): i32 {
+  return if (sample_rate >= 32000) { 65531 } else if (sample_rate >= 16000) { 65523 } else { 65507 };
 }
 
 function frame_samples(e: Encoder): i32 {
@@ -133,7 +134,7 @@ function transform(sample_rate: i32): Transform {
     cs = cs.append((1.0 / r) as f32);
     ca = ca.append((c / r) as f32);
   }
-  let row = if (sample_rate == 22050) { 2 } else if (sample_rate == 24000) { 3 } else if (sample_rate == 16000) { 4 } else if (sample_rate == 44100) { 5 } else if (sample_rate == 48000) { 6 } else { 7 };
+  let row = if (sample_rate == 11025 || sample_rate == 12000) { 0 } else if (sample_rate == 8000) { 1 } else if (sample_rate == 22050) { 2 } else if (sample_rate == 24000) { 3 } else if (sample_rate == 16000) { 4 } else if (sample_rate == 44100) { 5 } else if (sample_rate == 48000) { 6 } else { 7 };
   let bounds: i32[] = [0];
   for i in 0..22 {
     bounds = bounds.append(bounds[i] + tables.G_SCF_LONG[row * 23 + i]);
@@ -142,12 +143,12 @@ function transform(sample_rate: i32): Transform {
 }
 
 pub function encoder(sample_rate: i32, channels: i32, options: Options): Result[Encoder, pcm.AudioError] {
-  let lsf = sample_rate == 16000 || sample_rate == 22050 || sample_rate == 24000;
+  let lsf = sample_rate == 8000 || sample_rate == 11025 || sample_rate == 12000 || sample_rate == 16000 || sample_rate == 22050 || sample_rate == 24000;
   let index = bitrate_index(if (lsf) { LSF_BITRATES } else { BITRATES }, options.bitrate);
   if (index == 0 || channels < 1 || channels > 2) {
     return Err(pcm.Unsupported);
   }
-  let rate_index = if (sample_rate == 44100 || sample_rate == 22050) { 0 } else if (sample_rate == 48000 || sample_rate == 24000) { 1 } else if (sample_rate == 32000 || sample_rate == 16000) { 2 } else { 3 };
+  let rate_index = if (sample_rate == 44100 || sample_rate == 22050 || sample_rate == 11025) { 0 } else if (sample_rate == 48000 || sample_rate == 24000 || sample_rate == 12000) { 1 } else if (sample_rate == 32000 || sample_rate == 16000 || sample_rate == 8000) { 2 } else { 3 };
   if (rate_index == 3) {
     return Err(pcm.Unsupported);
   }
@@ -393,7 +394,7 @@ function frame(own e: Encoder, input: [f32], start: i32): Encoder {
     }
   }
   let b = codes.Bits { data: __alloc_u8(4 + side_bytes), pos: 0 };
-  b = b.put(sync(e.lsf), 16).put(e.bitrate_index, 4).put(e.rate_index, 2).put(padding, 1).put(0, 1);
+  b = b.put(sync(e.sample_rate), 16).put(e.bitrate_index, 4).put(e.rate_index, 2).put(padding, 1).put(0, 1);
   // Mode 1 is joint stereo. Mode extension 2 sets mid-side stereo, with no intensity stereo.
   let mode = if (e.channels == 1) { 3 } else if (midside) { 1 } else { 0 };
   b = b.put(mode, 2).put(if (midside) { 2 } else { 0 }, 2).put(0, 1).put(1, 1).put(0, 2);
@@ -533,14 +534,14 @@ pub function (e: Encoder) tag(): Result[u8[], pcm.AudioError] {
     return Err(pcm.Truncated);
   }
   let side_bytes = side_size(e.lsf, e.channels);
-  // The LAME tag ends 52 bytes after the side information. A low MPEG-2 bitrate takes a larger Info frame.
+  // The LAME tag ends 52 bytes after the side information. A low bitrate takes a larger Info frame.
   let index = e.bitrate_index;
   while (unit(e.lsf) * kbps(e.lsf, index) / e.sample_rate < 4 + side_bytes + 52) {
     index += 1;
   }
   let bytes = unit(e.lsf) * kbps(e.lsf, index) / e.sample_rate;
   let b = codes.Bits { data: __alloc_u8(bytes), pos: 0 };
-  b = b.put(sync(e.lsf), 16).put(index, 4).put(e.rate_index, 2).put(0, 1).put(0, 1);
+  b = b.put(sync(e.sample_rate), 16).put(index, 4).put(e.rate_index, 2).put(0, 1).put(0, 1);
   b = b.put(if (e.channels == 1) { 3 } else { 0 }, 2).put(0, 2).put(0, 1).put(1, 1).put(0, 2);
   let data = b.data;
   let at = 4 + side_bytes;
