@@ -2278,6 +2278,51 @@ function item_of(prefix: string, arg: string, repo: refs.Repo): Result[string, s
   return if (absolute) { absolute_item("/" + normalized, arg, repo) } else { Ok(normalized) };
 }
 
+// Top pathspecs use tree names verbatim, including any dot components.
+function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, string] {
+  if (arg == "") {
+    return item_of(prefix, arg, r);
+  }
+  if let Some(value) = env("GIT_LITERAL_PATHSPECS") {
+    let literal = config.Entry { name: "", value: value, line: 0, bare: false }.maybe_bool();
+    if (literal < 0) {
+      return Err("bad boolean environment value '" + value + "' for 'GIT_LITERAL_PATHSPECS'");
+    }
+    if (literal == 1) {
+      return item_of(prefix, arg, r);
+    }
+  }
+  if (arg.starts_with(":(top)")) {
+    return Ok(objects.part(arg, 6, arg.len()));
+  }
+  if (!arg.starts_with(":/")) {
+    return item_of(prefix, arg, r);
+  }
+  let at = 2;
+  let exclude = false;
+  while (at < arg.len()) {
+    let c = arg[at];
+    if (c == b':') {
+      at += 1;
+      break;
+    }
+    if (c == b'!' || c == b'^') {
+      exclude = true;
+    } else if (c != b'/') {
+      let ch = objects.part(arg, at, at + 1);
+      if ("\"#%&',-;<=>@_`~".contains(ch)) {
+        return Err("Unimplemented pathspec magic '" + ch + "' in '" + arg + "'");
+      }
+      break;
+    }
+    at += 1;
+  }
+  if (exclude) {
+    return Err(arg + ": pathspec magic not supported by this command: 'exclude' (mnemonic: '!')");
+  }
+  return Ok(objects.part(arg, at, arg.len()));
+}
+
 const LS_TREE_USAGE: string = "usage: git ls-tree [<options>] <tree-ish> [<path>...]\n\n    -d                    only show trees\n    -r                    recurse into subtrees\n    -t                    show trees when recursing\n    -z                    terminate entries with NUL byte\n    -l, --long            include object size\n    --name-only           list only filenames\n    --name-status         list only filenames\n    --object-only         list only objects\n    --[no-]full-name      use full path names\n    --[no-]full-tree      list entire tree; not just current directory (implies --full-name)\n    --format <format>     format to use for the output\n    --[no-]abbrev[=<n>]   use <n> digits to display object names\n";
 
 function ls_mode_compatible(previous: string, next: string): boolean {
@@ -2448,11 +2493,19 @@ function ls_tree(argv: string[]): i32 {
   if (o.only_trees && o.recurse) {
     o = LsOpts { ...o, trees: true };
   }
+  let named = rev.parse(r, r.store(), names[0]);
+  print_errors(named.errors);
+  if (named.died.len() > 0) {
+    return fatal(named.died);
+  }
+  if (named.hash.len() == 0) {
+    return fatal("Not a valid object name " + names[0]);
+  }
   let prefix = if (full_tree) { "" } else { r.prefix };
   o = LsOpts { ...o, prefix: if (full_name || full_tree) { "" } else { prefix } };
   let items: string[] = [];
   for i in 1..names.len() {
-    match (item_of(prefix, names[i], r)) {
+    match (ls_item(prefix, names[i], r)) {
       Ok(item) => {
         items = items.append(item);
       },
@@ -2465,14 +2518,6 @@ function ls_tree(argv: string[]): i32 {
     items = [prefix];
   }
   o = LsOpts { ...o, items: items };
-  let named = rev.parse(r, r.store(), names[0]);
-  print_errors(named.errors);
-  if (named.died.len() > 0) {
-    return fatal(named.died);
-  }
-  if (named.hash.len() == 0) {
-    return fatal("Not a valid object name " + names[0]);
-  }
   let top = rev.at_path(named.store, named.hash, "");
   if (top.hash.len() == 0) {
     return fatal("not a tree object");
