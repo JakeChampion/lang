@@ -741,6 +741,7 @@ function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Ru
     r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, h.form, h.method, h.zip_crc as u32, h.zip_clen, h.zip_ulen, false, comment) };
     return print_listing(r);
   }
+  let header_end = f.start + h.next as i64;
   let (size, tail) = gz.tail_of(f, 8)?;
   if (h.form == 1) {
     let check = if (tail.len() >= 4) { gz.be32(tail, tail.len() - 4) } else { 0u32 };
@@ -751,7 +752,7 @@ function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Ru
     r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.now, h.form, 257, 0u32, size - 3i64, 0i64, false, None) };
     return print_listing(r);
   }
-  let rest = size - h.next as i64;
+  let rest = size - header_end;
   if (rest < 8i64 || rest - 8i64 < 2i64) {
     return Ok(complain(r, "skipping: " + src.path + " not a valid gzip file"));
   }
@@ -955,8 +956,8 @@ function convert(r: Run, own src: Source): Result[Run, gz.Fail] {
   }
   let Source { path, reader, st, mtime } = src;
   let plain = Source { path: path, reader: None, st: st, mtime: mtime };
-  let done = match (gz.fill(feed_of(path, reader), gz.HEADER_NEED)) {
-    Ok(f) => decode_convert(r, plain, f),
+  let done = match (gz.read_header(feed_of(path, reader), true, 0, r.now)) {
+    Ok((f, h)) => decode_convert(r, plain, f, h),
     Err(e) => Err(e),
   };
   if let Some(rd) = reader {
@@ -969,9 +970,8 @@ function convert(r: Run, own src: Source): Result[Run, gz.Fail] {
 
 // It keeps the branches of process() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function decode_convert(r: Run, src: Source, own f: gz.Feed): Result[Run, gz.Fail] {
+function decode_convert(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run, gz.Fail] {
   let o = r.o;
-  let h = gz.get_header(f.buf, f.at, true, 0, r.now);
   if (o.list && o.decode != 2) {
     return list_info(r, src, f, h);
   }
