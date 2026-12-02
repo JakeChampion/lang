@@ -61,7 +61,7 @@ def framed(lines):
     return bytes(data)
 
 
-def verify_decode(encoder, fern_output, reference_output, frames):
+def verify_decode(encoder, fern_output, reference_output, frames, version):
     fern_frames = fern_output.splitlines()
     reference_frames = reference_output.splitlines()
     if len(fern_frames) != frames or len(reference_frames) != frames:
@@ -79,7 +79,7 @@ def verify_decode(encoder, fern_output, reference_output, frames):
                 raise SystemExit(f"{encoder} packet {index}: non-finite PCM sample")
             difference = max(difference, abs(x - y))
     if difference > 0.000001:
-        raise SystemExit(f"{encoder} packets: maximum decode difference {difference} exceeds 0.000001")
+        raise SystemExit(f"{encoder} packets: maximum decode difference against {version} is {difference}, limit 0.000001")
     return difference, range_sum
 
 
@@ -108,6 +108,7 @@ def main():
         build_flags = {'fern': ['-O', '-stdlib', 'internal/stdlib', '-target', target], 'libopus_driver': ['-O2']}
         subprocess.run([compiler, *build_flags['fern'], '-o', str(fern), 'bench/audio/opus_codec.fern'], check=True)
         subprocess.run(['cc', *build_flags['libopus_driver'], '-o', str(c), 'scripts/audio-reference/opus_bench.c', library], check=True)
+        version = run(c, '--version').strip()
         pcm = tmp / 'speech.f32'
         pcm.write_bytes(speech(args.seconds))
 
@@ -122,7 +123,7 @@ def main():
             stream = tmp / f'{side}.packets'
             stream.write_bytes(framed(packets))
             difference, range_sum = verify_decode(side, run(fern, 'decode', stream, 1, 0, 'dump'),
-                                                  run(c, 'decode', stream, 1, 0, 'verify'), frame_count)
+                                                  run(c, 'decode', stream, 1, 0, 'verify'), frame_count, version)
             verification[side] = {
                 'packet_stream_sha256': sha256_file(stream),
                 'frames': frame_count,
@@ -155,7 +156,7 @@ def main():
         print(json.dumps({
             'machine': platform.platform(), 'cpu': platform.processor() or os.uname().machine,
             'compiler_sha256': sha256_file(compiler), 'build_flags': build_flags,
-            'libopus': library, 'libopus_sha256': sha256_file(library),
+            'libopus': library, 'libopus_version': version, 'libopus_sha256': sha256_file(library),
             'input_sha256': {'speech_f32le': sha256_file(pcm), 'libopus_framed_packets': sha256_file(stream)},
             'driver_sha256': {'fern': sha256_file(fern), 'libopus': sha256_file(c)},
             'source_sha256': {path: sha256_file(path) for path in
