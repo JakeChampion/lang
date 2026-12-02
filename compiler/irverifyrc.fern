@@ -801,6 +801,22 @@ function carried_donor(ops: ir.Op[], call: i32): i32 {
   return tok - 4;
 }
 
+// True when the ops after the reuse call clear the donor with `const 0; store`
+// before any read of it or any branch. A direct token leaves the donor holding
+// the reused box until that clear.
+function cleared_after(ops: ir.Op[], call: i32, d: i32): boolean {
+  for j in call + 1..ops.len() {
+    let op = ops[j];
+    if (writes_local(op, d)) {
+      return op.kind_tag == ir.K_STORE_LOCAL && ops[j - 1].kind_tag == ir.K_CONST_I32 && ops[j - 1].i32_imm == 0;
+    }
+    if (is_flow_kind(op.kind_tag) || op.kind_tag == ir.K_LOAD_LOCAL && op.i32_imm == d) {
+      return false;
+    }
+  }
+  return false;
+}
+
 // The predecessors of each op, as offsets into one list.
 struct Preds { start: i32[], list: i32[] }
 
@@ -1096,6 +1112,7 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): Rc
       let mv = if (s.ok) { -1 } else { carried_donor(ops, i) };
       let d = if (mv >= 0) { ops[mv].i32_imm } else { -1 };
       let from = if (mv >= 0 || s.ok) { mv } else { tok_at };
+      let uncleared = mv < 0 && from >= 0 && !cleared_after(ops, i, ops[from].i32_imm);
       if (d >= 0) {
         if (flow.next.len() == 0) {
           flow = flow_graph(ops);
@@ -1125,7 +1142,9 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): Rc
         claims = claims.append(claim_of(ops, i, s.gate));
       } else {
         let why = s.why;
-        if (from >= 0) {
+        if (uncleared) {
+          why = "direct token's donor is not cleared after the reuse call";
+        } else if (from >= 0) {
           if (!have_preds) {
             if (flow.next.len() == 0) {
               flow = flow_graph(ops);
