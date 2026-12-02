@@ -104,18 +104,19 @@ def main():
     parser.add_argument("--time", type=Path, default=Path('/usr/bin/time'))
     options = parser.parse_args()
     system = platform.system()
-    if (system, platform.machine()) == ('Darwin', 'arm64'):
+    machine = platform.machine()
+    if (system, machine) == ('Darwin', 'arm64'):
         fern_target = 'arm64-darwin'
         timer_flags = ['-l']
         clock_source = 'ARM virtual counter with integer nanosecond conversion'
         rss_source = 'Darwin time -l maximum resident set size in bytes'
-    elif (system, platform.machine()) == ('Linux', 'x86_64'):
-        fern_target = 'x86-64-linux'
+    elif system == 'Linux' and machine in ('x86_64', 'aarch64'):
+        fern_target = 'arm64-linux' if machine == 'aarch64' else 'x86-64-linux'
         timer_flags = ['-f', 'peak_rss_kib=%M']
         clock_source = 'CLOCK_MONOTONIC'
         rss_source = 'GNU time %M in KiB, converted to bytes. Zero indicates unavailable RSS'
     else:
-        parser.error('requires native Apple Silicon macOS or x86-64 Linux')
+        parser.error('requires native Apple Silicon macOS or x86-64/ARM64 Linux')
     if not 1 <= options.side <= 1024 or not 1 <= options.iterations <= 1000000:
         parser.error("side must be 1..1024 and iterations must be 1..1000000")
     if options.trials < 1:
