@@ -3700,9 +3700,9 @@ function (re: Bre) search_text(text: Input, lo: i32, hi: i32, regs: boolean): (i
     }
     return (at, at + re.pre.len());
   }
-  // One pass of the dfa over all the starts refuses a text with no match.
-  // Without it, a regex that reads to the end costs a pass for each start.
-  if (!re.backref && !mb_slow(re, text, 0, hi) && dfa_run(re, text, lo, 0, hi, true) < 0) {
+  // As GNU sed does, the first search runs the dfa once over all the starts.
+  // It refuses a text with no match, which else costs a pass for each start.
+  if (lo == 0 && !re.backref && !mb_slow(re, text, 0, hi) && dfa_run(re, text, 0, 0, hi, true) < 0) {
     return (-1, -1);
   }
   let start = lo;
