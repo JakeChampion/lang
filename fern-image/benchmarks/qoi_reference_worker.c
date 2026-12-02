@@ -1,7 +1,10 @@
 /* Offline QOI reference benchmark. No Fern runtime links to this file. */
 #define QOI_IMPLEMENTATION
 #define QOI_NO_STDIO
-#include "qoi.h"
+#ifndef QOI_REFERENCE_HEADER
+#define QOI_REFERENCE_HEADER "qoi.h"
+#endif
+#include QOI_REFERENCE_HEADER
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
