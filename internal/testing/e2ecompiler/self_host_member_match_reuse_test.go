@@ -12,16 +12,16 @@ var memberMatchReuseCases = []struct {
 }{
 	{"owned-tree-rebuilt-in-place", `struct Leaf { v: i32 }
 struct Node { left: Tree, right: Tree, tag: i32 }
-type Tree = Leaf | Node;
+enum Tree { Leaf(Leaf), Node(Node) }
 function build(d: i32): Tree {
-    if (d == 0) { return Leaf { v: 1 }; }
-    return Node { left: build(d - 1), right: build(d - 1), tag: d };
+    if (d == 0) { return Leaf(Leaf { v: 1 }); }
+    return Node(Node { left: build(d - 1), right: build(d - 1), tag: d });
 }
 @noinline
 function bump(own t: Tree): Tree {
     match (t) {
-        Leaf(l) => { return Leaf { ...l, v: l.v + 1 }; },
-        Node(n) => { return Node { ...n, left: bump(n.left), right: bump(n.right) }; }
+        Leaf(l) => { return Leaf(Leaf { ...l, v: l.v + 1 }); },
+        Node(n) => { return Node(Node { ...n, left: bump(n.left), right: bump(n.right) }); }
     }
 }
 function sum(t: Tree): i32 {
@@ -40,16 +40,16 @@ function main(): i32 {
 }`, 70},
 	{"shared-tree-left-intact", `struct Leaf { v: i32 }
 struct Node { left: Tree, right: Tree, tag: i32 }
-type Tree = Leaf | Node;
+enum Tree { Leaf(Leaf), Node(Node) }
 function build(d: i32): Tree {
-    if (d == 0) { return Leaf { v: 1 }; }
-    return Node { left: build(d - 1), right: build(d - 1), tag: d };
+    if (d == 0) { return Leaf(Leaf { v: 1 }); }
+    return Node(Node { left: build(d - 1), right: build(d - 1), tag: d });
 }
 @noinline
 function bump(own t: Tree): Tree {
     match (t) {
-        Leaf(l) => { return Leaf { ...l, v: l.v + 1 }; },
-        Node(n) => { return Node { ...n, left: bump(n.left), right: bump(n.right) }; }
+        Leaf(l) => { return Leaf(Leaf { ...l, v: l.v + 1 }); },
+        Node(n) => { return Node(Node { ...n, left: bump(n.left), right: bump(n.right) }); }
     }
 }
 function sum(t: Tree): i32 {
@@ -72,16 +72,16 @@ function main(): i32 {
 }`, 70},
 	{"member-buffer-grown-in-place", `struct Call { args: i32[], n: i32 }
 struct Lit { v: i32 }
-type E = Call | Lit;
+enum E { Call(Call), Lit(Lit) }
 @noinline
 function push(own e: E, x: i32): E {
     match (e) {
-        Call(c) => { return Call { ...c, args: c.args.append(x) }; },
-        Lit(l) => { return Lit { v: l.v + x }; }
+        Call(c) => { return Call(Call { ...c, args: c.args.append(x) }); },
+        Lit(l) => { return Lit(Lit { v: l.v + x }); }
     }
 }
 function main(): i32 {
-    let e: E = Call { args: [], n: 7 };
+    let e: E = Call(Call { args: [], n: 7 });
     let i: i32 = 0;
     while (i < 30) { e = push(e, i); i = i + 1; }
     match (e) {
@@ -93,16 +93,16 @@ function main(): i32 {
 }`, 12},
 	{"borrowed-member-not-taken", `struct Call { args: i32[], n: i32 }
 struct Lit { v: i32 }
-type E = Call | Lit;
+enum E { Call(Call), Lit(Lit) }
 @noinline
 function pushed(e: E, x: i32): E {
     match (e) {
-        Call(c) => { return Call { ...c, args: c.args.append(x) }; },
-        Lit(l) => { return Lit { v: l.v + x }; }
+        Call(c) => { return Call(Call { ...c, args: c.args.append(x) }); },
+        Lit(l) => { return Lit(Lit { v: l.v + x }); }
     }
 }
 function main(): i32 {
-    let e: E = Call { args: [1, 2], n: 7 };
+    let e: E = Call(Call { args: [1, 2], n: 7 });
     let f: E = pushed(e, 3);
     match (e) { Call(c) => { if (c.args.len() != 2) { return 1; } }, Lit(_) => { return 2; } }
     match (f) { Call(c) => { if (c.args.len() != 3 || c.args[2] != 3) { return 3; } }, Lit(_) => { return 4; } }

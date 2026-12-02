@@ -8,6 +8,7 @@ pub struct Report {
   wrote: i32,
   played: boolean,
   last: i32[],
+  before_flush: i32,
   kept: i32,
   again: i32,
   played_again: boolean,
@@ -33,22 +34,22 @@ pub function play(m: audio.Buffered, wait: () => void): Report {
   let idle = m.queued();
   let none: i32[] = [];
   if (!m.start()) {
-    return Report { started: false, wrote: 0, played: false, last: none, kept: 0, again: 0, played_again: false, last_again: none };
+    return Report { started: false, wrote: 0, played: false, last: none, before_flush: 0, kept: 0, again: 0, played_again: false, last_again: none };
   }
   let send = (samples: [i32], ms: i32): i32 => m.write(samples);
   let wrote = tone.play(882, 2, 50, send);
   let played = drained(m, idle, wait);
   let last = m.recent(4);
   m.pause();
-  let dropped = m.write([300, 300, 400, 400]);
+  let before_flush = m.write([300, 300, 400, 400]);
   m.flush();
   let kept = m.queued() - idle;
   let again = m.write([100, 100, 200, 200]);
   let played_again = m.start() && drained(m, idle, wait);
-  return Report { started: true, wrote: wrote, played: played, last: last, kept: kept, again: again, played_again: played_again, last_again: m.recent(4) };
+  return Report { started: true, wrote: wrote, played: played, last: last, before_flush: before_flush, kept: kept, again: again, played_again: played_again, last_again: m.recent(4) };
 }
 
 pub function (r: Report) line(): string {
   let text = (xs: i32[]): string => xs.map((x: i32): string => x.to_string()).join(",");
-  return "wrote " + r.wrote.to_string() + " samples, played " + r.played.to_string() + ", last " + text(r.last) + ", kept " + r.kept.to_string() + ", " + r.again.to_string() + " after the flush, played " + r.played_again.to_string() + ", last " + text(r.last_again);
+  return "wrote " + r.wrote.to_string() + " samples, " + r.before_flush.to_string() + " before the flush, played " + r.played.to_string() + ", last " + text(r.last) + ", kept " + r.kept.to_string() + ", " + r.again.to_string() + " after the flush, played " + r.played_again.to_string() + ", last " + text(r.last_again);
 }

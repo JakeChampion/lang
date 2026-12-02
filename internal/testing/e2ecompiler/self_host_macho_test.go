@@ -71,11 +71,11 @@ function main(): i32 { let t: i64 = clock.unix_millis(); if (t > 1700000000000) 
 function main(): i32 { let b: u8[] = rand.bytes(8); if (b.len() != 8) { return 1; } let v: i32 = 0; let i: i32 = 0; while (i < 8) { v = v | (b[i] as i32); i = i + 1; } if (v != 0) { return 7; } return 2; }`, 7},
 		{"memchr", `function main(): i32 { let s = "aaaaaaaaaaaaaaaaaaaa*aaa"; return __memchr(s, 42, 0) + 22; }`, 42},
 		{"ascii_run", `function main(): i32 { let s = "aaaaaaaaaaaaaaaaaaaaaaaa"; return __ascii_run(s, 0) + 18; }`, 42},
-		{"const_agg_union", `struct Add { l: i32, r: i32 }
+		{"const_agg_struct_variant", `struct Add { l: i32, r: i32 }
 struct Lit { v: i32 }
-type Expr = Add | Lit;
+enum Expr { Add(Add), Lit(Lit) }
 function eval(e: Expr): i32 { match (e) { Add(a) => { return a.l + a.r; }, Lit(l) => { return l.v; } } }
-function main(): i32 { let e: Expr = Add { l: 40, r: 2 }; return eval(e); }`, 42},
+function main(): i32 { let e: Expr = Add(Add { l: 40, r: 2 }); return eval(e); }`, 42},
 	}
 
 	darwinKnownGaps := map[string]string{}

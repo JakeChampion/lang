@@ -140,10 +140,6 @@ pub function elem_width_ok(kt: i32, w: i32): boolean {
   return kt == ir.K_ALLOC_U8 && (w == 0 || w == 1);
 }
 
-function bit_count_kind(kt: i32): boolean {
-  return kt == ir.K_CLZ || kt == ir.K_CTZ || kt == ir.K_POPCOUNT || kt == ir.K_BSWAP;
-}
-
 // The widths of a conversion that the backends read. An int_extend and an
 // int_wrap of the pointer width are no-ops on a 64-bit target. An i32_to_f64
 // reads 64 as an i64 source and 0 or 32 as an i32 source. An f64_to_i64 reads
@@ -256,7 +252,7 @@ function width_refusal(kt: i32, w: i32): string {
   if (mem != "") {
     return mem;
   }
-  if (bit_count_kind(kt)) {
+  if (ir.is_bit_count_or_swap(kt)) {
     return if (w == 32 || w == 64) { "" } else { "32 or 64" };
   }
   if (kt >= ir.K_ADD && kt <= ir.K_GE_U || kt == ir.K_MULHI_U || kt == ir.K_MULHI_S) {
@@ -267,6 +263,13 @@ function width_refusal(kt: i32, w: i32): string {
 
 pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, sigs: NameIndex): Problem[] {
   let out: Problem[] = [];
+  if (n_params < 0 || n_params > n_locals) {
+    out = out.append(Problem {
+      fn_name: fn_name, op: -1, kind: "",
+      msg: "frame of " + util.i32_to_string(n_locals) + " slots cannot hold "
+        + util.i32_to_string(n_params) + " params",
+    });
+  }
 
   let k_load = ir.K_LOAD_LOCAL;
   let k_store = ir.K_STORE_LOCAL;

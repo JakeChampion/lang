@@ -26,12 +26,16 @@ with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     reference = vectors.reference(tmp)
     shutil.copy(root / 'scripts/audio-reference/mp3_bench.c', tmp / 'bench.c')
-    for name, flags in [('scalar', []), ('simd', ['-DFERN_MP3_BENCH_SIMD'])]:
-        subprocess.run(['cc', '-O3', '-ffp-contract=off', *flags, '-o', str(tmp / name), str(tmp / 'bench.c')], check=True)
-    subprocess.run([compiler, '-stdlib', 'internal/stdlib', '-target', target, '-o', str(tmp / 'fern'), 'bench/audio/mp3_decode.fern'], check=True)
+    c_flags = ['-O3', '-ffp-contract=off']
+    build_flags = {'fern': ['-O', '-stdlib', 'internal/stdlib', '-target', target],
+                   'scalar': c_flags, 'simd': [*c_flags, '-DFERN_MP3_BENCH_SIMD']}
+    for name in ('scalar', 'simd'):
+        subprocess.run(['cc', *build_flags[name], '-o', str(tmp / name), str(tmp / 'bench.c')], check=True)
+    subprocess.run([compiler, *build_flags['fern'], '-o', str(tmp / 'fern'), 'bench/audio/mp3_decode.fern'], check=True)
     data = vectors.encoded(tmp, 48000, 2, values=vectors.signal(48000, 2, 48000))
     (tmp / 'input.mp3').write_bytes(data)
     times = {'fern': [], 'scalar': [], 'simd': []}
+    decode_ns = {name: [] for name in times}
     pcm = vectors.pcm_of(tmp, reference, data)
     if not pcm or len(pcm) % 4:
         raise ValueError("invalid raw reference PCM length")
@@ -55,15 +59,23 @@ with tempfile.TemporaryDirectory() as tmp:
                                'max_absolute_error': error, 'trial_checksum': (checksum * 100) & 0xffffffff}
     for i in range(5):
         for name in (['fern', 'scalar', 'simd'] if i % 2 == 0 else ['simd', 'scalar', 'fern']):
-            start = time.perf_counter()
-            result = subprocess.check_output([str(tmp / name), str(tmp / 'input.mp3')], text=True).strip()
-            times[name].append(time.perf_counter() - start)
-            total, checksum = map(int, result.split())
+            start = time.perf_counter_ns()
+            result = subprocess.check_output([str(tmp / name), '--time-decode', str(tmp / 'input.mp3')], text=True).strip()
+            wall_ns = time.perf_counter_ns() - start
+            times[name].append(wall_ns / 1e9)
+            total, checksum, elapsed = map(int, result.split())
             if total != samples * 100 or checksum != qualification[name]['trial_checksum']:
                 raise ValueError(f"{name} trial {i + 1} returned {result}")
+            if not 0 < elapsed <= wall_ns:
+                raise ValueError(f"{name} trial {i + 1}: decode {elapsed} ns, process {wall_ns} ns")
+            decode_ns[name].append(elapsed)
     medians = {name: statistics.median(values) for name, values in times.items()}
-    print(json.dumps({'machine': platform.platform(), 'compiler_sha256': hashlib.sha256(Path(compiler).read_bytes()).hexdigest(),
+    median_decode_ns = {name: statistics.median(rows) for name, rows in decode_ns.items()}
+    print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': hashlib.sha256(Path(compiler).read_bytes()).hexdigest(),
                       'reference': vectors.tables.REV, 'input_sha256': hashlib.sha256(data).hexdigest(), 'iterations': 100,
                       'samples_per_decode': samples, 'reference_pcm_sha256': hashlib.sha256(pcm).hexdigest(),
                       'qualification': qualification, 'sample_rate': 48000, 'channels': 2, 'output': 'normalized f32', 'seconds': times,
+                      'decode_ns': decode_ns, 'median_decode_ns': median_decode_ns,
+                      'decode_fern_over_c': {name: median_decode_ns['fern'] / median_decode_ns[name] for name in ['scalar', 'simd']},
+                      'decode_scope': '100 whole-file decodes of the loaded input, including three observed samples and output release per decode',
                       'median_seconds': medians, 'fern_over_c': {name: medians['fern'] / medians[name] for name in ['scalar', 'simd']}}, indent=2))

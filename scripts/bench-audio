@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import importlib.util
+from itertools import islice
 import json
 import math
 import os
@@ -45,7 +46,6 @@ def fixtures():
 def signal(name, channels, frames):
     """Returns interleaved signed 16-bit samples at 48 kHz for one named case."""
     rng = random.Random(14515)
-    out = []
     for frame in range(frames):
         t = frame / 48000
         for channel in range(channels):
@@ -64,8 +64,15 @@ def signal(name, channels, frames):
                 value = int(tone * 4800) + rng.randrange(-64, 65)
             else:
                 value = rng.randrange(-32768, 32768)
-            out.append(max(-32768, min(32767, value)))
-    return out
+            yield max(-32768, min(32767, value))
+
+
+def write_signal(path, name, channels, frames):
+    samples = signal(name, channels, frames)
+    with wave.open(str(path), "wb") as output:
+        output.setparams((channels, 2, 48000, frames, "NONE", "not compressed"))
+        while chunk := tuple(islice(samples, 4096 * channels)):
+            output.writeframesraw(struct.pack(f"<{len(chunk)}h", *chunk))
 
 
 def pcm_checksum(path, samples):
@@ -124,7 +131,7 @@ def main():
         subprocess.run([str(compiler), "-stdlib", str(stdlib), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/qoa_decode.fern")], check=True)
         sources = [ROOT / "scripts/bench-audio", ROOT / "scripts/audio-reference/qoa_bench.c", ROOT / "scripts/audio-reference/qoa.c",
-                   ROOT / "bench/audio/qoa_decode.fern", stdlib / "std/audio/qoa.fern.md"]
+                   ROOT / "bench/audio/qoa_decode.fern", ROOT / "bench/audio/latency.fern", stdlib / "std/audio/qoa.fern.md"]
         result = {
             "schema": 3,
             "target": target,
@@ -146,17 +153,14 @@ def main():
             "frame_latency": "a second pass of the same rounds after the throughput region times each frame decode; "
                              "each percentile is nearest-rank within a trial, then the median across trials; the maximum is across all trials",
             "output_storage": "Fern: interleaved signed 32-bit PCM. C: interleaved signed 16-bit PCM. The checksum hashes each sample as a sign-extended 32-bit value",
-            "peak_rss": "Linux process peak resident set after decode, including code, input and output",
+            "decode_peak_rss": "Linux process peak resident set through the timed decode, before allocating frame latency samples",
+            "peak_rss": "Linux process peak resident set through the frame latency and checksum passes, including their storage",
             "cases": {},
         }
         for name, channels in selected:
             source = temp / (name + ".wav")
             encoded = temp / (name + ".qoa")
-            with wave.open(str(source), "wb") as output:
-                output.setnchannels(channels)
-                output.setsampwidth(2)
-                output.setframerate(48000)
-                output.writeframes(b"".join(s.to_bytes(2, "little", signed=True) for s in signal(name, channels, args.frames)))
+            write_signal(source, name, channels, args.frames)
             decoded = temp / (name + ".pcm")
             subprocess.run([str(temp / "encode"), str(source), str(encoded), str(decoded)], check=True)
             checksum = pcm_checksum(decoded, args.frames * channels)
@@ -188,6 +192,7 @@ def main():
                                                 for key in ("p50", "p90", "p99")},
                                              "max": max(row["frame_max_ns"] for row in side_rows)}
                                      for side, side_rows in rows.items()},
+                "decode_peak_rss_kb": {side: max(row["decode_peak_rss_kb"] for row in side_rows) for side, side_rows in rows.items()},
                 "peak_rss_kb": {side: max(row["peak_rss_kb"] for row in side_rows) for side, side_rows in rows.items()},
                 "trials": rows,
             }

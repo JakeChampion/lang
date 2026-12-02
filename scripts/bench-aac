@@ -16,7 +16,6 @@ import statistics
 import subprocess
 import sys
 import tempfile
-import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
@@ -104,7 +103,7 @@ def main():
         stdlib = args.stdlib.resolve()
         subprocess.run([str(compiler), "-stdlib", str(stdlib), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/aac_decode.fern")], check=True)
-        sources = [ROOT / "scripts/bench-aac", ROOT / "scripts/audio-reference/aac_bench.c", ROOT / "bench/audio/aac_decode.fern"]
+        sources = [ROOT / "scripts/bench-aac", ROOT / "scripts/audio-reference/aac_bench.c", ROOT / "bench/audio/aac_decode.fern", ROOT / "bench/audio/latency.fern"]
         sources += sorted((stdlib / "std/audio/aac").glob("*.fern.md")) + [stdlib / "std/audio/aac.fern.md"]
         result = {
             "schema": 1,
@@ -126,20 +125,17 @@ def main():
             "source_sha256": {path.name if not path.is_relative_to(ROOT) else str(path.relative_to(ROOT)): sha(path) for path in sources},
             "encoder": "FFmpeg native AAC-LC encoder, ADTS, constant bit rate " + ", ".join(f"{c} ch {b}" for c, b in BITRATE.items()),
             "measurement": "decode of every ADTS frame into reusable output, four warmup rounds; file read and decoder setup excluded",
-            "frame_latency": "a second pass of the same rounds after the throughput region times each ADTS frame decode; "
+            "frame_latency": "a second pass of the same rounds after the throughput region times each packet from ADTS framing through decode; "
                              "each percentile is nearest-rank within a trial, then the median across trials; the maximum is across all trials",
             "agreement": "one decode of each file by a fresh decoder; the largest absolute difference of one interleaved f32 sample",
-            "peak_rss": "Linux process peak resident set after decode, including code, input, libraries and output",
+            "decode_peak_rss": "Linux process peak resident set through the timed decode, before allocating frame latency samples",
+            "peak_rss": "Linux process peak resident set through the frame latency pass, including its storage",
             "cases": {},
         }
         for name, channels in selected:
             source = temp / (name + ".wav")
             encoded = temp / (name + ".aac")
-            with wave.open(str(source), "wb") as output:
-                output.setnchannels(channels)
-                output.setsampwidth(2)
-                output.setframerate(48000)
-                output.writeframes(b"".join(s.to_bytes(2, "little", signed=True) for s in signals.signal(name, channels, args.frames)))
+            signals.write_signal(source, name, channels, args.frames)
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-c:a", "aac",
                             "-b:a", BITRATE[channels], "-f", "adts", str(encoded)], check=True)
             packet_count = int(subprocess.check_output([
@@ -183,6 +179,7 @@ def main():
                                                 for key in ("p50", "p90", "p99")},
                                              "max": max(row["frame_max_ns"] for row in side_rows)}
                                      for side, side_rows in rows.items()},
+                "decode_peak_rss_kb": {side: max(row["decode_peak_rss_kb"] for row in side_rows) for side, side_rows in rows.items()},
                 "peak_rss_kb": {side: max(row["peak_rss_kb"] for row in side_rows) for side, side_rows in rows.items()},
                 "trials": rows,
             }

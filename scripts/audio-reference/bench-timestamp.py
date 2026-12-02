@@ -23,7 +23,8 @@ def capture(library):
         finally:
             os.dup2(saved, 1)
             os.close(saved)
-        assert result == 0, result
+        if result != 0:
+            raise RuntimeError(f"benchmark exited with status {result}")
         capture.seek(0)
         rows = [json.loads(line) for line in capture.read().decode().splitlines()]
     return rows
@@ -31,10 +32,12 @@ def capture(library):
 
 def invoke(library):
     rows = capture(library)
-    assert len(rows) == 12
-    assert {(r['channels'], r['unavailable'], r['calls']) for r in rows} == {
+    cases = {(r['channels'], r['unavailable'], r['calls']) for r in rows}
+    expected = {
         (c, u, n) for c in (0, 1, 2) for u in (False, True) for n in (100, 100000)
     }
+    if len(rows) != len(expected) or cases != expected:
+        raise ValueError("timestamp benchmark returned unexpected cases")
     return rows
 
 
@@ -46,8 +49,8 @@ def worker(base, candidate, process):
         for position, variant in enumerate(order):
             for row in invoke(libraries[variant]):
                 expected = row['calls'] if variant == 'base' else 0
-                assert row['allocations'] == expected, (variant, row)
-                assert row['wall_ns'] > 0
+                if row['allocations'] != expected or row['wall_ns'] <= 0:
+                    raise ValueError(f'invalid {variant} timestamp measurement: {row}')
                 records.append(dict(row, variant=variant, process=process, trial=trial, order=position))
     return records
 
@@ -69,7 +72,8 @@ def main():
             for variant in ('base', 'candidate'):
                 trials = [r for r in records if r['channels'] == channels and r['unavailable'] == unavailable
                           and r['variant'] == variant and r['calls'] == 100000]
-                assert len(trials) == 30
+                if len(trials) != 30:
+                    raise ValueError(f"expected 30 trials for {variant}, channels={channels}, unavailable={unavailable}")
                 row[variant] = {'median_ns_per_call': statistics.median(r['wall_ns'] / r['calls'] for r in trials),
                                 'allocations_per_call': trials[0]['allocations'] / 100000}
             summary.append(row)

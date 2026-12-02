@@ -81,10 +81,6 @@ function caf_index(reader: Reader, size: i32, chunks: source_chunks.File, limits
   }
   let desc = bytes_at(reader, chunks.description.start, 32)?;
   let table = caf_table(reader, chunks)?;
-  let edit = bytes_at(reader, chunks.data.start, 4)?;
-  if (wire.be(edit, 0, 4) != 0u64) {
-    return Err(source.ReadAudio(pcm.Unsupported));
-  }
   let start = chunks.data.start as i32 + 4;
   let index = match (caf_linear.inspect_metadata(size, start, chunks.data.end as i32 - start, desc, table, limits)) {
     Ok(value) => value,
@@ -194,7 +190,7 @@ pub function inspect_wav(reader: Reader, limits: pcm.Limits): Result[linear.Inde
   return match (index) { Some(i) => Ok(i), None => Err(source.ReadAudio(pcm.Header)) };
 }
 
-function sound_range(reader: Reader, chunk: Chunk): Result[(i32, i32), source.ReadError] {
+function sound_range(reader: Reader, chunk: Chunk): Result[(i32, i32, boolean), source.ReadError] {
   if (chunk.size < 8) {
     return Err(source.ReadAudio(pcm.Header));
   }
@@ -203,10 +199,7 @@ function sound_range(reader: Reader, chunk: Chunk): Result[(i32, i32), source.Re
   if (offset > (chunk.size - 8) as u64) {
     return Err(source.ReadAudio(pcm.Truncated));
   }
-  if (wire.be(head, 4, 4) != 0u64) {
-    return Err(source.ReadAudio(pcm.Unsupported));
-  }
-  return Ok((chunk.data + 8 + offset as i32, chunk.size - 8 - offset as i32));
+  return Ok((chunk.data + 8 + offset as i32, chunk.size - 8 - offset as i32, wire.be(head, 4, 4) != 0u64));
 }
 
 function check_version(reader: Reader, chunk: Chunk, compressed: boolean, version: boolean): Result[void, source.ReadError] {
@@ -228,20 +221,6 @@ function aiff_description(reader: Reader, chunk: Chunk, compressed: boolean, pre
   return match (aiff.common_prefix(head, chunk.size, compressed)) { Ok(v) => Ok(v), Err(e) => Err(source.ReadAudio(e)) };
 }
 
-function aiff_extent(size: i32, desc: Option[aiff.Common], offset: i32, bytes: i32, compressed: boolean, version: boolean, limits: pcm.Limits): Result[linear.Index, source.ReadError] {
-  let Some(d) = desc else {
-    return Err(source.ReadAudio(pcm.Header));
-  };
-  if (offset < 0 || compressed && !version) {
-    return Err(source.ReadAudio(pcm.Header));
-  }
-  let index = match (linear.create_extent(size, offset, bytes, d.format, limits)) { Ok(i) => i, Err(e) => { return Err(source.ReadAudio(e)); } };
-  if (index.information().frames != d.frames) {
-    return Err(source.ReadAudio(pcm.Header));
-  }
-  return Ok(index);
-}
-
 pub function inspect_aiff(reader: Reader, limits: aiff.Limits): Result[linear.Index, source.ReadError] {
   let size = file_size(reader, limits.audio)?;
   if (limits.max_chunks < 1) {
@@ -253,6 +232,7 @@ pub function inspect_aiff(reader: Reader, limits: aiff.Limits): Result[linear.In
   let version = false;
   let desc: Option[aiff.Common] = None;
   let offset = -1;
+  let block_aligned = false;
   let bytes = 0;
   while (at < size) {
     if (seen >= limits.max_chunks) {
@@ -268,14 +248,15 @@ pub function inspect_aiff(reader: Reader, limits: aiff.Limits): Result[linear.In
       if (offset >= 0) {
         return Err(source.ReadAudio(pcm.Header));
       }
-      let (start, count) = sound_range(reader, chunk)?;
+      let (start, count, aligned) = sound_range(reader, chunk)?;
       offset = start;
       bytes = count;
+      block_aligned = aligned;
     }
     at = chunk.next;
     seen += 1;
   }
-  return aiff_extent(size, desc, offset, bytes, compressed, version, limits.audio);
+  return match (aiff.sound_index(size, desc, offset, bytes, compressed, version, limits.audio, block_aligned)) { Ok(i) => Ok(i), Err(e) => Err(source.ReadAudio(e)) };
 }
 
 function frame_window(reader: Reader, index: linear.Index, start: i32, frames: i32, capacity: i32, limits: pcm.Limits): Result[(linear.Index, u8[]), source.ReadError] {

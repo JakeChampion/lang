@@ -245,8 +245,9 @@ function import_manifest(from: string, path: string): Option[(string, fern_toml.
 
 pub function declared_module(ov: Overlay, from: string, path: string): Option[Resolved] {
   if let Some(found) = import_manifest(from, path) {
-    if (util.has_str(fern_toml.dep_names(found.1), util.dep_name(path))) {
-      return Some(load_dependency(ov, found.1, found.0, path));
+    let name = util.dep_name(path);
+    if (fern_toml.has_dep(found.1, name)) {
+      return Some(load_dependency(ov, found.1, found.0, path, name));
     }
   }
   return None;
@@ -254,19 +255,20 @@ pub function declared_module(ov: Overlay, from: string, path: string): Option[Re
 
 pub function try_manifest(ov: Overlay, from: string, path: string): Resolved {
   if let Some(found) = import_manifest(from, path) {
-    if (util.has_str(fern_toml.dep_names(found.1), util.dep_name(path))) {
-      return load_dependency(ov, found.1, found.0, path);
+    let name = util.dep_name(path);
+    if (fern_toml.has_dep(found.1, name)) {
+      return load_dependency(ov, found.1, found.0, path, name);
     }
-    return Resolved { ...res_none(), err: undeclared_dependency(util.dep_name(path), found.0 + "fern.toml") };
+    return Resolved { ...res_none(), err: undeclared_dependency(name, found.0 + "fern.toml") };
   }
   return res_none();
 }
 
-function load_dependency(ov: Overlay, m: fern_toml.Manifest, dir: string, path: string): Resolved {
-  match (dep_dir(m, dir, util.dep_name(path))) {
+function load_dependency(ov: Overlay, m: fern_toml.Manifest, dir: string, path: string, name: string): Resolved {
+  match (dep_dir(m, dir, name)) {
     Ok(Some(dd)) => {
       if (!util.is_dir(dd) && dd.starts_with(store_root() + "/")) {
-        return Resolved { ...res_none(), err: "dependency \"" + util.dep_name(path) + "\" is not in the package store — run `fern -fetch " + dir + "fern.toml` to download and verify it", err_path: dd };
+        return Resolved { ...res_none(), err: "dependency \"" + name + "\" is not in the package store — run `fern -fetch " + dir + "fern.toml` to download and verify it", err_path: dd };
       }
       let rest = util.dep_subpath(path);
       if (rest.len() == 0) {
@@ -764,7 +766,6 @@ pub function merge_builtins(dir: string, merged: parser.Module): parser.Module {
       return parser.Module {
         funcs: merged.funcs,
         structs: util.append_all(merged.structs, bmod.structs),
-        aliases: merged.aliases,
         imports: merged.imports,
         top_stmts: merged.top_stmts,
         enums: util.append_all(merged.enums, bmod.enums),

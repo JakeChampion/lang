@@ -114,44 +114,57 @@ function snr(input: [f32], output: [f32], channels: i32, channel: i32, delay: i3
   return 10.0 * (signal / noise).log10();
 }
 
+// MPEG-2 and MPEG-2.5 frames hold 576 samples, at the rates below 32000 Hz.
+function frame_samples(rate: i32): i32 {
+  return if (rate < 32000) { 576 } else { 1152 };
+}
+
+// The size of the Info frame, which starts the stream.
+function tag_size(bytes: [u8]): i32 {
+  return match (header.parse(bytes, 0)) { Ok(h) => h.bytes, Err(_) => -1 };
+}
+
 // Each frame header is valid, and the padding gives the mean frame size of the bitrate.
 function frames_valid(bytes: [u8], rate: i32, channels: i32, bitrate: i32, count: i32): boolean {
+  let unit = 125i64 * (frame_samples(rate) as i64);
+  let version = if (rate >= 32000) { 1 } else if (rate >= 16000) { 2 } else { 25 };
   let at = 0;
   let total = 0i64;
   for _ in 0..count {
     let Ok(h) = header.parse(bytes, at) else {
       return false;
     };
-    if (h.version != 1 || h.sample_rate != rate || h.channels != channels || h.bitrate != bitrate || h.crc) {
+    if (h.version != version || h.sample_rate != rate || h.channels != channels || h.bitrate != bitrate || h.crc) {
       return false;
     }
     at += h.bytes;
     total += h.bytes as i64;
   }
-  let exact = 144000i64 * (bitrate as i64) * (count as i64);
+  let exact = unit * (bitrate as i64) * (count as i64);
   return at == bytes.len() && total * (rate as i64) <= exact && exact - total * (rate as i64) < rate as i64;
 }
 
 // Decode with std/audio/mp3 and compare each channel with the input.
 // fern-lint: allow cyclomatic-complexity
 function round_trip(): test.TestOutcome {
-  let configs = [[44100, 1, 128, 60], [44100, 2, 128, 50], [48000, 1, 64, 52], [32000, 2, 32, 38], [48000, 2, 320, 70], [32000, 1, 320, 64]];
+  let configs = [[44100, 1, 128, 60], [44100, 2, 128, 50], [48000, 1, 64, 52], [32000, 2, 32, 38], [48000, 2, 320, 70], [32000, 1, 320, 64], [22050, 1, 64, 55], [24000, 2, 96, 55], [16000, 1, 8, 30], [16000, 2, 160, 55], [8000, 1, 8, 40], [11025, 2, 32, 40], [12000, 1, 64, 55]];
   for config in configs {
     let rate = config[0];
     let channels = config[1];
     let bitrate = config[2];
     let input = tone(3000, channels, rate);
     let bytes = match (encoder.encode(input, rate, channels, encoder.Options { bitrate: bitrate }, pcm.default_limits())) { Ok(value) => value, Err(e) => { return test.fail("encode: " + e.message()); } };
-    let count = (3000 + encoder.DELAY + 1151) / 1152;
-    let tag = 144000 * bitrate / rate;
-    if (!frames_valid(bytes[tag:], rate, channels, bitrate, count)) {
+    let spf = frame_samples(rate);
+    let count = (3000 + encoder.DELAY + spf - 1) / spf;
+    let tag = tag_size(bytes);
+    if (tag < 0 || !frames_valid(bytes[tag:], rate, channels, bitrate, count)) {
       return test.fail("frame headers at " + rate.to_string() + " Hz and " + bitrate.to_string() + " kbit/s");
     }
     let raw = match (mp3.decode_raw(bytes, pcm.default_limits())) { Ok(value) => value, Err(e) => { return test.fail("decode_raw: " + e.message()); } };
-    if (raw.samples.len() != (count + 1) * 1152 * channels) {
+    if (raw.samples.len() != (count + 1) * spf * channels) {
       return test.fail("raw length");
     }
-    for i in 0..1152 * channels {
+    for i in 0..spf * channels {
       if (raw.samples[i] != 0.0f32) {
         return test.fail("the Info frame decodes to a nonzero sample");
       }
@@ -295,21 +308,26 @@ function arc(bytes: [u8]): i64 {
 // The Info frame gives the frame count, the byte count, the gapless fields and both checksums.
 // fern-lint: allow cyclomatic-complexity
 function info_tag(): test.TestOutcome {
-  for channels in [1, 2] {
-    let input = tone(5000, channels, 48000);
-    let Ok(bytes) = encoder.encode(input, 48000, channels, encoder.Options { bitrate: 32 }, pcm.default_limits()) else {
+  // At 16000 Hz and 8 kbit/s a frame has 36 bytes. The Info frame then takes a larger bitrate, so that the tag fits.
+  for config in [[48000, 1, 32, 96], [48000, 2, 32, 96], [16000, 1, 8, 72], [16000, 2, 8, 108], [8000, 2, 8, 144]] {
+    let rate = config[0];
+    let channels = config[1];
+    let spf = frame_samples(rate);
+    let input = tone(5000, channels, rate);
+    let Ok(bytes) = encoder.encode(input, rate, channels, encoder.Options { bitrate: config[2] }, pcm.default_limits()) else {
       return test.fail("encode");
     };
     let Ok(track) = mp3.inspect_track(bytes, pcm.default_limits()) else {
       return test.fail("inspect_track");
     };
-    let count = (5000 + encoder.DELAY + 1151) / 1152;
-    if (track.declared_frames != count as u32 || track.skip_frames != encoder.DELAY || track.padding_frames != count * 1152 - 5000 - encoder.DELAY) {
+    let count = (5000 + encoder.DELAY + spf - 1) / spf;
+    if (track.declared_frames != count as u32 || track.skip_frames != encoder.DELAY || track.padding_frames != count * spf - 5000 - encoder.DELAY) {
       return test.fail("frame count or gapless fields");
     }
     let frame = track.data_offset;
-    let lame = 4 + (if (channels == 1) { 17 } else { 32 }) + 16;
-    if (frame != 96 || be(bytes, lame - 16, 4) != be([73u8, 110u8, 102u8, 111u8], 0, 4) || be(bytes, lame - 4, 4) != bytes.len() as i64 || be(bytes, lame + 28, 4) != bytes.len() as i64) {
+    let side = if (rate < 32000) { if (channels == 1) { 9 } else { 17 } } else { if (channels == 1) { 17 } else { 32 } };
+    let lame = 4 + side + 16;
+    if (frame != config[3] || be(bytes, lame - 16, 4) != be([73u8, 110u8, 102u8, 111u8], 0, 4) || be(bytes, lame - 4, 4) != bytes.len() as i64 || be(bytes, lame + 28, 4) != bytes.len() as i64) {
       return test.fail("Info frame size, name or byte counts");
     }
     if (be(bytes, lame + 32, 2) != arc(bytes[frame:]) || be(bytes, lame + 34, 2) != arc(bytes[:lame + 34])) {
@@ -323,6 +341,75 @@ function info_tag(): test.TestOutcome {
     return test.fail("push");
   };
   return match (pushed.tag()) { Ok(_) => test.fail("a tag before finish"), Err(err) => if (err.message() == pcm.Truncated.message()) { test.pass() } else { test.fail(err.message()) } };
+}
+
+// The main_data_begin field of each audio frame after the Info frame, or -1 when a header does not parse.
+function begins(bytes: [u8]): i32[] {
+  let output: i32[] = [];
+  let at = tag_size(bytes);
+  while (at < bytes.len()) {
+    let Ok(h) = header.parse(bytes, at) else {
+      return output.append(-1);
+    };
+    output = output.append(if (h.version == 1) { bytes[at + 4] as i32 << 1 | bytes[at + 5] as i32 >> 7 } else { bytes[at + 4] as i32 });
+    at += h.bytes;
+  }
+  return output;
+}
+
+// Silent frames leave their bytes to the frames after them, and the tone that follows uses them.
+// fern-lint: allow cyclomatic-complexity
+function reservoir(): test.TestOutcome {
+  // main_data_begin has 9 bits in MPEG-1 and 8 bits in MPEG-2.
+  for config in [[44100, 1, 64, 511], [44100, 2, 64, 511], [22050, 1, 32, 255], [22050, 2, 32, 255], [11025, 1, 32, 255]] {
+    let rate = config[0];
+    let channels = config[1];
+    let most = config[3];
+    let spf = frame_samples(rate);
+    let quiet = 4 * spf;
+    let loud = tone(6000, channels, rate);
+    let input: f32[] = [];
+    for _ in 0..quiet * channels {
+      input = input.append(0.0f32);
+    }
+    for s in loud {
+      input = input.append(s);
+    }
+    let Ok(bytes) = encoder.encode(input, rate, channels, encoder.Options { bitrate: config[2] }, pcm.default_limits()) else {
+      return test.fail("encode");
+    };
+    let values = begins(bytes);
+    if (values.len() != (quiet + 6000 + encoder.DELAY + spf - 1) / spf || values[0] != 0) {
+      return test.fail("frame count or the first main_data_begin");
+    }
+    for v in values {
+      if (v < 0 || v > most) {
+        return test.fail("main_data_begin " + v.to_string());
+      }
+    }
+    // The tone starts in the granules of the fifth frame.
+    if (values[4] != most) {
+      return test.fail("main_data_begin after silence " + values[4].to_string() + ", want " + most.to_string());
+    }
+    let Ok(decoded) = mp3.decode(bytes, pcm.default_limits()) else {
+      return test.fail("decode");
+    };
+    if (decoded.samples.len() != input.len()) {
+      return test.fail("decoded length");
+    }
+    for i in 0..(quiet - 1200) * channels {
+      if (decoded.samples[i].abs() > 0.0001f32) {
+        return test.fail("silence decodes to a sample of " + decoded.samples[i].to_string());
+      }
+    }
+    for ch in 0..channels {
+      let value = snr(loud, decoded.samples[quiet * channels:], channels, ch, 0);
+      if (value < 30.0) {
+        return test.fail(channels.to_string() + " channels: SNR " + value.to_string() + " dB");
+      }
+    }
+  }
+  return test.pass();
 }
 
 function silence(): test.TestOutcome {
@@ -356,10 +443,14 @@ function rejects(): test.TestOutcome {
       return test.fail("bitrate " + bitrate.to_string());
     }
   }
-  for rate in [22050, 24000, 96000] {
+  for rate in [7999, 32001, 96000] {
     if (!error_is(encoder.encode(input, rate, 2, encoder.default_options(), limits), pcm.Unsupported)) {
       return test.fail("sample rate " + rate.to_string());
     }
+  }
+  // 192 kbit/s is an MPEG-1 bitrate only, and 8 kbit/s an MPEG-2 bitrate only.
+  if (!error_is(encoder.encode(input, 22050, 2, encoder.Options { bitrate: 192 }, limits), pcm.Unsupported) || !error_is(encoder.encode(input, 48000, 2, encoder.Options { bitrate: 8 }, limits), pcm.Unsupported)) {
+    return test.fail("a bitrate of the other version");
   }
   if (!error_is(encoder.encode(input, 44100, 3, encoder.default_options(), limits), pcm.Unsupported)) {
     return test.fail("three channels");
@@ -379,13 +470,14 @@ function rejects(): test.TestOutcome {
 }
 
 function main(): i32 {
-  let runner = test.new("MPEG-1 Layer III encoding");
+  let runner = test.new("MPEG Layer III encoding");
   runner = runner.it("complete prefix codes from the decoder trees", code_tables);
   runner = runner.it("planned cost equals written bits", plan_cost);
   runner = runner.it("round trip through std/audio/mp3", round_trip);
   runner = runner.it("chunked push equals one encode", writer_chunks);
   runner = runner.it("Info frame with gapless fields", info_tag);
   runner = runner.it("mid-side stereo for equal channels", midside);
+  runner = runner.it("bit reservoir after silence", reservoir);
   runner = runner.it("silence stays silent", silence);
   runner = runner.it("unsupported formats and invalid samples", rejects);
   return runner.finish();

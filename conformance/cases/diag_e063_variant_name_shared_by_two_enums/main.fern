@@ -1,0 +1,47 @@
+// Two enums declare a variant with the same name. A construction of the
+// second enum's variant gets the payload type of that variant, not of the
+// first enum's variant. So a view of local storage in the payload is refused
+// at the return, with the diagnostic of its own type.
+
+enum Owned { A(i32[]), B(string) }
+
+enum View { A([i32]), B(str) }
+
+function slice_in_payload(n: i32): View {
+  let xs: i32[] = [n, n + 1];
+  return View.A(xs[0:1]);
+}
+
+function str_in_payload(n: i32): View {
+  let s: string = "ab" + n.to_string();
+  let v: str = s;
+  return View.B(v);
+}
+
+function owned_payload(n: i32): Owned {
+  let xs: i32[] = [n, n + 1];
+  return Owned.A(xs);
+}
+
+function view_of_param(xs: i32[]): View {
+  return View.A(xs[0:1]);
+}
+
+function main(): i32 {
+  let xs: i32[] = [1, 2, 3];
+  match (owned_payload(1)) {
+    Owned.A(ys) => {
+      match (view_of_param(xs)) {
+        View.A(v) => {
+          return ys.len() + v.len();
+        },
+        View.B(_) => {
+          return 0;
+        }
+      }
+    },
+    Owned.B(_) => {
+      return 0;
+    }
+  }
+}

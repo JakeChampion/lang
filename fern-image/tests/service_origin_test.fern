@@ -1,0 +1,211 @@
+import "../packages/service/origin";
+import "../packages/service/request";
+import "std/codec";
+import "std/fetch";
+import "std/headers";
+import "std/hex";
+import "std/http";
+import "std/sim";
+import "std/sim_fetch";
+import "std/test";
+import "std/time";
+import "std/tls/identity";
+import "std/tls/verify";
+import "std/utf8";
+
+// The test root and the leaf it signed for tls.example, from
+// tests/stdlib/sim_fetch_h3_test.fern.
+const ROOT: string = "3082011c3081cfa00302010202020201300506032b657030243122302006035504030c194665726e20544c5320536572766572205465737420526f6f743020170d3230303130313030303030305a180f32313030303130313030303030305a30243122302006035504030c194665726e20544c5320536572766572205465737420526f6f74302a300506032b6570032100d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737a3233021300f0603551d130101ff040530030101ff300e0603551d0f0101ff040403020106300506032b65700341007353a91b5ad2e713d51d2fa08f3e800b99afa9e5725cfd746269d03210b1faadccfc942258bb8151da41be07943a4e8a14bd615e96692c8b896872460e827c0a";
+
+const LEAF: string = "3082013e3081f1a00302010202020204300506032b657030243122302006035504030c194665726e20544c5320536572766572205465737420526f6f743020170d3230303130313030303030305a180f32313030303130313030303030305a30163114301206035504030c0b746c732e6578616d706c65302a300506032b6570032100a09aa5f47a6759802ff955f8dc2d2a14a5c99d23be97f864127ff9383455a4f0a3533051300c0603551d130101ff04023000300e0603551d0f0101ff04040302078030130603551d25040c300a06082b06010505070301301c0603551d1104153013820b746c732e6578616d706c658704c0000207300506032b6570034100bdd423797a497344c22bf704b418f31b7b6d0d884b517a57d1421c064fa68de8266518e0ddedfbdf189a71a2bb5bd2ffb7ca885f2a7f9ac0e96cb6d07d83e802";
+
+const PKCS8: string = "-----BEGIN PRIVATE KEY-----\n"
+  + "MC4CAQAwBQYDK2VwBCIEICIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIi\n"
+  + "-----END PRIVATE KEY-----\n";
+
+const PUBLIC: string = "93.184.216.34";
+
+const HOST: string = "tls.example";
+
+function bytes_of(r: Result[u8[], codec.DecodeError]): u8[] {
+  return match (r) { Ok(b) => b, Err(_) => [] };
+}
+
+function server_identity(): Result[identity.Identity, string] {
+  let Ok(k) = identity.private_key_from_pem(PKCS8) else {
+    return Err("the test key did not parse");
+  };
+  let Ok(id) = identity.pair([bytes_of(hex.decode(LEAF))], k) else {
+    return Err("the test leaf did not pair with its key");
+  };
+  return Ok(id);
+}
+
+function with_location(status: i32, location: string): HttpResponse {
+  return HttpResponse { ...http.ok(""), status: status, headers: headers.new().set("Location", location) };
+}
+
+function handle(req: HttpRequest): HttpResponse {
+  return match (req.path) {
+    "/img/cat.png" => http.ok("pixels"),
+    "/img/hop" => with_location(302, "cat.png"),
+    "/img/plain" => with_location(301, "http://tls.example/img/cat.png"),
+    "/img/away" => with_location(307, "https://other.example/img/cat.png"),
+    "/img/loop" => with_location(308, "/img/loop"),
+    "/img/bare" => HttpResponse { ...http.ok(""), status: 302 },
+    "/img/big.png" => http.ok("x".repeat(4096)),
+    "/img/r3" => with_location(302, "r2"),
+    "/img/r2" => with_location(302, "r1"),
+    "/img/r1" => with_location(302, "cat.png"),
+    _ => http.not_found(),
+  };
+}
+
+// A network whose names each resolve to `addrs` and reach the test server.
+function network(names: string[], addrs: string[]): Result[sim_fetch.Net, string] {
+  let d = sim.new(1);
+  let moved = d.advance_to(sim.at(time.duration_seconds(1700000000)));
+  let pool = fetch.idle();
+  let n = sim_fetch.new(d).pooling(pool).datagram_delay(time.duration_millis(2));
+  let id = server_identity()?;
+  for name in names {
+    pool.offer_h3(name, 443, 443);
+    n = n.host(name, addrs);
+  }
+  for addr in addrs {
+    n = n.serve_h3(addr, 443, id, handle);
+  }
+  return Ok(n);
+}
+
+function test_origin(base: string): Result[origin.Origin, origin.OriginError] {
+  return bounded(base, origin.default_bounds());
+}
+
+function bounded(base: string, b: origin.Bounds): Result[origin.Origin, origin.OriginError] {
+  let o = origin.origin(base, [HOST], b)?;
+  return Ok(o.trusting(verify.roots([bytes_of(hex.decode(ROOT))])));
+}
+
+function source(path: string): request.Request {
+  let t = request.Transform { width: 10, height: 10, fit: request.Fit.Fill, format: request.Format.Png, quality: 80 };
+  return request.Request { source: path, transform: t, canonical: request.canonical(path, t) };
+}
+
+// The body text of a fetch, or the message of its error.
+function outcome(names: string[], addrs: string[], path: string): string {
+  return outcome_within(names, addrs, path, origin.default_bounds());
+}
+
+function outcome_within(names: string[], addrs: string[], path: string, b: origin.Bounds): string {
+  let Ok(n) = network(names, addrs) else {
+    return "no network";
+  };
+  let Ok(o) = bounded("https://tls.example/img/", b) else {
+    return "origin refused";
+  };
+  return match (origin.fetch_source(n, o, source(path))) {
+    Ok(resp) => utf8.from_bytes_lossy(resp.body_bytes()),
+    Err(e) => e.message(),
+  };
+}
+
+function public_origin(): test.TestOutcome {
+  return test.assert_eq(outcome([HOST], [PUBLIC], "cat.png"), "pixels");
+}
+
+function private_addresses(): test.TestOutcome {
+  let Ok(n) = network([HOST], ["10.0.0.7"]) else {
+    return test.fail("no network");
+  };
+  let Ok(o) = test_origin("https://tls.example/img/") else {
+    return test.fail("origin refused");
+  };
+  let got = match (origin.fetch_source(n, o, source("cat.png"))) { Ok(_) => "fetched", Err(e) => e.message() };
+  if (n.h3_connections() != 0 || n.connects() != 0) {
+    return test.fail("a refused origin was reached");
+  }
+  return test.assert_true(got == "blocked: 10.0.0.7 is not a global address"
+    && outcome([HOST], ["127.0.0.1"], "cat.png") == "blocked: 127.0.0.1 is not a global address"
+    && outcome([HOST], ["169.254.169.254"], "cat.png") == "blocked: 169.254.169.254 is not a global address"
+    && outcome([HOST], ["::ffff:10.0.0.7"], "cat.png") == "blocked: ::ffff:10.0.0.7 is not a global address");
+}
+
+// One address that is not global refuses the name, so a resolver cannot
+// mix a private address into the set that the dial picks from.
+function mixed_answers(): test.TestOutcome {
+  return test.assert_eq(outcome([HOST], [PUBLIC, "10.0.0.7"], "cat.png"), "blocked: 10.0.0.7 is not a global address");
+}
+
+function redirects(): test.TestOutcome {
+  return test.assert_true(outcome([HOST], [PUBLIC], "hop") == "pixels"
+    && outcome([HOST], [PUBLIC], "plain") == "a redirect leaves https"
+    && outcome([HOST, "other.example"], [PUBLIC], "away") == "blocked: other.example:443 is not on the allow-list"
+    && outcome([HOST], [PUBLIC], "loop") == "the origin redirects more times than the limit"
+    && outcome([HOST], [PUBLIC], "bare") == "a redirect has no Location that is a URL"
+    && outcome([HOST], [PUBLIC], "gone.png") == "the origin answered 404");
+}
+
+// The time on the sim clock of one fetch on a fresh network.
+function fetch_nanos(path: string): i64 {
+  let Ok(n) = network([HOST], [PUBLIC]) else {
+    return 0i64;
+  };
+  let Ok(o) = test_origin("https://tls.example/img/") else {
+    return 0i64;
+  };
+  let started = n.now();
+  let got = origin.fetch_source(n, o, source(path));
+  return n.now().since(started).as_nanos();
+}
+
+function input_bytes(): test.TestOutcome {
+  let b = origin.Bounds { ...origin.default_bounds(), input_bytes: 1024 };
+  return test.assert_true(outcome_within([HOST], [PUBLIC], "big.png", b) == fetch.FetchError.BodyLimit.message()
+    && outcome_within([HOST], [PUBLIC], "cat.png", b) == "pixels"
+    && outcome([HOST], [PUBLIC], "big.png").len() == 4096);
+}
+
+// The total bound covers each hop of the fetch. A bound between the time of
+// one hop and the time of four hops passes the direct fetch and stops the chain.
+function total_time(): test.TestOutcome {
+  let direct = fetch_nanos("cat.png");
+  let chain = fetch_nanos("r3");
+  if (direct <= 0i64 || chain <= direct) {
+    return test.fail("direct " + direct.to_string() + " ns, chain " + chain.to_string() + " ns");
+  }
+  let d = origin.default_bounds();
+  let b = origin.Bounds { ...d, timeouts: fetch.Timeouts { ...d.timeouts, total: time.duration_nanos((direct + chain) / 2i64) } };
+  let timeout = fetch.FetchError.Timeout(fetch.Phase.Total).message();
+  let stopped = outcome_within([HOST], [PUBLIC], "r3", b);
+  return test.assert_true(outcome_within([HOST], [PUBLIC], "cat.png", b) == "pixels" && stopped == timeout
+    && outcome([HOST], [PUBLIC], "r3") == "pixels");
+}
+
+function refused_base(base: string): boolean {
+  return match (origin.origin(base, [HOST], origin.default_bounds())) { Ok(_) => false, Err(e) => e.message() == origin.OriginError.Base.message() };
+}
+
+function bases(): test.TestOutcome {
+  let good = match (origin.origin("https://tls.example:8443/img/", [HOST], origin.default_bounds())) {
+    Ok(o) => o.url_of(source("a/b.png")) == "https://tls.example:8443/img/a/b.png",
+    Err(_) => false,
+  };
+  let hosts = match (origin.origin("https://tls.example/", ["a b"], origin.default_bounds())) { Ok(_) => false, Err(e) => e.message() == origin.OriginError.Hosts.message() };
+  return test.assert_true(good && hosts && refused_base("http://tls.example/img/") && refused_base("https://tls.example/img")
+    && refused_base("https://u@tls.example/img/") && refused_base("https://tls.example/img/?a=1")
+    && refused_base("https://tls.example/img/#x") && refused_base("https://tls.example/a/../img/")
+    && refused_base("https://tls.example/%2e/") && refused_base("HTTPS://tls.example/") && refused_base("https:///img/"));
+}
+
+function main(): i32 {
+  let r = test.new("image origin fetch");
+  r = r.it("an allowed origin at a global address is fetched", public_origin);
+  r = r.it("private, loopback, link-local and mapped addresses are refused", private_addresses);
+  r = r.it("one address that is not global refuses the name", mixed_answers);
+  r = r.it("each redirect stays on https, on the allow-list and in the limit", redirects);
+  r = r.it("a base is an https URL with one text form", bases);
+  r = r.it("the body of a response is bounded", input_bytes);
+  r = r.it("the total time bounds the whole fetch, redirects included", total_time);
+  return r.finish();
+}

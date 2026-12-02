@@ -13,7 +13,7 @@ git hash-object [-w] [-t KIND] [--literally] [--stdin] [FILE...]
 git hash-object [-w] [-t KIND] --stdin-paths [--no-filters]
 git cat-file TYPE NAME
 git cat-file (-t | -s | -p | -e) NAME
-git cat-file (--batch | --batch-check) [--batch-all-objects] [-z | -Z]
+git cat-file (--batch | --batch-check) [--buffer | --no-buffer] [--batch-all-objects] [-z | -Z]
 git cat-file --batch-command [--buffer] [--batch-all-objects] [-z | -Z]
 git rev-parse --sq-quote [ARG...]
 git rev-parse [--verify] [-q] [--short[=N]] [--git-dir] [--not] [--end-of-options] ARG...
@@ -387,18 +387,25 @@ With git 2.43, these settings, messages and merges are also different:
   paths. A worktree-specific gitdir setting overrides the shared one.
   The second part is
   `merge.renormalize` for a three-way blob merge or a modify/delete
-  comparison when the merge has a root attribute file, or when the path has
-  a `filter`, a `working-tree-encoding`, or a `text` or `eol` value that
-  git does not know. With no conversion attributes for the path and
-  automatic CRLF conversion disabled, the port uses the original blob
-  bytes. Explicit text conversion (`text`, legacy `crlf` or
+  comparison when the path has a filter driver with a `process` command,
+  or a working-tree encoding other than UTF-8, ASCII, or Latin-1. The smudge and clean commands of
+  a filter driver run on each version, as in git. Before a smudge
+  command, the port writes CRLF ends of lines when git does.
+  When the merge has a root `.gitattributes`, the port reads it before the
+  file of the worktree, as git does. A `text`, `crlf` or `eol`
+  value that git does not know is unspecified, as in git. With no
+  conversion attributes for the path and automatic CRLF conversion
+  disabled, the port uses the original blob bytes. Explicit text conversion (`text`, legacy `crlf` or
   `eol=lf/crlf`) normalizes CRLF to LF for blob merges and modify/delete
   comparisons. Automatic conversion (`text=auto`, or no `text` attribute
   and `core.autocrlf` set to `true` or `input`) does the same, but keeps
   the bytes of a file that git finds binary. An explicit `-text` keeps the
   bytes even with automatic CRLF conversion enabled. Gitlink
-  merges and one-sided changes need no conversion.
-  For a merge that needs one of them, the port stops with a message
+  merges and one-sided changes need no conversion. An empty working-tree encoding
+  or an explicit UTF-8 (also UTF8, case-insensitive) leaves the other conversions in effect.
+  ASCII and US-ASCII preserve ASCII bytes. A high byte produces Git’s diagnostic for the affected conversion and the merge continues.
+  ISO-8859-1 (Latin-1) converts blob contents to worktree bytes before filtering and back to UTF-8 afterward.
+  For a merge that needs an unsupported conversion, the port stops with a message
   that names the part. The port also stops when a merge driver exits
   with a status above 128 or removes the file of `%A`. git 2.43 stops
   with a segmentation fault there. It also stops at a state of the renames that
@@ -596,8 +603,8 @@ The corpus was a single-branch clone of facebook/zstd at
   each kind of merge: clean merges, each kind of conflict, renamed files
   and directories, two merge bases, and a merge of three parents. The
   test runs them with each style of conflict and with the other
-  settings of a merge. It runs them with the attributes of a merge. It
-  also runs random histories of merges, and the merges that the port
+  settings of a merge. It runs them with the attributes of a merge and
+  with filter drivers. It also runs random histories of merges, and the merges that the port
   refuses.
 
 - `TestSelfHostExampleGitSignatures` runs the signatures of ssh-keygen,

@@ -134,7 +134,7 @@ function constant_source_node(p: Program, v: checker.QueryView, site: Site, targ
   for fd in source.pmod.funcs {
     if let Some(_) = probe_all(fd.body, raw_site).node {
       if let Some(index) = source_function(v, fd) {
-        let expr: ast.Expr = ast.ExprIdent { name: target, line: site.line, col: site.col, ty: "", builtin: false };
+        let expr: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: target, line: site.line, col: site.col, ty: "", builtin: false });
         return Some(Found { kind: if (site.qual.len() > 0) { K_QUALIFIED } else { K_IDENT }, expr: expr, fd: index });
       }
     }
@@ -623,19 +623,15 @@ function type_text(s: checker.Scope, name: string): string {
     }
   }
   if let Some(u) = checker.enum_sig(s, name) {
-    if (u.is_enum) {
-      return enum_text(s, u);
-    }
+    return enum_text(s, u);
   }
   return "";
 }
 
 pub function enum_qualifier(s: checker.Scope, fa: ast.ExprFieldAccess): string {
   if let ast.ExprIdent(q) = fa.obj {
-    if let Some(u) = checker.enum_sig(s, q.name) {
-      if (u.is_enum) {
-        return q.name;
-      }
+    if let Some(_) = checker.enum_sig(s, q.name) {
+      return q.name;
     }
   }
   return "";

@@ -264,14 +264,15 @@ func TestWasmSanitizeReportsFreedBlocks(t *testing.T) {
 	}
 }
 
-// A write into a released block. The churn of 72 MiB passes the default
+// A write into a released block by a vector store, which has no check at the
+// store. The churn of 72 MiB passes the default
 // budget of the quarantine, so its eviction finds the write before the
 // program prints. Offset 0 is the count word, and offset 40 is the payload.
 const sanWasmEvictWriteSrc = `function main(): i32 {
   unsafe {
     let keep: usize = __alloc(64);
     __free(keep, 64);
-    __store_u8(keep + OFFSET, 7);
+    __i64x2_store(keep + OFFSET, __i64x2_splat(7));
     let i: i32 = 0;
     while (i < 1100) {
       let p: usize = __alloc(65536);
@@ -284,12 +285,25 @@ const sanWasmEvictWriteSrc = `function main(): i32 {
 }`
 
 // A write into a released block with no release after it: the block is
-// still in the quarantine when the program exits.
+// still in the quarantine when the program exits. The write is a
+// vector store, which has no check at the store.
 const sanWasmExitWriteSrc = `function main(): i32 {
   unsafe {
     let p: usize = __alloc(64);
     __free(p, 64);
-    __store_u8(p + 40, 7);
+    __i64x2_store(p + 40, __i64x2_splat(7));
+  }
+  print("survived");
+  return 0;
+}`
+
+// A store through a dangling pointer, spelled STORE. A report at the store
+// comes before the print, and a report at exit comes after it.
+const sanWasmPayloadStoreSrc = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    __free(p, 64);
+    STORE;
   }
   print("survived");
   return 0;
@@ -612,6 +626,116 @@ func TestWasmSanitizeReportsReadAfterFree(t *testing.T) {
 		if code != 0 || strings.TrimSpace(stdout) != "280000" || strings.Contains(stderr, "fern-sanitizer") {
 			t.Errorf("%v, reads of blocks used again: exit=%d, want a clean run that prints 280000\nstdout: %s\nstderr: %s", flags, code, stdout, stderr)
 		}
+	}
+}
+
+// A raw store to a block in the quarantine reports at the store, as on x86-64
+// and arm64. Each width of store, the first word of the block and an index
+// that is not a constant are checked. The read test's reuse case stores into
+// blocks that were evicted and given out again, and it stays clean.
+func TestWasmSanitizeReportsStoreAfterFree(t *testing.T) {
+	const report = "fern-sanitizer: write-after-free (a quarantined block was written)"
+	stores := map[string]string{
+		"u8":     "__store_u8(p + 40, 7)",
+		"i32":    "__store_i32(p + 40, 7)",
+		"i64":    "__store_i64(p + 40, 7)",
+		"ptr":    "__store_ptr(p + 40, p)",
+		"word-0": "__store_i64(p, 7)",
+		"index":  "__store_u8(p + ((p & 1) + 40), 7)",
+	}
+	for name, store := range stores {
+		src := strings.Replace(sanWasmPayloadStoreSrc, "STORE", store, 1)
+		stdout, stderr, code := runSanitizeWasmFlags(t, src, "-sanitize")
+		if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, report) || stdout != "" {
+			t.Errorf("%s: exit=%d, want %d with the report and no output\nstdout: %s\nstderr: %s", name, code, e2eharness.ExitSanitizer, stdout, stderr)
+		}
+	}
+	src := strings.Replace(sanWasmPayloadStoreSrc, "STORE", stores["u8"], 1)
+	stdout, stderr, code := runSanitizeWasmFlags(t, src)
+	if code != 0 || strings.TrimSpace(stdout) != "survived" {
+		t.Errorf("release build: exit=%d, printed %q\nstderr: %s", code, stdout, stderr)
+	}
+}
+
+// A __memcpy or a __memset into a block in the quarantine, or a __memcpy out of
+// one, reports before the program prints. The same calls on a live block are
+// clean.
+func TestWasmSanitizeReportsBulkAfterFree(t *testing.T) {
+	const waf = "fern-sanitizer: write-after-free (a quarantined block was written)"
+	const raf = "fern-sanitizer: use-after-free (a released block was read)"
+	const src = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    let q: usize = __alloc(64);
+    __free(p, 64);
+    BULK;
+    __free(q, 64);
+  }
+  print("survived");
+  return 0;
+}`
+	for _, tc := range []struct{ bulk, report string }{
+		{"__memcpy(p + 40, q, 16)", waf},
+		{"__memset(p + 40, 7, 16)", waf},
+		{"__memset(p + 63, 7, 1)", waf},
+		{"__memcpy(q, p + 40, 16)", raf},
+	} {
+		prog := strings.Replace(src, "BULK", tc.bulk, 1)
+		stdout, stderr, code := runSanitizeWasmFlags(t, prog, "-sanitize")
+		if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, tc.report) || stdout != "" {
+			t.Errorf("%s: exit=%d, want %d with %q and no output\nstdout: %s\nstderr: %s", tc.bulk, code, e2eharness.ExitSanitizer, tc.report, stdout, stderr)
+		}
+		stdout, stderr, code = runSanitizeWasmFlags(t, prog)
+		if code != 0 || strings.TrimSpace(stdout) != "survived" {
+			t.Errorf("%s, release build: exit=%d, printed %q\nstderr: %s", tc.bulk, code, stdout, stderr)
+		}
+	}
+	for _, bulk := range []string{"__memcpy(q, q + 32, 16)", "__memset(q, 7, 64)", "__memset(q, 7, 0)"} {
+		stdout, stderr, code := runSanitizeWasmFlags(t, strings.Replace(src, "BULK", bulk, 1), "-sanitize")
+		if code != 0 || strings.TrimSpace(stdout) != "survived" {
+			t.Errorf("%s on a live block: exit=%d, want a clean run\nstdout: %s\nstderr: %s", bulk, code, stdout, stderr)
+		}
+	}
+}
+
+// A vector load out of a block in the quarantine, or a vector store into one,
+// reports before the program prints. An access that starts in the middle of a
+// word checks each word that it touches. The same accesses on a live block are
+// clean.
+func TestWasmSanitizeReportsVectorAfterFree(t *testing.T) {
+	const waf = "fern-sanitizer: write-after-free (a quarantined block was written)"
+	const raf = "fern-sanitizer: use-after-free (a released block was read)"
+	const src = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    let q: usize = __alloc(64);
+    __free(p, 64);
+    VECTOR;
+    __free(q, 64);
+  }
+  print("survived");
+  return 0;
+}`
+	for _, tc := range []struct{ vector, report string }{
+		{"__i64x2_store(q, __i64x2_load_ptr(p + 40))", raf},
+		{"__i64x2_store(q, __i64x2_load_ptr(p + 44))", raf},
+		{"__i64x2_store(p + 40, __i64x2_splat(1i64))", waf},
+		{"__i64x2_store(p + 44, __i64x2_splat(1i64))", waf},
+	} {
+		prog := strings.Replace(src, "VECTOR", tc.vector, 1)
+		stdout, stderr, code := runSanitizeWasmFlags(t, prog, "-sanitize")
+		if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, tc.report) || stdout != "" {
+			t.Errorf("%s: exit=%d, want %d with %q and no output\nstdout: %s\nstderr: %s", tc.vector, code, e2eharness.ExitSanitizer, tc.report, stdout, stderr)
+		}
+		stdout, stderr, code = runSanitizeWasmFlags(t, prog)
+		if code != 0 || strings.TrimSpace(stdout) != "survived" {
+			t.Errorf("%s, release build: exit=%d, printed %q\nstderr: %s", tc.vector, code, stdout, stderr)
+		}
+	}
+	live := strings.Replace(src, "VECTOR", "__i64x2_store(q + 44, __i64x2_splat(3i64));\n    __i64x2_store(q + 8, __i64x2_load_ptr(q + 44))", 1)
+	stdout, stderr, code := runSanitizeWasmFlags(t, live, "-sanitize")
+	if code != 0 || strings.TrimSpace(stdout) != "survived" {
+		t.Errorf("vectors on a live block: exit=%d, want a clean run\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
 }
 

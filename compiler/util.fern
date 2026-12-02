@@ -795,20 +795,7 @@ pub function contains(haystack: string, needle: string): boolean {
 }
 
 pub function index_of_sub(haystack: string, needle: string): i32 {
-  let n = needle.len();
-  if (n == 0) {
-    return 0;
-  }
-  let last = haystack.len() - n;
-  let first = needle[0] as i32;
-  let i = __memchr(haystack, first, 0);
-  while (i >= 0 && i <= last) {
-    if (__mismatch(haystack, i, needle, 0, n) == n) {
-      return i;
-    }
-    i = __memchr(haystack, first, i + 1);
-  }
-  return -1;
+  return index_of_sub_from(haystack, needle, 0);
 }
 
 pub function index_of_sub_from(haystack: string, needle: string, from: i32): i32 {
@@ -1439,11 +1426,10 @@ pub function show_type_vars(text: string): string {
 pub function ident_from(line: string, col: i32, name: string): i32 {
   let at = col - 1;
   while (at >= 0 && at + name.len() <= line.len()) {
-    let i = index_of_sub(slice_unchecked(line, at, line.len()).to_owned(), name);
-    if (i < 0) {
+    at = index_of_sub_from(line, name, at);
+    if (at < 0) {
       return 0;
     }
-    at += i;
     if (!ident_byte_at(line, at - 1) && !ident_byte_at(line, at + name.len())) {
       return at + 1;
     }
@@ -1556,20 +1542,19 @@ pub function without_fern_ext(path: string): string {
 }
 
 pub function dep_name(import_path: string): string {
-  for i in 0..import_path.len() {
-    if (import_path[i] == b'/') {
-      return slice_unchecked(import_path, 0, i).to_owned();
-    }
+  let slash = index_of_byte(import_path, b'/', 0);
+  if (slash < 0) {
+    return import_path;
   }
-  return import_path;
+  return slice_unchecked(import_path, 0, slash).to_owned();
 }
 
 pub function dep_subpath(import_path: string): string {
-  let n = dep_name(import_path);
-  if (n.len() >= import_path.len()) {
+  let slash = index_of_byte(import_path, b'/', 0);
+  if (slash < 0) {
     return "";
   }
-  return slice_unchecked(import_path, n.len() + 1, import_path.len()).to_owned();
+  return slice_unchecked(import_path, slash + 1, import_path.len()).to_owned();
 }
 
 pub function import_qualifier(path: string): string {

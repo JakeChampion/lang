@@ -1,0 +1,22 @@
+// spec: RH-67
+// A generic function lends its argument to a result of its type parameter. A
+// use of the result after the close of the handle is refused.
+function id[T](x: T): T {
+  return x;
+}
+
+function first[T](xs: T[]): T {
+  return xs[0];
+}
+
+function keep(path: string): Result[void, IoError] {
+  let w: Writer = open_writer(path)?;
+  let a = first([id(w)]);
+  w.close()?;
+  a.write("x")?;
+  return Ok(());
+}
+
+function main(): i32 {
+  return 0;
+}

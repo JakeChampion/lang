@@ -25,6 +25,8 @@ pub struct Graph { nodes: Node[] }
 
 pub struct Metadata { width: i32, height: i32, format: pixels.Format }
 
+pub struct Requirements { output: Metadata, row_scratch: i32, row_samples: i32, setup_samples: i32, min_cache: i32 }
+
 pub struct Limits { max_pixels: i32, max_row_bytes: i32, max_scratch_bytes: i32, max_nodes: i32, max_samples: i32 }
 
 @derive(cmp.Eq)
@@ -172,10 +174,22 @@ pub function bilinear(graph: Graph, width: i32, height: i32, limits: Limits): Re
   return Ok(output);
 }
 
+function output_metadata(graph: Graph): Metadata {
+  let node = graph.nodes[graph.nodes.len() - 1];
+  return Metadata { width: node.width, height: node.height, format: node.format };
+}
+
+pub function requirements(graph: Graph, limits: Limits): Result[Requirements, PipelineError] {
+  let cost = analyze(graph, limits)?;
+  return Ok(Requirements {
+    output: output_metadata(graph), row_scratch: cost.scratch as i32, row_samples: cost.samples as i32,
+    setup_samples: cost.setup_samples as i32, min_cache: cost.min_cache as i32,
+  });
+}
+
 pub function metadata(graph: Graph, limits: Limits): Result[Metadata, PipelineError] {
   analyze(graph, limits)?;
-  let node = graph.nodes[graph.nodes.len() - 1];
-  return Ok(Metadata { width: node.width, height: node.height, format: node.format });
+  return Ok(output_metadata(graph));
 }
 
 pub function required_scratch(graph: Graph, limits: Limits): Result[i32, PipelineError] {
@@ -198,21 +212,73 @@ pub function required_cache(graph: Graph, limits: Limits): Result[i32, PipelineE
   return Ok(cost.min_cache as i32);
 }
 
-function fill_row(node: Node, limits: Limits, cancelled: () => boolean, sample: (i32) => Result[pixels.Pixel, PipelineError]): Result[pixels.Image, PipelineError] {
+function packed_row(width: i32, format: pixels.Format, limits: Limits): Result[pixels.Image, PipelineError] {
   let row_limits = pixels.Limits { max_pixels: limits.max_pixels, max_bytes: limits.max_row_bytes };
-  let row = match (pixels.create(node.width, 1, node.width * pixels.channels(node.format), node.format, row_limits)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
+  return match (pixels.create(width, 1, width * pixels.channels(format), format, row_limits)) { Ok(v) => Ok(v), Err(e) => Err(Pixel(e)) };
+}
+
+function put_pixel(own data: u8[], at: i32, channels: i32, pixel: pixels.Pixel): u8[] {
+  data = data.with(at, pixel.r).with(at + 1, pixel.g).with(at + 2, pixel.b);
+  return if (channels == 4) { data.with(at + 3, pixel.a) } else { data };
+}
+
+// Graph analysis validates the source pixel, including opaque alpha for RGB.
+function solid_row(node: Node, pixel: pixels.Pixel, limits: Limits, cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+  let pixels.Image { layout, data } = packed_row(node.width, node.format, limits)?;
+  let channels = pixels.channels(layout.format);
+  let at = 0;
+  for x in 0..node.width {
+    if (x % 64 == 0 && cancelled()) {
+      return Err(Cancelled);
+    }
+    data = put_pixel(data, at, channels, pixel);
+    at += channels;
+  }
+  return Ok(pixels.Image { layout: layout, data: data });
+}
+
+function fill_row(node: Node, limits: Limits, cancelled: () => boolean, sample: (i32) => Result[pixels.Pixel, PipelineError]): Result[pixels.Image, PipelineError] {
+  let pixels.Image { layout, data } = packed_row(node.width, node.format, limits)?;
+  let channels = pixels.channels(layout.format);
+  let at = 0;
   for x in 0..node.width {
     if (x % 64 == 0 && cancelled()) {
       return Err(Cancelled);
     }
     let pixel = sample(x)?;
-    row = match (pixels.write_pixel(row, x, 0, pixel)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
+    if (channels == 3 && pixel.a != 255) {
+      return Err(Pixel(pixels.Alpha));
+    }
+    data = put_pixel(data, at, channels, pixel);
+    at += channels;
   }
-  return Ok(row);
+  return Ok(pixels.Image { layout: layout, data: data });
 }
 
-function read(image: pixels.Image, x: i32, y: i32): Result[pixels.Pixel, PipelineError] {
-  return match (pixels.read_pixel(image, x, y)) { Ok(v) => Ok(v), Err(e) => Err(Pixel(e)) };
+// analyze checked the source layout and storage. Copy only the visible
+// pixels into a packed row, preserving the cancellation interval of fill_row.
+function image_row(image: pixels.Image, y: i32, limits: Limits, cancelled: () => boolean): Result[pixels.Image, PipelineError] {
+  let pixels.Image { layout, data } = packed_row(image.layout.width, image.layout.format, limits)?;
+  let channels = pixels.channels(layout.format);
+  let source = y * image.layout.stride;
+  let at = 0;
+  while (at < layout.bytes) {
+    if (cancelled()) {
+      return Err(Cancelled);
+    }
+    let remaining = layout.bytes - at;
+    let count = if (remaining < 64 * channels) { remaining } else { 64 * channels };
+    data = __bytes_into(data, at, image.data, source + at, count);
+    at += count;
+  }
+  return Ok(pixels.Image { layout: layout, data: data });
+}
+
+// image_row, fill_row and provider_row give only packed rows with the width
+// and format of their node.
+function row_pixel(row: pixels.Image, x: i32): pixels.Pixel {
+  let channels = pixels.channels(row.layout.format);
+  return pixels.packed_pixel(row.data, x * channels, channels);
 }
 
 function render_bilinear(graph: Graph, node: Node, parent: i32, y: i32, limits: Limits, providers: ProviderSession[], cache: Option[Cell[RowCache]], cancelled: () => boolean): Result[pixels.Image, PipelineError] {
@@ -222,10 +288,10 @@ function render_bilinear(graph: Graph, node: Node, parent: i32, y: i32, limits: 
   let second = if (axis.second != axis.first) { render_node(graph, parent, axis.second, limits, providers, cache, cancelled)? } else { first };
   let sample = (x: i32): Result[pixels.Pixel, PipelineError] => {
     let horizontal = match (resize.bilinear_axis(x, input.width, node.width)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
-    let a = read(first, horizontal.first, 0)?;
-    let b = read(first, horizontal.second, 0)?;
-    let c = read(second, horizontal.first, 0)?;
-    let d = read(second, horizontal.second, 0)?;
+    let a = row_pixel(first, horizontal.first);
+    let b = row_pixel(first, horizontal.second);
+    let c = row_pixel(second, horizontal.first);
+    let d = row_pixel(second, horizontal.second);
     return match (resize.interpolate(a, b, c, d, horizontal.weight, axis.weight)) { Ok(v) => Ok(v), Err(e) => Err(Pixel(e)) };
   };
   return fill_row(node, limits, cancelled, sample);
@@ -273,7 +339,7 @@ function render_nearest_chain(graph: Graph, at: i32, chain: NearestChain, y: i32
   let row = render_node(graph, chain.root, source_y, limits, providers, cache, cancelled)?;
   let sample = (x: i32): Result[pixels.Pixel, PipelineError] => {
     let source_x = nearest_coordinate(graph, at, chain.root, x, false, cancelled)?;
-    return read(row, source_x, 0);
+    return Ok(row_pixel(row, source_x));
   };
   return fill_row(graph.nodes[at], limits, cancelled, sample);
 }
@@ -286,10 +352,10 @@ function render_uncached(graph: Graph, at: i32, y: i32, limits: Limits, provider
   let node = graph.nodes[at];
   match (node.operation) {
     ImageSource(image) => {
-      return fill_row(node, limits, cancelled, (x: i32): Result[pixels.Pixel, PipelineError] => read(image, x, y));
+      return image_row(image, y, limits, cancelled);
     },
     SolidSource(value) => {
-      return fill_row(node, limits, cancelled, (_x: i32): Result[pixels.Pixel, PipelineError] => Ok(value));
+      return solid_row(node, value, limits, cancelled);
     },
     ProviderSource(spec) => {
       return render_provider(providers, node, at, y, spec.access, cancelled);
@@ -308,7 +374,7 @@ function render_uncached(graph: Graph, at: i32, y: i32, limits: Limits, provider
       let row = render_node(graph, parent, source_y, limits, providers, cache, cancelled)?;
       let sample = (x: i32): Result[pixels.Pixel, PipelineError] => {
         let source_x = match (resize.nearest_index(x, input.width, node.width)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
-        return read(row, source_x, 0);
+        return Ok(row_pixel(row, source_x));
       };
       return fill_row(node, limits, cancelled, sample);
     },
@@ -332,14 +398,42 @@ function cache_get(cache: Option[Cell[RowCache]], at: i32, y: i32): Option[pixel
   return None;
 }
 
-function cache_remove(state: RowCache, at: i32): RowCache {
-  let entries: CacheEntry[] = [];
+// Keep the newest two rows per node. Make room under both FIFO limits
+// before rebuilding the surviving entries once in their original order.
+function cache_room(state: RowCache, node: i32, added: i32): RowCache {
+  let first = -1;
+  let skip = -1;
   for i in 0..state.entries.len() {
-    if (i != at) {
-      entries = entries.append(state.entries[i]);
+    if (state.entries[i].node == node) {
+      if (first >= 0) {
+        skip = first;
+        break;
+      }
+      first = i;
     }
   }
-  return RowCache { ...state, entries: entries, bytes: state.bytes - state.entries[at].row.layout.bytes };
+  let bytes = state.bytes;
+  let count = state.entries.len();
+  if (skip >= 0) {
+    bytes -= state.entries[skip].row.layout.bytes;
+    count -= 1;
+  } else if (bytes + added <= state.limit && count < state.max_entries) {
+    return state;
+  }
+  let entries: CacheEntry[] = [];
+  for i in 0..state.entries.len() {
+    if (i == skip) {
+      continue;
+    }
+    let entry = state.entries[i];
+    if (bytes + added > state.limit || count >= state.max_entries) {
+      bytes -= entry.row.layout.bytes;
+      count -= 1;
+    } else {
+      entries = entries.append(entry);
+    }
+  }
+  return RowCache { ...state, entries: entries, bytes: bytes };
 }
 
 function cache_put(cache: Option[Cell[RowCache]], at: i32, y: i32, row: pixels.Image): void {
@@ -348,22 +442,7 @@ function cache_put(cache: Option[Cell[RowCache]], at: i32, y: i32, row: pixels.I
     if (row.layout.bytes > state.limit) {
       return;
     }
-    let count = 0;
-    let first = 0;
-    for i in 0..state.entries.len() {
-      if (state.entries[i].node == at) {
-        if (count == 0) {
-          first = i;
-        }
-        count += 1;
-      }
-    }
-    if (count == 2) {
-      state = cache_remove(state, first);
-    }
-    while (state.entries.len() > 0 && (state.bytes + row.layout.bytes > state.limit || state.entries.len() >= state.max_entries)) {
-      state = cache_remove(state, 0);
-    }
+    state = cache_room(state, at, row.layout.bytes);
     let entries = state.entries.append(CacheEntry { node: at, y: y, row: row });
     let bytes = state.bytes + row.layout.bytes;
     let peak_bytes = if (bytes > state.stats.peak_cache_bytes) { bytes } else { state.stats.peak_cache_bytes };

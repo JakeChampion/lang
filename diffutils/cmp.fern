@@ -150,7 +150,8 @@ function suffix_power(c: u8): i32 {
 function scale(s: string, at: i32, value: u64): (u64, i32) {
   let base = 1024 as u64;
   let end = at + 1;
-  if (end < s.len() && s[end] == b'B') {
+  // GNU xstrtoimax also accepts the old decimal suffix ending in D.
+  if (end < s.len() && (s[end] == b'B' || s[end] == b'D')) {
     base = 1000 as u64;
     end += 1;
   } else if (end + 1 < s.len() && s[end] == b'i' && s[end + 1] == b'B') {
@@ -288,8 +289,13 @@ function read_block(r: Reader, n: i32): Result[u8[], IoError] {
   if (first.len() == 0 || first.len() == n) {
     return Ok(first);
   }
+  let second = r.read_chunk_bytes(n - first.len())?;
+  if (second.len() == 0) {
+    return Ok(first);
+  }
   let h = buf_new(n);
   buf_push_bytes_range(h, first, 0, first.len());
+  buf_push_bytes_range(h, second, 0, second.len());
   while (buf_len(h) < n) {
     match (r.read_chunk_bytes(n - buf_len(h))) {
       Ok(chunk) => {
@@ -379,9 +385,13 @@ function offset_width(limit: u64, first: Option[u64], second: Option[u64]): i32 
       }
     }
   }
+  return decimal_width(max);
+}
+
+function decimal_width(value: u64): i32 {
   let width = 1;
-  while (max / 10u64 != 0u64) {
-    max = max / 10u64;
+  while (value >= 10u64) {
+    value /= 10u64;
     width += 1;
   }
   return width;
@@ -409,8 +419,7 @@ function output_block_size(): i32 {
   return if (target_os() == "darwin") { 1024 } else { 8192 };
 }
 
-function output_line(run: Run, line: string): Run {
-  buf_push(run.out, line);
+function flush_line(run: Run): Run {
   let n = buf_len(run.out);
   if (n <= run.output_size) {
     return run;
@@ -443,83 +452,78 @@ function finish_output(run: Run): void {
   }
 }
 
-function visible(c: u8): string {
+// Write one three-column octal byte, followed by its visible form for -b.
+// The first visible byte of -lb has a four-column field.
+function push_byte_field(out: usize, c: u8, show: boolean, pad: boolean): void {
+  buf_push_byte(out, if (c >= 64u8) { 48 + (c >> 6u8) as i32 } else { 32 });
+  buf_push_byte(out, if (c >= 8u8) { 48 + (c >> 3u8 & 7u8) as i32 } else { 32 });
+  buf_push_byte(out, 48 + (c & 7u8) as i32);
+  if (!show) {
+    return;
+  }
+  buf_push(out, " ");
+  let start = buf_len(out);
   let v = c as i32;
-  let out = "";
   if (v >= 128) {
-    out = "M-";
+    buf_push(out, "M-");
     v -= 128;
   }
-  if (v < 32) {
-    return out + "^" + char_text(v + 64);
+  if (v < 32 || v == 127) {
+    buf_push(out, "^");
+    v = if (v == 127) { 63 } else { v + 64 };
   }
-  if (v == 127) {
-    return out + "^?";
+  buf_push_byte(out, v);
+  if (pad) {
+    buf_push_range(out, "    ", 0, 4 - (buf_len(out) - start));
   }
-  return out + char_text(v);
-}
-
-function char_text(v: i32): string {
-  return unsafe { string_from_bytes_unchecked([v as u8]) };
-}
-
-function octal3(c: u8): string {
-  let high = if (c >= 64u8) { b'0' + (c >> 6u8) } else { b' ' };
-  let middle = if (c >= 8u8) { b'0' + (c >> 3u8 & 7u8) } else { b' ' };
-  return unsafe { string_from_bytes_unchecked([high, middle, b'0' + (c & 7u8)]) };
-}
-
-function pad_left(s: string, width: i32): string {
-  if (s.len() >= width) {
-    return s;
-  }
-  return " ".repeat(width - s.len()) + s;
-}
-
-function pad_right(s: string, width: i32): string {
-  if (s.len() >= width) {
-    return s;
-  }
-  return s + " ".repeat(width - s.len());
 }
 
 // report gives the first difference, at byte `at` of line `line`.
 function report(cfg: Cfg, run: Run, a: u8, b: u8, at: u64, line: u64): Run {
-  let names = run.inputs[0].name + " " + run.inputs[1].name;
-  if (cfg.print_bytes) {
-    return output_line(run, names + " differ: byte " + f"{at}" + ", line " + f"{line}" + " is " + octal3(a) + " " + visible(a) + " " + octal3(b) + " " + visible(b) + "\n");
-  }
+  buf_push(run.out, run.inputs[0].name);
+  buf_push(run.out, " ");
+  buf_push(run.out, run.inputs[1].name);
   // GNU diffutils configured with --disable-nls uses the POSIX wording.
-  return output_line(run, names + " differ: char " + f"{at}" + ", line " + f"{line}" + "\n");
+  buf_push(run.out, if (cfg.print_bytes) { " differ: byte " } else { " differ: char " });
+  buf_push_decimal(run.out, at);
+  buf_push(run.out, ", line ");
+  buf_push_decimal(run.out, line);
+  if (cfg.print_bytes) {
+    buf_push(run.out, " is ");
+    push_byte_field(run.out, a, true, false);
+    buf_push(run.out, " ");
+    push_byte_field(run.out, b, true, false);
+  }
+  buf_push(run.out, "\n");
+  return flush_line(run);
 }
 
 function verbose_line(cfg: Cfg, run: Run, width: i32, a: u8, b: u8, at: u64): Run {
-  let line = pad_left(f"{at}", width) + " " + octal3(a);
-  if (cfg.print_bytes) {
-    line = line + " " + pad_right(visible(a), 4) + " " + octal3(b) + " " + visible(b) + "\n";
-  } else {
-    line = line + " " + octal3(b) + "\n";
+  let padding = width - decimal_width(at);
+  if (padding > 0) {
+    // offset_width caps the largest offset at the signed file-size limit.
+    buf_push_range(run.out, "                   ", 0, padding);
   }
-  return output_line(run, line);
+  buf_push_decimal(run.out, at);
+  buf_push(run.out, " ");
+  push_byte_field(run.out, a, cfg.print_bytes, true);
+  buf_push(run.out, " ");
+  push_byte_field(run.out, b, cfg.print_bytes, false);
+  buf_push(run.out, "\n");
+  return flush_line(run);
 }
 
-// The number of newlines in buf[lo..hi].
-function newlines(buf: u8[], lo: i32, hi: i32): u64 {
-  if (lo == 0 && hi == buf.len()) {
+// Count only the bytes before the reported difference or EOF.
+function newlines(own buf: u8[], end: i32): u64 {
+  if (end == buf.len()) {
     return __count_byte_bytes(buf, 10) as u64;
   }
-  let count = 0 as u64;
-  let at = __memchr_bytes(buf, 10, lo);
-  while (at >= 0 && at < hi) {
-    count += 1 as u64;
-    at = __memchr_bytes(buf, 10, at + 1);
-  }
-  return count;
+  return __count_byte_bytes(buf.truncate(end), 10) as u64;
 }
 
 // compare_span compares `n` bytes of the two buffers. It reports the first
 // difference, or with -l lists each one.
-function compare_span(cfg: Cfg, run: Run, width: i32, a: u8[], b: u8[], n: i32): Run {
+function compare_span(cfg: Cfg, run: Run, width: i32, own a: u8[], b: u8[], n: i32): Run {
   let done = 0;
   while (done < n) {
     let k = __mismatch_bytes(a, done, b, done, n - done);
@@ -527,24 +531,35 @@ function compare_span(cfg: Cfg, run: Run, width: i32, a: u8[], b: u8[], n: i32):
       break;
     }
     let off = done + k;
-    let ca = a[off];
-    let cb = b[off];
     run = Run { ...run, differ: true };
     if (!cfg.verbose) {
       if (!cfg.quiet && !cfg.null_output) {
-        let lines = run.lines + newlines(a, 0, off);
-        run = report(cfg, run, ca, cb, run.at + off as u64 + 1 as u64, lines + 1 as u64);
+        let ca = a[off];
+        let lines = run.lines + newlines(a, off);
+        run = report(cfg, run, ca, b[off], run.at + off as u64 + 1 as u64, lines + 1 as u64);
       }
       return run;
     }
-    run = verbose_line(cfg, run, width, ca, cb, run.at + off as u64 + 1 as u64);
-    done = off + 1;
-  }
-  let lines = run.lines;
-  if (!cfg.verbose && !cfg.quiet && !cfg.null_output) {
-    lines += newlines(a, 0, n);
+    // Stay in the scalar loop across isolated equal bytes. Two equal bytes
+    // start a new search for the end of an equal span.
+    done = off;
+    while (done < n) {
+      run = verbose_line(cfg, run, width, a[done], b[done], run.at + done as u64 + 1 as u64);
+      done += 1;
+      if (done < n && a[done] == b[done]) {
+        done += 1;
+        if (done < n && a[done] == b[done]) {
+          done += 1;
+          break;
+        }
+      }
+    }
   }
   let last = if (n > 0) { a[n - 1] } else { run.last };
+  let lines = run.lines;
+  if (!cfg.verbose && !cfg.quiet && !cfg.null_output) {
+    lines += newlines(a, n);
+  }
   return Run { ...run, at: run.at + n as u64, lines: lines, last: last };
 }
 
@@ -572,14 +587,16 @@ function compare(cfg: Cfg, inputs: Input[], width: i32, block_size: i32): i32 {
     let want = block_length(cfg.limit - run.at, block_size);
     let a = input_bytes(inputs[0], want);
     let b = input_bytes(inputs[1], want);
-    let n = if (a.len() < b.len()) { a.len() } else { b.len() };
+    let first_len = a.len();
+    let second_len = b.len();
+    let n = if (first_len < second_len) { first_len } else { second_len };
     run = compare_span(cfg, run, width, a, b, n);
     if (run.differ && !cfg.verbose) {
       status = EXIT_DIFFER;
       break;
     }
-    if (a.len() != b.len()) {
-      let shorter = if (a.len() < b.len()) { inputs[0] } else { inputs[1] };
+    if (first_len != second_len) {
+      let shorter = if (first_len < second_len) { inputs[0] } else { inputs[1] };
       status = at_eof(cfg, run, shorter.name);
       break;
     }

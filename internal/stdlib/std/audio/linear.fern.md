@@ -148,7 +148,7 @@ pub function (index: Index) read_float_into(input: [u8], start: i32, frames: i32
   let (at, count) = range(input, index, start, frames, output.len(), limits)?;
   let format = index.info.format;
   let stride = format.storage_bits / 8;
-  let scale = if (format.kind == Float) { 1f64 } else { (1i64 << (format.bits - 1) as i64) as f64 };
+  let scale = if (format.kind == Float) { 1f64 } else { 1f64 / ((1i64 << (format.bits - 1) as i64) as f64) };
   for i in 0..count {
     let value = 0f64;
     if (format.kind == Float) {
@@ -158,7 +158,7 @@ pub function (index: Index) read_float_into(input: [u8], start: i32, frames: i32
         return Err(pcm.Sample);
       }
     } else {
-      value = integer(input, at + i * stride, format) as f64 / scale;
+      value = integer(input, at + i * stride, format) as f64 * scale;
     }
     output = output.with(i, value);
   }

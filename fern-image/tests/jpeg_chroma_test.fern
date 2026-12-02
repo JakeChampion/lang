@@ -123,9 +123,19 @@ function cancellation(): test.TestOutcome {
   }
   let source = plane(129, 2, 131, 1, 1, bytes);
   let grid = chroma.FrameGrid { width: 257, height: 3, max_horizontal: 2, max_vertical: 2 };
+  let full = plane(257, 1, 262, 2, 2, bytes);
+  let identity = chroma.FrameGrid { ...grid, height: 1 };
+  let sampled = cancellation_at(source, grid, 1);
+  if let test.TestOutcome.Fail(_) = sampled {
+    return sampled;
+  }
+  return cancellation_at(full, identity, 0);
+}
+
+function cancellation_at(source: planes.SamplePlane, grid: chroma.FrameGrid, y: i32): test.TestOutcome {
   for filter in [chroma.Filter.Nearest, chroma.Filter.Bilinear] {
     let count = cell_new(0);
-    match (chroma.reconstruct_row(source, grid, 1, filter, 257, (): boolean => {
+    match (chroma.reconstruct_row(source, grid, y, filter, 257, (): boolean => {
       count.set(count.get() + 1);
       return false;
     })) {
@@ -139,7 +149,7 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..=count.get() {
       let seen = cell_new(0);
-      match (chroma.reconstruct_row(source, grid, 1, filter, 257, (): boolean => {
+      match (chroma.reconstruct_row(source, grid, y, filter, 257, (): boolean => {
         seen.set(seen.get() + 1);
         return seen.get() == stop;
       })) {

@@ -339,6 +339,12 @@ function match_if_forwards(ops: ir.Op[], if_at: i32): IfSpan {
   return IfSpan { ok: false, if_at: 0, else_at: -1, end_at: -1 };
 }
 
+// A reuse call whose token is the literal 0 allocates and claims no box.
+function null_token(ops: ir.Op[], call: i32): boolean {
+  return call >= 2 && ops[call - 1].kind_tag == ir.K_CONST_I32
+    && ops[call - 2].kind_tag == ir.K_CONST_I32 && ops[call - 2].i32_imm == 0;
+}
+
 function read_site(ops: ir.Op[], call: i32): Site {
   let tok_at = token_arg_slot(ops, call);
   if (tok_at < 0) {
@@ -795,6 +801,22 @@ function carried_donor(ops: ir.Op[], call: i32): i32 {
   return tok - 4;
 }
 
+// True when the ops after the reuse call clear the donor with `const 0; store`
+// before any read of it or any branch. A direct token leaves the donor holding
+// the reused box until that clear.
+function cleared_after(ops: ir.Op[], call: i32, d: i32): boolean {
+  for j in call + 1..ops.len() {
+    let op = ops[j];
+    if (writes_local(op, d)) {
+      return op.kind_tag == ir.K_STORE_LOCAL && ops[j - 1].kind_tag == ir.K_CONST_I32 && ops[j - 1].i32_imm == 0;
+    }
+    if (is_flow_kind(op.kind_tag) || op.kind_tag == ir.K_LOAD_LOCAL && op.i32_imm == d) {
+      return false;
+    }
+  }
+  return false;
+}
+
 // The predecessors of each op, as offsets into one list.
 struct Preds { start: i32[], list: i32[] }
 
@@ -828,7 +850,8 @@ function preds_of(ops: ir.Op[], flow: Flow): Preds {
 
 function tests_unique(ops: ir.Op[], if_at: i32, donor: i32): boolean {
   return if_at >= 2 && is_is_unique(ops[if_at - 1])
-    && ops[if_at - 2].kind_tag == ir.K_LOAD_LOCAL && ops[if_at - 2].i32_imm == donor;
+    && (ops[if_at - 2].kind_tag == ir.K_LOAD_LOCAL || ops[if_at - 2].kind_tag == ir.K_TEE_LOCAL)
+    && ops[if_at - 2].i32_imm == donor;
 }
 
 function writes_local(op: ir.Op, slot: i32): boolean {
@@ -883,66 +906,274 @@ function plain_span(ops: ir.Op[], from: i32, to: i32, donor: i32, flag: i32): bo
   return depth == 0;
 }
 
-struct Carried { ok: boolean, why: string, donor: i32, at: i32 }
+// A site whose paths all end at a clear of the donor takes a null token, so
+// the reuse call allocates and claims no box.
+struct Carried { ok: boolean, why: string, donor: i32, at: i32, null_only: boolean }
+
+function carried_skip(why: string, donor: i32): Carried {
+  return Carried { ok: false, why: why, donor: donor, at: -1, null_only: false };
+}
+
+// The test `local == const` of an if, as the local in slot and the constant
+// in value. ok is false for any other test.
+struct EqTest { ok: boolean, slot: i32, value: i32 }
+
+function eq_test(ops: ir.Op[], if_at: i32): EqTest {
+  if (if_at < 3 || ops[if_at - 1].kind_tag != ir.K_EQ || ops[if_at - 2].kind_tag != ir.K_CONST_I32
+    || ops[if_at - 3].kind_tag != ir.K_LOAD_LOCAL) {
+    return EqTest { ok: false, slot: 0, value: 0 };
+  }
+  return EqTest { ok: true, slot: ops[if_at - 3].i32_imm, value: ops[if_at - 2].i32_imm };
+}
+
+// The facts `local == const` that a path back from the reuse call has passed
+// the then-arm of. Fact k is at index k - 1. Fact 0 is no fact.
+struct Facts { slots: i32[], values: i32[] }
+
+const MAX_FACTS: i32 = 30;
+
+function fact_slot(facts: Facts, f: i32): i32 {
+  if (f == 0) {
+    return -1;
+  }
+  return facts.slots[f - 1];
+}
+
+struct FactStep { ok: boolean, fact: i32, facts: Facts }
+
+// The fact on the path into the if at p from the op j after it, or ok false
+// when the edge cannot run with fact f true at j.
+function fact_across_if(ops: ir.Op[], flow: Flow, p: i32, j: i32, f: i32, facts: Facts): FactStep {
+  let t = eq_test(ops, p);
+  if (!t.ok) {
+    return FactStep { ok: true, fact: f, facts: facts };
+  }
+  let same_slot = fact_slot(facts, f) == t.slot;
+  if (j == p + 1) {
+    if (same_slot) {
+      return FactStep { ok: facts.values[f - 1] == t.value, fact: f, facts: facts };
+    }
+    if (f != 0) {
+      return FactStep { ok: true, fact: f, facts: facts };
+    }
+    for k in 0..facts.slots.len() {
+      if (facts.slots[k] == t.slot && facts.values[k] == t.value) {
+        return FactStep { ok: true, fact: k + 1, facts: facts };
+      }
+    }
+    if (facts.slots.len() >= MAX_FACTS) {
+      return FactStep { ok: true, fact: 0, facts: facts };
+    }
+    let more = Facts { slots: facts.slots.append(t.slot), values: facts.values.append(t.value) };
+    return FactStep { ok: true, fact: more.slots.len(), facts: more };
+  }
+  if (j == flow.other[p] && same_slot && facts.values[f - 1] == t.value) {
+    return FactStep { ok: false, fact: f, facts: facts };
+  }
+  return FactStep { ok: true, fact: f, facts: facts };
+}
+
+// A word of a task frame: the local that holds the frame's address, the byte
+// offset, and the first op of the address. base is -1 for any other address.
+struct Word { base: i32, off: i32, at: i32 }
+
+function frame_word(ops: ir.Op[], at: i32): Word {
+  if (at >= 2 && ops[at].kind_tag == ir.K_ADD && ops[at - 1].kind_tag == ir.K_CONST_I32
+    && ops[at - 2].kind_tag == ir.K_LOAD_LOCAL) {
+    return Word { base: ops[at - 2].i32_imm, off: ops[at - 1].i32_imm, at: at - 2 };
+  }
+  if (at >= 0 && (ops[at].kind_tag == ir.K_LOAD_LOCAL || ops[at].kind_tag == ir.K_TEE_LOCAL)) {
+    return Word { base: ops[at].i32_imm, off: 0, at: at };
+  }
+  return Word { base: -1, off: 0, at: -1 };
+}
+
+// The call to callee whose result the last write of slot before `at` holds,
+// or -1. The write can be the op at `at`.
+function written_by(ops: ir.Op[], at: i32, slot: i32, callee: string): i32 {
+  let k = at;
+  while (k >= 0 && !writes_local(ops[k], slot)) {
+    k -= 1;
+  }
+  if (k < 1 || !is_call_named(ops[k - 1], callee)) {
+    return -1;
+  }
+  return k - 1;
+}
+
+// The resume state and the frame word of a restore of a local in a resume's
+// prologue: `if (state == k) { take; ... load_i64 word; int_wrap; store }`,
+// where state comes from `__fern_task_pop_w`. state is -1 for any other write.
+struct Restore { state: i32, off: i32 }
+
+function restore_of(ops: ir.Op[], p: i32): Restore {
+  let none = Restore { state: -1, off: 0 };
+  if (p < 3 || ops[p].kind_tag != ir.K_STORE_LOCAL || ops[p - 1].kind_tag != ir.K_INT_WRAP
+    || ops[p - 2].kind_tag != ir.K_LOAD_I64) {
+    return none;
+  }
+  let w = frame_word(ops, p - 3);
+  if (w.base < 0) {
+    return none;
+  }
+  let take = written_by(ops, w.at, w.base, "__fern_task_take");
+  if (take < 6 || ops[take - 1].kind_tag != ir.K_CONST_I32 || ops[take - 2].kind_tag != ir.K_IF
+    || ops[take - 3].kind_tag != ir.K_EQ || ops[take - 4].kind_tag != ir.K_CONST_I32
+    || ops[take - 4].i32_imm < 0) {
+    return none;
+  }
+  let test = frame_word(ops, take - 5);
+  if (test.base < 0 || test.off != 0 || written_by(ops, take - 5, test.base, "__fern_task_pop_w") < 0) {
+    return none;
+  }
+  return Restore { state: ops[take - 4].i32_imm, off: w.off };
+}
+
+// A suspend's save of a local into a word of the frame that
+// `__fern_task_reserve` gives, before the state word and a return. ret is the
+// return.
+struct Save { at: i32, slot: i32, off: i32, state: i32, ret: i32 }
+
+function frame_saves(ops: ir.Op[]): Save[] {
+  let out: Save[] = [];
+  for i in 1..ops.len() - 2 {
+    if (ops[i].kind_tag != ir.K_LOAD_LOCAL || ops[i + 1].kind_tag != ir.K_INT_EXTEND
+      || ops[i + 2].kind_tag != ir.K_STORE_I64) {
+      continue;
+    }
+    let w = frame_word(ops, i - 1);
+    if (w.base < 0 || written_by(ops, w.at, w.base, "__fern_task_reserve") < 0) {
+      continue;
+    }
+    let state: i32 = -1;
+    let ret: i32 = -1;
+    for j in i + 3..ops.len() {
+      if (is_flow_kind(ops[j].kind_tag)) {
+        if (ops[j].kind_tag == ir.K_RETURN) {
+          ret = j;
+        }
+        break;
+      }
+      if (state < 0 && j + 1 < ops.len() && ops[j].kind_tag == ir.K_CONST_I64 && ops[j].str == ""
+        && ops[j + 1].kind_tag == ir.K_STORE_I64 && frame_word(ops, j - 1).base == w.base) {
+        state = ops[j].i64_imm as i32;
+      }
+    }
+    if (state >= 0 && ret >= 0) {
+      out = out.append(Save { at: i, slot: ops[i].i32_imm, off: w.off, state: state, ret: ret });
+    }
+  }
+  return out;
+}
 
 // Walks back from the move at `from`. A path ends at a clear of the donor or
 // at the reuse arm of a uniqueness gate on it. Each other path is a skip. The
-// first op on a path that changes the donor's count is at.
-function read_carried(ops: ir.Op[], from: i32, preds: Preds, sigs: rcsigs.Table): Carried {
+// first op on a path that changes the donor's count is at. A path that
+// crosses the then-arm of `if (local == const)` carries that fact, and an
+// edge that the fact makes impossible ends the path: a function that can
+// suspend tests its resume state before each part. A path from the entry
+// brings null when the donor is not a parameter, because a local starts at
+// zero. A resume's restore of the donor continues the path at each suspend
+// that saves the donor to the same frame word with the same state.
+function read_carried(ops: ir.Op[], from: i32, n_params: i32, flow: Flow, preds: Preds, saves: Save[], sigs: rcsigs.Table): Carried {
   let donor = ops[from].i32_imm;
   let held = [donor];
   let change: i32 = -1;
   let gated = false;
-  let seen = __alloc_bool(ops.len());
+  let facts = Facts { slots: [], values: [] };
+  let seen = __alloc_i32(ops.len());
   let work: i32[] = [from];
+  let work_fact: i32[] = [0];
   while (work.len() > 0) {
     let j = work[work.len() - 1];
+    let f = work_fact[work.len() - 1];
     work = work.truncate(work.len() - 1);
+    work_fact = work_fact.truncate(work_fact.len() - 1);
+    if (j == 0) {
+      if (donor >= n_params) {
+        continue;
+      }
+      return carried_skip("a path to the carried reuse has no uniqueness gate", donor);
+    }
     for q in preds.start[j]..preds.start[j + 1] {
       let p = preds.list[q];
       let op = ops[p];
-      if (op.kind_tag == ir.K_IF && j == p + 1) {
-        if (tests_unique(ops, p, donor)) {
-          gated = true;
-          continue;
-        }
-        let flag = nonzero_flag(ops, p);
-        let e: i32 = -1;
-        if (flag >= 0 && flag != donor) {
-          e = keep_select_end(ops, p - 3, flag, donor);
-        }
-        if (e >= 0 && plain_span(ops, e, p - 3, donor, flag)) {
-          let scan = first_count_change(ops, e + 1, p - 3, [donor], sigs);
-          if (change < 0 && scan.at >= 0) {
-            change = scan.at;
+      let pf = f;
+      if (op.kind_tag == ir.K_IF) {
+        if (j == p + 1) {
+          if (tests_unique(ops, p, donor)) {
+            gated = true;
+            continue;
           }
-          gated = true;
+          let flag = nonzero_flag(ops, p);
+          let e: i32 = -1;
+          if (flag >= 0 && flag != donor) {
+            e = keep_select_end(ops, p - 3, flag, donor);
+          }
+          if (e >= 0 && plain_span(ops, e, p - 3, donor, flag)) {
+            let scan = first_count_change(ops, e + 1, p - 3, [donor], sigs);
+            if (change < 0 && scan.at >= 0) {
+              change = scan.at;
+            }
+            gated = true;
+            continue;
+          }
+        }
+        let step = fact_across_if(ops, flow, p, j, f, facts);
+        if (!step.ok) {
           continue;
         }
+        pf = step.fact;
+        facts = step.facts;
       }
-      if (seen[p]) {
+      if (pf != 0 && writes_local(op, fact_slot(facts, pf))) {
+        pf = 0;
+      }
+      let bit = 1 << pf;
+      if ((seen[p] & bit) != 0) {
         continue;
       }
-      seen = seen.with(p, true);
+      seen = seen.with(p, seen[p] | bit);
       if (writes_local(op, donor)) {
         if (op.kind_tag == ir.K_STORE_LOCAL && p >= 1 && ops[p - 1].kind_tag == ir.K_CONST_I32 && ops[p - 1].i32_imm == 0) {
           continue;
         }
-        return Carried { ok: false, why: "carried donor is written before the reuse call", donor: donor, at: -1 };
+        let rs = restore_of(ops, p);
+        if (rs.state < 0) {
+          return carried_skip("carried donor is written before the reuse call", donor);
+        }
+        let saved = false;
+        for sv in saves {
+          if (sv.slot != donor || sv.state != rs.state || sv.off != rs.off) {
+            continue;
+          }
+          saved = true;
+          let scan = first_count_change(ops, sv.at + 1, sv.ret, [donor], sigs);
+          if (change < 0 && scan.at >= 0) {
+            change = scan.at;
+          }
+          if ((seen[sv.at] & 1) == 0) {
+            seen = seen.with(sv.at, seen[sv.at] | 1);
+            work = work.append(sv.at);
+            work_fact = work_fact.append(0);
+          }
+        }
+        if (!saved) {
+          return carried_skip("a resume restores the carried donor from a frame word that no suspend saves", donor);
+        }
+        continue;
       }
       if (change < 0 && changes_count_of(ops, p, held, sigs)) {
         change = p;
       }
-      if (p == 0) {
-        return Carried { ok: false, why: "a path to the carried reuse has no uniqueness gate", donor: donor, at: -1 };
-      }
       work = work.append(p);
+      work_fact = work_fact.append(pf);
     }
   }
   if (!gated) {
-    return Carried { ok: false, why: "a path to the carried reuse has no uniqueness gate", donor: donor, at: -1 };
+    return Carried { ok: true, why: "", donor: donor, at: -1, null_only: true };
   }
-  return Carried { ok: true, why: "", donor: donor, at: change };
+  return Carried { ok: true, why: "", donor: donor, at: change, null_only: false };
 }
 
 function carried_problems(fn_name: string, ops: ir.Op[], call: i32, c: Carried): irverify.Problem[] {
@@ -984,20 +1215,27 @@ function double_claim_problems(fn_name: string, ops: ir.Op[], claims: Claim[]): 
   return out;
 }
 
-pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): RcResult {
+pub function verify_rc_fn(fn_name: string, ops: ir.Op[], n_params: i32, sigs: rcsigs.Table): RcResult {
   let r = rc_result_new();
   let claims: Claim[] = [];
   let k_calld = ir.K_CALL_DIRECT;
   let flow = Flow { next: [], other: [] };
   let preds = Preds { start: [], list: [] };
+  let saves: Save[] = [];
   let have_preds = false;
   for i in 0..ops.len() {
     if (is_reuse_alloc(ops[i], k_calld)) {
       r = RcResult { ...r, sites: r.sites + 1 };
+      if (null_token(ops, i)) {
+        r = RcResult { ...r, checked: r.checked + 1 };
+        continue;
+      }
       let s = read_site(ops, i);
       let tok_at = token_arg_slot(ops, i);
       let mv = if (s.ok) { -1 } else { carried_donor(ops, i) };
       let d = if (mv >= 0) { ops[mv].i32_imm } else { -1 };
+      let from = if (mv >= 0 || s.ok) { mv } else { tok_at };
+      let uncleared = mv < 0 && from >= 0 && !cleared_after(ops, i, ops[from].i32_imm);
       if (d >= 0) {
         if (flow.next.len() == 0) {
           flow = flow_graph(ops);
@@ -1027,25 +1265,32 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): Rc
         claims = claims.append(claim_of(ops, i, s.gate));
       } else {
         let why = s.why;
-        if (mv >= 0) {
+        if (from >= 0) {
           if (!have_preds) {
             if (flow.next.len() == 0) {
               flow = flow_graph(ops);
             }
             preds = preds_of(ops, flow);
+            saves = frame_saves(ops);
             have_preds = true;
           }
-          let c = read_carried(ops, mv, preds, sigs);
-          if (c.ok) {
+          let c = read_carried(ops, from, n_params, flow, preds, saves, sigs);
+          if (c.ok && uncleared) {
+            why = "direct token's donor is not cleared after the reuse call";
+          } else if (c.ok) {
             let acc = r.problems;
             for p in carried_problems(fn_name, ops, i, c) {
               acc = acc.append(p);
             }
             r = RcResult { ...r, checked: r.checked + 1, problems: acc };
-            claims = claims.append(claim_of(ops, i, c.donor));
+            if (!c.null_only) {
+              claims = claims.append(claim_of(ops, i, c.donor));
+            }
             continue;
           }
-          why = c.why;
+          if (mv >= 0) {
+            why = c.why;
+          }
         }
         r = RcResult { ...r, skips: r.skips.append(why) };
       }

@@ -100,7 +100,12 @@ Two cases keep more:
 
 - `-R` reads the input in blocks, as pigz does. The port keeps the input
   from the start of the current block, because the block ends at a hit of
-  the hash. Level 11 also keeps the 32 KiB before the block.
+  the hash. Level 11 also keeps the 32 KiB before the block. The buffer of
+  that input has a length that is a power of two, so the buffers of a run
+  fall in few size classes of the heap. On 50 MB of compiler sources with
+  `-6 -R`, the port used 2.0 MB with one process, and pigz 2.8 used 2.6 MB.
+  With four processes, the largest process of the port used 6.1 to 8.3 MB,
+  and pigz used 5.0 MB.
 When data does not decode, the standard output has the output before the
 error, as in pigz. For deflate data, that is the output of each symbol
 before the error. For compress data, it is each full buffer of 32 KiB. A
@@ -142,13 +147,15 @@ two parts:
 
 The output does not depend on the count of processes above 1, or on the
 size of the jobs. As in pigz, the compression is a queue of jobs, and a
-`std/worker` worker compresses each job. The first n jobs are about 1 MiB
+`std/worker` worker compresses each job. The first n jobs are about 256 KiB
 of whole blocks, so a small input still runs on each process. Each later
-job is two times as large as the job before it, up to 2 MiB.
+job is two times as large as the job before it, up to 512 KiB. The parent
+and each worker hold a few jobs, so a larger job uses more memory. Jobs of
+256 KiB at most used more time than jobs of 512 KiB.
 
 When the input is a regular file, its size is known. Then a job is at most
-the rest of the input divided by 2n, in whole blocks, and at least the size
-of a first job. So the last jobs are small, and no process waits at the end
+the rest of the input divided by 2n, in whole blocks. It is at least the
+size of a first job. So the last jobs are small, and no process waits at the end
 for one large job. The standard input and a symbolic link keep the jobs
 above.
 
@@ -159,8 +166,9 @@ idle process when any job ends, and it writes the output of each job in
 order. At most 2n jobs are between the next job to write and the last job
 that started. So a slow job does not stop the other processes.
 
-With `-R`, a worker of `worker.spawn` compresses each group of jobs, and
-the parent starts a group when any group ends (`worker.wait_any`).
+With `-R`, the same pool compresses groups of jobs. A group is the input
+from the 32 KiB before its first job, then the position and the lengths of
+each job in it.
 
 On macOS and on wasm32-wasi, `std/worker` runs the workers inline
 (#15584).
@@ -189,39 +197,31 @@ The joined Silesia input has SHA-256
 
 ## Speed
 
-A file of 108 MB: 80 MB of the Markdown, Go and Fern sources of this
-repository, then 28 MB of the `fern` binary. x86-64 with 4 CPUs, pigz 2.8
-with zlib 1.3, 2026-11-15. The runs of pigz and of the port alternate, and
-each row has the fastest of three runs, in seconds. CPU is user and system
-time. For each compression row, the port wrote the same bytes as pigz.
+The Silesia input of "Canterbury and Silesia round trips", 211.9 MB.
+x86-64 with 4 CPUs (Intel Xeon, 2.3 GHz) and a load average below 1,
+2026-12-02, main at `9d5a4650`. The reference is pigz 2.8 of Ubuntu 24.04,
+with zlib 1.3. Each program read the input from a file on the standard
+input.
 
-Other work kept the load average of the machine at 4 to 6 during the
-runs. So neither program got the four CPUs. Compare the CPU times.
+Each row has the fastest of three runs, in seconds. CPU is user and
+system time. For each compression row, the port wrote the same bytes as
+pigz. The decompression rows read the `-6` output of pigz.
 
-| Run | pigz wall | pigz CPU | port wall | port CPU |
-| --- | --: | --: | --: | --: |
-| `-1 -p 1` | 1.19 | 1.18 | 1.25 | 1.24 |
-| `-1 -p 4` | 0.80 | 1.26 | 1.35 | 1.71 |
-| `-6 -p 1` | 3.77 | 3.76 | 4.20 | 4.10 |
-| `-6 -p 4` | 1.45 | 4.20 | 1.90 | 4.93 |
-| `-9 -p 1` | 7.72 | 7.67 | 8.02 | 7.90 |
-| `-9 -p 4` | 3.87 | 8.16 | 4.91 | 8.86 |
-| `-d -p 1` | 0.47 | 0.45 | 0.37 | 0.37 |
-| `-d -p 4` | 0.44 | 0.54 | 0.51 | 0.49 |
+| Run | pigz wall | pigz CPU | port wall | port CPU | pigz memory | port memory |
+| --- | --: | --: | --: | --: | --: | --: |
+| `-1 -p 1` | 2.53 | 2.52 | 2.27 | 2.26 | 2.8 MB | 1.5 MB |
+| `-1 -p 4` | 0.72 | 2.81 | 0.79 | 2.71 | 5.9 MB | 10.4 MB |
+| `-6 -p 1` | 7.98 | 7.95 | 7.55 | 7.49 | 2.7 MB | 1.5 MB |
+| `-6 -p 4` | 2.11 | 8.31 | 2.12 | 8.19 | 5.9 MB | 8.3 MB |
+| `-9 -p 1` | 19.73 | 19.51 | 20.00 | 19.79 | 2.8 MB | 1.5 MB |
+| `-9 -p 4` | 5.11 | 20.10 | 5.25 | 20.36 | 5.9 MB | 10.3 MB |
+| `-d -p 1` | 0.94 | 0.91 | 0.53 | 0.52 | 2.3 MB | 1.8 MB |
+| `-d -p 4` | 0.90 | 1.09 | 0.54 | 0.52 | 2.4 MB | 1.8 MB |
 
-The port decompresses in less CPU time than pigz.
-
-The decompression now reads and writes in parts. A later run used a corpus
-of 114 MB of the same kind, with `-d -p 1` and a load average near 2.
-There, pigz used 0.50 s of CPU time and 2.2 MB of memory. The port used
-0.22 s and 1.9 MB. The port that read all of its input used 0.26 s and
-150 MB.
-
-In CPU time, the port compresses 1.03 to 1.09 times slower with one
-process. With four, it is 1.09 to 1.36 times slower. With four processes,
-each worker copies its input and its output, and it starts with an empty
-heap. When it compresses with one process, the port uses 1.5 MB of
-memory, and pigz uses 2.6 MB.
+The port compresses in at most 2% more CPU time than pigz, at each
+level and process count. It decompresses in 0.5 to 0.6 times the CPU time
+of pigz. The memory column is the peak resident size of the largest
+process, from `/usr/bin/time -f %M`.
 
 Level 11 is slower. The input was the first 300,000 bytes of the `fern`
 binary, with `-11 -p 1`. pigz used 1.04 s of CPU time, and the port used
@@ -229,14 +229,13 @@ binary, with `-11 -p 1`. pigz used 1.04 s of CPU time, and the port used
 that time is in the search for matches of zopfli.
 
 The hash tables `head` and `prev` are `u16[]`, as in zlib, so they use
-128 KB and not 256 KB. In the same runs, the port with `i32[]` tables used
+128 KB and not 256 KB. In runs on 2026-11-15, the port with `i32[]` tables used
 4.70 s of CPU at `-6 -p 1` and 9.45 s at `-9 -p 1`. So the 2-byte tables
 take 13% and 16% less CPU time there.
 
 The compiler makes four loops into calls to its kernels (#15974): the
 copy of the input into the window, the slide of the window, the clear of
-`head`, and the slide of `head` and `prev` (`docs/BYTE-COPY-LOOPS.md`). The
-runs of the table are older than the slide kernel.
+`head`, and the slide of `head` and `prev` (`docs/BYTE-COPY-LOOPS.md`).
 
 Most of the time of a compression is in `longest`, the port of
 `longest_match`. Its loop waits for the loads of the window and of the hash
@@ -320,9 +319,10 @@ The messages and the exit codes are those of pigz 2.8. Some examples:
 
 ## What remains
 
-- Speed: compression is not yet as fast as pigz (see the table). The
-  causes that "Speed" gives are not fixed. Level 11 is about 1.5 times
-  slower than pigz.
+- Memory: with four processes, the largest process of the port uses
+  8 to 10 MB, and that of pigz uses 6 MB.
+- Level 11 is about 1.5 times slower than pigz.
+
 ## Tests
 
 - `gz_test.fern`: the options, the environment variables, the names, the

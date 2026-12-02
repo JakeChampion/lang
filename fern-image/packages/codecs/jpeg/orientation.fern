@@ -59,39 +59,20 @@ pub function inspect(source: pixels.Image, value: exif.Orientation, limits: Orie
   return output_plan(input, value, limits);
 }
 
-function source_offset(value: exif.Orientation, x: i32, y: i32, l: pixels.Layout, channels: i32): i32 {
-  let sx = x;
-  let sy = y;
-  match (value) {
-    exif.TopLeft => {},
-    exif.TopRight => {
-      sx = l.width - 1 - x;
-    },
-    exif.BottomRight => {
-      sx = l.width - 1 - x;
-      sy = l.height - 1 - y;
-    },
-    exif.BottomLeft => {
-      sy = l.height - 1 - y;
-    },
-    exif.LeftTop => {
-      sx = y;
-      sy = x;
-    },
-    exif.RightTop => {
-      sx = y;
-      sy = l.height - 1 - x;
-    },
-    exif.RightBottom => {
-      sx = l.width - 1 - y;
-      sy = l.height - 1 - x;
-    },
-    exif.LeftBottom => {
-      sx = l.width - 1 - y;
-      sy = x;
-    }
-  }
-  return sy * l.stride + sx * channels;
+// Source byte offset of the first output pixel in row y, and the step to the next.
+function source_row(value: exif.Orientation, y: i32, l: pixels.Layout, channels: i32): (i32, i32) {
+  let right = (l.width - 1) * channels;
+  let bottom = (l.height - 1) * l.stride;
+  return match (value) {
+    exif.TopLeft => (y * l.stride, channels),
+    exif.TopRight => (y * l.stride + right, -channels),
+    exif.BottomRight => (bottom - y * l.stride + right, -channels),
+    exif.BottomLeft => (bottom - y * l.stride, channels),
+    exif.LeftTop => (y * channels, l.stride),
+    exif.RightTop => (bottom + y * channels, -l.stride),
+    exif.RightBottom => (bottom + right - y * channels, -l.stride),
+    exif.LeftBottom => (right - y * channels, l.stride),
+  };
 }
 
 // Copy channel bytes without resampling, color conversion, or alpha arithmetic.
@@ -106,15 +87,31 @@ pub function apply(source: pixels.Image, value: exif.Orientation, limits: Orient
   }
   let channels = pixels.channels(source.layout.format);
   for y in 0..plan.layout.height {
-    for x in 0..plan.layout.width {
-      if (x % 64 == 0 && cancelled()) {
+    let (from, step) = source_row(value, y, source.layout, channels);
+    let to = y * plan.layout.stride;
+    let remaining = plan.layout.width;
+    while (remaining > 0) {
+      if (cancelled()) {
         return Err(OrientError.Cancelled);
       }
-      let from = source_offset(value, x, y, source.layout, channels);
-      let to = y * plan.layout.stride + x * channels;
-      for channel in 0..channels {
-        output = output.with(to + channel, source.data[from + channel]);
+      let count = if (remaining < 64) { remaining } else { 64 };
+      let bytes = count * channels;
+      if (step == channels) {
+        for i in 0..bytes {
+          output = output.with(to + i, source.data[from + i]);
+        }
+        from += bytes;
+        to += bytes;
+      } else {
+        for _ in 0..count {
+          for channel in 0..channels {
+            output = output.with(to + channel, source.data[from + channel]);
+          }
+          from += step;
+          to += channels;
+        }
       }
+      remaining -= count;
     }
   }
   if (cancelled()) {

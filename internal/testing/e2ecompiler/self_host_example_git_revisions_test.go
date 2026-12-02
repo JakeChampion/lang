@@ -190,6 +190,44 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Errorf("git %v in %s:\n got exit %d, stdout %q, stderr %q\nwant exit %d, stdout %q, stderr %q", args, filepath.Base(dir), gotCode, gotOut, gotErr, wantCode, wantOut, wantErr)
 				}
 			}
+			t.Run("deep annotated tags", func(t *testing.T) {
+				g := &gitRemergeRepo{t: t, oracle: oracle, dir: repo, when: 1700000000}
+				target := g.git("rev-parse", "HEAD")
+				for i := 0; i < 70; i++ {
+					g.git("tag", "-f", "-a", "-m", "nested", "deep", target)
+					target = g.git("rev-parse", "refs/tags/deep")
+				}
+				for _, suffix := range []string{"^{}", "^{commit}", "^{tree}", "^0", "~0"} {
+					gitCompare(t, oracle, port, repo, "", "rev-parse", "--verify", "deep"+suffix)
+				}
+				gitCompare(t, oracle, port, repo, "", "log", "-1", "--format=%H", "deep")
+				g.git("tag", "-d", "deep")
+			})
+			t.Run("batch ambiguous object", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				// These blob contents have identical four-digit object prefixes.
+				first, second := "142", "784"
+				if run.format == "sha256" {
+					first, second = "126", "337"
+				}
+				var prefix string
+				for _, body := range []string{first, second} {
+					out, stderr, code := oracle.run(t, dir, body, "hash-object", "-w", "--stdin")
+					if code != 0 {
+						t.Fatal(stderr)
+					}
+					if prefix != "" && !strings.HasPrefix(out, prefix) {
+						t.Fatalf("%s does not start with %s", out, prefix)
+					}
+					prefix = out[:4]
+				}
+				input := strings.Join([]string{prefix, prefix + "^", prefix + "^{}", prefix + ":file", "absent", ""}, "\n")
+				for _, mode := range []string{"--batch", "--batch-check"} {
+					gitCompare(t, oracle, port, dir, input, "cat-file", mode)
+				}
+				gitCompare(t, oracle, port, dir, "info "+prefix+"\ncontents "+prefix+"\n", "cat-file", "--batch-command")
+			})
 			t.Run("object directory override", func(t *testing.T) {
 				oid, stderr, code := oracle.run(t, conflict, "", "rev-parse", "HEAD")
 				if code != 0 {
@@ -248,6 +286,26 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Fatal(err)
 				}
 				compare(sub, "rev-parse --git-dir HEAD")
+			})
+			t.Run("common directory and positional path format", func(t *testing.T) {
+				linked := filepath.Join(t.TempDir(), "linked")
+				if _, stderr, code := oracle.run(t, repo, "", "worktree", "add", "--detach", linked, "HEAD"); code != 0 {
+					t.Fatal(stderr)
+				}
+				t.Cleanup(func() {
+					if _, stderr, code := oracle.run(t, repo, "", "worktree", "remove", linked); code != 0 {
+						t.Error(stderr)
+					}
+				})
+				for _, dir := range []string{repo, filepath.Join(repo, "sub"), linked, filepath.Join(linked, "sub")} {
+					compare(dir, "rev-parse --git-common-dir --path-format=relative --git-dir --git-common-dir --absolute-git-dir --path-format=absolute --git-common-dir")
+				}
+				compare(repo, "rev-parse --path-format")
+				compare(repo, "rev-parse --path-format relative")
+				compare(repo, "rev-parse --path-format=unexpected")
+				t.Setenv("GIT_DIR", "./.git")
+				t.Setenv("GIT_COMMON_DIR", "./.git")
+				compare(repo, "rev-parse --git-common-dir --path-format=relative --git-common-dir")
 			})
 			t.Run("absolute git directory", func(t *testing.T) {
 				compare(repo, "rev-parse --git-dir --absolute-git-dir")

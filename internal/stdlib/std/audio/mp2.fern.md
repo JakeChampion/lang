@@ -142,6 +142,10 @@ function reconstruct_frame(own d: Decoder, input: [u8], b: bits.Bits, scale: lay
 
 pub function (own d: Decoder) decode_frame_into(input: [u8], at: i32, own output: f32[], limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
   let h = match (located(input, at, d.free_bytes, limits)) { Ok(value) => value, Err(e) => { return (d, Err(e)); } };
+  return decode_located_frame(d, input, at, h, output);
+}
+
+function decode_located_frame(own d: Decoder, input: [u8], at: i32, h: header.Header, own output: f32[]): (Decoder, Result[Frame, pcm.AudioError]) {
   if (output.len() < 1152 * h.channels) {
     return (d, Err(pcm.Buffer));
   }
@@ -156,6 +160,10 @@ pub function (own d: Decoder) decode_frame_into(input: [u8], at: i32, own output
 
 pub function (own d: Decoder) decode_frame_with(input: [u8], at: i32, own output: f32[], own work: Workspace, limits: pcm.Limits): (Decoder, Workspace, Result[Frame, pcm.AudioError]) {
   let h = match (located(input, at, d.free_bytes, limits)) { Ok(value) => value, Err(e) => { return (d, work, Err(e)); } };
+  return decode_located_with(d, input, at, h, output, work);
+}
+
+function decode_located_with(own d: Decoder, input: [u8], at: i32, h: header.Header, own output: f32[], own work: Workspace): (Decoder, Workspace, Result[Frame, pcm.AudioError]) {
   if (output.len() < 1152 * h.channels) {
     return (d, work, Err(pcm.Buffer));
   }
@@ -179,8 +187,14 @@ pub function (own d: Decoder) decode_packet_with(packet: [u8], own output: f32[]
   if (sized.bytes != packet.len()) {
     return (d, work, Err(pcm.Header));
   }
+  if let Err(e) = pcm.check_input(packet, limits) {
+    return (d, work, Err(e));
+  }
+  if let Err(e) = pcm.sample_count(1152, sized.channels, limits) {
+    return (d, work, Err(e));
+  }
   let before = d.free_bytes;
-  let (next, scratch, result) = Decoder { ...d, free_bytes: free }.decode_frame_with(packet, 0, output, work, limits);
+  let (next, scratch, result) = decode_located_with(d, packet, 0, sized, output, work);
   if let Err(e) = result {
     return (Decoder { ...next, free_bytes: before }, scratch, Err(e));
   }
@@ -189,7 +203,7 @@ pub function (own d: Decoder) decode_packet_with(packet: [u8], own output: f32[]
 
 pub function (own d: Decoder) decode_frame(input: [u8], at: i32, limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
   let h = match (located(input, at, d.free_bytes, limits)) { Ok(value) => value, Err(e) => { return (d, Err(e)); } };
-  return d.decode_frame_into(input, at, spectral.zeros(1152 * h.channels), limits);
+  return decode_located_frame(d, input, at, h, spectral.zeros(1152 * h.channels));
 }
 
 pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioError] {
@@ -200,11 +214,11 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
   let output: f32[] = [];
   let at = 0;
   while (at < input.len()) {
-    let current = located(input, at, state.free_bytes, limits)?;
+    let current = if (at == 0) { h } else { located(input, at, state.free_bytes, limits)? };
     if (current.sample_rate != h.sample_rate || current.channels != h.channels) {
       return Err(pcm.Header);
     }
-    let (next, scratch, result) = state.decode_frame_with(input, at, buffer, work, limits);
+    let (next, scratch, result) = decode_located_with(state, input, at, current, buffer, work);
     state = next;
     work = scratch;
     let frame = result?;

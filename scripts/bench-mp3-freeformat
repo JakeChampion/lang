@@ -12,6 +12,8 @@ import statistics
 import struct
 import subprocess
 
+from mp3_bench_metrics import timed_metrics
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -34,27 +36,6 @@ def run(command, log):
                        stderr=subprocess.STDOUT, check=True, timeout=300)
 
 
-def timed_metrics(raw, frame_samples, mode, timing, rounds):
-    samples = sum(frame_samples)
-    if not samples or len(raw) != samples * 4:
-        raise ValueError(f'{len(raw)} PCM bytes for {samples} decoded samples')
-    if timing == 'checksum':
-        payload = raw
-    elif mode == 'whole':
-        payload = raw[:4]
-    else:
-        payload = bytearray()
-        at = 0
-        for count in frame_samples:
-            payload.extend(raw[at:at + 4])
-            at += count * 4
-    checksum = 2166136261
-    for _ in range(rounds):
-        for byte in payload:
-            checksum = ((checksum ^ byte) * 16777619) & 0xffffffff
-    return checksum, samples * rounds
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--compiler', type=Path, required=True)
@@ -69,8 +50,10 @@ def main():
     parser.add_argument('--channels', type=int, choices=[1, 2], default=2)
     parser.add_argument('--timing', choices=['decode', 'checksum'], default='decode')
     args = parser.parse_args()
-    assert args.rounds > 0 and args.trials >= 3
-    assert platform.system() == 'Linux', 'peak RSS uses Linux /proc'
+    if args.rounds < 1 or args.trials < 3:
+        parser.error('use positive rounds and at least three trials')
+    if platform.system() != 'Linux':
+        parser.error('peak RSS uses Linux /proc')
     target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux'}[platform.machine()]
     work = args.output.resolve()
     work.mkdir(parents=True, exist_ok=True)
@@ -80,8 +63,10 @@ def main():
     if args.reference_dir:
         for name, expected in [('minimp3.h', vectors.tables.SHA), ('minimp3_ex.h', vectors.EX_SHA)]:
             header = args.reference_dir / name
-            assert sha(header) == expected, name
-            (work / name).write_bytes(header.read_bytes())
+            contents = header.read_bytes()
+            if hashlib.sha256(contents).hexdigest() != expected:
+                raise ValueError(f'{name}: reference header hash mismatch')
+            (work / name).write_bytes(contents)
     else:
         vectors.reference(work)
     data = vectors.encoded(work, args.sample_rate, args.channels,
@@ -90,22 +75,26 @@ def main():
     frame_samples = []
     for at, _, rate, channels in vectors.frame_offsets(data):
         frame_samples.append((1152 if rate >= 32000 else 576) * channels)
-        assert free[at + 1] & 1, 'the matched input must have no CRC'
+        if not free[at + 1] & 1:
+            raise ValueError('the matched input must have no CRC')
         free[at + 2] &= 15
     inputs = {'indexed': work / 'indexed.mp3', 'free': work / 'free.mp3'}
     inputs['indexed'].write_bytes(data)
     inputs['free'].write_bytes(free)
     binaries = {}
     libraries = {'baseline': args.baseline_stdlib.resolve(), 'candidate': args.candidate_stdlib.resolve()}
+    build_flags = {name: ['-O'] for name in libraries}
+    build_flags['scalar'] = ['-O3', '-ffp-contract=off']
+    build_flags['simd'] = [*build_flags['scalar'], '-DFERN_MP3_BENCH_SIMD']
     for name, library in libraries.items():
         binary = work / name
-        run([args.compiler.resolve(), '-stdlib', library, '-target', target,
+        run([args.compiler.resolve(), *build_flags[name], '-stdlib', library, '-target', target,
              '-o', binary, ROOT / 'bench/audio/mp3_freeformat.fern'], work / (name + '-build.log'))
         binaries[name] = binary
     source = ROOT / 'scripts/audio-reference/mp3_freeformat_bench.c'
-    for name, flags in [('scalar', []), ('simd', ['-DFERN_MP3_BENCH_SIMD'])]:
+    for name in ['scalar', 'simd']:
         binary = work / name
-        run(['cc', '-O3', '-ffp-contract=off', *flags, '-I', work,
+        run(['cc', *build_flags[name], '-I', work,
              source, '-o', binary], work / (name + '-build.log'))
         binaries[name] = binary
     rows = []
@@ -127,26 +116,32 @@ def main():
                                process_cpu_seconds=after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime)
                 digest = sha(pcm)
                 key = f'{name}-{kind}-{mode}'
-                assert pcm_hashes.setdefault(key, digest) == digest
+                if pcm_hashes.setdefault(key, digest) != digest:
+                    raise ValueError(f'{key} trial {trial}: PCM changed between trials')
                 rows.append(metrics)
                 print(json.dumps(metrics), flush=True)
     comparisons = []
     for simd in [False, True]:
         for mode in ['whole', 'frames']:
-            assert len({(row['checksum'], row['samples']) for row in rows
-                        if (row['name'] == 'simd') == simd and row['mode'] == mode}) == 1
+            measured = {(row['checksum'], row['samples']) for row in rows
+                        if (row['name'] == 'simd') == simd and row['mode'] == mode}
+            if len(measured) != 1:
+                raise ValueError(f'{mode} simd={simd}: timed checksums or sample counts disagree')
     reference = (work / 'scalar-indexed-whole.f32').read_bytes()
     expected = struct.unpack('<' + 'f' * (len(reference) // 4), reference)
     metrics_cache = {}
     for key, digest in pcm_hashes.items():
         raw = (work / (key + '.f32')).read_bytes()
-        assert len(raw) == len(reference), key
+        if len(raw) != len(reference):
+            raise ValueError(f'{key}: PCM length differs from reference')
         values = struct.unpack('<' + 'f' * (len(raw) // 4), raw)
-        assert all(map(math.isfinite, values)), key
+        if not all(map(math.isfinite, values)):
+            raise ValueError(f'{key}: nonfinite PCM sample')
         error = max(abs(a - b) for a, b in zip(values, expected))
-        assert error < 0.00002, (key, error)
-        if not key.startswith('simd-'):
-            assert raw == reference, key
+        if error >= 0.00002:
+            raise ValueError(f'{key}: maximum PCM error {error} exceeds tolerance')
+        if not key.startswith('simd-') and raw != reference:
+            raise ValueError(f'{key}: PCM differs from scalar reference')
         group = [row for row in rows if key == f"{row['name']}-{row['input']}-{row['mode']}"]
         mode = group[0]['mode']
         cache_key = (digest, mode if args.timing == 'decode' else 'all')
@@ -160,7 +155,7 @@ def main():
                             'medians': {metric: statistics.median(row[metric] for row in group)
                                         for metric in group[0] if metric not in ['name', 'input', 'mode', 'trial']}})
     report = {'machine': platform.platform(), 'cpu': Path('/proc/cpuinfo').read_text().splitlines()[4],
-              'compiler_sha256': sha(args.compiler), 'target': target,
+              'compiler_sha256': sha(args.compiler), 'target': target, 'build_flags': build_flags,
               'compiler_core_sha256': sha(args.compiler.with_name('fern-selfhost') if args.compiler.with_name('fern-selfhost').exists() else args.compiler),
               'library_sha256': {name: tree_hash(path) for name, path in libraries.items()},
               'reference_revision': vectors.tables.REV,
@@ -171,6 +166,7 @@ def main():
               'binaries': {name: sha(path) for name, path in binaries.items()},
               'driver_sha256': sha(ROOT / 'bench/audio/mp3_freeformat.fern'),
               'script_sha256': sha(Path(__file__)),
+              'metrics_sha256': sha(Path(__file__).with_name('mp3_bench_metrics.py')),
               'c_driver_sha256': sha(source), 'rounds': args.rounds, 'trials': args.trials,
               'sample_rate': args.sample_rate, 'channels': args.channels, 'timing': args.timing,
               'cpu_scope': 'Process CPU includes two warmups, timed decode, and the final PCM dump.',

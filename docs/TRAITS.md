@@ -708,7 +708,8 @@ impls. The checker already walks field layouts; generation is mechanical.
 This is what makes traits *ergonomic* and is the lever that finally
 collapses the `assert_eq_*` family.
 
-Nine traits are derivable today (`deriveKind`, `synthesizeDerives`):
+Nine traits are derivable today (`derivableTraits` in Go, `derivable_traits` in
+the self-host checker, which `TestDerivableTraitsMatchCompiler` compares):
 
 | Trait     | Synthesised method      | Shape |
 |-----------|-------------------------|-------|
@@ -1081,8 +1082,7 @@ regressing the self-host gates. It needs traits in two slices:
   (only `Option`/`Result` were special-cased before, leaving an undefined
   `$Circle` call); a bare unit variant (`Nil`) builds its `[struct_id@0]`
   tag box; `match` binds an enum variant's payload at offset 4 (a
-  `__ev`-bearing struct) vs the whole value for a `type E = A | B`
-  struct-union; and an enum-typed var records the ENUM name (not the
+  `__ev`-bearing struct); and an enum-typed var records the ENUM name (not the
   variant from its initializer) so enum methods dispatch. With those,
   **user enums + enum methods + enum `@derive(Display)`** work on wasm.
   Then **primitive-receiver user methods** landed: when the receiver

@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssadeps";
 import "./sourcepos";
@@ -95,7 +96,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   let laid = fields_all(scalars.out, names, rewrite);
   // Layout analysis needs the result of a trusted ndarray call as a record.
   // Preserve the same calls here that the splice plan keeps above.
-  let paired = paired_all(laid, names, rewrite, unnamed, whole);
+  let paired = paired_all(laid, names, rewrite, unnamed, whole, scalars.modes);
   let modes1 = area_modes(paired.funcs, scalars.modes);
   let out = scrutinee_reads_all(split_all(paired, rewrite, modes1));
   dump_wanted(out.funcs);
@@ -127,13 +128,16 @@ function unrolled_all(own out: Inlined, rewrite: boolean[], sp: Spliceable): Inl
     return out;
   }
   for i in 0..out.funcs.len() {
+    if (!rewrite[i] || !sp.inlinable[i]) {
+      continue;
+    }
     let sites = self_calls(out.funcs[i], sp.ix, i);
-    if (rewrite[i] && sp.inlinable[i] && sites.len() == 2 && unrollable(out.funcs[i])) {
+    if (sites.len() == 2 && unrollable(out.funcs[i])) {
       let f = out.funcs[i];
       let g = f;
       for d in 0..sites.len() {
         let site = sites[sites.len() - 1 - d];
-        g = splice(g, site / 65536, site % 65536, f);
+        g = splice(g, site.block, site.inst, f);
       }
       out = Inlined { ...out, funcs: out.funcs.with(i, g), rewritten: out.rewritten.with(i, true) };
     }
@@ -141,14 +145,19 @@ function unrolled_all(own out: Inlined, rewrite: boolean[], sp: Spliceable): Inl
   return out;
 }
 
-// The calls of function `self` to itself, as block * 65536 + position.
-function self_calls(f: ssasem.Func, ix: util.NameIndex, self: i32): i32[] {
-  let out: i32[] = [];
+struct CallSite { block: i32, inst: i32 }
+
+// The first three calls to self. A third call rules out unrolling.
+function self_calls(f: ssasem.Func, ix: util.NameIndex, self: i32): CallSite[] {
+  let out: CallSite[] = [];
   for bi in 0..f.graph.blocks.len() {
     let insts = f.graph.blocks[bi].insts;
     for k in 0..insts.len() {
-      if (called(insts[k], ix) == self && k < 65536) {
-        out = out.append(bi * 65536 + k);
+      if (called(insts[k], ix) == self) {
+        out = out.append(CallSite { block: bi, inst: k });
+        if (out.len() == 3) {
+          return out;
+        }
       }
     }
   }
@@ -558,8 +567,8 @@ function makes_managed_address(ins: ssa.SInst, f: ssasem.Func, managed: u8[]): b
   if (ins.kind_tag == ssa.COPY || ins.kind_tag == ssasem.cast()) {
     return ins.args.len() == 1 && marked_address(managed, ins.args[0]);
   }
-  if (ins.kind_tag == ssa.BINARY && (ins.str == "+" || ins.str == "-")) {
-    return ins.args.len() == 2 && (marked_address(managed, ins.args[0]) || ins.str == "+" && marked_address(managed, ins.args[1]));
+  if (ins.kind_tag == ssa.BINARY && (ins.op == ast.OP_ADD || ins.op == ast.OP_SUB)) {
+    return ins.args.len() == 2 && (marked_address(managed, ins.args[0]) || ins.op == ast.OP_ADD && marked_address(managed, ins.args[1]));
   }
   if (ins.kind_tag == ssa.PHI && ins.args.len() > 0) {
     for a in ins.args {
@@ -1379,8 +1388,12 @@ function fields_all(prev: Inlined, names: string[], rewrite: boolean[]): Inlined
   return Inlined { ...prev, funcs: funcs, rewritten: rewritten, laid: l.records };
 }
 
-function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean): Inlined {
-  let p = sempair.pair_returns(prev.funcs, names, rewrite, unnamed, whole);
+function split_result_fields(f: ssasem.Func, modes: i32[]): ssasem.Func {
+  return split_constructions(f, modes).f;
+}
+
+function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean, modes: i32[][]): Inlined {
+  let p = sempair.pair_returns(prev.funcs, names, rewrite, unnamed, whole, modes, split_result_fields);
   let funcs = p.funcs;
   let rewritten = prev.rewritten;
   let i = 0;
@@ -2397,7 +2410,7 @@ function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func): ssase
     kind = 7;
   }
   if (call.result >= 0 && ret_vals.len() > 0 && swap.len() == 0) {
-    tail = tail.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
+    tail = tail.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
   }
   for p in 0..b.insts.len() {
     if (p < k) {
@@ -2473,7 +2486,7 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
   }
   let swap = result_swap(call, [0], ret_vals, f.values, callee.values);
   if (call.result >= 0 && ret_vals.len() > 0 && swap.len() == 0) {
-    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
   }
   for p in k + 1..b.insts.len() {
     insts = insts.append(b.insts[p]);
@@ -2636,6 +2649,19 @@ pub function split_records(f: ssasem.Func, modes: i32[]): ssasem.Func {
 }
 
 function split_constructions(f0: ssasem.Func, modes: i32[]): Rewrite {
+  let plain = split_settled(f0, modes);
+  let webs = carried_records(plain.f);
+  if (!webs.any) {
+    return plain;
+  }
+  let r = semdead.prune(split_settled(rebuilt_whole(plain.f, webs), modes).f).f;
+  if (!webs_gone(r.graph, webs)) {
+    return plain;
+  }
+  return Rewrite { f: r, changed: true };
+}
+
+function split_settled(f0: ssasem.Func, modes: i32[]): Rewrite {
   if (!reads_parts(f0.graph)) {
     return Rewrite { f: f0, changed: false };
   }
@@ -2658,6 +2684,232 @@ function split_constructions(f0: ssasem.Func, modes: i32[]): Rewrite {
     f = ssasem.Func { ...f, graph: ssasem.pruned_phis(f.graph).f };
   }
   return Rewrite { f: f, changed: rewritten };
+}
+
+// A loop can carry a record of scalar fields through phis. Where each whole
+// use of the phis is outside every loop, the use gets a record built from the
+// fields. The loop then carries only the fields, and the split removes the
+// phis. A box is made at each such use instead of at each turn of the loop.
+struct Webs { any: boolean, root: i32[], ok: boolean[], built: boolean[] }
+
+function carried_records(f: ssasem.Func): Webs {
+  let g = f.graph;
+  let root = util.minus_ones(g.nvals);
+  let phied = __alloc_bool(g.nvals);
+  for b in g.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.PHI && ins.result >= 0 && ins.result < g.nvals && carried_record(f, f.values[ins.result])) {
+        phied = phied.with(ins.result, true);
+        for a in ins.args {
+          root = joined(root, ins.result, a);
+        }
+      }
+    }
+  }
+  let none = Webs { any: false, root: root, ok: [], built: [] };
+  if (!any_marked(phied)) {
+    return none;
+  }
+  let at = ssa.block_positions(g);
+  let ok = __alloc_bool(g.nvals);
+  for v in 0..g.nvals {
+    if (root[v] >= 0 || phied[v]) {
+      let r = web_root(root, v);
+      ok = ok.with(r, true);
+      root = root.with(v, r);
+    }
+  }
+  let built = __alloc_bool(g.nvals);
+  let used = __alloc_bool(g.nvals);
+  for bi in 0..g.blocks.len() {
+    let b = g.blocks[bi];
+    let cyclic: i32 = -1;
+    for ins in b.insts {
+      if (ins.result >= 0 && ins.result < g.nvals && root[ins.result] >= 0 && ins.kind_tag != ssa.PHI) {
+        let r = root[ins.result];
+        if (ins.kind_tag == ssasem.record_new()) {
+          if (cyclic < 0) {
+            cyclic = if (on_cycle(g, at, bi)) { 1 } else { 0 };
+          }
+          built = built.with(r, built[r] || cyclic == 1);
+        } else if (ins.kind_tag != ssasem.param() && ins.kind_tag != ssasem.zero()) {
+          ok = ok.with(r, false);
+        }
+      }
+      if (whole_use(f, ins)) {
+        for a in ins.args {
+          if (a >= 0 && a < g.nvals && root[a] >= 0) {
+            if (cyclic < 0) {
+              cyclic = if (on_cycle(g, at, bi)) { 1 } else { 0 };
+            }
+            used = used.with(root[a], true);
+            ok = ok.with(root[a], ok[root[a]] && cyclic == 0);
+          }
+        }
+      }
+    }
+    for v in term_values(b.term) {
+      if (v >= 0 && v < g.nvals && root[v] >= 0) {
+        if (cyclic < 0) {
+          cyclic = if (on_cycle(g, at, bi)) { 1 } else { 0 };
+        }
+        used = used.with(root[v], true);
+        ok = ok.with(root[v], ok[root[v]] && cyclic == 0);
+      }
+    }
+  }
+  let any = false;
+  for v in 0..g.nvals {
+    let keep = ok[v] && built[v] && used[v];
+    ok = ok.with(v, keep);
+    any = any || keep;
+  }
+  return Webs { any: any, root: root, ok: ok, built: built };
+}
+
+function carried_record(f: ssasem.Func, t: typeinfo.Type): boolean {
+  return scalar_record(f, t) && !ssasem.secret_record(t, f);
+}
+
+function any_marked(flags: boolean[]): boolean {
+  for x in flags {
+    if (x) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function web_root(root: i32[], v: i32): i32 {
+  let r = v;
+  while (root[r] >= 0 && root[r] != r) {
+    r = root[r];
+  }
+  return r;
+}
+
+function joined(own root: i32[], a: i32, b: i32): i32[] {
+  if (b < 0 || b >= root.len()) {
+    return root;
+  }
+  let ra = web_root(root, a);
+  let rb = web_root(root, b);
+  root = root.with(ra, ra);
+  if (ra != rb) {
+    root = root.with(rb, ra);
+  }
+  return root;
+}
+
+// A use that needs the record itself, not one of its scalar fields.
+function whole_use(f: ssasem.Func, ins: ssa.SInst): boolean {
+  if (ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.COPY) {
+    return false;
+  }
+  return !(ins.kind_tag == ssasem.record_get() && ins.result >= 0 && scalar_field(ins, f.values[ins.result]));
+}
+
+function term_values(t: ssa.STerm): i32[] {
+  if (t.kind_tag == ssa.TERM_RET) {
+    return [t.value];
+  }
+  if (t.kind_tag == ssa.TERM_BRIF) {
+    return [t.cond];
+  }
+  return [];
+}
+
+// Whether the block at position bi can reach itself.
+function on_cycle(g: ssa.SFunc, at: i32[], bi: i32): boolean {
+  let seen = __alloc_bool(g.blocks.len());
+  let frontier = [bi];
+  while (frontier.len() > 0) {
+    let next: i32[] = [];
+    for from in frontier {
+      for id in ssa.successors(g.blocks[from].term) {
+        let p = if (id >= 0 && id < at.len()) { at[id] } else { -1 };
+        if (p == bi) {
+          return true;
+        }
+        if (p >= 0 && !seen[p]) {
+          seen = seen.with(p, true);
+          next = next.append(p);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return false;
+}
+
+function in_web(w: Webs, v: i32): boolean {
+  return v >= 0 && v < w.root.len() && w.root[v] >= 0 && w.ok[w.root[v]];
+}
+
+function rebuilt_whole(f: ssasem.Func, w: Webs): ssasem.Func {
+  let g = f.graph;
+  let values = f.values;
+  let blocks: ssa.SBlock[] = [];
+  for b in g.blocks {
+    let insts: ssa.SInst[] = [];
+    for ins in b.insts {
+      if (whole_use(f, ins)) {
+        let args: i32[] = [];
+        for a in ins.args {
+          if (in_web(w, a)) {
+            let r = rebuilt_record(f, values, insts, a);
+            values = r.values;
+            insts = r.insts;
+            args = args.append(r.value);
+          } else {
+            args = args.append(a);
+          }
+        }
+        insts = insts.append(ssa.SInst { ...ins, args: args });
+      } else {
+        insts = insts.append(ins);
+      }
+    }
+    let t = b.term;
+    if (t.kind_tag == ssa.TERM_RET && in_web(w, t.value)) {
+      let r = rebuilt_record(f, values, insts, t.value);
+      values = r.values;
+      insts = r.insts;
+      t = ssa.STerm { ...t, value: r.value };
+    }
+    blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: t });
+  }
+  return ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks, nvals: values.len() }, values: values };
+}
+
+struct Rebuilt { values: typeinfo.Type[], insts: ssa.SInst[], value: i32 }
+
+function rebuilt_record(f: ssasem.Func, own values: typeinfo.Type[], own insts: ssa.SInst[], v: i32): Rebuilt {
+  let t = f.values[v];
+  let fields = ssasem.record_fields(t, f);
+  let parts: i32[] = [];
+  for i in 0..fields.len() {
+    let nv = values.len();
+    values = values.append(fields[i].ty);
+    insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: nv, args: [v], imm: i, str: fields[i].name, counted: false });
+    parts = parts.append(nv);
+  }
+  let built = values.len();
+  values = values.append(t);
+  insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_new(), result: built, args: parts, imm: 0, str: "", counted: false });
+  return Rebuilt { values: values, insts: insts, value: built };
+}
+
+// Whether the split removed each phi of the rebuilt webs.
+function webs_gone(g: ssa.SFunc, w: Webs): boolean {
+  for b in g.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.PHI && in_web(w, ins.result)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 function split_round(f: ssasem.Func, modes: i32[]): Rewrite {
@@ -2791,7 +3043,7 @@ function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i3
     return (part(d, read).ok, phis);
   }
   if (d.kind_tag != ssa.PHI || util.index_of_i32(phis, x) >= 0) {
-    return (d.kind_tag == ssa.PHI || d.kind_tag == ssasem.zero(), phis);
+    return (d.kind_tag == ssa.PHI || d.kind_tag == ssasem.zero() || param_field(f, d, read), phis);
   }
   let seen = phis.append(x);
   for a in d.args {
@@ -2821,6 +3073,9 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
     }
     return part_value(w, p, ty);
   }
+  if (param_field(f, d, read)) {
+    return param_part(w, x, read, ty);
+  }
   let seen = util.index_of_i32(w.phis, x);
   if (seen >= 0) {
     return Walk { ...w, value: w.parts[seen] };
@@ -2842,10 +3097,29 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
     cur = part_of(f, cur, read, a, depth + 1);
     args = args.append(cur.value);
   }
-  let ins = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: nv, args: args, imm: 0, str: "", counted: false };
+  let ins = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: nv, args: args, imm: 0, str: "", counted: false };
   let e1 = cur.e;
   let d1 = e1.defs;
   return Walk { ...cur, e: Edits { ...e1, defs: Defs { ...d1, insts: d1.insts.with(nv, ins) }, heads: e1.heads.append(Head { block: pb, ins: ins, of: x, read: read }) }, value: nv };
+}
+
+// A phi can reach a record parameter. Its scalar field is read once at entry.
+function param_field(f: ssasem.Func, d: ssa.SInst, read: ssa.SInst): boolean {
+  return d.kind_tag == ssasem.param() && read.kind_tag == ssasem.record_get() && scalar_field(read, f.values[read.result]);
+}
+
+// The read sits at entry, so its head has no block and only the memo sees it.
+function param_part(own w: Walk, x: i32, read: ssa.SInst, ty: typeinfo.Type): Walk {
+  let made = made_part(w.e, x, read, ty);
+  if (made >= 0) {
+    return Walk { ...w, value: made };
+  }
+  let e0 = w.e;
+  let d0 = e0.defs;
+  let nv = e0.base + e0.added.len();
+  let ins = ssa.SInst { ...read, result: nv, args: [x] };
+  let head = Head { block: -1, ins: ins, of: x, read: read };
+  return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), entry: e0.entry.append(ins), heads: e0.heads.append(head) }, value: nv };
 }
 
 function made_part(e: Edits, x: i32, read: ssa.SInst, ty: typeinfo.Type): i32 {
@@ -2910,9 +3184,9 @@ function part_value(own w: Walk, p: Part, ty: typeinfo.Type): Walk {
   let e0 = w.e;
   let d0 = e0.defs;
   let nv = e0.base + e0.added.len();
-  let ins = ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: nv, args: [], imm: p.flag, str: "", counted: false };
+  let ins = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: nv, args: [], imm: p.flag, str: "", counted: false };
   if (p.filler) {
-    ins = ssa.SInst { ir_kind: 0, kind_tag: ssasem.zero(), result: nv, args: [], imm: 0, str: "", counted: false };
+    ins = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.zero(), result: nv, args: [], imm: 0, str: "", counted: false };
   }
   return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), entry: e0.entry.append(ins) }, value: nv };
 }
@@ -2949,7 +3223,7 @@ function block_insts(b: ssa.SBlock, entry: ssa.SInst[], swap: i32[]): ssa.SInst[
       placed = true;
     }
     if (ins.result >= 0 && ins.result < swap.len() && swap[ins.result] >= 0) {
-      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ssasem.swapped(swap, ins.result)], imm: 0, str: "", counted: false });
+      insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ssasem.swapped(swap, ins.result)], imm: 0, str: "", counted: false });
     } else {
       insts = insts.append(ssasem.swapped_inst(swap, ins));
     }

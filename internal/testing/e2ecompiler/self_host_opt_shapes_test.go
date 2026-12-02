@@ -532,6 +532,18 @@ function main(): i32 { return area(Line(7)) + area(Tri(4)); }
 		forbid: map[string][]string{
 			"x86-64-linux": {`(?s)movl -4\(%r\w+\), %\w+.*movl -4\(%r\w+\), %\w+`, `\$\.S\d+`, `leaq \.S\d+\(%rip\)`},
 			"arm64-linux":  {`(?s)ldr w\d+, \[x\d+, #-4\].*ldr w\d+, \[x\d+, #-4\]`, `adrp x\d+, \.S\d+`, `movk w\d+, #\d+, lsl #16`}}},
+	{name: "float_select_reads_flags", fn: "pick_le", exit: 16, src: floatCompareSrc,
+		want:   map[string][]string{"x86-64-linux": {`ucomisd %xmm\d+, %xmm\d+\n(\s+movq .*\n)?\s+cmov(ae|b)q`}, "arm64-linux": {`fcmp d\d+, d\d+\n\s+csel`}},
+		forbid: map[string][]string{"x86-64-linux": {`\bset[a-z]+ %`}, "arm64-linux": {`\bcset\b`}}},
+	{name: "float_less_than_select_reads_flags", fn: "pick_lt", exit: 16, src: floatCompareSrc,
+		want:   map[string][]string{"x86-64-linux": {`ucomisd %xmm\d+, %xmm\d+\n(\s+movq .*\n)?\s+cmov(a|be)q`}, "arm64-linux": {`fcmp d\d+, d\d+\n\s+csel`}},
+		forbid: map[string][]string{"x86-64-linux": {`\bset[a-z]+ %`}, "arm64-linux": {`\bcset\b`}}},
+	{name: "float_less_than_value_is_one_set", fn: "lt", exit: 16, src: floatCompareSrc,
+		want:   map[string][]string{"x86-64-linux": {`\bseta %`}},
+		forbid: map[string][]string{"x86-64-linux": {`\bsetn?p\b`, `\bsetbe? %`}}},
+	{name: "float_less_equal_value_is_one_set", fn: "le", exit: 16, src: floatCompareSrc,
+		want:   map[string][]string{"x86-64-linux": {`\bsetae %`}},
+		forbid: map[string][]string{"x86-64-linux": {`\bsetn?p\b`, `\bsetbe? %`}}},
 }
 
 func TestSelfHostOptimisationShapes(t *testing.T) {
@@ -818,5 +830,25 @@ function main(): i32 {
     let r: u32 = rotdup(2147483905u32, 305419896u32);
     let n: u32 = notdup(2147483905u32, 305419896u32, 19088743u32);
     return ((r % 97u32) as i32) + ((n % 89u32) as i32);
+}
+`
+
+// A NaN operand makes each compare false. main counts the 16 right answers.
+const floatCompareSrc = `
+@noinline function pick_le(t: f64, x: f64, a: i32, b: i32): i32 { return if (t <= x) { a } else { b }; }
+@noinline function pick_lt(t: f64, x: f64, a: i32, b: i32): i32 { return if (t < x) { a } else { b }; }
+@noinline function lt(a: f64, b: f64): boolean { return a < b; }
+@noinline function le(a: f64, b: f64): boolean { return a <= b; }
+function one(ok: boolean): i32 { return if (ok) { 1 } else { 0 }; }
+function main(): i32 {
+    let zero = 0.0;
+    let nan = zero / zero;
+    let n = one(pick_le(1.0, 2.0, 7, 9) == 7) + one(pick_le(2.0, 2.0, 7, 9) == 7) + one(pick_le(3.0, 2.0, 7, 9) == 9);
+    n = n + one(pick_le(nan, 2.0, 7, 9) == 9) + one(pick_le(1.0, nan, 7, 9) == 9);
+    n = n + one(pick_lt(1.0, 2.0, 7, 9) == 7) + one(pick_lt(2.0, 2.0, 7, 9) == 9);
+    n = n + one(pick_lt(nan, 1.0, 7, 9) == 9) + one(pick_lt(1.0, nan, 7, 9) == 9);
+    n = n + one(lt(1.0, 2.0)) + one(!lt(2.0, 2.0)) + one(!lt(nan, 1.0)) + one(!lt(1.0, nan));
+    n = n + one(le(2.0, 2.0)) + one(!le(3.0, 2.0)) + one(!le(nan, nan));
+    return n;
 }
 `

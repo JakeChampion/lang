@@ -1,3 +1,4 @@
+import "./latency";
 import "std/audio/qoa";
 import "std/audio/pcm";
 import "std/bench";
@@ -51,14 +52,18 @@ function time_frames(own state: Pass, input: [u8], rounds: i32, count: i32): Res
       let frame = qoa.decode_frame_into(input, at, output, limits)?;
       let elapsed = clock.monotonic_nanos() - started;
       output = frame.samples;
-      if (index < count) {
-        times = times.with(index, elapsed);
+      if (index >= count) {
+        return Err(pcm.AudioError.Buffer);
       }
+      times = times.with(index, elapsed);
       index += 1;
       frames += frame.frames as i64;
       observed ^= output[0];
       at += frame.bytes_read;
     }
+  }
+  if (index != count) {
+    return Err(pcm.AudioError.Buffer);
   }
   return Ok(Timed { state: Pass { output: output, frames: frames, observed: observed, checksum: checksum }, times: times });
 }
@@ -68,15 +73,6 @@ function finish(own state: Pass, input: [u8], rounds: i32, count: i32): Result[T
   let timed = time_frames(state, input, rounds, count)?;
   let last = pass(timed.state, input, true)?;
   return Ok(Timed { state: last, times: cmp.sort(timed.times) });
-}
-
-// Returns the nearest-rank value at per_mille thousandths of the sorted times.
-function rank(sorted: i64[], per_mille: i32): i64 {
-  let at = (sorted.len() * per_mille + 999) / 1000 - 1;
-  if (at < 0) {
-    at = 0;
-  }
-  return sorted[at];
 }
 
 function peak_rss(): i32 {
@@ -113,6 +109,11 @@ function main(): i32 {
   };
   let channels = header.format.channels;
   let expected = header.frames as i64;
+  let observations = (expected + 5119i64) / 5120i64 * (rounds as i64);
+  if (observations > 2147483647i64) {
+    return 5;
+  }
+  let count = observations as i32;
   let state = Pass { output: pcm.zeros(5120 * channels), frames: 0i64, observed: 0, checksum: 2166136261u32 };
   for _ in 0..4 {
     let Ok(next) = pass(state, input, false) else {
@@ -136,11 +137,11 @@ function main(): i32 {
   let elapsed = clock.monotonic_nanos() - started;
   let allocated = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
+  let decode_peak = peak_rss();
   if (state.frames != expected * (rounds as i64)) {
     return 5;
   }
   let samples = state.frames * (channels as i64);
-  let count = (header.frames as i32 + 5119) / 5120 * rounds;
   let Ok(timed) = finish(state, input, rounds, count) else {
     return 4;
   };
@@ -151,10 +152,11 @@ function main(): i32 {
   print("wall_ns=" + elapsed.to_string());
   print("allocs=" + allocated.to_string());
   print("fresh_bytes=" + bytes.to_string());
-  print("frame_p50_ns=" + rank(times, 500).to_string());
-  print("frame_p90_ns=" + rank(times, 900).to_string());
-  print("frame_p99_ns=" + rank(times, 990).to_string());
-  print("frame_max_ns=" + rank(times, 1000).to_string());
+  print("frame_p50_ns=" + latency.rank(times, 500).to_string());
+  print("frame_p90_ns=" + latency.rank(times, 900).to_string());
+  print("frame_p99_ns=" + latency.rank(times, 990).to_string());
+  print("frame_max_ns=" + latency.rank(times, 1000).to_string());
+  print("decode_peak_rss_kb=" + decode_peak.to_string());
   print("peak_rss_kb=" + peak_rss().to_string());
   print("observed=" + last.observed.to_string());
   return 0;

@@ -197,9 +197,16 @@ counted slot, or used as the base of a record update, which reuses its box)
 is counted, and the caller hands over a unit the callee releases. A parameter
 the frame only reads stays borrowed, because a retain and a release on a value
 that cannot outlive the call would cancel. A value that the frame takes apart
-is consumed too when the frame builds a variant of the same type
-(`ownership.reusable`): its box can then supply the construction, and a box
-that the frame does not own cannot. A caller that keeps such a value pays a
+is consumed too when the frame can build a variant of the same type after
+it (`ownership.reusable`): its box can then supply the construction, and a box
+that the frame does not own cannot. A construction that only runs before the
+value is taken apart, or on another path, is no reason to consume it. A part
+that leaves the frame consumes the parameter it was read from only while
+that slot is eager (below). A part is a field, an element or a payload read,
+with copies and casts between (`ownership.carry_out`). A caller that keeps the
+parameter keeps its count, so the frame cannot take the part, and a count of
+the parameter only adds a retain and a release for each call
+(`TestSelfHostPartOfAKeptParameterBorrows`). A caller that keeps such a value pays a
 retain, and the callee then finds each box shared and copies. It is a greatest fixpoint over the
 module's produced graphs: every parameter starts consumed and is demoted when
 a round finds no escaping use, so a recursive traversal that rebuilds keeps
@@ -215,8 +222,12 @@ parameter borrowed.
 A quiet cycle has one exception. A slot of the cycle is **eager** while each
 call in the module gives it a value that dies at the call: the caller owns
 the value, and does not use it again (`ownership.kept_alive`). The value is a
-part of a parameter that the caller consumes, the result of a call, a new
-box, or a phi of such values. An eager slot is consumed, so a walk such as a
+part of a parameter that the caller consumes and that no call of the caller
+keeps alive, the result of a call, a new box, or a phi of such values. So
+each function has eager slots, not only a cycle. A caller that consumes a
+parameter only to give it to an eager slot does not keep that slot eager by
+itself: the chain stays eager only while each call of the caller gives a
+value that dies. An eager slot is consumed, so a walk such as a
 fold releases each box while it reads it, and no second walk releases the
 tree. One call that keeps its argument clears the slot for each caller
 (`semsource.without_kept_alive`), and the walk borrows as before.
@@ -548,7 +559,16 @@ locals sit above `nvals`. It emits:
   death releases only the fields nothing took (`keep_release`,
   `classified_death`), and a classified donor's box goes to the release
   helper's `.u` entry with no guard in front (`ir.sole`), since nothing
-  between the take and the death can have changed its count. On the shared
+  between the take and the death can have changed its count. A classified
+  death drops those fields inline when there are at most two, or at most
+  four and fewer than it freed (`inline_rest`). Otherwise it stores null in
+  each freed slot and calls the drop helper, which tests each field. A tested
+  run in a block that dominates the death can take some of those fields from
+  the same record. The run then copies its uniqueness read to a local of the
+  function (`ssaunits.Verdicts`), if those fields are all that the death
+  leaves. Where that local is not null, the run cleared those slots, and the
+  death drops nothing. The donor must be a parameter, because the certifier
+  does not prove this for a box that a call or a phi makes. On the shared
   arm of a kept or a classified donor, the box of a record or a variant
   loses one count inline, with no free path (`ir.shared_dec`). Each
   instruction from the read to the death must read a field or the variant
@@ -852,7 +872,7 @@ The drop helpers the lowering emits per type (`__sem_release_<T>`,
 entries it supersedes or walks (`release_helper_name`), so one release
 discipline covers values the frame holds and values a container holds.
 
-The drop helper of an enum or of a `type A | B` union finds the member of
+The drop helper of an enum finds the variant of
 its box before it releases the fields (`ssarc.drop_variant_fields`, and
 `ssarc.drop_variant_chain` for a type that holds itself). With four or fewer
 members that hold a counted field, it tests each of them in turn with

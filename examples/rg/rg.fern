@@ -218,7 +218,7 @@ function file_logs(ctx: Ctx, re: matcher.Matcher, path: string, explicit: boolea
   spawn_log(level, hay);
   let module = "grep_searcher::searcher";
   let file = logs.source("grep-searcher-0.1.13", "searcher/mod.rs");
-  let whole = p.multiline && (ctx.pcre || re.can_match_byte(p.term as u8));
+  let whole = p.multiline && (ctx.pcre || re.needs_multiline(p.term as u8));
   let named = "Some(" + logs.quoted(shown) + ")";
   let generic = path == "-" || hay.piped;
   if (!generic && ctx.mmap && !decoded) {
@@ -242,7 +242,7 @@ function file_logs(ctx: Ctx, re: matcher.Matcher, path: string, explicit: boolea
     }
   }
   if (!whole) {
-    let fast = !p.passthru && !ctx.pcre && p.term != 0 && !(p.multiline && re.can_match_byte(10u8));
+    let fast = !p.passthru && !ctx.pcre && p.term != 0 && !(p.multiline && re.needs_multiline(10u8));
     logs.trace(level, "grep_searcher::searcher::core", logs.source("grep-searcher-0.1.13", "searcher/core.rs"), if (fast) { 65 } else { 67 }, if (fast) { "searcher core: will use fast line searcher" } else { "searcher core: will use slow line searcher" });
   }
 }
@@ -261,6 +261,45 @@ function binary_log(ctx: Ctx, name: string, at: i32): void {
   logs.debug(p.log, module, logs.source("grep-printer-0.2.1", file), line, f"ignoring {name}: found binary data at offset {at}");
 }
 
+// Binary detection bans a literal NUL in a parsed regex. The upstream
+// fixed-string shortcut bypasses this check. An alternation of characters
+// can also become a class before the check, so leave alternatives to the
+// matcher until it can distinguish those classes from literal branches.
+function bans_pattern_nul(o: flags.Options, terminators: u8[]): boolean {
+  if (o.binary == 2 || o.eol == "\x00" || o.patterns.len() != 1) {
+    return false;
+  }
+  let pat = o.patterns[0];
+  if (!o.has(flags.FIXED)) {
+    let depth = 0;
+    let i = 0;
+    while (i < pat.len()) {
+      if (pat[i] == 92) {  // Skip the escaped byte, including a literal pipe.
+        i += 1;
+      } else if (pat[i] == 91) {  // Classes can nest.
+        depth += 1;
+        if (i + 1 < pat.len() && pat[i + 1] == 94) {
+          i += 1;
+        }
+        if (i + 1 < pat.len() && pat[i + 1] == 93) {  // A leading ] is literal.
+          i += 1;
+        }
+      } else if (pat[i] == 93 && depth > 0) {
+        depth -= 1;
+      } else if (pat[i] == 124 && depth == 0) {
+        return false;
+      }
+      i += 1;
+    }
+  }
+  for b in terminators {
+    if (__memchr(pat, b as i32, 0) >= 0) {
+      return true;
+    }
+  }
+  return o.case != 0 || !o.has(flags.FIXED) && has_meta(pat);
+}
+
 // The error of the default engine, or "".
 function default_error(ctx: Ctx, o: flags.Options, banned: u8[]): string {
   if let Some(e) = regex.check(flags.joined(o), !o.has(flags.NO_UNICODE)) {
@@ -268,6 +307,9 @@ function default_error(ctx: Ctx, o: flags.Options, banned: u8[]): string {
   }
   match (regex.compile(ctx.pattern)) {
     Ok(re) => {
+      if (re.has_literal_byte(0u8) && bans_pattern_nul(o, banned)) {
+        return "pattern contains \"\\0\" but it is impossible to match\n\nConsider enabling text mode with the --text flag (or -a for short). Otherwise,\nbinary detection is enabled and matching a NUL byte is impossible.";
+      }
       for b in banned {
         if (re.has_literal_byte(b)) {
           return "the literal \"" + byte_name(b) + "\" is not allowed in a regex\n\n" + MULTILINE_HINT;
@@ -340,7 +382,7 @@ function tally(ctx: Ctx, t: Totals, out: search.Outcome, nanos: i64): Totals {
   let s = out.stats;
   let c = jsonl.Counts {
     matches: s.matches, lines: s.lines, printed: s.printed, searched: s.searched, searches: 1,
-    with_match: if (out.matched) { 1 } else { 0 },
+    with_match: if (s.with_match) { 1 } else { 0 },
   };
   let json = if (ctx.p.json && s.printed > 0i64) { add(t.json, c) } else { t.json };
   return Totals { all: add(t.all, c), json: json, nanos: t.nanos + nanos };
@@ -398,7 +440,7 @@ function search_items(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usiz
     if (!flush(h, ctx.line_buffered)) {
       return Part { ...r, failed: true };
     }
-    if (r.matched && ctx.quiet) {
+    if (r.matched && ctx.quiet && !ctx.p.counts) {
       break;
     }
   }
@@ -434,7 +476,7 @@ function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: 
   let t0 = clock.monotonic_nanos();
   let (text, decoded) = encoding.decode(hay.text, ctx.encoding, ctx.decoder);
   file_logs(ctx, re, it.path, it.explicit, hay, decoded);
-  let out = search.search(linked(ctx, it.path), re, text, name, source(ctx, it, cap, decoded || hay.piped), h, written);
+  let out = search.search(linked(ctx, it.path), re, text, name, source(ctx, it, cap, decoded || hay.piped), h, written, !decoded && !hay.piped && it.path != "-");
   if (out.binary_at >= 0) {
     binary_log(ctx, name, out.binary_at);
   }
@@ -603,22 +645,33 @@ function search_part(ctx: Ctx, items: walk.Item[]): Part {
 // As search_items, but the output stays in the buffer.
 function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize): Part {
   let r = empty_part();
-  let written = false;
+  // The parallel printer separates complete file buffers outside their byte counts.
+  let sep = search.file_separator(ctx.p, true);
+  let separate = sep != "" && items.len() > 1;
+  let file_buf = if (separate) { buf_new(FLUSH_BYTES) } else { h };
   let cap = search.BUFFER;
   for it in items {
     r = Part { ...r, searched: true };
-    let f = search_file(ctx, re, it, cap, h, written);
+    let f = search_file(ctx, re, it, cap, file_buf, false);
     if (f.errors.len() > 0) {
       r = Part { ...r, errors: r.errors.concat(f.errors), failed: true };
     }
     if let Some(out) = f.out {
-      written = out.written;
       cap = out.cap;
       r = Part { ...r, matched: r.matched || out.matched, totals: tally(ctx, r.totals, out, f.nanos) };
     }
-    if (r.matched && ctx.quiet) {
+    if (separate && buf_len(file_buf) > 0) {
+      if (buf_len(h) > 0) {
+        buf_push(h, sep);
+      }
+      buf_push(h, buf_take(file_buf));
+    }
+    if (r.matched && ctx.quiet && !ctx.p.counts) {
       break;
     }
+  }
+  if (separate) {
+    buf_free(file_buf);
   }
   return r;
 }
@@ -680,7 +733,7 @@ function merge(ctx: Ctx, r0: Part, part: Part): Part {
     r = note(ctx, r, e, true);
   }
   if (part.out != "") {
-    let sep = search.file_separator(ctx.p);
+    let sep = search.file_separator(ctx.p, true);
     if (r.out != "" && sep != "") {
       print_raw(sep);
     }
@@ -813,6 +866,8 @@ function time_of(path: string, kind: string): Option[(i64, i64)] {
   };
 }
 
+struct TimedFile { item: walk.Item, time: Option[(i64, i64)] }
+
 // The files in the order of --sortr path, or of a sort by a time. The
 // messages come first. Ascending times put a file with no time last.
 function sorted(o: flags.Options, items: walk.Item[]): walk.Item[] {
@@ -829,8 +884,18 @@ function sorted(o: flags.Options, items: walk.Item[]): walk.Item[] {
     let by = cmp.sort_by(files, (a: walk.Item, b: walk.Item): i32 => path_order(b.path, a.path));
     return msgs.concat(by);
   }
-  let keyed = cmp.sort_by(files, (a: walk.Item, b: walk.Item): i32 => time_order(time_of(a.path, o.sort), time_of(b.path, o.sort), o.sort_reverse));
-  return msgs.concat(keyed);
+  if (files.len() < 2) {
+    return msgs.concat(files);
+  }
+  let timed: TimedFile[] = [];
+  for file in files {
+    timed = timed.append(TimedFile { item: file, time: time_of(file.path, o.sort) });
+  }
+  let ordered = cmp.sort_by(timed, (a: TimedFile, b: TimedFile): i32 => time_order(a.time, b.time, o.sort_reverse));
+  for item in ordered {
+    msgs = msgs.append(item.item);
+  }
+  return msgs;
 }
 
 function time_order(a: Option[(i64, i64)], b: Option[(i64, i64)], reverse: boolean): i32 {
@@ -1210,14 +1275,17 @@ function run(o: flags.Options, t0: i64): i32 {
   if (ctx.implicit && !r.searched) {
     r = note(ctx, r, NOTHING_SEARCHED, true);
   }
+  if (ctx.threads > 1 && r.out != "" && o.has(flags.STATS)) {
+    print_raw(search.file_separator(ctx.p, true));
+  }
   print_totals(ctx, o, r.totals, clock.monotonic_nanos() - t0);
   return status(r.matched, r.failed, ctx.quiet);
 }
 
 // The last message of --json, or the lines of --stats.
 function print_totals(ctx: Ctx, o: flags.Options, t: Totals, total: i64): void {
-  if (ctx.p.json && o.mode == flags.Lines && !ctx.quiet) {
-    print_raw(jsonl.summary(t.json, t.nanos, total));
+  if (ctx.p.json && o.mode == flags.Lines) {
+    print_raw(jsonl.summary(if (ctx.quiet) { t.all } else { t.json }, t.nanos, total));
   } else if (o.has(flags.STATS)) {
     print_raw(stats_text(t, total));
   }

@@ -37,6 +37,56 @@ function encoded_bytes(): test.TestOutcome {
   return test.pass();
 }
 
+function byte_table(): test.TestOutcome {
+  for i in 0..256 {
+    let want = f64_bits(color.srgb_to_linear(i as f64 / 255.0));
+    if (f64_bits(color.srgb_byte_to_linear(i as u8)) != want) {
+      return test.fail(f"byte {i} decodes to other bits");
+    }
+  }
+  return test.pass();
+}
+
+// The encode of linear_to_srgb_byte before it searched a table.
+function encode_reference(linear: f64): u8 {
+  let s = color.linear_to_srgb(linear);
+  let clipped = if (s != s || s < 0.0) { 0.0 } else if (s > 1.0) { 1.0 } else { s };
+  return (clipped * 255.0 + 0.5) as u8;
+}
+
+function encode_matches(linear: f64): boolean {
+  return color.linear_to_srgb_byte(linear) == encode_reference(linear);
+}
+
+function encode_table(): test.TestOutcome {
+  for i in 0..65537 {
+    if (!encode_matches(i as f64 / 65536.0)) {
+      return test.fail(f"sample {i} encodes to another byte");
+    }
+  }
+  let previous = 0.0;
+  for k in 1..256 {
+    // The search for byte k, from the encode itself.
+    let lo: i64 = f64_bits(previous);
+    let hi: i64 = f64_bits(1.0);
+    while (hi - lo > 1) {
+      let mid = lo + (hi - lo) / 2;
+      if (encode_reference(f64_from_bits(mid)) as i32 >= k) {
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    for step in -8..9 {
+      if (!encode_matches(f64_from_bits(hi + step))) {
+        return test.fail(f"byte {k} has another threshold");
+      }
+    }
+    previous = f64_from_bits(hi);
+  }
+  return test.pass();
+}
+
 function alpha(): test.TestOutcome {
   let p = color.rgba(200, 100, 50, 128);
   let premul = color.premultiply(p);
@@ -111,6 +161,42 @@ function converted_images(): test.TestOutcome {
   return test.assert_true(layout && alpha);
 }
 
+function packed_and_padded(): test.TestOutcome {
+  for format in [pixels.RGB8, pixels.RGBA8] {
+    let n = pixels.channels(format);
+    for padding in [0, 5] {
+      let stride = 2 * n + padding;
+      let Ok(image) = pixels.create(2, 3, stride, format, pixels.default_limits()) else {
+        return test.fail("create");
+      };
+      let input = image.data;
+      for i in 0..input.len() {
+        input = input.with(i, (i + 1) as u8);
+      }
+      let source = pixels.Image { ...image, data: input };
+      let limit = pixels.Limits { max_pixels: 6, max_bytes: 6 * n };
+      let result = if (n == 3) { color.flatten_rgb(source, color.rgb(0, 0, 0), limit) } else { color.to_rgba(source, limit) };
+      let Ok(out) = result else {
+        return test.fail("same format");
+      };
+      for y in 0..3 {
+        for i in 0..2 * n {
+          if (out.data[y * 2 * n + i] != input[y * stride + i]) {
+            return test.fail("row padding");
+          }
+        }
+      }
+      let Ok(changed) = pixels.write_pixel(out, 0, 0, color.rgb(90, 91, 92)) else {
+        return test.fail("update");
+      };
+      if (out.layout.stride != 2 * n || changed.data[0] != 90 || source.data[0] != 1) {
+        return test.fail("retained source");
+      }
+    }
+  }
+  return test.pass();
+}
+
 function image_errors(): test.TestOutcome {
   let Ok(image) = pixels.create(1, 1, 3, pixels.RGB8, pixels.default_limits()) else {
     return test.fail("create image");
@@ -126,10 +212,13 @@ function main(): i32 {
   let r = test.new("color M1");
   r = r.it("sRGB thresholds and exhaustive byte round trips", transfer);
   r = r.it("encoded bytes clip linear light and round trip every byte", encoded_bytes);
+  r = r.it("the byte decode table holds the bits of srgb_to_linear", byte_table);
+  r = r.it("the encode thresholds give the bytes of the encode", encode_table);
   r = r.it("premultiply, unpremultiply, zero alpha and saturation", alpha);
   r = r.it("linear source over and transparent pixels", composite);
   r = r.it("linear luminance and channel operations", gray);
   r = r.it("whole-image conversion, padding, and alpha preservation", converted_images);
+  r = r.it("same-format conversion packs each row and preserves a retained input", packed_and_padded);
   r = r.it("image conversion rejects unsafe storage, budgets, and background", image_errors);
   return r.finish();
 }

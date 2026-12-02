@@ -207,6 +207,9 @@ function event_text(ev: h3q.Event): string {
     h3q.StreamDropped(id, code) => {
       return "failed " + id.to_string() + " " + code.to_string();
     },
+    h3q.PastLimit(id) => {
+      return "past limit " + id.to_string();
+    },
     h3q.Ended(why) => {
       return "ended " + why.code.to_string() + " remote " + why.remote.to_string();
     }

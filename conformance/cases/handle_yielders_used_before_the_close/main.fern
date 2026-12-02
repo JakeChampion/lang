@@ -1,0 +1,82 @@
+// spec: RH-69
+// The binder of `if let` and of `let ... else`, a local that an `if`, a
+// `match` or a block expression gives a handle, the result of a generic call
+// and the result of a method are usable before the close of the handle that
+// they borrow from.
+struct Sink {
+  out: Writer,
+  n: i32,
+}
+
+function (self: Sink) writer(): Writer {
+  return self.out;
+}
+
+function opt(w: Writer): Option[Writer] {
+  return Some(w);
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function keep(dir: string, c: boolean): Result[i32, IoError] {
+  let w: Writer = open_writer(dir + "/a.txt")?;
+  if let Some(a) = opt(w) {
+    a.write("a")?;
+  }
+  let Some(b) = opt(w) else {
+    return Ok(0);
+  };
+  b.write("b")?;
+  let d = if (c) { w } else { w };
+  d.write("c")?;
+  let e = match (opt(w)) {
+    Some(x) => x,
+    None => w,
+  };
+  e.write("d")?;
+  let f = {
+    let g = w;
+    g
+  };
+  f.write("e")?;
+  let h = id(w);
+  h.write("f")?;
+  let s = Sink { out: w, n: 7 };
+  let k = s.writer();
+  k.write("g")?;
+  let n = s.n;
+  w.close()?;
+  return Ok(n);
+}
+
+function main(): i32 {
+  match (temp_dir("fern-handle-yielders")) {
+    Err(_) => {
+      print("temp_dir failed");
+      return 1;
+    },
+    Ok(dir) => {
+      match (keep(dir, true)) {
+        Ok(n) => {
+          print("total " + n.to_string());
+        },
+        Err(_) => {
+          print("keep failed");
+        }
+      }
+      match (read_file(dir + "/a.txt")) {
+        Ok(text) => {
+          print("a.txt " + text);
+        },
+        Err(_) => {
+          print("a.txt missing");
+        }
+      }
+      let _ = remove_file(dir + "/a.txt");
+      let _ = remove_dir(dir);
+      return 0;
+    }
+  }
+}

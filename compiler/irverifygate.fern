@@ -110,7 +110,7 @@ pub function verify_problems(fn_name: string, ops: ir.Op[], n_params: i32, n_loc
   for i in 0..sr.problems.len() {
     out = out.append(sr.problems[i]);
   }
-  let rr = irverifyrc.verify_rc_fn(fn_name, ops, g.rc);
+  let rr = irverifyrc.verify_rc_fn(fn_name, ops, n_params, g.rc);
   for j in 0..rr.problems.len() {
     out = out.append(rr.problems[j]);
   }
@@ -411,7 +411,7 @@ function mutant(f: ssa.SFunc, g: Gate, kind: i32): ssa.SFunc {
       insts = insts.append(b.insts[j]);
     } else if (kind == 1 && ins.result >= 0) {
       // A retain's result names its operand, so the copy keeps each later read.
-      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ins.args[0]], imm: 0, str: "", counted: false });
+      insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ins.args[0]], imm: 0, str: "", counted: false });
     } else if (kind == 2) {
       insts = insts.append(ins);
       insts = insts.append(ssa.SInst { ...ins, result: -1 });

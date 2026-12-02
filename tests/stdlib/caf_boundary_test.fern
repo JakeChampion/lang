@@ -45,10 +45,15 @@ function chunk_fields(): test.TestOutcome {
   for changed in [
     field(input, 0, 4, 0u64), field(input, 4, 2, 2u64), field(input, 6, 2, 1u64),
     field(input, 12, 8, 18446744073709551615u64), field(input, 12, 8, 18446744073709551614u64),
-    field(input, 12, 8, 9223372036854775807u64), field(input, file.data.start - 4, 4, 1u64), input.append(0u8),
+    field(input, 12, 8, 9223372036854775807u64), input.append(0u8),
   ] {
     if let Err(_) = caf.inspect(changed, caf.default_limits()) {} else {
-      return test.fail("invalid chunk header, extent, or edit count");
+      return test.fail("invalid chunk header or extent");
+    }
+  }
+  for edits in [1u64, 4294967295u64] {
+    if let Err(_) = caf.inspect(field(input, file.data.start - 4, 4, edits), caf.default_limits()) {
+      return test.fail("edited audio data");
     }
   }
   let duplicate: u8[] = [];

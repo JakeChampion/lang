@@ -44,6 +44,29 @@ class FreezerTest(unittest.TestCase):
                 walkie.disable_freezer()
 
 
+class FreezerCleanupTest(unittest.TestCase):
+    def test_restores_the_previous_setting_even_if_disabling_fails(self):
+        setting = ("global", "cached_apps_freezer")
+        for original, restore in [
+            ("null", ("delete", *setting)),
+            ("enabled", ("put", *setting, "enabled")),
+            ("disabled", None),
+        ]:
+            for failure in (None, walkie.Failure("freezer stayed active")):
+                with self.subTest(original=original, failure=failure), mock.patch.object(
+                    walkie, "adb", return_value=original + "\n"
+                ) as adb, mock.patch.object(walkie, "disable_freezer", side_effect=failure):
+                    if failure is None:
+                        # Stop at install, after the setting has been applied.
+                        adb.side_effect = [original + "\n", walkie.Failure("install failed"), ""]
+                    with self.assertRaises(walkie.Failure), contextlib.ExitStack() as cleanup:
+                        walkie.run("first.apk", "second.apk", ".", cleanup)
+                    adb.assert_any_call("shell", "settings", "get", *setting)
+                    settings_writes = [c.args[2:] for c in adb.call_args_list
+                                       if c.args[:2] == ("shell", "settings") and c.args[2] != "get"]
+                    self.assertEqual(settings_writes, [restore] if restore else [])
+
+
 class AdbTest(unittest.TestCase):
     def test_refocus_uses_a_launcher_intent_that_reuses_the_top_activity(self):
         with mock.patch.object(walkie, "adb") as adb, mock.patch.object(walkie.time, "sleep"):
@@ -161,14 +184,47 @@ class DiagnosticTest(unittest.TestCase):
             self.assertIn("deadline reached", Path(directory, "diagnostics.txt").read_text())
 
 
+class ForegroundTalkTest(unittest.TestCase):
+    def replay(self, sender, hearing):
+        before = ("I/fern(101): walkie: node 1, port 47120, socket 3, speaker rate 48000\n"
+                  "I/fern(101): walkie: state TRANSMITTING\n"
+                  "I/fern(202): walkie: hearing the peer\n"
+                  "I/fern(101): walkie: state CONNECTED_LISTENING\n")
+        current = before
+        if sender:
+            current += "I/fern(101): walkie: state TRANSMITTING\n"
+        later = current
+        if hearing:
+            later += "I/fern(202): walkie: hearing the peer\n"
+        final = later + "I/fern(101): walkie: state CONNECTED_LISTENING\n"
+
+        logs = iter((before, current, later, final))
+        ticks = iter(range(60))
+        with mock.patch.object(walkie, "logcat", side_effect=lambda: next(logs, final)), mock.patch.object(
+            walkie, "adb"
+        ), mock.patch.object(walkie, "to_front"), mock.patch.object(
+            walkie.time, "monotonic", side_effect=lambda: next(ticks)
+        ), mock.patch.object(walkie.time, "sleep"):
+            walkie.talk(walkie.FIRST, "101", "202", 480, 800)
+
+    def test_fresh_sender_and_delayed_listener(self):
+        self.replay(True, True)
+
+    def test_stale_sender_or_listener_is_rejected(self):
+        for sender, hearing in [(False, True), (True, False)]:
+            with self.subTest(sender=sender, hearing=hearing), self.assertRaises(walkie.Failure):
+                self.replay(sender, hearing)
+
+
 class NotificationTalkTest(unittest.TestCase):
-    def replay(self, talker, same_flush, hears=True):
+    def replay(self, talker, same_flush, hears=True, stop_event=True, stop_state=True):
         listener = "202" if talker == "101" else "101"
 
         def line(pid, text):
             return f"I/fern( {pid}): walkie: {text}\n"
 
-        stale = line(listener, "hearing the peer")
+        stale = (line(listener, "hearing the peer") + line(listener, "talk from the notification true")
+                 + line(talker, "talk from the notification false") + line(talker, "state CONNECTED_LISTENING"))
         event = line(listener, "hearing the peer") if hears else ""
         current = stale
         stopped = False
@@ -181,7 +237,10 @@ class NotificationTalkTest(unittest.TestCase):
                     current += event
             else:
                 stopped = True
-                current += line(talker, "state CONNECTED_LISTENING")
+                if stop_event:
+                    current += line(talker, "talk from the notification false")
+                if stop_state:
+                    current += line(talker, "state CONNECTED_LISTENING")
 
         def wait(label, predicate, timeout):
             nonlocal current
@@ -219,6 +278,11 @@ class NotificationTalkTest(unittest.TestCase):
             for same_flush in [False, True]:
                 with self.subTest(talker=talker, same_flush=same_flush):
                     self.replay(talker, same_flush)
+
+    def test_stop_requires_both_the_toggle_and_listening_state_after_the_tap(self):
+        for event, state in [(False, False), (False, True), (True, False)]:
+            with self.subTest(event=event, state=state), self.assertRaisesRegex(walkie.Failure, "stops talking"):
+                self.replay("101", True, stop_event=event, stop_state=state)
 
     def test_stale_listener_audio_does_not_pass(self):
         for talker in ["101", "202"]:

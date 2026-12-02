@@ -117,6 +117,17 @@ A `Socket` held as a `Socket` is refused the same way.
 | A record that an assignment gives a handle, updated from itself and used after the close of the handle | `E050` | `diag_e050_record_holder_assigned_a_handle` |
 | A record that an assignment on one branch gives a handle, used after the branches join and the close | `E050` | `diag_e050_record_holder_assigned_on_one_branch` |
 | A record that an assignment gives a handle on a branch that returns, used on the other path after the close | accepted | `record_holder_assigned_on_a_returning_branch` |
+| A local that a loop body gives the loop variable over an array of handles, used after the close | `E050` | `diag_e050_handle_kept_through_loop_variable` |
+| A local that a loop body gives the loop variable, used before the close, and a loop variable of plain data kept after the close | accepted | `loop_variable_lends_only_while_its_holder_is_used` |
+| A name of a destructured let that holds a handle, used after the close | `E050` | `diag_e050_handle_kept_through_destructured_let` |
+| The payload that `?` gives from a Result that borrows a handle, used after the close | `E050` | `diag_e050_handle_kept_through_try` |
+| The handle that a closure returns from its captures, used after the close | `E050` | `diag_e050_handle_returned_by_closure` |
+| A destructured name, the payload of `?` and the result of a closure, used before the close, and a destructured name of plain data or of another handle used after the close | accepted | `handle_holders_used_before_the_close` |
+| A record built from some names of a destructured owned record, used after another name is consumed | accepted | `destructured_parts_move_with_their_owner` |
+| The name that `if let` or `let ... else` binds from a call that borrows a handle, used after the close | `E050` | `diag_e050_handle_kept_through_if_let`, `diag_e050_handle_kept_through_let_else` |
+| A local that an `if`, a `match` or a block expression gives a handle, used after the close | `E050` | `diag_e050_handle_yielded_by_if_expression`, `diag_e050_handle_yielded_by_match_expression`, `diag_e050_handle_yielded_by_block` |
+| The result of a generic call or of a method that returns a borrowed handle, used after the close | `E050` | `diag_e050_handle_returned_by_generic_call`, `diag_e050_handle_returned_by_method` |
+| Each of these holders, used before the close | accepted | `handle_yielders_used_before_the_close` |
 
 The rows for `diag_e051_variant_result_borrows_its_payload` and `diag_e051_local_from_borrowing_call` close two holes that the consuming close exposed.
 
@@ -126,6 +137,11 @@ A type parameter, a callback and a type with no declaration can hold every kind.
 Before this rule, a function could keep a borrowed `Writer` in the record that it returned.
 A write through the record after the close went to the next file that took the descriptor number.
 A variant constructor carries its payload, so its result borrows what the payload borrows.
+A loop variable borrows what the array that the loop reads borrows, as a match binder borrows what its scrutinee borrows.
+Each name of a destructured let borrows what the field or element of its initializer that it binds borrows.
+It does not borrow the whole initializer, because the pattern moves the parts out or reads them from a value that the function cannot consume.
+The payload that `?` gives borrows what its Result or Option borrows.
+A closure can return a handle that it captures, so a handle that a closure call returns borrows what the closure and its arguments hold.
 A built-in method, such as `Map.insert` or the array `append`, has no declaration.
 It lends its receiver and each argument to a result that can hold a handle of their kind.
 The methods that open a file or a directory under a `Dir` are fresh.

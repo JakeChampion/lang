@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import time
 
-from qualify_qoi import Descriptor, REFERENCE_REVISION, REFERENCE_SHA256
+from qualify_qoi import Descriptor, PORTRAIT, REFERENCE_REVISION, REFERENCE_SHA256, check_framing, portrait_fixture, thin_line_art
 
 
 def digest(path):
@@ -41,9 +41,15 @@ def observation(stdout, stderr, value, iterations, wall, sanitized, system="Darw
         memory = dict(peak_rss_time_l_raw=raw, peak_rss_bytes=raw)
     else:
         raise ValueError('invalid Darwin RSS observation')
-    census = re.findall(r'leakcheck: allocs=(\d+) frees=(\d+) live_bytes=(\d+)', stderr)
-    if sanitized and (len(census) != 1 or int(census[0][0]) <= 0 or census[0][0] != census[0][1] or census[0][2] != '0'):
-        raise ValueError('sanitized heap does not balance')
+    if sanitized:
+        lines = [line for line in stderr.splitlines() if line.startswith('leakcheck:')]
+        census = re.fullmatch(r'leakcheck: allocs=(\d+) frees=(\d+) live_bytes=(\d+)', lines[0]) if len(lines) == 1 else None
+        if census is None:
+            raise ValueError('missing or invalid sanitized heap census')
+        allocs, frees, live_bytes = map(int, census.groups())
+        if allocs <= 0 or allocs != frees or live_bytes != 0:
+            raise ValueError('sanitized heap does not balance')
+        memory['worker_heap'] = dict(allocs=allocs, frees=frees, live_bytes=live_bytes)
     return dict(output_bytes=size, inner_ns=elapsed, process_wall_ns=wall,
                 **memory, timer_resolution_limited=elapsed == 0,
                 checksum=checksum, warmup_checksum=warmup)
@@ -63,6 +69,30 @@ def fixtures(side):
                     raw = bytes(rng.randrange(256) for _ in range(size))
                 yield f"{channels}-{color}-{pattern}", Descriptor(side, side, channels, color), raw
 
+    yield portrait_fixture()
+    yield from thin_line_art()
+
+
+def trial_order(fixture_index, mode_index, trials):
+    for trial in range(1, trials + 1):
+        order = ('fern', 'reference')
+        if (fixture_index + mode_index + trial - 1) % 2:
+            order = order[::-1]
+        for implementation in order:
+            yield trial, implementation
+    yield 1, 'sanitized-correctness'
+
+
+def timing_summary(intervals, pixels, iterations):
+    ordered = sorted(intervals)
+    count = len(ordered)
+    return dict(trials=count, p50_batch_ns=ordered[(count - 1) // 2],
+                p95_batch_ns=ordered[(95 * count + 99) // 100 - 1],
+                p99_batch_ns=ordered[(99 * count + 99) // 100 - 1],
+                resolution_limited_trials=ordered.count(0),
+                pixels_per_second=(pixels * iterations * count * 1_000_000_000 / sum(ordered)
+                                   if ordered[0] > 0 else None))
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -71,24 +101,28 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--side", type=int, default=16)
     parser.add_argument("--iterations", type=int, default=3)
+    parser.add_argument("--trials", type=int, default=1, help="fresh release workers per fixture and mode")
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--time", type=Path, default=Path('/usr/bin/time'))
     options = parser.parse_args()
     system = platform.system()
-    if (system, platform.machine()) == ('Darwin', 'arm64'):
+    machine = platform.machine()
+    if (system, machine) == ('Darwin', 'arm64'):
         fern_target = 'arm64-darwin'
         timer_flags = ['-l']
         clock_source = 'ARM virtual counter with integer nanosecond conversion'
         rss_source = 'Darwin time -l maximum resident set size in bytes'
-    elif (system, platform.machine()) == ('Linux', 'x86_64'):
-        fern_target = 'x86-64-linux'
+    elif system == 'Linux' and machine in ('x86_64', 'aarch64'):
+        fern_target = 'arm64-linux' if machine == 'aarch64' else 'x86-64-linux'
         timer_flags = ['-f', 'peak_rss_kib=%M']
         clock_source = 'CLOCK_MONOTONIC'
         rss_source = 'GNU time %M in KiB, converted to bytes. Zero indicates unavailable RSS'
     else:
-        parser.error('requires native Apple Silicon macOS or x86-64 Linux')
+        parser.error('requires native Apple Silicon macOS or x86-64/ARM64 Linux')
     if not 1 <= options.side <= 1024 or not 1 <= options.iterations <= 1000000:
         parser.error("side must be 1..1024 and iterations must be 1..1000000")
+    if options.trials < 1:
+        parser.error("trials must be positive")
     if digest(options.reference_header) != REFERENCE_SHA256:
         raise ValueError("reference header hash differs")
     root = Path(__file__).resolve().parents[2]
@@ -102,6 +136,8 @@ def main():
              "collector": Path(__file__).resolve(), "fixture_tools": Path(__file__).with_name("qualify_qoi.py"),
              "collector_tests": Path(__file__).with_name("benchmark_qoi_test.py"),
              "timer": options.time.resolve()}
+    for path in (PORTRAIT, PORTRAIT.with_suffix('.md')):
+        paths[str(path.relative_to(root))] = path
     for folder in ['compiler', 'internal/stdlib', 'internal/syntax/diag/explanations', 'fern-image/packages']:
         for path in sorted((root / folder).rglob('*')):
             if path.is_file():
@@ -112,10 +148,11 @@ def main():
     record = dict(status='running', scope='Pipeline smoke observations only. Host load is uncontrolled. No performance ranking, physical memory bound or fastest implementation claim.',
                   target=fern_target, host=platform.platform(), machine=platform.machine(), load_before=os.getloadavg(),
                   reference_revision=REFERENCE_REVISION, reference_header_sha256=REFERENCE_SHA256,
-                  side=options.side, iterations=options.iterations, warmup_iterations=2,
+                  fixture_provenance={'nasa-astronaut': str(PORTRAIT.with_suffix('.md').relative_to(root))},
+                  side=options.side, iterations=options.iterations, trials=options.trials, warmup_iterations=2,
                   timer=f'{clock_source} in both release workers; excludes file I/O, startup, preflight and warmup. Zero intervals remain explicitly resolution-limited.',
                   memory=f'{rss_source}; complete process including startup and preflight',
-                  sha256=frozen, commands=[], samples=[])
+                  sha256=frozen, commands=[], samples=[], timing_summaries=[])
 
     def save():
         (out / 'proof.json').write_text(json.dumps(record, indent=2) + '\n')
@@ -149,10 +186,10 @@ def main():
         sanitized = out / 'fern-qoi-sanitized'
         reference = out / 'reference-qoi'
         source = root / 'fern-image/benchmarks/qoi_worker.fern'
-        for label, target, flags in [('build-fern', fern, []), ('build-sanitized', sanitized, ['-sanitize'])]:
+        for label, target, flags in [('build-fern', fern, ['-O']), ('build-sanitized', sanitized, ['-sanitize'])]:
             run(label, [options.fern.resolve(), '-target', fern_target, *flags, '-o', target, source, root / 'internal/stdlib'])
         run('build-reference', [options.cc, '-O3', '-DNDEBUG', '-Wall', '-Wextra', '-Werror',
-                                '-I', options.reference_header.resolve().parent,
+                                '-DQOI_REFERENCE_HEADER=' + json.dumps(str(paths['reference_header'])),
                                 root / 'fern-image/benchmarks/qoi_reference_worker.c', '-o', reference])
         wrapper = out / 'reference.c'
         wrapper.write_text('#define QOI_IMPLEMENTATION\n#define QOI_NO_STDIO\n#include ' + json.dumps(str(options.reference_header.resolve())) + '\nvoid reference_free(void *p) { free(p); }\n')
@@ -176,17 +213,19 @@ def main():
             codec.reference_free(pointer)
             input_path.write_bytes(encoded)
             for mode_index, mode in enumerate(['encode', 'decode']):
-                implementations = [('fern', fern), ('reference', reference)]
-                if (fixture_index + mode_index) % 2:
-                    implementations.reverse()
-                implementations.append(('sanitized-correctness', sanitized))
-                for implementation, binary in implementations:
+                binaries = {'fern': fern, 'reference': reference, 'sanitized-correctness': sanitized}
+                intervals = {'fern': [], 'reference': []}
+                for trial, implementation in trial_order(fixture_index, mode_index, options.trials):
+                    binary = binaries[implementation]
                     label = f'{name}-{mode}-{implementation}'
+                    if trial > 1:
+                        label += f'-trial-{trial}'
                     prefix = out / label
                     check_heap = implementation == 'sanitized-correctness'
                     result, wall = run(label, [paths['timer'], *timer_flags, binary, mode, input_path, raw_path, prefix, options.iterations], check_heap)
                     saved = prefix.with_name(prefix.name + '.qoi').read_bytes()
                     pixels = prefix.with_name(prefix.name + '.raw').read_bytes()
+                    check_framing(saved, description)
                     actual = Descriptor()
                     pointer = codec.qoi_decode(ctypes.c_char_p(saved), len(saved), ctypes.byref(actual), 0)
                     if not pointer:
@@ -198,10 +237,18 @@ def main():
                     value = saved if mode == 'encode' else raw
                     observed = observation(result.stdout.decode(), result.stderr.decode(), value,
                                            options.iterations, wall, check_heap, system)
-                    record['samples'].append(dict(name=name, mode=mode, implementation=implementation,
+                    record['samples'].append(dict(name=name, mode=mode, implementation=implementation, trial=trial,
+                                                  width=description.width, height=description.height,
+                                                  channels=description.channels, colorspace=description.colorspace,
                                                   input_sha256=digest(input_path), raw_sha256=digest(raw_path),
                                                   encoded_sha256=hashlib.sha256(saved).hexdigest(), **observed))
+                    if not check_heap:
+                        intervals[implementation].append(observed['inner_ns'])
                     save()
+                for implementation, times in intervals.items():
+                    record['timing_summaries'].append(dict(name=name, mode=mode, implementation=implementation,
+                                                           **timing_summary(times, description.width * description.height,
+                                                                            options.iterations)))
         if frozen != {name: digest(path) for name, path in paths.items()}:
             raise ValueError('source or tool changed during observations')
         record['load_after'] = os.getloadavg()

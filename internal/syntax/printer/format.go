@@ -30,7 +30,7 @@ func Format(prog *ast.Program) string {
 	}
 	decls := make([]topDecl, 0,
 		len(prog.Imports)+len(prog.PubUses)+
-			len(prog.Structs)+len(prog.Enums)+len(prog.Unions)+len(prog.Resources)+
+			len(prog.Structs)+len(prog.Enums)+len(prog.Resources)+
 			len(prog.Traits)+len(prog.Impls)+len(prog.Consts)+len(prog.Funcs))
 	for _, imp := range prog.Imports {
 		decls = append(decls, topDecl{p: imp.P, emit: func() { f.formatImport(imp) }, isImport: true})
@@ -43,9 +43,6 @@ func Format(prog *ast.Program) string {
 	}
 	for _, ed := range prog.Enums {
 		decls = append(decls, topDecl{ed.P, func() { f.formatEnumDecl(ed) }, false})
-	}
-	for _, ud := range prog.Unions {
-		decls = append(decls, topDecl{ud.P, func() { f.formatUnionDecl(ud) }, false})
 	}
 	for _, rd := range prog.Resources {
 		decls = append(decls, topDecl{rd.P, func() { f.formatResourceDecl(rd) }, false})
@@ -447,34 +444,6 @@ func (f *formatter) writeEnumVariant(v ast.EnumVariant) {
 		}
 		f.b.WriteByte(')')
 	}
-}
-
-func (f *formatter) formatUnionDecl(ud *ast.UnionDecl) {
-	if ud.PackageScoped {
-		f.b.WriteString("pub(package) ")
-	} else if ud.Public {
-		f.b.WriteString("pub ")
-	}
-	f.b.WriteString("type ")
-	f.b.WriteString(ud.Name)
-	f.writeTypeParams(ud.TypeParams, nil, nil, ud.ConstParams)
-	f.b.WriteString(" = ")
-	ln := ud.MemberLines
-	kept := len(ln) == len(ud.Members) && len(ln) > 0 && ln[0] > 0 && ln[len(ln)-1] > ln[0]
-	for i, m := range ud.Members {
-		switch {
-		case i == 0:
-		case kept && ln[i] > ln[i-1]:
-			f.b.WriteByte('\n')
-			f.indent(1)
-			f.b.WriteString("| ")
-		default:
-			f.b.WriteString(" | ")
-		}
-		f.b.WriteString(m.Name)
-		f.writeTypeArgs(m.Args)
-	}
-	f.b.WriteString(";\n")
 }
 
 func (f *formatter) writeDeriveAttr(derives []string) {

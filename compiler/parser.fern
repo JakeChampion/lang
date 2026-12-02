@@ -1,5 +1,6 @@
 import "std/string";
 import "./ast";
+import "./literals";
 import "./astbuild";
 import "./derive";
 import "./astwalk";
@@ -24,8 +25,6 @@ pub function variant_payload_name(index: i32): string {
 pub function bare_field(name: string, type_name: string): ast.StructFieldDecl {
   return ast.StructFieldDecl { name: name, type_name: type_name, fn_ret: "", fn_param_types: [], line: 0, col: 0 };
 }
-
-pub struct TypeAlias { name: string, variants: string[], variant_args: string[][], variant_lines: i32[], type_params: string[], const_params: string[], line: i32, col: i32, is_pub: boolean, is_package: boolean, module: string }
 
 pub struct Import { path: string, is_reexport: boolean, reexport_names: string[], alias: string, line: i32, col: i32, resolved: string }
 
@@ -74,7 +73,7 @@ pub function module_rank(sights: ModuleSight[], from: string, decl: string): i32
   return 2;
 }
 
-pub struct Module { funcs: ast.FuncDecl[], structs: ast.StructDecl[], aliases: TypeAlias[], imports: Import[], top_stmts: ast.Stmt[], enums: EnumDecl[], resources: ResourceDecl[], exports: ExportBinding[], marks: FuncMark[], impls: ImplInfo[], trait_reqs: TraitReq[], trait_decls: TraitDecl[], substituted_consts: string[], todo_sites: TodoSite[], sights: ModuleSight[] }
+pub struct Module { funcs: ast.FuncDecl[], structs: ast.StructDecl[], imports: Import[], top_stmts: ast.Stmt[], enums: EnumDecl[], resources: ResourceDecl[], exports: ExportBinding[], marks: FuncMark[], impls: ImplInfo[], trait_reqs: TraitReq[], trait_decls: TraitDecl[], substituted_consts: string[], todo_sites: TodoSite[], sights: ModuleSight[] }
 
 pub function with_stdlib_origin(mod: Module, path: string): Module {
   if (!util.is_stdlib_path(path)) {
@@ -262,8 +261,7 @@ pub function marked(mod: Module, attr: string): FuncMark[] {
   return out;
 }
 
-// from_union marks an enum made from a `type A | B` union: only its members widen to it.
-pub struct EnumDecl { name: string, variant_names: string[], type_params: string[], const_params: string[], line: i32, col: i32, must_consume: boolean, try_marker: boolean, is_pub: boolean, is_package: boolean, module: string, instance: string, visible_from: string[], from_union: boolean }
+pub struct EnumDecl { name: string, variant_names: string[], type_params: string[], const_params: string[], line: i32, col: i32, must_consume: boolean, try_marker: boolean, is_pub: boolean, is_package: boolean, module: string, instance: string, visible_from: string[] }
 
 function enum_variant_names(variants: ast.StructDecl[]): string[] {
   let out: string[] = [];
@@ -324,8 +322,8 @@ pub function is_unit_expr(e: ast.Expr): boolean {
 
 // The body assert and todo desugar to: the builtin eprint of text, then the builtin exit with status.
 function abort_body(text: ast.Expr, status: string): ast.Stmt[] {
-  let eprint: ast.Expr = ast.ExprIdent { name: "eprint", line: 0, col: 0, ty: "", builtin: true };
-  let exit: ast.Expr = ast.ExprIdent { name: "exit", line: 0, col: 0, ty: "", builtin: true };
+  let eprint: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "eprint", line: 0, col: 0, ty: "", builtin: true });
+  let exit: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: "exit", line: 0, col: 0, ty: "", builtin: true });
   return [astbuild.s_expr(astbuild.e_call(eprint, [text])), astbuild.s_expr(astbuild.e_call(exit, [astbuild.e_number(status, "", false)]))];
 }
 
@@ -478,8 +476,6 @@ function parse_struct_destructure(p: Par, struct_name: string, at: string, line:
 }
 
 pub const ORIGIN_ASSERT: string = "assert";
-
-pub const ORIGIN_BLOCK: string = "block";
 
 pub const ORIGIN_TODO: string = "todo";
 
@@ -642,8 +638,8 @@ function maybe_desugar_array_build(base: ast.Expr): ast.Expr {
                     stmts = stmts.append(rewritten[ri]);
                   }
                   stmts = stmts.append(astbuild.s_return(astbuild.e_ident(bname)));
-                  let iife: ast.Expr = ast.ExprLambda { params: [], ret_own: false, ret_type: arrty, body: stmts, use_infer: false, origin: ORIGIN_ARR_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false };
-                  return ast.ExprCall { callee: iife, args: [], line: call.line, col: call.col, type_args: [], ty: "" };
+                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: arrty, body: stmts, use_infer: false, origin: ORIGIN_ARR_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
+                  return ast.ExprCall(ast.ExprCall { callee: iife, args: [], line: call.line, col: call.col, type_args: [], ty: "" });
                 },
                 _ => {
                   return base;
@@ -719,8 +715,8 @@ function maybe_desugar_map_build(base: ast.Expr): ast.Expr {
                     stmts = stmts.append(rewritten[ri]);
                   }
                   stmts = stmts.append(astbuild.s_return(astbuild.e_ident(bname)));
-                  let iife: ast.Expr = ast.ExprLambda { params: [], ret_own: false, ret_type: mapty, body: stmts, use_infer: false, origin: ORIGIN_MAP_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false };
-                  return ast.ExprCall { callee: iife, args: [], line: call.line, col: call.col, type_args: [], ty: "" };
+                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: mapty, body: stmts, use_infer: false, origin: ORIGIN_MAP_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
+                  return ast.ExprCall(ast.ExprCall { callee: iife, args: [], line: call.line, col: call.col, type_args: [], ty: "" });
                 },
                 _ => {
                   return base;
@@ -1019,7 +1015,7 @@ function rl_expr(e: ast.Expr, labels: string[]): ast.Expr {
   match (e) {
     ast.ExprLambda(lm) => {
       let fresh: string[] = [];
-      return ast.ExprLambda { ...lm, body: resolve_labels_block(lm.body, fresh) };
+      return ast.ExprLambda(ast.ExprLambda { ...lm, body: resolve_labels_block(lm.body, fresh) });
     },
     ast.ExprCall(c) => {
       if (is_value_block(c)) {
@@ -1034,7 +1030,7 @@ function rl_expr(e: ast.Expr, labels: string[]): ast.Expr {
 }
 
 function rl_expr_kids(e: ast.Expr, labels: string[]): ast.Expr {
-  return map_expr_kids(e, (k: ast.Expr): ast.Expr => rl_expr(k, labels));
+  return astwalk.map_expr_children(e, (k: ast.Expr): ast.Expr => rl_expr(k, labels));
 }
 
 pub function resolve_labels_block(stmts: ast.Stmt[], labels: string[]): ast.Stmt[] {
@@ -1900,7 +1896,7 @@ function parse_arrow_lambda(p: Par, once: boolean): (ast.Expr, Par) {
   body = prepend_param_destrs(body, apd);
   let lam = astbuild.e_lambda_at(params, ret_type, body, "", lam_line, lam_col, lam_fn_ret, lam_fn_ptys, ret_own);
   if let ast.ExprLambda(lm) = lam {
-    lam = ast.ExprLambda { ...lm, once: once };
+    lam = ast.ExprLambda(ast.ExprLambda { ...lm, once: once });
   }
   return parse_postfix(p, lam);
 }
@@ -1966,7 +1962,7 @@ function parse_map_lit(p: Par): (ast.Expr, Par) {
     p = p.advance();
   }
   if (p.verbatim) {
-    return parse_postfix(p, ast.ExprMapLit { keys: mlk, vals: mlv, line: mline, col: mcol });
+    return parse_postfix(p, ast.ExprMapLit(ast.ExprMapLit { keys: mlk, vals: mlv, line: mline, col: mcol }));
   }
   let kk = want_kk;
   for kki in 0..mlk.len() {
@@ -2130,7 +2126,7 @@ function type_shaped_bracket(p: Par): boolean {
       if (is_type_keyword_tok(p, j + 1) || p.peek_punct_at(j + 1) == "]") {
         shaped = true;
       }
-    } else if (pk == "," && parens == 0 && (depth == 1 || (named_at >> depth & 1) == 1) || pk == "=>" && depth == 1) {
+    } else if (pk == "," && (is_type_keyword_tok(p, j + 1) || parens == 0 && (depth == 1 || (named_at >> depth & 1) == 1)) || pk == "=>" && depth == 1) {
       shaped = true;
     } else if (pk == "{") {
       return false;
@@ -2173,18 +2169,25 @@ function is_type_keyword_tok(p: Par, k: i32): boolean {
     return false;
   }
   if let lexer.TokKeyword(kw) = p.toks[p.pos + k] {
-    return kw.name == "i32" || kw.name == "i64" || kw.name == "u8" || kw.name == "u16" || kw.name == "i16" || kw.name == "u32" || kw.name == "u64" || kw.name == "usize" || kw.name == "f32" || kw.name == "f64" || typeinfo.lanes_width(kw.name) > 0 || kw.name == "string" || kw.name == "boolean" || kw.name == "void";
+    return is_type_keyword(kw.name);
   }
   return false;
+}
+
+// The keywords that spell a type. `typeKeywords` in the Go parser names the same set.
+function is_type_keyword(name: string): boolean {
+  return name == "i32" || name == "i64" || name == "u8" || name == "u16" || name == "i16" || name == "u32" || name == "u64" || name == "usize"
+    || name == "f32" || name == "f64" || typeinfo.lanes_width(name) > 0
+    || name == "string" || name == "boolean" || name == "void";
 }
 
 function with_written_type_args(callee: ast.Expr, args: string): ast.Expr {
   match (callee) {
     ast.ExprIdent(id) => {
-      return ast.ExprIdent { ...id, name: id.name + "[" + args + "]" };
+      return ast.ExprIdent(ast.ExprIdent { ...id, name: id.name + "[" + args + "]" });
     },
     ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess { ...fa, field: fa.field + "[" + args + "]" };
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, field: fa.field + "[" + args + "]" });
     },
     _ => {
       return callee;
@@ -2229,7 +2232,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
             p = p.advance();
             let (rv_expr, rv_p) = parse_delimited(p);
             p = rv_p;
-            args = args.append(ast.binary("__named_arg", ast.ExprIdent { name: an, line: aline, col: acol, ty: "", builtin: false }, rv_expr, aline, acol, ""));
+            args = args.append(ast.binary("__named_arg", ast.ExprIdent(ast.ExprIdent { name: an, line: aline, col: acol, ty: "", builtin: false }), rv_expr, aline, acol, ""));
           } else {
             let (ra_expr, ra_p) = parse_delimited(p);
             p = ra_p;
@@ -2250,7 +2253,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
       if (pending_type_args.len() > 0) {
         base = with_written_type_args(base, pending_type_args);
       }
-      base = ast.ExprCall { callee: base, args: args, line: oline, col: ocol, type_args: pending_type_arg_list, ty: "" };
+      base = ast.ExprCall(ast.ExprCall { callee: base, args: args, line: oline, col: ocol, type_args: pending_type_arg_list, ty: "" });
       base = maybe_desugar_array_build(base);
       base = maybe_desugar_map_build(base);
       pending_type_arg_list = [];
@@ -2343,7 +2346,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
               base = glit_expr;
               if let ast.ExprStructLit(gsl) = glit_expr {
                 if (written_args.len() > 0) {
-                  base = ast.ExprStructLit { ...gsl, written: bid.name + "[" + written_args.join(", ") + "]" };
+                  base = ast.ExprStructLit(ast.ExprStructLit { ...gsl, written: bid.name + "[" + written_args.join(", ") + "]" });
                 }
               }
               pending_type_arg_list = [];
@@ -2427,7 +2430,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
         p = qr_p;
         base = qr_expr;
       } else {
-        base = ast.ExprFieldAccess { obj: base, field: fname, line: dline, col: dcol, ty: "", const_read: false, display: false };
+        base = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: base, field: fname, line: dline, col: dcol, ty: "", const_read: false, display: false });
       }
     } else if (p.peek_keyword() == "as") {
       let asline = p.peek_line();
@@ -2501,7 +2504,7 @@ function parse_unsafe_value_block(p: Par): (ast.Expr, Par) {
   let (body, rt, after) = parse_branch_body(p.advance());
   let no_params: ast.ParamDecl[] = [];
   let no_args: ast.Expr[] = [];
-  let lam = astbuild.e_lambda_origin(no_params, rt, [astbuild.s_if_tagged(body, "unsafe")], ORIGIN_BLOCK);
+  let lam = astbuild.e_lambda_origin(no_params, rt, [astbuild.s_if_tagged(body, "unsafe")], ast.ORIGIN_BLOCK);
   return parse_postfix(after, astbuild.e_call_at(lam, no_args, line, col));
 }
 
@@ -2554,11 +2557,7 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
         let iife = value_chain_expr(ic, ORIGIN_IF_EXPR, x.line, x.col);
         return parse_postfix(ic.par, iife);
       }
-      let is_tykw: boolean = x.name == "string" || x.name == "boolean" || x.name == "void"
-        || x.name == "i32" || x.name == "i64"
-        || x.name == "u8" || x.name == "u16" || x.name == "i16" || x.name == "u32" || x.name == "u64"
-        || x.name == "usize" || x.name == "f32" || x.name == "f64" || typeinfo.lanes_width(x.name) > 0;
-      if (is_tykw) {
+      if (is_type_keyword(x.name)) {
         let kwline = p.peek_line();
         let kwcol = p.peek_col();
         let look = p.advance();
@@ -2649,7 +2648,7 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
         let (bb_body, bb_rt, bb_p) = parse_branch_body(p);
         let bx_params: ast.ParamDecl[] = [];
         let bx_args: ast.Expr[] = [];
-        let iife = astbuild.e_call_at(astbuild.e_lambda_origin(bx_params, bb_rt, bb_body, ORIGIN_BLOCK), bx_args, x.line, x.col);
+        let iife = astbuild.e_call_at(astbuild.e_lambda_origin(bx_params, bb_rt, bb_body, ast.ORIGIN_BLOCK), bx_args, x.line, x.col);
         return parse_postfix(bb_p, iife);
       }
       if (util.has_str(["-", "!", "~"], x.text)) {
@@ -2696,7 +2695,7 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
             vexprs = vexprs.append(astbuild.e_unknown("fstring-literal-part"));
           }
         }
-        return parse_postfix(p, ast.ExprFString { lits: vlits, exprs: vexprs, is_expr: vflags, line: f.line, col: f.col });
+        return parse_postfix(p, ast.ExprFString(ast.ExprFString { lits: vlits, exprs: vexprs, is_expr: vflags, line: f.line, col: f.col }));
       }
       let built = astbuild.e_string("");
       let has = false;
@@ -2710,7 +2709,7 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
           if (failed) {
             return (pe, p);
           }
-          let shown: ast.Expr = ast.ExprFieldAccess { obj: pe, field: "to_string", line: f.line, col: f.col, ty: "", const_read: false, display: true };
+          let shown: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: pe, field: "to_string", line: f.line, col: f.col, ty: "", const_read: false, display: true });
           piece = astbuild.e_call_at(shown, no_args, f.line, f.col);
         }
         if (!has) {
@@ -4607,14 +4606,14 @@ function parse_use_stmt(p: Par, body: ast.Stmt[]): (ast.Stmt[], Par) {
   p = rest_p;
   let cbparam = ast.ParamDecl { recv: false, name: uname, type_name: utype, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
   let cbparams: ast.ParamDecl[] = [cbparam];
-  let cb: ast.Expr = ast.ExprLambda { params: cbparams, ret_own: false, ret_type: "", body: rest_body, use_infer: utype.len() == 0, origin: ORIGIN_USE, line: uline, col: ucol, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false };
+  let cb: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: cbparams, ret_own: false, ret_type: "", body: rest_body, use_infer: utype.len() == 0, origin: ORIGIN_USE, line: uline, col: ucol, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
   if (ubad.len() > 0) {
     return (body.append(ubad[0]), p);
   }
   match (usrc_expr) {
     ast.ExprCall(c) => {
       let newargs = c.args.append(cb);
-      body = body.append(astbuild.s_return_at(ast.ExprCall { ...c, args: newargs }, uline, ucol));
+      body = body.append(astbuild.s_return_at(ast.ExprCall(ast.ExprCall { ...c, args: newargs }), uline, ucol));
     },
     _ => {
       body = body.append(s_unknown_at(parse_fault("use expression must be a function call (so the callback can be appended as the last arg)"), uline, ucol));
@@ -8120,7 +8119,7 @@ function parse_decl_tparams(p: Par, kind: string, name: string): (string[], stri
       p = cp;
       tparams = tparams.append(cname);
       cparams = cparams.append(cname);
-      if (kind != "struct" && kind != "enum" && kind != "type") {
+      if (kind != "struct" && kind != "enum") {
         p = Par { ...p, type_errs: p.type_errs.append(s_unknown(open, decl_fault("const parameter " + cname + ": " + const_param_owners()))) };
       }
       continue;
@@ -8154,7 +8153,7 @@ function parse_decl_tparams(p: Par, kind: string, name: string): (string[], stri
 
 // const_param_owners names the declarations that take a const parameter.
 function const_param_owners(): string {
-  return "only a function, a struct, an enum, a type alias, an impl or a trait takes a const parameter";
+  return "only a function, a struct, an enum, an impl or a trait takes a const parameter";
 }
 
 function parse_struct_decl(p: Par): (ast.StructDecl, Par) {
@@ -8197,63 +8196,14 @@ function parse_struct_decl(p: Par): (ast.StructDecl, Par) {
   return (ast.StructDecl { name: name, fields: fields, type_params: tparams, const_params: cparams, derives: [], line: sline, col: scol, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" }, p);
 }
 
-function parse_type_alias(p: Par): (TypeAlias, Par) {
-  let taline = p.peek_line();
-  let tacol = p.peek_col();
-  p = p.advance();
-  let name = p.peek_ident();
-  if (name.len() == 0) {
-    return (TypeAlias { name: "", variants: [], variant_args: [], variant_lines: [], type_params: [], const_params: [], line: taline, col: tacol, is_pub: true, is_package: false, module: "" }, p);
-  }
-  let name_at = p;
-  p = p.advance();
-  let (tparams, cparams, tp_p) = parse_decl_tparams(p, "type", name);
-  p = tp_p;
-  if (p.peek_punct() != "=") {
-    return (TypeAlias { name: name, variants: [], variant_args: [], variant_lines: [], type_params: tparams, const_params: cparams, line: taline, col: tacol, is_pub: true, is_package: false, module: "" }, p);
-  }
-  p = p.advance();
-  let variants: string[] = [];
-  let vargs: string[][] = [];
-  let vlines: i32[] = [];
-  while (true) {
-    if (p.peek_ident().len() == 0) {
-      return union_decl_error(p, "expected a name, got " + tok_desc(p.peek()), name, tparams, cparams, taline, tacol);
-    }
-    let member = p;
-    vlines = vlines.append(p.peek_line());
-    let (dt, dt_p) = parse_decl_type(p);
-    p = dt_p;
-    let r = parse_type_ref(dt.name);
-    if (r.array_depth > 0) {
-      return union_decl_error(member, "a union member names a struct, not an array type", name, tparams, cparams, taline, tacol);
-    }
-    variants = variants.append(r.base);
-    vargs = vargs.append(type_ref_arg_spellings(r));
-    if (p.peek_punct() == "|") {
-      p = p.advance();
-      continue;
-    }
-    break;
-  }
-  if (p.peek_punct() != ";") {
-    return union_decl_error(p, "expected \";\", got " + tok_desc(p.peek()), name, tparams, cparams, taline, tacol);
-  }
-  p = p.advance();
-  if (variants.len() < 2) {
-    p = Par { ...p, type_errs: p.type_errs.append(s_unknown(name_at, decl_fault("union \"" + name + "\" must list two or more struct members"))) };
-  }
-  return (TypeAlias { name: name, variants: variants, variant_args: vargs, variant_lines: vlines, type_params: tparams, const_params: cparams, line: taline, col: tacol, is_pub: true, is_package: false, module: "" }, p);
+// A top-level `type` declares nothing. The parse records P001 and resumes
+// after its `;` or at the next declaration.
+function refuse_type_decl(p: Par): Par {
+  let q = Par { ...p, type_errs: p.type_errs.append(s_unknown(p, decl_fault("`type` declares nothing: a sum type is an enum, for example `enum Shape { Circle(Circle), Rect(Rect) }`"))) };
+  return past_type_decl(q.advance());
 }
 
-// One error for a malformed union declaration. The parse resumes after its `;`
-// or at the next declaration.
-function union_decl_error(at: Par, message: string, name: string, tparams: string[], cparams: string[], line: i32, col: i32): (TypeAlias, Par) {
-  let p = Par { ...at, type_errs: at.type_errs.append(s_unknown(at, decl_fault(message))) };
-  return (TypeAlias { name: name, variants: [], variant_args: [], variant_lines: [], type_params: tparams, const_params: cparams, line: line, col: col, is_pub: true, is_package: false, module: "" }, past_union_decl(p));
-}
-
-function past_union_decl(p: Par): Par {
+function past_type_decl(p: Par): Par {
   let q = p;
   while (!q.at_end() && !at_top_level_decl(q) && q.peek_keyword() != "type") {
     if (q.peek_punct() == ";") {
@@ -9258,7 +9208,7 @@ function generic_vec_impl(impl_type: string, tparams: string[]): boolean {
   return tp_index(ref.args[0].base, tparams) >= 0 || tp_index(ref.args[1].base, tparams) >= 0;
 }
 
-pub function declares_vec(structs: ast.StructDecl[], enums: EnumDecl[], aliases: TypeAlias[], traits: TraitDecl[]): boolean {
+pub function declares_vec(structs: ast.StructDecl[], enums: EnumDecl[], traits: TraitDecl[]): boolean {
   for sd in structs {
     if (sd.name == "Vec") {
       return true;
@@ -9266,11 +9216,6 @@ pub function declares_vec(structs: ast.StructDecl[], enums: EnumDecl[], aliases:
   }
   for ed in enums {
     if (ed.name == "Vec") {
-      return true;
-    }
-  }
-  for ad in aliases {
-    if (ad.name == "Vec") {
       return true;
     }
   }
@@ -10355,24 +10300,6 @@ pub function number_literal_tree(e: ast.Expr): boolean {
   return ast.int_literal_tree(e) || ast.float_literal_tree(e);
 }
 
-pub function settle_int_tree(e: ast.Expr, tag: string): ast.Expr {
-  match (e) {
-    ast.ExprNumber(n) => {
-      let is_float = n.is_float || tag == "f32" || tag == "f64";
-      return ast.ExprNumber { ...n, suffix: tag, is_float: is_float, bits: astbuild.literal_bits(n.text, is_float) };
-    },
-    ast.ExprUnary(u) => {
-      return ast.rebuild_unary(u, settle_int_tree(u.operand, tag), u.line, u.col, tag);
-    },
-    ast.ExprBinary(b) => {
-      return ast.binary(b.op, settle_int_tree(b.left, tag), settle_int_tree(b.right, tag), b.line, b.col, tag);
-    },
-    _ => {
-      return e;
-    }
-  }
-}
-
 function recv_method_ret_of(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, funcs: MFns): string {
   let rvt = mono_infer(cfa.obj, env, funcs);
   if (rvt.len() == 0) {
@@ -11269,12 +11196,12 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
         return e;
       }
       if (k >= 0) {
-        return ast.ExprIdent { ...id, name: cts[k] };
+        return ast.ExprIdent(ast.ExprIdent { ...id, name: cts[k] });
       }
       return e;
     },
     ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess { ...fa, obj: subst_expr(fa.obj, tparams, cts) };
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: subst_expr(fa.obj, tparams, cts) });
     },
     ast.ExprCall(c) => {
       match (c.callee) {
@@ -11305,7 +11232,7 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
       for ci in 0..c.args.len() {
         na = na.append(subst_expr(c.args[ci], tparams, cts));
       }
-      return ast.ExprCall { callee: subst_expr(c.callee, tparams, cts), args: na, line: c.line, col: c.col, type_args: subst_ty_each(c.type_args, tparams, cts), ty: c.ty };
+      return ast.ExprCall(ast.ExprCall { callee: subst_expr(c.callee, tparams, cts), args: na, line: c.line, col: c.col, type_args: subst_ty_each(c.type_args, tparams, cts), ty: c.ty });
     },
     ast.ExprStructLit(sl) => {
       let nv: ast.Expr[] = [];
@@ -11316,40 +11243,40 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
       if (sl.has_base) {
         nb = subst_expr(sl.base, tparams, cts);
       }
-      return ast.ExprStructLit { ...sl, field_values: nv, base: nb, written: subst_ty(sl.written, tparams, cts) };
+      return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nb, written: subst_ty(sl.written, tparams, cts) });
     },
     ast.ExprBinary(b) => {
       return ast.binary(b.op, subst_expr(b.left, tparams, cts), subst_expr(b.right, tparams, cts), b.line, b.col, b.ty);
     },
     ast.ExprUnary(u) => {
-      return ast.rebuild_unary(u, subst_expr(u.operand, tparams, cts), u.line, u.col, u.ty);
+      return ast.ExprUnary(ast.rebuild_unary(u, subst_expr(u.operand, tparams, cts), u.line, u.col, u.ty));
     },
     ast.ExprIndex(ix) => {
-      return ast.ExprIndex { array: subst_expr(ix.array, tparams, cts), index: subst_expr(ix.index, tparams, cts), unchecked: ix.unchecked, ty: ix.ty, line: ix.line, col: ix.col };
+      return ast.ExprIndex(ast.ExprIndex { array: subst_expr(ix.array, tparams, cts), index: subst_expr(ix.index, tparams, cts), unchecked: ix.unchecked, ty: ix.ty, line: ix.line, col: ix.col });
     },
     ast.ExprSlice(sl2) => {
-      return ast.ExprSlice { ...sl2, array: subst_expr(sl2.array, tparams, cts), start: subst_expr(sl2.start, tparams, cts), end: subst_expr(sl2.end, tparams, cts) };
+      return ast.ExprSlice(ast.ExprSlice { ...sl2, array: subst_expr(sl2.array, tparams, cts), start: subst_expr(sl2.start, tparams, cts), end: subst_expr(sl2.end, tparams, cts) });
     },
     ast.ExprArray(ar) => {
       let ne: ast.Expr[] = [];
       for ai in 0..ar.elements.len() {
         ne = ne.append(subst_expr(ar.elements[ai], tparams, cts));
       }
-      return ast.ExprArray { ...ar, elements: ne };
+      return ast.ExprArray(ast.ExprArray { ...ar, elements: ne });
     },
     ast.ExprTuple(tp) => {
       let nt: ast.Expr[] = [];
       for ti in 0..tp.elements.len() {
         nt = nt.append(subst_expr(tp.elements[ti], tparams, cts));
       }
-      return ast.ExprTuple { ...tp, elements: nt };
+      return ast.ExprTuple(ast.ExprTuple { ...tp, elements: nt });
     },
     ast.ExprLambda(lm) => {
       let lps: ast.ParamDecl[] = [];
       for lpd in lm.params {
         lps = lps.append(ast.ParamDecl { ...lpd, type_name: subst_ty(lpd.type_name, tparams, cts), fn_ret: subst_ty(lpd.fn_ret, tparams, cts), fn_param_types: subst_ty_each(lpd.fn_param_types, tparams, cts) });
       }
-      return ast.ExprLambda { ...lm, params: lps, ret_type: subst_ty(lm.ret_type, tparams, cts), ret_fn_ret: subst_ty(lm.ret_fn_ret, tparams, cts), ret_fn_param_types: subst_ty_each(lm.ret_fn_param_types, tparams, cts), body: subst_stmts(lm.body, tparams, cts), captures: [], captures_known: false };
+      return ast.ExprLambda(ast.ExprLambda { ...lm, params: lps, ret_type: subst_ty(lm.ret_type, tparams, cts), ret_fn_ret: subst_ty(lm.ret_fn_ret, tparams, cts), ret_fn_param_types: subst_ty_each(lm.ret_fn_param_types, tparams, cts), body: subst_stmts(lm.body, tparams, cts), captures: [], captures_known: false });
     },
     _ => {
       return e;
@@ -11647,7 +11574,7 @@ function bc_expr(e: ast.Expr, ctx: BoundUse): (ast.Expr, BoundUse, boolean) {
   match (e) {
     ast.ExprLambda(lm) => {
       let (lb, la) = bc_body(lm.body, BoundUse { ...ctx, env: bind_params(ctx.env, lm.params) });
-      return (ast.ExprLambda { ...lm, body: lb }, ctx, true);
+      return (ast.ExprLambda(ast.ExprLambda { ...lm, body: lb }), ctx, true);
     },
     ast.ExprBinary(b) => {
       return (bc_binary(b, ctx), ctx, true);
@@ -11669,7 +11596,7 @@ function bc_binary(b: ast.ExprBinary, ctx: BoundUse): ast.Expr {
     lt = mono_infer(b.right, ctx.env, ctx.funcs);
   }
   if (util.has_str(["<", "<=", ">", ">="], b.op) && util.has_str(ctx.ord, lt)) {
-    let zero: ast.Expr = ast.ExprNumber { text: "0", suffix: "", raw: "", is_float: false, bits: 0, line: b.line, col: b.col };
+    let zero: ast.Expr = ast.ExprNumber(ast.ExprNumber { text: "0", suffix: "", raw: "", is_float: false, bits: 0, line: b.line, col: b.col });
     return ast.binary(b.op, derive.dv_call1(left, bound_method(lt, "cmp", true, ctx), right), zero, b.line, b.col, b.ty);
   }
   if (b.op == "==" && util.has_str(ctx.eq, lt)) {
@@ -11691,10 +11618,10 @@ function bc_call(c: ast.ExprCall, ctx: BoundUse): ast.Expr {
     if (ctx.routed.len() > 0) {
       field = bound_field(fa, ctx);
     }
-    let callee: ast.Expr = ast.ExprFieldAccess { ...fa, obj: bc_rewrite(fa.obj, ctx), field: field };
-    return ast.ExprCall { ...c, callee: callee, args: args };
+    let callee: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: bc_rewrite(fa.obj, ctx), field: field });
+    return ast.ExprCall(ast.ExprCall { ...c, callee: callee, args: args });
   }
-  return ast.ExprCall { ...c, callee: bc_rewrite(c.callee, ctx), args: args };
+  return ast.ExprCall(ast.ExprCall { ...c, callee: bc_rewrite(c.callee, ctx), args: args });
 }
 
 pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[], cts: string[], impls: ImplInfo[]): ast.FuncDecl {
@@ -12469,7 +12396,7 @@ pub function is_written_lambda_origin(origin: string): boolean {
 }
 
 pub function is_value_block_origin(origin: string): boolean {
-  if (origin == ORIGIN_BLOCK) {
+  if (origin == ast.ORIGIN_BLOCK) {
     return true;
   }
   if (origin == ORIGIN_MATCH_EXPR) {
@@ -12490,147 +12417,13 @@ pub function is_value_block_origin(origin: string): boolean {
 pub function dl_vb_rebuild(c: ast.ExprCall, body: ast.Stmt[]): ast.Expr {
   match (c.callee) {
     ast.ExprLambda(l) => {
-      let lam: ast.Expr = ast.ExprLambda { ...l, body: body };
-      return ast.ExprCall { callee: lam, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
+      let lam: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...l, body: body });
+      return ast.ExprCall(ast.ExprCall { callee: lam, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
     },
     _ => {
-      return ast.ExprCall { callee: c.callee, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
+      return ast.ExprCall(ast.ExprCall { callee: c.callee, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
     }
   }
-}
-
-pub function dl_expr_kids(e: ast.Expr): ast.Expr[] {
-  match (e) {
-    ast.ExprBinary(b) => {
-      return [b.left, b.right];
-    },
-    ast.ExprUnary(u) => {
-      return [u.operand];
-    },
-    ast.ExprCall(c) => {
-      let out: ast.Expr[] = [c.callee];
-      let i = 0;
-      while (i < c.args.len()) {
-        out = out.append(c.args[i]);
-        i += 1;
-      }
-      return out;
-    },
-    ast.ExprArray(a) => {
-      return a.elements;
-    },
-    ast.ExprTuple(t) => {
-      return t.elements;
-    },
-    ast.ExprIndex(x) => {
-      return [x.array, x.index];
-    },
-    ast.ExprSlice(sl) => {
-      return [sl.array, sl.start, sl.end];
-    },
-    ast.ExprStructLit(s) => {
-      let out: ast.Expr[] = [s.base];
-      let i = 0;
-      while (i < s.field_values.len()) {
-        out = out.append(s.field_values[i]);
-        i += 1;
-      }
-      return out;
-    },
-    ast.ExprFieldAccess(fa) => {
-      return [fa.obj];
-    },
-    ast.ExprMapLit(m) => {
-      let out: ast.Expr[] = [];
-      for i in 0..m.keys.len() {
-        out = out.append(m.keys[i]);
-      }
-      for j in 0..m.vals.len() {
-        out = out.append(m.vals[j]);
-      }
-      return out;
-    },
-    ast.ExprFString(f) => {
-      return f.exprs;
-    },
-    _ => {
-      let none: ast.Expr[] = [];
-      return none;
-    }
-  }
-}
-
-pub function dl_expr_with_kids(e: ast.Expr, kids: ast.Expr[]): ast.Expr {
-  match (e) {
-    ast.ExprBinary(b) => {
-      return ast.binary(b.op, kids[0], kids[1], b.line, b.col, b.ty);
-    },
-    ast.ExprUnary(u) => {
-      return ast.rebuild_unary(u, kids[0], u.line, u.col, u.ty);
-    },
-    ast.ExprCall(c) => {
-      let args: ast.Expr[] = [];
-      let i = 1;
-      while (i < kids.len()) {
-        args = args.append(kids[i]);
-        i += 1;
-      }
-      return ast.ExprCall { callee: kids[0], args: args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
-    },
-    ast.ExprArray(a) => {
-      return ast.ExprArray { ...a, elements: kids };
-    },
-    ast.ExprTuple(t) => {
-      return ast.ExprTuple { elements: kids, line: t.line, col: t.col };
-    },
-    ast.ExprIndex(x) => {
-      return ast.ExprIndex { array: kids[0], index: kids[1], unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col };
-    },
-    ast.ExprSlice(sl) => {
-      return ast.ExprSlice { ...sl, array: kids[0], start: kids[1], end: kids[2] };
-    },
-    ast.ExprStructLit(s) => {
-      let vals: ast.Expr[] = [];
-      let i = 1;
-      while (i < kids.len()) {
-        vals = vals.append(kids[i]);
-        i += 1;
-      }
-      return ast.ExprStructLit { ...s, field_values: vals, base: kids[0] };
-    },
-    ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess { ...fa, obj: kids[0] };
-    },
-    ast.ExprMapLit(m) => {
-      let ks: ast.Expr[] = [];
-      for i in 0..m.keys.len() {
-        ks = ks.append(kids[i]);
-      }
-      let vs: ast.Expr[] = [];
-      for j in m.keys.len()..kids.len() {
-        vs = vs.append(kids[j]);
-      }
-      return ast.ExprMapLit { keys: ks, vals: vs, line: m.line, col: m.col };
-    },
-    ast.ExprFString(f) => {
-      return ast.ExprFString { lits: f.lits, exprs: kids, is_expr: f.is_expr, line: f.line, col: f.col };
-    },
-    _ => {
-      return e;
-    }
-  }
-}
-
-pub function map_expr_kids(e: ast.Expr, f: (ast.Expr) => ast.Expr): ast.Expr {
-  let kids = dl_expr_kids(e);
-  if (kids.len() == 0) {
-    return e;
-  }
-  let nk: ast.Expr[] = [];
-  for i in 0..kids.len() {
-    nk = nk.append(f(kids[i]));
-  }
-  return dl_expr_with_kids(e, nk);
 }
 
 pub function param_names(params: ast.ParamDecl[]): string[] {
@@ -12704,126 +12497,6 @@ pub function reserved_struct_tparams(name: string): string[] {
   return none;
 }
 
-function user_struct_tparams(mod: Module, name: string): (boolean, string[]) {
-  for sd in mod.structs {
-    if (sd.name == name && sd.enum_owner.len() == 0) {
-      return (true, sd.type_params);
-    }
-  }
-  let none: string[] = [];
-  return (false, none);
-}
-
-pub function union_alias_errors(mod: Module, al: TypeAlias): string[] {
-  let out: string[] = [];
-  let (named_struct, _) = user_struct_tparams(mod, al.name);
-  if (named_struct || is_reserved_struct_name(al.name)) {
-    return out.append("union \"" + al.name + "\" collides with a struct of the same name");
-  }
-  let seen: string[] = [];
-  let mi = 0;
-  while (mi < al.variants.len()) {
-    let m = al.variants[mi];
-    let given = alias_member_arity(al, mi);
-    mi += 1;
-    if (util.has_str(seen, m)) {
-      out = out.append("duplicate member \"" + m + "\" in union " + al.name);
-      continue;
-    }
-    seen = seen.append(m);
-    let (found, tps) = user_struct_tparams(mod, m);
-    if (!found && is_reserved_struct_name(m)) {
-      found = true;
-      tps = reserved_struct_tparams(m);
-    }
-    if (!found) {
-      out = out.append("union " + al.name + " member \"" + m + "\" does not name a struct in scope");
-    } else if (tps.len() == 0 && given > 0) {
-      out = out.append("union " + al.name + " member \"" + m + "\" is not generic but was given " + util.i32_to_string(given) + " type argument(s)");
-    } else if (tps.len() != given) {
-      let params = "";
-      for tp in tps {
-        if (params.len() > 0) {
-          params += ", ";
-        }
-        params += tp;
-      }
-      out = out.append("union " + al.name + " member \"" + m + "\" takes " + util.i32_to_string(tps.len()) + " type argument(s), got " + util.i32_to_string(given) + "; a generic struct member needs them supplied (e.g. `type " + al.name + "[" + params + "] = " + m + "[" + params + "] | …`)");
-    }
-  }
-  return out;
-}
-
-function alias_member_arity(al: TypeAlias, i: i32): i32 {
-  if (i >= al.variant_args.len()) {
-    return 0;
-  }
-  return al.variant_args[i].len();
-}
-
-pub function desugar_union_aliases(mod: Module): Module {
-  let aliases: TypeAlias[] = [];
-  let enums = mod.enums;
-  let structs = mod.structs;
-  let i = 0;
-  while (i < mod.aliases.len()) {
-    let al = mod.aliases[i];
-    if (!alias_spells_args(al) || !alias_registers(mod, i)) {
-      aliases = aliases.append(al);
-      i += 1;
-      continue;
-    }
-    for vi in 0..al.variants.len() {
-      let member = al.variants[vi];
-      let payload = member;
-      if (vi < al.variant_args.len() && al.variant_args[vi].len() > 0) {
-        payload = member + "[" + al.variant_args[vi].join(", ") + "]";
-      }
-      structs = structs.append(ast.StructDecl { name: member, fields: [bare_field(VARIANT_PAYLOAD_PREFIX, payload)], type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: al.name, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-    }
-    enums = enums.append(EnumDecl { name: al.name, variant_names: al.variants, type_params: al.type_params, const_params: al.const_params, line: al.line, col: al.col, must_consume: false, try_marker: false, is_pub: al.is_pub, is_package: al.is_package, module: al.module, instance: "", visible_from: [], from_union: true });
-    i += 1;
-  }
-  return Module { ...mod, aliases: aliases, structs: structs, enums: enums };
-}
-
-function alias_spells_args(al: TypeAlias): boolean {
-  if (al.type_params.len() > 0) {
-    return true;
-  }
-  for a in al.variant_args {
-    if (a.len() > 0) {
-      return true;
-    }
-  }
-  return false;
-}
-
-pub function alias_redeclares_enum(mod: Module, idx: i32): boolean {
-  let al = mod.aliases[idx];
-  if (union_alias_errors(mod, al).len() > 0) {
-    return false;
-  }
-  if (is_reserved_enum_name(al.name)) {
-    return true;
-  }
-  for ed in mod.enums {
-    if (ed.name == al.name) {
-      return true;
-    }
-  }
-  for j in 0..idx {
-    if (mod.aliases[j].name == al.name && alias_registers(mod, j)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-pub function alias_registers(mod: Module, idx: i32): boolean {
-  return union_alias_errors(mod, mod.aliases[idx]).len() == 0 && !alias_redeclares_enum(mod, idx);
-}
-
 pub function resource_collision(mod: Module, idx: i32): string {
   let name = mod.resources[idx].name;
   for j in 0..idx {
@@ -12844,11 +12517,6 @@ pub function resource_collision(mod: Module, idx: i32): string {
   }
   for ed in mod.enums {
     if (ed.name == name) {
-      return "enum";
-    }
-  }
-  for ai in 0..mod.aliases.len() {
-    if (mod.aliases[ai].name == name && alias_registers(mod, ai)) {
       return "enum";
     }
   }
@@ -13087,34 +12755,34 @@ function rvf_expr(e: ast.Expr, structs: ast.StructDecl[]): ast.Expr {
       return ast.binary(b.op, rvf_expr(b.left, structs), rvf_expr(b.right, structs), b.line, b.col, b.ty);
     },
     ast.ExprUnary(u) => {
-      return ast.rebuild_unary(u, rvf_expr(u.operand, structs), u.line, u.col, u.ty);
+      return ast.ExprUnary(ast.rebuild_unary(u, rvf_expr(u.operand, structs), u.line, u.col, u.ty));
     },
     ast.ExprCall(c) => {
       let args: ast.Expr[] = [];
       for i in 0..c.args.len() {
         args = args.append(rvf_expr(c.args[i], structs));
       }
-      return ast.ExprCall { callee: rvf_expr(c.callee, structs), args: args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
+      return ast.ExprCall(ast.ExprCall { callee: rvf_expr(c.callee, structs), args: args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
     },
     ast.ExprArray(a) => {
       let els: ast.Expr[] = [];
       for j in 0..a.elements.len() {
         els = els.append(rvf_expr(a.elements[j], structs));
       }
-      return ast.ExprArray { ...a, elements: els };
+      return ast.ExprArray(ast.ExprArray { ...a, elements: els });
     },
     ast.ExprTuple(t) => {
       let tels: ast.Expr[] = [];
       for k in 0..t.elements.len() {
         tels = tels.append(rvf_expr(t.elements[k], structs));
       }
-      return ast.ExprTuple { elements: tels, line: t.line, col: t.col };
+      return ast.ExprTuple(ast.ExprTuple { elements: tels, line: t.line, col: t.col });
     },
     ast.ExprIndex(x) => {
-      return ast.ExprIndex { array: rvf_expr(x.array, structs), index: rvf_expr(x.index, structs), unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col };
+      return ast.ExprIndex(ast.ExprIndex { array: rvf_expr(x.array, structs), index: rvf_expr(x.index, structs), unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col });
     },
     ast.ExprSlice(sl) => {
-      return ast.ExprSlice { ...sl, array: rvf_expr(sl.array, structs), start: rvf_expr(sl.start, structs), end: rvf_expr(sl.end, structs) };
+      return ast.ExprSlice(ast.ExprSlice { ...sl, array: rvf_expr(sl.array, structs), start: rvf_expr(sl.start, structs), end: rvf_expr(sl.end, structs) });
     },
     ast.ExprStructLit(st) => {
       let vals: ast.Expr[] = [];
@@ -13125,13 +12793,13 @@ function rvf_expr(e: ast.Expr, structs: ast.StructDecl[]): ast.Expr {
       if (st.has_base) {
         nbase = rvf_expr(st.base, structs);
       }
-      return variant_literal(structs, ast.ExprStructLit { ...st, field_values: vals, base: nbase });
+      return ast.ExprStructLit(variant_literal(structs, ast.ExprStructLit { ...st, field_values: vals, base: nbase }));
     },
     ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess { ...fa, obj: rvf_expr(fa.obj, structs) };
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: rvf_expr(fa.obj, structs) });
     },
     ast.ExprLambda(lm) => {
-      return ast.ExprLambda { ...lm, body: rvf_block(lm.body, structs) };
+      return ast.ExprLambda(ast.ExprLambda { ...lm, body: rvf_block(lm.body, structs) });
     },
     _ => {
       return e;
@@ -13365,9 +13033,6 @@ pub function retag_type_arg_indexes(mod: Module): Module {
   for rd in mod.resources {
     types = types.append(rd.name);
   }
-  for al in mod.aliases {
-    types = types.append(al.name);
-  }
   types = util.append_all(types, ["Option", "Result"]);
   let consts: string[] = [];
   for fd in mod.funcs {
@@ -13456,14 +13121,14 @@ function rta_call_of(x: ast.Expr, generics: string[], methods: string[], const_f
       let targ = rta_type_spelling(ix.index, types, shadow);
       if let ast.ExprFieldAccess(fa) = ix.array {
         if (targ.len() > 0 && !util.has_str(generics, fname) && util.has_str(methods, fa.field)) {
-          return ast.ExprCall { ...c, callee: ix.array, type_args: [targ] };
+          return ast.ExprCall(ast.ExprCall { ...c, callee: ix.array, type_args: [targ] });
         }
       }
       if (targ.len() == 0 && fname.len() > 0 && util.has_str(const_firsts, fname)) {
-        return ast.ExprCall { ...c, callee: ix.array, type_args: [const_bracket_spelling(ix.index)] };
+        return ast.ExprCall(ast.ExprCall { ...c, callee: ix.array, type_args: [const_bracket_spelling(ix.index)] });
       }
       if (targ.len() > 0 && fname.len() > 0 && util.has_str(generics, fname)) {
-        return ast.ExprCall { ...c, callee: ix.array, type_args: [targ] };
+        return ast.ExprCall(ast.ExprCall { ...c, callee: ix.array, type_args: [targ] });
       }
     }
   }
@@ -13551,6 +13216,19 @@ function rta_type_spelling(e: ast.Expr, types: string[], shadow: string[]): stri
       return head + "[" + arg + "]";
     }
   }
+  if let ast.ExprTuple(tl) = e {
+    let parts: string[] = [];
+    for el in tl.elements {
+      let part = rta_type_spelling(el, types, shadow);
+      if (part.len() == 0) {
+        return "";
+      }
+      parts = parts.append(part);
+    }
+    if (parts.len() > 1) {
+      return "(" + parts.join(", ") + ")";
+    }
+  }
   return "";
 }
 
@@ -13635,7 +13313,7 @@ function stamp_lambda_ret(e: ast.Expr, fn_ret: string): ast.Expr {
       if (lm.ret_type.len() > 0) {
         return e;
       }
-      return ast.ExprLambda { ...lm, ret_type: fn_ret };
+      return ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: fn_ret });
     },
     _ => {
       return e;
@@ -13652,7 +13330,7 @@ function stamp_value_block_ret(e: ast.Expr, decl_ty: string): ast.Expr {
         for ai in 0..al.elements.len() {
           nels = nels.append(stamp_value_block_ret(al.elements[ai], array_element_expected(al.elements[ai], elem_ty)));
         }
-        return ast.ExprArray { ...al, elements: nels };
+        return ast.ExprArray(ast.ExprArray { ...al, elements: nels });
       },
       _ => {
         return e;
@@ -13672,8 +13350,8 @@ function stamp_value_block_ret(e: ast.Expr, decl_ty: string): ast.Expr {
           if (lm.params.len() != 0 || lm.ret_type == decl_ty || is_written_lambda_origin(lm.origin)) {
             return e;
           }
-          let nl: ast.Expr = ast.ExprLambda { ...lm, ret_type: decl_ty };
-          return ast.ExprCall { callee: nl, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
+          let nl: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: decl_ty });
+          return ast.ExprCall(ast.ExprCall { callee: nl, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
         },
         _ => {
           return e;
@@ -14334,11 +14012,6 @@ function names_module_type(name: string, mod: Module): boolean {
       return true;
     }
   }
-  for al in mod.aliases {
-    if (al.name == name) {
-      return true;
-    }
-  }
   return false;
 }
 
@@ -14439,44 +14112,44 @@ function rename_tv_stmts(stmts: ast.Stmt[], vars: string[], cts: string[]): ast.
 function rename_tv_expr(e: ast.Expr, vars: string[], cts: string[]): ast.Expr {
   match (e) {
     ast.ExprIdent(id) => {
-      return ast.ExprIdent { ...id, ty: subst_ty(id.ty, vars, cts) };
+      return ast.ExprIdent(ast.ExprIdent { ...id, ty: subst_ty(id.ty, vars, cts) });
     },
     ast.ExprCall(c) => {
-      return ast.ExprCall { ...c, type_args: rename_ty_list(c.type_args, vars, cts), ty: subst_ty(c.ty, vars, cts) };
+      return ast.ExprCall(ast.ExprCall { ...c, type_args: rename_ty_list(c.type_args, vars, cts), ty: subst_ty(c.ty, vars, cts) });
     },
     ast.ExprBinary(b) => {
       return ast.binary(b.op, b.left, b.right, b.line, b.col, subst_ty(b.ty, vars, cts));
     },
     ast.ExprUnary(u) => {
-      return ast.rebuild_unary(u, u.operand, u.line, u.col, subst_ty(u.ty, vars, cts));
+      return ast.ExprUnary(ast.rebuild_unary(u, u.operand, u.line, u.col, subst_ty(u.ty, vars, cts)));
     },
     ast.ExprIndex(ix) => {
-      return ast.ExprIndex { ...ix, ty: subst_ty(ix.ty, vars, cts) };
+      return ast.ExprIndex(ast.ExprIndex { ...ix, ty: subst_ty(ix.ty, vars, cts) });
     },
     ast.ExprSlice(sl) => {
-      return ast.ExprSlice { ...sl, ty: subst_ty(sl.ty, vars, cts) };
+      return ast.ExprSlice(ast.ExprSlice { ...sl, ty: subst_ty(sl.ty, vars, cts) });
     },
     ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess { ...fa, ty: subst_ty(fa.ty, vars, cts) };
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, ty: subst_ty(fa.ty, vars, cts) });
     },
     ast.ExprArray(ar) => {
-      return ast.ExprArray { ...ar, elem_ty: subst_ty(ar.elem_ty, vars, cts) };
+      return ast.ExprArray(ast.ExprArray { ...ar, elem_ty: subst_ty(ar.elem_ty, vars, cts) });
     },
     ast.ExprZero(z) => {
-      return ast.ExprZero { ...z, type_name: subst_ty(z.type_name, vars, cts) };
+      return ast.ExprZero(ast.ExprZero { ...z, type_name: subst_ty(z.type_name, vars, cts) });
     },
     ast.ExprStructLit(sl) => {
-      return ast.ExprStructLit { ...sl, type_name: subst_ty(sl.type_name, vars, cts), written: subst_ty(sl.written, vars, cts) };
+      return ast.ExprStructLit(ast.ExprStructLit { ...sl, type_name: subst_ty(sl.type_name, vars, cts), written: subst_ty(sl.written, vars, cts) });
     },
     ast.ExprLambda(lm) => {
       let lps: ast.ParamDecl[] = [];
       for lpd in lm.params {
         lps = lps.append(rename_param_type_vars(lpd, vars, cts));
       }
-      return ast.ExprLambda {
+      return ast.ExprLambda(ast.ExprLambda {
         ...lm, params: lps, ret_type: subst_ty(lm.ret_type, vars, cts), ret_fn_ret: subst_ty(lm.ret_fn_ret, vars, cts),
         ret_fn_param_types: subst_ty_each(lm.ret_fn_param_types, vars, cts), body: rename_tv_annots(lm.body, vars, cts),
-      };
+      });
     },
     _ => {
       return e;
@@ -14519,7 +14192,7 @@ function tv_obj_ident(e: ast.Expr, sc: TvScope): ast.Expr {
       return astbuild.e_spelled_at(sc.cts[k], "", "", false, id.line, id.col);
     }
     if (k >= 0 && !util.has_str(sc.values, id.name)) {
-      return ast.ExprIdent { ...id, name: sc.cts[k] };
+      return ast.ExprIdent(ast.ExprIdent { ...id, name: sc.cts[k] });
     }
   }
   return e;
@@ -14535,13 +14208,13 @@ function tv_obj_expr(e: ast.Expr, sc: TvScope): (ast.Expr, TvScope, boolean) {
     },
     ast.ExprFieldAccess(fa) => {
       if let ast.ExprIdent(_) = fa.obj {
-        return (ast.ExprFieldAccess { ...fa, obj: tv_obj_ident(fa.obj, sc) }, sc, true);
+        return (ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: tv_obj_ident(fa.obj, sc) }), sc, true);
       }
       return (e, sc, false);
     },
     ast.ExprIndex(ix) => {
       if let ast.ExprIdent(_) = ix.index {
-        return (ast.ExprIndex { ...ix, array: tv_obj_in(ix.array, sc), index: tv_obj_ident(ix.index, sc) }, sc, true);
+        return (ast.ExprIndex(ast.ExprIndex { ...ix, array: tv_obj_in(ix.array, sc), index: tv_obj_ident(ix.index, sc) }), sc, true);
       }
       return (e, sc, false);
     },
@@ -14550,7 +14223,7 @@ function tv_obj_expr(e: ast.Expr, sc: TvScope): (ast.Expr, TvScope, boolean) {
       for lp in lm.params {
         names = astwalk.append_bound_name(names, lp.name);
       }
-      return (ast.ExprLambda { ...lm, body: tv_obj_body(lm.body, tv_shadow(sc, names)) }, sc, true);
+      return (ast.ExprLambda(ast.ExprLambda { ...lm, body: tv_obj_body(lm.body, tv_shadow(sc, names)) }), sc, true);
     },
     _ => {
       return (e, sc, false);
@@ -16199,221 +15872,6 @@ pub function is_wide_int_type_name(t: string): boolean {
   return t == "i64" || t == "u64" || t == "Socket";
 }
 
-pub function float_settled_int(n: ast.ExprNumber): boolean {
-  return n.is_float && n.suffix.len() == 0 && util.index_of_sub(n.text, ".") < 0
-    && util.index_of_sub(n.text, "e") < 0 && util.index_of_sub(n.text, "E") < 0;
-}
-
-function settle_float_expr(e: ast.Expr): ast.Expr {
-  match (e) {
-    ast.ExprCall(_) => {
-      return settle_float_value_branches(e);
-    },
-    _ => {}
-  }
-  if (!ast.is_unsettled_int_literal(e)) {
-    return e;
-  }
-  match (e) {
-    ast.ExprNumber(n) => {
-      return ast.ExprNumber { text: n.text, suffix: n.suffix, raw: n.raw, is_float: true, bits: astbuild.literal_bits(n.text, true), line: n.line, col: n.col };
-    },
-    ast.ExprUnary(u) => {
-      return ast.rebuild_unary(u, settle_float_expr(u.operand), u.line, u.col, u.ty);
-    },
-    ast.ExprBinary(b) => {
-      return ast.binary(b.op, settle_float_expr(b.left), settle_float_expr(b.right), b.line, b.col, b.ty);
-    },
-    _ => {
-      return e;
-    }
-  }
-}
-
-function settled_branch_value(body: ast.Stmt[]): (ast.Expr, boolean) {
-  if (body.len() > 0) {
-    match (body[body.len() - 1]) {
-      ast.StmtReturn(r) => {
-        return (r.value, true);
-      },
-      _ => {}
-    }
-  }
-  return (ast.ExprUnknown { fault: ast.fault_mark("no-branch-value"), line: 0, col: 0 }, false);
-}
-
-function float_settleable(e: ast.Expr): boolean {
-  if (ast.is_unsettled_int_literal(e)) {
-    return true;
-  }
-  match (e) {
-    ast.ExprNumber(n) => {
-      return n.is_float;
-    },
-    ast.ExprUnary(u) => {
-      if (u.op != "-" && u.op != "+") {
-        return false;
-      }
-      return float_settleable(u.operand);
-    },
-    ast.ExprBinary(b) => {
-      if (b.op != "+" && b.op != "-" && b.op != "*" && b.op != "/") {
-        return false;
-      }
-      return float_settleable(b.left) && float_settleable(b.right);
-    },
-    ast.ExprCall(_) => {
-      return value_branches_float_settleable(e);
-    },
-    _ => {
-      return false;
-    }
-  }
-}
-
-function value_branches_float_settleable(e: ast.Expr): boolean {
-  match (e) {
-    ast.ExprCall(c) => {
-      if (c.args.len() != 0) {
-        return false;
-      }
-      match (c.callee) {
-        ast.ExprLambda(lm) => {
-          if (lm.params.len() == 0 && lm.origin == ORIGIN_BLOCK) {
-            let (tv, t_ok) = settled_branch_value(lm.body);
-            return t_ok && float_settleable(tv);
-          }
-          if (lm.params.len() != 0 || lm.body.len() != 1) {
-            return false;
-          }
-          match (lm.body[0]) {
-            ast.StmtIf(f) => {
-              return if_branches_float_settleable(f);
-            },
-            ast.StmtMatch(m) => {
-              return match_arms_float_settleable(m);
-            },
-            _ => {
-              return false;
-            }
-          }
-        },
-        _ => {
-          return false;
-        }
-      }
-    },
-    _ => {
-      return false;
-    }
-  }
-}
-
-function settle_branch_body(body: ast.Stmt[]): ast.Stmt[] {
-  let out: ast.Stmt[] = [];
-  for i in 0..body.len() {
-    let keep = body[i];
-    if (i == body.len() - 1) {
-      match (body[i]) {
-        ast.StmtReturn(r) => {
-          keep = astbuild.s_return_at(settle_float_expr(r.value), r.line, r.col);
-        },
-        _ => {}
-      }
-    }
-    out = out.append(keep);
-  }
-  return out;
-}
-
-function if_branches_float_settleable(f: ast.StmtIf): boolean {
-  let (tv, t_ok) = settled_branch_value(f.then_body);
-  if (!t_ok || !float_settleable(tv)) {
-    return false;
-  }
-  if (f.else_body.len() == 1) {
-    match (f.else_body[0]) {
-      ast.StmtIf(nf) => {
-        return if_branches_float_settleable(nf);
-      },
-      _ => {}
-    }
-  }
-  let (ev, e_ok) = settled_branch_value(f.else_body);
-  return e_ok && float_settleable(ev);
-}
-
-function settle_if_branches(f: ast.StmtIf): ast.Stmt {
-  let nelse: ast.Stmt[] = [];
-  let chained = false;
-  if (f.else_body.len() == 1) {
-    match (f.else_body[0]) {
-      ast.StmtIf(nf) => {
-        nelse = nelse.append(settle_if_branches(nf));
-        chained = true;
-      },
-      _ => {}
-    }
-  }
-  if (!chained) {
-    nelse = settle_branch_body(f.else_body);
-  }
-  return ast.StmtIf(ast.StmtIf { ...f, then_body: settle_branch_body(f.then_body), else_body: nelse });
-}
-
-function match_arms_float_settleable(m: ast.StmtMatch): boolean {
-  if (m.arms.len() == 0) {
-    return false;
-  }
-  for a in 0..m.arms.len() {
-    let (av, a_ok) = settled_branch_value(m.arms[a].body);
-    if (!a_ok || !float_settleable(av)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function settle_match_arms(m: ast.StmtMatch): ast.Stmt {
-  let arms: ast.MatchArm[] = [];
-  for arm in m.arms {
-    arms = arms.append(ast.MatchArm { ...arm, body: settle_branch_body(arm.body) });
-  }
-  return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
-}
-
-function settle_float_value_branches(e: ast.Expr): ast.Expr {
-  match (e) {
-    ast.ExprCall(c) => {
-      if (!value_branches_float_settleable(e)) {
-        return e;
-      }
-      if let ast.ExprLambda(lm) = c.callee {
-        let nlam: ast.Expr = ast.ExprLambda { ...lm, body: settle_value_body(lm) };
-        return ast.ExprCall { callee: nlam, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
-      }
-    },
-    _ => {}
-  }
-  return e;
-}
-
-function settle_value_body(lm: ast.ExprLambda): ast.Stmt[] {
-  if (lm.origin == ORIGIN_BLOCK) {
-    return settle_branch_body(lm.body);
-  }
-  match (lm.body[0]) {
-    ast.StmtIf(f) => {
-      return [settle_if_branches(f)];
-    },
-    ast.StmtMatch(m) => {
-      return [settle_match_arms(m)];
-    },
-    _ => {}
-  }
-  return lm.body;
-}
-
 function settle_to_type(e: ast.Expr, t: TypeRef): ast.Expr {
   if (t.array_depth > 0) {
     let inner = elem_type_ref(t);
@@ -16423,7 +15881,7 @@ function settle_to_type(e: ast.Expr, t: TypeRef): ast.Expr {
         for ei in 0..a.elements.len() {
           els = els.append(settle_to_type(a.elements[ei], inner));
         }
-        return ast.ExprArray { ...a, elements: els, elem_ty: render_type_ref(inner) };
+        return ast.ExprArray(ast.ExprArray { ...a, elements: els, elem_ty: render_type_ref(inner) });
       },
       _ => {
         return e;
@@ -16441,7 +15899,7 @@ function settle_to_type(e: ast.Expr, t: TypeRef): ast.Expr {
             tels = tels.append(tu.elements[ti]);
           }
         }
-        return ast.ExprTuple { elements: tels, line: tu.line, col: tu.col };
+        return ast.ExprTuple(ast.ExprTuple { elements: tels, line: tu.line, col: tu.col });
       },
       _ => {
         return e;
@@ -16449,7 +15907,7 @@ function settle_to_type(e: ast.Expr, t: TypeRef): ast.Expr {
     }
   }
   if (is_float_type_name(t.base)) {
-    return settle_float_expr(e);
+    return literals.settle_float_expr(e);
   }
   return e;
 }
@@ -16490,27 +15948,19 @@ function settle_fns_of(decls: ast.FuncDecl[]): SettleFns {
   return SettleFns { decls: decls, index: util.name_index(names) };
 }
 
-function settle_param_type_names(f: ast.FuncDecl): string[] {
-  let out: string[] = [];
-  for pi in 0..f.params.len() {
-    out = out.append(f.params[pi].type_name);
-  }
-  return out;
-}
-
-function settle_param_types(fns: SettleFns, name: string): string[] {
+function settle_call_params(fns: SettleFns, name: string): ast.ParamDecl[] {
   let i = fns.index.chain(name);
   while (i >= 0) {
     let f = fns.decls[i];
     if (f.name == name && f.receiver_name.len() == 0) {
-      return settle_param_type_names(f);
+      return f.params;
     }
     i = fns.index.next[i];
   }
   return [];
 }
 
-function settle_method_param_types(fns: SettleFns, recv_type: string, name: string): string[] {
+function settle_method_params(fns: SettleFns, recv_type: string, name: string): ast.ParamDecl[] {
   if (recv_type.len() == 0) {
     return [];
   }
@@ -16518,7 +15968,7 @@ function settle_method_param_types(fns: SettleFns, recv_type: string, name: stri
   while (i >= 0) {
     let f = fns.decls[i];
     if (f.name == name && f.receiver_type == recv_type) {
-      return settle_param_type_names(f);
+      return f.params;
     }
     i = fns.index.next[i];
   }
@@ -16574,57 +16024,57 @@ function settle_expr(e: ast.Expr, locals: SettleLocals, fns: SettleFns, structs:
       return ast.binary(b.op, settle_expr(b.left, locals, fns, structs), settle_expr(b.right, locals, fns, structs), b.line, b.col, b.ty);
     },
     ast.ExprUnary(u) => {
-      return ast.rebuild_unary(u, settle_expr(u.operand, locals, fns, structs), u.line, u.col, u.ty);
+      return ast.ExprUnary(ast.rebuild_unary(u, settle_expr(u.operand, locals, fns, structs), u.line, u.col, u.ty));
     },
     ast.ExprCall(c) => {
-      let ptypes: string[] = [];
+      let params: ast.ParamDecl[] = [];
       match (c.callee) {
         ast.ExprIdent(id) => {
-          ptypes = settle_param_types(fns, id.name);
+          params = settle_call_params(fns, id.name);
         },
         ast.ExprFieldAccess(mfa) => {
           match (mfa.obj) {
             ast.ExprIdent(rid) => {
-              ptypes = settle_method_param_types(fns, settle_local_type(locals, rid.name), mfa.field);
+              params = settle_method_params(fns, settle_local_type(locals, rid.name), mfa.field);
             },
             _ => {
-              ptypes = [];
+              params = [];
             }
           }
         },
         _ => {
-          ptypes = [];
+          params = [];
         }
       }
       let args: ast.Expr[] = [];
       for ai in 0..c.args.len() {
         let arg = settle_expr(c.args[ai], locals, fns, structs);
-        if (ai < ptypes.len()) {
-          arg = settle_to_name(arg, ptypes[ai]);
+        if (ai < params.len()) {
+          arg = settle_to_name(arg, params[ai].type_name);
         }
         args = args.append(arg);
       }
-      return ast.ExprCall { callee: settle_expr(c.callee, locals, fns, structs), args: args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
+      return ast.ExprCall(ast.ExprCall { callee: settle_expr(c.callee, locals, fns, structs), args: args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
     },
     ast.ExprArray(a) => {
       let els: ast.Expr[] = [];
       for i in 0..a.elements.len() {
         els = els.append(settle_expr(a.elements[i], locals, fns, structs));
       }
-      return ast.ExprArray { ...a, elements: els };
+      return ast.ExprArray(ast.ExprArray { ...a, elements: els });
     },
     ast.ExprTuple(t) => {
       let tels: ast.Expr[] = [];
       for ti in 0..t.elements.len() {
         tels = tels.append(settle_expr(t.elements[ti], locals, fns, structs));
       }
-      return ast.ExprTuple { elements: tels, line: t.line, col: t.col };
+      return ast.ExprTuple(ast.ExprTuple { elements: tels, line: t.line, col: t.col });
     },
     ast.ExprIndex(x) => {
-      return ast.ExprIndex { array: settle_expr(x.array, locals, fns, structs), index: settle_expr(x.index, locals, fns, structs), unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col };
+      return ast.ExprIndex(ast.ExprIndex { array: settle_expr(x.array, locals, fns, structs), index: settle_expr(x.index, locals, fns, structs), unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col });
     },
     ast.ExprSlice(sl) => {
-      return ast.ExprSlice { ...sl, array: settle_expr(sl.array, locals, fns, structs), start: settle_expr(sl.start, locals, fns, structs), end: settle_expr(sl.end, locals, fns, structs) };
+      return ast.ExprSlice(ast.ExprSlice { ...sl, array: settle_expr(sl.array, locals, fns, structs), start: settle_expr(sl.start, locals, fns, structs), end: settle_expr(sl.end, locals, fns, structs) });
     },
     ast.ExprStructLit(sl) => {
       let vals: ast.Expr[] = [];
@@ -16639,17 +16089,17 @@ function settle_expr(e: ast.Expr, locals: SettleLocals, fns: SettleFns, structs:
       if (sl.has_base) {
         base = settle_expr(sl.base, locals, fns, structs);
       }
-      return ast.ExprStructLit { ...sl, field_values: vals, base: base };
+      return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: vals, base: base });
     },
     ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess { ...fa, obj: settle_expr(fa.obj, locals, fns, structs) };
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: settle_expr(fa.obj, locals, fns, structs) });
     },
     ast.ExprLambda(lm) => {
       let inner = locals;
       for lpi in 0..lm.params.len() {
         inner = inner.bound(lm.params[lpi].name, lm.params[lpi].type_name);
       }
-      return ast.ExprLambda { ...lm, body: settle_block(lm.body, lm.ret_type, inner, fns, structs) };
+      return ast.ExprLambda(ast.ExprLambda { ...lm, body: settle_block(lm.body, lm.ret_type, inner, fns, structs) });
     },
     _ => {
       return e;
@@ -16787,7 +16237,7 @@ pub function rewrite_assoc_const_reads(mod: Module): Module {
     qualifiers = qualifiers.append(import_qualifier(imp));
   }
   let types: string[] = [];
-  for prim in ["Self", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "boolean", "string", "char"] {
+  for prim in ["Self", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "boolean", "string", "str", "char"] {
     if (!util.has_str(qualifiers, prim)) {
       types = types.append(prim);
     }
@@ -16876,7 +16326,7 @@ function typed_literal_const(fd: ast.FuncDecl): boolean {
 function const_value(fd: ast.FuncDecl, value: ast.Expr): ast.Expr {
   if let ast.ExprNumber(n) = value {
     if (fd.ret_type == "i32" && n.suffix == "") {
-      return ast.ExprNumber { ...n, suffix: "i32" };
+      return ast.ExprNumber(ast.ExprNumber { ...n, suffix: "i32" });
     }
   }
   return value;
@@ -16935,7 +16385,6 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
   let trait_reqs: TraitReq[] = [];
   let impl_infos: ImplInfo[] = [];
   let structs: ast.StructDecl[] = [];
-  let aliases: TypeAlias[] = [];
   let imports: Import[] = [];
   let top_stmts: ast.Stmt[] = [];
   let enums: EnumDecl[] = [];
@@ -17089,9 +16538,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
       continue;
     }
     if (kw == "type") {
-      let (tr_alias, tr_p) = parse_type_alias(p);
-      p = tr_p;
-      aliases = aliases.append(TypeAlias { ...tr_alias, is_pub: decl_pub, is_package: decl_package });
+      p = refuse_type_decl(p);
       continue;
     }
     if (kw == "enum") {
@@ -17100,7 +16547,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
       let (enr_name, enr_variants, enr_type_params, enr_const_params, enr_vlines, enr_p) = parse_enum_decl(p);
       p = enr_p;
       flines = record_field_lines(flines, verbatim, enr_name, eline, enr_vlines);
-      enums = enums.append(EnumDecl { name: enr_name, variant_names: enum_variant_names(enr_variants), type_params: enr_type_params, const_params: enr_const_params, line: eline, col: ecol, must_consume: has_decl_attr(attrs, "must_consume"), try_marker: has_decl_attr(attrs, "try"), is_pub: decl_pub, is_package: decl_package, module: "", instance: "", visible_from: [], from_union: false });
+      enums = enums.append(EnumDecl { name: enr_name, variant_names: enum_variant_names(enr_variants), type_params: enr_type_params, const_params: enr_const_params, line: eline, col: ecol, must_consume: has_decl_attr(attrs, "must_consume"), try_marker: has_decl_attr(attrs, "try"), is_pub: decl_pub, is_package: decl_package, module: "", instance: "", visible_from: [] });
       for ei in 0..enr_variants.len() {
         structs = structs.append(ast.StructDecl { ...enr_variants[ei], derives: decl_attr_named(attrs, "derive").derives });
       }
@@ -17188,7 +16635,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
     p = stmtR_p;
     top_stmts = top_stmts.append(stmtR_stmt);
   }
-  let own_vec = declares_vec(structs, enums, aliases, traits);
+  let own_vec = declares_vec(structs, enums, traits);
   for v in vec_impls {
     for part in vec_impl_parts(v, own_vec) {
       for fd in part.funcs {
@@ -17225,14 +16672,14 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
     },
     None => {}
   }
-  let parsed = Module { funcs: funcs, structs: structs, aliases: aliases, imports: imports, top_stmts: top_stmts, enums: enums, resources: resources, exports: exports, marks: marks, impls: impl_infos, trait_reqs: trait_reqs, trait_decls: traits, substituted_consts: [], todo_sites: p.todos, sights: [] };
+  let parsed = Module { funcs: funcs, structs: structs, imports: imports, top_stmts: top_stmts, enums: enums, resources: resources, exports: exports, marks: marks, impls: impl_infos, trait_reqs: trait_reqs, trait_decls: traits, substituted_consts: [], todo_sites: p.todos, sights: [] };
   if (!verbatim) {
     let inferred = substituted_const_names(funcs);
     let nothing: string[] = [];
     parsed = substitute_const_refs(parsed, inferred_const_table(funcs, inferred, ConstTable { names: nothing, values: [] }));
     parsed = rewrite_assoc_const_reads(parsed);
     parsed = Module { ...parsed, funcs: settle_const_types(parsed.funcs, structs, parsed.enums), substituted_consts: inferred };
-    parsed = desugar_union_aliases(desugar_trait_params(parsed, trait_decl_names(traits), false));
+    parsed = desugar_trait_params(parsed, trait_decl_names(traits), false);
   }
   let labelled = resolve_labels_module(resolve_assoc_projections(parsed));
   if (!verbatim) {
@@ -17256,7 +16703,7 @@ function stream_lex_error(toks: lexer.Token[]): Option[lexer.TokError] {
 }
 
 function lex_error_module(le: lexer.TokError): (Module, TraitDecl[], ImplDecl[], FieldLines[], FunctionInlineHint[]) {
-  let m = Module { funcs: [], structs: [], aliases: [], imports: [], top_stmts: [s_unknown_at(lex_fault(le), le.line, le.col)], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
+  let m = Module { funcs: [], structs: [], imports: [], top_stmts: [s_unknown_at(lex_fault(le), le.line, le.col)], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
   let traits: TraitDecl[] = [];
   let impls: ImplDecl[] = [];
   let flines: FieldLines[] = [];
@@ -17313,10 +16760,6 @@ pub function merge_module(into: Module, from: Module): Module {
   for si in 0..from.structs.len() {
     nstructs = nstructs.append(from.structs[si]);
   }
-  let naliases = into.aliases;
-  for ai in 0..from.aliases.len() {
-    naliases = naliases.append(from.aliases[ai]);
-  }
   let nresources = into.resources;
   for ri in 0..from.resources.len() {
     nresources = nresources.append(from.resources[ri]);
@@ -17341,7 +16784,7 @@ pub function merge_module(into: Module, from: Module): Module {
   for nti in 0..from.trait_reqs.len() {
     ntreqs = ntreqs.append(from.trait_reqs[nti]);
   }
-  return resolve_assoc_projections(Module { ...into, funcs: nfuncs, structs: nstructs, aliases: naliases, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
+  return resolve_assoc_projections(Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
 }
 
 pub function merge_module_prefixed(into: Module, from: Module, prefix: string): Module {
@@ -17354,11 +16797,6 @@ pub function merge_module_prefixed(into: Module, from: Module, prefix: string): 
   for si in 0..from.structs.len() {
     let sd = from.structs[si];
     nstructs = nstructs.append(ast.StructDecl { name: prefix + "." + sd.name, fields: sd.fields, type_params: sd.type_params, const_params: sd.const_params, derives: sd.derives, line: sd.line, col: sd.col, enum_owner: sd.enum_owner, must_consume: sd.must_consume, secret: sd.secret, value_type: sd.value_type, variant_field_names: sd.variant_field_names, is_pub: true, is_package: false, opaque: sd.opaque, module: sd.module });
-  }
-  let naliases = into.aliases;
-  for ai in 0..from.aliases.len() {
-    let ad = from.aliases[ai];
-    naliases = naliases.append(TypeAlias { ...ad, name: prefix + "." + ad.name, is_pub: true, is_package: false });
   }
   let nresources = into.resources;
   for ri in 0..from.resources.len() {
@@ -17386,7 +16824,7 @@ pub function merge_module_prefixed(into: Module, from: Module, prefix: string): 
   for nti in 0..from.trait_reqs.len() {
     ntreqs = ntreqs.append(from.trait_reqs[nti]);
   }
-  return resolve_assoc_projections(Module { ...into, funcs: nfuncs, structs: nstructs, aliases: naliases, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
+  return resolve_assoc_projections(Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
 }
 
 function subst_impl_params(im: ImplInfo, base: string, bound: string): string {

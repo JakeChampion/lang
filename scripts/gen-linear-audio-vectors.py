@@ -76,12 +76,14 @@ def main():
             path = temp / ('reference.' + ['aiff', 'au', 'caf', 'wav'][container])
             path.write_bytes(data)
             floats = decode(path, 'pcm_f64le', 'f64le')
-            assert len(floats) % (8 * channels) == 0
+            if len(floats) % (8 * channels):
+                raise ValueError(f'{name}: partial reference frame')
             sliced = False
             if presentation is not None:
                 first, count, total = presentation
                 actual = len(floats) // (8 * channels)
-                assert actual in (count, total), (name, actual)
+                if actual not in (count, total):
+                    raise ValueError(f'{name}: unexpected presentation length {actual}')
                 if actual == total:
                     floats = floats[first * channels * 8:(first + count) * channels * 8]
                     sliced = True
@@ -92,8 +94,8 @@ def main():
                 if sliced:
                     first, count, _ = presentation
                     samples = samples[first * channels:(first + count) * channels]
-                if expected is not None:
-                    assert samples == expected, (name, samples, expected)
+                if expected is not None and samples != expected:
+                    raise ValueError(f'{name}: expected {expected}, decoded {samples}')
                 integers = b''.join(struct.pack('<i', x) for x in samples)
             frames = len(floats) // (8 * channels)
             vectors.append(f'    Vector {{ name: "{name}", container: {container}, channels: {channels}, bits: {bits}, rate: {rate}, frames: {frames}, floating: {str(floating).lower()}, encoded: "{packed(data)}", integers: "{packed(integers)}", floats: "{packed(floats)}" }},')
@@ -114,10 +116,13 @@ def main():
                 extra = [('pcm_s16le', 16), ('pcm_s24le', 24), ('pcm_s32le', 32), ('pcm_f32le', 32), ('pcm_f64le', 64)]
             selected = codecs + extra
             if container == 3:
-                selected = [('pcm_u8', 8), ('pcm_s16le', 16), ('pcm_s24le', 24), ('pcm_s32le', 32), ('pcm_f32le', 32), ('pcm_f64le', 64)]
+                selected = [('pcm_u8', 8), ('pcm_s16le', 16), ('pcm_s24le', 24), ('pcm_s32le', 32), ('pcm_f32le', 32), ('pcm_f64le', 64),
+                            ('pcm_alaw', 16), ('pcm_mulaw', 16)]
             for codec, bits in selected:
                 every_layout = codec == 'pcm_s16be' or container == 3 and codec in ('pcm_s16le', 'pcm_f32le', 'pcm_f64le')
                 layouts = list(range(1, 9)) if every_layout else [1, 2]
+                if container == 3 and codec in ('pcm_alaw', 'pcm_mulaw'):
+                    layouts = [1, 2, 6]
                 for channels in layouts:
                     rate = [8000, 44100, 48000, 96000, 192000][(channels + bits) % 5]
                     floating = codec.startswith('pcm_f')
@@ -173,7 +178,8 @@ def main():
                ROOT / 'scripts/audio-reference/linear-audio-vectors.json': json.dumps({'reference': version, 'vectors': manifest}, indent=2) + '\n'}
     for path, content in outputs.items():
         if args.check:
-            assert path.read_text() == content, str(path) + ' is stale'
+            if path.read_text() != content:
+                raise SystemExit(f'{path} is stale')
         else:
             path.write_text(content)
     print(f'{len(vectors)} independent linear-audio vectors')

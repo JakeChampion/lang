@@ -40,7 +40,7 @@ func noRCScalar(t ast.Type) bool {
 // interruptSlots are the named slots that a handler can take: the arm64 vector
 // table and the x86-64 exceptions. A number from 32 to 255 names an x86-64
 // external interrupt. compiler/norc.fern's arm64_slots() and x86_vector() hold
-// the same sets.
+// the same sets (TestNoRCListsMatchSelfHost).
 var interruptSlots = map[string]bool{
 	"sync": true, "irq": true, "fiq": true, "serror": true,
 	"de": true, "db": true, "nmi": true, "bp": true, "of": true, "br": true, "ud": true, "nm": true, "df": true,

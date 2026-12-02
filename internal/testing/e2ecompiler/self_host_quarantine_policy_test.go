@@ -11,14 +11,15 @@ import (
 )
 
 // A released block goes to the -sanitize quarantine, and a write into it
-// after the release is reported when the quarantine evicts it.
+// after the release is reported when the quarantine evicts it. The write is a
+// vector store, which has no check at the store.
 const quarantineWriteAfterFreeSrc = `function main(): i32 {
   let keep: usize = 0;
   let i: i32 = 0;
   unsafe {
     keep = __alloc(64);
     __free(keep, 64);
-    __store_u8(keep, 7);
+    __i64x2_store(keep, __i64x2_splat(7));
     while (i < 40000) {
       let p: usize = __alloc(64);
       __free(p, 64);
@@ -38,7 +39,7 @@ const quarantinePayloadWriteSrc = `function main(): i32 {
   unsafe {
     keep = __alloc(64);
     __free(keep, 64);
-    __store_u8(keep + 40, 7);
+    __i64x2_store(keep + 40, __i64x2_splat(7));
     while (i < 40000) {
       let p: usize = __alloc(64);
       __free(p, 64);
@@ -56,7 +57,48 @@ const quarantineExitWriteSrc = `function main(): i32 {
   unsafe {
     let p: usize = __alloc(64);
     __free(p, 64);
-    __store_u8(p + 40, 7);
+    __i64x2_store(p + 40, __i64x2_splat(7));
+  }
+  print("survived");
+  return 0;
+}
+`
+
+// A raw store through a dangling pointer, spelled STORE. A report at the
+// store comes before the print, and a report at exit comes after it.
+const quarantineStoreAfterFreeSrc = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(SIZE);
+    __free(p, SIZE);
+    STORE;
+  }
+  print("survived");
+  return 0;
+}
+`
+
+// The stores of quarantineStoreAfterFreeSrc: each width, the first word of
+// the block, a byte at an index that is not a constant, and a word at a
+// scaled index.
+var quarantineStores = map[string]string{
+	"u8":           "__store_u8(p + OFF, 7)",
+	"i32":          "__store_i32(p + OFF, 7)",
+	"i64":          "__store_i64(p + OFF, 7)",
+	"ptr":          "__store_ptr(p + OFF, p)",
+	"last-byte":    "__store_u8(p + 63, 7)",
+	"word-0":       "__store_i64(p, 7)",
+	"index":        "__store_u8(p + ((p & 1) + OFF), 7)",
+	"scaled-index": "__store_i64(p + ((p & 1) * 8 + OFF), 7)",
+}
+
+// A bulk access through a dangling pointer, spelled BULK. q is a live block.
+const quarantineBulkSrc = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    let q: usize = __alloc(64);
+    __free(p, 64);
+    BULK;
+    __free(q, 64);
   }
   print("survived");
   return 0;
@@ -502,6 +544,104 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 				r := quarantineBuild(t, cli, qemu, target, strings.Replace(released, "BACK", "0", 1), []string{"-sanitize"})
 				if r.code != 0 || !strings.Contains(r.stdout, "survived") || strings.Contains(r.stderr, "fern-sanitizer") || !strings.Contains(r.stdout+r.stderr, "allocs=2 frees=2 live_bytes=0") {
 					t.Fatalf("first byte of the block: exit %d, want a clean run with a balanced census\n%s%s", r.code, r.stdout, r.stderr)
+				}
+			})
+			t.Run("write-after-free-at-the-store", func(t *testing.T) {
+				const report = "fern-sanitizer: write-after-free (a quarantined block was written)"
+				for name, store := range quarantineStores {
+					for _, size := range []string{"64", "8"} {
+						if size == "8" && (name == "last-byte" || name == "i64" || name == "ptr" || name == "scaled-index") {
+							continue
+						}
+						off := map[string]string{"64": "40", "8": "2"}[size]
+						src := strings.ReplaceAll(strings.ReplaceAll(strings.Replace(quarantineStoreAfterFreeSrc, "STORE", store, 1), "SIZE", size), "OFF", off)
+						r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+						if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
+							t.Fatalf("%s of a %s-byte block: exit %d, want 124 with the report and no output\n%s%s", name, size, r.code, r.stdout, r.stderr)
+						}
+					}
+				}
+				src := strings.ReplaceAll(strings.ReplaceAll(strings.Replace(quarantineStoreAfterFreeSrc, "STORE", quarantineStores["u8"], 1), "SIZE", "64"), "OFF", "40")
+				plain := quarantineBuild(t, cli, qemu, target, src, nil)
+				if plain.code != 0 || strings.TrimSpace(plain.stdout) != "survived" {
+					t.Fatalf("release build: exit %d, printed %q\n%s", plain.code, plain.stdout, plain.stderr)
+				}
+			})
+			t.Run("bulk-after-free", func(t *testing.T) {
+				const waf = "fern-sanitizer: write-after-free (a quarantined block was written)"
+				const raf = "fern-sanitizer: use-after-free (a released block was read)"
+				for _, tc := range []struct{ bulk, report string }{
+					{"__memcpy(p + 40, q, 16)", waf},
+					{"__memset(p + 40, 7, 16)", waf},
+					{"__memset(p + 63, 7, 1)", waf},
+					{"__memcpy(q, p + 40, 16)", raf},
+				} {
+					src := strings.Replace(quarantineBulkSrc, "BULK", tc.bulk, 1)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, tc.report) || r.stdout != "" {
+						t.Fatalf("%s: exit %d, want 124 with %q and no output\n%s%s", tc.bulk, r.code, tc.report, r.stdout, r.stderr)
+					}
+					plain := quarantineBuild(t, cli, qemu, target, src, nil)
+					if plain.code != 0 || strings.TrimSpace(plain.stdout) != "survived" {
+						t.Fatalf("%s, release build: exit %d, printed %q\n%s", tc.bulk, plain.code, plain.stdout, plain.stderr)
+					}
+				}
+				for _, bulk := range []string{"__memcpy(q, q + 32, 16)", "__memset(q, 7, 64)", "__memset(q, 7, 0)"} {
+					src := strings.Replace(quarantineBulkSrc, "BULK", bulk, 1)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 0 || strings.TrimSpace(r.stdout) != "survived" || strings.Contains(r.stderr, "fern-sanitizer") {
+						t.Fatalf("%s on a live block: exit %d, want a clean run\n%s%s", bulk, r.code, r.stdout, r.stderr)
+					}
+				}
+			})
+			t.Run("atomic-after-free", func(t *testing.T) {
+				const waf = "fern-sanitizer: write-after-free (a quarantined block was written)"
+				const raf = "fern-sanitizer: use-after-free (a released block was read)"
+				for _, tc := range []struct{ op, report string }{
+					{"__atomic_load_acquire(p + 40)", raf},
+					{"__atomic_store_release(p + 40, 1i64)", waf},
+					{"__atomic_fetch_add(p + 40, 1i64)", waf},
+					{"__atomic_cas(p + 40, 0i64, 1i64)", waf},
+				} {
+					src := strings.Replace(quarantineBulkSrc, "BULK", tc.op, 1)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, tc.report) || r.stdout != "" {
+						t.Fatalf("%s: exit %d, want 124 with %q and no output\n%s%s", tc.op, r.code, tc.report, r.stdout, r.stderr)
+					}
+					plain := quarantineBuild(t, cli, qemu, target, src, nil)
+					if plain.code != 0 || strings.TrimSpace(plain.stdout) != "survived" {
+						t.Fatalf("%s, release build: exit %d, printed %q\n%s", tc.op, plain.code, plain.stdout, plain.stderr)
+					}
+				}
+				live := strings.Replace(quarantineBulkSrc, "BULK", "__atomic_store_release(q + 40, 5i64);\n    __atomic_fetch_add(q + 40, 1i64);\n    __atomic_cas(q + 40, 6i64, 7i64);\n    __atomic_load_acquire(q + 40)", 1)
+				r := quarantineBuild(t, cli, qemu, target, live, []string{"-sanitize"})
+				if r.code != 0 || strings.TrimSpace(r.stdout) != "survived" || strings.Contains(r.stderr, "fern-sanitizer") {
+					t.Fatalf("atomics on a live block: exit %d, want a clean run\n%s%s", r.code, r.stdout, r.stderr)
+				}
+			})
+			t.Run("vector-after-free", func(t *testing.T) {
+				const waf = "fern-sanitizer: write-after-free (a quarantined block was written)"
+				const raf = "fern-sanitizer: use-after-free (a released block was read)"
+				for _, tc := range []struct{ op, report string }{
+					{"__i64x2_store(q, __i64x2_load_ptr(p + 40))", raf},
+					{"__i64x2_store(q, __i64x2_load_ptr(p + 44))", raf},
+					{"__i64x2_store(p + 40, __i64x2_splat(1i64))", waf},
+					{"__i64x2_store(p + 44, __i64x2_splat(1i64))", waf},
+				} {
+					src := strings.Replace(quarantineBulkSrc, "BULK", tc.op, 1)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, tc.report) || r.stdout != "" {
+						t.Fatalf("%s: exit %d, want 124 with %q and no output\n%s%s", tc.op, r.code, tc.report, r.stdout, r.stderr)
+					}
+					plain := quarantineBuild(t, cli, qemu, target, src, nil)
+					if plain.code != 0 || strings.TrimSpace(plain.stdout) != "survived" {
+						t.Fatalf("%s, release build: exit %d, printed %q\n%s", tc.op, plain.code, plain.stdout, plain.stderr)
+					}
+				}
+				live := strings.Replace(quarantineBulkSrc, "BULK", "__i64x2_store(q + 44, __i64x2_splat(3i64));\n    __i64x2_store(q + 8, __i64x2_load_ptr(q + 44))", 1)
+				r := quarantineBuild(t, cli, qemu, target, live, []string{"-sanitize"})
+				if r.code != 0 || strings.TrimSpace(r.stdout) != "survived" || strings.Contains(r.stderr, "fern-sanitizer") {
+					t.Fatalf("vectors on a live block: exit %d, want a clean run\n%s%s", r.code, r.stdout, r.stderr)
 				}
 			})
 			t.Run("read-after-free", func(t *testing.T) {

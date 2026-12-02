@@ -60,8 +60,13 @@ func (c *selfHostCLI) emit(t *testing.T, src, target string, env ...string) stri
 
 func (c *selfHostCLI) wasmComponent(t *testing.T, src string, env ...string) string {
 	t.Helper()
+	return c.wasmComponentWith(t, src, nil, env...)
+}
+
+func (c *selfHostCLI) wasmComponentWith(t *testing.T, src string, flags []string, env ...string) string {
+	t.Helper()
 	bin := filepath.Join(t.TempDir(), "main.wasm")
-	cmd := c.compileCmd("wasm32-wasi", bin, src)
+	cmd := c.compileCmd("wasm32-wasi", bin, src, flags...)
 	cmd.Env = append(os.Environ(), env...)
 	if msg, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("self-host CLI -target wasm32-wasi %s: %v\n%s", src, err, msg)

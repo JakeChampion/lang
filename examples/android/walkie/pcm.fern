@@ -28,7 +28,10 @@ pub function resample(r: Resampler, x: [i32]): (Resampler, i32[]) {
       a = x[i];
     }
     let b = x[i + 1];
-    out = out.append(a + (((b - a) as i64 * frac * 2i64 + r.to) / (2i64 * r.to)) as i32);
+    // Round the interpolated sample to nearest, with half values away from zero.
+    let scaled = a as i64 * (r.to - frac) + b as i64 * frac;
+    let bias = if (scaled < 0i64) { -(r.to / 2i64) } else { r.to / 2i64 };
+    out = out.append(((scaled + bias) / r.to) as i32);
     pos += r.from;
   }
   return (Resampler { ...r, pos: pos - n as i64 * r.to, prev: x[n - 1] }, out);

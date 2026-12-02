@@ -14,6 +14,14 @@ import "./screen";
 
 pub struct Peer { name: string, invited: boolean }
 
+// A successful connect call submits the request. The group event confirms the connection.
+pub function invitation_notice(name: string, requested: boolean): string {
+  if (requested) {
+    return "inviting " + name + ": accept on the other phone";
+  }
+  return "could not invite " + name + ": tap to try again";
+}
+
 pub struct View {
   title: string,
   status: string,

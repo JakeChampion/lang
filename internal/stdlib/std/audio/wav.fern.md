@@ -1,10 +1,12 @@
 # RIFF WAVE integer and float PCM
 
 The decoder supports integer PCM at 8, 16, 24, and 32 bits, including WAVE_FORMAT_EXTENSIBLE PCM.
-Eight-bit WAVE samples are unsigned on disk. The API converts them to signed PCM.
+Extensible integer PCM can use fewer valid bits than its container, with samples aligned to the most significant bit.
+Eight-bit PCM WAVE containers are unsigned on disk. The API converts them to signed PCM.
 
 `inspect_linear` also accepts IEEE float at 32 or 64 bits, including its extensible subformat.
-Its linear index supports exact frame ranges and reusable integer or float output.
+A-law and mu-law WAVE store one G.711 code per channel per frame and decode to signed 16-bit PCM.
+The linear index supports exact frame ranges and reusable integer or float output.
 Float reads preserve finite values without clipping. Integer reads reject float input.
 
 `inspect` validates chunk bounds and format fields without sample allocation.
@@ -16,7 +18,7 @@ A program then reads the samples from the file a part at a time.
 `linear.create` makes an index for a part that holds only whole frames, at the offset 0.
 
 The encoder writes PCM WAVE with standard channel masks for multichannel audio.
-Custom channel masks return `Unsupported`. Compressed WAVE, RIFX, and RF64 return `Unsupported`.
+Custom channel masks return `Unsupported`. Other compressed WAVE formats, RIFX, and RF64 return `Unsupported`.
 
 ```fern
 <<*>>=
@@ -49,15 +51,13 @@ pub function format_prefix(input: [u8], size: i32): Result[linear.Format, pcm.Au
   let byte_rate = wire.le(input, 8, 4);
   let align = wire.le(input, 12, 2) as i32;
   let bits = wire.le(input, 14, 2) as i32;
+  let valid_bits = bits;
   if (kind == 65534) {
     if (size < 40 || input.len() < 40 || wire.le(input, 16, 2) < 22u64
       || wire.le(input, 16, 2) > (size - 18) as u64) {
       return Err(pcm.Header);
     }
-    let valid_bits = wire.le(input, 18, 2) as i32;
-    if (valid_bits != bits) {
-      return Err(pcm.Unsupported);
-    }
+    valid_bits = wire.le(input, 18, 2) as i32;
     let guid: u8[] = [1, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113];
     kind = wire.le(input, 24, 4) as i32;
     for i in 4..16 {
@@ -81,11 +81,15 @@ pub function format_prefix(input: [u8], size: i32): Result[linear.Format, pcm.Au
       }
     }
   }
-  if (kind != 1 && kind != 3) {
+  let companded = kind == 6 || kind == 7;
+  if (kind != 1 && kind != 3 && !companded) {
     return Err(pcm.Unsupported);
   }
   if (kind == 1 && bits != 8 && bits != 16 && bits != 24 && bits != 32
-    || kind == 3 && bits != 32 && bits != 64) {
+    || kind == 3 && bits != 32 && bits != 64 || companded && (bits != 8 || valid_bits != 8)) {
+    return Err(pcm.Unsupported);
+  }
+  if (valid_bits < 1 || valid_bits > bits || kind == 3 && valid_bits != bits) {
     return Err(pcm.Unsupported);
   }
   if (rate < 1u64 || rate > 16777215u64) {
@@ -95,8 +99,8 @@ pub function format_prefix(input: [u8], size: i32): Result[linear.Format, pcm.Au
     || byte_rate != rate * (align as u64)) {
     return Err(pcm.Header);
   }
-  let encoding = if (kind == 3) { linear.Float } else if (bits == 8) { linear.Unsigned } else { linear.Signed };
-  return Ok(linear.Format { sample_rate: rate as i32, channels: channels, bits: bits, storage_bits: bits, little_endian: true, kind: encoding });
+  let encoding = match (kind) { 3 => linear.Float, 6 => linear.ALaw, 7 => linear.MuLaw, _ => if (bits == 8) { linear.Unsigned } else { linear.Signed } };
+  return Ok(linear.Format { sample_rate: rate as i32, channels: channels, bits: if (companded) { 16 } else { valid_bits }, storage_bits: bits, little_endian: true, kind: encoding });
 }
 
 pub function inspect_linear(input: [u8], limits: pcm.Limits): Result[linear.Index, pcm.AudioError] {
@@ -110,7 +114,12 @@ pub function inspect_start(head: [u8], size: i64, limits: pcm.Limits): Result[La
   if (size < head.len() as i64 || size > 2147483647i64) {
     return Err(pcm.Header);
   }
-  return layout(head, size, limits);
+  let found = layout(head, size, limits)?;
+  let stride = found.format.channels * (found.format.storage_bits / 8);
+  if (found.data_bytes % stride != 0) {
+    return Err(pcm.Header);
+  }
+  return Ok(found);
 }
 
 // The layout of a file of `size` bytes whose start is `input`. When the
@@ -167,9 +176,6 @@ function layout(input: [u8], size: i64, limits: pcm.Limits): Result[Layout, pcm.
       }
       data_at = at + 8;
       data_bytes = chunk;
-      if (!whole) {
-        return Ok(Layout { format: format, data_offset: data_at, data_bytes: data_bytes });
-      }
     }
     at += 8 + chunk;
     if (chunk % 2 != 0) {
@@ -177,6 +183,9 @@ function layout(input: [u8], size: i64, limits: pcm.Limits): Result[Layout, pcm.
         return Err(pcm.Truncated);
       }
       at += 1;
+    }
+    if (!whole && data_at >= 0) {
+      return Ok(Layout { format: format, data_offset: data_at, data_bytes: data_bytes });
     }
   }
   if (!have_format || data_at < 0) {

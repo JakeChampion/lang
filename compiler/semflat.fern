@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssasem";
 import "./semrecords";
@@ -30,12 +31,15 @@ pub function planned(p: Plan, t: typeinfo.Type): boolean {
   return p.keys.find(ssasem.type_key(t)) >= 0;
 }
 
-// The flat record whose array type is t, or -1.
-pub function flat_of(p: Plan, t: typeinfo.Type): i32 {
+// The index of the flat record whose array type is t.
+pub function flat_of(p: Plan, t: typeinfo.Type): Option[i32] {
   if let typeinfo.TypeArray(a) = t {
-    return p.keys.find(ssasem.type_key(a.elem));
+    let at = p.keys.find(ssasem.type_key(a.elem));
+    if (at >= 0) {
+      return Some(at);
+    }
   }
-  return -1;
+  return None;
 }
 
 function narrow_field(t: typeinfo.Type): boolean {
@@ -72,18 +76,19 @@ function slot_of(r: semrecords.Record): typeinfo.Type {
 
 struct Scan { keys: string[], recs: semrecords.Record[], bad: boolean[], why: string[], index: util.NameIndex }
 
-function at_key(s: Scan, t: typeinfo.Type): i32 {
+// Only the first refusal for a candidate is recorded.
+function unmarked(s: Scan, t: typeinfo.Type): Option[i32] {
   if let typeinfo.TypeStruct(_) = t {
-    return s.index.find(ssasem.type_key(t));
+    let at = s.index.find(ssasem.type_key(t));
+    if (at >= 0 && !s.bad[at]) {
+      return Some(at);
+    }
   }
-  return -1;
+  return None;
 }
 
 function mark(own s: Scan, at: i32, why: string): Scan {
-  if (at >= 0 && !s.bad[at]) {
-    s = Scan { ...s, bad: s.bad.with(at, true), why: s.why.with(at, why) };
-  }
-  return s;
+  return Scan { ...s, bad: s.bad.with(at, true), why: s.why.with(at, why) };
 }
 
 // An array of a candidate is allowed only at the top of a value's type, or
@@ -91,8 +96,9 @@ function mark(own s: Scan, at: i32, why: string): Scan {
 function nested(own s: Scan, t: typeinfo.Type, top: boolean, why: string): Scan {
   if let typeinfo.TypeArray(a) = t {
     if (!top) {
-      let hit1 = at_key(s, a.elem);
-      s = mark(s, hit1, why);
+      if let Some(at) = unmarked(s, a.elem) {
+        s = mark(s, at, why);
+      }
     }
     return nested(s, a.elem, false, why);
   }
@@ -126,11 +132,11 @@ function nested(own s: Scan, t: typeinfo.Type, top: boolean, why: string): Scan 
   return s;
 }
 
-function direct(s: Scan, t: typeinfo.Type): i32 {
+function direct(s: Scan, t: typeinfo.Type): Option[i32] {
   if let typeinfo.TypeArray(a) = t {
-    return at_key(s, a.elem);
+    return unmarked(s, a.elem);
   }
-  return -1;
+  return None;
 }
 
 function array_read(ins: ssa.SInst): boolean {
@@ -204,20 +210,23 @@ function scan_body(own s: Scan, f: ssasem.Func, calls: util.NameIndex): Scan {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.result >= 0 && ins.result < f.values.len() && !allowed_result(ins, calls)) {
-        let hit2 = direct(s, f.values[ins.result]);
-        s = mark(s, hit2, "made by " + ssa.kind_name(ins.kind_tag) + " " + ins.str + " in " + f.graph.name);
+        if let Some(at) = direct(s, f.values[ins.result]) {
+          s = mark(s, at, "made by " + ssa.kind_name(ins.kind_tag) + " " + ins.str + " in " + f.graph.name);
+        }
       }
       for pos in 0..ins.args.len() {
         let a = ins.args[pos];
         if (a >= 0 && a < f.values.len() && !allowed_use(ins, pos, calls)) {
-          let hit3 = direct(s, f.values[a]);
-          s = mark(s, hit3, "read by " + ssa.kind_name(ins.kind_tag) + " " + ins.str + " in " + f.graph.name);
+          if let Some(at) = direct(s, f.values[a]) {
+            s = mark(s, at, "read by " + ssa.kind_name(ins.kind_tag) + " " + ins.str + " in " + f.graph.name);
+          }
         }
       }
     }
     if (b.term.kind_tag == ssa.TERM_BRIF) {
-      let hit4 = direct(s, f.values[b.term.cond]);
-      s = mark(s, hit4, "a branch condition");
+      if let Some(at) = direct(s, f.values[b.term.cond]) {
+        s = mark(s, at, "a branch condition");
+      }
     }
   }
   return s;
@@ -279,10 +288,9 @@ pub function retype(p: Plan, t: typeinfo.Type): typeinfo.Type {
     }
     return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: elements });
   }
-  let at = flat_of(p, t);
-  if (at < 0) {
+  let Some(at) = flat_of(p, t) else {
     return t;
-  }
+  };
   if let typeinfo.TypeArray(a) = t {
     return typeinfo.TypeArray(typeinfo.TypeArray { elem: p.flats[at].slot, view: a.view });
   }
@@ -299,7 +307,7 @@ pub function retype_contract(p: Plan, c: ssasem.Contract): ssasem.Contract {
 
 // The uniqueness check of a flat array is the check of the array of its slots.
 function renamed(p: Plan, name: string, t: typeinfo.Type): string {
-  if (ssasem.is_unique_check(name) && flat_of(p, t) >= 0) {
+  if (ssasem.is_unique_check(name) && flat_of(p, t).is_some()) {
     return ssasem.unique_check_name(retype(p, t));
   }
   return name;
@@ -309,7 +317,7 @@ function renamed(p: Plan, name: string, t: typeinfo.Type): string {
 struct Body { values: typeinfo.Type[], insts: ssa.SInst[], at: i32 }
 
 function put(own b: Body, kind: i32, result: i32, args: i32[], imm: i32, str: string): Body {
-  return keep(b, ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false });
+  return keep(b, ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false });
 }
 
 function keep(own b: Body, ins: ssa.SInst): Body {
@@ -323,6 +331,12 @@ function def(own b: Body, kind: i32, args: i32[], imm: i32, str: string, t: type
   return put(b, kind, id, args, imm, str);
 }
 
+function def_binary(own b: Body, args: i32[], imm: i32, op: i32, t: typeinfo.Type): Body {
+  let id = b.values.len();
+  b = Body { ...b, values: b.values.append(t) };
+  return keep(b, ssa.semantic_binary(id, args, imm, op));
+}
+
 function given(own b: Body, v: i32): Body {
   return Body { ...b, at: v };
 }
@@ -331,36 +345,36 @@ function constant(own b: Body, n: i32): Body {
   return def(b, ssa.CONST_INT, [], n, "", typeinfo.t_i32());
 }
 
-function binary(own b: Body, op: string, x: i32, n: i32): Body {
+function binary(own b: Body, op: i32, x: i32, n: i32): Body {
   b = constant(b, n);
   let y = b.at;
-  return def(b, ssa.BINARY, [x, y], 0, op, typeinfo.t_i32());
+  return def_binary(b, [x, y], 0, op, typeinfo.t_i32());
 }
 
 function scaled(own b: Body, i: i32, k: i32): Body {
   if (k == 1) {
     return given(b, i);
   }
-  return binary(b, "*", i, k);
+  return binary(b, ast.OP_MUL, i, k);
 }
 
 function offset(own b: Body, base: i32, j: i32): Body {
   if (j == 0) {
     return given(b, base);
   }
-  return binary(b, "+", base, j);
+  return binary(b, ast.OP_ADD, base, j);
 }
 
 // i * k + j, as an index that is negative when i is. A read that a guard
 // proves below the length needs only this.
 function signed(own b: Body, i: i32, k: i32, j: i32): Body {
-  b = binary(b, ">>", i, 31);
+  b = binary(b, ast.OP_SHR, i, 31);
   let bad = b.at;
   b = scaled(b, i, k);
   let s0 = b.at;
   b = offset(b, s0, j);
   let at = b.at;
-  return def(b, ssa.BINARY, [at, bad], 0, "|", typeinfo.t_i32());
+  return def_binary(b, [at, bad], 0, ast.OP_OR, typeinfo.t_i32());
 }
 
 // The index of slot j of element i for a read or a write with check `imm`.
@@ -376,17 +390,17 @@ function checked_index(own b: Body, i: i32, k: i32, j: i32, imm: i32): Body {
 function guarded(own b: Body, i: i32, k: i32, j: i32, limit: i32): Body {
   b = constant(b, limit);
   let top = b.at;
-  b = def(b, ssa.BINARY, [top, i], 0, "-", typeinfo.t_i32());
+  b = def_binary(b, [top, i], 0, ast.OP_SUB, typeinfo.t_i32());
   let room = b.at;
-  b = def(b, ssa.BINARY, [room, i], 0, "|", typeinfo.t_i32());
+  b = def_binary(b, [room, i], 0, ast.OP_OR, typeinfo.t_i32());
   let cur1 = b.at;
-  b = binary(b, ">>", cur1, 31);
+  b = binary(b, ast.OP_SHR, cur1, 31);
   let bad = b.at;
   b = scaled(b, i, k);
   let cur2 = b.at;
   b = offset(b, cur2, j);
   let at = b.at;
-  return def(b, ssa.BINARY, [at, bad], 0, "|", typeinfo.t_i32());
+  return def_binary(b, [at, bad], 0, ast.OP_OR, typeinfo.t_i32());
 }
 
 function max_i32(): i32 {
@@ -451,14 +465,17 @@ function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
   }
   for blk in f.graph.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag == ssasem.array_get() && array_read(ins) && flat_of(p, f.values[ins.args[0]]) >= 0) {
-        let k = p.flats[flat_of(p, f.values[ins.args[0]])].fields.len();
+      if (array_read(ins)) {
+        let Some(at) = flat_of(p, f.values[ins.args[0]]) else {
+          continue;
+        };
+        let k = p.flats[at].fields.len();
         let none: boolean[] = [];
         for j in 0..k {
           none = none.append(false);
         }
         used = used.with(ins.result, none);
-        read_at = read_at.with(ins.result, flat_of(p, f.values[ins.args[0]]) + 1);
+        read_at = read_at.with(ins.result, at + 1);
       }
     }
   }
@@ -643,7 +660,7 @@ function length(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   let w = b.at;
   b = def(b, ssa.CONST_INT, [], 0, fl.fields.len().to_string(), unsigned);
   let k = b.at;
-  b = def(b, ssa.BINARY, [w, k], 0, "/", unsigned);
+  b = def_binary(b, [w, k], 0, ast.OP_DIV, unsigned);
   let n = b.at;
   return put(b, ssasem.cast(), ins.result, [n], 0, "");
 }
@@ -663,25 +680,25 @@ function slice(own b: Body, fl: Flat, ins: ssa.SInst): Body {
 function counted_slots(own b: Body, n: i32, k: i32): Body {
   b = constant(b, bound_limit(k));
   let top = b.at;
-  b = def(b, ssa.BINARY, [top, n], 0, "-", typeinfo.t_i32());
+  b = def_binary(b, [top, n], 0, ast.OP_SUB, typeinfo.t_i32());
   let room = b.at;
-  b = def(b, ssa.BINARY, [room, n], 0, "|", typeinfo.t_i32());
+  b = def_binary(b, [room, n], 0, ast.OP_OR, typeinfo.t_i32());
   let spread = b.at;
-  b = binary(b, ">>", spread, 31);
+  b = binary(b, ast.OP_SHR, spread, 31);
   let bad = b.at;
-  b = binary(b, ">>", n, 31);
+  b = binary(b, ast.OP_SHR, n, 31);
   let neg = b.at;
-  b = binary(b, "^", neg, max_i32());
+  b = binary(b, ast.OP_XOR, neg, max_i32());
   let far = b.at;
-  b = def(b, ssa.BINARY, [far, bad], 0, "&", typeinfo.t_i32());
+  b = def_binary(b, [far, bad], 0, ast.OP_AND, typeinfo.t_i32());
   let forced = b.at;
-  b = binary(b, "^", bad, -1);
+  b = binary(b, ast.OP_XOR, bad, -1);
   let keep = b.at;
   b = scaled(b, n, k);
   let s0 = b.at;
-  b = def(b, ssa.BINARY, [s0, keep], 0, "&", typeinfo.t_i32());
+  b = def_binary(b, [s0, keep], 0, ast.OP_AND, typeinfo.t_i32());
   let kept = b.at;
-  return def(b, ssa.BINARY, [kept, forced], 0, "|", typeinfo.t_i32());
+  return def_binary(b, [kept, forced], 0, ast.OP_OR, typeinfo.t_i32());
 }
 
 // A concat of the `n` elements of `src` from `from` copies their slots.
@@ -703,11 +720,10 @@ function reserve(own b: Body, fl: Flat, ins: ssa.SInst): Body {
 function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: ssa.SInst): Body {
   let k = ins.kind_tag;
   if (k == ssasem.array_get() && array_read(ins)) {
-    let at = flat_of(p, f.values[ins.args[0]]);
-    if (at >= 0 && parts.fields[ins.result].len() > 0) {
-      return projected(b, p.flats[at], ins, parts.fields[ins.result]);
-    }
-    if (at >= 0) {
+    if let Some(at) = flat_of(p, f.values[ins.args[0]]) {
+      if (parts.fields[ins.result].len() > 0) {
+        return projected(b, p.flats[at], ins, parts.fields[ins.result]);
+      }
       return read(b, p.flats[at], ins);
     }
   }
@@ -722,14 +738,14 @@ function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: s
     return keep(b, ssa.SInst { ...ins, imm: 0 });
   }
   if (k == ssasem.length() && ins.args.len() == 1) {
-    let at = flat_of(p, f.values[ins.args[0]]);
-    if (at >= 0 && p.flats[at].fields.len() > 1) {
-      return length(b, p.flats[at], ins);
+    if let Some(at) = flat_of(p, f.values[ins.args[0]]) {
+      if (p.flats[at].fields.len() > 1) {
+        return length(b, p.flats[at], ins);
+      }
     }
   }
   if (ins.result >= 0 && ins.result < f.values.len()) {
-    let at = flat_of(p, f.values[ins.result]);
-    if (at >= 0) {
+    if let Some(at) = flat_of(p, f.values[ins.result]) {
       let fl = p.flats[at];
       let words = retype(p, f.values[ins.result]);
       if (k == ssasem.with()) {
@@ -760,7 +776,7 @@ pub struct Rewritten { f: ssasem.Func, changed: boolean }
 pub function rewrite(p: Plan, f: ssasem.Func): Rewritten {
   let touched = false;
   for t in f.values {
-    touched = touched || flat_of(p, t) >= 0;
+    touched = touched || flat_of(p, t).is_some();
   }
   if (!touched) {
     return Rewritten { f: f, changed: false };

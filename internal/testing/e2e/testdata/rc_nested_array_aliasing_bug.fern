@@ -42,7 +42,7 @@ struct BodyLine { text: string, line: i32 }
 struct ChunkDef { name: string, body: BodyLine[] }
 struct ExOk { lines: string[] }
 struct ExErr { msg: string, line: i32 }
-type Res = ExOk | ExErr;
+enum Res { ExOk(ExOk), ExErr(ExErr) }
 
 function split_lines(src: string): string[] {
     let out: string[] = []; let n: i32 = src.len(); let start: i32 = 0; let i: i32 = 0;
@@ -91,7 +91,7 @@ function parse_defs(src: string): ChunkDef[] {
 function chunk_defined(defs: ChunkDef[], name: string): boolean { let i: i32 = 0; while (i < defs.len()) { if (defs[i].name == name) { return true; } i = i + 1; } return false; }
 function stack_has(stack: string[], name: string): boolean { let i: i32 = 0; while (i < stack.len()) { if (stack[i] == name) { return true; } i = i + 1; } return false; }
 function expand(defs: ChunkDef[], name: string, indent: string, active: string[]): Res {
-    if (stack_has(active, name)) { return ExErr { msg: "cyc", line: 0 }; }
+    if (stack_has(active, name)) { return ExErr(ExErr { msg: "cyc", line: 0 }); }
     let active2: string[] = active.append(name); let out: string[] = []; let i: i32 = 0;
     while (i < defs.len()) {
         if (defs[i].name == name) {
@@ -99,7 +99,7 @@ function expand(defs: ChunkDef[], name: string, indent: string, active: string[]
             while (j < body.len()) {
                 let bl: BodyLine = body[j]; let t: string = trim(bl.text);
                 if (is_ref(t)) {
-                    let rn: string = ref_name(t); if (!chunk_defined(defs, rn)) { return ExErr { msg: "undef", line: bl.line }; }
+                    let rn: string = ref_name(t); if (!chunk_defined(defs, rn)) { return ExErr(ExErr { msg: "undef", line: bl.line }); }
                     let sub: Res = expand(defs, rn, indent + leading_ws(bl.text), active2);
                     match (sub) { ExOk(o) => { let k: i32 = 0; while (k < o.lines.len()) { out = out.append(o.lines[k]); k = k + 1; } }, _ => { return sub; } }
                 } else { out = out.append(indent + bl.text); }
@@ -108,7 +108,7 @@ function expand(defs: ChunkDef[], name: string, indent: string, active: string[]
         }
         i = i + 1;
     }
-    return ExOk { lines: out };
+    return ExOk(ExOk { lines: out });
 }
 function main(): i32 {
     let d: ChunkDef[] = parse_defs("```\n<<*>>=\nfn main() {}\n```\n");

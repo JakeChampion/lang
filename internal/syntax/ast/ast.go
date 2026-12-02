@@ -965,19 +965,6 @@ func structuralKeyElement(t Type) bool {
 	return StructuralMapKey(t)
 }
 
-func IsPointerType(t Type) bool {
-	switch t.(type) {
-	case StringType, StrType, ArrayType, SliceType, TupleType,
-		StructType, EnumType:
-		return true
-	case *FuncType:
-		return true
-	case DynTraitType:
-		return true
-	}
-	return false
-}
-
 // ReceiverNamespace names the namespace that holds t's methods and impls:
 // Array, slice, tupleN for an N-element tuple, or the ReceiverTypeName.
 func ReceiverNamespace(t Type) (string, bool) {
@@ -2191,8 +2178,6 @@ type EnumDecl struct {
 	PackageScoped bool
 	SourceModule  string
 	VisibleFrom   map[string]bool
-	// FromUnion marks an enum made from a `type A | B` union: only its members widen to it.
-	FromUnion bool
 }
 
 type EnumVariant struct {
@@ -2207,19 +2192,6 @@ type ResourceDecl struct {
 	Name          string
 	ImportIface   string
 	ImportWITName string
-	SourceModule  string
-}
-
-type UnionDecl struct {
-	P          Position
-	Name       string
-	TypeParams []string
-	// ConstParams names the const parameters among TypeParams.
-	ConstParams   []string
-	Members       []StructType
-	MemberLines   []int
-	Public        bool
-	PackageScoped bool
 	SourceModule  string
 }
 
@@ -2292,7 +2264,6 @@ type Program struct {
 	Traits            []*TraitDecl
 	Impls             []*ImplDecl
 	Enums             []*EnumDecl
-	Unions            []*UnionDecl
 	Consts            []*ConstDecl
 	Imports           []*Import
 	PubUses           []*PubUse
@@ -2348,6 +2319,5 @@ func (d *StructDecl) Pos() Position               { return d.P }
 func (d *StructDecl) GenericName() string         { return d.Name }
 func (d *StructDecl) GenericTypeParams() []string { return d.TypeParams }
 func (d *EnumDecl) Pos() Position                 { return d.P }
-func (d *UnionDecl) Pos() Position                { return d.P }
 func (d *ConstDecl) Pos() Position                { return d.P }
 func (d *Import) Pos() Position                   { return d.P }

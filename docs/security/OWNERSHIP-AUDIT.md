@@ -84,6 +84,59 @@ The self-host checker ran these probes after #16331.
 | An owned parameter appended to after a `for` loop over it | Accepted, sound under `-sanitize -g` |
 | An owned struct array appended to after an inner loop, inside an outer loop and a match | Accepted, sound under `-sanitize -g` |
 
+## Probes of 2026-12-02
+
+| Pattern | Result |
+|---|---|
+| An owned parameter in an array literal beside a consuming call | `E050` |
+| An owned parameter consumed in the condition of a value `if`, a match arm, or the right side of a logical operator, then used | `E050` |
+| A nested closure that consumes a captured owned parameter, then a later use | `E050` |
+| An owned parameter moved into a tuple or a record variant, then consumed | `E050` |
+| An owned parameter moved into a positional variant (`E.A(xs)`, `Some(xs)`), then consumed | Was accepted. Now `E050` |
+| A deferred call that consumes an owned parameter that the return reads | Accepted, sound: the deferred call runs after the return value |
+
+A positional variant construction moved nothing in the ownership walk.
+The walk treated it as a call with borrowed arguments.
+It now walks the arguments as it walks the parts of a tuple.
+The normative case is `diag_e050_variant_payload_moves_owned`.
+
+## Probes of 2026-12-02, second round
+
+| Pattern | Result |
+|---|---|
+| An owned parameter moved by a pipe, by a value `match`, or by a struct spread, then used | `E050` |
+| An owned parameter passed twice to `own` parameters of one call | `E050` |
+| An owned parameter consumed in a `while` body | `E050` |
+| A handle moved into a tuple, an `Option`, a `Result`, a variant or a struct, then closed | `E050` |
+| A slice of a local array returned in `Some`, `Ok`, a variant, an array literal, or through a generic identity function | `E063` |
+| A closure that consumes its captured owned parameter, called twice | Accepted, sound: each call takes a new reference to the capture |
+| A slice of a local array returned in a variant whose name another enum also declares | Was refused only by the late backstop, at the function. Now `E063` at the return |
+
+The view walk found the payload type of a variant by its bare name.
+An enum declared earlier can have a variant with the same name. The walk then read the payload type of that variant.
+A `[T]` payload then looked owned, and a `str` payload got the `E063` text.
+The walk now looks the variant up in the enum that the return type names.
+The normative case is `diag_e063_variant_name_shared_by_two_enums`.
+
+## Probes of 2026-12-02, third round
+
+| Pattern | Result |
+|---|---|
+| An owned parameter moved by an assignment to a local, then consumed | `E050` |
+| An owned parameter consumed in a `while` condition, a compound assignment, a value `if`, an `if let` scrutinee or a `let else` scrutinee, then used | `E050` |
+| An owned parameter consumed before a labelled `break`, then used after the loop | `E050` |
+| An owned parameter assigned to a local in each turn of a loop | `E050` |
+| A closure that returns its captured owned parameter, then the parameter consumed | `E050` |
+| An owned parameter given a new value after a consume, then consumed again | Accepted, sound |
+| An owned parameter stored by a built-in `append` or `with`, then used | Was accepted. Now `E050` |
+
+A built-in `append` or `with` borrowed its new element in the ownership walk.
+An array literal moves its elements.
+The lattice also admits `append` or `with` on an owned array with an owned element as an owned value.
+Thus `close_all(ws.append(w))` closed a `Writer`, and a later `w.close()` closed it again.
+The walk now moves the element of a built-in `append` or `with`, as for an array literal.
+The normative case is `diag_e050_array_update_moves_owned`.
+
 ## Limits
 
 These probes are scoped evidence for the current Perceus and borrow implementation.

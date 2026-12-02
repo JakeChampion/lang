@@ -58,7 +58,7 @@ class DeviceState(unittest.TestCase):
                 events.append("start")
             if args[:2] == ("logcat", "-d"):
                 events.append("log")
-                return "audiotest: ok"
+                return "audiotest: ok\naudiotest: playback underruns 0\naudiotest: music timestamp unavailable"
             return ""
 
         with tempfile.TemporaryDirectory() as directory, patch.object(audio, "adb", fake_adb), \
@@ -67,6 +67,8 @@ class DeviceState(unittest.TestCase):
             apk = out / "audio.apk"
             apk.write_bytes(b"apk")
             audio.main(apk, out)
+            self.assertEqual(json.loads((out / "run.json").read_text())["playback"],
+                             {"playback": {"underruns": 0}, "music": {"timestamp": None}})
             self.assertEqual(events, ["battery", "thermalservice", "start", "log", "battery", "thermalservice"])
             for number, phase in enumerate(("before", "after"), start=1):
                 snapshot = json.loads((out / f"device-{phase}.json").read_text())
@@ -77,7 +79,51 @@ class DeviceState(unittest.TestCase):
                 self.assertLessEqual(snapshot["battery"]["host_end_ns"], snapshot["thermalservice"]["host_start_ns"])
 
 
+class PlaybackCleanup(unittest.TestCase):
+    def test_interrupted_logcat_preserves_evidence_and_allows_retry(self):
+        logs = iter(["first audio reading", subprocess.CalledProcessError(1, "adb"), "complete"])
+        lifecycle = []
+
+        def fake_adb(*args):
+            if args[:2] == ("shell", "am"):
+                lifecycle.append(args[2])
+            if args[:2] == ("logcat", "-d"):
+                reading = next(logs)
+                if isinstance(reading, Exception):
+                    raise reading
+                return reading
+            return ""
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "adb", fake_adb), \
+                patch.object(audio.time, "sleep"), patch.object(audio, "LINES", (re.compile("complete"),)):
+            directory = Path(tmp)
+            apk = directory / "audio.apk"
+            apk.write_bytes(b"apk")
+            with self.assertRaises(subprocess.CalledProcessError):
+                audio.main(apk, directory)
+            self.assertEqual((directory / "logcat.txt").read_text(), "first audio reading")
+            self.assertTrue((directory / "device-after.json").is_file())
+            self.assertEqual(lifecycle, ["start", "force-stop"])
+
+            audio.main(apk, directory)
+            self.assertEqual((directory / "logcat.txt").read_text(), "complete")
+            self.assertEqual(lifecycle, ["start", "force-stop", "start", "force-stop"])
+
+
 class TimestampDiagnostics(unittest.TestCase):
+    def test_partial_playback_readings(self):
+        log = "\n".join("W/fern (123): audiotest: " + diagnostic for diagnostic in (
+            "timestamp frames 0 monotonic_ns 0", "playback pending frames 4294967296",
+            "music timestamp frames 19 monotonic_ns 1125899906842624", "music underruns 3",
+            "music pending frames unavailable", "buffered timestamp unavailable",
+            "buffered underruns 0", "playback underruns 11 stale"))
+        self.assertEqual(audio.playback_readings(log), {
+            "playback": {"timestamp": {"frames": 0, "monotonic_ns": 0}, "pending_frames": 4294967296},
+            "music": {"timestamp": {"frames": 19, "monotonic_ns": 1125899906842624},
+                      "underruns": 3, "pending_frames": None},
+            "buffered": {"timestamp": None, "underruns": 0},
+        })
+
     def test_underrun_diagnostics(self):
         for kind, pattern in [('playback', audio.PLAYBACK_UNDERRUNS), ('music', audio.MUSIC_UNDERRUNS),
                               ('buffered', audio.BUFFERED_UNDERRUNS)]:
@@ -93,6 +139,13 @@ class TimestampDiagnostics(unittest.TestCase):
                     line = f"audiotest: {stream} pending frames {value}"
                     self.assertEqual(any(p.search(line) for p in audio.LINES),
                                      value in ("0", "4294967296", "unavailable"))
+
+    def test_device_ids(self):
+        for name in ("capture", "playback", "music", "music after flush", "buffered"):
+            for value in ("42", "unavailable", "0", "-1", "42 stale"):
+                with self.subTest(name=name, value=value):
+                    line = f"audiotest: {name} device id {value}"
+                    self.assertEqual(any(p.search(line) for p in audio.LINES), value in ("42", "unavailable"))
 
     def test_stream_format(self):
         for stream, channels in (("capture", 1), ("playback", 1), ("music", 2), ("buffered", 2)):
@@ -113,12 +166,26 @@ class TimestampDiagnostics(unittest.TestCase):
             self.assertTrue(any(pattern.search(full) for pattern in audio.LINES))
             self.assertFalse(any(pattern.search(partial) for pattern in audio.LINES))
 
+    def test_complete_summary_lines(self):
+        for message in (
+            "sdk 36, record permission true",
+            "capture rate 48000, read 24000 samples",
+            "playback rate 48000, wrote 24000 samples",
+            "music rate 44100, channels 2, wrote 44100 samples, 0 odd, 4 after the flush",
+        ):
+            line = "W/fern (123): audiotest: " + message
+            for suffix, valid in (("", True), (" (incomplete)", False), ("0", False)):
+                with self.subTest(message=message, suffix=suffix):
+                    log = "starting\n" + line + suffix + "\nfinished\n"
+                    self.assertEqual(any(p.search(log) for p in audio.LINES), valid)
+
     def test_buffered_playback(self):
-        full = ('audiotest: buffered rate 48000, channels 2, wrote 44100 samples, played true, '
+        full = ('audiotest: buffered rate 48000, channels 2, wrote 44100 samples, 4 before the flush, played true, '
                 'last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200')
         self.assertRegex(full, audio.BUFFERED)
-        for old, new in (('wrote 44100', 'wrote 44098'), ('samples, played true', 'samples, played false'),
-                         ('last 8000,0,8000,0', 'last '), ('kept 0', 'kept 2'), ('4 after', '0 after'),
+        for old, new in (('wrote 44100', 'wrote 44098'), ('4 before the flush, played true', '4 before the flush, played false'),
+                         ('last 8000,0,8000,0', 'last '), ('4 before', '2 before'), ('4 before', '0 before'),
+                         ('kept 0', 'kept 2'), ('4 after', '0 after'),
                          ('flush, played true', 'flush, played false'),
                          ('100,100,200,200', '300,300,400,400'), ('200,200', '200,200,0')):
             with self.subTest(new=new):

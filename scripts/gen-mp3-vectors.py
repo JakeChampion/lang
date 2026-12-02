@@ -32,7 +32,8 @@ ISO_PCM = {
 
 def download(name, expected):
     data = urllib.request.urlopen(f'https://raw.githubusercontent.com/lieff/minimp3/{tables.REV}/{name}', timeout=30).read()
-    assert hashlib.sha256(data).hexdigest() == expected, name
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError(f"minimp3 source hash mismatch: {name}")
     return data
 
 

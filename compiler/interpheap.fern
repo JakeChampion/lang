@@ -8,14 +8,15 @@ pub struct Ref { slot: i32, generation: i64 }
 pub struct ClosureCode { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, tynames: boolean, moves: MoveKeys }
 
 // The last-use keys of one function: the positions of the reads that move
-// their value, and of the field reads that move, each with its field. Both
-// lists are sorted by position.
-pub struct MoveKeys { at: i64[], fields: FieldMove[] }
+// their value, of the field reads that move, each with its field, and of the
+// last uses whose call reads the name again. The lists are sorted by
+// position.
+pub struct MoveKeys { at: i64[], fields: FieldMove[], shared: i64[] }
 
 pub struct FieldMove { at: i64, field: string }
 
 pub function no_moves(): MoveKeys {
-  return MoveKeys { at: [], fields: [] };
+  return MoveKeys { at: [], fields: [], shared: [] };
 }
 
 pub function move_at(line: i32, col: i32): i64 {
@@ -23,18 +24,25 @@ pub function move_at(line: i32, col: i32): i64 {
 }
 
 pub function (k: MoveKeys) has(line: i32, col: i32): boolean {
-  let want = move_at(line, col);
+  return sorted_has(k.at, move_at(line, col));
+}
+
+pub function (k: MoveKeys) has_shared(line: i32, col: i32): boolean {
+  return sorted_has(k.shared, move_at(line, col));
+}
+
+function sorted_has(xs: i64[], want: i64): boolean {
   let lo = 0;
-  let hi = k.at.len();
+  let hi = xs.len();
   while (lo < hi) {
     let mid = (lo + hi) / 2;
-    if (k.at[mid] < want) {
+    if (xs[mid] < want) {
       lo = mid + 1;
     } else {
       hi = mid;
     }
   }
-  return lo < k.at.len() && k.at[lo] == want;
+  return lo < xs.len() && xs[lo] == want;
 }
 
 pub function (k: MoveKeys) has_field(line: i32, col: i32, field: string): boolean {
@@ -285,6 +293,14 @@ pub function get(root: Root): Payload {
   let r = reference(root);
   require(live(s, r));
   return s.nodes[r.slot].payload;
+}
+
+// The words of the payload of `root`, with no copy of the other fields.
+pub function words(root: Root): i64[] {
+  let s = root.heap.state.get();
+  let r = reference(root);
+  require(live(s, r));
+  return s.nodes[r.slot].payload.words;
 }
 
 pub function replace(root: Root, text: string, words: i64[], edges: Root[]): void {

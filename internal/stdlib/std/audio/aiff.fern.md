@@ -8,7 +8,8 @@ Multichannel samples retain their stored order.
 
 Inspection checks FORM extents, padded chunks, format versions, integral sample rates, and sound offsets.
 The returned linear index supports exact frame ranges and reusable output buffers.
-Other compression tags and nonzero sound block sizes return Unsupported.
+For block-aligned sound, the index skips the leading offset and stops after the declared frames.
+Other compression tags return Unsupported.
 Float reads preserve finite values without clipping or integer quantization.
 
 ```fern
@@ -107,6 +108,29 @@ pub function common_prefix(input: [u8], size: i32, compressed: boolean): Result[
   return Ok(Common { format: linear.Format { sample_rate: rate, channels: channels, bits: depth, storage_bits: storage, little_endian: little, kind: kind }, frames: frames as i32 });
 }
 
+// A FORM with zero frames can omit SSND. Anchor its empty range at EOF.
+pub function sound_index(size: i32, desc: Option[Common], sound: i32, sound_bytes: i32, compressed: boolean, version: boolean, limits: pcm.Limits, block_aligned: boolean = false): Result[linear.Index, pcm.AudioError] {
+  let Some(description) = desc else {
+    return Err(pcm.Header);
+  };
+  if (compressed && !version) {
+    return Err(pcm.Header);
+  }
+  if (block_aligned) {
+    let format = description.format;
+    let needed = description.frames as i64 * (format.channels as i64) * ((format.storage_bits / 8) as i64);
+    if (needed > sound_bytes as i64) {
+      return Err(pcm.Header);
+    }
+    sound_bytes = needed as i32;
+  }
+  let index = linear.create_extent(size, if (sound < 0) { size } else { sound }, sound_bytes, description.format, limits)?;
+  if (index.information().frames != description.frames) {
+    return Err(pcm.Header);
+  }
+  return Ok(index);
+}
+
 // Chunk extents, singleton records, and sound offsets share one bounded scan.
 // fern-lint: allow cyclomatic-complexity
 pub function inspect(input: [u8], limits: Limits): Result[linear.Index, pcm.AudioError] {
@@ -134,6 +158,7 @@ pub function inspect(input: [u8], limits: Limits): Result[linear.Index, pcm.Audi
   let desc: Option[Common] = None;
   let sound = -1;
   let sound_bytes = 0;
+  let block_aligned = false;
   while (at < input.len()) {
     seen += 1;
     if (seen > limits.max_chunks) {
@@ -169,9 +194,7 @@ pub function inspect(input: [u8], limits: Limits): Result[linear.Index, pcm.Audi
       if (offset > (bytes - 8) as u64) {
         return Err(pcm.Truncated);
       }
-      if (wire.be(input, data + 4, 4) != 0u64) {
-        return Err(pcm.Unsupported);
-      }
+      block_aligned = wire.be(input, data + 4, 4) != 0u64;
       sound = data + 8 + offset as i32;
       sound_bytes = bytes - 8 - offset as i32;
     }
@@ -183,17 +206,7 @@ pub function inspect(input: [u8], limits: Limits): Result[linear.Index, pcm.Audi
       at += 1;
     }
   }
-  let Some(description) = desc else {
-    return Err(pcm.Header);
-  };
-  if (sound < 0 || compressed && !version) {
-    return Err(pcm.Header);
-  }
-  let index = linear.create(input, sound, sound_bytes, description.format, limits.audio)?;
-  if (index.information().frames != description.frames) {
-    return Err(pcm.Header);
-  }
-  return Ok(index);
+  return sound_index(input.len(), desc, sound, sound_bytes, compressed, version, limits.audio, block_aligned);
 }
 
 pub function decode(input: [u8], limits: Limits): Result[pcm.Block, pcm.AudioError] {

@@ -1,16 +1,21 @@
-
 struct Add { l: i32, r: i32 }
+
 struct Lit { v: i32 }
-type Expr = Add | Lit;
+
+enum Expr { Add(Add), Lit(Lit) }
 
 function eval(e: Expr): i32 {
-    match (e) {
-        Add(a) => { return a.l + a.r; },
-        Lit(l) => { return l.v; }
+  match (e) {
+    Add(a) => {
+      return a.l + a.r;
+    },
+    Lit(l) => {
+      return l.v;
     }
+  }
 }
 
 function main(): i32 {
-    let e: Expr = Add { l: 40, r: 2 };
-    return eval(e);
+  let e: Expr = Add(Add { l: 40, r: 2 });
+  return eval(e);
 }

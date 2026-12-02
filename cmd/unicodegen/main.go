@@ -2569,6 +2569,29 @@ function _pict_next(pict: i32, cls: i32, cur_pict: boolean): i32 {
     return 0;
 }
 
+// Byte offset following the grapheme beginning at start, or None if start
+// does not point to a valid scalar. Invalid UTF-8 ends the current cluster.
+pub function grapheme_end(s: string, start: i32): Option[i32] {
+    let Some(first) = utf8.decode_at(s, start) else { return None; };
+    let cp = first.0 as char;
+    let prev = _gcb_of(cp);
+    let ri = if (prev == $RI) { 1 } else { 0 };
+    let pict = _pict_next(0, prev, _is_extpict(cp));
+    let i = start + first.1;
+    while (i < s.len()) {
+        let Some(next) = utf8.decode_at(s, i) else { break; };
+        let cur = next.0 as char;
+        let cls = _gcb_of(cur);
+        let cur_pict = _is_extpict(cur);
+        if (_gcb_break(prev, cls, ri, pict, cur_pict)) { break; }
+        ri = if (cls == $RI) { ri + 1 } else { 0 };
+        pict = _pict_next(pict, cls, cur_pict);
+        prev = cls;
+        i += next.1;
+    }
+    return Some(i);
+}
+
 ` + graphemeScanner("pub function graphemes(s: string): string[]", "let out: string[] = []; let start = 0;", "out", "out = out.append(slice_unchecked(s, start, i) + \"\"); start = i;", "out.append(slice_unchecked(s, start, n) + \"\")") +
 		graphemeScanner("pub function grapheme_count(s: string): i32", "let out = 1;", "0", "out += 1;", "out") +
 		graphemeScanner("function _grapheme_ends(s: string): i32[]", "let out: i32[] = [];", "out", "out = out.append(i);", "out.append(n)") + `

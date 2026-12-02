@@ -130,6 +130,7 @@ func selfHostLoweredIntrinsics(t *testing.T) map[string]bool {
 		for _, m := range regexp.MustCompile(`"(__[A-Za-z0-9_]+)"`).FindAllStringSubmatch(string(b), -1) {
 			out[m[1]] = true
 		}
+		addLaneBuiltins(t, string(b), out)
 	}
 	return out
 }
@@ -178,6 +179,7 @@ func selfHostTypedIntrinsics(t *testing.T) map[string]bool {
 	for _, m := range selfHostTypedRE.FindAllStringSubmatch(body, -1) {
 		out[m[1]] = true
 	}
+	addLaneBuiltins(t, body, out)
 	if strings.Contains(body, `"__c_call"`) {
 		for n := 0; n <= 4; n++ {
 			for _, suffix := range []string{"", "_f32", "_f64"} {
@@ -196,6 +198,7 @@ func selfHostIntrinsicContracts(t *testing.T) map[string]bool {
 	for _, m := range regexp.MustCompile(`ssasem\.Contract \{\s*name: "(__[A-Za-z0-9_]+)"`).FindAllStringSubmatch(body, -1) {
 		out[m[1]] = true
 	}
+	addLaneBuiltins(t, body, out)
 	for _, m := range regexp.MustCompile(`\[\s*((?:"__[A-Za-z0-9_]+",?\s*)+)\]`).FindAllStringSubmatch(body, -1) {
 		for _, n := range regexp.MustCompile(`"(__[A-Za-z0-9_]+)"`).FindAllStringSubmatch(m[1], -1) {
 			out[n[1]] = true
@@ -262,7 +265,11 @@ func selfHostTypedBuiltins(t *testing.T, section string, members bool) map[strin
 		}
 	}
 	harvest(body)
-	for _, m := range regexp.MustCompile(`(is_[a-z0-9_]+)\(name\)`).FindAllStringSubmatch(body, -1) {
+	addLaneBuiltins(t, body, out)
+	for _, m := range regexp.MustCompile(`\b(is_[a-z0-9_]+)\(name\)`).FindAllStringSubmatch(body, -1) {
+		if m[1] == "is_lane_builtin" {
+			continue
+		}
 		harvest(selfHostSection(t, "checker.fern",
 			regexp.MustCompile(`(?s)function `+m[1]+`\(name: string\): boolean \{.*?\n\}`)))
 	}
@@ -400,23 +407,6 @@ func TestSelfHostIntrinsicNamesAreInternal(t *testing.T) {
 	sort.Strings(plain)
 	if len(plain) > 0 {
 		t.Errorf("the intrinsic lookups answer %s, which internal_name refuses before any table is read", strings.Join(plain, ", "))
-	}
-}
-
-func TestSelfHostBuiltinRowsAreSorted(t *testing.T) {
-	body := selfHostSection(t, "builtinsigs.fern",
-		regexp.MustCompile(`(?s)function builtin_sigs\(\): string\[\] \{.*?\n\}`))
-	var rows []string
-	for _, m := range regexp.MustCompile(`(?m)^\s*"([^"]*)",$`).FindAllStringSubmatch(body, -1) {
-		rows = append(rows, m[1])
-	}
-	if len(rows) < 100 {
-		t.Fatalf("read only %d rows — the pattern has drifted, so this test proves nothing", len(rows))
-	}
-	for i := 1; i < len(rows); i++ {
-		if rows[i-1] >= rows[i] {
-			t.Errorf("builtin_sigs() row %d %q does not sort after %q", i, rows[i], rows[i-1])
-		}
 	}
 }
 

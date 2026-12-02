@@ -8,6 +8,7 @@ from pathlib import Path
 import random
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -23,6 +24,29 @@ PORTRAIT_SHA256 = "de7644cedc754783efd9d94dbe8989a4a7ed48868ca0f14c1f454331fbf4d
 class Descriptor(ctypes.Structure):
     _fields_ = [("width", ctypes.c_uint), ("height", ctypes.c_uint),
                 ("channels", ctypes.c_ubyte), ("colorspace", ctypes.c_ubyte)]
+
+
+def check_framing(encoded, wanted):
+    header = struct.pack(">4sIIBB", b"qoif", wanted.width, wanted.height, wanted.channels, wanted.colorspace)
+    if not encoded.startswith(header) or not encoded.endswith(b"\0" * 7 + b"\1"):
+        raise ValueError("incorrect QOI header or end marker")
+    end = len(encoded) - 8
+    offset = len(header)
+    pixels = 0
+    while offset < end:
+        tag = encoded[offset]
+        offset += 1
+        pixels += 1
+        if tag == 0xfe:
+            offset += 3
+        elif tag == 0xff:
+            offset += 4
+        elif tag >> 6 == 2:
+            offset += 1
+        elif tag >> 6 == 3:
+            pixels += tag & 63
+    if offset != end or pixels != wanted.width * wanted.height:
+        raise ValueError("QOI chunks do not cover the declared pixels exactly")
 
 
 def digest(path):
@@ -44,10 +68,34 @@ def fixtures():
                         raw = bytes(rng.randrange(256) for _ in range(size))
                     yield pattern, Descriptor(width, height, channels, color), raw
 
+    yield portrait_fixture()
+    yield from thin_line_art()
+
+
+def thin_line_art():
+    # The two scan orders traverse the same drawing: long transparent runs
+    # interrupted by a dashed line, including a partially covered edge.
+    background = bytes((19, 47, 83, 0))
+    ink = bytes((242, 232, 210, 255))
+    edge = bytes((242, 232, 210, 96))
+    for width, height in ((193, 2), (2, 193)):
+        raw = bytearray()
+        for y in range(height):
+            for x in range(width):
+                along, across = (x, y) if width > height else (y, x)
+                if along % 67 < 3:
+                    raw.extend(ink if across == 0 else edge)
+                else:
+                    raw.extend(background)
+        yield f"line-art-{width}x{height}", Descriptor(width, height, 4, 0), bytes(raw)
+
+
+
+def portrait_fixture():
     raw = PORTRAIT.read_bytes()
     if len(raw) != 32 * 32 * 3 or hashlib.sha256(raw).hexdigest() != PORTRAIT_SHA256:
         raise ValueError("unexpected astronaut RGB fixture")
-    yield "nasa-astronaut", Descriptor(32, 32, 3, 0), raw
+    return "nasa-astronaut", Descriptor(32, 32, 3, 0), raw
 
 
 def main():
@@ -63,7 +111,8 @@ def main():
     image = repo / "fern-image"
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    assert digest(args.reference_header) == REFERENCE_SHA256, "reference header hash differs"
+    if digest(args.reference_header) != REFERENCE_SHA256:
+        raise ValueError("reference header hash differs")
     inputs = [image / "packages/codecs/qoi/qoi.fern", image / "packages/pixels/pixels.fern", Path(__file__).resolve(), PORTRAIT]
     frozen = {str(p): digest(p) for p in inputs}
     compiler_hash = digest(args.fern)
@@ -88,9 +137,14 @@ def main():
     for i, (name, desc, raw) in enumerate(fixtures()):
         length = ctypes.c_int()
         pointer = ref.qoi_encode(ctypes.c_char_p(raw), ctypes.byref(desc), ctypes.byref(length))
-        assert pointer and length.value > 22
-        encoded = ctypes.string_at(pointer, length.value)
-        ref.reference_free(pointer)
+        if not pointer:
+            raise ValueError(f"reference failed to encode fixture {i}")
+        try:
+            if length.value <= 22:
+                raise ValueError(f"reference produced a short encoding for fixture {i}")
+            encoded = ctypes.string_at(pointer, length.value)
+        finally:
+            ref.reference_free(pointer)
         expected.append((desc, raw))
         manifest.append(dict(fixture=name, width=desc.width, height=desc.height, channels=desc.channels,
                              colorspace=desc.colorspace, raw_sha256=hashlib.sha256(raw).hexdigest(),
@@ -123,22 +177,28 @@ def main():
     (out / "run.stderr").write_bytes(run.stderr)
     run.check_returncode()
     rows = run.stdout.decode().splitlines()
-    assert len(rows) == len(expected), "missing or extra image records"
+    if len(rows) != len(expected):
+        raise ValueError(f"expected {len(expected)} image records, received {len(rows)}")
     leak = re.fullmatch(rb'leakcheck: allocs=(\d+) frees=\1 live_bytes=0\n', run.stderr)
-    assert leak and int(leak[1]) > 0, run.stderr
-    for row, (wanted, raw) in zip(rows, expected):
+    if not leak or int(leak[1]) == 0:
+        raise ValueError(f"invalid allocation census: {run.stderr!r}")
+    for i, (row, (wanted, raw)) in enumerate(zip(rows, expected)):
         encoded = bytes.fromhex(row)
+        check_framing(encoded, wanted)
         actual = Descriptor()
         pointer = ref.qoi_decode(ctypes.c_char_p(encoded), len(encoded), ctypes.byref(actual), wanted.channels)
-        assert pointer, "reference refuses Fern encoding"
+        if not pointer:
+            raise ValueError(f"reference refused Fern encoding for fixture {i}")
         try:
-            assert (actual.width, actual.height, actual.channels, actual.colorspace) == (wanted.width, wanted.height, wanted.channels, wanted.colorspace)
+            if (actual.width, actual.height, actual.channels, actual.colorspace) != (wanted.width, wanted.height, wanted.channels, wanted.colorspace):
+                raise ValueError(f"reference descriptor mismatch for fixture {i}")
             decoded = ctypes.string_at(pointer, len(raw))
         finally:
             ref.reference_free(pointer)
-        assert decoded == raw, "reference pixel mismatch"
-    assert all(digest(Path(p)) == value for p, value in frozen.items())
-    assert digest(args.fern) == compiler_hash
+        if decoded != raw:
+            raise ValueError(f"reference pixel mismatch for fixture {i}")
+    if any(digest(Path(p)) != value for p, value in frozen.items()) or digest(args.fern) != compiler_hash or digest(args.reference_header) != REFERENCE_SHA256:
+        raise ValueError("qualification input changed during the run")
     record = dict(complete=True, target=args.target, cases=len(expected), source_inventory=frozen,
                   compiler_sha256=compiler_hash, reference_revision=REFERENCE_REVISION,
                   reference_header_sha256=REFERENCE_SHA256, manifest=manifest,

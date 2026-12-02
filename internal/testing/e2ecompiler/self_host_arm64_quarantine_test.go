@@ -42,7 +42,9 @@ function main(): i32 {
 }`
 
 // quarantineSplit returns the sanitizer's quarantine helper, from its
-// label to its return, and the rest of the asm without it.
+// label to its return, and the rest of the asm without it. The rest also
+// leaves out the allocator's donor split, which returns the remainder of a
+// free block to the free lists and recycles no released block.
 func quarantineSplit(t *testing.T, asm string) (evict, outside string) {
 	t.Helper()
 	start := strings.Index(asm, "__fern_quar_push:")
@@ -50,7 +52,27 @@ func quarantineSplit(t *testing.T, asm string) (evict, outside string) {
 	if start < 0 || end < start {
 		t.Fatal("flag-on asm has no __fern_quar_push helper")
 	}
-	return asm[start:end], asm[:start] + asm[end:]
+	return asm[start:end], withoutDonorSplit(t, asm[:start]+asm[end:])
+}
+
+var asmLabelRe = regexp.MustCompile(`(?m)^[A-Za-z_.$][\w.$]*:`)
+
+// withoutDonorSplit removes the allocator's donor split: the lines from
+// .Lalloc_larger to the first label after it that is not a .Ldonor label.
+func withoutDonorSplit(t *testing.T, asm string) string {
+	t.Helper()
+	start := strings.Index(asm, ".Lalloc_larger:")
+	if start < 0 {
+		t.Fatal("asm has no .Lalloc_larger donor path")
+	}
+	body := asm[start+len(".Lalloc_larger:"):]
+	for _, loc := range asmLabelRe.FindAllStringIndex(body, -1) {
+		if !strings.HasPrefix(body[loc[0]:], ".Ldonor") {
+			return asm[:start] + body[loc[0]:]
+		}
+	}
+	t.Fatal("asm has no label after the donor split")
+	return ""
 }
 
 func arm64Target(t *testing.T, h ssaBackendHost) ssaBackendTarget {
@@ -126,7 +148,9 @@ func TestSelfHostUafQuarantineAsmContractArm64(t *testing.T) {
 		}
 	}
 	// A release never recycles directly: the only pushes sit inside the
-	// quarantine's eviction, after its second look at the poison.
+	// quarantine's eviction, after its second look at the poison. The
+	// allocator's split of a larger free block also pushes, but only the rest
+	// of a block that the eviction already recycled.
 	evict, outside := quarantineSplit(t, on)
 	if mustMatch(t, `add x[356], x[356], :lo12:__fern_freelist`, outside) {
 		t.Error("flag-on asm pushes onto a freelist outside the quarantine — a recycled block would overwrite its own poison")

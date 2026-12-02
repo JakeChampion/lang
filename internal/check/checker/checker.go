@@ -50,30 +50,15 @@ var _ diag.FileSetter = (*Error)(nil)
 
 type Info struct {
 	// ArrayFieldCopies records primitive COW array fields that cannot retain a resource alias.
-	ArrayFieldCopies map[*ast.FieldAccess]bool
-	VarTypes         map[*ast.Var]ast.Type
-	Target           string
-	IntrinsicCalls   map[*ast.Call]IntrinsicCall
-	StatefulHandler  bool
-	Locals           map[*ast.FuncDecl][]*ast.Var
-	FuncSigs         map[string]*ast.FuncType
-	OwnFuncs         map[string][]bool
-	// CallBorrows reports a plain call whose result can borrow from one of
-	// its arguments at this site.
-	CallBorrows func(*ast.Call) bool
-	// CallOwnedResult reports the checked type or immutable-data copy contract.
-	CallOwnedResult func(*ast.Call) bool
-	// CallValueLoan reports a call of a function value whose result type is
-	// not `own` and can hold a handle. The result can be a capture of the value.
-	CallValueLoan func(*ast.Call) bool
-	// DeclaredMethod reports a method with a body in this program.
-	DeclaredMethod func(*ast.Call) bool
-	// CallScopedFresh checks each input that can lend in a compound result.
-	CallScopedFresh   func(*ast.Call) bool
+	ArrayFieldCopies  map[*ast.FieldAccess]bool
+	VarTypes          map[*ast.Var]ast.Type
+	Target            string
+	IntrinsicCalls    map[*ast.Call]IntrinsicCall
+	StatefulHandler   bool
+	Locals            map[*ast.FuncDecl][]*ast.Var
+	FuncSigs          map[string]*ast.FuncType
+	OwnFuncs          map[string][]bool
 	TypeHoldsNoHandle func(ast.Type) bool
-	// StructLitOwned reports a struct literal whose field values are each
-	// owned, as owned decides, or hold no handle.
-	StructLitOwned func(*ast.StructLit, func(ast.Expr) bool) bool
 	// LocalCallees holds each direct call whose callee is a local.
 	LocalCallees    map[*ast.Call]bool
 	Structs         map[string]*ast.StructDecl
@@ -660,64 +645,6 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			c.info.Generics[sd.Name] = sd
 		}
 	}
-
-	for _, ud := range prog.Unions {
-		if _, dup := c.info.Structs[ud.Name]; dup {
-			c.errfCode(ud.P, "E016", "union %q collides with a struct of the same name", ud.Name)
-			continue
-		}
-		if _, dup := c.info.Enums[ud.Name]; dup {
-			c.errfCode(ud.P, "E016", "union %q collides with an enum of the same name", ud.Name)
-			continue
-		}
-		variants := make([]ast.EnumVariant, 0, len(ud.Members))
-		seen := map[string]bool{}
-		ok := true
-		for _, member := range ud.Members {
-			if seen[member.Name] {
-				c.errfCode(ud.P, "E016", "duplicate member %q in union %s", member.Name, ud.Name)
-				ok = false
-				continue
-			}
-			seen[member.Name] = true
-			sd, isStruct := c.info.Structs[member.Name]
-			if !isStruct {
-				c.errfCode(ud.P, "E016", "union %s member %q does not name a struct in scope", ud.Name, member.Name)
-				ok = false
-				continue
-			}
-			if len(member.Args) != len(sd.TypeParams) {
-				if len(sd.TypeParams) == 0 {
-					c.errfCode(ud.P, "E016", "union %s member %q is not generic but was given %d type argument(s)", ud.Name, member.Name, len(member.Args))
-				} else {
-					params := strings.Join(sd.TypeParams, ", ")
-					c.errfCode(ud.P, "E016", "union %s member %q takes %d type argument(s), got %d; a generic struct member needs them supplied (e.g. `type %s[%s] = %s[%s] | …`)",
-						ud.Name, member.Name, len(sd.TypeParams), len(member.Args), ud.Name, params, member.Name, params)
-				}
-				ok = false
-				continue
-			}
-			variants = append(variants, ast.EnumVariant{
-				P:        ud.P,
-				Name:     member.Name,
-				Payloads: []ast.Type{member},
-			})
-		}
-		if !ok {
-			continue
-		}
-		prog.Enums = append(prog.Enums, &ast.EnumDecl{
-			P:            ud.P,
-			Name:         ud.Name,
-			TypeParams:   ud.TypeParams,
-			ConstParams:  ud.ConstParams,
-			Variants:     variants,
-			Public:       ud.Public,
-			SourceModule: ud.SourceModule,
-			FromUnion:    true,
-		})
-	}
-	prog.Unions = nil
 
 	c.reportExpandingTypes(prog)
 
@@ -2339,12 +2266,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	// A scalar builtin method is a signature with no Methods entry, so a
 	// declared method of the name takes over the dispatch and the signature
 	// (builtinScalarMethod, isScalarBuiltinMethod).
-	for name, recv := range map[string]ast.Type{
-		"i32": ast.NumberType{}, "i64": ast.NumberType{Width: 64, Signed: true},
-		"u8": ast.NumberType{Width: 8}, "u32": ast.NumberType{Width: 32}, "u64": ast.NumberType{Width: 64},
-		"usize": ast.NumberType{Width: ast.WidthPtr}, "f32": ast.FloatType{Width: 32}, "f64": ast.FloatType{Width: 64},
-		"boolean": ast.BoolType{}, "char": ast.CharType{}, "string": ast.StringType{},
-	} {
+	for name, recv := range scalarToStringReceivers {
 		method, _ := builtinScalarMethod(name, "to_string")
 		c.info.FuncSigs[method] = &ast.FuncType{Params: []ast.Type{recv}, Result: ast.StringType{}}
 	}
@@ -3148,20 +3070,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	// Type declarations and consuming methods are complete.
 	c.handleFreeTypes = map[handleTypeKey]bool{}
 	c.checkValueTypes(prog)
-	c.computeResultBorrows(prog)
-	c.info.CallBorrows = c.callSiteBorrows
-	c.info.CallOwnedResult = func(call *ast.Call) bool { return c.callOwnResults[call] }
-	c.info.CallValueLoan = func(call *ast.Call) bool {
-		result, isValue := c.callValueResults[call]
-		return isValue && !c.callOwnResults[call] && !c.copyableCallResult(result)
-	}
-	c.info.DeclaredMethod = func(call *ast.Call) bool {
-		id, ok := call.Callee.(*ast.Ident)
-		return ok && call.Method != nil && c.resultAnalysed[id.Name]
-	}
 	c.info.TypeHoldsNoHandle = c.holdsNoHandle
-	c.info.CallScopedFresh = c.scopedCallFresh
-	c.info.StructLitOwned = c.structLitOwned
 
 	c.rewriteAssocConstReads(prog)
 	c.checkConsts(prog)
@@ -4088,7 +3997,6 @@ func (c *checker) checkDynMethodCall(n *ast.Call, fa *ast.FieldAccess, dt ast.Dy
 	}
 	n.Method = &ast.MethodCallSite{Field: fa.Field, FieldPos: fa.FieldPos, Receiver: dt, OwnerTrait: ownerTrait}
 	n.DynTrait = ownerTrait
-	c.recordOwnedResult(n, tm.ResultOwn)
 	return ast.SubstSelf(tm.Result, dt)
 }
 
@@ -4214,12 +4122,20 @@ func deriveHint(tn, derive, trait string) string {
 	return fmt.Sprintf("add %s in module `%s`, which declares it and needs %s there%s", routes, mod, cmpImport, orphan)
 }
 
+// derivableTraits are the traits that @derive accepts, in the order that E021
+// names them.
+var derivableTraits = []string{"Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "CLayout"}
+
 func deriveKind(name string) string {
-	switch simple := SimpleTraitName(name); simple {
-	case "Eq", "Display", "Ord", "Hash", "Json", "FromJson", "Default", "Debug", "CLayout":
+	if simple := SimpleTraitName(name); slices.Contains(derivableTraits, simple) {
 		return simple
 	}
 	return ""
+}
+
+func notDerivable(name string) string {
+	last := len(derivableTraits) - 1
+	return fmt.Sprintf("cannot @derive(%s): only %s, and %s are derivable", demangle(name), strings.Join(derivableTraits[:last], ", "), derivableTraits[last])
 }
 
 func hasStdJson(prog *ast.Program) bool {
@@ -4441,7 +4357,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			}
 			kind := deriveKind(dn)
 			if kind == "" {
-				c.errfCode(sd.P, "E021", "cannot @derive(%s): only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable", demangle(dn))
+				c.errfCode(sd.P, "E021", "%s", notDerivable(dn))
 				continue
 			}
 			labels := make([]string, len(sd.Fields))
@@ -4568,7 +4484,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				}
 				method = m
 			default:
-				c.errfCode(ed.P, "E021", "cannot @derive(%s): only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable", demangle(dn))
+				c.errfCode(ed.P, "E021", "%s", notDerivable(dn))
 				continue
 			}
 			method.SourceModule = ed.SourceModule
@@ -5920,21 +5836,32 @@ func (c *checker) typeImplementsDisplay(t ast.Type) bool {
 	return c.implementsNamed(t, "Display")
 }
 
+// scalarToStringReceivers holds each scalar type with a builtin `to_string`.
+var scalarToStringReceivers = map[string]ast.Type{
+	"i32": ast.NumberType{}, "i64": ast.NumberType{Width: 64, Signed: true},
+	"u8": ast.NumberType{Width: 8}, "u32": ast.NumberType{Width: 32}, "u64": ast.NumberType{Width: 64},
+	"usize": ast.NumberType{Width: ast.WidthPtr}, "f32": ast.FloatType{Width: 32}, "f64": ast.FloatType{Width: 64},
+	"boolean": ast.BoolType{}, "char": ast.CharType{}, "string": ast.StringType{},
+}
+
+// displayOwners maps a type to the type whose `to_string` shows it, as
+// display_owner in compiler/typeinfo.fern does.
+var displayOwners = map[string]string{"u16": "u32", "i16": "i32"}
+
 func builtinScalarMethod(typeName, name string) (string, bool) {
-	if name == "to_string" {
-		if typeName == "boolean" {
-			return "__method_boolean_to_string", true
-		}
-		switch typeName {
-		case "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "char", "string":
-			return "__primitive_" + typeName + "_to_string", true
-		case "u16":
-			return "__primitive_u32_to_string", true
-		case "i16":
-			return "__primitive_i32_to_string", true
-		}
+	if name != "to_string" {
+		return "", false
 	}
-	return "", false
+	if owner, ok := displayOwners[typeName]; ok {
+		typeName = owner
+	}
+	if _, ok := scalarToStringReceivers[typeName]; !ok {
+		return "", false
+	}
+	if typeName == "boolean" {
+		return "__method_boolean_to_string", true
+	}
+	return "__primitive_" + typeName + "_to_string", true
 }
 
 func isScalarBuiltinMethod(mangled string) bool {
@@ -6021,31 +5948,12 @@ type checker struct {
 
 	// sendFuncs holds, per function with a `send` parameter, which parameter
 	// slots are worker boundaries; sendParamNames holds their names.
-	sendFuncs           map[string][]bool
-	sendParamNames      map[string][]string
-	callbackResultCalls map[*ast.Call]bool
-	callbackValues      map[ast.Expr]bool
-	// localUseTypes has the type of each use of a local.
-	localUseTypes  map[*ast.Ident]ast.Type
-	resultBorrows  map[string]bool
-	resultAnalysed map[string]bool
-	// declaredMethods names the methods the program declares.
-	declaredMethods map[string]bool
-	// handleFreeResults names the functions whose result type cannot hold a handle.
-	handleFreeResults map[string]bool
-	handleFreeTypes   map[handleTypeKey]bool
+	sendFuncs       map[string][]bool
+	sendParamNames  map[string][]string
+	handleFreeTypes map[handleTypeKey]bool
 	// consumingTypes names the types with a method that consumes its
 	// receiver. Such a type is a user-defined handle.
-	consumingTypes   map[string]bool
-	callOwnResults   map[*ast.Call]bool
-	callValueCallees map[*ast.Call]bool
-	callValueResults map[*ast.Call]ast.Type
-	// onceCalls holds each call of a value of a `once` function type. The
-	// call consumes its callee.
-	onceCalls     map[*ast.Call]bool
-	callCopyTypes map[string]bool
-	// handleFreeArgs holds the name arguments whose type cannot hold a handle.
-	handleFreeArgs map[ast.Expr]bool
+	consumingTypes map[string]bool
 
 	shadowedGenericCalls map[*ast.Call]bool
 
@@ -8238,7 +8146,7 @@ func unifyIfArms(a, b ast.Type) ast.Type {
 	return nil
 }
 
-func (c *checker) maybeWrapForUnion(dst ast.Type, holder *ast.Expr, srcType ast.Type, s *scope) ast.Type {
+func (c *checker) maybeCoerceToDyn(dst ast.Type, holder *ast.Expr, srcType ast.Type, s *scope) ast.Type {
 	if holder == nil || *holder == nil {
 		return srcType
 	}
@@ -8264,7 +8172,7 @@ func (c *checker) maybeWrapForUnion(dst ast.Type, holder *ast.Expr, srcType ast.
 			out := make([]ast.Type, len(stup.Elems))
 			copy(out, stup.Elems)
 			for i := range tl.Elems {
-				out[i] = c.maybeWrapForUnion(dtup.Elems[i], &tl.Elems[i], stup.Elems[i], s)
+				out[i] = c.maybeCoerceToDyn(dtup.Elems[i], &tl.Elems[i], stup.Elems[i], s)
 			}
 			return ast.TupleType{Elems: out}
 		}
@@ -8304,67 +8212,7 @@ func (c *checker) maybeWrapForUnion(dst ast.Type, holder *ast.Expr, srcType ast.
 			}
 		}
 	}
-	if call, ok := (*holder).(*ast.Call); ok {
-		if id, idOk := call.Callee.(*ast.Ident); idOk {
-			slots, found := c.variantDynPayloadTypes(du, id.Name)
-			se, seOk := srcType.(ast.EnumType)
-			if found && seOk && len(slots) == len(call.Args) {
-				srcPayloads, _ := c.variantDynPayloadTypes(se, id.Name)
-				changed := false
-				for i := range call.Args {
-					if _, toUnion := slots[i].(ast.EnumType); !toUnion || i >= len(srcPayloads) {
-						continue
-					}
-					if _, fromStruct := srcPayloads[i].(ast.StructType); !fromStruct {
-						continue
-					}
-					arg := call.Args[i]
-					c.maybeWrapForUnion(slots[i], &call.Args[i], srcPayloads[i], s)
-					if call.Args[i] != arg {
-						changed = true
-					}
-				}
-				if changed {
-					return c.checkExpr(*holder, s)
-				}
-			}
-		}
-	}
-	ss, sok := srcType.(ast.StructType)
-	if !sok {
-		return srcType
-	}
-	ed, edOk := c.info.Enums[du.Name]
-	if !edOk || !ed.FromUnion {
-		return srcType
-	}
-	matched := false
-	for _, v := range ed.Variants {
-		if v.Name != ss.Name || len(v.Payloads) != 1 {
-			continue
-		}
-		ps, ok := v.Payloads[0].(ast.StructType)
-		if !ok || ps.Name != ss.Name {
-			continue
-		}
-		matched = true
-		break
-	}
-	if !matched {
-		return srcType
-	}
-	src := *holder
-	wrapped := &ast.Call{
-		P:      src.Pos(),
-		Callee: &ast.Ident{P: src.Pos(), Name: ss.Name},
-		Args:   []ast.Expr{src},
-	}
-	*holder = wrapped
-	saved := c.expectedType
-	c.expectedType = dst
-	t := c.checkExpr(wrapped, s)
-	c.expectedType = saved
-	return t
+	return srcType
 }
 
 func (c *checker) variantDynPayloadTypes(du ast.EnumType, variantName string) ([]ast.Type, bool) {
@@ -9306,19 +9154,19 @@ func (c *checker) needCoreMap(pos ast.Position) {
 	c.errfCode(pos, "E001", "Map operations require `import \"core/map\";`")
 }
 
-var retiredNames = map[string]string{
-	"string_from_bytes": "string_from_bytes_unchecked",
-}
+// retiredName is the name that replaces a retired builtin, and the note after it in the fix.
+type retiredName struct{ to, note string }
 
-var retiredHints = map[string]string{
-	"string_from_bytes": " inside an unsafe block (or `std/utf8.from_bytes`, which validates and returns `Result[string, Utf8Error]`)",
+var retiredNames = map[string]retiredName{
+	"string_from_bytes": {"string_from_bytes_unchecked", " inside an unsafe block (or `std/utf8.from_bytes`, which validates and returns `Result[string, Utf8Error]`)"},
 }
 
 func (c *checker) errIdent(n *ast.Ident, s *scope, format string, args ...any) {
 	cands := c.collectNames(s)
 	suggestion := diag.Suggest(n.Name, cands)
-	if r, ok := retiredNames[n.Name]; ok {
-		suggestion = r
+	retired, isRetired := retiredNames[n.Name]
+	if isRetired {
+		suggestion = retired.to
 	}
 	e := c.report(c.currentModule(), n.P, "E001", fmt.Sprintf(format, args...))
 	if e == nil {
@@ -9330,7 +9178,7 @@ func (c *checker) errIdent(n *ast.Ident, s *scope, format string, args ...any) {
 			Pos:         n.P,
 			Length:      len(n.Name),
 			Replacement: suggestion,
-			Title:       fmt.Sprintf("replace `%s` with `%s`%s", n.Name, suggestion, retiredHints[n.Name]),
+			Title:       fmt.Sprintf("replace `%s` with `%s`%s", n.Name, suggestion, retired.note),
 		}
 	}
 }
@@ -9595,7 +9443,7 @@ func (c *checker) calleeBinding(id *ast.Ident, s *scope) (ast.Type, bool) {
 // UnsafeBuiltinMethods names the built-in methods that are unsafe. Each
 // close_unchecked closes a handle through a borrow, so the caller must make
 // sure that no copy of the handle is used after it. compiler/checker.fern's
-// unsafe_builtin_methods holds the same set.
+// unsafe_builtin_methods holds the same set (TestUnsafeIntrinsicsMatchSelfHost).
 var UnsafeBuiltinMethods = []string{
 	"__method_Reader_close_unchecked",
 	"__method_Writer_close_unchecked",
@@ -10000,6 +9848,21 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 	return a, false
 }
 
+// callNeverReturns reports a call that never returns: one that resolved to
+// the builtin exit, or a direct call of a name noReturn holds that no local
+// takes.
+func (info *Info) callNeverReturns(e ast.Expr, noReturn map[string]bool) bool {
+	call, ok := e.(*ast.Call)
+	if !ok || info == nil {
+		return false
+	}
+	if info.IntrinsicCalls[call].Kind == IntrinsicExit {
+		return true
+	}
+	id, ok := call.Callee.(*ast.Ident)
+	return ok && !id.Builtin && !info.LocalCallees[call] && noReturn[id.Name]
+}
+
 func (c *checker) ownedExprDiverges(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.BlockExpr:
@@ -10060,7 +9923,7 @@ func (c *checker) checkBlockExpr(n *ast.BlockExpr, parent *scope) ast.Type {
 	return c.checkBlockExprAt(n, parent, nil)
 }
 
-// checkBlockExprAt checks a block whose value is expected to be of the union
+// checkBlockExprAt checks a block whose value is expected to be of the enum
 // type want; a nil want expects nothing of it.
 func (c *checker) checkBlockExprAt(n *ast.BlockExpr, parent *scope, want ast.Type) ast.Type {
 	if n.Unsafe {
@@ -10090,11 +9953,10 @@ func (c *checker) checkBlockExprAt(n *ast.BlockExpr, parent *scope, want ast.Typ
 	return c.checkExprAt(n.Tail, s, expected)
 }
 
-// checkArmAt checks a branch of a value `if` or `match` where want is
-// expected. A branch that yields a member of the union want names is wrapped
-// into its variant, so that the branches agree on the union.
+// checkArmAt checks a branch of a value `if` or `match` where the enum want
+// is expected. A payload that the branch gives a dyn slot of want boxes to it.
 func (c *checker) checkArmAt(holder *ast.Expr, s *scope, want ast.Type) ast.Type {
-	if _, isUnion := want.(ast.EnumType); !isUnion {
+	if _, isEnum := want.(ast.EnumType); !isEnum {
 		return c.checkExprAt(*holder, s, want)
 	}
 	if b, isBlock := (*holder).(*ast.BlockExpr); isBlock {
@@ -10104,7 +9966,7 @@ func (c *checker) checkArmAt(holder *ast.Expr, s *scope, want ast.Type) ast.Type
 		c.expectedType = saved
 		return t
 	}
-	return c.maybeWrapForUnion(want, holder, c.checkExprAt(*holder, s, want), s)
+	return c.maybeCoerceToDyn(want, holder, c.checkExprAt(*holder, s, want), s)
 }
 
 func (c *checker) stmtsDiverge(stmts []ast.Stmt) bool {
@@ -10494,7 +10356,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		c.elemHint = nil
 		c.settleNumeric(n.Value, want)
 		got = c.postSettleType(n.Value, got)
-		got = c.maybeWrapForUnion(want, &n.Value, got, s)
+		got = c.maybeCoerceToDyn(want, &n.Value, got, s)
 		c.refineCallTypeArgsFromDest(n.Value, want)
 		if _, isLit := n.Value.(*ast.ArrayLit); isLit && isArrayViewLend(want, got) {
 			c.lendArrayAsView(&n.Value, want, got, false)
@@ -10596,7 +10458,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				c.lendArrayAsView(&n.Init, n.Type, got, false)
 				got = n.Type
 			}
-			got = c.maybeWrapForUnion(n.Type, &n.Init, got, s)
+			got = c.maybeCoerceToDyn(n.Type, &n.Init, got, s)
 			if got != nil && !c.assignable(n.Type, got) {
 				c.errfCode(n.P, "E003", "variable %q: expected %s, got %s%s", n.Name, n.Type, got, assignHint(n.Type, got))
 			}
@@ -11300,7 +11162,6 @@ func (c *checker) checkTuplePatVariantElem(pos ast.Position, el *ast.TuplePatEle
 		return
 	}
 	badQualifier := c.checkVariantQualifier(pos, el.VariantModule, ed)
-	el.VariantName = unionPatternName(ed, el.VariantName)
 	var variant *ast.EnumVariant
 	for j := range ed.Variants {
 		if ed.Variants[j].Name == el.VariantName {
@@ -11547,7 +11408,6 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 			continue
 		}
 		badQualifier := c.checkVariantQualifier(arm.P, arm.VariantModule, ed)
-		arm.VariantName = unionPatternName(ed, arm.VariantName)
 		varIdx := -1
 		var variant *ast.EnumVariant
 		for j := range ed.Variants {
@@ -12417,7 +12277,6 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 			continue
 		}
 		badQualifier := c.checkVariantQualifier(arm.P, arm.VariantModule, ed)
-		arm.VariantName = unionPatternName(ed, arm.VariantName)
 		varIdx := -1
 		var variant *ast.EnumVariant
 		for j := range ed.Variants {
@@ -12753,6 +12612,16 @@ func (c *checker) indexAsType(e ast.Expr, params map[string]bool, s *scope) (ast
 			return nil, false
 		}
 		return ast.StructType{Name: st.Name, Args: append(st.Args, arg)}, true
+	case *ast.TupleLit:
+		elems := make([]ast.Type, len(x.Elems))
+		for i, el := range x.Elems {
+			t, ok := c.indexAsType(el, params, s)
+			if !ok {
+				return nil, false
+			}
+			elems[i] = t
+		}
+		return ast.TupleType{Elems: elems}, len(elems) > 1
 	}
 	return nil, false
 }
@@ -12988,7 +12857,7 @@ func (c *checker) constType(cd *ast.ConstDecl) ast.Type {
 	if cd.Type != nil {
 		c.settleNumeric(cd.Value, cd.Type)
 		t = c.postSettleType(cd.Value, t)
-		t = c.maybeWrapForUnion(cd.Type, &cd.Value, t, s)
+		t = c.maybeCoerceToDyn(cd.Type, &cd.Value, t, s)
 		if t != nil && !c.assignable(cd.Type, t) {
 			c.errfCode(cd.P, "E002", "const %s: expected %s, got %s%s", cd.Name, cd.Type, t, assignHint(cd.Type, t))
 		}
@@ -13034,39 +12903,6 @@ func (c *checker) checkExpr(e ast.Expr, s *scope) ast.Type {
 			c.info.ArrayFieldCopies[field] = true
 		} else {
 			delete(c.info.ArrayFieldCopies, field)
-		}
-	}
-	_, callbackValue := t.(*ast.FuncType)
-	_, genericValue := t.(ast.ParamType)
-	if id, ok := e.(*ast.Ident); ok && id.Local {
-		if c.localUseTypes == nil {
-			c.localUseTypes = map[*ast.Ident]ast.Type{}
-		}
-		c.localUseTypes[id] = t
-	}
-	if callbackValue || genericValue {
-		if c.callbackValues == nil {
-			c.callbackValues = map[ast.Expr]bool{}
-		}
-		c.callbackValues[e] = true
-	} else {
-		delete(c.callbackValues, e)
-	}
-	// A call returns its own reference to immutable data, even when the
-	// returned value shares storage with a borrowed input.
-	if call, ok := e.(*ast.Call); ok {
-		if c.copyableCallResult(t) {
-			c.recordOwnedResult(call, true)
-		}
-		_, callback := t.(*ast.FuncType)
-		_, generic := t.(ast.ParamType)
-		if callback || generic {
-			if c.callbackResultCalls == nil {
-				c.callbackResultCalls = map[*ast.Call]bool{}
-			}
-			c.callbackResultCalls[call] = true
-		} else {
-			delete(c.callbackResultCalls, call)
 		}
 	}
 	if sl, ok := e.(*ast.StructLit); ok && t != nil {
@@ -13221,7 +13057,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		c.stampStructTypeArgs(n.Inner, n.Target)
 		c.refineCallTypeArgsFromDest(n.Inner, n.Target)
-		inner = c.maybeWrapForUnion(n.Target, &n.Inner, inner, s)
+		inner = c.maybeCoerceToDyn(n.Target, &n.Inner, inner, s)
 		n.InnerType = inner
 		if c.assignable(n.Target, inner) {
 			return n.Target
@@ -13386,7 +13222,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if dt, ok := hint.(ast.DynTraitType); ok {
 			for i := range n.Elems {
 				t := checkElem(n.Elems[i])
-				t = c.maybeWrapForUnion(dt, &n.Elems[i], t, s)
+				t = c.maybeCoerceToDyn(dt, &n.Elems[i], t, s)
 				if t != nil && !c.assignable(dt, t) {
 					c.errfCode(n.Elems[i].Pos(), "E034",
 						"array element of type %s does not implement %s, so it cannot be a `%s`",
@@ -13405,7 +13241,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if eu, ok := hint.(ast.EnumType); ok {
 			for i := range n.Elems {
 				et := checkElem(n.Elems[i])
-				et = c.maybeWrapForUnion(eu, &n.Elems[i], et, s)
+				et = c.maybeCoerceToDyn(eu, &n.Elems[i], et, s)
 				if et != nil && !c.assignable(eu, et) {
 					c.errfCode(n.Elems[i].Pos(), "E034", "array element: expected %s, got %s", eu, et)
 				}
@@ -13688,7 +13524,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				c.cellElemError(n.Args[0].Pos(), at)
 				n.TypeArgs = []ast.Type{at}
-				c.recordOwnedResult(n, c.copyableCallResult(at))
 				return ast.StructType{Name: "Cell", Args: []ast.Type{at}}
 			}
 		}
@@ -13705,7 +13540,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							return nil
 						}
 						if found && tm.Assoc {
-							c.recordOwnedResult(n, tm.ResultOwn)
 							if !c.assocConstReadOK(n, tid.Name, fa.Field, tm.Const) {
 								return nil
 							}
@@ -13738,9 +13572,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if n.Method != nil && n.Method.Assoc && n.Method.OwnerTrait != "" {
 							prefer = []string{n.Method.OwnerTrait}
 						}
-						if mangled, _, tied, ok := c.info.ResolveMethodFrom(c.currentModule(), tid.Name, fa.Field, prefer); ok {
+						owner := tid.Name
+						if owner == "str" {
+							owner = "string"
+						}
+						if mangled, _, tied, ok := c.info.ResolveMethodFrom(c.currentModule(), owner, fa.Field, prefer); ok {
 							if len(tied) > 0 {
-								c.errAmbiguousMethod(fa.FieldPos, tid.Name, fa.Field, c.info.methodCands(tid.Name, fa.Field, tied))
+								c.errAmbiguousMethod(fa.FieldPos, tid.Name, fa.Field, c.info.methodCands(owner, fa.Field, tied))
 							}
 							if strings.HasPrefix(mangled, "__assoc_") {
 								if !c.assocConstReadOK(n, tid.Name, fa.Field, c.info.AssocConsts[mangled]) {
@@ -14219,43 +14057,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				calleeOwnFlags = c.info.OwnFuncs[cid.Name]
 			}
 		}
-		if calleeIsValue {
-			if c.callValueCallees == nil {
-				c.callValueCallees = map[*ast.Call]bool{}
-			}
-			c.callValueCallees[n] = true
-		} else {
-			delete(c.callValueCallees, n)
-		}
-		if calleeIsValue && ft != nil && ft.Result != nil {
-			if c.callValueResults == nil {
-				c.callValueResults = map[*ast.Call]ast.Type{}
-			}
-			c.callValueResults[n] = ft.Result
-		} else {
-			delete(c.callValueResults, n)
-		}
 		if len(calleeOwnFlags) == 0 && ft != nil {
 			calleeOwnFlags = ft.ParamOwn
-		}
-		if ft != nil && ft.Once && calleeIsValue {
-			if c.onceCalls == nil {
-				c.onceCalls = map[*ast.Call]bool{}
-			}
-			c.onceCalls[n] = true
-			if c.holdsNoHandle(ft) {
-				if c.handleFreeArgs == nil {
-					c.handleFreeArgs = map[ast.Expr]bool{}
-				}
-				c.handleFreeArgs[n.Callee] = true
-			}
-		}
-		if ft != nil {
-			c.recordOwnedResult(n, ft.ResultOwn)
-			if c.callbackValues == nil {
-				c.callbackValues = map[ast.Expr]bool{}
-			}
-			c.callbackValues[n.Callee] = true
 		}
 		type deferredEmptyArg struct {
 			i        int
@@ -14312,12 +14115,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.expectedType = nil
 			}
 			c.elemHint = nil
-			if _, isName := n.Args[i].(*ast.Ident); isName && at != nil && c.holdsNoHandle(at) {
-				if c.handleFreeArgs == nil {
-					c.handleFreeArgs = map[ast.Expr]bool{}
-				}
-				c.handleFreeArgs[n.Args[i]] = true
-			}
 			if i < len(ft.Params) && at != nil {
 				expected := ft.Params[i]
 				if sub != nil {
@@ -14340,7 +14137,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.settleNumeric(n.Args[i], expected)
 					at = c.postSettleType(n.Args[i], at)
 				}
-				at = c.maybeWrapForUnion(expected, &n.Args[i], at, s)
+				at = c.maybeCoerceToDyn(expected, &n.Args[i], at, s)
 				if sends := c.sendFuncs[calleeName]; !calleeIsValue && i < len(sends) && sends[i] {
 					c.guardSendArg(n.Args[i], c.sendParamNames[calleeName][i], at, s)
 				}
@@ -14877,7 +14674,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if lt != nil {
 			c.settleNumeric(n.Value, lt)
 			rt = c.postSettleType(n.Value, rt)
-			rt = c.maybeWrapForUnion(lt, &n.Value, rt, s)
+			rt = c.maybeCoerceToDyn(lt, &n.Value, rt, s)
 			c.stampStructTypeArgs(n.Value, lt)
 			c.refineCallTypeArgsFromDest(n.Value, lt)
 		}
@@ -15112,7 +14909,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		seeded := map[string]bool{}
 		if len(sd.TypeParams) > 0 {
 			sub = make(map[string]ast.Type, len(sd.TypeParams))
-			if et, ok := c.memberExpected(c.expectedType, sd.Name).(ast.StructType); ok && et.Name == sd.Name && len(et.Args) == len(sd.TypeParams) {
+			if et, ok := c.expectedType.(ast.StructType); ok && et.Name == sd.Name && len(et.Args) == len(sd.TypeParams) {
 				seedScope := c.typeParamsInScope()
 				for i, tp := range sd.TypeParams {
 					if _, escaped := paramTypeNotIn(et.Args[i], seedScope); escaped {
@@ -15189,7 +14986,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.lendArrayAsView(&n.Fields[i].Value, fieldExpected, vt, false)
 				vt = fieldExpected
 			}
-			vt = c.maybeWrapForUnion(expected, &n.Fields[i].Value, vt, s)
+			vt = c.maybeCoerceToDyn(expected, &n.Fields[i].Value, vt, s)
 			dynFieldOK := false
 			if _, ok := fieldExpected.(ast.DynTraitType); ok {
 				dynFieldOK = c.assignable(fieldExpected, vt)
@@ -15433,33 +15230,6 @@ func isRuntimeGenericStruct(name string) bool {
 	return name == "Map" || name == "Cell"
 }
 
-// memberExpected is the type a struct literal of name takes from an expected
-// enum instance with a variant that wraps that struct: P[string] for
-// `P { ... }` where a U[string] is expected and `type U[T] = P[T] | Q`.
-func (c *checker) memberExpected(expected ast.Type, name string) ast.Type {
-	et, ok := expected.(ast.EnumType)
-	if !ok {
-		return expected
-	}
-	ed := c.info.Enums[et.Name]
-	if ed == nil || len(ed.TypeParams) != len(et.Args) {
-		return expected
-	}
-	for _, v := range ed.Variants {
-		if v.Name != name || len(v.Payloads) != 1 {
-			continue
-		}
-		if st, ok := v.Payloads[0].(ast.StructType); ok && st.Name == name {
-			sub := make(map[string]ast.Type, len(et.Args))
-			for i, p := range ed.TypeParams {
-				sub[p] = et.Args[i]
-			}
-			return substituteType(st, sub)
-		}
-	}
-	return expected
-}
-
 func (c *checker) stampStructTypeArgs(e ast.Expr, dst ast.Type) {
 	dStruct, ok := dst.(ast.StructType)
 	if !ok || len(dStruct.Args) == 0 {
@@ -15515,13 +15285,16 @@ func (c *checker) refineCallTypeArgsFromDest(e ast.Expr, dst ast.Type) {
 	}
 }
 
-func isPrimitiveTypeName(name string) bool {
-	switch name {
-	case "i32", "i64", "u8", "u16", "i16", "u32", "u64", "usize", "f32", "f64", "f64x2", "f32x4", "string", "boolean", "char":
-		return true
-	}
-	return false
+// primitiveTypeNames are the names of the builtin types, as
+// is_primitive_type_name in compiler/typeinfo.fern names them.
+var primitiveTypeNames = map[string]bool{
+	"i32": true, "i64": true, "u8": true, "u16": true, "i16": true, "u32": true, "u64": true, "usize": true,
+	"f32": true, "f64": true, "f64x2": true, "f32x4": true,
+	"u8x16": true, "i8x16": true, "u16x8": true, "i16x8": true, "u32x4": true, "i32x4": true, "u64x2": true, "i64x2": true,
+	"boolean": true, "bool": true, "string": true, "str": true, "char": true, "void": true,
 }
+
+func isPrimitiveTypeName(name string) bool { return primitiveTypeNames[name] }
 
 func (c *checker) refineSingleCallTypeArgs(call *ast.Call, dst ast.Type) {
 	id, ok := call.Callee.(*ast.Ident)
@@ -17551,28 +17324,6 @@ func isBareNumericLiteral(e ast.Expr) bool {
 		return x.Op == "-" && isBareNumericLiteral(x.Operand)
 	}
 	return false
-}
-
-// A union member uses its struct's qualified name. If the loader also saw
-// a declared enum variant with the same spelling, the scrutinee resolves it.
-func unionPatternName(ed *ast.EnumDecl, name string) string {
-	i := strings.Index(ed.Name, "__")
-	if i <= 0 || ed.SourceModule == "" {
-		return name
-	}
-	qualified := ed.Name[:i+2] + name
-	resolved := name
-	for _, v := range ed.Variants {
-		if v.Name == name {
-			return name
-		}
-		if v.Name == qualified && len(v.Payloads) == 1 {
-			if member, ok := v.Payloads[0].(ast.StructType); ok && member.Name == v.Name {
-				resolved = v.Name
-			}
-		}
-	}
-	return resolved
 }
 
 func (c *checker) checkVariantQualifier(p ast.Position, qualifier string, ed *ast.EnumDecl) bool {

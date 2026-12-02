@@ -76,10 +76,15 @@ function offset(image: Image, x: i32, y: i32): Result[i32, ImageError] {
   return match (row +? col) { Some(n) => Ok(n), None => Err(Overflow) };
 }
 
+// Read the pixel at byte offset at of storage that the caller has validated.
+pub function packed_pixel(data: u8[], at: i32, channels: i32): Pixel {
+  let alpha: u8 = if (channels == 4) { data[at + 3] } else { 255 };
+  return Pixel { r: data[at], g: data[at + 1], b: data[at + 2], a: alpha };
+}
+
 pub function read_pixel(image: Image, x: i32, y: i32): Result[Pixel, ImageError] {
   let i = offset(image, x, y)?;
-  let alpha: u8 = if (channels(image.layout.format) == 4) { image.data[i + 3] } else { 255 };
-  return Ok(Pixel { r: image.data[i], g: image.data[i + 1], b: image.data[i + 2], a: alpha });
+  return Ok(packed_pixel(image.data, i, channels(image.layout.format)));
 }
 
 pub function write_pixel(image: Image, x: i32, y: i32, pixel: Pixel): Result[Image, ImageError] {
@@ -88,9 +93,10 @@ pub function write_pixel(image: Image, x: i32, y: i32, pixel: Pixel): Result[Ima
   if (n == 3 && pixel.a != 255) {
     return Err(Alpha);
   }
-  let data = image.data.with(i, pixel.r).with(i + 1, pixel.g).with(i + 2, pixel.b);
+  let Image { layout, data } = image;
+  data = data.with(i, pixel.r).with(i + 1, pixel.g).with(i + 2, pixel.b);
   if (n == 4) {
     data = data.with(i + 3, pixel.a);
   }
-  return Ok(Image { ...image, data: data });
+  return Ok(Image { layout: layout, data: data });
 }

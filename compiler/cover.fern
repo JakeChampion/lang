@@ -94,7 +94,7 @@ function number_site(e: ast.Expr, t: util.NameIndex): ast.Expr {
     return e;
   }
   let n: ast.Expr = astbuild.e_number(util.i32_to_string(t.find(key)), "", false);
-  return ast.ExprCall { callee: ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false }, args: [n], line: 0, col: 0, type_args: [], ty: "" };
+  return ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false }), args: [n], line: 0, col: 0, type_args: [], ty: "" });
 }
 
 function file_of(c: Ctx, line: i32): string {
@@ -114,8 +114,8 @@ function branch_key(c: Ctx, line: i32, col: i32, edge: string): string {
 }
 
 function hit(key: string): ast.Expr {
-  let k: ast.Expr = ast.ExprString { value: key, line: 0, col: 0 };
-  return ast.ExprCall { callee: ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false }, args: [k], line: 0, col: 0, type_args: [], ty: "" };
+  let k: ast.Expr = ast.ExprString(ast.ExprString { value: key, line: 0, col: 0 });
+  return ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_hit", line: 0, col: 0, ty: "", builtin: false }), args: [k], line: 0, col: 0, type_args: [], ty: "" });
 }
 
 function hit_stmt(key: string): ast.Stmt {
@@ -128,7 +128,7 @@ function and(a: ast.Expr, b: ast.Expr): ast.Expr {
 
 function report_stmt(): ast.Stmt {
   let none: ast.Expr[] = [];
-  return ast.StmtExpr(ast.StmtExpr { value: ast.ExprCall { callee: ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false }, args: none, line: 0, col: 0, type_args: [], ty: "" }, line: 0, op: "" });
+  return ast.StmtExpr(ast.StmtExpr { value: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false }), args: none, line: 0, col: 0, type_args: [], ty: "" }), line: 0, op: "" });
 }
 
 function cover_stmts(stmts: ast.Stmt[], c: Ctx, exprs: boolean): ast.Stmt[] {
@@ -317,7 +317,7 @@ function cover_node(e: ast.Expr, c: Ctx): ast.Expr {
       if (lm.origin == parser.ORIGIN_MATCH_EXPR || lm.origin == parser.ORIGIN_IF_EXPR) {
         return cover_value_lambda(lm, c);
       }
-      return ast.ExprLambda { ...lm, body: cover_stmts(lm.body, c, false) };
+      return ast.ExprLambda(ast.ExprLambda { ...lm, body: cover_stmts(lm.body, c, false) });
     },
     _ => {
       return e;
@@ -341,8 +341,8 @@ function cover_value_lambda(lm: ast.ExprLambda, c: Ctx): ast.Expr {
       last = 0;
     }
   }
-  let inner: ast.Expr = ast.ExprCall { callee: ast.ExprLambda { ...lm, body: body }, args: [], line: 0, col: 0, type_args: [], ty: "" };
-  return ast.ExprLambda { ...lm, origin: parser.ORIGIN_BLOCK, body: prefix.append(astbuild.s_return(inner)) };
+  let inner: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: body }), args: [], line: 0, col: 0, type_args: [], ty: "" });
+  return ast.ExprLambda(ast.ExprLambda { ...lm, origin: ast.ORIGIN_BLOCK, body: prefix.append(astbuild.s_return(inner)) });
 }
 
 function helper_module(keys: string[], ret: string): parser.Module {
@@ -356,7 +356,7 @@ function helper_module(keys: string[], ret: string): parser.Module {
   for key in keys {
     names = names.append(key + "\n");
   }
-  let values: ast.Expr[] = [astbuild.e_number(util.i32_to_string(keys.len()), "", false), ast.ExprString { value: util.str_join_chunks(names), line: 0, col: 0 }];
+  let values: ast.Expr[] = [astbuild.e_number(util.i32_to_string(keys.len()), "", false), ast.ExprString(ast.ExprString { value: util.str_join_chunks(names), line: 0, col: 0 })];
   let mod = rtmodule.template(roots, ["__FERN_COVER_COUNT", "__FERN_COVER_NAMES"], values);
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {

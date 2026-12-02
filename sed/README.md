@@ -134,6 +134,18 @@ Under the `I` flag, the port matches in the two steps of GNU sed:
 The escaped bytes and the names of classes keep their case in the regex.
 Thus `\q` matches nothing, and `[Z-a]` is an invalid range.
 
+Under `I`, glibc keeps the state of mbrtowc after a character that the end
+of the text cuts. The next bytes can complete that character. A cut
+character of 5 bytes has 3 bytes left, and one of 6 bytes has 4 bytes
+left. It reads its second and third bytes again as its last 2 bytes. Thus
+`s/[^q]/[&]/Ig` changes the line F8 88 80 to F8, `[`, 88 80, `]`.
+
+The first byte of the cut character starts no character. The dfa does not
+read the joined character, so a period that takes it needs the dfa step.
+Each search starts with a new state, so a search that starts after the
+first byte does not join the bytes. The darwin targets do not read
+characters of 5 or 6 bytes, and they do not join bytes.
+
 The two steps disagree only for some characters and ranges. In a UTF-8
 locale, the counterparts leave out U+1C80 to U+1C88. Thus `s/т/X/I` changes
 `ᲄ т` to `X т`, but it does not change `ᲄ`. In the C locale, the dfa reads
@@ -266,9 +278,28 @@ instructions. The port now reuses one translation buffer across lines and
 translation took 25.0 million x86-64 instructions, down from 27.4 million.
 The pattern space receives an independent byte array after each translation.
 
-Thus the port spends more on each line before the script runs: about 400
-instructions for `d`. Half of that is the copy of the line into the
-pattern space, with its allocation and its release.
+Thus the port spends more on each line before the script runs. On 10 MB of
+input with 240,534 lines, 2026-12-02, GNU sed runs 80.5 million instructions
+for `d` and the port 85.4 million: about 335 and 355 for each line. The copy
+of the line into the pattern space, with its allocation and its release, is
+about 105 of the 355. The dispatch on the command letter tests each letter in
+turn (#17115). The compiler no longer counts the program for each command,
+which took the port from 91.4 million instructions.
+
+The table above is for the C locale. In a UTF-8 locale a shorthand, a
+period or a bracket reads one character through more than one byte node.
+The table below is the CPU time on the same input with `LC_ALL=C.UTF-8`,
+2026-12-02.
+
+| Script | GNU sed 4.9 | Fern sed |
+|---|--:|--:|
+| `s/\(fox\) \(\w*\)/\2 \1/g` | 0.950 s | 1.052 s |
+| `s/\(o\w\)\+/<\1>/g` | 3.308 s | 12.082 s |
+
+The first script found its groups with the thread matcher, and took
+11.0 s. The backtracking walk now takes a character node in a repetition,
+as it takes a class. A repeated group still needs the thread matcher. For
+each byte, that matcher follows each branch of the byte nodes of `\w`.
 
 The regex `[0-9]x\|q[a-z]*z` has no literal string at the start of a match.
 The port now finds each byte that can start a match with `__scan_masks`.

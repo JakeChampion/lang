@@ -178,7 +178,7 @@ func TestSelfHostMethodWalkOfAKeptChainBorrows(t *testing.T) {
 const borrowedHoldingWalkProg = `struct Num { n: i32 }
 struct Text { s: string }
 struct Clo { s: Scope }
-type Val = Num | Text | Clo;
+enum Val { Num(Num), Text(Text), Clo(Clo) }
 
 struct Scope { outer: Option[Scope], names: string[], values: Val[] }
 
@@ -190,7 +190,7 @@ struct Scope { outer: Option[Scope], names: string[], values: Val[] }
     }
     i -= 1;
   }
-  return match (e.outer) { Some(parent) => parent.lookup(name), None => Num { n: 0 } };
+  return match (e.outer) { Some(parent) => parent.lookup(name), None => Num(Num { n: 0 }) };
 }
 
 function num(v: Val): i32 {
@@ -205,8 +205,8 @@ function num(v: Val): i32 {
 }
 
 function main(): i32 {
-  let g = Scope { outer: None, names: ["a", "b"], values: [Num { n: 1 }, Num { n: 2 }] };
-  let f = Scope { outer: Some(g), names: ["c"], values: [Num { n: 4 }] };
+  let g = Scope { outer: None, names: ["a", "b"], values: [Num(Num { n: 1 }), Num(Num { n: 2 })] };
+  let f = Scope { outer: Some(g), names: ["c"], values: [Num(Num { n: 4 })] };
   let sum = 0;
   for round in 0..3 {
     sum += probe(f, "a") + probe(f, "b");
@@ -224,6 +224,197 @@ func TestSelfHostMethodWalkWithAHoldingResultBorrows(t *testing.T) {
 		"arm64-linux":  regexp.MustCompile(`(?m)bl __fn___sem_(release|drop)_|bl __fn___fern_box_dec`),
 	}
 	checkMethodWalkBorrows(t, borrowedHoldingWalkProg, "borrowed-holding-walk", counts, 3*(1+2+4+4))
+}
+
+// lookup is spliced into read. Its last arm builds a V before read takes the
+// result apart, and read keeps the scope that slot_named walks.
+const borrowedRebuildingWalkProg = `enum V { VI(i32), VS(string) }
+
+struct E { outer: Option[E], names: string[], values: V[] }
+
+function (e: E) slot_named(name: string): V {
+  let i = e.names.len() - 1;
+  while (i >= 0) {
+    if (e.names[i] == name) {
+      return e.values[i];
+    }
+    i -= 1;
+  }
+  return match (e.outer) { Some(parent) => parent.slot_named(name), None => VS("undefined: " + name) };
+}
+
+function (e: E) lookup(name: string): V {
+  return e.slot_named(name);
+}
+
+@noinline function read(e: E, name: string): i32 {
+  return match (e.lookup(name)) { VI(n) => n, VS(_) => 100 };
+}
+
+function main(): i32 {
+  let g = E { outer: None, names: ["a"], values: [VI(1)] };
+  let f = E { outer: Some(g), names: ["b", "c"], values: [VI(2), VI(4)] };
+  let sum = 0;
+  for round in 0..3 {
+    sum += read(f, "a") + read(f, "c") + read(f, "none");
+  }
+  return sum - 300;
+}
+`
+
+// A take-apart supplies a construction only when the construction can run
+// after it (ownership.reusable). A parameter is owned for an eager slot only
+// while no caller keeps it (ownership.owned_root). So read and the walk borrow
+// the scope that each caller keeps.
+func TestSelfHostRebuildingWalkOfAKeptChainBorrows(t *testing.T) {
+	counts := map[string]*regexp.Regexp{
+		"x86-64-linux": regexp.MustCompile(`call __fn___sem_(release|drop)_E\.`),
+		"arm64-linux":  regexp.MustCompile(`bl __fn___sem_(release|drop)_E\.`),
+	}
+	h := selfHostCLIForHost(t)
+	cli := buildSelfHostCLI(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "walk.fern")
+	if err := os.WriteFile(src, []byte(borrowedRebuildingWalkProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		asm, err := os.ReadFile(cli.emit(t, src, target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(asm)
+		for _, fn := range []string{"read", "E__slot_named"} {
+			at := strings.Index(text, "\n__fn_"+fn+".r:\n")
+			if at < 0 {
+				t.Fatalf("%s: no %s in the listing", target, fn)
+			}
+			body := text[at:]
+			if end := strings.Index(body, ".cfi_endproc"); end >= 0 {
+				body = body[:end]
+			}
+			if m := counts[target].FindString(body); m != "" {
+				t.Errorf("%s: %s releases the scope that its caller keeps (%q):\n%s", target, fn, strings.TrimSpace(m), body)
+			}
+		}
+	}
+	// Each round reads a (1), c (4) and none (100).
+	const want = 3*(1+4+100) - 300
+	for _, tg := range h.targets {
+		bin := filepath.Join(dir, tg.target+".bin")
+		h.compileWith(t, tg, src, bin)
+		if _, got := h.runProduced(t, tg, bin); got != want {
+			t.Errorf("%s: exit %d, want %d", tg.target, got, want)
+		}
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		stderr, code := cli.exitOf(t, borrowedRebuildingWalkProg, target, "FERN_LEAKCHECK=1", "FERN_SANITIZE=1")
+		if code != want {
+			t.Fatalf("%s: exit %d, want %d\n%s", target, code, want, stderr)
+		}
+		allocs, frees, live := parseLeakcheck(t, "borrowed-rebuilding-walk", stderr)
+		if allocs != frees || live != 0 {
+			t.Errorf("%s: allocs=%d frees=%d live_bytes=%d, want a balanced census", target, allocs, frees, live)
+		}
+	}
+}
+
+// subst builds a part of its Sub into the result, and step hands a part of its
+// Prog to subst. script keeps the Prog for each command, and main keeps it for
+// each round, as sed keeps its program for each line.
+const keptPartsProg = `struct Sub { pat: u8[], rep: u8[] }
+struct Cmd { op: i32, sub: i32 }
+struct Prog { cmds: Cmd[], subs: Sub[] }
+struct Run { ps: u8[], n: i32 }
+
+@noinline function subst(p: Prog, own r: Run, s: Sub): Run {
+  if (r.ps.len() >= s.pat.len()) {
+    return Run { ...r, ps: s.rep, n: r.n + p.cmds.len() };
+  }
+  return r;
+}
+
+@noinline function step(p: Prog, own r: Run, cmd: Cmd): Run {
+  if (cmd.op == 2) {
+    return subst(p, r, p.subs[cmd.sub]);
+  }
+  return Run { ...r, n: r.n + cmd.op };
+}
+
+@noinline function script(p: Prog, own r0: Run): Run {
+  let r = r0;
+  for pc in 0..p.cmds.len() {
+    r = step(p, r, p.cmds[pc]);
+  }
+  return r;
+}
+
+function main(): i32 {
+  let p = Prog { cmds: [Cmd { op: 1, sub: 0 }, Cmd { op: 2, sub: 1 }], subs: [Sub { pat: [1u8], rep: [2u8] }, Sub { pat: [], rep: [3u8, 4u8] }] };
+  let r = Run { ps: [5u8], n: 0 };
+  for round in 0..5 {
+    r = script(p, r);
+  }
+  return r.n + r.ps.len();
+}
+`
+
+// A frame counts a parameter that it only reads a part of only while each
+// caller gives it a value that dies at the call (ownership.carry_out). Each
+// caller here keeps its Prog, so step and script borrow it, and subst borrows
+// its Sub: none of them releases one.
+func TestSelfHostPartOfAKeptParameterBorrows(t *testing.T) {
+	counts := map[string]*regexp.Regexp{
+		"x86-64-linux": regexp.MustCompile(`call __fn___sem_(release|drop)_(Prog|Sub)\.`),
+		"arm64-linux":  regexp.MustCompile(`bl __fn___sem_(release|drop)_(Prog|Sub)\.`),
+	}
+	h := selfHostCLIForHost(t)
+	cli := buildSelfHostCLI(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "parts.fern")
+	if err := os.WriteFile(src, []byte(keptPartsProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		asm, err := os.ReadFile(cli.emit(t, src, target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(asm)
+		for _, fn := range []string{"subst", "step", "script"} {
+			at := strings.Index(text, "\n__fn_"+fn+".r:\n")
+			if at < 0 {
+				t.Fatalf("%s: no %s in the listing", target, fn)
+			}
+			body := text[at:]
+			if end := strings.Index(body, ".cfi_endproc"); end >= 0 {
+				body = body[:end]
+			}
+			if m := counts[target].FindString(body); m != "" {
+				t.Errorf("%s: %s releases a parameter that its caller keeps (%q):\n%s", target, fn, strings.TrimSpace(m), body)
+			}
+		}
+	}
+	// Each round adds 1 for the first command and 2 for the substitution, and
+	// the last substitution leaves two bytes.
+	const want = 5*(1+2) + 2
+	for _, tg := range h.targets {
+		bin := filepath.Join(dir, tg.target+".bin")
+		h.compileWith(t, tg, src, bin)
+		if _, got := h.runProduced(t, tg, bin); got != want {
+			t.Errorf("%s: exit %d, want %d", tg.target, got, want)
+		}
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		stderr, code := cli.exitOf(t, keptPartsProg, target, "FERN_LEAKCHECK=1", "FERN_SANITIZE=1")
+		if code != want {
+			t.Fatalf("%s: exit %d, want %d\n%s", target, code, want, stderr)
+		}
+		allocs, frees, live := parseLeakcheck(t, "kept-parts", stderr)
+		if allocs != frees || live != 0 {
+			t.Errorf("%s: allocs=%d frees=%d live_bytes=%d, want a balanced census", target, allocs, frees, live)
+		}
+	}
 }
 
 // checkMethodWalkBorrows requires that Scope.lookup in prog has no match of

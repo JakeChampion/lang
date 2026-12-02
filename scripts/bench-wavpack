@@ -2,6 +2,7 @@
 """Compare native lossless WavPack decode with the pinned C reference."""
 
 import argparse
+from array import array
 import hashlib
 import json
 import math
@@ -9,6 +10,7 @@ import os
 from pathlib import Path
 import platform
 import random
+import re
 import resource
 import shutil
 import statistics
@@ -30,16 +32,19 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+CASE_SPECS = [
+    ("music2", 2, 24, False, 0),
+    ("music8", 8, 24, False, 0),
+    ("noise2", 2, 24, False, 0),
+    ("silence2", 2, 24, False, 0),
+    ("integer32", 2, 32, False, 0x40000000),
+    ("float2", 2, 32, True, 0x40000000),
+]
+
+
 def cases(frames):
     rng = random.Random(14779)
-    for name, channels, bits, floating, flags in [
-        ("music2", 2, 24, False, 0),
-        ("music8", 8, 24, False, 0),
-        ("noise2", 2, 24, False, 0),
-        ("silence2", 2, 24, False, 0),
-        ("integer32", 2, 32, False, 0x40000000),
-        ("float2", 2, 32, True, 0x40000000),
-    ]:
+    for name, channels, bits, floating, flags in CASE_SPECS:
         samples = []
         for frame in range(frames):
             for channel in range(channels):
@@ -75,6 +80,14 @@ def verify_output(row, count, checksum, case, implementation):
         raise ValueError(
             f"{case} {implementation} produced {row['samples']} samples with checksum "
             f"{row['checksum']}, expected {count} with checksum {checksum}"
+        )
+
+
+def verify_first_group(row, expected, case, implementation):
+    if row["first_group_frames"] != expected or not 0 < row["first_group_ns"] <= row["wall_ns"]:
+        raise ValueError(
+            f"{case} {implementation} reported {row['first_group_frames']} frames "
+            f"in {row['first_group_ns']} ns of {row['wall_ns']} ns, expected {expected} frames"
         )
 
 
@@ -141,12 +154,12 @@ def main():
     env = dict(os.environ)
     env.pop("FERN_PROFILE", None)
     env.pop("FERN_PROFILE_FILE", None)
-    selected = list(cases(args.frames))
+    selected = cases(args.frames)
     if args.cases:
-        unknown = set(args.cases) - {case[0] for case in selected}
+        unknown = set(args.cases) - {case[0] for case in CASE_SPECS}
         if unknown:
             parser.error("unknown cases: " + ", ".join(sorted(unknown)))
-        selected = [case for case in selected if case[0] in args.cases]
+        selected = (case for case in selected if case[0] in args.cases)
     sources = [
         ROOT / path
         for path in [
@@ -203,6 +216,12 @@ def main():
             process_cpu="whole child process user and system CPU time, including startup and teardown",
             limitations="one host; no physical Android latency, power or thermal measurements",
         )
+    else:
+        result["setup_ns"] = (
+            "Once per process after loading the encoded bytes and before warmup or PCM output allocation. "
+            "Fern inspects the stream and constructs its indexed reader. libwavpack opens its memory-backed "
+            "decoder context and reads channel and mode metadata. The two libraries perform different work here."
+        )
     result["cpu_model"] = next(
         (
             line.split(":", 1)[1].strip()
@@ -223,7 +242,8 @@ def main():
                 timeout=30,
             ).read()
         )
-        assert hashlib.sha256(header).hexdigest() == HEADER_SHA
+        if hashlib.sha256(header).hexdigest() != HEADER_SHA:
+            raise ValueError("WavPack reference header hash mismatch")
         (temp / "wavpack.h").write_bytes(header)
         binaries = {"fern": temp / "fern", "libwavpack": temp / "libwavpack"}
         subprocess.run(
@@ -280,7 +300,7 @@ def main():
                             target, "-o", str(profiled_fern), str(ROOT / "bench/audio/wavpack_decode.fern")],
                            check=True, env=dict(env, FERN_PROFILE="alloc"))
             result["profile_binary_sha256"] = {"fern": sha(profiled_fern), "libwavpack": sha(profiled_c)}
-            result["fresh_bytes"] = "New Fern runtime heap storage. The separate C profile counts successful external glibc malloc, calloc and realloc calls within the measured decode scope."
+            result["fresh_bytes"] = "New Fern runtime heap storage. The separate C profile records successful external glibc malloc, calloc and realloc calls and their requested bytes within the measured decode scope. Each realloc contributes its full requested size."
         decoder = temp / "verify"
         subprocess.run(
             [
@@ -302,9 +322,10 @@ def main():
         ).splitlines()[0]
         for name, channels, bits, floating, flags, samples in selected:
             path = temp / (name + ".wv")
-            path.write_bytes(
-                encode(samples, channels, bits, 48000, flags, 4096, floating)
-            )
+            encoded = encode(samples, channels, bits, 48000, flags, 4096, floating)
+            path.write_bytes(encoded)
+            # block_samples in the first WavPack block header counts frames per channel.
+            first_group_frames = struct.unpack_from("<I", encoded, 20)[0]
             reference = verify(path, samples, channels)
             pcm = temp / (name + ".s32le")
             subprocess.run(
@@ -313,8 +334,11 @@ def main():
                 capture_output=True,
                 env=env,
             )
-            expected = b"".join(struct.pack("<i", sample) for sample in samples)
-            assert pcm.read_bytes() == expected, (name, "independent PCM differs")
+            expected = array("i", samples)
+            if sys.byteorder != "little":
+                expected.byteswap()
+            if pcm.read_bytes() != expected.tobytes():
+                raise ValueError(f"{name}: independent PCM differs")
             checksum = 2166136261
             for _ in range(args.rounds):
                 for value in samples:
@@ -327,12 +351,14 @@ def main():
                     argument = "source" if args.source else str(args.rounds)
                     row = run([str(binaries[mode]), str(path), argument], env, process_cpu=args.source)
                     if args.source:
-                        assert 0 < row["first_group_ns"] <= row["wall_ns"]
+                        verify_first_group(row, first_group_frames, name, mode)
+                    elif row["setup_ns"] <= 0:
+                        raise ValueError(f"{name} {mode} recorded invalid decoder setup time")
                     verify_output(row, expected_count, checksum, name, mode)
-                    assert row["wall_ns"] > 0 and row["native_peak_rss_kb"] > 0
+                    if row["wall_ns"] <= 0 or row["native_peak_rss_kb"] <= 0:
+                        raise ValueError(f"{name} {mode} trial {trial + 1}: nonpositive wall time or peak RSS")
+                    row["pcm_frames_per_second"] = (row["samples"] // channels) * 1_000_000_000 / row["wall_ns"]
                     trials[mode].append(row)
-            if args.source:
-                assert len({row["first_group_frames"] for rows in trials.values() for row in rows}) == 1
             medians = {
                 mode: {
                     key: statistics.median(row[key] for row in rows) for key in rows[0]
@@ -359,6 +385,8 @@ def main():
                 "paired_ratios": ratios,
                 "median_paired_fern_over_c": statistics.median(ratios),
             }
+            if args.source:
+                result["cases"][name]["expected_first_group_frames"] = first_group_frames
             if args.allocation_profile:
                 c_row = run([str(profiled_c), str(path), argument], env)
                 verify_output(c_row, expected_count, checksum, name, "profiled C")
@@ -366,8 +394,13 @@ def main():
                                          capture_output=True, text=True, check=True, timeout=300)
                 measurements = fields(profile.stdout)
                 verify_output(measurements, expected_count, checksum, name, "profiled Fern")
+                if args.source:
+                    verify_first_group(c_row, first_group_frames, name, "profiled C")
+                    verify_first_group(measurements, first_group_frames, name, "profiled Fern")
                 header, *stacks = profile.stderr.splitlines()
-                assert header.startswith("# fern allocation profile samples="), header
+                match = re.fullmatch(r"# fern allocation profile samples=([0-9]+) dropped=[0-9]+ interval=64 weight=rounded-bytes", header)
+                if not match or int(match[1]) != len(stacks):
+                    raise ValueError(f"{name}: allocation profile header disagrees with {len(stacks)} stack records: {header}")
                 weights = {}
                 for line in stacks:
                     stack, weight = line.rsplit(" ", 1)
@@ -375,7 +408,9 @@ def main():
                     counts["samples"] += 1
                     counts["estimated_bytes"] += int(weight)
                 result["cases"][name]["allocation_profile"] = {
-                    "libwavpack_calls": c_row["allocs"], "fern_header": header, "fern_stacks": weights}
+                    "libwavpack_calls": c_row["allocs"],
+                    "libwavpack_requested_bytes": c_row["requested_bytes"],
+                    "fern_header": header, "fern_stacks": weights}
             if "baseline_fern" in trials:
                 paired = [
                     trials["fern"][i]["wall_ns"] / trials["baseline_fern"][i]["wall_ns"]

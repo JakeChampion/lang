@@ -85,11 +85,15 @@ function parsed(input: [u8], free: i32, maximum: i32): Result[Header, pcm.AudioE
 // Return the encoded frame length from its header, or zero when a free-format
 // frame needs lookahead. A known free extent excludes the four-byte padding slot.
 pub function frame_bytes(input: [u8], free: i32, maximum: i32): Result[i32, pcm.AudioError] {
+  let h = packet_header(input, free, maximum)?;
+  return Ok(h.bytes);
+}
+
+function packet_header(input: [u8], free: i32, maximum: i32): Result[Header, pcm.AudioError] {
   if (free < 0 || free % 4 != 0 || free > 1073741820) {
     return Err(pcm.Header);
   }
-  let h = parsed(input, free, maximum)?;
-  return Ok(h.bytes);
+  return parsed(input, free, maximum);
 }
 
 function header(input: [u8], free: i32, maximum: i32): Result[Header, pcm.AudioError] {
@@ -114,16 +118,14 @@ pub function (own state: Decoder) decode_packet_into(packet: [u8], own output: f
   if (packet[2] >> 4u8 == 0u8 && free == 0) {
     free = packet.len() - (packet[2] as i32 >> 1 & 1) * 4;
   }
-  let size = match (frame_bytes(packet, free, limits.max_input_bytes)) { Ok(n) => n, Err(e) => { return (state, Err(e)); } };
-  if (size < 4 + (if ((packet[1] & 1u8) == 0u8) { 2 } else { 0 }) || size != packet.len()) {
+  let h = match (packet_header(packet, free, limits.max_input_bytes)) { Ok(value) => value, Err(e) => { return (state, Err(e)); } };
+  if (h.bytes < 4 + (if (h.crc) { 2 } else { 0 }) || h.bytes != packet.len()) {
     return (state, Err(pcm.Header));
   }
-  let before = state.free;
-  let (next, result) = Decoder { ...state, free: free }.decode_frame_into(packet, output, limits);
-  if let Err(e) = result {
-    return (Decoder { ...next, free: before }, Err(e));
+  if let Err(e) = pcm.check_input(packet, limits) {
+    return (state, Err(e));
   }
-  return (next, result);
+  return decode_header_into(state, packet, h, output, limits);
 }
 
 function allocation(data: [u8], h: Header, own widths: u8[]): (u8[], Result[i32, pcm.AudioError]) {
@@ -240,6 +242,10 @@ pub function (own state: Decoder) decode_frame_into(input: [u8], own output: f32
     return (state, Err(e));
   }
   let h = match (header(input, state.free, limits.max_input_bytes)) { Ok(value) => value, Err(e) => { return (state, Err(e)); } };
+  return decode_header_into(state, input, h, output, limits);
+}
+
+function decode_header_into(own state: Decoder, input: [u8], h: Header, own output: f32[], limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
   let count = match (pcm.sample_count(384, h.channels, limits)) { Ok(value) => value, Err(e) => { return (state, Err(e)); } };
   if (output.len() < count) {
     return (state, Err(pcm.Buffer));
@@ -255,11 +261,8 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
   let frame = spectral.zeros(count);
   let samples: f32[] = [];
   let at = 0;
-  while (at < input.len()) {
-    let h = header(input[at:], state.free, limits.max_input_bytes)?;
-    if (h.channels != first.channels || h.rate != first.rate) {
-      return Err(pcm.Header);
-    }
+  let h = first;
+  while (true) {
     if (count > limits.max_samples - samples.len()) {
       return Err(pcm.Limit);
     }
@@ -271,6 +274,13 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
     }
     frame = decoded.samples;
     at += h.bytes;
+    if (at == input.len()) {
+      break;
+    }
+    h = header(input[at:], state.free, limits.max_input_bytes)?;
+    if (h.channels != first.channels || h.rate != first.rate) {
+      return Err(pcm.Header);
+    }
   }
   return Ok(Decoded { sample_rate: first.rate, channels: first.channels, samples: samples });
 }

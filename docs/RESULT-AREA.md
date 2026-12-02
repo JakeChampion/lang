@@ -48,6 +48,10 @@ deep. A nested record that the callee updates in place keeps its box: the
 update reuses the box, and a caller that keeps the record builds a new one.
 A return of a value that is not a construction makes no field fresh.
 
+A loop can carry a record to a return. That record is fresh when each value
+that reaches it through phis is a construction. A zero is also permitted:
+it fills a join on a path where the value is not used.
+
 A part is a scalar or a reference that is not a
 view and has no finalizer. A value with a view or a finalizer stays a box.
 A reference part is a string, an array, a record or an enum
@@ -59,18 +63,31 @@ An enum (step 2) has its tag as part 0, and the parts of the payload of each
 variant after it. Two variants share the words after the tag.
 
 The parts of a payload are the parts of a record, as above, or else the
-payload itself.
+payload itself. A tuple payload has its elements as parts, with each record
+of scalars replaced by its fields (`semscalarreturn.payload_layout`). It has
+parts only when the area can take apart one of its records. Thus
+`Result[(Pt, i32), E]` goes to an area, and `Result[(i32, i32), E]` does not.
+
+An `Option` of a scalar in such a tuple is two parts, its flag and its
+payload, when each return builds it fresh. The callee writes the flag with
+`variant_is` and the payload with `variant_get`. The caller builds the
+`Option` again on a branch on the flag (`sempair.branched_selects`). Then
+`semoption.split` takes the `Option` apart on both sides, and no box is made.
 
 A record with a nested record of parts goes to the area, also when it has
 four parts or less (`semscalarreturn.eligible`). The lanes keep the box of
 the nested record.
 
-The parts of a tuple are its elements, in order. The fields of a record of
-scalars replace that element when it passes the guards of
-`semscalarreturn.split_elements` (`semscalarreturn.area_tuple_parts`). Each
-return of the callee builds the record, and the callee holds no other value
-of its type. The lanes apply the same guards, but they take four parts at
-most.
+The parts of a tuple are its elements, in order. The fields of a record
+replace that element when each field is a part (`semscalarreturn.area_fields`)
+and the record passes the guards of `semscalarreturn.split_elements`
+(`semscalarreturn.area_tuple_parts`). Each return of the callee builds the
+record, and the callee holds no other value of its type. A string or an array
+field goes to the area with its count. The lanes apply the same guards, but
+they take only a record of scalars, and four parts at most.
+
+An enum element of a tuple is one part, a reference to its box. Thus
+`(Work, Result[Frame, E])` keeps the box of the `Result` (#18532).
 
 A tuple goes to the area when the area takes apart a record that the lanes
 leave as a box (`semscalarreturn.area_split`). `(Pt, Pt, i32)` and

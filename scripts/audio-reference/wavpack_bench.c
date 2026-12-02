@@ -11,19 +11,25 @@
 #ifdef WAVPACK_COUNT_ALLOCATIONS
 #include <stdatomic.h>
 static _Atomic uint64_t allocation_calls;
+static _Atomic uint64_t requested_bytes;
 extern void *__libc_malloc(size_t);
 extern void *__libc_calloc(size_t, size_t);
 extern void *__libc_realloc(void *, size_t);
 
-static void *count_call(void *result) {
-    if (result) atomic_fetch_add_explicit(&allocation_calls, 1, memory_order_relaxed);
+static void *count_call(void *result, size_t bytes) {
+    if (result) {
+        atomic_fetch_add_explicit(&allocation_calls, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&requested_bytes, bytes, memory_order_relaxed);
+    }
     return result;
 }
-void *malloc(size_t bytes) { return count_call(__libc_malloc(bytes)); }
-void *calloc(size_t count, size_t bytes) { return count_call(__libc_calloc(count, bytes)); }
-void *realloc(void *p, size_t bytes) { return count_call(__libc_realloc(p, bytes)); }
-#define START_COUNT() uint64_t initial_calls = atomic_load(&allocation_calls)
-#define REPORT_COUNT() printf("allocs=%llu\n", (unsigned long long)(atomic_load(&allocation_calls) - initial_calls))
+void *malloc(size_t bytes) { return count_call(__libc_malloc(bytes), bytes); }
+void *calloc(size_t count, size_t bytes) { return count_call(__libc_calloc(count, bytes), count * bytes); }
+void *realloc(void *p, size_t bytes) { return count_call(__libc_realloc(p, bytes), bytes); }
+#define START_COUNT() uint64_t initial_calls = atomic_load(&allocation_calls), initial_bytes = atomic_load(&requested_bytes)
+#define REPORT_COUNT() printf("allocs=%llu\nrequested_bytes=%llu\n", \
+    (unsigned long long)(atomic_load(&allocation_calls) - initial_calls), \
+    (unsigned long long)(atomic_load(&requested_bytes) - initial_bytes))
 #else
 #define START_COUNT() ((void)0)
 #define REPORT_COUNT() ((void)0)
@@ -99,14 +105,18 @@ static int playback(const char *path) {
     uint64_t samples = 0;
     uint32_t checksum = 2166136261u, frames;
     int64_t first = 0;
-    uint32_t first_frames = WavpackGetNumSamplesInFrame(context);
-    if (!first_frames || first_frames > 4096) {
+    uint32_t first_request = WavpackGetNumSamplesInFrame(context);
+    uint32_t first_frames = 0;
+    if (!first_request || first_request > 4096) {
         WavpackCloseFile(context);
         free(output);
         return 5;
     }
-    while ((frames = WavpackUnpackSamples(context, output, samples ? 4096 : first_frames)) != 0) {
-        if (!samples) first = nanoseconds() - start;
+    while ((frames = WavpackUnpackSamples(context, output, samples ? 4096 : first_request)) != 0) {
+        if (!samples) {
+            first = nanoseconds() - start;
+            first_frames = frames;
+        }
         uint32_t count = frames * (uint32_t)channels;
         for (uint32_t i = 0; i < count; ++i) checksum = (checksum ^ (uint32_t)output[i]) * 16777619u;
         samples += count;
@@ -136,10 +146,12 @@ int main(int argc, char **argv) {
     if (!data || fread(data, 1, (size_t)bytes, file) != (size_t)bytes || fclose(file)) return 2;
     Input input = { .data = data, .bytes = bytes, .at = 0 };
     char error[100];
+    int64_t setup_started = nanoseconds();
     WavpackContext *context = WavpackOpenFileInputEx64(&reader, &input, NULL, error, 0, 0);
     if (!context) { fprintf(stderr, "%s\n", error); return 3; }
     int channels = WavpackGetNumChannels(context);
     if (channels < 1 || channels > 8 || WavpackGetMode(context) & MODE_HYBRID) return 3;
+    int64_t setup_ns = nanoseconds() - setup_started;
     int32_t *output = malloc((size_t)4096 * (size_t)channels * sizeof(*output));
     uint32_t checksum; uint64_t samples;
     if (!output || !consume(context, output, channels, 4, &checksum, &samples)) return 4;
@@ -150,6 +162,7 @@ int main(int argc, char **argv) {
     REPORT_COUNT();
     uint64_t expected = (uint64_t)WavpackGetNumSamples64(context) * (uint64_t)channels * (uint64_t)rounds;
     if (samples != expected) return 6;
+    printf("setup_ns=%lld\n", (long long)setup_ns);
     printf("samples=%llu\nchecksum=%u\nwall_ns=%lld\nnative_peak_rss_kb=%ld\n",
         (unsigned long long)samples, checksum, (long long)elapsed, peak_rss());
     WavpackCloseFile(context); free(output); free(data); return 0;

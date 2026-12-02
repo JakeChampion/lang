@@ -243,30 +243,14 @@ pub function enforce(mod: parser.Module): Violation[] {
   return out;
 }
 
+// Pairs of an ambient builtin and the method of the platform bag that stands in for it.
+const BAG_METHODS: string[] = ["eprint", "log", "now_unix_ms", "now", "monotonic_ns", "instant", "env", "env", "config_get", "config", "random_i32", "next_i32", "sleep_ms", "sleep", "sleep_ns", "sleep", "stat", "stat"];
+
 pub function bag_method(builtin: string): string {
-  if (builtin == "eprint") {
-    return "log";
-  }
-  if (builtin == "now_unix_ms") {
-    return "now";
-  }
-  if (builtin == "monotonic_ns") {
-    return "instant";
-  }
-  if (builtin == "env") {
-    return "env";
-  }
-  if (builtin == "config_get") {
-    return "config";
-  }
-  if (builtin == "random_i32") {
-    return "next_i32";
-  }
-  if (builtin == "sleep_ms" || builtin == "sleep_ns") {
-    return "sleep";
-  }
-  if (builtin == "stat") {
-    return "stat";
+  for i in 0..BAG_METHODS.len() / 2 {
+    if (BAG_METHODS[2 * i] == builtin) {
+      return BAG_METHODS[2 * i + 1];
+    }
   }
   return "";
 }

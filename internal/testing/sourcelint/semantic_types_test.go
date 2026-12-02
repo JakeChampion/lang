@@ -39,7 +39,7 @@ func TestSelfHostSemanticTypeBoundary(t *testing.T) {
 		{"traits:string"}, {"resource:string", "borrowed:boolean"}, {"tag:i32"}, {"reason:string"}, {"name:string", "declared:boolean"}, {"param:string"}, {"kind:i32", "id:i32", "name:string", "ids:i32[]"}, {"name:string"}, {"tag:i32"},
 		{"value:string"},
 	}
-	if len(p.Structs) != len(wantNames) || len(p.Unions) != 0 || len(p.Enums) != 1 || p.Enums[0].Name != "Type" {
+	if len(p.Structs) != len(wantNames) || len(p.Enums) != 1 || p.Enums[0].Name != "Type" {
 		t.Fatal("semantic type declarations changed; audit all semantic consumers")
 	}
 	var variants []string

@@ -9,9 +9,17 @@
 # those runs, so the rows include the cost of the Go oracle. That cost is the
 # largest part of a case after a change to the oracle.
 aac 46
+aac_960 60
 aac_boundary 71
+# AAC coupling cases include a cold Go oracle run for all 384 seeded mutations.
+aac_cce 840
+aac_cce_shard1 899
+aac_cce_shard2 946
+aac_cce_shard3 1335
 aac_crc 110
 aac_kernel 51
+aac_pce 110
+aac_sbr 60
 aac_smoke 10
 aes 19
 aes_gcm 9
@@ -267,6 +275,7 @@ mp3_input_smoke 94
 mp3_seek 99
 mp3_seek_smoke 95
 mp4 53
+mp4_960 54
 mp4_alac 265
 mp4_alac_boundary 10
 mp4_alac_reader 122
@@ -360,7 +369,7 @@ shape 33
 shape_indic 61
 shape_script 36
 sim_fetch 31
-sim_fetch_h3 132
+sim_fetch_h3 1493
 sim_platform 34
 sim_worker 102
 skip_and_subsuites 12

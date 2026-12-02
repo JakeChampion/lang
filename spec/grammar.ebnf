@@ -30,7 +30,6 @@ AttrArg     = STRING | NUMBER | QualName ;
 Declaration = FuncDecl
             | StructDecl
             | EnumDecl
-            | TypeDecl
             | TraitDecl
             | ImplDecl
             | ConstDecl
@@ -99,12 +98,6 @@ VariantPayload
             = '(' [ Type { ',' Type } [ ',' ] ] ')'
             | '{' [ FieldDecl { FieldDecl } ] '}'
             ;
-
-# `type X = A | B;` is a union of two or more structs; there is no
-# single-type alias. A member names a struct: a primitive, an array or
-# an optional type is not a member.
-TypeDecl    = 'type' IDENT [ TypeParams ] '=' UnionMember '|' UnionMember { '|' UnionMember } ';' ;
-UnionMember = IDENT [ TypeArgs ] ;
 
 TraitDecl   = 'trait' IDENT [ TypeParams ] [ ':' Bounds ] '{' { TraitItem } '}' [ ';' ] ;
 TraitItem   = 'type' IDENT [ ':' Bounds ] ';'

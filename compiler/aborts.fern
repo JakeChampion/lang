@@ -42,6 +42,10 @@ pub function bus_error(): string {
   return "fern: bus error";
 }
 
+pub function tag_mismatch(): string {
+  return "fern: memory tag mismatch";
+}
+
 pub function fault_handler(): string {
   return "fern: could not install the fault handler";
 }

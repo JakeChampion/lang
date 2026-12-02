@@ -15,7 +15,10 @@ mkdir -p build
   tests/png_adam7_geometry_test.fern \
   tests/png_adam7_test.fern \
   tests/webp_simple_test.fern \
+  tests/webp_prefix_test.fern \
   tests/qoi_test.fern \
+  tests/service_request_test.fern \
+  tests/service_origin_test.fern \
   tests/png_grayscale_test.fern \
   tests/png_packed_test.fern \
   tests/png_palette_test.fern \
@@ -104,8 +107,12 @@ for cache_bytes in 0 12000; do
 done
 "$FERN" -check benchmarks/rss_probe.fern
 "$FERN" -target x86-64-linux -sanitize -o build/rss-probe benchmarks/rss_probe.fern
-for mode in unique shared retained eager eager-retained rows rows-retained tiles tiles-retained; do
-  ./build/rss-probe "$mode" 8
+for mode in unique shared retained eager eager-retained rows rows-retained rows-cancelled tiles tiles-retained png png-retained; do
+  ./build/rss-probe "$mode" 8 2>&1 | tee build/rss-probe.log
+  if ! grep -Eq '^leakcheck: allocs=([1-9][0-9]*) frees=\1 live_bytes=0$' build/rss-probe.log; then
+    echo "RSS probe $mode did not report a balanced heap" >&2
+    exit 1
+  fi
 done
 "$FERN" -check benchmarks/nearest_fusion.fern
 "$FERN" -target x86-64-linux -sanitize -o build/nearest-fusion benchmarks/nearest_fusion.fern

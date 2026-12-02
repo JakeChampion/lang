@@ -7,6 +7,8 @@
 #include <string.h>
 #include <time.h>
 
+const char *opus_get_version_string(void);
+
 typedef struct OpusEncoder OpusEncoder;
 typedef struct OpusDecoder OpusDecoder;
 OpusEncoder *opus_encoder_create(int32_t fs, int channels, int application, int *error);
@@ -82,6 +84,10 @@ static int64_t decode_all(const unsigned char *data, long size, int dump, int ra
 }
 
 int main(int argc, char **argv) {
+  if (argc == 2 && strcmp(argv[1], "--version") == 0) {
+    puts(opus_get_version_string());
+    return 0;
+  }
   if (argc != 6) return 2;
   long size = 0;
   unsigned char *input = slurp(argv[2], &size);

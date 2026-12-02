@@ -117,24 +117,24 @@ pub function step(own st: Stream): Stream {
 
 function receive(own st: Stream): Stream {
   let inbox = st.inbox;
+  let closed = false;
   for k in 0..16 {
     match (net.read_up_to(st.sock, MAX_FRAME)) {
       Ok(got) => {
         if (got.len() == 0) {
-          return Stream { ...st, lost: true };
+          closed = true;
+          break;
         }
         inbox = inbox.concat(got);
       },
       Err(e) => {
-        if (!e.eq(net.WouldBlock)) {
-          return Stream { ...st, lost: true };
-        }
+        closed = !e.eq(net.WouldBlock);
         break;
       }
     }
   }
   let (rest, out, bad) = frames(inbox);
-  return Stream { ...st, inbox: rest, frames: out, lost: bad };
+  return Stream { ...st, inbox: if (closed) { [] } else { rest }, frames: out, lost: bad || closed };
 }
 
 // The step of a stream that may not be there.

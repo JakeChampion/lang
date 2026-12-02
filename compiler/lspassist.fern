@@ -160,9 +160,7 @@ function members(v: checker.QueryView, toks: lspquery.Tok[], quals: flatten.Qual
     }
     for c in own_first(quals.own, recv.text) {
       if let Some(u) = checker.enum_sig(s, c) {
-        if (u.is_enum) {
-          return variant_items(s, u);
-        }
+        return variant_items(s, u);
       }
     }
   }

@@ -61,6 +61,9 @@ func pathchkCases(t *testing.T) []invocation {
 	}
 
 	return []invocation{
+		{name: "UTF-8 nonportable characters", args: []string{"-p", "abé", "a猫", "x🪴"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "UTF-8 filename after a space", args: []string{"--portability", "ab 猫"}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "incomplete and invalid UTF-8", args: []string{"-p", "ab\xe2\x82", "ab\xff"}, env: []string{"LC_ALL=C.UTF-8"}},
 		{name: "an existing file", args: []string{"file"}, dir: dir},
 		{name: "an existing directory", args: []string{"dir"}, dir: dir},
 		{name: "an existing path with a trailing slash", args: []string{"dir/"}, dir: dir},

@@ -41,6 +41,8 @@ func foldCases(t *testing.T) []invocation {
 	big := foldFile(t, dir, "big", strings.Repeat("0123456789abcdef\n", 20000))
 
 	cases := []invocation{
+		{name: "byte columns across reads", args: []string{"-b", "-w", "65535"}, stdin: strings.Repeat("x", 131072) + "\ny", env: []string{"LC_ALL=C"}},
+		{name: "byte columns reset between operands", args: []string{"-b", "-w", "7", nonl, nonl}, env: []string{"LC_ALL=C"}},
 		{name: "default width", args: []string{wide}},
 		{name: "width five", args: []string{"-w5", alpha}},
 		{name: "width one", args: []string{"-w1", alpha}},

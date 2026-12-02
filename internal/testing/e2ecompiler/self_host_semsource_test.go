@@ -339,13 +339,13 @@ function qualified_arm(s: Shape): i32 {
 }
 struct Leaf { n: i32 }
 struct Twig { xs: i32[] }
-type Node = Leaf | Twig;
+enum Node { Leaf(Leaf), Twig(Twig) }
 struct Nest { kid: Tree, n: i32 }
 struct Tip { n: i32 }
-type Tree = Nest | Tip;
+enum Tree { Nest(Nest), Tip(Tip) }
 function mk_node(n: i32): Node {
-    if (n == 0) { return Leaf { n: 7 }; }
-    return Twig { xs: [n, n + 1] };
+    if (n == 0) { return Leaf(Leaf { n: 7 }); }
+    return Twig(Twig { xs: [n, n + 1] });
 }
 function node_size(nd: Node): i32 {
     match (nd) {
@@ -460,15 +460,14 @@ function count_byte(s: string, b: u8): i32 {
     return n;
 }
 
-// A literal takes the destination's type, so a member widens to the union
-// the tuple or array declares rather than the literal being typed by its
-// elements and refused at the binding.
+// A variant in a tuple or array literal takes the sum type that the
+// destination declares.
 function leaf_pair(n: i32): (Node, i32) {
-    let p: (Node, i32) = (Leaf { n: n }, n);
+    let p: (Node, i32) = (Leaf(Leaf { n: n }), n);
     return p;
 }
 function leaves(n: i32): Node[] {
-    let xs: Node[] = [Leaf { n: n }, Twig { xs: [n] }];
+    let xs: Node[] = [Leaf(Leaf { n: n }), Twig(Twig { xs: [n] })];
     return xs;
 }
 
@@ -871,7 +870,7 @@ const semsourceInferFixture = `
 struct Arr { elem: Ty }
 struct Tup { elements: Ty[] }
 struct Nm { name: string }
-type Ty = Arr | Tup | Nm;
+enum Ty { Arr(Arr), Tup(Tup), Nm(Nm) }
 struct Holder { kept: Ty }
 function same(a: Ty, b: Ty): boolean {
     if let Arr(x) = a { if let Arr(y) = b { return same(x.elem, y.elem); } }
@@ -927,8 +926,8 @@ function count(xs: List): i32 {
 }
 function count_twice(xs: List): i32 { return count(xs) + count(xs); }
 function main(): i32 {
-    let h: Holder = keep(Nm { name: "a" });
-    if (same(h.kept, Nm { name: "a" })) { return 0; }
+    let h: Holder = keep(Nm(Nm { name: "a" }));
+    if (same(h.kept, Nm(Nm { name: "a" }))) { return 0; }
     return 1;
 }
 `
@@ -1166,10 +1165,10 @@ enum Shape { Dot, Line(i32), Full(i32[]), Pair(i32, i32[]) }
 struct Holder { s: Shape, n: i32 }
 struct Leaf { n: i32 }
 struct Twig { xs: i32[] }
-type Node = Leaf | Twig;
+enum Node { Leaf(Leaf), Twig(Twig) }
 @noinline function mk_node(n: i32): Node {
-    if (n == 0) { return Leaf { n: 7 }; }
-    return Twig { xs: [n, n + 1] };
+    if (n == 0) { return Leaf(Leaf { n: 7 }); }
+    return Twig(Twig { xs: [n, n + 1] });
 }
 @noinline function node_size(nd: Node): i32 {
     match (nd) {
@@ -1180,10 +1179,10 @@ type Node = Leaf | Twig;
 }
 struct Tip { v: i32 }
 struct Fork { l: Tree, r: Tree }
-type Tree = Tip | Fork;
+enum Tree { Tip(Tip), Fork(Fork) }
 enum Chain { End, Link(i32, Chain) }
-@noinline function leaf(n: i32): Tree { return Tip { v: n }; }
-@noinline function fork(a: Tree, b: Tree): Tree { return Fork { l: a, r: b }; }
+@noinline function leaf(n: i32): Tree { return Tip(Tip { v: n }); }
+@noinline function fork(a: Tree, b: Tree): Tree { return Fork(Fork { l: a, r: b }); }
 @noinline function tree_sum(t: Tree): i32 {
     match (t) {
         Tip(x) => { return x.v; },
@@ -1212,7 +1211,7 @@ enum Chain { End, Link(i32, Chain) }
 @noinline function node_sum(limit: i32): i32 {
     let total: i32 = 0;
     let i: i32 = 0;
-    let kept: Node = Leaf { n: 0 };
+    let kept: Node = Leaf(Leaf { n: 0 });
     while (i < limit) {
         let nd: Node = mk_node(i);
         total = total + node_size(nd);
@@ -2594,11 +2593,11 @@ function count_byte(s: string, b: u8): i32 {
     return n;
 }
 function leaf_pair(n: i32): (Node, i32) {
-    let p: (Node, i32) = (Leaf { n: n }, n);
+    let p: (Node, i32) = (Leaf(Leaf { n: n }), n);
     return p;
 }
 function leaves(n: i32): Node[] {
-    let xs: Node[] = [Leaf { n: n }, Twig { xs: [n, n + 1] }];
+    let xs: Node[] = [Leaf(Leaf { n: n }), Twig(Twig { xs: [n, n + 1] })];
     return xs;
 }
 function leaf_pair_size(n: i32): i32 {
@@ -3540,7 +3539,7 @@ struct Reused { tag: string, cells: i32[], n: i32 }
 }
 // The donor and the recipient of a pairing need not share a TYPE: a box is
 // slots, and the runtime's alloc_reuse compares the count itself. Mote and Glyph are
-// members of a struct-union, so the shape word a construction writes is READ by
+// the variants of an enum, so the shape word a construction writes is READ by
 // the match below — a recipient inheriting the donor's would take the wrong arm
 // rather than leak, which is what makes these witness the word and not just the
 // storage. Trio is one field wider than either, so the pairing declines it: the
@@ -3548,7 +3547,7 @@ struct Reused { tag: string, cells: i32[], n: i32 }
 // runtime would return the block to its freelist and allocate anyway.
 struct Mote { text: string, k: i32 }
 struct Glyph { xs: i32[], k: i32 }
-type Sigil = Mote | Glyph;
+enum Sigil { Mote(Mote), Glyph(Glyph) }
 struct Trio { a: string, b: i32[], c: i32 }
 @noinline function sigil_code(g: Sigil): i32 {
     match (g) {
@@ -3560,12 +3559,12 @@ struct Trio { a: string, b: i32[], c: i32 }
 @noinline function cross_step(seed: i32): Sigil {
     let a: Mote = Mote { text: "nn", k: seed };
     let s: i32 = a.k + a.text.len();
-    return Glyph { xs: [s, s + 1], k: s };
+    return Glyph(Glyph { xs: [s, s + 1], k: s });
 }
 @noinline function cross_back(seed: i32): Sigil {
     let a: Glyph = Glyph { xs: [seed], k: seed };
     let s: i32 = a.k + a.xs[0];
-    return Mote { text: "mm", k: s };
+    return Mote(Mote { text: "mm", k: s });
 }
 // An AST-lowered caller handing a produced callee's union result straight to
 // another produced callee leaks both boxes — the documented gap this file's

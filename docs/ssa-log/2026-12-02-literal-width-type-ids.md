@@ -6,7 +6,7 @@ The checker stores one numeric type ID per literal group. Each module shares a t
 The table reserves four IDs for an open group, signed i64, a polymorphic f64 literal and signed i32.
 Other numeric types get an ID on first use. The lookup preserves the width, sign and polymorphic flag. Each group keeps its own union parent.
 
-## Selection on the current compiler
+## Selection on `248c6cf64c9f`
 
 The base was `248c6cf64c9f`. The stage-0 release was `c840eb5065ab`.
 Each stage-2 compiler built the same base source with identical arguments. Callgrind counted instructions on x86-64 Linux.
@@ -54,6 +54,22 @@ Both left 751 cases unproved for the native driver and 87 for the WASI checker. 
 
 The compiler change had no effect on copies for either fixed input. The changed source added 332 shared appends and 13,536 bytes.
 Both rows passed the 1% tolerance against the measured base. Main already exceeded its 27,989,556-byte pin by 31.06% before this change.
+
+## Integration on `bdce6f64d6c4`
+
+Both compilers passed the bootstrap smoke test. Across x86-64 Linux, ARM64 Linux and WASI,
+83 executable pairs matched byte for byte and produced the expected results.
+Another 39 comparisons matched the expected refusals and their diagnostics.
+
+The candidate matched all 2,385 existing per-function mutation records. The added
+`checker__lit_settled` record accounts for three more refutations, bringing the
+x86-64 checker total from 5,242 to 5,245. Both builds weakened 199 mutants and
+missed 302. Both left 798 native values and 117 WASI values unproved.
+All five certifier metrics matched their pins at zero tolerance.
+
+The copy-on-write benchmark measured 576,041 shared appends and 28,451,356 copied
+bytes on main, and 576,379 shared appends and 28,467,164 copied bytes with the
+candidate. Both builds passed the existing copy-on-write limits.
 
 ## Earlier fixed input
 

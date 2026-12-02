@@ -14,6 +14,8 @@ Unique updates transfer the image through the update function.
 Shared updates keep the original image. Retained updates keep every output and verify earlier versions after the observation.
 The eager modes repeat a nearest resize from 512x512 to 256x256 and either discard or retain its outputs.
 
+The PNG modes encode a 128×128 RGBA image once, then decode the same bitstream 8 or 32 times. Both keep the original pixels and encoded input through the live observation. The retained mode also holds 65,536 pixel bytes per decoded image. Allocation totals and the high-water mark include fixture encoding and decoder scratch space.
+
 Row modes use a virtual 1024x10000 solid source and a 512x20000 bilinear node.
 They request consecutive rows with a 12,288-byte payload cache.
 Tile modes request 64x16 rectangles from that graph through the cached tile interface.
@@ -88,5 +90,5 @@ python3 fern-image/benchmarks/measure_rss.py \
 
 The [raw record](../benchmarks/results/rss-m4.json) includes every observation and control.
 Three portable parser cases cover checked conversion, malformed status fields, and arithmetic overflow.
-Native CI also executes all nine workload modes with the sanitizer at eight operations.
+Native CI runs all twelve workload modes with the sanitizer at eight operations and checks that every process frees all its allocations. In the cancellation case the consumer retains eight delivered rows, then the fold unwinds before it can deliver a ninth.
 The RSS workload requires native Linux procfs. ARM64/QEMU procfs describes the emulator process and needs separate interpretation.

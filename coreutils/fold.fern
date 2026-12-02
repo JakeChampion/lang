@@ -4,6 +4,7 @@ import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/bre";
 import "./lib/locale";
+import "./lib/gnulib_tables";
 
 function opt_bytes(): i32 {
   return 1;
@@ -218,6 +219,13 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
   }
   let specials: u8[] = [nul, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1];
   let wide = (mode != count_columns() || target_os() == "linux") && locale.utf8();
+  let blanks = locale.no_class();
+  if (wide && break_spaces) {
+    blanks = locale.blanks();
+    if (!locale.loaded(blanks)) {
+      blanks = locale.Class { glibc: [], ranges: gnulib_tables.blank_ranges() };
+    }
+  }
   let widths: u8[] = [];
   let need_widths = wide && mode == count_columns();
   if (wide) {
@@ -244,6 +252,8 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
   let chunk: u8[] = [];
   let pos = 0;
   let specat = -1;
+  let stream_bytes = mode == count_bytes_mode() && !wide && !break_spaces;
+  let byte_column = 0u64;
   let carry = buf_new(0);
   let tail = false;
   let done = false;
@@ -305,6 +315,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
               r = stdin();
             }
             have_reader = false;
+            byte_column = 0u64;
             if (buf_len(carry) > 0) {
               chunk = buf_take_bytes(carry);
               pos = 0;
@@ -322,8 +333,9 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
     }
 
     let j = __memchr_bytes(chunk, 10, pos);
-    if (j < 0) {
-      if (!tail) {
+    let terminated = j >= 0;
+    if (!terminated) {
+      if (!tail && !stream_bytes) {
         buf_push_bytes_range(carry, chunk, pos, chunk.len());
         pos = chunk.len();
         continue;
@@ -341,7 +353,6 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
       lo = 0;
       hi = buf.len();
     }
-    let terminated = !tail;
     pos = j + 1;
 
     let body = hi;
@@ -351,7 +362,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
 
     let start = lo;
     let p = lo;
-    let column = 0 as u64;
+    let column = byte_column;
     let sp = -1;
     if (wide || mode != count_bytes_mode()) {
       if (carried) {
@@ -381,7 +392,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
           p = run_end;
         } else {
           lastw = 1;
-          let cut = break_before(buf, start, p + room as i32, break_spaces, wide);
+          let cut = break_before(buf, start, p + room as i32, break_spaces, blanks);
           buf_push_bytes_range(h, buf, start, cut);
           buf_push_byte(h, 10);
           start = cut;
@@ -417,7 +428,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
         column = next;
         p += step.2;
       } else {
-        let cut = break_before(buf, start, p, break_spaces, wide);
+        let cut = break_before(buf, start, p, break_spaces, blanks);
         if (cut > start) {
           buf_push_bytes_range(h, buf, start, cut);
           buf_push_byte(h, 10);
@@ -447,6 +458,9 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
       }
     }
     buf_push_bytes_range(h, buf, start, hi);
+    if (stream_bytes) {
+      byte_column = if (terminated) { 0u64 } else { column };
+    }
 
     if (specat >= 0 && specat < pos) {
       specat = special_at(chunk, pos, specials);
@@ -464,19 +478,20 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
   return 0;
 }
 
-function break_before(s: u8[], start: i32, limit: i32, break_spaces: boolean, wide: boolean): i32 {
+function break_before(s: u8[], start: i32, limit: i32, break_spaces: boolean, blanks: locale.Class): i32 {
   if (!break_spaces) {
     return limit;
   }
   let k = limit;
   while (k > start) {
     k -= 1;
-    if (is_blank(s[k] as i32)) {
+    let byte = s[k] as i32;
+    if (is_blank(byte)) {
       return k + 1;
     }
-    if (wide && s[k] >= 194u8) {
+    if (byte >= 194 && locale.loaded(blanks)) {
       let (cp, n) = bre.utf8_decode(s, k);
-      if (cp == 0x1680 || cp >= 0x2000 && cp <= 0x200a && cp != 0x2007 || cp == 0x205f || cp == 0x3000) {
+      if (cp >= 0 && locale.member(blanks, cp)) {
         return k + n;
       }
     }

@@ -28,6 +28,7 @@ func sedCases(t *testing.T) []invocation {
 	cases = append(cases, sedUTF8Cases()...)
 	cases = append(cases, sedNullDataMultilineCases()...)
 	cases = append(cases, sedBracketEscapeCases()...)
+	cases = append(cases, sedReadNewlineCases()...)
 	if rawByteNamesHeld(t) {
 		cases = append(cases, invocation{
 			name: "in-place backup through a raw-byte symlink target",
@@ -38,6 +39,79 @@ func sedCases(t *testing.T) []invocation {
 				seedSymlink(t, dir, "middle", "link")
 			},
 		})
+	}
+	return cases
+}
+
+// sedReadNewlineCases: glibc takes a ^ in the middle of a regex as true
+// after a newline that the match reads, also without the M flag. A newline
+// before the start of the match does not count. A $ is true before a newline
+// that the match reads next. With -z the dfa of GNU sed first runs on the
+// whole text when a search starts at its first byte. Its line end is the
+// NUL, so it refuses such a match.
+//
+// The pass of glibc for the groups does not take such a $. It runs for an s
+// command when the regex has a group, and for each regex with a
+// backreference. It keeps only the paths to the first end node of the last
+// state: the node with no anchor before it, else the node of the first
+// anchor. Without a path that it keeps, the match from that start is lost.
+//
+// From the start of a group to the end of a backreference to it, glibc
+// does not take a ^ after a read newline.
+func sedReadNewlineCases() []invocation {
+	two := "ab\nc\n"
+	ba := "b\na\n"
+	bc := "b\nc\n"
+	cases := []invocation{
+		{name: "$ before a read newline", args: []string{"-E", "N;s/b$\\n/X/"}, stdin: ba},
+		{name: "$ before a read newline in a bracket", args: []string{"-E", "N;s/b$[^a]/X/"}, stdin: ba},
+		{name: "$ before a newline that the match does not read", args: []string{"-E", "N;s/b$/X/g"}, stdin: ba},
+		{name: "$ then a newline then $", args: []string{"-E", "N;s/b$\\nc$/X/"}, stdin: bc},
+		{name: "$ then a word boundary", args: []string{"-E", "N;s/b$\\b\\n/X/;s/b$\\B\\n/Y/"}, stdin: bc},
+		{name: "$ before a read newline in an address", args: []string{"-E", "-n", "N;/(b)$\\n/p"}, stdin: ba},
+		{name: "BRE $ before a group close", args: []string{"N;s/\\(b$\\)\\n/X/;s/b$\\n/Y/"}, stdin: bc},
+		{name: "group loses $ before a read newline", args: []string{"-E", "N;s/(b)$\\n/X/"}, stdin: ba},
+		{name: "group loses the start, search goes on", args: []string{"-E", "N;s/(b)$\\n|a/X/g"}, stdin: "b\nab\n"},
+		{name: "group loses the longest end", args: []string{"-E", "N;s/(b$\\n)?b?/X/g"}, stdin: bc},
+		{name: "group with another path to the end", args: []string{"-E", "N;s/(b$|b)\\n/X/"}, stdin: bc},
+		{name: "group after a match", args: []string{"-E", "N;s/a|(b)$\\n/X/g"}, stdin: two},
+		{name: "first end node has no anchor", args: []string{"-E", "N;N;s/(x)|$\\n|\\n$/[&]/g"}, stdin: "\nb\n\n"},
+		{name: "first end node of a later $", args: []string{"-E", "N;N;s/(x)|$\\n$|\\n$/[&]/g"}, stdin: "\nb\n\n"},
+		{name: "first end node of an earlier $", args: []string{"-E", "N;N;s/(x)|\\n$|$\\n$/[&]/g"}, stdin: "\nb\n\n"},
+		{name: "first end node of \\B", args: []string{"-E", "N;N;s/(x)|$\\n\\B|\\n$/[&]/g"}, stdin: "\nb\n\n"},
+		{name: "backreference in an address", args: []string{"-E", "-n", "N;/(b)$\\n\\1/p;/(b)\\n\\1/p"}, stdin: "b\nb\n"},
+		{name: "backreference takes a shorter end", args: []string{"-E", "N;s/(b)$\\n\\1|b/[&]/"}, stdin: "b\nb\n"},
+		{name: "^ before a backreference", args: []string{"-E", "N;N;s/(.*){1,2}^\\1$/[&]/"}, stdin: "\n\n\nb\n"},
+		{name: "^ before a backreference, shorter match", args: []string{"-E", "N;N;s/(.*)^\\1/[&]/"}, stdin: "\n\n\n"},
+		{name: "^ between a group and its backreference", args: []string{"-E", "N;N;s/(\\n)^x\\1/[&]/"}, stdin: "\nx\n\n"},
+		{name: "^ at the start of a group", args: []string{"-E", "N;s/\\n^(x)\\1/[&]/"}, stdin: "\nxx\n"},
+		{name: "^ at the start of a later group", args: []string{"-E", "N;s/(y)\\n^(x)\\1/[&]/"}, stdin: "y\nxy\n"},
+		{name: "^ before the start of a group", args: []string{"-E", "N;s/\\n^x(y)\\1/[&]/"}, stdin: "\nxyy\n"},
+		{name: "^ after a backreference", args: []string{"-E", "N;N;s/(\\n)\\1^x/[&]/;s/(\\n)\\1(^x)/<&>/"}, stdin: "\n\nx\n"},
+		{name: "^ after a newline after a backreference", args: []string{"-E", "N;s/(x)\\1\\n^y/[&]/"}, stdin: "xx\ny\n"},
+		{name: "^ on a branch with no backreference", args: []string{"-E", "N;s/(.*)^(x|\\1)$/[&]/"}, stdin: "\nx\n"},
+		{name: "-z first search refuses $ before a newline", args: []string{"-z", "-E", "s/b$\\n/X/"}, stdin: ba},
+		{name: "-z later search takes $ before a newline", args: []string{"-z", "-E", "s/a|b$\\n/X/g"}, stdin: ba},
+		{name: "read newline then ^", args: []string{"-E", "N;s/\\n^/[&]/"}, stdin: two},
+		{name: "read newline then ^ in a group", args: []string{"-E", "N;s/(\\n)^|c/[&]/"}, stdin: two},
+		{name: "read newline then ^ before a letter", args: []string{"-E", "N;s/b\\n^c/[&]/"}, stdin: two},
+		{name: "period then ^", args: []string{"-E", "N;s/.^/[&]/g"}, stdin: "a\nb\nc\n"},
+		{name: "negated bracket then ^", args: []string{"-E", "N;N;s/[^a]^/[&]/g"}, stdin: "\nbaaa\n\n"},
+		{name: "^ after a newline that the match does not read", args: []string{"-E", "N;s/a|^c/[&]/g"}, stdin: two},
+		{name: "^ after a newline in an address", args: []string{"-E", "-n", "N;/b\\n^c/p"}, stdin: two},
+		{name: "^ alone after a newline in an address", args: []string{"-n", "N;/^c/p"}, stdin: two},
+		{name: "BRE ^ after a group open", args: []string{"N;s/a\\|\\n\\(^\\)/[&]/g"}, stdin: two},
+		{name: "-z first search refuses ^ after a newline", args: []string{"-z", "-E", "s/\\n^/[&]/"}, stdin: two},
+		{name: "-z first search refuses .^", args: []string{"-z", "-E", "s/.^/[&]/g"}, stdin: two},
+		{name: "-z later search takes ^ after a newline", args: []string{"-z", "-E", "s/a|\\n^/[&]/g"}, stdin: two},
+		{name: "-z first search takes another branch", args: []string{"-z", "-E", "s/\\n^|c/[&]/"}, stdin: two},
+		{name: "-z second match", args: []string{"-z", "-E", "s/a|\\n^/[&]/2"}, stdin: two},
+		{name: "-z \\B and an interval before ^", args: []string{"-z", "-E", "s/\\B[^ ]{1,2}^|é/[&]/g"}, stdin: "b\xc3\xfd\xbf\xbf\xbf\xbf\xbf\n"},
+		{name: "-z address refuses ^ after a newline", args: []string{"-z", "-E", "/a[^a]^/s/^/X/"}, stdin: "ba\naa\n\naa\n"},
+		{name: "-z with \\` before ^", args: []string{"-z", "-E", "s/\\`b\\n^|a/X/"}, stdin: "b\na"},
+	}
+	for _, c := range cases {
+		cases = append(cases, invocation{name: "C.UTF-8 " + c.name, args: c.args, stdin: c.stdin, env: []string{"LC_ALL=C.UTF-8"}})
 	}
 	return cases
 }
@@ -464,6 +538,38 @@ func sedUTF8Cases() []invocation {
 		{"a\xfc\x84\x80\x80\x80\x80b\n", []string{"s/[\xfc\x84\x80\x80\x80\x80]/X/"}},
 		{"a\xf4\x90\x80\x80b\n", []string{"y/\xf4\x90\x80\x80/x/"}},
 		{"a\xf8\x88\x80\x80\x80b\n", []string{"s\xf8\x88\x80\x80\x80a\xf8\x88\x80\x80\x80X\xf8\x88\x80\x80\x80"}},
+		// Under I, glibc keeps the state of a character that the end of the
+		// line cuts. A cut character of 5 bytes with 3 left, or of 6 bytes
+		// with 4 left, takes its next 2 bytes as its last 2 bytes.
+		{"\xf8\x88\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"a\xf8\x88\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xf9\x80\x80\n", []string{"s/[^q]/[&]/I"}},
+		{"\xfc\x84\x80\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xfd\xbf\xbf\xbf\n", []string{"s/\\W/[&]/Ig"}},
+		{"\xfc\x84\x80\x80\n", []string{"s/[^q]\\{2\\}/[&]/Ig"}},
+		{"\xf8\x87\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xfc\x83\x80\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xf8\x88\x80\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xf8\x88\x80\xf8\x88\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"a\xf8\x88\x80\n", []string{"s/[^q]*/[&]/Ig"}},
+		{"a\xf8\x88\x80\n", []string{"s/\\(a\\)\\?\\([^q]\\)$/<\\2>/I"}},
+		{"qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\xf8\x88\x80\n", []string{"s/q*\\([^q]\\)$/<\\1>/I"}},
+		{"a\xf8\x88\x80\n", []string{"s/./[&]/Ig"}},
+		{"\xf8\x88\x80\n", []string{"s/./[&]/Ig"}},
+		{"é\xf8\x88\x80\n", []string{"s/.$/[&]/I"}},
+		{"é\xf8\x88\x80\n", []string{"/.$/Id"}},
+		{"\xf8\x88\x80\n", []string{"/[^q]$/Id"}},
+		// A cut character that 1 byte completes gives its second byte the
+		// code point of the whole character, when the search starts at or
+		// before its first byte.
+		{"\xf0\x90\x80\n", []string{"s/\\B/[&]/Ig"}},
+		{"\xf0\x90\x80\n", []string{"s/\\>/[&]/Ig"}},
+		{"\xf0\x90\x80\n", []string{"s/\\B/[&]/2I"}},
+		{"a\xf0\x90\x80\n", []string{"s/\\b/[&]/Ig"}},
+		{"\xe0\xa0\n", []string{"s/\\B/[&]/Ig"}},
+		{"b \xe0\xa0\n", []string{"s/\\>/[&]/Ig"}},
+		{"\xf0\x90\x80\n", []string{"s/\\(.\\)\\b/<\\1>/Ig"}},
+		{"\xf0\x90\x80\n", []string{"-n", "/\\B/Ip"}},
 	} {
 		for _, locale := range []string{"C.UTF-8", "C"} {
 			cases = append(cases, invocation{name: "locale " + locale + " " + strings.Join(c.args, " ") + " " + strconv.Quote(c.in), args: c.args, stdin: c.in, env: []string{"LC_ALL=" + locale}})
@@ -564,6 +670,18 @@ func sedCaptureCases() []invocation {
 		`s/\(a*\)*/[\1]/g`, `s/\(ab\|a\)\(bc\|c\)*/[\1|\2]/`,
 	} {
 		cases = append(cases, invocation{name: "groups " + script, args: []string{script}, stdin: "abcdab\nabcabc\naaa\n"})
+	}
+	// In a UTF-8 locale a shorthand, a period or a bracket reads one character
+	// through more than one byte node. The repeated groups take the other
+	// matcher, and its lines of different lengths reuse its arrays.
+	in := "fox éte fox\nla fox ébène, fox x\xffy fox\nfoxé\nsans renard\n\xc3fox ü\n"
+	for _, script := range []string{
+		`s/\(fox\) \(\w*\)/\2 \1/g`, `s/\(\w*\) \(.*\)/[\2|\1]/`, `s/\([^ ]*\)\(fox\)/[\1|\2]/g`,
+		`s/\(o\w\)\+/<\1>/g`, `s/\(\w\+ \)\{2\}/[\1]/g`, `s/\(\W*\)\(\w\)\(\w*\)/\1\3\2/g`,
+	} {
+		for _, locale := range []string{"C.UTF-8", "C"} {
+			cases = append(cases, invocation{name: "groups " + locale + " " + script, args: []string{script}, stdin: in, env: []string{"LC_ALL=" + locale}})
+		}
 	}
 	return cases
 }
@@ -1363,5 +1481,7 @@ func sedBigCases() []invocation {
 		{name: "empty regex reuse over a big file", args: []string{"-n", "/^line 5/{s//LINE 5/;p}", "big"}, seedTree: sedBigTree},
 		{name: "groups over a big file", args: []string{"-E", "s/([a-z]+) ([0-9]+)/\\2 \\1/", "big"}, seedTree: sedBigTree},
 		{name: "unbuffered", args: []string{"-u", "-n", "1,3p", "big"}, seedTree: sedBigTree},
+		{name: "last line of a big file by groups", args: []string{":a;N;$!ba;s/\\(.*\\)\\n\\(.*\\)$/\\2/", "big"}, seedTree: sedBigTree},
+		{name: "no match of groups that read to the end", args: []string{":a;N;$!ba;s/\\(.*\\)\\n\\(.\\)$/\\2/", "big"}, seedTree: sedBigTree},
 	}
 }

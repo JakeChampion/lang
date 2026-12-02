@@ -493,29 +493,31 @@ function using_block(text: u8[], threads: Block[][], from: i32[], to: i32[], low
   }
   let lines: i64[][] = [];
   for d in 0..2 {
+    if (from[d] < 0) {
+      lines = lines.append(common);
+      continue;
+    }
     let mine = __alloc_i64(hi[d] - lo[d] + 1);
-    let first = if (from[d] >= 0) { threads[d][from[d]].lo[0] } else { hi[d] + 1 };
+    let first = threads[d][from[d]].lo[0];
     let i = 0;
     while (i + lo[d] < first) {
       mine = mine.with(i, common[i]);
       i += 1;
     }
-    if (from[d] >= 0) {
-      for k in from[d]..to[d] {
-        let b = threads[d][k];
-        let r = copy_lines(text, mine, b.lo[0] - lo[d], b.lines[0]);
-        if (!r.1) {
-          fatal("internal error: screwup in format of diff blocks");
-        }
-        mine = r.0;
-        let linec = b.hi[1] + 1 - lowc;
-        let next = if (k + 1 < to[d]) { threads[d][k + 1].lo[0] } else { hi[d] + 1 };
-        let j = b.hi[0] + 1 - lo[d];
-        while (j < next - lo[d]) {
-          mine = mine.with(j, common[linec]);
-          linec += 1;
-          j += 1;
-        }
+    for k in from[d]..to[d] {
+      let b = threads[d][k];
+      let r = copy_lines(text, mine, b.lo[0] - lo[d], b.lines[0]);
+      if (!r.1) {
+        fatal("internal error: screwup in format of diff blocks");
+      }
+      mine = r.0;
+      let linec = b.hi[1] + 1 - lowc;
+      let next = if (k + 1 < to[d]) { threads[d][k + 1].lo[0] } else { hi[d] + 1 };
+      let j = b.hi[0] + 1 - lo[d];
+      while (j < next - lo[d]) {
+        mine = mine.with(j, common[linec]);
+        linec += 1;
+        j += 1;
       }
     }
     lines = lines.append(mine);
@@ -591,9 +593,12 @@ function put(o: Out, s: string): void {
 }
 
 function put_line(o: Out, r: i64): void {
-  buf_push_bytes_range(o.buf, o.text, ref_off(r), ref_off(r) + ref_len(r));
-  if (buf_len(o.buf) >= 65536) {
-    flush(o);
+  let start = ref_off(r);
+  let length = ref_len(r);
+  if (length < 65536 - buf_len(o.buf)) {
+    buf_push_bytes_range(o.buf, o.text, start, start + length);
+  } else {
+    put_range(o, o.text, start, start + length);
   }
 }
 
@@ -809,16 +814,17 @@ function output_merge(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i
     }
     let copy = b.lo[FILE0] - read - 1;
     read += copy;
+    let start = pos;
     for _ in 0..copy {
       let end = __memchr_bytes(src, 10, pos);
       if (end < 0) {
-        flush_source(o, src, pos, src.len());
+        put_range(o, src, start, src.len());
         flush(o);
         fatal("input file shrank");
       }
-      flush_source(o, src, pos, end + 1);
       pos = end + 1;
     }
+    put_range(o, src, start, pos);
     if (take.1) {
       conflicts = true;
       if (kind == DIFF_ALL) {
@@ -851,14 +857,20 @@ function output_merge(o: Out, cfg: Cfg, blocks: Block3[], mapping: i32[], rev: i
       pos = end + 1;
     }
   }
-  flush_source(o, src, pos, src.len());
+  put_range(o, src, pos, src.len());
   return conflicts;
 }
 
-function flush_source(o: Out, src: u8[], from: i32, to: i32): void {
-  buf_push_bytes_range(o.buf, src, from, to);
-  if (buf_len(o.buf) >= 65536) {
-    flush(o);
+function put_range(o: Out, src: u8[], from: i32, to: i32): void {
+  let at = from;
+  while (at < to) {
+    let room = 65536 - buf_len(o.buf);
+    let count = if (to - at < room) { to - at } else { room };
+    buf_push_bytes_range(o.buf, src, at, at + count);
+    at += count;
+    if (count == room) {
+      flush(o);
+    }
   }
 }
 
@@ -890,7 +902,9 @@ function main(): i32 {
   let out0 = read_diff(cfg, files[rev[FILE0]], files[rev[FILEC]]);
   let t0 = process_diff(out0, out1.len(), edscript);
   let text = out1;
-  if (out0.len() > 0) {
+  if (out1.len() == 0) {
+    text = out0;
+  } else if (out0.len() > 0) {
     let h = buf_new(out1.len() + out0.len());
     buf_push_bytes_range(h, out1, 0, out1.len());
     buf_push_bytes_range(h, out0, 0, out0.len());

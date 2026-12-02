@@ -206,11 +206,12 @@ var interpSlowStdTests = map[string]bool{
 	// Seek boundaries take 65 seconds. Exact seek smoke stays in the interpreter gate.
 	"vorbis_seek_boundary": true,
 	// Full MP4 corpora exceed a minute. Independent M4A smoke stays here.
-	"mp4": true, "mp4_boundary": true,
+	"mp4": true, "mp4_960": true, "mp4_sbr": true, "mp4_boundary": true,
 	// The full M4A ALAC bank uses compiled gates. Its exact integer smoke stays here.
 	"mp4_alac": true, "mp4_alac_reader": true,
 	// Full AAC corpora exceed a minute. Independent AAC PCM smoke stays here.
-	"aac": true, "aac_boundary": true, "aac_crc": true, "aac_kernel": true,
+	"aac": true, "aac_boundary": true, "aac_crc": true, "aac_kernel": true, "aac_pce": true, "aac_960": true, "aac_cce": true, "aac_sbr": true,
+	"aac_cce_shard1": true, "aac_cce_shard2": true, "aac_cce_shard3": true,
 	// The two conformance files of UAX #9 run each of their cases. The compiled gates run them.
 	"bidi": true,
 	// The HarfBuzz cases shape each word of each script with two fonts, for
@@ -301,6 +302,9 @@ func TestSelfHostStdTestOracleVerdicts(t *testing.T) {
 			out, exit := e2eharness.InterpVerdict(t, interpBin, tc.src)
 			if wantFail := tc.name == "synthetic_fail"; (exit != 0) != wantFail {
 				t.Fatalf("interp exit = %d for %s\n%s", exit, tc.name, out)
+			}
+			if tc.name == "sim_fetch_h3" {
+				e2eharness.CheckTAPSuite(t, string(out), "std/fetch over HTTP/3")
 			}
 		})
 	}
@@ -564,6 +568,8 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"mp4_alac_boundary", langSrcAbs(t, "tests/stdlib/mp4_alac_boundary_test.fern"), ""},
 		{"mp4_alac_smoke", langSrcAbs(t, "tests/stdlib/mp4_alac_smoke_test.fern"), ""},
 		{"mp4", langSrcAbs(t, "tests/stdlib/mp4_test.fern"), ""},
+		{"mp4_960", langSrcAbs(t, "tests/stdlib/mp4_960_test.fern"), ""},
+		{"mp4_sbr", langSrcAbs(t, "tests/stdlib/mp4_sbr_test.fern"), ""},
 		{"mp4_file", langSrcAbs(t, "tests/stdlib/mp4_file_test.fern"), ""},
 		{"mp4_file_boundary", langSrcAbs(t, "tests/stdlib/mp4_file_boundary_test.fern"), ""},
 		{"mp4_cursor", langSrcAbs(t, "tests/stdlib/mp4_cursor_test.fern"), ""},
@@ -573,9 +579,17 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"aac", langSrcAbs(t, "tests/stdlib/aac_test.fern"), ""},
 		{"aac_boundary", langSrcAbs(t, "tests/stdlib/aac_boundary_test.fern"), ""},
 		{"aac_crc", langSrcAbs(t, "tests/stdlib/aac_crc_test.fern"), ""},
+		{"aac_960", langSrcAbs(t, "tests/stdlib/aac_960_test.fern"), ""},
 		{"aac_kernel", langSrcAbs(t, "tests/stdlib/aac_kernel_test.fern"), ""},
+		{"aac_pce", langSrcAbs(t, "tests/stdlib/aac_pce_test.fern"), ""},
+		{"aac_cce", langSrcAbs(t, "tests/stdlib/aac_cce_test.fern"), ""},
+		{"aac_cce_shard1", langSrcAbs(t, "tests/stdlib/aac_cce_shard1_test.fern"), ""},
+		{"aac_cce_shard2", langSrcAbs(t, "tests/stdlib/aac_cce_shard2_test.fern"), ""},
+		{"aac_cce_shard3", langSrcAbs(t, "tests/stdlib/aac_cce_shard3_test.fern"), ""},
+		{"aac_sbr", langSrcAbs(t, "tests/stdlib/aac_sbr_test.fern"), ""},
 		{"aac_smoke", langSrcAbs(t, "tests/stdlib/aac_smoke_test.fern"), ""},
 		{"audio", langSrcAbs(t, "tests/stdlib/audio_test.fern"), ""},
+		{"qoa_mutation", langSrcAbs(t, "tests/stdlib/qoa_mutation_test.fern"), ""},
 		{"audio_source", langSrcAbs(t, "tests/stdlib/audio_source_test.fern"), ""},
 		{"audio_ogg", langSrcAbs(t, "tests/stdlib/audio_ogg_test.fern"), ""},
 		{"video", langSrcAbs(t, "tests/stdlib/video_test.fern"), ""},
@@ -737,6 +751,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"array_prefix_suffix_subseq", langSrcAbs(t, "tests/stdlib/array_prefix_suffix_subseq_test.fern"), ""},
 		{"batch7", langSrcAbs(t, "tests/stdlib/batch7_test.fern"), ""},
 		{"io_buffered", langSrcAbs(t, "tests/stdlib/io_buffered_test.fern"), ""},
+		{"io_read_up_to", langSrcAbs(t, "tests/stdlib/io_read_up_to_test.fern"), ""},
 		{"io_traits", langSrcAbs(t, "tests/stdlib/io_traits_test.fern"), ""},
 		{"kv", langSrcAbs(t, "tests/stdlib/kv_test.fern"), ""},
 		{"bidi", langSrcAbs(t, "tests/stdlib/bidi_test.fern"), ""},

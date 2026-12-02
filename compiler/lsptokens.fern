@@ -259,11 +259,8 @@ function global_kind(s: checker.Scope, name: string): Option[i32] {
 }
 
 function type_kind(s: checker.Scope, name: string): Option[i32] {
-  if let Some(u) = checker.enum_sig(s, name) {
-    if (u.is_enum) {
-      return Some(T_ENUM);
-    }
-    return Some(T_TYPE);
+  if let Some(_) = checker.enum_sig(s, name) {
+    return Some(T_ENUM);
   }
   if (s.has_struct(name)) {
     return Some(T_STRUCT);

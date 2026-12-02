@@ -295,7 +295,7 @@ function header_needs_parens(e: ast.Expr): boolean {
     },
     ast.ExprCall(c) => {
       if let ast.ExprLambda(l) = c.callee {
-        return l.origin == parser.ORIGIN_BLOCK;
+        return l.origin == ast.ORIGIN_BLOCK;
       }
       return header_needs_parens(c.callee);
     },
@@ -423,7 +423,7 @@ function print_block_expr(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt)
   }
   match (c.callee) {
     ast.ExprLambda(lm) => {
-      if (lm.origin != parser.ORIGIN_BLOCK || lm.body.len() == 0) {
+      if (lm.origin != ast.ORIGIN_BLOCK || lm.body.len() == 0) {
         return ("", f);
       }
       if let Some(inner) = unsafe_value_body(lm.body) {
@@ -2306,7 +2306,7 @@ function as_use(e: ast.Expr): Option[UseSugar] {
         written = written.append(c.args[i]);
         i += 1;
       }
-      let call: ast.Expr = ast.ExprCall { ...c, args: written };
+      let call: ast.Expr = ast.ExprCall(ast.ExprCall { ...c, args: written });
       return Some(UseSugar { name: lm.params[0].name, type_name: lm.params[0].type_name, call: call, body: lm.body });
     }
   }
@@ -2447,7 +2447,7 @@ function print_chain_assign(stmts: ast.Stmt[], depth: i32): Option[string] {
 struct AssignParts { place: ast.Expr, value: ast.Expr, op: string }
 
 function ident_assign(a: ast.StmtAssign): AssignParts {
-  return AssignParts { place: ast.ExprIdent { name: a.target, line: 0, col: 0, ty: "", builtin: false }, value: a.value, op: a.op };
+  return AssignParts { place: ast.ExprIdent(ast.ExprIdent { name: a.target, line: 0, col: 0, ty: "", builtin: false }), value: a.value, op: a.op };
 }
 
 function print_assign(set: AssignParts, depth: i32, f: Fmt): (string, Fmt) {
@@ -3468,33 +3468,6 @@ function print_trait_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
   return (out + " " + body + "\n", g);
 }
 
-function print_type_alias(a: parser.TypeAlias): string {
-  let out = "";
-  if (a.is_pub) {
-    out += "pub ";
-  }
-  if (a.is_package) {
-    out += "pub(package) ";
-  }
-  out = out + "type " + a.name + print_decl_tparams(a.type_params, a.const_params);
-  out += " = ";
-  let ln = a.variant_lines;
-  let n = ln.len();
-  let kept = n == a.variants.len() && n > 0 && ln[0] > 0 && ln[n - 1] > ln[0];
-  for i in 0..a.variants.len() {
-    if (i > 0 && kept && ln[i] > ln[i - 1]) {
-      out = out + "\n" + indent_str(1) + "| ";
-    } else if (i > 0) {
-      out += " | ";
-    }
-    out += a.variants[i];
-    if (i < a.variant_args.len() && a.variant_args[i].len() > 0) {
-      out = out + "[" + a.variant_args[i].join(", ") + "]";
-    }
-  }
-  return out + ";\n";
-}
-
 function print_import(im: parser.Import): string {
   if (im.is_reexport) {
     let re = "pub use " + quote_string(im.path) + ".{";
@@ -3587,11 +3560,6 @@ function format_module_with_inline(mod: parser.Module, traits: parser.TraitDecl[
     idxs = idxs.append(vi);
     lines = lines.append(mod.enums[vi].line);
   }
-  for ai in 0..mod.aliases.len() {
-    kinds = kinds.append(2);
-    idxs = idxs.append(ai);
-    lines = lines.append(mod.aliases[ai].line);
-  }
   for ri in 0..mod.resources.len() {
     kinds = kinds.append(7);
     idxs = idxs.append(ri);
@@ -3656,9 +3624,6 @@ function format_module_with_inline(mod: parser.Module, traits: parser.TraitDecl[
       chunks = chunks.append(etext);
       wrote = true;
       f = ef;
-    } else if (kinds[di] == 2) {
-      chunks = chunks.append(print_type_alias(mod.aliases[idxs[di]]));
-      wrote = true;
     } else if (kinds[di] == 7) {
       chunks = chunks.append(print_resource_decl(mod.resources[idxs[di]]));
       wrote = true;

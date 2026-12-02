@@ -83,12 +83,49 @@ pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i
   let p = source.layout;
   let vertical = axis(row, p.vertical, grid.max_vertical, p.height);
   let near_y = nearest(row, p.vertical, grid.max_vertical, p.height);
-  for x in 0..grid.width {
-    if (x % 64 == 0 && cancelled()) {
+  // Equal sampling factors put each destination center on its source sample.
+  let full_width = p.horizontal == grid.max_horizontal;
+  let copy_row = match (filter) {
+    Filter.Nearest => near_y,
+    Filter.Bilinear => if (vertical.weight == 0i64) { vertical.first } else { -1 },
+  };
+  let x = 0;
+  while (x < grid.width) {
+    if (cancelled()) {
       return Err(ChromaError.Cancelled);
     }
-    let value = match (filter) { Filter.Nearest => source.data[near_y * p.stride + nearest(x, p.horizontal, grid.max_horizontal, p.width)], Filter.Bilinear => interpolate(source, axis(x, p.horizontal, grid.max_horizontal, p.width), vertical) };
-    output = output.with(x, value);
+    let end = if (grid.width - x < 64) { grid.width } else { x + 64 };
+    if (full_width && copy_row >= 0) {
+      output = __bytes_into(output, x, source.data, copy_row * p.stride + x, end - x);
+      x = end;
+    } else if (full_width) {
+      let top = vertical.first * p.stride;
+      let bottom = vertical.second * p.stride;
+      while (x < end) {
+        let total = source.data[top + x] as i64 * (vertical.scale - vertical.weight)
+          + source.data[bottom + x] as i64 * vertical.weight;
+        output = output.with(x, ((total + vertical.scale / 2i64) / vertical.scale) as u8);
+        x += 1;
+      }
+    } else {
+      match (filter) {
+        Filter.Nearest => {
+          let start = near_y * p.stride;
+          while (x < end) {
+            let at = nearest(x, p.horizontal, grid.max_horizontal, p.width);
+            output = output.with(x, source.data[start + at]);
+            x += 1;
+          }
+        },
+        Filter.Bilinear => {
+          while (x < end) {
+            let horizontal = axis(x, p.horizontal, grid.max_horizontal, p.width);
+            output = output.with(x, interpolate(source, horizontal, vertical));
+            x += 1;
+          }
+        }
+      }
+    }
   }
   if (cancelled()) {
     return Err(ChromaError.Cancelled);

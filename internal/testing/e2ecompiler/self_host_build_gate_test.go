@@ -136,11 +136,6 @@ func TestSelfHostBuildGateX86_64(t *testing.T) {
 			wantDiag: "error[P001]: at top level: enum E: a bound on type parameter T belongs on an impl",
 		},
 		{
-			name:     "union-alias-type-param-bound-P001",
-			src:      "trait B { function (self: Self) b(): i32; }\nstruct L[T] { v: T }\nstruct Q { n: i32 }\ntype V[T: B] = L[T] | Q;\nfunction main(): i32 { return 0; }\n",
-			wantDiag: "error[P001]: at top level: type V: a bound on type parameter T belongs on an impl",
-		},
-		{
 			name:     "type-tuple-trailing-comma",
 			src:      "function main(): i32 { let t: (i32,) = (1,); return 0; }\n",
 			wantDiag: "error[P001]",

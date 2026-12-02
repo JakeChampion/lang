@@ -239,7 +239,7 @@ function run_with(o: flags.Options, re: matcher.Matcher, text: string, src: sear
   if (e != "") {
     buf_push(h, e + "|");
   }
-  let out = buf_take(h);
+  let out = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
   buf_free(h);
   if (first.matched) {
     return out + "0";
@@ -448,6 +448,13 @@ function test_trim_and_max_columns(): test.TestOutcome {
     run(["-M", "7", "--max-columns-preview", "--color", "always", "foo", "a"], "ab foo foo foo\n"),
     run(["-M", "4", "-r", "XY", "foo", "a"], "foo foo\n"),
     run(["-M", "0", "foo", "a"], "foo bar\n"),
+    run(["--crlf", "-M2", "--max-columns-preview", "x", "a"], "x\r\nx\nx"),
+    run(["-o", "-M2", "--max-columns-preview", "x+", "a"], "xxx xxxxx xx\n  xxx xxx\n"),
+    run(["--trim", "--column", "-M2", "--max-columns-preview", "x+", "a"], "  xxx xxx\n"),
+    run(["--vimgrep", "--color=always", "-I", "-N", "--no-column", "--trim", "-M5", "x", "a"], "  x x\n"),
+    run(["--vimgrep", "-I", "-N", "--no-column", "--crlf", "--trim", "--max-columns-preview", "-M4", "x", "a"], "  x x\r\n"),
+    run(["-M1", "x", "a"], "x\nx"),
+    run(["-M1", "--max-columns-preview", "x", "a"], "éx\n🇯🇵x\n👩\u{200D}🔧x\n"),
   ];
   return test.assert_eq_array(got, [
     "1:alpha foo beta\n2:foo\n0",
@@ -457,22 +464,37 @@ function test_trim_and_max_columns(): test.TestOutcome {
     "ab \x1b[0m\x1b[1m\x1b[31mfoo\x1b[0m  [... 2 more matches]\n0",
     "[Omitted long line with 2 matches]\n0",
     "foo bar\n0",
+    "x [... omitted end of long line]\r\nx\nx\r\n0",
+    "xx [... 0 more matches]\nxx [... 1 more match]\nxx\nxx [... 1 more match]\nxx [... 1 more match]\n0",
+    "1:3:xx [... 2 more matches]\n0",
+    "[Omitted long line with 2 matches]\n[Omitted long line with 2 matches]\n0",
+    "x x [... 0 more matches]\r\nx x [... 0 more matches]\r\n0",
+    "[Omitted long matching line]\nx\n0",
+    "é [... omitted end of long line]\n🇯🇵 [... omitted end of long line]\n👩\u{200D}🔧 [... omitted end of long line]\n0",
   ]);
 }
 
 function test_passthru_and_stop(): test.TestOutcome {
   let text = "alpha foo\nbeta foo\nnothing\nfoo end\n";
   let got = [
+    run(["-U", "--passthru", "-m1", "-n", "-b", "-r!", "^", "a"], "a\nb\nc\n"),
     run(["--passthru", "-n", "foo", "a"], text),
     run(["--passthrough", "-o", "foo", "a"], text),
+    run(["--passthru", "-C0", "foo", "a"], text),
+    run(["-B2", "--passthrough", "-A1", "X", "a"], "a\nb\nX\nc\nd\n"),
+    run(["-A0", "--passthru", "X", "a"], "a\nX\nb\n"),
     run(["--stop-on-nonmatch", "foo", "a"], text),
     run(["--stop-on-nonmatch", "-A1", "foo", "a"], text),
     run(["--stop-on-nonmatch", "-c", "foo", "a"], text),
     run(["--stop-on-nonmatch", "-v", "foo", "a"], text),
   ];
   return test.assert_eq_array(got, [
+    "1:0:!a\n2:3:!b\n3:6:!c\n1-0-a\n0",
     "1:alpha foo\n2:beta foo\n3-nothing\n4:foo end\n0",
     "foo\nfoo\nnothing\nfoo\n0",
+    "alpha foo\nbeta foo\nfoo end\n0",
+    "X\nc\n0",
+    "a\nX\nb\n0",
     "alpha foo\nbeta foo\n0",
     "alpha foo\nbeta foo\nnothing\n0",
     "2\n0",
@@ -484,6 +506,10 @@ const MULTI: string = "one\nabc\ndefxxxabc\ndefxxx\nlast abc\nmid\nabc\ndef\n";
 
 function test_multiline(): test.TestOutcome {
   let got = [
+    run(["-U", "-n", "-r!", "$", "a"], "x\na"),
+    run(["-U", "--vimgrep", "$", "a"], "a"),
+    run(["-U", "--count-matches", "$", "a"], "a"),
+    run(["-U", "-n", "^", "a"], ""),
     run(["-U", "-n", "abc\\ndef", "a"], MULTI),
     run(["-U", "-c", "abc\\ndef", "a"], MULTI),
     run(["-U", "-o", "--column", "c\\nd", "a"], MULTI),
@@ -494,11 +520,16 @@ function test_multiline(): test.TestOutcome {
     run(["-U", "-n", "-r", "?", "\\n", "a"], "hello\nworld\n"),
     run(["--multiline-dotall", "-U", "-n", "one.*?xxx", "a"], MULTI),
     run(["-U", "-n", "-A1", "x\\nl", "a"], MULTI),
+    run(["-U", "-n", "\\Afoo", "a"], "foo\nfoo\nfoo"),
+    run(["-U", "-n", "foo\\z", "a"], "foo\nfoo\nfoo"),
+    run(["-U", "-v", "\\Afoo", "a"], "foo\nfoo\nbar"),
+    run(["-U", "-c", "\\A", "a"], "foo\nfoo\nfoo"),
     pattern_of(["-U", "a"]),
     pattern_of(["-U", "--multiline-dotall", "a"]),
     pattern_of(["--multiline-dotall", "a"]),
   ];
   return test.assert_eq_array(got, [
+    "1:x!\n2:a\n0", "a:1:a\n0", "1", "1",
     "2:abc\n3:defxxxabc\n4:defxxx\n7:abc\n8:def\n0",
     "3\n0",
     "2:3:c\n3:3:d\n3:13:c\n4:13:d\n7:3:c\n8:3:d\n0",
@@ -509,6 +540,10 @@ function test_multiline(): test.TestOutcome {
     "1:hello?world?\n0",
     "1:one\n2:abc\n3:defxxxabc\n0",
     "4:defxxx\n5:last abc\n6-mid\n0",
+    "1:foo\n0",
+    "3:foo\n0",
+    "bar\n0",
+    "1\n0",
     "(?m)(?:a)",
     "(?ms)(?:a)",
     "(?:a)",
@@ -516,25 +551,50 @@ function test_multiline(): test.TestOutcome {
 }
 
 function test_line_terminators(): test.TestOutcome {
+  let raw = unsafe { string_from_bytes_unchecked([255u8, 9u8, 120u8]) };
   let got = [
     run(["foo$", "a"], "one\r\ntwo foo\r\n"),
     run(["--crlf", "foo$", "a"], "one\r\ntwo foo\r\n"),
     run(["--crlf", "-o", "o.", "a"], "one\r\ntwo foo\r\n"),
     run(["--crlf", "-c", "foo", "a"], "two foo\r\n"),
+    run(["--crlf", "--count-matches", "^", "a"], "q\r\n"),
+    run(["--crlf", "--count-matches", "^", "a"], "q\r\r\n"),
+    run(["--crlf", "-c", "^$", "a"], "q\r\n"),
+    run_from(["--null-data", "-Fx", "--count-matches", "a.b", "a"], "a.b\na.b\x00axb\x00", TEXT_SOURCE),
+    run_from(["--null-data", "-Fxi", "-o", "B", "a"], "a\nb\x00", TEXT_SOURCE),
+    run_from(["--null-data", "-Fx", "-v", "a", "a"], "aa\x00a\nb\x00", TEXT_SOURCE),
+    run_from(["--null-data", "-Fx", "-e", ".", "-e", "$", "a"], "x\n$\x00", TEXT_SOURCE),
     run_from(["--null-data", "-n", "foo", "a"], "one\x00two foo\x00three\x00", TEXT_SOURCE),
     run_from(["--null-data", "-c", "foo", "a"], "one\x00two foo\x00", TEXT_SOURCE),
     run(["--null-data", "--crlf", "-c", "foo", "a"], "two foo\r\n"),
     run(["--crlf", "--color", "always", "x?", "a"], "\n"),
+    run(["--crlf", "x", "a"], "x\r"),
+    run(["--crlf", "-o", "x", "a"], "xx\n"),
+    run(["--crlf", "-o", "-r", "y\n", "x", "a"], "x\n"),
+    run(["--column", "x", "a"], raw),
+    run(["-r", "!", "x", "a"], raw),
   ];
   return test.assert_eq_array(got, [
     "1",
     "two foo\r\n0",
     "on\r\no \r\noo\r\n0",
     "1\r\n0",
+    "1\r\n0",
+    "2\r\n0",
+    "1",
+    "2\x000",
+    "b\x000",
+    "aa\x000",
+    "x\n$\x000",
     "2:two foo\x000",
     "1\x000",
     "1\r\n0",
     "\r\n0",
+    "x\r\r\n0",
+    "x\r\nx\r\n0",
+    "y\n0",
+    "1:3:" + raw + "\n0",
+    unsafe { string_from_bytes_unchecked([255u8, 9u8, 33u8, 10u8, 48u8]) },
   ]);
 }
 
@@ -563,11 +623,14 @@ function test_encoding(): test.TestOutcome {
     decoded([239u8, 187u8, 191u8, 99u8], ""),
     decoded([239u8, 187u8, 191u8, 99u8], "none"),
     decoded([99u8, 0u8], ""),
+    decoded([239u8, 187u8, 191u8, 255u8], "windows-1252"),
+    decoded([239u8, 187u8, 191u8, 255u8], "UTF-8"),
+    decoded([255u8, 254u8, 255u8, 254u8, 97u8, 0u8], ""),
   ];
   return test.assert_eq_array(got, [
     "windows-1252", "UTF-8", "UTF-16LE", "UTF-16BE", "none", "", "Shift_JIS", "",
     "cé|d", "c😀|d", "c��|d", "cé€|d", "c� �|d", "あA|d", "あ|d", "가|d", "\u{0080}�|d", "一|d", "あa|d", "П|d",
-    "c|d", "\u{FEFF}c|r", "c\x00|r",
+    "c|d", "\u{FEFF}c|r", "c\x00|r", "ÿ|d", "�|d", "a|d",
   ]);
 }
 
@@ -939,6 +1002,19 @@ function type_answers(changes: string[], paths: string[]): string {
   }
 }
 
+function test_type_listing_order(): test.TestOutcome {
+  let Ok(types) = ignore.build_types(["add:x1:*.z", "add:x:*.base", "add:x1:*.a"]) else {
+    return test.fail("type definitions");
+  };
+  let lines: string[] = [];
+  for line in types.listing() {
+    if (line.starts_with("x:") || line.starts_with("x1:")) {
+      lines = lines.append(line);
+    }
+  }
+  return test.assert_eq_array(lines, ["x: *.base", "x1: *.a, *.z"]);
+}
+
 function test_types(): test.TestOutcome {
   let Ok(all) = ignore.build_types([]) else {
     return test.fail("defaults");
@@ -1139,10 +1215,13 @@ function test_separators_and_zero(): test.TestOutcome {
       run(["-c", "--include-zero", "--no-include-zero", "zzz", "a", "b"], text),
       run(["-l", "--include-zero", "zzz", "a"], text),
       flags.unescape("a\\x41\\n\\\\\\q"),
+      flags.unescape("\\x6\\n\\t"),
+      flags.unescape("\\xg\\n"),
     ],
     [
       "foo\nx\nXX\nfoo\nz\n0", "foo\nx\n0", "foo\nx\n\nfoo\nz\n0", "foo\nx\nfoo\nz\n0", "foo\nx\na\tb\nfoo\nz\n0",
       "a:0\n1", "1", "1", "aA\n\\\\q",
+      "\\x6\\n\t", "\\xg\n",
     ],
   );
 }
@@ -1166,6 +1245,7 @@ function main(): i32 {
   r = r.it("json", test_json);
   r = r.it("gitignore rules", test_gitignore);
   r = r.it("globs", test_overrides);
+  r = r.it("type listing name order", test_type_listing_order);
   r = r.it("types", test_types);
   r = r.it("ignore precedence", test_precedence);
   r = r.it("max count", test_max_count);

@@ -1,7 +1,10 @@
 /* Offline QOI reference benchmark. No Fern runtime links to this file. */
 #define QOI_IMPLEMENTATION
 #define QOI_NO_STDIO
-#include "qoi.h"
+#ifndef QOI_REFERENCE_HEADER
+#define QOI_REFERENCE_HEADER "qoi.h"
+#endif
+#include QOI_REFERENCE_HEADER
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -33,7 +36,7 @@ static uint64_t nanos(void) {
     __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(frequency));
     return ticks / frequency * UINT64_C(1000000000)
          + ticks % frequency * UINT64_C(1000000000) / frequency;
-#elif defined(__linux__) && defined(__x86_64__)
+#elif defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__))
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts)) exit(2);
     return (uint64_t)ts.tv_sec * UINT64_C(1000000000) + (uint64_t)ts.tv_nsec;

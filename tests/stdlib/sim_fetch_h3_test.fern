@@ -60,6 +60,9 @@ function handle(req: HttpRequest): HttpResponse {
     let resp = http.ok("got " + req.body_bytes().len().to_string());
     return HttpResponse { ...resp, trailers: headers.new().append("x-served-by", "sim") };
   }
+  if (req.path == "/big") {
+    return http.ok("x".repeat(1572864));
+  }
   return http.ok("hello " + req.path);
 }
 
@@ -80,6 +83,33 @@ function body(r: Result[HttpResponse, fetch.FetchError]): string {
       return "error: " + e.message();
     }
   }
+}
+
+// The body limit of the request applies over HTTP/3, below and above the
+// default of 1 MiB.
+function test_body_limit_over_h3(): test.TestOutcome {
+  let d = dated(1);
+  let Ok(n) = offering(d, fetch.idle()) else {
+    return test.fail("no identity");
+  };
+  // "hello /hello" has 12 bytes, well below the historical 1 MiB cap.
+  let small = http.HttpLimits { ...http.limits(), body: 11 };
+  let refused = fetch.send_on(n, fetch.get("https://tls.example/hello").with_limits(small), trusting());
+  match (refused) {
+    Err(fetch.FetchError.BodyLimit) => {},
+    _ => {
+      return test.fail("expected the 11-byte limit to reject a 12-byte response");
+    }
+  }
+  let large = http.HttpLimits { ...http.limits(), body: 2097152 };
+  let got = fetch.send_on(n, fetch.get("https://tls.example/big").with_limits(large), trusting());
+  let Ok(resp) = got else {
+    return test.fail(body(got));
+  };
+  if (resp.body_bytes().len() != 1572864) {
+    return test.fail("expected the full response under the larger limit");
+  }
+  return test.assert_eq(n.connects(), 0);
 }
 
 function test_get_over_h3(): test.TestOutcome {
@@ -289,6 +319,7 @@ function test_tcp_answer_carries_alt_svc(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/fetch over HTTP/3");
   r = r.it("a GET to an origin that offers HTTP/3 goes over QUIC", test_get_over_h3);
+  r = r.it("the body limit of a request applies over HTTP/3", test_body_limit_over_h3);
   r = r.it("a POST body and the response's trailers", test_post_with_trailers);
   r = r.it("the pool reuses the QUIC connection", test_pool_reuses_the_quic_connection);
   r = r.it("lost datagrams are recovered", test_loss_is_recovered);

@@ -823,17 +823,28 @@ function __json_fail(at: Cell[i32], pos: i32): void {
   }
 }
 
-function __json_hex_value(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
-    return c - 48;
-  }
-  if (c >= 97 && c <= 102) {
-    return c - 87;
-  }
-  if (c >= 65 && c <= 70) {
-    return c - 55;
-  }
-  return -1;
+// Each byte maps to a hexadecimal digit plus one, or zero for an invalid byte.
+const JSON_HEX_DIGITS: u8[] = [
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+  0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+];
+
+function __json_hex_value(c: u8): i32 {
+  return JSON_HEX_DIGITS[c as i32] as i32 - 1;
 }
 
 function __json_number_end(s: string, start: i32, first: i32): (i32, boolean) {
@@ -936,7 +947,7 @@ function __json_p_uhex(s: string, i: i32, at: Cell[i32]): i32 {
   let u = 0;
   let k = 0;
   while (k < 4) {
-    let hv = __json_hex_value(s[i + k] as i32);
+    let hv = __json_hex_value(s[i + k]);
     if (hv < 0) {
       __json_fail(at, i + k);
       return -1;
@@ -963,7 +974,18 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
     at.set(plain + 1);
     return slice_unchecked(s, i, plain).to_owned();
   }
+  if (plain == s.len() || s[plain] != 92) {
+    __json_fail(at, plain);
+    return "";
+  }
   let out: u8[] = [];
+  let prefix = plain - i;
+  if (prefix <= 16) {
+    out = __json_append_run(out, s, i, plain);
+  } else {
+    out = __bytes_into(__alloc_u8(prefix), 0, s.as_bytes(), i, prefix);
+  }
+  i = plain;
   let n = s.len();
   let b = 0;
   while (true) {
@@ -1043,6 +1065,12 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
       }
     } else {
       let stop = __scan_set(s, i, JSON_STRING_STOPS);
+      if (stop - i > 16 && stop < n && s[stop] == 34) {
+        at.set(stop + 1);
+        unsafe {
+          return string_from_bytes_unchecked(out) + slice_unchecked(s, i, stop);
+        }
+      }
       out = __json_append_run(out, s, i, stop);
       i = stop;
     }
@@ -1096,9 +1124,8 @@ function __json_p_array(s: string, start: i32, at: Cell[i32], depth: i32): JsonV
     return JArray(empty);
   }
   let arr: JsonValue[] = [];
-  at.set(i);
   while (true) {
-    let elem = __json_p_value(s, at, depth);
+    let elem = __json_p_value(s, i, at, depth);
     i = at.get();
     if (i < 0) {
       return JNull;
@@ -1107,7 +1134,7 @@ function __json_p_array(s: string, start: i32, at: Cell[i32], depth: i32): JsonV
     i = __json_ws(s, i);
     let b = __json_byte(s, i);
     if (b == 44) {
-      at.set(i + 1);
+      i += 1;
       continue;
     }
     if (b == 93) {
@@ -1138,8 +1165,7 @@ function __json_p_object(s: string, start: i32, at: Cell[i32], depth: i32): Json
       __json_fail(at, i);
       return JNull;
     }
-    at.set(i + 1);
-    let val = __json_p_value(s, at, depth);
+    let val = __json_p_value(s, i + 1, at, depth);
     i = at.get();
     if (i < 0) {
       return JNull;
@@ -1161,8 +1187,8 @@ function __json_p_object(s: string, start: i32, at: Cell[i32], depth: i32): Json
   }
 }
 
-function __json_p_value(s: string, at: Cell[i32], depth: i32): JsonValue {
-  let i = __json_ws(s, at.get());
+function __json_p_value(s: string, start: i32, at: Cell[i32], depth: i32): JsonValue {
+  let i = __json_ws(s, start);
   let b = __json_byte(s, i);
   if (b == 34) {
     let str = __json_p_string(s, i, at);
@@ -1220,23 +1246,13 @@ function __json_word(s: string, i: i32, word: string): boolean {
 }
 
 function __json_line_col(s: string, off: i32): (i32, i32) {
-  let line = 1;
-  let col = 1;
-  let i = 0;
-  let stop = off;
-  if (stop > s.len()) {
-    stop = s.len();
+  let stop = off.max(0).min(s.len());
+  let lines = __count_byte(slice_unchecked(s, 0, stop), 10);
+  if (lines == 0) {
+    return (1, stop + 1);
   }
-  while (i < stop) {
-    if (s[i] as i32 == 10) {
-      line += 1;
-      col = 1;
-    } else {
-      col += 1;
-    }
-    i += 1;
-  }
-  return (line, col);
+  let newline = __rmemchr(s, 10, stop - 1);
+  return (lines + 1, stop - newline);
 }
 ```
 
@@ -1381,7 +1397,7 @@ function __json_escape_end(s: string, i: i32): i32 {
   }
   let k = 0;
   while (k < 4) {
-    if (__json_hex_value(s[h + k] as i32) < 0) {
+    if (__json_hex_value(s[h + k]) < 0) {
       return -1 - (h + k);
     }
     k += 1;
@@ -1485,13 +1501,16 @@ function __json_t_array(s: string, start: i32, own tape: u64[], depth: i32): (u6
       return (tape, end);
     }
     count += 1;
-    i = __json_ws(s, end);
-    let b = __json_byte(s, i);
-    if (b == 93) {
-      return (__json_t_close(tape, node, JSON_T_ARRAY, count), i + 1);
-    }
-    if (b != 44) {
-      return (tape, -1 - i);
+    i = end;
+    if (__json_byte(s, i) != 44) {
+      i = __json_ws(s, end);
+      let b = __json_byte(s, i);
+      if (b == 93) {
+        return (__json_t_close(tape, node, JSON_T_ARRAY, count), i + 1);
+      }
+      if (b != 44) {
+        return (tape, -1 - i);
+      }
     }
     i = __json_ws(s, i + 1);
   }
@@ -1517,13 +1536,16 @@ function __json_t_object(s: string, start: i32, own tape: u64[], depth: i32): (u
       return (tape, end);
     }
     count += 1;
-    i = __json_ws(s, end);
-    let b = __json_byte(s, i);
-    if (b == 125) {
-      return (__json_t_close(tape, node, JSON_T_OBJECT, count), i + 1);
-    }
-    if (b != 44) {
-      return (tape, -1 - i);
+    i = end;
+    if (__json_byte(s, i) != 44) {
+      i = __json_ws(s, end);
+      let b = __json_byte(s, i);
+      if (b == 125) {
+        return (__json_t_close(tape, node, JSON_T_OBJECT, count), i + 1);
+      }
+      if (b != 44) {
+        return (tape, -1 - i);
+      }
     }
     i = __json_ws(s, i + 1);
   }
@@ -2588,7 +2610,7 @@ function __json_start_depth(depth: i32): i32 {
 // limit of the module and cannot raise it.
 pub function parse_with_depth(s: string, depth: i32): Result[JsonValue, JsonError] {
   let at = cell_new(0);
-  let v = __json_p_value(s, at, __json_start_depth(depth));
+  let v = __json_p_value(s, 0, at, __json_start_depth(depth));
   let end = at.get();
   if (end < 0) {
     let off = -1 - end;
@@ -2619,7 +2641,7 @@ pub function parse_with_depth(s: string, depth: i32): Result[JsonValue, JsonErro
 // one value at a time so.
 pub function parse_at(s: string, start: i32): Result[(JsonValue, i32), JsonError] {
   let at = cell_new(start);
-  let v = __json_p_value(s, at, 0);
+  let v = __json_p_value(s, start, at, 0);
   let end = at.get();
   if (end < 0) {
     let off = -1 - end;

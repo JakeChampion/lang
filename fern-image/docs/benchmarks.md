@@ -12,7 +12,7 @@ The [native QOI benchmark plan](../../docs/contexts/image/specs/qoi-native-bench
 Its workers use the same native counter and include codec allocation and release.
 The collector verifies lossless pixels and color declarations with the pinned offline QOI reference.
 It records inner time, complete-process RSS, source/input hashes and host load.
-The sanitizer worker runs separately from the release workers.
+The sanitizer sample records the whole worker’s allocations, frees and final live bytes, including preflight, warmup and file I/O.
 
 Run the smoke pipeline on Apple Silicon macOS or native x86-64 Linux from the repository root:
 

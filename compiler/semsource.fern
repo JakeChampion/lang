@@ -160,7 +160,7 @@ function prefix_names(xs: string[], n: i32): string[] {
 }
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-  return ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false };
+  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false };
 }
 
 function t_none(): ssa.STerm {
@@ -175,6 +175,12 @@ function define(s: State, kind: i32, args: i32[], imm: i32, str: string, ty: typ
   let id = s.values.len();
   let next = State { ...s, values: s.values.append(ty) };
   return Value { s: emit(next, inst(kind, id, args, imm, str)), id: id };
+}
+
+function define_binary(s: State, args: i32[], imm: i32, op: i32, ty: typeinfo.Type): Value {
+  let id = s.values.len();
+  let next = State { ...s, values: s.values.append(ty) };
+  return Value { s: emit(next, ssa.semantic_binary(id, args, imm, op)), id: id };
 }
 
 function open(s: State, id: i32, preds: i32[]): State {
@@ -1142,7 +1148,7 @@ function environment_read(ix: ast.ExprIndex, container: i32, s: State): Value {
 
 // The prelude of a `once` body: `__env_take(__env, k)` owns capture k.
 function environment_take(c: ast.ExprCall, s: State): Value {
-  if (!takes_env_slot(c, env_slot_of(c))) {
+  if (!takes_env_slot(ast.ExprCall(c), env_slot_of(c))) {
     return refused(s, "environment take");
   }
   let env = expr(c.args[0], s, typeinfo.unchecked());
@@ -1221,7 +1227,7 @@ function index_operand(v: Value): Value {
     return narrowed;
   }
   let back = define(narrowed.s, ssasem.cast(), [narrowed.id], 0, "", source);
-  let fits = define(back.s, ssa.BINARY, [back.id, v.id], 0, "==", typeinfo.t_bool());
+  let fits = define_binary(back.s, [back.id, v.id], 0, ast.OP_EQ, typeinfo.t_bool());
   s = fits.s;
   let pred = s.cur.id;
   let hit = s.next_block;
@@ -1248,31 +1254,31 @@ function slice_probe(t: SliceTree, src: i32, at: i32, len: i32, sink: i32): Slic
   s = State { ...s, next_block: ok + 1 };
 
   let zero = define(s, ssa.CONST_INT, [], 0, "", typeinfo.t_i32());
-  let after_start = define(zero.s, ssa.BINARY, [at, zero.id], 0, ">", typeinfo.t_bool());
+  let after_start = define_binary(zero.s, [at, zero.id], 0, ast.OP_GT, typeinfo.t_bool());
   s = terminate(after_start.s, ssa.t_brif(after_start.id, below, ok));
 
-  let inside = define(open(s, below, [interior]), 9, [at, len], 0, "<", typeinfo.t_bool());
+  let inside = define_binary(open(s, below, [interior]), [at, len], 0, ast.OP_LT, typeinfo.t_bool());
   s = terminate(inside.s, ssa.t_brif(inside.id, byte, ok));
 
   let b = define(open(s, byte, [below]), ssasem.str_index(), [src, at], 0, "", typeinfo.t_u8());
   let low = define(b.s, ssa.CONST_INT, [], 128, "", typeinfo.t_u8());
-  let ascii = define(low.s, ssa.BINARY, [b.id, low.id], 0, "<", typeinfo.t_bool());
+  let ascii = define_binary(low.s, [b.id, low.id], 0, ast.OP_LT, typeinfo.t_bool());
   s = terminate(ascii.s, ssa.t_brif(ascii.id, ok, lead));
 
   let first = define(open(s, lead, [byte]), 1, [], 192, "", typeinfo.t_u8());
-  let starts = define(first.s, ssa.BINARY, [b.id, first.id], 0, ">=", typeinfo.t_bool());
+  let starts = define_binary(first.s, [b.id, first.id], 0, ast.OP_GE, typeinfo.t_bool());
   s = terminate(starts.s, ssa.t_brif(starts.id, ok, sink));
 
   return SliceTree { s: open(s, ok, [interior, below, byte, lead]), preds: preds.append(lead) };
 }
 
-function slice_bound(t: SliceTree, left: i32, op: string, right: i32, sink: i32): SliceTree {
+function slice_bound(t: SliceTree, left: i32, op: i32, right: i32, sink: i32): SliceTree {
   let s = t.s;
   let preds = t.preds;
   let from = s.cur.id;
   let next = s.next_block;
   s = State { ...s, next_block: next + 1 };
-  let held = define(s, ssa.BINARY, [left, right], 0, op, typeinfo.t_bool());
+  let held = define_binary(s, [left, right], 0, op, typeinfo.t_bool());
   s = terminate(held.s, ssa.t_brif(held.id, next, sink));
   return SliceTree { s: open(s, next, [from]), preds: preds.append(from) };
 }
@@ -1347,9 +1353,9 @@ function slice_expr(e: ast.Expr, sl: ast.ExprSlice, s: State): Value {
   s = floor.s;
 
   let t = SliceTree { s: s, preds: [] };
-  t = slice_bound(t, floor.id, "<=", lo.id, sink);
-  t = slice_bound(t, lo.id, "<=", hi, sink);
-  t = slice_bound(t, hi, "<=", len.id, sink);
+  t = slice_bound(t, floor.id, ast.OP_LE, lo.id, sink);
+  t = slice_bound(t, lo.id, ast.OP_LE, hi, sink);
+  t = slice_bound(t, hi, ast.OP_LE, len.id, sink);
   t = slice_probe(t, src.id, lo.id, len.id, sink);
   t = slice_probe(t, src.id, hi, len.id, sink);
   s = t.s;
@@ -1669,7 +1675,7 @@ function operand_type(t: typeinfo.Type): boolean {
 }
 
 function operand_width(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typeinfo.Type, types: checker.OperatorTypes): typeinfo.Type {
-  if (ssasem.checked_arith(b.op)) {
+  if (ast.is_checked_code(b.code)) {
     expected = option_payload(expected);
   }
   if (ast.int_literal_tree(e) && ssasem.is_integer(expected)) {
@@ -1866,18 +1872,18 @@ function arithmetic(b: ast.ExprBinary, left: i32, right: i32, s: State): Value {
     s = wide.s;
     right = wide.id;
   }
-  let ty = ssasem.binary_result(b.op, s.values[left], s.values[right]);
+  let ty = ssasem.binary_result(b.code, s.values[left], s.values[right]);
   if (!semtypes.concrete(ty, false)) {
     return refused(s, "operator contract: " + typeinfo.spelling(s.values[left]) + " " + b.op + " " + typeinfo.spelling(s.values[right]));
   }
-  if let Some(v) = folded_value(s, b.op, left, right, ty, ast.literal_operand(b.left) && ast.literal_operand(b.right)) {
+  if let Some(v) = folded_value(s, b.code, left, right, ty, ast.literal_operand(b.left) && ast.literal_operand(b.right)) {
     return v;
   }
-  return define(s, ssa.BINARY, [left, right], 0, b.op, ty);
+  return define_binary(s, [left, right], 0, b.code, ty);
 }
 
 // An i32 or i64 operation on constants that the block just defined, folded.
-function folded_value(s: State, op: string, left: i32, right: i32, ty: typeinfo.Type, literal: boolean): Option[Value] {
+function folded_value(s: State, op: i32, left: i32, right: i32, ty: typeinfo.Type, literal: boolean): Option[Value] {
   if let Some(v) = folded_constants(s, op, left, right, ty) {
     return Some(folded(s, v, ty, [left, right], literal));
   }
@@ -1937,23 +1943,23 @@ function widened_constant(s: State, src: ssa.SInst, cast: ssa.SInst): Option[Wid
 }
 
 // The i64 sum or difference of two constants when the result fits.
-function folded_i64(op: string, a: i64, b: i64): Option[i64] {
+function folded_i64(op: i32, a: i64, b: i64): Option[i64] {
   if (!wide_fits(op, a, b)) {
     return None;
   }
-  if (op == "+") {
+  if (op == ast.OP_ADD) {
     return Some(a + b);
   }
-  if (op == "-") {
+  if (op == ast.OP_SUB) {
     return Some(a - b);
   }
   return None;
 }
 
-function wide_fits(op: string, a: i64, b: i64): boolean {
+function wide_fits(op: i32, a: i64, b: i64): boolean {
   let most = 9223372036854775807i64;
   let least = -most - 1i64;
-  if (op == "+") {
+  if (op == ast.OP_ADD) {
     return !(b > 0 && a > most - b || b < 0 && a < least - b);
   }
   return !(b < 0 && a > most + b || b > 0 && a < least + b);
@@ -1993,7 +1999,7 @@ function without_temporaries(s: State, ids: i32[]): State {
 }
 
 // An i32 operation on two constants that the block just defined, folded.
-function folded_constants(s: State, op: string, left: i32, right: i32, ty: typeinfo.Type): Option[i32] {
+function folded_constants(s: State, op: i32, left: i32, right: i32, ty: typeinfo.Type): Option[i32] {
   if (!ssasem.is_i32(ty)) {
     return None;
   }
@@ -2125,7 +2131,7 @@ function composite_compare(b: ast.ExprBinary, left: i32, key: string, s: State):
     return refused(s, "operator contract: " + key + " answers " + typeinfo.spelling(s.values[call.id]));
   }
   let zero = define(s, ssa.CONST_INT, [], 0, "", s.values[call.id]);
-  return define(zero.s, ssa.BINARY, [call.id, zero.id], 0, b.op, typeinfo.t_bool());
+  return define_binary(zero.s, [call.id, zero.id], 0, b.code, typeinfo.t_bool());
 }
 
 function shift_count(op: string, count: i32, s: State, value: typeinfo.Type): Value {
@@ -2173,7 +2179,7 @@ function unary(e: ast.Expr, u: ast.ExprUnary, s: State, expected: typeinfo.Type)
         text = "0";
       }
       let zero = define(s, ssa.CONST_INT, [], 0, text, ot);
-      return define(zero.s, ssa.BINARY, [zero.id, operand.id], 0, "-", ot);
+      return define_binary(zero.s, [zero.id, operand.id], 0, ast.OP_SUB, ot);
     }
   }
   let ty = ssasem.unary_result(u.op, s.values[operand.id]);
@@ -2200,15 +2206,15 @@ function bitwise_not(s: State, operand: i32): Value {
   }
   let zero = define(s, ssa.CONST_INT, [], 0, zero_text, ot);
   let one = define(zero.s, ssa.CONST_INT, [], one_imm, one_text, ot);
-  let ones = define(one.s, ssa.BINARY, [zero.id, one.id], 0, "-", ot);
-  return define(ones.s, ssa.BINARY, [operand, ones.id], 0, "^", ot);
+  let ones = define_binary(one.s, [zero.id, one.id], 0, ast.OP_SUB, ot);
+  return define_binary(ones.s, [operand, ones.id], 0, ast.OP_XOR, ot);
 }
 
 // A negation of an i32 constant that the block just defined is that constant.
 function unary_op(s: State, op: string, operand: i32, ty: typeinfo.Type, literal: boolean): Value {
   if (op == "-" && ssasem.is_i32(ty)) {
     if let Some(a) = recent_constant(s, operand) {
-      if let Some(v) = semunroll.folded_i32("-", 0, a) {
+      if let Some(v) = semunroll.folded_i32(ast.OP_SUB, 0, a) {
         return folded(s, v, ty, [operand], literal);
       }
     }
@@ -2241,7 +2247,7 @@ function negated_wide(s: State, operand: i32, ty: typeinfo.Type, literal: boolea
     return None;
   }
   if let Some(a) = recent_wide(s, operand) {
-    if let Some(v) = folded_i64("-", 0, a.value) {
+    if let Some(v) = folded_i64(ast.OP_SUB, 0, a.value) {
       return Some(folded_text(s, v, ty, a.temps, literal));
     }
   }
@@ -2454,7 +2460,7 @@ function checked_int_cast(u: ast.ExprUnary, v: Value, s: State): Value {
   let names = variant_names(s, whole, semrecords.layout_option());
   let t = define(s, ssasem.cast(), [v.id], 0, "", target);
   let back = define(t.s, ssasem.cast(), [t.id], 0, "", source);
-  let fits = define(back.s, ssa.BINARY, [back.id, v.id], 0, "==", typeinfo.t_bool());
+  let fits = define_binary(back.s, [back.id, v.id], 0, ast.OP_EQ, typeinfo.t_bool());
   s = fits.s;
   let signed: i32 = -1;
   if (!ssasem.is_unsigned_int(source) && ssasem.is_unsigned_int(target)) {
@@ -2484,7 +2490,7 @@ function checked_int_cast(u: ast.ExprUnary, v: Value, s: State): Value {
       text = "0";
     }
     let zero = define(open(s, sign, [pred]), 1, [], 0, text, st);
-    let nonneg = define(zero.s, ssa.BINARY, [signed, zero.id], 0, ">=", typeinfo.t_bool());
+    let nonneg = define_binary(zero.s, [signed, zero.id], 0, ast.OP_GE, typeinfo.t_bool());
     hit_pred = nonneg.s.cur.id;
     miss_preds = miss_preds.append(hit_pred);
     s = terminate(nonneg.s, ssa.t_brif(nonneg.id, hit, miss));
@@ -3088,8 +3094,8 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
   if (fa.field == "insert" || fa.field == "set") {
     if (ssasem.is_map(expected)) {
       want = expected;
-    } else if (ssasem.is_map(checked(c, s))) {
-      want = checked(c, s);
+    } else if (ssasem.is_map(checked(ast.ExprCall(c), s))) {
+      want = checked(ast.ExprCall(c), s);
     }
   }
   let produced = expr(fa.obj, s, want);
@@ -3191,7 +3197,7 @@ function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
   let traits = parser.dyn_trait_set(typeinfo.spelling(receiver));
   let arms = dyn_arms(s.funcs, s.impls, fa.field, traits);
   if (arms.len() == 0 && !any_implementer(s.impls, traits)) {
-    let ty = checked(c, s);
+    let ty = checked(ast.ExprCall(c), s);
     if (statement) {
       ty = typeinfo.t_void();
     }
@@ -3385,7 +3391,7 @@ function lend(v: Value, param: typeinfo.Type, m: i32, kept: boolean): Value {
     return define(s, ssasem.str_as(), [v.id], 0, "", param);
   }
   let empty = define(s, ssa.CONST_STR, [], 0, "", param);
-  return define(empty.s, ssa.BINARY, [v.id, empty.id], 0, "+", param);
+  return define_binary(empty.s, [v.id, empty.id], 0, ast.OP_ADD, param);
 }
 
 // True if the callee can hand back its parameter `at` in its result, or stores it.
@@ -3842,7 +3848,7 @@ function type_head(obj: ast.Expr, s: State): string {
         return parser.receiver_base(typeinfo.spelling(actual));
       }
     }
-    return declared_type_head(id.name, s);
+    return declared_type_head(checker.receiver_namespace(id.name), s);
   }
   return "";
 }
@@ -3904,6 +3910,11 @@ function qualified_call(e: ast.Expr, head: string, name: string, c: ast.ExprCall
 
 function qualified_binding(c: ast.ExprCall, contract: ssasem.Contract, head: string, name: string, s: State): ssasem.Binding {
   let binding = written_binding(c, contract, s);
+  // str and string name the same namespace. An associated call has no
+  // receiver value, and neither spelling supplies receiver type arguments.
+  if (head == "string") {
+    return binding;
+  }
   let Some(sig) = s.scope.lookup_assoc_sig(head, name) else {
     return binding;
   };
@@ -4014,10 +4025,10 @@ function close_count(fd: Value): Value {
 function socket_of(fd: Value): Value {
   let count = close_count(fd);
   let half = define(count.s, ssa.CONST_INT, [], 0, "32", typeinfo.t_u64());
-  let high = define(half.s, ssa.BINARY, [count.id, half.id], 0, "<<", typeinfo.t_u64());
+  let high = define_binary(half.s, [count.id, half.id], 0, ast.OP_SHL, typeinfo.t_u64());
   let bits = define(high.s, ssasem.cast(), [fd.id], 0, "", typeinfo.t_u32());
   let low = define(bits.s, ssasem.cast(), [bits.id], 0, "", typeinfo.t_u64());
-  let word = define(low.s, ssa.BINARY, [high.id, low.id], 0, "|", typeinfo.t_u64());
+  let word = define_binary(low.s, [high.id, low.id], 0, ast.OP_OR, typeinfo.t_u64());
   return define(word.s, ssasem.cast(), [word.id], 0, "", t_handle("Socket"));
 }
 
@@ -4028,13 +4039,13 @@ function socket_number(sock: Value): Value {
   let fd = define(word.s, ssasem.cast(), [word.id], 0, "", typeinfo.t_i32());
   let count = close_count(fd);
   let half = define(count.s, ssa.CONST_INT, [], 0, "32", typeinfo.t_u64());
-  let made = define(half.s, ssa.BINARY, [word.id, half.id], 0, ">>", typeinfo.t_u64());
-  let differ = define(made.s, ssa.BINARY, [made.id, count.id], 0, "^", typeinfo.t_u64());
+  let made = define_binary(half.s, [word.id, half.id], 0, ast.OP_SHR, typeinfo.t_u64());
+  let differ = define_binary(made.s, [made.id, count.id], 0, ast.OP_XOR, typeinfo.t_u64());
   let ones = define(differ.s, ssa.CONST_INT, [], 0, "4294967295", typeinfo.t_u64());
-  let carried = define(ones.s, ssa.BINARY, [differ.id, ones.id], 0, "+", typeinfo.t_u64());
-  let stale = define(carried.s, ssa.BINARY, [carried.id, half.id], 0, ">>", typeinfo.t_u64());
-  let mask = define(stale.s, ssa.BINARY, [stale.id, ones.id], 0, "*", typeinfo.t_u64());
-  let low = define(mask.s, ssa.BINARY, [word.id, mask.id], 0, "|", typeinfo.t_u64());
+  let carried = define_binary(ones.s, [differ.id, ones.id], 0, ast.OP_ADD, typeinfo.t_u64());
+  let stale = define_binary(carried.s, [carried.id, half.id], 0, ast.OP_SHR, typeinfo.t_u64());
+  let mask = define_binary(stale.s, [stale.id, ones.id], 0, ast.OP_MUL, typeinfo.t_u64());
+  let low = define_binary(mask.s, [word.id, mask.id], 0, ast.OP_OR, typeinfo.t_u64());
   return define(low.s, ssasem.cast(), [low.id], 0, "", typeinfo.t_i32());
 }
 
@@ -4405,8 +4416,10 @@ function widen(v: Value, expected: typeinfo.Type): Value {
   }
   let layout = union_layout(s, owner);
   if (layout == semrecords.layout_member()) {
-    if let None = checker.variant_shape_sig(s.scope, member, owner) {
-      return v;
+    if (!util.has_str(carried(s, owner).structs, member)) {
+      if let None = checker.variant_shape_sig(s.scope, member, owner) {
+        return v;
+      }
     }
     return define(s, ssasem.variant_up(), [v.id], 0, member, expected);
   }
@@ -5135,8 +5148,8 @@ function scalar_literal_gate(literal: ast.PatLiteral, scrut: i32, s: State, hit:
   if (!low.s.ok) {
     return ScalarGate { s: low.s, hit: [], miss: [] };
   }
-  let op: string = if (literal.has_range) { ">=" } else { "==" };
-  let test = define(low.s, ssa.BINARY, [scrut, low.id], 0, op, typeinfo.t_bool());
+  let op = if (literal.has_range) { ast.OP_GE } else { ast.OP_EQ };
+  let test = define_binary(low.s, [scrut, low.id], 0, op, typeinfo.t_bool());
   let pred = test.s.cur.id;
   if (!literal.has_range) {
     return ScalarGate { s: terminate(test.s, ssa.t_brif(test.id, hit, miss)), hit: [pred], miss: [pred] };
@@ -5147,8 +5160,8 @@ function scalar_literal_gate(literal: ast.PatLiteral, scrut: i32, s: State, hit:
   if (!high.s.ok) {
     return ScalarGate { s: high.s, hit: [], miss: [] };
   }
-  let upper_op: string = if (literal.range_inclusive) { "<=" } else { "<" };
-  let test_high = define(high.s, ssa.BINARY, [scrut, high.id], 0, upper_op, typeinfo.t_bool());
+  let upper_op = if (literal.range_inclusive) { ast.OP_LE } else { ast.OP_LT };
+  let test_high = define_binary(high.s, [scrut, high.id], 0, upper_op, typeinfo.t_bool());
   let upper_pred = test_high.s.cur.id;
   return ScalarGate { s: terminate(test_high.s, ssa.t_brif(test_high.id, hit, miss)), hit: [upper_pred], miss: [pred, upper_pred] };
 }
@@ -5174,7 +5187,7 @@ function bind_scalar_pattern(a: ast.MatchArm, scrut: i32, s: State): State {
   let whole = s.values[scrut];
   s = State { ...s, scope: checker.arm_scope(a, s.scope, whole) };
   for name in cells {
-    let init: ast.Expr = ast.ExprIdent { name: name, line: a.line, col: a.col, ty: "", builtin: false };
+    let init: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: name, line: a.line, col: a.col, ty: "", builtin: false });
     s = stmt(capturebox.cell_decl(name, typeinfo.spelling(whole), init, a.line, a.col), s);
   }
   return s;
@@ -5634,7 +5647,7 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
 
   let at = lookup(s, index_name());
   let n = define(s, ssasem.length(), [it], 0, "", typeinfo.t_i32());
-  let test = define(n.s, ssa.BINARY, [at, n.id], 0, "<", typeinfo.t_bool());
+  let test = define_binary(n.s, [at, n.id], 0, ast.OP_LT, typeinfo.t_bool());
   s = test.s;
   if (!s.ok) {
     return s;
@@ -5705,7 +5718,7 @@ function step_index(s: State, step_id: i32, header: i32, continues: Exit[], coun
     return s;
   }
   let one = define(s, ssa.CONST_INT, [], 1, "", typeinfo.t_i32());
-  let step = define(one.s, ssa.BINARY, [lookup(one.s, index_name()), one.id], 0, "+", typeinfo.t_i32());
+  let step = define_binary(one.s, [lookup(one.s, index_name()), one.id], 0, ast.OP_ADD, typeinfo.t_i32());
   s = replace(step.s, index_name(), step.id);
   let back = Exit { block: s.cur.id, env: prefix(s.vals, count) };
   s = terminate(s, ssa.t_br(header));
@@ -7014,7 +7027,7 @@ function packed_word(s: State, ids: i32[], types: typeinfo.Type[], p: Packing): 
   }
   if (kept.word >= 0) {
     let mask = word_const(s, kept.mask);
-    acc = define(mask.s, ssa.BINARY, [kept.word, mask.id], ssasem.field_step(), "&", typeinfo.t_i64());
+    acc = define_binary(mask.s, [kept.word, mask.id], ssasem.field_step(), ast.OP_AND, typeinfo.t_i64());
   }
   let fixed = 0i64;
   for i in 0..ids.len() {
@@ -7038,7 +7051,7 @@ function joined(acc: Value, part: Value): Value {
   if (acc.id < 0) {
     return part;
   }
-  return define(part.s, ssa.BINARY, [acc.id, part.id], ssasem.field_step(), "|", typeinfo.t_i64());
+  return define_binary(part.s, [acc.id, part.id], ssasem.field_step(), ast.OP_OR, typeinfo.t_i64());
 }
 
 function field_mask(bits: i32): i64 {
@@ -7142,13 +7155,13 @@ function shifted_part(s: State, id: i32, ty: typeinfo.Type, shift: i32): Value {
   part = define(part.s, ssasem.cast(), [part.id], ssasem.field_step(), "", typeinfo.t_i64());
   if (is_i32(ty)) {
     let mask = word_const(part.s, 4294967295i64);
-    part = define(mask.s, ssa.BINARY, [part.id, mask.id], ssasem.field_step(), "&", typeinfo.t_i64());
+    part = define_binary(mask.s, [part.id, mask.id], ssasem.field_step(), ast.OP_AND, typeinfo.t_i64());
   }
   if (shift == 0) {
     return part;
   }
   let by = word_const(part.s, shift as i64);
-  return define(by.s, ssa.BINARY, [part.id, by.id], ssasem.field_step(), "<<", typeinfo.t_i64());
+  return define_binary(by.s, [part.id, by.id], ssasem.field_step(), ast.OP_SHL, typeinfo.t_i64());
 }
 
 function constant_field(s: State, id: i32, ty: typeinfo.Type): Option[i64] {
@@ -7184,11 +7197,11 @@ function payload_read(s: State, base: i32, types: typeinfo.Type[], k: i32, name:
   let word = whole;
   if (p.shift[k] > 0) {
     let by = word_const(word.s, p.shift[k] as i64);
-    word = define(by.s, ssa.BINARY, [word.id, by.id], ssasem.field_step(), ">>", typeinfo.t_i64());
+    word = define_binary(by.s, [word.id, by.id], ssasem.field_step(), ast.OP_SHR, typeinfo.t_i64());
   }
   if (p.bits[k] == 8) {
     let mask = word_const(word.s, 255i64);
-    word = define(mask.s, ssa.BINARY, [word.id, mask.id], ssasem.field_step(), "&", typeinfo.t_i64());
+    word = define_binary(mask.s, [word.id, mask.id], ssasem.field_step(), ast.OP_AND, typeinfo.t_i64());
   }
   if (typeinfo.union_name(types[k]) != "") {
     word = define(word.s, ssasem.cast(), [word.id], ssasem.field_step(), "", typeinfo.t_usize());
@@ -8616,24 +8629,8 @@ function intrinsic_contracts(): ssasem.Contract[] {
 }
 
 function lane_contracts(): ssasem.Contract[] {
-  let names: string[] = [
-    "__f64x2_swap_halves", "__f64x2_reverse", "__f64x2_zip_lo", "__f64x2_zip_hi", "__f64x2_splat", "__f64x2_of", "__f64x2_lane_bits", "__f64x2_lane", "__f64x2_bitmask", "__f64x2_mul_add", "__f64x2_sqrt",
-    "__f64x2_abs", "__f64x2_floor", "__f64x2_round", "__f64x2_min", "__f64x2_max",
-    "__f64x2_lt", "__f64x2_ne", "__f64x2_select", "__f64x2_load", "__f64x2_with", "__f64x2_load_bytes", "__f64x2_with_bytes", "__f64x2_store", "__f64x2_load_ptr", "__f64x2_load_f32_ptr",
-    "__f32x4_swap_halves", "__f32x4_reverse", "__f32x4_zip_lo", "__f32x4_zip_hi", "__f32x4_splat", "__f32x4_of", "__f32x4_lane_bits", "__f32x4_lane", "__f32x4_bitmask", "__f32x4_mul_add", "__f32x4_sqrt",
-    "__f32x4_abs", "__f32x4_floor", "__f32x4_round", "__f32x4_min", "__f32x4_max",
-    "__f32x4_lt", "__f32x4_ne", "__f32x4_select", "__f32x4_load", "__f32x4_with", "__f32x4_load_bytes", "__f32x4_with_bytes", "__f32x4_store", "__f32x4_load_ptr", "__f32x4_pack",
-    "__u8x16_splat", "__u8x16_of", "__u8x16_lane", "__u8x16_bitmask", "__u8x16_min", "__u8x16_max", "__u8x16_eq", "__u8x16_ne", "__u8x16_lt", "__u8x16_and", "__u8x16_or", "__u8x16_xor", "__u8x16_select", "__u8x16_load", "__u8x16_load_view", "__u8x16_with", "__u8x16_load_ptr", "__u8x16_store", "__u8x16_shl", "__u8x16_shr", "__u8x16_add_sat", "__u8x16_sub_sat", "__u8x16_avg", "__u8x16_widen_lo", "__u8x16_widen_hi", "__u8x16_swizzle",
-    "__i8x16_splat", "__i8x16_of", "__i8x16_lane", "__i8x16_bitmask", "__i8x16_min", "__i8x16_max", "__i8x16_eq", "__i8x16_ne", "__i8x16_lt", "__i8x16_and", "__i8x16_or", "__i8x16_xor", "__i8x16_select", "__i8x16_load", "__i8x16_load_view", "__i8x16_with", "__i8x16_load_ptr", "__i8x16_store", "__i8x16_shl", "__i8x16_shr", "__i8x16_add_sat", "__i8x16_sub_sat", "__i8x16_abs", "__i8x16_widen_lo", "__i8x16_widen_hi",
-    "__u16x8_splat", "__u16x8_of", "__u16x8_lane", "__u16x8_bitmask", "__u16x8_min", "__u16x8_max", "__u16x8_eq", "__u16x8_ne", "__u16x8_lt", "__u16x8_and", "__u16x8_or", "__u16x8_xor", "__u16x8_select", "__u16x8_load", "__u16x8_load_view", "__u16x8_with", "__u16x8_load_ptr", "__u16x8_store", "__u16x8_shl", "__u16x8_shr", "__u16x8_add_sat", "__u16x8_sub_sat", "__u16x8_avg", "__u16x8_widen_lo", "__u16x8_widen_hi", "__u16x8_narrow",
-    "__i16x8_splat", "__i16x8_of", "__i16x8_lane", "__i16x8_bitmask", "__i16x8_min", "__i16x8_max", "__i16x8_eq", "__i16x8_ne", "__i16x8_lt", "__i16x8_and", "__i16x8_or", "__i16x8_xor", "__i16x8_select", "__i16x8_load", "__i16x8_load_view", "__i16x8_with", "__i16x8_load_ptr", "__i16x8_store", "__i16x8_shl", "__i16x8_shr", "__i16x8_add_sat", "__i16x8_sub_sat", "__i16x8_abs", "__i16x8_widen_lo", "__i16x8_widen_hi", "__i16x8_narrow", "__i16x8_narrow_u",
-    "__u32x4_splat", "__u32x4_of", "__u32x4_lane", "__u32x4_bitmask", "__u32x4_min", "__u32x4_max", "__u32x4_eq", "__u32x4_ne", "__u32x4_lt", "__u32x4_and", "__u32x4_or", "__u32x4_xor", "__u32x4_select", "__u32x4_load", "__u32x4_load_view", "__u32x4_with", "__u32x4_load_ptr", "__u32x4_store", "__u32x4_shl", "__u32x4_shr", "__u32x4_narrow",
-    "__i32x4_splat", "__i32x4_of", "__i32x4_lane", "__i32x4_bitmask", "__i32x4_min", "__i32x4_max", "__i32x4_eq", "__i32x4_ne", "__i32x4_lt", "__i32x4_and", "__i32x4_or", "__i32x4_xor", "__i32x4_select", "__i32x4_load", "__i32x4_load_view", "__i32x4_with", "__i32x4_load_ptr", "__i32x4_store", "__i32x4_shl", "__i32x4_shr", "__i32x4_abs", "__i32x4_narrow", "__i32x4_narrow_u",
-    "__u64x2_splat", "__u64x2_of", "__u64x2_lane", "__u64x2_bitmask", "__u64x2_eq", "__u64x2_ne", "__u64x2_lt", "__u64x2_and", "__u64x2_or", "__u64x2_xor", "__u64x2_select", "__u64x2_load", "__u64x2_load_view", "__u64x2_with", "__u64x2_load_ptr", "__u64x2_store", "__u64x2_shl", "__u64x2_shr",
-    "__i64x2_splat", "__i64x2_of", "__i64x2_lane", "__i64x2_bitmask", "__i64x2_eq", "__i64x2_ne", "__i64x2_lt", "__i64x2_and", "__i64x2_or", "__i64x2_xor", "__i64x2_select", "__i64x2_load", "__i64x2_load_view", "__i64x2_with", "__i64x2_load_ptr", "__i64x2_store", "__i64x2_shl", "__i64x2_shr",
-  ];
   let out: ssasem.Contract[] = [];
-  for n in names {
+  for n in typeinfo.lane_builtin_names() {
     let params = typeinfo.lane_builtin_params(n);
     let modes: i32[] = [];
     for p in params {
@@ -9504,11 +9501,7 @@ function quiet_cycles(rows: ownership.Escapes[], ix: ownership.Index, all: Produ
   let comp = ownership.cycles(succ);
   let out_rows: ownership.Escapes[] = [];
   for k in 0..rows.len() {
-    let eager: boolean[] = [];
-    if (comp[k] >= 0) {
-      eager = slots[k];
-    }
-    out_rows = out_rows.append(ownership.Escapes { ...rows[k], cycle: comp[k], quiet: slots[k], eager: eager });
+    out_rows = out_rows.append(ownership.Escapes { ...rows[k], cycle: comp[k], quiet: slots[k], eager: slots[k] });
   }
   return out_rows;
 }
@@ -9585,9 +9578,14 @@ function infer_rows(all: Produced[], names: string[], pinned: string[]): ownersh
   }
   let ix = ownership.index(rows);
   let own_row: i32[] = [];
+  let row_owner = util.minus_ones(rows.len());
   i = 0;
   while (i < all.len() && i < names.len()) {
-    own_row = own_row.append(ownership.find(rows, ix, names[i]));
+    let at = ownership.find(rows, ix, names[i]);
+    own_row = own_row.append(at);
+    if (at >= 0) {
+      row_owner = row_owner.with(at, i);
+    }
     i += 1;
   }
   let dependents = row_dependents(all, own_row, rows, ix);
@@ -9616,6 +9614,13 @@ function infer_rows(all: Produced[], names: string[], pinned: string[]): ownersh
       if (!same_bits(rows[at].bits, next) || lends != rows[at].lends) {
         rows = rows.with(at, ownership.Escapes { ...rows[at], bits: next, lends: lends });
         again = again.append(at);
+      }
+    }
+    for row in lazy.again {
+      if (row_owner[row] >= 0) {
+        let next = with_queued(Worklist { work: work, queued: queued }, [row_owner[row]]);
+        work = next.work;
+        queued = next.queued;
       }
     }
     for row in again {
@@ -10191,7 +10196,7 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
   for i in 0..all.len() {
     let p = Produced { ...all[i], func: out.funcs[i], modes: out.modes[i] };
     if (out.rewritten[i]) {
-      p = Produced { ...p, func: if (opts.passes.range_proofs) { ssabounds.proven_indices(p.func) } else { p.func }, analysis: None };
+      p = Produced { ...p, func: if (opts.passes.range_proofs) { range_rewrites(p.func) } else { p.func }, analysis: None };
     }
     result = result.append(p);
   }

@@ -236,57 +236,52 @@ pub function main(): i32 {
     gnu.error("extra operand " + gnu.quote(operands[2]));
     gnu.try_help(1);
   }
-  let name1 = operands[0];
-  let name2 = operands[1];
-
-  let r1 = stdin();
-  if (name1 != "-") {
-    match (open_reader(name1)) {
-      Ok(f) => {
-        r1 = f;
-      },
-      Err(e) => {
-        gnu.error(gnu.quotef(name1) + ": " + gnu.io_error_text(e));
-        exit(1);
-      }
-    }
-  }
-  let r2 = stdin();
-  if (name2 != "-") {
-    match (open_reader(name2)) {
-      Ok(f) => {
-        r2 = f;
-      },
-      Err(e) => {
-        gnu.error(gnu.quotef(name2) + ": " + gnu.io_error_text(e));
-        exit(1);
-      }
-    }
-  }
-  return merge(r1, r2, name1, name2, cfg);
+  return merge(operands[0], operands[1], cfg);
 }
 
-function merge(own r1: Reader, own r2: Reader, name1: string, name2: string, cfg: Cfg): i32 {
+function open_input(name: string): Reader {
+  if (name == "-") {
+    return stdin();
+  }
+  match (open_reader(name)) {
+    Ok(f) => {
+      return f;
+    },
+    Err(e) => {
+      gnu.error(gnu.quotef(name) + ": " + gnu.io_error_text(e));
+      exit(1);
+    }
+  }
+}
+
+function merge(name1: string, name2: string, cfg: Cfg): i32 {
+  let r1 = open_input(name1);
+  let term = cfg.term;
+  let first = next_line_slow(r1, [], 0, false, term);
+  if (first.4 == status_error()) {
+    gnu.error(gnu.quotef(name1) + ": " + first.5);
+    return 1;
+  }
+  let r2 = open_input(name2);
   let out = gnu.out_with(write_block());
   let h = out.handle();
   let block = write_block();
-  let term = cfg.term;
   let shared = name1 == "-" && name2 == "-";
 
-  let chunk1: u8[] = [];
-  let pos1 = 0;
-  let eof1 = false;
-  let chunk2: u8[] = [];
-  let pos2 = 0;
-  let eof2 = false;
+  let chunk1 = first.1;
+  let pos1 = first.2;
+  let eof1 = first.3;
+  let chunk2: u8[] = if (shared) { chunk1 } else { [] };
+  let pos2 = if (shared) { pos1 } else { 0 };
+  let eof2 = shared && eof1;
 
-  let cur1: u8[] = [];
+  let cur1 = first.0;
   let lo1 = 0;
-  let hi1 = 0;
+  let hi1 = cur1.len();
   let cur2: u8[] = [];
   let lo2 = 0;
   let hi2 = 0;
-  let have1 = false;
+  let have1 = first.4 == status_line();
   let have2 = false;
   let back1a: u8[] = [];
   let alo1 = 0;
@@ -300,7 +295,7 @@ function merge(own r1: Reader, own r2: Reader, name1: string, name2: string, cfg
   let back2b: u8[] = [];
   let blo2 = 0;
   let bhi2 = 0;
-  let read1 = 0;
+  let read1 = if (have1) { 1 } else { 0 };
   let read2 = 0;
 
   let show1 = cfg.only1;
@@ -325,7 +320,7 @@ function merge(own r1: Reader, own r2: Reader, name1: string, name2: string, cfg
   let t1 = 0 as u64;
   let t2 = 0 as u64;
 
-  let need1 = true;
+  let need1 = false;
   let need2 = true;
   while (true) {
     if (need1) {

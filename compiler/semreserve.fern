@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssasem";
 import "./semunroll";
@@ -9,10 +10,10 @@ import "./util";
 
 pub struct Reserved { f: ssasem.Func, changed: boolean, sites: semarrayreport.Site[] }
 
-// When length_of is not -1, bound is the length of that array, read in the loop
+// When length_of is present, bound is the length of that array, read in the loop
 // header, and the reservation reads the length again before the loop. `read`
 // is true when the loop reads the array, which rules out a zero fill.
-struct Plan { counted: semunroll.Counted, phi: i32, bound: i32, length_of: i32, before: i32, zero: i32, reason: i32, read: boolean }
+struct Plan { counted: semunroll.Counted, phi: i32, bound: i32, length_of: Option[i32], before: i32, zero: i32, reason: i32, read: boolean }
 
 const RESERVED: i32 = 0;
 
@@ -50,7 +51,7 @@ pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: boolean[], enab
     while (count < 8) {
       let next = first(out, index, bad);
       if let Some(plan) = next {
-        let fill: Option[ssasem.Func] = if (plan.length_of < 0 && !plan.read) { semzerofill.fill(out, plan.counted, plan.phi, plan.bound, plan.before, plan.zero) } else { None };
+        let fill: Option[ssasem.Func] = if (plan.length_of.is_none() && !plan.read) { semzerofill.fill(out, plan.counted, plan.phi, plan.bound, plan.before, plan.zero) } else { None };
         let reason = RESERVED;
         if let Some(filled) = fill {
           out = filled;
@@ -120,7 +121,7 @@ function first(f: ssasem.Func, index: util.NameIndex, bad: boolean[]): Option[Pl
     if (loop_header(f.graph, positions, bi)) {
       for ins in b.insts {
         if (array_phi(f, d, ins)) {
-          let p = checked(f, d, bi, ins, index, bad);
+          let p = checked(f, d, positions, bi, ins, index, bad);
           if (p.reason == RESERVED) {
             return Some(p);
           }
@@ -140,7 +141,7 @@ function remaining(f: ssasem.Func, index: util.NameIndex, bad: boolean[], name: 
     if (loop_header(f.graph, positions, bi)) {
       for ins in b.insts {
         if (array_phi(f, d, ins)) {
-          let p = checked(f, d, bi, ins, index, bad);
+          let p = checked(f, d, positions, bi, ins, index, bad);
           let reason = p.reason;
           if (!enabled) {
             reason = DISABLED;
@@ -167,18 +168,9 @@ function loop_header(g: ssa.SFunc, positions: i32[], at: i32): boolean {
   return false;
 }
 
-function block_at(g: ssa.SFunc, id: i32): i32 {
-  for i in 0..g.blocks.len() {
-    if (g.blocks[i].id == id) {
-      return i;
-    }
-  }
-  return -1;
-}
-
-function checked(f: ssasem.Func, d: ssa.DefSites, hi: i32, phi: ssa.SInst, index: util.NameIndex, bad: boolean[]): Plan {
+function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi: ssa.SInst, index: util.NameIndex, bad: boolean[]): Plan {
   let c = semunroll.counted_region(f, d, hi);
-  let p = Plan { counted: c, phi: phi.result, bound: -1, length_of: -1, before: -1, zero: -1, reason: SHAPE_UNSUPPORTED, read: false };
+  let p = Plan { counted: c, phi: phi.result, bound: -1, length_of: None, before: -1, zero: -1, reason: SHAPE_UNSUPPORTED, read: false };
   if (c.iv < 0 || c.start != 0 || c.step != 1 || c.offset != 0 || !empty(f, d, phi.args[c.entry], 0)) {
     return p;
   }
@@ -186,12 +178,12 @@ function checked(f: ssasem.Func, d: ssa.DefSites, hi: i32, phi: ssa.SInst, index
   if (test.term.t != f.graph.blocks[c.bodies[0]].id) {
     return p;
   }
-  let before = block_at(f.graph, f.graph.blocks[hi].preds[c.entry]);
+  let before = ssa.position_of(positions, f.graph.blocks[hi].preds[c.entry]);
   if (before < 0 || f.graph.blocks[before].term.kind_tag != ssa.TERM_BR || f.graph.blocks[before].term.target != f.graph.blocks[hi].id) {
     return p;
   }
   if let Some(compare) = definition(f, d, test.term.cond) {
-    if (compare.kind_tag != ssa.BINARY || compare.str != "<" || compare.args.len() != 2 || compare.args[0] != c.iv) {
+    if (compare.kind_tag != ssa.BINARY || compare.op != ast.OP_LT || compare.args.len() != 2 || compare.args[0] != c.iv) {
       return p;
     }
     let n = compare.args[1];
@@ -199,7 +191,7 @@ function checked(f: ssasem.Func, d: ssa.DefSites, hi: i32, phi: ssa.SInst, index
       return p;
     }
     let length_of = header_length(f, d, c, before, n);
-    if (length_of < 0 && d.block[n] != before && f.graph.blocks[d.block[n]].id != f.graph.entry) {
+    if (length_of.is_none() && d.block[n] != before && f.graph.blocks[d.block[n]].id != f.graph.entry) {
       return p;
     }
     if let Some(iv) = definition(f, d, c.iv) {
@@ -242,21 +234,21 @@ function reads_array(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): bool
 }
 
 // header_length is the array whose length n is when a loop header reads that
-// length from an array defined before the loop, as `for x in xs` does, or -1.
-function header_length(f: ssasem.Func, d: ssa.DefSites, c: semunroll.Counted, before: i32, n: i32): i32 {
+// length from an array defined before the loop, as `for x in xs` does.
+function header_length(f: ssasem.Func, d: ssa.DefSites, c: semunroll.Counted, before: i32, n: i32): Option[i32] {
   if (util.index_of_i32(c.heads, d.block[n]) < 0) {
-    return -1;
+    return None;
   }
   if let Some(len) = definition(f, d, n) {
     if (len.kind_tag != ssasem.length() || len.args.len() != 1) {
-      return -1;
+      return None;
     }
     let a = len.args[0];
     if (d.block[a] >= 0 && (d.block[a] == before || f.graph.blocks[d.block[a]].id == f.graph.entry)) {
-      return a;
+      return Some(a);
     }
   }
-  return -1;
+  return None;
 }
 
 function exact_append(f: ssasem.Func, d: ssa.DefSites, c: semunroll.Counted, phi: ssa.SInst): boolean {
@@ -307,15 +299,15 @@ function reserved(f: ssasem.Func, p: Plan): ssasem.Func {
   let before = g.blocks[p.before];
   let values = f.values;
   let bound = p.bound;
-  if (p.length_of >= 0) {
+  if let Some(array) = p.length_of {
     bound = value;
-    before = ssa.SBlock { ...before, insts: before.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.length(), result: bound, args: [p.length_of], imm: 0, str: "", counted: false }) };
+    before = ssa.SBlock { ...before, insts: before.insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.length(), result: bound, args: [array], imm: 0, str: "", counted: false }) };
     values = values.append(f.values[p.bound]);
     value += 1;
   }
-  let cond = ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: value, args: [bound, p.zero], imm: 0, str: ">", counted: false };
+  let cond = ssa.SInst { op: ast.OP_GT, ir_kind: 0, kind_tag: ssa.BINARY, result: value, args: [bound, p.zero], imm: 0, str: "", counted: false };
   before = ssa.SBlock { ...before, insts: before.insts.append(cond), term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: value, target: 0, t: next, f: next + 1, value: 0 } };
-  let reserve = ssa.SInst { ir_kind: 0, kind_tag: ssasem.array_reserve(), result: value + 1, args: [bound], imm: 0, str: "", counted: false };
+  let reserve = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.array_reserve(), result: value + 1, args: [bound], imm: 0, str: "", counted: false };
   let fresh = ssa.SBlock { id: next, insts: [reserve], term: jump(next + 1), preds: [before.id] };
   let insts: ssa.SInst[] = [];
   let original = -1;
@@ -326,7 +318,7 @@ function reserved(f: ssasem.Func, p: Plan): ssasem.Func {
     }
     insts = insts.append(ins);
   }
-  let joined = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: value + 2, args: [original, value + 1], imm: 0, str: "", counted: false };
+  let joined = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: value + 2, args: [original, value + 1], imm: 0, str: "", counted: false };
   let entry = ssa.SBlock { id: next + 1, insts: [joined], term: jump(h.id), preds: [before.id, next] };
   h = ssa.SBlock { ...h, insts: insts, preds: h.preds.with(p.counted.entry, entry.id) };
   let blocks: ssa.SBlock[] = [];

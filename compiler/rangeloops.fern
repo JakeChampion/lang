@@ -158,7 +158,7 @@ function step_continue_expr(e: ast.Expr, ctx: StepCtx): (ast.Expr, StepCtx, bool
 function dr_expr(e: ast.Expr): ast.Expr {
   match (e) {
     ast.ExprLambda(lm) => {
-      return ast.ExprLambda { ...lm, body: desugar_ranges_block(lm.body) };
+      return ast.ExprLambda(ast.ExprLambda { ...lm, body: desugar_ranges_block(lm.body) });
     },
     _ => {
       return dr_expr_kids(e);
@@ -167,7 +167,7 @@ function dr_expr(e: ast.Expr): ast.Expr {
 }
 
 function dr_expr_kids(e: ast.Expr): ast.Expr {
-  return parser.map_expr_kids(e, dr_expr);
+  return astwalk.map_expr_children(e, dr_expr);
 }
 
 pub function desugar_ranges_block(body: ast.Stmt[]): ast.Stmt[] {

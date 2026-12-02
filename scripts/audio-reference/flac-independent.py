@@ -41,18 +41,25 @@ def decode(path, channels, bits, rate):
         errors.append(code)
 
     decoder = library.FLAC__stream_decoder_new()
-    assert decoder
+    if not decoder:
+        raise MemoryError('libFLAC could not allocate a decoder')
     try:
-        assert library.FLAC__stream_decoder_set_md5_checking(decoder, 1)
-        assert library.FLAC__stream_decoder_init_file(decoder, str(Path(path)).encode(),
-                                                    ctypes.cast(write, pointer), None,
-                                                    ctypes.cast(error, pointer), None) == 0
-        assert library.FLAC__stream_decoder_process_until_end_of_stream(decoder), errors
-        assert library.FLAC__stream_decoder_get_channels(decoder) == channels
-        assert library.FLAC__stream_decoder_get_bits_per_sample(decoder) == bits
-        assert library.FLAC__stream_decoder_get_sample_rate(decoder) == rate
-        assert library.FLAC__stream_decoder_finish(decoder), 'libFLAC rejected the PCM MD5'
-        assert not errors, errors
+        if not library.FLAC__stream_decoder_set_md5_checking(decoder, 1):
+            raise ValueError('libFLAC could not enable PCM MD5 verification')
+        status = library.FLAC__stream_decoder_init_file(decoder, str(Path(path)).encode(),
+                                                        ctypes.cast(write, pointer), None,
+                                                        ctypes.cast(error, pointer), None)
+        if status != 0:
+            raise ValueError(f'libFLAC could not open {path}: status {status}')
+        if not library.FLAC__stream_decoder_process_until_end_of_stream(decoder) or errors:
+            raise ValueError(f'libFLAC failed to decode {path}: {errors}')
+        actual = (library.FLAC__stream_decoder_get_channels(decoder),
+                  library.FLAC__stream_decoder_get_bits_per_sample(decoder),
+                  library.FLAC__stream_decoder_get_sample_rate(decoder))
+        if actual != (channels, bits, rate):
+            raise ValueError(f'unexpected FLAC channels, bits or rate: {actual}')
+        if not library.FLAC__stream_decoder_finish(decoder):
+            raise ValueError('libFLAC rejected the PCM MD5')
     finally:
         library.FLAC__stream_decoder_delete(decoder)
     version = ctypes.c_char_p.in_dll(library, 'FLAC__VERSION_STRING').value.decode()

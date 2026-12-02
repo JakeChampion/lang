@@ -272,6 +272,142 @@ function every_cancellation(): test.TestOutcome {
   return test.assert_true(match (qoi.decode(input, qoi.default_limits(), active)) { Ok(v) => equal(v.image.data, decoded.image.data), _ => false });
 }
 
+// A plain decoder that follows the QOI specification, with the admission
+// rules of qoi.decode: exact end marker, no trailing token, no run past the
+// last pixel, and the pixel limits of pixels.default_limits.
+function reference(input: [u8]): Option[u8[]] {
+  if (input.len() < 22 || input[0] != b'q' || input[1] != b'o' || input[2] != b'i' || input[3] != b'f') {
+    return None;
+  }
+  let width = input[4] as i64 << 24 | input[5] as i64 << 16 | input[6] as i64 << 8 | input[7] as i64;
+  let height = input[8] as i64 << 24 | input[9] as i64 << 16 | input[10] as i64 << 8 | input[11] as i64;
+  let n = input[12] as i32;
+  if (n != 3 && n != 4 || input[13] > 1 || width == 0 || height == 0) {
+    return None;
+  }
+  let limits = pixels.default_limits();
+  if (width * height > limits.max_pixels as i64 || width * height * (n as i64) > limits.max_bytes as i64) {
+    return None;
+  }
+  let end = input.len() - 8;
+  for i in 0..8 {
+    if (input[end + i] != (if (i == 7) { 1u8 } else { 0u8 })) {
+      return None;
+    }
+  }
+  let total = (width * height) as i32;
+  let index: i32[] = [];
+  for _ in 0..256 {
+    index = index.append(0);
+  }
+  let (r, g, b, a) = (0, 0, 0, 255);
+  let out: u8[] = [];
+  let at = 14;
+  let done = 0;
+  while (done < total) {
+    if (at >= end) {
+      return None;
+    }
+    let tag = input[at] as i32;
+    at += 1;
+    let count = 1;
+    if (tag == 254 || tag == 255) {
+      let size = if (tag == 254) { 3 } else { 4 };
+      if (end - at < size) {
+        return None;
+      }
+      r = input[at] as i32;
+      g = input[at + 1] as i32;
+      b = input[at + 2] as i32;
+      if (tag == 255) {
+        a = input[at + 3] as i32;
+      }
+      at += size;
+    } else if (tag >> 6 == 0) {
+      r = index[tag * 4];
+      g = index[tag * 4 + 1];
+      b = index[tag * 4 + 2];
+      a = index[tag * 4 + 3];
+    } else if (tag >> 6 == 1) {
+      r = r + (tag >> 4 & 3) - 2 & 255;
+      g = g + (tag >> 2 & 3) - 2 & 255;
+      b = b + (tag & 3) - 2 & 255;
+    } else if (tag >> 6 == 2) {
+      if (at >= end) {
+        return None;
+      }
+      let dg = (tag & 63) - 32;
+      let second = input[at] as i32;
+      at += 1;
+      r = r + dg + (second >> 4) - 8 & 255;
+      g = g + dg & 255;
+      b = b + dg + (second & 15) - 8 & 255;
+    } else {
+      count = (tag & 63) + 1;
+    }
+    if (count > total - done) {
+      return None;
+    }
+    let slot = (r * 3 + g * 5 + b * 7 + a * 11) % 64 * 4;
+    index = index.with(slot, r).with(slot + 1, g).with(slot + 2, b).with(slot + 3, a);
+    for _ in 0..count {
+      out = out.append(r as u8).append(g as u8).append(b as u8);
+      if (n == 4) {
+        out = out.append(a as u8);
+      }
+    }
+    done += count;
+  }
+  if (at != end) {
+    return None;
+  }
+  return Some(out);
+}
+
+function agrees(input: [u8]): boolean {
+  return match (qoi.decode(input, qoi.default_limits(), active)) {
+    Ok(v) => match (reference(input)) { Some(want) => equal(v.image.data, want), None => false },
+    Err(qoi.Cancelled) => false,
+    Err(_) => match (reference(input)) { Some(_) => false, None => true },
+  };
+}
+
+// Each bit flip and each special tag byte at each position of streams that
+// hold every QOI op. Both decoders give the same verdict and the same pixels.
+function mutations(): test.TestOutcome {
+  let decodes = 0;
+  for channels in [3, 4] {
+    let Ok(image) = token_source(channels) else {
+      return test.fail("mutation token source");
+    };
+    let Ok(encoded) = qoi.encode(image, qoi.Srgb, 1000, active) else {
+      return test.fail("mutation baseline");
+    };
+    let plain: u8[] = [];
+    for b in image.data[:16 * channels] {
+      plain = plain.append(b);
+    }
+    if (!agrees(encoded) || reference(encoded) != Some(plain)) {
+      return test.fail("reference decode of the clean stream");
+    }
+    for i in 0..encoded.len() {
+      for bit in 0..8 {
+        if (!agrees(encoded.with(i, encoded[i] ^ (1 << bit) as u8))) {
+          return test.fail("bit " + bit.to_string() + " of byte " + i.to_string() + " in the " + channels.to_string() + "-channel stream");
+        }
+      }
+      for tag in [0u8, 63, 64, 127, 128, 191, 192, 253, 254, 255] {
+        if (!agrees(encoded.with(i, tag))) {
+          return test.fail("tag " + tag.to_string() + " at byte " + i.to_string() + " in the " + channels.to_string() + "-channel stream");
+        }
+        decodes += 1;
+      }
+      decodes += 8;
+    }
+  }
+  return test.assert_true(decodes > 1000);
+}
+
 function main(): i32 {
   let r = test.new("QOI RGB8/RGBA8");
   r = r.it("independent opcode vector", opcodes);
@@ -282,6 +418,7 @@ function main(): i32 {
   r = r.it("invalid headers and unsigned dimensions", headers);
   r = r.it("malformed tokens, runs and termination", malformed);
   r = r.it("every truncated prefix fails", prefixes);
+  r = r.it("bit and tag mutations agree with a reference decoder", mutations);
   r = r.it("input, pixel, output and exact encoded budgets", budgets);
   r = r.it("early and late cancellation", cancellation);
   r = r.it("forged public pixel storage", storage);

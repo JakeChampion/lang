@@ -55,7 +55,9 @@ General color JPEG decoding remains unfinished.
 The [restricted JFIF inspector](docs/jpeg-jfif.md) identifies explicit Y or YCbCr sample meaning before RGB assembly.
 The [restricted JFIF RGB decoder](docs/jpeg-rgb.md) assembles canonical YCbCr planes with an explicit centered filter.
 
-HTTP and CDN services remain unimplemented.
+The [signed request module](docs/service-requests.md) reads canonical transformation requests, checks their HMAC signature, and selects the output format.
+The [origin module](docs/service-origins.md) fetches the source of a signed request from an allow-listed https origin at global addresses only.
+The HTTP service and CDN remain unimplemented.
 
 | Format | Read | Write |
 |---|---|---|
@@ -64,7 +66,7 @@ HTTP and CDN services remain unimplemented.
 | JPEG XL | Planned | Planned |
 | QOI | RGB8/RGBA8 | RGB8/RGBA8 |
 
-The [lossless WebP reader](docs/webp-lossless.md) decodes single-chunk RIFF files whose VP8L payload uses simple literal codes. The companion writer encodes RGB8 and RGBA8 images with up to two distinct values per channel.
+The [lossless WebP reader](docs/webp-lossless.md) decodes single-chunk RIFF files whose VP8L payload uses simple literal codes. The companion writer encodes RGB8 and RGBA8 images with up to two distinct values per channel, either directly or after subtracting green from red and blue.
 
 Each codec documents its metadata policy and resource limits.
 A [native QOI benchmark pipeline](docs/benchmarks.md) checks exact pixels before native time and memory observations.

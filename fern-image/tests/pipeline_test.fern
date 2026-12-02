@@ -77,8 +77,55 @@ function eager_agreement(): test.TestOutcome {
   return test.assert_true(agrees(pixels.RGB8) && agrees(pixels.RGBA8));
 }
 
+function materialized_rows(): test.TestOutcome {
+  let limits = pipeline.default_limits();
+  for format in [pixels.RGB8, pixels.RGBA8] {
+    let packed = 129 * pixels.channels(format);
+    let stride = packed + 5;
+    let Ok(source) = pixels.create(129, 2, stride, format, pixels.default_limits()) else {
+      return test.fail("source");
+    };
+    let data = source.data;
+    for i in 0..data.len() {
+      data = data.with(i, (i * 31) as u8);
+    }
+    let Ok(graph) = pipeline.from_image(pixels.Image { ...source, data: data }, limits) else {
+      return test.fail("graph");
+    };
+    let polls = cell_new(0);
+    let Ok(row) = pipeline.render_row(graph, 1, limits, (): boolean => {
+      polls.set(polls.get() + 1);
+      return false;
+    }) else {
+      return test.fail("source row");
+    };
+    if (row.layout.stride != packed || row.data.len() != packed || polls.get() != 5) {
+      return test.fail("packed row extent or cancellation interval");
+    }
+    for i in 0..packed {
+      if (row.data[i] != data[stride + i]) {
+        return test.fail("row data");
+      }
+    }
+    for stop in 1..=5 {
+      polls.set(0);
+      match (pipeline.render_row(graph, 1, limits, (): boolean => {
+        polls.set(polls.get() + 1);
+        return polls.get() == stop;
+      })) {
+        Err(pipeline.Cancelled) => {},
+        _ => {
+          return test.fail("missed source cancellation");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
 function rejected(graph: pipeline.Graph, limits: pipeline.Limits, error: pipeline.PipelineError): boolean {
-  return match (pipeline.render_row(graph, 0, limits, never_cancel)) { Ok(_) => false, Err(e) => e == error };
+  let analysis = match (pipeline.requirements(graph, limits)) { Ok(_) => false, Err(e) => e == error };
+  return analysis && match (pipeline.render_row(graph, 0, limits, never_cancel)) { Ok(_) => false, Err(e) => e == error };
 }
 
 function malformed_graphs(): test.TestOutcome {
@@ -178,6 +225,7 @@ function main(): i32 {
   let r = test.new("on-demand row pipeline");
   r = r.it("virtual ten-million-pixel graph renders one row", virtual_rows);
   r = r.it("RGB/RGBA row chains agree with eager nearest", eager_agreement);
+  r = r.it("materialized rows omit padding and poll every 64 pixels", materialized_rows);
   r = r.it("empty graphs, cycles, and dimensions fail safely", malformed_graphs);
   r = r.it("scratch, row, sample, pixel, and node limits", budgets);
   r = r.it("cooperative cancellation releases partial rows", cancellation);

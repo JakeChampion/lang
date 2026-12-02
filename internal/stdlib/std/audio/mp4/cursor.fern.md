@@ -78,7 +78,7 @@ function check_range(row: tables.Packet, bytes: i64, descriptions: i32): Result[
   return Ok(());
 }
 
-function check_packets(track: mp4.Track, bytes: i64, rate: i32, limits: file.Limits): Result[void, source.ReadError] {
+function check_packets(track: mp4.Track, bytes: i64, rate: i32, frame: i32, limits: file.Limits): Result[void, source.ReadError] {
   for i in 0..track.packets.len() {
     let row = track.packets[i];
     check_range(row, bytes, track.configurations.len())?;
@@ -92,7 +92,7 @@ function check_packets(track: mp4.Track, bytes: i64, rate: i32, limits: file.Lim
       return Err(source.ReadSize);
     }
     let at = match (time.rescale(row.position, rate as u32, track.clock.scale)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
-    let first = i as i64 * 1024i64;
+    let first = i as i64 * (frame as i64);
     if (at < first - 1i64 || at > first + 1i64) {
       return Err(error(pcm.Unsupported));
     }
@@ -111,15 +111,18 @@ pub function create(index: mp4.Index, number: i32, limits: file.Limits): Result[
   let track = check_index(index, number, limits)?;
   check_clocks(index.movie, track.clock)?;
   let configuration = match (mp4.packet_config(track)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
-  check_packets(track, index.bytes, configuration.sample_rate, limits)?;
-  let plan = match (presentation.create(track.packets, track.edits, track.clock, index.movie, configuration.sample_rate, configuration.channels, track.packets.len() as i64 * 1024i64, limits.index.audio)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
+  let size = mp4.packet_frames(configuration);
+  let rate = mp4.output_rate(configuration);
+  check_packets(track, index.bytes, rate, size, limits)?;
+  let plan = match (presentation.create(track.packets, track.edits, track.clock, index.movie, rate, configuration.channels, track.packets.len() as i64 * (size as i64), limits.index.audio)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
+  let count = match (pcm.sample_count(size, configuration.channels, limits.index.audio)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
   let codec = match (aac.create(configuration, limits.index.audio)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
-  return Ok(Cursor { track: track, plan: plan, limits: limits, codec: codec, packet: 0, samples: dsp.zeros(1024 * configuration.channels), position: 0, operations: 0, window: None });
+  return Ok(Cursor { track: track, plan: plan, limits: limits, codec: codec, packet: 0, samples: dsp.zeros(count), position: 0, operations: 0, window: None });
 }
 
 pub function (state: Cursor) info(): Info {
   let configuration = state.codec.configuration();
-  return Info { sample_rate: configuration.sample_rate, channels: configuration.channels, channel_config: configuration.channel_config, frames: state.plan.frames as i64, track_id: state.track.id };
+  return Info { sample_rate: mp4.output_rate(configuration), channels: configuration.channels, channel_config: configuration.channel_config, frames: state.plan.frames as i64, track_id: state.track.id };
 }
 
 function reset(own state: Cursor, position: i32): Cursor {
@@ -134,19 +137,19 @@ pub function (own state: Cursor) seek(position: i64): Result[Cursor, source.Read
   return Ok(reset(state, position as i32));
 }
 
-function region(plan: presentation.Plan, position: i32, channels: i32): (i64, i32) {
+function region(plan: presentation.Plan, position: i32, channels: i32, frame: i32): (i64, i32) {
   let n = plan.first_span(channels, position);
   if (n < plan.spans.len()) {
     let span = plan.spans[n];
     let first = span.output / channels;
     if (position < first) {
-      return (-1i64, (first - position).min(1024));
+      return (-1i64, (first - position).min(frame));
     }
     let at = span.start + (position - first) as i64;
-    let count = (span.end - at).min(1024i64) as i32;
-    return (at, count.min(1024 - (at % 1024i64) as i32));
+    let count = (span.end - at).min(frame as i64) as i32;
+    return (at, count.min(frame - (at % (frame as i64)) as i32));
   }
-  return (-1i64, (plan.frames - position).min(1024));
+  return (-1i64, (plan.frames - position).min(frame));
 }
 
 function output(own state: Cursor, own samples: f32[], at: i64, frames: i32): (Cursor, BufferEvent) {
@@ -155,7 +158,7 @@ function output(own state: Cursor, own samples: f32[], at: i64, frames: i32): (C
   for i in samples.len()..count {
     samples = samples.append(0.0f32);
   }
-  let start = (at % 1024i64) as i32 * info.channels;
+  let start = (at % (mp4.packet_frames(state.codec.configuration()) as i64)) as i32 * info.channels;
   for i in 0..count {
     samples = samples.with(i, if (at < 0i64) { 0.0f32 } else { state.samples[start + i] });
   }
@@ -166,6 +169,9 @@ function output(own state: Cursor, own samples: f32[], at: i64, frames: i32): (C
 function decode(own state: Cursor, input: [u8]): Result[Cursor, source.ReadError] {
   let Cursor { track, plan, limits, codec, packet, samples, position, operations, window } = state;
   let (next, frame) = match (codec.decode_packet_into(input, samples, limits.index.audio)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
+  if (frame.frames != mp4.packet_frames(next.configuration())) {
+    return Err(error(pcm.Unsupported));
+  }
   return Ok(Cursor { track: track, plan: plan, limits: limits, codec: next, packet: packet + 1, samples: frame.samples, position: position, operations: operations, window: None });
 }
 
@@ -196,11 +202,12 @@ pub function (own state: Cursor) step_into_with(own samples: f32[], seek: (i64) 
     return Err(error(pcm.Limit));
   }
   state = Cursor { ...state, operations: state.operations + 1 };
-  let (at, frames) = region(state.plan, state.position, state.info().channels);
-  if (at < 0i64 || at >= (state.packet - 1) as i64 * 1024i64 && at < state.packet as i64 * 1024i64) {
+  let size = mp4.packet_frames(state.codec.configuration());
+  let (at, frames) = region(state.plan, state.position, state.info().channels, size);
+  if (at < 0i64 || at >= (state.packet - 1) as i64 * (size as i64) && at < state.packet as i64 * (size as i64)) {
     return Ok(output(state, samples, at, frames));
   }
-  if (at < (state.packet - 1) as i64 * 1024i64) {
+  if (at < (state.packet - 1) as i64 * (size as i64)) {
     let used = state.operations;
     let position = state.position;
     return Ok((Cursor { ...reset(state, position), operations: used }, BufferPending(samples)));

@@ -34,6 +34,31 @@ function sum(xs: u8[]): i64 {
   }
   return h;
 }
+@noinline function word_pair(own xs: u64[], a: u64, b: u64): u64[] {
+  return xs.append(a).append(b);
+}
+function check_words(): i32 {
+  let xs: u64[] = [];
+  for n in 0..65 {
+    let high = 0xffff000000000000u64 + (n as u64);
+    let alias = xs;
+    let paired = word_pair(alias, high, high + 1u64);
+    if (paired.len() != n + 2 || paired[n] != high || paired[n + 1] != high + 1u64 || xs.len() != n) {
+      return 1;
+    }
+    xs = xs.append(n as u64);
+  }
+  let owned: u64[] = [];
+  for n in 0..65 {
+    owned = word_pair(owned, n as u64, 0xffff000000000000u64 + (n as u64));
+  }
+  for n in 0..65 {
+    if (xs[n] != n as u64 || owned[2 * n] != n as u64 || owned[2 * n + 1] != 0xffff000000000000u64 + (n as u64)) {
+      return 1;
+    }
+  }
+  return 0;
+}
 function main(): i32 {
   let out: u8[] = [];
   let extra = 0;
@@ -59,7 +84,7 @@ function main(): i32 {
   print(sum(small).to_string());
   let pair = two(small, extra);
   print(pair.len().to_string() + " " + sum(pair).to_string());
-  return 0;
+  return check_words();
 }
 `
 
@@ -78,8 +103,8 @@ func TestSelfHostArrPushFused(t *testing.T) {
 		t.Fatal(err)
 	}
 	forms := map[string][]string{
-		"x86-64-linux": {"movl %eax, 8(%rdi,%rdx)", "movw %ax, 8(%rdi,%rdx)", "movb %sil, %al", "call __fern_arr_pushn_owned_u8", "__fern_arr_pushn_owned_u8:"},
-		"arm64-linux":  {"str w1, [x3, #8]", "strh w1, [x3, #8]", "bfi w1, w2, #8, #8", "bl __fern_arr_pushn_owned_u8", "__fern_arr_pushn_owned_u8:"},
+		"x86-64-linux": {"movl %eax, 8(%rdi,%rdx)", "movw %ax, 8(%rdi,%rdx)", "movb %sil, %al", "call __fern_arr_push_pair", "call __fern_arr_pushn_owned_u8", "__fern_arr_pushn_owned_u8:"},
+		"arm64-linux":  {"str w1, [x3, #8]", "strh w1, [x3, #8]", "bfi w1, w2, #8, #8", "bl __fern_arr_push_pair", "bl __fern_arr_pushn_owned_u8", "__fern_arr_pushn_owned_u8:"},
 	}
 	for target, want := range forms {
 		out := filepath.Join(dir, target+".s")

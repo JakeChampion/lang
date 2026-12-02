@@ -132,60 +132,6 @@ func TestArm64StringConcat(t *testing.T) {
 	}
 }
 
-func TestArm64Unions(t *testing.T) {
-	src := `struct Add { l: i32, r: i32 }
-struct Mul { l: i32, r: i32 }
-struct Lit { v: i32 }
-
-type Expr = Add | Mul | Lit;
-
-function eval(e: Expr): i32 {
-    match (e) {
-        Add(a) => { return a.l + a.r; },
-        Mul(m) => { return m.l * m.r; },
-        Lit(l) => { return l.v; },
-    }
-}
-
-function main(): i32 {
-    let lhs: Expr = Add(Add { l: 2, r: 3 });
-    let rhs: Expr = Lit(Lit { v: 4 });
-    let prod: Expr = Mul(Mul { l: eval(lhs), r: eval(rhs) });
-    return eval(prod);
-}`
-	_, code := compileAndRunArm64(t, src)
-	if code != 20 {
-		t.Errorf("got %d, want 20 ((2+3)*4)", code)
-	}
-}
-
-func TestArm64GenericUnions(t *testing.T) {
-	src := `struct Leaf[T] { v: T }
-struct Pair[T] { a: T, b: T }
-struct Lit { v: i32 }
-
-type Tree[T] = Leaf[T] | Pair[T] | Lit;
-
-function leafOf(t: Tree[i32]): i32 {
-    match (t) {
-        Leaf(l) => { return l.v; },
-        Pair(p) => { return p.a + p.b; },
-        Lit(x) => { return x.v; },
-    }
-}
-
-function main(): i32 {
-    let a: Tree[i32] = Tree.Leaf(Leaf[i32] { v: 4 });
-    let b: Tree[i32] = Pair[i32] { a: 5, b: 6 };
-    let c: Tree[i32] = Lit { v: 7 };
-    return leafOf(a) + leafOf(b) + leafOf(c);
-}`
-	_, code := compileAndRunArm64(t, src)
-	if code != 22 {
-		t.Errorf("got %d, want 22 (4 + 11 + 7)", code)
-	}
-}
-
 func TestArm64ParserV4WithVars(t *testing.T) {
 	src := `
 import "std/i32";
@@ -193,12 +139,12 @@ struct TokInt   { value: i32 }
 struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num    { value: i32 }
 struct Var    { name: string }
 struct BinOp  { op: i32, left: Expr, right: Expr }
-type Expr = Num | Var | BinOp;
+enum Expr { Num(Num), Var(Var), BinOp(BinOp) }
 
 struct ParseError { message: string, pos: i32 }
 struct EvalError  { message: string }
@@ -217,19 +163,19 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             let start: i32 = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) {
                 i = i + 1;
             }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -257,13 +203,13 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Result[Expr, ParseError] {
     if (k == 0) {
         let iv: i32 = peek_int(toks, pos);
         cur.set(pos + 1);
-        let n: Expr = Num { value: iv };
+        let n: Expr = Num(Num { value: iv });
         return Ok(n);
     }
     if (k == 1) {
         let name: string = peek_ident(toks, pos);
         cur.set(pos + 1);
-        let ve: Expr = Var { name: name };
+        let ve: Expr = Var(Var { name: name });
         return Ok(ve);
     }
     if (k == 3) {
@@ -304,7 +250,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Result[Expr, ParseError] {
                 match (rhs_r) {
                     Err(e) => { return Err(e); },
                     Ok(rhs_e) => {
-                        lhs = BinOp { op: op, left: lhs, right: rhs_e };
+                        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs_e });
                     },
                 }
             }
@@ -329,7 +275,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Result[Expr, ParseError] {
                 match (rhs_r) {
                     Err(e) => { return Err(e); },
                     Ok(rhs_e) => {
-                        lhs = BinOp { op: op, left: lhs, right: rhs_e };
+                        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs_e });
                     },
                 }
             }
@@ -443,11 +389,11 @@ import "std/i32";
 struct TokInt   { value: i32 }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num   { value: i32 }
 struct BinOp { op: i32, left: Expr, right: Expr }
-type Expr = Num | BinOp;
+enum Expr { Num(Num), BinOp(BinOp) }
 
 struct ParseError { message: string, pos: i32 }
 
@@ -465,13 +411,13 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -495,7 +441,7 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Result[Expr, ParseError] {
     if (k == 0) {
         let v: i32 = peek_int(toks, pos);
         cur.set(pos + 1);
-        let n: Expr = Num { value: v };
+        let n: Expr = Num(Num { value: v });
         return Ok(n);
     }
     if (k == 2) {
@@ -536,7 +482,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Result[Expr, ParseError] {
                 match (rhs_r) {
                     Err(e) => { return Err(e); },
                     Ok(rhs_e) => {
-                        lhs = BinOp { op: op, left: lhs, right: rhs_e };
+                        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs_e });
                     },
                 }
             }
@@ -561,7 +507,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Result[Expr, ParseError] {
                 match (rhs_r) {
                     Err(e) => { return Err(e); },
                     Ok(rhs_e) => {
-                        lhs = BinOp { op: op, left: lhs, right: rhs_e };
+                        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs_e });
                     },
                 }
             }
@@ -649,13 +595,13 @@ struct TokInt   { value: i32 }
 struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num    { value: i32 }
 struct Var    { name: string }
 struct BinOp  { op: i32, left: Expr, right: Expr }
 struct Call   { name: string, args: Expr[] }
-type Expr = Num | Var | BinOp | Call;
+enum Expr { Num(Num), Var(Var), BinOp(BinOp), Call(Call) }
 
 struct VarDecl  { name: string, value: Expr }
 struct Assign   { name: string, value: Expr }
@@ -663,7 +609,7 @@ struct Return   { value: Expr }
 struct WhileSt  { cond: Expr, body: Stmt[] }
 struct IfSt     { cond: Expr, thn: Stmt[], els: Stmt[] }
 struct ExprSt   { value: Expr }
-type Stmt = VarDecl | Assign | Return | WhileSt | IfSt | ExprSt;
+enum Stmt { VarDecl(VarDecl), Assign(Assign), Return(Return), WhileSt(WhileSt), IfSt(IfSt), ExprSt(ExprSt) }
 
 struct FnDef { name: string, params: string[], body: Stmt[] }
 
@@ -681,35 +627,35 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             let start: i32 = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else if (b == 61 && i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { ch: 1001 });
+            toks = toks.append(TokPunct(TokPunct { ch: 1001 }));
             i = i + 2;
         } else if (b == 33 && i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { ch: 1002 });
+            toks = toks.append(TokPunct(TokPunct { ch: 1002 }));
             i = i + 2;
         } else if (b == 60 && i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { ch: 1004 });
+            toks = toks.append(TokPunct(TokPunct { ch: 1004 }));
             i = i + 2;
         } else if (b == 62 && i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { ch: 1006 });
+            toks = toks.append(TokPunct(TokPunct { ch: 1006 }));
             i = i + 2;
         } else if (b == 60) {
-            toks = toks.append(TokPunct { ch: 1003 });
+            toks = toks.append(TokPunct(TokPunct { ch: 1003 }));
             i = i + 1;
         } else if (b == 62) {
-            toks = toks.append(TokPunct { ch: 1005 });
+            toks = toks.append(TokPunct(TokPunct { ch: 1005 }));
             i = i + 1;
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -741,7 +687,7 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     let k: i32 = tok_kind(toks[pos]);
     if (k == 0) {
         cur.set(pos + 1);
-        return Num { value: tok_int_value(toks[pos]) };
+        return Num(Num { value: tok_int_value(toks[pos]) });
     }
     if (k == 1) {
         let name: string = tok_ident_name(toks[pos]);
@@ -751,7 +697,7 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
             let args: Expr[] = [];
             if (tok_kind(toks[cur.get()]) == 2 && tok_punct_ch(toks[cur.get()]) == 41) {
                 cur.set(cur.get() + 1);
-                return Call { name: name, args: args };
+                return Call(Call { name: name, args: args });
             }
             args = args.append(parse_expr(toks, cur));
             while (tok_kind(toks[cur.get()]) == 2 && tok_punct_ch(toks[cur.get()]) == 44) {
@@ -759,9 +705,9 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
                 args = args.append(parse_expr(toks, cur));
             }
             cur.set(cur.get() + 1);
-            return Call { name: name, args: args };
+            return Call(Call { name: name, args: args });
         }
-        return Var { name: name };
+        return Var(Var { name: name });
     }
     cur.set(pos + 1);
     let inner: Expr = parse_expr(toks, cur);
@@ -778,7 +724,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -792,7 +738,7 @@ function parse_arith(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -805,7 +751,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
     if (!is_comp_op(op)) { return lhs; }
     cur.set(pos + 1);
     let rhs: Expr = parse_arith(toks, cur);
-    return BinOp { op: op, left: lhs, right: rhs };
+    return BinOp(BinOp { op: op, left: lhs, right: rhs });
 }
 
 function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
@@ -814,8 +760,8 @@ function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
 
 function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
     let name: string = "";
-    let value: Expr = Num { value: 0 };
-    let cond: Expr = Num { value: 0 };
+    let value: Expr = Num(Num { value: 0 });
+    let cond: Expr = Num(Num { value: 0 });
     let body: Stmt[] = [];
     if (expect_kw(toks, cur.get(), "let")) {
         cur.set(cur.get() + 1);
@@ -824,13 +770,13 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
         cur.set(cur.get() + 1);
         value = parse_expr(toks, cur);
         cur.set(cur.get() + 1);
-        return VarDecl { name: name, value: value };
+        return VarDecl(VarDecl { name: name, value: value });
     }
     if (expect_kw(toks, cur.get(), "return")) {
         cur.set(cur.get() + 1);
         value = parse_expr(toks, cur);
         cur.set(cur.get() + 1);
-        return Return { value: value };
+        return Return(Return { value: value });
     }
     if (expect_kw(toks, cur.get(), "while")) {
         cur.set(cur.get() + 1);
@@ -843,7 +789,7 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
             body = body.append(parse_stmt(toks, cur));
         }
         cur.set(cur.get() + 1);
-        return WhileSt { cond: cond, body: body };
+        return WhileSt(WhileSt { cond: cond, body: body });
     }
     if (expect_kw(toks, cur.get(), "if")) {
         cur.set(cur.get() + 1);
@@ -872,7 +818,7 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
                 cur.set(cur.get() + 1);   // }
             }
         }
-        return IfSt { cond: cond, thn: thn, els: els };
+        return IfSt(IfSt { cond: cond, thn: thn, els: els });
     }
     if (tok_kind(toks[cur.get()]) == 1 && tok_kind(toks[cur.get() + 1]) == 2 && tok_punct_ch(toks[cur.get() + 1]) == 61) {
         name = tok_ident_name(toks[cur.get()]);
@@ -880,11 +826,11 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
         cur.set(cur.get() + 1);
         value = parse_expr(toks, cur);
         cur.set(cur.get() + 1);
-        return Assign { name: name, value: value };
+        return Assign(Assign { name: name, value: value });
     }
     value = parse_expr(toks, cur);
     cur.set(cur.get() + 1);
-    return ExprSt { value: value };
+    return ExprSt(ExprSt { value: value });
 }
 
 struct Program { fns: FnDef[], main_stmts: Stmt[] }
@@ -1131,13 +1077,13 @@ struct TokInt   { value: i32 }
 struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num    { value: i32 }
 struct Var    { name: string }
 struct BinOp  { op: i32, left: Expr, right: Expr }
 struct Call   { name: string, args: Expr[] }
-type Expr = Num | Var | BinOp | Call;
+enum Expr { Num(Num), Var(Var), BinOp(BinOp), Call(Call) }
 
 struct VarDecl  { name: string, value: Expr }
 struct Assign   { name: string, value: Expr }
@@ -1145,7 +1091,7 @@ struct Return   { value: Expr }
 struct WhileSt  { cond: Expr, body: Stmt[] }
 struct IfSt     { cond: Expr, body: Stmt[] }
 struct ExprSt   { value: Expr }
-type Stmt = VarDecl | Assign | Return | WhileSt | IfSt | ExprSt;
+enum Stmt { VarDecl(VarDecl), Assign(Assign), Return(Return), WhileSt(WhileSt), IfSt(IfSt), ExprSt(ExprSt) }
 
 struct FnDef { name: string, params: string[], body: Stmt[] }
 
@@ -1163,35 +1109,35 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             let start: i32 = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else if (b == 61 && i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { ch: 1001 });   // ==
+            toks = toks.append(TokPunct(TokPunct { ch: 1001 }));   // ==
             i = i + 2;
         } else if (b == 33 && i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { ch: 1002 });   // !=
+            toks = toks.append(TokPunct(TokPunct { ch: 1002 }));   // !=
             i = i + 2;
         } else if (b == 60 && i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { ch: 1004 });   // <=
+            toks = toks.append(TokPunct(TokPunct { ch: 1004 }));   // <=
             i = i + 2;
         } else if (b == 62 && i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { ch: 1006 });   // >=
+            toks = toks.append(TokPunct(TokPunct { ch: 1006 }));   // >=
             i = i + 2;
         } else if (b == 60) {
-            toks = toks.append(TokPunct { ch: 1003 });
+            toks = toks.append(TokPunct(TokPunct { ch: 1003 }));
             i = i + 1;
         } else if (b == 62) {
-            toks = toks.append(TokPunct { ch: 1005 });
+            toks = toks.append(TokPunct(TokPunct { ch: 1005 }));
             i = i + 1;
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -1223,7 +1169,7 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     let k: i32 = tok_kind(toks[pos]);
     if (k == 0) {
         cur.set(pos + 1);
-        return Num { value: tok_int_value(toks[pos]) };
+        return Num(Num { value: tok_int_value(toks[pos]) });
     }
     if (k == 1) {
         let name: string = tok_ident_name(toks[pos]);
@@ -1234,7 +1180,7 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
             let args: Expr[] = [];
             if (tok_kind(toks[cur.get()]) == 2 && tok_punct_ch(toks[cur.get()]) == 41) {
                 cur.set(cur.get() + 1);
-                return Call { name: name, args: args };
+                return Call(Call { name: name, args: args });
             }
             args = args.append(parse_expr(toks, cur));
             while (tok_kind(toks[cur.get()]) == 2 && tok_punct_ch(toks[cur.get()]) == 44) {
@@ -1242,9 +1188,9 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
                 args = args.append(parse_expr(toks, cur));
             }
             cur.set(cur.get() + 1);   // skip ')'
-            return Call { name: name, args: args };
+            return Call(Call { name: name, args: args });
         }
-        return Var { name: name };
+        return Var(Var { name: name });
     }
     cur.set(pos + 1);   // skip '('
     let inner: Expr = parse_expr(toks, cur);
@@ -1261,7 +1207,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -1275,7 +1221,7 @@ function parse_arith(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -1288,7 +1234,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
     if (!is_comp_op(op)) { return lhs; }
     cur.set(pos + 1);
     let rhs: Expr = parse_arith(toks, cur);
-    return BinOp { op: op, left: lhs, right: rhs };
+    return BinOp(BinOp { op: op, left: lhs, right: rhs });
 }
 
 function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
@@ -1297,7 +1243,7 @@ function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
 
 function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
     let name: string = "";
-    let value: Expr = Num { value: 0 };
+    let value: Expr = Num(Num { value: 0 });
     if (expect_kw(toks, cur.get(), "let")) {
         cur.set(cur.get() + 1);
         name = tok_ident_name(toks[cur.get()]);
@@ -1305,17 +1251,17 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
         cur.set(cur.get() + 1);   // skip '='
         value = parse_expr(toks, cur);
         cur.set(cur.get() + 1);   // skip ';'
-        return VarDecl { name: name, value: value };
+        return VarDecl(VarDecl { name: name, value: value });
     }
     if (expect_kw(toks, cur.get(), "return")) {
         cur.set(cur.get() + 1);
         value = parse_expr(toks, cur);
         cur.set(cur.get() + 1);   // skip ';'
-        return Return { value: value };
+        return Return(Return { value: value });
     }
     // Hoist cond / body across the while / if arms — wasm
     // rejects sibling-scope duplicate locals.
-    let cond: Expr = Num { value: 0 };
+    let cond: Expr = Num(Num { value: 0 });
     let body: Stmt[] = [];
     if (expect_kw(toks, cur.get(), "while")) {
         cur.set(cur.get() + 1);
@@ -1328,7 +1274,7 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
             body = body.append(parse_stmt(toks, cur));
         }
         cur.set(cur.get() + 1);   // skip '}'
-        return WhileSt { cond: cond, body: body };
+        return WhileSt(WhileSt { cond: cond, body: body });
     }
     if (expect_kw(toks, cur.get(), "if")) {
         cur.set(cur.get() + 1);
@@ -1341,7 +1287,7 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
             body = body.append(parse_stmt(toks, cur));
         }
         cur.set(cur.get() + 1);   // skip '}'
-        return IfSt { cond: cond, body: body };
+        return IfSt(IfSt { cond: cond, body: body });
     }
     // Lookahead: ident '=' is assignment; ident '(' is an
     // expression-statement (call). Anything else here is
@@ -1352,11 +1298,11 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
         cur.set(cur.get() + 1);   // skip '='
         value = parse_expr(toks, cur);
         cur.set(cur.get() + 1);   // skip ';'
-        return Assign { name: name, value: value };
+        return Assign(Assign { name: name, value: value });
     }
     value = parse_expr(toks, cur);
     cur.set(cur.get() + 1);   // skip ';'
-    return ExprSt { value: value };
+    return ExprSt(ExprSt { value: value });
 }
 
 struct Program { fns: FnDef[], main_stmts: Stmt[] }
@@ -1605,18 +1551,18 @@ struct TokInt   { value: i32 }
 struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num    { value: i32 }
 struct Var    { name: string }
 struct BinOp  { op: i32, left: Expr, right: Expr }
-type Expr = Num | Var | BinOp;
+enum Expr { Num(Num), Var(Var), BinOp(BinOp) }
 
 struct VarDecl  { name: string, value: Expr }
 struct Assign   { name: string, value: Expr }
 struct Return   { value: Expr }
 struct WhileSt  { cond: Expr, body: Stmt[] }
-type Stmt = VarDecl | Assign | Return | WhileSt;
+enum Stmt { VarDecl(VarDecl), Assign(Assign), Return(Return), WhileSt(WhileSt) }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -1632,35 +1578,35 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             let start: i32 = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else if (b == 61 && i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { ch: 1001 });   // ==
+            toks = toks.append(TokPunct(TokPunct { ch: 1001 }));   // ==
             i = i + 2;
         } else if (b == 33 && i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { ch: 1002 });   // !=
+            toks = toks.append(TokPunct(TokPunct { ch: 1002 }));   // !=
             i = i + 2;
         } else if (b == 60 && i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { ch: 1004 });   // <=
+            toks = toks.append(TokPunct(TokPunct { ch: 1004 }));   // <=
             i = i + 2;
         } else if (b == 62 && i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { ch: 1006 });   // >=
+            toks = toks.append(TokPunct(TokPunct { ch: 1006 }));   // >=
             i = i + 2;
         } else if (b == 60) {
-            toks = toks.append(TokPunct { ch: 1003 });   // <
+            toks = toks.append(TokPunct(TokPunct { ch: 1003 }));   // <
             i = i + 1;
         } else if (b == 62) {
-            toks = toks.append(TokPunct { ch: 1005 });   // >
+            toks = toks.append(TokPunct(TokPunct { ch: 1005 }));   // >
             i = i + 1;
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -1692,11 +1638,11 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     let k: i32 = tok_kind(toks[pos]);
     if (k == 0) {
         cur.set(pos + 1);
-        return Num { value: tok_int_value(toks[pos]) };
+        return Num(Num { value: tok_int_value(toks[pos]) });
     }
     if (k == 1) {
         cur.set(pos + 1);
-        return Var { name: tok_ident_name(toks[pos]) };
+        return Var(Var { name: tok_ident_name(toks[pos]) });
     }
     cur.set(pos + 1);
     let inner: Expr = parse_expr(toks, cur);
@@ -1713,7 +1659,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -1727,7 +1673,7 @@ function parse_arith(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -1742,7 +1688,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
     if (!is_comp_op(op)) { return lhs; }
     cur.set(pos + 1);
     let rhs: Expr = parse_arith(toks, cur);
-    return BinOp { op: op, left: lhs, right: rhs };
+    return BinOp(BinOp { op: op, left: lhs, right: rhs });
 }
 
 function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
@@ -1751,7 +1697,7 @@ function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
 
 function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
     let name: string = "";
-    let value: Expr = Num { value: 0 };
+    let value: Expr = Num(Num { value: 0 });
     if (expect_kw(toks, cur.get(), "let")) {
         cur.set(cur.get() + 1);
         name = tok_ident_name(toks[cur.get()]);
@@ -1759,13 +1705,13 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
         cur.set(cur.get() + 1);   // skip '='
         value = parse_expr(toks, cur);
         cur.set(cur.get() + 1);   // skip ';'
-        return VarDecl { name: name, value: value };
+        return VarDecl(VarDecl { name: name, value: value });
     }
     if (expect_kw(toks, cur.get(), "return")) {
         cur.set(cur.get() + 1);
         value = parse_expr(toks, cur);
         cur.set(cur.get() + 1);   // skip ';'
-        return Return { value: value };
+        return Return(Return { value: value });
     }
     if (expect_kw(toks, cur.get(), "while")) {
         cur.set(cur.get() + 1);
@@ -1778,7 +1724,7 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
             body = body.append(parse_stmt(toks, cur));
         }
         cur.set(cur.get() + 1);   // skip '}'
-        return WhileSt { cond: cond, body: body };
+        return WhileSt(WhileSt { cond: cond, body: body });
     }
     // Assignment: ident '=' expr ';'
     name = tok_ident_name(toks[cur.get()]);
@@ -1786,7 +1732,7 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
     cur.set(cur.get() + 1);   // skip '='
     value = parse_expr(toks, cur);
     cur.set(cur.get() + 1);   // skip ';'
-    return Assign { name: name, value: value };
+    return Assign(Assign { name: name, value: value });
 }
 
 function parse_program(src: string): Stmt[] {
@@ -1963,17 +1909,17 @@ struct TokInt   { value: i32 }
 struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num   { value: i32 }
 struct Var   { name: string }
 struct BinOp { op: i32, left: Expr, right: Expr }
-type Expr = Num | Var | BinOp;
+enum Expr { Num(Num), Var(Var), BinOp(BinOp) }
 
 struct VarDecl  { name: string, value: Expr }
 struct Assign   { name: string, value: Expr }
 struct Return   { value: Expr }
-type Stmt = VarDecl | Assign | Return;
+enum Stmt { VarDecl(VarDecl), Assign(Assign), Return(Return) }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -1989,17 +1935,17 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             let start: i32 = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -2030,7 +1976,7 @@ function parse_arith(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -2044,7 +1990,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -2054,11 +2000,11 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     let k: i32 = tok_kind(toks[pos]);
     if (k == 0) {
         cur.set(pos + 1);
-        return Num { value: tok_int_value(toks[pos]) };
+        return Num(Num { value: tok_int_value(toks[pos]) });
     }
     if (k == 1) {
         cur.set(pos + 1);
-        return Var { name: tok_ident_name(toks[pos]) };
+        return Var(Var { name: tok_ident_name(toks[pos]) });
     }
     cur.set(pos + 1);
     let inner: Expr = parse_arith(toks, cur);
@@ -2076,7 +2022,7 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
     // var-name / var-value declarations would collide. Same
     // workaround the prelude uses.
     let name: string = "";
-    let value: Expr = Num { value: 0 };
+    let value: Expr = Num(Num { value: 0 });
     if (expect_kw(toks, cur.get(), "let")) {
         cur.set(cur.get() + 1);
         name = tok_ident_name(toks[cur.get()]);
@@ -2084,13 +2030,13 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
         cur.set(cur.get() + 1);   // skip '='
         value = parse_arith(toks, cur);
         cur.set(cur.get() + 1);   // skip ';'
-        return VarDecl { name: name, value: value };
+        return VarDecl(VarDecl { name: name, value: value });
     }
     if (expect_kw(toks, cur.get(), "return")) {
         cur.set(cur.get() + 1);
         value = parse_arith(toks, cur);
         cur.set(cur.get() + 1);   // skip ';'
-        return Return { value: value };
+        return Return(Return { value: value });
     }
     // Assignment: ident '=' expr ';'
     name = tok_ident_name(toks[cur.get()]);
@@ -2098,7 +2044,7 @@ function parse_stmt(toks: Token[], cur: Cell[i32]): Stmt {
     cur.set(cur.get() + 1);   // skip '='
     value = parse_arith(toks, cur);
     cur.set(cur.get() + 1);   // skip ';'
-    return Assign { name: name, value: value };
+    return Assign(Assign { name: name, value: value });
 }
 
 function parse_program(src: string): Stmt[] {
@@ -2259,17 +2205,17 @@ struct TokInt   { value: i32 }
 struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num   { value: i32 }
 struct Var   { name: string }
 struct BinOp { op: i32, left: Expr, right: Expr }
-type Expr = Num | Var | BinOp;
+enum Expr { Num(Num), Var(Var), BinOp(BinOp) }
 
 struct PushConst { value: i32 }
 struct Load      { name: string }
 struct Bin       { op: i32 }
-type Op = PushConst | Load | Bin;
+enum Op { PushConst(PushConst), Load(Load), Bin(Bin) }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -2285,17 +2231,17 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             let start: i32 = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -2326,7 +2272,7 @@ function parse_arith(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -2340,7 +2286,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -2350,11 +2296,11 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     let k: i32 = tok_kind(toks[pos]);
     if (k == 0) {
         cur.set(pos + 1);
-        return Num { value: tok_int_value(toks[pos]) };
+        return Num(Num { value: tok_int_value(toks[pos]) });
     }
     if (k == 1) {
         cur.set(pos + 1);
-        return Var { name: tok_ident_name(toks[pos]) };
+        return Var(Var { name: tok_ident_name(toks[pos]) });
     }
     cur.set(pos + 1);
     let inner: Expr = parse_arith(toks, cur);
@@ -2385,12 +2331,12 @@ function fold(e: Expr): Expr {
             if (is_num(l) && is_num(r)) {
                 let lv: i32 = num_value(l);
                 let rv: i32 = num_value(r);
-                if (b.op == 43) { return Num { value: lv + rv }; }
-                if (b.op == 45) { return Num { value: lv - rv }; }
-                if (b.op == 42) { return Num { value: lv * rv }; }
-                if (b.op == 47) { return Num { value: lv / rv }; }
+                if (b.op == 43) { return Num(Num { value: lv + rv }); }
+                if (b.op == 45) { return Num(Num { value: lv - rv }); }
+                if (b.op == 42) { return Num(Num { value: lv * rv }); }
+                if (b.op == 47) { return Num(Num { value: lv / rv }); }
             }
-            return BinOp { op: b.op, left: l, right: r };
+            return BinOp(BinOp { op: b.op, left: l, right: r });
         },
     }
 }
@@ -2402,15 +2348,15 @@ function fold(e: Expr): Expr {
 function compile(e: Expr, ops: Op[]): Op[] {
     match (e) {
         Num(n) => {
-            return ops.append(PushConst { value: n.value });
+            return ops.append(PushConst(PushConst { value: n.value }));
         },
         Var(v) => {
-            return ops.append(Load { name: v.name });
+            return ops.append(Load(Load { name: v.name }));
         },
         BinOp(b) => {
             let ops1: Op[] = compile(b.left, ops);
             let ops2: Op[] = compile(b.right, ops1);
-            return ops2.append(Bin { op: b.op });
+            return ops2.append(Bin(Bin { op: b.op }));
         },
     }
 }
@@ -2576,12 +2522,12 @@ struct TokInt   { value: i32 }
 struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num   { value: i32 }
 struct Var   { name: string }
 struct BinOp { op: i32, left: Expr, right: Expr }
-type Expr = Num | Var | BinOp;
+enum Expr { Num(Num), Var(Var), BinOp(BinOp) }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -2597,17 +2543,17 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             let start: i32 = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -2638,7 +2584,7 @@ function parse_arith(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -2652,7 +2598,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -2662,11 +2608,11 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     let k: i32 = tok_kind(toks[pos]);
     if (k == 0) {
         cur.set(pos + 1);
-        return Num { value: tok_int_value(toks[pos]) };
+        return Num(Num { value: tok_int_value(toks[pos]) });
     }
     if (k == 1) {
         cur.set(pos + 1);
-        return Var { name: tok_ident_name(toks[pos]) };
+        return Var(Var { name: tok_ident_name(toks[pos]) });
     }
     cur.set(pos + 1);
     let inner: Expr = parse_arith(toks, cur);
@@ -2702,12 +2648,12 @@ function fold(e: Expr): Expr {
             if (is_num(l) && is_num(r)) {
                 let lv: i32 = num_value(l);
                 let rv: i32 = num_value(r);
-                if (b.op == 43) { return Num { value: lv + rv }; }
-                if (b.op == 45) { return Num { value: lv - rv }; }
-                if (b.op == 42) { return Num { value: lv * rv }; }
-                if (b.op == 47) { return Num { value: lv / rv }; }
+                if (b.op == 43) { return Num(Num { value: lv + rv }); }
+                if (b.op == 45) { return Num(Num { value: lv - rv }); }
+                if (b.op == 42) { return Num(Num { value: lv * rv }); }
+                if (b.op == 47) { return Num(Num { value: lv / rv }); }
             }
-            return BinOp { op: b.op, left: l, right: r };
+            return BinOp(BinOp { op: b.op, left: l, right: r });
         },
     }
 }
@@ -2729,7 +2675,7 @@ function reduce(e: Expr): Expr {
                 if (is_num_with(r, 0)) { return l; }
             }
             if (b.op == 42) {
-                if (is_num_with(l, 0) || is_num_with(r, 0)) { return Num { value: 0 }; }
+                if (is_num_with(l, 0) || is_num_with(r, 0)) { return Num(Num { value: 0 }); }
                 if (is_num_with(l, 1)) { return r; }
                 if (is_num_with(r, 1)) { return l; }
             }
@@ -2737,7 +2683,7 @@ function reduce(e: Expr): Expr {
                 if (is_num_with(r, 1)) { return l; }
                 // x / 0 stays as-is — runtime trap, not a fold.
             }
-            return BinOp { op: b.op, left: l, right: r };
+            return BinOp(BinOp { op: b.op, left: l, right: r });
         },
     }
 }
@@ -2882,12 +2828,12 @@ struct TokInt   { value: i32 }
 struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num   { value: i32 }
 struct Var   { name: string }
 struct BinOp { op: i32, left: Expr, right: Expr }
-type Expr = Num | Var | BinOp;
+enum Expr { Num(Num), Var(Var), BinOp(BinOp) }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -2903,17 +2849,17 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             let start: i32 = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -2944,7 +2890,7 @@ function parse_arith(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -2958,7 +2904,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -2968,11 +2914,11 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     let k: i32 = tok_kind(toks[pos]);
     if (k == 0) {
         cur.set(pos + 1);
-        return Num { value: tok_int_value(toks[pos]) };
+        return Num(Num { value: tok_int_value(toks[pos]) });
     }
     if (k == 1) {
         cur.set(pos + 1);
-        return Var { name: tok_ident_name(toks[pos]) };
+        return Var(Var { name: tok_ident_name(toks[pos]) });
     }
     cur.set(pos + 1);
     let inner: Expr = parse_arith(toks, cur);
@@ -3052,12 +2998,12 @@ function fold(e: Expr): Expr {
             if (is_num(l) && is_num(r)) {
                 let lv: i32 = num_value(l);
                 let rv: i32 = num_value(r);
-                if (b.op == 43) { return Num { value: lv + rv }; }
-                if (b.op == 45) { return Num { value: lv - rv }; }
-                if (b.op == 42) { return Num { value: lv * rv }; }
-                if (b.op == 47) { return Num { value: lv / rv }; }
+                if (b.op == 43) { return Num(Num { value: lv + rv }); }
+                if (b.op == 45) { return Num(Num { value: lv - rv }); }
+                if (b.op == 42) { return Num(Num { value: lv * rv }); }
+                if (b.op == 47) { return Num(Num { value: lv / rv }); }
             }
-            return BinOp { op: b.op, left: l, right: r };
+            return BinOp(BinOp { op: b.op, left: l, right: r });
         },
     }
 }
@@ -3071,8 +3017,8 @@ function roundtrip_ok(src: string): boolean {
 
 function main(): i32 {
     // Atoms.
-    if (print_expr(Num { value: 42 }) != "42") { return 1; }
-    if (print_expr(Var { name: "x" }) != "x") { return 2; }
+    if (print_expr(Num(Num { value: 42 })) != "42") { return 1; }
+    if (print_expr(Var(Var { name: "x" })) != "x") { return 2; }
 
     // Simple BinOp.
     let e1: Expr = parse_src("1 + 2");
@@ -3127,12 +3073,12 @@ struct TokInt   { value: i32 }
 struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num   { value: i32 }
 struct Var   { name: string }
 struct BinOp { op: i32, left: Expr, right: Expr }
-type Expr = Num | Var | BinOp;
+enum Expr { Num(Num), Var(Var), BinOp(BinOp) }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -3148,17 +3094,17 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             let start: i32 = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -3189,7 +3135,7 @@ function parse_arith(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -3203,7 +3149,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -3213,11 +3159,11 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     let k: i32 = tok_kind(toks[pos]);
     if (k == 0) {
         cur.set(pos + 1);
-        return Num { value: tok_int_value(toks[pos]) };
+        return Num(Num { value: tok_int_value(toks[pos]) });
     }
     if (k == 1) {
         cur.set(pos + 1);
-        return Var { name: tok_ident_name(toks[pos]) };
+        return Var(Var { name: tok_ident_name(toks[pos]) });
     }
     cur.set(pos + 1);
     let inner: Expr = parse_arith(toks, cur);
@@ -3253,12 +3199,12 @@ function fold(e: Expr): Expr {
             if (is_num(l) && is_num(r)) {
                 let lv: i32 = num_value(l);
                 let rv: i32 = num_value(r);
-                if (b.op == 43) { return Num { value: lv + rv }; }
-                if (b.op == 45) { return Num { value: lv - rv }; }
-                if (b.op == 42) { return Num { value: lv * rv }; }
-                if (b.op == 47) { return Num { value: lv / rv }; }
+                if (b.op == 43) { return Num(Num { value: lv + rv }); }
+                if (b.op == 45) { return Num(Num { value: lv - rv }); }
+                if (b.op == 42) { return Num(Num { value: lv * rv }); }
+                if (b.op == 47) { return Num(Num { value: lv / rv }); }
             }
-            return BinOp { op: b.op, left: l, right: r };
+            return BinOp(BinOp { op: b.op, left: l, right: r });
         },
     }
 }
@@ -3405,14 +3351,14 @@ struct TokInt   { value: i32 }
 struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num   { value: i32 }
 struct Var   { name: string }
 struct BinOp { op: i32, left: Expr, right: Expr }
 struct If    { cond: Expr, thn: Expr, els: Expr }
 struct Call  { name: string, args: Expr[] }
-type Expr = Num | Var | BinOp | If | Call;
+enum Expr { Num(Num), Var(Var), BinOp(BinOp), If(If), Call(Call) }
 
 struct FnDef { name: string, params: string[], body: Expr }
 
@@ -3430,17 +3376,17 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             let start: i32 = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -3525,7 +3471,7 @@ function parse_arith(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -3539,7 +3485,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -3553,7 +3499,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
         let thn: Expr = parse_expr(toks, cur);
         cur.set(cur.get() + 1);   // skip "else"
         let els: Expr = parse_expr(toks, cur);
-        return If { cond: c, thn: thn, els: els };
+        return If(If { cond: c, thn: thn, els: els });
     }
     return parse_arith(toks, cur);
 }
@@ -3563,7 +3509,7 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     let k: i32 = tok_kind(toks[pos]);
     if (k == 0) {
         cur.set(pos + 1);
-        return Num { value: tok_int_value(toks[pos]) };
+        return Num(Num { value: tok_int_value(toks[pos]) });
     }
     if (k == 1) {
         let name: string = tok_ident_name(toks[pos]);
@@ -3574,7 +3520,7 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
             // Empty arg list — immediate ')'.
             if (tok_kind(toks[cur.get()]) == 2 && tok_punct_ch(toks[cur.get()]) == 41) {
                 cur.set(cur.get() + 1);
-                return Call { name: name, args: args };
+                return Call(Call { name: name, args: args });
             }
             args = args.append(parse_expr(toks, cur));
             while (tok_kind(toks[cur.get()]) == 2 && tok_punct_ch(toks[cur.get()]) == 44) {
@@ -3582,9 +3528,9 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
                 args = args.append(parse_expr(toks, cur));
             }
             cur.set(cur.get() + 1);   // skip ')'
-            return Call { name: name, args: args };
+            return Call(Call { name: name, args: args });
         }
-        return Var { name: name };
+        return Var(Var { name: name });
     }
     cur.set(pos + 1);   // skip '('
     let inner: Expr = parse_expr(toks, cur);
@@ -3678,14 +3624,14 @@ struct TokInt   { value: i32 }
 struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num   { value: i32 }
 struct Var   { name: string }
 struct BinOp { op: i32, left: Expr, right: Expr }
 struct If    { cond: Expr, thn: Expr, els: Expr }
 struct Call  { name: string, arg: Expr }
-type Expr = Num | Var | BinOp | If | Call;
+enum Expr { Num(Num), Var(Var), BinOp(BinOp), If(If), Call(Call) }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -3701,17 +3647,17 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             let start: i32 = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -3794,7 +3740,7 @@ function parse_arith(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -3808,7 +3754,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -3822,7 +3768,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
         let thn: Expr = parse_expr(toks, cur);
         cur.set(cur.get() + 1);   // skip "else"
         let els: Expr = parse_expr(toks, cur);
-        return If { cond: c, thn: thn, els: els };
+        return If(If { cond: c, thn: thn, els: els });
     }
     return parse_arith(toks, cur);
 }
@@ -3832,7 +3778,7 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     let k: i32 = tok_kind(toks[pos]);
     if (k == 0) {
         cur.set(pos + 1);
-        return Num { value: tok_int_value(toks[pos]) };
+        return Num(Num { value: tok_int_value(toks[pos]) });
     }
     if (k == 1) {
         let name: string = tok_ident_name(toks[pos]);
@@ -3842,9 +3788,9 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
             cur.set(cur.get() + 1);
             let arg: Expr = parse_expr(toks, cur);
             cur.set(cur.get() + 1);   // skip ')'
-            return Call { name: name, arg: arg };
+            return Call(Call { name: name, arg: arg });
         }
-        return Var { name: name };
+        return Var(Var { name: name });
     }
     cur.set(pos + 1);   // skip '('
     let inner: Expr = parse_expr(toks, cur);
@@ -3938,14 +3884,14 @@ struct TokInt   { value: i32 }
 struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num   { value: i32 }
 struct Var   { name: string }
 struct BinOp { op: i32, left: Expr, right: Expr }
 struct Let   { name: string, value: Expr, body: Expr }
 struct If    { cond: Expr, thn: Expr, els: Expr }
-type Expr = Num | Var | BinOp | Let | If;
+enum Expr { Num(Num), Var(Var), BinOp(BinOp), Let(Let), If(If) }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -3961,17 +3907,17 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter()) {
             let start: i32 = i;
             while (i < n && src[i].is_ascii_alphanumeric()) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -4041,7 +3987,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
         let t: Expr = parse_expr(toks, cur);
         cur.set(cur.get() + 1);
         let el: Expr = parse_expr(toks, cur);
-        return If { cond: c, thn: t, els: el };
+        return If(If { cond: c, thn: t, els: el });
     }
     if (expect_kw(toks, pos, "let")) {
         cur.set(pos + 1);
@@ -4051,7 +3997,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
         let val: Expr = parse_expr(toks, cur);
         cur.set(cur.get() + 1);
         let body: Expr = parse_expr(toks, cur);
-        return Let { name: name, value: val, body: body };
+        return Let(Let { name: name, value: val, body: body });
     }
     return parse_arith(toks, cur);
 }
@@ -4065,7 +4011,7 @@ function parse_arith(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -4079,7 +4025,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -4089,11 +4035,11 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     let k: i32 = tok_kind(toks[pos]);
     if (k == 0) {
         cur.set(pos + 1);
-        return Num { value: tok_int_value(toks[pos]) };
+        return Num(Num { value: tok_int_value(toks[pos]) });
     }
     if (k == 1) {
         cur.set(pos + 1);
-        return Var { name: tok_ident_name(toks[pos]) };
+        return Var(Var { name: tok_ident_name(toks[pos]) });
     }
     cur.set(pos + 1);
     let inner: Expr = parse_expr(toks, cur);
@@ -4133,11 +4079,11 @@ struct TokInt   { value: i32 }
 struct TokPunct { ch: i32 }
 struct TokDPunct { text: string }
 struct TokEof   { _pad: i32 }
-type Token = TokInt | TokPunct | TokDPunct | TokEof;
+enum Token { TokInt(TokInt), TokPunct(TokPunct), TokDPunct(TokDPunct), TokEof(TokEof) }
 
 struct Num   { value: i32 }
 struct BinOp { op: string, left: Expr, right: Expr }
-type Expr = Num | BinOp;
+enum Expr { Num(Num), BinOp(BinOp) }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -4153,17 +4099,17 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b == 61 || b == 33 || b == 60 || b == 62) &&
                    i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokDPunct { text: slice_unchecked(src, i, i + 2) + "" });
+            toks = toks.append(TokDPunct(TokDPunct { text: slice_unchecked(src, i, i + 2) + "" }));
             i = i + 2;
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -4213,7 +4159,7 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     if (k == 0) {
         let v: i32 = tok_int_value(toks[pos]);
         cur.set(pos + 1);
-        return Num { value: v };
+        return Num(Num { value: v });
     }
     cur.set(pos + 1);
     let inner: Expr = parse_relation(toks, cur);
@@ -4232,7 +4178,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         let rhs: Expr = parse_factor(toks, cur);
         let op_s: string = "*";
         if (ch == 47) { op_s = "/"; }
-        lhs = BinOp { op: op_s, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op_s, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -4248,7 +4194,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
         let rhs: Expr = parse_term(toks, cur);
         let op_s: string = "+";
         if (ch == 45) { op_s = "-"; }
-        lhs = BinOp { op: op_s, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op_s, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -4257,7 +4203,7 @@ function parse_relation(toks: Token[], cur: Cell[i32]): Expr {
     let lhs: Expr = parse_expr(toks, cur);
     let pos: i32 = cur.get();
     let k: i32 = tok_kind(toks[pos]);
-    let rhs: Expr = Num { value: 0 };
+    let rhs: Expr = Num(Num { value: 0 });
     let op_s: string = "";
     if (k == 1) {
         let ch: i32 = tok_punct_ch(toks[pos]);
@@ -4266,7 +4212,7 @@ function parse_relation(toks: Token[], cur: Cell[i32]): Expr {
             rhs = parse_expr(toks, cur);
             op_s = "<";
             if (ch == 62) { op_s = ">"; }
-            return BinOp { op: op_s, left: lhs, right: rhs };
+            return BinOp(BinOp { op: op_s, left: lhs, right: rhs });
         }
         return lhs;
     }
@@ -4274,7 +4220,7 @@ function parse_relation(toks: Token[], cur: Cell[i32]): Expr {
         op_s = tok_dpunct_text(toks[pos]);
         cur.set(pos + 1);
         rhs = parse_expr(toks, cur);
-        return BinOp { op: op_s, left: lhs, right: rhs };
+        return BinOp(BinOp { op: op_s, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -4311,12 +4257,12 @@ struct TokInt   { value: i32 }
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
 
-type Token = TokInt | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num   { value: i32 }
 struct BinOp { op: i32, left: Expr, right: Expr }
 
-type Expr = Num | BinOp;
+enum Expr { Num(Num), BinOp(BinOp) }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -4332,13 +4278,13 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -4384,7 +4330,7 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     if (k == 0) {
         let v: i32 = peek_int(toks, pos);
         cur.set(pos + 1);
-        return Num { value: v };
+        return Num(Num { value: v });
     }
     cur.set(pos + 1);
     let inner: Expr = parse_expr(toks, cur);
@@ -4401,7 +4347,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -4415,7 +4361,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -4448,12 +4394,12 @@ func TestArm64ParserV1(t *testing.T) {
 struct TokPunct { ch: i32 }
 struct TokEof   { _pad: i32 }
 
-type Token = TokInt | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokPunct(TokPunct), TokEof(TokEof) }
 
 struct Num   { value: i32 }
 struct BinOp { op: i32, left: Expr, right: Expr }
 
-type Expr = Num | BinOp;
+enum Expr { Num(Num), BinOp(BinOp) }
 
 function peek(toks: Token[], pos: i32): i32 {
     match (toks[pos]) {
@@ -4497,7 +4443,7 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     if (k == 0) {
         let v: i32 = peek_int(toks, pos);
         cur.set(pos + 1);
-        return Num { value: v };
+        return Num(Num { value: v });
     }
     cur.set(pos + 1);
     let inner: Expr = parse_expr(toks, cur);
@@ -4515,7 +4461,7 @@ function parse_term(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 42 && op != 47) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_factor(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -4530,7 +4476,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
         if (op != 43 && op != 45) { return lhs; }
         cur.set(pos + 1);
         let rhs: Expr = parse_term(toks, cur);
-        lhs = BinOp { op: op, left: lhs, right: rhs };
+        lhs = BinOp(BinOp { op: op, left: lhs, right: rhs });
     }
     return lhs;
 }
@@ -4538,36 +4484,36 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
 function main(): i32 {
     // 1 + 2 * 3 → 7 (precedence)
     let t1: Token[] = [];
-    t1 = t1.append(TokInt { value: 1 });
-    t1 = t1.append(TokPunct { ch: 43 });
-    t1 = t1.append(TokInt { value: 2 });
-    t1 = t1.append(TokPunct { ch: 42 });
-    t1 = t1.append(TokInt { value: 3 });
-    t1 = t1.append(TokEof { _pad: 0 });
+    t1 = t1.append(TokInt(TokInt { value: 1 }));
+    t1 = t1.append(TokPunct(TokPunct { ch: 43 }));
+    t1 = t1.append(TokInt(TokInt { value: 2 }));
+    t1 = t1.append(TokPunct(TokPunct { ch: 42 }));
+    t1 = t1.append(TokInt(TokInt { value: 3 }));
+    t1 = t1.append(TokEof(TokEof { _pad: 0 }));
     let c1: Cell[i32] = cell_new(0);
     if (eval(parse_expr(t1, c1)) != 7) { return 1; }
 
     // (1 + 2) * 3 → 9 (parens override)
     let t2: Token[] = [];
-    t2 = t2.append(TokPunct { ch: 40 });
-    t2 = t2.append(TokInt { value: 1 });
-    t2 = t2.append(TokPunct { ch: 43 });
-    t2 = t2.append(TokInt { value: 2 });
-    t2 = t2.append(TokPunct { ch: 41 });
-    t2 = t2.append(TokPunct { ch: 42 });
-    t2 = t2.append(TokInt { value: 3 });
-    t2 = t2.append(TokEof { _pad: 0 });
+    t2 = t2.append(TokPunct(TokPunct { ch: 40 }));
+    t2 = t2.append(TokInt(TokInt { value: 1 }));
+    t2 = t2.append(TokPunct(TokPunct { ch: 43 }));
+    t2 = t2.append(TokInt(TokInt { value: 2 }));
+    t2 = t2.append(TokPunct(TokPunct { ch: 41 }));
+    t2 = t2.append(TokPunct(TokPunct { ch: 42 }));
+    t2 = t2.append(TokInt(TokInt { value: 3 }));
+    t2 = t2.append(TokEof(TokEof { _pad: 0 }));
     let c2: Cell[i32] = cell_new(0);
     if (eval(parse_expr(t2, c2)) != 9) { return 2; }
 
     // 10 - 4 - 2 → 4 (left-associativity)
     let t3: Token[] = [];
-    t3 = t3.append(TokInt { value: 10 });
-    t3 = t3.append(TokPunct { ch: 45 });
-    t3 = t3.append(TokInt { value: 4 });
-    t3 = t3.append(TokPunct { ch: 45 });
-    t3 = t3.append(TokInt { value: 2 });
-    t3 = t3.append(TokEof { _pad: 0 });
+    t3 = t3.append(TokInt(TokInt { value: 10 }));
+    t3 = t3.append(TokPunct(TokPunct { ch: 45 }));
+    t3 = t3.append(TokInt(TokInt { value: 4 }));
+    t3 = t3.append(TokPunct(TokPunct { ch: 45 }));
+    t3 = t3.append(TokInt(TokInt { value: 2 }));
+    t3 = t3.append(TokEof(TokEof { _pad: 0 }));
     let c3: Cell[i32] = cell_new(0);
     if (eval(parse_expr(t3, c3)) != 4) { return 3; }
     return 0;
@@ -4589,7 +4535,7 @@ struct TokStr   { value: string }
 struct TokPunct { text: string }
 struct TokEof   { _pad: i32 }
 
-type Token = TokInt | TokFloat | TokIdent | TokKw | TokStr | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokFloat(TokFloat), TokIdent(TokIdent), TokKw(TokKw), TokStr(TokStr), TokPunct(TokPunct), TokEof(TokEof) }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -4622,20 +4568,20 @@ function tokenize(src: string): Token[] {
                 while (i < n && src[i].is_ascii_digit()) { i = i + 1; }
             }
             if (isFloat) {
-                toks = toks.append(TokFloat { text: slice_unchecked(src, start, i) + "" });
+                toks = toks.append(TokFloat(TokFloat { text: slice_unchecked(src, start, i) + "" }));
             } else {
-                toks = toks.append(TokInt { value: numV });
+                toks = toks.append(TokInt(TokInt { value: numV }));
             }
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             start = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else {
-            toks = toks.append(TokPunct { text: slice_unchecked(src, i, i + 1) + "" });
+            toks = toks.append(TokPunct(TokPunct { text: slice_unchecked(src, i, i + 1) + "" }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -4751,7 +4697,7 @@ struct TokStr   { value: string }
 struct TokPunct { text: string }
 struct TokEof   { _pad: i32 }
 
-type Token = TokInt | TokIdent | TokKw | TokStr | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokKw(TokKw), TokStr(TokStr), TokPunct(TokPunct), TokEof(TokEof) }
 
 function is_keyword(name: string): boolean {
     return name == "function" || name == "let" ||
@@ -4805,14 +4751,14 @@ function tokenize(src: string): Token[] {
                 }
             }
             if (i < n) { i = i + 1; }   // closing "
-            toks = toks.append(TokStr { value: s });
+            toks = toks.append(TokStr(TokStr { value: s }));
         } else if ((b as u8).is_ascii_digit()) {
             numV = 0;
             while (i < n && src[i].is_ascii_digit()) {
                 numV = numV * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: numV });
+            toks = toks.append(TokInt(TokInt { value: numV }));
         } else if ((b as u8).is_ascii_letter() || b == 95) {
             start = i;
             while (i < n && (src[i].is_ascii_alphanumeric() || src[i] == 95)) {
@@ -4820,16 +4766,16 @@ function tokenize(src: string): Token[] {
             }
             let name: str = slice_unchecked(src, start, i);
             if (is_keyword(name)) {
-                toks = toks.append(TokKw { name: name + "" });
+                toks = toks.append(TokKw(TokKw { name: name + "" }));
             } else {
-                toks = toks.append(TokIdent { name: name + "" });
+                toks = toks.append(TokIdent(TokIdent { name: name + "" }));
             }
         } else {
-            toks = toks.append(TokPunct { text: slice_unchecked(src, i, i + 1) + "" });
+            toks = toks.append(TokPunct(TokPunct { text: slice_unchecked(src, i, i + 1) + "" }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -4946,7 +4892,7 @@ struct TokStr   { value: string }
 struct TokPunct { text: string }
 struct TokEof   { _pad: i32 }
 
-type Token = TokInt | TokIdent | TokKw | TokStr | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokKw(TokKw), TokStr(TokStr), TokPunct(TokPunct), TokEof(TokEof) }
 
 function is_keyword(name: string): boolean {
     return name == "function" || name == "let" || name == "if";
@@ -4982,7 +4928,7 @@ function tokenize(src: string): Token[] {
             i = i + 1;
         } else if (b == 48 && i + 1 < n && (src[i + 1] == 120 || src[i + 1] == 88)) {
             if (i + 2 >= n || !src[i + 2].is_ascii_hex_digit()) {
-                toks = toks.append(TokInt { value: 0, base: 10, suffix: "" });
+                toks = toks.append(TokInt(TokInt { value: 0, base: 10, suffix: "" }));
                 i = i + 1;
             } else {
                 i = i + 2;
@@ -4993,7 +4939,7 @@ function tokenize(src: string): Token[] {
                 }
                 numSfx = read_num_suffix(src, i);
                 if (numSfx.len() > 0) { i = i + numSfx.len(); }
-                toks = toks.append(TokInt { value: numV, base: 16, suffix: numSfx });
+                toks = toks.append(TokInt(TokInt { value: numV, base: 16, suffix: numSfx }));
             }
         } else if ((b as u8).is_ascii_digit()) {
             numV = 0;
@@ -5003,22 +4949,22 @@ function tokenize(src: string): Token[] {
             }
             numSfx = read_num_suffix(src, i);
             if (numSfx.len() > 0) { i = i + numSfx.len(); }
-            toks = toks.append(TokInt { value: numV, base: 10, suffix: numSfx });
+            toks = toks.append(TokInt(TokInt { value: numV, base: 10, suffix: numSfx }));
         } else if ((b as u8).is_ascii_letter()) {
             let start: i32 = i;
             while (i < n && src[i].is_ascii_alphanumeric()) { i = i + 1; }
             let name: str = slice_unchecked(src, start, i);
             if (is_keyword(name)) {
-                toks = toks.append(TokKw { name: name + "" });
+                toks = toks.append(TokKw(TokKw { name: name + "" }));
             } else {
-                toks = toks.append(TokIdent { name: name + "" });
+                toks = toks.append(TokIdent(TokIdent { name: name + "" }));
             }
         } else {
-            toks = toks.append(TokPunct { text: slice_unchecked(src, i, i + 1) + "" });
+            toks = toks.append(TokPunct(TokPunct { text: slice_unchecked(src, i, i + 1) + "" }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -5089,7 +5035,7 @@ struct TokStr   { value: string }
 struct TokPunct { text: string }
 struct TokEof   { _pad: i32 }
 
-type Token = TokInt | TokIdent | TokKw | TokStr | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokKw(TokKw), TokStr(TokStr), TokPunct(TokPunct), TokEof(TokEof) }
 
 function is_keyword(name: string): boolean {
     return name == "function" || name == "let" || name == "if" ||
@@ -5126,22 +5072,22 @@ function tokenize(src: string): Token[] {
             }
             let sfx: string = read_num_suffix(src, i);
             if (sfx.len() > 0) { i = i + sfx.len(); }
-            toks = toks.append(TokInt { value: v, suffix: sfx });
+            toks = toks.append(TokInt(TokInt { value: v, suffix: sfx }));
         } else if ((b as u8).is_ascii_letter()) {
             let start: i32 = i;
             while (i < n && src[i].is_ascii_alphanumeric()) { i = i + 1; }
             let name: str = slice_unchecked(src, start, i);
             if (is_keyword(name)) {
-                toks = toks.append(TokKw { name: name + "" });
+                toks = toks.append(TokKw(TokKw { name: name + "" }));
             } else {
-                toks = toks.append(TokIdent { name: name + "" });
+                toks = toks.append(TokIdent(TokIdent { name: name + "" }));
             }
         } else {
-            toks = toks.append(TokPunct { text: slice_unchecked(src, i, i + 1) + "" });
+            toks = toks.append(TokPunct(TokPunct { text: slice_unchecked(src, i, i + 1) + "" }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -5202,7 +5148,7 @@ struct TokStr   { value: string }
 struct TokPunct { text: string }
 struct TokEof   { _pad: i32 }
 
-type Token = TokInt | TokIdent | TokKw | TokStr | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokKw(TokKw), TokStr(TokStr), TokPunct(TokPunct), TokEof(TokEof) }
 
 function is_keyword(name: string): boolean {
     return name == "function" || name == "let" || name == "if" ||
@@ -5260,36 +5206,36 @@ function tokenize(src: string): Token[] {
                 }
             }
             if (i < n) { i = i + 1; }
-            toks = toks.append(TokStr { value: out });
+            toks = toks.append(TokStr(TokStr { value: out }));
         } else if ((b as u8).is_ascii_digit()) {
             let v: i32 = 0;
             while (i < n && src[i].is_ascii_digit()) {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if ((b as u8).is_ascii_letter()) {
             let start: i32 = i;
             while (i < n && src[i].is_ascii_alphanumeric()) { i = i + 1; }
             let name: str = slice_unchecked(src, start, i);
             if (is_keyword(name)) {
-                toks = toks.append(TokKw { name: name + "" });
+                toks = toks.append(TokKw(TokKw { name: name + "" }));
             } else {
-                toks = toks.append(TokIdent { name: name + "" });
+                toks = toks.append(TokIdent(TokIdent { name: name + "" }));
             }
         } else if ((b == 61 || b == 33 || b == 60 || b == 62) &&
                    i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { text: slice_unchecked(src, i, i + 2) + "" });
+            toks = toks.append(TokPunct(TokPunct { text: slice_unchecked(src, i, i + 2) + "" }));
             i = i + 2;
         } else if (b == 61 && i + 1 < n && src[i + 1] == 62) {
-            toks = toks.append(TokPunct { text: slice_unchecked(src, i, i + 2) + "" });
+            toks = toks.append(TokPunct(TokPunct { text: slice_unchecked(src, i, i + 2) + "" }));
             i = i + 2;
         } else {
-            toks = toks.append(TokPunct { text: slice_unchecked(src, i, i + 1) + "" });
+            toks = toks.append(TokPunct(TokPunct { text: slice_unchecked(src, i, i + 1) + "" }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -5343,7 +5289,7 @@ struct TokStr   { value: string }
 struct TokPunct { text: string }
 struct TokEof   { _pad: i32 }
 
-type Token = TokInt | TokIdent | TokKw | TokStr | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokKw(TokKw), TokStr(TokStr), TokPunct(TokPunct), TokEof(TokEof) }
 
 function is_digit(b: i32): boolean { return b >= 48 && b <= 57; }
 function is_alpha(b: i32): boolean {
@@ -5385,36 +5331,36 @@ function tokenize(src: string): Token[] {
                 }
             }
             if (i < n) { i = i + 1; }
-            toks = toks.append(TokStr { value: out });
+            toks = toks.append(TokStr(TokStr { value: out }));
         } else if (is_digit(b)) {
             let v: i32 = 0;
             while (i < n && is_digit(src[i] as i32)) {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if (is_alpha(b)) {
             let start: i32 = i;
             while (i < n && is_alphanumeric(src[i] as i32)) { i = i + 1; }
             let name: str = slice_unchecked(src, start, i);
             if (is_keyword(name)) {
-                toks = toks.append(TokKw { name: name + "" });
+                toks = toks.append(TokKw(TokKw { name: name + "" }));
             } else {
-                toks = toks.append(TokIdent { name: name + "" });
+                toks = toks.append(TokIdent(TokIdent { name: name + "" }));
             }
         } else if ((b == 61 || b == 33 || b == 60 || b == 62) &&
                    i + 1 < n && src[i + 1] == 61) {
-            toks = toks.append(TokPunct { text: slice_unchecked(src, i, i + 2) + "" });
+            toks = toks.append(TokPunct(TokPunct { text: slice_unchecked(src, i, i + 2) + "" }));
             i = i + 2;
         } else if (b == 61 && i + 1 < n && src[i + 1] == 62) {
-            toks = toks.append(TokPunct { text: slice_unchecked(src, i, i + 2) + "" });
+            toks = toks.append(TokPunct(TokPunct { text: slice_unchecked(src, i, i + 2) + "" }));
             i = i + 2;
         } else {
-            toks = toks.append(TokPunct { text: slice_unchecked(src, i, i + 1) + "" });
+            toks = toks.append(TokPunct(TokPunct { text: slice_unchecked(src, i, i + 1) + "" }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -5531,7 +5477,7 @@ struct TokIdent { name: string }
 struct TokPunct { ch: i32 }
 struct TokEof { _pad: i32 }
 
-type Token = TokInt | TokIdent | TokPunct | TokEof;
+enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
 function is_digit(b: i32): boolean { return b >= 48 && b <= 57; }
 function is_alpha(b: i32): boolean {
@@ -5553,17 +5499,17 @@ function tokenize(src: string): Token[] {
                 v = v * 10 + ((src[i] as i32) - 48);
                 i = i + 1;
             }
-            toks = toks.append(TokInt { value: v });
+            toks = toks.append(TokInt(TokInt { value: v }));
         } else if (is_alpha(b)) {
             let start: i32 = i;
             while (i < n && is_alphanumeric(src[i] as i32)) { i = i + 1; }
-            toks = toks.append(TokIdent { name: slice_unchecked(src, start, i) + "" });
+            toks = toks.append(TokIdent(TokIdent { name: slice_unchecked(src, start, i) + "" }));
         } else {
-            toks = toks.append(TokPunct { ch: b });
+            toks = toks.append(TokPunct(TokPunct { ch: b }));
             i = i + 1;
         }
     }
-    toks = toks.append(TokEof { _pad: 0 });
+    toks = toks.append(TokEof(TokEof { _pad: 0 }));
     return toks;
 }
 
@@ -5593,45 +5539,6 @@ function main(): i32 {
 	_, code := compileAndRunArm64(t, src)
 	if code != 0 {
 		t.Errorf("got %d, want 0 (lexer pipeline)", code)
-	}
-}
-
-func TestArm64UnionImplicitWrap(t *testing.T) {
-	src := `
-struct Add { l: i32, r: i32 }
-struct Mul { l: i32, r: i32 }
-struct Lit { v: i32 }
-
-type Expr = Add | Mul | Lit;
-
-function eval(e: Expr): i32 {
-    match (e) {
-        Add(a) => { return a.l + a.r; },
-        Mul(m) => { return m.l * m.r; },
-        Lit(l) => { return l.v; },
-    }
-}
-
-// Implicit wrap at return site.
-function mk_add(l: i32, r: i32): Expr {
-    return Add { l: l, r: r };
-}
-
-function main(): i32 {
-    // Var init: bare struct literal → union.
-    let a: Expr = Add { l: 2, r: 3 };
-    // Call-arg: bare literal flows into the Expr param.
-    let sum: i32 = eval(Lit { v: 5 });
-    // Assignment: re-bind a different member.
-    a = Mul { l: 2, r: sum };
-    // Return-site shape — value comes back through mk_add's
-    // implicit-wrap path.
-    let built: Expr = mk_add(1, 2);
-    return eval(a) + eval(built) + sum;
-}`
-	_, code := compileAndRunArm64(t, src)
-	if code != 18 {
-		t.Errorf("got %d, want 18 (2*5 + 1+2 + 5)", code)
 	}
 }
 
@@ -9697,8 +9604,8 @@ func TestArm64HeapAddressFits32Bits(t *testing.T) {
 func TestArm64RcDropEnumPayload(t *testing.T) {
 	fresh := `struct W { a: i32[] }
 struct V2 { b: i32 }
-type U = W | V2;
-function mk(): U { return W { a: [1, 2, 3] }; }
+enum U { W(W), V2(V2) }
+function mk(): U { return W(W { a: [1, 2, 3] }); }
 function build(): i32 {
     let u: U = mk();
     match (u) { W(w) => { return w.a[1] + __rc_underflow_count(); }, V2(x) => { return x.b; } }
@@ -9711,10 +9618,10 @@ function main(): i32 { return build() - 2; }`
 
 	aliased := `struct W { a: i32 }
 struct V2 { b: i32 }
-type U = W | V2;
+enum U { W(W), V2(V2) }
 function main(): i32 {
     let w: W = W { a: 7 };
-    let u: U = w;
+    let u: U = W(w);
     return w.a + __rc_underflow_count() - 7;
 }`
 	if _, code := compileAndRunArm64(t, aliased); code != 0 {

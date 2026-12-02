@@ -67,9 +67,9 @@ static int decode(struct state *s, const unsigned char *data, unsigned int lengt
 static int pass(struct state *s, const unsigned char *input, long size, uint64_t *times, long count) {
     long at = 0;
     while (at < size) {
+        uint64_t started = times ? now_ns() : 0;
         unsigned int length = adts_length(input, size, at);
         if (!length) return -1;
-        uint64_t started = times ? now_ns() : 0;
         if (decode(s, input + at, length)) return -1;
         if (times && s->packets < count) times[s->packets] = now_ns() - started;
         s->packets++;
@@ -117,14 +117,16 @@ int main(int argc, char **argv) {
     long long expected = s.frames / 4;
     long packets = s.packets / 4;
     s.frames = 0;
+    s.packets = 0;
     uint64_t started = now_ns();
     for (int i = 0; i < rounds; i++) {
         if (pass(&s, input, size, NULL, 0)) return 4;
     }
     uint64_t elapsed = now_ns() - started;
-    if (s.frames != expected * rounds) return 5;
+    if (s.frames != expected * rounds || s.packets != packets * rounds) return 5;
     long long samples = s.frames * s.context->ch_layout.nb_channels;
     long count = packets * rounds;
+    long decode_peak = peak_rss_kb();
     uint64_t *times = malloc(sizeof(uint64_t) * count);
     if (!times) return 4;
     s.packets = 0;
@@ -141,6 +143,7 @@ int main(int argc, char **argv) {
     printf("frame_p90_ns=%llu\n", (unsigned long long)rank(times, count, 900));
     printf("frame_p99_ns=%llu\n", (unsigned long long)rank(times, count, 990));
     printf("frame_max_ns=%llu\n", (unsigned long long)rank(times, count, 1000));
+    printf("decode_peak_rss_kb=%ld\n", decode_peak);
     printf("peak_rss_kb=%ld\n", peak_rss_kb());
     printf("observed=%d\n", s.observed);
     free(times);

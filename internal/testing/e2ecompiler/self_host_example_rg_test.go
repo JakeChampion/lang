@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -88,6 +89,8 @@ func rgFixtures(t *testing.T, dir string) {
 		"bin2.dat":    "foo 1\nbar\nabc\x00def\nfoo 2\n",
 		"bin3.dat":    "abc\x00def\n",
 		"bin4.dat":    "a\x00foo\nzz\n",
+		"late.dat":    "foo\n" + strings.Repeat("xx\n", 22000) + "foo\x00x\nfoo tail\n",
+		"probe.dat":   "a\nnext\x00a\ntail",
 		"ab.txt":      "bbabb\nba\nfoobar xfoo\n",
 		"sjis.txt":    "\x84Y\x84u\x84\x82\x84|\x84\x80\x84{ \x84V\x84\x80\x84|\x84}\x84\x83 \x82\xa0\x82\xa2\x82\xa4 foo\x0a\x94\xbc\x8ap\xb6\xc5 bar\x0a\x81\x0a",
 		"eucjp.txt":   "\xb4\xc1\xbb\xfa foo\x0a\xa4\xab\xa4\xca\x8f\xb0\xa1\x0a",
@@ -344,14 +347,43 @@ func rgFlagCases() []rgCase {
 		"--no-encoding foo u16le.txt", "foo bom8.txt", "-E none caf bom8.txt", "-p foo a.txt", "--no-unicode \\w+ uni.txt",
 		"-c foo a.txt --stats", "foo a.txt --stats", "-j1 foo a.txt nothing.txt --stats", "--stats zzz a.txt",
 		"--stats -q foo a.txt", "--stats -l foo a.txt", "--stats -v foo a.txt", "--stats -o foo a.txt",
-		"--stats -C1 -j1 foo a.txt w.txt", "--stats --heading -j1 foo a.txt w.txt", "--json foo a.txt", "--json -C1 foo a.txt",
+		"--no-mmap -B2 --stats -m1 foo blank.txt", "--no-mmap -B2 --json -m1 foo a.txt", "--no-mmap -v -c --stats -m1 foo a.txt",
+		"--no-mmap --stats -m1 foo a.txt", "--no-mmap --json -m1 last a.txt", "--no-mmap -c --stats -m1 last a.txt",
+		"--mmap -U -m1 -A1 --stats abc\\ndef ml.txt", "--no-mmap -U -m1 -C2 --json abc\\ndef ml.txt",
+		"--mmap -U -m1 -A3 --json abc\\ndef ml.txt", "--mmap -U -v -m1 --stats abc\\ndef ml.txt", "--no-mmap -U -v -m1 -A1 --json abc\\ndef ml.txt",
+		"--mmap -U --json -m2 abc\\ndef ml.txt", "--mmap -U --stats -m1 abc\\ndef ml.txt", "--no-mmap -U --json -B1 -m1 abc\\ndef ml.txt",
+		"--mmap -U --stats foo.*\\n late.dat", "--mmap -U --stats -glate.dat foo.*\\n .",
+		"--stats -U -v -c foo.*\\n late.dat", "--stats -U -v -l bar.*\\n late.dat",
+		"--stats -U -v --files-without-match -glate.dat bar.*\\n .",
+		"--mmap -U --files-without-match -gbin.dat foo.*\\n .", "--mmap -U -c --include-zero -gbin.dat foo.*\\n .",
+		"--mmap -U -c --stats foo.*\\n late.dat", "--mmap -U -c --stats -glate.dat foo.*\\n .",
+		"--mmap -U -c --stats -m1 foo.*\\n late.dat", "--no-mmap -U -c --stats foo.*\\n late.dat",
+		"--mmap --stats -c foo late.dat", "--mmap --stats -c -glate.dat foo .",
+		"--mmap --json foo late.dat", "--mmap --json -glate.dat foo .", "--mmap --stats -glate.dat foo .",
+		"--mmap --json -B1 -glate.dat tail .", "--mmap --stats -B1 tail late.dat", "--mmap --json -m2 -A1 foo late.dat",
+		"--mmap --stats -gbin.dat foo .", "--mmap --stats -m1 foo a.txt", "--mmap -c --stats --stop-on-nonmatch foo a.txt",
+		"--no-mmap --stats a probe.dat", "--no-mmap --stats -m1 a probe.dat", "--no-mmap --stats --stop-on-nonmatch a probe.dat",
+		"--no-mmap --json foo bin.dat", "--no-mmap --json -m1 foo bin2.dat", "--no-mmap --json -v foo bin.dat",
+		"--mmap --json foo bin.dat", "--mmap --stats -m1 foo bin.dat", "--mmap --json -m1 foo a.txt", "--stats -q -j1 foo a.txt w.txt", "--stats -q -j2 foo a.txt a.txt a.txt a.txt",
+		"--stats --files-without-match -j1 foo a.txt empty.txt", "-q --json -j1 zzz a.txt w.txt", "-q --json --stats -j1 foo a.txt w.txt",
+		"--stats -C1 -j1 foo a.txt w.txt", "--stats --heading -j1 foo a.txt w.txt", "--heading --crlf -j1 foo a.txt w.txt",
+		"--heading --null-data -j1 foo a.txt w.txt",
+		"--heading --crlf --stats -j2 foo a.txt a.txt a.txt a.txt", "--null-data -B1 --stats -j2 foo a.txt a.txt a.txt a.txt", "--json foo a.txt", "--json -C1 foo a.txt",
 		"-c --json foo a.txt", "-l --json foo a.txt", "--files --json foo a.txt",
 		"-c --json --no-json foo a.txt", "--json -c --no-json foo a.txt", "--json --files a.txt",
-		"--json -c foo a.txt", "--json zzz a.txt", "--json -v foo a.txt", "--json -n --column -b foo w.txt",
+		"--json -B1 foo a.txt", "--crlf -B1 foo a.txt", "--json -v --passthru foo a.txt", "-von -B1 foo a.txt", "-v --vimgrep --passthru foo a.txt",
+		"-v --column --passthru foo a.txt", "-v -o -M1 --passthru foo a.txt", "--json -c foo a.txt", "--json zzz a.txt", "--json -v foo a.txt", "--json -n --column -b foo w.txt",
 		"--json -N -C1 foo a.txt", "-N --json foo w.txt", "--json -N -n foo a.txt",
 		"-U --json -N abc\\ndef ml.txt",
 		"--json --stats foo w.txt", "--json foo bom8.txt", "--json -j1 foo a.txt w.txt",
 		"-U abc\\ndef ml.txt", "-Un abc\\ndef ml.txt hw.txt", "-Uc abc\\ndef ml.txt", "-U --count-matches abc\\ndef ml.txt",
+		"-Uo (?m)^|abc\\ndef ml.txt", "-U --vimgrep (?m)^|abc\\ndef ml.txt",
+		"-Uo -r X (?m)^|abc\\ndef ml.txt", "-U --vimgrep \\b|abc\\ndef ml.txt",
+		"-Uno \\n ml.txt", "-Uno --trim \\s+|c\\nd ml.txt", "-Uno --column -r X \\n ml.txt",
+		"\\x00 a.txt", "-U [\\x00] a.txt", "--binary \\n\\x00 a.txt", "-a \\x00 a.txt",
+		"-U --null-data \\x00 a.txt", "--engine auto \\x00 a.txt", "[a\\x00] a.txt", "a|\\x00 a.txt",
+		`a\|\x00 a.txt`, `-a a\|\x00 a.txt`, `\\|\x00 a.txt`, `\x00|\| a.txt`,
+		`[a|b]\x00 a.txt`, `[]|a]\x00 a.txt`, `[[:alpha:]|]\x00 a.txt`, `[|]|\x00 a.txt`,
 		"-Uno abc\\ndef ml.txt", "-Uno -b --column c\\nd ml.txt", "-Uno --column -r X c\\nd ml.txt",
 		"-Un --column abc\\ndef ml.txt", "-Un --vimgrep c\\nd ml.txt", "-Un -r X abc\\ndef ml.txt", "-Unv abc\\ndef ml.txt",
 		"-Uvc abc\\ndef ml.txt", "-Un -C1 abc\\ndef ml.txt", "-Un -m1 abc\\ndef ml.txt", "-U --json abc\\ndef ml.txt",
@@ -798,9 +830,12 @@ func rgWalkCases() []rgCase {
 		in("", "--sort path --no-mmap foo tree"),
 		in("", "--sort path foo tree/big.txt"),
 		in("", "--sort path --no-mmap foo tree/big.txt"),
+		in("", "--no-mmap --json -m1 foo tree/big.txt"),
 		in("", "--sort path -c foo tree/big.txt"),
 		in("", "--sort path --no-mmap -c foo tree/big.txt"),
 		in("", "--sort path -g big.txt foo tree"),
+		in("", "--no-mmap --stats -g big.txt foo tree"),
+		in("", "--no-mmap --stats -m1 -g big.txt foo tree"),
 		in("", "--sort path -g big.txt -c foo tree"),
 		in("", "--sort path -g big.txt -l foo tree"),
 		in("", "--sort path -g big.txt --binary foo tree"),
@@ -1015,7 +1050,32 @@ func (s *rgVendorSuite) run(t *testing.T, prog func(args ...string) *exec.Cmd, c
 		t.Fatalf("%s did not start: %s", cmd.Path, &stderr)
 	}
 	// The temporary directory in a message differs from run to run.
-	return rgResult{stdout.String(), strings.ReplaceAll(stderr.String(), dir, "DIR"), cmd.ProcessState.ExitCode()}
+	out := stdout.String()
+	if slices.Contains(c.Args, "--stats") {
+		// A blank line separates the summary from the matching lines.
+		start := strings.LastIndex(out, "\n\n") + 1
+		matches, stats := out[:start], out[start:]
+		if slices.Contains(c.Args, "-j2") {
+			// Workers print a file as a unit, but may finish in either order.
+			var files []string
+			var previous string
+			for line := range strings.SplitAfterSeq(matches, "\n") {
+				if line == "" {
+					continue
+				}
+				path, _, _ := strings.Cut(line, ":")
+				if len(files) == 0 || path != previous {
+					files = append(files, "")
+					previous = path
+				}
+				files[len(files)-1] += line
+			}
+			sort.Strings(files)
+			matches = strings.Join(files, "")
+		}
+		out = matches + rgMasked(stats)
+	}
+	return rgResult{out, strings.ReplaceAll(stderr.String(), dir, "DIR"), cmd.ProcessState.ExitCode()}
 }
 
 // TestSelfHostExampleRgVendoredCases runs the cases of the integration

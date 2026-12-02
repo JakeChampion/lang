@@ -426,7 +426,8 @@ mask from the split form.
 
 ## A record or an Option passed as its parts
 
-A parameter that is a record of one to four fields travels as its fields.
+A parameter that is a record of one to four fields, or of five to eight
+scalar fields, travels as its fields.
 Each field is a scalar or a reference that is not a view, and not a field
 that is laid out in the box of its record. An Option of a
 record of scalars, or of a scalar, travels as a Some flag followed by the

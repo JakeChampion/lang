@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare native Fern and libFLAC encoding on identical PCM."""
 import argparse
+from array import array
 import ctypes
 import ctypes.util
 import hashlib
@@ -14,7 +15,7 @@ import resource
 import runpy
 import shutil
 import statistics
-import struct
+import sys
 import subprocess
 import tempfile
 from urllib.request import urlopen
@@ -47,20 +48,24 @@ def timed_checksum(encoded, rounds):
 
 
 def frame_bytes(encoded):
-    assert encoded[:4] == b'fLaC'
+    if encoded[:4] != b'fLaC':
+        raise ValueError('missing FLAC marker')
     at = 4
     while True:
+        if len(encoded) - at < 4:
+            raise ValueError('incomplete FLAC metadata header')
         last = encoded[at] & 128
         size = int.from_bytes(encoded[at + 1:at + 4], 'big')
         at += 4 + size
-        assert at < len(encoded)
+        if at >= len(encoded):
+            raise ValueError('FLAC metadata leaves no frame data')
         if last:
             return len(encoded) - at
 
 
 def signal(name, bits, channels):
     rng = random.Random(14515)
-    values = []
+    values = array('i')
     for at in range(48000):
         for ch in range(channels):
             if name.startswith('music'):
@@ -71,6 +76,15 @@ def signal(name, bits, channels):
                 value = 0
             values.append(value)
     return values
+
+
+def s32le(values):
+    if values.itemsize != 4:
+        raise ValueError('the FLAC benchmark requires 32-bit PCM samples')
+    if sys.byteorder != 'little':
+        values = values[:]
+        values.byteswap()
+    return values.tobytes()
 
 
 def main():
@@ -107,7 +121,8 @@ def main():
         path = header_root / name
         if not path.exists():
             path.write_bytes(urlopen('https://raw.githubusercontent.com/xiph/flac/1.5.0/include/FLAC/' + name, timeout=30).read())
-        assert sha(path) == expected, str(path) + ' header hash mismatch'
+        if sha(path) != expected:
+            raise ValueError(f'{path}: header hash mismatch')
     allowed = sorted(os.sched_getaffinity(0))
     os.sched_setaffinity(0, {allowed[0]})
     env = dict(os.environ)
@@ -146,7 +161,8 @@ def main():
         for mode, (compiler, stdlib) in modes.items():
             result['compiler_sha256'][mode] = sha(compiler)
             result.setdefault('codec_sha256', {})[mode] = {str(p.relative_to(stdlib)): sha(p) for p in sorted((stdlib / 'std/audio/flac').glob('*.fern.md'))}
-            result.setdefault('core_sha256', {})[mode] = sha(compiler.parent / 'fern-selfhost')
+            core = compiler.with_name('fern-selfhost')
+            result.setdefault('core_sha256', {})[mode] = sha(core) if core.is_file() else None
             binary = temp / mode
             use_lpc = mode == 'fern' and args.lpc_order or mode == 'baseline' and args.baseline_lpc_order
             driver = 'flac_lpc_encode.fern' if use_lpc else 'flac_encode.fern'
@@ -162,12 +178,14 @@ def main():
         result['cc'] = subprocess.check_output([cc, '--version'], text=True).splitlines()[0]
         result['reference_binary_sha256'] = sha(reference)
         binaries['libflac'] = reference
+        result['binary_sha256'] = {mode: sha(binary) for mode, binary in binaries.items()}
         cases = [('music-2ch', 24, 2), ('music-8ch', 24, 8), ('noise-2ch', 16, 2), ('silence-2ch', 24, 2)]
         if args.wide:
             cases += [('music-32bit-2ch', 32, 2), ('noise-32bit-2ch', 32, 2)]
         for name, bits, channels in cases:
             values = signal(name, bits, channels)
-            raw = struct.pack('<' + 'i' * len(values), *values)
+            raw = s32le(values)
+            ffmpeg_pcm = raw if bits == 32 else s32le(array('i', (v << (32 - bits) for v in values)))
             path = temp / 'input.s32le'
             path.write_bytes(raw)
             row = {'input_sha256': hashlib.sha256(raw).hexdigest(), 'frames': 48000, 'channels': channels, 'bits': bits, 'modes': {}}
@@ -191,12 +209,15 @@ def main():
                     if trial == 0:
                         encoded = encoded_path.read_bytes()
                         decoded, _ = decode(encoded_path, channels, bits, 48000)
-                        assert decoded == values, (name, mode, 'exact PCM or MD5')
+                        if array('i', decoded) != values:
+                            raise ValueError(f'{name} {mode}: libFLAC PCM mismatch')
                         ffmpeg = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(encoded_path), '-f', 's32le', '-'])
-                        assert ffmpeg == struct.pack('<' + 'i' * len(values), *(v << (32 - bits) for v in values)), (name, mode, 'FFmpeg PCM')
+                        if ffmpeg != ffmpeg_pcm:
+                            raise ValueError(f'{name} {mode}: FFmpeg PCM mismatch')
                         record.update(encoded_bytes=len(encoded), frame_bytes=frame_bytes(encoded), encoded_sha256=hashlib.sha256(encoded).hexdigest(),
                                       expected_checksum=timed_checksum(encoded, args.rounds))
-                    assert sample['encoded_bytes'] == record['encoded_bytes'] * args.rounds
+                    if sample['encoded_bytes'] != record['encoded_bytes'] * args.rounds:
+                        raise ValueError(f'{name} {mode} trial {trial + 1}: timed byte count mismatch')
                     if sample['checksum'] != record['expected_checksum']:
                         raise ValueError(f"{name} {mode} trial {trial + 1}: timed checksum {sample['checksum']} "
                                          f"differs from verified stream checksum {record['expected_checksum']}")
@@ -207,13 +228,12 @@ def main():
                     ratios = [candidate['wall_ns'] / reference['wall_ns'] for candidate, reference in
                               zip(row['modes']['fern']['trials'], row['modes'][other]['trials'])]
                     row.setdefault('paired_wall_ratios', {})[other] = {'trials': ratios, 'median': statistics.median(ratios)}
-            if 'baseline' in row['modes'] and not args.lpc_order:
-                assert row['modes']['baseline']['encoded_sha256'] == row['modes']['fern']['encoded_sha256'], (name, 'compiler changed bitstream')
-            if args.lpc_order:
-                assert row['modes']['fern']['encoded_bytes'] <= row['modes']['fixed']['encoded_bytes'], (name, 'LPC enlarged the stream')
+            if args.lpc_order and row['modes']['fern']['encoded_bytes'] > row['modes']['fixed']['encoded_bytes']:
+                raise ValueError(f'{name}: LPC enlarged the stream')
             if 'baseline' in row['modes']:
                 matched_mode = 'fern' if args.baseline_lpc_order or not args.lpc_order else 'fixed'
-                assert row['modes']['baseline']['encoded_sha256'] == row['modes'][matched_mode]['encoded_sha256'], (name, 'matched bitstream changed')
+                if row['modes']['baseline']['encoded_sha256'] != row['modes'][matched_mode]['encoded_sha256']:
+                    raise ValueError(f'{name}: baseline and {matched_mode} bitstreams differ')
             result['cases'][name] = row
             print(name + ': ' + ', '.join(mode + '=' + str(record['median']['wall_ns']) + ' ns' for mode, record in row['modes'].items()), flush=True)
     args.output.parent.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,191 @@
+import "../packages/service/request";
+import "std/test";
+
+function secret(): u8[] {
+  let out: u8[] = [];
+  for i in 0..32 {
+    out = out.append((i * 7 + 3) as u8);
+  }
+  return out;
+}
+
+function base(): request.Transform {
+  return request.Transform { width: 300, height: 200, fit: request.Fit.Cover, format: request.Format.Auto, quality: 80 };
+}
+
+function signed(): string {
+  let Ok(target) = request.sign("photos/cat.png", base(), secret(), request.default_limits()) else {
+    return "";
+  };
+  return target;
+}
+
+function parse(target: string): Result[request.Request, request.RequestError] {
+  return request.parse(target, secret(), request.default_limits());
+}
+
+function refused(target: string, expected: request.RequestError): boolean {
+  return match (parse(target)) { Ok(_) => false, Err(e) => e == expected };
+}
+
+function round_trip(): test.TestOutcome {
+  let target = signed();
+  let Ok(r) = parse(target) else {
+    return test.fail("signed target refused");
+  };
+  let t = r.transform;
+  return test.assert_true(r.source == "photos/cat.png" && t.width == 300 && t.height == 200
+    && t.fit == request.Fit.Cover && t.format == request.Format.Auto && t.quality == 80
+    && r.canonical == "photos/cat.png?w=300&h=200&fit=cover&fmt=auto&q=80"
+    && target.starts_with(r.canonical + "&sig=") && target.len() == r.canonical.len() + 5 + 64);
+}
+
+function known_mac(): test.TestOutcome {
+  // HMAC-SHA256 over the domain line and the canonical text, from Python's hmac module.
+  return test.assert_eq(signed().split("&sig=")[1], "640e1c70e296df9a13aecd0a59c3246dfaa107c8d22ff50cda5aaec0b1a1e358");
+}
+
+function tampered(): test.TestOutcome {
+  let target = signed();
+  let wider = target.replace_first("w=300", "w=301");
+  let other = target.replace_first("cat", "dog");
+  let flipped = target.split("&sig=")[0] + "&sig=" + "0".repeat(64);
+  let upper = target.split("&sig=")[0] + "&sig=" + target.split("&sig=")[1].to_ascii_upper();
+  let short = target.split_at(target.len() - 2).0;
+  return test.assert_true(refused(wider, request.RequestError.Signature) && refused(other, request.RequestError.Signature)
+    && refused(flipped, request.RequestError.Signature) && refused(upper, request.RequestError.Signature)
+    && refused(short, request.RequestError.Signature));
+}
+
+function wrong_secret(): test.TestOutcome {
+  let other = secret().with(0, 4 as u8);
+  let short = secret().slice(0, 31);
+  let target = signed();
+  let refused_other = match (request.parse(target, other, request.default_limits())) {
+    Ok(_) => false, Err(e) => e == request.RequestError.Signature,
+  };
+  let refused_short = match (request.parse(target, short, request.default_limits())) {
+    Ok(_) => false, Err(e) => e == request.RequestError.SecretKey,
+  };
+  let unsigned = match (request.sign("a.png", base(), short, request.default_limits())) {
+    Ok(_) => false, Err(e) => e == request.RequestError.SecretKey,
+  };
+  return test.assert_true(refused_other && refused_short && unsigned);
+}
+
+struct Case { query: string, error: request.RequestError }
+
+function one_spelling(): test.TestOutcome {
+  let tail = "&sig=" + signed().split("&sig=")[1];
+  let cases = [
+    Case { query: "h=200&w=300&fit=cover&fmt=auto&q=80" + tail, error: request.RequestError.Key },
+    Case { query: "w=300&w=300&h=200&fit=cover&fmt=auto&q=80" + tail, error: request.RequestError.Key },
+    Case { query: "w=300&h=200&fit=cover&fmt=auto&q=80&x=1" + tail, error: request.RequestError.Key },
+    Case { query: "w=300&h=200&fit=cover&fmt=auto&q=80", error: request.RequestError.Key },
+    Case { query: "w=0300&h=200&fit=cover&fmt=auto&q=80" + tail, error: request.RequestError.Value },
+    Case { query: "w=+300&h=200&fit=cover&fmt=auto&q=80" + tail, error: request.RequestError.Value },
+    Case { query: "w=&h=200&fit=cover&fmt=auto&q=80" + tail, error: request.RequestError.Value },
+    Case { query: "w=300&h=200&fit=Cover&fmt=auto&q=80" + tail, error: request.RequestError.Value },
+    Case { query: "w=300&h=200&fit=cover&fmt=gif&q=80" + tail, error: request.RequestError.Value },
+    Case { query: "w300&h=200&fit=cover&fmt=auto&q=80" + tail, error: request.RequestError.Syntax },
+  ];
+  for c in cases {
+    if (!refused("photos/cat.png?" + c.query, c.error)) {
+      return test.fail("query accepted or refused for another reason: " + c.query);
+    }
+  }
+  return test.assert_true(refused("photos/cat.png", request.RequestError.Syntax) && parse(signed()).is_ok());
+}
+
+function sources(): test.TestOutcome {
+  let tail = "?w=300&h=200&fit=cover&fmt=auto&q=80&sig=00";
+  let bad = ["", "/a.png", "a//b.png", "a/../b.png", "./a.png", "a/", "a%2e.png", "a b.png", "a\\b.png", "é.png"];
+  for s in bad {
+    if (!refused(s + tail, request.RequestError.Source)) {
+      return test.fail("source accepted: " + s);
+    }
+    let made = match (request.sign(s, base(), secret(), request.default_limits())) {
+      Ok(_) => false, Err(e) => e == request.RequestError.Source,
+    };
+    if (!made) {
+      return test.fail("source signed: " + s);
+    }
+  }
+  let long = "a".repeat(1025);
+  return test.assert_true(refused(long + tail, request.RequestError.Source)
+    && parse(signed()).is_ok());
+}
+
+function code(l: request.Limits, t: request.Transform): Option[request.RequestError] {
+  return match (request.sign("a.png", t, secret(), l)) { Ok(_) => None, Err(e) => Some(e) };
+}
+
+function small(): request.Limits {
+  return request.Limits { max_width: 100, max_height: 50, max_pixels: 4000i64, max_source_bytes: 16 };
+}
+
+function size(width: i32, height: i32, quality: i32): request.Transform {
+  return request.Transform { width: width, height: height, fit: request.Fit.Fill, format: request.Format.Png, quality: quality };
+}
+
+function limits(): test.TestOutcome {
+  let Ok(target) = request.sign("a.png", size(80, 50, 100), secret(), small()) else {
+    return test.fail("control refused");
+  };
+  return test.assert_true(request.parse(target, secret(), small()).is_ok()
+    && code(small(), size(101, 1, 1)) == Some(request.RequestError.Limit)
+    && code(small(), size(1, 51, 1)) == Some(request.RequestError.Limit)
+    && code(small(), size(81, 50, 1)) == Some(request.RequestError.Limit)
+    && code(small(), size(0, 1, 1)) == Some(request.RequestError.Value)
+    && code(small(), size(1, 1, 101)) == Some(request.RequestError.Value));
+}
+
+function parse_limits(): test.TestOutcome {
+  let Ok(wide) = request.sign("a.png", size(81, 50, 1), secret(), request.default_limits()) else {
+    return test.fail("default limits refused");
+  };
+  let narrow = match (request.parse(wide, secret(), small())) { Ok(_) => false, Err(e) => e == request.RequestError.Limit };
+  return test.assert_true(narrow
+    && refused("a.png?w=999999999&h=999999999&fit=cover&fmt=auto&q=80&sig=00", request.RequestError.Limit)
+    && refused("a.png?w=1000000000&h=1&fit=cover&fmt=auto&q=80&sig=00", request.RequestError.Value));
+}
+
+function negotiation(): test.TestOutcome {
+  let auto = request.Format.Auto;
+  return test.assert_true(
+    request.negotiate(auto, "image/avif,image/webp,image/apng,*/*;q=0.8", false) == request.Format.Webp
+      && request.negotiate(auto, "IMAGE/WEBP; Q=0.5", true) == request.Format.Webp
+      && request.negotiate(auto, "image/webp;q=0", false) == request.Format.Jpeg
+      && request.negotiate(auto, "image/webp;q=0.000", true) == request.Format.Png
+      && request.negotiate(auto, "image/*,*/*", false) == request.Format.Jpeg
+      && request.negotiate(auto, "", true) == request.Format.Png
+      && request.negotiate(auto, "image/webpx", false) == request.Format.Jpeg
+      && request.negotiate(request.Format.Qoi, "image/webp", false) == request.Format.Qoi
+      && request.negotiate(request.Format.Jpeg, "image/webp", true) == request.Format.Jpeg,
+  );
+}
+
+function vary_and_keys(): test.TestOutcome {
+  let Ok(r) = parse(signed()) else {
+    return test.fail("signed target refused");
+  };
+  let webp = request.cache_key(r, request.Format.Webp);
+  let jpeg = request.cache_key(r, request.Format.Jpeg);
+  return test.assert_true(request.vary(request.Format.Auto) == "Accept" && request.vary(request.Format.Png) == ""
+    && webp == "v1/webp/photos/cat.png?w=300&h=200&fit=cover&fmt=auto&q=80" && webp != jpeg);
+}
+
+function main(): i32 {
+  let r = test.new("signed image requests");
+  r = r.it("a signed target parses to its transform", round_trip);
+  r = r.it("the signature matches an independent HMAC", known_mac);
+  r = r.it("a changed value or signature is refused", tampered);
+  r = r.it("a wrong or short secret is refused", wrong_secret);
+  r = r.it("one spelling: key order, duplicates and number forms", one_spelling);
+  r = r.it("a source is a relative path of unreserved bytes", sources);
+  r = r.it("width, height, pixel and quality limits", limits);
+  r = r.it("parse applies its own limits before the signature", parse_limits);
+  r = r.it("format negotiation from the Accept header", negotiation);
+  r = r.it("Vary and the variant cache key", vary_and_keys);
+  return r.finish();
+}

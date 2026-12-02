@@ -14,8 +14,12 @@ pub function nearest_index(index: i32, source_size: i32, output_size: i32): Resu
   if (index < 0 || index >= output_size) {
     return Err(pixels.Bounds);
   }
+  return Ok(center_index(index, source_size, output_size));
+}
+
+function center_index(index: i32, source_size: i32, output_size: i32): i32 {
   let numerator: i64 = (index as i64 * 2 + 1) * (source_size as i64);
-  return Ok((numerator / (output_size as i64 * 2)) as i32);
+  return (numerator / (output_size as i64 * 2)) as i32;
 }
 
 pub function fit_dimensions(width: i32, height: i32, max_width: i32, max_height: i32): Result[Dimensions, pixels.ImageError] {
@@ -72,27 +76,55 @@ function mix(a: f64, b: f64, c: f64, d: f64, fx: f64, fy: f64): f64 {
 }
 
 function channel(a: u8, b: u8, c: u8, d: u8, aa: f64, ba: f64, ca: f64, da: f64, alpha: f64, fx: f64, fy: f64): u8 {
-  if (alpha == 0.0) {
-    return 0;
-  }
   let linear = mix(
-    color.srgb_to_linear(a as f64 / 255.0) * aa,
-    color.srgb_to_linear(b as f64 / 255.0) * ba,
-    color.srgb_to_linear(c as f64 / 255.0) * ca,
-    color.srgb_to_linear(d as f64 / 255.0) * da, fx, fy,
+    color.srgb_byte_to_linear(a) * aa,
+    color.srgb_byte_to_linear(b) * ba,
+    color.srgb_byte_to_linear(c) * ca,
+    color.srgb_byte_to_linear(d) * da, fx, fy,
   ) / alpha;
   return color.linear_to_srgb_byte(linear);
 }
 
+function opaque_channel(a: u8, b: u8, c: u8, d: u8, fx: f64, fy: f64): u8 {
+  return color.linear_to_srgb_byte(mix(
+    color.srgb_byte_to_linear(a), color.srgb_byte_to_linear(b),
+    color.srgb_byte_to_linear(c), color.srgb_byte_to_linear(d), fx, fy,
+  ));
+}
+
+function valid_weight(weight: f64): boolean {
+  return weight >= 0.0 && weight <= 1.0;
+}
+
+function endpoint(weight: f64): boolean {
+  return weight == 0.0 || weight == 1.0;
+}
+
 pub function interpolate(a: pixels.Pixel, b: pixels.Pixel, c: pixels.Pixel, d: pixels.Pixel, fx: f64, fy: f64): Result[pixels.Pixel, pixels.ImageError] {
-  if (fx != fx || fy != fy || fx < 0.0 || fx > 1.0 || fy < 0.0 || fy > 1.0) {
+  if (!valid_weight(fx) || !valid_weight(fy)) {
     return Err(pixels.Bounds);
+  }
+  if (endpoint(fx) && endpoint(fy)) {
+    let top = if (fx == 0.0) { a } else { b };
+    let bottom = if (fx == 0.0) { c } else { d };
+    let corner = if (fy == 0.0) { top } else { bottom };
+    return Ok(if (corner.a == 0) { color.rgba(0, 0, 0, 0) } else { corner });
+  }
+  if (a.a == 255u8 && (b.a & c.a & d.a) == 255u8) {
+    return Ok(color.rgb(
+      opaque_channel(a.r, b.r, c.r, d.r, fx, fy),
+      opaque_channel(a.g, b.g, c.g, d.g, fx, fy),
+      opaque_channel(a.b, b.b, c.b, d.b, fx, fy),
+    ));
   }
   let aa = a.a as f64 / 255.0;
   let ba = b.a as f64 / 255.0;
   let ca = c.a as f64 / 255.0;
   let da = d.a as f64 / 255.0;
   let alpha = mix(aa, ba, ca, da, fx, fy);
+  if (alpha == 0.0) {
+    return Ok(color.rgba(0, 0, 0, 0));
+  }
   return Ok(pixels.Pixel {
     r: channel(a.r, b.r, c.r, d.r, aa, ba, ca, da, alpha, fx, fy),
     g: channel(a.g, b.g, c.g, d.g, aa, ba, ca, da, alpha, fx, fy),
@@ -100,12 +132,73 @@ pub function interpolate(a: pixels.Pixel, b: pixels.Pixel, c: pixels.Pixel, d: p
   });
 }
 
-function bilinear(source: pixels.Image, x: BilinearAxis, y: BilinearAxis): Result[pixels.Pixel, pixels.ImageError] {
-  let a = pixels.read_pixel(source, x.first, y.first)?;
-  let b = pixels.read_pixel(source, x.second, y.first)?;
-  let c = pixels.read_pixel(source, x.first, y.second)?;
-  let d = pixels.read_pixel(source, x.second, y.second)?;
-  return interpolate(a, b, c, d, x.weight, y.weight);
+// Both layouts have been validated.
+function bilinear_image(source: pixels.Image, layout: pixels.Layout): Result[pixels.Image, pixels.ImageError] {
+  let n = pixels.channels(layout.format);
+  if (source.layout.width == layout.width && source.layout.height == layout.height) {
+    let pixels.Image { data, .. } = nearest_image(source, layout);
+    if (n == 4) {
+      for pixel in 0..layout.bytes / 4 {
+        let at = pixel * 4;
+        if (data[at + 3] == 0u8) {
+          data = data.with(at, 0u8).with(at + 1, 0u8).with(at + 2, 0u8);
+        }
+      }
+    }
+    return Ok(pixels.Image { layout: layout, data: data });
+  }
+  let data = __alloc_u8(layout.bytes);
+  for y in 0..layout.height {
+    let ay = bilinear_axis(y, source.layout.height, layout.height)?;
+    let top = ay.first * source.layout.stride;
+    let bottom = ay.second * source.layout.stride;
+    let to = y * layout.stride;
+    for x in 0..layout.width {
+      let ax = bilinear_axis(x, source.layout.width, layout.width)?;
+      let left = ax.first * n;
+      let right = ax.second * n;
+      let p = interpolate(
+        pixels.packed_pixel(source.data, top + left, n), pixels.packed_pixel(source.data, top + right, n),
+        pixels.packed_pixel(source.data, bottom + left, n), pixels.packed_pixel(source.data, bottom + right, n), ax.weight, ay.weight,
+      )?;
+      if (n == 3 && p.a != 255) {
+        return Err(pixels.Alpha);
+      }
+      data = data.with(to, p.r).with(to + 1, p.g).with(to + 2, p.b);
+      if (n == 4) {
+        data = data.with(to + 3, p.a);
+      }
+      to += n;
+    }
+  }
+  return Ok(pixels.Image { layout: layout, data: data });
+}
+
+// Both layouts have been validated. Sample the original packed channels,
+// including hidden RGB under zero alpha.
+function nearest_image(source: pixels.Image, layout: pixels.Layout): pixels.Image {
+  if (source.layout.width == layout.width && source.layout.height == layout.height && source.layout.stride == layout.stride) {
+    return source;
+  }
+  let n = pixels.channels(layout.format);
+  let data = __alloc_u8(layout.bytes);
+  for y in 0..layout.height {
+    let from = center_index(y, source.layout.height, layout.height) * source.layout.stride;
+    let to = y * layout.stride;
+    if (source.layout.width == layout.width) {
+      data = __bytes_into(data, to, source.data, from, layout.stride);
+      continue;
+    }
+    for x in 0..layout.width {
+      let at = from + center_index(x, source.layout.width, layout.width) * n;
+      data = data.with(to, source.data[at]).with(to + 1, source.data[at + 1]).with(to + 2, source.data[at + 2]);
+      if (n == 4) {
+        data = data.with(to + 3, source.data[at + 3]);
+      }
+      to += n;
+    }
+  }
+  return pixels.Image { layout: layout, data: data };
 }
 
 pub function resize(source: pixels.Image, width: i32, height: i32, filter: Filter, limits: pixels.Limits): Result[pixels.Image, pixels.ImageError] {
@@ -116,12 +209,9 @@ pub function resize(source: pixels.Image, width: i32, height: i32, filter: Filte
   let Some(stride) = width *? pixels.channels(source.layout.format) else {
     return Err(pixels.Overflow);
   };
-  let output = pixels.create(width, height, stride, source.layout.format, limits)?;
-  for y in 0..height {
-    for x in 0..width {
-      let value = match (filter) { Nearest => pixels.read_pixel(source, nearest_index(x, source.layout.width, width)?, nearest_index(y, source.layout.height, height)?)?, Bilinear => bilinear(source, bilinear_axis(x, source.layout.width, width)?, bilinear_axis(y, source.layout.height, height)?)? };
-      output = pixels.write_pixel(output, x, y, value)?;
-    }
-  }
-  return Ok(output);
+  let layout = pixels.checked_layout(width, height, stride, source.layout.format, limits)?;
+  return match (filter) {
+    Nearest => Ok(nearest_image(source, layout)),
+    Bilinear => bilinear_image(source, layout),
+  };
 }

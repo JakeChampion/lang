@@ -10,10 +10,11 @@ stream of music that took whole frames before and after a flush, a
 buffered stream whose data callback played each frame before and after a
 flush, and a timestamp, pending frame count and underrun diagnostics for
 each playback stream. A buffered stream has no pending frame count. It fails on a crash. OUT_DIR gets logcat, run.json with the device
-build and APK identity, and before/after battery and thermal service dumps.
+build, APK identity and per-stream playback readings, and before/after battery and thermal service dumps.
 These snapshots record what the selected device reports during this check.
 """
 
+from contextlib import ExitStack
 import hashlib
 import json
 from pathlib import Path
@@ -23,31 +24,33 @@ import sys
 import time
 
 PACKAGE = "dev.fern.audiotest"
-TIMESTAMP = re.compile(r"audiotest: timestamp (?:unavailable|frames \d+ monotonic_ns \d+)$", re.MULTILINE)
-MUSIC_TIMESTAMP = re.compile(r"audiotest: music timestamp (?:unavailable|frames \d+ monotonic_ns \d+)$", re.MULTILINE)
-PLAYBACK_UNDERRUNS = re.compile(r"audiotest: playback underruns (?:unavailable|\d+)$", re.MULTILINE)
-MUSIC_UNDERRUNS = re.compile(r"audiotest: music underruns (?:unavailable|\d+)$", re.MULTILINE)
-BUFFERED_TIMESTAMP = re.compile(r"audiotest: buffered timestamp (?:unavailable|frames \d+ monotonic_ns \d+)$", re.MULTILINE)
-BUFFERED_UNDERRUNS = re.compile(r"audiotest: buffered underruns (?:unavailable|\d+)$", re.MULTILINE)
-BUFFERED = re.compile(r"audiotest: buffered rate ([1-9]\d*), channels 2, wrote 44100 samples, played true, "
+TIMESTAMP = re.compile(r"audiotest: timestamp (?:unavailable|frames (?P<frames>\d+) monotonic_ns (?P<monotonic_ns>\d+))$", re.MULTILINE)
+MUSIC_TIMESTAMP = re.compile(r"audiotest: music timestamp (?:unavailable|frames (?P<frames>\d+) monotonic_ns (?P<monotonic_ns>\d+))$", re.MULTILINE)
+PLAYBACK_UNDERRUNS = re.compile(r"audiotest: playback underruns (?:unavailable|(?P<value>\d+))$", re.MULTILINE)
+MUSIC_UNDERRUNS = re.compile(r"audiotest: music underruns (?:unavailable|(?P<value>\d+))$", re.MULTILINE)
+BUFFERED_TIMESTAMP = re.compile(r"audiotest: buffered timestamp (?:unavailable|frames (?P<frames>\d+) monotonic_ns (?P<monotonic_ns>\d+))$", re.MULTILINE)
+BUFFERED_UNDERRUNS = re.compile(r"audiotest: buffered underruns (?:unavailable|(?P<value>\d+))$", re.MULTILINE)
+BUFFERED = re.compile(r"audiotest: buffered rate ([1-9]\d*), channels 2, wrote 44100 samples, 4 before the flush, played true, "
                       r"last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200$", re.MULTILINE)
+READINGS = {
+    "playback": {"timestamp": TIMESTAMP, "underruns": PLAYBACK_UNDERRUNS,
+                 "pending_frames": re.compile(r"audiotest: playback pending frames (?:unavailable|(?P<value>\d+))$", re.MULTILINE)},
+    "music": {"timestamp": MUSIC_TIMESTAMP, "underruns": MUSIC_UNDERRUNS,
+              "pending_frames": re.compile(r"audiotest: music pending frames (?:unavailable|(?P<value>\d+))$", re.MULTILINE)},
+    "buffered": {"timestamp": BUFFERED_TIMESTAMP, "underruns": BUFFERED_UNDERRUNS},
+}
 LINES = (
-    re.compile(r"audiotest: sdk (\d+), record permission true"),
-    re.compile(r"audiotest: capture rate ([1-9]\d*), read ([1-9]\d*) samples"),
-    re.compile(r"audiotest: playback rate ([1-9]\d*), wrote 24000 samples"),
-    re.compile(r"audiotest: music rate ([1-9]\d*), channels 2, wrote 44100 samples, 0 odd, 4 after the flush"),
+    re.compile(r"audiotest: sdk (\d+), record permission true$", re.MULTILINE),
+    re.compile(r"audiotest: capture rate ([1-9]\d*), read ([1-9]\d*) samples$", re.MULTILINE),
+    re.compile(r"audiotest: playback rate ([1-9]\d*), wrote 24000 samples$", re.MULTILINE),
+    re.compile(r"audiotest: music rate ([1-9]\d*), channels 2, wrote 44100 samples, 0 odd, 4 after the flush$", re.MULTILINE),
     re.compile(r"audiotest: capture stream format channels 1 sample_format 1$", re.MULTILINE),
     re.compile(r"audiotest: playback stream format channels 1 sample_format 1$", re.MULTILINE),
     re.compile(r"audiotest: music stream format channels 2 sample_format 1$", re.MULTILINE),
-    TIMESTAMP,
-    MUSIC_TIMESTAMP,
-    re.compile(r"audiotest: playback pending frames (?:unavailable|\d+)$", re.MULTILINE),
-    re.compile(r"audiotest: music pending frames (?:unavailable|\d+)$", re.MULTILINE),
-    PLAYBACK_UNDERRUNS,
-    MUSIC_UNDERRUNS,
+    *(re.compile(rf"audiotest: {name} device id (?:unavailable|[1-9]\d*)$", re.MULTILINE)
+      for name in ("capture", "playback", "music", "music after flush", "buffered")),
+    *(pattern for stream in READINGS.values() for pattern in stream.values()),
     re.compile(r"audiotest: buffered stream format channels 2 sample_format 1$", re.MULTILINE),
-    BUFFERED_TIMESTAMP,
-    BUFFERED_UNDERRUNS,
     BUFFERED,
 )
 CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|fern: ")
@@ -55,6 +58,21 @@ CRASH = re.compile(r"Fatal signal|UnsatisfiedLinkError|java\.lang\.\w+Exception|
 
 def adb(*args):
     return subprocess.run(["adb", *args], check=True, capture_output=True, text=True).stdout
+
+
+def playback_readings(log):
+    readings = {}
+    for stream, patterns in READINGS.items():
+        values = {}
+        for metric, pattern in patterns.items():
+            match = pattern.search(log)
+            if match is None:
+                continue
+            numbers = {key: int(value) for key, value in match.groupdict().items() if value is not None}
+            values[metric] = numbers.get("value", numbers or None)
+        if values:
+            readings[stream] = values
+    return readings
 
 
 def capture_device_state(directory, phase):
@@ -88,21 +106,25 @@ def main(apk, out):
     adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
     adb("logcat", "-c")
     capture_device_state(directory, "before")
-    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
     log = ""
-    deadline = time.time() + 40
-    while time.time() < deadline:
-        log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F")
-        if all(p.search(log) for p in LINES):
-            break
-        time.sleep(0.5)
-    capture_device_state(directory, "after")
-    with open(f"{out}/logcat.txt", "w") as f:
-        f.write(log)
+    with ExitStack() as cleanup:
+        cleanup.callback(adb, "shell", "am", "force-stop", PACKAGE)
+        cleanup.callback(capture_device_state, directory, "after")
+        try:
+            adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
+            deadline = time.monotonic() + 40
+            while time.monotonic() < deadline:
+                log = adb("logcat", "-d", "-v", "brief", "fern:I", "AndroidRuntime:E", "*:F")
+                if all(p.search(log) for p in LINES):
+                    break
+                time.sleep(0.5)
+        finally:
+            (directory / "logcat.txt").write_text(log)
+            record["playback"] = playback_readings(log)
+            (directory / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     print("\n".join(line for line in log.splitlines() if "audiotest" in line), flush=True)
     failures = [f"no line matching {p.pattern!r}" for p in LINES if not p.search(log)]
     failures += ["logcat: " + line for line in log.splitlines() if CRASH.search(line)]
-    adb("shell", "am", "force-stop", PACKAGE)
     for f in failures:
         print("FAIL " + f, flush=True)
     if failures:

@@ -33,10 +33,6 @@ pub enum Token {
   TokFString(TokFString),
 }
 
-pub function is_saturating_op(op: string): boolean {
-  return op == "+|" || op == "-|" || op == "*|" || op == "<<|";
-}
-
 function is_digit(b: i32): boolean {
   return b >= 48 && b <= 57;
 }
@@ -138,20 +134,12 @@ pub function keywords(): string[] {
 const NUMERIC_SUFFIXES: string[] = ["", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "char", "u16", "i16"];
 
 function numeric_suffix_tag(s: string): u8 {
-  return match (s) {
-    "i32" => 1u8,
-    "i64" => 2u8,
-    "u8" => 3u8,
-    "u32" => 4u8,
-    "u64" => 5u8,
-    "usize" => 6u8,
-    "f32" => 7u8,
-    "f64" => 8u8,
-    "char" => 9u8,
-    "u16" => 10u8,
-    "i16" => 11u8,
-    _ => 0u8,
-  };
+  for i in 1..NUMERIC_SUFFIXES.len() {
+    if (NUMERIC_SUFFIXES[i] == s) {
+      return i as u8;
+    }
+  }
+  return 0u8;
 }
 
 function numeric_flags(suffix: u8, is_float: boolean): u8 {

@@ -135,7 +135,6 @@ func LoadStdlibFlatSkipping(paths []string, skipPaths map[string]bool) (*ast.Pro
 		combined.Funcs = append(combined.Funcs, mod.prog.Funcs...)
 		combined.Structs = append(combined.Structs, mod.prog.Structs...)
 		combined.Enums = append(combined.Enums, mod.prog.Enums...)
-		combined.Unions = append(combined.Unions, mod.prog.Unions...)
 		combined.Consts = append(combined.Consts, mod.prog.Consts...)
 		combined.Traits = append(combined.Traits, mod.prog.Traits...)
 		combined.Impls = append(combined.Impls, mod.prog.Impls...)
@@ -353,17 +352,6 @@ func loadRecursive(path string, loaded map[string]*module, stack map[string]bool
 		mod.allDecls[ed.Name] = true
 		if ed.PackageScoped {
 			mod.packageScoped[ed.Name] = true
-		}
-	}
-	for _, ud := range prog.Unions {
-		mod.allEnums[ud.Name] = true
-		ud.SourceModule = path
-		if ud.Public {
-			mod.publicEnums[ud.Name] = true
-		}
-		mod.allDecls[ud.Name] = true
-		if ud.PackageScoped {
-			mod.packageScoped[ud.Name] = true
 		}
 	}
 	for _, cd := range prog.Consts {
@@ -916,7 +904,6 @@ func combine(loaded map[string]*module, entryPath string) (*ast.Program, error) 
 		combined.Funcs = append(combined.Funcs, mod.prog.Funcs...)
 		combined.Structs = append(combined.Structs, mod.prog.Structs...)
 		combined.Enums = append(combined.Enums, mod.prog.Enums...)
-		combined.Unions = append(combined.Unions, mod.prog.Unions...)
 		combined.Consts = append(combined.Consts, mod.prog.Consts...)
 		combined.Traits = append(combined.Traits, mod.prog.Traits...)
 		combined.Impls = append(combined.Impls, mod.prog.Impls...)
@@ -1138,9 +1125,6 @@ func (m *module) rewriteAllOpts(selfPrefix string, flatNamespace bool, skipPaths
 	for _, ed := range m.prog.Enums {
 		ownEnums[ed.Name] = true
 	}
-	for _, ud := range m.prog.Unions {
-		ownEnums[ud.Name] = true
-	}
 	ownConsts := map[string]bool{}
 	for _, fn := range m.prog.Funcs {
 		if isRuntimeHelperName(fn.Name) {
@@ -1231,19 +1215,6 @@ func (m *module) rewriteAllOpts(selfPrefix string, flatNamespace bool, skipPaths
 		}
 		for i, dn := range ed.Derives {
 			ed.Derives[i] = r.rewriteTraitNameAt(dn, ed.P)
-		}
-		restoreTypeParams()
-	}
-	for _, ud := range m.prog.Unions {
-		r.declPos = ud.P
-		restoreTypeParams := r.bindTypeParams(ud.TypeParams)
-		ud.Name = selfPrefix + ud.Name
-		for i := range ud.Members {
-			var t ast.Type = ud.Members[i]
-			r.rewriteType(&t)
-			if st, ok := t.(ast.StructType); ok {
-				ud.Members[i] = st
-			}
 		}
 		restoreTypeParams()
 	}
@@ -1481,11 +1452,6 @@ func (m *module) isMethodPath(name string) bool {
 	}
 	for _, ed := range m.prog.Enums {
 		if ed.Name == name {
-			return false
-		}
-	}
-	for _, ud := range m.prog.Unions {
-		if ud.Name == name {
 			return false
 		}
 	}
@@ -1781,8 +1747,6 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 		}
 		if ix, ok := x.Callee.(*ast.Index); ok && r.rewriteTypeArgIndex(&ix.Idx) {
 			r.rewriteExpr(&ix.Array)
-		} else if id, ok := x.Callee.(*ast.Ident); ok && r.wrapsOwnStruct(id.Name) {
-			id.Name = r.selfPrefix + id.Name
 		} else {
 			r.rewriteExpr(&x.Callee)
 		}
@@ -1978,10 +1942,8 @@ func (r *rewriter) rewriteVariantPattern(armModule *string, armName *string, bra
 		*armName = prefix + *armName
 		return
 	}
-	// A declared enum variant keeps its own name. A union member instead
-	// uses the qualified name of its struct, also in a parenthesized pattern.
-	_, enumVariant := r.ownVariants[*armName]
-	if r.ownStructs[*armName] && (braces || !enumVariant) {
+	// A struct pattern uses the qualified name of its struct.
+	if r.ownStructs[*armName] && braces {
 		*armName = r.selfPrefix + *armName
 	}
 }
@@ -2010,17 +1972,6 @@ func (r *rewriter) rewritePatElem(el *ast.TuplePatElem, pos ast.Position) {
 		r.rewriteVariantPattern(&el.VariantModule, &el.VariantName, el.VariantFieldNames != nil, pos)
 	}
 	r.rewritePatElems(el.VariantPayloads, el.Nested, pos)
-}
-
-// A call that names a struct of the module wraps the value in a union that
-// has the struct as a member. The variant of the union has the qualified name
-// of the struct.
-func (r *rewriter) wrapsOwnStruct(name string) bool {
-	if r.localVars[name] || r.ownFuncs[name] {
-		return false
-	}
-	_, enumVariant := r.ownVariants[name]
-	return r.ownStructs[name] && !enumVariant
 }
 
 // qualifiedVariantLit resolves `Enum.Variant { … }`, a literal of a variant of

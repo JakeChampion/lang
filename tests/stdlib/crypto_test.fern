@@ -163,6 +163,56 @@ function test_hkdf_expand_matches_oneshot(): test.TestOutcome {
   return test.assert_true(crypto.consteq(expanded, combined));
 }
 
+// One keyed state gives the RFC 4231 MAC of each message, and again on reuse.
+function test_hmac_key_reuse(): test.TestOutcome {
+  let k256 = crypto.hmac_sha256_key("Jefe".bytes());
+  let msg = "what do ya want for nothing?".bytes();
+  let want256 = "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843";
+  if (hex.encode(k256.mac(msg)) != want256 || hex.encode(k256.mac(msg)) != want256) {
+    return test.fail("sha256 test case 2");
+  }
+  if (!crypto.consteq(k256.mac("other".bytes()), crypto.hmac_sha256("Jefe".bytes(), "other".bytes()))) {
+    return test.fail("sha256 second message");
+  }
+  let long = crypto.hmac_sha256_key(__hkdf_byte_rep(0xaa, 131));
+  if (hex.encode(long.mac("Test Using Larger Than Block-Size Key - Hash Key First".bytes())) != "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54") {
+    return test.fail("sha256 test case 6");
+  }
+  let k384 = crypto.hmac_sha384_key("Jefe".bytes());
+  return test.assert_eq(
+    hex.encode(k384.mac(msg)),
+    "af45d2e376484031617f78d2b58a6b1b9c7ef464f5a01b47e42ec3736322445e8e2240ca5e69e2c78b3239ecfab21649",
+  );
+}
+
+// A keyed pseudorandom key expands to the RFC 5869 output and keeps its bounds.
+function test_hmac_key_hkdf_expand(): test.TestOutcome {
+  let salt: u8[] = [
+    0 as u8, 1 as u8, 2 as u8, 3 as u8, 4 as u8, 5 as u8,
+    6 as u8, 7 as u8, 8 as u8, 9 as u8, 10 as u8, 11 as u8, 12 as u8,
+  ];
+  let prk = crypto.hkdf_sha256_extract(salt, __hkdf_byte_rep(11, 22));
+  let k = crypto.hmac_sha256_key(prk);
+  let info: u8[] = [
+    240 as u8, 241 as u8, 242 as u8, 243 as u8, 244 as u8,
+    245 as u8, 246 as u8, 247 as u8, 248 as u8, 249 as u8,
+  ];
+  if (hex.encode(k.hkdf_expand(info, 42).unwrap_or([])) != "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865") {
+    return test.fail("sha256 TC1");
+  }
+  if (!crypto.consteq(k.hkdf_expand(info, 20).unwrap_or([]), crypto.hkdf_sha256_expand(prk, info, 20).unwrap_or([1u8]))) {
+    return test.fail("sha256 short expand");
+  }
+  let p384 = crypto.hkdf_sha384_extract([], info);
+  if (!crypto.consteq(crypto.hmac_sha384_key(p384).hkdf_expand(info, 100).unwrap_or([]), crypto.hkdf_sha384_expand(p384, info, 100).unwrap_or([1u8]))) {
+    return test.fail("sha384 expand");
+  }
+  if (k.hkdf_expand(info, 0).is_ok() || k.hkdf_expand(info, 255 * 32 + 1).is_ok()) {
+    return test.fail("length bounds");
+  }
+  return test.assert_true(k.hkdf_expand(info, 255 * 32).is_ok());
+}
+
 function test_hmac_sha384_rfc4231(): test.TestOutcome {
   if (hex.encode(crypto.hmac_sha384(__hkdf_byte_rep(0x0b, 20), "Hi There".bytes())) != "afd03944d84895626b0825f4ab46907f15f9dadbe4101ec682aa034c7cebc59cfaea9ea9076ede7f4af152e8b2fa9cb6") {
     return test.fail("test case 1");
@@ -439,6 +489,8 @@ function main(): i32 {
   r = r.it("hkdf TC3 empty", test_hkdf_tc3_empty);
   r = r.it("hkdf expand==oneshot", test_hkdf_expand_matches_oneshot);
   r = r.it("hmac-sha384 RFC 4231", test_hmac_sha384_rfc4231);
+  r = r.it("hmac key reuse", test_hmac_key_reuse);
+  r = r.it("hmac key hkdf expand", test_hmac_key_hkdf_expand);
   r = r.it("hmac-sha256 byte message", test_hmac_sha256_bytes_message);
   r = r.it("hkdf-sha384", test_hkdf_sha384);
   r = r.it("totp RFC 6238", test_totp_rfc6238);

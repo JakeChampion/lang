@@ -62,7 +62,6 @@ func TestFormatterExampleCorpusRoundTrip(t *testing.T) {
 				{"funcs", len(prog2.Funcs), len(prog.Funcs)},
 				{"structs", len(prog2.Structs), len(prog.Structs)},
 				{"enums", len(prog2.Enums), len(prog.Enums)},
-				{"unions", len(prog2.Unions), len(prog.Unions)},
 				{"traits", len(prog2.Traits), len(prog.Traits)},
 				{"impls", len(prog2.Impls), len(prog.Impls)},
 				{"consts", len(prog2.Consts), len(prog.Consts)},

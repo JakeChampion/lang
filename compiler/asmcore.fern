@@ -4172,6 +4172,9 @@ function direct_need_deps(name: string): string[] {
     let du8: string[] = ["heap"];
     return du8;
   }
+  if (name == "arr_push_pair") {
+    return ["arr_push_owned"];
+  }
   if (name == "arr_pushn_u8") {
     let dn8: string[] = ["heap", "arr_push_u8"];
     return dn8;
@@ -4476,7 +4479,7 @@ pub function synth_script_main(mod: parser.Module): parser.Module {
   }
   if (!ends_in_return) {
     body = body.append(ast.StmtReturn(ast.StmtReturn {
-      value: ast.ExprNumber { text: "0", suffix: "", raw: "", is_float: false, bits: 0, line: 0, col: 0 },
+      value: ast.ExprNumber(ast.ExprNumber { text: "0", suffix: "", raw: "", is_float: false, bits: 0, line: 0, col: 0 }),
       line: 0,
       col: 0,
     }));
@@ -5506,11 +5509,6 @@ pub function check_decl_names(mod: parser.Module): util.Diag[] {
       errs = errs.append(util.Diag { related: [], length: 0, code: "P001", message: malformed_type_decl_message("enum"), line: en.line, col: en.col, fix: None });
     }
   }
-  for al in mod.aliases {
-    if (al.name.len() == 0) {
-      errs = errs.append(util.Diag { related: [], length: 0, code: "P001", message: malformed_type_decl_message("type alias"), line: al.line, col: al.col, fix: None });
-    }
-  }
   return errs;
 }
 
@@ -5939,7 +5937,7 @@ pub function emit_runtime_globls(s: EmitState): EmitState {
     "__fern_str_oob_abort",
     "__fern_slice_abort",
     "__fern_alloc_size_abort",
-    "__fern_arr_push_owned",
+    "__fern_arr_push_owned", "__fern_arr_push_pair",
     "__fern_alloc_bytes", "__fern_arr_push_u8", "__fern_arr_push_owned_u8", "__fern_arr_pushn_owned_u8",
     "__fern_alloc_u16", "__fern_arr_push_u16", "__fern_arr_push_owned_u16",
     "__fern_alloc_u32", "__fern_arr_push_u32", "__fern_arr_push_owned_u32",
@@ -6188,7 +6186,19 @@ pub function reset_stack_bytes(): i64 {
   return 1048576i64;
 }
 
-pub function ssa_funary_known(ins: ssa.SInst): boolean {
+pub function ssa_unary_known(ins: ssa.SInst): boolean {
+  let k = ins.ir_kind;
+  if (k == ir.K_NOT || k == ir.K_INT_EXTEND || k == ir.K_INT_WRAP || k == ir.K_U32_WRAP || ssa.is_unary_load(ins)) {
+    return true;
+  }
+  let to = ssa.cast_target(ins);
+  if (to == "u8" || to == "u16" || to == "i16" || to == "u32" || to == "i32") {
+    return true;
+  }
+  return ssa.rotr_count(ins) >= 0 || ir.is_bit_count_or_swap(k) && ssa.op_width(ins) != 0 || ssa_funary_known(ins);
+}
+
+function ssa_funary_known(ins: ssa.SInst): boolean {
   let k = ins.ir_kind;
   if (k == ir.K_I32_TO_F64) {
     return ssa.op_width(ins) != 0;
@@ -6321,7 +6331,7 @@ pub function ssa_prepared_loc(rows: sourcepos.SourcePos[], id: i32, s: EmitState
     return s;
   }
   let pos = rows[id];
-  return ssa_line_loc(ssa.SInst { ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false }, s);
+  return ssa_line_loc(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false }, s);
 }
 
 pub function ssa_sext32(ins: ssa.SInst): boolean {
