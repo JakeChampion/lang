@@ -54,7 +54,7 @@ The cases themselves are run by `TestFernFixtures` like any other, so
 "pinned" means the behaviour is checked on every backend the case opts
 into, not merely that a file exists.
 
-**192 of 195** claims are pinned by a conformance case. The remaining
+**200 of 203** claims are pinned by a conformance case. The remaining
 **three are freedoms** — see below. There are no gaps left.
 
 ## Freedoms are not gaps
@@ -267,6 +267,14 @@ of them.
 | `RH-59` | `docs/security/HANDLE-AUDIT.md` | The handle that a closure returns borrows from each capture of the closure, so a use of it after the close of a capture is refused (`E050`) | `diag_e050_handle_returned_by_closure` |
 | `RH-60` | `docs/security/HANDLE-AUDIT.md` | A destructured name, the payload of `?` and the result of a closure are usable before the close, and a destructured name that binds plain data or another handle is usable after it | `handle_holders_used_before_the_close` |
 | `RH-61` | `docs/security/HANDLE-AUDIT.md` | A destructured name borrows what its part borrows, not the whole record, so a record built from some names is usable after another name is consumed | `destructured_parts_move_with_their_owner` |
+| `RH-62` | `docs/security/HANDLE-AUDIT.md` | The name that `if let` binds borrows from its scrutinee, so a use of the name after the close of the handle is refused (`E050`) | `diag_e050_handle_kept_through_if_let` |
+| `RH-63` | `docs/security/HANDLE-AUDIT.md` | The name that `let ... else` binds borrows from its initializer, so a use of the name after the close of the handle is refused (`E050`) | `diag_e050_handle_kept_through_let_else` |
+| `RH-64` | `docs/security/HANDLE-AUDIT.md` | A local that an `if` expression gives a handle borrows from the handle of each branch, so a use of it after the close is refused (`E050`) | `diag_e050_handle_yielded_by_if_expression` |
+| `RH-65` | `docs/security/HANDLE-AUDIT.md` | A local that a `match` expression gives a handle borrows from the handle of each arm, so a use of it after the close is refused (`E050`) | `diag_e050_handle_yielded_by_match_expression` |
+| `RH-66` | `docs/security/HANDLE-AUDIT.md` | A local that a block expression gives a handle borrows from the handle that the block yields, so a use of it after the close is refused (`E050`) | `diag_e050_handle_yielded_by_block` |
+| `RH-67` | `docs/security/HANDLE-AUDIT.md` | A generic function lends its argument to a result of its type parameter, so a use of the result after the close is refused (`E050`) | `diag_e050_handle_returned_by_generic_call` |
+| `RH-68` | `docs/security/HANDLE-AUDIT.md` | A method lends its receiver to its result, so a handle that a method reads out of a record, used after the close, is refused (`E050`) | `diag_e050_handle_returned_by_method` |
+| `RH-69` | `docs/security/HANDLE-AUDIT.md` | The binder of `if let` and of `let ... else`, a local that an `if`, a `match` or a block gives a handle, and the result of a generic call or of a method are usable before the close | `handle_yielders_used_before_the_close` |
 
 | `OR-01` | `docs/OWNED-RESULTS.md` | A checked owned result remains available through generic callbacks, function-valued fields, and nested fields of named locals. `checked_owned_nested_results` covers scalar copies before a field transfer | `checked_owned_results` |
 | `OR-02` | `docs/OWNED-RESULTS.md` | An owned generic result cannot transfer a borrowed parameter without a copy contract (`E051`) | `diag_e051_checked_result_borrows` |

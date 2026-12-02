@@ -1,0 +1,19 @@
+// spec: RH-62
+// The name that `if let` binds borrows from its scrutinee. A use of the name
+// after the close of the handle is refused.
+function opt(w: Writer): Option[Writer] {
+  return Some(w);
+}
+
+function keep(path: string): Result[void, IoError] {
+  let w: Writer = open_writer(path)?;
+  if let Some(a) = opt(w) {
+    w.close()?;
+    a.write("x")?;
+  }
+  return Ok(());
+}
+
+function main(): i32 {
+  return 0;
+}
