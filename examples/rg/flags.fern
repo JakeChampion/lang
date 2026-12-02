@@ -989,6 +989,9 @@ function inline_flags(o: Options): string {
   let out = if (o.has(NO_UNICODE)) { "(?-u)" } else { "" };
   if (o.has(MULTILINE)) {
     out += if (o.has(DOTALL)) { "(?ms)" } else { "(?m)" };
+  } else if (o.eol == "\x00") {
+    // LF still delimits regex lines inside a NUL-delimited record.
+    out += "(?m)";
   }
   if (o.eol == "\r\n") {
     out += "(?mR)";
