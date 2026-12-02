@@ -44,6 +44,29 @@ class FreezerTest(unittest.TestCase):
                 walkie.disable_freezer()
 
 
+class FreezerCleanupTest(unittest.TestCase):
+    def test_restores_the_previous_setting_even_if_disabling_fails(self):
+        setting = ("global", "cached_apps_freezer")
+        for original, restore in [
+            ("null", ("delete", *setting)),
+            ("enabled", ("put", *setting, "enabled")),
+            ("disabled", None),
+        ]:
+            for failure in (None, walkie.Failure("freezer stayed active")):
+                with self.subTest(original=original, failure=failure), mock.patch.object(
+                    walkie, "adb", return_value=original + "\n"
+                ) as adb, mock.patch.object(walkie, "disable_freezer", side_effect=failure):
+                    if failure is None:
+                        # Stop at install, after the setting has been applied.
+                        adb.side_effect = [original + "\n", walkie.Failure("install failed"), ""]
+                    with self.assertRaises(walkie.Failure), contextlib.ExitStack() as cleanup:
+                        walkie.run("first.apk", "second.apk", ".", cleanup)
+                    adb.assert_any_call("shell", "settings", "get", *setting)
+                    settings_writes = [c.args[2:] for c in adb.call_args_list
+                                       if c.args[:2] == ("shell", "settings") and c.args[2] != "get"]
+                    self.assertEqual(settings_writes, [restore] if restore else [])
+
+
 class AdbTest(unittest.TestCase):
     def test_refocus_uses_a_launcher_intent_that_reuses_the_top_activity(self):
         with mock.patch.object(walkie, "adb") as adb, mock.patch.object(walkie.time, "sleep"):

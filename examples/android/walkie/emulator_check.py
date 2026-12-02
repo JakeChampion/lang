@@ -28,6 +28,7 @@ not in front keeps running as a second phone would. Then it:
 OUT_DIR gets logcat and a screenshot of each copy.
 """
 
+from contextlib import ExitStack
 import re
 from pathlib import Path
 import subprocess
@@ -293,8 +294,14 @@ def diagnostics(out):
     Path(out, "diagnostics.txt").write_text("\n".join(sections))
 
 
-def run(apk, second_apk, out):
+def run(apk, second_apk, out, cleanup):
     print("walkie check: disable the cached-app freezer", flush=True)
+    setting = ("global", "cached_apps_freezer")
+    original = adb("shell", "settings", "get", *setting).strip()
+    if original == "null":
+        cleanup.callback(adb, "shell", "settings", "delete", *setting)
+    elif original != "disabled":
+        cleanup.callback(adb, "shell", "settings", "put", *setting, original)
     disable_freezer()
     for a, package in [(apk, FIRST), (second_apk, SECOND)]:
         print("walkie check: install " + package, flush=True)
@@ -340,12 +347,11 @@ def run(apk, second_apk, out):
     type_server(w, h)
 
 
-def main(apk, second_apk, out):
-    Path(out).mkdir(parents=True, exist_ok=True)
+def check_device(apk, second_apk, out, cleanup):
     failure = None
     errors = (Failure, subprocess.CalledProcessError, subprocess.TimeoutExpired)
     try:
-        run(apk, second_apk, out)
+        run(apk, second_apk, out, cleanup)
     except errors as e:
         failure = e
     try:
@@ -364,6 +370,18 @@ def main(apk, second_apk, out):
             adb("shell", "am", "force-stop", package, check=False)
         except errors as e:
             failure = failure or e
+    return failure
+
+
+def main(apk, second_apk, out):
+    Path(out).mkdir(parents=True, exist_ok=True)
+    failure = None
+    try:
+        with ExitStack() as cleanup:
+            failure = check_device(apk, second_apk, out, cleanup)
+    except (subprocess.SubprocessError, OSError) as e:
+        print(f"walkie check: {e}", file=sys.stderr, flush=True)
+        failure = failure or e
     if failure is not None:
         Path(out, "failure.txt").write_text(str(failure) + "\n")
         print(f"FAIL {failure}", flush=True)
