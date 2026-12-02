@@ -1538,6 +1538,7 @@ void_value_if_statement                              0
 wasi_http_error_code_names                           0
 wasi_http_handler_computes_body                      0
 wasi_http_handler_not_found                          0
+wasm_string_helpers_copy_whole_spans                 0
 while_sum                                            0
 wide_array_append_grow                               0
 wide_shift_by_variable                               0
