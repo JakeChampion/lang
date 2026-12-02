@@ -1500,7 +1500,7 @@ function submodule_at(parent: refs.Repo, path: string): ModuleLookup {
   return if (missing_or_empty_dir(dir)) { unavailable } else { UnknownModule };
 }
 
-enum SubmoduleHistory { FastForward(Version), Rewind, MissingCommit(string), Diverged, Unresolved }
+enum SubmoduleHistory { FastForward(Version), Rewind, MissingCommit(string), BadRef(string), Diverged, Unresolved }
 
 // A reachable merge resolution changes the conflict header, but the
 // remerged tree always keeps the gitlink from the first parent.
@@ -1519,6 +1519,9 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
     if (peeled.hash == "") {
       if (peeled.errors.len() > 0) {
         continue;
+      }
+      if (store.info(peeled.store, tip.hash).why == "missing" && !may_fetch_objects(sub, peeled.store)) {
+        return BadRef(tip.name);
       }
       return Unresolved;
     }
@@ -1573,6 +1576,19 @@ function may_have_alternates(objects_dir: string): boolean {
   return false;
 }
 
+// An alternate store or partial clone may still supply a missing object.
+function may_fetch_objects(sub: refs.Repo, s: store.Store): boolean {
+  if (may_have_alternates(s.objects) || sub.config.all("extensions.partialclone").len() > 0) {
+    return true;
+  }
+  for entry in sub.config.entries {
+    if (entry.name.ends_with(".promisor")) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Compare the commits of a checked-out submodule with their base.
 function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version, inner: boolean, patch_headers: boolean): SubmoduleHistory {
   if (kind_of(base.mode) != KIND_COMMIT || a.hash.len() != 2 * sub.width) {
@@ -1603,14 +1619,8 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
       if (info.kind == "blob" || info.kind == "tree") {
         return MissingCommit("error: object " + h + " is a " + info.kind + ", not a commit");
       }
-      // An alternate store or a partial clone may still supply this object.
-      if (info.why != "missing" || may_have_alternates(next.store.objects) || sub.config.all("extensions.partialclone").len() > 0) {
+      if (info.why != "missing" || may_fetch_objects(sub, next.store)) {
         return Unresolved;
-      }
-      for entry in sub.config.entries {
-        if (entry.name.ends_with(".promisor")) {
-          return Unresolved;
-        }
       }
       // Parsing a commit registers its parents as commits in Git. A
       // subsequent lookup of such a parent reports the failed read.
@@ -1698,6 +1708,9 @@ function content_merge(st_in: State, path: string, o: Version, a: Version, b: Ve
           Rewind => {
             st = message(st, path, "Failed to merge submodule " + path + " (commits don't follow merge-base)");
             return (st, false, if (st.depth > 0) { o } else { a });
+          },
+          BadRef(name) => {
+            return (State { ...st, fatal: "bad object " + name }, false, a);
           },
           MissingCommit(diagnostic) => {
             if (diagnostic != "") {

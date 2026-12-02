@@ -1017,6 +1017,13 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	otherSide := g.git("commit-tree", "-p", "module-base", "-m", "other gitlink", otherTree)
 	diverged := g.git("commit-tree", "-p", "module-1", "-p", otherSide, "-m", "diverged", otherTree)
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)
+	// A named ref whose object is absent stops the resolution search.
+	badRef := "module/.git/refs/tags/absent"
+	g.write(badRef, strings.Repeat("1", run.digits)+"\n")
+	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)
+	if err := os.Remove(filepath.Join(dir, badRef)); err != nil {
+		t.Fatal(err)
+	}
 	g.git("-C", "module", "update-ref", "--no-deref", "HEAD", solution)
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-1", diverged)
 	refuse("the merge of a submodule (module)", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)
