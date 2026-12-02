@@ -1,4 +1,5 @@
 import "std/audio/vorbis";
+import "std/audio/vorbis/dsp";
 import "std/audio/vorbis/types";
 import "std/audio/pcm";
 import "std/f64";
@@ -53,8 +54,52 @@ function complete(): test.TestOutcome {
   return test.pass();
 }
 
+function packet_allocations(v: vorbis_vectors.Vector, passes: i32): Result[(i64, i64), string] {
+  let identification = ref.unpack(v.identification)?;
+  let setup = ref.unpack(v.setup)?;
+  let packets = ref.unpack(v.packets)?;
+  let decoder = match (vorbis.create(identification, setup, types.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " setup: " + e.message()); } };
+  let info = decoder.information();
+  let output = dsp.zeros((1 << info.large_exponent) * info.channels);
+  let before = 0i64;
+  let measured = 0i64;
+  for pass in 0..passes {
+    if (pass == 1) {
+      before = __heap_alloc_count();
+    }
+    decoder = decoder.reset();
+    let at = 0;
+    while (at < packets.len()) {
+      let size = ref.word(packets, at);
+      at += 4;
+      let (next, frame) = match (decoder.decode_packet_into(packets[at:at + size], output, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " packet at " + at.to_string() + ": " + e.message()); } };
+      decoder = next;
+      output = frame.samples;
+      at += size;
+      if (pass > 0) {
+        measured += 1i64;
+      }
+    }
+  }
+  return Ok((__heap_alloc_count() - before, measured));
+}
+
+function steady_state(): test.TestOutcome {
+  for v in vorbis_vectors.vectors() {
+    // Interpreters return zero for the allocator counters. The floor, residue
+    // and channel indices stay in the decoder. A packet can allocate only the
+    // returned decoder record, which the caller keeps whole (#16964).
+    let (allocations, packets) = match (packet_allocations(v, 3)) { Ok(value) => value, Err(message) => { return test.fail(message); } };
+    if (allocations > packets) {
+      return test.fail(v.name + ": allocations for " + packets.to_string() + " steady-state packets: " + allocations.to_string());
+    }
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let runner = test.new("Vorbis independent packet PCM");
   runner = runner.it("all samples against libvorbis across rates, channels, and qualities", complete);
+  runner = runner.it("steady-state packets reuse the decoder storage for both floor types", steady_state);
   return runner.finish();
 }
