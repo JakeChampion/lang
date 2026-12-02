@@ -1,4 +1,5 @@
 import "std/array";
+import "core/cmp";
 import "std/string";
 import "std/u64";
 import "std/io_buffered";
@@ -139,37 +140,27 @@ function u64_max(): u64 {
 
 function merge(r: setfields.Ranges): setfields.Ranges {
   let los = r.los;
-  let his = r.his;
-  let i = 1;
-  while (i < los.len()) {
-    let lo = los[i];
-    let hi = his[i];
-    let j = i - 1;
-    while (j >= 0 && los[j] > lo) {
-      los = los.with(j + 1, los[j]);
-      his = his.with(j + 1, his[j]);
-      j -= 1;
+  let order: i32[] = [];
+  for i in 1..los.len() {
+    if (los[i] < los[i - 1]) {
+      for j in 0..los.len() {
+        order = order.append(j);
+      }
+      order = cmp.sort_by(order, (a: i32, b: i32): i32 => los[a].cmp(los[b]));
+      break;
     }
-    los = los.with(j + 1, lo);
-    his = his.with(j + 1, hi);
-    i += 1;
   }
   let outl: u64[] = [];
   let outh: u64[] = [];
-  i = 0;
-  while (i < los.len()) {
-    let lo = los[i];
-    let hi = his[i];
-    let k = i + 1;
-    while (k < los.len() && los[k] <= hi) {
-      if (his[k] > hi) {
-        hi = his[k];
-      }
-      k += 1;
+  for i in 0..los.len() {
+    let k = if (order.len() == 0) { i } else { order[i] };
+    let last = outh.len() - 1;
+    if (last < 0 || los[k] > outh[last]) {
+      outl = outl.append(los[k]);
+      outh = outh.append(r.his[k]);
+    } else if (r.his[k] > outh[last]) {
+      outh = outh.with(last, r.his[k]);
     }
-    outl = outl.append(lo);
-    outh = outh.append(hi);
-    i = k;
   }
   return setfields.Ranges { los: outl, his: outh };
 }
