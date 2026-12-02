@@ -47,11 +47,18 @@ def button(pixels, width, height):
     return sx // n, sy // n, n * 4
 
 
-def resumed():
-    """The package of the activity that has the focus."""
-    out = adb("shell", "dumpsys", "activity", "activities", check=False)
-    m = re.search(r"(?:topResumedActivity|mResumedActivity)[^\n]*? ([\w.]+)/", out)
-    return m.group(1) if m else ""
+def wait_for_focus(packages, timeout=20):
+    """Wait until a window in one of the packages can receive a key."""
+    deadline = time.monotonic() + timeout
+    package = ""
+    while time.monotonic() < deadline:
+        windows = adb("shell", "dumpsys", "window", check=False)
+        match = re.search(r"mCurrentFocus=Window\{\S+ \S+ ([\w.]+)/", windows)
+        package = match.group(1) if match else ""
+        if package in packages:
+            break
+        time.sleep(0.25)
+    return package
 
 
 def main(apk, out):
@@ -72,11 +79,7 @@ def main(apk, out):
         fail("the button is not on the screen in the primary color")
     else:
         adb("shell", "input", "tap", str(x), str(y))
-        top = ""
-        deadline = time.time() + 20
-        while time.time() < deadline and top not in PICKERS:
-            time.sleep(1)
-            top = resumed()
+        top = wait_for_focus(PICKERS)
         screen(out, "picker")
         if top not in PICKERS:
             fail(f"the button did not start the document picker: {top or 'no activity'} has the focus")
@@ -85,9 +88,14 @@ def main(apk, out):
             if not wait_for(r"press: no image chosen"):
                 fail("the app did not get the empty result of the picker")
 
-    adb("shell", "input", "keyevent", "4")
-    if not wait_for(r"press: closed"):
-        fail("the back key did not close the app")
+    # The activity result can arrive before the window regains input focus.
+    top = wait_for_focus((PACKAGE,))
+    if top == PACKAGE:
+        adb("shell", "input", "keyevent", "4")
+        if not wait_for(r"press: closed"):
+            fail("the back key did not close the app")
+    else:
+        fail(f"Press did not regain input focus: {top or 'no window'} has the focus")
 
     log = logcat()
     with open(f"{out}/logcat.txt", "w") as f:
