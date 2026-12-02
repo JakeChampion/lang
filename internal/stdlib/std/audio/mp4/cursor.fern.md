@@ -166,6 +166,9 @@ function output(own state: Cursor, own samples: f32[], at: i64, frames: i32): (C
 function decode(own state: Cursor, input: [u8]): Result[Cursor, source.ReadError] {
   let Cursor { track, plan, limits, codec, packet, samples, position, operations, window } = state;
   let (next, frame) = match (codec.decode_packet_into(input, samples, limits.index.audio)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
+  if (frame.frames != next.configuration().frame_size) {
+    return Err(error(pcm.Unsupported));
+  }
   return Ok(Cursor { track: track, plan: plan, limits: limits, codec: next, packet: packet + 1, samples: frame.samples, position: position, operations: operations, window: None });
 }
 

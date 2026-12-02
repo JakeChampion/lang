@@ -19,7 +19,14 @@ A raw data block can contain a program configuration element.
 For configuration 0, it must give the layout of the configuration.
 For another configuration, it must describe the declared layout in the section order of that layout.
 Its element tags must match the tags of the elements in the stream.
-HE-AAC is an explicit unsupported case.
+
+HE-AAC v1 decodes with spectral band replication (SBR), as `std/audio/aac/sbr` describes.
+The output rate is then two times the core rate. Each raw data block gives 2048 samples for each channel.
+
+A configuration that signals SBR uses it from the first frame.
+An ADTS stream, and a configuration that does not tell, use SBR when the first frame contains SBR data.
+The decoder ignores SBR data that starts in a later frame. It also ignores SBR data when the configuration signals no SBR.
+Parametric stereo, SBR with 960-sample frames, and coupling channel elements in an SBR stream are unsupported.
 
 A coupling channel element adds its channel to the channels of single channel elements and channel pairs.
 A dependent coupling channel adds its spectrum before or after temporal noise shaping, with a gain for each band.
@@ -48,6 +55,7 @@ import "std/audio/aac/bits";
 import "std/audio/aac/config";
 import "std/audio/aac/dsp";
 import "std/audio/aac/ics";
+import "std/audio/aac/sbr";
 import "std/audio/aac/stereo";
 import "std/audio/aac/tables";
 import "std/audio/pcm" as audio;
@@ -81,13 +89,16 @@ const AFTER_IMDCT: i32 = 2;
 
 const GAIN_SCALES: f32[] = [1.0905077326652577f32, 1.189207115002721f32, 1.4142135623730951f32, 2.0f32];
 
-pub opaque struct Decoder { config: config.Config, order: i32[], delay: f32[], scratch: dsp.Scratch, shapes: i32[], seed: u32, elements: Element[], held: Held[] }
+// `sbr_mode` is 1 when the decoder applies SBR, 0 when it does not, and -1 until the first frame tells.
+// `replicas` holds the SBR state of each element, and `core` holds the core output of a block when SBR is on.
+pub opaque struct Decoder { config: config.Config, order: i32[], delay: f32[], scratch: dsp.Scratch, shapes: i32[], seed: u32, elements: Element[], held: Held[], sbr_mode: i32, locked: boolean, replicas: sbr.Element[], core: f32[] }
 
 pub struct Frame { sample_rate: i32, channels: i32, channel_config: i32, frames: i32, bytes_read: i32, samples: f32[] }
 
 pub struct Decoded { sample_rate: i32, channels: i32, channel_config: i32, samples: f32[] }
 
-struct Run { config: config.Config, order: i32[], reader: bits.Reader, work: dsp.Work, shapes: i32[], seed: u32, elements: Element[], seen: i32[], program: i32[], channels: i32, count: i32, first: boolean, out_at: i32, protected: boolean, crc: u32, pending: Pending[], couplings: Coupling[], held: Held[] }
+// `last` is the index of the last channel element of the block, -2 for a coupling channel element, and -1 before the first.
+struct Run { config: config.Config, order: i32[], reader: bits.Reader, work: dsp.Work, shapes: i32[], seed: u32, elements: Element[], seen: i32[], program: i32[], channels: i32, count: i32, first: boolean, out_at: i32, protected: boolean, crc: u32, pending: Pending[], couplings: Coupling[], held: Held[], sbr_mode: i32, locked: boolean, replicas: sbr.Element[], core: f32[], last: i32 }
 
 pub function create(c: config.Config, limits: audio.Limits): Result[Decoder, audio.AudioError] {
   let canonical = config.canonical(c)?;
@@ -98,7 +109,7 @@ pub function create(c: config.Config, limits: audio.Limits): Result[Decoder, aud
   if (limits.max_input_bytes < 0) {
     return Err(audio.Limit);
   }
-  return Ok(Decoder { config: canonical, order: order(canonical)?, delay: dsp.zeros(c.channels * 1024), scratch: dsp.create(), shapes: audio.zeros(c.channels), seed: 523124044u32, elements: [], held: [] });
+  return Ok(Decoder { config: canonical, order: order(canonical)?, delay: dsp.zeros(c.channels * 1024), scratch: dsp.create(), shapes: audio.zeros(c.channels), seed: 523124044u32, elements: [], held: [], sbr_mode: canonical.sbr, locked: false, replicas: [], core: dsp.zeros(c.channels * 1024) });
 }
 
 pub function (decoder: Decoder) configuration(): config.Config {
@@ -106,14 +117,14 @@ pub function (decoder: Decoder) configuration(): config.Config {
 }
 
 pub function (own decoder: Decoder) reset(): Decoder {
-  let Decoder { config, order, delay, scratch, shapes, seed, elements, held } = decoder;
+  let Decoder { config, order, delay, scratch, shapes, seed, elements, held, sbr_mode, locked, replicas, core } = decoder;
   for i in 0..delay.len() {
     delay = delay.with(i, 0.0f32);
   }
   for i in 0..shapes.len() {
     shapes = shapes.with(i, 0);
   }
-  return Decoder { config: config, order: order, delay: delay, scratch: scratch, shapes: shapes, seed: 523124044u32, elements: [], held: [] };
+  return Decoder { config: config, order: order, delay: delay, scratch: scratch, shapes: shapes, seed: 523124044u32, elements: [], held: [], sbr_mode: config.sbr, locked: false, replicas: [], core: core };
 }
 
 // The first channel of the layout element with this kind and tag, in layout order.
@@ -203,13 +214,56 @@ function element(own run: Run, kind: i32, tag: i32): Result[(Run, i32), audio.Au
   if (channel + count > run.config.channels || run.channels + count > run.config.channels) {
     return Err(audio.Header);
   }
-  return Ok((Run { ...run, seen: run.seen.append(index), channels: run.channels + count }, channel));
+  return Ok((Run { ...run, seen: run.seen.append(index), channels: run.channels + count, last: index }, channel));
 }
 
-function synthesize(own run: Run, own shaped: ics.Channel, at: i32): Result[Run, audio.AudioError] {
+function synthesize(own run: Run, own shaped: ics.Channel, p: Pending): Result[Run, audio.AudioError] {
+  let at = p.at;
   let previous = run.shapes[at];
-  let work = dsp.synth(shaped.coefficients, run.work, run.config.frame_size, run.order[at], run.config.channels, run.out_at, shaped.info.sequence, shaped.info.shape, previous)?;
-  return Ok(Run { ...run, work: work, shapes: run.shapes.with(at, shaped.info.shape) });
+  if (run.sbr_mode != 1) {
+    let work = dsp.synth(shaped.coefficients, run.work, run.config.frame_size, run.order[at], run.config.channels, run.out_at, shaped.info.sequence, shaped.info.shape, previous)?;
+    return Ok(Run { ...run, work: work, shapes: run.shapes.with(at, shaped.info.shape) });
+  }
+  let output = run.work.pcm;
+  let core = run.core;
+  run = Run { ...run, core: [], work: dsp.Work { ...run.work, pcm: core } };
+  let work = dsp.synth(shaped.coefficients, run.work, run.config.frame_size, run.order[at], run.config.channels, 0, shaped.info.sequence, shaped.info.shape, previous)?;
+  let dsp.Work { delay, scratch, pcm } = work;
+  return replicate(Run { ...run, core: pcm, work: dsp.Work { delay: delay, scratch: scratch, pcm: output }, shapes: run.shapes.with(at, shaped.info.shape) }, p);
+}
+
+// Make the SBR state of each element up to `index`.
+function replicas_to(own replicas: sbr.Element[], elements: [Element], index: i32, rate: i32): sbr.Element[] {
+  while (replicas.len() <= index) {
+    replicas = replicas.append(sbr.create(elements[replicas.len()].kind, rate));
+  }
+  return replicas;
+}
+
+function element_index(elements: [Element], kind: i32, tag: i32): i32 {
+  for i in 0..elements.len() {
+    if (elements[i].kind == kind && elements[i].tag == tag) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// Apply SBR to the core output of one channel and write its 2048 samples to the interleaved output.
+function replicate(own run: Run, p: Pending): Result[Run, audio.AudioError] {
+  let index = element_index(run.elements, p.kind, p.tag);
+  let channels = run.config.channels;
+  let replicas = replicas_to(run.replicas, run.elements, index, 2 * run.config.sample_rate);
+  let pcm = run.work.pcm;
+  run = Run { ...run, replicas: [], work: dsp.Work { ...run.work, pcm: [] } };
+  while (pcm.len() < run.out_at + 2048 * channels) {
+    pcm = pcm.append(0.0f32);
+  }
+  let e = replicas[index];
+  replicas = replicas.with(index, sbr.idle());
+  let out = run.order[p.at];
+  let (next, written) = sbr.apply(e, p.side, run.core, out, pcm, run.out_at + out, channels)?;
+  return Ok(Run { ...run, replicas: replicas.with(index, next), work: dsp.Work { ...run.work, pcm: written } });
 }
 
 function checked(input: [u8], own run: Run, from: bits.Reader, max: i32): Result[Run, audio.AudioError] {
@@ -405,7 +459,7 @@ function coupling(input: [u8], own run: Run): Result[Run, audio.AudioError] {
   let (b7, channel, seed) = ics.decode(input, b6, None, config.grid(run.config), run.seed, None, [])?;
   let stride = if (point == AFTER_IMDCT) { 1 } else { channel.books.len() };
   let (end, values) = gains(input, b7, point, sign != 0u32, GAIN_SCALES[scale as i32], channel.books, lists)?;
-  run = checked(input, Run { ...run, reader: end, seed: seed }, start, 192)?;
+  run = checked(input, Run { ...run, reader: end, seed: seed, last: -2 }, start, 192)?;
   return Ok(Run { ...run, couplings: run.couplings.append(Coupling { tag: tag as i32, point: point, targets: list, channel: channel, gains: values, stride: stride }) });
 }
 
@@ -538,12 +592,15 @@ function flush(own run: Run): Result[Run, audio.AudioError] {
     outputs = outputs.append(output);
     couplings = couplings.append(shaped);
   }
+  if (run.sbr_mode == 1 && couplings.len() > 0) {
+    return Err(audio.Unsupported);
+  }
   let pending = run.pending;
   run = Run { ...run, couplings: couplings, held: held, pending: [] };
   for p in pending {
     let before = couple(owned(p.channel), run.couplings, p, BEFORE_TNS, grid);
     let after = couple(ics.shape(before, grid)?, run.couplings, p, AFTER_TNS, grid);
-    run = independent(synthesize(run, after, p.at)?, outputs, p)?;
+    run = independent(synthesize(run, after, p)?, outputs, p)?;
   }
   return Ok(run);
 }
@@ -560,10 +617,28 @@ function fill(input: [u8], own run: Run): Result[Run, audio.AudioError] {
   if (count > 0) {
     let (_, extension) = bits.read(input, reader, 4)?;
     if (extension == 13u32 || extension == 14u32) {
-      return Err(audio.Unsupported);
+      run = replication(input, reader, count, extension == 14u32, run)?;
     }
   }
   return Ok(Run { ...run, reader: bits.skip(input, reader, count * 8)? });
+}
+
+// Read an SBR extension of `count` bytes for the last channel element, as FFmpeg does.
+// SBR found after the first frame of a stream that did not signal it is ignored.
+function replication(input: [u8], reader: bits.Reader, count: i32, crc: boolean, own run: Run): Result[Run, audio.AudioError] {
+  if (run.last == -2 || run.config.frame_size == 960 && run.sbr_mode != 0) {
+    return Err(audio.Unsupported);
+  }
+  if (run.last < 0 || run.sbr_mode == 0 || run.sbr_mode == -1 && run.locked) {
+    return Ok(run);
+  }
+  let index = run.last;
+  let replicas = replicas_to(run.replicas, run.elements, index, 2 * run.config.sample_rate);
+  run = Run { ...run, replicas: [] };
+  let e = replicas[index];
+  replicas = replicas.with(index, sbr.idle());
+  let next = sbr.read(input, reader, count, crc, e)?;
+  return Ok(Run { ...run, sbr_mode: 1, replicas: replicas.with(index, next) });
 }
 
 // Dispatch the fixed three-bit raw-data-block element identifiers.
@@ -603,7 +678,7 @@ function step(input: [u8], own run: Run): Result[(Run, boolean), audio.AudioErro
 }
 
 function block(input: [u8], own run: Run): Result[Run, audio.AudioError] {
-  run = Run { ...run, first: run.elements.len() == 0, seen: [], program: [], channels: 0, count: 0, pending: [], couplings: [] };
+  run = Run { ...run, first: run.elements.len() == 0, seen: [], program: [], channels: 0, count: 0, pending: [], couplings: [], last: -1 };
   while (true) {
     let (next, end) = step(input, run)?;
     run = next;
@@ -623,16 +698,23 @@ function begin(own decoder: Decoder, own output: f32[], at: i32, blocks: i32, li
   if (output.len() < count) {
     return Err(audio.Buffer);
   }
-  let Decoder { config, order, delay, scratch, shapes, seed, elements, held } = decoder;
-  return Ok(Run { config: config, order: order, reader: bits.Reader { at: at, bit: 0 }, work: dsp.Work { delay: delay, scratch: scratch, pcm: output }, shapes: shapes, seed: seed, elements: elements, seen: [], program: [], channels: 0, count: 0, first: false, out_at: 0, protected: false, crc: 65535u32, pending: [], couplings: [], held: held });
+  let Decoder { config, order, delay, scratch, shapes, seed, elements, held, sbr_mode, locked, replicas, core } = decoder;
+  return Ok(Run { config: config, order: order, reader: bits.Reader { at: at, bit: 0 }, work: dsp.Work { delay: delay, scratch: scratch, pcm: output }, shapes: shapes, seed: seed, elements: elements, seen: [], program: [], channels: 0, count: 0, first: false, out_at: 0, protected: false, crc: 65535u32, pending: [], couplings: [], held: held, sbr_mode: sbr_mode, locked: locked, replicas: replicas, core: core, last: -1 });
 }
 
+// `frames` counts core samples. With SBR, the frame has two times as many at two times the rate.
 function finish(own run: Run, frames: i32, bytes: i32): (Decoder, Frame) {
-  let Run { config, order, reader, work, shapes, seed, elements, seen, program, channels, count, first, out_at, protected, crc, pending, couplings, held } = run;
+  let Run { config, order, reader, work, shapes, seed, elements, seen, program, channels, count, first, out_at, protected, crc, pending, couplings, held, sbr_mode, locked, replicas, core, last } = run;
   let dsp.Work { delay, scratch, pcm } = work;
-  let decoder = Decoder { config: config, order: order, delay: delay, scratch: scratch, shapes: shapes, seed: seed, elements: elements, held: held };
-  let frame = Frame { sample_rate: config.sample_rate, channels: config.channels, channel_config: config.channel_config, frames: frames, bytes_read: bytes, samples: pcm };
+  let factor = if (sbr_mode == 1) { 2 } else { 1 };
+  let decoder = Decoder { config: config, order: order, delay: delay, scratch: scratch, shapes: shapes, seed: seed, elements: elements, held: held, sbr_mode: sbr_mode, locked: true, replicas: replicas, core: core };
+  let frame = Frame { sample_rate: factor * config.sample_rate, channels: config.channels, channel_config: config.channel_config, frames: factor * frames, bytes_read: bytes, samples: pcm };
   return (decoder, frame);
+}
+
+// The output samples of a core frame of `frames` samples, as far as the decoder knows before it decodes.
+function output_count(decoder: Decoder, frames: i32, limits: audio.Limits): Result[i32, audio.AudioError] {
+  return audio.sample_count(if (decoder.sbr_mode == 1) { 2 * frames } else { frames }, decoder.config.channels, limits);
 }
 
 pub function (own decoder: Decoder) decode_packet_into(input: [u8], own output: f32[], limits: audio.Limits): Result[(Decoder, Frame), audio.AudioError] {
@@ -646,7 +728,7 @@ pub function (own decoder: Decoder) decode_packet_into(input: [u8], own output: 
 }
 
 pub function (own decoder: Decoder) decode_packet(input: [u8], limits: audio.Limits): Result[(Decoder, Frame), audio.AudioError] {
-  let count = audio.sample_count(decoder.config.frame_size, decoder.config.channels, limits)?;
+  let count = output_count(decoder, decoder.config.frame_size, limits)?;
   return decoder.decode_packet_into(input, dsp.zeros(count), limits);
 }
 
@@ -698,7 +780,8 @@ function verify(bytes: [u8], header: config.Adts, own run: Run): Result[Run, aud
 
 function adts_block(bytes: [u8], header: config.Adts, own run: Run, block_no: i32): Result[Run, audio.AudioError] {
   run = verify(bytes, header, block(bytes, placed(bytes, header, run, block_no)?)?)?;
-  return Ok(Run { ...run, out_at: (block_no + 1) * 1024 * header.config.channels });
+  let factor = if (run.sbr_mode == 1) { 2 } else { 1 };
+  return Ok(Run { ...run, out_at: (block_no + 1) * factor * 1024 * header.config.channels });
 }
 
 pub function (own decoder: Decoder) decode_adts_into(input: [u8], at: i32, own output: f32[], limits: audio.Limits): Result[(Decoder, Frame), audio.AudioError] {
@@ -724,7 +807,8 @@ pub function (own decoder: Decoder) decode_adts_into(input: [u8], at: i32, own o
 pub function (own decoder: Decoder) decode_adts(input: [u8], at: i32, limits: audio.Limits): Result[(Decoder, Frame), audio.AudioError] {
   let header = config.adts(input, at, limits)?;
   let format = config.follows(header.config, decoder.config);
-  let count = audio.sample_count(1024 * header.blocks, format.channels, limits)?;
+  let frames = if (format == decoder.config && decoder.sbr_mode == 1) { 2048 } else { 1024 };
+  let count = audio.sample_count(frames * header.blocks, format.channels, limits)?;
   return decoder.decode_adts_into(input, at, dsp.zeros(count), limits);
 }
 
@@ -735,23 +819,28 @@ pub function decode(input: [u8], limits: audio.Limits): Result[Decoded, audio.Au
   let header = config.adts(input, 0, limits)?;
   let decoder = create(header.config, limits)?;
   let samples: f32[] = [];
+  let rate = 0;
   let at = 0;
   while (at < input.len()) {
     let current = config.adts(input, at, limits)?;
     if (config.follows(current.config, header.config) != header.config) {
       return Err(audio.Unsupported);
     }
-    let count = audio.sample_count(current.blocks * 1024, header.config.channels, limits)?;
+    let count = output_count(decoder, current.blocks * 1024, limits)?;
     if (count > limits.max_samples - samples.len()) {
       return Err(audio.Limit);
     }
     let (next, frame) = decoder.decode_adts(input, at, limits)?;
     decoder = next;
+    if (frame.samples.len() > limits.max_samples - samples.len()) {
+      return Err(audio.Limit);
+    }
+    rate = frame.sample_rate;
     for sample in frame.samples {
       samples = samples.append(sample);
     }
     at += frame.bytes_read;
   }
-  return Ok(Decoded { sample_rate: header.config.sample_rate, channels: header.config.channels, channel_config: header.config.channel_config, samples: samples });
+  return Ok(Decoded { sample_rate: rate, channels: header.config.channels, channel_config: header.config.channel_config, samples: samples });
 }
 ```

@@ -5,6 +5,10 @@ It identifies AAC-LC with 1024 or 960 samples per raw data block and declared ch
 The `frameLengthFlag` of an AudioSpecificConfig selects 960 samples. An ADTS frame always holds 1024 samples per block.
 Unsupported profiles return an explicit error.
 
+An AudioSpecificConfig can signal SBR with object type 5 or with a sync extension. The SBR rate must be two times the core rate.
+The `sbr` field records the signal. An ADTS header does not signal SBR, so the decoder finds SBR in the first frame.
+Parametric stereo, signalled by object type 29 or by a PS sync extension, is unsupported.
+
 Channel configuration 0 takes its layout from a program configuration element.
 The AudioSpecificConfig holds that element after its three flags.
 An ADTS stream holds it as the first element of the first raw data block.
@@ -32,8 +36,10 @@ import "std/audio/aac/tables";
 import "std/audio/pcm";
 import "core/cmp";
 
+// `sample_rate` and `frame_size` are those of the AAC-LC core.
+// `sbr` is 1 when the configuration signals SBR, 0 when it signals no SBR, and -1 when it does not tell.
 @derive(cmp.Eq)
-pub struct Config { object_type: i32, sample_rate: i32, rate_index: i32, channel_config: i32, channels: i32, frame_size: i32, layout: i32[] }
+pub struct Config { object_type: i32, sample_rate: i32, rate_index: i32, channel_config: i32, channels: i32, frame_size: i32, layout: i32[], sbr: i32 }
 
 pub struct Adts { config: Config, bytes: i32, header_bytes: i32, blocks: i32, protected: boolean, mpeg2: boolean }
 
@@ -71,7 +77,7 @@ pub function create(object_type: i32, rate: i32, channel_config: i32): Result[Co
   if (channel_config == 0) {
     return Err(pcm.Unsupported);
   }
-  return Ok(Config { object_type: object_type, sample_rate: rate, rate_index: rate_index(rate), channel_config: channel_config, channels: CHANNELS[channel_config], frame_size: 1024, layout: [] });
+  return Ok(Config { object_type: object_type, sample_rate: rate, rate_index: rate_index(rate), channel_config: channel_config, channels: CHANNELS[channel_config], frame_size: 1024, layout: [], sbr: -1 });
 }
 
 // Give the output channel of each channel of a layout, in element order.
@@ -122,24 +128,33 @@ pub function speakers(layout: [i32]): Result[i32[], pcm.AudioError] {
 pub function programmed(object_type: i32, rate: i32, layout: i32[]): Result[Config, pcm.AudioError] {
   supported(object_type, rate)?;
   let order = speakers(layout)?;
-  return Ok(Config { object_type: object_type, sample_rate: rate, rate_index: rate_index(rate), channel_config: 0, channels: order.len(), frame_size: 1024, layout: layout });
+  return Ok(Config { object_type: object_type, sample_rate: rate, rate_index: rate_index(rate), channel_config: 0, channels: order.len(), frame_size: 1024, layout: layout, sbr: -1 });
 }
 
 // An ADTS header of configuration 0 gives no channels until a program configuration places them.
 function unplaced(object_type: i32, rate: i32): Result[Config, pcm.AudioError] {
   supported(object_type, rate)?;
-  return Ok(Config { object_type: object_type, sample_rate: rate, rate_index: rate_index(rate), channel_config: 0, channels: 0, frame_size: 1024, layout: [] });
+  return Ok(Config { object_type: object_type, sample_rate: rate, rate_index: rate_index(rate), channel_config: 0, channels: 0, frame_size: 1024, layout: [], sbr: -1 });
 }
 
 // Check that each field of a configuration agrees with its channel configuration or its layout.
+// SBR with 960-sample frames is unsupported.
 pub function canonical(c: Config): Result[Config, pcm.AudioError] {
-  if (c.frame_size != 1024 && c.frame_size != 960) {
+  if (c.frame_size != 1024 && c.frame_size != 960 || c.sbr < -1 || c.sbr > 1) {
     return Err(pcm.Header);
   }
-  if (c.channel_config == 0) {
-    return Ok(Config { ...programmed(c.object_type, c.sample_rate, c.layout)?, frame_size: c.frame_size });
+  if (c.sbr == 1 && c.frame_size == 960) {
+    return Err(pcm.Unsupported);
   }
-  return Ok(Config { ...create(c.object_type, c.sample_rate, c.channel_config)?, frame_size: c.frame_size });
+  if (c.channel_config == 0) {
+    return Ok(Config { ...programmed(c.object_type, c.sample_rate, c.layout)?, frame_size: c.frame_size, sbr: c.sbr });
+  }
+  return Ok(Config { ...create(c.object_type, c.sample_rate, c.channel_config)?, frame_size: c.frame_size, sbr: c.sbr });
+}
+
+// The output rate: two times the core rate with SBR.
+pub function output_rate(c: Config): i32 {
+  return if (c.sbr == 1) { 2 * c.sample_rate } else { c.sample_rate };
 }
 
 // An ADTS frame of configuration 0 with no program configuration continues the current layout.
@@ -235,7 +250,16 @@ function padding(input: [u8], reader: bits.Reader, config: Config): Result[Confi
   return Ok(config);
 }
 
-// Check the ordered SBR and PS extension fields before accepting AAC-LC.
+// The SBR rate must be two times the core rate.
+function sbr_rate(input: [u8], reader: bits.Reader, rate: i32): Result[bits.Reader, pcm.AudioError] {
+  let (next, extension) = frequency(input, reader)?;
+  if (extension != 2 * rate) {
+    return Err(pcm.Unsupported);
+  }
+  return Ok(next);
+}
+
+// Check the ordered SBR and PS extension fields. Parametric stereo is unsupported.
 // fern-lint: allow cyclomatic-complexity
 function sync_extension(input: [u8], reader: bits.Reader, config: Config): Result[Config, pcm.AudioError] {
   if (bits.left(input, reader) < 11i64) {
@@ -254,6 +278,11 @@ function sync_extension(input: [u8], reader: bits.Reader, config: Config): Resul
   }
   let (b3, sbr) = bits.read(input, b2, 1)?;
   if (sbr != 0u32) {
+    let after = sbr_rate(input, b3, config.sample_rate)?;
+    b3 = after;
+  }
+  config = Config { ...config, sbr: sbr as i32 };
+  if (config.sbr == 1 && config.frame_size == 960) {
     return Err(pcm.Unsupported);
   }
   if (bits.left(input, b3) < 12i64) {
@@ -280,9 +309,20 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Config, pcm.AudioE
   if (input.len() > 64) {
     return Err(pcm.Limit);
   }
-  let (b1, profile) = object_type(input, bits.create())?;
+  let (b1, outer) = object_type(input, bits.create())?;
   let (b2, rate) = frequency(input, b1)?;
   let (b3, channels) = bits.read(input, b2, 4)?;
+  let profile = outer;
+  let sbr = -1;
+  if (outer == 29) {
+    return Err(pcm.Unsupported);
+  }
+  if (outer == 5) {
+    let (c1, core) = object_type(input, sbr_rate(input, b3, rate)?)?;
+    b3 = c1;
+    profile = core;
+    sbr = 1;
+  }
   supported(profile, rate)?;
   let config = if (channels == 0u32) { None } else { Some(create(profile, rate, channels as i32)?) };
   let (b4, short) = bits.read(input, b3, 1)?;
@@ -292,11 +332,21 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Config, pcm.AudioE
     return Err(pcm.Unsupported);
   }
   let frame = if (short != 0u32) { 960 } else { 1024 };
-  if let Some(fixed) = config {
-    return sync_extension(input, b6, Config { ...fixed, frame_size: frame });
+  if (sbr == 1 && frame == 960) {
+    return Err(pcm.Unsupported);
   }
-  let (b7, layout) = program(input, b6)?;
-  return sync_extension(input, b7, Config { ...programmed(profile, rate, layout)?, frame_size: frame });
+  let (b7, placed) = match (config) {
+    Some(fixed) => (b6, fixed),
+    None => {
+      let (end, layout) = program(input, b6)?;
+      (end, programmed(profile, rate, layout)?)
+    },
+  };
+  let found = Config { ...placed, frame_size: frame };
+  if (sbr == 1) {
+    return padding(input, b7, Config { ...found, sbr: 1 });
+  }
+  return sync_extension(input, b7, found);
 }
 
 // Validate transport lengths and channel fields before returning the frame boundary.

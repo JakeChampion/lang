@@ -1,0 +1,202 @@
+import "std/audio/aac";
+import "std/audio/aac/config";
+import "std/audio/pcm";
+import "std/hex";
+import "std/test";
+import "aac_sbr_vectors";
+import "aac_kernel_check" as ref;
+
+// FFmpeg's own SIMD and C code differ by up to 5e-5 on tonal input. The references come from its C code.
+const TOLERANCE: f32 = 0.00001f32;
+
+function compare(name: string, samples: [f32], expected: [u8], from: i32): Result[void, string] {
+  for i in 0..samples.len() {
+    let want = f32_from_bits(ref.word(expected, 4 * (from + i)));
+    let error = samples[i] - want;
+    if (!samples[i].is_finite() || error > TOLERANCE || error < -TOLERANCE) {
+      return Err(name + " sample " + (from + i).to_string() + ": actual " + samples[i].to_string() + ", expected " + want.to_string());
+    }
+  }
+  return Ok(());
+}
+
+function adts(v: aac_sbr_vectors.Vector): Result[void, string] {
+  let input = ref.unpack(v.adts)?;
+  let expected = ref.unpack(v.pcm)?;
+  let decoded = match (aac.decode(input, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " decode: " + e.message()); } };
+  if (decoded.sample_rate != v.rate || decoded.channels != v.channels || decoded.samples.len() != v.count || expected.len() != 4 * v.count) {
+    return Err(v.name + " geometry: " + decoded.sample_rate.to_string() + " Hz, " + decoded.samples.len().to_string() + " samples");
+  }
+  return compare(v.name, decoded.samples, expected, 0);
+}
+
+// The raw data blocks of an ADTS stream without CRC.
+function units(stream: [u8]): u8[][] {
+  let out: u8[][] = [];
+  let at = 0;
+  while (at + 7 <= stream.len()) {
+    let size = (stream[at + 3] as i32 & 3) << 11 | stream[at + 4] as i32 << 3 | stream[at + 5] as i32 >> 5;
+    let unit: u8[] = [];
+    for i in at + 7..at + size {
+      unit = unit.append(stream[i]);
+    }
+    out = out.append(unit);
+    at += size;
+  }
+  return out;
+}
+
+function packets(v: aac_sbr_vectors.Vector, asc: str, sbr: i32): Result[void, string] {
+  let input = ref.unpack(v.adts)?;
+  let expected = ref.unpack(v.pcm)?;
+  let Ok(bytes) = hex.decode(asc) else {
+    return Err(v.name + " config hex");
+  };
+  let c = match (config.inspect(bytes, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " inspect " + asc + ": " + e.message()); } };
+  if (c.sbr != sbr || c.sample_rate * 2 != v.rate || c.channels != v.channels) {
+    return Err(v.name + " configuration " + asc);
+  }
+  if (sbr == 1 && config.output_rate(c) != v.rate || sbr != 1 && config.output_rate(c) != c.sample_rate) {
+    return Err(v.name + " output rate " + asc);
+  }
+  let decoder = match (aac.create(c, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " create: " + e.message()); } };
+  let at = 0;
+  for unit in units(input) {
+    let (next, frame) = match (decoder.decode_packet(unit, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " packet: " + e.message()); } };
+    decoder = next;
+    if (frame.frames != 2048 || frame.sample_rate != v.rate || frame.samples.len() < 2048 * v.channels) {
+      return Err(v.name + " frame geometry " + asc);
+    }
+    let valid: f32[] = [];
+    for i in 0..2048 * v.channels {
+      valid = valid.append(frame.samples[i]);
+    }
+    compare(v.name + " " + asc, valid, expected, at)?;
+    at += 2048 * v.channels;
+  }
+  if (at != v.count) {
+    return Err(v.name + " sample count " + asc);
+  }
+  return Ok(());
+}
+
+function streams(): test.TestOutcome {
+  for v in aac_sbr_vectors.vectors() {
+    if let Err(message) = adts(v) {
+      return test.fail(message);
+    }
+  }
+  return test.pass();
+}
+
+// Explicit signalling, sync-extension signalling, and SBR found in the first packet of a configuration that does not tell.
+function signalled(): test.TestOutcome {
+  for v in aac_sbr_vectors.vectors() {
+    if (v.name == "stereo-44100" || v.name == "mono-32000" || v.name == "layout-6-48000") {
+      let Some(plain) = v.sync[0:4] else {
+        return test.fail("plain configuration");
+      };
+      if let Err(message) = packets(v, v.explicit, 1) {
+        return test.fail(message);
+      }
+      if let Err(message) = packets(v, v.sync, 1) {
+        return test.fail(message);
+      }
+      if let Err(message) = packets(v, plain, -1) {
+        return test.fail(message);
+      }
+    }
+  }
+  return test.pass();
+}
+
+// A configuration that signals no SBR keeps the core rate, and the decoder ignores the SBR data.
+function absent(): test.TestOutcome {
+  let v = aac_sbr_vectors.vectors()[0];
+  let Ok(input) = ref.unpack(v.adts) else {
+    return test.fail("reference stream");
+  };
+  let Ok(bytes) = hex.decode("139056e500") else {
+    return test.fail("config hex");
+  };
+  let Ok(c) = config.inspect(bytes, pcm.default_limits()) else {
+    return test.fail("a sync extension with SBR off must be accepted");
+  };
+  if (c.sbr != 0 || config.output_rate(c) != 22050) {
+    return test.fail("SBR off fields");
+  }
+  let Ok(decoder) = aac.create(c, pcm.default_limits()) else {
+    return test.fail("create");
+  };
+  for unit in units(input) {
+    let Ok((next, frame)) = decoder.decode_packet(unit, pcm.default_limits()) else {
+      return test.fail("core packet");
+    };
+    decoder = next;
+    if (frame.frames != 1024 || frame.sample_rate != 22050) {
+      return test.fail("SBR off must keep the core frame");
+    }
+  }
+  return test.pass();
+}
+
+function refuses(asc: string, expected: pcm.AudioError): boolean {
+  let Ok(bytes) = hex.decode(asc) else {
+    return false;
+  };
+  return match (config.inspect(bytes, pcm.default_limits())) {
+    Ok(_) => false,
+    Err(e) => e.message() == expected.message(),
+  };
+}
+
+function bounds(): test.TestOutcome {
+  if (!refuses("2a120800", pcm.Unsupported)) {
+    return test.fail("SBR at the core rate must be unsupported");
+  }
+  if (!refuses("139056e598", pcm.Unsupported)) {
+    return test.fail("a sync extension SBR rate that is not two times the core rate must be unsupported");
+  }
+  if (!refuses("eb8a0800", pcm.Unsupported)) {
+    return test.fail("object type 29 must be unsupported");
+  }
+  if (!refuses("138856e5a54880", pcm.Unsupported)) {
+    return test.fail("a parametric stereo sync extension must be unsupported");
+  }
+  if (!refuses("2b920a00", pcm.Unsupported)) {
+    return test.fail("SBR with 960-sample frames must be unsupported");
+  }
+  let Ok(bytes) = hex.decode("2b920800") else {
+    return test.fail("config hex");
+  };
+  let Ok(c) = config.inspect(bytes, pcm.default_limits()) else {
+    return test.fail("explicit SBR");
+  };
+  if let Err(pcm.Header) = aac.create(config.Config { ...c, sbr: 2 }, pcm.default_limits()) {} else {
+    return test.fail("an SBR field of 2 must not create a decoder");
+  }
+  if let Err(pcm.Unsupported) = aac.create(config.Config { ...c, frame_size: 960 }, pcm.default_limits()) {} else {
+    return test.fail("SBR with 960-sample frames must not create a decoder");
+  }
+  return test.pass();
+}
+
+function parametric(): test.TestOutcome {
+  let Ok(input) = ref.unpack(aac_sbr_vectors.PARAMETRIC) else {
+    return test.fail("reference stream");
+  };
+  if let Err(pcm.Unsupported) = aac.decode(input, pcm.default_limits()) {} else {
+    return test.fail("parametric stereo must be unsupported");
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let runner = test.new("HE-AAC spectral band replication");
+  runner = runner.it("ADTS streams at seven SBR rates, with sinusoids, transients and a 5.1 layout, against FFmpeg", streams);
+  runner = runner.it("raw access units with explicit, sync-extension and in-band SBR signalling", signalled);
+  runner = runner.it("a configuration that signals no SBR keeps the core rate", absent);
+  runner = runner.it("SBR configuration bounds", bounds);
+  runner = runner.it("parametric stereo is unsupported", parametric);
+  return runner.finish();
+}

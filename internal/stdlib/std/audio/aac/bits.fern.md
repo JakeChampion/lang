@@ -94,11 +94,11 @@ pub function crc(input: [u8], from: Reader, to: Reader, max: i32, value: u32): R
   return Ok(value);
 }
 
-function tree(input: [u8], reader: Reader, node: i32): Result[(Reader, i32), pcm.AudioError] {
-  for _ in 9..19 {
+function tree(input: [u8], reader: Reader, node: i32, children: [i32]): Result[(Reader, i32), pcm.AudioError] {
+  for _ in 9..24 {
     let (next, bit) = read(input, reader, 1)?;
     reader = next;
-    let child = tables.HUFF_CHILDREN[2 * node + bit as i32];
+    let child = children[2 * node + bit as i32];
     if (child == 2147483647) {
       return Err(pcm.Header);
     }
@@ -122,15 +122,20 @@ function prefix9(input: [u8], reader: Reader): i32 {
   return word >> 7 - reader.bit & 511;
 }
 
+pub function huffman(input: [u8], reader: Reader, book: i32): Result[(Reader, i32), pcm.AudioError] {
+  return lookup(input, reader, book, tables.HUFF_FAST, tables.HUFF_CHILDREN);
+}
+
+// `fast` holds 512 entries for each codebook, and `children` holds the trees of the longer codes.
 // Keep fast-prefix and fallback-tree checks in one bounded decode path.
 // fern-lint: allow cyclomatic-complexity
-pub function huffman(input: [u8], reader: Reader, book: i32): Result[(Reader, i32), pcm.AudioError] {
-  if (book < 0 || book > 11 || !valid(input, reader)) {
+pub function lookup(input: [u8], reader: Reader, book: i32, fast: [i32], children: [i32]): Result[(Reader, i32), pcm.AudioError] {
+  if (book < 0 || book >= fast.len() / 512 || !valid(input, reader)) {
     return Err(pcm.Header);
   }
   let available = left(input, reader);
   let count = if (available < 9i64) { available as i32 } else { 9 };
-  let entry = tables.HUFF_FAST[book * 512 + prefix9(input, reader)];
+  let entry = fast[book * 512 + prefix9(input, reader)];
   if (entry == 2147483647) {
     return Err(if (count < 9) { pcm.Truncated } else { pcm.Header });
   }
@@ -144,6 +149,6 @@ pub function huffman(input: [u8], reader: Reader, book: i32): Result[(Reader, i3
   if (count < 9) {
     return Err(pcm.Truncated);
   }
-  return tree(input, advanced(reader, 9), -entry - 1);
+  return tree(input, advanced(reader, 9), -entry - 1, children);
 }
 ```

@@ -10,6 +10,8 @@ The whole-track API retains interleaved float PCM within explicit cumulative lim
 The complete view accepts fragmented files: each `moof` box adds packets to its track.
 Encrypted entries and external references are unsupported.
 
+An HE-AAC track is unsupported: its configuration signals SBR, or its first packet holds SBR data.
+
 ```fern
 <<*>>=
 // Index and decode the AAC tracks of a complete MP4 or M4A byte view.
@@ -69,6 +71,9 @@ pub(package) function packet_config(track: Track): Result[aac_config.Config, pcm
   if (canonical != first) {
     return Err(pcm.Header);
   }
+  if (first.sbr == 1) {
+    return Err(pcm.Unsupported);
+  }
   for current in track.configurations {
     if (current != first) {
       return Err(pcm.Unsupported);
@@ -100,6 +105,9 @@ function render(input: [u8], track: Track, configuration: aac_config.Config, pla
     }
     let at = packet.offset as i32;
     let (next, frame) = decoder.decode_packet_into(input[at:at + packet.bytes], buffer, limits)?;
+    if (frame.frames != configuration.frame_size) {
+      return Err(pcm.Unsupported);
+    }
     decoder = next;
     buffer = frame.samples;
     for span in plan.spans {
