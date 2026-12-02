@@ -1,4 +1,6 @@
+import "./ast";
 import "./ssa";
+import "./ssacondition" as condition;
 import "./ssadeps";
 import "./ssasem";
 import "./semrecords";
@@ -56,24 +58,32 @@ function decidable(g: ssa.SFunc): boolean {
   let up = util.minus_ones(g.nvals);
   let constant = __alloc_bool(g.nvals);
   let tested: i32[] = [];
+  let compared: i32[] = [];
   for b in g.blocks {
     for ins in b.insts {
       if (ins.result < 0 || ins.result >= g.nvals) {
         continue;
       }
       let k = ins.kind_tag;
-      if (k == ssa.CONST_BOOL) {
+      if (k == ssa.CONST_BOOL || k == ssa.CONST_INT) {
         constant = constant.with(ins.result, true);
       } else if (ins.args.len() == 1 && (k == ssa.COPY || k == ssasem.variant_get() || k == ssasem.record_get() || k == ssasem.tuple_get()) || ins.args.len() >= 1 && ssasem.is_field_step(ins)) {
         up = up.with(ins.result, ins.args[0]);
       } else if (k == ssasem.variant_is() && ins.args.len() == 1) {
         tested = tested.append(ins.args[0]);
+      } else if (k == ssa.BINARY && ssasem.comparison(ins.op) && ins.args.len() == 2) {
+        compared = compared.append(ins.args[0]).append(ins.args[1]);
       }
     }
   }
   for b in g.blocks {
     if (b.term.kind_tag == ssa.TERM_BRIF && b.term.cond >= 0 && b.term.cond < g.nvals && constant[b.term.cond]) {
       return true;
+    }
+  }
+  for v in compared {
+    if (v >= 0 && v < g.nvals && !constant[v]) {
+      tested = tested.append(v);
     }
   }
   let roots: i32[] = [];
@@ -184,7 +194,7 @@ function reached(f: ssasem.Func, g: ssa.SFunc, s: Seen, h: i32, id: i32): i32 {
     let next: i32 = -1;
     if (b.insts.len() == 0 && b.term.kind_tag == ssa.TERM_BR) {
       next = b.term.target;
-    } else if (only_tests(s, b)) {
+    } else if (only_tests(f, s, b)) {
       let d = outcome(f, s, h, path, b.term.cond);
       if (d >= 0) {
         path = with_fact(path, test_of(f, s.defs, b.term.cond), d == 1, -1);
@@ -205,25 +215,49 @@ function reached(f: ssasem.Func, g: ssa.SFunc, s: Seen, h: i32, id: i32): i32 {
   return landed;
 }
 
-function only_tests(s: Seen, b: ssa.SBlock): boolean {
-  if (b.insts.len() != 1 || b.term.kind_tag != ssa.TERM_BRIF || b.term.t == b.term.f) {
+// A block that only tests: the test that its branch reads, after the i32
+// constants that only the test reads.
+function only_tests(f: ssasem.Func, s: Seen, b: ssa.SBlock): boolean {
+  let n = b.insts.len();
+  if (n == 0 || b.term.kind_tag != ssa.TERM_BRIF || b.term.t == b.term.f) {
     return false;
   }
-  let ins = b.insts[0];
-  return ins.kind_tag == ssasem.variant_is() && ins.result == b.term.cond && s.uses[ins.result] == 1;
+  let ins = b.insts[n - 1];
+  if (ins.result != b.term.cond || s.uses[ins.result] != 1) {
+    return false;
+  }
+  if (ins.kind_tag == ssasem.variant_is()) {
+    return n == 1;
+  }
+  if (!test_of(f, s.defs, ins.result).ok) {
+    return false;
+  }
+  for i in 0..n - 1 {
+    let c = b.insts[i];
+    if (!small_constant(f, c) || s.uses[c.result] != 1 || util.index_of_i32(ins.args, c.result) < 0) {
+      return false;
+    }
+  }
+  return true;
 }
 
-struct Facts { root: i32[], path: string[], variant: string[], is: boolean[], up: i32[] }
+function small_constant(f: ssasem.Func, ins: ssa.SInst): boolean {
+  return ins.kind_tag == ssa.CONST_INT && ins.str == "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_i32(f.values[ins.result]);
+}
+
+// A fact is a variant test when its op is 0, else the i32 comparison `op k`.
+struct Facts { root: i32[], path: string[], variant: string[], op: i32[], k: i32[], is: boolean[], up: i32[] }
 
 function no_facts(): Facts {
-  return Facts { root: [], path: [], variant: [], is: [], up: [] };
+  return Facts { root: [], path: [], variant: [], op: [], k: [], is: [], up: [] };
 }
 
 function with_fact(own facts: Facts, q: Test, taken: boolean, up: i32): Facts {
-  return Facts { root: facts.root.append(q.root), path: facts.path.append(q.path), variant: facts.variant.append(q.variant), is: facts.is.append(taken == q.yes), up: facts.up.append(up) };
+  return Facts { root: facts.root.append(q.root), path: facts.path.append(q.path), variant: facts.variant.append(q.variant), op: facts.op.append(q.op), k: facts.k.append(q.k), is: facts.is.append(taken == q.yes), up: facts.up.append(up) };
 }
 
-struct Test { ok: boolean, root: i32, path: string, variant: string, ty: typeinfo.Type, yes: boolean }
+// A test of a variant (op 0), or the comparison `root op k` of an i32 with a constant.
+struct Test { ok: boolean, root: i32, path: string, variant: string, op: i32, k: i32, ty: typeinfo.Type, yes: boolean }
 
 function test_of(f: ssasem.Func, defs: ssa.SInst[], cond: i32): Test {
   let yes = true;
@@ -234,11 +268,121 @@ function test_of(f: ssasem.Func, defs: ssa.SInst[], cond: i32): Test {
     d = through_copies(defs, d.args[0]);
     hops += 1;
   }
+  let none = Test { ok: false, root: -1, path: "", variant: "", op: 0, k: 0, ty: f.values[0], yes: false };
+  if (d.kind_tag == ssa.BINARY && ssasem.comparison(d.op) && d.args.len() == 2) {
+    return compare_test(f, defs, d, yes, none);
+  }
   if (d.kind_tag != ssasem.variant_is() || d.args.len() != 1 || d.args[0] < 0) {
-    return Test { ok: false, root: -1, path: "", variant: "", ty: f.values[0], yes: false };
+    return none;
   }
   let k = key_of(defs, d.args[0]);
-  return Test { ok: true, root: k.root, path: k.path, variant: d.str, ty: f.values[d.args[0]], yes: yes };
+  return Test { ok: true, root: k.root, path: k.path, variant: d.str, op: 0, k: 0, ty: f.values[d.args[0]], yes: yes };
+}
+
+function compare_test(f: ssasem.Func, defs: ssa.SInst[], d: ssa.SInst, yes: boolean, none: Test): Test {
+  let a = d.args[0];
+  let b = d.args[1];
+  if (a < 0 || b < 0 || !ssasem.is_i32(f.values[a]) || !ssasem.is_i32(f.values[b])) {
+    return none;
+  }
+  let op = d.op;
+  let c = through_copies(defs, b);
+  if (!small_constant(f, c)) {
+    c = through_copies(defs, a);
+    if (!small_constant(f, c)) {
+      return none;
+    }
+    a = b;
+    op = swapped(op);
+  }
+  let key = key_of(defs, a);
+  return Test { ok: true, root: key.root, path: key.path, variant: "", op: op, k: c.imm, ty: f.values[a], yes: yes };
+}
+
+// The comparison with its operands swapped: `k < x` is `x > k`.
+function swapped(op: i32): i32 {
+  if (op == ast.OP_LT) {
+    return ast.OP_GT;
+  }
+  if (op == ast.OP_LE) {
+    return ast.OP_GE;
+  }
+  if (op == ast.OP_GT) {
+    return ast.OP_LT;
+  }
+  if (op == ast.OP_GE) {
+    return ast.OP_LE;
+  }
+  return op;
+}
+
+function negated(op: i32): i32 {
+  if (op == ast.OP_LT) {
+    return ast.OP_GE;
+  }
+  if (op == ast.OP_LE) {
+    return ast.OP_GT;
+  }
+  if (op == ast.OP_GT) {
+    return ast.OP_LE;
+  }
+  if (op == ast.OP_GE) {
+    return ast.OP_LT;
+  }
+  if (op == ast.OP_EQ) {
+    return ast.OP_NE;
+  }
+  return ast.OP_EQ;
+}
+
+// Whether `x op k` holds for each x that the fact `x fop fk` allows: 1 when
+// it holds for each, 0 when it holds for none, -1 when the fact cannot tell.
+function compare_says(fop: i32, fk: i32, op: i32, k: i32): i32 {
+  if (fop == ast.OP_NE) {
+    if (k != fk || op != ast.OP_EQ && op != ast.OP_NE) {
+      return -1;
+    }
+    return if (op == ast.OP_NE) { 1 } else { 0 };
+  }
+  let lo: i64 = -2147483648;
+  let hi: i64 = 2147483647;
+  let x = fk as i64;
+  if (fop == ast.OP_LT) {
+    hi = x - 1;
+  } else if (fop == ast.OP_LE) {
+    hi = x;
+  } else if (fop == ast.OP_GT) {
+    lo = x + 1;
+  } else if (fop == ast.OP_GE) {
+    lo = x;
+  } else {
+    lo = x;
+    hi = x;
+  }
+  if (lo > hi) {
+    return -1;
+  }
+  let c = condition.compare_interval(lo, hi, k as i64);
+  if (op == ast.OP_LT) {
+    return c.less;
+  }
+  if (op == ast.OP_LE) {
+    return c.less_equal;
+  }
+  if (op == ast.OP_GT) {
+    return not_known(c.less_equal);
+  }
+  if (op == ast.OP_GE) {
+    return not_known(c.less);
+  }
+  if (op == ast.OP_EQ) {
+    return c.equal;
+  }
+  return not_known(c.equal);
+}
+
+function not_known(v: i32): i32 {
+  return if (v < 0) { -1 } else { 1 - v };
 }
 
 struct Key { root: i32, path: string }
@@ -311,6 +455,13 @@ function decide(f: ssasem.Func, facts: Facts, h: i32, path: Facts, q: Test): i32
 function fact_says(facts: Facts, i: i32, q: Test): i32 {
   if (facts.root[i] != q.root || facts.path[i] != q.path) {
     return -1;
+  }
+  if (facts.op[i] != 0 || q.op != 0) {
+    if (facts.op[i] == 0 || q.op == 0) {
+      return -1;
+    }
+    let fop = if (facts.is[i]) { facts.op[i] } else { negated(facts.op[i]) };
+    return compare_says(fop, facts.k[i], q.op, q.k);
   }
   if (facts.is[i]) {
     if (facts.variant[i] == q.variant) {
@@ -402,7 +553,8 @@ function untested(g: ssa.SFunc): ssa.SBlock[] {
   for b in g.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      if (ins.kind_tag != ssasem.variant_is() || ins.result < 0 || uses[ins.result] > 0) {
+      let test = ins.kind_tag == ssasem.variant_is() || ins.kind_tag == ssa.BINARY && ssasem.comparison(ins.op);
+      if (!test || ins.result < 0 || uses[ins.result] > 0) {
         insts = insts.append(ins);
       }
     }
