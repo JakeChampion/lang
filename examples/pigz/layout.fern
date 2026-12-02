@@ -287,42 +287,50 @@ pub function single(s: Settings, data: u8[]): u8[] {
   return out;
 }
 
-// Input that a compression reads when it needs it: buf holds the input from
-// byte `base`. `read` gives up to n more bytes, and none at the end of the
-// input.
+// Input that a compression reads when it needs it: the first `used` bytes of
+// buf are the input from byte `base`. The length of buf is a power of two, so
+// the buffers of a run fall in few size classes. `read` gives up to n more
+// bytes, and none at the end of the input.
 pub struct Lazy {
   buf: u8[],
+  used: i32,
   base: i64,
   ended: boolean,
   read: (i32) => u8[],
 }
 
 pub function lazy_memory(data: u8[]): Lazy {
-  return Lazy { buf: data, base: 0i64, ended: true, read: (n: i32): u8[] => [] };
+  return Lazy { buf: data, used: data.len(), base: 0i64, ended: true, read: (n: i32): u8[] => [] };
 }
 
 pub function lazy_reader(read: (i32) => u8[]): Lazy {
-  return Lazy { buf: [], base: 0i64, ended: false, read: read };
+  return Lazy { buf: [], used: 0, base: 0i64, ended: false, read: read };
 }
 
 // The position after the last byte that `l` holds.
 function lazy_end(l: Lazy): i64 {
-  return l.base + l.buf.len() as i64;
+  return l.base + l.used as i64;
 }
 
 // The input with up to `n` bytes after `at`: n bytes, or fewer at the end
 // of the input. It gives the count.
 function take(own l: Lazy, at: i64, n: i32): (Lazy, i32) {
-  while (!l.ended && lazy_end(l) < at + n as i64) {
-    let chunk = l.read((at + n as i64 - lazy_end(l)) as i32);
+  let Lazy { buf, used, base, ended, read } = l;
+  while (!ended && base + used as i64 < at + n as i64) {
+    let chunk = read((at + n as i64 - base - used as i64) as i32);
     if (chunk.len() == 0) {
-      l = Lazy { ...l, ended: true };
+      ended = true;
     } else {
-      l = Lazy { ...l, buf: l.buf.concat(chunk) };
+      let need = used + chunk.len();
+      if (need > buf.len()) {
+        buf = __bytes_into(__alloc_u8(room_for(need)), 0, buf, 0, used);
+      }
+      buf = __bytes_into(buf, used, chunk, 0, chunk.len());
+      used = need;
     }
   }
-  let have = lazy_end(l) - at;
-  return (l, if (have < n as i64) { have as i32 } else { n });
+  let have = base + used as i64 - at;
+  return (Lazy { buf: buf, used: used, base: base, ended: ended, read: read }, if (have < n as i64) { have as i32 } else { n });
 }
 
 // The input without the bytes before `at`.
@@ -331,8 +339,18 @@ function forget(own l: Lazy, at: i64): Lazy {
   if (drop <= 0) {
     return l;
   }
-  let rest = __bytes_into(__alloc_u8(l.buf.len() - drop), 0, l.buf, drop, l.buf.len() - drop);
-  return Lazy { ...l, buf: rest, base: at };
+  let keep = l.used - drop;
+  let rest = __bytes_into(__alloc_u8(room_for(keep)), 0, l.buf, drop, keep);
+  return Lazy { ...l, buf: rest, used: keep, base: at };
+}
+
+// The least power of two that holds `n` bytes, and at least 64 KiB.
+function room_for(n: i32): i32 {
+  let size = 65536;
+  while (size < n) {
+    size *= 2;
+  }
+  return size;
 }
 
 // single_compress with -R over all of `data`.
