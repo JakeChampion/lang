@@ -468,6 +468,21 @@ function san_rd(san: boolean): string {
   return if (san) { "    call $__fern_san_rd\n" } else { "" };
 }
 
+// Under -sanitize a raw store first checks the address on the stack.
+function san_wr_top(san: boolean): string {
+  return if (san) { "    call $__fern_san_wr\n" } else { "" };
+}
+
+// The same check when the address is under the value on the stack. The value
+// waits in local `tmp`.
+function san_wr(san: boolean, tmp: i32): string {
+  if (!san) {
+    return "";
+  }
+  let n = util.i32_to_string(tmp);
+  return "    local.set " + n + "\n" + san_wr_top(san) + "    local.get " + n + "\n";
+}
+
 // Under -sanitize the link record of the box in local `box` gets the shape
 // `name`, for the leak census.
 function san_shape_op(san: boolean, box: i32, name: string): string {
@@ -5153,9 +5168,9 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if (o.kind_tag == ir.K_LOAD_I64) {
     parts = parts.append(san_rd(cx.san) + "    i64.load\n");
   } else if (o.kind_tag == ir.K_STORE_I32 || o.kind_tag == ir.K_STORE_PTR) {
-    parts = parts.append("    i32.store\n    i32.const 0\n");
+    parts = parts.append(san_wr(cx.san, eltmp) + "    i32.store\n    i32.const 0\n");
   } else if (o.kind_tag == ir.K_STORE_I64) {
-    parts = parts.append("    i64.store\n    i32.const 0\n");
+    parts = parts.append(san_wr(cx.san, i64tmp) + "    i64.store\n    i32.const 0\n");
   } else if (o.kind_tag == ir.K_ALLOC_U8 || o.kind_tag == ir.K_ALLOC_UNINIT) {
     parts = emit_wasm_alloc_u8(caggs, ns, arrtmp, eltmp, o, parts, cx.san);
   } else if (o.kind_tag == ir.K_ALLOC) {
@@ -5197,9 +5212,9 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if (o.kind_tag == ir.K_DROP) {
     parts = parts.append("    drop\n");
   } else if (o.kind_tag == ir.K_RAW_STORE_PTR) {
-    parts = emit_wasm_raw_store_ptr(arrtmp, eltmp, parts);
+    parts = emit_wasm_raw_store_ptr(arrtmp, eltmp, parts, cx.san);
   } else if (o.kind_tag == ir.K_RAW_STORE8) {
-    parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n    i32.add\n");
+    parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n    i32.add\n" + san_wr_top(cx.san));
     parts = parts.append("    local.get " + util.i32_to_string(eltmp) + "\n    i32.store8\n");
     parts = parts.append("    local.get " + util.i32_to_string(eltmp) + "\n");
   } else if (o.kind_tag == ir.K_RAW_LOAD8) {
@@ -9616,11 +9631,16 @@ function san_shadow_funcs(h: WasmHeap): string {
   o = o + "          (else (i32.store8 (local.get $a) (i32.and (i32.load8_u (local.get $a)) (i32.xor " + bit + " (i32.const -1))))))))\n";
   o += "      (local.set $p (i32.add (local.get $p) (i32.const 8)))\n";
   o += "      (br $sm)))\n  )\n";
-  // Each raw load passes its address through this check first.
-  o += "  (func $__fern_san_rd (param $p i32) (result i32)\n    (local $d i32)\n";
+  // Each raw load and each raw store passes its address through a check first.
+  return o + san_probe_wat("rd", "raf", h, slot, byte, bit) + san_probe_wat("wr", "waf", h, slot, byte, bit);
+}
+
+// The check `probe` of an address in a released block calls the report `abort`.
+function san_probe_wat(probe: string, abort: string, h: WasmHeap, slot: string, byte: string, bit: string): string {
+  let o = "  (func $__fern_san_" + probe + " (param $p i32) (result i32)\n    (local $d i32)\n";
   o = o + "    (if (i32.and (i32.ge_u (local.get $p) (i32.const " + util.i32_to_string(h.base) + ")) (i32.lt_u (local.get $p) (global.get $heap))) (then\n";
   o = o + "      (local.set $d (i32.load " + slot + "))\n";
-  o = o + "      (if (i32.and (i32.ne (local.get $d) (i32.const 0)) (i32.ne (i32.and (i32.load8_u " + byte + ") " + bit + ") (i32.const 0))) (then (call $__fern_san_raf)))))\n";
+  o = o + "      (if (i32.and (i32.ne (local.get $d) (i32.const 0)) (i32.ne (i32.and (i32.load8_u " + byte + ") " + bit + ") (i32.const 0))) (then (call $__fern_san_" + abort + ")))))\n";
   return o + "    (local.get $p))\n";
 }
 
@@ -10993,7 +11013,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
     parts = parts.append(heap_alloc_helpers(heap));
     parts = parts.append(rc_runtime_helpers(heap.base, san));
   } else if (san) {
-    parts = parts.append("  (func $__fern_san_rd (param $p i32) (result i32) (local.get $p))\n");
+    parts = parts.append("  (func $__fern_san_rd (param $p i32) (result i32) (local.get $p))\n  (func $__fern_san_wr (param $p i32) (result i32) (local.get $p))\n");
   }
   if (need(needs, "@calls_set_args")) {
     parts = parts.append(set_args_func());
@@ -14194,10 +14214,10 @@ function emit_wasm_alloc_u8(caggs: Placed, ns: string, arrtmp: i32, eltmp: i32, 
   return parts;
 }
 
-function emit_wasm_raw_store_ptr(arrtmp: i32, eltmp: i32, parts: string[]): string[] {
+function emit_wasm_raw_store_ptr(arrtmp: i32, eltmp: i32, parts: string[], san: boolean): string[] {
   parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n");
   parts = parts.append("    local.set " + util.i32_to_string(arrtmp) + "\n");
-  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 4\n    i32.mul\n    i32.add\n");
+  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 4\n    i32.mul\n    i32.add\n" + san_wr_top(san));
   parts = parts.append("    local.get " + util.i32_to_string(eltmp) + "\n    i32.store\n");
   parts = parts.append("    local.get " + util.i32_to_string(eltmp) + "\n");
 
