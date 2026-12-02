@@ -1093,6 +1093,10 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	if err := os.Remove(filepath.Join(module, ".git", "objects", middle[:2], middle[2:])); err != nil {
 		t.Fatal(err)
 	}
+	// The first parent ID is available from the tip. A further step reads it.
+	for _, suffix := range []string{"~0", "~1", "~2", "~3"} {
+		gitCompare(t, oracle, port, module, "", "rev-parse", "--verify", tip+suffix)
+	}
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", rewindFirst)
 	// Reading s1 registers its parent s0. If that object is missing,
 	// Git also emits a read error on stderr when it looks up s0.

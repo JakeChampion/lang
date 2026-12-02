@@ -137,7 +137,10 @@ function ancestor(st: Rev, n: i32): Rev {
   let s = c;
   for step in 0..n {
     let (now, parents, ok) = parents_of(s, s.hash);
-    if (!ok || parents.len() == 0) {
+    if (!ok) {
+      return error(now, "Could not read " + s.hash);
+    }
+    if (parents.len() == 0) {
       return fail(now);
     }
     s = found(now, parents[0]);
