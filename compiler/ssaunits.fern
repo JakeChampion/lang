@@ -5546,15 +5546,16 @@ function tested(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, pairs: Reu
 
 // A tested run in a block that dominates a classified death of the same
 // record donor cleared the slots it took where its one uniqueness read found
-// the donor unique. The run keeps that read in a function-wide local, and the
-// death drops none of those slots where the local is not null. Each row is a
+// the donor unique. When those slots are all that the death leaves, the run
+// keeps that read in a function-wide local, and the death drops nothing where
+// the local is not null. Each row is a
 // (block, keep row) pair: a tested run writes its local, a death reads it.
 // The donor is not a phi: a loop defines the word of its run again, and the
 // certifier then cannot tell the two arms of the run apart.
-pub struct Verdicts { block: i32[], row: i32[], local: i32[], cleared: boolean[][], count: i32 }
+pub struct Verdicts { block: i32[], row: i32[], local: i32[], count: i32 }
 
 pub function no_verdicts(): Verdicts {
-  return Verdicts { block: [], row: [], local: [], cleared: [], count: 0 };
+  return Verdicts { block: [], row: [], local: [], count: 0 };
 }
 
 pub function verdict_at(v: Verdicts, block: i32, row: i32): i32 {
@@ -5587,20 +5588,31 @@ function death_verdict(f: ssasem.Func, p: Plan, keeps: Keeps[], dom: ssadeps.Dom
       let k = keeps[bt];
       for rt in 0..k.donors.len() {
         let cleared = run_cleared(f, p, k.moved[rt], keeps[bd].freed[rd], d);
-        if (k.lives[rt] && k.donors[rt] == d && cleared.len() > 0) {
+        if (k.lives[rt] && k.donors[rt] == d && cleared.len() > 0 && nothing_left(f, d, keeps[bd].freed[rd], cleared)) {
           let local = verdict_at(out, bt, rt);
           if (local < 0) {
-            out = Verdicts { block: out.block.append(bt), row: out.row.append(rt), local: out.local.append(out.count), cleared: out.cleared.append([]), count: out.count + 1 };
+            out = Verdicts { block: out.block.append(bt), row: out.row.append(rt), local: out.local.append(out.count), count: out.count + 1 };
             local = out.count - 1;
           } else {
             local = out.local[local];
           }
-          return Verdicts { ...out, block: out.block.append(bd), row: out.row.append(rd), local: out.local.append(local), cleared: out.cleared.append(cleared) };
+          return Verdicts { ...out, block: out.block.append(bd), row: out.row.append(rd), local: out.local.append(local) };
         }
       }
     }
   }
   return out;
+}
+
+// Each counted field of d is freed by the death or cleared by the run.
+function nothing_left(f: ssasem.Func, d: i32, freed: boolean[], cleared: boolean[]): boolean {
+  let fields = ssasem.record_fields(f.values[d], f);
+  for i in 0..fields.len() {
+    if (ssasem.counted(f, fields[i].ty) && !(i < freed.len() && freed[i]) && !(i < cleared.len() && cleared[i])) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // The slots that a tested run took from d and that the death does not free,

@@ -554,9 +554,9 @@ locals sit above `nvals`. It emits:
   each freed slot and calls the drop helper, which tests each field. A tested
   run in a block that dominates the death can take some of those fields from
   the same record. The run then copies its uniqueness read to a local of the
-  function (`ssaunits.Verdicts`). Where that local is not null, the run
-  cleared those slots. If the drop of the other fields is inline, the death
-  then does not drop those slots. On the shared
+  function (`ssaunits.Verdicts`), if those fields are all that the death
+  leaves. Where that local is not null, the run cleared those slots, and the
+  death drops nothing. The donor is not a phi. On the shared
   arm of a kept or a classified donor, the box of a record or a variant
   loses one count inline, with no free path (`ir.shared_dec`). Each
   instruction from the read to the death must read a field or the variant
