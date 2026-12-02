@@ -33,7 +33,7 @@ import "std/audio/vorbis/setup";
 import "std/audio/vorbis/types";
 import "std/audio/pcm";
 
-pub opaque struct Decoder { info: types.Info, config: setup.Setup, previous: i32, scratch: dsp.Scratch, delay: f32[], spectra: f32[], floors: f32[], curve: f32[] }
+pub opaque struct Decoder { info: types.Info, config: setup.Setup, previous: i32, scratch: dsp.Scratch, delay: f32[], spectra: f32[], floors: f32[], curve: f32[], lists: packet.Lists }
 
 pub opaque struct Layout { info: types.Info, modes: setup.Mode[] }
 
@@ -54,7 +54,7 @@ pub function create(identification: [u8], setup_packet: [u8], limits: types.Limi
   let info = headers.identification(identification, limits)?;
   let config = setup.read(setup_packet, info, limits)?;
   let half = 1 << info.large_exponent - 1;
-  return Ok(Decoder { info: info, config: config, previous: 0, scratch: dsp.create(info.large_exponent)?, delay: dsp.zeros(half * info.channels), spectra: dsp.zeros(half * info.channels), floors: dsp.zeros(half * info.channels), curve: dsp.zeros(half) });
+  return Ok(Decoder { info: info, config: config, previous: 0, scratch: dsp.create(info.large_exponent)?, delay: dsp.zeros(half * info.channels), spectra: dsp.zeros(half * info.channels), floors: dsp.zeros(half * info.channels), curve: dsp.zeros(half), lists: packet.lists() });
 }
 
 pub function (decoder: Decoder) information(): types.Info {
@@ -62,11 +62,11 @@ pub function (decoder: Decoder) information(): types.Info {
 }
 
 pub function (own decoder: Decoder) reset(): Decoder {
-  let Decoder { info, config, previous, scratch, delay, spectra, floors, curve } = decoder;
+  let Decoder { info, config, previous, scratch, delay, spectra, floors, curve, lists } = decoder;
   for i in 0..delay.len() {
     delay = delay.with(i, 0.0f32);
   }
-  return Decoder { info: info, config: config, previous: 0, scratch: scratch, delay: delay, spectra: spectra, floors: floors, curve: curve };
+  return Decoder { info: info, config: config, previous: 0, scratch: scratch, delay: delay, spectra: spectra, floors: floors, curve: curve, lists: lists };
 }
 
 pub function (decoder: Decoder) packet_frames(input: [u8], limits: pcm.Limits): Result[i32, pcm.AudioError] {
@@ -87,10 +87,10 @@ pub function (own decoder: Decoder) decode_packet_into(input: [u8], own output: 
   if (output.len() < frames * decoder.info.channels) {
     return Err(pcm.Buffer);
   }
-  let Decoder { info, config, previous, scratch, delay, spectra, floors, curve } = decoder;
-  let packet.Run { work, spectra: values, floors: floor_output, curve: curve_output, exponent } = packet.read(input, info, config, previous, dsp.Work { scratch: scratch, delay: delay, pcm: output }, spectra, floors, curve)?;
+  let Decoder { info, config, previous, scratch, delay, spectra, floors, curve, lists } = decoder;
+  let packet.Run { work, spectra: values, floors: floor_output, curve: curve_output, lists: kept, exponent } = packet.read(input, info, config, previous, dsp.Work { scratch: scratch, delay: delay, pcm: output }, spectra, floors, curve, lists)?;
   let dsp.Work { scratch: next_scratch, delay: next_delay, pcm: samples } = work;
-  let next = Decoder { info: info, config: config, previous: exponent, scratch: next_scratch, delay: next_delay, spectra: values, floors: floor_output, curve: curve_output };
+  let next = Decoder { info: info, config: config, previous: exponent, scratch: next_scratch, delay: next_delay, spectra: values, floors: floor_output, curve: curve_output, lists: kept };
   return Ok((next, Frame { sample_rate: info.sample_rate, channels: info.channels, frames: frames, bytes_read: input.len(), samples: samples }));
 }
 
