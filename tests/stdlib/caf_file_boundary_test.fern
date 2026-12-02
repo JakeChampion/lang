@@ -59,7 +59,7 @@ function metadata(): test.TestOutcome {
   for changed in [
     field(bytes, 0, 4, 0u64), field(bytes, 4, 2, 2u64), field(bytes, 6, 2, 1u64),
     field(bytes, 12, 8, 18446744073709551615u64), field(bytes, 12, 8, 9223372036854775807u64),
-    field(bytes, chunks.data.start - 4, 4, 1u64), bytes.append(0u8),
+    bytes.append(0u8),
     field(bytes, chunks.description.start, 8, 9221120237041090560u64),
     field(bytes, chunks.description.start + 24, 4, 2u64), field(bytes, cookie.start + 4, 1, 1u64),
     field(bytes, table.start, 8, 0u64), field(bytes, table.start, 8, 2u64),
@@ -70,6 +70,12 @@ function metadata(): test.TestOutcome {
   ] {
     if let Err(_) = caf_file_check.index(io.mock(changed), file.default_limits()) {} else {
       return test.fail("invalid source metadata");
+    }
+  }
+  for edits in [1u64, 4294967295u64] {
+    let edited = field(bytes, chunks.data.start - 4, 4, edits);
+    if let Err(_) = caf_file_check.index(io.mock(edited), file.default_limits()) {
+      return test.fail("edited source audio data");
     }
   }
   let duplicate = copy(bytes[:chunks.description.end]);
