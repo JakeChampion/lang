@@ -2344,6 +2344,7 @@ TestSelfHostMovedValueRelatedLabels 2
 TestSelfHostMp3FileReader 9
 TestSelfHostMp3InputReader 8
 TestSelfHostMteArena 70
+TestSelfHostMteGranuleBlocks 10
 TestSelfHostMteRequest 70
 TestSelfHostMteRequestBeforeSandbox 10
 TestSelfHostMteTaggedFree 10

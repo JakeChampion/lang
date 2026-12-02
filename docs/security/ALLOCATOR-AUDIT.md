@@ -23,6 +23,10 @@ A block of at most 512 KiB takes a class rounded by `__fern_capw`, from the same
 A larger block takes one of four sub-classes per power of two from the large free list.
 The class math derives the index from the two leading bits of the rounded size.
 
+Under `-harden` on arm64 Linux and Android, a request is rounded up to 16 bytes, the memory tag granule.
+A free rounds the block the same way, so the lists of an odd number of words stay empty.
+`TestSelfHostMteGranuleBlocks` pins the rule.
+
 The free list link is the first word of the freed block.
 For a typed box that word is the capacity field of the header, 16 bytes before the payload.
 For a raw block from `__alloc` it is the first payload word.
