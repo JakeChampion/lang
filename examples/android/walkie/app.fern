@@ -511,9 +511,10 @@ function invite(own s: App, k: i32): App {
     return s;
   };
   let peer: p2p.Peer = s.peers[k];
-  let sent: boolean = p2p.connect(s.ctx, p, peer.address);
-  log.info("walkie: invited " + peer.name + " " + sent.to_string());
-  return App { ...s, node: node.noticed(s.node, "invited " + peer.name + ": accept on the other phone"), drawn: "" };
+  let requested: boolean = p2p.connect(s.ctx, p, peer.address);
+  let notice = ui.invitation_notice(peer.name, requested);
+  log.info("walkie: " + notice);
+  return App { ...s, node: node.noticed(s.node, notice), drawn: "" };
 }
 
 // Asks for the microphone once the activity is in front. With the
