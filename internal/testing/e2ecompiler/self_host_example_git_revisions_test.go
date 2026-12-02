@@ -249,6 +249,21 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				}
 				compare(sub, "rev-parse --git-dir HEAD")
 			})
+			t.Run("common directory and positional path format", func(t *testing.T) {
+				linked := filepath.Join(t.TempDir(), "linked")
+				if _, stderr, code := oracle.run(t, repo, "", "worktree", "add", "--detach", linked, "HEAD"); code != 0 {
+					t.Fatal(stderr)
+				}
+				for _, dir := range []string{repo, filepath.Join(repo, "sub"), linked, filepath.Join(linked, "sub")} {
+					compare(dir, "rev-parse --git-common-dir --path-format=relative --git-dir --git-common-dir --absolute-git-dir --path-format=absolute --git-common-dir")
+				}
+				compare(repo, "rev-parse --path-format")
+				compare(repo, "rev-parse --path-format relative")
+				compare(repo, "rev-parse --path-format=unexpected")
+				t.Setenv("GIT_DIR", "./.git")
+				t.Setenv("GIT_COMMON_DIR", "./.git")
+				compare(repo, "rev-parse --git-common-dir --path-format=relative --git-common-dir")
+			})
 			t.Run("absolute git directory", func(t *testing.T) {
 				compare(repo, "rev-parse --git-dir --absolute-git-dir")
 				compare(filepath.Join(repo, "sub"), "rev-parse --sq --absolute-git-dir")
