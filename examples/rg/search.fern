@@ -945,7 +945,9 @@ function scan(text: string, src: Source, keep: i32, p: Printer, re: matcher.Matc
   if (whole) {
     if (nul >= 0 && nul < BUFFER) {
       let end = if (quit) { 0 } else { text.len() };
-      return Scan { ...s, end: end, known_from: 0, offset: nul, quit: quit };
+      // JSON reports the binary offset at the end and keeps emitting matches.
+      let known_from = if (p.json && !quit) { -1 } else { 0 };
+      return Scan { ...s, end: end, known_from: known_from, offset: nul, quit: quit };
     }
     return Scan { ...s, check_lines: src.detect != DETECT_NONE, quit: quit };
   }
@@ -1203,7 +1205,7 @@ function push_group(p: Printer, re: matcher.Matcher, h: usize, name: string, s: 
     push_separator(p, h, g, first);
   }
   if (g.known) {
-    return Group { ...g, count: g.count + 1, known: true, stopped: true };
+    return Group { ...g, count: g.count + 1, matches: g.matches + line_matches(p, re, s, start, end), known: true, stopped: true };
   }
   push_first(p, h, name, g);
   push_line(p, re, h, name, s, start, end, ln, ":");
@@ -1749,7 +1751,16 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   let lines = p.mode == flags.Lines && !p.quiet;
   let out = if (lines) { search_any(p, re, s, name, h, written) } else { summary(p, re, s, name, h, written) };
   let printed = if (lines) { (buf_len(h) - before) as i64 } else { 0i64 };
-  let done = Outcome { ...out, stats: Stats { ...out.stats, printed: printed, searched: text.len() as i64 } };
+  let searched = text.len();
+  // A forward search of a mapped file advances past the selected line before
+  // the sink can stop. With after-context or inversion it can scan ahead.
+  if (src.mapped && !p.multiline && !p.invert && p.after == 0 && out.upto < searched) {
+    searched = out.upto + 1;
+  }
+  if (src.mapped && s.offset >= 0 && s.offset < searched) {
+    searched = s.offset;
+  }
+  let done = Outcome { ...out, stats: Stats { ...out.stats, printed: printed, searched: searched as i64 } };
   if (p.json && printed > 0i64) {
     push_json_end(h, name, s, done, clock.monotonic_nanos() - t0);
   }
