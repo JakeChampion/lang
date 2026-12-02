@@ -2521,10 +2521,12 @@ function whole_test(rx: Rx, ps: u8[], address: boolean): (boolean, boolean) {
   return (!found || address && !rx.re.no_dfa, found);
 }
 
-function part_match(re: bre.Bre, part: Part, from: i32, groups: boolean): bre.BreMatch {
+// An s command asks for the groups of a match also without a reference: then
+// `regs` holds and `groups` does not. An address asks for neither.
+function part_match(re: bre.Bre, part: Part, from: i32, regs: boolean, groups: boolean): bre.BreMatch {
   let lo = part.lo;
   if (!groups) {
-    let (fs, fe) = re.search_from_bytes(part.text, from, part.hi - lo);
+    let (fs, fe) = if (regs) { re.search_regs_bytes(part.text, from, part.hi - lo) } else { re.search_from_bytes(part.text, from, part.hi - lo) };
     if (fs < 0) {
       return no_groups();
     }
@@ -2540,11 +2542,11 @@ function part_match(re: bre.Bre, part: Part, from: i32, groups: boolean): bre.Br
 
 // part_search gives the leftmost match that starts at or after `start`, in
 // the part `at` or in a part after it. It also gives the part of the match.
-function part_search(re: bre.Bre, ps: u8[], at: Part, start: i32, groups: boolean): (Part, bre.BreMatch) {
+function part_search(re: bre.Bre, ps: u8[], at: Part, start: i32, regs: boolean, groups: boolean): (Part, bre.BreMatch) {
   let part = if (start > at.hi) { part_at(ps, start) } else { at };
   let from = start - part.lo;
   while (true) {
-    let m = part_match(re, part, from, groups);
+    let m = part_match(re, part, from, regs, groups);
     if (m.matched || part.hi == ps.len()) {
       return (part, m);
     }
@@ -2598,7 +2600,7 @@ function match_one(p: Prog, own r: Run, a: Addr): (Run, boolean) {
       }
     }
     if (by_parts(p, rr.0)) {
-      let found = part_search(rr.1, rr.0.ps, part_at(rr.0.ps, 0), 0, false).1.matched;
+      let found = part_search(rr.1, rr.0.ps, part_at(rr.0.ps, 0), 0, false, false).1.matched;
       return (rr.0, found);
     }
     let hit = rr.1.search_range_bytes(rr.0.ps, 0, rr.0.ps.len());
@@ -3233,7 +3235,7 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
     let ms = -1;
     let me = -1;
     if (parts) {
-      let pm = part_search(re, ps, part, start, sub.refs > 0);
+      let pm = part_search(re, ps, part, start, true, sub.refs > 0);
       part = pm.0;
       m = pm.1;
       if (m.matched) {
@@ -3247,7 +3249,7 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
         me = m.ends[0];
       }
     } else {
-      let (fs, fe) = re.search_from_bytes(ps, start, len);
+      let (fs, fe) = re.search_regs_bytes(ps, start, len);
       ms = fs;
       me = fe;
     }
@@ -3709,7 +3711,7 @@ function trace_after(p: Prog, r: Run, pc: i32, cmd: Cmd): void {
 // trace_registers writes the groups of the first match of s, up to the
 // first group that did not take part.
 function trace_registers(p: Prog, r: Run, re: bre.Bre, ps: u8[], ms: i32, me: i32, parts: boolean): void {
-  let m = if (parts) { part_search(re, ps, part_at(ps, 0), 0, true).1 } else { re.search_groups_bytes(ps, 0, ps.len()) };
+  let m = if (parts) { part_search(re, ps, part_at(ps, 0), 0, true, true).1 } else { re.search_groups_bytes(ps, 0, ps.len()) };
   let h = r.outs[OUT_STDOUT].h;
   let before = buf_len(h);
   buf_push(h, "MATCHED REGEX REGISTERS\n");

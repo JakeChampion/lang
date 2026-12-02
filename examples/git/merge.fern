@@ -982,9 +982,12 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
     if (filter != attr.UNSPECIFIED && filter != attr.UNSET && filter != attr.SET && st.o.filters.contains(filter)) {
       return Unsupported;
     }
-    let encoding = attr.value_of(a, path, "working-tree-encoding");
-    if (encoding != attr.UNSPECIFIED && encoding != attr.UNSET) {
-      return Unsupported;
+    let enc = attr.value_of(a, path, "working-tree-encoding");
+    if (enc != attr.UNSPECIFIED && enc != attr.UNSET && enc != "") {
+      let name = enc.to_ascii_lower();
+      if (name != "utf-8" && name != "utf8") {
+        return Unsupported;
+      }
     }
     let text = crlf_action(attr.value_of(a, path, "text"));
     if (text == attr.UNSPECIFIED) {
