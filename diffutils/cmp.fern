@@ -397,7 +397,7 @@ function decimal_width(value: u64): i32 {
   return width;
 }
 
-struct Run { inputs: Input[], at: u64, lines: u64, last: u8, differ: boolean, out: usize, output_size: i32, write_failed: boolean }
+struct Run { inputs: Input[], at: u64, lines: u64, last: u8, differ: boolean, out: usize, output_size: i32, write_failed: boolean, padding: i32, next_decimal: u64 }
 
 function shared_stdin(inputs: Input[]): boolean {
   return inputs[0].name == "-" && inputs[1].name == "-";
@@ -498,11 +498,14 @@ function report(cfg: Cfg, run: Run, a: u8, b: u8, at: u64, line: u64): Run {
   return flush_line(run);
 }
 
-function verbose_line(cfg: Cfg, run: Run, width: i32, a: u8, b: u8, at: u64): Run {
-  let padding = width - decimal_width(at);
-  if (padding > 0) {
+function verbose_line(cfg: Cfg, run: Run, a: u8, b: u8, at: u64): Run {
+  // Reported offsets increase, including when equal spans separate them.
+  while (run.padding > 0 && at >= run.next_decimal) {
+    run = Run { ...run, padding: run.padding - 1, next_decimal: run.next_decimal * 10u64 };
+  }
+  if (run.padding > 0) {
     // offset_width caps the largest offset at the signed file-size limit.
-    buf_push_range(run.out, "                   ", 0, padding);
+    buf_push_range(run.out, "                   ", 0, run.padding);
   }
   buf_push_decimal(run.out, at);
   buf_push(run.out, " ");
@@ -523,7 +526,7 @@ function newlines(own buf: u8[], end: i32): u64 {
 
 // compare_span compares `n` bytes of the two buffers. It reports the first
 // difference, or with -l lists each one.
-function compare_span(cfg: Cfg, run: Run, width: i32, own a: u8[], b: u8[], n: i32): Run {
+function compare_span(cfg: Cfg, run: Run, own a: u8[], b: u8[], n: i32): Run {
   let done = 0;
   while (done < n) {
     let k = __mismatch_bytes(a, done, b, done, n - done);
@@ -544,7 +547,7 @@ function compare_span(cfg: Cfg, run: Run, width: i32, own a: u8[], b: u8[], n: i
     // start a new search for the end of an equal span.
     done = off;
     while (done < n) {
-      run = verbose_line(cfg, run, width, a[done], b[done], run.at + done as u64 + 1 as u64);
+      run = verbose_line(cfg, run, a[done], b[done], run.at + done as u64 + 1 as u64);
       done += 1;
       if (done < n && a[done] == b[done]) {
         done += 1;
@@ -580,7 +583,7 @@ function at_eof(cfg: Cfg, run: Run, name: string): i32 {
 
 function compare(cfg: Cfg, inputs: Input[], width: i32, block_size: i32): i32 {
   let output_size = output_block_size();
-  let run = Run { inputs: inputs, at: 0 as u64, lines: 0 as u64, last: 0 as u8, differ: false, out: buf_new(0), output_size: output_size, write_failed: false };
+  let run = Run { inputs: inputs, at: 0 as u64, lines: 0 as u64, last: 0 as u8, differ: false, out: buf_new(0), output_size: output_size, write_failed: false, padding: width - 1, next_decimal: 10u64 };
   let status = 0;
   // Even a zero-byte read can report an input error.
   while (true) {
@@ -590,7 +593,7 @@ function compare(cfg: Cfg, inputs: Input[], width: i32, block_size: i32): i32 {
     let first_len = a.len();
     let second_len = b.len();
     let n = if (first_len < second_len) { first_len } else { second_len };
-    run = compare_span(cfg, run, width, a, b, n);
+    run = compare_span(cfg, run, a, b, n);
     if (run.differ && !cfg.verbose) {
       status = EXIT_DIFFER;
       break;
