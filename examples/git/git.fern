@@ -813,14 +813,10 @@ function cat_conflict(option: string, previous: string): i32 {
 
 // An exact option wins over longer options. For an ambiguous prefix
 // Git reports the last two candidates in its option table.
-function cat_long_option(opt: string, arg: string): Result[string, i32] {
+function resolve_long_option(opt: string, arg: string, names: string[], help: string): Result[string, i32] {
   let previous = "";
   let last = "";
-  for name in [
-    "--allow-unknown-type", "--no-allow-unknown-type", "--no-use-mailmap", "--no-mailmap",
-    "--batch", "--batch-check", "--batch-command", "--batch-all-objects", "--buffer", "--no-buffer",
-    "--no-follow-symlinks", "--no-unordered", "--no-path", "--no-filter",
-  ] {
+  for name in names {
     if (name == opt) {
       return Ok(name);
     }
@@ -831,11 +827,11 @@ function cat_long_option(opt: string, arg: string): Result[string, i32] {
   }
   if (previous != "") {
     eprint("error: ambiguous option: " + switch_text(objects.part(arg, 2, arg.len())) + " (could be " + previous + " or " + last + ")");
-    eprint(cat_usage(true, false));
+    eprint(help);
     return Err(129);
   }
   if (last == "") {
-    return Err(bad_switch(arg, 1, cat_usage(true, false), []));
+    return Err(bad_switch(arg, 1, help, []));
   }
   return Ok(last);
 }
@@ -868,7 +864,14 @@ function cat_file(argv: string[]): i32 {
     let eq = arg.index_of("=").unwrap_or(arg.len());
     let opt = objects.part(arg, 0, eq);
     if (opt.starts_with("--a") || opt.starts_with("--b") || opt.starts_with("--no-") && opt.len() > 5) {
-      opt = match (cat_long_option(opt, arg)) {
+      opt = match (resolve_long_option(
+        opt, arg, [
+          "--allow-unknown-type", "--no-allow-unknown-type", "--no-use-mailmap", "--no-mailmap",
+          "--batch", "--batch-check", "--batch-command", "--batch-all-objects", "--buffer", "--no-buffer",
+          "--no-follow-symlinks", "--no-unordered", "--no-path", "--no-filter",
+        ],
+        cat_usage(true, false),
+      )) {
         Ok(name) => name,
         Err(status) => { return status; },
       };
@@ -2202,6 +2205,28 @@ function ls_mode_compatible(previous: string, next: string): boolean {
   return false;
 }
 
+function ls_long_option(arg: string): Result[string, i32] {
+  let eq = arg.index_of("=").unwrap_or(arg.len());
+  let opt = objects.part(arg, 0, eq);
+  let names = [
+    "--long", "--name-only", "--name-status", "--object-only", "--full-name",
+    "--full-tree", "--format", "--abbrev",
+  ];
+  // Git also tries negated options for a prefix of "no-" without a value.
+  if (opt.starts_with("--no-") || eq == arg.len() && (opt == "--n" || opt == "--no")) {
+    names = ["--no-full-name", "--no-full-tree", "--no-abbrev"];
+    if (arg == "--no-") {
+      // Both the abbreviated and negated spelling match the final option.
+      names = names.append("--no-abbrev");
+    }
+  }
+  let name = match (resolve_long_option(opt, arg, names, LS_TREE_USAGE)) {
+    Ok(found) => found,
+    Err(status) => { return Err(status); },
+  };
+  return Ok(name + objects.part(arg, eq, arg.len()));
+}
+
 function ls_tree(argv: string[]): i32 {
   if (argv.len() == 1 && (argv[0] == "-h" || argv[0] == "--help-all")) {
     put_line(LS_TREE_USAGE);
@@ -2225,10 +2250,19 @@ function ls_tree(argv: string[]): i32 {
     arg += 1;
     if (flags && (x == "--" || x == "--end-of-options")) {
       flags = false;
-    } else if (flags && (x == "--help-all" || x == "--help" && arg > 1)) {
+      continue;
+    }
+    if (flags && (x == "--help-all" || x == "--help" && arg > 1)) {
       put_line(LS_TREE_USAGE);
       return 0;
-    } else if (flags && x.starts_with("-") && x.len() > 1 && !x.starts_with("--")) {
+    }
+    if (flags && x.starts_with("--")) {
+      x = match (ls_long_option(x)) {
+        Ok(name) => name,
+        Err(status) => { return status; },
+      };
+    }
+    if (flags && x.starts_with("-") && x.len() > 1 && !x.starts_with("--")) {
       for i in 1..x.len() {
         let c = x[i];
         if (c == b'h') {
