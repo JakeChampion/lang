@@ -12,6 +12,7 @@ import "std/array";
 import "std/crypto";
 import "std/deflate";
 import "std/hex";
+import "std/rand";
 import "std/string";
 
 pub struct Object { kind: string, body: u8[] }
@@ -282,14 +283,31 @@ pub function write_loose(objects: string, width: i32, kind: string, body: [u8]):
   if let Err(e) = create_dir_all(dir) {
     return Err("unable to create directory " + dir + ": " + e.message());
   }
-  let temp = dir + "/tmp_obj_" + part(name, 2, 14);
-  if let Err(e) = write_file_bytes(temp, encode(kind, body)) {
-    return Err("unable to write " + temp + ": " + e.message());
+  // Each writer finishes its own compressed stream before publishing it.
+  for _ in 0..64 {
+    let temp = dir + "/tmp_obj_" + hex.encode(rand.bytes(8));
+    let writer = match (open_writer_with(temp, 5)) {
+      Ok(w) => w,
+      Err(AlreadyExists(_)) => { continue; },
+      Err(e) => { return Err("unable to write " + temp + ": " + e.message()); },
+    };
+    let wrote = writer.write_bytes(encode(kind, body));
+    let closed = writer.close();
+    if let Err(e) = wrote {
+      remove_file(temp);
+      return Err("unable to write " + temp + ": " + e.message());
+    }
+    if let Err(e) = closed {
+      remove_file(temp);
+      return Err("unable to write " + temp + ": " + e.message());
+    }
+    if let Err(e) = rename(temp, path) {
+      remove_file(temp);
+      return Err("unable to write " + path + ": " + e.message());
+    }
+    return Ok(name);
   }
-  if let Err(e) = rename(temp, path) {
-    return Err("unable to write " + path + ": " + e.message());
-  }
-  return Ok(name);
+  return Err("unable to create temporary object in " + dir);
 }
 
 // ---- Trees ----
