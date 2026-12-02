@@ -418,7 +418,15 @@ It also supports mid-side stereo, intensity stereo, noise substitution, and temp
 Packet errors consume the decoder. The caller can create a new one from its retained configuration.
 `Decoder.reset` clears overlap and noise state while retaining transform storage.
 
-HE-AAC/SBR/PS and coupling-channel elements return `Unsupported`.
+HE-AAC/SBR/PS returns `Unsupported`.
+
+A coupling channel element adds its spectrum or its output to target channels.
+It couples before TNS, between TNS and the inverse transform, or after the inverse transform.
+The first target channel has unit gain. Each other gain list has a common gain or a gain for each band.
+After the inverse transform, each list has a common gain, and the element keeps its own overlap.
+The decoder holds the channels of a raw data block until the block ends, because a coupling element can come after its targets.
+A target that is not in the block, or two coupling elements with one tag in a block, returns `Header`.
+FFmpeg does not write coupling elements. `scripts/gen-aac-cce-vectors.py` puts them in FFmpeg-encoded 3.0 streams, and FFmpeg decodes the streams to give the reference PCM.
 A raw access unit can hold 960 samples per channel when its AudioSpecificConfig sets `frameLengthFlag`.
 The inverse transform of that frame is a 15-point DFT for each block, then radix-2 stages.
 FFmpeg decodes FFmpeg-encoded access units as 960-sample frames to give the reference PCM (`scripts/gen-aac-960-vectors.py`).
@@ -1181,7 +1189,7 @@ Each line names the issue that owns the work.
 
 - MPEG Layers I and II: decoder CPU performance ([#14689](https://github.com/JakeChampion/lang/issues/14689)).
 - MP3: damaged-stream synchronization and more tag formats. No issue owns this work.
-- AAC: HE-AAC/SBR/PS and coupling-channel elements ([#14517](https://github.com/JakeChampion/lang/issues/14517)).
+- AAC: HE-AAC/SBR/PS ([#14517](https://github.com/JakeChampion/lang/issues/14517)).
 - MP4/M4A: decode timeline gaps, composition offsets, 960-sample AAC frames, and further codecs ([#14518](https://github.com/JakeChampion/lang/issues/14518)).
 - ALAC: native ARM64 and Android measurements, and ARM64 Android qualification ([#14685](https://github.com/JakeChampion/lang/issues/14685)).
 - Encoders: AAC and Vorbis have no encoder. The MP3 encoder has no psychoacoustic model, short blocks, bit reservoir, or intensity stereo. The Opus encoder is partial, and further FLAC encoder work remains ([#14688](https://github.com/JakeChampion/lang/issues/14688)).

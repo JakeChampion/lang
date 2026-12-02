@@ -1,0 +1,76 @@
+import "std/audio/aac";
+import "std/audio/aac/config";
+import "std/audio/pcm";
+import "std/test";
+import "aac_cce_vectors";
+import "aac_check";
+import "aac_kernel_check" as ref;
+
+function reference(): test.TestOutcome {
+  for v in aac_cce_vectors.vectors() {
+    if let Err(message) = aac_check.reference(v) {
+      return test.fail(message);
+    }
+  }
+  return test.pass();
+}
+
+// A target outside the block and two coupling elements with one tag are header errors.
+function invalid(): test.TestOutcome {
+  for packed in aac_cce_vectors.invalid() {
+    let Ok(bytes) = ref.unpack(packed) else {
+      return test.fail("invalid reference");
+    };
+    if let Err(pcm.Header) = aac.decode(bytes, pcm.default_limits()) {} else {
+      return test.fail("an invalid coupling element decodes");
+    }
+  }
+  return test.pass();
+}
+
+function first_frame(own decoder: aac.Decoder, bytes: [u8]): Result[(aac.Decoder, f32[]), string] {
+  return match (decoder.decode_adts(bytes, 0, pcm.default_limits())) {
+    Ok((next, frame)) => Ok((next, frame.samples)),
+    Err(e) => Err(e.message()),
+  };
+}
+
+// A reset clears the overlap of a coupling element that couples after the inverse transform.
+function reset(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  for v in aac_cce_vectors.vectors() {
+    if (v.name == "independent") {
+      let Ok(bytes) = ref.unpack(v.bytes) else {
+        return test.fail("independent reference");
+      };
+      let Ok(decoded) = aac.decode(bytes, limits) else {
+        return test.fail("independent stream");
+      };
+      let Ok(header) = config.adts(bytes, 0, limits) else {
+        return test.fail("independent header");
+      };
+      let Ok(fresh) = aac.create(header.config, limits) else {
+        return test.fail("decoder");
+      };
+      let Ok((decoder, first)) = first_frame(fresh, bytes) else {
+        return test.fail("first frame");
+      };
+      if (first != decoded.samples.take(first.len())) {
+        return test.fail("first frame and stream differ");
+      }
+      let Ok((_, again)) = first_frame(decoder.reset(), bytes) else {
+        return test.fail("first frame after a reset");
+      };
+      return test.assert_true(again == first);
+    }
+  }
+  return test.fail("no independent vector");
+}
+
+function main(): i32 {
+  let runner = test.new("AAC-LC coupling channel elements");
+  runner = runner.it("coupling before TNS, between TNS and the transform, and after it, against FFmpeg", reference);
+  runner = runner.it("a target outside the block and a repeated coupling tag", invalid);
+  runner = runner.it("a reset clears the overlap of an independent coupling element", reset);
+  return runner.finish();
+}

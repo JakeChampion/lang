@@ -11,6 +11,7 @@
 aac 46
 aac_960 60
 aac_boundary 71
+aac_cce 60
 aac_crc 110
 aac_kernel 51
 aac_pce 110
