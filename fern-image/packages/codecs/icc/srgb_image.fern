@@ -34,9 +34,9 @@ pub function prepare(data: matrix_model.ForwardData, limits: matrix_trc_eval.Eva
   if (max_table_bytes < table_bytes()) {
     return Err(ImageError.Limit);
   }
-  let red: f64[] = [];
-  let green: f64[] = [];
-  let blue: f64[] = [];
+  let red = __alloc_f64(256);
+  let green = __alloc_f64(256);
+  let blue = __alloc_f64(256);
   for level in 0..256 {
     let input = level as f64 / 255.0;
     let out = match (matrix_trc_eval.evaluate(data, matrix_trc_eval.DeviceRGB { r: input, g: input, b: input }, limits, cancelled)) {
@@ -44,9 +44,9 @@ pub function prepare(data: matrix_model.ForwardData, limits: matrix_trc_eval.Eva
       Err(matrix_trc_eval.EvalError.Cancelled) => { return Err(ImageError.Cancelled); },
       Err(error) => { return Err(ImageError.Source(error)); },
     };
-    red = red.append(out.linear.r);
-    green = green.append(out.linear.g);
-    blue = blue.append(out.linear.b);
+    red = red.with(level, out.linear.r);
+    green = green.with(level, out.linear.g);
+    blue = blue.with(level, out.linear.b);
   }
   return Ok(Tables { matrix: data.matrix, red: red, green: green, blue: blue });
 }
