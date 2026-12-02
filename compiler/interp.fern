@@ -1202,7 +1202,10 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // `plain` is true for a function with no receiver whose name no builtin takes.
 // `moves` holds the last-use keys of each declaration (`checker.last_use_keys`).
 // `types` holds the parsed type spellings of the declarations.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[], types: TypeTable }
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[], types: TypeTable, ret_instances: RetInstance[][] }
+
+// The result type of a generic function for one list of bound type arguments.
+struct RetInstance { type_args: string[], ret: string }
 
 // The type spellings that the functions and the struct fields of a module
 // write, each parsed one time. `bound` has the result of bound_type_spelling for a frame that binds
@@ -1235,36 +1238,53 @@ function with_spelling(own acc: util.NameIndex, spelling: string): util.NameInde
   return util.grown(acc, spelling);
 }
 
-function var_spelling(st: ast.Stmt, own acc: util.NameIndex): util.NameIndex {
+// The type spellings of a module, and each call of a named function that
+// writes type arguments.
+struct Spellings { index: util.NameIndex, calls: GenericCall[] }
+
+struct GenericCall { name: string, type_args: string[] }
+
+function var_spelling(st: ast.Stmt, own acc: Spellings): Spellings {
   if let ast.StmtVar(v) = st {
-    return with_spelling(acc, v.type_name);
+    return Spellings { ...acc, index: with_spelling(acc.index, v.type_name) };
   }
   return acc;
 }
 
-function expr_spellings(e: ast.Expr, own acc: util.NameIndex): util.NameIndex {
+function expr_spellings(e: ast.Expr, own acc: Spellings): Spellings {
   if let ast.ExprLambda(lm) = e {
+    let index = acc.index;
     for p in lm.params {
-      acc = with_spelling(acc, p.type_name);
+      index = with_spelling(index, p.type_name);
     }
-    return with_spelling(acc, lm.ret_type);
+    return Spellings { ...acc, index: with_spelling(index, lm.ret_type) };
   }
   if let ast.ExprStructLit(sl) = e {
-    return with_spelling(with_spelling(acc, sl.type_name), sl.written);
+    return Spellings { ...acc, index: with_spelling(with_spelling(acc.index, sl.type_name), sl.written) };
   }
   if let ast.ExprCall(c) = e {
-    for t in c.type_args {
-      acc = with_spelling(acc, t);
+    if (c.type_args.len() == 0) {
+      return acc;
     }
+    let index = acc.index;
+    for t in c.type_args {
+      index = with_spelling(index, t);
+    }
+    let calls = acc.calls;
+    if let ast.ExprIdent(id) = c.callee {
+      calls = calls.append(GenericCall { name: id.name, type_args: c.type_args });
+    }
+    return Spellings { index: index, calls: calls };
   }
   return acc;
 }
 
-function func_spellings(fd: ast.FuncDecl, own acc: util.NameIndex): util.NameIndex {
+function func_spellings(fd: ast.FuncDecl, own acc: Spellings): Spellings {
+  let index = acc.index;
   for p in fd.params {
-    acc = with_spelling(acc, p.type_name);
+    index = with_spelling(index, p.type_name);
   }
-  acc = with_spelling(acc, fd.ret_type);
+  acc = Spellings { ...acc, index: with_spelling(index, fd.ret_type) };
   for st in fd.body {
     acc = astwalk.fold_stmt_nodes(st, acc, var_spelling, expr_spellings, astwalk.descend_all);
   }
@@ -1342,7 +1362,7 @@ function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.St
   let captures: string[][][] = [];
   let plain: boolean[] = [];
   let qualifiers = util.name_index([]);
-  let spellings = util.name_index([]);
+  let spellings = Spellings { index: util.name_index([]), calls: [] };
   for fd in decls {
     params = params.append(param_layout(fd));
     spellings = func_spellings(fd, spellings);
@@ -1369,13 +1389,63 @@ function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.St
     plain = plain.append(fd.receiver_type.len() == 0 && !builtin_takes_name(fd.name));
     moves = moves.append(if (moves.len() < keys.len()) { move_keys(fd.body, keys[moves.len()]) } else { interpheap.no_moves() });
   }
+  let index = spellings.index;
   for sd in structs {
     for field in sd.fields {
-      spellings = with_spelling(spellings, field.type_name);
+      index = with_spelling(index, field.type_name);
     }
   }
   let runtime_names = util.name_index(names);
-  return Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(spellings, runtime_names) };
+  let no_results: RetInstance[][] = [];
+  for fd in decls {
+    no_results = no_results.append([]);
+  }
+  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(index, runtime_names), ret_instances: no_results };
+  return Funcs { ...funcs, ret_instances: ret_instances_of(funcs, spellings.calls) };
+}
+
+// The result type of each generic call in `calls` whose type arguments are
+// closed. func_ret_type reads it and does no substitution.
+function ret_instances_of(funcs: Funcs, calls: GenericCall[]): RetInstance[][] {
+  let out = funcs.ret_instances;
+  for call in calls {
+    let at = declared_at(funcs, call.name);
+    if (at < 0 || call.type_args.len() != funcs.decls[at].all_type_params.len()) {
+      continue;
+    }
+    let targs: string[] = [];
+    for t in call.type_args {
+      let b = closed_bound_spelling(t, funcs);
+      if (b.len() == 0) {
+        break;
+      }
+      targs = targs.append(b);
+    }
+    if (targs.len() < call.type_args.len() || find_ret_instance(out[at], targs) >= 0) {
+      continue;
+    }
+    out = out.with(at, out[at].append(RetInstance { type_args: targs, ret: substituted_ret_type(funcs, funcs.decls[at], targs) }));
+  }
+  return out;
+}
+
+// The result of bound_type_spelling in a frame that binds no type name, or ""
+// when a part of `spelling` can name a constant.
+function closed_bound_spelling(spelling: string, funcs: Funcs): string {
+  if (closed_spelling(spelling, funcs)) {
+    return spelling;
+  }
+  let i = funcs.types.index.find(spelling);
+  return if (i >= 0) { funcs.types.bound[i] } else { "" };
+}
+
+function find_ret_instance(list: RetInstance[], targs: string[]): i32 {
+  for i in 0..list.len() {
+    if (parser.same_names(list[i].type_args, targs)) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 // The part of a function name before its first dot, or "" for a name with no
@@ -1622,6 +1692,14 @@ function func_ret_type(funcs: Funcs, name: string, targs: string[]): string {
   if (targs.len() == 0 || targs.len() != fd.all_type_params.len()) {
     return fd.ret_type;
   }
+  let known = find_ret_instance(funcs.ret_instances[at], targs);
+  if (known >= 0) {
+    return funcs.ret_instances[at][known].ret;
+  }
+  return substituted_ret_type(funcs, fd, targs);
+}
+
+function substituted_ret_type(funcs: Funcs, fd: ast.FuncDecl, targs: string[]): string {
   let concrete = targs;
   for i in 0..targs.len() {
     if (!parser.plain_type_spelling(targs[i])) {
