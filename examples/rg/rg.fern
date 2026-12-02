@@ -271,11 +271,22 @@ function bans_pattern_nul(o: flags.Options, terminators: u8[]): boolean {
   }
   let pat = o.patterns[0];
   if (!o.has(flags.FIXED)) {
+    let depth = 0;
     let i = 0;
     while (i < pat.len()) {
       if (pat[i] == 92) {  // Skip the escaped byte, including a literal pipe.
         i += 1;
-      } else if (pat[i] == 124) {
+      } else if (pat[i] == 91) {  // Classes can nest.
+        depth += 1;
+        if (i + 1 < pat.len() && pat[i + 1] == 94) {
+          i += 1;
+        }
+        if (i + 1 < pat.len() && pat[i + 1] == 93) {  // A leading ] is literal.
+          i += 1;
+        }
+      } else if (pat[i] == 93 && depth > 0) {
+        depth -= 1;
+      } else if (pat[i] == 124 && depth == 0) {
         return false;
       }
       i += 1;
