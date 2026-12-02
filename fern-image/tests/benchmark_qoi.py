@@ -88,6 +88,7 @@ def timing_summary(intervals, pixels, iterations):
     count = len(ordered)
     return dict(trials=count, p50_batch_ns=ordered[(count - 1) // 2],
                 p95_batch_ns=ordered[(95 * count + 99) // 100 - 1],
+                p99_batch_ns=ordered[(99 * count + 99) // 100 - 1],
                 resolution_limited_trials=ordered.count(0),
                 pixels_per_second=(pixels * iterations * count * 1_000_000_000 / sum(ordered)
                                    if ordered[0] > 0 else None))
