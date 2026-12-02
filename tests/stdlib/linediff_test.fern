@@ -24,6 +24,24 @@ function myers(): linediff.Options {
   return linediff.defaults();
 }
 
+function test_empty_side(): test.TestOutcome {
+  let empty = linediff.lines_of([]);
+  let text = linediff.lines_of("first\nlast".bytes());
+  for algorithm in [linediff.MYERS, linediff.PATIENCE, linediff.HISTOGRAM] {
+    let opts = linediff.Options { ...linediff.defaults(), algorithm: algorithm };
+    let add = linediff.diff(empty, text, opts);
+    let del = linediff.diff(text, empty, opts);
+    if (linediff.diff(empty, empty, opts).len() != 0 || add.len() != 1 || del.len() != 1) {
+      return test.fail("unexpected edit count");
+    }
+    if (add[0].i1 != 0 || add[0].i2 != 0 || add[0].del != 0 || add[0].ins != 2
+      || del[0].i1 != 0 || del[0].i2 != 0 || del[0].del != 2 || del[0].ins != 0) {
+      return test.fail("whole-file edit range");
+    }
+  }
+  return test.assert_true(true);
+}
+
 function test_lines(): test.TestOutcome {
   let l = linediff.lines_of("one\ntwo\nlast".bytes());
   if (l.count() != 3) {
@@ -263,6 +281,7 @@ function test_merge_levels(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/linediff");
   r = r.it("lines", test_lines);
+  r = r.it("empty sides and whole-file edits", test_empty_side);
   r = r.it("script", test_script);
   r = r.it("function line", test_function_line);
   r = r.it("function line with a form feed", test_function_line_space);

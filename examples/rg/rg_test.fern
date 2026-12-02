@@ -239,7 +239,7 @@ function run_with(o: flags.Options, re: matcher.Matcher, text: string, src: sear
   if (e != "") {
     buf_push(h, e + "|");
   }
-  let out = buf_take(h);
+  let out = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
   buf_free(h);
   if (first.matched) {
     return out + "0";
@@ -448,6 +448,9 @@ function test_trim_and_max_columns(): test.TestOutcome {
     run(["-M", "7", "--max-columns-preview", "--color", "always", "foo", "a"], "ab foo foo foo\n"),
     run(["-M", "4", "-r", "XY", "foo", "a"], "foo foo\n"),
     run(["-M", "0", "foo", "a"], "foo bar\n"),
+    run(["--crlf", "-M2", "--max-columns-preview", "x", "a"], "x\r\nx\nx"),
+    run(["-M1", "x", "a"], "x\nx"),
+    run(["-M1", "--max-columns-preview", "x", "a"], "éx\n🇯🇵x\n👩\u{200D}🔧x\n"),
   ];
   return test.assert_eq_array(got, [
     "1:alpha foo beta\n2:foo\n0",
@@ -457,6 +460,9 @@ function test_trim_and_max_columns(): test.TestOutcome {
     "ab \x1b[0m\x1b[1m\x1b[31mfoo\x1b[0m  [... 2 more matches]\n0",
     "[Omitted long line with 2 matches]\n0",
     "foo bar\n0",
+    "x [... omitted end of long line]\r\nx\nx\r\n0",
+    "[Omitted long matching line]\nx\n0",
+    "é [... omitted end of long line]\n🇯🇵 [... omitted end of long line]\n👩\u{200D}🔧 [... omitted end of long line]\n0",
   ]);
 }
 
@@ -516,6 +522,7 @@ function test_multiline(): test.TestOutcome {
 }
 
 function test_line_terminators(): test.TestOutcome {
+  let raw = unsafe { string_from_bytes_unchecked([255u8, 9u8, 120u8]) };
   let got = [
     run(["foo$", "a"], "one\r\ntwo foo\r\n"),
     run(["--crlf", "foo$", "a"], "one\r\ntwo foo\r\n"),
@@ -525,6 +532,11 @@ function test_line_terminators(): test.TestOutcome {
     run_from(["--null-data", "-c", "foo", "a"], "one\x00two foo\x00", TEXT_SOURCE),
     run(["--null-data", "--crlf", "-c", "foo", "a"], "two foo\r\n"),
     run(["--crlf", "--color", "always", "x?", "a"], "\n"),
+    run(["--crlf", "x", "a"], "x\r"),
+    run(["--crlf", "-o", "x", "a"], "xx\n"),
+    run(["--crlf", "-o", "-r", "y\n", "x", "a"], "x\n"),
+    run(["--column", "x", "a"], raw),
+    run(["-r", "!", "x", "a"], raw),
   ];
   return test.assert_eq_array(got, [
     "1",
@@ -535,6 +547,11 @@ function test_line_terminators(): test.TestOutcome {
     "1\x000",
     "1\r\n0",
     "\r\n0",
+    "x\r\r\n0",
+    "x\r\nx\r\n0",
+    "y\n0",
+    "1:3:" + raw + "\n0",
+    unsafe { string_from_bytes_unchecked([255u8, 9u8, 33u8, 10u8, 48u8]) },
   ]);
 }
 
