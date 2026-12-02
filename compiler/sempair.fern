@@ -2204,7 +2204,7 @@ function union_members(funcs: ssasem.Func[]): util.NameIndex {
         continue;
       }
       for v in e.variants {
-        let key = ssasem.type_key(typeinfo.TypeStruct { name: v.name, args: [] });
+        let key = ssasem.type_key(typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] }));
         if (!out.has(key)) {
           out = out.added(key);
         }

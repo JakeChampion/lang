@@ -2356,7 +2356,7 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
 // In a union layout the member box is the payload of its variant.
 function try_payloads(s: State, whole: typeinfo.Type, name: string, layout: i32): Option[Payloads] {
   if (layout == semrecords.layout_member()) {
-    return Some(Payloads { types: [typeinfo.TypeStruct { name: name, args: [] }], unit: false });
+    return Some(Payloads { types: [typeinfo.TypeStruct(typeinfo.TypeStruct { name: name, args: [] })], unit: false });
   }
   return arm_payloads(s, whole, name, layout);
 }
