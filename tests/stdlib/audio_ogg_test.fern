@@ -311,16 +311,24 @@ function multiplexed_budget(): test.TestOutcome {
   }
   let pending = [255, 510, 510, 255, 0];
   let packets = [a, b, c.append(99u8)];
-  let Ok(state) = ogg.decoder(limits) else { return test.fail("decoder creation"); };
+  let Ok(state) = ogg.decoder(limits) else {
+    return test.fail("decoder creation");
+  };
   for i in 0..pages.len() {
-    let Ok((next, used, event)) = state.feed(pages[i]) else { return test.fail("page " + i.to_string()); };
+    let Ok((next, used, event)) = state.feed(pages[i]) else {
+      return test.fail("page " + i.to_string());
+    };
     state = next;
-    let Some(page) = event else { return test.fail("missing page"); };
+    let Some(page) = event else {
+      return test.fail("missing page");
+    };
     if (used != pages[i].len() || state.pending_bytes != pending[i]) {
       return test.fail("pending byte count on page " + i.to_string());
     }
     if (i < 2) {
-      if (page.packets.len() != 0) { return test.fail("incomplete packet emitted"); }
+      if (page.packets.len() != 0) {
+        return test.fail("incomplete packet emitted");
+      }
     } else if (page.packets.len() != 1 || page.packets[0].bytes != packets[i - 2]) {
       return test.fail("completed packet on page " + i.to_string());
     }
