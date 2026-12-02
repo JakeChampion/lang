@@ -182,7 +182,7 @@ function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, 
       blocks = blocks.append(block);
     }
   }
-  let values = f.values.append(typeinfo.TypeBool { tag: 0 }).append(f.values[phi]);
+  let values = f.values.append(typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })).append(f.values[phi]);
   let source = f.source_positions;
   if (source.entry.line != 0) {
     while (source.values.len() < values.len()) {

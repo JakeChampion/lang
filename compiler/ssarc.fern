@@ -3087,7 +3087,7 @@ function view_release(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Fu
   r = emit(r, ir.op_call_direct("__fern_str_view_free", 1));
   r = emit(r, ir.op_drop());
   r = emit(r, ir.op_else());
-  r = drop_value_inline(r, 0, typeinfo.TypeArray { elem: typeinfo.array_elem(t), view: false }, 1, f);
+  r = drop_value_inline(r, 0, typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.array_elem(t), view: false }), 1, f);
   return emit(r, ir.op_end());
 }
 
@@ -3765,7 +3765,7 @@ function emit_all(own r: irtables.LowerState, ops: ir.Op[]): irtables.LowerState
 }
 
 function i64_array(): typeinfo.Type {
-  return typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false };
+  return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false });
 }
 
 function bin32(kind: string): ir.Op {
@@ -4018,8 +4018,8 @@ function send_array(own r: irtables.LowerState, elem: typeinfo.Type, f: ssasem.F
 function send_map(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   let kt: typeinfo.Type = ssasem.map_key(t);
   let vt: typeinfo.Type = ssasem.map_value(t);
-  let keys_t: typeinfo.Type = typeinfo.TypeArray { elem: kt, view: false };
-  let vals_t: typeinfo.Type = typeinfo.TypeArray { elem: vt, view: false };
+  let keys_t: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: kt, view: false });
+  let vals_t: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: vt, view: false });
   let out: i32 = 2;
   let key: i32 = 3;
   let val: i32 = 4;
@@ -5583,7 +5583,7 @@ function immediate_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIn
 }
 
 function dyn_test(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
-  let at = semrecords.find_enum(f.enums, typeinfo.TypeUnion { name: ins.str, args: [] });
+  let at = semrecords.find_enum(f.enums, typeinfo.TypeUnion(typeinfo.TypeUnion { name: ins.str, args: [] }));
   if (at < 0) {
     return emit(r, ir.op_variant_is(ins.str));
   }

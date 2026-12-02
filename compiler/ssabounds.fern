@@ -1953,7 +1953,7 @@ pub function word_loads(f: ssasem.Func, contracts: ssasem.Contract[], view_words
       let w: Word = match (word_of(f, defs, ins)) { Some(word) => word, None => { insts = insts.append(ins); continue; } };
       parts = word_parts(defs, ins.args, w, parts);
       let v = values.len();
-      let i32_t: typeinfo.Type = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false };
+      let i32_t: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
       insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: w.off, str: "", counted: false });
       if (w.x < 0) {
         insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: w.off, str: "", counted: false });
@@ -1988,8 +1988,8 @@ pub function word_loads(f: ssasem.Func, contracts: ssasem.Contract[], view_words
 struct Load { insts: ssa.SInst[], values: typeinfo.Type[] }
 
 function load_word(own l: Load, t: typeinfo.Type, w: Word, first: i32, result: i32, view_words: string[], swaps: string[]): Load {
-  let wide: typeinfo.Type = typeinfo.TypeI32 { width: if (w.bytes == 8) { 64 } else { 32 }, unsigned: false, is_char: false, polymorphic: false };
-  let addr_t: typeinfo.Type = typeinfo.TypeI32 { width: typeinfo.width_ptr(), unsigned: true, is_char: false, polymorphic: false };
+  let wide: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: if (w.bytes == 8) { 64 } else { 32 }, unsigned: false, is_char: false, polymorphic: false });
+  let addr_t: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: typeinfo.width_ptr(), unsigned: true, is_char: false, polymorphic: false });
   let insts = l.insts;
   let values = l.values;
   let v = values.len();
@@ -2048,7 +2048,7 @@ function text_data(own l: Load, t: typeinfo.Type, arr: i32, addr_t: typeinfo.Typ
   if (ssasem.is_view(t)) {
     s = values.len();
     insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.str_as(), result: s, args: [arr], imm: 0, str: "", counted: false });
-    values = values.append(typeinfo.TypeString { tag: 0 });
+    values = values.append(typeinfo.TypeString(typeinfo.TypeString { tag: 0 }));
   }
   insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: values.len(), args: [s], imm: 0, str: "__raw_data", counted: false });
   return Load { insts: insts, values: values.append(addr_t) };
@@ -2409,8 +2409,8 @@ function constant_through_cast(defs: ssa.SInst[], v: i32): i64 {
 // The store of a fused run: the address of the element `index` of the
 // array `first`, the word in the order of memory, and the store.
 function store_word(own l: Load, s: FusedStore, swaps: string[]): Load {
-  let addr_t: typeinfo.Type = typeinfo.TypeI32 { width: typeinfo.width_ptr(), unsigned: true, is_char: false, polymorphic: false };
-  let wide: typeinfo.Type = typeinfo.TypeI32 { width: if (s.w.bytes == 8) { 64 } else { 32 }, unsigned: false, is_char: false, polymorphic: false };
+  let addr_t: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: typeinfo.width_ptr(), unsigned: true, is_char: false, polymorphic: false });
+  let wide: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: if (s.w.bytes == 8) { 64 } else { 32 }, unsigned: false, is_char: false, polymorphic: false });
   let insts = l.insts;
   let values = l.values;
   let v = values.len();

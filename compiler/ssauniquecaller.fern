@@ -325,7 +325,7 @@ function same_fields(a: semrecords.Field[], b: semrecords.Field[]): boolean {
 }
 
 function member_parameter(row: ssaprepare.Emitted, v: semrecords.Variant): boolean {
-  let t: typeinfo.Type = typeinfo.TypeStruct { name: v.name, args: [] };
+  let t: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] });
   if (!record_parameter(row, t)) {
     return false;
   }

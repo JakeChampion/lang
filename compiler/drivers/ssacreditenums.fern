@@ -16,7 +16,7 @@ function require(ok: boolean, code: i32): void {
 }
 
 function i32_type(): typeinfo.Type {
-  return typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false };
+  return typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
 }
 
 function count(rows: semrecords.Enum[], name: string): i32 {
@@ -30,7 +30,7 @@ function count(rows: semrecords.Enum[], name: string): i32 {
 }
 
 function box(rows: semrecords.Enum[], name: string, arg: typeinfo.Type): void {
-  let ty = typeinfo.TypeUnion { name: name, args: [] };
+  let ty = typeinfo.TypeUnion(typeinfo.TypeUnion { name: name, args: [] });
   let at = semrecords.find_enum(rows, ty);
   require(at >= 0, 201);
   let e = rows[at];
@@ -47,7 +47,7 @@ function application(target: string): void {
   require(sub.physical_origins.producers.len() == 2 && sub.physical_enums.len() == 2, 206);
   let app = sub.physical_origins.producers[0];
   require(app.enums.len() == 2 && count(sub.physical_origins.producers[1].enums, "Box__i32") == 0 && count(sub.physical_origins.producers[1].enums, "Box__string") == 0, 207);
-  let args: typeinfo.Type[] = [i32_type(), typeinfo.TypeString { tag: 0 }];
+  let args: typeinfo.Type[] = [i32_type(), typeinfo.TypeString(typeinfo.TypeString { tag: 0 })];
   let names = ["Box__i32", "Box__string"];
   let i = 0;
   for arg in args {
@@ -60,18 +60,18 @@ function application(target: string): void {
   let other = semlower.driven(parser.parse_module(lexer.tokenize("enum Box__i32 { Full(i64), Empty } function read(x: Box__i32): Box__i32 { return x; }")), target).sub;
   require(count(other.physical_enums, "Box__i32") == 1, 209);
   box(app.enums, "Box__i32", i32_type());
-  box(sub.physical_enums, "Box__string", typeinfo.TypeString { tag: 0 });
+  box(sub.physical_enums, "Box__string", typeinfo.TypeString(typeinfo.TypeString { tag: 0 }));
 }
 
 function members(target: string): void {
   let source = "struct Left { n: i32 } struct Right { text: string } type Choice = Left | Right; function read(x: Choice): Choice { return x; }";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
-  let at = semrecords.find_enum(sub.physical_enums, typeinfo.TypeUnion { name: "Choice", args: [] });
+  let at = semrecords.find_enum(sub.physical_enums, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Choice", args: [] }));
   require(at >= 0 && count(sub.physical_enums, "Choice") == 1, 210);
   let e = sub.physical_enums[at];
   require(e.layout == semrecords.layout_member() && e.variants.len() == 2, 211);
   require(e.variants[0].name == "Left" && e.variants[0].fields[0].name == "n" && semtypes.equal(e.variants[0].fields[0].ty, i32_type()), 212);
-  require(e.variants[1].name == "Right" && e.variants[1].fields[0].name == "text" && semtypes.equal(e.variants[1].fields[0].ty, typeinfo.TypeString { tag: 0 }), 213);
+  require(e.variants[1].name == "Right" && e.variants[1].fields[0].name == "text" && semtypes.equal(e.variants[1].fields[0].ty, typeinfo.TypeString(typeinfo.TypeString { tag: 0 })), 213);
   require(semrecords.verify(sub.physical_records, sub.physical_enums) == "", 214);
 }
 
@@ -87,7 +87,7 @@ function runtime(target: string): void {
   for origin in collection.rows {
     require(origin.producer == 0 && count(collection.producers[origin.producer].enums, "Box") == 1, 217);
   }
-  let at = semrecords.find_enum(m.enums, typeinfo.TypeUnion { name: "Box", args: [] });
+  let at = semrecords.find_enum(m.enums, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Box", args: [] }));
   require(at >= 0 && m.enums[at].layout == semrecords.layout_variant(), 218);
   require(semtypes.equal(m.enums[at].variants[0].fields[0].ty, i32_type()), 219);
   require(ircore.lowered_digest(irtables.lowered_results(lowered.bodies)) == ircore.lowered_digest(irtables.lowered_results(semlower.runtime_bodies(source))), 220);
