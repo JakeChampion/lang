@@ -1454,6 +1454,43 @@ function show_bisect(r: refs.Repo, p: RevParse, terms: string[], excludes: RefEx
   return p;
 }
 
+// Git keeps a relative common directory relative to the worktree root.
+// Explicit formats resolve symlinks and are relative to the caller's cwd.
+function show_repo_dir(r: refs.Repo, option: string, format: string): i32 {
+  let name = r.shown;
+  if (option == "--git-common-dir") {
+    if let Some(common) = env("GIT_COMMON_DIR") {
+      name = common;
+    } else if (r.common != r.dir) {
+      name = canon.canonicalize(r.common, canon.existing(), false).unwrap_or(r.common);
+    } else if (r.prefix != "" && r.dir == r.top + "/.git") {
+      name = ".git";
+    }
+  }
+  let from_root = r.prefix != "" && !name.starts_with("/");
+  if (format == "" && option != "--absolute-git-dir") {
+    if (from_root) {
+      put(relative_to(name.bytes(), r.prefix).append(b'\n'));
+    } else {
+      put_line(name);
+    }
+    return 0;
+  }
+  let physical = if (from_root) { r.top + "/" + name } else { name };
+  let Ok(dir) = canon.canonicalize(physical, canon.all_but_last(), false) else {
+    return fatal("could not resolve Git directory: " + physical);
+  };
+  if (format == "relative" && option != "--absolute-git-dir") {
+    let Ok(cwd) = canon.current_dir() else {
+      return fatal("could not get current working directory");
+    };
+    put(relative_to(dir.bytes(), cwd).append(b'\n'));
+  } else {
+    put_line(dir);
+  }
+  return 0;
+}
+
 // Git can use an explicit worktree, the discovered checkout, or no worktree.
 function rev_worktree(r: refs.Repo): Result[string, string] {
   let explicit = env("GIT_WORK_TREE");
@@ -1566,6 +1603,7 @@ function rev_parse(argv: string[]): i32 {
   let options = true;
   let as_is = 0;
   let excludes = no_exclusions();
+  let path_format = "";
   let i = start;
   while (i < argv.len()) {
     let x = argv[i];
@@ -1682,13 +1720,18 @@ function rev_parse(argv: string[]): i32 {
         i += 1;
       } else if (x == "--local-env-vars") {
         show_local_env();
-      } else if (x == "--absolute-git-dir") {
-        let Ok(dir) = canon.canonicalize(r.dir, canon.existing(), false) else {
-          return fatal("could not resolve Git directory: " + r.dir);
-        };
-        put_line(dir);
-      } else if (x == "--git-dir") {
-        put_line(r.shown);
+      } else if (x == "--path-format") {
+        return fatal("--path-format requires an argument");
+      } else if (x.starts_with("--path-format=")) {
+        path_format = objects.part(x, "--path-format=".len(), x.len());
+        if (path_format != "relative" && path_format != "absolute") {
+          return fatal("unknown argument to --path-format: " + path_format);
+        }
+      } else if (x == "--git-dir" || x == "--absolute-git-dir" || x == "--git-common-dir") {
+        let code = show_repo_dir(r, x, path_format);
+        if (code != 0) {
+          return code;
+        }
       } else if (x == "--is-shallow-repository") {
         let shallow = p.store.shallow_info();
         if (shallow.error != "") {
