@@ -1,14 +1,15 @@
-
-
-
-
 import "core/int";
 import "std/string";
+
 struct VInt { v: i32 }
+
 struct VArr { v: i32[] }
-type Value = VInt | VArr;
+
+enum Value { VInt(VInt), VArr(VArr) }
+
 struct Box { tag: Value, data: i32[] }
+
 function main(): i32 {
-    let b: Box = Box { tag: VArr { v: [9, 9] }, data: [1, 2, 3] };
-    return (b.data.len() - 3) + __rc_underflow_count();
+  let b: Box = Box { tag: VArr(VArr { v: [9, 9] }), data: [1, 2, 3] };
+  return b.data.len() - 3 + __rc_underflow_count();
 }
