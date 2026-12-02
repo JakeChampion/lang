@@ -29,6 +29,18 @@ def measure(command, expected_frames, pcm_bytes):
     return metrics
 
 
+def timing_summary(trials, audio_seconds):
+    """Nearest-rank times for a full playback, and aggregate audio seconds per second."""
+    times = sorted(row["wall_ns"] for row in trials)
+    if times[0] < 0:
+        raise ValueError("negative playback interval")
+    count = len(times)
+    return {"p50_playback_ns": times[(count - 1) // 2],
+            "p95_playback_ns": times[(95 * count + 99) // 100 - 1],
+            "audio_seconds_per_wall_second": (audio_seconds * count * 1_000_000_000 / sum(times)
+                                if times[0] > 0 else None)}
+
+
 def qualify_pcm(name, actual, golden):
     if len(actual) != len(golden):
         raise ValueError(f"incomplete PCM capture for {name}")
@@ -85,8 +97,10 @@ def main():
         parser.error("--trials must be positive")
     compiler = args.compiler.resolve()
     target = targets[platform.machine()]
-    report = {"target": target, "compiler_sha256": hashlib.sha256(compiler.read_bytes()).hexdigest(),
+    report = {"target": target, "host": platform.platform(), "compiler_sha256": hashlib.sha256(compiler.read_bytes()).hexdigest(),
               "reference": "Xiph libvorbisfile 1.3.7" if args.reference else None, "fixtures": {}}
+    if args.reference:
+        report["reference_executable_sha256"] = hashlib.sha256(args.reference.read_bytes()).hexdigest()
     with tempfile.TemporaryDirectory() as directory:
         exe = Path(directory) / "decode"
         stream = Path(directory) / "fixture.ogg"
@@ -129,11 +143,14 @@ def main():
                         if results is references and metrics["checksum"] != reference_checksum:
                             raise ValueError(f"timed reference PCM differs from verified playback for {name}")
                         results.append(metrics)
-                entry = {"sha256": hashlib.sha256(stream.read_bytes()).hexdigest(), "trials": trials,
+                audio_seconds = sum(frames / rate for rate, _, frames in links)
+                entry = {"audio_seconds": audio_seconds, "timing": timing_summary(trials, audio_seconds),
+                         "sha256": hashlib.sha256(stream.read_bytes()).hexdigest(), "trials": trials,
                          "verified_samples": len(golden) // 4, "max_pcm_error": maximum}
                 if args.reference:
                     entry["reference_mode"] = mode
                     entry["reference_trials"] = references
+                    entry["reference_timing"] = timing_summary(references, audio_seconds)
                     entry["reference_matches_frozen_bits"] = captured == golden
                     entry["reference_max_pcm_error"] = reference_error
                 report["fixtures"][name] = entry
