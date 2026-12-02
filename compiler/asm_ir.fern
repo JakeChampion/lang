@@ -373,18 +373,36 @@ function san_shadow_bytes(s: asmcore.EmitState): i64 {
   return if (san_redzone_on(s)) { s.heap_limit / 8i64 } else { 0i64 };
 }
 
-// Under -sanitize a raw load first checks the shadow byte of the address `at`.
-// The check keeps each register and the flags.
-function san_read(s: asmcore.EmitState, at: string): asmcore.EmitState {
+// Under -sanitize a raw load or store first checks the shadow byte of the
+// address `at`. The check keeps each register and the flags.
+function san_probe(s: asmcore.EmitState, probe: string, at: string): asmcore.EmitState {
   if (!san_redzone_on(s)) {
     return s;
   }
-  return s.write("    pushq %rax\n    leaq " + at + ", %rax\n    call __fern_san_rd\n    popq %rax\n");
+  return s.write("    pushq %rax\n    leaq " + at + ", %rax\n    call __fern_san_" + probe + "\n    popq %rax\n");
+}
+
+function san_read(s: asmcore.EmitState, at: string): asmcore.EmitState {
+  return san_probe(s, "rd", at);
+}
+
+function san_write(s: asmcore.EmitState, at: string): asmcore.EmitState {
+  return san_probe(s, "wr", at);
+}
+
+// The shadow check `probe`: %rax is an address in a released block, or the
+// check returns. `abort` names the report.
+function san_probe_body(probe: string, abort: string): string {
+  let ret = ".Lsan_" + probe + "_ret";
+  let o = "__fern_san_" + probe + ":\n    pushfq\n    cmpq __fern_san_hi(%rip), %rax\n    jae " + ret + "\n    subq __fern_san_lo(%rip), %rax\n    jb " + ret + "\n";
+  o = o + "    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    cmpb $0, (%rax)\n    jne __fern_san_abort_" + abort + "\n";
+  return o + ret + ":\n    popfq\n    ret\n";
 }
 
 // __fern_san_shadow_set: %rdi is the base of a block, %rsi its words and %dl
 // the byte to write into their shadow. A block outside the arena has no shadow.
-// __fern_san_rd: %rax is an address. A load from a released block reports.
+// __fern_san_rd and __fern_san_wr: %rax is an address. A load from a released
+// block or a store to it reports.
 function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .section .bss\n    .align 8\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
   s = s.write("__fern_san_shadow_set:\n    pushq %rax\n    pushq %rcx\n    movq %rdi, %rax\n");
@@ -392,9 +410,7 @@ function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    movq %rsi, %rcx\n    testq %rcx, %rcx\n    jz .Lsan_set_ret\n");
   s = s.write(".Lsan_set_loop:\n    movb %dl, (%rax)\n    addq $1, %rax\n    subq $1, %rcx\n    jnz .Lsan_set_loop\n");
   s = s.write(".Lsan_set_ret:\n    popq %rcx\n    popq %rax\n    ret\n");
-  s = s.write("__fern_san_rd:\n    pushfq\n    cmpq __fern_san_hi(%rip), %rax\n    jae .Lsan_rd_ret\n    subq __fern_san_lo(%rip), %rax\n    jb .Lsan_rd_ret\n");
-  s = s.write("    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    cmpb $0, (%rax)\n    jne __fern_san_abort_raf\n");
-  s = s.write(".Lsan_rd_ret:\n    popfq\n    ret\n");
+  s = s.write(san_probe_body("rd", "raf") + san_probe_body("wr", "waf"));
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
 }
 
@@ -10395,6 +10411,9 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   if (k >= ssa.ARR_AT && imm.is_imm[ins.args[1]]) {
     return ssa_mem_at(ins, reg_of, imm.value[ins.args[1]] as i32, a, d, s);
   }
+  if (k == ssa.ST_AT) {
+    s = san_write(s, ssa_mem(a, ins.imm, false));
+  }
   if (k == ssa.ST_AT && imm.is_imm[ins.args[1]]) {
     return ssa_mov_im(s, ssa_elem_bits(ins.str), imm.value[ins.args[1]], a, ins.imm);
   }
@@ -11969,6 +11988,8 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   let d = ssa_dst(reg_of, ins.result);
   if (k == ssa.LD_IDX || k == ssa.LD_SUM) {
     s = san_read(s, at);
+  } else if (k == ssa.ST_IDX || k == ssa.ST_BYTE) {
+    s = san_write(s, at);
   }
   if (k == ssa.LD_IDX) {
     s = s.write("    movq " + at + ", " + d + "\n");

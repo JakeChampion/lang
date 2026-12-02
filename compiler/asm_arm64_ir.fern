@@ -3626,6 +3626,9 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   if (k >= ssa.ARR_AT && imm.is_imm[ins.args[1]]) {
     return ssa_mem_at(ins, reg_of, imm.value[ins.args[1]] as i32, a, d, s);
   }
+  if (k == ssa.ST_AT) {
+    s = san_write(s, a, "", 0, ins.imm as i64);
+  }
   let b = ssa_src(reg_of, ins.args[1], "x5");
   if (k == ssa.ST_AT && imm.is_imm[ins.args[1]]) {
     // The one immediate that a store takes is zero (ssa.imm_operands).
@@ -4932,24 +4935,26 @@ function ssa_view_off(fr: SsaFrame, v: i32): i32 {
   return fr.compact - 8 * (first + 3) - fr.nsave;
 }
 
-// The shadow check of an LD_IDX or LD_SUM with its base in `a`.
-function san_raw_read(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, a: string, s: asmcore.EmitState): asmcore.EmitState {
+// The shadow check of an LD_IDX, LD_SUM, ST_IDX or ST_BYTE with its base in `a`.
+function san_raw_probe(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, a: string, s: asmcore.EmitState): asmcore.EmitState {
   let k = ins.kind_tag;
+  let probe = if (k == ssa.LD_IDX || k == ssa.LD_SUM) { "rd" } else { "wr" };
+  let word = k == ssa.LD_IDX || k == ssa.ST_IDX;
   if (imm.is_imm[ins.args[1]]) {
     let offset = imm.value[ins.args[1]];
-    if (k == ssa.LD_IDX) {
+    if (word) {
       offset *= 8i64;
     }
-    return san_read(s, a, "", 0, offset);
+    return san_probe(s, probe, a, "", 0, offset);
   }
   let b = ssa_src(reg_of, ins.args[1], "x5");
-  if (k == ssa.LD_IDX) {
-    return san_read(s, a, b, 3, 0i64);
+  if (word) {
+    return san_probe(s, probe, a, b, 3, 0i64);
   }
   if (ins.ir_kind == ssa.SUM_SCALED) {
-    return san_read(s, a, b, if (ssa_elem_bytes(ins.str) == 2) { 1 } else { 2 }, 0i64);
+    return san_probe(s, probe, a, b, if (ssa_elem_bytes(ins.str) == 2) { 1 } else { 2 }, 0i64);
   }
-  return san_read(s, a, b, 0, ins.imm as i64);
+  return san_probe(s, probe, a, b, 0, ins.imm as i64);
 }
 
 function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.EmitState): asmcore.EmitState {
@@ -4970,9 +4975,7 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     }
   }
   let d = ssa_dst(reg_of, ins.result);
-  if (k == ssa.LD_IDX || k == ssa.LD_SUM) {
-    s = san_raw_read(ins, reg_of, imm, a, s);
-  }
+  s = san_raw_probe(ins, reg_of, imm, a, s);
   if (k == ssa.LD_IDX) {
     if (ins.str == "array_word" && ssa_fhome(reg_of, ins.result) != "") {
       d = ssa_fhome(reg_of, ins.result);
@@ -9100,10 +9103,18 @@ function san_shadow_fill(name: string, byte: string): string {
   return o + done + ":\n";
 }
 
-// Under -sanitize a raw load first checks the shadow byte of its address:
-// `base` plus `index` shifted left by `shift`, plus `disp`. The check keeps
-// each register and the flags.
+// Under -sanitize a raw load or store first checks the shadow byte of its
+// address: `base` plus `index` shifted left by `shift`, plus `disp`. The check
+// keeps each register and the flags.
 function san_read(s: asmcore.EmitState, base: string, index: string, shift: i32, disp: i64): asmcore.EmitState {
+  return san_probe(s, "rd", base, index, shift, disp);
+}
+
+function san_write(s: asmcore.EmitState, base: string, index: string, shift: i32, disp: i64): asmcore.EmitState {
+  return san_probe(s, "wr", base, index, shift, disp);
+}
+
+function san_probe(s: asmcore.EmitState, probe: string, base: string, index: string, shift: i32, disp: i64): asmcore.EmitState {
   if (!san_redzone_on(s)) {
     return s;
   }
@@ -9116,19 +9127,27 @@ function san_read(s: asmcore.EmitState, base: string, index: string, shift: i32,
   if (disp != 0i64) {
     s = s.write(mov_imm64("x17", disp) + "    add x16, x16, x17\n");
   }
-  return s.write("    bl __fern_san_rd\n    ldr x30, [sp, #16]\n    ldp x16, x17, [sp], #32\n");
+  return s.write("    bl __fern_san_" + probe + "\n    ldr x30, [sp, #16]\n    ldp x16, x17, [sp], #32\n");
 }
 
-// __fern_san_rd: x16 is an address. A load from a released block reports.
-// It keeps each register but x16 and x17, and the flags.
+// The shadow check `probe`: x16 is an address in a released block, or the
+// check returns. `abort` names the report.
+function san_probe_body(probe: string, abort: string): string {
+  let ret = ".Lsan_" + probe + "_ret";
+  let o = "__fern_san_" + probe + ":\n    mrs x17, nzcv\n    str x17, [sp, #-16]!\n";
+  o = o + quar_addr("x17", "__fern_san_hi") + "    ldr x17, [x17]\n    cmp x16, x17\n    b.hs " + ret + "\n";
+  o = o + quar_addr("x17", "__fern_san_lo") + "    ldr x17, [x17]\n    subs x16, x16, x17\n    b.lo " + ret + "\n";
+  o = o + quar_addr("x17", "__fern_san_shadow") + "    ldr x17, [x17]\n    lsr x16, x16, #3\n    ldrb w17, [x17, x16]\n";
+  o = o + "    cbz w17, " + ret + "\n    b __fern_san_abort_" + abort + "\n";
+  return o + ret + ":\n    ldr x17, [sp], #16\n    msr nzcv, x17\n    ret\n";
+}
+
+// __fern_san_rd and __fern_san_wr: x16 is an address. A load from a released
+// block or a store to it reports. Each keeps each register but x16 and x17,
+// and the flags.
 function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .bss\n    .align 3\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
-  s = s.write("__fern_san_rd:\n    mrs x17, nzcv\n    str x17, [sp, #-16]!\n");
-  s = s.write(quar_addr("x17", "__fern_san_hi") + "    ldr x17, [x17]\n    cmp x16, x17\n    b.hs .Lsan_rd_ret\n");
-  s = s.write(quar_addr("x17", "__fern_san_lo") + "    ldr x17, [x17]\n    subs x16, x16, x17\n    b.lo .Lsan_rd_ret\n");
-  s = s.write(quar_addr("x17", "__fern_san_shadow") + "    ldr x17, [x17]\n    lsr x16, x16, #3\n    ldrb w17, [x17, x16]\n");
-  s = s.write("    cbz w17, .Lsan_rd_ret\n    b __fern_san_abort_raf\n");
-  s = s.write(".Lsan_rd_ret:\n    ldr x17, [sp], #16\n    msr nzcv, x17\n    ret\n");
+  s = s.write(san_probe_body("rd", "raf") + san_probe_body("wr", "waf"));
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
 }
 
