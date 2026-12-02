@@ -12,9 +12,9 @@ import (
 
 const crossModuleVariantTokens = `pub struct TokA { x: i32 }
 pub struct TokB { y: i32 }
-pub type Tok = TokA | TokB;
-pub function make_a(): Tok { return TokA { x: 5 }; }
-pub function make_b(): Tok { return TokB { y: 17 }; }
+pub enum Tok { TokA(TokA), TokB(TokB) }
+pub function make_a(): Tok { return TokA(TokA { x: 5 }); }
+pub function make_b(): Tok { return TokB(TokB { y: 17 }); }
 `
 
 const crossModuleVariantMain = `

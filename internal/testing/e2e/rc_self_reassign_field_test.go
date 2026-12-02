@@ -131,9 +131,9 @@ func TestWASMSelfReassignFieldBounded(t *testing.T) {
 
 const unionThreadedParamSrc = `struct Leaf { v: i32[] }
 struct Wrap { operand: Ex, n: i32 }
-type Ex = Leaf | Wrap;
+enum Ex { Leaf(Leaf), Wrap(Wrap) }
 
-function mkwrap(operand: Ex, n: i32): Ex { return Wrap { operand: operand, n: n }; }
+function mkwrap(operand: Ex, n: i32): Ex { return Wrap(Wrap { operand: operand, n: n }); }
 
 function post(base: Ex): Ex {
     base = mkwrap(base, 1);
@@ -141,7 +141,7 @@ function post(base: Ex): Ex {
 }
 
 function build(seed: i32): Ex {
-    let l: Ex = Leaf { v: [seed, seed + 1, seed + 2] };
+    let l: Ex = Leaf(Leaf { v: [seed, seed + 1, seed + 2] });
     return post(l);
 }
 

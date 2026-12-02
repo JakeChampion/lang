@@ -48,7 +48,7 @@ function main(): i32 {
 
 		{"dl-collect-stmt-shape", `struct SVar { x: i32 }
 struct SDefer { action: Stm, on_error: i32 }
-type Stm = SVar | SDefer;
+enum Stm { SVar(SVar), SDefer(SDefer) }
 struct Acc { stmts: Stm[], actions: Stm[], flags: i32[] }
 function collect(st: Stm, actions: Stm[], flags: i32[]): Acc {
 	match (st) {
@@ -73,9 +73,9 @@ function collect_list(stmts: Stm[], actions: Stm[], flags: i32[]): Acc {
 }
 function main(): i32 {
 	let prog: Stm[] = [];
-	prog = prog.append(SVar { x: 1 });
-	prog = prog.append(SDefer { action: SVar { x: 2 }, on_error: 1 });
-	prog = prog.append(SDefer { action: SVar { x: 3 }, on_error: 0 });
+	prog = prog.append(SVar(SVar { x: 1 }));
+	prog = prog.append(SDefer(SDefer { action: SVar(SVar { x: 2 }), on_error: 1 }));
+	prog = prog.append(SDefer(SDefer { action: SVar(SVar { x: 3 }), on_error: 0 }));
 	let r: Acc = collect_list(prog, [], []);
 	return r.actions.len() * 10 + r.flags.len();
 }`, 2*10 + 2},

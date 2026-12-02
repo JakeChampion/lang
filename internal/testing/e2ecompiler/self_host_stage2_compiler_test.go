@@ -51,7 +51,7 @@ func TestSelfHostStage2Compiler(t *testing.T) {
 		{"array_index", "function main(): i32 { let a: i32[] = [10, 20, 30]; return a[2]; }", 30},
 		{"struct_field", "function main(): i32 { let p: P = P { x: 3, y: 4 }; return p.x + p.y; } struct P { x: i32, y: i32 }", 7},
 		{"method_reads_fields", "struct Pt { x: i32, y: i32 } function (p: Pt) sum(): i32 { return p.x + p.y; } function main(): i32 { let p: Pt = Pt { x: 30, y: 12 }; return p.sum(); }", 42},
-		{"union_match", "struct A { v: i32 } struct B { v: i32 } type U = A | B; function f(u: U): i32 { match (u) { A(a) => { return a.v; }, B(b) => { return b.v + 100; } } return 0 - 1; } function main(): i32 { let u: U = B { v: 5 }; return f(u); }", 105},
+		{"union_match", "struct A { v: i32 } struct B { v: i32 } enum U { A(A), B(B) } function f(u: U): i32 { match (u) { A(a) => { return a.v; }, B(b) => { return b.v + 100; } } return 0 - 1; } function main(): i32 { let u: U = B(B { v: 5 }); return f(u); }", 105},
 		{"string_concat", "function main(): i32 { let s: string = \"ab\"; let t: string = s + \"cd\"; return t.len(); }", 4},
 		{"string_slice", "function main(): i32 { let s: string = \"abcde\"; return slice_unchecked(s, 1, 4).len(); }", 3},
 		{"and_or", "function main(): i32 { let x: i32 = 3; if (x > 1 && x < 5) { return 1; } return 0; }", 1},
@@ -60,7 +60,7 @@ func TestSelfHostStage2Compiler(t *testing.T) {
 		{"for_in", "function main(): i32 { let a: i32[] = [1, 2, 3, 4]; let s: i32 = 0; for x in a { s = s + x; } return s; }", 10},
 		{"struct_param", "struct Pt { x: i32, y: i32 } function dist(p: Pt): i32 { return p.x + p.y; } function main(): i32 { let p: Pt = Pt { x: 15, y: 27 }; return dist(p); }", 42},
 		{"array_of_structs", "struct C { n: i32 } function main(): i32 { let arr: C[] = []; arr = arr.append(C { n: 5 }); arr = arr.append(C { n: 9 }); return arr[1].n; }", 9},
-		{"nested_match", "type T = A | B; struct A { v: i32 } struct B { v: i32 } function k(t: T): i32 { match (t) { A(a) => { match (a.v) { _ => { return a.v * 2; } } }, B(b) => { return b.v; } } return 0; } function main(): i32 { let t: T = A { v: 21 }; return k(t); }", 42},
+		{"nested_match", "enum T { A(A), B(B) } struct A { v: i32 } struct B { v: i32 } function k(t: T): i32 { match (t) { A(a) => { match (a.v) { _ => { return a.v * 2; } } }, B(b) => { return b.v; } } return 0; } function main(): i32 { let t: T = A(A { v: 21 }); return k(t); }", 42},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
