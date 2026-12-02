@@ -52,6 +52,19 @@ A loop can carry a record to a return. That record is fresh when each value
 that reaches it through phis is a construction. A zero is also permitted:
 it fills a join on a path where the value is not used.
 
+The split of reads (`seminline.split_constructions`) makes more records
+fresh. A loop can carry a record of scalars from a parameter or a call to a
+return. When the phis have no other use than reads of fields, the return
+builds the record again from its fields (`seminline.rebuilt_returns`). The
+split reads a field of a parameter or of a call result where that value is
+made. Thus the phis carry only the fields, and the loop makes no box
+(#18588).
+
+The failure arm of `?` returns the tested value itself
+(`ssasem.rebuilt_variants`). After a splice that value is a join of
+constructions, so the arm builds its variant again
+(`seminline.rewrapped_returns`).
+
 A part is a scalar or a reference that is not a
 view and has no finalizer. A value with a view or a finalizer stays a box.
 A reference part is a string, an array, a record or an enum

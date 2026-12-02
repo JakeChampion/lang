@@ -8,6 +8,7 @@ import "./typeinfo";
 import "./semtypes";
 import "./semrecords";
 import "./sempair";
+import "./semscalarreturn";
 import "./semdead";
 import "./ownership";
 import "./ssabytes";
@@ -2628,7 +2629,9 @@ function part(built: ssa.SInst, read: ssa.SInst): Part {
 
 struct Head { block: i32, ins: ssa.SInst, of: i32, read: ssa.SInst }
 
-struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], kept: boolean[], chained: boolean[] }
+// `leaves` are reads of a scalar field off a value that reaches a phi and is not
+// a construction. Each goes just after the definition of that value.
+struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], leaves: Head[], kept: boolean[], chained: boolean[] }
 
 function value_type(e: Edits, v: i32): typeinfo.Type {
   return e.added[v - e.base];
@@ -2657,9 +2660,11 @@ function split_constructions(f0: ssasem.Func, modes: i32[]): Rewrite {
   let changed = true;
   let rewritten = false;
   while (changed && round < 8) {
-    let split = split_round(f, modes);
+    let wrapped = rewrapped_returns(f);
+    let built = rebuilt_returns(wrapped.f);
+    let split = split_round(built.f, modes);
     let swept = drop_unread(split.f);
-    changed = split.changed || swept.changed;
+    changed = wrapped.changed || built.changed || split.changed || swept.changed;
     f = swept.f;
     rewritten = rewritten || changed;
     round += 1;
@@ -2673,6 +2678,317 @@ function split_constructions(f0: ssasem.Func, modes: i32[]): Rewrite {
   return Rewrite { f: f, changed: rewritten };
 }
 
+// `ssasem.rebuilt_variants` returns the tested value itself where an arm builds
+// it again, as the failure arm of `?` does. After a splice that value is a join
+// of constructions, and the return keeps each of them whole. Such a return
+// builds the variant of its arm again, so that the join is only read apart.
+function rewrapped_returns(f: ssasem.Func): Rewrite {
+  let g = f.graph;
+  let defs = defs_of(g);
+  let sites: Site[] = [];
+  let arms: string[] = [];
+  for bi in 0..g.blocks.len() {
+    let b = g.blocks[bi];
+    if (b.term.kind_tag == ssa.TERM_RET) {
+      let arm = excluded_arm(f, defs, b);
+      if (arm != "") {
+        sites = sites.append(Site { block: bi, at: -1, arg: 0, v: b.term.value });
+        arms = arms.append(arm);
+      }
+    }
+  }
+  let kept: Site[] = [];
+  let names: string[] = [];
+  for i in 0..sites.len() {
+    if (only_read(g, defs, sites, ssa.copy_root(defs.insts, sites[i].v))) {
+      kept = kept.append(sites[i]);
+      names = names.append(arms[i]);
+    }
+  }
+  if (kept.len() == 0) {
+    return Rewrite { f: f, changed: false };
+  }
+  let out = f;
+  let blocks = g.blocks;
+  for i in 0..kept.len() {
+    let b = blocks[kept[i].block];
+    let r = rebuilt_variant(out, b.insts, kept[i].v, names[i]);
+    out = r.f;
+    blocks = blocks.with(kept[i].block, ssa.SBlock { ...b, insts: r.insts, term: ssa.STerm { ...b.term, value: r.value } });
+  }
+  return Rewrite { f: ssasem.Func { ...out, graph: ssa.SFunc { ...out.graph, blocks: blocks, nvals: out.values.len() } }, changed: true };
+}
+
+// The variant that block `b` returns when its one predecessor tests the other
+// variant of a two-variant enum and branches to `b` when the test fails. Empty
+// unless the returned value is a join that builds the tested variant.
+function excluded_arm(f: ssasem.Func, defs: Defs, b: ssa.SBlock): string {
+  let v = ssa.copy_root(defs.insts, b.term.value);
+  if (v < 0 || v >= f.values.len() || def_inst(defs, v).kind_tag != ssa.PHI || b.preds.len() != 1) {
+    return "";
+  }
+  let at = semrecords.find_enum(f.enums, f.values[v]);
+  if (at < 0 || f.enums[at].variants.len() != 2 || f.enums[at].layout == semrecords.layout_member()) {
+    return "";
+  }
+  let test = ssa.no_inst();
+  for p in f.graph.blocks {
+    if (p.id == b.preds[0] && p.term.kind_tag == ssa.TERM_BRIF && p.term.f == b.id && p.term.t != b.id) {
+      test = def_inst(defs, p.term.cond);
+    }
+  }
+  if (test.kind_tag != ssasem.variant_is() || test.args.len() != 1 || ssa.copy_root(defs.insts, test.args[0]) != v) {
+    return "";
+  }
+  let builds_tested = false;
+  for s in semscalarreturn.phi_sources(defs.insts, v) {
+    let d = ssa.copy_source(defs.insts, s);
+    if (d.kind_tag == ssasem.variant_new() && d.str == test.str) {
+      builds_tested = true;
+    }
+  }
+  if (!builds_tested) {
+    return "";
+  }
+  for variant in f.enums[at].variants {
+    if (variant.name != test.str) {
+      return variant.name;
+    }
+  }
+  return "";
+}
+
+function rebuilt_variant(f0: ssasem.Func, insts0: ssa.SInst[], v: i32, name: string): Rebuilt {
+  let insts = insts0;
+  let f = f0;
+  let ty = f.values[v];
+  let e = f.enums[semrecords.find_enum(f.enums, ty)];
+  let fields = e.variants[semrecords.find_variant(e, name)].fields;
+  let args: i32[] = [];
+  for j in 0..fields.len() {
+    let r = f.values.len();
+    f = ssasem.Func { ...f, values: f.values.append(fields[j].ty) };
+    insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_get(), result: r, args: [v], imm: j, str: name, counted: false });
+    args = args.append(r);
+  }
+  let n = f.values.len();
+  f = ssasem.Func { ...f, values: f.values.append(ty) };
+  insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_new(), result: n, args: args, imm: 0, str: name, counted: false });
+  return Rebuilt { f: f, insts: insts, value: n };
+}
+
+// A site is a use of a carried record by a construction that a return gives:
+// argument `arg` of instruction `at` of block `block`, or the return of
+// `block` when `at` is -1.
+struct Site { block: i32, at: i32, arg: i32, v: i32 }
+
+// A loop that carries a record of scalars to a return keeps a box for each
+// iteration. Each return builds the record again from its fields instead.
+// Then the phis carry only the fields, and the result can take the record
+// apart.
+function rebuilt_returns(f: ssasem.Func): Rewrite {
+  let g = f.graph;
+  let defs = defs_of(g);
+  let at = def_positions(g);
+  let sites: Site[] = [];
+  let seen = __alloc_bool(g.nvals);
+  for bi in 0..g.blocks.len() {
+    let t = g.blocks[bi].term;
+    if (t.kind_tag == ssa.TERM_RET && t.value >= 0 && t.value < g.nvals) {
+      if (carried_record(f, defs, t.value)) {
+        sites = sites.append(Site { block: bi, at: -1, arg: 0, v: t.value });
+      } else {
+        let w = returned_sites(f, defs, at, t.value, sites, seen, 0);
+        sites = w.0;
+        seen = w.1;
+      }
+    }
+  }
+  if (sites.len() == 0) {
+    return Rewrite { f: f, changed: false };
+  }
+  let kept: Site[] = [];
+  for site in sites {
+    if (only_read(g, defs, sites, site.v)) {
+      kept = kept.append(site);
+    }
+  }
+  if (kept.len() == 0) {
+    return Rewrite { f: f, changed: false };
+  }
+  return Rewrite { f: rebuilt_at(f, kept), changed: true };
+}
+
+// The position of the instruction that defines each value, as its index in
+// its block.
+function def_positions(g: ssa.SFunc): i32[] {
+  let out = __alloc_i32(g.nvals);
+  for b in g.blocks {
+    for k in 0..b.insts.len() {
+      let r = b.insts[k].result;
+      if (r >= 0 && r < g.nvals) {
+        out = out.with(r, k);
+      }
+    }
+  }
+  return out;
+}
+
+function returned_sites(f: ssasem.Func, defs: Defs, at: i32[], v: i32, own sites: Site[], own seen: boolean[], depth: i32): (Site[], boolean[]) {
+  let x = ssa.copy_root(defs.insts, v);
+  if (x < 0 || x >= seen.len() || seen[x] || depth > 16) {
+    return (sites, seen);
+  }
+  seen = seen.with(x, true);
+  let d = def_inst(defs, x);
+  if (d.kind_tag == ssa.PHI) {
+    for a in d.args {
+      let w = returned_sites(f, defs, at, a, sites, seen, depth + 1);
+      sites = w.0;
+      seen = w.1;
+    }
+    return (sites, seen);
+  }
+  if (!builds(d.kind_tag) || ssasem.update_base(d) >= 0) {
+    return (sites, seen);
+  }
+  for j in 0..d.args.len() {
+    if (carried_record(f, defs, d.args[j])) {
+      sites = sites.append(Site { block: defs.blocks[x], at: at[x], arg: j, v: ssa.copy_root(defs.insts, d.args[j]) });
+    } else {
+      let w = returned_sites(f, defs, at, d.args[j], sites, seen, depth + 1);
+      sites = w.0;
+      seen = w.1;
+    }
+  }
+  return (sites, seen);
+}
+
+// A phi of a record of scalars that a loop or a join carries: at least one
+// value that reaches it is a construction, and each other value is a zero or
+// a value that is read where it is made.
+function carried_record(f: ssasem.Func, defs: Defs, v: i32): boolean {
+  let x = ssa.copy_root(defs.insts, v);
+  if (x < 0 || x >= f.values.len() || def_inst(defs, x).kind_tag != ssa.PHI || !scalar_record(f, f.values[x])) {
+    return false;
+  }
+  let built = false;
+  for s in semscalarreturn.phi_sources(defs.insts, x) {
+    let d = ssa.copy_source(defs.insts, s);
+    if (d.kind_tag == ssasem.record_new()) {
+      built = true;
+    } else if (d.kind_tag != ssasem.zero() && (d.result < 0 || defs.blocks[d.result] < 0)) {
+      return false;
+    }
+  }
+  return built;
+}
+
+// Each phi that leads to `v`, and each construction that reaches it, is read
+// apart or carried to another such phi. The only other uses are the sites. An
+// update that reuses the box of such a value is a use of the whole value.
+function only_read(g: ssa.SFunc, defs: Defs, sites: Site[], v: i32): boolean {
+  let web = __alloc_bool(g.nvals).with(v, true);
+  let wave: i32[] = [v];
+  while (wave.len() > 0) {
+    let next: i32[] = [];
+    for x in wave {
+      let d = def_inst(defs, x);
+      if (d.kind_tag == ssa.PHI) {
+        for a in d.args {
+          let r = ssa.copy_root(defs.insts, a);
+          if (r >= 0 && r < g.nvals && !web[r]) {
+            web = web.with(r, true);
+            next = next.append(r);
+          }
+        }
+      }
+    }
+    wave = next;
+  }
+  for bi in 0..g.blocks.len() {
+    let b = g.blocks[bi];
+    for k in 0..b.insts.len() {
+      let ins = b.insts[k];
+      if (marked(web, ssasem.update_base(ins))) {
+        return false;
+      }
+      for j in 0..ins.args.len() {
+        let a = ins.args[j];
+        if (a >= 0 && a < g.nvals && web[a] && !sempair.reads_apart(ins.kind_tag) && !(ins.kind_tag == ssa.PHI && marked(web, ins.result)) && !is_site(sites, bi, k, j, a)) {
+          return false;
+        }
+      }
+    }
+    let t = b.term;
+    if (marked(web, t.cond) || marked(web, t.value) && !is_site(sites, bi, -1, 0, t.value)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function is_site(sites: Site[], block: i32, at: i32, arg: i32, v: i32): boolean {
+  for s in sites {
+    if (s.block == block && s.at == at && s.arg == arg && s.v == v) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function rebuilt_at(f0: ssasem.Func, sites: Site[]): ssasem.Func {
+  let f = f0;
+  let g = f.graph;
+  let blocks: ssa.SBlock[] = [];
+  for bi in 0..g.blocks.len() {
+    let b = g.blocks[bi];
+    let insts: ssa.SInst[] = [];
+    for k in 0..b.insts.len() {
+      let ins = b.insts[k];
+      for s in sites {
+        if (s.block == bi && s.at == k) {
+          let r = rebuilt_record(f, insts, s.v);
+          f = r.f;
+          insts = r.insts;
+          ins = ssa.SInst { ...ins, args: ins.args.with(s.arg, r.value) };
+        }
+      }
+      insts = insts.append(ins);
+    }
+    let t = b.term;
+    for s in sites {
+      if (s.block == bi && s.at == -1) {
+        let r = rebuilt_record(f, insts, s.v);
+        f = r.f;
+        insts = r.insts;
+        t = ssa.STerm { ...t, value: r.value };
+      }
+    }
+    blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: t });
+  }
+  return ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: f.values.len() } };
+}
+
+struct Rebuilt { f: ssasem.Func, insts: ssa.SInst[], value: i32 }
+
+function rebuilt_record(f0: ssasem.Func, own insts: ssa.SInst[], v: i32): Rebuilt {
+  let f = f0;
+  let ty = f.values[v];
+  let fields = f.records.list[semrecords.find(f.records, ty)].fields;
+  let args: i32[] = [];
+  for j in 0..fields.len() {
+    let r = f.values.len();
+    f = ssasem.Func { ...f, values: f.values.append(fields[j].ty) };
+    insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: r, args: [v], imm: j, str: fields[j].name, counted: false });
+    args = args.append(r);
+  }
+  let n = f.values.len();
+  f = ssasem.Func { ...f, values: f.values.append(ty) };
+  insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_new(), result: n, args: args, imm: 0, str: "", counted: false });
+  return Rebuilt { f: f, insts: insts, value: n };
+}
+
 function split_round(f: ssasem.Func, modes: i32[]): Rewrite {
   let defs = defs_of(f.graph);
   let swap: i32[] = [];
@@ -2680,7 +2996,7 @@ function split_round(f: ssasem.Func, modes: i32[]): Rewrite {
     swap = swap.append(-1);
   }
   let chained = chained_rebuilds(f, defs, modes);
-  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], heads: [], kept: kept_values(f.graph), chained: chained };
+  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], heads: [], leaves: [], kept: kept_values(f.graph), chained: chained };
   let any = false;
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -2804,7 +3120,7 @@ function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i3
     return (part(d, read).ok, phis);
   }
   if (d.kind_tag != ssa.PHI || util.index_of_i32(phis, x) >= 0) {
-    return (d.kind_tag == ssa.PHI || d.kind_tag == ssasem.zero(), phis);
+    return (d.kind_tag == ssa.PHI || d.kind_tag == ssasem.zero() || depth > 0 && readable_leaf(f, e, read, x), phis);
   }
   let seen = phis.append(x);
   for a in d.args {
@@ -2815,6 +3131,12 @@ function resolvable(f: ssasem.Func, e: Edits, read: ssa.SInst, v: i32, depth: i3
     }
   }
   return (true, seen);
+}
+
+// A scalar field of a value that is not a construction is read where the value
+// is made, so that a phi of such values splits too.
+function readable_leaf(f: ssasem.Func, e: Edits, read: ssa.SInst, x: i32): boolean {
+  return x < e.base && e.defs.blocks[x] >= 0 && def_inst(e.defs, x).result == x && scalar_field(read, f.values[read.result]);
 }
 
 function blocked(f: ssasem.Func, e: Edits, read: ssa.SInst, x: i32): boolean {
@@ -2842,6 +3164,9 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
   if (made >= 0) {
     return Walk { ...w, value: made };
   }
+  if (d.kind_tag != ssa.PHI) {
+    return leaf_read(w, x, d, read, ty);
+  }
   let e0 = w.e;
   let d0 = e0.defs;
   let nv = e0.base + e0.added.len();
@@ -2861,7 +3186,24 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
   return Walk { ...cur, e: Edits { ...e1, defs: Defs { ...d1, insts: d1.insts.with(nv, ins) }, heads: e1.heads.append(Head { block: pb, ins: ins, of: x, read: read }) }, value: nv };
 }
 
+function leaf_read(own w: Walk, x: i32, d: ssa.SInst, read: ssa.SInst, ty: typeinfo.Type): Walk {
+  let e0 = w.e;
+  let d0 = e0.defs;
+  let nv = e0.base + e0.added.len();
+  let ins = ssa.SInst { ...read, result: nv, args: [x] };
+  let e1 = Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(d0.blocks[x]) }, added: e0.added.append(ty) };
+  if (d.kind_tag == ssasem.param()) {
+    return Walk { ...w, e: Edits { ...e1, entry: e1.entry.append(ins), leaves: e1.leaves.append(Head { block: -1, ins: ins, of: x, read: read }) }, value: nv };
+  }
+  return Walk { ...w, e: Edits { ...e1, leaves: e1.leaves.append(Head { block: d0.blocks[x], ins: ins, of: x, read: read }) }, value: nv };
+}
+
 function made_part(e: Edits, x: i32, read: ssa.SInst, ty: typeinfo.Type): i32 {
+  for h in e.leaves {
+    if (h.of == x && h.read.kind_tag == read.kind_tag && h.read.imm == read.imm && h.read.str == read.str && semtypes.equal(value_type(e, h.ins.result), ty)) {
+      return h.ins.result;
+    }
+  }
   for h in e.heads {
     if (h.of == x && h.read.kind_tag == read.kind_tag && h.read.imm == read.imm && h.read.str == read.str && semtypes.equal(value_type(e, h.ins.result), ty)) {
       return h.ins.result;
@@ -2945,7 +3287,7 @@ function applied(f: ssasem.Func, e: Edits): ssasem.Func {
     if (bi == g.entry) {
       entry = e.entry;
     }
-    insts = util.append_all(insts, block_insts(b, entry, e.swap));
+    insts = util.append_all(insts, block_insts(b, bi, entry, e.leaves, e.swap));
     let t = b.term;
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: ssa.STerm { ...t, cond: ssasem.swapped(e.swap, t.cond), value: ssasem.swapped(e.swap, t.value) } });
   }
@@ -2953,7 +3295,7 @@ function applied(f: ssasem.Func, e: Edits): ssasem.Func {
   return ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks, nvals: values.len() }, values: values };
 }
 
-function block_insts(b: ssa.SBlock, entry: ssa.SInst[], swap: i32[]): ssa.SInst[] {
+function block_insts(b: ssa.SBlock, bi: i32, entry: ssa.SInst[], leaves: Head[], swap: i32[]): ssa.SInst[] {
   let insts: ssa.SInst[] = [];
   let placed = entry.len() == 0;
   for ins in b.insts {
@@ -2965,6 +3307,11 @@ function block_insts(b: ssa.SBlock, entry: ssa.SInst[], swap: i32[]): ssa.SInst[
       insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ssasem.swapped(swap, ins.result)], imm: 0, str: "", counted: false });
     } else {
       insts = insts.append(ssasem.swapped_inst(swap, ins));
+    }
+    for h in leaves {
+      if (h.block == bi && h.of == ins.result) {
+        insts = insts.append(ssasem.swapped_inst(swap, h.ins));
+      }
     }
   }
   if (!placed) {
