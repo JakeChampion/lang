@@ -16,6 +16,12 @@ Ogg FLAC and encoder LPC analysis remain outside this module.
 `decode_frame_into` consumes a reusable output buffer. Only the first `frames * format.channels` entries contain output.
 Frame decode checks frame checksums, but cannot check the MD5 of the complete stream.
 
+`workspace` makes empty subframe storage for repeated frame decode.
+`decode_frame_with` consumes and returns this workspace on every call.
+The storage grows to the largest frame that it decodes, then frame decode allocates nothing.
+An error can replace the storage with empty storage.
+`decode` and `decode_frame_into` use one workspace for each call.
+
 `decode` checks the total sample count when STREAMINFO declares one.
 Limits apply before sample allocation. They also bound streams with an unknown sample count.
 
@@ -37,6 +43,21 @@ pub struct Frame { format: pcm.Format, frames: i32, bytes_read: i32, number: u64
 struct Bits { at: i32, bit: i32, bad: boolean }
 
 struct FrameHeader { bits: Bits, frames: i32, assignment: i32, number: u64, variable: boolean }
+
+// The subframes of one frame, channel `c` at `c * frames`, and the predictor coefficients.
+pub opaque struct Workspace { samples: i64[], coeff: i64[] }
+
+pub function workspace(): Workspace {
+  return Workspace { samples: [], coeff: [] };
+}
+
+// Storage for at least `n` values. Each decode writes a value before it reads it.
+function grown(own values: i64[], n: i32): i64[] {
+  if (values.len() >= n) {
+    return values;
+  }
+  return __alloc_i64(n);
+}
 
 // fern-lint: allow cyclomatic-complexity
 // One check per field of the stream header and its metadata blocks.
@@ -257,7 +278,7 @@ function fits(value: i64, bits: i32): boolean {
 
 // fern-lint: allow cyclomatic-complexity
 // One branch per partition form: escaped and Rice coded.
-function residuals(input: [u8], own b: Bits, own samples: i64[], order: i32): Result[(Bits, i64[]), pcm.AudioError] {
+function residuals(input: [u8], own b: Bits, own samples: i64[], base: i32, count: i32, order: i32): Result[(Bits, i64[]), pcm.AudioError] {
   let (b1, method) = read(input, b, 2);
   let (b2, partition) = read(input, b1, 4);
   b = b2;
@@ -266,11 +287,11 @@ function residuals(input: [u8], own b: Bits, own samples: i64[], order: i32): Re
   }
   let partitions = 1 << partition as i32;
   let width = if (method == 0u64) { 4 } else { 5 };
-  if (samples.len() % partitions != 0 || samples.len() / partitions < order) {
+  if (count % partitions != 0 || count / partitions < order) {
     return Err(pcm.Header);
   }
-  let per = samples.len() / partitions;
-  let at = order;
+  let per = count / partitions;
+  let at = base + order;
   for p in 0..partitions {
     let (next, param) = read(input, b, width);
     b = next;
@@ -307,7 +328,8 @@ function residuals(input: [u8], own b: Bits, own samples: i64[], order: i32): Re
 
 // fern-lint: allow cyclomatic-complexity
 // One arm per subframe type and predictor order.
-function subframe(input: [u8], own b: Bits, count: i32, bits: i32): Result[(Bits, i64[]), pcm.AudioError] {
+// Writes `count` samples at `base` in `work.samples`.
+function subframe(input: [u8], own b: Bits, count: i32, bits: i32, own work: Workspace, base: i32): Result[(Bits, Workspace), pcm.AudioError] {
   let (b1, tag) = read(input, b, 8);
   b = b1;
   if ((tag & 128u64) != 0u64) {
@@ -324,10 +346,7 @@ function subframe(input: [u8], own b: Bits, count: i32, bits: i32): Result[(Bits
   if (depth < 1 || depth > 33 || b.bad) {
     return Err(pcm.Header);
   }
-  let samples: i64[] = [];
-  for _ in 0..count {
-    samples = samples.append(0i64);
-  }
+  let Workspace { samples, coeff } = work;
   if (kind == 0 || kind == 1) {
     let value = 0i64;
     for i in 0..count {
@@ -336,7 +355,7 @@ function subframe(input: [u8], own b: Bits, count: i32, bits: i32): Result[(Bits
         b = next;
         value = v;
       }
-      samples = samples.with(i, value);
+      samples = samples.with(base + i, value);
     }
   } else {
     let lpc = kind >= 32;
@@ -350,9 +369,9 @@ function subframe(input: [u8], own b: Bits, count: i32, bits: i32): Result[(Bits
     for i in 0..order {
       let (next, v) = signed(input, b, depth);
       b = next;
-      samples = samples.with(i, v);
+      samples = samples.with(base + i, v);
     }
-    let coeff: i64[] = [];
+    coeff = grown(coeff, 32);
     let shift = 0;
     if (lpc) {
       let (next, precision) = read(input, b, 4);
@@ -362,29 +381,20 @@ function subframe(input: [u8], own b: Bits, count: i32, bits: i32): Result[(Bits
         return Err(pcm.Header);
       }
       shift = sh as i32;
-      for _ in 0..order {
+      for j in 0..order {
         let (n, c) = signed(input, b, precision as i32 + 1);
         b = n;
-        coeff = coeff.append(c);
+        coeff = coeff.with(j, c);
       }
     } else {
-      if (order == 1) {
-        coeff = [1i64];
-      }
-      if (order == 2) {
-        coeff = [2i64, -1i64];
-      }
-      if (order == 3) {
-        coeff = [3i64, -3i64, 1i64];
-      }
-      if (order == 4) {
-        coeff = [4i64, -6i64, 4i64, -1i64];
+      for j in 0..order {
+        coeff = coeff.with(j, fixed_coefficient(order, j));
       }
     }
-    let (next, values) = residuals(input, b, samples, order)?;
+    let (next, values) = residuals(input, b, samples, base, count, order)?;
     b = next;
     samples = values;
-    for i in order..count {
+    for i in base + order..base + count {
       let prediction = 0i64;
       for j in 0..order {
         prediction += coeff[j] * samples[i - j - 1];
@@ -403,30 +413,51 @@ function subframe(input: [u8], own b: Bits, count: i32, bits: i32): Result[(Bits
     return Err(pcm.Truncated);
   }
   if (wasted > 0) {
-    for i in 0..count {
+    for i in base..base + count {
       samples = samples.with(i, samples[i] << wasted as i64);
     }
   }
-  return Ok((b, samples));
+  return Ok((b, Workspace { samples: samples, coeff: coeff }));
+}
+
+// Coefficient `j` of the fixed predictor of `order`: C(order, j + 1), negative for an odd `j`.
+function fixed_coefficient(order: i32, j: i32): i64 {
+  let c = 1i64;
+  for k in 0..j + 1 {
+    c = c * ((order - k) as i64) / ((k + 1) as i64);
+  }
+  return if (j % 2 == 0) { c } else { -c };
+}
+
+pub function decode_frame_into(input: [u8], at: i32, stream: Header, own output: i32[], limits: pcm.Limits): Result[Frame, pcm.AudioError] {
+  let (_, result) = decode_frame_with(input, at, stream, output, workspace(), limits);
+  return result;
+}
+
+pub function decode_frame_with(input: [u8], at: i32, stream: Header, own output: i32[], own work: Workspace, limits: pcm.Limits): (Workspace, Result[Frame, pcm.AudioError]) {
+  let h = match (header(input, at, stream, limits)) { Ok(value) => value, Err(e) => { return (work, Err(e)); } };
+  if (output.len() < h.frames * stream.format.channels) {
+    return (work, Err(pcm.Buffer));
+  }
+  let Workspace { samples, coeff } = work;
+  let ready = Workspace { samples: grown(samples, h.frames * stream.format.channels), coeff: coeff };
+  return match (frame_body(input, at, stream, h, output, ready)) { Ok((kept, frame)) => (kept, Ok(frame)), Err(e) => (workspace(), Err(e)) };
 }
 
 // fern-lint: allow cyclomatic-complexity
 // One arm per channel assignment, and one check per sample.
-pub function decode_frame_into(input: [u8], at: i32, stream: Header, own output: i32[], limits: pcm.Limits): Result[Frame, pcm.AudioError] {
-  let h = header(input, at, stream, limits)?;
+function frame_body(input: [u8], at: i32, stream: Header, h: FrameHeader, own output: i32[], own work: Workspace): Result[(Workspace, Frame), pcm.AudioError] {
   let cc = stream.format.channels;
   let depth = stream.format.bits_per_sample;
-  if (output.len() < h.frames * cc) {
-    return Err(pcm.Buffer);
-  }
+  let n = h.frames;
   let b = h.bits;
-  let channels: i64[][] = [];
   for c in 0..cc {
     let extra = if (h.assignment == 8 && c == 1 || h.assignment == 9 && c == 0 || h.assignment == 10 && c == 1) { 1 } else { 0 };
-    let (next, values) = subframe(input, b, h.frames, depth + extra)?;
+    let (next, kept) = subframe(input, b, n, depth + extra, work, c * n)?;
     b = next;
-    channels = channels.append(values);
+    work = kept;
   }
+  let channels = work.samples;
   if (b.bit != 0) {
     let padding_bits = 8 - b.bit;
     let (next, padding) = read(input, b, padding_bits);
@@ -441,18 +472,18 @@ pub function decode_frame_into(input: [u8], at: i32, stream: Header, own output:
   if (checksum.crc(input[at:b.at], true) != wire.be(input, b.at, 2) as i32) {
     return Err(pcm.Checksum);
   }
-  for i in 0..h.frames {
+  for i in 0..n {
     for c in 0..cc {
-      let sample = channels[c][i];
+      let sample = channels[c * n + i];
       if (h.assignment == 8 && c == 1) {
-        sample = channels[0][i] - sample;
+        sample = channels[i] - sample;
       }
       if (h.assignment == 9 && c == 0) {
-        sample += channels[1][i];
+        sample += channels[n + i];
       }
       if (h.assignment == 10) {
-        let mid = channels[0][i] << 1 | channels[1][i] & 1i64;
-        sample = if (c == 0) { mid + channels[1][i] >> 1 } else { mid - channels[1][i] >> 1 };
+        let mid = channels[i] << 1 | channels[n + i] & 1i64;
+        sample = if (c == 0) { mid + channels[n + i] >> 1 } else { mid - channels[n + i] >> 1 };
       }
       if (!fits(sample, depth)) {
         return Err(pcm.Sample);
@@ -460,7 +491,7 @@ pub function decode_frame_into(input: [u8], at: i32, stream: Header, own output:
       output = output.with(i * cc + c, sample as i32);
     }
   }
-  return Ok(Frame { format: stream.format, frames: h.frames, bytes_read: b.at + 2 - at, number: h.number, variable: h.variable, samples: output });
+  return Ok((work, Frame { format: stream.format, frames: n, bytes_read: b.at + 2 - at, number: h.number, variable: h.variable, samples: output }));
 }
 
 pub function decode_frame(input: [u8], at: i32, stream: Header, limits: pcm.Limits): Result[Frame, pcm.AudioError] {
@@ -477,6 +508,8 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[pcm.Block, pcm.Audi
     return Err(pcm.Limit);
   }
   let output: i32[] = [];
+  let buffer: i32[] = [];
+  let work = workspace();
   let at = stream.data_offset;
   let frames = 0u64;
   let index = 0u64;
@@ -491,7 +524,14 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[pcm.Block, pcm.Audi
     }
   }
   while (at < input.len()) {
-    let frame = decode_frame(input, at, stream, limits)?;
+    let h = header(input, at, stream, limits)?;
+    let need = h.frames * cc;
+    if (buffer.len() < need) {
+      buffer = pcm.zeros(need);
+    }
+    let (kept, result) = decode_frame_with(input, at, stream, buffer, work, limits);
+    work = kept;
+    let frame = result?;
     if (index == 0u64) {
       variable = frame.variable;
       block_size = frame.frames;
@@ -511,15 +551,17 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[pcm.Block, pcm.Audi
     if (stream.frames != 0u64 && frames > stream.frames) {
       return Err(pcm.Header);
     }
-    for sample in frame.samples {
+    let decoded = frame.samples[:need];
+    for sample in decoded {
       output = output.append(sample);
     }
     if (check_md5) {
-      hash = checksum.update_pcm(hash, frame.samples, stream.format.bits_per_sample);
+      hash = checksum.update_pcm(hash, decoded, stream.format.bits_per_sample);
     }
     at += frame.bytes_read;
     previous = frame.frames;
     index += 1u64;
+    buffer = frame.samples;
   }
   if (index == 0u64 || stream.frames != 0u64 && frames != stream.frames) {
     return Err(pcm.Truncated);
