@@ -84,6 +84,22 @@ The self-host checker ran these probes after #16331.
 | An owned parameter appended to after a `for` loop over it | Accepted, sound under `-sanitize -g` |
 | An owned struct array appended to after an inner loop, inside an outer loop and a match | Accepted, sound under `-sanitize -g` |
 
+## Probes of 2026-12-02
+
+| Pattern | Result |
+|---|---|
+| An owned parameter in an array literal beside a consuming call | `E050` |
+| An owned parameter consumed in the condition of a value `if`, a match arm, or the right side of a logical operator, then used | `E050` |
+| A nested closure that consumes a captured owned parameter, then a later use | `E050` |
+| An owned parameter moved into a tuple or a record variant, then consumed | `E050` |
+| An owned parameter moved into a positional variant (`E.A(xs)`, `Some(xs)`), then consumed | Was accepted. Now `E050` |
+| A deferred call that consumes an owned parameter that the return reads | Accepted, sound: the deferred call runs after the return value |
+
+A positional variant construction moved nothing in the ownership walk.
+The walk treated it as a call with borrowed arguments.
+It now walks the arguments as it walks the parts of a tuple.
+The normative case is `diag_e050_variant_payload_moves_owned`.
+
 ## Limits
 
 These probes are scoped evidence for the current Perceus and borrow implementation.

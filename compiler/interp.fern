@@ -11719,7 +11719,7 @@ function scope_env(own e: Env, needed: boolean): Env {
   if (!needed) {
     return e;
   }
-  return unsafe { share_unchecked(Env { ...e, outer: Some(e), depth: e.depth + 1, names: [], values: [], types: [] }) };
+  return unsafe { share_unchecked(Env { ...e, depth: e.depth + 1, outer: Some(e), names: [], values: [], types: [] }) };
 }
 
 function trim_env(own e: Env, base: i32): Env {

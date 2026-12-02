@@ -1,0 +1,27 @@
+// A variant construction moves an owned argument into its payload, as a
+// tuple or a struct literal does. A later use of the parameter is a use
+// after move. The control builds the variant and uses only the variant.
+
+enum Box { Full(i32[]), Empty }
+
+function take(own xs: i32[]): i32 {
+  return xs.len();
+}
+
+function size(b: Box): i32 {
+  return match (b) { Box.Full(ys) => ys.len(), Box.Empty => 0 };
+}
+
+function moved_then_used(own xs: i32[]): i32 {
+  let b: Box = Box.Full(xs);
+  return take(xs) + size(b);
+}
+
+function moved_only(own xs: i32[]): i32 {
+  let b: Box = Box.Full(xs);
+  return size(b);
+}
+
+function main(): i32 {
+  return moved_then_used([1, 2]) + moved_only([3]);
+}
