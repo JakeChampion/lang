@@ -87,9 +87,9 @@ function schemas(output: ssaprepare.Output, row: ssaprepare.Emitted): void {
 }
 
 function integer_types(output: ssaprepare.Output, row: ssaprepare.Emitted, m: physicalbody.Metadata, c: ssasem.Contract, r: semrecords.Record): void {
-  let wrong: typeinfo.Type[] = [typeinfo.TypeFloat { width: 64, polymorphic: false }, typeinfo.TypeBool { tag: 0 }];
+  let wrong: typeinfo.Type[] = [typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false }), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 })];
   if let typeinfo.TypeI32(n) = c.params[0] {
-    wrong = wrong.append(typeinfo.TypeI32 { ...n, width: 64 }).append(typeinfo.TypeI32 { ...n, unsigned: true }).append(typeinfo.TypeI32 { ...n, is_char: true }).append(typeinfo.TypeI32 { ...n, polymorphic: true });
+    wrong = wrong.append(typeinfo.TypeI32(typeinfo.TypeI32 { ...n, width: 64 })).append(typeinfo.TypeI32(typeinfo.TypeI32 { ...n, unsigned: true })).append(typeinfo.TypeI32(typeinfo.TypeI32 { ...n, is_char: true })).append(typeinfo.TypeI32(typeinfo.TypeI32 { ...n, polymorphic: true }));
   }
   for t in wrong {
     let record = semrecords.Record { ...r, fields: r.fields.with(0, semrecords.Field { ...r.fields[0], ty: t }) };

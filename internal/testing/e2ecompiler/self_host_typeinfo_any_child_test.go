@@ -26,17 +26,17 @@ function show(name: string, t: typeinfo.Type): void {
   print(name + ":" + found.to_string());
 }
 function main(): i32 {
-  let v: typeinfo.Type = typeinfo.TypeErased { name: "T" };
-  let n: typeinfo.Type = typeinfo.TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false };
-  show("array", typeinfo.TypeArray { elem: v, view: false });
-  show("tuple", typeinfo.TypeTuple { elements: [n, v] });
-  show("struct", typeinfo.TypeStruct { name: "Box", args: [n, v] });
-  show("union", typeinfo.TypeUnion { name: "Opt", args: [v] });
-  show("map-key", typeinfo.TypeMap { key: v, value: n });
-  show("map-value", typeinfo.TypeMap { key: n, value: v });
-  show("func-param", typeinfo.TypeFunc { param_types: [n, v], param_own: [], ret_own: false, ret_type: n, params_known: true, once: false });
-  show("func-result", typeinfo.TypeFunc { param_types: [n], param_own: [], ret_own: false, ret_type: v, params_known: true, once: false });
-  show("no-child", typeinfo.TypeTuple { elements: [n, n] });
+  let v: typeinfo.Type = typeinfo.TypeErased(typeinfo.TypeErased { name: "T" });
+  let n: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false });
+  show("array", typeinfo.TypeArray(typeinfo.TypeArray { elem: v, view: false }));
+  show("tuple", typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [n, v] }));
+  show("struct", typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [n, v] }));
+  show("union", typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Opt", args: [v] }));
+  show("map-key", typeinfo.TypeMap(typeinfo.TypeMap { key: v, value: n }));
+  show("map-value", typeinfo.TypeMap(typeinfo.TypeMap { key: n, value: v }));
+  show("func-param", typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: [n, v], param_own: [], ret_own: false, ret_type: n, params_known: true, once: false }));
+  show("func-result", typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: [n], param_own: [], ret_own: false, ret_type: v, params_known: true, once: false }));
+  show("no-child", typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [n, n] }));
   show("leaf", v);
   return 0;
 }

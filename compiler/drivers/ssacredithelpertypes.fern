@@ -101,10 +101,10 @@ pub function run(target: string): void {
     require(d.ok, 232);
     helpers = collect(helpers, d.func);
   }
-  pair(helpers, typeinfo.TypeUnion { name: "List", args: [] });
-  pair(helpers, typeinfo.TypeUnion { name: "Tree", args: [] });
-  pair(helpers, typeinfo.TypeStruct { name: "Box__string", args: [] });
-  pair(helpers, typeinfo.TypeStruct { name: "Box__List", args: [] });
+  pair(helpers, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "List", args: [] }));
+  pair(helpers, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Tree", args: [] }));
+  pair(helpers, typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box__string", args: [] }));
+  pair(helpers, typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box__List", args: [] }));
   require(helpers.types.len() > 0 && helpers.types[0].row >= prefix_len, 235);
   let original = helpers;
   let i = built.decls.len();

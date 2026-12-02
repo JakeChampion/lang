@@ -206,7 +206,7 @@ function join_result_types(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeI32(ai) = a {
     if let typeinfo.TypeI32(bi) = b {
       if (type_eq(a, b)) {
-        return typeinfo.TypeI32 { ...ai, polymorphic: ai.polymorphic && bi.polymorphic };
+        return typeinfo.TypeI32(typeinfo.TypeI32 { ...ai, polymorphic: ai.polymorphic && bi.polymorphic });
       }
     }
   }
@@ -252,10 +252,10 @@ function join_enum_arguments(a: typeinfo.TypeUnion, b: typeinfo.TypeUnion): type
     return t_unknown("result enum names disagree");
   }
   if (a.args.len() == 0) {
-    return b;
+    return typeinfo.TypeUnion(b);
   }
   if (b.args.len() == 0) {
-    return a;
+    return typeinfo.TypeUnion(a);
   }
   if (a.args.len() != b.args.len()) {
     return t_unknown("result enum arities differ");
@@ -273,11 +273,11 @@ function join_enum_arguments(a: typeinfo.TypeUnion, b: typeinfo.TypeUnion): type
     }
     args = args.append(joined);
   }
-  return typeinfo.TypeUnion { name: a.name, args: args };
+  return typeinfo.TypeUnion(typeinfo.TypeUnion { name: a.name, args: args });
 }
 
 function t_array(elem: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeArray { elem: elem, view: false };
+  return typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: false });
 }
 
 pub function is_sha_hw_builtin(name: string): boolean {
@@ -344,7 +344,7 @@ function byte_into_arity(name: string): i32 {
 }
 
 function t_view(elem: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeArray { elem: elem, view: true };
+  return typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: true });
 }
 
 function as_view(t: typeinfo.Type): typeinfo.Type {
@@ -367,15 +367,15 @@ function t_socket(): typeinfo.Type {
 
 function t_struct(name: string): typeinfo.Type {
   let noargs: typeinfo.Type[] = [];
-  return typeinfo.TypeStruct { name: name, args: noargs };
+  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: name, args: noargs });
 }
 
 function t_struct_g(name: string, args: typeinfo.Type[]): typeinfo.Type {
-  return typeinfo.TypeStruct { name: name, args: args };
+  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: name, args: args });
 }
 
 function t_tuple(elements: typeinfo.Type[]): typeinfo.Type {
-  return typeinfo.TypeTuple { elements: elements };
+  return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: elements });
 }
 
 function no_diags(): util.Diag[] {
@@ -383,15 +383,15 @@ function no_diags(): util.Diag[] {
 }
 
 function t_func(param_types: typeinfo.Type[], ret_type: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeFunc { param_types: param_types, param_own: [], ret_own: false, ret_type: ret_type, params_known: true, once: false };
+  return typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: param_types, param_own: [], ret_own: false, ret_type: ret_type, params_known: true, once: false });
 }
 
 function t_func_own(param_types: typeinfo.Type[], param_own: boolean[], ret_type: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeFunc { param_types: param_types, param_own: callable_own_flags(param_own, param_types.len()), ret_own: false, ret_type: ret_type, params_known: true, once: false };
+  return typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: param_types, param_own: callable_own_flags(param_own, param_types.len()), ret_own: false, ret_type: ret_type, params_known: true, once: false });
 }
 
 function t_func_result(param_types: typeinfo.Type[], param_own: boolean[], ret_type: typeinfo.Type, ret_own: boolean): typeinfo.Type {
-  return typeinfo.TypeFunc { param_types: param_types, param_own: callable_own_flags(param_own, param_types.len()), ret_own: ret_own, ret_type: ret_type, params_known: true, once: false };
+  return typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: param_types, param_own: callable_own_flags(param_own, param_types.len()), ret_own: ret_own, ret_type: ret_type, params_known: true, once: false });
 }
 
 function callable_own_flags(flags: boolean[], count: i32): boolean[] {
@@ -414,11 +414,11 @@ function lambda_owns(lm: ast.ExprLambda): boolean[] {
 }
 
 function t_func_opaque(ret_type: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeFunc { param_types: [], param_own: [], ret_own: false, ret_type: ret_type, params_known: false, once: false };
+  return typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: [], param_own: [], ret_own: false, ret_type: ret_type, params_known: false, once: false });
 }
 
 function t_map(key: typeinfo.Type, value: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeMap { key: key, value: value };
+  return typeinfo.TypeMap(typeinfo.TypeMap { key: key, value: value });
 }
 
 function digit_string_to_i32(s: string): i32 {
@@ -442,11 +442,11 @@ function digit_string_to_i32(s: string): i32 {
 
 function t_union(name: string): typeinfo.Type {
   let noargs: typeinfo.Type[] = [];
-  return typeinfo.TypeUnion { name: name, args: noargs };
+  return typeinfo.TypeUnion(typeinfo.TypeUnion { name: name, args: noargs });
 }
 
 function t_union_g(name: string, args: typeinfo.Type[]): typeinfo.Type {
-  return typeinfo.TypeUnion { name: name, args: args };
+  return typeinfo.TypeUnion(typeinfo.TypeUnion { name: name, args: args });
 }
 
 function canon_trait_set(traits: string): string {
@@ -480,23 +480,23 @@ function handle_resource(name: string): string {
 
 function resource_handle(name: string): typeinfo.Type {
   let borrowed = name.len() > 7 && name.starts_with("borrow ");
-  return typeinfo.TypeHandle { resource: handle_resource(name), borrowed: borrowed };
+  return typeinfo.TypeHandle(typeinfo.TypeHandle { resource: handle_resource(name), borrowed: borrowed });
 }
 
 function t_dyn(traits: string): typeinfo.Type {
-  return typeinfo.TypeDyn { traits: canon_trait_set(traits) };
+  return typeinfo.TypeDyn(typeinfo.TypeDyn { traits: canon_trait_set(traits) });
 }
 
 function t_unknown(reason: string): typeinfo.Type {
-  return typeinfo.TypeUnknown { reason: reason };
+  return typeinfo.TypeUnknown(typeinfo.TypeUnknown { reason: reason });
 }
 
 function t_var(name: string, declared: boolean): typeinfo.Type {
-  return typeinfo.TypeVar { name: name, declared: declared };
+  return typeinfo.TypeVar(typeinfo.TypeVar { name: name, declared: declared });
 }
 
 function t_unbound(param: string): typeinfo.Type {
-  return typeinfo.TypeUnbound { param: param };
+  return typeinfo.TypeUnbound(typeinfo.TypeUnbound { param: param });
 }
 
 function cell_elem_type(t: typeinfo.Type): typeinfo.Type {
@@ -614,33 +614,33 @@ function intrinsic_result_part_1(name: string, argc: i32, t: SigTable): typeinfo
     return typeinfo.t_usize();
   }
   if (argc == 1 && (name == "__alloc_u8" || name == "__alloc_u8_uninit")) {
-    return typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false };
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false });
   }
   return intrinsic_result_part_2(name, argc, t);
 }
 
 function intrinsic_result_part_2(name: string, argc: i32, t: SigTable): typeinfo.Type {
   if (argc == 1 && name == "__alloc_i32") {
-    return typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false };
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false });
   }
   if (argc == 1 && name == "__alloc_u16") {
-    return typeinfo.TypeArray { elem: typeinfo.t_u16(), view: false };
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u16(), view: false });
   }
   if (argc == 1 && name == "__alloc_i16") {
-    return typeinfo.TypeArray { elem: typeinfo.t_i16(), view: false };
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i16(), view: false });
   }
   if (argc == 1 && name == "__alloc_i64") {
-    return typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false };
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i64(), view: false });
   }
   return intrinsic_result_part_3(name, argc, t);
 }
 
 function intrinsic_result_part_3(name: string, argc: i32, t: SigTable): typeinfo.Type {
   if (argc == 1 && name == "__alloc_f64") {
-    return typeinfo.TypeArray { elem: typeinfo.TypeFloat { width: 64, polymorphic: false }, view: false };
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false }), view: false });
   }
   if (argc == 1 && name == "__alloc_bool") {
-    return typeinfo.TypeArray { elem: typeinfo.t_bool(), view: false };
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_bool(), view: false });
   }
   if (argc == 2 && name == "__free") {
     return typeinfo.t_void();
@@ -796,7 +796,7 @@ function intrinsic_result_task_part_3(name: string, argc: i32): typeinfo.Type {
 
 function intrinsic_result_task_part_4(name: string, argc: i32): typeinfo.Type {
   if (argc == 1 && name == "__rc_inc") {
-    return typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false };
+    return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false });
   }
   if (argc == 1 && name == "__rc_dec") {
     return typeinfo.t_void();
@@ -1293,9 +1293,9 @@ pub function raw_floor_sigs(): RawFloorSig[] {
     RawFloorSig { name: "__raw_load_ptr", params: [p, n], result: p },
     RawFloorSig { name: "__raw_string", params: [p, n], result: typeinfo.t_string() },
     RawFloorSig { name: "__raw_mapped_string", params: [p, n], result: typeinfo.t_string() },
-    RawFloorSig { name: "__raw_array", params: [p], result: typeinfo.TypeArray { elem: n, view: false } },
-    RawFloorSig { name: "__raw_bytes", params: [p], result: typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false } },
-    RawFloorSig { name: "__raw_arr_ptr", params: [typeinfo.TypeArray { elem: n, view: false }], result: p },
+    RawFloorSig { name: "__raw_array", params: [p], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: n, view: false }) },
+    RawFloorSig { name: "__raw_bytes", params: [p], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }) },
+    RawFloorSig { name: "__raw_arr_ptr", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: n, view: false })], result: p },
     RawFloorSig { name: "__raw_data", params: [typeinfo.t_string()], result: p },
     RawFloorSig { name: "__raw_arr_box", params: [n], result: p },
     RawFloorSig { name: "__raw_scratch", params: [n], result: p },
@@ -3784,7 +3784,7 @@ function variant_ctor_type(s: Scope, union_name: string, name: string, c: ast.Ex
       args = nested_payload_args(s, us, payload_spelling(s, us, name, k), inferred_payload(c.args[k], s), args);
     }
   }
-  return typeinfo.TypeUnion { name: union_name, args: args };
+  return typeinfo.TypeUnion(typeinfo.TypeUnion { name: union_name, args: args });
 }
 
 function nested_payload_args(s: Scope, us: UnionSig, spelling: string, at: typeinfo.Type, args: typeinfo.Type[]): typeinfo.Type[] {
@@ -6536,10 +6536,10 @@ function check_number_expr(n: ast.ExprNumber, s: Scope): typeinfo.Type {
     return typeinfo.t_f32();
   }
   if (n.is_float && n.suffix == "f64") {
-    return typeinfo.TypeFloat { width: 64, polymorphic: false };
+    return typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false });
   }
   if (n.is_float) {
-    return typeinfo.TypeFloat { width: 64, polymorphic: true };
+    return typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: true });
   }
   if (n.suffix == "i64") {
     return typeinfo.t_i64();
@@ -6756,7 +6756,7 @@ function unary_result_type(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope): typei
     return try_success_type(s, ot);
   }
   if (u.op == ast.CHECKED_CAST) {
-    return typeinfo.TypeUnion { name: "Option", args: [s.resolve_type(u.cast)] };
+    return typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [s.resolve_type(u.cast)] });
   }
   return t_unknown("unknown unary op:" + u.op);
 }
@@ -7010,7 +7010,7 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, s: Scope): typeinfo.Type {
   if (lit_field_clash(sl, ssig, largs, s).is_some()) {
     return t_unknown("struct " + sl.type_name + " fields disagree on a type argument");
   }
-  return typeinfo.TypeStruct { name: sl.type_name, args: largs };
+  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: sl.type_name, args: largs });
 }
 
 // The variant a literal builds, or None for a struct literal.
@@ -7962,7 +7962,7 @@ function type_from_ref_names_part_2(r: parser.TypeRef, tn: TypeNames, name: stri
     return typeinfo.t_void();
   }
   if (parser.is_const_arg(name)) {
-    return typeinfo.TypeConst { value: name };
+    return typeinfo.TypeConst(typeinfo.TypeConst { value: name });
   }
   if (parser.ref_is_fn_value(r)) {
     return callable_from_ref_names(r, tn);
@@ -8058,7 +8058,7 @@ function callable_from_ref_names(r: parser.TypeRef, tn: TypeNames): typeinfo.Typ
 function once_if(t: typeinfo.Type, once: boolean): typeinfo.Type {
   if (once) {
     if let typeinfo.TypeFunc(f) = t {
-      return typeinfo.TypeFunc { ...f, once: true };
+      return typeinfo.TypeFunc(typeinfo.TypeFunc { ...f, once: true });
     }
   }
   return t;
@@ -8082,7 +8082,7 @@ function type_from_ref_subst(r: parser.TypeRef, tparams: string[], targs: typein
     if (sep > 0) {
       let opi = util.index_of_str(tparams, slice_unchecked(r.base, 0, sep).to_owned());
       if (opi >= 0 && opi < targs.len() && is_type_variable(targs[opi]) && !is_unknown(targs[opi])) {
-        return typeinfo.TypeErased { name: r.base };
+        return typeinfo.TypeErased(typeinfo.TypeErased { name: r.base });
       }
     }
   }
@@ -8150,7 +8150,7 @@ function vec_type(r: parser.TypeRef, tparams: string[], targs: typeinfo.Type[], 
     return t_var(parser.render_type_ref(r), true);
   }
   if (is_type_variable(n) || is_type_variable(elem)) {
-    return typeinfo.TypeErased { name: parser.render_type_ref(r) };
+    return typeinfo.TypeErased(typeinfo.TypeErased { name: parser.render_type_ref(r) });
   }
   let ns = "";
   if let typeinfo.TypeConst(c) = n {
@@ -8168,10 +8168,10 @@ function with_nominal_args(t: typeinfo.Type, args: typeinfo.Type[]): typeinfo.Ty
     return t;
   }
   if let typeinfo.TypeStruct(st) = t {
-    return typeinfo.TypeStruct { name: st.name, args: args };
+    return typeinfo.TypeStruct(typeinfo.TypeStruct { name: st.name, args: args });
   }
   if let typeinfo.TypeUnion(u) = t {
-    return typeinfo.TypeUnion { name: u.name, args: args };
+    return typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: args });
   }
   if let typeinfo.TypeMap(_) = t {
     return t_map(args[0], args[1]);
@@ -8326,7 +8326,7 @@ function vec_arg_fits(a: parser.TypeRef, want: string, tps: string[]): boolean {
 function rigid_tparams(tparams: string[]): typeinfo.Type[] {
   let rigid: typeinfo.Type[] = [];
   for tp in tparams {
-    rigid = rigid.append(typeinfo.TypeErased { name: tp });
+    rigid = rigid.append(typeinfo.TypeErased(typeinfo.TypeErased { name: tp }));
   }
   return rigid;
 }
@@ -11720,7 +11720,7 @@ function mx_arm_join(a: VbStore, b: VbStore): VbStore {
     if let typeinfo.TypeArray(ba) = b.t {
       if (aa.view == ba.view) {
         let el = mx_arm_join(mx_elem_store(a.e, aa.elem), mx_elem_store(b.e, ba.elem));
-        return VbStore { t: typeinfo.TypeArray { ...aa, elem: el.t }, e: mx_joined_literal(el, a.e) };
+        return VbStore { t: typeinfo.TypeArray(typeinfo.TypeArray { ...aa, elem: el.t }), e: mx_joined_literal(el, a.e) };
       }
     }
   }
@@ -11915,7 +11915,7 @@ function mx_arm_result_type(e: ast.Expr, s: Scope): typeinfo.Type {
   }
   if (is_integer(t) && gcall_open(e, s)) {
     if let typeinfo.TypeI32(n) = t {
-      return typeinfo.TypeI32 { ...n, polymorphic: true };
+      return typeinfo.TypeI32(typeinfo.TypeI32 { ...n, polymorphic: true });
     }
   }
   return unsettled_marked(t, e, s.lit_locals, false);
@@ -11935,7 +11935,7 @@ function unsettled_marked_at(t: typeinfo.Type, e: ast.Expr, path: i32[], lits: u
   }
   if let typeinfo.TypeI32(i) = t {
     if (!i.is_char && (literals || path.len() > 0 || !arm_int_literal(e)) && unsettled_part(e, path, 0, lits)) {
-      return typeinfo.TypeI32 { ...i, polymorphic: true };
+      return typeinfo.TypeI32(typeinfo.TypeI32 { ...i, polymorphic: true });
     }
   }
   if let typeinfo.TypeArray(a) = t {
@@ -11947,10 +11947,10 @@ function unsettled_marked_at(t: typeinfo.Type, e: ast.Expr, path: i32[], lits: u
 function unsettled_array_marked(a: typeinfo.TypeArray, e: ast.Expr, path: i32[], lits: util.NameIndex): typeinfo.Type {
   if let typeinfo.TypeI32(ei) = a.elem {
     if (!a.view && !ei.is_char && unsettled_array_part(e, path, 0, lits)) {
-      return typeinfo.TypeArray { ...a, elem: typeinfo.TypeI32 { ...ei, polymorphic: true } };
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: typeinfo.TypeI32(typeinfo.TypeI32 { ...ei, polymorphic: true }) });
     }
   }
-  return a;
+  return typeinfo.TypeArray(a);
 }
 
 function unsettled_array_part(e: ast.Expr, path: i32[], at: i32, lits: util.NameIndex): boolean {
@@ -14397,9 +14397,9 @@ function bare_at_never(t: typeinfo.Type, s: Scope): typeinfo.Type {
       let args: typeinfo.Type[] = [];
       let arity = union_type_params(s, u.name).len();
       while (args.len() < arity) {
-        args = args.append(typeinfo.TypeNever { tag: 0 });
+        args = args.append(typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 }));
       }
-      return typeinfo.TypeUnion { name: u.name, args: args };
+      return typeinfo.TypeUnion(typeinfo.TypeUnion { name: u.name, args: args });
     }
   }
   return t;
@@ -15322,7 +15322,7 @@ function unbound_column(t: typeinfo.Type, reason: string): boolean {
 
 function map_method_column(t: typeinfo.Type, reason: string, name: string): typeinfo.Type {
   if (unbound_column(t, reason)) {
-    return typeinfo.TypeErased { name: name };
+    return typeinfo.TypeErased(typeinfo.TypeErased { name: name });
   }
   return t;
 }
@@ -15367,7 +15367,7 @@ function unbound_map_arg_diags(c: ast.ExprCall, method: string, mt: typeinfo.Typ
 function map_arg_diags(c: ast.ExprCall, method: string, mt: typeinfo.TypeMap, s: Scope, out: util.Diag[]): util.Diag[] {
   let Some(want) = map_builtin_arity(method) else {
     if let Some(msig) = s.lookup_method(method, "Map") {
-      let recv: typeinfo.Type = mt;
+      let recv = typeinfo.TypeMap(mt);
       if (map_source_receiver_missing(recv, msig)) {
         return out.append(dg_at("E043", "no method \"" + method + "\" on Map — \"" + method + "\" is declared for " + msig.receiver_type, c.line, c.col));
       }
@@ -15852,7 +15852,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
             } else if (fldi < 0) {
               out = out.append(s.member_fix(dg_at("E043", "struct " + util.demangle(sn.name) + " has no field or method \"" + mfa.field + "\"" + s.private_method_note(sn.name, mfa.field), mfa.line, mfa.col), mfa, fsig));
             } else {
-              let fldt = field_access_result_type(mfa.field, sn, s);
+              let fldt = field_access_result_type(mfa.field, typeinfo.TypeStruct(sn), s);
               let fld_is_fn = false;
               match (fldt) {
                 typeinfo.TypeFunc(_) => {
@@ -17196,9 +17196,9 @@ function fn_value_settles(e: ast.Expr, want: typeinfo.TypeFunc, s: Scope): boole
     }
     let actual = t_func_result(inst.param_types, sig.param_own, result, sig.ret_own);
     if (is_unknown(want.ret_type) && !util.has_str(s.tparams, callable_typevar_name(want.ret_type))) {
-      return type_assignable(actual, typeinfo.TypeFunc { ...want, ret_type: result }, s.unions.unions);
+      return type_assignable(actual, typeinfo.TypeFunc(typeinfo.TypeFunc { ...want, ret_type: result }), s.unions.unions);
     }
-    return type_assignable(actual, want, s.unions.unions);
+    return type_assignable(actual, typeinfo.TypeFunc(want), s.unions.unions);
   }
   return false;
 }
@@ -17214,7 +17214,7 @@ function fn_value_at(e: ast.Expr, dest: typeinfo.Type, s: Scope): typeinfo.Type 
         if (names.len() != sig.all_type_params.len()) {
           return t_unknown("generic function value needs a complete instance");
         }
-        return fn_value_instance(sig, names, types, s);
+        return typeinfo.TypeFunc(fn_value_instance(sig, names, types, s));
       }
     }
   }
@@ -32718,7 +32718,7 @@ function named_tparams(t: typeinfo.Type): typeinfo.Type {
       }
     },
     typeinfo.TypeArray(a) => {
-      return typeinfo.TypeArray { elem: named_tparams(a.elem), view: a.view };
+      return typeinfo.TypeArray(typeinfo.TypeArray { elem: named_tparams(a.elem), view: a.view });
     },
     typeinfo.TypeTuple(tt) => {
       return t_tuple(named_tparams_all(tt.elements));
@@ -35319,7 +35319,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       let rty = fsc.ret_type;
       let rname = mod.funcs[i].ret_type;
       if (is_unknown(rty) && util.index_of_str(fsc.tparams, rname) < 0 && e064_unknown_bare(rname, fsc.type_names())) {
-        rty = typeinfo.TypeStruct { name: rname, args: [] };
+        rty = typeinfo.TypeStruct(typeinfo.TypeStruct { name: rname, args: [] });
       }
       if (mod.funcs[i].is_const && mod.funcs[i].receiver_type.len() == 0) {
         function_diags = util.append_diags(function_diags, const_value_diags(mod.funcs[i], fsc, rty, unions));
@@ -35795,12 +35795,12 @@ function value_block_tail_type(body: ast.Stmt[], s: Scope): typeinfo.Type {
   }
   if (parser.is_missing_tail(body[body.len() - 1])) {
     if (block_diverges(body, s)) {
-      return typeinfo.TypeNever { tag: 0 };
+      return typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 });
     }
     return t_unknown("missing block value");
   }
   if (parser.branch_exits_early(body) || arms_all_exit(body[body.len() - 1])) {
-    return typeinfo.TypeNever { tag: 0 };
+    return typeinfo.TypeNever(typeinfo.TypeNever { tag: 0 });
   }
   if let ast.StmtReturn(r) = body[body.len() - 1] {
     if (parser.bare_return(r.value)) {
@@ -37421,7 +37421,7 @@ function vb_join(a: VbStore, b: VbStore): VbStore {
           return a;
         }
         let j = vb_join(mx_elem_store(a.e, aa.elem), mx_elem_store(b.e, ba.elem));
-        let t: typeinfo.Type = typeinfo.TypeArray { ...aa, elem: j.t };
+        let t: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { ...aa, elem: j.t });
         if let ast.ExprUnknown(_) = j.e {
           return VbStore { t: t, e: none };
         }
@@ -38144,7 +38144,7 @@ function use_callback_slot(sig: FuncSig, c: ast.ExprCall, s: Scope): typeinfo.Ty
   let whole = type_from_ref_subst(slot, bn, bt, s.type_names());
   if (type_ref_names_any(parser.ref_fn_result(slot), unbound)) {
     if let typeinfo.TypeFunc(cb) = whole {
-      return typeinfo.TypeFunc { ...cb, ret_type: t_unknown("use: callback result names an unbound type parameter") };
+      return typeinfo.TypeFunc(typeinfo.TypeFunc { ...cb, ret_type: t_unknown("use: callback result names an unbound type parameter") });
     }
   }
   return whole;
@@ -38781,7 +38781,7 @@ const PENDING_OPEN: i32 = 2;
 const LIT_WIDE: i32 = 0;
 
 function pending(kind: i32, id: i32, name: string, ids: i32[]): typeinfo.Type {
-  return typeinfo.TypePending { kind: kind, id: id, name: name, ids: ids };
+  return typeinfo.TypePending(typeinfo.TypePending { kind: kind, id: id, name: name, ids: ids });
 }
 
 // The local number of a placeholder of the given kind, or -1.
@@ -38996,14 +38996,14 @@ function fill_open_enum(have: typeinfo.Type, want: typeinfo.Type): (typeinfo.Typ
         return (have, false);
       };
       let (args, ok) = fill_open_args(h.args, w.args);
-      return (typeinfo.TypeStruct { name: h.name, args: args }, ok && w.name == h.name);
+      return (typeinfo.TypeStruct(typeinfo.TypeStruct { name: h.name, args: args }), ok && w.name == h.name);
     },
     typeinfo.TypeArray(h) => {
       let typeinfo.TypeArray(w) = want else {
         return (have, false);
       };
       let (elem, ok) = fill_open_enum(h.elem, w.elem);
-      return (typeinfo.TypeArray { ...h, elem: elem }, ok);
+      return (typeinfo.TypeArray(typeinfo.TypeArray { ...h, elem: elem }), ok);
     },
     typeinfo.TypeTuple(h) => {
       let typeinfo.TypeTuple(w) = want else {
@@ -39041,7 +39041,7 @@ function fill_open_union(h: typeinfo.TypeUnion, want: typeinfo.Type): (typeinfo.
     return (want, w.args.len() > 0 && !holds_any_unknown(want));
   }
   let (args, ok) = fill_open_args(h.args, w.args);
-  return (typeinfo.TypeUnion { name: h.name, args: args }, ok);
+  return (typeinfo.TypeUnion(typeinfo.TypeUnion { name: h.name, args: args }), ok);
 }
 
 // open_spelling writes a filled type as an annotation the checker reads back,
@@ -39512,10 +39512,10 @@ function lit_union_demand(e: ast.Expr, wu: typeinfo.TypeUnion, s: Scope, st: Lit
       for j in 0..have.args.len() {
         out = lit_type_demand(have.args[j], wu.args[j], out);
       }
-      return lit_other_demand(e, wu, s, out);
+      return lit_other_demand(e, typeinfo.TypeUnion(wu), s, out);
     }
   }
-  return lit_other_demand(e, wu, s, st);
+  return lit_other_demand(e, typeinfo.TypeUnion(wu), s, st);
 }
 
 function lit_struct_demand(e: ast.Expr, ws: typeinfo.TypeStruct, s: Scope, st: LitInfer): LitInfer {
@@ -39531,7 +39531,7 @@ function lit_struct_demand(e: ast.Expr, ws: typeinfo.TypeStruct, s: Scope, st: L
       return outs;
     }
   }
-  return lit_other_demand(e, ws, s, st);
+  return lit_other_demand(e, typeinfo.TypeStruct(ws), s, st);
 }
 
 function lit_tuple_demand(e: ast.Expr, wt: typeinfo.TypeTuple, s: Scope, st: LitInfer): LitInfer {
@@ -39544,7 +39544,7 @@ function lit_tuple_demand(e: ast.Expr, wt: typeinfo.TypeTuple, s: Scope, st: Lit
       return out;
     }
   }
-  return lit_other_demand(e, wt, s, st);
+  return lit_other_demand(e, typeinfo.TypeTuple(wt), s, st);
 }
 
 function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: LitInfer): LitInfer {
@@ -39567,13 +39567,13 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
     let (recv, arg, step) = array_step(c);
     if (step && (lit_array_rooted(recv) && (is_integer(wa.elem) || is_float(wa.elem)) || empty_array_rooted(recv))) {
       let out = lit_demand(arg, wa.elem, s, lit_array_demand(recv, wa, s, lit_step_index(c, s, st)));
-      return LitInfer { ...out, pargs: out.pargs.append(lit_arg_site(c, LIT_STEP_RECV)), ptypes: out.ptypes.append(wa) };
+      return LitInfer { ...out, pargs: out.pargs.append(lit_arg_site(c, LIT_STEP_RECV)), ptypes: out.ptypes.append(typeinfo.TypeArray(wa)) };
     }
     if let ast.ExprIdent(id) = array_step_root(e) {
-      st = lit_type_demand(s.lookup(id.name), wa, st);
+      st = lit_type_demand(s.lookup(id.name), typeinfo.TypeArray(wa), st);
     }
   }
-  return lit_other_demand(e, wa, s, st);
+  return lit_other_demand(e, typeinfo.TypeArray(wa), s, st);
 }
 
 function lit_arg(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
@@ -39896,10 +39896,10 @@ function lit_open_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let ts = lit_typed_scope(s, st);
   match (st.otypes[k]) {
     typeinfo.TypeStruct(h) => {
-      return lit_open_fill(st, k, typeinfo.TypeStruct { name: h.name, args: lit_method_receiver(c, fa.field, h.name, h.args, ts) });
+      return lit_open_fill(st, k, typeinfo.TypeStruct(typeinfo.TypeStruct { name: h.name, args: lit_method_receiver(c, fa.field, h.name, h.args, ts) }));
     },
     typeinfo.TypeUnion(h) => {
-      return lit_open_fill(st, k, typeinfo.TypeUnion { name: h.name, args: lit_method_receiver(c, fa.field, h.name, h.args, ts) });
+      return lit_open_fill(st, k, typeinfo.TypeUnion(typeinfo.TypeUnion { name: h.name, args: lit_method_receiver(c, fa.field, h.name, h.args, ts) }));
     },
     _ => {}
   }
@@ -39986,7 +39986,7 @@ function settled_literal(t: typeinfo.Type): typeinfo.Type {
   }
   if let typeinfo.TypeFloat(f) = t {
     if (f.polymorphic) {
-      return typeinfo.TypeFloat { width: 64, polymorphic: false };
+      return typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false });
     }
   }
   return t;
@@ -40179,7 +40179,7 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
     if (k >= 0) {
       let w = st.width[lit_find(st, k)];
       if (is_unknown(w)) {
-        w = typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: true };
+        w = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: true });
         lits = lits.added(s.names[i]);
       }
       types = types.with(i, w);
@@ -40195,7 +40195,7 @@ function lit_typed_type(t: typeinfo.Type, st: LitInfer, poly: boolean): typeinfo
   if (k >= 0) {
     let w = st.width[lit_find(st, k)];
     if (is_unknown(w)) {
-      return typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: poly };
+      return typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: poly });
     }
     return w;
   }
@@ -40207,7 +40207,7 @@ function lit_typed_type(t: typeinfo.Type, st: LitInfer, poly: boolean): typeinfo
     return t_tuple(elems);
   }
   if let typeinfo.TypeArray(a) = t {
-    return typeinfo.TypeArray { ...a, elem: lit_typed_type(a.elem, st, poly) };
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: lit_typed_type(a.elem, st, poly) });
   }
   return t;
 }
@@ -40289,7 +40289,7 @@ function lit_composite_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
     let k = st.parent.len();
     st = lit_new(st, lit_no_binding());
     if (float_literal_tree(e)) {
-      st = LitInfer { ...st, width: st.width.with(k, typeinfo.TypeFloat { width: 64, polymorphic: true }) };
+      st = LitInfer { ...st, width: st.width.with(k, typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: true })) };
     }
     return (lit_marker(k), lit_link(st, ids.append(k)), true);
   }
@@ -40845,7 +40845,7 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
         out = lit_link(lit_new(out, lit_no_binding()), ids.append(k));
         if let typeinfo.TypeI32(known) = u.args[slot] {
           if (!known.polymorphic) {
-            out = lit_fix(out, [k], known);
+            out = lit_fix(out, [k], typeinfo.TypeI32(known));
           }
         }
         let prior = lit_id(args[slot]);
@@ -40857,7 +40857,7 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
       }
     }
     if (out.eids.len() > st.eids.len() || out.pargs.len() > st.pargs.len()) {
-      return (typeinfo.TypeUnion { ...u, args: args }, out);
+      return (typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: args }), out);
     }
   }
   return (fallback, st);

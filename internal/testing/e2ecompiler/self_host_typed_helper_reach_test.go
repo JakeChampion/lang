@@ -24,7 +24,7 @@ function origins(extra: irtables.LowerResult[], typed: boolean[]): physicalbody.
   for i in 0..typed.len() {
     let helper: Option[physicalbody.Helper] = None;
     if (typed[i]) {
-      helper = Some(physicalbody.Helper { ty: typeinfo.TypeStruct { name: "Parent", args: [] }, children_only: false });
+      helper = Some(physicalbody.Helper { ty: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Parent", args: [] }), children_only: false });
     }
     out = out.append(physicalbody.Origin { producer: 0, symbol: extra[i].name, helper: helper });
   }
