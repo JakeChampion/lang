@@ -15,9 +15,9 @@ import (
 func WriteStdioByteFixture(t testing.TB) string {
 	t.Helper()
 	dir := t.TempDir()
-	linkCoreutilsLib(t, dir)
+	CopyCoreutilsLib(t, dir, "gnu")
 	source := `import "std/string";
-import "./lib/gnu";
+import "./gnu";
 function copy_bytes(data: u8[], lo: i32, hi: i32): u8[] {
   let h: usize = buf_new(hi - lo);
   buf_push_bytes_range(h, data, lo, hi);

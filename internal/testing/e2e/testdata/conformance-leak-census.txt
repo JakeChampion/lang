@@ -674,6 +674,7 @@ loop_rotation_shapes                                 0
 loop_unroll_counted                                  0
 loop_values_survive_cold_calls                       0
 loop_var_reclaim                                     0
+loop_variable_lends_only_while_its_holder_is_used    0
 lossless_equality                                    0
 map_bool_column                                      0
 map_bool_key                                         0
@@ -1537,6 +1538,7 @@ void_value_if_statement                              0
 wasi_http_error_code_names                           0
 wasi_http_handler_computes_body                      0
 wasi_http_handler_not_found                          0
+wasm_string_helpers_copy_whole_spans                 0
 while_sum                                            0
 wide_array_append_grow                               0
 wide_shift_by_variable                               0

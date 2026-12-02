@@ -1,0 +1,25 @@
+import "../ir";
+import "../irtables";
+import "../irverify";
+
+// fn_sig_index holds each declared function and each body that the lowering
+// made past the declarations, so a call to either is arity-checked.
+function main(): i32 {
+  let made = irtables.LowerResult { ...irtables.empty_result("__sem_release_T"), n_params: 1 };
+  let gone = irtables.LowerResult { ...irtables.empty_result("__sem_release_U"), n_params: 1, superseded: true };
+  let sigs = irtables.fn_sig_index([], [], [made, gone]);
+  if (irverify.index_params(sigs, "__sem_release_T") != 1) {
+    return 1;
+  }
+  if (irverify.verify_fn("f", [ir.op_call_direct("__sem_release_T", 1)], 0, 1, sigs).len() != 0) {
+    return 2;
+  }
+  if (irverify.verify_fn("f", [ir.op_call_direct("__sem_release_T", 2)], 0, 1, sigs).len() != 1) {
+    return 3;
+  }
+  if (irverify.index_has(sigs, "__sem_release_U")) {
+    return 4;
+  }
+  print("irsigindex: made bodies are indexed");
+  return 0;
+}

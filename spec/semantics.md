@@ -54,7 +54,7 @@ The cases themselves are run by `TestFernFixtures` like any other, so
 "pinned" means the behaviour is checked on every backend the case opts
 into, not merely that a file exists.
 
-**185 of 188** claims are pinned by a conformance case. The remaining
+**187 of 190** claims are pinned by a conformance case. The remaining
 **three are freedoms** — see below. There are no gaps left.
 
 ## Freedoms are not gaps
@@ -260,6 +260,8 @@ of them.
 | `RH-52` | `docs/security/HANDLE-AUDIT.md` | An assignment that gives a record a handle makes the record borrow it, and a self-update keeps the loan, so a use after the close is refused (`E050`) | `diag_e050_record_holder_assigned_a_handle` |
 | `RH-53` | `docs/security/HANDLE-AUDIT.md` | An assignment on one branch gives the record the loan on that branch, so a use after the join and the close is refused (`E050`) | `diag_e050_record_holder_assigned_on_one_branch` |
 | `RH-54` | `docs/security/HANDLE-AUDIT.md` | A loan that only an assignment gives counts on the paths that pass the assignment, so a use on another path after the close is accepted | `record_holder_assigned_on_a_returning_branch` |
+| `RH-55` | `docs/security/HANDLE-AUDIT.md` | A loop variable borrows from the array that the loop reads, so a local that the body gives it, used after the close of the handle, is refused (`E050`) | `diag_e050_handle_kept_through_loop_variable` |
+| `RH-56` | `docs/security/HANDLE-AUDIT.md` | A local that a loop variable gives a handle is usable before the close, and a loop variable of plain data lends nothing | `loop_variable_lends_only_while_its_holder_is_used` |
 
 | `OR-01` | `docs/OWNED-RESULTS.md` | A checked owned result remains available through generic callbacks, function-valued fields, and nested fields of named locals. `checked_owned_nested_results` covers scalar copies before a field transfer | `checked_owned_results` |
 | `OR-02` | `docs/OWNED-RESULTS.md` | An owned generic result cannot transfer a borrowed parameter without a copy contract (`E051`) | `diag_e051_checked_result_borrows` |

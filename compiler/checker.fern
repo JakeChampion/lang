@@ -1,4 +1,5 @@
 import "./ast";
+import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
@@ -191,6 +192,18 @@ function is_poly_int(t: typeinfo.Type): boolean {
 }
 
 function join_result_types(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeArray(aa) = a {
+    if let typeinfo.TypeArray(ba) = b {
+      if (aa.view == ba.view) {
+        if (unknown_with_reason(aa.elem, EMPTY_ARRAY_ELEMENT)) {
+          return b;
+        }
+        if (unknown_with_reason(ba.elem, EMPTY_ARRAY_ELEMENT)) {
+          return a;
+        }
+      }
+    }
+  }
   if (unbound_enum_argument(a)) {
     return b;
   }
@@ -5070,7 +5083,7 @@ function settle_shared_literal_typevars(c: ast.ExprCall, nargs: ast.Expr[], s: S
       let k = 0;
       while (k < sig.param_type_names.len() && k < out.len()) {
         if (sig.param_type_names[k] == tp) {
-          out = out.with(k, settle_int_tree(out[k], tag));
+          out = out.with(k, literals.settle_int_tree(out[k], tag));
         }
         k += 1;
       }
@@ -5296,7 +5309,7 @@ function call_result_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
           return vb_store_type(lm.body, vlocal, s);
         }
         // A computed scrutinee adds a temporary before the inner value expression.
-        if (lm.params.len() == 0 && (lm.origin == parser.ORIGIN_BLOCK
+        if (lm.params.len() == 0 && (lm.origin == ast.ORIGIN_BLOCK
           || lm.origin == parser.ORIGIN_MATCH_EXPR || lm.origin == parser.ORIGIN_IF_EXPR)) {
           return value_block_tail_type(lm.body, s);
         }
@@ -6777,12 +6790,14 @@ function vaguer_than(a: typeinfo.Type, b: typeinfo.Type): boolean {
 
 const ARRAY_TUPLE_UNRESOLVED: string = "array tuple elements disagree";
 
+const EMPTY_ARRAY_ELEMENT: string = "empty array literal";
+
 function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
   if (a.elements.len() == 0) {
     if (a.elem_ty.len() > 0) {
       return t_array(s.resolve_type(a.elem_ty));
     }
-    return t_array(t_unknown("empty array literal"));
+    return t_array(t_unknown(EMPTY_ARRAY_ELEMENT));
   }
   let first = check_expr(a.elements[0], s);
   if (type_too_large(first)) {
@@ -11358,7 +11373,7 @@ function arm_int_literal(e: ast.Expr): boolean {
 function unsettled_tree(e: ast.Expr, lits: util.NameIndex): boolean {
   match (e) {
     ast.ExprNumber(n) => {
-      return int_literal_tree(e) || parser.float_settled_int(n);
+      return int_literal_tree(e) || literals.float_settled_int(n);
     },
     ast.ExprIdent(id) => {
       return lits.has(id.name);
@@ -11397,7 +11412,7 @@ function unsettled_value_block(c: ast.ExprCall, path: i32[], at: i32, lits: util
   }
   if let ast.ExprLambda(lm) = c.callee {
     let branches = lm.body.len() == 1 && (lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR);
-    if (lm.params.len() > 0 || !branches && lm.origin != parser.ORIGIN_BLOCK) {
+    if (lm.params.len() > 0 || !branches && lm.origin != ast.ORIGIN_BLOCK) {
       return false;
     }
     return unsettled_arms(lm.body, path, at, lits) > 0;
@@ -11959,7 +11974,7 @@ function unsettled_array_part(e: ast.Expr, path: i32[], at: i32, lits: util.Name
 function value_block_body(e: ast.Expr): (ast.Stmt[], boolean) {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
-      if (c.args.len() == 0 && lm.params.len() == 0 && lm.origin == parser.ORIGIN_BLOCK) {
+      if (c.args.len() == 0 && lm.params.len() == 0 && lm.origin == ast.ORIGIN_BLOCK) {
         return (lm.body, true);
       }
     }
@@ -13721,7 +13736,7 @@ function numeral_spelling(n: ast.ExprNumber): string {
 
 function suffix_range_diag(num: ast.ExprNumber, negated: boolean): util.Diag[] {
   let out: util.Diag[] = [];
-  if ((!num.is_float && num.suffix.len() == 0 || parser.float_settled_int(num)) && !parser.is_quoted_literal(num) && !ast.is_unit_literal(num) && !int_lit_fits(num.text, "u64", false)) {
+  if ((!num.is_float && num.suffix.len() == 0 || literals.float_settled_int(num)) && !parser.is_quoted_literal(num) && !ast.is_unit_literal(num) && !int_lit_fits(num.text, "u64", false)) {
     return out.append(dg_at("E047", "literal " + num.text + " does not fit in any integer type; write it as a float for f64", num.line, num.col));
   }
   if (num.is_float || parser.is_quoted_literal(num) || num.suffix.len() == 0) {
@@ -13804,7 +13819,7 @@ function int_literal_tree(e: ast.Expr): boolean {
 // float_settled_tree is true for integer literals that the parser gave the float type of a destination.
 function float_settled_tree(e: ast.Expr): boolean {
   if let ast.ExprNumber(n) = e {
-    return parser.float_settled_int(n);
+    return literals.float_settled_int(n);
   }
   if let ast.ExprUnary(u) = e {
     return (u.op == "-" || u.op == "+") && float_settled_tree(u.operand);
@@ -13860,7 +13875,7 @@ function reads_lit_local(e: ast.Expr, s: Scope): boolean {
 
 function float_read_int_tree(e: ast.Expr): boolean {
   if let ast.ExprNumber(n) = e {
-    return parser.float_settled_int(n);
+    return literals.float_settled_int(n);
   }
   if let ast.ExprUnary(u) = e {
     return (u.op == "-" || u.op == "+") && float_read_int_tree(u.operand);
@@ -15295,7 +15310,7 @@ const MAP_NEW_KEY: string = "map_new key";
 
 const MAP_NEW_VALUE: string = "map_new value";
 
-function unbound_column(t: typeinfo.Type, reason: string): boolean {
+function unknown_with_reason(t: typeinfo.Type, reason: string): boolean {
   if let typeinfo.TypeUnknown(u) = t {
     return u.reason == reason;
   }
@@ -15303,7 +15318,7 @@ function unbound_column(t: typeinfo.Type, reason: string): boolean {
 }
 
 function map_method_column(t: typeinfo.Type, reason: string, name: string): typeinfo.Type {
-  if (unbound_column(t, reason)) {
+  if (unknown_with_reason(t, reason)) {
     return typeinfo.TypeErased(typeinfo.TypeErased { name: name });
   }
   return t;
@@ -15311,7 +15326,7 @@ function map_method_column(t: typeinfo.Type, reason: string, name: string): type
 
 function map_method_receiver(c: ast.ExprCall, recv_ty: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeMap(mr) = recv_ty {
-    if ((unbound_column(mr.key, MAP_NEW_KEY) || unbound_column(mr.value, MAP_NEW_VALUE)) && !literal_insert(c)) {
+    if ((unknown_with_reason(mr.key, MAP_NEW_KEY) || unknown_with_reason(mr.value, MAP_NEW_VALUE)) && !literal_insert(c)) {
       return t_map(map_method_column(mr.key, MAP_NEW_KEY, "K"), map_method_column(mr.value, MAP_NEW_VALUE, "V"));
     }
   }
@@ -15323,7 +15338,7 @@ function map_source_receiver_missing(recv: typeinfo.Type, msig: MethodSig): bool
     return false;
   }
   if let typeinfo.TypeMap(mt) = recv {
-    return unbound_column(mt.key, MAP_NEW_KEY) || unbound_column(mt.value, MAP_NEW_VALUE);
+    return unknown_with_reason(mt.key, MAP_NEW_KEY) || unknown_with_reason(mt.value, MAP_NEW_VALUE);
   }
   return false;
 }
@@ -15336,11 +15351,11 @@ function unbound_map_arg_diags(c: ast.ExprCall, method: string, mt: typeinfo.Typ
   if (literal_insert(c) || c.args.len() == 0) {
     return out;
   }
-  if (map_method_takes_key(method) && unbound_column(mt.key, MAP_NEW_KEY)) {
+  if (map_method_takes_key(method) && unknown_with_reason(mt.key, MAP_NEW_KEY)) {
     out = out.append(dg_at("E038", "argument 1 to \"" + method + "\": expected K, got " + type_label(check_expr(c.args[0], s)), expr_line(c.args[0]), expr_col(c.args[0])));
   }
   let takes_value = (method == "insert" || method == "get_or") && c.args.len() == 2;
-  if (takes_value && unbound_column(mt.value, MAP_NEW_VALUE)) {
+  if (takes_value && unknown_with_reason(mt.value, MAP_NEW_VALUE)) {
     out = out.append(dg_at("E038", "argument 2 to \"" + method + "\": expected V, got " + type_label(check_expr(c.args[1], s)), expr_line(c.args[1]), expr_col(c.args[1])));
   }
   return out;
@@ -15872,7 +15887,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
     },
     _ => {
       // A rejected initializer does not retain an array receiver for later calls.
-      if (unbound_column(recv, ARRAY_TUPLE_UNRESOLVED)) {
+      if (unknown_with_reason(recv, ARRAY_TUPLE_UNRESOLVED)) {
         out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on unresolved array", mfa.line, mfa.col));
       }
       out = util.append_diags(out, type_param_method_diags(c, mfa, recv, s));
@@ -16619,7 +16634,7 @@ function holds_float_read_int(e: ast.Expr): boolean {
 
 function int_read(e: ast.Expr): ast.Expr {
   if let ast.ExprNumber(n) = e {
-    if (parser.float_settled_int(n)) {
+    if (literals.float_settled_int(n)) {
       return ast.ExprNumber(ast.ExprNumber { ...n, is_float: false, bits: astbuild.literal_bits(n.text, false) });
     }
   }
@@ -20306,7 +20321,9 @@ function ocl_stmt(st: ast.Stmt, own defs: OclDef[]): OclDef[] {
       return defs.append(OclDef { name: a.target, value: a.value, spelling: "", binder: false, assignment: true, line: a.line, col: a.col });
     },
     ast.StmtFor(f) => {
-      return defs.append(ocl_unknown(f.var_name));
+      for name in for_top_names(f) {
+        defs = defs.append(OclDef { name: name, value: f.iter, spelling: "", binder: true, assignment: false, line: 0, col: 0 });
+      }
     },
     ast.StmtMatch(m) => {
       for name in lu_arm_binders(st, []) {
@@ -22669,7 +22686,7 @@ function ow_unsafe_value(c: ast.ExprCall): Option[ast.Expr] {
   let ast.ExprLambda(lm) = c.callee else {
     return None;
   };
-  if (lm.origin != parser.ORIGIN_BLOCK || c.args.len() != 0 || lm.body.len() != 1) {
+  if (lm.origin != ast.ORIGIN_BLOCK || c.args.len() != 0 || lm.body.len() != 1) {
     return None;
   }
   let ast.StmtIf(block) = lm.body[0] else {
@@ -28527,7 +28544,7 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
 }
 
 function ow_value_block_walk(lm: ast.ExprLambda, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
-  let generated = lm.origin == parser.ORIGIN_BLOCK || ow_value_if_origin(lm.origin) || lm.origin == parser.ORIGIN_MATCH_EXPR;
+  let generated = lm.origin == ast.ORIGIN_BLOCK || ow_value_if_origin(lm.origin) || lm.origin == parser.ORIGIN_MATCH_EXPR;
   let returns = cell_new(OwnReturns { synthetic: generated, moved: [] });
   let result = ow_stmts(ow_value_block_stmts(lm), moved, OwnCtx { ...ctx, returns: returns });
   let resumed: MovedEntry[] = [];
@@ -28549,7 +28566,7 @@ function ow_record_return(result: OwnWalk, line: i32, ctx: OwnCtx): OwnWalk {
 }
 
 function ow_value_block_stmts(lm: ast.ExprLambda): ast.Stmt[] {
-  if (lm.origin == parser.ORIGIN_BLOCK) {
+  if (lm.origin == ast.ORIGIN_BLOCK) {
     return ow_branch_stmts(lm.body);
   }
   if (lm.origin != parser.ORIGIN_IF_EXPR && lm.origin != parser.ORIGIN_MATCH_EXPR) {
@@ -30604,7 +30621,7 @@ function ow_value_block_call(c: ast.ExprCall, lm: ast.ExprLambda): boolean {
   if (c.args.len() > 0 || lm.params.len() > 0) {
     return false;
   }
-  return lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR || lm.origin == parser.ORIGIN_BLOCK;
+  return lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_BLOCK;
 }
 
 function ow_value_if_origin(origin: string): boolean {
@@ -36204,7 +36221,7 @@ function settle_generic_lit_fields(sl: ast.ExprStructLit, fields: ast.Expr[], s:
 
 function settle_wide_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
   if (lit_suffix_spelled(type_to_irtag(t)) && int_literal_tree(e)) {
-    return settle_int_tree(e, type_to_irtag(t));
+    return literals.settle_int_tree(e, type_to_irtag(t));
   }
   if let typeinfo.TypeArray(at) = t {
     if let ast.ExprArray(ea) = e {
@@ -36290,15 +36307,11 @@ function settle_array_step(e: ast.Expr, t: typeinfo.Type): ast.Expr {
   return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }), args: c.args.with(c.args.len() - 1, settle_float_literals(settle_wide_literals(arg, at.elem), at.elem)) });
 }
 
-function settle_int_tree(e: ast.Expr, tag: string): ast.Expr {
-  return parser.settle_int_tree(e, tag);
-}
-
 // A literal takes the type that its place declares. The field literals of a
 // generic struct literal take the field types of the declared instance.
 function settle_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   if (is_integer(t) && int_literal_tree(e)) {
-    return settle_int_tree(e, type_to_irtag(t));
+    return literals.settle_int_tree(e, type_to_irtag(t));
   }
   return settle_struct_lit_wide(e, t, s);
 }
@@ -36380,7 +36393,7 @@ function settle_array_literals(a: ast.ExprArray, s: Scope): ast.Expr {
   let els: ast.Expr[] = [];
   for element in a.elements {
     if (int_literal_tree(element) && !util.has_str(["f32", "f64"], tag)) {
-      els = els.append(settle_int_tree(element, tag));
+      els = els.append(literals.settle_int_tree(element, tag));
     } else {
       els = els.append(element);
     }
@@ -36478,10 +36491,10 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       let rt = typed_type(rta, b.right, s);
       if (is_integer(lt) && is_integer(rt)) {
         if (int_literal_tree(b.left) && !int_literal_tree(b.right)) {
-          left = settle_int_tree(left, type_to_irtag(rt));
+          left = literals.settle_int_tree(left, type_to_irtag(rt));
         }
         if (int_literal_tree(b.right) && !int_literal_tree(b.left)) {
-          right = settle_int_tree(right, type_to_irtag(lt));
+          right = literals.settle_int_tree(right, type_to_irtag(lt));
         }
       }
       let common = binary_numeric_join(b, lt, rt);
@@ -39242,7 +39255,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfe
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
       let branches = lm.body.len() == 1 && (lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR);
-      if (c.args.len() > 0 || lm.params.len() > 0 || !branches && lm.origin != parser.ORIGIN_BLOCK) {
+      if (c.args.len() > 0 || lm.params.len() > 0 || !branches && lm.origin != ast.ORIGIN_BLOCK) {
         return (false, [], st);
       }
       let (n, ids, out) = lit_arms(lm.body, lambda_body_scope(lm, s), [], st);
@@ -41104,7 +41117,7 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
       let nb: ast.Expr[] = [];
       for bound in lit_range_bounds(fr.iter) {
         if (int_literal_tree(bound)) {
-          nb = nb.append(settle_int_tree(bound, tag));
+          nb = nb.append(literals.settle_int_tree(bound, tag));
         } else {
           nb = nb.append(bound);
         }
@@ -41207,7 +41220,7 @@ function lit_rewrite_call(c: ast.ExprCall, rw: LitRewrite, scalar: i32, composit
     let site = lit_arg_site(c, k);
     let at = lit_arg_index_from(rw.cargs, site, scalar);
     if (at >= 0) {
-      a = settle_int_tree(a, rw.ctags[at]);
+      a = literals.settle_int_tree(a, rw.ctags[at]);
     }
     let pt = lit_arg_index_from(rw.pargs, site, composite);
     if (pt >= 0) {

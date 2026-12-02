@@ -267,6 +267,13 @@ function width_refusal(kt: i32, w: i32): string {
 
 pub function verify_fn(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, sigs: NameIndex): Problem[] {
   let out: Problem[] = [];
+  if (n_params < 0 || n_params > n_locals) {
+    out = out.append(Problem {
+      fn_name: fn_name, op: -1, kind: "",
+      msg: "frame of " + util.i32_to_string(n_locals) + " slots cannot hold "
+        + util.i32_to_string(n_params) + " params",
+    });
+  }
 
   let k_load = ir.K_LOAD_LOCAL;
   let k_store = ir.K_STORE_LOCAL;

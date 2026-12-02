@@ -25,8 +25,8 @@ func WritePinkyByteFixture(t testing.TB) string {
 		t.Fatal("missing pinky file-output function")
 	}
 	dir := t.TempDir()
-	linkCoreutilsLib(t, dir)
-	fixture := "import \"std/io_buffered\";\nimport \"./lib/gnu\";\n" + source[start:end] + `
+	CopyCoreutilsLib(t, dir, "gnu")
+	fixture := "import \"std/io_buffered\";\nimport \"./gnu\";\n" + source[start:end] + `
 function main(): i32 {
   let out: io_buffered.BufWriter = gnu.out_new();
   out = dot_file(out, "Project: ", ".", "project");
