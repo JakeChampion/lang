@@ -272,7 +272,7 @@ function assert_buf_end(): i32 {
   return 5;
 }
 
-pub struct Bre { shift: Shift, insts: Inst[], classes: u8[], ngroups: i32, nmarks: i32, backref: boolean, err: string, newline_anchor: boolean, anchor_byte: i32, no_dfa: boolean, buf_anchor: boolean, first: u8[], empty_ok: boolean, pre: u8[], pre_bol: boolean, pre_eol: boolean, literal: boolean, alts: u8[][], seen0: i32[], dfa: DfaCache, bclass: u8[], reps: i32[], cx_lo: boolean, cx_nl: boolean, cx_word: boolean, icase: boolean, sparse: boolean, few_paths: boolean, masks: u8[], mb_word: boolean, words: i32[], mb_starts: boolean, gate: Bre[], gate_lax: boolean, upfold: boolean }
+pub struct Bre { shift: Shift, insts: Inst[], classes: u8[], ngroups: i32, nmarks: i32, backref: boolean, err: string, newline_anchor: boolean, anchor_byte: i32, no_dfa: boolean, buf_anchor: boolean, first: u8[], empty_ok: boolean, pre: u8[], pre_bol: boolean, pre_eol: boolean, literal: boolean, alts: u8[][], seen0: i32[], dfa: DfaCache, bclass: u8[], reps: i32[], cx_lo: boolean, cx_nl: boolean, cx_word: boolean, icase: boolean, sparse: boolean, few_paths: boolean, masks: u8[], mb_word: boolean, words: i32[], mb_starts: boolean, gate: Bre[], gate_lax: boolean, upfold: boolean, colon_class: boolean }
 
 // The syntax of a pattern. `extended` selects ERE. `gnu_ops` gives the GNU
 // operators: \+, \? and \| in BRE, and \w, \W, \s, \S, \b, \B, \<, \>, \`
@@ -423,7 +423,7 @@ function nd_assert(): i32 {
 // `gap` tells that the dfa and the regex of GNU sed take a different set for
 // an atom, and
 // `vague` that the dfa cannot read the bracket in parse.
-struct P { pat: Input, i: i32, nodes: Node[], classes: u8[], ngroups: i32, done: i32, err: string, emacs: boolean, ext: boolean, icase: boolean, gnu: boolean, inv_dup: boolean, multiline: boolean, no_empty: boolean, dot_not_null: boolean, utf8: boolean, gnulib: boolean, rtabs: i32[], folds: Folds, wide: i32[], gate: boolean, gap: boolean, vague: boolean, hard: boolean, bufs: boolean, units: i32[], chains: i32[], dots: i32[] }
+struct P { pat: Input, i: i32, nodes: Node[], classes: u8[], ngroups: i32, done: i32, err: string, emacs: boolean, ext: boolean, icase: boolean, gnu: boolean, inv_dup: boolean, multiline: boolean, no_empty: boolean, dot_not_null: boolean, utf8: boolean, gnulib: boolean, rtabs: i32[], folds: Folds, wide: i32[], gate: boolean, gap: boolean, vague: boolean, hard: boolean, bufs: boolean, units: i32[], chains: i32[], dots: i32[], colon: boolean }
 
 function group_bit(n: i32): i32 {
   return 1 << n - 1;
@@ -650,22 +650,25 @@ function parse_bracket(p0: P): (P, i32) {
     return (fail(p, err_badpat()), 0);
   }
   let first = true;
+  let colons = 0;
   while (true) {
     let b = byte_at(p, p.i);
     if (b < 0) {
       return (fail(p, err_ebrack()), 0);
     }
     if (b == 93 && !first) {
-      p = P { ...p, i: p.i + 1, hard: p.hard || p.vague };
+      p = P { ...p, i: p.i + 1, hard: p.hard || p.vague, colon: p.colon || colons == 7 };
       break;
     }
-    first = false;
+    let at = p.i;
     let r: (P, u8[]) = bracket_one(p, t);
     p = r.0;
     t = r.1;
     if (p.err.len() > 0) {
       return (p, 0);
     }
+    colons = colon_item(colons, p, at, first);
+    first = false;
   }
   if (p.icase) {
     t = if (p.gate) { fold_table(t) } else { upper_table(t) };
@@ -725,6 +728,25 @@ function item_upper(p: P, b: BItem): BItem {
     return BItem { ...b, byte: b.byte - 32 };
   }
   return b;
+}
+
+// colon_item adds the bracket item from `at` to p.i to the state of the
+// colon check of the dfa of GNU sed. The bits are 1 for a first item `:`, 2
+// for a last item `:`, 4 for another item, and 8 for a range or a class. The
+// dfa refuses a bracket with the state 7, such as [:alpha:].
+function colon_item(state: i32, p: P, at: i32, first: boolean): i32 {
+  let s = state & 13;
+  if (p.i == at + 1 && byte_at(p, at) == 58) {
+    return if (first) { s | 3 } else { s | 2 };
+  }
+  if (p.i > at + 1) {
+    for k in at..p.i {
+      if (byte_at(p, k) < 128) {
+        return s | 8;
+      }
+    }
+  }
+  return s | 4;
 }
 
 function bracket_one(p0: P, t0: u8[]): (P, u8[]) {
@@ -1487,6 +1509,7 @@ function utf8_bracket(p0: P): (P, i32) {
   }
   let s: i32[] = [];
   let first = true;
+  let colons = 0;
   let wide = negate;
   p = P { ...p, vague: negate };
   while (true) {
@@ -1495,10 +1518,10 @@ function utf8_bracket(p0: P): (P, i32) {
       return (fail(p, err_ebrack()), 0);
     }
     if (b == 93 && !first) {
-      p = P { ...p, i: p.i + 1 };
+      p = P { ...p, i: p.i + 1, colon: p.colon || colons == 7 };
       break;
     }
-    first = false;
+    let at = p.i;
     let r: (P, i32[], boolean) = utf8_bracket_one(p, s);
     wide = wide || r.2;
     p = r.0;
@@ -1506,6 +1529,8 @@ function utf8_bracket(p0: P): (P, i32) {
     if (p.err.len() > 0) {
       return (p, 0);
     }
+    colons = colon_item(colons, p, at, first);
+    first = false;
   }
   p = P { ...p, hard: p.hard || p.vague };
   if (p.gate && (p.vague || negate)) {
@@ -2330,7 +2355,7 @@ function compile_mode(pat: Input, syntax: Syntax, gate: boolean): Bre {
   let cls: u8[] = [];
   let no_alts: u8[][] = [];
   let no_ints: i32[] = [];
-  let p = P { pat: pat, i: 0, nodes: nodes, classes: cls, ngroups: 0, done: 0, err: "", emacs: syntax.emacs, ext: syntax.extended, icase: syntax.icase, gnu: syntax.gnu_ops, inv_dup: syntax.invalid_dup, multiline: syntax.multiline, no_empty: syntax.no_empty_ranges, dot_not_null: syntax.dot_not_null, utf8: syntax.utf8, gnulib: syntax.gnulib, rtabs: no_ints, folds: Folds { cps: no_ints, ups: no_ints, moved: no_ints }, wide: no_ints, gate: gate, gap: false, vague: false, hard: false, bufs: false, units: no_ints, chains: no_ints, dots: no_ints };
+  let p = P { pat: pat, i: 0, nodes: nodes, classes: cls, ngroups: 0, done: 0, err: "", emacs: syntax.emacs, ext: syntax.extended, icase: syntax.icase, gnu: syntax.gnu_ops, inv_dup: syntax.invalid_dup, multiline: syntax.multiline, no_empty: syntax.no_empty_ranges, dot_not_null: syntax.dot_not_null, utf8: syntax.utf8, gnulib: syntax.gnulib, rtabs: no_ints, folds: Folds { cps: no_ints, ups: no_ints, moved: no_ints }, wide: no_ints, gate: gate, gap: false, vague: false, hard: false, bufs: false, units: no_ints, chains: no_ints, dots: no_ints, colon: false };
   let r: (P, i32) = parse_alt(p);
   p = r.0;
   if (p.err.len() == 0 && !at_end(p)) {
@@ -2367,7 +2392,7 @@ function compile_mode(pat: Input, syntax: Syntax, gate: boolean): Bre {
       gates = [g];
     }
   }
-  return Bre { shift: shift_plan(p, r.1, syntax), insts: c.insts, classes: p.classes, ngroups: p.ngroups, nmarks: c.nmarks, backref: has_backref(p.nodes), err: "", newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: p.hard, buf_anchor: p.bufs, first: fm.0, empty_ok: fm.1, pre: pre.0, pre_bol: pre.1, pre_eol: tail.0, literal: tail.1, alts: alts, seen0: fill(c.insts.len(), -1), dfa: dfa_cache(), bclass: bclass, reps: class_reps(bclass), cx_lo: reads_lo(c.insts), cx_nl: cx_nl, cx_word: cx_word, icase: syntax.icase, sparse: !fm.1 && count_set(fm.0) <= sparse_max(), few_paths: few_paths(p.nodes), masks: set_masks(fm.0), mb_word: syntax.utf8 && cx_word, words: if (syntax.utf8 && cx_word) { uc_word() } else { no_ints }, mb_starts: syntax.utf8 && (syntax.icase || reads_chars(p.nodes, p.wide, r.1)), gate: gates, gate_lax: !p.gap, upfold: syntax.utf8 && syntax.icase };
+  return Bre { shift: shift_plan(p, r.1, syntax), insts: c.insts, classes: p.classes, ngroups: p.ngroups, nmarks: c.nmarks, backref: has_backref(p.nodes), err: "", newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: p.hard, buf_anchor: p.bufs, first: fm.0, empty_ok: fm.1, pre: pre.0, pre_bol: pre.1, pre_eol: tail.0, literal: tail.1, alts: alts, seen0: fill(c.insts.len(), -1), dfa: dfa_cache(), bclass: bclass, reps: class_reps(bclass), cx_lo: reads_lo(c.insts), cx_nl: cx_nl, cx_word: cx_word, icase: syntax.icase, sparse: !fm.1 && count_set(fm.0) <= sparse_max(), few_paths: few_paths(p.nodes), masks: set_masks(fm.0), mb_word: syntax.utf8 && cx_word, words: if (syntax.utf8 && cx_word) { uc_word() } else { no_ints }, mb_starts: syntax.utf8 && (syntax.icase || reads_chars(p.nodes, p.wide, r.1)), gate: gates, gate_lax: !p.gap, upfold: syntax.utf8 && syntax.icase, colon_class: p.colon };
 }
 
 function failed_bre(err: string, syntax: Syntax): Bre {
@@ -2376,7 +2401,7 @@ function failed_bre(err: string, syntax: Syntax): Bre {
   let no_ints: i32[] = [];
   let no_insts: Inst[] = [];
   let no_gates: Bre[] = [];
-  return Bre { shift: no_shift(), insts: no_insts, classes: no_bytes, ngroups: 0, nmarks: 0, backref: false, err: err, newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: false, buf_anchor: false, first: no_bytes, empty_ok: true, pre: no_bytes, pre_bol: false, pre_eol: false, literal: false, alts: no_alts, seen0: no_ints, dfa: dfa_cache(), bclass: no_bytes, reps: no_ints, cx_lo: false, cx_nl: false, cx_word: false, icase: false, sparse: false, few_paths: false, masks: no_bytes, mb_word: false, words: no_ints, mb_starts: false, gate: no_gates, gate_lax: false, upfold: false };
+  return Bre { shift: no_shift(), insts: no_insts, classes: no_bytes, ngroups: 0, nmarks: 0, backref: false, err: err, newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: false, buf_anchor: false, first: no_bytes, empty_ok: true, pre: no_bytes, pre_bol: false, pre_eol: false, literal: false, alts: no_alts, seen0: no_ints, dfa: dfa_cache(), bclass: no_bytes, reps: no_ints, cx_lo: false, cx_nl: false, cx_word: false, icase: false, sparse: false, few_paths: false, masks: no_bytes, mb_word: false, words: no_ints, mb_starts: false, gate: no_gates, gate_lax: false, upfold: false, colon_class: false };
 }
 
 function fastmap(insts: Inst[], classes: u8[]): (u8[], boolean) {
