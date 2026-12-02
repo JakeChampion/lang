@@ -11104,6 +11104,14 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, s: asmc
     s = s.write(slice_unchecked(body, 0, body.len() - ssa_push_line(result).len()).to_owned());
     return ssa_store(reg_of, ins.result, result, asmcore.ssa_x0_forget(s));
   }
+  let zero = "    pushq $0\n";
+  if (body.ends_with(zero)) {
+    s = asmcore.ssa_x0_forget(s.write(slice_unchecked(body, 0, body.len() - zero.len()).to_owned()));
+    if (reg_of[ins.result] == -1) {
+      return s;
+    }
+    return ssa_imm_to(0i64, reg_of[ins.result], s);
+  }
   s = s.write(body + "    popq %rax\n");
   return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
 }
