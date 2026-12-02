@@ -4404,14 +4404,17 @@ function process_pops0(t: i32): boolean {
   return t == K_DISABLE_CORE_DUMPS || t == K_PROC_WAIT_ANY;
 }
 
+pub function is_bit_count_or_swap(kt: i32): boolean {
+  return kt == K_CLZ || kt == K_CTZ || kt == K_POPCOUNT || kt == K_BSWAP;
+}
+
 function pops1_conv(t: i32): boolean {
   return t == K_INT_EXTEND || t == K_INT_WRAP || t == K_INT_CAST || t == K_U32_WRAP || t == K_I32_TO_F64 || t == K_F64_TO_I32 || t == K_F64_TO_I64
     || t == K_F32_BITS || t == K_F32_FROM_BITS || t == K_F64_BITS || t == K_F64_FROM_BITS
     || t == K_STORE_LOCAL || t == K_TEE_LOCAL
     || t == K_NOT
     || t >= K_FNEG && t <= K_FROUND || t == K_F32_ROUND
-    || t == K_CLZ || t == K_CTZ || t == K_POPCOUNT
-    || t == K_BSWAP || t == K_ROTR;
+    || is_bit_count_or_swap(t) || t == K_ROTR;
 }
 
 function pops1_mem(t: i32): boolean {

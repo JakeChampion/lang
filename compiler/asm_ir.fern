@@ -9025,25 +9025,13 @@ function ssa_const_reg(text: string, d: string, s: asmcore.EmitState): asmcore.E
   return s.write("    movabsq $" + text + ", " + d + "\n");
 }
 
-function ssa_unary_known(ins: ssa.SInst): boolean {
-  let k = ins.ir_kind;
-  if (k == ir.K_NOT || k == ir.K_INT_EXTEND || k == ir.K_INT_WRAP || k == ir.K_U32_WRAP || ssa.is_unary_load(ins)) {
-    return true;
-  }
-  let to = ssa.cast_target(ins);
-  if (to == "u8" || to == "u16" || to == "i16" || to == "u32" || to == "i32") {
-    return true;
-  }
-  return ssa.rotr_count(ins) >= 0 || asmcore.ssa_funary_known(ins) || ssa_bits_asm(ins, "%rax") != "";
-}
-
 function ssa_inst_known(ins: ssa.SInst): boolean {
   let k = ins.kind_tag;
   if (ssa.lane_inst(ins)) {
     return true;
   }
   if (k == ssa.UNARY) {
-    return ssa_unary_known(ins);
+    return asmcore.ssa_unary_known(ins);
   }
   if (k == ssa.TERNARY) {
     return ins.ir_kind == ir.K_FFMA || ins.ir_kind == ir.K_FFMA32;

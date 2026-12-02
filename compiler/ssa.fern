@@ -7301,7 +7301,7 @@ function speculable(ins: SInst): boolean {
 function int_unary(ins: SInst): boolean {
   let k = ins.ir_kind;
   return k == ir.K_NOT || int_resize(k) || k == ir.K_U32_WRAP || k == ir.K_INT_CAST
-    || k == ir.K_BSWAP || k == ir.K_CLZ || k == ir.K_CTZ || k == ir.K_POPCOUNT || k == ir.K_ROTR;
+    || ir.is_bit_count_or_swap(k) || k == ir.K_ROTR;
 }
 
 function select_join(sf: SelectFacts, jp: i32, j: SBlock, from_t: i32, from_f: i32): boolean {
