@@ -1,0 +1,157 @@
+import "std/audio/aac";
+import "std/audio/aac/config";
+import "std/audio/pcm";
+import "std/f32";
+import "std/hex";
+import "std/test";
+import "aac_kernel_check" as ref;
+import "aac_sbr_vectors";
+
+// The QMF banks sum in a different order from the FFmpeg float decoder, and the inverse filter of the
+// high band amplifies that rounding. A defect in SBR gives errors of 0.01 and more.
+const LARGEST: f32 = 0.002f32;
+
+const RMS: f64 = 0.0001;
+
+// Each AudioSpecificConfig has a 24000 Hz stereo AAC-LC core and SBR at 48000 Hz.
+const EXPLICIT: string = "2b118800";
+
+const COMPATIBLE: string = "131056e598";
+
+function close(name: string, samples: [f32], count: i32, expected: [u8]): Result[void, string] {
+  if (samples.len() < count || expected.len() != 4 * count) {
+    return Err(name + " sample count");
+  }
+  let sum = 0.0;
+  for i in 0..count {
+    let want = f32_from_bits(ref.word(expected, 4 * i));
+    let error = (samples[i] - want).abs();
+    if (!samples[i].is_finite() || error > LARGEST) {
+      return Err(name + " sample " + i.to_string() + ": actual " + samples[i].to_string() + ", expected " + want.to_string());
+    }
+    sum += error as f64 * (error as f64);
+  }
+  if (sum / (count as f64) > RMS * RMS) {
+    return Err(name + ": the RMS error is above the bound");
+  }
+  return Ok(());
+}
+
+function decoded(v: aac_sbr_vectors.Vector): Result[void, string] {
+  let input = ref.unpack(v.bytes)?;
+  let expected = ref.unpack(v.pcm)?;
+  let value = match (aac.decode(input, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " decode: " + e.message()); } };
+  if (value.sample_rate != v.rate || value.channels != v.channels || value.samples.len() != v.count) {
+    return Err(v.name + " format: " + value.sample_rate.to_string() + " Hz, " + value.channels.to_string() + " channels, " + value.samples.len().to_string() + " samples");
+  }
+  return close(v.name, value.samples, v.count, expected);
+}
+
+function adts_streams(): test.TestOutcome {
+  for v in aac_sbr_vectors.vectors() {
+    if let Err(message) = decoded(v) {
+      return test.fail(message);
+    }
+  }
+  return test.pass();
+}
+
+function stereo_48000(): Result[aac_sbr_vectors.Vector, string] {
+  for v in aac_sbr_vectors.vectors() {
+    if (v.name == "stereo 48000") {
+      return Ok(v);
+    }
+  }
+  return Err("no stereo 48000 vector");
+}
+
+// A decoder for an explicit SBR configuration over a 24000 Hz stereo core.
+function sbr_decoder(asc_hex: string): Result[aac.Decoder, string] {
+  let Ok(asc) = hex.decode(asc_hex) else {
+    return Err("config hex");
+  };
+  let c = match (config.inspect(asc, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("inspect: " + e.message()); } };
+  if (!c.sbr || c.object_type != 2 || c.sample_rate != 24000 || c.channels != 2) {
+    return Err("the configuration does not give SBR over a 24000 Hz core");
+  }
+  return match (aac.create(c, pcm.default_limits())) { Ok(value) => Ok(value), Err(e) => Err("create: " + e.message()) };
+}
+
+// Decode the raw access units of the ADTS stream with an explicit SBR configuration.
+// Decode the raw access unit of each ADTS frame, and keep the samples of each frame.
+function units(own decoder: aac.Decoder, input: [u8]): Result[f32[], string] {
+  let samples: f32[] = [];
+  let at = 0;
+  while (at < input.len()) {
+    let header = match (config.adts(input, at, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("ADTS: " + e.message()); } };
+    let unit = input[at + header.header_bytes:at + header.bytes];
+    let (next, frame) = match (decoder.decode_packet(unit, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("packet at " + at.to_string() + ": " + e.message()); } };
+    decoder = next;
+    if (frame.sample_rate != 48000 || frame.frames != 2048) {
+      return Err("frame format");
+    }
+    for i in 0..frame.frames * frame.channels {
+      samples = samples.append(frame.samples[i]);
+    }
+    at += header.bytes;
+  }
+  return Ok(samples);
+}
+
+function raw_units(asc_hex: string): Result[void, string] {
+  let v = stereo_48000()?;
+  let input = ref.unpack(v.bytes)?;
+  let expected = ref.unpack(v.pcm)?;
+  let samples = units(sbr_decoder(asc_hex)?, input)?;
+  return close("raw access units", samples, v.count, expected);
+}
+
+function explicit(): test.TestOutcome {
+  if let Err(message) = raw_units(EXPLICIT) {
+    return test.fail(message);
+  }
+  return test.pass();
+}
+
+function compatible(): test.TestOutcome {
+  if let Err(message) = raw_units(COMPATIBLE) {
+    return test.fail(message);
+  }
+  return test.pass();
+}
+
+function refused(asc_hex: string): boolean {
+  let Ok(asc) = hex.decode(asc_hex) else {
+    return false;
+  };
+  if let Err(pcm.Unsupported) = config.inspect(asc, pcm.default_limits()) {
+    return true;
+  }
+  return false;
+}
+
+// HE-AAC v2 (object type 29), and an SBR rate that is not twice the core rate.
+function unsupported_configurations(): test.TestOutcome {
+  return test.assert_true(refused("eb098800") && refused("2b120800"));
+}
+
+// A parametric stereo extension is HE-AAC v2, which the decoder refuses.
+function parametric(): test.TestOutcome {
+  let Ok(bytes) = ref.unpack(aac_sbr_vectors.PARAMETRIC) else {
+    return test.fail("reference");
+  };
+  if let Err(pcm.Unsupported) = aac.decode(bytes, pcm.default_limits()) {
+    return test.pass();
+  }
+  return test.fail("a parametric stereo extension");
+}
+
+function main(): i32 {
+  let runner = test.new("HE-AAC v1 spectral band replication");
+  runner = runner.it("FFmpeg-decoded ADTS streams with implicit SBR", adts_streams);
+  runner = runner.it("raw access units with object type 5", explicit);
+  runner = runner.it("raw access units with an SBR sync extension", compatible);
+  runner = runner.it("HE-AAC v2 and downsampled SBR configurations", unsupported_configurations);
+  runner = runner.it("a parametric stereo extension", parametric);
+  return runner.finish();
+}
