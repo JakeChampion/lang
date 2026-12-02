@@ -2,17 +2,20 @@ import "std/test";
 import "std/io";
 import "std/utf8";
 
-// The bytes that io.read_up_to gives from a pipe that holds `held`, then
+// The bytes that io.read_up_to gives from a file that holds `held`, then
 // the bytes of a second read_up_to of `m`.
 function two_reads(held: string, n: i32, m: i32): string {
-  let Ok(p) = pipe() else {
-    return "no pipe";
+  let Ok(t) = io.temp_file("read-up-to") else {
+    return "no file";
   };
-  let _ = p.w.write_bytes(held.bytes());
-  let _ = p.w.close();
+  let _ = t.file.write_bytes(held.bytes());
+  let _ = t.file.close();
+  let Ok(r) = open_reader(t.path) else {
+    return "no reader";
+  };
   let out = "";
   for want in [n, m] {
-    match (io.read_up_to(p.r, want)) {
+    match (io.read_up_to(r, want)) {
       Ok(bytes) => {
         out = out + "[" + utf8.from_bytes_lossy(bytes) + "]";
       },
@@ -21,7 +24,8 @@ function two_reads(held: string, n: i32, m: i32): string {
       }
     }
   }
-  let _ = p.r.close();
+  let _ = r.close();
+  let _ = remove_file(t.path);
   return out;
 }
 
