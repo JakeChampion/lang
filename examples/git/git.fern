@@ -1814,6 +1814,11 @@ function rev_parse(argv: string[]): i32 {
           return fatal("unknown mode for --show-object-format: " + mode);
         }
       } else if ((p.hidden & FLAGS) == 0) {
+        if (x.starts_with("--since=") || x.starts_with("--after=")) {
+          x = "--max-age=" + log_time(objects.part(x, 8, x.len())).to_string();
+        } else if (x.starts_with("--until=") || x.starts_with("--before=")) {
+          x = "--min-age=" + log_time(objects.part(x, x.index_of("=").unwrap_or(x.len()) + 1, x.len())).to_string();
+        }
         let group = if (is_revision_flag(x)) { REVISIONS } else { NON_REVISIONS };
         if ((p.hidden & group) == 0) {
           show_arg(p, x);
