@@ -88,5 +88,5 @@ python3 fern-image/benchmarks/measure_rss.py \
 
 The [raw record](../benchmarks/results/rss-m4.json) includes every observation and control.
 Three portable parser cases cover checked conversion, malformed status fields, and arithmetic overflow.
-Native CI also executes all nine workload modes with the sanitizer at eight operations.
+Native CI runs all ten workload modes with the sanitizer at eight operations and checks that every process frees all its allocations. In the cancellation case the consumer retains eight delivered rows, then the fold unwinds before it can deliver a ninth.
 The RSS workload requires native Linux procfs. ARM64/QEMU procfs describes the emulator process and needs separate interpretation.
