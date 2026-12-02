@@ -963,7 +963,9 @@ function ignores_case(o: Options): boolean {
 pub function pattern(o: Options): string {
   let body = joined(o);
   if (o.has(LINE)) {
-    body = "^(?:" + body + ")$";
+    // Fixed strings are escaped. Only the -x wrapper supplies anchors.
+    let lines = o.has(FIXED) && o.eol == "\x00";
+    body = if (lines) { "(?m:^(?:" + body + ")$)" } else { "^(?:" + body + ")$" };
   } else if (o.has(WORD)) {
     body = "\\b{start-half}(?:" + body + ")\\b{end-half}";
   }
@@ -989,9 +991,6 @@ function inline_flags(o: Options): string {
   let out = if (o.has(NO_UNICODE)) { "(?-u)" } else { "" };
   if (o.has(MULTILINE)) {
     out += if (o.has(DOTALL)) { "(?ms)" } else { "(?m)" };
-  } else if (o.eol == "\x00") {
-    // LF still delimits regex lines inside a NUL-delimited record.
-    out += "(?m)";
   }
   if (o.eol == "\r\n") {
     out += "(?mR)";
