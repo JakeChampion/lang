@@ -27,10 +27,11 @@ pub function unroll(f: ssasem.Func): Unrolled {
   let cur = f;
   let loops = 0;
   while (loops < 8) {
-    let Some(at) = first_counted(cur) else {
+    let d = ssa.def_sites_of(cur.graph);
+    let Some(c) = first_counted(cur, d) else {
       break;
     };
-    cur = unrolled_at(cur, at);
+    cur = unrolled_loop(cur, d, c);
     loops += 1;
   }
   return Unrolled { f: cur, loops: loops };
@@ -104,11 +105,11 @@ function has_loop_head(g: ssa.SFunc): boolean {
   return false;
 }
 
-function first_counted(f: ssasem.Func): Option[i32] {
-  let d = ssa.def_sites_of(f.graph);
+function first_counted(f: ssasem.Func, d: ssa.DefSites): Option[Counted] {
   for bi in 0..f.graph.blocks.len() {
-    if (counted_at(f, d, bi).trips >= 0) {
-      return Some(bi);
+    let c = counted_at(f, d, bi);
+    if (c.trips >= 0) {
+      return Some(c);
     }
   }
   return None;
@@ -569,9 +570,8 @@ function reads_any(b: ssa.SBlock, inner: boolean[]): boolean {
 // of each value of the loop, and `known` the i32 constants among all values.
 struct Copy { insts: ssa.SInst[], values: ssasem.Func, map: i32[], known: boolean[], konst: i32[], nvals: i32 }
 
-function unrolled_at(f: ssasem.Func, hi: i32): ssasem.Func {
-  let d = ssa.def_sites_of(f.graph);
-  let c = counted_at(f, d, hi);
+function unrolled_loop(f: ssasem.Func, d: ssa.DefSites, c: Counted): ssasem.Func {
+  let hi = c.head;
   let g = f.graph;
   let h = g.blocks[hi];
   let cp = known_constants(f, d);
@@ -1012,17 +1012,16 @@ pub function unroll_bounded(f: ssasem.Func): Unrolled {
     return Unrolled { f: f, loops: 0 };
   }
   let cur = f;
-  let done: i32[] = [];
+  let loops = 0;
   let d = ssa.def_sites_of(cur.graph);
   for bi in 0..f.graph.blocks.len() {
-    let head = cur.graph.blocks.len();
-    if let Some(v) = versioned_at(cur, d, bi) {
-      cur = unrolled_at(v, head);
+    if let Some(v) = unrolled_version_at(cur, d, bi) {
+      cur = v;
       d = ssa.def_sites_of(cur.graph);
-      done = done.append(bi);
+      loops += 1;
     }
   }
-  return Unrolled { f: cur, loops: done.len() };
+  return Unrolled { f: cur, loops: loops };
 }
 
 // The header test goes to the test block or to `exit`, and the test block
@@ -1093,7 +1092,7 @@ function before_loop(f: ssasem.Func, d: ssa.DefSites, span: i32[], v: i32): bool
 // of the loop, and `ids` the new id of each block, in the order of `loop`.
 struct Cloned { blocks: ssa.SBlock[], map: i32[], ids: i32[], values: ssasem.Func, nvals: i32 }
 
-function versioned_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[ssasem.Func] {
+function unrolled_version_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[ssasem.Func] {
   let Some(b) = bounded_at(f, d, hi) else {
     return None;
   };
@@ -1149,12 +1148,15 @@ function versioned_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[ssasem.F
   }
   let graph = ssa.SFunc { ...g, nvals: first_phi + escaping.len(), blocks: blocks };
   let out = ssasem.Func { ...cl.values, values: types, source_positions: source, graph: ssa.SFunc { ...graph, blocks: ssa.refreshed_preds(graph) } };
-  let c = counted_at(out, ssa.def_sites_of(out.graph), g.blocks.len());
+  let defs = ssa.def_sites_of(out.graph);
+  let c = counted_at(out, defs, g.blocks.len());
   if (c.trips < 1 || c.iv != cl.map[b.iv] || c.start < 0 || c.step < 1) {
     return None;
   }
   let last = c.start as i64 + (c.trips - 1) as i64 * (c.step as i64);
-  return Some(with_constant(out, b.pre, next + 2, util.i64_to_string(last)));
+  // Filling the guard literal changes neither the cloned loop nor any definition site.
+  let guarded = with_constant(out, b.pre, next + 2, util.i64_to_string(last));
+  return Some(unrolled_loop(guarded, defs, c));
 }
 
 // The values of the header that a block after the loop reads. Only the
