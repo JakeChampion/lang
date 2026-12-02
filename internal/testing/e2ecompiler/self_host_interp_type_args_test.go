@@ -36,6 +36,10 @@ function (b: Box[T]) left(): T {
   return b.item;
 }
 
+function (b: Box[T]) nest(): Box[Box[T]] {
+  return Box[Box[T]] { item: b };
+}
+
 function pick[T](a: T, b: T): T {
   return a;
 }
@@ -79,6 +83,11 @@ function main(): i32 {
   let pr = Pair[u8, i64] { first: 251u8, second: 0i64 };
   let sw = pr.swap();
   print("methods " + (bx.left() + 10u8).to_string() + " " + (pr.left() + 10u8).to_string() + " " + (sw.swap().left() + 10u8).to_string());
+  let s5 = t.swap().swap();
+  let s6 = s5.swap().swap();
+  print("long " + (s6.swap().second + s6.first).to_string());
+  let n = Box[u8] { item: 130u8 }.nest().nest();
+  print("nest " + (n.item.item.item + n.nest().left().item.item.item).to_string());
   print("left " + (wrap[u8](200u8).left() + 100u8).to_string());
   match (boxed[u8](210u8)) {
     Boxed.Full { v } => { print("boxed " + (v + 50u8).to_string()); },
@@ -98,7 +107,7 @@ func TestSelfHostInterpTypeArgs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("x86-64: %v", err)
 	}
-	const want = "sum 800\nwrap 244\ndeep 224\ntwice 14\nchain 88\nmethods 4 5 5\nleft 44\nboxed 4\n"
+	const want = "sum 800\nwrap 244\ndeep 224\ntwice 14\nchain 88\nmethods 4 5 5\nlong 144\nnest 4\nleft 44\nboxed 4\n"
 	if string(native) != want {
 		t.Fatalf("x86-64 output:\n%s\nwant:\n%s", native, want)
 	}
