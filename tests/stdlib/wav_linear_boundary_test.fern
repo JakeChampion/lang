@@ -127,6 +127,33 @@ function narrow_pcm(): test.TestOutcome {
   return test.pass();
 }
 
+function unspecified_valid_bits(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  for kind in [1, 3, 6, 7] {
+    let widths = match (kind) { 1 => [8, 16, 24, 32], 3 => [32, 64], _ => [8] };
+    for bits in widths {
+      let fmt = field(format(bits, true), 24, 4, kind as u64);
+      let data = wire.put_le([], 1u64, bits / 8);
+      let full = riff(join(chunk("fmt ", fmt), chunk("data", data)));
+      let implicit = field(full, 38, 2, 0u64);
+      let Ok(reference) = wav.decode_float(full, limits) else {
+        return test.fail("full-width reference");
+      };
+      let Ok(actual) = wav.decode_float(implicit, limits) else {
+        return test.fail("unspecified valid width");
+      };
+      let Ok(header) = wav.inspect_start(implicit[:68], implicit.len() as i64, limits) else {
+        return test.fail("unspecified width prefix");
+      };
+      let expected = if (kind == 6 || kind == 7) { 16 } else { bits };
+      if (header.format.storage_bits != bits || header.format.bits != expected || actual.frames != 1 || actual.samples != reference.samples) {
+        return test.fail("unspecified width metadata or samples");
+      }
+    }
+  }
+  return test.pass();
+}
+
 function formats(): test.TestOutcome {
   let input = fixture(32, false, [0u8, 0u8, 0u8, 0u8]);
   for changed in [
@@ -307,6 +334,7 @@ function main(): i32 {
   let runner = test.new("WAVE float headers, payloads, and reusable ranges");
   runner = runner.it("ordinary/extensible float bits, suffixes, and live aliases", samples);
   runner = runner.it("extensible integers with fewer valid bits than storage", narrow_pcm);
+  runner = runner.it("zero extensible valid bits use the container width", unspecified_valid_bits);
   runner = runner.it("every incomplete byte prefix", prefixes);
   runner = runner.it("format fields, channel masks, GUIDs, and chunk order", formats);
   runner = runner.it("non-finite float payloads", float_errors);
