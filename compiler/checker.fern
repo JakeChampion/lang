@@ -2946,8 +2946,9 @@ function (s: Scope) is_bound(name: string): boolean {
 }
 
 pub function (s: Scope) lookup_assoc_sig(tyname: string, field: string): Option[FuncSig] {
+  let owner = receiver_namespace(tyname);
   for sig in s.sigs.sigs {
-    if (sig.name == field && sig.receiver.len() > 0 && util.base_type_name(sig.receiver) == tyname) {
+    if (sig.name == field && sig.receiver.len() > 0 && receiver_namespace(util.base_type_name(sig.receiver)) == owner) {
       return Some(sig);
     }
   }
@@ -14851,9 +14852,9 @@ function tp_receiver(recv: typeinfo.Type, s: Scope): string {
 }
 
 function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
-  let base = util.base_type_name(tyname);
+  let base = receiver_namespace(util.base_type_name(tyname));
   for imp in s.impls {
-    if (imp.impl_type == base && util.has_str(imp.method_names, field)) {
+    if (receiver_namespace(imp.impl_type) == base && util.has_str(imp.method_names, field)) {
       if let None = s.lookup_method(field, base) {
         let spelling = imp.trait_ref;
         if (spelling.len() == 0) {
@@ -14861,6 +14862,13 @@ function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
         }
         let h = trait_assoc_req(s.trait_reqs, spelling, field, []);
         if (h.found) {
+          if (base == "string" && imp.impl_type != tyname) {
+            let params: string[] = [];
+            for param in h.params {
+              params = params.append(parser.subst_self(param, imp.impl_type));
+            }
+            return AssocHit { ...h, ret: parser.subst_self(h.ret, imp.impl_type), params: params };
+          }
           return h;
         }
         let is_const: boolean = match (s.lookup_assoc_sig(base, field)) { Some(sig) => sig.is_const, None => false };
@@ -19362,7 +19370,7 @@ function dup_name_before(names: string[], idx: i32): boolean {
   return false;
 }
 
-function receiver_namespace(rt: string): string {
+pub function receiver_namespace(rt: string): string {
   if (rt == "str") {
     return "string";
   }

@@ -7806,11 +7806,11 @@ function call_closure_mode(heap: interpheap.Heap, cv: Value, args: Value[], func
 }
 
 function assoc_index(funcs: Funcs, type_name: string, name: string): i32 {
-  let base = util.base_type_name(type_name);
+  let base = checker.receiver_namespace(util.base_type_name(type_name));
   let at = funcs.first_named(name);
   while (at >= 0) {
     let fd = funcs.decls[at];
-    if (fd.name == name && fd.receiver_name.len() == 0 && util.base_type_name(fd.receiver_type) == base) {
+    if (fd.name == name && fd.receiver_name.len() == 0 && checker.receiver_namespace(util.base_type_name(fd.receiver_type)) == base) {
       return at;
     }
     at = funcs.after_named(name, at);
