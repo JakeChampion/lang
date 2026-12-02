@@ -161,8 +161,9 @@ idle process when any job ends, and it writes the output of each job in
 order. At most 2n jobs are between the next job to write and the last job
 that started. So a slow job does not stop the other processes.
 
-With `-R`, a worker of `worker.spawn` compresses each group of jobs, and
-the parent starts a group when any group ends (`worker.wait_any`).
+With `-R`, the same pool compresses groups of jobs. A group is the input
+from the 32 KiB before its first job, then the position and the lengths of
+each job in it.
 
 On macOS and on wasm32-wasi, `std/worker` runs the workers inline
 (#15584).
