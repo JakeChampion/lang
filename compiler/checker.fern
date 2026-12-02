@@ -34118,6 +34118,30 @@ function fromjson_field_shape(elem: string): boolean {
   return !(elem.len() > 3 && elem.starts_with("fn("));
 }
 
+// The traits that @derive accepts, in the order that E021 names them.
+function derivable_traits(): string[] {
+  return ["Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "CLayout"];
+}
+
+function is_derivable_trait(kind: string): boolean {
+  for name in derivable_traits() {
+    if (name == kind) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function derivable_trait_list(): string {
+  let names = derivable_traits();
+  let last = names.len() - 1;
+  let out = "";
+  for i in 0..last {
+    out = out + names[i] + ", ";
+  }
+  return out + "and " + names[last];
+}
+
 function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, labels: string[], ftys: string[], tps: string[], ln: i32, cl: i32): util.Diag[] {
   let kind = parser.derive_simple_name(tr);
   let tidx = derive_trait_idx(tr, mod.trait_reqs);
@@ -34127,8 +34151,8 @@ function e021_derive_one_diag(mod: parser.Module, tr: string, tname: string, lab
     }
     return [dg_at("E021", "@derive(" + tr + "): unknown trait", ln, cl)];
   }
-  if (kind != "Eq" && kind != "Ord" && kind != "Hash" && kind != "Display" && kind != "Debug" && kind != "Json" && kind != "FromJson" && kind != "Default" && kind != "CLayout") {
-    return [dg_at("E021", "cannot @derive(" + tr + "): only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable", ln, cl)];
+  if (!is_derivable_trait(kind)) {
+    return [dg_at("E021", "cannot @derive(" + tr + "): only " + derivable_trait_list() + " are derivable", ln, cl)];
   }
   if (kind == "CLayout") {
     return e021_clayout_diags(tr, tname, labels, ftys, tps, ln, cl);

@@ -4214,12 +4214,20 @@ func deriveHint(tn, derive, trait string) string {
 	return fmt.Sprintf("add %s in module `%s`, which declares it and needs %s there%s", routes, mod, cmpImport, orphan)
 }
 
+// derivableTraits are the traits that @derive accepts, in the order that E021
+// names them.
+var derivableTraits = []string{"Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "CLayout"}
+
 func deriveKind(name string) string {
-	switch simple := SimpleTraitName(name); simple {
-	case "Eq", "Display", "Ord", "Hash", "Json", "FromJson", "Default", "Debug", "CLayout":
+	if simple := SimpleTraitName(name); slices.Contains(derivableTraits, simple) {
 		return simple
 	}
 	return ""
+}
+
+func notDerivable(name string) string {
+	last := len(derivableTraits) - 1
+	return fmt.Sprintf("cannot @derive(%s): only %s, and %s are derivable", demangle(name), strings.Join(derivableTraits[:last], ", "), derivableTraits[last])
 }
 
 func hasStdJson(prog *ast.Program) bool {
@@ -4441,7 +4449,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			}
 			kind := deriveKind(dn)
 			if kind == "" {
-				c.errfCode(sd.P, "E021", "cannot @derive(%s): only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable", demangle(dn))
+				c.errfCode(sd.P, "E021", "%s", notDerivable(dn))
 				continue
 			}
 			labels := make([]string, len(sd.Fields))
@@ -4568,7 +4576,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				}
 				method = m
 			default:
-				c.errfCode(ed.P, "E021", "cannot @derive(%s): only Eq, Display, Debug, Ord, Hash, Json, FromJson, Default, and CLayout are derivable", demangle(dn))
+				c.errfCode(ed.P, "E021", "%s", notDerivable(dn))
 				continue
 			}
 			method.SourceModule = ed.SourceModule
