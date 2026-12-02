@@ -225,6 +225,10 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					t.Fatal(stderr)
 				}
 				gitCompare(t, oracle, port, inner, "", "rev-parse", option, "--path-format=relative", option)
+				if _, stderr, code := oracle.run(t, outer, "", "update-index", "--split-index"); code != 0 {
+					t.Fatal(stderr)
+				}
+				gitCompare(t, oracle, port, inner, "", "rev-parse", option)
 				t.Setenv("GIT_CEILING_DIRECTORIES", outer)
 				gitCompare(t, oracle, port, inner, "", "rev-parse", option)
 			})
