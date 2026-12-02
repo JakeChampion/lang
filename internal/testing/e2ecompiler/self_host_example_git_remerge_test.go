@@ -1145,6 +1145,10 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
 				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
 			}
+			for _, attrs := range []string{"working-tree-encoding=UTF-8", "text working-tree-encoding=uTf8", "ident text working-tree-encoding=Utf-8", "text working-tree-encoding="} {
+				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
+				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
+			}
 			// With no text attribute, core.autocrlf selects automatic conversion.
 			for _, autocrlf := range []string{"true", "input"} {
 				g.git("config", "core.autocrlf", autocrlf)

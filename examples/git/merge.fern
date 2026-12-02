@@ -974,9 +974,14 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
   let ident = false;
   for a in attrs {
     ident = attr.value_of(a, path, "ident") == attr.SET;
-    for name in ["filter", "working-tree-encoding"] {
-      let value = attr.value_of(a, path, name);
-      if (value != attr.UNSPECIFIED && value != attr.UNSET) {
+    let filter = attr.value_of(a, path, "filter");
+    if (filter != attr.UNSPECIFIED && filter != attr.UNSET) {
+      return Unsupported;
+    }
+    let enc = attr.value_of(a, path, "working-tree-encoding");
+    if (enc != attr.UNSPECIFIED && enc != attr.UNSET && enc != "") {
+      let name = enc.to_ascii_lower();
+      if (name != "utf-8" && name != "utf8") {
         return Unsupported;
       }
     }
