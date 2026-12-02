@@ -204,6 +204,16 @@ function hash_args(argv: string[]): Result[HashArgs, i32] {
         }
       }
     } else if (flags && x.starts_with("--")) {
+      let end = x.index_of("=").unwrap_or(x.len());
+      if (end < x.len()) {
+        let option = objects.part(x, 2, end);
+        let flags_without_values = ["stdin", "no-stdin", "stdin-paths", "no-stdin-paths", "literally", "no-literally", "no-filters", "filters", "no-no-filters", "no-path"];
+        if (flags_without_values.contains(option)) {
+          let name = if (option == "filters") { "no-no-filters" } else { option };
+          eprint("error: option `" + name + "' takes no value");
+          return Err(129);
+        }
+      }
       return Err(usage());
     } else {
       a = HashArgs { ...a, files: a.files.append(x) };
