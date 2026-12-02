@@ -2469,10 +2469,27 @@ function ls_item(prefix: string, arg: string, r: refs.Repo): Result[string, stri
   let from_top = false;
   let unsupported: string[] = [];
   if (arg.starts_with(":(")) {
-    let close = arg.index_of(")").unwrap_or(arg.len());
-    let words = objects.part(arg, 2, close).split(",");
-    if (words.any((w: string): boolean => w != "" && w != "literal" && w != "top" && w != "glob" && w != "icase" && w != "exclude" && w != "attr")) {
-      return item_of(prefix, arg, r);
+    let words: string[] = [];
+    let close = 2;
+    let start = close;
+    while (close <= arg.len()) {
+      if (close == arg.len() || arg[close] == b',' || arg[close] == b')') {
+        let word = objects.part(arg, start, close);
+        if (word.starts_with("prefix:") || word.starts_with("attr:")) {
+          return item_of(prefix, arg, r);
+        }
+        if (!["", "top", "literal", "glob", "icase", "exclude", "attr"].any((w: string): boolean => w == word)) {
+          return Err("Invalid pathspec magic '" + word + "' in '" + arg + "'");
+        }
+        words = words.append(word);
+        if (close == arg.len() || arg[close] == b')') {
+          break;
+        }
+        start = close + 1;
+      } else if (arg[close] == b'\\' && close + 1 < arg.len()) {
+        close += 1;
+      }
+      close += 1;
     }
     if (close == arg.len()) {
       return Err("Missing ')' at the end of pathspec magic in '" + arg + "'");
