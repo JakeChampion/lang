@@ -511,6 +511,20 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 			for _, dir := range []string{filepath.Join(top, ".git"), filepath.Join(top, ".git", "objects")} {
 				gitCompare(t, oracle, port, dir, "", "rev-parse", "--show-prefix", "--show-cdup", "--is-inside-git-dir", "--is-inside-work-tree", "--is-bare-repository")
 			}
+			t.Run("cat-file batch unreadable stdin", func(t *testing.T) {
+				input, err := os.Open(top)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer input.Close()
+				for _, tool := range []gitTool{oracle, port} {
+					cmd := tool.cmd("cat-file", "--batch-command", "--buffer")
+					cmd.Dir, cmd.Stdin = top, input
+					if output, err := cmd.CombinedOutput(); err != nil || len(output) != 0 {
+						t.Fatalf("%s: %v, output %q", tool.name, err, output)
+					}
+				}
+			})
 			t.Run("explicit worktree", func(t *testing.T) {
 				t.Setenv("GIT_DIR", filepath.Join(top, ".git"))
 				t.Setenv("GIT_WORK_TREE", filepath.Join(top, "d"))
