@@ -84,23 +84,22 @@ function raw_byte(writer: BitOutput, value: u8): Result[BitOutput, EncodeError] 
 }
 
 function put(writer: BitOutput, value: i32, size: i32, cancelled: () => boolean): Result[BitOutput, EncodeError] {
+  // A Huffman code has at most 16 bits, and at most seven bits are pending.
+  let bits = writer.pending << size | value;
+  let used = writer.used + size;
   let w = writer;
-  for i in 0..size {
-    let used = w.used + 1;
-    let pending = w.pending * 2 + (value >> size - i - 1 & 1);
-    w = BitOutput { ...w, pending: pending, used: used };
-    if (used == 8) {
-      if (cancelled()) {
-        return Err(EncodeError.Cancelled);
-      }
-      w = raw_byte(w, pending as u8)?;
-      if (pending == 255) {
-        w = raw_byte(w, 0)?;
-      }
-      w = BitOutput { ...w, pending: 0, used: 0 };
+  while (used >= 8) {
+    if (cancelled()) {
+      return Err(EncodeError.Cancelled);
+    }
+    used -= 8;
+    let byte = (bits >> used) as u8;
+    w = raw_byte(w, byte)?;
+    if (byte == 255) {
+      w = raw_byte(w, 0)?;
     }
   }
-  return Ok(w);
+  return Ok(BitOutput { ...w, pending: bits & (1 << used) - 1, used: used });
 }
 
 function symbol(writer: BitOutput, table: Codes, value: i32, cancelled: () => boolean): Result[BitOutput, EncodeError] {
