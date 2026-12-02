@@ -716,7 +716,7 @@ function v_view_of(heap: interpheap.Heap, elements: Value[], elem: string): Valu
 }
 
 function arr_len(a: VArr): i32 {
-  return arr_len_in(a, interpheap.get(a.store).words);
+  return arr_len_in(a, interpheap.words(a.store));
 }
 
 // arr_len for the words `st` of the store of `a`.
@@ -735,7 +735,7 @@ function arr_at(a: VArr, i: i32): Value {
 }
 
 function arr_raw_at(a: VArr, i: i32): Value {
-  return arr_raw_at_in(a, interpheap.get(a.store).words, i);
+  return arr_raw_at_in(a, interpheap.words(a.store), i);
 }
 
 // arr_raw_at for the words `st` of the store of `a`.
@@ -752,14 +752,14 @@ function arr_raw_at_in(a: VArr, st: i64[], i: i32): Value {
 // The elements of an array the caller hands over, moved out when nothing
 // else holds them.
 function arr_take_els(own a: VArr): Value[] {
-  if (a.packed || interpheap.get(a.store).words.len() > 0) {
+  if (a.packed || interpheap.words(a.store).len() > 0) {
     return arr_els(a);
   }
   return a.items;
 }
 
 function arr_els(a: VArr): Value[] {
-  let st = interpheap.get(a.store).words;
+  let st = interpheap.words(a.store);
   if (st.len() == 0) {
     return arr_items(a);
   }
@@ -792,7 +792,7 @@ function arr_retyped(a: VArr, elem: string, view: boolean): Value {
   if (view) {
     return arr_view(VArr { ...a, elem: elem, elem_code: ast.scalar_code(elem) }, 0, arr_len(a));
   }
-  if (a.packed && interpheap.get(a.store).words.len() == 0) {
+  if (a.packed && interpheap.words(a.store).len() == 0) {
     return v_bytes_of(a.store.heap, a.bytes, elem);
   }
   return v_arr_of(a.store.heap, arr_els(a), elem);
@@ -800,7 +800,7 @@ function arr_retyped(a: VArr, elem: string, view: boolean): Value {
 
 // A view of a[from:to], reading what a builtin later writes into `a`.
 function arr_view(a: VArr, from: i32, to: i32): Value {
-  if (a.packed && interpheap.get(a.store).words.len() == 0) {
+  if (a.packed && interpheap.words(a.store).len() == 0) {
     return VArr(VArr { ...a, bytes: sub_bytes(a.bytes, from, to - from), view: true, offset: a.offset + from });
   }
   let els = arr_els(a);
@@ -816,7 +816,7 @@ function arr_view(a: VArr, from: i32, to: i32): Value {
 
 // Every slot of the array's capacity, as the integers a builtin writes.
 function arr_slots(a: VArr): i64[] {
-  let st = interpheap.get(a.store).words;
+  let st = interpheap.words(a.store);
   let out: i64[] = [];
   if (st.len() > 0) {
     for i in 1..st.len() {
@@ -7234,7 +7234,7 @@ function with_take_read(c: ast.ExprCall, env: Env): Option[ast.ExprIdent] {
   let VArr(av) = env.slot_at(depth, i) else {
     return None;
   };
-  if (av.view || av.packed || interpheap.get(av.store).words.len() > 0) {
+  if (av.view || av.packed || interpheap.words(av.store).len() > 0) {
     return None;
   }
   return Some(aid);
@@ -7306,7 +7306,7 @@ function eval_taken_index(x: ast.ExprIndex, read: ast.ExprIdent, own env: Env): 
   let VArr(arr) = resolve_ident_value(read.name, env) else {
     return with_env(v_err("can only index into an array or string"), env);
   };
-  let st = interpheap.get(arr.store).words;
+  let st = interpheap.words(arr.store);
   let n = arr_len_in(arr, st);
   let i = index_in(iv, n);
   if (i < 0) {
@@ -7345,7 +7345,7 @@ function eval_expr_index(x: ast.ExprIndex, own env: Env): ExprResult {
   }
   match (av) {
     VArr(arr) => {
-      let st = interpheap.get(arr.store).words;
+      let st = interpheap.words(arr.store);
       let n = arr_len_in(arr, st);
       let i = index_in(iv, n);
       if (i < 0) {
@@ -8298,7 +8298,7 @@ function array_with(heap: interpheap.Heap, own av: VArr, args: Value[]): Value {
     return index_abort(aborts.arr_oob(), util.i32_to_string(wi), arr_len(av));
   }
   let elem = av.elem;
-  let reserve = interpheap.get(av.store).words;
+  let reserve = interpheap.words(av.store);
   if (av.packed && reserve.len() == 0 && is_int_like(args[1])) {
     let b = (vint_as_i64(args[1]) & 255i64) as u8;
     return v_bytes_of(heap, av.bytes.with(wi, b), elem);
@@ -8313,7 +8313,7 @@ function array_truncate(heap: interpheap.Heap, own av: VArr, args: Value[]): Val
   }
   let n = vint_bits(args[0]);
   let elem = av.elem;
-  let reserve = interpheap.get(av.store).words;
+  let reserve = interpheap.words(av.store);
   if (av.packed && reserve.len() == 0) {
     if (n < av.bytes.len()) {
       return v_bytes_of(heap, sub_bytes(av.bytes, 0, if (n < 0) { 0 } else { n }), elem);
@@ -8391,7 +8391,7 @@ function array_method(heap: interpheap.Heap, own av: VArr, name: string, args: V
       return Some(v_err("array.append: need 1 arg"));
     }
     let elem = av.elem;
-    let reserve = interpheap.get(av.store).words;
+    let reserve = interpheap.words(av.store);
     if (av.packed && reserve.len() == 0 && is_int_like(args[0])) {
       let b = (vint_as_i64(args[0]) & 255i64) as u8;
       return Some(v_bytes_of(heap, av.bytes.append(b), elem));
@@ -8409,7 +8409,7 @@ function array_method(heap: interpheap.Heap, own av: VArr, name: string, args: V
 // receiver keeps its reserved slots. Any other receiver takes the declared
 // method.
 function reserved_concat(heap: interpheap.Heap, av: VArr, args: Value[]): Option[Value] {
-  let reserve = interpheap.get(av.store).words;
+  let reserve = interpheap.words(av.store);
   if (reserve.len() == 0 || args.len() != 1) {
     return None;
   }
@@ -8755,7 +8755,7 @@ function byte_args(args: Value[]): u8[][] {
   let out: u8[][] = [];
   for a in args {
     if let VArr(av) = a {
-      if (av.packed && interpheap.get(av.store).words.len() == 0) {
+      if (av.packed && interpheap.words(av.store).len() == 0) {
         out = out.append(av.bytes);
         continue;
       }
@@ -8785,7 +8785,7 @@ function byte_value(heap: interpheap.Heap, b: u8[]): Value {
 // raw-backed one keeps its reserved slots.
 function written_bytes(heap: interpheap.Heap, dest: Value, b: u8[]): Value {
   if let VArr(a) = dest {
-    let reserve = interpheap.get(a.store).words;
+    let reserve = interpheap.words(a.store);
     if (reserve.len() == 0) {
       return v_bytes_of(heap, b, a.elem);
     }
