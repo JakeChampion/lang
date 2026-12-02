@@ -295,7 +295,7 @@ function header_needs_parens(e: ast.Expr): boolean {
     },
     ast.ExprCall(c) => {
       if let ast.ExprLambda(l) = c.callee {
-        return l.origin == parser.ORIGIN_BLOCK;
+        return l.origin == ast.ORIGIN_BLOCK;
       }
       return header_needs_parens(c.callee);
     },
@@ -423,7 +423,7 @@ function print_block_expr(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt)
   }
   match (c.callee) {
     ast.ExprLambda(lm) => {
-      if (lm.origin != parser.ORIGIN_BLOCK || lm.body.len() == 0) {
+      if (lm.origin != ast.ORIGIN_BLOCK || lm.body.len() == 0) {
         return ("", f);
       }
       if let Some(inner) = unsafe_value_body(lm.body) {

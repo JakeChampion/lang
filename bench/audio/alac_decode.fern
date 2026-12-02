@@ -42,7 +42,7 @@ function hash(samples: [i32], count: i32, value: u32): u32 {
   return value;
 }
 
-struct Pass { decoder: alac.Decoder, output: i32[], frames: i64, observed: i32, checksum: u32 }
+struct Pass { decoder: alac.Decoder, output: i32[], frames: i64, observed: u32, checksum: u32 }
 
 function pass(own state: Pass, input: Packets, hashed: boolean): Result[Pass, pcm.AudioError] {
   let Pass { decoder, output, frames, observed, checksum } = state;
@@ -52,7 +52,7 @@ function pass(own state: Pass, input: Packets, hashed: boolean): Result[Pass, pc
     decoder = next;
     output = frame.samples;
     frames += frame.frames as i64;
-    observed ^= output[0];
+    observed += output[0] as u32 & 255u32;
     if (hashed) {
       checksum = hash(output, frame.frames * frame.format.channels, checksum);
     }
@@ -104,7 +104,7 @@ function main(): i32 {
     };
     state = next;
   }
-  state = Pass { ...state, frames: 0i64 };
+  state = Pass { ...state, frames: 0i64, observed: 0u32 };
   let allocs = bench.alloc_count();
   let fresh = bench.bump_bytes();
   let started = clock.monotonic_nanos();
@@ -121,6 +121,7 @@ function main(): i32 {
     return 5;
   }
   let samples = state.frames * (channels as i64);
+  let observed = state.observed;
   let Ok(last) = pass(state, input, true) else {
     return 4;
   };
@@ -130,6 +131,6 @@ function main(): i32 {
   print("allocs=" + allocated.to_string());
   print("fresh_bytes=" + bytes.to_string());
   print("peak_rss_kb=" + peak_rss().to_string());
-  print("observed=" + last.observed.to_string());
+  print("observed=" + observed.to_string());
   return 0;
 }

@@ -1,5 +1,6 @@
 import "./deferlower";
 import "./ast";
+import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
@@ -1308,51 +1309,58 @@ function with_spelling(own acc: util.NameIndex, spelling: string): util.NameInde
 
 // The type spellings of a module, and each call of a named function that
 // writes type arguments.
-struct Spellings { index: util.NameIndex, calls: GenericCall[] }
+// `seeds` has the spellings of the functions that bind no type name.
+// `generic` is true while the fold is in a function that binds one.
+struct Spellings { index: util.NameIndex, calls: GenericCall[], seeds: util.NameIndex, generic: boolean }
+
+function spelled(own acc: Spellings, spelling: string): Spellings {
+  let index = with_spelling(acc.index, spelling);
+  if (acc.generic) {
+    return Spellings { ...acc, index: index };
+  }
+  return Spellings { ...acc, index: index, seeds: with_spelling(acc.seeds, spelling) };
+}
 
 struct GenericCall { name: string, type_args: string[] }
 
 function var_spelling(st: ast.Stmt, own acc: Spellings): Spellings {
   if let ast.StmtVar(v) = st {
-    return Spellings { ...acc, index: with_spelling(acc.index, v.type_name) };
+    return spelled(acc, v.type_name);
   }
   return acc;
 }
 
 function expr_spellings(e: ast.Expr, own acc: Spellings): Spellings {
   if let ast.ExprLambda(lm) = e {
-    let index = acc.index;
     for p in lm.params {
-      index = with_spelling(index, p.type_name);
+      acc = spelled(acc, p.type_name);
     }
-    return Spellings { ...acc, index: with_spelling(index, lm.ret_type) };
+    return spelled(acc, lm.ret_type);
   }
   if let ast.ExprStructLit(sl) = e {
-    return Spellings { ...acc, index: with_spelling(with_spelling(acc.index, sl.type_name), sl.written) };
+    return spelled(spelled(acc, sl.type_name), sl.written);
   }
   if let ast.ExprCall(c) = e {
     if (c.type_args.len() == 0) {
       return acc;
     }
-    let index = acc.index;
     for t in c.type_args {
-      index = with_spelling(index, t);
+      acc = spelled(acc, t);
     }
-    let calls = acc.calls;
     if let ast.ExprIdent(id) = c.callee {
-      calls = calls.append(GenericCall { name: id.name, type_args: c.type_args });
+      acc = Spellings { ...acc, calls: acc.calls.append(GenericCall { name: id.name, type_args: c.type_args }) };
     }
-    return Spellings { index: index, calls: calls };
+    return acc;
   }
   return acc;
 }
 
-function func_spellings(fd: ast.FuncDecl, own acc: Spellings): Spellings {
-  let index = acc.index;
+function func_spellings(fd: ast.FuncDecl, generic: boolean, own acc: Spellings): Spellings {
+  acc = Spellings { ...acc, generic: generic };
   for p in fd.params {
-    index = with_spelling(index, p.type_name);
+    acc = spelled(acc, p.type_name);
   }
-  acc = Spellings { ...acc, index: with_spelling(index, fd.ret_type) };
+  acc = spelled(acc, fd.ret_type);
   for st in fd.body {
     acc = astwalk.fold_stmt_nodes(st, acc, var_spelling, expr_spellings, astwalk.descend_all);
   }
@@ -1389,28 +1397,100 @@ function closed_spelling_of(ref: parser.TypeRef, original: string): string {
 }
 
 function type_table(index: util.NameIndex, runtime_names: util.NameIndex): TypeTable {
-  return no_types().with_spellings(index.names, runtime_names);
+  return table_entries(TypeTable { ...no_types(), index: index }, runtime_names);
 }
 
-// `t` with an entry for each spelling of `spellings` that needs one and has none.
-function (t: TypeTable) with_spellings(spellings: string[], runtime_names: util.NameIndex): TypeTable {
-  let index = t.index;
+// `t` with an entry for each spelling of its index that has none.
+function table_entries(own t: TypeTable, runtime_names: util.NameIndex): TypeTable {
   let refs = t.refs;
   let bound = t.bound;
   let targs = t.targs;
   let substitutable = t.substitutable;
-  for spelling in spellings {
-    if (spelling.len() == 0 || parser.plain_type_spelling(spelling) || index.has(spelling)) {
-      continue;
-    }
-    index = util.grown(index, spelling);
+  for i in refs.len()..t.index.names.len() {
+    let spelling = t.index.names[i];
     let ref = parser.parse_type_ref(spelling);
     bound = bound.append(if (closed_ref(ref, runtime_names)) { closed_spelling_of(ref, spelling) } else { "" });
     targs = targs.append(arg_spellings(ref));
     substitutable = substitutable.append(ref_substitutable(ref) && parser.render_type_ref(ref) == spelling);
     refs = refs.append(ref);
   }
-  return TypeTable { index: index, refs: refs, bound: bound, targs: targs, substitutable: substitutable };
+  return TypeTable { index: t.index, refs: refs, bound: bound, targs: targs, substitutable: substitutable };
+}
+
+// The rounds of derived_types: a chain of more steps, such as
+// `a.f().g().h().k()`, parses its last spelling at run time.
+const DERIVE_ROUNDS: i32 = 3;
+
+// `funcs` with a table entry for each spelling that static_type_of derives
+// from `seeds` in a frame that binds no type name: the result of a generic
+// call, an element type, a field of a generic struct, and the result of a
+// method on a generic receiver.
+function derived_types(own funcs: Funcs, seeds: util.NameIndex, structs: ast.StructDecl[]): Funcs {
+  let methods: i32[] = [];
+  for at in 0..funcs.decls.len() {
+    if (funcs.receiver_refs[at].args.len() > 0 && funcs.decls[at].type_params.len() == 0) {
+      methods = methods.append(at);
+    }
+  }
+  let index = funcs.types.index;
+  for list in funcs.ret_instances {
+    for r in list {
+      index = with_spelling(index, r.ret);
+    }
+  }
+  let types = table_entries(TypeTable { ...funcs.types, index: index }, funcs.runtime_names);
+  let sources: i32[] = [];
+  for sp in seeds.names {
+    sources = sources.append(types.index.find(sp));
+  }
+  for list in funcs.ret_instances {
+    for r in list {
+      let i = types.index.find(r.ret);
+      if (i >= 0) {
+        sources = sources.append(i);
+      }
+    }
+  }
+  for _ in 0..DERIVE_ROUNDS {
+    let to = types.refs.len();
+    let grown = types.index;
+    for i in sources {
+      if (types.bound[i].len() > 0) {
+        grown = derived_spellings(grown, types.index.names[i], types.refs[i], funcs, methods, structs, types);
+      }
+    }
+    if (grown.names.len() == to) {
+      break;
+    }
+    types = table_entries(TypeTable { ...types, index: grown }, funcs.runtime_names);
+    sources = [];
+    for i in to..types.refs.len() {
+      sources = sources.append(i);
+    }
+  }
+  return Funcs { ...funcs, types: types };
+}
+
+function derived_spellings(own acc: util.NameIndex, spelling: string, ref: parser.TypeRef, funcs: Funcs, methods: i32[], structs: ast.StructDecl[], types: TypeTable): util.NameIndex {
+  if (spelling.ends_with("[]")) {
+    return with_spelling(acc, slice_unchecked(spelling, 0, spelling.len() - 2).to_owned());
+  }
+  if (ref.args.len() == 0 || ref.is_tuple || ref.is_fn) {
+    return acc;
+  }
+  for sd in structs {
+    if (sd.name == ref.base && sd.type_params.len() == ref.args.len()) {
+      for f in sd.fields {
+        acc = with_spelling(acc, applied_spelling(f.type_name, sd.type_params, ref.args));
+      }
+    }
+  }
+  for at in methods {
+    if let Some(rt) = matched_method_result(funcs.decls[at], funcs.receiver_refs[at], spelling, types) {
+      acc = with_spelling(acc, rt);
+    }
+  }
+  return acc;
 }
 
 function param_layout(fd: ast.FuncDecl): CallParams {
@@ -1442,10 +1522,11 @@ function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.St
   let captures: string[][][] = [];
   let plain: boolean[] = [];
   let qualifiers = util.name_index([]);
-  let spellings = Spellings { index: util.name_index([]), calls: [] };
+  let spellings = Spellings { index: util.name_index([]), calls: [], seeds: util.name_index([]), generic: false };
   for fd in decls {
     params = params.append(param_layout(fd));
-    spellings = func_spellings(fd, spellings);
+    let receiver_ref = parser.parse_type_ref(fd.receiver_type);
+    spellings = func_spellings(fd, fd.type_params.len() > 0 || fd.all_type_params.len() > 0 || receiver_ref.args.len() > 0, spellings);
     let qualifier = name_qualifier(fd.name);
     if (qualifier.len() > 0 && fd.receiver_type.len() == 0 && !qualifiers.has(qualifier)) {
       qualifiers = qualifiers.added(qualifier);
@@ -1460,7 +1541,6 @@ function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.St
     }
     names = names.append(name);
     receivers = receivers.append(receiver);
-    let receiver_ref = parser.parse_type_ref(fd.receiver_type);
     receiver_args = receiver_args.append(receiver_arg_names(fd, receiver_ref));
     receiver_refs = receiver_refs.append(receiver_ref);
     let names_by_stmt: string[][] = if (body_needs_cells(fd.body)) { block_capture_names(fd.body) } else { [] };
@@ -1480,17 +1560,9 @@ function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.St
   for fd in decls {
     no_results = no_results.append([]);
   }
-  let no_methods: MethodResult[][] = [];
-  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(index, runtime_names), ret_instances: no_results, method_results: no_methods };
-  let instances = ret_instances_of(funcs, spellings.calls);
-  let rets: string[] = [];
-  for list in instances {
-    for inst in list {
-      rets = rets.append(inst.ret);
-    }
-  }
-  let types = funcs.types.with_spellings(rets, runtime_names);
-  return Funcs { ...funcs, types: types, ret_instances: instances, method_results: method_results_of(decls, receiver_refs, types) };
+  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(index, runtime_names), ret_instances: no_results, method_results: [] };
+  funcs = derived_types(Funcs { ...funcs, ret_instances: ret_instances_of(funcs, spellings.calls) }, spellings.seeds, structs);
+  return Funcs { ...funcs, method_results: method_results_of(decls, receiver_refs, funcs.types) };
 }
 
 // The matched_method_result of each method with a generic receiver, for each
@@ -6466,7 +6538,7 @@ function float_operand(e: ast.Expr, other: ast.Expr, value: Value): ast.Expr {
   if (width.len() == 0 || !ast.is_unsettled_int_literal(e) || ast.float_literal_tree(other)) {
     return e;
   }
-  return parser.settle_int_tree(e, width);
+  return literals.settle_int_tree(e, width);
 }
 
 function struct_op_method(op: string, lv: Value): string {
@@ -6656,7 +6728,7 @@ function eval_expr_call(c: ast.ExprCall, own env: Env): ExprResult {
 
 function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): ExprResult {
   if let ast.ExprLambda(lm) = c.callee {
-    if (c.args.len() == 0 && lm.params.len() == 0 && (lm.origin == parser.ORIGIN_BLOCK || lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR)) {
+    if (c.args.len() == 0 && lm.params.len() == 0 && (lm.origin == ast.ORIGIN_BLOCK || lm.origin == parser.ORIGIN_IF_EXPR || lm.origin == parser.ORIGIN_MATCH_EXPR)) {
       let step = eval_value_body(lm.body, unsafe { share_unchecked(env) }, expect, []);
       if (step.sig == 0 || step.sig == 1 && is_err(step.ret)) {
         return with_env(step.ret, env);

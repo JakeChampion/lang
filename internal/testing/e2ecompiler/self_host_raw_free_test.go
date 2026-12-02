@@ -88,3 +88,32 @@ func TestSelfHostRawFree(t *testing.T) {
 		})
 	}
 }
+
+func TestSelfHostNativeLargeFreelistSplitsDonor(t *testing.T) {
+	const source = `function main(): i32 {
+  unsafe {
+    let donor = __alloc(2097152);
+    __free(donor, 2097152);
+    let before = __heap_bump_bytes();
+    let first = __alloc(1310720);
+    let second = __alloc(655360);
+    let small = __alloc(131072);
+    assert(first == donor + 786432);
+    assert(second == donor + 131072);
+    assert(small == donor);
+    assert(__heap_bump_bytes() == before);
+    __free(first, 1310720);
+    __free(second, 655360);
+    __free(small, 131072);
+    return 0;
+  }
+}`
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		t.Run(target, func(t *testing.T) {
+			if stderr, code := cli.exitOf(t, source, target, "FERN_LEAKCHECK=1"); code != 0 {
+				t.Fatalf("exit %d: %s", code, stderr)
+			}
+		})
+	}
+}

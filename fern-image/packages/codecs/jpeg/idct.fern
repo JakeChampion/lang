@@ -56,6 +56,18 @@ pub function inverse(coefficients: [i32], quantizers: [u8], cancelled: () => boo
     if (cancelled()) {
       return Err(IdctError.Cancelled);
     }
+    let last = 7;
+    while (last > 0 && values[v * 8 + last] == 0.0) {
+      last -= 1;
+    }
+    // The horizontal DC basis is the same at every output column.
+    if (last == 0) {
+      let dc = values[v * 8] * transform_basis.BASIS[0];
+      for _ in 0..8 {
+        rows = rows.append(dc);
+      }
+      continue;
+    }
     for x in 0..8 {
       let sum = 0.0;
       for u in 0..8 {

@@ -122,6 +122,9 @@ function extension(input: [u8], value: block.Block, count: i32, own output: i32[
   if (x.present) {
     return Err(pcm.Header);
   }
+  if (shift == 0) {
+    return Ok(output);
+  }
   for i in 0..count {
     output = output.with(i, (output[i] as u32 << shift as u32) as i32);
   }

@@ -1149,6 +1149,21 @@ function rc_carried_checks(): i32 {
   if (!counts_changed(carried(concat_ops(hold_gate(1), other_flag), []))) {
     return 57;
   }
+  let made: ir.Op[] = [ir.op_call_direct("g", 0)];
+  let tee_keep = concat_ops(made, keep_gate(1, 7).with(0, ir.op_tee_local(1)));
+  if (!counts_kept(carried(tee_keep, []))) {
+    return 161;
+  }
+  if (!counts_kept(carried(concat_ops(made, hold_gate(1).with(0, ir.op_tee_local(1))), []))) {
+    return 161;
+  }
+  if (!counts_changed(carried(insert_ops(tee_keep, 10, count_call(1, "__fern_rc_inc")), []))) {
+    return 162;
+  }
+  let tee_other = concat_ops(made, keep_gate(1, 7).with(0, ir.op_tee_local(2)));
+  if (!rc_only_skip(carried(tee_other, []), "a path to the carried reuse has no uniqueness gate")) {
+    return 163;
+  }
   return 0;
 }
 
@@ -1328,6 +1343,11 @@ function rc_checks(): i32 {
     return 201;
   }
 
+  let null_tok = irverifyrc.verify_rc_fn("f", [ir.op_const_i32(0), ir.op_const_i32(3), ir.op_call_direct("__fern_alloc_reuse", 2)], rcsigs.table());
+  if (null_tok.sites != 1 || null_tok.checked != 1 || null_tok.problems.len() != 0 || null_tok.skips.len() != 0) {
+    return 164;
+  }
+
   let no_gate = selfhost_reuse(1, 1).with(1, ir.op_drop());
   if (!rc_only_skip(no_gate, "no uniqueness gate before the token select")) {
     return 202;
@@ -1349,7 +1369,7 @@ function rc_checks(): i32 {
     return 203;
   }
 
-  let const_token = selfhost_reuse(1, 1).with(10, ir.op_const_i32(0));
+  let const_token = selfhost_reuse(1, 1).with(10, ir.op_const_i32(5));
   if (!rc_only_skip(const_token, "token argument is not a local load")) {
     return 204;
   }
@@ -1517,6 +1537,13 @@ function main(): i32 {
 
   if (count_problems([ir.op_load_local(0)], 0, 0) != 1) {
     return 6;
+  }
+
+  if (count_problems([], 3, 2) != 1 || count_problems([], -1, 2) != 1 || count_problems([], 2, 2) != 0) {
+    return 7;
+  }
+  if (first_msg([], 3, 2) != "f: frame of 2 slots cannot hold 3 params") {
+    return 8;
   }
 
   let balanced: ir.Op[] = [ir.op_block(0), ir.op_end()];

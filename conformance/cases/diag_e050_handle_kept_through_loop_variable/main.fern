@@ -1,0 +1,19 @@
+// spec: RH-55
+// A loop variable borrows from the array that the loop reads, as a match
+// binder borrows from its scrutinee. A local that the body gives the
+// variable keeps the loan, so its use after the close is refused.
+function keep(path: string): Result[void, IoError] {
+  let w: Writer = open_writer(path)?;
+  let ws: Writer[] = [w];
+  let last: Writer[] = [];
+  for x in ws {
+    last = [x];
+  }
+  w.close()?;
+  last[0].write("x")?;
+  return Ok(());
+}
+
+function main(): i32 {
+  return 0;
+}
