@@ -9245,23 +9245,23 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
     return ssa_vint_unary(ins, b, reg_of, s);
   }
   if (b == ir.K_VISPLAT) {
-    s = ssa_load(reg_of, ins.args[0], "%rcx", s);
+    s = ssa_read(reg_of, ins.args[0], "%rcx", s);
+    let r = ssa_src(reg_of, ins.args[0], "%rcx");
     let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
     if (w == 64) {
-      s = s.write("    movq %rcx, %xmm1\n    vpunpcklqdq %xmm1, %xmm1, " + d + "\n");
+      s = s.write("    movq " + r + ", " + d + "\n    vpunpcklqdq " + d + ", " + d + ", " + d + "\n");
       return ssa_fput(reg_of, ins.result, d, s);
     }
-    s = s.write("    movd %ecx, %xmm1\n");
     if (w == 8) {
       // A shuffle with a mask of zeros gives byte 0 to each lane.
-      s = s.write("    pxor %xmm2, %xmm2\n    pshufb %xmm2, %xmm1\n");
-    } else {
-      if (w == 16) {
-        s = s.write("    punpcklwd %xmm1, %xmm1\n");
-      }
-      s = s.write("    pshufd $0, %xmm1, %xmm1\n");
+      s = s.write("    movd " + ssa_r32(r) + ", %xmm1\n    pxor %xmm2, %xmm2\n    pshufb %xmm2, %xmm1\n    movdqa %xmm1, " + d + "\n");
+      return ssa_fput(reg_of, ins.result, d, s);
     }
-    s = s.write("    movdqa %xmm1, " + d + "\n");
+    s = s.write("    movd " + ssa_r32(r) + ", " + d + "\n");
+    if (w == 16) {
+      s = s.write("    punpcklwd " + d + ", " + d + "\n");
+    }
+    s = s.write("    pshufd $0, " + d + ", " + d + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
   let lane = util.i32_to_string(asmcore.ssa_lane_index(ins.str));
