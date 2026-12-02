@@ -1417,10 +1417,13 @@ function search_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: string, h
       break;
     }
     ln += lines_in(s, pos, bs[k]);
+    let previous_count = g.count;
     g = push_block_group(p, re, h, name, s, bs[k], bs[k + 1], ln, ms, g);
     let n = lines_in(s, bs[k], bs[k + 1]);
     ln += n;
-    selected += n;
+    if (g.count > previous_count) {
+      selected += n;
+    }
     pos = bs[k + 1];
     k += 2;
   }
@@ -1466,14 +1469,15 @@ function push_block_group(p: Printer, re: matcher.Matcher, h: usize, name: strin
     push_separator(p, h, g, first);
   }
   let found = block_matches(ms, lo, hi);
+  let count = g.count + found.len() / 2;
+  let matches = g.matches + found.len() / 2;
   if (g.known || s.known_from >= 0 && lo >= s.known_from) {
-    return Group { ...g, count: g.count + found.len() / 2, known: true, stopped: true };
+    return Group { ...g, count: count, matches: matches, known: true, stopped: true };
   }
   push_first(p, h, name, g);
   push_block(p, re, h, name, s, lo, hi, ln, found);
-  let count = g.count + found.len() / 2;
   let last = ln + lines_in(s, lo, hi) - 1;
-  return Group { ...g, last: last, after_left: p.after, wrote: true, count: count, stopped: count >= p.max_count && p.max_count >= 0, matches: g.matches + found.len() / 2 };
+  return Group { ...g, last: last, after_left: p.after, wrote: true, count: count, stopped: count >= p.max_count && p.max_count >= 0, matches: matches };
 }
 
 // The spans of `ms` that start in the block from `lo` to `hi`.
