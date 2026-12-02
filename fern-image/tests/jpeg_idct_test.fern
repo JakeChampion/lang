@@ -208,7 +208,7 @@ function ownership_windows(): test.TestOutcome {
 
 function cancellation(): test.TestOutcome {
   let q = quantizers(255);
-  for c in [coefficients(8), coefficients(8).with(63, 5)] {
+  for c in [coefficients(8), coefficients(8).with(7, 5), coefficients(8).with(63, 5)] {
     let count = cell_new(0);
     match (idct.reconstruct(c, q, (): boolean => {
       count.set(count.get() + 1);
@@ -218,6 +218,10 @@ function cancellation(): test.TestOutcome {
       Err(_) => {
         return test.fail("cancellation baseline");
       }
+    }
+    let expected = if (c[7] == 0 && c[63] == 0) { 26 } else { 34 };
+    if (count.get() != expected) {
+      return test.fail("cancellation count");
     }
     for stop in 1..=count.get() {
       let polls = cell_new(0);
