@@ -40,14 +40,14 @@ def main():
             paths["workspace/" + str(path.relative_to(root.parent))] = path
     hashes = {name: digest(path) for name, path in paths.items()}
     modes = ["unique", "shared", "retained", "eager", "eager-retained",
-             "rows", "rows-retained", "tiles", "tiles-retained"]
+             "rows", "rows-retained", "rows-cancelled", "tiles", "tiles-retained"]
     samples = []
     controls = []
     for padding_bytes in [0, 96 * 1024 * 1024]:
         padding = bytearray(padding_bytes)
         for offset in range(0, padding_bytes, 4096):
             padding[offset] = 1
-        selected = modes if padding_bytes == 0 else ["unique", "retained"]
+        selected = modes if padding_bytes == 0 else ["unique", "retained", "rows-cancelled"]
         for mode in selected:
             for count in [8, 32]:
                 for repeat in range(3):
@@ -76,7 +76,7 @@ def main():
         "flags": "-target x86-64-linux with FERN_LEAKCHECK=1, no quarantine",
         "rss_source": "The Fern worker reads /proc/self/status after exec, while outputs remain live and after workload cleanup.",
         "parent_control": "A single-threaded Python collector forces fork before exec. Control processes inherit 96 MiB of touched parent padding before exec. The children rusage field is cumulative collector data, not isolated worker RSS.",
-        "workloads": "Updates use 512x512 RGBA images. Eager nearest resize maps 512x512 to 256x256. Virtual bilinear graphs map 1024x10000 to 512x20000 and return rows or 64x16 cropped tiles. The cache payload limit is 12288 bytes. Generated and eager sources contain solid or transparent pixels. No representative color throughput claim.",
+        "workloads": "Updates use 512x512 RGBA images. Eager nearest resize maps 512x512 to 256x256. Virtual bilinear graphs map 1024x10000 to 512x20000 and return rows or 64x16 cropped tiles. Cancelled folds retain each verified row until cancellation after the requested count. Their live_rss observation is taken after the fold unwinds. The cache payload limit is 12288 bytes. Generated and eager sources contain solid or transparent pixels. No representative color throughput claim.",
         "limitations": "VmRSS and VmHWM are Linux kernel accounting observations with batching and page-granularity limits. VmHWM is not an exact transient peak or a process memory upper bound. Virtual reservations are not resident bytes. Allocator counters include status observation work. No isolated allocator-overhead, cgroup-charge, OOM-recovery, timeout, or production-safety qualification.",
         "samples": samples, "isolation_controls": controls,
     }

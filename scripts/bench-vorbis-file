@@ -45,21 +45,29 @@ def qualify_pcm(name, actual, golden):
     return checksum, maximum
 
 
-def reference_pcm(reference, mode, stream):
+def reference_pcm(reference, mode, stream, formats):
     # The reference writes a 16-byte header before each interleaved PCM block.
     mode = {"benchmark": "decode", "benchmark-stream": "stream",
             "benchmark-seek": "seek_from_start"}[mode]
     raw = subprocess.check_output([reference, mode, stream])
     pcm = bytearray()
+    counts = [0] * len(formats)
+    previous = -1
     offset = 0
     while offset < len(raw):
-        _, _, channels, frames = struct.unpack_from("<IIII", raw, offset)
+        link, rate, channels, frames = struct.unpack_from("<IIII", raw, offset)
+        if link < previous or link >= len(formats) or (rate, channels) != formats[link][:2]:
+            raise ValueError(f"unexpected reference PCM format for link {link} in {stream}")
+        previous = link
+        counts[link] += frames
         offset += 16
         end = offset + channels * frames * 4
         if not 1 <= channels <= 8 or not frames or end > len(raw):
             raise ValueError(f"invalid reference PCM block in {stream}")
         pcm.extend(raw[offset:end])
         offset = end
+    if counts != [frames for _, _, frames in formats]:
+        raise ValueError(f"incomplete reference PCM per link in {stream}: {counts}")
     return pcm
 
 
@@ -92,7 +100,8 @@ def main():
                 raise ValueError(f"incomplete fixture list in {corpus}")
             for name, encoded, formats, pcm in records:
                 stream.write_bytes(unpack(encoded))
-                expected_frames = sum(row[2] for row in struct.iter_unpack("<III", unpack(formats)))
+                links = list(struct.iter_unpack("<III", unpack(formats)))
+                expected_frames = sum(row[2] for row in links)
                 golden = unpack(pcm)
                 capture = Path(directory) / "fern.f32"
                 capture.unlink(missing_ok=True)
@@ -105,7 +114,7 @@ def main():
                 if corpus == "vorbis_seek_vectors":
                     mode = "benchmark-stream" if name == "interleaved-audio" else "benchmark-seek"
                 if args.reference:
-                    captured = reference_pcm(args.reference.resolve(), mode, stream)
+                    captured = reference_pcm(args.reference.resolve(), mode, stream, links)
                     reference_checksum, reference_error = qualify_pcm(name, captured, golden)
                 for trial in range(args.trials):
                     commands = [(trials, [exe, stream])]

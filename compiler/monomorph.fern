@@ -97,10 +97,10 @@ function mono_fn_value(e: ast.Expr, expected: string, env: parser.MEnv, funcs: p
   }
   let cur = ins.iadd(name, key);
   if let ast.ExprIdent(id) = e {
-    return RExpr { rexpr: ast.ExprIdent { ...id, name: parser.instance_name(name, key) }, rins: cur };
+    return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { ...id, name: parser.instance_name(name, key) }), rins: cur };
   }
   if let ast.ExprFieldAccess(fa) = e {
-    return RExpr { rexpr: ast.ExprFieldAccess { ...fa, field: parser.instance_name(fa.field, key) }, rins: cur };
+    return RExpr { rexpr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, field: parser.instance_name(fa.field, key) }), rins: cur };
   }
   return RExpr { rexpr: e, rins: ins };
 }
@@ -427,7 +427,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
     },
     ast.ExprUnary(u) => {
       let o = mono_expr(u.operand, env, funcs, ins);
-      return RExpr { rexpr: ast.rebuild_unary(u, o.rexpr, u.line, u.col, u.ty), rins: o.rins };
+      return RExpr { rexpr: ast.ExprUnary(ast.rebuild_unary(u, o.rexpr, u.line, u.col, u.ty)), rins: o.rins };
     },
     ast.ExprCall(c) => {
       let (nargs, cur) = mono_call_args(c, env, funcs, ins);
@@ -442,7 +442,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
             if (ct.len() > 0) {
               let mang = parser.instance_name(cid.name, ct);
               cur = cur.iadd(cid.name, ct);
-              return RExpr { rexpr: ast.ExprCall { callee: ast.ExprIdent { ...cid, name: mang }, args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }, rins: cur };
+              return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { ...cid, name: mang }), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: cur };
             }
           }
         },
@@ -458,7 +458,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
                 }
                 if (ct2.len() > 0) {
                   cur = cur.iadd(qn, ct2);
-                  return RExpr { rexpr: ast.ExprCall { callee: ast.ExprFieldAccess { ...fac, field: parser.instance_name(fac.field, ct2) }, args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }, rins: cur };
+                  return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fac, field: parser.instance_name(fac.field, ct2) }), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: cur };
                 }
               }
             },
@@ -492,7 +492,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
                 }
               }
               if (bound) {
-                return RExpr { rexpr: ast.ExprCall { ...c, callee: ast.ExprIdent { name: name, line: fac.line, col: fac.col, ty: "", builtin: false }, args: args }, rins: instances };
+                return RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprIdent(ast.ExprIdent { name: name, line: fac.line, col: fac.col, ty: "", builtin: false }), args: args }), rins: instances };
               }
             }
           }
@@ -534,7 +534,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
                   mfolded = mfolded.append(nargs[mfk]);
                 }
                 cur = cur.iadd(mmn, mct);
-                return RExpr { rexpr: ast.ExprCall { callee: ast.ExprIdent { name: parser.instance_name(mmn, mct), line: fac.line, col: fac.col, ty: "", builtin: false }, args: mfolded, line: c.line, col: c.col, type_args: [], ty: c.ty }, rins: cur };
+                return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.instance_name(mmn, mct), line: fac.line, col: fac.col, ty: "", builtin: false }), args: mfolded, line: c.line, col: c.col, type_args: [], ty: c.ty }), rins: cur };
               }
             }
           }
@@ -559,7 +559,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
                   sfolded = sfolded.append(nargs[sfk]);
                 }
                 cur = cur.iadd(smn, sct);
-                return RExpr { rexpr: ast.ExprCall { callee: ast.ExprIdent { name: parser.instance_name(smn, sct), line: fac.line, col: fac.col, ty: "", builtin: false }, args: sfolded, line: c.line, col: c.col, type_args: [], ty: c.ty }, rins: cur };
+                return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.instance_name(smn, sct), line: fac.line, col: fac.col, ty: "", builtin: false }), args: sfolded, line: c.line, col: c.col, type_args: [], ty: c.ty }), rins: cur };
               }
             }
           }
@@ -567,7 +567,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
         _ => {}
       }
       let rc = mono_expr(c.callee, env, funcs, cur);
-      return RExpr { rexpr: ast.ExprCall { callee: rc.rexpr, args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }, rins: rc.rins };
+      return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: rc.rexpr, args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: rc.rins };
     },
     ast.ExprArray(a) => {
       let els: ast.Expr[] = [];
@@ -577,7 +577,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
         cur = re.rins;
         els = els.append(re.rexpr);
       }
-      return RExpr { rexpr: ast.ExprArray { ...a, elements: els }, rins: cur };
+      return RExpr { rexpr: ast.ExprArray(ast.ExprArray { ...a, elements: els }), rins: cur };
     },
     ast.ExprTuple(t) => {
       let els: ast.Expr[] = [];
@@ -587,22 +587,22 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
         cur = re.rins;
         els = els.append(re.rexpr);
       }
-      return RExpr { rexpr: ast.ExprTuple { elements: els, line: t.line, col: t.col }, rins: cur };
+      return RExpr { rexpr: ast.ExprTuple(ast.ExprTuple { elements: els, line: t.line, col: t.col }), rins: cur };
     },
     ast.ExprIndex(ix) => {
       let ar = mono_expr(ix.array, env, funcs, ins);
       let idx = mono_expr(ix.index, env, funcs, ar.rins);
-      return RExpr { rexpr: ast.ExprIndex { array: ar.rexpr, index: idx.rexpr, unchecked: false, ty: ix.ty, line: ix.line, col: ix.col }, rins: idx.rins };
+      return RExpr { rexpr: ast.ExprIndex(ast.ExprIndex { array: ar.rexpr, index: idx.rexpr, unchecked: false, ty: ix.ty, line: ix.line, col: ix.col }), rins: idx.rins };
     },
     ast.ExprSlice(sl) => {
       let ar = mono_expr(sl.array, env, funcs, ins);
       let st = mono_expr(sl.start, env, funcs, ar.rins);
       let en = mono_expr(sl.end, env, funcs, st.rins);
-      return RExpr { rexpr: ast.ExprSlice { ...sl, array: ar.rexpr, start: st.rexpr, end: en.rexpr }, rins: en.rins };
+      return RExpr { rexpr: ast.ExprSlice(ast.ExprSlice { ...sl, array: ar.rexpr, start: st.rexpr, end: en.rexpr }), rins: en.rins };
     },
     ast.ExprFieldAccess(fa) => {
       let o = mono_expr(fa.obj, env, funcs, ins);
-      return RExpr { rexpr: ast.ExprFieldAccess { ...fa, obj: o.rexpr }, rins: o.rins };
+      return RExpr { rexpr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: o.rexpr }), rins: o.rins };
     },
     ast.ExprStructLit(s) => {
       return mono_struct_lit(s, literal_written(s, env, funcs), env, funcs, ins);
@@ -620,7 +620,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
 // body returns.
 function mono_lambda(lm: ast.ExprLambda, result: string, env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts): RExpr {
   let bodyr = mono_stmts(lm.body, parser.bind_params(env, lm.params), funcs, ins, result);
-  return RExpr { rexpr: ast.ExprLambda { ...lm, body: bodyr.rstmts }, rins: bodyr.rins3 };
+  return RExpr { rexpr: ast.ExprLambda(ast.ExprLambda { ...lm, body: bodyr.rstmts }), rins: bodyr.rins3 };
 }
 
 // The result type `t` when it names no type variable, or "".
@@ -641,7 +641,7 @@ function mono_struct_lit(s: ast.ExprStructLit, written: string, env: parser.MEnv
     vals = vals.append(rv.rexpr);
   }
   let rb = mono_call_expected(s.base, written, env, funcs, cur);
-  return RExpr { rexpr: ast.ExprStructLit { ...s, field_values: vals, base: rb.rexpr, written: written }, rins: rb.rins };
+  return RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, field_values: vals, base: rb.rexpr, written: written }), rins: rb.rins };
 }
 
 // literal_field_type spells the type of a field value. A call that returns a
@@ -761,7 +761,7 @@ function mono_call_expected(e: ast.Expr, expected: string, env: parser.MEnv, fun
                 let (nargs, cur) = mono_keyed_args(c, funcs.decls[bi], key, env, funcs, ins);
                 let mang = parser.instance_name(cid.name, key);
                 cur = cur.iadd(cid.name, key);
-                return RExpr { rexpr: ast.ExprCall { callee: ast.ExprIdent { ...cid, name: mang }, args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }, rins: cur };
+                return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { ...cid, name: mang }), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: cur };
               }
             }
           },
@@ -778,7 +778,7 @@ function mono_call_expected(e: ast.Expr, expected: string, env: parser.MEnv, fun
                   if (qkey.len() > 0) {
                     let (qargs, qcur) = mono_keyed_args(c, funcs.decls[bq], qkey, env, funcs, ins);
                     qcur = qcur.iadd(qn, qkey);
-                    return RExpr { rexpr: ast.ExprCall { callee: ast.ExprFieldAccess { ...fac, field: parser.instance_name(fac.field, qkey) }, args: qargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }, rins: qcur };
+                    return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fac, field: parser.instance_name(fac.field, qkey) }), args: qargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: qcur };
                   }
                 }
               },
@@ -811,7 +811,7 @@ function mono_call_expected(e: ast.Expr, expected: string, env: parser.MEnv, fun
             cur = re.rins;
             els = els.append(re.rexpr);
           }
-          return RExpr { rexpr: ast.ExprTuple { ...tup, elements: els }, rins: cur };
+          return RExpr { rexpr: ast.ExprTuple(ast.ExprTuple { ...tup, elements: els }), rins: cur };
         }
       },
       ast.ExprStructLit(sl) => {
@@ -838,7 +838,7 @@ function mono_array_expected(a: ast.ExprArray, elem: string, env: parser.MEnv, f
     cur = re.rins;
     els = els.append(re.rexpr);
   }
-  return RExpr { rexpr: ast.ExprArray { ...a, elements: els }, rins: cur };
+  return RExpr { rexpr: ast.ExprArray(ast.ExprArray { ...a, elements: els }), rins: cur };
 }
 
 // A call of a method with its own type parameters, where only `expected`
@@ -873,7 +873,7 @@ function mono_method_expected(c: ast.ExprCall, fac: ast.ExprFieldAccess, expecte
   for arg in nargs {
     folded = folded.append(arg);
   }
-  return Some(RExpr { rexpr: ast.ExprCall { callee: ast.ExprIdent { name: parser.instance_name(name, key), line: fac.line, col: fac.col, ty: "", builtin: false }, args: folded, line: c.line, col: c.col, type_args: [], ty: c.ty }, rins: receiver.rins.iadd(name, key) });
+  return Some(RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.instance_name(name, key), line: fac.line, col: fac.col, ty: "", builtin: false }), args: folded, line: c.line, col: c.col, type_args: [], ty: c.ty }), rins: receiver.rins.iadd(name, key) });
 }
 
 // A method call whose receiver is a call that needs an expected type. The
@@ -889,7 +889,7 @@ function mono_receiver_expected(c: ast.ExprCall, fac: ast.ExprFieldAccess, expec
   }
   let recv = mono_call_expected(fac.obj, wanted, env, funcs, ins);
   let (nargs, cur) = mono_call_args(c, env, funcs, recv.rins);
-  return Some(RExpr { rexpr: ast.ExprCall { ...c, callee: ast.ExprFieldAccess { ...fac, obj: recv.rexpr }, args: nargs }, rins: cur });
+  return Some(RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fac, obj: recv.rexpr }), args: nargs }), rins: cur });
 }
 
 // The receiver type with which the method `field` of `argc` arguments gives
@@ -1850,11 +1850,11 @@ function folded_array_call(amn: string, key: string, c: ast.ExprCall, fac: ast.E
     let lr = mono_expr(fac.obj, env, funcs, ins);
     let kernel = util.split_char(lkey, b';')[0];
     let lins = lr.rins.iadd("__lanes_map", lkey).iadd(kernel, lane_type_of(key)).iadd(kernel, key);
-    return RExpr { rexpr: ast.ExprCall { callee: ast.ExprIdent { name: "__lanes_map__" + parser.sanitize_key(lkey), line: fac.line, col: fac.col, ty: "", builtin: false }, args: [lr.rexpr], line: c.line, col: c.col, type_args: [], ty: c.ty }, rins: lins };
+    return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__lanes_map__" + parser.sanitize_key(lkey), line: fac.line, col: fac.col, ty: "", builtin: false }), args: [lr.rexpr], line: c.line, col: c.col, type_args: [], ty: c.ty }), rins: lins };
   }
-  let fcall = ast.ExprCall { callee: ast.ExprIdent { name: amn, line: fac.line, col: fac.col, ty: "", builtin: false }, args: raw, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
+  let fcall = ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: amn, line: fac.line, col: fac.col, ty: "", builtin: false }), args: raw, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
   let (folded, fins) = mono_call_args(fcall, env, funcs, ins);
-  return RExpr { rexpr: ast.ExprCall { callee: ast.ExprIdent { name: parser.instance_name(amn, key), line: fac.line, col: fac.col, ty: "", builtin: false }, args: folded, line: c.line, col: c.col, type_args: [], ty: c.ty }, rins: fins.iadd(amn, key) };
+  return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: parser.instance_name(amn, key), line: fac.line, col: fac.col, ty: "", builtin: false }), args: folded, line: c.line, col: c.col, type_args: [], ty: c.ty }), rins: fins.iadd(amn, key) };
 }
 
 function lane_bound_spellings(mod: parser.Module): string[] {
@@ -2158,7 +2158,7 @@ function ms_expr(e: ast.Expr, env: parser.MEnv, gstructs: ast.StructDecl[], func
     },
     ast.ExprUnary(u) => {
       let o = ms_expr(u.operand, env, gstructs, funcs, ins);
-      return RExpr { rexpr: ast.rebuild_unary(u, o.rexpr, u.line, u.col, u.ty), rins: o.rins };
+      return RExpr { rexpr: ast.ExprUnary(ast.rebuild_unary(u, o.rexpr, u.line, u.col, u.ty)), rins: o.rins };
     },
     ast.ExprCall(c) => {
       return ms_call(c, [], env, gstructs, funcs, ins);
@@ -2173,7 +2173,7 @@ function ms_expr(e: ast.Expr, env: parser.MEnv, gstructs: ast.StructDecl[], func
         els = els.append(re.rexpr);
         i += 1;
       }
-      return RExpr { rexpr: ast.ExprArray { ...a, elements: els }, rins: cur };
+      return RExpr { rexpr: ast.ExprArray(ast.ExprArray { ...a, elements: els }), rins: cur };
     },
     ast.ExprTuple(t) => {
       let els: ast.Expr[] = [];
@@ -2183,27 +2183,27 @@ function ms_expr(e: ast.Expr, env: parser.MEnv, gstructs: ast.StructDecl[], func
         cur = re.rins;
         els = els.append(re.rexpr);
       }
-      return RExpr { rexpr: ast.ExprTuple { elements: els, line: t.line, col: t.col }, rins: cur };
+      return RExpr { rexpr: ast.ExprTuple(ast.ExprTuple { elements: els, line: t.line, col: t.col }), rins: cur };
     },
     ast.ExprIndex(ix) => {
       let ar = ms_expr(ix.array, env, gstructs, funcs, ins);
       let idx = ms_expr(ix.index, env, gstructs, funcs, ar.rins);
-      return RExpr { rexpr: ast.ExprIndex { array: ar.rexpr, index: idx.rexpr, unchecked: false, ty: ix.ty, line: ix.line, col: ix.col }, rins: idx.rins };
+      return RExpr { rexpr: ast.ExprIndex(ast.ExprIndex { array: ar.rexpr, index: idx.rexpr, unchecked: false, ty: ix.ty, line: ix.line, col: ix.col }), rins: idx.rins };
     },
     ast.ExprSlice(sl) => {
       let ar = ms_expr(sl.array, env, gstructs, funcs, ins);
       let st = ms_expr(sl.start, env, gstructs, funcs, ar.rins);
       let en = ms_expr(sl.end, env, gstructs, funcs, st.rins);
-      return RExpr { rexpr: ast.ExprSlice { ...sl, array: ar.rexpr, start: st.rexpr, end: en.rexpr }, rins: en.rins };
+      return RExpr { rexpr: ast.ExprSlice(ast.ExprSlice { ...sl, array: ar.rexpr, start: st.rexpr, end: en.rexpr }), rins: en.rins };
     },
     ast.ExprFieldAccess(fa) => {
       let o = ms_expr(fa.obj, env, gstructs, funcs, ins);
-      return RExpr { rexpr: ast.ExprFieldAccess { ...fa, obj: o.rexpr }, rins: on_call_request(fa, env, gstructs, funcs, o.rins) };
+      return RExpr { rexpr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: o.rexpr }), rins: on_call_request(fa, env, gstructs, funcs, o.rins) };
     },
     ast.ExprIdent(id) => {
       if (parser.first_bracket(id.name) > 0 && parser.gstruct_index(gstructs, parser.strip_struct_base(id.name)) >= 0) {
         let mt = parser.mg_ty(id.name, gstructs, ins);
-        return RExpr { rexpr: ast.ExprIdent { ...id, name: mt.ty }, rins: mt.mins };
+        return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { ...id, name: mt.ty }), rins: mt.mins };
       }
       return RExpr { rexpr: e, rins: ins };
     },
@@ -2258,7 +2258,7 @@ function ms_lambda(lm: ast.ExprLambda, dest: string, env: parser.MEnv, gstructs:
   for cap in lm.captures {
     caps = caps.append(ast.TypedBinding { name: cap.name, ty: typeinfo.renamed_nominals(cap.ty, struct_clone) });
   }
-  return RExpr { rexpr: ast.ExprLambda { ...lm, params: nparams, ret_type: rt.ty, ret_fn_ret: lrr.ty, ret_fn_param_types: lrl.tys, body: bodyr.rstmts, use_infer: false, captures: caps }, rins: pcur };
+  return RExpr { rexpr: ast.ExprLambda(ast.ExprLambda { ...lm, params: nparams, ret_type: rt.ty, ret_fn_ret: lrr.ty, ret_fn_param_types: lrl.tys, body: bodyr.rstmts, use_infer: false, captures: caps }), rins: pcur };
 }
 
 // member_lit_dest is the type of a literal of the struct `name` whose
@@ -2340,7 +2340,7 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: parser.MEnv, gst
   if (tn != s.type_name) {
     written = "";
   }
-  return RExpr { rexpr: ast.ExprStructLit { ...s, type_name: tn, field_values: vals, base: rb.rexpr, written: written }, rins: cur };
+  return RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, type_name: tn, field_values: vals, base: rb.rexpr, written: written }), rins: cur };
 }
 
 // inst_field_type is the type of field `field` in the generic struct instance
@@ -2393,7 +2393,7 @@ function ms_expr_to(e: ast.Expr, dest: string, env: parser.MEnv, gstructs: ast.S
         cur = re.rins;
         els = els.append(re.rexpr);
       }
-      return RExpr { rexpr: ast.ExprArray { ...a, elements: els }, rins: cur };
+      return RExpr { rexpr: ast.ExprArray(ast.ExprArray { ...a, elements: els }), rins: cur };
     }
   }
   return ms_expr(e, env, gstructs, funcs, ins);
@@ -2403,7 +2403,7 @@ function ms_call_to(c: ast.ExprCall, dest: string, env: parser.MEnv, gstructs: a
   if let ast.ExprLambda(lm) = c.callee {
     if (c.args.len() == 0 && lm.params.len() == 0) {
       let rl = ms_lambda(lm, dest, env, gstructs, funcs, ins);
-      return RExpr { rexpr: ast.ExprCall { ...c, callee: rl.rexpr }, rins: rl.rins };
+      return RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: rl.rexpr }), rins: rl.rins };
     }
   }
   let pd: (string[], parser.Insts) = variant_call_dests(c, dest, env, gstructs, funcs, ins);
@@ -2520,7 +2520,7 @@ function ms_call(c: ast.ExprCall, arg_dests: string[], env: parser.MEnv, gstruct
       targs = targs.append(ta);
     }
   }
-  return RExpr { rexpr: ast.ExprCall { callee: rc.rexpr, args: nargs, line: c.line, col: c.col, type_args: targs, ty: c.ty }, rins: cur };
+  return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: rc.rexpr, args: nargs, line: c.line, col: c.col, type_args: targs, ty: c.ty }), rins: cur };
 }
 
 function method_decl_at(callee: ast.Expr, env: parser.MEnv, funcs: parser.MFns): i32 {
@@ -2573,8 +2573,8 @@ function retype_assoc_call(init: ast.Expr, base: string, dest: string, funcs: pa
       let concrete = assoc_ctor_concrete(base, fa.field, dest, funcs);
       if let ast.ExprIdent(oid) = fa.obj {
         if (parser.is_clone_of(concrete, base)) {
-          let obj: ast.Expr = ast.ExprIdent { ...oid, name: concrete, ty: "" };
-          return ast.ExprCall { ...c, callee: ast.ExprFieldAccess { ...fa, obj: obj } };
+          let obj: ast.Expr = ast.ExprIdent(ast.ExprIdent { ...oid, name: concrete, ty: "" });
+          return ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }) });
         }
       }
     }
@@ -3626,7 +3626,7 @@ function me_variant_lit(s: ast.ExprStructLit, expected: string, env: parser.MEnv
     nvals = nvals.append(rv.rexpr);
   }
   cur = cur.iadd_arg(ed.name, key, carg);
-  return Some(RExpr { rexpr: ast.ExprStructLit { ...s, type_name: util.mangled(s.type_name, key), enum_owner: util.mangled(ed.name, key), field_values: nvals }, rins: cur });
+  return Some(RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, type_name: util.mangled(s.type_name, key), enum_owner: util.mangled(ed.name, key), field_values: nvals }), rins: cur });
 }
 
 function variant_ctor_spelling(callee: ast.Expr, args: ast.Expr[], env: parser.MEnv, funcs: parser.MFns): string {
@@ -3717,23 +3717,23 @@ function me_called_name(funcs: parser.MFns, fname: string, ins: parser.Insts): s
 
 function me_ident(id: ast.ExprIdent, expected: string, env: parser.MEnv, enums: parser.EnumDecl[], funcs: parser.MFns, ins: parser.Insts): RExpr {
   if (parser.first_bracket(id.name) > 0 && parser.genum_index(enums, parser.strip_struct_base(id.name)) >= 0) {
-    return RExpr { rexpr: ast.ExprIdent { ...id, name: me_rewrite_ty(id.name, enums) }, rins: me_collect_anno(id.name, enums, ins) };
+    return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { ...id, name: me_rewrite_ty(id.name, enums) }), rins: me_collect_anno(id.name, enums, ins) };
   }
   let owner = parser.genum_owner_of_variant(enums, id.name);
   if (owner >= 0 && !util.has_str(env.mnames, id.name) && !parser.declares_func(id.name, funcs.decls)) {
     let key = genum_key_from_anno(expected, enums[owner].name, enums);
     if (key.len() > 0) {
       let nins = ins.iadd_arg(enums[owner].name, key, genum_single_arg(expected));
-      return RExpr { rexpr: ast.ExprIdent { ...id, name: util.mangled(id.name, key) }, rins: nins };
+      return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { ...id, name: util.mangled(id.name, key) }), rins: nins };
     }
   }
-  return RExpr { rexpr: ast.ExprIdent { ...id }, rins: ins };
+  return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { ...id }), rins: ins };
 }
 
 function me_block_at(c: ast.ExprCall, expected: string, enums: parser.EnumDecl[]): ast.Expr {
   if let ast.ExprLambda(lm) = c.callee {
     if (parser.is_value_block(c) && me_rewrite_ty(expected, enums) != expected) {
-      return ast.ExprLambda { ...lm, ret_type: expected, ret_fn_ret: "", ret_fn_param_types: [] };
+      return ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: expected, ret_fn_ret: "", ret_fn_param_types: [] });
     }
   }
   return c.callee;
@@ -3748,7 +3748,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
     },
     ast.ExprUnary(u) => {
       let o = me_expr(u.operand, "", env, enums, structs, funcs, ins);
-      return RExpr { rexpr: ast.rebuild_unary(u, o.rexpr, u.line, u.col, u.ty), rins: o.rins };
+      return RExpr { rexpr: ast.ExprUnary(ast.rebuild_unary(u, o.rexpr, u.line, u.col, u.ty)), rins: o.rins };
     },
     ast.ExprCall(c) => {
       let vname = parser.ctor_variant_name(c.callee, enums, env, funcs);
@@ -3804,7 +3804,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
       if (key.len() > 0) {
         cur = cur.iadd_arg(enums[owner].name, key, carg);
         let mv = util.mangled(vname, key);
-        return RExpr { rexpr: ast.ExprCall { callee: ast.ExprIdent { name: mv, line: c.line, col: c.col, ty: "", builtin: false }, args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }, rins: cur };
+        return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: mv, line: c.line, col: c.col, ty: "", builtin: false }), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: cur };
       }
       let rc = me_expr(me_block_at(c, expected, enums), "", env, enums, structs, funcs, cur);
       let targs: string[] = [];
@@ -3813,7 +3813,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
         cur = me_collect_anno(ta, enums, cur);
         targs = targs.append(me_rewrite_ty(ta, enums));
       }
-      return RExpr { rexpr: ast.ExprCall { callee: rc.rexpr, args: nargs, line: c.line, col: c.col, type_args: targs, ty: c.ty }, rins: cur };
+      return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: rc.rexpr, args: nargs, line: c.line, col: c.col, type_args: targs, ty: c.ty }), rins: cur };
     },
     ast.ExprIdent(id) => {
       return me_ident(id, expected, env, enums, funcs, ins);
@@ -3832,7 +3832,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
         nels = nels.append(re.rexpr);
         i += 1;
       }
-      return RExpr { rexpr: ast.ExprArray { ...a, elements: nels }, rins: cur };
+      return RExpr { rexpr: ast.ExprArray(ast.ExprArray { ...a, elements: nels }), rins: cur };
     },
     ast.ExprTuple(t) => {
       let nels: ast.Expr[] = [];
@@ -3844,18 +3844,18 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
         nels = nels.append(re.rexpr);
         i += 1;
       }
-      return RExpr { rexpr: ast.ExprTuple { elements: nels, line: t.line, col: t.col }, rins: cur };
+      return RExpr { rexpr: ast.ExprTuple(ast.ExprTuple { elements: nels, line: t.line, col: t.col }), rins: cur };
     },
     ast.ExprIndex(ix) => {
       let ar = me_expr(ix.array, "", env, enums, structs, funcs, ins);
       let ir = me_expr(ix.index, "", env, enums, structs, funcs, ar.rins);
-      return RExpr { rexpr: ast.ExprIndex { array: ar.rexpr, index: ir.rexpr, unchecked: false, ty: ix.ty, line: ix.line, col: ix.col }, rins: ir.rins };
+      return RExpr { rexpr: ast.ExprIndex(ast.ExprIndex { array: ar.rexpr, index: ir.rexpr, unchecked: false, ty: ix.ty, line: ix.line, col: ix.col }), rins: ir.rins };
     },
     ast.ExprSlice(sl) => {
       let ar = me_expr(sl.array, "", env, enums, structs, funcs, ins);
       let st = me_expr(sl.start, "", env, enums, structs, funcs, ar.rins);
       let en = me_expr(sl.end, "", env, enums, structs, funcs, st.rins);
-      return RExpr { rexpr: ast.ExprSlice { ...sl, array: ar.rexpr, start: st.rexpr, end: en.rexpr }, rins: en.rins };
+      return RExpr { rexpr: ast.ExprSlice(ast.ExprSlice { ...sl, array: ar.rexpr, start: st.rexpr, end: en.rexpr }), rins: en.rins };
     },
     ast.ExprStructLit(s) => {
       if let Some(rv) = me_variant_lit(s, expected, env, enums, structs, funcs, ins) {
@@ -3870,7 +3870,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
         nvals = nvals.append(rv.rexpr);
       }
       let rb = me_expr(s.base, "", env, enums, structs, funcs, cur);
-      return RExpr { rexpr: ast.ExprStructLit { ...s, field_values: nvals, base: rb.rexpr }, rins: rb.rins };
+      return RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, field_values: nvals, base: rb.rexpr }), rins: rb.rins };
     },
     ast.ExprFieldAccess(fa) => {
       match (fa.obj) {
@@ -3881,7 +3881,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
               let key = genum_key_from_anno(expected, enums[owner].name, enums);
               if (key.len() > 0) {
                 let nins = ins.iadd_arg(enums[owner].name, key, genum_single_arg(expected));
-                return RExpr { rexpr: ast.ExprIdent { name: util.mangled(fa.field, key), line: fa.line, col: fa.col, ty: "", builtin: false }, rins: nins };
+                return RExpr { rexpr: ast.ExprIdent(ast.ExprIdent { name: util.mangled(fa.field, key), line: fa.line, col: fa.col, ty: "", builtin: false }), rins: nins };
               }
             }
           }
@@ -3889,7 +3889,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
         _ => {}
       }
       let ob = me_expr(fa.obj, "", env, enums, structs, funcs, ins);
-      return RExpr { rexpr: ast.ExprFieldAccess { ...fa, obj: ob.rexpr }, rins: ob.rins };
+      return RExpr { rexpr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: ob.rexpr }), rins: ob.rins };
     },
     ast.ExprLambda(lm) => {
       let lb = me_stmts(lm.body, parser.bind_params(env, lm.params), lm.ret_type, enums, structs, funcs, ins);
@@ -3913,7 +3913,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
         lins = me_collect_anno(typeinfo.spelling(cap.ty), enums, lins);
         caps = caps.append(ast.TypedBinding { name: cap.name, ty: typeinfo.renamed_nominals(cap.ty, enum_clone) });
       }
-      return RExpr { rexpr: ast.ExprLambda { ...lm, params: me_rewrite_params(lm.params, enums), ret_type: lret.ty, ret_fn_ret: lret.fn_ret, ret_fn_param_types: lret.fn_params, body: lb.rstmts, captures: caps }, rins: lins };
+      return RExpr { rexpr: ast.ExprLambda(ast.ExprLambda { ...lm, params: me_rewrite_params(lm.params, enums), ret_type: lret.ty, ret_fn_ret: lret.fn_ret, ret_fn_param_types: lret.fn_params, body: lb.rstmts, captures: caps }), rins: lins };
     },
     _ => {
       return RExpr { rexpr: e, rins: ins };

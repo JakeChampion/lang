@@ -6,7 +6,7 @@ pub function settle_int_tree(e: ast.Expr, tag: string): ast.Expr {
   match (e) {
     ast.ExprNumber(n) => {
       let is_float = n.is_float || tag == "f32" || tag == "f64";
-      return ast.ExprNumber { ...n, suffix: tag, is_float: is_float, bits: astbuild.literal_bits(n.text, is_float) };
+      return ast.ExprNumber(ast.ExprNumber { ...n, suffix: tag, is_float: is_float, bits: astbuild.literal_bits(n.text, is_float) });
     },
     ast.ExprUnary(u) => {
       return ast.rebuild_unary(u, settle_int_tree(u.operand, tag), u.line, u.col, tag);
@@ -37,7 +37,7 @@ pub function settle_float_expr(e: ast.Expr): ast.Expr {
   }
   match (e) {
     ast.ExprNumber(n) => {
-      return ast.ExprNumber { text: n.text, suffix: n.suffix, raw: n.raw, is_float: true, bits: astbuild.literal_bits(n.text, true), line: n.line, col: n.col };
+      return ast.ExprNumber(ast.ExprNumber { text: n.text, suffix: n.suffix, raw: n.raw, is_float: true, bits: astbuild.literal_bits(n.text, true), line: n.line, col: n.col });
     },
     ast.ExprUnary(u) => {
       return ast.rebuild_unary(u, settle_float_expr(u.operand), u.line, u.col, u.ty);
@@ -60,7 +60,7 @@ function settled_branch_value(body: ast.Stmt[]): (ast.Expr, boolean) {
       _ => {}
     }
   }
-  return (ast.ExprUnknown { fault: ast.fault_mark("no-branch-value"), line: 0, col: 0 }, false);
+  return (ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark("no-branch-value"), line: 0, col: 0 }), false);
 }
 
 function float_settleable(e: ast.Expr): boolean {
@@ -210,8 +210,8 @@ function settle_float_value_branches(e: ast.Expr): ast.Expr {
         return e;
       }
       if let ast.ExprLambda(lm) = c.callee {
-        let nlam: ast.Expr = ast.ExprLambda { ...lm, body: settle_value_body(lm) };
-        return ast.ExprCall { callee: nlam, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty };
+        let nlam: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...lm, body: settle_value_body(lm) });
+        return ast.ExprCall(ast.ExprCall { callee: nlam, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
       }
     },
     _ => {}

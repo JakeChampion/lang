@@ -674,15 +674,29 @@ function __pool_read(r: Reader): Option[u8[]] {
 }
 
 function __pool_read_n(r: Reader, n: i32): Option[u8[]] {
-  let out: u8[] = [];
-  while (out.len() < n) {
-    let Ok(chunk) = r.read_chunk_bytes(n - out.len()) else {
+  if (n == 0) {
+    return Some([]);
+  }
+  let Ok(first) = r.read_chunk_bytes(n) else {
+    return None;
+  };
+  if (first.len() == n) {
+    return Some(first);
+  }
+  if (first.len() == 0) {
+    return None;
+  }
+  let got = first.len();
+  let out = __bytes_into(__alloc_u8(n), 0, first, 0, got);
+  while (got < n) {
+    let Ok(chunk) = r.read_chunk_bytes(n - got) else {
       return None;
     };
     if (chunk.len() == 0) {
       return None;
     }
-    out = if (out.len() == 0) { chunk } else { out.concat(chunk) };
+    out = __bytes_into(out, got, chunk, 0, chunk.len());
+    got += chunk.len();
   }
   return Some(out);
 }

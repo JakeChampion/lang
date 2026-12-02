@@ -343,34 +343,34 @@ pub function map_expr(e: ast.Expr, visit: (ast.Expr) => ast.Expr): ast.Expr {
       return visit(ast.binary(b.op, map_expr(b.left, visit), map_expr(b.right, visit), b.line, b.col, b.ty));
     },
     ast.ExprUnary(u) => {
-      return visit(ast.rebuild_unary(u, map_expr(u.operand, visit), u.line, u.col, u.ty));
+      return visit(ast.ExprUnary(ast.rebuild_unary(u, map_expr(u.operand, visit), u.line, u.col, u.ty)));
     },
     ast.ExprCall(c) => {
       let args: ast.Expr[] = [];
       for arg in c.args {
         args = args.append(map_expr(arg, visit));
       }
-      return visit(ast.ExprCall { ...c, callee: map_expr(c.callee, visit), args: args });
+      return visit(ast.ExprCall(ast.ExprCall { ...c, callee: map_expr(c.callee, visit), args: args }));
     },
     ast.ExprArray(a) => {
       let els: ast.Expr[] = [];
       for el in a.elements {
         els = els.append(map_expr(el, visit));
       }
-      return visit(ast.ExprArray { ...a, elements: els });
+      return visit(ast.ExprArray(ast.ExprArray { ...a, elements: els }));
     },
     ast.ExprTuple(t) => {
       let tel: ast.Expr[] = [];
       for el in t.elements {
         tel = tel.append(map_expr(el, visit));
       }
-      return visit(ast.ExprTuple { ...t, elements: tel });
+      return visit(ast.ExprTuple(ast.ExprTuple { ...t, elements: tel }));
     },
     ast.ExprIndex(ix) => {
-      return visit(ast.ExprIndex { ...ix, array: map_expr(ix.array, visit), index: map_expr(ix.index, visit) });
+      return visit(ast.ExprIndex(ast.ExprIndex { ...ix, array: map_expr(ix.array, visit), index: map_expr(ix.index, visit) }));
     },
     ast.ExprSlice(sl) => {
-      return visit(ast.ExprSlice { ...sl, array: map_expr(sl.array, visit), start: map_expr(sl.start, visit), end: map_expr(sl.end, visit) });
+      return visit(ast.ExprSlice(ast.ExprSlice { ...sl, array: map_expr(sl.array, visit), start: map_expr(sl.start, visit), end: map_expr(sl.end, visit) }));
     },
     ast.ExprStructLit(st) => {
       let fv: ast.Expr[] = [];
@@ -381,13 +381,13 @@ pub function map_expr(e: ast.Expr, visit: (ast.Expr) => ast.Expr): ast.Expr {
       if (st.has_base) {
         nb = map_expr(st.base, visit);
       }
-      return visit(ast.ExprStructLit { ...st, field_values: fv, base: nb });
+      return visit(ast.ExprStructLit(ast.ExprStructLit { ...st, field_values: fv, base: nb }));
     },
     ast.ExprFieldAccess(fa) => {
-      return visit(ast.ExprFieldAccess { ...fa, obj: map_expr(fa.obj, visit) });
+      return visit(ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: map_expr(fa.obj, visit) }));
     },
     ast.ExprLambda(lm) => {
-      return visit(ast.ExprLambda { ...lm, body: map_stmts(lm.body, visit) });
+      return visit(ast.ExprLambda(ast.ExprLambda { ...lm, body: map_stmts(lm.body, visit) }));
     },
     ast.ExprMapLit(ml) => {
       let ks: ast.Expr[] = [];
@@ -398,7 +398,7 @@ pub function map_expr(e: ast.Expr, visit: (ast.Expr) => ast.Expr): ast.Expr {
       for val in ml.vals {
         vs = vs.append(map_expr(val, visit));
       }
-      return visit(ast.ExprMapLit { ...ml, keys: ks, vals: vs });
+      return visit(ast.ExprMapLit(ast.ExprMapLit { ...ml, keys: ks, vals: vs }));
     },
     ast.ExprFString(fs) => {
       let xs: ast.Expr[] = [];
@@ -409,7 +409,7 @@ pub function map_expr(e: ast.Expr, visit: (ast.Expr) => ast.Expr): ast.Expr {
           xs = xs.append(fs.exprs[q]);
         }
       }
-      return visit(ast.ExprFString { ...fs, exprs: xs });
+      return visit(ast.ExprFString(ast.ExprFString { ...fs, exprs: xs }));
     }
   }
 }
@@ -501,7 +501,7 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
       a = oa;
       changed = oh;
       if (changed) {
-        out = ast.rebuild_unary(u, oe, u.line, u.col, u.ty);
+        out = ast.ExprUnary(ast.rebuild_unary(u, oe, u.line, u.col, u.ty));
       }
     },
     ast.ExprCall(c) => {
@@ -510,7 +510,7 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
       a = ca;
       changed = ah || ch;
       if (changed) {
-        out = ast.ExprCall { ...c, callee: ce, args: args };
+        out = ast.ExprCall(ast.ExprCall { ...c, callee: ce, args: args });
       }
     },
     ast.ExprArray(arr) => {
@@ -518,7 +518,7 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
       a = ea;
       changed = eh;
       if (changed) {
-        out = ast.ExprArray { ...arr, elements: els };
+        out = ast.ExprArray(ast.ExprArray { ...arr, elements: els });
       }
     },
     ast.ExprTuple(t) => {
@@ -526,7 +526,7 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
       a = ta;
       changed = th;
       if (changed) {
-        out = ast.ExprTuple { ...t, elements: tel };
+        out = ast.ExprTuple(ast.ExprTuple { ...t, elements: tel });
       }
     },
     ast.ExprIndex(ix) => {
@@ -535,7 +535,7 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
       a = ia;
       changed = xh || ih;
       if (changed) {
-        out = ast.ExprIndex { ...ix, array: xe, index: ie };
+        out = ast.ExprIndex(ast.ExprIndex { ...ix, array: xe, index: ie });
       }
     },
     ast.ExprSlice(sl) => {
@@ -545,7 +545,7 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
       a = na;
       changed = xh || sh || nh;
       if (changed) {
-        out = ast.ExprSlice { ...sl, array: xe, start: se, end: ne };
+        out = ast.ExprSlice(ast.ExprSlice { ...sl, array: xe, start: se, end: ne });
       }
     },
     ast.ExprStructLit(sl) => {
@@ -560,7 +560,7 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
         changed = changed || bh;
       }
       if (changed) {
-        out = ast.ExprStructLit { ...sl, field_values: fv, base: nb };
+        out = ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: fv, base: nb });
       }
     },
     ast.ExprFieldAccess(fa) => {
@@ -568,7 +568,7 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
       a = oa;
       changed = oh;
       if (changed) {
-        out = ast.ExprFieldAccess { ...fa, obj: oe };
+        out = ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oe });
       }
     },
     ast.ExprLambda(lm) => {
@@ -576,7 +576,7 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
       a = ba;
       changed = bh;
       if (changed) {
-        out = ast.ExprLambda { ...lm, body: bs };
+        out = ast.ExprLambda(ast.ExprLambda { ...lm, body: bs });
       }
     },
     ast.ExprMapLit(ml) => {
@@ -593,7 +593,7 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
         q += 1;
       }
       if (changed) {
-        out = ast.ExprMapLit { ...ml, keys: ks, vals: vs };
+        out = ast.ExprMapLit(ast.ExprMapLit { ...ml, keys: ks, vals: vs });
       }
     },
     ast.ExprFString(fs) => {
@@ -609,7 +609,7 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
         }
       }
       if (changed) {
-        out = ast.ExprFString { ...fs, exprs: xs };
+        out = ast.ExprFString(ast.ExprFString { ...fs, exprs: xs });
       }
     },
     _ => {}
@@ -781,7 +781,7 @@ pub function splice_stmts_with_lambda(stmts: ast.Stmt[], visit: (ast.Stmt) => as
   let mapped: ast.Stmt[] = map_stmts(stmts, (x: ast.Expr): ast.Expr => {
     match (x) {
       ast.ExprLambda(lm) => {
-        return finish_lambda(ast.ExprLambda { ...lm, body: splice_own(lm.body, visit) });
+        return ast.ExprLambda(finish_lambda(ast.ExprLambda { ...lm, body: splice_own(lm.body, visit) }));
       },
       _ => {
         return x;
@@ -1005,7 +1005,7 @@ pub function subst_ident_expr(e: ast.Expr, from: string, to: string): ast.Expr {
     match (x) {
       ast.ExprIdent(id) => {
         if (id.name == from) {
-          return ast.ExprIdent { ...id, name: to };
+          return ast.ExprIdent(ast.ExprIdent { ...id, name: to });
         }
         return x;
       },
@@ -1527,7 +1527,7 @@ function cs_expr_at(e: ast.Expr, c: ConstSubst): (ast.Expr, ConstSubst, boolean)
       for p in lm.params {
         inner = cs_bind(inner, append_bound_name([], p.name));
       }
-      return (ast.ExprLambda { ...lm, body: cs_body(lm.body, inner) }, c, true);
+      return (ast.ExprLambda(ast.ExprLambda { ...lm, body: cs_body(lm.body, inner) }), c, true);
     },
     ast.ExprCall(call) => {
       return cs_call_at(e, call, c);
@@ -1547,7 +1547,7 @@ function cs_call_at(e: ast.Expr, call: ast.ExprCall, c: ConstSubst): (ast.Expr, 
     for a in call.args {
       args = args.append(cs_expr(a, c));
     }
-    return (ast.ExprCall { ...call, callee: ast.ExprFieldAccess { ...cfa, obj: cs_expr(cfa.obj, c) }, args: args }, c, true);
+    return (ast.ExprCall(ast.ExprCall { ...call, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...cfa, obj: cs_expr(cfa.obj, c) }), args: args }), c, true);
   }
   return (e, c, false);
 }
@@ -1560,7 +1560,7 @@ function cs_field_read_at(e: ast.Expr, fa: ast.ExprFieldAccess, c: ConstSubst): 
     if (util.has_str(c.enums, oid.name) && !util.has_str(c.types.params, oid.name) && !util.has_str(c.enum_assoc, oid.name + "." + fa.field)) {
       return (e, c, false);
     }
-    return (ast.ExprCall { callee: ast.ExprFieldAccess { ...fa, const_read: true }, args: [], line: fa.line, col: fa.col, type_args: [], ty: "" }, c, true);
+    return (ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, const_read: true }), args: [], line: fa.line, col: fa.col, type_args: [], ty: "" }), c, true);
   }
   return (e, c, false);
 }
@@ -1568,13 +1568,13 @@ function cs_field_read_at(e: ast.Expr, fa: ast.ExprFieldAccess, c: ConstSubst): 
 function placed_at(e: ast.Expr, line: i32, col: i32): ast.Expr {
   match (e) {
     ast.ExprNumber(n) => {
-      return ast.ExprNumber { ...n, line: line, col: col };
+      return ast.ExprNumber(ast.ExprNumber { ...n, line: line, col: col });
     },
     ast.ExprString(sv) => {
-      return ast.ExprString { ...sv, line: line, col: col };
+      return ast.ExprString(ast.ExprString { ...sv, line: line, col: col });
     },
     ast.ExprUnary(u) => {
-      return ast.rebuild_unary(u, placed_at(u.operand, line, col), line, col, u.ty);
+      return ast.ExprUnary(ast.rebuild_unary(u, placed_at(u.operand, line, col), line, col, u.ty));
     },
     ast.ExprBinary(b) => {
       return ast.binary(b.op, placed_at(b.left, line, col), placed_at(b.right, line, col), line, col, b.ty);

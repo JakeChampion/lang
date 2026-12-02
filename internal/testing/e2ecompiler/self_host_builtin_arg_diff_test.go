@@ -120,7 +120,7 @@ func selfHostParameterisedBuiltins(t *testing.T) []string {
 	body := selfHostFileSection(t, "checker.fern",
 		`(?s)function intrinsic_params\(.*function intrinsic_params_part_\d+\(.*?\n\}`)
 	seen := map[string]bool{}
-	rows := selfHostFileSection(t, "builtinsigs.fern", `(?s)function builtin_sigs\(\): string\[\] \{.*?\n\}`)
+	rows := selfHostFileSection(t, "builtinsigs.fern", `(?s)const BUILTIN_SIGS: BuiltinSig\[\] = \[.*?\n\];`)
 	for _, m := range sigRowNameRE.FindAllStringSubmatch(rows, -1) {
 		if !strings.HasPrefix(m[1], "__method_") {
 			seen[m[1]] = true
@@ -147,7 +147,7 @@ func selfHostParameterisedBuiltins(t *testing.T) []string {
 var (
 	builtinNameRE     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	familyPredicateRE = regexp.MustCompile(`(is_[a-z0-9_]+)\(name\)`)
-	sigRowNameRE      = regexp.MustCompile(`"([A-Za-z_][A-Za-z0-9_]*)\(`)
+	sigRowNameRE      = regexp.MustCompile(`BuiltinSig \{ name: "([A-Za-z_][A-Za-z0-9_]*)"`)
 )
 
 func selfHostDispatchNames(t *testing.T, src string) []string {

@@ -684,7 +684,7 @@ function dl_zeroable(t: string): boolean {
 }
 
 function dl_zero_of(t: string): ast.Expr {
-  return ast.ExprZero { type_name: t, line: 0, col: 0 };
+  return ast.ExprZero(ast.ExprZero { type_name: t, line: 0, col: 0 });
 }
 
 function dl_add_name(own acc: string[], name: string): string[] {
@@ -992,7 +992,7 @@ function dl_ll_stmt(st: ast.Stmt): ast.Stmt {
 function dl_ll_expr(e: ast.Expr): ast.Expr {
   match (e) {
     ast.ExprLambda(lm) => {
-      return ast.ExprLambda { ...lm, body: lower_defers_body(lm.body, parser.param_names(lm.params), lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types) };
+      return ast.ExprLambda(ast.ExprLambda { ...lm, body: lower_defers_body(lm.body, parser.param_names(lm.params), lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types) });
     },
     ast.ExprCall(c) => {
       if (parser.is_value_block(c)) {
@@ -1002,8 +1002,8 @@ function dl_ll_expr(e: ast.Expr): ast.Expr {
         match (c.callee) {
           ast.ExprLambda(lm) => {
             if (dl_stmts_have_defer(lm.body)) {
-              let scoped: ast.Expr = ast.ExprLambda { ...lm, origin: parser.ORIGIN_IIFE_SCOPED, body: lower_defers_body(lm.body, parser.param_names(lm.params), lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types) };
-              return ast.ExprCall { ...c, callee: scoped };
+              let scoped: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...lm, origin: parser.ORIGIN_IIFE_SCOPED, body: lower_defers_body(lm.body, parser.param_names(lm.params), lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types) });
+              return ast.ExprCall(ast.ExprCall { ...c, callee: scoped });
             }
           },
           _ => {}
