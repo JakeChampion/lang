@@ -1263,6 +1263,95 @@ func TestSelfHostExampleGitRemergeRootAttributes(t *testing.T) {
 	}
 }
 
+// TestSelfHostExampleGitRemergeRootAttributesOrder compares more merges
+// with a root .gitattributes and merge.renormalize: a modify/delete, which
+// reads the index first, conflict-marker-size, a file that only side 2
+// adds, and a path that git merges after .gitattributes, when that file
+// is already clean.
+func TestSelfHostExampleGitRemergeRootAttributesOrder(t *testing.T) {
+	oracle := gitOracle(t)
+	cli := buildSelfHostCLI(t)
+	for _, run := range gitRuns() {
+		t.Run(run.target+"-"+run.format, func(t *testing.T) {
+			port := gitPort(t, cli, run.target)
+			dir := t.TempDir()
+			gitInit(t, oracle, dir, run)
+			g := &gitRemergeRepo{t: t, oracle: oracle, dir: dir, when: 1700000000}
+			// The commits keep CR bytes because info/attributes comes last.
+			g.write(".git/info/attributes", "* -text\n")
+			g.write("content.txt", "a\r\nb\r\nc\r\n")
+			g.write("deleted.txt", "x\r\ny\r\n")
+			g.write("union.txt", "u\n")
+			g.write("marker.txt", "m\n")
+			g.write("-early.txt", "a\r\nb\r\nc\r\n")
+			g.commit("no attributes")
+			g.git("tag", "noattr")
+			g.write(".gitattributes", "*.txt text\nunion.txt merge=union\nmarker.txt conflict-marker-size=10\n")
+			g.commit("base")
+			g.git("tag", "base")
+			left := func(attrs string) func() {
+				return func() {
+					g.write("content.txt", "left\nb\nc\n")
+					g.write("deleted.txt", "x\ny\n")
+					g.write("union.txt", "left\n")
+					g.write("marker.txt", "left\n")
+					if attrs != "" {
+						g.write(".gitattributes", attrs)
+					}
+				}
+			}
+			right := func(attrs string) func() {
+				return func() {
+					g.write("content.txt", "a\r\nb\r\nright\r\n")
+					g.git("rm", "-q", "deleted.txt")
+					g.write("union.txt", "right\n")
+					g.write("marker.txt", "right\n")
+					if attrs != "" {
+						g.write(".gitattributes", attrs)
+					}
+				}
+			}
+			resolve := func(attrs string) func() {
+				return func() {
+					g.write("content.txt", "left\nb\nright\n")
+					g.git("rm", "-q", "-f", "--ignore-unmatch", "deleted.txt")
+					g.write("union.txt", "left\nright\n")
+					g.write("marker.txt", "merged\n")
+					if attrs != "" {
+						g.write(".gitattributes", attrs)
+					}
+				}
+			}
+			g.scenario("clean", "base", left(""), right(""), resolve(""))
+			g.scenario("conflict", "base", left("*.txt -text\nleft\n"), right("*.txt -text\nright\n"), resolve("*.txt -text\n"))
+			g.scenario("added", "noattr", left("*.txt -text\n"), right("*.txt text\n"), resolve("*.txt text\n"))
+			g.scenario("left-only", "noattr", left("*.txt text\n"), right(""), resolve("*.txt text\n"))
+			g.scenario("right-only", "noattr", left(""), right("*.txt text\n"), resolve("*.txt text\n"))
+			// -early.txt sorts before .gitattributes, so git merges it last.
+			g.scenario("early", "noattr", func() {
+				g.write("-early.txt", "left\nb\nc\n")
+				g.write(".gitattributes", "*.txt text\n")
+			}, func() {
+				g.write("-early.txt", "a\r\nb\r\nright\r\n")
+			}, func() {
+				g.write("-early.txt", "left\nb\nright\n")
+			})
+			g.write(".git/info/attributes", "")
+			g.git("config", "merge.renormalize", "true")
+			root := filepath.Join(dir, ".gitattributes")
+			for _, worktree := range []string{"missing", "*.txt -text\n", "*.txt text\n", ""} {
+				os.Remove(root)
+				if worktree != "missing" {
+					g.write(".gitattributes", worktree)
+				}
+				for _, name := range []string{"clean", "conflict", "added", "left-only", "right-only", "early"} {
+					gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", name+"-1")
+				}
+			}
+		})
+	}
+}
+
 // TestSelfHostExampleGitRemergeDriver compares the merge drivers of the
 // configuration (`merge.NAME.driver`) with git. The names of the files of
 // %O, %A and %B are random, so no driver shows them.
