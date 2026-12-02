@@ -14,6 +14,8 @@ class ObservationTests(unittest.TestCase):
         result = observation(self.stdout, self.stderr, self.value, 3, 1000, True)
         self.assertEqual(result['inner_ns'], 100)
         self.assertFalse(result['timer_resolution_limited'])
+        self.assertEqual(result['worker_heap'], {'allocs': 8, 'frees': 8, 'live_bytes': 0})
+        self.assertNotIn('worker_heap', observation(self.stdout, self.stderr, self.value, 3, 1000, False))
         result = observation('0 27 3 18', self.stderr, self.value, 3, 1000, True)
         self.assertTrue(result['timer_resolution_limited'])
 
@@ -41,7 +43,7 @@ class ObservationTests(unittest.TestCase):
 
     def test_reject_missing_duplicate_or_unbalanced_heap(self):
         for census in ['', 'allocs=0 frees=0 live_bytes=0', 'allocs=8 frees=7 live_bytes=0',
-                       'allocs=8 frees=8 live_bytes=1', 'allocs=8 frees=8 live_bytes=0\nleakcheck: allocs=8 frees=8 live_bytes=0']:
+                       'allocs=8 frees=8 live_bytes=1', 'allocs=8 frees=8 live_bytes=0x1', 'allocs=8 frees=8 live_bytes=0\nleakcheck: allocs=8 frees=8 live_bytes=0']:
             text = '1048576 maximum resident set size\nleakcheck: ' + census
             with self.subTest(census=census), self.assertRaises(ValueError):
                 observation(self.stdout, text, self.value, 3, 1000, True)

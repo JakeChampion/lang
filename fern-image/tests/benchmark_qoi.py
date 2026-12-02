@@ -41,9 +41,15 @@ def observation(stdout, stderr, value, iterations, wall, sanitized, system="Darw
         memory = dict(peak_rss_time_l_raw=raw, peak_rss_bytes=raw)
     else:
         raise ValueError('invalid Darwin RSS observation')
-    census = re.findall(r'leakcheck: allocs=(\d+) frees=(\d+) live_bytes=(\d+)', stderr)
-    if sanitized and (len(census) != 1 or int(census[0][0]) <= 0 or census[0][0] != census[0][1] or census[0][2] != '0'):
-        raise ValueError('sanitized heap does not balance')
+    if sanitized:
+        lines = [line for line in stderr.splitlines() if line.startswith('leakcheck:')]
+        census = re.fullmatch(r'leakcheck: allocs=(\d+) frees=(\d+) live_bytes=(\d+)', lines[0]) if len(lines) == 1 else None
+        if census is None:
+            raise ValueError('missing or invalid sanitized heap census')
+        allocs, frees, live_bytes = map(int, census.groups())
+        if allocs <= 0 or allocs != frees or live_bytes != 0:
+            raise ValueError('sanitized heap does not balance')
+        memory['worker_heap'] = dict(allocs=allocs, frees=frees, live_bytes=live_bytes)
     return dict(output_bytes=size, inner_ns=elapsed, process_wall_ns=wall,
                 **memory, timer_resolution_limited=elapsed == 0,
                 checksum=checksum, warmup_checksum=warmup)
