@@ -142,28 +142,17 @@ function iter_verb_of(name: string): string {
 }
 
 function smm_verb(n: string, verbs: string[]): string {
-  let best = n.len();
-  let found = "";
-  for v in verbs {
-    let at = verb_end(n, "_" + v);
-    if (at >= 0 && at < best) {
-      best = at;
-      found = v;
+  for at in 6..n.len() {
+    if (n[at] == b'_') {
+      for verb in verbs {
+        let end = at + 1 + verb.len();
+        if (util.str_eq_at(n, at + 1, verb) && (end == n.len() || end + 1 < n.len() && n[end] == b'_' && n[end + 1] == b'_')) {
+          return verb;
+        }
+      }
     }
   }
-  return found;
-}
-
-function verb_end(n: string, tag: string): i32 {
-  let at = 6;
-  while (at + tag.len() <= n.len()) {
-    let end = at + tag.len();
-    if (util.str_range_eq(n, at, end, tag) && (end == n.len() || end + 1 < n.len() && n[end] == b'_' && n[end + 1] == b'_')) {
-      return at;
-    }
-    at += 1;
-  }
-  return -1;
+  return "";
 }
 
 function suffix_at(name: string, from: i32): i32 {
