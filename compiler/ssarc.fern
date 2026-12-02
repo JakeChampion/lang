@@ -2636,7 +2636,7 @@ function keep_release(own r: irtables.LowerState, f: ssasem.Func, donor: i32, fi
   return emit(r, ir.op_store_local(donor));
 }
 
-function classified_death(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[], k: ssaunits.Keeps, at: i32, token: i32, held: boolean, stable: boolean): irtables.LowerState {
+function classified_death(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[], k: ssaunits.Keeps, at: i32, token: i32, held: boolean, stable: boolean, verdict: Verdict): irtables.LowerState {
   let scratch_start = r.scratch_start;
   let donor = k.donors[at];
   let fields = donor_fields(f, defs[k.moved[at][0]], donor);
@@ -2644,11 +2644,15 @@ function classified_death(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.
   r = emit(r, ir.op_const_i32(0));
   r = emit(r, ir.op_bin("ne", 0, false));
   r = emit(r, ir.op_if(0));
-  if (inline_rest(fields, k.freed[at], f)) {
-    r = drop_fields_except(r, donor, fields, k.freed[at], scratch_start, f);
-  } else {
-    r = null_slots(r, donor, k.freed[at]);
-    r = drop_children(r, donor, f.values[donor], scratch_start, f);
+  if (verdict.local >= 0) {
+    r = emit(r, ir.op_load_local(verdict.local));
+    r = emit(r, ir.op_const_i32(0));
+    r = emit(r, ir.op_bin("eq", 0, false));
+    r = emit(r, ir.op_if(0));
+  }
+  r = drop_rest(r, f, donor, fields, k.freed[at], scratch_start);
+  if (verdict.local >= 0) {
+    r = emit(r, ir.op_end());
   }
   if (!held) {
     r = sole_release_of(release(r, donor, f.values[donor], f), f.values[donor], f);
@@ -2670,6 +2674,27 @@ function shared_release(own r: irtables.LowerState, donor: i32, scratch: i32, f:
     return mark_release(helper(r, donor, release_helper_name(t)), ir.shared_dec);
   }
   return drop_value(r, donor, t, scratch, f);
+}
+
+// The fields that a classified death drops, all but the freed ones.
+function drop_rest(own r: irtables.LowerState, f: ssasem.Func, donor: i32, fields: semrecords.Field[], freed: boolean[], scratch: i32): irtables.LowerState {
+  if (inline_rest(fields, freed, f)) {
+    return drop_fields_except(r, donor, fields, freed, scratch, f);
+  }
+  r = null_slots(r, donor, freed);
+  return drop_children(r, donor, f.values[donor], scratch, f);
+}
+
+// The function-wide local of a tested run's uniqueness read (-1: none).
+struct Verdict { local: i32 }
+
+function verdict_of(p: ssaunits.Plan, base: i32, block: i32, row: i32): Verdict {
+  let v = p.reuse.verdicts;
+  let i = ssaunits.verdict_at(v, block, row);
+  if (i < 0) {
+    return Verdict { local: -1 };
+  }
+  return Verdict { local: base + v.local[i] };
 }
 
 function max_inline_rest(): i32 {
@@ -8856,10 +8881,16 @@ function classified_end(k: ssaunits.Keeps, row: i32, pos: i32): boolean {
 
 // Each witness writes its local before use. A later row overwrites an
 // ended witness before any further read.
-function begin_keeps(own r: irtables.LowerState, keeps: ssaunits.Keeps, slots: i32[], first: i32, pos: i32): irtables.LowerState {
+function begin_keeps(own r: irtables.LowerState, p: ssaunits.Plan, bpos: i32, base: i32, keeps: ssaunits.Keeps, slots: i32[], first: i32, pos: i32): irtables.LowerState {
   for row in 0..keeps.donors.len() {
     if (keeps.start[row] == pos) {
       r = keep_token(r, keeps.donors[row], first + slots[row]);
+      let verdict = verdict_of(p, base, bpos, row);
+      if (keeps.lives[row] && verdict.local >= 0) {
+        r = reserve(r, verdict.local + 1);
+        r = emit(r, ir.op_load_local(first + slots[row]));
+        r = emit(r, ir.op_store_local(verdict.local));
+      }
     }
   }
   return r;
@@ -8886,13 +8917,14 @@ function block_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
   let keeps = p.reuse.keeps[bpos];
   let slots = tokens.region.blocks[bpos].slots;
   let first = tokens.region.transient + 1;
+  let base = tokens.region.scratch_start;
   let late = ssaunits.late_values(keeps);
   for ins in b.insts {
     if (ins.kind_tag != ssa.PARAM && ins.kind_tag != ssa.PHI) {
       let step = at(p, idx, b.id, pos, -1);
       let held = bracketed(f, p.unit_analysis, step, ins, grows, links);
       let defer0 = ssaunits.deferred_retain(f, p, step, ins);
-      r = begin_keeps(r, keeps, slots, first, pos);
+      r = begin_keeps(r, p, bpos, base, keeps, slots, first, pos);
       let kb = construction_keep(keeps, pos);
       if (kb == -2) {
         return empty("multiple keep witnesses for one construction");
@@ -8944,14 +8976,14 @@ function block_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
       }
       for row in 0..keeps.donors.len() {
         if (classified_end(keeps, row, pos) && keeps.donors[row] == pairs.tokens[pos]) {
-          r = classified_death(r, f, p.defs, keeps, row, first + slots[row], true, ssaunits.count_holds(f, p, idx, b, pairs, keeps, row));
+          r = classified_death(r, f, p.defs, keeps, row, first + slots[row], true, ssaunits.count_holds(f, p, idx, b, pairs, keeps, row), verdict_of(p, base, bpos, row));
         }
       }
       let held_on = ssaunits.carry_held(carry, b.id, pos);
       for row in 0..keeps.donors.len() {
         let dies = keeps.donors[row];
         if (classified_end(keeps, row, pos) && dies != pairs.tokens[pos] && dies != held_on) {
-          r = classified_death(r, f, p.defs, keeps, row, first + slots[row], false, ssaunits.count_holds(f, p, idx, b, pairs, keeps, row));
+          r = classified_death(r, f, p.defs, keeps, row, first + slots[row], false, ssaunits.count_holds(f, p, idx, b, pairs, keeps, row), verdict_of(p, base, bpos, row));
           step = ssaunits.Step { ...step, drops: without(step.drops, dies) };
         }
       }
@@ -8959,7 +8991,7 @@ function block_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
       let ended = false;
       for row in 0..keeps.donors.len() {
         if (classified_end(keeps, row, pos) && keeps.donors[row] == held_on) {
-          r = classified_death(r, f, p.defs, keeps, row, first + slots[row], true, ssaunits.count_holds(f, p, idx, b, pairs, keeps, row));
+          r = classified_death(r, f, p.defs, keeps, row, first + slots[row], true, ssaunits.count_holds(f, p, idx, b, pairs, keeps, row), verdict_of(p, base, bpos, row));
           ended = true;
         }
       }
@@ -9202,7 +9234,7 @@ function build_lower(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: ir
   let at = ssa.block_positions(f.graph);
   let ranks = order_ranks(f.graph, layout.order, at.len());
   let framed = frame(f);
-  framed = irtables.LowerState { ...framed, scratch_start: tokens.region.scratch_start };
+  framed = irtables.LowerState { ...framed, scratch_start: tokens.region.scratch_start + p.reuse.verdicts.count };
   let e = region(Emit { r: framed, labels: [], depth: 0, why: "", steps: steps, links: links, no_reuse: no_reuse, maps: maps, carry: p.reuse.carry, at: at, ranks: ranks, tokens: tokens }, f, p, layout, 0, layout.order.len() - 1, false, structs, grows);
   if (e.why != "") {
     return empty(e.why);
