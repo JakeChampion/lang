@@ -902,8 +902,20 @@ function add_item(o: Opts, own run0: Run, it: Item, text: string): Run {
   return run;
 }
 
+// The bytes that one input item must stay below. With -I, the name of the
+// command takes its room from each line after the first command.
+function item_cap(o: Opts, run: Run): i64 {
+  if (!o.has_replace) {
+    return run.limit - run.base;
+  }
+  if (run.ran) {
+    return run.limit - cmdline.arg_size(run.cmd[0]);
+  }
+  return run.limit;
+}
+
 function run_replace(o: Opts, own run: Run, line: string): Run {
-  if (line.len() as i64 >= run.limit) {
+  if (line.len() as i64 >= item_cap(o, run)) {
     stop(run, "argument line too long", 1);
   }
   let argv = [run.cmd[0]];
@@ -1036,8 +1048,7 @@ function run_xargs(): i32 {
   let error = "";
   loop {
     // GNU stops reading an item that cannot fit in a command by itself.
-    let cap = if (o.has_replace) { run.limit } else { run.limit - run.base };
-    let (it, i2) = next_item(o, inp, cap);
+    let (it, i2) = next_item(o, inp, item_cap(o, run));
     inp = i2;
     if (it.error.len() > 0) {
       error = it.error;
