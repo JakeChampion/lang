@@ -252,6 +252,8 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
   let chunk: u8[] = [];
   let pos = 0;
   let specat = -1;
+  let stream_bytes = mode == count_bytes_mode() && !wide && !break_spaces;
+  let byte_column = 0u64;
   let carry = buf_new(0);
   let tail = false;
   let done = false;
@@ -313,6 +315,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
               r = stdin();
             }
             have_reader = false;
+            byte_column = 0u64;
             if (buf_len(carry) > 0) {
               chunk = buf_take_bytes(carry);
               pos = 0;
@@ -330,8 +333,9 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
     }
 
     let j = __memchr_bytes(chunk, 10, pos);
-    if (j < 0) {
-      if (!tail) {
+    let terminated = j >= 0;
+    if (!terminated) {
+      if (!tail && !stream_bytes) {
         buf_push_bytes_range(carry, chunk, pos, chunk.len());
         pos = chunk.len();
         continue;
@@ -349,7 +353,6 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
       lo = 0;
       hi = buf.len();
     }
-    let terminated = !tail;
     pos = j + 1;
 
     let body = hi;
@@ -359,7 +362,7 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
 
     let start = lo;
     let p = lo;
-    let column = 0 as u64;
+    let column = byte_column;
     let sp = -1;
     if (wide || mode != count_bytes_mode()) {
       if (carried) {
@@ -455,6 +458,9 @@ function run(files: string[], width: u64, mode: i32, break_spaces: boolean): i32
       }
     }
     buf_push_bytes_range(h, buf, start, hi);
+    if (stream_bytes) {
+      byte_column = if (terminated) { 0u64 } else { column };
+    }
 
     if (specat >= 0 && specat < pos) {
       specat = special_at(chunk, pos, specials);

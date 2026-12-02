@@ -147,21 +147,34 @@ function packets(own current: Stream, bytes: [u8], h: Header, offset: i64, own p
   let Stream { serial, next_sequence, partial, incomplete, offset: first, page_offset } = current;
   let completed: Packet[] = [];
   let at = h.payload;
+  let start = at;
   for i in 27..h.payload {
-    let length = bytes[i] as i32;
+    let segment = bytes[i] as i32;
+    at += segment;
+    if (segment == 255 && i + 1 < h.payload) {
+      continue;
+    }
+    // Lacing entries of one packet describe adjacent bytes on this page.
+    if (!incomplete) {
+      first = offset + start as i64;
+      page_offset = offset;
+    }
+    incomplete = segment == 255;
+    let length = at - start;
     if (length > limits.max_packet_bytes - partial.len() || length > limits.max_pending_bytes - pending) {
       return Err(pcm.Limit);
     }
-    if (!incomplete) {
-      first = offset + at as i64;
-      page_offset = offset;
+    if (length > 0) {
+      if (partial.len() == 0) {
+        partial = __bytes_into(__alloc_u8(length), 0, bytes, start, length);
+      } else {
+        for b in bytes[start:at] {
+          partial = partial.append(b);
+        }
+      }
+      start = at;
+      pending += length;
     }
-    for j in 0..length {
-      partial = partial.append(bytes[at + j]);
-    }
-    at += length;
-    pending += length;
-    incomplete = length == 255;
     if (!incomplete) {
       pending -= partial.len();
       completed = completed.append(Packet { bytes: partial, offset: first, page_offset: page_offset });

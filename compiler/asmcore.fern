@@ -6186,7 +6186,19 @@ pub function reset_stack_bytes(): i64 {
   return 1048576i64;
 }
 
-pub function ssa_funary_known(ins: ssa.SInst): boolean {
+pub function ssa_unary_known(ins: ssa.SInst): boolean {
+  let k = ins.ir_kind;
+  if (k == ir.K_NOT || k == ir.K_INT_EXTEND || k == ir.K_INT_WRAP || k == ir.K_U32_WRAP || ssa.is_unary_load(ins)) {
+    return true;
+  }
+  let to = ssa.cast_target(ins);
+  if (to == "u8" || to == "u16" || to == "i16" || to == "u32" || to == "i32") {
+    return true;
+  }
+  return ssa.rotr_count(ins) >= 0 || ir.is_bit_count_or_swap(k) && ssa.op_width(ins) != 0 || ssa_funary_known(ins);
+}
+
+function ssa_funary_known(ins: ssa.SInst): boolean {
   let k = ins.ir_kind;
   if (k == ir.K_I32_TO_F64) {
     return ssa.op_width(ins) != 0;

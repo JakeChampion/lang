@@ -491,6 +491,19 @@ function san_bulk(san: boolean, copy: boolean, d: i32, v: i32, n: i32): string {
   return o + "    local.get " + ds + "\n    local.get " + vs + "\n    local.get " + ns + "\n";
 }
 
+// Under -sanitize a vector access first checks each word of its `bytes` bytes.
+// A store's address is under its v128 value, which waits in a lane scratch local.
+function san_span(cx: WasmOpCtx, bytes: i32, store: boolean): string {
+  if (!cx.san) {
+    return "";
+  }
+  let at = util.i32_to_string(cx.base);
+  let value = util.i32_to_string(cx.base + 5);
+  let o = if (store) { "    local.set " + value + "\n" } else { "" };
+  o += "    local.tee " + at + "\n    i32.const " + util.i32_to_string(bytes) + "\n    call $__fern_san_" + (if (store) { "wr" } else { "rd" }) + "_n\n    local.get " + at + "\n";
+  return o + (if (store) { "    local.get " + value + "\n" } else { "" });
+}
+
 // The same check when the address is under the value on the stack. The value
 // waits in local `tmp`.
 function san_wr(san: boolean, tmp: i32): string {
@@ -4789,7 +4802,13 @@ function emit_wasm_lane(o: ir.Op, cx: WasmOpCtx): string {
   let sh = wasm_lane_shape(o.width);
   let vtmp = util.i32_to_string(cx.base + 5);
   if (k == "vload_f32") {
-    return "    i64.load\n    i64x2.splat\n    f64x2.promote_low_f32x4\n";
+    return san_span(cx, 8, false) + "    i64.load\n    i64x2.splat\n    f64x2.promote_low_f32x4\n";
+  }
+  if (k == "vload") {
+    return san_span(cx, 16, false) + "    v128.load\n";
+  }
+  if (k == "vstore") {
+    return san_span(cx, 16, true) + "    v128.store\n";
   }
   if (k == "vpack") {
     return "    local.set " + vtmp + "\n    f32x4.demote_f64x2_zero\n    local.get " + vtmp + "\n    f32x4.demote_f64x2_zero\n    f64x2.extract_lane 0\n    f64x2.replace_lane 1\n";
@@ -4861,8 +4880,8 @@ function emit_wasm_lane_group(width: i32, base: i32, set: boolean, packed: boole
 }
 
 function wasm_lane_verb(k: string, sh: string): string {
-  let names: string[] = ["vadd", "vsub", "vmul", "vdiv", "vmin", "vmax", "vsqrt", "vabs", "vneg", "vfloor", "vceil", "vtrunc", "veq", "vne", "vlt", "vle", "vgt", "vge", "vand", "vor", "vxor", "vandnot", "vselect", "vload", "vstore"];
-  let verbs: string[] = ["add", "sub", "mul", "div", "pmin", "pmax", "sqrt", "abs", "neg", "floor", "ceil", "trunc", "eq", "ne", "lt", "le", "gt", "ge", "v128.and", "v128.or", "v128.xor", "v128.andnot", "v128.bitselect", "v128.load", "v128.store"];
+  let names: string[] = ["vadd", "vsub", "vmul", "vdiv", "vmin", "vmax", "vsqrt", "vabs", "vneg", "vfloor", "vceil", "vtrunc", "veq", "vne", "vlt", "vle", "vgt", "vge", "vand", "vor", "vxor", "vandnot", "vselect"];
+  let verbs: string[] = ["add", "sub", "mul", "div", "pmin", "pmax", "sqrt", "abs", "neg", "floor", "ceil", "trunc", "eq", "ne", "lt", "le", "gt", "ge", "v128.and", "v128.or", "v128.xor", "v128.andnot", "v128.bitselect"];
   let v = verbs[util.index_of_str(names, k)];
   if (v.starts_with("v128.")) {
     return v;

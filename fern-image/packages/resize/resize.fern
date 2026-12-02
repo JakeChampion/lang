@@ -76,9 +76,6 @@ function mix(a: f64, b: f64, c: f64, d: f64, fx: f64, fy: f64): f64 {
 }
 
 function channel(a: u8, b: u8, c: u8, d: u8, aa: f64, ba: f64, ca: f64, da: f64, alpha: f64, fx: f64, fy: f64): u8 {
-  if (alpha == 0.0) {
-    return 0;
-  }
   let linear = mix(
     color.srgb_byte_to_linear(a) * aa,
     color.srgb_byte_to_linear(b) * ba,
@@ -86,6 +83,13 @@ function channel(a: u8, b: u8, c: u8, d: u8, aa: f64, ba: f64, ca: f64, da: f64,
     color.srgb_byte_to_linear(d) * da, fx, fy,
   ) / alpha;
   return color.linear_to_srgb_byte(linear);
+}
+
+function opaque_channel(a: u8, b: u8, c: u8, d: u8, fx: f64, fy: f64): u8 {
+  return color.linear_to_srgb_byte(mix(
+    color.srgb_byte_to_linear(a), color.srgb_byte_to_linear(b),
+    color.srgb_byte_to_linear(c), color.srgb_byte_to_linear(d), fx, fy,
+  ));
 }
 
 function valid_weight(weight: f64): boolean {
@@ -106,11 +110,21 @@ pub function interpolate(a: pixels.Pixel, b: pixels.Pixel, c: pixels.Pixel, d: p
     let corner = if (fy == 0.0) { top } else { bottom };
     return Ok(if (corner.a == 0) { color.rgba(0, 0, 0, 0) } else { corner });
   }
+  if (a.a == 255u8 && (b.a & c.a & d.a) == 255u8) {
+    return Ok(color.rgb(
+      opaque_channel(a.r, b.r, c.r, d.r, fx, fy),
+      opaque_channel(a.g, b.g, c.g, d.g, fx, fy),
+      opaque_channel(a.b, b.b, c.b, d.b, fx, fy),
+    ));
+  }
   let aa = a.a as f64 / 255.0;
   let ba = b.a as f64 / 255.0;
   let ca = c.a as f64 / 255.0;
   let da = d.a as f64 / 255.0;
   let alpha = mix(aa, ba, ca, da, fx, fy);
+  if (alpha == 0.0) {
+    return Ok(color.rgba(0, 0, 0, 0));
+  }
   return Ok(pixels.Pixel {
     r: channel(a.r, b.r, c.r, d.r, aa, ba, ca, da, alpha, fx, fy),
     g: channel(a.g, b.g, c.g, d.g, aa, ba, ca, da, alpha, fx, fy),

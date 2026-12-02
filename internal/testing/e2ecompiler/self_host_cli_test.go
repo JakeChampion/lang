@@ -2468,9 +2468,12 @@ function main(): i32 {
 		}
 		cmd := exec.Command(fernBin, "-target", "x86-64-linux", "-o", so, src)
 		cmd.Env = append(os.Environ(), "FERN_PROFILE=bogus")
-		_ = cmd.Run()
+		out, _ := cmd.CombinedOutput()
 		if code := cmd.ProcessState.ExitCode(); code != 2 {
 			t.Errorf("FERN_PROFILE=bogus exited %d, want 2", code)
+		}
+		if !strings.Contains(string(out), "empty, 0, false, off, no") {
+			t.Errorf("FERN_PROFILE=bogus diagnostic omitted the off values: %s", out)
 		}
 	})
 

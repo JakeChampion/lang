@@ -486,28 +486,12 @@ function type_glob(pattern: string): Result[glob.Glob, string] {
   }
 }
 
-function selection(defs: TypeDef[], name: string, negated: boolean): Result[Selection, string] {
-  let i = find_def(defs, name);
-  if (i < 0) {
-    return Err("unrecognized file type: " + name);
-  }
+function selection(defs: TypeDef[], i: i32, negated: boolean): Result[Selection, string] {
   let globs: glob.Glob[] = [];
   for g in defs[i].globs {
     globs = globs.append(type_glob(g)?);
   }
   return Ok(Selection { def_index: i, globs: globs, negated: negated });
-}
-
-// The names that a -t or -T value selects. "all" is every type.
-function selected_names(defs: TypeDef[], name: string): string[] {
-  if (name != "all") {
-    return [name];
-  }
-  let names: string[] = [];
-  for d in defs {
-    names = names.append(d.name);
-  }
-  return names;
 }
 
 function change_defs(defs: TypeDef[], change: string): Result[TypeDef[], string] {
@@ -533,8 +517,17 @@ pub function build_types(changes: string[]): Result[Types, string] {
     if (c.starts_with("+") || c.starts_with("-")) {
       let negated = c.starts_with("-");
       selected = selected || !negated;
-      for name in selected_names(defs, rest(c, 1)) {
-        sels = sels.append(selection(defs, name, negated)?);
+      let name = rest(c, 1);
+      if (name == "all") {
+        for i in 0..defs.len() {
+          sels = sels.append(selection(defs, i, negated)?);
+        }
+      } else {
+        let i = find_def(defs, name);
+        if (i < 0) {
+          return Err("unrecognized file type: " + name);
+        }
+        sels = sels.append(selection(defs, i, negated)?);
       }
     }
   }
@@ -544,10 +537,10 @@ pub function build_types(changes: string[]): Result[Types, string] {
 // The lines of --type-list: each type by name, with its globs in order.
 pub function (t: Types) listing(): string[] {
   let lines: string[] = [];
-  for d in t.defs {
+  for d in cmp.sort_by_key(t.defs, (d: TypeDef): string => d.name) {
     lines = lines.append(d.name + ": " + cmp.sort(d.globs).join(", "));
   }
-  return cmp.sort(lines);
+  return lines;
 }
 
 pub function (t: Types) glob_log(): string {

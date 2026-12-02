@@ -1,20 +1,15 @@
 import "std/string";
 import "std/envflag";
 
+const MODE_NAMES: string[] = ["off", "cpu", "alloc", "cpu-pprof", "alloc-pprof"];
+
 pub function mode(): i32 {
   match (env("FERN_PROFILE")) {
     Some(v) => {
-      if (v == "cpu") {
-        return 1;
-      }
-      if (v == "alloc") {
-        return 2;
-      }
-      if (v == "cpu-pprof") {
-        return 3;
-      }
-      if (v == "alloc-pprof") {
-        return 4;
+      for i in 1..MODE_NAMES.len() {
+        if (v == MODE_NAMES[i]) {
+          return i;
+        }
       }
       if (envflag.value_on(v)) {
         return -1;
@@ -27,11 +22,10 @@ pub function mode(): i32 {
 
 // The FERN_PROFILE value of a mode that mode() accepts.
 pub function name(mode: i32): string {
-  let names = ["off", "cpu", "alloc", "cpu-pprof", "alloc-pprof"];
-  if (mode < 0 || mode >= names.len()) {
+  if (mode < 0 || mode >= MODE_NAMES.len()) {
     return "off";
   }
-  return names[mode];
+  return MODE_NAMES[mode];
 }
 
 pub function allocation(mode: i32): boolean {
@@ -62,7 +56,7 @@ function file_error(mode: i32): string {
 
 pub function error(mode: i32, target: string, shared: boolean): string {
   if (mode < 0) {
-    return "fern: FERN_PROFILE must be cpu, alloc, cpu-pprof, alloc-pprof, 0 or empty";
+    return "fern: FERN_PROFILE must be cpu, alloc, cpu-pprof, alloc-pprof, or an off value (empty, 0, false, off, no)";
   }
   if (mode > 0 && (!native_target(target) || shared)) {
     return "fern: profiling requires a native Linux executable or an ARM64 Darwin executable";

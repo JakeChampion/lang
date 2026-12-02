@@ -416,9 +416,7 @@ pub(package) function (own index: SeekIndex) read_range(input: [u8], fetch: Opti
   if (count > output.len()) {
     return Err(source.ReadAudio(pcm.Buffer));
   }
-  for i in 0..count {
-    output = output.with(i, 0);
-  }
+  let written = 0;
   for nspan in plan.first_span(channels, position)..plan.spans.len() {
     let span = plan.spans[nspan];
     let span_position = span.output / channels;
@@ -432,7 +430,11 @@ pub(package) function (own index: SeekIndex) read_range(input: [u8], fetch: Opti
     }
     let at = span.start + (first - span_position) as i64;
     let n = containing(starts, at);
-    let written = first - position;
+    // Gaps between media edits present silence. Other frames are overwritten by PCM.
+    for i in written * channels..(first - position) * channels {
+      output = output.with(i, 0);
+    }
+    written = first - position;
     let remaining = end - first;
     while (remaining > 0) {
       let (next, block, left) = decode_range_packet(input, fetch, operations, stream, n, scratch, limits)?;
@@ -452,6 +454,9 @@ pub(package) function (own index: SeekIndex) read_range(input: [u8], fetch: Opti
       remaining -= take;
       n += 1;
     }
+  }
+  for i in written * channels..count {
+    output = output.with(i, 0);
   }
   return Ok((SeekIndex { stream: stream, plan: plan, starts: starts, file_bytes: file_bytes, scratch: scratch }, output));
 }

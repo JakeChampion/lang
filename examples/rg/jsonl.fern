@@ -56,8 +56,23 @@ function push_data(h: usize, text: string, lo: i32, hi: i32): void {
   buf_push(h, "}");
 }
 
+// Encode a whole three-byte group in the low four bytes, in output order.
+function base64_group(text: string, i: i32): u64 {
+  let b0 = text[i] as i32;
+  let b1 = text[i + 1] as i32;
+  let b2 = text[i + 2] as i32;
+  return B64[b0 >> 2] as u64
+    | B64[(b0 & 3) << 4 | b1 >> 4] as u64 << 8
+    | B64[(b1 & 15) << 2 | b2 >> 6] as u64 << 16
+    | B64[b2 & 63] as u64 << 24;
+}
+
 function push_base64(h: usize, text: string, lo: i32, hi: i32): void {
   let i = lo;
+  while (hi - i >= 6) {
+    buf_push_u64(h, base64_group(text, i) | base64_group(text, i + 3) << 32);
+    i += 6;
+  }
   while (i < hi) {
     let n = hi - i;
     let b0 = text[i] as i32;

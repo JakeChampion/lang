@@ -1597,7 +1597,7 @@ function line_count(t: Text): i32 {
   return t.starts.len() - 1;
 }
 
-// The line index that starts at byte `off`, which is a line start.
+// The first line start at or after byte `off`, including the end sentinel.
 function line_at(t: Text, off: i32): i32 {
   let lo = 0;
   let hi = t.starts.len() - 1;
@@ -1628,19 +1628,15 @@ function identical_ends(a: Text, b: Text, horizon: i64): (i32, i32, i32) {
   if (n0 - m0 < k != n1 - m1 < k) {
     k -= 1;
   }
-  let h = horizon;
-  while (k != 0) {
-    if (a.buf[k - 1] == b'\n') {
-      if (h == 0i64) {
-        break;
-      }
-      h -= 1i64;
-    }
-    k -= 1;
+  let prefix_line = line_at(a, k);
+  if (a.starts[prefix_line] != k) {
+    prefix_line -= 1;
   }
-  let prefix_end = k;
-  let s0 = n0;
-  let s1 = n1;
+  let first = prefix_line - horizon.min(prefix_line as i64) as i32;
+  let prefix_end = a.starts[first];
+  let lines0 = line_count(a);
+  let lines1 = line_count(b);
+  let suffix_lines = 0;
   if (a.missing == b.missing) {
     let p0 = n0;
     let p1 = n1;
@@ -1650,23 +1646,18 @@ function identical_ends(a: Text, b: Text, horizon: i64): (i32, i32, i32) {
     p1 -= matched;
     while (p0 != beg0) {
       if (a.buf[p0 - 1] != b.buf[p1 - 1]) {
-        beg0 = p0;
         break;
       }
       p0 -= 1;
       p1 -= 1;
     }
     let at_line = (p0 == 0 || a.buf[p0 - 1] == b'\n') && (p1 == 0 || b.buf[p1 - 1] == b'\n');
-    let i = horizon + (if (at_line) { 0i64 } else { 1i64 });
-    while (i > 0i64 && p0 != n0) {
-      i -= 1i64;
-      p0 = __memchr_bytes(a.buf, 10, p0) + 1;
-    }
-    s0 = p0;
-    s1 = p1 + (p0 - beg0);
+    // When the equal suffix starts inside either line, discard that partial line.
+    let boundary = if (!at_line && p0 < n0) { p0 + 1 } else { p0 };
+    let available = lines0 - line_at(a, boundary);
+    suffix_lines = available - horizon.min(available as i64) as i32;
   }
-  let first = line_at(a, prefix_end);
-  return (first, line_at(a, s0) - first, line_at(b, s1) - first);
+  return (first, lines0 - suffix_lines - first, lines1 - suffix_lines - first);
 }
 
 // The equivalence classes of the lines of the middle part: two lines get the

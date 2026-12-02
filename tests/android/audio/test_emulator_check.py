@@ -58,7 +58,7 @@ class DeviceState(unittest.TestCase):
                 events.append("start")
             if args[:2] == ("logcat", "-d"):
                 events.append("log")
-                return "audiotest: ok"
+                return "audiotest: ok\naudiotest: playback underruns 0\naudiotest: music timestamp unavailable"
             return ""
 
         with tempfile.TemporaryDirectory() as directory, patch.object(audio, "adb", fake_adb), \
@@ -67,6 +67,8 @@ class DeviceState(unittest.TestCase):
             apk = out / "audio.apk"
             apk.write_bytes(b"apk")
             audio.main(apk, out)
+            self.assertEqual(json.loads((out / "run.json").read_text())["playback"],
+                             {"playback": {"underruns": 0}, "music": {"timestamp": None}})
             self.assertEqual(events, ["battery", "thermalservice", "start", "log", "battery", "thermalservice"])
             for number, phase in enumerate(("before", "after"), start=1):
                 snapshot = json.loads((out / f"device-{phase}.json").read_text())
@@ -109,6 +111,19 @@ class PlaybackCleanup(unittest.TestCase):
 
 
 class TimestampDiagnostics(unittest.TestCase):
+    def test_partial_playback_readings(self):
+        log = "\n".join("W/fern (123): audiotest: " + diagnostic for diagnostic in (
+            "timestamp frames 0 monotonic_ns 0", "playback pending frames 4294967296",
+            "music timestamp frames 19 monotonic_ns 1125899906842624", "music underruns 3",
+            "music pending frames unavailable", "buffered timestamp unavailable",
+            "buffered underruns 0", "playback underruns 11 stale"))
+        self.assertEqual(audio.playback_readings(log), {
+            "playback": {"timestamp": {"frames": 0, "monotonic_ns": 0}, "pending_frames": 4294967296},
+            "music": {"timestamp": {"frames": 19, "monotonic_ns": 1125899906842624},
+                      "underruns": 3, "pending_frames": None},
+            "buffered": {"timestamp": None, "underruns": 0},
+        })
+
     def test_underrun_diagnostics(self):
         for kind, pattern in [('playback', audio.PLAYBACK_UNDERRUNS), ('music', audio.MUSIC_UNDERRUNS),
                               ('buffered', audio.BUFFERED_UNDERRUNS)]:

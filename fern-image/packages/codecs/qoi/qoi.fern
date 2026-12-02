@@ -248,13 +248,17 @@ function encode_pixel(own state: Encoder, p: u32, limit: i32): Result[Encoder, Q
     }
     return Ok(state);
   }
-  state = flush(state, limit)?;
+  if (state.run > 0) {
+    state = flush(state, limit)?;
+  }
   let slot = hash(p);
   let seen = state.index[slot];
   let bytes = state.bytes;
   if (seen == p) {
     bytes = emit(bytes, slot as u64, 1, limit)?;
-  } else if (channel(p, 0) != channel(state.previous, 0)) {
+    return Ok(Encoder { ...state, bytes: bytes, previous: p });
+  }
+  if (channel(p, 0) != channel(state.previous, 0)) {
     bytes = emit(bytes, 255u64 << 32 | p as u64, 5, limit)?;
   } else {
     bytes = rgb_token(bytes, p, state.previous, limit)?;

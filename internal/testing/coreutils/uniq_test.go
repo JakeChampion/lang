@@ -1,10 +1,14 @@
 package coreutils
 
 import (
+	"context"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeFile(t *testing.T, dir, name, content string) string {
@@ -397,4 +401,45 @@ func TestUniqHelpVersion(t *testing.T) {
 	requireHelp(t, "uniq", []string{"--help", "ignored"}, 0)
 	requireVersion(t, "uniq", []string{"--version"}, 0)
 	requireVersion(t, "uniq", []string{"--v"}, 0)
+}
+
+func TestUniqPrintsFirstRecordBeforeEOF(t *testing.T) {
+	record := strings.Repeat("x", 131072) + "\n"
+	argv := crossArgv(fernBin(t, "uniq"))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	wrote := make(chan error, 1)
+	go func() {
+		_, err := io.WriteString(in, record)
+		wrote <- err
+	}()
+	first := make([]byte, 1)
+	_, firstErr := io.ReadFull(out, first)
+	in.Close()
+	rest, readErr := io.ReadAll(out)
+	waitErr := cmd.Wait()
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	if firstErr != nil {
+		t.Fatalf("waiting for first record before EOF: %v", firstErr)
+	}
+	if readErr != nil || waitErr != nil {
+		t.Fatalf("read: %v; wait: %v", readErr, waitErr)
+	}
+	if string(first)+string(rest) != record {
+		t.Fatal("first record changed")
+	}
 }

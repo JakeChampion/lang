@@ -341,6 +341,9 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
       }
       if (live[i] && !whole) {
         while (poss[k] >= chunks[k].len() && !eofs[k]) {
+          if (buf_len(h) >= block_size()) {
+            o = gnu.flush(o);
+          }
           let piece: u8[] = [];
           let read_ok = true;
           match (rs[k].read_chunk_bytes(read_size())) {
@@ -377,6 +380,9 @@ function run_parallel(files: string[], delims: u32[], term: i32): i32 {
               if (eofs[k]) {
                 reading = false;
               } else {
+                if (buf_len(h) >= block_size()) {
+                  o = gnu.flush(o);
+                }
                 let more: u8[] = [];
                 let read2 = true;
                 match (rs[k].read_chunk_bytes(read_size())) {

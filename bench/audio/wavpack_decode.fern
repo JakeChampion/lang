@@ -126,9 +126,12 @@ function main(): i32 {
   let Ok(encoded) = io.read_input_bytes(argv[1]) else {
     return 2;
   };
+  let setup_started = clock.monotonic_nanos();
   let index = match (wavpack.inspect(encoded, wavpack.default_limits())) { Ok(value) => value, Err(e) => { eprint(e.message()); return 3; } };
   let info = index.information();
-  let Ok((state, storage, _, _)) = consume(wavpack.reader(index), encoded, [], 4) else {
+  let reader = wavpack.reader(index);
+  let setup_ns = clock.monotonic_nanos() - setup_started;
+  let Ok((state, storage, _, _)) = consume(reader, encoded, [], 4) else {
     return 4;
   };
   let allocs = bench.alloc_count();
@@ -144,6 +147,7 @@ function main(): i32 {
     return 6;
   }
   let resident = peak_rss();
+  print("setup_ns=" + setup_ns.to_string());
   print("samples=" + samples.to_string());
   print("checksum=" + checksum.to_string());
   print("wall_ns=" + elapsed.to_string());

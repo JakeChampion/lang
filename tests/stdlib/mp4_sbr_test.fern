@@ -1,0 +1,158 @@
+import "std/audio/mp4";
+import "std/audio/aac/config" as aac_config;
+import "std/audio/mp4/cursor";
+import "std/audio/mp4/file";
+import "std/audio/pcm";
+import "std/audio/source";
+import "std/f32";
+import "std/test";
+import "aac_kernel_check" as ref;
+import "aac_sbr_vectors";
+import "mp4_sbr_vectors";
+import "video_mp4_file_check" as memory;
+
+function reference(samples: [f32], skip: i32): Result[void, string] {
+  for v in aac_sbr_vectors.vectors() {
+    if (v.name == "stereo 48000") {
+      let expected = ref.unpack(v.pcm)?;
+      let squared = 0.0f32;
+      for i in 0..samples.len() {
+        let delta = samples[i] - f32_from_bits(ref.word(expected, 4 * (2 * skip + i)));
+        if (!delta.is_finite() || delta > 0.002f32 || delta < -0.002f32) {
+          return Err("FFmpeg sample " + i.to_string());
+        }
+        squared += delta * delta;
+      }
+      if (squared > samples.len() as f32 * 0.00000001f32) {
+        return Err("FFmpeg RMS tolerance");
+      }
+      return Ok(());
+    }
+  }
+  return Err("missing stereo reference");
+}
+
+function drain(own initial: cursor.Cursor, input: memory.Source, want: mp4.Decoded, target: i64): Result[cursor.Cursor, string] {
+  let state = match (initial.seek(target)) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
+  let position = target;
+  let out: f32[] = [];
+  for _ in 0..1024 {
+    let (next, event) = match (state.step_into_with(out, input.seek, input.read)) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
+    state = next;
+    match (event) {
+      cursor.BufferPending(buffer) => {
+        out = buffer;
+      },
+      cursor.BufferSamples(block) => {
+        if (block.position != position || block.frames < 1 || block.frames > 2048 || block.info.sample_rate != 48000 || block.info.channels != 2 || block.info.frames != want.frames || position + block.frames as i64 > want.frames) {
+          return Err("cursor block geometry");
+        }
+        for i in 0..2 * block.frames {
+          if (block.samples[i] != want.samples[2 * (position as i32) + i]) {
+            return Err("cursor PCM at " + position.to_string());
+          }
+        }
+        position += block.frames as i64;
+        out = block.samples;
+      },
+      cursor.BufferFinished(_) => {
+        if (position != want.frames) {
+          return Err("cursor ended early");
+        }
+        return Ok(state);
+      }
+    }
+  }
+  return Err("cursor did not finish");
+}
+
+function movie(encoded: string, skip: i32, frames: i32): Result[void, string] {
+  let bytes = ref.unpack(encoded)?;
+  let base = file.default_limits();
+  let index = match (mp4.inspect(bytes, base.index)) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
+  let config = index.tracks[0].configurations[0];
+  if (!config.sbr || config.sample_rate != 24000 || config.frame_size != 1024) {
+    return Err("core configuration");
+  }
+  let exact = mp4.Limits { ...base.index, audio: pcm.Limits { ...base.index.audio, max_samples: frames * 2 } };
+  let short = mp4.Limits { ...exact, audio: pcm.Limits { ...exact.audio, max_samples: frames * 2 - 1 } };
+  if let Err(pcm.Limit) = mp4.decode(bytes, short) {} else {
+    return Err("whole-file sample budget");
+  }
+  if let Err(source.ReadAudio(pcm.Limit)) = cursor.create(index, 0, file.Limits { ...base, index: short }) {} else {
+    return Err("cursor sample budget");
+  }
+  let want = match (mp4.decode(bytes, exact)) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
+  if (want.sample_rate != 48000 || want.channels != 2 || want.frames != frames as i64 || want.samples.len() != frames * 2) {
+    return Err("presented geometry");
+  }
+  reference(want.samples, skip)?;
+  let state = match (cursor.create(index, 0, file.Limits { ...base, index: exact })) { Ok(v) => v, Err(e) => { return Err(e.message()); } };
+  let input = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], 127);
+  for target in [0, frames - 1, 2048 - skip, 2047 - skip, 2049 - skip, frames] {
+    state = drain(state, input, want, target as i64)?;
+  }
+  return Ok(());
+}
+
+function explicit(): test.TestOutcome {
+  if let Err(message) = movie(mp4_sbr_vectors.EXPLICIT, 0, 8192) {
+    return test.fail(message);
+  }
+  return test.pass();
+}
+
+function trimmed(): test.TestOutcome {
+  if let Err(message) = movie(mp4_sbr_vectors.SYNC_EXTENSION, 510, 7332) {
+    return test.fail(message);
+  }
+  return test.pass();
+}
+
+function implicit(): test.TestOutcome {
+  let Ok(bytes) = ref.unpack(mp4_sbr_vectors.EXPLICIT) else {
+    return test.fail("fixture");
+  };
+  let base = file.default_limits();
+  let Ok(index) = mp4.inspect(bytes, base.index) else {
+    return test.fail("index");
+  };
+  let track = index.tracks[0];
+  let lc = aac_config.Config { ...track.configurations[0], sbr: false };
+  let undeclared = mp4.Index { ...index, tracks: [mp4.Track { ...track, configurations: [lc] }] };
+  if let Err(pcm.Unsupported) = mp4.decode_track(bytes, undeclared, 0, base.index) {} else {
+    return test.fail("whole-file implicit SBR");
+  }
+  let Ok(state) = cursor.create(undeclared, 0, base) else {
+    return test.fail("create cursor");
+  };
+  let input = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], 0);
+  let out: f32[] = [];
+  for _ in 0..64 {
+    match (state.step_into_with(out, input.seek, input.read)) {
+      Err(source.ReadAudio(pcm.Unsupported)) => {
+        return test.pass();
+      },
+      Err(e) => {
+        return test.fail(e.message());
+      },
+      Ok((next, event)) => {
+        state = next;
+        if let cursor.BufferPending(value) = event {
+          out = value;
+        } else {
+          return test.fail("cursor emitted undeclared geometry");
+        }
+      }
+    }
+  }
+  return test.fail("implicit SBR cursor did not finish");
+}
+
+function main(): i32 {
+  let runner = test.new("M4A HE-AAC v1 playback and seeking");
+  runner = runner.it("explicit SBR, full PCM and packet-boundary seeks", explicit);
+  runner = runner.it("sync extension SBR with both ends trimmed in output frames", trimmed);
+  runner = runner.it("reject undeclared SBR before emitting samples", implicit);
+  return runner.finish();
+}

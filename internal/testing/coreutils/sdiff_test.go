@@ -50,6 +50,8 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 	}
 	assist("empty-count", "i1,\nfirst\ni,1\nsecond\ni1,1\nthird\n")
 	assist("invalid-count", "i1,+\n")
+	assist("wide-count", "c4294967296,2147483648\nfirst\nsecond\n")
+	assist("overflow-count", "i1,9223372036854775808\n")
 	assist("one-line", "i1,1\n  a\n")
 	path := diffutilsPath(t)
 	env := func(extra ...string) []string {
@@ -142,6 +144,8 @@ printf ' note\000hidden\ni1,1\000hidden\nleft\000right\n'
 		merge("merge with a missing diff program", "", nil, "--diff-program=nosuchprog", "a", "b"),
 		merge("merge with a diff program that fails", "", nil, "--diff-program=false", "a", "b"),
 		merge("merge with a diff program that succeeds", "", nil, "--diff-program=true", "a", "b"),
+		merge("merge with wide editor range headers", "ed\n", nil, "--diff-program=./wide-count", "a", "b"),
+		merge("reject a merge count above intmax", "", nil, "--diff-program=./overflow-count", "a", "b"),
 		merge("merge with a diff program that echoes", "", nil, "--diff-program=echo", "a", "b"),
 		func() invocation {
 			inv := merge("merge with omitted line counts", "", nil, "--diff-program=./empty-count", "a", "b")

@@ -493,29 +493,31 @@ function using_block(text: u8[], threads: Block[][], from: i32[], to: i32[], low
   }
   let lines: i64[][] = [];
   for d in 0..2 {
+    if (from[d] < 0) {
+      lines = lines.append(common);
+      continue;
+    }
     let mine = __alloc_i64(hi[d] - lo[d] + 1);
-    let first = if (from[d] >= 0) { threads[d][from[d]].lo[0] } else { hi[d] + 1 };
+    let first = threads[d][from[d]].lo[0];
     let i = 0;
     while (i + lo[d] < first) {
       mine = mine.with(i, common[i]);
       i += 1;
     }
-    if (from[d] >= 0) {
-      for k in from[d]..to[d] {
-        let b = threads[d][k];
-        let r = copy_lines(text, mine, b.lo[0] - lo[d], b.lines[0]);
-        if (!r.1) {
-          fatal("internal error: screwup in format of diff blocks");
-        }
-        mine = r.0;
-        let linec = b.hi[1] + 1 - lowc;
-        let next = if (k + 1 < to[d]) { threads[d][k + 1].lo[0] } else { hi[d] + 1 };
-        let j = b.hi[0] + 1 - lo[d];
-        while (j < next - lo[d]) {
-          mine = mine.with(j, common[linec]);
-          linec += 1;
-          j += 1;
-        }
+    for k in from[d]..to[d] {
+      let b = threads[d][k];
+      let r = copy_lines(text, mine, b.lo[0] - lo[d], b.lines[0]);
+      if (!r.1) {
+        fatal("internal error: screwup in format of diff blocks");
+      }
+      mine = r.0;
+      let linec = b.hi[1] + 1 - lowc;
+      let next = if (k + 1 < to[d]) { threads[d][k + 1].lo[0] } else { hi[d] + 1 };
+      let j = b.hi[0] + 1 - lo[d];
+      while (j < next - lo[d]) {
+        mine = mine.with(j, common[linec]);
+        linec += 1;
+        j += 1;
       }
     }
     lines = lines.append(mine);
@@ -900,7 +902,9 @@ function main(): i32 {
   let out0 = read_diff(cfg, files[rev[FILE0]], files[rev[FILEC]]);
   let t0 = process_diff(out0, out1.len(), edscript);
   let text = out1;
-  if (out0.len() > 0) {
+  if (out1.len() == 0) {
+    text = out0;
+  } else if (out0.len() > 0) {
     let h = buf_new(out1.len() + out0.len());
     buf_push_bytes_range(h, out1, 0, out1.len());
     buf_push_bytes_range(h, out0, 0, out0.len());

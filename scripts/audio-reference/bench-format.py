@@ -14,11 +14,15 @@ capture = runpy.run_path('scripts/audio-reference/bench-timestamp.py')['capture'
 
 def invoke(library, per_query):
     rows = capture(library)
-    assert len(rows) == 4
-    assert {(r['profile'], r['queries']) for r in rows} == {
+    cases = {(r['profile'], r['queries']) for r in rows}
+    expected = {
         (p, n) for p in (0, 1) for n in (100, 100000)
     }
-    assert all(r['allocations'] == per_query * r['queries'] and r['wall_ns'] > 0 for r in rows), rows
+    if len(rows) != len(expected) or cases != expected:
+        raise ValueError('format benchmark returned unexpected cases')
+    for row in rows:
+        if row['allocations'] != per_query * row['queries'] or row['wall_ns'] <= 0:
+            raise ValueError(f'invalid format measurement: {row}')
     return rows
 
 
@@ -32,8 +36,6 @@ def worker(base, candidate, kind, process):
             per_query = 2 if variant == 'candidate' else (14 if kind == 'video' else 6)
             rows = invoke(libraries[variant], per_query)
             for row in rows:
-                assert row['allocations'] == per_query * row['queries'], (variant, kind, row)
-                assert row['wall_ns'] > 0
                 records.append(dict(row, kind=kind, variant=variant, process=process, trial=trial, order=position))
     return records
 
@@ -61,7 +63,8 @@ def main():
             for variant in ('base', 'candidate'):
                 trials = [r for r in records if r['kind'] == kind and r['profile'] == profile
                           and r['variant'] == variant and r['queries'] == 100000]
-                assert len(trials) == 30
+                if len(trials) != 30:
+                    raise ValueError(f"expected 30 trials for {variant} {kind}, profile={profile}")
                 row[variant] = {'median_ns_per_query': statistics.median(r['wall_ns'] / r['queries'] for r in trials),
                                 'fern_allocations_per_query': trials[0]['allocations'] / 100000}
             summary.append(row)

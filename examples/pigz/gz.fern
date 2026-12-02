@@ -869,7 +869,9 @@ pub function get_header(data: u8[], at: i32, save: boolean, form: i32, now: i64)
   if (magic != 8075) {
     return Header { ...h, method: -2, next: at + 1 };
   }
-  return gzip_header_of(data, at, save, h);
+  // A memory feed is already at EOF and never calls a reader.
+  let f = Feed { ...memory_feed(data), at: at };
+  return match (gzip_fields(f, save, h)) { Ok((_, header)) => header, Err(_) => Header { ...h, method: -3, next: data.len() } };
 }
 
 // It keeps the branches of get_header() of pigz in their order, to check against it.
@@ -997,14 +999,13 @@ function read_extra(data: u8[], r0: In, len0: i64, save: boolean, h0: Header): (
   return (h, rf);
 }
 
-// It keeps the branches of get_header() of pigz in their order, to check against it.
-// fern-lint: allow cyclomatic-complexity
-function gzip_header_of(data: u8[], at: i32, save: boolean, h0: Header): Header {
+// Gzip's fixed prefix and optional length-delimited extra field fit in HEADER_NEED.
+function gzip_prefix(data: u8[], at: i32, save: boolean, h0: Header): (Header, i64, In) {
   let h = h0;
   let (method, r1) = get1(data, In { at: at + 2, eof: false });
   let (flags, r2) = get1(data, r1);
   if ((flags & 224i64) != 0i64) {
-    return Header { ...h, method: -4, next: r2.at };
+    return (Header { ...h, method: -4, next: r2.at }, flags, r2);
   }
   let (stamp, r3) = get4(data, r2);
   if (save) {
@@ -1012,47 +1013,18 @@ function gzip_header_of(data: u8[], at: i32, save: boolean, h0: Header): Header 
   }
   let (ok, r4) = skip(data, r3, 2i64);
   if (!ok) {
-    return Header { ...h, method: -3, next: r4.at };
+    return (Header { ...h, method: -3, next: r4.at }, flags, r4);
   }
   let r = r4;
   if ((flags & 4i64) != 0i64) {
     let (n, r5) = get2(data, r);
     let (ok2, r6) = skip(data, r5, n);
     if (!ok2) {
-      return Header { ...h, method: -3, next: r6.at };
+      return (Header { ...h, method: -3, next: r6.at }, flags, r6);
     }
     r = r6;
   }
-  if ((flags & 8i64) != 0i64) {
-    let Some(end) = zero_at(data, r.at) else {
-      return Header { ...h, method: -3, next: data.len() };
-    };
-    if (save) {
-      h = Header { ...h, name: Some(array.slice(data, r.at, end)) };
-    }
-    r = In { ...r, at: end + 1 };
-  }
-  if ((flags & 16i64) != 0i64) {
-    let Some(end) = zero_at(data, r.at) else {
-      return Header { ...h, method: -3, next: data.len() };
-    };
-    if (save) {
-      h = Header { ...h, comment: Some(array.slice(data, r.at, end)) };
-    }
-    r = In { ...r, at: end + 1 };
-  }
-  if ((flags & 2i64) != 0i64) {
-    let crc = crc32.of(data[at:r.at]) as i64;
-    let (v, r7) = get2(data, r);
-    if (v != (crc & 65535i64)) {
-      return Header { ...h, method: -6, next: r7.at };
-    }
-    r = r7;
-  }
-  if (r.eof) {
-    return Header { ...h, method: -3, form: 0, next: r.at };
-  }
-  return Header { ...h, method: method as i32, form: 0, next: r.at };
+  return (Header { ...h, method: method as i32 }, flags, r);
 }
 
 function zero_at(data: u8[], from: i32): Option[i32] {
@@ -1243,9 +1215,99 @@ function zlib_message(what: string): string {
 
 const SIG: i64 = 134695760;
 
-// The longest header that get_header() reads: the fixed part of a zip
+// The largest length-delimited header: the fixed part of a zip
 // local header with its name and its extra field.
 pub const HEADER_NEED: i32 = 131136;
+
+// The fixed prefix of each supported format fits in the initial read.
+pub function read_header(own feed: Feed, save: boolean, form: i32, now: i64): Result[(Feed, Header), Fail] {
+  let f = fill(feed, HEADER_NEED)?;
+  let at = f.at;
+  if (f.buf.len() - at >= 2 && f.buf[at] == 31u8 && f.buf[at + 1] == 139u8) {
+    return gzip_fields(f, save, no_header(form, at));
+  }
+  let h = get_header(f.buf, at, save, form, now);
+  return Ok((f, h));
+}
+
+// Gzip names and comments end at a NUL and can span any number of reads.
+// Discard unsaved fields as they arrive and include the terminators in FHCRC.
+function gzip_fields(own feed: Feed, save: boolean, first: Header): Result[(Feed, Header), Fail] {
+  let f = feed;
+  let at = f.at;
+  let (h, flags, prefix) = gzip_prefix(f.buf, at, save, first);
+  if (h.method < 0) {
+    return Ok((f, h));
+  }
+  if ((flags & (2i64 | 8i64 | 16i64)) == 0i64) {
+    return Ok((f, Header { ...h, form: 0, next: prefix.at }));
+  }
+  let checked = (flags & 2i64) != 0i64;
+  let crc = crc32.new();
+  if (checked) {
+    crc = crc.update(f.buf[at:prefix.at]);
+  }
+  f = Feed { ...f, at: prefix.at };
+  for flag in [8i64, 16i64] {
+    if ((flags & flag) == 0i64) {
+      continue;
+    }
+    let (next_feed, next_crc, bytes) = gzip_text(f, crc, checked, save)?;
+    f = next_feed;
+    crc = next_crc;
+    let Some(value) = bytes else {
+      return Ok((f, Header { ...h, method: -3, next: f.at }));
+    };
+    if (save) {
+      h = if (flag == 8i64) { Header { ...h, name: Some(value) } } else { Header { ...h, comment: Some(value) } };
+    }
+  }
+  return finish_gzip_header(f, h, checked, crc);
+}
+
+// None means the input ended before the terminating NUL.
+function gzip_text(own feed: Feed, crc: crc32.Crc32, checked: boolean, save: boolean): Result[(Feed, crc32.Crc32, Option[u8[]]), Fail] {
+  let f = feed;
+  let value: u8[] = [];
+  loop {
+    f = fill(f, 1)?;
+    if (f.at == f.buf.len()) {
+      return Ok((f, crc, None));
+    }
+    let stop = zero_at(f.buf, f.at);
+    let end = stop.unwrap_or(f.buf.len());
+    if (save) {
+      for b in f.buf[f.at:end] {
+        value = value.append(b);
+      }
+    }
+    let next = if (stop.is_some()) { end + 1 } else { end };
+    if (checked) {
+      crc = crc.update(f.buf[f.at:next]);
+    }
+    f = Feed { ...f, at: next };
+    if (stop.is_some()) {
+      return Ok((f, crc, Some(value)));
+    }
+  }
+}
+
+function finish_gzip_header(own feed: Feed, h: Header, checked: boolean, crc: crc32.Crc32): Result[(Feed, Header), Fail] {
+  if (!checked) {
+    let header = Header { ...h, form: 0, next: feed.at };
+    return Ok((feed, header));
+  }
+  let f = fill(feed, 2)?;
+  let (expected, end) = get2(f.buf, In { at: f.at, eof: false });
+  f = Feed { ...f, at: end.at };
+  if (expected != (crc.finish() as i64 & 65535i64)) {
+    return Ok((f, Header { ...h, method: -6, next: end.at }));
+  }
+  if (end.eof) {
+    return Ok((f, Header { ...h, method: -3, next: end.at }));
+  }
+  return Ok((f, Header { ...h, form: 0, next: f.at }));
+}
 
 // The check of data in parts: CRC-32, or Adler-32 for zlib.
 struct Check {
@@ -1343,8 +1405,8 @@ pub function inflate_stream(own feed: Feed, first: Header, path: string, o: Opti
     if (form != 0) {
       break;
     }
-    f = fill(f, HEADER_NEED)?;
-    let next = get_header(f.buf, f.at, false, form, now);
+    let (next_feed, next) = read_header(f, false, form, now)?;
+    f = next_feed;
     ret = next.method;
     form = next.form;
     if (ret != 8) {
@@ -1525,11 +1587,19 @@ function read_zip_comment(own f: Feed, offset: i32, len: i32): Result[Option[u8[
 
 function central_at(data: u8[], from: i32): Option[i32] {
   let i = from;
-  while (i + 4 <= data.len()) {
-    if (data[i] == 80 as u8 && data[i + 1] == 75 as u8 && data[i + 2] == 1 as u8 && data[i + 3] == 2 as u8) {
+  while (i <= data.len() - 4) {
+    if (data[i + 3] != 2u8) {
+      let last = __memchr_bytes(data, 2, i + 3);
+      if (last < 0) {
+        break;
+      }
+      i = last - 3;
+    }
+    if (data[i] == b'P' && data[i + 1] == b'K' && data[i + 2] == 1u8) {
       return Some(i);
     }
-    i += 1;
+    // The final byte (2) cannot start or occur inside the three-byte prefix.
+    i += 4;
   }
   return None;
 }
@@ -1628,8 +1698,9 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[void, Fai
     return lzw_failed(path + ": invalid lzw code");
   }
   z = Lzw { ...z, pos: pos, pend: z.pend.append(last as u8) };
-  let prefix = filled(65536, 0);
-  let suffix = __alloc_u8(65536);
+  let entries = 1 << max;
+  let prefix = __alloc_i32(entries);
+  let suffix = __alloc_u8(entries);
   let stack: u8[] = [];
   loop {
     z = lzw_fill(z)?;
@@ -1689,6 +1760,19 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[void, Fai
       z = Lzw { ...z, pos: pos };
       continue;
     }
+    // A literal is already in output order. The full-buffer case goes
+    // through the normal flush path, which preserves partial output on errors.
+    if (code < 256 && z.pend.len() < LZW_OUT) {
+      if (end < mask) {
+        end += 1;
+        prefix = prefix.with(end, prev);
+        suffix = suffix.with(end, code as u8);
+      }
+      last = code;
+      prev = code;
+      z = Lzw { ...z, pos: pos, pend: z.pend.append(code as u8) };
+      continue;
+    }
     let temp = code;
     stack = stack.truncate(0);
     if (code > end) {
@@ -1730,14 +1814,6 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[void, Fai
   let size = z.f.start + z.f.buf.len() as i64;
   z = lzw_flush(z, out)?;
   return Ok(decoded([Member { form: -1, check: 0u32, clen: size - 3i64, ulen: z.total }]));
-}
-
-function filled(n: i32, v: i32): i32[] {
-  let out = __alloc_i32(n);
-  for i in 0..n {
-    out = out.with(i, v);
-  }
-  return out;
 }
 
 // The lines of a listing. `first` prints the title line before them.
