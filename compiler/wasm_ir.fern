@@ -463,6 +463,11 @@ pub function tid_get(name: string): string {
   return "    global.get " + tid_global(name) + "\n";
 }
 
+// Under -sanitize a raw load first checks the address on the stack.
+function san_rd(san: boolean): string {
+  return if (san) { "    call $__fern_san_rd\n" } else { "" };
+}
+
 // Under -sanitize the link record of the box in local `box` gets the shape
 // `name`, for the leak census.
 function san_shape_op(san: boolean, box: i32, name: string): string {
@@ -5142,11 +5147,11 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if (ir.is_device_kind(o.kind_tag)) {
     parts = parts.append(mmio_wat(o));
   } else if (o.kind_tag == ir.K_LOAD_I32 || o.kind_tag == ir.K_LOAD_PTR) {
-    parts = parts.append("    i32.load\n");
+    parts = parts.append(san_rd(cx.san) + "    i32.load\n");
   } else if (o.kind_tag == ir.K_LOAD && o.width == 16) {
-    parts = parts.append("    i32.load16_u\n");
+    parts = parts.append(san_rd(cx.san) + "    i32.load16_u\n");
   } else if (o.kind_tag == ir.K_LOAD_I64) {
-    parts = parts.append("    i64.load\n");
+    parts = parts.append(san_rd(cx.san) + "    i64.load\n");
   } else if (o.kind_tag == ir.K_STORE_I32 || o.kind_tag == ir.K_STORE_PTR) {
     parts = parts.append("    i32.store\n    i32.const 0\n");
   } else if (o.kind_tag == ir.K_STORE_I64) {
@@ -5198,9 +5203,9 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     parts = parts.append("    local.get " + util.i32_to_string(eltmp) + "\n    i32.store8\n");
     parts = parts.append("    local.get " + util.i32_to_string(eltmp) + "\n");
   } else if (o.kind_tag == ir.K_RAW_LOAD8) {
-    parts = parts.append("    i32.add\n    i32.load8_u\n");
+    parts = parts.append("    i32.add\n" + san_rd(cx.san) + "    i32.load8_u\n");
   } else if (o.kind_tag == ir.K_RAW_LOAD_PTR) {
-    parts = parts.append("    i32.const 4\n    i32.mul\n    i32.add\n    i32.load\n");
+    parts = parts.append("    i32.const 4\n    i32.mul\n    i32.add\n" + san_rd(cx.san) + "    i32.load\n");
   } else if (o.kind_tag == ir.K_RAW_STRING && o.i32_imm > 0) {
     parts = parts.append(frame_window_wat(cx, arrtmp, eltmp, bctmp));
   } else if (o.kind_tag == ir.K_STR_SLICE) {
@@ -9567,6 +9572,7 @@ function quarantine_funcs(h: WasmHeap, flb: string, flc: string): string {
   o += "    (local.set $bytes (i32.add (local.get $c) (i32.const 32)))\n";
   o = o + "    (i32.store (local.get $base) (i32.const " + san_poison() + "))\n";
   o += "    (i32.store (i32.add (local.get $base) (i32.const 4)) (local.get $bytes))\n";
+  o += "    (call $__fern_san_mark (local.get $base) (local.get $bytes) (i32.const 1))\n";
   o += "    (if (i32.lt_u (local.get $bytes) (i32.const 16)) (then (return)))\n";
   o += "    (i32.store (i32.add (local.get $base) (i32.const 8)) (i32.const 0))\n";
   o += "    (if (global.get $__fern_quar_tail)\n";
@@ -9590,6 +9596,7 @@ function quarantine_funcs(h: WasmHeap, flb: string, flc: string): string {
     o += "      (local.set $n (i32.load (i32.add (local.get $e) (i32.const 4))))\n";
     o += "      (call $__fern_quar_check (local.get $e) (local.get $n))\n";
     o += "      (global.set $__fern_quar_bytes (i64.sub (global.get $__fern_quar_bytes) (i64.extend_i32_u (local.get $n))))\n";
+    o += "      (call $__fern_san_mark (local.get $e) (local.get $n) (i32.const 0))\n";
     o += "      (i32.store (local.get $e) (i32.const 0))\n";
     o += "      (local.set $cls (call $__fern_capw (i32.shr_u (local.get $n) (i32.const 3))))\n";
     o = o + "      (if (i32.lt_u (local.get $cls) (i32.const " + flc + ")) (then\n";
@@ -9599,6 +9606,7 @@ function quarantine_funcs(h: WasmHeap, flb: string, flc: string): string {
     o += "      (br $ev)))\n";
   }
   o += "  )\n";
+  o += san_shadow_funcs(h);
   // A block in the quarantine that lost its poison was written after its release.
   o += "  (func $__fern_quar_check (param $b i32) (param $n i32)\n";
   o += "    (local $p i32) (local $end i32)\n";
@@ -9633,9 +9641,42 @@ function quarantine_funcs(h: WasmHeap, flb: string, flc: string): string {
   return o;
 }
 
+// Under -sanitize a bitmap holds one bit for each word of a block in the
+// quarantine. Its directory at `h.sandir` holds a leaf of 16 KiB for each MiB,
+// as the raw-free bitmap does. A leaf is taken from the heap cursor the first
+// time a release marks a word of its MiB.
+function san_shadow_funcs(h: WasmHeap): string {
+  let dir = util.i32_to_string(h.sandir);
+  let slot = "(i32.add (i32.const " + dir + ") (i32.shl (i32.shr_u (local.get $p) (i32.const 20)) (i32.const 2)))";
+  let byte = "(i32.add (local.get $d) (i32.and (i32.shr_u (local.get $p) (i32.const 6)) (i32.const 16383)))";
+  let bit = "(i32.shl (i32.const 1) (i32.and (i32.shr_u (local.get $p) (i32.const 3)) (i32.const 7)))";
+  let o = "  (func $__fern_san_leaf (result i32)\n    (local $p i32) (local $n i32)\n    (local.set $n (i32.const 16384))\n";
+  o += "    (global.set $__fern_rawmap_bytes (i32.add (global.get $__fern_rawmap_bytes) (local.get $n)))\n" + bump_wat();
+  // Sets (`$v` 1) or clears (`$v` 0) the bits of the `$n` bytes at `$b`.
+  o += "  (func $__fern_san_mark (param $b i32) (param $n i32) (param $v i32)\n    (local $p i32) (local $end i32) (local $s i32) (local $d i32) (local $a i32)\n";
+  o += "    (local.set $p (local.get $b))\n    (local.set $end (i32.add (local.get $b) (local.get $n)))\n";
+  o += "    (block $sm_done (loop $sm\n";
+  o += "      (br_if $sm_done (i32.ge_u (local.get $p) (local.get $end)))\n";
+  o = o + "      (local.set $s " + slot + ")\n";
+  o += "      (if (i32.and (local.get $v) (i32.eqz (i32.load (local.get $s)))) (then (i32.store (local.get $s) (call $__fern_san_leaf))))\n";
+  o += "      (local.set $d (i32.load (local.get $s)))\n";
+  o += "      (if (local.get $d) (then\n";
+  o = o + "        (local.set $a " + byte + ")\n";
+  o = o + "        (if (local.get $v)\n          (then (i32.store8 (local.get $a) (i32.or (i32.load8_u (local.get $a)) " + bit + ")))\n";
+  o = o + "          (else (i32.store8 (local.get $a) (i32.and (i32.load8_u (local.get $a)) (i32.xor " + bit + " (i32.const -1))))))))\n";
+  o += "      (local.set $p (i32.add (local.get $p) (i32.const 8)))\n";
+  o += "      (br $sm)))\n  )\n";
+  // Each raw load passes its address through this check first.
+  o += "  (func $__fern_san_rd (param $p i32) (result i32)\n    (local $d i32)\n";
+  o = o + "    (if (i32.and (i32.ge_u (local.get $p) (i32.const " + util.i32_to_string(h.base) + ")) (i32.lt_u (local.get $p) (global.get $heap))) (then\n";
+  o = o + "      (local.set $d (i32.load " + slot + "))\n";
+  o = o + "      (if (i32.and (i32.ne (local.get $d) (i32.const 0)) (i32.ne (i32.and (i32.load8_u " + byte + ") " + bit + ") (i32.const 0))) (then (call $__fern_san_raf)))))\n";
+  return o + "    (local.get $p))\n";
+}
+
 // The layout and the switches of the wasm heap runtime. Under `san` a release
 // goes to a quarantine of `budget` bytes (0 for no bound).
-pub struct WasmHeap { base: i32, fl_base: i32, fl_cells: i32, lfl_base: i32, rawdir: i32, raw_user: boolean, count: boolean, lc: boolean, san: boolean, budget: i64 }
+pub struct WasmHeap { base: i32, fl_base: i32, fl_cells: i32, lfl_base: i32, rawdir: i32, sandir: i32, raw_user: boolean, count: boolean, lc: boolean, san: boolean, budget: i64 }
 
 // Takes `$n` bytes from the heap cursor into `$p` and returns `$p`.
 function bump_wat(): string {
@@ -10897,13 +10938,18 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
   let lfl_base = fl_base + fl_cells() * 4;
   let rawdir = heap_align8(lfl_base + large_fl_cells() * 4);
   let raw_user = need(needs, "@raw_user");
+  let sandir = rawdir + (if (raw_user) { rawdir_cells() * 4 } else { 0 });
   // The shadow stack sits between the free lists and the heap.
-  let shadow_lo = rawdir + (if (raw_user) { rawdir_cells() * 4 } else { 0 });
+  let shadow_lo = sandir + (if (san) { rawdir_cells() * 4 } else { 0 });
   let shadow = shadow_stack_bytes(needs);
   let heap_base = shadow_lo + shadow;
   parts = parts.append(wasm_abort.helpers(abort_offsets, mode));
   if (san) {
-    parts = parts.append(wasm_abort.san_helpers([str_literal_data(strs.offs[abort_to]), str_literal_data(strs.offs[abort_to + 1]), str_literal_data(strs.offs[abort_to + 2]), str_literal_data(strs.offs[abort_to + 3]), str_literal_data(strs.offs[abort_to + 4])], mode));
+    let san_at: i32[] = [];
+    for i in 0..wasm_abort.san_texts().len() {
+      san_at = san_at.append(str_literal_data(strs.offs[abort_to + i]));
+    }
+    parts = parts.append(wasm_abort.san_helpers(san_at, mode));
   }
   parts = parts.append("  (memory (export \"memory\") " + memory_limits(memory_min_pages(heap_base), sw.heap_limit) + ")\n");
   if (shadow > 0) {
@@ -10955,9 +11001,11 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
   // The quarantine is a part of the heap runtime.
   let quar = san && heaped;
   if (heaped) {
-    let heap = WasmHeap { base: heap_base, fl_base: fl_base, fl_cells: fl_cells(), lfl_base: lfl_base, rawdir: rawdir, raw_user: raw_user, count: need(needs, "@heap_alloc_count"), lc: lc, san: san, budget: sw.quarantine };
+    let heap = WasmHeap { base: heap_base, fl_base: fl_base, fl_cells: fl_cells(), lfl_base: lfl_base, rawdir: rawdir, sandir: sandir, raw_user: raw_user, count: need(needs, "@heap_alloc_count"), lc: lc, san: san, budget: sw.quarantine };
     parts = parts.append(heap_alloc_helpers(heap));
     parts = parts.append(rc_runtime_helpers(heap.base, san));
+  } else if (san) {
+    parts = parts.append("  (func $__fern_san_rd (param $p i32) (result i32) (local.get $p))\n");
   }
   if (need(needs, "@calls_set_args")) {
     parts = parts.append(set_args_func());
