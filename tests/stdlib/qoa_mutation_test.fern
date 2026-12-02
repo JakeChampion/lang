@@ -1,0 +1,172 @@
+import "std/audio/pcm";
+import "std/audio/qoa";
+import "std/test";
+
+struct Case { frames: i32, channels: i32 }
+
+function signal(frames: i32, cc: i32): i32[] {
+  let x = 42u32;
+  let samples: i32[] = [];
+  for i in 0..frames * cc {
+    x = x * 1664525u32 + 1013904223u32;
+    let v = (x >> 16) as i32 - 32768;
+    if (i % 7 < 3) {
+      v = i * 31 % 65536 - 32768;
+    }
+    samples = samples.append(v);
+  }
+  return samples;
+}
+
+function cases(): Case[] {
+  return [Case { frames: 10241, channels: 2 }, Case { frames: 5121, channels: 3 }, Case { frames: 777, channels: 8 }];
+}
+
+function encoded(c: Case): Result[(u8[], i32[]), string] {
+  let format = pcm.Format { sample_rate: 44100, channels: c.channels, bits_per_sample: 16 };
+  let Ok(bytes) = qoa.encode(signal(c.frames, c.channels), format, pcm.default_limits()) else {
+    return Err("encode");
+  };
+  let Ok(clean) = qoa.decode(bytes, pcm.default_limits()) else {
+    return Err("clean decode");
+  };
+  return Ok((bytes, clean.samples));
+}
+
+function next(seed: u32): u32 {
+  let s = seed ^ seed << 13;
+  s ^= s >> 17;
+  return s ^ s << 5;
+}
+
+// Decode each frame into a buffer that holds stale samples. A frame that holds the flipped byte must give 16-bit samples. Each other frame must give the clean samples.
+function frames(bytes: [u8], clean: [i32], c: Case, flipped: i32): Result[i32, string] {
+  let full = 8 + (16 + 256 * 8) * c.channels;
+  let buffer = pcm.zeros(qoa.FRAME_LEN * c.channels);
+  let at = 8;
+  let start = 0;
+  let decoded = 0;
+  while (start < c.frames) {
+    let Ok(frame) = qoa.decode_frame_into(bytes, at, buffer, pcm.default_limits()) else {
+      return Err("frame at " + at.to_string());
+    };
+    let changed = flipped >= at && flipped < at + full;
+    for i in 0..frame.frames * c.channels {
+      let v = frame.samples[i];
+      if (v < -32768 || v > 32767 || !changed && v != clean[start * c.channels + i]) {
+        return Err("sample " + i.to_string() + " of the frame at " + at.to_string());
+      }
+    }
+    buffer = frame.samples;
+    start += frame.frames;
+    at += frame.bytes_read;
+    decoded += 1;
+  }
+  return Ok(decoded);
+}
+
+// Flip seeded bits after the file header. Only the frame that holds the bit can change, because each frame carries its own predictor state.
+function slice_flips(): test.TestOutcome {
+  let seed = 2463534242u32;
+  for c in cases() {
+    let Ok((bytes, clean)) = encoded(c) else {
+      return test.fail("fixture");
+    };
+    for _ in 0..64 {
+      seed = next(seed);
+      let full = 8 + (16 + 256 * 8) * c.channels;
+      let at = 8 + (seed % ((bytes.len() - 8) as u32)) as i32;
+      let offset = (at - 8) % full;
+      if (offset < 8) {
+        continue;
+      }
+      let changed = bytes.with(at, bytes[at] ^ 1u8 << (seed >> 24 & 7u32) as u8);
+      if let Err(message) = frames(changed, clean, c, at) {
+        return test.fail(c.channels.to_string() + " channels, bit at " + at.to_string() + ": " + message);
+      }
+      let Ok(whole) = qoa.decode(changed, pcm.default_limits()) else {
+        return test.fail("whole-file decode with a flipped bit at " + at.to_string());
+      };
+      let first = (at - 8) / full * qoa.FRAME_LEN * c.channels;
+      let last = first + qoa.FRAME_LEN * c.channels;
+      for i in 0..clean.len() {
+        if ((i < first || i >= last) && whole.samples[i] != clean[i]) {
+          return test.fail("whole-file sample " + i.to_string() + " outside the frame with the flipped bit");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
+// Flip each bit of seeded frame headers. A whole-file decode fails, except for a sample rate flip in a file of one frame. A frame decode fails for a flip of the size.
+function header_flips(): test.TestOutcome {
+  let seed = 88675123u32;
+  for c in cases() {
+    let Ok((bytes, _)) = encoded(c) else {
+      return test.fail("fixture");
+    };
+    let full = 8 + (16 + 256 * 8) * c.channels;
+    let count = (c.frames + qoa.FRAME_LEN - 1) / qoa.FRAME_LEN;
+    for _ in 0..4 {
+      seed = next(seed);
+      let at = 8 + (seed % (count as u32)) as i32 * full;
+      for offset in 0..8 {
+        for bit in 0..8 {
+          let changed = bytes.with(at + offset, bytes[at + offset] ^ 1u8 << bit as u8);
+          let rate = offset >= 1 && offset <= 3;
+          if let Ok(_) = qoa.decode(changed, pcm.default_limits()) {
+            if (count > 1 || !rate) {
+              return test.fail("whole-file decode with a header bit at " + (at + offset).to_string());
+            }
+          }
+          if (offset >= 6) {
+            if let Ok(_) = qoa.decode_frame(changed, at, pcm.default_limits()) {
+              return test.fail("frame decode with a size bit at " + (at + offset).to_string());
+            }
+          }
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
+// Cut each stream at seeded lengths. A cut stream never decodes, and a cut frame reports truncation.
+function truncations(): test.TestOutcome {
+  let seed = 521288629u32;
+  for c in cases() {
+    let Ok((bytes, _)) = encoded(c) else {
+      return test.fail("fixture");
+    };
+    let full = 8 + (16 + 256 * 8) * c.channels;
+    for _ in 0..64 {
+      seed = next(seed);
+      let end = (seed % (bytes.len() as u32)) as i32;
+      if let Ok(_) = qoa.decode(bytes[:end], pcm.default_limits()) {
+        return test.fail("decode of the first " + end.to_string() + " bytes");
+      }
+      if (end < 8) {
+        continue;
+      }
+      let at = 8 + (end - 8) / full * full;
+      if (at < end) {
+        match (qoa.decode_frame(bytes[:end], at, pcm.default_limits())) {
+          Err(pcm.Truncated) => {},
+          _ => {
+            return test.fail("frame at " + at.to_string() + " cut at " + end.to_string());
+          }
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let runner = test.new("QOA mutations");
+  runner = runner.it("a seeded bit flip changes only the frame that holds it", slice_flips);
+  runner = runner.it("seeded frame header bit flips", header_flips);
+  runner = runner.it("seeded truncations", truncations);
+  return runner.finish();
+}
