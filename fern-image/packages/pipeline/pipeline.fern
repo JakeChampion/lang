@@ -25,6 +25,8 @@ pub struct Graph { nodes: Node[] }
 
 pub struct Metadata { width: i32, height: i32, format: pixels.Format }
 
+pub struct Requirements { output: Metadata, row_scratch: i32, row_samples: i32, setup_samples: i32, min_cache: i32 }
+
 pub struct Limits { max_pixels: i32, max_row_bytes: i32, max_scratch_bytes: i32, max_nodes: i32, max_samples: i32 }
 
 @derive(cmp.Eq)
@@ -172,10 +174,22 @@ pub function bilinear(graph: Graph, width: i32, height: i32, limits: Limits): Re
   return Ok(output);
 }
 
+function output_metadata(graph: Graph): Metadata {
+  let node = graph.nodes[graph.nodes.len() - 1];
+  return Metadata { width: node.width, height: node.height, format: node.format };
+}
+
+pub function requirements(graph: Graph, limits: Limits): Result[Requirements, PipelineError] {
+  let cost = analyze(graph, limits)?;
+  return Ok(Requirements {
+    output: output_metadata(graph), row_scratch: cost.scratch as i32, row_samples: cost.samples as i32,
+    setup_samples: cost.setup_samples as i32, min_cache: cost.min_cache as i32,
+  });
+}
+
 pub function metadata(graph: Graph, limits: Limits): Result[Metadata, PipelineError] {
   analyze(graph, limits)?;
-  let node = graph.nodes[graph.nodes.len() - 1];
-  return Ok(Metadata { width: node.width, height: node.height, format: node.format });
+  return Ok(output_metadata(graph));
 }
 
 pub function required_scratch(graph: Graph, limits: Limits): Result[i32, PipelineError] {
