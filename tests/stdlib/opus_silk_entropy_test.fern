@@ -4,6 +4,7 @@ import "std/opus/silk/entropy";
 import "std/opus/silk/core";
 import "std/test";
 import "opus_silk_frame_vectors";
+import "opus_silk_gain_vectors";
 
 function equal(a: [i32], b: [i32]): boolean {
   if (a.len() != b.len()) {
@@ -308,6 +309,62 @@ function invalid_indices(): test.TestOutcome {
   return test.assert_true(unscaled && scaled && far_refused);
 }
 
+// Each case of the gain vectors holds 4 + 3 * count values.
+function gain_case(v: [i32], at: i32): (i32, boolean, i32, [i32], [i32], i32, [i32]) {
+  let count = v[at];
+  let gains = v[at + 3:at + 3 + count];
+  let indices = v[at + 3 + count:at + 3 + 2 * count];
+  let quantized = v[at + 4 + 2 * count:at + 4 + 3 * count];
+  return (count, v[at + 1] == 1, v[at + 2], gains, indices, v[at + 3 + 2 * count], quantized);
+}
+
+function libopus_gain_quantizer(): test.TestOutcome {
+  let v = opus_silk_gain_vectors.CASES;
+  let at = 0;
+  let cases = 0;
+  while (at < v.len()) {
+    let (count, absolute, previous, gains, indices, last, quantized) = gain_case(v, at);
+    let (got_last, got_indices, got_gains) = entropy.quantize_gains(gains, absolute, previous);
+    if (got_last != last || !equal(got_indices, indices) || !equal(got_gains, quantized)) {
+      return test.fail("libopus gain quantizer case " + cases.to_string());
+    }
+    at += 4 + 3 * count;
+    cases += 1;
+  }
+  return test.assert_eq(cases, 48);
+}
+
+// The decoder computes the quantized gains and the last index from the
+// indices of the quantizer.
+function quantized_gains_decode(): test.TestOutcome {
+  let (_, base) = match (libopus_indices()) {
+    Ok(values) => values,
+    Err(_) => { return test.fail("libopus indices rejected"); },
+  };
+  let v = opus_silk_gain_vectors.CASES;
+  let at = 0;
+  let checked = 0;
+  while (at < v.len()) {
+    let (count, absolute, previous, gains, _, _, _) = gain_case(v, at);
+    at += 4 + 3 * count;
+    if (count != 4) {
+      continue;
+    }
+    let (last, indices, quantized) = entropy.quantize_gains(gains, absolute, previous);
+    let history = entropy.History { ...entropy.history(), gain: previous, decoded: true };
+    let x = entropy.Indices { ...base, gains: indices };
+    let (next, control) = match (entropy.dequantize(x, history, 16, 20, absolute)) {
+      Ok(values) => values,
+      Err(_) => { return test.fail("quantized gain indices rejected"); },
+    };
+    if (next.gain != last || !equal(control.gains, quantized)) {
+      return test.fail("decoded gains differ from the quantizer");
+    }
+    checked += 1;
+  }
+  return test.assert_eq(checked, 24);
+}
+
 function main(): i32 {
   let runner = test.new("SILK entropy reference frames");
   runner = runner.it("pinned libopus frame parameters", libopus_frame);
@@ -318,5 +375,7 @@ function main(): i32 {
   runner = runner.it("encoded reference indices decode to the same indices", encoded_reference_frames);
   runner = runner.it("ten pulse shifts code and eleven fail", ten_shifts);
   runner = runner.it("invalid indices fail to encode and to dequantize", invalid_indices);
+  runner = runner.it("gain quantizer matches libopus", libopus_gain_quantizer);
+  runner = runner.it("decoded gains match the gain quantizer", quantized_gains_decode);
   return runner.finish();
 }
