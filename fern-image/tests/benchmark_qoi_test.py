@@ -1,8 +1,25 @@
 """Reject invalid benchmark evidence before any performance comparison."""
 
+import struct
 import unittest
 
 from benchmark_qoi import observation, timing_summary, trial_order
+from qualify_qoi import Descriptor, check_framing
+
+
+class FramingTests(unittest.TestCase):
+    def test_chunk_boundaries_and_pixel_count(self):
+        desc = Descriptor(1, 1, 4, 0)
+        header = struct.pack(">4sIIBB", b"qoif", 1, 1, 4, 0)
+        marker = bytes(7) + b"\1"
+        for body in [b"\0", b"\x40", b"\x80\0", b"\xc0", b"\xfeRGB", b"\xffRGBA"]:
+            check_framing(header + body + marker, desc)
+        for body in [b"", b"\0\0", b"\xc1", b"\x80", b"\xfeRG", b"\xffRGB"]:
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                check_framing(header + body + marker, desc)
+        for ending in [bytes(8), marker + b"\0", marker * 2]:
+            with self.subTest(ending=ending), self.assertRaises(ValueError):
+                check_framing(header + b"\0" + ending, desc)
 
 
 class ObservationTests(unittest.TestCase):
