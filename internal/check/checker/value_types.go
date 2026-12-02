@@ -5,11 +5,6 @@ import (
 	"github.com/jakechampion/lang/internal/syntax/ast"
 )
 
-func (c *checker) valueType(name string) bool {
-	d := c.info.Structs[name]
-	return d != nil && d.ValueType
-}
-
 func (c *checker) checkValueTypes(prog *ast.Program) {
 	for _, d := range prog.Structs {
 		if d.ValueType {

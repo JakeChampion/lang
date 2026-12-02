@@ -13,11 +13,7 @@ import "./lexer";
 import "./ast";
 
 function tagged(body: ast.Stmt[], origin: string): ast.Stmt {
-  let form = match (astbuild.s_if(astbuild.e_bool(true), body, [])) {
-    ast.StmtIf(value) => value,
-    _ => { exit(90); }
-  };
-  return ast.StmtIf { ...form, origin: origin };
+  return astbuild.s_if_tagged(body, origin);
 }
 
 function format(body: ast.Stmt[]): string {
@@ -34,9 +30,9 @@ function main(): i32 {
   let value = astbuild.e_number("7", "", false);
   let valid = astbuild.s_assign("x", value);
   let ret = astbuild.s_return(value);
-  let expr = ast.StmtExpr { value: value, op: "", line: 0 };
-  let wrong_name = ast.StmtExpr { value: astbuild.e_call(astbuild.e_ident("call"), [value, value]), op: "", line: 0 };
-  let wrong_arity = ast.StmtExpr { value: astbuild.e_call(astbuild.e_ident("__set_field"), [value]), op: "", line: 0 };
+  let expr = astbuild.s_expr(value);
+  let wrong_name = astbuild.s_expr(astbuild.e_call(astbuild.e_ident("call"), [value, value]));
+  let wrong_arity = astbuild.s_expr(astbuild.e_call(astbuild.e_ident("__set_field"), [value]));
   if (!unchanged([])) { return 1; }
   if (!unchanged([ret])) { return 2; }
   if (!unchanged([expr])) { return 3; }

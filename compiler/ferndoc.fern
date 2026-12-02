@@ -382,7 +382,11 @@ function render_trait(td: parser.TraitDecl, doc: string): string {
   out += " {\n";
   for m in 0..td.methods.len() {
     let md = td.methods[m];
-    out = out + "    function " + md.name + "(";
+    out += "    function ";
+    if (md.receiver_name.len() > 0) {
+      out = out + "(" + md.receiver_name + ": " + md.receiver_type + ") ";
+    }
+    out = out + md.name + "(";
     for pi in 0..md.params.len() {
       if (pi > 0) {
         out += ", ";

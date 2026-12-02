@@ -29,6 +29,14 @@ function wrap[T](x: T): Pair[T, T[]] {
   return Pair[T, T[]] { first: x, second: [x, x] };
 }
 
+function deep[T](x: T): Pair[Pair[T, i64], T[][]] {
+  return Pair[Pair[T, i64], T[][]] { first: Pair[T, i64] { first: x, second: 1i64 }, second: [[x]] };
+}
+
+function (p: Pair[A, B]) twice(): Pair[A, B][] {
+  return [p, p];
+}
+
 function main(): i32 {
   let sum = 0i64;
   for i in 0..5 {
@@ -44,6 +52,10 @@ function main(): i32 {
   print("sum " + sum.to_string());
   let u = wrap[u8](250u8);
   print("wrap " + (u.first + u.second[0]).to_string());
+  let d = deep[u8](240u8);
+  print("deep " + (d.first.first + d.second[0][0]).to_string());
+  let ps = Pair[u8, u8] { first: 130u8, second: 140u8 }.twice();
+  print("twice " + (ps[1].first + ps[0].second).to_string());
   return 0;
 }
 `
@@ -58,7 +70,7 @@ func TestSelfHostInterpTypeArgs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("x86-64: %v", err)
 	}
-	const want = "sum 800\nwrap 244\n"
+	const want = "sum 800\nwrap 244\ndeep 224\ntwice 14\n"
 	if string(native) != want {
 		t.Fatalf("x86-64 output:\n%s\nwant:\n%s", native, want)
 	}

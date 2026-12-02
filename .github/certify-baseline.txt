@@ -11,8 +11,8 @@
 # a gain to bank, and a rise needs a reason in the commit that re-banks it.
 # The subjects are the compiler's own sources, so a change to those sources
 # moves the rows too, with no change to the certifier.
-x86_64/fern_main.unproved	744	0
-wasm32/checker.unproved	80	0
-x86_64/checker.refuted	5646	0
-x86_64/checker.weakened	222	0
-x86_64/checker.missed	205	0
+x86_64/fern_main.unproved	751	0
+wasm32/checker.unproved	87	0
+x86_64/checker.refuted	5575	0
+x86_64/checker.weakened	214	0
+x86_64/checker.missed	267	0

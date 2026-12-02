@@ -55,7 +55,7 @@ On the compiler's own 9905 functions the count is zero.
 | Effects and provenance | Not represented | No pass can prove an access is in bounds from the IR alone; bounds stay a runtime check (`docs/security/BOUNDS-AUDIT.md`) |
 | Atomics | No shared heap | SEC-009 decides the model first |
 | Dominance | Control flow is structured | Scope nesting and branch depth are the whole CFG rule |
-| A held token that no gate tested | The lowering can know that a donor is unique without a gate, for example a call result or a new box | The reuse site is skipped and counted. On the compiler's own sources 192 of 3720 sites are skipped this way |
+| A reuse site whose gate the verifier does not find | The walk back from the reuse call does not follow the value of a condition. A function that can suspend tests its resume state before each part, so the walk finds a path that skips the gate | The reuse site is skipped and counted. On the compiler's own sources 47 of 5051 sites are skipped: 21 for a path with no gate, and 26 for a token or a select that the verifier does not read |
 
 ## Differential and translation validation
 

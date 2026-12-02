@@ -608,7 +608,7 @@ function executable(path: string): Option[IoError] {
   }
 }
 
-struct FileOut { status: i32, out: io_buffered.BufWriter, unclonable: i64[] }
+struct FileOut { status: i32, out: io_buffered.BufWriter, unclonable: i64[], created: copy.Entries }
 
 function engine_cfg(s: Scan): copy.Cfg {
   let attrs = copy.attrs_none();
@@ -618,41 +618,41 @@ function engine_cfg(s: Scan): copy.Cfg {
   return copy.Cfg { ...copy.cfg_new(), attrs: attrs, recursive: false, deref: copy.deref_always(), forced_mode: 384, backups: s.backups, control: s.control, suffix: s.suffix, verbose: s.verbose, debug: s.debug, remove_destination: true };
 }
 
-function install_file(s: Scan, src: string, dest: string, want: i32, ids: Ids, own o: io_buffered.BufWriter, unclonable: i64[]): FileOut {
+function install_file(s: Scan, src: string, dest: string, want: i32, ids: Ids, own o: io_buffered.BufWriter, unclonable: i64[], created: copy.Entries): FileOut {
   let w = o;
   match (stat(src)) {
     Ok(info) => {
       if (info.is_dir) {
         w = gnu.error_out(w, "omitting directory " + gnu.quotea(src));
-        return FileOut { status: 1, out: w, unclonable: unclonable };
+        return FileOut { status: 1, out: w, unclonable: unclonable, created: created };
       }
     },
     Err(e) => {
       w = gnu.error_out(w, "cannot stat " + gnu.quotea(src) + ": " + gnu.io_error_text(e));
-      return FileOut { status: 1, out: w, unclonable: unclonable };
+      return FileOut { status: 1, out: w, unclonable: unclonable, created: created };
     }
   }
   if (s.compare && same_already(src, dest, want, ids)) {
-    return FileOut { status: 0, out: w, unclonable: unclonable };
+    return FileOut { status: 0, out: w, unclonable: unclonable, created: created };
   }
-  let prior = copy.state_new(w);
+  let prior = copy.State { ...copy.state_new(w), created: created };
   if (!s.debug) {
     prior = copy.State { ...prior, unclonable: unclonable };
   }
   let cst = copy.copy_one(engine_cfg(s), prior, src, dest, true);
   w = cst.out;
   if (cst.status != 0) {
-    return FileOut { status: cst.status, out: w, unclonable: cst.unclonable };
+    return FileOut { status: cst.status, out: w, unclonable: cst.unclonable, created: cst.created };
   }
   if (s.strip) {
     let rs = run_strip(s, dest, w);
     w = rs.out;
     if (rs.status != 0) {
-      return FileOut { status: rs.status, out: w, unclonable: cst.unclonable };
+      return FileOut { status: rs.status, out: w, unclonable: cst.unclonable, created: cst.created };
     }
   }
   let changed = apply_attributes(dest, want, ids, false, w);
-  return FileOut { status: changed.status, out: changed.out, unclonable: cst.unclonable };
+  return FileOut { status: changed.status, out: changed.out, unclonable: cst.unclonable, created: cst.created };
 }
 
 function from_environment(s0: Scan): Scan {
@@ -767,6 +767,7 @@ pub function main(): i32 {
   let out = gnu.out_new();
   let status = 0;
   let unclonable: i64[] = [];
+  let created = copy.entries_new();
 
   if (s.have_target_dir) {
     let missing = match (stat(s.target_dir)) { Ok(_) => false, Err(e) => errno.of(e) == errno.ENOENT };
@@ -792,9 +793,10 @@ pub function main(): i32 {
     let j = 0;
     while (j < operands.len()) {
       let into = gnu.join_path(s.target_dir, gnu.base_name(operands[j]));
-      let fr = install_file(s, operands[j], into, file_mode, ids, out, unclonable);
+      let fr = install_file(s, operands[j], into, file_mode, ids, out, unclonable, created);
       out = fr.out;
       unclonable = fr.unclonable;
+      created = fr.created;
       if (fr.status != 0) {
         status = 1;
       }
@@ -817,7 +819,7 @@ pub function main(): i32 {
         return finish(1, out);
       }
     }
-    let one = install_file(s, operands[0], operands[1], file_mode, ids, out, unclonable);
+    let one = install_file(s, operands[0], operands[1], file_mode, ids, out, unclonable, created);
     return finish(one.status, one.out);
   }
 
@@ -832,7 +834,7 @@ pub function main(): i32 {
         return finish(1, out);
       }
     }
-    let two = install_file(s, operands[0], last, file_mode, ids, out, unclonable);
+    let two = install_file(s, operands[0], last, file_mode, ids, out, unclonable, created);
     return finish(two.status, two.out);
   }
   if (!into_dir) {
@@ -843,9 +845,10 @@ pub function main(): i32 {
   let k = 0;
   while (k < operands.len() - 1) {
     let dst = gnu.join_path(last, gnu.base_name(operands[k]));
-    let fr2 = install_file(s, operands[k], dst, file_mode, ids, out, unclonable);
+    let fr2 = install_file(s, operands[k], dst, file_mode, ids, out, unclonable, created);
     out = fr2.out;
     unclonable = fr2.unclonable;
+    created = fr2.created;
     if (fr2.status != 0) {
       status = 1;
     }

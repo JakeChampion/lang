@@ -865,12 +865,13 @@ function keep_select_end(ops: ir.Op[], at: i32, flag: i32, donor: i32): i32 {
 }
 
 // True when the ops after from and before to are structured code with no
-// exit and no write of the donor or the flag.
+// exit and no write of the donor or the flag. A branch to a scope that opens
+// in the span stays in the span.
 function plain_span(ops: ir.Op[], from: i32, to: i32, donor: i32, flag: i32): boolean {
   let depth = 0;
   for j in from + 1..to {
     let t = ops[j].kind_tag;
-    if (t == ir.K_LOOP || t == ir.K_BR || t == ir.K_BRIF || t == ir.K_RETURN
+    if (t == ir.K_RETURN || (t == ir.K_BR || t == ir.K_BRIF) && ops[j].i32_imm >= depth
       || writes_local(ops[j], donor) || writes_local(ops[j], flag)) {
       return false;
     }

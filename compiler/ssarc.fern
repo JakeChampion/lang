@@ -7576,7 +7576,7 @@ function capture_scalar_words(own r: irtables.LowerState, defs: ssa.SInst[], imm
   let slot = semscalarreturn.capture_count(imm) - 1;
   while (slot >= 0) {
     let lane = base + slot;
-    let counted = lane < defs.len() && defs[lane].str.starts_with(semscalarreturn.word_prefix() + util.i32_to_string(slot) + semscalarreturn.counted_mark());
+    let counted = lane < defs.len() && defs[lane].counted && defs[lane].str.starts_with(semscalarreturn.word_prefix() + util.i32_to_string(slot));
     r = emit(r, if (counted) { ir.op_call_counted_word(slot) } else { ir.op_call_scalar_word(slot) });
     r = emit(r, ir.op_store_local(lane));
     slot -= 1;
@@ -7595,10 +7595,10 @@ function scalar_site(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst)
     return emit(r, ir.op_area(semscalarreturn.area_slot(ins.str, semscalarreturn.area_new_prefix())));
   }
   if (ins.str.starts_with(semscalarreturn.area_set_prefix())) {
-    return emit(r, ir.op_area_set(semscalarreturn.area_slot(ins.str, semscalarreturn.area_set_prefix()), semscalarreturn.area_counted(ins.str)));
+    return emit(r, ir.op_area_set(semscalarreturn.area_slot(ins.str, semscalarreturn.area_set_prefix()), ins.counted));
   }
   if (ins.str.starts_with(semscalarreturn.area_get_prefix())) {
-    return emit(r, ir.op_area_get(semscalarreturn.area_slot(ins.str, semscalarreturn.area_get_prefix()), semscalarreturn.area_counted(ins.str)));
+    return emit(r, ir.op_area_get(semscalarreturn.area_slot(ins.str, semscalarreturn.area_get_prefix()), ins.counted));
   }
   if (ins.str.starts_with(semscalarreturn.word_prefix())) {
     r = emit(r, ir.op_drop());
@@ -7642,9 +7642,9 @@ function return_scalar_words(own r: irtables.LowerState, b: ssa.SBlock): irtable
   for slot in 0..3 {
     let name = semscalarreturn.set_prefix() + util.i32_to_string(slot);
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.call() && (ins.str == name || ins.str == name + semscalarreturn.counted_mark())) {
+      if (ins.kind_tag == ssasem.call() && ins.str == name) {
         r = emit(r, ir.op_load_local(ins.args[0]));
-        r = emit(r, if (ins.str == name) { ir.op_ret_scalar_word(slot) } else { ir.op_ret_counted_word(slot) });
+        r = emit(r, if (ins.counted) { ir.op_ret_counted_word(slot) } else { ir.op_ret_scalar_word(slot) });
         r = emit(r, ir.op_drop());
       }
     }

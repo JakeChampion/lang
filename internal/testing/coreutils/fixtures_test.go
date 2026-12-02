@@ -11,6 +11,22 @@ import (
 	"time"
 )
 
+// seedRepeats gives two files named a and two directories named e, each pair in two directories, and the target dir.
+func seedRepeats(t *testing.T, dir string) {
+	t.Helper()
+	seedMkdir(t, dir, "e")
+	seedMkdir(t, dir, "x/e")
+	seedWrite(t, dir, "a", "A\n")
+	seedWrite(t, dir, "x/a", "X A\n")
+	seedWrite(t, dir, "e/q", "E Q\n")
+	seedWrite(t, dir, "x/e/q", "X E Q\n")
+	seedHardlink(t, dir, "a", "h")
+	seedSymlink(t, dir, "a", "sl")
+	seedMkdir(t, dir, "z")
+	seedMkdir(t, dir, "x/z")
+	seedMkdir(t, dir, "dir")
+}
+
 func seedWrite(t *testing.T, dir, name, content string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {

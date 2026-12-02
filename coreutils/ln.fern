@@ -175,13 +175,11 @@ function make_link(cfg: Cfg, src: string, text: string, path: string): Option[Io
       }
     }
   }
-  if (target_os() == "darwin") {
-    match (darwin_slash_refusal(cfg, src, path)) {
-      Some(e) => {
-        return Some(e);
-      },
-      None => {}
-    }
+  match (gnu.link_slash_refusal(src, path, cfg.deref_src)) {
+    Some(e) => {
+      return Some(e);
+    },
+    None => {}
   }
   match (create_link(src, path)) {
     Ok(_) => {
@@ -191,31 +189,6 @@ function make_link(cfg: Cfg, src: string, text: string, path: string): Option[Io
       return Some(e);
     }
   }
-}
-
-function darwin_slash_refusal(cfg: Cfg, src: string, path: string): Option[IoError] {
-  if (!ends_in_slash(src) && !ends_in_slash(path)) {
-    return None;
-  }
-  let r = lstat(src);
-  if (cfg.deref_src) {
-    r = stat(src);
-  }
-  match (r) {
-    Err(e) => {
-      return Some(e);
-    },
-    Ok(st) => {
-      if (st.is_dir) {
-        return None;
-      }
-    }
-  }
-  return Some(Other(src, errno.text(20), errno.ENOTDIR));
-}
-
-function ends_in_slash(p: string): boolean {
-  return p.len() > 0 && p[p.len() - 1] as i32 == 47;
 }
 
 function temp_link(cfg: Cfg, src: string, text: string, dest: string): Result[string, IoError] {

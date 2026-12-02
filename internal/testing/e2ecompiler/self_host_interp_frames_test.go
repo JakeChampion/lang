@@ -14,7 +14,7 @@ const interpScopeContractHook = `pub function contract_scope_frames(): i32 {
   let heap = interpheap.create();
   let root = new_env(heap).bind_decl("outer", v_int(7), "i32").bind_decl("wide", v_wide(9000000000i64, false), "i64");
   let first = scope_env(unsafe { share_unchecked(Env { ...root }) }, true).bind_decl("local", v_int(2), "i32");
-  let second = scope_env(unsafe { share_unchecked(Env { ...first }) }, true).bind_decl("outer", VString { v: "shadow" }, "string");
+  let second = scope_env(unsafe { share_unchecked(Env { ...first }) }, true).bind_decl("outer", v_string("shadow"), "string");
   if (second.decl_type("outer") != "string" || second.decl_type("wide") != "i64" || !second.binds_name("local")) { return 1; }
   let wide = Env { ...second }.update("wide", v_wide(11i64, false));
   let changed = Env { ...wide }.update("local", v_int(9));

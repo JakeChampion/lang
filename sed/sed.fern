@@ -447,9 +447,7 @@ function match_slash(c0: Comp, slash: i32, regex: boolean): (Comp, u8[], boolean
       if (ch == EOF) {
         break;
       }
-      if (ch == 110 && regex) {
-        ch = 10;
-      } else if (ch != 10 && (ch != slash || !regex && ch == 38)) {
+      if (ch != 10 && (ch != slash || !regex && ch == 38)) {
         buf_push_byte(h, 92);
       }
     }
@@ -603,14 +601,40 @@ function escape_at(c: Comp, t: u8[], at: i32): (i32, i32) {
   return (-1, at);
 }
 
+// bracket_state follows the bracket expressions of a regex for the byte
+// t[i]. The state is 0 outside a bracket, -1 inside one, or the byte of an
+// open `[:`, `[.` or `[=`. A `]` just after `[` or `[^` ends the bracket.
+function bracket_state(state: i32, t: u8[], i: i32): i32 {
+  let ch = t[i] as i32;
+  if (ch == 91 && state == 0) {
+    return -1;
+  }
+  if ((ch == 58 || ch == 46 || ch == 61) && state == -1 && t[i - 1] as i32 == 91) {
+    return ch;
+  }
+  if (ch == 93 && state == -1) {
+    return 0;
+  }
+  if (ch == 93 && state > 0 && t[i - 1] as i32 == state && t[i - 2] as i32 != state) {
+    return -1;
+  }
+  return state;
+}
+
 // normalize converts the escapes of a text. A produced backslash or & in a
-// replacement keeps its literal meaning.
+// replacement keeps its literal meaning. In POSIX mode an escape inside a
+// bracket expression of a regex stays as it is.
 function normalize(c: Comp, t: u8[], mode: i32): u8[] {
   let h = buf_new(t.len() + 1);
+  let brackets = mode == TEXT_REGEX && c.o.posix != POSIX_EXTENDED;
+  let state = 0;
   let i = 0;
   while (i < t.len()) {
     let ch = t[i] as i32;
-    if (ch != 92) {
+    if (ch != 92 || state != 0) {
+      if (brackets) {
+        state = bracket_state(state, t, i);
+      }
       buf_push_byte(h, ch);
       i += 1;
       continue;
@@ -679,6 +703,11 @@ function compile_rx(c: Comp, pat: u8[], icase: boolean, multi: boolean, refs: i3
   }
   if (refs > rx.re.ngroups && c.o.posix == POSIX_EXTENDED) {
     bad_prog(c, f"invalid reference \\{refs} on `s' command's RHS");
+  }
+  if (rx.re.colon_class) {
+    if let None = env("POSIXLY_CORRECT") {
+      panic("character class syntax is [[:space:]], not [:space:]");
+    }
   }
   return (Comp { ...c, rxs: c.rxs.append(rx) }, idx);
 }

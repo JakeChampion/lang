@@ -24,7 +24,7 @@ changes the code the backend emits — so it goes on the build, not on the run.
 | use-after-free | an `inc`/`dec` touches a quarantined block | `fern-sanitizer: use-after-free (touched a quarantined block)` + backtrace, exit 124 |
 | heap-buffer-overflow | a release finds that the redzone after a block was written | `fern-sanitizer: heap-buffer-overflow (a block was written past its end)` + backtrace, exit 124 |
 | heap-buffer-overflow, between two blocks | a release, an allocation or the census finds that the link record after a redzone was written | `fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)` + backtrace, exit 124 |
-| raw read after free | a raw load reads a word of a block in the quarantine (x86-64 and arm64) | `fern-sanitizer: use-after-free (a released block was read)` + backtrace, exit 124 |
+| raw read after free | a raw load reads a word of a block in the quarantine | `fern-sanitizer: use-after-free (a released block was read)` + backtrace, exit 124 |
 | misaligned atomic | an `__atomic_*` builtin gets an address that is not a multiple of 8 | `fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of 8)` + backtrace, exit 124 |
 | second context | a context that does not own the heap allocates or releases a block | `fern-sanitizer: second context (a thread or stack that does not own the heap used it)` + backtrace, exit 124 |
 | leak census | `main` returns with live bytes outstanding | `leakcheck: …` summary + `fern-sanitizer: leak <K> bytes in <N> blocks`, then one line for each shape that leaked |
@@ -244,8 +244,9 @@ no such exception, because their abort path is a syscall.
 ## wasm: the census, the quarantine and the redzone
 
 The wasm backend carries the **leak census** and the **fill of fresh raw
-blocks**. It also makes the **rc over-release**, **use-after-free**,
-**write-after-free** and **heap-buffer-overflow** reports, with the texts of
+blocks**. It also makes the **rc over-release**, **use-after-free**, **raw
+read after free**, **write-after-free** and **heap-buffer-overflow** reports,
+with the texts of
 the native runtime. It has
 no second-context check, because a wasm module has one thread:
 
@@ -276,8 +277,16 @@ A release past the budget (`-quarantine`, 64 MiB by default) evicts the
 oldest block to its free list. `__fern_quar_check` first reads word 0 and
 each word of the payload. A word that lost the poison reports
 `fern-sanitizer: write-after-free`. At exit, `__fern_quar_scan` gives the same
-check to each block that is still in the quarantine. A read through a stale
-pointer gives the poison pattern, not the old byte.
+check to each block that is still in the quarantine.
+
+A bitmap marks the words of each block in the quarantine, one bit for each
+word. Its directory has a slot for each MiB of memory. A slot holds a leaf of
+16 KiB or zero, as the raw-free bitmap does. `__fern_san_mark` takes a leaf
+from the heap cursor the first time a release marks a word of its MiB. A
+release into the quarantine sets the bits of its block, and an eviction clears
+them. Each raw load passes its address through `__fern_san_rd` first. A set
+bit reports `fern-sanitizer: use-after-free (a released block was read)`. A
+read of a block that the quarantine evicted is not found.
 
 Each block also has 16 bytes after its redzone that link it into
 `__fern_san_live`: the next block, the previous block, a check word and the
@@ -328,8 +337,10 @@ The redzone and the fill follow the native design:
 `TestSanitizeFillsFreshRawBlocks` and `TestSanitizeTypedBoxOverflowReported`
 run on wasm32 as on the native targets. `TestWasmSanitizeReportsSlackWrite`
 holds a write past the request inside its class. `TestWasmSanitizeReportsWriteAfterFree`
-holds the write-after-free reports at eviction and at exit, and the poison
-that a stale read gives.
+holds the write-after-free reports at eviction and at exit.
+`TestWasmSanitizeReportsReadAfterFree` holds the raw-read report for each
+width of load, and a clean run through blocks that were evicted and given
+out again.
 
 ## Combinations with other switches
 
