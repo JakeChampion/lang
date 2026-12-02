@@ -210,6 +210,9 @@ function emit(own bytes: u8[], token: u64, count: i32, limit: i32): Result[u8[],
 }
 
 function flush(own state: Encoder, limit: i32): Result[Encoder, QoiError] {
+  if (state.run == 0) {
+    return Ok(state);
+  }
   return Ok(Encoder { ...state, bytes: emit(state.bytes, (192 | state.run - 1) as u64, 1, limit)?, run: 0 });
 }
 
@@ -295,9 +298,7 @@ pub function encode(image: pixels.Image, color_space: ColorSpace, max_bytes: i32
   let l = source_layout(image)?;
   let state = Encoder { bytes: header_bytes(l, color_space), previous: initial_pixel(), index: empty_index(), run: 0 };
   state = encode_rows(state, image, max_bytes, cancelled)?;
-  if (state.run > 0) {
-    state = flush(state, max_bytes)?;
-  }
+  state = flush(state, max_bytes)?;
   let bytes = state.bytes;
   for _ in 0..7 {
     bytes = bytes.append(0);
