@@ -28,16 +28,21 @@ var wasmUnsupportedStdTests = map[string]string{
 // Go oracle's interpreter. The program gets the environment of the host and
 // one directory, so a temporary file or directory goes there. A test that the
 // program skips because the host lacks something counts as a pass.
-func TestSelfHostStdTestWasm(t *testing.T) { stdTestWasmAgainstInterp(t, false) }
+func TestSelfHostStdTestWasm(t *testing.T) { stdTestWasmAgainstInterp(t, nil, false) }
 
-// The same check with each program built under -sanitize. -harden is refused
-// on wasm, so this is the wasm leg of the release-storage differential: a
-// released block holds the poison word, so a read of released storage gives
-// a wrong value or a use-after-free report. The run must also report no
-// sanitizer finding.
-func TestSelfHostStdTestWasmSanitize(t *testing.T) { stdTestWasmAgainstInterp(t, true) }
+// The same check with each program built under -sanitize. A released block
+// holds the poison word, so a read of released storage gives a wrong value or
+// a use-after-free report. The run must also report no sanitizer finding.
+func TestSelfHostStdTestWasmSanitize(t *testing.T) { stdTestWasmAgainstInterp(t, nil, true) }
 
-func stdTestWasmAgainstInterp(t *testing.T, sanitize bool) {
+// The same check with each program built under -harden. A released block is
+// zero, so a read of released storage gives a wrong value also after the
+// block leaves the quarantine of -sanitize.
+func TestSelfHostStdTestWasmHarden(t *testing.T) {
+	stdTestWasmAgainstInterp(t, []string{"-harden"}, false)
+}
+
+func stdTestWasmAgainstInterp(t *testing.T, flags []string, sanitize bool) {
 	wasmtime := e2eharness.Wasmtime(t)
 	cli := buildSelfHostCLI(t)
 	interpBin := buildLangBinForInterp(t)
@@ -64,7 +69,7 @@ func stdTestWasmAgainstInterp(t *testing.T, sanitize bool) {
 				if sanitize {
 					env = append(env, "FERN_SANITIZE=1")
 				}
-				comp := cli.wasmComponent(t, tc.src, env...)
+				comp := cli.wasmComponentWith(t, tc.src, flags, env...)
 				run := exec.Command(wasmtime, "run", "-S", "inherit-env", "--dir", t.TempDir(), comp)
 				var stderr bytes.Buffer
 				run.Stderr = &stderr
