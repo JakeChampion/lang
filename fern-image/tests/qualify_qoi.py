@@ -44,10 +44,14 @@ def fixtures():
                         raw = bytes(rng.randrange(256) for _ in range(size))
                     yield pattern, Descriptor(width, height, channels, color), raw
 
+    yield portrait_fixture()
+
+
+def portrait_fixture():
     raw = PORTRAIT.read_bytes()
     if len(raw) != 32 * 32 * 3 or hashlib.sha256(raw).hexdigest() != PORTRAIT_SHA256:
         raise ValueError("unexpected astronaut RGB fixture")
-    yield "nasa-astronaut", Descriptor(32, 32, 3, 0), raw
+    return "nasa-astronaut", Descriptor(32, 32, 3, 0), raw
 
 
 def main():
