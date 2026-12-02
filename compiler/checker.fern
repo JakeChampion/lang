@@ -26403,6 +26403,12 @@ function lu_each_binding(fx: LuFn, site: LuSite, name: string): boolean {
 }
 
 function lu_dies(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, has_outer: boolean, site: LuSite): boolean {
+  return lu_dies_at(fx, call, aid, outer, has_outer, site, false);
+}
+
+// With `reread`, the call can mention the name again: the use is still its
+// last one, but the call itself reads it more than one time.
+function lu_dies_at(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, has_outer: boolean, site: LuSite, reread: boolean): boolean {
   let name = aid.name;
   let elem = lu_elem_fresh(fx, site, name) || lu_each_binding(fx, site, name);
   if (fx.interp && lu_decl_count(fx, name) == 0 && !util.has_str(fx.params, name) && lu_rebind_site(site, name)) {
@@ -26421,15 +26427,32 @@ function lu_dies(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, 
   if (lu_rebind_site(site, name) || lu_returns_after_reads(fx, site, call, aid)) {
     return true;
   }
-  if (!once && !lu_reads_before(fx, call, aid)) {
+  if (!once && !reread && !lu_reads_before(fx, call, aid)) {
     return false;
   }
   // An enclosing call can mention the name elsewhere only in reads of a
   // field that holds no handle, before the call.
-  if (has_outer && astwalk.count_ident_expr(outer, name) > 1 && !lu_outer_reads_before(fx, outer, call, name)) {
+  let mentions = if (reread) { astwalk.count_ident_expr(call, name) } else { 1 };
+  if (has_outer && astwalk.count_ident_expr(outer, name) > mentions && !lu_outer_reads_before(fx, outer, call, name)) {
     return false;
   }
+  if (reread) {
+    return !lu_live_after(fx, site, call, lu_last_mention(call, aid));
+  }
   return !lu_live_after(fx, site, call, aid);
+}
+
+// The mention of the name of aid in e that comes last in the source.
+function lu_last_mention(e: ast.Expr, aid: ast.ExprIdent): ast.ExprIdent {
+  function later(x: ast.Expr, own last: ast.ExprIdent): ast.ExprIdent {
+    if let ast.ExprIdent(id) = x {
+      if (id.name == last.name && (id.line > last.line || id.line == last.line && id.col > last.col)) {
+        return id;
+      }
+    }
+    return last;
+  }
+  return astwalk.fold_expr(e, ast.ExprIdent { ...aid }, later);
 }
 
 // The use keeps its conditional handle-free tag. The ownership walk checks
@@ -27162,7 +27185,11 @@ function lu_call(c: ast.ExprCall, e: ast.Expr, outer: ast.Expr, has_outer: boole
   if let ast.ExprFieldAccess(fa) = c.callee {
     if (fx.ofuncs.methods.has(fa.field)) {
       for p in lu_arg_parts(fa.obj, []) {
+        let before = acc.len();
         acc = lu_method_arg(p, e, outer, has_outer, site, fx, acc);
+        if (acc.len() == before && fx.interp && fa.field == "with") {
+          acc = lu_reread_receiver(p, e, outer, has_outer, site, fx, acc);
+        }
       }
     }
     for p in lu_call_parts(c.args) {
@@ -27239,6 +27266,18 @@ function lu_arg_parts(a: ast.Expr, own out: ast.Expr[]): ast.Expr[] {
     return out;
   }
   return out.append(a);
+}
+
+// The receiver of an array `with` at its last use, where the arguments read
+// it again. Its key carries "~": the interpreter takes the element that the
+// value reads before it reads the receiver.
+function lu_reread_receiver(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite, fx: LuFn, own acc: string[]): string[] {
+  if let ast.ExprIdent(id) = a {
+    if (lu_dies_at(fx, e, id, outer, has_outer, site, true)) {
+      return acc.append(lu_key(id.line, id.col) + lu_loose_tag(fx, site, id.name) + "~");
+    }
+  }
+  return acc;
 }
 
 function lu_method_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite, fx: LuFn, own acc: string[]): string[] {
@@ -31501,7 +31540,7 @@ function own_setup(mod: parser.Module, env: ModuleEnv, typed: ast.FuncDecl[]): O
 // array update is a key, so that the update can take it. A slot of the
 // interpreter holds its own reference, so a key that can read out of a
 // borrowed structure ("^") moves too. A key whose call reads the name again
-// ("~") is left out.
+// keeps its "~": the interpreter orders the reads of an array update itself.
 pub function last_use_keys(mod: parser.Module): util.NameIndex[] {
   let s = own_setup(mod, module_env(mod), mod.funcs);
   let methods = s.ofuncs.methods;
@@ -31515,7 +31554,9 @@ pub function last_use_keys(mod: parser.Module): util.NameIndex[] {
     for key in lu_last_use_args(lu_resolved(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }), ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret, true) {
       if (key.ends_with("^")) {
         keys = keys.append(slice_unchecked(key, 0, key.len() - 1).to_owned());
-      } else if (!key.ends_with("~")) {
+      } else if (key.ends_with("^~")) {
+        keys = keys.append(slice_unchecked(key, 0, key.len() - 2).to_owned() + "~");
+      } else {
         keys = keys.append(key);
       }
     }
