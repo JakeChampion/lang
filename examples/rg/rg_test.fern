@@ -471,6 +471,9 @@ function test_passthru_and_stop(): test.TestOutcome {
   let got = [
     run(["--passthru", "-n", "foo", "a"], text),
     run(["--passthrough", "-o", "foo", "a"], text),
+    run(["--passthru", "-C0", "foo", "a"], text),
+    run(["-B2", "--passthrough", "-A1", "X", "a"], "a\nb\nX\nc\nd\n"),
+    run(["-A0", "--passthru", "X", "a"], "a\nX\nb\n"),
     run(["--stop-on-nonmatch", "foo", "a"], text),
     run(["--stop-on-nonmatch", "-A1", "foo", "a"], text),
     run(["--stop-on-nonmatch", "-c", "foo", "a"], text),
@@ -479,6 +482,9 @@ function test_passthru_and_stop(): test.TestOutcome {
   return test.assert_eq_array(got, [
     "1:alpha foo\n2:beta foo\n3-nothing\n4:foo end\n0",
     "foo\nfoo\nnothing\nfoo\n0",
+    "alpha foo\nbeta foo\nfoo end\n0",
+    "X\nc\n0",
+    "a\nX\nb\n0",
     "alpha foo\nbeta foo\n0",
     "alpha foo\nbeta foo\nnothing\n0",
     "2\n0",

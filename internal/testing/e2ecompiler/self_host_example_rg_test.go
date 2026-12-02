@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -1015,7 +1016,32 @@ func (s *rgVendorSuite) run(t *testing.T, prog func(args ...string) *exec.Cmd, c
 		t.Fatalf("%s did not start: %s", cmd.Path, &stderr)
 	}
 	// The temporary directory in a message differs from run to run.
-	return rgResult{stdout.String(), strings.ReplaceAll(stderr.String(), dir, "DIR"), cmd.ProcessState.ExitCode()}
+	out := stdout.String()
+	if slices.Contains(c.Args, "--stats") {
+		// A blank line separates the summary from the matching lines.
+		start := strings.LastIndex(out, "\n\n") + 1
+		matches, stats := out[:start], out[start:]
+		if slices.Contains(c.Args, "-j2") {
+			// Workers print a file as a unit, but may finish in either order.
+			var files []string
+			var previous string
+			for line := range strings.SplitAfterSeq(matches, "\n") {
+				if line == "" {
+					continue
+				}
+				path, _, _ := strings.Cut(line, ":")
+				if len(files) == 0 || path != previous {
+					files = append(files, "")
+					previous = path
+				}
+				files[len(files)-1] += line
+			}
+			sort.Strings(files)
+			matches = strings.Join(files, "")
+		}
+		out = matches + rgMasked(stats)
+	}
+	return rgResult{out, strings.ReplaceAll(stderr.String(), dir, "DIR"), cmd.ProcessState.ExitCode()}
 }
 
 // TestSelfHostExampleRgVendoredCases runs the cases of the integration
