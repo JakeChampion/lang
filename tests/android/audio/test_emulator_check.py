@@ -149,11 +149,12 @@ class TimestampDiagnostics(unittest.TestCase):
                     self.assertEqual(any(p.search(log) for p in audio.LINES), valid)
 
     def test_buffered_playback(self):
-        full = ('audiotest: buffered rate 48000, channels 2, wrote 44100 samples, played true, '
+        full = ('audiotest: buffered rate 48000, channels 2, wrote 44100 samples, 4 before the flush, played true, '
                 'last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200')
         self.assertRegex(full, audio.BUFFERED)
-        for old, new in (('wrote 44100', 'wrote 44098'), ('samples, played true', 'samples, played false'),
-                         ('last 8000,0,8000,0', 'last '), ('kept 0', 'kept 2'), ('4 after', '0 after'),
+        for old, new in (('wrote 44100', 'wrote 44098'), ('4 before the flush, played true', '4 before the flush, played false'),
+                         ('last 8000,0,8000,0', 'last '), ('4 before', '2 before'), ('4 before', '0 before'),
+                         ('kept 0', 'kept 2'), ('4 after', '0 after'),
                          ('flush, played true', 'flush, played false'),
                          ('100,100,200,200', '300,300,400,400'), ('200,200', '200,200,0')):
             with self.subTest(new=new):

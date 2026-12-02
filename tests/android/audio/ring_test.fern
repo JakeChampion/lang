@@ -10,7 +10,7 @@ function pull(frames: i32): i32;
 @import("libaaudio.so", "mock_sample")
 function sample(i: i32): i32;
 
-const WANT: string = "wrote 44100 samples, played true, last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200";
+const WANT: string = "wrote 44100 samples, 4 before the flush, played true, last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200";
 
 // The left and right samples of frame `at` of the sound that the device
 // must play: the tone, then the two frames after the flush.
@@ -64,7 +64,7 @@ function reports_a_stalled_device(): boolean {
   let waits = cell_new(0);
   let report = ring.play(m, (): void => waits.set(waits.get() + 1));
   m.close();
-  return report.line() == "wrote 44100 samples, played false, last , kept 0, 4 after the flush, played false, last " && waits.get() == 300;
+  return report.line() == "wrote 44100 samples, 4 before the flush, played false, last , kept 0, 4 after the flush, played false, last " && waits.get() == 300;
 }
 
 function reports_a_stream_that_did_not_open(): boolean {

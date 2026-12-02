@@ -29,7 +29,7 @@ PLAYBACK_UNDERRUNS = re.compile(r"audiotest: playback underruns (?:unavailable|(
 MUSIC_UNDERRUNS = re.compile(r"audiotest: music underruns (?:unavailable|(?P<value>\d+))$", re.MULTILINE)
 BUFFERED_TIMESTAMP = re.compile(r"audiotest: buffered timestamp (?:unavailable|frames (?P<frames>\d+) monotonic_ns (?P<monotonic_ns>\d+))$", re.MULTILINE)
 BUFFERED_UNDERRUNS = re.compile(r"audiotest: buffered underruns (?:unavailable|(?P<value>\d+))$", re.MULTILINE)
-BUFFERED = re.compile(r"audiotest: buffered rate ([1-9]\d*), channels 2, wrote 44100 samples, played true, "
+BUFFERED = re.compile(r"audiotest: buffered rate ([1-9]\d*), channels 2, wrote 44100 samples, 4 before the flush, played true, "
                       r"last 8000,0,8000,0, kept 0, 4 after the flush, played true, last 100,100,200,200$", re.MULTILINE)
 READINGS = {
     "playback": {"timestamp": TIMESTAMP, "underruns": PLAYBACK_UNDERRUNS,
