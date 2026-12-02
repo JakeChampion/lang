@@ -327,7 +327,9 @@ function inspect_packet(own builder: Builder, current: window.Window): Result[(B
     return Err(audio(pcm.Limit));
   };
   let end = rest.progress.at + rest.progress.bytes as i64;
-  let next = Index { ...index, ends: index.ends.append(end), positions: index.positions.append(total) };
+  // Move the growing arrays out before appending so each packet can reuse their storage.
+  let Index { info, configuration, start, ends, positions, limits } = index;
+  let next = Index { info: info, configuration: configuration, start: start, ends: ends.append(end), positions: positions.append(total), limits: limits };
   let progress = Progress { ...rest.progress, at: end, capacity: capacity, padding: (rest.progress.nominal - frames) as i64 };
   return Ok((Builder { ...rest, index: Some(next), progress: progress, window: Some(current), phase: 6 }, BuildPending));
 }
