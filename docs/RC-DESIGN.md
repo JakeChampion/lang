@@ -548,7 +548,10 @@ locals sit above `nvals`. It emits:
   death releases only the fields nothing took (`keep_release`,
   `classified_death`), and a classified donor's box goes to the release
   helper's `.u` entry with no guard in front (`ir.sole`), since nothing
-  between the take and the death can have changed its count. On the shared
+  between the take and the death can have changed its count. A classified
+  death drops those fields inline when there are at most two, or at most
+  four and fewer than it freed (`inline_rest`). Otherwise it stores null in
+  each freed slot and calls the drop helper, which tests each field. On the shared
   arm of a kept or a classified donor, the box of a record or a variant
   loses one count inline, with no free path (`ir.shared_dec`). Each
   instruction from the read to the death must read a field or the variant
