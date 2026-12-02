@@ -1429,17 +1429,6 @@ function search_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: string, h
   return Outcome { ...out, stats: Stats { ...out.stats, lines: selected } };
 }
 
-// The count of the lines of the blocks of -U.
-function block_lines(s: Scan, bs: i32[]): i32 {
-  let n = 0;
-  let k = 0;
-  while (k < bs.len()) {
-    n += lines_in(s, bs[k], bs[k + 1]);
-    k += 2;
-  }
-  return n;
-}
-
 // The lines from `lo` to `hi` that are after-context or --passthru lines.
 // `ln` is the number of the line at `lo`.
 function push_between(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, g0: Group): Group {
@@ -1664,14 +1653,45 @@ function search_inverted_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: 
 }
 
 // The counts of -U: of the matches. With -v, ripgrep 14.1.0 counts none.
-function multi_counted(p: Printer, re: matcher.Matcher, s: Scan): Counted {
+function multi_counted(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boolean): Counted {
+  let n = Counted { n: 0, lines: 0, binary: false, offset: s.offset, upto: s.end, matches: 0 };
   if (p.invert) {
-    return Counted { n: 0, lines: 0, binary: false, offset: s.offset, upto: s.text.len(), matches: 0 };
+    return n;
   }
   let ms = text_matches(re, s);
-  let k = ms.len() / 2;
-  let n = if (p.max_count >= 0 && k > p.max_count) { p.max_count } else { k };
-  return Counted { n: n, lines: block_lines(s, text_blocks(s.text, s.term, ms)), binary: false, offset: s.offset, upto: s.text.len(), matches: n };
+  let bs = text_blocks(s.text, s.term, ms);
+  let k = 0;
+  let b = 0;
+  while (b < bs.len()) {
+    let lo = bs[b];
+    let hi = bs[b + 1];
+    let first = k;
+    while (k < ms.len() && ms[k] < hi) {
+      k += 2;
+    }
+    if (s.check_lines && n.offset < 0) {
+      let nul = __memchr(slice_unchecked(s.text, lo, hi), 0, 0);
+      if (nul >= 0) {
+        n = Counted { ...n, offset: lo + nul };
+        if (s.quit) {
+          return Counted { ...n, binary: true };
+        }
+      }
+    }
+    let found = (k - first) / 2;
+    n = Counted { ...n, n: n.n + found, matches: n.matches + found, lines: n.lines + lines_in(s, lo, hi) };
+    if (stop_first || p.max_count >= 0 && n.n >= p.max_count) {
+      // The first match of the next block has already advanced the cursor.
+      if (k < ms.len()) {
+        let end = ms[k + 1];
+        let upto = if (end == ms[k] && end < s.end) { end + 1 } else { end };
+        return Counted { ...n, upto: upto };
+      }
+      return n;
+    }
+    b += 2;
+  }
+  return n;
 }
 
 // The end of a search in lines: the message for a binary file in which the
@@ -1696,7 +1716,8 @@ function outcome(matched: boolean, written: boolean, upto: i32): Outcome {
 // finds binary data has no output, and counts as a file with no match.
 function summary(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean): Outcome {
   let first = p.mode != flags.Count && p.mode != flags.CountMatches;
-  let c = if (p.multiline) { multi_counted(p, re, s) } else { count(p, re, s, (first || p.quiet) && !p.counts) };
+  let stop_first = (first || p.quiet) && !p.counts;
+  let c = if (p.multiline) { multi_counted(p, re, s, stop_first) } else { count(p, re, s, stop_first) };
   let stats = Stats { matches: c.matches, lines: c.lines, printed: 0i64, searched: 0i64 };
   if (c.binary) {
     return Outcome { ...outcome(p.mode == flags.Without && !p.quiet, written, c.upto), binary_at: c.offset, stats: stats };
@@ -1774,8 +1795,11 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   if (src.mapped && !p.multiline && !p.invert && (p.after == 0 || s.check_lines && out.binary_at >= 0) && out.upto < searched) {
     searched = out.upto + 1;
   }
+  if (p.multiline && !lines) {
+    searched = out.upto;
+  }
   let binary_offset = if (out.binary_at >= 0) { out.binary_at } else { s.offset };
-  if (src.mapped && binary_offset >= 0 && binary_offset < searched) {
+  if ((src.mapped || p.multiline) && binary_offset >= 0 && binary_offset < searched) {
     searched = binary_offset;
   }
   // After-context and an inverted --stop-on-nonmatch can consume a later
