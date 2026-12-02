@@ -206,13 +206,7 @@ pub function hkdf_extract(h: Hash, salt: [u8], ikm: [u8]): u8[] {
 }
 
 pub function hkdf_expand_label(h: Hash, secret: [u8], label: string, context: [u8], length: i32): Result[u8[], crypto.HkdfError] {
-  let full = label.as_bytes();
-  let info = __alloc_u8(10 + full.len() + context.len());
-  info = info.with(0, (length >> 8 & 255) as u8).with(1, (length & 255) as u8).with(2, (6 + full.len()) as u8);
-  info = __put(info, 3, "tls13 ".as_bytes());
-  info = __put(info, 9, full);
-  info = info.with(9 + full.len(), context.len() as u8);
-  info = __put(info, 10 + full.len(), context);
+  let info = __label_info(label, context, length);
   match (h) {
     Sha256 => {
       return crypto.hkdf_sha256_expand(secret, info, length);
@@ -221,6 +215,35 @@ pub function hkdf_expand_label(h: Hash, secret: [u8], label: string, context: [u
       return crypto.hkdf_sha384_expand(secret, info, length);
     }
   }
+}
+
+function __label_info(label: string, context: [u8], length: i32): u8[] {
+  let full = label.as_bytes();
+  let info = __alloc_u8(10 + full.len() + context.len());
+  info = info.with(0, (length >> 8 & 255) as u8).with(1, (length & 255) as u8).with(2, (6 + full.len()) as u8);
+  info = __put(info, 3, "tls13 ".as_bytes());
+  info = __put(info, 9, full);
+  info = info.with(9 + full.len(), context.len() as u8);
+  return __put(info, 10 + full.len(), context);
+}
+
+function __hmac_key(h: Hash, secret: [u8]): crypto.HmacKey {
+  match (h) {
+    Sha256 => {
+      return crypto.hmac_sha256_key(secret);
+    },
+    Sha384 => {
+      return crypto.hmac_sha384_key(secret);
+    }
+  }
+}
+
+// HKDF-Expand-Label with a secret whose key pads are already compressed.
+function __key_label(k: crypto.HmacKey, label: string, context: [u8], length: i32): u8[] {
+  let Ok(bytes) = k.hkdf_expand(__label_info(label, context, length), length) else {
+    exit(134);
+  };
+  return bytes;
 }
 
 // Internal callers take their lengths from the TLS cipher suite or RFC 8446.
@@ -348,10 +371,10 @@ pub struct TrafficKeys { key: u8[], iv: u8[] }
 <<13 pub function traffic_keys(suite: CipherSuite, traffic_secret: [u8]): TrafficKeys>>=
 pub function traffic_keys(suite: CipherSuite, traffic_secret: [u8]): TrafficKeys {
   let none: u8[] = [];
-  let h = suite.hash();
+  let k = __hmac_key(suite.hash(), traffic_secret);
   return TrafficKeys {
-    key: __protocol_label(h, traffic_secret, "key", none, suite.aead().key_len()),
-    iv: __protocol_label(h, traffic_secret, "iv", none, 12),
+    key: __key_label(k, "key", none, suite.aead().key_len()),
+    iv: __key_label(k, "iv", none, 12),
   };
 }
 
