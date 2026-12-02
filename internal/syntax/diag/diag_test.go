@@ -307,7 +307,7 @@ func TestAvailableCodesEnumeratesCatalogue(t *testing.T) {
 		"E001": true, "E002": true, "E003": true, "E004": true, "E005": true,
 		"E006": true, "E007": true, "E008": true, "E009": true, "E010": true,
 		"E011": true, "E012": true, "E013": true, "E014": true, "E015": true,
-		"E016": true, "E017": true, "E018": true, "E019": true, "E020": true,
+		"E017": true, "E018": true, "E019": true, "E020": true,
 		"E021": true, "E022": true, "E023": true, "E024": true,
 		"E026": true, "E027": true, "E028": true, "E029": true, "E030": true,
 		"E031": true, "E032": true, "E033": true, "E034": true, "E035": true,

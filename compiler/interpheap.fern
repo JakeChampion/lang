@@ -295,6 +295,14 @@ pub function get(root: Root): Payload {
   return s.nodes[r.slot].payload;
 }
 
+// The words of the payload of `root`, with no copy of the other fields.
+pub function words(root: Root): i64[] {
+  let s = root.heap.state.get();
+  let r = reference(root);
+  require(live(s, r));
+  return s.nodes[r.slot].payload.words;
+}
+
 pub function replace(root: Root, text: string, words: i64[], edges: Root[]): void {
   let h = root.heap;
   let r = reference(root);

@@ -872,7 +872,7 @@ The drop helpers the lowering emits per type (`__sem_release_<T>`,
 entries it supersedes or walks (`release_helper_name`), so one release
 discipline covers values the frame holds and values a container holds.
 
-The drop helper of an enum or of a `type A | B` union finds the member of
+The drop helper of an enum finds the variant of
 its box before it releases the fields (`ssarc.drop_variant_fields`, and
 `ssarc.drop_variant_chain` for a type that holds itself). With four or fewer
 members that hold a counted field, it tests each of them in turn with

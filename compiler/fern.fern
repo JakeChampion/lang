@@ -115,9 +115,6 @@ function content_print(src: string): string {
   for e in m.enums {
     out = out.append("enum " + e.name + " " + util.i32_to_string(e.variant_names.len()) + "\n");
   }
-  for a in m.aliases {
-    out = out.append("type " + a.name + "\n");
-  }
   for t in m.trait_decls {
     out = out.append("trait " + t.name + " " + util.i32_to_string(t.methods.len()) + "\n");
   }

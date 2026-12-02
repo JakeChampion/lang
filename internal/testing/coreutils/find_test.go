@@ -496,6 +496,10 @@ var findTestLines = []string{
 	`-name small -quit`,
 	`-print -quit`,
 	`-name mid -print -quit -print`,
+	`-true -o -quit`,
+	`-name small -o -quit`,
+	`'(' -quit ')' -o -print0`,
+	`-D tree -true -o -quit`,
 	`-maxdepth 1 -true -o -quit`,
 	`-maxdepth 1 ! -name 's*' -o -quit`,
 	`'(' -name sub -o -quit ')'`,
@@ -1214,7 +1218,7 @@ func findChangeCases() []invocation {
 
 // findOutputCases write to an output that fails or to a closed one.
 func findOutputCases(dir string) []invocation {
-	return []invocation{
+	cases := []invocation{
 		{name: "find to a full stdout", args: []string{"-maxdepth", "1"}, stdout: stdoutFull, dir: dir},
 		{name: "find -fprint to a full device", args: []string{"-maxdepth", "0", "-fprint", "/dev/full"}, dir: dir},
 		{name: "find -fprint to a full device and stdout", args: []string{"-maxdepth", "0", "-fprint", "/dev/full", "-print"}, dir: dir},
@@ -1238,6 +1242,16 @@ func findOutputCases(dir string) []invocation {
 		{name: "find -fls to a file", args: []string{dir, "-name", "k*", "-fls", "outl"}, artifacts: []string{"outl"}},
 		{name: "find -fprintf to a file", args: []string{dir, "-name", "*.c", "-fprintf", "outp", "%i %p\n", "-fprint0", "out0"}, artifacts: []string{"outp", "out0"}},
 	}
+	if runtime.GOOS == "linux" {
+		// Leave one byte in the stdio buffer. The inode field must fail
+		// before find evaluates the following print.
+		pad := strings.Repeat("x", 4095)
+		cases = append(cases,
+			invocation{name: "find -fls fails mid-listing", args: []string{"-maxdepth", "0", "-fprintf", "/dev/full", pad, "-fls", "/dev/full", "-print"}, dir: dir},
+			invocation{name: "find -ls fails on shared stdout", args: []string{"-maxdepth", "0", "-fprintf", "/dev/stdout", pad, "-ls", "-fprintf", "/dev/stderr", "continued"}, stdout: stdoutFull, dir: dir},
+		)
+	}
+	return cases
 }
 
 func TestFindParity(t *testing.T) {

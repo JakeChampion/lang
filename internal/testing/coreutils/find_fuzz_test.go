@@ -159,10 +159,9 @@ func findFuzzPrimary(r *rand.Rand) []string {
 			[]string{"-execdir", "printf", "%s,", "{}", "+"}, []string{"-exec", "false", ";"}, []string{"-exec", "test", "-d", "{}", ";"},
 			[]string{"-exec", ";"}, []string{"-exec", "echo"}, []string{"-exec", "echo", "{}", "{}", "+"})
 	case 36:
-		// -fls to /dev/full waits for #18617.
 		return []string{pick(r, "-fprint", "-fprint0", "-fls"), pick(r, "/dev/stdout", "/dev/stderr", "/dev/null")}
 	}
-	return []string{pick(r, "-fprint", "-fprint0"), "/dev/full"}
+	return []string{pick(r, "-fprint", "-fprint0", "-fls"), "/dev/full"}
 }
 
 // shrinkFindArgs drops runs of one to three arguments while the two sides

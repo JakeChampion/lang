@@ -155,8 +155,6 @@ pub use "./x".{y}; // reexport
 const A: i32 = 1; // about A
 const B: i32 = 2;
 
-type S = P | Q; // about S
-
 struct P { x: i32 } // about P
 struct Q { x: i32 }
 
@@ -572,7 +570,7 @@ function unwrap(value: i64): Option[u8] {
 	{"const-enum-impl-params-as-written", "struct Ring[const N: i32, T] { items: T[] }\n\nenum Slot[const N: i32, T] { Full(Ring[N, T]), Empty }\n\ntrait Cap {\n  function (self: Self) cap(): i32;\n}\n\nimpl[const N: i32, T] Cap for Ring[N, T] {\n  function (self: Ring[N, T]) cap(): i32 {\n    return N;\n  }\n}\n"},
 	{"vec-lane-spelling-as-written", "function head(v: Vec[2, f64]): f64 {\n  return 0.0;\n}\n\nfunction sum[const N: i32, T](v: Vec[N, T], w: Vec[4, f32]): Vec[N, T] {\n  return v;\n}\n"},
 	{"vec-generic-impl-and-inline-method-as-written", "trait Total {\n  function (self: Self) total(): f64;\n}\n\nimpl[const N: i32, T] Total for Vec[N, T] {\n  @inline\n  function (self: Vec[N, T]) total(): f64 {\n    return N as f64;\n  }\n\n  @noinline\n  function (self: Vec[N, T]) other(): f64 {\n    return 0.0;\n  }\n}\n"},
-	{"const-alias-trait-params-as-written", "struct Ring[const N: i32, T] { items: T[] }\n\nstruct Gone { n: i32 }\n\ntype Slot[const N: i32] = Ring[N, i32] | Gone;\n\ntrait Fixed[const N: i32] {\n  function (self: Self) room(): i32;\n}\n\nimpl Fixed[8] for Gone {\n  function (self: Gone) room(): i32 {\n    return 8;\n  }\n}\n\nfunction f[F: Fixed[4]](x: F): i32 {\n  return 0;\n}\n"},
+	{"const-enum-trait-params-as-written", "struct Ring[const N: i32, T] { items: T[] }\n\nstruct Gone { n: i32 }\n\nenum Slot[const N: i32] { Ring(Ring[N, i32]), Gone(Gone) }\n\ntrait Fixed[const N: i32] {\n  function (self: Self) room(): i32;\n}\n\nimpl Fixed[8] for Gone {\n  function (self: Gone) room(): i32 {\n    return 8;\n  }\n}\n\nfunction f[F: Fixed[4]](x: F): i32 {\n  return 0;\n}\n"},
 	{"const-params-as-written", "function filled[const N: i32](x: f64): f64[] {\n  return [x];\n}\n\nfunction count[const N: i32, T](x: T): i32 {\n  return N;\n}\n\nfunction main(): i32 {\n  return filled[0x4](1.0).len() + count[1_000, string](\"a\") + count[0o17, i32](1);\n}\n"},
 	{"value-block-statements-span-lines", `function g(c: boolean, n: i32): i32 {
   let total: i32 = 0;
@@ -765,7 +763,6 @@ function main(): i32 { return plain(1) + pattern(Half(2), 4); }
 `},
 	{"pub-package", `pub(package) struct S { n: i32 }
 pub(package) enum E { A, B }
-pub(package) type T = S | S;
 pub(package) function helper(n: i32): i32 { return n + 1; }
 pub function api(n: i32): i32 { return helper(n); }
 function main(): i32 { return api(1); }
@@ -1277,10 +1274,6 @@ struct Shut { y: i32 }
 pub enum Colour { Red, Green }
 
 enum Hidden { On, Off }
-
-pub type Either = Open | Shut;
-
-type Private = Open | Shut;
 
 pub function use_them(o: Open, c: Colour): i32 {
 return o.x;
@@ -2096,23 +2089,6 @@ function main(): i32 {
   return g(a,
     a == 1
       || t == 2) + s.len() + u;
-}
-`},
-	{"union-written-across-lines", `struct A { n: i32 }
-struct B { n: i32 }
-struct C { n: i32 }
-struct D { n: i32 }
-pub type Lead = A | B
-  | C | D;
-type Trail = A | B |
-  C |
-  D;
-type Flat = A | B | C;
-function main(): i32 {
-  let l: Lead = C { n: 1 };
-  let t: Trail = D { n: 2 };
-  let f: Flat = A { n: 3 };
-  return 0;
 }
 `},
 	{"list-interior-comments", `struct S { a: i32, b: i32 }

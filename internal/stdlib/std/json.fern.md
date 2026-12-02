@@ -963,7 +963,18 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
     at.set(plain + 1);
     return slice_unchecked(s, i, plain).to_owned();
   }
+  if (plain == s.len() || s[plain] != 92) {
+    __json_fail(at, plain);
+    return "";
+  }
   let out: u8[] = [];
+  let prefix = plain - i;
+  if (prefix <= 16) {
+    out = __json_append_run(out, s, i, plain);
+  } else {
+    out = __bytes_into(__alloc_u8(prefix), 0, s.as_bytes(), i, prefix);
+  }
+  i = plain;
   let n = s.len();
   let b = 0;
   while (true) {

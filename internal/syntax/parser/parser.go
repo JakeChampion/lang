@@ -586,19 +586,10 @@ func (p *parser) parseProgram() *ast.Program {
 			continue
 		}
 		if p.match(lexer.Keyword, "type") {
-			ud, err := p.parseUnionDecl()
-			if err != nil {
-				p.errors = append(p.errors, err)
-				p.syncToTopLevel()
-				if p.i == before {
-					p.advance()
-				}
-				continue
-			}
-			if ud != nil {
-				ud.Public = isPub
-				ud.PackageScoped = isPackage
-				prog.Unions = append(prog.Unions, ud)
+			p.errors = append(p.errors, p.errorfCode(p.peek().Pos, "P001", "`type` declares nothing: a sum type is an enum, for example `enum Shape { Circle(Circle), Rect(Rect) }`"))
+			p.syncToTopLevel()
+			if p.i == before {
+				p.advance()
 			}
 			continue
 		}
@@ -1651,7 +1642,7 @@ func (p *parser) refuseConstParams(pos ast.Position) error {
 	}
 	name := p.constParams[0]
 	p.constParams = nil
-	return p.errorfCode(pos, "P001", "const parameter %s: only a function, a struct, an enum, a type alias, an impl or a trait takes a const parameter", name)
+	return p.errorfCode(pos, "P001", "const parameter %s: only a function, a struct, an enum, an impl or a trait takes a const parameter", name)
 }
 
 func (p *parser) parseOptBoundsWithArgs() ([]string, [][]ast.Type, error) {
@@ -2151,86 +2142,6 @@ func (p *parser) parseEnumDecl() (*ast.EnumDecl, error) {
 		return nil, err
 	}
 	return &ast.EnumDecl{P: kw.Pos, Name: name.Text, TypeParams: typeParams, ConstParams: constParams, Variants: variants}, nil
-}
-
-func (p *parser) parseUnionDecl() (*ast.UnionDecl, error) {
-	kw, err := p.expect(lexer.Keyword, "type")
-	if err != nil {
-		return nil, err
-	}
-	name, err := p.expect(lexer.Ident, "")
-	if err != nil {
-		return nil, err
-	}
-	var typeParams, constParams []string
-	if _, ok := p.accept(lexer.Punct, "["); ok {
-		typeParams, err = p.parseDeclTypeParams("type", name.Text)
-		if err != nil {
-			return nil, err
-		}
-		constParams, p.constParams = p.constParams, nil
-	}
-	if _, err := p.expect(lexer.Punct, "="); err != nil {
-		return nil, err
-	}
-	var members []ast.StructType
-	var lines []int
-	for {
-		lines = append(lines, p.peek().Pos.Line)
-		mem, err := p.parseUnionMember()
-		if err != nil {
-			return nil, err
-		}
-		members = append(members, mem)
-		if !p.match(lexer.Punct, "|") {
-			break
-		}
-		p.advance()
-	}
-	if _, err := p.expect(lexer.Punct, ";"); err != nil {
-		return nil, err
-	}
-	if len(members) < 2 {
-		return nil, p.errorfCode(name.Pos, "P001", "union %q must list two or more struct members", name.Text)
-	}
-	return &ast.UnionDecl{P: kw.Pos, Name: name.Text, TypeParams: typeParams, ConstParams: constParams, Members: members, MemberLines: lines}, nil
-}
-
-func (p *parser) parseUnionMember() (ast.StructType, error) {
-	name, err := p.expect(lexer.Ident, "")
-	if err != nil {
-		return ast.StructType{}, err
-	}
-	st := ast.StructType{Name: name.Text}
-	if p.match(lexer.Punct, "[") && p.peekAt(1).Text == "]" {
-		return ast.StructType{}, unionArrayMember(p, name.Pos)
-	}
-	if p.match(lexer.Punct, "[") {
-		p.advance()
-		for {
-			arg, err := p.parseTypeArg()
-			if err != nil {
-				return ast.StructType{}, err
-			}
-			st.Args = append(st.Args, arg)
-			if p.match(lexer.Punct, ",") {
-				p.advance()
-				continue
-			}
-			break
-		}
-		if _, err := p.expect(lexer.Punct, "]"); err != nil {
-			return ast.StructType{}, err
-		}
-		if p.match(lexer.Punct, "[") {
-			return ast.StructType{}, unionArrayMember(p, name.Pos)
-		}
-	}
-	return st, nil
-}
-
-func unionArrayMember(p *parser, pos ast.Position) *Error {
-	return p.errorfCode(pos, "P001", "a union member names a struct, not an array type")
 }
 
 func (p *parser) parenListIsFuncParams() bool {

@@ -646,64 +646,6 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		}
 	}
 
-	for _, ud := range prog.Unions {
-		if _, dup := c.info.Structs[ud.Name]; dup {
-			c.errfCode(ud.P, "E016", "union %q collides with a struct of the same name", ud.Name)
-			continue
-		}
-		if _, dup := c.info.Enums[ud.Name]; dup {
-			c.errfCode(ud.P, "E016", "union %q collides with an enum of the same name", ud.Name)
-			continue
-		}
-		variants := make([]ast.EnumVariant, 0, len(ud.Members))
-		seen := map[string]bool{}
-		ok := true
-		for _, member := range ud.Members {
-			if seen[member.Name] {
-				c.errfCode(ud.P, "E016", "duplicate member %q in union %s", member.Name, ud.Name)
-				ok = false
-				continue
-			}
-			seen[member.Name] = true
-			sd, isStruct := c.info.Structs[member.Name]
-			if !isStruct {
-				c.errfCode(ud.P, "E016", "union %s member %q does not name a struct in scope", ud.Name, member.Name)
-				ok = false
-				continue
-			}
-			if len(member.Args) != len(sd.TypeParams) {
-				if len(sd.TypeParams) == 0 {
-					c.errfCode(ud.P, "E016", "union %s member %q is not generic but was given %d type argument(s)", ud.Name, member.Name, len(member.Args))
-				} else {
-					params := strings.Join(sd.TypeParams, ", ")
-					c.errfCode(ud.P, "E016", "union %s member %q takes %d type argument(s), got %d; a generic struct member needs them supplied (e.g. `type %s[%s] = %s[%s] | …`)",
-						ud.Name, member.Name, len(sd.TypeParams), len(member.Args), ud.Name, params, member.Name, params)
-				}
-				ok = false
-				continue
-			}
-			variants = append(variants, ast.EnumVariant{
-				P:        ud.P,
-				Name:     member.Name,
-				Payloads: []ast.Type{member},
-			})
-		}
-		if !ok {
-			continue
-		}
-		prog.Enums = append(prog.Enums, &ast.EnumDecl{
-			P:            ud.P,
-			Name:         ud.Name,
-			TypeParams:   ud.TypeParams,
-			ConstParams:  ud.ConstParams,
-			Variants:     variants,
-			Public:       ud.Public,
-			SourceModule: ud.SourceModule,
-			FromUnion:    true,
-		})
-	}
-	prog.Unions = nil
-
 	c.reportExpandingTypes(prog)
 
 	for _, ed := range prog.Enums {
@@ -8204,7 +8146,7 @@ func unifyIfArms(a, b ast.Type) ast.Type {
 	return nil
 }
 
-func (c *checker) maybeWrapForUnion(dst ast.Type, holder *ast.Expr, srcType ast.Type, s *scope) ast.Type {
+func (c *checker) maybeCoerceToDyn(dst ast.Type, holder *ast.Expr, srcType ast.Type, s *scope) ast.Type {
 	if holder == nil || *holder == nil {
 		return srcType
 	}
@@ -8230,7 +8172,7 @@ func (c *checker) maybeWrapForUnion(dst ast.Type, holder *ast.Expr, srcType ast.
 			out := make([]ast.Type, len(stup.Elems))
 			copy(out, stup.Elems)
 			for i := range tl.Elems {
-				out[i] = c.maybeWrapForUnion(dtup.Elems[i], &tl.Elems[i], stup.Elems[i], s)
+				out[i] = c.maybeCoerceToDyn(dtup.Elems[i], &tl.Elems[i], stup.Elems[i], s)
 			}
 			return ast.TupleType{Elems: out}
 		}
@@ -8270,67 +8212,7 @@ func (c *checker) maybeWrapForUnion(dst ast.Type, holder *ast.Expr, srcType ast.
 			}
 		}
 	}
-	if call, ok := (*holder).(*ast.Call); ok {
-		if id, idOk := call.Callee.(*ast.Ident); idOk {
-			slots, found := c.variantDynPayloadTypes(du, id.Name)
-			se, seOk := srcType.(ast.EnumType)
-			if found && seOk && len(slots) == len(call.Args) {
-				srcPayloads, _ := c.variantDynPayloadTypes(se, id.Name)
-				changed := false
-				for i := range call.Args {
-					if _, toUnion := slots[i].(ast.EnumType); !toUnion || i >= len(srcPayloads) {
-						continue
-					}
-					if _, fromStruct := srcPayloads[i].(ast.StructType); !fromStruct {
-						continue
-					}
-					arg := call.Args[i]
-					c.maybeWrapForUnion(slots[i], &call.Args[i], srcPayloads[i], s)
-					if call.Args[i] != arg {
-						changed = true
-					}
-				}
-				if changed {
-					return c.checkExpr(*holder, s)
-				}
-			}
-		}
-	}
-	ss, sok := srcType.(ast.StructType)
-	if !sok {
-		return srcType
-	}
-	ed, edOk := c.info.Enums[du.Name]
-	if !edOk || !ed.FromUnion {
-		return srcType
-	}
-	matched := false
-	for _, v := range ed.Variants {
-		if v.Name != ss.Name || len(v.Payloads) != 1 {
-			continue
-		}
-		ps, ok := v.Payloads[0].(ast.StructType)
-		if !ok || ps.Name != ss.Name {
-			continue
-		}
-		matched = true
-		break
-	}
-	if !matched {
-		return srcType
-	}
-	src := *holder
-	wrapped := &ast.Call{
-		P:      src.Pos(),
-		Callee: &ast.Ident{P: src.Pos(), Name: ss.Name},
-		Args:   []ast.Expr{src},
-	}
-	*holder = wrapped
-	saved := c.expectedType
-	c.expectedType = dst
-	t := c.checkExpr(wrapped, s)
-	c.expectedType = saved
-	return t
+	return srcType
 }
 
 func (c *checker) variantDynPayloadTypes(du ast.EnumType, variantName string) ([]ast.Type, bool) {
@@ -10041,7 +9923,7 @@ func (c *checker) checkBlockExpr(n *ast.BlockExpr, parent *scope) ast.Type {
 	return c.checkBlockExprAt(n, parent, nil)
 }
 
-// checkBlockExprAt checks a block whose value is expected to be of the union
+// checkBlockExprAt checks a block whose value is expected to be of the enum
 // type want; a nil want expects nothing of it.
 func (c *checker) checkBlockExprAt(n *ast.BlockExpr, parent *scope, want ast.Type) ast.Type {
 	if n.Unsafe {
@@ -10071,11 +9953,10 @@ func (c *checker) checkBlockExprAt(n *ast.BlockExpr, parent *scope, want ast.Typ
 	return c.checkExprAt(n.Tail, s, expected)
 }
 
-// checkArmAt checks a branch of a value `if` or `match` where want is
-// expected. A branch that yields a member of the union want names is wrapped
-// into its variant, so that the branches agree on the union.
+// checkArmAt checks a branch of a value `if` or `match` where the enum want
+// is expected. A payload that the branch gives a dyn slot of want boxes to it.
 func (c *checker) checkArmAt(holder *ast.Expr, s *scope, want ast.Type) ast.Type {
-	if _, isUnion := want.(ast.EnumType); !isUnion {
+	if _, isEnum := want.(ast.EnumType); !isEnum {
 		return c.checkExprAt(*holder, s, want)
 	}
 	if b, isBlock := (*holder).(*ast.BlockExpr); isBlock {
@@ -10085,7 +9966,7 @@ func (c *checker) checkArmAt(holder *ast.Expr, s *scope, want ast.Type) ast.Type
 		c.expectedType = saved
 		return t
 	}
-	return c.maybeWrapForUnion(want, holder, c.checkExprAt(*holder, s, want), s)
+	return c.maybeCoerceToDyn(want, holder, c.checkExprAt(*holder, s, want), s)
 }
 
 func (c *checker) stmtsDiverge(stmts []ast.Stmt) bool {
@@ -10475,7 +10356,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		c.elemHint = nil
 		c.settleNumeric(n.Value, want)
 		got = c.postSettleType(n.Value, got)
-		got = c.maybeWrapForUnion(want, &n.Value, got, s)
+		got = c.maybeCoerceToDyn(want, &n.Value, got, s)
 		c.refineCallTypeArgsFromDest(n.Value, want)
 		if _, isLit := n.Value.(*ast.ArrayLit); isLit && isArrayViewLend(want, got) {
 			c.lendArrayAsView(&n.Value, want, got, false)
@@ -10577,7 +10458,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				c.lendArrayAsView(&n.Init, n.Type, got, false)
 				got = n.Type
 			}
-			got = c.maybeWrapForUnion(n.Type, &n.Init, got, s)
+			got = c.maybeCoerceToDyn(n.Type, &n.Init, got, s)
 			if got != nil && !c.assignable(n.Type, got) {
 				c.errfCode(n.P, "E003", "variable %q: expected %s, got %s%s", n.Name, n.Type, got, assignHint(n.Type, got))
 			}
@@ -11281,7 +11162,6 @@ func (c *checker) checkTuplePatVariantElem(pos ast.Position, el *ast.TuplePatEle
 		return
 	}
 	badQualifier := c.checkVariantQualifier(pos, el.VariantModule, ed)
-	el.VariantName = unionPatternName(ed, el.VariantName)
 	var variant *ast.EnumVariant
 	for j := range ed.Variants {
 		if ed.Variants[j].Name == el.VariantName {
@@ -11528,7 +11408,6 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 			continue
 		}
 		badQualifier := c.checkVariantQualifier(arm.P, arm.VariantModule, ed)
-		arm.VariantName = unionPatternName(ed, arm.VariantName)
 		varIdx := -1
 		var variant *ast.EnumVariant
 		for j := range ed.Variants {
@@ -12398,7 +12277,6 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 			continue
 		}
 		badQualifier := c.checkVariantQualifier(arm.P, arm.VariantModule, ed)
-		arm.VariantName = unionPatternName(ed, arm.VariantName)
 		varIdx := -1
 		var variant *ast.EnumVariant
 		for j := range ed.Variants {
@@ -12979,7 +12857,7 @@ func (c *checker) constType(cd *ast.ConstDecl) ast.Type {
 	if cd.Type != nil {
 		c.settleNumeric(cd.Value, cd.Type)
 		t = c.postSettleType(cd.Value, t)
-		t = c.maybeWrapForUnion(cd.Type, &cd.Value, t, s)
+		t = c.maybeCoerceToDyn(cd.Type, &cd.Value, t, s)
 		if t != nil && !c.assignable(cd.Type, t) {
 			c.errfCode(cd.P, "E002", "const %s: expected %s, got %s%s", cd.Name, cd.Type, t, assignHint(cd.Type, t))
 		}
@@ -13179,7 +13057,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		c.stampStructTypeArgs(n.Inner, n.Target)
 		c.refineCallTypeArgsFromDest(n.Inner, n.Target)
-		inner = c.maybeWrapForUnion(n.Target, &n.Inner, inner, s)
+		inner = c.maybeCoerceToDyn(n.Target, &n.Inner, inner, s)
 		n.InnerType = inner
 		if c.assignable(n.Target, inner) {
 			return n.Target
@@ -13344,7 +13222,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if dt, ok := hint.(ast.DynTraitType); ok {
 			for i := range n.Elems {
 				t := checkElem(n.Elems[i])
-				t = c.maybeWrapForUnion(dt, &n.Elems[i], t, s)
+				t = c.maybeCoerceToDyn(dt, &n.Elems[i], t, s)
 				if t != nil && !c.assignable(dt, t) {
 					c.errfCode(n.Elems[i].Pos(), "E034",
 						"array element of type %s does not implement %s, so it cannot be a `%s`",
@@ -13363,7 +13241,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if eu, ok := hint.(ast.EnumType); ok {
 			for i := range n.Elems {
 				et := checkElem(n.Elems[i])
-				et = c.maybeWrapForUnion(eu, &n.Elems[i], et, s)
+				et = c.maybeCoerceToDyn(eu, &n.Elems[i], et, s)
 				if et != nil && !c.assignable(eu, et) {
 					c.errfCode(n.Elems[i].Pos(), "E034", "array element: expected %s, got %s", eu, et)
 				}
@@ -14259,7 +14137,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.settleNumeric(n.Args[i], expected)
 					at = c.postSettleType(n.Args[i], at)
 				}
-				at = c.maybeWrapForUnion(expected, &n.Args[i], at, s)
+				at = c.maybeCoerceToDyn(expected, &n.Args[i], at, s)
 				if sends := c.sendFuncs[calleeName]; !calleeIsValue && i < len(sends) && sends[i] {
 					c.guardSendArg(n.Args[i], c.sendParamNames[calleeName][i], at, s)
 				}
@@ -14796,7 +14674,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if lt != nil {
 			c.settleNumeric(n.Value, lt)
 			rt = c.postSettleType(n.Value, rt)
-			rt = c.maybeWrapForUnion(lt, &n.Value, rt, s)
+			rt = c.maybeCoerceToDyn(lt, &n.Value, rt, s)
 			c.stampStructTypeArgs(n.Value, lt)
 			c.refineCallTypeArgsFromDest(n.Value, lt)
 		}
@@ -15108,7 +14986,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.lendArrayAsView(&n.Fields[i].Value, fieldExpected, vt, false)
 				vt = fieldExpected
 			}
-			vt = c.maybeWrapForUnion(expected, &n.Fields[i].Value, vt, s)
+			vt = c.maybeCoerceToDyn(expected, &n.Fields[i].Value, vt, s)
 			dynFieldOK := false
 			if _, ok := fieldExpected.(ast.DynTraitType); ok {
 				dynFieldOK = c.assignable(fieldExpected, vt)
@@ -15354,7 +15232,7 @@ func isRuntimeGenericStruct(name string) bool {
 
 // memberExpected is the type a struct literal of name takes from an expected
 // enum instance with a variant that wraps that struct: P[string] for
-// `P { ... }` where a U[string] is expected and `type U[T] = P[T] | Q`.
+// `P { ... }` where a U[string] is expected and `enum U[T] { P(P[T]), Q(Q) }`.
 func (c *checker) memberExpected(expected ast.Type, name string) ast.Type {
 	et, ok := expected.(ast.EnumType)
 	if !ok {
@@ -17473,28 +17351,6 @@ func isBareNumericLiteral(e ast.Expr) bool {
 		return x.Op == "-" && isBareNumericLiteral(x.Operand)
 	}
 	return false
-}
-
-// A union member uses its struct's qualified name. If the loader also saw
-// a declared enum variant with the same spelling, the scrutinee resolves it.
-func unionPatternName(ed *ast.EnumDecl, name string) string {
-	i := strings.Index(ed.Name, "__")
-	if i <= 0 || ed.SourceModule == "" {
-		return name
-	}
-	qualified := ed.Name[:i+2] + name
-	resolved := name
-	for _, v := range ed.Variants {
-		if v.Name == name {
-			return name
-		}
-		if v.Name == qualified && len(v.Payloads) == 1 {
-			if member, ok := v.Payloads[0].(ast.StructType); ok && member.Name == v.Name {
-				resolved = v.Name
-			}
-		}
-	}
-	return resolved
 }
 
 func (c *checker) checkVariantQualifier(p ast.Position, qualifier string, ed *ast.EnumDecl) bool {

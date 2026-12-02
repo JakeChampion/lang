@@ -1,0 +1,25 @@
+// spec: RH-68
+// A method lends its receiver to its result, so a handle that a method reads
+// out of a record borrows from the handle in the record. A use of the result
+// after the close is refused.
+struct Sink {
+  out: Writer,
+  n: i32,
+}
+
+function (self: Sink) writer(): Writer {
+  return self.out;
+}
+
+function keep(path: string): Result[void, IoError] {
+  let w: Writer = open_writer(path)?;
+  let s = Sink { out: w, n: 1 };
+  let a = s.writer();
+  w.close()?;
+  a.write("x")?;
+  return Ok(());
+}
+
+function main(): i32 {
+  return 0;
+}

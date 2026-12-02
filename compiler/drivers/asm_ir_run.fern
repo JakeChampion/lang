@@ -140,7 +140,6 @@ function with_siblings(mod: parser.Module, siblings: parser.Module[]): parser.Mo
       ...whole,
       funcs: util.append_all(whole.funcs, calls),
       structs: util.append_all(whole.structs, sm.structs),
-      aliases: util.append_all(whole.aliases, sm.aliases),
       enums: util.append_all(whole.enums, sm.enums),
       impls: util.append_all(whole.impls, sm.impls),
       trait_reqs: util.append_all(whole.trait_reqs, sm.trait_reqs),
