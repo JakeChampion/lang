@@ -795,20 +795,7 @@ pub function contains(haystack: string, needle: string): boolean {
 }
 
 pub function index_of_sub(haystack: string, needle: string): i32 {
-  let n = needle.len();
-  if (n == 0) {
-    return 0;
-  }
-  let last = haystack.len() - n;
-  let first = needle[0] as i32;
-  let i = __memchr(haystack, first, 0);
-  while (i >= 0 && i <= last) {
-    if (__mismatch(haystack, i, needle, 0, n) == n) {
-      return i;
-    }
-    i = __memchr(haystack, first, i + 1);
-  }
-  return -1;
+  return index_of_sub_from(haystack, needle, 0);
 }
 
 pub function index_of_sub_from(haystack: string, needle: string, from: i32): i32 {
