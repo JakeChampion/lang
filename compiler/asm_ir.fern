@@ -7614,7 +7614,8 @@ function ssa_cold_clobbers(cold: i32[], kernels: i32[]): i32[] {
 function ssa_inline_kernel(tag: i32): boolean {
   return tag == ir.K_ASCII_RUN || tag == ir.K_MEMCHR || tag == ir.K_MEMCHR_BYTES || tag == ir.K_RMEMCHR || tag == ir.K_RMEMCHR_BYTES
     || tag == ir.K_COUNT_BYTE || tag == ir.K_COUNT_BYTE_BYTES || tag == ir.K_COUNT_BELOW_U64 || tag == ir.K_STR_HASH
-    || tag == ir.K_BSD_SUM || tag == ir.K_BSD_SUM_BYTES || tag == ir.K_COUNT_RUNS || tag == ir.K_COUNT_RUNS_BYTES;
+    || tag == ir.K_BSD_SUM || tag == ir.K_BSD_SUM_BYTES || tag == ir.K_COUNT_RUNS || tag == ir.K_COUNT_RUNS_BYTES
+    || tag == ir.K_SCAN_SET || tag == ir.K_SCAN_SET_BYTES;
 }
 
 // For each position, the caller registers that an inline kernel there
