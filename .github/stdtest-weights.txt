@@ -271,6 +271,7 @@ mp3_input_smoke 94
 mp3_seek 99
 mp3_seek_smoke 95
 mp4 53
+mp4_960 54
 mp4_alac 265
 mp4_alac_boundary 10
 mp4_alac_reader 122

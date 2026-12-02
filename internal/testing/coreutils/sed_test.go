@@ -55,6 +55,9 @@ func sedCases(t *testing.T) []invocation {
 // backreference. It keeps only the paths to the first end node of the last
 // state: the node with no anchor before it, else the node of the first
 // anchor. Without a path that it keeps, the match from that start is lost.
+//
+// From the start of a group to the end of a backreference to it, glibc
+// does not take a ^ after a read newline.
 func sedReadNewlineCases() []invocation {
 	two := "ab\nc\n"
 	ba := "b\na\n"
@@ -78,6 +81,15 @@ func sedReadNewlineCases() []invocation {
 		{name: "first end node of \\B", args: []string{"-E", "N;N;s/(x)|$\\n\\B|\\n$/[&]/g"}, stdin: "\nb\n\n"},
 		{name: "backreference in an address", args: []string{"-E", "-n", "N;/(b)$\\n\\1/p;/(b)\\n\\1/p"}, stdin: "b\nb\n"},
 		{name: "backreference takes a shorter end", args: []string{"-E", "N;s/(b)$\\n\\1|b/[&]/"}, stdin: "b\nb\n"},
+		{name: "^ before a backreference", args: []string{"-E", "N;N;s/(.*){1,2}^\\1$/[&]/"}, stdin: "\n\n\nb\n"},
+		{name: "^ before a backreference, shorter match", args: []string{"-E", "N;N;s/(.*)^\\1/[&]/"}, stdin: "\n\n\n"},
+		{name: "^ between a group and its backreference", args: []string{"-E", "N;N;s/(\\n)^x\\1/[&]/"}, stdin: "\nx\n\n"},
+		{name: "^ at the start of a group", args: []string{"-E", "N;s/\\n^(x)\\1/[&]/"}, stdin: "\nxx\n"},
+		{name: "^ at the start of a later group", args: []string{"-E", "N;s/(y)\\n^(x)\\1/[&]/"}, stdin: "y\nxy\n"},
+		{name: "^ before the start of a group", args: []string{"-E", "N;s/\\n^x(y)\\1/[&]/"}, stdin: "\nxyy\n"},
+		{name: "^ after a backreference", args: []string{"-E", "N;N;s/(\\n)\\1^x/[&]/;s/(\\n)\\1(^x)/<&>/"}, stdin: "\n\nx\n"},
+		{name: "^ after a newline after a backreference", args: []string{"-E", "N;s/(x)\\1\\n^y/[&]/"}, stdin: "xx\ny\n"},
+		{name: "^ on a branch with no backreference", args: []string{"-E", "N;s/(.*)^(x|\\1)$/[&]/"}, stdin: "\nx\n"},
 		{name: "-z first search refuses $ before a newline", args: []string{"-z", "-E", "s/b$\\n/X/"}, stdin: ba},
 		{name: "-z later search takes $ before a newline", args: []string{"-z", "-E", "s/a|b$\\n/X/g"}, stdin: ba},
 		{name: "read newline then ^", args: []string{"-E", "N;s/\\n^/[&]/"}, stdin: two},
@@ -1457,5 +1469,7 @@ func sedBigCases() []invocation {
 		{name: "empty regex reuse over a big file", args: []string{"-n", "/^line 5/{s//LINE 5/;p}", "big"}, seedTree: sedBigTree},
 		{name: "groups over a big file", args: []string{"-E", "s/([a-z]+) ([0-9]+)/\\2 \\1/", "big"}, seedTree: sedBigTree},
 		{name: "unbuffered", args: []string{"-u", "-n", "1,3p", "big"}, seedTree: sedBigTree},
+		{name: "last line of a big file by groups", args: []string{":a;N;$!ba;s/\\(.*\\)\\n\\(.*\\)$/\\2/", "big"}, seedTree: sedBigTree},
+		{name: "no match of groups that read to the end", args: []string{":a;N;$!ba;s/\\(.*\\)\\n\\(.\\)$/\\2/", "big"}, seedTree: sedBigTree},
 	}
 }

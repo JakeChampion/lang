@@ -129,7 +129,7 @@ func TestWASMSelfReassignFieldBounded(t *testing.T) {
 	}
 }
 
-const unionThreadedParamSrc = `struct Leaf { v: i32[] }
+const enumThreadedParamSrc = `struct Leaf { v: i32[] }
 struct Wrap { operand: Ex, n: i32 }
 enum Ex { Leaf(Leaf), Wrap(Wrap) }
 
@@ -172,20 +172,20 @@ function main(): i32 {
     return __rc_underflow_count();
 }`
 
-func TestX86_64UnionThreadedParam(t *testing.T) {
-	if _, code := compileAndRunX86_64FreeOn(t, unionThreadedParamSrc); code != 0 {
-		t.Errorf("union threaded param: got %d, want 0 (100=corrupted payload, >0=over-release)", code)
+func TestX86_64EnumThreadedParam(t *testing.T) {
+	if _, code := compileAndRunX86_64FreeOn(t, enumThreadedParamSrc); code != 0 {
+		t.Errorf("enum threaded param: got %d, want 0 (100=corrupted payload, >0=over-release)", code)
 	}
 }
 
-func TestArm64UnionThreadedParam(t *testing.T) {
-	if _, code := compileAndRunArm64FreeOn(t, unionThreadedParamSrc); code != 0 {
-		t.Errorf("union threaded param: got %d, want 0 (100=corrupted payload, >0=over-release)", code)
+func TestArm64EnumThreadedParam(t *testing.T) {
+	if _, code := compileAndRunArm64FreeOn(t, enumThreadedParamSrc); code != 0 {
+		t.Errorf("enum threaded param: got %d, want 0 (100=corrupted payload, >0=over-release)", code)
 	}
 }
 
-func TestWASMUnionThreadedParam(t *testing.T) {
-	if got := runWasm(t, unionThreadedParamSrc); got != 0 {
-		t.Errorf("union threaded param: got %d, want 0 (100=corrupted payload, >0=over-release)", got)
+func TestWASMEnumThreadedParam(t *testing.T) {
+	if got := runWasm(t, enumThreadedParamSrc); got != 0 {
+		t.Errorf("enum threaded param: got %d, want 0 (100=corrupted payload, >0=over-release)", got)
 	}
 }

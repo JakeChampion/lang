@@ -27,11 +27,27 @@ function constant_block(sample: u8, cancelled: () => boolean): Result[f64[], Dct
   return Ok(output);
 }
 
+function repeats_row(samples: [u8], start: i32): boolean {
+  for x in 0..8 {
+    if (samples[start + x] != samples[start - 8 + x]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function horizontal(samples: [u8], cancelled: () => boolean): Result[f64[], DctError] {
   let rows: f64[] = [];
   for y in 0..8 {
     if (cancelled()) {
       return Err(DctError.Cancelled);
+    }
+    let start = y * 8;
+    if (y > 0 && repeats_row(samples, start)) {
+      for u in 0..8 {
+        rows = rows.append(rows[start - 8 + u]);
+      }
+      continue;
     }
     for u in 0..8 {
       let sum = 0.0;

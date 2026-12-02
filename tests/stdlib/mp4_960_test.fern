@@ -1,0 +1,95 @@
+import "std/audio/mp4";
+import "std/audio/mp4/cursor";
+import "std/audio/mp4/file";
+import "std/f32";
+import "std/test";
+import "aac_kernel_check" as ref;
+import "mp4_960_vectors";
+import "video_mp4_file_check" as memory;
+
+// Compare `actual` with the reference samples from sample `from`.
+function close(actual: [f32], expected: [u8], from: i32): boolean {
+  for i in 0..actual.len() {
+    let error = actual[i] - f32_from_bits(ref.word(expected, 4 * (from + i)));
+    if (!actual[i].is_finite() || error > 0.000001f32 || error < -0.000001f32) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Read the presentation from `target` to the end. Presentation frame p is reference frame `skip + p`.
+function drain(index: mp4.Index, bytes: [u8], expected: [u8], channels: i32, skip: i32, target: i64): Result[i64, string] {
+  let input = memory.memory([memory.Segment { at: 0i64, bytes: memory.copy(bytes) }], [], 0);
+  let state = match (cursor.create(index, 0, file.default_limits())) { Ok(value) => value, Err(e) => { return Err("cursor: " + e.message()); } };
+  state = match (state.seek(target)) { Ok(value) => value, Err(e) => { return Err("seek: " + e.message()); } };
+  let position = target;
+  let output: f32[] = [];
+  for _ in 0..10000 {
+    let (next, event) = match (state.step_into_with(output, input.seek, input.read)) { Ok(value) => value, Err(e) => { return Err("step: " + e.message()); } };
+    state = next;
+    match (event) {
+      cursor.BufferPending(value) => {
+        output = value;
+      },
+      cursor.BufferSamples(audio) => {
+        if (audio.position != position || audio.frames < 1 || audio.frames > 960) {
+          return Err("block position or size");
+        }
+        if (!close(audio.samples[0:audio.frames * channels], expected, (skip + position as i32) * channels)) {
+          return Err("block samples at " + position.to_string());
+        }
+        position += audio.frames as i64;
+        output = audio.samples;
+      },
+      cursor.BufferFinished(_) => {
+        return Ok(position);
+      }
+    }
+  }
+  return Err("cursor did not finish");
+}
+
+function movie(v: mp4_960_vectors.Vector, encoded: string, skip: i32, frames: i32): Result[void, string] {
+  let bytes = ref.unpack(encoded)?;
+  let expected = ref.unpack(v.pcm)?;
+  let whole = match (mp4.decode(bytes, mp4.default_limits())) { Ok(value) => value, Err(e) => { return Err("decode: " + e.message()); } };
+  if (whole.sample_rate != v.rate || whole.channels != v.channels || whole.frames != frames as i64 || !close(whole.samples, expected, skip * v.channels)) {
+    return Err("whole-file samples");
+  }
+  let index = match (mp4.inspect(bytes, mp4.default_limits())) { Ok(value) => value, Err(e) => { return Err("index: " + e.message()); } };
+  for target in [0i64, 1500i64] {
+    let end = match (drain(index, bytes, expected, v.channels, skip, target)) { Ok(value) => value, Err(message) => { return Err("from " + target.to_string() + ": " + message); } };
+    if (end != frames as i64) {
+      return Err("cursor length");
+    }
+  }
+  return Ok(());
+}
+
+function plain(): test.TestOutcome {
+  let count = 0;
+  for v in mp4_960_vectors.vectors() {
+    if let Err(message) = movie(v, v.plain, 0, v.frames) {
+      return test.fail(v.name + ": " + message);
+    }
+    count += 1;
+  }
+  return test.assert_eq(count, 3);
+}
+
+function trimmed(): test.TestOutcome {
+  for v in mp4_960_vectors.vectors() {
+    if let Err(message) = movie(v, v.trimmed, v.skip, v.frames - v.skip - v.drop) {
+      return test.fail(v.name + " trimmed: " + message);
+    }
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let runner = test.new("M4A tracks of 960-sample AAC-LC packets");
+  runner = runner.it("each packet, whole and through a seeking cursor, against FFmpeg", plain);
+  runner = runner.it("an edit that trims both ends, whole and through a seeking cursor", trimmed);
+  return runner.finish();
+}

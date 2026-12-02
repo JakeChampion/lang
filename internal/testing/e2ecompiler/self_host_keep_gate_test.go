@@ -28,7 +28,7 @@ struct STerm { kind_tag: i32, cond: i32, target: i32, t: i32, f: i32, value: i32
 struct SBlock { id: i32, insts: SInst[], term: STerm, preds: i32[] }
 struct SFunc { name: string, nparams: i32, nvals: i32, blocks: SBlock[], entry: i32, takes_env: boolean }
 function inst(k: i32, v: i32, args: i32[], imm: i32, name: string): SInst {
-  return SInst { op: 0, ir_kind: name.len(), kind_tag: k, result: v, args: args, imm: imm, str: name };
+  return SInst { ir_kind: name.len(), kind_tag: k, result: v, args: args, imm: imm, str: name };
 }
 function call(v: i32, a: i32, name: string): SInst {
   return inst(9, v, [a], 0, name);

@@ -45,3 +45,55 @@ pub function reference(vector: flac_lpc_vectors.Vector): test.TestOutcome {
   }
   return test.pass();
 }
+
+// Decode `encoded` frame by frame with `work` and compare each sample with `raw`.
+// The result is the frame count, or -1 at the first difference.
+function frames_with(encoded: [u8], raw: [u8], own work: flac.Workspace, own buffer: i32[]): (flac.Workspace, i32[], i32) {
+  let Ok(stream) = flac.inspect(encoded, pcm.default_limits()) else {
+    return (work, buffer, -1);
+  };
+  let at = stream.data_offset;
+  let sample = 0;
+  let frames = 0;
+  while (at < encoded.len()) {
+    let (kept, result) = flac.decode_frame_with(encoded, at, stream, buffer, work, pcm.default_limits());
+    work = kept;
+    let Ok(frame) = result else {
+      return (work, [], -1);
+    };
+    for i in 0..frame.frames * stream.format.channels {
+      if (frame.samples[i] != ref.word(raw, sample * 4)) {
+        return (work, [], -1);
+      }
+      sample += 1;
+    }
+    at += frame.bytes_read;
+    frames += 1;
+    buffer = frame.samples;
+  }
+  return (work, buffer, if (sample * 4 == raw.len()) { frames } else { -1 });
+}
+
+// One workspace decodes every vector two times. Each stream reads storage that
+// another stream left, with other channel counts, orders and block sizes.
+pub function shared_workspace(vectors: [flac_lpc_vectors.Vector]): test.TestOutcome {
+  let work = flac.workspace();
+  let buffer = pcm.zeros(65536);
+  for sweep in 0..2 {
+    for vector in vectors {
+      let Ok(raw) = ref.unpack(vector.pcm) else {
+        return test.fail("source reference");
+      };
+      let Ok(encoded) = ref.unpack(vector.encoded) else {
+        return test.fail("encoded reference");
+      };
+      let (kept, kept_buffer, frames) = frames_with(encoded, raw, work, buffer);
+      work = kept;
+      buffer = kept_buffer;
+      if (frames < 0) {
+        return test.fail("exact PCM through a shared workspace, sweep " + sweep.to_string() + ": " + vector.name);
+      }
+    }
+  }
+  return test.pass();
+}

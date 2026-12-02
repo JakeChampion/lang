@@ -1230,7 +1230,10 @@ function written_or_die(written: Result[io_buffered.BufWriter, IoError], status:
 pub struct Stdio { w: Writer, buf: u8[], cap: i32, alloc: boolean, err: Option[IoError] }
 
 pub function stdio_new(): Stdio {
-  let w = stdout();
+  return stdio_for(stdout());
+}
+
+pub function stdio_for(w: Writer): Stdio {
   let cap = bufsiz();
   match (w.stat()) {
     Ok(st) => {
