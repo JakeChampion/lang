@@ -1199,6 +1199,7 @@ func TestSelfHostExampleGitRemergeFilter(t *testing.T) {
 			g.git("config", "filter.accent.smudge", "sed 's/b/café/'")
 			g.git("config", "filter.accent.clean", "cat")
 			compare("*.txt text filter=accent working-tree-encoding=ASCII\n")
+			compare("*.txt text filter=accent working-tree-encoding=latin1\n")
 			g.git("config", "filter.accent.clean", "sed 's/café/b/'")
 			compare("*.txt text filter=accent working-tree-encoding=ASCII\n")
 			// A command that fails, and a command that is not there.
@@ -1269,7 +1270,7 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 				g.write("dos-eof.txt", "left\nb\nc\n\x1a")
 				g.write("printable.txt", "\b\t\x1b\fleft\nb\nc\n")
 			}, func() {
-				g.write("content.txt", "a\r\ncafé\r\nright\r\n")
+				g.write("content.txt", "a\r\ncafé €\r\nright\r\n")
 				g.write("ident.txt", "a\r\n$Id: right $\r\nright\r\n")
 				g.write("overlap.txt", "right $Id: one two $Id$ $Id: incomplete\n")
 				g.git("rm", "deleted.txt", "ident-deleted.txt", "text-deleted.txt")
@@ -1290,7 +1291,7 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
 				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
 			}
-			for _, attrs := range []string{"working-tree-encoding=UTF-8", "text working-tree-encoding=uTf8", "ident text working-tree-encoding=Utf-8", "text working-tree-encoding=", "working-tree-encoding=ASCII", "text ident working-tree-encoding=uS-aScIi", "text working-tree-encoding=ANSI_X3.4-1968", "working-tree-encoding=csASCII"} {
+			for _, attrs := range []string{"working-tree-encoding=UTF-8", "text working-tree-encoding=uTf8", "ident text working-tree-encoding=Utf-8", "text working-tree-encoding=", "working-tree-encoding=ASCII", "text ident working-tree-encoding=uS-aScIi", "text working-tree-encoding=ANSI_X3.4-1968", "working-tree-encoding=csASCII", "text working-tree-encoding=ISO-8859-1", "text ident working-tree-encoding=Latin1"} {
 				g.write(".git/info/attributes", "*.txt "+attrs+"\n")
 				gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", "mixed-1")
 			}

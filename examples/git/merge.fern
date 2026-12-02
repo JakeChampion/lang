@@ -1041,6 +1041,12 @@ function ascii_encoding(name: string): boolean {
     name == "iso646-us" || name == "us" || name == "ibm367" || name == "cp367" || name == "csascii";
 }
 
+function latin1_encoding(name: string): boolean {
+  return name == "iso-8859-1" || name == "iso8859-1" || name == "latin1" || name == "l1" ||
+    name == "iso-ir-100" || name == "iso_8859-1" || name == "iso_8859-1:1987" ||
+    name == "ibm819" || name == "cp819" || name == "csisolatin1";
+}
+
 function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion {
   let ident = false;
   for a in attrs {
@@ -1054,7 +1060,7 @@ function conversion_by(st: State, attrs: attr.Attrs[], path: string): Conversion
     let enc = attr.value_of(a, path, "working-tree-encoding");
     if (enc != attr.UNSPECIFIED && enc != attr.UNSET && enc != "") {
       let name = enc.to_ascii_lower();
-      if (name != "utf-8" && name != "utf8" && !ascii_encoding(name)) {
+      if (name != "utf-8" && name != "utf8" && !ascii_encoding(name) && !latin1_encoding(name)) {
         return Unsupported;
       }
     }
@@ -1238,14 +1244,38 @@ function with_crlf(bytes: u8[], how: i32): u8[] {
   return out;
 }
 
-// ASCII and UTF-8 encode ASCII bytes identically. If either conversion
-// encounters a high byte, Git reports that direction and keeps the input.
-function ascii_conversion(st: State, path: string, encoding: string, bytes: u8[], checkout: boolean): State {
-  if (encoding == "" || !bytes.any((b: u8): boolean => b >= 128u8)) {
-    return st;
+// Git keeps the original bytes on a conversion error, including any
+// prefix that was representable in the target encoding.
+function convert_encoding(st: State, path: string, encoding: string, bytes: u8[], checkout: boolean): (State, u8[]) {
+  let name = encoding.to_ascii_lower();
+  let latin1 = latin1_encoding(name);
+  if ((!latin1 && !ascii_encoding(name)) || !bytes.any((b: u8): boolean => b >= 128u8)) {
+    return (st, bytes);
+  }
+  if (latin1) {
+    let out: u8[] = [];
+    let i = 0;
+    while (i < bytes.len()) {
+      let b = bytes[i];
+      if (b < 128u8) {
+        out = out.append(b);
+      } else if (!checkout) {
+        out = out.append(192u8 | (b >> 6)).append(128u8 | (b & 63u8));
+      } else {
+        if ((b != 194u8 && b != 195u8) || i + 1 >= bytes.len() || (bytes[i + 1] & 192u8) != 128u8) {
+          break;
+        }
+        i += 1;
+        out = out.append(((b & 3u8) << 6) | (bytes[i] & 63u8));
+      }
+      i += 1;
+    }
+    if (i == bytes.len()) {
+      return (st, out);
+    }
   }
   let direction = if (checkout) { "UTF-8 to " + encoding } else { encoding + " to UTF-8" };
-  return State { ...st, warnings: st.warnings.append("error: failed to encode '" + path + "' from " + direction + "\n") };
+  return (State { ...st, warnings: st.warnings.append("error: failed to encode '" + path + "' from " + direction + "\n") }, bytes);
 }
 
 // The bytes of a blob after `renormalize_buffer` of git: the conversion to
@@ -1255,12 +1285,12 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
   let (st, attrs) = attrs_of(st_in, true);
   let bytes = worktree_ident(input, how, oid);
   let encoding = if (attrs.len() != 0) { attr.value_of(attrs[0], path, "working-tree-encoding") } else { "" };
-  let lower = encoding.to_ascii_lower();
-  let ascii = if (ascii_encoding(lower)) { encoding } else { "" };
-  let checkout = ascii_conversion(st, path, ascii, bytes, true);
+  let (checkout, worktree) = convert_encoding(st, path, encoding, bytes, true);
   let Some(found) = filter_of(st.o, attrs, path) else {
-    return (ascii_conversion(checkout, path, ascii, bytes, false), git_form(bytes, how));
+    let (checkin, blob) = convert_encoding(checkout, path, encoding, worktree, false);
+    return (checkin, git_form(blob, how));
   };
+  bytes = worktree;
   let (name, f) = found;
   if (f.smudge.is_some() || f.process.is_some()) {
     bytes = with_crlf(bytes, worktree_crlf(st.o, attrs, path));
@@ -1273,7 +1303,8 @@ function renormalized(st_in: State, path: string, input: u8[], how: Conversion, 
   if (st2.fatal.len() > 0 || !ok2 && f.required) {
     return (State { ...st2, fatal: if (st2.fatal.len() > 0) { st2.fatal } else { path + ": clean filter '" + name + "' failed" } }, []);
   }
-  return (ascii_conversion(st2, path, ascii, cleaned, false), git_form(cleaned, how));
+  let (checkin, blob) = convert_encoding(st2, path, encoding, cleaned, false);
+  return (checkin, git_form(blob, how));
 }
 
 // The bytes from the command `command` of a filter driver with the input
