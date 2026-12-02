@@ -1,7 +1,8 @@
 # AAC inverse transforms and overlap
 
-This module performs the 128-point and 1024-point inverse transforms used by AAC-LC.
-It uses an in-place complex FFT and generated binary32 coefficients.
+This module performs the inverse transforms used by AAC-LC: 1024 and 128 points for a 1024-sample frame, 960 and 120 points for a 960-sample frame.
+It uses a complex FFT and generated binary32 coefficients.
+The FFT of a 960-sample frame is a 15-point DFT for each block, then radix-2 stages.
 Sine and Kaiser-Bessel windows support all four AAC window sequences.
 
 The caller supplies spectral input, channel delay storage, and reusable scratch and PCM arrays.
@@ -21,7 +22,7 @@ import "std/audio/pcm" as audio;
 import "std/f32";
 import "std/f64";
 
-pub struct Scratch { fft: f32[], time: f32[], short: f32[] }
+pub struct Scratch { fft: f32[], time: f32[], short: f32[], gather: f32[] }
 
 pub struct Work { delay: f32[], scratch: Scratch, pcm: f32[] }
 
@@ -34,7 +35,7 @@ pub function zeros(count: i32): f32[] {
 }
 
 pub function create(): Scratch {
-  return Scratch { fft: zeros(1024), time: zeros(2048), short: zeros(1152) };
+  return Scratch { fft: zeros(1024), time: zeros(2048), short: zeros(1152), gather: zeros(960) };
 }
 
 function reorder(own values: f32[], n: i32): f32[] {
@@ -58,9 +59,9 @@ function reorder(own values: f32[], n: i32): f32[] {
   return values;
 }
 
-function butterfly(own values: f32[], left: i32, right: i32, twiddle: i32): f32[] {
-  let wr = tables.FFT[2 * twiddle];
-  let wi = tables.FFT[2 * twiddle + 1];
+function butterfly(own values: f32[], left: i32, right: i32, roots: [f32], twiddle: i32): f32[] {
+  let wr = roots[2 * twiddle];
+  let wi = roots[2 * twiddle + 1];
   let re = values[right] * wr - values[right + 1] * wi;
   let im = values[right] * wi + values[right + 1] * wr;
   let ar = values[left];
@@ -71,16 +72,15 @@ function butterfly(own values: f32[], left: i32, right: i32, twiddle: i32): f32[
   return values.with(right + 1, ai - im);
 }
 
-function fft(own values: f32[], n: i32): f32[] {
-  values = reorder(values, n);
-  let width = 2;
+function stages(own values: f32[], n: i32, first: i32, roots: [f32], period: i32): f32[] {
+  let width = 2 * first;
   while (width <= n) {
     let half = width / 2;
-    let stride = 512 / width;
+    let stride = period / width;
     let base = 0;
     while (base < n) {
       for i in 0..half {
-        values = butterfly(values, 2 * (base + i), 2 * (base + i + half), i * stride);
+        values = butterfly(values, 2 * (base + i), 2 * (base + i + half), roots, i * stride);
       }
       base += width;
     }
@@ -89,8 +89,51 @@ function fft(own values: f32[], n: i32): f32[] {
   return values;
 }
 
+function reversed(value: i32, count: i32): i32 {
+  let result = 0;
+  let bit = 1;
+  while (bit < count) {
+    result = result << 1 | (if ((value & bit) != 0) { 1 } else { 0 });
+    bit <<= 1;
+  }
+  return result;
+}
+
+// Block b holds the 15-point DFT of the inputs b' + blocks * j, with b' the bit reverse of b.
+function dft15(input: [f32], n: i32, own values: f32[]): f32[] {
+  let blocks = n / 15;
+  for b in 0..blocks {
+    let from = reversed(b, blocks);
+    for k in 0..15 {
+      let re = 0.0f32;
+      let im = 0.0f32;
+      for j in 0..15 {
+        let root = 32 * (j * k % 15);
+        let xr = input[2 * (from + blocks * j)];
+        let xi = input[2 * (from + blocks * j) + 1];
+        re += xr * tables.FFT_480[2 * root] - xi * tables.FFT_480[2 * root + 1];
+        im += xr * tables.FFT_480[2 * root + 1] + xi * tables.FFT_480[2 * root];
+      }
+      values = values.with(2 * (15 * b + k), re).with(2 * (15 * b + k) + 1, im);
+    }
+  }
+  return values;
+}
+
+function fft(own values: f32[], n: i32): f32[] {
+  return stages(reorder(values, n), n, 1, tables.FFT, 512);
+}
+
+function fft15(input: [f32], own values: f32[], n: i32): f32[] {
+  return stages(dft15(input, n, values), n, 15, tables.FFT_480, 480);
+}
+
+function mdct_twiddles(n: i32): f32[] {
+  return if (n == 1024) { tables.MDCT_LONG } else if (n == 128) { tables.MDCT_SHORT } else if (n == 960) { tables.MDCT_960 } else { tables.MDCT_120 };
+}
+
 function prepare(input: [f32], at: i32, n: i32, own values: f32[]): f32[] {
-  let twiddle = if (n == 1024) { tables.MDCT_LONG } else { tables.MDCT_SHORT };
+  let twiddle = mdct_twiddles(n);
   for i in 0..n / 2 {
     let even = input[at + 2 * i];
     let odd = -input[at + n - 1 - 2 * i];
@@ -103,7 +146,7 @@ function prepare(input: [f32], at: i32, n: i32, own values: f32[]): f32[] {
 }
 
 function expand(values: [f32], n: i32, own output: f32[], at: i32): f32[] {
-  let twiddle = if (n == 1024) { tables.MDCT_LONG } else { tables.MDCT_SHORT };
+  let twiddle = mdct_twiddles(n);
   let half = n / 2;
   let quarter = n / 4;
   for k in 0..half {
@@ -130,102 +173,126 @@ function expand(values: [f32], n: i32, own output: f32[], at: i32): f32[] {
 }
 
 pub function imdct(input: [f32], at: i32, n: i32, own scratch: Scratch, out_at: i32): Result[Scratch, audio.AudioError] {
-  if (n != 128 && n != 1024 || at < 0 || at > input.len() || n > input.len() - at) {
+  if (n != 128 && n != 1024 && n != 120 && n != 960 || at < 0 || at > input.len() || n > input.len() - at) {
     return Err(audio.Header);
   }
-  if (scratch.fft.len() < n || out_at < 0 || out_at > scratch.time.len() || 2 * n > scratch.time.len() - out_at) {
+  let mixed = n == 120 || n == 960;
+  if (scratch.fft.len() < n || mixed && scratch.gather.len() < n || out_at < 0 || out_at > scratch.time.len() || 2 * n > scratch.time.len() - out_at) {
     return Err(audio.Buffer);
   }
-  let Scratch { fft: values, time, short } = scratch;
+  let Scratch { fft: values, time, short, gather } = scratch;
+  if (mixed) {
+    let prepared = prepare(input, at, n, gather);
+    let transformed = fft15(prepared, values, n / 2);
+    let output = expand(transformed, n, time, out_at);
+    return Ok(Scratch { fft: transformed, time: output, short: short, gather: prepared });
+  }
   let transformed = fft(prepare(input, at, n, values), n / 2);
   let output = expand(transformed, n, time, out_at);
-  return Ok(Scratch { fft: transformed, time: output, short: short });
+  return Ok(Scratch { fft: transformed, time: output, short: short, gather: gather });
 }
 
-function short_overlap(own scratch: Scratch, shape: i32, previous: i32): Scratch {
-  let window = if (shape == 0) { tables.SINE_SHORT } else { tables.KBD_SHORT };
-  let first = if (previous == 0) { tables.SINE_SHORT } else { tables.KBD_SHORT };
+function long_window(frame: i32, shape: i32): f32[] {
+  if (frame == 960) {
+    return if (shape == 0) { tables.SINE_960 } else { tables.KBD_960 };
+  }
+  return if (shape == 0) { tables.SINE_LONG } else { tables.KBD_LONG };
+}
+
+function short_window(frame: i32, shape: i32): f32[] {
+  if (frame == 960) {
+    return if (shape == 0) { tables.SINE_120 } else { tables.KBD_120 };
+  }
+  return if (shape == 0) { tables.SINE_SHORT } else { tables.KBD_SHORT };
+}
+
+function short_overlap(own scratch: Scratch, frame: i32, shape: i32, previous: i32): Scratch {
+  let size = frame / 8;
+  let window = short_window(frame, shape);
+  let first = short_window(frame, previous);
   let output = scratch.short;
   for i in 0..output.len() {
     output = output.with(i, 0.0f32);
   }
   for w in 0..8 {
-    for i in 0..128 {
+    for i in 0..size {
       let coefficient = if (w == 0) { first[i] } else { window[i] };
-      output = output.with(w * 128 + i, output[w * 128 + i] + scratch.time[w * 256 + i] * coefficient);
-      output = output.with(w * 128 + i + 128, scratch.time[w * 256 + i + 128] * window[127 - i]);
+      output = output.with(w * size + i, output[w * size + i] + scratch.time[2 * w * size + i] * coefficient);
+      output = output.with(w * size + i + size, scratch.time[2 * w * size + i + size] * window[size - 1 - i]);
     }
   }
   return Scratch { ...scratch, short: output };
 }
 
-function new_sample(scratch: Scratch, at: i32, sequence: i32, previous: i32): f32 {
+// The short windows of a frame of n samples start at (n - n / 8) / 2: 448 for 1024 and 420 for 960.
+function new_sample(scratch: Scratch, at: i32, frame: i32, sequence: i32, previous: i32): f32 {
+  let start = (frame - frame / 8) / 2;
   if (sequence == 2) {
-    return if (at < 448) { 0.0f32 } else { scratch.short[at - 448] };
+    return if (at < start) { 0.0f32 } else { scratch.short[at - start] };
   }
   if (sequence == 3) {
-    if (at < 448) {
+    if (at < start) {
       return 0.0f32;
     }
-    if (at >= 576) {
+    if (at >= start + frame / 8) {
       return scratch.time[at];
     }
-    let window = if (previous == 0) { tables.SINE_SHORT } else { tables.KBD_SHORT };
-    return scratch.time[at] * window[at - 448];
+    return scratch.time[at] * short_window(frame, previous)[at - start];
   }
-  let window = if (previous == 0) { tables.SINE_LONG } else { tables.KBD_LONG };
-  return scratch.time[at] * window[at];
+  return scratch.time[at] * long_window(frame, previous)[at];
 }
 
-function delayed_sample(scratch: Scratch, at: i32, sequence: i32, shape: i32): f32 {
+function delayed_sample(scratch: Scratch, at: i32, frame: i32, sequence: i32, shape: i32): f32 {
+  let start = (frame - frame / 8) / 2;
+  let end = start + frame / 8;
   if (sequence == 2) {
-    return if (at < 576) { scratch.short[at + 576] } else { 0.0f32 };
+    return if (at < end) { scratch.short[at + end] } else { 0.0f32 };
   }
   if (sequence == 1) {
-    if (at < 448) {
-      return scratch.time[at + 1024];
+    if (at < start) {
+      return scratch.time[at + frame];
     }
-    if (at >= 576) {
+    if (at >= end) {
       return 0.0f32;
     }
-    let window = if (shape == 0) { tables.SINE_SHORT } else { tables.KBD_SHORT };
-    return scratch.time[at + 1024] * window[575 - at];
+    return scratch.time[at + frame] * short_window(frame, shape)[end - 1 - at];
   }
-  let window = if (shape == 0) { tables.SINE_LONG } else { tables.KBD_LONG };
-  return scratch.time[at + 1024] * window[1023 - at];
+  return scratch.time[at + frame] * long_window(frame, shape)[frame - 1 - at];
 }
 
-function overlap(own work: Work, channel: i32, channels: i32, out_at: i32, sequence: i32, shape: i32, previous: i32): Result[Work, audio.AudioError] {
+function overlap(own work: Work, frame: i32, channel: i32, channels: i32, out_at: i32, sequence: i32, shape: i32, previous: i32): Result[Work, audio.AudioError] {
   let Work { delay, scratch, pcm } = work;
-  for i in 0..1024 {
-    let value = delay[channel * 1024 + i] + new_sample(scratch, i, sequence, previous);
+  for i in 0..frame {
+    let value = delay[channel * 1024 + i] + new_sample(scratch, i, frame, sequence, previous);
     if (!value.is_finite()) {
       return Err(audio.Sample);
     }
     pcm = pcm.with(out_at + i * channels + channel, value);
-    delay = delay.with(channel * 1024 + i, delayed_sample(scratch, i, sequence, shape));
+    delay = delay.with(channel * 1024 + i, delayed_sample(scratch, i, frame, sequence, shape));
   }
   return Ok(Work { delay: delay, scratch: scratch, pcm: pcm });
 }
 
 // Validate caller storage before the long or eight-short transform path.
+// A channel keeps 1024 delay samples for either frame length.
 // fern-lint: allow cyclomatic-complexity
-pub function synth(input: [f32], own work: Work, channel: i32, channels: i32, out_at: i32, sequence: i32, shape: i32, previous: i32): Result[Work, audio.AudioError] {
-  if (channel < 0 || channel >= channels || channels < 1 || channels > 8 || sequence < 0 || sequence > 3 || shape < 0 || shape > 1 || previous < 0 || previous > 1) {
+pub function synth(input: [f32], own work: Work, frame: i32, channel: i32, channels: i32, out_at: i32, sequence: i32, shape: i32, previous: i32): Result[Work, audio.AudioError] {
+  if (frame != 1024 && frame != 960 || channel < 0 || channel >= channels || channels < 1 || channels > 8 || sequence < 0 || sequence > 3 || shape < 0 || shape > 1 || previous < 0 || previous > 1) {
     return Err(audio.Header);
   }
-  if (input.len() < 1024 || work.delay.len() < channels * 1024 || out_at < 0 || out_at > work.pcm.len() || channels * 1024 > work.pcm.len() - out_at) {
+  if (input.len() < frame || work.delay.len() < channels * 1024 || out_at < 0 || out_at > work.pcm.len() || channels * frame > work.pcm.len() - out_at) {
     return Err(audio.Buffer);
   }
   let Work { delay, scratch, pcm } = work;
   if (sequence == 2) {
+    let size = frame / 8;
     for w in 0..8 {
-      scratch = imdct(input, w * 128, 128, scratch, w * 256)?;
+      scratch = imdct(input, w * size, size, scratch, 2 * w * size)?;
     }
-    scratch = short_overlap(scratch, shape, previous);
+    scratch = short_overlap(scratch, frame, shape, previous);
   } else {
-    scratch = imdct(input, 0, 1024, scratch, 0)?;
+    scratch = imdct(input, 0, frame, scratch, 0)?;
   }
-  return overlap(Work { delay: delay, scratch: scratch, pcm: pcm }, channel, channels, out_at, sequence, shape, previous);
+  return overlap(Work { delay: delay, scratch: scratch, pcm: pcm }, frame, channel, channels, out_at, sequence, shape, previous);
 }
 ```

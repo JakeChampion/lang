@@ -1,8 +1,9 @@
 # AAC configuration and ADTS headers
 
 This module reads MPEG-4 AudioSpecificConfig and ADTS frame boundaries.
-It identifies AAC-LC with 1024 samples per raw data block and declared channel layouts.
-Unsupported profiles and frame lengths return an explicit error.
+It identifies AAC-LC with 1024 or 960 samples per raw data block and declared channel layouts.
+The `frameLengthFlag` of an AudioSpecificConfig selects 960 samples. An ADTS frame always holds 1024 samples per block.
+Unsupported profiles return an explicit error.
 
 Channel configuration 0 takes its layout from a program configuration element.
 The AudioSpecificConfig holds that element after its three flags.
@@ -26,6 +27,7 @@ This module is available under MPL-2.0. See `licenses/aac/NOTICE.txt`.
 // See licenses/aac/MPL-2.0.txt or https://mozilla.org/MPL/2.0/.
 
 import "std/audio/aac/bits";
+import "std/audio/aac/tables";
 import "std/audio/pcm";
 import "core/cmp";
 
@@ -127,10 +129,13 @@ function unplaced(object_type: i32, rate: i32): Result[Config, pcm.AudioError] {
 
 // Check that each field of a configuration agrees with its channel configuration or its layout.
 pub function canonical(c: Config): Result[Config, pcm.AudioError] {
-  if (c.channel_config == 0) {
-    return programmed(c.object_type, c.sample_rate, c.layout);
+  if (c.frame_size != 1024 && c.frame_size != 960) {
+    return Err(pcm.Header);
   }
-  return create(c.object_type, c.sample_rate, c.channel_config);
+  if (c.channel_config == 0) {
+    return Ok(Config { ...programmed(c.object_type, c.sample_rate, c.layout)?, frame_size: c.frame_size });
+  }
+  return Ok(Config { ...create(c.object_type, c.sample_rate, c.channel_config)?, frame_size: c.frame_size });
 }
 
 // An ADTS frame of configuration 0 with no program configuration continues the current layout.
@@ -187,6 +192,10 @@ pub function program(input: [u8], at: bits.Reader): Result[(bits.Reader, i32[]),
   let aligned = bits.align(input, bits.skip(input, reader, 4 * counts[4] + 5 * counts[5])?)?;
   let (b1, comment) = bits.read(input, aligned, 8)?;
   return Ok((bits.skip(input, b1, 8 * (comment as i32))?, found));
+}
+
+pub function grid(c: Config): tables.Grid {
+  return tables.Grid { rate: c.rate_index, frame: c.frame_size };
 }
 
 function frequency(input: [u8], reader: bits.Reader): Result[(bits.Reader, i32), pcm.AudioError] {
@@ -275,14 +284,15 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Config, pcm.AudioE
   let (b4, short) = bits.read(input, b3, 1)?;
   let (b5, core) = bits.read(input, b4, 1)?;
   let (b6, extension) = bits.read(input, b5, 1)?;
-  if (short != 0u32 || core != 0u32 || extension != 0u32) {
+  if (core != 0u32 || extension != 0u32) {
     return Err(pcm.Unsupported);
   }
+  let frame = if (short != 0u32) { 960 } else { 1024 };
   if let Some(fixed) = config {
-    return sync_extension(input, b6, fixed);
+    return sync_extension(input, b6, Config { ...fixed, frame_size: frame });
   }
   let (b7, layout) = program(input, b6)?;
-  return sync_extension(input, b7, programmed(profile, rate, layout)?);
+  return sync_extension(input, b7, Config { ...programmed(profile, rate, layout)?, frame_size: frame });
 }
 
 // Validate transport lengths and channel fields before returning the frame boundary.
