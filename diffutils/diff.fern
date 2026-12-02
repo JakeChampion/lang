@@ -807,7 +807,7 @@ function finish_options(cfg: Cfg): Cfg {
 // waits for 'pr', and `queue` the output that waits for the end. When
 // `capture` is set, the output stays in the buffer for diff3. `stopped` is
 // set after a read error, which ends the run.
-struct Run { cfg: Cfg, widths: locale.Widths, out: usize, zone: tz.Zone, time_format: string, colors: boolean, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[boolean], queue: usize, capture: boolean, stopped: Cell[boolean] }
+struct Run { cfg: Cfg, widths: locale.Widths, printable: locale.Class, out: usize, zone: tz.Zone, time_format: string, colors: boolean, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[boolean], queue: usize, capture: boolean, stopped: Cell[boolean] }
 
 function flush_out(run: Run): void {
   if (buf_len(run.out) == 0 || run.paging.get() || run.capture) {
@@ -3328,7 +3328,11 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
     if (c >= 128 && wide) {
       let (cp, size) = bre.utf8_decode(t.buf, k);
       if (cp >= 0) {
-        in_pos += locale.width(run.widths, cp) as i64;
+        // Darwin diffutils gives a nonprinting character no columns, but
+        // still copies its bytes when the column fits.
+        if (target_os() != "darwin" || locale.member(run.printable, cp)) {
+          in_pos += locale.width(run.widths, cp) as i64;
+        }
         if (in_pos <= bound) {
           buf_push_bytes_range(side_stream(run), t.buf, k, k + size);
           out_pos = in_pos;
@@ -3814,9 +3818,10 @@ function run_with(argv: string[], capture: boolean): (i32, u8[]) {
   }
   let palette: Cell[string[]] = cell_new([]);
   let widths = if (cfg.style == STYLE_SDIFF) { locale.widths() } else { locale.no_widths() };
+  let printable = if (target_os() == "darwin" && locale.widths_loaded(widths)) { locale.prints() } else { locale.no_class() };
   // The context format keeps the time of ctime in a locale that is not hard.
   let time_format = if (cfg.style == STYLE_CONTEXT && !locale.hard("LC_TIME")) { "%a %b %e %T %Y" } else { "%Y-%m-%d %H:%M:%S.%N %z" };
-  let run = Run { cfg: cfg, widths: widths, out: buf_new(2 * OUT_CHUNK), zone: tz.local_zone(), time_format: time_format, colors: colors_on(cfg), palette: palette, context: cell_new(C_RESET), pager: cell_new(""), paging: cell_new(false), queue: buf_new(256), capture: capture, stopped: cell_new(false) };
+  let run = Run { cfg: cfg, widths: widths, printable: printable, out: buf_new(2 * OUT_CHUNK), zone: tz.local_zone(), time_format: time_format, colors: colors_on(cfg), palette: palette, context: cell_new(C_RESET), pager: cell_new(""), paging: cell_new(false), queue: buf_new(256), capture: capture, stopped: cell_new(false) };
   let status = compare_operands(run, ops);
   let queued = buf_take_bytes(run.queue);
   buf_push_bytes_range(run.out, queued, 0, queued.len());
