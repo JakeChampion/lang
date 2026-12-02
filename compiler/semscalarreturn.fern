@@ -784,6 +784,53 @@ pub function fresh_fields(f: ssasem.Func, t: typeinfo.Type, values: i32[]): bool
   return out;
 }
 
+// The payloads of a selected variant after a call has been rebuilt as a
+// join of variant constructions. Other variants do not reach this read.
+function selected_payloads(defs: ssa.SInst[], read: ssa.SInst): i32[] {
+  let out: i32[] = [];
+  if (read.kind_tag != ssasem.variant_get() || read.args.len() != 1) {
+    return out;
+  }
+  for v in phi_sources(defs, read.args[0]) {
+    let arm = ssa.copy_source(defs, v);
+    if (arm.kind_tag != ssasem.variant_new()) {
+      return [];
+    }
+    if (arm.str == read.str && arm.args.len() == 1) {
+      out = out.append(arm.args[0]);
+    }
+  }
+  return out;
+}
+
+// A tuple projection can forward a record of an already split enum area.
+function fresh_record(defs: ssa.SInst[], element: ssa.SInst): boolean {
+  if (element.kind_tag == ssasem.zero()) {
+    return true;
+  }
+  if (element.kind_tag == ssasem.record_new()) {
+    return ssasem.update_base(element) < 0;
+  }
+  if (element.kind_tag != ssasem.tuple_get() || element.args.len() != 1 || element.imm < 0) {
+    return false;
+  }
+  let payloads = selected_payloads(defs, ssa.copy_source(defs, element.args[0]));
+  if (payloads.len() == 0) {
+    return false;
+  }
+  for v in payloads {
+    let tuple = ssa.copy_source(defs, v);
+    if (tuple.kind_tag != ssasem.tuple_new() || element.imm >= tuple.args.len()) {
+      return false;
+    }
+    let record = ssa.copy_source(defs, tuple.args[element.imm]);
+    if (record.kind_tag != ssasem.record_new() || ssasem.update_base(record) >= 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function fresh_field(defs: ssa.SInst[], v: i32, j: i32): boolean {
   let sources = phi_sources(defs, v);
   if (sources.len() == 0) {
@@ -801,7 +848,7 @@ function fresh_field(defs: ssa.SInst[], v: i32, j: i32): boolean {
     // A zero fills a phi on a path where the value is not used.
     for y in elements {
       let e = ssa.copy_source(defs, y);
-      if (e.kind_tag != ssasem.zero() && (e.kind_tag != ssasem.record_new() || ssasem.update_base(e) >= 0)) {
+      if (!fresh_record(defs, e)) {
         return false;
       }
     }
@@ -812,7 +859,13 @@ function fresh_field(defs: ssa.SInst[], v: i32, j: i32): boolean {
 // The values that reach `v` through phis, with each phi visited once, so a
 // value that a loop carries gives the values that enter the loop and those of
 // its body. Empty when a value is out of range.
-function phi_sources(defs: ssa.SInst[], v: i32): i32[] {
+pub function phi_sources(defs: ssa.SInst[], v: i32): i32[] {
+  if (v < 0 || v >= defs.len()) {
+    return [];
+  }
+  if (ssa.copy_source(defs, v).kind_tag != ssa.PHI) {
+    return [v];
+  }
   let seen = __alloc_bool(defs.len());
   let wave: i32[] = [v];
   let out: i32[] = [];
@@ -1461,14 +1514,15 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
       map = map.append(v + extra);
     }
   }
-  // A phi that takes the parameter takes the record built again from its parts.
+  // A phi or returned tuple that takes the parameter needs the original
+  // record rebuilt from its scalar parameters.
   let rebuilt = f.graph.nvals + extra;
   let joined = joins_value(f.graph, p);
   let blocks: ssa.SBlock[] = [];
   for b in f.graph.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      if (ins.args.len() == 1 && ins.args[0] == p && ins.kind_tag != ssa.COPY && ins.kind_tag != ssa.PHI && ins.kind_tag != ssasem.call()) {
+      if (ins.args.len() == 1 && ins.args[0] == p && ins.kind_tag != ssa.COPY && ins.kind_tag != ssa.PHI && ins.kind_tag != ssasem.tuple_new() && ins.kind_tag != ssasem.call()) {
         insts = insts.append(read_of_parts(ins, moved(map, ins.result), consecutive(p, types.len()), payload));
         continue;
       }
@@ -1479,7 +1533,7 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
         continue;
       }
       let moved_ins = moved_inst(ins, map, p, extra);
-      if (ins.kind_tag == ssa.PHI && util.has_i32(ins.args, p)) {
+      if ((ins.kind_tag == ssa.PHI || ins.kind_tag == ssasem.tuple_new()) && util.has_i32(ins.args, p)) {
         let args: i32[] = [];
         for a in ins.args {
           if (a == p) {
@@ -1525,7 +1579,7 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
 function joins_value(g: ssa.SFunc, v: i32): boolean {
   for b in g.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssa.PHI && util.has_i32(ins.args, v)) {
+      if ((ins.kind_tag == ssa.PHI || ins.kind_tag == ssasem.tuple_new()) && util.has_i32(ins.args, v)) {
         return true;
       }
     }

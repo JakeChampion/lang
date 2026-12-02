@@ -264,14 +264,15 @@ func TestWasmSanitizeReportsFreedBlocks(t *testing.T) {
 	}
 }
 
-// A write into a released block. The churn of 72 MiB passes the default
+// A write into a released block by a __memset, which has no check at the
+// store. The churn of 72 MiB passes the default
 // budget of the quarantine, so its eviction finds the write before the
 // program prints. Offset 0 is the count word, and offset 40 is the payload.
 const sanWasmEvictWriteSrc = `function main(): i32 {
   unsafe {
     let keep: usize = __alloc(64);
     __free(keep, 64);
-    __store_u8(keep + OFFSET, 7);
+    __memset(keep + OFFSET, 7, 1);
     let i: i32 = 0;
     while (i < 1100) {
       let p: usize = __alloc(65536);
@@ -284,12 +285,25 @@ const sanWasmEvictWriteSrc = `function main(): i32 {
 }`
 
 // A write into a released block with no release after it: the block is
-// still in the quarantine when the program exits.
+// still in the quarantine when the program exits. The write is a __memset,
+// which has no check at the store.
 const sanWasmExitWriteSrc = `function main(): i32 {
   unsafe {
     let p: usize = __alloc(64);
     __free(p, 64);
-    __store_u8(p + 40, 7);
+    __memset(p + 40, 7, 1);
+  }
+  print("survived");
+  return 0;
+}`
+
+// A store through a dangling pointer, spelled STORE. A report at the store
+// comes before the print, and a report at exit comes after it.
+const sanWasmPayloadStoreSrc = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    __free(p, 64);
+    STORE;
   }
   print("survived");
   return 0;
@@ -612,6 +626,34 @@ func TestWasmSanitizeReportsReadAfterFree(t *testing.T) {
 		if code != 0 || strings.TrimSpace(stdout) != "280000" || strings.Contains(stderr, "fern-sanitizer") {
 			t.Errorf("%v, reads of blocks used again: exit=%d, want a clean run that prints 280000\nstdout: %s\nstderr: %s", flags, code, stdout, stderr)
 		}
+	}
+}
+
+// A raw store to a block in the quarantine reports at the store, as on x86-64
+// and arm64. Each width of store, the first word of the block and an index
+// that is not a constant are checked. The read test's reuse case stores into
+// blocks that were evicted and given out again, and it stays clean.
+func TestWasmSanitizeReportsStoreAfterFree(t *testing.T) {
+	const report = "fern-sanitizer: write-after-free (a quarantined block was written)"
+	stores := map[string]string{
+		"u8":     "__store_u8(p + 40, 7)",
+		"i32":    "__store_i32(p + 40, 7)",
+		"i64":    "__store_i64(p + 40, 7)",
+		"ptr":    "__store_ptr(p + 40, p)",
+		"word-0": "__store_i64(p, 7)",
+		"index":  "__store_u8(p + ((p & 1) + 40), 7)",
+	}
+	for name, store := range stores {
+		src := strings.Replace(sanWasmPayloadStoreSrc, "STORE", store, 1)
+		stdout, stderr, code := runSanitizeWasmFlags(t, src, "-sanitize")
+		if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, report) || stdout != "" {
+			t.Errorf("%s: exit=%d, want %d with the report and no output\nstdout: %s\nstderr: %s", name, code, e2eharness.ExitSanitizer, stdout, stderr)
+		}
+	}
+	src := strings.Replace(sanWasmPayloadStoreSrc, "STORE", stores["u8"], 1)
+	stdout, stderr, code := runSanitizeWasmFlags(t, src)
+	if code != 0 || strings.TrimSpace(stdout) != "survived" {
+		t.Errorf("release build: exit=%d, printed %q\nstderr: %s", code, stdout, stderr)
 	}
 }
 

@@ -23,6 +23,10 @@ A block of at most 512 KiB takes a class rounded by `__fern_capw`, from the same
 A larger block takes one of four sub-classes per power of two from the large free list.
 The class math derives the index from the two leading bits of the rounded size.
 
+Under `-harden` on arm64 Linux and Android, a request is rounded up to 16 bytes, the memory tag granule.
+A free rounds the block the same way, so the lists of an odd number of words stay empty.
+`TestSelfHostMteGranuleBlocks` pins the rule.
+
 The free list link is the first word of the freed block.
 For a typed box that word is the capacity field of the header, 16 bytes before the payload.
 For a raw block from `__alloc` it is the first payload word.
@@ -45,6 +49,10 @@ A raw free of an address outside the arena linked that address into a free list,
 An unmapped address ended the program by signal, and a mapped one gave the caller a block on the stack or in the data segment.
 `__free` now compares the address with the arena bounds and aborts with `fern: release of memory outside the heap`, status 134. A worker child keeps the bounds of the parent's image, and a raw free of a block in the image does nothing: the kernel reclaims the image at exit (`docs/WORKERS.md`).
 `TestSelfHostRawFreeOutsideHeap` pins the abort and the control on both targets.
+
+On arm64 Linux and Android, the top byte of an address holds a memory tag.
+`__free` clears that byte first, so a tagged pointer to an arena block is not outside the heap.
+`TestSelfHostMteTaggedFree` pins it.
 
 A raw block has no count. A second `__free` of it linked the block to itself, and the next two allocations of its class returned one address.
 A raw free now sets the bit of its block in the raw-free bitmap.

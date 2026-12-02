@@ -1,0 +1,31 @@
+import "std/string";
+
+function show(label: string, s: string): void {
+  print(label + "=[" + s + "] " + s.len().to_string());
+}
+
+function main(): i32 {
+  let empty = "";
+  let word = "abcdefghij";
+  let long = word.repeat(40);
+  show("cat", word + "XY");
+  show("cat-empty-right", word + empty);
+  show("cat-empty-left", empty + word);
+  show("cat-empties", empty + empty);
+  show("cat-long", (long + long).take(5) + (long + word).drop(405));
+  show("repeat", "ab".repeat(3));
+  show("repeat-zero", "ab".repeat(0));
+  show("repeat-empty", empty.repeat(4));
+  show("trim", "  \t inner text \n ".trim());
+  show("trim-all", " \t\n ".trim());
+  show("trim-none", word.trim());
+  show("replace", "a-b-c-".replace("-", "+="));
+  show("replace-tail", "xxabyy".replace("ab", ""));
+  show("replace-none", word.replace("zz", "Q"));
+  show("replace-whole", word.replace(word, "W"));
+  show("replace-empty-old", word.replace("", "Q"));
+  show("split-join", "a,,b,c".split(",").join("::"));
+  show("join-empty-sep", ["x", "", "yz"].join(""));
+  show("join-none", ([] as string[]).join(","));
+  return 0;
+}

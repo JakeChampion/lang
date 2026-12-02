@@ -468,6 +468,21 @@ function san_rd(san: boolean): string {
   return if (san) { "    call $__fern_san_rd\n" } else { "" };
 }
 
+// Under -sanitize a raw store first checks the address on the stack.
+function san_wr_top(san: boolean): string {
+  return if (san) { "    call $__fern_san_wr\n" } else { "" };
+}
+
+// The same check when the address is under the value on the stack. The value
+// waits in local `tmp`.
+function san_wr(san: boolean, tmp: i32): string {
+  if (!san) {
+    return "";
+  }
+  let n = util.i32_to_string(tmp);
+  return "    local.set " + n + "\n" + san_wr_top(san) + "    local.get " + n + "\n";
+}
+
 // Under -sanitize the link record of the box in local `box` gets the shape
 // `name`, for the leak census.
 function san_shape_op(san: boolean, box: i32, name: string): string {
@@ -5153,9 +5168,9 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if (o.kind_tag == ir.K_LOAD_I64) {
     parts = parts.append(san_rd(cx.san) + "    i64.load\n");
   } else if (o.kind_tag == ir.K_STORE_I32 || o.kind_tag == ir.K_STORE_PTR) {
-    parts = parts.append("    i32.store\n    i32.const 0\n");
+    parts = parts.append(san_wr(cx.san, eltmp) + "    i32.store\n    i32.const 0\n");
   } else if (o.kind_tag == ir.K_STORE_I64) {
-    parts = parts.append("    i64.store\n    i32.const 0\n");
+    parts = parts.append(san_wr(cx.san, i64tmp) + "    i64.store\n    i32.const 0\n");
   } else if (o.kind_tag == ir.K_ALLOC_U8 || o.kind_tag == ir.K_ALLOC_UNINIT) {
     parts = emit_wasm_alloc_u8(caggs, ns, arrtmp, eltmp, o, parts, cx.san);
   } else if (o.kind_tag == ir.K_ALLOC) {
@@ -5197,9 +5212,9 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if (o.kind_tag == ir.K_DROP) {
     parts = parts.append("    drop\n");
   } else if (o.kind_tag == ir.K_RAW_STORE_PTR) {
-    parts = emit_wasm_raw_store_ptr(arrtmp, eltmp, parts);
+    parts = emit_wasm_raw_store_ptr(arrtmp, eltmp, parts, cx.san);
   } else if (o.kind_tag == ir.K_RAW_STORE8) {
-    parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n    i32.add\n");
+    parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n    i32.add\n" + san_wr_top(cx.san));
     parts = parts.append("    local.get " + util.i32_to_string(eltmp) + "\n    i32.store8\n");
     parts = parts.append("    local.get " + util.i32_to_string(eltmp) + "\n");
   } else if (o.kind_tag == ir.K_RAW_LOAD8) {
@@ -7093,18 +7108,13 @@ function str_adopt_bytes_wat(arr: string, n: string): string {
 pub function substr_helper(): string {
   let o = "";
   o += "  (func $__fern_substr (param $s i32) (param $start i32) (param $end i32) (result i32)\n";
-  o += "    (local $len i32) (local $p i32) (local $i i32)\n";
+  o += "    (local $len i32) (local $p i32)\n";
   o += "    (if (i32.gt_u (local.get $end) " + str_len_wat("(local.get $s)") + ") (then (call $__fern_abort_str) (unreachable)))\n";
   o += "    (if (i32.gt_u (local.get $start) (local.get $end)) (then (call $__fern_abort_str) (unreachable)))\n";
   o += "    (local.set $len (i32.sub (local.get $end) (local.get $start)))\n";
   o += "    (local.set $p " + str_alloc_wat("(local.get $len)") + ")\n";
   o += "    " + str_set_len_wat("(local.get $p)", "(local.get $len)") + "\n";
-  o += "    (local.set $i (i32.const 0))\n";
-  o += "    (block $d (loop $c\n";
-  o += "      (br_if $d (i32.ge_s (local.get $i) (local.get $len)))\n";
-  o += "      (i32.store8 (i32.add " + str_data_wat("(local.get $p)") + " (local.get $i)) (i32.load8_u (i32.add " + str_data_wat("(local.get $s)") + " (i32.add (local.get $start) (local.get $i)))))\n";
-  o += "      (local.set $i (i32.add (local.get $i) (i32.const 1)))\n";
-  o += "      (br $c)))\n";
+  o += "    (memory.copy " + str_data_wat("(local.get $p)") + " (i32.add " + str_data_wat("(local.get $s)") + " (local.get $start)) (local.get $len))\n";
   o += "    (local.get $p))\n";
   return o;
 }
@@ -7545,7 +7555,7 @@ pub function str_case_helpers(): string {
 pub function str_repeat_helper(): string {
   let o = "";
   o += "  (func $__fern_str_repeat (param $s i32) (param $n i32) (result i32)\n";
-  o += "    (local $l i32) (local $total i32) (local $p i32) (local $k i32) (local $i i32) (local $t64 i64)\n";
+  o += "    (local $l i32) (local $total i32) (local $p i32) (local $k i32) (local $t64 i64)\n";
   o += "    (local.set $l " + str_len_wat("(local.get $s)") + ")\n";
   o += "    (if (i32.lt_s (local.get $n) (i32.const 0)) (then (local.set $n (i32.const 0))))\n";
   o += "    (local.set $t64 (i64.mul (i64.extend_i32_u (local.get $l)) (i64.extend_i32_u (local.get $n))))\n";
@@ -7557,12 +7567,7 @@ pub function str_repeat_helper(): string {
   o += "    (local.set $k (i32.const 0))\n";
   o += "    (block $dk (loop $ck\n";
   o += "      (br_if $dk (i32.ge_s (local.get $k) (local.get $n)))\n";
-  o += "      (local.set $i (i32.const 0))\n";
-  o += "      (block $di (loop $ci\n";
-  o += "        (br_if $di (i32.ge_u (local.get $i) (local.get $l)))\n";
-  o += "        (i32.store8 (i32.add " + str_data_wat("(local.get $p)") + " (i32.add (i32.mul (local.get $k) (local.get $l)) (local.get $i))) (i32.load8_u (i32.add " + str_data_wat("(local.get $s)") + " (local.get $i))))\n";
-  o += "        (local.set $i (i32.add (local.get $i) (i32.const 1)))\n";
-  o += "        (br $ci)))\n";
+  o += "      (memory.copy (i32.add " + str_data_wat("(local.get $p)") + " (i32.mul (local.get $k) (local.get $l))) " + str_data_wat("(local.get $s)") + " (local.get $l))\n";
   o += "      (local.set $k (i32.add (local.get $k) (i32.const 1)))\n";
   o += "      (br $ck)))\n";
   o += "    (local.get $p))\n";
@@ -7572,7 +7577,7 @@ pub function str_repeat_helper(): string {
 pub function str_trim_helper(): string {
   let o = "";
   o += "  (func $__fern_str_trim (param $s i32) (result i32)\n";
-  o += "    (local $l i32) (local $start i32) (local $end i32) (local $nl i32) (local $p i32) (local $i i32) (local $ch i32)\n";
+  o += "    (local $l i32) (local $start i32) (local $end i32) (local $nl i32) (local $p i32) (local $ch i32)\n";
   o += "    (local.set $l " + str_len_wat("(local.get $s)") + ")\n";
   o += "    (local.set $start (i32.const 0))\n";
   o += "    (block $df (loop $cf\n";
@@ -7591,12 +7596,7 @@ pub function str_trim_helper(): string {
   o += "    (local.set $nl (i32.sub (local.get $end) (local.get $start)))\n";
   o += "    (local.set $p " + str_alloc_wat("(local.get $nl)") + ")\n";
   o += "    " + str_set_len_wat("(local.get $p)", "(local.get $nl)") + "\n";
-  o += "    (local.set $i (i32.const 0))\n";
-  o += "    (block $dc (loop $cc\n";
-  o += "      (br_if $dc (i32.ge_s (local.get $i) (local.get $nl)))\n";
-  o += "      (i32.store8 (i32.add " + str_data_wat("(local.get $p)") + " (local.get $i)) (i32.load8_u (i32.add " + str_data_wat("(local.get $s)") + " (i32.add (local.get $start) (local.get $i)))))\n";
-  o += "      (local.set $i (i32.add (local.get $i) (i32.const 1)))\n";
-  o += "      (br $cc)))\n";
+  o += "    (memory.copy " + str_data_wat("(local.get $p)") + " (i32.add " + str_data_wat("(local.get $s)") + " (local.get $start)) (local.get $nl))\n";
   o += "    (local.get $p))\n";
   return o;
 }
@@ -7634,16 +7634,11 @@ pub function str_lines_helper(): string {
 pub function str_replace_helper(): string {
   let o = "";
   o += "  (func $__fern_str_dup (param $h i32) (result i32)\n";
-  o += "    (local $n i32) (local $p i32) (local $i i32)\n";
+  o += "    (local $n i32) (local $p i32)\n";
   o += "    (local.set $n " + str_len_wat("(local.get $h)") + ")\n";
   o += "    (local.set $p " + str_alloc_wat("(local.get $n)") + ")\n";
   o += "    " + str_set_len_wat("(local.get $p)", "(local.get $n)") + "\n";
-  o += "    (local.set $i (i32.const 0))\n";
-  o += "    (block $dd (loop $cd\n";
-  o += "      (br_if $dd (i32.ge_s (local.get $i) (local.get $n)))\n";
-  o += "      (i32.store8 (i32.add " + str_data_wat("(local.get $p)") + " (local.get $i)) (i32.load8_u (i32.add " + str_data_wat("(local.get $h)") + " (local.get $i))))\n";
-  o += "      (local.set $i (i32.add (local.get $i) (i32.const 1)))\n";
-  o += "      (br $cd)))\n";
+  o += "    (memory.copy " + str_data_wat("(local.get $p)") + " " + str_data_wat("(local.get $h)") + " (local.get $n))\n";
   o += "    (local.get $p))\n";
   o += "  (func $__fern_str_replace (param $h i32) (param $old i32) (param $new i32) (result i32)\n";
   o += "    (local $lh i32) (local $lo i32) (local $ln i32) (local $cnt i32) (local $i i32) (local $j i32) (local $match i32) (local $total i32) (local $p i32) (local $w i32) (local $t64 i64)\n";
@@ -7682,25 +7677,15 @@ pub function str_replace_helper(): string {
   o += "        (local.set $j (i32.add (local.get $j) (i32.const 1)))\n";
   o += "        (br $cm2)))\n";
   o += "      (if (local.get $match) (then\n";
-  o += "        (local.set $j (i32.const 0))\n";
-  o += "        (block $dn (loop $cn\n";
-  o += "          (br_if $dn (i32.ge_s (local.get $j) (local.get $ln)))\n";
-  o += "          (i32.store8 (i32.add " + str_data_wat("(local.get $p)") + " (local.get $w)) (i32.load8_u (i32.add " + str_data_wat("(local.get $new)") + " (local.get $j))))\n";
-  o += "          (local.set $w (i32.add (local.get $w) (i32.const 1)))\n";
-  o += "          (local.set $j (i32.add (local.get $j) (i32.const 1)))\n";
-  o += "          (br $cn)))\n";
+  o += "        (memory.copy (i32.add " + str_data_wat("(local.get $p)") + " (local.get $w)) " + str_data_wat("(local.get $new)") + " (local.get $ln))\n";
+  o += "        (local.set $w (i32.add (local.get $w) (local.get $ln)))\n";
   o += "        (local.set $i (i32.add (local.get $i) (local.get $lo))))\n";
   o += "      (else\n";
   o += "        (i32.store8 (i32.add " + str_data_wat("(local.get $p)") + " (local.get $w)) (i32.load8_u (i32.add " + str_data_wat("(local.get $h)") + " (local.get $i))))\n";
   o += "        (local.set $w (i32.add (local.get $w) (i32.const 1)))\n";
   o += "        (local.set $i (i32.add (local.get $i) (i32.const 1)))))\n";
   o += "      (br $cw)))\n";
-  o += "    (block $dt (loop $ct\n";
-  o += "      (br_if $dt (i32.ge_s (local.get $i) (local.get $lh)))\n";
-  o += "      (i32.store8 (i32.add " + str_data_wat("(local.get $p)") + " (local.get $w)) (i32.load8_u (i32.add " + str_data_wat("(local.get $h)") + " (local.get $i))))\n";
-  o += "      (local.set $w (i32.add (local.get $w) (i32.const 1)))\n";
-  o += "      (local.set $i (i32.add (local.get $i) (i32.const 1)))\n";
-  o += "      (br $ct)))\n";
+  o += "    (memory.copy (i32.add " + str_data_wat("(local.get $p)") + " (local.get $w)) (i32.add " + str_data_wat("(local.get $h)") + " (local.get $i)) (i32.sub (local.get $lh) (local.get $i)))\n";
   o += "    (local.get $p))\n";
   return o;
 }
@@ -7755,7 +7740,7 @@ pub function str_split_helper(): string {
 pub function str_join_helper(): string {
   let o = "";
   o += "  (func $__fern_str_join (param $a i32) (param $sep i32) (result i32)\n";
-  o += "    (local $n i32) (local $sl i32) (local $total i64) (local $size i32) (local $i i32) (local $p i32) (local $w i32) (local $elem i32) (local $el i32) (local $j i32)\n";
+  o += "    (local $n i32) (local $sl i32) (local $total i64) (local $size i32) (local $i i32) (local $p i32) (local $w i32) (local $elem i32) (local $el i32)\n";
   o += "    (local.set $n (i32.load (local.get $a)))\n";
   o += "    (local.set $sl " + str_len_wat("(local.get $sep)") + ")\n";
   o += "    (local.set $total (i64.const 0))\n";
@@ -7776,21 +7761,11 @@ pub function str_join_helper(): string {
   o += "    (block $dj (loop $cj\n";
   o += "      (br_if $dj (i32.ge_s (local.get $i) (local.get $n)))\n";
   o += "      (if (i32.gt_s (local.get $i) (i32.const 0)) (then\n";
-  o += "        (local.set $j (i32.const 0))\n";
-  o += "        (block $ds (loop $cs\n";
-  o += "          (br_if $ds (i32.ge_s (local.get $j) (local.get $sl)))\n";
-  o += "          (i32.store8 (i32.add " + str_data_wat("(local.get $p)") + " (i32.add (local.get $w) (local.get $j))) (i32.load8_u (i32.add " + str_data_wat("(local.get $sep)") + " (local.get $j))))\n";
-  o += "          (local.set $j (i32.add (local.get $j) (i32.const 1)))\n";
-  o += "          (br $cs)))\n";
+  o += "        (memory.copy (i32.add " + str_data_wat("(local.get $p)") + " (local.get $w)) " + str_data_wat("(local.get $sep)") + " (local.get $sl))\n";
   o += "        (local.set $w (i32.add (local.get $w) (local.get $sl)))))\n";
   o += "      (local.set $elem (i32.load (i32.add (i32.add (local.get $a) (i32.const 8)) (i32.mul (local.get $i) (i32.const 4)))))\n";
   o += "      (local.set $el " + str_len_wat("(local.get $elem)") + ")\n";
-  o += "      (local.set $j (i32.const 0))\n";
-  o += "      (block $de (loop $ce\n";
-  o += "        (br_if $de (i32.ge_s (local.get $j) (local.get $el)))\n";
-  o += "        (i32.store8 (i32.add " + str_data_wat("(local.get $p)") + " (i32.add (local.get $w) (local.get $j))) (i32.load8_u (i32.add " + str_data_wat("(local.get $elem)") + " (local.get $j))))\n";
-  o += "        (local.set $j (i32.add (local.get $j) (i32.const 1)))\n";
-  o += "        (br $ce)))\n";
+  o += "      (memory.copy (i32.add " + str_data_wat("(local.get $p)") + " (local.get $w)) " + str_data_wat("(local.get $elem)") + " (local.get $el))\n";
   o += "      (local.set $w (i32.add (local.get $w) (local.get $el)))\n";
   o += "      (local.set $i (i32.add (local.get $i) (i32.const 1)))\n";
   o += "      (br $cj)))\n";
@@ -8410,23 +8385,13 @@ pub function string_from_bytes_range_helper(): string {
 pub function strcat_helper(): string {
   let o = "";
   o += "  (func $__fern_strcat (param $a i32) (param $b i32) (result i32)\n";
-  o += "    (local $la i32) (local $lb i32) (local $pa i32) (local $pb i32) (local $p i32) (local $i i32)\n";
+  o += "    (local $la i32) (local $lb i32) (local $pa i32) (local $pb i32) (local $p i32)\n";
   o += view_string_decode("$a", "$pa", "$la");
   o += view_string_decode("$b", "$pb", "$lb");
   o += "    (local.set $p " + str_alloc_wat("(i32.add (local.get $la) (local.get $lb))") + ")\n";
   o += "    " + str_set_len_wat("(local.get $p)", "(i32.add (local.get $la) (local.get $lb))") + "\n";
-  o += "    (local.set $i (i32.const 0))\n";
-  o += "    (block $da (loop $ca\n";
-  o += "      (br_if $da (i32.ge_u (local.get $i) (local.get $la)))\n";
-  o += "      (i32.store8 (i32.add " + str_data_wat("(local.get $p)") + " (local.get $i)) (i32.load8_u (i32.add (local.get $pa) (local.get $i))))\n";
-  o += "      (local.set $i (i32.add (local.get $i) (i32.const 1)))\n";
-  o += "      (br $ca)))\n";
-  o += "    (local.set $i (i32.const 0))\n";
-  o += "    (block $db (loop $cb\n";
-  o += "      (br_if $db (i32.ge_u (local.get $i) (local.get $lb)))\n";
-  o += "      (i32.store8 (i32.add (i32.add " + str_data_wat("(local.get $p)") + " (local.get $la)) (local.get $i)) (i32.load8_u (i32.add (local.get $pb) (local.get $i))))\n";
-  o += "      (local.set $i (i32.add (local.get $i) (i32.const 1)))\n";
-  o += "      (br $cb)))\n";
+  o += "    (memory.copy " + str_data_wat("(local.get $p)") + " (local.get $pa) (local.get $la))\n";
+  o += "    (memory.copy (i32.add " + str_data_wat("(local.get $p)") + " (local.get $la)) (local.get $pb) (local.get $lb))\n";
   o += "    (local.get $p))\n";
   return o;
 }
@@ -9666,11 +9631,16 @@ function san_shadow_funcs(h: WasmHeap): string {
   o = o + "          (else (i32.store8 (local.get $a) (i32.and (i32.load8_u (local.get $a)) (i32.xor " + bit + " (i32.const -1))))))))\n";
   o += "      (local.set $p (i32.add (local.get $p) (i32.const 8)))\n";
   o += "      (br $sm)))\n  )\n";
-  // Each raw load passes its address through this check first.
-  o += "  (func $__fern_san_rd (param $p i32) (result i32)\n    (local $d i32)\n";
+  // Each raw load and each raw store passes its address through a check first.
+  return o + san_probe_wat("rd", "raf", h, slot, byte, bit) + san_probe_wat("wr", "waf", h, slot, byte, bit);
+}
+
+// The check `probe` of an address in a released block calls the report `abort`.
+function san_probe_wat(probe: string, abort: string, h: WasmHeap, slot: string, byte: string, bit: string): string {
+  let o = "  (func $__fern_san_" + probe + " (param $p i32) (result i32)\n    (local $d i32)\n";
   o = o + "    (if (i32.and (i32.ge_u (local.get $p) (i32.const " + util.i32_to_string(h.base) + ")) (i32.lt_u (local.get $p) (global.get $heap))) (then\n";
   o = o + "      (local.set $d (i32.load " + slot + "))\n";
-  o = o + "      (if (i32.and (i32.ne (local.get $d) (i32.const 0)) (i32.ne (i32.and (i32.load8_u " + byte + ") " + bit + ") (i32.const 0))) (then (call $__fern_san_raf)))))\n";
+  o = o + "      (if (i32.and (i32.ne (local.get $d) (i32.const 0)) (i32.ne (i32.and (i32.load8_u " + byte + ") " + bit + ") (i32.const 0))) (then (call $__fern_san_" + abort + ")))))\n";
   return o + "    (local.get $p))\n";
 }
 
@@ -11043,7 +11013,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
     parts = parts.append(heap_alloc_helpers(heap));
     parts = parts.append(rc_runtime_helpers(heap.base, san));
   } else if (san) {
-    parts = parts.append("  (func $__fern_san_rd (param $p i32) (result i32) (local.get $p))\n");
+    parts = parts.append("  (func $__fern_san_rd (param $p i32) (result i32) (local.get $p))\n  (func $__fern_san_wr (param $p i32) (result i32) (local.get $p))\n");
   }
   if (need(needs, "@calls_set_args")) {
     parts = parts.append(set_args_func());
@@ -14244,10 +14214,10 @@ function emit_wasm_alloc_u8(caggs: Placed, ns: string, arrtmp: i32, eltmp: i32, 
   return parts;
 }
 
-function emit_wasm_raw_store_ptr(arrtmp: i32, eltmp: i32, parts: string[]): string[] {
+function emit_wasm_raw_store_ptr(arrtmp: i32, eltmp: i32, parts: string[], san: boolean): string[] {
   parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n");
   parts = parts.append("    local.set " + util.i32_to_string(arrtmp) + "\n");
-  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 4\n    i32.mul\n    i32.add\n");
+  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 4\n    i32.mul\n    i32.add\n" + san_wr_top(san));
   parts = parts.append("    local.get " + util.i32_to_string(eltmp) + "\n    i32.store\n");
   parts = parts.append("    local.get " + util.i32_to_string(eltmp) + "\n");
 

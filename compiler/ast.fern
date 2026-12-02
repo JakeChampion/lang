@@ -28,6 +28,8 @@ pub struct ExprBytes { value: u8[], line: i32, col: i32 }
 
 pub struct TypedBinding { name: string, ty: typeinfo.Type }
 
+pub const ORIGIN_BLOCK: string = "block";
+
 pub struct ExprLambda { params: ParamDecl[], ret_own: boolean, ret_type: string, body: Stmt[], use_infer: boolean, origin: string, line: i32, col: i32, captures: TypedBinding[], captures_known: boolean, ret_fn_ret: string, ret_fn_param_types: string[], once: boolean }
 
 pub struct ExprTuple { elements: Expr[], line: i32, col: i32 }
@@ -946,11 +948,6 @@ pub function operator_trait(method: string): string {
     }
   }
   return "";
-}
-
-pub function is_operator_method(name: string): boolean {
-  return name == "add" || name == "sub" || name == "mul" || name == "div" || name == "rem"
-    || name == "bitand" || name == "bitor" || name == "bitxor" || name == "shl" || name == "shr";
 }
 
 pub struct FuncDecl { stdlib: string, no_inline: boolean, always_inline: boolean, name: string, receiver_name: string, receiver_type: string, receiver_own: boolean, type_params: string[], params: ParamDecl[], ret_own: boolean, ret_type: string, body: Stmt[], line: i32, col: i32, import_iface: string, import_wit: string, import_weak: boolean, all_type_params: string[], bound_traits: string[], bound_modules: string[], fip: boolean, fbip: boolean, fip_allowance: i32, async: boolean, is_const: boolean, is_pub: boolean, is_package: boolean, ret_fn_ret: string, ret_fn_param_types: string[], module: string, impl_trait: string, dyn_traits: string[], streams: i32[], is_unsafe: boolean }

@@ -1401,6 +1401,13 @@ pub function fn_sig_index(funcs: ast.FuncDecl[], decls: ast.FuncDecl[], bodies: 
     }
     sigs = sigs.append(irverify.FnSig { name: nm, n_params: np });
   }
+  // A body past the declarations is one the lowering made, such as a release function.
+  for i in decls.len()..bodies.len() {
+    let r = bodies[i];
+    if (r.ok && !r.superseded) {
+      sigs = sigs.append(irverify.FnSig { name: r.name, n_params: r.n_params });
+    }
+  }
   return irverify.sig_index(sigs);
 }
 

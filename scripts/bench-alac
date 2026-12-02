@@ -56,6 +56,7 @@ def pcm(name, channels, bits, frames):
     width = (bits + 7) // 8
     top = (1 << (bits - 1)) - 1
     out = bytearray()
+    observed = {"fern": 0, "apple": 0}
     checksum = 2166136261
     # Apple accepts ALAC order. Both decoders report samples in WAVE order.
     wave_order = (
@@ -73,9 +74,12 @@ def pcm(name, channels, bits, frames):
                 value = max(-top - 1, min(top, value))
             samples.append(value)
             out += (value & ((1 << (8 * width)) - 1)).to_bytes(width, "little")
+        if frame % 4096 == 0:
+            observed["fern"] += samples[wave_order[0]] & 255
+            observed["apple"] += samples[0] & 255
         for channel in wave_order:
             checksum = ((checksum ^ samples[channel]) * 16777619) & 0xffffffff
-    return bytes(out), checksum
+    return bytes(out), checksum, observed
 
 
 def fields(output):
@@ -150,7 +154,7 @@ def main():
         for name, channels, bits in selected:
             raw = temp / (name + ".raw")
             packets = temp / (name + ".alb")
-            original, checksum = pcm(name, channels, bits, args.frames)
+            original, checksum, observed = pcm(name, channels, bits, args.frames)
             raw.write_bytes(original)
             samples = args.frames * channels * args.rounds
             subprocess.run([str(reference), "encode", str(channels), str(bits), "48000", str(raw), str(packets)], check=True)
@@ -164,6 +168,10 @@ def main():
                     if row["samples"] != samples or row["checksum"] != checksum:
                         raise SystemExit(f"{name}: {side} trial {trial + 1} decoded {row['samples']} samples, "
                                          f"checksum {row['checksum']}; expected {samples} samples, checksum {checksum}")
+                    expected_observed = (observed[side] * args.rounds) & 0xffffffff
+                    if row["observed"] != expected_observed:
+                        raise SystemExit(f"{name}: {side} trial {trial + 1} timed packet observation "
+                                         f"{row['observed']}; expected {expected_observed}")
                     rows[side].append(row)
             median = {side: statistics.median(row["wall_ns"] for row in side_rows) for side, side_rows in rows.items()}
             case = {

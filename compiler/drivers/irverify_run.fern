@@ -1539,6 +1539,13 @@ function main(): i32 {
     return 6;
   }
 
+  if (count_problems([], 3, 2) != 1 || count_problems([], -1, 2) != 1 || count_problems([], 2, 2) != 0) {
+    return 7;
+  }
+  if (first_msg([], 3, 2) != "f: frame of 2 slots cannot hold 3 params") {
+    return 8;
+  }
+
   let balanced: ir.Op[] = [ir.op_block(0), ir.op_end()];
   if (count_problems(balanced, 0, 1) != 0) {
     return 10;
