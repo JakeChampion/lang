@@ -365,7 +365,7 @@ shape 33
 shape_indic 61
 shape_script 36
 sim_fetch 31
-sim_fetch_h3 132
+sim_fetch_h3 1493
 sim_platform 34
 sim_worker 102
 skip_and_subsuites 12

@@ -302,6 +302,9 @@ func TestSelfHostStdTestOracleVerdicts(t *testing.T) {
 			if wantFail := tc.name == "synthetic_fail"; (exit != 0) != wantFail {
 				t.Fatalf("interp exit = %d for %s\n%s", exit, tc.name, out)
 			}
+			if tc.name == "sim_fetch_h3" {
+				e2eharness.CheckTAPSuite(t, string(out), "std/fetch over HTTP/3")
+			}
 		})
 	}
 }

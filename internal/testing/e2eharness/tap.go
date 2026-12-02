@@ -3,6 +3,7 @@ package e2eharness
 import (
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -29,5 +30,16 @@ func CheckTAPPlan(t *testing.T, out string) {
 	if n == 0 || counts["fail"] != 0 || counts["pass"]+counts["skip"] != n {
 		t.Errorf("plan 1..%d with %d passed, %d skipped, %d failed\nfull output:\n%s",
 			n, counts["pass"], counts["skip"], counts["fail"], out)
+	}
+}
+
+// CheckTAPSuite also checks that the named suite ran and reported zero failures.
+func CheckTAPSuite(t *testing.T, out, suite string) {
+	t.Helper()
+	CheckTAPPlan(t, out)
+	for _, want := range []string{"# Suite: " + suite, "# fail 0"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q\nfull output:\n%s", want, out)
+		}
 	}
 }

@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -16,18 +15,6 @@ import (
 // Alt-Svc field values are read and aged.
 const simFetchH3Suite = "tests/stdlib/sim_fetch_h3_test.fern"
 
-var simFetchH3Want = []string{"# Suite: std/fetch over HTTP/3", "# fail 0"}
-
-func checkSimFetchH3Output(t *testing.T, leg, out string) {
-	t.Helper()
-	e2eharness.CheckTAPPlan(t, out)
-	for _, w := range simFetchH3Want {
-		if !strings.Contains(out, w) {
-			t.Errorf("%s: output missing %q\nfull output:\n%s", leg, w, out)
-		}
-	}
-}
-
 func simFetchH3Source(t *testing.T) string {
 	t.Helper()
 	src, err := os.ReadFile(langSrcAbs(t, simFetchH3Suite))
@@ -37,21 +24,13 @@ func simFetchH3Source(t *testing.T) string {
 	return string(src)
 }
 
-func TestRunnerSimFetchH3Passes(t *testing.T) {
-	bin := buildLangBinForInterp(t)
-	code, out, errOut := runLangInterp(t, bin, langSrcAbs(t, simFetchH3Suite))
-	if code != 0 {
-		t.Fatalf("exit = %d, want 0\nstdout: %s\nstderr: %s", code, out, errOut)
-	}
-	checkSimFetchH3Output(t, "interp", out)
-}
-
+// TestSelfHostStdTestOracleVerdicts runs this suite through the Go interpreter.
 func TestSimFetchH3NativeX86_64(t *testing.T) {
 	out, code := compileAndRunX86_64(t, simFetchH3Source(t))
 	if code != 0 {
 		t.Fatalf("exit = %d, want 0\n%s", code, out)
 	}
-	checkSimFetchH3Output(t, "x86-64", out)
+	e2eharness.CheckTAPSuite(t, out, "std/fetch over HTTP/3")
 }
 
 func TestSimFetchH3Arm64(t *testing.T) {
@@ -59,7 +38,7 @@ func TestSimFetchH3Arm64(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, want 0\n%s", code, out)
 	}
-	checkSimFetchH3Output(t, "arm64", out)
+	e2eharness.CheckTAPSuite(t, out, "std/fetch over HTTP/3")
 }
 
 func TestWASMSimFetchH3(t *testing.T) {
@@ -67,5 +46,5 @@ func TestWASMSimFetchH3(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, want 0\n%s", code, out)
 	}
-	checkSimFetchH3Output(t, "wasm", out)
+	e2eharness.CheckTAPSuite(t, out, "std/fetch over HTTP/3")
 }
