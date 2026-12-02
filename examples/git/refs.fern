@@ -22,6 +22,55 @@ import "./store";
 // `packed` holds the refs of the file `packed-refs`.
 pub struct Repo { version: i64, abbrev: Result[i32, string], warn_ambiguous: Result[boolean, string], dir: string, common: string, object_dir: string, prefix: string, shown: string, top: string, config: config.Config, width: i32, packed: Map[string, string] }
 
+// Git can use an explicit worktree, the discovered checkout, or no worktree.
+pub function (r: Repo) worktree(): Result[string, string] {
+  let explicit = env("GIT_WORK_TREE");
+  let configured = r.config.get("core.worktree");
+  if (explicit.is_none() && r.config.flag("core.bare", false)) {
+    return Ok("");
+  }
+  if (explicit.is_some() || configured.is_some()) {
+    let name = explicit.unwrap_or(configured.unwrap_or(""));
+    if (name == "") {
+      return Err("The empty string is not a valid path");
+    }
+    let path = if (explicit.is_some() || name.starts_with("/")) { name } else { r.dir + "/" + name };
+    return match (canon.canonicalize(path, canon.missing(), false)) {
+      Ok(top) => Ok(top),
+      Err(_) => Err("unable to resolve work tree: " + path),
+    };
+  }
+  if (env("GIT_DIR").is_some()) {
+    if let Some(value) = env("GIT_IMPLICIT_WORK_TREE") {
+      let flag = config.Entry { name: "", value: value, line: 0, bare: false }.maybe_bool();
+      if (flag < 0) {
+        return Err("bad boolean environment value '" + value + "' for 'GIT_IMPLICIT_WORK_TREE'");
+      }
+      if (flag == 0) {
+        return Ok("");
+      }
+    }
+  }
+  return Ok(r.top);
+}
+
+pub function inside_path(cwd: string, path: string): boolean {
+  return path != "" && (cwd == path || path == "/" || cwd.starts_with(path + "/"));
+}
+
+// Relative index overrides follow the working directory selected by Git setup.
+pub function (r: Repo) index_path(): string {
+  let Some(path) = env("GIT_INDEX_FILE") else {
+    return r.dir + "/index";
+  };
+  if (path == "" || path.starts_with("/")) {
+    return path;
+  }
+  let top = r.worktree().unwrap_or("");
+  let cwd = canon.current_dir().unwrap_or("");
+  return if (inside_path(cwd, top)) { top + "/" + path } else { path };
+}
+
 pub function (r: Repo) objects(): string {
   return r.object_dir;
 }
