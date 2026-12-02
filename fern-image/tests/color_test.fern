@@ -37,6 +37,16 @@ function encoded_bytes(): test.TestOutcome {
   return test.pass();
 }
 
+function byte_table(): test.TestOutcome {
+  for i in 0..256 {
+    let want = f64_bits(color.srgb_to_linear(i as f64 / 255.0));
+    if (f64_bits(color.srgb_byte_to_linear(i as u8)) != want) {
+      return test.fail(f"byte {i} decodes to other bits");
+    }
+  }
+  return test.pass();
+}
+
 function alpha(): test.TestOutcome {
   let p = color.rgba(200, 100, 50, 128);
   let premul = color.premultiply(p);
@@ -162,6 +172,7 @@ function main(): i32 {
   let r = test.new("color M1");
   r = r.it("sRGB thresholds and exhaustive byte round trips", transfer);
   r = r.it("encoded bytes clip linear light and round trip every byte", encoded_bytes);
+  r = r.it("the byte decode table holds the bits of srgb_to_linear", byte_table);
   r = r.it("premultiply, unpremultiply, zero alpha and saturation", alpha);
   r = r.it("linear source over and transparent pixels", composite);
   r = r.it("linear luminance and channel operations", gray);
