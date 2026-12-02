@@ -1764,7 +1764,7 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   let lines = p.mode == flags.Lines && !p.quiet;
   let out = if (lines) { search_any(p, re, s, name, h, written) } else { summary(p, re, s, name, h, written) };
   let printed = if (lines) { (buf_len(h) - before) as i64 } else { 0i64 };
-  let searched = if (s.binary_consumed >= 0) { s.binary_consumed } else { text.len() };
+  let searched = if (s.binary_consumed >= 0) { s.binary_consumed } else { s.end };
   // A forward search of a mapped file advances past the selected line before
   // the sink can stop. With after-context or inversion it can scan ahead.
   if (src.mapped && !p.multiline && !p.invert && p.after == 0 && out.upto < searched) {
