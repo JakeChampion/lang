@@ -124,7 +124,7 @@ def main():
         subprocess.run([str(compiler), "-stdlib", str(stdlib), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/qoa_decode.fern")], check=True)
         sources = [ROOT / "scripts/bench-audio", ROOT / "scripts/audio-reference/qoa_bench.c", ROOT / "scripts/audio-reference/qoa.c",
-                   ROOT / "bench/audio/qoa_decode.fern", stdlib / "std/audio/qoa.fern.md"]
+                   ROOT / "bench/audio/qoa_decode.fern", ROOT / "bench/audio/latency.fern", stdlib / "std/audio/qoa.fern.md"]
         result = {
             "schema": 3,
             "target": target,

@@ -1,0 +1,5 @@
+// Nearest rank for a nonempty sorted sample and 1..1000 thousandths.
+pub function rank(sorted: i64[], per_mille: i32): i64 {
+  let product = sorted.len() as i64 * (per_mille as i64);
+  return sorted[((product - 1i64) / 1000i64) as i32];
+}
