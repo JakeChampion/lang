@@ -179,60 +179,58 @@ cache. The value is the best of seven runs on a 4-core x86-64 container,
 | GNU cmp 3.10 | 0.135 s | 0.130 s |
 | Fern cmp | 0.118 s | 0.123 s |
 
-The tables below are the best of five runs on a 4-core x86-64 container
-that other jobs share, 2026-11-14. The files are in the page cache, and
-each port gives the same output as the GNU program. The inputs:
+The tables below are the best of five runs on a 4-core x86-64 container,
+2026-12-02. GNU diffutils 3.10 is the Ubuntu 24.04 package. The files are
+in the page cache, and each port gives the same output as the GNU program.
+The inputs:
 
-- r1, r2: 1,000,000 lines (28 MB each), with 1% of the lines changed.
-- big0: 1,000,000 lines (40 MB). big1 and big2 each change, delete or
+- r1, r2: 1,000,000 lines (25 MB each), with 1% of the lines changed.
+- big0: 1,000,000 lines (39 MB). big1 and big2 each change, delete or
   insert 1% of the lines of big0, at other places.
 - un0, un1, un2: unrelated files of 10,000 lines from 32 words.
 
 On this container the time of one input can change by 20% from one set
-of runs to the next. In one set of runs on r1 and r2, the diff of
-`origin/main` before this work took 0.303 s. This diff took 0.244 s, and
-GNU diff took 0.186 s.
+of runs to the next.
 
 | Command | GNU 3.10 | Fern |
 |---|--:|--:|
-| `diff r1 r2` | 0.196 s | 0.254 s |
-| `diff -u r1 r2` | 0.210 s | 0.263 s |
-| `diff big1 big2` | 0.237 s | 0.318 s |
-| `diff un0 un1` | 0.165 s | 0.255 s |
-| `diff -e big1 big2` | 0.216 s | 0.328 s |
-| `diff -f big1 big2` | 0.222 s | 0.314 s |
-| `diff -n big1 big2` | 0.224 s | 0.327 s |
-| `diff -y big1 big2` | 0.362 s | 0.463 s |
-| `diff -y un0 un1` | 0.169 s | 0.262 s |
-| `diff -DX big1 big2` | 0.224 s | 0.341 s |
-| `diff --line-format='%dn %L' big1 big2` | 0.290 s | 0.393 s |
-| `diff -u -p big1 big2` | 0.241 s | 0.328 s |
-| `diff --color=always -u big1 big2` | 0.229 s | 0.340 s |
-| `diff -E big1 big2` | 0.385 s | 0.317 s |
-| `diff -Z big1 big2` | 0.485 s | 0.416 s |
-| `diff -I changed big1 big2` | 0.223 s | 0.328 s |
-| `diff3 big1 big0 big2` | 0.463 s | 0.566 s |
-| `diff3 -m big1 big0 big2` | 0.557 s | 0.583 s |
-| `diff3 -e big1 big0 big2` | 0.451 s | 0.543 s |
-| `diff3 un0 un1 un2` | 0.353 s | 0.506 s |
-| `sdiff big1 big2` | 0.366 s | 0.397 s |
-| `sdiff un0 un1` | 0.162 s | 0.249 s |
+| `diff r1 r2` | 0.213 s | 0.110 s |
+| `diff -u r1 r2` | 0.214 s | 0.127 s |
+| `diff big1 big2` | 0.257 s | 0.156 s |
+| `diff un0 un1` | 0.088 s | 0.105 s |
+| `diff -e big1 big2` | 0.252 s | 0.157 s |
+| `diff -f big1 big2` | 0.308 s | 0.208 s |
+| `diff -n big1 big2` | 0.243 s | 0.149 s |
+| `diff -y big1 big2` | 0.379 s | 0.307 s |
+| `diff -y un0 un1` | 0.090 s | 0.107 s |
+| `diff -DX big1 big2` | 0.342 s | 0.226 s |
+| `diff --line-format='%dn %L' big1 big2` | 0.375 s | 0.270 s |
+| `diff -u -p big1 big2` | 0.419 s | 0.231 s |
+| `diff --color=always -u big1 big2` | 0.278 s | 0.229 s |
+| `diff -E big1 big2` | 0.540 s | 0.234 s |
+| `diff -Z big1 big2` | 0.569 s | 0.316 s |
+| `diff -I changed big1 big2` | 0.285 s | 0.191 s |
+| `diff3 big1 big0 big2` | 0.708 s | 0.443 s |
+| `diff3 -m big1 big0 big2` | 0.730 s | 0.415 s |
+| `diff3 -e big1 big0 big2` | 0.645 s | 0.352 s |
+| `diff3 un0 un1 un2` | 0.185 s | 0.212 s |
+| `sdiff big1 big2` | 0.410 s | 0.301 s |
+| `sdiff un0 un1` | 0.091 s | 0.107 s |
 
-The ports are slower than GNU except for `-E` and `-Z`. The cost is in
-the diff engine, which each format and diff3 and sdiff share. The format
-code adds less than the engine for each command.
+The ports are faster than GNU except on the unrelated files. On r1 and r2
+the port uses 108 MB at the peak, and GNU diff uses 129 MB. An `i32[]`
+keeps four bytes for each element.
 
-On r1 and r2 the port runs 1.00 G instructions and GNU diff runs 0.67 G
-(callgrind). The port also reads 435 M words of data, and GNU diff reads
-198 M. Native `i32` arrays use eight-byte slots. Thus each table of line
-numbers and classes is two times as large as in GNU diff. The port uses
-193 MB at the peak, and GNU diff uses 138 MB.
+`diff -p` tests each line before a hunk with `^[[:alpha:]$_]`. A regex
+that must start with `^` gets one anchored pass of the DFA for each line.
+On big1 and big2, `diff -u -p` runs 1.76 G instructions, and GNU diff runs
+1.72 G (callgrind).
 
 The time of the unrelated files is in the search for the middle snake, the
-`diag` function of `std/linediff`. There the port runs 3.28 G instructions and
-GNU diff runs 2.27 G (callgrind, two files of 10,000 lines from 32 words,
-2026-11-27). Nearly every diagonal reads the snake guard once and stops, so
-the cost is in the loop over the diagonals:
+`diag` function of `std/linediff`. On un0 and un1 the port runs 2.61 G
+instructions in all, and GNU diff runs 1.82 G (callgrind, 2026-12-02). Nearly
+every diagonal reads the snake guard once and stops, so the cost is in the
+loop over the diagonals:
 
 - Loop versioning removes the bounds checks of the diagonal loops and of the
   snake loops. The first test of each snake keeps two checks.
@@ -241,5 +239,4 @@ the cost is in the loop over the diagonals:
 - Both loops keep some of their values in stack slots, and the backward
   loop moves the start of each snake through a second register (#16418).
 
-These are causes in the compiler and its array layout, and this work does
-not remove them.
+These are causes in the compiler.
