@@ -355,6 +355,7 @@ function run(own r: Reader, cfg: Cfg, w: Writer, name: string): i32 {
   let term = cfg.term;
   let plain = cfg.plain;
   let grouped = cfg.grouping != gm_none();
+  let emit_first = cfg.unique && cfg.first_repeated && !cfg.count;
 
   let chunk: u8[] = [];
   let pos = 0;
@@ -368,7 +369,6 @@ function run(own r: Reader, cfg: Cfg, w: Writer, name: string): i32 {
   let have_prev = false;
   let match_count = 0 as u64;
   let first_delimiter = true;
-  let first_group_printed = false;
 
   while (true) {
     let at = 0;
@@ -450,14 +450,16 @@ function run(own r: Reader, cfg: Cfg, w: Writer, name: string): i32 {
       }
     }
 
-    if (grouped) {
-      if (!have_prev || !matched) {
-        if (cfg.grouping == gm_prepend() || cfg.grouping == gm_both() || first_group_printed && (cfg.grouping == gm_append() || cfg.grouping == gm_separate())) {
+    if (emit_first) {
+      if (matched && !grouped) {
+        continue;
+      }
+      if (grouped && !matched) {
+        if (cfg.grouping == gm_prepend() || cfg.grouping == gm_both() || have_prev && (cfg.grouping == gm_append() || cfg.grouping == gm_separate())) {
           buf_push_byte(h, term);
         }
       }
       buf_push_bytes_range(h, src, at, at + len);
-      first_group_printed = true;
     } else if (have_prev) {
       if (matched) {
         if (match_count == size_max()) {
@@ -509,8 +511,8 @@ function run(own r: Reader, cfg: Cfg, w: Writer, name: string): i32 {
     }
   }
 
-  if (cfg.grouping != gm_none()) {
-    if (first_group_printed && (cfg.grouping == gm_append() || cfg.grouping == gm_both())) {
+  if (emit_first) {
+    if (have_prev && (cfg.grouping == gm_append() || cfg.grouping == gm_both())) {
       buf_push_byte(h, term);
     }
   } else if (have_prev) {
