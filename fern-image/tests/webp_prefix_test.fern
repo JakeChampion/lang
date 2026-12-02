@@ -1,0 +1,83 @@
+import "../packages/codecs/webp/vp8l";
+import "../packages/codecs/webp/webp";
+import "../packages/pixels/pixels";
+import "./fixtures/webp_prefix" as fixtures;
+import "std/test";
+
+function active(): boolean {
+  return false;
+}
+
+function stop(): boolean {
+  return true;
+}
+
+function error_name(error: vp8l.DecodeError): string {
+  return match (error) { vp8l.Header => "Header", vp8l.Truncated => "Truncated", vp8l.Unsupported => "Unsupported", vp8l.InvalidCode => "InvalidCode", vp8l.Trailing => "Trailing", vp8l.Limit => "Limit", vp8l.Cancelled => "Cancelled" };
+}
+
+function references(): test.TestOutcome {
+  let limits = pixels.default_limits();
+  for index in 0..fixtures.count() {
+    let c = fixtures.get(index);
+    if (c.encoded.len() == 0) {
+      return test.fail("fixture " + c.name);
+    }
+    match (vp8l.decode_simple(c.encoded, limits, active)) {
+      Ok(image) => {
+        if (c.error != "") {
+          return test.fail("accepted " + c.name);
+        }
+        if (image.layout.width != c.width || image.layout.height != c.height) {
+          return test.fail("layout " + c.name);
+        }
+        if (image.data.len() != c.expected.len()) {
+          return test.fail("size " + c.name);
+        }
+        for i in 0..c.expected.len() {
+          if (image.data[i] != c.expected[i]) {
+            return test.fail("samples " + c.name);
+          }
+        }
+      },
+      Err(e) => {
+        if (error_name(e) != c.error) {
+          return test.fail(c.name + ": " + error_name(e) + ", want " + c.error);
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
+function bounds(): test.TestOutcome {
+  let limits = pixels.default_limits();
+  for index in 0..fixtures.count() {
+    let c = fixtures.get(index);
+    if (c.error != "") {
+      continue;
+    }
+    for n in 0..c.encoded.len() {
+      if let Ok(_) = vp8l.decode_simple(c.encoded[0:n], limits, active) {
+        return test.fail("accepted prefix of " + c.name);
+      }
+    }
+    if let Ok(_) = vp8l.decode_simple(c.encoded.append(0), limits, active) {
+      return test.fail("trailing byte after " + c.name);
+    }
+    if let Ok(_) = vp8l.decode_simple(c.encoded, limits, stop) {
+      return test.fail("cancelled " + c.name);
+    }
+    if let Ok(_) = vp8l.decode_simple(c.encoded, pixels.Limits { ...limits, max_bytes: c.expected.len() - 1 }, active) {
+      return test.fail("byte limit " + c.name);
+    }
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let r = test.new("VP8L normal prefix codes");
+  r = r.it("streams checked with libwebp", references);
+  r = r.it("truncation, trailing data, cancellation and limits", bounds);
+  return r.finish();
+}
