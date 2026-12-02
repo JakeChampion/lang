@@ -122,6 +122,32 @@ function nearest_padded(): test.TestOutcome {
   return test.pass();
 }
 
+function bilinear_identity(): test.TestOutcome {
+  for stride in [8, 10] {
+    let Ok(image) = pixels.create(2, 1, stride, pixels.RGBA8, pixels.default_limits()) else {
+      return test.fail("source");
+    };
+    let bytes: u8[] = [9, 8, 7, 0, 6, 5, 4, 3];
+    if (stride == 10) {
+      bytes = bytes.append(99).append(99);
+    }
+    let source = pixels.Image { ...image, data: bytes };
+    let Ok(out) = resize.resize(source, 2, 1, resize.Bilinear, pixels.default_limits()) else {
+      return test.fail("identity");
+    };
+    let expected: u8[] = [0, 0, 0, 0, 6, 5, 4, 3];
+    if (out.data.len() != expected.len() || out.layout.stride != 8 || source.data[0] != 9u8) {
+      return test.fail("packed output and live source alias");
+    }
+    for i in 0..expected.len() {
+      if (out.data[i] != expected[i]) {
+        return test.fail("premultiplied identity sample");
+      }
+    }
+  }
+  return test.pass();
+}
+
 function aspect(): test.TestOutcome {
   let Ok(a) = resize.fit_dimensions(7, 3, 5, 5) else {
     return test.fail("fit");
@@ -275,6 +301,7 @@ function main(): i32 {
   r = r.it("transparent color does not bleed", transparency);
   r = r.it("two-dimensional mixed-alpha golden", mixed_alpha_grid);
   r = r.it("nearest center map", nearest);
+  r = r.it("bilinear identity packs rows and clears only transparent RGB", bilinear_identity);
   r = r.it("nearest rows skip padding and preserve transparent RGB", nearest_padded);
   r = r.it("aspect ratio and extreme dimensions", aspect);
   r = r.it("unsafe output and source rejection", rejection);
