@@ -1,0 +1,51 @@
+import "std/test";
+import "std/io";
+import "std/utf8";
+
+// The bytes that io.read_up_to gives from a pipe that holds `held`, then
+// the bytes of a second read_up_to of `m`.
+function two_reads(held: string, n: i32, m: i32): string {
+  let Ok(p) = pipe() else {
+    return "no pipe";
+  };
+  let _ = p.w.write_bytes(held.bytes());
+  let _ = p.w.close();
+  let out = "";
+  for want in [n, m] {
+    match (io.read_up_to(p.r, want)) {
+      Ok(bytes) => {
+        out = out + "[" + utf8.from_bytes_lossy(bytes) + "]";
+      },
+      Err(_) => {
+        out = out + "[error]";
+      }
+    }
+  }
+  let _ = p.r.close();
+  return out;
+}
+
+function test_exact_then_rest(): test.TestOutcome {
+  return test.assert_eq(two_reads("abcdefgh", 3, 5), "[abc][defgh]");
+}
+
+function test_end_of_input_gives_fewer(): test.TestOutcome {
+  return test.assert_eq(two_reads("abcdef", 4, 10), "[abcd][ef]");
+}
+
+function test_after_the_end_is_empty(): test.TestOutcome {
+  return test.assert_eq(two_reads("ab", 2, 4), "[ab][]");
+}
+
+function test_zero_reads_nothing(): test.TestOutcome {
+  return test.assert_eq(two_reads("xy", 0, 2), "[][xy]");
+}
+
+function main(): i32 {
+  let r = test.new("io.read_up_to");
+  r = r.it("n bytes, then the rest", test_exact_then_rest);
+  r = r.it("the end of the input gives fewer bytes", test_end_of_input_gives_fewer);
+  r = r.it("a read after the end is empty", test_after_the_end_is_empty);
+  r = r.it("n of 0 reads nothing", test_zero_reads_nothing);
+  return r.finish();
+}

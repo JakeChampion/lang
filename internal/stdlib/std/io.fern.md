@@ -30,6 +30,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<6 pub function read_all_stdin_bytes(): Result[u8[], IoError]>>
 
+<<6a pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError]>>
+
 <<7 pub function temp_file(prefix: string): Result[TempFile, IoError]>>
 ```
 
@@ -199,6 +201,36 @@ pub function read_input(path: string): Result[string, IoError] {
     return read_all_stdin();
   }
   return read_file(path);
+}
+```
+
+### `6a pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError]`
+
+A read of a pipe or a socket can return fewer bytes than it asks for. Such a read allocates all of the request and then copies what it got. Thus each later read asks for no more than the first read returned, which is the most that the source gives in one read. The parts go into one buffer of `n` bytes.
+
+```fern
+<<6a pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError]>>=
+/// Reads `n` bytes, or fewer when the input ends first.
+pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError] {
+  if (n <= 0) {
+    return Ok([]);
+  }
+  let first = r.read_chunk_bytes(n)?;
+  let got = first.len();
+  if (got == n || got == 0) {
+    return Ok(first);
+  }
+  let part = got;
+  let out = __bytes_into(__alloc_u8(n), 0, first, 0, got);
+  while (got < n) {
+    let chunk = r.read_chunk_bytes(if (n - got < part) { n - got } else { part })?;
+    if (chunk.len() == 0) {
+      return Ok(out.truncate(got));
+    }
+    out = __bytes_into(out, got, chunk, 0, chunk.len());
+    got += chunk.len();
+  }
+  return Ok(out);
 }
 ```
 

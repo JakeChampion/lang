@@ -142,9 +142,11 @@ two parts:
 
 The output does not depend on the count of processes above 1, or on the
 size of the jobs. As in pigz, the compression is a queue of jobs, and a
-`std/worker` worker compresses each job. The first n jobs are about 1 MiB
+`std/worker` worker compresses each job. The first n jobs are about 256 KiB
 of whole blocks, so a small input still runs on each process. Each later
-job is two times as large as the job before it, up to 2 MiB.
+job is two times as large as the job before it, up to 512 KiB. The parent
+and each worker hold a few jobs, so a larger job uses more memory. Jobs of
+256 KiB at most used more time than jobs of 512 KiB.
 
 When the input is a regular file, its size is known. Then a job is at most
 the rest of the input divided by 2n, in whole blocks, and at least the size
@@ -221,7 +223,9 @@ In CPU time, the port compresses 1.03 to 1.09 times slower with one
 process. With four, it is 1.09 to 1.36 times slower. With four processes,
 each worker copies its input and its output, and it starts with an empty
 heap. When it compresses with one process, the port uses 1.5 MB of
-memory, and pigz uses 2.6 MB.
+memory, and pigz uses 2.6 MB. With `-p 4`, on 50 MB of the same kind on
+2026-12-02, the largest process of the port used 6.2 MB, and pigz used
+5.2 MB.
 
 Level 11 is slower. The input was the first 300,000 bytes of the `fern`
 binary, with `-11 -p 1`. pigz used 1.04 s of CPU time, and the port used
