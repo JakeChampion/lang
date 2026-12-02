@@ -192,15 +192,16 @@ def confirm(package, p, w, h):
 
 def talk(package, talker, listener, w, h):
     to_front(package)
-    check_node(logcat(), talker)
-    mark = len(lines_of(logcat(), listener))
+    before = logcat()
+    check_node(before, talker)
+    sender_mark = len(lines_of(before, talker))
+    listener_mark = len(lines_of(before, listener))
     # A long press in the middle of screen.talk_button.
     adb("shell", "input", "swipe", str(w // 2), str(h * 68 // 100), str(w // 2), str(h * 68 // 100), "4000")
-    log = logcat()
-    if not has(log, talker, "walkie: state TRANSMITTING"):
-        raise Failure(package + " did not transmit while its button was held")
-    if not any("walkie: hearing the peer" in line for line in lines_of(log, listener)[mark:]):
-        raise Failure("the other copy did not hear " + package)
+    wait_for(package + " transmits while its button is held",
+             lambda log: any("walkie: state TRANSMITTING" in line for line in lines_of(log, talker)[sender_mark:]), 10)
+    wait_for("the other copy hears " + package,
+             lambda log: any("walkie: hearing the peer" in line for line in lines_of(log, listener)[listener_mark:]), 10)
     wait_for(package + " stops after the release", lambda log: last_state(log, talker) == "CONNECTED_LISTENING", 10)
 
 
