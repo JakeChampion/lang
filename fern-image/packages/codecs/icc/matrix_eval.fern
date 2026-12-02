@@ -47,7 +47,7 @@ function scaled(raw: i32, input: f64): f64 {
   if (raw == 65536) {
     return input;
   }
-  let value = (raw as f64 / 65536.0) * input;
+  let value = raw as f64 / 65536.0 * input;
   return if (value == 0.0) { 0.0 } else { value };
 }
 
