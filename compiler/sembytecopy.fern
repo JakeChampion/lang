@@ -255,34 +255,15 @@ function copy_update(ins: ssa.SInst, receiver: i32): boolean {
 }
 
 // A read of an invariant array or view with the receiver's elements.
-function source_read(f: ssasem.Func, ix: Index, update: ssa.SInst, l: Loop): ssa.SInst {
-  let read = ix.defs[update.args[update.args.len() - 1]];
-  if (read.kind_tag != ssasem.array_get() || read.imm == ssasem.check_only() || read.args.len() != 2) {
-    return ssa.no_inst();
-  }
-  if (!invariant(ix, read.args[0], l) || !ssasem.same_elements(f.values[read.args[0]], f.values[l.array.result])) {
-    return ssa.no_inst();
-  }
-  return read;
+function is_source_read(f: ssasem.Func, ix: Index, read: ssa.SInst, l: Loop): boolean {
+  return read.result >= 0 && read.kind_tag == ssasem.array_get() && read.imm != ssasem.check_only()
+    && read.args.len() == 2 && invariant(ix, read.args[0], l)
+    && ssasem.same_elements(f.values[read.args[0]], f.values[l.array.result]);
 }
 
-// The byte helpers are kind 0. The append helper takes an owned u8[] source,
-// and the write helper takes a u8[] or a [u8] view. Any other append of a
-// range is a range concat, kind 1, which reads a view in place. Its source
-// must not be the receiver that the loop starts from. Kind -1 keeps the loop,
-// as it does when there is no such read.
-function copy_kind(f: ssasem.Func, l: Loop, read: ssa.SInst, write: boolean): i32 {
-  if (read.result < 0) {
-    return -1;
-  }
-  let src = read.args[0];
-  if (bytes(f.values[l.array.result]) && (bytes(f.values[src]) || write && ssasem.is_byte_view(f.values[src]))) {
-    return 0;
-  }
-  if (write || src == l.array.args[l.outer]) {
-    return -1;
-  }
-  return 1;
+// Byte writes accept a view. Byte appends require a u8[] source.
+function byte_copy(f: ssasem.Func, l: Loop, src: i32, write: boolean): boolean {
+  return bytes(f.values[l.array.result]) && (bytes(f.values[src]) || write && ssasem.is_byte_view(f.values[src]));
 }
 
 // The body and the step block compute only the allowed values.
@@ -363,9 +344,14 @@ function body_loop(f: ssasem.Func, ix: Index, l: Loop): Loop {
       return back;
     }
   }
-  let read = source_read(f, ix, update, l);
-  let kind = copy_kind(f, l, read, write);
-  if (kind < 0) {
+  let read = ix.defs[update.args[update.args.len() - 1]];
+  if (!is_source_read(f, ix, read, l)) {
+    return no;
+  }
+  let src = read.args[0];
+  let concat = !byte_copy(f, l, src, write);
+  // A range concat reads its source in place, so it requires a separate source.
+  if (concat && (write || src == l.array.args[l.outer])) {
     return no;
   }
   let from = offset(ix, read.args[1], l.counter.result, l);
@@ -381,7 +367,7 @@ function body_loop(f: ssasem.Func, ix: Index, l: Loop): Loop {
   if (!pure_body(f, ix, l, util.append_all(copy_values(update, read, inc, write), lifted))) {
     return no;
   }
-  let out = Loop { ...l, update: update, src: read.args[0], from: from, at: at, concat: kind == 1, lifted: lifted };
+  let out = Loop { ...l, update: update, src: src, from: from, at: at, concat: concat, lifted: lifted };
   if (!closed_body(f, ix, out)) {
     return no;
   }
