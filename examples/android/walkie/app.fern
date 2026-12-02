@@ -75,6 +75,7 @@ struct App {
   asked: boolean,
   serving: boolean,
   p2p: Option[p2p.Manager],
+  direct_disabled: boolean,
   peers: p2p.Peer[],
   group_broadcast: Option[net.IpAddr],
   // The role of this phone in its Wi-Fi Direct group: the owner leads.
@@ -319,7 +320,7 @@ function app_main(ctx: usize): usize {
   let n: node.Node = fresh_node(notice, id_seed, pins, lan.ROLE_ANY);
   log.warn("walkie: identity " + hex.encode(node.identity_key(n).take(4)) + ", " + pins.len().to_string() + " known phones");
   log.warn("walkie: node " + n.link.me.to_string() + ", port " + port.to_string() + ", socket " + fd.to_string() + ", speaker rate " + spk.rate.to_string() + ", mode " + modes.name(mode) + ", server " + server);
-  let first = App { ctx: ctx, window: 0 as usize, sock: sock, node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, peers: [], group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false };
+  let first = App { ctx: ctx, window: 0 as usize, sock: sock, node: n, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, spk: spk, capturing: false, up: pcm.resampler(voice.RATE, voice.RATE), down: pcm.resampler(voice.RATE, spk.rate), agc: pcm.agc(), queue: [], pressed: false, toggled: false, drawn: "", asked: false, serving: false, p2p: None, direct_disabled: false, peers: [], group_broadcast: None, group_role: lan.ROLE_ANY, audio_focus: focus.new(ctx, FOCUS), listener: None, stream: None, owner_ip: None, dial_at: 0i64, room: None, asking: None, entering: None, dir: dir, keys: keys, id_seed: id_seed, pins: pins, mode: mode, menu: false, server: server, host_edit: None, awake: None, noticed: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => 10);
   shut(last);
   return 0 as usize;
@@ -417,15 +418,27 @@ function direct_event(own s: App, e: android.Event): App {
   let Some(ev) = p2p.event(e) else {
     return focus_event(s, e);
   };
+  if (s.p2p.is_none()) {
+    return s;
+  }
   match (ev) {
     p2p.Enabled(on) => {
       log.info("walkie: Wi-Fi Direct " + on.to_string());
-      return discover(s);
+      if (on) {
+        return discover(App { ...s, direct_disabled: false });
+      }
+      return ungrouped(App { ...s, direct_disabled: true, peers: [], drawn: "" });
     },
     p2p.Peers(list) => {
+      if (s.direct_disabled) {
+        return s;
+      }
       return App { ...s, peers: list, drawn: "" };
     },
     p2p.Group(g) => {
+      if (s.direct_disabled) {
+        return s;
+      }
       return grouped(s, g);
     }
   }
@@ -456,18 +469,23 @@ function subnet_broadcast(owner: string): Option[net.IpAddr] {
   }
 }
 
-function grouped(own s: App, g: p2p.Group): App {
-  let current = s.node;
-  if (!g.formed) {
-    if let Some(st) = s.stream {
-      current = node.transport_lost(current, st.peer, now_ms());
-    }
+function ungrouped(own s: App): App {
+  if (s.group_role == lan.ROLE_ANY && s.stream.is_none() && s.listener.is_none()) {
+    return s;
   }
-  let t = App { ...s, node: current, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None };
+  let n = s.node;
+  if let Some(st) = s.stream {
+    n = node.transport_lost(n, st.peer, now_ms());
+  }
+  return App { ...s, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None, group_broadcast: None, group_role: lan.ROLE_ANY, node: node.with_role(n, lan.ROLE_ANY, node_id()), drawn: "" };
+}
+
+function grouped(own s: App, g: p2p.Group): App {
   if (!g.formed) {
     log.info("walkie: no Wi-Fi Direct group");
-    return App { ...t, group_broadcast: None, group_role: lan.ROLE_ANY, node: node.with_role(t.node, lan.ROLE_ANY, node_id()), drawn: "" };
+    return ungrouped(s);
   }
+  let t = App { ...s, listener: control.close_listener(s.listener), stream: control.close_option(s.stream), owner_ip: None };
   log.info("walkie: Wi-Fi Direct group, owner " + g.owner_address + ", this phone owns it " + g.owner.to_string());
   let n: node.Node = node.noticed(t.node, "");
   if (g.owner) {
@@ -492,7 +510,7 @@ function start_direct(own s: App): App {
   }
   match (p2p.start(s.ctx, RECEIVER)) {
     Some(p) => {
-      return discover(App { ...s, p2p: Some(p) });
+      return discover(App { ...s, p2p: Some(p), direct_disabled: false });
     },
     None => {
       log.info("walkie: this phone has no Wi-Fi Direct");
