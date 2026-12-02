@@ -247,6 +247,11 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					compare(dir, "rev-parse --prefix sub/ --path-format=relative --git-dir --show-toplevel")
 				}
 			})
+			t.Run("revision count option", func(t *testing.T) {
+				for _, args := range []string{"-n", "-n 2 HEAD", "-n HEAD", "--sq -n --", "--revs-only -n3", "--no-revs -n 2", "--no-flags -n3"} {
+					compare(repo, "rev-parse "+args)
+				}
+			})
 			t.Run("deep annotated tags", func(t *testing.T) {
 				g := &gitRemergeRepo{t: t, oracle: oracle, dir: repo, when: 1700000000}
 				target := g.git("rev-parse", "HEAD")
