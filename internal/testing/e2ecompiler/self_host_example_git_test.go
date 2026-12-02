@@ -218,6 +218,22 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					gitCompare(t, oracle, port, dir, "", "ls-tree", flag, "HEAD")
 				}
 			})
+			t.Run("pathspec environment", func(t *testing.T) {
+				for _, tc := range []struct {
+					env  []string
+					path string
+				}{
+					{[]string{"GIT_GLOB_PATHSPECS=1"}, "a.txt"},
+					{[]string{"GIT_GLOB_PATHSPECS=true"}, ":(literal)a.txt"},
+					{[]string{"GIT_ICASE_PATHSPECS=yes"}, ":!a.txt"},
+					{[]string{"GIT_NOGLOB_PATHSPECS=1"}, ":(glob)a.txt"},
+					{[]string{"GIT_LITERAL_PATHSPECS=1", "GIT_ICASE_PATHSPECS=1"}, "a.txt"},
+					{[]string{"GIT_GLOB_PATHSPECS=1", "GIT_NOGLOB_PATHSPECS=1"}, "a.txt"},
+					{[]string{"GIT_ICASE_PATHSPECS=bad"}, "a.txt"},
+				} {
+					gitCompareEnv(t, oracle, port, top, tc.env, "ls-tree", "HEAD", "--", tc.path)
+				}
+			})
 			t.Run("absolute pathspecs", func(t *testing.T) {
 				outside := t.TempDir()
 				alias := filepath.Join(outside, "worktree")
