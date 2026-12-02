@@ -233,6 +233,10 @@ function (own state: Writer) emit(block: [i32], own output: u8[]): Result[(Write
 // Append the frames of each complete block to `output`. The writer keeps less than one block.
 pub function (own state: Writer) push(samples: [i32], own output: u8[]): Result[(Writer, u8[]), pcm.AudioError] {
   let frames = pcm.validate(samples, state.format, state.limits)?;
+  return state.push_validated(samples, frames, output);
+}
+
+function (own state: Writer) push_validated(samples: [i32], frames: i32, own output: u8[]): Result[(Writer, u8[]), pcm.AudioError] {
   if (frames as u64 > 68719476735u64 - state.frames) {
     return Err(pcm.Limit);
   }
@@ -275,9 +279,9 @@ pub function (own state: Writer) finish(own output: u8[]): Result[(u8[], u8[]), 
 }
 
 pub function encode(input: [i32], format: pcm.Format, options: Options, limits: pcm.Limits): Result[u8[], pcm.AudioError] {
-  let _ = input_frames(input, format, options, limits)?;
+  let frames = input_frames(input, format, options, limits)?;
   let (state, start) = writer(format, options, limits)?;
-  let (pushed, body) = state.push(input, start)?;
+  let (pushed, body) = state.push_validated(input, frames, start)?;
   let (complete, header) = pushed.finish(body)?;
   for i in 0..header.len() {
     complete = complete.with(i, header[i]);
