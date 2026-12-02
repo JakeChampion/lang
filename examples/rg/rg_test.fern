@@ -449,6 +449,8 @@ function test_trim_and_max_columns(): test.TestOutcome {
     run(["-M", "4", "-r", "XY", "foo", "a"], "foo foo\n"),
     run(["-M", "0", "foo", "a"], "foo bar\n"),
     run(["--crlf", "-M2", "--max-columns-preview", "x", "a"], "x\r\nx\nx"),
+    run(["-o", "-M2", "--max-columns-preview", "x+", "a"], "xxx xxxxx xx\n  xxx xxx\n"),
+    run(["--trim", "--column", "-M2", "--max-columns-preview", "x+", "a"], "  xxx xxx\n"),
     run(["-M1", "x", "a"], "x\nx"),
     run(["-M1", "--max-columns-preview", "x", "a"], "éx\n🇯🇵x\n👩\u{200D}🔧x\n"),
   ];
@@ -461,6 +463,8 @@ function test_trim_and_max_columns(): test.TestOutcome {
     "[Omitted long line with 2 matches]\n0",
     "foo bar\n0",
     "x [... omitted end of long line]\r\nx\nx\r\n0",
+    "xx [... 0 more matches]\nxx [... 1 more match]\nxx\nxx [... 1 more match]\nxx [... 1 more match]\n0",
+    "1:3:xx [... 2 more matches]\n0",
     "[Omitted long matching line]\nx\n0",
     "é [... omitted end of long line]\n🇯🇵 [... omitted end of long line]\n👩\u{200D}🔧 [... omitted end of long line]\n0",
   ]);
