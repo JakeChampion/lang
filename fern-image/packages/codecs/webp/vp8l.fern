@@ -68,6 +68,10 @@ function read(input: [u8], c: Code, at: i64): Result[(i32, i64), DecodeError] {
   if (c.symbols.len() == 1) {
     return Ok((c.symbols[0], at));
   }
+  if (c.symbols.len() == 2) {
+    let choice = bit(input, at)?;
+    return Ok((c.symbols[choice], at + 1i64));
+  }
   let code = 0;
   let first = 0;
   let index = 0;
@@ -91,19 +95,24 @@ function simple_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), D
   let wide = field(input, pair.next, 1)?;
   let a = field(input, wide.next, if (wide.value == 0u64) { 1 } else { 8 })?;
   let next = a.next;
-  let lengths = __alloc_i32(alphabet);
-  // libwebp ignores a symbol outside the alphabet and merges a repeated one.
-  if (a.value < alphabet as u64) {
-    lengths = lengths.with(a.value as i32, 1);
-  }
+  let first = a.value as i32;
+  let second = alphabet;
   if (pair.value == 1u64) {
-    let b = field(input, a.next, 8)?;
-    if (b.value < alphabet as u64) {
-      lengths = lengths.with(b.value as i32, 1);
-    }
+    let b = field(input, next, 8)?;
+    second = b.value as i32;
     next = b.next;
   }
-  return Ok((build(lengths)?, next));
+  // Simple codes ignore out-of-alphabet values and merge duplicates.
+  // Two distinct symbols each take one bit, in ascending symbol order.
+  if (first >= alphabet) {
+    first = second;
+    second = alphabet;
+  }
+  if (first >= alphabet) {
+    return Err(InvalidCode);
+  }
+  let symbols = if (second >= alphabet || second == first) { [first] } else if (first < second) { [first, second] } else { [second, first] };
+  return Ok((Code { counts: [], symbols: symbols }, next));
 }
 
 function normal_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), DecodeError] {
