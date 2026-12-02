@@ -1000,7 +1000,12 @@ function missing_index_path(repo: refs.Repo, ix: dircache.Index, stage: i32, pat
 
 // The index file of the repository.
 pub function index_of(repo: refs.Repo): dircache.Index {
-  return dircache.read(repo.index_path(), repo.dir, repo.width);
+  if let Some(index) = repo.index.get() {
+    return index;
+  }
+  let index = dircache.read(repo.index_path(), repo.dir, repo.width);
+  repo.index.set(Some(index));
+  return index;
 }
 
 // The object of `:PATH`, `:N:PATH` or `:/TEXT`.
