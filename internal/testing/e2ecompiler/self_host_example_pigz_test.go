@@ -536,20 +536,22 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 			})
 			update := map[string]pigzRecord{}
 			for _, c := range pigzCases {
-				got := pigzRun(t, port, files, c)
-				want, ok := golden[c.name]
-				if oracle != "" {
-					want = pigzRun(t, func(args ...string) *exec.Cmd { return exec.Command(oracle, args...) }, files, c)
-					update[c.name] = want
-					ok = true
-				}
-				if !ok {
-					t.Errorf("%s: no record of pigz 2.8 in %s", c.name, pigzGolden)
-					continue
-				}
-				if got != want {
-					t.Errorf("pigz %s (%s):\n  got  exit %d, stderr %q, digest %s\n  want exit %d, stderr %q, digest %s", strings.Join(c.args, " "), c.name, got.Exit, got.Stderr, got.Digest, want.Exit, want.Stderr, want.Digest)
-				}
+				t.Run(c.name, func(t *testing.T) {
+					got := pigzRun(t, port, files, c)
+					want, ok := golden[c.name]
+					if oracle != "" {
+						want = pigzRun(t, func(args ...string) *exec.Cmd { return exec.Command(oracle, args...) }, files, c)
+						update[c.name] = want
+						ok = true
+					}
+					if !ok {
+						t.Errorf("%s: no record of pigz 2.8 in %s", c.name, pigzGolden)
+						return
+					}
+					if got != want {
+						t.Errorf("pigz %s (%s):\n  got  exit %d, stderr %q, digest %s\n  want exit %d, stderr %q, digest %s", strings.Join(c.args, " "), c.name, got.Exit, got.Stderr, got.Digest, want.Exit, want.Stderr, want.Digest)
+					}
+				})
 			}
 			if oracle != "" && os.Getenv("FERN_PIGZ_UPDATE") == "1" && target == "x86-64-linux" {
 				data, err := json.MarshalIndent(update, "", "  ")
