@@ -789,71 +789,99 @@ function cat_quote_high(r: refs.Repo): Result[boolean, i32] {
 
 const CAT_FILE_USAGE: string = "usage: git cat-file <type> <object>\n   or: git cat-file (-e | -p | -t | -s) <object>\n   or: git cat-file (--textconv | --filters)\n                    [<rev>:<path|tree-ish> | --path=<path|tree-ish> <rev>]\n   or: git cat-file (--batch | --batch-check | --batch-command) [--batch-all-objects]\n                    [--buffer] [--follow-symlinks] [--unordered]\n                    [--textconv | --filters] [-Z]\n\nCheck object existence or emit object contents\n    -e                    check if <object> exists\n    -p                    pretty-print <object> content\n\nEmit [broken] object attributes\n    -t                    show object type (one of 'blob', 'tree', 'commit', 'tag', ...)\n    -s                    show object size\n    --[no-]use-mailmap    use mail map file\n    --[no-]mailmap ...    alias of --use-mailmap\n\nBatch objects requested on stdin (or --batch-all-objects)\n    --batch[=<format>]    show full <object> or <rev> contents\n    --batch-check[=<format>]\n                          like --batch, but don't emit <contents>\n    -Z                    stdin and stdout is NUL-terminated\n    --batch-command[=<format>]\n                          read commands from stdin\n    --batch-all-objects   with --batch[-check]: ignores stdin, batches all known objects\n\nChange or optimize batch output\n    --[no-]buffer         buffer --batch output\n    --[no-]follow-symlinks\n                          follow in-tree symlinks\n    --[no-]unordered      do not order objects before emitting them\n\nEmit object (blob or tree) with conversion or filter (stand-alone, or with batch)\n    --textconv            run textconv on object's content\n    --filters             run filters on object's content\n    --[no-]path blob|tree use a <path> for (--textconv | --filters); Not with 'batch'\n    --[no-]filter <args>  object filtering\n";
 
+function cat_usage_error(message: string): i32 {
+  eprint("fatal: " + message + "\n\n" + CAT_FILE_USAGE);
+  return 129;
+}
+
+function cat_conflict(option: string, previous: string): i32 {
+  eprint("error: options '" + option + "' and '" + previous + "' cannot be used together");
+  return 129;
+}
+
 function cat_file(argv: string[]): i32 {
-  if (argv.len() == 0) {
-    return usage();
-  }
-  let args = if (argv[0] == "--") { array.slice(argv, 1, argv.len()) } else { argv };
-  if (args.len() == 0) {
-    return usage();
-  }
-  let mode = args[0];
-  let typed = argv[0] == "--" || !mode.starts_with("-");
-  let single = typed || mode == "-t" || mode == "-s" || mode == "-p" || mode == "-e";
+  let args: string[] = [];
+  let options = true;
+  let mode = "";
+  let operation = "";
+  let buffer_set = false;
   let buffered = false;
-  let all_objects = false;
   let template = batchformat.DEFAULT;
   let input_term: u8 = 10;
   let output_term = "\n";
-  if (single) {
-    if (args.len() != 2 && !(argv[0] != "--" && args.len() == 3 && args[1] == "--")) {
-      return usage();
+  let lower_z = false;
+  for arg in argv {
+    if (!options || arg == "-" || !arg.starts_with("-")) {
+      args = args.append(arg);
+      continue;
+    }
+    if (arg == "--") {
+      options = false;
+      continue;
+    }
+    let eq = arg.index_of("=").unwrap_or(arg.len());
+    let opt = objects.part(arg, 0, eq);
+    if (opt == "--batch" || opt == "--batch-check" || opt == "--batch-command") {
+      if (mode.len() != 0) {
+        eprint("error: only one batch option may be specified");
+        return 129;
+      }
+      mode = opt;
+      if (eq < arg.len()) {
+        template = objects.part(arg, eq + 1, arg.len());
+      }
+    } else if (arg == "--batch-all-objects") {
+      if (operation != "" && operation != arg) {
+        return cat_conflict(arg, operation);
+      }
+      operation = arg;
+    } else if (arg == "--buffer" || arg == "--no-buffer") {
+      buffer_set = true;
+      buffered = arg == "--buffer";
+    } else {
+      for i in 1..arg.len() {
+        let ch = arg[i];
+        if (ch == b'Z' || ch == b'z') {
+          input_term = 0;
+          if (ch == b'Z') {
+            output_term = "\x00";
+          } else {
+            lower_z = true;
+          }
+        } else if (ch == b't' || ch == b's' || ch == b'p' || ch == b'e') {
+          let flag = "-" + objects.part(arg, i, i + 1);
+          if (operation != "" && operation != flag) {
+            return cat_conflict(flag, operation);
+          }
+          operation = flag;
+        } else {
+          return usage();
+        }
+      }
+    }
+  }
+  let all_objects = operation == "--batch-all-objects";
+  if (mode != "") {
+    if (operation != "" && !all_objects) {
+      return cat_usage_error("'" + operation + "' is incompatible with batch mode");
+    }
+    if (args.len() != 0) {
+      return cat_usage_error("batch modes take no arguments");
     }
   } else {
-    mode = "";
-    let positional = false;
-    let options = true;
-    for arg in args {
-      if (!options || arg == "-" || !arg.starts_with("-")) {
-        positional = true;
-        continue;
-      }
-      if (arg == "--") {
-        options = false;
-        continue;
-      }
-      let eq = arg.index_of("=").unwrap_or(arg.len());
-      let opt = objects.part(arg, 0, eq);
-      if (opt == "--batch" || opt == "--batch-check" || opt == "--batch-command") {
-        if (mode.len() != 0) {
-          eprint("error: only one batch option may be specified");
-          return 129;
-        }
-        mode = opt;
-        if (eq < arg.len()) {
-          template = objects.part(arg, eq + 1, arg.len());
-        }
-      } else if (arg == "--batch-all-objects") {
-        all_objects = true;
-      } else if (arg == "--buffer" || arg == "--no-buffer") {
-        buffered = arg == "--buffer";
-      } else {
-        for i in 1..arg.len() {
-          if (arg[i] == b'Z') {
-            output_term = "\x00";
-          } else if (arg[i] != b'z') {
-            return usage();
-          }
-          input_term = 0;
-        }
-      }
+    if (buffer_set || all_objects || input_term == 0) {
+      let flag = if (buffer_set) { "--buffer" } else if (all_objects) { operation } else if (lower_z) { "-z" } else { "-Z" };
+      return cat_usage_error("'" + flag + "' requires a batch mode");
     }
-    if (mode.len() == 0) {
-      return usage();
+    if (operation != "" && args.len() != 1) {
+      return cat_usage_error(if (args.len() == 0) { "<object> required with '" + operation + "'" } else { "too many arguments" });
     }
-    if (positional) {
-      eprint("fatal: batch modes take no arguments\n\n" + CAT_FILE_USAGE);
-      return 129;
+    if (operation == "" && args.len() != 2) {
+      if (args.len() == 0) {
+        eprint(CAT_FILE_USAGE);
+        return 129;
+      }
+      return cat_usage_error("only two arguments allowed in <type> <object> mode, not " + args.len().to_string());
     }
   }
   let (repo, status) = repo_or_fail();
@@ -863,7 +891,7 @@ function cat_file(argv: string[]): i32 {
   let Ok(quote_high) = cat_quote_high(repo[0]) else {
     return 128;
   };
-  if (!single) {
+  if (mode != "") {
     let format = match (batchformat.parse(template)) {
       Ok(f) => f,
       Err(why) => { return fatal(why); },
@@ -873,7 +901,8 @@ function cat_file(argv: string[]): i32 {
     }
     return cat_batch(repo[0], mode, buffered, input_term, output_term, format);
   }
-  return cat_one(repo[0], mode, args[args.len() - 1], typed, quote_high);
+  let typed = operation == "";
+  return cat_one(repo[0], if (typed) { args[0] } else { operation }, args[args.len() - 1], typed, quote_high);
 }
 
 // ---- rev-parse ----
