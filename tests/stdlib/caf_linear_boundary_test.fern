@@ -68,7 +68,7 @@ function formats(): test.TestOutcome {
   for changed in [
     field(input, 12, 8, 31u64), field(input, 12, 8, 33u64), field(input, 20, 8, 0u64),
     field(input, 20, 8, 9218868437227405312u64), field(input, 20, 8, f64_bits(44100.5f64) as u64),
-    field(input, 28, 4, 1633772320u64), field(input, 32, 4, 4u64), field(input, 36, 4, 3u64),
+    field(input, 28, 4, 1633772320u64), field(input, 32, 4, 4u64), field(input, 36, 4, 1u64),
     field(input, 40, 4, 0u64), field(input, 40, 4, 2u64), field(input, 44, 4, 0u64), field(input, 44, 4, 9u64),
     field(input, 48, 4, 0u64), field(input, 48, 4, 20u64), field(input, 48, 4, 4294967295u64), input.append(0u8),
   ] {
@@ -84,6 +84,39 @@ function formats(): test.TestOutcome {
     for changed in [field(good, 32, 4, 1u64), field(good, 48, 4, 16u64)] {
       if let Err(pcm.Header) = caf.inspect(changed, caf.default_limits()) {} else {
         return test.fail("invalid G.711 fields");
+      }
+    }
+  }
+  return test.pass();
+}
+
+function high_aligned(): test.TestOutcome {
+  for width in 1..5 {
+    for bits in 1..width * 8 + 1 {
+      let minimum = (-(1i64 << (bits - 1) as i64)) as i32;
+      let maximum = (-1i64 - minimum as i64) as i32;
+      for little in [false, true] {
+        let data: u8[] = [];
+        for value in [minimum, maximum, 0, -1] {
+          let word = value as u64 << (width * 8 - bits) as u64;
+          data = if (little) { wire.put_le(data, word, width) } else { wire.put_be(data, word, width) };
+        }
+        let input = file(description(48000f64, "lpcm", if (little) { 2u64 } else { 0u64 }, bits, 2, width * 2), [], data);
+        let Ok(index) = caf.inspect(input, caf.default_limits()) else {
+          return test.fail("high-aligned stereo format");
+        };
+        if (index.information().format.bits != bits || index.information().format.storage_bits != width * 8) {
+          return test.fail("significant width or storage width");
+        }
+        let Ok(first) = index.read_integer(input, 0, 1, pcm.default_limits()) else {
+          return test.fail("first stereo frame");
+        };
+        let Ok(last) = index.read_integer(input, 1, 1, pcm.default_limits()) else {
+          return test.fail("second stereo frame");
+        };
+        if (first.samples[0] != minimum || first.samples[1] != maximum || last.samples[0] != 0 || last.samples[1] != -1) {
+          return test.fail("high-aligned stereo samples");
+        }
       }
     }
   }
@@ -212,6 +245,7 @@ function main(): i32 {
   let runner = test.new("CAF linear sample bounds and presentation metadata");
   runner = runner.it("all incomplete prefixes", prefixes);
   runner = runner.it("sample descriptions and supported scalar representations", formats);
+  runner = runner.it("high-aligned signed PCM in either byte order", high_aligned);
   runner = runner.it("initial/final trim and empty presentations", trim);
   runner = runner.it("packet table counts, signed fields, and extents", tables);
   runner = runner.it("metadata, output, input, and chunk budgets", limits);

@@ -1,7 +1,7 @@
 # CAF linear and G.711 audio
 
 This module indexes version-one CAF files with integer PCM, IEEE float, or G.711 samples.
-Integer PCM uses signed 8, 16, 24, or 32-bit samples in either byte order.
+Integer PCM uses 1 through 32 significant bits, high-aligned in one to four bytes per sample in either byte order.
 Float samples use 32 or 64 bits in either byte order.
 The alaw and ulaw tags expand to signed 16-bit PCM.
 Multichannel samples retain their stored order.
@@ -70,8 +70,15 @@ function description(input: [u8]): Result[samples.Format, pcm.AudioError] {
       if (bits != 32u64 && bits != 64u64) {
         return Err(pcm.Unsupported);
       }
-    } else if (bits != 8u64 && bits != 16u64 && bits != 24u64 && bits != 32u64) {
-      return Err(pcm.Unsupported);
+    } else {
+      if (bits < 1u64 || bits > 32u64) {
+        return Err(pcm.Unsupported);
+      }
+      let width = bytes / channels;
+      if (width > 4u64 || width * 8u64 < bits) {
+        return Err(pcm.Header);
+      }
+      storage = (width * 8u64) as i32;
     }
   } else if (wire.tag(input, 8, "alaw") || wire.tag(input, 8, "ulaw")) {
     if (flags != 0u64 || bits != 8u64) {
