@@ -874,9 +874,8 @@ function roll_start(text: string, start: i32, last: i32, keep: i32, p: Printer, 
   return retained;
 }
 
-// A read of ripgrep's line buffer: its offset in the file, and the
-// capacity of the buffer.
-struct Fill { at: i32, cap: i32 }
+// A buffer fill records its file offset, capacity and the end of the bytes read.
+struct Fill { at: i32, cap: i32, read_end: i32 }
 
 // The read of ripgrep's line buffer that gives it the byte at `upto`, or
 // the end of the file. Each fill keeps the last line when it is not
@@ -902,16 +901,16 @@ function fill_to(text: string, upto: i32, keep: i32, cap0: i32, p: Printer, re: 
         n = n.min(3);
       }
       if (stopping_line && n == 0) {
-        return Fill { at: start, cap: cap };
+        return Fill { at: start, cap: cap, read_end: end };
       }
       if (!stopping_line && (upto < end + n || n == 0)) {
-        return Fill { at: end, cap: cap };
+        return Fill { at: end, cap: cap, read_end: end + n };
       }
       let nl = __rmemchr(text, p.term, end + n - 1);
       if (nl >= end) {
         last = nl + 1;
         if (stopping_line && upto < last) {
-          return Fill { at: start, cap: cap };
+          return Fill { at: start, cap: cap, read_end: end + n };
         }
       }
       end += n;
@@ -970,7 +969,7 @@ function scan(text: string, src: Source, keep: i32, p: Printer, re: matcher.Matc
   if (quit) {
     return Scan { ...s, end: line, known_at_end: true, offset: nul, quit: true };
   }
-  return Scan { ...s, text: convert(text, at), end: text.len(), known_from: line, known_at_end: true, offset: nul };
+  return Scan { ...s, text: convert(text, at), end: text.len(), known_from: if (p.json) { -1 } else { line }, known_at_end: true, offset: nul };
 }
 
 function binary_message(p: Printer, h: usize, name: string, s: Scan): void {
@@ -1738,13 +1737,13 @@ function search_any(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: u
 }
 
 // The message of --json that ends the output of a file.
-function push_json_end(h: usize, name: string, s: Scan, out: Outcome, nanos: i64): void {
+function push_json_end(h: usize, name: string, binary_offset: i32, out: Outcome, nanos: i64): void {
   let st = out.stats;
   let c = jsonl.Counts {
     matches: st.matches, lines: st.lines, printed: st.printed, searched: st.searched, searches: 1,
     with_match: if (out.matched) { 1 } else { 0 },
   };
-  jsonl.end(h, name, s.offset, c, nanos);
+  jsonl.end(h, name, binary_offset, c, nanos);
 }
 
 // Searches the text of one file and writes its output to `h`. `src` says
@@ -1774,16 +1773,20 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   // After-context and an inverted --stop-on-nonmatch can consume a later
   // buffer than the one containing the last selected line.
   let buffered_stop = raw_file && !src.mapped && p.counts && !p.multiline && p.after == 0
-    && (!p.invert || !p.stop_on_nonmatch) && s.offset < 0 && out.upto < text.len();
+    && (!p.invert || !p.stop_on_nonmatch) && (s.offset < 0 || p.json && !s.quit) && out.upto < text.len();
   let cap = src.cap;
+  let binary_offset = s.offset;
   if (buffered_stop) {
-    let fill = fill_to(text, out.upto, keep, cap, p, probe, true);
+    let fill = fill_to(s.text, out.upto, keep, cap, p, probe, true);
     searched = fill.at;
     cap = fill.cap;
+    if (binary_offset >= fill.read_end) {
+      binary_offset = -1;
+    }
   }
   let done = Outcome { ...out, cap: cap, stats: Stats { ...out.stats, printed: printed, searched: searched as i64 } };
   if (p.json && printed > 0i64) {
-    push_json_end(h, name, s, done, clock.monotonic_nanos() - t0);
+    push_json_end(h, name, binary_offset, done, clock.monotonic_nanos() - t0);
   }
   if (buffered_stop) {
     return done;
