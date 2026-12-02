@@ -1,6 +1,7 @@
 import "./ssa";
 import "./ssadeps";
 import "./util";
+import "core/map";
 
 pub struct Boundary { params: i32[], owned_result: boolean }
 
@@ -180,20 +181,38 @@ function finish(f: ssa.SFunc, boundary: Boundary, result: i32, state: Accounts, 
   return verdict(f, 0, point, "certified physical credits");
 }
 
-function block_at(f: ssa.SFunc, id: i32): i32 {
-  for i in 0..f.blocks.len() {
-    if (f.blocks[i].id == id) {
-      return i;
-    }
+struct BlockPositions { small: ssa.SBlock[], sparse: Map[i32, i32] }
+
+function block_positions(f: ssa.SFunc): BlockPositions {
+  let sparse: Map[i32, i32] = Map { };
+  if (f.blocks.len() <= 32) {
+    return BlockPositions { small: f.blocks, sparse: sparse };
   }
-  return -1;
+  // Insert in reverse so a duplicate still names its first block.
+  for back in 0..f.blocks.len() {
+    let i = f.blocks.len() - 1 - back;
+    sparse = sparse.insert(f.blocks[i].id, i);
+  }
+  return BlockPositions { small: [], sparse: sparse };
 }
 
-function structure(f: ssa.SFunc): Verdict {
+function (p: BlockPositions) find(id: i32): i32 {
+  if (p.small.len() > 0) {
+    for i in 0..p.small.len() {
+      if (p.small[i].id == id) {
+        return i;
+      }
+    }
+    return -1;
+  }
+  return p.sparse.get_or(id, -1);
+}
+
+function structure(f: ssa.SFunc, positions: BlockPositions): Verdict {
   let defined = filled(f.nvals, -1);
   let bi = 0;
   for b in f.blocks {
-    if (b.id < 0 || block_at(f, b.id) != bi) {
+    if (b.id < 0 || positions.find(b.id) != bi) {
       return verdict(f, 3, bi, "invalid or duplicate block ID");
     }
     if (b.term.kind_tag < ssa.TERM_RET || b.term.kind_tag > ssa.TERM_BRIF) {
@@ -201,7 +220,7 @@ function structure(f: ssa.SFunc): Verdict {
     }
     let pi = 0;
     for pred in b.preds {
-      let pos = block_at(f, pred);
+      let pos = positions.find(pred);
       if (pos < 0 || util.index_of_i32(b.preds, pred) != pi) {
         return verdict(f, 3, bi, "invalid predecessor");
       }
@@ -215,7 +234,7 @@ function structure(f: ssa.SFunc): Verdict {
       if (id < 0) {
         continue;
       }
-      let pos = block_at(f, id);
+      let pos = positions.find(id);
       if (pos < 0) {
         return verdict(f, 3, bi, "missing successor");
       }
@@ -278,25 +297,25 @@ function join(f: ssa.SFunc, b: ssa.SBlock, a: Accounts, other: Accounts): Progre
   return Progress { accounts: Accounts { ...a, roots: roots }, result: verdict(f, 0, b.id, "") };
 }
 
-function dense(f: ssa.SFunc): ssa.SFunc {
+function dense(f: ssa.SFunc, positions: BlockPositions): ssa.SFunc {
   let blocks: ssa.SBlock[] = [];
   let i = 0;
   for b in f.blocks {
     let preds: i32[] = [];
     for p in b.preds {
-      preds = preds.append(block_at(f, p));
+      preds = preds.append(positions.find(p));
     }
     let term = b.term;
     if (term.kind_tag == ssa.TERM_BR) {
-      term = ssa.STerm { ...term, target: block_at(f, term.target) };
+      term = ssa.STerm { ...term, target: positions.find(term.target) };
     }
     if (term.kind_tag == ssa.TERM_BRIF) {
-      term = ssa.STerm { ...term, t: block_at(f, term.t), f: block_at(f, term.f) };
+      term = ssa.STerm { ...term, t: positions.find(term.t), f: positions.find(term.f) };
     }
     blocks = blocks.append(ssa.SBlock { ...b, id: i, preds: preds, term: term });
     i += 1;
   }
-  return ssa.SFunc { ...f, blocks: blocks, entry: block_at(f, f.entry) };
+  return ssa.SFunc { ...f, blocks: blocks, entry: positions.find(f.entry) };
 }
 
 function loop_members(f: ssa.SFunc, dom: ssadeps.Dom): i32[] {
@@ -360,18 +379,19 @@ pub function check(f: ssa.SFunc, boundary: Boundary): Verdict {
   if (admission.status != 0) {
     return admission;
   }
-  let entry = block_at(f, f.entry);
+  let positions = block_positions(f);
+  let entry = positions.find(f.entry);
   if (entry < 0) {
     return verdict(f, 3, -1, "missing entry");
   }
   if (f.blocks[entry].preds.len() != 0) {
     return verdict(f, 2, -1, "entry backedge not admitted");
   }
-  let valid = structure(f);
+  let valid = structure(f, positions);
   if (valid.status != 0) {
     return valid;
   }
-  let cfg = dense(f);
+  let cfg = dense(f, positions);
   let dom = ssadeps.dominates(cfg);
   let cyclic = loop_members(cfg, dom);
   let ci = 0;
@@ -388,12 +408,11 @@ pub function check(f: ssa.SFunc, boundary: Boundary): Verdict {
   let states: Accounts[] = [];
   let pending: i32[] = [];
   let received = filled(f.blocks.len(), 0);
-  for b in f.blocks {
+  for b in cfg.blocks {
     states = states.append(empty_accounts());
     let count = 0;
-    let pos = block_at(f, b.id);
     for pred in b.preds {
-      if (!ssadeps.dom_holds(dom, block_at(f, pred), pos)) {
+      if (!ssadeps.dom_holds(dom, pred, b.id)) {
         count += 1;
       }
     }
@@ -428,11 +447,10 @@ pub function check(f: ssa.SFunc, boundary: Boundary): Verdict {
         }
       }
       for which in 0..ssa.edge_count(b.term) {
-        let id = ssa.distinct_successor(b.term, which);
-        if (id < 0) {
+        let pos = ssa.distinct_successor(cfg.blocks[bi].term, which);
+        if (pos < 0) {
           continue;
         }
-        let pos = block_at(f, id);
         let next = edge(f, f.blocks[pos], b.id, run.accounts);
         if (next.result.status != 0) {
           return next.result;

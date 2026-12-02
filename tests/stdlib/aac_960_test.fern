@@ -1,0 +1,108 @@
+import "std/audio/aac";
+import "std/audio/aac/config";
+import "std/audio/aac/dsp";
+import "std/audio/pcm";
+import "std/f32";
+import "std/hex";
+import "std/test";
+import "aac_960_vectors";
+import "aac_kernel_check" as ref;
+
+function reference(v: aac_960_vectors.Vector): Result[void, string] {
+  let input = ref.unpack(v.packets)?;
+  let expected = ref.unpack(v.pcm)?;
+  let Ok(asc) = hex.decode(v.config) else {
+    return Err(v.name + " config");
+  };
+  let c = match (config.inspect(asc, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " inspect: " + e.message()); } };
+  if (c.frame_size != 960 || c.sample_rate != v.rate || c.channels != v.channels || expected.len() != 4 * v.count) {
+    return Err(v.name + " configuration");
+  }
+  let decoder = match (aac.create(c, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " create: " + e.message()); } };
+  let at = 0;
+  let sample = 0;
+  while (at < input.len()) {
+    let size = input[at] as i32 << 8 | input[at + 1] as i32;
+    let (next, frame) = match (decoder.decode_packet(input[at + 2:at + 2 + size], pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(v.name + " packet at " + at.to_string() + ": " + e.message()); } };
+    decoder = next;
+    if (frame.frames != 960 || frame.bytes_read != size || frame.samples.len() != 960 * v.channels) {
+      return Err(v.name + " frame size");
+    }
+    for value in frame.samples {
+      let want = f32_from_bits(ref.word(expected, 4 * sample));
+      let error = value - want;
+      if (!value.is_finite() || error > 0.000001f32 || error < -0.000001f32) {
+        return Err(v.name + " sample " + sample.to_string() + ": actual " + value.to_string() + ", expected " + want.to_string());
+      }
+      sample += 1;
+    }
+    at += 2 + size;
+  }
+  if (sample != v.count) {
+    return Err(v.name + " sample count");
+  }
+  return Ok(());
+}
+
+function rates(): test.TestOutcome {
+  for v in aac_960_vectors.vectors() {
+    if (v.channels == 1) {
+      if let Err(message) = reference(v) {
+        return test.fail(message);
+      }
+    }
+  }
+  return test.pass();
+}
+
+function tools(): test.TestOutcome {
+  for v in aac_960_vectors.vectors() {
+    if (v.channels > 1) {
+      if let Err(message) = reference(v) {
+        return test.fail(message);
+      }
+    }
+  }
+  return test.pass();
+}
+
+function bounds(): test.TestOutcome {
+  let Ok(asc) = hex.decode("1214") else {
+    return test.fail("ASC reference");
+  };
+  let Ok(c) = config.inspect(asc, pcm.default_limits()) else {
+    return test.fail("960-sample ASC");
+  };
+  if (c.sample_rate != 44100 || c.channels != 2 || c.frame_size != 960) {
+    return test.fail("960-sample ASC fields");
+  }
+  if let Err(pcm.Header) = aac.create(config.Config { ...c, frame_size: 512 }, pcm.default_limits()) {} else {
+    return test.fail("a 512-sample frame must not create a decoder");
+  }
+  let v = aac_960_vectors.vectors()[0];
+  let Ok(input) = ref.unpack(v.packets) else {
+    return test.fail("reference packets");
+  };
+  let Ok(mono) = hex.decode(v.config) else {
+    return test.fail("vector ASC");
+  };
+  let Ok(first) = config.inspect(mono, pcm.default_limits()) else {
+    return test.fail("vector configuration");
+  };
+  let Ok(decoder) = aac.create(first, pcm.default_limits()) else {
+    return test.fail("create");
+  };
+  let size = input[0] as i32 << 8 | input[1] as i32;
+  if let Err(pcm.Buffer) = decoder.decode_packet_into(input[2:2 + size], dsp.zeros(959), pcm.default_limits()) {} else {
+    return test.fail("a 959-sample buffer must not hold a 960-sample frame");
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let runner = test.new("AAC-LC 960-sample frames");
+  runner = runner.it("960-sample access units at each sample rate and both window shapes against FFmpeg", rates);
+  runner = runner.it("short windows, stereo tools, noise substitution and a 5.1 layout against FFmpeg", tools);
+  runner = runner.it("960-sample configuration and output buffer bounds", bounds);
+  return runner.finish();
+}

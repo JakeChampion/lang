@@ -155,13 +155,20 @@ func TestSelfHostExampleGitHashObject(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
 			for _, dir := range []string{top, filepath.Join(top, "d")} {
+				for _, args := range [][]string{{"."}, {"-w", "."}, {"-t", "bogus", "."}, {"--stdin-paths"}, {"-w", "--stdin-paths"}} {
+					gitCompare(t, oracle, port, dir, ".\n", append([]string{"hash-object"}, args...)...)
+				}
 				for _, paths := range []string{"", "a.txt\r\nsp ace.txt", "\"t\\tb\"\n", "\"\\141.txt\"ignored\n", "a.txt\x00ignored\n", "a.txt\nmissing\n", "\"bad\\400\"\n"} {
 					gitCompare(t, oracle, port, dir, paths, "hash-object", "--stdin-paths")
 				}
 			}
 			for _, flags := range []string{
 				"-h", "operand --help", "--help-all", "-wh", "-hwt", "-t", "-wwt",
+				"--stdin=", "--no-stdin=x", "--stdin-paths=x", "--no-stdin-paths=",
+				"--literally==", "--no-literally=x", "--no-filters=x", "--filters=x", "--no-no-filters=x", "--no-path=x",
 				"-wtblob --stdin", "-wt blob --stdin", "-t -h", "--end-of-options -h",
+				"--s", "--std=x", "--no-std", "--no-std=x", "--stdin-p", "--no-stdin-pa=x",
+				"--lit -t commit --stdin", "--lit --no-l -t commit --stdin", "--lit=x",
 				"--stdin --stdin", "--stdin --stdin --no-stdin",
 				"--stdin --stdin --no-stdin --stdin", "--stdin --stdin --stdin-paths",
 				"--literally --no-literally -t commit --stdin", "--no-literally --literally -t commit --stdin",

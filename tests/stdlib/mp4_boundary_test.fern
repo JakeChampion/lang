@@ -181,6 +181,19 @@ function unsupported(): test.TestOutcome {
   if let Err(pcm.Unsupported) = mp4.inspect(external, mp4.default_limits()) {} else {
     return test.fail("external data reference");
   }
+  // The AudioSpecificConfig of the mono track is 12 08: AAC-LC, 44100 Hz, one channel.
+  let config = -1;
+  for at in stsd.data..stsd.end - 1 {
+    if (bytes[at] == 18u8 && bytes[at + 1] == 8u8) {
+      config = at;
+    }
+  }
+  if (config < 0) {
+    return test.fail("AudioSpecificConfig");
+  }
+  if let Err(pcm.Unsupported) = mp4.decode(bytes.with(config + 1, 12u8), mp4.default_limits()) {} else {
+    return test.fail("960-sample AAC frames");
+  }
   return test.pass();
 }
 
@@ -344,7 +357,7 @@ function main(): i32 {
   runner = runner.it("sample rounding, wide clock values, and overflow", clocks);
   runner = runner.it("64-bit chunks and packet ranges beyond eight GiB", wide_offsets);
   runner = runner.it("independent audio track selection and PCM", selection);
-  runner = runner.it("encrypted and external media return explicit errors", unsupported);
+  runner = runner.it("encrypted media, external media and 960-sample AAC frames return explicit errors", unsupported);
   runner = runner.it("fragment defaults, sequence, decode time, runs, and budgets", fragments);
   runner = runner.it("empty and repeated edits retain the cumulative movie clock", edit_rounding);
   return runner.finish();

@@ -24,7 +24,7 @@ func TestSelfHostResultAreaTuplePayload(t *testing.T) {
 			}
 			stderr, code := cli.exitOfFile(t, src, target, nil, "FERN_LEAKCHECK=1", "FERN_STRICT_IR=1")
 			if code != 0 {
-				t.Errorf("exit %d, want 0 (1: a wrong value, 2: a result took a box)\n%s", code, stderr)
+				t.Errorf("exit %d, want 0 (1: wrong original value, 2: boxed result, 3–4: forwarded result, 5–7: recursive result)\n%s", code, stderr)
 			}
 			if !strings.Contains(stderr, "live_bytes=0") {
 				t.Errorf("%q, want every block freed", stderr)
@@ -84,11 +84,51 @@ function advance(input: [u8], p: Pt, n: i32): Result[Pt, Fault] {
   };
 }
 
+@noinline function read(input: [u8], p: Pt, n: i32): Result[(Pt, i32), Fault] {
+  let v = 0;
+  for _ in 0..n {
+    if (p.at >= input.len()) { return Err(Short); }
+    v += input[p.at] as i32;
+    p = Pt { at: p.at + 1, bit: (p.bit + 1) % 8 };
+  }
+  return Ok((p, v));
+}
+
+@noinline function wide(input: [u8], p: Pt): Result[(Pt, i32), Fault] {
+  let (q, a) = read(input, p, 1)?;
+  let (r, b) = read(input, q, 1)?;
+  return Ok((r, a + b));
+}
+
+@noinline function even(p: Pt, n: i32): Result[(Pt, i32), Fault] {
+  if (n <= 0) { return Ok((p, p.at)); }
+  let (q, v) = odd(p, n - 1)?;
+  return Ok((q, v + 1));
+}
+
+@noinline function odd(p: Pt, n: i32): Result[(Pt, i32), Fault] {
+  if (n <= 0) { return Err(Bad); }
+  let (q, v) = even(p, n - 1)?;
+  return Ok((q, v + 1));
+}
+
 function main(): i32 {
   let input: u8[] = [];
   for i in 0..2000 {
     input = input.append(((i * 37) % 160) as u8);
   }
+  let cur = Pt { at: 0, bit: 0 };
+  let start = bench.alloc_count();
+  let sum = 0;
+  while (cur.at < input.len()) {
+    let Ok((next, value)) = wide(input, cur) else { return 3; };
+    cur = next;
+    sum += value;
+  }
+  if (bench.alloc_count() != start || sum != 158680 || cur.bit != 0) { return 4; }
+  let Ok((end, value)) = even(cur, 8) else { return 5; };
+  if (end.at != 2000 || value != 2008) { return 6; }
+  if let Ok(_) = even(end, 7) { return 7; }
   let t = 0i64;
   let a0 = bench.alloc_count();
   let p = Pt { at: 0, bit: 0 };

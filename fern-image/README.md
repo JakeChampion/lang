@@ -55,7 +55,8 @@ General color JPEG decoding remains unfinished.
 The [restricted JFIF inspector](docs/jpeg-jfif.md) identifies explicit Y or YCbCr sample meaning before RGB assembly.
 The [restricted JFIF RGB decoder](docs/jpeg-rgb.md) assembles canonical YCbCr planes with an explicit centered filter.
 
-HTTP and CDN services remain unimplemented.
+The [signed request module](docs/service-requests.md) reads canonical transformation requests, checks their HMAC signature, and selects the output format.
+The HTTP service and CDN remain unimplemented.
 
 | Format | Read | Write |
 |---|---|---|

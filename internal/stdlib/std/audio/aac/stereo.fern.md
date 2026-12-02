@@ -21,8 +21,8 @@ import "std/audio/pcm";
 
 pub struct Mask { kind: i32, bands: i32[] }
 
-pub function read(input: [u8], reader: bits.Reader, info: ics.Info, rate: i32): Result[(bits.Reader, Mask), pcm.AudioError] {
-  if (!ics.valid_info(info, rate)) {
+pub function read(input: [u8], reader: bits.Reader, info: ics.Info, grid: tables.Grid): Result[(bits.Reader, Mask), pcm.AudioError] {
+  if (!ics.valid_info(info, grid)) {
     return Err(pcm.Header);
   }
   let (b1, kind) = bits.read(input, reader, 2)?;
@@ -50,10 +50,10 @@ function intensity(scale: f32, book: i32, kind: i32, used: i32): f32 {
 
 // Apply stereo tools in one pass over the checked grouped spectral bands.
 // fern-lint: allow cyclomatic-complexity
-pub function apply(own left: ics.Channel, own right: ics.Channel, mask: Mask, rate: i32): Result[(ics.Channel, ics.Channel), pcm.AudioError] {
+pub function apply(own left: ics.Channel, own right: ics.Channel, mask: Mask, grid: tables.Grid): Result[(ics.Channel, ics.Channel), pcm.AudioError] {
   let ics.Channel { info: li, books: lb, scales: ls, coefficients: lc, filters: lt } = left;
   let ics.Channel { info: ri, books: rb, scales: rs, coefficients: rc, filters: rt } = right;
-  if (!ics.valid_info(li, rate) || !ics.valid_info(ri, rate) || mask.kind < 0 || mask.kind > 2) {
+  if (!ics.valid_info(li, grid) || !ics.valid_info(ri, grid) || mask.kind < 0 || mask.kind > 2) {
     return Err(pcm.Header);
   }
   if (li.sequence != ri.sequence || li.shape != ri.shape || li.max_sfb != ri.max_sfb || li.groups != ri.groups) {
@@ -63,13 +63,14 @@ pub function apply(own left: ics.Channel, own right: ics.Channel, mask: Mask, ra
   if (lb.len() != count || rb.len() != count || ls.len() != count || rs.len() != count || mask.bands.len() != count || lc.len() < 1024 || rc.len() < 1024) {
     return Err(pcm.Header);
   }
-  let bands = tables.bands(rate, li.sequence == 2);
+  let bands = tables.bands(grid, li.sequence == 2);
+  let width = tables.window(grid, true);
   for group in 0..li.groups.len() - 1 {
     for sfb in 0..li.max_sfb {
       let band = group * li.max_sfb + sfb;
       for window in li.groups[group]..li.groups[group + 1] {
-        let start = window * 128 + tables.BANDS[bands.start + sfb];
-        let end = window * 128 + tables.BANDS[bands.start + sfb + 1];
+        let start = window * width + tables.BANDS[bands.start + sfb];
+        let end = window * width + tables.BANDS[bands.start + sfb + 1];
         if (rb[band] == 14 || rb[band] == 15) {
           let factor = intensity(rs[band], rb[band], mask.kind, mask.bands[band]);
           for at in start..end {
