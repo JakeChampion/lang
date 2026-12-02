@@ -352,7 +352,7 @@ pub function superproject(path: string): string {
     };
     if let Some(repo) = found {
       let name = objects.part(path, if (top == "/") { 1 } else { top.len() + 1 }, path.len()).bytes();
-      let index = dircache.read(repo.dir + "/index", repo.width);
+      let index = dircache.read(repo.dir + "/index", repo.dir, repo.width);
       let at = dircache.first_of(index, name);
       if (dircache.has_path(index, at, name) && index.entries[at].mode == 57344) {
         return top;
