@@ -5,6 +5,7 @@
 // unless -n.
 import "std/regex";
 import "std/string";
+import "std/unicode";
 import "./colors";
 import "./flags";
 import "./hyperlink";
@@ -469,21 +470,41 @@ function trim_start(text: string): i32 {
   return i;
 }
 
-// The offset after `n` characters of `text` from `from`, or its end.
+function valid_second(lead: u8, second: u8): boolean {
+  let low = match (lead) { 0xe0u8 => 0xa0u8, 0xf0u8 => 0x90u8, _ => 0x80u8 };
+  let high = match (lead) { 0xedu8 => 0x9fu8, 0xf4u8 => 0x8fu8, _ => 0xbfu8 };
+  return second >= low && second <= high;
+}
+
+// Consume the maximal prefix of a malformed UTF-8 sequence, as bstr does.
+function invalid_end(text: string, from: i32): i32 {
+  let lead = text[from];
+  let i = from + 1;
+  if (lead < 0xc2u8 || lead > 0xf4u8 || i == text.len()) {
+    return i;
+  }
+  if (!valid_second(lead, text[i])) {
+    return i;
+  }
+  i += 1;
+  if (lead >= 0xf0u8 && i < text.len() && (text[i] & 0xc0u8) == 0x80u8) {
+    i += 1;
+  }
+  return i;
+}
+
+// Return a byte boundary so previews retain the original bytes.
 function after_chars(text: string, from: i32, n: i32): i32 {
   let i = from;
-  let k = 0;
-  while (i < text.len()) {
-    if (text[i] < 128u8 || text[i] >= 192u8) {
-      if (k == n) {
-        return i;
-      }
-      k += 1;
+  for _ in 0..n {
+    if (i >= text.len()) {
+      break;
     }
-    if (text[i] == 13u8 && i + 1 < text.len() && text[i + 1] == 10u8) {
-      i += 1;
+    if (text[i] < 128u8 && i + 1 < text.len() && text[i + 1] < 128u8) {
+      i += if (text[i] == 13u8 && text[i + 1] == 10u8) { 2 } else { 1 };
+    } else {
+      i = match (unicode.grapheme_end(text, i)) { Some(end) => end, None => invalid_end(text, i) };
     }
-    i += 1;
   }
   return i;
 }

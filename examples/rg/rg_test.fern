@@ -450,6 +450,7 @@ function test_trim_and_max_columns(): test.TestOutcome {
     run(["-M", "0", "foo", "a"], "foo bar\n"),
     run(["--crlf", "-M2", "--max-columns-preview", "x", "a"], "x\r\nx\nx"),
     run(["-M1", "x", "a"], "x\nx"),
+    run(["-M1", "--max-columns-preview", "x", "a"], "éx\n🇯🇵x\n👩\u{200D}🔧x\n"),
   ];
   return test.assert_eq_array(got, [
     "1:alpha foo beta\n2:foo\n0",
@@ -461,6 +462,7 @@ function test_trim_and_max_columns(): test.TestOutcome {
     "foo bar\n0",
     "x [... omitted end of long line]\r\nx\nx\r\n0",
     "[Omitted long matching line]\nx\n0",
+    "é [... omitted end of long line]\n🇯🇵 [... omitted end of long line]\n👩\u{200D}🔧 [... omitted end of long line]\n0",
   ]);
 }
 
