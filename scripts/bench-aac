@@ -16,7 +16,6 @@ import statistics
 import subprocess
 import sys
 import tempfile
-import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
@@ -136,11 +135,7 @@ def main():
         for name, channels in selected:
             source = temp / (name + ".wav")
             encoded = temp / (name + ".aac")
-            with wave.open(str(source), "wb") as output:
-                output.setnchannels(channels)
-                output.setsampwidth(2)
-                output.setframerate(48000)
-                output.writeframes(b"".join(s.to_bytes(2, "little", signed=True) for s in signals.signal(name, channels, args.frames)))
+            signals.write_signal(source, name, channels, args.frames)
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-c:a", "aac",
                             "-b:a", BITRATE[channels], "-f", "adts", str(encoded)], check=True)
             packet_count = int(subprocess.check_output([
