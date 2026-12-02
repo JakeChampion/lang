@@ -1,0 +1,24 @@
+// spec: RH-65
+// A local that a `match` expression gives a handle borrows from the handle
+// that each arm yields, an arm binder included. A use of the local after the
+// close is refused.
+function opt(w: Writer): Option[Writer] {
+  return Some(w);
+}
+
+function keep(path: string): Result[void, IoError] {
+  let w: Writer = open_writer(path)?;
+  let v: Writer = open_writer(path)?;
+  let a = match (opt(w)) {
+    Some(x) => x,
+    None => v,
+  };
+  w.close()?;
+  a.write("x")?;
+  v.close()?;
+  return Ok(());
+}
+
+function main(): i32 {
+  return 0;
+}

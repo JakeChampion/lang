@@ -525,6 +525,7 @@ handle_payload_closes_from_local_match               0
 handle_payload_closes_in_loop_from_unpack            0
 handle_payload_field_closes                          0
 handle_transfer_closes_once                          0
+handle_yielders_used_before_the_close                0
 hash_struct_enum                                     0
 header_struct_literals                               0
 headers_map                                          0
