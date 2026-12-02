@@ -198,8 +198,8 @@ The joined Silesia input has SHA-256
 ## Speed
 
 The Silesia input of "Canterbury and Silesia round trips", 211.9 MB.
-x86-64 with 4 CPUs (Intel Xeon, 2.1 GHz) and a load average below 1,
-2026-12-02, main at `b133cf34`. The reference is pigz 2.8 of Ubuntu 24.04,
+x86-64 with 4 CPUs (Intel Xeon, 2.3 GHz) and a load average below 1,
+2026-12-02, main at `9d5a4650`. The reference is pigz 2.8 of Ubuntu 24.04,
 with zlib 1.3. Each program read the input from a file on the standard
 input.
 
@@ -209,22 +209,19 @@ pigz. The decompression rows read the `-6` output of pigz.
 
 | Run | pigz wall | pigz CPU | port wall | port CPU | pigz memory | port memory |
 | --- | --: | --: | --: | --: | --: | --: |
-| `-1 -p 1` | 2.71 | 2.69 | 2.52 | 2.49 | 2.8 MB | 1.5 MB |
-| `-1 -p 4` | 0.84 | 3.10 | 0.74 | 2.80 | 5.8 MB | 25 MB |
-| `-6 -p 1` | 8.90 | 8.78 | 8.45 | 8.36 | 2.6 MB | 1.5 MB |
-| `-6 -p 4` | 2.24 | 8.71 | 2.25 | 8.81 | 5.7 MB | 25 MB |
-| `-9 -p 1` | 21.35 | 21.13 | 21.59 | 21.35 | 2.8 MB | 1.4 MB |
-| `-9 -p 4` | 5.53 | 21.75 | 5.55 | 21.79 | 5.8 MB | 25 MB |
-| `-d -p 1` | 0.89 | 0.88 | 0.55 | 0.52 | 2.2 MB | 1.8 MB |
-| `-d -p 4` | 1.02 | 1.17 | 0.50 | 0.48 | 2.4 MB | 1.8 MB |
+| `-1 -p 1` | 2.53 | 2.52 | 2.27 | 2.26 | 2.8 MB | 1.5 MB |
+| `-1 -p 4` | 0.72 | 2.81 | 0.79 | 2.71 | 5.9 MB | 10.4 MB |
+| `-6 -p 1` | 7.98 | 7.95 | 7.55 | 7.49 | 2.7 MB | 1.5 MB |
+| `-6 -p 4` | 2.11 | 8.31 | 2.12 | 8.19 | 5.9 MB | 8.3 MB |
+| `-9 -p 1` | 19.73 | 19.51 | 20.00 | 19.79 | 2.8 MB | 1.5 MB |
+| `-9 -p 4` | 5.11 | 20.10 | 5.25 | 20.36 | 5.9 MB | 10.3 MB |
+| `-d -p 1` | 0.94 | 0.91 | 0.53 | 0.52 | 2.3 MB | 1.8 MB |
+| `-d -p 4` | 0.90 | 1.09 | 0.54 | 0.52 | 2.4 MB | 1.8 MB |
 
-The port compresses in the same CPU time as pigz, to within 4%, at each
-level and process count. It decompresses in 0.4 to 0.6 times the CPU time
+The port compresses in at most 2% more CPU time than pigz, at each
+level and process count. It decompresses in 0.5 to 0.6 times the CPU time
 of pigz. The memory column is the peak resident size of the largest
-process. The table has jobs of up to 2 MiB. With jobs of up to 512 KiB
-and `-p 4`, on 50 MB of compiler sources and binaries on 2026-12-02, the
-largest process of the port used 6.2 MB and not 20 MB. pigz used 5.2 MB.
-The CPU time did not change.
+process, from `/usr/bin/time -f %M`.
 
 Level 11 is slower. The input was the first 300,000 bytes of the `fern`
 binary, with `-11 -p 1`. pigz used 1.04 s of CPU time, and the port used
@@ -323,7 +320,7 @@ The messages and the exit codes are those of pigz 2.8. Some examples:
 ## What remains
 
 - Memory: with four processes, the largest process of the port uses
-  25 MB, and that of pigz uses 6 MB (#18421).
+  8 to 10 MB, and that of pigz uses 6 MB.
 - Level 11 is about 1.5 times slower than pigz.
 
 ## Tests
