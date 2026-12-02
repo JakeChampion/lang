@@ -301,3 +301,26 @@ net/h2o-h3/c64m32.server_sys_us_per_req	0.96
 net/fern/held.bytes_per_connection	673
 net/fern/held.bytes_per_suspended_handler	4018
 net/fern/held.bytes_per_stream	3882
+
+# lane: net-soak
+soak/static.requests	49613773
+soak/static.failed	0
+soak/static.rss_warm_kb	692
+soak/static.rss_end_kb	692
+soak/static.rss_growth_kb	0
+soak/static.allocs	321490
+soak/static.live_bytes	0
+soak/echo.requests	38489741
+soak/echo.failed	0
+soak/echo.rss_warm_kb	756
+soak/echo.rss_end_kb	756
+soak/echo.rss_growth_kb	0
+soak/echo.allocs	1725468587
+soak/echo.live_bytes	0
+soak/recent.requests	27282661
+soak/recent.failed	0
+soak/recent.rss_warm_kb	720
+soak/recent.rss_end_kb	720
+soak/recent.rss_growth_kb	0
+soak/recent.allocs	407554323
+soak/recent.live_bytes	0
