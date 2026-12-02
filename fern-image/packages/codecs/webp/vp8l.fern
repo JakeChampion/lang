@@ -79,12 +79,28 @@ function read(input: [u8], c: Code, at: i64): Result[(i32, i64), DecodeError] {
   let code = 0;
   let first = 0;
   let index = 0;
-  let next = at;
+  // A 15-bit code can span at most three bytes at an arbitrary bit offset.
+  let pos = (at / 8i64) as i32;
+  let remaining = input.len() - pos;
+  if (remaining <= 0) {
+    return Err(Truncated);
+  }
+  let window = input[pos] as i32;
+  if (remaining >= 3) {
+    window |= input[pos + 1] as i32 << 8 | input[pos + 2] as i32 << 16;
+  } else if (remaining == 2) {
+    window |= input[pos + 1] as i32 << 8;
+  }
+  window >>= (at % 8i64) as i32;
   for n in 1..16 {
-    code = code | bit(input, next)?;
-    next += 1i64;
+    code = code | (window & 1);
+    window >>= 1;
     let count = c.counts[n];
     if (code - first < count) {
+      let next = at + n as i64;
+      if (next > input.len() as i64 * 8i64) {
+        return Err(Truncated);
+      }
       return Ok((c.symbols[index + code - first], next));
     }
     index += count;
