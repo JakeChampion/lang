@@ -44,7 +44,7 @@ pub struct Limits { audio: pcm.Limits, max_chunks: i32, max_packets: i32 }
 
 pub struct Info { format: pcm.Format, channel_mask: u32, frames: i64, priming: i64 }
 
-pub opaque struct Index { info: Info, configuration: u8[], offsets: i32[], sizes: i32[], positions: i64[], bytes: i32, limits: Limits }
+pub opaque struct Index { info: Info, configuration: u8[], offsets: i32[], positions: i64[], bytes: i32, limits: Limits }
 
 pub opaque struct Cursor { index: Index, codec: alac.Decoder, packet: i32, target: i64 }
 
@@ -82,8 +82,7 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
   }
   let plan = metadata.table(if (table_bytes.len() >= 24) { table_bytes[:24] } else { table_bytes }, match (file.packets) { Some(_) => true, None => false }, (file.data.end - file.data.start) as i64, desc, limits.max_packets)?;
   let decoder = alac.create(configuration, limits.audio)?;
-  let offsets: i32[] = [];
-  let sizes: i32[] = [];
+  let offsets: i32[] = [file.data.start];
   let positions: i64[] = [0i64];
   let at = file.data.start;
   let row = if (plan.declared) { 24 } else { 0 };
@@ -110,8 +109,6 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
     if (frames > nominal || desc.frames == 0 && frames != nominal) {
       return Err(pcm.Header);
     }
-    offsets = offsets.append(at);
-    sizes = sizes.append(bytes);
     let Some(next_total) = total +? frames as i64 else {
       return Err(pcm.Limit);
     };
@@ -123,12 +120,13 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
     positions = positions.append(total);
     last_padding = (nominal - frames) as i64;
     at += bytes;
+    offsets = offsets.append(at);
   }
   if (at != file.data.end || row != table_bytes.len()) {
     return Err(pcm.Header);
   }
   let frames = metadata.presentation(plan, total, capacity, last_padding)?;
-  return Ok(Index { info: Info { format: info.format, channel_mask: mask, frames: frames, priming: plan.priming }, configuration: configuration, offsets: offsets, sizes: sizes, positions: positions, bytes: input.len(), limits: limits });
+  return Ok(Index { info: Info { format: info.format, channel_mask: mask, frames: frames, priming: plan.priming }, configuration: configuration, offsets: offsets, positions: positions, bytes: input.len(), limits: limits });
 }
 
 pub function (value: Index) information(): Info {
@@ -136,7 +134,7 @@ pub function (value: Index) information(): Info {
 }
 
 pub function (value: Index) packet_count(): i32 {
-  return value.sizes.len();
+  return value.offsets.len() - 1;
 }
 
 pub function (value: Index) max_packet_frames(): i32 {
@@ -154,7 +152,7 @@ pub function (own value: Cursor) seek(position: i64): Result[Cursor, pcm.AudioEr
   }
   let target = value.index.info.priming + position;
   let lo = 0;
-  let hi = value.index.sizes.len();
+  let hi = value.index.packet_count();
   if (position == value.index.info.frames) {
     lo = hi;
   }
@@ -175,12 +173,12 @@ pub function (own state: Cursor) step_into(input: [u8], own output: i32[]): Resu
   if (input.len() != state.index.bytes) {
     return Err(pcm.Header);
   }
-  if (state.packet >= state.index.sizes.len()) {
+  if (state.packet >= state.index.packet_count()) {
     return Ok((state, BufferFinished(output)));
   }
   let Cursor { index, codec, packet, target } = state;
   let offset = index.offsets[packet];
-  let (next_codec, frame) = codec.decode_packet_into(input[offset:offset + index.sizes[packet]], output, index.limits.audio)?;
+  let (next_codec, frame) = codec.decode_packet_into(input[offset:index.offsets[packet + 1]], output, index.limits.audio)?;
   let alac.Frame { format, frames: raw, bytes_read, samples } = frame;
   if (raw as i64 != index.positions[packet + 1] - index.positions[packet]) {
     return Err(pcm.Header);
@@ -203,7 +201,7 @@ pub function (own state: Cursor) step(input: [u8]): Result[(Cursor, ReadEvent), 
   if (input.len() != state.index.bytes) {
     return Err(pcm.Header);
   }
-  if (state.packet >= state.index.sizes.len()) {
+  if (state.packet >= state.index.packet_count()) {
     return Ok((state, Finished));
   }
   let frames = (state.index.positions[state.packet + 1] - state.index.positions[state.packet]) as i32;
