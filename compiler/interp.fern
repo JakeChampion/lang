@@ -7268,16 +7268,18 @@ function eval_taken_index(x: ast.ExprIndex, read: ast.ExprIdent, own env: Env): 
   let VArr(arr) = resolve_ident_value(read.name, env) else {
     return with_env(v_err("can only index into an array or string"), env);
   };
-  let i = index_in(iv, arr_len(arr));
+  let st = interpheap.get(arr.store).words;
+  let n = arr_len_in(arr, st);
+  let i = index_in(iv, n);
   if (i < 0) {
-    return with_env(index_abort(aborts.arr_oob(), value_text(iv), arr_len(arr)), env);
+    return with_env(index_abort(aborts.arr_oob(), value_text(iv), n), env);
   }
   if (i == take.index) {
     if let Some(v) = take.value {
       return with_env(coerce_declared(v, arr.elem_code, arr.elem, env.funcs), env);
     }
   }
-  return with_env(arr_at_in(arr, i, env.funcs), env);
+  return with_env(coerce_declared(arr_raw_at_in(arr, st, i), arr.elem_code, arr.elem, env.funcs), env);
 }
 
 function eval_expr_index(x: ast.ExprIndex, own env: Env): ExprResult {
