@@ -1163,7 +1163,40 @@ function rebuild_area_enum(f0: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func
   let a = semscalarreturn.area_new(f, [], semscalarreturn.area_enum_words(callee, sh.ty));
   let done = a.f.values.len();
   let l = semscalarreturn.area_read(with_value(a.f, typeinfo.t_void()), a.insts.append(ssa.SInst { ...call, result: done, args: call.args.append(a.value) }), a.value, 0, typeinfo.t_i32());
-  return dispatched(bi, k, sh, Captured { f: l.f, insts: l.insts, tag: l.value, w: -1, words: [], lanes: [], area: a.value }, callee);
+  return branched_selects(dispatched(bi, k, sh, Captured { f: l.f, insts: l.insts, tag: l.value, w: -1, words: [], lanes: [], area: a.value }, callee));
+}
+
+// Each select that `semscalarreturn.area_part_build` makes of an Option, on its
+// flag between `Some` and `None` just before it, becomes a branch on the flag
+// with each construction in its own block, joined by a phi.
+function branched_selects(f0: ssasem.Func): ssasem.Func {
+  let f = f0;
+  while (true) {
+    let Some((bi, at)) = option_select(f) else {
+      return f;
+    };
+    let b = f.graph.blocks[bi];
+    let pick = b.insts[at];
+    let head = before(b.insts, at - 2);
+    let branch = semscalarreturn.Branch { f: f, head: head, flag: pick.args[0], some: [b.insts[at - 2]], none: [b.insts[at - 1]], joins: [], parts: [] };
+    let joined: ssa.SInst[] = [ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: pick.result, args: [pick.args[1], pick.args[2]], imm: 0, str: "", counted: false }];
+    f = branched_block(f, bi, b, head, branch, joined, at + 1);
+  }
+}
+
+// The block and the index of the first select of an Option between the two
+// constructions just before it.
+function option_select(f: ssasem.Func): Option[(i32, i32)] {
+  for bi in 0..f.graph.blocks.len() {
+    let insts = f.graph.blocks[bi].insts;
+    for k in 2..insts.len() {
+      let ins = insts[k];
+      if (ins.kind_tag == ssa.SELECT && ins.args.len() == 3 && ins.args[1] == insts[k - 2].result && ins.args[2] == insts[k - 1].result && insts[k - 2].kind_tag == ssasem.variant_new() && insts[k - 1].kind_tag == ssasem.variant_new()) {
+        return Some((bi, k));
+      }
+    }
+  }
+  return None;
 }
 
 function area_payload_read(f: ssasem.Func, insts: ssa.SInst[], sh: Shape, i: i32, area: i32): semscalarreturn.Lanes {
