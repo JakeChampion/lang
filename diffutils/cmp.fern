@@ -379,9 +379,13 @@ function offset_width(limit: u64, first: Option[u64], second: Option[u64]): i32 
       }
     }
   }
+  return decimal_width(max);
+}
+
+function decimal_width(value: u64): i32 {
   let width = 1;
-  while (max / 10u64 != 0u64) {
-    max = max / 10u64;
+  while (value >= 10u64) {
+    value /= 10u64;
     width += 1;
   }
   return width;
@@ -409,8 +413,7 @@ function output_block_size(): i32 {
   return if (target_os() == "darwin") { 1024 } else { 8192 };
 }
 
-function output_line(run: Run, line: string): Run {
-  buf_push(run.out, line);
+function flush_line(run: Run): Run {
   let n = buf_len(run.out);
   if (n <= run.output_size) {
     return run;
@@ -443,64 +446,65 @@ function finish_output(run: Run): void {
   }
 }
 
-function visible(c: u8): string {
+// Write one three-column octal byte, followed by its visible form for -b.
+// The first visible byte of -lb has a four-column field.
+function push_byte_field(out: usize, c: u8, show: boolean, pad: boolean): void {
+  buf_push_byte(out, if (c >= 64u8) { 48 + (c >> 6u8) as i32 } else { 32 });
+  buf_push_byte(out, if (c >= 8u8) { 48 + (c >> 3u8 & 7u8) as i32 } else { 32 });
+  buf_push_byte(out, 48 + (c & 7u8) as i32);
+  if (!show) {
+    return;
+  }
+  buf_push(out, " ");
+  let start = buf_len(out);
   let v = c as i32;
-  let out = "";
   if (v >= 128) {
-    out = "M-";
+    buf_push(out, "M-");
     v -= 128;
   }
-  if (v < 32) {
-    return out + "^" + char_text(v + 64);
+  if (v < 32 || v == 127) {
+    buf_push(out, "^");
+    v = if (v == 127) { 63 } else { v + 64 };
   }
-  if (v == 127) {
-    return out + "^?";
+  buf_push_byte(out, v);
+  if (pad) {
+    buf_push_range(out, "    ", 0, 4 - (buf_len(out) - start));
   }
-  return out + char_text(v);
-}
-
-function char_text(v: i32): string {
-  return unsafe { string_from_bytes_unchecked([v as u8]) };
-}
-
-function octal3(c: u8): string {
-  let high = if (c >= 64u8) { b'0' + (c >> 6u8) } else { b' ' };
-  let middle = if (c >= 8u8) { b'0' + (c >> 3u8 & 7u8) } else { b' ' };
-  return unsafe { string_from_bytes_unchecked([high, middle, b'0' + (c & 7u8)]) };
-}
-
-function pad_left(s: string, width: i32): string {
-  if (s.len() >= width) {
-    return s;
-  }
-  return " ".repeat(width - s.len()) + s;
-}
-
-function pad_right(s: string, width: i32): string {
-  if (s.len() >= width) {
-    return s;
-  }
-  return s + " ".repeat(width - s.len());
 }
 
 // report gives the first difference, at byte `at` of line `line`.
 function report(cfg: Cfg, run: Run, a: u8, b: u8, at: u64, line: u64): Run {
-  let names = run.inputs[0].name + " " + run.inputs[1].name;
-  if (cfg.print_bytes) {
-    return output_line(run, names + " differ: byte " + f"{at}" + ", line " + f"{line}" + " is " + octal3(a) + " " + visible(a) + " " + octal3(b) + " " + visible(b) + "\n");
-  }
+  buf_push(run.out, run.inputs[0].name);
+  buf_push(run.out, " ");
+  buf_push(run.out, run.inputs[1].name);
   // GNU diffutils configured with --disable-nls uses the POSIX wording.
-  return output_line(run, names + " differ: char " + f"{at}" + ", line " + f"{line}" + "\n");
+  buf_push(run.out, if (cfg.print_bytes) { " differ: byte " } else { " differ: char " });
+  buf_push_decimal(run.out, at);
+  buf_push(run.out, ", line ");
+  buf_push_decimal(run.out, line);
+  if (cfg.print_bytes) {
+    buf_push(run.out, " is ");
+    push_byte_field(run.out, a, true, false);
+    buf_push(run.out, " ");
+    push_byte_field(run.out, b, true, false);
+  }
+  buf_push(run.out, "\n");
+  return flush_line(run);
 }
 
 function verbose_line(cfg: Cfg, run: Run, width: i32, a: u8, b: u8, at: u64): Run {
-  let line = pad_left(f"{at}", width) + " " + octal3(a);
-  if (cfg.print_bytes) {
-    line = line + " " + pad_right(visible(a), 4) + " " + octal3(b) + " " + visible(b) + "\n";
-  } else {
-    line = line + " " + octal3(b) + "\n";
+  let padding = width - decimal_width(at);
+  if (padding > 0) {
+    // offset_width caps the largest offset at the signed file-size limit.
+    buf_push_range(run.out, "                   ", 0, padding);
   }
-  return output_line(run, line);
+  buf_push_decimal(run.out, at);
+  buf_push(run.out, " ");
+  push_byte_field(run.out, a, cfg.print_bytes, true);
+  buf_push(run.out, " ");
+  push_byte_field(run.out, b, cfg.print_bytes, false);
+  buf_push(run.out, "\n");
+  return flush_line(run);
 }
 
 // The number of newlines in buf[lo..hi].
