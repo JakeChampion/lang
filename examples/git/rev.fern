@@ -64,7 +64,8 @@ function object_of(st: Rev, hash: string): (Rev, Option[objects.Object]) {
   };
 }
 
-// The object after the tags that `hash` leads to, and its kind, or "".
+// The object after any tags and its kind. A failed read returns the unread
+// object name with an empty kind.
 function deref_tag(st: Rev, hash: string): (Rev, string, string) {
   let at = hash;
   let s = st;
@@ -72,7 +73,7 @@ function deref_tag(st: Rev, hash: string): (Rev, string, string) {
     let (now, read) = object_of(s, at);
     s = now;
     let Some(o) = read else {
-      return (s, "", "");
+      return (s, at, "");
     };
     if (o.kind == "commit" && s.store.shallow_info().error != "") {
       return (die(s, s.store.shallow_info().error), "", "");
@@ -93,7 +94,7 @@ function deref_tag(st: Rev, hash: string): (Rev, string, string) {
 // for an object that is not a commit.
 function commit_reference(st: Rev, hash: string): Rev {
   let (s, at, kind) = deref_tag(st, hash);
-  if (at.len() == 0) {
+  if (kind == "") {
     return fail(s);
   }
   if (kind != "commit") {
@@ -201,8 +202,8 @@ function peel_onion(repo: refs.Repo, st: Rev, name: string): Option[Rev] {
     return Some(fail(s));
   }
   if (kind == "") {
-    let (t, at, _) = deref_tag(s, outer.hash);
-    return Some(if (at.len() == 0) { fail(t) } else { found(t, at) });
+    let (t, at, final_kind) = deref_tag(s, outer.hash);
+    return Some(if (final_kind == "") { fail(t) } else { found(t, at) });
   }
   let c = peel_to(s, name, outer.hash, if (kind == "/") { "commit" } else { kind });
   if (kind != "/" || c.hash.len() == 0 || inner == "/") {
@@ -1091,6 +1092,11 @@ function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to
 // The object that the revision `text` names.
 pub function parse(repo: refs.Repo, s: store.Store, text: string): Rev {
   return parse_with(repo, s, text, ANY);
+}
+
+// Follow tags from a ref, preserving the name of an unreadable target.
+pub function peel_ref(s: store.Store, hash: string): (Rev, string, string) {
+  return deref_tag(Rev { mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
 }
 
 // The commit of `hash` after its tags, or "" with the error of git.

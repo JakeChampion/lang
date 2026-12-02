@@ -1024,6 +1024,16 @@ func gitRemergeGaps(t *testing.T, oracle, port gitTool, run gitRun) {
 	if err := os.Remove(filepath.Join(dir, badRef)); err != nil {
 		t.Fatal(err)
 	}
+	// A nested annotated tag instead reports the missing target's object ID.
+	target := g.git("-C", "module", "commit-tree", subTree, "-m", "unreachable tag target")
+	g.git("-C", "module", "tag", "-a", "-m", "inner", "inner", target)
+	g.git("-C", "module", "tag", "-a", "-m", "outer", "outer", "inner")
+	g.git("-C", "module", "tag", "-d", "inner")
+	if err := os.Remove(filepath.Join(dir, "module", ".git", "objects", target[:2], target[2:])); err != nil {
+		t.Fatal(err)
+	}
+	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)
+	g.git("-C", "module", "tag", "-d", "outer")
 	g.git("-C", "module", "update-ref", "--no-deref", "HEAD", solution)
 	gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-1", diverged)
 	refuse("the merge of a submodule (module)", "log", "--remerge-diff", "--raw", "-p", "-1", diverged)

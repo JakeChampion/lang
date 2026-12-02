@@ -1515,17 +1515,16 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
   }
   let w = revwalk.walk_of(graph, revwalk.Opts { ...revwalk.options(), ancestry: true, min_parents: 2 });
   for tip in tips {
-    let peeled = rev.commit_of(w.g.store, tip.hash);
-    if (peeled.hash == "") {
-      if (peeled.errors.len() > 0) {
-        continue;
-      }
-      if (store.info(peeled.store, tip.hash).why == "missing" && !may_fetch_objects(sub, peeled.store)) {
-        return BadRef(tip.name);
+    let (peeled, hash, kind) = rev.peel_ref(w.g.store, tip.hash);
+    if (kind == "") {
+      if (objects.is_name(sub.width, hash) && store.info(peeled.store, hash).why == "missing" && !may_fetch_objects(sub, peeled.store)) {
+        return BadRef(if (hash == tip.hash) { tip.name } else { hash });
       }
       return Unresolved;
     }
-    w = revwalk.add(revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: peeled.store } }, peeled.hash, 0);
+    if (kind == "commit") {
+      w = revwalk.add(revwalk.Walk { ...w, g: walk.Graph { ...w.g, store: peeled.store } }, hash, 0);
+    }
   }
   w = revwalk.prepare(revwalk.add(w, a, revwalk.UNINTERESTING | revwalk.BOTTOM));
   while (w.failed == "") {
