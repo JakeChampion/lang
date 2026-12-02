@@ -236,7 +236,7 @@ function lines_load(m: Merge, f: Lines): void {
 }
 
 // The end of `n` lines from the position of a file, or of the file.
-function lines_end(m: Merge, f: Lines, n: i32): i32 {
+function lines_end(m: Merge, f: Lines, n: i64): i32 {
   lines_load(m, f);
   let bytes = f.bytes.get();
   let p = f.pos.get();
@@ -250,7 +250,7 @@ function lines_end(m: Merge, f: Lines, n: i32): i32 {
 }
 
 // lf_copy: n lines of a file to a buffer.
-function lines_copy(m: Merge, f: Lines, n: i32, h: usize): void {
+function lines_copy(m: Merge, f: Lines, n: i64, h: usize): void {
   if (n <= 0) {
     return;
   }
@@ -259,7 +259,7 @@ function lines_copy(m: Merge, f: Lines, n: i32, h: usize): void {
   f.pos.set(end);
 }
 
-function lines_skip(m: Merge, f: Lines, n: i32): void {
+function lines_skip(m: Merge, f: Lines, n: i64): void {
   if (n > 0) {
     f.pos.set(lines_end(m, f, n));
   }
@@ -390,7 +390,7 @@ function read_command(m: Merge): (i32, i32) {
 
 // A block of changes: the files, their names and the line numbers and
 // counts of the block in each.
-struct Change { left: Lines, lname: string, lline: i32, llen: i32, right: Lines, rname: string, rline: i32, rlen: i32 }
+struct Change { left: Lines, lname: string, lline: i64, llen: i64, right: Lines, rname: string, rline: i64, rlen: i64 }
 
 // edit: the commands of the user for one block of changes. It gives false
 // when the user quits.
@@ -422,7 +422,7 @@ function edit(m: Merge, c: Change): boolean {
   return true;
 }
 
-function range_header(mark: string, name: string, line: i32, n: i32): string {
+function range_header(mark: string, name: string, line: i64, n: i64): string {
   if (n == 1) {
     return mark + " " + name + " " + line.to_string() + "\n";
   }
@@ -438,7 +438,7 @@ function write_range(m: Merge, stream: Cell[gnu.Stdio], bytes: u8[], start: i32,
 }
 
 // GNU's line filter hands fwrite one part per 64 KiB input buffer.
-function write_lines(m: Merge, f: Lines, n: i32, stream: Cell[gnu.Stdio]): void {
+function write_lines(m: Merge, f: Lines, n: i64, stream: Cell[gnu.Stdio]): void {
   if (n <= 0) {
     return;
   }
@@ -661,7 +661,7 @@ function forked_commands(cfg: Cfg, argv: string[]): (u8[], i32) {
 }
 
 // A number of a merge command, and the index after it, or -1.
-function command_num(s: string, at: i32): (i32, i32) {
+function command_num(s: string, at: i32): (i64, i32) {
   let i = at;
   let neg = false;
   while (i < s.len() && (s[i] == b' ' || s[i] >= 9 as u8 && s[i] <= 13 as u8)) {
@@ -672,9 +672,13 @@ function command_num(s: string, at: i32): (i32, i32) {
     i += 1;
   }
   let start = i;
-  let v = 0;
+  let v = 0i64;
   while (i < s.len() && s[i] >= b'0' && s[i] <= b'9') {
-    v = v * 10 + (s[i] - b'0') as i32;
+    let digit = (s[i] - b'0') as i64;
+    if (v > (9223372036854775807i64 - digit) / 10i64) {
+      return (0i64, -1);
+    }
+    v = v * 10i64 + digit;
     i += 1;
   }
   if (i == start) {
@@ -693,8 +697,8 @@ function command_num(s: string, at: i32): (i32, i32) {
 function interact(m: Merge, cmds: u8[], left: Lines, lname: string, right: Lines, rname: string): boolean {
   let text = unsafe { string_from_bytes_unchecked(cmds) };
   let at = 0;
-  let lline = 1;
-  let rline = 1;
+  let lline = 1i64;
+  let rline = 1i64;
   let diff_lines = lines_of(cmds);
   while (at < cmds.len()) {
     let nl = __memchr_bytes(cmds, 10, at);
