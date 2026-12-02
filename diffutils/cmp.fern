@@ -531,18 +531,29 @@ function compare_span(cfg: Cfg, run: Run, width: i32, own a: u8[], b: u8[], n: i
       break;
     }
     let off = done + k;
-    let ca = a[off];
-    let cb = b[off];
     run = Run { ...run, differ: true };
     if (!cfg.verbose) {
       if (!cfg.quiet && !cfg.null_output) {
+        let ca = a[off];
         let lines = run.lines + newlines(a, off);
-        run = report(cfg, run, ca, cb, run.at + off as u64 + 1 as u64, lines + 1 as u64);
+        run = report(cfg, run, ca, b[off], run.at + off as u64 + 1 as u64, lines + 1 as u64);
       }
       return run;
     }
-    run = verbose_line(cfg, run, width, ca, cb, run.at + off as u64 + 1 as u64);
-    done = off + 1;
+    // Stay in the scalar loop across isolated equal bytes. Two equal bytes
+    // start a new search for the end of an equal span.
+    done = off;
+    while (done < n) {
+      run = verbose_line(cfg, run, width, a[done], b[done], run.at + done as u64 + 1 as u64);
+      done += 1;
+      if (done < n && a[done] == b[done]) {
+        done += 1;
+        if (done < n && a[done] == b[done]) {
+          done += 1;
+          break;
+        }
+      }
+    }
   }
   let last = if (n > 0) { a[n - 1] } else { run.last };
   let lines = run.lines;
