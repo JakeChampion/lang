@@ -278,9 +278,13 @@ instructions. The port now reuses one translation buffer across lines and
 translation took 25.0 million x86-64 instructions, down from 27.4 million.
 The pattern space receives an independent byte array after each translation.
 
-Thus the port spends more on each line before the script runs: about 400
-instructions for `d`. Half of that is the copy of the line into the
-pattern space, with its allocation and its release.
+Thus the port spends more on each line before the script runs. On 10 MB of
+input with 240,534 lines, 2026-12-02, GNU sed runs 80.5 million instructions
+for `d` and the port 85.4 million: about 335 and 355 for each line. The copy
+of the line into the pattern space, with its allocation and its release, is
+about 105 of the 355. The dispatch on the command letter tests each letter in
+turn (#17115). The compiler no longer counts the program for each command,
+which took the port from 91.4 million instructions.
 
 The regex `[0-9]x\|q[a-z]*z` has no literal string at the start of a match.
 The port now finds each byte that can start a match with `__scan_masks`.
