@@ -36,6 +36,11 @@ import "./walk";
 // `attrs` holds the attributes, or nothing.
 pub struct Options { repo: Option[refs.Repo], style: i32, algo: linediff.Options, renames: boolean, renormalize: boolean, autocrlf: boolean, patch_headers: boolean, dir_renames: boolean, dir_moves: boolean, rename_limit: i64, default_driver: string, driver_error: Option[(string, string)], drivers: Map[string, Driver], verbosity: i32, abbrev: i32, attrs: attr.Attrs[] }
 
+// The attributes of two checks of git: `convert` for the conversions and
+// `merge` for the merge drivers. git reads the root file of a check at its
+// first use in a merge. An empty list is a check that is not used yet.
+struct Frames { convert: attr.Attrs[], merge: attr.Attrs[] }
+
 // A merge driver of the configuration (`merge.NAME.*`). `command` is
 // `merge.NAME.driver`, and `recursive` names the driver of an inner merge.
 pub struct Driver { command: Option[string], recursive: string }
@@ -293,8 +298,11 @@ struct Cache { pairs: Map[string, string], irrelevant: Map[string, boolean], tar
 // table of the deferred directories of each side. `cache` holds the
 // renames of each side when git does the merge of the trees again
 // (`redo`), and `dir_counts` holds the renames from the removed
-// directories of each side. `fatal` is the reason why the merge stops.
-struct State { store: store.Store, o: Options, depth: i32, branch1: string, branch2: string, ancestor: string, paths: Map[string, Info], messages: Map[string, string[]], message_paths: string[], pairs: treediff.Change[][], relevant: Map[string, i32][], removed: Map[string, i32][], deferred: Deferred[], tables: i32[], cache: Cache[], mask: i32, redo: boolean, dir_counts: treediff.DirCount[][], warnings: string[], output: u8[], fatal: string }
+// directories of each side. `index` holds the `.gitattributes` of the
+// attribute index of the merge of the trees, after its first use, and
+// `frames` holds the checks of the attributes. `fatal` is the reason why
+// the merge stops.
+struct State { store: store.Store, o: Options, depth: i32, branch1: string, branch2: string, ancestor: string, paths: Map[string, Info], index: Version[], frames: Frames, messages: Map[string, string[]], message_paths: string[], pairs: treediff.Change[][], relevant: Map[string, i32][], removed: Map[string, i32][], deferred: Deferred[], tables: i32[], cache: Cache[], mask: i32, redo: boolean, dir_counts: treediff.DirCount[][], warnings: string[], output: u8[], fatal: string }
 
 function no_version(s: store.Store): Version {
   return Version { mode: "", hash: "0".repeat(2 * s.width) };
@@ -719,7 +727,7 @@ function driver_of(st: State, path: string): (State, Chosen) {
     let (warning, fatal) = err;
     return (State { ...st, warnings: st.warnings.append(warning + "\n"), fatal: fatal }, Builtin("text"));
   }
-  let value = if (st.o.attrs.len() > 0) { attr.value_of(st.o.attrs[0], path, "merge") } else { attr.UNSPECIFIED };
+  let value = if (st.frames.merge.len() > 0) { attr.value_of(st.frames.merge[0], path, "merge") } else { attr.UNSPECIFIED };
   if (value == attr.SET) {
     return (st, Builtin("text"));
   }
@@ -872,17 +880,74 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
 @derive(cmp.Eq)
 enum Conversion { Unchanged, Text, Ident, TextIdent, Unsupported }
 
-// Git builds a temporary attribute index from the merge's root
-// .gitattributes. Otherwise the path uses checkout and config attributes.
-function conversion(st: State, path: string): Conversion {
+// The version of `.gitattributes` that git reads from the attribute index
+// of the merge (`initialize_attr_index` of git): the result, else the base,
+// else the second side. git reads the root file of the conversions when it
+// adds the first version to the index, so then it finds no version of a
+// path that only the two sides have.
+function with_index(st_in: State): State {
+  if (st_in.index.len() > 0) {
+    return st_in;
+  }
+  let none = no_version(st_in.store);
+  let st = State { ...st_in, index: [none] };
   if (!st.o.renormalize) {
-    return Unchanged;
+    return st;
   }
-  if (st.paths.contains(".gitattributes")) {
-    return Unsupported;
+  let Some(ci) = st.paths.get(".gitattributes") else {
+    return st;
+  };
+  if (!ci.clean && ci.filemask == 0) {
+    return st;
   }
+  let full = if (ci.clean) { if (ci.is_null) { none } else { ci.result } } else if ((ci.filemask & 1) != 0) { ci.stages[0] } else if ((ci.filemask & 4) != 0) { ci.stages[2] } else { none };
+  let first = if (!ci.clean && (ci.filemask & 3) == 2) { none } else { full };
+  return State { ...with_frames(State { ...st, index: [first] }, true, false), index: [full] };
+}
+
+// The state with the checks `convert` and `merge` in use. With
+// `merge.renormalize`, git reads the attributes in the direction of a
+// checkout: the root file is the blob of the attribute index, else the
+// file of the worktree (`bootstrap_attr_stack` of git).
+function with_frames(st: State, convert: boolean, merge: boolean): State {
+  let need = convert && st.frames.convert.len() == 0 || merge && st.frames.merge.len() == 0;
+  if (!need || st.o.attrs.len() == 0) {
+    return st;
+  }
+  let a = st.o.attrs[0];
+  let now = st;
+  if (st.index.len() > 0 && st.index[0].hash != no_version(st.store).hash) {
+    let got = store.read(st.store, st.index[0].hash);
+    now = State { ...now, store: got.store };
+    if let Ok(o) = got.object {
+      if (o.kind == "blob") {
+        a = attr.with_root(a, o.body);
+      }
+    }
+  }
+  let f = now.frames;
+  if (convert && f.convert.len() == 0) {
+    f = Frames { ...f, convert: [a] };
+  }
+  if (merge && f.merge.len() == 0) {
+    f = Frames { ...f, merge: [a] };
+  }
+  return State { ...now, frames: f };
+}
+
+// The conversion of `path` for `merge.renormalize`, with the state after
+// the first use of the check of the conversions.
+function conversion(st_in: State, path: string): (State, Conversion) {
+  if (!st_in.o.renormalize) {
+    return (st_in, Unchanged);
+  }
+  let st = with_frames(with_index(st_in), true, false);
+  return (st, convert_of(st, path));
+}
+
+function convert_of(st: State, path: string): Conversion {
   let ident = false;
-  for a in st.o.attrs {
+  for a in st.frames.convert {
     ident = attr.value_of(a, path, "ident") == attr.SET;
     for name in ["filter", "working-tree-encoding"] {
       let value = attr.value_of(a, path, name);
@@ -973,13 +1038,14 @@ function normalized(input: u8[], how: Conversion, oid: string): u8[] {
 // The merge of the blobs `o`, `a` and `b` for `path`, and the name of its
 // blob (`merge_3way` of git). The names of the three sides are `names`.
 function merge_3way(st_in: State, path: string, o: string, a: string, b: string, names: string[], extra_marker: i32): (State, i32, string) {
-  let how = conversion(st_in, path);
+  let (st_c, how) = conversion(with_index(st_in), path);
   if (how == Unsupported) {
-    return (State { ...st_in, fatal: gap("merge.renormalize") }, CLEAN, "");
+    return (State { ...st_c, fatal: gap("merge.renormalize") }, CLEAN, "");
   }
+  st_c = with_frames(st_c, false, true);
   let plain = names[0] == names[1] && names[1] == names[2];
   let l = if (plain) { Labels { base: st_in.ancestor, ours: st_in.branch1, theirs: st_in.branch2 } } else { Labels { base: st_in.ancestor + ":" + names[0], ours: st_in.branch1 + ":" + names[1], theirs: st_in.branch2 + ":" + names[2] } };
-  let (st0, base) = blob_of(st_in, o);
+  let (st0, base) = blob_of(st_c, o);
   let (st1, ours) = blob_of(st0, a);
   let (st2, theirs) = blob_of(st1, b);
   let (st3, driver) = driver_of(st2, path);
@@ -987,7 +1053,7 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
   if (st.fatal.len() > 0) {
     return (st, CLEAN, "");
   }
-  let value = if (st.o.attrs.len() > 0) { attr.value_of(st.o.attrs[0], path, "conflict-marker-size") } else { attr.UNSPECIFIED };
+  let value = if (st.frames.merge.len() > 0) { attr.value_of(st.frames.merge[0], path, "conflict-marker-size") } else { attr.UNSPECIFIED };
   let (marker, sound) = marker_size(value);
   if (!sound) {
     let shown = if (value == attr.SET) { "(builtin)true" } else if (value == attr.UNSET) { "" } else { value };
@@ -1925,10 +1991,14 @@ function process_entry(st_in: State, d_in: Dirs, path_in: string, ci_in: Info): 
     // One side changed the file and the other side deleted it.
     let side = if (ci.filemask == 5) { 2 } else { 1 };
     // Matching object IDs already establish equality without converting the blob.
+    if (st.o.renormalize) {
+      st = with_index(st);
+    }
     if (st.o.renormalize && ci.stages[0].mode == ci.stages[side].mode) {
       let unchanged = ci.stages[0].hash == ci.stages[side].hash;
       if (!unchanged) {
-        let how = conversion(st, path);
+        let (st_c, how) = conversion(st, path);
+        st = st_c;
         if (how == Unsupported) {
           return (State { ...st, fatal: gap("merge.renormalize") }, d);
         }
@@ -2011,7 +2081,7 @@ function merge_trees(st_in: State, base: string, side1: string, side2: string): 
   let st = State { ...st_in, cache: [no_cache(), no_cache(), no_cache()], redo: false, dir_counts: [[], [], []] };
   while (true) {
     let fresh = Deferred { dirs: [], masks: Map { }, okay: true, targets: Map { } };
-    st = State { ...st, paths: Map { }, pairs: [[], [], []], relevant: [Map { }, Map { }, Map { }], removed: [Map { }, Map { }, Map { }], deferred: [fresh, fresh, fresh], mask: 0 };
+    st = State { ...st, paths: Map { }, index: [], pairs: [[], [], []], relevant: [Map { }, Map { }, Map { }], removed: [Map { }, Map { }, Map { }], deferred: [fresh, fresh, fresh], mask: 0 };
     st = traverse(st, "", [base, side1, side2]);
     if (st.fatal.len() == 0) {
       st = handle_deferred(st);
@@ -2094,7 +2164,7 @@ pub struct Merged { store: store.Store, tree: string, messages: Messages[], warn
 // in memory (`merge_incore_recursive` of git). `label1` and `label2` are
 // the names of the two commits after the conflict markers.
 pub function merge_commits(g: walk.Graph, o: Options, bases: string[], h1: string, h2: string, label1: string, label2: string): Merged {
-  let st = State { store: g.store, o: o, depth: 0, branch1: label1, branch2: label2, ancestor: "", paths: Map { }, messages: Map { }, message_paths: [], pairs: [], relevant: [], removed: [], deferred: [], tables: [64, 64, 64], cache: [], mask: 0, redo: false, dir_counts: [], warnings: [], output: [], fatal: "" };
+  let st = State { store: g.store, o: o, depth: 0, branch1: label1, branch2: label2, ancestor: "", paths: Map { }, index: [], frames: Frames { convert: [], merge: [] }, messages: Map { }, message_paths: [], pairs: [], relevant: [], removed: [], deferred: [], tables: [64, 64, 64], cache: [], mask: 0, redo: false, dir_counts: [], warnings: [], output: [], fatal: "" };
   let (m, tree) = merge_recursive(Merge { g: g, st: st, made: 0 }, bases, true, h1, h2);
   let messages: Messages[] = [];
   for path in m.st.message_paths {

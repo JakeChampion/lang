@@ -170,17 +170,22 @@ pub function load(r: refs.Repo): Attrs {
       None => env("HOME").unwrap_or("") + "/.config/git/attributes",
     },
   };
-  let global = read_lines(global_path, "", true);
-  let root = if (r.top.len() > 0) { read_lines(r.top + "/.gitattributes", "", true) } else { [] };
-  let info = read_lines(r.common + "/info/attributes", "", true);
+  let root = if (r.top.len() > 0) { read_file_bytes(r.top + "/.gitattributes").unwrap_or([]) } else { [] };
+  let a = Attrs { top: r.top, global: read_lines(global_path, "", true), root: [], info: read_lines(r.common + "/info/attributes", "", true), macros: Map { } };
+  return with_root(a, root);
+}
+
+// The attributes `a` with `bytes` as the root file.
+pub function with_root(a: Attrs, bytes: u8[]): Attrs {
+  let root = parse(unsafe { string_from_bytes_unchecked(bytes) }, "", true);
   let macros: Map[string, Line] = Map { };
   macros = macros.insert("binary", Line { macro: "binary", pattern: "", prefix: 0, nodir: false, dir_only: false, ends_with: false, base: "", names: ["diff", "merge", "text"], values: [UNSET, UNSET, UNSET] });
-  for l in global.concat(root).concat(info) {
+  for l in a.global.concat(root).concat(a.info) {
     if (l.macro.len() > 0) {
       macros = macros.insert(l.macro, l);
     }
   }
-  return Attrs { top: r.top, global: global, root: root, info: info, macros: macros };
+  return Attrs { ...a, root: root, macros: macros };
 }
 
 // True when the line `l` matches `path`, a path of a file from the top:

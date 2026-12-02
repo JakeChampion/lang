@@ -1133,6 +1133,86 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 	}
 }
 
+// TestSelfHostExampleGitRemergeRootAttributes compares a merge with
+// merge.renormalize that has a root .gitattributes with git. git then
+// reads the attributes from the version of .gitattributes in the merge,
+// else from the worktree. For the conversions, git finds no version when
+// only the two sides have the file. git sorts "-a.txt" after
+// .gitattributes, and "f.txt" before it.
+func TestSelfHostExampleGitRemergeRootAttributes(t *testing.T) {
+	oracle := gitOracle(t)
+	cli := buildSelfHostCLI(t)
+	const absent = "-"
+	const same = "="
+	cases := []struct{ name, base, one, two string }{
+		{"clean", "*.txt text\n", same, same},
+		{"first", "*.txt text\n", "*.txt -text\n", same},
+		{"second", "*.txt -text\n", same, "*.txt text\n"},
+		{"conflict", "*.txt eol=lf\n", "*.txt text\n", "*.txt -text\n"},
+		{"added-second", absent, absent, "*.txt text\n"},
+		{"added-first", absent, "*.txt text\n", absent},
+		{"added-both", absent, "*.txt text\n", "*.txt -text\n"},
+		{"added-driver", absent, "*.txt -text\n", "*.txt merge=union\n"},
+		{"deleted-first", "*.txt -text\n", absent, "*.txt merge=union\n"},
+		{"deleted", "*.txt text\n", absent, absent},
+		{"macro", "[attr]normal text\n*.txt normal\n", same, same},
+		{"union", "*.txt merge=union text\n", same, same},
+		{"ident", "*.txt text ident\n", same, same},
+	}
+	for _, run := range gitRuns() {
+		t.Run(run.target+"-"+run.format, func(t *testing.T) {
+			port := gitPort(t, cli, run.target)
+			dir := t.TempDir()
+			gitInit(t, oracle, dir, run)
+			g := &gitRemergeRepo{t: t, oracle: oracle, dir: dir, when: 1700000000}
+			attributes := func(text string) {
+				if text == absent {
+					os.Remove(filepath.Join(dir, ".gitattributes"))
+				} else if text != same {
+					g.write(".gitattributes", text)
+				}
+			}
+			files := func(text string) {
+				g.write("f.txt", text)
+				g.write("-a.txt", text)
+			}
+			// A checkout can leave a file that a conversion changes, so
+			// each checkout is forced and each merge is a commit-tree.
+			for _, c := range cases {
+				g.git("checkout", "-q", "-f", "--orphan", c.name)
+				g.git("rm", "-r", "-q", "--cached", "--ignore-unmatch", ".")
+				attributes(absent)
+				attributes(c.base)
+				files("a\r\nb\r\nc\r\n")
+				g.commit(c.name + " base")
+				g.git("checkout", "-q", "-f", "-b", c.name+"-1", c.name)
+				attributes(c.one)
+				files("left\nb\nc\n")
+				g.commit(c.name + " one")
+				g.git("checkout", "-q", "-f", "-b", c.name+"-2", c.name)
+				attributes(c.two)
+				files("a\r\nb\r\nright\r\n")
+				g.commit(c.name + " two")
+				merge := g.git("commit-tree", "-p", c.name+"-1", "-p", c.name+"-2", "-m", "merge of "+c.name, c.name+"-2^{tree}")
+				g.git("update-ref", "refs/heads/"+c.name+"-m", merge)
+			}
+			g.git("config", "merge.renormalize", "true")
+			// One log does each merge again with the attributes of that merge.
+			all := []string{"log", "--remerge-diff", "-p"}
+			for _, c := range cases {
+				all = append(all, c.name+"-m")
+			}
+			for _, worktree := range []string{absent, "*.txt -text\n", "*.txt text\n"} {
+				attributes(worktree)
+				for _, c := range cases {
+					gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "-p", "-1", c.name+"-m")
+				}
+				gitCompare(t, oracle, port, dir, "", all...)
+			}
+		})
+	}
+}
+
 // TestSelfHostExampleGitRemergeDriver compares the merge drivers of the
 // configuration (`merge.NAME.driver`) with git. The names of the files of
 // %O, %A and %B are random, so no driver shows them.
