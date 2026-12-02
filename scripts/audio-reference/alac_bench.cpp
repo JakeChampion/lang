@@ -141,7 +141,7 @@ static int decode(const char *path, int rounds) {
             uint32_t count = 0;
             if (decoder.Decode(&bits, output.data(), capacity, channels, &count)) return false;
             frames += count;
-            observed ^= output[0];
+            observed += output[0];
             if (!hash) continue;
             for (uint32_t frame = 0; frame < count; ++frame) {
                 int32_t samples[8] = {};
@@ -164,15 +164,17 @@ static int decode(const char *path, int rounds) {
     for (int i = 0; i < 4; ++i)
         if (!pass(false, checksum)) return 4;
     frames = 0;
+    observed = 0;
     int64_t started = now();
     for (int i = 0; i < rounds; ++i)
         if (!pass(false, checksum)) return 4;
     int64_t elapsed = now() - started;
     if (frames != uint64_t(in.frames) * rounds) return 5;
     uint64_t samples = frames * channels;
+    uint32_t timed_observed = observed;
     if (!pass(true, checksum)) return 4;
     std::printf("samples=%llu\nchecksum=%u\nwall_ns=%lld\npeak_rss_kb=%ld\nobserved=%u\n",
-        (unsigned long long)samples, checksum, (long long)elapsed, peak_rss(), observed);
+        (unsigned long long)samples, checksum, (long long)elapsed, peak_rss(), timed_observed);
     return 0;
 }
 

@@ -76,6 +76,17 @@ function main(): i32 { match (make()) { Ok(v) => { assert(v == 2147483648i64); }
 function main(): i32 { assert(make() == 3i64); return 0; }`},
 		{"literal-context", `function make(): Result[i64, string] { let o = Ok(3); return o; }
 function main(): i32 { match (make()) { Ok(v) => { assert(v == 3i64); }, Err(_) => { return 1; } } return 0; }`},
+		{"empty-array-result-join", `import "std/result";
+struct Status { failed: boolean }
+function check(flag: boolean): void {
+  let left = if (flag) { read_file_bytes("") } else { Ok([]) };
+  let right = if (flag) { Ok([]) } else { read_file_bytes("") };
+  let a = Status { failed: left.is_err() };
+  let b = Status { failed: right.is_err() };
+  assert(a.failed == flag);
+  assert(b.failed != flag);
+}
+function main(): i32 { check(true); check(false); return 0; }`},
 		{"literal-width-join", `function exercise(flag: boolean): void { let o = if (flag) { Ok(1) } else { Ok(4294967297i64) }; match (o) { Ok(v) => { assert(v == if (flag) { 1i64 } else { 4294967297i64 }); }, Err(_) => { assert(false); } } }
 function main(): i32 { exercise(true); exercise(false); return 0; }`},
 		{"user-literal-context", `enum Choice[T, E] { Pick(T), Reject(E) }

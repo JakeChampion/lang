@@ -2346,6 +2346,7 @@ TestSelfHostMp3InputReader 8
 TestSelfHostMteArena 70
 TestSelfHostMteRequest 70
 TestSelfHostMteRequestBeforeSandbox 10
+TestSelfHostMteTaggedFree 10
 TestSelfHostMultiplyByConstantIsAShift 4
 TestSelfHostMultiplyThenAddIsOneInstruction 4
 TestSelfHostMutualRecursionNotSharedX86_64 3
