@@ -1209,7 +1209,7 @@ function linked(ctx: Ctx, path: string): search.Printer {
   if (!ctx.p.color || ctx.p.hyperlink.is_empty() || path == "-") {
     return ctx.p;
   }
-  let real = fs_paths.canonical(path);
+  let real = fs_paths.canonical(search.display_path(ctx.p, display_name(ctx, path)));
   if (real == "") {
     return ctx.p;
   }
