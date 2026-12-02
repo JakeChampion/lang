@@ -274,7 +274,7 @@ function assert_buf_end(): i32 {
   return 5;
 }
 
-pub struct Bre { shift: Shift, insts: Inst[], classes: u8[], ngroups: i32, nmarks: i32, backref: boolean, err: string, newline_anchor: boolean, anchor_byte: i32, no_dfa: boolean, buf_anchor: boolean, first: u8[], empty_ok: boolean, pre: u8[], pre_bol: boolean, pre_eol: boolean, literal: boolean, alts: u8[][], seen0: i32[], dfa: DfaCache, bclass: u8[], reps: i32[], cx_lo: boolean, cx_nl: boolean, cx_word: boolean, icase: boolean, sparse: boolean, few_paths: boolean, masks: u8[], mb_word: boolean, words: i32[], mb_starts: boolean, gate: Bre[], gate_lax: boolean, upfold: boolean, colon_class: boolean }
+pub struct Bre { shift: Shift, insts: Inst[], classes: u8[], ngroups: i32, nmarks: i32, backref: boolean, err: string, newline_anchor: boolean, anchor_byte: i32, no_dfa: boolean, buf_anchor: boolean, first: u8[], empty_ok: boolean, pre: u8[], pre_bol: boolean, pre_eol: boolean, literal: boolean, alts: u8[][], seen0: i32[], dfa: DfaCache, bclass: u8[], reps: i32[], cx_lo: boolean, cx_nl: boolean, cx_word: boolean, icase: boolean, sparse: boolean, few_paths: boolean, masks: u8[], mb_word: boolean, words: i32[], mb_starts: boolean, gate: Bre[], gate_lax: boolean, upfold: boolean, colon_class: boolean, read_nl: boolean }
 
 // The syntax of a pattern. `extended` selects ERE. `gnu_ops` gives the GNU
 // operators: \+, \? and \| in BRE, and \w, \W, \s, \S, \b, \B, \<, \>, \`
@@ -2349,9 +2349,11 @@ function compile_input(pat: Input, syntax: Syntax): Bre {
 // In UTF-8, GNU sed first runs its dfa on the whole text when a search
 // starts at its first byte, and the regex finds the match after it. The two
 // take different sets for a character under icase when gap_upper holds, and
-// for a period when lax_from holds. Only then the Bre keeps a `gate` that
-// the dfa parse gives. `gate_lax` tells that only a period needs the gate.
-// Then a match that has no such character is a match of the dfa also.
+// for a period when lax_from holds. The two also differ for a ^ after a
+// newline that the match reads, when the line end of the dfa is a NUL. Only
+// then the Bre keeps a `gate` that the dfa parse gives. `gate_lax` tells that
+// only a period needs the gate. Then a match that has no such character is a
+// match of the dfa also.
 function compile_mode(pat: Input, syntax: Syntax, gate: boolean): Bre {
   let nodes: Node[] = [Node { kind: nd_empty(), a: 0, b: 0, c: 0 }];
   let cls: u8[] = [];
@@ -2385,16 +2387,19 @@ function compile_mode(pat: Input, syntax: Syntax, gate: boolean): Bre {
     alts = branch_literals(c.insts);
   }
   let cx_nl = syntax.newline_anchor && has_op(c.insts, op_bol());
+  let read_nl = !gate && has_op(c.insts, op_bol());
   let cx_word = reads_word(c.insts);
-  let bclass = byte_classes(c.insts, p.classes, if (cx_nl || syntax.newline_anchor && has_op(c.insts, op_eol())) { syntax.anchor_byte } else { -1 }, cx_word);
+  let bclass = byte_classes(c.insts, p.classes, if (cx_nl || syntax.newline_anchor && has_op(c.insts, op_eol())) { syntax.anchor_byte } else { -1 }, read_nl, cx_word);
+  // The line end of the dfa is the anchor byte: a NUL with -z of sed.
+  let nul_lines = read_nl && syntax.anchor_byte != 10;
   let gates: Bre[] = [];
-  if ((p.gap || p.dots.len() > 0) && !gate) {
-    let g = compile_mode(p.pat, syntax, true);
+  if ((p.gap || p.dots.len() > 0 || nul_lines) && !gate) {
+    let g = compile_mode(p.pat, Syntax { ...syntax, newline_anchor: syntax.newline_anchor || syntax.anchor_byte == 10 }, true);
     if (g.err.len() == 0) {
       gates = [g];
     }
   }
-  return Bre { shift: shift_plan(p, r.1, syntax), insts: c.insts, classes: p.classes, ngroups: p.ngroups, nmarks: c.nmarks, backref: has_backref(p.nodes), err: "", newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: p.hard, buf_anchor: p.bufs, first: fm.0, empty_ok: fm.1, pre: pre.0, pre_bol: pre.1, pre_eol: tail.0, literal: tail.1, alts: alts, seen0: fill(c.insts.len(), -1), dfa: dfa_cache(), bclass: bclass, reps: class_reps(bclass), cx_lo: reads_lo(c.insts), cx_nl: cx_nl, cx_word: cx_word, icase: syntax.icase, sparse: !fm.1 && count_set(fm.0) <= sparse_max(), few_paths: few_paths(p.nodes), masks: set_masks(fm.0), mb_word: syntax.utf8 && cx_word, words: if (syntax.utf8 && cx_word) { uc_word() } else { no_ints }, mb_starts: syntax.utf8 && (syntax.icase || reads_chars(p.nodes, p.wide, r.1)), gate: gates, gate_lax: !p.gap, upfold: syntax.utf8 && syntax.icase, colon_class: p.colon };
+  return Bre { shift: shift_plan(p, r.1, syntax), insts: c.insts, classes: p.classes, ngroups: p.ngroups, nmarks: c.nmarks, backref: has_backref(p.nodes), err: "", newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: p.hard, buf_anchor: p.bufs, first: fm.0, empty_ok: fm.1, pre: pre.0, pre_bol: pre.1, pre_eol: tail.0, literal: tail.1, alts: alts, seen0: fill(c.insts.len(), -1), dfa: dfa_cache(), bclass: bclass, reps: class_reps(bclass), cx_lo: reads_lo(c.insts), cx_nl: cx_nl, cx_word: cx_word, icase: syntax.icase, sparse: !fm.1 && count_set(fm.0) <= sparse_max(), few_paths: few_paths(p.nodes), masks: set_masks(fm.0), mb_word: syntax.utf8 && cx_word, words: if (syntax.utf8 && cx_word) { uc_word() } else { no_ints }, mb_starts: syntax.utf8 && (syntax.icase || reads_chars(p.nodes, p.wide, r.1)), gate: gates, gate_lax: !p.gap && !nul_lines, upfold: syntax.utf8 && syntax.icase, colon_class: p.colon, read_nl: read_nl };
 }
 
 function failed_bre(err: string, syntax: Syntax): Bre {
@@ -2403,7 +2408,7 @@ function failed_bre(err: string, syntax: Syntax): Bre {
   let no_ints: i32[] = [];
   let no_insts: Inst[] = [];
   let no_gates: Bre[] = [];
-  return Bre { shift: no_shift(), insts: no_insts, classes: no_bytes, ngroups: 0, nmarks: 0, backref: false, err: err, newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: false, buf_anchor: false, first: no_bytes, empty_ok: true, pre: no_bytes, pre_bol: false, pre_eol: false, literal: false, alts: no_alts, seen0: no_ints, dfa: dfa_cache(), bclass: no_bytes, reps: no_ints, cx_lo: false, cx_nl: false, cx_word: false, icase: false, sparse: false, few_paths: false, masks: no_bytes, mb_word: false, words: no_ints, mb_starts: false, gate: no_gates, gate_lax: false, upfold: false, colon_class: false };
+  return Bre { shift: no_shift(), insts: no_insts, classes: no_bytes, ngroups: 0, nmarks: 0, backref: false, err: err, newline_anchor: syntax.newline_anchor, anchor_byte: syntax.anchor_byte, no_dfa: false, buf_anchor: false, first: no_bytes, empty_ok: true, pre: no_bytes, pre_bol: false, pre_eol: false, literal: false, alts: no_alts, seen0: no_ints, dfa: dfa_cache(), bclass: no_bytes, reps: no_ints, cx_lo: false, cx_nl: false, cx_word: false, icase: false, sparse: false, few_paths: false, masks: no_bytes, mb_word: false, words: no_ints, mb_starts: false, gate: no_gates, gate_lax: false, upfold: false, colon_class: false, read_nl: false };
 }
 
 function fastmap(insts: Inst[], classes: u8[]): (u8[], boolean) {
@@ -2625,7 +2630,7 @@ function find_literal(text: Input, lit: u8[], lo: i32, hi: i32): i32 {
   return -1;
 }
 
-struct M { text: Input, lo: i32, hi: i32, re: Bre, target: i32, caps: i32[], marks: i32[], have_zw: boolean, zw_caps: i32[] }
+struct M { text: Input, lo: i32, hi: i32, start: i32, re: Bre, target: i32, caps: i32[], marks: i32[], have_zw: boolean, zw_caps: i32[] }
 
 function class_has_byte(re: Bre, idx: i32, b: i32): boolean {
   return re.classes[idx * 256 + b] as i32 != 0;
@@ -2642,11 +2647,14 @@ function is_word_at(re: Bre, text: Input, k: i32, lo: i32, hi: i32): boolean {
   return is_alpha(b) || is_digit(b) || b == 95;
 }
 
-function bol_holds(re: Bre, text: Input, pos: i32, lo: i32): boolean {
+// A newline that the match reads puts glibc in its newline context, also
+// without newline_anchor. A newline before `start` counts only with it.
+function bol_holds(re: Bre, text: Input, pos: i32, lo: i32, start: i32): boolean {
   if (pos == lo) {
     return true;
   }
-  return re.newline_anchor && text.at(pos - 1) as i32 == re.anchor_byte;
+  let b = text.at(pos - 1) as i32;
+  return re.newline_anchor && b == re.anchor_byte || re.read_nl && pos > start && b == 10;
 }
 
 function eol_holds(re: Bre, text: Input, pos: i32, hi: i32): boolean {
@@ -2726,7 +2734,7 @@ function step(m0: M, pc0: i32, pos0: i32, zw0: boolean): (boolean, M) {
       return (false, M { ...m, have_zw: true, zw_caps: m.caps });
     }
     if (in.op == op_bol()) {
-      if (!bol_holds(m.re, m.text, pos, m.lo)) {
+      if (!bol_holds(m.re, m.text, pos, m.lo, m.start)) {
         return (false, m);
       }
       pc += 1;
@@ -2885,8 +2893,13 @@ function cx_word(): i32 {
   return 4;
 }
 
-function cx_search(): i32 {
+// The context after a newline that the threads of the state read.
+function cx_read_nl(): i32 {
   return 8;
+}
+
+function cx_search(): i32 {
+  return 16;
 }
 
 function has_op(insts: Inst[], op: i32): boolean {
@@ -2928,7 +2941,7 @@ function is_word_byte(b: i32): boolean {
   return is_alpha(b) || is_digit(b) || b == 95;
 }
 
-function byte_classes(insts: Inst[], classes: u8[], anchor: i32, word: boolean): u8[] {
+function byte_classes(insts: Inst[], classes: u8[], anchor: i32, newline: boolean, word: boolean): u8[] {
   let cls = __alloc_u8(256);
   let chars = __alloc_u8(256);
   let tables = __alloc_u8(classes.len() / 256 + 1);
@@ -2946,6 +2959,9 @@ function byte_classes(insts: Inst[], classes: u8[], anchor: i32, word: boolean):
   }
   if (anchor >= 0 && chars[anchor] as i32 == 0) {
     cls = split_classes(cls, classes, -1, anchor);
+  }
+  if (newline && anchor != 10 && chars[10] as i32 == 0) {
+    cls = split_classes(cls, classes, -1, 10);
   }
   if (word) {
     cls = split_classes(cls, classes, -2, 0);
@@ -2993,7 +3009,7 @@ function ctx_at(re: Bre, text: Input, pos: i32, lo: i32): i32 {
     }
     return 0;
   }
-  return ctx_after(re, text.at(pos - 1) as i32);
+  return ctx_after(re, text.at(pos - 1) as i32) & ~cx_read_nl();
 }
 
 function ctx_after(re: Bre, b: i32): i32 {
@@ -3004,13 +3020,16 @@ function ctx_after(re: Bre, b: i32): i32 {
   if (re.cx_word && is_word_byte(b)) {
     c += cx_word();
   }
+  if (re.read_nl && b == 10) {
+    c += cx_read_nl();
+  }
   return c;
 }
 
 function dfa_zw_holds(re: Bre, in: Inst, ctx: i32, sym: i32): boolean {
   let at_lo = ctx % 2 == 1;
   if (in.op == op_bol()) {
-    return at_lo || ctx / 2 % 2 == 1;
+    return at_lo || (ctx & (cx_nl() | cx_read_nl())) != 0;
   }
   if (in.op == op_eol()) {
     return sym == dfa_end() || re.newline_anchor && sym == re.anchor_byte;
@@ -3131,6 +3150,9 @@ function dfa_closure(own d0: Dfa, re: Bre, s: i32, sym: i32): Dfa {
   let key = d.sets[off];
   let len = d.sets[off + 1];
   let ctx = key % cx_search();
+  // pc 0 in a set is the thread that starts here. It is the last pc, so it
+  // comes off the stack last, and it did not read the byte before it.
+  let fresh = len > 0 && d.sets[off + 1 + len] == 0;
   let stack: i32[] = [];
   let sp = 0;
   while (sp < len) {
@@ -3141,6 +3163,9 @@ function dfa_closure(own d0: Dfa, re: Bre, s: i32, sym: i32): Dfa {
   let matched = 0;
   while (sp > 0) {
     sp -= 1;
+    if (sp == 0 && fresh) {
+      ctx &= ~cx_read_nl();
+    }
     let pc = stack[sp];
     let mark = stamp_bits(d.seen[pc], base);
     if (mark % 2 == 1) {
@@ -3763,7 +3788,7 @@ function exec_backtrack(re: Bre, text: Input, start: i32, lo: i32, hi: i32): Bre
 // exec_backtrack_to gives the groups of a match from `start` to `end`.
 function exec_backtrack_to(re: Bre, text: Input, start: i32, end: i32, lo: i32, hi: i32): BreMatch {
   let no: i32[] = [];
-  let m = M { text: text, lo: lo, hi: hi, re: re, target: end, caps: fresh_caps(re.ngroups * 4), marks: fresh_caps(re.nmarks), have_zw: false, zw_caps: no };
+  let m = M { text: text, lo: lo, hi: hi, start: start, re: re, target: end, caps: fresh_caps(re.ngroups * 4), marks: fresh_caps(re.nmarks), have_zw: false, zw_caps: no };
   let r: (boolean, M) = step(m, 0, start, false);
   if (r.0) {
     return caps_to_match(r.1.caps, re, start, end);
@@ -3813,9 +3838,9 @@ function mark_base(re: Bre): i32 {
   return re.ngroups * 4;
 }
 
-function zero_width_holds(re: Bre, text: Input, in: Inst, pos: i32, lo: i32, hi: i32): boolean {
+function zero_width_holds(re: Bre, text: Input, in: Inst, pos: i32, lo: i32, hi: i32, start: i32): boolean {
   if (in.op == op_bol()) {
-    return bol_holds(re, text, pos, lo);
+    return bol_holds(re, text, pos, lo, start);
   }
   if (in.op == op_eol()) {
     return eol_holds(re, text, pos, hi);
@@ -3923,7 +3948,7 @@ function exec_threads_from(re: Bre, text: Input, start: i32, end: i32, lo: i32, 
           sp += 4;
           cap = cap.with(slot, gen);
         } else if (passes_through(op)) {
-          let nv = successor(re, in, pc, zb, cap, text, gen, lo, hi);
+          let nv = successor(re, in, pc, zb, cap, text, gen, lo, hi, start);
           if (nv >= 0) {
             stack = stack.with(sp, nv).with(sp + 1, visit());
             sp += 2;
@@ -3998,7 +4023,7 @@ function passes_through(op: i32): boolean {
   return op == op_jmp() || op == op_progress() || op == op_bol() || op == op_eol() || op == op_assert();
 }
 
-function successor(re: Bre, in: Inst, pc: i32, zb: i32, cap: i32[], text: Input, pos: i32, lo: i32, hi: i32): i32 {
+function successor(re: Bre, in: Inst, pc: i32, zb: i32, cap: i32[], text: Input, pos: i32, lo: i32, hi: i32, start: i32): i32 {
   if (in.op == op_jmp()) {
     return in.a * 2 + zb;
   }
@@ -4008,7 +4033,7 @@ function successor(re: Bre, in: Inst, pc: i32, zb: i32, cap: i32[], text: Input,
     }
     return (pc + 1) * 2 + zb;
   }
-  if (zero_width_holds(re, text, in, pos, lo, hi)) {
+  if (zero_width_holds(re, text, in, pos, lo, hi, start)) {
     return (pc + 1) * 2 + 1;
   }
   return -1;
