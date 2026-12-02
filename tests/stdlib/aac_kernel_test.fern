@@ -142,11 +142,20 @@ function configs(): test.TestOutcome {
       return test.fail("ASC fields");
     }
   }
-  let Ok(he) = hex.decode("2b9208") else {
+  let Ok(he) = hex.decode("2b920800") else {
     return test.fail("HE reference");
   };
-  if let Err(pcm.Unsupported) = config.inspect(he, pcm.default_limits()) {} else {
-    return test.fail("HE must not be reported as LC");
+  let Ok(sbr) = config.inspect(he, pcm.default_limits()) else {
+    return test.fail("HE-AAC ASC");
+  };
+  if (!sbr.sbr || sbr.object_type != 2 || sbr.sample_rate != 22050 || sbr.channels != 2) {
+    return test.fail("HE-AAC must be reported as SBR over an AAC-LC core");
+  }
+  let Ok(v2) = hex.decode("eb920800") else {
+    return test.fail("HE v2 reference");
+  };
+  if let Err(pcm.Unsupported) = config.inspect(v2, pcm.default_limits()) {} else {
+    return test.fail("HE-AAC v2 must be unsupported");
   }
   return test.pass();
 }

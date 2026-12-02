@@ -59,3 +59,8 @@ The collector retains every batch interval and reports nearest-rank p50 and p95
 batch times. Throughput divides the total pixels processed by total batch time.
 A zero interval leaves throughput unavailable and increments the count of
 resolution-limited trials. File I/O and process startup are outside these times.
+
+Alongside the generated inputs, the collector times encode and decode for the
+32 × 32 RGB NASA astronaut portrait. The `--side` option sets the dimensions of
+generated inputs. Each sample records its actual dimensions, and the proof
+includes hashes of the photograph and its provenance. [Fixture source and license](../../../../fern-image/tests/fixtures/astronaut-32x32.md)
