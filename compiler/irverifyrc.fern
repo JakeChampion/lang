@@ -339,6 +339,12 @@ function match_if_forwards(ops: ir.Op[], if_at: i32): IfSpan {
   return IfSpan { ok: false, if_at: 0, else_at: -1, end_at: -1 };
 }
 
+// A reuse call whose token is the literal 0 allocates and claims no box.
+function null_token(ops: ir.Op[], call: i32): boolean {
+  return call >= 2 && ops[call - 1].kind_tag == ir.K_CONST_I32
+    && ops[call - 2].kind_tag == ir.K_CONST_I32 && ops[call - 2].i32_imm == 0;
+}
+
 function read_site(ops: ir.Op[], call: i32): Site {
   let tok_at = token_arg_slot(ops, call);
   if (tok_at < 0) {
@@ -828,7 +834,8 @@ function preds_of(ops: ir.Op[], flow: Flow): Preds {
 
 function tests_unique(ops: ir.Op[], if_at: i32, donor: i32): boolean {
   return if_at >= 2 && is_is_unique(ops[if_at - 1])
-    && ops[if_at - 2].kind_tag == ir.K_LOAD_LOCAL && ops[if_at - 2].i32_imm == donor;
+    && (ops[if_at - 2].kind_tag == ir.K_LOAD_LOCAL || ops[if_at - 2].kind_tag == ir.K_TEE_LOCAL)
+    && ops[if_at - 2].i32_imm == donor;
 }
 
 function writes_local(op: ir.Op, slot: i32): boolean {
@@ -1080,6 +1087,10 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): Rc
   for i in 0..ops.len() {
     if (is_reuse_alloc(ops[i], k_calld)) {
       r = RcResult { ...r, sites: r.sites + 1 };
+      if (null_token(ops, i)) {
+        r = RcResult { ...r, checked: r.checked + 1 };
+        continue;
+      }
       let s = read_site(ops, i);
       let tok_at = token_arg_slot(ops, i);
       let mv = if (s.ok) { -1 } else { carried_donor(ops, i) };
