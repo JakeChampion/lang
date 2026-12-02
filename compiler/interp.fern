@@ -1202,7 +1202,11 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // `plain` is true for a function with no receiver whose name no builtin takes.
 // `moves` holds the last-use keys of each declaration (`checker.last_use_keys`).
 // `types` holds the parsed type spellings of the declarations.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[], types: TypeTable, ret_instances: RetInstance[][] }
+// `method_results` holds each result of method_ret_type.
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], moves: interpheap.MoveKeys[], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[MethodResults] }
+
+// Each result of method_ret_type: `rets[i]` is the result for the key `keys.names[i]`.
+struct MethodResults { keys: util.NameIndex, rets: string[] }
 
 // The result type of a generic function for one list of bound type arguments.
 struct RetInstance { type_args: string[], ret: string }
@@ -1452,7 +1456,7 @@ function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.St
   for fd in decls {
     no_results = no_results.append([]);
   }
-  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(index, runtime_names), ret_instances: no_results };
+  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(index, runtime_names), ret_instances: no_results, method_results: cell_new(MethodResults { keys: util.name_index([]), rets: [] }) };
   return Funcs { ...funcs, ret_instances: ret_instances_of(funcs, spellings.calls) };
 }
 
@@ -1675,6 +1679,24 @@ function (e: Env) static_type_of(x: ast.Expr): string {
 }
 
 function method_ret_type(funcs: Funcs, recv_ty: string, name: string): string {
+  let key = method_result_key(recv_ty, name);
+  let known = funcs.method_results.get();
+  let at = known.keys.find(key);
+  if (at >= 0) {
+    return known.rets[at];
+  }
+  let found = matched_method_ret_type(funcs, recv_ty, name);
+  funcs.method_results.set(MethodResults { keys: util.name_index([]), rets: [] });
+  funcs.method_results.set(MethodResults { keys: util.grown(known.keys, key), rets: known.rets.append(found) });
+  return found;
+}
+
+// A method name has no space, so no two pairs give the same key.
+function method_result_key(recv_ty: string, name: string): string {
+  return name + " " + recv_ty;
+}
+
+function matched_method_ret_type(funcs: Funcs, recv_ty: string, name: string): string {
   let found = "";
   let seen = false;
   let at = funcs.first_named(name);
