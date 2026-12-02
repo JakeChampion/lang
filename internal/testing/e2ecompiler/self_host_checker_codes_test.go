@@ -2535,6 +2535,8 @@ function main(): i32 { return 0; }
 		{"unused-append-result", "function main(): i32 { let a: i32[] = [1]; a.append(2); return a[0]; }\n", []string{"E055"}},
 		{"append-reassigned-ok", "function main(): i32 { let a: i32[] = [1]; a = a.append(2); return a[0]; }\n", nil},
 		{"append-result-used-ok", "function main(): i32 { let a: i32[] = [1]; return a.append(2)[0]; }\n", nil},
+		{"e031-match-structs-named-as-variants", "struct A { x: i32 }\nstruct B { y: string }\nenum E { A(A), B(B) }\nfunction f(t: string): E { return A(match (t) { \"a\" => A { x: 1 }, _ => B { y: \"s\" } }); }\nfunction main(): i32 { return 0; }\n", []string{"E031"}},
+		{"e031-match-structs-named-as-unit-variants", "struct A { x: i32 }\nstruct B { y: string }\nenum E { A, B }\nfunction f(t: string): A { let v = match (t) { \"a\" => A { x: 1 }, _ => B { y: \"s\" } }; return v; }\nfunction main(): i32 { return 0; }\n", []string{"E031"}},
 		{"e031-if-i32-string", "function main(): i32 { let r = if (1 < 2) { 1 } else { \"x\" }; return 0; }\n", []string{"E031"}},
 		{"e031-if-i32-i32-ok", "function main(): i32 { let r = if (1 < 2) { 1 } else { 2 }; return r; }\n", nil},
 		{"e031-if-call-mismatch", "function a(): i32 { return 1; }\nfunction b(): string { return \"x\"; }\nfunction main(): i32 { let r = if (1 < 2) { a() } else { b() }; return 0; }\n", []string{"E031"}},

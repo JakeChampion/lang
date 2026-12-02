@@ -77,7 +77,7 @@ function lambda(lm: ast.ExprLambda, ctx: Context): ast.Expr {
   let (nb, tailctx) = body(lm.body, shadow(ctx, names));
   let rewritten = ast.ExprLambda { ...lm, body: nb };
   if (!lm.captures_known) {
-    return rewritten;
+    return ast.ExprLambda(rewritten);
   }
   let caps: ast.TypedBinding[] = [];
   let seen: string[] = [];
@@ -99,12 +99,12 @@ function lambda(lm: ast.ExprLambda, ctx: Context): ast.Expr {
           }
         }
         if (!found) {
-          return lm;
+          return ast.ExprLambda(lm);
         }
       }
     }
   }
-  return ast.ExprLambda { ...rewritten, captures: caps };
+  return ast.ExprLambda(ast.ExprLambda { ...rewritten, captures: caps });
 }
 
 function expr_at(e: ast.Expr, ctx: Context): (ast.Expr, Context, boolean) {
@@ -122,11 +122,11 @@ function expr_at(e: ast.Expr, ctx: Context): (ast.Expr, Context, boolean) {
           for arg in ctx.args {
             args = args.append(arg);
           }
-          let target: ast.Expr = ast.ExprIdent { name: ctx.lname, line: i.line, col: i.col, ty: i.ty, builtin: false };
-          return (ast.ExprCall { ...c, callee: target, args: args }, ctx, true);
+          let target: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: ctx.lname, line: i.line, col: i.col, ty: i.ty, builtin: false });
+          return (ast.ExprCall(ast.ExprCall { ...c, callee: target, args: args }), ctx, true);
         }
       }
-      return (ast.ExprCall { ...c, callee: expr(c.callee, ctx), args: args }, ctx, true);
+      return (ast.ExprCall(ast.ExprCall { ...c, callee: expr(c.callee, ctx), args: args }), ctx, true);
     },
     ast.ExprLambda(lm) => {
       return (lambda(lm, ctx), ctx, true);
