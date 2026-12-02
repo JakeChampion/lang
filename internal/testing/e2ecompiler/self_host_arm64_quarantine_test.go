@@ -53,6 +53,18 @@ func quarantineSplit(t *testing.T, asm string) (evict, outside string) {
 	return asm[start:end], asm[:start] + asm[end:]
 }
 
+// withoutDonorSplit returns asm without the allocator's split of a larger
+// free block, from .Lalloc_larger to __fern_alloc_bump.
+func withoutDonorSplit(t *testing.T, asm string) string {
+	t.Helper()
+	start := strings.Index(asm, ".Lalloc_larger:")
+	end := strings.Index(asm, "__fern_alloc_bump:")
+	if start < 0 || end < start {
+		t.Fatal("flag-on asm has no split of a larger free block")
+	}
+	return asm[:start] + asm[end:]
+}
+
 func arm64Target(t *testing.T, h ssaBackendHost) ssaBackendTarget {
 	t.Helper()
 	for _, tg := range h.targets {
@@ -126,8 +138,11 @@ func TestSelfHostUafQuarantineAsmContractArm64(t *testing.T) {
 		}
 	}
 	// A release never recycles directly: the only pushes sit inside the
-	// quarantine's eviction, after its second look at the poison.
+	// quarantine's eviction, after its second look at the poison. The
+	// allocator's split of a larger free block also pushes, but only the rest
+	// of a block that the eviction already recycled.
 	evict, outside := quarantineSplit(t, on)
+	outside = withoutDonorSplit(t, outside)
 	if mustMatch(t, `add x[356], x[356], :lo12:__fern_freelist`, outside) {
 		t.Error("flag-on asm pushes onto a freelist outside the quarantine — a recycled block would overwrite its own poison")
 	}
