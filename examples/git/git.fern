@@ -804,6 +804,31 @@ function cat_conflict(option: string, previous: string): i32 {
   return 129;
 }
 
+// An exact batch mode wins over longer options. For an ambiguous prefix
+// Git reports the last two candidates in its option table.
+function cat_batch_option(opt: string, arg: string): Result[string, i32] {
+  let previous = "";
+  let last = "";
+  for name in ["--batch", "--batch-check", "--batch-command", "--batch-all-objects", "--buffer", "--no-buffer"] {
+    if (name == opt) {
+      return Ok(name);
+    }
+    if (name.starts_with(opt)) {
+      previous = last;
+      last = name;
+    }
+  }
+  if (previous != "") {
+    eprint("error: ambiguous option: " + switch_text(objects.part(arg, 2, arg.len())) + " (could be " + previous + " or " + last + ")");
+    eprint(cat_usage(true, false));
+    return Err(129);
+  }
+  if (last == "") {
+    return Err(bad_switch(arg, 1, cat_usage(true, false), []));
+  }
+  return Ok(last);
+}
+
 function cat_file(argv: string[]): i32 {
   let args: string[] = [];
   let options = true;
@@ -831,6 +856,12 @@ function cat_file(argv: string[]): i32 {
     }
     let eq = arg.index_of("=").unwrap_or(arg.len());
     let opt = objects.part(arg, 0, eq);
+    if (opt.starts_with("--b") || opt.starts_with("--no-b")) {
+      opt = match (cat_batch_option(opt, arg)) {
+        Ok(name) => name,
+        Err(status) => { return status; },
+      };
+    }
     if (opt == "--batch" || opt == "--batch-check" || opt == "--batch-command") {
       if (mode.len() != 0) {
         eprint("error: only one batch option may be specified");
@@ -840,20 +871,21 @@ function cat_file(argv: string[]): i32 {
       if (eq < arg.len()) {
         template = objects.part(arg, eq + 1, arg.len());
       }
-    } else if (opt == "--allow-unknown-type" || opt == "--no-allow-unknown-type") {
-      // Git accepts this historical switch without changing object lookup.
+    } else if (opt == "--batch-all-objects" || opt == "--buffer" || opt == "--no-buffer" || opt == "--allow-unknown-type" || opt == "--no-allow-unknown-type") {
       if (eq < arg.len()) {
         eprint("error: option `" + objects.part(opt, 2, opt.len()) + "' takes no value");
         return 129;
       }
-    } else if (arg == "--batch-all-objects") {
-      if (operation != "" && operation != arg) {
-        return cat_conflict(arg, operation);
+      if (opt == "--batch-all-objects") {
+        if (operation != "" && operation != opt) {
+          return cat_conflict(opt, operation);
+        }
+        operation = opt;
+      } else if (opt == "--buffer" || opt == "--no-buffer") {
+        buffer_set = true;
+        buffered = opt == "--buffer";
       }
-      operation = arg;
-    } else if (arg == "--buffer" || arg == "--no-buffer") {
-      buffer_set = true;
-      buffered = arg == "--buffer";
+      // The historical allow-unknown-type switch has no effect.
     } else {
       for i in 1..arg.len() {
         let ch = arg[i];
