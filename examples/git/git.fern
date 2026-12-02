@@ -129,8 +129,10 @@ function repo_or_fail(): (refs.Repo[], i32) {
   return (setup.repo, 0);
 }
 
-function bad_switch(arg: string, at: i32, help: string, long_names: string[]): i32 {
-  let word = objects.part(arg, 1, arg.len());
+function suggests_long_switch(word: string, long_names: string[]): boolean {
+  if (word.len() < 3) {
+    return false;
+  }
   let suggest = word.starts_with("no-");
   for name in long_names {
     if (name.starts_with(word)) {
@@ -138,7 +140,12 @@ function bad_switch(arg: string, at: i32, help: string, long_names: string[]): i
       break;
     }
   }
-  if (word.len() >= 3 && suggest) {
+  return suggest;
+}
+
+function bad_switch(arg: string, at: i32, help: string, long_names: string[]): i32 {
+  let word = objects.part(arg, 1, arg.len());
+  if (suggests_long_switch(word, long_names)) {
     eprint("error: did you mean `--" + switch_text(word) + "` (with two dashes)?");
     return 129;
   }
@@ -804,12 +811,12 @@ function cat_conflict(option: string, previous: string): i32 {
   return 129;
 }
 
-// An exact batch mode wins over longer options. For an ambiguous prefix
+// An exact option wins over longer options. For an ambiguous prefix
 // Git reports the last two candidates in its option table.
-function cat_batch_option(opt: string, arg: string): Result[string, i32] {
+function resolve_long_option(opt: string, arg: string, names: string[], help: string): Result[string, i32] {
   let previous = "";
   let last = "";
-  for name in ["--batch", "--batch-check", "--batch-command", "--batch-all-objects", "--buffer", "--no-buffer"] {
+  for name in names {
     if (name == opt) {
       return Ok(name);
     }
@@ -820,11 +827,11 @@ function cat_batch_option(opt: string, arg: string): Result[string, i32] {
   }
   if (previous != "") {
     eprint("error: ambiguous option: " + switch_text(objects.part(arg, 2, arg.len())) + " (could be " + previous + " or " + last + ")");
-    eprint(cat_usage(true, false));
+    eprint(help);
     return Err(129);
   }
   if (last == "") {
-    return Err(bad_switch(arg, 1, cat_usage(true, false), []));
+    return Err(bad_switch(arg, 1, help, []));
   }
   return Ok(last);
 }
@@ -856,8 +863,15 @@ function cat_file(argv: string[]): i32 {
     }
     let eq = arg.index_of("=").unwrap_or(arg.len());
     let opt = objects.part(arg, 0, eq);
-    if (opt.starts_with("--b") || opt.starts_with("--no-b")) {
-      opt = match (cat_batch_option(opt, arg)) {
+    if (opt.starts_with("--a") || opt.starts_with("--b") || opt.starts_with("--no-") && opt.len() > 5) {
+      opt = match (resolve_long_option(
+        opt, arg, [
+          "--allow-unknown-type", "--no-allow-unknown-type", "--no-use-mailmap", "--no-mailmap",
+          "--batch", "--batch-check", "--batch-command", "--batch-all-objects", "--buffer", "--no-buffer",
+          "--no-follow-symlinks", "--no-unordered", "--no-path", "--no-filter",
+        ],
+        cat_usage(true, false),
+      )) {
         Ok(name) => name,
         Err(status) => { return status; },
       };
@@ -871,7 +885,9 @@ function cat_file(argv: string[]): i32 {
       if (eq < arg.len()) {
         template = objects.part(arg, eq + 1, arg.len());
       }
-    } else if (opt == "--batch-all-objects" || opt == "--buffer" || opt == "--no-buffer" || opt == "--allow-unknown-type" || opt == "--no-allow-unknown-type") {
+    } else if (opt == "--batch-all-objects" || opt == "--buffer" || opt == "--no-buffer" || opt == "--allow-unknown-type"
+      || opt == "--no-allow-unknown-type" || opt == "--no-mailmap" || opt == "--no-use-mailmap"
+      || opt == "--no-follow-symlinks" || opt == "--no-unordered" || opt == "--no-path" || opt == "--no-filter") {
       if (eq < arg.len()) {
         eprint("error: option `" + objects.part(opt, 2, opt.len()) + "' takes no value");
         return 129;
@@ -885,8 +901,9 @@ function cat_file(argv: string[]): i32 {
         buffer_set = true;
         buffered = opt == "--buffer";
       }
-      // The historical allow-unknown-type switch has no effect.
+      // The remaining switches select the default behavior.
     } else {
+      let names = ["allow-unknown-type", "use-mailmap", "mailmap", "batch", "batch-check", "batch-command", "batch-all-objects", "buffer", "follow-symlinks", "unordered", "textconv", "filters", "path", "filter"];
       for i in 1..arg.len() {
         let ch = arg[i];
         if (ch == b'h') {
@@ -907,7 +924,10 @@ function cat_file(argv: string[]): i32 {
           }
           operation = flag;
         } else {
-          return usage();
+          return bad_switch(arg, i, cat_usage(true, false), names);
+        }
+        if (i == 1 && suggests_long_switch(objects.part(arg, 1, arg.len()), names)) {
+          return bad_switch(arg, i, cat_usage(true, false), names);
         }
       }
     }
@@ -2228,7 +2248,33 @@ function ls_mode_compatible(previous: string, next: string): boolean {
   return false;
 }
 
+function ls_long_option(arg: string): Result[string, i32] {
+  let eq = arg.index_of("=").unwrap_or(arg.len());
+  let opt = objects.part(arg, 0, eq);
+  let names = [
+    "--long", "--name-only", "--name-status", "--object-only", "--full-name",
+    "--full-tree", "--format", "--abbrev",
+  ];
+  // Git also tries negated options for a prefix of "no-" without a value.
+  if (opt.starts_with("--no-") || eq == arg.len() && (opt == "--n" || opt == "--no")) {
+    names = ["--no-full-name", "--no-full-tree", "--no-abbrev"];
+    if (arg == "--no-") {
+      // Both the abbreviated and negated spelling match the final option.
+      names = names.append("--no-abbrev");
+    }
+  }
+  let name = match (resolve_long_option(opt, arg, names, LS_TREE_USAGE)) {
+    Ok(found) => found,
+    Err(status) => { return Err(status); },
+  };
+  return Ok(name + objects.part(arg, eq, arg.len()));
+}
+
 function ls_tree(argv: string[]): i32 {
+  if (argv.len() == 1 && (argv[0] == "-h" || argv[0] == "--help-all")) {
+    put_line(LS_TREE_USAGE);
+    return 0;
+  }
   let (repo, status) = repo_or_fail();
   if (status != 0) {
     return status;
@@ -2245,12 +2291,27 @@ function ls_tree(argv: string[]): i32 {
   while (arg < argv.len()) {
     let x = argv[arg];
     arg += 1;
-    if (flags && x == "--") {
+    if (flags && (x == "--" || x == "--end-of-options")) {
       flags = false;
-    } else if (flags && x.starts_with("-") && x.len() > 1 && !x.starts_with("--")) {
+      continue;
+    }
+    if (flags && (x == "--help-all" || x == "--help" && arg > 1)) {
+      put_line(LS_TREE_USAGE);
+      return 0;
+    }
+    if (flags && x.starts_with("--")) {
+      x = match (ls_long_option(x)) {
+        Ok(name) => name,
+        Err(status) => { return status; },
+      };
+    }
+    if (flags && x.starts_with("-") && x.len() > 1 && !x.starts_with("--")) {
       for i in 1..x.len() {
         let c = x[i];
-        if (c == b'r') {
+        if (c == b'h') {
+          put_line(LS_TREE_USAGE);
+          return 0;
+        } else if (c == b'r') {
           o = LsOpts { ...o, recurse: true };
         } else if (c == b't') {
           o = LsOpts { ...o, trees: true };
@@ -2297,7 +2358,7 @@ function ls_tree(argv: string[]): i32 {
       o = LsOpts { ...o, abbrev: store.short_length(r.store()) };
     } else if (flags && x == "--no-abbrev") {
       o = LsOpts { ...o, abbrev: 0 };
-    } else if (flags && (x.starts_with("--no-abbrev=") || x.starts_with("--full-name=") || x.starts_with("--no-full-name=") || x.starts_with("--full-tree=") || x.starts_with("--no-full-tree="))) {
+    } else if (flags && (x.starts_with("--long=") || x.starts_with("--object-only=") || x.starts_with("--name-only=") || x.starts_with("--name-status=") || x.starts_with("--no-abbrev=") || x.starts_with("--full-name=") || x.starts_with("--no-full-name=") || x.starts_with("--full-tree=") || x.starts_with("--no-full-tree="))) {
       eprint("error: option `" + objects.part(x, 2, x.index_of("=").unwrap_or(x.len())) + "' takes no value");
       return 129;
     } else if (flags && x.starts_with("--abbrev=")) {

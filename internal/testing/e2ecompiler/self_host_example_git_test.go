@@ -198,6 +198,14 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 		t.Run(run.target+"-"+run.format, func(t *testing.T) {
 			top := t.TempDir()
 			commit, tree, blob := gitFixture(t, oracle, top, run)
+			t.Run("ls-tree help outside a repository", func(t *testing.T) {
+				t.Setenv("GIT_DISCOVERY_ACROSS_FILESYSTEM", "1")
+				dir := t.TempDir()
+				for _, flag := range []string{"-h", "--help-all"} {
+					gitCompare(t, oracle, port, dir, "", "ls-tree", flag)
+					gitCompare(t, oracle, port, dir, "", "ls-tree", flag, "HEAD")
+				}
+			})
 			t.Run("absolute pathspecs", func(t *testing.T) {
 				outside := t.TempDir()
 				alias := filepath.Join(outside, "worktree")
@@ -331,6 +339,18 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-th"}},
 				{"", []string{"cat-file", "--help-all"}},
 				{"", []string{"cat-file", "--allow-unknown-type", "-s", "HEAD"}},
+				{"", []string{"cat-file", "--a", "-s", "HEAD"}},
+				{"", []string{"cat-file", "--no-allow=x"}},
+				{"", []string{"cat-file", "-textconv"}},
+				{"", []string{"cat-file", "-e", "-textconv"}},
+				{"", []string{"cat-file", "-tzQ"}},
+				{"", []string{"cat-file", "--not-a-cat-file-option"}},
+				{"", []string{"cat-file", "--no-mailmap", "--no-use-mailmap", "-p", "HEAD"}},
+				{"HEAD\n", []string{"cat-file", "--no-unordered", "--no-follow-symlinks", "--no-path", "--no-filter", "--batch-check"}},
+				{"", []string{"cat-file", "--no-filter=value", "-t", "HEAD"}},
+				{"", []string{"cat-file", "--no-fi", "--no-un", "--no-m", "-t", "HEAD"}},
+				{"", []string{"cat-file", "--no-f=x"}},
+				{"", []string{"cat-file", "--no-u"}},
 				{"", []string{"cat-file", "--no-allow-unknown-type", "-t", "--end-of-options", "HEAD"}},
 				{"", []string{"cat-file", "HEAD", "-t"}},
 				{"", []string{"cat-file", "-ss", "HEAD", "--"}},
@@ -386,6 +406,18 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"ls-tree", "-l", "HEAD"}},
 				{"", []string{"ls-tree", "-r", "-t", "--long", "HEAD"}},
 				{"", []string{"ls-tree", "--name-only", "HEAD"}},
+				{"", []string{"ls-tree", "--end-of-options", "HEAD"}},
+				{"", []string{"ls-tree", "HEAD", "--end-of-options", "--name-only"}},
+				{"", []string{"ls-tree", "--format", "--end-of-options", "HEAD"}},
+				{"", []string{"ls-tree", "-rh", "HEAD"}},
+				{"", []string{"ls-tree", "--help-all"}},
+				{"", []string{"ls-tree", "HEAD", "--help"}},
+				{"", []string{"ls-tree", "--name-only", "--long=x", "HEAD"}},
+				{"", []string{"ls-tree", "--fo=%(objectname)", "--ab=8", "HEAD"}},
+				{"", []string{"ls-tree", "--obj", "--no-full-n", "HEAD"}},
+				{"", []string{"ls-tree", "--fu", "HEAD"}},
+				{"", []string{"ls-tree", "--n=x", "HEAD"}},
+				{"", []string{"ls-tree", "--no-", "HEAD"}},
 				{"", []string{"ls-tree", "--name-only", "-r", "-t", "HEAD"}},
 				{"", []string{"ls-tree", "--full-tree", "-r", "HEAD"}},
 				{"", []string{"ls-tree", "v1"}},
