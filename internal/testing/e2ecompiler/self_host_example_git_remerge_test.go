@@ -1162,6 +1162,107 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 	}
 }
 
+// TestSelfHostExampleGitRemergeRootAttributes compares `merge.renormalize`
+// with git when the merge has a root `.gitattributes`. git then reads the
+// attributes from a temporary index of the merge before the worktree. Its
+// check of the conversion reads that index when git adds the first entry,
+// and its check of `merge` reads it when all entries are in. Each check
+// keeps what it read until the merge of the two commits ends.
+func TestSelfHostExampleGitRemergeRootAttributes(t *testing.T) {
+	oracle := gitOracle(t)
+	cli := buildSelfHostCLI(t)
+	for _, run := range gitRuns() {
+		t.Run(run.target+"-"+run.format, func(t *testing.T) {
+			port := gitPort(t, cli, run.target)
+			dir := t.TempDir()
+			gitInit(t, oracle, dir, run)
+			g := &gitRemergeRepo{t: t, oracle: oracle, dir: dir, when: 1700000000}
+			// Keep the CR bytes in the commits.
+			g.write(".git/info/attributes", "* -text\n")
+			sides := func(attrs1, attrs2 string) (func(), func()) {
+				set := func(attrs string) {
+					if attrs == "" {
+						os.Remove(filepath.Join(dir, ".gitattributes"))
+					} else {
+						g.write(".gitattributes", attrs)
+					}
+				}
+				return func() {
+						set(attrs1)
+						g.write("f.txt", "left\nb\nc\n")
+					}, func() {
+						set(attrs2)
+						g.write("f.txt", "a\r\nb\r\nright\r\n")
+					}
+			}
+			resolve := func() {
+				g.write(".gitattributes", "*.md text\n")
+				g.write("f.txt", "left\nb\nright\n")
+			}
+			g.write("f.txt", "a\r\nb\r\nc\r\n")
+			g.commit("base")
+			g.git("tag", "base")
+			g.write(".gitattributes", "*.txt text\n")
+			g.commit("base with attributes")
+			g.git("tag", "attrs")
+			text, union := "*.txt text\n", "*.txt merge=union\n"
+			merges := []string{}
+			scenario := func(name, from, attrs1, attrs2 string) {
+				one, two := sides(attrs1, attrs2)
+				g.scenario(name, from, one, two, resolve)
+				merges = append(merges, name+"-1")
+			}
+			// A clean root file: both sides add it, or one side adds it.
+			scenario("same", "base", text, text)
+			scenario("one", "base", "", text)
+			// An add/add conflict: the conversion reads the worktree, and
+			// `merge` reads side 2.
+			scenario("add", "base", text+union, union+"#two\n")
+			scenario("add-text", "base", union, text)
+			// A content conflict: both checks read the base.
+			scenario("content", "attrs", "*.txt -text\n", "*.md text\n")
+			scenario("content-union", "attrs", union, "*.txt -text merge=union\n")
+			// A clean deletion: both checks read the worktree.
+			scenario("deleted", "attrs", "", text)
+			// Two merge bases with an add/add conflict. The checks keep what
+			// they read in the merge of the bases.
+			g.git("checkout", "-q", "-b", "cross-1", "base")
+			g.write(".gitattributes", text)
+			g.write("f.txt", "left\nb\nc\n")
+			g.commit("cross one")
+			g.git("checkout", "-q", "-b", "cross-2", "base")
+			g.write(".gitattributes", union)
+			g.write("f.txt", "a\r\nb\r\nright\r\n")
+			g.commit("cross two")
+			g.git("checkout", "-q", "-b", "cross-3", "cross-1")
+			g.merge("cross three", resolve, "cross-2")
+			g.write("g.txt", "three\n")
+			g.commit("cross three g")
+			g.git("checkout", "-q", "-b", "cross-4", "cross-2")
+			g.merge("cross four", resolve, "cross-1")
+			g.write("f.txt", "left\nb\nright\r\nfour\r\n")
+			g.commit("cross four f")
+			g.git("checkout", "-q", "cross-3")
+			g.merge("merge of cross", func() {
+				g.write("f.txt", "left\nb\nright\nfour\n")
+			}, "cross-4")
+			merges = append(merges, "cross-3")
+			g.git("config", "merge.renormalize", "true")
+			os.Remove(filepath.Join(dir, ".git", "info", "attributes"))
+			for _, worktree := range []string{"", "*.txt -text\n", text, union} {
+				if worktree == "" {
+					os.Remove(filepath.Join(dir, ".gitattributes"))
+				} else {
+					g.write(".gitattributes", worktree)
+				}
+				for _, m := range merges {
+					gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", m)
+				}
+			}
+		})
+	}
+}
+
 // TestSelfHostExampleGitRemergeDriver compares the merge drivers of the
 // configuration (`merge.NAME.driver`) with git. The names of the files of
 // %O, %A and %B are random, so no driver shows them.

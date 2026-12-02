@@ -203,3 +203,36 @@ func TestSelfHostMteRequestBeforeSandbox(t *testing.T) {
 		t.Errorf("the filter answers %#x to PR_GET_TAGGED_ADDR_CTRL, want the allow", got)
 	}
 }
+
+const mteTaggedFreeSrc = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    __free(p | (5usize << 56), 64);
+    print("tagged free");
+    __free(p, 64);
+    print("freed a block twice");
+    return 0;
+  }
+}
+`
+
+// A raw free strips the tag from the top byte before it compares the
+// address with the arena. The free of a tagged pointer thus frees the block
+// of the untagged address, and a second free of that address aborts as a
+// double free. Without the strip the first free aborts as outside the heap.
+func TestSelfHostMteTaggedFree(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	_, qemu := arm64Tooling(t)
+	for _, profile := range []string{"release", "-harden", "-sanitize"} {
+		t.Run(profile, func(t *testing.T) {
+			var flags []string
+			if profile != "release" {
+				flags = []string{profile}
+			}
+			stdout, stderr, code := runRawFreeProbe(t, cli, qemu, "arm64-linux", mteTaggedFreeSrc, flags...)
+			if code != 134 || stdout != "tagged free\n" || !strings.Contains(stderr, "fern: release of memory that is already free\n") {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want 134 after the tagged free with the double-free cause", code, stdout, stderr)
+			}
+		})
+	}
+}

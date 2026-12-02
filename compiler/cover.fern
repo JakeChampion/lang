@@ -342,7 +342,7 @@ function cover_value_lambda(lm: ast.ExprLambda, c: Ctx): ast.Expr {
     }
   }
   let inner: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: body }), args: [], line: 0, col: 0, type_args: [], ty: "" });
-  return ast.ExprLambda(ast.ExprLambda { ...lm, origin: parser.ORIGIN_BLOCK, body: prefix.append(astbuild.s_return(inner)) });
+  return ast.ExprLambda(ast.ExprLambda { ...lm, origin: ast.ORIGIN_BLOCK, body: prefix.append(astbuild.s_return(inner)) });
 }
 
 function helper_module(keys: string[], ret: string): parser.Module {
