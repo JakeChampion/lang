@@ -1,0 +1,16 @@
+// spec: RH-59
+// A handle that a closure returns can be one that it captures, so the result
+// borrows from each capture. A use of the result after the close of the
+// captured handle is refused.
+function keep(path: string): Result[void, IoError] {
+  let w: Writer = open_writer(path)?;
+  let f = () => w;
+  let g: Writer = f();
+  w.close()?;
+  g.write("x")?;
+  return Ok(());
+}
+
+function main(): i32 {
+  return 0;
+}
