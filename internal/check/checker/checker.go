@@ -9735,7 +9735,7 @@ func (c *checker) calleeBinding(id *ast.Ident, s *scope) (ast.Type, bool) {
 // UnsafeBuiltinMethods names the built-in methods that are unsafe. Each
 // close_unchecked closes a handle through a borrow, so the caller must make
 // sure that no copy of the handle is used after it. compiler/checker.fern's
-// unsafe_builtin_methods holds the same set.
+// unsafe_builtin_methods holds the same set (TestUnsafeIntrinsicsMatchSelfHost).
 var UnsafeBuiltinMethods = []string{
 	"__method_Reader_close_unchecked",
 	"__method_Writer_close_unchecked",
