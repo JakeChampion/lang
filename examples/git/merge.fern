@@ -1312,6 +1312,24 @@ function submodule_resolutions(sub: refs.Repo, graph: walk.Graph, a: string, b: 
   return Diverged;
 }
 
+// Empty lines and lines starting with # do not name an alternate object store.
+function may_have_alternates(objects_dir: string): boolean {
+  let path = objects_dir + "/info/alternates";
+  let Ok(st) = stat(path) else { return false; };
+  if (!st.is_file) {
+    return true;
+  }
+  let Ok(bytes) = read_file_bytes(path) else { return true; };
+  let start = true;
+  for b in bytes {
+    if (start && b != b'\n' && b != b'#') {
+      return true;
+    }
+    start = b == b'\n';
+  }
+  return false;
+}
+
 // Compare the commits of a checked-out submodule with their base.
 function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version, inner: boolean, patch_headers: boolean): SubmoduleHistory {
   if (kind_of(base.mode) != KIND_COMMIT || a.hash.len() != 2 * sub.width) {
@@ -1343,7 +1361,7 @@ function submodule_history(sub: refs.Repo, base: Version, a: Version, b: Version
         return MissingCommit("error: object " + h + " is a " + info.kind + ", not a commit");
       }
       // An alternate store or a partial clone may still supply this object.
-      if (info.why != "missing" || stat(next.store.objects + "/info/alternates").is_ok() || sub.config.all("extensions.partialclone").len() > 0) {
+      if (info.why != "missing" || may_have_alternates(next.store.objects) || sub.config.all("extensions.partialclone").len() > 0) {
         return Unresolved;
       }
       for entry in sub.config.entries {
