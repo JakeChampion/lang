@@ -1402,6 +1402,16 @@ function lines_in(s: Scan, lo: i32, hi: i32): i32 {
   return if (s.text[hi - 1] as i32 == s.term) { n } else { n + 1 };
 }
 
+// The multiline search reads the first match of the next block before it
+// emits the current block. An empty match advances the cursor by one byte.
+function multiline_cursor(s: Scan, ms: i32[], k: i32): i32 {
+  if (k >= ms.len()) {
+    return s.end;
+  }
+  let end = ms[k + 1];
+  return if (end == ms[k] && end < s.end) { end + 1 } else { end };
+}
+
 // The search of -U: each block of lines that a match covers is selected.
 function search_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usize, written: boolean): Outcome {
   let ms = text_matches(re, s);
@@ -1410,6 +1420,7 @@ function search_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: string, h
   let pos = 0;
   let ln = 1;
   let selected = 0;
+  let upto = s.end;
   let k = 0;
   while (k < bs.len() && !g.stopped) {
     g = push_between(p, re, h, name, s, pos, bs[k], ln, g);
@@ -1424,11 +1435,18 @@ function search_blocks(p: Printer, re: matcher.Matcher, s: Scan, name: string, h
     if (g.count > previous_count) {
       selected += n;
     }
+    if (g.stopped && p.after == 0) {
+      let next = 0;
+      while (next < ms.len() && ms[next] < bs[k + 1]) {
+        next += 2;
+      }
+      upto = multiline_cursor(s, ms, next);
+    }
     pos = bs[k + 1];
     k += 2;
   }
   g = push_between(p, re, h, name, s, pos, s.end, ln, g);
-  let out = finish_lines(p, h, name, s, g, s.text.len());
+  let out = finish_lines(p, h, name, s, g, upto);
   return Outcome { ...out, stats: Stats { ...out.stats, lines: selected, with_match: selected > 0 } };
 }
 
@@ -1469,7 +1487,7 @@ function push_block_group(p: Printer, re: matcher.Matcher, h: usize, name: strin
     push_separator(p, h, g, first);
   }
   let found = block_matches(ms, lo, hi);
-  let count = g.count + found.len() / 2;
+  let count = g.count + 1;
   let matches = g.matches + found.len() / 2;
   if (g.known || s.known_from >= 0 && lo >= s.known_from) {
     return Group { ...g, count: count, matches: matches, known: true, stopped: true };
@@ -1716,13 +1734,7 @@ function multi_counted(p: Printer, re: matcher.Matcher, s: Scan, stop_first: boo
     let found = (k - first) / 2;
     n = Counted { ...n, n: n.n + found, matches: n.matches + found, lines: n.lines + lines_in(s, lo, hi) };
     if (stop_first || p.max_count >= 0 && n.n >= p.max_count) {
-      // The first match of the next block has already advanced the cursor.
-      if (k < ms.len()) {
-        let end = ms[k + 1];
-        let upto = if (end == ms[k] && end < s.end) { end + 1 } else { end };
-        return Counted { ...n, upto: upto };
-      }
-      return n;
+      return Counted { ...n, upto: multiline_cursor(s, ms, k) };
     }
     b += 2;
   }
@@ -1831,8 +1843,8 @@ pub function search(p0: Printer, re: matcher.Matcher, text: string, name: string
   if (src.mapped && !p.multiline && !p.invert && (p.after == 0 || s.check_lines && out.binary_at >= 0) && out.upto < searched) {
     searched = out.upto + 1;
   }
-  if (p.multiline && !lines) {
-    searched = out.upto;
+  if (p.multiline) {
+    searched = searched.min(out.upto);
   }
   let binary_offset = if (out.binary_at >= 0) { out.binary_at } else { s.offset };
   if ((src.mapped || p.multiline) && binary_offset >= 0 && binary_offset < searched) {
