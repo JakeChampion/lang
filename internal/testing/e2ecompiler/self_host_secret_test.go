@@ -633,9 +633,9 @@ struct Token { t: u64, n: i32 }
 @secret
 struct Seed { s: u64, ws: u64[] }
 
-type Cred = Pass | Token;
+enum Cred { Pass(Pass), Token(Token) }
 
-type Held = Seed | Token;
+enum Held { Seed(Seed), Token(Token) }
 
 @secret
 struct Key { cred: Cred, other: Cred, n: i32 }
@@ -651,7 +651,7 @@ function words(v: u64): u64[] {
 
 @noinline
 function pass(v: u64): Cred {
-  return Pass { a: v, b: v, ws: words(v) };
+  return Pass(Pass { a: v, b: v, ws: words(v) });
 }
 
 @noinline
@@ -661,7 +661,7 @@ function token(v: u64): Cred {
 
 @noinline
 function seed(v: u64): Held {
-  return Seed { s: v, ws: words(v) };
+  return Seed(Seed { s: v, ws: words(v) });
 }
 
 function weigh(c: Cred): u64 {

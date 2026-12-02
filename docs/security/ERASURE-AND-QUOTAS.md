@@ -65,7 +65,7 @@ The call consumes one holder.
 
 A struct with the attribute `@secret` erases without a call. When the last reference to such a record goes away, its drop runs in each build.
 The drop zeroes each scalar field of the record, and each numeric array and each string that the record holds alone.
-It does the same inside a nested record, a tuple, an enum value and a `type A | B` union value that the record holds alone.
+It does the same inside a nested record, a tuple and an enum value that the record holds alone.
 It also does the same for each element of an array of boxes that the record holds alone.
 A value with a `core/mem.Drop` finalizer, at each depth, is wiped after its finalizer runs.
 The drop also wipes each level of a recursive type, such as each node of a list or of a tree.

@@ -262,11 +262,6 @@ Keep the annotation in these cases:
   destination. An `append` on an empty array literal takes its element type
   from a typed destination only: `let ys = [].append(2);` is an E020, and so
   is another method on the literal, such as `[].len()`.
-- The local holds a member struct of a `type A | B` union, and the code uses
-  it as the union: `let s: Shape = Square { ... };`. Without the
-  annotation, the local has the struct type, and a later assignment of
-  another member is an error. An `enum` variant does not need this: the
-  local has the enum type.
 - The initializer is an empty collection: `let out: string[] = [];`.
 - The initializer is `None`, `Ok(…)` or `Err(…)` and the other half of the
   type is not clear.

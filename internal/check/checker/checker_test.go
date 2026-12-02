@@ -62,12 +62,12 @@ function main(): i32 { return take(Some(Tagged { n: 1 })); }`,
 function main(): i32 { let h: Holder[boolean] = Held(Tagged { n: 1 }); return 0; }`,
 		// A union member literal takes its type from the expected union instance.
 		`struct Q { m: i32 }
-type U[T] = Tagged[T] | Q;
-function main(): i32 { let u: U[string] = Tagged { n: 1 }; return 0; }`,
+enum U[T] { Tagged(Tagged[T]), Q(Q) }
+function main(): i32 { let u: U[string] = Tagged(Tagged { n: 1 }); return 0; }`,
 		`struct Q { m: i32 }
-type U[T] = Tagged[T] | Q;
+enum U[T] { Tagged(Tagged[T]), Q(Q) }
 function take(u: U[string]): i32 { return 0; }
-function main(): i32 { return take(Tagged { n: 1 }); }`,
+function main(): i32 { return take(Tagged(Tagged { n: 1 })); }`,
 	}
 	for _, src := range ok {
 		if err := checkSource(t, decls+src); err != nil {
@@ -1233,63 +1233,6 @@ func TestGoodPrograms(t *testing.T) {
 	}
 }
 
-func TestUnionWidenInStructField(t *testing.T) {
-	src := `struct Leaf { v: i32 }
-struct Node { left: Tree, right: Tree }
-type Tree = Leaf | Node;
-function main(): i32 {
-    let t: Tree = Node { left: Leaf { v: 40 }, right: Leaf { v: 2 } };
-    match (t) {
-        Leaf(l) => { return l.v; },
-        Node(n) => { return 0; }
-    }
-}`
-	if err := checkSource(t, src); err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
-}
-
-func TestUnionWidenInVariantPayload(t *testing.T) {
-	src := `struct A { n: i32 }
-struct B { s: string }
-type U = A | B;
-function pick(flag: boolean): Option[U] {
-    if (flag) {
-        return Some(A { n: 4 });
-    }
-    return None;
-}
-function ok(): Result[U, string] {
-    return Ok(B { s: "b" });
-}
-function main(): i32 {
-    let held: Option[U] = Some(B { s: "x" });
-    match (pick(true)) {
-        Some(u) => {
-            match (u) {
-                A(a) => { return a.n; },
-                B(b) => { return 0; }
-            }
-        },
-        None => { return 1; }
-    }
-}`
-	if err := checkSource(t, src); err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
-	outside := `struct A { n: i32 }
-struct B { s: string }
-struct C { f: f64 }
-type U = A | B;
-function pick(): Option[U] {
-    return Some(C { f: 1.0 });
-}
-function main(): i32 { return 0; }`
-	if err := checkSource(t, outside); err == nil || !strings.Contains(err.Error(), "return value: expected Option[U]") {
-		t.Errorf("a struct outside the union: got %v, want the return-value E002", err)
-	}
-}
-
 func TestTypeErrors(t *testing.T) {
 	cases := []struct {
 		src  string
@@ -2361,9 +2304,9 @@ func TestCaptureReadAndLocalAssignStillAllowed(t *testing.T) {
 func TestImmutableRecursiveTypeStillCompiles(t *testing.T) {
 	src := `struct Leaf { v: i32 }
 		struct Node { left: Tree, right: Tree }
-		type Tree = Leaf | Node;
+		enum Tree { Leaf(Leaf), Node(Node) }
 		function main(): i32 {
-			let t: Tree = Node { left: Leaf { v: 40 }, right: Node { left: Leaf { v: 1 }, right: Leaf { v: 1 } } };
+			let t: Tree = Node(Node { left: Leaf(Leaf { v: 40 }), right: Node(Node { left: Leaf(Leaf { v: 1 }), right: Leaf(Leaf { v: 1 }) }) });
 			match (t) {
 				Leaf(l) => { return l.v; },
 				Node(n) => { return 0; }
@@ -4744,24 +4687,6 @@ func TestTupleReturnStillRejectsElementMismatch(t *testing.T) {
 }`
 	if err := checkSource(t, src); err == nil {
 		t.Errorf("expected a type error for (i32, i32) returned as (i32, string)")
-	}
-}
-
-func TestTupleReturnWrapsUnionElement(t *testing.T) {
-	src := `struct A { x: i32 }
-struct B { y: i32 }
-type AB = A | B;
-struct Cur { pos: i32 }
-function mk(k: i32, c: Cur): (AB, Cur) {
-    if (k == 0) { return (A { x: 1 }, c); }
-    return (B { y: 2 }, c);
-}
-function main(): i32 {
-    let (v, c2) = mk(0, Cur { pos: 0 });
-    match (v) { A(a) => { return a.x; }, B(b) => { return b.y + c2.pos; } }
-}`
-	if err := checkSource(t, src); err != nil {
-		t.Errorf("unexpected error: %v", err)
 	}
 }
 
@@ -7554,74 +7479,6 @@ func TestOneSidedNumericCastsAreRejectedBeforeIR(t *testing.T) {
 	}
 }
 
-func TestUnionMemberTypeArgArity(t *testing.T) {
-	for _, tc := range []struct{ name, src, want string }{
-		{
-			"generic member given no arguments",
-			`struct Leaf[T] { v: T }
-struct Lit { v: i32 }
-type Tree = Leaf | Lit;
-function main(): i32 { return 0; }`,
-			"takes 1 type argument(s), got 0",
-		},
-		{
-			"plain member given arguments",
-			`struct A { v: i32 }
-struct B { v: i32 }
-type U = A[i32] | B;
-function main(): i32 { return 0; }`,
-			"is not generic but was given 1 type argument(s)",
-		},
-		{
-			"wrong number of arguments",
-			`struct P[A, B] { a: A, b: B }
-struct Lit { v: i32 }
-type U = P[i32] | Lit;
-function main(): i32 { return 0; }`,
-			"takes 2 type argument(s), got 1",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			err := checkSource(t, tc.src)
-			if err == nil {
-				t.Fatalf("expected E016, got no error")
-			}
-			if !hasCode(err, "E016") {
-				t.Errorf("want E016, got: %v", err)
-			}
-			if !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("message %q does not mention %q", err.Error(), tc.want)
-			}
-		})
-	}
-}
-
-func TestUnionArityHintMatchesMemberArity(t *testing.T) {
-	err := checkSource(t, `struct P[A, B] { a: A, b: B }
-struct Lit { v: i32 }
-type U = P[i32] | Lit;
-function main(): i32 { return 0; }`)
-	if err == nil {
-		t.Fatal("expected E016")
-	}
-	if want := "`type U[A, B] = P[A, B] | …`"; !strings.Contains(err.Error(), want) {
-		t.Errorf("message %q does not carry the two-parameter hint %s", err.Error(), want)
-	}
-}
-
-func TestUnionRejectsTwoInstantiationsOfOneStruct(t *testing.T) {
-	err := checkSource(t, `struct Box[T] { v: T }
-struct Lit { v: i32 }
-type X = Box[i32] | Box[boolean] | Lit;
-function main(): i32 { return 0; }`)
-	if err == nil {
-		t.Fatal("expected E016")
-	}
-	if !hasCode(err, "E016") || !strings.Contains(err.Error(), "duplicate member") {
-		t.Errorf("want a duplicate-member E016, got: %v", err)
-	}
-}
-
 func TestByteDisplayGateAndDispatchAgree(t *testing.T) {
 	const displayTrait = `trait Display { function (self: Self) to_string(): string; }
 `
@@ -8703,20 +8560,6 @@ function main(): i32 {
 }`
 	if err := checkSource(t, src); err != nil {
 		t.Errorf("a tuple trait argument should read the impl's parameters: %v", err)
-	}
-}
-
-func TestUnionMemberVarInitResolvesAgainstItsAnnotation(t *testing.T) {
-	src := `struct Hold { v: i32 }
-	struct Blank { w: i32 }
-	type Slot = Hold | Blank;
-	type Wrap = Hold | Blank;
-	function main(): i32 {
-		let f: Slot = Hold { v: 30 };
-		return 0;
-	}`
-	if err := checkSource(t, src); err != nil {
-		t.Fatalf("the annotation names Slot, so Hold is Slot's member: %v", err)
 	}
 }
 

@@ -97,7 +97,6 @@ language does not have. It is deleted.
 | `E013` | Variable already declared in this scope | `err_redeclare` |
 | `E014` | Variant not part of enum | `diag_e014` |
 | `E015` | Variant payload count mismatch | `diag_e015` |
-| `E016` | Union declaration error | `diag_e016` |
 | `E017` | Duplicate enum variant | `diag_e017` |
 | `E018` | Duplicate function parameter | `diag_e018` |
 | `E019` | Generic type-parameter count mismatch | `diag_e019` |

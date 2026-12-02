@@ -29,9 +29,6 @@ func WalkProgram(p *Program, fn func(Node) bool) {
 	for _, d := range p.Enums {
 		Walk(d, fn)
 	}
-	for _, d := range p.Unions {
-		Walk(d, fn)
-	}
 	for _, d := range p.Consts {
 		Walk(d, fn)
 	}
@@ -293,7 +290,7 @@ func NodeKinds() []Node {
 		&Continue{}, &Return{}, &Defer{}, &Var{}, &Destructure{}, &ExprStmt{},
 		&Match{}, &FuncDecl{},
 
-		&StructDecl{}, &EnumDecl{}, &UnionDecl{}, &ConstDecl{}, &Import{},
+		&StructDecl{}, &EnumDecl{}, &ConstDecl{}, &Import{},
 		&TraitDecl{}, &ImplDecl{}, &PubUse{},
 	}
 }
@@ -463,7 +460,7 @@ func walkChildren(n Node, fn func(Node) bool) {
 		if x.Body != nil {
 			Walk(x.Body, fn)
 		}
-	case *StructDecl, *EnumDecl, *UnionDecl, *Import:
+	case *StructDecl, *EnumDecl, *Import:
 	case *TraitDecl, *ImplDecl, *PubUse:
 	case *ConstDecl:
 		if x.Value != nil {

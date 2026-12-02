@@ -15,7 +15,7 @@ after the lane types was taken on 2026-10-21.
 ### 1.1 Declaring a const parameter
 
 A const parameter is `const NAME: i32` in a generic parameter list. It can
-go in the list of a function, a struct, an enum, a type alias, an impl or a
+go in the list of a function, a struct, an enum, an impl or a
 trait, in any position:
 
 ```fern
@@ -233,13 +233,12 @@ places each compiler has to change.
   methods (#13786). The gates are the conformance cases
   `const_param_enums_impls` and `const_param_receiver_names` on every engine.
 
-- **CG1d (done).** A const parameter on a type alias and a trait:
-  `type Slot[const N: i32] = Ring[N, i32] | Gone`, `trait Fixed[const N: i32]`.
+- **CG1d (done).** A const parameter on a trait:
+  `trait Fixed[const N: i32]`.
   A bound and an impl write an argument for it: `F: Fixed[4]`,
   `impl Fixed[8] for Box`. A default method of the trait reads N as the
-  impl's argument. A member literal of a union alias takes its type
-  arguments from the expected alias instance (#13784). The gate is the
-  conformance case `const_param_aliases_traits` on every engine.
+  impl's argument (#13784). The gate is the conformance case
+  `const_param_enums_traits` on every engine.
 
 - **CG2 (done).** `Vec[N, T]` as the second spelling of the lane types, and
   inference of `N` and `T` from a lane type. A generic `Vec[N, T]` takes the

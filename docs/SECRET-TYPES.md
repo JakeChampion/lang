@@ -26,8 +26,6 @@ The drop also does the same for each element of an array of boxes that the recor
 Examples are a `u8[][]`, a `string[]` and an array of records.
 An element that another value still holds keeps its contents.
 
-The drop also does the same for a value of a `type A | B` union that the record holds alone.
-The drop of a union value runs the finalizer of its member type first. Then it wipes the member.
 
 The drop also wipes a record or an enum with a `core/mem.Drop` finalizer that the record holds alone.
 This applies at each depth: a field, a field of a nested record, an element and a payload of an enum.

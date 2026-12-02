@@ -26,8 +26,6 @@ pub function bare_field(name: string, type_name: string): ast.StructFieldDecl {
   return ast.StructFieldDecl { name: name, type_name: type_name, fn_ret: "", fn_param_types: [], line: 0, col: 0 };
 }
 
-pub struct TypeAlias { name: string, variants: string[], variant_args: string[][], variant_lines: i32[], type_params: string[], const_params: string[], line: i32, col: i32, is_pub: boolean, is_package: boolean, module: string }
-
 pub struct Import { path: string, is_reexport: boolean, reexport_names: string[], alias: string, line: i32, col: i32, resolved: string }
 
 pub function warn_unresolved_imports(mod: Module, driver: string): boolean {
@@ -75,7 +73,7 @@ pub function module_rank(sights: ModuleSight[], from: string, decl: string): i32
   return 2;
 }
 
-pub struct Module { funcs: ast.FuncDecl[], structs: ast.StructDecl[], aliases: TypeAlias[], imports: Import[], top_stmts: ast.Stmt[], enums: EnumDecl[], resources: ResourceDecl[], exports: ExportBinding[], marks: FuncMark[], impls: ImplInfo[], trait_reqs: TraitReq[], trait_decls: TraitDecl[], substituted_consts: string[], todo_sites: TodoSite[], sights: ModuleSight[] }
+pub struct Module { funcs: ast.FuncDecl[], structs: ast.StructDecl[], imports: Import[], top_stmts: ast.Stmt[], enums: EnumDecl[], resources: ResourceDecl[], exports: ExportBinding[], marks: FuncMark[], impls: ImplInfo[], trait_reqs: TraitReq[], trait_decls: TraitDecl[], substituted_consts: string[], todo_sites: TodoSite[], sights: ModuleSight[] }
 
 pub function with_stdlib_origin(mod: Module, path: string): Module {
   if (!util.is_stdlib_path(path)) {
@@ -263,8 +261,7 @@ pub function marked(mod: Module, attr: string): FuncMark[] {
   return out;
 }
 
-// from_union marks an enum made from a `type A | B` union: only its members widen to it.
-pub struct EnumDecl { name: string, variant_names: string[], type_params: string[], const_params: string[], line: i32, col: i32, must_consume: boolean, try_marker: boolean, is_pub: boolean, is_package: boolean, module: string, instance: string, visible_from: string[], from_union: boolean }
+pub struct EnumDecl { name: string, variant_names: string[], type_params: string[], const_params: string[], line: i32, col: i32, must_consume: boolean, try_marker: boolean, is_pub: boolean, is_package: boolean, module: string, instance: string, visible_from: string[] }
 
 function enum_variant_names(variants: ast.StructDecl[]): string[] {
   let out: string[] = [];
@@ -8119,7 +8116,7 @@ function parse_decl_tparams(p: Par, kind: string, name: string): (string[], stri
       p = cp;
       tparams = tparams.append(cname);
       cparams = cparams.append(cname);
-      if (kind != "struct" && kind != "enum" && kind != "type") {
+      if (kind != "struct" && kind != "enum") {
         p = Par { ...p, type_errs: p.type_errs.append(s_unknown(open, decl_fault("const parameter " + cname + ": " + const_param_owners()))) };
       }
       continue;
@@ -8153,7 +8150,7 @@ function parse_decl_tparams(p: Par, kind: string, name: string): (string[], stri
 
 // const_param_owners names the declarations that take a const parameter.
 function const_param_owners(): string {
-  return "only a function, a struct, an enum, a type alias, an impl or a trait takes a const parameter";
+  return "only a function, a struct, an enum, an impl or a trait takes a const parameter";
 }
 
 function parse_struct_decl(p: Par): (ast.StructDecl, Par) {
@@ -8196,63 +8193,14 @@ function parse_struct_decl(p: Par): (ast.StructDecl, Par) {
   return (ast.StructDecl { name: name, fields: fields, type_params: tparams, const_params: cparams, derives: [], line: sline, col: scol, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" }, p);
 }
 
-function parse_type_alias(p: Par): (TypeAlias, Par) {
-  let taline = p.peek_line();
-  let tacol = p.peek_col();
-  p = p.advance();
-  let name = p.peek_ident();
-  if (name.len() == 0) {
-    return (TypeAlias { name: "", variants: [], variant_args: [], variant_lines: [], type_params: [], const_params: [], line: taline, col: tacol, is_pub: true, is_package: false, module: "" }, p);
-  }
-  let name_at = p;
-  p = p.advance();
-  let (tparams, cparams, tp_p) = parse_decl_tparams(p, "type", name);
-  p = tp_p;
-  if (p.peek_punct() != "=") {
-    return (TypeAlias { name: name, variants: [], variant_args: [], variant_lines: [], type_params: tparams, const_params: cparams, line: taline, col: tacol, is_pub: true, is_package: false, module: "" }, p);
-  }
-  p = p.advance();
-  let variants: string[] = [];
-  let vargs: string[][] = [];
-  let vlines: i32[] = [];
-  while (true) {
-    if (p.peek_ident().len() == 0) {
-      return union_decl_error(p, "expected a name, got " + tok_desc(p.peek()), name, tparams, cparams, taline, tacol);
-    }
-    let member = p;
-    vlines = vlines.append(p.peek_line());
-    let (dt, dt_p) = parse_decl_type(p);
-    p = dt_p;
-    let r = parse_type_ref(dt.name);
-    if (r.array_depth > 0) {
-      return union_decl_error(member, "a union member names a struct, not an array type", name, tparams, cparams, taline, tacol);
-    }
-    variants = variants.append(r.base);
-    vargs = vargs.append(type_ref_arg_spellings(r));
-    if (p.peek_punct() == "|") {
-      p = p.advance();
-      continue;
-    }
-    break;
-  }
-  if (p.peek_punct() != ";") {
-    return union_decl_error(p, "expected \";\", got " + tok_desc(p.peek()), name, tparams, cparams, taline, tacol);
-  }
-  p = p.advance();
-  if (variants.len() < 2) {
-    p = Par { ...p, type_errs: p.type_errs.append(s_unknown(name_at, decl_fault("union \"" + name + "\" must list two or more struct members"))) };
-  }
-  return (TypeAlias { name: name, variants: variants, variant_args: vargs, variant_lines: vlines, type_params: tparams, const_params: cparams, line: taline, col: tacol, is_pub: true, is_package: false, module: "" }, p);
+// A top-level `type` declares nothing. The parse records P001 and resumes
+// after its `;` or at the next declaration.
+function refuse_type_decl(p: Par): Par {
+  let q = Par { ...p, type_errs: p.type_errs.append(s_unknown(p, decl_fault("`type` declares nothing: a sum type is an enum, for example `enum Shape { Circle(Circle), Rect(Rect) }`"))) };
+  return past_type_decl(q.advance());
 }
 
-// One error for a malformed union declaration. The parse resumes after its `;`
-// or at the next declaration.
-function union_decl_error(at: Par, message: string, name: string, tparams: string[], cparams: string[], line: i32, col: i32): (TypeAlias, Par) {
-  let p = Par { ...at, type_errs: at.type_errs.append(s_unknown(at, decl_fault(message))) };
-  return (TypeAlias { name: name, variants: [], variant_args: [], variant_lines: [], type_params: tparams, const_params: cparams, line: line, col: col, is_pub: true, is_package: false, module: "" }, past_union_decl(p));
-}
-
-function past_union_decl(p: Par): Par {
+function past_type_decl(p: Par): Par {
   let q = p;
   while (!q.at_end() && !at_top_level_decl(q) && q.peek_keyword() != "type") {
     if (q.peek_punct() == ";") {
@@ -9257,7 +9205,7 @@ function generic_vec_impl(impl_type: string, tparams: string[]): boolean {
   return tp_index(ref.args[0].base, tparams) >= 0 || tp_index(ref.args[1].base, tparams) >= 0;
 }
 
-pub function declares_vec(structs: ast.StructDecl[], enums: EnumDecl[], aliases: TypeAlias[], traits: TraitDecl[]): boolean {
+pub function declares_vec(structs: ast.StructDecl[], enums: EnumDecl[], traits: TraitDecl[]): boolean {
   for sd in structs {
     if (sd.name == "Vec") {
       return true;
@@ -9265,11 +9213,6 @@ pub function declares_vec(structs: ast.StructDecl[], enums: EnumDecl[], aliases:
   }
   for ed in enums {
     if (ed.name == "Vec") {
-      return true;
-    }
-  }
-  for ad in aliases {
-    if (ad.name == "Vec") {
       return true;
     }
   }
@@ -12685,126 +12628,6 @@ pub function reserved_struct_tparams(name: string): string[] {
   return none;
 }
 
-function user_struct_tparams(mod: Module, name: string): (boolean, string[]) {
-  for sd in mod.structs {
-    if (sd.name == name && sd.enum_owner.len() == 0) {
-      return (true, sd.type_params);
-    }
-  }
-  let none: string[] = [];
-  return (false, none);
-}
-
-pub function union_alias_errors(mod: Module, al: TypeAlias): string[] {
-  let out: string[] = [];
-  let (named_struct, _) = user_struct_tparams(mod, al.name);
-  if (named_struct || is_reserved_struct_name(al.name)) {
-    return out.append("union \"" + al.name + "\" collides with a struct of the same name");
-  }
-  let seen: string[] = [];
-  let mi = 0;
-  while (mi < al.variants.len()) {
-    let m = al.variants[mi];
-    let given = alias_member_arity(al, mi);
-    mi += 1;
-    if (util.has_str(seen, m)) {
-      out = out.append("duplicate member \"" + m + "\" in union " + al.name);
-      continue;
-    }
-    seen = seen.append(m);
-    let (found, tps) = user_struct_tparams(mod, m);
-    if (!found && is_reserved_struct_name(m)) {
-      found = true;
-      tps = reserved_struct_tparams(m);
-    }
-    if (!found) {
-      out = out.append("union " + al.name + " member \"" + m + "\" does not name a struct in scope");
-    } else if (tps.len() == 0 && given > 0) {
-      out = out.append("union " + al.name + " member \"" + m + "\" is not generic but was given " + util.i32_to_string(given) + " type argument(s)");
-    } else if (tps.len() != given) {
-      let params = "";
-      for tp in tps {
-        if (params.len() > 0) {
-          params += ", ";
-        }
-        params += tp;
-      }
-      out = out.append("union " + al.name + " member \"" + m + "\" takes " + util.i32_to_string(tps.len()) + " type argument(s), got " + util.i32_to_string(given) + "; a generic struct member needs them supplied (e.g. `type " + al.name + "[" + params + "] = " + m + "[" + params + "] | …`)");
-    }
-  }
-  return out;
-}
-
-function alias_member_arity(al: TypeAlias, i: i32): i32 {
-  if (i >= al.variant_args.len()) {
-    return 0;
-  }
-  return al.variant_args[i].len();
-}
-
-pub function desugar_union_aliases(mod: Module): Module {
-  let aliases: TypeAlias[] = [];
-  let enums = mod.enums;
-  let structs = mod.structs;
-  let i = 0;
-  while (i < mod.aliases.len()) {
-    let al = mod.aliases[i];
-    if (!alias_spells_args(al) || !alias_registers(mod, i)) {
-      aliases = aliases.append(al);
-      i += 1;
-      continue;
-    }
-    for vi in 0..al.variants.len() {
-      let member = al.variants[vi];
-      let payload = member;
-      if (vi < al.variant_args.len() && al.variant_args[vi].len() > 0) {
-        payload = member + "[" + al.variant_args[vi].join(", ") + "]";
-      }
-      structs = structs.append(ast.StructDecl { name: member, fields: [bare_field(VARIANT_PAYLOAD_PREFIX, payload)], type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: al.name, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" });
-    }
-    enums = enums.append(EnumDecl { name: al.name, variant_names: al.variants, type_params: al.type_params, const_params: al.const_params, line: al.line, col: al.col, must_consume: false, try_marker: false, is_pub: al.is_pub, is_package: al.is_package, module: al.module, instance: "", visible_from: [], from_union: true });
-    i += 1;
-  }
-  return Module { ...mod, aliases: aliases, structs: structs, enums: enums };
-}
-
-function alias_spells_args(al: TypeAlias): boolean {
-  if (al.type_params.len() > 0) {
-    return true;
-  }
-  for a in al.variant_args {
-    if (a.len() > 0) {
-      return true;
-    }
-  }
-  return false;
-}
-
-pub function alias_redeclares_enum(mod: Module, idx: i32): boolean {
-  let al = mod.aliases[idx];
-  if (union_alias_errors(mod, al).len() > 0) {
-    return false;
-  }
-  if (is_reserved_enum_name(al.name)) {
-    return true;
-  }
-  for ed in mod.enums {
-    if (ed.name == al.name) {
-      return true;
-    }
-  }
-  for j in 0..idx {
-    if (mod.aliases[j].name == al.name && alias_registers(mod, j)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-pub function alias_registers(mod: Module, idx: i32): boolean {
-  return union_alias_errors(mod, mod.aliases[idx]).len() == 0 && !alias_redeclares_enum(mod, idx);
-}
-
 pub function resource_collision(mod: Module, idx: i32): string {
   let name = mod.resources[idx].name;
   for j in 0..idx {
@@ -12825,11 +12648,6 @@ pub function resource_collision(mod: Module, idx: i32): string {
   }
   for ed in mod.enums {
     if (ed.name == name) {
-      return "enum";
-    }
-  }
-  for ai in 0..mod.aliases.len() {
-    if (mod.aliases[ai].name == name && alias_registers(mod, ai)) {
       return "enum";
     }
   }
@@ -13345,9 +13163,6 @@ pub function retag_type_arg_indexes(mod: Module): Module {
   }
   for rd in mod.resources {
     types = types.append(rd.name);
-  }
-  for al in mod.aliases {
-    types = types.append(al.name);
   }
   types = util.append_all(types, ["Option", "Result"]);
   let consts: string[] = [];
@@ -14325,11 +14140,6 @@ function names_module_type(name: string, mod: Module): boolean {
   }
   for ed in mod.enums {
     if (ed.name == name) {
-      return true;
-    }
-  }
-  for al in mod.aliases {
-    if (al.name == name) {
       return true;
     }
   }
@@ -16714,7 +16524,6 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
   let trait_reqs: TraitReq[] = [];
   let impl_infos: ImplInfo[] = [];
   let structs: ast.StructDecl[] = [];
-  let aliases: TypeAlias[] = [];
   let imports: Import[] = [];
   let top_stmts: ast.Stmt[] = [];
   let enums: EnumDecl[] = [];
@@ -16868,9 +16677,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
       continue;
     }
     if (kw == "type") {
-      let (tr_alias, tr_p) = parse_type_alias(p);
-      p = tr_p;
-      aliases = aliases.append(TypeAlias { ...tr_alias, is_pub: decl_pub, is_package: decl_package });
+      p = refuse_type_decl(p);
       continue;
     }
     if (kw == "enum") {
@@ -16879,7 +16686,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
       let (enr_name, enr_variants, enr_type_params, enr_const_params, enr_vlines, enr_p) = parse_enum_decl(p);
       p = enr_p;
       flines = record_field_lines(flines, verbatim, enr_name, eline, enr_vlines);
-      enums = enums.append(EnumDecl { name: enr_name, variant_names: enum_variant_names(enr_variants), type_params: enr_type_params, const_params: enr_const_params, line: eline, col: ecol, must_consume: has_decl_attr(attrs, "must_consume"), try_marker: has_decl_attr(attrs, "try"), is_pub: decl_pub, is_package: decl_package, module: "", instance: "", visible_from: [], from_union: false });
+      enums = enums.append(EnumDecl { name: enr_name, variant_names: enum_variant_names(enr_variants), type_params: enr_type_params, const_params: enr_const_params, line: eline, col: ecol, must_consume: has_decl_attr(attrs, "must_consume"), try_marker: has_decl_attr(attrs, "try"), is_pub: decl_pub, is_package: decl_package, module: "", instance: "", visible_from: [] });
       for ei in 0..enr_variants.len() {
         structs = structs.append(ast.StructDecl { ...enr_variants[ei], derives: decl_attr_named(attrs, "derive").derives });
       }
@@ -16967,7 +16774,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
     p = stmtR_p;
     top_stmts = top_stmts.append(stmtR_stmt);
   }
-  let own_vec = declares_vec(structs, enums, aliases, traits);
+  let own_vec = declares_vec(structs, enums, traits);
   for v in vec_impls {
     for part in vec_impl_parts(v, own_vec) {
       for fd in part.funcs {
@@ -17004,14 +16811,14 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
     },
     None => {}
   }
-  let parsed = Module { funcs: funcs, structs: structs, aliases: aliases, imports: imports, top_stmts: top_stmts, enums: enums, resources: resources, exports: exports, marks: marks, impls: impl_infos, trait_reqs: trait_reqs, trait_decls: traits, substituted_consts: [], todo_sites: p.todos, sights: [] };
+  let parsed = Module { funcs: funcs, structs: structs, imports: imports, top_stmts: top_stmts, enums: enums, resources: resources, exports: exports, marks: marks, impls: impl_infos, trait_reqs: trait_reqs, trait_decls: traits, substituted_consts: [], todo_sites: p.todos, sights: [] };
   if (!verbatim) {
     let inferred = substituted_const_names(funcs);
     let nothing: string[] = [];
     parsed = substitute_const_refs(parsed, inferred_const_table(funcs, inferred, ConstTable { names: nothing, values: [] }));
     parsed = rewrite_assoc_const_reads(parsed);
     parsed = Module { ...parsed, funcs: settle_const_types(parsed.funcs, structs, parsed.enums), substituted_consts: inferred };
-    parsed = desugar_union_aliases(desugar_trait_params(parsed, trait_decl_names(traits), false));
+    parsed = desugar_trait_params(parsed, trait_decl_names(traits), false);
   }
   let labelled = resolve_labels_module(resolve_assoc_projections(parsed));
   if (!verbatim) {
@@ -17035,7 +16842,7 @@ function stream_lex_error(toks: lexer.Token[]): Option[lexer.TokError] {
 }
 
 function lex_error_module(le: lexer.TokError): (Module, TraitDecl[], ImplDecl[], FieldLines[], FunctionInlineHint[]) {
-  let m = Module { funcs: [], structs: [], aliases: [], imports: [], top_stmts: [s_unknown_at(lex_fault(le), le.line, le.col)], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
+  let m = Module { funcs: [], structs: [], imports: [], top_stmts: [s_unknown_at(lex_fault(le), le.line, le.col)], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
   let traits: TraitDecl[] = [];
   let impls: ImplDecl[] = [];
   let flines: FieldLines[] = [];
@@ -17092,10 +16899,6 @@ pub function merge_module(into: Module, from: Module): Module {
   for si in 0..from.structs.len() {
     nstructs = nstructs.append(from.structs[si]);
   }
-  let naliases = into.aliases;
-  for ai in 0..from.aliases.len() {
-    naliases = naliases.append(from.aliases[ai]);
-  }
   let nresources = into.resources;
   for ri in 0..from.resources.len() {
     nresources = nresources.append(from.resources[ri]);
@@ -17120,7 +16923,7 @@ pub function merge_module(into: Module, from: Module): Module {
   for nti in 0..from.trait_reqs.len() {
     ntreqs = ntreqs.append(from.trait_reqs[nti]);
   }
-  return resolve_assoc_projections(Module { ...into, funcs: nfuncs, structs: nstructs, aliases: naliases, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
+  return resolve_assoc_projections(Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
 }
 
 pub function merge_module_prefixed(into: Module, from: Module, prefix: string): Module {
@@ -17133,11 +16936,6 @@ pub function merge_module_prefixed(into: Module, from: Module, prefix: string): 
   for si in 0..from.structs.len() {
     let sd = from.structs[si];
     nstructs = nstructs.append(ast.StructDecl { name: prefix + "." + sd.name, fields: sd.fields, type_params: sd.type_params, const_params: sd.const_params, derives: sd.derives, line: sd.line, col: sd.col, enum_owner: sd.enum_owner, must_consume: sd.must_consume, secret: sd.secret, value_type: sd.value_type, variant_field_names: sd.variant_field_names, is_pub: true, is_package: false, opaque: sd.opaque, module: sd.module });
-  }
-  let naliases = into.aliases;
-  for ai in 0..from.aliases.len() {
-    let ad = from.aliases[ai];
-    naliases = naliases.append(TypeAlias { ...ad, name: prefix + "." + ad.name, is_pub: true, is_package: false });
   }
   let nresources = into.resources;
   for ri in 0..from.resources.len() {
@@ -17165,7 +16963,7 @@ pub function merge_module_prefixed(into: Module, from: Module, prefix: string): 
   for nti in 0..from.trait_reqs.len() {
     ntreqs = ntreqs.append(from.trait_reqs[nti]);
   }
-  return resolve_assoc_projections(Module { ...into, funcs: nfuncs, structs: nstructs, aliases: naliases, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
+  return resolve_assoc_projections(Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
 }
 
 function subst_impl_params(im: ImplInfo, base: string, bound: string): string {

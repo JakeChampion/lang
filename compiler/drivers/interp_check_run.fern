@@ -66,7 +66,6 @@ function main(): i32 {
   r = r.it("break and continue", check_break_and_continue);
   r = r.it("primitive receivers", check_primitive_receivers);
   r = r.it("structural equality", check_structural_equality);
-  r = r.it("union receiver method", check_union_receiver_method);
   r = r.it("lambdas and closures", check_lambdas_and_closures);
   r = r.it("maps", check_maps);
   r = r.it("numeric widths", check_numeric_widths);
@@ -1184,23 +1183,6 @@ function check_structural_equality(): test.TestOutcome {
     },
     _ => {
       return test.fail("unexpected variant of r79");
-    }
-  }
-
-  return test.pass();
-}
-
-function check_union_receiver_method(): test.TestOutcome {
-  let src80 = "struct Circle { r: i32 } struct Square { s: i32 } pub type Shape = Circle | Square; function (sh: Shape) tag(): i32 { return 1; } function main(): i32 { let c = Circle { r: 3 }; return c.tag(); }";
-  let r80 = run_module(src80);
-  match (r80) {
-    interp.VInt(i) => {
-      if (i.v != 1) {
-        return test.fail("i.v != 1");
-      }
-    },
-    _ => {
-      return test.fail("unexpected variant of r80");
     }
   }
 

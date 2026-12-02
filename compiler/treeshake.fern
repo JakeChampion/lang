@@ -274,12 +274,6 @@ struct TsMembers { types: util.NameIndex, unions: string[] }
 function ts_alias_members(mod: parser.Module): TsMembers {
   let types: string[] = [];
   let unions: string[] = [];
-  for al in mod.aliases {
-    for v in al.variants {
-      types = types.append(canonical_tag(util.base_type_name(v)));
-      unions = unions.append(al.name);
-    }
-  }
   return TsMembers { types: util.name_index(types), unions: unions };
 }
 
@@ -293,9 +287,6 @@ function ts_open_tags(mod: parser.Module): util.NameIndex {
   }
   for ed in mod.enums {
     names = util.append_all(names, ed.type_params);
-  }
-  for al in mod.aliases {
-    names = names.append(al.name);
   }
   for td in mod.trait_decls {
     names = names.append(td.name);
