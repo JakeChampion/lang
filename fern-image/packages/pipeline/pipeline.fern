@@ -218,15 +218,24 @@ function packed_row(width: i32, format: pixels.Format, limits: Limits): Result[p
 }
 
 function fill_row(node: Node, limits: Limits, cancelled: () => boolean, sample: (i32) => Result[pixels.Pixel, PipelineError]): Result[pixels.Image, PipelineError] {
-  let row = packed_row(node.width, node.format, limits)?;
+  let pixels.Image { layout, data } = packed_row(node.width, node.format, limits)?;
+  let channels = pixels.channels(layout.format);
+  let at = 0;
   for x in 0..node.width {
     if (x % 64 == 0 && cancelled()) {
       return Err(Cancelled);
     }
     let pixel = sample(x)?;
-    row = match (pixels.write_pixel(row, x, 0, pixel)) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
+    if (channels == 3 && pixel.a != 255) {
+      return Err(Pixel(pixels.Alpha));
+    }
+    data = data.with(at, pixel.r).with(at + 1, pixel.g).with(at + 2, pixel.b);
+    if (channels == 4) {
+      data = data.with(at + 3, pixel.a);
+    }
+    at += channels;
   }
-  return Ok(row);
+  return Ok(pixels.Image { layout: layout, data: data });
 }
 
 // analyze checked the source layout and storage. Copy only the visible

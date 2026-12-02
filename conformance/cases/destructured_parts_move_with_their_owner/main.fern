@@ -1,0 +1,50 @@
+// spec: RH-61
+// A destructure of an owned record moves each part into its name. A name
+// borrows what its part borrows, not the whole record, so a record built
+// from some names stays usable after another name is consumed.
+struct Limits { most: i32 }
+
+struct Dec { sinks: Writer[] }
+
+struct Index { sinks: Writer[], limits: Limits }
+
+struct Cursor { index: Index, codec: Option[Dec], at: i32 }
+
+function open_codec(own value: Option[Dec], limits: Limits): Result[Dec, string] {
+  match (value) {
+    Some(codec) => {
+      return Ok(codec);
+    },
+    None => {
+      return Ok(Dec { sinks: [] });
+    }
+  }
+}
+
+function decode(own codec: Dec, at: i32, limits: Limits): Result[(Dec, i32), string] {
+  return Ok((codec, at));
+}
+
+function place(index: Index, at: i32): i32 {
+  return index.sinks.len() + at;
+}
+
+function step(own cursor: Cursor): Result[(Cursor, i32), string] {
+  let Cursor { index, codec, at } = cursor;
+  let state = open_codec(codec, index.limits)?;
+  let (next, n) = decode(state, place(index, at), index.limits)?;
+  let moved = Cursor { index: index, codec: Some(next), at: at + 1 };
+  return Ok((moved, n));
+}
+
+function main(): i32 {
+  match (step(Cursor { index: Index { sinks: [], limits: Limits { most: 1 } }, codec: None, at: 0 })) {
+    Ok((c, n)) => {
+      print(c.at.to_string() + " " + n.to_string());
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  return 0;
+}

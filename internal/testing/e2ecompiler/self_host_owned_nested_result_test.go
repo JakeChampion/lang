@@ -93,7 +93,7 @@ func TestSelfHostOwnedNestedResultRuns(t *testing.T) {
   while (true) {
     match ((state.next(), flag)) {
       (Ok((next, Some(_))), true) => { state = next; },
-      (Ok((next, None)), true) => { return next.n + next.bytes[0] as i32; },
+      (Ok((next, None())), true) => { return next.n + next.bytes[0] as i32; },
       _ => { return 0; }
     }
   }
