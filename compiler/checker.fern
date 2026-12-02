@@ -15537,7 +15537,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
         }
       }
       let receiver = check_expr(mfa.obj, s);
-      out = dest_call_diags(mfa.obj, receiver_dest(mfa, receiver, dest, s), s);
+      out = util.append_diags(out, dest_call_diags(mfa.obj, receiver_dest(mfa, receiver, dest, s), s));
       match (receiver) {
         typeinfo.TypeTuple(mtt) => {
           let tdg = tuple_field_diags(mfa.field, mtt, mfa.line, mfa.col);
@@ -15580,7 +15580,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
       }
     },
     _ => {
-      out = callee_diags(c, s, dest);
+      out = util.append_diags(out, callee_diags(c, s, dest));
       if (c.args.len() > 0) {
         out = call_argument_diags(c, dest, [], s, out);
       }

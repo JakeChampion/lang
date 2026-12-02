@@ -710,6 +710,12 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"unannotated-try-return", `function f(x: Option[i32]) { let y = x?; return Some(y); } function main(): i32 { return 0; }`, []string{"E081"}},
 
 		{"dyn-unsafe-self-result", `trait Bad { function (self: Self) copy(): Self; } function f(x: dyn Bad): i32 { return 0; } function main(): i32 { return 0; }`, []string{"E021"}},
+		{"use-method-source", `struct Box { v: i32 }
+function (self: Box) apply(cb: (i32) => i32): i32 { return cb(self.v); }
+function main(): i32 { let b = Box { v: 41 }; use n <- b.apply(); return n + 1; }`, []string{"E032", "E038"}},
+		{"use-returned-function-source", `function apply(cb: (i32) => i32): i32 { return cb(41); }
+function factory(): ((i32) => i32) => i32 { return apply; }
+function main(): i32 { use n <- factory()(); return n + 1; }`, []string{"E032", "E038"}},
 		{"use-zero-argument-callback", `function take(f: () => i32): i32 { return f(); } function main(): i32 { use x <- take(); return 0; }`, []string{"E032", "E038"}},
 		{"use-noncallback-source", `function take(n: i32): i32 { return n; } function main(): i32 { use x <- take(1); return 0; }`, []string{"E032", "E004"}},
 
