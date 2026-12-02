@@ -16,6 +16,8 @@ import (
 // wrap[u8] and a match on the result of boxed[u8] read the substituted result
 // type from the table. nest gives a result deeper than its receiver, so the
 // derivation at load must stop, and n5 is five steps from a written spelling.
+// n7 nests deeper than each written spelling, so its type comes from the walk
+// of the locals at load.
 const interpTypeArgsProg = `struct Pair[A, B] { first: A, second: B }
 enum Boxed[T] { Full { v: T }, Empty }
 
@@ -91,7 +93,9 @@ function main(): i32 {
   let n4 = n3.nest();
   let n5 = n4.nest();
   let deepest: Box[Box[Box[Box[Box[i64]]]]] = Box[i64] { item: 7i64 }.nest().nest().nest().nest();
-  print("nest " + (n5.item.item.item.item.item.left() + 10u8).to_string() + " " + deepest.item.item.item.item.left().to_string());
+  let n6 = n5.nest();
+  let n7 = n6.nest();
+  print("nest " + (n5.item.item.item.item.item.left() + 10u8).to_string() + " " + deepest.item.item.item.item.left().to_string() + " " + (n7.item.item.item.item.item.item.item.left() + 20u8).to_string());
   match (boxed[u8](210u8)) {
     Boxed.Full { v } => { print("boxed " + (v + 50u8).to_string()); },
     Boxed.Empty => {}
@@ -110,7 +114,7 @@ func TestSelfHostInterpTypeArgs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("x86-64: %v", err)
 	}
-	const want = "sum 800\nwrap 244\ndeep 224\ntwice 14\nchain 88\nmethods 4 5 5\nleft 44\nnest 4 7\nboxed 4\n"
+	const want = "sum 800\nwrap 244\ndeep 224\ntwice 14\nchain 88\nmethods 4 5 5\nleft 44\nnest 4 7 14\nboxed 4\n"
 	if string(native) != want {
 		t.Fatalf("x86-64 output:\n%s\nwant:\n%s", native, want)
 	}

@@ -1526,7 +1526,8 @@ function param_layout(fd: ast.FuncDecl): CallParams {
   return CallParams { names: names, types: types, codes: codes, result_code: ast.scalar_code(fd.ret_type) };
 }
 
-function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.StructDecl[]): Funcs {
+function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], type_decls: TypeDecls): Funcs {
+  let structs = type_decls.decls;
   let moves: interpheap.MoveKeys[] = [];
   let params: CallParams[] = [];
   let names: string[] = [];
@@ -1578,18 +1579,75 @@ function funcs_of(decls: ast.FuncDecl[], keys: util.NameIndex[], structs: ast.St
   }
   let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, moves: moves, types: type_table(index, runtime_names), ret_instances: no_results, method_results: [] };
   funcs = derived_types(Funcs { ...funcs, ret_instances: ret_instances_of(funcs, spellings.calls) }, spellings.seeds, structs);
-  return Funcs { ...funcs, method_results: method_results_of(decls, receiver_refs, funcs.types) };
+  let derived = funcs.types.refs.len();
+  funcs = local_types(Funcs { ...funcs, method_results: method_results_of(decls, receiver_refs, funcs.types, 0, []) }, type_decls);
+  return Funcs { ...funcs, method_results: method_results_of(decls, receiver_refs, funcs.types, derived, funcs.method_results) };
 }
 
-// The matched_method_result of each method with a generic receiver, for each
-// spelling of the table. A spelling with no entry does not match.
-function method_results_of(decls: ast.FuncDecl[], receiver_refs: parser.TypeRef[], types: TypeTable): MethodResult[][] {
+// A frame that binds the locals of one body to their static types only.
+struct LocalTypes { env: Env, index: util.NameIndex }
+
+// `funcs` with a table entry for each static type that a function which binds
+// no type name gives a local, the object of a field read, or a call. These
+// include a chain through locals that nests deeper than each written spelling.
+function local_types(own funcs: Funcs, type_decls: TypeDecls): Funcs {
+  let base = new_module_env(interpheap.create(), funcs, [], type_decls);
+  let index = funcs.types.index;
+  for at in 0..funcs.decls.len() {
+    let fd = funcs.decls[at];
+    if (fd.type_params.len() > 0 || fd.all_type_params.len() > 0 || funcs.receiver_refs[at].args.len() > 0) {
+      continue;
+    }
+    let env = base;
+    if (fd.receiver_name.len() > 0) {
+      env = env.bind_decl(fd.receiver_name, v_void(), fd.receiver_type);
+    }
+    for p in fd.params {
+      env = env.bind_decl(p.name, v_void(), p.type_name);
+    }
+    let acc = LocalTypes { env: env, index: index };
+    for st in fd.body {
+      acc = astwalk.fold_stmt_nodes(st, acc, local_type_stmt, local_type_expr, astwalk.descend_all);
+    }
+    index = acc.index;
+  }
+  return Funcs { ...funcs, types: table_entries(TypeTable { ...funcs.types, index: index }, funcs.runtime_names) };
+}
+
+function local_type_stmt(st: ast.Stmt, own acc: LocalTypes): LocalTypes {
+  if let ast.StmtVar(v) = st {
+    if (ast.destructures(v)) {
+      return acc;
+    }
+    let declared = if (v.type_name.len() > 0) { v.type_name } else { acc.env.static_type_of(v.init) };
+    let index = with_spelling(acc.index, declared);
+    return LocalTypes { env: acc.env.bind_decl(v.name, v_void(), declared), index: index };
+  }
+  return acc;
+}
+
+function local_type_expr(e: ast.Expr, own acc: LocalTypes): LocalTypes {
+  if let ast.ExprFieldAccess(fa) = e {
+    let index = with_spelling(acc.index, acc.env.static_type_of(fa.obj));
+    return LocalTypes { ...acc, index: with_spelling(index, acc.env.static_type_of(e)) };
+  }
+  if let ast.ExprCall(_) = e {
+    let index = with_spelling(acc.index, acc.env.static_type_of(e));
+    return LocalTypes { ...acc, index: index };
+  }
+  return acc;
+}
+
+// `prior` with the matched_method_result of each method with a generic
+// receiver, for each spelling of the table from `from`. A spelling with no
+// entry does not match.
+function method_results_of(decls: ast.FuncDecl[], receiver_refs: parser.TypeRef[], types: TypeTable, from: i32, prior: MethodResult[][]): MethodResult[][] {
   let out: MethodResult[][] = [];
   for at in 0..decls.len() {
-    let list: MethodResult[] = [];
+    let list: MethodResult[] = if (at < prior.len()) { prior[at] } else { [] };
     let d = receiver_refs[at];
     if (d.args.len() > 0) {
-      for i in 0..types.index.names.len() {
+      for i in from..types.index.names.len() {
         if let Some(rt) = matched_method_result(decls[at], d, types.index.names[i], types) {
           list = list.append(MethodResult { spelling: i, ret: rt });
         }
@@ -1707,8 +1765,8 @@ pub function new_env(heap: interpheap.Heap): Env {
   let ts: string[] = [];
   let fs: ast.FuncDecl[] = [];
   let al: parser.TypeAlias[] = [];
-  let no_structs: ast.StructDecl[] = [];
-  return Env { outer: None, depth: 0, names: ns, values: vs, types: ts, funcs: funcs_of(fs, [], no_structs), aliases: al, type_decls: module_type_decls(no_structs), ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves() };
+  let no_types = module_type_decls([]);
+  return Env { outer: None, depth: 0, names: ns, values: vs, types: ts, funcs: funcs_of(fs, [], no_types), aliases: al, type_decls: no_types, ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves() };
 }
 
 function new_module_env(heap: interpheap.Heap, fs: Funcs, al: parser.TypeAlias[], vd: TypeDecls): Env {
@@ -12023,7 +12081,7 @@ pub function eval_module_argv(raw_mod: parser.Module, argv: string[]): Value {
   let (mod, keys) = lowered(raw_mod);
   let all_variants = module_type_decls(mod.structs);
   let all_aliases = aliases_with_enums(mod.aliases, all_variants.decls, mod.enums);
-  let funcs = funcs_of(mod.funcs, keys, all_variants.decls);
+  let funcs = funcs_of(mod.funcs, keys, all_variants);
   if (funcs.first_named("main") >= 0) {
     let empty_args: Value[] = [];
     return call_func(heap, "main", empty_args, funcs, all_aliases, all_variants);
@@ -12046,7 +12104,7 @@ pub struct Session { decls: parser.Module, env: Env }
 pub function new_session(): Session {
   let heap = interpheap.create();
   set_args(["-"]);
-  return Session { decls: parser.parse_module(lexer.tokenize("")), env: new_module_env(heap, funcs_of([], [], []), [], module_type_decls([])) };
+  return Session { decls: parser.parse_module(lexer.tokenize("")), env: new_module_env(heap, funcs_of([], [], module_type_decls([])), [], module_type_decls([])) };
 }
 
 // The module that the interpreter runs, and the last-use keys of each of its
@@ -12164,7 +12222,7 @@ pub function (s: Session) declare(m: parser.Module): Session {
   let decls = parser.Module { ...s.decls, funcs: funcs, structs: structs, aliases: aliases };
   let (mod, keys) = lowered(decls);
   let types = module_type_decls(mod.structs);
-  return Session { decls: decls, env: Env { ...s.env, funcs: funcs_of(mod.funcs, keys, types.decls), aliases: aliases_with_enums(mod.aliases, types.decls, mod.enums), type_decls: types } };
+  return Session { decls: decls, env: Env { ...s.env, funcs: funcs_of(mod.funcs, keys, types), aliases: aliases_with_enums(mod.aliases, types.decls, mod.enums), type_decls: types } };
 }
 
 function declares_func(m: parser.Module, name: string): boolean {
