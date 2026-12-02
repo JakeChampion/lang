@@ -247,6 +247,13 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 					compare(dir, "rev-parse --prefix sub/ --path-format=relative --git-dir --show-toplevel")
 				}
 			})
+			t.Run("short help", func(t *testing.T) {
+				for _, dir := range []string{repo, t.TempDir()} {
+					for _, args := range []string{"-h", "-h extra", "-h --", "--sq-quote -h", "--local-env-vars -h"} {
+						compare(dir, "rev-parse "+args)
+					}
+				}
+			})
 			t.Run("revision count option", func(t *testing.T) {
 				for _, args := range []string{"-n", "-n 2 HEAD", "-n HEAD", "--sq -n --", "--revs-only -n3", "--no-revs -n 2", "--no-flags -n3"} {
 					compare(repo, "rev-parse "+args)

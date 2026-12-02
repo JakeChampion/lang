@@ -1751,6 +1751,15 @@ function show_worktree_path(r: refs.Repo, option: string, format: string, prefix
 }
 
 function rev_parse(argv: string[]): i32 {
+  if (argv.len() > 0 && argv[0] == "-h") {
+    let help = "usage: git rev-parse --parseopt [<options>] -- [<args>...]\n   or: git rev-parse --sq-quote [<arg>...]\n   or: git rev-parse [<options>] [<arg>...]\n\nRun \"git rev-parse --parseopt -h\" for more information on the first usage.";
+    if (argv.len() == 1) {
+      put_line(help);
+      return 0;
+    }
+    eprint(help);
+    return 129;
+  }
   if (argv.len() > 0 && argv[0] == "--sq-quote") {
     sq_quote(argv);
     return 0;
