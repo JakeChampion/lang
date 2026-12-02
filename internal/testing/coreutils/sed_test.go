@@ -1457,5 +1457,7 @@ func sedBigCases() []invocation {
 		{name: "empty regex reuse over a big file", args: []string{"-n", "/^line 5/{s//LINE 5/;p}", "big"}, seedTree: sedBigTree},
 		{name: "groups over a big file", args: []string{"-E", "s/([a-z]+) ([0-9]+)/\\2 \\1/", "big"}, seedTree: sedBigTree},
 		{name: "unbuffered", args: []string{"-u", "-n", "1,3p", "big"}, seedTree: sedBigTree},
+		{name: "last line of a big file by groups", args: []string{":a;N;$!ba;s/\\(.*\\)\\n\\(.*\\)$/\\2/", "big"}, seedTree: sedBigTree},
+		{name: "no match of groups that read to the end", args: []string{":a;N;$!ba;s/\\(.*\\)\\n\\(.\\)$/\\2/", "big"}, seedTree: sedBigTree},
 	}
 }
