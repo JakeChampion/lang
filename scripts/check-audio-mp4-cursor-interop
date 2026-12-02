@@ -123,8 +123,6 @@ with tempfile.TemporaryDirectory() as directory:
             FIXTURE['sparse_movie'](path, sparse)
             verify(sparse, expected)
     path = temp / 'interleaved.mp4'
-    AAC['run'](['-f', 'lavfi', '-i', 'color=c=black:size=32x32:rate=30:duration=0.2',
-                '-f', 'f32le', '-ar', '44100', '-ac', '2', '-i', str(raw),
-                '-c:v', 'libx264', '-c:a', 'aac', '-aac_pns', '0', '-aac_tns', '0', '-shortest', str(path)])
+    FIXTURE['interleaved_movie'](raw, path)
     verify(path)
     print('independent AAC MP4 cursor interoperability passed')
