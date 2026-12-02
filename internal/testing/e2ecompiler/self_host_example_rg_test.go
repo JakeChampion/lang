@@ -383,6 +383,7 @@ func rgFlagCases() []rgCase {
 		"\\x00 a.txt", "-U [\\x00] a.txt", "--binary \\n\\x00 a.txt", "-a \\x00 a.txt",
 		"-U --null-data \\x00 a.txt", "--engine auto \\x00 a.txt", "[a\\x00] a.txt", "a|\\x00 a.txt",
 		`a\|\x00 a.txt`, `-a a\|\x00 a.txt`, `\\|\x00 a.txt`, `\x00|\| a.txt`,
+		`[a|b]\x00 a.txt`, `[]|a]\x00 a.txt`, `[[:alpha:]|]\x00 a.txt`, `[|]|\x00 a.txt`,
 		"-Uno abc\\ndef ml.txt", "-Uno -b --column c\\nd ml.txt", "-Uno --column -r X c\\nd ml.txt",
 		"-Un --column abc\\ndef ml.txt", "-Un --vimgrep c\\nd ml.txt", "-Un -r X abc\\ndef ml.txt", "-Unv abc\\ndef ml.txt",
 		"-Uvc abc\\ndef ml.txt", "-Un -C1 abc\\ndef ml.txt", "-Un -m1 abc\\ndef ml.txt", "-U --json abc\\ndef ml.txt",
