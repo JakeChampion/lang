@@ -191,6 +191,18 @@ function is_poly_int(t: typeinfo.Type): boolean {
 }
 
 function join_result_types(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeArray(aa) = a {
+    if let typeinfo.TypeArray(ba) = b {
+      if (aa.view == ba.view) {
+        if (unknown_with_reason(aa.elem, EMPTY_ARRAY_ELEMENT)) {
+          return b;
+        }
+        if (unknown_with_reason(ba.elem, EMPTY_ARRAY_ELEMENT)) {
+          return a;
+        }
+      }
+    }
+  }
   if (unbound_enum_argument(a)) {
     return b;
   }
@@ -6777,12 +6789,14 @@ function vaguer_than(a: typeinfo.Type, b: typeinfo.Type): boolean {
 
 const ARRAY_TUPLE_UNRESOLVED: string = "array tuple elements disagree";
 
+const EMPTY_ARRAY_ELEMENT: string = "empty array literal";
+
 function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
   if (a.elements.len() == 0) {
     if (a.elem_ty.len() > 0) {
       return t_array(s.resolve_type(a.elem_ty));
     }
-    return t_array(t_unknown("empty array literal"));
+    return t_array(t_unknown(EMPTY_ARRAY_ELEMENT));
   }
   let first = check_expr(a.elements[0], s);
   if (type_too_large(first)) {
@@ -15295,7 +15309,7 @@ const MAP_NEW_KEY: string = "map_new key";
 
 const MAP_NEW_VALUE: string = "map_new value";
 
-function unbound_column(t: typeinfo.Type, reason: string): boolean {
+function unknown_with_reason(t: typeinfo.Type, reason: string): boolean {
   if let typeinfo.TypeUnknown(u) = t {
     return u.reason == reason;
   }
@@ -15303,7 +15317,7 @@ function unbound_column(t: typeinfo.Type, reason: string): boolean {
 }
 
 function map_method_column(t: typeinfo.Type, reason: string, name: string): typeinfo.Type {
-  if (unbound_column(t, reason)) {
+  if (unknown_with_reason(t, reason)) {
     return typeinfo.TypeErased(typeinfo.TypeErased { name: name });
   }
   return t;
@@ -15311,7 +15325,7 @@ function map_method_column(t: typeinfo.Type, reason: string, name: string): type
 
 function map_method_receiver(c: ast.ExprCall, recv_ty: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeMap(mr) = recv_ty {
-    if ((unbound_column(mr.key, MAP_NEW_KEY) || unbound_column(mr.value, MAP_NEW_VALUE)) && !literal_insert(c)) {
+    if ((unknown_with_reason(mr.key, MAP_NEW_KEY) || unknown_with_reason(mr.value, MAP_NEW_VALUE)) && !literal_insert(c)) {
       return t_map(map_method_column(mr.key, MAP_NEW_KEY, "K"), map_method_column(mr.value, MAP_NEW_VALUE, "V"));
     }
   }
@@ -15323,7 +15337,7 @@ function map_source_receiver_missing(recv: typeinfo.Type, msig: MethodSig): bool
     return false;
   }
   if let typeinfo.TypeMap(mt) = recv {
-    return unbound_column(mt.key, MAP_NEW_KEY) || unbound_column(mt.value, MAP_NEW_VALUE);
+    return unknown_with_reason(mt.key, MAP_NEW_KEY) || unknown_with_reason(mt.value, MAP_NEW_VALUE);
   }
   return false;
 }
@@ -15336,11 +15350,11 @@ function unbound_map_arg_diags(c: ast.ExprCall, method: string, mt: typeinfo.Typ
   if (literal_insert(c) || c.args.len() == 0) {
     return out;
   }
-  if (map_method_takes_key(method) && unbound_column(mt.key, MAP_NEW_KEY)) {
+  if (map_method_takes_key(method) && unknown_with_reason(mt.key, MAP_NEW_KEY)) {
     out = out.append(dg_at("E038", "argument 1 to \"" + method + "\": expected K, got " + type_label(check_expr(c.args[0], s)), expr_line(c.args[0]), expr_col(c.args[0])));
   }
   let takes_value = (method == "insert" || method == "get_or") && c.args.len() == 2;
-  if (takes_value && unbound_column(mt.value, MAP_NEW_VALUE)) {
+  if (takes_value && unknown_with_reason(mt.value, MAP_NEW_VALUE)) {
     out = out.append(dg_at("E038", "argument 2 to \"" + method + "\": expected V, got " + type_label(check_expr(c.args[1], s)), expr_line(c.args[1]), expr_col(c.args[1])));
   }
   return out;
@@ -15872,7 +15886,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
     },
     _ => {
       // A rejected initializer does not retain an array receiver for later calls.
-      if (unbound_column(recv, ARRAY_TUPLE_UNRESOLVED)) {
+      if (unknown_with_reason(recv, ARRAY_TUPLE_UNRESOLVED)) {
         out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on unresolved array", mfa.line, mfa.col));
       }
       out = util.append_diags(out, type_param_method_diags(c, mfa, recv, s));
@@ -20306,7 +20320,9 @@ function ocl_stmt(st: ast.Stmt, own defs: OclDef[]): OclDef[] {
       return defs.append(OclDef { name: a.target, value: a.value, spelling: "", binder: false, assignment: true, line: a.line, col: a.col });
     },
     ast.StmtFor(f) => {
-      return defs.append(ocl_unknown(f.var_name));
+      for name in for_top_names(f) {
+        defs = defs.append(OclDef { name: name, value: f.iter, spelling: "", binder: true, assignment: false, line: 0, col: 0 });
+      }
     },
     ast.StmtMatch(m) => {
       for name in lu_arm_binders(st, []) {
