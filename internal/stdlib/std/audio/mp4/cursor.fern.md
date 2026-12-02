@@ -111,15 +111,18 @@ pub function create(index: mp4.Index, number: i32, limits: file.Limits): Result[
   let track = check_index(index, number, limits)?;
   check_clocks(index.movie, track.clock)?;
   let configuration = match (mp4.packet_config(track)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
-  check_packets(track, index.bytes, configuration.sample_rate, configuration.frame_size, limits)?;
-  let plan = match (presentation.create(track.packets, track.edits, track.clock, index.movie, configuration.sample_rate, configuration.channels, track.packets.len() as i64 * (configuration.frame_size as i64), limits.index.audio)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
+  let size = mp4.packet_frames(configuration);
+  let rate = mp4.output_rate(configuration);
+  check_packets(track, index.bytes, rate, size, limits)?;
+  let plan = match (presentation.create(track.packets, track.edits, track.clock, index.movie, rate, configuration.channels, track.packets.len() as i64 * (size as i64), limits.index.audio)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
+  let count = match (pcm.sample_count(size, configuration.channels, limits.index.audio)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
   let codec = match (aac.create(configuration, limits.index.audio)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
-  return Ok(Cursor { track: track, plan: plan, limits: limits, codec: codec, packet: 0, samples: dsp.zeros(configuration.frame_size * configuration.channels), position: 0, operations: 0, window: None });
+  return Ok(Cursor { track: track, plan: plan, limits: limits, codec: codec, packet: 0, samples: dsp.zeros(count), position: 0, operations: 0, window: None });
 }
 
 pub function (state: Cursor) info(): Info {
   let configuration = state.codec.configuration();
-  return Info { sample_rate: configuration.sample_rate, channels: configuration.channels, channel_config: configuration.channel_config, frames: state.plan.frames as i64, track_id: state.track.id };
+  return Info { sample_rate: mp4.output_rate(configuration), channels: configuration.channels, channel_config: configuration.channel_config, frames: state.plan.frames as i64, track_id: state.track.id };
 }
 
 function reset(own state: Cursor, position: i32): Cursor {
@@ -155,7 +158,7 @@ function output(own state: Cursor, own samples: f32[], at: i64, frames: i32): (C
   for i in samples.len()..count {
     samples = samples.append(0.0f32);
   }
-  let start = (at % (state.codec.configuration().frame_size as i64)) as i32 * info.channels;
+  let start = (at % (mp4.packet_frames(state.codec.configuration()) as i64)) as i32 * info.channels;
   for i in 0..count {
     samples = samples.with(i, if (at < 0i64) { 0.0f32 } else { state.samples[start + i] });
   }
@@ -166,6 +169,9 @@ function output(own state: Cursor, own samples: f32[], at: i64, frames: i32): (C
 function decode(own state: Cursor, input: [u8]): Result[Cursor, source.ReadError] {
   let Cursor { track, plan, limits, codec, packet, samples, position, operations, window } = state;
   let (next, frame) = match (codec.decode_packet_into(input, samples, limits.index.audio)) { Ok(value) => value, Err(value) => { return Err(error(value)); } };
+  if (frame.frames != mp4.packet_frames(next.configuration())) {
+    return Err(error(pcm.Unsupported));
+  }
   return Ok(Cursor { track: track, plan: plan, limits: limits, codec: next, packet: packet + 1, samples: frame.samples, position: position, operations: operations, window: None });
 }
 
@@ -196,7 +202,7 @@ pub function (own state: Cursor) step_into_with(own samples: f32[], seek: (i64) 
     return Err(error(pcm.Limit));
   }
   state = Cursor { ...state, operations: state.operations + 1 };
-  let size = state.codec.configuration().frame_size;
+  let size = mp4.packet_frames(state.codec.configuration());
   let (at, frames) = region(state.plan, state.position, state.info().channels, size);
   if (at < 0i64 || at >= (state.packet - 1) as i64 * (size as i64) && at < state.packet as i64 * (size as i64)) {
     return Ok(output(state, samples, at, frames));
