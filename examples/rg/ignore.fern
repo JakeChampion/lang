@@ -537,10 +537,10 @@ pub function build_types(changes: string[]): Result[Types, string] {
 // The lines of --type-list: each type by name, with its globs in order.
 pub function (t: Types) listing(): string[] {
   let lines: string[] = [];
-  for d in t.defs {
+  for d in cmp.sort_by_key(t.defs, (d: TypeDef): string => d.name) {
     lines = lines.append(d.name + ": " + cmp.sort(d.globs).join(", "));
   }
-  return cmp.sort(lines);
+  return lines;
 }
 
 pub function (t: Types) glob_log(): string {
