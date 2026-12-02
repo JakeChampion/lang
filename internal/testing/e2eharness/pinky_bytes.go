@@ -24,14 +24,8 @@ func WritePinkyByteFixture(t testing.TB) string {
 	if start < 0 || end <= start {
 		t.Fatal("missing pinky file-output function")
 	}
-	lib, err := os.ReadFile(RepoPath("coreutils", "lib", "gnu.fern"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "gnu.fern"), lib, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	CopyCoreutilsLib(t, dir, "gnu")
 	fixture := "import \"std/io_buffered\";\nimport \"./gnu\";\n" + source[start:end] + `
 function main(): i32 {
   let out: io_buffered.BufWriter = gnu.out_new();

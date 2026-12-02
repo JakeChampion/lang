@@ -9,9 +9,11 @@
 # those runs, so the rows include the cost of the Go oracle. That cost is the
 # largest part of a case after a change to the oracle.
 aac 46
+aac_960 60
 aac_boundary 71
 aac_crc 110
 aac_kernel 51
+aac_pce 110
 aac_smoke 10
 aes 19
 aes_gcm 9

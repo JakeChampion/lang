@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssadeps";
 import "./ssasem";
@@ -932,15 +933,15 @@ function binary(f: ssasem.Func, wk: Walk, ins: ssa.SInst): i64 {
   if (!comparable(t, f.values[ins.args[1]])) {
     return any();
   }
-  if (ssasem.is_i32(t) && (ins.str == "+" || ins.str == "-")) {
-    return summed(ins.str, a, b);
+  if (ssasem.is_i32(t) && (ins.op == ast.OP_ADD || ins.op == ast.OP_SUB)) {
+    return summed(ins.op, a, b);
   }
-  return compared(ins.str, a as i32, b as i32, ssasem.is_i32(t));
+  return compared(ins.op, a as i32, b as i32, ssasem.is_i32(t));
 }
 
-function summed(op: string, x: i64, y: i64): i64 {
+function summed(op: i32, x: i64, y: i64): i64 {
   let r = x + y;
-  if (op == "-") {
+  if (op == ast.OP_SUB) {
     r = x - y;
   }
   if (r < (-2147483647 - 1) as i64 || r > 2147483647 as i64) {
@@ -949,23 +950,26 @@ function summed(op: string, x: i64, y: i64): i64 {
   return konst(r as i32);
 }
 
-function compared(op: string, x: i32, y: i32, ordered: boolean): i64 {
-  if (op == "==") {
+function compared(op: i32, x: i32, y: i32, ordered: boolean): i64 {
+  if (op == ast.OP_EQ) {
     return truth(x == y);
   }
-  if (op == "!=") {
+  if (op == ast.OP_NE) {
     return truth(x != y);
   }
   if (!ordered) {
     return any();
   }
-  return match (op) {
-    "<" => truth(x < y),
-    "<=" => truth(x <= y),
-    ">" => truth(x > y),
-    ">=" => truth(x >= y),
-    _ => any(),
-  };
+  if (op == ast.OP_LT) {
+    return truth(x < y);
+  }
+  if (op == ast.OP_LE) {
+    return truth(x <= y);
+  }
+  if (op == ast.OP_GT) {
+    return truth(x > y);
+  }
+  return if (op == ast.OP_GE) { truth(x >= y) } else { any() };
 }
 
 function comparable(a: typeinfo.Type, b: typeinfo.Type): boolean {

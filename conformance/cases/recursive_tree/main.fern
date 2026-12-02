@@ -1,19 +1,21 @@
-
-
-
-
 struct Leaf { v: i32 }
+
 struct Node { left: Tree, right: Tree }
-type Tree = Leaf | Node;
+
+enum Tree { Leaf(Leaf), Node(Node) }
 
 function tree_sum(t: Tree): i32 {
-    match (t) {
-        Leaf(l) => { return l.v; },
-        Node(n) => { return tree_sum(n.left) + tree_sum(n.right); }
+  match (t) {
+    Leaf(l) => {
+      return l.v;
+    },
+    Node(n) => {
+      return tree_sum(n.left) + tree_sum(n.right);
     }
+  }
 }
 
 function main(): i32 {
-    let t: Tree = Node { left: Leaf { v: 40 }, right: Leaf { v: 2 } };
-    return tree_sum(t);
+  let t: Tree = Node(Node { left: Leaf(Leaf { v: 40 }), right: Leaf(Leaf { v: 2 }) });
+  return tree_sum(t);
 }

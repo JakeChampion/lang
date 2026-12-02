@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssasem";
 import "./semunroll";
@@ -182,7 +183,7 @@ function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi
     return p;
   }
   if let Some(compare) = definition(f, d, test.term.cond) {
-    if (compare.kind_tag != ssa.BINARY || compare.str != "<" || compare.args.len() != 2 || compare.args[0] != c.iv) {
+    if (compare.kind_tag != ssa.BINARY || compare.op != ast.OP_LT || compare.args.len() != 2 || compare.args[0] != c.iv) {
       return p;
     }
     let n = compare.args[1];
@@ -300,13 +301,13 @@ function reserved(f: ssasem.Func, p: Plan): ssasem.Func {
   let bound = p.bound;
   if let Some(array) = p.length_of {
     bound = value;
-    before = ssa.SBlock { ...before, insts: before.insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.length(), result: bound, args: [array], imm: 0, str: "", counted: false }) };
+    before = ssa.SBlock { ...before, insts: before.insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.length(), result: bound, args: [array], imm: 0, str: "", counted: false }) };
     values = values.append(f.values[p.bound]);
     value += 1;
   }
-  let cond = ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: value, args: [bound, p.zero], imm: 0, str: ">", counted: false };
+  let cond = ssa.SInst { op: ast.OP_GT, ir_kind: 0, kind_tag: ssa.BINARY, result: value, args: [bound, p.zero], imm: 0, str: "", counted: false };
   before = ssa.SBlock { ...before, insts: before.insts.append(cond), term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: value, target: 0, t: next, f: next + 1, value: 0 } };
-  let reserve = ssa.SInst { ir_kind: 0, kind_tag: ssasem.array_reserve(), result: value + 1, args: [bound], imm: 0, str: "", counted: false };
+  let reserve = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.array_reserve(), result: value + 1, args: [bound], imm: 0, str: "", counted: false };
   let fresh = ssa.SBlock { id: next, insts: [reserve], term: jump(next + 1), preds: [before.id] };
   let insts: ssa.SInst[] = [];
   let original = -1;
@@ -317,7 +318,7 @@ function reserved(f: ssasem.Func, p: Plan): ssasem.Func {
     }
     insts = insts.append(ins);
   }
-  let joined = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: value + 2, args: [original, value + 1], imm: 0, str: "", counted: false };
+  let joined = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: value + 2, args: [original, value + 1], imm: 0, str: "", counted: false };
   let entry = ssa.SBlock { id: next + 1, insts: [joined], term: jump(h.id), preds: [before.id, next] };
   h = ssa.SBlock { ...h, insts: insts, preds: h.preds.with(p.counted.entry, entry.id) };
   let blocks: ssa.SBlock[] = [];

@@ -1,6 +1,7 @@
 # Native AAC-LC packet decoder
 
-This module decodes 1024-sample AAC-LC raw access units and ADTS frames to interleaved float PCM.
+This module decodes AAC-LC raw access units and ADTS frames to interleaved float PCM.
+A raw access unit holds 1024 or 960 samples per channel, as its configuration gives. An ADTS frame holds 1024 samples per raw data block.
 It supports long and grouped short windows, spectral codebooks, escape values, pulse data, stereo tools, noise substitution, and temporal noise shaping.
 The declared channel configuration bounds decoder state and scratch storage.
 Interleaved output uses WAVE speaker order for the declared AAC channel configuration.
@@ -10,11 +11,14 @@ Packet methods consume the decoder on error. The caller can create a new decoder
 The reusable-buffer methods retain storage beyond the valid output prefix.
 ADTS configuration changes reset overlap state before the new format is decoded.
 
+Channel configuration 0 takes its layout from a program configuration element, as `std/audio/aac/config` describes.
+Each element of a raw data block must then match an element of that layout by kind and tag. The elements can come in any order.
+
 A raw data block can contain a program configuration element.
-It must describe the declared layout in the section order of that layout.
+For configuration 0, it must give the layout of the configuration.
+For another configuration, it must describe the declared layout in the section order of that layout.
 Its element tags must match the tags of the elements in the stream.
-The decoder does not check its object type and rate index. It skips the mixdown fields and the comment.
-HE-AAC, coupling-channel elements, a program configuration that sets the layout, and 960-sample frames are explicit unsupported cases.
+HE-AAC and coupling-channel elements are explicit unsupported cases.
 
 Protected ADTS frames verify the header CRC and the CRC of each raw data block, and a mismatch returns `Checksum`.
 The CRC covers the first 192 bits of each single-channel and LFE element, and each complete data element.
@@ -46,24 +50,24 @@ const ELEMENT_KINDS: i32[] = [0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 3, 0, 1, 1,
 // The program configuration section of each element: front 0, side 1, back 2, LFE 3.
 const ELEMENT_SECTIONS: i32[] = [0, 0, 0, 0, 0, 0, 2, 0, 0, 2, 0, 0, 2, 3, 0, 0, 0, 2, 3];
 
-pub opaque struct Decoder { config: config.Config, delay: f32[], scratch: dsp.Scratch, shapes: i32[], seed: u32, elements: Element[] }
+pub opaque struct Decoder { config: config.Config, order: i32[], delay: f32[], scratch: dsp.Scratch, shapes: i32[], seed: u32, elements: Element[] }
 
 pub struct Frame { sample_rate: i32, channels: i32, channel_config: i32, frames: i32, bytes_read: i32, samples: f32[] }
 
 pub struct Decoded { sample_rate: i32, channels: i32, channel_config: i32, samples: f32[] }
 
-struct Run { config: config.Config, reader: bits.Reader, work: dsp.Work, shapes: i32[], seed: u32, elements: Element[], seen: i32[], program: i32[], channels: i32, count: i32, first: boolean, out_at: i32, protected: boolean, crc: u32 }
+struct Run { config: config.Config, order: i32[], reader: bits.Reader, work: dsp.Work, shapes: i32[], seed: u32, elements: Element[], seen: i32[], program: i32[], channels: i32, count: i32, first: boolean, out_at: i32, protected: boolean, crc: u32 }
 
 pub function create(c: config.Config, limits: audio.Limits): Result[Decoder, audio.AudioError] {
-  let canonical = config.create(c.object_type, c.sample_rate, c.channel_config)?;
-  if (c.channels != canonical.channels || c.rate_index != canonical.rate_index || c.frame_size != 1024) {
+  let canonical = config.canonical(c)?;
+  if (c != canonical) {
     return Err(audio.Header);
   }
-  let _ = audio.sample_count(1024, c.channels, limits)?;
+  let _ = audio.sample_count(c.frame_size, c.channels, limits)?;
   if (limits.max_input_bytes < 0) {
     return Err(audio.Limit);
   }
-  return Ok(Decoder { config: canonical, delay: dsp.zeros(c.channels * 1024), scratch: dsp.create(), shapes: audio.zeros(c.channels), seed: 523124044u32, elements: [] });
+  return Ok(Decoder { config: canonical, order: order(canonical)?, delay: dsp.zeros(c.channels * 1024), scratch: dsp.create(), shapes: audio.zeros(c.channels), seed: 523124044u32, elements: [] });
 }
 
 pub function (decoder: Decoder) configuration(): config.Config {
@@ -71,14 +75,26 @@ pub function (decoder: Decoder) configuration(): config.Config {
 }
 
 pub function (own decoder: Decoder) reset(): Decoder {
-  let Decoder { config, delay, scratch, shapes, seed, elements } = decoder;
+  let Decoder { config, order, delay, scratch, shapes, seed, elements } = decoder;
   for i in 0..delay.len() {
     delay = delay.with(i, 0.0f32);
   }
   for i in 0..shapes.len() {
     shapes = shapes.with(i, 0);
   }
-  return Decoder { config: config, delay: delay, scratch: scratch, shapes: shapes, seed: 523124044u32, elements: [] };
+  return Decoder { config: config, order: order, delay: delay, scratch: scratch, shapes: shapes, seed: 523124044u32, elements: [] };
+}
+
+// The first channel of the layout element with this kind and tag, in layout order.
+function layout_channel(layout: i32[], kind: i32, tag: i32): Result[i32, audio.AudioError] {
+  let channel = 0;
+  for e in layout {
+    if ((e >> 4 & 3) == kind && (e & 15) == tag) {
+      return Ok(channel);
+    }
+    channel += if ((e >> 4 & 3) == 1) { 2 } else { 1 };
+  }
+  return Err(audio.Header);
 }
 
 function expected_element(config: i32, index: i32): i32 {
@@ -110,6 +126,18 @@ function output_channel(config: i32, channel: i32): i32 {
   return if (channel < 5) { channel + 3 } else { channel - 1 };
 }
 
+// Give the output channel of each decoded channel.
+function order(c: config.Config): Result[i32[], audio.AudioError] {
+  if (c.channel_config == 0) {
+    return config.speakers(c.layout);
+  }
+  let out: i32[] = [];
+  for channel in 0..c.channels {
+    out = out.append(output_channel(c.channel_config, channel));
+  }
+  return Ok(out);
+}
+
 // Check implicit channel placement and element identity together.
 // fern-lint: allow cyclomatic-complexity
 function element(own run: Run, kind: i32, tag: i32): Result[(Run, i32), audio.AudioError] {
@@ -124,13 +152,15 @@ function element(own run: Run, kind: i32, tag: i32): Result[(Run, i32), audio.Au
       return Err(audio.Header);
     }
     index = run.elements.len();
-    if (kind != expected_element(run.config.channel_config, index)) {
+    let first_channel = run.channels;
+    if (run.config.channel_config == 0) {
+      first_channel = layout_channel(run.config.layout, kind, tag)?;
+    } else if (kind != expected_element(run.config.channel_config, index)) {
       return Err(audio.Header);
-    }
-    if (index < run.program.len() && (run.program[index] & 15) != tag) {
+    } else if (index < run.program.len() && (run.program[index] & 15) != tag) {
       return Err(audio.Unsupported);
     }
-    run = Run { ...run, elements: run.elements.append(Element { kind: kind, tag: tag, channel: run.channels }) };
+    run = Run { ...run, elements: run.elements.append(Element { kind: kind, tag: tag, channel: first_channel }) };
   }
   for used in run.seen {
     if (used == index) {
@@ -146,9 +176,9 @@ function element(own run: Run, kind: i32, tag: i32): Result[(Run, i32), audio.Au
 }
 
 function synthesize(own run: Run, own channel: ics.Channel, at: i32): Result[Run, audio.AudioError] {
-  let shaped = ics.shape(channel, run.config.rate_index)?;
+  let shaped = ics.shape(channel, config.grid(run.config))?;
   let previous = run.shapes[at];
-  let work = dsp.synth(shaped.coefficients, run.work, output_channel(run.config.channel_config, at), run.config.channels, run.out_at, shaped.info.sequence, shaped.info.shape, previous)?;
+  let work = dsp.synth(shaped.coefficients, run.work, run.config.frame_size, run.order[at], run.config.channels, run.out_at, shaped.info.sequence, shaped.info.shape, previous)?;
   return Ok(Run { ...run, work: work, shapes: run.shapes.with(at, shaped.info.shape) });
 }
 
@@ -163,7 +193,7 @@ function single(input: [u8], own run: Run, kind: i32): Result[Run, audio.AudioEr
   let start = run.reader;
   let (b1, tag) = bits.read(input, run.reader, 4)?;
   let (next, channel) = element(Run { ...run, reader: b1 }, kind, tag as i32)?;
-  let (end, value, seed) = ics.decode(input, next.reader, None, next.config.rate_index, next.seed, None, [])?;
+  let (end, value, seed) = ics.decode(input, next.reader, None, config.grid(next.config), next.seed, None, [])?;
   return synthesize(checked(input, Run { ...next, reader: end, seed: seed }, start, 192)?, value, channel);
 }
 
@@ -178,18 +208,18 @@ function pair(input: [u8], own run: Run): Result[Run, audio.AudioError] {
   let common: Option[ics.Info] = None;
   let mask = stereo.Mask { kind: 0, bands: [] };
   if (common_window != 0u32) {
-    let (b3, info) = ics.info(input, run.reader, run.config.rate_index)?;
-    let (b4, value) = stereo.read(input, b3, info, run.config.rate_index)?;
+    let (b3, info) = ics.info(input, run.reader, config.grid(run.config))?;
+    let (b4, value) = stereo.read(input, b3, info, config.grid(run.config))?;
     run = Run { ...run, reader: b4 };
     common = Some(info);
     mask = value;
   }
-  let (b5, left, seed1) = ics.decode(input, run.reader, common, run.config.rate_index, run.seed, None, [])?;
+  let (b5, left, seed1) = ics.decode(input, run.reader, common, config.grid(run.config), run.seed, None, [])?;
   let other = if (common_window != 0u32) { Some(left) } else { None };
-  let (b6, right, seed2) = ics.decode(input, b5, common, run.config.rate_index, seed1, other, mask.bands)?;
+  let (b6, right, seed2) = ics.decode(input, b5, common, config.grid(run.config), seed1, other, mask.bands)?;
   run = checked(input, checked(input, Run { ...run, reader: b6, seed: seed2 }, start, 192)?, b5, 128)?;
   if (common_window != 0u32) {
-    let (l, r) = stereo.apply(left, right, mask, run.config.rate_index)?;
+    let (l, r) = stereo.apply(left, right, mask, config.grid(run.config))?;
     return synthesize(synthesize(run, l, channel)?, r, channel + 1);
   }
   return synthesize(synthesize(run, left, channel)?, right, channel + 1);
@@ -213,23 +243,11 @@ function data_element(input: [u8], own run: Run): Result[Run, audio.AudioError] 
   return checked(input, Run { ...run, reader: bits.skip(input, reader, count * 8)? }, start, 0);
 }
 
-// Read the channel elements of one program configuration section as `(section * 4 + kind) * 16 + tag`.
-function placements(input: [u8], reader: bits.Reader, count: i32, section: i32, own found: i32[]): Result[(bits.Reader, i32[]), audio.AudioError] {
-  for _ in 0..count {
-    let kind = 3;
-    if (section < 3) {
-      let (next, cpe) = bits.read(input, reader, 1)?;
-      reader = next;
-      kind = cpe as i32;
-    }
-    let (next, tag) = bits.read(input, reader, 4)?;
-    reader = next;
-    found = found.append((section * 4 + kind) * 16 + tag as i32);
+function same_layout(c: config.Config, elements: Element[], found: i32[]): boolean {
+  if (c.channel_config == 0) {
+    return found == c.layout;
   }
-  return Ok((reader, found));
-}
-
-function same_layout(config: i32, elements: Element[], found: i32[]): boolean {
+  let config = c.channel_config;
   if (config < 1 || config > 7 || found.len() != ELEMENT_STARTS[config + 1] - ELEMENT_STARTS[config]) {
     return false;
   }
@@ -245,36 +263,10 @@ function same_layout(config: i32, elements: Element[], found: i32[]): boolean {
   return true;
 }
 
-// Skip the tag, object type and rate index, then read the section counts and the mixdown fields.
-// The counts are front, side, back, LFE, associated data, and coupling.
-function program_counts(input: [u8], at: bits.Reader): Result[(bits.Reader, i32[]), audio.AudioError] {
-  let (reader, _) = bits.read(input, at, 10)?;
-  let counts: i32[] = [];
-  for width in [4, 4, 4, 2, 3, 4] {
-    let (next, value) = bits.read(input, reader, width)?;
-    reader = next;
-    counts = counts.append(value as i32);
-  }
-  for width in [4, 4, 3] {
-    let (next, present) = bits.read(input, reader, 1)?;
-    reader = if (present != 0u32) { bits.skip(input, next, width)? } else { next };
-  }
-  return Ok((reader, counts));
-}
-
 function program(input: [u8], own run: Run): Result[Run, audio.AudioError] {
   let start = run.reader;
-  let (reader, counts) = program_counts(input, run.reader)?;
-  let found: i32[] = [];
-  for section in 0..4 {
-    let (next, more) = placements(input, reader, counts[section], section, found)?;
-    reader = next;
-    found = more;
-  }
-  let aligned = bits.align(input, bits.skip(input, reader, 4 * counts[4] + 5 * counts[5])?)?;
-  let (b1, comment) = bits.read(input, aligned, 8)?;
-  let end = bits.skip(input, b1, 8 * (comment as i32))?;
-  if (!same_layout(run.config.channel_config, run.elements, found)) {
+  let (end, found) = config.program(input, run.reader)?;
+  if (!same_layout(run.config, run.elements, found)) {
     return Err(audio.Unsupported);
   }
   return checked(input, Run { ...run, reader: end, program: found }, start, 0);
@@ -350,18 +342,18 @@ function block(input: [u8], own run: Run): Result[Run, audio.AudioError] {
 }
 
 function begin(own decoder: Decoder, own output: f32[], at: i32, blocks: i32, limits: audio.Limits): Result[Run, audio.AudioError] {
-  let count = audio.sample_count(1024 * blocks, decoder.config.channels, limits)?;
+  let count = audio.sample_count(decoder.config.frame_size * blocks, decoder.config.channels, limits)?;
   if (output.len() < count) {
     return Err(audio.Buffer);
   }
-  let Decoder { config, delay, scratch, shapes, seed, elements } = decoder;
-  return Ok(Run { config: config, reader: bits.Reader { at: at, bit: 0 }, work: dsp.Work { delay: delay, scratch: scratch, pcm: output }, shapes: shapes, seed: seed, elements: elements, seen: [], program: [], channels: 0, count: 0, first: false, out_at: 0, protected: false, crc: 65535u32 });
+  let Decoder { config, order, delay, scratch, shapes, seed, elements } = decoder;
+  return Ok(Run { config: config, order: order, reader: bits.Reader { at: at, bit: 0 }, work: dsp.Work { delay: delay, scratch: scratch, pcm: output }, shapes: shapes, seed: seed, elements: elements, seen: [], program: [], channels: 0, count: 0, first: false, out_at: 0, protected: false, crc: 65535u32 });
 }
 
 function finish(own run: Run, frames: i32, bytes: i32): (Decoder, Frame) {
-  let Run { config, reader, work, shapes, seed, elements, seen, program, channels, count, first, out_at, protected, crc } = run;
+  let Run { config, order, reader, work, shapes, seed, elements, seen, program, channels, count, first, out_at, protected, crc } = run;
   let dsp.Work { delay, scratch, pcm } = work;
-  let decoder = Decoder { config: config, delay: delay, scratch: scratch, shapes: shapes, seed: seed, elements: elements };
+  let decoder = Decoder { config: config, order: order, delay: delay, scratch: scratch, shapes: shapes, seed: seed, elements: elements };
   let frame = Frame { sample_rate: config.sample_rate, channels: config.channels, channel_config: config.channel_config, frames: frames, bytes_read: bytes, samples: pcm };
   return (decoder, frame);
 }
@@ -372,11 +364,12 @@ pub function (own decoder: Decoder) decode_packet_into(input: [u8], own output: 
   if (bits.left(input, run.reader) != 0i64) {
     return Err(audio.Header);
   }
-  return Ok(finish(run, 1024, input.len()));
+  let frames = run.config.frame_size;
+  return Ok(finish(run, frames, input.len()));
 }
 
 pub function (own decoder: Decoder) decode_packet(input: [u8], limits: audio.Limits): Result[(Decoder, Frame), audio.AudioError] {
-  let count = audio.sample_count(1024, decoder.config.channels, limits)?;
+  let count = audio.sample_count(decoder.config.frame_size, decoder.config.channels, limits)?;
   return decoder.decode_packet_into(input, dsp.zeros(count), limits);
 }
 
@@ -436,8 +429,9 @@ pub function (own decoder: Decoder) decode_adts_into(input: [u8], at: i32, own o
   if (header.bytes > input.len() - at) {
     return Err(audio.Truncated);
   }
-  if (header.config != decoder.config) {
-    decoder = create(header.config, limits)?;
+  let format = config.follows(header.config, decoder.config);
+  if (format != decoder.config) {
+    decoder = create(format, limits)?;
   }
   let bytes = input[at:at + header.bytes];
   let run = protect(bytes, header, begin(decoder, output, header.header_bytes, header.blocks, limits)?)?;
@@ -452,7 +446,8 @@ pub function (own decoder: Decoder) decode_adts_into(input: [u8], at: i32, own o
 
 pub function (own decoder: Decoder) decode_adts(input: [u8], at: i32, limits: audio.Limits): Result[(Decoder, Frame), audio.AudioError] {
   let header = config.adts(input, at, limits)?;
-  let count = audio.sample_count(1024 * header.blocks, header.config.channels, limits)?;
+  let format = config.follows(header.config, decoder.config);
+  let count = audio.sample_count(1024 * header.blocks, format.channels, limits)?;
   return decoder.decode_adts_into(input, at, dsp.zeros(count), limits);
 }
 
@@ -466,10 +461,10 @@ pub function decode(input: [u8], limits: audio.Limits): Result[Decoded, audio.Au
   let at = 0;
   while (at < input.len()) {
     let current = config.adts(input, at, limits)?;
-    if (current.config != header.config) {
+    if (config.follows(current.config, header.config) != header.config) {
       return Err(audio.Unsupported);
     }
-    let count = audio.sample_count(current.blocks * 1024, current.config.channels, limits)?;
+    let count = audio.sample_count(current.blocks * 1024, header.config.channels, limits)?;
     if (count > limits.max_samples - samples.len()) {
       return Err(audio.Limit);
     }

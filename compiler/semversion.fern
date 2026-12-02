@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssadeps";
 import "./ssasem";
@@ -125,7 +126,7 @@ function liftable(f: ssasem.Func, ix: Index, s: Shape, ins: ssa.SInst, done: i32
   if (ins.kind_tag == ssa.CONST_INT) {
     return ins.str == "" && ins.args.len() == 0;
   }
-  if (ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || util.index_of_str(["+", "-", "*", "&", "|", "^", "<<", ">>"], ins.str) < 0) {
+  if (ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || !(ins.op >= ast.OP_ADD && ins.op <= ast.OP_MUL || ins.op >= ast.OP_AND && ins.op <= ast.OP_SHR)) {
     return false;
   }
   for a in ins.args {
@@ -283,17 +284,17 @@ function counters_of(f: ssasem.Func, ix: Index, s: Shape, back: i32): Counter[] 
 // `n` when `next` is `phi + n` or `phi - -n` for a constant `n`, or 0.
 function step_of(d: ssa.SInst[], phi: i32, next: i32): i32 {
   let a = d[ssa.copy_root(d, next)];
-  if (a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.str != "+" && a.str != "-") {
+  if (a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.op != ast.OP_ADD && a.op != ast.OP_SUB) {
     return 0;
   }
   for k in 0..2 {
     let c = a.args[1 - k];
-    if (ssa.copy_root(d, a.args[k]) == phi && (k == 0 || a.str == "+") && int_const(d, c)) {
+    if (ssa.copy_root(d, a.args[k]) == phi && (k == 0 || a.op == ast.OP_ADD) && int_const(d, c)) {
       let n = d[ssa.copy_root(d, c)].imm;
       if (n == 0 || n > MAX_CONST || n < -MAX_CONST) {
         return 0;
       }
-      return if (a.str == "+") { n } else { -n };
+      return if (a.op == ast.OP_ADD) { n } else { -n };
     }
   }
   return 0;
@@ -325,8 +326,8 @@ function bounded(f: ssasem.Func, ix: Index, s: Shape, c: Counter): Counter {
 // bound of -1.
 function bound_of(d: ssa.SInst[], ix: Index, s: Shape, cond: i32, c: Counter): Counter {
   let cmp = d[cond];
-  let less = cmp.str == "<" || cmp.str == "<=";
-  if (cmp.kind_tag != ssa.BINARY || cmp.args.len() != 2 || !less && cmp.str != ">" && cmp.str != ">=") {
+  let less = cmp.op == ast.OP_LT || cmp.op == ast.OP_LE;
+  if (cmp.kind_tag != ssa.BINARY || cmp.args.len() != 2 || !less && cmp.op != ast.OP_GT && cmp.op != ast.OP_GE) {
     return c;
   }
   let below = if (less) { 0 } else { 1 };
@@ -334,7 +335,7 @@ function bound_of(d: ssa.SInst[], ix: Index, s: Shape, cond: i32, c: Counter): C
     let other = cmp.args[1 - k];
     let up = k == below;
     if (ssa.copy_root(d, cmp.args[k]) == c.phi && up == c.step > 0 && !home_in(ix, other, s.blocks)) {
-      return Counter { ...c, bound: other, inclusive: cmp.str.len() == 2 };
+      return Counter { ...c, bound: other, inclusive: cmp.op == ast.OP_LE || cmp.op == ast.OP_GE };
     }
   }
   return c;
@@ -467,15 +468,15 @@ function group_probe(ins: ssa.SInst): boolean {
 // its index `(lo + c) | (lo >> 31)`, or a value of -1.
 function probe_low(d: ssa.SInst[], v: i32): (i32, i32) {
   let or = d[ssa.copy_root(d, v)];
-  if (or.kind_tag != ssa.BINARY || or.str != "|" || or.args.len() != 2) {
+  if (or.kind_tag != ssa.BINARY || or.op != ast.OP_OR || or.args.len() != 2) {
     return (-1, 0);
   }
   let sum = d[ssa.copy_root(d, or.args[0])];
   let sign = d[ssa.copy_root(d, or.args[1])];
-  if (sum.kind_tag != ssa.BINARY || sum.str != "+" || sum.args.len() != 2 || !int_const(d, sum.args[1])) {
+  if (sum.kind_tag != ssa.BINARY || sum.op != ast.OP_ADD || sum.args.len() != 2 || !int_const(d, sum.args[1])) {
     return (-1, 0);
   }
-  if (sign.kind_tag != ssa.BINARY || sign.str != ">>" || sign.args.len() != 2 || !int_const(d, sign.args[1]) || d[ssa.copy_root(d, sign.args[1])].imm != 31) {
+  if (sign.kind_tag != ssa.BINARY || sign.op != ast.OP_SHR || sign.args.len() != 2 || !int_const(d, sign.args[1]) || d[ssa.copy_root(d, sign.args[1])].imm != 31) {
     return (-1, 0);
   }
   let lo = ssa.copy_root(d, sum.args[0]);
@@ -535,7 +536,7 @@ function sum_of(f: ssasem.Func, ix: Index, s: Shape, v: i32, negative: boolean, 
     return Site { ...acc, terms: acc.terms.append(x), factors: acc.factors.append(1), minus: acc.minus.append(negative) };
   }
   let a = d[x];
-  if (a.kind_tag == ssa.BINARY && a.args.len() == 2 && (a.str == "*" || a.str == "<<")) {
+  if (a.kind_tag == ssa.BINARY && a.args.len() == 2 && (a.op == ast.OP_MUL || a.op == ast.OP_SHL)) {
     let (k, n) = scaled(d, s, a);
     if (k >= 0) {
       return if (acc.counter >= 0) { none } else { Site { ...acc, counter: k, scale: if (negative) { -n } else { n } } };
@@ -543,25 +544,25 @@ function sum_of(f: ssasem.Func, ix: Index, s: Shape, v: i32, negative: boolean, 
     let (t, m) = fixed_product(f, ix, s, a);
     return if (t < 0) { none } else { Site { ...acc, terms: acc.terms.append(t), factors: acc.factors.append(m), minus: acc.minus.append(negative) } };
   }
-  if (a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.str != "+" && a.str != "-") {
+  if (a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.op != ast.OP_ADD && a.op != ast.OP_SUB) {
     return none;
   }
   let left = sum_of(f, ix, s, a.args[0], negative, acc, depth + 1);
-  return sum_of(f, ix, s, a.args[1], negative != (a.str == "-"), left, depth + 1);
+  return sum_of(f, ix, s, a.args[1], negative != (a.op == ast.OP_SUB), left, depth + 1);
 }
 
 // The counter that `a` multiplies by a constant, and the constant, or a
 // counter of -1. For a product the counter can be either operand. A shift
 // has the counter on its left.
 function scaled(d: ssa.SInst[], s: Shape, a: ssa.SInst): (i32, i32) {
-  let at = if (a.str == "*" && counter_at(s, ssa.copy_root(d, a.args[0])) < 0) { 1 } else { 0 };
+  let at = if (a.op == ast.OP_MUL && counter_at(s, ssa.copy_root(d, a.args[0])) < 0) { 1 } else { 0 };
   let k = counter_at(s, ssa.copy_root(d, a.args[at]));
   let c = ssa.copy_root(d, a.args[1 - at]);
   if (k < 0 || !int_const(d, c)) {
     return (-1, 0);
   }
   let m = d[c].imm;
-  if (a.str == "<<") {
+  if (a.op == ast.OP_SHL) {
     return if (m >= 0 && m <= 16) { (k, 1 << m) } else { (-1, 0) };
   }
   return if (m >= 1 && m <= MAX_SCALE) { (k, m) } else { (-1, 0) };
@@ -572,14 +573,14 @@ function scaled(d: ssa.SInst[], s: Shape, a: ssa.SInst): (i32, i32) {
 // again from the value.
 function fixed_product(f: ssasem.Func, ix: Index, s: Shape, a: ssa.SInst): (i32, i32) {
   let d = ix.defs;
-  let at = if (a.str == "*" && int_const(d, a.args[0])) { 1 } else { 0 };
+  let at = if (a.op == ast.OP_MUL && int_const(d, a.args[0])) { 1 } else { 0 };
   let v = ssa.copy_root(d, a.args[at]);
   let c = ssa.copy_root(d, a.args[1 - at]);
   if (home_in(ix, v, s.blocks) || int_const(d, v) || !int_const(d, c) || !ssasem.is_i32(f.values[v])) {
     return (-1, 0);
   }
   let m = d[c].imm;
-  if (a.str == "<<") {
+  if (a.op == ast.OP_SHL) {
     return if (m >= 0 && m <= 16) { (v, 1 << m) } else { (-1, 0) };
   }
   return if (m >= 1 && m <= MAX_SCALE) { (v, m) } else { (-1, 0) };
@@ -646,8 +647,12 @@ function handed_on(f: ssasem.Func, ix: Index, s: Shape, a: i32): boolean {
 struct Built { insts: ssa.SInst[], values: typeinfo.Type[], next: i32 }
 
 function add(own b: Built, kind: i32, args: i32[], imm: i32, text: string, t: typeinfo.Type): Built {
-  let ins = ssa.SInst { ir_kind: 0, kind_tag: kind, result: b.next, args: args, imm: imm, str: text, counted: false };
+  let ins = ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: b.next, args: args, imm: imm, str: text, counted: false };
   return Built { insts: b.insts.append(ins), values: b.values.append(t), next: b.next + 1 };
+}
+
+function add_binary(own b: Built, args: i32[], imm: i32, op: i32, t: typeinfo.Type): Built {
+  return Built { insts: b.insts.append(ssa.semantic_binary(b.next, args, imm, op)), values: b.values.append(t), next: b.next + 1 };
 }
 
 function last(b: Built): i32 {
@@ -698,21 +703,21 @@ function guard(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Built {
     let (b1, low) = shifted(b0, lowest, (if (up) { site.scale * r.low } else { site.scale * r.end - site.scale }) + site.delta);
     let (b2, first) = terms_into(b1, low, site, d, false);
     let (b5, top) = times(b2, if (up) { ends[k] } else { lows[k] }, site.scale);
-    b = add(b5, ssa.BINARY, [len, top], 0, "-", typeinfo.t_i64());
+    b = add_binary(b5, [len, top], 0, ast.OP_SUB, typeinfo.t_i64());
     let spare = last(b);
     let (b3, high) = shifted(b, spare, -((if (up) { site.scale * r.end - site.scale } else { site.scale * r.low }) + site.delta + site.span));
     let (b4, room) = terms_into(b3, high, site, d, true);
-    b = add(b4, ssa.BINARY, [first, room], 0, "|", typeinfo.t_i64());
+    b = add_binary(b4, [first, room], 0, ast.OP_OR, typeinfo.t_i64());
     parts = parts.append(last(b));
   }
   let acc = parts[0];
   for k in 1..parts.len() {
-    b = add(b, ssa.BINARY, [acc, parts[k]], 0, "|", typeinfo.t_i64());
+    b = add_binary(b, [acc, parts[k]], 0, ast.OP_OR, typeinfo.t_i64());
     acc = last(b);
   }
   b = add(b, ssa.CONST_INT, [], 0, "0", typeinfo.t_i64());
   let zero = last(b);
-  return add(b, ssa.BINARY, [acc, zero], 0, "<", typeinfo.t_bool());
+  return add_binary(b, [acc, zero], 0, ast.OP_LT, typeinfo.t_bool());
 }
 
 // What the range of an i32 leaves past the last step of the counter: one
@@ -723,12 +728,12 @@ function wrap_room(own b: Built, c: Counter, r: Range, low: i32, end: i32): Buil
     let top = 2147483647i64 - (r.end - 1 + c.step) as i64;
     b = add(b, ssa.CONST_INT, [], 0, util.i64_to_string(top), typeinfo.t_i64());
     let k = last(b);
-    return add(b, ssa.BINARY, [k, end], 0, "-", typeinfo.t_i64());
+    return add_binary(b, [k, end], 0, ast.OP_SUB, typeinfo.t_i64());
   }
   let floor = 2147483648i64 + (r.low + c.step) as i64;
   b = add(b, ssa.CONST_INT, [], 0, util.i64_to_string(floor), typeinfo.t_i64());
   let k = last(b);
-  return add(b, ssa.BINARY, [low, k], 0, "+", typeinfo.t_i64());
+  return add_binary(b, [low, k], 0, ast.OP_ADD, typeinfo.t_i64());
 }
 
 // `v` plus each term of the index of `site`, or minus each when `negate`.
@@ -739,8 +744,8 @@ function terms_into(own b: Built, v: i32, site: Site, d: ssa.SInst[], negate: bo
     let value = last(b);
     let (b1, w) = times(b, value, site.factors[t]);
     b = b1;
-    let op = if (site.minus[t] != negate) { "-" } else { "+" };
-    b = add(b, ssa.BINARY, [sum, w], 0, op, typeinfo.t_i64());
+    let op = if (site.minus[t] != negate) { ast.OP_SUB } else { ast.OP_ADD };
+    b = add_binary(b, [sum, w], 0, op, typeinfo.t_i64());
     sum = last(b);
   }
   return (b, sum);
@@ -753,7 +758,7 @@ function times(own b: Built, v: i32, n: i32): (Built, i32) {
   }
   b = add(b, ssa.CONST_INT, [], 0, util.i32_to_string(n), typeinfo.t_i64());
   let k = last(b);
-  b = add(b, ssa.BINARY, [v, k], 0, "*", typeinfo.t_i64());
+  b = add_binary(b, [v, k], 0, ast.OP_MUL, typeinfo.t_i64());
   let product = last(b);
   return (b, product);
 }
@@ -766,7 +771,7 @@ function shifted(own b: Built, v: i32, delta: i32): (Built, i32) {
   let n = if (delta > 0) { delta } else { -delta };
   b = add(b, ssa.CONST_INT, [], 0, util.i32_to_string(n), typeinfo.t_i64());
   let k = last(b);
-  b = add(b, ssa.BINARY, [v, k], 0, if (delta > 0) { "+" } else { "-" }, typeinfo.t_i64());
+  b = add_binary(b, [v, k], 0, if (delta > 0) { ast.OP_ADD } else { ast.OP_SUB }, typeinfo.t_i64());
   let sum = last(b);
   return (b, sum);
 }
@@ -1035,7 +1040,7 @@ function live_out(f: ssasem.Func, ix: Index, s: Shape, vmap: i32[], own values: 
           let m = values.len();
           values = values.append(f.values[v]);
           renamed = renamed.with(k, renamed[k].with(v, m));
-          phis = phis.with(k, phis[k].append(ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: m, args: [v, vmap[v]], imm: 0, str: "", counted: false }));
+          phis = phis.with(k, phis[k].append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: m, args: [v, vmap[v]], imm: 0, str: "", counted: false }));
         }
       }
     }

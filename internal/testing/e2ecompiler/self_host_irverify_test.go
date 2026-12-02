@@ -452,3 +452,20 @@ func TestSelfHostIRVerifyRc(t *testing.T) {
 		t.Errorf("irverify_run stdout = %q, want it to contain %q", out, want)
 	}
 }
+
+// The signature index of the verifier holds the bodies that the lowering
+// makes, such as a release function, so a call to one is arity-checked.
+func TestSelfHostIRVerifySigIndexHoldsMadeBodies(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	if len(runner) != 0 {
+		t.Skip("irsigindex_run driver runs natively; skipping under an exec runner")
+	}
+	dir := t.TempDir()
+	copySelfHostDriver(t, dir, "drivers/irsigindex_run.fern")
+	bin := buildSelfHostBin(t, gcc, dir, "drivers/irsigindex_run.fern", "irsigindex_run")
+	cmd := exec.Command(bin)
+	out, _ := cmd.Output()
+	if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 0 || !strings.Contains(string(out), "irsigindex: made bodies are indexed") {
+		t.Fatalf("irsigindex_run: exit %v, stdout %q; a non-zero code is the failing assertion's id in irsigindex_run.fern", cmd.ProcessState, out)
+	}
+}

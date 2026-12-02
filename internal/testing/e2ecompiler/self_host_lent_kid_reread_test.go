@@ -19,7 +19,7 @@ struct Edits { defs: Defs, added: i32[], heads: Head[], base: i32, kept: boolean
 struct Walk { e: Edits, value: i32, phis: i32[], parts: i32[] }
 struct Part { ok: boolean, value: i32 }
 
-@noinline function no_inst(): SInst { return SInst { kind: 0, result: 0 - 1, args: [], str: "" }; }
+@noinline function no_inst(): SInst { return SInst { op: 0, kind: 0, result: 0 - 1, args: [], str: "" }; }
 @noinline function through_copies(d: Defs, v: i32): i32 { return v; }
 @noinline function def_inst(d: Defs, x: i32): SInst { if (x >= 0 && x < d.insts.len()) { return d.insts[x]; } return no_inst(); }
 @noinline function builds(k: i32): boolean { return k == 7; }
@@ -54,7 +54,7 @@ function part_of(own w: Walk, v: i32, depth: i32): Walk {
     cur = part_of(cur, a, depth + 1);
     args = args.append(cur.value);
   }
-  let ins: SInst = SInst { kind: 8, result: nv, args: args, str: "" };
+  let ins: SInst = SInst { op: 0, kind: 8, result: nv, args: args, str: "" };
   let e1: Edits = cur.e;
   let d1: Defs = e1.defs;
   return Walk { ...cur, e: Edits { ...e1, defs: Defs { ...d1, insts: d1.insts.with(nv, ins) }, heads: e1.heads.append(Head { of: x, ins: ins }) }, value: nv };

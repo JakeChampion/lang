@@ -1,5 +1,6 @@
 import "std/string";
 import "./ast";
+import "./literals";
 import "./astbuild";
 import "./derive";
 import "./astwalk";
@@ -478,8 +479,6 @@ function parse_struct_destructure(p: Par, struct_name: string, at: string, line:
 }
 
 pub const ORIGIN_ASSERT: string = "assert";
-
-pub const ORIGIN_BLOCK: string = "block";
 
 pub const ORIGIN_TODO: string = "todo";
 
@@ -2130,7 +2129,7 @@ function type_shaped_bracket(p: Par): boolean {
       if (is_type_keyword_tok(p, j + 1) || p.peek_punct_at(j + 1) == "]") {
         shaped = true;
       }
-    } else if (pk == "," && parens == 0 && (depth == 1 || (named_at >> depth & 1) == 1) || pk == "=>" && depth == 1) {
+    } else if (pk == "," && (is_type_keyword_tok(p, j + 1) || parens == 0 && (depth == 1 || (named_at >> depth & 1) == 1)) || pk == "=>" && depth == 1) {
       shaped = true;
     } else if (pk == "{") {
       return false;
@@ -2501,7 +2500,7 @@ function parse_unsafe_value_block(p: Par): (ast.Expr, Par) {
   let (body, rt, after) = parse_branch_body(p.advance());
   let no_params: ast.ParamDecl[] = [];
   let no_args: ast.Expr[] = [];
-  let lam = astbuild.e_lambda_origin(no_params, rt, [astbuild.s_if_tagged(body, "unsafe")], ORIGIN_BLOCK);
+  let lam = astbuild.e_lambda_origin(no_params, rt, [astbuild.s_if_tagged(body, "unsafe")], ast.ORIGIN_BLOCK);
   return parse_postfix(after, astbuild.e_call_at(lam, no_args, line, col));
 }
 
@@ -2649,7 +2648,7 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
         let (bb_body, bb_rt, bb_p) = parse_branch_body(p);
         let bx_params: ast.ParamDecl[] = [];
         let bx_args: ast.Expr[] = [];
-        let iife = astbuild.e_call_at(astbuild.e_lambda_origin(bx_params, bb_rt, bb_body, ORIGIN_BLOCK), bx_args, x.line, x.col);
+        let iife = astbuild.e_call_at(astbuild.e_lambda_origin(bx_params, bb_rt, bb_body, ast.ORIGIN_BLOCK), bx_args, x.line, x.col);
         return parse_postfix(bb_p, iife);
       }
       if (util.has_str(["-", "!", "~"], x.text)) {
@@ -10355,24 +10354,6 @@ pub function number_literal_tree(e: ast.Expr): boolean {
   return ast.int_literal_tree(e) || ast.float_literal_tree(e);
 }
 
-pub function settle_int_tree(e: ast.Expr, tag: string): ast.Expr {
-  match (e) {
-    ast.ExprNumber(n) => {
-      let is_float = n.is_float || tag == "f32" || tag == "f64";
-      return ast.ExprNumber(ast.ExprNumber { ...n, suffix: tag, is_float: is_float, bits: astbuild.literal_bits(n.text, is_float) });
-    },
-    ast.ExprUnary(u) => {
-      return ast.ExprUnary(ast.rebuild_unary(u, settle_int_tree(u.operand, tag), u.line, u.col, tag));
-    },
-    ast.ExprBinary(b) => {
-      return ast.binary(b.op, settle_int_tree(b.left, tag), settle_int_tree(b.right, tag), b.line, b.col, tag);
-    },
-    _ => {
-      return e;
-    }
-  }
-}
-
 function recv_method_ret_of(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, funcs: MFns): string {
   let rvt = mono_infer(cfa.obj, env, funcs);
   if (rvt.len() == 0) {
@@ -12469,7 +12450,7 @@ pub function is_written_lambda_origin(origin: string): boolean {
 }
 
 pub function is_value_block_origin(origin: string): boolean {
-  if (origin == ORIGIN_BLOCK) {
+  if (origin == ast.ORIGIN_BLOCK) {
     return true;
   }
   if (origin == ORIGIN_MATCH_EXPR) {
@@ -13549,6 +13530,19 @@ function rta_type_spelling(e: ast.Expr, types: string[], shadow: string[]): stri
     let arg = rta_type_spelling(ix.index, types, shadow);
     if (head.len() > 0 && arg.len() > 0) {
       return head + "[" + arg + "]";
+    }
+  }
+  if let ast.ExprTuple(tl) = e {
+    let parts: string[] = [];
+    for el in tl.elements {
+      let part = rta_type_spelling(el, types, shadow);
+      if (part.len() == 0) {
+        return "";
+      }
+      parts = parts.append(part);
+    }
+    if (parts.len() > 1) {
+      return "(" + parts.join(", ") + ")";
     }
   }
   return "";
@@ -16199,221 +16193,6 @@ pub function is_wide_int_type_name(t: string): boolean {
   return t == "i64" || t == "u64" || t == "Socket";
 }
 
-pub function float_settled_int(n: ast.ExprNumber): boolean {
-  return n.is_float && n.suffix.len() == 0 && util.index_of_sub(n.text, ".") < 0
-    && util.index_of_sub(n.text, "e") < 0 && util.index_of_sub(n.text, "E") < 0;
-}
-
-function settle_float_expr(e: ast.Expr): ast.Expr {
-  match (e) {
-    ast.ExprCall(_) => {
-      return settle_float_value_branches(e);
-    },
-    _ => {}
-  }
-  if (!ast.is_unsettled_int_literal(e)) {
-    return e;
-  }
-  match (e) {
-    ast.ExprNumber(n) => {
-      return ast.ExprNumber(ast.ExprNumber { text: n.text, suffix: n.suffix, raw: n.raw, is_float: true, bits: astbuild.literal_bits(n.text, true), line: n.line, col: n.col });
-    },
-    ast.ExprUnary(u) => {
-      return ast.ExprUnary(ast.rebuild_unary(u, settle_float_expr(u.operand), u.line, u.col, u.ty));
-    },
-    ast.ExprBinary(b) => {
-      return ast.binary(b.op, settle_float_expr(b.left), settle_float_expr(b.right), b.line, b.col, b.ty);
-    },
-    _ => {
-      return e;
-    }
-  }
-}
-
-function settled_branch_value(body: ast.Stmt[]): (ast.Expr, boolean) {
-  if (body.len() > 0) {
-    match (body[body.len() - 1]) {
-      ast.StmtReturn(r) => {
-        return (r.value, true);
-      },
-      _ => {}
-    }
-  }
-  return (ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark("no-branch-value"), line: 0, col: 0 }), false);
-}
-
-function float_settleable(e: ast.Expr): boolean {
-  if (ast.is_unsettled_int_literal(e)) {
-    return true;
-  }
-  match (e) {
-    ast.ExprNumber(n) => {
-      return n.is_float;
-    },
-    ast.ExprUnary(u) => {
-      if (u.op != "-" && u.op != "+") {
-        return false;
-      }
-      return float_settleable(u.operand);
-    },
-    ast.ExprBinary(b) => {
-      if (b.op != "+" && b.op != "-" && b.op != "*" && b.op != "/") {
-        return false;
-      }
-      return float_settleable(b.left) && float_settleable(b.right);
-    },
-    ast.ExprCall(_) => {
-      return value_branches_float_settleable(e);
-    },
-    _ => {
-      return false;
-    }
-  }
-}
-
-function value_branches_float_settleable(e: ast.Expr): boolean {
-  match (e) {
-    ast.ExprCall(c) => {
-      if (c.args.len() != 0) {
-        return false;
-      }
-      match (c.callee) {
-        ast.ExprLambda(lm) => {
-          if (lm.params.len() == 0 && lm.origin == ORIGIN_BLOCK) {
-            let (tv, t_ok) = settled_branch_value(lm.body);
-            return t_ok && float_settleable(tv);
-          }
-          if (lm.params.len() != 0 || lm.body.len() != 1) {
-            return false;
-          }
-          match (lm.body[0]) {
-            ast.StmtIf(f) => {
-              return if_branches_float_settleable(f);
-            },
-            ast.StmtMatch(m) => {
-              return match_arms_float_settleable(m);
-            },
-            _ => {
-              return false;
-            }
-          }
-        },
-        _ => {
-          return false;
-        }
-      }
-    },
-    _ => {
-      return false;
-    }
-  }
-}
-
-function settle_branch_body(body: ast.Stmt[]): ast.Stmt[] {
-  let out: ast.Stmt[] = [];
-  for i in 0..body.len() {
-    let keep = body[i];
-    if (i == body.len() - 1) {
-      match (body[i]) {
-        ast.StmtReturn(r) => {
-          keep = astbuild.s_return_at(settle_float_expr(r.value), r.line, r.col);
-        },
-        _ => {}
-      }
-    }
-    out = out.append(keep);
-  }
-  return out;
-}
-
-function if_branches_float_settleable(f: ast.StmtIf): boolean {
-  let (tv, t_ok) = settled_branch_value(f.then_body);
-  if (!t_ok || !float_settleable(tv)) {
-    return false;
-  }
-  if (f.else_body.len() == 1) {
-    match (f.else_body[0]) {
-      ast.StmtIf(nf) => {
-        return if_branches_float_settleable(nf);
-      },
-      _ => {}
-    }
-  }
-  let (ev, e_ok) = settled_branch_value(f.else_body);
-  return e_ok && float_settleable(ev);
-}
-
-function settle_if_branches(f: ast.StmtIf): ast.Stmt {
-  let nelse: ast.Stmt[] = [];
-  let chained = false;
-  if (f.else_body.len() == 1) {
-    match (f.else_body[0]) {
-      ast.StmtIf(nf) => {
-        nelse = nelse.append(settle_if_branches(nf));
-        chained = true;
-      },
-      _ => {}
-    }
-  }
-  if (!chained) {
-    nelse = settle_branch_body(f.else_body);
-  }
-  return ast.StmtIf(ast.StmtIf { ...f, then_body: settle_branch_body(f.then_body), else_body: nelse });
-}
-
-function match_arms_float_settleable(m: ast.StmtMatch): boolean {
-  if (m.arms.len() == 0) {
-    return false;
-  }
-  for a in 0..m.arms.len() {
-    let (av, a_ok) = settled_branch_value(m.arms[a].body);
-    if (!a_ok || !float_settleable(av)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function settle_match_arms(m: ast.StmtMatch): ast.Stmt {
-  let arms: ast.MatchArm[] = [];
-  for arm in m.arms {
-    arms = arms.append(ast.MatchArm { ...arm, body: settle_branch_body(arm.body) });
-  }
-  return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
-}
-
-function settle_float_value_branches(e: ast.Expr): ast.Expr {
-  match (e) {
-    ast.ExprCall(c) => {
-      if (!value_branches_float_settleable(e)) {
-        return e;
-      }
-      if let ast.ExprLambda(lm) = c.callee {
-        let nlam: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...lm, body: settle_value_body(lm) });
-        return ast.ExprCall(ast.ExprCall { callee: nlam, args: c.args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
-      }
-    },
-    _ => {}
-  }
-  return e;
-}
-
-function settle_value_body(lm: ast.ExprLambda): ast.Stmt[] {
-  if (lm.origin == ORIGIN_BLOCK) {
-    return settle_branch_body(lm.body);
-  }
-  match (lm.body[0]) {
-    ast.StmtIf(f) => {
-      return [settle_if_branches(f)];
-    },
-    ast.StmtMatch(m) => {
-      return [settle_match_arms(m)];
-    },
-    _ => {}
-  }
-  return lm.body;
-}
-
 function settle_to_type(e: ast.Expr, t: TypeRef): ast.Expr {
   if (t.array_depth > 0) {
     let inner = elem_type_ref(t);
@@ -16449,7 +16228,7 @@ function settle_to_type(e: ast.Expr, t: TypeRef): ast.Expr {
     }
   }
   if (is_float_type_name(t.base)) {
-    return settle_float_expr(e);
+    return literals.settle_float_expr(e);
   }
   return e;
 }

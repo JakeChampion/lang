@@ -3,14 +3,16 @@
 // to an `own` parameter.
 
 struct A { items: i32[], w: Writer }
+
 struct B { w: Writer }
-type V = A | B;
+
+enum V { A(A), B(B) }
 
 function pick(own a: A, h: B): Option[V] {
   if (a.items.len() == 0) {
-    return Some(h);
+    return Some(B(h));
   }
-  return Some(a);
+  return Some(A(a));
 }
 
 function size(own v: V): i32 {
