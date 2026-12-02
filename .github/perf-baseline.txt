@@ -39,29 +39,29 @@
 # only its OWN namespace, so an x86_64 entry is not a missing measurement on the
 # aarch64 runner.
 
-x86_64/array_append.text	1227
+x86_64/array_append.text	1304
 x86_64/array_append.ir	11205420
-x86_64/array_index.text	1231
+x86_64/array_index.text	1311
 x86_64/array_index.ir	10280978
-x86_64/array_scale_f64.text	1415
+x86_64/array_scale_f64.text	1493
 x86_64/array_scale_f64.ir	21309613
 x86_64/array_with.ir	31137597
-x86_64/array_with.text	1109
+x86_64/array_with.text	1189
 x86_64/ascii_scan.text	2177
 x86_64/ascii_scan.ir	42850812
-x86_64/byte_copy_append.text	1362
+x86_64/byte_copy_append.text	1439
 x86_64/byte_copy_append.ir	13442091
 x86_64/byte_copy_with.text	1465
 x86_64/byte_copy_with.ir	12841267
 x86_64/call_overhead.text	370
 x86_64/call_overhead.ir	7238001
-x86_64/closure_call.text	1065
+x86_64/closure_call.text	1145
 x86_64/closure_call.ir	41178167
 x86_64/deflate_decode.ir	26280225
 x86_64/deflate_decode.text	14851
 x86_64/deflate_encode.ir	39049495
 x86_64/deflate_encode.text	7539
-x86_64/enum_match.text	1036
+x86_64/enum_match.text	1111
 x86_64/enum_match.ir	29250077
 x86_64/http_hello.text	19293
 x86_64/http_hello.ir	21396352
@@ -80,7 +80,7 @@ x86_64/pmap_insert.ir	48660607
 x86_64/pvec_with.text	3440
 x86_64/pvec_with.ir	39803958
 x86_64/record_update.ir	31137597
-x86_64/record_update.text	1109
+x86_64/record_update.text	1189
 x86_64/sort_inplace.text	1737
 x86_64/sort_inplace.ir	32070857
 x86_64/sort_ints.text	2467
@@ -97,11 +97,11 @@ x86_64/string_rfind_byte.text	1944
 x86_64/string_rfind_byte.ir	43695768
 x86_64/string_scan.text	2431
 x86_64/string_scan.ir	50903521
-x86_64/string_slice.text	1043
+x86_64/string_slice.text	1119
 x86_64/string_slice.ir	22500112
 x86_64/struct_drop.text	2800
 x86_64/struct_drop.ir	175580244
-x86_64/tokenize.text	1270
+x86_64/tokenize.text	1346
 x86_64/tokenize.ir	30310112
 x86_64/utf8_ingest_unchecked.text	9383
 x86_64/utf8_ingest_unchecked.ir	1613664
@@ -118,13 +118,13 @@ x86_64/utf8_ingest_validated.ir	3106488
 # tolerance its x86_64 twin does, for the same per-process hash seed, which is
 # drawn per process rather than per ISA.
 
-aarch64/array_append.text	1457
+aarch64/array_append.text	1533
 aarch64/array_append.ir	14405937
-aarch64/array_index.text	1459
+aarch64/array_index.text	1535
 aarch64/array_index.ir	12321113
 aarch64/array_scale_f64.text	1670
 aarch64/array_scale_f64.ir	25339496
-aarch64/array_with.text	1333
+aarch64/array_with.text	1409
 aarch64/array_with.ir	21309961
 aarch64/ascii_scan.text	2446
 aarch64/ascii_scan.ir	39925138
@@ -134,13 +134,13 @@ aarch64/byte_copy_with.text	1706
 aarch64/byte_copy_with.ir	8158863
 aarch64/call_overhead.text	457
 aarch64/call_overhead.ir	7275522
-aarch64/closure_call.text	1297
+aarch64/closure_call.text	1373
 aarch64/closure_call.ir	38814191
 aarch64/deflate_decode.ir	25255825
 aarch64/deflate_decode.text	15470
 aarch64/deflate_encode.ir	38535352
 aarch64/deflate_encode.text	7882
-aarch64/enum_match.text	1256
+aarch64/enum_match.text	1332
 aarch64/enum_match.ir	17325110
 aarch64/http_hello.text	20207
 aarch64/http_hello.ir	22728522
@@ -158,7 +158,7 @@ aarch64/pmap_insert.text	4392
 aarch64/pmap_insert.ir	53484801
 aarch64/pvec_with.text	3685
 aarch64/pvec_with.ir	40695439
-aarch64/record_update.text	1333
+aarch64/record_update.text	1409
 aarch64/record_update.ir	21309961
 aarch64/sort_inplace.text	1894
 aarch64/sort_inplace.ir	31617116
@@ -176,11 +176,11 @@ aarch64/string_rfind_byte.text	2201
 aarch64/string_rfind_byte.ir	55668589
 aarch64/string_scan.text	2733
 aarch64/string_scan.ir	59382911
-aarch64/string_slice.text	1279
+aarch64/string_slice.text	1355
 aarch64/string_slice.ir	23340123
 aarch64/struct_drop.text	3088
 aarch64/struct_drop.ir	184980300
-aarch64/tokenize.text	1506
+aarch64/tokenize.text	1582
 aarch64/tokenize.ir	31310125
 aarch64/utf8_ingest_unchecked.text	9579
 aarch64/utf8_ingest_unchecked.ir	1644073

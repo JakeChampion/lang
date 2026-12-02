@@ -1,0 +1,65 @@
+// spec: RH-60
+// A destructured name, the payload of `?` and the result of a closure are
+// usable before the close of the handle that they borrow from. A destructured
+// name borrows only the element that it binds, so a name of plain data and a
+// name of another handle are usable after the close.
+function wrap(w: Writer): Result[Writer, IoError] {
+  return Ok(w);
+}
+
+function keep(dir: string): Result[i32, IoError] {
+  let w: Writer = open_writer(dir + "/a.txt")?;
+  let v: Writer = open_writer(dir + "/b.txt")?;
+  let (a, n, other) = (w, 1, v);
+  a.write("a")?;
+  let b = wrap(w)?;
+  b.write("b")?;
+  let f = () => w;
+  let g: Writer = f();
+  g.write("c")?;
+  let r: Result[i32, IoError] = Ok(4);
+  let k = r?;
+  w.close()?;
+  other.write("d")?;
+  v.close()?;
+  return Ok(n + k);
+}
+
+function main(): i32 {
+  match (temp_dir("fern-handle-holders")) {
+    Err(_) => {
+      print("temp_dir failed");
+      return 1;
+    },
+    Ok(dir) => {
+      match (keep(dir)) {
+        Ok(n) => {
+          print("total " + n.to_string());
+        },
+        Err(_) => {
+          print("keep failed");
+        }
+      }
+      match (read_file(dir + "/a.txt")) {
+        Ok(text) => {
+          print("a.txt " + text);
+        },
+        Err(_) => {
+          print("a.txt missing");
+        }
+      }
+      match (read_file(dir + "/b.txt")) {
+        Ok(text) => {
+          print("b.txt " + text);
+        },
+        Err(_) => {
+          print("b.txt missing");
+        }
+      }
+      let _ = remove_file(dir + "/a.txt");
+      let _ = remove_file(dir + "/b.txt");
+      let _ = remove_dir(dir);
+      return 0;
+    }
+  }
+}

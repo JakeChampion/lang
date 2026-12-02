@@ -1,9 +1,11 @@
 package checker
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -69,5 +71,11 @@ func TestSelfHostRegisteredIntrinsicsMatch(t *testing.T) {
 			native = append(native, name)
 		}
 	}
-	sameNames(t, "registered intrinsics", native, selfHostNameList(t, "REGISTERED_INTRINSICS"))
+	registered := map[string]bool{}
+	for _, name := range selfHostNameList(t, "REGISTERED_INTRINSICS") {
+		registered[name] = true
+	}
+	addLaneBuiltins(t, selfHostSection(t, "checker.fern", regexp.MustCompile(`(?s)function is_registered_intrinsic\(.*?\n\}`)), registered)
+	selfHost := slices.Sorted(maps.Keys(registered))
+	sameNames(t, "registered intrinsics", native, selfHost)
 }
