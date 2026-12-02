@@ -207,6 +207,27 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				compare(conflict, "cat-file -p :3:f")
 				compare(conflict, "rev-parse :k")
 			})
+			t.Run("superproject worktree", func(t *testing.T) {
+				outer := t.TempDir()
+				gitInit(t, oracle, outer, run)
+				inner := filepath.Join(outer, "modules", "nested")
+				if err := os.MkdirAll(inner, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				gitInit(t, oracle, inner, run)
+				const option = "--show-superproject-working-tree"
+				gitCompare(t, oracle, port, inner, "", "rev-parse", option)
+				head, stderr, code := oracle.run(t, repo, "", "rev-parse", "HEAD")
+				if code != 0 {
+					t.Fatal(stderr)
+				}
+				if _, stderr, code := oracle.run(t, outer, "", "update-index", "--add", "--cacheinfo", "160000,"+strings.TrimSpace(head)+",modules/nested"); code != 0 {
+					t.Fatal(stderr)
+				}
+				gitCompare(t, oracle, port, inner, "", "rev-parse", option, "--path-format=relative", option)
+				t.Setenv("GIT_CEILING_DIRECTORIES", outer)
+				gitCompare(t, oracle, port, inner, "", "rev-parse", option)
+			})
 			t.Run("relative alternate index from a subdirectory", func(t *testing.T) {
 				t.Setenv("GIT_INDEX_FILE", ".git/index")
 				sub := filepath.Join(repo, "sub")

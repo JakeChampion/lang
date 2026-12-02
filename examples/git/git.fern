@@ -1617,6 +1617,17 @@ function show_worktree_path(r: refs.Repo, option: string, format: string): i32 {
   let Ok(cwd) = canon.current_dir() else {
     return fatal("unable to read current working directory");
   };
+  if (option == "--show-superproject-working-tree") {
+    let parent = refs.superproject(if (refs.inside_path(cwd, top)) { top } else { cwd });
+    if (parent != "") {
+      if (format == "relative") {
+        put(relative_to(parent.bytes(), cwd).append(b'\n'));
+      } else {
+        put_line(parent);
+      }
+    }
+    return 0;
+  }
   if (option == "--show-toplevel") {
     if (top == "") {
       return fatal("this operation must be run in a work tree");
@@ -1832,7 +1843,7 @@ function rev_parse(argv: string[]): i32 {
           return fatal(shallow.error);
         }
         put_line(if (shallow.present) { "true" } else { "false" });
-      } else if (x == "--show-toplevel" || x == "--show-prefix" || x == "--show-cdup" || x == "--is-bare-repository" || x == "--is-inside-git-dir" || x == "--is-inside-work-tree") {
+      } else if (x == "--show-superproject-working-tree" || x == "--show-toplevel" || x == "--show-prefix" || x == "--show-cdup" || x == "--is-bare-repository" || x == "--is-inside-git-dir" || x == "--is-inside-work-tree") {
         let code = show_worktree_path(r, x, path_format);
         if (code != 0) {
           return code;
