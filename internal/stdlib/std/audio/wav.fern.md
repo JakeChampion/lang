@@ -2,10 +2,11 @@
 
 The decoder supports integer PCM at 8, 16, 24, and 32 bits, including WAVE_FORMAT_EXTENSIBLE PCM.
 Extensible integer PCM can use fewer valid bits than its container, with samples aligned to the most significant bit.
-Eight-bit WAVE containers are unsigned on disk. The API converts them to signed PCM.
+Eight-bit PCM WAVE containers are unsigned on disk. The API converts them to signed PCM.
 
 `inspect_linear` also accepts IEEE float at 32 or 64 bits, including its extensible subformat.
-Its linear index supports exact frame ranges and reusable integer or float output.
+A-law and mu-law WAVE store one G.711 code per channel per frame and decode to signed 16-bit PCM.
+The linear index supports exact frame ranges and reusable integer or float output.
 Float reads preserve finite values without clipping. Integer reads reject float input.
 
 `inspect` validates chunk bounds and format fields without sample allocation.
@@ -17,7 +18,7 @@ A program then reads the samples from the file a part at a time.
 `linear.create` makes an index for a part that holds only whole frames, at the offset 0.
 
 The encoder writes PCM WAVE with standard channel masks for multichannel audio.
-Custom channel masks return `Unsupported`. Compressed WAVE, RIFX, and RF64 return `Unsupported`.
+Custom channel masks return `Unsupported`. Other compressed WAVE formats, RIFX, and RF64 return `Unsupported`.
 
 ```fern
 <<*>>=
@@ -80,11 +81,12 @@ pub function format_prefix(input: [u8], size: i32): Result[linear.Format, pcm.Au
       }
     }
   }
-  if (kind != 1 && kind != 3) {
+  let companded = kind == 6 || kind == 7;
+  if (kind != 1 && kind != 3 && !companded) {
     return Err(pcm.Unsupported);
   }
   if (kind == 1 && bits != 8 && bits != 16 && bits != 24 && bits != 32
-    || kind == 3 && bits != 32 && bits != 64) {
+    || kind == 3 && bits != 32 && bits != 64 || companded && (bits != 8 || valid_bits != 8)) {
     return Err(pcm.Unsupported);
   }
   if (valid_bits < 1 || valid_bits > bits || kind == 3 && valid_bits != bits) {
@@ -97,8 +99,8 @@ pub function format_prefix(input: [u8], size: i32): Result[linear.Format, pcm.Au
     || byte_rate != rate * (align as u64)) {
     return Err(pcm.Header);
   }
-  let encoding = if (kind == 3) { linear.Float } else if (bits == 8) { linear.Unsigned } else { linear.Signed };
-  return Ok(linear.Format { sample_rate: rate as i32, channels: channels, bits: valid_bits, storage_bits: bits, little_endian: true, kind: encoding });
+  let encoding = match (kind) { 3 => linear.Float, 6 => linear.ALaw, 7 => linear.MuLaw, _ => if (bits == 8) { linear.Unsigned } else { linear.Signed } };
+  return Ok(linear.Format { sample_rate: rate as i32, channels: channels, bits: if (companded) { 16 } else { valid_bits }, storage_bits: bits, little_endian: true, kind: encoding });
 }
 
 pub function inspect_linear(input: [u8], limits: pcm.Limits): Result[linear.Index, pcm.AudioError] {

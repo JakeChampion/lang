@@ -1298,6 +1298,78 @@
       "float64_sha256": "b8f34d9fe7464c68e7a5d87cf114110481ef669c2b77a85de7bf0fd056010e88"
     },
     {
+      "name": "wav-pcm_alaw-1ch",
+      "container": "WAVE",
+      "channels": 1,
+      "bits": 16,
+      "rate": 48000,
+      "frames": 33,
+      "floating": false,
+      "encoded_sha256": "b5ccb6fc04cf7f91fae0451f2f41b1915bc6d1d6e98eb61ff3deb9eb9265abec",
+      "integer_sha256": "5e04dc066bbfc9bfb7a2370abe5182783f1a683c91106a32ca242ded877f46ef",
+      "float64_sha256": "f9f35cca225b19b0bfa1dd06681c8b590c4100db9863796924d7f7aa45d79709"
+    },
+    {
+      "name": "wav-pcm_alaw-2ch",
+      "container": "WAVE",
+      "channels": 2,
+      "bits": 16,
+      "rate": 96000,
+      "frames": 33,
+      "floating": false,
+      "encoded_sha256": "cb16d7283266eab8ad06b1afd4b68c71b2390709930c4e3f77512d3ded136ed6",
+      "integer_sha256": "0c322ac53cdc5c82108c78937ac81602cd986582c504f41b2b5d7460070d52dd",
+      "float64_sha256": "bec88eac14135c6dc1e514313befe0db3c67ab619453dafe76e2987413475c5f"
+    },
+    {
+      "name": "wav-pcm_alaw-6ch",
+      "container": "WAVE",
+      "channels": 6,
+      "bits": 16,
+      "rate": 48000,
+      "frames": 33,
+      "floating": false,
+      "encoded_sha256": "d21ee676291017e8b3f83c3a1d2782f339503632603d14d85f5c5ebcfdcd7d56",
+      "integer_sha256": "a32921038b5a8f2c886d8959979e4b8f9455f5e1b05a67f261549eed58eec13e",
+      "float64_sha256": "108482d3f823d8b669d822ba2541fb013feacd9323ee7b9f2bf98bc5c3859173"
+    },
+    {
+      "name": "wav-pcm_mulaw-1ch",
+      "container": "WAVE",
+      "channels": 1,
+      "bits": 16,
+      "rate": 48000,
+      "frames": 33,
+      "floating": false,
+      "encoded_sha256": "5a729622c8114c88c45f777ae09c3f94c3d349682c15808e75dc165a5d58a2b5",
+      "integer_sha256": "e81daebe40fbe6acc8631863c374a38dff36e15a139b5167399d8ba8373e542e",
+      "float64_sha256": "94418199105c1a07177b4c7dd58a4244e3a4a4bfb7f9721a4e87a5ead8a07680"
+    },
+    {
+      "name": "wav-pcm_mulaw-2ch",
+      "container": "WAVE",
+      "channels": 2,
+      "bits": 16,
+      "rate": 96000,
+      "frames": 33,
+      "floating": false,
+      "encoded_sha256": "8a1443bacf73b13110ed5fa73e98a5ed6d61494ad18e7186ab41f9cb62d5858e",
+      "integer_sha256": "1262885019284c26baef78ae0f4c1a014e4d3f9467b12be2feaa27dece77f608",
+      "float64_sha256": "9f33677472744fd92127324a09dd102f473a159018a04cda7b7f2d912d687e7b"
+    },
+    {
+      "name": "wav-pcm_mulaw-6ch",
+      "container": "WAVE",
+      "channels": 6,
+      "bits": 16,
+      "rate": 48000,
+      "frames": 33,
+      "floating": false,
+      "encoded_sha256": "97249cf384567aaff4c19c909429abe76065bc5e18cc1bb7f5f068455a2f73d4",
+      "integer_sha256": "095a5433e5f88586ce9d3ad9e9e2b61734c24ad2094a5a75c9be8b825ee82442",
+      "float64_sha256": "331eacc5a47021f9d9b695824a3c5301c0d9db7ac39c681282959e2da0fc19f8"
+    },
+    {
       "name": "aiff-1bit",
       "container": "AIFF/AIFC",
       "channels": 1,
