@@ -1095,6 +1095,7 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): Rc
       let tok_at = token_arg_slot(ops, i);
       let mv = if (s.ok) { -1 } else { carried_donor(ops, i) };
       let d = if (mv >= 0) { ops[mv].i32_imm } else { -1 };
+      let from = if (mv >= 0 || s.ok) { mv } else { tok_at };
       if (d >= 0) {
         if (flow.next.len() == 0) {
           flow = flow_graph(ops);
@@ -1124,7 +1125,7 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): Rc
         claims = claims.append(claim_of(ops, i, s.gate));
       } else {
         let why = s.why;
-        if (mv >= 0) {
+        if (from >= 0) {
           if (!have_preds) {
             if (flow.next.len() == 0) {
               flow = flow_graph(ops);
@@ -1132,7 +1133,7 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): Rc
             preds = preds_of(ops, flow);
             have_preds = true;
           }
-          let c = read_carried(ops, mv, flow, preds, sigs);
+          let c = read_carried(ops, from, flow, preds, sigs);
           if (c.ok) {
             let acc = r.problems;
             for p in carried_problems(fn_name, ops, i, c) {
@@ -1144,7 +1145,9 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): Rc
             }
             continue;
           }
-          why = c.why;
+          if (mv >= 0) {
+            why = c.why;
+          }
         }
         r = RcResult { ...r, skips: r.skips.append(why) };
       }

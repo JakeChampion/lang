@@ -1164,6 +1164,23 @@ function rc_carried_checks(): i32 {
   if (!rc_only_skip(carried(tee_other, []), "a path to the carried reuse has no uniqueness gate")) {
     return 163;
   }
+  let retain_field: ir.Op[] = [
+    ir.op_load_local(7), ir.op_const_i32(0), ir.op_bin("eq", 0, false), ir.op_if(0),
+    ir.op_load_local(2), ir.op_call_direct("__fern_rc_inc", 1), ir.op_drop(),
+    ir.op_end(),
+  ];
+  let direct_use: ir.Op[] = [ir.op_load_local(1), ir.op_const_i32(3), ir.op_call_direct("__fern_alloc_reuse", 2)];
+  let direct_tail = concat_ops(retain_field, direct_use);
+  if (!counts_kept(concat_ops(hold_gate(1), direct_tail)) || !counts_kept(concat_ops(keep_gate(1, 7), direct_tail))) {
+    return 165;
+  }
+  if (!counts_changed(concat_ops(concat_ops(keep_gate(1, 7), count_call(1, "__fern_rc_inc")), direct_tail))) {
+    return 166;
+  }
+  let fresh: ir.Op[] = [ir.op_call_direct("g", 0), ir.op_store_local(1)];
+  if (!rc_only_skip(concat_ops(fresh, direct_tail), "token select has no decline arm")) {
+    return 167;
+  }
   return 0;
 }
 
