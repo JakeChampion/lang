@@ -79,25 +79,20 @@ function help_text(): string {
   return out;
 }
 
-function base_patterns(): i32[] {
-  let out: i32[] = [];
-  let n = 0;
-  while (n < 16) {
-    let nib = n * 16 + n;
-    out = out.append(nib * 65536 + nib * 256 + nib);
-    n += 1;
-  }
-  out = out.append(0x249249);
-  out = out.append(0x492492);
-  out = out.append(0x6db6db);
-  out = out.append(0x924924);
-  out = out.append(0xb6db6d);
-  out = out.append(0xdb6db6);
-  return out;
+// Each group is used in full before taking a sample from the next one.
+function pattern_groups(): i32[][] {
+  return [
+    [-1, -1], [0, 0xfff], [0x555, 0xaaa], [-1],
+    [0x249, 0x492, 0x6db, 0x924, 0xb6d, 0xdb6],
+    [0x111, 0x222, 0x333, 0x444, 0x666, 0x777, 0x888, 0x999, 0xbbb, 0xccc, 0xddd, 0xeee], [-1],
+    [0x1000, 0x1249, 0x1492, 0x16db, 0x1924, 0x1b6d, 0x1db6, 0x1fff],
+    [0x1111, 0x1222, 0x1333, 0x1444, 0x1555, 0x1666, 0x1777, 0x1888, 0x1999, 0x1aaa, 0x1bbb, 0x1ccc, 0x1ddd, 0x1eee], [-1],
+  ];
 }
 
-function flip_first(p: i32): i32 {
-  return p ^ 0x800000;
+function pattern_bytes(code: i32): i32 {
+  let bits = code & 0xfff;
+  return bits << 12 | bits;
 }
 
 function random_pass(): i32 {
@@ -115,10 +110,14 @@ function pattern_name(p: i32): string {
   if (p == random_pass()) {
     return "random";
   }
+  let bits = pattern_bytes(p);
+  if ((p & 0x1000) != 0) {
+    bits = bits ^ 0x800000;
+  }
   let bs: u8[] = [];
   let shift = 20;
   while (shift >= 0) {
-    bs = bs.append(hex_digit(p / pow16(shift) % 16));
+    bs = bs.append(hex_digit(bits / pow16(shift) % 16));
     shift -= 4;
   }
   return unsafe { string_from_bytes_unchecked(bs) };
@@ -134,33 +133,55 @@ function pow16(shift: i32): i32 {
   return v;
 }
 
-function schedule(passes: i32, zero: boolean): i32[] {
-  let out: i32[] = [];
+function schedule(passes: i32, zero: boolean, rnd: Rand): i32[] {
   if (passes <= 3) {
     return all_random(passes, zero);
   }
-  if (passes > 0) {
-    out = out.append(random_pass());
-  }
-  let vocab = shuffled_vocab();
-  let middle = passes - 2;
-  let extra: i32 = -1;
-  if (passes >= 5) {
-    extra = middle / 2;
-  }
-  let i = 0;
-  let taken = 0;
-  while (i < middle) {
-    if (i == extra) {
-      out = out.append(random_pass());
+  let groups = pattern_groups();
+  let out: i32[] = [];
+  let left = passes;
+  let group_index = 0;
+  while (left > 0) {
+    let group = groups[group_index];
+    group_index = (group_index + 1) % groups.len();
+    if (group[0] == random_pass()) {
+      left -= if (left < group.len()) { left } else { group.len() };
+    } else if (left >= group.len()) {
+      for code in group {
+        out = out.append(code);
+      }
+      left -= group.len();
+    } else if (left < 2 || left * 3 < group.len()) {
+      break;
     } else {
-      out = out.append(vocab[taken % vocab.len()]);
-      taken += 1;
+      for i in 0..group.len() {
+        let remaining = group.len() - i;
+        if (left == remaining || choose(rnd, remaining) < left) {
+          out = out.append(group[i]);
+          left -= 1;
+          if (left == 0) {
+            break;
+          }
+        }
+      }
     }
-    i += 1;
   }
-  if (passes > 1) {
-    out = out.append(random_pass());
+  let top = out.len();
+  let intervals = (passes - top - 1) as i64;
+  let accumulator = intervals;
+  for i in 0..passes {
+    if (accumulator <= intervals) {
+      out = out.append(if (i < top) { out[i] } else { 0 });
+      out = out.with(i, random_pass());
+      top += 1;
+      accumulator += (passes - 1) as i64;
+    } else {
+      let pick = i + choose(rnd, top - i);
+      let old = out[i];
+      out = out.with(i, out[pick]);
+      out = out.with(pick, old);
+    }
+    accumulator -= intervals;
   }
   if (zero) {
     out = out.append(0);
@@ -181,31 +202,46 @@ function all_random(passes: i32, zero: boolean): i32[] {
   return out;
 }
 
-function shuffled_vocab(): i32[] {
-  let all: i32[] = [];
-  let bases = base_patterns();
-  let i = 0;
-  while (i < bases.len()) {
-    all = all.append(bases[i]);
-    all = all.append(flip_first(bases[i]));
-    i += 1;
-  }
-  let rnd = rand.bytes(all.len() * 2);
-  let k = all.len() - 1;
-  while (k > 0) {
-    let j: i32 = (rnd[k * 2] as i32 * 256 + rnd[k * 2 + 1] as i32) % (k + 1);
-    let tmp = all[k];
-    all = all.with(k, all[j]);
-    all = all.with(j, tmp);
-    k -= 1;
-  }
-  return all;
+struct Choice { value: u64, high: u64 }
+
+struct Rand { from_file: boolean, r: Reader, name: string, st: Cell[i64], block: usize, choice: Cell[Choice] }
+
+function empty_choice(): Cell[Choice] {
+  return cell_new(Choice { value: 0 as u64, high: 0 as u64 });
 }
 
-struct Rand { from_file: boolean, r: Reader, name: string, st: Cell[i64], block: usize }
+// Keep the unused quotient between draws, including across file operands.
+// File data and pattern choices consume bytes from the same reader.
+function choose(rnd: Rand, count: i32): i32 {
+  let state = rnd.choice.get();
+  let value = state.value;
+  let high = state.high;
+  let n = count as u64;
+  while (true) {
+    while (high < n - 1 as u64) {
+      let (bytes, full) = rand_block(rnd, 1);
+      if (!full) {
+        gnu.error(gnu.quote(rnd.name) + ": end of file");
+        exit(1);
+      }
+      value = value * (256 as u64) + bytes[0] as u64;
+      high = high * (256 as u64) + 255 as u64;
+    }
+    let excess = high - (n - 1 as u64);
+    let remainder = excess % n;
+    let pick = value % n;
+    if (value <= high - remainder) {
+      rnd.choice.set(Choice { value: value / n, high: excess / n });
+      return pick as i32;
+    }
+    value = pick;
+    high = remainder - 1 as u64;
+  }
+  return 0;
+}
 
 function rand_none(): Rand {
-  return Rand { from_file: false, r: stdin(), name: "", st: cell_new(rand.rng_seed_from_os()), block: buf_new(block_bytes(random_pass())) };
+  return Rand { choice: empty_choice(), from_file: false, r: stdin(), name: "", st: cell_new(rand.rng_seed_from_os()), block: buf_new(block_bytes(random_pass())) };
 }
 
 function rand_open(s: Settings): Option[Rand] {
@@ -214,7 +250,7 @@ function rand_open(s: Settings): Option[Rand] {
   }
   match (open_reader(s.source)) {
     Ok(r) => {
-      return Some(Rand { from_file: true, r: r, name: s.source, st: cell_new(0 as i64), block: 0 as usize });
+      return Some(Rand { choice: empty_choice(), from_file: true, r: r, name: s.source, st: cell_new(0 as i64), block: 0 as usize });
     },
     Err(e) => {
       gnu.error(s.source + ": " + gnu.io_error_text(e));
@@ -269,11 +305,10 @@ function copy_bytes(bytes: u8[], lo: i32, hi: i32): u8[] {
   return out;
 }
 
-function pattern_block(p: i32, n: i32): u8[] {
+function pattern_block(code: i32, n: i32): u8[] {
+  let p = pattern_bytes(code);
   let out: u8[] = [(p / 65536 % 256) as u8, (p / 256 % 256) as u8, (p % 256) as u8];
-  if (n <= 3) {
-    return copy_bytes(out, 0, n);
-  }
+
   let h = buf_new(6);
   while (out.len() < n) {
     let take = out.len();
@@ -285,6 +320,13 @@ function pattern_block(p: i32, n: i32): u8[] {
     out = buf_take_bytes(h);
   }
   buf_free(h);
+  if ((code & 0x1000) != 0) {
+    let offset = 0;
+    while (offset < n) {
+      out = out.with(offset, out[offset] ^ 128 as u8);
+      offset += 512;
+    }
+  }
   return out;
 }
 
@@ -292,8 +334,9 @@ function block_bytes(code: i32): i32 {
   if (code == random_pass()) {
     return 65536;
   }
-  let first = code / 65536 % 256;
-  if (first == code / 256 % 256 && first == code % 256) {
+  let bits = pattern_bytes(code);
+  let first = bits / 65536 % 256;
+  if (first == bits / 256 % 256 && first == bits % 256) {
     return 65536;
   }
   return 61440;
@@ -699,10 +742,10 @@ function write_sweep(w: Writer, path: string, len: i64, codes: i32[], announce: 
 }
 
 function write_passes(w: Writer, path: string, span: Lengths, s: Settings, rnd: Rand): (boolean, boolean) {
+  let codes = schedule(s.passes, s.zero, rnd);
   if (span.total <= 0 as i64) {
     return (true, false);
   }
-  let codes = schedule(s.passes, s.zero);
   if (span.first > 0 as i64) {
     match (write_sweep(w, path, span.first, codes, false, rnd)) {
       Some(f) => {

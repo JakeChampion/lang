@@ -81,6 +81,10 @@ func shredCases(t *testing.T) []invocation {
 		add("source-n"+n+"-zero", "--random-source=src", "-n", n, "-v", "-z", "f")
 		add("source-n"+n+"-exact", "--random-source=src", "-n", n, "-v", "-x", "f")
 	}
+	for _, n := range []string{"4", "5", "10", "25", "48", "55"} {
+		add("pattern-schedule-"+n, "--random-source=vsrc", "-n", n, "-v", "-x", "-s", "513", "f", "g")
+	}
+	add("pattern-source-exhausted", "--random-source=one", "-n", "10", "-v", "-x", "f")
 	add("source-default-passes", "--random-source=src", "-v", "f")
 	add("source-two-operands", "--random-source=src", "-n", "1", "-v", "f", "g")
 	add("source-nested", "--random-source=src", "-n", "1", "-v", "sub/deep")
