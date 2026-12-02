@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -196,11 +195,9 @@ func diffFormatCases(t *testing.T) []invocation {
 		c("one width twice", "-W", "10", "-W", "10", "-y", "a", "b"),
 		c("missing ifdef name", "a", "b", "-D"),
 	}
-	if runtime.GOOS == "linux" {
-		w("widths", "猫猫猫猫\néééé\na\u0301é\nabc\xff\na\u0378b\n猫\tZ\n")
-		for _, locale := range []string{"C", "C.UTF-8"} {
-			cases = append(cases, invocation{name: "side by side character widths " + locale, args: []string{"-ytW10", "widths", "widths"}, dir: dir, env: []string{"LC_ALL=" + locale}})
-		}
+	w("widths", "猫猫猫猫\néééé\na\u0301é\nabc\xff\na\u0378b\n猫\tZ\n")
+	for _, locale := range []string{"C", "C.UTF-8"} {
+		cases = append(cases, invocation{name: "side by side character widths " + locale, args: []string{"-ytW10", "widths", "widths"}, dir: dir, env: []string{"LC_ALL=" + locale}})
 	}
 	return cases
 }
@@ -231,6 +228,10 @@ func diffOptionCases(t *testing.T) []invocation {
 	w("tr4", "a \n")
 	w("f1", "int main(void)\n{\n  x0;\n  x1;\n  x2;\n  x3;\n  x4;\n  x5;\n  x6;\n  x7;\n}\n  static int foo_bar_baz_qux_quux_corge_grault_garply(int)   \n{\n  y0;\n  y1;\n  y2;\n  y3;\n  y4;\n  y5;\n  y6;\n  y7;\n}\n")
 	w("f2", "int main(void)\n{\n  x0;\n  x1;\n  x2;\n  CHANGED;\n  x4;\n  x5;\n  x6;\n  x7;\n}\n  static int foo_bar_baz_qux_quux_corge_grault_garply(int)   \n{\n  y0;\n  y1;\n  y2;\n  y3;\n  CHANGED2;\n  y5;\n  y6;\n  CHANGED3;\n}\n")
+	w("fn1", "x\n\xc3\xa9t\n1\n2\n3\n4\n5\n6\n7\n8\n")
+	w("fn2", "x\n\xc3\xa9t\n1\n2\n3\n4\n5\n6\n7\nZ\n")
+	w("pc1", "x\n\x01y\n\xc3\xa9\n")
+	w("pc2", "x\n\x7fz\n\x80w\n\xffv\nk\x1b\n\xc3\xa9\nA\fB\n\vC\nD\bE\nF\rG\n")
 	w("blank1", "a\n\nb\n  \nc\n")
 	w("blank2", "a\nb\n\t\nc\nd\n")
 	w("re1", "a\nbb\nc\n# x\n")
@@ -284,7 +285,21 @@ func diffOptionCases(t *testing.T) []invocation {
 	paged := func(name string, args ...string) invocation {
 		return invocation{name: name, args: args, dir: dir, mask: maskPrDate}
 	}
+	locale := func(name string, env []string, args ...string) invocation {
+		return invocation{name: name, args: args, dir: dir, env: env, mask: maskPrDate}
+	}
+	utf8 := []string{"LC_ALL=C.UTF-8"}
 	return []invocation{
+		locale("show c function, a wide character", utf8, "-u", "-p", "fn1", "fn2"),
+		locale("show function line, a wide character", utf8, "-u", "-F", "^.t", "fn1", "fn2"),
+		c("show function line, bytes", "-u", "-F", "^.t", "fn1", "fn2"),
+		locale("context time in a UTF-8 locale", utf8, "-c", "a", "b"),
+		locale("context time from LC_TIME", []string{"LC_ALL=", "LANG=C", "LC_TIME=C.UTF-8"}, "-c", "a", "b"),
+		locale("context time in the C LC_TIME", []string{"LC_ALL=", "LANG=C.UTF-8", "LC_TIME=C"}, "-c", "a", "b"),
+		locale("context time in a locale that does not load", []string{"LC_ALL=", "LANG=C.UTF-8", "LC_NUMERIC=xx_YY"}, "-c", "a", "b"),
+		locale("paginate side by side, characters it cannot print", utf8, "-l", "-y", "pc1", "pc2"),
+		paged("paginate side by side, bytes it cannot print", "-l", "-y", "pc1", "pc2"),
+		paged("paginate side by side, bytes it cannot print, left column", "-l", "-y", "--left-column", "-W", "30", "pc1", "pc2"),
 		c("show c function", "-p", "f1", "f2"),
 		c("show c function, unified", "-p", "-u", "f1", "f2"),
 		c("show c function, ed", "-p", "-e", "f1", "f2"),
