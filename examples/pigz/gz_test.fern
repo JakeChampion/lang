@@ -460,6 +460,44 @@ function test_decode(): test.TestOutcome {
   ]);
 }
 
+// Feed the end of a long name, an empty comment and the two CRC bytes
+// separately. The next offset is relative to the current read window.
+function test_header_windows(): test.TestOutcome {
+  let head: u8[] = [31, 139, 8, 26, 0, 0, 0, 0, 0, 3];
+  for _ in head.len()..gz.HEADER_NEED {
+    head = head.append(120);
+  }
+  let crc = crc32.new().update(head).update([121u8, 0u8, 0u8]).finish();
+  for save in [true, false] {
+    let reads = cell_new(0);
+    let stream = gz.feed_of((want: i32): Result[u8[], gz.Fail] => {
+      let at = reads.get();
+      reads.set(at + 1);
+      return Ok(match (at) { 0 => [121u8, 0u8], 1 => [0u8, crc as u8], 2 => [(crc >> 8u32) as u8, 42u8], _ => [] });
+    });
+    let Ok((f, h)) = gz.read_header(gz.Feed { ...stream, buf: head }, save, 0, 0i64) else {
+      return test.fail("header read");
+    };
+    if (h.method != 8 || f.start + h.next as i64 != gz.HEADER_NEED as i64 + 5i64 || f.buf[h.next] != 42u8 || reads.get() != 3) {
+      return test.fail("header extent or CRC");
+    }
+    if (save) {
+      let Some(name) = h.name else {
+        return test.fail("missing name");
+      };
+      let Some(comment) = h.comment else {
+        return test.fail("missing comment");
+      };
+      if (name.len() != gz.HEADER_NEED - 9 || name[0] != 120u8 || name[name.len() - 1] != 121u8 || comment.len() != 0) {
+        return test.fail("saved header fields");
+      }
+    } else if (h.name.is_some() || h.comment.is_some()) {
+      return test.fail("unsaved header fields");
+    }
+  }
+  return test.pass();
+}
+
 function test_trailer_reads(): test.TestOutcome {
   let data = [3u8, 4u8, 5u8, 6u8, 7u8, 8u8];
   for n in [0, 1, 3, 5, 8, 11] {
@@ -601,6 +639,7 @@ function main(): i32 {
   r = r.it("the block layouts give the bytes of pigz", test_layout);
   r = r.it("zopfli and level 11 give the bytes of pigz", test_zopfli);
   r = r.it("each format decodes, and corrupt data gets the message of pigz", test_decode);
+  r = r.it("gzip names, comments and header CRCs can cross read windows", test_header_windows);
   r = r.it("short reads preserve the unread trailer and absolute size", test_trailer_reads);
   r = r.it("the lines of a listing", test_list);
   r = r.it("a zip header gives its name and its time as pigz does", test_zip_header);
