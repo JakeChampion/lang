@@ -6,10 +6,8 @@ pub enum ConvertError { Shape, Limit, Cancelled }
 @derive(cmp.Debug, cmp.Eq)
 pub struct Samples { y: u8, cb: u8, cr: u8 }
 
-function channel(value: i64): u8 {
-  if (value <= 0) {
-    return 0;
-  }
+// Cb and Cr numerators range from 5,000 through 2,555,000 for byte RGB.
+function chroma_channel(value: i64): u8 {
   if (value >= 2550000) {
     return 255;
   }
@@ -22,9 +20,9 @@ pub function convert(r: u8, g: u8, b: u8): Samples {
   let green = g as i64;
   let blue = b as i64;
   return Samples {
-    y: channel(2990i64 * red + 5870i64 * green + 1140i64 * blue),
-    cb: channel(1280000i64 - 1687i64 * red - 3313i64 * green + 5000i64 * blue),
-    cr: channel(1280000i64 + 5000i64 * red - 4187i64 * green - 813i64 * blue),
+    y: ((2990i64 * red + 5870i64 * green + 1140i64 * blue + 5000i64) / 10000i64) as u8,
+    cb: chroma_channel(1280000i64 - 1687i64 * red - 3313i64 * green + 5000i64 * blue),
+    cr: chroma_channel(1280000i64 + 5000i64 * red - 4187i64 * green - 813i64 * blue),
   };
 }
 
