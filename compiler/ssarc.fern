@@ -2644,17 +2644,17 @@ function classified_death(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.
   r = emit(r, ir.op_const_i32(0));
   r = emit(r, ir.op_bin("ne", 0, false));
   r = emit(r, ir.op_if(0));
-  if (verdict.local < 0) {
+  let skip = either(k.freed[at], verdict.cleared);
+  if (verdict.local < 0 || !inline_rest(fields, skip, f)) {
     r = drop_rest(r, f, donor, fields, k.freed[at], scratch_start);
   } else {
-    let skip = either(k.freed[at], verdict.cleared);
     let left = walked_rest(fields, skip, f) > 0;
     r = emit(r, ir.op_load_local(verdict.local));
     r = emit(r, ir.op_const_i32(0));
     r = emit(r, ir.op_bin(if (left) { "ne" } else { "eq" }, 0, false));
     r = emit(r, ir.op_if(0));
     if (left) {
-      r = drop_rest(r, f, donor, fields, skip, scratch_start);
+      r = drop_fields_except(r, donor, fields, skip, scratch_start, f);
       r = emit(r, ir.op_else());
     }
     r = drop_rest(r, f, donor, fields, k.freed[at], scratch_start);
