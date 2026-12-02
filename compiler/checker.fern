@@ -28495,6 +28495,9 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         },
         _ => {}
       }
+      if (ow_nested_variant(c.callee, ctx)) {
+        return ru_parts(c.args, moved, ctx);
+      }
       return ow_walk_call(c, moved, ctx);
     },
     ast.ExprBinary(b) => {
@@ -28509,24 +28512,10 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       return ru_borrow(u.operand, moved, ctx);
     },
     ast.ExprArray(a) => {
-      let m = moved;
-      let d: util.Diag[] = [];
-      for element in a.elements {
-        let r = ru_expr(element, m, ctx);
-        m = r.moved;
-        d = util.append_diags(d, r.diags);
-      }
-      return OwnWalk { moved: m, diags: d };
+      return ru_parts(a.elements, moved, ctx);
     },
     ast.ExprTuple(t) => {
-      let m = moved;
-      let d: util.Diag[] = [];
-      for element in t.elements {
-        let r = ru_expr(element, m, ctx);
-        m = r.moved;
-        d = util.append_diags(d, r.diags);
-      }
-      return OwnWalk { moved: m, diags: d };
+      return ru_parts(t.elements, moved, ctx);
     },
     ast.ExprStructLit(s) => {
       let m = moved;
@@ -28552,6 +28541,18 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       return OwnWalk { moved: moved, diags: [] };
     }
   }
+}
+
+// The parts of a literal or of a variant construction move into the value.
+function ru_parts(parts: ast.Expr[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
+  let m = moved;
+  let d: util.Diag[] = [];
+  for part in parts {
+    let r = ru_expr(part, m, ctx);
+    m = r.moved;
+    d = util.append_diags(d, r.diags);
+  }
+  return OwnWalk { moved: m, diags: d };
 }
 
 function ow_value_block_walk(lm: ast.ExprLambda, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
