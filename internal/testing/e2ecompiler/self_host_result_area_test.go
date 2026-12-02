@@ -57,6 +57,29 @@ struct Table { names: string[], classes: i32[], argc: i32[], host: boolean[], po
   return (i, x, i * 2, i * 3, "t");
 }
 
+struct Step { kind: i32, a: i32, b: i32 }
+struct Cursor { i: i32, st: i32, fresh: boolean }
+
+// A flat array of records, and a record result part that the area takes with its count.
+@noinline function step(items: Step[], c: Cursor): (i32, i32, Cursor) {
+  let cur = c;
+  while (cur.i < items.len()) {
+    let it = items[cur.i];
+    if (it.kind == 0) {
+      return (it.a, 0, Cursor { i: cur.i + 1, st: 0, fresh: true });
+    }
+    let v = it.a;
+    if (!cur.fresh) {
+      v = cur.st + 1;
+    }
+    if (v >= it.b) {
+      return (v, 1, Cursor { i: cur.i + 1, st: 0, fresh: true });
+    }
+    return (v, 2, Cursor { i: cur.i, st: v, fresh: false });
+  }
+  return (-1, 3, cur);
+}
+
 @noinline function pops(): i32[] {
   let out: i32[] = [];
   for i in 0..50 {
@@ -100,6 +123,16 @@ function main(): i32 {
       t += 1i64;
     }
   }
+  let steps: Step[] = [];
+  for i in 0..20 {
+    steps = steps.append(Step { kind: i % 2, a: i, b: i + 3 });
+  }
+  let c = Cursor { i: 0, st: 0, fresh: true };
+  while (c.i < steps.len()) {
+    let (v, k, next) = step(steps, c);
+    t += (v * 4 + k) as i64;
+    c = next;
+  }
   let kt = table();
   for i in 0..40 {
     t += (kt.names[i].len() + kt.classes[i] + kt.argc[i] + kt.pops[i]) as i64;
@@ -112,7 +145,7 @@ function main(): i32 {
     t += k.n as i64 + k.name.len() as i64;
   }
   print(t.to_string() + " " + made.to_string());
-  if (t != 4085154i64) {
+  if (t != 4087424i64) {
     return 1;
   }
   if (made != 0i64) {
