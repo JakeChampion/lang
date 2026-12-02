@@ -1542,20 +1542,19 @@ pub function without_fern_ext(path: string): string {
 }
 
 pub function dep_name(import_path: string): string {
-  for i in 0..import_path.len() {
-    if (import_path[i] == b'/') {
-      return slice_unchecked(import_path, 0, i).to_owned();
-    }
+  let slash = index_of_byte(import_path, b'/', 0);
+  if (slash < 0) {
+    return import_path;
   }
-  return import_path;
+  return slice_unchecked(import_path, 0, slash).to_owned();
 }
 
 pub function dep_subpath(import_path: string): string {
-  let n = dep_name(import_path);
-  if (n.len() >= import_path.len()) {
+  let slash = index_of_byte(import_path, b'/', 0);
+  if (slash < 0) {
     return "";
   }
-  return slice_unchecked(import_path, n.len() + 1, import_path.len()).to_owned();
+  return slice_unchecked(import_path, slash + 1, import_path.len()).to_owned();
 }
 
 pub function import_qualifier(path: string): string {
