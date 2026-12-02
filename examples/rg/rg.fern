@@ -340,7 +340,7 @@ function tally(ctx: Ctx, t: Totals, out: search.Outcome, nanos: i64): Totals {
   let s = out.stats;
   let c = jsonl.Counts {
     matches: s.matches, lines: s.lines, printed: s.printed, searched: s.searched, searches: 1,
-    with_match: if (s.lines > 0) { 1 } else { 0 },
+    with_match: if (s.with_match) { 1 } else { 0 },
   };
   let json = if (ctx.p.json && s.printed > 0i64) { add(t.json, c) } else { t.json };
   return Totals { all: add(t.all, c), json: json, nanos: t.nanos + nanos };
