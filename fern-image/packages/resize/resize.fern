@@ -88,9 +88,23 @@ function channel(a: u8, b: u8, c: u8, d: u8, aa: f64, ba: f64, ca: f64, da: f64,
   return color.linear_to_srgb_byte(linear);
 }
 
+function valid_weight(weight: f64): boolean {
+  return weight >= 0.0 && weight <= 1.0;
+}
+
+function endpoint(weight: f64): boolean {
+  return weight == 0.0 || weight == 1.0;
+}
+
 pub function interpolate(a: pixels.Pixel, b: pixels.Pixel, c: pixels.Pixel, d: pixels.Pixel, fx: f64, fy: f64): Result[pixels.Pixel, pixels.ImageError] {
-  if (fx != fx || fy != fy || fx < 0.0 || fx > 1.0 || fy < 0.0 || fy > 1.0) {
+  if (!valid_weight(fx) || !valid_weight(fy)) {
     return Err(pixels.Bounds);
+  }
+  if (endpoint(fx) && endpoint(fy)) {
+    let top = if (fx == 0.0) { a } else { b };
+    let bottom = if (fx == 0.0) { c } else { d };
+    let corner = if (fy == 0.0) { top } else { bottom };
+    return Ok(if (corner.a == 0) { color.rgba(0, 0, 0, 0) } else { corner });
   }
   let aa = a.a as f64 / 255.0;
   let ba = b.a as f64 / 255.0;

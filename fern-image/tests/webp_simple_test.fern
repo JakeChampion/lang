@@ -180,6 +180,31 @@ function writer_roundtrip(): test.TestOutcome {
   return test.pass();
 }
 
+function writer_subtract_green(): test.TestOutcome {
+  let limits = pixels.default_limits();
+  let Ok(layout) = pixels.checked_layout(4, 1, 18, pixels.RGBA8, limits) else {
+    return test.fail("source layout");
+  };
+  // Four red values, but only two red-minus-green differences (70 and 205).
+  let data: u8[] = [72, 2, 5, 0, 63, 249, 252, 255, 207, 2, 5, 0, 198, 249, 252, 255, 77, 88];
+  let source = pixels.Image { layout: layout, data: data };
+  let Ok(file) = writer.encode_simple(source, 256, active) else {
+    return test.fail("subtract-green encode");
+  };
+  let Ok(decoded) = webp.decode_simple(file, file.len(), limits, active) else {
+    return test.fail("subtract-green decode");
+  };
+  for i in 0..16 {
+    if (decoded.data[i] != data[i]) {
+      return test.fail("RGBA or padding");
+    }
+  }
+  if let Err(_) = writer.encode_simple(source, file.len(), active) {
+    return test.fail("exact budget");
+  }
+  return test.assert_true(writer.encode_simple(source, file.len() - 1, active).is_err());
+}
+
 function indexed(): test.TestOutcome {
   // A 3x2 solid RGB image produced by libwebp's WebPEncodeLosslessRGBA.
   let solid: u8[] = [47, 2, 64, 0, 0, 7, 80, 134, 26, 212, 191, 255, 129, 136, 232, 127, 0];
@@ -237,6 +262,7 @@ function main(): i32 {
   r = r.it("single-chunk RIFF files and size limits", files);
   r = r.it("inverse subtract-green with modular channel sums", subtract_green);
   r = r.it("bounded simple RGB and RGBA writer", writer_roundtrip);
+  r = r.it("subtract-green writer preserves hidden colors and skips padding", writer_subtract_green);
   r = r.it("delta-coded palettes and packed rows", indexed);
   r = r.it("palette and subtract-green in both orders", transform_order);
   return r.finish();
