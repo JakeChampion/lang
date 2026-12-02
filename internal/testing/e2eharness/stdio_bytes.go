@@ -15,15 +15,9 @@ import (
 func WriteStdioByteFixture(t testing.TB) string {
 	t.Helper()
 	dir := t.TempDir()
-	lib, err := os.ReadFile(RepoPath("coreutils", "lib", "gnu.fern"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "gnu.fern"), lib, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	linkCoreutilsLib(t, dir)
 	source := `import "std/string";
-import "./gnu";
+import "./lib/gnu";
 function copy_bytes(data: u8[], lo: i32, hi: i32): u8[] {
   let h: usize = buf_new(hi - lo);
   buf_push_bytes_range(h, data, lo, hi);

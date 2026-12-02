@@ -308,6 +308,9 @@ function pattern_block(code: i32, n: i32): u8[] {
   let p = pattern_bytes(code);
   let out: u8[] = [(p / 65536 % 256) as u8, (p / 256 % 256) as u8, (p % 256) as u8];
 
+  if (n < 3) {
+    out = copy_bytes(out, 0, n);
+  }
   let h = buf_new(6);
   while (out.len() < n) {
     let take = out.len();

@@ -10,14 +10,8 @@ import (
 
 func WriteQuoteBytesFixture(t testing.TB) string {
 	t.Helper()
-	lib, err := os.ReadFile(RepoPath("coreutils", "lib", "gnu.fern"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "gnu.fern"), lib, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	linkCoreutilsLib(t, dir)
 	var want strings.Builder
 	want.WriteByte('\'')
 	for b := 0; b < 256; b++ {
@@ -48,7 +42,7 @@ func WriteQuoteBytesFixture(t testing.TB) string {
 		}
 	}
 	want.WriteByte('\'')
-	source := "import \"./gnu\";\nimport \"std/string\";\n" + fmt.Sprintf(`
+	source := "import \"./lib/gnu\";\nimport \"std/string\";\n" + fmt.Sprintf(`
 function main(): i32 {
   let input: u8[] = [];
   let i: i32 = 0;
@@ -70,4 +64,11 @@ function main(): i32 {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func linkCoreutilsLib(t testing.TB, dir string) {
+	t.Helper()
+	if err := os.Symlink(RepoPath("coreutils", "lib"), filepath.Join(dir, "lib")); err != nil {
+		t.Fatal(err)
+	}
 }
