@@ -239,7 +239,7 @@ function run_with(o: flags.Options, re: matcher.Matcher, text: string, src: sear
   if (e != "") {
     buf_push(h, e + "|");
   }
-  let out = buf_take(h);
+  let out = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
   buf_free(h);
   if (first.matched) {
     return out + "0";
@@ -516,6 +516,7 @@ function test_multiline(): test.TestOutcome {
 }
 
 function test_line_terminators(): test.TestOutcome {
+  let raw = unsafe { string_from_bytes_unchecked([255u8, 9u8, 120u8]) };
   let got = [
     run(["foo$", "a"], "one\r\ntwo foo\r\n"),
     run(["--crlf", "foo$", "a"], "one\r\ntwo foo\r\n"),
@@ -525,6 +526,9 @@ function test_line_terminators(): test.TestOutcome {
     run_from(["--null-data", "-c", "foo", "a"], "one\x00two foo\x00", TEXT_SOURCE),
     run(["--null-data", "--crlf", "-c", "foo", "a"], "two foo\r\n"),
     run(["--crlf", "--color", "always", "x?", "a"], "\n"),
+    run(["--crlf", "x", "a"], "x\r"),
+    run(["--column", "x", "a"], raw),
+    run(["-r", "!", "x", "a"], raw),
   ];
   return test.assert_eq_array(got, [
     "1",
@@ -535,6 +539,9 @@ function test_line_terminators(): test.TestOutcome {
     "1\x000",
     "1\r\n0",
     "\r\n0",
+    "x\r\r\n0",
+    "1:3:" + raw + "\n0",
+    unsafe { string_from_bytes_unchecked([255u8, 9u8, 33u8, 10u8, 48u8]) },
   ]);
 }
 

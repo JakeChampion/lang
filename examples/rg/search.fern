@@ -399,7 +399,7 @@ function marked_spans(p: Printer, re: matcher.Matcher, line: string): Marked {
     last = m.end;
   }
   buf_push_range(h, line, done, line.len());
-  let text = buf_take(h);
+  let text = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
   buf_free(h);
   return Marked { text: text, spans: spans };
 }
@@ -535,7 +535,7 @@ function shown(p: Printer, s: Scan, start: i32, end: i32): Shown {
 
 // The end of the line from `start` to `end` before the CR of --crlf.
 function cr_stop(p: Printer, text: string, start: i32, end: i32): i32 {
-  return if (p.eol == "\r\n" && end > start && text[end - 1] == 13u8) { end - 1 } else { end };
+  return if (p.eol == "\r\n" && end < text.len() && text[end] == 10u8 && end > start && text[end - 1] == 13u8) { end - 1 } else { end };
 }
 
 // Whether the printer writes each line as it is, after its fields.
@@ -550,13 +550,20 @@ function push_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
     jsonl.line(h, json_kind(sep), name, s.text, start, end, if (p.line_number) { Some(ln) } else { None }, json_matches(p, re, s, start, end, sep));
     return;
   }
-  let w = shown(p, s, start, end);
   if (as_is(p)) {
-    push_prefix(p, h, name, ln, -1, start, sep);
-    buf_push_range(h, s.text, w.start, w.end);
-    buf_push(h, w.eol);
+    if (p.show_name || p.line_number || p.byte_offset) {
+      push_prefix(p, h, name, ln, -1, start, sep);
+    }
+    if (end < s.text.len() && s.text[end] as i32 == s.term) {
+      buf_push_range(h, s.text, start, end + 1);
+    } else {
+      let w = shown(p, s, start, end);
+      buf_push_range(h, s.text, w.start, w.end);
+      buf_push(h, w.eol);
+    }
     return;
   }
+  let w = shown(p, s, start, end);
   let line = slice_unchecked(s.text, w.start, w.end);
   let matching = sep == ":" && !p.invert;
   if (matching && p.only_matching) {
@@ -1109,7 +1116,7 @@ function stops_match(s: Scan, g: Group, start: i32, end: i32): Group {
 // line starts a new group. Once the searcher knows that the file is
 // binary, the sink stops at the next line, and a selected line still
 // counts.
-function push_group(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, start: i32, ln: i32, g0: Group): Group {
+function push_group(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, start: i32, end: i32, ln: i32, g0: Group): Group {
   let first = ln - p.before;
   if (first <= g0.last) {
     first = g0.last + 1;
@@ -1126,7 +1133,10 @@ function push_group(p: Printer, re: matcher.Matcher, h: usize, name: string, s: 
       return g;
     }
   }
-  let end = line_end(s.text, start, s.text.len(), s.term);
+  // A binary scan can end before the physical line ends.
+  if (end == s.end && end < s.text.len()) {
+    end = line_end(s.text, start, s.text.len(), s.term);
+  }
   g = stops_match(s, g, start, end);
   if (g.stopped) {
     return g;
@@ -1192,7 +1202,7 @@ function step_line(p: Printer, re: matcher.Matcher, h: usize, name: string, s: S
     return push_over(p, re, h, name, s, start, end, ln, g);
   }
   if (yes) {
-    return push_group(p, re, h, name, s, start, ln, g);
+    return push_group(p, re, h, name, s, start, end, ln, g);
   }
   if (g.after_left > 0) {
     return push_after(p, re, h, name, s, start, end, ln, g);
@@ -1475,7 +1485,7 @@ function block_text(p: Printer, re: matcher.Matcher, s: Scan, lo: i32, hi: i32, 
     last = m.end;
   }
   buf_push_range(b, s.text, done, hi);
-  let text = buf_take(b);
+  let text = unsafe { string_from_bytes_unchecked(buf_take_bytes(b)) };
   buf_free(b);
   return Marked { text: text, spans: spans };
 }
