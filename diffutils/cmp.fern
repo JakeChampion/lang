@@ -512,23 +512,17 @@ function verbose_line(cfg: Cfg, run: Run, width: i32, a: u8, b: u8, at: u64): Ru
   return flush_line(run);
 }
 
-// The number of newlines in buf[lo..hi].
-function newlines(buf: u8[], lo: i32, hi: i32): u64 {
-  if (lo == 0 && hi == buf.len()) {
+// Count only the bytes before the reported difference or EOF.
+function newlines(own buf: u8[], end: i32): u64 {
+  if (end == buf.len()) {
     return __count_byte_bytes(buf, 10) as u64;
   }
-  let count = 0 as u64;
-  let at = __memchr_bytes(buf, 10, lo);
-  while (at >= 0 && at < hi) {
-    count += 1 as u64;
-    at = __memchr_bytes(buf, 10, at + 1);
-  }
-  return count;
+  return __count_byte_bytes(buf.truncate(end), 10) as u64;
 }
 
 // compare_span compares `n` bytes of the two buffers. It reports the first
 // difference, or with -l lists each one.
-function compare_span(cfg: Cfg, run: Run, width: i32, a: u8[], b: u8[], n: i32): Run {
+function compare_span(cfg: Cfg, run: Run, width: i32, own a: u8[], b: u8[], n: i32): Run {
   let done = 0;
   while (done < n) {
     let k = __mismatch_bytes(a, done, b, done, n - done);
@@ -541,7 +535,7 @@ function compare_span(cfg: Cfg, run: Run, width: i32, a: u8[], b: u8[], n: i32):
     run = Run { ...run, differ: true };
     if (!cfg.verbose) {
       if (!cfg.quiet && !cfg.null_output) {
-        let lines = run.lines + newlines(a, 0, off);
+        let lines = run.lines + newlines(a, off);
         run = report(cfg, run, ca, cb, run.at + off as u64 + 1 as u64, lines + 1 as u64);
       }
       return run;
@@ -549,11 +543,11 @@ function compare_span(cfg: Cfg, run: Run, width: i32, a: u8[], b: u8[], n: i32):
     run = verbose_line(cfg, run, width, ca, cb, run.at + off as u64 + 1 as u64);
     done = off + 1;
   }
+  let last = if (n > 0) { a[n - 1] } else { run.last };
   let lines = run.lines;
   if (!cfg.verbose && !cfg.quiet && !cfg.null_output) {
-    lines += newlines(a, 0, n);
+    lines += newlines(a, n);
   }
-  let last = if (n > 0) { a[n - 1] } else { run.last };
   return Run { ...run, at: run.at + n as u64, lines: lines, last: last };
 }
 
@@ -581,14 +575,16 @@ function compare(cfg: Cfg, inputs: Input[], width: i32, block_size: i32): i32 {
     let want = block_length(cfg.limit - run.at, block_size);
     let a = input_bytes(inputs[0], want);
     let b = input_bytes(inputs[1], want);
-    let n = if (a.len() < b.len()) { a.len() } else { b.len() };
+    let first_len = a.len();
+    let second_len = b.len();
+    let n = if (first_len < second_len) { first_len } else { second_len };
     run = compare_span(cfg, run, width, a, b, n);
     if (run.differ && !cfg.verbose) {
       status = EXIT_DIFFER;
       break;
     }
-    if (a.len() != b.len()) {
-      let shorter = if (a.len() < b.len()) { inputs[0] } else { inputs[1] };
+    if (first_len != second_len) {
+      let shorter = if (first_len < second_len) { inputs[0] } else { inputs[1] };
       status = at_eof(cfg, run, shorter.name);
       break;
     }
