@@ -30,22 +30,56 @@ function max_variants(): i32 {
   return 16;
 }
 
-pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean): Paired {
+pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean, modes: i32[][], split_fields: (ssasem.Func, i32[]) => ssasem.Func): Paired {
   let ix = Callees { ix: util.name_index(names), vd: valued(funcs, util.name_index(names), rewrite, unnamed, whole) };
   let pg = without_parked_areas(funcs, names, ix, pairable(funcs, ix, rewrite, unnamed));
   let paired = pg.ok;
+  // Rebuilding a call can expose the fields of a forwarded record. Determine
+  // the layout after splitting those projections, before rewriting callers.
   let areas: Option[Shape][] = [];
+  let bodies = funcs;
+  let pending = __alloc_bool(funcs.len());
+  let rebuilt = __alloc_bool(funcs.len());
+  let todo: i32[] = [];
   for i in 0..funcs.len() {
+    let layout: Option[Shape] = None;
     if (paired[i] && area_enum_at(funcs[i], pg.split[i])) {
-      areas = areas.append(Some(area_shape(funcs[i])));
-    } else {
-      areas = areas.append(None);
+      if (rewrite[i] && calls_paired(funcs[i], ix, paired)) {
+        pending = pending.with(i, true);
+        todo = todo.append(i);
+      } else {
+        layout = Some(area_shape(funcs[i]));
+      }
     }
+    areas = areas.append(layout);
+  }
+  while (todo.len() > 0) {
+    let next: i32[] = [];
+    for i in todo {
+      if (calls_paired(funcs[i], ix, pending)) {
+        next = next.append(i);
+      } else {
+        let f = split_fields(rebuild_calls(funcs[i], funcs, ix, pg, areas), modes[i]);
+        bodies = bodies.with(i, f);
+        areas = areas.with(i, Some(area_shape(f)));
+        pending = pending.with(i, false);
+        rebuilt = rebuilt.with(i, true);
+      }
+    }
+    // Mutually recursive calls and functions that depend on them retain
+    // their original layouts on both sides of every call.
+    if (next.len() == todo.len()) {
+      for i in next {
+        areas = areas.with(i, Some(area_shape(funcs[i])));
+      }
+      break;
+    }
+    todo = next;
   }
   let out: ssasem.Func[] = [];
   let changed: boolean[] = [];
   for i in 0..funcs.len() {
-    let f = funcs[i];
+    let f = bodies[i];
     let c = false;
     if (paired[i]) {
       if (pg.wide[i]) {
@@ -61,7 +95,7 @@ pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: boolea
       }
       c = true;
     }
-    if (rewrite[i] && calls_paired(f, ix, paired)) {
+    if (!rebuilt[i] && rewrite[i] && calls_paired(f, ix, paired)) {
       f = rebuild_calls(f, funcs, ix, pg, areas);
       c = true;
     }
@@ -1035,12 +1069,19 @@ function returned_payloads(f: ssasem.Func, name: string): i32[] {
   let defs = ssa.inst_defs(f.graph);
   let out: i32[] = [];
   for v in semscalarreturn.returned_values(f) {
-    let d = ssa.copy_source(defs, v);
-    if (d.kind_tag != ssasem.variant_new()) {
+    // A forwarded result can be the join of the rebuilt variant arms.
+    let sources = semscalarreturn.phi_sources(defs, v);
+    if (sources.len() == 0) {
       return [];
     }
-    if (d.str == name && d.args.len() == 1) {
-      out = out.append(d.args[0]);
+    for x in sources {
+      let d = ssa.copy_source(defs, x);
+      if (d.kind_tag != ssasem.variant_new()) {
+        return [];
+      }
+      if (d.str == name && d.args.len() == 1) {
+        out = out.append(d.args[0]);
+      }
     }
   }
   return out;
@@ -1953,7 +1994,7 @@ function param_read_apart(funcs: ssasem.Func[], ix: util.NameIndex, split: boole
   if (reads_apart(ins.kind_tag) && ins.args.len() == 1) {
     return true;
   }
-  if (ins.kind_tag == ssa.PHI) {
+  if (ins.kind_tag == ssa.PHI || ins.kind_tag == ssasem.tuple_new() && semscalarreturn.area_enum(f, f.result)) {
     // A record with a counted part stays whole: a loop can update its box in place.
     let t = f.params[ins.args[pos]];
     return semscalarreturn.option_payload(f, t).len() == 0 && !counts_a_part(semscalarreturn.param_parts(f, t)) && joined_apart(f, ins.result);
@@ -2017,10 +2058,10 @@ function joins_of(f: ssasem.Func, v: i32): Option[i32[]] {
 }
 
 // A result whose return carries each record of scalars as its fields. A
-// record in a payload of an enum result stays whole in the pair words.
+// record in a tuple payload can travel as fields when the enum uses an area.
 function returns_apart(f: ssasem.Func): boolean {
   if (semrecords.find_enum(f.enums, f.result) >= 0) {
-    return false;
+    return semscalarreturn.area_enum(f, f.result);
   }
   return semscalarreturn.eligible(f, f.result) || semscalarreturn.area_split_type(f, f.result) || semscalarreturn.area_eligible(f, f.result);
 }
