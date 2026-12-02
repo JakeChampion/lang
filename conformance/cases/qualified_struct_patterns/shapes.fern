@@ -32,10 +32,10 @@ pub function event_value(e: Event): i32 {
 
 pub struct OtherGroup { n: i32 }
 
-pub type EventUnion = Group | OtherGroup;
+pub enum EventUnion { Group(Group), OtherGroup(OtherGroup) }
 
 pub function union_event(): EventUnion {
-  return Group { n: 7 };
+  return EventUnion.Group(Group { n: 7 });
 }
 
 pub function union_event_value(e: EventUnion): i32 {

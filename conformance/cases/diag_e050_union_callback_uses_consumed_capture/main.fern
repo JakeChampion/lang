@@ -12,10 +12,10 @@ struct Lazy { run: () => i32 }
 
 struct Fixed { n: i32 }
 
-type Source = Lazy | Fixed;
+enum Source { Lazy(Lazy), Fixed(Fixed) }
 
 function factory(h: Handle): own Source {
-  return Lazy { run: (): i32 => h.read() };
+  return Lazy(Lazy { run: (): i32 => h.read() });
 }
 
 function read_closed(own h: Handle): i32 {
