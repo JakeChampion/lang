@@ -1571,11 +1571,11 @@ function out_file(own ps: Parser, f: string): (i32, Parser) {
   }
   let w = ps.writers[0];
   if (f == "/dev/stderr") {
-    w = Out { w: stderr(), h: buf_new(256), kind: OUT_STDERR, name: f, err: cell_new(None) };
+    w = Out { w: stderr(), h: buf_new(256), kind: OUT_STDERR, name: f, err: cell_new(None), ls: None };
   } else if (f != "/dev/stdout") {
     match (open_writer(f)) {
       Ok(fw) => {
-        w = Out { w: fw, h: buf_new(FILE_BLOCK), kind: OUT_FILE, name: f, err: cell_new(None) };
+        w = Out { w: fw, h: buf_new(FILE_BLOCK), kind: OUT_FILE, name: f, err: cell_new(None), ls: None };
       },
       Err(e) => {
         fail(q(f) + ": " + why(e));
@@ -3795,7 +3795,7 @@ function mode_string(m: u32): string {
 // An output of the run. Standard output keeps a large buffer, a file keeps
 // the buffer of stdio, and standard error has none. `err` keeps the first
 // error of a write.
-struct Out { w: Writer, h: usize, kind: i32, name: string, err: Cell[Option[IoError]] }
+struct Out { w: Writer, h: usize, kind: i32, name: string, err: Cell[Option[IoError]], ls: Option[Cell[gnu.Stdio]] }
 
 const OUT_STDOUT: i32 = 0;
 
@@ -3826,7 +3826,19 @@ function write_out(o: Out, n: i32): void {
 }
 
 function flush_stdout(outs: Out[]): void {
-  write_out(outs[0], buf_len(outs[0].h));
+  flush_stream(outs[0]);
+}
+
+function flush_stream(o: Out): void {
+  if let Some(stream) = o.ls {
+    let s = stream.get().fflush();
+    if let Some(e) = s.err {
+      o.err.set(Some(e));
+    }
+    stream.set(gnu.Stdio { ...s, err: None });
+  } else {
+    write_out(o, buf_len(o.h));
+  }
 }
 
 function settle(o: Out): void {
@@ -3842,14 +3854,50 @@ function settle(o: Out): void {
   }
 }
 
-function emit(r: Run, dest: i32, s: string): void {
-  let o = r.outs[dest];
-  buf_push(o.h, s);
-  settle(o);
+// Each list field is one stdio operation. A prior failed write remains
+// observable at exit but does not prevent subsequent operations from writing.
+const FORMAT_STAGE: i32 = -1;
+
+function list_field(outs: Out[], o: Out, stream: Cell[gnu.Stdio], text: string, stage: i32): void {
+  list_result(outs, o, stream, stream.get().fwrite(text), stage);
+}
+
+function list_result(outs: Out[], o: Out, stream: Cell[gnu.Stdio], s: gnu.Stdio, stage: i32): void {
+  if (o.kind == OUT_STDERR) {
+    s = s.fflush();
+  }
+  if let Some(e) = s.err {
+    o.err.set(Some(e));
+    stream.set(gnu.Stdio { ...s, err: None });
+    if (stage == FORMAT_STAGE) {
+      gnu.error(q(o.name) + ": " + why(e));
+    } else if (stage > 0) {
+      gnu.error("Failed to write output (at stage " + stage.to_string() + "): " + why(e));
+      let failed = outs[0].err.get().is_some();
+      flush_stdout(outs);
+      if let Some(err) = outs[0].err.get() {
+        gnu.error(if (failed) { "write error" } else { "write error: " + why(err) });
+      } else {
+        for other in outs {
+          if (other.kind != OUT_STDOUT) {
+            flush_stream(other);
+          }
+        }
+      }
+      exit(1);
+    }
+  } else {
+    stream.set(s);
+  }
 }
 
 function emit_line(r: Run, dest: i32, s: string, end: i32): void {
   let o = r.outs[dest];
+  if let Some(stream) = o.ls {
+    list_field(r.outs, o, stream, s, 0);
+    list_field(r.outs, o, stream, if (end == 0) { "\x00" } else { "\n" }, 0);
+    return;
+  }
   buf_push(o.h, s);
   buf_push_byte(o.h, end);
   settle(o);
@@ -3916,7 +3964,7 @@ function dev_minor(rdev: i64): i64 {
 // The owner and the group of -ls. A name pads to the width of its column;
 // an id that has no name pads to 8. GNU widens the columns after an id, the
 // owner's to one more than the id, and the group's to the id.
-function ls_owner(own r0: Run, st: FileStat): (string, Run) {
+function ls_owner(own r0: Run, st: FileStat): (string, string, Run) {
   let (u, r) = user_name(r0, st.uid);
   let (g, r2) = group_name(r, st.gid);
   let uw = r2.user_width;
@@ -3940,44 +3988,91 @@ function ls_owner(own r0: Run, st: FileStat): (string, Run) {
   } else {
     gs = left(g, gw) + " ";
   }
-  return (us + gs, Run { ...r2, user_width: uw, group_width: gw });
+  return (us, gs, Run { ...r2, user_width: uw, group_width: gw });
 }
 
-function ls_line(p: Prog, own r0: Run): (string, Run) {
+function ls_line(p: Prog, own r0: Run, dest: i32, stream: Cell[gnu.Stdio]): Run {
   let r = with_stat(p, r0);
   let st = r.e.st;
-  let (owner, r3) = ls_owner(r, st);
+  let (user, group, r3) = ls_owner(r, st);
+  let o = r3.outs[dest];
   let kind = st.mode & S_IFMT;
-  let size = st.size.to_string();
-  if (kind == S_IFCHR || kind == S_IFBLK) {
-    size = right(dev_major(st.rdev).to_string(), 3) + ", " + right(dev_minor(st.rdev).to_string(), 3);
-  }
   let k = (st.blocks * 512i64 + 1023i64) / 1024i64;
   let recent = st.mtime >= p.o.now - 15778476i64 && st.mtime <= p.o.now;
   let datefmt = if (recent) { "%b %e %H:%M" } else { "%b %e  %Y" };
-  let line = right(st.ino.to_string(), 9) + " " + right(k.to_string(), 6) + " " + mode_string(st.mode) + " " + right((st.nlink as i64).to_string(), 3) + " " + owner + right(size, 8) + " " + timefmt.strftime(datefmt, p.zone, st.mtime, 0i64) + " " + ls_quote(r3.e.path);
-  if (kind == S_IFLNK) {
-    line = line + " -> " + ls_quote(link_target(r3.e.path));
+  let ino = right(st.ino.to_string(), 9);
+  let blocks = right(k.to_string(), 6);
+  let mode = mode_string(st.mode) + " ";
+  let links = right((st.nlink as i64).to_string(), 3);
+  let device = kind == S_IFCHR || kind == S_IFBLK;
+  let size = if (device) { right(dev_major(st.rdev).to_string(), 3) + ", " + right(dev_minor(st.rdev).to_string(), 3) } else { right(st.size.to_string(), 8) };
+  let date = timefmt.strftime(datefmt, p.zone, st.mtime, 0i64) + " ";
+  let path = ls_quote(r3.e.path);
+  let target = if (kind == S_IFLNK) { ls_quote(link_target(r3.e.path)) } else { "" };
+  let tail = if (kind == S_IFLNK) { " -> " + target + "\n" } else { "\n" };
+  let line = ino + " " + blocks + " " + mode + links + " " + user + group + size + " " + date + path + tail;
+  // A complete line that fits in the stream buffer cannot trigger a write.
+  // Only a boundary or an unbuffered stream needs the individual GNU stages.
+  let pending = stream.get();
+  if (o.kind != OUT_STDERR && line.len() < pending.cap - pending.buf.len()) {
+    stream.set(pending.fwrite(line));
+    return r3;
   }
-  return (line + "\n", r3);
+  list_field(r3.outs, o, stream, ino, 100);
+  list_field(r3.outs, o, stream, " ", 150);
+  list_field(r3.outs, o, stream, blocks, 200);
+  list_field(r3.outs, o, stream, " ", 250);
+  list_field(r3.outs, o, stream, mode, 275);
+  list_field(r3.outs, o, stream, links, 300);
+  list_field(r3.outs, o, stream, " ", 0);
+  list_field(r3.outs, o, stream, user, 400);
+  list_field(r3.outs, o, stream, group, 500);
+  if (device) {
+    list_field(r3.outs, o, stream, right(dev_major(st.rdev).to_string(), 3), 600);
+    list_field(r3.outs, o, stream, ", ", 625);
+    list_field(r3.outs, o, stream, right(dev_minor(st.rdev).to_string(), 3), 650);
+  } else {
+    list_field(r3.outs, o, stream, size, 800);
+  }
+  list_field(r3.outs, o, stream, " ", 850);
+  list_field(r3.outs, o, stream, date, 900);
+  list_field(r3.outs, o, stream, path, 1200);
+  if (kind == S_IFLNK) {
+    list_field(r3.outs, o, stream, " -> ", 1300);
+    list_field(r3.outs, o, stream, target, 1350);
+  }
+  list_field(r3.outs, o, stream, "\n", 1400);
+  return r3;
 }
 
 function run_format(p: Prog, own r0: Run, f: Fmt, dest: i32): Run {
   let r = r0;
-  let h = r.outs[dest].h;
+  let o = r.outs[dest];
+  let h = o.h;
   for piece in f.pieces {
     if (piece.dir == 0) {
-      buf_push_bytes_range(h, piece.text, 0, piece.text.len());
+      if let Some(stream) = o.ls {
+        list_result(r.outs, o, stream, stream.get().fwrite_bytes(piece.text), FORMAT_STAGE);
+      } else {
+        buf_push_bytes_range(h, piece.text, 0, piece.text.len());
+      }
       continue;
     }
     if (piece.dir == STOP_DIR) {
+      if let Some(stream) = o.ls {
+        list_result(r.outs, o, stream, stream.get().fflush(), FORMAT_STAGE);
+      }
       break;
     }
     let (s, r2) = directive(p, r, piece);
     r = r2;
-    buf_push(h, s);
+    if let Some(stream) = o.ls {
+      list_field(r.outs, o, stream, s, FORMAT_STAGE);
+    } else {
+      buf_push(h, s);
+    }
   }
-  settle(r.outs[dest]);
+  settle(o);
   return r;
 }
 
@@ -4423,9 +4518,12 @@ function eval_action(p: Prog, n: Node, own r: Run): Run {
     return set_ok(r3, true);
   }
   if (k == A_LS) {
-    let (line, r4) = ls_line(p, r);
-    emit(r4, out_dest(p, n.b), line);
-    return set_ok(r4, true);
+    let dest = out_dest(p, n.b);
+    if let Some(stream) = r.outs[dest].ls {
+      return set_ok(ls_line(p, r, dest, stream), true);
+    }
+    fail("missing listing stream");
+    return r;
   }
   if (k == A_PRUNE) {
     if (p.o.depth_first) {
@@ -5278,7 +5376,7 @@ function main(): i32 {
     paths = paths.append(argv[i]);
     i += 1;
   }
-  let stdout_out = Out { w: stdout(), h: buf_new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None) };
+  let stdout_out = Out { w: stdout(), h: buf_new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None), ls: None };
   let ps = Parser { start_paths: paths, argv: argv, i: i, o: o2, nodes: [], toks: [], globs: [], rxs: [], fmts: [], outs: [OutSpec { name: "" }], execs: [], has_action: false, first_test: "", last_arg: "", last_pred: "", names: false, writers: [stdout_out] };
   while (ps.i < ps.argv.len()) {
     ps = parse_one(ps);
@@ -5290,6 +5388,20 @@ function main(): i32 {
   let outs = ps.outs;
   let execs = ps.execs;
   let writers = ps.writers;
+  for node in ps.nodes {
+    if (node.kind == A_LS) {
+      let index = if (writers[node.b].kind == OUT_STDOUT) { 0 } else { node.b };
+      let o = writers[index];
+      if (o.ls.is_none()) {
+        writers = writers.with(index, Out { ...o, ls: Some(cell_new(gnu.stdio_for(o.w))) });
+      }
+    }
+  }
+  for j in 1..writers.len() {
+    if (writers[j].kind == OUT_STDOUT) {
+      writers = writers.with(j, Out { ...writers[j], ls: writers[0].ls });
+    }
+  }
   let needs_names = ps.names;
   let (root0, nodes0) = build_tree(ps);
   let (preds, root) = optimise(nodes0, root0, opts, execs);
@@ -5353,7 +5465,7 @@ function finish(r: Run, cleanup: boolean): i32 {
   let k = 1;
   while (k < r.outs.len()) {
     let o = r.outs[k];
-    write_out(o, buf_len(o.h));
+    flush_stream(o);
     if (o.kind == OUT_FILE && cleanup) {
       if let Some(e) = o.err.get() {
         gnu.error(q(o.name) + ": " + why(e));
@@ -5366,7 +5478,7 @@ function finish(r: Run, cleanup: boolean): i32 {
     k += 1;
   }
   let so = r.outs[0];
-  write_out(so, buf_len(so.h));
+  flush_stream(so);
   buf_free(so.h);
   if let Some(e2) = so.err.get() {
     if (!cleanup) {
