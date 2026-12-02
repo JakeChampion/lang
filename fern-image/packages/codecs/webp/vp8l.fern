@@ -153,6 +153,24 @@ pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => 
     return Err(Trailing);
   }
   let data = __alloc_u8(layout.bytes);
+  if (codes.stride == 0 && palette.len() == 0) {
+    let green = codes.green.low;
+    let delta: u8 = if (subtract_green) { green } else { 0 };
+    let red = add_channel(codes.red.low, delta);
+    let blue = add_channel(codes.blue.low, delta);
+    let alpha = codes.alpha.low;
+    for y in 0..height {
+      if (cancelled()) {
+        return Err(Cancelled);
+      }
+      let row = y * layout.stride;
+      for x in 0..width {
+        let i = row + x * 4;
+        data = data.with(i, red).with(i + 1, green).with(i + 2, blue).with(i + 3, alpha);
+      }
+    }
+    return Ok(pixels.Image { layout: layout, data: data });
+  }
   let at = codes.start;
   for y in 0..height {
     if (cancelled()) {
