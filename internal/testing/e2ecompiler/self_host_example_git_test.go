@@ -323,6 +323,8 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				{"", []string{"cat-file", "-e", "HEAD"}},
 				{"", []string{"cat-file", "-e", zero}},
 				{"HEAD:a.txt  \tinput label\nmissing trailing\n", []string{"cat-file", "--batch-check=%(objectmode)|%(objectname)|%(rest)"}},
+				{"HEAD\n", []string{"cat-file", "--batch", "--batch"}},
+				{"", []string{"cat-file", "--batch-command=%(bad)", "--buffer", "--batch-check"}},
 				{"HEAD\nmissing\nHEAD\n", []string{"cat-file", "--batch", "--buffer"}},
 				{"HEAD\x00missing\x00HEAD\x00", []string{"cat-file", "--batch-check", "-Z", "--buffer"}},
 				{"HEAD\nmissing\n", []string{"cat-file", "--no-buffer", "--batch"}},

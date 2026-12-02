@@ -812,7 +812,11 @@ function cat_file(argv: string[]): i32 {
     for arg in args {
       let eq = arg.index_of("=").unwrap_or(arg.len());
       let opt = objects.part(arg, 0, eq);
-      if ((opt == "--batch" || opt == "--batch-check" || opt == "--batch-command") && mode.len() == 0) {
+      if (opt == "--batch" || opt == "--batch-check" || opt == "--batch-command") {
+        if (mode.len() != 0) {
+          eprint("error: only one batch option may be specified");
+          return 129;
+        }
         mode = opt;
         if (eq < arg.len()) {
           template = objects.part(arg, eq + 1, arg.len());
