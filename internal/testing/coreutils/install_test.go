@@ -334,6 +334,20 @@ func installCases(t *testing.T) []invocation {
 		out = append(out, invocation{name: c.name, args: c.args, seedTree: installTargets})
 	}
 
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"repeat-source", []string{"a", "a", "dir"}},
+		{"repeat-source-backup", []string{"-b", "a", "a", "dir"}},
+		{"repeat-source-compare", []string{"-C", "a", "a", "dir"}},
+		{"just-created", []string{"-v", "a", "x/a", "dir"}},
+		{"just-created-numbered-backup", []string{"--backup=numbered", "a", "x/a", "dir"}},
+		{"just-created-target-directory", []string{"-t", "dir", "a", "x/a"}},
+	} {
+		out = append(out, invocation{name: c.name, args: c.args, seedTree: seedRepeats, merged: true})
+	}
+
 	return out
 }
 

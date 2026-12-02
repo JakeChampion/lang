@@ -141,10 +141,55 @@ pub function cfg_new(): Cfg {
   return Cfg { attrs: attrs_none(), recursive: false, deref: deref_cmdline(), hard_link: false, sym_link: false, force: false, ask: ask_yes(), update: update_all(), backups: false, control: gnu.backup_existing(), suffix: "~", verbose: false, debug: false, one_fs: false, attributes_only: false, copy_contents: false, remove_destination: false, sparse: sparse_auto(), reflink: reflink_auto(), verbose_style: vstyle_copy(), announced_backup: "", forced_mode: 0 - 1 };
 }
 
-pub struct State { out: io_buffered.BufWriter, status: i32, link_dev: i64[], link_ino: i64[], link_dest: string[], root_dev: i64, made_dev: i64[], made_ino: i64[], top_src: string, top_dest: string, aborted: boolean, unclonable: i64[] }
+// sources, dirs and created hold the operands of one run.
+pub struct State { out: io_buffered.BufWriter, status: i32, link_dev: i64[], link_ino: i64[], link_dest: string[], root_dev: i64, made_dev: i64[], made_ino: i64[], top_src: string, top_dest: string, aborted: boolean, unclonable: i64[], sources: Entries, dirs: Entries, created: Entries }
 
 pub function state_new(o: io_buffered.BufWriter): State {
-  return State { out: o, status: 0, link_dev: [], link_ino: [], link_dest: [], root_dev: 0 - 1, made_dev: [], made_ino: [], top_src: "", top_dest: "", aborted: false, unclonable: [] };
+  return State { out: o, status: 0, link_dev: [], link_ino: [], link_dest: [], root_dev: 0 - 1, made_dev: [], made_ino: [], top_src: "", top_dest: "", aborted: false, unclonable: [], sources: entries_new(), dirs: entries_new(), created: entries_new() };
+}
+
+// An entry is an inode and a name of it.
+pub struct Entries { dev: i64[], ino: i64[], name: string[] }
+
+pub function entries_new(): Entries {
+  return Entries { dev: [], ino: [], name: [] };
+}
+
+pub function entries_add(e: Entries, dev: i64, ino: i64, name: string): Entries {
+  return Entries { dev: e.dev.append(dev), ino: e.ino.append(ino), name: e.name.append(name) };
+}
+
+pub function entries_hold(e: Entries, dev: i64, ino: i64, name: string): boolean {
+  let i = 0;
+  while (i < e.dev.len()) {
+    if (e.ino[i] == ino && e.dev[i] == dev && same_entry(e.name[i], name)) {
+      return true;
+    }
+    i += 1;
+  }
+  return false;
+}
+
+// Two names are one directory entry when their last components are equal and their directories are one directory.
+pub function same_entry(a: string, b: string): boolean {
+  if (gnu.base_name(a) != gnu.base_name(b)) {
+    return false;
+  }
+  let ad = stat_of(gnu.dir_name(a));
+  let bd = stat_of(gnu.dir_name(b));
+  return ad.ok && bd.ok && ad.dev == bd.dev && ad.ino == bd.ino;
+}
+
+// A numbered backup keeps the file that a run made, so then the run can replace it.
+pub function just_created(created: Entries, backups: boolean, control: i32, dev: i64, ino: i64, dest: string): boolean {
+  if (backups && control == gnu.backup_numbered()) {
+    return false;
+  }
+  return entries_hold(created, dev, ino, dest);
+}
+
+pub function just_created_text(dest: string, src: string): string {
+  return "will not overwrite just-created " + gnu.quotea(dest) + " with " + gnu.quotea(src);
 }
 
 function fail(s: State, msg: string): State {
@@ -269,7 +314,7 @@ function newer(src: Info, dst: Info): boolean {
 
 pub struct Replace { verdict: i32, backup: string, out: io_buffered.BufWriter, status: i32 }
 
-function decide(cfg: Cfg, s: State, src: Info, dst: Info, dest: string): Replace {
+function decide(cfg: Cfg, s: State, src_path: string, src: Info, dst: Info, dest: string): Replace {
   let w = s.out;
   if (update_skips(cfg.update)) {
     if (cfg.update == update_none_fail()) {
@@ -288,6 +333,10 @@ function decide(cfg: Cfg, s: State, src: Info, dst: Info, dest: string): Replace
     if (!gnu.prompt("overwrite " + gnu.quotea(dest) + "? ")) {
       return Replace { verdict: stop(), backup: "", out: w, status: 1 };
     }
+  }
+  if (just_created(s.created, cfg.backups, cfg.control, dst.dev, dst.ino, dest)) {
+    w = gnu.error_out(w, just_created_text(dest, src_path));
+    return Replace { verdict: stop(), backup: "", out: w, status: 1 };
   }
   if (cfg.backups) {
     let name = match (gnu.move_to_backup(dest, dest, cfg.control, cfg.suffix)) {
@@ -1027,6 +1076,12 @@ pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: b
   if (!src.ok) {
     return fail(st, "cannot stat " + gnu.quotea(src_path) + ": " + src.err);
   }
+  if (top) {
+    if (!src.is_dir && !cfg.backups && entries_hold(st.sources, src.dev, src.ino, src_path)) {
+      return State { ...st, out: gnu.error_out(st.out, "warning: source file " + gnu.quotea(src_path) + " specified more than once") };
+    }
+    st = State { ...st, sources: entries_add(st.sources, src.dev, src.ino, src_path) };
+  }
   if (top && cfg.one_fs) {
     st = State { ...st, root_dev: src.dev };
   } else if (cfg.one_fs && src.dev != st.root_dev) {
@@ -1051,6 +1106,12 @@ pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: b
       st = fail(st, "cannot copy a directory, " + gnu.quotea(st.top_src) + ", into itself, " + gnu.quotea(st.top_dest));
       return State { ...st, aborted: true };
     }
+    if (top) {
+      if (entries_hold(st.dirs, src.dev, src.ino, dest)) {
+        return State { ...st, out: gnu.error_out(st.out, "warning: source directory " + gnu.quotea(src_path) + " specified more than once") };
+      }
+      st = State { ...st, dirs: entries_add(st.dirs, src.dev, src.ino, dest) };
+    }
     return copy_dir(cfg, st, src_path, dest, src, existed, top);
   }
   if (existed && dst.is_dir) {
@@ -1058,7 +1119,7 @@ pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: b
   }
   let backup = "";
   if (existed) {
-    let r = decide(cfg, st, src, dst, dest);
+    let r = decide(cfg, st, src_path, src, dst, dest);
     st = State { ...st, out: r.out };
     if (r.verdict == skip()) {
       if (r.status != 0) {
@@ -1084,6 +1145,20 @@ pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: b
   if (follower.len() == 0 || cfg.verbose_style != vstyle_move()) {
     st = verbose_line(cfg, st, src_path, dest, backup);
   }
+  let prior = st.status;
+  let placed = place(cfg, State { ...st, status: 0 }, src_path, dest, src, existed, follower);
+  if (top && placed.status == 0) {
+    let di = lstat_of(dest);
+    placed = State { ...placed, created: entries_add(placed.created, di.dev, di.ino, dest) };
+  }
+  if (prior != 0) {
+    return State { ...placed, status: prior };
+  }
+  return placed;
+}
+
+function place(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: boolean, follower: string): State {
+  let st = s;
   if (cfg.sym_link) {
     return make_symlink(st, src_path, dest, existed);
   }
