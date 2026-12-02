@@ -13988,7 +13988,7 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
       return tuple_literal_settles(e, wt.elements, s);
     },
     typeinfo.TypeUnion(_) => {
-      return ctor_boxes_into(e, want, s) || ctor_payload_settles(e, want, s) || member_lit_settles(e, want, s);
+      return ctor_boxes_into(e, want, s) || ctor_payload_settles(e, want, s);
     },
     typeinfo.TypeStruct(ws) => {
       return struct_lit_settles(e, ws, s);
@@ -14283,15 +14283,6 @@ function builtin_payload_index(variant: string, want: typeinfo.Type): i32 {
     }
   }
   return -1;
-}
-
-function member_lit_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
-  if let ast.ExprStructLit(sl) = e {
-    if let typeinfo.TypeStruct(ds) = member_dest(sl.type_name, want, s) {
-      return struct_lit_settles(e, ds, s);
-    }
-  }
-  return false;
 }
 
 function struct_lit_settles(e: ast.Expr, want: typeinfo.TypeStruct, s: Scope): boolean {
@@ -17395,30 +17386,30 @@ function lit_field_type(ssig: StructSig, fi: i32, args: typeinfo.Type[], s: Scop
   return type_from_ref_subst(parser.parse_type_ref(ssig.field_type_names[fi]), ssig.type_params, args, s.type_names());
 }
 
-// member_dest is the type a struct literal of `name` takes from an expected
-// union instance that has `name` as a member: `P[string]` for `P { ... }`
-// where a `U[string]` is expected and `enum U[T] { P(P[T]), Q(Q) }`.
-function member_dest(name: string, dest: typeinfo.Type, s: Scope): typeinfo.Type {
-  let typeinfo.TypeUnion(du) = dest else {
-    return dest;
+// A type argument that the destination leaves open comes from the fields of the literal.
+function lit_dest_args(sl: ast.ExprStructLit, dest_args: typeinfo.Type[], s: Scope): typeinfo.Type[] {
+  let Some(ssig) = s.lookup_struct(sl.type_name) else {
+    return dest_args;
   };
-  let Some(u) = s.lookup_union(du.name) else {
-    return dest;
-  };
-  let Some(vs) = s.lookup_owned_struct(name, u.name) else {
-    return dest;
-  };
-  if (u.type_params.len() != du.args.len() || vs.enum_owner != u.name || vs.field_type_names.len() != 1) {
-    return dest;
+  let open = false;
+  for a in dest_args {
+    open = open || type_contains_unknown(a) || foreign_type_variable(a, s);
   }
-  let member = parser.parse_type_ref(vs.field_type_names[0]);
-  if (member.base != name) {
-    return dest;
+  if (!open || dest_args.len() != ssig.type_params.len()) {
+    return dest_args;
   }
-  return type_from_ref_subst(member, u.type_params, du.args, s.type_names());
+  let own = struct_lit_args(sl, ssig, s);
+  let out: typeinfo.Type[] = [];
+  for i in 0..dest_args.len() {
+    if (type_contains_unknown(dest_args[i]) || foreign_type_variable(dest_args[i], s)) {
+      out = out.append(own[i]);
+    } else {
+      out = out.append(dest_args[i]);
+    }
+  }
+  return out;
 }
 
-// A type argument that the destination leaves open comes from the fields of the literal.
 // A type variable of another function, such as a type parameter of the
 // callee in the type of its parameter. Nothing in this scope fixes it.
 function foreign_type_variable(t: typeinfo.Type, s: Scope): boolean {
@@ -17445,29 +17436,6 @@ function closed_bindings(names: string[], types: typeinfo.Type[], s: Scope): str
 // nothing: that parameter is still open.
 function mentions_foreign_type_variable(t: typeinfo.Type, s: Scope): boolean {
   return foreign_type_variable(t, s) || typeinfo.any_child(t, (c: typeinfo.Type): boolean => mentions_foreign_type_variable(c, s));
-}
-
-function lit_dest_args(sl: ast.ExprStructLit, dest_args: typeinfo.Type[], s: Scope): typeinfo.Type[] {
-  let Some(ssig) = s.lookup_struct(sl.type_name) else {
-    return dest_args;
-  };
-  let open = false;
-  for a in dest_args {
-    open = open || type_contains_unknown(a) || foreign_type_variable(a, s);
-  }
-  if (!open || dest_args.len() != ssig.type_params.len()) {
-    return dest_args;
-  }
-  let own = struct_lit_args(sl, ssig, s);
-  let out: typeinfo.Type[] = [];
-  for i in 0..dest_args.len() {
-    if (type_contains_unknown(dest_args[i]) || foreign_type_variable(dest_args[i], s)) {
-      out = out.append(own[i]);
-    } else {
-      out = out.append(dest_args[i]);
-    }
-  }
-  return out;
 }
 
 // The type that a call in receiver position must have for its method to
@@ -17522,7 +17490,7 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
     }
   }
   if let ast.ExprStructLit(sl) = e {
-    if let typeinfo.TypeStruct(ds) = member_dest(sl.type_name, dest, s) {
+    if let typeinfo.TypeStruct(ds) = dest {
       if (ds.name == sl.type_name) {
         return call_diags_struct_lit(sl, lit_dest_args(sl, ds.args, s), s, []);
       }
