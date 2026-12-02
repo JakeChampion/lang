@@ -1,6 +1,8 @@
 import "std/array";
 import "std/io_buffered";
 import "./lib/gnu";
+import "./lib/locale";
+import "./lib/libc_ctype";
 
 function opt_crown(): i32 {
   return 1;
@@ -1058,12 +1060,9 @@ pub function main(): i32 {
   return run(files, st);
 }
 
-function copy_line(bytes: u8[], lo: i32, hi: i32): u8[] {
-  let h = buf_new(hi - lo);
-  buf_push_bytes_range(h, bytes, lo, hi);
-  let line = buf_take_bytes(h);
-  buf_free(h);
-  return line;
+function quoted_file(name: string): string {
+  let printable = if (locale.utf8()) { libc_ctype.class_ranges("print") } else { [] };
+  return gnu.quote_style_with(name, gnu.quoting_style_default(), "", printable);
 }
 
 function run(files: string[], st: Settings): i32 {
@@ -1086,14 +1085,13 @@ function run(files: string[], st: Settings): i32 {
           r = f;
         },
         Err(e) => {
-          s = State { ...s, o: report(s.o, "cannot open " + gnu.quote(name) + " for reading: " + gnu.io_error_text(e)), ok: false };
+          s = State { ...s, o: report(s.o, "cannot open " + quoted_file(name) + " for reading: " + gnu.io_error_text(e)), ok: false };
           opened = false;
         }
       }
     }
     if (opened) {
       let carry = buf_new(read_size());
-      let carry_len = 0;
       while (true) {
         let piece: u8[] = [];
         let more = true;
@@ -1104,7 +1102,7 @@ function run(files: string[], st: Settings): i32 {
           Err(e) => {
             let why = "read error: " + gnu.io_error_text(e);
             if (!is_stdin) {
-              why = "error reading " + gnu.quotea(name) + ": " + gnu.io_error_text(e);
+              why = "error reading " + quoted_file(name) + ": " + gnu.io_error_text(e);
             }
             s = State { ...s, o: report(s.o, why), ok: false };
             more = false;
@@ -1118,20 +1116,14 @@ function run(files: string[], st: Settings): i32 {
           let j = __memchr_bytes(piece, 10, i);
           if (j < 0) {
             buf_push_bytes_range(carry, piece, i, piece.len());
-            carry_len = carry_len + piece.len() - i;
             break;
           }
-          if (carry_len > 0) {
-            buf_push_bytes_range(carry, piece, i, j);
-            s = feed(s, buf_take_bytes(carry), true);
-            carry_len = 0;
-          } else {
-            s = feed(s, copy_line(piece, i, j), true);
-          }
+          buf_push_bytes_range(carry, piece, i, j);
+          s = feed(s, buf_take_bytes(carry), true);
           i = j + 1;
         }
       }
-      if (carry_len > 0) {
+      if (buf_len(carry) > 0) {
         s = feed(s, buf_take_bytes(carry), false);
       }
       buf_free(carry);
