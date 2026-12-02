@@ -111,7 +111,8 @@ def main():
     image = repo / "fern-image"
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    assert digest(args.reference_header) == REFERENCE_SHA256, "reference header hash differs"
+    if digest(args.reference_header) != REFERENCE_SHA256:
+        raise ValueError("reference header hash differs")
     inputs = [image / "packages/codecs/qoi/qoi.fern", image / "packages/pixels/pixels.fern", Path(__file__).resolve(), PORTRAIT]
     frozen = {str(p): digest(p) for p in inputs}
     compiler_hash = digest(args.fern)
@@ -136,9 +137,14 @@ def main():
     for i, (name, desc, raw) in enumerate(fixtures()):
         length = ctypes.c_int()
         pointer = ref.qoi_encode(ctypes.c_char_p(raw), ctypes.byref(desc), ctypes.byref(length))
-        assert pointer and length.value > 22
-        encoded = ctypes.string_at(pointer, length.value)
-        ref.reference_free(pointer)
+        if not pointer:
+            raise ValueError(f"reference failed to encode fixture {i}")
+        try:
+            if length.value <= 22:
+                raise ValueError(f"reference produced a short encoding for fixture {i}")
+            encoded = ctypes.string_at(pointer, length.value)
+        finally:
+            ref.reference_free(pointer)
         expected.append((desc, raw))
         manifest.append(dict(fixture=name, width=desc.width, height=desc.height, channels=desc.channels,
                              colorspace=desc.colorspace, raw_sha256=hashlib.sha256(raw).hexdigest(),
@@ -171,23 +177,28 @@ def main():
     (out / "run.stderr").write_bytes(run.stderr)
     run.check_returncode()
     rows = run.stdout.decode().splitlines()
-    assert len(rows) == len(expected), "missing or extra image records"
+    if len(rows) != len(expected):
+        raise ValueError(f"expected {len(expected)} image records, received {len(rows)}")
     leak = re.fullmatch(rb'leakcheck: allocs=(\d+) frees=\1 live_bytes=0\n', run.stderr)
-    assert leak and int(leak[1]) > 0, run.stderr
-    for row, (wanted, raw) in zip(rows, expected):
+    if not leak or int(leak[1]) == 0:
+        raise ValueError(f"invalid allocation census: {run.stderr!r}")
+    for i, (row, (wanted, raw)) in enumerate(zip(rows, expected)):
         encoded = bytes.fromhex(row)
         check_framing(encoded, wanted)
         actual = Descriptor()
         pointer = ref.qoi_decode(ctypes.c_char_p(encoded), len(encoded), ctypes.byref(actual), wanted.channels)
-        assert pointer, "reference refuses Fern encoding"
+        if not pointer:
+            raise ValueError(f"reference refused Fern encoding for fixture {i}")
         try:
-            assert (actual.width, actual.height, actual.channels, actual.colorspace) == (wanted.width, wanted.height, wanted.channels, wanted.colorspace)
+            if (actual.width, actual.height, actual.channels, actual.colorspace) != (wanted.width, wanted.height, wanted.channels, wanted.colorspace):
+                raise ValueError(f"reference descriptor mismatch for fixture {i}")
             decoded = ctypes.string_at(pointer, len(raw))
         finally:
             ref.reference_free(pointer)
-        assert decoded == raw, "reference pixel mismatch"
-    assert all(digest(Path(p)) == value for p, value in frozen.items())
-    assert digest(args.fern) == compiler_hash
+        if decoded != raw:
+            raise ValueError(f"reference pixel mismatch for fixture {i}")
+    if any(digest(Path(p)) != value for p, value in frozen.items()) or digest(args.fern) != compiler_hash or digest(args.reference_header) != REFERENCE_SHA256:
+        raise ValueError("qualification input changed during the run")
     record = dict(complete=True, target=args.target, cases=len(expected), source_inventory=frozen,
                   compiler_sha256=compiler_hash, reference_revision=REFERENCE_REVISION,
                   reference_header_sha256=REFERENCE_SHA256, manifest=manifest,
