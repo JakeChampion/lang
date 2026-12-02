@@ -1142,9 +1142,7 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): Rc
         claims = claims.append(claim_of(ops, i, s.gate));
       } else {
         let why = s.why;
-        if (uncleared) {
-          why = "direct token's donor is not cleared after the reuse call";
-        } else if (from >= 0) {
+        if (from >= 0) {
           if (!have_preds) {
             if (flow.next.len() == 0) {
               flow = flow_graph(ops);
@@ -1153,7 +1151,9 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): Rc
             have_preds = true;
           }
           let c = read_carried(ops, from, flow, preds, sigs);
-          if (c.ok) {
+          if (c.ok && uncleared) {
+            why = "direct token's donor is not cleared after the reuse call";
+          } else if (c.ok) {
             let acc = r.problems;
             for p in carried_problems(fn_name, ops, i, c) {
               acc = acc.append(p);
