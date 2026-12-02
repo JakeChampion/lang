@@ -31,12 +31,15 @@ pub function planned(p: Plan, t: typeinfo.Type): boolean {
   return p.keys.find(ssasem.type_key(t)) >= 0;
 }
 
-// The flat record whose array type is t, or -1.
-pub function flat_of(p: Plan, t: typeinfo.Type): i32 {
+// The index of the flat record whose array type is t.
+pub function flat_of(p: Plan, t: typeinfo.Type): Option[i32] {
   if let typeinfo.TypeArray(a) = t {
-    return p.keys.find(ssasem.type_key(a.elem));
+    let at = p.keys.find(ssasem.type_key(a.elem));
+    if (at >= 0) {
+      return Some(at);
+    }
   }
-  return -1;
+  return None;
 }
 
 function narrow_field(t: typeinfo.Type): boolean {
@@ -73,18 +76,19 @@ function slot_of(r: semrecords.Record): typeinfo.Type {
 
 struct Scan { keys: string[], recs: semrecords.Record[], bad: boolean[], why: string[], index: util.NameIndex }
 
-function at_key(s: Scan, t: typeinfo.Type): i32 {
+// Only the first refusal for a candidate is recorded.
+function unmarked(s: Scan, t: typeinfo.Type): Option[i32] {
   if let typeinfo.TypeStruct(_) = t {
-    return s.index.find(ssasem.type_key(t));
+    let at = s.index.find(ssasem.type_key(t));
+    if (at >= 0 && !s.bad[at]) {
+      return Some(at);
+    }
   }
-  return -1;
+  return None;
 }
 
 function mark(own s: Scan, at: i32, why: string): Scan {
-  if (at >= 0 && !s.bad[at]) {
-    s = Scan { ...s, bad: s.bad.with(at, true), why: s.why.with(at, why) };
-  }
-  return s;
+  return Scan { ...s, bad: s.bad.with(at, true), why: s.why.with(at, why) };
 }
 
 // An array of a candidate is allowed only at the top of a value's type, or
@@ -92,8 +96,9 @@ function mark(own s: Scan, at: i32, why: string): Scan {
 function nested(own s: Scan, t: typeinfo.Type, top: boolean, why: string): Scan {
   if let typeinfo.TypeArray(a) = t {
     if (!top) {
-      let hit1 = at_key(s, a.elem);
-      s = mark(s, hit1, why);
+      if let Some(at) = unmarked(s, a.elem) {
+        s = mark(s, at, why);
+      }
     }
     return nested(s, a.elem, false, why);
   }
@@ -127,11 +132,11 @@ function nested(own s: Scan, t: typeinfo.Type, top: boolean, why: string): Scan 
   return s;
 }
 
-function direct(s: Scan, t: typeinfo.Type): i32 {
+function direct(s: Scan, t: typeinfo.Type): Option[i32] {
   if let typeinfo.TypeArray(a) = t {
-    return at_key(s, a.elem);
+    return unmarked(s, a.elem);
   }
-  return -1;
+  return None;
 }
 
 function array_read(ins: ssa.SInst): boolean {
@@ -205,20 +210,23 @@ function scan_body(own s: Scan, f: ssasem.Func, calls: util.NameIndex): Scan {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.result >= 0 && ins.result < f.values.len() && !allowed_result(ins, calls)) {
-        let hit2 = direct(s, f.values[ins.result]);
-        s = mark(s, hit2, "made by " + ssa.kind_name(ins.kind_tag) + " " + ins.str + " in " + f.graph.name);
+        if let Some(at) = direct(s, f.values[ins.result]) {
+          s = mark(s, at, "made by " + ssa.kind_name(ins.kind_tag) + " " + ins.str + " in " + f.graph.name);
+        }
       }
       for pos in 0..ins.args.len() {
         let a = ins.args[pos];
         if (a >= 0 && a < f.values.len() && !allowed_use(ins, pos, calls)) {
-          let hit3 = direct(s, f.values[a]);
-          s = mark(s, hit3, "read by " + ssa.kind_name(ins.kind_tag) + " " + ins.str + " in " + f.graph.name);
+          if let Some(at) = direct(s, f.values[a]) {
+            s = mark(s, at, "read by " + ssa.kind_name(ins.kind_tag) + " " + ins.str + " in " + f.graph.name);
+          }
         }
       }
     }
     if (b.term.kind_tag == ssa.TERM_BRIF) {
-      let hit4 = direct(s, f.values[b.term.cond]);
-      s = mark(s, hit4, "a branch condition");
+      if let Some(at) = direct(s, f.values[b.term.cond]) {
+        s = mark(s, at, "a branch condition");
+      }
     }
   }
   return s;
@@ -280,10 +288,9 @@ pub function retype(p: Plan, t: typeinfo.Type): typeinfo.Type {
     }
     return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: elements });
   }
-  let at = flat_of(p, t);
-  if (at < 0) {
+  let Some(at) = flat_of(p, t) else {
     return t;
-  }
+  };
   if let typeinfo.TypeArray(a) = t {
     return typeinfo.TypeArray(typeinfo.TypeArray { elem: p.flats[at].slot, view: a.view });
   }
@@ -300,7 +307,7 @@ pub function retype_contract(p: Plan, c: ssasem.Contract): ssasem.Contract {
 
 // The uniqueness check of a flat array is the check of the array of its slots.
 function renamed(p: Plan, name: string, t: typeinfo.Type): string {
-  if (ssasem.is_unique_check(name) && flat_of(p, t) >= 0) {
+  if (ssasem.is_unique_check(name) && flat_of(p, t).is_some()) {
     return ssasem.unique_check_name(retype(p, t));
   }
   return name;
@@ -458,14 +465,17 @@ function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
   }
   for blk in f.graph.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag == ssasem.array_get() && array_read(ins) && flat_of(p, f.values[ins.args[0]]) >= 0) {
-        let k = p.flats[flat_of(p, f.values[ins.args[0]])].fields.len();
+      if (array_read(ins)) {
+        let Some(at) = flat_of(p, f.values[ins.args[0]]) else {
+          continue;
+        };
+        let k = p.flats[at].fields.len();
         let none: boolean[] = [];
         for j in 0..k {
           none = none.append(false);
         }
         used = used.with(ins.result, none);
-        read_at = read_at.with(ins.result, flat_of(p, f.values[ins.args[0]]) + 1);
+        read_at = read_at.with(ins.result, at + 1);
       }
     }
   }
@@ -710,11 +720,10 @@ function reserve(own b: Body, fl: Flat, ins: ssa.SInst): Body {
 function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: ssa.SInst): Body {
   let k = ins.kind_tag;
   if (k == ssasem.array_get() && array_read(ins)) {
-    let at = flat_of(p, f.values[ins.args[0]]);
-    if (at >= 0 && parts.fields[ins.result].len() > 0) {
-      return projected(b, p.flats[at], ins, parts.fields[ins.result]);
-    }
-    if (at >= 0) {
+    if let Some(at) = flat_of(p, f.values[ins.args[0]]) {
+      if (parts.fields[ins.result].len() > 0) {
+        return projected(b, p.flats[at], ins, parts.fields[ins.result]);
+      }
       return read(b, p.flats[at], ins);
     }
   }
@@ -729,14 +738,14 @@ function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: s
     return keep(b, ssa.SInst { ...ins, imm: 0 });
   }
   if (k == ssasem.length() && ins.args.len() == 1) {
-    let at = flat_of(p, f.values[ins.args[0]]);
-    if (at >= 0 && p.flats[at].fields.len() > 1) {
-      return length(b, p.flats[at], ins);
+    if let Some(at) = flat_of(p, f.values[ins.args[0]]) {
+      if (p.flats[at].fields.len() > 1) {
+        return length(b, p.flats[at], ins);
+      }
     }
   }
   if (ins.result >= 0 && ins.result < f.values.len()) {
-    let at = flat_of(p, f.values[ins.result]);
-    if (at >= 0) {
+    if let Some(at) = flat_of(p, f.values[ins.result]) {
       let fl = p.flats[at];
       let words = retype(p, f.values[ins.result]);
       if (k == ssasem.with()) {
@@ -767,7 +776,7 @@ pub struct Rewritten { f: ssasem.Func, changed: boolean }
 pub function rewrite(p: Plan, f: ssasem.Func): Rewritten {
   let touched = false;
   for t in f.values {
-    touched = touched || flat_of(p, t) >= 0;
+    touched = touched || flat_of(p, t).is_some();
   }
   if (!touched) {
     return Rewritten { f: f, changed: false };

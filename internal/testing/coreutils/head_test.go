@@ -41,6 +41,7 @@ func headCases(t *testing.T) []invocation {
 	empty := headFile(t, dir, "e0", "")
 	nul := headFile(t, dir, "nul", "a\x00b\x00c\x00")
 	spaced := headFile(t, dir, "f name", "x\n")
+	unicodeName := headFile(t, dir, "é\nβ", "line\n")
 	quoted := headFile(t, dir, "f'n", "x\n")
 	raw := rawByteFile(t, dir, "x\n")
 	missing := filepath.Join(dir, "nosuch")
@@ -229,6 +230,8 @@ func headCases(t *testing.T) []invocation {
 		{name: "verbose header of a name that is not valid UTF-8", args: []string{"-v", raw}, rawByteName: true},
 		{name: "name with a space", args: []string{"-v", spaced}},
 		{name: "name with a quote", args: []string{"-v", quoted}},
+		{name: "UTF-8 name with embedded newline", args: []string{"-v", unicodeName}, env: []string{"LC_ALL=C.UTF-8"}},
+		{name: "C locale name with embedded newline", args: []string{"-v", unicodeName}, env: []string{"LC_ALL=C"}},
 		{name: "missing file", args: []string{missing}},
 		{name: "missing file then a good one", args: []string{"-n", "2", missing, s20}},
 		{name: "good file then a missing one", args: []string{"-n", "2", s20, missing}},

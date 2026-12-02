@@ -1290,9 +1290,13 @@ function inflate_member(own feed: Feed, adler: boolean, out: (u8[]) => Result[vo
 // infchk() for the deflate data after the header `first`: each gzip member,
 // or one zlib stream or zip entry, with its trailer. The output goes to
 // `out` as it decodes, so the output before an error is there.
-// It keeps the branches of infchk() of pigz in their order, to check against it.
-// fern-lint: allow cyclomatic-complexity
 pub function infchk(own feed: Feed, first: Header, path: string, o: Options, now: i64, out: (u8[]) => Result[void, Fail]): Result[Decoded, Fail] {
+  return inflate_stream(feed, first, path, o, now, true, out);
+}
+
+// Validate each trailer even when the caller does not need member statistics.
+// fern-lint: allow cyclomatic-complexity
+pub function inflate_stream(own feed: Feed, first: Header, path: string, o: Options, now: i64, collect_members: boolean, out: (u8[]) => Result[void, Fail]): Result[Decoded, Fail] {
   let f = Feed { ...feed, at: first.next };
   let members: Member[] = [];
   let h = first;
@@ -1318,7 +1322,9 @@ pub function infchk(own feed: Feed, first: Header, path: string, o: Options, now
       more = entries.0;
       comment = entries.1;
     }
-    members = members.append(Member { form: form, check: got.check, clen: got.clen, ulen: got.ulen });
+    if (collect_members) {
+      members = members.append(Member { form: form, check: got.check, clen: got.clen, ulen: got.ulen });
+    }
     if (form != 0) {
       break;
     }

@@ -133,6 +133,9 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
   let nulat = -1;
   let carry = 0 as usize;
   let final = false;
+  let column = 0 as u64;
+  let idx = 0;
+  let converting = true;
 
   while (true) {
     if (pos >= chunk.len()) {
@@ -229,8 +232,9 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
     }
 
     let j = __memchr_bytes(chunk, 10, pos);
+    let complete = j >= 0 || final;
     if (j < 0) {
-      if (!final) {
+      if (wide && !final) {
         if (carry == 0 as usize) {
           carry = buf_new(chunk.len() - pos);
         }
@@ -267,7 +271,7 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
       ba = __memchr_bytes(buf, 8, 0);
       na = __memchr_bytes(buf, 0, 0);
     }
-    if (ta < 0 || ta >= hi) {
+    if (!converting || complete && (ta < 0 || ta >= hi)) {
       buf_push_bytes_range(h, buf, lo, hi);
     } else {
       if (wide && (has_wide || initial) && !tables_loaded) {
@@ -306,9 +310,10 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
           end += n;
         }
       }
+      if (initial && end < hi) {
+        converting = false;
+      }
       let p = lo;
-      let column = 0 as u64;
-      let idx = 0;
       let boundary = 0;
       while (p < end) {
         let k = end;
@@ -398,6 +403,11 @@ function run(files: string[], stops: tabs.Tabs, initial: boolean): i32 {
       if (p < hi) {
         buf_push_bytes_range(h, buf, p, hi);
       }
+    }
+    if (complete) {
+      column = 0 as u64;
+      idx = 0;
+      converting = true;
     }
     tabat = ta;
     bsat = ba;

@@ -255,11 +255,8 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
   let frame = spectral.zeros(count);
   let samples: f32[] = [];
   let at = 0;
-  while (at < input.len()) {
-    let h = header(input[at:], state.free, limits.max_input_bytes)?;
-    if (h.channels != first.channels || h.rate != first.rate) {
-      return Err(pcm.Header);
-    }
+  let h = first;
+  while (true) {
     if (count > limits.max_samples - samples.len()) {
       return Err(pcm.Limit);
     }
@@ -271,6 +268,13 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
     }
     frame = decoded.samples;
     at += h.bytes;
+    if (at == input.len()) {
+      break;
+    }
+    h = header(input[at:], state.free, limits.max_input_bytes)?;
+    if (h.channels != first.channels || h.rate != first.rate) {
+      return Err(pcm.Header);
+    }
   }
   return Ok(Decoded { sample_rate: first.rate, channels: first.channels, samples: samples });
 }

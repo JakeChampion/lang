@@ -136,6 +136,9 @@ func unexpandCases(t *testing.T) []invocation {
 		{name: "large file", args: []string{"-a", big}},
 		{name: "large file with no blanks", args: []string{"-a", plain}},
 		{name: "line longer than one read block", args: []string{"-a"}, stdin: strings.Repeat("z", 70000) + "        x\n"},
+		{name: "trailing blanks below a distant stop", args: []string{"-t200000"}, stdin: strings.Repeat(" ", 131100)},
+		{name: "held blank before next tab across reads", args: []string{"-a"}, stdin: strings.Repeat("x", 65535) + " " + "\tend"},
+		{name: "held blank before next text across reads", args: []string{"-a"}, stdin: strings.Repeat("x", 65535) + " " + "end"},
 		{name: "blanks across read blocks", args: []string{"-a"}, stdin: strings.Repeat("        x\n", 30000)},
 		{name: "a wide tab stop", args: []string{"-a", "-t", "5000"}, stdin: strings.Repeat(" ", 5001) + "x\n"},
 	}

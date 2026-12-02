@@ -1461,6 +1461,9 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
       map = map.append(v + extra);
     }
   }
+  // A phi that takes the parameter takes the record built again from its parts.
+  let rebuilt = f.graph.nvals + extra;
+  let joined = joins_value(f.graph, p);
   let blocks: ssa.SBlock[] = [];
   for b in f.graph.blocks {
     let insts: ssa.SInst[] = [];
@@ -1475,9 +1478,28 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
         }
         continue;
       }
-      insts = insts.append(moved_inst(ins, map, p, extra));
+      let moved_ins = moved_inst(ins, map, p, extra);
+      if (ins.kind_tag == ssa.PHI && util.has_i32(ins.args, p)) {
+        let args: i32[] = [];
+        for a in ins.args {
+          if (a == p) {
+            args = args.append(rebuilt);
+          } else {
+            args = args.append(moved(map, a));
+          }
+        }
+        moved_ins = ssa.SInst { ...moved_ins, args: args };
+      }
+      insts = insts.append(moved_ins);
+    }
+    if (joined && util.has_i32(entry_params(b), p)) {
+      insts = after_params(insts, ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_new(), result: rebuilt, args: consecutive(p, types.len()), imm: 0, str: "", counted: false, op: 0 });
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: moved_term(b.term, map) });
+  }
+  let values = spliced_types(f.values, p, types);
+  if (joined) {
+    values = values.append(f.params[p]);
   }
   let dbg_vals: i32[] = [];
   let dbg_names: string[] = [];
@@ -1487,16 +1509,55 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
       dbg_names = dbg_names.append(f.dbg_names[i]);
     }
   }
-  let graph = ssa.SFunc { ...f.graph, blocks: blocks, nparams: f.graph.nparams + extra, nvals: f.graph.nvals + extra };
+  let nvals = if (joined) { f.graph.nvals + extra + 1 } else { f.graph.nvals + extra };
+  let graph = ssa.SFunc { ...f.graph, blocks: blocks, nparams: f.graph.nparams + extra, nvals: nvals };
   return ssasem.Func {
     ...f,
     graph: graph,
-    values: spliced_types(f.values, p, types),
+    values: values,
     params: spliced_types(f.params, p, types),
     dbg_vals: dbg_vals,
     dbg_names: dbg_names,
     source_positions: sourcepos.renamed(f.source_positions, map),
   };
+}
+
+function joins_value(g: ssa.SFunc, v: i32): boolean {
+  for b in g.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.PHI && util.has_i32(ins.args, v)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function entry_params(b: ssa.SBlock): i32[] {
+  let out: i32[] = [];
+  for ins in b.insts {
+    if (ins.kind_tag == ssa.PARAM) {
+      out = out.append(ins.result);
+    }
+  }
+  return out;
+}
+
+// `insts` with `ins` placed after its leading parameters.
+function after_params(insts: ssa.SInst[], ins: ssa.SInst): ssa.SInst[] {
+  let out: ssa.SInst[] = [];
+  let placed = false;
+  for x in insts {
+    if (!placed && x.kind_tag != ssa.PARAM) {
+      out = out.append(ins);
+      placed = true;
+    }
+    out = out.append(x);
+  }
+  if (!placed) {
+    out = out.append(ins);
+  }
+  return out;
 }
 
 function consecutive(first: i32, n: i32): i32[] {
