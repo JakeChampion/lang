@@ -3676,6 +3676,10 @@ function variant_payload_type_at(s: Scope, type_name: string, idx: i32): typeinf
   let Some(ss) = variant_payload_struct(s, type_name) else {
     return t_unknown("built-in variant payload `" + type_name + "`");
   };
+  return payload_slot_type(ss, idx);
+}
+
+function payload_slot_type(ss: StructSig, idx: i32): typeinfo.Type {
   let want = parser.variant_payload_name(idx);
   for i in 0..ss.field_names.len() {
     if (ss.field_names[i] == want) {
@@ -3714,6 +3718,14 @@ function variant_pattern_payload_type(s: Scope, name: string, whole: typeinfo.Ty
   let g = generic_variant_payload_type(s, name, whole, index);
   if (!is_unknown(g) || lit_id(g) >= 0 || unbound_enum_argument(g)) {
     return g;
+  }
+  // A bare variant name can belong to more than one enum. The expected enum picks the variant.
+  if let typeinfo.TypeUnion(u) = whole {
+    if let Some(ss) = s.lookup_owned_struct(variant_pattern_name(name), u.name) {
+      if (ss.enum_owner == u.name) {
+        return payload_slot_type(ss, index);
+      }
+    }
   }
   return variant_payload_type_at(s, name, index);
 }
