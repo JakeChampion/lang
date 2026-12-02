@@ -320,6 +320,10 @@ pub function find(required: boolean): Result[Repo, string] {
       let shown = if (top == cwd && dir == top + "/.git") { ".git" } else { dir };
       return Ok(with_object_dir(repo_at(dir, prefix, shown, top)?, top));
     }
+    if (gitdir_signature(top, "")) {
+      let shown = if (top == cwd) { "." } else { top };
+      return Ok(with_object_dir(repo_at(top, "", shown, "")?, ""));
+    }
     if (top == "/") {
       return Err(if (required) { NOT_A_REPOSITORY } else { "" });
     }

@@ -1338,6 +1338,50 @@ function show_bisect(r: refs.Repo, p: RevParse, terms: string[], excludes: RefEx
   return p;
 }
 
+// The worktree can be explicitly rooted somewhere other than the checkout
+// we discovered. Git prints that root for --show-cdup when cwd lies outside.
+function show_worktree_path(r: refs.Repo, upward: boolean): i32 {
+  let configured = r.config.get("core.worktree");
+  let override = env("GIT_WORK_TREE");
+  let prefix = r.prefix;
+  if (override.is_some() || configured.is_some()) {
+    let name = override.unwrap_or(configured.unwrap_or(""));
+    if (name == "") {
+      return fatal("The empty string is not a valid path");
+    }
+    let path = if (override.is_some() || name.starts_with("/")) { name } else { r.dir + "/" + name };
+    let Ok(top) = canon.canonicalize(path, canon.missing(), false) else {
+      return fatal("unable to resolve work tree: " + path);
+    };
+    let Ok(cwd) = canon.current_dir() else {
+      return fatal("unable to read current working directory");
+    };
+    let start = if (top == "/") { "/" } else { top + "/" };
+    if (cwd != top && !cwd.starts_with(start)) {
+      put_line(if (upward) { top } else { "" });
+      return 0;
+    }
+    prefix = if (cwd == top) { "" } else { objects.part(cwd, start.len(), cwd.len()) + "/" };
+  } else if (r.top == "" || r.config.flag("core.bare", false)) {
+    if (!upward) {
+      put_line("");
+    }
+    return 0;
+  }
+  if (upward) {
+    let depth = 0;
+    for byte in prefix {
+      if (byte == b'/') {
+        depth += 1;
+      }
+    }
+    put_line("../".repeat(depth));
+  } else {
+    put_line(prefix);
+  }
+  return 0;
+}
+
 function rev_parse(argv: string[]): i32 {
   if (argv.len() > 0 && argv[0] == "--sq-quote") {
     sq_quote(argv);
@@ -1500,6 +1544,11 @@ function rev_parse(argv: string[]): i32 {
           return fatal(shallow.error);
         }
         put_line(if (shallow.present) { "true" } else { "false" });
+      } else if (x == "--show-prefix" || x == "--show-cdup") {
+        let code = show_worktree_path(r, x == "--show-cdup");
+        if (code != 0) {
+          return code;
+        }
       } else if (x == "--show-ref-format") {
         put_line(r.config.get("extensions.refstorage").unwrap_or("files"));
       } else if (x == "--show-object-format" || x.starts_with("--show-object-format=")) {
