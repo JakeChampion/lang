@@ -51,7 +51,7 @@ An unmapped address ended the program by signal, and a mapped one gave the calle
 `TestSelfHostRawFreeOutsideHeap` pins the abort and the control on both targets.
 
 On arm64 Linux and Android, the top byte of an address holds a memory tag.
-`__free` clears that byte first, so a tagged pointer to an arena block is not outside the heap.
+`__free` and each other arena comparison clear that byte first, so a tagged pointer to an arena block is not outside the heap.
 `TestSelfHostMteTaggedFree` pins it.
 
 A raw block has no count. A second `__free` of it linked the block to itself, and the next two allocations of its class returned one address.
