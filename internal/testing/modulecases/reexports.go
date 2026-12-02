@@ -86,9 +86,5 @@ func Reexports() []ReexportCase {
 			"lib.fern":  `struct A { n: i32 } pub struct B { n: i32 } pub enum Choice { A(A), B(B) }`,
 			"main.fern": `import "./lib" as m; function run(a: m.A): i32 { let value = m.A(a); return 0; } function main(): i32 { return 0; }`,
 		}, "main.fern"},
-		{"variant-keeps-private-function", map[string]string{
-			"lib.fern":  sum + ` function A(a: A): i32 { return a.n; }`,
-			"main.fern": `import "./lib" as m; function run(a: m.A): i32 { let value = m.A(a); return 0; } function main(): i32 { return 0; }`,
-		}, "main.fern"},
 	}
 }

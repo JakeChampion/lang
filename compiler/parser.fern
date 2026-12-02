@@ -15036,7 +15036,7 @@ function pub_errors(pub_at: Par, p: Par): ast.Stmt[] {
   if (unsafe_function_head(p) || util.has_str(["function", "struct", "enum", "type", "trait", "const", "use"], p.peek_keyword()) || util.has_str(["opaque", "fip", "fbip", "async"], p.peek_ident())) {
     return [];
   }
-  return [decl_sentinel(pub_at, "`pub` must be followed by `function`, `struct`, `enum`, `type`, `trait`, `const`, `opaque`, `fip`, `fbip`, or `async`")];
+  return [decl_sentinel(pub_at, "`pub` must be followed by `function`, `struct`, `enum`, `trait`, `const`, `opaque`, `fip`, `fbip`, or `async`")];
 }
 
 function skip_failed_decl(p: Par, start: i32): Par {
