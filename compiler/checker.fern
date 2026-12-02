@@ -20359,19 +20359,17 @@ function ocl_method_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
   };
   let out: OclCapture[] = [];
   let declared = false;
-  for method in lenders.methods {
-    if (lu_matches_method(method, fa)) {
-      declared = true;
-      if (lenders.fresh_methods.has(method.receiver + "." + method.name)) {
-        continue;
-      }
-      if (lu_lends(method, 0)) {
-        out = ocl_lent_loans(out, fa.obj, facts);
-      }
-      for i in 0..call.args.len() {
-        if (lu_lends(method, i + 1)) {
-          out = ocl_lent_loans(out, call.args[i], facts);
-        }
+  for method in lu_methods_of(lenders, fa) {
+    declared = true;
+    if (lenders.fresh_methods.has(method.receiver + "." + method.name)) {
+      continue;
+    }
+    if (lu_lends(method, 0)) {
+      out = ocl_lent_loans(out, fa.obj, facts);
+    }
+    for i in 0..call.args.len() {
+      if (lu_lends(method, i + 1)) {
+        out = ocl_lent_loans(out, call.args[i], facts);
       }
     }
   }
@@ -23615,16 +23613,13 @@ function lu_compound_call_fresh(fx: LuFn, call: ast.ExprCall): boolean {
     return true;
   }
   if let ast.ExprFieldAccess(field) = call.callee {
-    let found = false;
-    for method in fx.lenders.methods {
-      if (method.name == field.field) {
-        found = true;
-        if (!lu_compound_inputs_fresh(fx, method, util.append_all([field.obj], call.args))) {
-          return false;
-        }
+    let named = lu_named_methods(fx.lenders, field.field);
+    for method in named {
+      if (!lu_compound_inputs_fresh(fx, method, util.append_all([field.obj], call.args))) {
+        return false;
       }
     }
-    return found;
+    return named.len() > 0;
   }
   if let ast.ExprIdent(id) = call.callee {
     if (util.has_str(fx.params, id.name) || lu_decl_count(fx, id.name) > 0) {
@@ -24125,11 +24120,7 @@ function lu_plain_or_declared(fx: LuFn, c: ast.ExprCall): boolean {
       return true;
     },
     ast.ExprFieldAccess(field) => {
-      for method in fx.lenders.methods {
-        if (lu_matches_method(method, field)) {
-          return true;
-        }
-      }
+      return lu_methods_of(fx.lenders, field).len() > 0;
     },
     _ => {}
   }
@@ -24354,19 +24345,45 @@ function lu_init_borrows(fx: LuFn, e: ast.Expr): boolean {
       if (ast.receiver_tag(field.obj) == "Cell" && field.field == "get") {
         return c.ty.len() == 0 || !ow_holds_no_handle(c.ty, fx.lenders.decls);
       }
-      for method in fx.lenders.methods {
-        if (lu_matches_method(method, field)) {
-          return lu_call_site_borrows(fx, c);
-        }
+      if (lu_methods_of(fx.lenders, field).len() > 0) {
+        return lu_call_site_borrows(fx, c);
       }
     }
   }
   return false;
 }
 
-function lu_matches_method(method: OwnLend, field: ast.ExprFieldAccess): boolean {
+// The declared methods named `name`, in the order of the module.
+function lu_named_methods(lenders: OwnLenders, name: string): OwnLend[] {
+  let out: OwnLend[] = [];
+  let i = lenders.method_names.chain(name);
+  while (i >= 0) {
+    if (lenders.method_names.names[i] == name) {
+      out = out.append(lenders.methods[i]);
+    }
+    i = lenders.method_names.next[i];
+  }
+  return out;
+}
+
+// The declared methods that a call of `field` can reach.
+function lu_methods_of(lenders: OwnLenders, field: ast.ExprFieldAccess): OwnLend[] {
+  let named = lu_named_methods(lenders, field.field);
+  if (named.len() == 0) {
+    return named;
+  }
   let receiver = ast.receiver_tag(field.obj);
-  return method.name == field.field && (receiver.len() == 0 || method.receiver == ow_receiver_ns(receiver));
+  if (receiver.len() == 0) {
+    return named;
+  }
+  let ns = ow_receiver_ns(receiver);
+  let out: OwnLend[] = [];
+  for method in named {
+    if (method.receiver == ns) {
+      out = out.append(method);
+    }
+  }
+  return out;
 }
 
 function lu_call_site_borrows(fx: LuFn, c: ast.ExprCall): boolean {
@@ -24397,15 +24414,13 @@ function lu_call_borrows_beside(fx: LuFn, c: ast.ExprCall, except: string): bool
     if (fx.lenders.fresh_methods.has(key)) {
       return false;
     }
-    for method in fx.lenders.methods {
-      if (lu_matches_method(method, field)) {
-        if (lu_lends(method, 0) && lu_arg_borrows_beside(fx, field.obj, except)) {
+    for method in lu_methods_of(fx.lenders, field) {
+      if (lu_lends(method, 0) && lu_arg_borrows_beside(fx, field.obj, except)) {
+        return true;
+      }
+      for i in 0..c.args.len() {
+        if (lu_lends(method, i + 1) && lu_arg_borrows_beside(fx, c.args[i], except)) {
           return true;
-        }
-        for i in 0..c.args.len() {
-          if (lu_lends(method, i + 1) && lu_arg_borrows_beside(fx, c.args[i], except)) {
-            return true;
-          }
         }
       }
     }
@@ -30278,7 +30293,7 @@ function ow_handle_borrows(mod: parser.Module, borrows: util.NameIndex, dx: OwnD
 // module does not declare has no row, and every argument of it can lend.
 struct OwnLend { name: string, receiver: string, lend: boolean[], callbacks: boolean[] }
 
-struct OwnLenders { rows: OwnLend[], names: util.NameIndex, methods: OwnLend[], fresh_methods: util.NameIndex, constructors: util.NameIndex, variants: OwnVariants, decls: OwnDecls }
+struct OwnLenders { rows: OwnLend[], names: util.NameIndex, methods: OwnLend[], method_names: util.NameIndex, fresh_methods: util.NameIndex, constructors: util.NameIndex, variants: OwnVariants, decls: OwnDecls }
 
 // The payloads of each variant constructor that can lend a handle to the
 // value that it makes. keys holds two names for row k: the name with its enum
@@ -30331,6 +30346,7 @@ function ow_payload_can_lend(tn: string, callback_result: boolean, dx: OwnDecls)
 function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: Cell[OwnKindProofs]): OwnLenders {
   let rows: OwnLend[] = [];
   let methods: OwnLend[] = [];
+  let method_names: string[] = [];
   let names: string[] = [];
   for fn in mod.funcs {
     if (fn.receiver_name.len() > 0) {
@@ -30341,6 +30357,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: C
         callbacks = callbacks.append(param.type_name == "fn");
       }
       methods = methods.append(OwnLend { name: fn.name, receiver: ow_receiver_ns(fn.receiver_type), lend: lend, callbacks: callbacks });
+      method_names = method_names.append(fn.name);
       continue;
     }
     let flags: boolean[] = ow_func_flags(ofuncs, fn.name);
@@ -30368,7 +30385,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: C
       }
     }
   }
-  return OwnLenders { rows: rows, names: util.name_index(names), methods: methods, fresh_methods: util.name_index([]), constructors: util.name_index(constructors), variants: ow_variants(mod, dx), decls: dx };
+  return OwnLenders { rows: rows, names: util.name_index(names), methods: methods, method_names: util.name_index(method_names), fresh_methods: util.name_index([]), constructors: util.name_index(constructors), variants: ow_variants(mod, dx), decls: dx };
 }
 
 function ow_decl_type_is_pointer(fn: ast.FuncDecl, tn: string, ofuncs: OwnFuncs): boolean {
