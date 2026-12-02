@@ -338,14 +338,16 @@ jobs:
         with:
           pattern: oracle-verdicts-used-*
           path: ${{ runner.temp }}/oracle-verdicts-used
-      # Many jobs use the same verdict, so the artifacts have files of the
-      # same name. Each artifact is in a directory of its own, and one
-      # process copies them one after the other, so no file has two writers.
+      # Many jobs add the same verdict, so the artifacts have files of the
+      # same name. GNU cp does not overwrite a file that the same call made.
+      # A verdict name is a hash of its inputs, so files of one name are
+      # equal and one path for each name is sufficient.
       - name: Add the verdicts to the store
         run: |
           dir="$RUNNER_TEMP/selfhost-unicache"
           mkdir -p "$dir" "$RUNNER_TEMP/oracle-verdicts-used"
-          find "$RUNNER_TEMP/oracle-verdicts-used" -name '*.verdict' -print0 | xargs -0 -r cp -f -t "$dir"
+          find "$RUNNER_TEMP/oracle-verdicts-used" -name '*.verdict' -printf '%f\t%p\0' |
+            sort -z -u -t "$(printf '\t')" -k1,1 | cut -z -f2- | xargs -0 -r cp -f -t "$dir"
           # A verdict that a job read keeps its place in the store for a week
           # more.
           find "$RUNNER_TEMP/oracle-verdicts-used" -name 'used-names.txt' -exec cat {} + | sort -u | (cd "$dir" && xargs -r touch -c)
