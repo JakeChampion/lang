@@ -112,7 +112,7 @@ function pattern_name(p: i32): string {
   }
   let bits = pattern_bytes(p);
   if ((p & 0x1000) != 0) {
-    bits = bits ^ 0x800000;
+    bits ^= 0x800000;
   }
   let bs: u8[] = [];
   let shift = 20;
@@ -237,7 +237,6 @@ function choose(rnd: Rand, count: i32): i32 {
     value = pick;
     high = remainder - 1 as u64;
   }
-  return 0;
 }
 
 function rand_none(): Rand {

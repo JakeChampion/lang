@@ -84,6 +84,9 @@ func shredCases(t *testing.T) []invocation {
 	for _, n := range []string{"4", "5", "10", "25", "48", "55"} {
 		add("pattern-schedule-"+n, "--random-source=vsrc", "-n", n, "-v", "-x", "-s", "513", "f", "g")
 	}
+	// The source ends after a fixed pass. Its flipped bit at each sector
+	// boundary is still on disk when the corpus compares the two files.
+	add("fixed-pattern-before-source-exhaustion", "--random-source=over", "-n", "45", "-v", "-x", "-s", "4800", "f")
 	add("pattern-source-exhausted", "--random-source=one", "-n", "10", "-v", "-x", "f")
 	add("source-default-passes", "--random-source=src", "-v", "f")
 	add("source-two-operands", "--random-source=src", "-n", "1", "-v", "f", "g")
