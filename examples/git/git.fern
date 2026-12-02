@@ -698,26 +698,12 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
   let reader = io_buffered.byte_line_reader_new(stdin(), input_term as i32, 65536);
   let s = r.store();
   loop {
-    let (record, next) = match (reader.next_line_bytes()) {
-      Ok(pair) => pair,
-      Err(e) => {
-        return fatal("unable to read the standard input: " + e.message());
-      },
+    let Ok((record, next)) = reader.next_line_bytes() else {
+      break;
     };
     reader = next;
     let Some(bytes) = record else {
-      let _ = out.flush();
-      if (pending.len() > 0) {
-        let setting = env("GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT").unwrap_or("");
-        let flag = config.Entry { name: "", value: setting, line: 0, bare: false }.maybe_bool();
-        if (flag < 0) {
-          return fatal("bad boolean environment value '" + setting + "' for 'GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT'");
-        }
-        if (flag == 0) {
-          dispatch_batch(r, s, pending, output_term, format);
-        }
-      }
-      return 0;
+      break;
     };
     let (name, empty) = input_name(bytes, input_term);
     if (!commands) {
@@ -760,6 +746,18 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
       out = writer;
     }
   }
+  let _ = out.flush();
+  if (pending.len() > 0) {
+    let setting = env("GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT").unwrap_or("");
+    let flag = config.Entry { name: "", value: setting, line: 0, bare: false }.maybe_bool();
+    if (flag < 0) {
+      return fatal("bad boolean environment value '" + setting + "' for 'GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT'");
+    }
+    if (flag == 0) {
+      dispatch_batch(r, s, pending, output_term, format);
+    }
+  }
+  return 0;
 }
 
 // Report a missing driver value or an invalid binary setting.
