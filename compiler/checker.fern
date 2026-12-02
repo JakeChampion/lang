@@ -6926,6 +6926,10 @@ function check_slice_expr(sl: ast.ExprSlice, s: Scope): typeinfo.Type {
   let at = check_expr(sl.array, s);
   let st = check_expr(sl.start, s);
   let et = check_expr(sl.end, s);
+  return slice_result_type(at, st, et);
+}
+
+function slice_result_type(at: typeinfo.Type, st: typeinfo.Type, et: typeinfo.Type): typeinfo.Type {
   if (!is_integer(st)) {
     return t_unknown("slice start must be i32");
   }
@@ -36628,8 +36632,11 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
     },
     ast.ExprSlice(sl) => {
       let aa = annotate_typed(sl.array, s);
+      let start = annotate_typed(sl.start, s);
+      let end = annotate_typed(sl.end, s);
       let at = typed_type(aa, sl.array, s);
-      return Typed { e: ast.ExprSlice(ast.ExprSlice { ...sl, array: aa.e, start: annotate_expr(sl.start, s), end: annotate_expr(sl.end, s), ty: type_to_arrtag(at) }), ty: at, known: false };
+      let result = slice_result_type(at, typed_type(start, sl.start, s), typed_type(end, sl.end, s));
+      return Typed { e: ast.ExprSlice(ast.ExprSlice { ...sl, array: aa.e, start: start.e, end: end.e, ty: type_to_arrtag(at) }), ty: result, known: true };
     },
     ast.ExprArray(a) => {
       let na: ast.Expr[] = [];
