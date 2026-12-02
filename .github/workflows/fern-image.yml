@@ -57,6 +57,7 @@ jobs:
           uv run --no-project python fern-image/tests/fixtures/generate_png_indexed.py --check
           uv run --no-project python fern-image/tests/fixtures/generate_png_transparency.py --check
           uv run --no-project python fern-image/tests/fixtures/generate_png_adam7.py --check
+          uv run --no-project python fern-image/tests/fixtures/generate_webp_prefix.py --check
           uv run --no-project python -m unittest discover -s fern-image/tests -p generate_png_adam7_test.py
           uv run --no-project python -m unittest discover -s fern-image/tests -p qualify_png_adam7_test.py
           uv run --no-project python -m unittest discover -s fern-image/tests -p qualify_jxl_boxes_test.py

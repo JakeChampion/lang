@@ -2644,9 +2644,7 @@ function classified_death(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.
   r = emit(r, ir.op_const_i32(0));
   r = emit(r, ir.op_bin("ne", 0, false));
   r = emit(r, ir.op_if(0));
-  let rest = walked_rest(fields, k.freed[at], f);
-  // The helper path stores a zero in each taken slot and then walks each field.
-  if (rest <= max_inline_rest() || rest <= ssaunits.count_true(k.freed[at])) {
+  if (inline_rest(fields, k.freed[at], f)) {
     r = drop_fields_except(r, donor, fields, k.freed[at], scratch_start, f);
   } else {
     r = null_slots(r, donor, k.freed[at]);
@@ -2676,6 +2674,14 @@ function shared_release(own r: irtables.LowerState, donor: i32, scratch: i32, f:
 
 function max_inline_rest(): i32 {
   return 2;
+}
+
+// The inline drop tests only the fields that the death did not free, and the
+// drop helper tests each counted field. When the death frees more fields than
+// it leaves, the inline drop does less work.
+function inline_rest(fields: semrecords.Field[], freed: boolean[], f: ssasem.Func): boolean {
+  let rest = walked_rest(fields, freed, f);
+  return rest <= max_inline_rest() || rest <= 2 * max_inline_rest() && rest < walked_rest(fields, [], f) - rest;
 }
 
 function walked_rest(fields: semrecords.Field[], skip: boolean[], f: ssasem.Func): i32 {
