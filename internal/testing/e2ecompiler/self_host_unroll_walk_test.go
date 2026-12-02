@@ -35,11 +35,19 @@ function depth(t: Tree): i64 {
   };
 }
 
+// A third recursive call excludes the function from the two-call unroll.
+function triple(t: Tree): i64 {
+  return match (t) { Node(_, l, r) => triple(l) + triple(r) + triple(l), Leaf => 1i64 };
+}
+
 function mirror(t: Tree): Tree {
   return match (t) { Node(item, l, r) => Node(item, mirror(r), mirror(l)), Leaf => Leaf };
 }
 
 function main(): i32 {
+  if (triple(make(3i64, 1)) != 9i64) {
+    return 2;
+  }
   let total = 0i64;
   for d in 0..9 {
     let t = make(3i64, d);
@@ -68,7 +76,7 @@ func TestSelfHostRecursiveWalkIsUnrolledOnce(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		calls int
-	}{{"sum", 4}, {"depth", 4}, {"mirror", 2}} {
+	}{{"sum", 4}, {"depth", 4}, {"mirror", 2}, {"triple", 3}} {
 		body := tailCallBody(t, string(asm), c.name)
 		if got := strings.Count(body, "call __fn_"+c.name+".r"); got != c.calls {
 			t.Errorf("%s calls itself %d times, want %d:\n%s", c.name, got, c.calls, body)
