@@ -241,7 +241,7 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 				gitCompare(t, oracle, port, top, "", "cat-file", "-p", blob[:8])
 				gitCompare(t, oracle, port, top, blob[:8]+"\n", "cat-file", "--batch-check")
 			})
-			t.Run("cat-file tree path quoting", func(t *testing.T) {
+			t.Run("tree path quoting", func(t *testing.T) {
 				work := t.TempDir()
 				gitFixture(t, oracle, work, run)
 				for _, value := range []string{"true", "false", "", "00", "invalid"} {
@@ -249,6 +249,12 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 						t.Fatalf("setting core.quotePath: %s", stderr)
 					}
 					gitCompare(t, oracle, port, work, "", "cat-file", "-p", "HEAD:d")
+					for _, flag := range []string{"--name-only", "--name-status", "--raw", "--numstat", "--summary", "--stat", "-p"} {
+						gitCompare(t, oracle, port, work, "", "log", "--format=", flag, "HEAD")
+					}
+					for _, args := range [][]string{{"-r", "HEAD"}, {"--name-only", "HEAD:d"}, {"-rz", "HEAD"}, {"--format=[%(path)]", "-rz", "HEAD"}, {"-h"}} {
+						gitCompare(t, oracle, port, work, "", append([]string{"ls-tree"}, args...)...)
+					}
 				}
 			})
 			for _, mode := range []string{"--batch", "--batch-check"} {

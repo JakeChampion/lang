@@ -96,7 +96,7 @@ function put_line(text: string): void {
 
 struct RepoSetup { repo: refs.Repo[], warning: string, error: string }
 
-function setup_repo(required: boolean, pack_command: boolean): RepoSetup {
+function setup_repo(required: boolean, warn_ignored_gitdir: boolean): RepoSetup {
   let absent = RepoSetup { repo: [], warning: "", error: "" };
   let r = match (refs.find(required)) {
     Ok(found) => found,
@@ -108,7 +108,7 @@ function setup_repo(required: boolean, pack_command: boolean): RepoSetup {
       return RepoSetup { ...absent, error: "fatal: " + why };
     }
     let warning = "warning: " + why;
-    if (pack_command && env("GIT_DIR").is_none()) {
+    if (warn_ignored_gitdir && env("GIT_DIR").is_none()) {
       warning += "\nwarning: ignoring git dir '.git': " + why;
     }
     return RepoSetup { ...absent, warning: warning };
@@ -798,13 +798,6 @@ function cat_batch(r: refs.Repo, mode: string, buffered: boolean, input_term: u8
 }
 
 // Report a missing driver value or an invalid binary setting.
-function driver_config_status(r: refs.Repo): i32 {
-  if let Some(e) = userdiff.bad_entry(r.config) {
-    return bad_driver_config(r, e);
-  }
-  return 0;
-}
-
 function bad_driver_config(r: refs.Repo, e: config.Entry): i32 {
   if (!e.bare) {
     return fatal("bad boolean config value '" + e.value + "' for '" + e.name + "'");
@@ -813,7 +806,7 @@ function bad_driver_config(r: refs.Repo, e: config.Entry): i32 {
   return fatal(r.config.bad(e));
 }
 
-function cat_quote_high(r: refs.Repo): Result[boolean, i32] {
+function quote_high_setting(r: refs.Repo, check_diff: boolean): Result[boolean, i32] {
   let quote_high = true;
   for e in r.config.entries {
     if (e.name == "core.quotepath") {
@@ -822,7 +815,7 @@ function cat_quote_high(r: refs.Repo): Result[boolean, i32] {
         return Err(fatal("bad boolean config value '" + e.value + "' for '" + e.name + "'"));
       }
       quote_high = v != 0;
-    } else if (userdiff.bad_setting(e)) {
+    } else if (check_diff && userdiff.bad_setting(e)) {
       return Err(bad_driver_config(r, e));
     }
   }
@@ -995,7 +988,7 @@ function cat_file(argv: string[]): i32 {
   if (status != 0) {
     return status;
   }
-  let Ok(quote_high) = cat_quote_high(repo[0]) else {
+  let Ok(quote_high) = quote_high_setting(repo[0], true) else {
     return 128;
   };
   if (mode != "") {
@@ -1911,7 +1904,7 @@ function no_single(p: RevParse): i32 {
 // The output mode is the default, long, name, object, or a custom format.
 // `prefix` is the directory that the names are relative to, and `items`
 // are the paths from the top of the worktree that the listing keeps.
-struct LsOpts { format: string, recurse: boolean, trees: boolean, only_trees: boolean, mode: string, zero: boolean, abbrev: i32, items: string[], prefix: string }
+struct LsOpts { format: string, quote_high: boolean, recurse: boolean, trees: boolean, only_trees: boolean, mode: string, zero: boolean, abbrev: i32, items: string[], prefix: string }
 
 // The lines of a tree so far, and the store after the reads.
 struct Listing { store: store.Store, out: u8[], ok: boolean, failure: string }
@@ -2020,7 +2013,8 @@ function relative_to(path: u8[], prefix: string): u8[] {
 
 // Expand a custom format after path selection, so a bad atom in an empty
 // listing produces no diagnostic. A custom path stays quoted even with -z.
-function ls_formatted(own l: Listing, e: objects.TreeEntry, name: u8[], hash: string, format: string, end: u8): Listing {
+function ls_formatted(own l: Listing, e: objects.TreeEntry, name: u8[], hash: string, o: LsOpts, end: u8): Listing {
+  let format = o.format;
   let line: u8[] = [];
   let i = 0;
   while (i < format.len()) {
@@ -2054,7 +2048,7 @@ function ls_formatted(own l: Listing, e: objects.TreeEntry, name: u8[], hash: st
       i += 1;
       let kind = objects.entry_kind(e.mode);
       if (atom == "path") {
-        line = line.concat(objects.quoted(name));
+        line = line.concat(objects.quoted(name, o.quote_high));
       } else if (atom == "objectname") {
         line = line.concat(hash.bytes());
       } else if (atom == "objectmode") {
@@ -2092,9 +2086,9 @@ function ls_line(own l: Listing, e: objects.TreeEntry, path: u8[], o: LsOpts): L
   let end: u8 = if (o.zero) { 0 } else { b'\n' };
   let hash = if (o.abbrev > 0) { refs.short_of(st, e.hash, o.abbrev) } else { e.hash };
   if (o.mode == "format") {
-    return ls_formatted(l, e, name, hash, o.format, end);
+    return ls_formatted(l, e, name, hash, o, end);
   }
-  let shown = if (o.zero) { name } else { objects.quoted(name) };
+  let shown = if (o.zero) { name } else { objects.quoted(name, o.quote_high) };
   if (o.mode == "name") {
     return Listing { store: st, out: ls_out(out, "", shown, end), ok: ok, failure: "" };
   }
@@ -2317,16 +2311,28 @@ function ls_long_option(arg: string): Result[string, i32] {
 }
 
 function ls_tree(argv: string[]): i32 {
-  if (argv.len() == 1 && (argv[0] == "-h" || argv[0] == "--help-all")) {
+  let help = argv.len() == 1 && (argv[0] == "-h" || argv[0] == "--help-all");
+  let setup = setup_repo(!help, help);
+  if (setup.error != "") {
+    eprint(setup.error);
+    return 128;
+  }
+  if (setup.warning != "") {
+    eprint(setup.warning);
+  }
+  let quote_high = true;
+  if (setup.repo.len() > 0) {
+    quote_high = match (quote_high_setting(setup.repo[0], false)) {
+      Ok(value) => value,
+      Err(status) => { return status; },
+    };
+  }
+  if (help) {
     put_line(LS_TREE_USAGE);
     return 0;
   }
-  let (repo, status) = repo_or_fail();
-  if (status != 0) {
-    return status;
-  }
-  let r = repo[0];
-  let o = LsOpts { format: "", recurse: false, trees: false, only_trees: false, mode: "", zero: false, abbrev: 0, items: [], prefix: "" };
+  let r = setup.repo[0];
+  let o = LsOpts { quote_high: quote_high, format: "", recurse: false, trees: false, only_trees: false, mode: "", zero: false, abbrev: 0, items: [], prefix: "" };
   let full_name = r.prefix.len() == 0;
   let full_tree = false;
   let names: string[] = [];
@@ -3643,15 +3649,15 @@ function remerge_diff(g_in: walk.Graph, bases: walk.Graph[], c: log.Commit, pare
 function name_lines(changes: treediff.Change[], o: LogOpts): string {
   let out = "";
   for ch in changes {
-    let path = unsafe { string_from_bytes_unchecked(objects.quoted(ch.path)) };
+    let path = unsafe { string_from_bytes_unchecked(objects.quoted(ch.path, o.patch.quote_high)) };
     let status = unsafe { string_from_bytes_unchecked([ch.status]) };
     if (o.diff == "name-only") {
       out += path + "\n";
     } else if (ch.status == b'R' || ch.status == b'C') {
-      let old = unsafe { string_from_bytes_unchecked(objects.quoted(ch.old_path)) };
+      let old = unsafe { string_from_bytes_unchecked(objects.quoted(ch.old_path, o.patch.quote_high)) };
       out += status + (ch.score * 100 / 60000).to_string().pad_start_str(3, "0") + "\t" + old + "\t" + path + "\n";
     } else {
-      out += status + "\t" + unsafe { string_from_bytes_unchecked(objects.quoted(ch.old_path)) } + "\n";
+      out += status + "\t" + unsafe { string_from_bytes_unchecked(objects.quoted(ch.old_path, o.patch.quote_high)) } + "\n";
     }
   }
   return out;
@@ -4537,10 +4543,10 @@ function log_command(argv: string[]): i32 {
     return status;
   }
   let r = repo[0];
-  if (driver_config_status(r) != 0) {
+  let Ok(quote_high) = quote_high_setting(r, true) else {
     return 128;
-  }
-  let o = LogOpts { lines: [], hi: log.no_highlight(), gpg: gpg_programs(r), show_signature: r.config.flag("log.showsignature", false), notes: [], notes_given: false, show_notes: false, notes_default: -1, notes_extra: [], find: treediff.detect_default(), moved_default: moved.NO, word_regex: None, merges: "", merges_default: "separate", merges_need: false, imply_patch: false, remerge: [], pick: patch.no_pickaxe(), follow: false, walk_reflogs: argv.any((a: string): boolean => a == "-g" || a == "--walk-reflogs"), reflog_names: [], date_explicit: false, left_right: false, ancestry_names: [], mm: mailmap.empty(), use_mailmap: r.config.flag("log.mailmap", true), limit: -1, skip: 0, form: "medium", format: "", terminator: false, abbrev_commit: false, dates: date.normal_mode(), reverse: false, parents: false, graph: false, diff: "", patch: patch.defaults(), no_output: false, names_twice: false, full_diff: false, renames: true, decorate: 0, decorate_filter: DecorationFilter { include: [], exclude: [], config_exclude: r.config.all("log.excludedecoration").map((p: string): string => ref_pattern(p)), clear: r.config.get("log.initialdecorationset").unwrap_or("") == "all" }, walk: revwalk.options(), bad: "" };
+  };
+  let o = LogOpts { lines: [], hi: log.no_highlight(), gpg: gpg_programs(r), show_signature: r.config.flag("log.showsignature", false), notes: [], notes_given: false, show_notes: false, notes_default: -1, notes_extra: [], find: treediff.detect_default(), moved_default: moved.NO, word_regex: None, merges: "", merges_default: "separate", merges_need: false, imply_patch: false, remerge: [], pick: patch.no_pickaxe(), follow: false, walk_reflogs: argv.any((a: string): boolean => a == "-g" || a == "--walk-reflogs"), reflog_names: [], date_explicit: false, left_right: false, ancestry_names: [], mm: mailmap.empty(), use_mailmap: r.config.flag("log.mailmap", true), limit: -1, skip: 0, form: "medium", format: "", terminator: false, abbrev_commit: false, dates: date.normal_mode(), reverse: false, parents: false, graph: false, diff: "", patch: patch.Opts { ...patch.defaults(), quote_high: quote_high }, no_output: false, names_twice: false, full_diff: false, renames: true, decorate: 0, decorate_filter: DecorationFilter { include: [], exclude: [], config_exclude: r.config.all("log.excludedecoration").map((p: string): string => ref_pattern(p)), clear: r.config.get("log.initialdecorationset").unwrap_or("") == "all" }, walk: revwalk.options(), bad: "" };
   let g = GrepArgs { authors: [], committers: [], body: [], all_match: false, invert: false, icase: false, kind: "basic" };
   for e in r.config.entries {
     if (e.name == "diff.renames") {

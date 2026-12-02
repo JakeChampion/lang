@@ -37,10 +37,10 @@ import "../../coreutils/lib/bre";
 // patches are in the order of their old paths, as git gives them with
 // such lines. With `header_pairs`, a path with header lines and no
 // change has a patch of its header.
-pub struct Opts { headers: Map[string, string[]], remerge: boolean, header_pairs: boolean, line_ranges: Map[string, i32[]], pal: color.Palette, attrs: attr.Attrs[], drivers: userdiff.Drivers, color_moved: i32, color_moved_ws: i32, word_diff: i32, word_regex: bre.Bre[], word_regex_error: string, word_utf8: boolean, driver_words: boolean, ws_rule: i32, abbrev: i32, raw: boolean, patch: boolean, stat: boolean, numstat: boolean, shortstat: boolean, summary: boolean, context: i32, interhunk: i32, src: string, dst: string, algo: linediff.Options, full_index: boolean, text: boolean, stat_width: i32, stat_name_width: i32, stat_graph_width: i32, stat_count: i32, color: boolean }
+pub struct Opts { quote_high: boolean, headers: Map[string, string[]], remerge: boolean, header_pairs: boolean, line_ranges: Map[string, i32[]], pal: color.Palette, attrs: attr.Attrs[], drivers: userdiff.Drivers, color_moved: i32, color_moved_ws: i32, word_diff: i32, word_regex: bre.Bre[], word_regex_error: string, word_utf8: boolean, driver_words: boolean, ws_rule: i32, abbrev: i32, raw: boolean, patch: boolean, stat: boolean, numstat: boolean, shortstat: boolean, summary: boolean, context: i32, interhunk: i32, src: string, dst: string, algo: linediff.Options, full_index: boolean, text: boolean, stat_width: i32, stat_name_width: i32, stat_graph_width: i32, stat_count: i32, color: boolean }
 
 pub function defaults(): Opts {
-  return Opts { headers: Map { }, remerge: false, header_pairs: false, line_ranges: Map { }, pal: color.palette_default(), attrs: [], drivers: userdiff.none(), color_moved: moved.NO, color_moved_ws: 0, word_diff: WORDS_NONE, word_regex: [], word_regex_error: "", word_utf8: false, driver_words: true, ws_rule: ws.DEFAULT_RULE, abbrev: -1, raw: false, patch: false, stat: false, numstat: false, shortstat: false, summary: false, context: 3, interhunk: 0, src: "a/", dst: "b/", algo: linediff.defaults(), full_index: false, text: false, stat_width: -1, stat_name_width: 0, stat_graph_width: 0, stat_count: 0, color: false };
+  return Opts { quote_high: true, headers: Map { }, remerge: false, header_pairs: false, line_ranges: Map { }, pal: color.palette_default(), attrs: [], drivers: userdiff.none(), color_moved: moved.NO, color_moved_ws: 0, word_diff: WORDS_NONE, word_regex: [], word_regex_error: "", word_utf8: false, driver_words: true, ws_rule: ws.DEFAULT_RULE, abbrev: -1, raw: false, patch: false, stat: false, numstat: false, shortstat: false, summary: false, context: 3, interhunk: 0, src: "a/", dst: "b/", algo: linediff.defaults(), full_index: false, text: false, stat_width: -1, stat_name_width: 0, stat_graph_width: 0, stat_count: 0, color: false };
 }
 
 // True when the options print a diff.
@@ -147,18 +147,18 @@ function text(b: u8[]): string {
   return unsafe { string_from_bytes_unchecked(b) };
 }
 
-function quoted(path: u8[]): string {
-  return text(objects.quoted(path));
+function quoted(path: u8[], quote_high: boolean): string {
+  return text(objects.quoted(path, quote_high));
 }
 
 // The prefix and the path as one name, in quotes when one of them needs
 // them: `quote_two` of git.
-pub function quote_two(prefix: string, path: u8[]): string {
+pub function quote_two(prefix: string, path: u8[], quote_high: boolean = true): string {
   let joined = prefix.bytes().concat(path);
-  if (objects.plain_name(joined)) {
+  if (objects.plain_name(joined, quote_high)) {
     return text(joined);
   }
-  let q = objects.quoted(joined);
+  let q = objects.quoted(joined, quote_high);
   return text(q);
 }
 
@@ -697,8 +697,8 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
   let (t, head_use) = call(t0);
   let name_a = p.one.path;
   let name_b = p.two.path;
-  let a_one = quote_two(o.src, name_a);
-  let b_two = quote_two(o.dst, name_b);
+  let a_one = quote_two(o.src, name_a, o.quote_high);
+  let b_two = quote_two(o.dst, name_b, o.quote_high);
   // A pair with no side holds only the header lines of its path.
   let phoney = !one.valid && !two.valid;
   let lbl0 = if (one.valid || phoney) { a_one } else { "/dev/null" };
@@ -707,8 +707,8 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
   if (p.status == b'R' || p.status == b'C') {
     let word = if (p.status == b'R') { "rename" } else { "copy" };
     meta += "similarity index " + (p.score * 100 / 60000).to_string() + "%\n";
-    meta += word + " from " + quoted(name_a) + "\n";
-    meta += word + " to " + quoted(name_b) + "\n";
+    meta += word + " from " + quoted(name_a, o.quote_high) + "\n";
+    meta += word + " to " + quoted(name_b, o.quote_high) + "\n";
   }
   let more = o.headers.get_or(text(name_a), []);
   for line in more {
@@ -1102,9 +1102,9 @@ function count_lines(o: Opts, a: u8[], b: u8[]): (i64, i64) {
 
 // The name of a rename in the stat: the common prefix and suffix of the
 // two paths around `{OLD => NEW}`, as `pprint_rename` of git writes it.
-pub function pprint_rename(a: u8[], b: u8[]): string {
-  if (!objects.plain_name(a) || !objects.plain_name(b)) {
-    return quoted(a) + " => " + quoted(b);
+pub function pprint_rename(a: u8[], b: u8[], quote_high: boolean = true): string {
+  if (!objects.plain_name(a, quote_high) || !objects.plain_name(b, quote_high)) {
+    return quoted(a, quote_high) + " => " + quoted(b, quote_high);
   }
   let len_a = a.len();
   let len_b = b.len();
@@ -1151,8 +1151,8 @@ function stat_of(s_in: store.Store, o: Opts, p: Pair): (store.Store, Stat) {
   let (s1, a) = content(s_in, p.one);
   let (s2, b) = content(s1, p.two);
   let renamed = p.status == b'R' || p.status == b'C';
-  let name = if (renamed) { pprint_rename(p.one.path, p.two.path) } else { quoted(p.two.path) };
-  let st = Stat { name: quoted(p.two.path), print_name: name, added: 0, deleted: 0, binary: false, renamed: renamed };
+  let name = if (renamed) { pprint_rename(p.one.path, p.two.path, o.quote_high) } else { quoted(p.two.path, o.quote_high) };
+  let st = Stat { name: quoted(p.two.path, o.quote_high), print_name: name, added: 0, deleted: 0, binary: false, renamed: renamed };
   let same = p.one.valid && p.two.valid && p.one.hash == p.two.hash;
   if (side_is_binary(o, p.one, a) || side_is_binary(o, p.two, b)) {
     if (same) {
@@ -1229,7 +1229,7 @@ function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
   let bin_width = 0;
   for i in 0..count {
     let f = stats[i];
-    max_len = max_len.max(f.print_name.len() as i64);
+    max_len = max_len.max(width.text_width(f.print_name.bytes()) as i64);
     if (f.binary) {
       let w = 14 + decimal_width(f.added) + decimal_width(f.deleted);
       bin_width = bin_width.max(w);
@@ -1239,16 +1239,16 @@ function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
     }
   }
   number_width = number_width.max(decimal_width(max_change));
-  let width = if (o.stat_width == -1) { width.term_columns() - prefix_width } else if (o.stat_width == 0) { 80 } else { o.stat_width };
-  if (width < 16 + 6 + number_width) {
-    width = 16 + 6 + number_width;
+  let columns = if (o.stat_width == -1) { width.term_columns() - prefix_width } else if (o.stat_width == 0) { 80 } else { o.stat_width };
+  if (columns < 16 + 6 + number_width) {
+    columns = 16 + 6 + number_width;
   }
   let graph_width: i64 = if (max_change + 4 > bin_width as i64) { max_change } else { (bin_width - 4) as i64 };
   if (o.stat_graph_width > 0 && o.stat_graph_width as i64 < graph_width) {
     graph_width = o.stat_graph_width as i64;
   }
   let name_width: i64 = if (o.stat_name_width > 0 && o.stat_name_width as i64 < max_len) { o.stat_name_width as i64 } else { max_len };
-  let w = width as i64;
+  let w = columns as i64;
   let nw = number_width as i64;
   if (name_width + nw + 6 + graph_width > w) {
     if (graph_width > w * 3 / 8 - nw - 6) {
@@ -1272,7 +1272,7 @@ function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
     let name = f.print_name;
     let prefix = "";
     let len = name_width;
-    if (name_width < name.len() as i64) {
+    if (name_width < width.text_width(name.bytes()) as i64) {
       prefix = "...";
       len = (len - 3).max(0);
       let cut = name.len() as i64 - len;
@@ -1281,7 +1281,7 @@ function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
         name = objects.part(name, slash, name.len());
       }
     }
-    let padding = (len - name.len() as i64).max(0);
+    let padding = (len - width.text_width(name.bytes()) as i64).max(0);
     if (f.binary) {
       out += " " + prefix + name + spaces(padding) + " | " + pad_left("Bin", number_width);
       if (f.added == 0 && f.deleted == 0) {
@@ -1352,20 +1352,20 @@ function show_shortstat(stats: Stat[]): string {
 }
 
 // The lines of `--summary` for one pair: `diff_summary` of git.
-function summary_of(p: Pair): string {
+function summary_of(p: Pair, o: Opts): string {
   if (p.status == b'D') {
-    return " delete mode " + mode6(p.one.mode) + " " + quoted(p.one.path) + "\n";
+    return " delete mode " + mode6(p.one.mode) + " " + quoted(p.one.path, o.quote_high) + "\n";
   }
   if (p.status == b'A') {
-    return " create mode " + mode6(p.two.mode) + " " + quoted(p.two.path) + "\n";
+    return " create mode " + mode6(p.two.mode) + " " + quoted(p.two.path, o.quote_high) + "\n";
   }
   let out = "";
   let moved_path = p.status == b'R' || p.status == b'C';
   if (moved_path) {
-    out += " " + (if (p.status == b'R') { "rename" } else { "copy" }) + " " + pprint_rename(p.one.path, p.two.path) + " (" + (p.score * 100 / 60000).to_string() + "%)\n";
+    out += " " + (if (p.status == b'R') { "rename" } else { "copy" }) + " " + pprint_rename(p.one.path, p.two.path, o.quote_high) + " (" + (p.score * 100 / 60000).to_string() + "%)\n";
   }
   if (p.one.mode != p.two.mode) {
-    out += " mode change " + mode6(p.one.mode) + " => " + mode6(p.two.mode) + (if (moved_path) { "" } else { " " + quoted(p.two.path) }) + "\n";
+    out += " mode change " + mode6(p.one.mode) + " => " + mode6(p.two.mode) + (if (moved_path) { "" } else { " " + quoted(p.two.path, o.quote_high) }) + "\n";
   }
   return out;
 }
@@ -1461,9 +1461,9 @@ function raw_line(s: store.Store, o: Opts, p: Pair, least: i32): string {
     out += (p.score * 100 / 60000).to_string().pad_start_str(3, "0");
   }
   if (p.status == b'R' || p.status == b'C') {
-    return out + "\t" + quoted(p.one.path) + "\t" + quoted(p.two.path) + "\n";
+    return out + "\t" + quoted(p.one.path, o.quote_high) + "\t" + quoted(p.two.path, o.quote_high) + "\n";
   }
-  return out + "\t" + quoted(if (p.one.valid) { p.one.path } else { p.two.path }) + "\n";
+  return out + "\t" + quoted(if (p.one.valid) { p.one.path } else { p.two.path }, o.quote_high) + "\n";
 }
 
 // The diff of the changes: the raw lines, the stats, the summary, a line
@@ -1509,7 +1509,7 @@ pub function render(s_in: store.Store, changes: treediff.Change[], o: Opts, leas
   if (o.summary) {
     let lines = "";
     for p in pairs {
-      lines += summary_of(p);
+      lines += summary_of(p, o);
     }
     if (lines.len() > 0) {
       t = add_each(t, lines);
