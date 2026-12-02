@@ -880,7 +880,9 @@ function cat_file(argv: string[]): i32 {
       if (eq < arg.len()) {
         template = objects.part(arg, eq + 1, arg.len());
       }
-    } else if (opt == "--batch-all-objects" || opt == "--buffer" || opt == "--no-buffer" || opt == "--allow-unknown-type" || opt == "--no-allow-unknown-type") {
+    } else if (opt == "--batch-all-objects" || opt == "--buffer" || opt == "--no-buffer" || opt == "--allow-unknown-type" ||
+               opt == "--no-allow-unknown-type" || opt == "--no-mailmap" || opt == "--no-use-mailmap" ||
+               opt == "--no-follow-symlinks" || opt == "--no-unordered" || opt == "--no-path" || opt == "--no-filter") {
       if (eq < arg.len()) {
         eprint("error: option `" + objects.part(opt, 2, opt.len()) + "' takes no value");
         return 129;
@@ -894,7 +896,7 @@ function cat_file(argv: string[]): i32 {
         buffer_set = true;
         buffered = opt == "--buffer";
       }
-      // The historical allow-unknown-type switch has no effect.
+      // The remaining switches select the default behavior.
     } else {
       let names = ["allow-unknown-type", "use-mailmap", "mailmap", "batch", "batch-check", "batch-command", "batch-all-objects", "buffer", "follow-symlinks", "unordered", "textconv", "filters", "path", "filter"];
       for i in 1..arg.len() {
