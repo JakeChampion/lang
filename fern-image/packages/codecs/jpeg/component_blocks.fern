@@ -51,13 +51,21 @@ pub function block(bytes: [u8], layout: PlaneLayout, block_x: i32, block_y: i32,
   if (cancelled()) {
     return Err(BlockError.Cancelled);
   }
+  let left = block_x * 8;
+  let top = block_y * 8;
+  let full_width = layout.width - left >= 8;
   let output = __alloc_u8(64);
   for y in 0..8 {
     if (cancelled()) {
       return Err(BlockError.Cancelled);
     }
-    for x in 0..8 {
-      output = output.with(y * 8 + x, sample(bytes, layout, block_x * 8 + x, block_y * 8 + y, edge));
+    let row = top + y;
+    if (full_width && row < layout.height) {
+      output = __bytes_into(output, y * 8, bytes, row * layout.stride + left, 8);
+    } else {
+      for x in 0..8 {
+        output = output.with(y * 8 + x, sample(bytes, layout, left + x, row, edge));
+      }
     }
   }
   if (cancelled()) {

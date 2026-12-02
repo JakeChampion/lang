@@ -3683,13 +3683,16 @@ func integerLanes(s string) bool {
 	return ok
 }
 
-func isTypeKeyword(s string) bool {
-	switch s {
-	case "i32", "i64", "u8", "u16", "i16", "u32", "u64", "usize", "f32", "f64", "f64x2", "f32x4", "u8x16", "i8x16", "u16x8", "i16x8", "u32x4", "i32x4", "u64x2", "i64x2", "string", "boolean", "void":
-		return true
-	}
-	return false
+// typeKeywords are the keywords that spell a type, as is_type_keyword in
+// compiler/parser.fern names them.
+var typeKeywords = map[string]bool{
+	"i32": true, "i64": true, "u8": true, "u16": true, "i16": true, "u32": true, "u64": true, "usize": true,
+	"f32": true, "f64": true, "f64x2": true, "f32x4": true,
+	"u8x16": true, "i8x16": true, "u16x8": true, "i16x8": true, "u32x4": true, "i32x4": true, "u64x2": true, "i64x2": true,
+	"string": true, "boolean": true, "void": true,
 }
+
+func isTypeKeyword(s string) bool { return typeKeywords[s] }
 
 // parseTypeArg parses one argument of a type application: a type, or an
 // unsuffixed integer literal as a const argument.
@@ -5697,28 +5700,6 @@ func (p *parser) parseMapLit(pos ast.Position) (ast.Expr, error) {
 	return &ast.MapLit{P: pos, Entries: entries}, nil
 }
 
-var keywordModuleQualifier = map[string]bool{
-	"string": true,
-	"i32":    true,
-	"i64":    true,
-	"u32":    true,
-	"u64":    true,
-	"u8":     true,
-	"f32":    true,
-	"f64":    true,
-	"f64x2":  true,
-	"f32x4":  true,
-	"u8x16":  true,
-	"i8x16":  true,
-	"u16x8":  true,
-	"i16x8":  true,
-	"u32x4":  true,
-	"i32x4":  true,
-	"u64x2":  true,
-	"i64x2":  true,
-	"usize":  true,
-}
-
 func (p *parser) parsePrimary() (ast.Expr, error) {
 	t := p.peek()
 	if t.Kind == lexer.Ident && t.Text == "unsafe" && !p.noStructLit && p.i+1 < len(p.tokens) &&
@@ -5852,7 +5833,7 @@ func (p *parser) parsePrimary() (ast.Expr, error) {
 			return nil, p.errorfCode(t.Pos, "P006",
 				"`function` introduces a named declaration; write an anonymous function as an arrow lambda — `(x: T): R => …`")
 		}
-		if keywordModuleQualifier[t.Text] &&
+		if isTypeKeyword(t.Text) &&
 			p.i+1 < len(p.tokens) &&
 			p.tokens[p.i+1].Kind == lexer.Punct && (p.tokens[p.i+1].Text == "." || p.tokens[p.i+1].Text == "::") {
 			p.advance()

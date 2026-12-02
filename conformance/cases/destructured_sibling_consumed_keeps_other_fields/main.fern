@@ -1,0 +1,31 @@
+// A destructured name takes only its own field. The consume of one name does
+// not end a loan of a sibling field, so a value built from the siblings stays
+// usable after the consume.
+
+struct Dec { buf: i32[] }
+struct Index { cell: Cell[i32] }
+struct Cur { index: Index, codec: Option[Dec], n: i32 }
+
+function open(own v: Option[Dec]): Result[Dec, i32] {
+  return match (v) { Some(d) => Ok(d), None => Err(1) };
+}
+
+function step(own c: Cur): Result[Cur, i32] {
+  let Cur { index, codec, n } = c;
+  let state = open(codec)?;
+  let next = Cur { index: index, codec: Some(state), n: n + 1 };
+  return Ok(next);
+}
+
+function main(): i32 {
+  let c = Cur { index: Index { cell: cell_new(7) }, codec: Some(Dec { buf: [1, 2, 3] }), n: 1 };
+  match (step(c)) {
+    Ok(next) => {
+      let size = match (next.codec) { Some(d) => d.buf.len(), None => 0 };
+      return next.index.cell.get() + next.n + size;
+    },
+    Err(e) => {
+      return e;
+    }
+  }
+}
