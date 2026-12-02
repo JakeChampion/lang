@@ -1158,6 +1158,99 @@ func TestSelfHostExampleGitRemergeText(t *testing.T) {
 	}
 }
 
+// TestSelfHostExampleGitRemergeAttributes compares `--remerge-diff` with
+// `merge.renormalize` when the merge has a root `.gitattributes`. The
+// root file of the worktree is different from each version in the
+// merges, and then it is removed.
+func TestSelfHostExampleGitRemergeAttributes(t *testing.T) {
+	oracle := gitOracle(t)
+	cli := buildSelfHostCLI(t)
+	const (
+		plain = "# 1\n# 2\n*.txt -text\n# 4\n# 5\n"
+		text  = "*.txt text\n"
+		union = "*.txt text merge=union conflict-marker-size=9\n"
+	)
+	for _, run := range gitRuns() {
+		t.Run(run.target+"-"+run.format, func(t *testing.T) {
+			port := gitPort(t, cli, run.target)
+			dir := t.TempDir()
+			gitInit(t, oracle, dir, run)
+			g := &gitRemergeRepo{t: t, oracle: oracle, dir: dir, when: 1700000000}
+			g.write(".gitattributes", plain)
+			g.write("content.txt", "a\r\nb\r\nc\r\n")
+			g.write("conf.txt", "base\n")
+			g.write("-early.txt", "a\r\nb\r\nc\r\n")
+			g.write("md.txt", "x\r\ny\r\n")
+			g.commit("base")
+			g.git("tag", "base")
+			g.git("rm", "-q", ".gitattributes")
+			g.commit("no attributes")
+			g.git("tag", "bare")
+			one := func(attrs string) func() {
+				return func() {
+					g.write("content.txt", "left\nb\nc\n")
+					g.write("conf.txt", "one\n")
+					if attrs != "" {
+						g.write(".gitattributes", attrs)
+					}
+				}
+			}
+			two := func(attrs string) func() {
+				return func() {
+					g.write("content.txt", "a\r\nb\r\nright\r\n")
+					g.write("conf.txt", "two\n")
+					if attrs != "" {
+						g.write(".gitattributes", attrs)
+					}
+				}
+			}
+			resolve := func() {
+				g.write("content.txt", "left\nb\nright\n")
+				g.write("conf.txt", "one\ntwo\n")
+			}
+			// The root file of the merge is unchanged, changed by one side,
+			// changed by both sides, added by both sides, added by one side
+			// and deleted by one side.
+			g.scenario("same", "base", one(""), two(""), resolve)
+			g.scenario("changed", "base", one(""), two(union), resolve)
+			g.scenario("both", "base", one(text), two(union), func() { resolve(); g.write(".gitattributes", text) })
+			g.scenario("added", "bare", one(text), two(union), func() { resolve(); g.write(".gitattributes", text) })
+			g.scenario("added2", "bare", one(""), two(union), resolve)
+			g.scenario("deleted", "base", one(""), func() { two("")(); g.git("rm", "-q", ".gitattributes") }, resolve)
+			// "-early.txt" comes after the root file in the order of the
+			// merge. The root file has no content merge in "early", and
+			// it has one in "lines".
+			g.scenario("early", "base", func() { g.write("-early.txt", "left\nb\nc\n") }, func() {
+				g.write("-early.txt", "a\r\nb\r\nright\r\n")
+				g.write(".gitattributes", text)
+			}, func() { g.write("-early.txt", "left\nb\nright\n") })
+			g.scenario("lines", "base", func() {
+				g.write("-early.txt", "left\nb\nc\n")
+				g.write(".gitattributes", strings.Replace(plain, "# 1", "# one", 1))
+			}, func() {
+				g.write("-early.txt", "a\r\nb\r\nright\r\n")
+				g.write(".gitattributes", strings.Replace(plain, "-text", "text", 1))
+			}, func() { g.write("-early.txt", "left\nb\nright\n") })
+			// A side changes only the ends of the lines of a file that the
+			// other side deletes.
+			g.scenario("md", "base", func() { g.write("md.txt", "x\ny\n") }, func() {
+				g.git("rm", "-q", "md.txt")
+				g.write(".gitattributes", text)
+			}, nil)
+			g.git("config", "merge.renormalize", "true")
+			for _, worktree := range []string{union, ""} {
+				os.Remove(filepath.Join(dir, ".gitattributes"))
+				if worktree != "" {
+					g.write(".gitattributes", worktree)
+				}
+				for _, name := range []string{"same", "changed", "both", "added", "added2", "deleted", "early", "lines", "md"} {
+					gitCompare(t, oracle, port, dir, "", "log", "--remerge-diff", "--raw", "-p", "-1", name+"-1")
+				}
+			}
+		})
+	}
+}
+
 // TestSelfHostExampleGitRemergeDriver compares the merge drivers of the
 // configuration (`merge.NAME.driver`) with git. The names of the files of
 // %O, %A and %B are random, so no driver shows them.
