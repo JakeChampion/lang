@@ -117,12 +117,17 @@ function diag(own v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim: i3
       let x0 = if (tlo < thi) { thi } else { tlo + 1 };
       let x = x0;
       let y = x0 - d;
-      while (x < xlim && y < ylim && xv[x] == yv[y]) {
+      // Most diagonals match no line. Only a match can start a long snake.
+      if (x < xlim && y < ylim && xv[x] == yv[y]) {
         x += 1;
         y += 1;
-      }
-      if (x - x0 > SNAKE_LIMIT) {
-        big_snake = true;
+        while (x < xlim && y < ylim && xv[x] == yv[y]) {
+          x += 1;
+          y += 1;
+        }
+        if (x - x0 > SNAKE_LIMIT) {
+          big_snake = true;
+        }
       }
       v = v.with(fo + d, x);
       if (odd && bmin <= d && d <= bmax && v[bo + d] <= x) {
@@ -149,12 +154,16 @@ function diag(own v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim: i3
       let x0 = if (tlo < thi) { tlo } else { thi - 1 };
       let x = x0;
       let y = x0 - d;
-      while (xoff < x && yoff < y && xv[x - 1] == yv[y - 1]) {
+      if (xoff < x && yoff < y && xv[x - 1] == yv[y - 1]) {
         x -= 1;
         y -= 1;
-      }
-      if (x0 - x > SNAKE_LIMIT) {
-        big_snake = true;
+        while (xoff < x && yoff < y && xv[x - 1] == yv[y - 1]) {
+          x -= 1;
+          y -= 1;
+        }
+        if (x0 - x > SNAKE_LIMIT) {
+          big_snake = true;
+        }
       }
       v = v.with(bo + d, x);
       if (!odd && fmin <= d && d <= fmax && x <= v[fo + d]) {
