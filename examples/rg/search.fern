@@ -1374,7 +1374,9 @@ function text_matches(re: matcher.Matcher, s: Scan): i32[] {
     let Some(m) = next_match(re, s.text, at, last) else {
       return out;
     };
-    if (m.start >= s.end && m.start > 0) {
+    // An empty match at physical EOF selects an unterminated final line.
+    // A trailing terminator or empty input has no such line.
+    if (m.start >= s.end && (s.end != s.text.len() || s.end == 0 || s.text[s.end - 1] as i32 == s.term)) {
       return out;
     }
     out = out.append(m.start).append(m.end);
@@ -1563,6 +1565,10 @@ function push_block(p: Printer, re: matcher.Matcher, h: usize, name: string, s: 
   if (p.json) {
     let end = if (hi > lo && s.text[hi - 1] as i32 == s.term) { hi - 1 } else { hi };
     jsonl.line(h, "match", name, s.text, lo, end, if (p.line_number) { Some(ln) } else { None }, shifted(found, -lo));
+  } else if (found.len() == 0) {
+    // The sink found a block, but its half-open byte range contains no match
+    // to color, replace, or report a column for.
+    push_block_text(p, h, name, s, lo, ln, -1, Marked { text: slice_unchecked(s.text, lo, hi).to_owned(), spans: [] });
   } else if (p.only_matching) {
     push_block_only(p, re, h, name, s, lo, hi, ln, found);
   } else if (p.vimgrep) {
@@ -1840,7 +1846,7 @@ function summary(p: Printer, re: matcher.Matcher, s: Scan, name: string, h: usiz
   let first = p.mode != flags.Count && p.mode != flags.CountMatches;
   let stop_first = (first || p.quiet) && !p.counts;
   let c = if (p.multiline) { multi_counted(p, re, s, stop_first) } else { count(p, re, s, stop_first) };
-  let found = c.lines > 0 && !(p.multiline && p.invert);
+  let found = if (p.multiline) { c.n > 0 } else { c.lines > 0 };
   let stats = Stats { with_match: found, matches: c.matches, lines: c.lines, printed: 0i64, searched: 0i64 };
   if (c.binary) {
     return Outcome { ...outcome(p.mode == flags.Without && !p.quiet, written, c.upto), binary_at: c.offset, stats: stats };
