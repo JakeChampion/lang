@@ -20317,8 +20317,27 @@ function ocl_var(v: ast.StmtVar, own defs: OclDef[]): OclDef[] {
   if (names.len() == 1 && names[0] == v.name) {
     return defs.append(OclDef { name: v.name, value: v.init, spelling: parser.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types), binder: false, assignment: false, line: 0, col: 0 });
   }
-  for name in names {
-    defs = defs.append(ocl_unknown(name));
+  return ocl_destr_defs(v.destr, v.init, defs);
+}
+
+// Each name of a pattern takes the field or the element of whole that it binds.
+function ocl_destr_defs(d: ast.Destr, whole: ast.Expr, own defs: OclDef[]): OclDef[] {
+  for i in 0..d.binds.len() {
+    let b = d.binds[i];
+    let field = i.to_string();
+    if (ast.record_destr(d)) {
+      if (i >= d.fields.len()) {
+        defs = defs.append(ocl_unknown(b.name));
+        continue;
+      }
+      field = d.fields[i];
+    }
+    let part = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: whole, field: field, line: 0, col: 0, ty: "", const_read: false, display: false });
+    if (b.nested.len() > 0) {
+      defs = ocl_destr_defs(b.nested[0], part, defs);
+    } else {
+      defs = defs.append(OclDef { name: b.name, value: part, spelling: "", binder: false, assignment: false, line: 0, col: 0 });
+    }
   }
   return defs;
 }
@@ -20700,6 +20719,13 @@ function ocl_value(value: ast.Expr, facts: OclFacts): OclCapture[] {
       }
       return ocl_project(ocl_value(x.array, facts), "a:*");
     },
+    ast.ExprUnary(u) => {
+      // A `?` gives the payload, which keeps each loan of its Result or Option.
+      if (u.op != "try_" || ocl_plain(u.ty, facts)) {
+        return [];
+      }
+      return ocl_flatten(ocl_value(u.operand, facts));
+    },
     ast.ExprCall(c) => {
       if (parser.is_value_block(c)) {
         return ocl_block(c, facts);
@@ -21001,7 +21027,8 @@ function ocl_callback_result(c: ast.ExprCall, ref: parser.TypeRef, facts: OclFac
 
 function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
   let ref = parser.ref_ungroup(parser.parse_type_ref(ocl_callable_spelling(c.callee, facts)));
-  if (!ocl_callback_result(c, ref, facts)) {
+  let callback = ocl_callback_result(c, ref, facts);
+  if (!callback && (facts.summary || !ocl_handle_or_callback(parser.parse_type_ref(c.ty)))) {
     return [];
   }
   let out = ocl_flatten(ocl_environment(ocl_value(c.callee, facts)));
@@ -21017,7 +21044,16 @@ function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
       }
     }
   }
-  return out;
+  if (callback) {
+    return out;
+  }
+  // A handle that the callback returns can be one that its environment or
+  // its arguments hold, so the result borrows from each of them.
+  let lent: OclCapture[] = [];
+  for loan in out {
+    lent = ocl_merge(lent, [OclCapture { ...loan, lent: true }]);
+  }
+  return lent;
 }
 
 function ocl_factories(mod: parser.Module, env: ModuleEnv, dx: OwnDecls, proofs: Cell[OwnDataProofs]): OclFactories {
@@ -28985,10 +29021,12 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
   match (st) {
     ast.StmtVar(v) => {
       let rv = ru_expr(v.init, moved, ow_superseded_ctx(v.init, false, ctx));
-      if (v.destr.binds.len() == 0) {
-        ow_take(v.name, v.init, moved, rv.moved, ctx);
+      let out = rv.moved;
+      for name in lu_var_names(st, []) {
+        ow_take(name, v.init, moved, rv.moved, ctx);
+        out = ow_drop_stale_loans(out, name);
       }
-      return OwnWalk { ...rv, moved: ow_drop_stale_loans(rv.moved, v.name) };
+      return OwnWalk { ...rv, moved: out };
     },
     ast.StmtReturn(r) => {
       let actx = ow_superseded_ctx(r.value, true, ctx);
@@ -29054,7 +29092,10 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         ri = ru_expr(fr.iter, moved, ctx);
         ow_take(OW_LOOP_TAKER, fr.iter, moved, ri.moved, ctx);
       }
-      let fctx = ow_bind_ctx(ctx, fr.var_name);
+      let fctx = ctx;
+      for name in for_top_names(fr) {
+        fctx = ow_bind_ctx(fctx, name);
+      }
       let inner = for_body_scope(fr, ctx.scope);
       // A loop over a borrowed array lends each element. An element that
       // holds no handle is a copy, so the body can give it away.
@@ -29193,7 +29234,9 @@ function ow_stmts(stmts: ast.Stmt[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk 
         m = ow_moves_without(m, [v.name]);
         c = ow_shadow_names_ctx(c, [v.name]);
       }
-      c = ow_bind_ctx(c, v.name);
+      for name in lu_var_names(stmt, []) {
+        c = ow_bind_ctx(c, name);
+      }
     }
     c = OwnCtx { ...c, scope: bind_stmt(stmt, c.scope) };
   }
