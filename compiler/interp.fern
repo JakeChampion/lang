@@ -6440,6 +6440,9 @@ function resolve_ident_value(name: string, env: Env): Value {
       return v_err("undefined identifier: " + name);
     }
   }
+  if (is_absent(idv)) {
+    return v_err("undefined identifier: " + name);
+  }
   return idv;
 }
 
