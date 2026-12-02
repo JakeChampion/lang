@@ -4324,6 +4324,16 @@ pub function (prog: Regex) can_match_byte(b: u8): boolean {
   return false;
 }
 
+// A text-boundary assertion depends on the beginning or end of the haystack.
+pub function (prog: Regex) has_text_anchor(): boolean {
+  for pc in 0..prog.code.len() / 3 {
+    if (prog.code[3 * pc] == RX_ASSERT && prog.code[3 * pc + 1] < RX_A_WORD) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Whether the pattern has the ASCII byte `b` as a literal: a character, or a
 // class that holds only that character.
 pub function (prog: Regex) has_literal_byte(b: u8): boolean {
