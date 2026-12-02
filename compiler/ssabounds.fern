@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./rtbytecopy";
 import "./ssadeps";
@@ -230,7 +231,7 @@ function key_into(g: Graph, own k: Keys, v: i32, depth: i32): Keys {
   let a = k.key[d.args[0]];
   let b = k.key[d.args[1]];
   for c in k.kids[a] {
-    if (g.defs[c].str == d.str && g.defs[c].imm == d.imm && k.key[g.defs[c].args[1]] == b) {
+    if (g.defs[c].op == d.op && g.defs[c].imm == d.imm && k.key[g.defs[c].args[1]] == b) {
       return Keys { ...k, key: k.key.with(v, c) };
     }
   }
@@ -321,7 +322,7 @@ function lane_fits(g: Graph, b: i32, idx: i32, base: i32): boolean {
   let o = constant_offset(g, idx);
   let root = o.root;
   let d = def_of(g, root);
-  if (binary(d, "-") && !is_const(g, d.args[1]) && nonneg(g, b, d.args[1], [], depth()) && nonneg(g, b, d.args[0], [], depth())) {
+  if (binary(d, ast.OP_SUB) && !is_const(g, d.args[1]) && nonneg(g, b, d.args[1], [], depth()) && nonneg(g, b, d.args[0], [], depth())) {
     root = d.args[0];
   }
   let c = g.up[b];
@@ -348,7 +349,7 @@ function lane_nonneg(g: Graph, b: i32, idx: i32): boolean {
 function at_most(g: Graph, b: i32, lo: i32, hi: i32): boolean {
   let dh = def_of(g, hi);
   let h = -1;
-  if (binary(dh, "-") && is_const(g, dh.args[1]) && const_value(g, dh.args[1]) == 1) {
+  if (binary(dh, ast.OP_SUB) && is_const(g, dh.args[1]) && const_value(g, dh.args[1]) == 1) {
     h = dh.args[0];
   }
   let c = g.up[b];
@@ -395,12 +396,12 @@ function group_proven(g: Graph, b: i32, idx: i32, base: i32): boolean {
     return const_value(g, idx) >= 0 && below(g, b, idx, base, [], depth());
   }
   let d = def_of(g, idx);
-  if (!binary(d, "|") || !g.i32s[ssa.copy_root(g.defs, idx)]) {
+  if (!binary(d, ast.OP_OR) || !g.i32s[ssa.copy_root(g.defs, idx)]) {
     return false;
   }
   let top = d.args[0];
   let sign = def_of(g, d.args[1]);
-  if (!binary(sign, ">>") || !is_const(g, sign.args[1]) || const_value(g, sign.args[1]) != 31) {
+  if (!binary(sign, ast.OP_SHR) || !is_const(g, sign.args[1]) || const_value(g, sign.args[1]) != 31) {
     return false;
   }
   return nonneg(g, b, sign.args[0], [], depth()) && below(g, b, top, base, [], depth()) && plus_of(g, top, sign.args[0]);
@@ -420,7 +421,7 @@ struct Offset { root: i32, add: i32 }
 function constant_offset(g: Graph, v: i32): Offset {
   let add = 0;
   let d = def_of(g, v);
-  while (binary(d, "+") && is_const(g, d.args[1]) && const_value(g, d.args[1]) >= 0 && const_value(g, d.args[1]) <= 65536 && add <= 65536) {
+  while (binary(d, ast.OP_ADD) && is_const(g, d.args[1]) && const_value(g, d.args[1]) >= 0 && const_value(g, d.args[1]) <= 65536 && add <= 65536) {
     add += const_value(g, d.args[1]);
     v = d.args[0];
     d = def_of(g, v);
@@ -570,19 +571,19 @@ function learn(g: Graph, cond: i32, truth: boolean, hops: i32): Graph {
   if (!g.i32s[x] || !g.i32s[y]) {
     return learn_unsigned(g, c, truth);
   }
-  if (c.str == "<") {
+  if (c.op == ast.OP_LT) {
     return fact(g, x, y, truth, true);
   }
-  if (c.str == ">=") {
+  if (c.op == ast.OP_GE) {
     return fact(g, x, y, !truth, true);
   }
-  if (c.str == ">") {
+  if (c.op == ast.OP_GT) {
     return fact(g, y, x, truth, true);
   }
-  if (c.str == "<=") {
+  if (c.op == ast.OP_LE) {
     return fact(g, y, x, !truth, true);
   }
-  if (c.str == "==" && truth || c.str == "!=" && !truth) {
+  if (c.op == ast.OP_EQ && truth || c.op == ast.OP_NE && !truth) {
     return fact(fact(g, x, y, true, false), y, x, true, false);
   }
   return g;
@@ -602,10 +603,10 @@ function unsigned_i32_arg(g: Graph, v: i32): i32 {
 function learn_unsigned(g: Graph, c: ssa.SInst, truth: boolean): Graph {
   let lo = -1;
   let hi = -1;
-  if (c.str == "<" && truth || c.str == ">=" && !truth) {
+  if (c.op == ast.OP_LT && truth || c.op == ast.OP_GE && !truth) {
     lo = unsigned_i32_arg(g, c.args[0]);
     hi = unsigned_i32_arg(g, c.args[1]);
-  } else if (c.str == ">" && truth || c.str == "<=" && !truth) {
+  } else if (c.op == ast.OP_GT && truth || c.op == ast.OP_LE && !truth) {
     lo = unsigned_i32_arg(g, c.args[1]);
     hi = unsigned_i32_arg(g, c.args[0]);
   }
@@ -808,8 +809,8 @@ function built_len(g: Graph, base: i32, assume: i32[], steps: i32): i32 {
   return n;
 }
 
-function binary(d: ssa.SInst, op: string): boolean {
-  return d.kind_tag == ssa.BINARY && d.str == op && d.args.len() == 2;
+function binary(d: ssa.SInst, op: i32): boolean {
+  return d.kind_tag == ssa.BINARY && d.op == op && d.args.len() == 2;
 }
 
 function assumed(assume: i32[], v: i32): boolean {
@@ -828,7 +829,7 @@ function masked(g: Graph, x: i32): i32 {
   if (d.kind_tag == ssasem.cast() && d.args.len() == 1 && g.i32s[x]) {
     return masked(g, ssa.copy_root(g.defs, d.args[0]));
   }
-  if (!binary(d, "&")) {
+  if (!binary(d, ast.OP_AND)) {
     return -1;
   }
   let k = mask_const(g, d.args[1]);
@@ -1008,7 +1009,7 @@ function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): 
   if (is_const(g, x) && const_value(g, x) < 0) {
     return true;
   }
-  if (binary(d, "+") && plus_fits(g, b, d, base, 0)) {
+  if (binary(d, ast.OP_ADD) && plus_fits(g, b, d, base, 0)) {
     return true;
   }
   // Each phi in `assume` is assumed below or at most the length.
@@ -1016,7 +1017,7 @@ function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): 
   if (hi >= 0 && (assumed(assume, ssa.copy_root(g.defs, hi)) || is_length_of(g, hi, base) || phi_at_most_length(g, hi, base, assume, steps - 1) || below(g, b, hi, base, assume, steps - 1))) {
     return true;
   }
-  if (binary(d, "-") && is_const(g, d.args[1])) {
+  if (binary(d, ast.OP_SUB) && is_const(g, d.args[1])) {
     let c = const_value(g, d.args[1]);
     if (c >= 1 && (is_length_of(g, d.args[0], base) || phi_at_most_length(g, d.args[0], base, assume, steps - 1))) {
       return true;
@@ -1027,7 +1028,7 @@ function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): 
     }
   }
   // x - y <= x when y is nonneg, and x >= -1 keeps the difference from wrapping.
-  if (binary(d, "-") && !is_const(g, d.args[1])) {
+  if (binary(d, ast.OP_SUB) && !is_const(g, d.args[1])) {
     let at = g.home[x];
     if (nonneg(g, at, d.args[1], [], steps - 1) && at_least_minus_one(g, at, d.args[0], steps - 1) && below(g, at, d.args[0], base, assume, steps - 1)) {
       return true;
@@ -1077,15 +1078,15 @@ function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): 
 // so `x` is in `lo..hi`. `assume` holds only phis assumed nonneg.
 function midpoint_hi(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): i32 {
   let d = def_of(g, x);
-  if (b < 0 || steps <= 0 || !binary(d, "+")) {
+  if (b < 0 || steps <= 0 || !binary(d, ast.OP_ADD)) {
     return -1;
   }
   for k in 0..2 {
     let lo = d.args[k];
     let dh = def_of(g, d.args[1 - k]);
-    if (binary(dh, "/") && is_const(g, dh.args[1]) && const_value(g, dh.args[1]) == 2 || binary(dh, ">>") && is_const(g, dh.args[1]) && const_value(g, dh.args[1]) == 1) {
+    if (binary(dh, ast.OP_DIV) && is_const(g, dh.args[1]) && const_value(g, dh.args[1]) == 2 || binary(dh, ast.OP_SHR) && is_const(g, dh.args[1]) && const_value(g, dh.args[1]) == 1) {
       let dd = def_of(g, dh.args[0]);
-      if (binary(dd, "-") && same(g, dd.args[1], lo) && strictly_below(g, b, lo, dd.args[0]) && nonneg(g, b, lo, assume, steps - 1)) {
+      if (binary(dd, ast.OP_SUB) && same(g, dd.args[1], lo) && strictly_below(g, b, lo, dd.args[0]) && nonneg(g, b, lo, assume, steps - 1)) {
         return dd.args[0];
       }
     }
@@ -1110,7 +1111,7 @@ function strictly_below(g: Graph, b: i32, lo: i32, hi: i32): boolean {
 
 function at_least_minus_one(g: Graph, b: i32, x: i32, steps: i32): boolean {
   let d = def_of(g, x);
-  if (binary(d, "-") && is_const(g, d.args[1]) && const_value(g, d.args[1]) == 1 && nonneg(g, b, d.args[0], [], steps - 1)) {
+  if (binary(d, ast.OP_SUB) && is_const(g, d.args[1]) && const_value(g, d.args[1]) == 1 && nonneg(g, b, d.args[0], [], steps - 1)) {
     return true;
   }
   return nonneg(g, b, x, [], steps);
@@ -1138,7 +1139,7 @@ function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): boolean {
   if (g.widens[x] == 2 && nonneg(g, at, d.args[0], assume, steps - 1)) {
     return true;
   }
-  if (binary(d, "+")) {
+  if (binary(d, ast.OP_ADD)) {
     let y: i32 = -1;
     if (is_const(g, d.args[1]) && const_value(g, d.args[1]) == 1) {
       y = d.args[0];
@@ -1158,13 +1159,13 @@ function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): boolean {
       return true;
     }
   }
-  if (binary(d, "-") && is_const(g, d.args[1])) {
+  if (binary(d, ast.OP_SUB) && is_const(g, d.args[1])) {
     let c = const_value(g, d.args[1]);
     if (is_length(g, d.args[0]) && at_least(g, at, d.args[0], c) || c >= 0 && at_least(g, b, d.args[0], c)) {
       return true;
     }
   }
-  if (binary(d, "-") && is_const(g, d.args[1]) && const_value(g, d.args[1]) > 0 && phi_at_least(g, d.args[0], const_value(g, d.args[1]), assume, steps - 1)) {
+  if (binary(d, ast.OP_SUB) && is_const(g, d.args[1]) && const_value(g, d.args[1]) > 0 && phi_at_least(g, d.args[0], const_value(g, d.args[1]), assume, steps - 1)) {
     return true;
   }
   if (d.kind_tag == ssa.PHI && g.i32s[x]) {
@@ -1186,7 +1187,7 @@ function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): boolean {
   if (b < 0) {
     return false;
   }
-  if (binary(d, "-") && !is_const(g, d.args[1]) && at_most(g, b, d.args[1], d.args[0]) && nonneg(g, b, d.args[1], assume, steps - 1)) {
+  if (binary(d, ast.OP_SUB) && !is_const(g, d.args[1]) && at_most(g, b, d.args[1], d.args[0]) && nonneg(g, b, d.args[1], assume, steps - 1)) {
     return true;
   }
   let c = g.up[b];
@@ -1258,9 +1259,9 @@ function phi_at_least(g: Graph, y: i32, n: i32, assume: i32[], steps: i32): bool
     }
     let step = g.defs[a];
     let base = -1;
-    if (binary(step, "+") && is_const(g, step.args[1]) && const_value(g, step.args[1]) == 1) {
+    if (binary(step, ast.OP_ADD) && is_const(g, step.args[1]) && const_value(g, step.args[1]) == 1) {
       base = ssa.copy_root(g.defs, step.args[0]);
-    } else if (binary(step, "+") && is_const(g, step.args[0]) && const_value(g, step.args[0]) == 1) {
+    } else if (binary(step, ast.OP_ADD) && is_const(g, step.args[0]) && const_value(g, step.args[0]) == 1) {
       base = ssa.copy_root(g.defs, step.args[1]);
     }
     if (base != y || !below_a_length(g, g.home[a], y)) {
@@ -1287,7 +1288,7 @@ function phi_at_most_length(g: Graph, y: i32, base: i32, assume: i32[], steps: i
       continue;
     }
     let step = g.defs[a];
-    if (binary(step, "-") && ssa.copy_root(g.defs, step.args[0]) == y && is_const(g, step.args[1]) && const_value(g, step.args[1]) >= 0 && nonneg(g, g.home[a], y, [], steps - 1)) {
+    if (binary(step, ast.OP_SUB) && ssa.copy_root(g.defs, step.args[0]) == y && is_const(g, step.args[1]) && const_value(g, step.args[1]) >= 0 && nonneg(g, g.home[a], y, [], steps - 1)) {
       continue;
     }
     if (!below(g, edge_block(g, y, k, d.args[k]), d.args[k], base, inner, steps - 1)) {
@@ -1353,20 +1354,20 @@ function bounded_max(g: Graph, v: i32, steps: i32): i64 {
     return fallback;
   }
   let fixed_shift = g.defs[ssa.copy_root(g.defs, d.args[1])].kind_tag == ssa.CONST_INT;
-  if (d.str == ">>" && fixed_shift && b < 32i64) {
+  if (d.op == ast.OP_SHR && fixed_shift && b < 32i64) {
     return a >> b;
   }
   if (a > 2147483647i64 || b > 2147483647i64) {
     return fallback;
   }
   let high = -1i64;
-  if (d.str == "+") {
+  if (d.op == ast.OP_ADD) {
     high = a + b;
   }
-  if (d.str == "*") {
+  if (d.op == ast.OP_MUL) {
     high = a * b;
   }
-  if (d.str == "<<" && fixed_shift && b < 31i64) {
+  if (d.op == ast.OP_SHL && fixed_shift && b < 31i64) {
     high = a << b;
   }
   if (high >= 0i64 && high <= 2147483647i64) {
@@ -1402,7 +1403,7 @@ function plus_fits(g: Graph, b: i32, d: ssa.SInst, base: i32, reach: i32): boole
   }
   // `(x + k1) + k2` is below the length when `x + (k1 + k2)` is.
   let inner = def_of(g, a);
-  while (binary(inner, "+") && g.i32s[ssa.copy_root(g.defs, a)] && k <= 65536) {
+  while (binary(inner, ast.OP_ADD) && g.i32s[ssa.copy_root(g.defs, a)] && k <= 65536) {
     let x = plus_base(g, inner);
     if (x < 0) {
       break;
@@ -1431,7 +1432,7 @@ function plus_fits(g: Graph, b: i32, d: ssa.SInst, base: i32, reach: i32): boole
 // n for a value `len - n` of a length (of `base`, or any when `base` is -1), or -1.
 function length_minus(g: Graph, v: i32, base: i32): i32 {
   let d = def_of(g, v);
-  if (!binary(d, "-") || !is_const(g, d.args[1]) || const_value(g, d.args[1]) < 0) {
+  if (!binary(d, ast.OP_SUB) || !is_const(g, d.args[1]) || const_value(g, d.args[1]) < 0) {
     return -1;
   }
   if (base < 0 && is_length(g, d.args[0]) || base >= 0 && is_length_of(g, d.args[0], base)) {
@@ -1478,30 +1479,30 @@ function folded(g: Graph, v: i32, steps: i32): i64 {
   if (a == NOT_FOLDED || b == NOT_FOLDED) {
     return NOT_FOLDED;
   }
-  let out = fold_op(d.str, a, b);
+  let out = fold_op(d.op, a, b);
   if (out < -2147483648i64 || out > 2147483647i64) {
     return NOT_FOLDED;
   }
   return out;
 }
 
-function fold_op(op: string, a: i64, b: i64): i64 {
-  if (op == "<<" && b >= 0i64 && b < 31i64) {
+function fold_op(op: i32, a: i64, b: i64): i64 {
+  if (op == ast.OP_SHL && b >= 0i64 && b < 31i64) {
     return a << b;
   }
-  if (op == "+") {
+  if (op == ast.OP_ADD) {
     return a + b;
   }
-  if (op == "-") {
+  if (op == ast.OP_SUB) {
     return a - b;
   }
-  if (op == "*") {
+  if (op == ast.OP_MUL) {
     return a * b;
   }
-  if (op == "&") {
+  if (op == ast.OP_AND) {
     return a & b;
   }
-  if (op == "|") {
+  if (op == ast.OP_OR) {
     return a | b;
   }
   return NOT_FOLDED;
@@ -1577,14 +1578,14 @@ pub function nonneg_quotients(f: ssasem.Func): ssasem.Func {
       if (k > 0 && (g.i32s[ins.result] || g.i64s[ins.result]) && nonneg(g, b, ins.args[0], [], depth())) {
         let c = values.len();
         values = values.append(f.values[ins.result]);
-        let op = "&";
+        let op = ast.OP_AND;
         let operand: i32 = (1 << k) - 1;
-        if (ins.str == "/") {
-          op = ">>";
+        if (ins.op == ast.OP_DIV) {
+          op = ast.OP_SHR;
           operand = k;
         }
         insts = insts.append(int_const(f.values[ins.result], c, operand));
-        insts = insts.append(ssa.SInst { ...ins, args: [ins.args[0], c], str: op });
+        insts = insts.append(ssa.SInst { ...ins, args: [ins.args[0], c], op: op });
         marked = true;
       } else {
         insts = insts.append(ins);
@@ -1605,7 +1606,7 @@ pub function nonneg_quotients(f: ssasem.Func): ssasem.Func {
 function any_pow2_quotient(f: ssasem.Func): boolean {
   for blk in f.graph.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag == ssa.BINARY && (ins.str == "/" || ins.str == "%") && ins.args.len() == 2) {
+      if (ins.kind_tag == ssa.BINARY && (ins.op == ast.OP_DIV || ins.op == ast.OP_REM) && ins.args.len() == 2) {
         return true;
       }
     }
@@ -1630,9 +1631,9 @@ function small_const(g: Graph, v: i32): i32 {
 
 function int_const(t: typeinfo.Type, result: i32, n: i32): ssa.SInst {
   if (ssasem.text_constant(t)) {
-    return ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: result, args: [], imm: 0, str: util.i32_to_string(n), counted: false };
+    return ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: result, args: [], imm: 0, str: util.i32_to_string(n), counted: false, op: 0 };
   }
-  return ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: result, args: [], imm: n, str: "", counted: false };
+  return ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: result, args: [], imm: n, str: "", counted: false, op: 0 };
 }
 
 function widening(f: ssasem.Func, ins: ssa.SInst): i32 {
@@ -1654,7 +1655,7 @@ function widening(f: ssasem.Func, ins: ssa.SInst): i32 {
 }
 
 function pow2_divisor(g: Graph, ins: ssa.SInst): i32 {
-  if (!binary(ins, "/") && !binary(ins, "%")) {
+  if (!binary(ins, ast.OP_DIV) && !binary(ins, ast.OP_REM)) {
     return 0;
   }
   let d = small_const(g, ins.args[1]);
@@ -1699,27 +1700,27 @@ pub function grouped_accesses(f: ssasem.Func): ssasem.Func {
           if (plan.lo[p] < 0) {
             c = -1;
           }
-          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: c, str: "", counted: false });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: c, str: "", counted: false, op: 0 });
           values = values.append(t);
         } else {
           let lo = plan.x[p];
           if (plan.lo[p] != 0) {
-            insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: plan.lo[p], str: "", counted: false });
-            insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 1, args: [lo, v], imm: 0, str: "+", counted: false });
+            insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: plan.lo[p], str: "", counted: false, op: 0 });
+            insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 1, args: [lo, v], imm: 0, str: "", counted: false, op: ast.OP_ADD });
             values = values.append(t).append(t);
             lo = v + 1;
             v += 2;
           }
-          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: plan.span[p], str: "", counted: false });
-          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 1, args: [lo, v], imm: 0, str: "+", counted: false });
-          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 2, args: [], imm: 31, str: "", counted: false });
-          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 3, args: [lo, v + 2], imm: 0, str: ">>", counted: false });
-          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 4, args: [v + 1, v + 3], imm: 0, str: "|", counted: false });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: plan.span[p], str: "", counted: false, op: 0 });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 1, args: [lo, v], imm: 0, str: "", counted: false, op: ast.OP_ADD });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 2, args: [], imm: 31, str: "", counted: false, op: 0 });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 3, args: [lo, v + 2], imm: 0, str: "", counted: false, op: ast.OP_SHR });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 4, args: [v + 1, v + 3], imm: 0, str: "", counted: false, op: ast.OP_OR });
           values = values.append(t).append(t).append(t).append(t).append(t);
           idx = v + 4;
         }
         if (scalar_write(f, ins)) {
-          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.array_get(), result: values.len(), args: [ins.args[0], idx], imm: ssasem.check_only(), str: "", counted: false });
+          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.array_get(), result: values.len(), args: [ins.args[0], idx], imm: ssasem.check_only(), str: "", counted: false, op: 0 });
           values = values.append(typeinfo.array_elem(f.values[ins.args[0]]));
         } else {
           insts = insts.append(ssa.SInst { ...ins, result: values.len(), args: [ins.args[0], idx], imm: ssasem.check_only() });
@@ -1869,7 +1870,7 @@ function same_value(f: ssasem.Func, defs: ssa.SInst[], a: i32, b: i32, depth: i3
   if (x.kind_tag == ssa.CONST_INT && y.kind_tag == ssa.CONST_INT) {
     return x.imm == y.imm && x.str == y.str;
   }
-  if (x.kind_tag != ssa.BINARY || y.kind_tag != ssa.BINARY || x.str != y.str || x.args.len() != 2 || y.args.len() != 2 || !silent(f, x) || !silent(f, y)) {
+  if (x.kind_tag != ssa.BINARY || y.kind_tag != ssa.BINARY || x.op != y.op || x.args.len() != 2 || y.args.len() != 2 || !silent(f, x) || !silent(f, y)) {
     return false;
   }
   return same_value(f, defs, x.args[0], y.args[0], depth - 1) && same_value(f, defs, x.args[1], y.args[1], depth - 1);
@@ -1891,7 +1892,7 @@ function constant_index(f: ssasem.Func, defs: ssa.SInst[], v: i32): boolean {
 
 function constant_operand(f: ssasem.Func, defs: ssa.SInst[], v: i32): Option[i32] {
   let d = defs[v];
-  if (d.kind_tag != ssa.BINARY || d.str != "+" || d.args.len() != 2 || !ssasem.is_i32(f.values[v])) {
+  if (d.kind_tag != ssa.BINARY || d.op != ast.OP_ADD || d.args.len() != 2 || !ssasem.is_i32(f.values[v])) {
     return None;
   }
   for k in 0..2 {
@@ -1926,7 +1927,7 @@ function silent(f: ssasem.Func, ins: ssa.SInst): boolean {
   let t = f.values[ins.result];
   // A float operation does not trap, and an integer division can.
   if (k == ssa.BINARY) {
-    return ins.str != "/" && ins.str != "%" && scalar(f, ins.result) || ssasem.is_float(t) && ssasem.is_float(f.values[ins.args[0]]);
+    return ins.op != ast.OP_DIV && ins.op != ast.OP_REM && scalar(f, ins.result) || ssasem.is_float(t) && ssasem.is_float(f.values[ins.args[0]]);
   }
   if (k == ssa.UNARY) {
     return element(f, ins.result);
@@ -1954,11 +1955,11 @@ pub function word_loads(f: ssasem.Func, contracts: ssasem.Contract[], view_words
       parts = word_parts(defs, ins.args, w, parts);
       let v = values.len();
       let i32_t: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
-      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: w.off, str: "", counted: false });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: w.off, str: "", counted: false, op: 0 });
       if (w.x < 0) {
-        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: w.off, str: "", counted: false });
+        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: w.off, str: "", counted: false, op: 0 });
       } else {
-        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 1, args: [w.x, v], imm: 0, str: "+", counted: false });
+        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 1, args: [w.x, v], imm: 0, str: "", counted: false, op: ast.OP_ADD });
       }
       values = values.append(i32_t).append(i32_t);
       fused = true;
@@ -1995,7 +1996,7 @@ function load_word(own l: Load, t: typeinfo.Type, w: Word, first: i32, result: i
   let v = values.len();
   let word = v;
   if (ssasem.is_byte_view(t)) {
-    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [w.arr, first], imm: 0, str: view_words[word_slot(w.bytes)], counted: false });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [w.arr, first], imm: 0, str: view_words[word_slot(w.bytes)], counted: false, op: 0 });
   } else {
     let base = v;
     if (ssasem.is_text(t)) {
@@ -2004,16 +2005,16 @@ function load_word(own l: Load, t: typeinfo.Type, w: Word, first: i32, result: i
       values = d.values;
       base = values.len() - 1;
     } else {
-      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [w.arr], imm: 0, str: "__raw_arr_ptr", counted: false });
-      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: 8, str: "", counted: false });
-      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "+", counted: false });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [w.arr], imm: 0, str: "__raw_arr_ptr", counted: false, op: 0 });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: 8, str: "", counted: false, op: 0 });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "", counted: false, op: ast.OP_ADD });
       values = values.append(addr_t).append(addr_t).append(addr_t);
       base = v + 2;
     }
     let at = values.len();
-    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: at, args: [first], imm: 0, str: "", counted: false });
-    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: at + 1, args: [base, at], imm: 0, str: "+", counted: false });
-    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: at + 2, args: [at + 1], imm: 0, str: word_loader(w.bytes), counted: false });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: at, args: [first], imm: 0, str: "", counted: false, op: 0 });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: at + 1, args: [base, at], imm: 0, str: "", counted: false, op: ast.OP_ADD });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: at + 2, args: [at + 1], imm: 0, str: word_loader(w.bytes), counted: false, op: 0 });
     values = values.append(addr_t).append(addr_t);
     word = at + 2;
   }
@@ -2047,10 +2048,10 @@ function text_data(own l: Load, t: typeinfo.Type, arr: i32, addr_t: typeinfo.Typ
   let s = arr;
   if (ssasem.is_view(t)) {
     s = values.len();
-    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.str_as(), result: s, args: [arr], imm: 0, str: "", counted: false });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.str_as(), result: s, args: [arr], imm: 0, str: "", counted: false, op: 0 });
     values = values.append(typeinfo.TypeString(typeinfo.TypeString { tag: 0 }));
   }
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: values.len(), args: [s], imm: 0, str: "__raw_data", counted: false });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: values.len(), args: [s], imm: 0, str: "__raw_data", counted: false, op: 0 });
   return Load { insts: insts, values: values.append(addr_t) };
 }
 
@@ -2065,14 +2066,14 @@ function in_order(own insts: ssa.SInst[], w: Word, swaps: string[], loaded: i32,
     }
     let word = loaded;
     if (w.bytes == 2) {
-      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: loaded + 1, args: [], imm: 16, str: "", counted: false });
-      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: loaded + 2, args: [loaded, loaded + 1], imm: 0, str: "<<", counted: false });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: loaded + 1, args: [], imm: 16, str: "", counted: false, op: 0 });
+      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: loaded + 2, args: [loaded, loaded + 1], imm: 0, str: "", counted: false, op: ast.OP_SHL });
       word = loaded + 2;
     }
     v = word + 1;
-    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [word], imm: 0, str: name, counted: false });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [word], imm: 0, str: name, counted: false, op: 0 });
   }
-  return insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: result, args: [v], imm: 0, str: "", counted: false });
+  return insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: result, args: [v], imm: 0, str: "", counted: false, op: 0 });
 }
 
 function word_parts(defs: ssa.SInst[], args: i32[], w: Word, acc: i32[]): i32[] {
@@ -2081,7 +2082,7 @@ function word_parts(defs: ssa.SInst[], args: i32[], w: Word, acc: i32[]): i32[] 
       continue;
     }
     let d = defs[v];
-    let part: boolean = d.kind_tag == ssa.CONST_INT || d.kind_tag == ssasem.cast() || d.kind_tag == ssa.BINARY && (d.str == "|" || d.str == "<<" || d.str == "+")
+    let part: boolean = d.kind_tag == ssa.CONST_INT || d.kind_tag == ssasem.cast() || d.kind_tag == ssa.BINARY && (d.op == ast.OP_OR || d.op == ast.OP_SHL || d.op == ast.OP_ADD)
       || (d.kind_tag == ssasem.array_get() || d.kind_tag == ssasem.str_index()) && d.imm == 1;
     if (part) {
       acc = word_parts(defs, d.args, w, acc.append(v));
@@ -2360,7 +2361,7 @@ function byte_of_word(f: ssasem.Func, defs: ssa.SInst[], v: i32): Option[WordByt
   }
   let t = d.args[0];
   let m = defs[t];
-  if (m.kind_tag == ssa.BINARY && m.str == "&" && m.args.len() == 2) {
+  if (m.kind_tag == ssa.BINARY && m.op == ast.OP_AND && m.args.len() == 2) {
     if (low_byte_mask(defs, m.args[1])) {
       t = m.args[0];
     } else if (low_byte_mask(defs, m.args[0])) {
@@ -2371,7 +2372,7 @@ function byte_of_word(f: ssasem.Func, defs: ssa.SInst[], v: i32): Option[WordByt
   }
   let shift = 0;
   let s = defs[t];
-  if (s.kind_tag == ssa.BINARY && s.str == ">>" && s.args.len() == 2) {
+  if (s.kind_tag == ssa.BINARY && s.op == ast.OP_SHR && s.args.len() == 2) {
     let c = constant_through_cast(defs, s.args[1]);
     if (c < 0i64 || c % 8i64 != 0i64 || c >= 64i64) {
       return None;
@@ -2415,21 +2416,21 @@ function store_word(own l: Load, s: FusedStore, swaps: string[]): Load {
   let values = l.values;
   let v = values.len();
   // The constant comes last, so that the store can take it as its offset.
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [s.first], imm: 0, str: "__raw_arr_ptr", counted: false });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: v + 1, args: [s.w.index], imm: 0, str: "", counted: false });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "+", counted: false });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 3, args: [], imm: 8, str: "", counted: false });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 4, args: [v + 2, v + 3], imm: 0, str: "+", counted: false });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: v + 5, args: [s.w.src], imm: 0, str: "", counted: false });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [s.first], imm: 0, str: "__raw_arr_ptr", counted: false, op: 0 });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: v + 1, args: [s.w.index], imm: 0, str: "", counted: false, op: 0 });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "", counted: false, op: ast.OP_ADD });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 3, args: [], imm: 8, str: "", counted: false, op: 0 });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 4, args: [v + 2, v + 3], imm: 0, str: "", counted: false, op: ast.OP_ADD });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: v + 5, args: [s.w.src], imm: 0, str: "", counted: false, op: 0 });
   values = values.append(addr_t).append(addr_t).append(addr_t).append(addr_t).append(addr_t).append(wide);
   let word = v + 5;
   if (s.w.big) {
     word = v + 6;
-    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: word, args: [v + 5], imm: 0, str: swaps[if (s.w.bytes == 8) { 1 } else { 0 }], counted: false });
+    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: word, args: [v + 5], imm: 0, str: swaps[if (s.w.bytes == 8) { 1 } else { 0 }], counted: false, op: 0 });
     values = values.append(wide);
   }
   let store = if (s.w.bytes == 8) { "__store_i64" } else { "__store_i32" };
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: values.len(), args: [v + 4, word], imm: 0, str: store, counted: false });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: values.len(), args: [v + 4, word], imm: 0, str: store, counted: false, op: 0 });
   values = values.append(typeinfo.t_void());
   return Load { insts: insts, values: values };
 }
@@ -2443,7 +2444,7 @@ function store_parts(defs: ssa.SInst[], args: i32[], keep: i32[], acc: i32[]): i
     }
     let d = defs[v];
     let part: boolean = d.kind_tag == ssa.CONST_INT || d.kind_tag == ssa.CONST_I64 || d.kind_tag == ssasem.cast()
-      || d.kind_tag == ssa.BINARY && (d.str == ">>" || d.str == "&" || d.str == "+");
+      || d.kind_tag == ssa.BINARY && (d.op == ast.OP_SHR || d.op == ast.OP_AND || d.op == ast.OP_ADD);
     if (part) {
       acc = store_parts(defs, d.args, keep, acc.append(v));
     }
@@ -2456,7 +2457,7 @@ struct Word { bytes: i32, arr: i32, x: i32, off: i32, big: boolean }
 struct WordByte { arr: i32, x: i32, off: i32, shift: i32 }
 
 function word_of(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): Option[Word] {
-  if (ins.kind_tag != ssa.BINARY || ins.str != "|" || ins.result < 0) {
+  if (ins.kind_tag != ssa.BINARY || ins.op != ast.OP_OR || ins.result < 0) {
     return None;
   }
   let t = f.values[ins.result];
@@ -2525,7 +2526,7 @@ function word_width(t: typeinfo.Type): i32 {
 
 function or_terms(defs: ssa.SInst[], values: typeinfo.Type[], v: i32, t: typeinfo.Type, acc: i32[]): i32[] {
   let d = defs[v];
-  if (d.kind_tag == ssa.BINARY && d.str == "|" && typeinfo.spelling(values[v]) == typeinfo.spelling(t) && acc.len() < 8) {
+  if (d.kind_tag == ssa.BINARY && d.op == ast.OP_OR && typeinfo.spelling(values[v]) == typeinfo.spelling(t) && acc.len() < 8) {
     return or_terms(defs, values, d.args[1], t, or_terms(defs, values, d.args[0], t, acc));
   }
   return acc.append(v);
@@ -2534,7 +2535,7 @@ function or_terms(defs: ssa.SInst[], values: typeinfo.Type[], v: i32, t: typeinf
 function word_byte(f: ssasem.Func, defs: ssa.SInst[], v: i32, t: typeinfo.Type): Option[WordByte] {
   let d = defs[v];
   let shift = 0;
-  if (d.kind_tag == ssa.BINARY && d.str == "<<") {
+  if (d.kind_tag == ssa.BINARY && d.op == ast.OP_SHL) {
     shift = const_through_cast(defs, d.args[1]);
     if (shift <= 0) {
       return None;
@@ -2554,7 +2555,7 @@ function word_byte(f: ssasem.Func, defs: ssa.SInst[], v: i32, t: typeinfo.Type):
   if (a.kind_tag == ssa.CONST_INT) {
     return Some(WordByte { arr: g.args[0], x: -1, off: a.imm, shift: shift });
   }
-  if (a.kind_tag == ssa.BINARY && a.str == "+") {
+  if (a.kind_tag == ssa.BINARY && a.op == ast.OP_ADD) {
     let c = defs[a.args[1]];
     if (c.kind_tag == ssa.CONST_INT) {
       x = a.args[0];

@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssabounds";
 import "./ssabytes";
@@ -121,11 +122,11 @@ struct Word { insts: ssa.SInst[], values: typeinfo.Type[] }
 function owned_word(own insts: ssa.SInst[], own values: typeinfo.Type[], ins: ssa.SInst, arr: i32): Word {
   let v = values.len();
   let addr = typeinfo.t_usize();
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arr], imm: 0, str: "__raw_arr_ptr", counted: false });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: 8, str: "", counted: false });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "+", counted: false });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: v + 3, args: [ins.args[1]], imm: 0, str: "", counted: false });
-  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 4, args: [v + 2, v + 3], imm: 0, str: "+", counted: false });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arr], imm: 0, str: "__raw_arr_ptr", counted: false, op: 0 });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: 8, str: "", counted: false, op: 0 });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "", counted: false, op: ast.OP_ADD });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.cast(), result: v + 3, args: [ins.args[1]], imm: 0, str: "", counted: false, op: 0 });
+  insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: v + 4, args: [v + 2, v + 3], imm: 0, str: "", counted: false, op: ast.OP_ADD });
   insts = insts.append(ssa.SInst { ...ins, args: [v + 4], str: ssabounds.word_loader(ssabytes.word_bytes(ins.str)) });
   return Word { insts: insts, values: values.append(addr).append(addr).append(addr).append(addr).append(addr) };
 }
@@ -199,7 +200,7 @@ function dominating(a: Across, k: i32, same: i32[], values: typeinfo.Type[]): Op
 pub struct Slots { head: i32[], next: i32[] }
 
 pub function slot_hash(u: ssa.SInst): i32 {
-  return ((u.kind_tag & 1023) * 31 + (u.imm & 65535)) * 31 + (__str_hash(u.str, 0) & 65535);
+  return (((u.kind_tag & 1023) * 31 + (u.imm & 65535)) * 31 + (__str_hash(u.str, 0) & 65535)) * 31 + u.op;
 }
 
 pub function read_slots(reads: ssa.SInst[]): Slots {
@@ -294,7 +295,7 @@ function earlier(seen: ssa.SInst[], next: i32[], at: i32, u: ssa.SInst, values: 
   let i = at;
   while (i >= 0) {
     let s = seen[i];
-    if (s.kind_tag == u.kind_tag && s.imm == u.imm && s.str == u.str && util.same_i32s(s.args, u.args) && semtypes.equal(values[s.result], values[u.result])) {
+    if (s.kind_tag == u.kind_tag && s.imm == u.imm && s.str == u.str && s.op == u.op && util.same_i32s(s.args, u.args) && semtypes.equal(values[s.result], values[u.result])) {
       return Some(s.result);
     }
     i = next[i];

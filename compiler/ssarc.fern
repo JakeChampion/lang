@@ -4,7 +4,7 @@ import "./irtables";
 import "./ssa";
 import "./ssadeps";
 import "./ssasem";
-import "./lexer";
+import "./ast";
 import "./ssalayout";
 import "./ssaunits";
 import "./ssakeepregion";
@@ -2754,7 +2754,7 @@ function reuse_construct(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SI
         r = emit(r, ir.op_load_local(ins.result));
         if (util.index_of_i32(k.late[at], ins.args[ki]) >= 0) {
           r = emit(r, ir.op_load_local(k.donors[at]));
-          r = field_get(r, f, ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: ins.args[ki], args: [k.donors[at]], imm: ki, str: "", counted: false });
+          r = field_get(r, f, ssa.SInst { ir_kind: 0, kind_tag: ssasem.record_get(), result: ins.args[ki], args: [k.donors[at]], imm: ki, str: "", counted: false, op: 0 });
           if (ssasem.counted(f, fields[ki].ty)) {
             r = emit(r, ir.op_call_direct("__fern_rc_inc", 1));
           }
@@ -4031,7 +4031,7 @@ function send_map(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func):
   r = send_map_slot(r, key, kt);
   r = send_map_slot(r, val, vt);
   let fh = ssasem.Func { ...f, values: [t, typeinfo.t_i32(), t, kt, vt, keys_t, vals_t, typeinfo.t_i32()] };
-  let put = ssa.SInst { ir_kind: 0, kind_tag: ssasem.map_insert(), result: out, args: [out, key, val], imm: 0, str: "", counted: false };
+  let put = ssa.SInst { ir_kind: 0, kind_tag: ssasem.map_insert(), result: out, args: [out, key, val], imm: 0, str: "", counted: false, op: 0 };
   r = emit(r, ir.op_load_local(0));
   r = emit(r, ir.op_call_direct("__map_len_impl", 1));
   r = emit(r, ir.op_const_i32(routed_key_tag(kt)));
@@ -4593,21 +4593,20 @@ function dbg_type_name(s: string): string {
   return out + slice_unchecked(s, run, s.len());
 }
 
-function binary_kind(op: string): string {
-  let ops: string[] = ["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "<", "<=", ">", ">=", "=="];
-  let kinds: string[] = ["add", "sub", "mul", "div_s", "rem_s", "and", "or", "xor", "shl", "shr_s", "lt_s", "le_s", "gt_s", "ge_s", "eq"];
-  for i in 0..ops.len() {
-    if (ops[i] == op) {
-      return kinds[i];
-    }
+// The signed IR op of each `ast.OP_*` code up to `ast.OP_EQ`.
+const BINARY_KINDS: string[] = ["", "add", "sub", "mul", "div_s", "rem_s", "and", "or", "xor", "shl", "shr_s", "lt_s", "le_s", "gt_s", "ge_s", "eq"];
+
+function binary_kind(op: i32): string {
+  if (op > 0 && op < BINARY_KINDS.len()) {
+    return BINARY_KINDS[op];
   }
   return "ne";
 }
 
 // The quotient of the least i16 and -1 is the one result of an i16 division
 // that does not fit in 16 bits.
-function wraps(op: string, t: typeinfo.Type): boolean {
-  return op == "+" || op == "-" || op == "*" || op == "<<" || op == "/" && ssasem.is_i16(t);
+function wraps(op: i32, t: typeinfo.Type): boolean {
+  return op == ast.OP_ADD || op == ast.OP_SUB || op == ast.OP_MUL || op == ast.OP_SHL || op == ast.OP_DIV && ssasem.is_i16(t);
 }
 
 function wrap_kind(t: typeinfo.Type): string {
@@ -4626,7 +4625,7 @@ function wrap_kind(t: typeinfo.Type): string {
   return "i32";
 }
 
-function integer_kind(op: string, operand: typeinfo.Type): string {
+function integer_kind(op: i32, operand: typeinfo.Type): string {
   if (ssasem.is_unsigned_int(operand)) {
     return irtables.to_unsigned_kind(binary_kind(op));
   }
@@ -4716,23 +4715,23 @@ function concatenation(own r: irtables.LowerState, ins: ssa.SInst, view: i32): i
 }
 
 function string_binary(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerState {
-  if (ins.str == "+") {
+  if (ins.op == ast.OP_ADD) {
     return emit(r, ir.op_str_concat());
   }
-  if (ins.str != "==" && ins.str != "!=") {
+  if (ins.op != ast.OP_EQ && ins.op != ast.OP_NE) {
     r = emit(r, ir.op_str_cmp());
     r = emit(r, ir.op_const_i32(0));
-    return emit(r, ir.op_bin(binary_kind(ins.str), 0, false));
+    return emit(r, ir.op_bin(binary_kind(ins.op), 0, false));
   }
   r = emit(r, ir.op_str_eq());
-  if (ins.str == "!=") {
+  if (ins.op == ast.OP_NE) {
     return emit(r, ir.op_bin("not", 0, false));
   }
   return r;
 }
 
 function literal_text_eq(f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): i32 {
-  if (ins.kind_tag != ssa.BINARY || ins.str != "==" && ins.str != "!=" || ins.args.len() != 2) {
+  if (ins.kind_tag != ssa.BINARY || ins.op != ast.OP_EQ && ins.op != ast.OP_NE || ins.args.len() != 2) {
     return -1;
   }
   if (!ssasem.is_text(f.values[ins.args[0]])) {
@@ -4766,7 +4765,7 @@ function text_eq_by_length(own r: irtables.LowerState, f: ssasem.Func, p: ssauni
   r = emit(r, ir.op_store_local(res));
   r = emit(r, ir.op_end());
   r = emit(r, ir.op_load_local(res));
-  if (ins.str == "!=") {
+  if (ins.op == ast.OP_NE) {
     return emit(r, ir.op_bin("not", 0, false));
   }
   return r;
@@ -4776,7 +4775,7 @@ function float_scalar(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst
   if (ins.kind_tag == ssa.UNARY) {
     return emit(r, ir.op_float("fneg"));
   }
-  r = emit(r, ir.op_float(irtables.map_fbinop(ins.str)));
+  r = emit(r, ir.op_float(irtables.map_fbinop(ins.op)));
   if (ssasem.is_f32(f.values[ins.result])) {
     return round_f32(r);
   }
@@ -4806,13 +4805,13 @@ function overflow_binary(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SI
   let wide = ssasem.is_wide(t);
   let ops: ir.Op[] = [];
   if (ins.kind_tag == ssasem.checked_present()) {
-    ops = irtables.chk_present_ops(ins.str, overflow_kind(t), wide, ins.args[0], ins.args[1]);
+    ops = irtables.chk_present_ops(ins.op, overflow_kind(t), wide, ins.args[0], ins.args[1]);
   } else if (ins.kind_tag == ssasem.checked_value()) {
-    ops = irtables.chk_value_ops(ins.str, overflow_kind(t), wide, ins.args[0], ins.args[1], ins.args[2], ins.result);
-  } else if (lexer.is_saturating_op(ins.str)) {
-    ops = irtables.sat_binary_ops(ins.str, overflow_kind(t), wide, ins.args[0], ins.args[1], ins.result);
+    ops = irtables.chk_value_ops(ins.op, overflow_kind(t), wide, ins.args[0], ins.args[1], ins.args[2], ins.result);
+  } else if (ast.is_saturating_code(ins.op)) {
+    ops = irtables.sat_binary_ops(ins.op, overflow_kind(t), wide, ins.args[0], ins.args[1], ins.result);
   } else {
-    ops = irtables.chk_binary_ops(ins.str, overflow_kind(t), wide, ins.args[0], ins.args[1], ins.result);
+    ops = irtables.chk_binary_ops(ins.op, overflow_kind(t), wide, ins.args[0], ins.args[1], ins.result);
   }
   for op in ops {
     r = emit(r, op);
@@ -4857,17 +4856,19 @@ function scalar(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irt
   }
   if let typeinfo.TypeLanes(l) = f.values[ins.args[0]] {
     if (l.kind != typeinfo.LANE_FLOAT) {
-      return emit(r, ir.op_lane(irtables.lane_int_operator(ins.kind_tag == ssa.UNARY, ins.str), l.width));
+      return emit(r, ir.op_lane(irtables.lane_int_operator(ins.kind_tag == ssa.UNARY, ins.op), l.width));
     }
-    return emit(r, ir.op_lane(irtables.lane_operator(ins.kind_tag, ins.str), l.width));
+    return emit(r, ir.op_lane(irtables.lane_operator(ins.kind_tag, ins.op), l.width));
   }
   let w = operand_width(f, ins);
+  let op = ast.OP_SUB;
   if (ins.kind_tag == ssa.BINARY) {
-    r = emit(r, ir.op_bin(integer_kind(ins.str, f.values[ins.args[0]]), w, false));
+    op = ins.op;
+    r = emit(r, ir.op_bin(integer_kind(op, f.values[ins.args[0]]), w, false));
   } else {
     r = emit(r, ir.op_bin("sub", w, false));
   }
-  if (!wraps(ins.str, f.values[ins.result]) || register_width(f.values[ins.result])) {
+  if (!wraps(op, f.values[ins.result]) || register_width(f.values[ins.result])) {
     return r;
   }
   return emit(r, ir.op_int_cast(wrap_kind(f.values[ins.result])));
@@ -5922,7 +5923,7 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
     return emit(r, ir.op_store_local(ins.result));
   }
   if (ins.kind_tag == ssasem.checked_present() || ins.kind_tag == ssasem.checked_value()
-    || ins.kind_tag == ssa.BINARY && (lexer.is_saturating_op(ins.str) || ssasem.checked_arith(ins.str))) {
+    || ins.kind_tag == ssa.BINARY && (ast.is_saturating_code(ins.op) || ast.is_checked_code(ins.op))) {
     r = overflow_binary(r, f, ins);
     return emit(r, ir.op_store_local(ins.result));
   }

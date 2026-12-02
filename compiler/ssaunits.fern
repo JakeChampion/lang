@@ -1,3 +1,4 @@
+import "./ast";
 import "./ir";
 import "./rtbytecopy";
 import "./ssa";
@@ -1549,7 +1550,7 @@ function constant_word(f: ssasem.Func, defs: ssa.SInst[], v: i32, t: typeinfo.Ty
   if (d.kind_tag == ssa.CONST_INT || d.kind_tag == ssa.CONST_BOOL) {
     return util.i32_to_string(d.imm);
   }
-  if (d.str != "-" || !ssasem.is_i32(t)) {
+  if (!(d.kind_tag == ssa.UNARY && d.str == "-" || d.kind_tag == ssa.BINARY && d.op == ast.OP_SUB) || !ssasem.is_i32(t)) {
     return "";
   }
   return negated_word(defs, d);
@@ -1642,7 +1643,7 @@ function float_constant_bits(f: ssasem.Func, defs: ssa.SInst[], v: i32, budget: 
     if (d.kind_tag == ssa.UNARY) {
       bits ^= 1i64 << 63i64;
     }
-  } else if (d.kind_tag == ssa.BINARY && d.args.len() == 2 && (d.str == "+" || d.str == "-" || d.str == "*" || d.str == "/")) {
+  } else if (d.kind_tag == ssa.BINARY && d.args.len() == 2 && (d.op == ast.OP_ADD || d.op == ast.OP_SUB || d.op == ast.OP_MUL || d.op == ast.OP_DIV)) {
     let left: i64 = 0;
     let right: i64 = 0;
     match (float_constant_bits(f, defs, d.args[0], budget)) {
@@ -1664,16 +1665,16 @@ function float_constant_bits(f: ssasem.Func, defs: ssa.SInst[], v: i32, budget: 
     let a = f64_from_bits(left);
     let b = f64_from_bits(right);
     let value: f64 = 0.0;
-    if (d.str == "+") {
+    if (d.op == ast.OP_ADD) {
       value = a + b;
     }
-    if (d.str == "-") {
+    if (d.op == ast.OP_SUB) {
       value = a - b;
     }
-    if (d.str == "*") {
+    if (d.op == ast.OP_MUL) {
       value = a * b;
     }
-    if (d.str == "/") {
+    if (d.op == ast.OP_DIV) {
       value = a / b;
     }
     if (value != value) {

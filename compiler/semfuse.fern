@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssasem";
 import "./semtypes";
@@ -237,7 +238,7 @@ function direct_abort(f: ssasem.Func): boolean {
 }
 
 function concatenates(f: ssasem.Func, ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssa.BINARY && ins.str == "+" && ssasem.is_text(f.values[ins.result]);
+  return ins.kind_tag == ssa.BINARY && ins.op == ast.OP_ADD && ssasem.is_text(f.values[ins.result]);
 }
 
 function may_abort(funcs: ssasem.Func[], usable: boolean[], index: util.NameIndex): boolean[] {
@@ -631,12 +632,17 @@ struct Emitted { s: Build, v: i32 }
 
 function emit(s: Build, kind: i32, t: typeinfo.Type, args: i32[], imm: i32, str: string): Emitted {
   let v = s.values.len();
-  let ins = ssa.SInst { ir_kind: 0, kind_tag: kind, result: v, args: args, imm: imm, str: str, counted: false };
+  let ins = ssa.SInst { ir_kind: 0, kind_tag: kind, result: v, args: args, imm: imm, str: str, counted: false, op: 0 };
   return Emitted { s: Build { ...s, values: s.values.append(t), insts: s.insts.append(ins) }, v: v };
 }
 
+function emit_binary(s: Build, t: typeinfo.Type, args: i32[], op: i32): Emitted {
+  let v = s.values.len();
+  return Emitted { s: Build { ...s, values: s.values.append(t), insts: s.insts.append(ssa.binary_op(v, args, 0, op)) }, v: v };
+}
+
 function emit_at(s: Build, kind: i32, args: i32[], result: i32): Build {
-  return Build { ...s, insts: s.insts.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: 0, str: "", counted: false }) };
+  return Build { ...s, insts: s.insts.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: result, args: args, imm: 0, str: "", counted: false, op: 0 }) };
 }
 
 function close(s: Build, term: ssa.STerm): Build {
@@ -689,7 +695,7 @@ function steps(f: ssasem.Func, c: Chain, s: Build, l: Loop, e: i32): Stepped {
 function count(st: Stepped, k: i32): Stepped {
   let at = st.l.count_at + k;
   let one = emit(st.s, 1, typeinfo.t_i32(), [], 1, "");
-  let more = emit(one.s, 9, typeinfo.t_i32(), [st.l.cur[at], one.v], 0, "+");
+  let more = emit_binary(one.s, typeinfo.t_i32(), [st.l.cur[at], one.v], ast.OP_ADD);
   return Stepped { ...st, s: more.s, l: Loop { ...st.l, cur: st.l.cur.with(at, more.v) } };
 }
 
@@ -761,7 +767,7 @@ function sink_step(c: Chain, combine: i32, t: typeinfo.Type, st: Stepped, yes: i
   let l = st.l;
   if (c.verb == "len") {
     let one = emit(s, 1, t, [], 1, "");
-    let more = emit(one.s, 9, t, [l.cur[0], one.v], 0, "+");
+    let more = emit_binary(one.s, t, [l.cur[0], one.v], ast.OP_ADD);
     return Stepped { ...st, s: close(more.s, ssa.t_br(l.head)), l: back(l, more.s.id, l.cur.with(0, more.v)) };
   }
   if (c.verb == "fold" || l.seen_at < 0) {
@@ -840,14 +846,14 @@ function header(s: Build, l: Loop): Build {
   for _ in l.backs {
     is = is.append(l.next_i);
   }
-  let phis: ssa.SInst[] = [ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.i, args: is, imm: 0, str: "", counted: false }];
+  let phis: ssa.SInst[] = [ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.i, args: is, imm: 0, str: "", counted: false, op: 0 }];
   let w = l.vars.len();
   for v in 0..w {
     let args: i32[] = [l.inits[v]];
     for b in 0..l.backs.len() {
       args = args.append(l.rows[b * w + v]);
     }
-    phis = phis.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.vars[v], args: args, imm: 0, str: "", counted: false });
+    phis = phis.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.vars[v], args: args, imm: 0, str: "", counted: false, op: 0 });
   }
   for ins in h.insts {
     phis = phis.append(ins);
@@ -930,10 +936,10 @@ function seed_inits(verb: string, sink: ssa.SInst, s: Build, acc_t: typeinfo.Typ
 
 function loop_head(o: Opened, n: i32): Opened {
   let head = o.l.head;
-  let more = emit(o.s, 9, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [o.l.i, n], 0, "<");
+  let more = emit_binary(o.s, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [o.l.i, n], ast.OP_LT);
   let s = close(more.s, ssa.t_brif(more.v, head + 1, head + 2));
   let one = emit(open(s, head + 1, [head]), 1, typeinfo.t_i32(), [], 1, "");
-  let step = emit(one.s, 9, typeinfo.t_i32(), [o.l.i, one.v], 0, "+");
+  let step = emit_binary(one.s, typeinfo.t_i32(), [o.l.i, one.v], ast.OP_ADD);
   return Opened { ...o, s: step.s, l: Loop { ...o.l, next_i: step.v } };
 }
 
@@ -944,7 +950,7 @@ function guards(c: Chain, o: Opened, from: i32, exit: i32): Opened {
   let j = 0;
   while (j < c.stages.len() && (j < from || c.verbs[j] != "flat_map")) {
     if (c.verbs[j] == "take" && j >= from) {
-      let below = emit(s, 9, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [l.cur[l.count_at + k], c.fns[j]], 0, "<");
+      let below = emit_binary(s, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [l.cur[l.count_at + k], c.fns[j]], ast.OP_LT);
       let at = below.s.id;
       let on = below.s.next;
       s = open(close(fresh(below.s, 1), ssa.t_brif(below.v, on, exit)), on, [at]);
@@ -973,7 +979,7 @@ function peel_seed(f: ssasem.Func, c: Chain, s: Build): Peeled {
   let i32t = typeinfo.t_i32();
   let n = emit(s, ssasem.length(), i32t, [c.base], 0, "");
   let zero = emit(n.s, 1, i32t, [], 0, "");
-  let nonempty = emit(zero.s, 9, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [n.v, zero.v], 0, ">");
+  let nonempty = emit_binary(zero.s, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [n.v, zero.v], ast.OP_GT);
   let from = s.id;
   let empty = s.next;
   s = close(fresh(nonempty.s, 3), ssa.t_brif(nonempty.v, empty + 1, empty));

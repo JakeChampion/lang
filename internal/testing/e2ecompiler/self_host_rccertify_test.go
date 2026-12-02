@@ -12,7 +12,7 @@ func rccertifyCasesSource() string {
 	return `import "./rccertify"; import "./rcsigs"; import "./ssa"; import "./ir"; import "./util";
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-    return ssa.SInst { ir_kind: binary_kind(kind, str), kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false };
+    return ssa.SInst { ir_kind: binary_kind(kind, str), kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false, op: 0 };
 }
 function binary_kind(kind: i32, str: string): i32 {
     if (kind != 9) { return 0; }

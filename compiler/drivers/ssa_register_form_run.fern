@@ -29,7 +29,7 @@ function counted(): ssa.SFunc {
 }
 
 function konst(v: i32, c: i32): ssa.SInst {
-  return ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: c, str: "", counted: false };
+  return ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: c, str: "", counted: false, op: 0 };
 }
 
 // Blocks 3 and 4 each end two loops. Block 3 also branches to itself.
