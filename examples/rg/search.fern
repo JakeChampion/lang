@@ -1620,21 +1620,29 @@ function push_block_text(p0: Printer, h: usize, name: string, s: Scan, lo: i32, 
 // offset come from the position of the match in the block as it is written.
 function push_block_only(p: Printer, re: matcher.Matcher, h: usize, name: string, s: Scan, lo: i32, hi: i32, ln: i32, found: i32[]): void {
   let m = if (p.replace == None) { Marked { text: slice_unchecked(s.text, lo, hi).to_owned(), spans: shifted(found, -lo) } } else { block_text(p, re, s, lo, hi, found) };
+  let piece_printer = Printer { ...p, trim: false };
   let k = 0;
-  while (k < m.spans.len()) {
-    let at = m.spans[k];
-    let n = ln + __count_byte(slice_unchecked(m.text, 0, at), p.term);
-    let col = at + 1;
-    let start = at;
-    while (start < m.spans[k + 1]) {
-      let nl = __memchr(m.text, p.term, start);
-      let end = if (nl < 0 || nl > m.spans[k + 1]) { m.spans[k + 1] } else { nl };
-      push_prefix(p, h, name, n, col, lo + at, ":");
-      push_only_text(p, h, slice_unchecked(m.text, start, end).to_owned(), true);
-      start = end + 1;
-      n += 1;
+  let start = 0;
+  let n = ln;
+  while (start < m.text.len() && k < m.spans.len()) {
+    let end = line_end(m.text, start, m.text.len(), p.term);
+    let stop = cr_stop(p, m.text, start, end);
+    let first = if (p.trim) { start + trim_start(slice_unchecked(m.text, start, stop)) } else { start };
+    while (k < m.spans.len() && m.spans[k] <= end) {
+      let at = m.spans[k];
+      let from = if (at > first) { at } else { first };
+      let to = if (m.spans[k + 1] < stop) { m.spans[k + 1] } else { stop };
+      if (from < to) {
+        push_prefix(p, h, name, n, at + 1, lo + at, ":");
+        push_only_text(piece_printer, h, slice_unchecked(m.text, from, to).to_owned(), true);
+      }
+      if (m.spans[k + 1] > end) {
+        break;
+      }
+      k += 2;
     }
-    k += 2;
+    start = end + 1;
+    n += 1;
   }
 }
 
