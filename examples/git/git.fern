@@ -262,9 +262,6 @@ function hash_args(argv: string[]): Result[HashArgs, i32] {
 // a tag has the form that fsck checks.
 function hash_one(a: HashArgs, repo: refs.Repo[], body: u8[]): i32 {
   let algo = if (repo.len() > 0) { repo[0].width } else { objects.SHA1 };
-  if (!objects.is_kind(a.kind)) {
-    return fatal("invalid object type \"" + a.kind + "\"");
-  }
   if (!a.literally) {
     let found = fsck.check(algo, a.kind, body);
     if (found.len() > 0) {
@@ -358,6 +355,9 @@ function hash_file(a: HashArgs, repo: refs.Repo[], path: string, shown: string):
       return fatal("could not open '" + name + "' for reading: " + why(e));
     },
   };
+  if (!objects.is_kind(a.kind)) {
+    return fatal("invalid object type \"" + a.kind + "\"");
+  }
   return hash_one(a, repo, body);
 }
 
@@ -410,9 +410,15 @@ function hash_object(argv: string[]): i32 {
     return 129;
   }
   if (a.stdin_count > 0) {
+    if (!objects.is_kind(a.kind)) {
+      return fatal("invalid object type \"" + a.kind + "\"");
+    }
     let body = match (io.read_all_stdin_bytes()) {
       Ok(bytes) => bytes,
       Err(e) => {
+        if (errno.of(e) == errno.EISDIR) {
+          return fatal(if (a.write) { "Unable to add (null) to database" } else { "Unable to hash (null)" });
+        }
         return fatal("unable to read the standard input: " + e.message());
       },
     };
