@@ -10191,7 +10191,7 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
   for i in 0..all.len() {
     let p = Produced { ...all[i], func: out.funcs[i], modes: out.modes[i] };
     if (out.rewritten[i]) {
-      p = Produced { ...p, func: if (opts.passes.range_proofs) { ssabounds.proven_indices(p.func) } else { p.func }, analysis: None };
+      p = Produced { ...p, func: if (opts.passes.range_proofs) { range_rewrites(p.func) } else { p.func }, analysis: None };
     }
     result = result.append(p);
   }

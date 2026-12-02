@@ -526,21 +526,106 @@ function graph_with(f: ssasem.Func, facts: ParamFacts): Graph {
   }
   let at = ssa.block_positions(f.graph);
   let g = Graph { defs: defs, values: f.values, shadows: f.shadows, home: home, i32s: i32s, i64s: i64s, unsigned_max: unsigned_max, sure: sure, under: under, lens: lens, elem_max: elem_max, known: facts.known, widens: widens, rels: [], first: [], count: [], up: [], above: [], preds: pred_positions(f.graph, at) };
+  let dom = ssadeps.dominates(f.graph);
   for b in 0..nb {
-    let blk = f.graph.blocks[b];
     let before = g.rels.len();
-    if (blk.preds.len() == 1) {
-      let p = at[blk.preds[0]];
-      if (p >= 0) {
-        let term = f.graph.blocks[p].term;
-        if (term.kind_tag == ssa.TERM_BRIF && term.t != term.f) {
-          g = learn(g, term.cond, term.t == blk.id, 2);
-        }
-      }
+    let p = entry_branch(f.graph, at, b);
+    if (p >= 0) {
+      let term = f.graph.blocks[p].term;
+      let truth = term.t == f.graph.blocks[b].id;
+      g = learn_branch(g, f.graph, at, dom, p, term.cond, truth, 3);
     }
     g = Graph { ...g, first: g.first.append(before), count: g.count.append(g.rels.len() - before) };
   }
-  return with_dominators(g, ssadeps.dominates(f.graph), nb);
+  return with_dominators(g, dom, nb);
+}
+
+// The position of the block whose two-way branch is the only way into block
+// `b`, or -1.
+function entry_branch(graph: ssa.SFunc, at: i32[], b: i32): i32 {
+  let blk = graph.blocks[b];
+  if (blk.preds.len() != 1) {
+    return -1;
+  }
+  let p = at[blk.preds[0]];
+  if (p < 0) {
+    return -1;
+  }
+  let term = graph.blocks[p].term;
+  if (term.kind_tag != ssa.TERM_BRIF || term.t == term.f) {
+    return -1;
+  }
+  return p;
+}
+
+// What a branch in block `p` that went the `truth` way of `cond` proves.
+// `depth` bounds the joins it looks through.
+function learn_branch(g: Graph, graph: ssa.SFunc, at: i32[], dom: ssadeps.Dom, p: i32, cond: i32, truth: boolean, depth: i32): Graph {
+  g = learn(g, cond, truth, 2);
+  if (depth <= 0) {
+    return g;
+  }
+  return learn_through_join(g, graph, at, dom, p, cond, truth, depth - 1);
+}
+
+// A branch in block `p` on a phi of a join, where all operands but one are
+// constants that select the other arm, is taken only from that one edge.
+// An inlined `a && b` makes such a join. The join reaches `p` through
+// unconditional jumps alone. The operand held, and so did each branch on the
+// way from the join's dominator to that predecessor.
+function learn_through_join(g: Graph, graph: ssa.SFunc, at: i32[], dom: ssadeps.Dom, p: i32, cond: i32, truth: boolean, depth: i32): Graph {
+  let root = ssa.copy_root(g.defs, cond);
+  let phi = g.defs[root];
+  let j = g.home[root];
+  if (phi.kind_tag != ssa.PHI || j < 0) {
+    return g;
+  }
+  let c = p;
+  for _ in 0..8 {
+    if (c == j) {
+      break;
+    }
+    let blk = graph.blocks[c];
+    if (blk.preds.len() != 1 || at[blk.preds[0]] < 0 || graph.blocks[at[blk.preds[0]]].term.kind_tag != ssa.TERM_BR) {
+      return g;
+    }
+    c = at[blk.preds[0]];
+  }
+  let jb = graph.blocks[j];
+  if (c != j || phi.args.len() != jb.preds.len()) {
+    return g;
+  }
+  let live = -1;
+  for k in 0..phi.args.len() {
+    let d = def_of(g, phi.args[k]);
+    if ((d.kind_tag == ssa.CONST_BOOL || d.kind_tag == ssa.CONST_INT) && d.args.len() == 0) {
+      if (d.imm != 0 == truth) {
+        return g;
+      }
+    } else if (live >= 0) {
+      return g;
+    } else {
+      live = k;
+    }
+  }
+  if (live < 0 || at[jb.preds[live]] < 0) {
+    return g;
+  }
+  g = learn_branch(g, graph, at, dom, at[jb.preds[live]], phi.args[live], truth, depth);
+  let top = dom.idom[j];
+  c = at[jb.preds[live]];
+  for _ in 0..8 {
+    if (c < 0 || c == top || c == j) {
+      break;
+    }
+    let q = entry_branch(graph, at, c);
+    if (q >= 0) {
+      let term = graph.blocks[q].term;
+      g = learn_branch(g, graph, at, dom, q, term.cond, term.t == graph.blocks[c].id, depth);
+    }
+    c = dom.idom[c];
+  }
+  return g;
 }
 
 function pred_positions(graph: ssa.SFunc, at: i32[]): i32[][] {
@@ -568,7 +653,8 @@ function learn(g: Graph, cond: i32, truth: boolean, hops: i32): Graph {
   }
   let x = c.args[0];
   let y = c.args[1];
-  if (!g.i32s[x] || !g.i32s[y]) {
+  let signed = g.i32s[x] && g.i32s[y] || g.i64s[x] && g.i64s[y];
+  if (!signed) {
     return learn_unsigned(g, c, truth);
   }
   if (c.op == ast.OP_LT) {
@@ -711,6 +797,28 @@ function is_const(g: Graph, v: i32): boolean {
 
 function const_value(g: Graph, v: i32): i32 {
   return def_of(g, v).imm;
+}
+
+// The value of a signed i32 or i64 constant, or NOT_FOLDED.
+function signed_const(g: Graph, v: i32): i64 {
+  if (is_const(g, v)) {
+    return const_value(g, v) as i64;
+  }
+  let r = ssa.copy_root(g.defs, v);
+  let d = g.defs[r];
+  if (d.kind_tag != ssa.CONST_INT || !g.i64s[r]) {
+    return NOT_FOLDED;
+  }
+  let start = if (d.str.len() > 0 && d.str[0] == b'-') { 1 } else { 0 };
+  if (d.str.len() <= start || d.str.len() - start > 18) {
+    return NOT_FOLDED;
+  }
+  for i in start..d.str.len() {
+    if (d.str[i] < b'0' || d.str[i] > b'9') {
+      return NOT_FOLDED;
+    }
+  }
+  return util.digits_to_i64(d.str);
 }
 
 function is_length(g: Graph, v: i32): boolean {
@@ -1199,9 +1307,9 @@ function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): boolean {
         return true;
       }
       if (same(g, r.hi, x)) {
-        if (is_const(g, r.lo)) {
-          let low = const_value(g, r.lo);
-          if (low >= 0 || r.strict && low == -1) {
+        let low = signed_const(g, r.lo);
+        if (low != NOT_FOLDED) {
+          if (low >= 0i64 || r.strict && low == -1i64) {
             return true;
           }
         } else if (nonneg(g, b, r.lo, assume, steps - 1)) {
