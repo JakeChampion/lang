@@ -1,0 +1,72 @@
+// A name that a pattern binds can share its spelling with a later let of
+// another type. The tree shaker keeps the methods of both types.
+struct Conn { n: i64 }
+struct Other { v: i32 }
+
+function (c: Conn) with_n(n: i64): Conn {
+  return Conn { ...c, n: n };
+}
+
+function (o: Other) doubled(): i32 {
+  return o.v * 2;
+}
+
+function after_let_else(o: Option[Conn], x: i32): i64 {
+  let Some(kept) = o else {
+    return 0i64;
+  };
+  let c = kept.with_n(x as i64);
+  if (x > 100) {
+    let kept = Other { v: x };
+    return kept.doubled() as i64;
+  }
+  return c.n;
+}
+
+function after_if_let(o: Option[Conn], x: i32): i64 {
+  if let Some(held) = o {
+    let c = held.with_n(x as i64 + 1i64);
+    if (x > 100) {
+      let held = Other { v: x };
+      return held.doubled() as i64;
+    }
+    return c.n;
+  }
+  return 0i64;
+}
+
+function after_match(o: Option[Conn], x: i32): i64 {
+  match (o) {
+    Some(arm) => {
+      let c = arm.with_n(x as i64 + 2i64);
+      if (x > 100) {
+        let arm = Other { v: x };
+        return arm.doubled() as i64;
+      }
+      return c.n;
+    },
+    None => {
+      return 0i64;
+    }
+  }
+}
+
+function after_tuple(pair: (Conn, i32)): i64 {
+  let (first, x) = pair;
+  let c = first.with_n(x as i64 + 3i64);
+  if (x > 100) {
+    let first = Other { v: x };
+    return first.doubled() as i64;
+  }
+  return c.n;
+}
+
+function main(): void {
+  let conn = Conn { n: 1i64 };
+  print(after_let_else(Some(conn), 5).to_string());
+  print(after_let_else(Some(conn), 200).to_string());
+  print(after_if_let(Some(conn), 5).to_string());
+  print(after_match(Some(conn), 5).to_string());
+  print(after_tuple((conn, 5)).to_string());
+  print(after_tuple((conn, 300)).to_string());
+}
