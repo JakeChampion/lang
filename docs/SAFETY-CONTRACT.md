@@ -19,6 +19,9 @@ The normative examples live in `conformance/cases/`.
 | Local array view returned to a caller | `diag_e063` | The checker rejects the escape |
 | Local string view returned to a caller | `diag_e065` | The checker rejects the escape |
 | Closure capture of a borrowed view | `diag_e082` | The checker rejects the capture |
+| Raw builtin outside an unsafe block | `diag_e095_raw_builtin_outside_unsafe` | The checker rejects the call |
+| Integer-to-heap-value cast outside an unsafe block | `diag_e095_pointer_cast_outside_unsafe` | The checker rejects the cast |
+| View made from an address, also in an unsafe block | `diag_e033_safe_wrapper_returns_a_foreign_view` | The checker rejects the cast |
 | Array index outside its length | `oob_index_read`, `oob_index_negative`, `oob_index_write` | The runtime aborts |
 | Invalid array slice construction | `oob_slice_range` | The runtime aborts |
 | Empty slice at the array length | `slice_at_length` | The operation succeeds |
@@ -38,8 +41,10 @@ SEC-006 must audit those paths and raw-memory initialization separately.
 Raw memory and syscall intrinsics form a trusted implementation floor.
 They can forge addresses, corrupt array lengths, bypass bounds checks, or change memory permissions.
 FFI code can violate the same invariants.
-The current language lacks the explicit unsafe boundary that this program requests.
-Therefore, the existence of bounds and ownership checks does not establish complete safe-code memory safety today.
+
+Both checkers refuse these operations outside an `unsafe` block as `E095`.
+The unsafe boundary shows where raw code is. It does not prove that the raw code is correct.
+Therefore, the bounds, ownership and `E095` checks do not establish complete safe-code memory safety today.
 
 The current runtime assumes non-atomic reference counts.
 Async I/O does not imply shared-heap thread safety.
