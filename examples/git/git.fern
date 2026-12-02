@@ -2046,16 +2046,16 @@ function ls_tree(argv: string[]): i32 {
       if (x == "--format") {
         arg += 1;
       }
-    } else if (flags && x == "--full-name") {
-      full_name = true;
-    } else if (flags && x == "--full-tree") {
-      full_tree = true;
+    } else if (flags && (x == "--full-name" || x == "--no-full-name")) {
+      full_name = x == "--full-name";
+    } else if (flags && (x == "--full-tree" || x == "--no-full-tree")) {
+      full_tree = x == "--full-tree";
     } else if (flags && x == "--abbrev") {
       o = LsOpts { ...o, abbrev: store.short_length(r.store()) };
     } else if (flags && x == "--no-abbrev") {
       o = LsOpts { ...o, abbrev: 0 };
-    } else if (flags && x.starts_with("--no-abbrev=")) {
-      eprint("error: option `no-abbrev' takes no value");
+    } else if (flags && (x.starts_with("--no-abbrev=") || x.starts_with("--full-name=") || x.starts_with("--no-full-name=") || x.starts_with("--full-tree=") || x.starts_with("--no-full-tree="))) {
+      eprint("error: option `" + objects.part(x, 2, x.index_of("=").unwrap_or(x.len())) + "' takes no value");
       return 129;
     } else if (flags && x.starts_with("--abbrev=")) {
       let (value, end) = objects.strtol(x, 9);
