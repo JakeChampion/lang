@@ -41,15 +41,25 @@ function magnitude(value: f64): f64 {
   return if (value < 0.0) { -value } else { value };
 }
 
+// An i32 scaled by 2^-16 is exactly representable. Multiply once so a
+// subnormal result rounds only once. Unit projections also retain signed zero.
+function scaled(raw: i32, input: f64): f64 {
+  if (raw == 65536) {
+    return input;
+  }
+  let value = (raw as f64 / 65536.0) * input;
+  return if (value == 0.0) { 0.0 } else { value };
+}
+
 function dot(a: i32, b: i32, c: i32, input: LinearRGB): f64 {
-  if (a == 65536 && b == 0 && c == 0) {
-    return input.r;
+  if (b == 0 && c == 0) {
+    return scaled(a, input.r);
   }
-  if (a == 0 && b == 65536 && c == 0) {
-    return input.g;
+  if (a == 0 && c == 0) {
+    return scaled(b, input.g);
   }
-  if (a == 0 && b == 0 && c == 65536) {
-    return input.b;
+  if (a == 0 && b == 0) {
+    return scaled(c, input.b);
   }
   let p = product(a, input.r);
   let q = product(b, input.g);
