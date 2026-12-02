@@ -443,37 +443,54 @@ function range_header(mark: string, name: string, line: i32, n: i32): string {
   return mark + " " + name + " " + line.to_string() + "," + (line + n - 1).to_string() + "\n";
 }
 
+// GNU's line filter hands fwrite one part per 64 KiB input buffer.
+function editor_lines(m: Merge, f: Lines, n: i32, s: gnu.Stdio): gnu.Stdio {
+  if (n <= 0) {
+    return s;
+  }
+  let end = lines_end(m, f, n);
+  let bytes = f.bytes.get();
+  let at = f.pos.get();
+  while (at < end) {
+    let count = 65536 - at % 65536;
+    let next = if (end - at < count) { end } else { at + count };
+    s = s.fwrite_bytes_range(bytes, at, next);
+    if let Some(e) = s.err {
+      die(m, "write failed: " + gnu.io_error_text(e));
+    }
+    at = next;
+  }
+  f.pos.set(end);
+  return s;
+}
+
 // The 'e' commands: the chosen lines go to a temporary file, the editor of
 // EDITOR changes it, and the file goes to the output.
 function edit_with_editor(m: Merge, c: Change, how: i32): void {
-  let h = buf_new(4096);
+  let (name, w) = temp_file(m);
+  let s = gnu.stdio_for(w);
   if (how == 100 && c.llen > 0) {
-    buf_push(h, range_header("---", c.lname, c.lline, c.llen));
+    s = s.fwrite(range_header("---", c.lname, c.lline, c.llen));
   }
   if (how == 100 || how == 49 || how == 98 || how == 108) {
-    lines_copy(m, c.left, c.llen, h);
+    s = editor_lines(m, c.left, c.llen, s);
   } else {
     lines_skip(m, c.left, c.llen);
   }
   if (how == 100 && c.rlen > 0) {
-    buf_push(h, range_header("+++", c.rname, c.rline, c.rlen));
+    s = s.fwrite(range_header("+++", c.rname, c.rline, c.rlen));
   }
   if (how == 100 || how == 50 || how == 98 || how == 114) {
-    lines_copy(m, c.right, c.rlen, h);
+    s = editor_lines(m, c.right, c.rlen, s);
   } else {
     lines_skip(m, c.right, c.rlen);
   }
-  let text = buf_take_bytes(h);
-  buf_free(h);
-  let name = temp_file(m);
-  match (open_writer(name)) {
-    Ok(w) => {
-      w.write_bytes(text);
-      w.close();
-    },
-    Err(e) => {
-      die(m, gnu.quote(name) + ": " + gnu.io_error_text(e));
-    }
+  s = s.fflush();
+  if let Some(e) = s.err {
+    die(m, "fclose: " + gnu.io_error_text(e));
+  }
+  if let Err(e) = w.close() {
+    die(m, "fclose: " + gnu.io_error_text(e));
   }
   run_editor(m, name);
   match (read_file_bytes(name)) {
@@ -487,9 +504,17 @@ function edit_with_editor(m: Merge, c: Change, how: i32): void {
 }
 
 // The temporary file of the editor: made once, in TMPDIR or /tmp.
-function temp_file(m: Merge): string {
+function temp_file(m: Merge): (string, Writer) {
   if (m.tmp.get().len() > 0) {
-    return m.tmp.get();
+    let name = m.tmp.get();
+    match (open_writer(name)) {
+      Ok(w) => {
+        return (name, w);
+      },
+      Err(e) => {
+        die(m, name + ": " + gnu.io_error_text(e));
+      }
+    }
   }
   let dir = match (env("TMPDIR")) {
     Some(d) => d,
@@ -509,9 +534,8 @@ function temp_file(m: Merge): string {
     buf_free(h);
     match (open_exclusive(name)) {
       Ok(w) => {
-        w.close();
         m.tmp.set(name);
-        return name;
+        return (name, w);
       },
       Err(e) => {
         match (e) {
@@ -524,7 +548,7 @@ function temp_file(m: Merge): string {
     }
   }
   die(m, "mkstemp: File exists");
-  return "";
+  return ("", stdout());
 }
 
 function run_editor(m: Merge, name: string): void {
