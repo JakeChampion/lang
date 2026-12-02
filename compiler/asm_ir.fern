@@ -382,6 +382,16 @@ function san_probe(s: asmcore.EmitState, probe: string, at: string): asmcore.Emi
   return s.write("    pushq %rax\n    leaq " + at + ", %rax\n    call __fern_san_" + probe + "\n    popq %rax\n");
 }
 
+// A vector access of `bytes` bytes at the address in `base` checks the word of
+// its first byte, of its middle byte and of its last byte.
+function san_span(s: asmcore.EmitState, probe: string, base: string, bytes: i32): asmcore.EmitState {
+  s = san_probe(s, probe, "(" + base + ")");
+  if (bytes > 8) {
+    s = san_probe(s, probe, "8(" + base + ")");
+  }
+  return san_probe(s, probe, util.i32_to_string(bytes - 1) + "(" + base + ")");
+}
+
 function san_read(s: asmcore.EmitState, at: string): asmcore.EmitState {
   return san_probe(s, "rd", at);
 }
@@ -9910,6 +9920,7 @@ function ssa_vload(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore
   s = ssa_read(reg_of, ins.args[0], "%rcx", s);
   let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
   let mnemonic = if (ins.ir_kind == ir.K_VLOAD_F32) { "cvtps2pd" } else { "movupd" };
+  s = san_span(s, "rd", ssa_src(reg_of, ins.args[0], "%rcx"), if (ins.ir_kind == ir.K_VLOAD_F32) { 8 } else { 16 });
   s = s.write("    " + mnemonic + " (" + ssa_src(reg_of, ins.args[0], "%rcx") + "), " + d + "\n");
   return ssa_fput(reg_of, ins.result, d, s);
 }
@@ -9920,6 +9931,7 @@ function ssa_vstore(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
   }
   s = ssa_read(reg_of, ins.args[0], "%rcx", s);
   s = ssa_fread(reg_of, ins.args[1], "%xmm1", s);
+  s = san_span(s, "wr", ssa_src(reg_of, ins.args[0], "%rcx"), 16);
   return s.write("    movupd " + ssa_fsrc(reg_of, ins.args[1], "%xmm1") + ", (" + ssa_src(reg_of, ins.args[0], "%rcx") + ")\n");
 }
 
@@ -16336,6 +16348,7 @@ function ssa_vstore_shuffle(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState)
     let r = asmcore.shuffle_mask(l.state, right_text);
     s = r.state.write("    movaps " + b + ", %xmm1\n    pshufb " + asmcore.shuffle_mask_label(r.state, l.idx) + "(%rip), %xmm0\n    pshufb " + asmcore.shuffle_mask_label(r.state, r.idx) + "(%rip), %xmm1\n    por %xmm1, %xmm0\n");
   }
+  s = san_span(s, "wr", at, ins.imm);
   if (ins.imm == 16) {
     return s.write("    movdqu %xmm0, (" + at + ")\n");
   }

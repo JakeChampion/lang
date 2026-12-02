@@ -3070,6 +3070,7 @@ function ssa_lane_memory(ins: ssa.SInst, reg_of: i32[], b: i32, s: asmcore.EmitS
 function ssa_vload(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   s = ssa_read(reg_of, ins.args[0], "x4", s);
   let d = ssa_fdst(reg_of, ins.result);
+  s = san_span(s, "rd", ssa_src(reg_of, ins.args[0], "x4"), if (ins.ir_kind == ir.K_VLOAD_F32) { 8 } else { 16 });
   if (ins.ir_kind == ir.K_VLOAD_F32) {
     s = s.write("    ldr d1, [" + ssa_src(reg_of, ins.args[0], "x4") + "]\n    fcvtl v0.2d, v1.2s\n    mov " + ssa_vbytes(d) + ", v0.16b\n");
   } else {
@@ -3084,6 +3085,7 @@ function ssa_vstore(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
   }
   s = ssa_read(reg_of, ins.args[0], "x4", s);
   s = ssa_fread(reg_of, ins.args[1], "d1", s);
+  s = san_span(s, "wr", ssa_src(reg_of, ins.args[0], "x4"), 16);
   return s.write("    str " + ssa_vq(ssa_fsrc(reg_of, ins.args[1], "d1")) + ", [" + ssa_src(reg_of, ins.args[0], "x4") + "]\n");
 }
 
@@ -9121,6 +9123,16 @@ function san_shadow_fill(s: asmcore.EmitState, name: string, byte: string): stri
 // Under -sanitize a raw load or store first checks the shadow byte of its
 // address: `base` plus `index` shifted left by `shift`, plus `disp`. The check
 // keeps each register and the flags.
+// A vector access of `bytes` bytes at the address in `base` checks the word of
+// its first byte, of its middle byte and of its last byte.
+function san_span(s: asmcore.EmitState, probe: string, base: string, bytes: i32): asmcore.EmitState {
+  s = san_probe(s, probe, base, "", 0, 0i64);
+  if (bytes > 8) {
+    s = san_probe(s, probe, base, "", 0, 8i64);
+  }
+  return san_probe(s, probe, base, "", 0, (bytes - 1) as i64);
+}
+
 function san_read(s: asmcore.EmitState, base: string, index: string, shift: i32, disp: i64): asmcore.EmitState {
   return san_probe(s, "rd", base, index, shift, disp);
 }
@@ -15649,6 +15661,7 @@ function ssa_vstore_shuffle(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState)
   let pool = asmcore.shuffle_mask(s, slice_unchecked(ins.str, 15, ins.str.len()).to_owned());
   let label = asmcore.shuffle_mask_label(pool.state, pool.idx);
   s = pool.state.write("    adrp x16, " + label + "\n    add x16, x16, :lo12:" + label + "\n    ldr q0, [x16]\n    tbl v0.16b, {v1.16b-v2.16b}, v0.16b\n");
+  s = san_span(s, "wr", at, ins.imm);
   if (ins.imm == 16) {
     return s.write("    str q0, [" + at + "]\n");
   }

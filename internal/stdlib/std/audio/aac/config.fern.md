@@ -84,19 +84,23 @@ pub function speakers(layout: [i32]): Result[i32[], pcm.AudioError] {
   let used = 0;
   let places: i32[] = [];
   for i in 0..layout.len() {
+    let group = layout[i] >> 4;
+    if (group < 0 || group >= PLACES.len()) {
+      return Err(pcm.Header);
+    }
     for j in 0..i {
       if ((layout[j] & 63) == (layout[i] & 63)) {
         return Err(pcm.Header);
       }
     }
-    let place = PLACES[layout[i] >> 4];
+    let place = PLACES[group];
     if (place == 0 && (used & 3) != 0) {
       place = 6;
     }
     if (place < 0) {
       return Err(pcm.Unsupported);
     }
-    let width = if ((layout[i] >> 4 & 3) == 1) { 2 } else { 1 };
+    let width = if ((group & 3) == 1) { 2 } else { 1 };
     let mask = (1 << width) - 1 << place;
     if ((used & mask) != 0) {
       return Err(pcm.Unsupported);

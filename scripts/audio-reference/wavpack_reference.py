@@ -5,7 +5,8 @@ import hashlib
 
 lib = C.CDLL("libwavpack.so.1")
 lib.WavpackGetLibraryVersionString.restype = C.c_char_p
-assert lib.WavpackGetLibraryVersionString() == b"5.8.1"
+if lib.WavpackGetLibraryVersionString() != b"5.8.1":
+    raise RuntimeError("WavPack 5.8.1 is required")
 
 
 class Config(C.Structure):
@@ -36,7 +37,8 @@ class Config(C.Structure):
     )
 
 
-assert C.sizeof(Config) == 88
+if C.sizeof(Config) != 88:
+    raise RuntimeError("unexpected WavPack configuration layout")
 CALL = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p, C.c_int32)
 lib.WavpackOpenFileOutput.argtypes = [CALL, C.c_void_p, C.c_void_p]
 lib.WavpackOpenFileOutput.restype = C.c_void_p
@@ -89,8 +91,6 @@ def encode(
         chunks.append(C.string_at(p, n))
         return 1
 
-    ctx = lib.WavpackOpenFileOutput(output, None, None)
-    assert ctx
     config = Config()
     config.bits_per_sample = bits
     config.bytes_per_sample = (bits + 7) // 8
@@ -112,52 +112,67 @@ def encode(
     if md5:
         config.flags |= 0x8000000
     data = (C.c_int32 * len(samples))(*samples)
-    assert lib.WavpackSetConfiguration64(
-        ctx, C.byref(config), len(samples) // channels, None
-    ), lib.WavpackGetErrorMessage(ctx)
-    assert lib.WavpackPackInit(ctx)
-    assert lib.WavpackPackSamples(ctx, data, len(samples) // channels)
-    assert lib.WavpackFlushSamples(ctx)
-    if md5:
-        width = config.bytes_per_sample
-        raw = source_bytes(samples, width, floating)
-        digest = C.create_string_buffer(hashlib.md5(raw).digest())
-        assert lib.WavpackStoreMD5Sum(ctx, digest)
-        assert lib.WavpackFlushSamples(ctx)
-    lib.WavpackCloseFile(ctx)
+    if channels <= 0 or len(samples) % channels:
+        raise ValueError("expected complete WavPack input frames")
+    frames = len(samples) // channels
+    ctx = lib.WavpackOpenFileOutput(output, None, None)
+    if not ctx:
+        raise RuntimeError("could not open WavPack encoder")
+    try:
+        if not lib.WavpackSetConfiguration64(ctx, C.byref(config), frames, None):
+            raise ValueError(lib.WavpackGetErrorMessage(ctx))
+        if not lib.WavpackPackInit(ctx) or not lib.WavpackPackSamples(ctx, data, frames):
+            raise ValueError(lib.WavpackGetErrorMessage(ctx))
+        if not lib.WavpackFlushSamples(ctx):
+            raise ValueError(lib.WavpackGetErrorMessage(ctx))
+        if md5:
+            raw = source_bytes(samples, config.bytes_per_sample, floating)
+            digest = C.create_string_buffer(hashlib.md5(raw).digest())
+            if not lib.WavpackStoreMD5Sum(ctx, digest) or not lib.WavpackFlushSamples(ctx):
+                raise ValueError(lib.WavpackGetErrorMessage(ctx))
+    finally:
+        lib.WavpackCloseFile(ctx)
     return b"".join(chunks)
 
 
 def verify(path, samples, channels):
+    if channels <= 0 or len(samples) % channels:
+        raise ValueError("expected complete WavPack reference frames")
     error = C.create_string_buffer(100)
     ctx = lib.WavpackOpenFileInput(str(path).encode(), error, 2, 0)
-    assert ctx, error.value
-    out = (C.c_int32 * len(samples))()
-    assert (
-        lib.WavpackUnpackSamples(ctx, out, len(samples) // channels)
-        == len(samples) // channels
-    )
-    assert lib.WavpackGetNumErrors(ctx) == 0
-    info = {
-        key: getattr(lib, "WavpackGet" + name)(ctx)
-        for key, name in [
-            ("channels", "NumChannels"),
-            ("depth", "BitsPerSample"),
-            ("rate", "SampleRate"),
-            ("mode", "Mode"),
-            ("norm_exp", "FloatNormExp"),
-            ("channel_mask", "ChannelMask"),
-        ]
-    }
-    title = C.create_string_buffer(100)
-    lib.WavpackGetTagItem(ctx, b"Title", title, 100)
-    info["title"] = title.value.decode()
-    digest = C.create_string_buffer(16)
-    info["md5"] = None
-    if lib.WavpackGetMD5Sum(ctx, digest):
-        raw = source_bytes(samples, (info["depth"] + 7) // 8, bool(info["mode"] & 8))
-        assert digest.raw == hashlib.md5(raw).digest()
-        info["md5"] = digest.raw.hex()
-    lib.WavpackCloseFile(ctx)
-    assert list(out) == samples
-    return info
+    if not ctx:
+        raise ValueError(error.value)
+    try:
+        if lib.WavpackGetNumChannels(ctx) != channels:
+            raise ValueError("unexpected WavPack channel count")
+        frames = len(samples) // channels
+        out = (C.c_int32 * len(samples))()
+        if lib.WavpackUnpackSamples(ctx, out, frames) != frames or list(out) != samples:
+            raise ValueError("decoded WavPack PCM differs from the reference")
+        extra = (C.c_int32 * channels)()
+        if lib.WavpackUnpackSamples(ctx, extra, 1) or lib.WavpackGetNumErrors(ctx):
+            raise ValueError("unexpected trailing WavPack samples or decode error")
+        info = {
+            key: getattr(lib, "WavpackGet" + name)(ctx)
+            for key, name in [
+                ("channels", "NumChannels"),
+                ("depth", "BitsPerSample"),
+                ("rate", "SampleRate"),
+                ("mode", "Mode"),
+                ("norm_exp", "FloatNormExp"),
+                ("channel_mask", "ChannelMask"),
+            ]
+        }
+        title = C.create_string_buffer(100)
+        lib.WavpackGetTagItem(ctx, b"Title", title, 100)
+        info["title"] = title.value.decode()
+        digest = C.create_string_buffer(16)
+        info["md5"] = None
+        if lib.WavpackGetMD5Sum(ctx, digest):
+            raw = source_bytes(samples, (info["depth"] + 7) // 8, bool(info["mode"] & 8))
+            if digest.raw != hashlib.md5(raw).digest():
+                raise ValueError("decoded WavPack PCM MD5 differs from the reference")
+            info["md5"] = digest.raw.hex()
+        return info
+    finally:
+        lib.WavpackCloseFile(ctx)

@@ -180,18 +180,36 @@ function is_alnum(c: u8): boolean {
 
 const HEX: string = "0123456789ABCDEF";
 
-// `path` with each byte that is not safe in a URL as %HH.
+function safe_path_byte(c: u8): boolean {
+  return is_alnum(c) || c >= 128u8 || __memchr("/:-._~", c as i32, 0) >= 0;
+}
+
+// Copy each safe span and percent-encode the remaining bytes.
 pub function encode(path: string): string {
-  let out = "";
-  for i in 0..path.len() {
-    let c = path[i];
-    let safe = is_alnum(c) || c >= 128u8 || __memchr("/:-._~", c as i32, 0) >= 0;
-    if (safe) {
-      out += slice_unchecked(path, i, i + 1);
-    } else {
-      out += "%" + slice_unchecked(HEX, (c >> 4u8) as i32, (c >> 4u8) as i32 + 1) + slice_unchecked(HEX, (c & 15u8) as i32, (c & 15u8) as i32 + 1);
+  let i = 0;
+  while (i < path.len() && safe_path_byte(path[i])) {
+    i += 1;
+  }
+  if (i == path.len()) {
+    return path;
+  }
+  let h = buf_new(path.len());
+  let start = 0;
+  while (i < path.len()) {
+    buf_push_range(h, path, start, i);
+    let c = path[i] as i32;
+    buf_push_byte(h, 37);
+    buf_push_byte(h, HEX[c >> 4] as i32);
+    buf_push_byte(h, HEX[c & 15] as i32);
+    i += 1;
+    start = i;
+    while (i < path.len() && safe_path_byte(path[i])) {
+      i += 1;
     }
   }
+  buf_push_range(h, path, start, i);
+  let out = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
+  buf_free(h);
   return out;
 }
 

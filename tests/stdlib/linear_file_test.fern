@@ -151,6 +151,65 @@ function reference_file(v: linear_audio_vectors.Vector, damaged: boolean): Resul
   return check_vector(reader, v);
 }
 
+// A valid COMM can describe zero frames without a Sound Data chunk.
+function no_sound(compressed: boolean, frames: u8): test.TestOutcome {
+  let prefix = if (compressed) { "464f524d00000030414946434656455200000004a2805140434f4d4d00000018" } else { "464f524d0000001e41494646434f4d4d00000012" };
+  let suffix = if (compressed) { "4e4f4e450000" } else { "" };
+  let Ok(data) = hex.decode(prefix + "0001000000000010400eac44000000000000" + suffix) else {
+    return test.fail("fixture hex");
+  };
+  let bytes = data.with(if (compressed) { 37 } else { 25 }, frames);
+  let path = "fern-aiff-" + hex.encode(rand.bytes(8));
+  let Ok(writer) = open_exclusive(path) else {
+    return test.fail("create AIFF");
+  };
+  defer { remove_file(path); }
+  let wrote = writer.write_bytes(bytes);
+  let closed = writer.close();
+  if (wrote.is_err() || closed.is_err()) {
+    return test.fail("write AIFF");
+  }
+  let Ok(reader) = open_reader(path) else {
+    return test.fail("open AIFF");
+  };
+  defer reader.close();
+  let memory = aiff.inspect(bytes, aiff.default_limits());
+  let disk = file.inspect_aiff(reader, aiff.default_limits());
+  if (frames != 0u8) {
+    if let Err(pcm.Header) = memory {
+      if let Err(source.ReadAudio(pcm.Header)) = disk {
+        return test.pass();
+      }
+    }
+    return test.fail("declared frames require SSND");
+  }
+  let Ok(m) = memory else {
+    return test.fail("memory empty AIFF");
+  };
+  let Ok(d) = disk else {
+    return test.fail("file empty AIFF");
+  };
+  if (m.data_offset() != bytes.len() || d.data_offset() != bytes.len() || m.information().frames != 0 || d.information().frames != 0) {
+    return test.fail("empty sound extent");
+  }
+  let Ok(block) = file.read_integer_into(reader, d, 0, 0, [71], pcm.default_limits()) else {
+    return test.fail("read empty sound");
+  };
+  return test.assert_eq(block.samples[0], 71);
+}
+
+function optional_sound(): test.TestOutcome {
+  for compressed in [false, true] {
+    for frames in [0u8, 1u8] {
+      let result = no_sound(compressed, frames);
+      if let test.Fail(_) = result {
+        return result;
+      }
+    }
+  }
+  return test.pass();
+}
+
 function reference_files(): test.TestOutcome {
   let count = 0;
   let damaged = [false, false, false, false];
@@ -173,5 +232,6 @@ function main(): i32 {
   let runner = test.new("linear PCM file ranges");
   runner = runner.it("inspect only the AU header and seek directly to bounded sample ranges", file_ranges);
   runner = runner.it("seek and compare every sample in 124 FFmpeg fixtures", reference_files);
+  runner = runner.it("SSND is optional only for zero-frame AIFF and AIFC", optional_sound);
   return runner.finish();
 }

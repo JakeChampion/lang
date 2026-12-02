@@ -24,10 +24,15 @@ def function(library, name, arguments, result=ctypes.c_int):
     return value
 
 
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
 def encoder():
     library = ctypes.CDLL('libmp3lame.so.0')
     function(library, 'get_lame_version', [], ctypes.c_char_p)
-    assert library.get_lame_version() == b'3.100', 'use LAME 3.100'
+    require(library.get_lame_version() == b'3.100', 'use LAME 3.100')
     pointer = ctypes.c_void_p
     samples = ctypes.POINTER(ctypes.c_short)
     output = ctypes.POINTER(ctypes.c_ubyte)
@@ -46,14 +51,14 @@ def encoder():
 
 def encode(library, rate, channels, bitrate, mode, crc, tag, free=True):
     state = library.lame_init()
-    assert state
+    require(state, 'LAME could not allocate an encoder')
     try:
         settings = {'in_samplerate': rate, 'out_samplerate': rate, 'num_channels': channels,
                     'brate': bitrate, 'quality': 2, 'mode': mode, 'free_format': int(free),
                     'bWriteVbrTag': int(tag), 'error_protection': int(crc)}
         for name, value in settings.items():
-            assert getattr(library, 'lame_set_' + name)(state, value) == 0, (name, value)
-        assert library.lame_init_params(state) == 0
+            require(getattr(library, 'lame_set_' + name)(state, value) == 0, f'LAME rejected {name}={value}')
+        require(library.lame_init_params(state) == 0, 'LAME could not initialize parameters')
         frames = rate // 8
         values = vectors.signal(rate, channels, frames)
         pcm = (ctypes.c_short * len(values))(*values)
@@ -62,14 +67,14 @@ def encode(library, rate, channels, bitrate, mode, crc, tag, free=True):
             count = library.lame_encode_buffer_interleaved(state, pcm, frames, buffer, len(buffer))
         else:
             count = library.lame_encode_buffer(state, pcm, pcm, frames, buffer, len(buffer))
-        assert count >= 0
+        require(count >= 0, f'LAME encoding failed: {count}')
         data = bytes(buffer[:count])
         count = library.lame_encode_flush(state, buffer, len(buffer))
-        assert count >= 0
+        require(count >= 0, f'LAME flush failed: {count}')
         data += bytes(buffer[:count])
         if tag:
             count = library.lame_get_lametag_frame(state, buffer, len(buffer))
-            assert 4 <= count <= len(data)
+            require(4 <= count <= len(data), f'invalid LAME tag size: {count}')
             data = bytes(buffer[:count]) + data[count:]
         return data, settings, frames
     finally:
@@ -80,7 +85,7 @@ def alternative_decoder():
     library = ctypes.CDLL('libmpg123.so.0')
     pointer = ctypes.c_void_p
     function(library, 'mpg123_init', [])
-    assert library.mpg123_init() == 0
+    require(library.mpg123_init() == 0, 'mpg123 initialization failed')
     function(library, 'mpg123_new', [ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)], pointer)
     function(library, 'mpg123_param', [pointer, ctypes.c_int, ctypes.c_long, ctypes.c_double])
     function(library, 'mpg123_open_feed', [pointer])
@@ -95,11 +100,11 @@ def alternative_decoder():
 def decode_alternative(library, data, gapless):
     error = ctypes.c_int()
     state = library.mpg123_new(None, ctypes.byref(error))
-    assert state
+    require(state, f'mpg123 could not allocate a decoder: {error.value}')
     try:
         # FLAGS replaces the defaults. Request quiet float output and explicit gapless policy.
-        assert library.mpg123_param(state, 1, 0x20 | 0x400 | (0x40 if gapless else 0), 0) == 0
-        assert library.mpg123_open_feed(state) == 0
+        require(library.mpg123_param(state, 1, 0x20 | 0x400 | (0x40 if gapless else 0), 0) == 0, 'mpg123 rejected the output flags')
+        require(library.mpg123_open_feed(state) == 0, 'mpg123 could not open the feed')
         source = ctypes.create_string_buffer(data)
         output = ctypes.create_string_buffer(262144)
         size = ctypes.c_size_t()
@@ -112,12 +117,13 @@ def decode_alternative(library, data, gapless):
             answer += output.raw[:size.value]
             if status == -11:
                 rate, channels, encoding = ctypes.c_long(), ctypes.c_int(), ctypes.c_int()
-                assert library.mpg123_getformat(state, ctypes.byref(rate), ctypes.byref(channels), ctypes.byref(encoding)) == 0
-                assert encoding.value == 0x200
+                status = library.mpg123_getformat(state, ctypes.byref(rate), ctypes.byref(channels), ctypes.byref(encoding))
+                require(status == 0, 'mpg123 did not report an output format')
+                require(encoding.value == 0x200, 'expected mpg123 float32 PCM')
             elif status == -10:
                 return bytes(answer)
             else:
-                assert status == 0, status
+                require(status == 0, f'mpg123 decode failed: {status}')
     finally:
         library.mpg123_delete(state)
 
@@ -134,13 +140,13 @@ def protected_playable(data, raw, base, rate, channels):
     # Compare every sample with mpg123.
     side = (17 if channels == 1 else 32) if rate >= 32000 else (9 if channels == 1 else 17)
     tag = 4 + side
-    assert data[tag:tag + 4] == b'Info'
+    require(data[tag:tag + 4] == b'Info', 'missing protected Info tag')
     flags = int.from_bytes(data[tag + 4:tag + 8], 'big')
     cursor = tag + 8
     for flag, size in [(1, 4), (2, 4), (4, 100), (8, 4)]:
         if flags & flag:
             cursor += size
-    assert data[cursor:cursor + 4] == b'LAME' and cursor + 36 <= base + (data[2] >> 1 & 1)
+    require(data[cursor:cursor + 4] == b'LAME' and cursor + 36 <= base + (data[2] >> 1 & 1), 'invalid protected LAME extension')
     delay = data[cursor + 21] << 4 | data[cursor + 22] >> 4
     padding = (data[cursor + 22] & 15) << 8 | data[cursor + 23]
     first = (1152 if rate >= 32000 else 576) + delay + 529
@@ -180,13 +186,13 @@ def main():
             base = (144000 if rate >= 32000 else 72000) * bitrate // rate
             at, padding, reservoir = 0, [], []
             while at < len(data):
-                assert data[at] == 255 and (data[at + 2] >> 4 == 0) == free, (name, at)
+                require(data[at] == 255 and (data[at + 2] >> 4 == 0) == free, f'{name}: invalid frame header at {at}')
                 pad = data[at + 2] >> 1 & 1
                 padding.append(pad)
                 side = at + 4 + (2 if crc else 0)
                 reservoir.append((data[side] << 1 | data[side + 1] >> 7) if rate >= 32000 else data[side])
                 at += base + pad
-            assert at == len(data), (name, at, len(data))
+            require(at == len(data), f'{name}: frame boundaries end at {at}, expected {len(data)}')
             raw = vectors.pcm_of(work, reference, data)
             if tag and crc:
                 playable = protected_playable(data, raw, base, rate, channels)
@@ -195,11 +201,11 @@ def main():
             alternative = decode_alternative(mpg123, data, tag)
             values = struct.unpack('<' + 'f' * (len(playable) // 4), playable)
             other = struct.unpack('<' + 'f' * (len(alternative) // 4), alternative)
-            assert len(values) == len(other), (name, len(values), len(other))
+            require(len(values) == len(other), f'{name}: independent PCM lengths differ')
             error = max(abs(a - b) for a, b in zip(values, other))
-            assert error < 0.00002, (name, error)
+            require(error < 0.00002, f'{name}: independent PCM error {error}')
             if tag:
-                assert len(values) == frames * channels, (name, len(values), frames)
+                require(len(values) == frames * channels, f'{name}: gapless PCM length differs')
             rows.append((name, rate, channels, base, free, len(raw) // 4, zlib.crc32(raw),
                          len(playable) // 4, zlib.crc32(playable), data.hex()))
             metadata.append({'name': name, 'settings': settings, 'input_frames': frames,
@@ -213,22 +219,22 @@ def main():
             print(name, 'verified', len(data), 'bytes', len(values), 'samples', flush=True)
         original = (ROOT / 'tests/stdlib/mp3_seek_smoke_vectors.fern').read_text()
         indexed = bytes.fromhex(re.search(r'pub const INPUT: string = "([0-9a-f]+)"', original)[1])
-        assert indexed[1] & 1
+        require(indexed[1] & 1, 'expected an unprotected indexed frame')
         free = indexed[:2] + bytes([indexed[2] & 15]) + indexed[3:]
         smoke_input = free * 3
         indexed_pcm = vectors.pcm_of(work, reference, indexed)
         smoke_pcm = vectors.pcm_of(work, reference, smoke_input)
-        assert len(indexed_pcm) == 576 * 4 and smoke_pcm[:len(indexed_pcm)] == indexed_pcm
+        require(len(indexed_pcm) == 576 * 4 and smoke_pcm[:len(indexed_pcm)] == indexed_pcm, 'smoke first frame differs from indexed PCM')
         alternative = decode_alternative(mpg123, smoke_input, False)
         first = struct.unpack('<' + 'f' * (len(smoke_pcm) // 4), smoke_pcm)
         other = struct.unpack('<' + 'f' * (len(alternative) // 4), alternative)
-        assert len(first) == len(other)
+        require(len(first) == len(other), 'smoke PCM lengths differ')
         # This smoke repeats an isolated frame. Compare its independent first frame.
         smoke_error = max(abs(a - b) for a, b in zip(first[:576], other[:576]))
-        assert smoke_error < 0.00002
+        require(smoke_error < 0.00002, f'smoke PCM error {smoke_error}')
         position = 537
         sample_bits = struct.unpack('<' + 'I' * (576 - position), indexed_pcm[position * 4:])
-        assert any(value != 0 for value in sample_bits)
+        require(any(value != 0 for value in sample_bits), 'expected nonzero smoke samples')
         smoke = ('// Generated by scripts/gen-mp3-freeformat-vectors.py.\n\n'
                  'pub const INPUT: string = "' + smoke_input.hex() + '";\n\n'
                  'pub const FRAME_BYTES: i32 = ' + str(len(indexed)) + ';\n\n'
