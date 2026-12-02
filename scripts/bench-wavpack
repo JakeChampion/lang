@@ -211,6 +211,12 @@ def main():
             process_cpu="whole child process user and system CPU time, including startup and teardown",
             limitations="one host; no physical Android latency, power or thermal measurements",
         )
+    else:
+        result["setup_ns"] = (
+            "Once per process after loading the encoded bytes and before warmup or PCM output allocation. "
+            "Fern inspects the stream and constructs its indexed reader. libwavpack opens its memory-backed "
+            "decoder context and reads channel and mode metadata. The two libraries perform different work here."
+        )
     result["cpu_model"] = next(
         (
             line.split(":", 1)[1].strip()
@@ -337,6 +343,8 @@ def main():
                     row = run([str(binaries[mode]), str(path), argument], env, process_cpu=args.source)
                     if args.source:
                         verify_first_group(row, first_group_frames, name, mode)
+                    elif row["setup_ns"] <= 0:
+                        raise ValueError(f"{name} {mode} recorded invalid decoder setup time")
                     verify_output(row, expected_count, checksum, name, mode)
                     assert row["wall_ns"] > 0 and row["native_peak_rss_kb"] > 0
                     row["pcm_frames_per_second"] = (row["samples"] // channels) * 1_000_000_000 / row["wall_ns"]
