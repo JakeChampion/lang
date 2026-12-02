@@ -135,6 +135,18 @@ pub function interpolate(a: pixels.Pixel, b: pixels.Pixel, c: pixels.Pixel, d: p
 // Both layouts have been validated.
 function bilinear_image(source: pixels.Image, layout: pixels.Layout): Result[pixels.Image, pixels.ImageError] {
   let n = pixels.channels(layout.format);
+  if (source.layout.width == layout.width && source.layout.height == layout.height) {
+    let pixels.Image { data, .. } = nearest_image(source, layout);
+    if (n == 4) {
+      for pixel in 0..layout.bytes / 4 {
+        let at = pixel * 4;
+        if (data[at + 3] == 0u8) {
+          data = data.with(at, 0u8).with(at + 1, 0u8).with(at + 2, 0u8);
+        }
+      }
+    }
+    return Ok(pixels.Image { layout: layout, data: data });
+  }
   let data = __alloc_u8(layout.bytes);
   for y in 0..layout.height {
     let ay = bilinear_axis(y, source.layout.height, layout.height)?;
