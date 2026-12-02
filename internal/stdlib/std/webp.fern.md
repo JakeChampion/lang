@@ -226,6 +226,23 @@ function le32(own out: u8[], v: i32): u8[] {
   return le24(out, v).append((v >> 24 & 255) as u8);
 }
 
+// The RIFF length is filled in after the last chunk and its padding.
+function riff_header(): u8[] {
+  return [82u8, 73u8, 70u8, 70u8, 0u8, 0u8, 0u8, 0u8, 87u8, 69u8, 66u8, 80u8];
+}
+
+function set_le32(own out: u8[], at: i32, value: i32): u8[] {
+  for i in 0..4 {
+    out = out.with(at + i, (value >> 8 * i & 255) as u8);
+  }
+  return out;
+}
+
+function finish_riff(own out: u8[]): u8[] {
+  let size = out.len() - 8;
+  return set_le32(out, 4, size);
+}
+
 function u32_at(b: [u8], at: i32): i32 {
   return b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24;
 }
@@ -312,7 +329,7 @@ pub function animate(width: i32, height: i32, stills: [u8[]], durations_ms: [i32
     return Err(e);
   }
   let header = le24(le24([18u8, 0u8, 0u8, 0u8], width - 1), height - 1);
-  let body: u8[] = [87u8, 69u8, 66u8, 80u8];
+  let body = riff_header();
   body = chunk(body, "VP8X", header);
   body = chunk(body, "ANIM", [0u8, 0u8, 0u8, 0u8, 0u8, 0u8]);
   for i in 0..stills.len() {
@@ -326,12 +343,7 @@ pub function animate(width: i32, height: i32, stills: [u8[]], durations_ms: [i32
     }
     body = chunk(body, "ANMF", frame);
   }
-  let out: u8[] = [82u8, 73u8, 70u8, 70u8];
-  out = le32(out, body.len());
-  for b in body {
-    out = out.append(b);
-  }
-  return Ok(out);
+  return Ok(finish_riff(body));
 }
 ```
 
@@ -3622,7 +3634,11 @@ pub function encode_lossless(image: Image): Result[u8[], EncodeError] {
   }
   let tokens = matched(green_subtracted(image), image.width);
   let lengths = token_codes(tokens);
-  let w = Writer { out: [47u8], word: 0i64, count: 0 };
+  let out = riff_header();
+  for c in "VP8L".as_bytes() {
+    out = out.append(c);
+  }
+  let w = Writer { out: le32(out, 0).append(47u8), word: 0i64, count: 0 };
   w = put(put(w, image.width - 1, 14), image.height - 1, 14);
   w = put(put(w, if (has_alpha(image)) { 1 } else { 0 }, 1), 0, 3);
   // The subtract-green transform, no other transform, no color cache, and
@@ -3634,11 +3650,12 @@ pub function encode_lossless(image: Image): Result[u8[], EncodeError] {
     codes = codes.append(prefix_of(l));
   }
   w = put_tokens(w, tokens, codes);
-  let body = chunk([87u8, 69u8, 66u8, 80u8], "VP8L", flushed(w));
-  let out = le32([82u8, 73u8, 70u8, 70u8], body.len());
-  for b in body {
-    out = out.append(b);
+  out = flushed(w);
+  let size = out.len() - 20;
+  out = set_le32(out, 16, size);
+  if (size % 2 == 1) {
+    out = out.append(0u8);
   }
-  return Ok(out);
+  return Ok(finish_riff(out));
 }
 ```
