@@ -1054,6 +1054,12 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
       }
     } else {
       let stop = __scan_set(s, i, JSON_STRING_STOPS);
+      if (stop - i > 16 && stop < n && s[stop] == 34) {
+        at.set(stop + 1);
+        unsafe {
+          return string_from_bytes_unchecked(out) + slice_unchecked(s, i, stop);
+        }
+      }
       out = __json_append_run(out, s, i, stop);
       i = stop;
     }
