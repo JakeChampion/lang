@@ -3133,9 +3133,9 @@ pub function decode_animation(file: [u8]): Result[Animation, DecodeError] {
 
 `encode_lossless` writes a still file with one `VP8L` chunk. It applies the subtract-green transform, and then it codes the pixels with one group of prefix codes. A copy takes the longest match of three candidates: the pixel to the left, the pixel above, and the last position whose two pixels have the same hash. A copy must have three pixels or more.
 
-The encoder also makes a second stream with the predictor transform after the subtract-green transform. For each block of 16 by 16 pixels, it selects the mode from 0 to 13 that gives the smallest sum of the residual bytes, each byte a signed number. The image of the modes is coded as the pixels are coded. Another stream adds the color transform after the predictor. For each block of 32 by 32 pixels, it selects the multipliers from green to red, from green to blue and then from red to blue. Each multiplier gives the smallest sum of the residual bytes, first among the multiples of 4 from -64 to 64 and then within 3 of the best of those. When the image has 256 colors or fewer, the encoder makes another stream with the color-indexing transform only. The palette holds the colors in increasing order, as unsigned numbers. The encoder keeps the shortest stream.
+The encoder also makes a second stream with the predictor transform after the subtract-green transform. For each block of 16 by 16 pixels, it selects the mode from 0 to 13 that gives the smallest sum of the residual bytes, each byte a signed number. The image of the modes is coded as the pixels are coded. Another stream adds the color transform after the predictor. For each block of 32 by 32 pixels, it selects the multipliers from green to red, from green to blue and then from red to blue. Each multiplier gives the smallest sum of the residual bytes, first among the multiples of 8 from -64 to 64, and then a step of 4, 2 and 1 to each side of the best so far. When the image has 256 colors or fewer, the encoder makes another stream with the color-indexing transform only. The palette holds the colors in increasing order, as unsigned numbers. The encoder keeps the shortest stream.
 
-A literal pixel that the color cache holds is coded as its slot in the cache. The encoder tries each size of the cache, from none to 2048 entries. It keeps the size that gives the fewest bits for the codes and the symbols.
+A literal pixel that the color cache holds is coded as its slot in the cache. The encoder tries each size of the cache, from none to 2048 entries, and it stops when the count of bits rises two times in sequence. It keeps the size that gives the fewest bits for the codes and the symbols.
 
 Each prefix code is a Huffman code of the counts of its symbols, with no code longer than 15 bits. The code of code lengths has no code longer than 7 bits. When a Huffman code is too long, each count below a floor goes up to the floor. The floor doubles until the code is short enough. A code with one or two symbols below 256 is a simple code.
 
@@ -3636,6 +3636,8 @@ struct Coding { cache_bits: i32, hits: i32[], lengths: i32[][] }
 function cheapest_coding(px: [i32], t: Tokens): Coding {
   let best = Coding { cache_bits: 0, hits: [], lengths: [] };
   let best_bits = 0i64;
+  let last = 0i64;
+  let rises = 0;
   for bits in 0..12 {
     let hits = cache_hits(px, t, bits);
     let counts = token_counts(t, hits, if (bits == 0) { 0 } else { 1 << bits });
@@ -3648,6 +3650,11 @@ function cheapest_coding(px: [i32], t: Tokens): Coding {
       best = Coding { cache_bits: bits, hits: hits, lengths: lengths };
       best_bits = cost;
     }
+    rises = if (bits > 0 && cost > last) { rises + 1 } else { 0 };
+    if (rises == 2) {
+      break;
+    }
+    last = cost;
   }
   return best;
 }
@@ -3883,25 +3890,27 @@ function blue_cost(block: [i32], green_to_blue: i32, red_to_blue: i32): i64 {
   return cost;
 }
 
-// The multiplier with the smallest cost: first each multiple of 4 from -64
-// to 64, then each value within 3 of the best of those. Equal costs keep
-// the earlier value, and 0 comes first.
+// The multiplier with the smallest cost: first each multiple of 8 from -64
+// to 64, then a step of 4, 2 and 1 to each side of the best so far. Equal
+// costs keep the earlier value, and 0 comes first.
 function cheapest_multiplier(cost: (i32) => i64): i32 {
   let best = 0;
   let best_cost = cost(0);
-  for k in -16..17 {
-    let c = cost(k * 4);
+  for k in -8..9 {
+    let c = cost(k * 8);
     if (c < best_cost) {
-      best = k * 4;
+      best = k * 8;
       best_cost = c;
     }
   }
-  let center = best;
-  for m in center - 3..center + 4 {
-    let c = cost(m);
-    if (c < best_cost) {
-      best = m;
-      best_cost = c;
+  for step in [4, 2, 1] {
+    let center = best;
+    for m in [center - step, center + step] {
+      let c = cost(m);
+      if (c < best_cost) {
+        best = m;
+        best_cost = c;
+      }
     }
   }
   return best;
