@@ -294,8 +294,8 @@ func pigzInputs(t *testing.T, port func(dir string, args ...string) []byte) pigz
 	files["flags.Z"][2] = 0x70
 	files["half.Z"] = files["lines.Z"][:len(files["lines.Z"])/2]
 	files["longhalf.Z"] = files["long.Z"][:len(files["long.Z"])/2]
-	files["zd.zip"] = pigzZip(t, corpus[:50000], zip.Deflate)
-	files["zs.zip"] = pigzZip(t, []byte("stored\n"), zip.Store)
+	files["zd.zip"] = pigzZip(t, corpus[:50000], zip.FileHeader{Name: "entry.txt", Method: zip.Deflate, Modified: pigzStamp})
+	files["zs.zip"] = pigzZip(t, []byte("stored\n"), zip.FileHeader{Name: "entry.txt", Method: zip.Store, Modified: pigzStamp})
 	files["subgz/x.gz"] = files["x.gz"]
 	files["subgz/deeper/g.gz"] = g
 	files["sub/y"] = corpus[:5000]
@@ -305,11 +305,11 @@ func pigzInputs(t *testing.T, port func(dir string, args ...string) []byte) pigz
 
 // pigzZip is a zip file whose entry has a data descriptor, as zip -
 // writes it.
-func pigzZip(t *testing.T, data []byte, method uint16) []byte {
+func pigzZip(t *testing.T, data []byte, header zip.FileHeader) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
-	f, err := w.CreateHeader(&zip.FileHeader{Name: "entry.txt", Method: method, Modified: pigzStamp})
+	f, err := w.CreateHeader(&header)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,6 +463,35 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 				bin := pigzNamed(t, cli.arm64Binary(t, src))
 				port = func(args ...string) *exec.Cmd { return runArm64Bin(qemu, bin, args...) }
 			}
+			t.Run("ZIP time in a clock gap", func(t *testing.T) {
+				for _, tc := range []struct {
+					zone      string
+					day, hour int
+					want      int64
+				}{
+					{"America/New_York", 10, 2, 1710055800},
+					{"Europe/Dublin", 31, 1, 1711845000},
+				} {
+					dir := t.TempDir()
+					header := zip.FileHeader{Name: "entry.txt", Method: zip.Deflate,
+						ModifiedDate: uint16((2024-1980)<<9 | 3<<5 | tc.day),
+						ModifiedTime: uint16(tc.hour<<11 | 30<<5)}
+					pigzWrite(t, filepath.Join(dir, "file.zip"), pigzZip(t, []byte("data"), header), 0644)
+					cmd := port("-dkN", "file.zip")
+					cmd.Dir = dir
+					cmd.Env = append(os.Environ(), "TZ="+tc.zone)
+					if out, err := cmd.CombinedOutput(); err != nil {
+						t.Fatalf("%s: %v: %s", tc.zone, err, out)
+					}
+					info, err := os.Stat(filepath.Join(dir, "entry.txt"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got := info.ModTime().Unix(); got != tc.want {
+						t.Errorf("%s: got %d, want %d", tc.zone, got, tc.want)
+					}
+				}
+			})
 			t.Run("recursive byte paths", func(t *testing.T) {
 				dir := t.TempDir()
 				paths := []string{"plain", "bad\xff", "dir\xfe/nested\x80"}
@@ -507,22 +536,24 @@ func TestSelfHostExamplePigzCLI(t *testing.T) {
 			})
 			update := map[string]pigzRecord{}
 			for _, c := range pigzCases {
-				got := pigzRun(t, port, files, c)
-				want, ok := golden[c.name]
-				if oracle != "" {
-					want = pigzRun(t, func(args ...string) *exec.Cmd { return exec.Command(oracle, args...) }, files, c)
-					update[c.name] = want
-					ok = true
-				}
-				if !ok {
-					t.Errorf("%s: no record of pigz 2.8 in %s", c.name, pigzGolden)
-					continue
-				}
-				if got != want {
-					t.Errorf("pigz %s (%s):\n  got  exit %d, stderr %q, digest %s\n  want exit %d, stderr %q, digest %s", strings.Join(c.args, " "), c.name, got.Exit, got.Stderr, got.Digest, want.Exit, want.Stderr, want.Digest)
-				}
+				t.Run(c.name, func(t *testing.T) {
+					got := pigzRun(t, port, files, c)
+					want, ok := golden[c.name]
+					if oracle != "" {
+						want = pigzRun(t, func(args ...string) *exec.Cmd { return exec.Command(oracle, args...) }, files, c)
+						update[c.name] = want
+						ok = true
+					}
+					if !ok {
+						t.Errorf("%s: no record of pigz 2.8 in %s", c.name, pigzGolden)
+						return
+					}
+					if got != want {
+						t.Errorf("pigz %s (%s):\n  got  exit %d, stderr %q, digest %s\n  want exit %d, stderr %q, digest %s", strings.Join(c.args, " "), c.name, got.Exit, got.Stderr, got.Digest, want.Exit, want.Stderr, want.Digest)
+					}
+				})
 			}
-			if oracle != "" && os.Getenv("FERN_PIGZ_UPDATE") == "1" && target == "x86-64-linux" {
+			if oracle != "" && os.Getenv("FERN_PIGZ_UPDATE") == "1" && target == "x86-64-linux" && len(update) == len(pigzCases) && !t.Failed() {
 				data, err := json.MarshalIndent(update, "", "  ")
 				if err != nil {
 					t.Fatal(err)

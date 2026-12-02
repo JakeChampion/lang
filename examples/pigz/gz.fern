@@ -733,7 +733,22 @@ pub function dos2time(dos: i64, now: i64): i64 {
   let secs = days_from_civil(y, m, d) * 86400i64 + (dos >> 11 & 31i64) * 3600i64 + (dos >> 5 & 63i64) * 60i64 + (dos << 1 & 62i64);
   let zone = tz.local_zone();
   let guess = secs - zone.offset_at(time.timestamp_from_unix(secs)) as i64;
-  return secs - zone.offset_at(time.timestamp_from_unix(guess)) as i64;
+  let entry = zone.entry_at(time.timestamp_from_unix(guess));
+  let other = secs - entry.off as i64;
+  if (other == guess) {
+    return guess;
+  }
+  let other_entry = zone.entry_at(time.timestamp_from_unix(other));
+  if (other + other_entry.off as i64 == secs) {
+    return other;
+  }
+  // Neither instant has the requested clock reading. Like mktime with
+  // tm_isdst=-1, choose the daylight side of a gap, including negative DST.
+  // With no DST change (a date-line jump), carry the time forward.
+  if (entry.dst != other_entry.dst) {
+    return if (entry.dst) { guess } else { other };
+  }
+  return if (guess > other) { guess } else { other };
 }
 
 // ctime() without its newline, as "Thu Nov 14 13:25:01 2026".
