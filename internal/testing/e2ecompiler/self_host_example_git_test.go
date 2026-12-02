@@ -137,6 +137,10 @@ func gitFixture(t *testing.T, oracle gitTool, dir string, run gitRun) (commit, t
 // A batch client reads each complete response before it sends the next name.
 func gitInteractiveBatch(t *testing.T, oracle, port gitTool, dir, blob, mode string) {
 	t.Helper()
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(t.TempDir(), "index"))
+	if _, stderr, code := oracle.run(t, dir, "", "read-tree", "HEAD"); code != 0 {
+		t.Fatal(stderr)
+	}
 	cmd := port.cmd("cat-file", mode)
 	cmd.Dir = dir
 	input, err := cmd.StdinPipe()
@@ -161,8 +165,16 @@ func gitInteractiveBatch(t *testing.T, oracle, port gitTool, dir, blob, mode str
 		}
 	}()
 	writer.Close()
-	for _, name := range []string{blob, "missing-name", blob + "\r", "HEAD:a.txt"} {
-		want, stderr, code := oracle.run(t, dir, name+"\n", "cat-file", mode)
+	for _, name := range []string{blob, "missing-name", blob + "\r", "HEAD:a.txt", ":a.txt", ":0:a.txt"} {
+		oracleName := name
+		if name == ":0:a.txt" {
+			// The live client has already read the index containing a.txt.
+			if _, stderr, code := oracle.run(t, dir, "", "update-index", "--force-remove", "a.txt"); code != 0 {
+				t.Fatal(stderr)
+			}
+			oracleName = blob
+		}
+		want, stderr, code := oracle.run(t, dir, oracleName+"\n", "cat-file", mode)
 		if code != 0 {
 			t.Fatalf("git %s: %s", mode, stderr)
 		}
