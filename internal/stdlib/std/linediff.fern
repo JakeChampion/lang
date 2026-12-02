@@ -1312,9 +1312,15 @@ function build_script(e: Env): Change[] {
 
 // The changes of xdiff from `a` to `b`: `xdl_diff` without its output.
 pub function diff(a: Lines, b: Lines, o: Options): Change[] {
-  let cls = classify(a, b);
   let n1 = a.count();
   let n2 = b.count();
+  if (n1 == 0 && n2 == 0) {
+    return [];
+  }
+  if (n1 == 0 || n2 == 0) {
+    return [Change { i1: 0, i2: 0, del: n1, ins: n2 }];
+  }
+  let cls = classify(a, b);
   let e = Env { a: a, b: b, ha: cls.ha, hb: cls.hb, n1: n1, n2: n2, rchg: __alloc_u8(n1 + n2 + 4), count: cls.count, minimal: o.minimal, scratch1: __alloc_i32(cls.count), scratch2: __alloc_i32(cls.count) };
   if (o.algorithm == PATIENCE) {
     e = patience(e, 1, n1, 1, n2);
