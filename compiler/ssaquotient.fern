@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssadeps";
 import "./ssasem";
@@ -18,7 +19,7 @@ pub function shared_quotients(f: ssasem.Func): ssasem.Func {
   for g in 0..gs.x.len() {
     if (gs.has_div[g] && gs.has_rem[g]) {
       let lead = f.graph.blocks[gs.block[g]].insts[gs.index[g]];
-      if (lead.str == "/") {
+      if (lead.op == ast.OP_DIV) {
         quotient = quotient.with(g, lead.result);
       } else {
         quotient = quotient.with(g, values.len());
@@ -39,18 +40,18 @@ pub function shared_quotients(f: ssasem.Func): ssasem.Func {
         q = quotient[k];
       }
       let leads = k >= 0 && gs.block[k] == bi && gs.index[k] == ii;
-      if (q < 0 || leads && ins.str == "/") {
+      if (q < 0 || leads && ins.op == ast.OP_DIV) {
         insts = insts.append(ins);
-      } else if (ins.str == "/") {
-        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [q], imm: 0, str: "", counted: false });
+      } else if (ins.op == ast.OP_DIV) {
+        insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [q], imm: 0, str: "", counted: false });
       } else {
         if (leads) {
-          insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: q, args: ins.args, imm: 0, str: "/", counted: false });
+          insts = insts.append(ssa.SInst { op: ast.OP_DIV, ir_kind: 0, kind_tag: ssa.BINARY, result: q, args: ins.args, imm: 0, str: "", counted: false });
         }
         let product = values.len();
         values = values.append(f.values[ins.result]);
-        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: product, args: [q, ins.args[1]], imm: 0, str: "*", counted: false });
-        insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: ins.result, args: [ins.args[0], product], imm: 0, str: "-", counted: false });
+        insts = insts.append(ssa.SInst { op: ast.OP_MUL, ir_kind: 0, kind_tag: ssa.BINARY, result: product, args: [q, ins.args[1]], imm: 0, str: "", counted: false });
+        insts = insts.append(ssa.SInst { op: ast.OP_SUB, ir_kind: 0, kind_tag: ssa.BINARY, result: ins.result, args: [ins.args[0], product], imm: 0, str: "", counted: false });
       }
       ii += 1;
     }
@@ -111,7 +112,7 @@ function grouped(f: ssasem.Func, divisor: Divisors): Groups {
             index: gs.index.append(ii), has_div: gs.has_div.append(false), has_rem: gs.has_rem.append(false),
           };
         }
-        if (ins.str == "/") {
+        if (ins.op == ast.OP_DIV) {
           gs = Groups { ...gs, has_div: gs.has_div.with(g, true) };
         } else {
           gs = Groups { ...gs, has_rem: gs.has_rem.with(g, true) };
@@ -159,7 +160,7 @@ function shared_divisors(f: ssasem.Func): Divisors {
         ok = c >= 0i64 && c <= 2147483647i64 && (!ssasem.is_u8(t) || c <= 255i64) && (!ssasem.is_u16(t) || c <= 65535i64) && (!ssasem.is_i16(t) || c <= 32767i64);
         out = Divisors { ...out, constant: out.constant.with(ins.result, true) };
       }
-      if (ins.kind_tag == ssa.BINARY && ins.str == "%" && ins.args.len() == 2 && !out.constant[ins.args[1]]) {
+      if (ins.kind_tag == ssa.BINARY && ins.op == ast.OP_REM && ins.args.len() == 2 && !out.constant[ins.args[1]]) {
         out = Divisors { ...out, any: true };
       }
       let mag = c;
@@ -175,7 +176,7 @@ function shared_divisors(f: ssasem.Func): Divisors {
 }
 
 function divides(f: ssasem.Func, divisor: Divisors, ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssa.BINARY && (ins.str == "/" || ins.str == "%") && ins.args.len() == 2 && ins.result >= 0
+  return ins.kind_tag == ssa.BINARY && (ins.op == ast.OP_DIV || ins.op == ast.OP_REM) && ins.args.len() == 2 && ins.result >= 0
     && ssasem.is_integer(f.values[ins.result]) && (divisor.shared[ins.args[1]] || !divisor.constant[ins.args[1]]);
 }
 

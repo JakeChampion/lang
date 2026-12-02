@@ -143,7 +143,7 @@ func WriteShredPatternFixture(t testing.TB) string {
 	source := string(data)
 	var fixture strings.Builder
 	fixture.WriteString("import \"std/array\";\n")
-	for _, name := range []string{"base_patterns", "flip_first", "copy_bytes", "pattern_block"} {
+	for _, name := range []string{"pattern_groups", "pattern_bytes", "copy_bytes", "pattern_block"} {
 		start := strings.Index(source, "function "+name+"(")
 		if start < 0 {
 			t.Fatalf("missing function %s", name)
@@ -167,19 +167,22 @@ func WriteShredPatternFixture(t testing.TB) string {
 	}
 	fixture.WriteString(`
 function main(): i32 {
-    let patterns = base_patterns();
-    patterns = patterns.append(0xff00c3);
-    for pattern in patterns {
-        for p in [pattern, flip_first(pattern)] {
+    for group in pattern_groups() {
+        for code in group {
+            if (code < 0) { continue; }
+            let bits = code % 4096;
+            let p = bits * 4097;
             for n in [0, 1, 2, 3, 4, 17, 61439, 61440, 61441] {
-                let bytes = pattern_block(p, n);
+                let bytes = pattern_block(code, n);
                 if (bytes.len() != n) { return 1; }
                 let i: i32 = 0;
                 while (i < n) {
                     let divisor: i32 = 1;
                     if (i % 3 == 0) { divisor = 65536; }
                     if (i % 3 == 1) { divisor = 256; }
-                    if (bytes[i] as i32 != p / divisor % 256) { return 2; }
+                    let want = p / divisor % 256;
+                    if (code >= 4096 && i % 512 == 0) { want = want ^ 128; }
+                    if (bytes[i] as i32 != want) { return 2; }
                     i = i + 1;
                 }
             }
