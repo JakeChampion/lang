@@ -1,24 +1,27 @@
-
-
-
-
-
-
-
-
-
 import "core/int";
+
 struct VInt { v: i32[] }
+
 struct VArr { v: i32[] }
-type Value = VInt | VArr;
+
+enum Value { VInt(VInt), VArr(VArr) }
+
 struct Holder { val: Value, n: i32 }
+
 function main(): i32 {
-    let acc: i32 = 0;
-    let i: i32 = 0;
-    while (i < 100) {
-        let h: Holder = Holder { val: VInt { v: [i, i + 1] }, n: i };
-        match (h.val) { VInt(a) => { acc = acc + a.v[1]; }, VArr(b) => { acc = acc + b.v[0]; } }
-        i = i + 1;
+  let acc: i32 = 0;
+  let i: i32 = 0;
+  while (i < 100) {
+    let h: Holder = Holder { val: VInt(VInt { v: [i, i + 1] }), n: i };
+    match (h.val) {
+      VInt(a) => {
+        acc = acc + a.v[1];
+      },
+      VArr(b) => {
+        acc = acc + b.v[0];
+      }
     }
-    return (acc - 5050) + __rc_underflow_count();
+    i = i + 1;
+  }
+  return acc - 5050 + __rc_underflow_count();
 }

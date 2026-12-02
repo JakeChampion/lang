@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssadeps";
 import "./sourcepos";
@@ -95,7 +96,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   let laid = fields_all(scalars.out, names, rewrite);
   // Layout analysis needs the result of a trusted ndarray call as a record.
   // Preserve the same calls here that the splice plan keeps above.
-  let paired = paired_all(laid, names, rewrite, unnamed, whole);
+  let paired = paired_all(laid, names, rewrite, unnamed, whole, scalars.modes);
   let modes1 = area_modes(paired.funcs, scalars.modes);
   let out = scrutinee_reads_all(split_all(paired, rewrite, modes1));
   dump_wanted(out.funcs);
@@ -558,8 +559,8 @@ function makes_managed_address(ins: ssa.SInst, f: ssasem.Func, managed: u8[]): b
   if (ins.kind_tag == ssa.COPY || ins.kind_tag == ssasem.cast()) {
     return ins.args.len() == 1 && marked_address(managed, ins.args[0]);
   }
-  if (ins.kind_tag == ssa.BINARY && (ins.str == "+" || ins.str == "-")) {
-    return ins.args.len() == 2 && (marked_address(managed, ins.args[0]) || ins.str == "+" && marked_address(managed, ins.args[1]));
+  if (ins.kind_tag == ssa.BINARY && (ins.op == ast.OP_ADD || ins.op == ast.OP_SUB)) {
+    return ins.args.len() == 2 && (marked_address(managed, ins.args[0]) || ins.op == ast.OP_ADD && marked_address(managed, ins.args[1]));
   }
   if (ins.kind_tag == ssa.PHI && ins.args.len() > 0) {
     for a in ins.args {
@@ -1379,8 +1380,12 @@ function fields_all(prev: Inlined, names: string[], rewrite: boolean[]): Inlined
   return Inlined { ...prev, funcs: funcs, rewritten: rewritten, laid: l.records };
 }
 
-function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean): Inlined {
-  let p = sempair.pair_returns(prev.funcs, names, rewrite, unnamed, whole);
+function split_result_fields(f: ssasem.Func, modes: i32[]): ssasem.Func {
+  return split_constructions(f, modes).f;
+}
+
+function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean, modes: i32[][]): Inlined {
+  let p = sempair.pair_returns(prev.funcs, names, rewrite, unnamed, whole, modes, split_result_fields);
   let funcs = p.funcs;
   let rewritten = prev.rewritten;
   let i = 0;
@@ -2397,7 +2402,7 @@ function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func): ssase
     kind = 7;
   }
   if (call.result >= 0 && ret_vals.len() > 0 && swap.len() == 0) {
-    tail = tail.append(ssa.SInst { ir_kind: 0, kind_tag: kind, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
+    tail = tail.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
   }
   for p in 0..b.insts.len() {
     if (p < k) {
@@ -2473,7 +2478,7 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
   }
   let swap = result_swap(call, [0], ret_vals, f.values, callee.values);
   if (call.result >= 0 && ret_vals.len() > 0 && swap.len() == 0) {
-    insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: call.result, args: ret_vals, imm: 0, str: "", counted: false });
   }
   for p in k + 1..b.insts.len() {
     insts = insts.append(b.insts[p]);
@@ -2842,7 +2847,7 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
     cur = part_of(f, cur, read, a, depth + 1);
     args = args.append(cur.value);
   }
-  let ins = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: nv, args: args, imm: 0, str: "", counted: false };
+  let ins = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: nv, args: args, imm: 0, str: "", counted: false };
   let e1 = cur.e;
   let d1 = e1.defs;
   return Walk { ...cur, e: Edits { ...e1, defs: Defs { ...d1, insts: d1.insts.with(nv, ins) }, heads: e1.heads.append(Head { block: pb, ins: ins, of: x, read: read }) }, value: nv };
@@ -2910,9 +2915,9 @@ function part_value(own w: Walk, p: Part, ty: typeinfo.Type): Walk {
   let e0 = w.e;
   let d0 = e0.defs;
   let nv = e0.base + e0.added.len();
-  let ins = ssa.SInst { ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: nv, args: [], imm: p.flag, str: "", counted: false };
+  let ins = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: nv, args: [], imm: p.flag, str: "", counted: false };
   if (p.filler) {
-    ins = ssa.SInst { ir_kind: 0, kind_tag: ssasem.zero(), result: nv, args: [], imm: 0, str: "", counted: false };
+    ins = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.zero(), result: nv, args: [], imm: 0, str: "", counted: false };
   }
   return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), entry: e0.entry.append(ins) }, value: nv };
 }
@@ -2949,7 +2954,7 @@ function block_insts(b: ssa.SBlock, entry: ssa.SInst[], swap: i32[]): ssa.SInst[
       placed = true;
     }
     if (ins.result >= 0 && ins.result < swap.len() && swap[ins.result] >= 0) {
-      insts = insts.append(ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ssasem.swapped(swap, ins.result)], imm: 0, str: "", counted: false });
+      insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ssasem.swapped(swap, ins.result)], imm: 0, str: "", counted: false });
     } else {
       insts = insts.append(ssasem.swapped_inst(swap, ins));
     }

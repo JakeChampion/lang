@@ -91,7 +91,7 @@ function windows(): test.TestOutcome {
     at += 8;
     let input = ref.floats(bytes, at, 1024);
     at += 4096;
-    let Ok(next) = dsp.synth(input, work, 0, 1, 0, sequence, shape, previous) else {
+    let Ok(next) = dsp.synth(input, work, 1024, 0, 1, 0, sequence, shape, previous) else {
       return test.fail("window synthesis");
     };
     work = next;

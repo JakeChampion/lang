@@ -11,8 +11,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent.parent
 PIN = '6d533f26150953a882a6a111ebd13f0abf7129d5'
 HASHES = {
-    'codebooks.rs': 'c42aa790154d9085be8cc11213322e9ea87127e4c0e1de3c91664039d2a02e7b',
-    'common.rs': '23402e0a4e20595f3f9d55bf07f2cee4959b2fb6faab38105b15017a40124fea',
+    'codebooks.rs': 'e44752c36cf9faf9880db95d34afa4b2e21ea88eea670c579e3d20ab7adfb5f8',
+    'common.rs': '654099600baa7d4ef91e9d1e0ea5fb18df27b3a86e2288fdc882baf1368d19ce',
 }
 MISSING = 2147483647
 
@@ -118,9 +118,11 @@ def generate(codebooks, common):
     fast, children = huffman(codebooks)
     text = '''# AAC-LC tables
 
-These fixed tables support AAC-LC spectral decoding and inverse transforms.
+These fixed tables support AAC-LC spectral decoding and inverse transforms for 1024-sample and 960-sample frames.
 The codebooks and band boundaries follow Symphonia v0.5.5 at `6d533f26150953a882a6a111ebd13f0abf7129d5`.
 Generated prefix tables preserve every codeword in the pinned reference.
+The band edges of a 960-sample frame are the 1024-sample edges below 960, then 960, as ISO/IEC 14496-3 gives them.
+The short-window edges of that frame end at 120 in the same way.
 Window and transform coefficients use binary32 values generated from their mathematical definitions.
 
 This module is available under MPL-2.0. See `licenses/aac/MPL-2.0.txt` and `licenses/aac/NOTICE.txt`.
@@ -139,19 +141,27 @@ Regenerate with `scripts/gen-aac-tables.py`; use `--check` for a byte-exact chec
     text += declaration('POW43', [math.pow(i, 4.0 / 3.0) for i in range(8192)], True) + '\n'
     text += declaration('NORMAL_SCF', [math.pow(2.0, (i - 156) * .25) for i in range(256)], True) + '\n'
     text += declaration('INTENSITY_SCF', [math.pow(.5, (i - 155) * .25) for i in range(256)], True) + '\n'
-    for size, name, alpha in [(1024, 'LONG', 4.0), (128, 'SHORT', 6.0)]:
+    for size, name, alpha in [(1024, 'LONG', 4.0), (128, 'SHORT', 6.0), (960, '960', 4.0), (120, '120', 6.0)]:
         text += declaration('SINE_' + name, [math.sin((i + .5) * math.pi / (2 * size)) for i in range(size)], True) + '\n'
         text += declaration('KBD_' + name, kbd(size, alpha), True) + '\n'
         scale = math.sqrt(1.0 / (2 * size))
         twiddle = [v for k in range(size // 2) for v in (scale * math.cos(math.pi * (k + .125) / size), scale * math.sin(math.pi * (k + .125) / size))]
         text += declaration('MDCT_' + name, twiddle, True) + '\n'
     text += declaration('FFT', [v for k in range(256) for v in (math.cos(-2 * math.pi * k / 512), math.sin(-2 * math.pi * k / 512))], True) + '\n'
+    text += declaration('FFT_480', [v for k in range(480) for v in (math.cos(-2 * math.pi * k / 480), math.sin(-2 * math.pi * k / 480))], True) + '\n'
     long = ['96', '96', '64', '48', '48', '32', '24', '24', '16', '16', '16', '8', '8']
     short = ['64', '64', '64', '48', '48', '48', '24', '24', '16', '16', '16', '8', '8']
     bands, starts, lengths = [], [], []
     for suffix, rates in [('LONG', long), ('SHORT', short)]:
         for rate in rates:
             values = array(common, f'SWB_OFFSET_{rate}K_{suffix}')
+            starts.append(len(bands))
+            lengths.append(len(values))
+            bands.extend(values)
+    # A 960-sample frame keeps each band edge below its window length and ends at that length.
+    for suffix, rates, size in [('LONG', long, 960), ('SHORT', short, 120)]:
+        for rate in rates:
+            values = [v for v in array(common, f'SWB_OFFSET_{rate}K_{suffix}') if v < size] + [size]
             starts.append(len(bands))
             lengths.append(len(values))
             bands.extend(values)
@@ -170,8 +180,20 @@ Regenerate with `scripts/gen-aac-tables.py`; use `--check` for a byte-exact chec
     text += '''
 pub struct Bands { start: i32, count: i32 }
 
-pub function bands(rate: i32, short: boolean): Bands {
-  let index = rate + (if (short) { 13 } else { 0 });
+// The sampling rate index and the samples of one frame, 1024 or 960, select the band edges.
+pub struct Grid { rate: i32, frame: i32 }
+
+pub function valid(grid: Grid): boolean {
+  return grid.rate >= 0 && grid.rate < 13 && (grid.frame == 1024 || grid.frame == 960);
+}
+
+// The samples of one window: the frame, or one eighth of it for a short window.
+pub function window(grid: Grid, short: boolean): i32 {
+  return if (short) { grid.frame / 8 } else { grid.frame };
+}
+
+pub function bands(grid: Grid, short: boolean): Bands {
+  let index = grid.rate + (if (short) { 13 } else { 0 }) + (if (grid.frame == 960) { 26 } else { 0 });
   let start = BAND_START[index];
   return Bands { start: start, count: BAND_LENGTH[index] };
 }

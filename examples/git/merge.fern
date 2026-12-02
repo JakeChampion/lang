@@ -178,7 +178,7 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
     if (e.bare && needs_value && o.driver_error.is_none()) {
       o = Options { ...o, driver_error: Some(("error: " + config.missing_value(e), c.bad(e))) };
     }
-    if (e.name.starts_with("filter.") && last > 7) {
+    if (e.name.starts_with("filter.") && last >= 7) {
       o = filter_setting(c, o, e, objects.part(e.name, 7, last), objects.part(e.name, last + 1, e.name.len()));
     }
     if (is_driver) {
@@ -959,7 +959,7 @@ function start_convert(st_in: State, hash: string): State {
 // is at stage 0. Otherwise the base, side 1 and side 2 are at stages 0, 1
 // and 2, and git reads stage 0, else stage 2. After each entry, git asks
 // for the stream filter of `.gitattributes`, which uses the check of
-// `convert_attrs`.
+// `convert_attrs`, so git stops if that path has `working-tree-encoding`.
 function init_attr_index(st_in: State): State {
   if (st_in.checks.index_ready) {
     return st_in;
@@ -985,7 +985,16 @@ function init_attr_index(st_in: State): State {
       }
     }
   }
-  return State { ...st, checks: Checks { ...st.checks, index_root: root } };
+  return State { ...encoding_checked(st, ".gitattributes"), checks: Checks { ...st.checks, index_root: root } };
+}
+
+// `git_path_check_encoding` stops for `working-tree-encoding` with no
+// value. An unset value is empty, so git ignores it.
+function encoding_checked(st: State, path: string): State {
+  if (st.checks.convert.len() > 0 && attr.value_of(st.checks.convert[0], path, "working-tree-encoding") == attr.SET) {
+    return State { ...st, fatal: "true/false are no valid working-tree-encodings" };
+  }
+  return st;
 }
 
 // The attributes of the check of `convert_attrs` (with `merge.renormalize`)
@@ -1006,11 +1015,21 @@ function attrs_of(st_in: State, convert: boolean): (State, attr.Attrs[]) {
   return (State { ...st, checks: Checks { ...st.checks, merge_ready: true, merge: attrs } }, attrs);
 }
 
+// The reason why the conversion stops: the message of git, else the gap
+// of the port.
+function refusal(st: State): string {
+  return if (st.fatal.len() > 0) { st.fatal } else { gap("merge.renormalize") };
+}
+
 function conversion(st_in: State, path: string): (State, Conversion) {
   if (!st_in.o.renormalize) {
     return (st_in, Unchanged);
   }
-  let (st, attrs) = attrs_of(st_in, true);
+  let (st_a, attrs) = attrs_of(st_in, true);
+  let st = encoding_checked(st_a, path);
+  if (st.fatal.len() > 0) {
+    return (st, Unsupported);
+  }
   let how = conversion_by(st, attrs, path);
   return (st, how);
 }
@@ -1333,7 +1352,7 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
     return (st_c, CLEAN, "");
   }
   if (how == Unsupported) {
-    return (State { ...st_c, fatal: gap("merge.renormalize") }, CLEAN, "");
+    return (State { ...st_c, fatal: refusal(st_c) }, CLEAN, "");
   }
   let plain = names[0] == names[1] && names[1] == names[2];
   let l = if (plain) { Labels { base: st_c.ancestor, ours: st_c.branch1, theirs: st_c.branch2 } } else { Labels { base: st_c.ancestor + ":" + names[0], ours: st_c.branch1 + ":" + names[1], theirs: st_c.branch2 + ":" + names[2] } };
@@ -2311,7 +2330,7 @@ function process_entry(st_in: State, d_in: Dirs, path_in: string, ci_in: Info): 
           return (st, d);
         }
         if (how == Unsupported) {
-          return (State { ...st, fatal: gap("merge.renormalize") }, d);
+          return (State { ...st, fatal: refusal(st) }, d);
         }
         let (s1, base) = blob_of(st, ci.stages[0].hash);
         let (s2, changed) = blob_of(s1, ci.stages[side].hash);

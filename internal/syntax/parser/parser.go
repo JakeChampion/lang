@@ -3643,6 +3643,9 @@ func (p *parser) peekTypeArgs(opener string) bool {
 			if parens == 0 && (depth == 1 || named[depth]) {
 				typeShaped = true
 			}
+			if j+1 < len(p.tokens) && p.tokens[j+1].Kind == lexer.Keyword && isTypeKeyword(p.tokens[j+1].Text) {
+				typeShaped = true
+			}
 		case "=>":
 			if depth == 1 {
 				typeShaped = true

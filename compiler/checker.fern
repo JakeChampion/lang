@@ -19262,10 +19262,21 @@ function undefined_name(name: string, s: Scope, line: i32, col: i32): util.Diag 
     return dg_at("E001", range_import_msg(), line, col);
   }
   let d = util.Diag { ...dg_at("E001", "cannot find \"" + name + "\" in this scope", line, col), length: util.show_type_vars(name).len() };
-  if (name == "string_from_bytes") {
-    return with_fix(d, name, line, col, "string_from_bytes_unchecked", " inside an unsafe block (or `std/utf8.from_bytes`, which validates and returns `Result[string, Utf8Error]`)");
+  let retired = retired_name(name);
+  if (retired.to.len() > 0) {
+    return with_fix(d, name, line, col, retired.to, retired.note);
   }
   return with_fix(d, name, line, col, util.suggest(name, s.visible_names()), "");
+}
+
+// The name that replaces a retired builtin, and the note after it in the fix.
+struct RetiredName { to: string, note: string }
+
+function retired_name(name: string): RetiredName {
+  if (name == "string_from_bytes") {
+    return RetiredName { to: "string_from_bytes_unchecked", note: " inside an unsafe block (or `std/utf8.from_bytes`, which validates and returns `Result[string, Utf8Error]`)" };
+  }
+  return RetiredName { to: "", note: "" };
 }
 
 function (s: Scope) visible_names(): string[] {
@@ -28484,6 +28495,9 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         },
         _ => {}
       }
+      if (ow_nested_variant(c.callee, ctx)) {
+        return ru_parts(c.args, moved, ctx);
+      }
       return ow_walk_call(c, moved, ctx);
     },
     ast.ExprBinary(b) => {
@@ -28498,24 +28512,10 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       return ru_borrow(u.operand, moved, ctx);
     },
     ast.ExprArray(a) => {
-      let m = moved;
-      let d: util.Diag[] = [];
-      for element in a.elements {
-        let r = ru_expr(element, m, ctx);
-        m = r.moved;
-        d = util.append_diags(d, r.diags);
-      }
-      return OwnWalk { moved: m, diags: d };
+      return ru_parts(a.elements, moved, ctx);
     },
     ast.ExprTuple(t) => {
-      let m = moved;
-      let d: util.Diag[] = [];
-      for element in t.elements {
-        let r = ru_expr(element, m, ctx);
-        m = r.moved;
-        d = util.append_diags(d, r.diags);
-      }
-      return OwnWalk { moved: m, diags: d };
+      return ru_parts(t.elements, moved, ctx);
     },
     ast.ExprStructLit(s) => {
       let m = moved;
@@ -28541,6 +28541,18 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       return OwnWalk { moved: moved, diags: [] };
     }
   }
+}
+
+// The parts of a literal or of a variant construction move into the value.
+function ru_parts(parts: ast.Expr[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
+  let m = moved;
+  let d: util.Diag[] = [];
+  for part in parts {
+    let r = ru_expr(part, m, ctx);
+    m = r.moved;
+    d = util.append_diags(d, r.diags);
+  }
+  return OwnWalk { moved: m, diags: d };
 }
 
 function ow_value_block_walk(lm: ast.ExprLambda, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
@@ -35533,11 +35545,13 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
       body_diags = util.append_diags(body_diags, e045_annot_diags(field.type_name, fl, fc, fld_scope));
     }
   }
+  let unresolved_field = false;
   for esd in mod.structs {
     if (esd.type_params.len() == 0 && esd.enum_owner.len() == 0) {
       for field in esd.fields {
         let fu = e064_unknown_name(parser.fn_tag_spelling(field.type_name, field.fn_ret, field.fn_param_types), e064_tn, e064_extra, esd.type_params);
         if (fu.len() > 0) {
+          unresolved_field = true;
           let (fl, fc) = field_pos(field, esd.line, esd.col);
           body_diags = body_diags.append(unknown_type_diag(fu, e064_traits, fl, fc));
         }
@@ -35559,7 +35573,12 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   leading = util.append_diags(leading, signature_diags);
   leading = util.append_diags(leading, e021_object_safety_diags(mod, focus));
   leading = util.append_diags(leading, e021_unknown_dyn_trait_diags(mod, focus));
-  let dd = thin_map_import_diags(util.append_diags(util.append_diags(util.append_diags(leading, body_diags), own_diags(mod, env, focus, typed)), util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus))));
+  // Callback ownership depends on the types of captures held in records.
+  let ownership: util.Diag[] = [];
+  if (!unresolved_field) {
+    ownership = own_diags(mod, env, focus, typed);
+  }
+  let dd = thin_map_import_diags(util.append_diags(util.append_diags(util.append_diags(leading, body_diags), ownership), util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus))));
   if (dd.len() > 0) {
     well_typed = false;
   }

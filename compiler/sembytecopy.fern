@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssasem";
 import "./typeinfo";
@@ -129,7 +130,7 @@ function offset(ix: Index, v: i32, counter: i32, l: Loop): i32 {
 }
 
 function addition(ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssa.BINARY && ins.str == "+" && ins.args.len() == 2;
+  return ins.kind_tag == ssa.BINARY && ins.op == ast.OP_ADD && ins.args.len() == 2;
 }
 
 function loop_edges(h: ssa.SBlock, body: ssa.SBlock, exit: ssa.SBlock): boolean {
@@ -170,7 +171,7 @@ function header_phis(f: ssasem.Func, h: ssa.SBlock, chain: i32[]): Loop {
 }
 
 function loop_compare(ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssa.BINARY && ins.str == "<" && ins.args.len() == 2;
+  return ins.kind_tag == ssa.BINARY && ins.op == ast.OP_LT && ins.args.len() == 2;
 }
 
 struct Chain { ok: boolean, values: i32[] }
@@ -202,11 +203,11 @@ function chain_op(d: ssa.SInst): boolean {
   if (d.kind_tag == ssasem.array_get()) {
     return d.imm != ssasem.check_only();
   }
-  return d.kind_tag == ssa.BINARY && chain_binary(d.str);
+  return d.kind_tag == ssa.BINARY && chain_binary(d.op);
 }
 
-function chain_binary(op: string): boolean {
-  return op == "+" || op == "-" || op == "*" || op == "&" || op == "|" || op == "^";
+function chain_binary(op: i32): boolean {
+  return op >= ast.OP_ADD && op <= ast.OP_MUL || op >= ast.OP_AND && op <= ast.OP_XOR;
 }
 
 function header(f: ssasem.Func, ix: Index, h: ssa.SBlock): Loop {
@@ -328,7 +329,7 @@ struct Tail { len: i32, distance: i32 }
 function tail_distance(ix: Index, l: Loop, index: i32): Tail {
   let no = Tail { len: -1, distance: -1 };
   let at = ix.defs[index];
-  if (at.kind_tag != ssa.BINARY || at.str != "-" || at.args.len() != 2 || !invariant(ix, at.args[1], l)) {
+  if (at.kind_tag != ssa.BINARY || at.op != ast.OP_SUB || at.args.len() != 2 || !invariant(ix, at.args[1], l)) {
     return no;
   }
   let len = ix.defs[at.args[0]];
@@ -486,12 +487,12 @@ function group_probes(ix: Index, body: ssa.SBlock, l: Loop, at: i32, from: i32):
 function group_probe(ix: Index, probe: ssa.SInst, counter: i32, w: i32, r: i32): i32[] {
   let none: i32[] = [];
   let idx = ix.defs[probe.args[1]];
-  if (idx.kind_tag != ssa.BINARY || idx.str != "|" || idx.args.len() != 2) {
+  if (idx.kind_tag != ssa.BINARY || idx.op != ast.OP_OR || idx.args.len() != 2) {
     return none;
   }
   let top = ix.defs[idx.args[0]];
   let sign = ix.defs[idx.args[1]];
-  if (!addition(top) || sign.kind_tag != ssa.BINARY || sign.str != ">>" || sign.args.len() != 2 || sign.args[0] != top.args[0]) {
+  if (!addition(top) || sign.kind_tag != ssa.BINARY || sign.op != ast.OP_SHR || sign.args.len() != 2 || sign.args[0] != top.args[0]) {
     return none;
   }
   let span = ix.defs[top.args[1]];
@@ -629,7 +630,7 @@ function slide_loop(f: ssasem.Func, ix: Index, h: ssa.SBlock): Loop {
   let body = block_of(f, ix, l.body);
   let join = block_of(f, ix, l.step);
   let ge = ix.defs[body.term.cond];
-  if (ge.kind_tag != ssa.BINARY || ge.str != ">=" || ge.args.len() != 2) {
+  if (ge.kind_tag != ssa.BINARY || ge.op != ast.OP_GE || ge.args.len() != 2) {
     return no;
   }
   let read = ix.defs[widened(f, ix, ge.args[0])];
@@ -652,7 +653,7 @@ function slide_loop(f: ssasem.Func, ix: Index, h: ssa.SBlock): Loop {
     return no;
   }
   let diff = ix.defs[cast.args[0]];
-  if (diff.kind_tag != ssa.BINARY || diff.str != "-" || diff.args.len() != 2 || widened(f, ix, diff.args[0]) != read.result || !same_value(ix, diff.args[1], k)) {
+  if (diff.kind_tag != ssa.BINARY || diff.op != ast.OP_SUB || diff.args.len() != 2 || widened(f, ix, diff.args[0]) != read.result || !same_value(ix, diff.args[1], k)) {
     return no;
   }
   let inc = ix.defs[l.counter.args[back]];
@@ -677,7 +678,7 @@ function slide_loop(f: ssasem.Func, ix: Index, h: ssa.SBlock): Loop {
 }
 
 function increment(ix: Index, ins: ssa.SInst, counter: i32): boolean {
-  return ins.kind_tag == ssa.BINARY && ins.str == "+" && ins.args.len() == 2 && ins.args[0] == counter && literal(ix, ins.args[1], 1);
+  return ins.kind_tag == ssa.BINARY && ins.op == ast.OP_ADD && ins.args.len() == 2 && ins.args[0] == counter && literal(ix, ins.args[1], 1);
 }
 
 // No block outside the loop reads a value the body or the step block defines.
@@ -764,7 +765,7 @@ function may_have_copy_loop(g: ssa.SFunc): boolean {
 }
 
 function copy(result: i32, v: i32): ssa.SInst {
-  return ssa.SInst { ir_kind: 0, kind_tag: ssa.COPY, result: result, args: [v], imm: 0, str: "", counted: false };
+  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: result, args: [v], imm: 0, str: "", counted: false };
 }
 
 function replacement(v: i32, l: Loop, fresh: i32): i32 {
@@ -809,7 +810,12 @@ function wide(): typeinfo.Type {
 }
 
 function emit(sp: Span, kind: i32, args: i32[], text: string, t: typeinfo.Type, next: i32): Span {
-  let ins = ssa.SInst { ir_kind: 0, kind_tag: kind, result: next + sp.insts.len(), args: args, imm: 0, str: text, counted: false };
+  let ins = ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: next + sp.insts.len(), args: args, imm: 0, str: text, counted: false };
+  return Span { ...sp, insts: sp.insts.append(ins), types: sp.types.append(t) };
+}
+
+function emit_binary(sp: Span, args: i32[], op: i32, t: typeinfo.Type, next: i32): Span {
+  let ins = ssa.semantic_binary(next + sp.insts.len(), args, 0, op);
   return Span { ...sp, insts: sp.insts.append(ins), types: sp.types.append(t) };
 }
 
@@ -826,24 +832,24 @@ function span(ix: Index, l: Loop, narrow: typeinfo.Type, next: i32): Span {
   let w = wide();
   sp = emit(sp, ssasem.cast(), [start], "", w, next);
   sp = emit(sp, ssasem.cast(), [l.count], "", w, next);
-  sp = emit(sp, ssa.BINARY, [next + 1, next], "-", w, next);
+  sp = emit_binary(sp, [next + 1, next], ast.OP_SUB, w, next);
   sp = emit(sp, ssa.CONST_INT, [], "63", w, next);
-  sp = emit(sp, ssa.BINARY, [next + 2, next + 3], ">>", w, next);
-  sp = emit(sp, ssa.BINARY, [next + 2, next + 4], "&", w, next);
-  sp = emit(sp, ssa.BINARY, [next + 2, next + 5], "-", w, next);
+  sp = emit_binary(sp, [next + 2, next + 3], ast.OP_SHR, w, next);
+  sp = emit_binary(sp, [next + 2, next + 4], ast.OP_AND, w, next);
+  sp = emit_binary(sp, [next + 2, next + 5], ast.OP_SUB, w, next);
   sp = emit(sp, ssa.CONST_INT, [], "2147483647", w, next);
-  sp = emit(sp, ssa.BINARY, [next + 6, next + 7], "-", w, next);
-  sp = emit(sp, ssa.BINARY, [next + 8, next + 3], ">>", w, next);
-  sp = emit(sp, ssa.BINARY, [next + 8, next + 9], "&", w, next);
-  sp = emit(sp, ssa.BINARY, [next + 7, next + 10], "+", w, next);
+  sp = emit_binary(sp, [next + 6, next + 7], ast.OP_SUB, w, next);
+  sp = emit_binary(sp, [next + 8, next + 3], ast.OP_SHR, w, next);
+  sp = emit_binary(sp, [next + 8, next + 9], ast.OP_AND, w, next);
+  sp = emit_binary(sp, [next + 7, next + 10], ast.OP_ADD, w, next);
   sp = emit(sp, ssasem.cast(), [next + 11], "", narrow, next);
   sp = Span { ...sp, count: last(sp) };
   if (l.from >= 0) {
-    sp = emit(sp, ssa.BINARY, [start, l.from], "+", narrow, next);
+    sp = emit_binary(sp, [start, l.from], ast.OP_ADD, narrow, next);
     sp = Span { ...sp, from: last(sp) };
   }
   if (l.at >= 0) {
-    sp = emit(sp, ssa.BINARY, [start, l.at], "+", narrow, next);
+    sp = emit_binary(sp, [start, l.at], ast.OP_ADD, narrow, next);
     sp = Span { ...sp, at: last(sp) };
   }
   return sp;
@@ -882,7 +888,7 @@ function replace(f: ssasem.Func, ix: Index, l: Loop, contracts: ssasem.Contract[
     if (!ssasem.is_byte_view(values[src])) {
       src = values.len();
       values = values.append(contracts[1].params[2]);
-      distance = distance.append(ssa.SInst { ir_kind: 0, kind_tag: ssasem.array_lend(), result: src, args: [l.src], imm: 0, str: "", counted: false });
+      distance = distance.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.array_lend(), result: src, args: [l.src], imm: 0, str: "", counted: false });
     }
     args = [receiver, at, src, from, sp.count];
     ci = 1;
@@ -910,8 +916,8 @@ function replace(f: ssasem.Func, ix: Index, l: Loop, contracts: ssasem.Contract[
     } else {
       b = outside(b, l, fresh);
       if (b.id == l.exit) {
-        let joined = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: l.array.result, args: [receiver, copied], imm: 0, str: "", counted: false };
-        let counted = ssa.SInst { ir_kind: 0, kind_tag: ssa.PHI, result: fresh, args: [zero, l.count], imm: 0, str: "", counted: false };
+        let joined = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: l.array.result, args: [receiver, copied], imm: 0, str: "", counted: false };
+        let counted = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: fresh, args: [zero, l.count], imm: 0, str: "", counted: false };
         let phis = if (zeroed) { [counted] } else { [joined, counted] };
         b = ssa.SBlock { ...b, preds: [l.head, l.body], insts: util.append_all(phis, b.insts) };
       }
@@ -1003,11 +1009,11 @@ function rebased_distance(l: Loop, receiver: i32, next: i32): ssa.SInst[] {
   if (!l.rebased) {
     return [];
   }
-  let len = ssa.SInst { ir_kind: 0, kind_tag: ssasem.length(), result: next, args: [receiver], imm: 0, str: "", counted: false };
+  let len = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.length(), result: next, args: [receiver], imm: 0, str: "", counted: false };
   if (l.from < 0) {
     return [len];
   }
-  return [len, ssa.SInst { ir_kind: 0, kind_tag: ssa.BINARY, result: next + 1, args: [next, l.from], imm: 0, str: "-", counted: false }];
+  return [len, ssa.SInst { op: ast.OP_SUB, ir_kind: 0, kind_tag: ssa.BINARY, result: next + 1, args: [next, l.from], imm: 0, str: "", counted: false }];
 }
 
 // The header keeps its test, so an empty range makes no call. The

@@ -1557,7 +1557,7 @@ function ssa_emit_tail_call(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, pos: so
   }
   s = ssa_parallel_moves(srcs, dsts, asmcore.ssa_x0_forget(s));
   if (pos.line > 0) {
-    s = asmcore.ssa_line_loc(ssa.SInst { ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false }, s);
+    s = asmcore.ssa_line_loc(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false }, s);
   }
   return ssa_exit(fr, s, target);
 }
@@ -9460,7 +9460,7 @@ function apo_grow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    add x9, x21, #1\n    cmp x8, x9\n    csel x8, x8, x9, hs\n");
   s = s.write("    movz x9, #65535\n    movk x9, #4095, lsl #16\n    cmp x8, x9\n    b.ls .Lapo_sized\n    b __fern_alloc_size_abort\n.Lapo_sized:\n");
   s = s.write("    add x1, x8, #3\n");
-  s = s.write("    lsl x1, x1, #3\n");
+  s = s.write("    lsl x1, x1, #3\n" + granule_bytes(s, "x1"));
   s = s.write("    cmp x1, #2048\n");
   s = s.write("    b.hi .Lapo_alloc\n");
   s = s.write("    adrp x3, __fern_freelist\n");
@@ -9603,7 +9603,7 @@ function arr_push_empty(s: asmcore.EmitState, nonempty: string, frame: string, f
   s = s.write("    add x2, x2, :lo12:__fern_freelist\n");
   if (s.harden) {
     s = s.write(rt_save_lr(s, "x0"));
-    s = s.write("    add x0, x2, #56\n");
+    s = s.write(if (granule_blocks(s)) { "    add x0, x2, #64\n" } else { "    add x0, x2, #56\n" });
     s = s.write("    bl __fern_freelist_take\n");
     s = s.write("    mov x3, x0\n");
     s = s.write(rt_restore_lr(s, "x0"));
@@ -10137,6 +10137,7 @@ function capw_class(s: asmcore.EmitState, words: string): asmcore.EmitState {
 
 // Pushes ptr on the free list of its class.
 function freelist_push_classed(s: asmcore.EmitState, ptr: string, words: string, base: string, tmp: string): asmcore.EmitState {
+  s = s.write(granule_words(s, words));
   return freelist_push_slot(s, ptr, words + ", lsl #3", base, base + ", " + words + ", lsl #3", tmp);
 }
 
@@ -10163,6 +10164,12 @@ function freelist_scrub(s: asmcore.EmitState, ptr: string, size: string, cur: st
   s = l.state.write("    add " + cur + ", " + ptr + ", #8\n    add " + end + ", " + ptr + ", " + size + "\n");
   s = s.write(l.name + ":\n    cmp " + cur + ", " + end + "\n    b.hs " + l.name + "_done\n");
   return s.write("    str xzr, [" + cur + "], #8\n    b " + l.name + "\n" + l.name + "_done:\n");
+}
+
+// Pushes the block of three words at x1, the header of a string view.
+function str_header_push(s: asmcore.EmitState): asmcore.EmitState {
+  let size = if (granule_blocks(s)) { "#32" } else { "#24" };
+  return freelist_push_slot(s, "x1", size, "x3", "x3, " + size, "x10");
 }
 
 // Frees the block at ptr of words words.
@@ -10849,6 +10856,23 @@ function top_byte_ignored(s: asmcore.EmitState): boolean {
   return s.runtime_target != "arm64-darwin" && asmcore.process_entry(s);
 }
 
+// Under -harden on Linux and Android each block is a whole number of 16-byte
+// granules, the unit of a memory tag. The free lists of an odd number of
+// words stay empty.
+function granule_blocks(s: asmcore.EmitState): boolean {
+  return s.harden && top_byte_ignored(s);
+}
+
+// Rounds the count of words in `reg` up to a whole number of granules.
+function granule_words(s: asmcore.EmitState, reg: string): string {
+  return if (granule_blocks(s)) { "    add " + reg + ", " + reg + ", #1\n    and " + reg + ", " + reg + ", #-2\n" } else { "" };
+}
+
+// Rounds the count of bytes in `reg` up to a whole number of granules.
+function granule_bytes(s: asmcore.EmitState, reg: string): string {
+  return if (granule_blocks(s)) { "    add " + reg + ", " + reg + ", #15\n    and " + reg + ", " + reg + ", #-16\n" } else { "" };
+}
+
 // x2 holds the protection of the arena. PROT_MTE joins it where
 // prctl(PR_GET_TAGGED_ADDR_CTRL) answers a tag check mode, because a kernel
 // without MTE refuses a mapping that has the bit. x0 and x1 stay as they are.
@@ -11020,7 +11044,7 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   s = s.write("    mov x10, #0x10000\n");
   s = s.write("    cmp x9, x10\n");
   s = s.write("    b.lo .Lcapw_store\n");
-  s = s.write("    mov x9, #65535\n");
+  s = s.write(if (granule_blocks(s)) { "    mov x9, #65534\n" } else { "    mov x9, #65535\n" });
   s = s.write(".Lcapw_store:\n");
   s = s.write("    str x9, [sp, #32]\n");
   s = s.write(".Lcapw_ret:\n");
@@ -11042,6 +11066,9 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   s = emit_profile_alloc_hook(s);
   s = lc_bump_alloc(s);
   s = alloc_count_bump(s);
+  if (granule_blocks(s)) {
+    s = s.write(granule_words(s, "x3") + "    lsl x0, x3, #3\n");
+  }
   s = s.write("    mov x2, #0x10000\n");
   s = s.write("    cmp x3, x2\n");
   s = s.write("    b.hs .Lalloc_large\n");
@@ -11075,7 +11102,7 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   s = s.write("__fern_alloc_bump:\n");
   s = s.write(rt_frame(s));
   s = s.write("    mov x29, sp\n");
-  s = s.write(".Lalloc_nofl:\n");
+  s = s.write(".Lalloc_nofl:\n" + granule_bytes(s, "x0"));
   s = s.write("    adrp x1, __fern_heap_ptr\n");
   s = s.write("    add x1, x1, :lo12:__fern_heap_ptr\n");
   s = s.write("    ldr x2, [x1]\n");
@@ -11129,7 +11156,7 @@ function emit_rt_arena_and_alloc(s: asmcore.EmitState, darwin: boolean): asmcore
   s = s.write("    movz x1, #65535\n    movk x1, #4095, lsl #16\n    cmp x0, x1\n    b.ls .Larrbox_sized\n    b __fern_alloc_size_abort_leaf\n.Larrbox_sized:\n");
   if (profile_alloc_fast(s)) {
     s = s.write("    add x1, x0, #3\n");
-    s = s.write("    lsl x1, x1, #3\n");
+    s = s.write("    lsl x1, x1, #3\n" + granule_bytes(s, "x1"));
     s = s.write("    cmp x1, #2048\n");
     s = s.write("    b.hi .Larrbox_alloc\n");
     s = s.write("    adrp x2, __fern_freelist\n");
@@ -12285,7 +12312,7 @@ function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    sub x1, x0, #8\n");
   s = lc_bump_free_add(s, "#24", "x3", "x10", "x1");
   if (!s.rc_free_debug) {
-    s = freelist_push_slot(s, "x1", "#24", "x3", "x3, #24", "x10");
+    s = str_header_push(s);
   } else {
     s = quar_push(s, "x1", "#3", 0);
   }
@@ -12391,7 +12418,7 @@ function emit_rt_large_tier_and_rc(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(quarantine_rc("[x0, #-8]", "w10", s.rc_free_debug));
   s = lc_bump_free_add(s, "#24", "x3", "x10", "x1");
   if (!s.rc_free_debug) {
-    s = freelist_push_slot(s, "x1", "#24", "x3", "x3, #24", "x10");
+    s = str_header_push(s);
   } else {
     s = quar_push(s, "x1", "#3", 0);
   }
