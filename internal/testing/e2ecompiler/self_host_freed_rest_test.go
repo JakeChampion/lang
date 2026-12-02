@@ -169,7 +169,7 @@ func TestSelfHostFreedRestX86_64(t *testing.T) {
 func TestSelfHostFreedRestArm64(t *testing.T) {
 	emit, run := arm64ShapeHarness(t)
 	asm := emit(t, freedRestSrc)
-	freedRestShape(t, fnText(t, asm, "update"), regexp.MustCompile(`ldr (x\d+), \[sp, #\d+\]\n\s+cbnz \1,`))
+	freedRestShape(t, fnText(t, asm, "update"), regexp.MustCompile(`ldr x\d+, \[sp, #\d+\]\n\s+cbnz x\d+,`))
 	if got := run(t, "freedrest", asm); got != 0 {
 		t.Errorf(freedRestExit, got)
 	}
