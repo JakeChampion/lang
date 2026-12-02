@@ -391,7 +391,7 @@ function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
 
 // The reader of the arguments. `buf` holds what the last read gave from
 // `pos` on.
-struct Input { r: Reader, buf: u8[], pos: i32, eof: boolean, nul_warned: boolean, continued: boolean }
+struct Input { r: Reader, buf: u8[], pos: i32, eof: boolean, has_nul: boolean, continued: boolean }
 
 // One item of the input, and whether a line ends after it. `end` says that
 // the input has ended (an item may come with it).
@@ -453,6 +453,9 @@ function delimited_item(own inp: Input, delim: i32): (Item, Input) {
       buf_free(h);
       return (Item { text: text2, has: true, line_end: true, end: false, error: "" }, inp);
     }
+    if (c == 0) {
+      inp = Input { ...inp, has_nul: true };
+    }
     buf_push_byte(h, c);
   }
   return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
@@ -463,8 +466,8 @@ function is_space(c: i32): boolean {
 }
 
 // Arguments passed to an external command end at the first NUL.
-function arg_text(text: string, nul_warned: boolean): string {
-  if (nul_warned) {
+function arg_text(text: string, has_nul: boolean): string {
+  if (has_nul) {
     for i in 0..text.len() {
       if (text[i] == 0u8) {
         return slice_unchecked(text, 0, i).to_owned();
@@ -475,8 +478,9 @@ function arg_text(text: string, nul_warned: boolean): string {
 }
 
 // Read one quoted word, or a whole line when replacing. A blank-separated
-// word leaves the next call on the same logical input line.
-function text_item(own inp: Input, o: Opts): (Item, Input) {
+// word leaves the next call on the same logical input line. A word longer
+// than `cap` bytes stops the read, before the end of a quote is checked.
+function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
   let h = buf_new(64);
   let started = false;
   let quote = 0;
@@ -495,7 +499,7 @@ function text_item(own inp: Input, o: Opts): (Item, Input) {
         let which = if (quote == 39) { "single" } else { "double" };
         return (Item { text: "", has: false, line_end: false, end: true, error: "unmatched " + which + " quote; by default quotes are special to xargs unless you use the -0 option" }, inp);
       }
-      let marker = o.has_eof && (c == 10 || !inp.continued) && arg_text(text, inp.nul_warned) == o.eof;
+      let marker = o.has_eof && (c == 10 || !inp.continued) && arg_text(text, inp.has_nul) == o.eof;
       let has = !marker && (c == 10 || text.len() > 0);
       return (Item { text: text, has: has, line_end: !is_space(prev), end: c < 0 || marker, error: "" }, Input { ...inp, continued: false });
     }
@@ -520,23 +524,27 @@ function text_item(own inp: Input, o: Opts): (Item, Input) {
     } else if (!o.has_replace && is_space(c)) {
       let text = take(h);
       buf_free(h);
-      let marker = o.has_eof && arg_text(text, inp.nul_warned) == o.eof;
+      let marker = o.has_eof && arg_text(text, inp.has_nul) == o.eof;
       return (Item { text: text, has: !marker, line_end: false, end: marker, error: "" }, Input { ...inp, continued: true });
     }
-    if (c == 0 && !inp.nul_warned) {
+    if (c == 0 && !inp.has_nul) {
       gnu.error("WARNING: a NUL character occurred in the input.  It cannot be passed through in the argument list.  Did you mean to use the --null option?");
-      inp = Input { ...inp, nul_warned: true };
+      inp = Input { ...inp, has_nul: true };
     }
     buf_push_byte(h, c);
+    if (buf_len(h) as i64 > cap) {
+      buf_free(h);
+      return (Item { text: "", has: false, line_end: false, end: true, error: "argument line too long" }, inp);
+    }
   }
   return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
 }
 
-function next_item(o: Opts, own inp: Input): (Item, Input) {
+function next_item(o: Opts, own inp: Input, cap: i64): (Item, Input) {
   if (o.null || o.delim >= 0) {
     return delimited_item(inp, o.delim);
   }
-  return text_item(inp, o);
+  return text_item(inp, o, cap);
 }
 
 // ---------------------------------------------------------------------------
@@ -892,8 +900,20 @@ function add_item(o: Opts, own run0: Run, it: Item, text: string): Run {
   return run;
 }
 
-function run_replace(o: Opts, own run: Run, line: string, nul_warned: boolean): Run {
-  if (line.len() as i64 >= run.limit) {
+// The most bytes of one input word. With -I, the name of the command takes
+// its room from each line after the first command.
+function word_cap(o: Opts, run: Run): i64 {
+  if (!o.has_replace) {
+    return run.limit - run.base - 1i64;
+  }
+  if (run.ran) {
+    return run.limit - cmdline.arg_size(run.cmd[0]) - 1i64;
+  }
+  return run.limit - 1i64;
+}
+
+function run_replace(o: Opts, own run: Run, line: string, has_nul: boolean): Run {
+  if (line.len() as i64 > word_cap(o, run)) {
     stop(run, "argument line too long", 1);
   }
   let argv = [run.cmd[0]];
@@ -917,7 +937,7 @@ function run_replace(o: Opts, own run: Run, line: string, nul_warned: boolean): 
     }
     argv = argv.append(a);
   }
-  if (nul_warned) {
+  if (has_nul) {
     for i in 1..argv.len() {
       argv = argv.with(i, arg_text(argv[i], true));
     }
@@ -1019,7 +1039,7 @@ function run_xargs(): i32 {
     fail("cannot fit single argument within argument list size limit", 1);
   }
   catch_usr_signals();
-  let inp = Input { r: open_input(o), buf: [], pos: 0, eof: false, nul_warned: false, continued: false };
+  let inp = Input { r: open_input(o), buf: [], pos: 0, eof: false, has_nul: false, continued: false };
   let env = environ();
   if (o.has_slot_var) {
     env = cmdline.without_var(env, o.slot_var);
@@ -1027,7 +1047,7 @@ function run_xargs(): i32 {
   let run = Run { cmd: cmd, env: env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, children: [], ran: false, tty: None, procs: o.procs };
   let error = "";
   loop {
-    let (it, i2) = next_item(o, inp);
+    let (it, i2) = next_item(o, inp, word_cap(o, run));
     inp = i2;
     if (it.error.len() > 0) {
       error = it.error;
@@ -1035,9 +1055,9 @@ function run_xargs(): i32 {
     }
     if (it.has) {
       if (o.has_replace) {
-        run = run_replace(o, run, it.text, inp.nul_warned);
+        run = run_replace(o, run, it.text, inp.has_nul);
       } else {
-        run = add_item(o, run, it, arg_text(it.text, inp.nul_warned));
+        run = add_item(o, run, it, arg_text(it.text, inp.has_nul));
       }
     }
     if (it.end) {

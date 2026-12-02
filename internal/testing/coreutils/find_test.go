@@ -491,6 +491,8 @@ var findTestLines = []string{
 	`-name small -quit`,
 	`-print -quit`,
 	`-name mid -print -quit -print`,
+	`-true -o -quit`,
+	`-name sub -prune -o -quit`,
 	`-maxdepth 0`,
 	`-maxdepth 1`,
 	`-maxdepth 2 -mindepth 2`,
