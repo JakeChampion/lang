@@ -325,6 +325,70 @@ function info_tag(): test.TestOutcome {
   return match (pushed.tag()) { Ok(_) => test.fail("a tag before finish"), Err(err) => if (err.message() == pcm.Truncated.message()) { test.pass() } else { test.fail(err.message()) } };
 }
 
+// The main_data_begin field of each audio frame after the Info frame, or -1 when a header does not parse.
+function begins(bytes: [u8], rate: i32, bitrate: i32): i32[] {
+  let output: i32[] = [];
+  let at = 144000 * bitrate / rate;
+  while (at < bytes.len()) {
+    let Ok(h) = header.parse(bytes, at) else {
+      return output.append(-1);
+    };
+    output = output.append(bytes[at + 4] as i32 << 1 | bytes[at + 5] as i32 >> 7);
+    at += h.bytes;
+  }
+  return output;
+}
+
+// Silent frames leave their bytes to the frames after them, and the tone that follows uses them.
+// fern-lint: allow cyclomatic-complexity
+function reservoir(): test.TestOutcome {
+  for channels in [1, 2] {
+    let quiet = 4 * 1152;
+    let loud = tone(6000, channels, 44100);
+    let input: f32[] = [];
+    for _ in 0..quiet * channels {
+      input = input.append(0.0f32);
+    }
+    for s in loud {
+      input = input.append(s);
+    }
+    let Ok(bytes) = encoder.encode(input, 44100, channels, encoder.Options { bitrate: 64 }, pcm.default_limits()) else {
+      return test.fail("encode");
+    };
+    let values = begins(bytes, 44100, 64);
+    if (values.len() != (quiet + 6000 + encoder.DELAY + 1151) / 1152 || values[0] != 0) {
+      return test.fail("frame count or the first main_data_begin");
+    }
+    for v in values {
+      if (v < 0 || v > 511) {
+        return test.fail("main_data_begin " + v.to_string());
+      }
+    }
+    // The tone starts in the granules of the fifth frame.
+    if (values[4] != 511) {
+      return test.fail("main_data_begin after silence " + values[4].to_string() + ", want 511");
+    }
+    let Ok(decoded) = mp3.decode(bytes, pcm.default_limits()) else {
+      return test.fail("decode");
+    };
+    if (decoded.samples.len() != input.len()) {
+      return test.fail("decoded length");
+    }
+    for i in 0..(quiet - 1200) * channels {
+      if (decoded.samples[i].abs() > 0.0001f32) {
+        return test.fail("silence decodes to a sample of " + decoded.samples[i].to_string());
+      }
+    }
+    for ch in 0..channels {
+      let value = snr(loud, decoded.samples[quiet * channels:], channels, ch, 0);
+      if (value < 30.0) {
+        return test.fail(channels.to_string() + " channels: SNR " + value.to_string() + " dB");
+      }
+    }
+  }
+  return test.pass();
+}
+
 function silence(): test.TestOutcome {
   let input: f32[] = [];
   for _ in 0..2000 {
@@ -386,6 +450,7 @@ function main(): i32 {
   runner = runner.it("chunked push equals one encode", writer_chunks);
   runner = runner.it("Info frame with gapless fields", info_tag);
   runner = runner.it("mid-side stereo for equal channels", midside);
+  runner = runner.it("bit reservoir after silence", reservoir);
   runner = runner.it("silence stays silent", silence);
   runner = runner.it("unsupported formats and invalid samples", rejects);
   return runner.finish();
