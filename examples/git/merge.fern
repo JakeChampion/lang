@@ -1122,6 +1122,11 @@ function ident_keywords(bytes: u8[], replacement: u8[], checkout: boolean): u8[]
   return out;
 }
 
+// Contract expanded ident fields when converting a worktree blob to Git form.
+pub function clean_ident(bytes: u8[]): u8[] {
+  return ident_keywords(bytes, "$Id$".bytes(), false);
+}
+
 // The binary test of `convert_is_binary` in git: a lone CR, a NUL, or
 // more than one control byte for each 128 printable bytes.
 function binary_text(bytes: u8[]): boolean {
@@ -1379,7 +1384,7 @@ function git_form(input: u8[], how: Conversion): u8[] {
     return bytes;
   }
   if (how == Ident || __memchr_bytes(bytes, 13, 0) < 0 || (how == Auto || how == AutoIdent) && binary_text(bytes)) {
-    return if (ident) { ident_keywords(bytes, "$Id$".bytes(), false) } else { bytes };
+    return if (ident) { clean_ident(bytes) } else { bytes };
   }
   let out: u8[] = [];
   for i in 0..bytes.len() {
@@ -1387,7 +1392,7 @@ function git_form(input: u8[], how: Conversion): u8[] {
       out = out.append(bytes[i]);
     }
   }
-  return if (ident) { ident_keywords(out, "$Id$".bytes(), false) } else { out };
+  return if (ident) { clean_ident(out) } else { out };
 }
 
 // The merge of the blobs `o`, `a` and `b` for `path`, and the name of its

@@ -167,9 +167,9 @@ function bad_switch(arg: string, at: i32, help: string, long_names: string[]): i
 
 const HASH_USAGE: string = "usage: git hash-object [-t <type>] [-w] [--path=<file> | --no-filters]\n                       [--stdin [--literally]] [--] <file>...\n   or: git hash-object [-t <type>] [-w] --stdin-paths [--no-filters]\n\n    -t <type>             object type\n    -w                    write the object into the object database\n    --[no-]stdin          read the object from stdin\n    --[no-]stdin-paths    read file names from stdin\n    --no-filters          store file as is without filters\n    --filters             opposite of --no-filters\n    --[no-]literally      just hash any random garbage to create corrupt objects for debugging Git\n    --[no-]path <file>    process file as it were from this path\n";
 
-struct HashArgs { write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
+struct HashArgs { path: Option[string], no_filters: boolean, write: boolean, stdin_count: i32, stdin_paths: boolean, literally: boolean, kind: string, files: string[] }
 
-// Resolve the stdin and literally option families before parsing their values.
+// Resolve long option prefixes before parsing their values.
 function hash_input_option(arg: string): Result[string, i32] {
   let end = arg.index_of("=").unwrap_or(arg.len());
   let name = objects.part(arg, 0, end);
@@ -181,7 +181,11 @@ function hash_input_option(arg: string): Result[string, i32] {
       eprint(HASH_USAGE);
       return Err(129);
     }
-    for option in ["stdin", "stdin-paths", "literally"] {
+    if ("filters".starts_with(word) || prefix == "--no-" && word.starts_with("no-") && "no-filters".starts_with(word)) {
+      let name = if (prefix == "--no-" && !word.starts_with("no-")) { "--no-filters" } else { "--filters" };
+      return Ok(name + objects.part(arg, end, arg.len()));
+    }
+    for option in ["stdin", "stdin-paths", "literally", "path"] {
       if (option.starts_with(word)) {
         return Ok(prefix + option + objects.part(arg, end, arg.len()));
       }
@@ -191,7 +195,7 @@ function hash_input_option(arg: string): Result[string, i32] {
 }
 
 function hash_args(argv: string[]): Result[HashArgs, i32] {
-  let a = HashArgs { write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [] };
+  let a = HashArgs { path: None, no_filters: false, write: false, stdin_count: 0, stdin_paths: false, literally: false, kind: "blob", files: [] };
   let i = 0;
   let flags = true;
   while (i < argv.len()) {
@@ -211,8 +215,21 @@ function hash_args(argv: string[]): Result[HashArgs, i32] {
       a = HashArgs { ...a, stdin_count: if (x == "--stdin") { a.stdin_count + 1 } else { 0 } };
     } else if (flags && (x == "--stdin-paths" || x == "--no-stdin-paths")) {
       a = HashArgs { ...a, stdin_paths: x == "--stdin-paths" };
-    } else if (flags && x == "--no-filters") {
-      // The port hashes the file contents directly.
+    } else if (flags && (x == "--no-filters" || x == "--filters")) {
+      a = HashArgs { ...a, no_filters: x == "--no-filters" };
+    } else if (flags && x == "--no-path") {
+      a = HashArgs { ...a, path: None };
+    } else if (flags && (x == "--path" || x.starts_with("--path="))) {
+      if (x == "--path") {
+        i += 1;
+        if (i >= argv.len()) {
+          eprint("error: option `path' requires a value");
+          return Err(129);
+        }
+        a = HashArgs { ...a, path: Some(argv[i]) };
+      } else {
+        a = HashArgs { ...a, path: Some(objects.part(x, 7, x.len())) };
+      }
     } else if (flags && (x == "--literally" || x == "--no-literally")) {
       a = HashArgs { ...a, literally: x == "--literally" };
     } else if (flags && x.starts_with("-") && !x.starts_with("--") && x.len() > 1) {
@@ -261,7 +278,21 @@ function hash_args(argv: string[]): Result[HashArgs, i32] {
 // Prints the name of the object with `body`, and writes it when `-w` is set.
 // The kind is one of the four. Without `--literally`, a commit, a tree or
 // a tag has the form that fsck checks.
-function hash_one(a: HashArgs, repo: refs.Repo[], body: u8[]): i32 {
+function hash_one(a: HashArgs, repo: refs.Repo[], input: u8[], path: Option[string]): i32 {
+  let body = input;
+  if (a.kind == "blob" && repo.len() > 0 && path.is_some() && __memchr_bytes(input, b'$', 0) >= 0) {
+    let r = repo[0];
+    let name = path.unwrap_or("");
+    if (r.top != "" && name.starts_with(r.top + "/")) {
+      name = objects.part(name, r.top.len() + 1, name.len());
+    }
+    while (name.starts_with("./")) {
+      name = objects.part(name, 2, name.len());
+    }
+    if (attr.value_of(attr.load(r), name, "ident") == attr.SET) {
+      body = merge.clean_ident(input);
+    }
+  }
   let algo = if (repo.len() > 0) { repo[0].width } else { objects.SHA1 };
   if (!a.literally) {
     let found = fsck.check(algo, a.kind, body);
@@ -342,7 +373,14 @@ function list_path(line: string): Option[string] {
   return None;
 }
 
+function hash_failure(write: boolean, path: Option[string]): string {
+  let name = switch_text(path.unwrap_or("(null)"));
+  return if (write) { "Unable to add " + name + " to database" } else { "Unable to hash " + name };
+}
+
 function hash_file(a: HashArgs, repo: refs.Repo[], path: string, shown: string): i32 {
+  let source = if (a.stdin_paths) { shown } else { shown_path(repo, a.path.unwrap_or(shown)) };
+  let filter_path = if (a.no_filters) { None } else { Some(source) };
   let body = match (read_file_bytes(path)) {
     Ok(bytes) => bytes,
     Err(e) => {
@@ -351,7 +389,7 @@ function hash_file(a: HashArgs, repo: refs.Repo[], path: string, shown: string):
         if (!objects.is_kind(a.kind)) {
           return fatal("invalid object type \"" + a.kind + "\"");
         }
-        return fatal(if (a.write) { "Unable to add " + name + " to database" } else { "Unable to hash " + name });
+        return fatal(hash_failure(a.write, filter_path));
       }
       return fatal("could not open '" + name + "' for reading: " + why(e));
     },
@@ -359,7 +397,7 @@ function hash_file(a: HashArgs, repo: refs.Repo[], path: string, shown: string):
   if (!objects.is_kind(a.kind)) {
     return fatal("invalid object type \"" + a.kind + "\"");
   }
-  return hash_one(a, repo, body);
+  return hash_one(a, repo, body, filter_path);
 }
 
 function hash_stdin_paths(a: HashArgs, repo: refs.Repo[]): i32 {
@@ -384,7 +422,7 @@ function hash_stdin_paths(a: HashArgs, repo: refs.Repo[]): i32 {
 }
 
 // For a small regular file Git reads exactly its stat size from the current offset.
-function hash_stdin_bytes(input: Reader, failed: string): Result[u8[], string] {
+function hash_stdin_bytes(input: Reader, failed: string, label: string): Result[u8[], string] {
   if let Ok(info) = input.stat() {
     if (info.is_file && info.size >= 0 && info.size <= 32768) {
       let bytes: u8[] = [];
@@ -393,12 +431,12 @@ function hash_stdin_bytes(input: Reader, failed: string): Result[u8[], string] {
           Ok(data) => data,
           Err(e) => {
             let reason = if (errno.of(e) == errno.EBADF) { "Bad file descriptor" } else { why(e) };
-            eprint("error: read error while indexing <unknown>: " + reason);
+            eprint("error: read error while indexing " + label + ": " + reason);
             return Err(failed);
           },
         };
         if (chunk.len() == 0) {
-          eprint("error: short read while indexing <unknown>");
+          eprint("error: short read while indexing " + label);
           return Err(failed);
         }
         bytes = bytes.concat(chunk);
@@ -427,12 +465,17 @@ function hash_object(argv: string[]): i32 {
   }
   let repo = setup.repo;
   if (a.stdin_paths) {
-    if (a.stdin_count > 0 || a.files.len() > 0) {
-      eprint(if (a.stdin_count > 0) { "error: Can't use --stdin-paths with --stdin" } else { "error: Can't specify files with --stdin-paths" });
+    if (a.stdin_count > 0 || a.files.len() > 0 || a.path.is_some()) {
+      eprint(if (a.stdin_count > 0) { "error: Can't use --stdin-paths with --stdin" } else if (a.files.len() > 0) { "error: Can't specify files with --stdin-paths" } else { "error: Can't use --stdin-paths with --path" });
       eprint(HASH_USAGE);
       return 129;
     }
     return hash_stdin_paths(a, repo);
+  }
+  if (a.path.is_some() && a.no_filters) {
+    eprint("error: Can't use --path with --no-filters");
+    eprint(HASH_USAGE);
+    return 129;
   }
   if (a.stdin_count > 1) {
     eprint("error: Multiple --stdin arguments are not supported");
@@ -444,8 +487,8 @@ function hash_object(argv: string[]): i32 {
       return fatal("invalid object type \"" + a.kind + "\"");
     }
     let input = stdin();
-    let failed = if (a.write) { "Unable to add (null) to database" } else { "Unable to hash (null)" };
-    let result = hash_stdin_bytes(input, failed);
+    let path = a.path.map((name: string): string => shown_path(repo, name));
+    let result = hash_stdin_bytes(input, hash_failure(a.write, path), switch_text(path.unwrap_or("<unknown>")));
     let closed = input.close();
     let body = match (result) {
       Ok(bytes) => bytes,
@@ -454,7 +497,7 @@ function hash_object(argv: string[]): i32 {
     if let Err(e) = closed {
       return fatal("unable to read the standard input: " + e.message());
     }
-    let status = hash_one(a, repo, body);
+    let status = hash_one(a, repo, body, path);
     if (status != 0) {
       return status;
     }

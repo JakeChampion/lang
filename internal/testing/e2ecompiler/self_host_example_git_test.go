@@ -598,6 +598,24 @@ func TestSelfHostExampleGitAgainstGit(t *testing.T) {
 					}
 				}
 			}
+			t.Run("hash-object ident", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				input := "$Id: expanded $\x00$Id: next $\n$Id: open\n$"
+				for name, body := range map[string]string{".gitattributes": "*.id ident\n", "active.id": input} {
+					if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, args := range [][]string{
+					{"active.id"}, {"--no-filters", "active.id"}, {"--stdin", "--path", "active.id"},
+					{"--stdin", "--path=active.id", "--no-path"}, {"--stdin", "--path=active.id", "--no-filters"},
+					{"--stdin-paths", "--path=active.id"},
+				} {
+					gitCompare(t, oracle, port, dir, input, append([]string{"hash-object"}, args...)...)
+				}
+				gitCompare(t, oracle, port, dir, "active.id\n", "hash-object", "--stdin-paths")
+			})
 			t.Run("hash-object short regular stdin", func(t *testing.T) {
 				f, err := os.Open(filepath.Join(top, "a.txt"))
 				if err != nil {
