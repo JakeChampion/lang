@@ -67,6 +67,8 @@ The build with 64 mixed locals allocated 77,731 objects, up from 77,729. Both pa
 | Draw blend | 1,370,342,558 | 1,370,342,149 | 409 |
 
 Each compiler built the same base source with the same arguments. Both benchmarks produced identical binaries.
+The separate direct-ID prototype used 700,014,047 instructions for string sort and 1,370,336,051 for draw blend.
+It produced the same binaries as the other compilers.
 
 Ten focused Go tests passed. They cover literal scopes, inferred returns, numeric folds and target widths.
 The first run reached its ten-minute limit after four tests. A second run completed the other six.
@@ -77,3 +79,7 @@ The comparison covered the exact type fields and the union parent of each group.
 
 The integrated conformance comparison covered 2,150 source files and three targets.
 Both compilers emitted 4,551 identical binaries and refused the same 1,899 inputs.
+
+The integrated stage-2 compilers built the same checker driver with verification on.
+The base used 62,904,777,139 instructions. The type ID build used 62,904,728,866, a reduction of 48,273 instructions.
+Both emitted the binary with SHA-256 `d431c1254c92b798b278bbe60af627cec669ef3ae7418f75a907552889496663`.
