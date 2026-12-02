@@ -148,14 +148,16 @@ pub function (re: Bre) search_groups_bytes(text: u8[], from: i32, hi: i32): BreM
   if (f.start < 0) {
     return BreMatch { matched: false, end: 0, starts: no, ends: no };
   }
+  let g = f.grown;
   if (re.ngroups == 0) {
-    return caps_to_match(no, re, f.start + f.shift, f.end + f.shift);
+    return caps_to_match(no, re, g.back(f.start + f.shift), g.back(f.end + f.shift));
   }
+  let top = hi + g.grow;
   if (re.backref) {
-    return exec_backtrack(re, f.text, f.start, 0, hi);
+    return grown_match(g, exec_backtrack(re, f.text, f.start, 0, top));
   }
-  let m = if (re.few_paths) { exec_backtrack_to(re, f.text, f.start, f.end, 0, hi) } else { exec_threads_from(re, f.text, f.start, f.end, 0, hi) };
-  return shifted_match(m, f.shift);
+  let m = if (re.few_paths) { exec_backtrack_to(re, f.text, f.start, f.end, 0, top) } else { exec_threads_from(re, f.text, f.start, f.end, 0, top) };
+  return grown_match(g, shifted_match(m, f.shift));
 }
 
 pub function (re: Bre) exec(text: string): BreMatch {
@@ -3299,25 +3301,31 @@ function dfa_put(re: Bre, own d: Dfa): void {
 
 function (re: Bre) search_from_input(text: Input, lo: i32, hi: i32): (i32, i32) {
   let f = re.find_from(text, lo, hi);
-  return (f.start + f.shift, f.end + f.shift);
+  return (f.grown.back(f.start + f.shift), f.grown.back(f.end + f.shift));
 }
 
-// A match of glibc: the text that the match reads, and the count of bytes
-// that glibc moves it.
-struct Found { text: Input, start: i32, end: i32, shift: i32 }
+// A match of glibc: the text that the match reads, the count of bytes that
+// glibc moves it, and how that text grows the text of the caller.
+struct Found { text: Input, start: i32, end: i32, shift: i32, grown: Grown }
 
 function (re: Bre) find_from(text: Input, lo: i32, hi: i32): Found {
   let r: (i32, i32) = re.search_from_core(text, lo, hi);
+  let g = grown(re, text, lo, hi);
+  if (g.grow > 0) {
+    let s = g.forth(r.0);
+    let e = g.forth(r.1);
+    return Found { text: g.text, start: s, end: e, shift: shift_of(re, g.text, s, e, hi + g.grow), grown: g };
+  }
   let o = fold_tail(re, text, lo, hi);
   if (o < 0 || r.0 >= 0 && r.0 < o) {
-    return Found { text: text, start: r.0, end: r.1, shift: shift_of(re, text, r.0, r.1, hi) };
+    return Found { text: text, start: r.0, end: r.1, shift: shift_of(re, text, r.0, r.1, hi), grown: g };
   }
   let lone = lone_tail(re, text, o, hi);
   let end = re.match_at(lone, o, hi);
   if (end < 0) {
-    return Found { text: text, start: r.0, end: r.1, shift: shift_of(re, text, r.0, r.1, hi) };
+    return Found { text: text, start: r.0, end: r.1, shift: shift_of(re, text, r.0, r.1, hi), grown: g };
   }
-  return Found { text: lone, start: o, end: end, shift: shift_of(re, lone, o, end, hi) };
+  return Found { text: lone, start: o, end: end, shift: shift_of(re, lone, o, end, hi), grown: g };
 }
 
 // Under icase in UTF-8, glibc keeps the text in upper case. When the last
@@ -3362,6 +3370,92 @@ function lone_tail(re: Bre, text: Input, o: i32, hi: i32): Input {
   }
 }
 
+// Under icase in UTF-8, glibc keeps the state of mbrtowc after a character
+// that the end of the text cuts, and reads the bytes after its first byte
+// with that state. A cut character of 5 bytes with 3 bytes left, or of 6
+// bytes with 4 bytes left, takes the next 2 bytes as its last 2 bytes. Thus
+// those 2 bytes are one character, and the first byte starts no character.
+// cut_at gives the first byte of such a character at or after lo, or -1.
+function cut_at(re: Bre, text: Input, lo: i32, hi: i32): i32 {
+  if (!re.upfold) {
+    return -1;
+  }
+  let k = hi - 3;
+  if (k >= lo && text.at(k) >= 248 && text.at(k) <= 251 && joins(text, k, hi)) {
+    return k;
+  }
+  k = hi - 4;
+  if (k >= lo && text.at(k) >= 252 && text.at(k) <= 253 && joins(text, k, hi)) {
+    return k;
+  }
+  return -1;
+}
+
+// joined gives the character that the 2 bytes after k complete: the bytes
+// from k to hi, then the 2 bytes after k.
+function joined(text: Input, k: i32, hi: i32): u8[] {
+  let out: u8[] = [];
+  for j in k..hi {
+    out = out.append(text.at(j) as u8);
+  }
+  return out.append(text.at(k + 1) as u8).append(text.at(k + 2) as u8);
+}
+
+function joins(text: Input, k: i32, hi: i32): boolean {
+  let c = joined(text, k, hi);
+  return utf8_at(byte_input(c), 0, c.len()).1 == c.len();
+}
+
+// The text that glibc reads: the 2 bytes at `at` widen to the `grow` + 2
+// bytes of the character that they complete.
+struct Grown { text: Input, at: i32, grow: i32 }
+
+function grown(re: Bre, text: Input, lo: i32, hi: i32): Grown {
+  let k = cut_at(re, text, lo, hi);
+  if (k < 0) {
+    return Grown { text: text, at: hi, grow: 0 };
+  }
+  let c = joined(text, k, hi);
+  let out: u8[] = [];
+  for j in 0..k + 1 {
+    out = out.append(text.at(j) as u8);
+  }
+  for b in c {
+    out = out.append(b);
+  }
+  for j in k + 3..text.len() {
+    out = out.append(text.at(j) as u8);
+  }
+  return Grown { text: byte_input(out), at: k + 1, grow: c.len() - 2 };
+}
+
+// forth moves the offset p of the text of the caller into the grown text.
+function (g: Grown) forth(p: i32): i32 {
+  return if (p > g.at) { p + g.grow } else { p };
+}
+
+// back moves the offset p of the grown text into the text of the caller.
+function (g: Grown) back(p: i32): i32 {
+  return if (p > g.at) { p - g.grow } else { p };
+}
+
+// lax_read tells whether the text from s to e has a character that the
+// period of the regex takes and the dfa does not: a character of the first
+// form of UTF-8, or one that the end of the text cuts. The search starts at
+// byte 0.
+function lax_read(re: Bre, text: Input, s: i32, e: i32, hi: i32): boolean {
+  let k = cut_at(re, text, 0, hi);
+  return lax_from(text, s, e) || k >= 0 && s <= k + 1 && e > k + 1;
+}
+
+function grown_match(g: Grown, m: BreMatch): BreMatch {
+  if (g.grow == 0 || !m.matched) {
+    return m;
+  }
+  let back = (p: i32): i32 => if (p < 0) { p } else { g.back(p) };
+  return BreMatch { matched: true, end: g.back(m.end), starts: m.starts.map(back), ends: m.ends.map(back) };
+}
+
 function (re: Bre) search_from_core(text: Input, lo: i32, hi: i32): (i32, i32) {
   if (lo != 0 || re.gate.len() == 0) {
     return re.search_from_regex(text, lo, hi);
@@ -3370,13 +3464,22 @@ function (re: Bre) search_from_core(text: Input, lo: i32, hi: i32): (i32, i32) {
     return (-1, -1);
   }
   let r: (i32, i32) = re.search_from_regex(text, lo, hi);
-  if (re.gate_lax && r.0 >= 0 && lax_from(text, r.0, r.1) && !re.gate[0].search_range_input(text, 0, hi)) {
+  if (re.gate_lax && r.0 >= 0 && lax_read(re, text, r.0, r.1, hi) && !re.gate[0].search_range_input(text, 0, hi)) {
     return (-1, -1);
   }
   return r;
 }
 
 function (re: Bre) search_from_regex(text: Input, lo: i32, hi: i32): (i32, i32) {
+  let g = grown(re, text, lo, hi);
+  if (g.grow > 0) {
+    let r: (i32, i32) = re.search_text(g.text, lo, hi + g.grow);
+    return (g.back(r.0), g.back(r.1));
+  }
+  return re.search_text(text, lo, hi);
+}
+
+function (re: Bre) search_text(text: Input, lo: i32, hi: i32): (i32, i32) {
   if (re.literal && !re.pre_bol && !re.pre_eol) {
     let at = find_start(re, text, lo, hi);
     if (at < 0) {
@@ -3469,11 +3572,11 @@ function (re: Bre) search_range_input(text: Input, lo: i32, hi: i32): boolean {
   if (!re.search_range_regex(text, lo, hi)) {
     return false;
   }
-  return !re.gate_lax || !lax_from(text, 0, hi) || re.gate[0].search_range_input(text, 0, hi);
+  return !re.gate_lax || !lax_read(re, text, 0, hi, hi) || re.gate[0].search_range_input(text, 0, hi);
 }
 
 function (re: Bre) search_range_regex(text: Input, lo: i32, hi: i32): boolean {
-  if (fold_tail(re, text, lo, hi) >= 0) {
+  if (fold_tail(re, text, lo, hi) >= 0 || cut_at(re, text, lo, hi) >= 0) {
     return re.find_from(text, lo, hi).start >= 0;
   }
   let n = re.pre.len();

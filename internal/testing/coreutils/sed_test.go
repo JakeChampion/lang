@@ -464,6 +464,27 @@ func sedUTF8Cases() []invocation {
 		{"a\xfc\x84\x80\x80\x80\x80b\n", []string{"s/[\xfc\x84\x80\x80\x80\x80]/X/"}},
 		{"a\xf4\x90\x80\x80b\n", []string{"y/\xf4\x90\x80\x80/x/"}},
 		{"a\xf8\x88\x80\x80\x80b\n", []string{"s\xf8\x88\x80\x80\x80a\xf8\x88\x80\x80\x80X\xf8\x88\x80\x80\x80"}},
+		// Under I, glibc keeps the state of a character that the end of the
+		// line cuts. A cut character of 5 bytes with 3 left, or of 6 bytes
+		// with 4 left, takes its next 2 bytes as its last 2 bytes.
+		{"\xf8\x88\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"a\xf8\x88\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xf9\x80\x80\n", []string{"s/[^q]/[&]/I"}},
+		{"\xfc\x84\x80\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xfd\xbf\xbf\xbf\n", []string{"s/\\W/[&]/Ig"}},
+		{"\xfc\x84\x80\x80\n", []string{"s/[^q]\\{2\\}/[&]/Ig"}},
+		{"\xf8\x87\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xfc\x83\x80\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xf8\x88\x80\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"\xf8\x88\x80\xf8\x88\x80\n", []string{"s/[^q]/[&]/Ig"}},
+		{"a\xf8\x88\x80\n", []string{"s/[^q]*/[&]/Ig"}},
+		{"a\xf8\x88\x80\n", []string{"s/\\(a\\)\\?\\([^q]\\)$/<\\2>/I"}},
+		{"qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\xf8\x88\x80\n", []string{"s/q*\\([^q]\\)$/<\\1>/I"}},
+		{"a\xf8\x88\x80\n", []string{"s/./[&]/Ig"}},
+		{"\xf8\x88\x80\n", []string{"s/./[&]/Ig"}},
+		{"é\xf8\x88\x80\n", []string{"s/.$/[&]/I"}},
+		{"é\xf8\x88\x80\n", []string{"/.$/Id"}},
+		{"\xf8\x88\x80\n", []string{"/[^q]$/Id"}},
 	} {
 		for _, locale := range []string{"C.UTF-8", "C"} {
 			cases = append(cases, invocation{name: "locale " + locale + " " + strings.Join(c.args, " ") + " " + strconv.Quote(c.in), args: c.args, stdin: c.in, env: []string{"LC_ALL=" + locale}})
