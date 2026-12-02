@@ -87,7 +87,7 @@ pub function speakers(layout: [i32]): Result[i32[], pcm.AudioError] {
       return Err(pcm.Unsupported);
     }
     let width = if ((layout[i] >> 4 & 3) == 1) { 2 } else { 1 };
-    let mask = ((1 << width) - 1) << place;
+    let mask = (1 << width) - 1 << place;
     if ((used & mask) != 0) {
       return Err(pcm.Unsupported);
     }
@@ -313,7 +313,7 @@ pub function adts(input: [u8], at: i32, limits: pcm.Limits): Result[Adts, pcm.Au
     return Err(pcm.Header);
   }
   if (channels == 0 && bytes > header_bytes && input.len() - at > header_bytes && input[at + header_bytes] >> 5 == 5u8) {
-    let frame = input[at:at + if (bytes < input.len() - at) { bytes } else { input.len() - at }];
+    let frame = input[at:at + (if (bytes < input.len() - at) { bytes } else { input.len() - at })];
     let (_, layout) = program(frame, bits.Reader { at: header_bytes, bit: 3 })?;
     config = programmed(profile, SAMPLE_RATES[rate], layout)?;
   }
