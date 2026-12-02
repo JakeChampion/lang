@@ -286,36 +286,28 @@ pub function main(): i32 {
   if (operands.len() == 1) {
     path = operands[0];
   }
-  let text: u8[] = [];
-  if (path == "-") {
-    match (io.read_all_stdin_bytes()) {
-      Ok(t) => {
-        text = t;
-      },
-      Err(e) => {
-        gnu.error(gnu.quotef(path) + ": read error: " + gnu.io_error_text(e));
-        exit(1);
-      }
-    }
-  } else {
-    match (open_reader(path)) {
-      Ok(r) => {
-        r.close();
-      },
+  let reader = stdin();
+  if (path != "-") {
+    reader = match (open_reader(path)) {
+      Ok(r) => r,
       Err(e) => {
         gnu.error(gnu.quotef(path) + ": " + gnu.io_error_text(e));
-        exit(1);
-      }
-    }
-    match (read_file_bytes(path)) {
-      Ok(t) => {
-        text = t;
+        return 1;
       },
-      Err(e) => {
-        gnu.error(gnu.quotef(path) + ": read error: " + gnu.io_error_text(e));
-        exit(1);
-      }
-    }
+    };
+  }
+  let result = io.read_all_bytes(reader);
+  let closed = reader.close();
+  let text = match (result) {
+    Ok(t) => t,
+    Err(e) => {
+      gnu.error(gnu.quotef(path) + ": read error: " + gnu.io_error_text(e));
+      return 1;
+    },
+  };
+  if let Err(e) = closed {
+    gnu.error(gnu.quotef(path) + ": " + gnu.io_error_text(e));
+    return 1;
   }
   return run(text, gnu.quotef(path));
 }
