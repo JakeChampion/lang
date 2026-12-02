@@ -92,15 +92,22 @@ function test_body_limit_over_h3(): test.TestOutcome {
   let Ok(n) = offering(d, fetch.idle()) else {
     return test.fail("no identity");
   };
-  let small = http.HttpLimits { ...http.limits(), body: 1024 };
-  let refused = fetch.send_on(n, fetch.get("https://tls.example/big").with_limits(small), trusting());
-  if (body(refused) != "error: " + fetch.FetchError.BodyLimit.message()) {
-    return test.fail(body(refused));
+  // "hello /hello" has 12 bytes, well below the historical 1 MiB cap.
+  let small = http.HttpLimits { ...http.limits(), body: 11 };
+  let refused = fetch.send_on(n, fetch.get("https://tls.example/hello").with_limits(small), trusting());
+  match (refused) {
+    Err(fetch.FetchError.BodyLimit) => {},
+    _ => {
+      return test.fail("expected the 11-byte limit to reject a 12-byte response");
+    }
   }
   let large = http.HttpLimits { ...http.limits(), body: 2097152 };
   let got = fetch.send_on(n, fetch.get("https://tls.example/big").with_limits(large), trusting());
-  if (body(got).len() != 1572864) {
-    return test.fail(body(got).take(80));
+  let Ok(resp) = got else {
+    return test.fail(body(got));
+  };
+  if (resp.body_bytes().len() != 1572864) {
+    return test.fail("expected the full response under the larger limit");
   }
   return test.assert_eq(n.connects(), 0);
 }
