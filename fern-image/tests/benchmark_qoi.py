@@ -183,7 +183,7 @@ def main():
         sanitized = out / 'fern-qoi-sanitized'
         reference = out / 'reference-qoi'
         source = root / 'fern-image/benchmarks/qoi_worker.fern'
-        for label, target, flags in [('build-fern', fern, []), ('build-sanitized', sanitized, ['-sanitize'])]:
+        for label, target, flags in [('build-fern', fern, ['-O']), ('build-sanitized', sanitized, ['-sanitize'])]:
             run(label, [options.fern.resolve(), '-target', fern_target, *flags, '-o', target, source, root / 'internal/stdlib'])
         run('build-reference', [options.cc, '-O3', '-DNDEBUG', '-Wall', '-Wextra', '-Werror',
                                 '-I', options.reference_header.resolve().parent,
