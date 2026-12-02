@@ -525,17 +525,21 @@ function batch_object(r: refs.Repo, s: store.Store, name: string, contents: bool
   // A full name needs no search: git does not look for a ref of that
   // name in a batch.
   let low = name.to_ascii_lower();
+  let line = name + " missing";
   let hash = "";
   let mode = "";
   if (objects.is_name(r.width, low)) {
     hash = low;
   } else {
     let named = rev.parse(r, s, name);
+    print_errors(named.errors);
+    if (named.ambiguous_oid) {
+      line = name + " ambiguous";
+    }
     s = named.store;
     hash = named.hash;
     mode = named.mode;
   }
-  let line = name + " missing";
   let body: u8[] = [];
   let has = false;
   let kind = "";

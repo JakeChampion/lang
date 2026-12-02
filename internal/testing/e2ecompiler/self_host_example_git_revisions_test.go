@@ -203,6 +203,31 @@ func TestSelfHostExampleGitRevisions(t *testing.T) {
 				gitCompare(t, oracle, port, repo, "", "log", "-1", "--format=%H", "deep")
 				g.git("tag", "-d", "deep")
 			})
+			t.Run("batch ambiguous object", func(t *testing.T) {
+				dir := t.TempDir()
+				gitInit(t, oracle, dir, run)
+				// These blob contents have identical four-digit object prefixes.
+				first, second := "142", "784"
+				if run.format == "sha256" {
+					first, second = "126", "337"
+				}
+				var prefix string
+				for _, body := range []string{first, second} {
+					out, stderr, code := oracle.run(t, dir, body, "hash-object", "-w", "--stdin")
+					if code != 0 {
+						t.Fatal(stderr)
+					}
+					if prefix != "" && !strings.HasPrefix(out, prefix) {
+						t.Fatalf("%s does not start with %s", out, prefix)
+					}
+					prefix = out[:4]
+				}
+				input := strings.Join([]string{prefix, prefix + "^", prefix + "^{}", prefix + ":file", "absent", ""}, "\n")
+				for _, mode := range []string{"--batch", "--batch-check"} {
+					gitCompare(t, oracle, port, dir, input, "cat-file", mode)
+				}
+				gitCompare(t, oracle, port, dir, "info "+prefix+"\ncontents "+prefix+"\n", "cat-file", "--batch-command")
+			})
 			t.Run("object directory override", func(t *testing.T) {
 				oid, stderr, code := oracle.run(t, conflict, "", "rev-parse", "HEAD")
 				if code != 0 {

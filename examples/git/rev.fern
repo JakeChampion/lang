@@ -28,7 +28,7 @@ import "./store";
 // reads the revision. `died` is the message of git when it stops in the
 // read, and `message` is the message of git that tells why a name with a
 // path names no object.
-pub struct Rev { mode: string, store: store.Store, hash: string, message: string, errors: string[], died: string }
+pub struct Rev { ambiguous_oid: boolean, mode: string, store: store.Store, hash: string, message: string, errors: string[], died: string }
 
 // What an ambiguous short hash prefers: any object, a commit or a tag of
 // one, or an object that gives a tree.
@@ -209,7 +209,7 @@ function peel_onion(repo: refs.Repo, st: Rev, name: string): Option[Rev] {
   let refname = objects.part(name, 0, sp - 1);
   let outer = get_oid_1(repo, st, refname, sub);
   if (outer.hash.len() == 0) {
-    return Some(outer);
+    return Some(Rev { ...outer, ambiguous_oid: false });
   }
   let (s, read) = object_of(outer, outer.hash);
   if (read.is_none()) {
@@ -370,7 +370,7 @@ function ambiguous(st: Rev, short: string, names: string[]): Rev {
     }
     hints = hints.append(line);
   }
-  return Rev { ...s, errors: s.errors.concat(hints) };
+  return Rev { ...s, ambiguous_oid: true, errors: s.errors.concat(hints) };
 }
 
 function commit_hint(hash: string, body: u8[]): string {
@@ -911,13 +911,13 @@ function entry_named(s: store.Store, hash: string, name: string): Rev {
       }
     }
   }
-  return Rev { mode: mode, store: got.store, hash: at, message: "", errors: [], died: "" };
+  return Rev { ambiguous_oid: false, mode: mode, store: got.store, hash: at, message: "", errors: [], died: "" };
 }
 
 // The entry `path` below the tree that `hash` peels to. An empty path is
 // the tree.
 pub function at_path(s: store.Store, hash: string, path: string): Rev {
-  let r = peel_to(Rev { mode: "", store: s, hash: hash, message: "", errors: [], died: "" }, "", hash, "tree");
+  let r = peel_to(Rev { ambiguous_oid: false, mode: "", store: s, hash: hash, message: "", errors: [], died: "" }, "", hash, "tree");
   for part in path.split("/") {
     if (part.len() > 0 && r.hash.len() > 0) {
       r = entry_named(r.store, r.hash, part);
@@ -1064,7 +1064,7 @@ pub function parse_to_die(repo: refs.Repo, s: store.Store, text: string): Rev {
 }
 
 function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to_die: boolean): Rev {
-  let st = Rev { mode: "", store: s, hash: "", message: "", errors: [], died: "" };
+  let st = Rev { ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" };
   let first = get_oid_1(repo, st, text, flags);
   if (first.hash.len() > 0 || first.died.len() > 0) {
     return first;
@@ -1086,7 +1086,7 @@ function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to
     return Rev { ...tree, errors: errors };
   }
   if (tree.hash.len() == 0) {
-    return Rev { ...tree, errors: errors, message: "invalid object name '" + rev + "'." };
+    return Rev { ...tree, ambiguous_oid: false, errors: errors, message: "invalid object name '" + rev + "'." };
   }
   let path = objects.part(text, colon + 1, text.len());
   if let Some(resolved) = relative_path(repo, path) {
@@ -1113,10 +1113,10 @@ pub function parse(repo: refs.Repo, s: store.Store, text: string): Rev {
 
 // Follow tags from a ref, preserving the name of an unreadable target.
 pub function peel_ref(s: store.Store, hash: string): (Rev, string, string) {
-  return deref_tag(Rev { mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
+  return deref_tag(Rev { ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
 }
 
 // The commit of `hash` after its tags, or "" with the error of git.
 pub function commit_of(s: store.Store, hash: string): Rev {
-  return commit_reference(Rev { mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
+  return commit_reference(Rev { ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" }, hash);
 }
