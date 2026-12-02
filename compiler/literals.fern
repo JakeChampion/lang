@@ -9,7 +9,7 @@ pub function settle_int_tree(e: ast.Expr, tag: string): ast.Expr {
       return ast.ExprNumber(ast.ExprNumber { ...n, suffix: tag, is_float: is_float, bits: astbuild.literal_bits(n.text, is_float) });
     },
     ast.ExprUnary(u) => {
-      return ast.rebuild_unary(u, settle_int_tree(u.operand, tag), u.line, u.col, tag);
+      return ast.ExprUnary(ast.rebuild_unary(u, settle_int_tree(u.operand, tag), u.line, u.col, tag));
     },
     ast.ExprBinary(b) => {
       return ast.binary(b.op, settle_int_tree(b.left, tag), settle_int_tree(b.right, tag), b.line, b.col, tag);
@@ -40,7 +40,7 @@ pub function settle_float_expr(e: ast.Expr): ast.Expr {
       return ast.ExprNumber(ast.ExprNumber { text: n.text, suffix: n.suffix, raw: n.raw, is_float: true, bits: astbuild.literal_bits(n.text, true), line: n.line, col: n.col });
     },
     ast.ExprUnary(u) => {
-      return ast.rebuild_unary(u, settle_float_expr(u.operand), u.line, u.col, u.ty);
+      return ast.ExprUnary(ast.rebuild_unary(u, settle_float_expr(u.operand), u.line, u.col, u.ty));
     },
     ast.ExprBinary(b) => {
       return ast.binary(b.op, settle_float_expr(b.left), settle_float_expr(b.right), b.line, b.col, b.ty);
