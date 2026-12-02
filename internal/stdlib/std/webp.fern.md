@@ -233,7 +233,7 @@ function riff_header(): u8[] {
 
 function set_le32(own out: u8[], at: i32, value: i32): u8[] {
   for i in 0..4 {
-    out = out.with(at + i, (value >> (8 * i) & 255) as u8);
+    out = out.with(at + i, (value >> 8 * i & 255) as u8);
   }
   return out;
 }
