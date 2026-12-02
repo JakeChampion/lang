@@ -475,7 +475,7 @@ func TestSelfHostInlineOpaqueReturnSummary(t *testing.T) {
 
 const inlineWordFlowProbe = `
 function word_flow_probe_op(k: i32, r: i32, args: i32[], name: string): ssa.SInst {
-  return ssa.SInst { ir_kind: 0, kind_tag: k, result: r, args: args, imm: 0, str: name, counted: false };
+  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: k, result: r, args: args, imm: 0, str: name, counted: false };
 }
 function word_flow_probe_jump(to: i32): ssa.STerm {
   return ssa.STerm { kind_tag: 2, cond: -1, target: to, t: -1, f: -1, value: -1 };
