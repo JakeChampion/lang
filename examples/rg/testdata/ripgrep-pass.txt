@@ -106,6 +106,10 @@ feature/f263_sort_files
 feature/f263_sort_files_reverse
 feature/f275_pathsep
 feature/f362_dfa_size_limit
+feature/f411_single_threaded_search_stats
+feature/f411_parallel_search_stats
+feature/f411_single_threaded_quiet_search_stats
+feature/f411_parallel_quiet_search_stats
 feature/f419_zero_as_shortcut_for_null
 feature/f948_exit_code_match
 feature/f948_exit_code_no_match

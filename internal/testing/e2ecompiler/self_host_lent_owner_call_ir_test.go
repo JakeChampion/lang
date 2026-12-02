@@ -9,7 +9,7 @@ import (
 const lentOwnerCallSrc = `struct TU { reason: string }
 struct TI { w: i32 }
 struct TM { key: Ty, value: Ty }
-type Ty = TU | TI | TM;
+enum Ty { TU(TU), TI(TI), TM(TM) }
 struct Boxed { inner: Ty, tag: string }
 
 function is_unknown(t: Ty): boolean {
@@ -28,17 +28,17 @@ function width(t: Ty): i32 {
 }
 
 function make(k: i32, v: i32): Ty {
-  if (k < 0) { return TM { key: TU { reason: "key" }, value: TI { w: v } }; }
-  return TM { key: TI { w: k }, value: TI { w: v } };
+  if (k < 0) { return TM(TM { key: TU(TU { reason: "key" }), value: TI(TI { w: v }) }); }
+  return TM(TM { key: TI(TI { w: k }), value: TI(TI { w: v }) });
 }
 
 function columns(done: boolean, mt: TM, recv: Ty): Ty {
   if (done) { return recv; }
   let ik: Ty = mt.key;
   let iv: Ty = mt.value;
-  if (is_unknown(ik)) { ik = TI { w: 8 }; }
-  if (is_unknown(iv)) { iv = TI { w: 16 }; }
-  return TM { key: ik, value: iv };
+  if (is_unknown(ik)) { ik = TI(TI { w: 8 }); }
+  if (is_unknown(iv)) { iv = TI(TI { w: 16 }); }
+  return TM(TM { key: ik, value: iv });
 }
 
 function typed(done: boolean, k: i32, v: i32): Ty {
@@ -47,28 +47,28 @@ function typed(done: boolean, k: i32, v: i32): Ty {
     TM(mt) => { return columns(done, mt, recv); },
     _ => {}
   }
-  return TU { reason: "not a map" };
+  return TU(TU { reason: "not a map" });
 }
 
 function relabel(done: boolean, inner: Ty, b: Boxed): Boxed {
   if (done) { return b; }
-  let fresh: Ty = TM { key: TI { w: 1 }, value: TU { reason: "zz" } };
-  return Boxed { inner: TI { w: width(inner) + width(fresh) }, tag: "relabelled" };
+  let fresh: Ty = TM(TM { key: TI(TI { w: 1 }), value: TU(TU { reason: "zz" }) });
+  return Boxed { inner: TI(TI { w: width(inner) + width(fresh) }), tag: "relabelled" };
 }
 
 function boxed(done: boolean, w: i32): Boxed {
-  let b: Boxed = Boxed { inner: TM { key: TI { w: w }, value: TU { reason: "abc" } }, tag: "fresh" };
+  let b: Boxed = Boxed { inner: TM(TM { key: TI(TI { w: w }), value: TU(TU { reason: "abc" }) }), tag: "fresh" };
   return relabel(done, b.inner, b);
 }
 
 function main(): i32 {
   let a: Ty = typed(false, 0 - 1, 32);
-  let churn: Ty[] = [TU { reason: "abcdefgh" }, TU { reason: "ijklmnop" }, TI { w: 1 }];
+  let churn: Ty[] = [TU(TU { reason: "abcdefgh" }), TU(TU { reason: "ijklmnop" }), TI(TI { w: 1 })];
   if (churn.len() != 3) { return 9; }
   if (width(a) != 832) { return 1; }
   if (width(typed(true, 4, 5)) != 405) { return 2; }
   let r: Boxed = boxed(false, 7);
-  let churn2: Boxed[] = [Boxed { inner: TI { w: 2 }, tag: "x" }];
+  let churn2: Boxed[] = [Boxed { inner: TI(TI { w: 2 }), tag: "x" }];
   if (churn2.len() != 1) { return 9; }
   if (width(r.inner) != 805 || r.tag.len() != 10) { return 3; }
   if (boxed(true, 7).tag != "fresh") { return 4; }

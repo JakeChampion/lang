@@ -3,8 +3,10 @@
 This module stabilizes normalized line spectral frequencies and reconstructs the SILK prediction filters.
 It retains the reference fixed-point arithmetic and bandwidth expansion order.
 Narrowband and mediumband use ten coefficients. Wideband uses sixteen coefficients.
+`to_nlsf` is for the encoder. It gives the NLSFs of a prediction filter with coefficients in Q16, as libopus does.
 
 The implementation derives from [Pion Opus](https://github.com/pion/opus/tree/e7b8aa55508cfd30a968dbc695d4272a8e04f2f2) and RFC 6716.
+`to_nlsf` derives from `A2NLSF.c` and `bwexpander_32.c` of libopus `22244de5`.
 Copyright 2026 The Pion community. Copyright 2006–2011 Skype Limited.
 The source uses the MIT and BSD-3-Clause licenses in `licenses/opus/`.
 
@@ -259,5 +261,163 @@ pub function to_lpc(normalized: [i32], wideband: boolean): Result[i32[], pcm.Aud
     result = quantize(coefficients);
   }
   return Ok(result);
+}
+
+// The steps of interval halving before the interpolation of a root.
+const ROOT_HALVINGS: i32 = 3;
+
+// The bandwidth expansions before the search gives a flat spectrum.
+const ROOT_EXPANSIONS: i32 = 16;
+
+// Two times the cosine of point `k` of the NLSF grid, in Q12.
+function grid_cosine(k: i32): i32 {
+  return tables.Q12_COSINE_TABLE_FOR_LSF_CONVERION[k] * 2;
+}
+
+// Changes a polynomial in cos(n f) to a polynomial in cos(f) to the power n.
+function cosine_powers(own p: i32[], half: i32): i32[] {
+  for k in 2..half + 1 {
+    let n = half;
+    while (n > k) {
+      p = p.with(n - 2, p[n - 2] - p[n]);
+      n -= 1;
+    }
+    p = p.with(k - 2, p[k - 2] - (p[k] << 1));
+  }
+  return p;
+}
+
+// The value in Q16 of the polynomial `p` at the cosine `x` in Q12.
+function evaluate(p: [i32], x: i32): i32 {
+  let n = p.len() - 1;
+  let y = p[n];
+  let x_q16 = x << 4;
+  while (n > 0) {
+    n -= 1;
+    y = (p[n] as i64 + (y as i64 * (x_q16 as i64) >> 16)) as i32;
+  }
+  return y;
+}
+
+// The even and the odd polynomial of the filter, without the root at
+// z = -1 of the even one and the root at z = 1 of the odd one.
+function polynomials(a: [i32]): (i32[], i32[]) {
+  let half = a.len() / 2;
+  let p = zeros(half + 1).with(half, 65536);
+  let q = zeros(half + 1).with(half, 65536);
+  for k in 0..half {
+    p = p.with(k, -a[half - k - 1] - a[half + k]);
+    q = q.with(k, -a[half - k - 1] + a[half + k]);
+  }
+  let k = half;
+  while (k > 0) {
+    p = p.with(k - 1, p[k - 1] - p[k]);
+    q = q.with(k - 1, q[k - 1] + q[k]);
+    k -= 1;
+  }
+  return (cosine_powers(p, half), cosine_powers(q, half));
+}
+
+// Root `root` is a root of the even polynomial when it is even.
+function evaluate_for(p: [i32], q: [i32], root: i32, x: i32): i32 {
+  if ((root & 1) == 0) {
+    return evaluate(p, x);
+  }
+  return evaluate(q, x);
+}
+
+// Interpolates the root between the grid points `k - 1` and `k`, where the
+// polynomial of `root` changes sign. Gives the NLSF in Q15.
+function root_between(p: [i32], q: [i32], root: i32, k: i32, own xlo: i32, own ylo: i32, own xhi: i32, own yhi: i32): i32 {
+  let fraction = -256;
+  for m in 0..ROOT_HALVINGS {
+    let xmid = (xlo + xhi >> 1) + (xlo + xhi & 1);
+    let ymid = evaluate_for(p, q, root, xmid);
+    if (ylo <= 0 && ymid >= 0 || ylo >= 0 && ymid <= 0) {
+      xhi = xmid;
+      yhi = ymid;
+    } else {
+      xlo = xmid;
+      ylo = ymid;
+      fraction += 128 >> m;
+    }
+  }
+  if (math.abs32(ylo) < 65536) {
+    let den = ylo - yhi;
+    if (den != 0) {
+      fraction += ((ylo << 8 - ROOT_HALVINGS) + (den >> 1)) / den;
+    }
+  } else {
+    fraction += ylo / (ylo - yhi >> 8 - ROOT_HALVINGS);
+  }
+  let value = (k << 8) + fraction;
+  return if (value < 32767) { value } else { 32767 };
+}
+
+// Finds the roots of the two polynomials on the NLSF grid. Gives None when
+// the grid ends before the search finds each root.
+// fern-lint: allow cyclomatic-complexity
+function find_roots(p: [i32], q: [i32], order: i32): Option[i32[]] {
+  let output = zeros(order);
+  let root = 0;
+  let xlo = grid_cosine(0);
+  let ylo = evaluate(p, xlo);
+  if (ylo < 0) {
+    root = 1;
+    ylo = evaluate(q, xlo);
+  }
+  let k = 1;
+  let threshold = 0;
+  while (true) {
+    let xhi = grid_cosine(k);
+    let yhi = evaluate_for(p, q, root, xhi);
+    if (ylo <= 0 && yhi >= threshold || ylo >= 0 && yhi <= -threshold) {
+      threshold = if (yhi == 0) { 1 } else { 0 };
+      output = output.with(root, root_between(p, q, root, k, xlo, ylo, xhi, yhi));
+      root += 1;
+      if (root >= order) {
+        return Some(output);
+      }
+      xlo = grid_cosine(k - 1);
+      ylo = 1 - (root & 2) << 12;
+    } else {
+      k += 1;
+      xlo = xhi;
+      ylo = yhi;
+      threshold = 0;
+      if (k > 128) {
+        return None;
+      }
+    }
+  }
+}
+
+// Gives the NLSFs in Q15 of the prediction filter `coefficients` in Q16, as
+// `silk_A2NLSF` of libopus does. When the search does not find each root, it
+// expands the bandwidth of the filter and searches again.
+pub function to_nlsf(coefficients: [i32], wideband: boolean): Result[i32[], pcm.AudioError] {
+  let order = if (wideband) { 16 } else { 10 };
+  if (coefficients.len() != order) {
+    return Err(pcm.Header);
+  }
+  let a: i32[] = [];
+  for value in coefficients {
+    a = a.append(value);
+  }
+  for expansion in 0..ROOT_EXPANSIONS + 1 {
+    if (expansion > 0) {
+      a = math.expand_lpc(a, 65536 - (1 << expansion));
+    }
+    let (p, q) = polynomials(a);
+    if let Some(normalized) = find_roots(p, q, order) {
+      return Ok(normalized);
+    }
+  }
+  let step = 32768 / (order + 1);
+  let flat: i32[] = [];
+  for k in 0..order {
+    flat = flat.append(step * (k + 1));
+  }
+  return Ok(flat);
 }
 ```

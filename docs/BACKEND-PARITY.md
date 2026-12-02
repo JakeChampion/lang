@@ -614,15 +614,16 @@ The sampler installs a signal handler and an interval timer, and writes its
 report through raw syscalls at exit, so it needs a native executable with a
 host. Android, wasm and `-shared` builds refuse it with exit 2.
 
-### Binary hardening (`-harden`) is the Linux and Android executables and shared objects
+### Binary hardening (`-harden`) is the Linux and Android executables and shared objects, and wasm
 
 On arm64-linux and arm64-android `-harden` adds BTI landing pads, the GNU
 property note that enforces them, and return-address signing. On all four
 targets it adds a stack canary in every framed function and a check on every
 indirect call (`docs/security/CFI.md`). On x86-64 it also asks the kernel
 for the shadow stack and continues without one where the kernel refuses
-(`docs/security/SHADOW-STACK.md`). Every other target refuses the flag with
-exit 2. What is left (x86-64 CET, the runtime's hand-written frames) is
+(`docs/security/SHADOW-STACK.md`). On wasm32-wasi and wasm32-wasi-http it
+writes zero to each released block. Every other target refuses the flag
+with exit 2. What is left (x86-64 CET, the runtime's hand-written frames) is
 listed in `docs/HARDENING.md`.
 
 ### Build profiles (`-profile`) follow their flags

@@ -1,9 +1,11 @@
 package checker
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -52,4 +54,8 @@ func TestCollectionMutatorsMatchCompiler(t *testing.T) {
 			t.Errorf("%s: is_collection_mutator names it, the Go checker does not give E055", method)
 		}
 	}
+}
+
+func sortedNames(m map[string]bool) []string {
+	return slices.Sorted(maps.Keys(m))
 }

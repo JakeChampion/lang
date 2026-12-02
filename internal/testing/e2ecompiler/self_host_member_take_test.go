@@ -7,28 +7,28 @@ import (
 	"testing"
 )
 
-// Each step takes a struct-union value out of an array slot and grows an
-// array field of its member, 20,000 times. A grown array that nothing else
-// holds must grow in place, so every count printed must be 0 (#13415):
+// Each step takes an enum value out of an array slot and grows an array
+// field of the struct in its variant, 20,000 times. A grown array that
+// nothing else holds must grow in place, so every count printed must be 0 (#13415):
 //   - call: the member is handed to a callee that rebuilds it.
 //   - spliced: the same callee, small enough to be spliced into the caller.
 //   - method: the slot is emptied by a method the record is handed to.
 const memberTakeProg = `struct VI { v: i32 }
 struct VA { items: V[], tag: string }
-type V = VI | VA;
+enum V { VI(VI), VA(VA) }
 struct Env { names: string[], values: V[] }
 
 @noinline
 function grow(av: VA, x: V): V {
-  return VA { ...av, items: av.items.append(x) };
+  return VA(VA { ...av, items: av.items.append(x) });
 }
 
 function grow_or_reset(av: VA, x: V): V {
   if (av.tag.len() > 0) {
     let none: V[] = [];
-    return VA { ...av, items: none.append(x) };
+    return VA(VA { ...av, items: none.append(x) });
   }
-  return VA { ...av, items: av.items.append(x) };
+  return VA(VA { ...av, items: av.items.append(x) });
 }
 
 @noinline
@@ -46,9 +46,9 @@ function (e: Env) update(name: string, v: V): Env {
 @noinline
 function step_call(env: Env, i: i32): Env {
   let taken: V = env.values[1];
-  let emptied: Env = Env { ...env, values: env.values.with(1, VI { v: 0 }) };
+  let emptied: Env = Env { ...env, values: env.values.with(1, VI(VI { v: 0 })) };
   if let VA(cur) = taken {
-    return Env { ...emptied, values: emptied.values.with(1, grow(cur, VI { v: i })) };
+    return Env { ...emptied, values: emptied.values.with(1, grow(cur, VI(VI { v: i }))) };
   }
   return emptied;
 }
@@ -56,9 +56,9 @@ function step_call(env: Env, i: i32): Env {
 @noinline
 function step_spliced(env: Env, i: i32): Env {
   let taken: V = env.values[1];
-  let emptied: Env = Env { ...env, values: env.values.with(1, VI { v: 0 }) };
+  let emptied: Env = Env { ...env, values: env.values.with(1, VI(VI { v: 0 })) };
   if let VA(cur) = taken {
-    return Env { ...emptied, values: emptied.values.with(1, grow_or_reset(cur, VI { v: i })) };
+    return Env { ...emptied, values: emptied.values.with(1, grow_or_reset(cur, VI(VI { v: i }))) };
   }
   return emptied;
 }
@@ -66,16 +66,16 @@ function step_spliced(env: Env, i: i32): Env {
 @noinline
 function step_method(env: Env, i: i32): Env {
   let taken: V = env.values[1];
-  let emptied: Env = env.update("xs", VI { v: 0 });
+  let emptied: Env = env.update("xs", VI(VI { v: 0 }));
   if let VA(cur) = taken {
-    return Env { ...emptied, values: emptied.values.with(1, VA { ...cur, items: cur.items.append(VI { v: i }) }) };
+    return Env { ...emptied, values: emptied.values.with(1, VA(VA { ...cur, items: cur.items.append(VI(VI { v: i })) })) };
   }
   return emptied;
 }
 
 function fresh(): Env {
   let none: V[] = [];
-  return Env { names: ["i", "xs"], values: [VI { v: 0 }, VA { items: none, tag: "" }] };
+  return Env { names: ["i", "xs"], values: [VI(VI { v: 0 }), VA(VA { items: none, tag: "" })] };
 }
 
 function check(env: Env): boolean {

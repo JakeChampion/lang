@@ -191,7 +191,7 @@ import "./sourcepos"; import "./ssaunits"; import "./ssa";
 import "./typeinfo"; import "./semrecords"; import "./parser"; import "./lexer"; import "./irtables";
 import "./ir"; import "./util"; import "./ssadeps";
 import "./ircore"; import "./asmcore"; import "./asm_ir"; import "./asm_arm64_ir"; import "./wasm_ir"; import "./irverifyrc"; import "./rcsigs"; import "./physicalbody";
-import "./semlower";
+import "./semlower"; import "./ast";
 ` + source
 }
 
@@ -246,7 +246,7 @@ function masks(r: irtables.LowerResult): string {
 function binary_masks(op: string, t: typeinfo.Type, result: typeinfo.Type): string {
     let g = ssa.SFunc { name: "bin", nparams: 2, nvals: 3, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
-            ssa.SInst { op: 0, ir_kind: 0, kind_tag: 9, result: 2, args: [0, 1], imm: 0, str: op, counted: false }], term: ret(2) }] };
+            ssa.semantic_binary(2, [0, 1], 0, ast.binary_code(op))], term: ret(2) }] };
     let f = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], graph: g, values: [t, t, result], params: [t, t], result: result,
         records: semrecords.no_records(), enums: [], calls: [] };
     let p = ssaunits.plan(f, [1, 1], ssaunits.no_view());
@@ -256,7 +256,7 @@ function binary_masks(op: string, t: typeinfo.Type, result: typeinfo.Type): stri
 function wide_binary(t: typeinfo.Type, result: typeinfo.Type, op: string): ssasem.Func {
     let g = ssa.SFunc { name: "wbin", nparams: 2, nvals: 3, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
-            ssa.SInst { op: 0, ir_kind: 0, kind_tag: 9, result: 2, args: [0, 1], imm: 0, str: op, counted: false }], term: ret(2) }] };
+            ssa.semantic_binary(2, [0, 1], 0, ast.binary_code(op))], term: ret(2) }] };
     return ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], graph: g, values: [t, t, result], params: [t, t], result: result,
         records: semrecords.no_records(), enums: [], calls: [] };
 }
@@ -1345,7 +1345,7 @@ function token_func(split: boolean): ssasem.Func {
     let p0 = inst(6, 0, [], 0);
     let mk1 = inst(ssasem.record_new(), 1, [0], 0);
     let get = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: 2, args: [1], imm: 0, str: "a", counted: false };
-    let add = ssa.SInst { op: 0, ir_kind: 0, kind_tag: 9, result: 3, args: [2, 0], imm: 0, str: "+", counted: false };
+    let add = ssa.semantic_binary(3, [2, 0], 0, ast.OP_ADD);
     let mk4 = inst(ssasem.record_new(), 4, [3], 0);
     let mk5 = inst(ssasem.record_new(), 5, [3], 0);
     let blocks: ssa.SBlock[] = [ssa.SBlock { id: 7, preds: [], insts: [p0, mk1, get, add, mk4, mk5], term: ret(5) }];

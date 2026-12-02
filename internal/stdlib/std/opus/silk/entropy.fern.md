@@ -11,9 +11,10 @@ A frame has two forms. `Indices` holds the coded symbols of the frame.
 
 `encode` writes the symbols. It makes the same choices as libopus for the rate level, the pulse shifts and the pitch lag.
 An inactive frame has the signal type 1. A voiced frame has the type 3, and each other frame has the type 2.
+`quantize_gains` gives the gain indices of the subframe gains, as libopus does. It also gives the gains that the decoder computes from them.
 
 The decoder derives from [Pion Opus](https://github.com/pion/opus/tree/e7b8aa55508cfd30a968dbc695d4272a8e04f2f2) and RFC 6716.
-The encoder derives from `encode_indices.c` and `encode_pulses.c` of libopus `22244de5`.
+The encoder derives from `encode_indices.c`, `encode_pulses.c` and `gain_quant.c` of libopus `22244de5`.
 Copyright 2026 The Pion community. Copyright 2006–2011 Skype Limited.
 The source uses the MIT and BSD-3-Clause licenses in `licenses/opus/`.
 
@@ -93,6 +94,20 @@ const MAX_PULSES: i32[] = [8, 10, 12, 16];
 
 const RATE_LEVELS: i32 = 9;
 
+// The gain quantizer of libopus: 64 levels from 2 dB to 88 dB above 1 in
+// Q16, in steps of 128/6 log units in Q7.
+const GAIN_LEVELS: i32 = 64;
+
+const GAIN_OFFSET: i32 = 2090;
+
+const GAIN_SCALE_Q16: i32 = 2251;
+
+const GAIN_INV_SCALE_Q16: i32 = 1907825;
+
+const MIN_DELTA_GAIN: i32 = -4;
+
+const MAX_DELTA_GAIN: i32 = 36;
+
 const PULSE_ESCAPE: i32 = 17;
 
 const MAX_SHIFTS: i32 = 10;
@@ -150,13 +165,49 @@ function gains(indices: [i32], absolute: boolean, decoded: boolean, own previous
       let b = previous + delta - 4;
       previous = math.clamp(0, if (a > b) { a } else { b }, 63);
     }
-    let log = (0x1D1C71 * previous >> 16) + 2090;
-    let exponent = 1 << (log >> 7);
-    let fraction = log & 127;
-    let value = exponent + ((-174 * fraction * (128 - fraction) >> 16) + fraction) * (exponent >> 7);
-    output = output.append(value);
+    output = output.append(gain_q16(previous));
   }
   return (previous, output);
+}
+
+// The gain in Q16 of a gain index from 0 to 63.
+function gain_q16(index: i32): i32 {
+  let log = math.smulwb(GAIN_INV_SCALE_Q16, index) + GAIN_OFFSET;
+  let exponent = 1 << (log >> 7);
+  let fraction = log & 127;
+  return exponent + math.smlawb(fraction, fraction * (128 - fraction), -174) * (exponent >> 7);
+}
+
+// Gives the gain indices of `gains_q16` in the form that `Indices.gains`
+// holds, as `silk_gains_quant` of libopus does. `previous` is the last gain
+// index of the channel. It also gives the last index and the gains that the
+// decoder computes from the indices.
+pub function quantize_gains(gains_q16: [i32], absolute: boolean, own previous: i32): (i32, i32[], i32[]) {
+  let indices: i32[] = [];
+  let output: i32[] = [];
+  for i in 0..gains_q16.len() {
+    let index = math.smulwb(GAIN_SCALE_Q16, math.lin2log(gains_q16[i]) - GAIN_OFFSET);
+    if (index < previous) {
+      index += 1;
+    }
+    index = math.clamp(0, index, GAIN_LEVELS - 1);
+    if (i == 0 && absolute) {
+      index = math.clamp(previous + MIN_DELTA_GAIN, index, GAIN_LEVELS - 1);
+      previous = index;
+    } else {
+      index -= previous;
+      let threshold = 2 * MAX_DELTA_GAIN - GAIN_LEVELS + previous;
+      if (index > threshold) {
+        index = threshold + (index - threshold + 1 >> 1);
+      }
+      index = math.clamp(MIN_DELTA_GAIN, index, MAX_DELTA_GAIN);
+      previous = if (index > threshold) { math.clamp(0, previous + 2 * index - threshold, GAIN_LEVELS - 1) } else { previous + index };
+      index -= MIN_DELTA_GAIN;
+    }
+    indices = indices.append(index);
+    output = output.append(gain_q16(previous));
+  }
+  return (previous, indices, output);
 }
 
 function lsf_first(own decoder: range.Decoder, wide: boolean, voiced: boolean): (range.Decoder, i32) {

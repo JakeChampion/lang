@@ -54,10 +54,10 @@ function main(): i32 { let a: A = A.W(2); let b: B = B.W(4.5); let r: i32 = a_of
 function a_of(a: A): i32 { match (a) { A.W(n) => { return n; }, _ => { return 0; } } }`},
 	{"single-enum-control", `enum S2 { W(f64), Q }
 function main(): i32 { let b: S2 = S2.W(4.5); match (b) { S2.W(n) => { if (n == 4.5) { return 7; } return 2; }, _ => { return 1; } } }`},
-	{"union-member-control", `struct Num { value: i32 }
+	{"struct-variant-control", `struct Num { value: i32 }
 struct Word { n: i32 }
-type Tok = Num | Word;
-function main(): i32 { let t: Tok = Num { value: 6 }; match (t) { Num(x) => { return x.value; }, Word(w) => { return w.n; } } }`},
+enum Tok { Num(Num), Word(Word) }
+function main(): i32 { let t: Tok = Num(Num { value: 6 }); match (t) { Num(x) => { return x.value; }, Word(w) => { return w.n; } } }`},
 }
 
 func TestSelfHostSharedVariantPayloadIRX86_64(t *testing.T) {

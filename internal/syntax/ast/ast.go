@@ -965,19 +965,6 @@ func structuralKeyElement(t Type) bool {
 	return StructuralMapKey(t)
 }
 
-func IsPointerType(t Type) bool {
-	switch t.(type) {
-	case StringType, StrType, ArrayType, SliceType, TupleType,
-		StructType, EnumType:
-		return true
-	case *FuncType:
-		return true
-	case DynTraitType:
-		return true
-	}
-	return false
-}
-
 // ReceiverNamespace names the namespace that holds t's methods and impls:
 // Array, slice, tupleN for an N-element tuple, or the ReceiverTypeName.
 func ReceiverNamespace(t Type) (string, bool) {

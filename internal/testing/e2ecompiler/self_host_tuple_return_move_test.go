@@ -12,7 +12,7 @@ import (
 const tupleReturnMoveProg = `struct Par { toks: i32[], pos: i32 }
 struct SA { v: i32 }
 struct SB { name: string }
-type St = SA | SB;
+enum St { SA(SA), SB(SB) }
 
 function (p: Par) advance(): Par {
     return Par { toks: p.toks, pos: p.pos + 1 };
@@ -22,7 +22,7 @@ function (p: Par) advance(): Par {
     let body: St[] = [];
     let p: Par = p0;
     while (p.pos < 3) {
-        let st: St = SA { v: p.pos };
+        let st: St = SA(SA { v: p.pos });
         body = body.append(st);
         p = p.advance();
     }

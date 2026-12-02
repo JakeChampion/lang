@@ -54,7 +54,7 @@ The cases themselves are run by `TestFernFixtures` like any other, so
 "pinned" means the behaviour is checked on every backend the case opts
 into, not merely that a file exists.
 
-**187 of 190** claims are pinned by a conformance case. The remaining
+**192 of 195** claims are pinned by a conformance case. The remaining
 **three are freedoms** — see below. There are no gaps left.
 
 ## Freedoms are not gaps
@@ -262,6 +262,11 @@ of them.
 | `RH-54` | `docs/security/HANDLE-AUDIT.md` | A loan that only an assignment gives counts on the paths that pass the assignment, so a use on another path after the close is accepted | `record_holder_assigned_on_a_returning_branch` |
 | `RH-55` | `docs/security/HANDLE-AUDIT.md` | A loop variable borrows from the array that the loop reads, so a local that the body gives it, used after the close of the handle, is refused (`E050`) | `diag_e050_handle_kept_through_loop_variable` |
 | `RH-56` | `docs/security/HANDLE-AUDIT.md` | A local that a loop variable gives a handle is usable before the close, and a loop variable of plain data lends nothing | `loop_variable_lends_only_while_its_holder_is_used` |
+| `RH-57` | `docs/security/HANDLE-AUDIT.md` | Each name of a destructured let borrows from the field or element of its initializer that it binds, so a handle name used after the close of that handle is refused (`E050`) | `diag_e050_handle_kept_through_destructured_let` |
+| `RH-58` | `docs/security/HANDLE-AUDIT.md` | The payload that `?` gives keeps each loan of its Result, so a use of the payload after the close is refused (`E050`) | `diag_e050_handle_kept_through_try` |
+| `RH-59` | `docs/security/HANDLE-AUDIT.md` | The handle that a closure returns borrows from each capture of the closure, so a use of it after the close of a capture is refused (`E050`) | `diag_e050_handle_returned_by_closure` |
+| `RH-60` | `docs/security/HANDLE-AUDIT.md` | A destructured name, the payload of `?` and the result of a closure are usable before the close, and a destructured name that binds plain data or another handle is usable after it | `handle_holders_used_before_the_close` |
+| `RH-61` | `docs/security/HANDLE-AUDIT.md` | A destructured name borrows what its part borrows, not the whole record, so a record built from some names is usable after another name is consumed | `destructured_parts_move_with_their_owner` |
 
 | `OR-01` | `docs/OWNED-RESULTS.md` | A checked owned result remains available through generic callbacks, function-valued fields, and nested fields of named locals. `checked_owned_nested_results` covers scalar copies before a field transfer | `checked_owned_results` |
 | `OR-02` | `docs/OWNED-RESULTS.md` | An owned generic result cannot transfer a borrowed parameter without a copy contract (`E051`) | `diag_e051_checked_result_borrows` |

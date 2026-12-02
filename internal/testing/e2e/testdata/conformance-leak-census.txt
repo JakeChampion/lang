@@ -351,6 +351,7 @@ destructure_repeated_discards                        0
 destructure_repeated_discards_in_param               0
 destructure_tuple_and_struct_forms                   0
 destructured_binding_match_on_its_method             0
+destructured_parts_move_with_their_owner             0
 digit_separators_and_usize_suffix                    0
 display_user_type_print                              0
 div_modulo                                           0
@@ -514,6 +515,7 @@ handle_field_closes_from_local                       0
 handle_foreach_destructured_field_own                0
 handle_foreach_field_local_own                       0
 handle_holder_reassigned_after_close                 0
+handle_holders_used_before_the_close                 0
 handle_lent_only_to_a_result_of_its_kind             0
 handle_let_literal_in_returning_arm                  0
 handle_literal_in_arm_of_nested_returns              0

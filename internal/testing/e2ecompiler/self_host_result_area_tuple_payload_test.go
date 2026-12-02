@@ -14,6 +14,8 @@ import (
 // and a zero that fills a join of the `?` operator holds no box. The program
 // covers a callee with no loop, a callee whose record a loop carries, a
 // payload with a string element, and a caller that gives the payload on.
+// An Option of a scalar in the payload goes as its flag and its payload, so
+// the callee makes no box of it in each call.
 func TestSelfHostResultAreaTuplePayload(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
@@ -24,7 +26,7 @@ func TestSelfHostResultAreaTuplePayload(t *testing.T) {
 			}
 			stderr, code := cli.exitOfFile(t, src, target, nil, "FERN_LEAKCHECK=1", "FERN_STRICT_IR=1")
 			if code != 0 {
-				t.Errorf("exit %d, want 0 (1: wrong original value, 2: boxed result, 3–4: forwarded result, 5–7: recursive result)\n%s", code, stderr)
+				t.Errorf("exit %d, want 0 (1: wrong original value, 2: boxed result, 3–4: forwarded result, 5–7: recursive result, 8: boxed Option, 9: wrong Option result)\n%s", code, stderr)
 			}
 			if !strings.Contains(stderr, "live_bytes=0") {
 				t.Errorf("%q, want every block freed", stderr)
@@ -82,6 +84,19 @@ function advance(input: [u8], p: Pt, n: i32): Result[Pt, Fault] {
     Err(Short()) => Ok((Pt { at: input.len(), bit: 0 }, None)),
     Err(Bad()) => Err(Bad),
   };
+}
+
+@noinline function total(input: [u8], p: Pt): Result[i32, Fault] {
+  let t = 0;
+  while (true) {
+    let (next, v) = relay(input, p)?;
+    p = next;
+    match (v) {
+      Some(x) => { t += x; },
+      None => { return Ok(t); },
+    }
+  }
+  return Ok(t);
 }
 
 @noinline function read(input: [u8], p: Pt, n: i32): Result[(Pt, i32), Fault] {
@@ -153,13 +168,14 @@ function main(): i32 {
     n += 1;
   }
   p = Pt { at: 0, bit: 0 };
+  let a1 = bench.alloc_count();
   while (p.at < input.len()) {
     match (relay(input, p)) {
       Ok((next, Some(v))) => {
         p = next;
         t += (v + p.at) as i64;
       },
-      Ok((next, None)) => {
+      Ok((next, None())) => {
         p = next;
         t += 1i64;
       },
@@ -168,12 +184,19 @@ function main(): i32 {
       },
     }
   }
-  print(t.to_string() + " " + made.to_string());
-  if (t != 1685650i64) {
+  let Ok(all) = total(input, Pt { at: 0, bit: 0 }) else { return 9; };
+  t += all as i64;
+  let options = bench.alloc_count() - a1;
+  print(t.to_string() + " " + made.to_string() + " " + options.to_string());
+  if (t != 1747406i64) {
     return 1;
   }
   if (made != 0i64) {
     return 2;
+  }
+  // The loop of total carries a Pt, which can take one box (#18362).
+  if (options > 1i64) {
+    return 8;
   }
   return 0;
 }
