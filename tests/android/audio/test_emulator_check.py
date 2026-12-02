@@ -94,6 +94,13 @@ class TimestampDiagnostics(unittest.TestCase):
                     self.assertEqual(any(p.search(line) for p in audio.LINES),
                                      value in ("0", "4294967296", "unavailable"))
 
+    def test_device_ids(self):
+        for name in ("capture", "playback", "music", "music after flush", "buffered"):
+            for value in ("42", "unavailable", "0", "-1", "42 stale"):
+                with self.subTest(name=name, value=value):
+                    line = f"audiotest: {name} device id {value}"
+                    self.assertEqual(any(p.search(line) for p in audio.LINES), value in ("42", "unavailable"))
+
     def test_stream_format(self):
         for stream, channels in (("capture", 1), ("playback", 1), ("music", 2), ("buffered", 2)):
             prefix = f"audiotest: {stream} stream format "
