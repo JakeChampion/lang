@@ -103,9 +103,9 @@ x86_64/struct_drop.text	2800
 x86_64/struct_drop.ir	172700244
 x86_64/tokenize.text	1346
 x86_64/tokenize.ir	30310112
-x86_64/utf8_ingest_unchecked.text	9383
-x86_64/utf8_ingest_unchecked.ir	1553262
-x86_64/utf8_ingest_validated.text	10172
+x86_64/utf8_ingest_unchecked.text	9757
+x86_64/utf8_ingest_unchecked.ir	1582262
+x86_64/utf8_ingest_validated.text	10536
 x86_64/utf8_ingest_validated.ir	3045686
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
 # Perf workflow's own perf-aarch64 job, because no aarch64 host is available to
@@ -143,7 +143,7 @@ aarch64/deflate_encode.text	7882
 aarch64/enum_match.text	1332
 aarch64/enum_match.ir	11250110
 aarch64/http_hello.text	20207
-aarch64/http_hello.ir	22728522
+aarch64/http_hello.ir	23000520
 aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
 aarch64/map_int.text	8440
@@ -182,9 +182,9 @@ aarch64/struct_drop.text	3088
 aarch64/struct_drop.ir	187140300
 aarch64/tokenize.text	1582
 aarch64/tokenize.ir	31310125
-aarch64/utf8_ingest_unchecked.text	9579
-aarch64/utf8_ingest_unchecked.ir	1626073
-aarch64/utf8_ingest_validated.text	10397
+aarch64/utf8_ingest_unchecked.text	10032
+aarch64/utf8_ingest_unchecked.ir	1656273
+aarch64/utf8_ingest_validated.text	10850
 aarch64/utf8_ingest_validated.ir	3605897
 x86_64/perceus_cfold.text	2344
 x86_64/perceus_cfold.ir	35195331
@@ -258,7 +258,7 @@ aarch64/map_probe_chain.dr	37272767
 aarch64/map_string.dr	9933145	2
 aarch64/ordmap_insert.dr	18880357
 aarch64/perceus_cfold.dr	10672483
-aarch64/perceus_deriv.dr	14244116
+aarch64/perceus_deriv.dr	14412116
 aarch64/perceus_nqueens.dr	8982606
 aarch64/perceus_rbtree.dr	6196606
 aarch64/perceus_rbtree_ck.dr	7236963
@@ -304,7 +304,7 @@ x86_64/map_probe_chain.dr	40997017
 x86_64/map_string.dr	10619587 2
 x86_64/ordmap_insert.dr	17455427
 x86_64/perceus_cfold.dr	9597285
-x86_64/perceus_deriv.dr	14568118
+x86_64/perceus_deriv.dr	14736118
 x86_64/perceus_nqueens.dr	9744208
 x86_64/perceus_rbtree.dr	5775805
 x86_64/perceus_rbtree_ck.dr	7784323
@@ -327,8 +327,8 @@ x86_64/utf8_ingest_validated.dr	690573
 x86_64/utf8_validate.dr	31776244
 x86_64/video_qtrle.dr	241205955
 aarch64/draw_blend.text	2050
-aarch64/draw_blend.ir	83794380
-aarch64/draw_blend.dr	7716920
+aarch64/draw_blend.ir	80908591
+aarch64/draw_blend.dr	7979362
 x86_64/draw_blend.text	1879
 x86_64/draw_blend.ir	87636748
 x86_64/draw_blend.dr	9094257
@@ -342,20 +342,20 @@ x86_64/draw_rgba.text	2399
 x86_64/draw_rgba.ir	124372241
 x86_64/draw_rgba.dr	11668870
 x86_64/jpeg_decode.text	17201
-x86_64/jpeg_decode.ir	294665156
+x86_64/jpeg_decode.ir	291246135
 x86_64/jpeg_decode.dr	55335455
 aarch64/draw_fill.text	1979
-aarch64/draw_fill.ir	67582875
-aarch64/draw_fill.dr	3867749
+aarch64/draw_fill.ir	66172825
+aarch64/draw_fill.dr	4032493
 aarch64/draw_mask.text	2480
-aarch64/draw_mask.ir	109431225
-aarch64/draw_mask.dr	4560645
+aarch64/draw_mask.ir	107873656
+aarch64/draw_mask.dr	4708685
 aarch64/draw_rgba.text	2507
-aarch64/draw_rgba.ir	104645668
-aarch64/draw_rgba.dr	6703029
+aarch64/draw_rgba.ir	103235875
+aarch64/draw_rgba.dr	6867517
 aarch64/jpeg_decode.text	17545
 aarch64/jpeg_decode.ir	277981954
-aarch64/jpeg_decode.dr	36039933
+aarch64/jpeg_decode.dr	35382314
 aarch64/draw_image.text	1988
 aarch64/draw_image.ir	13197442
 aarch64/draw_image.dr	2219913
@@ -372,5 +372,5 @@ x86_64/draw_shapes.text	3373
 x86_64/draw_shapes.ir	91768435
 x86_64/draw_shapes.dr	8658643
 aarch64/draw_shapes.text	3225
-aarch64/draw_shapes.ir	71232538
-aarch64/draw_shapes.dr	10722457
+aarch64/draw_shapes.ir	67478974
+aarch64/draw_shapes.dr	8734213
