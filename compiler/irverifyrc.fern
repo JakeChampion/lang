@@ -339,6 +339,12 @@ function match_if_forwards(ops: ir.Op[], if_at: i32): IfSpan {
   return IfSpan { ok: false, if_at: 0, else_at: -1, end_at: -1 };
 }
 
+// A reuse call whose token is the literal 0 allocates and claims no box.
+function null_token(ops: ir.Op[], call: i32): boolean {
+  return call >= 2 && ops[call - 1].kind_tag == ir.K_CONST_I32
+    && ops[call - 2].kind_tag == ir.K_CONST_I32 && ops[call - 2].i32_imm == 0;
+}
+
 function read_site(ops: ir.Op[], call: i32): Site {
   let tok_at = token_arg_slot(ops, call);
   if (tok_at < 0) {
@@ -828,7 +834,8 @@ function preds_of(ops: ir.Op[], flow: Flow): Preds {
 
 function tests_unique(ops: ir.Op[], if_at: i32, donor: i32): boolean {
   return if_at >= 2 && is_is_unique(ops[if_at - 1])
-    && ops[if_at - 2].kind_tag == ir.K_LOAD_LOCAL && ops[if_at - 2].i32_imm == donor;
+    && (ops[if_at - 2].kind_tag == ir.K_LOAD_LOCAL || ops[if_at - 2].kind_tag == ir.K_TEE_LOCAL)
+    && ops[if_at - 2].i32_imm == donor;
 }
 
 function writes_local(op: ir.Op, slot: i32): boolean {
@@ -883,66 +890,152 @@ function plain_span(ops: ir.Op[], from: i32, to: i32, donor: i32, flag: i32): bo
   return depth == 0;
 }
 
-struct Carried { ok: boolean, why: string, donor: i32, at: i32 }
+// A site whose paths all end at a clear of the donor takes a null token, so
+// the reuse call allocates and claims no box.
+struct Carried { ok: boolean, why: string, donor: i32, at: i32, null_only: boolean }
+
+function carried_skip(why: string, donor: i32): Carried {
+  return Carried { ok: false, why: why, donor: donor, at: -1, null_only: false };
+}
+
+// The test `local == const` of an if, as the local in slot and the constant
+// in value. ok is false for any other test.
+struct EqTest { ok: boolean, slot: i32, value: i32 }
+
+function eq_test(ops: ir.Op[], if_at: i32): EqTest {
+  if (if_at < 3 || ops[if_at - 1].kind_tag != ir.K_EQ || ops[if_at - 2].kind_tag != ir.K_CONST_I32
+    || ops[if_at - 3].kind_tag != ir.K_LOAD_LOCAL) {
+    return EqTest { ok: false, slot: 0, value: 0 };
+  }
+  return EqTest { ok: true, slot: ops[if_at - 3].i32_imm, value: ops[if_at - 2].i32_imm };
+}
+
+// The facts `local == const` that a path back from the reuse call has passed
+// the then-arm of. Fact k is at index k - 1. Fact 0 is no fact.
+struct Facts { slots: i32[], values: i32[] }
+
+const MAX_FACTS: i32 = 30;
+
+function fact_slot(facts: Facts, f: i32): i32 {
+  if (f == 0) {
+    return -1;
+  }
+  return facts.slots[f - 1];
+}
+
+struct FactStep { ok: boolean, fact: i32, facts: Facts }
+
+// The fact on the path into the if at p from the op j after it, or ok false
+// when the edge cannot run with fact f true at j.
+function fact_across_if(ops: ir.Op[], flow: Flow, p: i32, j: i32, f: i32, facts: Facts): FactStep {
+  let t = eq_test(ops, p);
+  if (!t.ok) {
+    return FactStep { ok: true, fact: f, facts: facts };
+  }
+  let same_slot = fact_slot(facts, f) == t.slot;
+  if (j == p + 1) {
+    if (same_slot) {
+      return FactStep { ok: facts.values[f - 1] == t.value, fact: f, facts: facts };
+    }
+    if (f != 0) {
+      return FactStep { ok: true, fact: f, facts: facts };
+    }
+    for k in 0..facts.slots.len() {
+      if (facts.slots[k] == t.slot && facts.values[k] == t.value) {
+        return FactStep { ok: true, fact: k + 1, facts: facts };
+      }
+    }
+    if (facts.slots.len() >= MAX_FACTS) {
+      return FactStep { ok: true, fact: 0, facts: facts };
+    }
+    let more = Facts { slots: facts.slots.append(t.slot), values: facts.values.append(t.value) };
+    return FactStep { ok: true, fact: more.slots.len(), facts: more };
+  }
+  if (j == flow.other[p] && same_slot && facts.values[f - 1] == t.value) {
+    return FactStep { ok: false, fact: f, facts: facts };
+  }
+  return FactStep { ok: true, fact: f, facts: facts };
+}
 
 // Walks back from the move at `from`. A path ends at a clear of the donor or
 // at the reuse arm of a uniqueness gate on it. Each other path is a skip. The
-// first op on a path that changes the donor's count is at.
-function read_carried(ops: ir.Op[], from: i32, preds: Preds, sigs: rcsigs.Table): Carried {
+// first op on a path that changes the donor's count is at. A path that
+// crosses the then-arm of `if (local == const)` carries that fact, and an
+// edge that the fact makes impossible ends the path: a function that can
+// suspend tests its resume state before each part.
+function read_carried(ops: ir.Op[], from: i32, flow: Flow, preds: Preds, sigs: rcsigs.Table): Carried {
   let donor = ops[from].i32_imm;
   let held = [donor];
   let change: i32 = -1;
   let gated = false;
-  let seen = __alloc_bool(ops.len());
+  let facts = Facts { slots: [], values: [] };
+  let seen = __alloc_i32(ops.len());
   let work: i32[] = [from];
+  let work_fact: i32[] = [0];
   while (work.len() > 0) {
     let j = work[work.len() - 1];
+    let f = work_fact[work.len() - 1];
     work = work.truncate(work.len() - 1);
+    work_fact = work_fact.truncate(work_fact.len() - 1);
+    if (j == 0) {
+      return carried_skip("a path to the carried reuse has no uniqueness gate", donor);
+    }
     for q in preds.start[j]..preds.start[j + 1] {
       let p = preds.list[q];
       let op = ops[p];
-      if (op.kind_tag == ir.K_IF && j == p + 1) {
-        if (tests_unique(ops, p, donor)) {
-          gated = true;
-          continue;
-        }
-        let flag = nonzero_flag(ops, p);
-        let e: i32 = -1;
-        if (flag >= 0 && flag != donor) {
-          e = keep_select_end(ops, p - 3, flag, donor);
-        }
-        if (e >= 0 && plain_span(ops, e, p - 3, donor, flag)) {
-          let scan = first_count_change(ops, e + 1, p - 3, [donor], sigs);
-          if (change < 0 && scan.at >= 0) {
-            change = scan.at;
+      let pf = f;
+      if (op.kind_tag == ir.K_IF) {
+        if (j == p + 1) {
+          if (tests_unique(ops, p, donor)) {
+            gated = true;
+            continue;
           }
-          gated = true;
+          let flag = nonzero_flag(ops, p);
+          let e: i32 = -1;
+          if (flag >= 0 && flag != donor) {
+            e = keep_select_end(ops, p - 3, flag, donor);
+          }
+          if (e >= 0 && plain_span(ops, e, p - 3, donor, flag)) {
+            let scan = first_count_change(ops, e + 1, p - 3, [donor], sigs);
+            if (change < 0 && scan.at >= 0) {
+              change = scan.at;
+            }
+            gated = true;
+            continue;
+          }
+        }
+        let step = fact_across_if(ops, flow, p, j, f, facts);
+        if (!step.ok) {
           continue;
         }
+        pf = step.fact;
+        facts = step.facts;
       }
-      if (seen[p]) {
+      if (pf != 0 && writes_local(op, fact_slot(facts, pf))) {
+        pf = 0;
+      }
+      let bit = 1 << pf;
+      if ((seen[p] & bit) != 0) {
         continue;
       }
-      seen = seen.with(p, true);
+      seen = seen.with(p, seen[p] | bit);
       if (writes_local(op, donor)) {
         if (op.kind_tag == ir.K_STORE_LOCAL && p >= 1 && ops[p - 1].kind_tag == ir.K_CONST_I32 && ops[p - 1].i32_imm == 0) {
           continue;
         }
-        return Carried { ok: false, why: "carried donor is written before the reuse call", donor: donor, at: -1 };
+        return carried_skip("carried donor is written before the reuse call", donor);
       }
       if (change < 0 && changes_count_of(ops, p, held, sigs)) {
         change = p;
       }
-      if (p == 0) {
-        return Carried { ok: false, why: "a path to the carried reuse has no uniqueness gate", donor: donor, at: -1 };
-      }
       work = work.append(p);
+      work_fact = work_fact.append(pf);
     }
   }
   if (!gated) {
-    return Carried { ok: false, why: "a path to the carried reuse has no uniqueness gate", donor: donor, at: -1 };
+    return Carried { ok: true, why: "", donor: donor, at: -1, null_only: true };
   }
-  return Carried { ok: true, why: "", donor: donor, at: change };
+  return Carried { ok: true, why: "", donor: donor, at: change, null_only: false };
 }
 
 function carried_problems(fn_name: string, ops: ir.Op[], call: i32, c: Carried): irverify.Problem[] {
@@ -994,6 +1087,10 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): Rc
   for i in 0..ops.len() {
     if (is_reuse_alloc(ops[i], k_calld)) {
       r = RcResult { ...r, sites: r.sites + 1 };
+      if (null_token(ops, i)) {
+        r = RcResult { ...r, checked: r.checked + 1 };
+        continue;
+      }
       let s = read_site(ops, i);
       let tok_at = token_arg_slot(ops, i);
       let mv = if (s.ok) { -1 } else { carried_donor(ops, i) };
@@ -1035,14 +1132,16 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], sigs: rcsigs.Table): Rc
             preds = preds_of(ops, flow);
             have_preds = true;
           }
-          let c = read_carried(ops, mv, preds, sigs);
+          let c = read_carried(ops, mv, flow, preds, sigs);
           if (c.ok) {
             let acc = r.problems;
             for p in carried_problems(fn_name, ops, i, c) {
               acc = acc.append(p);
             }
             r = RcResult { ...r, checked: r.checked + 1, problems: acc };
-            claims = claims.append(claim_of(ops, i, c.donor));
+            if (!c.null_only) {
+              claims = claims.append(claim_of(ops, i, c.donor));
+            }
             continue;
           }
           why = c.why;

@@ -5703,7 +5703,10 @@ function folded_cast(ins: SInst, a: i64): Option[i64] {
   return None;
 }
 
-// The bits of an f32 made from bits x are x sign-extended, with no round trip through f64.
+// f32_bits and an f32x4 splat each round their operand to f32, so an f32_round
+// before them is redundant. On an f32 made from bits x, they take x directly:
+// the bits are x sign-extended, and the splat is an i32x4 splat of x. The bits
+// of an f32x4 lane are the signed i32x4 lane.
 function fold_f32_round_trips(f: SFunc): SFunc {
   let defs = inst_defs(f);
   let blocks = f.blocks;
@@ -5712,12 +5715,27 @@ function fold_f32_round_trips(f: SFunc): SFunc {
     let edited = false;
     for k in 0..insts.len() {
       let ins = insts[k];
-      if (ins.kind_tag != UNARY || ins.ir_kind != ir.K_F32_BITS || ins.args.len() != 1 || ins.args[0] < 0 || ins.args[0] >= defs.len()) {
+      let bits = ins.ir_kind == ir.K_F32_BITS;
+      if (ins.kind_tag != UNARY || !bits && !(ins.ir_kind == ir.K_VSPLAT && ins.imm == 32) || ins.args.len() != 1) {
         continue;
       }
-      let d = defs[ins.args[0]];
-      if (d.kind_tag == UNARY && d.ir_kind == ir.K_F32_FROM_BITS && d.args.len() == 1) {
-        insts = insts.with(k, SInst { ir_kind: ir.K_INT_CAST, kind_tag: UNARY, result: ins.result, args: [d.args[0]], imm: 0, str: "int_cast:i32", counted: false });
+      let src = ins.args[0];
+      while (src >= 0 && src < defs.len() && f32_unary(defs[src], ir.K_F32_ROUND)) {
+        src = defs[src].args[0];
+      }
+      if (bits && src >= 0 && src < defs.len() && f32_unary(defs[src], ir.K_VEXTRACT) && defs[src].imm == 32) {
+        insts = insts.with(k, SInst { ...defs[src], ir_kind: ir.K_VIEXTRACTS, result: ins.result, counted: false });
+        edited = true;
+      } else if (src >= 0 && src < defs.len() && f32_unary(defs[src], ir.K_F32_FROM_BITS)) {
+        let raw = defs[src].args[0];
+        insts = insts.with(k, if (bits) {
+          SInst { ir_kind: ir.K_INT_CAST, kind_tag: UNARY, result: ins.result, args: [raw], imm: 0, str: "int_cast:i32", counted: false }
+        } else {
+          SInst { ...ins, ir_kind: ir.K_VISPLAT, args: [raw] }
+        });
+        edited = true;
+      } else if (src != ins.args[0]) {
+        insts = insts.with(k, SInst { ...ins, args: [src] });
         edited = true;
       }
     }
@@ -5726,6 +5744,10 @@ function fold_f32_round_trips(f: SFunc): SFunc {
     }
   }
   return SFunc { ...f, blocks: blocks };
+}
+
+function f32_unary(d: SInst, kind: i32): boolean {
+  return d.kind_tag == UNARY && d.ir_kind == kind && d.args.len() == 1;
 }
 
 // x + 0, x - 0, x | 0, x ^ 0, x & -1, x shifted by 0 and x * 1 are x.

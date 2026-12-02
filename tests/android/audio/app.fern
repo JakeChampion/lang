@@ -50,6 +50,7 @@ function check(ctx: usize): void {
     for k in 0..25 {
       read += mic.read(960, 200).len();
     }
+    log_device("capture", mic.device_id());
     mic.stop();
   }
   mic.close();
@@ -59,6 +60,7 @@ function check(ctx: usize): void {
   if (speaker.start()) {
     log_format("playback", speaker.stream_format());
     wrote = tone.play(960, 1, 60, (samples: [i32], ms: i32): i32 => speaker.write(samples, ms));
+    log_device("playback", speaker.device_id());
     log_pending("playback", speaker.pending_frames());
     log_anchor(speaker);
     log_underruns("playback", speaker.xrun_count());
@@ -76,6 +78,7 @@ function play_buffered(): void {
   let m = audio.buffered(44100, 2);
   let report = ring.play(m, (): void => clock.sleep_millis(20i64));
   if (report.started) {
+    log_device("buffered", m.device_id());
     log_format("buffered", m.stream_format());
     log_timestamp("buffered timestamp", m.timestamp());
     log_underruns("buffered", m.xrun_count());
@@ -96,6 +99,7 @@ function play_music(): void {
     log_format("music", music.stream_format());
     let send = (samples: [i32], ms: i32): i32 => music.write(samples, ms);
     wrote = tone.play(882, 2, 50, send);
+    log_device("music", music.device_id());
     log_pending("music", music.pending_frames());
     log_timestamp("music timestamp", music.timestamp());
     log_underruns("music", music.xrun_count());
@@ -103,6 +107,7 @@ function play_music(): void {
     music.flush();
     if (music.start()) {
       again = tone.block([100, 100, 200, 200], 2, send);
+      log_device("music after flush", music.device_id());
     }
     music.pause();
   }
@@ -133,6 +138,11 @@ function log_underruns(name: string, count: Option[i32]): void {
 function log_pending(name: string, count: Option[i64]): void {
   let reading = match (count) { Some(n) => n.to_string(), None => "unavailable" };
   log.warn("audiotest: " + name + " pending frames " + reading);
+}
+
+function log_device(name: string, id: Option[i32]): void {
+  let reading = match (id) { Some(n) => n.to_string(), None => "unavailable" };
+  log.warn("audiotest: " + name + " device id " + reading);
 }
 
 function log_format(name: string, format: Option[audio.StreamFormat]): void {

@@ -64,6 +64,26 @@ def fixtures(side):
                 yield f"{channels}-{color}-{pattern}", Descriptor(side, side, channels, color), raw
 
 
+def trial_order(fixture_index, mode_index, trials):
+    for trial in range(1, trials + 1):
+        order = ('fern', 'reference')
+        if (fixture_index + mode_index + trial - 1) % 2:
+            order = order[::-1]
+        for implementation in order:
+            yield trial, implementation
+    yield 1, 'sanitized-correctness'
+
+
+def timing_summary(intervals, pixels, iterations):
+    ordered = sorted(intervals)
+    count = len(ordered)
+    return dict(trials=count, p50_batch_ns=ordered[(count - 1) // 2],
+                p95_batch_ns=ordered[(95 * count + 99) // 100 - 1],
+                resolution_limited_trials=ordered.count(0),
+                pixels_per_second=(pixels * iterations * count * 1_000_000_000 / sum(ordered)
+                                   if ordered[0] > 0 else None))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fern", type=Path, required=True)
@@ -71,6 +91,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--side", type=int, default=16)
     parser.add_argument("--iterations", type=int, default=3)
+    parser.add_argument("--trials", type=int, default=1, help="fresh release workers per fixture and mode")
     parser.add_argument("--cc", default="cc")
     parser.add_argument("--time", type=Path, default=Path('/usr/bin/time'))
     options = parser.parse_args()
@@ -89,6 +110,8 @@ def main():
         parser.error('requires native Apple Silicon macOS or x86-64 Linux')
     if not 1 <= options.side <= 1024 or not 1 <= options.iterations <= 1000000:
         parser.error("side must be 1..1024 and iterations must be 1..1000000")
+    if options.trials < 1:
+        parser.error("trials must be positive")
     if digest(options.reference_header) != REFERENCE_SHA256:
         raise ValueError("reference header hash differs")
     root = Path(__file__).resolve().parents[2]
@@ -112,10 +135,10 @@ def main():
     record = dict(status='running', scope='Pipeline smoke observations only. Host load is uncontrolled. No performance ranking, physical memory bound or fastest implementation claim.',
                   target=fern_target, host=platform.platform(), machine=platform.machine(), load_before=os.getloadavg(),
                   reference_revision=REFERENCE_REVISION, reference_header_sha256=REFERENCE_SHA256,
-                  side=options.side, iterations=options.iterations, warmup_iterations=2,
+                  side=options.side, iterations=options.iterations, trials=options.trials, warmup_iterations=2,
                   timer=f'{clock_source} in both release workers; excludes file I/O, startup, preflight and warmup. Zero intervals remain explicitly resolution-limited.',
                   memory=f'{rss_source}; complete process including startup and preflight',
-                  sha256=frozen, commands=[], samples=[])
+                  sha256=frozen, commands=[], samples=[], timing_summaries=[])
 
     def save():
         (out / 'proof.json').write_text(json.dumps(record, indent=2) + '\n')
@@ -176,12 +199,13 @@ def main():
             codec.reference_free(pointer)
             input_path.write_bytes(encoded)
             for mode_index, mode in enumerate(['encode', 'decode']):
-                implementations = [('fern', fern), ('reference', reference)]
-                if (fixture_index + mode_index) % 2:
-                    implementations.reverse()
-                implementations.append(('sanitized-correctness', sanitized))
-                for implementation, binary in implementations:
+                binaries = {'fern': fern, 'reference': reference, 'sanitized-correctness': sanitized}
+                intervals = {'fern': [], 'reference': []}
+                for trial, implementation in trial_order(fixture_index, mode_index, options.trials):
+                    binary = binaries[implementation]
                     label = f'{name}-{mode}-{implementation}'
+                    if trial > 1:
+                        label += f'-trial-{trial}'
                     prefix = out / label
                     check_heap = implementation == 'sanitized-correctness'
                     result, wall = run(label, [paths['timer'], *timer_flags, binary, mode, input_path, raw_path, prefix, options.iterations], check_heap)
@@ -198,10 +222,16 @@ def main():
                     value = saved if mode == 'encode' else raw
                     observed = observation(result.stdout.decode(), result.stderr.decode(), value,
                                            options.iterations, wall, check_heap, system)
-                    record['samples'].append(dict(name=name, mode=mode, implementation=implementation,
+                    record['samples'].append(dict(name=name, mode=mode, implementation=implementation, trial=trial,
                                                   input_sha256=digest(input_path), raw_sha256=digest(raw_path),
                                                   encoded_sha256=hashlib.sha256(saved).hexdigest(), **observed))
+                    if not check_heap:
+                        intervals[implementation].append(observed['inner_ns'])
                     save()
+                for implementation, times in intervals.items():
+                    record['timing_summaries'].append(dict(name=name, mode=mode, implementation=implementation,
+                                                           **timing_summary(times, description.width * description.height,
+                                                                            options.iterations)))
         if frozen != {name: digest(path) for name, path in paths.items()}:
             raise ValueError('source or tool changed during observations')
         record['load_after'] = os.getloadavg()

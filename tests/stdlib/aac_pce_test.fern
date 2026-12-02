@@ -1,0 +1,185 @@
+import "std/audio/aac";
+import "std/audio/aac/config";
+import "std/audio/pcm";
+import "std/hex";
+import "std/test";
+import "aac_check";
+import "aac_kernel_check" as ref;
+import "aac_pce_vectors";
+
+function stream(name: string): Result[u8[], string] {
+  for v in aac_pce_vectors.vectors() {
+    if (v.name == name) {
+      return ref.unpack(v.bytes);
+    }
+  }
+  return Err("no vector " + name);
+}
+
+function frame_size(bytes: [u8], at: i32): i32 {
+  return (bytes[at + 3] as i32 & 3) << 11 | bytes[at + 4] as i32 << 3 | bytes[at + 5] as i32 >> 5;
+}
+
+function reference(): test.TestOutcome {
+  for v in aac_pce_vectors.vectors() {
+    if let Err(message) = aac_check.reference(v) {
+      return test.fail(message);
+    }
+  }
+  return test.pass();
+}
+
+// The first ADTS frame gives the layout, and each later frame continues it.
+function adts_layout(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  let Ok(bytes) = stream("7.0") else {
+    return test.fail("7.0");
+  };
+  let Ok(first) = config.adts(bytes, 0, limits) else {
+    return test.fail("first header");
+  };
+  if (first.config.channel_config != 0 || first.config.channels != 7 || first.config.layout != [16, 0, 81, 146]) {
+    return test.fail("first layout " + first.config.channels.to_string());
+  }
+  let at = frame_size(bytes, 0);
+  let Ok(later) = config.adts(bytes, at, limits) else {
+    return test.fail("later header");
+  };
+  if (later.config.channels != 0 || later.config.layout.len() != 0 || config.follows(later.config, first.config) != first.config) {
+    return test.fail("a later frame does not continue the layout");
+  }
+  let Ok(mono) = config.create(2, 48000, 1) else {
+    return test.fail("configuration 1");
+  };
+  if (config.follows(later.config, mono) == mono) {
+    return test.fail("a frame of configuration 0 continues configuration 1");
+  }
+  if let Err(pcm.Header) = aac.decode(bytes[at:bytes.len()], limits) {} else {
+    return test.fail("a stream that starts with no program configuration");
+  }
+  return test.pass();
+}
+
+// An AudioSpecificConfig of configuration 0 holds the layout, and raw access units decode with it.
+function raw_units(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  let Ok(asc) = hex.decode(aac_pce_vectors.QUAD_ASC) else {
+    return test.fail("ASC reference");
+  };
+  let Ok(c) = config.inspect(asc, limits) else {
+    return test.fail("ASC with a program configuration");
+  };
+  if (c.channel_config != 0 || c.channels != 4 || c.layout != [16, 145]) {
+    return test.fail("ASC layout");
+  }
+  let Ok(bytes) = stream("quad") else {
+    return test.fail("quad");
+  };
+  let Ok(expected) = aac.decode(bytes, limits) else {
+    return test.fail("quad ADTS");
+  };
+  let Ok(decoder) = aac.create(c, limits) else {
+    return test.fail("decoder");
+  };
+  let samples: f32[] = [];
+  let at = 0;
+  while (at < bytes.len()) {
+    let size = frame_size(bytes, at);
+    let Ok((next, frame)) = decoder.decode_packet(bytes[at + 7:at + size], limits) else {
+      return test.fail("raw access unit at " + at.to_string());
+    };
+    decoder = next;
+    for sample in frame.samples {
+      samples = samples.append(sample);
+    }
+    at += size;
+  }
+  if (samples != expected.samples) {
+    return test.fail("raw access units and ADTS differ");
+  }
+  for end in 2..asc.len() {
+    if let Ok(_) = config.inspect(asc[0:end], limits) {
+      return test.fail("ASC prefix " + end.to_string());
+    }
+  }
+  return test.pass();
+}
+
+// A layout with two elements at one speaker position is unsupported.
+function unsupported(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  for packed in aac_pce_vectors.unsupported() {
+    let Ok(bytes) = ref.unpack(packed) else {
+      return test.fail("unsupported reference");
+    };
+    if let Err(pcm.Unsupported) = config.adts(bytes, 0, limits) {} else {
+      return test.fail("ADTS header of an unsupported layout");
+    }
+    if let Err(pcm.Unsupported) = aac.decode(bytes, limits) {} else {
+      return test.fail("decode of an unsupported layout");
+    }
+  }
+  if let Err(pcm.Unsupported) = config.speakers([1, 5]) {} else {
+    return test.fail("two front single channels");
+  }
+  if let Err(pcm.Unsupported) = config.speakers([64]) {} else {
+    return test.fail("a side single channel");
+  }
+  if let Err(pcm.Header) = config.speakers([16, 144]) {} else {
+    return test.fail("two pairs with one tag");
+  }
+  if let Err(pcm.Header) = config.speakers([]) {} else {
+    return test.fail("no channels");
+  }
+  let Ok(order) = config.speakers([16, 0, 145, 129, 240]) else {
+    return test.fail("five elements");
+  };
+  return test.assert_true(order == [0, 1, 2, 4, 5, 6, 3]);
+}
+
+// The elements must match the tags of the layout, and a later layout must be the same.
+function mismatch(): test.TestOutcome {
+  let limits = pcm.default_limits();
+  let Ok(quad) = stream("quad") else {
+    return test.fail("quad");
+  };
+  let Ok(two_one) = stream("2.1") else {
+    return test.fail("2.1");
+  };
+  let Ok(header) = config.adts(quad, 0, limits) else {
+    return test.fail("quad header");
+  };
+  let Ok(decoder) = aac.create(header.config, limits) else {
+    return test.fail("decoder");
+  };
+  if let Err(pcm.Unsupported) = decoder.decode_packet(two_one[7:frame_size(two_one, 0)], limits) {} else {
+    return test.fail("a program configuration of another layout");
+  }
+  let Ok(retagged) = config.programmed(2, 48000, [16, 146]) else {
+    return test.fail("retagged layout");
+  };
+  let Ok(other) = aac.create(retagged, limits) else {
+    return test.fail("retagged decoder");
+  };
+  let at = frame_size(quad, 0);
+  if let Err(pcm.Header) = other.decode_packet(quad[at + 7:at + frame_size(quad, at)], limits) {} else {
+    return test.fail("an element tag outside the layout");
+  }
+  let Ok(fixed) = config.create(2, 48000, 4) else {
+    return test.fail("configuration 4");
+  };
+  if let Err(pcm.Header) = aac.create(config.Config { ...fixed, layout: [16, 145] }, limits) {} else {
+    return test.fail("a layout on configuration 4");
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let runner = test.new("AAC-LC program configuration layouts");
+  runner = runner.it("FFmpeg streams of channel configuration 0 against FFmpeg, in WAVE order", reference);
+  runner = runner.it("the first ADTS frame gives the layout and later frames continue it", adts_layout);
+  runner = runner.it("an AudioSpecificConfig layout with raw access units", raw_units);
+  runner = runner.it("layouts with no single speaker position for each element", unsupported);
+  runner = runner.it("element tags and a changed layout", mismatch);
+  return runner.finish();
+}

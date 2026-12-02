@@ -78,7 +78,8 @@ function eager_agreement(): test.TestOutcome {
 }
 
 function rejected(graph: pipeline.Graph, limits: pipeline.Limits, error: pipeline.PipelineError): boolean {
-  return match (pipeline.render_row(graph, 0, limits, never_cancel)) { Ok(_) => false, Err(e) => e == error };
+  let analysis = match (pipeline.requirements(graph, limits)) { Ok(_) => false, Err(e) => e == error };
+  return analysis && match (pipeline.render_row(graph, 0, limits, never_cancel)) { Ok(_) => false, Err(e) => e == error };
 }
 
 function malformed_graphs(): test.TestOutcome {

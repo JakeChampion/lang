@@ -399,15 +399,18 @@ function synth(samples: [f32], base: i32, channels: i32, own lines: f32[], offse
         b += bv;
       }
     }
-    output = output.with(out_at + (15 - i) * channels, __f32x4_lane(a, 0) / 32768.0f32);
-    output = output.with(out_at + (17 + i) * channels, __f32x4_lane(b, 0) / 32768.0f32);
-    output = output.with(out_at + (47 - i) * channels, __f32x4_lane(a, 2) / 32768.0f32);
-    output = output.with(out_at + (49 + i) * channels, __f32x4_lane(b, 2) / 32768.0f32);
+    // Scaling by 2^-15 gives the same bits as a division by 32768.
+    a *= __f32x4_splat(0.000030517578125f32);
+    b *= __f32x4_splat(0.000030517578125f32);
+    output = output.with(out_at + (15 - i) * channels, __f32x4_lane(a, 0));
+    output = output.with(out_at + (17 + i) * channels, __f32x4_lane(b, 0));
+    output = output.with(out_at + (47 - i) * channels, __f32x4_lane(a, 2));
+    output = output.with(out_at + (49 + i) * channels, __f32x4_lane(b, 2));
     if (channels == 2) {
-      output = output.with(out_at + (15 - i) * channels + 1, __f32x4_lane(a, 1) / 32768.0f32);
-      output = output.with(out_at + (17 + i) * channels + 1, __f32x4_lane(b, 1) / 32768.0f32);
-      output = output.with(out_at + (47 - i) * channels + 1, __f32x4_lane(a, 3) / 32768.0f32);
-      output = output.with(out_at + (49 + i) * channels + 1, __f32x4_lane(b, 3) / 32768.0f32);
+      output = output.with(out_at + (15 - i) * channels + 1, __f32x4_lane(a, 1));
+      output = output.with(out_at + (17 + i) * channels + 1, __f32x4_lane(b, 1));
+      output = output.with(out_at + (47 - i) * channels + 1, __f32x4_lane(a, 3));
+      output = output.with(out_at + (49 + i) * channels + 1, __f32x4_lane(b, 3));
     }
     i -= 1;
   }

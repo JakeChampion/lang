@@ -60,11 +60,11 @@ def framed(lines):
     return bytes(data)
 
 
-def verify_decode(fern_output, reference_output, frames):
+def verify_decode(encoder, fern_output, reference_output, frames):
     fern_frames = fern_output.splitlines()
     reference_frames = reference_output.splitlines()
     if len(fern_frames) != frames or len(reference_frames) != frames:
-        raise SystemExit(f"decode: expected {frames} frames, got Fern {len(fern_frames)}, libopus {len(reference_frames)}")
+        raise SystemExit(f"{encoder} packets: expected {frames} frames, got Fern {len(fern_frames)}, libopus {len(reference_frames)}")
     difference = 0.0
     range_sum = 0
     for index, (ours, reference) in enumerate(zip(fern_frames, reference_frames), 1):
@@ -72,13 +72,13 @@ def verify_decode(fern_output, reference_output, frames):
         range_sum += int(final_range)
         ours, theirs = bytes.fromhex(ours), bytes.fromhex(theirs)
         if len(ours) != 960 * 4 or len(theirs) != 960 * 4:
-            raise SystemExit(f"decode frame {index}: expected 960 float32 samples from each driver")
+            raise SystemExit(f"{encoder} packet {index}: expected 960 float32 samples from each driver")
         for x, y in zip(struct.unpack('<960f', ours), struct.unpack('<960f', theirs)):
             if not math.isfinite(x) or not math.isfinite(y):
-                raise SystemExit(f"decode frame {index}: non-finite PCM sample")
+                raise SystemExit(f"{encoder} packet {index}: non-finite PCM sample")
             difference = max(difference, abs(x - y))
     if difference > 0.000001:
-        raise SystemExit(f"maximum decode difference {difference} exceeds 0.000001")
+        raise SystemExit(f"{encoder} packets: maximum decode difference {difference} exceeds 0.000001")
     return difference, range_sum
 
 
@@ -115,11 +115,20 @@ def main():
         if len(fern_packets) != frame_count or len(c_packets) != frame_count:
             raise SystemExit(f"encode: expected {frame_count} packets, got Fern {len(fern_packets)}, libopus {len(c_packets)}")
         same = sum(a == b for a, b in zip(fern_packets, c_packets))
+        verification = {}
+        for side, packets in [('libopus', c_packets), ('fern', fern_packets)]:
+            stream = tmp / f'{side}.packets'
+            stream.write_bytes(framed(packets))
+            difference, range_sum = verify_decode(side, run(fern, 'decode', stream, 1, 0, 'dump'),
+                                                  run(c, 'decode', stream, 1, 0, 'verify'), frame_count)
+            verification[side] = {
+                'packet_stream_sha256': sha256_file(stream),
+                'frames': frame_count,
+                'max_decode_difference': difference,
+                'final_range_sum': range_sum,
+            }
         stream = tmp / 'libopus.packets'
-        stream.write_bytes(framed(c_packets))
-        difference, range_sum = verify_decode(run(fern, 'decode', stream, 1, 0, 'dump'),
-                                              run(c, 'decode', stream, 1, 0, 'verify'), frame_count)
-        decode_checksum = range_sum * args.iterations
+        decode_checksum = verification['libopus']['final_range_sum'] * args.iterations
         encode_bytes = {side: sum(len(packet) // 2 for packet in packets) * args.iterations
                         for side, packets in [('fern', fern_packets), ('libopus', c_packets)]}
         seconds = {f'{side}_{mode}': [] for side in ['fern', 'libopus'] for mode in ['encode', 'decode']}
@@ -145,7 +154,9 @@ def main():
                               ['scripts/bench-opus', 'bench/audio/opus_codec.fern', 'scripts/audio-reference/opus_bench.c']},
             'sample_rate': 48000, 'channels': 1, 'frame_ms': 20, 'bitrate': args.bitrate, 'complexity': 5,
             'audio_seconds_per_run': audio, 'trials': args.trials,
-            'decode_checksum_per_trial': decode_checksum, 'identical_packets': f'{same}/{len(c_packets)}', 'max_decode_difference': difference,
+            'decode_checksum_per_trial': decode_checksum, 'identical_packets': f'{same}/{len(c_packets)}',
+            'max_decode_difference': verification['libopus']['max_decode_difference'],
+            'encoded_stream_verification': verification,
             'seconds': seconds, 'median_seconds': median,
             'realtime_factor': {name: audio / value for name, value in median.items()},
             'fern_over_libopus': {mode: median[f'fern_{mode}'] / median[f'libopus_{mode}'] for mode in ['encode', 'decode']},

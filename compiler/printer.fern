@@ -295,7 +295,7 @@ function header_needs_parens(e: ast.Expr): boolean {
     },
     ast.ExprCall(c) => {
       if let ast.ExprLambda(l) = c.callee {
-        return l.origin == parser.ORIGIN_BLOCK;
+        return l.origin == ast.ORIGIN_BLOCK;
       }
       return header_needs_parens(c.callee);
     },
@@ -423,7 +423,7 @@ function print_block_expr(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt)
   }
   match (c.callee) {
     ast.ExprLambda(lm) => {
-      if (lm.origin != parser.ORIGIN_BLOCK || lm.body.len() == 0) {
+      if (lm.origin != ast.ORIGIN_BLOCK || lm.body.len() == 0) {
         return ("", f);
       }
       if let Some(inner) = unsafe_value_body(lm.body) {
@@ -2306,7 +2306,7 @@ function as_use(e: ast.Expr): Option[UseSugar] {
         written = written.append(c.args[i]);
         i += 1;
       }
-      let call: ast.Expr = ast.ExprCall { ...c, args: written };
+      let call: ast.Expr = ast.ExprCall(ast.ExprCall { ...c, args: written });
       return Some(UseSugar { name: lm.params[0].name, type_name: lm.params[0].type_name, call: call, body: lm.body });
     }
   }
@@ -2447,7 +2447,7 @@ function print_chain_assign(stmts: ast.Stmt[], depth: i32): Option[string] {
 struct AssignParts { place: ast.Expr, value: ast.Expr, op: string }
 
 function ident_assign(a: ast.StmtAssign): AssignParts {
-  return AssignParts { place: ast.ExprIdent { name: a.target, line: 0, col: 0, ty: "", builtin: false }, value: a.value, op: a.op };
+  return AssignParts { place: ast.ExprIdent(ast.ExprIdent { name: a.target, line: 0, col: 0, ty: "", builtin: false }), value: a.value, op: a.op };
 }
 
 function print_assign(set: AssignParts, depth: i32, f: Fmt): (string, Fmt) {

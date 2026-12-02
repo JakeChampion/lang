@@ -373,18 +373,36 @@ function san_shadow_bytes(s: asmcore.EmitState): i64 {
   return if (san_redzone_on(s)) { s.heap_limit / 8i64 } else { 0i64 };
 }
 
-// Under -sanitize a raw load first checks the shadow byte of the address `at`.
-// The check keeps each register and the flags.
-function san_read(s: asmcore.EmitState, at: string): asmcore.EmitState {
+// Under -sanitize a raw load or store first checks the shadow byte of the
+// address `at`. The check keeps each register and the flags.
+function san_probe(s: asmcore.EmitState, probe: string, at: string): asmcore.EmitState {
   if (!san_redzone_on(s)) {
     return s;
   }
-  return s.write("    pushq %rax\n    leaq " + at + ", %rax\n    call __fern_san_rd\n    popq %rax\n");
+  return s.write("    pushq %rax\n    leaq " + at + ", %rax\n    call __fern_san_" + probe + "\n    popq %rax\n");
+}
+
+function san_read(s: asmcore.EmitState, at: string): asmcore.EmitState {
+  return san_probe(s, "rd", at);
+}
+
+function san_write(s: asmcore.EmitState, at: string): asmcore.EmitState {
+  return san_probe(s, "wr", at);
+}
+
+// The shadow check `probe`: %rax is an address in a released block, or the
+// check returns. `abort` names the report.
+function san_probe_body(probe: string, abort: string): string {
+  let ret = ".Lsan_" + probe + "_ret";
+  let o = "__fern_san_" + probe + ":\n    pushfq\n    cmpq __fern_san_hi(%rip), %rax\n    jae " + ret + "\n    subq __fern_san_lo(%rip), %rax\n    jb " + ret + "\n";
+  o = o + "    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    cmpb $0, (%rax)\n    jne __fern_san_abort_" + abort + "\n";
+  return o + ret + ":\n    popfq\n    ret\n";
 }
 
 // __fern_san_shadow_set: %rdi is the base of a block, %rsi its words and %dl
 // the byte to write into their shadow. A block outside the arena has no shadow.
-// __fern_san_rd: %rax is an address. A load from a released block reports.
+// __fern_san_rd and __fern_san_wr: %rax is an address. A load from a released
+// block or a store to it reports.
 function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .section .bss\n    .align 8\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
   s = s.write("__fern_san_shadow_set:\n    pushq %rax\n    pushq %rcx\n    movq %rdi, %rax\n");
@@ -392,9 +410,7 @@ function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    movq %rsi, %rcx\n    testq %rcx, %rcx\n    jz .Lsan_set_ret\n");
   s = s.write(".Lsan_set_loop:\n    movb %dl, (%rax)\n    addq $1, %rax\n    subq $1, %rcx\n    jnz .Lsan_set_loop\n");
   s = s.write(".Lsan_set_ret:\n    popq %rcx\n    popq %rax\n    ret\n");
-  s = s.write("__fern_san_rd:\n    pushfq\n    cmpq __fern_san_hi(%rip), %rax\n    jae .Lsan_rd_ret\n    subq __fern_san_lo(%rip), %rax\n    jb .Lsan_rd_ret\n");
-  s = s.write("    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    cmpb $0, (%rax)\n    jne __fern_san_abort_raf\n");
-  s = s.write(".Lsan_rd_ret:\n    popfq\n    ret\n");
+  s = s.write(san_probe_body("rd", "raf") + san_probe_body("wr", "waf"));
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
 }
 
@@ -893,6 +909,86 @@ function capw_class(s: asmcore.EmitState, words: string): asmcore.EmitState {
   s = s.write("    call __fern_capw\n");
   s = s.write("    popq " + words + "\n");
   return s.write(l.name + ":\n");
+}
+
+// A larger free block supplies the request from its high end. The prefix
+// returns to exact size classes. Any guard page stays after the allocated end.
+function emit_larger_donor(s: asmcore.EmitState): asmcore.EmitState {
+  // Class 60 holds 16 GiB. Bump only after every larger class misses.
+  s = s.write(".Lalloc_larger:\n");
+  s = s.write("    incq %rax\n");
+  s = s.write("    cmpq $60, %rax\n");
+  s = s.write("    ja .Lalloc_nofl\n");
+  s = s.write("    cmpq $0, (%rdx,%rax,8)\n");
+  s = s.write("    je .Lalloc_larger\n");
+  s = s.write("    pushq %r8\n");
+  s = s.write("    pushq %r9\n");
+  s = s.write("    pushq %r10\n");
+  s = s.write("    pushq %r11\n");
+  s = s.write("    pushq %rsi\n");
+  s = s.write("    movq %rdi, %r10\n");
+  s = s.write("    leaq (%rdx,%rax,8), %rsi\n");
+  s = s.write("    movl %eax, %ecx\n");
+  s = s.write("    shrl $2, %ecx\n");
+  s = s.write("    addl $17, %ecx\n");
+  s = s.write("    andl $3, %eax\n");
+  s = s.write("    addl $4, %eax\n");
+  s = s.write("    shlq %cl, %rax\n");
+  s = s.write("    movq %rax, %r8\n");
+  if (s.harden) {
+    s = s.write("    movq %rsi, %rdi\n");
+    s = s.write("    call __fern_freelist_take\n");
+    s = s.write("    movq %rax, %r9\n");
+  } else {
+    s = s.write("    movq (%rsi), %r9\n");
+    s = s.write("    movq (%r9), %rax\n");
+    s = s.write("    movq %rax, (%rsi)\n");
+  }
+  if (fork_reclaim(s)) {
+    s = s.write("    movq %r9, %rcx\n");
+    s = s.write("    movq %r8, %rdi\n");
+    s = s.write("    call __fern_large_reclaim\n");
+  }
+  s = s.write("    subq %r10, %r8\n");
+  s = s.write("    leaq (%r9,%r8), %r10\n");
+  // A sub-512 KiB remainder is an exact small class. For a larger
+  // remainder, round down to its largest class and repeat.
+  s = s.write(".Ldonor_split:\n");
+  s = s.write("    movq %r8, %r11\n");
+  s = s.write("    cmpq $524288, %r8\n");
+  s = s.write("    jae .Ldonor_large\n");
+  s = s.write("    leaq __fern_freelist(%rip), %rdx\n");
+  s = s.write("    addq %r8, %rdx\n");
+  s = s.write("    jmp .Ldonor_push\n");
+  s = s.write(".Ldonor_large:\n");
+  s = s.write("    bsrq %r8, %rcx\n");
+  s = s.write("    subl $2, %ecx\n");
+  s = s.write("    shrq %cl, %r11\n");
+  s = s.write("    shlq %cl, %r11\n");
+  s = s.write("    movq %r11, %rax\n");
+  s = large_class(s);
+  s = s.write("    leaq __fern_large_freelist(%rip), %rax\n");
+  s = s.write("    leaq (%rax,%rdx,8), %rdx\n");
+  s = s.write(".Ldonor_push:\n");
+  s = s.write("    movq (%rdx), %rax\n");
+  s = freelist_encode(s, "%r9", "%rax", "%rsi");
+  s = s.write("    movq %rax, (%r9)\n");
+  s = s.write("    movq %r9, (%rdx)\n");
+  s = s.write("    addq %r11, %r9\n");
+  s = s.write("    subq %r11, %r8\n");
+  s = s.write("    jnz .Ldonor_split\n");
+  s = s.write("    movq %r10, %rax\n");
+  s = s.write("    movq $0, (%rax)\n");
+  s = s.write("    popq %rsi\n");
+  s = s.write("    popq %r11\n");
+  s = s.write("    popq %r10\n");
+  s = s.write("    popq %r9\n");
+  s = s.write("    popq %r8\n");
+  s = s.write("    popq %rdx\n");
+  s = s.write("    popq %rcx\n");
+  s = s.write("    popq %rbp\n");
+  s = s.write("    ret\n");
+  return s;
 }
 
 function large_class(s: asmcore.EmitState): asmcore.EmitState {
@@ -4800,6 +4896,8 @@ function emit_ir_runtime_part_1(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    movq %rdx, %rax\n");
   s = s.write("    leaq __fern_large_freelist(%rip), %rdx\n");
   if (s.harden) {
+    s = s.write("    cmpq $0, (%rdx,%rax,8)\n");
+    s = s.write("    je .Lalloc_larger\n");
     s = s.write("    pushq %rdi\n");
     s = s.write("    leaq (%rdx,%rax,8), %rdi\n");
     s = s.write("    call __fern_freelist_take\n");
@@ -4812,7 +4910,7 @@ function emit_ir_runtime_part_1(s: asmcore.EmitState): asmcore.EmitState {
   } else {
     s = s.write("    movq (%rdx,%rax,8), %rcx\n");
     s = s.write("    testq %rcx, %rcx\n");
-    s = s.write("    jz .Lalloc_nofl\n");
+    s = s.write("    jz .Lalloc_larger\n");
     if (fork_reclaim(s)) {
       s = s.write("    call __fern_large_reclaim\n");
     }
@@ -4825,6 +4923,7 @@ function emit_ir_runtime_part_1(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    popq %rcx\n");
   s = s.write("    popq %rbp\n");
   s = s.write("    ret\n");
+  s = emit_larger_donor(s);
   s = s.write(".Lalloc_nofl:\n");
   s = s.write("    popq %rdx\n");
   s = s.write("    popq %rcx\n");
@@ -9229,23 +9328,23 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
     return ssa_vint_unary(ins, b, reg_of, s);
   }
   if (b == ir.K_VISPLAT) {
-    s = ssa_load(reg_of, ins.args[0], "%rcx", s);
+    s = ssa_read(reg_of, ins.args[0], "%rcx", s);
+    let r = ssa_src(reg_of, ins.args[0], "%rcx");
     let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
     if (w == 64) {
-      s = s.write("    movq %rcx, %xmm1\n    vpunpcklqdq %xmm1, %xmm1, " + d + "\n");
+      s = s.write("    movq " + r + ", " + d + "\n    vpunpcklqdq " + d + ", " + d + ", " + d + "\n");
       return ssa_fput(reg_of, ins.result, d, s);
     }
-    s = s.write("    movd %ecx, %xmm1\n");
     if (w == 8) {
       // A shuffle with a mask of zeros gives byte 0 to each lane.
-      s = s.write("    pxor %xmm2, %xmm2\n    pshufb %xmm2, %xmm1\n");
-    } else {
-      if (w == 16) {
-        s = s.write("    punpcklwd %xmm1, %xmm1\n");
-      }
-      s = s.write("    pshufd $0, %xmm1, %xmm1\n");
+      s = s.write("    movd " + ssa_r32(r) + ", %xmm1\n    pxor %xmm2, %xmm2\n    pshufb %xmm2, %xmm1\n    movdqa %xmm1, " + d + "\n");
+      return ssa_fput(reg_of, ins.result, d, s);
     }
-    s = s.write("    movdqa %xmm1, " + d + "\n");
+    s = s.write("    movd " + ssa_r32(r) + ", " + d + "\n");
+    if (w == 16) {
+      s = s.write("    punpcklwd " + d + ", " + d + "\n");
+    }
+    s = s.write("    pshufd $0, " + d + ", " + d + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
   let lane = util.i32_to_string(asmcore.ssa_lane_index(ins.str));
@@ -10394,6 +10493,9 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   }
   if (k >= ssa.ARR_AT && imm.is_imm[ins.args[1]]) {
     return ssa_mem_at(ins, reg_of, imm.value[ins.args[1]] as i32, a, d, s);
+  }
+  if (k == ssa.ST_AT) {
+    s = san_write(s, ssa_mem(a, ins.imm, false));
   }
   if (k == ssa.ST_AT && imm.is_imm[ins.args[1]]) {
     return ssa_mov_im(s, ssa_elem_bits(ins.str), imm.value[ins.args[1]], a, ins.imm);
@@ -11969,6 +12071,8 @@ function ssa_raw_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   let d = ssa_dst(reg_of, ins.result);
   if (k == ssa.LD_IDX || k == ssa.LD_SUM) {
     s = san_read(s, at);
+  } else if (k == ssa.ST_IDX || k == ssa.ST_BYTE) {
+    s = san_write(s, at);
   }
   if (k == ssa.LD_IDX) {
     s = s.write("    movq " + at + ", " + d + "\n");

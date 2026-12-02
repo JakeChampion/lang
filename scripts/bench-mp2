@@ -4,12 +4,15 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import math
 from pathlib import Path
 import platform
 import resource
 import statistics
 import struct
 import subprocess
+
+from mp3_bench_metrics import timed_metrics
 
 ROOT = Path(__file__).resolve().parent.parent
 HEADERS = {
@@ -65,6 +68,7 @@ def main():
     vectors = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(vectors)
     inputs = {}
+    layouts = {}
     for rate, channels, kbps in [(48000, 2, 192), (32000, 1, 96), (16000, 1, 32)]:
         name = f'{rate}-{channels}-{kbps}'
         # Repeat the deterministic signal to approximately one second.
@@ -77,6 +81,10 @@ def main():
                         '-ac', str(channels), '-i', str(raw), '-c:a', 'libtwolame',
                         '-b:a', str(kbps * 1000), '-error_protection', '1',
                         '-f', 'mp2', str(encoded)], check=True)
+        frames = vectors.frame_offsets(encoded.read_bytes())
+        if not frames or any(frame[2:5] != (rate, channels, kbps) or not frame[6] for frame in frames):
+            raise ValueError(f'{name}: unexpected Layer II frame headers')
+        layouts[name] = [1152 * frame[3] for frame in frames]
         inputs[name] = encoded
     source = ROOT / 'scripts/audio-reference/mp3_freeformat_bench.c'
     driver = ROOT / 'bench/audio/mp2.fern'
@@ -103,6 +111,8 @@ def main():
             subprocess.run([str(x) for x in command], stdout=log, stderr=subprocess.STDOUT,
                            check=True, timeout=300)
     rows, comparisons = [], []
+    digests = {}
+    expected = {}
     for kind, encoded in inputs.items():
         for mode in ['whole', 'frames']:
             for trial in range(args.trials):
@@ -118,21 +128,35 @@ def main():
                            (line.split('=', 1) for line in result.stdout.splitlines())}
                     row.update(name=name, input=kind, mode=mode, trial=trial,
                                process_cpu_seconds=after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime)
+                    digest = sha(output)
+                    key = name, kind, mode
+                    if digests.setdefault(key, digest) != digest:
+                        raise ValueError(f'{key} trial {trial}: PCM changed')
+                    cache_key = kind, digest, mode if args.timing == 'decode' else 'checksum'
+                    if cache_key not in expected:
+                        expected[cache_key] = timed_metrics(output.read_bytes(), layouts[kind], mode,
+                                                            args.timing, args.rounds)
+                    actual = row['checksum'], row['samples']
+                    if actual != expected[cache_key]:
+                        raise ValueError(f'{key} trial {trial}: {actual} expected {expected[cache_key]}')
                     rows.append(row)
                     print(json.dumps(row), flush=True)
-            reference = (work / f'scalar-{kind}-{mode}.pcm').read_bytes()
+            reference = (work / f'scalar-{kind}-whole.pcm').read_bytes()
+            reference_values = [value for value, in struct.iter_unpack('<f', reference)]
+            if not all(map(math.isfinite, reference_values)):
+                raise ValueError(f'{kind}: nonfinite reference PCM')
             for name in binaries:
                 output = work / f'{name}-{kind}-{mode}.pcm'
                 pcm = output.read_bytes()
                 assert len(pcm) == len(reference)
-                error = max(abs(a[0] - b[0]) for a, b in zip(
-                    struct.iter_unpack('<f', reference), struct.iter_unpack('<f', pcm)))
+                values = [value for value, in struct.iter_unpack('<f', pcm)]
+                if not all(map(math.isfinite, values)):
+                    raise ValueError(f'{name} {kind} {mode}: nonfinite PCM')
+                error = max(abs(a - b) for a, b in zip(reference_values, values))
                 assert error < 0.00002, (name, kind, mode, error)
-                if name in ['fern', 'baseline']:
+                if name != 'simd':
                     assert pcm == reference, (kind, mode)
                 group = [r for r in rows if (r['name'], r['input'], r['mode']) == (name, kind, mode)]
-                assert len({(r['samples'], r['checksum']) for r in group}) == 1
-                assert all(r['samples'] == len(reference) // 4 * args.rounds for r in group)
                 comparisons.append({'name': name, 'input': kind, 'mode': mode,
                                     'pcm_sha256': sha(output), 'max_absolute_error': error,
                                     'medians': {key: statistics.median(r[key] for r in group)
@@ -158,7 +182,7 @@ def main():
               'ffmpeg': subprocess.check_output(['ffmpeg', '-version'], text=True).splitlines()[0],
               'inputs': {name: sha(path) for name, path in inputs.items()},
               'binaries': {name: sha(path) for name, path in binaries.items()},
-              'script_sha256': sha(Path(__file__)), 'driver_sha256': sha(driver),
+              'script_sha256': sha(Path(__file__)), 'metrics_sha256': sha(ROOT / 'scripts/mp3_bench_metrics.py'), 'driver_sha256': sha(driver),
               'c_driver_sha256': sha(source), 'rounds': args.rounds, 'trials': args.trials,
               'candidate_driver_sha256': sha(candidate_driver), 'workspace_comparison': args.compare_workspace, 'workspace': args.workspace, 'baseline_workspace': args.baseline_workspace, 'timing': args.timing,
               'wall_scope': ('Decode plus one observable sample per frame or file, after two warmups.' if args.timing == 'decode' else 'Decode plus a byte checksum of every float sample, after two warmups.'),

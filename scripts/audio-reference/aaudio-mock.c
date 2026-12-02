@@ -86,6 +86,12 @@ void AAudioStream_getBufferCapacityInFrames(void) { abort(); }
 void AAudioStream_setBufferSizeInFrames(void) { abort(); }
 void AAudioStream_getBufferSizeInFrames(void) { abort(); }
 
+int32_t AAudioStream_getDeviceId(AAudioStream *stream) {
+    assert(stream == (AAudioStream *)123 && calls == 0);
+    calls++;
+    return mode == 0 ? 42 : mode == 1 ? 0 : -1;
+}
+
 int32_t AAudioStream_getChannelCount(AAudioStream *stream) {
     assert(stream == (AAudioStream *)123 && calls == 0);
     calls++;

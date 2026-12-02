@@ -1220,23 +1220,13 @@ function __json_word(s: string, i: i32, word: string): boolean {
 }
 
 function __json_line_col(s: string, off: i32): (i32, i32) {
-  let line = 1;
-  let col = 1;
-  let i = 0;
-  let stop = off;
-  if (stop > s.len()) {
-    stop = s.len();
+  let stop = off.max(0).min(s.len());
+  let lines = __count_byte(slice_unchecked(s, 0, stop), 10);
+  if (lines == 0) {
+    return (1, stop + 1);
   }
-  while (i < stop) {
-    if (s[i] as i32 == 10) {
-      line += 1;
-      col = 1;
-    } else {
-      col += 1;
-    }
-    i += 1;
-  }
-  return (line, col);
+  let newline = __rmemchr(s, 10, stop - 1);
+  return (lines + 1, stop - newline);
 }
 ```
 

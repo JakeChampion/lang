@@ -514,14 +514,24 @@ function read_size(): i32 {
 struct Copy { o: gnu.Stream, pos: i64, ok: boolean }
 
 function dump_rest(c: Copy, r: Reader, pretty: string, one: boolean, fatal: boolean): Copy {
+  return dump_bytes(c, r, pretty, one, fatal, count_max());
+}
+
+function dump_bytes(c: Copy, r: Reader, pretty: string, one: boolean, fatal: boolean, limit: u64): Copy {
   let out = c;
-  while (true) {
-    match (r.read_chunk_bytes(read_size())) {
+  let remaining = limit;
+  while (remaining > 0u64) {
+    let want = read_size();
+    if (remaining < want as u64) {
+      want = remaining as i32;
+    }
+    match (r.read_chunk_bytes(want)) {
       Ok(chunk) => {
         if (chunk.len() == 0) {
           return out;
         }
         out = Copy { ...out, o: gnu.stream_put_bytes(out.o, chunk), pos: out.pos + chunk.len() as i64 };
+        remaining -= chunk.len() as u64;
         if (one) {
           return out;
         }
@@ -536,6 +546,7 @@ function dump_rest(c: Copy, r: Reader, pretty: string, one: boolean, fatal: bool
       }
     }
   }
+  return out;
 }
 
 function tell(r: Reader): i64 {
@@ -562,9 +573,7 @@ function size_of(r: Reader, s: Settings): i64 {
   }
   match (r.stat()) {
     Ok(st) => {
-      // procfs may report zero and sysfs one block for a shorter file.
-      // Read a small byte suffix through EOF to find its actual end.
-      if (is_regular(st.mode) && (s.lines || st.size > st.blksize)) {
+      if (is_regular(st.mode)) {
         return st.size;
       }
     },
@@ -622,20 +631,57 @@ function copy_from_start(c: Copy, r: Reader, pretty: string, s: Settings): Copy 
   return dump_rest(out, r, pretty, false, true);
 }
 
+// Position a seekable input at the first byte of its suffix. Return -1
+// when its end is unknown and the suffix must be buffered through EOF.
+function byte_suffix_start(r: Reader, s: Settings): i64 {
+  if (s.presume_pipe) {
+    return -1i64;
+  }
+  let initial = tell(r);
+  if (initial < 0i64) {
+    return -1i64;
+  }
+  let Ok(st) = r.stat() else {
+    return -1i64;
+  };
+  let current = initial;
+  let end = st.size;
+  let count = s.count as i64;
+  if (is_regular(st.mode)) {
+    // Small regular pseudo-files may advertise a notional size.
+    if (end <= st.blksize) {
+      return -1i64;
+    }
+  } else {
+    // Devices and directories can support SEEK_END without a stat size.
+    if let Ok(pos) = r.seek(0i64 - count, 2) {
+      if (pos >= initial) {
+        return pos;
+      }
+      seek_to(r, initial);
+      return initial;
+    }
+    let Ok(pos) = r.seek(0i64, 2) else {
+      return -1i64;
+    };
+    current = pos;
+    end = pos;
+  }
+  let start = initial;
+  if (end > initial && end - initial > count) {
+    start = end - count;
+  }
+  if (current != start) {
+    seek_to(r, start);
+  }
+  return start;
+}
+
 function copy_last_bytes(c: Copy, r: Reader, pretty: string, s: Settings): Copy {
   let out = c;
-  let end = size_of(r, s);
-  if (end >= 0 as i64) {
-    let here = tell(r);
-    if (here >= 0 as i64) {
-      if (end - here > s.count as i64 && s.count <= 9223372036854775807 as u64) {
-        seek_to(r, end - s.count as i64);
-        out = Copy { ...out, pos: end - s.count as i64 };
-      } else {
-        out = Copy { ...out, pos: here };
-      }
-      return dump_rest(out, r, pretty, false, false);
-    }
+  let start = byte_suffix_start(r, s);
+  if (start >= 0i64) {
+    return dump_bytes(Copy { ...out, pos: start }, r, pretty, false, true, s.count);
   }
   let hold = lines.hold_empty();
   while (true) {
@@ -656,8 +702,8 @@ function copy_last_bytes(c: Copy, r: Reader, pretty: string, s: Settings): Copy 
         }
       },
       Err(e) => {
-        gnu.stream_finish(gnu.stream_fail(out.o, "error reading " + gnu.quotea(pretty) + ": " + gnu.io_error_text(e)));
-        exit(1);
+        let o = gnu.stream_fail(out.o, "error reading " + gnu.quotea(pretty) + ": " + gnu.io_error_text(e));
+        return Copy { ...out, o: o, ok: false };
       }
     }
   }

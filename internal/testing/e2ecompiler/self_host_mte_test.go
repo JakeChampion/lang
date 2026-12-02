@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -119,8 +120,9 @@ function main(): i32 {
 
 // Where the process has a tag check mode, the arena of a hardened
 // arm64-linux program is a tagged mapping. A load through a pointer whose
-// tag differs from the tag of the memory then faults. The load through the
-// pointer that the allocator returned is the control. A plain build, and a
+// tag differs from the tag of the memory then faults: the program writes
+// "fern: memory tag mismatch" and a backtrace, and ends by SIGSEGV. The load
+// through the pointer that the allocator returned is the control. A plain build, and a
 // process without the mode, ignore the top byte of the pointer.
 func TestSelfHostMteArena(t *testing.T) {
 	if runtime.GOOS != "linux" {
@@ -157,6 +159,9 @@ func TestSelfHostMteArena(t *testing.T) {
 			if strings.Contains(lines[0], " enabled=yes ") {
 				if err == nil || strings.Contains(text, "tagged 41") {
 					t.Fatalf("the load through the wrong tag did not fault: %v\n%s", err, text)
+				}
+				if got := signalOf(err); got != syscall.SIGSEGV || !strings.Contains(text, "\nfern: memory tag mismatch\nbacktrace:\n  0x") {
+					t.Fatalf("ended by %v (%v), want SIGSEGV after the tag report\n%s", got, err, text)
 				}
 				return
 			}
@@ -196,5 +201,38 @@ func TestSelfHostMteRequestBeforeSandbox(t *testing.T) {
 	}
 	if got := runSandboxFilter(t, f, arch, prctl, [6]uint64{56}); got != allow {
 		t.Errorf("the filter answers %#x to PR_GET_TAGGED_ADDR_CTRL, want the allow", got)
+	}
+}
+
+const mteTaggedFreeSrc = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    __free(p | (5usize << 56), 64);
+    print("tagged free");
+    __free(p, 64);
+    print("freed a block twice");
+    return 0;
+  }
+}
+`
+
+// A raw free strips the tag from the top byte before it compares the
+// address with the arena. The free of a tagged pointer thus frees the block
+// of the untagged address, and a second free of that address aborts as a
+// double free. Without the strip the first free aborts as outside the heap.
+func TestSelfHostMteTaggedFree(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	_, qemu := arm64Tooling(t)
+	for _, profile := range []string{"release", "-harden", "-sanitize"} {
+		t.Run(profile, func(t *testing.T) {
+			var flags []string
+			if profile != "release" {
+				flags = []string{profile}
+			}
+			stdout, stderr, code := runRawFreeProbe(t, cli, qemu, "arm64-linux", mteTaggedFreeSrc, flags...)
+			if code != 134 || stdout != "tagged free\n" || !strings.Contains(stderr, "fern: release of memory that is already free\n") {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want 134 after the tagged free with the double-free cause", code, stdout, stderr)
+			}
+		})
 	}
 }
