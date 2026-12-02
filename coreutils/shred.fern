@@ -801,19 +801,6 @@ function passes_of(v: string): i32 {
   return r.0 as i32;
 }
 
-function digit_value(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
-    return c - 48;
-  }
-  if (c >= 97 && c <= 102) {
-    return c - 87;
-  }
-  if (c >= 65 && c <= 70) {
-    return c - 55;
-  }
-  return 99;
-}
-
 // The factor of a unit of -s. The status is 0, 1 for a unit that GNU
 // refuses, or 2 for a factor too large for the type.
 function unit_factor(unit: string): (u64, i32) {
@@ -836,7 +823,7 @@ function unit_factor(unit: string): (u64, i32) {
   return (0 as u64, 1);
 }
 
-// A size in C notation (decimal, 0 for octal, 0x for hexadecimal), then one
+// A size in C notation (decimal, 0 for octal, 0x for hex, 0b for binary), then one
 // unit. The status is 0, 1 for a malformed size, or 2 for one past OFF_T_MAX.
 function size_value(v: string): (u64, i32) {
   let n = v.len();
@@ -848,18 +835,18 @@ function size_value(v: string): (u64, i32) {
   if (plus) {
     i += 1;
   }
-  let base = 10;
-  if (i + 2 < n && v[i] as i32 == 48 && (v[i + 1] as i32 == 120 || v[i + 1] as i32 == 88) && digit_value(v[i + 2] as i32) < 16) {
-    base = 16;
-    i += 2;
-  } else if (i < n && v[i] as i32 == 48) {
-    base = 8;
-  }
+  let nb = gnu.number_base(v, i, true);
+  let base = nb.0;
+  i = nb.1;
   let start = i;
   let value = 0 as u64;
   let over = false;
-  while (i < n && digit_value(v[i] as i32) < base) {
-    let d = digit_value(v[i] as i32) as u64;
+  while (i < n) {
+    let digit = gnu.hex_value(v[i] as i32);
+    if (digit < 0 || digit >= base) {
+      break;
+    }
+    let d = digit as u64;
     match (value.checked_mul(base as u64)) {
       Some(m) => {
         match (m.checked_add(d)) {
@@ -878,7 +865,7 @@ function size_value(v: string): (u64, i32) {
     i += 1;
   }
   if (i == start) {
-    if (plus || i == n) {
+    if (i != 0 || i == n) {
       return (0 as u64, 1);
     }
     value = 1 as u64;

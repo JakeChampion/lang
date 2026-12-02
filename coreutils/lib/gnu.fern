@@ -384,6 +384,38 @@ pub function is_blank(c: i32): boolean {
   return c == 32 || c >= 9 && c <= 13;
 }
 
+pub function hex_value(c: i32): i32 {
+  if (c >= 48 && c <= 57) {
+    return c - 48;
+  }
+  if (c >= 97 && c <= 102) {
+    return c - 87;
+  }
+  if (c >= 65 && c <= 70) {
+    return c - 55;
+  }
+  return -1;
+}
+
+// The base of a number at `i`, and the index of its first digit. A `0x` or
+// a `0b` with no digit after it is the digit 0 and a suffix.
+pub function number_base(s: string, i: i32, any_base: boolean): (i32, i32) {
+  if (!any_base || i >= s.len() || s[i] as i32 != 48) {
+    return (10, i);
+  }
+  if (i + 2 < s.len()) {
+    let mark = s[i + 1] as i32 | 32;
+    let d = hex_value(s[i + 2] as i32);
+    if (mark == 120 && d >= 0) {
+      return (16, i + 2);
+    }
+    if (mark == 98 && d >= 0 && d < 2) {
+      return (2, i + 2);
+    }
+  }
+  return (8, i);
+}
+
 pub function parse_units(s: string): (u64, i32) {
   return parse_count(s, true, false);
 }

@@ -94,7 +94,7 @@ func shredCases(t *testing.T) []invocation {
 	for _, size := range []string{"1c", "2B", "3b", "c", "B", "b", "K", "0x10", "0X1f", "0x1b", "0x1c", "0x1B", "0x1K", "010", "0", "00", "0b", "0Y", "0Q", " 7", "+7", "1kB", "1KiB"} {
 		add("source-size-"+size, "--random-source=src", "-n", "1", "-v", "-x", "-s", size, "f")
 	}
-	for _, size := range []string{"1w", "+B", "+c", "+", "", "1 ", "1x", "1.5", "0x", "0xg", "08", "018", "1cc", "1cB", "1BB", "1Bi", "1bB", "1ciB", "1Ki", "1m", "-1", "k1", "99999999999999999999999x"} {
+	for _, size := range []string{"1w", "  B", "+B", "+c", "+", "", "1 ", "1x", "1.5", "0x", "0xg", "08", "018", "1cc", "1cB", "1BB", "1Bi", "1bB", "1ciB", "1Ki", "1m", "-1", "k1", "99999999999999999999999x"} {
 		add("size-malformed-"+size, "-n", "0", "-s", size, "f")
 	}
 	for _, size := range []string{"8E", "16E", "9EB", "1Z", "1Q", "9223372036854775808", "18446744073709551616", "99999999999999999999999", "0x8000000000000000", "01000000000000000000000"} {
